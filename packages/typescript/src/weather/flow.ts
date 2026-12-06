@@ -5,7 +5,7 @@
  */
 
 import { Layer } from '../layers/layers.ts';
-import { stepsAround } from '../map/time.api.ts';
+import { stepsAround } from '../map/module.api.ts';
 import type { LayerHost, Placement } from '../types.ts';
 import { parseColor, type Ramp } from '../util/color.ts';
 import { fetchOk } from '../util/fetch.ts';

@@ -379,6 +379,12 @@ impl PointCloudLayer {
     }
 }
 
+impl isard_map::map::layers::Layer for PointCloudLayer {
+    fn pickable(&self) -> bool {
+        true
+    }
+}
+
 impl isard_engine::layer::LayerState for PointCloudLayer {
     fn repeats(&self) -> bool {
         false
@@ -400,10 +406,6 @@ impl isard_engine::layer::LayerState for PointCloudLayer {
         if let Some(source) = self.source_mut(key >> NODE_BITS) {
             source.states.replace(node, State::Unloaded);
         }
-    }
-
-    fn pickable(&self) -> bool {
-        true
     }
 }
 

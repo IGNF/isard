@@ -249,7 +249,7 @@ impl Engine {
         }
         self.run_probe();
         // The images the frame copied into the pools, read now
-        for (_, slot) in &mut self.map.layers {
+        for (_, slot) in self.map.layers.iter_mut() {
             if let Slot::Raster(source) = slot {
                 source.release_all();
             }
@@ -388,7 +388,7 @@ impl Engine {
 
     /// The raster layers' masks in the slots their tiles were just copied into
     fn apply_masks(&mut self) {
-        for (_, slot) in &mut self.map.layers {
+        for (_, slot) in self.map.layers.iter_mut() {
             if let Slot::Raster(source) = slot {
                 source.prepare_mask(&self.shared.memory);
             }

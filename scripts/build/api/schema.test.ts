@@ -40,7 +40,7 @@ describe('map.schema.json', () => {
 
   test("the example's description (examples/shared/map-description.json) is valid", () => {
     const example: unknown = JSON.parse(
-      readFileSync(join(import.meta.dir, '../../examples/shared/map-description.json'), 'utf8'),
+      readFileSync(join(import.meta.dir, '../../../examples/shared/map-description.json'), 'utf8'),
     );
 
     expect(validate(example)).toBe(true);

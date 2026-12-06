@@ -2,7 +2,7 @@
  * The embedded modules' functions in the SDK: each `#[wasm_bindgen]` function of `bindings/geodesy` declared with
  * `api(function, module = "geodesy")`, written in `geodesy/geodesy.api.ts` as a function that makes the module ready
  * (`geodesy()`, compiled the first time) then calls it; those of `bindings/geodesy-texts` (`module = "geodesy-texts"`)
- * the same way on their own module (`geodesyTexts()`); those of `bindings/map` (`module = "map"`) in `map/time.api.ts`
+ * the same way on their own module (`geodesyTexts()`); those of `bindings/map` (`module = "map"`) in `map/module.api.ts`
  * on the map module (`mapModule()`); and the records they take and give (`api(record)`).
  *
  * isard's conventions, read from the declaration:
@@ -37,7 +37,7 @@ const FILES: Record<string, { path: string; about: string[]; lonLat: string }> =
     lonLat: './lon-lat.ts',
   },
   map: {
-    path: 'packages/typescript/src/map/time.api.ts',
+    path: 'packages/typescript/src/map/module.api.ts',
     about: [
       "The functions of the map module (bindings/map on crates/domain/map): the map's time, each making the module ready,",
       'compiled from the package the first time (`map/module.ts`), then calling it',

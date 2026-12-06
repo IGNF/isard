@@ -249,7 +249,6 @@ export type {
 } from './lidar/pointclouds.ts';
 export { CLASSIFICATIONS, ELEVATION_RAMP, PointCloudLayer, vpcFiles } from './lidar/pointclouds.ts';
 export type { SplatsOptions } from './lidar/splats.ts';
-export type { MapDescription } from './map/description.ts';
 export type { Effect, EffectOptions } from './map/effect.ts';
 export type { HoverPicking } from './map/hover-pick.ts';
 export type { InScene, SceneHost } from './map/in-scene.ts';
@@ -261,7 +260,7 @@ export type {
   LoadedLayerSpec,
   WithDataUrl,
 } from './map/layer-spec.ts';
-export { type SunPosition, sunPosition } from './map/time.api.ts';
+export { type SunPosition, sunPosition } from './map/module.api.ts';
 export type { MapXRSession, XROptions, XRPlacement, XRSelectEvent } from './map/xr.ts';
 export { GeoMap, type LayerSpec } from './map.ts';
 export { NetworkLayer } from './networks/network.ts';
@@ -302,6 +301,7 @@ export type {
   Style,
   StyleLayer,
 } from './style/vectorstyle.ts';
+export type { MapDescription } from './types.api.ts';
 export type {
   AnimationOptions,
   AtmosphereOptions,

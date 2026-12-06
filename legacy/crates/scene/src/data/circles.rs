@@ -16,7 +16,7 @@ use glam::DVec2;
 use isard_core::mesh::pieces::Visible;
 use isard_core::mesh::points::{Point, sort};
 use isard_core::style::Layout;
-use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Passes, Resources, Span};
+use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources, Span};
 use isard_graphic_engine::scene::pieces::Grid;
 use isard_rhi::memory::{Buffer, BufferUse, Gpu};
 use isard_rhi::memory::{Group, Handle};
@@ -156,6 +156,12 @@ impl CircleLayer {
     #[must_use]
     pub fn list(&self) -> &DrawList {
         &self.list
+    }
+}
+
+impl isard_map::map::layers::Layer for CircleLayer {
+    fn pickable(&self) -> bool {
+        self.list().passes.has(Pass::Pick)
     }
 }
 

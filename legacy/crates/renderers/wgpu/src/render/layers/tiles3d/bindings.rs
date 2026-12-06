@@ -26,7 +26,7 @@ impl Engine {
         self.loader = (!loader.is_null() && !loader.is_undefined()).then_some(loader);
 
         // The raster layers already added: their orthophotos' edges read by these workers
-        for (_, slot) in &mut self.map.layers {
+        for (_, slot) in self.map.layers.iter_mut() {
             if let isard_engine::map::Slot::Raster(layer) = slot {
                 layer.set_decoders(self.loader.clone());
             }

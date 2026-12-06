@@ -765,13 +765,19 @@ impl<B: TileBackend> Tiles3dLayer<B> {
     }
 }
 
+impl<B: TileBackend + 'static> isard_map::map::layers::Layer for Tiles3dLayer<B> {
+    fn drape(&self) -> Option<u32> {
+        self.drape.map(|d| d.raster)
+    }
+
+    fn pickable(&self) -> bool {
+        !self.draws.scene.picked.is_empty()
+    }
+}
+
 impl<B: TileBackend + 'static> crate::layer::LayerState for Tiles3dLayer<B> {
     fn repeats(&self) -> bool {
         false
-    }
-
-    fn drape(&self) -> Option<u32> {
-        self.drape.map(|d| d.raster)
     }
 
     fn held(&self) -> usize {
@@ -804,10 +810,6 @@ impl<B: TileBackend + 'static> crate::layer::LayerState for Tiles3dLayer<B> {
 
     fn uncache(&mut self, tile: usize) {
         self.cache.remove(tile);
-    }
-
-    fn pickable(&self) -> bool {
-        !self.draws.scene.picked.is_empty()
     }
 
     fn solid(&self) -> bool {

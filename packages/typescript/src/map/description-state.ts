@@ -10,11 +10,11 @@ import { IGN_PRESETS } from '../cartography/geoplateforme.ts';
 import { VectorTiles } from '../cartography/vectortiles.ts';
 import { Layer } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
+import type { MapDescription } from '../types.api.ts';
 import type { GeoMapOptions } from '../types.ts';
 import { type ControlSpec, controlOf } from '../ui/control-spec.ts';
 import type { Control } from '../ui/controls.ts';
 import { sameJson } from '../util/same.ts';
-import type { MapDescription } from './description.ts';
 import { type DescribedLayer, type Downloads, downloaded, type Loaded, loadSpec } from './layer-spec.ts';
 
 /** The camera's settings of a description */
@@ -219,14 +219,16 @@ export class DescriptionState {
       removeLoaded(e.loaded);
     });
     this.entries = entries;
-    // From the top down, each under the one above it
-    entries
-      .flatMap((e) => layersOf(e.loaded))
-      .reduceRight<Layer | undefined>((above, layer) => {
-        if (above) layer.moveBefore(above);
+    // From the top down, each under the one above it, the engine given the order once
+    this.map.reorderLayers(() => {
+      entries
+        .flatMap((e) => layersOf(e.loaded))
+        .reduceRight<Layer | undefined>((above, layer) => {
+          if (above) layer.moveBefore(above);
 
-        return layer;
-      }, undefined);
+          return layer;
+        }, undefined);
+    });
   }
 
   /** A layer brought to its new description: kept, changed, or made anew */

@@ -315,6 +315,51 @@
     },
     {
       "api": {
+        "settings": true
+      },
+      "doc": "The camera's limits, as the map keeps them (its `settings`)",
+      "fields": [
+        {
+          "api": {
+            "default": "0",
+            "engine": "setZoomRange",
+            "getter": true,
+            "spread": "zoomRange",
+            "store": "zoomRange[0]"
+          },
+          "doc": "Lowest zoom the camera goes down to (default 0)",
+          "name": "min_zoom",
+          "type": "f64"
+        },
+        {
+          "api": {
+            "default": "22",
+            "engine": "setZoomRange",
+            "getter": true,
+            "spread": "zoomRange",
+            "store": "zoomRange[1]"
+          },
+          "doc": "Highest zoom the camera goes up to (default 22)",
+          "name": "max_zoom",
+          "type": "f64"
+        },
+        {
+          "api": {
+            "default": "70",
+            "engine": "setMaxPitch",
+            "getter": true,
+            "store": "maxPitch"
+          },
+          "doc": "Highest pitch, degrees, up to 85 (default 70)",
+          "name": "max_pitch",
+          "type": "f64"
+        }
+      ],
+      "kind": "struct",
+      "name": "CameraLimits"
+    },
+    {
+      "api": {
         "class": true,
         "map_methods": true
       },
@@ -617,6 +662,160 @@
       ],
       "kind": "struct",
       "name": "CircleStyle"
+    },
+    {
+      "api": {
+        "keywords": true
+      },
+      "doc": "How the map's clock runs (`GeoMap.play`)",
+      "fields": [
+        {
+          "api": {},
+          "doc": "The map's milliseconds a millisecond of the page: 3600 an hour a second (default 1, or the one set before)",
+          "name": "speed",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {
+            "py": "Sequence[Any]",
+            "ts": "[start: Date | number, end: Date | number]"
+          },
+          "doc": "The times it runs between, and the times `setTime` is held within (default none, or the one set before)",
+          "name": "range",
+          "type": "Option<[f64;2]>"
+        },
+        {
+          "api": {
+            "name": "loop"
+          },
+          "doc": "At the end of the range, it starts again from its start rather than stopping (default true)",
+          "name": "looping",
+          "type": "Option<bool>"
+        },
+        {
+          "api": {
+            "py": "Sequence[Any]",
+            "ts": "readonly (Date | number)[]"
+          },
+          "doc": "Times it steps through one after the other, each held `hold` milliseconds of the page, in place of running at\nits speed: a series of irregular dates (photos of 1950, 2000, 2006…) shown each in turn, not years of nothing\nbetween them. Its range is from the first to the last unless one is given; `[]` runs at its speed again",
+          "name": "steps",
+          "type": "Option<Vec<f64>>"
+        },
+        {
+          "api": {},
+          "doc": "Milliseconds of the page each step is held (default 1500)",
+          "name": "hold",
+          "type": "Option<f64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "ClockOptions"
+    },
+    {
+      "api": {
+        "description": true
+      },
+      "doc": "The keys of a map's description (`map.toSpec`, `map.setSpec`), in the order of the SDK's `MapDescription`, whose\nJSON Schema is made from it: the scene's settings, the camera, the layers, the controls. A declaration only: what\nchanges from one description to the next is found by the page (`map/description-state.ts`) until the layers' and\nthe scene's options are held in Rust",
+      "kind": "enum",
+      "name": "DescriptionKey",
+      "variants": [
+        {
+          "doc": "The preset whose settings the description's own complete",
+          "name": "Preset"
+        },
+        {
+          "doc": "The body the map is drawn on",
+          "name": "Body"
+        },
+        {
+          "doc": "The camera's center",
+          "name": "Center"
+        },
+        {
+          "doc": "The camera's zoom",
+          "name": "Zoom"
+        },
+        {
+          "doc": "The camera's pitch",
+          "name": "Pitch"
+        },
+        {
+          "doc": "The camera's bearing",
+          "name": "Bearing"
+        },
+        {
+          "doc": "The projection",
+          "name": "Projection"
+        },
+        {
+          "doc": "The basemap",
+          "name": "Basemap"
+        },
+        {
+          "doc": "The basemap's hillshade",
+          "name": "Hillshade"
+        },
+        {
+          "doc": "The relief",
+          "name": "Terrain"
+        },
+        {
+          "doc": "The atmosphere",
+          "name": "Atmosphere"
+        },
+        {
+          "doc": "The sky",
+          "name": "Sky"
+        },
+        {
+          "doc": "The color behind the map",
+          "name": "Background"
+        },
+        {
+          "doc": "The sun casting shadows",
+          "name": "Sun"
+        },
+        {
+          "doc": "The quality settings",
+          "name": "Quality"
+        },
+        {
+          "doc": "When the tiles are loaded",
+          "name": "Loading"
+        },
+        {
+          "doc": "The frame rate aimed at",
+          "name": "TargetFrameRate"
+        },
+        {
+          "doc": "The lowest zoom",
+          "name": "MinZoom"
+        },
+        {
+          "doc": "The highest zoom",
+          "name": "MaxZoom"
+        },
+        {
+          "doc": "The highest pitch",
+          "name": "MaxPitch"
+        },
+        {
+          "doc": "What the camera does not go through",
+          "name": "Collisions"
+        },
+        {
+          "doc": "The orthographic view",
+          "name": "Orthographic"
+        },
+        {
+          "doc": "The layers, from the bottom up",
+          "name": "Layers"
+        },
+        {
+          "doc": "The controls",
+          "name": "Controls"
+        }
+      ]
     },
     {
       "api": {
@@ -1099,43 +1298,8 @@
       "api": {
         "settings": true
       },
-      "doc": "The camera's limits and the color behind the map, as the map keeps them (its `settings`)",
+      "doc": "The color behind the map, as the map keeps it (its `settings`)",
       "fields": [
-        {
-          "api": {
-            "default": "0",
-            "engine": "setZoomRange",
-            "getter": true,
-            "spread": "zoomRange",
-            "store": "zoomRange[0]"
-          },
-          "doc": "Lowest zoom the camera goes down to (default 0)",
-          "name": "min_zoom",
-          "type": "f64"
-        },
-        {
-          "api": {
-            "default": "22",
-            "engine": "setZoomRange",
-            "getter": true,
-            "spread": "zoomRange",
-            "store": "zoomRange[1]"
-          },
-          "doc": "Highest zoom the camera goes up to (default 22)",
-          "name": "max_zoom",
-          "type": "f64"
-        },
-        {
-          "api": {
-            "default": "70",
-            "engine": "setMaxPitch",
-            "getter": true,
-            "store": "maxPitch"
-          },
-          "doc": "Highest pitch, degrees, up to 85 (default 70)",
-          "name": "max_pitch",
-          "type": "f64"
-        },
         {
           "api": {
             "convert": "rgb",
@@ -1322,6 +1486,55 @@
     },
     {
       "api": {
+        "keywords": true
+      },
+      "doc": "The sun of the map (`setSun`)",
+      "fields": [
+        {
+          "api": {
+            "py": "Any",
+            "ts": "Date"
+          },
+          "doc": "The time: the sun where it stands then over the map's center (default now, unless `azimuth` and `altitude`)",
+          "name": "date",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "The sun at the map's time (`setTime`), following it as it runs (`play`), rather than at `date`",
+          "name": "clock",
+          "type": "Option<bool>"
+        },
+        {
+          "api": {},
+          "doc": "Degrees clockwise from north, with `altitude`: the sun placed by hand",
+          "name": "azimuth",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Degrees above the horizon; at or under it, no shadows",
+          "name": "altitude",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "How dark the shadows are, 0 to 1 (default 0.35)",
+          "name": "opacity",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "How dark the night is, 0 to 1: the scene tinted in its blue, the windows of the buildings and the streets of\n`vectors()` lit, the labels light on dark. By default from the sun's altitude: falling from 6° above the horizon\nto 6° under it",
+          "name": "night",
+          "type": "Option<f64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "SunOptions"
+    },
+    {
+      "api": {
         "module": "map",
         "record": true
       },
@@ -1342,6 +1555,178 @@
       ],
       "kind": "struct",
       "name": "SunPosition"
+    },
+    {
+      "api": {
+        "events": true,
+        "host": "GeoMap"
+      },
+      "doc": "The map's events of its time",
+      "kind": "enum",
+      "name": "TimeEvents",
+      "variants": [
+        {
+          "api": {
+            "ts": "{ time: Date; playing: boolean }"
+          },
+          "doc": "The map's time changed (`setTime`, once a frame while it runs), or its clock started or stopped (`play`,\n`pause`)",
+          "fields": [
+            {
+              "api": {},
+              "doc": "",
+              "name": "0",
+              "type": "TimeEvent"
+            }
+          ],
+          "name": "Time"
+        }
+      ]
+    },
+    {
+      "api": {
+        "class": true,
+        "map_methods": true
+      },
+      "doc": "`GeoMap`'s time and sun",
+      "kind": "class",
+      "methods": [
+        {
+          "api": {
+            "map": "setTime",
+            "option": "time"
+          },
+          "async": false,
+          "doc": "The map's time: what the layers that follow it show (rasters by `{time}`, features and 3D Tiles by their dates,\nwinds and the sun with `clock`), held within the clock's range when it has one; a `'time'` event",
+          "export": "set_time",
+          "flags": [],
+          "name": "set_time",
+          "params": [
+            {
+              "api": {
+                "py": "Any",
+                "ts": "Date | number"
+              },
+              "name": "time",
+              "type": "f64"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "map": "time",
+            "returns": "Date"
+          },
+          "async": false,
+          "doc": "The map's time",
+          "export": "get_time",
+          "flags": [],
+          "name": "get_time",
+          "params": [],
+          "returns": null
+        },
+        {
+          "api": {
+            "map": "play"
+          },
+          "async": false,
+          "doc": "Runs the map's clock: from its time, at `speed` over `range` (from its start when the time is past it), looping\nunless `loop: false`; a `'time'` event a frame",
+          "export": "play",
+          "flags": [],
+          "name": "play",
+          "params": [
+            {
+              "api": {
+                "optional": true,
+                "ts": "ClockOptions"
+              },
+              "name": "options",
+              "type": "ClockOptions"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "map": "pause"
+          },
+          "async": false,
+          "doc": "Stops the map's clock where it is",
+          "export": "pause",
+          "flags": [],
+          "name": "pause",
+          "params": [],
+          "returns": null
+        },
+        {
+          "api": {
+            "map": "playing",
+            "returns": "boolean"
+          },
+          "async": false,
+          "doc": "The map's clock runs (`play`)",
+          "export": "is_playing",
+          "flags": [],
+          "name": "is_playing",
+          "params": [],
+          "returns": null
+        },
+        {
+          "api": {
+            "map": "clock",
+            "returns": "{ speed: number; range: [Date, Date] | undefined; loop: boolean; steps: Date[]; hold: number }"
+          },
+          "async": false,
+          "doc": "How the map's clock runs (`play`, `setClock`): its speed, its range, its looping, the steps it runs through",
+          "export": "get_clock",
+          "flags": [],
+          "name": "get_clock",
+          "params": [],
+          "returns": null
+        },
+        {
+          "api": {
+            "map": "setClock"
+          },
+          "async": false,
+          "doc": "Sets how the map's clock runs without starting or stopping it",
+          "export": "set_clock",
+          "flags": [],
+          "name": "set_clock",
+          "params": [
+            {
+              "api": {
+                "ts": "ClockOptions"
+              },
+              "name": "options",
+              "type": "ClockOptions"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "map": "setSun",
+            "option": "sun"
+          },
+          "async": false,
+          "doc": "The sun casting shadows: the buildings, trees, models, 3D Tiles and the relief shade the ground and one\nanother, the walls turned away from it are in their own shade; the labels stay over them. The sun stands where\nit is at `date` over the map's center (now by default), or at `azimuth` and `altitude`. As it sets the night\nfalls (`night` to set it by hand): the scene tinted in its blue, the windows of the buildings and the streets of\n`vectors()` lit, the labels light on dark.\nThe shadows cover the ground around the view's center, fading out away from it, and cost two more depth passes\nof the solid scene each frame. Undefined removes them",
+          "export": "set_sun",
+          "flags": [],
+          "name": "set_sun",
+          "params": [
+            {
+              "api": {
+                "ts": "SunOptions | undefined"
+              },
+              "name": "options",
+              "type": "SunOptions"
+            }
+          ],
+          "returns": null
+        }
+      ],
+      "name": "TimeMethods"
     },
     {
       "api": {

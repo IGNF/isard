@@ -3,7 +3,7 @@
 //! A renderer's layer adds its hooks over it (`isard-wgpu`'s `Layer: LayerState`): its preparation, its draws, its
 //! passes
 use isard_core::loading::Unloadable;
-use isard_graphic_engine::renderer::draw::{DrawList, Pass, Resources};
+use isard_graphic_engine::renderer::draw::{DrawList, Resources};
 
 /// A host's layer wrapping a scene's layer (`$field`: its field holding it) with what its host adds (a renderer's
 /// sorting, a page's callback, a loading): its state the scene layer's, every method of `LayerState` forwarded
@@ -17,10 +17,6 @@ macro_rules! delegate_state {
 
             fn forget_placement(&mut self) {
                 self.$field.forget_placement();
-            }
-
-            fn forget(&mut self, id: u32) {
-                self.$field.forget(id);
             }
 
             fn above_shadows(&self) -> bool {
@@ -76,10 +72,6 @@ macro_rules! delegate_state {
                 self.$field.uncache(tile);
             }
 
-            fn pickable(&self) -> bool {
-                self.$field.pickable()
-            }
-
             fn has_ids(&self) -> bool {
                 self.$field.has_ids()
             }
@@ -90,10 +82,6 @@ macro_rules! delegate_state {
 
             fn pick_nodes(&self) -> Option<isard_graphic_engine::renderer::picking::Nodes> {
                 self.$field.pick_nodes()
-            }
-
-            fn drape(&self) -> Option<u32> {
-                self.$field.drape()
             }
 
             fn repeats(&self) -> bool {
@@ -112,19 +100,30 @@ macro_rules! delegate_state {
                 self.$field.scene()
             }
         }
+
+        impl isard_map::map::layers::Layer for $wrapper {
+            fn forget(&mut self, id: u32) {
+                self.$field.forget(id);
+            }
+
+            fn pickable(&self) -> bool {
+                self.$field.pickable()
+            }
+
+            fn drape(&self) -> Option<u32> {
+                self.$field.drape()
+            }
+        }
     };
 }
 
 /// A layer's state the engine reads, the renderer's hooks apart
-pub trait LayerState {
+pub trait LayerState: isard_map::map::layers::Layer {
     /// Shows the placement `place_step` worked out, once every layer's is whole
     fn commit_placement(&mut self) {}
 
     /// Forgets a placement `place_step` left under way (another one starts)
     fn forget_placement(&mut self) {}
-
-    /// The layer `id` was removed: what it held of it let go (a link to it)
-    fn forget(&mut self, _id: u32) {}
 
     /// Whether it is drawn over the sun's shadows and the night, untouched by them (the labels): with a sun, such
     /// layers are drawn last, in their order, over everything else darkened and lit
@@ -185,11 +184,6 @@ pub trait LayerState {
     /// Gives back one of its tiles kept on the CPU (`cache_candidates`')
     fn uncache(&mut self, _tile: usize) {}
 
-    /// Whether it draws into the picking pass (`encode_pick`)
-    fn pickable(&self) -> bool {
-        false
-    }
-
     /// Whether it draws into the features' ids the effects read (`render::effects`, `encode_ids`)
     fn has_ids(&self) -> bool {
         self.pickable()
@@ -205,11 +199,6 @@ pub trait LayerState {
     /// request keeps it until its answer (`isard_graphic_engine::renderer::picking::Nodes`); None for a layer numbering
     /// its features once
     fn pick_nodes(&self) -> Option<isard_graphic_engine::renderer::picking::Nodes> {
-        None
-    }
-
-    /// The raster layer draped on its faces (its id), given to its `prepare` as `Frame::drape`
-    fn drape(&self) -> Option<u32> {
         None
     }
 
@@ -240,18 +229,6 @@ pub trait LayerState {
 
 /// An extrusion layer of the scene's: its links to the networks, its drape, picked, solid
 impl LayerState for isard_scene::city::extrusions::ExtrusionLayer {
-    fn forget(&mut self, id: u32) {
-        self.forget_network(id);
-    }
-
-    fn drape(&self) -> Option<u32> {
-        self.drape.map(|d| d.raster)
-    }
-
-    fn pickable(&self) -> bool {
-        self.list().passes.has(Pass::Pick)
-    }
-
     fn solid(&self) -> bool {
         true
     }
@@ -267,10 +244,6 @@ impl LayerState for isard_scene::city::extrusions::ExtrusionLayer {
 
 /// A circle layer of the scene's: picked when its list takes part in picking
 impl LayerState for isard_scene::data::circles::CircleLayer {
-    fn pickable(&self) -> bool {
-        self.list().passes.has(Pass::Pick)
-    }
-
     fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
         Some(self)
     }
@@ -282,10 +255,6 @@ impl LayerState for isard_scene::data::circles::CircleLayer {
 
 /// A volume layer of the scene's: picked when its list takes part in picking
 impl LayerState for isard_scene::city::volumes::VolumeLayer {
-    fn pickable(&self) -> bool {
-        self.list().passes.has(Pass::Pick)
-    }
-
     fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
         Some(self)
     }
@@ -297,10 +266,6 @@ impl LayerState for isard_scene::city::volumes::VolumeLayer {
 
 /// A line layer of the scene's: picked when its list takes part in picking
 impl LayerState for isard_scene::data::lines::LineLayer {
-    fn pickable(&self) -> bool {
-        self.list().passes.has(Pass::Pick)
-    }
-
     fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
         Some(self)
     }
@@ -351,10 +316,6 @@ impl LayerState for isard_scene::networks::network::NetworkLayer {
         false
     }
 
-    fn pickable(&self) -> bool {
-        self.list().passes.has(Pass::Pick)
-    }
-
     fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
         Some(self)
     }
@@ -394,14 +355,6 @@ impl LayerState for isard_scene::cartography::symbols::SymbolLayer {
 
 /// A model layer of the scene's (glTF): its drape, picked, solid
 impl LayerState for crate::models::ModelLayer {
-    fn drape(&self) -> Option<u32> {
-        self.drape.map(|d| d.raster)
-    }
-
-    fn pickable(&self) -> bool {
-        self.list().passes.has(Pass::Pick)
-    }
-
     fn solid(&self) -> bool {
         true
     }
@@ -554,10 +507,6 @@ impl SceneLayer for isard_scene::cartography::symbols::SymbolLayer {
 /// A vector tile layer of the scene's: its tiles drawn and kept (those kept the map may unload past its budget), its drape,
 /// its blocks solid, its fills over the relief reading the relief's depth and picked on the CPU
 impl LayerState for isard_scene::cartography::vectors::VectorLayer {
-    fn drape(&self) -> Option<u32> {
-        self.drape.map(|d| d.raster)
-    }
-
     fn held(&self) -> usize {
         self.bytes()
     }
@@ -572,10 +521,6 @@ impl LayerState for isard_scene::cartography::vectors::VectorLayer {
     // Its streaming lets go of the tile, freed once the source's tasks are told
     fn unload(&mut self, tile: usize) {
         self.streaming.unload(tile as u32);
-    }
-
-    fn pickable(&self) -> bool {
-        self.draw
     }
 
     fn solid(&self) -> bool {
@@ -635,10 +580,6 @@ impl SceneLayer for isard_scene::cartography::vectors::VectorLayer {
 impl LayerState for isard_scene::custom::CustomLayer {
     fn solid(&self) -> bool {
         isard_scene::custom::CustomLayer::solid(self)
-    }
-
-    fn pickable(&self) -> bool {
-        isard_scene::custom::CustomLayer::pickable(self)
     }
 
     // Its frame is at the anchor's copy of the world nearest the view's center

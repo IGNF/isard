@@ -6,8 +6,8 @@ import { join } from 'node:path';
 import Ajv from 'ajv';
 import ts from 'typescript';
 import { type BrickSpec, CURATED, withImports, withSpec } from '../../docs/.vitepress/theme/sandbox/bricks.ts';
+import { mapSchema } from '../build/api/schema.ts';
 import { bricksOf, readBricks, specOf } from './bricks.ts';
-import { mapSchema } from './schema.ts';
 
 const root = join(import.meta.dir, '../..');
 const BRICKS = [...CURATED, ...readBricks()];

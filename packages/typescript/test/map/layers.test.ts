@@ -195,6 +195,36 @@ describe('layers', () => {
     expect(String(engine.last('setTerrain')?.[0])).toContain('geopf');
   });
 
+  test('a layer whose creation throws is not kept: the error thrown, the next layer added as if it was never there', async () => {
+    const { map, engine } = await create();
+    const internals = map as unknown as { layers: unknown[] };
+
+    engine.failing.add('addLines');
+    expect(() => map.addLines({ data: [] })).toThrow('addLines failed');
+    engine.failing.delete('addLines');
+
+    const fills = map.addFills({ data: [] });
+
+    expect(internals.layers).toEqual([fills]);
+    expect(engine.order).toEqual([fills.id]);
+  });
+
+  test('a layer added on top is where the engine put it: the order sent only for one added under the labels', async () => {
+    const { map, engine } = await create();
+    const sent = () => engine.args('setLayerOrder').length;
+    const before = sent();
+    const fills = map.addFills({ data: [] });
+    const lines = map.addLines({ data: [] });
+
+    expect(sent()).toBe(before);
+
+    const labels = map.addSymbols({ data: [], text: 'name' });
+    const circles = map.addCircles({ data: [] });
+
+    expect(sent()).toBe(before + 1);
+    expect(engine.order).toEqual([fills.id, lines.id, circles.id, labels.id]);
+  });
+
   test('a removed layer is removed once', async () => {
     const { map, engine } = await create();
     const line = map.addLines({ data: [] });
@@ -229,7 +259,7 @@ describe('layers', () => {
 
   test('vector tiles: a removed labels layer is forgotten; destroy removes the layers still there', async () => {
     const { map, engine } = await create();
-    const internals = map as unknown as { stack: { onTop: Set<unknown> }; vectorSets: Set<unknown> };
+    const internals = map as unknown as { layers: unknown[]; vectorSets: Set<unknown> };
     const tiles = map.vectorTiles({
       style: { version: 8, sources: { v: { type: 'vector', tiles: ['https://t/{z}/{x}/{y}'] } }, layers: [] },
     });
@@ -237,10 +267,17 @@ describe('layers', () => {
     const labels = tiles.labels();
     const other = tiles.raster();
 
-    expect(internals.stack.onTop.has(labels)).toBe(true);
+    // Kept on top: the raster added after the labels goes under them
+    expect(internals.layers).toEqual([raster, other, labels]);
+    expect(engine.order).toEqual([raster.id, other.id, labels.id]);
     labels.remove();
-    expect(internals.stack.onTop.size).toBe(0);
+
+    const last = tiles.raster();
+
+    // Gone, the labels no longer hold the new layers under them
+    expect(internals.layers).toEqual([raster, other, last]);
     other.remove();
+    last.remove();
 
     const removed = engine.args('removeLayer').length;
     const id = raster.id;

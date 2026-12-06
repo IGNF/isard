@@ -1066,7 +1066,7 @@ impl Drawing {
     fn release_tiles(&mut self, loading: bool) {
         let map = &mut self.map;
 
-        for (_, slot) in &mut map.layers {
+        for (_, slot) in map.layers.iter_mut() {
             if let Slot::Raster(source) = slot {
                 source.release();
             }
@@ -1454,6 +1454,10 @@ impl MapTarget for Drawing {
         let layer = isard_scene::cartography::symbols::SymbolLayer::new(self.renderer.memory())?;
 
         Ok(self.map.layers.add(Slot::Layer(Box::new(layer))))
+    }
+
+    fn keep_layer_on_top(&mut self, id: u32) {
+        self.map.layers.set_rank(id, isard_map::map::layers::Rank::KeptOnTop);
     }
 
     fn set_glyph_pages(&mut self, width: i32, height: i32, pages: i32) -> Result<(), String> {

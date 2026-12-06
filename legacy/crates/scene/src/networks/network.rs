@@ -490,6 +490,12 @@ impl NetworkLayer {
     }
 }
 
+impl isard_map::map::layers::Layer for NetworkLayer {
+    fn pickable(&self) -> bool {
+        self.list().passes.has(Pass::Pick)
+    }
+}
+
 /// Its draws: the pieces of a level (`Draw::mesh`), the lines' or the halo's slot of uniforms (`Draw::bindings`)
 impl Resources for NetworkLayer {
     fn mesh(&self, draw: &Draw) -> Option<Mesh<'_>> {

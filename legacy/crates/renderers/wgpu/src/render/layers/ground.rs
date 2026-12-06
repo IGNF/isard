@@ -213,6 +213,8 @@ fn pipeline(
     })
 }
 
+impl isard_map::map::layers::Layer for GroundLayer {}
+
 impl isard_engine::layer::LayerState for GroundLayer {
     fn draws_on_ground(&self) -> bool {
         true

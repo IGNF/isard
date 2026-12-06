@@ -4,6 +4,7 @@
 //! API, the native application on Metal); the layers are reached as the scene's (`Layers::scene_layer_mut`)
 
 use crate::layer::LayerState;
+use crate::map::LayerSlots;
 use crate::map::{Map, Slot};
 use glam::DVec2;
 use isard_core::view::tiles::{Previous, select_lifted};

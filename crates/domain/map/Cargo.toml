@@ -20,5 +20,6 @@ isard-graphic-engine = { path = "../../technique/graphic-engine" }
 workspace = true
 
 [dev-dependencies]
-# The reference cases (tests/fixtures/cf-dates.json, dates.json, sun.json, clock.json; data/camera-trajectories.json), read by the tests
+# The reference cases (tests/fixtures/cf-dates.json, dates.json, sun.json, clock.json; data/camera-trajectories.json,
+# layer-order.json), read by the tests
 serde_json.workspace = true

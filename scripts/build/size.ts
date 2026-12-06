@@ -280,11 +280,19 @@ export const BUDGETS = {
   // 50.4 set when MGRS and the .prj reading moved there from the SDK's TypeScript (slice 10 of the migration): 48.0 KB
   //      measured (its WebAssembly 75 KB raw)
   isard_geodesy_texts: 50.4,
-  /** The map module (bindings/map on crates/domain/map: the map's clock, its series of steps, the sun's position),
-   * embedded in base64 in a module of the package and compiled with the first map, with its bindings */
+  /** The map module (bindings/map on crates/domain/map: the layers' drawing order, the map's clock, its series of
+   * steps, the sun's position), embedded in base64 in a module of the package and compiled with the first map, with
+   * its bindings */
   // 27.6 set when the map's time moved there from the SDK's TypeScript (slice 8 of the migration): 26.3 KB measured (its
   //      WebAssembly 39 KB raw, in base64 with its bindings)
-  isard_map: 27.6,
+  // 30.9 raised from 27.6 when the layers' drawing order moved there from the SDK's TypeScript (slice 8b): 29.4 KB
+  //      measured, +2.9 KB (the `MapLayers` class and its bindings)
+  // 35.5 raised from 30.9 when the map's clock and sun moved behind its object (`MapModel`, slice 8b.2): 33.8 KB
+  //      measured, +4.4 KB (js-sys's objects, dates and arrays read and made at the boundary, the sun's setting)
+  // 35.9 raised from 35.5 with the layers' order sent once per reorder (slice 8b.3): 34.2 KB measured, +0.4 KB. What
+  //      changes between two map descriptions had moved there too (+7.4 KB, read from the page's objects through
+  //      js-sys) and went back to the SDK's TypeScript: setSpec was three times slower, ~30 crossings a layer
+  isard_map: 35.9,
   /** The package's modules (every .js under dist, its folders included, but the workers and the bindings in dist/wasm,
    * budgets of their own), all together; each gzipped on its own here, smaller minified in an application's bundle, and many in it
    * only when imported */

@@ -77,7 +77,7 @@ test("the clock steps in the frames drawn only, its time still the page's", asyn
 
   frames.flush();
   map.clock.watch((time) => steps.push(time));
-  map.clock.play({ speed: 1 });
+  map.play({ speed: 1 });
   steps.length = 0;
   Array.from({ length: 6 }, (_, i) => performance.now() + 1000 + (i * 1000) / 60).forEach((now) => {
     frames.run(now);

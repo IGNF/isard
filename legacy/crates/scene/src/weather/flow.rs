@@ -121,6 +121,8 @@ impl FlowLayer {
     }
 }
 
+impl isard_map::map::layers::Layer for FlowLayer {}
+
 /// Its one draw: no vertices, its overlay, its uniforms and ring
 impl Resources for FlowLayer {
     fn mesh(&self, _: &Draw) -> Option<Mesh<'_>> {

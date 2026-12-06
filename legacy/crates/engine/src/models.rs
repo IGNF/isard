@@ -12,7 +12,7 @@
 use glam::{DMat4, DVec2};
 use isard_core::draw::overlay::TilePool;
 use isard_graphic_engine::formats::gltf::animation::Rig;
-use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Mesh as DrawMesh, Resources};
+use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Mesh as DrawMesh, Pass, Resources};
 use isard_graphic_engine::renderer::meshes::UploadedMesh;
 use isard_graphic_engine::renderer::models::{DrawnModel, InstanceRanges, ModelLook, Shown};
 use isard_layers::city::models::{INSTANCE_FLOATS, footprint, instance_data, origin_of, visible};
@@ -324,6 +324,16 @@ impl ModelLayer {
 }
 
 /// Its draws: a primitive at the instances, its slot of uniforms, the palette, its image, the drape's table
+impl isard_map::map::layers::Layer for ModelLayer {
+    fn drape(&self) -> Option<u32> {
+        self.drape.map(|d| d.raster)
+    }
+
+    fn pickable(&self) -> bool {
+        self.list().passes.has(Pass::Pick)
+    }
+}
+
 impl Resources for ModelLayer {
     fn mesh(&self, draw: &Draw) -> Option<DrawMesh<'_>> {
         self.drawn.as_ref()?.draw_mesh(draw)

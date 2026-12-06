@@ -16,6 +16,8 @@
  *   bun run perf:main --build-only         build main (and the checkout) and stop: no measure, no quiet machine needed
  *   bun run perf:main --force              measure although the machine is busy (a game, a high load): numbers suspect
  *   bun run perf:main --max-load=6         the busy threshold of the 1-minute load average (see `maxLoad`)
+ *   bun run perf:main --base=6e007266      against that commit rather than origin/main: a merged change measured
+ *                                          again (the checkout at its merge commit, the base at the one before)
  *
  * What it does, in order:
  *
@@ -450,11 +452,11 @@ const measure = async (command: string[], cwd: string): Promise<string> => {
   return stdout + stderr;
 };
 
-/** Main's worktree at origin/main, built unless the same commit already is (as a profile build or not) */
-const prepareMain = async (root: string, kind: string) => {
+/** Main's worktree at origin/main (or `base`), built unless the same commit already is (as a profile build or not) */
+const prepareMain = async (root: string, kind: string, base = 'origin/main') => {
   await step(['git', 'fetch', 'origin', 'main'], root);
 
-  const commit = (await $`git -C ${root} rev-parse origin/main`.text()).trim();
+  const commit = (await $`git -C ${root} rev-parse ${base}`.text()).trim();
   const wanted = `${commit} ${kind}`;
 
   mkdirSync(CACHE, { recursive: true });
@@ -506,7 +508,7 @@ const main = async () => {
   const branch = (await $`git -C ${root} rev-parse --abbrev-ref HEAD`.text()).trim();
   const head = (await $`git -C ${root} rev-parse HEAD`.text()).trim();
   const dirty = (await $`git -C ${root} status --porcelain`.text()).trim() !== '';
-  const commit = await prepareMain(root, kind);
+  const commit = await prepareMain(root, kind, args.option('base'));
 
   if (args.has('no-build')) {
     if (profile) console.log('\n--profile with --no-build: the checkout must have been built with PROFILE=1');

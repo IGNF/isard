@@ -1,10 +1,12 @@
 /**
- * The JSON Schema of a map's description (`MapDescription`, packages/typescript/src/map/description.ts), made from its
- * types: checked by editors and validators, the same for TypeScript, Python, React Native and the web component.
- * Written into the package (`isard/map.schema.json`) and the docs site (`/map.schema.json`): by `bun run build` and
- * the docs' build (scripts/docs/docs.ts), not kept in the repository.
+ * The JSON Schema of a map's description (`MapDescription`), made from the type `bun run api` writes from its keys
+ * declared in Rust (isard_map's `map::api::DescriptionKey`, `types.api.ts`): checked by editors and validators, the
+ * same for TypeScript, Python, React Native and the web component. Each key's own schema still comes from the TypeScript
+ * type of `GeoMapOptions` it names, until the layers' and the scene's options are declared in Rust too. Written into
+ * the package (`isard/map.schema.json`) and the docs site (`/map.schema.json`): by `bun run build` and the docs' build
+ * (scripts/docs/docs.ts), not kept in the repository.
  *
- *   bun scripts/docs/schema.ts
+ *   bun scripts/build/api/schema.ts
  *
  * What JSON cannot hold is left out: the functions (styles, loaders, callbacks: their expressions remain), and the
  * options that take one of the map's objects (`before`, a layer to go under: a description's order says it; a mask's
@@ -14,7 +16,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createGenerator } from 'ts-json-schema-generator';
 
-const root = join(import.meta.dir, '../..');
+const root = join(import.meta.dir, '../../..');
 /** The map's objects a description cannot hold */
 const OBJECTS = /^#\/definitions\/(Layer|RasterLayer|VectorTiles)$/;
 const OUTPUTS = ['packages/typescript/dist/map.schema.json', 'docs/public/map.schema.json'];
@@ -83,10 +85,10 @@ const reachable = (schema: Schema): Schema => {
   return { ...schema, definitions: Object.fromEntries(Object.entries(definitions).filter(([k]) => seen.has(k))) };
 };
 
-/** The schema of a map's description, made from its types */
+/** The schema of a map's description, made from its type */
 export const mapSchema = (): Schema => {
   const generated = createGenerator({
-    path: join(root, 'packages/typescript/src/map/description.ts'),
+    path: join(root, 'packages/typescript/src/types.api.ts'),
     tsconfig: join(root, 'packages/typescript/tsconfig.json'),
     type: 'MapDescription',
     functions: 'hide',

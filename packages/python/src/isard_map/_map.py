@@ -168,7 +168,9 @@ class Map(MapApi, anywidget.AnyWidget):
 
     def _call(self, method: str, *args: Any) -> None:
         self._ids += 1
-        self._post({"kind": "call", "id": self._ids, "method": method, "args": [a for a in args if a is not None]})
+        # Dates, isard's exports and the like as the page reads them (`set_sun(date=datetime(...))`)
+        args = [to_js(self, a) for a in args if a is not None]
+        self._post({"kind": "call", "id": self._ids, "method": method, "args": args})
 
     def _message(self, _widget: Any, content: dict[str, Any], _buffers: Any) -> None:
         if content.get("kind") == "ready":

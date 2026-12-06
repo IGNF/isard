@@ -415,6 +415,12 @@ impl CustomLayer {
     }
 }
 
+impl isard_map::map::layers::Layer for CustomLayer {
+    fn pickable(&self) -> bool {
+        CustomLayer::pickable(self)
+    }
+}
+
 impl Resources for CustomLayer {
     fn mesh(&self, _: &Draw) -> Option<Mesh<'_>> {
         Some(Mesh {

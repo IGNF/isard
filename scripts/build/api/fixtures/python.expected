@@ -106,3 +106,16 @@ class MapApi:
         """
         self._call("flyTo", _given({"center": center, "zoom": zoom, "pitch": pitch, "bearing": bearing}), _given({"curve": curve, "speed": speed, "duration": duration}))
 
+    def set_time(
+        self: _Map,
+        time: Any,
+    ) -> None:
+        """The map's time: what the layers that follow it show (rasters by `{time}`, features and 3D Tiles by their
+        dates, winds and the sun with `clock`), held within the clock's range when it has one; a `'time'`
+        event"""
+        self._call("setTime", time)
+
+    def get_time(self: _Map) -> JsObject:
+        """The map's time: as a handle (`then=` gives it as plain data)"""
+        return self._invoke("map", "getTime", (), {})
+

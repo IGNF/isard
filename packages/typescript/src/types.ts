@@ -12,7 +12,7 @@ import type { DescribedLayer } from './map/layer-spec.ts';
 import type { QualitySettings } from './map/quality.ts';
 import type { PngEncoding } from './relief/terrain.ts';
 import type { Json } from './style/vectorstyle.ts';
-import type { GeoMapSettings } from './types.api.ts';
+import type { ClockOptions, GeoMapEvents, GeoMapSettings, SunOptions } from './types.api.ts';
 import type { ControlSpec } from './ui/control-spec.ts';
 import type { AttributionOptions } from './ui/controls.ts';
 import type {
@@ -29,7 +29,16 @@ import type {
   Tiles3dStats,
 } from './wasm/isard_webgpu.js';
 
-export type { AnimationOptions, FirstPersonView, FitBoundsOptions, FitBox, FlyToOptions, LonLat };
+export type {
+  AnimationOptions,
+  ClockOptions,
+  FirstPersonView,
+  FitBoundsOptions,
+  FitBox,
+  FlyToOptions,
+  LonLat,
+  SunOptions,
+};
 export type Point = [x: number, y: number];
 
 /**
@@ -211,10 +220,6 @@ export interface GeoMapOptions extends Partial<Camera>, GeoMapSettings {
   hillshade?: number;
   /** Space behind the globe: stars and atmosphere halo, fading out as the globe turns flat (default true) */
   sky?: boolean;
-  /** The time of the map's clock (`setTime`), what the layers that follow it show (default now) */
-  time?: Date | number;
-  /** The sun casting the shadows of buildings, trees, models and the relief (`setSun`); none by default */
-  sun?: SunOptions;
   /** What the map draws less of on a device that cannot keep up (`setQuality`): `'high'` (the default) all of it;
    * `'medium'` at most 1.5 device pixels a CSS pixel, the 3D Tiles coarser far away; `'low'` one device pixel a CSS
    * pixel, no sun's shadows, the 3D Tiles coarser still; `'auto'` high, a level lower each time the frames stay slow
@@ -360,24 +365,6 @@ export interface AtmosphereOptions {
   horizonFogBlend?: number;
   /** Share of the distance to the far plane over which the ground fades into the fog, 0-1 (default 0.4) */
   fogGroundBlend?: number;
-}
-
-/** The sun casting shadows (`GeoMap.setSun`): where it stands, by date or by hand, and how dark its shadows are */
-export interface SunOptions {
-  /** The time: the sun where it stands then over the map's center (default now, unless `azimuth` and `altitude`) */
-  date?: Date;
-  /** The sun at the map's time (`setTime`), following it as it runs (`play`), rather than at `date` */
-  clock?: boolean;
-  /** Degrees clockwise from north, with `altitude`: the sun placed by hand */
-  azimuth?: number;
-  /** Degrees above the horizon; at or under it, no shadows */
-  altitude?: number;
-  /** How dark the shadows are, 0 to 1 (default 0.35) */
-  opacity?: number;
-  /** How dark the night is, 0 to 1: the scene tinted in its blue, the windows of the buildings and the streets of
-   * `vectors()` lit, the labels light on dark. By default from the sun's altitude: falling from 6° above the horizon
-   * to 6° under it */
-  night?: number;
 }
 
 /** What can be seen from a point (`GeoMap.setViewshed`); with several observers, the colors, the opacity, the cone's
@@ -884,7 +871,7 @@ export interface FeatureHit {
   object?: unknown;
 }
 
-export interface MapEvents {
+export interface MapEvents extends GeoMapEvents {
   /** The camera started moving (a gesture, an animation or `setCamera`) */
   movestart: Camera;
   /** The camera moved */
@@ -916,25 +903,6 @@ export interface MapEvents {
   leave: Record<string, never>;
   /** The clipping volume moved or was sized by its handles (`ClipVolume.handles`): the volume now set */
   clipvolume: ClipVolume;
-  /** The map's time changed (`setTime`, once a frame while it runs), or its clock started or stopped (`play`,
-   * `pause`) */
-  time: { time: Date; playing: boolean };
-}
-
-/** How the map's clock runs (`GeoMap.play`) */
-export interface ClockOptions {
-  /** The map's milliseconds a millisecond of the page: 3600 an hour a second (default 1, or the one set before) */
-  speed?: number;
-  /** The times it runs between, and the times `setTime` is held within (default none, or the one set before) */
-  range?: [start: Date | number, end: Date | number];
-  /** At the end of the range, it starts again from its start rather than stopping (default true) */
-  loop?: boolean;
-  /** Times it steps through one after the other, each held `hold` milliseconds of the page, in place of running at its
-   * speed: a series of irregular dates (photos of 1950, 2000, 2006…) shown each in turn, not years of nothing between
-   * them. Its range is from the first to the last unless one is given; `[]` runs at its speed again */
-  steps?: readonly (Date | number)[];
-  /** Milliseconds of the page each step is held (default 1500) */
-  hold?: number;
 }
 
 /** What a layer handle needs from its map */
