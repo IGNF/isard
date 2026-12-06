@@ -1,0 +1,53 @@
+import { describe, expect, test } from 'bun:test';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { modelNumbers } from '../../src/city/models.ts';
+
+const PATH = join(import.meta.dir, '../../../../tests/fixtures/model-instances.json');
+
+interface Case {
+  name: string;
+  instances: Parameters<typeof modelNumbers>[0];
+  engine?: unknown;
+}
+
+/** JSON has no NaN: a number that is not one written as null */
+const plain = (numbers: ArrayLike<number>): (number | null)[] =>
+  Array.from(numbers, (n) => (Number.isNaN(n) ? null : n));
+
+const engineOf = (instances: Case['instances']) => {
+  const { instances: numbers, indices, times, points, lengths } = modelNumbers(instances);
+
+  return {
+    instances: plain(numbers),
+    indices: Array.from(indices),
+    times: plain(times),
+    points: plain(points),
+    lengths: Array.from(lengths),
+  };
+};
+
+describe('models', () => {
+  test("the instances' numbers handed to the engine are the shared fixture's (tests/fixtures/model-instances.json)", () => {
+    const fixture = JSON.parse(readFileSync(PATH, 'utf8')) as { cases: Case[] };
+
+    // A JSON null in a position stands for a value that is not a number
+    const cases = fixture.cases.map((c) => ({
+      ...c,
+      instances: c.instances.map((i) =>
+        i.lonLat ? { ...i, lonLat: i.lonLat.map((v) => v ?? Number.NaN) as [number, number] } : i,
+      ),
+    }));
+
+    if (process.env.ISARD_RECORD_MODELS) {
+      fixture.cases.forEach((c, k) => {
+        c.engine = engineOf(cases[k]?.instances ?? []);
+      });
+      writeFileSync(PATH, `${JSON.stringify(fixture, null, 2)}\n`);
+    }
+
+    cases.forEach((c) => {
+      expect({ [c.name]: engineOf(c.instances) }).toEqual({ [c.name]: c.engine });
+    });
+  });
+});

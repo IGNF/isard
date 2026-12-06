@@ -87,6 +87,12 @@ const pathNumbers = (instances: readonly ModelInstance[]) => {
   };
 };
 
+/** The instances as the engine takes them: seven numbers each, and their paths */
+export const modelNumbers = (instances: readonly ModelInstance[]) => ({
+  instances: instanceNumbers(instances),
+  ...pathNumbers(instances),
+});
+
 /** A glTF model drawn at positions, in one instanced draw; `pickFeature` gives the instance's index */
 export class ModelLayer extends Layer {
   private readonly url: string;
