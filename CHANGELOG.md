@@ -7,6 +7,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- The *3D Tiles in Draco* example, in its five versions: 232 small b3dm tiles of the Lille photomesh around the Grand
+  Place, their geometry compressed with Draco (26.6 MB, served from isard-data `v12`), so that the visual tests and
+  `bun run perf` go through the Draco module on many small tiles. `scripts/dev/draco-tileset.ts` makes the tiles from
+  the Métropole Européenne de Lille's 3D Tiles (Licence Ouverte 2.0).
+
 - `bun run bench` and the benchmark's page against CesiumJS 1.147.0 (the Lille mesh, Bâtiments 3D, the relief: the
   ortho by WMTS, the RGE ALTI by a `CustomHeightmapTerrainProvider` reading the grids iTowns reads) and Siradel's
   Horizon 26.1.1 (the relief only: its 3D Tiles are 1.0 only and it requests none of the Lille mesh's tiles);
@@ -77,60 +82,16 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   TypeScript one did (`clock.json`); the feature dates' contract against `Date.parse` (`dates.json`) tests the
   TypeScript reading that stays; `scripts/test/time-fixture.ts` writes the first three.
 
-- The *3D Tiles in Draco* example, in its five versions: 232 small b3dm tiles of the Lille photomesh around the Grand
-  Place, their geometry compressed with Draco (26.6 MB, served from isard-data `v12`), so that the visual tests and
-  `bun run perf` go through the Draco module on many small tiles. `scripts/dev/draco-tileset.ts` makes the tiles from
-  the Métropole Européenne de Lille's 3D Tiles (Licence Ouverte 2.0).
-
 ### Changed
 
-- The map's camera methods (`getCamera`, `setCamera`, `easeTo`, `flyTo`, `fitBounds`, `getBounds`, `getFirstPerson`, `setFirstPerson`) are declared in Rust (`isard_map::navigation::api`) and generated into `GeoMap`'s base by wasm-facade: the engine takes the page's values as they are (a partial camera merged, the options' defaults, an application's easing sampled, the box framed and the move chosen, all in Rust). `map.firstPerson` gives way to `map.getFirstPerson()`, the street-level eye kept by the navigation; `fitCamera` is gone (`fitBounds` frames through `Navigation::framing`); `AnimationOptions`, `FlyToOptions`, `FitBox`, `FitBoundsOptions` and `FirstPersonView` are declared with the engine's calls. Natively the profile's camera is a `Pose`.
-- The user's controls are `isard-map`'s (`isard_map::navigation::controls`, slice 7.5.2): the camera a key asks for,
-  the wheel's eased zoom, a fling's inertia and the street-level flight (W, A, S, D, E, Q), stepped in the engine's
-  frame for the page and the native app (the engine's `grab`, `drag`, `release`, `wheel`, `zoomBy`, `key`, `flyKey`),
-  tested against the page's recording (`crates/domain/map/data/camera-trajectories.json`'s `controls`). `ui/interaction.ts`
-  and the native app only read their events. Natively, the keys now ease over 300 ms as on the page, + - and 0 zoom
-  and face north, and a trackpad's scroll follows the fingers below 40 px as in a browser.
-- The native `--backend metal` window moves the camera through the same controls as wgpu and the page (its own
-  rates, without easing nor inertia, removed): inertia, the wheel's eased zoom, the eased keys, a right drag turning
-  round what it grabbed, the trackpad's pinch and rotation; a test drives both backends with the same events. The
-  native app handles key releases: W, A, S, D, E, Q fly the street-level eye while held (Shift four times as fast),
-  and the flight stops when the window loses the focus. The gestures' calls with their surfaces are
-  `Navigation::{drag, wheel, key, fly_key, step_controls, stand}`, shared by the engine and the Metal window.
-- The camera's requests are read in `isard_map::navigation::requests`, natively compiled and tested: a partial camera,
-  an ease's or a flight's options and their defaults, `fitBounds`' box, padding and the choice of a jump, an ease or a
-  flight; the page's exports only convert its values.
-- Python: the camera's methods are generated from the Rust declarations, their options as keywords:
-  `m.fly_to(center, zoom=…, duration=…, curve=…, speed=…)`, `m.ease_to(…)`, `m.set_camera(…)`,
-  `m.fit_bounds(box, padding=…, pitch=…, max_zoom=…, fly=…)`, `m.set_first_person(lon_lat, height=…, bearing=…)`,
-  `m.get_camera()`, `m.get_bounds()`, `m.get_first_person()`; `duration` now goes to the page in the options object.
-- The camera's flights are `isard-map`'s (`isard_map::navigation::flight`, slice 7.4): `easeTo`, `flyTo` (van Wijk and
-  Nuij's path, as MapLibre's) and `fitBounds`' move are advanced by the navigation at each frame, on the page and in
-  the native app alike, checked against the trajectories of the TypeScript animations they replace
-  (`crates/domain/map/data/camera-trajectories.json`'s `flights`, `crates/domain/map/tests/flights.rs`). The engine's
-  `easeTo`, `flyTo`, `stopFlight` and `flying` replace `preload` and `clearPreload`: a flight loads its destination's
-  tiles itself; a gesture, `setCamera` or another animation stops it. An application's `easing` is sampled (129
-  values) and followed in straight pieces. `util/animation.ts` and the native profile's own ease are gone; the native
-  app gains the flights (`MapTarget::move_to`).
-
-- The navigation is `isard-map`'s (`isard_map::navigation`, slice 7.3): the user's gestures (drag, zoom at a point,
-  turns round a pivot), who placed the camera last, the relief it follows and its eye kept clear, characterized first
-  on the legacy code (`crates/domain/map/data/camera-trajectories.json`, `crates/domain/map/tests/navigation.rs`). It asks the
-  relief's altitude of the map (`isard_map::ground::Ground`) and the depth copy and the probes of the renderer
-  (`navigation::Probes`); one `Navigation::follow` before each frame replaces the copies of the page's and the native
-  app's hosts (the native app now gives the application's pitch and zoom back after the collisions, as the page did).
-  The camera's view is computed once per frame (`Navigation::update_views`) instead of three times.
-
-- How a view sees the Web Mercator tiles is `isard_map::camera::tiles`'s (slice 7.2): `TileId`, the relief's tops,
-  `TileMeasure` and `StreamedTiles`, what the vector tiles' streaming traverses with (the engine's `TileView` is gone);
-  the frustum is `isard_graphic_engine::streaming::Frustum` (`View::frustum`), its sphere test written once for the
-  3D Tiles, the point clouds and the models in place of `frustum_planes` and three copies of the test.
-
-- The camera is `isard-map`'s (`isard_map::camera`, slice 7.1): its state, the view of a frame, the globe, the flat
-  views of a projected CRS, the first person, rays and the ground under a point, framing a box, the eye kept above the
-  ground and the uniforms the renderer reads (`view_uniforms`), moved from the legacy base with their unit tests and
-  their PROJ contract (`crates/domain/map/tests/proj.rs`); Web Mercator's `mercator`, `lon_lat` and `unit` are
-  `isard_geodesy::crs`'s. The legacy crates import them directly; nothing changes for the page or the native app.
+- A decoded mesh's uploads are the graphic engine's (`isard_graphic_engine::renderer::meshes` and `images`), one
+  implementation for the models and the 3D Tiles, natively and on the web: `UploadedMesh` (a model's primitives in
+  f32 with their skins and morph targets, a 3D tile's quantized in its box, 16-bit indices where they fit, its points)
+  and its images (decoded ones compressed in BC1 or ETC1 or RGBA8 mipmapped, KTX2 transcoded); the levels a worker
+  transcoded go through the GPU memory port's `compressed` like the native ones, no longer through wgpu's own copy.
+  The vertices' layouts (`meshes::vertices`: `Quantization`, interleaved, skin, morph offsets) moved from the 3D
+  Tiles crate, which calls them. Checked against `tests/fixtures/mesh-uploads.json` (buffers, checksums, image
+  formats and mip levels, recorded on the uploads before they moved). `isard_scene::city::{meshes, images}` deleted.
 
 - The Draco and KTX2 decoders are modules of their own on `isard-graphic-engine`, no longer versions of the 3D Tiles
   module: `isard_draco_bg.wasm` (`bindings/draco`, 104 KB gzipped instead of 190) decodes a tile's Draco geometry
@@ -444,21 +405,83 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   lost its five vector methods and their two implementations, wgpu's native-only vector methods are gone
   (`Engine::vector_tiles` instead), each host making only its layer. The source tile a tile is cut from is computed in
   one place (`vector_tiles::source::source_tile`).
-- A decoded mesh's uploads are the graphic engine's (`isard_graphic_engine::renderer::meshes` and `images`), one
-  implementation for the models and the 3D Tiles, natively and on the web: `UploadedMesh` (a model's primitives in
-  f32 with their skins and morph targets, a 3D tile's quantized in its box, 16-bit indices where they fit, its points)
-  and its images (decoded ones compressed in BC1 or ETC1 or RGBA8 mipmapped, KTX2 transcoded); the levels a worker
-  transcoded go through the GPU memory port's `compressed` like the native ones, no longer through wgpu's own copy.
-  The vertices' layouts (`meshes::vertices`: `Quantization`, interleaved, skin, morph offsets) moved from the 3D
-  Tiles crate, which calls them. Checked against `tests/fixtures/mesh-uploads.json` (buffers, checksums, image
-  formats and mip levels, recorded on the uploads before they moved). `isard_scene::city::{meshes, images}` deleted.
+
+- The camera is `isard-map`'s (`isard_map::camera`, slice 7.1): its state and its `Pose`, the view of a frame, the
+  globe, the flat views of a projected CRS, the first person, rays and the ground under a point, framing a box, the
+  eye kept above the ground and the uniforms the renderer reads (`view_uniforms`), moved from the legacy base with
+  their unit tests and their PROJ contract (`crates/domain/map/tests/proj.rs`); Web Mercator's `mercator`, `lon_lat`
+  and `unit` are `isard_geodesy::crs`'s. The legacy crates import them directly; nothing changes for the page or the
+  native app.
+
+- How a view sees the Web Mercator tiles is `isard_map::camera::tiles`'s (slice 7.2): `TileId`, the relief's tops,
+  `TileMeasure` and `StreamedTiles`, what the vector tiles' streaming traverses with (the engine's `TileView` is
+  gone). One frustum test, `isard_graphic_engine::streaming::Frustum` (`View::frustum`, `reaches_points`, `cover`),
+  written once for the 3D Tiles, the point clouds, the models, the tiles in view and the relief's blocks in place of
+  `frustum_planes` and the copies of the test.
+
+- The navigation is `isard-map`'s (`isard_map::navigation`, slice 7.3): the user's gestures (drag, zoom at a point,
+  turns round a pivot), who placed the camera last, the relief it follows and its eye kept clear, characterized first
+  on the legacy code (`crates/domain/map/data/camera-trajectories.json`, `crates/domain/map/tests/navigation.rs`). It
+  asks the relief's altitude of the map (`isard_map::ground::Ground`) and the depth copy and the probes of the
+  renderer (`navigation::Probes`); one `Navigation::follow` before each frame replaces the copies of the page's and
+  the native app's hosts (the native app now gives the application's pitch and zoom back after the collisions, as the
+  page did). The camera's view is computed once per frame (`Navigation::update_views`) instead of three times.
+
+- The camera's flights are `isard-map`'s (`isard_map::navigation::flight`, slice 7.4): `easeTo`, `flyTo` (van Wijk and
+  Nuij's path, as MapLibre's) and `fitBounds`' move are advanced by the navigation at each frame, on the page and in
+  the native app alike, checked against the trajectories of the TypeScript animations they replace
+  (`crates/domain/map/data/camera-trajectories.json`'s `flights`, `crates/domain/map/tests/flights.rs`). The engine's
+  `easeTo`, `flyTo`, `stopFlight` and `flying` replace `preload` and `clearPreload`: a flight loads its destination's
+  tiles itself; a gesture, `setCamera` or another animation stops it, and a flight started while the page's animation
+  (`map.animate`) runs replaces it, as before. An application's `easing` is sampled (129 values) and followed in
+  straight pieces. `util/animation.ts` and the native profile's own ease are gone; the native app gains the flights
+  (`MapTarget::move_to`).
+
+- The camera's requests are read in `isard_map::navigation::requests`, natively compiled and tested: a partial camera,
+  an ease's or a flight's options and their defaults, `fitBounds`' box, padding and the choice of a jump, an ease or a
+  flight; the page's exports only convert its values.
+
+- The user's controls are `isard-map`'s (`isard_map::navigation::controls`, slice 7.5): the camera a key asks for, the
+  wheel's eased zoom, a fling's inertia, the touch's two fingers (pinch, turn, pitch), the street-level drag and
+  wheel, and the street-level flight (W, A, S, D, E, Q), stepped in the engine's frame for the page and the native
+  app. Their rates are constants there (`ROTATE_RATE`, `TOUCH_PITCH_RATE`, `GESTURE_THRESHOLD`, `SHIFT_FLY`,
+  `LINE_PIXELS`, `NOTCH_LINES`, `EYE_ZOOM_RATE`) and the page, the native app and the Metal window hand over raw
+  values (pixels, lines or notches, Shift, the fingers' moves), tested against the page's recording
+  (`crates/domain/map/data/camera-trajectories.json`'s `controls`, including `touch` and `street`). The engine's calls
+  are `grab`, `drag`, `release`, `wheel(deltaY, deltaMode, …)`, `turn`, `twoFingers`, `zoomBy`, `key` and `flyKey(…,
+  shift, speed)`; `ui/interaction.ts` and the native app only read their events. Natively, the keys now ease over 300
+  ms as on the page, + - and 0 zoom and face north, a trackpad's scroll follows the fingers below 40 px as in a
+  browser, and W, A, S, D, E, Q fly the street-level eye while held (Shift four times as fast), the flight stopping
+  when the window loses the focus.
+
+- The native `--backend metal` window moves the camera, by mouse and by touch, through the same controls as wgpu and
+  the page (its own rates, without easing nor inertia, removed): inertia, the wheel's eased zoom, the eased keys, a
+  right drag turning round what it grabbed, the trackpad's pinch and rotation, the two fingers' gestures; a test
+  drives both backends with the same events. The gestures' calls with their surfaces are `Navigation::{drag, wheel,
+  key, fly_key, step_controls, stand, turn, two_fingers, pinch}`, shared by the engine and the Metal window; the
+  navigation's bookkeeping is private and read through small methods (`flying`, `held`, `grab`, `release`, `zoom_by`,
+  `stop_flying`…).
+
+- The map's camera methods (`getCamera`, `setCamera`, `easeTo`, `flyTo`, `fitBounds`, `getBounds`, `getFirstPerson`,
+  `setFirstPerson`) are declared in Rust (`isard_map::navigation::api`) and generated into `GeoMap`'s base by
+  wasm-facade: the engine takes the page's values as they are (a partial camera merged, the options' defaults, an
+  application's easing sampled, the box framed and the move chosen, all in Rust). Their option types (`Camera`,
+  `AnimationOptions`, `FlyToOptions`, `FitBox`, `FitBoundsOptions`, `FirstPersonView`) are generated from the same
+  Rust structs into `types.api.ts` and re-exported by the engine's declarations, not written twice. `map.firstPerson`
+  gives way to `map.getFirstPerson()` and `map.setFirstPerson()`, the street-level eye kept by the navigation;
+  `fitCamera` is gone (`fitBounds` frames through `Navigation::framing`). Natively the profile's camera is a `Pose`.
+
+- Python: the camera's methods are generated from the Rust declarations, their options as keywords: `m.fly_to(center,
+  zoom=…, duration=…, curve=…, speed=…)`, `m.ease_to(…)`, `m.set_camera(…)`, `m.fit_bounds(box, padding=…, pitch=…,
+  max_zoom=…, fly=…)`, `m.set_first_person(lon_lat, height=…, bearing=…)`, `m.get_camera()`, `m.get_bounds()`,
+  `m.get_first_person()`; `duration` now goes to the page in the options object. The generator refuses a Python method
+  that returns a value and takes parameters.
+
+- During a custom layer's draw `map.getCamera()` no longer works (the engine is borrowed): read `frame.camera`, which
+  is the camera of the frame.
 
 ### Fixed
 
-- Shift pressed or released mid-flight at street level changes the flight's speed at once again, as before the
-  controls moved to `isard-map` (every key event gives the speed, Shift's own included); recorded from the former
-  TypeScript in `crates/domain/map/data/camera-trajectories.json` (`controls.flight.shift`).
-- The `move` events and a custom layer's `frame.camera` give the camera drawn in the frame, a flight's step included, instead of the one of the frame before: the moves are told once the frame is drawn, from the navigation's key of the camera (`cameraMoved`), and the engine hands the custom layers their camera with their targets.
 - `pickFeature` and the hover on a vector tile layer named another feature when a tile was loaded or let go between
   the picking pass and its answer: the page numbered the features again at the answer. The answer now keeps the
   numbering of the frame the pass was drawn with.
@@ -539,6 +562,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   tiles (`decodeImage` of the pool `setTileLoader` takes); the rule is the engine's, one for both. The Géoplateforme's
   blank tiles are known to the engine, one list for the web and native, whatever builds the WMTS URL
   (`geoplateformeWmts` no longer sets `blankTiles`).
+
+- Shift pressed or released mid-flight at street level changes the flight's speed at once again, as before the
+  controls moved to `isard-map` (every key event gives the speed, Shift's own included); recorded from the former
+  TypeScript in `crates/domain/map/data/camera-trajectories.json` (`controls.flight.shift`).
+
+- The `move` events and a custom layer's `frame.camera` give the camera drawn in the frame, a flight's step included,
+  instead of the one of the frame before: the moves are told once the frame is drawn, from the navigation's key of the
+  camera (`cameraMoved`), and the engine hands the custom layers their camera with their targets.
 
 ### Removed
 
