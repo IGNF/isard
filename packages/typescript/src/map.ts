@@ -2,8 +2,8 @@
  * The map: canvas, camera, layers, events, overlays, credits and the frame loop. Frames are drawn on demand only: an
  * idle map costs nothing. Hover events are coalesced to one per frame, so the values computed for a mouse position are
  * drawn in the same frame. The engine's loading is in engine-loader.ts, its settings from the options in settings.ts
- * (the camera's flights are the engine's navigation's); the parts of the map with a state of their own (the drawing order of the
- * layers, the overlays and controls, the frame loop, the hover picking, the workers…) in map/.
+ * (the camera's flights are the engine's navigation's); the parts of the map with a state of their own (the drawing
+ * order of the layers, the overlays and controls, the frame loop, the hover picking, the workers…) in map/.
  */
 
 import { applyClipVolume, ClipVolumeHandles } from './analysis/clip-volume.ts';

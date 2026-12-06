@@ -36,12 +36,17 @@ describe('touch', () => {
   test("two fingers hand each one's move to the engine's controls, with both moves since the gesture began", async () => {
     const { map, engine } = await create();
 
-    twoFingers(map, [300, 400], [500, 400], [
+    twoFingers(
+      map,
+      [300, 400],
+      [500, 400],
       [
-        [0, -8],
-        [1, -8],
+        [
+          [0, -8],
+          [1, -8],
+        ],
       ],
-    ]);
+    );
     // Whether it is a tilt or a pinch, and what each does, is the engine's (isard_map::navigation::controls, tested
     // against the page's recording)
     expect(engine.args('twoFingers')).toEqual([

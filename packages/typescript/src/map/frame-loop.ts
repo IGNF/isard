@@ -209,6 +209,9 @@ export class FrameLoop {
   }
 
   private draw(now: number): void {
+    // A flight started since (`flyTo`, `easeTo`, `fitBounds`) replaces the page's animation, as `animate` replaces
+    // the flight: the animation's next `setCamera` would stop it
+    if (this.animation && this.host.engine().flying()) this.animation = undefined;
     if (this.animation && !this.animation(now)) this.animation = undefined;
 
     const { host, listeners } = this;

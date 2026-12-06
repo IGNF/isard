@@ -97,7 +97,7 @@ test('a dependency whose type is not in [imports]', () => {
   );
 });
 
-test("Python refuses a map method that returns a value and takes values (its handle method takes none)", () => {
+test('Python refuses a map method that returns a value and takes values (its handle method takes none)', () => {
   const returning = structuredClone(api);
   const camera = returning.items.find((item) => item.kind === 'class' && item.api.map_methods);
   const getter = camera?.methods?.find((m) => m.name === 'get_camera');

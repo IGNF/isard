@@ -22,6 +22,8 @@ export class FakeEngine {
   cam: Camera = { center: [0, 0], zoom: 0, pitch: 0, bearing: 0 };
   /** What `render` returns: true while tiles load */
   loading = false;
+  /** What `flying` returns: an engine's flight under way (`flyTo`, `easeTo`, `fitBounds`) */
+  flight = false;
   /** Where `project` puts a position `height` metres up (CSS pixels), none by default (behind the camera) */
   projecting: ((lon: number, lat: number, height: number) => [number, number]) | undefined;
   /** Whether `requestPick` takes a request (its number), else 0 */
@@ -76,7 +78,8 @@ export class FakeEngine {
     const own: Record<string, (...args: never[]) => unknown> = {
       gpuDevice: () => this.device,
       camera: () => ({ ...this.cam, center: [...this.cam.center] }),
-      // What the camera leaves out (or gives undefined) kept; as the engine's camera clamp: longitude and bearing wrapped to [-180, 180)
+      // What the camera leaves out (or gives undefined) kept; as the engine's camera clamp: longitude and bearing
+      // wrapped to [-180, 180)
       setCamera: (camera: Partial<Camera>) => {
         const wrap = (degrees: number) =>
           degrees >= -180 && degrees < 180 ? degrees : ((((degrees + 540) % 360) + 360) % 360) - 180;
@@ -113,6 +116,7 @@ export class FakeEngine {
       // A device without `timestamp-query`: no GPU timing
       setGpuTiming: () => false,
       gpuTimings: () => new Float64Array(),
+      flying: () => this.flight,
       render: () => {
         this.onRender?.();
 
