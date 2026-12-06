@@ -2,7 +2,7 @@
 //! page's engines. A layer keeps its place and its rank, the clock its time and the sun its setting while the engine
 //! drawing them is made again (after a GPU loss, or from the placeholder the map starts on): nothing is replayed. The
 //! page tells the engine the order after each change (`Engine.setLayerOrder`). The map's generated methods of time
-//! (`map.api.ts`) call this object; each change returns what it changed (`TIME`, `SUN`), which the page then tells
+//! (`map.api.ts`) call this object; each change returns what it changed (`MapChange`), which the page then tells
 //! (the `'time'` event, the layers following the time, the sun's light to the engine): a call back into the page from
 //! here would find this object still borrowed.
 
@@ -25,10 +25,30 @@ struct Placed;
 
 impl Layer for Placed {}
 
-/// What a change of the map changed, the bits of its answer: the time or the clock's running
-const TIME: u8 = 1;
-/// The sun's light: the sun set, or following the clock's time
-const SUN: u8 = 2;
+/// What a change of the map changed: the bits of the number its methods of time and sun return
+#[wasm_bindgen]
+#[derive(Clone, Copy)]
+pub enum MapChange {
+    /// The time, or the clock's running
+    Time = 1,
+    /// The sun's light: the sun set, or following the clock's time
+    Sun = 2,
+}
+
+const TIME: u8 = MapChange::Time as u8;
+const SUN: u8 = MapChange::Sun as u8;
+
+/// Where a layer stays as others are added after it (`MapModel.setRank`)
+#[wasm_bindgen]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum LayerRank {
+    /// Under the layers kept on top: a layer added later goes over it
+    Other = 0,
+    /// Over the layers added after it, under the application's labels (a basemap's labels)
+    KeptOnTop = 1,
+    /// The application's labels, over all the others
+    Labels = 2,
+}
 
 /// The page's map: its layers, each under the id it gets here (not the engine's, which changes with the engine), the
 /// labels kept over the others; its clock; its sun. `free()` it with its map
@@ -56,11 +76,10 @@ impl MapModel {
         self.0.layers.remove(id);
     }
 
-    /// Where layer `id` stays as others are added (`Rank::code`): 1 kept on top, under the application's labels (a
-    /// basemap's labels), 2 one of the application's labels, over all, 0 under them
+    /// Where layer `id` stays as others are added after it
     #[wasm_bindgen(js_name = setRank)]
-    pub fn set_rank(&mut self, id: u32, rank: u8) {
-        self.0.layers.set_rank(id, Rank::from_code(rank));
+    pub fn set_rank(&mut self, id: u32, rank: LayerRank) {
+        self.0.layers.set_rank(id, rank_of(rank));
     }
 
     /// Moves layer `id` under layer `before`, or on top of all without it (over the labels too)
@@ -197,6 +216,15 @@ impl MapModel {
     }
 }
 
+/// The map's rank of a rank the page gives
+fn rank_of(rank: LayerRank) -> Rank {
+    match rank {
+        LayerRank::Other => Rank::Other,
+        LayerRank::KeptOnTop => Rank::KeptOnTop,
+        LayerRank::Labels => Rank::Labels,
+    }
+}
+
 /// A time given as a `Date` or as ms since 1970
 fn milliseconds(value: &JsValue) -> Option<f64> {
     value.as_f64().or_else(|| value.dyn_ref::<Date>().map(Date::get_time))
@@ -250,7 +278,7 @@ fn sun(options: &JsValue) -> Option<Sun> {
 }
 
 /// A page's object of these fields
-fn object(fields: &[(&str, JsValue)]) -> Object {
+pub(crate) fn object(fields: &[(&str, JsValue)]) -> Object {
     let object = Object::new();
 
     for (name, value) in fields {
@@ -258,4 +286,24 @@ fn object(fields: &[(&str, JsValue)]) -> Object {
         drop(Reflect::set(&object, &(*name).into(), value));
     }
     object
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_rank_the_page_gives_is_the_maps_rank_of_the_same_name() {
+        let ranks = [
+            (LayerRank::Other, Rank::Other),
+            (LayerRank::KeptOnTop, Rank::KeptOnTop),
+            (LayerRank::Labels, Rank::Labels),
+        ];
+
+        for (given, rank) in ranks {
+            assert_eq!(rank_of(given), rank);
+        }
+        // The page sends them as these numbers
+        assert_eq!(ranks.map(|(given, _)| given as u8), [0, 1, 2]);
+    }
 }

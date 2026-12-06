@@ -3,11 +3,11 @@
 //! changed or new, the layers gone. The page applies the changes (`map/description-state.ts`); its JSON Schema is
 //! made from the type the SDK is generated with from `Key`.
 //!
-//! A description arrives as JSON. What the page cannot write as JSON (a function, typed arrays, a layer's data given
-//! as an object) arrives as `{ "$identity": n }`, the same `n` for the same object: two such values are the same when
-//! they are the same object.
-
-use serde_json::Value;
+//! A description is read through `Value`, whatever holds it: the page's own objects in the map module (nothing copied
+//! nor written as JSON), JSON in the tests. Two values are the same as the SDK's `sameJson` says: equal numbers, texts
+//! and booleans, lists and plain objects of the same values, anything else (a function, typed arrays, a class's
+//! object) only when it is the very same object. A layer's `data` is left to the page: it can be large, and the page
+//! compares it where it has it.
 
 /// The keys of a map's description, in the order of the SDK's `MapDescription`: the scene's settings, the camera, the
 /// layers, the controls
@@ -122,12 +122,37 @@ impl Key {
     }
 }
 
+/// A value of a description, whatever holds it
+pub trait Value: Sized {
+    /// Field `name` of a plain object; none when the value is not one, or the field is left out or undefined
+    fn field(&self, name: &str) -> Option<Self>;
+
+    /// What the value is: a list, a plain object, or anything else
+    fn shape(&self) -> Shape<Self>;
+
+    /// Whether the two values are the very same: equal numbers, texts or booleans, both null, or the same object
+    fn identical(&self, other: &Self) -> bool;
+
+    /// The value as a text, when it is a text or a number (a number written as JavaScript writes it)
+    fn text(&self) -> Option<String>;
+}
+
+/// What a value of a description is
+pub enum Shape<V> {
+    /// A list, its items in their order
+    List(Vec<V>),
+    /// A plain object, its fields (those undefined left out)
+    Object(Vec<(String, V)>),
+    /// A number, a text, a boolean, null, or an object that is not plain (a function, typed arrays)
+    Other,
+}
+
 /// A layer of the next description: the previous layer it is, if any, and whether its description stayed the same
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct LayerChange {
     /// Its index among the previous description's layers; none for a new layer
     pub previous: Option<usize>,
-    /// Its description is the previous one's: the layer is kept as it is
+    /// Its description is the previous one's, its `data` left aside (the page compares it)
     pub same: bool,
 }
 
@@ -150,29 +175,27 @@ pub struct Changes {
 /// A layer is the previous one of the same `id`; without one, the previous one of its type at the same place among
 /// those of its type.
 #[must_use]
-pub fn changes(previous: &Value, next: &Value, camera: &Value) -> Changes {
+pub fn changes<V: Value>(previous: &V, next: &V, camera: &V) -> Changes {
     let scene = SCENE
         .into_iter()
-        .filter(|key| previous.get(key.name()) != next.get(key.name()))
+        .filter(|key| !same_field(previous, next, key.name()))
         .collect();
     let camera = CAMERA
         .into_iter()
-        .filter(|key| {
-            next.get(key.name())
-                .is_some_and(|value| Some(value) != camera.get(key.name()))
-        })
+        .filter(|key| next.field(key.name()).is_some() && !same_field(next, camera, key.name()))
         .collect();
-    let controls = list(previous, Key::Controls) != list(next, Key::Controls);
+    // Left out, the controls are none
+    let (previous_controls, next_controls) = (list(previous, Key::Controls), list(next, Key::Controls));
+    let controls = previous_controls.len() != next_controls.len()
+        || previous_controls.iter().zip(&next_controls).any(|(a, b)| !same(a, b));
     let previous_layers = list(previous, Key::Layers);
     let next_layers = list(next, Key::Layers);
-    let mut previous_keys: Vec<Option<String>> = layer_keys(previous_layers).into_iter().map(Some).collect();
-    let layers = layer_keys(next_layers)
+    let mut previous_keys: Vec<Option<LayerKey>> = layer_keys(&previous_layers).into_iter().map(Some).collect();
+    let layers = layer_keys(&next_layers)
         .into_iter()
-        .zip(next_layers)
+        .zip(&next_layers)
         .map(|(key, layer)| {
-            let found = previous_keys
-                .iter()
-                .position(|known| known.as_deref() == Some(key.as_str()));
+            let found = previous_keys.iter().position(|known| known.as_ref() == Some(&key));
 
             match found {
                 Some(index) => {
@@ -180,7 +203,7 @@ pub fn changes(previous: &Value, next: &Value, camera: &Value) -> Changes {
                     previous_keys[index] = None;
                     LayerChange {
                         previous: Some(index),
-                        same: previous_layers[index] == *layer,
+                        same: same_layer(&previous_layers[index], layer),
                     }
                 }
                 None => LayerChange {
@@ -206,63 +229,90 @@ pub fn changes(previous: &Value, next: &Value, camera: &Value) -> Changes {
     }
 }
 
-/// A list of a description (its layers, its controls); empty when left out
-fn list(description: &Value, key: Key) -> &[Value] {
-    description
-        .get(key.name())
-        .and_then(Value::as_array)
-        .map_or(&[], Vec::as_slice)
+/// Whether two values are the same: the very same, or lists and plain objects of the same values
+fn same<V: Value>(a: &V, b: &V) -> bool {
+    if a.identical(b) {
+        return true;
+    }
+    match (a.shape(), b.shape()) {
+        (Shape::List(a), Shape::List(b)) => a.len() == b.len() && a.iter().zip(&b).all(|(a, b)| same(a, b)),
+        (Shape::Object(a), Shape::Object(b)) => same_fields(&a, &b, None),
+        _ => false,
+    }
 }
 
-/// How a description finds each layer again: `id:<its id>`, else `<its type>:<its place among those of its type>`
-fn layer_keys(layers: &[Value]) -> Vec<String> {
-    let mut counts: Vec<(&str, usize)> = Vec::new();
+/// Whether field `name` is the same in `a` and in `b` (left out in both counts as the same)
+fn same_field<V: Value>(a: &V, b: &V, name: &str) -> bool {
+    match (a.field(name), b.field(name)) {
+        (Some(a), Some(b)) => same(&a, &b),
+        (None, None) => true,
+        _ => false,
+    }
+}
+
+/// Whether two layers' descriptions are the same, their `data` left aside
+fn same_layer<V: Value>(a: &V, b: &V) -> bool {
+    match (a.shape(), b.shape()) {
+        (Shape::Object(a), Shape::Object(b)) => same_fields(&a, &b, Some("data")),
+        _ => same(a, b),
+    }
+}
+
+/// Whether two plain objects have the same fields of the same values, field `left_out` aside
+fn same_fields<V: Value>(a: &[(String, V)], b: &[(String, V)], left_out: Option<&str>) -> bool {
+    let kept = |fields: &[(String, V)]| {
+        fields
+            .iter()
+            .filter(|(name, _)| Some(name.as_str()) != left_out)
+            .count()
+    };
+
+    kept(a) == kept(b)
+        && a.iter()
+            .filter(|(name, _)| Some(name.as_str()) != left_out)
+            .all(|(name, value)| {
+                b.iter()
+                    .find(|(other, _)| other == name)
+                    .is_some_and(|(_, other)| same(value, other))
+            })
+}
+
+/// A list of a description (its layers, its controls); empty when left out
+fn list<V: Value>(description: &V, key: Key) -> Vec<V> {
+    match description.field(key.name()).map(|value| value.shape()) {
+        Some(Shape::List(items)) => items,
+        _ => Vec::new(),
+    }
+}
+
+/// How a description finds a layer again: by its `id`, else by its type and its place among the layers of its type
+#[derive(PartialEq, Eq)]
+enum LayerKey {
+    Id(String),
+    Place(String, usize),
+}
+
+/// How a description finds each of its layers again
+fn layer_keys<V: Value>(layers: &[V]) -> Vec<LayerKey> {
+    let mut counts: Vec<(String, usize)> = Vec::new();
 
     layers
         .iter()
         .map(|layer| {
-            if let Some(id) = layer.get("id") {
-                return match id.as_str() {
-                    Some(text) => format!("id:{text}"),
-                    None => format!("id:{id}"),
-                };
+            if let Some(id) = layer.field("id") {
+                return LayerKey::Id(id.text().unwrap_or_default());
             }
 
-            let kind = layer.get("type").and_then(Value::as_str).unwrap_or("");
+            let kind = layer.field("type").and_then(|kind| kind.text()).unwrap_or_default();
             let place = if let Some((_, count)) = counts.iter_mut().find(|(known, _)| *known == kind) {
                 *count += 1;
                 *count - 1
             } else {
-                counts.push((kind, 1));
+                counts.push((kind.clone(), 1));
                 0
             };
 
-            format!("{kind}:{place}")
+            LayerKey::Place(kind, place)
         })
         .collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn layers_without_an_id_are_found_by_their_type_and_place() {
-        let keys = layer_keys(&[
-            json!({ "type": "raster" }),
-            json!({ "type": "lines", "id": "roads" }),
-            json!({ "type": "raster" }),
-        ]);
-
-        assert_eq!(keys, ["raster:0", "id:roads", "raster:1"]);
-    }
-
-    #[test]
-    fn a_camera_key_left_out_does_not_move_the_camera() {
-        let camera = json!({ "center": [0.0, 0.0], "zoom": 3.0, "pitch": 0.0, "bearing": 0.0 });
-        let found = changes(&json!({}), &json!({ "zoom": 5.0 }), &camera);
-
-        assert_eq!(found.camera, [Key::Zoom]);
-    }
 }

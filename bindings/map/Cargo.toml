@@ -16,8 +16,6 @@ crate-type = ["cdylib"]
 [dependencies]
 isard-map = { path = "../../crates/domain/map" }
 js-sys.workspace = true
-# A map's description crosses as JSON text
-serde_json.workspace = true
 wasm-bindgen.workspace = true
 
 [lints]

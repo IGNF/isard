@@ -1,4 +1,4 @@
-//! The layers' order as `packages/typescript/src/map/layer-stack.ts` kept it (`tests/fixtures/layer-order.json`): each
+//! The layers' order as `packages/typescript/src/map/layer-stack.ts` kept it (`data/layer-order.json`): each
 //! operation replayed on `Layers`, then the order compared with what was recorded
 
 use isard_map::map::layers::{Layer, Layers, Rank};
@@ -14,10 +14,7 @@ impl Layer for Named {
 
 #[test]
 fn each_scenario_orders_the_layers_as_it_was_recorded() {
-    let path = format!(
-        "{}/../../../tests/fixtures/layer-order.json",
-        env!("CARGO_MANIFEST_DIR")
-    );
+    let path = format!("{}/data/layer-order.json", env!("CARGO_MANIFEST_DIR"));
     let fixture: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
 
     for scenario in fixture["scenarios"].as_array().unwrap() {

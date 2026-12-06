@@ -1,8 +1,10 @@
 //! What changes from one description of the map to the next (`isard_map::map::description`) for the SDK's
-//! `map.setSpec` (`map/description-state.ts` applies it)
+//! `map.setSpec` (`map/description-state.ts` applies it). The descriptions are read where they are, the page's own
+//! objects: nothing is copied nor written as JSON, and the module carries no JSON reader.
 
-use isard_map::map::description::{Changes, Key, changes};
-use serde_json::{Value, json};
+use crate::map::object;
+use isard_map::map::description::{Changes, Key, Shape, Value, changes};
+use js_sys::{Array, Number, Object, Reflect};
 use wasm_bindgen::prelude::*;
 
 /// What changes from one description of the map to the next
@@ -20,7 +22,8 @@ pub struct DescriptionChanges {
     /// For each layer of the next description, the index of the previous layer it is (-1 for a new one)
     #[api(ts = "number[]")]
     previous: Vec<i32>,
-    /// For each layer of the next description, whether its description is the previous one's
+    /// For each layer of the next description, whether its description is the previous one's, its `data` left to the
+    /// page
     #[api(ts = "boolean[]")]
     same: Vec<bool>,
     /// The indices of the previous layers that are no longer there
@@ -28,32 +31,113 @@ pub struct DescriptionChanges {
     removed: Vec<i32>,
 }
 
-/// What changes from the description `previous` to `next` (JSON texts), the camera standing at `camera` (JSON of its
-/// `center`, `zoom`, `pitch`, `bearing`). A value that JSON cannot hold crosses as `{ "$identity": n }`, the same `n`
-/// for the same object. A layer is the previous one of the same `id`, else of its type at the same place among those
-/// of its type
-///
-/// # Errors
-/// A text that is not JSON
+/// What changes from the description `previous` to `next`, the camera standing at `camera` (its `center`, `zoom`,
+/// `pitch`, `bearing`). A layer is the previous one of the same `id`, else of its type at the same place among those
+/// of its type; its `data` is not compared here (the page compares it)
 #[cfg_attr(isard_api, api(function, module = "map", returns = "DescriptionChanges"))]
 #[wasm_bindgen(js_name = descriptionChanges)]
-pub fn description_changes(previous: &str, next: &str, camera: &str) -> Result<String, JsError> {
-    let read = |text: &str| serde_json::from_str::<Value>(text).map_err(|error| JsError::new(&error.to_string()));
-    let found = changes(&read(previous)?, &read(next)?, &read(camera)?);
+#[must_use]
+pub fn description_changes(
+    #[cfg_attr(isard_api, api(ts = "object"))] previous: &JsValue,
+    #[cfg_attr(isard_api, api(ts = "object"))] next: &JsValue,
+    #[cfg_attr(isard_api, api(ts = "object"))] camera: &JsValue,
+) -> Object {
+    let found = changes(&Page(previous.clone()), &Page(next.clone()), &Page(camera.clone()));
 
-    Ok(written(&found).to_string())
+    written(&found)
 }
 
-/// The changes as the SDK reads them
-fn written(found: &Changes) -> Value {
-    let names = |keys: &[Key]| keys.iter().map(|key| key.name()).collect::<Vec<_>>();
+/// A value of the page's description
+struct Page(JsValue);
 
-    json!({
-        "scene": names(&found.scene),
-        "camera": names(&found.camera),
-        "controls": found.controls,
-        "previous": found.layers.iter().map(|layer| layer.previous.map_or(-1, |index| index as i64)).collect::<Vec<_>>(),
-        "same": found.layers.iter().map(|layer| layer.same).collect::<Vec<_>>(),
-        "removed": found.removed,
-    })
+impl Value for Page {
+    fn field(&self, name: &str) -> Option<Self> {
+        if !self.0.is_object() {
+            return None;
+        }
+
+        let value = Reflect::get(&self.0, &name.into()).ok()?;
+
+        (!value.is_undefined()).then_some(Self(value))
+    }
+
+    fn shape(&self) -> Shape<Self> {
+        if let Some(list) = self.0.dyn_ref::<Array>() {
+            return Shape::List(list.iter().map(Self).collect());
+        }
+        if !plain(&self.0) {
+            return Shape::Other;
+        }
+
+        let fields = Object::entries(self.0.unchecked_ref())
+            .iter()
+            .filter_map(|entry| {
+                let entry: Array = entry.unchecked_into();
+                let value = entry.get(1);
+
+                (!value.is_undefined()).then(|| (entry.get(0).as_string().unwrap_or_default(), Self(value)))
+            })
+            .collect();
+
+        Shape::Object(fields)
+    }
+
+    fn identical(&self, other: &Self) -> bool {
+        Object::is(&self.0, &other.0)
+    }
+
+    fn text(&self) -> Option<String> {
+        // A number written by JavaScript: as the SDK writes it, and without Rust's formatting of floats in the module
+        let number = || {
+            self.0
+                .dyn_ref::<Number>()?
+                .to_string_with_radix(10)
+                .ok()
+                .map(String::from)
+        };
+
+        self.0.as_string().or_else(number)
+    }
+}
+
+/// Whether a value is a plain object, as JSON writes one (not a list, typed arrays, a function nor a class's object):
+/// the SDK's `isPlain`
+fn plain(value: &JsValue) -> bool {
+    if !value.is_object() {
+        return false;
+    }
+
+    // `Object.prototype` is the one prototype whose own prototype is null; a class's object has its class's
+    let prototype = Object::get_prototype_of(value);
+
+    prototype.is_null() || Object::get_prototype_of(&prototype).is_null()
+}
+
+/// The changes as the SDK reads them (`DescriptionChanges`)
+fn written(found: &Changes) -> Object {
+    let names = |keys: &[Key]| keys.iter().map(|key| JsValue::from_str(key.name())).collect::<Array>();
+    let previous = found
+        .layers
+        .iter()
+        .map(|layer| JsValue::from(layer.previous.map_or(-1.0, |index| index as f64)))
+        .collect::<Array>();
+    let same = found
+        .layers
+        .iter()
+        .map(|layer| JsValue::from(layer.same))
+        .collect::<Array>();
+    let removed = found
+        .removed
+        .iter()
+        .map(|&index| JsValue::from(index as f64))
+        .collect::<Array>();
+
+    object(&[
+        ("scene", names(&found.scene).into()),
+        ("camera", names(&found.camera).into()),
+        ("controls", found.controls.into()),
+        ("previous", previous.into()),
+        ("same", same.into()),
+        ("removed", removed.into()),
+    ])
 }

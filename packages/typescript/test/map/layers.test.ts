@@ -195,6 +195,20 @@ describe('layers', () => {
     expect(String(engine.last('setTerrain')?.[0])).toContain('geopf');
   });
 
+  test('a layer whose creation throws is not kept: the error thrown, the next layer added as if it was never there', async () => {
+    const { map, engine } = await create();
+    const internals = map as unknown as { layers: unknown[] };
+
+    engine.failing.add('addLines');
+    expect(() => map.addLines({ data: [] })).toThrow('addLines failed');
+    engine.failing.delete('addLines');
+
+    const fills = map.addFills({ data: [] });
+
+    expect(internals.layers).toEqual([fills]);
+    expect(engine.order).toEqual([fills.id]);
+  });
+
   test('a removed layer is removed once', async () => {
     const { map, engine } = await create();
     const line = map.addLines({ data: [] });

@@ -3,7 +3,8 @@
  * gives back, and the map brought from it to another description: the scene's settings changed, the camera moved, the
  * controls replaced where they changed, each layer kept, restyled, given its new data, or made anew, the layers gone
  * removed, the new ones added, all in the description's order. What changed is found by the map module
- * (`descriptionChanges`, isard_map's `map::description`); here, only its application to the map.
+ * (`descriptionChanges`, isard_map's `map::description`), but a layer's data, compared here; here, only its
+ * application to the map.
  */
 
 import { applyLayerChange, type BoundLayerSpec, layerChange } from '../bind/layers.ts';
@@ -15,7 +16,7 @@ import type { MapDescription } from '../types.api.ts';
 import type { GeoMapOptions } from '../types.ts';
 import { type ControlSpec, controlOf } from '../ui/control-spec.ts';
 import type { Control } from '../ui/controls.ts';
-import { isPlain, sameJson } from '../util/same.ts';
+import { sameJson } from '../util/same.ts';
 import { type DescribedLayer, type Downloads, downloaded, type Loaded, loadSpec } from './layer-spec.ts';
 import { descriptionChanges } from './module.api.ts';
 
@@ -56,6 +57,9 @@ const removeLoaded = (loaded: Loaded): void => {
     });
 };
 
+/** A layer's data, as its description gives it (an URL, features, a table…) */
+const dataOf = (spec: DescribedLayer): unknown => ('data' in spec ? spec.data : undefined);
+
 /** The scene's settings that changed: their setters called with the new value, or the default the map was made with */
 const applyScene = (map: GeoMap, keys: readonly string[], next: Scene): void => {
   const changed = (key: keyof Scene) => keys.includes(key);
@@ -89,9 +93,6 @@ const sceneOf = (spec: MapDescription): Scene => {
 
 export class DescriptionState {
   private scene: Scene = {};
-  /** The objects a description holds that JSON cannot (functions, typed arrays, a layer's data), each its number */
-  private identities = new WeakMap<object, number>();
-  private count = 0;
   private entries: Entry[] = [];
   private controls: { spec: ControlSpec; control: Control }[] = [];
   /** The credits the map placed by itself (`attributionControl`): left to a described one */
@@ -144,7 +145,7 @@ export class DescriptionState {
       layers: entries.map((e) => e.spec),
       controls: this.controls.map((c) => c.spec),
     };
-    const changes = descriptionChanges(this.json(previous), this.json(next), JSON.stringify(this.map.getCamera()));
+    const changes = descriptionChanges(previous, next, this.map.getCamera());
 
     applyScene(this.map, changes.scene, scene);
     this.scene = scene;
@@ -159,7 +160,8 @@ export class DescriptionState {
       (next.layers ?? []).map(async (spec, i): Promise<Entry> => {
         const old = entries[changes.previous[i] ?? -1];
 
-        if (old && changes.same[i]) return { spec, loaded: old.loaded };
+        // The map module compares all but a layer's data, which can be large: compared here as JSON reads it
+        if (old && changes.same[i] && sameJson(dataOf(old.spec), dataOf(spec))) return { spec, loaded: old.loaded };
 
         return { spec, loaded: await this.layer(old, spec, downloads) };
       }),
@@ -171,45 +173,16 @@ export class DescriptionState {
       if (gone) removeLoaded(gone.loaded);
     });
     this.entries = layers;
-    // From the top down, each under the one above it
-    layers
-      .flatMap((e) => layersOf(e.loaded))
-      .reduceRight<Layer | undefined>((above, layer) => {
-        if (above) layer.moveBefore(above);
+    // From the top down, each under the one above it, the engine given the order once
+    this.map.reorderLayers(() => {
+      layers
+        .flatMap((e) => layersOf(e.loaded))
+        .reduceRight<Layer | undefined>((above, layer) => {
+          if (above) layer.moveBefore(above);
 
-        return layer;
-      }, undefined);
-  }
-
-  /** A description as JSON text for the map module: what JSON cannot hold, and a layer's data given as an object, as
-   * `{ "$identity": n }`, the same `n` for the same object (an object is the same as itself, as `sameJson` says) */
-  private json(description: MapDescription): string {
-    const identity = (object: object) => {
-      const known = this.identities.get(object);
-
-      if (known !== undefined) return { $identity: known };
-
-      this.count += 1;
-      this.identities.set(object, this.count);
-
-      return { $identity: this.count };
-    };
-    const plain = (value: unknown): unknown => {
-      if (typeof value === 'function') return identity(value);
-      if (Array.isArray(value)) return value.map(plain);
-      if (typeof value !== 'object' || value === null) return value;
-      if (!isPlain(value)) return identity(value);
-
-      return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, plain(inner)]));
-    };
-    // A layer's data are compared once its layer changed (`layerChange`): here by identity, not read through
-    const layers = (description.layers ?? []).map((layer) =>
-      'data' in layer && typeof layer.data === 'object' && layer.data !== null
-        ? { ...layer, data: identity(layer.data) }
-        : layer,
-    );
-
-    return JSON.stringify(plain({ ...description, layers }));
+          return layer;
+        }, undefined);
+    });
   }
 
   /** The controls replaced */

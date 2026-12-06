@@ -12,8 +12,9 @@
  * - `takes = "Utm"`: the parameters named as a record's fields are one object of it (a `Pick` of it for some fields);
  * - `default = "precision = 5"`: a parameter's default; an `Option` parameter last is optional;
  * - `returns = "Utm"`: the TypeScript type of the result; a record crosses as the numbers of its fields in their order
- *   (`fieldsOf`), made the object here; an object (`api(object)`), whose fields are not all numbers, as its JSON text,
- *   read here.
+ *   (`fieldsOf`), made the object here; an object (`api(object)`), whose fields are not all numbers, made in Rust
+ *   (js-sys) with its declared fields;
+ * - `#[api(ts = "object")]` on a parameter: its TypeScript type (a page's value read in Rust through js-sys).
  */
 
 import type { Output, Param, Target } from 'wasm-facade';
@@ -137,12 +138,9 @@ const signatureOf = (api: Api, fn: Declared): { params: string[]; args: string[]
     const name = camel(param.name);
     const given = defaults.get(param.name);
     const optional = /^Option</.test(param.type) && i === declared.length - 1;
+    const type = text(param.api?.ts) ?? tsOf(optional ? param.type.slice(7, -1) : param.type);
 
-    params.push(
-      given === undefined
-        ? `${name}${optional ? '?' : ''}: ${tsOf(optional ? param.type.slice(7, -1) : param.type)}`
-        : `${name} = ${given}`,
-    );
+    params.push(given === undefined ? `${name}${optional ? '?' : ''}: ${type}` : `${name} = ${given}`);
     args.push(name);
   });
 
@@ -187,14 +185,19 @@ const functionFile = (api: Api, fn: Declared): string[] => {
   const { as, ready } = moduleOf(fn);
   const call = `${as}.${exported}(${args.join(', ')})`;
   const fields = fieldsOf(record);
-  const result = object ? `JSON.parse(${call}) as ${returns}` : call;
+  const result = object
+    ? [
+        `  // Made in Rust with the fields of its declaration there, the contract TypeScript cannot check`,
+        `  return ${call} as ${returns};`,
+      ]
+    : [`  return ${call};`];
 
   return [
     tsDoc(docOf(fn.doc)),
     `export const ${exported} = (${params.join(', ')}): ${returns} => {`,
     `  ${ready}();`,
     '',
-    ...(record ? [`  const result = ${call};`, '', `  return { ${fields} };`] : [`  return ${result};`]),
+    ...(record ? [`  const result = ${call};`, '', `  return { ${fields} };`] : result),
     '};',
   ];
 };

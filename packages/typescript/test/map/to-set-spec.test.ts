@@ -121,6 +121,30 @@ describe('setSpec', () => {
     expect(spec.layers?.map((l) => `${l.id}:${l.type}`)).toEqual(['c:circles', 'a:fills']);
   });
 
+  test('data of the same content in a new object: the layer kept as it is; other data given to it', async () => {
+    const { map } = await create({ layers: [{ type: 'lines', id: 'rivers', data: line(2) }] });
+    const setData = spyOn(LineLayer.prototype, 'setData');
+
+    await map.setSpec({ ...map.toSpec(), layers: [{ type: 'lines', id: 'rivers', data: line(2) }] });
+    expect(setData).not.toHaveBeenCalled();
+    await map.setSpec({ ...map.toSpec(), layers: [{ type: 'lines', id: 'rivers', data: line(3) }] });
+    expect(setData.mock.calls[0]?.[0]).toEqual(line(3));
+  });
+
+  test('the layers put in their new order, the engine given it once', async () => {
+    const circles = (id: string) => ({ type: 'circles' as const, id, data: [] });
+    const { map, engine } = await create({ layers: ['a', 'b', 'c'].map(circles) });
+    const sent = engine.args('setLayerOrder').length;
+    const ids = (spec = map.toSpec()) => spec.layers?.map((l) => l.id);
+    const before = [...engine.order];
+
+    await map.setSpec({ ...map.toSpec(), layers: ['c', 'b', 'a'].map(circles) });
+
+    expect(ids()).toEqual(['c', 'b', 'a']);
+    expect(engine.order).toEqual([...before].reverse());
+    expect(engine.args('setLayerOrder').length).toBe(sent + 1);
+  });
+
   test('the same description again: nothing done', async () => {
     const { map } = await create({ sky: false, layers: [raster], controls: [{ type: 'scale' }] });
     const setSky = spyOn(GeoMap.prototype, 'setSky');

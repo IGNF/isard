@@ -135,7 +135,7 @@ import { DEFAULT_GESTURES, Interaction, NO_GESTURES } from './ui/interaction.ts'
 import type { Positioned } from './ui/overlay.ts';
 import { RAD } from './util/geo.ts';
 import { onRequestRules, sendRules } from './util/requests.ts';
-import { MapModel } from './wasm/isard_map.js';
+import { LayerRank, MapChange, MapModel } from './wasm/isard_map.js';
 import type { Camera, Engine, PickHit, RasterLayerStats } from './wasm/isard_webgpu.js';
 import { FlowLayer, type FlowOptions } from './weather/flow.ts';
 import type { Grid } from './weather/grids.ts';
@@ -163,15 +163,6 @@ const hasFeatures = (layer: Layer): layer is Layer & { featureAt(index: number, 
 /** The parts of a frame by their code in the engine's GPU timings (`Engine.gpuTimings`) */
 const GPU_PARTS = ['backdrop', 'ground', 'layer', 'shadows', 'panorama', 'viewshed', 'projectors', 'effects'] as const;
 
-/** The ranks of the layers (`MapModel.setRank`): a basemap's labels kept on top of the layers added after them, the
- * application's labels over all */
-const KEPT_ON_TOP = 1;
-const LABELS = 2;
-/** What a change of the map module's object changed, the bits of its answer (`bindings/map`'s `map.rs`): the time or
- * the clock's running, the sun's light */
-const TIME = 1;
-const SUN = 2;
-
 export class GeoMap extends GeoMapApi {
   readonly canvas: HTMLCanvasElement;
   #engine: Engine;
@@ -188,6 +179,12 @@ export class GeoMap extends GeoMapApi {
   protected readonly model: MapModel;
   /** The layers on the map by their id in `model`; a layer whose creation failed stays, not in the engine */
   readonly #layers = new Map<Layer, number>();
+  /** The layers in drawing order (`layers`), undefined once the order changed */
+  #ordered: readonly Layer[] | undefined;
+  /** Layers are being moved together (`reorderLayers`): the engine is given the order at the end */
+  #reordering = false;
+  /** The order changed while layers were moved together */
+  #orderToSend = false;
   /** The basemap and the hillshade */
   private readonly basemaps: BasemapLayers;
   /** The glyphs and icons of the symbol layers */
@@ -409,11 +406,16 @@ export class GeoMap extends GeoMapApi {
     return this.#engine;
   }
 
-  /** Layers in drawing order (bottom first) */
+  /** Layers in drawing order (bottom first), read from `model` again only after the order changed (`orderChanged`):
+   * the hover's picking and every frame's credits read them */
   private get layers(): readonly Layer[] {
-    const byId = new Map([...this.#layers].map(([layer, id]) => [id, layer]));
+    if (!this.#ordered) {
+      const byId = new Map([...this.#layers].map(([layer, id]) => [id, layer]));
 
-    return Array.from(this.model.ids(), (id) => byId.get(id)).filter((layer) => layer !== undefined);
+      this.#ordered = Array.from(this.model.ids(), (id) => byId.get(id)).filter((layer) => layer !== undefined);
+    }
+
+    return this.#ordered;
   }
 
   /** Gives the engine the layers' order (`model`), after each change of it or of an engine id */
@@ -421,6 +423,28 @@ export class GeoMap extends GeoMapApi {
     const ids = this.layers.filter((layer) => layer.id >= 0).map((layer) => layer.id);
 
     this.#engine.setLayerOrder(Uint32Array.from(ids));
+  }
+
+  /** The layers' order changed in `model`: read again, and given to the engine now or at the end of `reorderLayers` */
+  private orderChanged(): void {
+    this.#ordered = undefined;
+    if (this.#reordering) this.#orderToSend = true;
+    else this.sendOrder();
+  }
+
+  /**
+   * @internal Moves the layers as `move` does (`moveBefore` on each), the engine given the order once at the end
+   * instead of once a layer: `setSpec` puts every layer of a description in its place
+   */
+  reorderLayers(move: () => void): void {
+    this.#reordering = true;
+    try {
+      move();
+    } finally {
+      this.#reordering = false;
+      if (this.#orderToSend) this.sendOrder();
+      this.#orderToSend = false;
+    }
   }
 
   /** WebGPU devices lost so far: each one makes the next engine lighter (`lighten`) */
@@ -642,6 +666,7 @@ export class GeoMap extends GeoMapApi {
 
     if (id !== undefined) this.model.remove(id);
     this.#layers.delete(layer);
+    this.#ordered = undefined;
     this.credits.forget(layer);
   }
 
@@ -650,14 +675,16 @@ export class GeoMap extends GeoMapApi {
     return !this.gone && this.#layers.has(layer);
   }
 
+  /** Creates the layer in the engine, then puts it on the map: a layer whose creation throws is not kept */
   private addLayer<L extends Layer>(layer: L): L {
+    layer.attach(this.engine);
+
     const id = this.model.add();
 
     this.#layers.set(layer, id);
-    layer.attach(this.engine);
     // The application's labels over all the others; another layer goes under the labels
-    if (layer instanceof SymbolLayer) this.model.setRank(id, LABELS);
-    this.sendOrder();
+    if (layer instanceof SymbolLayer) this.model.setRank(id, LayerRank.Labels);
+    this.orderChanged();
     this.requestRender();
 
     return layer;
@@ -666,7 +693,7 @@ export class GeoMap extends GeoMapApi {
   /** @internal Keeps a layer above the layers added after it (they go under it), as the labels of a basemap */
   keepOnTop(layer: Layer): void {
     this.changeOrder(layer, (id) => {
-      this.model.setRank(id, KEPT_ON_TOP);
+      this.model.setRank(id, LayerRank.KeptOnTop);
     });
   }
 
@@ -699,7 +726,7 @@ export class GeoMap extends GeoMapApi {
 
     if (id === undefined) return;
     change(id);
-    this.sendOrder();
+    this.orderChanged();
   }
 
   // ── Events ──
@@ -841,8 +868,8 @@ export class GeoMap extends GeoMapApi {
   /** @internal What a change of the map module's object changed (`MapModel`'s answers): the time told (the layers
    * following it, the `'time'` event), the sun's light given to the engine */
   protected changed(changes: number): void {
-    if (changes & TIME) this.clock.tell();
-    if (changes & SUN) this.applySun();
+    if (changes & MapChange.Time) this.clock.tell();
+    if (changes & MapChange.Sun) this.applySun();
   }
 
   /** The time changed, or the clock started or stopped: the listeners told */

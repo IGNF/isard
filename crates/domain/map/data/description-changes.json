@@ -1,5 +1,5 @@
 {
-  "about": "What packages/typescript/src/map/description-state.ts changed between two descriptions (recorded once from it, the recorder not kept): the scene's settings that changed, the camera's keys given and away from the camera as it stands, whether the controls changed, for each layer of the next description the index of the previous one it is (by its `id`, else its type and place among those of its type; -1 new) and whether its description is the same, the previous layers gone. A value the page cannot write as JSON (a function, typed arrays, a layer's data given as an object) crosses as `{ \"$identity\": n }`, the same n for the same object. Replayed by crates/domain/map/tests/description.rs",
+  "about": "What packages/typescript/src/map/description-state.ts changed between two descriptions (recorded once from it, the recorder not kept): the scene's settings that changed, the camera's keys given and away from the camera as it stands, whether the controls changed, for each layer of the next description the index of the previous one it is (by its `id`, else its type and place among those of its type; -1 new) and whether its description is the same (its `data` aside: the page compares it), the previous layers gone. A value the page cannot write as JSON (a function, typed arrays, a layer's data given as an object) crosses as `{ \"$identity\": n }`, the same n for the same object. Replayed by crates/domain/map/tests/description.rs; the `data` case changed by hand when the data's comparison went back to the page",
   "cases": [
     {
       "name": "the same description: nothing changes",
@@ -22,7 +22,10 @@
         ]
       },
       "camera": {
-        "center": [2.35, 48.85],
+        "center": [
+          2.35,
+          48.85
+        ],
         "zoom": 12,
         "pitch": 0,
         "bearing": 0
@@ -51,13 +54,20 @@
         "terrain": "ign"
       },
       "camera": {
-        "center": [2.35, 48.85],
+        "center": [
+          2.35,
+          48.85
+        ],
         "zoom": 12,
         "pitch": 0,
         "bearing": 0
       },
       "changes": {
-        "scene": ["basemap", "terrain", "sky"],
+        "scene": [
+          "basemap",
+          "terrain",
+          "sky"
+        ],
         "camera": [],
         "controls": false,
         "layers": [],
@@ -89,13 +99,18 @@
         }
       },
       "camera": {
-        "center": [2.35, 48.85],
+        "center": [
+          2.35,
+          48.85
+        ],
         "zoom": 12,
         "pitch": 0,
         "bearing": 0
       },
       "changes": {
-        "scene": ["sun"],
+        "scene": [
+          "sun"
+        ],
         "camera": [],
         "controls": false,
         "layers": [],
@@ -106,19 +121,28 @@
       "name": "the camera moved where the description says so, the keys it leaves out left",
       "prev": {},
       "next": {
-        "center": [2.35, 48.85],
+        "center": [
+          2.35,
+          48.85
+        ],
         "zoom": 14,
         "pitch": 45
       },
       "camera": {
-        "center": [2.35, 48.85],
+        "center": [
+          2.35,
+          48.85
+        ],
         "zoom": 12,
         "pitch": 0,
         "bearing": 0
       },
       "changes": {
         "scene": [],
-        "camera": ["zoom", "pitch"],
+        "camera": [
+          "zoom",
+          "pitch"
+        ],
         "controls": false,
         "layers": [],
         "removed": []
@@ -130,12 +154,18 @@
         "zoom": 10
       },
       "next": {
-        "center": [2.35, 48.85],
+        "center": [
+          2.35,
+          48.85
+        ],
         "zoom": 12,
         "bearing": 0
       },
       "camera": {
-        "center": [2.35, 48.85],
+        "center": [
+          2.35,
+          48.85
+        ],
         "zoom": 12,
         "pitch": 0,
         "bearing": 0
@@ -166,7 +196,10 @@
         ]
       },
       "camera": {
-        "center": [2.35, 48.85],
+        "center": [
+          2.35,
+          48.85
+        ],
         "zoom": 12,
         "pitch": 0,
         "bearing": 0
@@ -186,7 +219,10 @@
         "controls": []
       },
       "camera": {
-        "center": [2.35, 48.85],
+        "center": [
+          2.35,
+          48.85
+        ],
         "zoom": 12,
         "pitch": 0,
         "bearing": 0
@@ -233,7 +269,10 @@
         ]
       },
       "camera": {
-        "center": [2.35, 48.85],
+        "center": [
+          2.35,
+          48.85
+        ],
         "zoom": 12,
         "pitch": 0,
         "bearing": 0
@@ -284,7 +323,10 @@
         ]
       },
       "camera": {
-        "center": [2.35, 48.85],
+        "center": [
+          2.35,
+          48.85
+        ],
         "zoom": 12,
         "pitch": 0,
         "bearing": 0
@@ -299,7 +341,9 @@
             "same": false
           }
         ],
-        "removed": [1]
+        "removed": [
+          1
+        ]
       }
     },
     {
@@ -336,7 +380,10 @@
         ]
       },
       "camera": {
-        "center": [2.35, 48.85],
+        "center": [
+          2.35,
+          48.85
+        ],
         "zoom": 12,
         "pitch": 0,
         "bearing": 0
@@ -378,7 +425,10 @@
         ]
       },
       "camera": {
-        "center": [2.35, 48.85],
+        "center": [
+          2.35,
+          48.85
+        ],
         "zoom": 12,
         "pitch": 0,
         "bearing": 0
@@ -393,11 +443,13 @@
             "same": false
           }
         ],
-        "removed": [0]
+        "removed": [
+          0
+        ]
       }
     },
     {
-      "name": "the same data by reference kept, other data changed",
+      "name": "a layer's data left to the page: the layers the same apart from it",
       "prev": {
         "layers": [
           {
@@ -431,7 +483,10 @@
         ]
       },
       "camera": {
-        "center": [2.35, 48.85],
+        "center": [
+          2.35,
+          48.85
+        ],
         "zoom": 12,
         "pitch": 0,
         "bearing": 0
@@ -447,7 +502,7 @@
           },
           {
             "from": 1,
-            "same": false
+            "same": true
           }
         ],
         "removed": []
@@ -457,7 +512,10 @@
       "name": "everything at once",
       "prev": {
         "projection": "globe",
-        "center": [0, 0],
+        "center": [
+          0,
+          0
+        ],
         "layers": [
           {
             "type": "lines",
@@ -487,14 +545,21 @@
         ]
       },
       "camera": {
-        "center": [2.35, 48.85],
+        "center": [
+          2.35,
+          48.85
+        ],
         "zoom": 12,
         "pitch": 0,
         "bearing": 0
       },
       "changes": {
-        "scene": ["projection"],
-        "camera": ["zoom"],
+        "scene": [
+          "projection"
+        ],
+        "camera": [
+          "zoom"
+        ],
         "controls": false,
         "layers": [
           {
@@ -502,7 +567,9 @@
             "same": false
           }
         ],
-        "removed": [0]
+        "removed": [
+          0
+        ]
       }
     }
   ]

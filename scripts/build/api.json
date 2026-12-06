@@ -752,7 +752,7 @@
           "api": {
             "ts": "boolean[]"
           },
-          "doc": "For each layer of the next description, whether its description is the previous one's",
+          "doc": "For each layer of the next description, whether its description is the previous one's, its `data` left to the\npage",
           "name": "same",
           "type": "Vec<bool>"
         },
@@ -2428,26 +2428,35 @@
         "returns": "DescriptionChanges"
       },
       "async": false,
-      "doc": "What changes from the description `previous` to `next` (JSON texts), the camera standing at `camera` (JSON of its\n`center`, `zoom`, `pitch`, `bearing`). A value that JSON cannot hold crosses as `{ \"$identity\": n }`, the same `n`\nfor the same object. A layer is the previous one of the same `id`, else of its type at the same place among those\nof its type\n\n# Errors\nA text that is not JSON",
+      "doc": "What changes from the description `previous` to `next`, the camera standing at `camera` (its `center`, `zoom`,\n`pitch`, `bearing`). A layer is the previous one of the same `id`, else of its type at the same place among those\nof its type; its `data` is not compared here (the page compares it)",
       "export": "descriptionChanges",
       "flags": [],
       "kind": "function",
       "name": "description_changes",
       "params": [
         {
+          "api": {
+            "ts": "object"
+          },
           "name": "previous",
-          "type": "&str"
+          "type": "&JsValue"
         },
         {
+          "api": {
+            "ts": "object"
+          },
           "name": "next",
-          "type": "&str"
+          "type": "&JsValue"
         },
         {
+          "api": {
+            "ts": "object"
+          },
           "name": "camera",
-          "type": "&str"
+          "type": "&JsValue"
         }
       ],
-      "returns": "Result<String, JsError>"
+      "returns": "Object"
     },
     {
       "api": {

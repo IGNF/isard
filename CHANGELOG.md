@@ -91,7 +91,7 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   place and its rank, nothing replayed; the engine gets the order with `setLayerOrder` (the engine's `moveLayer(id,
   index)` is gone). The native application keeps its basemap's labels on top too. The legacy engine's map holds
   `isard_map::map::layers::Layers` (`isard_engine::map::Layers` an alias of it, `LayerSlots` what it reads besides
-  the order). Checked against `tests/fixtures/layer-order.json`, recorded on `LayerStack` before it went;
+  the order). Checked against `crates/domain/map/data/layer-order.json`, recorded on `LayerStack` before it went;
   `packages/typescript/src/map/layer-stack.ts` deleted. Two behaviours change, as MapLibre keeps a style layer's
   place whatever its source does: a layer whose creation failed keeps its place in the order, and a `moveLayer` whose
   `before` failed puts the layer on top. What the map asks of a layer (`forget`, `drape`, `pickable`) is
@@ -108,7 +108,7 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   (`isard_map::map::description::changes`, `descriptionChanges` of the map module): the scene's settings changed, the
   camera's keys moved, the controls, each layer found again by its `id` or its type and place, kept, changed or new,
   the layers gone; the page only applies it. A description crosses as JSON, what JSON cannot hold (functions, typed
-  arrays, a layer's data given as an object) by identity. Checked against `tests/fixtures/description-changes.json`,
+  arrays, a layer's data given as an object) by identity. Checked against `crates/domain/map/data/description-changes.json`,
   recorded on `description-state.ts` before its diff went. The description's keys are declared in Rust
   (`map::description::Key`, `api(description)`), its `MapDescription` type generated and its JSON Schema made from it
   (`scripts/build/api/schema.ts`); `packages/typescript/src/map/description.ts` and `scripts/docs/schema.ts` deleted.
