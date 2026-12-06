@@ -165,8 +165,7 @@
     {
       "api": {
         "class": true,
-        "map_methods": true,
-        "types": "Camera, FlyToOptions"
+        "map_methods": true
       },
       "doc": "`GeoMap`'s camera",
       "kind": "class",
@@ -219,7 +218,7 @@
       "api": {
         "keywords": true
       },
-      "doc": "How a move is animated, its TypeScript type `AnimationOptions`",
+      "doc": "Animation of a camera move",
       "fields": [
         {
           "api": {},
@@ -229,11 +228,12 @@
         },
         {
           "api": {
-            "python": false
+            "python": false,
+            "ts": "(t: number) => number"
           },
           "doc": "Progress over time, both 0 to 1: a page's function, not Python's (sampled at once by the engine)",
           "name": "easing",
-          "type": "Page"
+          "type": "Option<Page>"
         }
       ],
       "kind": "struct",

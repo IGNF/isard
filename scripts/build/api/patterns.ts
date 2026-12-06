@@ -13,6 +13,10 @@
  *   the host `companions` names, written by hand in TypeScript
  * - setting: a field of a struct with `settings` (the camera's limits, the background): a setter, a getter where the
  *   map keeps the value as given, the engine's call, the option the bindings take again
+ * - map method: a method of a class with `map_methods` (the camera's): one engine call (`engine`) with the values as
+ *   they are, what it returns (`returns`), each value's TypeScript type (`ts`) and Rust type
+ * - interface: a struct with `keywords` (Python's keywords too) or `interface`, an object the map's methods take or
+ *   return: its TypeScript interface, a flattened struct extended, an `Option` field optional unless `required`
  * - service: a `function` of the services module (`module = "services"`) reading an answer, the SDK's function `name`:
  *   the module's function writing its requests (`ask`) and its parameters (those marked `option` in its options at
  *   their `default`), how the answer crosses (`encoding`), the record it returns; and the records and unions those name
@@ -114,11 +118,9 @@ export interface MapMethod {
   engine: string;
 }
 
-/** The map's methods of one block, and the types they name (exported by the engine's module) */
-export interface MapMethods {
-  types: string[];
-  methods: MapMethod[];
-}
+/** A struct the methods take or return as an object (`keywords`: Python's keywords too; `interface`), its
+ * TypeScript interface written in `types.api.ts` */
+export type Interface = Declared & { kind: 'struct' };
 
 export interface Setting {
   field: Field;
@@ -160,7 +162,8 @@ export interface Model {
   featureLayers: FeatureLayer[];
   layers: LayerClass[];
   settings: Setting[];
-  mapMethods: MapMethods;
+  mapMethods: MapMethod[];
+  interfaces: Interface[];
   /** The services, and the declarations of their module (`module = "services"`) */
   moduleFunctions: ModuleFunction[];
   services: Api;
@@ -303,14 +306,15 @@ const mapMethod = (api: Api, block: string, method: Signature): MapMethod => {
   };
 };
 
-const mapMethods = (api: Api): MapMethods => {
-  const blocks = api.items.filter((item) => item.kind === 'class' && item.api.map_methods);
+const mapMethods = (api: Api): MapMethod[] =>
+  api.items
+    .filter((item) => item.kind === 'class' && item.api.map_methods)
+    .flatMap((b) => (b.methods ?? []).map((m) => mapMethod(api, b.name, m)));
 
-  return {
-    types: blocks.flatMap((b) => (text(b.api.types) ?? '').split(',').map((t) => t.trim())).filter((t) => t),
-    methods: blocks.flatMap((b) => (b.methods ?? []).map((m) => mapMethod(api, b.name, m))),
-  };
-};
+const interfaces = (api: Api): Interface[] =>
+  api.items.filter(
+    (item): item is Interface => item.kind === 'struct' && (item.api.keywords === true || item.api.interface === true),
+  );
 
 const moduleFunctions = (services: Api): ModuleFunction[] =>
   services.items
@@ -345,6 +349,7 @@ export const modelOf = (api: Api): Model => {
     layers: layers(api),
     settings: settings(api),
     mapMethods: mapMethods(api),
+    interfaces: interfaces(api),
     moduleFunctions: moduleFunctions(services),
     services,
   };

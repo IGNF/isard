@@ -1,7 +1,8 @@
 /**
  * The TypeScript facade, in whole files: the feature layers' options, defaults, classes and the tables the bindings and
  * `map.add` use (`data/features.api.ts`), the map's methods of both patterns (`map.api.ts`, `GeoMap`'s base), the
- * options the bindings take again (`map/live-options.api.ts`), the map's options of the settings (`types.api.ts`) and
+ * options the bindings take again (`map/live-options.api.ts`), the map's options of the settings and the objects its
+ * methods take (`types.api.ts`) and
  * the known vector styles from their data file (`cartography/vectortiles/styles.api.ts`)
  */
 
@@ -23,6 +24,7 @@ import {
 } from '../model.ts';
 import {
   type FeatureLayer,
+  type Interface,
   type LayerClass,
   type LayerKeyed,
   type LayerSetting,
@@ -527,7 +529,8 @@ const mapFile = (model: Model, imports: Record<string, string>): string => {
     "import type { Layer } from './layers/layers.ts';",
     ...dependencyImports(imports, MAP, layers),
     `import { ${[...converters, 'type Settings'].join(', ')} } from './settings.ts';`,
-    `import type { ${[...model.mapMethods.types, 'Engine'].sort().join(', ')} } from './wasm/isard_webgpu.js';`,
+    `import type { ${model.interfaces.map((i) => i.name).join(', ')} } from './types.api.ts';`,
+    "import type { Engine } from './wasm/isard_webgpu.js';",
     '',
     "/** What `GeoMap` gives its generated methods: its settings, its engine, a frame, a layer's place, itself */",
     'export abstract class GeoMapApi {',
@@ -543,7 +546,7 @@ const mapFile = (model: Model, imports: Record<string, string>): string => {
     '',
     ...addMethods(layers),
     ...settingMethods(model.api, model.settings),
-    ...mapMethodsOf(model.mapMethods.methods),
+    ...mapMethodsOf(model.mapMethods),
     '}',
   ]);
 };
@@ -567,15 +570,40 @@ const liveOptionsFile = (settings: Setting[]): string =>
     '};',
   ]);
 
-/** The map's options of the settings (`GeoMapOptions` extends them) */
-const typesFile = (api: Api, settings: Setting[]): string =>
+/**
+ * A struct the methods take as an object (`keywords`, `interface`) as a TypeScript interface: its flattened structs
+ * extended, a field optional where it is an `Option` unless `required`, its type its `ts` when it says one
+ */
+const interfaceOf = (api: Api, declared: Interface): string[] => {
+  const fields = declared.fields ?? [];
+  const parents = fields.filter((f) => f.api.flatten).map((f) => f.type);
+  const own = fields.filter((f) => !f.api.flatten);
+
+  return [
+    tsDoc(declared.doc),
+    `export interface ${declared.name}${parents.length ? ` extends ${parents.join(', ')}` : ''} {`,
+    ...own.flatMap((f) => {
+      const option = /^Option<(.*)>$/.exec(f.type);
+      const type = text(f.api.ts) ?? tsType(api, option?.[1] ?? f.type);
+      const optional = option !== null && f.api.required !== true;
+
+      return [tsDoc(f.doc, '  '), `  ${camel(f.name)}${optional ? '?' : ''}: ${type};`];
+    }),
+    '}',
+  ];
+};
+
+/** The map's options of the settings (`GeoMapOptions` extends them), the objects its methods take (the camera's) */
+const typesFile = (api: Api, settings: Setting[], interfaces: Interface[]): string =>
   joined([
     `// ${HEADER}`,
-    "/** The map's options made from the Rust declarations: its settings (`types.ts`'s `GeoMapOptions` extends them) */",
+    "/** Types made from the Rust declarations: the map's settings (`types.ts`'s `GeoMapOptions` extends them), the",
+    " * objects the map's methods take and return (its camera's) */",
     '',
     'export interface GeoMapSettings {',
     ...settings.flatMap((s) => [tsDoc(s.field.doc, '  '), `  ${s.name}?: ${tsType(api, s.field.type)};`]),
     '}',
+    ...interfaces.flatMap((declared) => ['', ...interfaceOf(api, declared)]),
   ]);
 
 // ── Known vector styles
@@ -636,7 +664,7 @@ export const typescript: Target = {
       { path: FEATURES, text: featuresFile(api, model.featureLayers, config.imports) },
       { path: MAP, text: mapFile(model, config.imports) },
       { path: `${T}/map/live-options.api.ts`, text: liveOptionsFile(model.settings) },
-      { path: `${T}/types.api.ts`, text: typesFile(api, model.settings) },
+      { path: `${T}/types.api.ts`, text: typesFile(api, model.settings, model.interfaces) },
       { path: STYLES, text: stylesFile(known) },
       ...(model.layers.length ? [{ path: VECTORS, text: vectorsFile(api, model.layers, config.imports) }] : []),
     ];

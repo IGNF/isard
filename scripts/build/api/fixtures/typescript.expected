@@ -171,7 +171,8 @@ import {
 import type { Layer } from './layers/layers.ts';
 import type { GeoMap } from './map.ts';
 import { rgb, type Settings } from './settings.ts';
-import type { Camera, Engine, FlyToOptions } from './wasm/isard_webgpu.js';
+import type { AnimationOptions, Camera, FlyToOptions } from './types.api.ts';
+import type { Engine } from './wasm/isard_webgpu.js';
 
 /** What `GeoMap` gives its generated methods: its settings, its engine, a frame, a layer's place, itself */
 export abstract class GeoMapApi {
@@ -240,13 +241,43 @@ export const LIVE_SETTINGS: { [K in keyof GeoMapSettings]: (map: GeoMap, options
 
 ── packages/typescript/src/types.api.ts
 // Made by `bun run api` from the Rust declarations (scripts/build/api.json): not to edit
-/** The map's options made from the Rust declarations: its settings (`types.ts`'s `GeoMapOptions` extends them) */
+/** Types made from the Rust declarations: the map's settings (`types.ts`'s `GeoMapOptions` extends them), the
+ * objects the map's methods take and return (its camera's) */
 
 export interface GeoMapSettings {
   /** Highest tilt (default 60) */
   maxTilt?: number;
   /** The ink */
   ink?: string;
+}
+
+/** Animation of a camera move */
+export interface AnimationOptions {
+  /** Milliseconds */
+  duration?: number;
+  /** Progress over time, both 0 to 1: a page's function, not Python's (sampled at once by the engine) */
+  easing?: (t: number) => number;
+}
+
+/** A camera as the methods take it, its TypeScript type `Camera` (`Partial<Camera>`: what is left out stays). Its
+ * fields are the Python methods' keywords (`m.fly_to(center, zoom=16)`) */
+export interface Camera {
+  /** Longitude and latitude (degrees) */
+  center: [number, number];
+  /** Zoom level */
+  zoom?: number;
+  /** Degrees from straight down */
+  pitch?: number;
+  /** Degrees clockwise from north */
+  bearing?: number;
+}
+
+/** How a flight goes, its TypeScript type `FlyToOptions` */
+export interface FlyToOptions extends AnimationOptions {
+  /** How far the flight zooms out on its way, as `MapLibre`'s `curve` (default 1.42) */
+  curve?: number;
+  /** Average speed in screens per second when `duration` is not given (default 1.2) */
+  speed?: number;
 }
 
 ── packages/typescript/src/cartography/vectortiles/styles.api.ts

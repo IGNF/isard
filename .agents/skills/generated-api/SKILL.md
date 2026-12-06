@@ -17,6 +17,8 @@ languages.
 | what a class's constructor takes first | `deps = "map: GeoMap"` on its `impl` block, the type's module in `wasm-facade.toml`'s `[imports]` | `constructor(map: GeoMap, options)`; never set afterwards |
 | a layer's options, their defaults | struct with `api(options)`, its fields `api(default = "…")` | TS options, defaults, React, Python |
 | setting changeable after creation | field with `engine = "<jsName>"`, `store`, `getter` | setter, getter (the copy kept in the generated facade, `settings.<store>`), attribute of `<isard-map>`, Python method |
+| a map method that is one engine call (the camera's) | method of an `impl` block with `api(class, map_methods)`, `engine = "<jsName>"`, `returns = "…"`, values' `ts = "…"` | `GeoMap`'s method in `map.api.ts`, Python's method |
+| an object a map method takes or returns (`Camera`, `FlyToOptions`) | struct with `api(keywords)` (its fields Python's keywords too) or `api(interface)`; `flatten` extends, `required` makes an `Option` field required in TypeScript, `ts`/`py` override | the TS interface in `types.api.ts` (the engine's d.ts exports it again), Python's keywords |
 | event | enum with `api(events, host = "…")`, one variant per event | `interface …Events`, `on(type, listener)` that returns the stop, protected `emit` |
 | callback | `js_sys::Function` parameter with `callback = "(…) => …"` | the typed parameter |
 | call to the engine | `js_name` method of a `#[wasm_bindgen] impl Engine` block | its signature in `scripts/build/api.json`, checked by `wasm-facade check` |

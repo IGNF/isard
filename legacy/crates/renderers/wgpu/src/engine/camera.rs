@@ -315,60 +315,6 @@ fn easing_of(options: &JsValue) -> Option<Easing> {
     Some(Easing::Sampled(samples.collect()))
 }
 
-/// What the page's camera methods take (their documentation is `GeoMap`'s, declared in `isard_map::navigation::api`)
-#[wasm_bindgen(typescript_custom_section)]
-const TYPES: &str = r"
-/** Animation of a camera move */
-export interface AnimationOptions {
-  /** Milliseconds */
-  duration?: number;
-  /** Progress over time, both 0 to 1 */
-  easing?: (t: number) => number;
-}
-
-export interface FlyToOptions extends AnimationOptions {
-  /** How far the flight zooms out on its way, as MapLibre's `curve` (default 1.42) */
-  curve?: number;
-  /** Average speed in screens per second when `duration` is not given (default 1.2) */
-  speed?: number;
-}
-
-/** A box to frame (`GeoMap.fitBounds`): on the ground, or in space from a bottom to a top altitude */
-export interface FitBox {
-  bounds: [west: number, south: number, east: number, north: number];
-  /** Metres above the ellipsoid (default 0) */
-  bottom?: number;
-  /** Metres above the ellipsoid (default `bottom`): a building's roof, a pipe's top */
-  top?: number;
-}
-
-/** An eye standing at street level (`GeoMap.setFirstPerson`) */
-export interface FirstPersonView {
-  /** Where it stands */
-  lonLat: [lon: number, lat: number];
-  /** Metres above the ground (default 1.7) */
-  height?: number;
-  /** Degrees clockwise from north it looks to */
-  bearing: number;
-  /** Degrees from straight down: 90 level (the default), 180 straight up; 1 to 179 */
-  pitch?: number;
-  /** Vertical field of view, degrees (default 75; 10 to 140) */
-  fov?: number;
-}
-
-export interface FitBoundsOptions extends FlyToOptions {
-  /** Room left around the box, CSS pixels: one for all sides, or each (default 40) */
-  padding?: number | { top?: number; right?: number; bottom?: number; left?: number };
-  /** The camera's pitch and bearing there, degrees (default the current ones) */
-  pitch?: number;
-  bearing?: number;
-  /** The closest zoom, for a small box (default the map's) */
-  maxZoom?: number;
-  /** A flight zooming out on its way (`flyTo`, a far box), else an ease (`easeTo`); `duration: 0` jumps */
-  fly?: boolean;
-}
-";
-
 /// The web adapter's exports returning JavaScript values
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]

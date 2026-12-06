@@ -154,7 +154,7 @@ view, and the camera keeps this center as the relief comes in
 
 center: Longitude and latitude (degrees)
 zoom: Zoom level
-pitch: Degrees from straight down
+pitch: Degrees from straight down, 0 to the map's `max_pitch`
 bearing: Degrees clockwise from north
 
 ### `ease_to(center=unset, zoom=unset, pitch=unset, bearing=unset, duration=unset)`
@@ -164,7 +164,7 @@ turning the shortest way round; the destination's tiles load during the move (as
 
 center: Longitude and latitude (degrees)
 zoom: Zoom level
-pitch: Degrees from straight down
+pitch: Degrees from straight down, 0 to the map's `max_pitch`
 bearing: Degrees clockwise from north
 duration: Milliseconds
 
@@ -175,7 +175,7 @@ Flight to a camera that zooms out on its way and back in (van Wijk and Nuij's op
 
 center: Longitude and latitude (degrees)
 zoom: Zoom level
-pitch: Degrees from straight down
+pitch: Degrees from straight down, 0 to the map's `max_pitch`
 bearing: Degrees clockwise from north
 curve: How far the flight zooms out on its way, as `MapLibre`'s `curve` (default 1.42)
 speed: Average speed in screens per second when `duration` is not given (default 1.2)

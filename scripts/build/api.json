@@ -249,7 +249,7 @@
       "api": {
         "keywords": true
       },
-      "doc": "How a move is animated, its TypeScript type `AnimationOptions`",
+      "doc": "Animation of a camera move",
       "fields": [
         {
           "api": {},
@@ -259,11 +259,12 @@
         },
         {
           "api": {
-            "python": false
+            "python": false,
+            "ts": "(t: number) => number"
           },
           "doc": "Progress over time, both 0 to 1: a page's function, not Python's (sampled at once by the engine)",
           "name": "easing",
-          "type": "Page"
+          "type": "Option<Page>"
         }
       ],
       "kind": "struct",
@@ -273,30 +274,37 @@
       "api": {
         "keywords": true
       },
-      "doc": "A camera as the methods take it, its TypeScript type `Camera` (`Partial<Camera>`: what is left out stays). Its\nfields are the Python methods' keywords (`m.fly_to(center, zoom=16)`)",
+      "doc": "Camera, with the conventions of `MapLibre` (the methods take a `Partial<Camera>`: what is left out stays; in Python\nits fields are keywords, `m.fly_to(center, zoom=16)`)",
       "fields": [
         {
           "api": {
-            "py": "Sequence[float]"
+            "py": "Sequence[float]",
+            "ts": "[lon: number, lat: number]"
           },
           "doc": "Longitude and latitude (degrees)",
           "name": "center",
           "type": "[f64;2]"
         },
         {
-          "api": {},
+          "api": {
+            "required": true
+          },
           "doc": "Zoom level",
           "name": "zoom",
           "type": "Option<f64>"
         },
         {
-          "api": {},
-          "doc": "Degrees from straight down",
+          "api": {
+            "required": true
+          },
+          "doc": "Degrees from straight down, 0 to the map's `maxPitch`",
           "name": "pitch",
           "type": "Option<f64>"
         },
         {
-          "api": {},
+          "api": {
+            "required": true
+          },
           "doc": "Degrees clockwise from north",
           "name": "bearing",
           "type": "Option<f64>"
@@ -308,8 +316,7 @@
     {
       "api": {
         "class": true,
-        "map_methods": true,
-        "types": "AnimationOptions, Camera, FirstPersonView, FitBoundsOptions, FitBox, FlyToOptions"
+        "map_methods": true
       },
       "doc": "`GeoMap`'s camera",
       "kind": "class",
@@ -751,11 +758,12 @@
       "api": {
         "keywords": true
       },
-      "doc": "An eye standing at street level, its TypeScript type `FirstPersonView`",
+      "doc": "An eye standing at street level (`setFirstPerson`)",
       "fields": [
         {
           "api": {
-            "py": "Sequence[float]"
+            "py": "Sequence[float]",
+            "ts": "[lon: number, lat: number]"
           },
           "doc": "Where it stands: longitude and latitude (degrees)",
           "name": "lon_lat",
@@ -768,7 +776,9 @@
           "type": "Option<f64>"
         },
         {
-          "api": {},
+          "api": {
+            "required": true
+          },
           "doc": "Degrees clockwise from north it looks to",
           "name": "bearing",
           "type": "Option<f64>"
@@ -793,7 +803,7 @@
       "api": {
         "keywords": true
       },
-      "doc": "How a box is framed, its TypeScript type `FitBoundsOptions`",
+      "doc": "How a box is framed",
       "fields": [
         {
           "api": {
@@ -805,7 +815,8 @@
         },
         {
           "api": {
-            "py": "float | dict[str, float]"
+            "py": "float | dict[str, float]",
+            "ts": "number | { top?: number; right?: number; bottom?: number; left?: number }"
           },
           "doc": "Room left around the box, CSS pixels: one for all sides, or each (`top`, `right`, `bottom`, `left`; default 40)",
           "name": "padding",
@@ -841,9 +852,39 @@
     },
     {
       "api": {
+        "interface": true
+      },
+      "doc": "A box to frame (`fitBounds`): on the ground, or in space from a bottom to a top altitude",
+      "fields": [
+        {
+          "api": {
+            "ts": "[west: number, south: number, east: number, north: number]"
+          },
+          "doc": "Longitudes and latitudes: west, south, east, north (degrees)",
+          "name": "bounds",
+          "type": "[f64;4]"
+        },
+        {
+          "api": {},
+          "doc": "Metres above the ellipsoid (default 0)",
+          "name": "bottom",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Metres above the ellipsoid (default `bottom`): a building's roof, a pipe's top",
+          "name": "top",
+          "type": "Option<f64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "FitBox"
+    },
+    {
+      "api": {
         "keywords": true
       },
-      "doc": "How a flight goes, its TypeScript type `FlyToOptions`",
+      "doc": "How a flight goes",
       "fields": [
         {
           "api": {

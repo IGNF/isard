@@ -96,6 +96,8 @@ const keywordType = (api: Api, f: Field): string => text(f.api.py) ?? pyType(api
 const mapMethod = (api: Api, method: MapMethod): string => {
   const name = snake(method.name);
 
+  if (method.returns && method.params.length > 0)
+    throw new Error(`api: ${method.name} returns a value and takes values: Python's handle method takes none`);
   if (method.returns)
     return [
       `    def ${name}(self: _Map) -> JsObject:`,
@@ -134,7 +136,7 @@ const mapMethod = (api: Api, method: MapMethod): string => {
 };
 
 const mapMethods = (api: Api, model: Model): string =>
-  model.mapMethods.methods.map((method) => mapMethod(api, method)).join('\n\n');
+  model.mapMethods.map((method) => mapMethod(api, method)).join('\n\n');
 
 /** The mixin: the methods of both patterns, over what `Map` gives them (`add`, `_call`, `_invoke`) */
 const file = (api: Api, model: Model): string => {

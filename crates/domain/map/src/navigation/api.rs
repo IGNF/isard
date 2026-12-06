@@ -1,17 +1,12 @@
 //! The map's camera methods of the public API (`map.setCamera`, `flyTo`, `fitBounds`…), declared once for every
 //! binding: each one the engine's call behind it, which takes the page's values as they are (`Partial<Camera>`, the
 //! options) and moves the camera through the navigation. Never compiled: wasm-facade reads it (`wasm-facade.toml`),
-//! isard's TypeScript target writes the methods into `GeoMap`'s generated base (`map.api.ts`). The types named here
-//! (`Camera`, `FlyToOptions`…) are declared with the engine's calls (`legacy/crates/renderers/wgpu/src/engine`).
-//! Each `keywords` struct below repeats the field names of the TypeScript interface of the same name, checked by
-//! `scripts/build/api/api.test.ts`.
+//! isard's TypeScript target writes the methods into `GeoMap`'s generated base (`map.api.ts`) and the structs below
+//! (`Camera`, `FlyToOptions`…) as TypeScript interfaces (`types.api.ts`, which the engine's declarations import);
+//! a `keywords` struct's fields are also the Python methods' keywords.
 
 /// `GeoMap`'s camera
-#[api(
-    class,
-    map_methods,
-    types = "AnimationOptions, Camera, FirstPersonView, FitBoundsOptions, FitBox, FlyToOptions"
-)]
+#[api(class, map_methods)]
 impl CameraMethods {
     /// The camera as set or moved: center (degrees), zoom, pitch and bearing (degrees); while the collisions hold it
     /// off what is in the way, the pitch and zoom asked for
@@ -70,32 +65,47 @@ impl CameraMethods {
     fn set_first_person(#[api(ts = "FirstPersonView | undefined")] view: FirstPersonView) {}
 }
 
-/// A camera as the methods take it, its TypeScript type `Camera` (`Partial<Camera>`: what is left out stays). Its
-/// fields are the Python methods' keywords (`m.fly_to(center, zoom=16)`)
+/// Camera, with the conventions of `MapLibre` (the methods take a `Partial<Camera>`: what is left out stays; in Python
+/// its fields are keywords, `m.fly_to(center, zoom=16)`)
 #[api(keywords)]
 pub struct Camera {
     /// Longitude and latitude (degrees)
-    #[api(py = "Sequence[float]")]
+    #[api(py = "Sequence[float]", ts = "[lon: number, lat: number]")]
     pub center: [f64; 2],
     /// Zoom level
+    #[api(required)]
     pub zoom: Option<f64>,
-    /// Degrees from straight down
+    /// Degrees from straight down, 0 to the map's `maxPitch`
+    #[api(required)]
     pub pitch: Option<f64>,
     /// Degrees clockwise from north
+    #[api(required)]
     pub bearing: Option<f64>,
 }
 
-/// How a move is animated, its TypeScript type `AnimationOptions`
+/// Animation of a camera move
 #[api(keywords)]
 pub struct AnimationOptions {
     /// Milliseconds
     pub duration: Option<f64>,
     /// Progress over time, both 0 to 1: a page's function, not Python's (sampled at once by the engine)
-    #[api(python = false)]
-    pub easing: Page,
+    #[api(python = false, ts = "(t: number) => number")]
+    pub easing: Option<Page>,
 }
 
-/// How a flight goes, its TypeScript type `FlyToOptions`
+/// A box to frame (`fitBounds`): on the ground, or in space from a bottom to a top altitude
+#[api(interface)]
+pub struct FitBox {
+    /// Longitudes and latitudes: west, south, east, north (degrees)
+    #[api(ts = "[west: number, south: number, east: number, north: number]")]
+    pub bounds: [f64; 4],
+    /// Metres above the ellipsoid (default 0)
+    pub bottom: Option<f64>,
+    /// Metres above the ellipsoid (default `bottom`): a building's roof, a pipe's top
+    pub top: Option<f64>,
+}
+
+/// How a flight goes
 #[api(keywords)]
 pub struct FlyToOptions {
     #[api(flatten)]
@@ -106,13 +116,16 @@ pub struct FlyToOptions {
     pub speed: Option<f64>,
 }
 
-/// How a box is framed, its TypeScript type `FitBoundsOptions`
+/// How a box is framed
 #[api(keywords)]
 pub struct FitBoundsOptions {
     #[api(flatten)]
     pub flight: FlyToOptions,
     /// Room left around the box, CSS pixels: one for all sides, or each (`top`, `right`, `bottom`, `left`; default 40)
-    #[api(py = "float | dict[str, float]")]
+    #[api(
+        py = "float | dict[str, float]",
+        ts = "number | { top?: number; right?: number; bottom?: number; left?: number }"
+    )]
     pub padding: Option<f64>,
     /// The camera's pitch there, degrees (default the current one)
     pub pitch: Option<f64>,
@@ -124,15 +137,16 @@ pub struct FitBoundsOptions {
     pub fly: Option<bool>,
 }
 
-/// An eye standing at street level, its TypeScript type `FirstPersonView`
+/// An eye standing at street level (`setFirstPerson`)
 #[api(keywords)]
 pub struct FirstPersonView {
     /// Where it stands: longitude and latitude (degrees)
-    #[api(py = "Sequence[float]")]
+    #[api(py = "Sequence[float]", ts = "[lon: number, lat: number]")]
     pub lon_lat: [f64; 2],
     /// Metres above the ground (default 1.7)
     pub height: Option<f64>,
     /// Degrees clockwise from north it looks to
+    #[api(required)]
     pub bearing: Option<f64>,
     /// Degrees from straight down: 90 level (the default), 180 straight up; 1 to 179
     pub pitch: Option<f64>,

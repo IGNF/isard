@@ -1,7 +1,6 @@
 /** isard's plugins of wasm-facade: its names and types per language, its patterns, and each of its targets' output for a
  * small API (`fixtures/api.json` → `fixtures/<target>.expected`; `UPDATE=1 bun test scripts/build/api` writes them
- * again); and each `keywords` struct (Python's option keywords) against the engine's TypeScript interface of the same
- * name */
+ * again) */
 import { describe, expect, test } from 'bun:test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -98,6 +97,16 @@ test('a dependency whose type is not in [imports]', () => {
   );
 });
 
+test("Python refuses a map method that returns a value and takes values (its handle method takes none)", () => {
+  const returning = structuredClone(api);
+  const camera = returning.items.find((item) => item.kind === 'class' && item.api.map_methods);
+  const getter = camera?.methods?.find((m) => m.name === 'get_camera');
+
+  getter?.params?.push({ name: 'at', type: 'f64', api: {} });
+
+  expect(() => python.outputs({ api: returning, config, options: {} })).toThrow('returns a value and takes values');
+});
+
 /** A target's outputs as one text: each path (and region) before its text */
 const shown = (target: Target): string =>
   target
@@ -112,69 +121,5 @@ describe.each([typescript, react, element, python])('target', (target) => {
 
     if (process.env.UPDATE) writeFileSync(path, text);
     expect(text).toBe(readFileSync(path, 'utf8'));
-  });
-});
-
-/** The TypeScript interfaces the engine declares for the page (its `typescript_custom_section`s, the wasm's d.ts): each
- * one's own field names and the interfaces it extends */
-const engineInterfaces = (): Map<string, { fields: string[]; extends: string[] }> => {
-  const root = join(import.meta.dir, '../../..');
-  const interfaces = new Map<string, { fields: string[]; extends: string[] }>();
-
-  for (const file of new Bun.Glob('legacy/crates/renderers/wgpu/src/**/*.rs').scanSync(root)) {
-    const source = readFileSync(join(root, file), 'utf8');
-
-    for (const [, name, parents, body] of source.matchAll(
-      /export interface (\w+)(?:\s+extends\s+([\w, ]+))?\s*\{(.*?)\n\}/gs,
-    )) {
-      const fields = [...(body ?? '').matchAll(/^ {2}(\w+)\??:/gm)].map((m) => m[1] ?? '');
-
-      interfaces.set(name ?? '', {
-        fields,
-        extends: (parents ?? '')
-          .split(',')
-          .map((p) => p.trim())
-          .filter(Boolean),
-      });
-    }
-  }
-
-  return interfaces;
-};
-
-describe("Python's option keywords", () => {
-  const isard: Api = checkedApi(JSON.parse(readFileSync(join(import.meta.dir, '../api.json'), 'utf8')));
-  const interfaces = engineInterfaces();
-  const structs = isard.items.filter((item) => item.kind === 'struct');
-  /** A struct's field names in camelCase, its flattened structs' included (Python's keywords, `python = false` too) */
-  const rustFields = (name: string): string[] =>
-    (structs.find((s) => s.name === name)?.fields ?? []).flatMap((f) =>
-      f.api.flatten ? rustFields(f.type) : [camel(f.name)],
-    );
-  /** An interface's field names, those it extends included */
-  const tsFields = (name: string): string[] => {
-    const declared = interfaces.get(name);
-
-    return declared ? [...declared.extends.flatMap(tsFields), ...declared.fields] : [];
-  };
-  const keywords = structs.filter((s) => s.api.keywords);
-
-  test('there are option structs to check', () => expect(keywords.length).toBeGreaterThan(0));
-
-  test.each(keywords.map((s) => s.name))('%s has the fields of the TypeScript interface of the same name', (name) => {
-    expect(
-      interfaces.has(name),
-      `no TypeScript interface ${name} declared by the engine for the keywords struct ${name}`,
-    ).toBe(true);
-
-    const rust = new Set(rustFields(name));
-    const ts = new Set(tsFields(name));
-    const onlyRust = [...rust].filter((f) => !ts.has(f));
-    const onlyTs = [...ts].filter((f) => !rust.has(f));
-
-    expect(
-      [...onlyRust, ...onlyTs],
-      `the keywords struct ${name} (Python's keywords) and the TypeScript interface ${name} differ: only in Rust [${onlyRust.join(', ')}], only in TypeScript [${onlyTs.join(', ')}]`,
-    ).toEqual([]);
   });
 });
