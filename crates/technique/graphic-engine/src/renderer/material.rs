@@ -385,7 +385,7 @@ const MODEL_VERTEX: [Attribute; 2] = [
     },
 ];
 
-/// A model's instance (`isard_core::city::models::INSTANCE_FLOATS`): its offset and altitude, the columns of its model
+/// A model's instance (`isard_layers::city::models::INSTANCE_FLOATS`, 21 floats): its offset and altitude, the columns of its model
 /// matrix, its offset's low part, its latitude's and longitude's cosine and sine
 const MODEL_INSTANCE: [Attribute; 7] = [
     Attribute {

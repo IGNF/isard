@@ -986,6 +986,7 @@ dependencies = [
  "isard-data",
  "isard-geodesy",
  "isard-graphic-engine",
+ "isard-map",
  "isard-system",
  "serde_json",
 ]

@@ -20,7 +20,6 @@
 //! - `cartography`: the basemaps: the vector tiles, the labels, a raster in a projected CRS's own grid
 //! - `data`: URLs resolved against their document's (the Mapbox Vector Tiles are read by `isard-layers`)
 //! - `relief`: the altitudes of the elevation tiles, cleaned and raised to the ellipsoid
-//! - `city`: buildings extruded with their roofs, the instances of the model layers
 //! - `networks`: the network layers' style, costs and levels of detail
 //! - `analysis`: what can be seen from points (`viewshed`), lines of sight (`sight`)
 //! - `imagery`: images thrown onto the scene: a camera's (`projector`), a street-level panorama's (`panorama`)
@@ -29,7 +28,6 @@
 
 pub mod analysis;
 pub mod cartography;
-pub mod city;
 pub mod data;
 pub mod draw;
 pub mod imagery;

@@ -1,18 +1,19 @@
-//! The model layer on wgpu: its page API and its loading. The layer itself, without a GPU, is the scene's
-//! (`isard_scene::city::models`), drawn from its list by `render::draw` through the renderer's
-//! `encode`. The file is fetched and decoded like a 3D Tiles tile: in a browser in the decoding
+//! The model layer on wgpu: its page API and its loading. The layer itself is the engine's
+//! (`isard_engine::models`: the domain's instances beside the model on the GPU), drawn from its list by `render::draw`
+//! through the renderer's `encode`. The file is fetched and decoded like a 3D Tiles tile: in a browser in the decoding
 //! workers' 3D Tiles module (meshopt, quantization, Draco and KTX2) when there is a pool, else here, its images decoded
 //! by the browser; natively here, through the application's network and image decoder (`host::native`: no Draco nor
 //! KTX2). Its images are made textures of the GPU's memory, mipmapped.
 
 use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
-use isard_core::city::models::Instance;
-use isard_core::city::models::paths::Path;
 use isard_engine::layer::SceneLayer;
+pub use isard_engine::models::ModelLayer as SceneModels;
+use isard_engine::models::Models;
 use isard_graphic_engine::renderer::draw::DrawList;
 use isard_graphic_engine::renderer::meshes::UploadedMesh;
-pub use isard_scene::city::models::ModelLayer as SceneModels;
+use isard_layers::city::models::paths::Path;
+use isard_layers::city::models::{Animation, Glow, Highlight, Instance, reach};
 use std::cell::RefCell;
 use std::rc::Rc;
 #[cfg(not(target_arch = "wasm32"))]
@@ -77,7 +78,7 @@ impl ModelLayer {
     /// Starts loading `url`; `redraw` is called when the model arrives
     fn new(engine: &Engine, url: String, (instances, ground): (Vec<Instance>, bool)) -> Self {
         let mut layer = Self {
-            scene: SceneModels::new(&engine.shared.memory, (instances, ground)),
+            scene: SceneModels::new(&engine.shared.memory, Models::new(instances, ground)),
             url,
             loading: Loading::Done,
             inbox: Rc::default(),
@@ -127,7 +128,7 @@ impl ModelLayer {
         let ready = match arrival {
             Arrival::Decoded(mut mesh, images) => {
                 let images = textures(&self.url, frame, images);
-                let reach = isard_scene::city::models::reach(
+                let reach = reach(
                     mesh.anchor,
                     mesh.primitives
                         .iter()
@@ -150,7 +151,7 @@ impl ModelLayer {
 
         self.loading = Loading::Done;
         match ready {
-            Ok((mesh, rig, reach)) => self.scene.set_mesh(mesh, rig, reach),
+            Ok((mesh, rig, reach)) => self.scene.set_mesh(&frame.shared.memory, mesh, rig, reach),
             Err(e) => crate::host::error(&format!("Model {}: {e}", self.url)),
         }
     }
@@ -192,7 +193,7 @@ impl Layer for ModelLayer {
 #[wasm_bindgen]
 impl Engine {
     /// A glTF / GLB model (its URL, a `blob:` one for data of the page) drawn at each instance of `instances`
-    /// (`isard_core::city::models::INSTANCE_NUMBERS` numbers each: longitude, latitude, altitude, heading, pitch, roll in degrees,
+    /// (`isard_layers::city::models::INSTANCE_NUMBERS` numbers each: longitude, latitude, altitude, heading, pitch, roll in degrees,
     /// scale); `ground`: altitudes above the relief, else above the ellipsoid. A model that fails to load or decode
     /// leaves the layer empty
     #[wasm_bindgen(js_name = addModels)]
@@ -207,7 +208,7 @@ impl Engine {
     #[wasm_bindgen(js_name = setModelGlow)]
     pub fn set_model_glow(&mut self, id: u32, from: f32, r: f32, g: f32, b: f32) {
         if let Some(layer) = self.layer_mut::<ModelLayer>(id) {
-            layer.glow = (!from.is_nan()).then_some((from, [r, g, b]));
+            layer.models.glow = (!from.is_nan()).then_some(Glow { from, color: [r, g, b] });
             (self.redraw)();
         }
     }
@@ -217,7 +218,10 @@ impl Engine {
     #[wasm_bindgen(js_name = setModelHighlight)]
     pub fn set_model_highlight(&mut self, id: u32, feature: f32, r: f32, g: f32, b: f32) {
         if let Some(layer) = self.layer_mut::<ModelLayer>(id) {
-            layer.highlight = (!feature.is_nan()).then_some((feature, [r, g, b]));
+            layer.models.highlight = (!feature.is_nan()).then_some(Highlight {
+                feature,
+                color: [r, g, b],
+            });
             (self.redraw)();
         }
     }
@@ -226,7 +230,7 @@ impl Engine {
     #[wasm_bindgen(js_name = setModelInstances)]
     pub fn set_model_instances(&mut self, id: u32, instances: &[f64], ground: bool) {
         if let Some(layer) = self.layer_mut::<ModelLayer>(id) {
-            layer.set_instances(Instance::parse(instances), ground);
+            layer.models.set_instances(Instance::parse(instances), ground);
             (self.redraw)();
         }
     }
@@ -236,21 +240,14 @@ impl Engine {
     #[wasm_bindgen(js_name = setModelPaths)]
     pub fn set_model_paths(&mut self, id: u32, indices: &[u32], times: &[f64], points: &[f64], lengths: &[u32]) {
         if let Some(layer) = self.layer_mut::<ModelLayer>(id) {
-            let headings: Vec<f64> = layer.instances.iter().map(|i| i.heading).collect();
-            let paths = indices
-                .iter()
-                .zip(Path::parse(times, points, lengths))
-                .map(|(&i, path)| (i as usize, path, headings.get(i as usize).copied().unwrap_or(0.0)))
-                .collect();
-
-            layer.set_paths(paths);
+            layer.models.set_paths(indices, Path::parse(times, points, lengths));
         }
     }
 
     /// Where an instance of a model layer stands: longitude, latitude, altitude, heading (none for another)
     #[wasm_bindgen(js_name = modelInstance)]
     pub fn model_instance(&self, id: u32, index: usize) -> Option<Vec<f64>> {
-        let instance = self.layer::<ModelLayer>(id)?.instances.get(index)?;
+        let instance = self.layer::<ModelLayer>(id)?.models.instances().get(index)?;
 
         Some(vec![instance.lon, instance.lat, instance.altitude, instance.heading])
     }
@@ -260,7 +257,7 @@ impl Engine {
     #[wasm_bindgen(js_name = setModelAnimation)]
     pub fn set_model_animation(&mut self, id: u32, clip: Option<String>, seconds: f64) {
         if let Some(layer) = self.layer_mut::<ModelLayer>(id) {
-            layer.animation = clip.map(|clip| (clip, seconds));
+            layer.models.animation = clip.map(|clip| Animation { clip, seconds });
             (self.redraw)();
         }
     }
@@ -269,7 +266,7 @@ impl Engine {
     #[wasm_bindgen(js_name = setModelTime)]
     pub fn set_model_time(&mut self, id: u32, time: f64) {
         if let Some(layer) = self.layer_mut::<ModelLayer>(id)
-            && layer.place_at(time)
+            && layer.models.place_at(time)
         {
             (self.redraw)();
         }

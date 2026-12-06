@@ -84,6 +84,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- A model layer's instances, their paths and which of them a view shows are `isard-layers`' (`city::models`), its
+  model on the GPU and its draws the graphic engine's (`renderer::models`), held together by the legacy engine
+  (`isard_engine::models`) with the drape until its slice; `legacy/crates/core/src/city/` and the scene's
+  `city/models.rs` are gone. The instances in view are culled with the camera's `View::frustum`. Checked against
+  `tests/fixtures/model-instances.json`, recorded on the former code, read by the TypeScript and Rust tests.
+
 - A decoded mesh's uploads are the graphic engine's (`isard_graphic_engine::renderer::meshes` and `images`), one
   implementation for the models and the 3D Tiles, natively and on the web: `UploadedMesh` (a model's primitives in
   f32 with their skins and morph targets, a 3D tile's quantized in its box, 16-bit indices where they fit, its points)

@@ -393,7 +393,7 @@ impl LayerState for isard_scene::cartography::symbols::SymbolLayer {
 }
 
 /// A model layer of the scene's (glTF): its drape, picked, solid
-impl LayerState for isard_scene::city::models::ModelLayer {
+impl LayerState for crate::models::ModelLayer {
     fn drape(&self) -> Option<u32> {
         self.drape.map(|d| d.raster)
     }
@@ -513,7 +513,7 @@ drawing_layer!(
     isard_scene::data::lines::LineLayer,
     isard_scene::city::volumes::VolumeLayer,
     isard_scene::weather::flow::FlowLayer,
-    isard_scene::city::models::ModelLayer,
+    crate::models::ModelLayer,
 );
 
 /// A network: its halo as a heat map where the GPU draws into half floats, drawn off the frame first

@@ -10,13 +10,13 @@
 
 use glam::DVec2;
 use isard_core::cartography::symbols::{self as symbols_core, collision};
-use isard_core::city::models::Instance;
 use isard_core::draw::effect::EffectDraw;
 use isard_core::networks::NetworkStyle;
 use isard_core::raster::cache::Motion;
 use isard_core::relief::terrain_levels;
 use isard_core::style::stops_of;
 use isard_data::style::layer::{self, LayerRule, ZoomCurve};
+use isard_engine::models::{ModelLayer, Models};
 use isard_engine::tiles3d::tile_mesh;
 use isard_graphic_engine::renderer::draw::{DrawList, Resources};
 use isard_graphic_engine::renderer::frame::{Scene, Targets, walk};
@@ -28,6 +28,7 @@ use isard_graphic_engine::renderer::tiles::{ReadyTile, UploadedTile};
 use isard_graphic_engine::scene::polylines::Polylines;
 use isard_graphic_engine::scene::shapes::Polygons;
 use isard_layers::city::extrusion::Roofs;
+use isard_layers::city::models::Instance;
 use isard_layers::vector_tiles::mesh as vector_tiles;
 use isard_layers::vector_tiles::mesh::{TileFills, TileLines};
 use isard_map::camera::tiles::ReliefTops;
@@ -42,7 +43,6 @@ use isard_scene::cartography::symbols::SymbolLayer;
 use isard_scene::cartography::vectors::VectorLayer;
 use isard_scene::cartography::vectors::tile::Tile as VectorTile;
 use isard_scene::city::extrusions::ExtrusionLayer;
-use isard_scene::city::models::ModelLayer;
 use isard_scene::city::tiles3d::{FINEST, Look as TileLook, Ordered, Tile, TileDraws};
 use isard_scene::city::volumes::VolumeLayer;
 use isard_scene::data::circles::CircleLayer;
@@ -1279,7 +1279,7 @@ fn effect_ids() {
 }
 
 /// `isard-wgpu`'s `models`: its file (`data/native/model.glb`) decoded here, its image made a mipmapped image of the
-/// GPU's memory, drawn from the scene's model layer (`isard_scene::city::models`) at the same instances
+/// GPU's memory, drawn from the engine's model layer (`isard_engine::models`) at the same instances
 #[test]
 fn models() {
     let Some(renderer) = Renderer::new() else {
@@ -1301,7 +1301,7 @@ fn models() {
             Some((image, rgba.len()))
         })
         .collect();
-    let reach = isard_scene::city::models::reach(
+    let reach = isard_layers::city::models::reach(
         mesh.anchor,
         mesh.primitives
             .iter()
@@ -1310,9 +1310,9 @@ fn models() {
     let rig = mesh.rig.take();
     let features = mesh.properties.as_ref().map_or(0, |p| p.features.len());
     let scene_mesh = UploadedMesh::of_primitives(gpu, (mesh.anchor, &mesh.primitives), images, features);
-    let mut models = ModelLayer::new(gpu, (Instance::parse(&model_instances()), false));
+    let mut models = ModelLayer::new(gpu, Models::new(Instance::parse(&model_instances()), false));
 
-    models.set_mesh(scene_mesh, rig, reach);
+    models.set_mesh(gpu, scene_mesh, rig, reach);
 
     let camera = camera();
     let view = camera.view();

@@ -258,7 +258,7 @@ fn decoded_reach(tile: &JsValue) -> f64 {
         .map(|vertices| {
             let vertices = vertices.to_vec();
 
-            isard_scene::city::models::reach(
+            isard_layers::city::models::reach(
                 anchor,
                 vertices.as_chunks::<5>().0.iter().map(|&[x, y, z, ..]| [x, y, z]),
             )

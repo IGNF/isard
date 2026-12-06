@@ -1,7 +1,7 @@
 //! What the renderer draws and how, without a GPU of its own: the layers' draw lists (`draw`: each draw's material,
 //! mesh, bindings and spans, by handle of the GPU's memory), each material by its interface (`material`), an
 //! application's materials described at run time (`custom`), the compute kernels' dispatches (`compute`), the frame's
-//! passes as a graph (`graph`) and walked into their targets (`frame`), a vector tile's buffers uploaded (`tiles`), a decoded mesh's (`meshes`: a model's, a 3D tile's) and its images (`images`), its lists encoded into a pass of any backend (`encode`), the view's uniforms (`view`); and the styles of a vector tile's features packed into
+//! passes as a graph (`graph`) and walked into their targets (`frame`), a vector tile's buffers uploaded (`tiles`), a decoded mesh's (`meshes`: a model's, a 3D tile's) and its images (`images`), a model drawn at many instances (`models`), its lists encoded into a pass of any backend (`encode`), the view's uniforms (`view`); and the styles of a vector tile's features packed into
 //! the texels its shader reads (`shaders/layers/vectors/*.wgsl`, `FEATURE_TEXELS` per feature).
 //!
 //! Technique level: it describes, the backends of `isard-rhi` draw (today `isard-wgpu`'s `render::draw` and
@@ -17,6 +17,7 @@ pub mod graph;
 pub mod images;
 pub mod material;
 pub mod meshes;
+pub mod models;
 pub mod picking;
 pub mod tiles;
 pub mod view;

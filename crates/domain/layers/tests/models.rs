@@ -2,8 +2,8 @@
 //! the TypeScript test) made the floats the vertex shader reads, the origin and footprint, the places along the paths
 //! at the map's times and the instances a camera shows. `ISARD_RECORD_MODELS=1` writes what this code gives.
 
-use isard_core::city::models::paths::Path;
-use isard_core::city::models::{Instance, footprint, instance_data, origin_of, visible};
+use isard_layers::city::models::paths::Path;
+use isard_layers::city::models::{Instance, ModelLayer, footprint, instance_data, origin_of, visible};
 use serde_json::{Value as Json, json};
 
 /// The Earth's circumference at the equator (metres, 2π × 6 378 137)
@@ -30,40 +30,32 @@ fn plain(numbers: impl IntoIterator<Item = f64>) -> Json {
 /// What the layer makes of a case's instances
 fn made(case: &Json) -> Json {
     let engine = &case["engine"];
-    let mut instances = Instance::parse(&numbers(&engine["instances"]));
+    let standing = Instance::parse(&numbers(&engine["instances"]));
     let lengths: Vec<u32> = numbers(&engine["lengths"]).iter().map(|&n| n as u32).collect();
-    let paths: Vec<(usize, Path)> = numbers(&engine["indices"])
-        .iter()
-        .map(|&i| i as usize)
-        .zip(Path::parse(
-            &numbers(&engine["times"]),
-            &numbers(&engine["points"]),
-            &lengths,
-        ))
-        .collect();
-    let headings: Vec<f64> = instances.iter().map(|i| i.heading).collect();
-    let origin = origin_of(&instances);
-    let floats = instance_data(&instances, glam::DVec3::new(1.0, -2.0, 3.0), origin, |_| Some(GROUND));
-    let (min, max) = footprint(&instances, 10.0, CIRCUMFERENCE);
+    let indices: Vec<u32> = numbers(&engine["indices"]).iter().map(|&n| n as u32).collect();
+    let mut layer = ModelLayer::new(standing.clone(), true);
+
+    layer.set_paths(
+        &indices,
+        Path::parse(&numbers(&engine["times"]), &numbers(&engine["points"]), &lengths),
+    );
+
+    let origin = origin_of(&standing);
+    let floats = instance_data(&standing, glam::DVec3::new(1.0, -2.0, 3.0), origin, |_| Some(GROUND));
+    let (min, max) = footprint(&standing, 10.0, CIRCUMFERENCE);
     let places: Vec<Json> = numbers(&case["times"])
         .iter()
         .map(|&time| {
-            for (i, path) in &paths {
-                if let Some(place) = path.at(time) {
-                    instances[*i] = Instance {
-                        lon: place.lon,
-                        lat: place.lat,
-                        altitude: place.altitude,
-                        heading: place.heading + headings[*i],
-                        ..instances[*i]
-                    };
-                }
-            }
+            layer.place_at(time);
 
-            plain(instances.iter().flat_map(|i| [i.lon, i.lat, i.altitude, i.heading]))
+            plain(
+                layer
+                    .instances()
+                    .iter()
+                    .flat_map(|i| [i.lon, i.lat, i.altitude, i.heading]),
+            )
         })
         .collect();
-    let standing = Instance::parse(&numbers(&engine["instances"]));
     let shown: Vec<Json> = case["views"]
         .as_array()
         .expect("views")

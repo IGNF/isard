@@ -1,12 +1,16 @@
-//! The instances of a model layer (a glTF model drawn at many positions): where and how each stands, as the page gives
-//! them, and as the engines' vertex shaders read them (their offsets from the layer's origin, their model matrices)
+//! A model layer: a glTF model drawn at many positions. Where and how each instance stands, as the page gives them
+//! (standing, or moving along a path at the map's time, `paths`), the clip of its animations played, its glow at night
+//! and the feature highlighted (`ModelLayer`); the instances as the vertex shader reads them (their offsets from the
+//! layer's origin, their model matrices: `instance_data`), and those a view can show (`visible`). Its mesh and the GPU
+//! buffers it is drawn from are the graphic engine's (`isard_graphic_engine::renderer::models`), held beside it.
 
 pub mod paths;
 
-use crate::view::anchor::split;
 use glam::{DMat4, DVec2, DVec3};
 use isard_geodesy::crs::mercator;
+use isard_graphic_engine::scene::split;
 use isard_map::camera::View;
+use paths::Path;
 use std::f64::consts::PI;
 
 /// Numbers per instance handed over by the page: longitude, latitude, altitude, heading, pitch, roll, scale
@@ -104,7 +108,7 @@ pub fn footprint(instances: &[Instance], reach: f64, circumference: f64) -> (DVe
 
 /// Floats per instance in the GPU's buffer: its Mercator offset from the layer's origin, its altitude (metres, the relief
 /// under it included), its model matrix (`Instance::matrix`: three columns, then the translation), the offset's low part
-/// (`overlay::split`), the cosine and sine of its latitude and longitude
+/// (`isard_graphic_engine::scene::split`), the cosine and sine of its latitude and longitude
 pub const INSTANCE_FLOATS: usize = 21;
 
 /// The middle of the instances (Mercator; the center of the world without any): the layer's origin, their offsets
@@ -202,6 +206,149 @@ pub fn visible(
         })
         .map(|(i, _)| i as u32)
         .collect()
+}
+
+/// The farthest a model's vertices reach from its foot, metres at scale 1 (positions about `anchor`): its instances'
+/// footprint and their spheres in view
+#[must_use]
+pub fn reach(anchor: DVec3, positions: impl Iterator<Item = [f32; 3]>) -> f64 {
+    positions
+        .map(|[x, y, z]| (anchor + DVec3::new(f64::from(x), f64::from(y), f64::from(z))).length())
+        .filter(|d| d.is_finite())
+        .fold(0.0, f64::max)
+}
+
+/// The glow at night: the part of the model it lights, metres from its foot up (a street lamp's head), and its light
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Glow {
+    /// Metres from the model's foot up
+    pub from: f32,
+    /// Linear red, green, blue
+    pub color: [f32; 3],
+}
+
+/// A feature of the model highlighted (an IFC model's element) and its color
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Highlight {
+    /// The feature's number in the model (`hit.index` of a pick)
+    pub feature: f32,
+    /// Linear red, green, blue
+    pub color: [f32; 3],
+}
+
+/// A clip of the model's animations played: its name (empty: the first) and how far into it (seconds)
+#[derive(Clone, Debug, PartialEq)]
+pub struct Animation {
+    /// Its name in the file; empty: the first
+    pub clip: String,
+    /// How far into it, looping over its length
+    pub seconds: f64,
+}
+
+/// An instance moving along a path: its index, its path, and its own heading added to the path's bearing (a model
+/// whose front is not glTF's +Z)
+#[derive(Clone, Debug, PartialEq)]
+pub struct Moving {
+    /// Its index in the instances
+    pub instance: usize,
+    /// Its points at their times
+    pub path: Path,
+    /// Degrees
+    pub heading: f64,
+}
+
+/// A model layer without its mesh: its instances and how they are drawn
+#[derive(Debug, Default)]
+pub struct ModelLayer {
+    instances: Vec<Instance>,
+    /// Altitudes above the relief (else above the ellipsoid)
+    ground: bool,
+    moving: Vec<Moving>,
+    /// Bumped when the instances move or change: their floats written again
+    version: u64,
+    /// None: no glow
+    pub glow: Option<Glow>,
+    /// None: nothing highlighted
+    pub highlight: Option<Highlight>,
+    /// None: the model at rest
+    pub animation: Option<Animation>,
+}
+
+impl ModelLayer {
+    /// A layer of `instances`, their altitudes above the relief if `ground`
+    #[must_use]
+    pub fn new(instances: Vec<Instance>, ground: bool) -> Self {
+        Self {
+            instances,
+            ground,
+            ..Self::default()
+        }
+    }
+
+    /// Where the model stands, the instances on paths where the last time placed them
+    #[must_use]
+    pub fn instances(&self) -> &[Instance] {
+        &self.instances
+    }
+
+    /// Whether the altitudes are above the relief
+    #[must_use]
+    pub const fn ground(&self) -> bool {
+        self.ground
+    }
+
+    /// Changes each time the instances move or are replaced
+    #[must_use]
+    pub const fn version(&self) -> u64 {
+        self.version
+    }
+
+    /// The instances placed anew (above the relief if `ground`), none on a path
+    pub fn set_instances(&mut self, instances: Vec<Instance>, ground: bool) {
+        self.instances = instances;
+        self.ground = ground;
+        self.moving.clear();
+        self.version += 1;
+    }
+
+    /// The instances moving along paths: `indices` the instance of each path, its heading its own (`Instance::heading`)
+    pub fn set_paths(&mut self, indices: &[u32], paths: Vec<Path>) {
+        self.moving = indices
+            .iter()
+            .zip(paths)
+            .map(|(&i, path)| Moving {
+                instance: i as usize,
+                path,
+                heading: self.instances.get(i as usize).map_or(0.0, |instance| instance.heading),
+            })
+            .collect();
+    }
+
+    /// The instances on paths placed where they stand at `time` (ms); whether one moved
+    pub fn place_at(&mut self, time: f64) -> bool {
+        let mut moved = false;
+
+        for moving in &self.moving {
+            let (Some(place), Some(instance)) = (moving.path.at(time), self.instances.get_mut(moving.instance)) else {
+                continue;
+            };
+            let next = Instance {
+                lon: place.lon,
+                lat: place.lat,
+                altitude: place.altitude,
+                heading: place.heading + moving.heading,
+                ..*instance
+            };
+
+            moved |= next != *instance;
+            *instance = next;
+        }
+        if moved {
+            self.version += 1;
+        }
+
+        moved
+    }
 }
 
 #[cfg(test)]

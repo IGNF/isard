@@ -18,6 +18,8 @@ glam.workspace = true
 isard-data = { path = "../../technique/data" }
 isard-geodesy = { path = "../geodesy" }
 isard-graphic-engine = { path = "../../technique/graphic-engine" }
+# The view a model layer's instances are culled against (`camera::View`)
+isard-map = { path = "../map" }
 # The tiles downloaded through the `Fetch` port, wherever it runs
 isard-system = { path = "../../systems/system" }
 
