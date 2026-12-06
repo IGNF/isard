@@ -351,7 +351,6 @@ export const METHODS = [
   'isLiveOption',
   'isNumbers',
   'isOpen',
-  'isPlain',
   'isPlaying',
   'isPolygonLayer',
   'isRecord',
