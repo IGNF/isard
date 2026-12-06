@@ -55,6 +55,8 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Engine {
         if self.map.nav.advance_flight(crate::host::now()) {
             (self.redraw)();
         }
+        // The user's controls that go on by themselves: the wheel's eased zoom, the inertia, the street-level flight
+        self.step_controls(crate::host::now());
         // After the probes' answers: the top round the eye as fresh as it is
         self.follow_camera();
         self.map.nav.update_views();

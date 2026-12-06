@@ -13,6 +13,7 @@ use std::collections::HashMap;
 
 #[cfg(isard_api)]
 pub mod api;
+pub mod controls;
 pub mod flight;
 pub mod requests;
 
@@ -107,6 +108,8 @@ pub struct Navigation {
     pub moved_at: f64,
     /// The flight under way (`fly`), advanced at each frame (`advance_flight`)
     pub flight: Option<Flight>,
+    /// The user's controls' motions between frames: the wheel's eased zoom, the inertia, the street-level flight
+    pub controls: controls::Controls,
     /// Destination of a camera flight, with a generation number: its tiles loaded during the flight
     pub preload: Option<(u64, Camera)>,
     /// The last preload's generation
@@ -125,6 +128,7 @@ impl Default for Navigation {
         let camera = Camera::new(2.424_573, 48.845_726, 13.0);
 
         Self {
+            controls: controls::Controls::default(),
             view: camera.view(),
             camera,
             preload_view: None,

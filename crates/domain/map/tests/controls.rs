@@ -1,0 +1,164 @@
+//! The user's controls against the page's, recorded from the TypeScript controls before they moved here
+//! (`tests/fixtures/camera-trajectories.json`, `controls`): the camera a key asks for, a fling's inertia, the wheel's
+//! eased zoom and the street-level flight, frame by frame at 60 Hz.
+
+use glam::{DVec2, DVec3};
+use isard_map::camera::FirstPerson;
+use isard_map::navigation::controls::{Controls, Key, flown, wheel_zoom};
+use isard_map::navigation::flight::Pose;
+use serde_json::Value;
+
+const FRAME: f64 = 1000.0 / 60.0;
+const TOLERANCE: f64 = 1e-9;
+
+fn recorded() -> Value {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../tests/fixtures/camera-trajectories.json"
+    );
+    let fixture: Value = serde_json::from_str(&std::fs::read_to_string(path).expect("the fixture")).expect("JSON");
+
+    fixture["controls"].clone()
+}
+
+fn numbers(value: &Value) -> Vec<f64> {
+    value
+        .as_array()
+        .expect("an array")
+        .iter()
+        .map(|v| v.as_f64().expect("a number"))
+        .collect()
+}
+
+fn close(a: f64, b: f64, what: &str) {
+    assert!((a - b).abs() <= TOLERANCE * b.abs().max(1.0), "{what}: {a} against {b}");
+}
+
+#[test]
+fn keys_ask_for_the_pages_camera() {
+    let controls = recorded();
+    let camera = &controls["camera"];
+    let center = numbers(&camera["center"]);
+    let pose = Pose {
+        lon: center[0],
+        lat: center[1],
+        zoom: camera["zoom"].as_f64().unwrap(),
+        pitch: camera["pitch"].as_f64().unwrap(),
+        bearing: camera["bearing"].as_f64().unwrap(),
+    };
+
+    for case in controls["keys"].as_array().unwrap() {
+        let key = Key::named(case["key"].as_str().unwrap()).expect("a key");
+        let asked = key.camera(case["shift"].as_bool().unwrap(), pose);
+        let page = &case["asked"];
+        let center = page.get("center").map(numbers);
+        let pairs = [
+            (asked.lon, center.as_ref().map(|c| c[0]), "lon"),
+            (asked.lat, center.as_ref().map(|c| c[1]), "lat"),
+            (asked.zoom, page.get("zoom").and_then(Value::as_f64), "zoom"),
+            (asked.pitch, page.get("pitch").and_then(Value::as_f64), "pitch"),
+            (asked.bearing, page.get("bearing").and_then(Value::as_f64), "bearing"),
+        ];
+
+        for (ours, theirs, what) in pairs {
+            match (ours, theirs) {
+                (Some(a), Some(b)) => close(a, b, &format!("{} {what}", case["key"])),
+                (a, b) => assert_eq!(a.is_some(), b.is_some(), "{} {what}", case["key"]),
+            }
+        }
+    }
+}
+
+#[test]
+fn a_fling_glides_as_on_the_page() {
+    let inertia = &recorded()["inertia"];
+    let release = numbers(&inertia["release"]);
+    let mut controls = Controls::default();
+
+    for step in inertia["trail"].as_array().unwrap() {
+        let [t, dx, dy] = numbers(step)[..] else {
+            panic!("a step")
+        };
+
+        controls.dragged(t, DVec2::new(dx, dy));
+    }
+    assert!(controls.release(release[0], DVec2::new(release[1], release[2])));
+
+    let pans = inertia["pans"].as_array().unwrap();
+
+    for (i, recorded) in pans.iter().enumerate() {
+        let (from, to) = controls.step(release[0] + (i + 1) as f64 * FRAME).pan.expect("a pan");
+
+        for (ours, theirs) in [from.x, from.y, to.x, to.y].into_iter().zip(numbers(recorded)) {
+            close(ours, theirs, &format!("pan {i}"));
+        }
+    }
+    assert!(!controls.going(), "the fling stops where the page's did");
+}
+
+#[test]
+fn wheel_notches_ease_as_on_the_page() {
+    let wheel = &recorded()["wheel"];
+    let notches = numbers(&wheel["notches"]);
+    let at = numbers(&wheel["at"]);
+    let at = DVec2::new(at[0], at[1]);
+    let mut controls = Controls::default();
+    let mut zooms = Vec::new();
+    let mut frame = 0;
+    let mut run = |controls: &mut Controls, frames: usize| {
+        for _ in 0..frames {
+            if !controls.going() {
+                return;
+            }
+            zooms.push(controls.step(1000.0 + f64::from(frame) * FRAME).zoom.expect("a zoom").0);
+            frame += 1;
+        }
+    };
+
+    close(wheel_zoom(100.0, 1.0), notches[0], "a notch");
+    controls.wheel(notches[0], at);
+    run(&mut controls, 2);
+    controls.wheel(notches[1], at);
+    run(&mut controls, 120);
+
+    let page = numbers(&wheel["zooms"]);
+
+    assert_eq!(zooms.len(), page.len());
+    for (i, (ours, theirs)) in zooms.into_iter().zip(page).enumerate() {
+        close(ours, theirs, &format!("zoom {i}"));
+    }
+}
+
+#[test]
+fn the_street_level_eye_flies_as_on_the_page() {
+    let flight = &recorded()["flight"];
+    let eye = &flight["eye"];
+    let start = numbers(&eye["lonLat"]);
+    let mut at = (
+        Pose {
+            lon: start[0],
+            lat: start[1],
+            zoom: 20.0,
+            pitch: eye["pitch"].as_f64().unwrap(),
+            bearing: eye["bearing"].as_f64().unwrap(),
+        },
+        FirstPerson {
+            height: eye["height"].as_f64().unwrap(),
+            fov: 75.0,
+        },
+    );
+    let mut controls = Controls::default();
+
+    for code in flight["keys"].as_array().unwrap() {
+        assert!(controls.fly_key(code.as_str().unwrap(), true, 1.0));
+    }
+    for (i, recorded) in flight["eyes"].as_array().unwrap().iter().enumerate() {
+        let (direction, seconds) = controls.step(1000.0 + i as f64 * FRAME).fly.expect("a step");
+
+        assert_eq!(direction, DVec3::new(1.0, 0.0, 1.0));
+        at = flown(at, direction, seconds);
+        for (ours, theirs) in [at.0.lon, at.0.lat, at.1.height].into_iter().zip(numbers(recorded)) {
+            close(ours, theirs, &format!("eye {i}"));
+        }
+    }
+}

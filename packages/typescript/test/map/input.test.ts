@@ -346,7 +346,7 @@ describe('gestures', () => {
     const { map, engine, container } = await create({ gestures: { dragPan: false } });
 
     drag(map, 0);
-    expect(engine.args('pan').length).toBe(0);
+    expect(engine.args('drag').length).toBe(0);
     drag(map, 2);
     expect(engine.args('rotate').length).toBe(1);
 
@@ -354,7 +354,7 @@ describe('gestures', () => {
     drag(map, 2);
     expect(engine.args('rotate').length).toBe(1);
     drag(map, 0);
-    expect(engine.args('pan').length).toBe(1);
+    expect(engine.args('drag').length).toBe(1);
 
     const prevented = mock(() => undefined);
 
@@ -370,29 +370,16 @@ describe('gestures', () => {
     expect(Number(engine.args('rotate')[0]?.[0])).toBeCloseTo(-48);
   });
 
-  test('at street level W flies the eye forward while held, Shift faster, and stops at its release', async () => {
-    const { map, container } = await create();
+  test("the street-level flight's keys handed to the engine, pressed and released, Shift four times as fast", async () => {
+    const { container, engine } = await create();
 
-    map.setFirstPerson({ lonLat: [2.35, 48.85], bearing: 0, height: 2 });
     container.dispatch('keydown', { key: 'w', code: 'KeyW', shiftKey: false, target: container });
-    frames.flush(3);
+    container.dispatch('keyup', { key: 'W', code: 'KeyW', shiftKey: true });
 
-    const north = (map.getFirstPerson()?.lonLat[1] ?? 0) - 48.85;
-
-    // Northward (bearing 0), a few frames at 10 m/s
-    expect(north).toBeGreaterThan(0);
-    expect(map.getFirstPerson()?.lonLat[0]).toBeCloseTo(2.35, 9);
-    container.dispatch('keyup', { key: 'w', code: 'KeyW', shiftKey: false });
-    frames.flush();
-
-    const stopped = map.getFirstPerson()?.lonLat[1];
-
-    frames.flush();
-    expect(map.getFirstPerson()?.lonLat[1]).toBe(stopped);
-    // Up with E, never under the ground with Q
-    container.dispatch('keydown', { key: 'q', code: 'KeyQ', shiftKey: false, target: container });
-    frames.flush(50);
-    container.dispatch('keyup', { key: 'q', code: 'KeyQ', shiftKey: false });
-    expect(map.getFirstPerson()?.height).toBeGreaterThanOrEqual(0.5);
+    // How the eye flies is the engine's (isard_map::navigation::controls, tested against the page's recording)
+    expect(engine.args('flyKey')).toEqual([
+      ['KeyW', true, 1],
+      ['KeyW', false, 4],
+    ]);
   });
 });

@@ -6,10 +6,10 @@ use super::{Engine, ground};
 #[cfg(target_arch = "wasm32")]
 use crate::js;
 use glam::DVec2;
-#[cfg(target_arch = "wasm32")]
 use isard_map::camera;
 use isard_map::camera::Camera;
 use isard_map::navigation::Movement;
+use isard_map::navigation::controls::{Key, TRACKPAD_PIXELS, flown, wheel_zoom};
 #[cfg(target_arch = "wasm32")]
 use isard_map::navigation::flight::Easing;
 use isard_map::navigation::flight::Pose;
@@ -94,6 +94,102 @@ impl Engine {
     #[wasm_bindgen(js_name = clearPivot)]
     pub fn clear_pivot(&mut self) {
         self.map.nav.pivot = None;
+    }
+}
+
+/// The user's controls, read by the page's and the native app's events and moving the camera through the navigation
+/// (`isard_map::navigation::controls`): the same rates, easings and inertia on both
+#[wasm_bindgen]
+impl Engine {
+    /// The map grabbed (a press): what moved by itself stops (the inertia, the wheel's zoom)
+    pub fn grab(&mut self) {
+        self.map.nav.controls.grab();
+    }
+
+    /// The drag panned from a screen point to another (CSS pixels): the camera moved, the move kept for the speed on
+    /// release
+    pub fn drag(&mut self, x0: f64, y0: f64, x1: f64, y1: f64) {
+        self.pan(x0, y0, x1, y1);
+        self.map
+            .nav
+            .controls
+            .dragged(crate::host::now(), DVec2::new(x1 - x0, y1 - y0));
+    }
+
+    /// The drag released at a screen point: the pan kept going at its last speed (inertia), slowing down at each
+    /// frame; whether it goes on
+    pub fn release(&mut self, x: f64, y: f64) -> bool {
+        let going = self.map.nav.controls.release(crate::host::now(), DVec2::new(x, y));
+
+        if going {
+            (self.redraw)();
+        }
+        going
+    }
+
+    /// A wheel's scroll of `pixels` (a browser's `deltaY`) around a screen point, at `speed` (`Gestures.zoomSpeed`):
+    /// a trackpad's small steps (`in_pixels`) followed at once, a mouse's notches eased over the next frames
+    pub fn wheel(&mut self, pixels: f64, in_pixels: bool, x: f64, y: f64, speed: f64) {
+        let zoom = wheel_zoom(pixels, speed);
+
+        if in_pixels && pixels.abs() < TRACKPAD_PIXELS {
+            self.map.nav.controls.stop_inertia();
+            self.zoom_at(zoom, x, y);
+        } else {
+            self.zoom_by(zoom, x, y);
+        }
+        (self.redraw)();
+    }
+
+    /// Zooms by `levels` around a screen point, eased over the next frames (a wheel's notch, a double click): a zoom
+    /// asked before the end of the last one adds to it
+    #[wasm_bindgen(js_name = zoomBy)]
+    pub fn zoom_by(&mut self, levels: f64, x: f64, y: f64) {
+        self.map.nav.controls.wheel(levels, DVec2::new(x, y));
+        (self.redraw)();
+    }
+
+    /// A key pressed (`KeyboardEvent.key`): the camera eased where it asks (`KEY_MS`, at once with `reduced` motion),
+    /// the street-level eye turned by the arrows; whether the key is one of the map's
+    pub fn key(&mut self, name: &str, shift: bool, reduced: bool) -> bool {
+        let Some(key) = Key::named(name) else {
+            return false;
+        };
+
+        if let Some((at, eye)) = self.map.nav.first_person() {
+            if let Some((bearing, pitch)) = key.eye_turn() {
+                let turned = Pose {
+                    bearing: at.bearing + bearing,
+                    pitch: at.pitch + pitch,
+                    ..at
+                };
+
+                self.stand(turned, eye);
+            }
+            return true;
+        }
+
+        let (pose, movement) = self.map.nav.key_move(key, shift, reduced);
+
+        self.move_to(pose, movement);
+        true
+    }
+
+    /// A street-level flight's key (`KeyboardEvent.code`: W, A, S, D, E, Q) pressed or released, `speed` times as fast
+    /// (`Gestures.flySpeed`, Shift four times); whether it is one and the camera at street level
+    #[wasm_bindgen(js_name = flyKey)]
+    pub fn fly_key(&mut self, code: &str, down: bool, speed: f64) -> bool {
+        if self.map.nav.first_person().is_none() || !self.map.nav.controls.fly_key(code, down, speed) {
+            return false;
+        }
+        (self.redraw)();
+        true
+    }
+
+    /// The flight's keys all released (the map lost the focus)
+    #[wasm_bindgen(js_name = stopFlying)]
+    pub fn stop_flying(&mut self) {
+        self.map.nav.controls.stop_flying();
     }
 }
 
@@ -421,15 +517,11 @@ impl Engine {
                 height: number("height"),
                 fov: number("fov"),
             };
-            let elevation = self
-                .relief_at(isard_geodesy::crs::mercator(at.lon, at.lat))
-                .unwrap_or(0.0);
-
-            self.map.nav.set_first_person(at, eye, elevation);
+            self.stand(at, eye);
         } else {
             self.map.nav.leave_first_person();
+            (self.redraw)();
         }
-        (self.redraw)();
     }
 
     /// Longitudes and latitudes the view covers on the ground, `[west, south, east, north]` (degrees): the screen's
@@ -464,6 +556,37 @@ impl Engine {
 }
 
 impl Engine {
+    /// The controls' moves at the frame's time `now` (ms): the wheel's eased zoom, the inertia, the street-level
+    /// flight; a frame asked for while one goes on
+    pub(super) fn step_controls(&mut self, now: f64) {
+        let moves = self.map.nav.controls.step(now);
+
+        if let Some((zoom, at)) = moves.zoom {
+            self.zoom_at(zoom, at.x, at.y);
+        }
+        if let Some((from, to)) = moves.pan {
+            self.pan(from.x, from.y, to.x, to.y);
+        }
+        if let (Some((direction, seconds)), Some(eye)) = (moves.fly, self.map.nav.first_person()) {
+            let (at, eye) = flown(eye, direction, seconds);
+
+            self.stand(at, eye);
+        }
+        if self.map.nav.controls.going() {
+            (self.redraw)();
+        }
+    }
+
+    /// Puts the eye at street level at `at`, `eye.height` metres above the relief there
+    fn stand(&mut self, at: Pose, eye: camera::FirstPerson) {
+        let elevation = self
+            .relief_at(isard_geodesy::crs::mercator(at.lon, at.lat))
+            .unwrap_or(0.0);
+
+        self.map.nav.set_first_person(at, eye, elevation);
+        (self.redraw)();
+    }
+
     /// Moves the camera to `pose` as `movement` says, from now: at once, or a flight advanced at each frame
     pub fn move_to(&mut self, pose: Pose, movement: Movement) {
         self.map.nav.move_to(pose, movement, crate::host::now());
