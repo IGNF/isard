@@ -22,10 +22,7 @@
         ]
       },
       "camera": {
-        "center": [
-          2.35,
-          48.85
-        ],
+        "center": [2.35, 48.85],
         "zoom": 12,
         "pitch": 0,
         "bearing": 0
@@ -54,20 +51,13 @@
         "terrain": "ign"
       },
       "camera": {
-        "center": [
-          2.35,
-          48.85
-        ],
+        "center": [2.35, 48.85],
         "zoom": 12,
         "pitch": 0,
         "bearing": 0
       },
       "changes": {
-        "scene": [
-          "basemap",
-          "terrain",
-          "sky"
-        ],
+        "scene": ["basemap", "terrain", "sky"],
         "camera": [],
         "controls": false,
         "layers": [],
@@ -99,18 +89,13 @@
         }
       },
       "camera": {
-        "center": [
-          2.35,
-          48.85
-        ],
+        "center": [2.35, 48.85],
         "zoom": 12,
         "pitch": 0,
         "bearing": 0
       },
       "changes": {
-        "scene": [
-          "sun"
-        ],
+        "scene": ["sun"],
         "camera": [],
         "controls": false,
         "layers": [],
@@ -121,28 +106,19 @@
       "name": "the camera moved where the description says so, the keys it leaves out left",
       "prev": {},
       "next": {
-        "center": [
-          2.35,
-          48.85
-        ],
+        "center": [2.35, 48.85],
         "zoom": 14,
         "pitch": 45
       },
       "camera": {
-        "center": [
-          2.35,
-          48.85
-        ],
+        "center": [2.35, 48.85],
         "zoom": 12,
         "pitch": 0,
         "bearing": 0
       },
       "changes": {
         "scene": [],
-        "camera": [
-          "zoom",
-          "pitch"
-        ],
+        "camera": ["zoom", "pitch"],
         "controls": false,
         "layers": [],
         "removed": []
@@ -154,18 +130,12 @@
         "zoom": 10
       },
       "next": {
-        "center": [
-          2.35,
-          48.85
-        ],
+        "center": [2.35, 48.85],
         "zoom": 12,
         "bearing": 0
       },
       "camera": {
-        "center": [
-          2.35,
-          48.85
-        ],
+        "center": [2.35, 48.85],
         "zoom": 12,
         "pitch": 0,
         "bearing": 0
@@ -196,10 +166,7 @@
         ]
       },
       "camera": {
-        "center": [
-          2.35,
-          48.85
-        ],
+        "center": [2.35, 48.85],
         "zoom": 12,
         "pitch": 0,
         "bearing": 0
@@ -219,10 +186,7 @@
         "controls": []
       },
       "camera": {
-        "center": [
-          2.35,
-          48.85
-        ],
+        "center": [2.35, 48.85],
         "zoom": 12,
         "pitch": 0,
         "bearing": 0
@@ -269,10 +233,7 @@
         ]
       },
       "camera": {
-        "center": [
-          2.35,
-          48.85
-        ],
+        "center": [2.35, 48.85],
         "zoom": 12,
         "pitch": 0,
         "bearing": 0
@@ -323,10 +284,7 @@
         ]
       },
       "camera": {
-        "center": [
-          2.35,
-          48.85
-        ],
+        "center": [2.35, 48.85],
         "zoom": 12,
         "pitch": 0,
         "bearing": 0
@@ -341,9 +299,7 @@
             "same": false
           }
         ],
-        "removed": [
-          1
-        ]
+        "removed": [1]
       }
     },
     {
@@ -380,10 +336,7 @@
         ]
       },
       "camera": {
-        "center": [
-          2.35,
-          48.85
-        ],
+        "center": [2.35, 48.85],
         "zoom": 12,
         "pitch": 0,
         "bearing": 0
@@ -425,10 +378,7 @@
         ]
       },
       "camera": {
-        "center": [
-          2.35,
-          48.85
-        ],
+        "center": [2.35, 48.85],
         "zoom": 12,
         "pitch": 0,
         "bearing": 0
@@ -443,9 +393,7 @@
             "same": false
           }
         ],
-        "removed": [
-          0
-        ]
+        "removed": [0]
       }
     },
     {
@@ -483,10 +431,7 @@
         ]
       },
       "camera": {
-        "center": [
-          2.35,
-          48.85
-        ],
+        "center": [2.35, 48.85],
         "zoom": 12,
         "pitch": 0,
         "bearing": 0
@@ -512,10 +457,7 @@
       "name": "everything at once",
       "prev": {
         "projection": "globe",
-        "center": [
-          0,
-          0
-        ],
+        "center": [0, 0],
         "layers": [
           {
             "type": "lines",
@@ -545,21 +487,14 @@
         ]
       },
       "camera": {
-        "center": [
-          2.35,
-          48.85
-        ],
+        "center": [2.35, 48.85],
         "zoom": 12,
         "pitch": 0,
         "bearing": 0
       },
       "changes": {
-        "scene": [
-          "projection"
-        ],
-        "camera": [
-          "zoom"
-        ],
+        "scene": ["projection"],
+        "camera": ["zoom"],
         "controls": false,
         "layers": [
           {
@@ -567,9 +502,7 @@
             "same": false
           }
         ],
-        "removed": [
-          0
-        ]
+        "removed": [0]
       }
     }
   ]
