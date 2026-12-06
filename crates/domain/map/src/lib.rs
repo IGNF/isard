@@ -6,7 +6,8 @@
 //!   the globe, the flat views of a projected CRS, the first person), rays and the ground under a point, framing a box,
 //!   the eye kept above the ground, and the uniforms the renderer reads (`view_uniforms`)
 //! - `ground`: the relief's altitude under a point, what the camera and its navigation ask of the map (`Ground`)
-//! - `map`: the layers in their drawing order, the labels kept over the others (`map::layers::Layers`)
+//! - `map`: what outlives an engine: the layers' order (`map::layers::Layers`), the clock, the sun, what changes from
+//!   one description to the next (`map::description`)
 //! - `navigation`: what moves the camera: the user's gestures (drag, zoom at a point, turns round a pivot), who placed
 //!   it last, the relief it follows, its eye kept clear of the relief and the buildings (`Navigation`)
 //! - `time`: the map's time in milliseconds since 1970 (UTC), as JavaScript's `Date` counts them: ISO and CF dates,

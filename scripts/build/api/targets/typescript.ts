@@ -579,14 +579,14 @@ const liveOptionsFile = (settings: Setting[], methods: MapMethod[]): string =>
     '};',
   ]);
 
-/**
- * A struct the methods take as an object (`keywords`, `interface`) as a TypeScript interface: its flattened structs
- * extended, a field optional where it is an `Option` unless `required`, its type its `ts` when it says one
- */
 /** The map methods the bindings call again when their option changes */
 const optionMethods = (methods: MapMethod[]): { m: MapMethod; option: string }[] =>
   methods.flatMap((m) => (m.option ? [{ m, option: m.option }] : []));
 
+/**
+ * A struct the methods take as an object (`keywords`, `interface`) as a TypeScript interface: its flattened structs
+ * extended, a field optional where it is an `Option` unless `required`, its type its `ts` when it says one
+ */
 const interfaceOf = (api: Api, declared: Interface): string[] => {
   const fields = declared.fields ?? [];
   const parents = fields.filter((f) => f.api.flatten).map((f) => f.type);
@@ -606,7 +606,6 @@ const interfaceOf = (api: Api, declared: Interface): string[] => {
   ];
 };
 
-/** The map's options of the settings (`GeoMapOptions` extends them), the objects its methods take (the camera's) */
 /**
  * A map's description (`api(description)`, isard_map's `map::description::Key`): the options of `GeoMap.create` its keys
  * name, documented there; its JSON Schema is made from it (scripts/build/api/schema.ts)
@@ -626,6 +625,7 @@ const descriptionOf = (api: Api): string[] => {
   ];
 };
 
+/** The map's options of the settings (`GeoMapOptions` extends them), the objects its methods take (the camera's) */
 const typesFile = (api: Api, model: Model): string =>
   joined([
     `// ${HEADER}`,

@@ -1,5 +1,6 @@
 //! The map itself, besides its camera: its layers in their drawing order, its clock and its sun, what outlives the
-//! engine drawing it (a page's engine is made again after a GPU loss).
+//! engine drawing it (a page's engine is made again after a GPU loss). This `Map` is the host's own state, generic over
+//! what the host holds of a layer; the legacy engine's `Map` is the engine's, tied to its GPU layers and budgets.
 //!
 //! - `layers`: the layers in their drawing order, each with its id, the labels kept over the others (`Layers`)
 //! - `description`: what changes from one description of the map to the next (`map.setSpec`)

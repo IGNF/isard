@@ -96,6 +96,7 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   place whatever its source does: a layer whose creation failed keeps its place in the order, and a `moveLayer` whose
   `before` failed puts the layer on top. What the map asks of a layer (`forget`, `drape`, `pickable`) is
   `isard_map::map::layers::Layer`, the engine's `LayerState` built over it.
+
 - The map's time and sun are `isard-map`'s, held by the page's map object of the map module (`MapModel`: layers,
   clock, sun, kept across the engines, nothing replayed after a GPU loss); `setTime`, `getTime`, `play`, `pause`,
   `isPlaying`, `getClock`, `setClock` and `setSun`, the `'time'` event, `ClockOptions` and `SunOptions` are declared
@@ -104,15 +105,17 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   computed there (`isard_map::time::sun::Sun::light`). wasm-facade's map methods may call the map module's object
   (`map = "<jsName>"`, `option = "<name>"`) instead of the engine. The camera's limits and the background are declared
   in `isard-map` (`legacy/crates/engine/src/public/settings.rs` deleted). Python's generated methods convert dates.
+
 - What changes from one map description to the next (`map.setSpec`) is `isard-map`'s
   (`isard_map::map::description::changes`, `descriptionChanges` of the map module): the scene's settings changed, the
   camera's keys moved, the controls, each layer found again by its `id` or its type and place, kept, changed or new,
-  the layers gone; the page only applies it. A description crosses as JSON, what JSON cannot hold (functions, typed
-  arrays, a layer's data given as an object) by identity. Checked against `crates/domain/map/data/description-changes.json`,
+  the layers gone; the page only applies it. The module reads a description through a small trait
+  (`map::description::Value`) the bindings implement on the page's objects, so nothing is serialised; a layer's `data`
+  is compared on the page, as before. Checked against `crates/domain/map/data/description-changes.json`,
   recorded on `description-state.ts` before its diff went. The description's keys are declared in Rust
   (`map::description::Key`, `api(description)`), its `MapDescription` type generated and its JSON Schema made from it
   (`scripts/build/api/schema.ts`); `packages/typescript/src/map/description.ts` and `scripts/docs/schema.ts` deleted.
-  wasm-facade's embedded functions may return an object (`api(object)`), crossing as its JSON text. A layer known by
+  wasm-facade's embedded functions may return an object (`api(object)`). A layer known by
   its type and place is found again among the layers still on the map, no longer by its place when it was added.
 
 - A decoded mesh's uploads are the graphic engine's (`isard_graphic_engine::renderer::meshes` and `images`), one
