@@ -138,12 +138,12 @@ fn the_flights_move_the_camera_as_the_typescript_did() {
                 "{name} at {} ms: bearing",
                 step[0]
             );
-            assert_eq!(
-                flying,
-                step[0] < scenario["duration"].as_f64().expect("a duration"),
-                "{name} at {} ms",
-                step[0]
-            );
+            // A step at the very end can fall on either side: the duration comes from logarithms and roots
+            // whose last bit differs between libm builds (Linux against macOS)
+            let duration = scenario["duration"].as_f64().expect("a duration");
+            if (step[0] - duration).abs() > tolerance * duration {
+                assert_eq!(flying, step[0] < duration, "{name} at {} ms", step[0]);
+            }
         }
         assert!(
             !nav.flying() && !nav.preloading(),
