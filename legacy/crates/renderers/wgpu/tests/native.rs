@@ -2167,11 +2167,26 @@ fn a_vector_pick_keeps_its_tile_when_another_arrives_before_the_answer() {
         1.0 / unit,
     );
     set_vector_tile_styles(&mut engine, id, nodes[1], &vector_tile_styles([red]).to_floats(), &[]);
-    // Tile 0 is still on its way: frames enough to draw tile 1, not until the layer is loaded
-    for _ in 0..QUIET {
-        run_tasks();
-        engine.render();
-    }
+    // Tile 0 is still on its way: frames until tile 1 is drawn (its task runs on a thread, so the frame it lands in
+    // depends on the machine), not until the layer is loaded
+    let tile_1 = Some(Hit {
+        layer: id,
+        node: Some(nodes[1]),
+        index: 0,
+    });
+    let drawn = (0..FRAMES).any(|_| {
+        let probe = engine.request_pick(f64::from(WIDTH) / 2.0, f64::from(HEIGHT) / 2.0, Some(3.0), None);
+
+        (0..FRAMES)
+            .find_map(|_| {
+                run_tasks();
+                engine.render();
+                engine.take_pick(probe)
+            })
+            .is_some_and(|answer| answer.hit == tile_1)
+    });
+
+    assert!(drawn, "tile 1 drawn");
 
     let pick = engine.request_pick(f64::from(WIDTH) / 2.0, f64::from(HEIGHT) / 2.0, Some(3.0), None);
 
@@ -2200,14 +2215,7 @@ fn a_vector_pick_keeps_its_tile_when_another_arrives_before_the_answer() {
         })
         .expect("the pick answered");
 
-    assert_eq!(
-        answer.hit,
-        Some(Hit {
-            layer: id,
-            node: Some(nodes[1]),
-            index: 0
-        })
-    );
+    assert_eq!(answer.hit, tile_1);
 }
 
 /// The page's effects over the frame: `blocks_alone`'s blocks, greyed, then warmed by the scene's depth (`EFFECTS`):
