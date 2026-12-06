@@ -330,8 +330,8 @@ impl Shader<'_> {
 /// them. Not in `VIEW`: the page's WGSL is put after `VIEW` (`addEffect`, `addGround`), its names its own
 const COMMON: &str = include_str!("shaders/shared/common.wgsl");
 
-/// WGSL of the view (`draw::view`'s uniforms) and `project_up`, put before a module's own (the page's WGSL too: its
-/// helpers prefixed `isard_`, out of the page's names)
+/// WGSL of the view (`ViewUniforms`, as the caller fills it) and `project_up`, put before a module's own (the page's
+/// WGSL too: its helpers prefixed `isard_`, out of the page's names)
 const VIEW: &str = include_str!("shaders/shared/view.wgsl");
 
 /// The ground's vertex over the relief, which a page's ground layer draws with too

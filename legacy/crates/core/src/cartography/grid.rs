@@ -5,11 +5,15 @@
 //! the grid is an affine function of where it stands on the view's plane: a tile is a square there, drawn without
 //! being reprojected.
 
-use crate::view::camera::{PlaneFrame, ReliefTops, View, lon_lat, mercator};
-use crate::view::tiles::{FAR_COARSENING, FOVEA, MAX_TILES, MAX_Z, Previous, Selected, TileId, in_frustum};
+use crate::view::tiles::{MAX_TILES, Previous, Selected};
 use glam::{DVec2, DVec3};
+use isard_geodesy::crs::{lon_lat, mercator};
 use isard_geodesy::projection::Projection;
 use isard_graphic_engine::renderer::view::FOV;
+use isard_graphic_engine::streaming::{ALL_PLANES, Frustum};
+use isard_map::camera::tiles::ReliefTops;
+use isard_map::camera::tiles::{FAR_COARSENING, FOVEA, MAX_Z, TileId};
+use isard_map::camera::{PlaneFrame, View};
 
 /// Earth's circumference at the equator (metres, WGS 84): a Mercator tile of level `z` spans it over `2^z`, times the
 /// cosine of its latitude on the ground
@@ -277,7 +281,7 @@ fn measure(
             column[k * 4 + i] = *c + DVec3::new(0.0, 0.0, rise);
         }
     }
-    if !in_frustum(view, &column) {
+    if !Frustum::reaches_points(&view.view_proj, &column, ALL_PLANES) {
         return None;
     }
 
@@ -312,9 +316,9 @@ fn measure(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::view::camera::Camera;
     use crate::view::tiles::select_lifted;
     use isard_geodesy::projection::Projection;
+    use isard_map::camera::Camera;
 
     /// The Géoplateforme's Lambert-93 sets (`2154_10cm_6_20`, `2154_5cm_6_22`…): one pyramid from (0, 12 000 000), its
     /// level 0's tile 209 715.2 m a pixel, 256 pixels

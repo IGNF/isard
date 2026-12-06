@@ -25,7 +25,7 @@ enum Walked {
     /// in the frame, its relief in the depths
     Ground(usize, isard_graphic_engine::renderer::draw::DrawList),
 }
-use isard_core::view::camera::View;
+use isard_map::camera::View;
 use wasm_bindgen::prelude::*;
 
 pub(in crate::engine) use isard_engine::symbols::Placing;
@@ -51,14 +51,19 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Engine {
 
     fn apply_changes(&mut self) {
         self.map.frame += 1;
-        self.release_held();
-        self.follow_relief();
+        // The flight under way at the frame's time: a frame asked for while it goes on
+        if self.map.nav.advance_flight(crate::host::now()) {
+            (self.redraw)();
+        }
+        // The user's controls that go on by themselves: the wheel's eased zoom, the inertia, the street-level flight
+        self.step_controls(crate::host::now());
         // After the probes' answers: the top round the eye as fresh as it is
-        self.keep_eye_clear();
+        self.follow_camera();
+        self.map.nav.update_views();
     }
 
     fn stream(&mut self) -> Option<f64> {
-        let view = self.map.nav.camera.view();
+        let view = self.map.nav.view.clone();
         let (now, moving) = self.camera_motion();
 
         self.map.stream_vector_tiles(&view, moving, now)
@@ -78,7 +83,7 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Engine {
     }
 
     fn draw(&mut self, (): ()) -> Result<bool, String> {
-        let view = self.map.nav.camera.view();
+        let view = self.map.nav.view.clone();
         let size = (
             (self.map.nav.camera.width * self.pixel_ratio).round() as u32,
             (self.map.nav.camera.height * self.pixel_ratio).round() as u32,
@@ -133,7 +138,7 @@ impl Engine {
         }
 
         let (now, moving) = self.camera_motion();
-        let (preload, redraw) = (self.preload_view(), self.redraw.clone());
+        let (preload, redraw) = (self.map.nav.preload_view.clone(), self.redraw.clone());
 
         // The vector tiles left past the frame's upload step (`FrameSource::upload_next`): a frame asked for them, as
         // the page draws a frame only when asked
@@ -430,7 +435,7 @@ impl Engine {
             .map
             .terrain
             .as_ref()
-            .is_some_and(|(source, _)| source.generation() != self.map.nav.relief_followed)
+            .is_some_and(|(source, _)| self.map.nav.relief_changed(source.generation()))
         {
             (self.redraw)();
         }

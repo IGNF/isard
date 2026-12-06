@@ -913,6 +913,7 @@ dependencies = [
  "isard-geodesy",
  "isard-graphic-engine",
  "isard-layers",
+ "isard-map",
  "isard-rhi",
  "isard-system",
  "serde_json",
@@ -934,6 +935,7 @@ dependencies = [
  "isard-geodesy",
  "isard-graphic-engine",
  "isard-layers",
+ "isard-map",
  "isard-rhi",
  "isard-scene",
  "isard-system",
@@ -996,7 +998,9 @@ dependencies = [
  "glam",
  "isard-core",
  "isard-geodesy",
+ "isard-graphic-engine",
  "isard-layers",
+ "isard-map",
  "laz",
  "serde_json",
  "wasm-bindgen",
@@ -1006,6 +1010,9 @@ dependencies = [
 name = "isard-map"
 version = "2.38.1"
 dependencies = [
+ "glam",
+ "isard-geodesy",
+ "isard-graphic-engine",
  "serde_json",
 ]
 
@@ -1021,6 +1028,7 @@ dependencies = [
  "isard-graphic-engine",
  "isard-layers",
  "isard-lidar",
+ "isard-map",
  "isard-rhi",
  "isard-scene",
  "isard-test-scenes",
@@ -1084,6 +1092,7 @@ dependencies = [
  "isard-graphic-engine",
  "isard-layers",
  "isard-lidar",
+ "isard-map",
  "isard-rhi",
  "isard-tiles3d",
  "isard-weather",
@@ -1138,6 +1147,7 @@ dependencies = [
  "isard-geodesy",
  "isard-graphic-engine",
  "isard-lidar",
+ "isard-map",
  "isard-rhi",
  "js-sys",
  "serde",
@@ -1170,7 +1180,7 @@ name = "isard-weather"
 version = "2.38.1"
 dependencies = [
  "glam",
- "isard-core",
+ "isard-geodesy",
  "isard-map",
  "js-sys",
  "serde_json",
@@ -1190,6 +1200,7 @@ dependencies = [
  "isard-graphic-engine",
  "isard-layers",
  "isard-lidar",
+ "isard-map",
  "isard-rhi",
  "isard-scene",
  "isard-system",

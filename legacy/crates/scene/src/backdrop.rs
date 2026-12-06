@@ -10,9 +10,9 @@
 
 use crate::ground::Grid;
 use isard_core::mesh::tile_grid;
-use isard_core::view::camera::View;
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Passes, Resources, Span};
 use isard_graphic_engine::renderer::view::{axis, clip_matrix, matrix};
+use isard_map::camera::View;
 use isard_rhi::memory::{Buffer, BufferUse, Gpu};
 use isard_rhi::memory::{Group, Handle};
 use std::rc::Rc;

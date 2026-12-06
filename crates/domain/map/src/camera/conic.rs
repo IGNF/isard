@@ -31,7 +31,7 @@ impl ConicFrame {
     /// The plane of `conic` around Mercator point `center`, the world `world_size` pixels wide
     #[must_use]
     pub fn new(conic: Conic, center: DVec2, world_size: f64) -> Self {
-        let g = super::lon_lat(center);
+        let g = isard_geodesy::crs::lon_lat(center);
         let lat = g.y.to_radians();
 
         Self {
@@ -47,7 +47,7 @@ impl ConicFrame {
     /// The local frame's plane (pixels, x east, y south) of a Mercator point
     #[must_use]
     pub fn offset(&self, m: DVec2) -> DVec2 {
-        let g = super::lon_lat(m);
+        let g = isard_geodesy::crs::lon_lat(m);
         let p = self.conic.forward(g.x, g.y) - self.center;
 
         DVec2::new(p.x, -p.y) * self.pixels_per_metre
@@ -59,7 +59,7 @@ impl ConicFrame {
         let metres = self.center + DVec2::new(p.x, -p.y) / self.pixels_per_metre;
         let g = self.conic.inverse(metres);
 
-        super::mercator(g.x, g.y)
+        isard_geodesy::crs::mercator(g.x, g.y)
     }
 
     /// Its uniforms in `view.wgsl` (`conic`): the cone's constant, ρ at the center in pixels, θ at the center, the
@@ -81,18 +81,18 @@ impl ConicFrame {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::view::camera::PlaneFrame;
+    use crate::camera::PlaneFrame;
     use isard_geodesy::projection::Projection;
 
     #[test]
     fn a_frame_places_points_round_its_center() {
         let l93 = Conic::from_epsg(2154).unwrap();
-        let center = super::super::mercator(2.35, 48.85);
+        let center = isard_geodesy::crs::mercator(2.35, 48.85);
         let frame = ConicFrame::new(l93, center, 512.0 * 2f64.powi(15));
 
         assert!(frame.offset(center).length() < 1e-6);
         // A kilometre east of the center, some 1 km of pixels at this zoom, turned by the meridians' convergence
-        let east = super::super::mercator(2.35 + 1.0 / 73.2, 48.85);
+        let east = isard_geodesy::crs::mercator(2.35 + 1.0 / 73.2, 48.85);
         let (e, _, k) = PlaneFrame::Conic(frame).axes(center);
         let d = frame.offset(east);
 

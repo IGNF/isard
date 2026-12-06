@@ -76,7 +76,7 @@ Some 35 materials today: the ground (`Ground`) and the backdrop (`Space`, `Atmos
 `RasterMask`), and an application's own (`Custom`: its WGSL, uniforms by name, textures, attributes; interned at run
 time).
 
-A draw binds **groups** (`Bindings`, per material): group 0 the view (`draw::view::ViewUniforms`, the same for every
+A draw binds **groups** (`Bindings`, per material): group 0 the view (`isard_graphic_engine::renderer::view::ViewUniforms`, the same for every
 material that reads it), groups 1 to 3 the material's, each a slot of uniforms and up to nine objects of the memory
 (`Group`: the object of binding `i + 1` at `i`, samplers the backend's). A layer answers for its draws through
 `Resources`: `mesh` (its buffers), `bindings` (its groups), `offscreen` (its targets off the frame).

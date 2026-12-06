@@ -7,11 +7,18 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "The map of isard, pure: its time (ISO and CF dates, series of steps, the map's clock, the sun's position)"
+description = "The map of isard, pure: its camera (state, views, framing, the tiles in view, the uniforms the renderer reads), its navigation (gestures, flights, the camera methods the SDKs are generated from) and its time (ISO and CF dates, series of steps, the map's clock, the sun's position)"
+
+[dependencies]
+glam.workspace = true
+# Web Mercator, the bodies and the projections of the flat views
+isard-geodesy = { path = "../geodesy" }
+# The view's uniforms the renderer reads and its field of view
+isard-graphic-engine = { path = "../../technique/graphic-engine" }
 
 [lints]
 workspace = true
 
 [dev-dependencies]
-# The time's reference cases (tests/fixtures/cf-dates.json, dates.json, sun.json, clock.json), read by the tests
+# The reference cases (tests/fixtures/cf-dates.json, dates.json, sun.json, clock.json; data/camera-trajectories.json), read by the tests
 serde_json.workspace = true

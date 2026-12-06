@@ -57,8 +57,8 @@ sphere; past the horizon, hide what lies behind the globe yourself.
 
 `frame.camera` is the camera of the frame (`center`, `zoom`, `pitch`, `bearing`).
 
-The map is busy drawing while `render` runs: read the frame, not the map (`map.getCamera()` is the one exception,
-which gives the frame's camera); change layers or the camera in a `render` event listener or later. An error thrown by
+The map is busy drawing while `render` runs: read the frame, not the map (`map.getCamera()` does not work then, the
+engine being borrowed: read `frame.camera`); change layers or the camera in a `render` event listener or later. An error thrown by
 `render` is reported in the console and the frame goes on.
 
 ## Lifecycle

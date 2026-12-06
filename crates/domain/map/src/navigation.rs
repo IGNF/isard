@@ -1,10 +1,43 @@
 //! The camera's state, without a GPU: where it stands and who placed it last, what its eye does not go through, the
 //! user's grab and pivot, the camera held off what is in the way, its last frames, a flight's destination preloaded,
-//! the relief it follows. The backend's engine holds it (`Navigation`) and moves the camera through it; what it asks of
-//! the GPU (the relief and the surfaces drawn under a point) stays the backend's.
+//! the relief it follows. The map holds it (`Navigation`) and moves the camera through it; it asks the relief's
+//! altitude of the map (`Ground`) and what was drawn of the renderer (`Probes`).
 
+use crate::camera::Pose;
+use crate::camera::tiles::{ReliefTops, TileId};
+use crate::camera::{Camera, FirstPerson, View};
+use crate::camera::{FitBox, Padding};
+use crate::ground::Ground;
+use flight::{Easing, Flight, FlyOptions};
 use glam::DVec2;
-use isard_core::view::camera::{Camera, ReliefTops, View};
+use std::collections::HashMap;
+
+#[cfg(isard_api)]
+pub mod api;
+pub mod controls;
+pub mod flight;
+pub mod requests;
+
+/// How the camera goes to a pose (`Navigation::move_to`)
+#[derive(Clone, Debug, PartialEq)]
+pub enum Movement {
+    /// At once
+    Jump,
+    /// An ease (`easeTo`)
+    Ease {
+        /// How long it lasts (ms)
+        duration: f64,
+        /// Its progress over time
+        easing: Easing,
+    },
+    /// A flight zooming out on its way (`flyTo`)
+    Fly {
+        /// The larger side of the view (CSS pixels): how far a screen is
+        viewport: f64,
+        /// Its curve, speed or duration, easing
+        options: FlyOptions,
+    },
+}
 
 /// Least height of the eye above the relief and the buildings by default (metres, `setCollisions`)
 pub const CLEARANCE: f64 = 2.0;
@@ -49,41 +82,116 @@ impl Default for Collisions {
 pub struct Navigation {
     /// Where the camera stands
     pub camera: Camera,
+    /// The camera's view for this frame, computed once when the frame applies its changes (`update_views`) and read
+    /// by the frame's later steps (the tiles' selection, the drawing)
+    pub view: View,
+    /// The view of a flight's destination at the camera's size, with its preload's generation: computed with `view`
+    pub preload_view: Option<(u64, View)>,
     /// View of the last frame: what is on screen
     pub drawn: Option<View>,
     /// Last drag or zoom point (CSS pixels) and the altitude of the ground grabbed there (metres, exaggeration
     /// included): the next move from that point keeps the same ground point under the cursor
-    pub grab: Option<(DVec2, f64)>,
+    grab: Option<(DVec2, f64)>,
     /// The point a drag turns the camera around (`setPivot`): Mercator, and its altitude (metres, exaggeration
     /// included); the center without one
-    pub pivot: Option<(DVec2, f64)>,
+    pivot: Option<(DVec2, f64)>,
     /// Who last placed the camera, which says how it follows finer relief (`follow_relief`)
-    pub control: Control,
+    control: Control,
     /// What the camera's eye does not go through (`setCollisions`)
     pub collisions: Collisions,
     /// The camera's elevation and pitch as asked, while it is held off what is in the way (its arm hitting a surface):
     /// given back at the next frame and read by `camera`, so that a camera set at each frame (`follow`) is the same
     /// again once nothing is in the way
-    pub held: Option<(f64, f64)>,
+    held: Option<(f64, f64)>,
     /// Camera of the last frame and when it last changed (ms)
-    pub last_camera: [u64; 5],
+    last_camera: [u64; 5],
     /// When it last moved (ms): still until it first moves
-    pub moved_at: f64,
-    /// Destination of a camera flight, with a generation number
-    pub preload: Option<(u64, Camera)>,
+    moved_at: f64,
+    /// The flight under way (`fly`), advanced at each frame (`advance_flight`)
+    flight: Option<Flight>,
+    /// The user's controls' motions between frames: the wheel's eased zoom, the inertia, the street-level flight
+    controls: controls::Controls,
+    /// Destination of a camera flight, with a generation number: its tiles loaded during the flight
+    preload: Option<(u64, Camera)>,
     /// The last preload's generation
-    pub preload_generation: u64,
+    preload_generation: u64,
     /// The highest ground of the relief loaded per tile, what the tiles' selection lifts them to (`select_lifted`)
     pub relief_tops: ReliefTops,
     /// The relief's generation the camera last followed (`follow_relief`): finer relief arrived since asks a frame
-    pub relief_followed: u64,
+    relief_followed: u64,
+    /// The camera the host last told its moves of (`camera_moved`), None before the first time
+    told_camera: Option<[u64; 5]>,
+}
+
+/// What the hosts read and ask of the navigation's bookkeeping
+impl Navigation {
+    /// Whether a flight is under way (`flyTo`, `easeTo`, a key's ease)
+    #[must_use]
+    pub fn flying(&self) -> bool {
+        self.flight.is_some()
+    }
+
+    /// Whether a flight's destination has its tiles asked for
+    #[must_use]
+    pub fn preloading(&self) -> bool {
+        self.preload.is_some()
+    }
+
+    /// Whether the user's controls move the camera by themselves (the wheel's eased zoom, the inertia, the flight)
+    #[must_use]
+    pub fn controls_going(&self) -> bool {
+        self.controls.going()
+    }
+
+    /// The camera's pitch and zoom as asked while it is held off what is in the way (`held`'s pitch and zoom)
+    #[must_use]
+    pub fn held(&self) -> Option<(f64, f64)> {
+        self.held
+    }
+
+    /// Whether the relief changed (its `generation`) since the camera last followed it: a frame to ask for
+    #[must_use]
+    pub fn relief_changed(&self, generation: u64) -> bool {
+        generation != self.relief_followed
+    }
+
+    /// The turns go around the screen center again (`set_pivot`)
+    pub fn clear_pivot(&mut self) {
+        self.pivot = None;
+    }
+
+    /// The map grabbed (a press): what moved by itself stops, a new gesture told again (`Controls::grab`)
+    pub fn grab(&mut self) {
+        self.controls.grab();
+    }
+
+    /// The drag released at `at` (CSS pixels) at `now` (ms): the pan kept going (`Controls::release`); whether it goes
+    /// on
+    pub fn release(&mut self, now: f64, at: DVec2) -> bool {
+        self.controls.release(now, at)
+    }
+
+    /// Zooms by `levels` around `at` (CSS pixels), eased over the next frames (a wheel's notch, a double click)
+    pub fn zoom_by(&mut self, levels: f64, at: DVec2) {
+        self.controls.wheel(levels, at);
+    }
+
+    /// The flight's keys all released (the map lost the focus)
+    pub fn stop_flying(&mut self) {
+        self.controls.stop_flying();
+    }
 }
 
 impl Default for Navigation {
     /// Over Paris, at zoom 13, placed by the application, nothing drawn yet
     fn default() -> Self {
+        let camera = Camera::new(2.424_573, 48.845_726, 13.0);
+
         Self {
-            camera: Camera::new(2.424_573, 48.845_726, 13.0),
+            controls: controls::Controls::default(),
+            view: camera.view(),
+            camera,
+            preload_view: None,
             drawn: None,
             grab: None,
             pivot: None,
@@ -91,7 +199,9 @@ impl Default for Navigation {
             collisions: Collisions::default(),
             held: None,
             last_camera: [0; 5],
+            told_camera: None,
             moved_at: f64::NEG_INFINITY,
+            flight: None,
             preload: None,
             preload_generation: 0,
             relief_tops: ReliefTops::default(),
@@ -106,23 +216,181 @@ const AXIS_STEPS: usize = 8;
 const AXIS_TOLERANCE: f64 = 0.01;
 const AXIS_BISECTIONS: usize = 24;
 
-/// What the camera asks of the backend about what it drew, without waiting for the GPU: the relief kept on the CPU,
-/// and the copy of the scene's depth from the last frames (a backend's read back of it)
-pub trait Ground {
-    /// The relief's altitude at a Mercator point (metres, exaggeration included), from the copy of its tiles kept on
-    /// the CPU; None without relief or before its tiles
-    fn relief_at(&self, m: DVec2) -> Option<f64>;
-
-    /// The depth (0 to 1) the last copy of the scene's depth holds under a screen point (CSS pixels), and the view it
-    /// was drawn from; None where nothing was drawn or before a copy
-    fn depth_at(&self, x: f64, y: f64) -> Option<(f64, View)>;
-}
-
 impl Navigation {
+    /// Places the camera as the application sets it (degrees, the conventions of `MapLibre`): a flight under way
+    /// stops, a street-level view is left, and the camera keeps this center as the relief comes in
+    pub fn set_camera(&mut self, pose: Pose) {
+        self.stop_flight();
+        self.place(pose);
+    }
+
+    /// The camera where the application or a flight puts it
+    fn place(
+        &mut self,
+        Pose {
+            lon,
+            lat,
+            zoom,
+            pitch,
+            bearing,
+        }: Pose,
+    ) {
+        self.held = None;
+        self.camera.first_person = None;
+        self.camera.set_view(lon, lat, zoom, pitch, bearing);
+        self.control = Control::App;
+    }
+
+    /// The camera's pose as the application set it or the user moved it: longitude and latitude, zoom, pitch,
+    /// bearing; its pitch and zoom those asked for while it is held off what is in the way (`held`)
+    #[must_use]
+    pub fn pose(&self) -> Pose {
+        let (pitch, zoom) = self.held.unwrap_or((self.camera.pitch, self.camera.zoom));
+
+        Pose {
+            zoom,
+            pitch,
+            ..Pose::of(&self.camera)
+        }
+    }
+
+    /// The street-level eye, if the camera is one: where it stands and looks (`Pose`'s center, bearing and pitch), its
+    /// height above the ground and its field of view (degrees)
+    #[must_use]
+    pub fn first_person(&self) -> Option<(Pose, FirstPerson)> {
+        self.camera.first_person.map(|eye| {
+            let fov = eye.fov.to_degrees();
+
+            (Pose::of(&self.camera), FirstPerson { fov, ..eye })
+        })
+    }
+
+    /// Puts the camera at street level: an eye `eye.height` metres above the ground (at `elevation`) at `at`'s center,
+    /// looking `at`'s bearing and pitch (0 straight down, 90 level, 180 straight up), its vertical field of view
+    /// `eye.fov` degrees; what is not finite takes its default (1.7 m, level, 75°). `setCamera` leaves it
+    pub fn set_first_person(&mut self, at: Pose, eye: FirstPerson, elevation: f64) {
+        let finite = |v: f64, default: f64| if v.is_finite() { v } else { default };
+
+        self.stop_flight();
+        self.camera.center = isard_geodesy::crs::mercator(finite(at.lon, 0.0), finite(at.lat, 0.0).clamp(-85.0, 85.0));
+        // Fine enough a local frame for an eye a few metres up
+        self.camera.zoom = 20.0_f64.min(self.camera.max_zoom);
+        self.camera.bearing = finite(at.bearing, 0.0).rem_euclid(360.0);
+        self.camera.pitch = finite(at.pitch, 90.0).clamp(1.0, 179.0);
+        self.camera.elevation = elevation;
+        self.camera.first_person = Some(FirstPerson {
+            height: finite(eye.height, 1.7).max(0.0),
+            fov: finite(eye.fov, 75.0).clamp(10.0, 140.0).to_radians(),
+        });
+        self.control = Control::App;
+        self.held = None;
+    }
+
+    /// Leaves the street-level view: the camera turning around a point again, above where the eye stood, facing the
+    /// same way; nothing if it is not one
+    pub fn leave_first_person(&mut self) {
+        if let Some((at, _)) = self.first_person() {
+            self.set_camera(Pose {
+                zoom: 18.0,
+                pitch: 60.0,
+                ..at
+            });
+        }
+    }
+
+    /// Starts `flight` in place of the one under way, its destination's tiles loaded meanwhile (as Cesium does)
+    pub fn fly(&mut self, flight: Flight) {
+        let Pose {
+            lon,
+            lat,
+            zoom,
+            pitch,
+            bearing,
+        } = flight.destination();
+        let mut destination = self.camera.clone();
+
+        destination.set_view(lon, lat, zoom, pitch, bearing);
+        self.preload_generation += 1;
+        self.preload = Some((self.preload_generation, destination));
+        self.flight = Some(flight);
+    }
+
+    /// Moves the camera to `pose` as `movement` says, from the frame's time `now` (ms)
+    pub fn move_to(&mut self, pose: Pose, movement: Movement, now: f64) {
+        match movement {
+            Movement::Jump => self.set_camera(pose),
+            Movement::Ease { duration, easing } => self.fly(Flight::ease(self.pose(), pose, now, duration, easing)),
+            Movement::Fly { viewport, options } => self.fly(Flight::fly(self.pose(), pose, viewport, now, options)),
+        }
+    }
+
+    /// The camera framing `fit` within the view less `padding` (CSS pixels: top, right, bottom, left), at `pitch` and
+    /// `bearing` (degrees), at most at `max_zoom`; None for a box that is not one (west past east, south past north)
+    #[must_use]
+    pub fn framing(
+        &self,
+        ground: &dyn Ground,
+        fit: FitBox,
+        padding: Padding,
+        (pitch, bearing): (f64, f64),
+        max_zoom: f64,
+    ) -> Option<Pose> {
+        // Turning around the ground under the box's middle, as the camera will once set there
+        let middle = (isard_geodesy::crs::mercator(fit.west, fit.north)
+            + isard_geodesy::crs::mercator(fit.east, fit.south))
+            / 2.0;
+        let fitted = self
+            .camera
+            .fitted(fit, padding, pitch, bearing, ground.relief_at(middle).unwrap_or(0.0))?;
+        let lon_lat = isard_geodesy::crs::lon_lat(fitted.center);
+
+        Some(Pose {
+            lon: lon_lat.x,
+            lat: lon_lat.y,
+            zoom: fitted.zoom.min(max_zoom),
+            pitch: fitted.pitch,
+            bearing: fitted.bearing,
+        })
+    }
+
+    /// Stops the flight under way where it is, and the loading of its destination
+    pub fn stop_flight(&mut self) {
+        self.flight = None;
+        self.preload = None;
+    }
+
+    /// The camera where the flight under way is at the frame's time `now` (ms), the flight ended once there; whether
+    /// one goes on (a frame to ask for)
+    pub fn advance_flight(&mut self, now: f64) -> bool {
+        let Some((pose, flying)) = self.flight.as_ref().map(|flight| flight.at(now)) else {
+            return false;
+        };
+
+        self.place(pose);
+        if !flying {
+            self.stop_flight();
+        }
+        flying
+    }
+
+    /// Computes this frame's views once the camera has taken its changes: the camera's, and that of a flight's
+    /// destination at the camera's size, its tiles loaded in advance
+    pub fn update_views(&mut self) {
+        self.view = self.camera.view();
+        self.preload_view = self.preload.as_ref().map(|(generation, destination)| {
+            let mut destination = destination.clone();
+
+            destination.width = self.camera.width;
+            destination.height = self.camera.height;
+
+            (*generation, destination.view())
+        });
+    }
+
     /// What the last copy of the scene's depth holds under a screen point (CSS pixels): its Mercator position, its
     /// altitude and the relief's there (metres, exaggeration included); None where nothing was drawn
-    pub fn surface_point(&self, ground: &dyn Ground, x: f64, y: f64) -> Option<(DVec2, f64, f64)> {
-        let (depth, view) = ground.depth_at(x, y)?;
+    pub fn surface_point(&self, (ground, probes): Surfaces, x: f64, y: f64) -> Option<(DVec2, f64, f64)> {
+        let (depth, view) = probes.depth_at(x, y)?;
         let ndc = glam::DVec4::new(
             2.0 * x / self.camera.width - 1.0,
             1.0 - 2.0 * y / self.camera.height,
@@ -149,20 +417,20 @@ impl Navigation {
 
     /// Altitude of the ground grabbed at a screen point: the one grabbed by the last move if it ended there, else
     /// what is drawn under the point, else the center's
-    pub fn grabbed(&self, ground: &dyn Ground, at: DVec2) -> f64 {
+    pub fn grabbed(&self, surfaces: Surfaces, at: DVec2) -> f64 {
         match self.grab {
             Some((point, altitude)) if point == at => altitude,
             _ => self
-                .surface_point(ground, at.x, at.y)
+                .surface_point(surfaces, at.x, at.y)
                 .map_or(self.camera.elevation, |(_, altitude, _)| altitude),
         }
     }
 
     /// The Mercator position on the ground (the relief) under a screen point (CSS pixels), None above the horizon
-    pub fn ground_mercator(&self, ground: &dyn Ground, x: f64, y: f64) -> Option<DVec2> {
+    pub fn ground_mercator(&self, surfaces: Surfaces, x: f64, y: f64) -> Option<DVec2> {
         let altitude = self
-            .cpu_altitude(ground, x, y)
-            .or_else(|| self.surface_point(ground, x, y).map(|(_, altitude, _)| altitude))
+            .cpu_altitude(surfaces.0, x, y)
+            .or_else(|| self.surface_point(surfaces, x, y).map(|(_, altitude, _)| altitude))
             .unwrap_or(self.camera.elevation);
 
         self.camera.ground_at(&self.camera.view(), x, y, altitude)
@@ -177,12 +445,13 @@ impl Navigation {
 
     /// Drags the ground from one screen point to another (CSS pixels); in relief, the ground point grabbed stays
     /// under the cursor
-    pub fn pan(&mut self, ground: &dyn Ground, from: DVec2, to: DVec2) {
+    pub fn pan(&mut self, surfaces: Surfaces, from: DVec2, to: DVec2) {
         if !from.is_finite() || !to.is_finite() {
             return;
         }
+        self.stop_flight();
 
-        let altitude = self.grabbed(ground, from);
+        let altitude = self.grabbed(surfaces, from);
 
         self.camera.pan_at(from, to, altitude);
         self.grab = Some((to, altitude));
@@ -190,17 +459,18 @@ impl Navigation {
     }
 
     /// Zooms by `delta` levels around a screen point (CSS pixels), which keeps the same ground point under it
-    pub fn zoom_at(&mut self, ground: &dyn Ground, delta: f64, at: DVec2) {
+    pub fn zoom_at(&mut self, surfaces: Surfaces, delta: f64, at: DVec2) {
         if !delta.is_finite() || !at.is_finite() {
             return;
         }
+        self.stop_flight();
 
         // The relief kept on the CPU first: a wheel notch never waits for the GPU (a read back stalls it)
         let altitude = match self.grab {
             Some((point, altitude)) if point == at => altitude,
             _ => self
-                .cpu_altitude(ground, at.x, at.y)
-                .unwrap_or_else(|| self.grabbed(ground, at)),
+                .cpu_altitude(surfaces.0, at.x, at.y)
+                .unwrap_or_else(|| self.grabbed(surfaces, at)),
         };
 
         self.camera.zoom_at_altitude(delta, at, altitude);
@@ -213,6 +483,7 @@ impl Navigation {
         if !bearing.is_finite() || !pitch.is_finite() {
             return;
         }
+        self.stop_flight();
         if let (Some((pivot, altitude)), None) = (self.pivot, &self.camera.first_person) {
             self.camera.rotate_around(pivot, altitude, bearing, pitch);
         } else {
@@ -225,8 +496,8 @@ impl Navigation {
 
     /// Sets the point the next turns and tilts go around (`rotate`): what is drawn under a screen point (CSS
     /// pixels). Returns whether something was drawn there; over nothing, the turns go around the center
-    pub fn set_pivot(&mut self, ground: &dyn Ground, x: f64, y: f64) -> bool {
-        self.pivot = self.surface_point(ground, x, y).map(|(m, altitude, _)| (m, altitude));
+    pub fn set_pivot(&mut self, surfaces: Surfaces, x: f64, y: f64) -> bool {
+        self.pivot = self.surface_point(surfaces, x, y).map(|(m, altitude, _)| (m, altitude));
 
         self.pivot.is_some()
     }
@@ -319,10 +590,15 @@ pub struct EyeTop {
     pub top: Option<f64>,
 }
 
-/// What the camera asks the backend to measure by drawing (its probes: the scene drawn looking down or along a line,
-/// read back a frame or two later). Each answer is the last measured, maybe for a camera of a frame or two before;
-/// asking again what changed asks for a frame
+/// What the navigation asks the renderer about what it drew, without waiting for the GPU: the copy of the scene's
+/// depth from the last frames, and its probes (the scene drawn looking down or along a line, read back a frame or two
+/// later). Each answer is the last measured, maybe for a camera of a frame or two before; asking again what changed
+/// asks for a frame
 pub trait Probes {
+    /// The depth (0 to 1) the last copy of the scene's depth holds under a screen point (CSS pixels), and the view it
+    /// was drawn from; None where nothing was drawn or before a copy
+    fn depth_at(&self, x: f64, y: f64) -> Option<(f64, View)>;
+
     /// Without relief, the altitude of the meshes' floor under `center` (Mercator: the street between their roofs);
     /// None without a layer carrying its own ground (3D Tiles) or before a first answer
     fn under_center(&mut self, center: DVec2) -> Option<f64>;
@@ -336,6 +612,13 @@ pub trait Probes {
     fn top_round_eye(&mut self, at: DVec2, reach: f64) -> Option<EyeTop>;
 }
 
+/// What a gesture reads under a screen point: the relief's altitude (`Ground`) and the depth drawn (`Probes`)
+pub type Surfaces<'a> = (&'a dyn Ground, &'a dyn Probes);
+
+/// The relief a frame follows (`Navigation::follow`): its generation (a new one as finer tiles come in) and its
+/// highest ground per tile, asked for only when the generation changed
+pub type FollowedRelief<'a> = (u64, &'a dyn Fn() -> HashMap<TileId, f32>);
+
 /// The camera's key: its center, zoom, pitch and bearing, bit for bit (a frame whose camera has not moved)
 #[must_use]
 pub fn key_of(c: &Camera) -> [u64; 5] {
@@ -343,6 +626,16 @@ pub fn key_of(c: &Camera) -> [u64; 5] {
 }
 
 impl Navigation {
+    /// Whether the camera moved since the host last asked (the page's `move` events, asked once a frame is drawn: the
+    /// camera drawn, a flight's step included); true the first time
+    pub fn camera_moved(&mut self) -> bool {
+        let key = Some(key_of(&self.camera));
+        let moved = key != self.told_camera;
+
+        self.told_camera = key;
+        moved
+    }
+
     /// What the eye does not go through: the relief, the buildings, its least height above them (metres; the default
     /// one if not finite)
     pub fn set_collisions(&mut self, ground: bool, buildings: bool, clearance: f64) {
@@ -367,6 +660,23 @@ impl Navigation {
         }
 
         now - self.moved_at < MOVING_MS
+    }
+
+    /// The camera before a frame, once the probes' answers are in: the pitch and zoom the application set given back
+    /// (`release_held`), the relief's tops made again if the relief changed (`relief`: its generation and its tops
+    /// per tile; None without relief), the center down to the ground (`follow_relief`), the eye kept clear
+    /// (`keep_eye_clear`)
+    pub fn follow(&mut self, ground: &dyn Ground, probes: &mut dyn Probes, relief: Option<FollowedRelief>) {
+        self.release_held();
+
+        let generation = relief.map_or(0, |(generation, _)| generation);
+
+        if generation != self.relief_followed || relief.is_none() != self.relief_tops.is_empty() {
+            self.relief_tops = ReliefTops::new(relief.map(|(_, tops)| tops()).unwrap_or_default());
+        }
+        self.relief_followed = generation;
+        self.follow_relief(ground, probes, relief.is_some());
+        self.keep_eye_clear(ground, probes, relief.is_some());
     }
 
     /// The pitch and zoom the application set given back before a frame (`held`), the collisions applied again
@@ -462,7 +772,7 @@ impl Navigation {
         let from = center + (view.eye - center) * (start / metres);
         let end = |p: glam::DVec3| {
             let (m, altitude) = Camera::stand(&view, p);
-            let at = isard_core::view::camera::lon_lat(m);
+            let at = isard_geodesy::crs::lon_lat(m);
 
             [at.x, at.y, altitude]
         };
@@ -514,16 +824,16 @@ mod tests {
         fn relief_at(&self, _: DVec2) -> Option<f64> {
             Some(100.0)
         }
-
-        fn depth_at(&self, _: f64, _: f64) -> Option<(f64, View)> {
-            None
-        }
     }
 
     /// The meshes' floor at 30 m under any center, nothing on the arm nor round the eye
     struct Floor;
 
     impl Probes for Floor {
+        fn depth_at(&self, _: f64, _: f64) -> Option<(f64, View)> {
+            None
+        }
+
         fn under_center(&mut self, _: DVec2) -> Option<f64> {
             Some(30.0)
         }
@@ -553,11 +863,11 @@ mod tests {
     fn zoom_keeps_the_ground_under_the_cursor() {
         let mut nav = navigation();
         let at = DVec2::new(600.0, 400.0);
-        let before = nav.ground_mercator(&Flat, at.x, at.y).unwrap();
+        let before = nav.ground_mercator((&Flat, &Floor), at.x, at.y).unwrap();
 
-        nav.zoom_at(&Flat, 1.5, at);
+        nav.zoom_at((&Flat, &Floor), 1.5, at);
 
-        let after = nav.ground_mercator(&Flat, at.x, at.y).unwrap();
+        let after = nav.ground_mercator((&Flat, &Floor), at.x, at.y).unwrap();
 
         assert!((after - before).length() < 1e-9, "{before} {after}");
         assert_eq!(nav.control, Control::User { base: None });
@@ -567,11 +877,11 @@ mod tests {
     fn pan_moves_the_grabbed_ground_to_the_cursor() {
         let mut nav = navigation();
         let (from, to) = (DVec2::new(300.0, 350.0), DVec2::new(500.0, 250.0));
-        let grabbed = nav.ground_mercator(&Flat, from.x, from.y).unwrap();
+        let grabbed = nav.ground_mercator((&Flat, &Floor), from.x, from.y).unwrap();
 
-        nav.pan(&Flat, from, to);
+        nav.pan((&Flat, &Floor), from, to);
 
-        let under = nav.ground_mercator(&Flat, to.x, to.y).unwrap();
+        let under = nav.ground_mercator((&Flat, &Floor), to.x, to.y).unwrap();
 
         assert!((under - grabbed).length() < 1e-9, "{grabbed} {under}");
     }

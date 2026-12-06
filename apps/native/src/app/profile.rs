@@ -1,6 +1,6 @@
 //! The frames profiled on a scripted camera path, the moves of `bun run profile` (`scripts/perf/profile.ts`) so that the
 //! native map and the same map in a browser are measured alike: once loaded, a pan of a third of the screen, a zoom
-//! out of three levels and back, a turn of 60°, a tilt of 15°, back to the start, each eased as `easeTo` eases. Per
+//! out of three levels and back, a turn of 60°, a tilt of 15°, back to the start, each eased by the navigation as the page's `easeTo`. Per
 //! phase: the frames a second and their intervals, the main thread's CPU time a frame in the engine's `render` (what
 //! the page's 'render' event measures) and in the whole frame (the tasks, the uploads, the frame), its GPU time (the
 //! timestamps of its parts, `setGpuTiming`, summed by part within a frame as `map.gpuTimings` sums them). CPU time,
@@ -8,29 +8,46 @@
 //! Printed, then the application quits.
 
 use super::target::MapTarget;
-use isard_core::view::camera::lon_lat;
+use isard_geodesy::crs::lon_lat;
+use isard_map::camera::Pose;
+use isard_map::navigation::Movement;
+use isard_map::navigation::flight::Easing;
 use std::fmt::Write as _;
 
-/// What a camera is set with: longitude, latitude, zoom, pitch, bearing
-type Camera = [f64; 5];
-
 /// A phase: its name, what it changes of the camera at its start, its duration (ms)
-type Move = (&'static str, fn(Camera, Camera, Option<[f64; 2]>) -> Camera, f64);
+type Move = (&'static str, fn(Pose, Pose, Option<[f64; 2]>) -> Pose, f64);
 
 /// The moves, relative to the camera when loaded (`start`) and the one before (`camera`); `across`: the ground a
 /// third of the screen right of the center
 const MOVES: [Move; 6] = [
     (
         "pan",
-        |_, c, across| across.map_or(c, |[lon, lat]| [lon, lat, c[2], c[3], c[4]]),
+        |_, c, across| across.map_or(c, |[lon, lat]| Pose { lon, lat, ..c }),
         2000.0,
     ),
-    ("zoom out", |s, c, _| [c[0], c[1], s[2] - 3.0, c[3], c[4]], 2000.0),
-    ("zoom in", |s, c, _| [c[0], c[1], s[2], c[3], c[4]], 2000.0),
-    ("turn", |s, c, _| [c[0], c[1], c[2], c[3], s[4] + 60.0], 2000.0),
+    (
+        "zoom out",
+        |s, c, _| Pose {
+            zoom: s.zoom - 3.0,
+            ..c
+        },
+        2000.0,
+    ),
+    ("zoom in", |s, c, _| Pose { zoom: s.zoom, ..c }, 2000.0),
+    (
+        "turn",
+        |s, c, _| Pose {
+            bearing: s.bearing + 60.0,
+            ..c
+        },
+        2000.0,
+    ),
     (
         "tilt",
-        |s, c, _| [c[0], c[1], c[2], (s[3] + 15.0).min(70.0), c[4]],
+        |s, c, _| Pose {
+            pitch: (s.pitch + 15.0).min(70.0),
+            ..c
+        },
         1500.0,
     ),
     ("back", |s, _, _| s, 2500.0),
@@ -54,12 +71,10 @@ struct Frame {
 pub struct Profile {
     /// When the moves start (ms)
     start_at: f64,
-    start: Option<Camera>,
-    camera: Camera,
+    start: Option<Pose>,
+    camera: Pose,
     phase: usize,
     phase_at: f64,
-    from: Camera,
-    to: Camera,
     last: Option<f64>,
     /// The number of the last frame the GPU timed
     last_gpu: Option<u64>,
@@ -75,11 +90,15 @@ impl Profile {
         Self {
             start_at: now + wait,
             start: None,
-            camera: [0.0; 5],
+            camera: Pose {
+                lon: 0.0,
+                lat: 0.0,
+                zoom: 0.0,
+                pitch: 0.0,
+                bearing: 0.0,
+            },
             phase: 0,
             phase_at: 0.0,
-            from: [0.0; 5],
-            to: [0.0; 5],
             last: None,
             last_gpu: None,
             frames: Vec::new(),
@@ -99,7 +118,7 @@ impl Profile {
         }
 
         let start = *self.start.get_or_insert_with(|| {
-            let camera = current(engine);
+            let camera = Pose::of(&engine.camera_as_moved());
 
             self.camera = camera;
             camera
@@ -110,13 +129,7 @@ impl Profile {
         }
 
         let (_, _, duration) = MOVES[self.phase];
-        let t = ((now - self.phase_at) / duration).clamp(0.0, 1.0);
-        let k = 1.0 - (1.0 - t).powi(3);
-        let mix = |i: usize| self.from[i] + (self.to[i] - self.from[i]) * k;
-        // The shortest way round
-        let turn = (self.to[4] - self.from[4] + 540.0).rem_euclid(360.0) - 180.0;
 
-        engine.set_camera(mix(0), mix(1), mix(2), mix(3), self.from[4] + turn * k);
         if now - self.phase_at >= duration + SETTLE_MS {
             self.phases
                 .push((MOVES[self.phase].0, std::mem::take(&mut self.frames)));
@@ -131,14 +144,20 @@ impl Profile {
     }
 
     /// A phase starts: its camera's target
-    fn begin(&mut self, engine: &mut impl MapTarget, now: f64, start: Camera, (width, height): (f64, f64)) {
+    fn begin(&mut self, engine: &mut impl MapTarget, now: f64, start: Pose, (width, height): (f64, f64)) {
         let across = engine
             .ground_mercator(width * 0.66, height * 0.5)
             .map(|m| lon_lat(m).to_array());
-        let (_, change, _) = MOVES[self.phase];
-
+        let (_, change, duration) = MOVES[self.phase];
         self.camera = change(start, self.camera, across);
-        (self.from, self.to) = (current(engine), self.camera);
+        // Eased by the navigation, as the page's `easeTo`
+        engine.move_to(
+            self.camera,
+            Movement::Ease {
+                duration,
+                easing: Easing::EaseOut,
+            },
+        );
         self.phase_at = now;
         self.last = Some(now);
     }
@@ -245,14 +264,6 @@ impl Profile {
 
         format!("  GPU by part, mean ms: {}\n", list.join(", "))
     }
-}
-
-/// The camera as the engine has it
-fn current(engine: &impl MapTarget) -> Camera {
-    let camera = engine.camera_as_moved();
-    let center = lon_lat(camera.center);
-
-    [center.x, center.y, camera.zoom, camera.pitch, camera.bearing]
 }
 
 /// The median and the 95th percentile of some values, formatted

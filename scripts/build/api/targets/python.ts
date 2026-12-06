@@ -1,12 +1,13 @@
 /**
  * Python (`isard-map`): `add_<kind>` per feature layer, its options as typed keywords in snake_case; `set_<setting>`
- * and `get_<setting>` per setting; their docstrings in snake_case. A whole file, `_map_api.py`: the mixin `MapApi` that
- * `_map.py`'s `Map` inherits. An option not given is left out, `None` given is passed on, as `**options` did
+ * and `get_<setting>` per setting; the map's methods (its camera: `fly_to`, `fit_bounds`…), an options object taken as
+ * keywords; their docstrings in snake_case. A whole file, `_map_api.py`: the mixin `MapApi` that `_map.py`'s `Map`
+ * inherits. An option not given is left out, `None` given is passed on, as `**options` did
  */
 
 import type { Output, Target } from 'wasm-facade';
-import { type Api, type Field, HEADER, pyDoc, pyType, snake, wrap } from '../model.ts';
-import { type Model, outputsOf } from '../patterns.ts';
+import { type Api, type Field, HEADER, pyDoc, pyType, snake, structOf, text, wrap } from '../model.ts';
+import { type MapMethod, type Model, outputsOf } from '../patterns.ts';
 
 const PATH = 'packages/python/src/isard_map/_map_api.py';
 
@@ -71,21 +72,88 @@ const settings = (api: Api, model: Model): string =>
     })
     .join('\n\n');
 
+/** A `keywords` struct's fields as Python's keywords, then its flattened ones'; none for another type */
+const keywordsOf = (api: Api, rust: string): Field[] => {
+  const declared = api.items.find((item) => item.kind === 'struct' && item.name === rust && item.api.keywords);
+
+  if (!declared) return [];
+
+  const fields = structOf(api, rust).fields ?? [];
+  const own = fields.filter((f) => !f.api.flatten && f.api.python !== false);
+
+  return [...own, ...fields.filter((f) => f.api.flatten).flatMap((f) => keywordsOf(api, f.type))];
+};
+
+/** A keyword's hint: its `py` when it says one */
+const keywordType = (api: Api, f: Field): string => text(f.api.py) ?? pyType(api, f.type);
+
+/**
+ * A map's method: a value that is an options object (a `keywords` struct) taken as its keywords, those of the first
+ * value also by position (`m.fly_to((2.35, 48.85), zoom=16, duration=3000)`), those of the others after `*`; the page
+ * called with an object of the keywords given per value (one that may be undefined left out when none is given). A
+ * method that returns something answers its handle
+ */
+const mapMethod = (api: Api, method: MapMethod): string => {
+  const name = snake(method.name);
+
+  if (method.returns && method.params.length > 0)
+    throw new Error(`api: ${method.name} returns a value and takes values: Python's handle method takes none`);
+  if (method.returns)
+    return [
+      `    def ${name}(self: _Map) -> JsObject:`,
+      ...docstring(`${method.doc}: as a handle (\`then=\` gives it as plain data)`, []),
+      `        return self._invoke("map", "${method.name}", (), {})`,
+    ].join('\n');
+
+  const values = method.params.map((p) => ({ ...p, keywords: keywordsOf(api, p.rust) }));
+  const signature = values.flatMap((v, i) => {
+    if (v.keywords.length === 0) return [`        ${snake(v.name)}: Any${v.optional ? ' = None' : ''},`];
+
+    const keywords = v.keywords.map((f) => `        ${f.name}: ${keywordType(api, f)} | None = UNSET,`);
+    const starred = values.slice(1, i).some((before) => before.keywords.length > 0);
+
+    return i === 0 || starred ? keywords : ['        *,', ...keywords];
+  });
+  const args = values.map((v) => {
+    if (v.keywords.length === 0) return snake(v.name);
+
+    const given = `_given({${v.keywords.map((f) => `"${f.name}": ${f.name}`).join(', ')}})`;
+
+    return v.type.includes('undefined') ? `${given} or None` : given;
+  });
+
+  return [
+    `    def ${name}(`,
+    '        self: _Map,',
+    ...signature,
+    '    ) -> None:',
+    ...docstring(
+      method.doc,
+      values.flatMap((v) => v.keywords),
+    ),
+    `        self._call("${method.name}", ${args.join(', ')})`,
+  ].join('\n');
+};
+
+const mapMethods = (api: Api, model: Model): string =>
+  model.mapMethods.map((method) => mapMethod(api, method)).join('\n\n');
+
 /** The mixin: the methods of both patterns, over what `Map` gives them (`add`, `_call`, `_invoke`) */
 const file = (api: Api, model: Model): string => {
-  const methods = [featureLayers(api, model), settings(api, model)].join('\n\n');
+  const methods = [featureLayers(api, model), settings(api, model), mapMethods(api, model)].join('\n\n');
   const typing = ['Any', ...(methods.includes('Literal[') ? ['Literal'] : []), 'Protocol'];
 
   return [
     `# ${HEADER}`,
-    `"""The map's methods made from the Rust declarations: the feature layers it adds, its settings' setters and getters`,
-    '(`Map` inherits them)"""',
+    `"""The map's methods made from the Rust declarations: the feature layers it adds, its settings' setters and getters,`,
+    'its camera\'s methods (`Map` inherits them)"""',
     '',
     'from __future__ import annotations',
     '',
     'from collections.abc import Sequence',
     `from typing import ${typing.join(', ')}`,
     '',
+    'from ._data import camel',
     'from ._js import JsObject',
     '',
     '',
@@ -99,6 +167,11 @@ const file = (api: Api, model: Model): string => {
     'UNSET: Any = _Unset()',
     '',
     '',
+    'def _given(keywords: dict[str, Any]) -> dict[str, Any]:',
+    '    """The keywords given (not `UNSET`) as the page reads an options object: in camelCase, a tuple as a list"""',
+    '    return {camel(k): list(v) if isinstance(v, tuple) else v for k, v in keywords.items() if v is not UNSET}',
+    '',
+    '',
     'class _Map(Protocol):',
     '    """What `Map` gives the methods below"""',
     '',
@@ -110,7 +183,7 @@ const file = (api: Api, model: Model): string => {
     '',
     '',
     'class MapApi:',
-    `    """The feature layers' and the settings' methods of \`Map\`"""`,
+    `    """The feature layers', the settings' and the camera's methods of \`Map\`"""`,
     '',
     methods,
     '',

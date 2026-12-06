@@ -6,9 +6,9 @@
 //! measures the scene as it stands (a probe, a viewshed) not. The faces seen from behind through the cut, the inside
 //! of closed meshes, are filled with the sections' color. Every backend's: wgpu's, Metal's.
 
-use crate::view::camera::View;
 use glam::{DVec2, DVec3};
 use isard_graphic_engine::renderer::view::{Clip, NO_CLIP};
+use isard_map::camera::View;
 
 /// The vertices a polygon keeps at most (`view.wgsl`'s `clip`; the page's handles keep as many, `POLYGON` in
 /// `packages/typescript/src/analysis/clip-volume.ts`)

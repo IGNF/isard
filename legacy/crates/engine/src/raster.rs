@@ -34,8 +34,9 @@ use isard_core::raster::cache::{Motion, Sample};
 use isard_core::raster::mask::{Cover, Mask};
 use isard_core::raster::{DESCENDANT_LEVELS, TILE, data};
 use isard_core::relief;
-use isard_core::view::camera::View;
-use isard_core::view::tiles::{self, TileId};
+use isard_core::view::tiles;
+use isard_map::camera::View;
+use isard_map::camera::tiles::TileId;
 use isard_rhi::memory::Gpu;
 use isard_rhi::memory::Image;
 use isard_scene::ground::{Clock, GroundSource, Look};
@@ -161,7 +162,7 @@ pub struct DrawContext<'a> {
     /// When the frame's uploads to the GPU stop (ms, `host::now`'s clock; `Map::uploads_until`)
     pub uploads_until: f64,
     /// The highest ground of the relief per tile (`tiles::select_lifted`)
-    pub relief_tops: isard_core::view::camera::ReliefTops,
+    pub relief_tops: isard_map::camera::tiles::ReliefTops,
 }
 
 type Inbox = Rc<RefCell<Vec<(TileId, Result<Pixels, Fetch>)>>>;
@@ -725,7 +726,7 @@ impl<C> RasterSource<C> {
     }
 
     /// The highest altitude of each elevation tile loaded and of their ancestors, times `scale` (`Cache::tops`)
-    pub fn tops(&self, scale: f32) -> std::collections::HashMap<isard_core::view::tiles::TileId, f32> {
+    pub fn tops(&self, scale: f32) -> std::collections::HashMap<isard_map::camera::tiles::TileId, f32> {
         self.tiles.tops(scale)
     }
 

@@ -1,6 +1,12 @@
-//! The map of isard, pure: no GPU, no browser, no I/O, tested natively. For now its time alone; the layers, their
-//! order and the camera join it with the slices that port them (`docs/contribute/target.md`).
+//! The map of isard, pure: no GPU, no browser, no I/O, tested natively. For now its camera, its navigation and its
+//! time; the layers and their order join it with the slices that port them (`docs/contribute/target.md`).
 //!
+//! - `camera`: the camera as the page sets it (`MapLibre` conventions), the view of a frame it makes (Web Mercator,
+//!   the globe, the flat views of a projected CRS, the first person), rays and the ground under a point, framing a box,
+//!   the eye kept above the ground, and the uniforms the renderer reads (`view_uniforms`)
+//! - `ground`: the relief's altitude under a point, what the camera and its navigation ask of the map (`Ground`)
+//! - `navigation`: what moves the camera: the user's gestures (drag, zoom at a point, turns round a pivot), who placed
+//!   it last, the relief it follows, its eye kept clear of the relief and the buildings (`Navigation`)
 //! - `time`: the map's time in milliseconds since 1970 (UTC), as JavaScript's `Date` counts them: ISO and CF dates,
 //!   series of steps, the map's clock, the sun's position
 //!
@@ -9,4 +15,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod camera;
+pub mod ground;
+pub mod navigation;
 pub mod time;

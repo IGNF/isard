@@ -4,7 +4,7 @@
  * loads the engine (`../src/wasm/isard_webgpu.js`).
  */
 import { mock } from 'bun:test';
-import type { Camera, PickResult } from '../../src/wasm/isard_webgpu.js';
+import type { Camera, FirstPersonView, PickResult } from '../../src/wasm/isard_webgpu.js';
 
 type Call = [name: string, args: unknown[]];
 
@@ -22,13 +22,19 @@ export class FakeEngine {
   cam: Camera = { center: [0, 0], zoom: 0, pitch: 0, bearing: 0 };
   /** What `render` returns: true while tiles load */
   loading = false;
+  /** What `flying` returns: an engine's flight under way (`flyTo`, `easeTo`, `fitBounds`) */
+  flight = false;
   /** Where `project` puts a position `height` metres up (CSS pixels), none by default (behind the camera) */
   projecting: ((lon: number, lat: number, height: number) => [number, number]) | undefined;
   /** Whether `requestPick` takes a request (its number), else 0 */
   canPick = true;
   /** Answers of `pollPick`, one per call (undefined: not ready yet) */
   polls: (PickResult | undefined)[] = [];
-  boundsValue = Float64Array.of(1, 2, 3, 4);
+  boundsValue: [number, number, number, number] = [1, 2, 3, 4];
+  /** The street-level eye (`setFirstPerson`) */
+  eye: Required<FirstPersonView> | undefined;
+  /** The camera `cameraMoved` last told */
+  toldCamera: string | undefined;
   /** What `tiles3dFocusPending` answers: the tiles of a 3D Tiles layer's focus box still to load */
   focusPending: number | undefined = 0;
   /** What `tiles3dBounds` answers: the box of a 3D Tiles layer's root, undefined before its tileset */
@@ -72,35 +78,45 @@ export class FakeEngine {
     const own: Record<string, (...args: never[]) => unknown> = {
       gpuDevice: () => this.device,
       camera: () => ({ ...this.cam, center: [...this.cam.center] }),
-      setCamera: (lon: number, lat: number, zoom: number, pitch: number, bearing: number) => {
-        // As the engine's camera clamp: longitude and bearing wrapped to [-180, 180)
+      // What the camera leaves out (or gives undefined) kept; as the engine's camera clamp: longitude and bearing
+      // wrapped to [-180, 180)
+      setCamera: (camera: Partial<Camera>) => {
         const wrap = (degrees: number) =>
           degrees >= -180 && degrees < 180 ? degrees : ((((degrees + 540) % 360) + 360) % 360) - 180;
+        const given = Object.fromEntries(Object.entries(camera).filter(([, value]) => value !== undefined));
+        const {
+          center: [lon, lat],
+          zoom,
+          pitch,
+          bearing,
+        } = { ...this.cam, ...given };
 
         this.cam = { center: [wrap(lon), lat], zoom, pitch, bearing: wrap(bearing) };
+        this.eye = undefined;
+      },
+      // Moved since the last call, as the engine's key of the camera: true the first time
+      cameraMoved: () => {
+        const key = JSON.stringify(this.cam);
+        const moved = key !== this.toldCamera;
+
+        this.toldCamera = key;
+
+        return moved;
+      },
+      getFirstPerson: () => this.eye,
+      setFirstPerson: (view: FirstPersonView | undefined) => {
+        this.eye = view && { height: 1.7, pitch: 90, fov: 75, ...view };
       },
       bounds: () => this.boundsValue,
       tiles3dFocusPending: () => this.focusPending,
       tiles3dBounds: () => this.tilesetBounds,
       lineOfSight: () => this.sight,
       elevationAt: () => this.elevation,
-      // The box's middle at zoom 15, its pitch and bearing; none for west past east
-      fitCamera: (
-        bounds: Float64Array,
-        _bottom: number,
-        _top: number,
-        _padding: Float64Array,
-        pitch: number,
-        bearing: number,
-      ) => {
-        const [west = 0, south = 0, east = 0, north = 0] = bounds;
-
-        return west > east ? undefined : { center: [(west + east) / 2, (south + north) / 2], zoom: 15, pitch, bearing };
-      },
       memory: () => this.memoryValue,
       // A device without `timestamp-query`: no GPU timing
       setGpuTiming: () => false,
       gpuTimings: () => new Float64Array(),
+      flying: () => this.flight,
       render: () => {
         this.onRender?.();
 

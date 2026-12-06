@@ -4,7 +4,8 @@
 
 use super::data::block_ranges;
 use super::{COOLDOWN_MAX_MS, COOLDOWN_MS, COVER_LEVELS, CPU_HEIGHTS, DESCENDANT_LEVELS, RANGE_CELLS};
-use crate::view::tiles::{Selected, TileId};
+use crate::view::tiles::Selected;
+use isard_map::camera::tiles::TileId;
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 
 /// Missing tiles (404) remembered at most: past it, the oldest are forgotten (asked again if wanted again). Browsing

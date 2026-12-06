@@ -1,11 +1,19 @@
 # isard-map
 
-> **The map, pure.** No GPU, no browser, no I/O. For now its time: the dates the files and the features give, the
-> step of a series shown at a time, the map's clock, the sun's position. The layers, their order and the camera join it
-> with the slices that port them ([the target architecture](../../../docs/contribute/target.md)).
+> **The map, pure.** No GPU, no browser, no I/O. For now its camera (where it looks, the view of a frame it makes), its
+> navigation (the gestures, keys and wheel, the flights, the application's camera requests, the camera methods the SDKs
+> are generated from: one implementation for the page, the native app and the Metal window) and its time (the dates the
+> files and the features give, the step of a series shown at a time, the map's clock, the sun's position). The layers
+> and their order join it with the slices that port them
+> ([the target architecture](../../../docs/contribute/target.md)).
 
 ```mermaid
 flowchart LR
+  camera["isard-map::camera<br/>state · Pose · view · globe · flat views · fit · tiles"]
+  navigation["isard-map::navigation<br/>controls · flight · requests · api"]
+  navigation --> camera
+  camera --> engine["the legacy engines and renderers<br/>the view of each frame, its uniforms"]
+  navigation --> sdk2["the SDKs and the apps<br/>the camera methods, generated from api"]
   time["isard-map::time<br/>dates · steps · clock · sun"]
   time --> weather["the weather crate<br/>a GRIB2 or NetCDF file's times"]
   time --> sdk["isard_map_bg.wasm (bindings/map)<br/>GeoMap's clock, sunPosition, a raster's {time}"]
@@ -13,11 +21,29 @@ flowchart LR
 ```
 
 ```sh
-cargo test -p isard-map     # the unit tests, and the references (tests/: ecCodes and cftime, NREL's SPA, the TypeScript clock)
+cargo test -p isard-map     # the unit tests, and the references (tests/: PROJ, ecCodes and cftime, NREL's SPA, the TypeScript clock)
 ```
 
 | Module | |
 |---|---|
+| `camera` | the camera as the page sets it (`MapLibre`'s center, zoom, pitch, bearing; viewport, zoom bounds, globe, flat view, orthographic, body, elevation) and `clamp`, its limits; `TILE_SIZE`, `MAX_PITCH`, the globe's zooms |
+| `camera::frames` | the view of a frame (`View`): its matrices, the local frame in pixels round the center, ECEF and east-north-up frames placed in it, what the horizon hides, the world's copies |
+| `camera::globe` | the sphere of a view, its blend into the Mercator plane between zooms 5 and 7, put off under a tilted camera |
+| `camera::plane`, `conic`, `transverse` | the flat views of a projected CRS (Lambert-93, a UTM zone…): a plane round the view's center and its series for the GPU, placed by `isard_geodesy::projection`, checked against PROJ (`tests/proj.rs`) |
+| `camera::first_person` | the view from an eye standing above the center (a street-level view) |
+| `camera::tiles` | the tiles in view the camera measures (`TileMeasure`, `StreamedTiles`) and the relief's tops (`ReliefTops`) |
+| `camera::ground` | rays through screen points, where they meet the surface, the ground a point stands over, the screen's footprint |
+| `camera::pose` | `Pose`: where the camera stands (center, zoom, pitch, bearing), the value flights and requests carry |
+| `camera::interactions` | the effect of a pan, of a zoom at a point, of settling on finer relief |
+| `camera::fit` | the camera framing a box on the ground or in space, with margins |
+| `camera::clearance` | the eye kept above the ground |
+| `camera::uniforms` | the view's uniforms the renderer reads (`isard_graphic_engine::renderer::view::ViewUniforms`): the renderer knows no camera |
+| `ground` | the `Ground` trait: the relief's altitude under a point, implemented by the relief's layer, asked by the camera and its navigation |
+| `navigation` | the camera's state without a GPU (`Navigation`): who placed it, what its eye does not go through, the user's grab and pivot, the relief it follows, a flight's destination preloaded |
+| `navigation::controls` | the gestures, keys and wheel: their rates and what two fingers, the street-level drag and wheel do, from raw values (pixels, lines or notches, Shift, the fingers' moves) handed over by the page, the native app and the Metal window; checked against `data/camera-trajectories.json` (`tests/controls.rs`) |
+| `navigation::flight` | `easeTo`, `flyTo` and the street-level flight, stepped by the engine's frame |
+| `navigation::requests` | the application's camera requests (`setCamera`, `easeTo`, `flyTo`, `fitBounds`), read once a frame |
+| `navigation::api` | the camera methods and their option types, declared for the generator: `map.api.ts`, the Python methods and the option interfaces come from it |
 | `time::dates` | civil dates to milliseconds since 1970 and back, a CF time's units (`hours since 2026-10-22 00:00:00`), checked against ecCodes and cftime (`tests/dates.rs`) |
 | `time::steps` | a series of dates sorted: the step at or before a time, the next one, the two around it |
 | `time::clock` | the map's clock: set by hand, running at a speed over a range (looping or not), or from step to step, each held a while; moved forward by `advance(now)` with the frames' time, checked against the TypeScript clock it replaced (`tests/clock.rs`) |
@@ -28,18 +54,19 @@ boundary, a tenth of a microsecond of precision.
 
 ## Dependencies
 
-`isard-map` is of the domain level: it may import the technique and the systems, and today it imports no isard crate
-at all (only `serde_json` in its tests). It is pure like the other domain crates (`scripts/lint/dependency-rule.ts`),
-so the same code runs in the page, in the native app and in the command line. It is imported by `isard-weather` and
-`isard-tools` (the CF dates of a file's times), by the map module `isard-bindings-map` (`bindings/map`, which exposes
-it to JavaScript) and by the native app (its sun). Nothing of the engine or the renderer is imported here: they ask the
+`isard-map` is of the domain level: it may import the technique and the systems. It imports `isard-geodesy` (Web
+Mercator, the bodies, the projections of the flat views) and `isard-graphic-engine` (the uniforms' layout, the field
+of view), `serde_json` in its tests. It is pure like the other domain crates (`scripts/lint/dependency-rule.ts`),
+so the same code runs in the page, in the native app and in the command line. It is imported by the legacy core, engine, scene, lidar and tiles3d crates and the renderers (the camera and its views, the navigation),
+by `isard-weather` and `isard-tools` (the CF dates of a file's times, the camera), by the map module `isard-bindings-map` (`bindings/map`, which exposes
+it to JavaScript) and by the native app (its sun, its camera and its keys). Nothing of the engine or the renderer is imported here: they ask the
 map for the time and the sun, the map never asks them for anything.
 
 ## Layout
 
-`src/lib.rs` holds only the module list; each trade of the map is a folder of its own (`time/` today, the camera and
-the layers' order later), so that a team changes the clock or the sun without reading the rest. Inside `time/` one file
-holds one notion (`dates`, `steps`, `clock`, `sun`), its unit tests inline at the end. The tests that compare with an
+`src/lib.rs` holds only the module list; each trade of the map is a folder of its own (`camera/`, `navigation/`, `time/` today, the
+layers' order later), so that a team changes the clock or the sun without reading the rest. Inside `camera/`, `navigation/` and `time/` one file
+holds one notion (`dates`, `steps`, `clock`, `sun`; `globe`, `fit`, `ground`…), its unit tests inline at the end. The tests that compare with an
 external reference are in `tests/` and go through the public API only; their reference cases are the repository's
 (`tests/fixtures/`), shared with the SDK's tests. The feature-dates reading (`util/feature-time.ts`) is not here yet:
 it stays in TypeScript until the features' columns (slice 20).

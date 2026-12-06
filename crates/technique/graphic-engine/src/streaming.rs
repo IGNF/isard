@@ -14,7 +14,7 @@
 //! screen. It never knows what a tile, a level or a style is: the source's adapter does (`vector_tiles::source`).
 
 use crate::spatial::{HAS_CONTENT, NO_NODE, Node, REFINE_ADD, SpatialTree};
-use glam::DVec3;
+use glam::{DMat4, DVec3, DVec4};
 
 /// How much under the refinement threshold a node split by the last traversal must measure before it is whole again
 /// (its children go back to it under `max_error / HYSTERESIS`): a camera resting near the size where a node splits does
@@ -65,6 +65,90 @@ pub trait Source {
 pub trait View {
     /// How node `node` of `tree` appears in the view; None when it is out of view
     fn measure<C>(&self, tree: &SpatialTree<C>, node: u32) -> Option<Measure>;
+}
+
+/// The six planes of the frustum as bits (`Frustum::cover`): left, right, bottom, top, near, far
+pub const ALL_PLANES: u8 = 0b11_1111;
+/// The frustum's planes but the far one
+pub const NO_FAR_PLANE: u8 = 0b01_1111;
+
+/// The volume a view sees: its six planes, built from the caller's view matrix, what the traversals of the 3D Tiles,
+/// the point clouds and the models test their bounding volumes against; and the same planes tested on points in the
+/// clip cube of that matrix (`cover`, `reaches_points`: the tiles in view, the relief's blocks)
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Frustum {
+    /// Left, right, bottom, top, near, far, normalized, inside when `dot(n, p) + w >= 0`
+    pub planes: [DVec4; 6],
+}
+
+impl Frustum {
+    /// The frustum of `view_proj`, a view's matrix (OpenGL's clip cube), in the frame its points are in
+    #[must_use]
+    pub fn of_matrix(view_proj: &DMat4) -> Self {
+        let m = view_proj.transpose();
+        let (r0, r1, r2, r3) = (m.x_axis, m.y_axis, m.z_axis, m.w_axis);
+
+        Self {
+            planes: [r3 + r0, r3 - r0, r3 + r1, r3 - r1, r3 + r2, r3 - r2].map(|p| p / p.truncate().length()),
+        }
+    }
+
+    /// Whether some of the sphere at `center` of `radius` is inside: not wholly behind one of the planes
+    #[must_use]
+    pub fn reaches_sphere(&self, center: DVec3, radius: f64) -> bool {
+        !self.planes.iter().any(|p| p.truncate().dot(center) + p.w < -radius)
+    }
+
+    /// The planes of `planes` (one bit each, `ALL_PLANES`) a point is beyond, in `view_proj`'s clip cube
+    #[inline]
+    fn beyond(view_proj: &DMat4, point: DVec3, planes: u8) -> u8 {
+        let c = *view_proj * point.extend(1.0);
+
+        (u8::from(c.x < -c.w)
+            | u8::from(c.x > c.w) << 1
+            | u8::from(c.y < -c.w) << 2
+            | u8::from(c.y > c.w) << 3
+            | u8::from(c.z < -c.w) << 4
+            | u8::from(c.z > c.w) << 5)
+            & planes
+    }
+
+    /// Conservative test of sample points against some of the planes of `view_proj`'s frustum (`ALL_PLANES`): out
+    /// only if all are beyond the same plane
+    #[inline]
+    #[must_use]
+    pub fn reaches_points(view_proj: &DMat4, points: &[DVec3], planes: u8) -> bool {
+        // One bit per plane, kept while every point is beyond it
+        let mut outside = planes;
+
+        for p in points {
+            outside &= Self::beyond(view_proj, *p, planes);
+            if outside == 0 {
+                return true;
+            }
+        }
+
+        false
+    }
+
+    /// `reaches_points`, and whether every point is inside all of `planes`: a block of a quadtree whose points are
+    /// all inside is in view whole, nothing in it to test again
+    #[inline]
+    #[must_use]
+    pub fn cover(view_proj: &DMat4, points: &[DVec3], planes: u8) -> (bool, bool) {
+        // One bit per plane, kept while every point is beyond it; and the planes some point is beyond
+        let mut outside = planes;
+        let mut crossed = 0;
+
+        for p in points {
+            let bits = Self::beyond(view_proj, *p, planes);
+
+            outside &= bits;
+            crossed |= bits;
+        }
+
+        (outside == 0, crossed == 0)
+    }
 }
 
 /// A node as a view sees it

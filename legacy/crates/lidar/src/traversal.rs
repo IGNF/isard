@@ -6,10 +6,10 @@
 //! reached.
 
 use crate::copc::{Content, Hierarchy};
-use glam::{DVec3, DVec4};
+use glam::DVec3;
 use isard_core::loading::Readiness;
-use isard_core::view::camera::View;
-use isard_core::view::tiles::frustum_planes;
+use isard_graphic_engine::streaming::Frustum;
+use isard_map::camera::View;
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap};
 
@@ -73,11 +73,11 @@ pub fn select(
     out.visible.clear();
     out.points = 0;
 
-    let planes = frustum_planes(view);
+    let frustum = view.frustum();
     let by_key: HashMap<usize, &Hierarchy> = trees.iter().copied().collect();
     let mut queue: BinaryHeap<Queued> = trees
         .iter()
-        .filter_map(|&(key, tree)| measure(tree, 0, view, &planes).map(|(_, priority)| Queued(priority, (key, 0))))
+        .filter_map(|&(key, tree)| measure(tree, 0, view, &frustum).map(|(_, priority)| Queued(priority, (key, 0))))
         .collect();
     let mut drawn = HashMap::new();
 
@@ -112,7 +112,7 @@ pub fn select(
             Content::Empty => {}
         }
 
-        let Some((error, _)) = measure(tree, i, view, &planes) else {
+        let Some((error, _)) = measure(tree, i, view, &frustum) else {
             continue;
         };
 
@@ -121,7 +121,7 @@ pub fn select(
         }
 
         for &child in &node.children {
-            if let Some((_, priority)) = measure(tree, child, view, &planes) {
+            if let Some((_, priority)) = measure(tree, child, view, &frustum) {
                 queue.push(Queued(priority, (key, child)));
             }
         }
@@ -214,13 +214,13 @@ fn cover(tree: &Hierarchy, key: usize, child: usize, drawn: &HashMap<NodeId, usi
 
 /// Screen-space error (CSS pixels: the spacing of the node's points at its distance) and priority of a visible node;
 /// None out of the view
-fn measure(tree: &Hierarchy, i: usize, view: &View, planes: &[DVec4; 6]) -> Option<(f64, f64)> {
+fn measure(tree: &Hierarchy, i: usize, view: &View, frustum: &Frustum) -> Option<(f64, f64)> {
     let node = &tree.nodes[i];
     let center = view.geodetic(node.geodetic);
     let scale = view.pixels_per_metre(node.geodetic.y);
     let radius = node.radius * scale;
 
-    if planes.iter().any(|p| p.truncate().dot(center) + p.w < -radius) || view.behind_horizon(center, radius) {
+    if !frustum.reaches_sphere(center, radius) || view.behind_horizon(center, radius) {
         return None;
     }
 
@@ -240,7 +240,7 @@ fn measure(tree: &Hierarchy, i: usize, view: &View, planes: &[DVec4; 6]) -> Opti
 mod tests {
     use super::*;
     use crate::copc::{Copc, Head, parse_page};
-    use isard_core::view::camera::Camera;
+    use isard_map::camera::Camera;
 
     /// The hierarchy of the Paris tile placed on the plate carrée: x, y of Lambert-93 mapped linearly onto the tile's
     /// longitudes and latitudes (enough for the traversal)

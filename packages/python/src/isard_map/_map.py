@@ -13,9 +13,6 @@ from ._data import camel, options, to_geojson
 from ._js import JsObject, to_js
 from ._map_api import MapApi
 
-Camera = dict[str, Any]
-"""Where the map looks: `center` ([longitude, latitude]), `zoom`, `pitch` and `bearing` (degrees)"""
-
 
 class Map(MapApi, anywidget.AnyWidget):
     """An isard map: the IGN's map engine in the notebook (WebGPU), the globe or a flat map, the relief, vector
@@ -97,20 +94,6 @@ class Map(MapApi, anywidget.AnyWidget):
 
     # Settings
 
-    # Camera
-
-    def fly_to(self, center: Sequence[float] | None = None, duration: float | None = None, **camera: Any) -> None:
-        """A flight to a camera (`center`, `zoom`, `pitch`, `bearing`), zooming out on its way"""
-        self._call("flyTo", self._camera(center, camera), duration)
-
-    def ease_to(self, center: Sequence[float] | None = None, duration: float | None = None, **camera: Any) -> None:
-        """An animated move to a camera, in `duration` milliseconds"""
-        self._call("easeTo", self._camera(center, camera), duration)
-
-    def set_camera(self, center: Sequence[float] | None = None, **camera: Any) -> None:
-        """Moves the camera at once"""
-        self._call("setCamera", self._camera(center, camera))
-
     # isard's API
 
     def __getattr__(self, name: str) -> Callable[..., JsObject]:
@@ -144,10 +127,6 @@ class Map(MapApi, anywidget.AnyWidget):
         self._clicks.append(callback)
 
     # The widget's messages
-
-    @staticmethod
-    def _camera(center: Sequence[float] | None, camera: dict[str, Any]) -> Camera:
-        return {camel(k): v for k, v in {**camera, "center": list(center) if center else None}.items() if v is not None}
 
     def _invoke(
         self,

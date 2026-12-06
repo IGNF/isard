@@ -17,8 +17,8 @@ use crate::layer::Encode;
 use crate::render::shaders;
 use isard_core::analysis::viewshed::Observer;
 use isard_core::imagery::projector::Projector;
-use isard_core::view::camera::View;
 use isard_graphic_engine::shaders::Shader;
+use isard_map::camera::View;
 use wasm_bindgen::prelude::*;
 
 /// Pixels of a side of a projector's depth
@@ -209,10 +209,7 @@ impl Engine {
 
         for slot in slots.iter_mut().filter(|s| s.image.is_some()) {
             let observer = &slot.projector.observer;
-            let ground = self.relief_at(isard_core::view::camera::mercator(
-                observer.position.x,
-                observer.position.y,
-            ));
+            let ground = self.relief_at(isard_geodesy::crs::mercator(observer.position.x, observer.position.y));
             let eye = slot.projector.eye(view, ground.unwrap_or(0.0));
             let from = slot.projector.view(view, &eye);
             let at = eye.eye;

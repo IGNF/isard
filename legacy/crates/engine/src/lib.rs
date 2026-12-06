@@ -9,7 +9,6 @@ pub mod host;
 pub mod layer;
 pub mod loading;
 pub mod map;
-pub mod navigation;
 pub mod probe;
 pub mod public;
 pub mod raster;

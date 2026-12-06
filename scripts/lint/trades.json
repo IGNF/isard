@@ -54,7 +54,7 @@
       "about": "A model's grids (GRIB2, NetCDF), the wind, the particles carried by a flow",
       "ts": "weather",
       "rust": ["legacy/crates/weather", "legacy/crates/scene/src/weather"],
-      "uses": []
+      "uses": ["geodesy"]
     },
     "lidar": {
       "about": "Point clouds (COPC, LAZ, EPT, Potree) and Gaussian splats",

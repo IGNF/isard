@@ -161,6 +161,149 @@
           "api": { "store": "ink", "convert": "rgb", "engine": "setInk", "spread": "ink" }
         }
       ]
+    },
+    {
+      "api": {
+        "class": true,
+        "map_methods": true
+      },
+      "doc": "`GeoMap`'s camera",
+      "kind": "class",
+      "methods": [
+        {
+          "api": {
+            "engine": "camera",
+            "returns": "Camera"
+          },
+          "async": false,
+          "doc": "The camera as set or moved: center (degrees), zoom, pitch and bearing (degrees); while the collisions hold it\noff what is in the way, the pitch and zoom asked for",
+          "export": "get_camera",
+          "flags": [],
+          "name": "get_camera",
+          "params": [],
+          "returns": null
+        },
+        {
+          "api": {
+            "engine": "flyTo"
+          },
+          "async": false,
+          "doc": "Flight to a camera that zooms out on its way and back in (van Wijk and Nuij's optimal path, as MapLibre's\n`flyTo`): long moves stay readable. Pitch and bearing follow the progress",
+          "export": "fly_to",
+          "flags": [],
+          "name": "fly_to",
+          "params": [
+            {
+              "api": {
+                "ts": "Partial<Camera>"
+              },
+              "name": "camera",
+              "type": "Camera"
+            },
+            {
+              "api": {
+                "optional": true,
+                "ts": "FlyToOptions"
+              },
+              "name": "options",
+              "type": "FlyToOptions"
+            }
+          ],
+          "returns": null
+        }
+      ],
+      "name": "CameraMethods"
+    },
+    {
+      "api": {
+        "keywords": true
+      },
+      "doc": "Animation of a camera move",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Milliseconds",
+          "name": "duration",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {
+            "python": false,
+            "ts": "(t: number) => number"
+          },
+          "doc": "Progress over time, both 0 to 1: a page's function, not Python's (sampled at once by the engine)",
+          "name": "easing",
+          "type": "Option<Page>"
+        }
+      ],
+      "kind": "struct",
+      "name": "AnimationOptions"
+    },
+    {
+      "api": {
+        "keywords": true
+      },
+      "doc": "A camera as the methods take it, its TypeScript type `Camera` (`Partial<Camera>`: what is left out stays). Its\nfields are the Python methods' keywords (`m.fly_to(center, zoom=16)`)",
+      "fields": [
+        {
+          "api": {
+            "py": "Sequence[float]"
+          },
+          "doc": "Longitude and latitude (degrees)",
+          "name": "center",
+          "type": "[f64;2]"
+        },
+        {
+          "api": {},
+          "doc": "Zoom level",
+          "name": "zoom",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Degrees from straight down",
+          "name": "pitch",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Degrees clockwise from north",
+          "name": "bearing",
+          "type": "Option<f64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "Camera"
+    },
+    {
+      "api": {
+        "keywords": true
+      },
+      "doc": "How a flight goes, its TypeScript type `FlyToOptions`",
+      "fields": [
+        {
+          "api": {
+            "flatten": true
+          },
+          "doc": "",
+          "name": "animation",
+          "type": "AnimationOptions"
+        },
+        {
+          "api": {},
+          "doc": "How far the flight zooms out on its way, as `MapLibre`'s `curve` (default 1.42)",
+          "name": "curve",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Average speed in screens per second when `duration` is not given (default 1.2)",
+          "name": "speed",
+          "type": "Option<f64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "FlyToOptions"
     }
   ],
   "calls": {

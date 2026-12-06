@@ -5,8 +5,8 @@
 use super::{PointCloudLayer, PointCloudStats};
 use crate::layer::Frame;
 use isard_core::loading::Readiness;
-use isard_core::view::camera::View;
 use isard_engine::loading::State;
+use isard_map::camera::View;
 use lidar::copc::Hierarchy;
 use lidar::traversal::{NodeId, select};
 

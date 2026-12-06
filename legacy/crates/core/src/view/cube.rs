@@ -1,8 +1,8 @@
 //! The views along the faces of a cube round a point (the viewshed's, a probe looking straight down), sharing the local
 //! frame of the camera's view
 
-use crate::view::camera::View;
 use glam::DVec3;
+use isard_map::camera::View;
 
 /// The face of the cube looking straight down
 pub const DOWN: u32 = 5;

@@ -16,9 +16,6 @@ use isard_core::networks::NetworkStyle;
 use isard_core::raster::cache::Motion;
 use isard_core::relief::terrain_levels;
 use isard_core::style::stops_of;
-use isard_core::view::camera::ReliefTops;
-use isard_core::view::camera::{Camera, View};
-use isard_core::view::tiles::TileId;
 use isard_data::style::layer::{self, LayerRule, ZoomCurve};
 use isard_engine::tiles3d::tile_mesh;
 use isard_graphic_engine::renderer::draw::{DrawList, Resources};
@@ -33,6 +30,9 @@ use isard_graphic_engine::scene::shapes::Polygons;
 use isard_layers::city::extrusion::Roofs;
 use isard_layers::vector_tiles::mesh as vector_tiles;
 use isard_layers::vector_tiles::mesh::{TileFills, TileLines};
+use isard_map::camera::tiles::ReliefTops;
+use isard_map::camera::tiles::TileId;
+use isard_map::camera::{Camera, View};
 use isard_metal::draw::Renderer;
 use isard_rhi::memory::ArrayFormat;
 use isard_rhi::memory::Gpu;
@@ -198,7 +198,7 @@ fn camera() -> Camera {
 }
 
 /// A frame of `camera` on flat ground, by day, with no image of the backend's
-fn frame<'a>(gpu: &'a dyn Gpu, (camera, view): (&'a Camera, &'a isard_core::view::camera::View)) -> Frame<'a> {
+fn frame<'a>(gpu: &'a dyn Gpu, (camera, view): (&'a Camera, &'a isard_map::camera::View)) -> Frame<'a> {
     Frame {
         gpu,
         camera,
@@ -218,12 +218,7 @@ fn frame<'a>(gpu: &'a dyn Gpu, (camera, view): (&'a Camera, &'a isard_core::view
 
 /// `lists` drawn by `renderer` from `view`, written to the test's folder as `metal-<name>.png`, compared with wgpu's
 /// picture `name`
-fn compare(
-    renderer: &Renderer,
-    view: &isard_core::view::camera::View,
-    lists: &[(&DrawList, &dyn Resources)],
-    name: &str,
-) {
+fn compare(renderer: &Renderer, view: &isard_map::camera::View, lists: &[(&DrawList, &dyn Resources)], name: &str) {
     compare_cut(
         renderer,
         (view, &isard_graphic_engine::renderer::view::NO_CLIP),
@@ -235,10 +230,7 @@ fn compare(
 /// The same, cut by `clip` (the clipping volume in the view's local frame)
 fn compare_cut(
     renderer: &Renderer,
-    (view, clip): (
-        &isard_core::view::camera::View,
-        &isard_graphic_engine::renderer::view::Clip,
-    ),
+    (view, clip): (&isard_map::camera::View, &isard_graphic_engine::renderer::view::Clip),
     lists: &[(&DrawList, &dyn Resources)],
     name: &str,
 ) {
@@ -261,7 +253,7 @@ fn compare_cut(
 /// the night multiplied into them, the lists' lights added on the depth drawn)
 fn compare_sunlit(
     renderer: &Renderer,
-    (view, ground): (&isard_core::view::camera::View, (&DrawList, &dyn Resources)),
+    (view, ground): (&isard_map::camera::View, (&DrawList, &dyn Resources)),
     solid: &[(&DrawList, &dyn Resources)],
     (sun, name): (Sun, &str),
 ) {
@@ -362,7 +354,7 @@ fn blocks() {
 }
 
 /// `CITY_CLIP` in `view`'s local frame
-fn city_clip(view: &isard_core::view::camera::View) -> isard_graphic_engine::renderer::view::Clip {
+fn city_clip(view: &isard_map::camera::View) -> isard_graphic_engine::renderer::view::Clip {
     isard_core::analysis::clip::ClipVolume::from_page(&CITY_CLIP, &[], &TILESET_SECTION)
         .map_or(isard_graphic_engine::renderer::view::NO_CLIP, |volume| {
             volume.in_view(view, 0.0)
@@ -2019,7 +2011,7 @@ const SHOWN: Look = Look {
 
 /// A raster source as `isard-wgpu`'s (the scene's tiles, `RasterTiles`), its tiles of `view` lifted by the relief's
 /// `tops` loaded as the host's images are copied in: frame after frame, each the tiles its plan misses
-fn raster(gpu: &dyn Gpu, view: &isard_core::view::camera::View, tops: &ReliefTops) -> RasterTiles {
+fn raster(gpu: &dyn Gpu, view: &isard_map::camera::View, tops: &ReliefTops) -> RasterTiles {
     let kind = Kind {
         zooms: (0, 19),
         slots: SLOTS,
@@ -2462,16 +2454,12 @@ fn depth_copy() {
 fn probe_top() {
     use isard_engine::probe::{Look, Probe, SIDE};
 
-    /// Flat ground at 0, no copy of the depth
+    /// Flat ground at 0
     struct Flat;
 
-    impl isard_engine::navigation::Ground for Flat {
+    impl isard_map::ground::Ground for Flat {
         fn relief_at(&self, _: glam::DVec2) -> Option<f64> {
             Some(0.0)
-        }
-
-        fn depth_at(&self, _: f64, _: f64) -> Option<(f64, isard_core::view::camera::View)> {
-            None
         }
     }
 

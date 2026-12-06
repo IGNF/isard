@@ -29,24 +29,19 @@ use crate::render::shared::grid::Grid;
 use crate::render::shared::view::ViewBinding;
 use glam::DVec2;
 use isard_core::raster::mask::Mask;
-use isard_core::view::camera::View;
+use isard_map::camera::View;
 use isard_rhi::wgpu::device::Device;
 use std::any::Any;
 use std::cell::RefCell;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
+// The camera and what its methods take are declared once in `isard_map::navigation::api`, written by `bun run api`
+// into the SDK's `types.api.ts` next to this module's folder (`src/wasm/`, `dist/wasm/`), exported again from here
 #[wasm_bindgen(typescript_custom_section)]
 const TYPES: &str = r#"
-/** Camera, with the conventions of MapLibre */
-export interface Camera {
-  center: [lon: number, lat: number];
-  zoom: number;
-  /** Degrees from the vertical, 0 to 70 */
-  pitch: number;
-  /** Degrees clockwise from the north */
-  bearing: number;
-}
+import type { AnimationOptions, Camera, FirstPersonView, FitBoundsOptions, FitBox, FlyToOptions } from '../types.api.js';
+export type { AnimationOptions, Camera, FirstPersonView, FitBoundsOptions, FitBox, FlyToOptions };
 
 /** Tile counters of a raster layer */
 export interface RasterLayerStats {
@@ -80,46 +75,27 @@ struct Swipe {
 /// A layer of the map: the ground's raster sources, the layers over it (`isard_engine::map::Slot`)
 type Slot = isard_engine::map::Slot<dyn Layer, crate::render::layers::raster::caps::Caps>;
 
-/// What the camera asks of the engine about what it drew (`isard_engine::navigation::Ground`): the relief kept on the
-/// CPU, the copy of the scene's depth
+/// The relief's altitude the camera asks of the engine (`isard_map::ground::Ground`), from its tiles kept on the CPU
 struct EngineGround<'a> {
     terrain: &'a Option<(RasterSource, f32)>,
-    depth_copy: &'a RefCell<Option<isard_scene::depth_copy::DepthCopy>>,
-    memory: &'a isard_rhi::wgpu::memory::Memory,
-    pixel_ratio: f64,
 }
 
-/// The engine's ground (`EngineGround`), borrowing only the fields it reads: the camera's state (`nav`) stays free to
+/// The engine's ground (`EngineGround`), borrowing only the field it reads: the camera's state (`nav`) stays free to
 /// move by it
 macro_rules! ground {
     ($engine:expr) => {
         $crate::engine::EngineGround {
             terrain: &$engine.map.terrain,
-            depth_copy: &$engine.depth_copy,
-            memory: &$engine.shared.memory,
-            pixel_ratio: $engine.pixel_ratio,
         }
     };
 }
 pub(in crate::engine) use ground;
 
-impl isard_engine::navigation::Ground for EngineGround<'_> {
+impl isard_map::ground::Ground for EngineGround<'_> {
     fn relief_at(&self, m: DVec2) -> Option<f64> {
         let (source, exaggeration) = self.terrain.as_ref()?;
 
         source.altitude(m).map(|h| h * f64::from(*exaggeration))
-    }
-
-    fn depth_at(&self, x: f64, y: f64) -> Option<(f64, View)> {
-        // The copies mapped since the last frame read first (the frame that stopped the camera)
-        if let Some(copy) = self.depth_copy.borrow_mut().as_mut() {
-            copy.poll(self.memory);
-        }
-
-        let copy = self.depth_copy.borrow();
-        let (depth, view) = copy.as_ref()?.depth_at((x * self.pixel_ratio, y * self.pixel_ratio))?;
-
-        Some((depth, view.clone()))
     }
 }
 
@@ -416,7 +392,7 @@ impl Engine {
             return None;
         }
 
-        self.relief_at(isard_core::view::camera::mercator(lon, lat))
+        self.relief_at(isard_geodesy::crs::mercator(lon, lat))
     }
 
     /// An effect over the frame (`render::effects`): WGSL defining `fn effect(p: vec2<f32>, uv: vec2<f32>) ->
@@ -524,10 +500,10 @@ impl Engine {
     /// The relief's altitude at a Mercator point (metres, exaggeration included), from the copy of its tiles kept on
     /// the CPU: what the camera orbits; None without relief or before its tiles
     fn relief_at(&self, m: DVec2) -> Option<f64> {
-        isard_engine::navigation::Ground::relief_at(&self.ground_view(), m)
+        isard_map::ground::Ground::relief_at(&self.ground_view(), m)
     }
 
-    /// What the camera asks about what was drawn (`isard_engine::navigation::Ground`)
+    /// The relief's altitude the camera asks of the engine (`isard_map::ground::Ground`)
     fn ground_view(&self) -> EngineGround<'_> {
         ground!(self)
     }

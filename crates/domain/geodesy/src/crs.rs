@@ -3,7 +3,7 @@
 //! of `projection`. WGS 84, ETRS89 and RGF93 are taken as one datum: they differ by less than a metre.
 
 use crate::projection::Projection;
-use glam::DVec2;
+use glam::{DVec2, DVec3};
 use std::f64::consts::PI;
 
 /// The sphere of Web Mercator (EPSG:3857): WGS 84's semi-major axis (metres)
@@ -22,6 +22,36 @@ pub fn web_mercator_metres_at(y: f64) -> f64 {
 /// The latitude where Web Mercator's square map ends (degrees): atan(sinh(π)), its northing there as far as its easting
 /// at the antimeridian; past it the poles do not project
 pub const WEB_MERCATOR_MAX_LATITUDE: f64 = 85.051_128_779_806_59;
+
+/// Longitude and latitude (degrees) to Mercator coordinates in [0, 1], y towards the south
+#[must_use]
+pub fn mercator(lon: f64, lat: f64) -> DVec2 {
+    let lat = lat
+        .clamp(-WEB_MERCATOR_MAX_LATITUDE, WEB_MERCATOR_MAX_LATITUDE)
+        .to_radians();
+
+    DVec2::new(
+        (lon + 180.0) / 360.0,
+        0.5 - (PI / 4.0 + lat / 2.0).tan().ln() / (2.0 * PI),
+    )
+}
+
+/// Mercator coordinates in [0, 1] to longitude and latitude (degrees)
+#[must_use]
+pub fn lon_lat(m: DVec2) -> DVec2 {
+    let lat = (PI * (1.0 - 2.0 * m.y)).sinh().atan().to_degrees();
+
+    DVec2::new(m.x * 360.0 - 180.0, lat)
+}
+
+/// Unit vector from the body's center (x: lon 0 lat 0, y: lon 90° E, z: north pole) of a Mercator point
+#[must_use]
+pub fn unit(m: DVec2) -> DVec3 {
+    let lon = m.x * 2.0 * PI - PI;
+    let lat = (PI * (1.0 - 2.0 * m.y)).sinh().atan();
+
+    DVec3::new(lat.cos() * lon.cos(), lat.cos() * lon.sin(), lat.sin())
+}
 
 /// A CRS built in
 #[derive(Clone, Copy, Debug, PartialEq)]

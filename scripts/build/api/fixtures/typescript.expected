@@ -162,7 +162,7 @@ export const addFeatureLayer = <P>(
 
 ── packages/typescript/src/map.api.ts
 // Made by `bun run api` from the Rust declarations (scripts/build/api.json): not to edit
-/** GeoMap's methods made from the Rust declarations: the feature layers it adds, its settings' setters and getters */
+/** GeoMap's methods made from the Rust declarations: the feature layers it adds, its settings' setters and getters, its camera */
 
 import {
   DotLayer,
@@ -171,6 +171,7 @@ import {
 import type { Layer } from './layers/layers.ts';
 import type { GeoMap } from './map.ts';
 import { rgb, type Settings } from './settings.ts';
+import type { AnimationOptions, Camera, FlyToOptions } from './types.api.ts';
 import type { Engine } from './wasm/isard_webgpu.js';
 
 /** What `GeoMap` gives its generated methods: its settings, its engine, a frame, a layer's place, itself */
@@ -209,6 +210,18 @@ export abstract class GeoMapApi {
     this.requestRender();
   }
 
+  /** The camera as set or moved: center (degrees), zoom, pitch and bearing (degrees); while the collisions hold it
+   * off what is in the way, the pitch and zoom asked for */
+  getCamera(): Camera {
+    return this.engine.camera();
+  }
+
+  /** Flight to a camera that zooms out on its way and back in (van Wijk and Nuij's optimal path, as MapLibre's
+   * `flyTo`): long moves stay readable. Pitch and bearing follow the progress */
+  flyTo(camera: Partial<Camera>, options?: FlyToOptions): void {
+    this.engine.flyTo(camera, options);
+  }
+
 }
 
 ── packages/typescript/src/map/live-options.api.ts
@@ -228,13 +241,43 @@ export const LIVE_SETTINGS: { [K in keyof GeoMapSettings]: (map: GeoMap, options
 
 ── packages/typescript/src/types.api.ts
 // Made by `bun run api` from the Rust declarations (scripts/build/api.json): not to edit
-/** The map's options made from the Rust declarations: its settings (`types.ts`'s `GeoMapOptions` extends them) */
+/** Types made from the Rust declarations: the map's settings (`types.ts`'s `GeoMapOptions` extends them), the
+ * objects the map's methods take and return (its camera's) */
 
 export interface GeoMapSettings {
   /** Highest tilt (default 60) */
   maxTilt?: number;
   /** The ink */
   ink?: string;
+}
+
+/** Animation of a camera move */
+export interface AnimationOptions {
+  /** Milliseconds */
+  duration?: number;
+  /** Progress over time, both 0 to 1: a page's function, not Python's (sampled at once by the engine) */
+  easing?: (t: number) => number;
+}
+
+/** A camera as the methods take it, its TypeScript type `Camera` (`Partial<Camera>`: what is left out stays). Its
+ * fields are the Python methods' keywords (`m.fly_to(center, zoom=16)`) */
+export interface Camera {
+  /** Longitude and latitude (degrees) */
+  center: [number, number];
+  /** Zoom level */
+  zoom?: number;
+  /** Degrees from straight down */
+  pitch?: number;
+  /** Degrees clockwise from north */
+  bearing?: number;
+}
+
+/** How a flight goes, its TypeScript type `FlyToOptions` */
+export interface FlyToOptions extends AnimationOptions {
+  /** How far the flight zooms out on its way, as `MapLibre`'s `curve` (default 1.42) */
+  curve?: number;
+  /** Average speed in screens per second when `duration` is not given (default 1.2) */
+  speed?: number;
 }
 
 ── packages/typescript/src/cartography/vectortiles/styles.api.ts

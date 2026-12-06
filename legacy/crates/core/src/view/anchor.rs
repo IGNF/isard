@@ -4,8 +4,8 @@
 //! to pixels: a layer as wide as France stays still to the pixel at zoom 22, where `origin + offset × world` in f32
 //! jittered by several pixels.
 
-use crate::view::camera::View;
 use glam::DVec2;
+use isard_map::camera::View;
 
 /// Whole worlds to add to x so that a layer at `origin` is drawn on the copy of the world nearest to the center
 #[must_use]
@@ -50,7 +50,8 @@ pub fn camera_offset(view: &View, origin: DVec2) -> DVec2 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::view::camera::{Camera, mercator};
+    use isard_geodesy::crs::mercator;
+    use isard_map::camera::Camera;
 
     fn view(lon: f64, lat: f64, zoom: f64, pitch: f64) -> View {
         let mut camera = Camera::new(lon, lat, zoom);

@@ -4,9 +4,9 @@
 
 use super::cache::Coarse;
 use super::{CPU_HEIGHTS, RANGE_CELLS, TILE};
-use crate::view::tiles::TileId;
 use glam::DVec2;
 use isard_geodesy::body::Body;
+use isard_map::camera::tiles::TileId;
 
 /// Depth in [0, 1] from an RGBA8 pixel of `shaders::DEPTH_FRAGMENT`
 #[must_use]

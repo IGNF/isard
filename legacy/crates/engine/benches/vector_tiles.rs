@@ -4,11 +4,11 @@
 //! a frame of a flight costs one of either. `cargo bench -p isard-engine --bench vector_tiles`
 
 use criterion::{Criterion, criterion_group, criterion_main};
-use isard_core::view::camera::{Camera, ReliefTops};
-use isard_core::view::tiles::{Previous, TileMeasure, select_lifted};
-use isard_engine::vector_tiles::TileView;
+use isard_core::view::tiles::{Previous, select_lifted};
 use isard_graphic_engine::streaming::Streaming;
-use isard_layers::vector_tiles::source::{REFINE_PIXELS, VectorTileSource};
+use isard_layers::vector_tiles::source::{REFINE_PIXELS, VectorTileSource, key_tile};
+use isard_map::camera::Camera;
+use isard_map::camera::tiles::{ReliefTops, StreamedTiles, TileMeasure};
 use isard_scene::cartography::vectors::KEPT_BYTES;
 use std::collections::HashMap;
 use std::hint::black_box;
@@ -33,7 +33,7 @@ fn vector_tiles_in_view(c: &mut Criterion) {
 
     let alps_tops = ReliefTops::new(
         (264..=268)
-            .flat_map(|x| (179..=183).map(move |y| (isard_core::view::tiles::TileId::new(9, x, y), 4800.0)))
+            .flat_map(|x| (179..=183).map(move |y| (isard_map::camera::tiles::TileId::new(9, x, y), 4800.0)))
             .collect::<HashMap<_, _>>(),
     );
     let flat = ReliefTops::default();
@@ -79,12 +79,20 @@ fn vector_tiles_in_view(c: &mut Criterion) {
                 deepest,
             };
             let mut streaming = Streaming::<()>::new(glam::DVec3::ZERO, 1.0, KEPT_BYTES);
-            let measure = TileView(TileMeasure::new(&view, tops, f64::INFINITY));
+            let measure = StreamedTiles {
+                measure: TileMeasure::new(&view, tops, f64::INFINITY),
+                key_tile,
+                refine_pixels: REFINE_PIXELS,
+            };
 
             streaming.update(&source, &measure, (true, false), 0.0);
             group.bench_function(format!("streaming, {name}, to {deepest}"), |b| {
                 b.iter(|| {
-                    let measure = TileView(TileMeasure::new(black_box(&view), tops, f64::INFINITY));
+                    let measure = StreamedTiles {
+                        measure: TileMeasure::new(black_box(&view), tops, f64::INFINITY),
+                        key_tile,
+                        refine_pixels: REFINE_PIXELS,
+                    };
 
                     streaming.update(&source, &measure, (true, false), 0.0);
                     streaming.take_work()

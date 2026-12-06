@@ -3,7 +3,7 @@
 //! `createImageBitmap` off the main thread, the page's loaders (functions returning promises)
 
 use super::{Aborts, DecodedImage, DrawsCaps, DrawsTiles, Fetch, HEIGHTS_BYTES, Host, TileRequest};
-use isard_core::view::tiles::TileId;
+use isard_map::camera::tiles::TileId;
 use isard_system::Priority;
 use isard_system::web::rules::{self, allowed_url, fetch_priority};
 use wasm_bindgen::JsCast;

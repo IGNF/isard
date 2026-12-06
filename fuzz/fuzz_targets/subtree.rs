@@ -55,7 +55,7 @@ fuzz_target!(|data: &[u8]| {
             break;
         }
     }
-    let mut camera = isard_core::view::camera::Camera::new(3.015, 50.5925, 17.0);
+    let mut camera = isard_map::camera::Camera::new(3.015, 50.5925, 17.0);
     camera.width = 640.0;
     camera.height = 400.0;
     let _ = select(&tree, root, &camera.view(), 16.0, &|i| {

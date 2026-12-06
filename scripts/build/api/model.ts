@@ -37,6 +37,10 @@ export const tsType = (api: Api, rust: string): string => {
 
   if (option?.[1]) return `${tsType(api, option[1])} | undefined`;
 
+  const array = /^\[(.*);\s*(\d+)\]$/.exec(rust);
+
+  if (array?.[1]) return `[${Array(Number(array[2])).fill(tsType(api, array[1])).join(', ')}]`;
+
   const styled = /^Styled<(.*)>$/.exec(rust);
 
   if (styled?.[1]) return `Styled<${tsType(api, styled[1])}, P>`;

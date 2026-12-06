@@ -15,48 +15,26 @@
 //! is left here (the per-layer maps, the streams, the frame steps' loops, what the hosts ask: `VectorTileMap`) goes to
 //! `isard-map` with slice 8 (`docs/contribute/target.md`).
 //!
-//! The camera's measure of a tile is still the former selection's (`isard_core::view::tiles::TileMeasure`), until the
+//! The camera's measure of a tile is still the former selection's (`isard_map::camera::tiles::TileMeasure`), until the
 //! camera is ported (`isard-map::camera`).
 
 use crate::api::{ArrivedTile, Installed};
 use crate::layer::LayerState;
 use crate::map::{Map, Slot};
 use glam::DMat4;
-use isard_core::view::camera::{ReliefTops, View};
-use isard_core::view::tiles::{GLOBE_MIN_Z, TileId, TileMeasure};
-use isard_graphic_engine::spatial::SpatialTree;
-use isard_graphic_engine::streaming::{self, Measure, Work};
+use isard_graphic_engine::streaming::Work;
 use isard_layers::maplibre_style::json::Json;
 use isard_layers::vector_tiles::layer::{Group, Restyle, VectorTileLayer, VectorTileTasks};
 use isard_layers::vector_tiles::mvt;
 use isard_layers::vector_tiles::packed::Packed;
 use isard_layers::vector_tiles::pick::PickedFeature;
 use isard_layers::vector_tiles::source::{REFINE_PIXELS, VectorTileSource, key_tile};
+use isard_map::camera::View;
+use isard_map::camera::tiles::{ReliefTops, StreamedTiles, TileMeasure};
 use isard_rhi::memory::Gpu;
 use isard_scene::cartography::vectors::VectorLayer;
 use isard_scene::cartography::vectors::tile::Tile;
 use isard_system::Tasks;
-
-/// How a view sees the tiles of a vector source: the former selection's measure, a tile refined once it covers more
-/// than `REFINE_PIXELS` (its geometric error past one CSS pixel), the globe's first levels always split
-pub struct TileView<'a>(pub TileMeasure<'a>);
-
-impl streaming::View for TileView<'_> {
-    fn measure<C>(&self, tree: &SpatialTree<C>, node: u32) -> Option<Measure> {
-        let (z, x, y) = key_tile(tree.key(node));
-        let seen = self.0.measure(TileId::new(z, x, y))?;
-        let error = if self.0.on_globe() && z < GLOBE_MIN_Z {
-            f64::INFINITY
-        } else {
-            seen.size / REFINE_PIXELS
-        };
-
-        Some(Measure {
-            error,
-            priority: seen.priority,
-        })
-    }
-}
 
 /// A vector tile layer's streaming: its source, how far its tiles reach and what is left to do (its tree is the
 /// scene layer's, `VectorLayer::streaming`)
@@ -107,7 +85,11 @@ impl VectorTileStream {
             self.seen = Some((view.view_proj, tops.clone()));
         }
 
-        let measure = TileView(TileMeasure::new(view, tops, self.reach));
+        let measure = StreamedTiles {
+            measure: TileMeasure::new(view, tops, self.reach),
+            key_tile,
+            refine_pixels: REFINE_PIXELS,
+        };
         let wake = layer.streaming.update(&self.source, &measure, (changed, moving), now);
 
         self.keep(layer.streaming.take_work());
@@ -531,8 +513,9 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use isard_core::view::camera::Camera;
     use isard_graphic_engine::streaming::Streaming;
+    use isard_map::camera::Camera;
+    use isard_map::camera::tiles::TileId;
     use isard_scene::cartography::vectors::KEPT_BYTES;
     use serde_json::Value as Json;
     use std::collections::HashMap;
@@ -595,7 +578,11 @@ mod tests {
 
             streaming.update(
                 &source,
-                &TileView(TileMeasure::new(&frame, &tops, reach)),
+                &StreamedTiles {
+                    measure: TileMeasure::new(&frame, &tops, reach),
+                    key_tile,
+                    refine_pixels: REFINE_PIXELS,
+                },
                 (true, false),
                 0.0,
             );

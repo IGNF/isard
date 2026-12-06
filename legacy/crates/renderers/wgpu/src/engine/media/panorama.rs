@@ -12,8 +12,8 @@ use crate::render::copy::CopyImage;
 use crate::render::shaders;
 use glam::DVec3;
 use isard_core::imagery::panorama::{CAMERAS, REACH_FROM_ABOVE, Settings};
-use isard_core::view::camera::View;
 use isard_graphic_engine::shaders::Shader;
+use isard_map::camera::View;
 use wasm_bindgen::prelude::*;
 
 /// The pass's uniforms (`panorama.wgsl`'s `Panorama`)

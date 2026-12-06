@@ -103,7 +103,7 @@ impl Draw {
     /// center; the handle of its first point in the picking pass and its points (`points`)
     #[must_use]
     pub fn of(
-        view: &isard_core::view::camera::View,
+        view: &isard_map::camera::View,
         (anchor, up, base): (DVec3, DVec3, f64),
         (root_spacing, level, lat): (f64, u32, f64),
         (first, count): (u32, u32),
@@ -374,11 +374,11 @@ impl PointDraws {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use isard_core::view::camera::Camera;
+    use isard_map::camera::Camera;
     use isard_rhi::memory::Numbers;
 
     /// A node of `count` points at the camera's center
-    fn node(view: &isard_core::view::camera::View, count: u32) -> Draw {
+    fn node(view: &isard_map::camera::View, count: u32) -> Draw {
         Draw::of(
             view,
             (DVec3::new(6_378_137.0, 0.0, 0.0), DVec3::X, 0.0),

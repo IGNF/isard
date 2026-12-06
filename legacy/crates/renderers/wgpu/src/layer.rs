@@ -6,11 +6,11 @@ use crate::render::draw::{self, Encoder};
 use crate::render::layers::raster::{RasterPass, RasterSource};
 use crate::render::layers::symbols::{GlyphAtlas, IconAtlas};
 use crate::render::shared::grid::Grid;
-use isard_core::view::camera::{Camera, View};
 pub use isard_engine::layer::LayerState;
 use isard_engine::loading::Memory;
 use isard_graphic_engine::renderer::draw::{DrawList, Pass, Resources};
 use isard_graphic_engine::renderer::encode::StencilUse;
+use isard_map::camera::{Camera, View};
 use std::any::Any;
 
 /// What a layer says of a feature picked (`Layer::describe_pick`): a JavaScript value for the page

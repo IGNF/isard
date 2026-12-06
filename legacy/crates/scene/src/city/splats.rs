@@ -197,7 +197,7 @@ impl SplatPiece {
 /// The view of a tile's splats from `view`: the depth of its anchor (ECEF, its clip `w`: the farthest tile drawn
 /// first) and the view's direction in the tile's frame (unit), along which they are sorted
 #[must_use]
-pub fn view_of(view: &isard_core::view::camera::View, anchor: glam::DVec3) -> (f64, [f32; 3]) {
+pub fn view_of(view: &isard_map::camera::View, anchor: glam::DVec3) -> (f64, [f32; 3]) {
     let row = (view.view_proj * view.ecef_matrix(anchor)).row(3);
 
     (row.w, row.truncate().normalize_or_zero().as_vec3().to_array())
@@ -208,7 +208,7 @@ pub fn view_of(view: &isard_core::view::camera::View, anchor: glam::DVec3) -> (f
 /// its frame (`view_of`)
 #[must_use]
 pub fn splat_order(
-    view: &isard_core::view::camera::View,
+    view: &isard_map::camera::View,
     tiles: impl IntoIterator<Item = (usize, glam::DVec3)>,
 ) -> Vec<(usize, [f32; 3])> {
     let mut by_depth: Vec<(usize, f64, [f32; 3])> = tiles

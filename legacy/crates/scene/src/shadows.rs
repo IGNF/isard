@@ -13,11 +13,11 @@
 //! their roofs. The labels are drawn over all of it.
 
 use glam::DVec3;
-use isard_core::view::camera::View;
 use isard_core::view::sun::{sun_light, sun_view, toward_sun};
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources, Span};
 use isard_graphic_engine::renderer::view::{clip_matrix, matrix};
 use isard_graphic_engine::shaders::SHADOW_MAP;
+use isard_map::camera::View;
 use isard_rhi::memory::{Buffer, Gpu, Object};
 use isard_rhi::memory::{Group, Handle};
 

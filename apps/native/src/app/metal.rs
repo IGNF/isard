@@ -1,29 +1,34 @@
 //! The map drawn on Metal without wgpu (`--backend metal`, #528): the engine without a GPU (`isard_engine::map::Map`:
 //! its camera, its raster layers over the relief, its frame prepared) drawn by `isard-metal` from the frame's graph
-//! (`isard_graphic_engine::renderer::frame::walk`) into the window's `CAMetalLayer`. What it shows so far: the basemap over the relief,
-//! the sky and the globe, the buildings raised from OpenFreeMap's tiles (`vectors`, the same as on wgpu: they feed
-//! the map through `MapTarget`), moved with the mouse (a drag pans, the wheel zooms round the cursor, a right drag
-//! turns and tilts), lit by the sun of a summer evening with its shadows (`isard_scene::shadows`), with the labels of
-//! OpenFreeMap's tiles (`labels`, placed at once each frame); the night (`--night`, N toggles it), the streets lit.
+//! (`isard_graphic_engine::renderer::frame::walk`) into the window's `CAMetalLayer`. What it shows so far: the basemap
+//! over the relief, the sky and the globe, the buildings raised from OpenFreeMap's tiles (`vectors`, the same as on
+//! wgpu: they feed the map through `MapTarget`), moved by the same controls as on wgpu and on the page
+//! (`super::controls`: a drag pans with inertia, the wheel's zoom eased round the cursor, a right drag turns and tilts,
+//! the keys ease the camera, W A S D E Q fly at street level), lit by the sun of a summer evening with its shadows
+//! (`isard_scene::shadows`), with the labels of OpenFreeMap's tiles (`labels`, placed at once each frame); the night
+//! (`--night`, N toggles it), the streets lit.
 
+use super::controls::{Controls, Gestures};
 use super::labels::Labels;
 use super::map::{Basemap, View};
 use super::network::{self, Shared, Wake};
 use super::target::{MapTarget, Picked};
 use super::vectors::{BUILDINGS, SharedStyle, VectorLayer};
 use super::{Arrived, images};
-use isard_core::view::camera::{ReliefTops, View as CameraView};
 use isard_engine::host::native::{run_tasks, set_decoder, set_network};
 use isard_engine::layer::SceneLayer;
 use isard_engine::map::{FrameHooks, Layers, Map, Slot, Step};
-use isard_engine::navigation::Ground;
-use isard_engine::probe::{CameraProbes, Probe, SIDE, Solid};
+use isard_engine::probe::{Probe, SIDE, Solid};
 use isard_engine::raster::{DrawContext, RasterOptions, RasterSource, terrain_geoid, terrain_levels};
 use isard_engine::vector_tiles::VectorTileMap;
 use isard_graphic_engine::renderer::draw::Resources;
 use isard_graphic_engine::renderer::frame::{Scene, Targets, depth_node, walk};
 use isard_graphic_engine::renderer::graph::{Layering, Listed};
 use isard_graphic_engine::renderer::picking::{self, Block, Drawn, Requests};
+use isard_map::camera::Pose;
+use isard_map::camera::View as CameraView;
+use isard_map::navigation::controls::{Finger, Key, Scroll};
+use isard_map::navigation::{Movement, Navigation, Surfaces};
 use isard_metal::draw::Renderer;
 use isard_metal::raster::HostImages;
 use isard_rhi::memory::{Gpu, Image, TargetFormat};
@@ -41,8 +46,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 use winit::application::ApplicationHandler;
-use winit::dpi::{LogicalSize, PhysicalPosition};
-use winit::event::{ElementState, MouseButton, MouseScrollDelta, StartCause, WindowEvent};
+use winit::dpi::LogicalSize;
+use winit::event::{ElementState, MouseButton, StartCause, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use winit::window::{Window, WindowId};
@@ -60,11 +65,6 @@ const CLEAR: [f64; 4] = {
 };
 /// The source tiles kept in memory for the levels cut from them (the application's, as on wgpu)
 const SOURCE_TILES: usize = 64;
-/// Degrees a right drag turns and tilts per CSS pixel
-const TURN: f64 = 0.3;
-/// Zoom levels a line of the wheel moves, and a pixel of a trackpad's scroll
-const WHEEL_LINE: f64 = 0.25;
-const WHEEL_PIXEL: f64 = 0.005;
 
 /// The map's engine on Metal: its layers the scene's (`SceneLayer`), nothing of the backend's beside a raster's tiles
 type MetalMap = Map<dyn SceneLayer, ()>;
@@ -126,7 +126,26 @@ macro_rules! relief {
     ($drawing:expr) => {
         Relief {
             terrain: &$drawing.map.terrain,
-            copy: Some((&$drawing.depth_copy, $drawing.renderer.memory(), $drawing.ratio)),
+        }
+    };
+}
+
+/// What the camera asks of what was drawn (`isard_engine::probe::CameraProbes`), borrowing only the fields it uses.
+/// `probe`: `Some(&mut drawing.probe)` in a frame or a gesture, `None` for a question outside them, which reads the
+/// depth copy alone
+macro_rules! probes {
+    ($drawing:expr, $probe:expr) => {
+        isard_engine::probe::CameraProbes {
+            depth: (&$drawing.depth_copy, $drawing.renderer.memory(), $drawing.ratio),
+            probe: $probe,
+            now: $drawing.now,
+            redraw: &*$drawing.redraw,
+            carries_ground: $drawing
+                .map
+                .layers
+                .iter()
+                .any(|(_, slot)| matches!(slot, Slot::Layer(layer) if layer.carries_ground())),
+            tiles_loading: $drawing.map.tiles_loading,
         }
     };
 }
@@ -136,11 +155,12 @@ struct Running {
     window: Arc<Window>,
     layer: Retained<CAMetalLayer>,
     drawing: Drawing,
-    /// The cursor (CSS pixels), and the button held with where it was pressed
-    cursor: (f64, f64),
-    held: Option<(MouseButton, (f64, f64))>,
-    /// The fingers on the screen (CSS pixels), by their id
-    touches: Vec<(u64, glam::DVec2)>,
+    /// The mouse, the trackpad and the keys moving the camera (as on wgpu)
+    controls: Controls,
+    /// The fingers on the screen: where each is and how far it moved since the gesture began (CSS pixels)
+    touches: Vec<Finger>,
+    /// Each finger's touch id, in `touches`' order
+    touch_ids: Vec<u64>,
     /// What is under the pointer, hovered and clicked (as on wgpu)
     picking: super::picking::Picking,
     /// The scripted moves profiled (`--profile`), as on wgpu
@@ -245,9 +265,9 @@ impl App {
             window,
             layer,
             drawing,
-            cursor: (0.0, 0.0),
-            held: None,
+            controls: Controls::default(),
             touches: Vec::new(),
+            touch_ids: Vec::new(),
             picking: super::picking::Picking::default(),
             profile: self.options.profile.map(|wait| super::profile::Profile::new(0.0, wait)),
         });
@@ -315,7 +335,15 @@ impl ApplicationHandler<Arrived> for App {
                 }
             },
             WindowEvent::Resized(_) => running.window.request_redraw(),
-            WindowEvent::CursorMoved { position, .. } => running.cursor_moved(position),
+            WindowEvent::CursorMoved { position, .. } => {
+                let ratio = running.window.scale_factor();
+                let at = (position.x / ratio, position.y / ratio);
+
+                running.picking.moved(&mut running.drawing, at);
+                if running.controls.cursor(&mut running.drawing, at) {
+                    running.window.request_redraw();
+                }
+            }
             WindowEvent::KeyboardInput {
                 event:
                     winit::event::KeyEvent {
@@ -333,100 +361,108 @@ impl ApplicationHandler<Arrived> for App {
             }
             WindowEvent::Touch(touch) => running.touched(&touch),
             WindowEvent::MouseInput { state, button, .. } => {
-                running.held = (state == ElementState::Pressed).then_some((button, running.cursor));
                 if button == MouseButton::Left {
                     running
                         .picking
                         .button(&mut running.drawing, state == ElementState::Pressed);
                 }
-            }
-            WindowEvent::MouseWheel { delta, .. } => {
-                let delta = match delta {
-                    MouseScrollDelta::LineDelta(_, lines) => f64::from(lines) * WHEEL_LINE,
-                    MouseScrollDelta::PixelDelta(pixels) => pixels.y * WHEEL_PIXEL,
-                };
-                let at = glam::DVec2::new(running.cursor.0, running.cursor.1);
-                let drawing = &mut running.drawing;
-                let relief = relief!(drawing);
-
-                drawing.map.nav.zoom_at(&relief, delta, at);
+                running.controls.button(&mut running.drawing, button, state);
                 running.window.request_redraw();
             }
+            WindowEvent::ModifiersChanged(modifiers) => running.controls.modifiers(modifiers.state()),
+            WindowEvent::MouseWheel { delta, .. } => {
+                let scale = running.window.scale_factor();
+
+                running.controls.wheel(&mut running.drawing, delta, scale);
+                running.window.request_redraw();
+            }
+            WindowEvent::PinchGesture { delta, .. } => {
+                running.controls.pinch(&mut running.drawing, delta);
+                running.window.request_redraw();
+            }
+            WindowEvent::RotationGesture { delta, .. } => {
+                Controls::rotation(&mut running.drawing, delta);
+                running.window.request_redraw();
+            }
+            WindowEvent::KeyboardInput {
+                event:
+                    winit::event::KeyEvent {
+                        physical_key: winit::keyboard::PhysicalKey::Code(code),
+                        state,
+                        ..
+                    },
+                ..
+            } => {
+                if running.controls.key(&mut running.drawing, code, state) {
+                    running.window.request_redraw();
+                }
+            }
+            WindowEvent::Focused(false) => Controls::unfocused(&mut running.drawing),
             _ => {}
         }
     }
 }
 
 impl Running {
-    /// A finger pans the map, two zoom round their middle as they part and turn it as they turn
+    /// Touches as on the page (`isard_map::navigation::controls`): a finger pans the map, kept going on release; two
+    /// tilt it moving up or down together, else zoom round their middle as they part and turn it as they turn
     fn touched(&mut self, touch: &winit::event::Touch) {
         use winit::event::TouchPhase;
 
         let ratio = self.window.scale_factor();
         let at = glam::DVec2::new(touch.location.x / ratio, touch.location.y / ratio);
-        let before = self.touches.clone();
-
-        match touch.phase {
-            TouchPhase::Started => self.touches.push((touch.id, at)),
-            TouchPhase::Moved => {
-                if let Some(finger) = self.touches.iter_mut().find(|(id, _)| *id == touch.id) {
-                    finger.1 = at;
-                }
-            }
-            TouchPhase::Ended | TouchPhase::Cancelled => self.touches.retain(|(id, _)| *id != touch.id),
-        }
-        if touch.phase != TouchPhase::Moved || before.len() != self.touches.len() {
-            return;
-        }
-
+        let now = self.drawing.clock();
         let drawing = &mut self.drawing;
-        let relief = relief!(drawing);
+        let (relief, probes) = (relief!(drawing), probes!(drawing, Some(&mut drawing.probe)));
+        let surfaces = (
+            &relief as &dyn isard_map::ground::Ground,
+            &probes as &dyn isard_map::navigation::Probes,
+        );
         let nav = &mut drawing.map.nav;
 
-        match (before.as_slice(), self.touches.as_slice()) {
-            ([(_, from)], [(_, to)]) => nav.pan(&relief, *from, *to),
-            ([(_, a0), (_, b0)], [(_, a1), (_, b1)]) => {
-                let (middle0, middle1) = ((*a0 + *b0) / 2.0, (*a1 + *b1) / 2.0);
-                let (apart0, apart1) = (*b0 - *a0, *b1 - *a1);
+        match touch.phase {
+            TouchPhase::Started => {
+                // A new gesture: told again from here, what moved by itself stops
+                self.touches.push(Finger {
+                    at,
+                    moved: glam::DVec2::ZERO,
+                });
+                self.touches.iter_mut().for_each(|f| f.moved = glam::DVec2::ZERO);
+                self.touch_ids.push(touch.id);
+                nav.grab();
+                return;
+            }
+            TouchPhase::Ended | TouchPhase::Cancelled => {
+                let lifted = self.touch_ids.iter().position(|id| *id == touch.id);
 
-                nav.pan(&relief, middle0, middle1);
-                if apart0.length() > 0.0 && apart1.length() > 0.0 {
-                    nav.zoom_at(&relief, (apart1.length() / apart0.length()).log2(), middle1);
-                    nav.rotate(-apart1.angle_to(apart0).to_degrees(), 0.0);
+                if let Some(i) = lifted {
+                    self.touch_ids.remove(i);
+                    self.touches.remove(i);
                 }
+                if lifted.is_some() && self.touches.is_empty() && nav.release(now, at) {
+                    self.window.request_redraw();
+                }
+                return;
             }
-            _ => return,
+            TouchPhase::Moved => {}
         }
-        self.window.request_redraw();
-    }
 
-    /// A drag pans the map (the left button), turns and tilts it (the right one)
-    fn cursor_moved(&mut self, position: PhysicalPosition<f64>) {
-        let ratio = self.window.scale_factor();
-        let cursor = (position.x / ratio, position.y / ratio);
-        let from = std::mem::replace(&mut self.cursor, cursor);
+        let Some(i) = self.touch_ids.iter().position(|id| *id == touch.id) else {
+            return;
+        };
+        let from = self.touches[i].at;
 
-        self.picking.moved(&mut self.drawing, cursor);
+        self.touches[i].moved += at - from;
+        match self.touches.as_slice() {
+            [_] => nav.drag(surfaces, now, from, at),
+            [a, b] => {
+                let (finger, other) = if i == 0 { (*a, *b) } else { (*b, *a) };
 
-        match self.held {
-            Some((MouseButton::Left, _)) => {
-                let drawing = &mut self.drawing;
-                let relief = relief!(drawing);
-
-                drawing.map.nav.pan(
-                    &relief,
-                    glam::DVec2::new(from.0, from.1),
-                    glam::DVec2::new(cursor.0, cursor.1),
-                );
+                nav.two_fingers(surfaces, Finger { at: from, ..finger }, at, other, 1.0);
             }
-            Some((MouseButton::Right, _)) => {
-                self.drawing
-                    .map
-                    .nav
-                    .rotate((cursor.0 - from.0) * TURN, (from.1 - cursor.1) * TURN);
-            }
-            _ => return,
+            _ => {}
         }
+        self.touches[i].at = at;
         self.window.request_redraw();
     }
 
@@ -482,7 +518,7 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Drawing {
     type Into<'a> = Output<'a>;
 
     fn take_results(&mut self) {
-        self.now = self.started.elapsed().as_secs_f64() * 1000.0;
+        self.now = self.clock();
 
         let mut buildings = self.buildings.take();
 
@@ -506,12 +542,23 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Drawing {
     }
 
     fn apply_changes(&mut self) {
-        self.follow_camera(self.now);
+        // The flight under way at the frame's time: a frame asked for while it goes on
+        if self.map.nav.advance_flight(self.now) {
+            (self.redraw)();
+        }
+        // The user's controls that go on by themselves: the wheel's eased zoom, the inertia, the street-level flight
+        let now = self.now;
+
+        if self.navigate(|nav, surfaces| nav.step_controls(surfaces, now)) {
+            (self.redraw)();
+        }
+        self.follow_camera();
+        self.map.nav.update_views();
         self.map.frame += 1;
     }
 
     fn stream(&mut self) -> Option<f64> {
-        let view = self.map.nav.camera.view();
+        let view = self.map.nav.view.clone();
         let moving = self.map.nav.moving(self.now);
 
         self.map.stream_vector_tiles(&view, moving, self.now)
@@ -539,6 +586,91 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Drawing {
         self.renderer.memory().release();
         // After the draw, the vector tiles' tasks started
         self.map.dispatch_vector_tile_tasks();
+    }
+}
+
+impl Drawing {
+    /// The map's clock: ms since it opened (a frame's `now`, a gesture's time)
+    fn clock(&self) -> f64 {
+        self.started.elapsed().as_secs_f64() * 1000.0
+    }
+
+    /// Runs `f` on the camera's navigation with the map's surfaces (the relief, what was drawn)
+    fn navigate<R>(&mut self, f: impl FnOnce(&mut Navigation, Surfaces) -> R) -> R {
+        let (relief, probes) = (relief!(self), probes!(self, Some(&mut self.probe)));
+
+        f(&mut self.map.nav, (&relief, &probes))
+    }
+}
+
+/// The controls on Metal: the navigation's calls the engine makes on wgpu (`isard_wgpu::Engine`), with this map's
+/// surfaces and its clock
+impl Gestures for Drawing {
+    fn grab(&mut self) {
+        self.map.nav.grab();
+    }
+
+    fn drag(&mut self, x0: f64, y0: f64, x1: f64, y1: f64) {
+        let now = self.clock();
+
+        self.navigate(|nav, surfaces| nav.drag(surfaces, now, glam::DVec2::new(x0, y0), glam::DVec2::new(x1, y1)));
+    }
+
+    fn release(&mut self, x: f64, y: f64) -> bool {
+        let going = self.map.nav.release(self.clock(), glam::DVec2::new(x, y));
+
+        if going {
+            (self.redraw)();
+        }
+        going
+    }
+
+    fn wheel(&mut self, scroll: Scroll, x: f64, y: f64, speed: f64) {
+        self.navigate(|nav, surfaces| nav.wheel(surfaces, scroll, glam::DVec2::new(x, y), speed));
+        (self.redraw)();
+    }
+
+    fn turn(&mut self, dx: f64, dy: f64, speed: f64) {
+        self.navigate(|nav, surfaces| nav.turn(surfaces, glam::DVec2::new(dx, dy), speed));
+    }
+
+    fn zoom_at(&mut self, delta: f64, x: f64, y: f64) {
+        self.navigate(|nav, surfaces| nav.zoom_at(surfaces, delta, glam::DVec2::new(x, y)));
+    }
+
+    fn rotate(&mut self, bearing: f64, pitch: f64) {
+        self.map.nav.rotate(bearing, pitch);
+    }
+
+    fn set_pivot(&mut self, x: f64, y: f64) -> bool {
+        self.navigate(|nav, surfaces| nav.set_pivot(surfaces, x, y))
+    }
+
+    fn clear_pivot(&mut self) {
+        self.map.nav.clear_pivot();
+    }
+
+    fn key(&mut self, name: &str, shift: bool, reduced: bool) -> bool {
+        let Some(key) = Key::named(name) else {
+            return false;
+        };
+        let now = self.clock();
+
+        self.navigate(|nav, surfaces| nav.key(surfaces, key, (shift, reduced), now));
+        (self.redraw)();
+        true
+    }
+
+    fn fly_key(&mut self, code: &str, down: bool, shift: bool, speed: f64) -> bool {
+        if !self.map.nav.fly_key(code, down, shift, speed) {
+            return false;
+        }
+        (self.redraw)();
+        true
+    }
+
+    fn stop_flying(&mut self) {
+        self.map.nav.stop_flying();
     }
 }
 
@@ -664,7 +796,7 @@ impl Drawing {
         let (now, size, ratio, waiting) = (self.now, self.size, self.ratio, self.waiting);
         let map = &mut self.map;
         let moving = map.nav.moving(now);
-        let view = map.nav.camera.view();
+        let view = map.nav.view.clone();
 
         // The vector tiles left past the frame's upload step (`FrameSource::upload_next`)
         let tiles_waiting = map.vector_tiles_waiting();
@@ -786,12 +918,12 @@ fn screenshot(options: &Options, path: &str, ratio: f64) -> Result<(), String> {
         let camera = drawing.map.nav.camera.clone();
 
         for k in 0..FLIGHT_FRAMES {
-            let lon = isard_core::view::camera::lon_lat(camera.center).x
+            let lon = isard_geodesy::crs::lon_lat(camera.center).x
                 + FLIGHT_DEGREES * (f64::from(k) / f64::from(FLIGHT_FRAMES)).sin();
 
             drawing.map.nav.camera.set_view(
                 lon,
-                isard_core::view::camera::lon_lat(camera.center).y,
+                isard_geodesy::crs::lon_lat(camera.center).y,
                 camera.zoom,
                 camera.pitch,
                 camera.bearing,
@@ -945,23 +1077,23 @@ impl Drawing {
         map.tiles_loading = loading;
     }
 
-    /// The camera before the frame: the probe drawn after the last frame read back (Metal's memory waits for it), a
-    /// frame asked for while it changes the camera's answers; its center down to the relief, its eye kept clear of the
-    /// relief and the buildings (`follow_relief`), the probes asked for what it measures
-    fn follow_camera(&mut self, now: f64) {
-        let mut probes = CameraProbes {
-            probe: &mut self.probe,
-            now,
-            redraw: &*self.redraw,
-            carries_ground: self
-                .map
-                .layers
-                .iter()
-                .any(|(_, slot)| matches!(slot, Slot::Layer(layer) if layer.carries_ground())),
-            tiles_loading: self.map.tiles_loading,
+    /// The camera before the frame (`Navigation::follow`): the application's pitch and zoom given back, the relief's
+    /// tops made again as finer relief comes in, its center down to the relief, its eye kept clear of the relief and
+    /// the buildings, the probes asked for what it measures
+    fn follow_camera(&mut self) {
+        let terrain = &self.map.terrain;
+        let tops = || {
+            terrain
+                .as_ref()
+                .map(|(source, exaggeration)| source.tops(*exaggeration))
+                .unwrap_or_default()
         };
+        let relief = terrain
+            .as_ref()
+            .map(|(source, _)| (source.generation(), &tops as &dyn Fn() -> _));
+        let (ground, mut probes) = (relief!(self), probes!(self, Some(&mut self.probe)));
 
-        follow_relief(&mut self.map, &mut probes);
+        self.map.nav.follow(&ground, &mut probes, relief);
     }
 
     /// The picking passes asked for since the last frame, drawn after this one from its `steps` and `view`
@@ -977,7 +1109,10 @@ impl Drawing {
                 .inspect_err(|e| isard_engine::host::warn(&format!("isard-native: the picking pass: {e}")))
                 .ok()
                 .flatten();
-            let ground = self.map.nav.ground_mercator(&relief!(self), at.0, at.1);
+            let ground = self
+                .map
+                .nav
+                .ground_mercator((&relief!(self), &probes!(self, None)), at.0, at.1);
 
             self.picks.put_back(id, Pick::Drawn { drawn, ground });
         }
@@ -1031,10 +1166,7 @@ impl Drawing {
     /// The next probe asked for (`Probe::next`), drawn after the frame of `view` from its `steps`: what of the solid
     /// scene it measures seen from it, into its target, a block round its middle read back (`Look::block`)
     fn run_probe(&mut self, (steps, view): (&[Step], &CameraView), now: f64) -> Result<(), String> {
-        let relief = Relief {
-            terrain: &self.map.terrain,
-            copy: None,
-        };
+        let relief = relief!(self);
         let center = self.map.nav.camera.center;
         let Some(look) = self
             .probe
@@ -1098,54 +1230,16 @@ impl Drawing {
     }
 }
 
-/// The camera's center down to the relief under it, the relief's tops made again as finer relief comes in (what the
-/// tiles' selection lifts them to)
-fn follow_relief(map: &mut MetalMap, probes: &mut CameraProbes<'_>) {
-    if let Some((terrain, exaggeration)) = &map.terrain
-        && terrain.generation() != map.nav.relief_followed
-    {
-        map.nav.relief_tops = ReliefTops::new(terrain.tops(*exaggeration));
-        map.nav.relief_followed = terrain.generation();
-    }
-
-    let relief = Relief {
-        terrain: &map.terrain,
-        copy: None,
-    };
-
-    map.nav.follow_relief(&relief, probes, map.terrain.is_some());
-    map.nav.keep_eye_clear(&relief, probes, map.terrain.is_some());
-}
-
-/// What the camera asks of the map about what it drew (`navigation::Ground`): the relief's tiles kept on the CPU, the
-/// last copy of the camera's depth (with the GPU's memory it is read back from, and the device pixels per CSS pixel)
+/// The relief's altitude the camera asks of the map (`isard_map::ground::Ground`), from its tiles kept on the CPU
 struct Relief<'a> {
     terrain: &'a Option<(RasterSource<()>, f32)>,
-    copy: Option<(
-        &'a RefCell<Option<DepthCopy>>,
-        &'a isard_rhi::metal::memory::Memory,
-        f64,
-    )>,
 }
 
-impl Ground for Relief<'_> {
+impl isard_map::ground::Ground for Relief<'_> {
     fn relief_at(&self, m: glam::DVec2) -> Option<f64> {
         let (source, exaggeration) = self.terrain.as_ref()?;
 
         source.altitude(m).map(|h| h * f64::from(*exaggeration))
-    }
-
-    fn depth_at(&self, x: f64, y: f64) -> Option<(f64, CameraView)> {
-        let (copy, gpu, ratio) = self.copy?;
-        let mut copy = copy.borrow_mut();
-        let copy = copy.as_mut()?;
-
-        // The copies read back since the last frame first (the frame that stopped the camera)
-        copy.poll(gpu);
-
-        let (depth, view) = copy.depth_at((x * ratio, y * ratio))?;
-
-        Some((depth, view.clone()))
     }
 }
 
@@ -1346,10 +1440,10 @@ impl MapTarget for Drawing {
         &mut self.map
     }
 
-    fn camera_as_moved(&self) -> isard_core::view::camera::Camera {
+    fn camera_as_moved(&self) -> isard_map::camera::Camera {
         let mut camera = self.map.nav.camera.clone();
 
-        if let Some((pitch, zoom)) = self.map.nav.held {
+        if let Some((pitch, zoom)) = self.map.nav.held() {
             (camera.pitch, camera.zoom) = (pitch, zoom);
         }
 
@@ -1403,17 +1497,15 @@ impl MapTarget for Drawing {
         Box::new(self.map.bounds())
     }
 
-    fn set_camera(&mut self, lon: f64, lat: f64, zoom: f64, pitch: f64, bearing: f64) {
-        let nav = &mut self.map.nav;
-
-        nav.held = None;
-        nav.camera.first_person = None;
-        nav.camera.set_view(lon, lat, zoom, pitch, bearing);
-        nav.control = isard_engine::navigation::Control::App;
+    fn move_to(&mut self, pose: Pose, movement: Movement) {
+        self.map.nav.move_to(pose, movement, self.now);
+        (self.redraw)();
     }
 
     fn ground_mercator(&self, x: f64, y: f64) -> Option<glam::DVec2> {
-        self.map.nav.ground_mercator(&relief!(self), x, y)
+        self.map
+            .nav
+            .ground_mercator((&relief!(self), &probes!(self, None)), x, y)
     }
 
     // The frame's whole GPU time, from its commands' own times (no part apart, unlike wgpu's timestamps)
@@ -1460,5 +1552,165 @@ impl MapTarget for Drawing {
         let drawn = drawn.as_ref().map(|drawn| (drawn, pixels.as_slice()));
 
         Picked::Answered(self.map.picked(drawn, *ground, None))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use isard_graphic_engine::renderer::frame::FrameSource;
+    use std::time::Duration;
+    use winit::event::MouseScrollDelta;
+    use winit::keyboard::KeyCode;
+
+    /// The map on Metal with nothing on it: no layer, no network, the camera alone
+    fn bare(renderer: Renderer) -> Drawing {
+        let gpu = renderer.memory();
+        let grid = Rc::new(Grid::new(gpu));
+        let map = MetalMap {
+            ground: isard_scene::ground::Ground::new(grid.clone()),
+            ..MetalMap::default()
+        };
+        let backdrop = Backdrop::new(gpu, grid);
+        let shadows = Shadows::new(gpu, sun(false));
+
+        Drawing {
+            renderer,
+            map,
+            backdrop,
+            targets: Targets::default(),
+            redraw: Rc::new(|| {}),
+            started: Instant::now(),
+            buildings: None,
+            shadows,
+            night: false,
+            labels: None,
+            placement: isard_engine::symbols::Placement::default(),
+            depth_copy: RefCell::default(),
+            ratio: 1.0,
+            size: (1, 1),
+            now: 0.0,
+            waiting: false,
+            wake_at: None,
+            probe: None,
+            probe_target: None,
+            picks: Requests::default(),
+            unpicked: Vec::new(),
+        }
+    }
+
+    /// The frames' steps on both maps (the flight, the controls' motions) until neither moves any more
+    fn settle(engine: &mut isard_wgpu::Engine, drawing: &mut Drawing) {
+        for _ in 0..200 {
+            FrameSource::apply_changes(engine);
+            drawing.now = drawing.clock();
+            FrameSource::apply_changes(drawing);
+            if !engine.flying() && !drawing.map.nav.flying() && !drawing.map.nav.controls_going() {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        panic!(
+            "still moving: wgpu flying {}, Metal flying {}, Metal controls {}",
+            engine.flying(),
+            drawing.map.nav.flying(),
+            drawing.map.nav.controls_going()
+        );
+    }
+
+    fn same_camera(engine: &isard_wgpu::Engine, drawing: &Drawing, step: &str) {
+        let (wgpu, metal) = (engine.camera_as_moved(), &drawing.map.nav.camera);
+        let pairs = [
+            (wgpu.center.x, metal.center.x, "x"),
+            (wgpu.center.y, metal.center.y, "y"),
+            (wgpu.zoom, metal.zoom, "zoom"),
+            (wgpu.pitch, metal.pitch, "pitch"),
+            (wgpu.bearing, metal.bearing, "bearing"),
+        ];
+
+        for (a, b, what) in pairs {
+            assert!(
+                (a - b).abs() <= 1e-9 * b.abs().max(1.0),
+                "{step}, {what}: wgpu {a}, Metal {b}"
+            );
+        }
+    }
+
+    /// The same events through the same controls (`super::controls`) move the camera on Metal as on wgpu: a drag, a
+    /// right drag turning round what it grabbed, a key's eased move, a wheel's eased notch, a trackpad's scroll
+    #[test]
+    fn the_controls_move_the_camera_as_on_wgpu() {
+        let mut engine = match isard_wgpu::Engine::headless(800, 600, false, Rc::new(|| {})) {
+            Ok(engine) => engine,
+            Err(error) => return eprintln!("no wgpu adapter ({error}): skipped"),
+        };
+        let Some(renderer) = Renderer::new() else {
+            return eprintln!("no Metal device: skipped");
+        };
+        let mut drawing = bare(renderer);
+
+        engine.move_to(
+            Pose {
+                lon: 2.35,
+                lat: 48.85,
+                zoom: 14.0,
+                pitch: 40.0,
+                bearing: 10.0,
+            },
+            Movement::Jump,
+        );
+        drawing.map.nav.camera = engine.camera_as_moved();
+
+        let start = engine.camera_as_moved();
+
+        let (mut on_wgpu, mut on_metal) = (Controls::default(), Controls::default());
+
+        macro_rules! both {
+            ($controls:ident . $method:ident ($($arg:expr),*)) => {{
+                on_wgpu.$method(&mut engine, $($arg),*);
+                on_metal.$method(&mut drawing, $($arg),*);
+            }};
+        }
+
+        // A drag, held still before its release (no fling: the inertia's speed is the clock's)
+        both!(controls.cursor((400.0, 300.0)));
+        both!(controls.button(MouseButton::Left, ElementState::Pressed));
+        both!(controls.cursor((450.0, 320.0)));
+        both!(controls.cursor((500.0, 340.0)));
+        std::thread::sleep(Duration::from_millis(60));
+        both!(controls.button(MouseButton::Left, ElementState::Released));
+        // A right drag turns and tilts
+        both!(controls.button(MouseButton::Right, ElementState::Pressed));
+        both!(controls.cursor((530.0, 330.0)));
+        both!(controls.button(MouseButton::Right, ElementState::Released));
+        settle(&mut engine, &mut drawing);
+        same_camera(&engine, &drawing, "drags");
+        let moved = &drawing.map.nav.camera;
+
+        assert!(
+            moved.center.distance(start.center) > 1e-6 && (moved.bearing - start.bearing).abs() > 1.0,
+            "the drags moved and turned the camera"
+        );
+
+        both!(controls.key(KeyCode::ArrowLeft, ElementState::Pressed));
+        both!(controls.key(KeyCode::ArrowLeft, ElementState::Released));
+        settle(&mut engine, &mut drawing);
+        same_camera(&engine, &drawing, "key");
+
+        let zoom = drawing.map.nav.camera.zoom;
+
+        both!(controls.wheel(MouseScrollDelta::LineDelta(0.0, 1.0), 2.0));
+        settle(&mut engine, &mut drawing);
+        let notch = Scroll::Notches(1.0).pixels() * isard_map::navigation::controls::WHEEL_RATE;
+
+        assert!(
+            (drawing.map.nav.camera.zoom - zoom - notch).abs() < 1e-6,
+            "a notch zooms about a third of a level"
+        );
+        same_camera(&engine, &drawing, "wheel");
+
+        both!(controls.wheel(MouseScrollDelta::PixelDelta((0.0, -12.0).into()), 2.0));
+        settle(&mut engine, &mut drawing);
+        same_camera(&engine, &drawing, "trackpad");
     }
 }

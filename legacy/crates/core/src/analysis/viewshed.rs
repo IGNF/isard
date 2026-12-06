@@ -2,9 +2,10 @@
 //! way only, and the look of the result), where an observer's eye stands in the local frame, the planes of its cube of
 //! depths, and the segments of its cone's outline drawn in 3D. The engines draw the cube and compare with it
 
-use crate::view::camera::{View, mercator};
-use crate::view::tiles::TileId;
 use glam::{DVec2, DVec3};
+use isard_geodesy::crs::mercator;
+use isard_map::camera::View;
+use isard_map::camera::tiles::TileId;
 
 /// Observers at most
 pub const OBSERVERS: usize = 16;

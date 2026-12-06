@@ -3,16 +3,19 @@
 //! `PROBE_MS` at most. What stands at a position (`surface_at`: a roof, a mesh, the bare ground) and the relief as drawn
 //! there (`relief_drawn`, where an observer stands) are measured looking straight down at it; whether a point sees
 //! another (`measure_sight`), looking from the one at the other (`isard_core::analysis::sight`); the camera's own
-//! questions (`navigation::Probes`: the floor of the meshes under its center without relief, the first surface on its
+//! questions (`isard_map::navigation::Probes`: the floor of the meshes under its center without relief, the first surface on its
 //! arm, the highest round its eye) so too. The backend draws what `Probe::next` asks for (the solid scene's depth,
 //! `Solid` saying which, into a target of `SIDE` pixels) and hands its read back (`Probe::sent`); everything else is
 //! here, the same for every backend.
 
-use crate::navigation::{Arm, EyeTop, Ground};
 use glam::{DVec2, DVec3, DVec4};
-use isard_core::view::camera::{self, Camera, View};
 use isard_core::view::cube::{DOWN, face_view};
+use isard_map::camera::{Camera, View};
+use isard_map::ground::Ground;
+use isard_map::navigation::{Arm, EyeTop};
 use isard_rhi::memory::{Gpu, Read};
+use isard_scene::depth_copy::DepthCopy;
+use std::cell::RefCell;
 use std::collections::HashMap;
 
 /// A probe looks down from this high over the ground (metres)
@@ -344,7 +347,7 @@ impl Probe {
 
         let ask = self.asked.remove(0);
         let (look, line) = match ask {
-            Ask::Floor => (looking_down(camera::lon_lat(center), view, ground), None),
+            Ask::Floor => (looking_down(isard_geodesy::crs::lon_lat(center), view, ground), None),
             Ask::At([lon, lat]) | Ask::Relief([lon, lat]) => (
                 looking_down(DVec2::new(f64::from_bits(lon), f64::from_bits(lat)), view, ground),
                 None,
@@ -422,7 +425,7 @@ impl Probe {
         }
 
         let key = [lon.to_bits(), lat.to_bits()];
-        let relief = ground.relief_at(camera::mercator(lon, lat)).unwrap_or(0.0);
+        let relief = ground.relief_at(isard_geodesy::crs::mercator(lon, lat)).unwrap_or(0.0);
         let known = self.tops.get(&key).copied();
         let due = known.is_none_or(|(when, _)| now - when >= PROBE_MS);
 
@@ -486,7 +489,7 @@ impl Probe {
     /// relief), and with relief (`terrain`) whether it is there under both; the probes asked for those due
     fn sight_ends_measured(&mut self, ends: [f64; 6], (ground, terrain): (&dyn Ground, bool), now: f64) -> bool {
         let points = [[ends[0], ends[1]], [ends[3], ends[4]]];
-        let reliefs = points.map(|[lon, lat]| ground.relief_at(camera::mercator(lon, lat)));
+        let reliefs = points.map(|[lon, lat]| ground.relief_at(isard_geodesy::crs::mercator(lon, lat)));
         let measured = points.iter().zip(reliefs).all(|(&[lon, lat], relief)| {
             let end = [lon.to_bits(), lat.to_bits()];
             let known = self.tops.get(&end).copied();
@@ -517,7 +520,7 @@ impl Probe {
         (ground, terrain): (&dyn Ground, bool),
         now: f64,
     ) -> (f64, bool) {
-        let relief = ground.relief_at(camera::mercator(lon, lat));
+        let relief = ground.relief_at(isard_geodesy::crs::mercator(lon, lat));
 
         if !terrain || !lon.is_finite() || !lat.is_finite() {
             return (relief.unwrap_or(0.0), false);
@@ -562,7 +565,9 @@ impl Probe {
 
 /// The view looking straight down at `at` (degrees) from `ABOVE` over the relief there, in the camera's `view`
 fn looking_down(at: DVec2, view: &View, ground: &dyn Ground) -> View {
-    let relief = ground.relief_at(camera::mercator(at.x, at.y)).unwrap_or(0.0);
+    let relief = ground
+        .relief_at(isard_geodesy::crs::mercator(at.x, at.y))
+        .unwrap_or(0.0);
     let per_metre = view.pixels_per_metre(at.y);
     let top = view.geodetic(DVec3::new(at.x, at.y, relief + ABOVE));
 
@@ -572,7 +577,9 @@ fn looking_down(at: DVec2, view: &View, ground: &dyn Ground) -> View {
 /// The view looking straight down at `at` (degrees) from `ABOVE`, narrowed so that the block read covers `reach`
 /// metres each side of it at the ground
 fn looking_down_within(at: DVec2, reach: f64, view: &View, ground: &dyn Ground) -> View {
-    let relief = ground.relief_at(camera::mercator(at.x, at.y)).unwrap_or(0.0);
+    let relief = ground
+        .relief_at(isard_geodesy::crs::mercator(at.x, at.y))
+        .unwrap_or(0.0);
     let per_metre = view.pixels_per_metre(at.y);
     let top = view.geodetic(DVec3::new(at.x, at.y, relief + ABOVE));
     // The face's half width at the ground: the block's `AROUND` pixels and a half cover `reach`
@@ -594,7 +601,7 @@ fn sight_line(
     (tops, ground): (Option<&Tops>, &dyn Ground),
 ) -> ((DVec3, DVec3), [f64; 2]) {
     let altitude = |lon: f64, lat: f64, height: f64| {
-        let relief = ground.relief_at(camera::mercator(lon, lat));
+        let relief = ground.relief_at(isard_geodesy::crs::mercator(lon, lat));
 
         drawn_top(tops, [lon, lat], relief).or(relief).unwrap_or(0.0) + height
     };
@@ -609,12 +616,16 @@ fn sight_line(
     )
 }
 
-/// What the camera asks the map to measure by drawing (`navigation::Probes`): the probes, the time (ms), what asks
-/// for a frame (a new probe drawn after it), whether a layer carries its own ground (3D Tiles: the floor under the
-/// center measured), whether tiles still load (a floor measured meanwhile is measured again once all are there)
+/// What the camera asks the map about what it drew (`isard_map::navigation::Probes`): the last copy of the scene's
+/// depth, the probes, the time (ms), what asks for a frame (a new probe drawn after it), whether a layer carries its
+/// own ground (3D Tiles: the floor under the center measured), whether tiles still load (a floor measured meanwhile is
+/// measured again once all are there)
 pub struct CameraProbes<'a> {
-    /// The probes, made on first use
-    pub probe: &'a mut Option<Probe>,
+    /// The last copy of the scene's depth, the GPU memory it is read back from, the device pixels per CSS pixel
+    pub depth: (&'a RefCell<Option<DepthCopy>>, &'a dyn Gpu, f64),
+    /// The probes, made on first use; None for a question asked outside a frame (what is under a point), which reads
+    /// the depth copy alone
+    pub probe: Option<&'a mut Option<Probe>>,
     /// The time (ms)
     pub now: f64,
     /// Asks for a frame
@@ -625,7 +636,22 @@ pub struct CameraProbes<'a> {
     pub tiles_loading: bool,
 }
 
-impl crate::navigation::Probes for CameraProbes<'_> {
+impl isard_map::navigation::Probes for CameraProbes<'_> {
+    /// The depth the last copy holds under a screen point (CSS pixels), the copies read back since the last frame
+    /// read first (the frame that stopped the camera)
+    fn depth_at(&self, x: f64, y: f64) -> Option<(f64, View)> {
+        let (copy, gpu, ratio) = self.depth;
+
+        if let Some(copy) = copy.borrow_mut().as_mut() {
+            copy.poll(gpu);
+        }
+
+        let copy = copy.borrow();
+        let (depth, view) = copy.as_ref()?.depth_at((x * ratio, y * ratio))?;
+
+        Some((depth, view.clone()))
+    }
+
     /// Without relief, the altitude of the meshes' floor under the camera's center (the street between their
     /// roofs), the ground the camera settles on: asked again when the center moved, while none was found, and while
     /// tiles load (once more after: the finest tiles under it, not whichever came first), every `PROBE_MS` at most
@@ -637,7 +663,7 @@ impl crate::navigation::Probes for CameraProbes<'_> {
         }
 
         let (now, loading) = (self.now, self.tiles_loading);
-        let probe = self.probe.get_or_insert_with(Probe::default);
+        let probe = self.probe_mut()?;
         // Again once the center moved, while nothing was found, or after an answer measured while tiles loaded: at
         // once when they are all there (the frame the backend asked for)
         let due = probe.floor.is_none_or(|(at, when, was_loading)| {
@@ -660,30 +686,30 @@ impl crate::navigation::Probes for CameraProbes<'_> {
     /// anyway (tiles arriving): a still map rests
     fn arm(&mut self, ends: [f64; 6]) -> Option<Arm> {
         let key = ends.map(f64::to_bits);
-        let asked = self.probe_mut().arm_asked;
+        let asked = self.probe_mut()?.arm_asked;
 
         if self.measure(Ask::Arm(key), asked.map(|(was, when)| (was == key, when))) {
             let now = self.now;
 
-            self.probe_mut().arm_asked = Some((key, now));
+            self.probe_mut()?.arm_asked = Some((key, now));
         }
 
-        self.probe_mut().arm
+        self.probe_mut()?.arm
     }
 
     /// The highest layer's surface within `reach` metres of the camera's eye at `at` (degrees), as last measured,
     /// maybe a frame or two before, asked for as `arm`; None before a first answer
     fn top_round_eye(&mut self, at: DVec2, reach: f64) -> Option<EyeTop> {
         let key = [at.x.to_bits(), at.y.to_bits(), reach.to_bits()];
-        let asked = self.probe_mut().eye_asked;
+        let asked = self.probe_mut()?.eye_asked;
 
         if self.measure(Ask::Eye(key), asked.map(|(was, when)| (was == key, when))) {
             let now = self.now;
 
-            self.probe_mut().eye_asked = Some((key, now));
+            self.probe_mut()?.eye_asked = Some((key, now));
         }
 
-        self.probe_mut().eye_top
+        self.probe_mut()?.eye_top
     }
 }
 
@@ -693,7 +719,9 @@ impl CameraProbes<'_> {
     /// was asked for
     fn measure(&mut self, ask: Ask, last: Option<(bool, f64)>) -> bool {
         let now = self.now;
-        let probe = self.probe_mut();
+        let Some(probe) = self.probe_mut() else {
+            return false;
+        };
         let new = last.is_none_or(|(same, _)| !same);
         let again = last.is_some_and(|(_, when)| now - when >= ARM_MS) && probe.pending.is_none();
 
@@ -707,16 +735,16 @@ impl CameraProbes<'_> {
         true
     }
 
-    /// The probes, made on first use
-    fn probe_mut(&mut self) -> &mut Probe {
-        self.probe.get_or_insert_with(Probe::default)
+    /// The probes, made on first use; None outside a frame
+    fn probe_mut(&mut self) -> Option<&mut Probe> {
+        Some(self.probe.as_deref_mut()?.get_or_insert_with(Probe::default))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::{Ask, BLOCK, Look, Pending, Probe, SIDE};
-    use isard_core::view::camera::Camera;
+    use isard_map::camera::Camera;
 
     /// A probe's block answered with `depths` (rows from the top) for `ask`, looking down over Paris
     fn answered(probe: &mut Probe, ask: Ask, depths: &[Option<f64>]) -> bool {
@@ -736,13 +764,9 @@ mod tests {
     /// Flat ground, no copy of the depth
     struct Flat;
 
-    impl crate::navigation::Ground for Flat {
+    impl isard_map::ground::Ground for Flat {
         fn relief_at(&self, _: glam::DVec2) -> Option<f64> {
             Some(0.0)
-        }
-
-        fn depth_at(&self, _: f64, _: f64) -> Option<(f64, isard_core::view::camera::View)> {
-            None
         }
     }
 

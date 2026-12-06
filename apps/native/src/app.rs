@@ -267,7 +267,7 @@ impl App {
 
         run_tasks();
 
-        let mut again = running.controls.step(&mut running.engine, now);
+        let mut again = false;
 
         if let Some(profile) = &mut running.profile {
             if profile.step(&mut running.engine, now, size) {
@@ -360,7 +360,6 @@ impl ApplicationHandler<Arrived> for App {
         };
         let scale = window.scale_factor();
         let ratio = self.options.pixel_ratio.unwrap_or(scale);
-        let now = running.now();
         let engine = &mut running.engine;
         let moved = match event {
             WindowEvent::CloseRequested
@@ -388,13 +387,13 @@ impl ApplicationHandler<Arrived> for App {
                 let at = (position.x / ratio, position.y / ratio);
 
                 running.picking.moved(engine, at);
-                running.controls.cursor(engine, at, now)
+                running.controls.cursor(engine, at)
             }
             WindowEvent::MouseInput { state, button, .. } => {
                 if button == winit::event::MouseButton::Left {
                     running.picking.button(engine, state == ElementState::Pressed);
                 }
-                running.controls.button(engine, button, state, now);
+                running.controls.button(engine, button, state);
                 true
             }
             WindowEvent::MouseWheel { delta, .. } => {
@@ -406,26 +405,31 @@ impl ApplicationHandler<Arrived> for App {
                 true
             }
             WindowEvent::RotationGesture { delta, .. } => {
-                running.controls.rotation(engine, delta);
+                Controls::rotation(engine, delta);
                 true
             }
             WindowEvent::KeyboardInput {
                 event:
                     KeyEvent {
                         physical_key: PhysicalKey::Code(code),
-                        state: ElementState::Pressed,
+                        state,
+                        repeat,
                         ..
                     },
                 ..
             } => {
                 if code == KeyCode::KeyN {
-                    running.map.toggle_night(engine);
-                    true
+                    if state == ElementState::Pressed && !repeat {
+                        running.map.toggle_night(engine);
+                    }
+                    state == ElementState::Pressed
                 } else {
-                    let camera = engine.camera_as_moved();
-
-                    running.controls.key(engine, code, (camera.width, camera.height))
+                    running.controls.key(engine, code, state)
                 }
+            }
+            WindowEvent::Focused(false) => {
+                Controls::unfocused(engine);
+                false
             }
             _ => false,
         };

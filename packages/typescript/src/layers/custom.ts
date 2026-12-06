@@ -64,8 +64,8 @@ export interface CanvasFrame {
  * - `renderCanvas`: with a context of the page's own, a WebGL2 library (three.js's `WebGLRenderer`, GLSL shaders), into
  *   a canvas the map copies at the layer's place.
  *
- * `render` is taken when given, else `renderCanvas`. The map is busy drawing meanwhile: both read the frame, not the
- * map (`getCamera` excepted); they may call `requestRender` for an animation.
+ * `render` is taken when given, else `renderCanvas`. The map is busy drawing meanwhile: both read the frame (its
+ * `camera`, its matrices), not the map; they may call `requestRender` for an animation.
  */
 export interface CustomLayerInterface {
   /** A name for the application (the map numbers its layers) */
@@ -110,7 +110,6 @@ export class CustomLayer extends Layer {
   private lost = false;
   private canvas = false;
   private readonly matrix: CustomMatrix;
-  private readonly camera: () => Camera;
 
   /** @internal */
   constructor(
@@ -119,11 +118,9 @@ export class CustomLayer extends Layer {
     readonly implementation: CustomLayerInterface,
     private readonly owner: GeoMap,
     matrix: CustomMatrix,
-    camera: () => Camera,
   ) {
     super(map);
     this.matrix = matrix;
-    this.camera = camera;
   }
 
   /** @internal */
@@ -185,14 +182,10 @@ export class CustomLayer extends Layer {
   /** Called by the engine before the frame's pass for the page's canvas; the page's errors are reported, nothing
    * drawn */
   private readonly drawCanvas = (target: CanvasTarget): HTMLCanvasElement | OffscreenCanvas | undefined => {
-    const camera = this.camera;
-
     try {
       return this.implementation.renderCanvas?.({
         matrixAt: (lonLat, altitude = 0) => webglDepth(this.matrixAt(lonLat, altitude)),
-        get camera() {
-          return camera();
-        },
+        camera: target.camera,
         width: target.width,
         height: target.height,
       });
@@ -206,14 +199,10 @@ export class CustomLayer extends Layer {
   /** Called by the engine before the frame's pass with the layer's targets; the page's errors are reported, the frame
    * goes on */
   private readonly draw = (target: CustomTarget): void => {
-    const camera = this.camera;
-
     try {
       this.implementation.render?.(target.device, {
         matrixAt: (lonLat, altitude = 0) => this.matrixAt(lonLat, altitude),
-        get camera() {
-          return camera();
-        },
+        camera: target.camera,
         color: target.color,
         format: target.format,
         depth: target.depth,

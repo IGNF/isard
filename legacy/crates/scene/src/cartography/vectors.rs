@@ -379,7 +379,7 @@ impl VectorLayer {
     fn prepare_relief_fills(&mut self, frame: &Frame) {
         let camera = frame.camera;
         let ((xh, xl), (yh, yl)) = (anchor::split(camera.center.x), anchor::split(camera.center.y));
-        let (eye, altitude) = isard_core::view::camera::Camera::stand(frame.view, frame.view.eye);
+        let (eye, altitude) = isard_map::camera::Camera::stand(frame.view, frame.view.eye);
 
         self.eye_tiles.clear();
         let eye_tiles: Vec<u32> = self

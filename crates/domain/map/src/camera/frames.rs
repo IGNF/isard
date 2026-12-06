@@ -1,70 +1,11 @@
 //! Where a point is, in each frame of reference of the camera: Mercator and the body's unit vectors, then a `View`'s
 //! local frame (pixels around the center), ECEF and east-north-up frames placed in it, and what the horizon hides.
 
-use super::{Globe, MAX_LAT, PlaneFrame};
+use super::{Globe, PlaneFrame};
 use glam::{DMat3, DMat4, DVec2, DVec3};
 use isard_geodesy::body::{self as geodesy, Body};
+use isard_geodesy::crs::{mercator, unit};
 use std::f64::consts::PI;
-
-/// Longitude and latitude (degrees) to Mercator coordinates in [0, 1], y towards the south
-#[must_use]
-pub fn mercator(lon: f64, lat: f64) -> DVec2 {
-    let lat = lat.clamp(-MAX_LAT, MAX_LAT).to_radians();
-
-    DVec2::new(
-        (lon + 180.0) / 360.0,
-        0.5 - (PI / 4.0 + lat / 2.0).tan().ln() / (2.0 * PI),
-    )
-}
-
-/// Mercator coordinates in [0, 1] to longitude and latitude (degrees)
-#[must_use]
-pub fn lon_lat(m: DVec2) -> DVec2 {
-    let lat = (PI * (1.0 - 2.0 * m.y)).sinh().atan().to_degrees();
-
-    DVec2::new(m.x * 360.0 - 180.0, lat)
-}
-
-/// Unit vector from the body's center (x: lon 0 lat 0, y: lon 90° E, z: north pole) of a Mercator point
-#[must_use]
-pub fn unit(m: DVec2) -> DVec3 {
-    let lon = m.x * 2.0 * PI - PI;
-    let lat = (PI * (1.0 - 2.0 * m.y)).sinh().atan();
-
-    DVec3::new(lat.cos() * lon.cos(), lat.cos() * lon.sin(), lat.sin())
-}
-
-/// The highest ground of the relief loaded under each tile (metres, as drawn: exaggerated), its ancestors holding
-/// the highest of theirs: a tile's selection lifts it to its own, or to its nearest ancestor's (`top`;
-/// `tiles::select_lifted`). Made again when the relief changes
-#[derive(Clone, Debug, Default)]
-pub struct ReliefTops(std::sync::Arc<std::collections::HashMap<crate::view::tiles::TileId, f32>>);
-
-impl ReliefTops {
-    /// Of each tile's top (`raster::cache::Cache::tops`)
-    #[must_use]
-    pub fn new(tops: std::collections::HashMap<crate::view::tiles::TileId, f32>) -> Self {
-        Self(tops.into())
-    }
-
-    /// Whether no tile has a top (no relief loaded)
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
-    }
-
-    /// Whether `other` is these very tops (a copy of them), not tops made again since
-    #[must_use]
-    pub fn is_same(&self, other: &Self) -> bool {
-        std::sync::Arc::ptr_eq(&self.0, &other.0)
-    }
-
-    /// The highest ground under `tile` known: its own, else its nearest ancestor's; None without relief there
-    #[must_use]
-    pub fn top(&self, tile: crate::view::tiles::TileId) -> Option<f64> {
-        std::iter::successors(Some(tile), |t| t.parent()).find_map(|t| self.0.get(&t).map(|&h| f64::from(h)))
-    }
-}
 
 /// Matrices of one frame, derived from the camera
 #[derive(Clone, Debug)]
@@ -104,6 +45,13 @@ pub struct View {
 const COPIES_REACH: f64 = 4.0;
 
 impl View {
+    /// The volume the view sees, in its local frame (`streaming::Frustum`): what the traversals test bounding volumes
+    /// against
+    #[must_use]
+    pub fn frustum(&self) -> isard_graphic_engine::streaming::Frustum {
+        isard_graphic_engine::streaming::Frustum::of_matrix(&self.view_proj)
+    }
+
     /// A perspective view in the local frame of this one (sharing its frame, its globe, its body): from `eye` along
     /// `forward` (`up` its up), `fov_y` radians up and down, `aspect` across over up, from `near` to `far`. The
     /// viewshed's faces, a projector's view, a line of sight's

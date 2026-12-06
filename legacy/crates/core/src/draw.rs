@@ -4,4 +4,3 @@
 
 pub mod effect;
 pub mod overlay;
-pub mod view;

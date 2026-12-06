@@ -28,6 +28,7 @@
 //! - `interactions`: pan, zoom at a point, settling on finer relief.
 //! - `fit`: the camera framing a box on the ground or in space.
 //! - `clearance`: the eye kept above the ground.
+//! - `tiles`: how a view sees the Web Mercator tiles (`TileMeasure`), what the tiles' streaming traverses with.
 
 mod clearance;
 mod conic;
@@ -38,18 +39,24 @@ mod globe;
 mod ground;
 mod interactions;
 mod plane;
+mod pose;
+pub mod tiles;
 mod transverse;
+mod uniforms;
 
 pub use conic::ConicFrame;
 pub use first_person::FirstPerson;
 pub use fit::{FitBox, Padding};
-pub use frames::{ReliefTops, View, lon_lat, mercator, unit};
+pub use frames::View;
 pub use globe::Globe;
 pub use plane::{PlaneFrame, reaches};
+pub use pose::Pose;
 pub use transverse::TransverseFrame;
+pub use uniforms::view_uniforms;
 
 use glam::{DMat4, DVec2, DVec3};
 use isard_geodesy::body::Body;
+use isard_geodesy::crs::{lon_lat, mercator};
 use isard_geodesy::projection::Projection;
 use isard_graphic_engine::renderer::view::FOV;
 use std::f64::consts::PI;

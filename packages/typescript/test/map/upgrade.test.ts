@@ -490,6 +490,8 @@ describe('custom layers', () => {
       depthFormat: 'depth32float',
       width: 2,
       height: 1,
+      // The camera of the frame, as the engine gives it with the targets
+      camera: engine.cam,
     };
 
     engine.args('addCustomLayer').forEach(([callback]) => {
@@ -546,7 +548,7 @@ describe('custom layers', () => {
     expect(failing.id).toBeGreaterThanOrEqual(0);
   });
 
-  test('the camera of the frame while the engine draws, without asking the busy engine', async () => {
+  test('the camera of the frame given with the targets, without asking the busy engine', async () => {
     const map = await create();
 
     map.setCamera({ center: [5, 45], zoom: 12 });

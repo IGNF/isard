@@ -10,8 +10,8 @@ use crate::engine::Engine;
 use crate::engine::frame::Placing;
 use crate::render::shaders;
 use glam::{DMat4, DVec3, DVec4};
-use isard_core::view::camera::View;
 use isard_graphic_engine::shaders::Shader;
+use isard_map::camera::View;
 use wasm_bindgen::prelude::*;
 use wgpu::util::DeviceExt as _;
 
@@ -368,7 +368,8 @@ impl Engine {
         self.release_freed();
 
         let device = self.gpu.device.clone();
-        let base = self.map.nav.camera.view();
+        self.map.nav.update_views();
+        let base = self.map.nav.view.clone();
         let (css_width, css_height) = (self.map.nav.camera.width, self.map.nav.camera.height);
         let mut loading = false;
 

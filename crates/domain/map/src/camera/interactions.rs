@@ -1,8 +1,9 @@
 //! Interactions: panning and zooming at a screen point (the grabbed ground staying under the cursor, also on the
 //! globe), and settling the orbited point on finer relief without moving the eye.
 
-use super::{Camera, MAX_LAT, lon_lat, mercator};
+use super::{Camera, MAX_LAT};
 use glam::DVec2;
+use isard_geodesy::crs::{lon_lat, mercator};
 
 impl Camera {
     /// Moves the center so that the ground under `from` comes under `to` (screen points, CSS pixels)

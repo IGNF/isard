@@ -2,8 +2,8 @@
 //! Layers draped on the relief look their altitudes up through it (`render::drape`), the 3D Tiles draped over the
 //! relief too (`drape_rows`). A raster in its own grid finds its cells through `cartography::window`.
 
-use crate::view::tiles::TileId;
 use glam::DVec2;
+use isard_map::camera::tiles::TileId;
 
 /// Largest side of the table, in cells: wider extents take a coarser level
 pub const MAX_SIDE: u32 = 512;
@@ -87,7 +87,7 @@ pub fn drape_rows(cells: impl Fn(DVec2) -> DVec2, anchor: glam::DVec3) -> [f32; 
     let at = |p: glam::DVec3| {
         let g = isard_geodesy::body::from_ecef(p);
 
-        cells(crate::view::camera::mercator(g.x, g.y))
+        cells(isard_geodesy::crs::mercator(g.x, g.y))
     };
     let d = |axis: glam::DVec3| (at(anchor + axis) - at(anchor - axis)) / 2.0;
     let (dx, dy, dz) = (d(glam::DVec3::X), d(glam::DVec3::Y), d(glam::DVec3::Z));
@@ -157,12 +157,11 @@ mod tests {
 
     #[test]
     fn the_drape_rows_follow_mercator_within_centimetres_over_a_tile() {
-        use crate::view::camera;
         use glam::DVec3;
 
         // A table at level 20 over Paris; points 500 m from the anchor (30 m up: a roof) and 1 km
         let n = f64::from(1u32 << 20);
-        let anchor_m = camera::mercator(2.3522, 48.8566);
+        let anchor_m = isard_geodesy::crs::mercator(2.3522, 48.8566);
         let first = (anchor_m * n).floor() - DVec2::splat(8.0);
         let cells = |m: DVec2| m * n - first;
         let anchor = isard_geodesy::body::to_ecef(2.3522, 48.8566, 35.0);
@@ -178,7 +177,7 @@ mod tests {
             );
             let g = isard_geodesy::body::from_ecef(anchor + offset);
 
-            (linear - cells(camera::mercator(g.x, g.y))).length() * metres
+            (linear - cells(isard_geodesy::crs::mercator(g.x, g.y))).length() * metres
         };
 
         assert!(off(north * 500.0 + up * 30.0) < 0.03);

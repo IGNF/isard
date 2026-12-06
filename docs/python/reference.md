@@ -37,18 +37,6 @@ A layer's data, given anew (the layer kept, its data set in place)
 
 Takes a layer away
 
-### `fly_to(center=None, duration=None, **camera)`
-
-A flight to a camera (`center`, `zoom`, `pitch`, `bearing`), zooming out on its way
-
-### `ease_to(center=None, duration=None, **camera)`
-
-An animated move to a camera, in `duration` milliseconds
-
-### `set_camera(center=None, **camera)`
-
-Moves the camera at once
-
 ### `m.js`
 
 isard's map itself, as a handle: its methods that the widget defines under the same name
@@ -153,6 +141,85 @@ Highest pitch, degrees, up to 85 (default 70): the map's, as a handle (`then=` g
 ### `set_background(background)`
 
 Color behind the map (sky of tilted flat views), a CSS color (default `#f2f2f0`; black off the Earth)
+
+### `get_camera()`
+
+The camera as set or moved: center (degrees), zoom, pitch and bearing (degrees); while the collisions hold
+it off what is in the way, the pitch and zoom asked for: as a handle (`then=` gives it as plain data)
+
+### `set_camera(center=unset, zoom=unset, pitch=unset, bearing=unset)`
+
+Puts the camera at once where `camera` says, what it leaves out kept: stops a flight, leaves a street-level
+view, and the camera keeps this center as the relief comes in
+
+center: Longitude and latitude (degrees)
+zoom: Zoom level
+pitch: Degrees from straight down, 0 to the map's `max_pitch`
+bearing: Degrees clockwise from north
+
+### `ease_to(center=unset, zoom=unset, pitch=unset, bearing=unset, duration=unset)`
+
+Animated move to a camera: over `duration` milliseconds (or the options), ease-out by default, the bearing
+turning the shortest way round; the destination's tiles load during the move (as Cesium does)
+
+center: Longitude and latitude (degrees)
+zoom: Zoom level
+pitch: Degrees from straight down, 0 to the map's `max_pitch`
+bearing: Degrees clockwise from north
+duration: Milliseconds
+
+### `fly_to(center=unset, zoom=unset, pitch=unset, bearing=unset, curve=unset, speed=unset, duration=unset)`
+
+Flight to a camera that zooms out on its way and back in (van Wijk and Nuij's optimal path, as MapLibre's
+`fly_to`): long moves stay readable. Pitch and bearing follow the progress
+
+center: Longitude and latitude (degrees)
+zoom: Zoom level
+pitch: Degrees from straight down, 0 to the map's `max_pitch`
+bearing: Degrees clockwise from north
+curve: How far the flight zooms out on its way, as `MapLibre`'s `curve` (default 1.42)
+speed: Average speed in screens per second when `duration` is not given (default 1.2)
+duration: Milliseconds
+
+### `fit_bounds(fit, padding=unset, pitch=unset, bearing=unset, max_zoom=unset, fly=unset, curve=unset, speed=unset, duration=unset)`
+
+Moves the camera to frame a box: a ground box (`[west, south, east, north]`), or a box in space (a
+building, a pipe underground: `{ bounds, bottom, top }`, altitudes in metres), all its corners within
+the canvas less the padding, at the pitch and bearing given (default the current ones); an ease, a
+flight with `fly`, a jump with `duration: 0`. Throws for a box that is not one (west past east, south
+past north)
+
+padding: Room left around the box, CSS pixels: one for all sides, or each (`top`, `right`, `bottom`, `left`;
+    default 40)
+pitch: The camera's pitch there, degrees (default the current one)
+bearing: The camera's bearing there, degrees (default the current one)
+max_zoom: The closest zoom, for a small box (default the map's)
+fly: A flight zooming out on its way (`fly_to`, a far box), else an ease (`ease_to`); `duration=0` jumps
+curve: How far the flight zooms out on its way, as `MapLibre`'s `curve` (default 1.42)
+speed: Average speed in screens per second when `duration` is not given (default 1.2)
+duration: Milliseconds
+
+### `get_bounds()`
+
+Longitudes and latitudes the view covers on the ground: `[west, south, east, north]`: as a handle (`then=`
+gives it as plain data)
+
+### `get_first_person()`
+
+The street-level eye, if the camera is one (`set_first_person`): as a handle (`then=` gives it as plain
+data)
+
+### `set_first_person(lon_lat=unset, height=unset, bearing=unset, pitch=unset, fov=unset)`
+
+Puts the camera at street level: an eye `height` metres above the ground, looking `bearing` and `pitch`,
+the drag turning it around (the wheel narrows or widens its field of view); undefined gives back the
+camera turning around a point, above where the eye stood, facing the same way
+
+lon_lat: Where it stands: longitude and latitude (degrees)
+height: Metres above the ground (default 1.7)
+bearing: Degrees clockwise from north it looks to
+pitch: Degrees from straight down: 90 level (the default), 180 straight up; 1 to 179
+fov: Vertical field of view, degrees (default 75; 10 to 140)
 
 ### `m.<any_method>(*args, then=None, **options)`
 

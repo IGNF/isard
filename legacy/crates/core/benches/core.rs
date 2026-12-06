@@ -7,10 +7,10 @@ use glam::DVec2;
 use isard_core::cartography::symbols::collision::Grid;
 use isard_core::cartography::symbols::{Labels, Scene, build, text_style};
 use isard_core::mesh::pieces;
-use isard_core::view::camera::Camera;
 use isard_graphic_engine::scene::pieces::Lines;
 use isard_graphic_engine::scene::shapes;
 use isard_graphic_engine::scene::shapes::Polygons;
+use isard_map::camera::Camera;
 use std::hint::black_box;
 
 fn camera(zoom: f64, pitch: f64, globe: bool) -> Camera {
@@ -58,7 +58,7 @@ fn grid_windows(c: &mut Criterion) {
         DVec2::new(0.0, 12_000_000.0),
         209_715.2 * 256.0,
     );
-    let none = (&isard_core::view::camera::ReliefTops::default(), &Previous::default());
+    let none = (&isard_map::camera::tiles::ReliefTops::default(), &Previous::default());
     let ground = select_lifted(&view, (0, 19), 362.0, f64::INFINITY, none);
 
     c.bench_function("grid::select and windows, Lambert-93 z15 60°", |b| {
@@ -230,7 +230,7 @@ fn label_placement(c: &mut Criterion) {
 fn fill_triangulation(c: &mut Criterion) {
     // 2,500 squares with a hole, 300 m apart, south-east of Paris
     let step = 300.0 / 40_075_016.686;
-    let o = isard_core::view::camera::mercator(2.35, 48.85);
+    let o = isard_geodesy::crs::mercator(2.35, 48.85);
     let (mut points, mut ring_start, mut polygon_start) = (Vec::new(), vec![0u32], vec![0u32]);
 
     for k in 0..2_500 {
@@ -271,7 +271,7 @@ fn fill_triangulation(c: &mut Criterion) {
 /// `n` regular pentagons about 20 m wide, 30 m apart, south-east of Paris (the polygons of a building layer)
 fn pentagons(n: u32) -> (Vec<DVec2>, Vec<u32>, Vec<u32>) {
     let step = 30.0 / 40_075_016.686;
-    let o = isard_core::view::camera::mercator(2.35, 48.85);
+    let o = isard_geodesy::crs::mercator(2.35, 48.85);
     let side = f64::from(n).sqrt().ceil() as u32;
     let (mut points, mut ring_start, mut polygon_start) = (Vec::new(), vec![0u32], vec![0u32]);
 
@@ -332,7 +332,7 @@ fn fill_memory(c: &mut Criterion) {
 fn geoid_tiles(c: &mut Criterion) {
     use isard_core::raster::TILE;
     use isard_core::relief::to_ellipsoid;
-    use isard_core::view::tiles::TileId;
+    use isard_map::camera::tiles::TileId;
 
     let mut group = c.benchmark_group("relief::to_ellipsoid");
     let mut heights = vec![0.0_f32; (TILE * TILE) as usize];

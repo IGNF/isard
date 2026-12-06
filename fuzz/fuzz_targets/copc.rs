@@ -3,7 +3,7 @@
 //! a head, nodes or an error, never a panic, a hang or a huge allocation.
 #![no_main]
 
-use isard_core::view::camera::Camera;
+use isard_map::camera::Camera;
 use glam::DVec3;
 use libfuzzer_sys::fuzz_target;
 use lidar::copc::{Copc, Head, Hierarchy, Info, Page, parse_page};

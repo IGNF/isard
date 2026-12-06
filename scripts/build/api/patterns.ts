@@ -13,6 +13,10 @@
  *   the host `companions` names, written by hand in TypeScript
  * - setting: a field of a struct with `settings` (the camera's limits, the background): a setter, a getter where the
  *   map keeps the value as given, the engine's call, the option the bindings take again
+ * - map method: a method of a class with `map_methods` (the camera's): one engine call (`engine`) with the values as
+ *   they are, what it returns (`returns`), each value's TypeScript type (`ts`) and Rust type
+ * - interface: a struct with `keywords` (Python's keywords too) or `interface`, an object the map's methods take or
+ *   return: its TypeScript interface, a flattened struct extended, an `Option` field optional unless `required`
  * - service: a `function` of the services module (`module = "services"`) reading an answer, the SDK's function `name`:
  *   the module's function writing its requests (`ask`) and its parameters (those marked `option` in its options at
  *   their `default`), how the answer crosses (`encoding`), the record it returns; and the records and unions those name
@@ -103,6 +107,21 @@ export interface LayerClass {
   companions: Host;
 }
 
+/** A method of the map that is one engine call with the same values (`api(class, map_methods)`: its camera) */
+export interface MapMethod {
+  doc: string;
+  name: string;
+  /** Its values: name, TypeScript type, whether optional, and the Rust type declared (a `keywords` struct for Python) */
+  params: { name: string; type: string; optional: boolean; rust: string }[];
+  /** What it returns, in TypeScript; undefined: nothing */
+  returns: string | undefined;
+  engine: string;
+}
+
+/** A struct the methods take or return as an object (`keywords`: Python's keywords too; `interface`), its
+ * TypeScript interface written in `types.api.ts` */
+export type Interface = Declared & { kind: 'struct' };
+
 export interface Setting {
   field: Field;
   /** Its name in TypeScript (`maxPitch`), its setter's and getter's (`setMaxPitch`, `getMaxPitch`) */
@@ -143,6 +162,8 @@ export interface Model {
   featureLayers: FeatureLayer[];
   layers: LayerClass[];
   settings: Setting[];
+  mapMethods: MapMethod[];
+  interfaces: Interface[];
   /** The services, and the declarations of their module (`module = "services"`) */
   moduleFunctions: ModuleFunction[];
   services: Api;
@@ -265,6 +286,36 @@ const settings = (api: Api): Setting[] =>
       };
     });
 
+const mapMethod = (api: Api, block: string, method: Signature): MapMethod => {
+  const engine = text(method.api.engine);
+
+  // The call itself is checked by the typecheck of the generated method against the engine's declarations
+  if (!engine) throw new Error(`api: ${block}.${method.name} needs its engine call`);
+
+  return {
+    doc: method.doc,
+    name: camel(method.name),
+    params: (method.params ?? []).map((p) => ({
+      name: camel(p.name),
+      type: text(p.api?.ts) ?? tsType(api, p.type),
+      optional: p.api?.optional === true,
+      rust: p.type,
+    })),
+    returns: text(method.api.returns),
+    engine,
+  };
+};
+
+const mapMethods = (api: Api): MapMethod[] =>
+  api.items
+    .filter((item) => item.kind === 'class' && item.api.map_methods)
+    .flatMap((b) => (b.methods ?? []).map((m) => mapMethod(api, b.name, m)));
+
+const interfaces = (api: Api): Interface[] =>
+  api.items.filter(
+    (item): item is Interface => item.kind === 'struct' && (item.api.keywords === true || item.api.interface === true),
+  );
+
 const moduleFunctions = (services: Api): ModuleFunction[] =>
   services.items
     .filter((item) => item.kind === 'function' && item.api.function)
@@ -297,6 +348,8 @@ export const modelOf = (api: Api): Model => {
     featureLayers: featureLayers(api),
     layers: layers(api),
     settings: settings(api),
+    mapMethods: mapMethods(api),
+    interfaces: interfaces(api),
     moduleFunctions: moduleFunctions(services),
     services,
   };

@@ -20,6 +20,8 @@ isard-data = { path = "../../../crates/technique/data" }
 # The scene's layers, their state without a GPU
 isard-scene = { path = "../scene" }
 isard-geodesy = { path = "../../../crates/domain/geodesy" }
+# The camera and its view (`isard_map::camera`)
+isard-map = { path = "../../../crates/domain/map" }
 # A network's answer (`isard_system::Answer`) natively, a blank tile's fingerprint (`fnv1a`); the page's request rules in
 # a browser (below)
 isard-system = { path = "../../../crates/systems/system" }

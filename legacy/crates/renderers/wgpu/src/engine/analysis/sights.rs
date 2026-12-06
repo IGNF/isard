@@ -8,8 +8,8 @@ use crate::engine::analysis::viewshed::{OutlineUniforms, bands, outline_pipeline
 use crate::render::shaders;
 use glam::{DVec2, DVec3};
 use isard_core::analysis::viewshed::Reach;
-use isard_core::view::camera::View;
 use isard_graphic_engine::shaders::Shader;
+use isard_map::camera::View;
 use wasm_bindgen::prelude::*;
 
 /// Numbers of a line the page gives: its ends (as `lineOfSight`), its colors seen and hidden (RGB 0-1), its width

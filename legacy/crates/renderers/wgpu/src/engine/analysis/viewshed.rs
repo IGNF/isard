@@ -17,10 +17,10 @@ use crate::layer::Encode;
 use crate::render::shaders;
 use glam::DVec3;
 use isard_core::analysis::viewshed::{Eye, OBSERVERS, Reach, Settings, relief_tiles};
-use isard_core::view::camera::View;
 use isard_core::view::cube::face_view;
-use isard_core::view::tiles::TileId;
 use isard_graphic_engine::shaders::Shader;
+use isard_map::camera::View;
+use isard_map::camera::tiles::TileId;
 use wasm_bindgen::prelude::*;
 
 /// Pixels of a side of a face of the cube
@@ -580,7 +580,7 @@ fn coverage_plane(view: &View, altitude: Option<f64>) -> (f32, [f32; 4]) {
     let Some(altitude) = altitude else {
         return (0.0, [0.0; 4]);
     };
-    let center = isard_core::view::camera::lon_lat(view.center);
+    let center = isard_geodesy::crs::lon_lat(view.center);
     let at = view.geodetic(DVec3::new(center.x, center.y, altitude));
 
     if view.globe.factor > 0.0 {

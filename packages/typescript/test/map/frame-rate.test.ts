@@ -86,3 +86,25 @@ test("the clock steps in the frames drawn only, its time still the page's", asyn
   expect(steps.length).toBe(3);
   expect((steps[2] ?? 0) - (steps[0] ?? 0)).toBeCloseTo(4000 / 60, 0);
 });
+
+test("a flight started while the page's animation runs replaces it: the animation's setCamera would stop the flight", async () => {
+  const { map, engine } = await create();
+  let steps = 0;
+
+  map.animate(() => {
+    steps += 1;
+    map.setCamera({ zoom: 3 });
+
+    return true;
+  });
+  frames.flush();
+
+  const before = steps;
+
+  expect(before).toBeGreaterThan(0);
+  map.flyTo({ zoom: 10 });
+  engine.flight = true;
+  map.requestRender();
+  frames.flush();
+  expect(steps).toBe(before);
+});

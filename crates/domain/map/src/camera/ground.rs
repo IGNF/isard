@@ -201,7 +201,7 @@ impl Camera {
                     view.plane_mercator(DVec2::new(far.x, far.y))
                 });
 
-                super::lon_lat(m)
+                isard_geodesy::crs::lon_lat(m)
             })
             .fold((DVec2::INFINITY, DVec2::NEG_INFINITY), |(lo, hi), p| {
                 (lo.min(p), hi.max(p))

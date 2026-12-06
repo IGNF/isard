@@ -1,8 +1,8 @@
 //! The sun over the local frame: toward it from its azimuth and altitude, the color of its light and of the sky's in
 //! the shadows, the orthographic view along its rays the shadows' depth map is drawn with
 
-use crate::view::camera::View;
 use glam::DVec3;
+use isard_map::camera::View;
 
 /// Toward the sun in the local frame (x east, y south, z up) from its azimuth (degrees clockwise from north) and its
 /// altitude (degrees above the horizon)
@@ -100,7 +100,7 @@ mod tests {
 
     #[test]
     fn the_sun_s_view_holds_the_disc_and_what_stands_on_it() {
-        let view = crate::view::camera::Camera::new(2.35, 48.85, 16.0).view();
+        let view = isard_map::camera::Camera::new(2.35, 48.85, 16.0).view();
         let center = DVec3::new(0.0, 0.0, view.lift);
         let sun = sun_view(&view, toward_sun(135.0, 40.0), center, 1000.0, 300.0);
         let inside = |p: DVec3| {

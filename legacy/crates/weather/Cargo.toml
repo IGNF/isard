@@ -13,9 +13,9 @@ description = "Weather of isard: GRIB2 messages and classic NetCDF files read in
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-# The flow layers' particles: the camera they are thrown in
-isard-core = { path = "../core" }
-# The CF times' units and the civil dates to milliseconds since 1970
+# Web Mercator (`isard_geodesy::crs`)
+isard-geodesy = { path = "../../../crates/domain/geodesy" }
+# The CF times' units and the civil dates to milliseconds since 1970; the camera the flow layers' particles are thrown in
 isard-map = { path = "../../../crates/domain/map" }
 glam.workspace = true
 wasm-bindgen = { workspace = true, optional = true }

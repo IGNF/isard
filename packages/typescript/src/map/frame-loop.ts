@@ -5,9 +5,12 @@
  */
 
 import type { Point } from '../types.ts';
-import type { Step } from '../util/animation.ts';
 import type { Camera, Engine } from '../wasm/isard_webgpu.js';
 import type { MapListeners } from './events.ts';
+
+/** A step of an application's own animation (`map.animate`) at `now` (ms, the frame's time): false once done. The
+ * gestures' inertia, the wheel, the keys and the camera's flights are the engine's (`isard_map::navigation`) */
+export type Step = (now: number) => boolean;
 
 /** What the frame loop needs of its map */
 export interface FrameHost {
@@ -19,8 +22,6 @@ export interface FrameHost {
   lost(): boolean;
   /** The pointer or the keys are moving the camera: no 'moveend' yet */
   interacting(): boolean;
-  /** Custom layers are drawn: they read the camera of the frame */
-  customLayers(): boolean;
   /** Work the page waits on for what it draws (the vector tiles cut in the workers, uploaded over frames): not idle */
   working(): boolean;
   /** The frame is drawn: what follows it (the overlays placed, the hover picking asked for at `hovered`) */
@@ -56,11 +57,11 @@ export class FrameLoop {
   private animation: Step | undefined;
   /** The pointer's position for the next frame */
   private hoverPoint: Point | undefined;
-  private lastCamera = '';
+  /** A frame told the camera's place already: the next move is one */
+  private told = false;
   /** The camera moved since the last 'moveend' */
   private moving = false;
   #settled = false;
-  #camera: Camera | undefined;
   /** Told of each frame drawn (`watch`) */
   private readonly watchers = new Set<(frame: DrawnFrame) => void>();
 
@@ -73,11 +74,6 @@ export class FrameLoop {
   /** The last frame found everything loaded ('idle' sent) */
   get settled(): boolean {
     return this.#settled;
-  }
-
-  /** The camera of the frame being drawn: what `getCamera` gives the custom layers while the engine is busy */
-  get camera(): Camera | undefined {
-    return this.#camera;
   }
 
   /** The least time between two frames drawn (ms), 0 for none */
@@ -125,8 +121,8 @@ export class FrameLoop {
 
   /** Runs `step` every frame until it returns false; replaces the running animation */
   animate(step: Step | undefined): void {
-    // A flight cut short no longer needs its destination
-    if (this.animation) this.host.engine().clearPreload();
+    // The page's animation takes the camera from the engine's flight
+    this.host.engine().stopFlight();
     this.animation = step;
     this.request();
   }
@@ -188,26 +184,37 @@ export class FrameLoop {
     }
   }
 
-  private draw(now: number): void {
-    if (this.animation && !this.animation(now)) this.animation = undefined;
-
+  /** The camera's moves of the frame just drawn ('movestart', 'move', 'moveend'), from the camera it drew (a flight's
+   * step included): whether it moved */
+  private tellMoves(flying: boolean): boolean {
     const { host, listeners } = this;
-    const camera = host.camera();
-    const key = `${camera.center}|${camera.zoom}|${camera.pitch}|${camera.bearing}`;
-    const moved = key !== this.lastCamera;
+    const moved = host.engine().cameraMoved();
 
     if (moved) {
+      const camera = host.camera();
+
       // The first frame is no move
-      if (!this.moving && this.lastCamera !== '') {
+      if (!this.moving && this.told) {
         this.moving = true;
         listeners.emit('movestart', camera);
       }
-      this.lastCamera = key;
+      this.told = true;
       listeners.emit('move', camera);
-    } else if (this.moving && !this.animation && !host.interacting()) {
+    } else if (this.moving && !this.animation && !flying && !host.interacting()) {
       this.moving = false;
-      listeners.emit('moveend', camera);
+      listeners.emit('moveend', host.camera());
     }
+
+    return moved;
+  }
+
+  private draw(now: number): void {
+    // A flight started since (`flyTo`, `easeTo`, `fitBounds`) replaces the page's animation, as `animate` replaces
+    // the flight: the animation's next `setCamera` would stop it
+    if (this.animation && this.host.engine().flying()) this.animation = undefined;
+    if (this.animation && !this.animation(now)) this.animation = undefined;
+
+    const { host, listeners } = this;
 
     // Values for the pointer position are computed before drawing, in the same frame
     const hovered = this.hoverPoint;
@@ -224,25 +231,19 @@ export class FrameLoop {
 
     // The engine asks for the next frame while it draws (uploads past the frame budget, fades): not ignored
     this.inFrame = false;
-    // As the engine has it now (a listener may have moved it), for the custom layers drawn in the frame
-    this.#camera = host.customLayers() ? host.engine().camera() : undefined;
-
-    const render = (): boolean => {
-      try {
-        return host.engine().render();
-      } finally {
-        this.#camera = undefined;
-      }
-    };
-    const loading = render();
+    const loading = host.engine().render();
 
     const ms = performance.now() - t0;
+    // The engine's flight moved the camera in this frame and goes on in the next
+    const flying = host.engine().flying();
 
     this.inFrame = true;
+    const moved = this.tellMoves(flying);
+
     host.drawn(hovered);
     listeners.emit('render', { ms });
     if (this.watchers.size > 0) {
-      const frame = { now, ms, still: !moved && !loading && !this.animation && !host.working() };
+      const frame = { now, ms, still: !moved && !loading && !this.animation && !flying && !host.working() };
 
       this.watchers.forEach((watcher) => {
         watcher(frame);
@@ -250,10 +251,10 @@ export class FrameLoop {
     }
     this.inFrame = false;
     // A move goes on until a frame finds the camera still: that frame sends 'moveend'
-    if (this.animation || (moved && this.moving)) this.request();
+    if (this.animation || flying || (moved && this.moving)) this.request();
     // Idle: nothing loading (nor the page's work for what it draws), no animation, no frame asked for (uploads
     // waiting, fades, listeners)
-    if (loading || host.working() || this.animation || this.requested !== 0) {
+    if (loading || host.working() || this.animation || flying || this.requested !== 0) {
       this.#settled = false;
     } else if (!this.#settled) {
       this.#settled = true;
