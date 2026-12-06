@@ -4,8 +4,8 @@
 
 use glam::{DVec2, DVec3};
 use isard_graphic_engine::scene::pieces::{BUCKETS, Grid};
+use isard_graphic_engine::streaming::{ALL_PLANES, Frustum, NO_FAR_PLANE};
 use isard_map::camera::View;
-use isard_map::camera::tiles::{ALL_PLANES, NO_FAR_PLANE, planes_cover};
 
 /// Ranges of pieces (`first..end`) in the squares of `grid` that may show in `view`, merged when consecutive; `start`:
 /// first piece of each square (and the end). `heights`: lowest and highest altitudes the network may stand at
@@ -299,7 +299,7 @@ pub fn by_parts<T: Copy>(items: &[T], parts: &[u32], laid: Laid) -> (Vec<T>, [Ve
 }
 
 /// What a square holds and the planes it is tested against: heights, shift, how far (in squares) it reaches out of
-/// the square, the planes of the frustum (`tiles::in_planes`)
+/// the square, the planes of the frustum (`Frustum::cover`)
 type Bounds = ((f64, f64), f64, f64, u8);
 
 /// Quadtree descent over the squares `x0..x1, y0..y1`: blocks out of the frustum are left out whole
@@ -324,7 +324,7 @@ fn visit(grid: &Grid, view: &View, bounds: Bounds, block: (u32, u32, u32, u32), 
 
         *corner = view.position(m, shift) + DVec3::Z * height;
     }
-    let (seen, whole) = planes_cover(view, &corners, planes);
+    let (seen, whole) = Frustum::cover(&view.view_proj, &corners, planes);
 
     if !seen {
         return;

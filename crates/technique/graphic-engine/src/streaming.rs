@@ -67,8 +67,14 @@ pub trait View {
     fn measure<C>(&self, tree: &SpatialTree<C>, node: u32) -> Option<Measure>;
 }
 
-/// The volume a view sees: its six planes, built from its matrix (`isard_map::camera::View::frustum`), what the
-/// traversals of the 3D Tiles, the point clouds and the models test their bounding volumes against
+/// The six planes of the frustum as bits (`Frustum::cover`): left, right, bottom, top, near, far
+pub const ALL_PLANES: u8 = 0b11_1111;
+/// The frustum's planes but the far one
+pub const NO_FAR_PLANE: u8 = 0b01_1111;
+
+/// The volume a view sees: its six planes, built from the caller's view matrix, what the traversals of the 3D Tiles,
+/// the point clouds and the models test their bounding volumes against; and the same planes tested on points in the
+/// clip cube of that matrix (`cover`, `reaches_points`: the tiles in view, the relief's blocks)
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Frustum {
     /// Left, right, bottom, top, near, far, normalized, inside when `dot(n, p) + w >= 0`
@@ -91,6 +97,57 @@ impl Frustum {
     #[must_use]
     pub fn reaches_sphere(&self, center: DVec3, radius: f64) -> bool {
         !self.planes.iter().any(|p| p.truncate().dot(center) + p.w < -radius)
+    }
+
+    /// The planes of `planes` (one bit each, `ALL_PLANES`) a point is beyond, in `view_proj`'s clip cube
+    #[inline]
+    fn beyond(view_proj: &DMat4, point: DVec3, planes: u8) -> u8 {
+        let c = *view_proj * point.extend(1.0);
+
+        (u8::from(c.x < -c.w)
+            | u8::from(c.x > c.w) << 1
+            | u8::from(c.y < -c.w) << 2
+            | u8::from(c.y > c.w) << 3
+            | u8::from(c.z < -c.w) << 4
+            | u8::from(c.z > c.w) << 5)
+            & planes
+    }
+
+    /// Conservative test of sample points against some of the planes of `view_proj`'s frustum (`ALL_PLANES`): out
+    /// only if all are beyond the same plane
+    #[inline]
+    #[must_use]
+    pub fn reaches_points(view_proj: &DMat4, points: &[DVec3], planes: u8) -> bool {
+        // One bit per plane, kept while every point is beyond it
+        let mut outside = planes;
+
+        for p in points {
+            outside &= Self::beyond(view_proj, *p, planes);
+            if outside == 0 {
+                return true;
+            }
+        }
+
+        false
+    }
+
+    /// `reaches_points`, and whether every point is inside all of `planes`: a block of a quadtree whose points are
+    /// all inside is in view whole, nothing in it to test again
+    #[inline]
+    #[must_use]
+    pub fn cover(view_proj: &DMat4, points: &[DVec3], planes: u8) -> (bool, bool) {
+        // One bit per plane, kept while every point is beyond it; and the planes some point is beyond
+        let mut outside = planes;
+        let mut crossed = 0;
+
+        for p in points {
+            let bits = Self::beyond(view_proj, *p, planes);
+
+            outside &= bits;
+            crossed |= bits;
+        }
+
+        (outside == 0, crossed == 0)
     }
 }
 

@@ -10,8 +10,9 @@ use glam::{DVec2, DVec3};
 use isard_geodesy::crs::{lon_lat, mercator};
 use isard_geodesy::projection::Projection;
 use isard_graphic_engine::renderer::view::FOV;
+use isard_graphic_engine::streaming::{ALL_PLANES, Frustum};
 use isard_map::camera::tiles::ReliefTops;
-use isard_map::camera::tiles::{FAR_COARSENING, FOVEA, MAX_Z, TileId, in_frustum};
+use isard_map::camera::tiles::{FAR_COARSENING, FOVEA, MAX_Z, TileId};
 use isard_map::camera::{PlaneFrame, View};
 
 /// Earth's circumference at the equator (metres, WGS 84): a Mercator tile of level `z` spans it over `2^z`, times the
@@ -280,7 +281,7 @@ fn measure(
             column[k * 4 + i] = *c + DVec3::new(0.0, 0.0, rise);
         }
     }
-    if !in_frustum(view, &column) {
+    if !Frustum::reaches_points(&view.view_proj, &column, ALL_PLANES) {
         return None;
     }
 

@@ -10,7 +10,7 @@
 use super::View;
 use glam::{DVec2, DVec3};
 use isard_graphic_engine::spatial::SpatialTree;
-use isard_graphic_engine::streaming::{self, Measure};
+use isard_graphic_engine::streaming::{self, ALL_PLANES, Frustum, Measure};
 use std::collections::HashMap;
 
 /// How much larger on screen than `tile_px` a far tile may stay: its distance over the screen center's, up to this
@@ -347,7 +347,7 @@ fn visible(view: &View, tile: TileId, shift: f64, points: &[DVec3], (up, tops): 
     // The tile's highest ground, in the local frame (pixels): the summits that rise into view from under its edge
     let top = tops.top(tile).map_or(0.0, |h| h * view.vertical);
     let in_view = if view.lift == 0.0 && top <= 0.0 {
-        in_frustum(view, samples)
+        Frustum::reaches_points(&view.view_proj, samples, ALL_PLANES)
     } else {
         let mut column = [DVec3::ZERO; 156];
         // From 0, at the center's altitude (where the samples stand), up to the highest
@@ -362,7 +362,7 @@ fn visible(view: &View, tile: TileId, shift: f64, points: &[DVec3], (up, tops): 
             }
         }
 
-        in_frustum(view, &column[..count * 3])
+        Frustum::reaches_points(&view.view_proj, &column[..count * 3], ALL_PLANES)
     };
 
     in_view && (view.globe.factor < 0.999 || samples.iter().any(|p| view.faces_camera(*p)))
@@ -416,67 +416,6 @@ fn nearest_on_plane(view: &View, min: DVec2, max: DVec2, shift: f64) -> f64 {
     let nearest = DVec2::new(view.eye.x.clamp(a.x, b.x), view.eye.y.clamp(a.y, b.y));
 
     (DVec3::new(nearest.x, nearest.y, view.lift) - view.eye).length()
-}
-
-/// Conservative test of sample points against the frustum: out only if all are beyond the same plane
-#[must_use]
-pub fn in_frustum(view: &View, points: &[DVec3]) -> bool {
-    in_planes(view, points, ALL_PLANES)
-}
-
-/// The six planes of the frustum (`in_planes`): left, right, bottom, top, near, far
-pub const ALL_PLANES: u8 = 0b11_1111;
-/// The frustum's planes but the far one
-pub const NO_FAR_PLANE: u8 = 0b01_1111;
-
-/// `in_planes`, and whether every point is inside all of `planes`: a block of a quadtree whose points are all inside
-/// is in view whole, nothing in it to test again
-#[must_use]
-pub fn planes_cover(view: &View, points: &[DVec3], planes: u8) -> (bool, bool) {
-    // One bit per plane, kept while every point is beyond it; and the planes some point is beyond
-    let mut outside = planes;
-    let mut crossed = 0;
-
-    for p in points {
-        let c = view.view_proj * p.extend(1.0);
-        let bits = (u8::from(c.x < -c.w)
-            | u8::from(c.x > c.w) << 1
-            | u8::from(c.y < -c.w) << 2
-            | u8::from(c.y > c.w) << 3
-            | u8::from(c.z < -c.w) << 4
-            | u8::from(c.z > c.w) << 5)
-            & planes;
-
-        outside &= bits;
-        crossed |= bits;
-    }
-
-    (outside == 0, crossed == 0)
-}
-
-/// `in_frustum` against some of the frustum's planes (one bit each, `ALL_PLANES`)
-#[must_use]
-pub fn in_planes(view: &View, points: &[DVec3], planes: u8) -> bool {
-    // One bit per plane, kept while every point is beyond it
-    let mut outside = planes;
-
-    for p in points {
-        let c = view.view_proj * p.extend(1.0);
-        let bits = u8::from(c.x < -c.w)
-            | u8::from(c.x > c.w) << 1
-            | u8::from(c.y < -c.w) << 2
-            | u8::from(c.y > c.w) << 3
-            | u8::from(c.z < -c.w) << 4
-            | u8::from(c.z > c.w) << 5;
-
-        outside &= bits;
-
-        if outside == 0 {
-            return true;
-        }
-    }
-
-    false
 }
 
 /// The tiles of a source's tree as a view sees them: what `streaming` traverses (`streaming::View`)
