@@ -58,6 +58,9 @@ workspace = true
 [dev-dependencies]
 # Benchmarks (benches/, criterion): `cargo bench -p isard-tiles3d`; `cargo bench --no-run` only builds them
 criterion.workspace = true
+# The uploads' characterization (`tests/uploads.rs`): a memory without a GPU that records them
+isard-rhi = { path = "../../../crates/systems/rhi", features = ["testing"] }
+isard-graphic-engine = { path = "../../../crates/technique/graphic-engine", features = ["ktx2"] }
 
 [[bench]]
 name = "tiles3d"

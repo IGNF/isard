@@ -77,6 +77,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   TypeScript one did (`clock.json`); the feature dates' contract against `Date.parse` (`dates.json`) tests the
   TypeScript reading that stays; `scripts/test/time-fixture.ts` writes the first three.
 
+- The *3D Tiles in Draco* example, in its five versions: 232 small b3dm tiles of the Lille photomesh around the Grand
+  Place, their geometry compressed with Draco (26.6 MB, served from isard-data `v12`), so that the visual tests and
+  `bun run perf` go through the Draco module on many small tiles. `scripts/dev/draco-tileset.ts` makes the tiles from
+  the Métropole Européenne de Lille's 3D Tiles (Licence Ouverte 2.0).
+
 ### Changed
 
 - The map's camera methods (`getCamera`, `setCamera`, `easeTo`, `flyTo`, `fitBounds`, `getBounds`, `getFirstPerson`, `setFirstPerson`) are declared in Rust (`isard_map::navigation::api`) and generated into `GeoMap`'s base by wasm-facade: the engine takes the page's values as they are (a partial camera merged, the options' defaults, an application's easing sampled, the box framed and the move chosen, all in Rust). `map.firstPerson` gives way to `map.getFirstPerson()`, the street-level eye kept by the navigation; `fitCamera` is gone (`fitBounds` frames through `Navigation::framing`); `AnimationOptions`, `FlyToOptions`, `FitBox`, `FitBoundsOptions` and `FirstPersonView` are declared with the engine's calls. Natively the profile's camera is a `Pose`.
@@ -433,6 +438,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   lost its five vector methods and their two implementations, wgpu's native-only vector methods are gone
   (`Engine::vector_tiles` instead), each host making only its layer. The source tile a tile is cut from is computed in
   one place (`vector_tiles::source::source_tile`).
+- A decoded mesh's uploads are the graphic engine's (`isard_graphic_engine::renderer::meshes` and `images`), one
+  implementation for the models and the 3D Tiles, natively and on the web: `UploadedMesh` (a model's primitives in
+  f32 with their skins and morph targets, a 3D tile's quantized in its box, 16-bit indices where they fit, its points)
+  and its images (decoded ones compressed in BC1 or ETC1 or RGBA8 mipmapped, KTX2 transcoded); the levels a worker
+  transcoded go through the GPU memory port's `compressed` like the native ones, no longer through wgpu's own copy.
+  The vertices' layouts (`meshes::vertices`: `Quantization`, interleaved, skin, morph offsets) moved from the 3D
+  Tiles crate, which calls them. Checked against `tests/fixtures/mesh-uploads.json` (buffers, checksums, image
+  formats and mip levels, recorded on the uploads before they moved). `isard_scene::city::{meshes, images}` deleted.
 
 ### Fixed
 

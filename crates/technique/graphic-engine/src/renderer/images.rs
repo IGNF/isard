@@ -1,25 +1,35 @@
-//! A 3D tile's or a model's image made an image of the GPU's memory, as the page's decoding workers make it: a KTX2
-//! (Basis Universal) image transcoded to the best format the GPU reads (feature `ktx2`, `isard_graphic_engine::formats::ktx2`), an
-//! opaque image compressed in BC1 or ETC1 when asked (`isard_graphic_engine::formats::texture::compress`: a 3D Tiles layer's photomesh), else
-//! RGBA8 mipmapped. The same in every backend: a tile shows alike in wgpu's and Metal's.
+//! A decoded mesh's images made images of the GPU's memory, as the page's decoding workers make them: a KTX2 (Basis
+//! Universal) image transcoded to the best format the GPU reads (`ktx2`, feature `ktx2`: `formats::ktx2`), an image
+//! given whole with its levels (`compressed`: one a worker transcoded), an opaque image compressed in BC1 or ETC1 when
+//! asked (`decoded`, by `formats::texture::compress`), else RGBA8 mipmapped. The same in
+//! every backend: a tile shows alike in wgpu's and Metal's. Each with its bytes in the GPU's memory, which the mesh
+//! counts (`meshes::UploadedMesh::add_texture`).
 
-use isard_graphic_engine::formats::texture;
+use crate::formats::texture;
 use isard_rhi::memory::{BlockFormat, Gpu, Image, ImageLevel};
 
-/// An image given whole, its levels made here
-fn compressed(gpu: &dyn Gpu, format: BlockFormat, levels: &[texture::Level]) -> Result<(Image, usize), String> {
-    let given: Vec<ImageLevel<'_>> = levels
+/// An image of `format` given whole, its `levels` from the largest (a KTX2 image a worker transcoded); and its bytes
+/// there
+///
+/// # Errors
+///
+/// When the GPU does not read `format`, the levels do not make a mip chain, or the image passes the GPU's largest
+pub fn compressed(gpu: &dyn Gpu, format: BlockFormat, levels: &[ImageLevel<'_>]) -> Result<(Image, usize), String> {
+    Ok((
+        gpu.compressed(format, levels)?,
+        levels.iter().map(|level| level.data.len()).sum(),
+    ))
+}
+
+/// Levels made here (compressed, transcoded) as the GPU takes them
+fn given(levels: &[texture::Level]) -> Vec<ImageLevel<'_>> {
+    levels
         .iter()
         .map(|level| ImageLevel {
             size: (level.width, level.height),
             data: &level.data,
         })
-        .collect();
-
-    Ok((
-        gpu.compressed(format, &given)?,
-        levels.iter().map(|level| level.data.len()).sum(),
-    ))
+        .collect()
 }
 
 /// A decoded image (`rgba`, straight alpha, `size` texels) in `gpu`'s memory: compressed in BC1 (desktops) or else ETC1
@@ -48,7 +58,7 @@ pub fn decoded(
         && let Some((block, format)) = block
         && let Some(levels) = texture::compress(rgba, width, height, block)
     {
-        return compressed(gpu, format, &levels);
+        return compressed(gpu, format, &given(&levels));
     }
 
     // RGBA8, its mipmaps a third more
@@ -66,7 +76,7 @@ pub fn decoded(
 /// Not a KTX2 file Basis Universal transcodes, or the GPU cannot make it
 #[cfg(feature = "ktx2")]
 pub fn ktx2(gpu: &dyn Gpu, bytes: &[u8]) -> Result<(Image, usize), String> {
-    use isard_graphic_engine::formats::ktx2::{Formats, transcode};
+    use crate::formats::ktx2::{Formats, transcode};
 
     let formats = gpu.block_formats();
     let transcoded = transcode(
@@ -78,5 +88,6 @@ pub fn ktx2(gpu: &dyn Gpu, bytes: &[u8]) -> Result<(Image, usize), String> {
             s3tc: formats.s3tc,
         },
     )?;
-    compressed(gpu, transcoded.format, &transcoded.levels)
+
+    compressed(gpu, transcoded.format, &given(&transcoded.levels))
 }

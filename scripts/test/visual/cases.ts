@@ -59,6 +59,7 @@ const VIEWPORTS: Record<string, [number, number]> = {
   dted: [320, 200],
   airspace: [480, 300],
   tiles3d: [320, 200],
+  'tiles3d-draco': [320, 200],
   models: [480, 300],
   pointcloud: [480, 300],
   'moon-tycho': [240, 150],

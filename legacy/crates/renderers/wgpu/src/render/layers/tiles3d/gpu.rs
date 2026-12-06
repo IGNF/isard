@@ -11,14 +11,13 @@ use isard_rhi::wgpu::memory::Memory;
 #[cfg(target_arch = "wasm32")]
 use isard_rhi::wgpu::mips::Mips;
 #[cfg(target_arch = "wasm32")]
-use isard_scene::city::meshes::Mesh as SceneMesh;
 #[cfg(target_arch = "wasm32")]
 use tiles3d::decode::Mesh;
 
 #[cfg(target_arch = "wasm32")]
 mod web;
 #[cfg(target_arch = "wasm32")]
-pub use web::{bitmap_texture, bytes_of, compressed_texture, copy_into, upload_decoded};
+pub use web::{bitmap_image, bytes_of, copy_into, transcoded_image, upload_decoded};
 
 /// A tile's content in the GPU's memory (`isard_engine::tiles3d::TileContent`)
 pub type GpuMesh = isard_engine::tiles3d::TileContent;
@@ -44,9 +43,6 @@ pub struct Upload<'a> {
 #[cfg(not(target_arch = "wasm32"))]
 pub use isard_engine::tiles3d::{TileImage, tile_image};
 
-#[cfg(target_arch = "wasm32")]
-use web::texture;
-
 /// A texture's view, as the GPU's memory keeps it
 #[cfg(target_arch = "wasm32")]
 fn view(texture: &wgpu::Texture) -> wgpu::TextureView {
@@ -58,8 +54,8 @@ fn view(texture: &wgpu::Texture) -> wgpu::TextureView {
 /// engine's (`isard_engine::tiles3d::upload_mesh`); in a browser its bitmaps copied here
 #[cfg(target_arch = "wasm32")]
 pub fn upload(up: &mut Upload, mesh: &Mesh, images: Images, frame: u64) -> GpuMesh {
-    let images = images.into_iter().map(|image| texture(up, image?)).collect();
-    let made = SceneMesh::of_tile(up.memory, mesh, images);
+    let images = images.into_iter().map(|image| bitmap_image(up, image?)).collect();
+    let made = isard_engine::tiles3d::tile_mesh(up.memory, mesh, images);
     let mut gpu = GpuMesh::new(made, frame);
 
     gpu.properties = mesh.properties.as_ref().map(tiles3d::js::feature_properties);

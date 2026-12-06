@@ -24,7 +24,7 @@ mod load;
 use crate::loading::{Loading, LoadingProfile, Memory, Resident as _, State, States, Unloadable};
 #[cfg(not(target_arch = "wasm32"))]
 pub use content::{MemoryBackend, TileImage, tile_image, upload_mesh};
-pub use content::{TileBackend, TileContent};
+pub use content::{TileBackend, TileContent, tile_mesh};
 #[cfg(target_arch = "wasm32")]
 use fetch::{close, close_decoded};
 use isard_core::draw::overlay::TilePool;

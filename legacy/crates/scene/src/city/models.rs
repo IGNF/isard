@@ -1,4 +1,4 @@
-//! A model layer without a GPU: a glTF / GLB mesh (`meshes::Mesh`, once loaded) drawn at many positions, a draw per
+//! A model layer without a GPU: a glTF / GLB mesh (`isard_graphic_engine::renderer::meshes::UploadedMesh`, once loaded) drawn at many positions, a draw per
 //! primitive and part. The instances are written once (until they or the relief under them change): each one's
 //! Mercator offset from the layer's origin, its altitude and its model matrix (`isard_core::city::models`); the vertex
 //! shader puts each in its east-north-up frame where the view shows it (`models.wgsl`), so a moving view costs the CPU
@@ -9,7 +9,6 @@
 //! A raster layer draped on it (`drape`) colors the faces looking up, or every face: read through the overlay's page
 //! table over the instances' footprint (`Overlay::prepare_draped`).
 
-use super::meshes::{Mesh, Primitive};
 use crate::frame::Frame;
 use crate::overlay::{DRAPE_MARGIN, DrapeStyle, Overlay};
 use glam::{DVec2, DVec3};
@@ -18,6 +17,7 @@ use isard_core::city::models::{INSTANCE_FLOATS, Instance, footprint, instance_da
 use isard_graphic_engine::formats::gltf::animation::{MAX_JOINTS, Rig};
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh as DrawMesh, Passes, Resources};
 use isard_graphic_engine::renderer::material::{ModelPart, ModelVertices};
+use isard_graphic_engine::renderer::meshes::{UploadedMesh, UploadedPrimitive};
 use isard_graphic_engine::scene::rig;
 use isard_map::camera::View;
 use isard_rhi::memory::{Buffer, BufferUse, Gpu};
@@ -76,7 +76,7 @@ pub struct ModelLayer {
     /// The instances moving along paths: their index, their path and their heading from it (the instance's own,
     /// added to the path's bearing)
     paths: Vec<(usize, Path, f64)>,
-    mesh: Option<Mesh>,
+    mesh: Option<UploadedMesh>,
     /// The model's animations, their palette (its joints' rows; never read without a rig), the clip and time it was
     /// posed at
     rig: Option<Rig>,
@@ -137,7 +137,7 @@ impl ModelLayer {
     }
 
     /// Its mesh, loaded (`reach`: how far its vertices reach from its foot), and its animations
-    pub fn set_mesh(&mut self, mesh: Mesh, rig: Option<Rig>, reach: f64) {
+    pub fn set_mesh(&mut self, mesh: UploadedMesh, rig: Option<Rig>, reach: f64) {
         self.mesh = Some(mesh);
         self.rig = rig;
         self.reach = reach;
@@ -488,7 +488,7 @@ impl ModelLayer {
                 .map_or(all, |s| (s.first, s.first + s.count))
         };
         let (seen, either) = (range(&self.seen[0]), range(&self.seen[1]));
-        let glass = |p: &Primitive| p.color[3] < 1.0;
+        let glass = |p: &UploadedPrimitive| p.color[3] < 1.0;
         let opaque = mesh.primitives.iter().enumerate().filter(|(_, p)| !glass(p));
         let translucent = mesh.primitives.iter().enumerate().filter(|(_, p)| glass(p));
         let mut passes = Passes::NONE
@@ -537,9 +537,19 @@ fn gpu_instances(gpu: &dyn Gpu, bytes: u64) -> Buffer {
     gpu.buffer(BufferUse::Instances, &vec![0; bytes as usize])
 }
 
+/// The farthest a model's vertices reach from its foot, metres at scale 1 (positions about `anchor`): its instances'
+/// footprint
+#[must_use]
+pub fn reach(anchor: DVec3, positions: impl Iterator<Item = [f32; 3]>) -> f64 {
+    positions
+        .map(|[x, y, z]| (anchor + DVec3::new(f64::from(x), f64::from(y), f64::from(z))).length())
+        .filter(|d| d.is_finite())
+        .fold(0.0, f64::max)
+}
+
 /// A primitive's vertex buffers: its skin in a model with animations (which holds its feature), else its features if
 /// any
-fn vertices_of(primitive: &Primitive, rigged: bool) -> ModelVertices {
+fn vertices_of(primitive: &UploadedPrimitive, rigged: bool) -> ModelVertices {
     if rigged && primitive.skin.is_some() {
         ModelVertices::Skinned
     } else if primitive.features.is_some() {

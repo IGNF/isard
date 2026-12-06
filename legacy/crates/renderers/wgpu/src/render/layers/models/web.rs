@@ -1,6 +1,6 @@
 //! A model's loading in a browser: in the decoding workers when there is a pool (Draco and KTX2 decoded there), else
 //! fetched and decoded here, its images decoded by the browser; the bitmaps and the transcoded textures made images of
-//! the GPU's memory (mipmapped on the GPU), a worker's arrays put in the scene's mesh
+//! the GPU's memory (mipmapped on the GPU), a worker's arrays uploaded (`isard_graphic_engine::renderer::meshes`)
 
 use super::{Arrival, Images, Loading, ModelLayer};
 use crate::engine::Engine;
@@ -8,12 +8,12 @@ use crate::layer::Frame;
 use crate::render::layers::tiles3d::fetch::{
     abort_in_worker, close, close_decoded, decode_images, fetch_bytes, get_array, js_get, load_in_worker,
 };
-use crate::render::layers::tiles3d::gpu::{Upload, bitmap_texture, bytes_of, compressed_texture, copy_into};
+use crate::render::layers::tiles3d::gpu::{Upload, bitmap_image, bytes_of, copy_into, transcoded_image};
 use crate::render::layers::tiles3d::next_request;
 use glam::{DMat4, DVec3};
 use isard_graphic_engine::formats::gltf::animation::Rig;
+use isard_graphic_engine::renderer::meshes::{Morph, ReadyPrimitive, UploadedMesh};
 use isard_rhi::memory::Image;
-use isard_scene::city::meshes::{Mesh as SceneMesh, Morph, PrimitiveBytes};
 use tiles3d::decode;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
@@ -72,7 +72,7 @@ impl ModelLayer {
 
     /// A model a worker decoded put in the GPU's memory (its arrays copied once into the wasm heap): its mesh, its rig,
     /// how far it reaches
-    pub(super) fn decoded(&self, frame: &Frame, tile: &JsValue) -> Result<(SceneMesh, Option<Rig>, f64), String> {
+    pub(super) fn decoded(&self, frame: &Frame, tile: &JsValue) -> Result<(UploadedMesh, Option<Rig>, f64), String> {
         let mesh = with_upload(frame, |up| scene_mesh(frame, up, tile)).map_err(|e| {
             // Its images let go on a failure (else closed once copied)
             close_decoded(tile);
@@ -142,25 +142,13 @@ fn with_upload<T>(frame: &Frame, fill: impl FnOnce(&mut Upload) -> T) -> T {
 /// closed once submitted (`_url`: the model's, as the native path reports its failures)
 pub(super) fn textures(_url: &str, frame: &Frame, images: Images) -> Vec<Option<(Image, usize)>> {
     with_upload(frame, |up| {
-        images
-            .into_iter()
-            .map(|bitmap| {
-                let (texture, bytes) = bitmap_texture(up, bitmap?);
-
-                Some((frame.shared.memory.keep_view(view(&texture)), bytes))
-            })
-            .collect()
+        images.into_iter().map(|bitmap| bitmap_image(up, bitmap?)).collect()
     })
 }
 
-/// A texture's view, as the GPU's memory keeps it
-fn view(texture: &wgpu::Texture) -> wgpu::TextureView {
-    texture.create_view(&wgpu::TextureViewDescriptor::default())
-}
-
-/// The scene's mesh of a model a worker decoded: its primitives' arrays (f32 vertices, 16 or 32 bits indices, features,
+/// The uploaded mesh of a model a worker decoded: its primitives' arrays (f32 vertices, 16 or 32 bits indices, features,
 /// skin, morph targets), its bitmaps and transcoded textures (the same object, the same texture)
-fn scene_mesh(frame: &Frame, up: &mut Upload, tile: &JsValue) -> Result<SceneMesh, JsValue> {
+fn scene_mesh(frame: &Frame, up: &mut Upload, tile: &JsValue) -> Result<UploadedMesh, JsValue> {
     let anchor: js_sys::Float64Array = js_get(tile, "anchor").dyn_into()?;
 
     if anchor.length() < 3 {
@@ -168,7 +156,7 @@ fn scene_mesh(frame: &Frame, up: &mut Upload, tile: &JsValue) -> Result<SceneMes
     }
 
     let memory = &frame.shared.memory;
-    let mut mesh = SceneMesh::new(DVec3::new(
+    let mut mesh = UploadedMesh::new(DVec3::new(
         anchor.get_index(0),
         anchor.get_index(1),
         anchor.get_index(2),
@@ -216,19 +204,19 @@ fn scene_mesh(frame: &Frame, up: &mut Upload, tile: &JsValue) -> Result<SceneMes
             *texture
         } else {
             let made = match source.clone().dyn_into::<web_sys::ImageBitmap>() {
-                Ok(bitmap) => Some(bitmap_texture(up, bitmap)),
-                Err(_) => compressed_texture(up, &source)?,
+                Ok(bitmap) => bitmap_image(up, bitmap),
+                Err(_) => transcoded_image(up, &source)?,
             };
-            let texture = made.map(|(texture, bytes)| mesh.add_texture(memory.keep_view(view(&texture)), bytes));
+            let texture = made.map(|(image, bytes)| mesh.add_texture(image, bytes));
 
             shared.push((source, texture));
 
             texture
         };
 
-        mesh.add(
+        mesh.upload(
             memory,
-            PrimitiveBytes {
+            ReadyPrimitive {
                 vertices: &vertices,
                 indices: &indices,
                 short,
@@ -270,7 +258,7 @@ fn decoded_reach(tile: &JsValue) -> f64 {
         .map(|vertices| {
             let vertices = vertices.to_vec();
 
-            SceneMesh::reach(
+            isard_scene::city::models::reach(
                 anchor,
                 vertices.as_chunks::<5>().0.iter().map(|&[x, y, z, ..]| [x, y, z]),
             )

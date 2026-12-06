@@ -21,6 +21,8 @@ flowchart LR
 
 ```sh
 cargo test -p isard-tiles3d      # the unit tests, on the tiles of data/
+cargo test -p isard-tiles3d --features native   # tests/uploads.rs: the meshes and images the graphic engine uploads,
+                                                # against tests/fixtures/mesh-uploads.json
 cargo bench -p isard-tiles3d     # the benchmarks
 ```
 
@@ -30,7 +32,7 @@ cargo bench -p isard-tiles3d     # the benchmarks
 |---|---|
 | `tileset` | the tileset JSON (`json`), the bounding volumes (`volume`), implicit tiling and its subtrees (`implicit`), the traversal by screen-space error within a memory budget (`traversal`) |
 | `decode` | the b3dm, pnts, i3dm and cmpt containers (`container`, `pnts`, `i3dm`), a tile's root matrix (transform, `RTC_CENTER`, y up) given to `isard_graphic_engine::formats::gltf`, which reads the glTF (primitives, accessors, meshopt, Draco, splats, animations), feature metadata (`EXT_mesh_features`, `EXT_structural_metadata`, b3dm batch tables: `metadata`), SOG splats (`sog`) |
-| `vertices` | a tile's vertices as the GPU takes them; the back-to-front sort of a tile's splats |
+| `vertices` | the points and splats as the GPU takes them; the back-to-front sort of a tile's splats |
 | `decode::sog` (feature `sog`) | SOG files of splats (PlayCanvas's, version 2): their zip, `meta.json` and lossless WebP images (`read_sog`), the scene's box apart from its background (`splats_core`) |
 | `bytes` | bounds-checked reads of little-endian data |
 | `js` (feature `js`) | what the engines and the module read and make in JavaScript |
@@ -54,6 +56,8 @@ Every size and offset read from a file is checked first: a malformed tile is an 
 - **Pure: no GPU, no browser, no I/O.** wasm-bindgen and js-sys only behind the `module` and `js` features
   (`scripts/lint/dependency-rule.ts`).
 - **Cargo's layout.** `src/`: the code, each module's unit tests inline at its end; `benches/`: the benchmarks;
-  `data/`: the tiles the tests read (CesiumGS's samples, Lille's b3dm and glb), the fuzzer's seeds too.
+  `tests/`: the uploads' characterization (`tests/uploads.rs`); `data/`: the tiles the tests read (CesiumGS's
+  samples, Lille's b3dm and glb), the fuzzer's seeds too. Its dev-dependencies are `isard-rhi` (a memory without a GPU
+  that records the uploads) and `isard-graphic-engine` (the uploads themselves).
 
 The trades and the rules for the whole repository: [where the domain code lives](../../../docs/contribute/domain.md).

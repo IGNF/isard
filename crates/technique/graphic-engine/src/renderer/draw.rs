@@ -126,7 +126,7 @@ pub enum Material {
         /// In space
         lifted: bool,
     },
-    /// A 3D tile's mesh (quantized vertices about the tile's anchor, `tiles3d::vertices::Quantization`; indexed),
+    /// A 3D tile's mesh (quantized vertices about the tile's anchor, `meshes::vertices::Quantization`; indexed),
     /// over the finest level drawn at each pixel (`Stencil::Level`, the draw's reference): with its features or
     /// not, textured or not (`TEXTURED`), and the part of its draws (the frame, its windows lit at night, the picking
     /// pass, a scene's depth)
