@@ -51,6 +51,10 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Engine {
 
     fn apply_changes(&mut self) {
         self.map.frame += 1;
+        // The flight under way at the frame's time: a frame asked for while it goes on
+        if self.map.nav.advance_flight(crate::host::now()) {
+            (self.redraw)();
+        }
         // After the probes' answers: the top round the eye as fresh as it is
         self.follow_camera();
         self.map.nav.update_views();

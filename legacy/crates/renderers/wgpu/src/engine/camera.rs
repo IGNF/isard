@@ -7,18 +7,70 @@ use super::{Engine, ground};
 use crate::js;
 use glam::DVec2;
 use isard_map::camera::{self, Camera};
+use isard_map::navigation::Movement;
+use isard_map::navigation::flight::{Easing, FlyOptions, Pose};
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
 impl Engine {
-    /// Sets the camera (degrees, the conventions of `MapLibre`): leaves a street-level view, and the camera keeps this
-    /// center as the relief comes in
+    /// Sets the camera (degrees, the conventions of `MapLibre`): stops a flight, leaves a street-level view, and the
+    /// camera keeps this center as the relief comes in
     #[wasm_bindgen(js_name = setCamera)]
     pub fn set_camera(&mut self, lon: f64, lat: f64, zoom: f64, pitch: f64, bearing: f64) {
-        self.map.nav.held = None;
-        self.map.nav.camera.first_person = None;
-        self.map.nav.camera.set_view(lon, lat, zoom, pitch, bearing);
-        self.map.nav.control = isard_map::navigation::Control::App;
+        self.map.nav.set_camera(Pose {
+            lon,
+            lat,
+            zoom,
+            pitch,
+            bearing,
+        });
+    }
+
+    /// Eases the camera to `camera` (longitude, latitude, zoom, pitch, bearing) over `duration` ms, the bearing
+    /// turning the shortest way round; `easing`: the application's progress sampled at even times from 0 to 1, none
+    /// for a cubic ease-out
+    #[wasm_bindgen(js_name = easeTo)]
+    pub fn ease_to(&mut self, camera: &[f64], duration: f64, easing: Option<Box<[f64]>>) {
+        let Some(pose) = pose(camera) else { return };
+        let easing = easing.map_or(Easing::EaseOut, Easing::Sampled);
+
+        self.move_to(pose, Movement::Ease { duration, easing });
+    }
+
+    /// Flies the camera to `camera` (longitude, latitude, zoom, pitch, bearing), zooming out on its way and back in
+    /// (`MapLibre`'s `flyTo`): `viewport` the larger side of the canvas (CSS pixels), `curve` how far it zooms out,
+    /// `speed` in screens per second unless `duration` (ms) is given; `easing` as `easeTo`'s, none for `MapLibre`'s
+    #[wasm_bindgen(js_name = flyTo)]
+    pub fn fly_to(
+        &mut self,
+        camera: &[f64],
+        viewport: f64,
+        curve: f64,
+        speed: f64,
+        duration: Option<f64>,
+        easing: Option<Box<[f64]>>,
+    ) {
+        let Some(pose) = pose(camera) else { return };
+        let options = FlyOptions {
+            curve,
+            speed,
+            duration,
+            easing: easing.map_or(Easing::Bezier, Easing::Sampled),
+        };
+
+        self.move_to(pose, Movement::Fly { viewport, options });
+    }
+
+    /// Stops the camera's flight where it is (`easeTo`, `flyTo`)
+    #[wasm_bindgen(js_name = stopFlight)]
+    pub fn stop_flight(&mut self) {
+        self.map.nav.stop_flight();
+    }
+
+    /// Whether the camera flies (`easeTo`, `flyTo`): it moves in the next frames
+    #[must_use]
+    pub fn flying(&self) -> bool {
+        self.map.nav.flight.is_some()
     }
 
     /// A street-level view: the eye `height` metres above the ground at `lon`, `lat` (degrees), looking `bearing`
@@ -62,21 +114,6 @@ impl Engine {
     #[wasm_bindgen(js_name = setMaxPitch)]
     pub fn set_max_pitch(&mut self, max: f64) {
         self.map.nav.camera.set_max_pitch(max);
-    }
-
-    /// Loads in advance the tiles of a camera flight's destination; `clearPreload` when the flight ends
-    pub fn preload(&mut self, lon: f64, lat: f64, zoom: f64, pitch: f64, bearing: f64) {
-        let mut camera = self.map.nav.camera.clone();
-
-        camera.set_view(lon, lat, zoom, pitch, bearing);
-        self.map.nav.preload_generation += 1;
-        self.map.nav.preload = Some((self.map.nav.preload_generation, camera));
-    }
-
-    /// Stops loading the tiles of the flight's destination (`preload`)
-    #[wasm_bindgen(js_name = clearPreload)]
-    pub fn clear_preload(&mut self) {
-        self.map.nav.preload = None;
     }
 
     /// Drags the ground from one screen point to another (CSS pixels); in relief, the ground point grabbed stays
@@ -211,14 +248,12 @@ impl Engine {
 
 /// A camera as JavaScript reads it (`Camera`): center (degrees), zoom, pitch and bearing (degrees)
 #[cfg(target_arch = "wasm32")]
-fn camera_object(camera: &Camera) -> JsValue {
-    let center = isard_geodesy::crs::lon_lat(camera.center);
-
+fn camera_object(pose: Pose) -> JsValue {
     js::object(&[
-        ("center", js::pair(center.x, center.y)),
-        ("zoom", camera.zoom.into()),
-        ("pitch", camera.pitch.into()),
-        ("bearing", camera.bearing.into()),
+        ("center", js::pair(pose.lon, pose.lat)),
+        ("zoom", pose.zoom.into()),
+        ("pitch", pose.pitch.into()),
+        ("bearing", pose.bearing.into()),
     ])
 }
 
@@ -230,7 +265,7 @@ impl Engine {
     #[must_use]
     #[wasm_bindgen(unchecked_return_type = "Camera")]
     pub fn camera(&self) -> JsValue {
-        camera_object(&self.camera_as_moved())
+        camera_object(self.map.nav.pose())
     }
 
     /// Position under a screen point (CSS pixels), undefined above the horizon
@@ -251,8 +286,12 @@ impl Engine {
 
     /// The camera framing a box (the camera unmoved): `bounds` west, south, east, north (degrees), from `bottom` to
     /// `top` (metres; the same for a box on the ground), `padding` top, right, bottom, left (CSS pixels), at `pitch`
-    /// and `bearing` (degrees); undefined for a box that is not one
+    /// and `bearing` (degrees), at most at `max_zoom`; undefined for a box that is not one
     #[must_use]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the box, its room and the camera's angles, as the page gives them"
+    )]
     #[wasm_bindgen(js_name = fitCamera, unchecked_return_type = "Camera | undefined")]
     pub fn fit_camera(
         &self,
@@ -262,6 +301,7 @@ impl Engine {
         padding: &[f64],
         pitch: f64,
         bearing: f64,
+        max_zoom: f64,
     ) -> JsValue {
         let (&[west, south, east, north], &[pt, pr, pb, pl]) = (bounds, padding) else {
             return JsValue::UNDEFINED;
@@ -274,14 +314,33 @@ impl Engine {
             bottom,
             top,
         };
-        // Turning around the ground under the box's middle, as the camera will once set there
-        let middle = (isard_geodesy::crs::mercator(west, north) + isard_geodesy::crs::mercator(east, south)) / 2.0;
-        let ground = self.relief_at(middle).unwrap_or(0.0);
 
         self.map
             .nav
-            .camera
-            .fitted(fit, [pt, pr, pb, pl], pitch, bearing, ground)
-            .map_or(JsValue::UNDEFINED, |fitted| camera_object(&fitted))
+            .framing(&self.ground_view(), fit, [pt, pr, pb, pl], (pitch, bearing), max_zoom)
+            .map_or(JsValue::UNDEFINED, camera_object)
     }
+}
+
+impl Engine {
+    /// Moves the camera to `pose` as `movement` says, from now: at once, or a flight advanced at each frame
+    pub fn move_to(&mut self, pose: Pose, movement: Movement) {
+        self.map.nav.move_to(pose, movement, crate::host::now());
+        (self.redraw)();
+    }
+}
+
+/// A pose from the page's five numbers: longitude, latitude, zoom, pitch, bearing
+fn pose(camera: &[f64]) -> Option<Pose> {
+    let &[lon, lat, zoom, pitch, bearing] = camera else {
+        return None;
+    };
+
+    Some(Pose {
+        lon,
+        lat,
+        zoom,
+        pitch,
+        bearing,
+    })
 }

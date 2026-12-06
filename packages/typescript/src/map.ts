@@ -1,8 +1,8 @@
 /**
  * The map: canvas, camera, layers, events, overlays, credits and the frame loop. Frames are drawn on demand only: an
  * idle map costs nothing. Hover events are coalesced to one per frame, so the values computed for a mouse position are
- * drawn in the same frame. The engine's loading is in engine-loader.ts, its settings from the options in settings.ts,
- * the camera animations in animation.ts; the parts of the map with a state of their own (the drawing order of the
+ * drawn in the same frame. The engine's loading is in engine-loader.ts, its settings from the options in settings.ts
+ * (the camera's flights are the engine's navigation's); the parts of the map with a state of their own (the drawing order of the
  * layers, the overlays and controls, the frame loop, the hover picking, the workers…) in map/.
  */
 
@@ -84,7 +84,7 @@ import { Effect, type EffectOptions } from './map/effect.ts';
 import { collisionSettings, mapSettings, planeCode } from './map/engine-settings.ts';
 import { MapEngines } from './map/engines.ts';
 import { MapListeners } from './map/events.ts';
-import { FrameLoop } from './map/frame-loop.ts';
+import { FrameLoop, type Step } from './map/frame-loop.ts';
 import { HoverPick, type HoverPicking, pickOnce } from './map/hover-pick.ts';
 import type { InScene, SceneHost } from './map/in-scene.ts';
 import { addSpec, type DescribedLayer, type LayerSpec, type Loaded, loadAll, loadSpec } from './map/layer-spec.ts';
@@ -141,7 +141,6 @@ import { controlOf } from './ui/control-spec.ts';
 import { AttributionControl, type Control, type ControlPosition } from './ui/controls.ts';
 import { DEFAULT_GESTURES, Interaction, NO_GESTURES } from './ui/interaction.ts';
 import type { Positioned } from './ui/overlay.ts';
-import { easeTo, flyTo, type Step } from './util/animation.ts';
 import { RAD } from './util/geo.ts';
 import { clamp } from './util/math.ts';
 import { onRequestRules, sendRules } from './util/requests.ts';
@@ -171,6 +170,17 @@ const NETWORK_MAX = 1800;
 const NETWORK_HALO_OPACITY = 0.11;
 
 /** A layer whose picked features come back with their properties (lines, circles, fills, extrusions, 3D Tiles…) */
+/** A camera as the engine takes it: longitude, latitude, zoom, pitch, bearing */
+const pose = ({ center: [lon, lat], zoom, pitch, bearing }: Camera): Float64Array =>
+  Float64Array.of(lon, lat, zoom, pitch, bearing);
+
+/** The times an application's easing is sampled at, from 0 to 1, for the engine's flights (straight between them) */
+const EASING_SAMPLES = 129;
+
+/** An application's easing as the engine takes it: its progress at even times from 0 to 1; none, the default one */
+const sampled = (easing: ((t: number) => number) | undefined): Float64Array | undefined =>
+  easing && Float64Array.from({ length: EASING_SAMPLES }, (_, i) => easing(i / (EASING_SAMPLES - 1)));
+
 const hasFeatures = (layer: Layer): layer is Layer & { featureAt(index: number, node?: number): Feature | undefined } =>
   'featureAt' in layer && typeof layer.featureAt === 'function';
 
@@ -764,14 +774,12 @@ export class GeoMap extends GeoMapApi {
     this.unfollow = this.on('time', () => place(false));
   }
 
-  /** Animated move to a camera: over `duration` milliseconds (or the options), ease-out by default */
+  /** Animated move to a camera: over `duration` milliseconds (or the options), ease-out by default, the bearing
+   * turning the shortest way round; the destination's tiles load during the move (as Cesium does) */
   easeTo(camera: Partial<Camera>, options: number | AnimationOptions = 600): void {
-    const from = this.getCamera();
-    const to = { ...from, ...camera };
+    const { duration = 600, easing } = typeof options === 'number' ? { duration: options } : options;
 
-    this.animate(easeTo(() => this.engine, from, to, options));
-    // The destination's tiles load during the flight (as Cesium does)
-    this.engine.preload(to.center[0], to.center[1], to.zoom, to.pitch, to.bearing);
+    this.engine.easeTo(pose({ ...this.getCamera(), ...camera }), duration, sampled(easing));
   }
 
   /**
@@ -779,12 +787,10 @@ export class GeoMap extends GeoMapApi {
    * `flyTo`): long moves stay readable. Pitch and bearing follow the progress.
    */
   flyTo(camera: Partial<Camera>, options: FlyToOptions = {}): void {
-    const from = this.getCamera();
-    const to = { ...from, ...camera };
+    const { curve = 1.42, speed = 1.2, duration, easing } = options;
     const viewport = Math.max(this.canvas.clientWidth, this.canvas.clientHeight);
 
-    this.animate(flyTo(() => this.engine, from, to, viewport, options));
-    this.engine.preload(to.center[0], to.center[1], to.zoom, to.pitch, to.bearing);
+    this.engine.flyTo(pose({ ...this.getCamera(), ...camera }), viewport, curve, speed, duration, sampled(easing));
   }
 
   /**
@@ -801,19 +807,17 @@ export class GeoMap extends GeoMapApi {
       typeof room === 'number'
         ? [room, room, room, room]
         : [room.top ?? 0, room.right ?? 0, room.bottom ?? 0, room.left ?? 0];
-    const camera = this.engine.fitCamera(
+    const to = this.engine.fitCamera(
       Float64Array.from(bounds),
       bottom,
       top,
       Float64Array.from(padding),
       options.pitch ?? current.pitch,
       options.bearing ?? current.bearing,
+      options.maxZoom ?? Number.POSITIVE_INFINITY,
     );
 
-    if (!camera) throw new Error('isard: fitBounds needs a box, west not past east nor south past north');
-
-    const to = { ...camera, zoom: Math.min(camera.zoom, options.maxZoom ?? Number.POSITIVE_INFINITY) };
-
+    if (!to) throw new Error('isard: fitBounds needs a box, west not past east nor south past north');
     if (options.duration === 0) this.setCamera(to);
     else if (options.fly) this.flyTo(to, options);
     else this.easeTo(to, { duration: 600, ...options });

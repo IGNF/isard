@@ -7,6 +7,8 @@
 use isard_engine::vector_tiles::VectorTileMap;
 use isard_graphic_engine::renderer::picking::Hit;
 use isard_map::camera::Camera;
+use isard_map::navigation::Movement;
+use isard_map::navigation::flight::Pose;
 use isard_wgpu::Engine;
 
 /// Where a picking request is (`MapTarget::take_pick`)
@@ -72,8 +74,8 @@ pub trait MapTarget {
     /// Longitudes and latitudes the view covers, `[west, south, east, north]`
     fn bounds(&self) -> Box<[f64]>;
 
-    /// Places the camera, as the application sets it (`Engine::set_camera`)
-    fn set_camera(&mut self, lon: f64, lat: f64, zoom: f64, pitch: f64, bearing: f64);
+    /// Moves the camera to `pose` as `movement` says: at once, an ease or a flight (`Engine::move_to`)
+    fn move_to(&mut self, pose: Pose, movement: Movement);
 
     /// The Mercator position on the ground under a screen point (CSS pixels)
     fn ground_mercator(&self, x: f64, y: f64) -> Option<glam::DVec2>;
@@ -150,8 +152,8 @@ impl MapTarget for Engine {
         Engine::bounds(self)
     }
 
-    fn set_camera(&mut self, lon: f64, lat: f64, zoom: f64, pitch: f64, bearing: f64) {
-        Engine::set_camera(self, lon, lat, zoom, pitch, bearing);
+    fn move_to(&mut self, pose: Pose, movement: Movement) {
+        Engine::move_to(self, pose, movement);
     }
 
     fn ground_mercator(&self, x: f64, y: f64) -> Option<glam::DVec2> {

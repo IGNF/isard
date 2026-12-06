@@ -79,6 +79,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The camera's flights are `isard-map`'s (`isard_map::navigation::flight`, slice 7.4): `easeTo`, `flyTo` (van Wijk and
+  Nuij's path, as MapLibre's) and `fitBounds`' move are advanced by the navigation at each frame, on the page and in
+  the native app alike, checked against the trajectories of the TypeScript animations they replace
+  (`tests/fixtures/camera-trajectories.json`'s `flights`, `crates/domain/map/tests/flights.rs`). The engine's
+  `easeTo`, `flyTo`, `stopFlight` and `flying` replace `preload` and `clearPreload`: a flight loads its destination's
+  tiles itself; a gesture, `setCamera` or another animation stops it. An application's `easing` is sampled (129
+  values) and followed in straight pieces. `util/animation.ts` and the native profile's own ease are gone; the native
+  app gains the flights (`MapTarget::move_to`).
+
 - The navigation is `isard-map`'s (`isard_map::navigation`, slice 7.3): the user's gestures (drag, zoom at a point,
   turns round a pivot), who placed the camera last, the relief it follows and its eye kept clear, characterized first
   on the legacy code (`tests/fixtures/camera-trajectories.json`, `crates/domain/map/tests/navigation.rs`). It asks the

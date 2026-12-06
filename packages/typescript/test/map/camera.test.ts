@@ -1,9 +1,9 @@
-/** The camera: fitting a box, merging, bounds, eased and flown moves, the easing */
+/** The camera: fitting a box, merging, bounds, eased and flown moves handed to the engine (their trajectories are the
+ * navigation's, tested in crates/domain/map/tests/flights.rs) */
 import { describe, expect, test } from 'bun:test';
 import { mapHarness } from '../shared/map-harness.ts';
 
-const { frames, create } = await mapHarness();
-const { defaultEasing } = await import('../../src/util/animation.ts');
+const { create } = await mapHarness();
 
 describe('camera', () => {
   test('fitBounds: the engine frames the box (its altitudes, the padding by side); a jump, an ease or a flight', async () => {
@@ -18,14 +18,18 @@ describe('camera', () => {
       Float64Array.of(100, 0, 0, 0),
       40,
       10,
+      Number.POSITIVE_INFINITY,
     ]);
     expect(map.getCamera()).toMatchObject({ center: [2.5, 48.5], zoom: 15, pitch: 40, bearing: 10 });
 
     // A ground box, at another pitch, no closer than maxZoom, eased to
     map.fitBounds([4, 44, 5, 45], { pitch: 0, maxZoom: 12, duration: 100 });
     expect(engine.last('fitCamera')?.slice(1, 4)).toEqual([0, 0, Float64Array.of(40, 40, 40, 40)]);
-    frames.flush(50, performance.now() + 1000);
-    expect(map.getCamera()).toMatchObject({ center: [4.5, 44.5], zoom: 12, pitch: 0 });
+    expect(engine.last('easeTo')).toEqual([Float64Array.of(4.5, 44.5, 12, 0, 10), 100, undefined]);
+
+    // Flown to
+    map.fitBounds([4, 44, 5, 45], { fly: true, speed: 2 });
+    expect(engine.last('flyTo')?.slice(2, 4)).toEqual([1.42, 2]);
 
     expect(() => map.fitBounds([5, 44, 4, 45])).toThrow('fitBounds needs a box');
   });
@@ -45,125 +49,30 @@ describe('camera', () => {
     expect(map.getBounds()).toEqual([-180, -85, 180, 85]);
   });
 
-  test('easeTo turns the short way and ends on the camera asked for', async () => {
+  test('easeTo hands the engine the camera merged, its duration and an easing of its own sampled', async () => {
     const { map, engine } = await create({ bearing: 350 });
 
     map.easeTo({ bearing: 10, zoom: 15 }, 100);
-    expect(engine.last('preload')).toEqual([2.4246, 48.8457, 15, 0, 10]);
+    expect(engine.last('easeTo')).toEqual([Float64Array.of(2.4246, 48.8457, 15, 0, 10), 100, undefined]);
 
-    const start = performance.now();
+    map.easeTo({ zoom: 7 }, { duration: 300, easing: (t) => t * t });
 
-    frames.run(start + 50);
+    const [, duration, easing] = engine.last('easeTo') ?? [];
 
-    const middle = map.getCamera();
-
-    // From 350 through 0: past 350, not down through 180
-    expect(middle.bearing > 350 || middle.bearing < 10).toBe(true);
-    expect(middle.zoom).toBeGreaterThan(13);
-    expect(middle.zoom).toBeLessThan(15);
-    frames.flush(50, start + 1000);
-
-    const end = map.getCamera();
-
-    expect(end.zoom).toBe(15);
-    expect(((end.bearing % 360) + 360) % 360).toBeCloseTo(10, 9);
-    expect(engine.args('clearPreload').length).toBeGreaterThan(0);
+    expect(duration).toBe(300);
+    expect(easing).toBeInstanceOf(Float64Array);
+    expect([...(easing as Float64Array)].filter((_, i) => i % 32 === 0)).toEqual([0, 0.0625, 0.25, 0.5625, 1]);
   });
 
-  test('easeTo with no duration jumps at the next frame', async () => {
-    const { map } = await create();
+  test('flyTo hands the engine the camera merged, the canvas size, curve, speed and duration', async () => {
+    const { map, engine } = await create({ center: [2, 48], zoom: 12 });
 
-    map.easeTo({ center: [10, 20] }, { duration: 0 });
-    frames.run();
-    expect(map.getCamera().center).toEqual([10, 20]);
-  });
+    map.flyTo({ center: [-74, 40.7], pitch: 40 }, { duration: 1000, curve: 2 });
 
-  test('a new animation replaces the running one and drops its preload', async () => {
-    const { map, engine } = await create();
+    const [camera, viewport, ...rest] = engine.last('flyTo') ?? [];
 
-    map.easeTo({ zoom: 5 }, 1000);
-
-    const cleared = engine.args('clearPreload').length;
-
-    map.easeTo({ zoom: 7 }, 0);
-    expect(engine.args('clearPreload').length).toBe(cleared + 1);
-    frames.flush();
-    expect(map.getCamera().zoom).toBe(7);
-  });
-
-  test('flyTo zooms out on a long move and ends on the camera asked for', async () => {
-    const { map } = await create({ center: [2, 48], zoom: 12 });
-
-    // The clock read before the flight starts: at most half of it has gone by at start + 500, however slow the machine
-    const start = performance.now();
-
-    map.flyTo({ center: [-74, 40.7], zoom: 12, pitch: 40 }, { duration: 1000 });
-    frames.run(start + 500);
-    expect(map.getCamera().zoom).toBeLessThan(8);
-    frames.flush(50, start + 2000);
-
-    const end = map.getCamera();
-
-    expect(end.zoom).toBe(12);
-    expect(end.pitch).toBeCloseTo(40, 9);
-    expect(end.center[0]).toBeCloseTo(-74, 6);
-    expect(end.center[1]).toBeCloseTo(40.7, 6);
-  });
-
-  test('flyTo crosses the antimeridian the short way', async () => {
-    const { map } = await create({ center: [170, 0], zoom: 4 });
-
-    map.flyTo({ center: [-170, 0] }, { duration: 1000 });
-
-    const start = performance.now();
-
-    [100, 300, 500, 700, 900].forEach((t) => {
-      frames.run(start + t);
-
-      const lon = map.getCamera().center[0];
-
-      expect(Math.abs(lon)).toBeGreaterThan(165);
-    });
-    frames.flush(50, start + 2000);
-    expect(map.getCamera().center[0]).toBeCloseTo(-170, 6);
-  });
-
-  test('flyTo without a move on the ground is a plain zoom', async () => {
-    const { map } = await create({ center: [2, 48], zoom: 10 });
-
-    map.flyTo({ zoom: 14 }, { duration: 1000 });
-
-    const start = performance.now();
-
-    frames.run(start + 500);
-
-    const middle = map.getCamera();
-
-    expect(middle.center[0]).toBeCloseTo(2, 9);
-    expect(middle.zoom).toBeGreaterThan(10);
-    expect(middle.zoom).toBeLessThan(14);
-    frames.flush(50, start + 2000);
-    expect(map.getCamera().zoom).toBe(14);
-  });
-});
-
-describe('defaultEasing', () => {
-  test('clamped to 0 and 1 at the ends', () => {
-    expect(defaultEasing(0)).toBe(0);
-    expect(defaultEasing(1)).toBe(1);
-    expect(defaultEasing(-1)).toBe(0);
-    expect(defaultEasing(2)).toBe(1);
-  });
-
-  test("CSS's ease curve: fast then slow, increasing", () => {
-    // cubic-bezier(0.25, 0.1, 0.25, 1) at 0.5
-    expect(defaultEasing(0.5)).toBeCloseTo(0.8024, 3);
-    Array.from({ length: 100 }, (_, i) => i + 1).reduce((previous, i) => {
-      const v = defaultEasing(i / 100);
-
-      expect(v).toBeGreaterThanOrEqual(previous);
-
-      return v;
-    }, 0);
+    expect(camera).toEqual(Float64Array.of(-74, 40.7, 12, 40, 0));
+    expect(typeof viewport).toBe('number');
+    expect(rest).toEqual([2, 1.2, 1000, undefined]);
   });
 });

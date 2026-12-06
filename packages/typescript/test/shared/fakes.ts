@@ -84,7 +84,7 @@ export class FakeEngine {
       tiles3dBounds: () => this.tilesetBounds,
       lineOfSight: () => this.sight,
       elevationAt: () => this.elevation,
-      // The box's middle at zoom 15, its pitch and bearing; none for west past east
+      // The box's middle at zoom 15 (at most `maxZoom`), its pitch and bearing; none for west past east
       fitCamera: (
         bounds: Float64Array,
         _bottom: number,
@@ -92,10 +92,12 @@ export class FakeEngine {
         _padding: Float64Array,
         pitch: number,
         bearing: number,
+        maxZoom: number,
       ) => {
         const [west = 0, south = 0, east = 0, north = 0] = bounds;
+        const center = [(west + east) / 2, (south + north) / 2];
 
-        return west > east ? undefined : { center: [(west + east) / 2, (south + north) / 2], zoom: 15, pitch, bearing };
+        return west > east ? undefined : { center, zoom: Math.min(15, maxZoom), pitch, bearing };
       },
       memory: () => this.memoryValue,
       // A device without `timestamp-query`: no GPU timing

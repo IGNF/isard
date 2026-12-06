@@ -1,6 +1,6 @@
 //! The frames profiled on a scripted camera path, the moves of `bun run profile` (`scripts/perf/profile.ts`) so that the
 //! native map and the same map in a browser are measured alike: once loaded, a pan of a third of the screen, a zoom
-//! out of three levels and back, a turn of 60°, a tilt of 15°, back to the start, each eased as `easeTo` eases. Per
+//! out of three levels and back, a turn of 60°, a tilt of 15°, back to the start, each eased by the navigation as the page's `easeTo`. Per
 //! phase: the frames a second and their intervals, the main thread's CPU time a frame in the engine's `render` (what
 //! the page's 'render' event measures) and in the whole frame (the tasks, the uploads, the frame), its GPU time (the
 //! timestamps of its parts, `setGpuTiming`, summed by part within a frame as `map.gpuTimings` sums them). CPU time,
@@ -9,6 +9,8 @@
 
 use super::target::MapTarget;
 use isard_geodesy::crs::lon_lat;
+use isard_map::navigation::Movement;
+use isard_map::navigation::flight::{Easing, Pose};
 use std::fmt::Write as _;
 
 /// What a camera is set with: longitude, latitude, zoom, pitch, bearing
@@ -58,8 +60,6 @@ pub struct Profile {
     camera: Camera,
     phase: usize,
     phase_at: f64,
-    from: Camera,
-    to: Camera,
     last: Option<f64>,
     /// The number of the last frame the GPU timed
     last_gpu: Option<u64>,
@@ -78,8 +78,6 @@ impl Profile {
             camera: [0.0; 5],
             phase: 0,
             phase_at: 0.0,
-            from: [0.0; 5],
-            to: [0.0; 5],
             last: None,
             last_gpu: None,
             frames: Vec::new(),
@@ -110,13 +108,7 @@ impl Profile {
         }
 
         let (_, _, duration) = MOVES[self.phase];
-        let t = ((now - self.phase_at) / duration).clamp(0.0, 1.0);
-        let k = 1.0 - (1.0 - t).powi(3);
-        let mix = |i: usize| self.from[i] + (self.to[i] - self.from[i]) * k;
-        // The shortest way round
-        let turn = (self.to[4] - self.from[4] + 540.0).rem_euclid(360.0) - 180.0;
 
-        engine.set_camera(mix(0), mix(1), mix(2), mix(3), self.from[4] + turn * k);
         if now - self.phase_at >= duration + SETTLE_MS {
             self.phases
                 .push((MOVES[self.phase].0, std::mem::take(&mut self.frames)));
@@ -135,10 +127,24 @@ impl Profile {
         let across = engine
             .ground_mercator(width * 0.66, height * 0.5)
             .map(|m| lon_lat(m).to_array());
-        let (_, change, _) = MOVES[self.phase];
+        let (_, change, duration) = MOVES[self.phase];
+        let [lon, lat, zoom, pitch, bearing] = change(start, self.camera, across);
 
-        self.camera = change(start, self.camera, across);
-        (self.from, self.to) = (current(engine), self.camera);
+        self.camera = [lon, lat, zoom, pitch, bearing];
+        // Eased by the navigation, as the page's `easeTo`
+        engine.move_to(
+            Pose {
+                lon,
+                lat,
+                zoom,
+                pitch,
+                bearing,
+            },
+            Movement::Ease {
+                duration,
+                easing: Easing::EaseOut,
+            },
+        );
         self.phase_at = now;
         self.last = Some(now);
     }

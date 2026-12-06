@@ -5,9 +5,12 @@
  */
 
 import type { Point } from '../types.ts';
-import type { Step } from '../util/animation.ts';
 import type { Camera, Engine } from '../wasm/isard_webgpu.js';
 import type { MapListeners } from './events.ts';
+
+/** A step of the page's animation (inertia, the wheel's zoom, the keys) at `now` (ms, the frame's time): false once
+ * done. The camera's flights are the engine's (`easeTo`, `flyTo`) */
+export type Step = (now: number) => boolean;
 
 /** What the frame loop needs of its map */
 export interface FrameHost {
@@ -125,8 +128,8 @@ export class FrameLoop {
 
   /** Runs `step` every frame until it returns false; replaces the running animation */
   animate(step: Step | undefined): void {
-    // A flight cut short no longer needs its destination
-    if (this.animation) this.host.engine().clearPreload();
+    // The page's animation takes the camera from the engine's flight
+    this.host.engine().stopFlight();
     this.animation = step;
     this.request();
   }
@@ -204,7 +207,7 @@ export class FrameLoop {
       }
       this.lastCamera = key;
       listeners.emit('move', camera);
-    } else if (this.moving && !this.animation && !host.interacting()) {
+    } else if (this.moving && !this.animation && !host.engine().flying() && !host.interacting()) {
       this.moving = false;
       listeners.emit('moveend', camera);
     }
@@ -237,12 +240,14 @@ export class FrameLoop {
     const loading = render();
 
     const ms = performance.now() - t0;
+    // The engine's flight moved the camera in this frame and goes on in the next
+    const flying = host.engine().flying();
 
     this.inFrame = true;
     host.drawn(hovered);
     listeners.emit('render', { ms });
     if (this.watchers.size > 0) {
-      const frame = { now, ms, still: !moved && !loading && !this.animation && !host.working() };
+      const frame = { now, ms, still: !moved && !loading && !this.animation && !flying && !host.working() };
 
       this.watchers.forEach((watcher) => {
         watcher(frame);
@@ -250,10 +255,10 @@ export class FrameLoop {
     }
     this.inFrame = false;
     // A move goes on until a frame finds the camera still: that frame sends 'moveend'
-    if (this.animation || (moved && this.moving)) this.request();
+    if (this.animation || flying || (moved && this.moving)) this.request();
     // Idle: nothing loading (nor the page's work for what it draws), no animation, no frame asked for (uploads
     // waiting, fades, listeners)
-    if (loading || host.working() || this.animation || this.requested !== 0) {
+    if (loading || host.working() || this.animation || flying || this.requested !== 0) {
       this.#settled = false;
     } else if (!this.#settled) {
       this.#settled = true;

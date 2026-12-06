@@ -23,6 +23,8 @@ use isard_graphic_engine::renderer::frame::{Scene, Targets, depth_node, walk};
 use isard_graphic_engine::renderer::graph::{Layering, Listed};
 use isard_graphic_engine::renderer::picking::{self, Block, Drawn, Requests};
 use isard_map::camera::View as CameraView;
+use isard_map::navigation::Movement;
+use isard_map::navigation::flight::Pose;
 use isard_metal::draw::Renderer;
 use isard_metal::raster::HostImages;
 use isard_rhi::memory::{Gpu, Image, TargetFormat};
@@ -528,6 +530,10 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Drawing {
     }
 
     fn apply_changes(&mut self) {
+        // The flight under way at the frame's time: a frame asked for while it goes on
+        if self.map.nav.advance_flight(self.now) {
+            (self.redraw)();
+        }
         self.follow_camera();
         self.map.nav.update_views();
         self.map.frame += 1;
@@ -1388,13 +1394,9 @@ impl MapTarget for Drawing {
         Box::new(self.map.bounds())
     }
 
-    fn set_camera(&mut self, lon: f64, lat: f64, zoom: f64, pitch: f64, bearing: f64) {
-        let nav = &mut self.map.nav;
-
-        nav.held = None;
-        nav.camera.first_person = None;
-        nav.camera.set_view(lon, lat, zoom, pitch, bearing);
-        nav.control = isard_map::navigation::Control::App;
+    fn move_to(&mut self, pose: Pose, movement: Movement) {
+        self.map.nav.move_to(pose, movement, self.now);
+        (self.redraw)();
     }
 
     fn ground_mercator(&self, x: f64, y: f64) -> Option<glam::DVec2> {

@@ -5,9 +5,34 @@
 
 use crate::camera::tiles::{ReliefTops, TileId};
 use crate::camera::{Camera, View};
+use crate::camera::{FitBox, Padding};
 use crate::ground::Ground;
+use flight::{Easing, Flight, FlyOptions, Pose};
 use glam::DVec2;
 use std::collections::HashMap;
+
+pub mod flight;
+
+/// How the camera goes to a pose (`Navigation::move_to`)
+#[derive(Clone, Debug, PartialEq)]
+pub enum Movement {
+    /// At once
+    Jump,
+    /// An ease (`easeTo`)
+    Ease {
+        /// How long it lasts (ms)
+        duration: f64,
+        /// Its progress over time
+        easing: Easing,
+    },
+    /// A flight zooming out on its way (`flyTo`)
+    Fly {
+        /// The larger side of the view (CSS pixels): how far a screen is
+        viewport: f64,
+        /// Its curve, speed or duration, easing
+        options: FlyOptions,
+    },
+}
 
 /// Least height of the eye above the relief and the buildings by default (metres, `setCollisions`)
 pub const CLEARANCE: f64 = 2.0;
@@ -77,7 +102,9 @@ pub struct Navigation {
     pub last_camera: [u64; 5],
     /// When it last moved (ms): still until it first moves
     pub moved_at: f64,
-    /// Destination of a camera flight, with a generation number
+    /// The flight under way (`fly`), advanced at each frame (`advance_flight`)
+    pub flight: Option<Flight>,
+    /// Destination of a camera flight, with a generation number: its tiles loaded during the flight
     pub preload: Option<(u64, Camera)>,
     /// The last preload's generation
     pub preload_generation: u64,
@@ -104,6 +131,7 @@ impl Default for Navigation {
             held: None,
             last_camera: [0; 5],
             moved_at: f64::NEG_INFINITY,
+            flight: None,
             preload: None,
             preload_generation: 0,
             relief_tops: ReliefTops::default(),
@@ -119,6 +147,121 @@ const AXIS_TOLERANCE: f64 = 0.01;
 const AXIS_BISECTIONS: usize = 24;
 
 impl Navigation {
+    /// Places the camera as the application sets it (degrees, the conventions of `MapLibre`): a flight under way
+    /// stops, a street-level view is left, and the camera keeps this center as the relief comes in
+    pub fn set_camera(&mut self, pose: Pose) {
+        self.stop_flight();
+        self.place(pose);
+    }
+
+    /// The camera where the application or a flight puts it
+    fn place(
+        &mut self,
+        Pose {
+            lon,
+            lat,
+            zoom,
+            pitch,
+            bearing,
+        }: Pose,
+    ) {
+        self.held = None;
+        self.camera.first_person = None;
+        self.camera.set_view(lon, lat, zoom, pitch, bearing);
+        self.control = Control::App;
+    }
+
+    /// The camera's pose as the application set it or the user moved it: longitude and latitude, zoom, pitch,
+    /// bearing; its pitch and zoom those asked for while it is held off what is in the way (`held`)
+    #[must_use]
+    pub fn pose(&self) -> Pose {
+        let lon_lat = isard_geodesy::crs::lon_lat(self.camera.center);
+        let (pitch, zoom) = self.held.unwrap_or((self.camera.pitch, self.camera.zoom));
+
+        Pose {
+            lon: lon_lat.x,
+            lat: lon_lat.y,
+            zoom,
+            pitch,
+            bearing: self.camera.bearing,
+        }
+    }
+
+    /// Starts `flight` in place of the one under way, its destination's tiles loaded meanwhile (as Cesium does)
+    pub fn fly(&mut self, flight: Flight) {
+        let Pose {
+            lon,
+            lat,
+            zoom,
+            pitch,
+            bearing,
+        } = flight.destination();
+        let mut destination = self.camera.clone();
+
+        destination.set_view(lon, lat, zoom, pitch, bearing);
+        self.preload_generation += 1;
+        self.preload = Some((self.preload_generation, destination));
+        self.flight = Some(flight);
+    }
+
+    /// Moves the camera to `pose` as `movement` says, from the frame's time `now` (ms)
+    pub fn move_to(&mut self, pose: Pose, movement: Movement, now: f64) {
+        match movement {
+            Movement::Jump => self.set_camera(pose),
+            Movement::Ease { duration, easing } => self.fly(Flight::ease(self.pose(), pose, now, duration, easing)),
+            Movement::Fly { viewport, options } => self.fly(Flight::fly(self.pose(), pose, viewport, now, options)),
+        }
+    }
+
+    /// The camera framing `fit` within the view less `padding` (CSS pixels: top, right, bottom, left), at `pitch` and
+    /// `bearing` (degrees), at most at `max_zoom`; None for a box that is not one (west past east, south past north)
+    #[must_use]
+    pub fn framing(
+        &self,
+        ground: &dyn Ground,
+        fit: FitBox,
+        padding: Padding,
+        (pitch, bearing): (f64, f64),
+        max_zoom: f64,
+    ) -> Option<Pose> {
+        // Turning around the ground under the box's middle, as the camera will once set there
+        let middle = (isard_geodesy::crs::mercator(fit.west, fit.north)
+            + isard_geodesy::crs::mercator(fit.east, fit.south))
+            / 2.0;
+        let fitted = self
+            .camera
+            .fitted(fit, padding, pitch, bearing, ground.relief_at(middle).unwrap_or(0.0))?;
+        let lon_lat = isard_geodesy::crs::lon_lat(fitted.center);
+
+        Some(Pose {
+            lon: lon_lat.x,
+            lat: lon_lat.y,
+            zoom: fitted.zoom.min(max_zoom),
+            pitch: fitted.pitch,
+            bearing: fitted.bearing,
+        })
+    }
+
+    /// Stops the flight under way where it is, and the loading of its destination
+    pub fn stop_flight(&mut self) {
+        self.flight = None;
+        self.preload = None;
+    }
+
+    /// The camera where the flight under way is at the frame's time `now` (ms), the flight ended once there; whether
+    /// one goes on (a frame to ask for)
+    pub fn advance_flight(&mut self, now: f64) -> bool {
+        let Some((pose, flying)) = self.flight.as_ref().map(|flight| flight.at(now)) else {
+            return false;
+        };
+
+        self.place(pose);
+        if !flying {
+            self.stop_flight();
+        }
+        flying
+    }
+
     /// Computes this frame's views once the camera has taken its changes: the camera's, and that of a flight's
     /// destination at the camera's size, its tiles loaded in advance
     pub fn update_views(&mut self) {
@@ -195,6 +338,7 @@ impl Navigation {
         if !from.is_finite() || !to.is_finite() {
             return;
         }
+        self.stop_flight();
 
         let altitude = self.grabbed(surfaces, from);
 
@@ -208,6 +352,7 @@ impl Navigation {
         if !delta.is_finite() || !at.is_finite() {
             return;
         }
+        self.stop_flight();
 
         // The relief kept on the CPU first: a wheel notch never waits for the GPU (a read back stalls it)
         let altitude = match self.grab {
@@ -227,6 +372,7 @@ impl Navigation {
         if !bearing.is_finite() || !pitch.is_finite() {
             return;
         }
+        self.stop_flight();
         if let (Some((pivot, altitude)), None) = (self.pivot, &self.camera.first_person) {
             self.camera.rotate_around(pivot, altitude, bearing, pitch);
         } else {
