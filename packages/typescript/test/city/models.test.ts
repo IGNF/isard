@@ -5,17 +5,26 @@ import { modelNumbers } from '../../src/city/models.ts';
 
 const PATH = join(import.meta.dir, '../../../../tests/fixtures/model-instances.json');
 
+/** The numbers handed to the engine, a number that is not one as null */
+interface EngineNumbers {
+  instances: (number | null)[];
+  indices: number[];
+  times: (number | null)[];
+  points: (number | null)[];
+  lengths: number[];
+}
+
 interface Case {
   name: string;
   instances: Parameters<typeof modelNumbers>[0];
-  engine?: unknown;
+  engine: EngineNumbers;
 }
 
 /** JSON has no NaN: a number that is not one written as null */
 const plain = (numbers: ArrayLike<number>): (number | null)[] =>
   Array.from(numbers, (n) => (Number.isNaN(n) ? null : n));
 
-const engineOf = (instances: Case['instances']) => {
+const engineOf = (instances: Case['instances']): EngineNumbers => {
   const { instances: numbers, indices, times, points, lengths } = modelNumbers(instances);
 
   return {

@@ -87,7 +87,7 @@ const pathNumbers = (instances: readonly ModelInstance[]) => {
   };
 };
 
-/** The instances as the engine takes them: seven numbers each, and their paths */
+/** @internal The instances as the engine takes them: seven numbers each, and their paths */
 export const modelNumbers = (instances: readonly ModelInstance[]) => ({
   instances: instanceNumbers(instances),
   ...pathNumbers(instances),
