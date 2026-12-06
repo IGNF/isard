@@ -52,31 +52,32 @@ struct Page(JsValue);
 
 impl Value for Page {
     fn field(&self, name: &str) -> Option<Self> {
-        if !self.0.is_object() {
-            return None;
-        }
-
-        let value = Reflect::get(&self.0, &name.into()).ok()?;
+        // Each call into the page costs (~50 ns): not an object, `Reflect.get` throws and the field is none, without a
+        // call to ask first
+        let value = Reflect::get(&self.0, &JsValue::from_str(name)).ok()?;
 
         (!value.is_undefined()).then_some(Self(value))
     }
 
     fn shape(&self) -> Shape<Self> {
-        if let Some(list) = self.0.dyn_ref::<Array>() {
-            return Shape::List(list.iter().map(Self).collect());
+        // A number, a text or a boolean told apart with one call
+        if !self.0.is_object() {
+            return Shape::Other;
+        }
+        if Array::is_array(&self.0) {
+            return Shape::List(self.0.unchecked_ref::<Array>().iter().map(Self).collect());
         }
         if !plain(&self.0) {
             return Shape::Other;
         }
 
-        let fields = Object::entries(self.0.unchecked_ref())
+        // Its names and its values in two lists, not a list for each field (`Object.entries`)
+        let object: &Object = self.0.unchecked_ref();
+        let fields = Object::keys(object)
             .iter()
-            .filter_map(|entry| {
-                let entry: Array = entry.unchecked_into();
-                let value = entry.get(1);
-
-                (!value.is_undefined()).then(|| (entry.get(0).as_string().unwrap_or_default(), Self(value)))
-            })
+            .zip(Object::values(object).iter())
+            .filter(|(_, value)| !value.is_undefined())
+            .map(|(name, value)| (name.as_string().unwrap_or_default(), Self(value)))
             .collect();
 
         Shape::Object(fields)
@@ -100,17 +101,17 @@ impl Value for Page {
     }
 }
 
-/// Whether a value is a plain object, as JSON writes one (not a list, typed arrays, a function nor a class's object):
-/// the SDK's `isPlain`
-fn plain(value: &JsValue) -> bool {
-    if !value.is_object() {
-        return false;
-    }
+thread_local! {
+    /// `Object.prototype`, the prototype of the page's plain objects
+    static OBJECT_PROTOTYPE: JsValue = Object::get_prototype_of(&Object::new()).into();
+}
 
-    // `Object.prototype` is the one prototype whose own prototype is null; a class's object has its class's
-    let prototype = Object::get_prototype_of(value);
+/// Whether an object is a plain object, as JSON writes one (not a list, typed arrays, a function nor a class's object):
+/// the SDK's `isPlain`, its prototype this page's `Object.prototype` or none
+fn plain(object: &JsValue) -> bool {
+    let prototype = Object::get_prototype_of(object);
 
-    prototype.is_null() || Object::get_prototype_of(&prototype).is_null()
+    OBJECT_PROTOTYPE.with(|plain| Object::is(&prototype, plain)) || prototype.is_null()
 }
 
 /// The changes as the SDK reads them (`DescriptionChanges`)

@@ -252,6 +252,10 @@ fn same_field<V: Value>(a: &V, b: &V, name: &str) -> bool {
 
 /// Whether two layers' descriptions are the same, their `data` left aside
 fn same_layer<V: Value>(a: &V, b: &V) -> bool {
+    // The very same description (given back as `toSpec` gave it), its data too
+    if a.identical(b) {
+        return true;
+    }
     match (a.shape(), b.shape()) {
         (Shape::Object(a), Shape::Object(b)) => same_fields(&a, &b, Some("data")),
         _ => same(a, b),
