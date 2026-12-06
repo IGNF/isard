@@ -29,7 +29,8 @@ cargo test -p isard-map     # the unit tests, and the references (tests/: PROJ, 
 
 | Module | |
 |---|---|
-| `map::layers` | the layers in their drawing order, each with its id (`Layers`), the application's labels over all and a basemap's kept on top of the layers added after them (`Rank`), what a layer removed tells the others (`Layer::forget`); the page keeps one across its engines (`MapLayers`), the legacy engine's map holds one |
+| `map` | the map kept across a page's engines (`Map`): its layers, its clock, its sun; `map::api` declares its settings (the background) and its methods of time (`setTime`, `play`, `setSun`…) the SDKs are generated from |
+| `map::layers` | the layers in their drawing order, each with its id (`Layers`), the application's labels over all and a basemap's kept on top of the layers added after them (`Rank`), what a layer removed tells the others (`Layer::forget`); the page keeps one across its engines (`MapModel`), the legacy engine's map holds one; what a layer is to the map (`Layer`: `forget`, `drape`, `pickable`) |
 | `camera` | the camera as the page sets it (`MapLibre`'s center, zoom, pitch, bearing; viewport, zoom bounds, globe, flat view, orthographic, body, elevation) and `clamp`, its limits; `TILE_SIZE`, `MAX_PITCH`, the globe's zooms |
 | `camera::frames` | the view of a frame (`View`): its matrices, the local frame in pixels round the center, ECEF and east-north-up frames placed in it, what the horizon hides, the world's copies |
 | `camera::globe` | the sphere of a view, its blend into the Mercator plane between zooms 5 and 7, put off under a tilted camera |

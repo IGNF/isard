@@ -87,12 +87,23 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - The drawing order of a map's layers is `isard-map`'s (`isard_map::map::layers::Layers`), one implementation for the
   page and the native application: the application's labels over all, a basemap's labels kept on top of the layers
   added after them, the others under them, moved under another layer or to the bottom. The page keeps it across its
-  engines in the map module (`MapLayers`): a layer added before the engine, or made again after a GPU loss, keeps its
+  engines in the map module (`MapModel`): a layer added before the engine, or made again after a GPU loss, keeps its
   place and its rank, nothing replayed; the engine gets the order with `setLayerOrder` (the engine's `moveLayer(id,
   index)` is gone). The native application keeps its basemap's labels on top too. The legacy engine's map holds
   `isard_map::map::layers::Layers` (`isard_engine::map::Layers` an alias of it, `LayerSlots` what it reads besides
   the order). Checked against `tests/fixtures/layer-order.json`, recorded on `LayerStack` before it went;
-  `packages/typescript/src/map/layer-stack.ts` deleted.
+  `packages/typescript/src/map/layer-stack.ts` deleted. Two behaviours change, as MapLibre keeps a style layer's
+  place whatever its source does: a layer whose creation failed keeps its place in the order, and a `moveLayer` whose
+  `before` failed puts the layer on top. What the map asks of a layer (`forget`, `drape`, `pickable`) is
+  `isard_map::map::layers::Layer`, the engine's `LayerState` built over it.
+- The map's time and sun are `isard-map`'s, held by the page's map object of the map module (`MapModel`: layers,
+  clock, sun, kept across the engines, nothing replayed after a GPU loss); `setTime`, `getTime`, `play`, `pause`,
+  `isPlaying`, `getClock`, `setClock` and `setSun`, the `'time'` event, `ClockOptions` and `SunOptions` are declared
+  in Rust (`crates/domain/map/src/map/api.rs`) and generated, with their options taken again by the bindings
+  (`time`, `sun`); the sun's light (its position, the shadows fading with the night, none at a low quality) is
+  computed there (`isard_map::time::sun::Sun::light`). wasm-facade's map methods may call the map module's object
+  (`map = "<jsName>"`, `option = "<name>"`) instead of the engine. The camera's limits and the background are declared
+  in `isard-map` (`legacy/crates/engine/src/public/settings.rs` deleted). Python's generated methods convert dates.
 
 - A decoded mesh's uploads are the graphic engine's (`isard_graphic_engine::renderer::meshes` and `images`), one
   implementation for the models and the 3D Tiles, natively and on the web: `UploadedMesh` (a model's primitives in

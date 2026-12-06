@@ -13,8 +13,10 @@
  *   the host `companions` names, written by hand in TypeScript
  * - setting: a field of a struct with `settings` (the camera's limits, the background): a setter, a getter where the
  *   map keeps the value as given, the engine's call, the option the bindings take again
- * - map method: a method of a class with `map_methods` (the camera's): one engine call (`engine`) with the values as
- *   they are, what it returns (`returns`), each value's TypeScript type (`ts`) and Rust type
+ * - map method: a method of a class with `map_methods` (the camera's, the time's): one engine call (`engine`), or one
+ *   call of the map module's object (`map`, `MapModel`: what outlives the engine), with the values as they are, what
+ *   it returns (`returns`), each value's TypeScript type (`ts`) and Rust type, the map's option the bindings take
+ *   again through it (`option`)
  * - interface: a struct with `keywords` (Python's keywords too) or `interface`, an object the map's methods take or
  *   return: its TypeScript interface, a flattened struct extended, an `Option` field optional unless `required`
  * - service: a `function` of the services module (`module = "services"`) reading an answer, the SDK's function `name`:
@@ -107,7 +109,8 @@ export interface LayerClass {
   companions: Host;
 }
 
-/** A method of the map that is one engine call with the same values (`api(class, map_methods)`: its camera) */
+/** A method of the map that is one call with the same values (`api(class, map_methods)`: its camera, its time): of
+ * the engine (`engine`), or of the map module's object (`map`), whose changes return what they changed */
 export interface MapMethod {
   doc: string;
   name: string;
@@ -115,7 +118,11 @@ export interface MapMethod {
   params: { name: string; type: string; optional: boolean; rust: string }[];
   /** What it returns, in TypeScript; undefined: nothing */
   returns: string | undefined;
-  engine: string;
+  /** The object called and its method: the engine, or the map module's object */
+  on: 'engine' | 'model';
+  call: string;
+  /** The map's option the bindings take again through it (`time`), if any */
+  option: string | undefined;
 }
 
 /** A struct the methods take or return as an object (`keywords`: Python's keywords too; `interface`), its
@@ -288,9 +295,10 @@ const settings = (api: Api): Setting[] =>
 
 const mapMethod = (api: Api, block: string, method: Signature): MapMethod => {
   const engine = text(method.api.engine);
+  const model = text(method.api.map);
 
-  // The call itself is checked by the typecheck of the generated method against the engine's declarations
-  if (!engine) throw new Error(`api: ${block}.${method.name} needs its engine call`);
+  // The call itself is checked by the typecheck of the generated method against the engine's or module's declarations
+  if (!engine && !model) throw new Error(`api: ${block}.${method.name} needs its engine call or its map call`);
 
   return {
     doc: method.doc,
@@ -302,7 +310,9 @@ const mapMethod = (api: Api, block: string, method: Signature): MapMethod => {
       rust: p.type,
     })),
     returns: text(method.api.returns),
-    engine,
+    on: engine ? 'engine' : 'model',
+    call: engine ?? model ?? '',
+    option: text(method.api.option),
   };
 };
 

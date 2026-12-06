@@ -1,5 +1,5 @@
 {
-  "$comment": "A small API for the generator's tests: one feature layer (its class taking the map first) with a shared style, one layer made by another object (a setting, properties by key, its companions), one setting with a getter, one without",
+  "$comment": "A small API for the generator's tests: one feature layer (its class taking the map first) with a shared style, one layer made by another object (a setting, properties by key, its companions), one setting with a getter, one without, two map methods of the map module's object (one taken again as an option), one event",
   "schema": 1,
   "items": [
     {
@@ -304,6 +304,48 @@
       ],
       "kind": "struct",
       "name": "FlyToOptions"
+    },
+    {
+      "api": { "class": true, "map_methods": true },
+      "doc": "`GeoMap`'s time and sun",
+      "kind": "class",
+      "methods": [
+        {
+          "api": { "map": "setTime", "option": "time" },
+          "async": false,
+          "doc": "The map's time: what the layers that follow it show (rasters by `{time}`, features and 3D Tiles by their dates,\nwinds and the sun with `clock`), held within the clock's range when it has one; a `'time'` event",
+          "export": "set_time",
+          "flags": [],
+          "name": "set_time",
+          "params": [{ "api": { "py": "Any", "ts": "Date | number" }, "name": "time", "type": "f64" }],
+          "returns": null
+        },
+        {
+          "api": { "map": "time", "returns": "Date" },
+          "async": false,
+          "doc": "The map's time",
+          "export": "get_time",
+          "flags": [],
+          "name": "get_time",
+          "params": [],
+          "returns": null
+        }
+      ],
+      "name": "TimeMethods"
+    },
+    {
+      "api": { "events": true, "host": "GeoMap" },
+      "doc": "The map's events of its time",
+      "kind": "enum",
+      "name": "TimeEvents",
+      "variants": [
+        {
+          "api": { "ts": "{ time: Date; playing: boolean }" },
+          "doc": "The map's time changed (`setTime`, once a frame while it runs), or its clock started or stopped (`play`,\n`pause`)",
+          "fields": [{ "api": {}, "doc": "", "name": "0", "type": "TimeEvent" }],
+          "name": "Time"
+        }
+      ]
     }
   ],
   "calls": {

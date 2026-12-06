@@ -1,0 +1,261 @@
+//! The page's map (`isard_map::map::Map`): its layers in their drawing order, its clock and its sun, kept across the
+//! page's engines. A layer keeps its place and its rank, the clock its time and the sun its setting while the engine
+//! drawing them is made again (after a GPU loss, or from the placeholder the map starts on): nothing is replayed. The
+//! page tells the engine the order after each change (`Engine.setLayerOrder`). The map's generated methods of time
+//! (`map.api.ts`) call this object; each change returns what it changed (`TIME`, `SUN`), which the page then tells
+//! (the `'time'` event, the layers following the time, the sun's light to the engine): a call back into the page from
+//! here would find this object still borrowed.
+
+use isard_map::map::Map;
+use isard_map::map::layers::{Layer, Rank};
+use isard_map::time::clock::ClockOptions;
+use isard_map::time::sun::{Sun, SunPosition};
+use js_sys::{Array, Date, Object, Reflect};
+use wasm_bindgen::prelude::*;
+
+#[wasm_bindgen]
+extern "C" {
+    /// The page's time (ms), the clock of its frames
+    #[wasm_bindgen(js_namespace = performance)]
+    fn now() -> f64;
+}
+
+/// A layer of the page's map: the page holds the layer itself, the map its place
+struct Placed;
+
+impl Layer for Placed {}
+
+/// What a change of the map changed, the bits of its answer: the time or the clock's running
+const TIME: u8 = 1;
+/// The sun's light: the sun set, or following the clock's time
+const SUN: u8 = 2;
+
+/// The page's map: its layers, each under the id it gets here (not the engine's, which changes with the engine), the
+/// labels kept over the others; its clock; its sun. `free()` it with its map
+#[wasm_bindgen]
+pub struct MapModel(Map<Placed>);
+
+#[wasm_bindgen]
+impl MapModel {
+    /// A map without layers nor sun, its clock stopped at `time` (ms since 1970)
+    #[wasm_bindgen(constructor)]
+    #[must_use]
+    pub fn new(time: f64) -> Self {
+        Self(Map::new(time))
+    }
+
+    // ── Layers
+
+    /// Adds a layer under the layers kept on top and the labels; its id
+    pub fn add(&mut self) -> u32 {
+        self.0.layers.add(Placed)
+    }
+
+    /// Removes layer `id`
+    pub fn remove(&mut self, id: u32) {
+        self.0.layers.remove(id);
+    }
+
+    /// Where layer `id` stays as others are added (`Rank::code`): 1 kept on top, under the application's labels (a
+    /// basemap's labels), 2 one of the application's labels, over all, 0 under them
+    #[wasm_bindgen(js_name = setRank)]
+    pub fn set_rank(&mut self, id: u32, rank: u8) {
+        self.0.layers.set_rank(id, Rank::from_code(rank));
+    }
+
+    /// Moves layer `id` under layer `before`, or on top of all without it (over the labels too)
+    #[wasm_bindgen(js_name = moveLayer)]
+    pub fn move_layer(&mut self, id: u32, before: Option<u32>) {
+        self.0.layers.move_layer(id, before);
+    }
+
+    /// Moves layer `id` under all the others (a basemap, a hillshade)
+    #[wasm_bindgen(js_name = moveToBottom)]
+    pub fn move_to_bottom(&mut self, id: u32) {
+        self.0.layers.move_to_bottom(id);
+    }
+
+    /// The ids in drawing order, bottom first
+    #[must_use]
+    pub fn ids(&self) -> Vec<u32> {
+        self.0.layers.ids().collect()
+    }
+
+    // ── Time
+
+    /// Sets the time (a `Date` or ms since 1970), held within the clock's range when it has one
+    #[wasm_bindgen(js_name = setTime)]
+    pub fn set_time(&mut self, #[wasm_bindgen(unchecked_param_type = "Date | number")] time: &JsValue) -> u8 {
+        if let Some(time) = milliseconds(time) {
+            self.0.clock.set(time);
+        }
+        self.time_changed()
+    }
+
+    /// The time, as a `Date`
+    #[must_use]
+    pub fn time(&self) -> Date {
+        Date::new(&self.0.clock.time().into())
+    }
+
+    /// The time in ms since 1970: what the layers following it read
+    #[wasm_bindgen(js_name = timeMs)]
+    #[must_use]
+    pub fn time_ms(&self) -> f64 {
+        self.0.clock.time()
+    }
+
+    /// The clock runs
+    #[must_use]
+    pub fn playing(&self) -> bool {
+        self.0.clock.playing()
+    }
+
+    /// Runs the clock from its time (from its range's start when past it), the options given (`ClockOptions`) kept
+    pub fn play(&mut self, #[wasm_bindgen(unchecked_param_type = "object | undefined")] options: &JsValue) -> u8 {
+        self.0.clock.configure(clock_options(options));
+        if self.0.clock.play(now()) {
+            self.time_changed()
+        } else {
+            0
+        }
+    }
+
+    /// Stops the clock where it is
+    pub fn pause(&mut self) -> u8 {
+        if self.0.clock.pause() { self.time_changed() } else { 0 }
+    }
+
+    /// How the clock runs: `{ speed, range, loop, steps, hold }`, its range and steps as `Date`s
+    #[wasm_bindgen(
+        unchecked_return_type = "{ speed: number; range: [Date, Date] | undefined; loop: boolean; steps: Date[]; hold: number }"
+    )]
+    #[must_use]
+    pub fn clock(&self) -> Object {
+        let clock = &self.0.clock;
+        let dates = |times: &[f64]| times.iter().map(|&t| Date::new(&t.into())).collect::<Array>();
+        let range = clock.range().map_or(JsValue::UNDEFINED, |range| dates(&range).into());
+
+        object(&[
+            ("speed", clock.speed().into()),
+            ("range", range),
+            ("loop", clock.looping().into()),
+            ("steps", dates(clock.steps()).into()),
+            ("hold", clock.hold().into()),
+        ])
+    }
+
+    /// Sets how the clock runs (`ClockOptions`) without starting or stopping it, its time held within its new range
+    #[wasm_bindgen(js_name = setClock)]
+    pub fn set_clock(&mut self, #[wasm_bindgen(unchecked_param_type = "object")] options: &JsValue) -> u8 {
+        self.0.clock.configure(clock_options(options));
+        self.0.clock.set(self.0.clock.time());
+        self.time_changed()
+    }
+
+    /// A frame the page draws at `now` (its ms) while the clock runs: the clock moved forward
+    pub fn advance(&mut self, now: f64) -> u8 {
+        if self.0.clock.advance(now) {
+            self.time_changed()
+        } else {
+            0
+        }
+    }
+
+    // ── Sun
+
+    /// Sets the sun (`SunOptions`), undefined removes it
+    #[wasm_bindgen(js_name = setSun)]
+    pub fn set_sun(&mut self, #[wasm_bindgen(unchecked_param_type = "object | undefined")] options: &JsValue) -> u8 {
+        self.0.sun = sun(options);
+        SUN
+    }
+
+    /// The sun's light over `lon`, `lat` (degrees): its azimuth, altitude, shadows' opacity and night; without
+    /// `shadows` (a low quality) none of its shadows. NaN, NaN, 0, 0 without a sun
+    #[wasm_bindgen(js_name = sunLight)]
+    #[must_use]
+    pub fn sun_light(&self, lon: f64, lat: f64, shadows: bool) -> Vec<f64> {
+        let Some(sun) = self.0.sun else {
+            return vec![f64::NAN, f64::NAN, 0.0, 0.0];
+        };
+        let light = sun.light(self.0.clock.time(), Date::now(), lon, lat, shadows);
+
+        vec![
+            light.position.azimuth,
+            light.position.altitude,
+            light.shadows,
+            light.night,
+        ]
+    }
+}
+
+impl MapModel {
+    /// The time or the clock's running changed: the sun too when it follows the clock
+    fn time_changed(&self) -> u8 {
+        if self.0.sun_follows_clock() { TIME | SUN } else { TIME }
+    }
+}
+
+/// A time given as a `Date` or as ms since 1970
+fn milliseconds(value: &JsValue) -> Option<f64> {
+    value.as_f64().or_else(|| value.dyn_ref::<Date>().map(Date::get_time))
+}
+
+/// A field of a page's object; undefined when the object is not one
+fn field(object: &JsValue, name: &str) -> JsValue {
+    if !object.is_object() {
+        return JsValue::UNDEFINED;
+    }
+
+    Reflect::get(object, &name.into()).unwrap_or(JsValue::UNDEFINED)
+}
+
+/// Times given as `Date`s or ms since 1970, those that are neither left out
+fn times(value: &JsValue) -> Option<Vec<f64>> {
+    value
+        .dyn_ref::<Array>()
+        .map(|array| array.iter().filter_map(|t| milliseconds(&t)).collect())
+}
+
+/// The page's `ClockOptions`, each left as it is when not given
+fn clock_options(options: &JsValue) -> ClockOptions {
+    ClockOptions {
+        speed: field(options, "speed").as_f64(),
+        range: times(&field(options, "range")).and_then(|range| <[f64; 2]>::try_from(range).ok()),
+        looping: field(options, "loop").as_bool(),
+        steps: times(&field(options, "steps")),
+        hold: field(options, "hold").as_f64(),
+    }
+}
+
+/// The page's `SunOptions`; none for undefined
+fn sun(options: &JsValue) -> Option<Sun> {
+    if !options.is_object() {
+        return None;
+    }
+
+    let azimuth = field(options, "azimuth").as_f64();
+    let altitude = field(options, "altitude").as_f64();
+
+    Some(Sun {
+        date: milliseconds(&field(options, "date")),
+        clock: field(options, "clock").as_bool().unwrap_or(false),
+        placed: azimuth
+            .zip(altitude)
+            .map(|(azimuth, altitude)| SunPosition { azimuth, altitude }),
+        opacity: field(options, "opacity").as_f64(),
+        night: field(options, "night").as_f64(),
+    })
+}
+
+/// A page's object of these fields
+fn object(fields: &[(&str, JsValue)]) -> Object {
+    let object = Object::new();
+
+    for (name, value) in fields {
+        // Setting a field of a plain object made here cannot fail
+        drop(Reflect::set(&object, &(*name).into(), value));
+    }
+    object
+}

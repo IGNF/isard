@@ -172,14 +172,20 @@ import type { Layer } from './layers/layers.ts';
 import type { GeoMap } from './map.ts';
 import { rgb, type Settings } from './settings.ts';
 import type { AnimationOptions, Camera, FlyToOptions } from './types.api.ts';
+import type { MapModel } from './wasm/isard_map.js';
 import type { Engine } from './wasm/isard_webgpu.js';
 
-/** What `GeoMap` gives its generated methods: its settings, its engine, a frame, a layer's place, itself */
+/** What `GeoMap` gives its generated methods: its settings, its engine, its map kept across engines, a frame, a
+ * layer's place, itself */
 export abstract class GeoMapApi {
   /** @internal */
   protected abstract readonly settings: Settings;
   /** @internal */
   abstract get engine(): Engine;
+  /** @internal The map module's object: its layers' order, its clock, its sun, kept across its engines */
+  protected abstract readonly model: MapModel;
+  /** @internal What a change of `model` changed (its bits: 1 the time, 2 the sun), told to the page */
+  protected abstract changed(changes: number): void;
   abstract requestRender(): void;
   /** @internal */
   protected abstract place<L extends Layer>(layer: L, before: Layer | undefined): L;
@@ -222,6 +228,17 @@ export abstract class GeoMapApi {
     this.engine.flyTo(camera, options);
   }
 
+  /** The map's time: what the layers that follow it show (rasters by `{time}`, features and 3D Tiles by their dates,
+   * winds and the sun with `clock`), held within the clock's range when it has one; a `'time'` event */
+  setTime(time: Date | number): void {
+    this.changed(this.model.setTime(time));
+  }
+
+  /** The map's time */
+  getTime(): Date {
+    return this.model.time();
+  }
+
 }
 
 ── packages/typescript/src/map/live-options.api.ts
@@ -237,6 +254,9 @@ export const LIVE_SETTINGS: { [K in keyof GeoMapSettings]: (map: GeoMap, options
   ink: (map, o) => {
     if (o.ink !== undefined) map.setInk(o.ink);
   },
+  time: (map, o) => {
+    if (o.time !== undefined) map.setTime(o.time);
+  },
 };
 
 ── packages/typescript/src/types.api.ts
@@ -249,6 +269,8 @@ export interface GeoMapSettings {
   maxTilt?: number;
   /** The ink */
   ink?: string;
+  /** At creation, then each time it changes in the bindings: `setTime` */
+  time?: Date | number;
 }
 
 /** Animation of a camera move */
@@ -278,6 +300,13 @@ export interface FlyToOptions extends AnimationOptions {
   curve?: number;
   /** Average speed in screens per second when `duration` is not given (default 1.2) */
   speed?: number;
+}
+
+/** The map's events of its time */
+export interface GeoMapEvents {
+  /** The map's time changed (`setTime`, once a frame while it runs), or its clock started or stopped (`play`,
+   * `pause`) */
+  time: { time: Date; playing: boolean };
 }
 
 ── packages/typescript/src/cartography/vectortiles/styles.api.ts

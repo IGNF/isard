@@ -15,6 +15,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 isard-map = { path = "../../crates/domain/map" }
+js-sys.workspace = true
 wasm-bindgen.workspace = true
 
 [lints]

@@ -22,10 +22,6 @@ export const LIVE_OPTIONS: { [K in keyof GeoMapOptions]?: (map: GeoMap, options:
   orthographic: (map, o) => map.setOrthographic(o.orthographic ?? false),
   loading: (map, o) => map.setLoading(o.loading ?? 'immediate'),
   sky: (map, o) => map.setSky(o.sky ?? true),
-  sun: (map, o) => map.setSun(o.sun),
-  time: (map, o) => {
-    if (o.time !== undefined) map.setTime(o.time);
-  },
   ...LIVE_SETTINGS,
 };
 

@@ -79,7 +79,10 @@ const keywordsOf = (api: Api, rust: string): Field[] => {
   if (!declared) return [];
 
   const fields = structOf(api, rust).fields ?? [];
-  const own = fields.filter((f) => !f.api.flatten && f.api.python !== false);
+  // A field named otherwise in the page's object (`name = "loop"`) is that keyword too
+  const own = fields
+    .filter((f) => !f.api.flatten && f.api.python !== false)
+    .map((f) => ({ ...f, name: text(f.api.name) ?? f.name }));
 
   return [...own, ...fields.filter((f) => f.api.flatten).flatMap((f) => keywordsOf(api, f.type))];
 };

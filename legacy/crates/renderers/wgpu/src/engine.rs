@@ -452,7 +452,7 @@ impl Engine {
     }
 
     /// Puts the layers in the order of `ids` (bottom first): the order the page keeps across its engines
-    /// (`MapLayers`, the map module's); the layers not in it go on top
+    /// (`MapModel`, the map module's); the layers not in it go on top
     #[wasm_bindgen(js_name = setLayerOrder)]
     pub fn set_layer_order(&mut self, ids: &[u32]) {
         self.map.layers.reorder(ids);
@@ -461,7 +461,7 @@ impl Engine {
 
 impl Engine {
     /// Keeps layer `id` over the layers added after it, under the application's labels (a basemap's labels): the
-    /// native application's, whose engine is never made again (the page keeps its order in `MapLayers`)
+    /// native application's, whose engine is never made again (the page keeps its order in `MapModel`)
     pub fn keep_layer_on_top(&mut self, id: u32) {
         self.map.layers.set_rank(id, Rank::KeptOnTop);
     }

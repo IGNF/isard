@@ -92,7 +92,6 @@ import { mapModule } from './map/module.ts';
 import { OverlayHost } from './map/overlay-host.ts';
 import { type QualitySettings, QualityWatch, qualitySettings, startLevel } from './map/quality.ts';
 import { record } from './map/report.ts';
-import { sunNight, sunPosition } from './map/time.api.ts';
 import { type BasemapWorkers, defaultWorkerUrl } from './map/workerpool.ts';
 import { MapWorkers } from './map/workers.ts';
 import { type MapXRSession, startXR, type XROptions, xrSupported } from './map/xr.ts';
@@ -106,7 +105,6 @@ import type {
   Basemap,
   CelestialBody,
   ClipVolume,
-  ClockOptions,
   Collisions,
   FeatureHit,
   FollowOptions,
@@ -125,7 +123,6 @@ import type {
   Projection,
   Quality,
   RasterOptions,
-  SunOptions,
   SwipeOptions,
   TerrainModel,
   TerrainOptions,
@@ -138,7 +135,7 @@ import { DEFAULT_GESTURES, Interaction, NO_GESTURES } from './ui/interaction.ts'
 import type { Positioned } from './ui/overlay.ts';
 import { RAD } from './util/geo.ts';
 import { onRequestRules, sendRules } from './util/requests.ts';
-import { MapLayers } from './wasm/isard_map.js';
+import { MapModel } from './wasm/isard_map.js';
 import type { Camera, Engine, PickHit, RasterLayerStats } from './wasm/isard_webgpu.js';
 import { FlowLayer, type FlowOptions } from './weather/flow.ts';
 import type { Grid } from './weather/grids.ts';
@@ -166,10 +163,14 @@ const hasFeatures = (layer: Layer): layer is Layer & { featureAt(index: number, 
 /** The parts of a frame by their code in the engine's GPU timings (`Engine.gpuTimings`) */
 const GPU_PARTS = ['backdrop', 'ground', 'layer', 'shadows', 'panorama', 'viewshed', 'projectors', 'effects'] as const;
 
-/** The ranks of the layers (`MapLayers.setRank`): a basemap's labels kept on top of the layers added after them, the
+/** The ranks of the layers (`MapModel.setRank`): a basemap's labels kept on top of the layers added after them, the
  * application's labels over all */
 const KEPT_ON_TOP = 1;
 const LABELS = 2;
+/** What a change of the map module's object changed, the bits of its answer (`bindings/map`'s `map.rs`): the time or
+ * the clock's running, the sun's light */
+const TIME = 1;
+const SUN = 2;
 
 export class GeoMap extends GeoMapApi {
   readonly canvas: HTMLCanvasElement;
@@ -182,9 +183,10 @@ export class GeoMap extends GeoMapApi {
   readonly #description = new DescriptionState(this);
   /** The engine, made asynchronously, and the workers decoding its 3D Tiles */
   private readonly engines: MapEngines;
-  /** The layers' drawing order and ranks, kept across the engines (the map module's): each layer under its id there */
-  readonly #order: MapLayers;
-  /** The layers on the map by their id in `#order`; a layer whose creation failed stays, not in the engine */
+  /** @internal The map kept across the engines (the map module's): the layers' drawing order and ranks, each layer
+   * under its id there; the clock; the sun */
+  protected readonly model: MapModel;
+  /** The layers on the map by their id in `model`; a layer whose creation failed stays, not in the engine */
   readonly #layers = new Map<Layer, number>();
   /** The basemap and the hillshade */
   private readonly basemaps: BasemapLayers;
@@ -283,7 +285,7 @@ export class GeoMap extends GeoMapApi {
   private constructor(container: HTMLElement, options: GeoMapOptions, engineClass: EngineClass) {
     super();
     mapModule();
-    this.#order = new MapLayers();
+    this.model = new MapModel(Number(options.time ?? Date.now()));
     this.engines = new MapEngines(engineClass, options);
 
     const workerUrl = options.basemapWorkerUrl ?? defaultWorkerUrl(options.assetsUrl);
@@ -339,7 +341,8 @@ export class GeoMap extends GeoMapApi {
     this.unwatchRules = onRequestRules((rules) => sendRules(this.#engine, rules));
 
     this.clock = new Clock(
-      options.time,
+      this.model,
+      (changes) => this.changed(changes),
       (now) => this.frames.flush(now),
       (now) => this.frames.due(now),
     );
@@ -410,10 +413,10 @@ export class GeoMap extends GeoMapApi {
   private get layers(): readonly Layer[] {
     const byId = new Map([...this.#layers].map(([layer, id]) => [id, layer]));
 
-    return Array.from(this.#order.ids(), (id) => byId.get(id)).filter((layer) => layer !== undefined);
+    return Array.from(this.model.ids(), (id) => byId.get(id)).filter((layer) => layer !== undefined);
   }
 
-  /** Gives the engine the layers' order (`#order`), after each change of it or of an engine id */
+  /** Gives the engine the layers' order (`model`), after each change of it or of an engine id */
   private sendOrder(): void {
     const ids = this.layers.filter((layer) => layer.id >= 0).map((layer) => layer.id);
 
@@ -567,7 +570,7 @@ export class GeoMap extends GeoMapApi {
     });
     if (this.sightLines.size > 0) drawSights(this.engine, [...this.sightLines]);
     applyClipVolume(this.engine, this.clipVolume, this.settings.body.radius);
-    if (this.sun) this.setSun(this.sun);
+    this.applySun();
     this.panoramaSets.forEach((set) => {
       if (set.current) void set.show(set.current.index).catch(report);
     });
@@ -637,7 +640,7 @@ export class GeoMap extends GeoMapApi {
   detach(layer: Layer): void {
     const id = this.#layers.get(layer);
 
-    if (id !== undefined) this.#order.remove(id);
+    if (id !== undefined) this.model.remove(id);
     this.#layers.delete(layer);
     this.credits.forget(layer);
   }
@@ -648,12 +651,12 @@ export class GeoMap extends GeoMapApi {
   }
 
   private addLayer<L extends Layer>(layer: L): L {
-    const id = this.#order.add();
+    const id = this.model.add();
 
     this.#layers.set(layer, id);
     layer.attach(this.engine);
     // The application's labels over all the others; another layer goes under the labels
-    if (layer instanceof SymbolLayer) this.#order.setRank(id, LABELS);
+    if (layer instanceof SymbolLayer) this.model.setRank(id, LABELS);
     this.sendOrder();
     this.requestRender();
 
@@ -663,7 +666,7 @@ export class GeoMap extends GeoMapApi {
   /** @internal Keeps a layer above the layers added after it (they go under it), as the labels of a basemap */
   keepOnTop(layer: Layer): void {
     this.changeOrder(layer, (id) => {
-      this.#order.setRank(id, KEPT_ON_TOP);
+      this.model.setRank(id, KEPT_ON_TOP);
     });
   }
 
@@ -672,7 +675,7 @@ export class GeoMap extends GeoMapApi {
     const under = before && this.#layers.get(before);
 
     this.changeOrder(layer, (id) => {
-      this.#order.moveLayer(id, under);
+      this.model.moveLayer(id, under);
     });
     this.requestRender();
   }
@@ -680,7 +683,7 @@ export class GeoMap extends GeoMapApi {
   /** @internal Moves a layer under all the others (the basemap, the hillshade) */
   moveLayerToBottom(layer: Layer): void {
     this.changeOrder(layer, (id) => {
-      this.#order.moveToBottom(id);
+      this.model.moveToBottom(id);
     });
   }
 
@@ -690,7 +693,7 @@ export class GeoMap extends GeoMapApi {
     this.sendOrder();
   }
 
-  /** Changes the order of a layer on the map by its id in `#order`, then gives the engine the new order */
+  /** Changes the order of a layer on the map by its id in `model`, then gives the engine the new order */
   private changeOrder(layer: Layer, change: (id: number) => void): void {
     const id = this.#layers.get(layer);
 
@@ -746,7 +749,7 @@ export class GeoMap extends GeoMapApi {
     this.#quality = quality;
     // The canvas at its pixel ratio, the sun's shadows, the layers' detail
     this.resize();
-    if (this.sun) this.setSun(this.sun);
+    this.applySun();
     this.layers.forEach((layer) => {
       layer.qualityChanged();
     });
@@ -835,48 +838,16 @@ export class GeoMap extends GeoMapApi {
 
   // ── Time ──
 
-  /** The map's time: what the layers that follow it show (rasters by `{time}`, features and 3D Tiles by their dates,
-   * winds and the sun with `clock`), held within the clock's range when it has one; a `'time'` event */
-  setTime(time: Date | number): void {
-    this.clock.set(time);
+  /** @internal What a change of the map module's object changed (`MapModel`'s answers): the time told (the layers
+   * following it, the `'time'` event), the sun's light given to the engine */
+  protected changed(changes: number): void {
+    if (changes & TIME) this.clock.tell();
+    if (changes & SUN) this.applySun();
   }
 
-  /** The map's time */
-  getTime(): Date {
-    return new Date(this.clock.time);
-  }
-
-  /** Runs the map's clock: from its time, at `speed` over `range` (from its start when the time is past it), looping
-   * unless `loop: false`; a `'time'` event a frame */
-  play(options: ClockOptions = {}): void {
-    this.clock.play(options);
-  }
-
-  /** Stops the map's clock where it is */
-  pause(): void {
-    this.clock.pause();
-  }
-
-  /** The map's clock runs (`play`) */
-  isPlaying(): boolean {
-    return this.clock.playing;
-  }
-
-  /** How the map's clock runs (`play`, `setClock`): its speed, its range, its looping, the steps it runs through */
-  getClock(): { speed: number; range: [Date, Date] | undefined; loop: boolean; steps: Date[]; hold: number } {
-    return this.clock.options;
-  }
-
-  /** Sets how the map's clock runs without starting or stopping it */
-  setClock(options: ClockOptions): void {
-    this.clock.configure(options);
-    this.clock.set(this.clock.time);
-  }
-
-  /** The time changed, or the clock started or stopped: the sun following it, the listeners told */
+  /** The time changed, or the clock started or stopped: the listeners told */
   private timeChanged(): void {
-    if (this.sun?.clock) this.setSun(this.sun);
-    this.emit('time', { time: this.getTime(), playing: this.clock.playing });
+    this.emit('time', { time: new Date(this.clock.time), playing: this.clock.playing });
   }
 
   /** The viewshed set, set again in a new engine */
@@ -892,34 +863,15 @@ export class GeoMap extends GeoMapApi {
     forget: (item) => this.inScene.delete(item),
   };
 
-  /** The sun set, set again in a new engine */
-  private sun: SunOptions | undefined;
-
-  /**
-   * The sun casting shadows: the buildings, trees, models, 3D Tiles and the relief shade the ground and one another,
-   * the walls turned away from it are in their own shade; the labels stay over them. The sun stands where it is at
-   * `date` over the map's center (now by default), or at `azimuth` and `altitude`. As it sets the night falls (`night`
-   * to set it by hand): the scene tinted in its blue, the windows of the buildings and the streets of `vectors()` lit,
-   * the labels light on dark.
-   * The shadows cover the ground around the view's center, fading out away from it, and cost two more depth passes
-   * of the solid scene each frame. Undefined removes them
-   */
-  setSun(options: SunOptions | undefined): void {
-    this.sun = options;
-    if (!options) {
-      this.engine.setSun(Number.NaN, Number.NaN, 0, 0);
-      this.requestRender();
-
-      return;
-    }
-
-    const { azimuth, altitude } =
-      options.azimuth !== undefined && options.altitude !== undefined
-        ? { azimuth: options.azimuth, altitude: options.altitude }
-        : sunPosition(options.clock ? this.clock.time : (options.date ?? Date.now()), this.getCamera().center);
-    const night = Math.min(1, Math.max(0, options.night ?? sunNight(altitude)));
-    // The shadows fade with the sun's light; none at a low quality (its light and the night stay)
-    const opacity = this.quality.shadows ? Math.min(1, Math.max(0, options.opacity ?? 0.35)) * (1 - night) : 0;
+  /** The sun's light over the map's center (`setSun`), given to the engine: at a sun's change, the quality's, an
+   * engine made anew */
+  private applySun(): void {
+    const [lon, lat] = this.getCamera().center;
+    const [azimuth = Number.NaN, altitude = Number.NaN, opacity = 0, night = 0] = this.model.sunLight(
+      lon,
+      lat,
+      this.quality.shadows,
+    );
 
     this.engine.setSun(azimuth, altitude, opacity, night);
     this.requestRender();
@@ -1871,7 +1823,7 @@ export class GeoMap extends GeoMapApi {
     this.#layers.forEach((_, layer) => {
       layer.dispose();
     });
-    this.#order.free();
+    this.model.free();
     this.engine.free();
     // Work still under way (labels being shaped, tiles arriving, timers) may call the engine after this: it finds one
     // that does nothing, and nothing is drawn again
