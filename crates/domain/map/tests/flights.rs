@@ -5,16 +5,14 @@
 
 use glam::DVec2;
 use isard_map::camera::FitBox;
+use isard_map::camera::Pose;
 use isard_map::ground::Ground;
-use isard_map::navigation::flight::{Easing, FlyOptions, Pose};
+use isard_map::navigation::flight::{Easing, FlyOptions};
 use isard_map::navigation::{Movement, Navigation};
 use serde_json::Value as Json;
 
 fn fixture() -> Json {
-    let path = format!(
-        "{}/data/camera-trajectories.json",
-        env!("CARGO_MANIFEST_DIR")
-    );
+    let path = format!("{}/data/camera-trajectories.json", env!("CARGO_MANIFEST_DIR"));
 
     serde_json::from_str(&std::fs::read_to_string(path).expect("the fixture")).expect("JSON")
 }

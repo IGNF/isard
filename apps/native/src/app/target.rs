@@ -7,8 +7,8 @@
 use isard_engine::vector_tiles::VectorTileMap;
 use isard_graphic_engine::renderer::picking::Hit;
 use isard_map::camera::Camera;
+use isard_map::camera::Pose;
 use isard_map::navigation::Movement;
-use isard_map::navigation::flight::Pose;
 use isard_wgpu::Engine;
 
 /// Where a picking request is (`MapTarget::take_pick`)

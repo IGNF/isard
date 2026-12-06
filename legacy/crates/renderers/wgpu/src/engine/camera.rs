@@ -7,11 +7,11 @@ use super::{Engine, ground};
 use crate::js;
 use glam::DVec2;
 use isard_map::camera::Camera;
+use isard_map::camera::Pose;
 use isard_map::navigation::Movement;
-use isard_map::navigation::controls::Key;
+use isard_map::navigation::controls::{Finger, Key, Scroll};
 #[cfg(target_arch = "wasm32")]
 use isard_map::navigation::flight::Easing;
-use isard_map::navigation::flight::Pose;
 #[cfg(target_arch = "wasm32")]
 use isard_map::navigation::requests::{AnimationRequest, CameraRequest, FitRequest, PaddingRequest};
 use wasm_bindgen::prelude::*;
@@ -129,15 +129,56 @@ impl Engine {
         going
     }
 
-    /// A wheel's scroll of `pixels` (a browser's `deltaY`) around a screen point, at `speed` (`Gestures.zoomSpeed`):
-    /// a trackpad's small steps (`in_pixels`) followed at once, a mouse's notches eased over the next frames
-    pub fn wheel(&mut self, pixels: f64, in_pixels: bool, x: f64, y: f64, speed: f64) {
+    /// A browser's wheel event around a screen point: its `deltaY` in its `deltaMode` (`Scroll::of_dom`), at `speed`
+    /// (`Gestures.zoomSpeed`): a trackpad's small steps followed at once, a mouse's notches eased over the next
+    /// frames; at street level a narrower or wider field of view
+    pub fn wheel(&mut self, delta_y: f64, delta_mode: u32, x: f64, y: f64, speed: f64) {
+        self.scroll(Scroll::of_dom(delta_y, delta_mode), x, y, speed);
+    }
+
+    /// A drag with the right button (or Ctrl, Shift) of `dx`, `dy` CSS pixels at `speed` (`Gestures.rotateSpeed`): the
+    /// camera turns and tilts around the pivot; at street level the eye turns
+    pub fn turn(&mut self, dx: f64, dy: f64, speed: f64) {
         let (ground, probes) = (ground!(self), probes!(self, Some(&mut self.probe)));
+
+        self.map.nav.turn((&ground, &probes), DVec2::new(dx, dy), speed);
+    }
+
+    /// A finger of two moving from (`x0`, `y0`) to (`x1`, `y1`) while the other stays at (`ox`, `oy`), each one's move
+    /// since the gesture began (`mx`, `my`; `omx`, `omy`), at `speed` (`Gestures.rotateSpeed`): a tilt or a pinch once
+    /// told (`Navigation::two_fingers`)
+    #[wasm_bindgen(js_name = twoFingers)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "a wasm-bindgen export: its arguments are the JavaScript API"
+    )]
+    pub fn two_fingers(
+        &mut self,
+        x0: f64,
+        y0: f64,
+        x1: f64,
+        y1: f64,
+        ox: f64,
+        oy: f64,
+        mx: f64,
+        my: f64,
+        omx: f64,
+        omy: f64,
+        speed: f64,
+    ) {
+        let (ground, probes) = (ground!(self), probes!(self, Some(&mut self.probe)));
+        let finger = Finger {
+            at: DVec2::new(x0, y0),
+            moved: DVec2::new(mx, my),
+        };
+        let other = Finger {
+            at: DVec2::new(ox, oy),
+            moved: DVec2::new(omx, omy),
+        };
 
         self.map
             .nav
-            .wheel((&ground, &probes), pixels, in_pixels, DVec2::new(x, y), speed);
-        (self.redraw)();
+            .two_fingers((&ground, &probes), finger, DVec2::new(x1, y1), other, speed);
     }
 
     /// Zooms by `levels` around a screen point, eased over the next frames (a wheel's notch, a double click): a zoom
@@ -164,10 +205,10 @@ impl Engine {
     }
 
     /// A street-level flight's key (`KeyboardEvent.code`: W, A, S, D, E, Q) pressed or released, `speed` times as fast
-    /// (`Gestures.flySpeed`, Shift four times); whether it is one and the camera at street level
+    /// (`Gestures.flySpeed`), faster with `shift` (`SHIFT_FLY`); whether it is one and the camera at street level
     #[wasm_bindgen(js_name = flyKey)]
-    pub fn fly_key(&mut self, code: &str, down: bool, speed: f64) -> bool {
-        if !self.map.nav.fly_key(code, down, speed) {
+    pub fn fly_key(&mut self, code: &str, down: bool, shift: bool, speed: f64) -> bool {
+        if !self.map.nav.fly_key(code, down, shift, speed) {
             return false;
         }
         (self.redraw)();
@@ -182,6 +223,14 @@ impl Engine {
 }
 
 impl Engine {
+    /// A wheel's scroll around a screen point at `speed`, as the host's event gives it (`Navigation::wheel`)
+    pub fn scroll(&mut self, scroll: Scroll, x: f64, y: f64, speed: f64) {
+        let (ground, probes) = (ground!(self), probes!(self, Some(&mut self.probe)));
+
+        self.map.nav.wheel((&ground, &probes), scroll, DVec2::new(x, y), speed);
+        (self.redraw)();
+    }
+
     /// The camera as set or moved (`camera`): its pitch and zoom those the application set where the collisions drew
     /// the frame with others
     #[must_use]

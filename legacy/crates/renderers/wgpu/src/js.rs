@@ -41,7 +41,7 @@ pub fn number(value: &JsValue, key: &str) -> Option<f64> {
 }
 
 /// A camera's pose as JavaScript reads it (`Camera`): center (degrees), zoom, pitch and bearing (degrees)
-pub fn camera(pose: isard_map::navigation::flight::Pose) -> JsValue {
+pub fn camera(pose: isard_map::camera::Pose) -> JsValue {
     object(&[
         ("center", pair(pose.lon, pose.lat)),
         ("zoom", pose.zoom.into()),

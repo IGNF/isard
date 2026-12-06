@@ -9,8 +9,9 @@
 
 use super::target::MapTarget;
 use isard_geodesy::crs::lon_lat;
+use isard_map::camera::Pose;
 use isard_map::navigation::Movement;
-use isard_map::navigation::flight::{Easing, Pose};
+use isard_map::navigation::flight::Easing;
 use std::fmt::Write as _;
 
 /// A phase: its name, what it changes of the camera at its start, its duration (ms)

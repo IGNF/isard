@@ -4,18 +4,18 @@
 
 use glam::{DVec2, DVec3};
 use isard_map::camera::FirstPerson;
-use isard_map::navigation::controls::{Controls, Key, flown, wheel_zoom};
-use isard_map::navigation::flight::Pose;
+use isard_map::camera::Pose;
+use isard_map::navigation::controls::{
+    Controls, EYE_ZOOM_RATE, Finger, Key, Scroll, TOUCH_PITCH_RATE, TwoFingers, eye_dragged, flown, pinched,
+    two_fingers, wheel_zoom,
+};
 use serde_json::Value;
 
 const FRAME: f64 = 1000.0 / 60.0;
 const TOLERANCE: f64 = 1e-9;
 
 fn recorded() -> Value {
-    let path = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/data/camera-trajectories.json"
-    );
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/data/camera-trajectories.json");
     let fixture: Value = serde_json::from_str(&std::fs::read_to_string(path).expect("the fixture")).expect("JSON");
 
     fixture["controls"].clone()
@@ -203,5 +203,88 @@ fn shift_pressed_mid_flight_speeds_it_up_at_once_as_on_the_page() {
         for (ours, theirs) in [at.0.lon, at.0.lat, at.1.height].into_iter().zip(numbers(recorded)) {
             close(ours, theirs, &format!("eye {i}"));
         }
+    }
+}
+
+fn point(value: &Value) -> DVec2 {
+    let xy = numbers(value);
+
+    DVec2::new(xy[0], xy[1])
+}
+
+#[test]
+fn two_fingers_are_told_as_on_the_page() {
+    let finger = |f: &Value| Finger {
+        at: point(&f["point"]),
+        moved: point(&f["moved"]),
+    };
+
+    for case in recorded()["touch"]["told"].as_array().unwrap() {
+        let told = two_fingers(finger(&case["a"]), finger(&case["b"]));
+        let expected = match case["told"].as_str() {
+            Some("tilt") => Some(TwoFingers::Tilt),
+            Some("pinch") => Some(TwoFingers::Pinch),
+            _ => None,
+        };
+
+        assert_eq!(told, expected, "{case}");
+    }
+}
+
+#[test]
+fn a_pinch_pans_zooms_and_turns_as_on_the_page() {
+    for case in recorded()["touch"]["pinches"].as_array().unwrap() {
+        let (from_mid, to_mid, spread, turned) =
+            pinched(point(&case["from"]), point(&case["to"]), point(&case["other"]));
+        let pan = numbers(&case["pan"]);
+
+        for (got, want) in [from_mid.x, from_mid.y, to_mid.x, to_mid.y].into_iter().zip(pan) {
+            close(got, want, "the midpoint's pan");
+        }
+        close(spread.log2(), case["zoom"].as_f64().unwrap(), "the pinch's zoom");
+        close(-turned, case["bearing"].as_f64().unwrap(), "the pinch's turn");
+    }
+    for case in recorded()["touch"]["tilt"].as_array().unwrap() {
+        let (dy, speed) = (case["dy"].as_f64().unwrap(), case["speed"].as_f64().unwrap());
+
+        close(
+            -dy / 2.0 * TOUCH_PITCH_RATE * speed,
+            case["pitch"].as_f64().unwrap(),
+            "the tilt",
+        );
+    }
+}
+
+#[test]
+fn the_street_level_eye_turns_and_narrows_as_on_the_page() {
+    let street = &recorded()["street"];
+
+    for case in street["drags"].as_array().unwrap() {
+        let eye = &case["eye"];
+        let at = Pose {
+            lon: 2.35,
+            lat: 48.85,
+            zoom: 20.0,
+            bearing: eye["bearing"].as_f64().unwrap(),
+            pitch: eye["pitch"].as_f64().unwrap(),
+        };
+        let turned = eye_dragged(
+            at,
+            eye["fov"].as_f64().unwrap(),
+            point(&case["move"]),
+            case["height"].as_f64().unwrap(),
+        );
+
+        close(turned.bearing, case["bearing"].as_f64().unwrap(), "the eye's bearing");
+        close(turned.pitch, case["pitch"].as_f64().unwrap(), "the eye's pitch");
+    }
+    for case in street["wheels"].as_array().unwrap() {
+        let scroll = Scroll::of_dom(
+            case["deltaY"].as_f64().unwrap(),
+            case["deltaMode"].as_u64().unwrap() as u32,
+        );
+        let fov = case["fov"].as_f64().unwrap() * (scroll.pixels() * EYE_ZOOM_RATE).exp();
+
+        close(fov, case["after"].as_f64().unwrap(), "the eye's field of view");
     }
 }

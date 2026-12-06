@@ -2,40 +2,9 @@
 //! in (`flyTo`, van Wijk and Nuij's optimal path, as `MapLibre`'s), each a function of the time. The navigation holds
 //! the running one and places the camera where it is at each frame's time (`Navigation::advance_flight`).
 
+use crate::camera::Pose;
 use glam::DVec2;
 use isard_geodesy::crs::{lon_lat, mercator};
-
-/// Where a camera stands, as the application gives it: longitude and latitude (degrees), zoom, pitch and bearing
-/// (degrees)
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Pose {
-    /// Longitude (degrees)
-    pub lon: f64,
-    /// Latitude (degrees)
-    pub lat: f64,
-    /// Zoom level
-    pub zoom: f64,
-    /// Pitch (degrees, 0 straight down)
-    pub pitch: f64,
-    /// Bearing (degrees clockwise from north)
-    pub bearing: f64,
-}
-
-impl Pose {
-    /// Where `camera` stands, its center in degrees
-    #[must_use]
-    pub fn of(camera: &crate::camera::Camera) -> Self {
-        let center = lon_lat(camera.center);
-
-        Self {
-            lon: center.x,
-            lat: center.y,
-            zoom: camera.zoom,
-            pitch: camera.pitch,
-            bearing: camera.bearing,
-        }
-    }
-}
 
 /// The progress of a flight against its time, both from 0 to 1
 #[derive(Clone, Debug, PartialEq)]

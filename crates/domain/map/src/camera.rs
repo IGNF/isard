@@ -39,6 +39,7 @@ mod globe;
 mod ground;
 mod interactions;
 mod plane;
+mod pose;
 pub mod tiles;
 mod transverse;
 mod uniforms;
@@ -49,6 +50,7 @@ pub use fit::{FitBox, Padding};
 pub use frames::View;
 pub use globe::Globe;
 pub use plane::{PlaneFrame, reaches};
+pub use pose::Pose;
 pub use transverse::TransverseFrame;
 pub use uniforms::view_uniforms;
 

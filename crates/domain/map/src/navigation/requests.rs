@@ -3,8 +3,9 @@
 //! the native app) only converts its own values into these; the defaults and the choice between a jump, an ease and a
 //! flight are made here, once.
 
-use super::flight::{Easing, FlyOptions, Pose};
+use super::flight::{Easing, FlyOptions};
 use super::{Movement, Navigation};
+use crate::camera::Pose;
 use crate::camera::{FitBox, Padding};
 use crate::ground::Ground;
 

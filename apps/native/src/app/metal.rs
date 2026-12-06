@@ -25,9 +25,9 @@ use isard_graphic_engine::renderer::draw::Resources;
 use isard_graphic_engine::renderer::frame::{Scene, Targets, depth_node, walk};
 use isard_graphic_engine::renderer::graph::{Layering, Listed};
 use isard_graphic_engine::renderer::picking::{self, Block, Drawn, Requests};
+use isard_map::camera::Pose;
 use isard_map::camera::View as CameraView;
-use isard_map::navigation::controls::Key;
-use isard_map::navigation::flight::Pose;
+use isard_map::navigation::controls::{Finger, Key, Scroll};
 use isard_map::navigation::{Movement, Navigation, Surfaces};
 use isard_metal::draw::Renderer;
 use isard_metal::raster::HostImages;
@@ -157,8 +157,10 @@ struct Running {
     drawing: Drawing,
     /// The mouse, the trackpad and the keys moving the camera (as on wgpu)
     controls: Controls,
-    /// The fingers on the screen (CSS pixels), by their id
-    touches: Vec<(u64, glam::DVec2)>,
+    /// The fingers on the screen: where each is and how far it moved since the gesture began (CSS pixels)
+    touches: Vec<Finger>,
+    /// Each finger's touch id, in `touches`' order
+    touch_ids: Vec<u64>,
     /// What is under the pointer, hovered and clicked (as on wgpu)
     picking: super::picking::Picking,
     /// The scripted moves profiled (`--profile`), as on wgpu
@@ -265,6 +267,7 @@ impl App {
             drawing,
             controls: Controls::default(),
             touches: Vec::new(),
+            touch_ids: Vec::new(),
             picking: super::picking::Picking::default(),
             profile: self.options.profile.map(|wait| super::profile::Profile::new(0.0, wait)),
         });
@@ -401,27 +404,14 @@ impl ApplicationHandler<Arrived> for App {
 }
 
 impl Running {
-    /// A finger pans the map, two zoom round their middle as they part and turn it as they turn
+    /// Touches as on the page (`isard_map::navigation::controls`): a finger pans the map, kept going on release; two
+    /// tilt it moving up or down together, else zoom round their middle as they part and turn it as they turn
     fn touched(&mut self, touch: &winit::event::Touch) {
         use winit::event::TouchPhase;
 
         let ratio = self.window.scale_factor();
         let at = glam::DVec2::new(touch.location.x / ratio, touch.location.y / ratio);
-        let before = self.touches.clone();
-
-        match touch.phase {
-            TouchPhase::Started => self.touches.push((touch.id, at)),
-            TouchPhase::Moved => {
-                if let Some(finger) = self.touches.iter_mut().find(|(id, _)| *id == touch.id) {
-                    finger.1 = at;
-                }
-            }
-            TouchPhase::Ended | TouchPhase::Cancelled => self.touches.retain(|(id, _)| *id != touch.id),
-        }
-        if touch.phase != TouchPhase::Moved || before.len() != self.touches.len() {
-            return;
-        }
-
+        let now = self.drawing.clock();
         let drawing = &mut self.drawing;
         let (relief, probes) = (relief!(drawing), probes!(drawing, Some(&mut drawing.probe)));
         let surfaces = (
@@ -430,20 +420,49 @@ impl Running {
         );
         let nav = &mut drawing.map.nav;
 
-        match (before.as_slice(), self.touches.as_slice()) {
-            ([(_, from)], [(_, to)]) => nav.pan(surfaces, *from, *to),
-            ([(_, a0), (_, b0)], [(_, a1), (_, b1)]) => {
-                let (middle0, middle1) = ((*a0 + *b0) / 2.0, (*a1 + *b1) / 2.0);
-                let (apart0, apart1) = (*b0 - *a0, *b1 - *a1);
-
-                nav.pan(surfaces, middle0, middle1);
-                if apart0.length() > 0.0 && apart1.length() > 0.0 {
-                    nav.zoom_at(surfaces, (apart1.length() / apart0.length()).log2(), middle1);
-                    nav.rotate(-apart1.angle_to(apart0).to_degrees(), 0.0);
-                }
+        match touch.phase {
+            TouchPhase::Started => {
+                // A new gesture: told again from here, what moved by itself stops
+                self.touches.push(Finger {
+                    at,
+                    moved: glam::DVec2::ZERO,
+                });
+                self.touches.iter_mut().for_each(|f| f.moved = glam::DVec2::ZERO);
+                self.touch_ids.push(touch.id);
+                nav.controls.grab();
+                return;
             }
-            _ => return,
+            TouchPhase::Ended | TouchPhase::Cancelled => {
+                let lifted = self.touch_ids.iter().position(|id| *id == touch.id);
+
+                if let Some(i) = lifted {
+                    self.touch_ids.remove(i);
+                    self.touches.remove(i);
+                }
+                if lifted.is_some() && self.touches.is_empty() && nav.controls.release(now, at) {
+                    self.window.request_redraw();
+                }
+                return;
+            }
+            TouchPhase::Moved => {}
         }
+
+        let Some(i) = self.touch_ids.iter().position(|id| *id == touch.id) else {
+            return;
+        };
+        let from = self.touches[i].at;
+
+        self.touches[i].moved += at - from;
+        match self.touches.as_slice() {
+            [_] => nav.drag(surfaces, now, from, at),
+            [a, b] => {
+                let (finger, other) = if i == 0 { (*a, *b) } else { (*b, *a) };
+
+                nav.two_fingers(surfaces, Finger { at: from, ..finger }, at, other, 1.0);
+            }
+            _ => {}
+        }
+        self.touches[i].at = at;
         self.window.request_redraw();
     }
 
@@ -606,9 +625,13 @@ impl Gestures for Drawing {
         going
     }
 
-    fn wheel(&mut self, pixels: f64, in_pixels: bool, x: f64, y: f64, speed: f64) {
-        self.navigate(|nav, surfaces| nav.wheel(surfaces, pixels, in_pixels, glam::DVec2::new(x, y), speed));
+    fn wheel(&mut self, scroll: Scroll, x: f64, y: f64, speed: f64) {
+        self.navigate(|nav, surfaces| nav.wheel(surfaces, scroll, glam::DVec2::new(x, y), speed));
         (self.redraw)();
+    }
+
+    fn turn(&mut self, dx: f64, dy: f64, speed: f64) {
+        self.navigate(|nav, surfaces| nav.turn(surfaces, glam::DVec2::new(dx, dy), speed));
     }
 
     fn zoom_at(&mut self, delta: f64, x: f64, y: f64) {
@@ -638,8 +661,8 @@ impl Gestures for Drawing {
         true
     }
 
-    fn fly_key(&mut self, code: &str, down: bool, speed: f64) -> bool {
-        if !self.map.nav.fly_key(code, down, speed) {
+    fn fly_key(&mut self, code: &str, down: bool, shift: bool, speed: f64) -> bool {
+        if !self.map.nav.fly_key(code, down, shift, speed) {
             return false;
         }
         (self.redraw)();
@@ -1678,9 +1701,11 @@ mod tests {
 
         both!(controls.wheel(MouseScrollDelta::LineDelta(0.0, 1.0), 2.0));
         settle(&mut engine, &mut drawing);
+        let notch = Scroll::Notches(1.0).pixels() * isard_map::navigation::controls::WHEEL_RATE;
+
         assert!(
-            (drawing.map.nav.camera.zoom - zoom - 1.0 / 3.0).abs() < 1e-6,
-            "a notch zooms a third of a level"
+            (drawing.map.nav.camera.zoom - zoom - notch).abs() < 1e-6,
+            "a notch zooms about a third of a level"
         );
         same_camera(&engine, &drawing, "wheel");
 

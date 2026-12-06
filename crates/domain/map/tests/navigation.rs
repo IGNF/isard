@@ -136,10 +136,7 @@ fn trajectories() -> Vec<(&'static str, Vec<Json>)> {
 }
 
 fn fixture_path() -> String {
-    format!(
-        "{}/data/camera-trajectories.json",
-        env!("CARGO_MANIFEST_DIR")
-    )
+    format!("{}/data/camera-trajectories.json", env!("CARGO_MANIFEST_DIR"))
 }
 
 #[test]

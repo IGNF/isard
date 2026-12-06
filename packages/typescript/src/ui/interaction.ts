@@ -1,17 +1,13 @@
 /**
- * Mouse, touch and keyboard controls. Every gesture only updates the camera and asks for a frame: the engine draws at most
- * once per display refresh, whatever the event rate of the device.
+ * Mouse, touch and keyboard controls: the DOM's events read here, handed over as they come (pixels, lines, keys, the
+ * fingers' moves) to the engine's controls (`isard_map::navigation::controls`), which hold the rates and say what each
+ * gesture does. Every gesture only updates the camera and asks for a frame: the engine draws at most once per display
+ * refresh, whatever the event rate of the device.
  */
 
 import type { GeoMap } from '../map.ts';
 import type { Gestures, Point } from '../types.ts';
 
-/** Degrees per pixel when rotating or tilting with the mouse */
-const ROTATE_RATE = 0.4;
-/** Degrees of tilt per CSS pixel two fingers move up or down together (MapLibre's rate) */
-const TOUCH_PITCH_RATE = 0.5;
-/** CSS pixels a finger moves before a two-finger gesture is told: a tilt or a pinch */
-const GESTURE_THRESHOLD = 6;
 /** A press that moves less than this (CSS pixels) is a click */
 const CLICK_TOLERANCE = 4;
 /** Every gesture on, at its speed (`Gestures`) */
@@ -56,39 +52,15 @@ interface Pointer {
   moved: Point;
 }
 
-/**
- * What two fingers do, once both moved (or one far, alone): a tilt if they lie side by side and both move up or down
- * together (as MapLibre and Google Earth take it), else a pinch (zoom, turn, pan); undefined before. A touch screen
- * sends the fingers' moves one after the other: the first one alone tells nothing yet
- */
-const twoFingerGesture = (a: Pointer, b: Pointer): 'tilt' | 'pinch' | undefined => {
-  const [ma, mb] = [Math.hypot(...a.moved), Math.hypot(...b.moved)];
-  const [most, least] = [Math.max(ma, mb), Math.min(ma, mb)];
-
-  if (most < GESTURE_THRESHOLD) return undefined;
-  if (least < GESTURE_THRESHOLD / 2 && most < 2 * GESTURE_THRESHOLD) return undefined;
-
-  const sideBySide = Math.abs(a.point[1] - b.point[1]) < Math.abs(a.point[0] - b.point[0]);
-  const vertical = (q: Pointer) => Math.abs(q.moved[1]) > 2 * Math.abs(q.moved[0]);
-  const together = Math.sign(a.moved[1]) === Math.sign(b.moved[1]);
-  const both = Math.min(Math.abs(a.moved[1]), Math.abs(b.moved[1])) >= GESTURE_THRESHOLD / 2;
-
-  return sideBySide && vertical(a) && vertical(b) && together && both ? 'tilt' : 'pinch';
-};
-
 export class Interaction {
   private readonly pointers = new Map<number, Pointer>();
   private readonly cleanup: (() => void)[] = [];
-  /** What the two fingers on the map do, once told (`twoFingerGesture`) */
-  private gesture: 'tilt' | 'pinch' | undefined;
   private moved = false;
   /** The canvas's place on the page, read once: reading it on every pointer move would force a layout each time.
    * Read again after a resize, a scroll, and when a pointer comes in or goes down */
   private rect: DOMRect | undefined;
   /** The gestures on and their speeds (`Gestures`) */
   gestures: Required<Gestures>;
-  /** Shift held: the street-level flight four times as fast */
-  private shift = false;
 
   constructor(
     private readonly map: GeoMap,
@@ -145,13 +117,9 @@ export class Interaction {
     // released, or until the map loses the focus
     const key = (e: KeyboardEvent) => this.onKey(e);
     const release = (e: KeyboardEvent) => {
-      this.shift = e.shiftKey;
-      this.map.engine.flyKey(e.code, false, this.flySpeed());
+      this.map.engine.flyKey(e.code, false, e.shiftKey, this.gestures.flySpeed);
     };
-    const blur = () => {
-      this.shift = false;
-      this.map.engine.stopFlying();
-    };
+    const blur = () => this.map.engine.stopFlying();
 
     container.addEventListener('keydown', key);
     container.addEventListener('keyup', release);
@@ -197,8 +165,7 @@ export class Interaction {
     // A gesture turned off: the pointer left to the page (a second finger, a turn, a pan)
     if ((touches > 1 && !touch) || (rotate && !dragRotate) || (!rotate && touches === 1 && !dragPan)) return;
     this.pointers.set(e.pointerId, { point, start: point, button: e.button, rotate, moved: [0, 0] });
-    // A new gesture: told again from here
-    this.gesture = undefined;
+    // A new gesture: told again from here (the engine's `grab` below)
     this.pointers.forEach((q) => {
       q.moved = [0, 0];
     });
@@ -228,42 +195,15 @@ export class Interaction {
 
     if (Math.hypot(point[0] - p.start[0], point[1] - p.start[1]) > CLICK_TOLERANCE) this.moved = true;
 
-    const eye = this.map.getFirstPerson();
-
-    if (eye) {
-      // At street level the drag turns the eye, the scene following the pointer as if grabbed
-      const degrees = eye.fov / Math.max(1, this.map.canvas.clientHeight);
-
-      this.map.setFirstPerson({ ...eye, bearing: eye.bearing - dx * degrees, pitch: eye.pitch + dy * degrees });
-      p.point = point;
-
-      return;
-    }
-
     const engine = this.map.engine;
     const other = [...this.pointers.values()].find((q) => q !== p);
 
     p.moved = [p.moved[0] + dx, p.moved[1] + dy];
-    if (this.pointers.size === 2 && other) this.gesture ??= twoFingerGesture(p, other);
-    if (this.pointers.size === 2 && this.gesture === 'tilt') {
-      // Both fingers up or down: the midpoint moves by half of this one's move
-      engine.rotate(0, (-dy / 2) * TOUCH_PITCH_RATE * this.gestures.rotateSpeed);
-    } else if (this.pointers.size === 2 && other && this.gesture === 'pinch') {
-      // Pinch: zoom by the change of spread, turn by the change of angle, pan by the midpoint
-      const before = Math.hypot(p.point[0] - other.point[0], p.point[1] - other.point[1]);
-      const after = Math.hypot(point[0] - other.point[0], point[1] - other.point[1]);
-      const angle = (q: Point) => Math.atan2(q[1] - other.point[1], q[0] - other.point[0]);
-      const mid = (q: Point): Point => [(q[0] + other.point[0]) / 2, (q[1] + other.point[1]) / 2];
-
-      engine.pan(...mid(p.point), ...mid(point));
-      if (before > 0 && after > 0) engine.zoomAt(Math.log2(after / before), ...mid(point));
-      engine.rotate((-(angle(point) - angle(p.point)) * 180) / Math.PI, 0);
-    } else if (this.pointers.size === 2) {
-      // Two fingers whose gesture is not told yet: a few pixels left out
+    // Two fingers: a tilt or a pinch, once told; a turn; a pan (at street level, each turns the eye)
+    if (this.pointers.size === 2 && other) {
+      engine.twoFingers(...p.point, ...point, ...other.point, ...p.moved, ...other.moved, this.gestures.rotateSpeed);
     } else if (p.rotate) {
-      const rate = ROTATE_RATE * this.gestures.rotateSpeed;
-
-      engine.rotate(-dx * rate, -dy * rate);
+      engine.turn(dx, dy, this.gestures.rotateSpeed);
     } else {
       engine.drag(p.point[0], p.point[1], point[0], point[1]);
     }
@@ -276,7 +216,6 @@ export class Interaction {
 
     if (!p) return;
     this.pointers.delete(e.pointerId);
-    this.gesture = undefined;
     if (p.rotate) this.map.engine.clearPivot();
     // The next frame sends 'moveend' if the camera stays
     this.map.requestRender();
@@ -295,29 +234,19 @@ export class Interaction {
     if (!this.gestures.scrollZoom) return;
     e.preventDefault();
 
-    // Lines (Firefox mouse wheels) are about 33 px
-    const pixels = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
-    const eye = this.map.getFirstPerson();
-
-    if (eye) {
-      // At street level: a narrower or wider field of view
-      this.map.setFirstPerson({ ...eye, fov: eye.fov * Math.exp(pixels * 0.001) });
-
-      return;
-    }
-    // A trackpad's small steps follow the fingers, a mouse's notches ease (the engine's controls)
-    this.map.engine.wheel(pixels, e.deltaMode === 0, ...this.local(e), this.gestures.zoomSpeed);
+    // A trackpad's small steps follow the fingers, a mouse's notches ease, at street level the field of view changes
+    // (the engine's controls, which also turn lines into pixels)
+    this.map.engine.wheel(e.deltaY, e.deltaMode, ...this.local(e), this.gestures.zoomSpeed);
   }
 
   private onKey(e: KeyboardEvent): void {
-    this.shift = e.shiftKey;
     if (!this.gestures.keyboard || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || editable(e.target)) {
       return;
     }
 
     // At street level, the flight's keys move the eye while held; every key tells the flight's speed, Shift's own press
     // and release included (held mid-flight, Shift speeds it up at once)
-    if (this.map.engine.flyKey(e.code, true, this.flySpeed())) {
+    if (this.map.engine.flyKey(e.code, true, e.shiftKey, this.gestures.flySpeed)) {
       e.preventDefault();
 
       return;
@@ -327,10 +256,5 @@ export class Interaction {
 
     // The camera eased where the key asks, the street-level eye turned by the arrows (the engine's controls)
     if (this.map.engine.key(e.key, e.shiftKey, reduced)) e.preventDefault();
-  }
-
-  /** How fast the street-level eye flies (`Gestures.flySpeed`), four times with Shift */
-  private flySpeed(): number {
-    return this.gestures.flySpeed * (this.shift ? 4 : 1);
   }
 }

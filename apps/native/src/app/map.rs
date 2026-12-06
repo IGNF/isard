@@ -130,7 +130,7 @@ impl Map {
             None,
         );
         engine.move_to(
-            isard_map::navigation::flight::Pose {
+            isard_map::camera::Pose {
                 lon: view.center[0],
                 lat: view.center[1],
                 zoom: view.zoom,

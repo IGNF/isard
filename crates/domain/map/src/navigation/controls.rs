@@ -3,10 +3,11 @@
 //! eye flown while its keys are held. The hosts read their own events (the DOM's, winit's) and hand over plain
 //! values; `Controls::step` tells at each frame what to move, the host moves it (`Navigation::pan`, `zoom_at`).
 
-use super::flight::{Easing, Pose};
+use super::flight::Easing;
 use super::requests::CameraRequest;
 use super::{Movement, Navigation, Surfaces};
 use crate::camera::FirstPerson;
+use crate::camera::Pose;
 use glam::{DVec2, DVec3};
 use isard_geodesy::crs::{lon_lat, mercator};
 
@@ -35,6 +36,21 @@ pub const EYE_TURN: f64 = 10.0;
 pub const FLY_SPEED: f64 = 10.0;
 /// The flying eye stays at least this high above the ground (metres)
 pub const FLY_FLOOR: f64 = 0.5;
+/// Degrees per CSS pixel a drag turns (across) and tilts (up and down) the camera: the right button, Ctrl or Shift
+pub const ROTATE_RATE: f64 = 0.4;
+/// Degrees of tilt per CSS pixel two fingers move up or down together (`MapLibre`'s rate)
+pub const TOUCH_PITCH_RATE: f64 = 0.5;
+/// CSS pixels a finger moves before a two-finger gesture is told: a tilt or a pinch
+pub const GESTURE_THRESHOLD: f64 = 6.0;
+/// How many times as fast the street-level eye flies with Shift held
+pub const SHIFT_FLY: f64 = 4.0;
+/// CSS pixels of a browser's wheel line (`WheelEvent.deltaMode` 1: Firefox's mouse wheels, three lines a notch, so a
+/// notch about the 100 px Chrome gives; `MapLibre` takes 40)
+pub const LINE_PIXELS: f64 = 33.0;
+/// Lines a mouse wheel's notch scrolls (winit's `LineDelta` counts notches; three lines is the systems' default)
+pub const NOTCH_LINES: f64 = 3.0;
+/// The street-level eye's field of view grows by `exp(pixels * EYE_ZOOM_RATE)` per wheel pixel
+pub const EYE_ZOOM_RATE: f64 = 0.001;
 /// Metres of the ground per degree of latitude (the flight's steps, a few metres each)
 const METRES_PER_DEGREE: f64 = 111_320.0;
 /// A frame's time for a motion's first step (ms, 60 Hz), and the most one step covers (a stall jumps no further)
@@ -168,6 +184,111 @@ pub fn wheel_zoom(pixels: f64, speed: f64) -> f64 {
     (-pixels * WHEEL_RATE * speed).clamp(-1.0, 1.0)
 }
 
+/// A wheel's scroll as the host's event gives it, positive down (zooming out)
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Scroll {
+    /// CSS pixels: a trackpad, Chrome's mouse wheel (`deltaMode` 0), winit's `PixelDelta`
+    Pixels(f64),
+    /// A browser's lines (`deltaMode` 1, `LINE_PIXELS` each)
+    Lines(f64),
+    /// A mouse wheel's notches (winit's `LineDelta`, `NOTCH_LINES` lines each)
+    Notches(f64),
+}
+
+impl Scroll {
+    /// A browser's `WheelEvent`: its `deltaY` in its `deltaMode` (0 pixels, else lines)
+    #[must_use]
+    pub fn of_dom(delta_y: f64, delta_mode: u32) -> Self {
+        if delta_mode == 0 {
+            Self::Pixels(delta_y)
+        } else {
+            Self::Lines(delta_y)
+        }
+    }
+
+    /// The scroll in CSS pixels
+    #[must_use]
+    pub fn pixels(self) -> f64 {
+        match self {
+            Self::Pixels(pixels) => pixels,
+            Self::Lines(lines) => lines * LINE_PIXELS,
+            Self::Notches(notches) => notches * NOTCH_LINES * LINE_PIXELS,
+        }
+    }
+}
+
+/// A finger on the screen: where it is and how far it moved since the gesture began (CSS pixels)
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Finger {
+    /// Where it is (CSS pixels)
+    pub at: DVec2,
+    /// How far it moved since the gesture began (CSS pixels)
+    pub moved: DVec2,
+}
+
+/// What two fingers do
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TwoFingers {
+    /// Side by side, both moving up or down together: the camera tilts
+    Tilt,
+    /// Anything else: zoom by their spread, turn by their angle, pan by their midpoint
+    Pinch,
+}
+
+/// What two fingers do once both moved (or one far, alone): a tilt if they lie side by side and both move up or down
+/// together (as `MapLibre` and Google Earth take it), else a pinch; none before. A touch screen sends the fingers'
+/// moves one after the other: the first one alone tells nothing yet
+#[must_use]
+pub fn two_fingers(a: Finger, b: Finger) -> Option<TwoFingers> {
+    let (ma, mb) = (a.moved.length(), b.moved.length());
+    let (most, least) = (ma.max(mb), ma.min(mb));
+
+    if most < GESTURE_THRESHOLD || (least < GESTURE_THRESHOLD / 2.0 && most < 2.0 * GESTURE_THRESHOLD) {
+        return None;
+    }
+
+    let side_by_side = (a.at.y - b.at.y).abs() < (a.at.x - b.at.x).abs();
+    let vertical = |f: Finger| f.moved.y.abs() > 2.0 * f.moved.x.abs();
+    // As JavaScript's `Math.sign`: 0 is its own sign
+    let sign = |v: f64| if v == 0.0 { 0.0 } else { v.signum() };
+    let together = sign(a.moved.y) == sign(b.moved.y);
+    let both = a.moved.y.abs().min(b.moved.y.abs()) >= GESTURE_THRESHOLD / 2.0;
+
+    if side_by_side && vertical(a) && vertical(b) && together && both {
+        Some(TwoFingers::Tilt)
+    } else {
+        Some(TwoFingers::Pinch)
+    }
+}
+
+/// A pinch of one finger moving `from` → `to` while the other stays at `other` (CSS pixels): the midpoint before and
+/// after, the spread's ratio (after / before; 0 when the fingers touch) and the degrees the fingers turned clockwise
+#[must_use]
+pub fn pinched(from: DVec2, to: DVec2, other: DVec2) -> (DVec2, DVec2, f64, f64) {
+    let (before, after) = (from - other, to - other);
+    let spread = if before.length() > 0.0 && after.length() > 0.0 {
+        after.length() / before.length()
+    } else {
+        0.0
+    };
+    let turned = (after.y.atan2(after.x) - before.y.atan2(before.x)).to_degrees();
+
+    ((from + other) / 2.0, (to + other) / 2.0, spread, turned)
+}
+
+/// The street-level eye after a drag of `moved` CSS pixels on a view `height` pixels high: the scene follows the
+/// pointer as if grabbed (its field of view `fov` degrees across the height)
+#[must_use]
+pub fn eye_dragged(at: Pose, fov: f64, moved: DVec2, height: f64) -> Pose {
+    let degrees = fov / height.max(1.0);
+
+    Pose {
+        bearing: at.bearing - moved.x * degrees,
+        pitch: at.pitch + moved.y * degrees,
+        ..at
+    }
+}
+
 /// The step of a motion that goes on by itself, `dt` ms after its last one (none before its first)
 fn step_ms(last: Option<f64>, now: f64) -> f64 {
     last.map_or(FIRST_STEP_MS, |last| (now - last).clamp(0.0, LONGEST_STEP_MS))
@@ -195,6 +316,8 @@ pub struct Controls {
     /// The wheel's zoom still to make, around a point
     wheel: Option<(f64, DVec2)>,
     wheel_step: Option<f64>,
+    /// What the two fingers on the map do, once told (`two_fingers`)
+    fingers: Option<TwoFingers>,
     /// The flight's keys held (`fly_direction`), and how fast (`FLY_SPEED` times)
     flying: Vec<(String, DVec3)>,
     fly_speed: f64,
@@ -202,8 +325,9 @@ pub struct Controls {
 }
 
 impl Controls {
-    /// The map grabbed: what moved by itself stops (the inertia, the wheel's zoom)
+    /// The map grabbed: what moved by itself stops (the inertia, the wheel's zoom), a new gesture told again
     pub fn grab(&mut self) {
+        self.fingers = None;
         self.trail.clear();
         self.inertia = None;
         self.wheel = None;
@@ -347,23 +471,88 @@ pub fn flown((at, eye): (Pose, FirstPerson), direction: DVec3, seconds: f64) -> 
 /// Metal): the host reads its events and gives its surfaces (`Surfaces`) and its clock's time (`now`, ms)
 impl Navigation {
     /// The drag panned from a screen point to another (CSS pixels): the camera moved, the move kept for the speed on
-    /// release
+    /// release; at street level the eye turns, the scene following the pointer
     pub fn drag(&mut self, surfaces: Surfaces, now: f64, from: DVec2, to: DVec2) {
+        if self.turn_eye(surfaces, to - from) {
+            return;
+        }
         self.pan(surfaces, from, to);
         self.controls.dragged(now, to - from);
     }
 
-    /// A wheel's scroll of `pixels` (a browser's `deltaY`) around a screen point, at `speed` (`Gestures.zoomSpeed`):
-    /// a trackpad's small steps (`in_pixels`) followed at once, a mouse's notches eased over the next frames
-    pub fn wheel(&mut self, surfaces: Surfaces, pixels: f64, in_pixels: bool, at: DVec2, speed: f64) {
+    /// A drag with the right button (or Ctrl, Shift) of `moved` CSS pixels at `speed` (`Gestures.rotateSpeed`): the
+    /// camera turns and tilts (`ROTATE_RATE`); at street level the eye turns, the scene following the pointer
+    pub fn turn(&mut self, surfaces: Surfaces, moved: DVec2, speed: f64) {
+        if !self.turn_eye(surfaces, moved) {
+            self.rotate(-moved.x * ROTATE_RATE * speed, -moved.y * ROTATE_RATE * speed);
+        }
+    }
+
+    /// A finger of two moving from `finger.at` to `to` while `other` stays (their moves since the gesture began),
+    /// at `speed` (`Gestures.rotateSpeed`): once told (`two_fingers`), a tilt (`TOUCH_PITCH_RATE`) or a pinch; at
+    /// street level the eye turns
+    pub fn two_fingers(&mut self, surfaces: Surfaces, finger: Finger, to: DVec2, other: Finger, speed: f64) {
+        if self.turn_eye(surfaces, to - finger.at) {
+            return;
+        }
+        if self.controls.fingers.is_none() {
+            self.controls.fingers = two_fingers(finger, other);
+        }
+        match self.controls.fingers {
+            // Both fingers up or down: the midpoint moves by half of this one's move
+            Some(TwoFingers::Tilt) => self.rotate(0.0, -(to.y - finger.at.y) / 2.0 * TOUCH_PITCH_RATE * speed),
+            Some(TwoFingers::Pinch) => {
+                let (from_mid, to_mid, spread, turned) = pinched(finger.at, to, other.at);
+
+                self.pinch(surfaces, (from_mid, to_mid), spread, turned);
+            }
+            // Not told yet: a few pixels left out
+            None => {}
+        }
+    }
+
+    /// A pinch: the ground under the fingers' midpoint follows it from `from_mid` to `to_mid` (CSS pixels), the camera
+    /// zooms by the change of their spread (`spread`, after / before; none at 0) and turns with them (`turned`, degrees
+    /// clockwise on the screen)
+    pub fn pinch(&mut self, surfaces: Surfaces, (from_mid, to_mid): (DVec2, DVec2), spread: f64, turned: f64) {
+        self.pan(surfaces, from_mid, to_mid);
+        if spread > 0.0 {
+            self.zoom_at(surfaces, spread.log2(), to_mid);
+        }
+        self.rotate(-turned, 0.0);
+    }
+
+    /// A wheel's scroll around a screen point, at `speed` (`Gestures.zoomSpeed`): a trackpad's small steps (pixels)
+    /// followed at once, a mouse's notches eased over the next frames; at street level a narrower or wider field of
+    /// view
+    pub fn wheel(&mut self, surfaces: Surfaces, scroll: Scroll, at: DVec2, speed: f64) {
+        let pixels = scroll.pixels();
+
+        if let Some((pose, eye)) = self.first_person() {
+            let fov = eye.fov * (pixels * EYE_ZOOM_RATE).exp();
+
+            self.stand(surfaces, pose, FirstPerson { fov, ..eye });
+            return;
+        }
+
         let zoom = wheel_zoom(pixels, speed);
 
-        if in_pixels && pixels.abs() < TRACKPAD_PIXELS {
+        if matches!(scroll, Scroll::Pixels(_)) && pixels.abs() < TRACKPAD_PIXELS {
             self.controls.stop_inertia();
             self.zoom_at(surfaces, zoom, at);
         } else {
             self.controls.wheel(zoom, at);
         }
+    }
+
+    /// At street level, the eye turned by a drag of `moved` CSS pixels (`eye_dragged`); whether it is one
+    fn turn_eye(&mut self, surfaces: Surfaces, moved: DVec2) -> bool {
+        let Some((pose, eye)) = self.first_person() else {
+            return false;
+        };
+
+        self.stand(surfaces, eye_dragged(pose, eye.fov, moved, self.camera.height), eye);
+        true
     }
 
     /// A key pressed: the camera eased where it asks (`KEY_MS`, at once with `reduced` motion), the street-level eye
@@ -387,9 +576,11 @@ impl Navigation {
         self.move_to(pose, movement, now);
     }
 
-    /// A key pressed or released at the flight's `speed` (`Controls::fly_key`); whether it is one of the flight's and
-    /// the camera at street level
-    pub fn fly_key(&mut self, code: &str, down: bool, speed: f64) -> bool {
+    /// A key pressed or released at the flight's `speed` (`Gestures.flySpeed`), `SHIFT_FLY` times with Shift
+    /// (`Controls::fly_key`); whether it is one of the flight's and the camera at street level
+    pub fn fly_key(&mut self, code: &str, down: bool, shift: bool, speed: f64) -> bool {
+        let speed = if shift { speed * SHIFT_FLY } else { speed };
+
         self.first_person().is_some() && self.controls.fly_key(code, down, speed)
     }
 

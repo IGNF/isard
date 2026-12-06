@@ -3,11 +3,12 @@
 //! the relief it follows. The map holds it (`Navigation`) and moves the camera through it; it asks the relief's
 //! altitude of the map (`Ground`) and what was drawn of the renderer (`Probes`).
 
+use crate::camera::Pose;
 use crate::camera::tiles::{ReliefTops, TileId};
 use crate::camera::{Camera, FirstPerson, View};
 use crate::camera::{FitBox, Padding};
 use crate::ground::Ground;
-use flight::{Easing, Flight, FlyOptions, Pose};
+use flight::{Easing, Flight, FlyOptions};
 use glam::DVec2;
 use std::collections::HashMap;
 

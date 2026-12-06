@@ -2,7 +2,6 @@
 import { describe, expect, mock, test } from 'bun:test';
 import type { Point } from '../../src/types.ts';
 import type { PickResult } from '../../src/wasm/isard_webgpu.js';
-import type { FakeEngine } from '../shared/fakes.ts';
 import { mapHarness } from '../shared/map-harness.ts';
 
 const { frames, create, canvasOf, GeoMap } = await mapHarness();
@@ -33,40 +32,22 @@ describe('touch', () => {
     send('pointerup', 1);
     send('pointerup', 0);
   };
-  const pitched = (engine: FakeEngine) => engine.args('rotate').reduce((sum, [, pitch]) => sum + Number(pitch ?? 0), 0);
 
-  test('two fingers side by side moving up together tilt the map, as MapLibre takes them', async () => {
+  test("two fingers hand each one's move to the engine's controls, with both moves since the gesture began", async () => {
     const { map, engine } = await create();
 
-    twoFingers(
-      map,
-      [300, 400],
-      [500, 400],
-      Array.from({ length: 10 }, (): [Point, Point] => [
+    twoFingers(map, [300, 400], [500, 400], [
+      [
         [0, -8],
         [1, -8],
-      ]),
-    );
-    // 80 pixels up, at half a degree per pixel of the fingers' midpoint: about 40°, the first pixels telling the gesture
-    expect(pitched(engine)).toBeGreaterThan(30);
-    expect(engine.args('zoomAt').length).toBe(0);
-    expect(engine.args('pan').length).toBe(0);
-  });
-
-  test('two fingers spreading apart zoom, without a tilt', async () => {
-    const { map, engine } = await create();
-
-    twoFingers(
-      map,
-      [300, 400],
-      [500, 400],
-      Array.from({ length: 10 }, (): [Point, Point] => [
-        [-8, 0],
-        [8, 0],
-      ]),
-    );
-    expect(engine.args('zoomAt').length).toBeGreaterThan(0);
-    expect(pitched(engine)).toBe(0);
+      ],
+    ]);
+    // Whether it is a tilt or a pinch, and what each does, is the engine's (isard_map::navigation::controls, tested
+    // against the page's recording)
+    expect(engine.args('twoFingers')).toEqual([
+      [300, 400, 300, 392, 500, 400, 0, -8, 0, 0, 1],
+      [500, 400, 501, 392, 300, 392, 1, -8, 0, -8, 1],
+    ]);
   });
 });
 
@@ -348,11 +329,11 @@ describe('gestures', () => {
     drag(map, 0);
     expect(engine.args('drag').length).toBe(0);
     drag(map, 2);
-    expect(engine.args('rotate').length).toBe(1);
+    expect(engine.args('turn').length).toBe(1);
 
     map.setGestures({ dragPan: true, dragRotate: false, scrollZoom: false });
     drag(map, 2);
-    expect(engine.args('rotate').length).toBe(1);
+    expect(engine.args('turn').length).toBe(1);
     drag(map, 0);
     expect(engine.args('drag').length).toBe(1);
 
@@ -366,11 +347,11 @@ describe('gestures', () => {
     const { map, engine } = await create({ gestures: { rotateSpeed: 2 } });
 
     drag(map, 2);
-    // 60 pixels at 0.4° each, twice as fast
-    expect(Number(engine.args('rotate')[0]?.[0])).toBeCloseTo(-48);
+    // 60 pixels, twice as fast: the engine turns it (`ROTATE_RATE`)
+    expect(engine.args('turn')).toEqual([[60, 0, 2]]);
   });
 
-  test("the street-level flight's keys handed to the engine, pressed and released, Shift four times as fast", async () => {
+  test("the street-level flight's keys handed to the engine, pressed and released, with Shift's state", async () => {
     const { container, engine } = await create();
 
     container.dispatch('keydown', { key: 'w', code: 'KeyW', shiftKey: false, target: container });
@@ -378,8 +359,8 @@ describe('gestures', () => {
 
     // How the eye flies is the engine's (isard_map::navigation::controls, tested against the page's recording)
     expect(engine.args('flyKey')).toEqual([
-      ['KeyW', true, 1],
-      ['KeyW', false, 4],
+      ['KeyW', true, false, 1],
+      ['KeyW', false, true, 1],
     ]);
   });
 });

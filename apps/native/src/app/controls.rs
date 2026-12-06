@@ -4,18 +4,12 @@
 //! pinch directly; the trackpad's rotation turns; the keys ease the camera. The events read here, what they do is the
 //! engine's controls (`drag`, `release`, `wheel`, `key`: `isard_map::navigation::controls`, the same code as the
 //! browser's), the inertia and the wheel's easing stepped in the engine's frame. At street level, W A S D E Q fly the
-//! eye while held, Shift four times as fast. The same for the map on wgpu and on Metal (`Gestures`).
+//! eye while held, faster with Shift. The rates are the controls' (`isard_map::navigation::controls`): this file hands
+//! over winit's raw values. The same for the map on wgpu and on Metal (`Gestures`).
 
+use isard_map::navigation::controls::Scroll;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta};
 use winit::keyboard::{KeyCode, ModifiersState};
-
-/// CSS pixels a line of a wheel scrolls
-const LINE_PIXELS: f64 = 100.0;
-/// Degrees per pixel when rotating or tilting with the mouse
-const ROTATE_RATE: f64 = 0.4;
-
-/// The flight four times as fast with Shift (the page's `Gestures.flySpeed` times this)
-const SHIFT_FLY: f64 = 4.0;
 
 /// What the camera's controls ask of a map: the engine's on wgpu (`isard_wgpu::Engine`), the map's navigation on Metal;
 /// each the same call of `isard_map::navigation::Navigation` with the map's surfaces and its clock
@@ -26,8 +20,10 @@ pub trait Gestures {
     fn drag(&mut self, x0: f64, y0: f64, x1: f64, y1: f64);
     /// The drag released at a screen point: the pan kept going (inertia); whether it goes on
     fn release(&mut self, x: f64, y: f64) -> bool;
-    /// A wheel's scroll of `pixels` around a screen point, at `speed`
-    fn wheel(&mut self, pixels: f64, in_pixels: bool, x: f64, y: f64, speed: f64);
+    /// A wheel's scroll around a screen point, at `speed`
+    fn wheel(&mut self, scroll: Scroll, x: f64, y: f64, speed: f64);
+    /// A drag with the right button (or Ctrl, Shift) of `dx`, `dy` CSS pixels at `speed`: the camera turns and tilts
+    fn turn(&mut self, dx: f64, dy: f64, speed: f64);
     /// Zooms by `delta` levels around a screen point at once
     fn zoom_at(&mut self, delta: f64, x: f64, y: f64);
     /// Turns and tilts (degrees), around the pivot if one is set
@@ -38,9 +34,9 @@ pub trait Gestures {
     fn clear_pivot(&mut self);
     /// A key pressed (`KeyboardEvent.key`); whether it is one of the map's
     fn key(&mut self, name: &str, shift: bool, reduced: bool) -> bool;
-    /// A key pressed or released (`KeyboardEvent.code`) at the flight's speed; whether it is one of the flight's and
-    /// the camera at street level
-    fn fly_key(&mut self, code: &str, down: bool, speed: f64) -> bool;
+    /// A key pressed or released (`KeyboardEvent.code`) at the flight's speed, faster with Shift; whether it is one of
+    /// the flight's and the camera at street level
+    fn fly_key(&mut self, code: &str, down: bool, shift: bool, speed: f64) -> bool;
     /// The flight's keys all released (the window lost the focus)
     fn stop_flying(&mut self);
 }
@@ -58,8 +54,12 @@ impl Gestures for isard_wgpu::Engine {
         Self::release(self, x, y)
     }
 
-    fn wheel(&mut self, pixels: f64, in_pixels: bool, x: f64, y: f64, speed: f64) {
-        Self::wheel(self, pixels, in_pixels, x, y, speed);
+    fn wheel(&mut self, scroll: Scroll, x: f64, y: f64, speed: f64) {
+        Self::scroll(self, scroll, x, y, speed);
+    }
+
+    fn turn(&mut self, dx: f64, dy: f64, speed: f64) {
+        Self::turn(self, dx, dy, speed);
     }
 
     fn zoom_at(&mut self, delta: f64, x: f64, y: f64) {
@@ -82,8 +82,8 @@ impl Gestures for isard_wgpu::Engine {
         Self::key(self, name, shift, reduced)
     }
 
-    fn fly_key(&mut self, code: &str, down: bool, speed: f64) -> bool {
-        Self::fly_key(self, code, down, speed)
+    fn fly_key(&mut self, code: &str, down: bool, shift: bool, speed: f64) -> bool {
+        Self::fly_key(self, code, down, shift, speed)
     }
 
     fn stop_flying(&mut self) {
@@ -156,7 +156,7 @@ impl Controls {
         let (dx, dy) = (x - x0, y - y0);
 
         match drag {
-            Drag::Rotate => engine.rotate(-dx * ROTATE_RATE, -dy * ROTATE_RATE),
+            Drag::Rotate => engine.turn(dx, dy, 1.0),
             Drag::Pan => engine.drag(x0, y0, x, y),
         }
 
@@ -168,13 +168,13 @@ impl Controls {
         let Some(at) = self.cursor else {
             return;
         };
-        // As a browser's `deltaY`: positive scrolls down, zooms out
-        let (pixels, in_pixels) = match delta {
-            MouseScrollDelta::LineDelta(_, y) => (-f64::from(y) * LINE_PIXELS, false),
-            MouseScrollDelta::PixelDelta(p) => (-p.y / scale, true),
+        // Positive down (zooming out) as a browser's `deltaY`, winit's up
+        let scroll = match delta {
+            MouseScrollDelta::LineDelta(_, y) => Scroll::Notches(-f64::from(y)),
+            MouseScrollDelta::PixelDelta(p) => Scroll::Pixels(-p.y / scale),
         };
 
-        engine.wheel(pixels, in_pixels, at.0, at.1, 1.0);
+        engine.wheel(scroll, at.0, at.1, 1.0);
     }
 
     /// A trackpad's pinch (its magnification since the last event)
@@ -216,7 +216,7 @@ impl Controls {
             _ => "",
         };
 
-        if engine.fly_key(code, down, if shift { SHIFT_FLY } else { 1.0 }) {
+        if engine.fly_key(code, down, shift, 1.0) {
             return true;
         }
         if !down {
