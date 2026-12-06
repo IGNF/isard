@@ -202,6 +202,8 @@ impl SymbolLayer {
     }
 }
 
+impl isard_map::map::layers::Layer for SymbolLayer {}
+
 /// A table with room for `entries` in place of `table`, if it has none or is far too large: half as large again as
 /// needed (or just enough if the GPU takes no more), room for the labels that follow (new ones come several times a
 /// second while the map moves). None: `table` fits (a row or less is kept while it does)

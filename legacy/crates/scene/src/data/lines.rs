@@ -16,7 +16,7 @@ use crate::overlay::{self, Overlay};
 use glam::DVec2;
 use isard_core::mesh::pieces::{PARTS_STRIDE, RELIEF_SEGMENTS, Visible, ranges_into};
 use isard_core::style::Layout;
-use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Passes, Resources, Span};
+use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources, Span};
 use isard_graphic_engine::scene::pieces::{BUCKETS, Grid, Piece};
 use isard_graphic_engine::scene::polylines::{Polylines, line_layer};
 use isard_rhi::memory::{Buffer, BufferUse, Gpu, Table, TableFormat};
@@ -260,6 +260,12 @@ impl LineLayer {
     #[must_use]
     pub fn overlay(&self) -> &Overlay {
         &self.overlay
+    }
+}
+
+impl isard_map::map::layers::Layer for LineLayer {
+    fn pickable(&self) -> bool {
+        self.list().passes.has(Pass::Pick)
     }
 }
 

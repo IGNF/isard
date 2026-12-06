@@ -15,7 +15,9 @@ use glam::{DVec2, DVec3};
 use isard_core::city::models::paths::Path;
 use isard_core::city::models::{INSTANCE_FLOATS, Instance, footprint, instance_data, origin_of, visible};
 use isard_graphic_engine::formats::gltf::animation::{MAX_JOINTS, Rig};
-use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh as DrawMesh, Passes, Resources};
+use isard_graphic_engine::renderer::draw::{
+    Bindings, Draw, DrawList, Material, Mesh as DrawMesh, Pass, Passes, Resources,
+};
 use isard_graphic_engine::renderer::material::{ModelPart, ModelVertices};
 use isard_graphic_engine::renderer::meshes::{UploadedMesh, UploadedPrimitive};
 use isard_graphic_engine::scene::rig;
@@ -529,6 +531,16 @@ impl ModelLayer {
                     .push_instanced(material(ModelPart::Shadow), handles, indices, either);
             }
         }
+    }
+}
+
+impl isard_map::map::layers::Layer for ModelLayer {
+    fn drape(&self) -> Option<u32> {
+        self.drape.map(|d| d.raster)
+    }
+
+    fn pickable(&self) -> bool {
+        self.list().passes.has(Pass::Pick)
     }
 }
 

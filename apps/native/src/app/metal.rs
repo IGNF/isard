@@ -1066,7 +1066,7 @@ impl Drawing {
     fn release_tiles(&mut self, loading: bool) {
         let map = &mut self.map;
 
-        for (_, slot) in &mut map.layers {
+        for (_, slot) in map.layers.iter_mut() {
             if let Slot::Raster(source) = slot {
                 source.release();
             }

@@ -251,7 +251,7 @@ impl<L: LayerState + ?Sized, C> LayerSlots<L, C> for Layers<L, C> {
         let held = held - unload.iter().map(|(_, bytes, _)| bytes).sum::<usize>();
 
         for (_, _, (index, tile)) in unload {
-            if let Slot::Layer(layer) = &mut self[index].1 {
+            if let Some(Slot::Layer(layer)) = self.get_mut(index) {
                 layer.unload(tile);
             }
         }
@@ -272,7 +272,7 @@ impl<L: LayerState + ?Sized, C> LayerSlots<L, C> for Layers<L, C> {
             }
         }
         for (_, _, (index, tile)) in over_budget(memory, candidates) {
-            if let Slot::Layer(layer) = &mut self[index].1 {
+            if let Some(Slot::Layer(layer)) = self.get_mut(index) {
                 layer.uncache(tile);
             }
         }
@@ -381,7 +381,7 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
                 j += 1;
             }
 
-            let (draw, more) = self.prepare_rasters(memory, &mut layers[i..j], ctx, hooks);
+            let (draw, more) = self.prepare_rasters(memory, layers.iter_mut().skip(i).take(j - i), ctx, hooks);
 
             loading |= more;
             steps.extend(draw.map(Step::Rasters));
@@ -404,22 +404,25 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         (steps, loading)
     }
 
-    /// Prepares consecutive raster layers `slots` and records their composited draw over the relief: the draw, and
-    /// whether tiles are still loading. Those off the ground load their tiles as the ground's (for the 3D layers they
-    /// are draped on), drawn by no pass
-    fn prepare_rasters(
+    /// Prepares consecutive raster layers `slots` (each with its id) and records their composited draw over the relief:
+    /// the draw, and whether tiles are still loading. Those off the ground load their tiles as the ground's (for the 3D
+    /// layers they are draped on), drawn by no pass
+    fn prepare_rasters<'a>(
         &mut self,
         memory: &impl Uploads,
-        slots: &mut [(u32, Slot<L, C>)],
+        slots: impl Iterator<Item = (u32, &'a mut Slot<L, C>)>,
         ctx: &DrawContext,
         hooks: &mut impl FrameHooks<L, C>,
-    ) -> (Option<usize>, bool) {
+    ) -> (Option<usize>, bool)
+    where
+        L: 'a,
+        C: 'a,
+    {
         let mut loading = false;
         let mut stack: Vec<&mut RasterSource<C>> = slots
-            .iter_mut()
             .filter_map(|(id, slot)| match slot {
                 Slot::Raster(source) => {
-                    source.look_mut().clip = hooks.columns(*id);
+                    source.look_mut().clip = hooks.columns(id);
 
                     Some(source.as_mut())
                 }
@@ -473,16 +476,15 @@ fn first_rasters_on_ground<L: ?Sized, C>(layers: &[(u32, Slot<L, C>)]) -> bool {
 /// Layer `index` of `layers` (None for a raster layer) and the raster layer draped on it (`LayerState::drape`), when
 /// that one is on the map
 fn layer_and_drape<L: LayerState + ?Sized, C>(
-    layers: &mut [(u32, Slot<L, C>)],
+    layers: &mut Layers<L, C>,
     index: usize,
 ) -> Option<(&mut L, Option<&RasterSource<C>>)> {
-    let (before, rest) = layers.split_at_mut(index);
-    let ((_, Slot::Layer(layer)), after) = rest.split_first_mut()? else {
+    let (Slot::Layer(layer), mut others) = layers.split_mut(index)? else {
         return None;
     };
     let drape = layer.drape().and_then(|raster| {
-        before.iter().chain(after.iter()).find_map(|(id, slot)| match slot {
-            Slot::Raster(source) if *id == raster => Some(source.as_ref()),
+        others.find_map(|(id, slot)| match slot {
+            Slot::Raster(source) if id == raster => Some(source.as_ref()),
             _ => None,
         })
     });

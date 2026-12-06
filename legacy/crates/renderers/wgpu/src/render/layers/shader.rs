@@ -17,6 +17,7 @@
 use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
 use glam::DVec3;
+use isard_engine::map::LayerSlots;
 use isard_graphic_engine::renderer::custom::{CustomBlend, CustomMaterial, CustomTopology};
 use isard_rhi::memory::{ArrayFormat, Gpu};
 use isard_scene::custom::CustomLayer;
@@ -289,7 +290,7 @@ impl Engine {
 
     /// The custom layer of this id, with the GPU's memory its buffers are written into
     pub fn wgsl_layer_mut(&mut self, id: u32) -> Option<(&mut CustomLayer, &dyn Gpu)> {
-        let layer = isard_engine::map::LayerSlots::scene_layer_mut::<CustomLayer>(&mut self.map.layers, id)?;
+        let layer = self.map.layers.scene_layer_mut::<CustomLayer>(id)?;
 
         Some((layer, &self.shared.memory))
     }

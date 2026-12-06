@@ -32,28 +32,6 @@ pub enum Rank {
     Labels,
 }
 
-impl Rank {
-    /// The rank of its code at the JavaScript boundary: 1 kept on top, 2 the application's labels, any other the rest
-    #[must_use]
-    pub const fn from_code(code: u8) -> Self {
-        match code {
-            1 => Self::KeptOnTop,
-            2 => Self::Labels,
-            _ => Self::Other,
-        }
-    }
-
-    /// Its code at the JavaScript boundary (`from_code`)
-    #[must_use]
-    pub const fn code(self) -> u8 {
-        match self {
-            Self::Other => 0,
-            Self::KeptOnTop => 1,
-            Self::Labels => 2,
-        }
-    }
-}
-
 /// The map's layers in their drawing order (the first at the bottom), each with its id, and their ranks
 pub struct Layers<T> {
     slots: Vec<(u32, T)>,
@@ -82,27 +60,12 @@ impl<T> std::ops::Deref for Layers<T> {
     }
 }
 
-impl<T> std::ops::DerefMut for Layers<T> {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.slots
-    }
-}
-
 impl<'a, T> IntoIterator for &'a Layers<T> {
     type Item = &'a (u32, T);
     type IntoIter = std::slice::Iter<'a, (u32, T)>;
 
     fn into_iter(self) -> Self::IntoIter {
         self.slots.iter()
-    }
-}
-
-impl<'a, T> IntoIterator for &'a mut Layers<T> {
-    type Item = &'a mut (u32, T);
-    type IntoIter = std::slice::IterMut<'a, (u32, T)>;
-
-    fn into_iter(self) -> Self::IntoIter {
-        self.slots.iter_mut()
     }
 }
 
@@ -195,6 +158,26 @@ impl<T> Layers<T> {
         self.slots.iter().map(|(id, _)| *id)
     }
 
+    /// The layers to change, each with its id, in drawing order; their ids stay the map's
+    pub fn iter_mut(&mut self) -> impl DoubleEndedIterator<Item = (u32, &mut T)> + ExactSizeIterator + '_ {
+        self.slots.iter_mut().map(|(id, layer)| (*id, layer))
+    }
+
+    /// The layer at `index` in the drawing order, to change
+    pub fn get_mut(&mut self, index: usize) -> Option<&mut T> {
+        self.slots.get_mut(index).map(|(_, layer)| layer)
+    }
+
+    /// The layer at `index` to change, and the others to read meanwhile, each with its id (a layer reading another:
+    /// the raster draped on it)
+    pub fn split_mut(&mut self, index: usize) -> Option<(&mut T, impl Iterator<Item = (u32, &T)> + '_)> {
+        let (before, rest) = self.slots.split_at_mut(index);
+        let ((_, layer), after) = rest.split_first_mut()?;
+        let others = before.iter().chain(after.iter()).map(|(id, other)| (*id, other));
+
+        Some((layer, others))
+    }
+
     /// The index of the lowest layer kept on top or label: where a new layer goes
     fn first_raised(&self) -> Option<usize> {
         self.slots
@@ -250,12 +233,5 @@ mod tests {
         layers.reorder(&[ids[2], ids[0]]);
 
         assert_eq!(layers.ids().collect::<Vec<_>>(), vec![ids[2], ids[0], ids[1], ids[3]]);
-    }
-
-    #[test]
-    fn a_rank_crosses_the_javascript_boundary_as_its_code() {
-        for rank in [Rank::Other, Rank::KeptOnTop, Rank::Labels] {
-            assert_eq!(Rank::from_code(rank.code()), rank);
-        }
     }
 }

@@ -405,6 +405,8 @@ impl FillLayer {
     }
 }
 
+impl isard_map::map::layers::Layer for FillLayer {}
+
 /// Its one draw: its triangles, its group and its features
 impl Resources for FillLayer {
     fn mesh(&self, draw: &Draw) -> Option<Mesh<'_>> {

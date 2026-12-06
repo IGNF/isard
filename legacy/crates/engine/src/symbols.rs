@@ -352,7 +352,7 @@ impl Placement {
         let ids: Vec<u32> = layers
             .iter_mut()
             .rev()
-            .filter_map(|(id, slot)| is_symbols(slot).then_some(*id))
+            .filter_map(|(id, slot)| is_symbols(slot).then_some(id))
             .collect();
         let mut stepping = match self.stepping.take() {
             Some(stepping) if stepping.layers == ids => stepping,
