@@ -616,6 +616,15 @@
     "services": ["Géoplateforme (IGN)", "Métropole Européenne de Lille"],
     "libraries": []
   },
+  "tiles3d-draco": {
+    "api": ["GeoMap.create", "addTiles3d"],
+    "page": ["isard_webgpu"],
+    "workers": {
+      "decoding": ["isard_draco", "isard_tiles3d"]
+    },
+    "services": ["Géoplateforme (IGN)", "jsDelivr (isard-data)"],
+    "libraries": []
+  },
   "tiles3d-features": {
     "api": ["GeoMap.create", "addTiles3d"],
     "page": ["isard_webgpu"],

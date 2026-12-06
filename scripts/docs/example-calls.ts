@@ -80,6 +80,8 @@ const WORKER: Record<string, string> = {
   isard_points: 'decoding',
   isard_tiles3d: 'decoding',
   isard_sog: 'decoding',
+  isard_draco: 'decoding',
+  isard_ktx2: 'decoding',
   isard_vector_tiles: 'basemap',
   isard_grid: 'basemap',
 };
