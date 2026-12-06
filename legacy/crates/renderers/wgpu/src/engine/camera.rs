@@ -6,10 +6,9 @@ use super::{Engine, ground};
 #[cfg(target_arch = "wasm32")]
 use crate::js;
 use glam::DVec2;
-use isard_map::camera;
 use isard_map::camera::Camera;
 use isard_map::navigation::Movement;
-use isard_map::navigation::controls::{Key, TRACKPAD_PIXELS, flown, wheel_zoom};
+use isard_map::navigation::controls::Key;
 #[cfg(target_arch = "wasm32")]
 use isard_map::navigation::flight::Easing;
 use isard_map::navigation::flight::Pose;
@@ -109,11 +108,14 @@ impl Engine {
     /// The drag panned from a screen point to another (CSS pixels): the camera moved, the move kept for the speed on
     /// release
     pub fn drag(&mut self, x0: f64, y0: f64, x1: f64, y1: f64) {
-        self.pan(x0, y0, x1, y1);
-        self.map
-            .nav
-            .controls
-            .dragged(crate::host::now(), DVec2::new(x1 - x0, y1 - y0));
+        let (ground, probes) = (ground!(self), probes!(self, Some(&mut self.probe)));
+
+        self.map.nav.drag(
+            (&ground, &probes),
+            crate::host::now(),
+            DVec2::new(x0, y0),
+            DVec2::new(x1, y1),
+        );
     }
 
     /// The drag released at a screen point: the pan kept going at its last speed (inertia), slowing down at each
@@ -130,14 +132,11 @@ impl Engine {
     /// A wheel's scroll of `pixels` (a browser's `deltaY`) around a screen point, at `speed` (`Gestures.zoomSpeed`):
     /// a trackpad's small steps (`in_pixels`) followed at once, a mouse's notches eased over the next frames
     pub fn wheel(&mut self, pixels: f64, in_pixels: bool, x: f64, y: f64, speed: f64) {
-        let zoom = wheel_zoom(pixels, speed);
+        let (ground, probes) = (ground!(self), probes!(self, Some(&mut self.probe)));
 
-        if in_pixels && pixels.abs() < TRACKPAD_PIXELS {
-            self.map.nav.controls.stop_inertia();
-            self.zoom_at(zoom, x, y);
-        } else {
-            self.zoom_by(zoom, x, y);
-        }
+        self.map
+            .nav
+            .wheel((&ground, &probes), pixels, in_pixels, DVec2::new(x, y), speed);
         (self.redraw)();
     }
 
@@ -155,23 +154,12 @@ impl Engine {
         let Some(key) = Key::named(name) else {
             return false;
         };
+        let (ground, probes) = (ground!(self), probes!(self, Some(&mut self.probe)));
 
-        if let Some((at, eye)) = self.map.nav.first_person() {
-            if let Some((bearing, pitch)) = key.eye_turn() {
-                let turned = Pose {
-                    bearing: at.bearing + bearing,
-                    pitch: at.pitch + pitch,
-                    ..at
-                };
-
-                self.stand(turned, eye);
-            }
-            return true;
-        }
-
-        let (pose, movement) = self.map.nav.key_move(key, shift, reduced);
-
-        self.move_to(pose, movement);
+        self.map
+            .nav
+            .key((&ground, &probes), key, (shift, reduced), crate::host::now());
+        (self.redraw)();
         true
     }
 
@@ -179,7 +167,7 @@ impl Engine {
     /// (`Gestures.flySpeed`, Shift four times); whether it is one and the camera at street level
     #[wasm_bindgen(js_name = flyKey)]
     pub fn fly_key(&mut self, code: &str, down: bool, speed: f64) -> bool {
-        if self.map.nav.first_person().is_none() || !self.map.nav.controls.fly_key(code, down, speed) {
+        if !self.map.nav.fly_key(code, down, speed) {
             return false;
         }
         (self.redraw)();
@@ -513,11 +501,14 @@ impl Engine {
                 pitch: number("pitch"),
                 bearing: number("bearing"),
             };
-            let eye = camera::FirstPerson {
+            let eye = isard_map::camera::FirstPerson {
                 height: number("height"),
                 fov: number("fov"),
             };
-            self.stand(at, eye);
+            let (ground, probes) = (ground!(self), probes!(self, Some(&mut self.probe)));
+
+            self.map.nav.stand((&ground, &probes), at, eye);
+            (self.redraw)();
         } else {
             self.map.nav.leave_first_person();
             (self.redraw)();
@@ -559,32 +550,11 @@ impl Engine {
     /// The controls' moves at the frame's time `now` (ms): the wheel's eased zoom, the inertia, the street-level
     /// flight; a frame asked for while one goes on
     pub(super) fn step_controls(&mut self, now: f64) {
-        let moves = self.map.nav.controls.step(now);
+        let (ground, probes) = (ground!(self), probes!(self, Some(&mut self.probe)));
 
-        if let Some((zoom, at)) = moves.zoom {
-            self.zoom_at(zoom, at.x, at.y);
-        }
-        if let Some((from, to)) = moves.pan {
-            self.pan(from.x, from.y, to.x, to.y);
-        }
-        if let (Some((direction, seconds)), Some(eye)) = (moves.fly, self.map.nav.first_person()) {
-            let (at, eye) = flown(eye, direction, seconds);
-
-            self.stand(at, eye);
-        }
-        if self.map.nav.controls.going() {
+        if self.map.nav.step_controls((&ground, &probes), now) {
             (self.redraw)();
         }
-    }
-
-    /// Puts the eye at street level at `at`, `eye.height` metres above the relief there
-    fn stand(&mut self, at: Pose, eye: camera::FirstPerson) {
-        let elevation = self
-            .relief_at(isard_geodesy::crs::mercator(at.lon, at.lat))
-            .unwrap_or(0.0);
-
-        self.map.nav.set_first_person(at, eye, elevation);
-        (self.redraw)();
     }
 
     /// Moves the camera to `pose` as `movement` says, from now: at once, or a flight advanced at each frame

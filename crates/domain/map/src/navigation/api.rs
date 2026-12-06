@@ -3,6 +3,8 @@
 //! options) and moves the camera through the navigation. Never compiled: wasm-facade reads it (`wasm-facade.toml`),
 //! isard's TypeScript target writes the methods into `GeoMap`'s generated base (`map.api.ts`). The types named here
 //! (`Camera`, `FlyToOptions`…) are declared with the engine's calls (`legacy/crates/renderers/wgpu/src/engine`).
+//! Each `keywords` struct below repeats the field names of the TypeScript interface of the same name, checked by
+//! `scripts/build/api/api.test.ts`.
 
 /// `GeoMap`'s camera
 #[api(

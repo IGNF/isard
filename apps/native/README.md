@@ -30,6 +30,8 @@ too; the demonstration targets macOS.
 | wheel, two-finger scroll, pinch | zooms around the cursor (the wheel eased, the trackpad direct) |
 | two-finger rotation | turns |
 | arrows, Shift and arrows | pan; turn and tilt |
+| + - 0 | zoom in, out; face north |
+| W A S D E Q, with Shift four times as fast | at street level, fly the eye while held |
 | hover | prints the feature under the pointer when it changes |
 | click | prints the feature clicked: its layer, and a vector tile's style layer, source layer and properties |
 | N | night and day |
@@ -40,8 +42,9 @@ answer read back a frame or two later, through the same picking pass on both bac
 (`isard_graphic_engine::renderer::picking`), the feature's properties read from its source tile.
 
 The rates, easings and inertia are the page's own code (`isard_map::navigation::controls`, through the engine's
-`drag`, `release`, `wheel`, `key`), the moves the engine's (`pan`, `zoomAt`, `rotate`, `setPivot`): the camera behaves
-as in a browser. The `--backend metal` window still reads its gestures itself (no easing nor inertia there yet).
+`drag`, `release`, `wheel`, `key`, `flyKey`), the moves the navigation's (`pan`, `zoom_at`, `rotate`, `set_pivot`): the
+camera behaves as in a browser. The `--backend metal` window reads its events through the same `src/app/controls.rs`
+(its `Gestures` the navigation's calls with the map's surfaces), tested to give wgpu's camera for the same events.
 
 `--profile` waits 15 s for the map to load, then runs the moves of `bun run profile` (a pan of a third of the screen, a
 zoom out of three levels and back, a turn of 60°, a tilt of 15°, back) and prints the frame times per phase: the

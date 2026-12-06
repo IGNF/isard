@@ -5,7 +5,7 @@
 
 use super::flight::{Easing, Pose};
 use super::requests::CameraRequest;
-use super::{Movement, Navigation};
+use super::{Movement, Navigation, Surfaces};
 use crate::camera::FirstPerson;
 use glam::{DVec2, DVec3};
 use isard_geodesy::crs::{lon_lat, mercator};
@@ -257,13 +257,16 @@ impl Controls {
         self.wheel = Some((pending + zoom, at));
     }
 
-    /// A flight's key pressed (`down`) or released, Shift held or not; whether it is one (`fly_direction`)
+    /// A key pressed (`down`) or released at `speed` (`Gestures.flySpeed`, four times with Shift); whether it is one of
+    /// the flight's (`fly_direction`). Every key sets the speed, Shift's own press and release included: Shift held
+    /// mid-flight speeds it up at once
     pub fn fly_key(&mut self, code: &str, down: bool, speed: f64) -> bool {
+        self.fly_speed = speed;
+
         let Some(direction) = fly_direction(code) else {
             return false;
         };
 
-        self.fly_speed = speed;
         if down && self.flying.is_empty() {
             self.fly_step = None;
         }
@@ -340,7 +343,82 @@ pub fn flown((at, eye): (Pose, FirstPerson), direction: DVec3, seconds: f64) -> 
     )
 }
 
+/// The user's gestures on the camera, the same for every host (the page's engine, the native app on wgpu or on
+/// Metal): the host reads its events and gives its surfaces (`Surfaces`) and its clock's time (`now`, ms)
 impl Navigation {
+    /// The drag panned from a screen point to another (CSS pixels): the camera moved, the move kept for the speed on
+    /// release
+    pub fn drag(&mut self, surfaces: Surfaces, now: f64, from: DVec2, to: DVec2) {
+        self.pan(surfaces, from, to);
+        self.controls.dragged(now, to - from);
+    }
+
+    /// A wheel's scroll of `pixels` (a browser's `deltaY`) around a screen point, at `speed` (`Gestures.zoomSpeed`):
+    /// a trackpad's small steps (`in_pixels`) followed at once, a mouse's notches eased over the next frames
+    pub fn wheel(&mut self, surfaces: Surfaces, pixels: f64, in_pixels: bool, at: DVec2, speed: f64) {
+        let zoom = wheel_zoom(pixels, speed);
+
+        if in_pixels && pixels.abs() < TRACKPAD_PIXELS {
+            self.controls.stop_inertia();
+            self.zoom_at(surfaces, zoom, at);
+        } else {
+            self.controls.wheel(zoom, at);
+        }
+    }
+
+    /// A key pressed: the camera eased where it asks (`KEY_MS`, at once with `reduced` motion), the street-level eye
+    /// turned by the arrows
+    pub fn key(&mut self, surfaces: Surfaces, key: Key, (shift, reduced): (bool, bool), now: f64) {
+        if let Some((at, eye)) = self.first_person() {
+            if let Some((bearing, pitch)) = key.eye_turn() {
+                let turned = Pose {
+                    bearing: at.bearing + bearing,
+                    pitch: at.pitch + pitch,
+                    ..at
+                };
+
+                self.stand(surfaces, turned, eye);
+            }
+            return;
+        }
+
+        let (pose, movement) = self.key_move(key, shift, reduced);
+
+        self.move_to(pose, movement, now);
+    }
+
+    /// A key pressed or released at the flight's `speed` (`Controls::fly_key`); whether it is one of the flight's and
+    /// the camera at street level
+    pub fn fly_key(&mut self, code: &str, down: bool, speed: f64) -> bool {
+        self.first_person().is_some() && self.controls.fly_key(code, down, speed)
+    }
+
+    /// The controls' moves at the frame's time `now` (ms): the wheel's eased zoom, the inertia, the street-level
+    /// flight; whether one goes on (a frame to ask for)
+    pub fn step_controls(&mut self, surfaces: Surfaces, now: f64) -> bool {
+        let moves = self.controls.step(now);
+
+        if let Some((zoom, at)) = moves.zoom {
+            self.zoom_at(surfaces, zoom, at);
+        }
+        if let Some((from, to)) = moves.pan {
+            self.pan(surfaces, from, to);
+        }
+        if let (Some((direction, seconds)), Some(eye)) = (moves.fly, self.first_person()) {
+            let (at, eye) = flown(eye, direction, seconds);
+
+            self.stand(surfaces, at, eye);
+        }
+        self.controls.going()
+    }
+
+    /// Puts the eye at street level at `at`, `eye.height` metres above the relief there
+    pub fn stand(&mut self, (ground, _): Surfaces, at: Pose, eye: FirstPerson) {
+        let elevation = ground.relief_at(mercator(at.lon, at.lat)).unwrap_or(0.0);
+
+        self.set_first_person(at, eye, elevation);
+    }
+
     /// The camera a key asks for and how it goes there (`KEY_MS` eased, at once when the user asks for reduced
     /// motion); the wheel's zoom still to make stops
     pub fn key_move(&mut self, key: Key, shift: bool, reduced: bool) -> (Pose, Movement) {

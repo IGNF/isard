@@ -412,17 +412,24 @@ impl ApplicationHandler<Arrived> for App {
                 event:
                     KeyEvent {
                         physical_key: PhysicalKey::Code(code),
-                        state: ElementState::Pressed,
+                        state,
+                        repeat,
                         ..
                     },
                 ..
             } => {
                 if code == KeyCode::KeyN {
-                    running.map.toggle_night(engine);
-                    true
+                    if state == ElementState::Pressed && !repeat {
+                        running.map.toggle_night(engine);
+                    }
+                    state == ElementState::Pressed
                 } else {
-                    running.controls.key(engine, code)
+                    running.controls.key(engine, code, state)
                 }
+            }
+            WindowEvent::Focused(false) => {
+                Controls::unfocused(engine);
+                false
             }
             _ => false,
         };

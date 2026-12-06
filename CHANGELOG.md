@@ -91,6 +91,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   tested against the page's recording (`tests/fixtures/camera-trajectories.json`'s `controls`). `ui/interaction.ts`
   and the native app only read their events. Natively, the keys now ease over 300 ms as on the page, + - and 0 zoom
   and face north, and a trackpad's scroll follows the fingers below 40 px as in a browser.
+- The native `--backend metal` window moves the camera through the same controls as wgpu and the page (its own
+  rates, without easing nor inertia, removed): inertia, the wheel's eased zoom, the eased keys, a right drag turning
+  round what it grabbed, the trackpad's pinch and rotation; a test drives both backends with the same events. The
+  native app handles key releases: W, A, S, D, E, Q fly the street-level eye while held (Shift four times as fast),
+  and the flight stops when the window loses the focus. The gestures' calls with their surfaces are
+  `Navigation::{drag, wheel, key, fly_key, step_controls, stand}`, shared by the engine and the Metal window.
 - The camera's requests are read in `isard_map::navigation::requests`, natively compiled and tested: a partial camera,
   an ease's or a flight's options and their defaults, `fitBounds`' box, padding and the choice of a jump, an ease or a
   flight; the page's exports only convert its values.
@@ -449,6 +455,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- Shift pressed or released mid-flight at street level changes the flight's speed at once again, as before the
+  controls moved to `isard-map` (every key event gives the speed, Shift's own included); recorded from the former
+  TypeScript in `tests/fixtures/camera-trajectories.json` (`controls.flight.shift`).
 - The `move` events and a custom layer's `frame.camera` give the camera drawn in the frame, a flight's step included, instead of the one of the frame before: the moves are told once the frame is drawn, from the navigation's key of the camera (`cameraMoved`), and the engine hands the custom layers their camera with their targets.
 - `pickFeature` and the hover on a vector tile layer named another feature when a tile was loaded or let go between
   the picking pass and its answer: the page numbered the features again at the answer. The answer now keeps the

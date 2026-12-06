@@ -162,3 +162,46 @@ fn the_street_level_eye_flies_as_on_the_page() {
         }
     }
 }
+
+#[test]
+fn shift_pressed_mid_flight_speeds_it_up_at_once_as_on_the_page() {
+    let flight = &recorded()["flight"];
+    let shift = &flight["shift"];
+    let eye = &flight["eye"];
+    let start = numbers(&eye["lonLat"]);
+    let mut at = (
+        Pose {
+            lon: start[0],
+            lat: start[1],
+            zoom: 20.0,
+            pitch: eye["pitch"].as_f64().unwrap(),
+            bearing: eye["bearing"].as_f64().unwrap(),
+        },
+        FirstPerson {
+            height: eye["height"].as_f64().unwrap(),
+            fov: 75.0,
+        },
+    );
+    let (pressed, released) = (shift["pressed"].as_u64().unwrap(), shift["released"].as_u64().unwrap());
+    let mut controls = Controls::default();
+
+    for code in shift["keys"].as_array().unwrap() {
+        assert!(controls.fly_key(code.as_str().unwrap(), true, 1.0));
+    }
+    for (i, recorded) in shift["eyes"].as_array().unwrap().iter().enumerate() {
+        // Shift's own key events, as the page hands them over (`KeyboardEvent.code`)
+        if i as u64 == pressed {
+            assert!(!controls.fly_key("ShiftLeft", true, 4.0));
+        }
+        if i as u64 == released {
+            assert!(!controls.fly_key("ShiftLeft", false, 1.0));
+        }
+
+        let (direction, seconds) = controls.step(1000.0 + i as f64 * FRAME).fly.expect("a step");
+
+        at = flown(at, direction, seconds);
+        for (ours, theirs) in [at.0.lon, at.0.lat, at.1.height].into_iter().zip(numbers(recorded)) {
+            close(ours, theirs, &format!("eye {i}"));
+        }
+    }
+}

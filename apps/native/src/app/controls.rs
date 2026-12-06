@@ -3,9 +3,9 @@
 //! turns and tilts around what the cursor grabbed; the wheel zooms around the cursor, eased, a trackpad's scroll and
 //! pinch directly; the trackpad's rotation turns; the keys ease the camera. The events read here, what they do is the
 //! engine's controls (`drag`, `release`, `wheel`, `key`: `isard_map::navigation::controls`, the same code as the
-//! browser's), the inertia and the wheel's easing stepped in the engine's frame.
+//! browser's), the inertia and the wheel's easing stepped in the engine's frame. At street level, W A S D E Q fly the
+//! eye while held, Shift four times as fast. The same for the map on wgpu and on Metal (`Gestures`).
 
-use isard_wgpu::Engine;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta};
 use winit::keyboard::{KeyCode, ModifiersState};
 
@@ -13,6 +13,83 @@ use winit::keyboard::{KeyCode, ModifiersState};
 const LINE_PIXELS: f64 = 100.0;
 /// Degrees per pixel when rotating or tilting with the mouse
 const ROTATE_RATE: f64 = 0.4;
+
+/// The flight four times as fast with Shift (the page's `Gestures.flySpeed` times this)
+const SHIFT_FLY: f64 = 4.0;
+
+/// What the camera's controls ask of a map: the engine's on wgpu (`isard_wgpu::Engine`), the map's navigation on Metal;
+/// each the same call of `isard_map::navigation::Navigation` with the map's surfaces and its clock
+pub trait Gestures {
+    /// The map grabbed (a press): what moved by itself stops
+    fn grab(&mut self);
+    /// The drag panned from a screen point to another (CSS pixels)
+    fn drag(&mut self, x0: f64, y0: f64, x1: f64, y1: f64);
+    /// The drag released at a screen point: the pan kept going (inertia); whether it goes on
+    fn release(&mut self, x: f64, y: f64) -> bool;
+    /// A wheel's scroll of `pixels` around a screen point, at `speed`
+    fn wheel(&mut self, pixels: f64, in_pixels: bool, x: f64, y: f64, speed: f64);
+    /// Zooms by `delta` levels around a screen point at once
+    fn zoom_at(&mut self, delta: f64, x: f64, y: f64);
+    /// Turns and tilts (degrees), around the pivot if one is set
+    fn rotate(&mut self, bearing: f64, pitch: f64);
+    /// The turns go around what is drawn under a screen point; whether something is
+    fn set_pivot(&mut self, x: f64, y: f64) -> bool;
+    /// The turns go around the screen center again
+    fn clear_pivot(&mut self);
+    /// A key pressed (`KeyboardEvent.key`); whether it is one of the map's
+    fn key(&mut self, name: &str, shift: bool, reduced: bool) -> bool;
+    /// A key pressed or released (`KeyboardEvent.code`) at the flight's speed; whether it is one of the flight's and
+    /// the camera at street level
+    fn fly_key(&mut self, code: &str, down: bool, speed: f64) -> bool;
+    /// The flight's keys all released (the window lost the focus)
+    fn stop_flying(&mut self);
+}
+
+impl Gestures for isard_wgpu::Engine {
+    fn grab(&mut self) {
+        Self::grab(self);
+    }
+
+    fn drag(&mut self, x0: f64, y0: f64, x1: f64, y1: f64) {
+        Self::drag(self, x0, y0, x1, y1);
+    }
+
+    fn release(&mut self, x: f64, y: f64) -> bool {
+        Self::release(self, x, y)
+    }
+
+    fn wheel(&mut self, pixels: f64, in_pixels: bool, x: f64, y: f64, speed: f64) {
+        Self::wheel(self, pixels, in_pixels, x, y, speed);
+    }
+
+    fn zoom_at(&mut self, delta: f64, x: f64, y: f64) {
+        Self::zoom_at(self, delta, x, y);
+    }
+
+    fn rotate(&mut self, bearing: f64, pitch: f64) {
+        Self::rotate(self, bearing, pitch);
+    }
+
+    fn set_pivot(&mut self, x: f64, y: f64) -> bool {
+        Self::set_pivot(self, x, y)
+    }
+
+    fn clear_pivot(&mut self) {
+        Self::clear_pivot(self);
+    }
+
+    fn key(&mut self, name: &str, shift: bool, reduced: bool) -> bool {
+        Self::key(self, name, shift, reduced)
+    }
+
+    fn fly_key(&mut self, code: &str, down: bool, speed: f64) -> bool {
+        Self::fly_key(self, code, down, speed)
+    }
+
+    fn stop_flying(&mut self) {
+        Self::stop_flying(self);
+    }
+}
 
 /// What the pressed button does
 #[derive(Clone, Copy, PartialEq)]
@@ -37,7 +114,7 @@ impl Controls {
     }
 
     /// A button pressed or released at the cursor
-    pub fn button(&mut self, engine: &mut Engine, button: MouseButton, state: ElementState) {
+    pub fn button(&mut self, engine: &mut impl Gestures, button: MouseButton, state: ElementState) {
         let Some((x, y)) = self.cursor else {
             return;
         };
@@ -71,7 +148,7 @@ impl Controls {
     }
 
     /// The cursor moved (CSS pixels); whether the camera moved
-    pub fn cursor(&mut self, engine: &mut Engine, (x, y): (f64, f64)) -> bool {
+    pub fn cursor(&mut self, engine: &mut impl Gestures, (x, y): (f64, f64)) -> bool {
         let last = self.cursor.replace((x, y));
         let (Some(drag), Some((x0, y0))) = (self.drag, last) else {
             return false;
@@ -87,7 +164,7 @@ impl Controls {
     }
 
     /// The wheel or a trackpad's scroll (`scale`: device pixels per CSS pixel)
-    pub fn wheel(&mut self, engine: &mut Engine, delta: MouseScrollDelta, scale: f64) {
+    pub fn wheel(&mut self, engine: &mut impl Gestures, delta: MouseScrollDelta, scale: f64) {
         let Some(at) = self.cursor else {
             return;
         };
@@ -101,7 +178,7 @@ impl Controls {
     }
 
     /// A trackpad's pinch (its magnification since the last event)
-    pub fn pinch(&mut self, engine: &mut Engine, delta: f64) {
+    pub fn pinch(&mut self, engine: &mut impl Gestures, delta: f64) {
         let Some((x, y)) = self.cursor.filter(|_| delta.is_finite() && delta > -1.0) else {
             return;
         };
@@ -111,14 +188,40 @@ impl Controls {
     }
 
     /// A trackpad's rotation (degrees, counterclockwise): the map turns with the fingers, stopping the pan going on
-    pub fn rotation(engine: &mut Engine, degrees: f32) {
+    pub fn rotation(engine: &mut impl Gestures, degrees: f32) {
         engine.grab();
         engine.rotate(f64::from(degrees), 0.0);
     }
 
-    /// A key pressed: the arrows pan, with Shift they turn and tilt, + and - zoom, 0 faces north, eased as on the
-    /// page (`isard_map::navigation::controls`); whether the camera moves
-    pub fn key(&mut self, engine: &mut Engine, key: KeyCode) -> bool {
+    /// A key pressed or released: at street level W A S D E Q fly the eye while held (every key tells the flight's
+    /// speed, Shift's own included, as on the page); else, pressed, the arrows pan, with Shift they turn and tilt, +
+    /// and - zoom, 0 faces north, eased as on the page (`isard_map::navigation::controls`); whether the camera moves
+    pub fn key(&mut self, engine: &mut impl Gestures, key: KeyCode, state: ElementState) -> bool {
+        let down = state == ElementState::Pressed;
+        // Shift's own event comes before the modifiers' change
+        let shift = match key {
+            KeyCode::ShiftLeft | KeyCode::ShiftRight => down,
+            _ => self.modifiers.shift_key(),
+        };
+        // As the DOM's `KeyboardEvent.code` names them
+        let code = match key {
+            KeyCode::KeyW => "KeyW",
+            KeyCode::KeyA => "KeyA",
+            KeyCode::KeyS => "KeyS",
+            KeyCode::KeyD => "KeyD",
+            KeyCode::KeyE => "KeyE",
+            KeyCode::KeyQ => "KeyQ",
+            KeyCode::ShiftLeft => "ShiftLeft",
+            KeyCode::ShiftRight => "ShiftRight",
+            _ => "",
+        };
+
+        if engine.fly_key(code, down, if shift { SHIFT_FLY } else { 1.0 }) {
+            return true;
+        }
+        if !down {
+            return false;
+        }
         // As the DOM's `KeyboardEvent.key` names them
         let name = match key {
             KeyCode::ArrowLeft => "ArrowLeft",
@@ -131,6 +234,11 @@ impl Controls {
             _ => return false,
         };
 
-        engine.key(name, self.modifiers.shift_key(), false)
+        engine.key(name, shift, false)
+    }
+
+    /// The window lost the focus: the flight's keys count as released
+    pub fn unfocused(engine: &mut impl Gestures) {
+        engine.stop_flying();
     }
 }

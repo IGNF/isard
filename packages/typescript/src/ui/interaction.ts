@@ -315,7 +315,8 @@ export class Interaction {
       return;
     }
 
-    // At street level, the flight's keys move the eye while held
+    // At street level, the flight's keys move the eye while held; every key tells the flight's speed, Shift's own press
+    // and release included (held mid-flight, Shift speeds it up at once)
     if (this.map.engine.flyKey(e.code, true, this.flySpeed())) {
       e.preventDefault();
 
