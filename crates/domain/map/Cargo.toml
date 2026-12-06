@@ -11,6 +11,8 @@ description = "The map of isard, pure: its camera (state, views, framing, the ti
 
 [dependencies]
 glam.workspace = true
+# A map's description, read as JSON (map::description)
+serde_json.workspace = true
 # Web Mercator, the bodies and the projections of the flat views
 isard-geodesy = { path = "../geodesy" }
 # The view's uniforms the renderer reads and its field of view
@@ -18,7 +20,3 @@ isard-graphic-engine = { path = "../../technique/graphic-engine" }
 
 [lints]
 workspace = true
-
-[dev-dependencies]
-# The reference cases (tests/fixtures/cf-dates.json, dates.json, sun.json, clock.json; data/camera-trajectories.json), read by the tests
-serde_json.workspace = true

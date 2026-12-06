@@ -3,7 +3,8 @@
  * `api(function, module = "geodesy")`, written in `geodesy/geodesy.api.ts` as a function that makes the module ready
  * (`geodesy()`, compiled the first time) then calls it; those of `bindings/geodesy-texts` (`module = "geodesy-texts"`)
  * the same way on their own module (`geodesyTexts()`); those of `bindings/map` (`module = "map"`) in `map/time.api.ts`
- * on the map module (`mapModule()`); and the records they take and give (`api(record)`).
+ * on the map module (`mapModule()`); and the records they take and give (`api(record)`), the objects they give
+ * (`api(object)`).
  *
  * isard's conventions, read from the declaration:
  * - two parameters `lon`, `lat` one after the other are one `lonLat: LonLat`;
@@ -11,7 +12,8 @@
  * - `takes = "Utm"`: the parameters named as a record's fields are one object of it (a `Pick` of it for some fields);
  * - `default = "precision = 5"`: a parameter's default; an `Option` parameter last is optional;
  * - `returns = "Utm"`: the TypeScript type of the result; a record crosses as the numbers of its fields in their order
- *   (`fieldsOf`), made the object here.
+ *   (`fieldsOf`), made the object here; an object (`api(object)`), whose fields are not all numbers, as its JSON text,
+ *   read here.
  */
 
 import type { Output, Param, Target } from 'wasm-facade';
@@ -39,8 +41,9 @@ const FILES: Record<string, { path: string; about: string[]; lonLat: string }> =
   map: {
     path: 'packages/typescript/src/map/time.api.ts',
     about: [
-      "The functions of the map module (bindings/map on crates/domain/map): the map's time, each making the module ready,",
-      'compiled from the package the first time (`map/module.ts`), then calling it',
+      "The functions of the map module (bindings/map on crates/domain/map): the map's time, what changes between two of its",
+      'descriptions (`map.setSpec`), each making the module ready, compiled from the package the first time',
+      '(`map/module.ts`), then calling it',
     ],
     lonLat: '../types.ts',
   },
@@ -180,16 +183,18 @@ const functionFile = (api: Api, fn: Declared): string[] => {
   const returns = text(fn.api.returns) ?? tsOf(fn.returns ?? '()');
   const exported = fn.export ?? camel(fn.name);
   const record = api.items.find((item) => item.kind === 'struct' && item.api.record && item.name === returns);
+  const object = api.items.some((item) => item.kind === 'struct' && item.api.object && item.name === returns);
   const { as, ready } = moduleOf(fn);
   const call = `${as}.${exported}(${args.join(', ')})`;
   const fields = fieldsOf(record);
+  const result = object ? `JSON.parse(${call}) as ${returns}` : call;
 
   return [
     tsDoc(docOf(fn.doc)),
     `export const ${exported} = (${params.join(', ')}): ${returns} => {`,
     `  ${ready}();`,
     '',
-    ...(record ? [`  const result = ${call};`, '', `  return { ${fields} };`] : [`  return ${call};`]),
+    ...(record ? [`  const result = ${call};`, '', `  return { ${fields} };`] : [`  return ${result};`]),
     '};',
   ];
 };
@@ -198,7 +203,7 @@ const moduleFile = (api: Api, file: string): string => {
   const modules = Object.values(MODULES).filter((m) => m.file === file);
   const { about, lonLat } = FILES[file] ?? { about: [], lonLat: '' };
   const ours = api.items.filter((item) => MODULES[text(item.api.module) ?? '']?.file === file);
-  const records = ours.filter((item) => item.kind === 'struct' && item.api.record);
+  const records = ours.filter((item) => item.kind === 'struct' && (item.api.record || item.api.object));
   const functions = ours
     .filter((item) => item.kind === 'function' && item.api.function)
     .sort((a, b) => (a.export ?? a.name).localeCompare(b.export ?? b.name));

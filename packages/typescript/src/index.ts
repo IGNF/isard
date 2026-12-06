@@ -249,7 +249,6 @@ export type {
 } from './lidar/pointclouds.ts';
 export { CLASSIFICATIONS, ELEVATION_RAMP, PointCloudLayer, vpcFiles } from './lidar/pointclouds.ts';
 export type { SplatsOptions } from './lidar/splats.ts';
-export type { MapDescription } from './map/description.ts';
 export type { Effect, EffectOptions } from './map/effect.ts';
 export type { HoverPicking } from './map/hover-pick.ts';
 export type { InScene, SceneHost } from './map/in-scene.ts';
@@ -302,6 +301,7 @@ export type {
   Style,
   StyleLayer,
 } from './style/vectorstyle.ts';
+export type { MapDescription } from './types.api.ts';
 export type {
   AnimationOptions,
   AtmosphereOptions,

@@ -1,0 +1,509 @@
+{
+  "about": "What packages/typescript/src/map/description-state.ts changed between two descriptions (recorded once from it, the recorder not kept): the scene's settings that changed, the camera's keys given and away from the camera as it stands, whether the controls changed, for each layer of the next description the index of the previous one it is (by its `id`, else its type and place among those of its type; -1 new) and whether its description is the same, the previous layers gone. A value the page cannot write as JSON (a function, typed arrays, a layer's data given as an object) crosses as `{ \"$identity\": n }`, the same n for the same object. Replayed by crates/domain/map/tests/description.rs",
+  "cases": [
+    {
+      "name": "the same description: nothing changes",
+      "prev": {
+        "basemap": "ign-plan",
+        "layers": [
+          {
+            "type": "raster",
+            "url": "https://tiles.test/{z}/{x}/{y}.png"
+          }
+        ]
+      },
+      "next": {
+        "basemap": "ign-plan",
+        "layers": [
+          {
+            "type": "raster",
+            "url": "https://tiles.test/{z}/{x}/{y}.png"
+          }
+        ]
+      },
+      "camera": {
+        "center": [2.35, 48.85],
+        "zoom": 12,
+        "pitch": 0,
+        "bearing": 0
+      },
+      "changes": {
+        "scene": [],
+        "camera": [],
+        "controls": false,
+        "layers": [
+          {
+            "from": 0,
+            "same": true
+          }
+        ],
+        "removed": []
+      }
+    },
+    {
+      "name": "a scene setting changed, one given, one gone",
+      "prev": {
+        "basemap": "ign-plan",
+        "sky": false
+      },
+      "next": {
+        "basemap": "osm-positron",
+        "terrain": "ign"
+      },
+      "camera": {
+        "center": [2.35, 48.85],
+        "zoom": 12,
+        "pitch": 0,
+        "bearing": 0
+      },
+      "changes": {
+        "scene": ["basemap", "terrain", "sky"],
+        "camera": [],
+        "controls": false,
+        "layers": [],
+        "removed": []
+      }
+    },
+    {
+      "name": "settings that are objects compared by value",
+      "prev": {
+        "collisions": {
+          "ground": true,
+          "buildings": false,
+          "clearance": 2
+        },
+        "sun": {
+          "azimuth": 120,
+          "altitude": 30
+        }
+      },
+      "next": {
+        "collisions": {
+          "ground": true,
+          "buildings": false,
+          "clearance": 2
+        },
+        "sun": {
+          "azimuth": 140,
+          "altitude": 30
+        }
+      },
+      "camera": {
+        "center": [2.35, 48.85],
+        "zoom": 12,
+        "pitch": 0,
+        "bearing": 0
+      },
+      "changes": {
+        "scene": ["sun"],
+        "camera": [],
+        "controls": false,
+        "layers": [],
+        "removed": []
+      }
+    },
+    {
+      "name": "the camera moved where the description says so, the keys it leaves out left",
+      "prev": {},
+      "next": {
+        "center": [2.35, 48.85],
+        "zoom": 14,
+        "pitch": 45
+      },
+      "camera": {
+        "center": [2.35, 48.85],
+        "zoom": 12,
+        "pitch": 0,
+        "bearing": 0
+      },
+      "changes": {
+        "scene": [],
+        "camera": ["zoom", "pitch"],
+        "controls": false,
+        "layers": [],
+        "removed": []
+      }
+    },
+    {
+      "name": "a camera given as it stands: not moved",
+      "prev": {
+        "zoom": 10
+      },
+      "next": {
+        "center": [2.35, 48.85],
+        "zoom": 12,
+        "bearing": 0
+      },
+      "camera": {
+        "center": [2.35, 48.85],
+        "zoom": 12,
+        "pitch": 0,
+        "bearing": 0
+      },
+      "changes": {
+        "scene": [],
+        "camera": [],
+        "controls": false,
+        "layers": [],
+        "removed": []
+      }
+    },
+    {
+      "name": "the controls changed",
+      "prev": {
+        "controls": [
+          {
+            "type": "scale"
+          }
+        ]
+      },
+      "next": {
+        "controls": [
+          {
+            "type": "scale",
+            "position": "bottom-left"
+          }
+        ]
+      },
+      "camera": {
+        "center": [2.35, 48.85],
+        "zoom": 12,
+        "pitch": 0,
+        "bearing": 0
+      },
+      "changes": {
+        "scene": [],
+        "camera": [],
+        "controls": true,
+        "layers": [],
+        "removed": []
+      }
+    },
+    {
+      "name": "controls given empty where there were none: unchanged",
+      "prev": {},
+      "next": {
+        "controls": []
+      },
+      "camera": {
+        "center": [2.35, 48.85],
+        "zoom": 12,
+        "pitch": 0,
+        "bearing": 0
+      },
+      "changes": {
+        "scene": [],
+        "camera": [],
+        "controls": false,
+        "layers": [],
+        "removed": []
+      }
+    },
+    {
+      "name": "a layer restyled, a layer added, found by their type and place",
+      "prev": {
+        "layers": [
+          {
+            "type": "raster",
+            "url": "https://tiles.test/{z}/{x}/{y}.png"
+          },
+          {
+            "type": "lines",
+            "data": "https://data.test/routes.geojson",
+            "color": "#c0392b"
+          }
+        ]
+      },
+      "next": {
+        "layers": [
+          {
+            "type": "raster",
+            "url": "https://tiles.test/{z}/{x}/{y}.png"
+          },
+          {
+            "type": "lines",
+            "data": "https://data.test/routes.geojson",
+            "color": "#7f8c8d"
+          },
+          {
+            "type": "raster",
+            "url": "https://tiles.test/{z}/{x}/{y}.png",
+            "opacity": 0.5
+          }
+        ]
+      },
+      "camera": {
+        "center": [2.35, 48.85],
+        "zoom": 12,
+        "pitch": 0,
+        "bearing": 0
+      },
+      "changes": {
+        "scene": [],
+        "camera": [],
+        "controls": false,
+        "layers": [
+          {
+            "from": 0,
+            "same": true
+          },
+          {
+            "from": 1,
+            "same": false
+          },
+          {
+            "from": -1,
+            "same": false
+          }
+        ],
+        "removed": []
+      }
+    },
+    {
+      "name": "a layer removed: the next of its type takes its place",
+      "prev": {
+        "layers": [
+          {
+            "type": "raster",
+            "url": "https://tiles.test/{z}/{x}/{y}.png"
+          },
+          {
+            "type": "raster",
+            "url": "https://tiles.test/{z}/{x}/{y}.png",
+            "opacity": 0.5
+          }
+        ]
+      },
+      "next": {
+        "layers": [
+          {
+            "type": "raster",
+            "url": "https://tiles.test/{z}/{x}/{y}.png",
+            "opacity": 0.5
+          }
+        ]
+      },
+      "camera": {
+        "center": [2.35, 48.85],
+        "zoom": 12,
+        "pitch": 0,
+        "bearing": 0
+      },
+      "changes": {
+        "scene": [],
+        "camera": [],
+        "controls": false,
+        "layers": [
+          {
+            "from": 0,
+            "same": false
+          }
+        ],
+        "removed": [1]
+      }
+    },
+    {
+      "name": "layers found by their id whatever their place",
+      "prev": {
+        "layers": [
+          {
+            "type": "raster",
+            "url": "https://tiles.test/{z}/{x}/{y}.png",
+            "id": "a"
+          },
+          {
+            "type": "lines",
+            "data": "https://data.test/routes.geojson",
+            "color": "#c0392b",
+            "id": "b"
+          }
+        ]
+      },
+      "next": {
+        "layers": [
+          {
+            "type": "lines",
+            "data": "https://data.test/routes.geojson",
+            "color": "#c0392b",
+            "id": "b"
+          },
+          {
+            "type": "raster",
+            "url": "https://tiles.test/{z}/{x}/{y}.png",
+            "id": "a",
+            "opacity": 0.3
+          }
+        ]
+      },
+      "camera": {
+        "center": [2.35, 48.85],
+        "zoom": 12,
+        "pitch": 0,
+        "bearing": 0
+      },
+      "changes": {
+        "scene": [],
+        "camera": [],
+        "controls": false,
+        "layers": [
+          {
+            "from": 1,
+            "same": true
+          },
+          {
+            "from": 0,
+            "same": false
+          }
+        ],
+        "removed": []
+      }
+    },
+    {
+      "name": "an id given to a layer known by its place: made anew, the old removed",
+      "prev": {
+        "layers": [
+          {
+            "type": "raster",
+            "url": "https://tiles.test/{z}/{x}/{y}.png"
+          }
+        ]
+      },
+      "next": {
+        "layers": [
+          {
+            "type": "raster",
+            "url": "https://tiles.test/{z}/{x}/{y}.png",
+            "id": "a"
+          }
+        ]
+      },
+      "camera": {
+        "center": [2.35, 48.85],
+        "zoom": 12,
+        "pitch": 0,
+        "bearing": 0
+      },
+      "changes": {
+        "scene": [],
+        "camera": [],
+        "controls": false,
+        "layers": [
+          {
+            "from": -1,
+            "same": false
+          }
+        ],
+        "removed": [0]
+      }
+    },
+    {
+      "name": "the same data by reference kept, other data changed",
+      "prev": {
+        "layers": [
+          {
+            "type": "fills",
+            "data": {
+              "$identity": 1
+            }
+          },
+          {
+            "type": "fills",
+            "data": {
+              "$identity": 2
+            }
+          }
+        ]
+      },
+      "next": {
+        "layers": [
+          {
+            "type": "fills",
+            "data": {
+              "$identity": 1
+            }
+          },
+          {
+            "type": "fills",
+            "data": {
+              "$identity": 3
+            }
+          }
+        ]
+      },
+      "camera": {
+        "center": [2.35, 48.85],
+        "zoom": 12,
+        "pitch": 0,
+        "bearing": 0
+      },
+      "changes": {
+        "scene": [],
+        "camera": [],
+        "controls": false,
+        "layers": [
+          {
+            "from": 0,
+            "same": true
+          },
+          {
+            "from": 1,
+            "same": false
+          }
+        ],
+        "removed": []
+      }
+    },
+    {
+      "name": "everything at once",
+      "prev": {
+        "projection": "globe",
+        "center": [0, 0],
+        "layers": [
+          {
+            "type": "lines",
+            "data": "https://data.test/routes.geojson",
+            "color": "#c0392b"
+          }
+        ],
+        "controls": [
+          {
+            "type": "navigation"
+          }
+        ]
+      },
+      "next": {
+        "projection": "mercator",
+        "zoom": 3,
+        "layers": [
+          {
+            "type": "raster",
+            "url": "https://tiles.test/{z}/{x}/{y}.png"
+          }
+        ],
+        "controls": [
+          {
+            "type": "navigation"
+          }
+        ]
+      },
+      "camera": {
+        "center": [2.35, 48.85],
+        "zoom": 12,
+        "pitch": 0,
+        "bearing": 0
+      },
+      "changes": {
+        "scene": ["projection"],
+        "camera": ["zoom"],
+        "controls": false,
+        "layers": [
+          {
+            "from": -1,
+            "same": false
+          }
+        ],
+        "removed": [0]
+      }
+    }
+  ]
+}

@@ -7,7 +7,7 @@
  * 2. The bundles, at once: the `isard` package (packages/typescript/dist: module, workers, type declarations), the
  *    demo, the viewer and the examples (bundled together from the package sources); the benchmark too with `--bench`
  *    (iTowns, three.js, MapLibre).
- * 3. The map description's JSON Schema (scripts/docs/schema.ts), then the package's sizes against their budgets
+ * 3. The map description's JSON Schema (scripts/build/api/schema.ts), then the package's sizes against their budgets
  *    (scripts/build/size.ts): over one, the build fails.
  *
  *   bun run build              everything
@@ -124,7 +124,7 @@ const MODULES: { name: string; crate: string; cargo: string[]; bindgen?: string[
     crate: 'isard_bindings_map',
     cargo: ['-p', 'isard-bindings-map'],
     // Embedded in the package as base64 (below), not a file next to the bundles
-    why: "the map kept across its engines (`MapModel`: the layers' drawing order, the clock, the sun), its series of steps and the sun's position (`map/clock.ts`, `map/time.api.ts`) on crates/domain/map, through bindings/map, compiled with the first map",
+    why: "the map kept across its engines (`MapModel`: the layers' drawing order, the clock, the sun), what changes between two of its descriptions, its series of steps and the sun's position (`map/clock.ts`, `map/time.api.ts`) on crates/domain/map, through bindings/map, compiled with the first map",
   },
   {
     name: 'isard_services',
@@ -366,8 +366,8 @@ if (process.argv.includes('--bench')) {
 }
 await Promise.all(bundles);
 
-// The JSON Schema of a map's description, into the package (scripts/docs/schema.ts)
-await $`bun scripts/docs/schema.ts`;
+// The JSON Schema of a map's description, into the package (scripts/build/api/schema.ts)
+await $`bun scripts/build/api/schema.ts`;
 
 // What the package ships, gzipped, against its budgets (scripts/build/size.ts): over one, the build fails
 if (profile) console.log('PROFILE: the engines keep their names, sizes not checked');

@@ -2,10 +2,12 @@
 //! engine drawing it (a page's engine is made again after a GPU loss).
 //!
 //! - `layers`: the layers in their drawing order, each with its id, the labels kept over the others (`Layers`)
+//! - `description`: what changes from one description of the map to the next (`map.setSpec`)
 //! - `api`: the map's settings and its methods of time the SDKs are generated from
 
 #[cfg(isard_api)]
 pub mod api;
+pub mod description;
 pub mod layers;
 
 use crate::time::clock::Clock;

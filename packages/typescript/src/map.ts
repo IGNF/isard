@@ -78,7 +78,6 @@ import { createCanvas, labelCanvas, watchPixelRatio } from './map/canvas.ts';
 import { checkBasemap, report, validateNetwork } from './map/checks.ts';
 import { Clock } from './map/clock.ts';
 import { Credits } from './map/credits.ts';
-import type { MapDescription } from './map/description.ts';
 import { DescriptionState } from './map/description-state.ts';
 import { Effect, type EffectOptions } from './map/effect.ts';
 import { collisionSettings, mapSettings, planeCode } from './map/engine-settings.ts';
@@ -100,6 +99,7 @@ import { NetworkLayer } from './networks/network.ts';
 import { GroundLayer, type GroundOptions } from './relief/ground.ts';
 import { setServicesUrl } from './services/module.ts';
 import { atmosphereSettings, type Settings, terrainSettings } from './settings.ts';
+import type { MapDescription } from './types.api.ts';
 import type {
   AtmosphereOptions,
   Basemap,

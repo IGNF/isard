@@ -879,6 +879,7 @@ version = "2.38.1"
 dependencies = [
  "isard-map",
  "js-sys",
+ "serde_json",
  "wasm-bindgen",
 ]
 

@@ -607,11 +607,32 @@ const interfaceOf = (api: Api, declared: Interface): string[] => {
 };
 
 /** The map's options of the settings (`GeoMapOptions` extends them), the objects its methods take (the camera's) */
+/**
+ * A map's description (`api(description)`, isard_map's `map::description::Key`): the options of `GeoMap.create` its keys
+ * name, documented there; its JSON Schema is made from it (scripts/build/api/schema.ts)
+ */
+const descriptionOf = (api: Api): string[] => {
+  const declared = api.items.find((item) => item.kind === 'enum' && item.api.description);
+
+  if (!declared) return [];
+
+  const keys = (declared.variants ?? []).map((v) => `'${lowerFirst(v.name)}'`);
+
+  return [
+    '',
+    "/** A map described in JSON: its scene, its camera, its layers (`map.load`'s descriptions), its controls; `$schema`,",
+    ' * the schema an editor checks it with (`https://unpkg.com/isard/dist/map.schema.json`), unread by the map */',
+    `export type MapDescription = { $schema?: string } & Pick<GeoMapOptions, ${keys.join(' | ')}>;`,
+  ];
+};
+
 const typesFile = (api: Api, model: Model): string =>
   joined([
     `// ${HEADER}`,
     "/** Types made from the Rust declarations: the map's settings (`types.ts`'s `GeoMapOptions` extends them), the",
-    " * objects the map's methods take and return (its camera's) */",
+    " * objects the map's methods take and return (its camera's), a map's description */",
+    '',
+    "import type { GeoMapOptions } from './types.ts';",
     '',
     'export interface GeoMapSettings {',
     ...model.settings.flatMap((s) => [tsDoc(s.field.doc, '  '), `  ${s.name}?: ${tsType(api, s.field.type)};`]),
@@ -620,6 +641,7 @@ const typesFile = (api: Api, model: Model): string =>
       `  ${option}?: ${(m.params[0]?.type ?? 'never').replace(' | undefined', '')};`,
     ]),
     '}',
+    ...descriptionOf(api),
     ...model.interfaces.flatMap((declared) => ['', ...interfaceOf(api, declared)]),
     ...events(api).flatMap((host) => [
       '',

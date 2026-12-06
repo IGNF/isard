@@ -289,7 +289,10 @@ export const BUDGETS = {
   //      measured, +2.9 KB (the `MapLayers` class and its bindings)
   // 35.5 raised from 30.9 when the map's clock and sun moved behind its object (`MapModel`, slice 8b.2): 33.8 KB
   //      measured, +4.4 KB (js-sys's objects, dates and arrays read and made at the boundary, the sun's setting)
-  isard_map: 35.5,
+  // 88.4 raised from 35.5 when what changes between two map descriptions moved to it (`descriptionChanges`, slice
+  //      8b.3): 84.2 KB measured, +50.4 KB (serde_json, the descriptions read as JSON); compiled in 0.22 ms instead of
+  //      0.10 (Bun, `WebAssembly.compile`, median of 30)
+  isard_map: 88.4,
   /** The package's modules (every .js under dist, its folders included, but the workers and the bindings in dist/wasm,
    * budgets of their own), all together; each gzipped on its own here, smaller minified in an application's bundle, and many in it
    * only when imported */

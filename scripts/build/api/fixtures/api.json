@@ -346,6 +346,17 @@
           "name": "Time"
         }
       ]
+    },
+    {
+      "api": { "description": true },
+      "doc": "The keys of a map's description",
+      "kind": "enum",
+      "name": "Key",
+      "variants": [
+        { "doc": "The camera's zoom", "name": "Zoom" },
+        { "doc": "The layers", "name": "Layers" },
+        { "doc": "The highest zoom", "name": "MaxZoom" }
+      ]
     }
   ],
   "calls": {

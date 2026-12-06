@@ -104,6 +104,16 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   computed there (`isard_map::time::sun::Sun::light`). wasm-facade's map methods may call the map module's object
   (`map = "<jsName>"`, `option = "<name>"`) instead of the engine. The camera's limits and the background are declared
   in `isard-map` (`legacy/crates/engine/src/public/settings.rs` deleted). Python's generated methods convert dates.
+- What changes from one map description to the next (`map.setSpec`) is `isard-map`'s
+  (`isard_map::map::description::changes`, `descriptionChanges` of the map module): the scene's settings changed, the
+  camera's keys moved, the controls, each layer found again by its `id` or its type and place, kept, changed or new,
+  the layers gone; the page only applies it. A description crosses as JSON, what JSON cannot hold (functions, typed
+  arrays, a layer's data given as an object) by identity. Checked against `tests/fixtures/description-changes.json`,
+  recorded on `description-state.ts` before its diff went. The description's keys are declared in Rust
+  (`map::description::Key`, `api(description)`), its `MapDescription` type generated and its JSON Schema made from it
+  (`scripts/build/api/schema.ts`); `packages/typescript/src/map/description.ts` and `scripts/docs/schema.ts` deleted.
+  wasm-facade's embedded functions may return an object (`api(object)`), crossing as its JSON text. A layer known by
+  its type and place is found again among the layers still on the map, no longer by its place when it was added.
 
 - A decoded mesh's uploads are the graphic engine's (`isard_graphic_engine::renderer::meshes` and `images`), one
   implementation for the models and the 3D Tiles, natively and on the web: `UploadedMesh` (a model's primitives in
