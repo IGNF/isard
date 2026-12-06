@@ -89,7 +89,9 @@ impl ModelLayer {
     pub fn set_mesh(&mut self, gpu: &dyn Gpu, mesh: UploadedMesh, rig: Option<Rig>, reach: f64) {
         self.drawn = Some(DrawnModel::new(gpu, mesh, rig));
         self.reach = reach;
+        // Its buffer is new: every instance written again, and those in view
         self.written = None;
+        self.seen = [None, None];
     }
 
     /// Whether its model has arrived
