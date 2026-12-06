@@ -14,6 +14,7 @@ use std::collections::HashMap;
 #[cfg(isard_api)]
 pub mod api;
 pub mod flight;
+pub mod requests;
 
 /// How the camera goes to a pose (`Navigation::move_to`)
 #[derive(Clone, Debug, PartialEq)]

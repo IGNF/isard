@@ -8,7 +8,7 @@ PHOTOMESH = "https://webimaging.lillemetropole.fr/externe/maillage/2020_mel_5cm/
 
 m = Map(center=(3.0635, 50.6366), zoom=17, pitch=55, bearing=30, basemap="ign-ortho", projection="mercator")
 m.add_tiles3d(PHOTOMESH, max_screen_space_error=8)
-m.ease_to({"bearing": 390}, {"duration": 120_000})
+m.ease_to(bearing=390, duration=120_000)
 
 
 def show(report):

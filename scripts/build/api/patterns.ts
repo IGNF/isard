@@ -107,7 +107,8 @@ export interface LayerClass {
 export interface MapMethod {
   doc: string;
   name: string;
-  params: { name: string; type: string; optional: boolean }[];
+  /** Its values: name, TypeScript type, whether optional, and the Rust type declared (a `keywords` struct for Python) */
+  params: { name: string; type: string; optional: boolean; rust: string }[];
   /** What it returns, in TypeScript; undefined: nothing */
   returns: string | undefined;
   engine: string;
@@ -295,6 +296,7 @@ const mapMethod = (api: Api, block: string, method: Signature): MapMethod => {
       name: camel(p.name),
       type: text(p.api?.ts) ?? tsType(api, p.type),
       optional: p.api?.optional === true,
+      rust: p.type,
     })),
     returns: text(method.api.returns),
     engine,

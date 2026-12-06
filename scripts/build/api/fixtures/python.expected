@@ -1,13 +1,14 @@
 ── packages/python/src/isard_map/_map_api.py
 # Made by `bun run api` from the Rust declarations (scripts/build/api.json): not to edit
-"""The map's methods made from the Rust declarations: the feature layers it adds, its settings' setters and getters
-(`Map` inherits them)"""
+"""The map's methods made from the Rust declarations: the feature layers it adds, its settings' setters and getters,
+its camera's methods (`Map` inherits them)"""
 
 from __future__ import annotations
 
 from collections.abc import Sequence
 from typing import Any, Literal, Protocol
 
+from ._data import camel
 from ._js import JsObject
 
 
@@ -21,6 +22,11 @@ class _Unset:
 UNSET: Any = _Unset()
 
 
+def _given(keywords: dict[str, Any]) -> dict[str, Any]:
+    """The keywords given (not `UNSET`) as the page reads an options object: in camelCase, a tuple as a list"""
+    return {camel(k): list(v) if isinstance(v, tuple) else v for k, v in keywords.items() if v is not UNSET}
+
+
 class _Map(Protocol):
     """What `Map` gives the methods below"""
 
@@ -32,7 +38,7 @@ class _Map(Protocol):
 
 
 class MapApi:
-    """The feature layers' and the settings' methods of `Map`"""
+    """The feature layers', the settings' and the camera's methods of `Map`"""
 
     def add_dots(
         self: _Map,
@@ -70,4 +76,33 @@ class MapApi:
     def set_ink(self: _Map, ink: str) -> None:
         """The ink"""
         self._call("setInk", ink)
+
+    def get_camera(self: _Map) -> JsObject:
+        """The camera as set or moved: center (degrees), zoom, pitch and bearing (degrees); while the collisions hold
+        it off what is in the way, the pitch and zoom asked for: as a handle (`then=` gives it as plain data)"""
+        return self._invoke("map", "getCamera", (), {})
+
+    def fly_to(
+        self: _Map,
+        center: Sequence[float] | None = UNSET,
+        zoom: float | None = UNSET,
+        pitch: float | None = UNSET,
+        bearing: float | None = UNSET,
+        *,
+        curve: float | None = UNSET,
+        speed: float | None = UNSET,
+        duration: float | None = UNSET,
+    ) -> None:
+        """Flight to a camera that zooms out on its way and back in (van Wijk and Nuij's optimal path, as MapLibre's
+        `fly_to`): long moves stay readable. Pitch and bearing follow the progress
+
+        center: Longitude and latitude (degrees)
+        zoom: Zoom level
+        pitch: Degrees from straight down
+        bearing: Degrees clockwise from north
+        curve: How far the flight zooms out on its way, as `MapLibre`'s `curve` (default 1.42)
+        speed: Average speed in screens per second when `duration` is not given (default 1.2)
+        duration: Milliseconds
+        """
+        self._call("flyTo", _given({"center": center, "zoom": zoom, "pitch": pitch, "bearing": bearing}), _given({"curve": curve, "speed": speed, "duration": duration}))
 

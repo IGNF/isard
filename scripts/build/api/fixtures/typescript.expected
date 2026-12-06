@@ -171,7 +171,7 @@ import {
 import type { Layer } from './layers/layers.ts';
 import type { GeoMap } from './map.ts';
 import { rgb, type Settings } from './settings.ts';
-import type { Engine } from './wasm/isard_webgpu.js';
+import type { Camera, Engine, FlyToOptions } from './wasm/isard_webgpu.js';
 
 /** What `GeoMap` gives its generated methods: its settings, its engine, a frame, a layer's place, itself */
 export abstract class GeoMapApi {
@@ -207,6 +207,18 @@ export abstract class GeoMapApi {
     this.settings.ink = rgb(ink);
     this.engine.setInk(...this.settings.ink);
     this.requestRender();
+  }
+
+  /** The camera as set or moved: center (degrees), zoom, pitch and bearing (degrees); while the collisions hold it
+   * off what is in the way, the pitch and zoom asked for */
+  getCamera(): Camera {
+    return this.engine.camera();
+  }
+
+  /** Flight to a camera that zooms out on its way and back in (van Wijk and Nuij's optimal path, as MapLibre's
+   * `flyTo`): long moves stay readable. Pitch and bearing follow the progress */
+  flyTo(camera: Partial<Camera>, options?: FlyToOptions): void {
+    this.engine.flyTo(camera, options);
   }
 
 }

@@ -67,3 +67,73 @@ impl CameraMethods {
     #[api(engine = "setFirstPerson")]
     fn set_first_person(#[api(ts = "FirstPersonView | undefined")] view: FirstPersonView) {}
 }
+
+/// A camera as the methods take it, its TypeScript type `Camera` (`Partial<Camera>`: what is left out stays). Its
+/// fields are the Python methods' keywords (`m.fly_to(center, zoom=16)`)
+#[api(keywords)]
+pub struct Camera {
+    /// Longitude and latitude (degrees)
+    #[api(py = "Sequence[float]")]
+    pub center: [f64; 2],
+    /// Zoom level
+    pub zoom: Option<f64>,
+    /// Degrees from straight down
+    pub pitch: Option<f64>,
+    /// Degrees clockwise from north
+    pub bearing: Option<f64>,
+}
+
+/// How a move is animated, its TypeScript type `AnimationOptions`
+#[api(keywords)]
+pub struct AnimationOptions {
+    /// Milliseconds
+    pub duration: Option<f64>,
+    /// Progress over time, both 0 to 1: a page's function, not Python's (sampled at once by the engine)
+    #[api(python = false)]
+    pub easing: Page,
+}
+
+/// How a flight goes, its TypeScript type `FlyToOptions`
+#[api(keywords)]
+pub struct FlyToOptions {
+    #[api(flatten)]
+    pub animation: AnimationOptions,
+    /// How far the flight zooms out on its way, as `MapLibre`'s `curve` (default 1.42)
+    pub curve: Option<f64>,
+    /// Average speed in screens per second when `duration` is not given (default 1.2)
+    pub speed: Option<f64>,
+}
+
+/// How a box is framed, its TypeScript type `FitBoundsOptions`
+#[api(keywords)]
+pub struct FitBoundsOptions {
+    #[api(flatten)]
+    pub flight: FlyToOptions,
+    /// Room left around the box, CSS pixels: one for all sides, or each (`top`, `right`, `bottom`, `left`; default 40)
+    #[api(py = "float | dict[str, float]")]
+    pub padding: Option<f64>,
+    /// The camera's pitch there, degrees (default the current one)
+    pub pitch: Option<f64>,
+    /// The camera's bearing there, degrees (default the current one)
+    pub bearing: Option<f64>,
+    /// The closest zoom, for a small box (default the map's)
+    pub max_zoom: Option<f64>,
+    /// A flight zooming out on its way (`flyTo`, a far box), else an ease (`easeTo`); `duration=0` jumps
+    pub fly: Option<bool>,
+}
+
+/// An eye standing at street level, its TypeScript type `FirstPersonView`
+#[api(keywords)]
+pub struct FirstPersonView {
+    /// Where it stands: longitude and latitude (degrees)
+    #[api(py = "Sequence[float]")]
+    pub lon_lat: [f64; 2],
+    /// Metres above the ground (default 1.7)
+    pub height: Option<f64>,
+    /// Degrees clockwise from north it looks to
+    pub bearing: Option<f64>,
+    /// Degrees from straight down: 90 level (the default), 180 straight up; 1 to 179
+    pub pitch: Option<f64>,
+    /// Vertical field of view, degrees (default 75; 10 to 140)
+    pub fov: Option<f64>,
+}

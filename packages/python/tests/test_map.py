@@ -81,8 +81,24 @@ def test_camera_calls_sent_as_the_page_reads_them_once_the_map_is_there():
     m.set_camera(bearing=45)
 
     assert sent[0]["kind"] == "call" and sent[0]["method"] == "flyTo"
-    assert sent[0]["args"] == [{"zoom": 16, "pitch": 60, "center": [2.35, 48.85]}, 3000]
+    assert sent[0]["args"] == [{"zoom": 16, "pitch": 60, "center": [2.35, 48.85]}, {"duration": 3000}]
     assert sent[1]["method"] == "setCamera" and sent[1]["args"] == [{"bearing": 45}]
+
+
+def test_camera_options_taken_as_keywords():
+    m = Map()
+    sent = []
+    m.send = sent.append
+    m._message(m, {"kind": "ready"}, [])
+
+    m.fit_bounds([2, 48, 3, 49], max_zoom=15, padding={"top": 100}, fly=True)
+    m.set_first_person((2.35, 48.85), bearing=90)
+    m.set_first_person()
+
+    assert sent[0]["method"] == "fitBounds"
+    assert sent[0]["args"] == [[2, 48, 3, 49], {"maxZoom": 15, "padding": {"top": 100}, "fly": True}]
+    assert sent[1]["args"] == [{"lonLat": [2.35, 48.85], "bearing": 90}]
+    assert sent[2]["method"] == "setFirstPerson" and sent[2]["args"] == []
 
 
 def test_clicks_told_to_the_callbacks():

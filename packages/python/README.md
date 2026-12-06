@@ -38,7 +38,8 @@ m.add_tiles3d("https://webimaging.lillemetropole.fr/externe/maillage/2020_mel_5c
 
 ## Camera and clicks
 
-`m.fly_to(center, zoom=…, pitch=…, bearing=…, duration=…)`, `m.ease_to(…)`, `m.set_camera(…)`.
+`m.fly_to(center, zoom=…, pitch=…, bearing=…, duration=…)`, `m.ease_to(…)`, `m.set_camera(…)`,
+`m.fit_bounds(box, padding=…, pitch=…, fly=…)`: the options as keywords, made from the Rust declarations.
 `m.on_click(callback)`: each click as `{"point", "lon_lat", "feature"}`, `feature` (its layer's id and properties)
 when one of the layers is under it.
 

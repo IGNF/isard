@@ -247,6 +247,66 @@
     },
     {
       "api": {
+        "keywords": true
+      },
+      "doc": "How a move is animated, its TypeScript type `AnimationOptions`",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Milliseconds",
+          "name": "duration",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {
+            "python": false
+          },
+          "doc": "Progress over time, both 0 to 1: a page's function, not Python's (sampled at once by the engine)",
+          "name": "easing",
+          "type": "Page"
+        }
+      ],
+      "kind": "struct",
+      "name": "AnimationOptions"
+    },
+    {
+      "api": {
+        "keywords": true
+      },
+      "doc": "A camera as the methods take it, its TypeScript type `Camera` (`Partial<Camera>`: what is left out stays). Its\nfields are the Python methods' keywords (`m.fly_to(center, zoom=16)`)",
+      "fields": [
+        {
+          "api": {
+            "py": "Sequence[float]"
+          },
+          "doc": "Longitude and latitude (degrees)",
+          "name": "center",
+          "type": "[f64;2]"
+        },
+        {
+          "api": {},
+          "doc": "Zoom level",
+          "name": "zoom",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Degrees from straight down",
+          "name": "pitch",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Degrees clockwise from north",
+          "name": "bearing",
+          "type": "Option<f64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "Camera"
+    },
+    {
+      "api": {
         "class": true,
         "map_methods": true,
         "types": "AnimationOptions, Camera, FirstPersonView, FitBoundsOptions, FitBox, FlyToOptions"
@@ -686,6 +746,128 @@
       ],
       "kind": "struct",
       "name": "FillStyle"
+    },
+    {
+      "api": {
+        "keywords": true
+      },
+      "doc": "An eye standing at street level, its TypeScript type `FirstPersonView`",
+      "fields": [
+        {
+          "api": {
+            "py": "Sequence[float]"
+          },
+          "doc": "Where it stands: longitude and latitude (degrees)",
+          "name": "lon_lat",
+          "type": "[f64;2]"
+        },
+        {
+          "api": {},
+          "doc": "Metres above the ground (default 1.7)",
+          "name": "height",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Degrees clockwise from north it looks to",
+          "name": "bearing",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Degrees from straight down: 90 level (the default), 180 straight up; 1 to 179",
+          "name": "pitch",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Vertical field of view, degrees (default 75; 10 to 140)",
+          "name": "fov",
+          "type": "Option<f64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "FirstPersonView"
+    },
+    {
+      "api": {
+        "keywords": true
+      },
+      "doc": "How a box is framed, its TypeScript type `FitBoundsOptions`",
+      "fields": [
+        {
+          "api": {
+            "flatten": true
+          },
+          "doc": "",
+          "name": "flight",
+          "type": "FlyToOptions"
+        },
+        {
+          "api": {
+            "py": "float | dict[str, float]"
+          },
+          "doc": "Room left around the box, CSS pixels: one for all sides, or each (`top`, `right`, `bottom`, `left`; default 40)",
+          "name": "padding",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "The camera's pitch there, degrees (default the current one)",
+          "name": "pitch",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "The camera's bearing there, degrees (default the current one)",
+          "name": "bearing",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "The closest zoom, for a small box (default the map's)",
+          "name": "max_zoom",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "A flight zooming out on its way (`flyTo`, a far box), else an ease (`easeTo`); `duration=0` jumps",
+          "name": "fly",
+          "type": "Option<bool>"
+        }
+      ],
+      "kind": "struct",
+      "name": "FitBoundsOptions"
+    },
+    {
+      "api": {
+        "keywords": true
+      },
+      "doc": "How a flight goes, its TypeScript type `FlyToOptions`",
+      "fields": [
+        {
+          "api": {
+            "flatten": true
+          },
+          "doc": "",
+          "name": "animation",
+          "type": "AnimationOptions"
+        },
+        {
+          "api": {},
+          "doc": "How far the flight zooms out on its way, as `MapLibre`'s `curve` (default 1.42)",
+          "name": "curve",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Average speed in screens per second when `duration` is not given (default 1.2)",
+          "name": "speed",
+          "type": "Option<f64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "FlyToOptions"
     },
     {
       "api": {
