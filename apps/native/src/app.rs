@@ -62,6 +62,8 @@ Usage: isard-native [options]
                            has all loaded (the network's and the uploads' pace)
   --backend wgpu|metal     drawn through wgpu (default) or on Metal without it (macOS)
   --tiles3d URL            a 3D Tiles layer over the map (a tileset.json; again for more), on either backend
+  --model URL|PATH         a glTF binary model (.glb) standing at the view's center on the relief (again for more),
+                           through wgpu
 
 Drag to pan, right-drag (or Ctrl or Shift and drag) to turn and tilt, scroll or pinch to zoom, rotate two fingers to
 turn; the arrows pan, Shift and the arrows turn and tilt; Escape quits.";
@@ -93,6 +95,8 @@ struct Options {
     fly: bool,
     /// 3D Tiles layers over the map, by their tilesets' URLs (`--tiles3d`)
     tiles3d: Vec<String>,
+    /// Model layers, by their files' URLs (`--model`, a path made a `file://` URL)
+    models: Vec<String>,
 }
 
 impl Options {
@@ -110,6 +114,7 @@ impl Options {
             pick: None,
             fly: false,
             tiles3d: Vec::new(),
+            models: Vec::new(),
         };
         let number = |value: Option<String>, name: &str| {
             value
@@ -168,6 +173,9 @@ impl Options {
                 }
                 "--fly" => options.fly = true,
                 "--tiles3d" => options.tiles3d.push(args.next().ok_or("--tiles3d: a tileset's URL")?),
+                "--model" => options
+                    .models
+                    .push(model_url(args.next().ok_or("--model: a model's URL or path")?)?),
                 "--profile" => options.profile = Some(PROFILE_WAIT_MS),
                 "--help" | "-h" => return Err(HELP.into()),
                 other => match other.strip_prefix("--profile=") {
@@ -459,14 +467,51 @@ fn open(engine: &mut Engine, options: &Options, wake: &Wake) -> Result<Map, Stri
     set_network(Some(Rc::new(network::Requests::new(&http, wake))));
     set_decoder(Some(Rc::new(images::Images::new(available_threads() / 2, wake))));
 
+    let models = http.clone();
     let map = Map::open(engine, &options.view, options.basemap, options.night, http, wake)?;
 
     // The 3D Tiles layers asked for, over the map
     for url in &options.tiles3d {
         engine.add_tiles3d(url.clone(), 16.0, None)?;
     }
+    // The model layers asked for, their files loaded on threads as the page's decoding workers load them, each model
+    // standing at the view's center on the relief
+    if !options.models.is_empty() {
+        engine.set_model_tasks(Box::new(model_threads(models, wake)?));
+    }
+    for url in &options.models {
+        let id = engine.add_models(url.clone(), None);
+        let [lon, lat] = options.view.center;
+
+        engine.set_model_instances(id, &[lon, lat, 0.0, 0.0, 0.0, 0.0, 1.0]);
+    }
 
     Ok(map)
+}
+
+/// The threads loading the model layers' files (`isard_layers::city::models::file`) through `http`
+fn model_threads(http: Network, wake: &Wake) -> Result<isard_system::native::threads::Threads<()>, String> {
+    isard_system::native::threads::Threads::new(
+        2,
+        "isard models",
+        |_| Ok(()),
+        move |input, ()| {
+            isard_system::native::block_on(isard_layers::city::models::file::download_and_decode(&http, input))
+        },
+        wake,
+    )
+    .map_err(|e| e.to_string())
+}
+
+/// A model's URL as `--model` gives it: a URL as it is, a path made a `file://` URL of its absolute path
+fn model_url(given: String) -> Result<String, String> {
+    if given.contains("://") {
+        return Ok(given);
+    }
+
+    let path = std::path::absolute(&given).map_err(|e| format!("--model {given}: {e}"))?;
+
+    Ok(format!("file://{}", path.display()))
 }
 
 /// The map drawn headless once loaded, its frame written to `path` as a PNG (`--screenshot`)

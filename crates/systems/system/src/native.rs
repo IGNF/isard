@@ -122,12 +122,21 @@ impl Network {
         })
     }
 
-    /// The body of a GET of `request.url` on this thread, as `Fetch` gives it
+    /// The body of a GET of `request.url` on this thread, as `Fetch` gives it; a `file://` URL read from the disk (an
+    /// application's own file, none if it is not there)
     ///
     /// # Errors
     ///
-    /// An error status, no answer, past `request.timeout`
+    /// An error status, no answer, past `request.timeout`, a file that cannot be read
     pub fn get_blocking(&self, request: &Request) -> Result<Option<Vec<u8>>, FetchError> {
+        if let Some(path) = request.url.strip_prefix("file://") {
+            return match std::fs::read(path) {
+                Ok(bytes) => Ok(Some(bytes)),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+                Err(error) => Err(FetchError::Network(format!("{path}: {error}"))),
+            };
+        }
+
         let answer = self
             .get(&request.url, None, false, request.timeout)
             .map_err(|error| match error {

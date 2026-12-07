@@ -92,6 +92,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   Without decoding workers (`workers: false`) a model layer stays empty and says why, where it was decoded on the
   page's thread.
 
+- The native application draws model layers (`--model URL|PATH`, again for more; through wgpu): a glTF binary standing
+  at the view's center on the relief, its file loaded by the same model tasks as the SDK's, on threads; isard's native
+  network reads a `file://` URL from the disk.
+
 - The drawing order of a map's layers is `isard-map`'s (`isard_map::map::layers::Layers`), one implementation for the
   page and the native application: the application's labels over all, a basemap's labels kept on top of the layers
   added after them, the others under them, moved under another layer or to the bottom. The page keeps it across its

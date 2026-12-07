@@ -26,7 +26,7 @@ glam.workspace = true
 isard-geodesy = { path = "../../crates/domain/geodesy" }
 isard-core = { path = "../../legacy/crates/core" }
 # The vector tiles read: the buildings and the place labels
-isard-layers = { path = "../../crates/domain/layers" }
+isard-layers = { path = "../../crates/domain/layers", features = ["model-files"] }
 # The sun where it stands at a date over the map (`isard_map::time::sun`)
 isard-map = { path = "../../crates/domain/map" }
 # A vector tile's features' styles (`isard_data::style::TileStyles`), as `isard-layers` evaluates them
