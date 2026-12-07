@@ -41,18 +41,18 @@ export const modelNumbers = (instances: readonly ModelInstance[]) => ({
 
 /** @internal A model layer's file as the engine takes it, made once when the layer is made: its URL against the page
  * (the decoding workers fetch it, and a relative URL would be theirs), or a `blob:` URL of the page's bytes, let go by
- * `release` once the layer is removed; its altitudes' reference */
-export const modelFile = ({ url, data, altitudeReference }: ModelOptions) => {
+ * `release` once the layer is removed; its altitudes' reference, its format */
+export const modelFile = ({ url, data, altitudeReference, format }: ModelOptions) => {
   if (data) {
-    const blob = URL.createObjectURL(new Blob([data], { type: 'model/gltf-binary' }));
+    const blob = URL.createObjectURL(new Blob([data]));
 
-    return { url: blob, altitudeReference, release: () => URL.revokeObjectURL(blob) };
+    return { url: blob, altitudeReference, format, release: () => URL.revokeObjectURL(blob) };
   }
   if (!url) throw new Error('isard: a model needs a url or data');
 
   const base = typeof document === 'undefined' ? undefined : document.baseURI;
 
-  return { url: base ? new URL(url, base).href : url, altitudeReference, release: () => undefined };
+  return { url: base ? new URL(url, base).href : url, altitudeReference, format, release: () => undefined };
 };
 
 /** @internal The instances to engine `engine`'s layer `id`, their paths placed at the map's time it has; numbers already packed

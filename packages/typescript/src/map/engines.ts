@@ -31,7 +31,7 @@ const closeBitmaps = (decoded: DecodedTile): void => {
 
 /**
  * The model tasks of `engine` on the decoding workers, or in the page without them (`ModelTaskHost`): each file
- * fetched and decoded there as a glTF at rest, y-up, its images decoded by the browser, then handed back to the
+ * fetched and decoded there (a glTF binary, or a COLLADA document and its textures) at rest, y-up, its images decoded by the browser, then handed back to the
  * engine. A task the engine cancelled (its layer removed, or the engine freed: a device lost, the map destroyed) hands
  * nothing back, its bitmaps closed; the next engine asks for its models again
  */
@@ -39,8 +39,8 @@ const modelTasks = (loader: Pick<TileLoader | PageDecoder, 'load' | 'abort'>, en
   const cancelled = new Set<number>();
 
   return {
-    start: (layer, request, url) => {
-      loader.load(request, url, AT_REST, true, false, 'high').then(
+    start: (layer, request, url, format) => {
+      loader.load(request, url, AT_REST, true, false, 'high', false, false, format === 'collada').then(
         (decoded) => {
           if (cancelled.delete(request)) closeBitmaps(decoded);
           else engine.modelArrived(layer, decoded);

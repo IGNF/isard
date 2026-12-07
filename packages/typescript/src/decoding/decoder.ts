@@ -16,7 +16,14 @@ import initPoints, { decodeCopc, decodeLazFile, decodePotree, readLidarHdTile } 
 import initPotree, { decodePotree as decodeBrotliPotree } from '../wasm/isard_potree.js';
 import initSog, { decodeTile as decodeSog } from '../wasm/isard_sog.js';
 import type { DecodedPrimitive } from '../wasm/isard_tiles3d.js';
-import initTiles3d, { compressImage, decodeTile, dracoRequests, spzRequests } from '../wasm/isard_tiles3d.js';
+import initTiles3d, {
+  colladaImages,
+  compressImage,
+  decodeCollada,
+  decodeTile,
+  dracoRequests,
+  spzRequests,
+} from '../wasm/isard_tiles3d.js';
 import type { DecoderModules, WorkerReply, WorkerRequest } from './protocol.ts';
 
 /** The 3D Tiles module: its URL, and its instance once loaded */
@@ -120,6 +127,7 @@ export const handleMessage = (message: WorkerRequest, reply: Reply): void => {
         message.quantized,
         message.compressed,
         message.priority,
+        message.collada === true,
         reply,
       );
       break;
@@ -140,6 +148,30 @@ export const prepare = (url: string | URL): void => {
   tiles3dReady().catch(() => undefined);
 };
 
+/** A COLLADA document decoded as a tile: its textures fetched next to it first (one that fails left empty: its material
+ * takes its color) */
+const colladaTile = async (
+  document: Uint8Array,
+  url: string,
+  init: RequestInit,
+  transform: Float64Array,
+  yUp: boolean,
+): Promise<ReturnType<typeof decodeCollada>> => {
+  const paths = colladaImages(document);
+  const images = await Promise.all(
+    paths.map(async (path) => {
+      // A path that does not resolve (a `blob:` document's) fails as a request that fails
+      const response = await Promise.resolve()
+        .then(() => request(new URL(path, url), init))
+        .catch(() => undefined);
+
+      return response?.ok ? new Uint8Array(await response.arrayBuffer()) : new Uint8Array();
+    }),
+  );
+
+  return decodeCollada(document, paths, images, transform, yUp);
+};
+
 const load = async (
   id: number,
   url: string,
@@ -149,6 +181,7 @@ const load = async (
   quantized: boolean,
   compress: boolean,
   priority: 'high' | 'low' | undefined,
+  collada: boolean,
   reply: Reply,
 ): Promise<void> => {
   const controller = new AbortController();
@@ -173,8 +206,9 @@ const load = async (
     sog ??= zip ? initSog({ module_or_path: request(sogUrl) }) : undefined;
     // The SPZ streams of splats inflated and the Draco geometry decoded by the Draco module (loaded with the first
     // tile that has some), then the tile itself by the 3D Tiles module
-    const requests = zip ? [] : dracoRequests(bytes);
-    const streams = zip ? [] : spzRequests(bytes);
+    // A COLLADA document: neither Draco nor SPZ
+    const requests = zip || collada ? [] : dracoRequests(bytes);
+    const streams = zip || collada ? [] : spzRequests(bytes);
     const spz = streams.length > 0 ? await Promise.all(streams.map(gunzip)) : undefined;
     if (zip) await sog;
     if (requests.length > 0) {
@@ -183,9 +217,14 @@ const load = async (
     }
 
     const geometries = requests.length > 0 ? requests.map(decodeDraco) : undefined;
-    const tile = zip
-      ? decodeSog(bytes, transform, yUp, undefined, undefined, false)
-      : decodeTile(bytes, transform, yUp, geometries, spz, quantized);
+    const decodeContent = () => {
+      if (collada) return colladaTile(bytes, url, init, transform, yUp);
+
+      return zip
+        ? decodeSog(bytes, transform, yUp, undefined, undefined, false)
+        : decodeTile(bytes, transform, yUp, geometries, spz, quantized);
+    };
+    const tile = await decodeContent();
 
     // An image shared by primitives (instanced meshes) is decoded once: the engine then shares its texture
     type Image = NonNullable<(typeof tile.primitives)[number]['image']>;

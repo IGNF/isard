@@ -1,4 +1,4 @@
-/** glTF binaries made by the page (the basemap's trees and furniture, the photos, COLLADA and IFC models): their
+/** glTF binaries made by the page (the basemap's trees and furniture, the photos, IFC models): their
  * bounds, their buffers, their chunks */
 
 /** Lowest and highest of interleaved x, y, z (glTF needs them on positions) */

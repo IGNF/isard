@@ -970,6 +970,7 @@ dependencies = [
  "isard-data",
  "isard-rhi",
  "naga",
+ "quick-xml",
  "serde_json",
  "wgpu-naga-bridge",
  "wgpu-types",

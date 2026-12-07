@@ -104,7 +104,6 @@ export type { TreesOptions } from './cartography/vectortiles/trees.ts';
 export type { VectorRasterOptions, VectorTilesOptions } from './cartography/vectortiles.ts';
 export { OPENFREEMAP_STYLES, PLAN_STYLES, VectorTiles } from './cartography/vectortiles.ts';
 export { parseWmtsGrid, wmtsGrid, wmtsGridOf } from './cartography/wmts.ts';
-export { type ColladaImages, colladaImages, loadCollada, parseCollada } from './city/collada.ts';
 export type { ExtrusionOptions, ExtrusionStyle, PolygonArrays, TileKey } from './city/extrusions.ts';
 export { ExtrusionLayer } from './city/extrusions.ts';
 export {

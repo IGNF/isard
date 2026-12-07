@@ -48,6 +48,8 @@ export type WorkerRequest =
       /** Its opaque images compressed for the GPU, BC1 or ETC1 (a 3D Tiles layer's, unless `compressTextures: false`) */
       compressed: boolean;
       priority?: 'high' | 'low';
+      /** A model's file in COLLADA (`addModels({ format: 'collada' })`), its textures fetched next to it */
+      collada?: boolean;
     }
   | {
       type: 'points';

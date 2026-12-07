@@ -59,6 +59,7 @@ export class TileLoader implements TileLoaderLike {
     priority?: 'high' | 'low',
     quantized = false,
     compressed = false,
+    collada = false,
   ): Promise<DecodedTile> {
     if (this.failed) return Promise.reject(this.failed);
 
@@ -78,6 +79,7 @@ export class TileLoader implements TileLoaderLike {
         quantized,
         compressed,
         ...(priority ? { priority } : {}),
+        ...(collada ? { collada } : {}),
       });
     });
   }

@@ -242,6 +242,9 @@ mock.module('../../src/wasm/isard_tiles3d.js', () => ({
   dracoRequests: (bytes: Uint8Array) => tiles3dWasm.dracoRequests(bytes),
   spzRequests: (bytes: Uint8Array) => tiles3dWasm.spzRequests(bytes),
   compressImage: (...args: Parameters<typeof tiles3dWasm.compressImage>) => tiles3dWasm.compressImage(...args),
+  // No COLLADA in these tests: a document without textures
+  colladaImages: () => [],
+  decodeCollada: (...args: Parameters<typeof tiles3dWasm.decodeTile>) => tiles3dWasm.decodeTile(...args),
 }));
 mock.module('../../src/wasm/isard_webgpu.js', bindings(GpuFakeEngine));
 

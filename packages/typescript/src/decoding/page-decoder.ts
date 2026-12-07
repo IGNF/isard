@@ -42,6 +42,7 @@ export class PageDecoder {
     priority?: 'high' | 'low',
     quantized = false,
     compressed = false,
+    collada = false,
   ): Promise<DecodedTile> {
     const job = nextJob++;
 
@@ -63,6 +64,7 @@ export class PageDecoder {
               quantized,
               compressed,
               ...(priority ? { priority } : {}),
+              ...(collada ? { collada } : {}),
             },
             (reply) => settle(pending, reply),
           ),

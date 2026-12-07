@@ -475,12 +475,13 @@ fn open(engine: &mut Engine, options: &Options, wake: &Wake) -> Result<Map, Stri
         engine.add_tiles3d(url.clone(), 16.0, None)?;
     }
     // The model layers asked for, their files loaded on threads as the page's decoding workers load them, each model
-    // standing at the view's center on the relief
+    // standing at the view's center on the relief; a `.dae` read as COLLADA
     if !options.models.is_empty() {
         engine.set_model_tasks(Box::new(model_threads(models, wake)?));
     }
     for url in &options.models {
-        let id = engine.add_models(url.clone(), None);
+        let format = url.to_ascii_lowercase().ends_with(".dae").then(|| "collada".to_owned());
+        let id = engine.add_models(url.clone(), None, format);
         let [lon, lat] = options.view.center;
 
         engine.set_model_instances(id, &[lon, lat, 0.0, 0.0, 0.0, 0.0, 1.0]);

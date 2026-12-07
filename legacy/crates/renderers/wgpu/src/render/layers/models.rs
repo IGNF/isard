@@ -133,12 +133,13 @@ impl Layer for ModelFileLayer {
 
 #[wasm_bindgen]
 impl Engine {
-    /// A layer of a glTF binary model (`.glb`) at `url` (resolved against the page, or a `blob:` URL of the page's
-    /// bytes), loaded by the map's model tasks (`setModelTasks`), its instances to come (`setModelInstances`), placed at
-    /// the map's time (`setMapTime`); `altitude_reference` `"sea"`: their altitudes above the ellipsoid, else above the
-    /// relief. A model that fails to load or decode leaves the layer empty
+    /// A layer of a model file at `url` (resolved against the page, or a `blob:` URL of the page's bytes): a glTF
+    /// binary, or a COLLADA document (`format` `"collada"`, its textures next to it), loaded by the map's model tasks
+    /// (`setModelTasks`), its instances to come (`setModelInstances`), placed at the map's time (`setMapTime`);
+    /// `altitude_reference` `"sea"`: their altitudes above the ellipsoid, else above the relief. A model that fails to
+    /// load or decode, or a format not known, leaves the layer empty
     #[wasm_bindgen(js_name = addModels)]
-    pub fn add_models(&mut self, url: String, altitude_reference: Option<String>) -> u32 {
+    pub fn add_models(&mut self, url: String, altitude_reference: Option<String>, format: Option<String>) -> u32 {
         let ground = altitude_reference.is_none_or(|r| r != "sea");
         let mut layer = ModelFileLayer {
             scene: HeldModels::new(&self.shared.memory, ModelLayer::new(Vec::new(), ground)),
@@ -152,7 +153,10 @@ impl Engine {
         let url = layer.url.clone();
         let id = self.add_layer(Box::new(layer));
 
-        if let Err(e) = self.map.model_files.load(id, &url) {
+        let loading = isard_layers::city::models::file::ModelFormat::of(format.as_deref())
+            .and_then(|format| self.map.model_files.load(id, &url, format));
+
+        if let Err(e) = loading {
             self.model_failed(id, &e);
         }
 
@@ -255,9 +259,10 @@ extern "C" {
     /// The page's side of the model tasks (`setModelTasks`): its decoding workers
     pub type ModelTaskHost;
 
-    /// Loads the model file at `url` for layer `layer` as the worker pool's request `request`
+    /// Loads the model file at `url`, in `format` (`"glb"`, `"collada"`), for layer `layer` as the worker pool's
+    /// request `request`
     #[wasm_bindgen(method)]
-    fn start(this: &ModelTaskHost, layer: u32, request: u32, url: &str);
+    fn start(this: &ModelTaskHost, layer: u32, request: u32, url: &str, format: &str);
 
     /// The worker pool's request `request` is no longer wanted: aborted
     #[wasm_bindgen(method)]
@@ -269,9 +274,9 @@ extern "C" {
 const MODEL_TASK_HOST: &str = r#"
 /** The page's side of the model tasks (`setModelTasks`): its decoding workers */
 export interface ModelTaskHost {
-  /** Loads the model file at `url` for layer `layer` as the worker pool's request `request`; the model given back by
-   * `modelArrived`, or `modelFailed` */
-  start(layer: number, request: number, url: string): void;
+  /** Loads the model file at `url`, in `format`, for layer `layer` as the worker pool's request `request`; the model
+   * given back by `modelArrived`, or `modelFailed` */
+  start(layer: number, request: number, url: string, format: 'glb' | 'collada'): void;
   /** The worker pool's request `request` is no longer wanted: aborted */
   cancel(request: number): void;
 }
@@ -293,8 +298,12 @@ impl isard_system::Tasks for PageModelTasks {
     fn start(&mut self, task: isard_system::Task) {
         let request = crate::render::layers::tiles3d::next_request();
 
+        // The task's input: the format's name, a space, the URL (`ModelFormat::task_input`)
+        let input = String::from_utf8_lossy(&task.input);
+        let (format, url) = input.split_once(' ').unwrap_or(("glb", &input));
+
         self.requests.insert(task.id, request);
-        self.host.start(task.id, request, &String::from_utf8_lossy(&task.input));
+        self.host.start(task.id, request, url, format);
     }
 
     fn cancel(&mut self, id: u32) {

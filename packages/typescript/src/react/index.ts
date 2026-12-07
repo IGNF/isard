@@ -35,7 +35,6 @@ export { Popup, type PopupProps } from './Popup.tsx';
 export { FirstPerson, Panoramas, type PanoramasProps, Photo, type PhotoProps } from './Street.tsx';
 export { Swipe, SwipeOther, type SwipeProps } from './Swipe.tsx';
 export {
-  collada,
   geojson,
   gpx,
   ogcFeatures,

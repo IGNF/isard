@@ -1,12 +1,12 @@
 /**
- * A BIM building in React: a COLLADA model (iTowns' sample building, exported from Blender) read into a glTF binary
- * in the page (`loadCollada` of `isard/formats`) once, then given to a models `<Layer>` (`data`) on the IGN's
+ * A BIM building in React: a COLLADA model (iTowns' sample building, exported from Blender) given to a models
+ * `<Layer>` (`url`, `format="collada"`: the layer reads it) on the IGN's
  * orthophotos and relief, turned to lie along the orthophoto's building. The buttons drape the orthophotos on it
  * (`drape`): a `<Layer type="raster" ground={false}>` (drawn on the model only), its handle from `onLayer` in a state,
  * the drape kept the same object from one render to the next (`useMemo`).
  */
 import { type Drape, geoplateformeWmts, type ModelInstance, type RasterLayer } from 'isard';
-import { collada, IsardMap, Layer, useSource } from 'isard/react';
+import { IsardMap, Layer } from 'isard/react';
 import { useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { element } from '../../shared/page.ts';
@@ -28,8 +28,6 @@ const BUTTONS: [Faces, string][] = [
 ];
 
 const App = () => {
-  // The COLLADA model read into a glTF binary in the page, once
-  const data = useSource(collada(BUILDING));
   const [ortho, setOrtho] = useState<RasterLayer>();
   const [faces, setFaces] = useState<Faces>('none');
   const drape = useMemo<Drape | undefined>(
@@ -49,13 +47,13 @@ const App = () => {
         terrain="ign"
       >
         <Layer type="raster" {...ORTHO} onLayer={setOrtho} />
-        {data && <Layer type="models" data={data} instances={INSTANCES} drape={drape} />}
+        <Layer type="models" url={BUILDING} format="collada" instances={INSTANCES} drape={drape} />
       </IsardMap>
       <div className="panel">
         <h1>A BIM building</h1>
         <p>
-          A building modelled in COLLADA (iTowns' sample, exported from Blender) read into glTF in the page and set on
-          the IGN's orthophotos and relief, on the plateau of the Mézenc: its walls, floors, glass and railings in their
+          A building modelled in COLLADA (iTowns' sample, exported from Blender) read by the models layer and set on the
+          IGN's orthophotos and relief, on the plateau of the Mézenc: its walls, floors, glass and railings in their
           materials. Turn and tilt the map.
         </p>
         <p>The orthophotos draped on it:</p>
@@ -66,7 +64,6 @@ const App = () => {
             </button>
           ))}
         </p>
-        <p className="credit">{data ? `${Math.round(data.byteLength / 1024)} KB of glTF` : 'Reading…'}</p>
       </div>
     </>
   );

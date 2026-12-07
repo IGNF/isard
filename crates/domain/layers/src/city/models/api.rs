@@ -3,7 +3,7 @@
 //! writes the class from it (`city/models.api.ts`); the numbers the engine takes are made by `city/model-numbers.ts`
 //! (`converters`).
 
-/// A glTF model drawn at positions, in one instanced draw; `pickFeature` gives the instance's index
+/// A model (glTF, COLLADA) drawn at positions, in one instanced draw; `pickFeature` gives the instance's index
 #[api(
     class,
     map_layer,
@@ -52,12 +52,18 @@ impl ModelLayer {
 /// What `map.addModels` takes: the model's file, its instances, how they are drawn
 #[api(options)]
 pub struct ModelOptions {
-    /// URL of a glTF binary (`.glb`): meshes, textures, Draco, meshopt, KTX2, as in 3D Tiles; or its bytes (`data`)
+    /// URL of the model's file: a glTF binary (`.glb`: meshes, textures, Draco, meshopt, KTX2, as in 3D Tiles), or a
+    /// COLLADA document (`.dae`, `format: 'collada'`) with its textures next to it; or its bytes (`data`)
     #[api(option)]
     pub url: Option<String>,
-    /// The bytes of a glTF binary, in place of a URL
+    /// The bytes of the file, in place of a URL (a COLLADA document's without its textures)
     #[api(ts = "ArrayBuffer | ArrayBufferView<ArrayBuffer>", option)]
     pub data: Option<Page>,
+    /// The file's format: `'glb'` (the default) or `'collada'` (SketchUp's, Blender's, the BIM tools' exports: their
+    /// meshes in metres, their up axis turned, their materials' colors, transparencies and textures; lights, cameras,
+    /// animations and skins left out)
+    #[api(ts = "'glb' | 'collada'", option)]
+    pub format: Option<String>,
     /// What the altitudes are above: `'ground'` (the relief, the default) or `'sea'` (the ellipsoid)
     #[api(ts = "'ground' | 'sea'", option)]
     pub altitude_reference: Option<String>,

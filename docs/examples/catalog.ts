@@ -543,7 +543,7 @@ export const EXAMPLES: Example[] = [
     title: 'A BIM building',
     category: 'BIM and indoor',
     since: '1.6.0',
-    description: "A COLLADA model read into glTF in the page, set on the IGN's orthophotos and relief",
+    description: "A COLLADA model read by the models layer, set on the IGN's orthophotos and relief",
   },
   {
     slug: 'mall',
