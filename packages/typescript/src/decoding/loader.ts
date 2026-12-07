@@ -278,7 +278,8 @@ export class TileLoader implements TileLoaderLike {
     if (!pending) return;
     this.pending.delete(reply.id);
     if (reply.type === 'tile') pending.resolve(reply.tile);
-    else if (reply.type === 'model') pending.resolve(reply.ifc === undefined ? reply.words : { words: reply.words, ifc: reply.ifc });
+    else if (reply.type === 'model')
+      pending.resolve(reply.ifc === undefined ? reply.words : { words: reply.words, ifc: reply.ifc });
     else if (reply.type === 'points') pending.resolve(reply.vertices);
     else if (reply.type === 'image') pending.resolve(reply.image);
     else if (reply.aborted) pending.reject(new DOMException(`tile ${reply.id} aborted`, 'AbortError'));

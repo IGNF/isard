@@ -12,8 +12,8 @@ import type {
   ModelInstance,
   ModelPosition,
 } from '../types.api.ts';
-import type { Feature } from '../util/geojson.ts';
 import { parseColor } from '../util/color.ts';
+import type { Feature } from '../util/geojson.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 import type { ModelOptions } from './models.api.ts';
 

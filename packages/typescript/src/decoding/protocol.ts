@@ -13,7 +13,10 @@ export type ModelFormat = 'glb' | 'collada' | 'ifc';
 
 /** A model layer's file decoded: a glTF binary as a 3D Tiles content, a COLLADA document as a mesh in words, an IFC
  * file as a mesh in words with its summary (`decodeIfc`'s JSON) */
-export type DecodedModel = DecodedTile | BigUint64Array<ArrayBuffer> | { words: BigUint64Array<ArrayBuffer>; ifc: string };
+export type DecodedModel =
+  | DecodedTile
+  | BigUint64Array<ArrayBuffer>
+  | { words: BigUint64Array<ArrayBuffer>; ifc: string };
 
 /** What the page gives with a model layer's file (`ModelOptions`): a COLLADA document's textures, the URL of each by
  * its path; the folder web-ifc is loaded from for an IFC file */

@@ -256,7 +256,12 @@ export const tiles3dUrl = (options: Pick<GeoMapOptions, 'tiles3dWasmUrl' | 'asse
  * models read), the IFC module (`isard_ifc_bg.wasm`: IFC models read); beside the 3D Tiles module's, or in `assetsUrl`
  * (absolute, the workers being elsewhere) */
 export const decoderModuleUrl = (
-  file: 'isard_sog_bg.wasm' | 'isard_draco_bg.wasm' | 'isard_ktx2_bg.wasm' | 'isard_collada_bg.wasm' | 'isard_ifc_bg.wasm',
+  file:
+    | 'isard_sog_bg.wasm'
+    | 'isard_draco_bg.wasm'
+    | 'isard_ktx2_bg.wasm'
+    | 'isard_collada_bg.wasm'
+    | 'isard_ifc_bg.wasm',
   options: Pick<GeoMapOptions, 'tiles3dWasmUrl' | 'assetsUrl'>,
 ): string => {
   const beside = options.tiles3dWasmUrl ? tiles3dUrl(options) : undefined;

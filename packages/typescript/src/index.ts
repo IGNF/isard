@@ -170,6 +170,7 @@ export { loadShapefile, parseShapefile, type ShapefileOptions, type ShapefilePar
 export { type ReadBytes, type SchemaEntry, SqliteFile, type SqlRow, type SqlValue } from './data/sqlite.ts';
 export { parseTopoJson, type TopoGeometry, type Topology } from './data/topojson.ts';
 export { parseGeoPackageGeometry, parseWkb } from './data/wkb.ts';
+export { WEB_IFC } from './decoding/protocol.ts';
 export {
   type Crs,
   type CrsLike,
@@ -290,7 +291,6 @@ export type {
   Style,
   StyleLayer,
 } from './style/vectorstyle.ts';
-export { WEB_IFC } from './decoding/protocol.ts';
 export type {
   IfcElement,
   IfcPlace,
