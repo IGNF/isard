@@ -1,7 +1,7 @@
 /** The decoding worker's side of the protocol (src/decoding/protocol.ts): what it fetches, what it answers */
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
 import type { WorkerReply, WorkerRequest } from '../../src/decoding/protocol.ts';
-import { dracoWasm, ktx2Wasm, pointsWasm, potreeWasm, setGlobals, tiles3dWasm } from '../shared/fakes.ts';
+import { colladaWasm, dracoWasm, ktx2Wasm, pointsWasm, potreeWasm, setGlobals, tiles3dWasm } from '../shared/fakes.ts';
 
 type FetchCall = { url: string; init: RequestInit & { priority?: string } };
 
@@ -52,8 +52,8 @@ const restore = setGlobals({
     if (type === 'message') handler = h;
   },
   postMessage: (message: WorkerReply, transfer: Transferable[] = []) => replies.push({ message, transfer }),
-  fetch: (url: string, init: RequestInit) => {
-    const call = { url, init };
+  fetch: (url: string | URL, init: RequestInit) => {
+    const call = { url: String(url), init };
 
     fetches.push(call);
 
@@ -301,6 +301,71 @@ describe('decoding worker', () => {
     const [answer] = await answered(1);
 
     expect(answer?.message).toEqual({ type: 'error', id: 9, error: 'Error: bad glb', aborted: false });
+  });
+});
+
+describe('COLLADA models', () => {
+  const DOCUMENT = 'https://example.org/models/house.dae';
+  const collada = (id: number, extra: Partial<Extract<WorkerRequest, { type: 'load' }>> = {}) =>
+    load(id, { url: DOCUMENT, format: 'collada', priority: 'high', ...extra });
+
+  beforeEach(() => {
+    colladaWasm.colladaImages.mockClear();
+    colladaWasm.decodeCollada.mockClear();
+    colladaWasm.colladaImages.mockImplementation(() => ['textures/brick.png', 'missing.png']);
+  });
+
+  test('its textures fetched next to it (one not found left empty), decoded into words by the COLLADA module alone', async () => {
+    respond = async ({ url }) =>
+      url.endsWith('missing.png') ? new Response('nope', { status: 404 }) : new Response(new Uint8Array([7, 8]));
+    collada(20);
+
+    const [answer] = await answered(1);
+
+    expect(fetches.map(({ url }) => url)).toEqual(
+      expect.arrayContaining([
+        DOCUMENT,
+        'https://example.org/models/textures/brick.png',
+        'https://example.org/models/missing.png',
+      ]),
+    );
+    expect(fetches.find(({ url }) => url.endsWith('brick.png'))?.init.priority).toBe('high');
+    expect(colladaWasm.decodeCollada).toHaveBeenCalledWith(
+      new Uint8Array([7, 8]),
+      ['textures/brick.png', 'missing.png'],
+      [new Uint8Array([7, 8]), new Uint8Array()],
+      transform,
+    );
+    expect(answer?.message).toEqual({ type: 'model', id: 20, words: new BigUint64Array(2) });
+    expect(answer?.transfer).toHaveLength(1);
+    // The 3D Tiles module is not needed for it
+    expect(tiles3dWasm.decodeTile).not.toHaveBeenCalled();
+    expect(fetches.some(({ url }) => url.includes('isard_tiles3d'))).toBe(false);
+  });
+
+  test('the textures the page gave taken in place of the paths next to it', async () => {
+    collada(21, { images: { 'textures/brick.png': 'blob:https://example.org/brick' } });
+    await answered(1);
+
+    expect(fetches.map(({ url }) => url)).toContain('blob:https://example.org/brick');
+    expect(fetches.map(({ url }) => url)).not.toContain('https://example.org/models/textures/brick.png');
+  });
+
+  test('aborted while its textures download: answered as aborted, nothing decoded', async () => {
+    respond = ({ url, init }) =>
+      url === DOCUMENT
+        ? Promise.resolve(new Response(new Uint8Array([1])))
+        : new Promise((_, reject) =>
+            init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))),
+          );
+    collada(22);
+    for (let i = 0; i < 100 && fetches.length < 3; i += 1) await new Promise((r) => setTimeout(r, 0));
+    send({ type: 'abort', id: 22 });
+
+    const [answer] = await answered(1);
+
+    expect(answer?.message).toMatchObject({ type: 'error', id: 22, aborted: true });
+    expect(colladaWasm.decodeCollada).not.toHaveBeenCalled();
   });
 });
 
