@@ -17,6 +17,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
+#[cfg(target_arch = "wasm32")]
+mod web;
+
 /// What arrives once the file is loaded
 enum Arrival {
     /// Decoded by a thread, its images by the application's decoder (one per `Mesh::images`, none where they could not
@@ -81,13 +84,13 @@ impl ModelFileLayer {
                 );
 
                 Ok((
-                    UploadedMesh::of_primitives(memory, (mesh.anchor, &mesh.primitives), images, 0),
+                    UploadedMesh::of_primitives(memory, (mesh.anchor, &mesh.primitives), images, mesh.listed_features),
                     mesh.rig.take(),
                     reach,
                 ))
             }
             #[cfg(target_arch = "wasm32")]
-            Arrival::Worker(tile) => crate::render::layers::tiles3d::gpu::upload_model(frame, &tile),
+            Arrival::Worker(tile) => web::upload_model(frame, &tile),
         };
 
         match ready {

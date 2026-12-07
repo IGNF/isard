@@ -1,8 +1,8 @@
 //! What isard asks of the outside world, and how the browser and a native application give it.
 //!
 //! - `ports`: the traits the other crates call, without knowing where they run: `Fetch` (the bytes at a URL), `Clock`
-//!   (a wait) and `Tasks` (work away from the frame's thread: the vector tiles' tiles, the models' files). The others
-//!   decided in `docs/contribute/target.md` (`ImageDecode`, `Cache`) come with their first user.
+//!   (a wait) and `Tasks` (work away from the frame's thread). The others decided in `docs/contribute/target.md`
+//!   (`ImageDecode`, `Cache`) come with their first user.
 //! - `web` (feature `web`): the browser's, from a page or a worker: `fetch` with the page's request rules, `setTimeout`.
 //! - `native` (feature `native`): HTTPS on the calling thread with a cache on disk, the thread's own sleep, `Tasks` on
 //!   threads.

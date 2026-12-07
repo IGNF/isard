@@ -15,10 +15,12 @@
 //! - `accessor`: the values of the accessors (strides, normalization, sparse)
 //! - `animation`: the rig of a model with animations, as read (its pose is `scene::rig`'s)
 //! - `splats`: the splats of `KHR_gaussian_splatting`, from accessors or an SPZ stream
+//! - `words`: a mesh in one buffer of 8-byte words, for a thread or a worker to hand over (`Mesh::to_words`)
 
 mod accessor;
 pub mod animation;
 pub mod splats;
+mod words;
 
 #[cfg(feature = "animation")]
 use self::animation::Builder;
@@ -106,9 +108,33 @@ pub struct Mesh {
     pub splats: Vec<Splats>,
     /// Its animations (glTF `animations`), None without
     pub rig: Option<Rig>,
+    /// The features its property table lists (`EXT_structural_metadata`, the table of the first primitive with
+    /// `EXT_mesh_features`), which may be more than its vertices name; 0 without
+    pub listed_features: usize,
 }
 
 impl Mesh {
+    /// The mesh of a glTF binary file, its Draco geometry decoded here (feature `draco`), its scene walked from
+    /// `root` (`Gltf::mesh`)
+    ///
+    /// # Errors
+    ///
+    /// Not a glTF binary, or one malformed (a Draco primitive in a build without the feature `draco`)
+    pub fn from_glb(bytes: &[u8], root: &DMat4) -> Result<Self, String> {
+        let (json, bin) = parse_glb(bytes)?;
+        #[cfg(feature = "draco")]
+        let geometry = Gltf::new(&json, bin, &[], &[])
+            .draco_requests()?
+            .iter()
+            .map(draco::decode)
+            .collect::<Result<Vec<_>, _>>()?;
+        // Without the Draco decoder: a Draco primitive is an error of `Gltf::mesh`
+        #[cfg(not(feature = "draco"))]
+        let geometry = Vec::new();
+
+        Gltf::new(&json, bin, &geometry, &[]).mesh(root)
+    }
+
     /// The encoded image of a primitive and its media type
     #[must_use]
     pub fn image(&self, primitive: &Primitive) -> Option<(&[u8], &str)> {
@@ -519,6 +545,7 @@ impl<'a> Gltf<'a> {
             points,
             splats,
             rig,
+            listed_features: self.listed_features(),
         })
     }
 
@@ -530,6 +557,21 @@ impl<'a> Gltf<'a> {
         let at = |i: usize| center[i].as_f64().unwrap_or(0.0);
 
         DVec3::new(at(0), at(1), at(2))
+    }
+
+    /// The features listed by the property table of the first primitive with `EXT_mesh_features` (its `count`), 0
+    /// without
+    fn listed_features(&self) -> usize {
+        self.json["meshes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .flat_map(|m| m["primitives"].as_array().into_iter().flatten())
+            .find_map(|p| index(&p["extensions"]["EXT_mesh_features"]["featureIds"][0]["propertyTable"]))
+            .and_then(|table| {
+                index(&self.json["extensions"]["EXT_structural_metadata"]["propertyTables"][table]["count"])
+            })
+            .unwrap_or(0)
     }
 
     /// The Draco-compressed primitives, to decode before `mesh` (empty when there are none)

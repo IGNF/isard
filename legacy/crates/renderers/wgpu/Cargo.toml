@@ -90,8 +90,9 @@ wgpu-naga-bridge = "=30.0.2"
 png = "0.18"
 # The model's file the native test builds
 bytemuck = "1"
-# The model's file loaded on threads as the application loads it (`city::models::file`, `native::threads`)
-isard-layers = { path = "../../../../crates/domain/layers", features = ["model-files"] }
+# The model's file loaded on threads as the application loads it (`city::models::file`, `native::threads`), with its
+# animations
+isard-graphic-engine = { path = "../../../../crates/technique/graphic-engine", features = ["animation", "draco"] }
 isard-system = { path = "../../../../crates/systems/system", features = ["native"] }
 
 [lints]

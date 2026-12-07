@@ -17,7 +17,7 @@ use tiles3d::decode::Mesh;
 #[cfg(target_arch = "wasm32")]
 mod web;
 #[cfg(target_arch = "wasm32")]
-pub use web::{bitmap_image, upload_decoded, upload_model};
+pub use web::{bitmap_image, bytes_of, copy_into, transcoded_image, upload_decoded};
 
 /// A tile's content in the GPU's memory (`isard_engine::tiles3d::TileContent`)
 pub type GpuMesh = isard_engine::tiles3d::TileContent;

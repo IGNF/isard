@@ -489,14 +489,17 @@ fn open(engine: &mut Engine, options: &Options, wake: &Wake) -> Result<Map, Stri
     Ok(map)
 }
 
-/// The threads loading the model layers' files (`isard_layers::city::models::file`) through `http`
+/// The threads loading the model layers' files (`isard_layers::city::models::file`) through `http`, or from the disk
+/// for a `--model` path
 fn model_threads(http: Network, wake: &Wake) -> Result<isard_system::native::threads::Threads<()>, String> {
+    let files = ModelFetch(http);
+
     isard_system::native::threads::Threads::new(
         2,
         "isard models",
         |_| Ok(()),
         move |input, ()| {
-            isard_system::native::block_on(isard_layers::city::models::file::download_and_decode(&http, input))
+            isard_system::native::block_on(isard_layers::city::models::file::download_and_decode(&files, input))
         },
         wake,
     )
@@ -512,6 +515,30 @@ fn model_url(given: String) -> Result<String, String> {
     let path = std::path::absolute(&given).map_err(|e| format!("--model {given}: {e}"))?;
 
     Ok(format!("file://{}", path.display()))
+}
+
+/// The model files' `Fetch`: a `file://` URL (a `--model` path) read from the disk by the application, the crates
+/// opening no files; any other URL through the network
+struct ModelFetch(Network);
+
+impl isard_system::Fetch for ModelFetch {
+    type Body = Vec<u8>;
+
+    fn fetch(
+        &self,
+        request: &isard_system::Request,
+    ) -> impl Future<Output = Result<Option<Vec<u8>>, isard_system::FetchError>> {
+        let answer = match request.url.strip_prefix("file://") {
+            Some(path) => match std::fs::read(path) {
+                Ok(bytes) => Ok(Some(bytes)),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+                Err(error) => Err(isard_system::FetchError::Network(format!("{path}: {error}"))),
+            },
+            None => self.0.get_blocking(request),
+        };
+
+        std::future::ready(answer)
+    }
 }
 
 /// The map drawn headless once loaded, its frame written to `path` as a PNG (`--screenshot`)

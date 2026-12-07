@@ -23,11 +23,6 @@ isard-map = { path = "../map" }
 # The tiles downloaded through the `Fetch` port, wherever it runs
 isard-system = { path = "../../systems/system" }
 
-[features]
-# A model's file decoded here (`city::models::file`): its Draco geometry and its animations read, as natively and in
-# the native application's threads
-model-files = ["isard-graphic-engine/animation", "isard-graphic-engine/draco"]
-
 [lints]
 workspace = true
 

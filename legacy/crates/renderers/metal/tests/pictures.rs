@@ -1308,7 +1308,7 @@ fn models() {
             .flat_map(|p| p.positions.as_chunks::<3>().0.iter().copied()),
     );
     let rig = mesh.rig.take();
-    let scene_mesh = UploadedMesh::of_primitives(gpu, (mesh.anchor, &mesh.primitives), images, 0);
+    let scene_mesh = UploadedMesh::of_primitives(gpu, (mesh.anchor, &mesh.primitives), images, mesh.listed_features);
     let mut models = HeldModels::new(gpu, ModelLayer::new(Instance::parse(&model_instances()), false));
 
     models.set_mesh(gpu, scene_mesh, rig, reach);
