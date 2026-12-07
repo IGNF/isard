@@ -246,15 +246,10 @@ pub struct Animation {
     /// Seconds of the clip a second (0 holds it)
     pub speed: f64,
     /// At the map's time (`ModelLayer::place_at`), played and stopped with its clock, rather than the frames' time
-    /// from the moment it was set
     pub clock: bool,
-}
-
-/// How far into its clip an animation on the frames' time is: seconds, and the frame's time (ms) they were counted at
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-struct Played {
-    seconds: f64,
-    at: Option<f64>,
+    /// On the frames' time, when it started (ms, the frames' clock): the page keeps it, so that a layer made again (the
+    /// GPU lost and given back) plays on where it was
+    pub since: f64,
 }
 
 /// An instance moving along a path: its index, its path, and its own heading added to the path's bearing (a model
@@ -284,8 +279,8 @@ pub struct ModelLayer {
     pub highlight: Option<Highlight>,
     /// None: the model at rest
     animation: Option<Animation>,
-    /// How far into its clip the animation on the frames' time is
-    played: Played,
+    /// The frame's time (ms) a clip on the frames' time was last stepped to (`advance`)
+    now: f64,
     /// The map's time (ms) last given (`place_at`): where a clip following the clock is
     time: f64,
 }
@@ -341,10 +336,9 @@ impl ModelLayer {
         self.place_at(self.time);
     }
 
-    /// The clip played, from its start; none: the model at rest
+    /// The clip played; none: the model at rest
     pub fn set_animation(&mut self, animation: Option<Animation>) {
         self.animation = animation;
-        self.played = Played::default();
     }
 
     /// The clip played
@@ -353,33 +347,26 @@ impl ModelLayer {
         self.animation.as_ref()
     }
 
-    /// A clip on the frames' time stepped to the frame's time `now` (ms) by the time since the last frame (none for
-    /// the first); whether it plays on, and so asks for another frame
+    /// A clip on the frames' time stepped to the frame's time `now` (ms); whether it plays on, and so asks for another
+    /// frame
     pub fn advance(&mut self, now: f64) -> bool {
-        let Some(animation) = self.animation.as_ref().filter(|a| !a.clock && a.speed != 0.0) else {
-            return false;
-        };
+        self.now = now;
 
-        if let Some(at) = self.played.at {
-            self.played.seconds += (now - at) / 1000.0 * animation.speed;
-        }
-        self.played.at = Some(now);
-
-        true
+        self.animation.as_ref().is_some_and(|a| !a.clock && a.speed != 0.0)
     }
 
     /// The clip to pose the model at and how far into it (seconds): the map's time for a clip following the clock,
-    /// else the frames'; none at rest
+    /// else the frames' since it started; none at rest
     #[must_use]
     pub fn pose(&self) -> Option<(&str, f64)> {
         self.animation.as_ref().map(|a| {
-            let seconds = if a.clock {
-                self.time / 1000.0 * a.speed
+            let ms = if a.clock {
+                self.time
             } else {
-                self.played.seconds
+                (self.now - a.since).max(0.0)
             };
 
-            (a.clip.as_str(), seconds)
+            (a.clip.as_str(), ms / 1000.0 * a.speed)
         })
     }
 
@@ -609,22 +596,34 @@ mod tests {
     }
 
     #[test]
-    fn a_clip_on_the_frames_time_runs_from_its_first_frame_at_its_speed() {
+    fn a_clip_on_the_frames_time_runs_from_when_it_started_at_its_speed() {
         let mut layer = ModelLayer::default();
 
         layer.set_animation(Some(Animation {
             clip: "walk".to_owned(),
             speed: 2.0,
             clock: false,
+            since: 1000.0,
         }));
         assert!(layer.advance(1000.0));
         assert_eq!(layer.pose(), Some(("walk", 0.0)));
         assert!(layer.advance(1500.0));
         assert_eq!(layer.pose(), Some(("walk", 1.0)));
-        // Set again: from its start
-        layer.set_animation(layer.animation().cloned());
-        assert!(layer.advance(4000.0));
-        assert_eq!(layer.pose(), Some(("walk", 0.0)));
+    }
+
+    #[test]
+    fn a_clip_given_to_a_layer_made_again_plays_on_where_it_was() {
+        let clip = Animation {
+            clip: "walk".to_owned(),
+            speed: 1.0,
+            clock: false,
+            since: 1000.0,
+        };
+        let mut again = ModelLayer::default();
+
+        again.set_animation(Some(clip));
+        again.advance(4000.0);
+        assert_eq!(again.pose(), Some(("walk", 3.0)));
     }
 
     #[test]
@@ -635,6 +634,7 @@ mod tests {
             clip: String::new(),
             speed: 0.5,
             clock: true,
+            since: 0.0,
         }));
         assert!(layer.place_at(10_000.0));
         assert!(!layer.place_at(10_000.0));
@@ -652,6 +652,7 @@ mod tests {
             clip: String::new(),
             speed: 0.0,
             clock: false,
+            since: 0.0,
         }));
         assert!(!layer.advance(0.0));
         assert_eq!(layer.pose(), Some(("", 0.0)));

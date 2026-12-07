@@ -487,7 +487,7 @@ const mapLayerFile = (api: Api, layer: MapLayer, imports: Record<string, string>
     return relativePath.startsWith('.') ? relativePath : `./${relativePath}`;
   };
   const converters = [
-    ...new Set([...layer.settings.map((s) => s.convert), ...layer.queries.map((q) => q.convert)]),
+    ...new Set([layer.prepare, ...layer.settings.map((s) => s.convert), ...layer.queries.map((q) => q.convert)]),
   ].filter((c): c is string => c !== undefined && c !== 'sendDrape');
   const typesUsed = [
     ...(layer.options.fields ?? []).map((f) => fieldType(api, f)),
@@ -497,7 +497,7 @@ const mapLayerFile = (api: Api, layer: MapLayer, imports: Record<string, string>
   const declaredTypes = api.items
     .filter((item) => item.kind === 'struct' && item.api.interface && new RegExp(`\\b${item.name}\\b`).test(typesUsed))
     .map((item) => item.name);
-  const creation = layer.creation.map((f) => camel(f.name));
+  const creation = layer.creation;
   const params = [...layer.deps.map((d) => `${camel(d.name)}: ${d.type}`), `options: ${layer.options.name}`];
 
   return joined([
@@ -521,24 +521,25 @@ const mapLayerFile = (api: Api, layer: MapLayer, imports: Record<string, string>
     '',
     tsDoc(layer.doc),
     `export class ${layer.name} extends Layer {`,
-    '  /** The options of its creation */',
-    `  private readonly creation: { ${creation.map((c) => `${c}: ${layer.options.name}['${c}']`).join('; ')} };`,
+    ...(layer.prepare
+      ? [
+          `  /** What its creation takes, made once from its options (\`${layer.prepare}\`), let go once it is removed */`,
+          `  private readonly creation: ReturnType<typeof ${layer.prepare}>;`,
+        ]
+      : [
+          '  /** The options of its creation */',
+          `  private readonly creation: { ${creation.map((c) => `${c}: ${layer.options.name}['${c}']`).join('; ')} };`,
+        ]),
     ...layer.settings.flatMap((s) => [tsDoc(s.doc, '  '), `  private ${s.name}: ${s.type};`]),
     '',
     `  /** @internal Made and placed by \`map.${layer.method}\` */`,
     `  constructor(${params.join(', ')}) {`,
     '    super(map);',
-    `    this.creation = { ${creation.map((c) => `${c}: options.${c}`).join(', ')} };`,
+    layer.prepare
+      ? `    this.creation = ${layer.prepare}(options);`
+      : `    this.creation = { ${creation.map((c) => `${c}: options.${c}`).join(', ')} };`,
     ...layer.settings.map((s) => `    this.${s.name} = options.${s.name}${s.default ? ` ?? ${s.default}` : ''};`),
-    ...(layer.time
-      ? [
-          '    this.whenRemoved.push(',
-          `      this.map.clock.watch((time) => {`,
-          `        if (this.id >= 0) this.map.engine.${layer.time}(this.id, time);`,
-          '      }),',
-          '    );',
-        ]
-      : []),
+    ...(layer.prepare ? ['    this.whenRemoved.push(this.creation.release);'] : []),
     '  }',
     '',
     ...layer.settings.flatMap(settingMembers),
@@ -549,12 +550,11 @@ const mapLayerFile = (api: Api, layer: MapLayer, imports: Record<string, string>
       '  }',
       '',
     ]),
-    "  /** @internal Added to the engine with the options of its creation, then its settings and the map's time */",
+    '  /** @internal Added to the engine with the values of its creation, then its settings */',
     '  protected create(engine: Engine): number {',
     `    const id = engine.${layer.add.name}(${creation.map((c) => `this.creation.${c}`).join(', ')});`,
     '',
     ...layer.settings.map((s) => `    ${sent(s, 'engine', 'id', `this.${s.name}`)};`),
-    ...(layer.time ? [`    engine.${layer.time}(id, this.map.clock.time);`] : []),
     '',
     '    return id;',
     '  }',

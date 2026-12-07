@@ -332,7 +332,7 @@ describe('models', () => {
     expect(created(engine)).toEqual(['addLines', 'addModels']);
     expect([below.id, models.id].every((id) => id >= 0)).toBe(true);
 
-    expect(engine.last('addModels')).toEqual(['turbine.glb', undefined, 'sea']);
+    expect(engine.last('addModels')).toEqual(['turbine.glb', 'sea']);
     expect(engine.last('setModelInstances')).toEqual([
       models.id,
       Float64Array.of(3, 44, 0, 0, 0, 0, 1, 3.1, 44.1, 20, 0, 0, 0, 2),
@@ -343,15 +343,43 @@ describe('models', () => {
     expect(reported).toEqual([]);
   });
 
-  test("a model's bytes go to the engine as they are, again to a new engine", async () => {
-    const map = await create();
-    const data = new Uint8Array([1, 2, 3]);
+  test("a model's bytes go by a blob URL, revoked once removed; a model needs a url or data", async () => {
+    const revoked: string[] = [];
+    const revoke = URL.revokeObjectURL;
 
-    map.addModels({ data, instances: [] });
-    expect(engineOf(map).last('addModels')).toEqual([undefined, data, undefined]);
+    URL.revokeObjectURL = (url: string) => revoked.push(url);
+    try {
+      const map = await create();
+      const models = map.addModels({ data: new Uint8Array([1, 2, 3]), instances: [] });
+      const [url] = engineOf(map).last('addModels') ?? [];
+
+      expect(String(url)).toStartWith('blob:');
+      // Kept for a device loss
+      await loseDevice(map);
+      await restoreDevice();
+      expect(engineOf(map).last('addModels')?.[0]).toBe(url);
+      expect(revoked).toEqual([]);
+      models.remove();
+      expect(revoked).toEqual([String(url)]);
+      // Refused before anything is made or kept
+      const made = created(engineOf(map)).length;
+
+      expect(() => map.addModels({ instances: [] })).toThrow('a model needs a url or data');
+      expect(created(engineOf(map)).length).toBe(made);
+    } finally {
+      URL.revokeObjectURL = revoke;
+    }
+  });
+
+  test("a clip on the frames' time plays on in a new engine, from when it started", async () => {
+    const map = await create();
+
+    map.addModels({ url: 'a.glb', instances: [{ lonLat: [0, 0] }], animation: { clip: 'Walk' } });
+    const [, , , , since] = engineOf(map).last('setModelAnimation') ?? [];
+
     await loseDevice(map);
     await restoreDevice();
-    expect(engineOf(map).last('addModels')?.[1]).toBe(data);
+    expect(engineOf(map).last('setModelAnimation')?.[4]).toBe(since);
   });
 
   test('a model and a device loss: created again in the new engine', async () => {

@@ -343,6 +343,8 @@ export class GeoMap extends GeoMapApi {
       (now) => this.frames.flush(now),
       (now) => this.frames.due(now),
     );
+    // The model layers placed at the map's time, all in one call, before the listeners (`follow`) read them
+    this.clock.watch((time) => this.#engine.setMapTime(time));
     this.clock.watch(() => this.timeChanged());
 
     const start = this.earth ? EARTH_START : BODY_START;
@@ -583,6 +585,7 @@ export class GeoMap extends GeoMapApi {
     if (this.gpuTiming) engine.setGpuTiming(true);
     this.setCamera(camera);
     this.atlases.attach(this.#engine);
+    engine.setMapTime(this.clock.time);
     this.reattach();
     this.applySwipe();
     // A street-level eye stays one in the new engine

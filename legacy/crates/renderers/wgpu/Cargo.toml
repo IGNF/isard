@@ -56,7 +56,6 @@ web-sys = { version = "0.3.106", features = [
   "Blob",
   "BlobPropertyBag",
   "ColorSpaceConversion",
-  "Document",
   "Headers",
   "HtmlCanvasElement",
   "HtmlVideoElement",
@@ -68,7 +67,6 @@ web-sys = { version = "0.3.106", features = [
   "RequestCache",
   "RequestInit",
   "Response",
-  "Url",
   "Window",
   "console",
 ] }

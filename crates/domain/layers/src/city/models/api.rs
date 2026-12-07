@@ -11,7 +11,7 @@
     options = "ModelOptions",
     deps = "map: GeoMap",
     engine_add = "addModels",
-    time = "setModelTime",
+    creation = "modelFile",
     file = "city/models.api.ts",
     converters = "./model-numbers.ts"
 )]

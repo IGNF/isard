@@ -1,6 +1,7 @@
-/** The numbers a model layer's engine calls take (`city/models.api.ts`, generated from the Rust declarations): its
- * instances packed and their paths, its glow, its highlight, its clip; an instance's position read back */
+/** What a model layer's engine calls take (`city/models.api.ts`, generated from the Rust declarations): its file's URL,
+ * its instances packed and their paths, its glow, its highlight, its clip; an instance's position read back */
 
+import type { ModelOptions } from './models.api.ts';
 import type { ModelAnimation, ModelGlow, ModelHighlight, ModelInstance, ModelPosition } from '../types.api.ts';
 import { parseColor } from '../util/color.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
@@ -38,6 +39,22 @@ export const modelNumbers = (instances: readonly ModelInstance[]) => ({
   ...pathNumbers(instances),
 });
 
+/** @internal A model layer's file as the engine takes it, made once when the layer is made: its URL against the page
+ * (the decoding workers fetch it, and a relative URL would be theirs), or a `blob:` URL of the page's bytes, let go by
+ * `release` once the layer is removed; its altitudes' reference */
+export const modelFile = ({ url, data, altitudeReference }: ModelOptions) => {
+  if (data) {
+    const blob = URL.createObjectURL(new Blob([data], { type: 'model/gltf-binary' }));
+
+    return { url: blob, altitudeReference, release: () => URL.revokeObjectURL(blob) };
+  }
+  if (!url) throw new Error('isard: a model needs a url or data');
+
+  const base = typeof document === 'undefined' ? undefined : document.baseURI;
+
+  return { url: base ? new URL(url, base).href : url, altitudeReference, release: () => undefined };
+};
+
 /** The instances to engine `engine`'s layer `id`, their paths placed at the map's time it has; numbers already packed
  * (seven each) sent as they are */
 export const sendInstances = (engine: Engine, id: number, instances: readonly ModelInstance[] | Float64Array): void => {
@@ -69,13 +86,21 @@ export const sendHighlight = (engine: Engine, id: number, highlight: ModelHighli
   engine.setModelHighlight(id, highlight ? highlight.feature : Number.NaN, r, g, b);
 };
 
-/** The clip to engine `engine`'s layer `id`: by its name ('' its first), its speed, the time it follows; none at rest */
+/** When each clip on the frames' time started (`performance.now()`): sent again to a new engine, it plays on */
+const started = new WeakMap<ModelAnimation, number>();
+
+/** The clip to engine `engine`'s layer `id`: by its name ('' its first), its speed, the time it follows, when it
+ * started (the first time it is sent); none at rest */
 export const sendAnimation = (engine: Engine, id: number, animation: ModelAnimation | undefined): void => {
+  const since = animation ? (started.get(animation) ?? performance.now()) : 0;
+
+  if (animation) started.set(animation, since);
   engine.setModelAnimation(
     id,
     animation ? (animation.clip ?? '') : undefined,
     animation?.speed ?? 1,
     animation?.clock ?? false,
+    since,
   );
 };
 

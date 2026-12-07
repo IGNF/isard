@@ -73,15 +73,11 @@
       ]
     },
     "addModels": {
-      "doc": "A layer of a glTF binary model (`.glb`), at its `url` (against the page) or of the page's bytes `data` (an\n`ArrayBuffer` or a view of one), its instances to come (`setModelInstances`); `altitude_reference` `\"sea\"`: their\naltitudes above the ellipsoid, else above the relief. A model that fails to load or decode leaves the layer\nempty\n\n# Errors\n\nThrows (to JavaScript) without a URL nor bytes",
+      "doc": "A layer of a glTF binary model (`.glb`) at `url` (resolved against the page, or a `blob:` URL of the page's\nbytes), its instances to come (`setModelInstances`), placed at the map's time (`setMapTime`);\n`altitude_reference` `\"sea\"`: their altitudes above the ellipsoid, else above the relief. A model that fails to\nload or decode leaves the layer empty",
       "params": [
         {
           "name": "url",
-          "type": "Option<String>"
-        },
-        {
-          "name": "data",
-          "type": "&JsValue"
+          "type": "String"
         },
         {
           "name": "altitude_reference",
@@ -1487,13 +1483,13 @@
       "api": {
         "class": true,
         "converters": "./model-numbers.ts",
+        "creation": "modelFile",
         "deps": "map: GeoMap",
         "engine_add": "addModels",
         "file": "city/models.api.ts",
         "map_layer": true,
         "method": "addModels",
-        "options": "ModelOptions",
-        "time": "setModelTime"
+        "options": "ModelOptions"
       },
       "deps": [
         {

@@ -13,9 +13,10 @@
  *   the host `companions` names, written by hand in TypeScript
  * - map layer: a class with `map_layer` (the models), a layer the map adds (`method`) that is not a feature layer: its
  *   file (`file`), what its constructor takes first (`deps`), its options, the engine call adding it from its options
- *   marked `option` (`engine_add`), the engine call given the map's time at each change (`time`), its settings (as a
- *   layer's: `relink` sends one again once the layers of a new engine are all there), its queries (a method
- *   `query = "<engine call>"` whose answer the function `convert` reads) and the module of its converters
+ *   marked `option` (`engine_add`) or from what the converter `creation` makes of them once (a model's `blob:` URL,
+ *   let go by its `release` once the layer is removed), its settings (as a layer's: `relink` sends one again once the
+ *   layers of a new engine are all there), its queries (a method `query = "<engine call>"` whose answer the function
+ *   `convert` reads) and the module of its converters
  * - setting: a field of a struct with `settings` (the camera's limits, the background): a setter, a getter where the
  *   map keeps the value as given, the engine's call, the option the bindings take again
  * - map method: a method of a class with `map_methods` (the camera's, the time's): one engine call (`engine`), or one
@@ -122,12 +123,13 @@ export interface MapLayer {
   converters: string;
   deps: Dependency[];
   options: Declared;
-  /** The map's method adding it, the engine call doing so from its creation's options (`option`), in its order */
+  /** The map's method adding it, the engine call doing so from the values of its creation, in its order */
   method: string;
   add: Call & { name: string };
-  creation: Field[];
-  /** The engine call given the map's time at each change, if any */
-  time: string | undefined;
+  /** The values of its creation (camel case): its options marked `option`, or the fields of what `creation` makes */
+  creation: string[];
+  /** The converter making the values of its creation once from its options, with their `release`, if any */
+  prepare: string | undefined;
   settings: (LayerSetting & { relink: boolean })[];
   queries: LayerQuery[];
 }
@@ -326,13 +328,12 @@ const mapLayers = (api: Api): MapLayer[] =>
     .map((declared) => {
       const options = structOf(api, String(declared.api.options));
       const add = call(api, declared, 'engine_add');
+      const prepare = text(declared.api.creation);
       const creation = add.params.map((p) => {
-        const field = options.fields?.find((f) => f.name === p.name && f.api.option);
-
-        if (!field)
+        if (!prepare && !options.fields?.some((f) => f.name === p.name && f.api.option))
           throw new Error(`api: ${declared.name}'s ${add.name} takes ${p.name}, not an option of its creation`);
 
-        return field;
+        return camel(p.name);
       });
       const methods = declared.methods ?? [];
 
@@ -346,7 +347,7 @@ const mapLayers = (api: Api): MapLayer[] =>
         method: String(declared.api.method),
         add,
         creation,
-        time: text(declared.api.time),
+        prepare,
         settings: methods
           .filter((m) => m.api.setting)
           .map((m) => ({ ...layerSetting(api, declared.name, m), relink: m.api.relink === true })),
