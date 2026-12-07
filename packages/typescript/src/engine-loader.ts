@@ -80,6 +80,7 @@ export type AssetFile =
   | 'isard_coordinate_grids_bg.wasm'
   | 'isard_services_bg.wasm'
   | 'decoder.worker.js'
+  | 'decoder.page.js'
   | 'basemap.worker.js';
 
 /** The folder the assets are served from for the whole page, as `isard/vite` sets it; undefined: next to the module */
@@ -133,6 +134,8 @@ export const assetUrl = (
       return new URL('./isard_services_bg.wasm', import.meta.url);
     case 'decoder.worker.js':
       return new URL('./decoder.worker.js', import.meta.url);
+    case 'decoder.page.js':
+      return new URL('./decoder.page.js', import.meta.url);
     default:
       return new URL('./basemap.worker.js', import.meta.url);
   }
@@ -318,7 +321,7 @@ export const startPageDecoder = (
   options: Pick<GeoMapOptions, 'pointsWasmUrl' | 'tiles3dWasmUrl' | 'assetsUrl'>,
   engine: Engine,
 ): PageDecoder =>
-  new PageDecoder({
+  new PageDecoder(String(assetUrl('decoder.page.js', undefined, options.assetsUrl)), {
     tiles3d: tiles3dUrl(options),
     decoders: {
       draco: decoderModuleUrl('isard_draco_bg.wasm', options),

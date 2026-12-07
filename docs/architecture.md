@@ -89,7 +89,7 @@ One port is injected: the 3D Tiles and point cloud loader the page hands the eng
 (`render/layers/tiles3d/bindings.rs`). The engine knows it as a `TileLoaderLike` (`legacy/crates/tiles3d/src/module.rs`:
 `load(…) → Promise`, `abort(id)`, `loadPoints`…); the SDK's implementation is a pool of decoding workers
 (`src/decoding/loader.ts`); without one, the engine decodes the tiles on the main thread, and the page runs the
-workers' own jobs for the model layers' files (`src/decoding/page-decoder.ts`, loaded with the first model). Natively there is no
+workers' own jobs for the model layers' files (`src/decoding/page-decoder.ts`, which loads `decoder.page.js`, a file beside the workers, with the first model). Natively there is no
 loader: the engine fetches the tiles through its host's network and decodes them itself. Its other needs of its host
 are behind ports of the same kind ([the engine's host](#the-engine-s-host)).
 

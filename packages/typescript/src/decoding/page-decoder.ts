@@ -7,6 +7,9 @@
 import type { DecodedTile } from '../wasm/isard_tiles3d.js';
 import type { WorkerReply, WorkerRequest } from './protocol.ts';
 
+/** The decoding jobs' module, as `decoder.page.js` bundles it */
+type Jobs = typeof import('./decoder.ts');
+
 /** The modules' URLs and the GPU's texture formats the jobs need (a worker's `init` message) */
 export type DecoderInit = Omit<Extract<WorkerRequest, { type: 'init' }>, 'type'>;
 
@@ -21,9 +24,13 @@ let nextJob = 0;
 export class PageDecoder {
   /** A request's job, by the request's number */
   private readonly jobOf = new Map<number, number>();
-  private jobs: Promise<typeof import('./decoder.ts')> | undefined;
+  private jobs: Promise<Jobs> | undefined;
 
-  constructor(private readonly init: DecoderInit) {}
+  /** `module`: the URL of the jobs' bundle (`decoder.page.js`, next to the workers) */
+  constructor(
+    private readonly module: string,
+    private readonly init: DecoderInit,
+  ) {}
 
   /** Fetches and decodes a 3D Tiles content or a glTF at `url` (`TileLoader.load`'s arguments) */
   load(
@@ -76,8 +83,8 @@ export class PageDecoder {
   }
 
   /** The jobs' module, loaded and given its modules' URLs once; an import that failed is tried again by the next job */
-  private run(): Promise<typeof import('./decoder.ts')> {
-    this.jobs ??= import('./decoder.ts').then(
+  private run(): Promise<Jobs> {
+    this.jobs ??= import(/* @vite-ignore */ this.module).then(
       (jobs) => {
         jobs.handleMessage({ type: 'init', ...this.init }, () => undefined);
 

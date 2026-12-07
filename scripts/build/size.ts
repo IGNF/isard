@@ -397,6 +397,11 @@ export const BUDGETS = {
   // 39.4  the vector tiles read by the module's MVT reader: the TypeScript reader gone, the columns shown to the jobs,
   //       the module made again after a trap (37.3 KB measured)                                               +0.1
   'basemap.worker.js': 39.2,
+  /** The decoding jobs as a file for a page without decoding workers (`workers: false`), loaded by URL when its first
+   * job is asked for; the same code as `decoder.worker.js`, plus the module that hands the jobs to the page */
+  // 8.1  set when the page's decoding jobs became a file of their own, out of the viewer's and the demo's bundles
+  //      (7.7 KB measured)
+  'decoder.page.js': 8.1,
 } as const;
 
 const root = join(import.meta.dir, '../..');
@@ -441,7 +446,7 @@ const printFolders = (modules: string[]) => {
 /** Prints the sizes against their budgets; false if one is over */
 export const checkSizes = (): boolean => {
   const modules = [...new Bun.Glob('**/*.js').scanSync(dist)]
-    .filter((file) => !file.endsWith('.worker.js') && !file.startsWith('wasm/'))
+    .filter((file) => !file.endsWith('.worker.js') && file !== 'decoder.page.js' && !file.startsWith('wasm/'))
     .sort();
   const groups: Record<keyof typeof BUDGETS, string[]> = {
     'isard_webgpu_bg.wasm': ['isard_webgpu_bg.wasm'],
@@ -473,6 +478,7 @@ export const checkSizes = (): boolean => {
     ],
     'decoder.worker.js': ['decoder.worker.js'],
     'basemap.worker.js': ['basemap.worker.js'],
+    'decoder.page.js': ['decoder.page.js'],
   };
 
   console.log('size (gzipped, against its budget: how much of it is used)');

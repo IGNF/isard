@@ -294,6 +294,16 @@ mock.module('../../src/wasm/isard_potree.js', () => ({
   default: (input?: unknown) => potreeWasm.init(input),
   decodePotree: (...args: Parameters<typeof potreeWasm.decodePotree>) => potreeWasm.decodePotree(...args),
 }));
+// The decoding jobs a page without workers loads by URL (`decoder.page.js`, a file the build makes beside the module):
+// here, their source
+Bun.plugin({
+  name: 'decoder.page.js',
+  setup: (build) => {
+    build.onResolve({ filter: /\/decoder\.page\.js$/ }, () => ({
+      path: new URL('../../src/workers/decoder.page.ts', import.meta.url).pathname,
+    }));
+  },
+});
 mock.module('../../src/wasm/isard_points.js', () => ({
   default: (input?: unknown) => pointsWasm.init(input),
   decodeCopc: (...args: Parameters<typeof pointsWasm.decodeCopc>) => pointsWasm.decodeCopc(...args),
