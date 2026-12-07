@@ -88,7 +88,8 @@ and `legacy/crates/core` for the vector tiles module), typed in the generated de
 One port is injected: the 3D Tiles and point cloud loader the page hands the engine, `setTileLoader`
 (`render/layers/tiles3d/bindings.rs`). The engine knows it as a `TileLoaderLike` (`legacy/crates/tiles3d/src/module.rs`:
 `load(…) → Promise`, `abort(id)`, `loadPoints`…); the SDK's implementation is a pool of decoding workers
-(`src/decoding/loader.ts`); without one, the engine decodes the tiles on the main thread. Natively there is no
+(`src/decoding/loader.ts`); without one, the engine decodes the tiles on the main thread, and the page runs the
+workers' own jobs for the model layers' files (`src/decoding/page-decoder.ts`, loaded with the first model). Natively there is no
 loader: the engine fetches the tiles through its host's network and decodes them itself. Its other needs of its host
 are behind ports of the same kind ([the engine's host](#the-engine-s-host)).
 

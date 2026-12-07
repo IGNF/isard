@@ -282,9 +282,14 @@ held together by the legacy engine (`isard_engine::models`) with the relief unde
 slices 8 and 15; checked against `tests/fixtures/model-instances.json`, recorded on the former TypeScript and Rust.
 Its file (7 December 2026, step 4, N19) is loaded through the `Tasks` port: `layers::city::models::file::ModelFiles`
 starts one task per layer (its input the file's URL) and cancels it with the layer; natively threads run
-`file::download_and_decode` (the file through `Fetch`, decoded by `formats::gltf`, packed in one buffer of words that
-the engine reads back), on the web the page's decoding workers decode it as a 3D tile and hand it back through the
-page's own call (`modelArrived`) until their decoding leaves TypeScript (slices 20 and 27).
+`file::download_and_decode` (the file through `Fetch`, decoded by `formats::gltf::Mesh::from_glb`, handed over in one
+buffer of words, `Mesh::to_words`, that the engine reads back), on the web the page's decoding workers (or the page
+itself, `workers: false`) decode it as a 3D tile and hand it back through the page's own call (`modelArrived`) until
+their decoding leaves TypeScript (slices 20 and 27). What stays in the legacy engine for it, `Map::model_files`, the
+exports `setModelTasks`, `modelArrived` and `modelFailed` and the page's host `PageModelTasks`, leaves it with slice 8
+(the engine and the map), as `DrawnModel` does. The page's side, `ModelTaskHost`, stays a TypeScript section of the
+wasm-bindgen import until then: wasm-facade generates the facade of exported classes, not of an interface the page
+implements.
 
 Step 7.4: a vector tile layer's tasks are the domain's (`isard_layers::vector_tiles::layer::VectorTileTasks`: the
 `Tasks` host, the style's version broadcast, the tiles asked under each version, those to restyle, the dispatch of a
