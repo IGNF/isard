@@ -121,7 +121,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 - A model layer's animation is stepped by the engine (`isard_layers::city::models::ModelLayer::advance`, from the
   frame's time, or the map's for `clock: true`) rather than by a loop of the page's animation frames; the layer asks
-  for another frame while its clip plays.
+  for another frame while its clip plays. A clip carries on from where it was when the same animation object is given
+  again (a new object starts it over), and after a GPU loss.
 
 - `ModelLayer` and `map.addModels` are declared in Rust (`isard_layers::city::models::api`) and generated
   (`city/models.api.ts`; the numbers the engine takes in `city/model-numbers.ts`); `city/models.ts` is gone. The
