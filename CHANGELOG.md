@@ -88,9 +88,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `isard_layers::city::models::file`), one task per layer, cancelled when the layer is removed: natively on threads the
   application gives (`Engine::set_model_tasks`), which download it through the `Fetch` port and decode it there
   (Draco and the animations included, its images then by the application's decoder), no longer on the window's
-  thread; in a browser on the page's decoding workers as before (`setModelTasks`, `modelArrived`, `modelFailed`).
-  Without decoding workers (`workers: false`) a model layer stays empty and says why, where it was decoded on the
-  page's thread.
+  thread; in a browser on the page's decoding workers as before (`setModelTasks`, `modelArrived`, `modelFailed`), or, with
+  `workers: false`, in the page by the same decoding job (`decoding/decoder.ts`, which the worker now only wraps).
 
 - The native application draws model layers (`--model URL|PATH`, again for more; through wgpu): a glTF binary standing
   at the view's center on the relief, its file loaded by the same model tasks as the SDK's, on threads; isard's native

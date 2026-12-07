@@ -1,7 +1,7 @@
 /** The map's engine: loaded once per page, refused without WebGPU, lost and made again, the sun it is given, destroyed */
 import { describe, expect, mock, test } from 'bun:test';
 import type { Feature } from '../../src/data/features.ts';
-import { type FakeEngine, FakeResizeObserver, wasm } from '../shared/fakes.ts';
+import { type FakeEngine, FakeResizeObserver, tiles3dWasm, wasm } from '../shared/fakes.ts';
 import { mapHarness } from '../shared/map-harness.ts';
 
 const { frames, downloads, fetchMock, gpu, create, loseDevice, restoreDevice } = await mapHarness();
@@ -60,11 +60,28 @@ describe('loading the engine', () => {
     }
   });
 
+  test("without workers a model layer gets its file decoded in the page, with the workers' job", async () => {
+    const { engine } = await create({ workers: false });
+    const host = engine.last('setModelTasks')?.[0] as {
+      start: (layer: number, request: number, url: string) => void;
+    };
+
+    tiles3dWasm.decodeTile.mockImplementationOnce(() => ({ anchor: [1, 2, 3], primitives: [] }));
+    host.start(7, 41, 'https://example.org/model.glb');
+    for (let i = 0; i < 100 && !engine.last('modelArrived'); i += 1) await new Promise((r) => setTimeout(r, 0));
+    expect(engine.last('modelArrived')).toEqual([7, { anchor: [1, 2, 3], primitives: [] }]);
+    expect(engine.args('modelFailed')).toEqual([]);
+  });
+
   test('decoding workers: a tile loader and the model tasks given to the engine, unless turned off', async () => {
     const off = await create({ workers: false });
 
     expect(off.engine.args('setTileLoader')).toEqual([]);
-    expect(off.engine.args('setModelTasks')).toEqual([]);
+    // The model layers' files decoded in the page instead
+    expect(off.engine.last('setModelTasks')?.[0]).toMatchObject({
+      start: expect.any(Function),
+      cancel: expect.any(Function),
+    });
 
     // The engine's 3D Tiles decoded in the workers
     const on = await create({ workers: 2 });

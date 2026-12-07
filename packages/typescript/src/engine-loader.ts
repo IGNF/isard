@@ -4,6 +4,7 @@
  */
 
 import { TileLoader } from './decoding/loader.ts';
+import { PageDecoder } from './decoding/page-decoder.ts';
 import { qualitySettings, startLevel } from './map/quality.ts';
 import { defaultWorkerCount } from './map/workerpool.ts';
 import type { GeoMapOptions } from './types.ts';
@@ -311,6 +312,23 @@ export const startTileLoader = (
     potreeUrl(options),
   );
 };
+
+/** The decoding jobs run in the page, for the map that has no decoding workers (`startTileLoader` gave none) */
+export const startPageDecoder = (
+  options: Pick<GeoMapOptions, 'pointsWasmUrl' | 'tiles3dWasmUrl' | 'assetsUrl'>,
+  engine: Engine,
+): PageDecoder =>
+  new PageDecoder({
+    tiles3d: tiles3dUrl(options),
+    decoders: {
+      draco: decoderModuleUrl('isard_draco_bg.wasm', options),
+      ktx2: decoderModuleUrl('isard_ktx2_bg.wasm', options),
+    },
+    formats: engine.textureFormats(),
+    points: pointsUrl(options),
+    sog: decoderModuleUrl('isard_sog_bg.wasm', options),
+    potree: potreeUrl(options),
+  });
 
 /** The engine of a map that has none, destroyed or while its device is lost: every method a no-op returning
  * undefined, but the camera (the last one set: the next engine takes it) and the bounds, which late callers read */
