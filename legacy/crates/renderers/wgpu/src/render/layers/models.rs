@@ -139,6 +139,10 @@ impl Engine {
     /// `altitude_reference` `"sea"`: their altitudes above the ellipsoid, else above the relief. A model that fails to
     /// load or decode, or a format not known, leaves the layer empty
     #[wasm_bindgen(js_name = addModels)]
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "a wasm-bindgen export: its optional format is handed over as a string"
+    )]
     pub fn add_models(&mut self, url: String, altitude_reference: Option<String>, format: Option<String>) -> u32 {
         let ground = altitude_reference.is_none_or(|r| r != "sea");
         let mut layer = ModelFileLayer {

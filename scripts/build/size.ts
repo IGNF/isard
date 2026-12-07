@@ -340,7 +340,8 @@ export const BUDGETS = {
   // 42.0 a cloud cut in files: followPointCloudFiles, pointCloudFiles, the workers' loadLidarHdTile        +0.6
   // 42.2 `addTiles3d` throwing the browser's exception, its closure called through `Function.call`        +0.2
   // 44.4 `setVectorTileStyles` (42.3 KB measured)                                                      +2.2
-  bindings: 44.4,
+  // 46.7 `addModels`' format (`'glb' | 'collada'`) passed to the engine (44.5 KB measured)                  +2.3
+  bindings: 46.7,
   /** The other modules' bindings in dist/wasm (wasm-bindgen): the grid module's, and those the workers bundle a copy of
    * (3D Tiles, SOG, Potree, vector tiles, Draco, KTX2) */
   // 56   set when the package's modules were all counted (#510): 53.3 KB measured, 35.9 of it the fallback's
@@ -355,7 +356,8 @@ export const BUDGETS = {
   // 33.9 the coordinate grids module's (`GridDrawing`, `ProjectedGrid`: 32.3 KB measured with the vector tiles
   //      module's downloads)                                                                                  +4.1
   // 37.5 the services module's (`isard_services.js`: its requests written, its answers read; 36.7 KB measured)    +3.6
-  'other bindings': 37.5,
+  // 39.5 the COLLADA module's (`isard_collada.js`: `colladaImages`, `decodeCollada`; 37.6 KB measured)        +2.0
+  'other bindings': 39.5,
   /** The decoding worker (3D Tiles, glTF, COPC), with the bindings of the modules it runs */
   // 13  COPC chunks (their range requests, the point cloud module's bindings)                     +1.4
   // 15  bindings of the vector tiles drawn as geometry                                            +0.2
@@ -371,7 +373,9 @@ export const BUDGETS = {
   // 8.7 the Draco and KTX2 modules loaded (their bindings), Emscripten's loaders gone                     +0.5
   // 8.2 lowered: the WebGL2 fallback's splats no longer sorted here (`sortSplats`, `forgetSplats` gone)   -0.5
   // 8.7 the orthophotos' raster tiles decoded here with their four edges read (`decodeImage`, `raster::blank`)  +0.1
-  'decoder.worker.js': 8.7,
+  // 9.6 the COLLADA module loaded (its bindings) for the models' COLLADA files; the page's TypeScript reader gone
+  //     from the package's modules (-4.5 KB there; 9.1 KB measured)                                    +0.9
+  'decoder.worker.js': 9.6,
   /** The basemap worker (vector tiles rasterized, cut and styled; labels, trees, relief) */
   // 8.6   raster layers of a style, flat extrusions, line gaps, zoom expressions of text sizes
   // 9.2   PNG relief decoded, equirectangular rasters reprojected                                 +1.3
@@ -406,7 +410,8 @@ export const BUDGETS = {
    * job is asked for; the same code as `decoder.worker.js`, plus the module that hands the jobs to the page */
   // 8.1  set when the page's decoding jobs became a file of their own, out of the viewer's and the demo's bundles
   //      (7.7 KB measured)
-  'decoder.page.js': 8.1,
+  // 9.3  the COLLADA module loaded, as in `decoder.worker.js` (8.9 KB measured)                     +1.2
+  'decoder.page.js': 9.3,
 } as const;
 
 const root = join(import.meta.dir, '../..');
