@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { colladaImages, parseCollada } from '../../src/city/collada.ts';
 
 /** The JSON chunk of a glTF binary, and the floats of an accessor */
@@ -66,5 +68,27 @@ describe('COLLADA', () => {
   test('the textures it needs; not a COLLADA document', () => {
     expect(colladaImages(QUAD)).toEqual(['textures/brick.jpg']);
     expect(() => parseCollada('<kml/>')).toThrow('not a COLLADA document');
+  });
+
+  test('the characterization fixture is what it reads (collada.json, read by the Rust reader too)', () => {
+    const data = join(import.meta.dir, '../../../../crates/technique/graphic-engine/data');
+    const fixture = JSON.parse(readFileSync(join(data, 'collada.json'), 'utf8'));
+
+    Object.entries(fixture.documents).forEach(([name, expected]) => {
+      const { imagePaths, primitives } = expected as { imagePaths: string[]; primitives: Record<string, unknown>[] };
+      const source = readFileSync(join(data, 'collada', name), 'utf8');
+      const images = { 'textures/brick.png': new Uint8Array(readFileSync(join(data, 'collada/textures/brick.png'))) };
+      const { gltf } = read(parseCollada(source, images));
+      type Primitive = { attributes: { POSITION: number }; indices: number; material: number };
+
+      expect(colladaImages(source)).toEqual(imagePaths);
+      expect(
+        (gltf.meshes[0].primitives as Primitive[]).map((p) => ({
+          vertices: gltf.accessors[p.attributes.POSITION].count,
+          triangles: gltf.accessors[p.indices].count / 3,
+          color: gltf.materials[p.material].pbrMetallicRoughness.baseColorFactor,
+        })),
+      ).toEqual(primitives.map(({ vertices, triangles, color }) => ({ vertices, triangles, color })));
+    });
   });
 });

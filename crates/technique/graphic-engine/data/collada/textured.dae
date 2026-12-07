@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A test document for COLLADA's reading: centimetres, Y up, a texture by COLLADA 1.4's chain (image, surface,
+     sampler), a transparent material, a polylist (a quad and a triangle), polygons, a node moved, turned and scaled,
+     a node instanced mirrored (its faces wound back), a material bound by its symbol and one by its own id -->
+<COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
+  <asset>
+    <unit name="centimeter" meter="0.01"/>
+    <up_axis>Y_UP</up_axis>
+  </asset>
+  <library_images>
+    <image id="brick-image"><init_from>textures/brick.png</init_from></image>
+    <image id="missing-image"><init_from>textures/missing.jpg</init_from></image>
+  </library_images>
+  <library_effects>
+    <effect id="brick-effect">
+      <profile_COMMON>
+        <newparam sid="brick-surface"><surface type="2D"><init_from>brick-image</init_from></surface></newparam>
+        <newparam sid="brick-sampler"><sampler2D><source>brick-surface</source></sampler2D></newparam>
+        <technique sid="common">
+          <lambert><diffuse><texture texture="brick-sampler" texcoord="UVMap"/></diffuse></lambert>
+        </technique>
+      </profile_COMMON>
+    </effect>
+    <effect id="glass-effect">
+      <profile_COMMON>
+        <technique sid="common">
+          <phong>
+            <diffuse><color>0.2 0.4 0.6 1</color></diffuse>
+            <transparency><float>0.5</float></transparency>
+          </phong>
+        </technique>
+      </profile_COMMON>
+    </effect>
+    <effect id="missing-effect">
+      <profile_COMMON>
+        <technique sid="common">
+          <blinn><diffuse><texture texture="missing-image" texcoord="UVMap"/></diffuse></blinn>
+        </technique>
+      </profile_COMMON>
+    </effect>
+  </library_effects>
+  <library_materials>
+    <material id="brick"><instance_effect url="#brick-effect"/></material>
+    <material id="glass"><instance_effect url="#glass-effect"/></material>
+    <material id="missing"><instance_effect url="#missing-effect"/></material>
+  </library_materials>
+  <library_geometries>
+    <geometry id="wall">
+      <mesh>
+        <source id="wall-positions">
+          <float_array id="wall-positions-array" count="15">0 0 0 200 0 0 200 100 0 0 100 0 100 200 0</float_array>
+          <technique_common><accessor source="#wall-positions-array" count="5" stride="3"/></technique_common>
+        </source>
+        <source id="wall-uvs">
+          <float_array id="wall-uvs-array" count="10">0 0 1 0 1 0.5 0 0.5 0.5 1</float_array>
+          <technique_common><accessor source="#wall-uvs-array" count="5" stride="2"/></technique_common>
+        </source>
+        <vertices id="wall-vertices"><input semantic="POSITION" source="#wall-positions"/></vertices>
+        <polylist material="wall-material" count="2">
+          <input semantic="VERTEX" source="#wall-vertices" offset="0"/>
+          <input semantic="TEXCOORD" source="#wall-uvs" offset="1" set="0"/>
+          <vcount>4 3</vcount>
+          <p>0 0 1 1 2 2 3 3 3 3 2 2 4 4</p>
+        </polylist>
+        <polygons material="glass" count="2">
+          <input semantic="VERTEX" source="#wall-vertices" offset="0"/>
+          <p>0 1 4</p>
+          <p>1 2 4 3</p>
+        </polygons>
+        <triangles material="missing" count="1">
+          <input semantic="VERTEX" source="#wall-vertices" offset="0"/>
+          <input semantic="TEXCOORD" source="#wall-uvs" offset="1" set="0"/>
+          <p>0 0 2 2 4 4</p>
+        </triangles>
+      </mesh>
+    </geometry>
+  </library_geometries>
+  <library_nodes>
+    <node id="mirrored">
+      <scale>-1 1 1</scale>
+      <instance_geometry url="#wall">
+        <bind_material><technique_common>
+          <instance_material symbol="wall-material" target="#brick"/>
+        </technique_common></bind_material>
+      </instance_geometry>
+    </node>
+  </library_nodes>
+  <library_visual_scenes>
+    <visual_scene id="scene">
+      <node id="placed">
+        <translate>50 0 -20</translate>
+        <rotate>0 1 0 90</rotate>
+        <scale>2 2 2</scale>
+        <instance_geometry url="#wall">
+          <bind_material><technique_common>
+            <instance_material symbol="wall-material" target="#brick"/>
+          </technique_common></bind_material>
+        </instance_geometry>
+      </node>
+      <node id="copy">
+        <matrix>1 0 0 300 0 1 0 0 0 0 1 0 0 0 0 1</matrix>
+        <instance_node url="#mirrored"/>
+      </node>
+    </visual_scene>
+  </library_visual_scenes>
+  <scene><instance_visual_scene url="#scene"/></scene>
+</COLLADA>
