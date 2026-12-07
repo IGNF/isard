@@ -1117,6 +1117,7 @@ name = "isard-services"
 version = "2.38.1"
 dependencies = [
  "criterion",
+ "isard-graphic-engine",
  "isard-system",
  "quick-xml",
  "serde",

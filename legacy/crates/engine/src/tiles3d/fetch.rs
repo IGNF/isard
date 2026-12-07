@@ -82,7 +82,13 @@ pub async fn decode_images(mesh: &Mesh) -> Vec<Option<web_sys::ImageBitmap>> {
     out
 }
 
-async fn decode_image(bytes: &[u8], mime: &str) -> Result<web_sys::ImageBitmap, JsValue> {
+/// An encoded image of media type `mime` decoded by the browser off the main thread (`createImageBitmap`), its alpha
+/// not premultiplied
+///
+/// # Errors
+///
+/// No window, or bytes the browser could not decode
+pub async fn decode_image(bytes: &[u8], mime: &str) -> Result<web_sys::ImageBitmap, JsValue> {
     let window = web_sys::window().ok_or("no window")?;
     let parts = js_sys::Array::of1(&js_sys::Uint8Array::from(bytes));
     let options = web_sys::BlobPropertyBag::new();

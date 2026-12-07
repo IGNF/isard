@@ -22,17 +22,25 @@ mod web;
 
 /// What arrives once the file is loaded
 enum Arrival {
-    /// Decoded by a thread, its images by the application's decoder (one per `Mesh::images`, none where they could not
-    /// be read)
-    #[cfg(not(target_arch = "wasm32"))]
+    /// Decoded into a mesh, by a thread natively, by a worker in a browser for a COLLADA document (its words read back,
+    /// `Mesh::from_words`), with its images decoded (one per `Mesh::images`, none where they could not be read): by
+    /// the application's decoder natively, by the browser in a page
     Decoded(
         Box<isard_graphic_engine::formats::gltf::Mesh>,
-        Vec<Option<crate::render::layers::tiles3d::gpu::TileImage>>,
+        Vec<Option<DecodedImage>>,
     ),
-    /// Decoded by a worker: `{ anchor, primitives, rig }`
+    /// Decoded by a worker as a 3D Tiles content (a glTF binary): `{ anchor, primitives, rig }`
     #[cfg(target_arch = "wasm32")]
     Worker(JsValue),
 }
+
+/// An image of a model decoded natively by the application's decoder
+#[cfg(not(target_arch = "wasm32"))]
+type DecodedImage = crate::render::layers::tiles3d::gpu::TileImage;
+
+/// An image of a model decoded in a page by the browser
+#[cfg(target_arch = "wasm32")]
+type DecodedImage = web_sys::ImageBitmap;
 
 /// The scene's model layer (which it derefs to), its file once arrived
 pub struct ModelFileLayer {
@@ -69,26 +77,16 @@ impl ModelFileLayer {
         let memory = &frame.shared.memory;
         let ready: Result<_, String> = match arrival {
             #[cfg(not(target_arch = "wasm32"))]
-            Arrival::Decoded(mut mesh, images) => {
-                use isard_graphic_engine::renderer::meshes::UploadedMesh;
-
+            Arrival::Decoded(mesh, images) => {
                 let images = images
                     .into_iter()
                     .map(|image| crate::render::layers::tiles3d::gpu::tile_image(memory, &image?, false))
                     .collect();
-                let reach = isard_layers::city::models::reach(
-                    mesh.anchor,
-                    mesh.primitives
-                        .iter()
-                        .flat_map(|p| p.positions.as_chunks::<3>().0.iter().copied()),
-                );
 
-                Ok((
-                    UploadedMesh::of_primitives(memory, (mesh.anchor, &mesh.primitives), images, mesh.listed_features),
-                    mesh.rig.take(),
-                    reach,
-                ))
+                Ok(uploaded(memory, *mesh, images))
             }
+            #[cfg(target_arch = "wasm32")]
+            Arrival::Decoded(mesh, bitmaps) => Ok(web::upload_mesh(frame, *mesh, bitmaps)),
             #[cfg(target_arch = "wasm32")]
             Arrival::Worker(tile) => web::upload_model(frame, &tile),
         };
@@ -100,12 +98,42 @@ impl ModelFileLayer {
     }
 }
 
+/// A decoded model put in the GPU's memory with its images (one per `Mesh::images`, none where they could not be
+/// read): its mesh, its rig, how far it reaches from its foot. Natively and for a COLLADA document a worker decoded
+/// (`Mesh::from_words`)
+fn uploaded(
+    memory: &isard_rhi::wgpu::memory::Memory,
+    mut mesh: isard_graphic_engine::formats::gltf::Mesh,
+    images: Vec<Option<(isard_rhi::memory::Image, usize)>>,
+) -> (
+    isard_graphic_engine::renderer::meshes::UploadedMesh,
+    Option<isard_graphic_engine::formats::gltf::animation::Rig>,
+    f64,
+) {
+    let reach = isard_layers::city::models::reach(
+        mesh.anchor,
+        mesh.primitives
+            .iter()
+            .flat_map(|p| p.positions.as_chunks::<3>().0.iter().copied()),
+    );
+    let uploaded = isard_graphic_engine::renderer::meshes::UploadedMesh::of_primitives(
+        memory,
+        (mesh.anchor, &mesh.primitives),
+        images,
+        mesh.listed_features,
+    );
+
+    (uploaded, mesh.rig.take(), reach)
+}
+
 #[cfg(target_arch = "wasm32")]
 impl Drop for ModelFileLayer {
     /// Frees the decoded images still waiting
     fn drop(&mut self) {
-        if let Some(Arrival::Worker(tile)) = self.inbox.borrow_mut().take() {
-            crate::render::layers::tiles3d::fetch::close_decoded(&tile);
+        match self.inbox.borrow_mut().take() {
+            Some(Arrival::Worker(tile)) => crate::render::layers::tiles3d::fetch::close_decoded(&tile),
+            Some(Arrival::Decoded(_, bitmaps)) => bitmaps.into_iter().flatten().for_each(|b| b.close()),
+            None => {}
         }
     }
 }
@@ -137,7 +165,8 @@ impl Engine {
     /// binary, or a COLLADA document (`format` `"collada"`, its textures next to it), loaded by the map's model tasks
     /// (`setModelTasks`), its instances to come (`setModelInstances`), placed at the map's time (`setMapTime`);
     /// `altitude_reference` `"sea"`: their altitudes above the ellipsoid, else above the relief. A model that fails to
-    /// load or decode, or a format not known, leaves the layer empty
+    /// load or decode, or a format not known, leaves the layer empty. This export and `ModelTaskHost.start`, with their
+    /// `format` as a string, leave the legacy engine with slice 8 (the engine and the map, `docs/contribute/target.md`)
     #[wasm_bindgen(js_name = addModels)]
     #[expect(
         clippy::needless_pass_by_value,
@@ -300,14 +329,15 @@ impl isard_system::Tasks for PageModelTasks {
     fn broadcast(&mut self, _version: u32, _state: &[u8]) {}
 
     fn start(&mut self, task: isard_system::Task) {
+        // Written by `ModelFiles::load`: one not read back is a fault of the engine's, said, its layer never arriving
+        let (format, url) = match isard_layers::city::models::file::ModelFormat::read_task_input(&task.input) {
+            Ok(read) => read,
+            Err(e) => return crate::host::error(&e),
+        };
         let request = crate::render::layers::tiles3d::next_request();
 
-        // The task's input: the format's name, a space, the URL (`ModelFormat::task_input`)
-        let input = String::from_utf8_lossy(&task.input);
-        let (format, url) = input.split_once(' ').unwrap_or(("glb", &input));
-
         self.requests.insert(task.id, request);
-        self.host.start(task.id, request, url, format);
+        self.host.start(task.id, request, url, format.name());
     }
 
     fn cancel(&mut self, id: u32) {
@@ -338,18 +368,42 @@ impl Engine {
         }));
     }
 
-    /// The model of layer `id` a worker decoded (`ModelTaskHost::start`): `{ anchor, primitives, rig }`, put in the
-    /// GPU's memory by the next frame; its bitmaps closed if the layer is gone
+    /// The model of layer `id` a worker decoded (`ModelTaskHost::start`), put in the GPU's memory by the next frame: a
+    /// glTF binary as a 3D Tiles content, `{ anchor, primitives, rig }` (its bitmaps closed if the layer is gone), or
+    /// a COLLADA document as the threads hand a model over natively, its mesh in words (`Mesh::to_words`), whose
+    /// images are then decoded by the browser
     #[wasm_bindgen(js_name = modelArrived)]
     pub fn model_arrived(&mut self, id: u32, decoded: JsValue) {
         self.map.model_files.arrived(id);
-        match self.layer_mut::<ModelFileLayer>(id) {
-            Some(layer) => {
-                *layer.inbox.borrow_mut() = Some(Arrival::Worker(decoded));
-                (self.redraw)();
+        let Some(layer) = self.layer_mut::<ModelFileLayer>(id) else {
+            return crate::render::layers::tiles3d::fetch::close_decoded(&decoded);
+        };
+        let inbox = layer.inbox.clone();
+        let Some(words) =
+            wasm_bindgen::JsCast::dyn_ref::<js_sys::BigUint64Array>(&decoded).map(js_sys::BigUint64Array::to_vec)
+        else {
+            *inbox.borrow_mut() = Some(Arrival::Worker(decoded));
+            return (self.redraw)();
+        };
+        let mesh = match isard_graphic_engine::formats::gltf::Mesh::from_words(&words) {
+            Ok(mesh) => mesh,
+            Err(e) => return self.model_failed(id, &e),
+        };
+        let redraw = self.redraw.clone();
+
+        crate::host::spawn(async move {
+            let mut bitmaps = Vec::with_capacity(mesh.images.len());
+
+            for (bytes, mime) in &mesh.images {
+                bitmaps.push(
+                    crate::render::layers::tiles3d::fetch::decode_image(bytes, mime)
+                        .await
+                        .ok(),
+                );
             }
-            None => crate::render::layers::tiles3d::fetch::close_decoded(&decoded),
-        }
+            *inbox.borrow_mut() = Some(Arrival::Decoded(Box::new(mesh), bitmaps));
+            redraw();
+        });
     }
 }
 

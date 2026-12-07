@@ -47,28 +47,12 @@ impl Tree {
                 Event::End(_) => {
                     open.pop();
                 }
-                Event::Text(t) => {
-                    if let Some(&at) = open.last() {
-                        elements[at].text.push_str(&t.decode().map_err(|e| e.to_string())?);
-                    }
-                }
-                Event::CData(t) => {
-                    if let Some(&at) = open.last() {
-                        elements[at].text.push_str(&t.decode().map_err(|e| e.to_string())?);
-                    }
-                }
-                Event::GeneralRef(r) => {
-                    let Some(&at) = open.last() else { continue };
-                    let name = r.decode().map_err(|e| e.to_string())?;
-
-                    if let Some(c) = r.resolve_char_ref().map_err(|e| e.to_string())? {
-                        elements[at].text.push(c);
-                    } else if let Some(entity) = quick_xml::escape::resolve_predefined_entity(&name) {
-                        elements[at].text.push_str(entity);
-                    }
-                }
                 Event::Eof => break,
-                _ => {}
+                other => {
+                    if let (Some(&at), Some(text)) = (open.last(), crate::formats::xml::text(&other)?) {
+                        elements[at].text.push_str(&text);
+                    }
+                }
             }
         }
 

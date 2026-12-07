@@ -7,10 +7,18 @@
 import { hasRules, onRequestRules, requestRules } from '../util/requests.ts';
 import type { TextureFormats } from '../wasm/isard_ktx2.js';
 import type { DecodedTile, TileLoaderLike } from '../wasm/isard_tiles3d.js';
-import type { DecodedImage, DecoderModules, WorkerReply, WorkerRequest } from './protocol.ts';
+import {
+  type DecodedImage,
+  type DecodedModel,
+  type DecoderModules,
+  type ModelFormat,
+  modelLoad,
+  type WorkerReply,
+  type WorkerRequest,
+} from './protocol.ts';
 
 interface Pending {
-  resolve: (result: DecodedTile | Uint8Array<ArrayBuffer> | DecodedImage) => void;
+  resolve: (result: DecodedModel | Uint8Array<ArrayBuffer> | DecodedImage) => void;
   reject: (error: Error) => void;
   worker: Worker;
 }
@@ -59,28 +67,42 @@ export class TileLoader implements TileLoaderLike {
     priority?: 'high' | 'low',
     quantized = false,
     compressed = false,
-    collada = false,
   ): Promise<DecodedTile> {
+    return this.job<DecodedTile>(id, {
+      type: 'load',
+      id,
+      url,
+      transform,
+      yUp,
+      reload,
+      quantized,
+      compressed,
+      ...(priority ? { priority } : {}),
+    });
+  }
+
+  /** A model layer's file (`ModelTaskHost.start`), fetched and decoded on the least busy worker (`modelLoad`);
+   * `images`: a COLLADA document's textures the page gives, the URL of each by its path */
+  loadModel(
+    id: number,
+    url: string,
+    format: ModelFormat,
+    images: Record<string, string> | undefined,
+  ): Promise<DecodedModel> {
+    return this.job<DecodedModel>(id, modelLoad(id, url, format, images));
+  }
+
+  /** A load on the least busy worker, its reply settling the promise */
+  private job<T extends DecodedModel>(id: number, message: Extract<WorkerRequest, { type: 'load' }>): Promise<T> {
     if (this.failed) return Promise.reject(this.failed);
 
     const worker = this.leastBusy();
 
     this.busy.set(worker, (this.busy.get(worker) ?? 0) + 1);
 
-    return new Promise((resolve, reject) => {
+    return new Promise<T>((resolve, reject) => {
       this.pending.set(id, { resolve: resolve as Pending['resolve'], reject, worker });
-      this.send(worker, {
-        type: 'load',
-        id,
-        url,
-        transform,
-        yUp,
-        reload,
-        quantized,
-        compressed,
-        ...(priority ? { priority } : {}),
-        ...(collada ? { collada } : {}),
-      });
+      this.send(worker, message);
     });
   }
 
@@ -260,6 +282,7 @@ export class TileLoader implements TileLoaderLike {
     if (!pending) return;
     this.pending.delete(reply.id);
     if (reply.type === 'tile') pending.resolve(reply.tile);
+    else if (reply.type === 'model') pending.resolve(reply.words);
     else if (reply.type === 'points') pending.resolve(reply.vertices);
     else if (reply.type === 'image') pending.resolve(reply.image);
     else if (reply.aborted) pending.reject(new DOMException(`tile ${reply.id} aborted`, 'AbortError'));

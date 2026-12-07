@@ -113,6 +113,10 @@ export const handleMessage = (message: WorkerRequest, reply: Reply): void => {
       controllers.get(message.id)?.abort();
       break;
     case 'load':
+      if (message.format === 'collada') {
+        void loadCollada(message, reply);
+        break;
+      }
       void load(
         message.id,
         message.url,
@@ -122,7 +126,6 @@ export const handleMessage = (message: WorkerRequest, reply: Reply): void => {
         message.quantized,
         message.compressed,
         message.priority,
-        message.collada === true,
         reply,
       );
       break;
@@ -150,30 +153,53 @@ const colladaReady = (): Promise<unknown> => {
   return collada;
 };
 
-/** A COLLADA document decoded as a tile by the COLLADA module (loaded with the first one): its textures fetched next
- * to it first (one that fails left empty: its material takes its color) */
-const colladaTile = async (
-  document: Uint8Array,
-  url: string,
-  init: RequestInit,
-  transform: Float64Array,
-  yUp: boolean,
-): Promise<ReturnType<typeof decodeCollada>> => {
-  await colladaReady();
+/**
+ * A COLLADA document (`addModels({ format: 'collada' })`) decoded by the COLLADA module (loaded with the first one,
+ * compiled while the document downloads) into a mesh in words (`Mesh::to_words`), as the threads hand a model over
+ * natively. Its textures are those the page gave (`images`), else fetched next to it; one that fails is left empty
+ * (its material takes its color). An abort while they download rejects the job
+ */
+const loadCollada = async (
+  { id, url, transform, priority, images = {} }: Extract<WorkerRequest, { type: 'load' }>,
+  reply: Reply,
+): Promise<void> => {
+  const controller = new AbortController();
 
-  const paths = colladaImages(document);
-  const images = await Promise.all(
-    paths.map(async (path) => {
-      // A path that does not resolve (a `blob:` document's) fails as a request that fails
-      const response = await Promise.resolve()
-        .then(() => request(new URL(path, url), init))
-        .catch(() => undefined);
+  controllers.set(id, controller);
+  try {
+    colladaReady().catch(() => undefined);
 
-      return response?.ok ? new Uint8Array(await response.arrayBuffer()) : new Uint8Array();
-    }),
-  );
+    // Fetch priority: not yet in TypeScript's lib
+    const init: RequestInit & { priority?: 'high' | 'low' } = {
+      signal: controller.signal,
+      ...(priority ? { priority } : {}),
+    };
+    const document = new Uint8Array(await (await fetchOk(url, init)).arrayBuffer());
 
-  return decodeCollada(document, paths, images, transform, yUp);
+    await colladaReady();
+
+    const paths = colladaImages(document);
+    const textures = await Promise.all(
+      paths.map(async (path) => {
+        // A path that does not resolve (against a `blob:` document's URL) fails as a request that fails
+        const response = await Promise.resolve()
+          .then(() => request(images[path] ?? new URL(path, url), init))
+          .catch(() => undefined);
+
+        return response?.ok ? new Uint8Array(await response.arrayBuffer()) : new Uint8Array();
+      }),
+    );
+
+    controller.signal.throwIfAborted();
+
+    const words = decodeCollada(document, paths, textures, transform);
+
+    reply({ type: 'model', id, words }, [words.buffer]);
+  } catch (error) {
+    reply({ type: 'error', id, error: String(error), aborted: controller.signal.aborted });
+  } finally {
+    controllers.delete(id);
+  }
 };
 
 const load = async (
@@ -185,17 +211,13 @@ const load = async (
   quantized: boolean,
   compress: boolean,
   priority: 'high' | 'low' | undefined,
-  isCollada: boolean,
   reply: Reply,
 ): Promise<void> => {
   const controller = new AbortController();
 
   controllers.set(id, controller);
   try {
-    // A COLLADA model needs only the COLLADA module, compiled while the document downloads (models' images are not
-    // compressed: no `compressImage`)
-    if (isCollada) colladaReady().catch(() => undefined);
-    else await tiles3dReady();
+    await tiles3dReady();
 
     // A retried tile bypasses the HTTP cache: it may hold the error
     // Fetch priority (tiles in view first): not yet in TypeScript's lib
@@ -212,9 +234,9 @@ const load = async (
 
     sog ??= zip ? initSog({ module_or_path: request(sogUrl) }) : undefined;
     // The SPZ streams of splats inflated and the Draco geometry decoded by the Draco module (loaded with the first
-    // tile that has some), then the tile itself by the 3D Tiles module; a COLLADA document has neither
-    const requests = zip || isCollada ? [] : dracoRequests(bytes);
-    const streams = zip || isCollada ? [] : spzRequests(bytes);
+    // tile that has some), then the tile itself by the 3D Tiles module
+    const requests = zip ? [] : dracoRequests(bytes);
+    const streams = zip ? [] : spzRequests(bytes);
     const spz = streams.length > 0 ? await Promise.all(streams.map(gunzip)) : undefined;
     if (zip) await sog;
     if (requests.length > 0) {
@@ -223,14 +245,9 @@ const load = async (
     }
 
     const geometries = requests.length > 0 ? requests.map(decodeDraco) : undefined;
-    const decodeContent = () => {
-      if (isCollada) return colladaTile(bytes, url, init, transform, yUp);
-
-      return zip
-        ? decodeSog(bytes, transform, yUp, undefined, undefined, false)
-        : decodeTile(bytes, transform, yUp, geometries, spz, quantized);
-    };
-    const tile = await decodeContent();
+    const tile = zip
+      ? decodeSog(bytes, transform, yUp, undefined, undefined, false)
+      : decodeTile(bytes, transform, yUp, geometries, spz, quantized);
 
     // An image shared by primitives (instanced meshes) is decoded once: the engine then shares its texture
     type Image = NonNullable<(typeof tile.primitives)[number]['image']>;

@@ -9,6 +9,7 @@
 //! - `meshopt`: the buffer views of `EXT_meshopt_compression` decompressed
 //! - `protobuf`: the protobuf wire format, field by field (read by the vector tiles and the glyphs)
 //! - `texture`: opaque images compressed to BC1 or ETC1 with their mip levels
+//! - `xml`: what the XML readers share (COLLADA's here, a WMTS's capabilities in `isard-services`): an event's text
 
 pub mod bytes;
 pub mod collada;
@@ -19,3 +20,4 @@ pub mod ktx2;
 pub mod meshopt;
 pub mod protobuf;
 pub mod texture;
+pub mod xml;

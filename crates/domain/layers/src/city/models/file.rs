@@ -54,6 +54,20 @@ impl ModelFormat {
     pub fn task_input(self, url: &str) -> Box<[u8]> {
         format!("{} {url}", self.name()).into_bytes().into()
     }
+
+    /// The format and the URL of a model task's input (`task_input`)
+    ///
+    /// # Errors
+    ///
+    /// `input` is not text, has no space, or names a format not known
+    pub fn read_task_input(input: &[u8]) -> Result<(Self, &str), String> {
+        let input = std::str::from_utf8(input).map_err(|e| format!("a model task's input: {e}"))?;
+        let (format, url) = input
+            .split_once(' ')
+            .ok_or_else(|| format!("a model task's input: a format and a URL, not '{input}'"))?;
+
+        Ok((Self::of(Some(format))?, url))
+    }
 }
 
 /// A model file decoded, glTF's y-up turned to the map's z-up; its Draco geometry decoded where the graphic engine has
@@ -74,11 +88,7 @@ pub fn decode(bytes: &[u8]) -> Result<Mesh, String> {
 ///
 /// `input` is not a format and a URL, the file could not be downloaded, is not there, or does not decode
 pub async fn download_and_decode<F: Fetch<Body: IntoBytes>>(fetch: &F, input: &[u8]) -> Output {
-    let input = std::str::from_utf8(input).map_err(|e| format!("a model task's input: {e}"))?;
-    let (format, url) = input
-        .split_once(' ')
-        .ok_or_else(|| format!("a model task's input: a format and a URL, not '{input}'"))?;
-    let format = ModelFormat::of(Some(format))?;
+    let (format, url) = ModelFormat::read_task_input(input)?;
     let body = download(fetch, url).await?.ok_or_else(|| format!("{url}: not found"))?;
     let mesh = match format {
         ModelFormat::Glb => decode(&body),
@@ -225,6 +235,21 @@ mod tests {
         fn finished(&mut self) -> Vec<(u32, Output)> {
             std::mem::take(&mut self.0.borrow_mut().results)
         }
+    }
+
+    #[test]
+    fn a_task_input_reads_back_its_format_and_url_and_refuses_anything_else() {
+        let input = ModelFormat::Collada.task_input("https://a.test/a b.dae");
+
+        assert_eq!(
+            ModelFormat::read_task_input(&input),
+            Ok((ModelFormat::Collada, "https://a.test/a b.dae"))
+        );
+        assert!(ModelFormat::read_task_input(b"a.glb").is_err(), "no format");
+        assert!(
+            ModelFormat::read_task_input(b"obj a.obj").is_err(),
+            "a format not known"
+        );
     }
 
     #[test]

@@ -4,6 +4,33 @@ import type { RequestRules } from '../util/requests.ts';
 import type { TextureFormats } from '../wasm/isard_ktx2.js';
 import type { DecodedTile } from '../wasm/isard_tiles3d.js';
 
+/** A model layer's file format (`ModelOptions.format`) */
+export type ModelFormat = 'glb' | 'collada';
+
+/** A model layer's file decoded: a glTF binary as a 3D Tiles content, a COLLADA document as a mesh in words */
+export type DecodedModel = DecodedTile | BigUint64Array<ArrayBuffer>;
+
+/** The load of a model layer's file (`ModelTaskHost.start`): at rest, y-up, urgent, its vertices in f32 and its images
+ * not compressed */
+export const modelLoad = (
+  id: number,
+  url: string,
+  format: ModelFormat,
+  images: Record<string, string> | undefined,
+): Extract<WorkerRequest, { type: 'load' }> => ({
+  type: 'load',
+  id,
+  url,
+  transform: new Float64Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]),
+  yUp: true,
+  reload: false,
+  quantized: false,
+  compressed: false,
+  priority: 'high',
+  format,
+  ...(images ? { images } : {}),
+});
+
 /** Where the decoding workers load the decoders' modules from (absolute URLs), each with the first tile that needs it */
 export interface DecoderModules {
   /** The Draco module (`isard_draco_bg.wasm`, `bindings/draco`): a tile's Draco geometry decoded */
@@ -50,8 +77,11 @@ export type WorkerRequest =
       /** Its opaque images compressed for the GPU, BC1 or ETC1 (a 3D Tiles layer's, unless `compressTextures: false`) */
       compressed: boolean;
       priority?: 'high' | 'low';
-      /** A model's file in COLLADA (`addModels({ format: 'collada' })`), its textures fetched next to it */
-      collada?: boolean;
+      /** A model layer's file format (`addModels`'s `format`); none for a 3D Tiles content. A COLLADA document's
+       * textures are fetched next to it */
+      format?: ModelFormat;
+      /** A COLLADA document's textures the page gives (`addModels`'s `images`): the URL of each by its path */
+      images?: Record<string, string>;
     }
   | {
       type: 'points';
@@ -104,6 +134,8 @@ export type WorkerRequest =
 
 export type WorkerReply =
   | { type: 'tile'; id: number; tile: DecodedTile }
+  /** A COLLADA document decoded into a mesh in words (`Mesh::to_words`), as the threads hand a model over natively */
+  | { type: 'model'; id: number; words: BigUint64Array<ArrayBuffer> }
   | { type: 'points'; id: number; vertices: Uint8Array<ArrayBuffer> }
   | { type: 'image'; id: number; image: DecodedImage }
   | { type: 'error'; id: number; error: string; aborted: boolean };

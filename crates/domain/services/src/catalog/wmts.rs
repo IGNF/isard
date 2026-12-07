@@ -209,19 +209,12 @@ pub fn read(xml: &[u8]) -> Result<WmtsCapabilities, String> {
                 reading.close();
             }
             Event::End(_) => reading.close(),
-            Event::Text(t) => reading.text.push_str(&t.decode().map_err(|e| e.to_string())?),
-            Event::CData(t) => reading.text.push_str(&t.decode().map_err(|e| e.to_string())?),
-            Event::GeneralRef(r) => {
-                let name = r.decode().map_err(|e| e.to_string())?;
-
-                if let Some(c) = r.resolve_char_ref().map_err(|e| e.to_string())? {
-                    reading.text.push(c);
-                } else if let Some(entity) = quick_xml::escape::resolve_predefined_entity(&name) {
-                    reading.text.push_str(entity);
+            Event::Eof => break,
+            other => {
+                if let Some(text) = isard_graphic_engine::formats::xml::text(&other)? {
+                    reading.text.push_str(&text);
                 }
             }
-            Event::Eof => break,
-            _ => {}
         }
     }
 
