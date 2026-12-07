@@ -23,6 +23,9 @@ pub enum ModelFormat {
     Glb,
     /// A COLLADA document (`.dae`), its textures next to it
     Collada,
+    /// An IFC file (`.ifc`): read on the web only, its geometry meshed there by web-ifc (`city::ifc`); natively
+    /// refused, no IFC geometry reader in Rust (decision D1 of slice 19)
+    Ifc,
 }
 
 impl ModelFormat {
@@ -35,7 +38,8 @@ impl ModelFormat {
         match name {
             None | Some("glb") => Ok(Self::Glb),
             Some("collada") => Ok(Self::Collada),
-            Some(other) => Err(format!("a model's format: 'glb' or 'collada', not '{other}'")),
+            Some("ifc") => Ok(Self::Ifc),
+            Some(other) => Err(format!("a model's format: 'glb', 'collada' or 'ifc', not '{other}'")),
         }
     }
 
@@ -45,6 +49,7 @@ impl ModelFormat {
         match self {
             Self::Glb => "glb",
             Self::Collada => "collada",
+            Self::Ifc => "ifc",
         }
     }
 
@@ -86,9 +91,17 @@ pub fn decode(bytes: &[u8]) -> Result<Mesh, String> {
 ///
 /// # Errors
 ///
-/// `input` is not a format and a URL, the file could not be downloaded, is not there, or does not decode
+/// `input` is not a format and a URL, names an IFC file (read on the web only, D1), the file could not be downloaded,
+/// is not there, or does not decode
 pub async fn download_and_decode<F: Fetch<Body: IntoBytes>>(fetch: &F, input: &[u8]) -> Output {
     let (format, url) = ModelFormat::read_task_input(input)?;
+
+    if format == ModelFormat::Ifc {
+        return Err(format!(
+            "{url}: IFC models are read on the web only (by web-ifc), not natively"
+        ));
+    }
+
     let body = download(fetch, url).await?.ok_or_else(|| format!("{url}: not found"))?;
     let mesh = match format {
         ModelFormat::Glb => decode(&body),
@@ -103,6 +116,8 @@ pub async fn download_and_decode<F: Fetch<Body: IntoBytes>>(fetch: &F, input: &[
 
             collada::decode(&body, &images, &y_up_to_z_up())
         }
+        // Refused before its download
+        ModelFormat::Ifc => Err("IFC: no geometry reader natively".to_owned()),
     };
 
     Ok(mesh.map_err(|e| format!("{url}: {e}"))?.to_words())
@@ -246,6 +261,7 @@ mod tests {
             Ok((ModelFormat::Collada, "https://a.test/a b.dae"))
         );
         assert!(ModelFormat::read_task_input(b"a.glb").is_err(), "no format");
+        assert_eq!(ModelFormat::of(Some("ifc")), Ok(ModelFormat::Ifc));
         assert!(
             ModelFormat::read_task_input(b"obj a.obj").is_err(),
             "a format not known"
