@@ -3,7 +3,7 @@
 //! for it), the storeys, elements and properties of the files in `data/ifc/` and the storey meshes of a few parts
 //! (`tests/fixtures/ifc-model.json`; every example file with `ISARD_IFC_FILES=<their folder>`).
 
-use isard_layers::city::ifc::{self, Model, Part, PlacedBy, Placing, PropertyValue, group_by_color};
+use isard_layers::city::ifc::{self, Document, Part, PlacedBy, Placing, PropertyValue, group_by_color};
 use serde_json::Value;
 
 fn fixture(name: &str) -> Value {
@@ -102,7 +102,8 @@ fn each_file_has_the_storeys_elements_properties_and_placing_the_old_reader_read
         let Ok(bytes) = std::fs::read(path) else {
             continue;
         };
-        let model = Model::read(&bytes).unwrap();
+        let document = Document::read(&bytes).unwrap();
+        let model = document.model().unwrap();
 
         read += 1;
         for (storey, expected) in model.storeys.iter().zip(recorded["storeys"].as_array().unwrap()) {
@@ -139,7 +140,8 @@ fn each_file_has_the_storeys_elements_properties_and_placing_the_old_reader_read
         assert_eq!(Value::from(elements), recorded["elements"], "{file}");
         for asked in recorded["properties"].as_array().unwrap() {
             let element = asked["element"].as_u64().unwrap() as usize;
-            let properties: serde_json::Map<String, Value> = model.properties[element]
+            let properties: serde_json::Map<String, Value> = document
+                .properties(model.elements[element].id)
                 .iter()
                 .map(|(set, values)| {
                     let values = values.iter().map(|(name, value)| (name.clone(), json(value))).collect();

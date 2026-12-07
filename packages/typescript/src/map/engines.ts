@@ -6,7 +6,7 @@
 import { givenWith } from '../city/model-numbers.ts';
 import type { TileLoader } from '../decoding/loader.ts';
 import type { PageDecoder } from '../decoding/page-decoder.ts';
-import type { DecodedModel } from '../decoding/protocol.ts';
+import type { DecodedModel, IfcStoreyPart } from '../decoding/protocol.ts';
 import { type EngineClass, startPageDecoder, startTileLoader } from '../engine-loader.ts';
 import type { Settings } from '../settings.ts';
 import type { IfcSummary } from '../types.api.ts';
@@ -21,7 +21,7 @@ export type Tiles3dEngineOptions = Pick<
   'workers' | 'workerUrl' | 'pointsWasmUrl' | 'tiles3dWasmUrl' | 'assetsUrl' | 'quality' | 'antialias'
 >;
 
-/** A decoded model's bitmaps closed: nothing takes them (a COLLADA document's words have none) */
+/** A decoded model's bitmaps closed: nothing takes them (a COLLADA document's or an IFC storey's words have none) */
 const closeBitmaps = (decoded: DecodedModel): void => {
   if (decoded instanceof BigUint64Array || 'words' in decoded) return;
   decoded.primitives.forEach((primitive) => {
@@ -29,24 +29,49 @@ const closeBitmaps = (decoded: DecodedModel): void => {
   });
 };
 
+/** What the model tasks use of the decoding workers, or of the page decoding without them */
+type ModelDecoding = Pick<TileLoader | PageDecoder, 'loadModel' | 'abort' | 'forget'>;
+
 /**
  * The model tasks of `engine` on the decoding workers, or in the page without them (`ModelTaskHost`): each file
  * fetched and decoded there at rest, y-up (`modelLoad`): a glTF binary as a 3D Tiles content, its images decoded by
  * the browser; a COLLADA document, its textures fetched next to it or given by the page (`givenWith`), as a mesh in
- * words; an IFC file meshed by web-ifc (from the folder the page gives), as a mesh in words with its summary, parsed
- * here. A task the engine cancelled (its layer removed, or the engine freed: a device lost, the map destroyed) hands
- * nothing back, its bitmaps closed; the next engine asks for its models again
+ * words; an IFC file meshed by web-ifc (from the folder the page gives) storey by storey, each storey handed to the
+ * engine as it arrives (its summary, with the first, parsed here), its file kept open there for its elements'
+ * properties until the engine forgets it. A task the engine cancelled (its layer removed, or the engine freed: a
+ * device lost, the map destroyed) hands nothing back, its bitmaps closed, an IFC file then closed; the next engine
+ * asks for its models again. `requests` follows each layer's request while its model is kept
  */
-const modelTasks = (loader: Pick<TileLoader | PageDecoder, 'loadModel' | 'abort'>, engine: Engine): ModelTaskHost => {
+const modelTasks = (loader: ModelDecoding, engine: Engine, requests: Map<number, number>): ModelTaskHost => {
   const cancelled = new Set<number>();
+  // The layer of a request no longer followed
+  const unfollow = (request: number) => {
+    requests.forEach((r, layer) => {
+      if (r === request) requests.delete(layer);
+    });
+  };
 
   return {
     start: (layer, request, url, format) => {
-      loader.loadModel(request, url, format, givenWith(url)).then(
+      const storeyArrived = ({ words, storey, summary, last }: IfcStoreyPart) => {
+        if (cancelled.has(request)) return;
+        engine.ifcStoreyArrived(
+          layer,
+          words,
+          storey,
+          summary === undefined ? undefined : (JSON.parse(summary) as IfcSummary),
+          last,
+        );
+      };
+
+      requests.set(layer, request);
+      loader.loadModel(request, url, format, givenWith(url), storeyArrived).then(
         (decoded) => {
-          if (cancelled.delete(request)) closeBitmaps(decoded);
-          else if ('ifc' in decoded) engine.modelArrived(layer, decoded.words, JSON.parse(decoded.ifc) as IfcSummary);
-          else engine.modelArrived(layer, decoded, undefined);
+          if (cancelled.delete(request)) {
+            closeBitmaps(decoded);
+            loader.forget(request);
+          } else if ('storey' in decoded) storeyArrived(decoded);
+          else engine.modelArrived(layer, decoded);
         },
         (error: unknown) => {
           if (!cancelled.delete(request)) engine.modelFailed(layer, String(error));
@@ -55,7 +80,12 @@ const modelTasks = (loader: Pick<TileLoader | PageDecoder, 'loadModel' | 'abort'
     },
     cancel: (request) => {
       cancelled.add(request);
+      unfollow(request);
       loader.abort(request);
+    },
+    forget: (request) => {
+      unfollow(request);
+      loader.forget(request);
     },
   };
 };
@@ -68,6 +98,8 @@ export class MapEngines {
   /** Without workers (`workers: false`), the decoding jobs the page runs itself, for every engine of the map */
   private pageDecoder: PageDecoder | undefined;
   private readonly options: Tiles3dEngineOptions;
+  /** The request of each model layer's file, by layer (the same across engines), for an IFC element's properties */
+  private readonly modelRequests = new Map<number, number>();
 
   constructor(engineClass: EngineClass, options: Tiles3dEngineOptions) {
     this.engineClass = engineClass;
@@ -85,7 +117,7 @@ export class MapEngines {
     // Without workers the page decodes its models itself, with the same job
     const decoding = this.loader ?? this.pageDecoderFor(engine);
 
-    engine.setModelTasks(modelTasks(decoding, engine));
+    engine.setModelTasks(modelTasks(decoding, engine, this.modelRequests));
 
     return engine;
   }
@@ -95,6 +127,17 @@ export class MapEngines {
     this.pageDecoder ??= startPageDecoder(this.options, engine);
 
     return this.pageDecoder;
+  }
+
+  /** The properties of element `element` of the IFC model of layer `layer` (a picked element: its attributes and its
+   * property and quantity sets by name), read from its file by the worker keeping it; `{}` for another layer */
+  async ifcProperties(layer: number, element: number): Promise<Record<string, unknown>> {
+    const request = this.modelRequests.get(layer);
+    const decoding = this.loader ?? this.pageDecoder;
+
+    if (request === undefined || !decoding) return {};
+
+    return JSON.parse(await decoding.ifcProperties(request, element)) as Record<string, unknown>;
   }
 
   /** Height of the geoid above the ellipsoid at a position, in metres */

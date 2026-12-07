@@ -9,8 +9,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 - `ModelLayer.setStoreys(i)` / `getStoreys()` and the `storeys` option: an IFC model's storeys shown from the lowest
   up to the `i`-th, those above neither drawn nor picked, with no new meshing. `ModelLayer.getIfc()`: the model's place,
-  storeys and elements once its file has arrived; a picked element's feature (`hit.feature`, 'hoverfeature') carries its
-  IFC class, name, storey and property sets (`featureAt(index)`). `addModels`' `instances` is optional for IFC.
+  storeys and elements once its first storey has arrived; a picked element's feature (`hit.feature`, 'hoverfeature')
+  carries its IFC class, name and storey, and with `pickFeature` its property sets, read then from the file the worker
+  keeps open until the layer is removed. An IFC model arrives storey by storey from the lowest up, the first drawn
+  while the others are meshed. `addModels`' `instances` is optional for IFC.
 
 - The *3D Tiles in Draco* example, in its five versions: 232 small b3dm tiles of the Lille photomesh around the Grand
   Place, their geometry compressed with Draco (26.6 MB, served from isard-data `v12`), so that the visual tests and

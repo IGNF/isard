@@ -134,11 +134,14 @@ async fn download<F: Fetch<Body: IntoBytes>>(fetch: &F, url: &str) -> Result<Opt
     Ok(body.map(IntoBytes::into_bytes))
 }
 
-/// The model tasks of a map: the host they run on, the layers whose file is on its way
+/// The model tasks of a map: the host they run on, the layers whose file is on its way, those whose file arrived
+/// through the host's own call (on the web: what the host keeps for them, an IFC file the worker keeps open for its
+/// elements' properties, let go with the layer)
 #[derive(Default)]
 pub struct ModelFiles {
     host: Option<Box<dyn Tasks>>,
     waiting: BTreeSet<u32>,
+    arrived: BTreeSet<u32>,
 }
 
 impl ModelFiles {
@@ -171,22 +174,24 @@ impl ModelFiles {
         Ok(())
     }
 
-    /// The model layer `layer` is gone: its file no longer wanted
+    /// The model layer `layer` is gone: its file no longer wanted, or what the host kept for it let go
     pub fn cancel(&mut self, layer: u32) {
-        if self.waiting.remove(&layer)
-            && let Some(host) = &mut self.host
-        {
+        let Some(host) = &mut self.host else {
+            return;
+        };
+
+        if self.waiting.remove(&layer) {
             host.cancel(layer);
+        } else if self.arrived.remove(&layer) {
+            host.forget(layer);
         }
     }
 
-    /// A model layer's file arrived through the host's own call (on the web): no longer waited for, and what the host
-    /// kept for it let go
+    /// A model layer's file arrived through the host's own call (on the web): no longer waited for, what the host
+    /// keeps for it let go with the layer (`cancel`)
     pub fn arrived(&mut self, layer: u32) {
-        if self.waiting.remove(&layer)
-            && let Some(host) = &mut self.host
-        {
-            host.forget(layer);
+        if self.waiting.remove(&layer) {
+            self.arrived.insert(layer);
         }
     }
 
@@ -204,12 +209,16 @@ impl ModelFiles {
     }
 }
 
-/// The map is gone (destroyed, or its device lost): the files still on their way no longer wanted
+/// The map is gone (destroyed, or its device lost): the files still on their way no longer wanted, what the host kept
+/// for those arrived let go
 impl Drop for ModelFiles {
     fn drop(&mut self) {
         if let Some(host) = &mut self.host {
             for layer in std::mem::take(&mut self.waiting) {
                 host.cancel(layer);
+            }
+            for layer in std::mem::take(&mut self.arrived) {
+                host.forget(layer);
             }
         }
     }
@@ -289,17 +298,22 @@ mod tests {
     }
 
     #[test]
-    fn a_file_arrived_is_forgotten_and_those_on_their_way_cancelled_with_the_map() {
+    fn a_file_arrived_is_forgotten_with_its_layer_or_the_map_and_those_on_their_way_cancelled() {
         let held = Held::default();
         let mut files = ModelFiles::default();
 
         files.set_host(Box::new(held.clone()));
         files.load(1, "a.glb", ModelFormat::Glb).unwrap();
         files.load(2, "b.glb", ModelFormat::Glb).unwrap();
+        files.load(3, "c.ifc", ModelFormat::Ifc).unwrap();
         files.arrived(1);
+        files.arrived(3);
+        assert!(held.0.borrow().forgotten.is_empty(), "kept while its layer is there");
+        files.cancel(3);
+        assert_eq!(held.0.borrow().forgotten, [3], "its layer removed");
         drop(files);
 
-        assert_eq!(held.0.borrow().forgotten, [1]);
+        assert_eq!(held.0.borrow().forgotten, [3, 1]);
         assert_eq!(held.0.borrow().cancelled, [2], "only the file still on its way");
     }
 }

@@ -165,8 +165,8 @@ export const sendStoreys = (engine: Engine, id: number, storeys: number | undefi
   engine.setModelStoreys(id, storeys);
 };
 
-/** @internal An IFC model's summary as the engine keeps it, without its primitives' storeys (the engine's) */
-export const ifcOf = (summary: (IfcSummary & { primitiveStoreys?: number[] }) | undefined): IfcSummary | undefined => {
+/** @internal An IFC model's summary as the engine keeps it, its place left out when the file has none */
+export const ifcOf = (summary: IfcSummary | undefined): IfcSummary | undefined => {
   if (!summary) return undefined;
 
   const { place, storeys, elements } = summary;
@@ -175,10 +175,11 @@ export const ifcOf = (summary: (IfcSummary & { primitiveStoreys?: number[] }) | 
   return { ...(place ? { place } : {}), storeys, elements };
 };
 
-/** @internal An IFC model's element as a picked feature: its class, name and storey, then its properties' sets */
+/** @internal An IFC model's element as a picked feature: its class, name and storey (`pickFeature` adds its properties'
+ * sets) */
 export const featureOf = (element: IfcElement | undefined): Feature | undefined =>
   element && {
     type: 'Feature',
-    properties: { class: element.class, name: element.name, storey: element.storey, ...element.properties },
+    properties: { class: element.class, name: element.name, storey: element.storey },
     geometry: null,
   };

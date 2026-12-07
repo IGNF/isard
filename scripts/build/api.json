@@ -1180,14 +1180,6 @@
           "doc": "Its storey's index",
           "name": "storey",
           "type": "u32"
-        },
-        {
-          "api": {
-            "ts": "Record<string, Record<string, string | number | boolean | null>>"
-          },
-          "doc": "Its properties: its attributes, then its property and quantity sets, by name",
-          "name": "properties",
-          "type": "Page"
         }
       ],
       "kind": "struct",
@@ -1265,7 +1257,7 @@
       "api": {
         "interface": true
       },
-      "doc": "An IFC model's summary (`ModelLayer.getIfc`), read with its file",
+      "doc": "An IFC model's summary (`ModelLayer.getIfc`), read with its file; an element's properties are read when it is picked\n(`pickFeature`)",
       "fields": [
         {
           "api": {},
@@ -1793,7 +1785,7 @@
             "returns": "IfcSummary | undefined"
           },
           "async": false,
-          "doc": "An IFC model's summary once its file has arrived: where the file places it, its storeys from the lowest up\n(their elements), its elements with their properties; undefined for another model, or before",
+          "doc": "An IFC model's summary once its first storey has arrived: where the file places it, its storeys from the lowest\nup (their elements), its elements (their properties read when one is picked); undefined for another model, or\nbefore",
           "export": "get_ifc",
           "flags": [],
           "name": "get_ifc",
@@ -1807,7 +1799,7 @@
             "returns": "Feature | undefined"
           },
           "async": false,
-          "doc": "@internal The feature picked (`pickFeature`, 'hoverfeature'): an IFC model's element, its IFC class, name and\nstorey and its properties read with the file (its attributes, its property and quantity sets), its index as id;\nundefined for another model",
+          "doc": "@internal The feature picked (`pickFeature`, 'hoverfeature'): an IFC model's element, its IFC class, name and\nstorey (`pickFeature` adds its properties, read from its file then: its attributes, its property and quantity\nsets); undefined for another model",
           "export": "feature_at",
           "flags": [],
           "name": "feature_at",

@@ -11,12 +11,18 @@ export const WEB_IFC = 'https://cdn.jsdelivr.net/npm/web-ifc@0.0.78/';
 /** A model layer's file format (`ModelOptions.format`) */
 export type ModelFormat = 'glb' | 'collada' | 'ifc';
 
+/** One storey of an IFC file as the worker meshed it: its index in the summary's storeys, its primitives in words
+ * (`IfcFile.meshStorey`); the summary (`IfcFile.summary`'s JSON) with the first one; whether it is the file's last */
+export interface IfcStoreyPart {
+  storey: number;
+  words: BigUint64Array<ArrayBuffer>;
+  summary?: string;
+  last: boolean;
+}
+
 /** A model layer's file decoded: a glTF binary as a 3D Tiles content, a COLLADA document as a mesh in words, an IFC
- * file as a mesh in words with its summary (`decodeIfc`'s JSON) */
-export type DecodedModel =
-  | DecodedTile
-  | BigUint64Array<ArrayBuffer>
-  | { words: BigUint64Array<ArrayBuffer>; ifc: string };
+ * file's last storey (those before it handed over as each arrives) */
+export type DecodedModel = DecodedTile | BigUint64Array<ArrayBuffer> | IfcStoreyPart;
 
 /** What the page gives with a model layer's file (`ModelOptions`): a COLLADA document's textures, the URL of each by
  * its path; the folder web-ifc is loaded from for an IFC file */
@@ -55,7 +61,8 @@ export interface DecoderModules {
   ktx2: string;
   /** The COLLADA module (`isard_collada_bg.wasm`, `bindings/collada`): a COLLADA model read */
   collada: string;
-  /** The IFC module (`isard_ifc_bg.wasm`, `bindings/ifc`): an IFC model read, its parts meshed by web-ifc put together */
+  /** The IFC module (`isard_ifc_bg.wasm`, `bindings/ifc`): an IFC file read and kept open, its parts meshed by web-ifc
+   * put together storey by storey */
   ifc: string;
 }
 
@@ -150,13 +157,20 @@ export type WorkerRequest =
       blob: Blob;
       size: number;
     }
-  | { type: 'abort'; id: number };
+  | { type: 'abort'; id: number }
+  /** The model of job `id` is let go (its layer removed, the engine freed): the IFC file kept for it closed */
+  | { type: 'forget'; id: number }
+  /** The properties of element `element` of the IFC file kept for the model of job `model` (a picked element) */
+  | { type: 'ifcProperties'; id: number; model: number; element: number };
 
 export type WorkerReply =
   | { type: 'tile'; id: number; tile: DecodedTile }
-  /** A COLLADA or IFC file decoded into a mesh in words (`Mesh::to_words`), as the threads hand a model over
-   * natively; an IFC file's summary with it (`decodeIfc`'s JSON) */
-  | { type: 'model'; id: number; words: BigUint64Array<ArrayBuffer>; ifc?: string }
+  /** A COLLADA file decoded into a mesh in words (`Mesh::to_words`), as the threads hand a model over natively */
+  | { type: 'model'; id: number; words: BigUint64Array<ArrayBuffer> }
+  /** One storey of an IFC file, as soon as it is meshed (the job goes on until its `last`) */
+  | ({ type: 'ifcStorey'; id: number } & IfcStoreyPart)
+  /** An element's properties (`IfcFile.properties`' JSON: its sets by name, `{}` for a file not kept) */
+  | { type: 'ifcProperties'; id: number; properties: string }
   | { type: 'points'; id: number; vertices: Uint8Array<ArrayBuffer> }
   | { type: 'image'; id: number; image: DecodedImage }
   | { type: 'error'; id: number; error: string; aborted: boolean };

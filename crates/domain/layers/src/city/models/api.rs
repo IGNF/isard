@@ -55,14 +55,15 @@ impl ModelLayer {
     )]
     fn get_instance_position(index: u32) {}
 
-    /// An IFC model's summary once its file has arrived: where the file places it, its storeys from the lowest up
-    /// (their elements), its elements with their properties; undefined for another model, or before
+    /// An IFC model's summary once its first storey has arrived: where the file places it, its storeys from the lowest
+    /// up (their elements), its elements (their properties read when one is picked); undefined for another model, or
+    /// before
     #[api(query = "modelIfc", convert = "ifcOf", returns = "IfcSummary | undefined")]
     fn get_ifc() {}
 
     /// @internal The feature picked (`pickFeature`, 'hoverfeature'): an IFC model's element, its IFC class, name and
-    /// storey and its properties read with the file (its attributes, its property and quantity sets), its index as id;
-    /// undefined for another model
+    /// storey (`pickFeature` adds its properties, read from its file then: its attributes, its property and quantity
+    /// sets); undefined for another model
     #[api(query = "modelFeature", convert = "featureOf", returns = "Feature | undefined")]
     fn feature_at(index: u32) {}
 }
@@ -195,7 +196,8 @@ pub struct ModelPosition {
     pub heading: f64,
 }
 
-/// An IFC model's summary (`ModelLayer.getIfc`), read with its file
+/// An IFC model's summary (`ModelLayer.getIfc`), read with its file; an element's properties are read when it is picked
+/// (`pickFeature`)
 #[api(interface)]
 pub struct IfcSummary {
     /// Where the file places the model, if it says (`IfcMapConversion` in a CRS isard knows, else `IfcSite`'s position)
@@ -242,7 +244,4 @@ pub struct IfcElement {
     pub name: String,
     /// Its storey's index
     pub storey: u32,
-    /// Its properties: its attributes, then its property and quantity sets, by name
-    #[api(ts = "Record<string, Record<string, string | number | boolean | null>>")]
-    pub properties: Page,
 }

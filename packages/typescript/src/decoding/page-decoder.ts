@@ -7,6 +7,7 @@
 import type { DecodedTile } from '../wasm/isard_tiles3d.js';
 import {
   type DecodedModel,
+  type IfcStoreyPart,
   type ModelFormat,
   type ModelGiven,
   modelLoad,
@@ -23,6 +24,8 @@ export type DecoderInit = Omit<Extract<WorkerRequest, { type: 'init' }>, 'type'>
 interface Pending {
   resolve: (decoded: DecodedModel) => void;
   reject: (error: Error) => void;
+  /** An IFC file's storeys before its last, as each arrives */
+  storey?: ((part: IfcStoreyPart) => void) | undefined;
 }
 
 /** The jobs' module is shared by the page's maps, their requests' numbers not: each job is renumbered for the page */
@@ -31,6 +34,8 @@ let nextJob = 0;
 export class PageDecoder {
   /** A request's job, by the request's number */
   private readonly jobOf = new Map<number, number>();
+  /** The job whose IFC file is kept open, by its model's request (for its elements' properties) */
+  private readonly ifcFiles = new Map<number, number>();
   private jobs: Promise<Jobs> | undefined;
 
   /** `module`: the URL of the jobs' bundle (`decoder.page.js`, next to the workers) */
@@ -64,21 +69,60 @@ export class PageDecoder {
   }
 
   /** @internal Fetches and decodes a model layer's file at `url` (`TileLoader.loadModel`'s arguments) */
-  loadModel(id: number, url: string, format: ModelFormat, given: ModelGiven | undefined): Promise<DecodedModel> {
-    return this.job<DecodedModel>(id, (job) => modelLoad(job, url, format, given));
+  async loadModel(
+    id: number,
+    url: string,
+    format: ModelFormat,
+    given: ModelGiven | undefined,
+    storey?: (part: IfcStoreyPart) => void,
+  ): Promise<DecodedModel> {
+    const decoding = this.job<DecodedModel>(id, (job) => modelLoad(job, url, format, given), storey);
+    // Numbered as it starts
+    const job = this.jobOf.get(id);
+    const decoded = await decoding;
+
+    if (format === 'ifc' && job !== undefined) this.ifcFiles.set(id, job);
+
+    return decoded;
   }
 
-  /** A load run as the page's job, numbered for the page (`message` of that number), its reply settling the promise */
+  /** @internal The model of request `id` is let go (`TileLoader.forget`): the IFC file kept for it closed */
+  forget(id: number): void {
+    const job = this.ifcFiles.get(id);
+
+    if (job === undefined) return;
+    this.ifcFiles.delete(id);
+    void this.jobs?.then(({ handleMessage }) => handleMessage({ type: 'forget', id: job }, () => undefined));
+  }
+
+  /** @internal The properties of element `element` of the IFC model of request `model` (`TileLoader.ifcProperties`) */
+  async ifcProperties(model: number, element: number): Promise<string> {
+    const job = this.ifcFiles.get(model);
+
+    if (job === undefined || !this.jobs) return '{}';
+
+    const { handleMessage } = await this.jobs;
+
+    return new Promise((resolve) => {
+      handleMessage({ type: 'ifcProperties', id: nextJob++, model: job, element }, (reply) => {
+        if (reply.type === 'ifcProperties') resolve(reply.properties);
+      });
+    });
+  }
+
+  /** A load run as the page's job, numbered for the page (`message` of that number), its reply settling the promise
+   * (an IFC file's storeys before its last to `storey`) */
   private job<T extends DecodedModel>(
     id: number,
     message: (job: number) => Extract<WorkerRequest, { type: 'load' }>,
+    storey?: (part: IfcStoreyPart) => void,
   ): Promise<T> {
     const job = nextJob++;
 
     this.jobOf.set(id, job);
 
     return new Promise<T>((resolve, reject) => {
-      const pending = { resolve: resolve as Pending['resolve'], reject };
+      const pending = { resolve: resolve as Pending['resolve'], reject, storey };
 
       this.run().then(
         ({ handleMessage }) => handleMessage(message(job), (reply) => settle(pending, reply)),
@@ -119,8 +163,9 @@ export class PageDecoder {
 /** A load's reply, settling its promise */
 const settle = (pending: Pending, reply: WorkerReply): void => {
   if (reply.type === 'tile') pending.resolve(reply.tile);
-  else if (reply.type === 'model')
-    pending.resolve(reply.ifc === undefined ? reply.words : { words: reply.words, ifc: reply.ifc });
+  else if (reply.type === 'model') pending.resolve(reply.words);
+  else if (reply.type === 'ifcStorey' && !reply.last) pending.storey?.(reply);
+  else if (reply.type === 'ifcStorey') pending.resolve(reply);
   else if (reply.type === 'error') {
     pending.reject(reply.aborted ? new DOMException(`tile ${reply.id} aborted`, 'AbortError') : new Error(reply.error));
   } else pending.reject(new Error(`isard: unexpected reply "${reply.type}" to a load`));

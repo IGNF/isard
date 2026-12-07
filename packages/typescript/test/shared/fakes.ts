@@ -284,13 +284,14 @@ mock.module('../../src/wasm/isard_collada.js', () => ({
     colladaWasm.decodeCollada(document, paths, images, transform),
 }));
 
-/** The IFC module of the workers, configurable per test: a file read into two words and a summary */
+/** The IFC module of the workers, configurable per test: a file of `storeys` (the IFC numbers of each one's
+ * elements), each storey meshed into two words, its elements' properties named after them */
 export const ifcWasm = {
   init: mock(async (_input?: unknown) => ({})),
+  storeys: [[5], [6]],
   free: mock(() => {}),
-  decodeIfc: mock(
+  meshStorey: mock(
     (
-      _document: Uint8Array,
       _ids: Uint32Array,
       _colors: Float32Array,
       _vertexCounts: Uint32Array,
@@ -298,12 +299,40 @@ export const ifcWasm = {
       _indexCounts: Uint32Array,
       _indices: Uint32Array,
       _shift: Float64Array,
-    ) => ({ words: new BigUint64Array(2), summary: '{"storeys":[],"elements":[]}', free: ifcWasm.free }),
+    ) => new BigUint64Array(2),
   ),
+  summary: mock(() => '{"storeys":[],"elements":[]}'),
 };
+
+/** `IfcFile` of the IFC module, as `ifcWasm` configures it */
+class FakeIfcFile {
+  get storeyCount(): number {
+    return ifcWasm.storeys.length;
+  }
+
+  storeyElements(storey: number): Uint32Array {
+    return Uint32Array.from(ifcWasm.storeys[storey] ?? []);
+  }
+
+  meshStorey(...call: Parameters<typeof ifcWasm.meshStorey>): BigUint64Array {
+    return ifcWasm.meshStorey(...call);
+  }
+
+  summary(): string {
+    return ifcWasm.summary();
+  }
+
+  properties(element: number): string {
+    return `{"Attributes":{"Name":"element ${element}"}}`;
+  }
+
+  free(): void {
+    ifcWasm.free();
+  }
+}
 mock.module('../../src/wasm/isard_ifc.js', () => ({
   default: (input?: unknown) => ifcWasm.init(input),
-  decodeIfc: (...call: Parameters<typeof ifcWasm.decodeIfc>) => ifcWasm.decodeIfc(...call),
+  IfcFile: FakeIfcFile,
 }));
 
 /** The point cloud module of the workers, configurable per test */

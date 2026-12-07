@@ -146,6 +146,24 @@ impl DrawnModel {
         &self.mesh
     }
 
+    /// More primitives of its model, with their textures, about the same anchor (an IFC model's storey after those
+    /// below it)
+    pub fn append(&mut self, mesh: UploadedMesh) {
+        debug_assert_eq!(mesh.anchor, self.mesh.anchor, "primitives added about another anchor");
+        let textures = self.mesh.textures.len();
+
+        self.mesh
+            .primitives
+            .extend(mesh.primitives.into_iter().map(|primitive| UploadedPrimitive {
+                texture: primitive.texture.map(|t| t + textures),
+                ..primitive
+            }));
+        self.mesh.textures.extend(mesh.textures);
+        self.mesh.points.extend(mesh.points);
+        self.mesh.feature_count = self.mesh.feature_count.max(mesh.feature_count);
+        self.mesh.bytes += mesh.bytes;
+    }
+
     /// The clips of its animations
     #[must_use]
     pub fn clips(&self) -> Vec<String> {

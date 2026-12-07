@@ -3,6 +3,7 @@
 //! faces the geometry is made of are only split into lines, never read.
 
 use std::collections::HashMap;
+use std::ops::Range;
 
 /// An attribute's value
 #[derive(Clone, Debug, PartialEq)]
@@ -90,30 +91,35 @@ impl Entity {
 }
 
 /// A STEP file split into its instances, read when asked
-pub struct File<'a> {
+pub struct File {
     /// The schema its header names (`IFC2X3`, `IFC4`, `IFC4X3_ADD2`), in capitals; empty if none
     pub schema: String,
-    /// Each instance's number, class and attributes still written, in the file's order
-    lines: Vec<(u32, &'a str, &'a str)>,
+    /// Its text
+    text: String,
+    /// Each instance's number, and where its class and its attributes still written are in `text`, in the file's
+    /// order
+    lines: Vec<(u32, Range<usize>, Range<usize>)>,
     /// Each instance's place in `lines`
     places: HashMap<u32, usize>,
 }
 
-impl<'a> File<'a> {
+impl File {
     /// The file `text` split into its instances
     ///
     /// # Errors
     ///
     /// Not a STEP file (no `ISO-10303-21;` at its start)
-    pub fn read(text: &'a str) -> Result<Self, String> {
+    pub fn read(text: String) -> Result<Self, String> {
         if !text.trim_start().starts_with("ISO-10303-21") {
             return Err("not an IFC file (a STEP file starts with ISO-10303-21)".to_owned());
         }
 
         let mut schema = String::new();
         let mut lines = Vec::new();
+        // Where a piece of `text` starts in it
+        let offset = |piece: &str| piece.as_ptr().addr() - text.as_ptr().addr();
 
-        for statement in statements(text) {
+        for statement in statements(&text) {
             if let Some(rest) = statement.strip_prefix("FILE_SCHEMA") {
                 schema = arguments(rest)
                     .first()
@@ -133,7 +139,11 @@ impl<'a> File<'a> {
                 continue;
             };
 
-            lines.push((number, written[..open].trim_end(), &written[open..]));
+            let start = offset(written);
+            let class = start..start + written[..open].trim_end().len();
+            let attributes = start + open..start + written.len();
+
+            lines.push((number, class, attributes));
         }
 
         let places = lines
@@ -142,25 +152,30 @@ impl<'a> File<'a> {
             .map(|(place, &(number, ..))| (number, place))
             .collect();
 
-        Ok(Self { schema, lines, places })
+        Ok(Self {
+            schema,
+            text,
+            lines,
+            places,
+        })
     }
 
     /// The numbers of the instances of `class` (in capitals), in the file's order
     pub fn ids(&self, class: &str) -> impl Iterator<Item = u32> {
         self.lines
             .iter()
-            .filter(move |(_, written, _)| *written == class)
+            .filter(move |(_, written, _)| self.text[written.clone()] == *class)
             .map(|&(number, ..)| number)
     }
 
     /// Instance `number`, read; None if the file has none
     #[must_use]
     pub fn entity(&self, number: u32) -> Option<Entity> {
-        let &(_, class, attributes) = self.lines.get(*self.places.get(&number)?)?;
+        let (_, class, attributes) = self.lines.get(*self.places.get(&number)?)?;
 
         Some(Entity {
-            class: class.to_owned(),
-            attributes: arguments(attributes),
+            class: self.text[class.clone()].to_owned(),
+            attributes: arguments(&self.text[attributes.clone()]),
         })
     }
 
@@ -406,7 +421,7 @@ mod tests {
 
     #[test]
     fn a_file_gives_its_schema_and_its_instances_read_when_asked() {
-        let file = File::read(FILE).unwrap();
+        let file = File::read(FILE.to_owned()).unwrap();
         let wall = file.entity(2).unwrap();
 
         assert_eq!(file.schema, "IFC4");
@@ -423,7 +438,7 @@ mod tests {
         assert_eq!(wall.get(7), &Value::Enum("NOTDEFINED".to_owned()));
         assert_eq!(wall.get(8).text(), Some("x"));
         assert!(file.entity(3).is_none(), "a complex instance is left out");
-        assert!(File::read("<xml/>").is_err());
+        assert!(File::read("<xml/>".to_owned()).is_err());
     }
 
     #[test]

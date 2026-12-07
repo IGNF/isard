@@ -877,6 +877,7 @@ dependencies = [
 name = "isard-bindings-ifc"
 version = "2.38.1"
 dependencies = [
+ "glam",
  "isard-layers",
  "serde_json",
  "wasm-bindgen",

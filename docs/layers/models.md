@@ -223,8 +223,10 @@ The [A BIM building](../examples/bim) example drapes the orthophotos on its buil
 IFC, the BIM tools' own format (Revit, ArchiCAD, Tekla, Allplan, Bonsai…), is a model format of `addModels` like the
 others: `format: 'ifc'`. Its geometry is meshed by [web-ifc](https://github.com/ThatOpen/engine_web-ifc) (ThatOpen,
 MPL-2.0) in the decoding workers, the rest (storeys, elements, properties, place) read by isard in Rust (the IFC
-module, `isard_ifc_bg.wasm`, loaded with the first IFC model). The model is one layer; each element is a feature of it,
-picked and highlighted as such, its properties given with the pick.
+module, `isard_ifc_bg.wasm`, loaded with the first IFC model). The model is one layer, handed to the map storey by
+storey from the lowest up (the first storey drawn while the others are meshed); each element is a feature of it, picked
+and highlighted as such. Its properties are read when it is picked (`pickFeature`), from the file the worker keeps open
+until the layer is removed; `getIfc()` gives the place, the storeys and each element's class, name and storey.
 
 ```ts
 const house = map.addModels({ url: "house.ifc", format: "ifc" }); // where its file places it

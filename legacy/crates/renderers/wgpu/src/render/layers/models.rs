@@ -34,6 +34,16 @@ enum Arrival {
     Worker(JsValue),
 }
 
+/// What arrives, and how it joins what arrived before
+struct Arriving {
+    arrival: Arrival,
+    /// The storey these primitives are of: an IFC model arrives storey by storey, each one's primitives added to those
+    /// before it; none: the whole model
+    storey: Option<u32>,
+    /// The file's last part: the layer no longer loading once it is in
+    last: bool,
+}
+
 /// An image of a model decoded natively by the application's decoder
 #[cfg(not(target_arch = "wasm32"))]
 type DecodedImage = crate::render::layers::tiles3d::gpu::TileImage;
@@ -47,8 +57,8 @@ pub struct ModelFileLayer {
     scene: HeldModels,
     /// Its file's URL (a `blob:` one for the page's bytes, which the page lets go), which its errors name
     url: String,
-    /// Its file once arrived, put in the GPU's memory by the next frame
-    inbox: Rc<RefCell<Option<Arrival>>>,
+    /// Its file once arrived (an IFC file's storeys as each arrives), put in the GPU's memory by the next frame
+    inbox: Rc<RefCell<Vec<Arriving>>>,
     /// Its file not yet arrived nor failed: the map still loading
     loading: bool,
     /// The instances the page gave; none: the model where its file places it (an IFC model's `place`)
@@ -56,8 +66,8 @@ pub struct ModelFileLayer {
     /// Where its file places the model, once arrived (an IFC file that says): its one instance when the page gives
     /// none
     file_place: Option<Instance>,
-    /// An IFC model's summary as the worker read it (`decodeIfc`): its place, its storeys, its elements and their
-    /// properties; undefined for another model
+    /// An IFC model's summary as the worker read it (`IfcFile.summary`): its place, its storeys, its elements;
+    /// undefined for another model
     #[cfg(target_arch = "wasm32")]
     ifc: JsValue,
 }
@@ -89,12 +99,21 @@ impl std::ops::DerefMut for ModelFileLayer {
 }
 
 impl ModelFileLayer {
-    /// Takes in the file once it has arrived: its images made textures, its mesh put in the GPU's memory
+    /// Takes in what arrived of the file: its images made textures, its mesh put in the GPU's memory (an IFC storey's
+    /// primitives added to those before it)
     fn receive(&mut self, frame: &Frame) {
-        let Some(arrival) = self.inbox.borrow_mut().take() else {
-            return;
-        };
-        self.loading = false;
+        let arrived = std::mem::take(&mut *self.inbox.borrow_mut());
+
+        for Arriving { arrival, storey, last } in arrived {
+            if last {
+                self.loading = false;
+            }
+            self.take(frame, arrival, storey);
+        }
+    }
+
+    /// One arrival put in the GPU's memory: the model, or one storey of an IFC model added to those before it
+    fn take(&mut self, frame: &Frame, arrival: Arrival, storey: Option<u32>) {
         let memory = &frame.shared.memory;
         let ready: Result<_, String> = match arrival {
             #[cfg(not(target_arch = "wasm32"))]
@@ -112,9 +131,13 @@ impl ModelFileLayer {
             Arrival::Worker(tile) => web::upload_model(frame, &tile),
         };
 
-        match ready {
-            Ok((mesh, rig, reach)) => self.scene.set_mesh(memory, mesh, rig, reach),
-            Err(e) => crate::host::error(&format!("Model {}: {e}", self.url)),
+        match (ready, storey) {
+            (Ok((mesh, _, reach)), Some(storey)) => {
+                self.scene.models.add_primitive_storeys(storey, mesh.primitives.len());
+                self.scene.add_mesh(memory, mesh, reach);
+            }
+            (Ok((mesh, rig, reach)), None) => self.scene.set_mesh(memory, mesh, rig, reach),
+            (Err(e), _) => crate::host::error(&format!("Model {}: {e}", self.url)),
         }
     }
 }
@@ -151,10 +174,11 @@ fn uploaded(
 impl Drop for ModelFileLayer {
     /// Frees the decoded images still waiting
     fn drop(&mut self) {
-        match self.inbox.borrow_mut().take() {
-            Some(Arrival::Worker(tile)) => crate::render::layers::tiles3d::fetch::close_decoded(&tile),
-            Some(Arrival::Decoded(_, bitmaps)) => bitmaps.into_iter().flatten().for_each(|b| b.close()),
-            None => {}
+        for Arriving { arrival, .. } in self.inbox.borrow_mut().drain(..) {
+            match arrival {
+                Arrival::Worker(tile) => crate::render::layers::tiles3d::fetch::close_decoded(&tile),
+                Arrival::Decoded(_, bitmaps) => bitmaps.into_iter().flatten().for_each(|b| b.close()),
+            }
         }
     }
 }
@@ -340,6 +364,11 @@ extern "C" {
     /// The worker pool's request `request` is no longer wanted: aborted
     #[wasm_bindgen(method)]
     fn cancel(this: &ModelTaskHost, request: u32);
+
+    /// The model of the worker pool's request `request` is let go (its layer removed, or the engine freed): what the
+    /// worker keeps for it goes too (an IFC file kept open for its elements' properties)
+    #[wasm_bindgen(method)]
+    fn forget(this: &ModelTaskHost, request: u32);
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -348,10 +377,13 @@ const MODEL_TASK_HOST: &str = r#"
 /** The page's side of the model tasks (`setModelTasks`): its decoding workers */
 export interface ModelTaskHost {
   /** Loads the model file at `url`, in `format`, for layer `layer` as the worker pool's request `request`; the model
-   * given back by `modelArrived`, or `modelFailed` */
+   * given back by `modelArrived` (an IFC file's storey by storey by `ifcStoreyArrived`), or `modelFailed` */
   start(layer: number, request: number, url: string, format: 'glb' | 'collada' | 'ifc'): void;
   /** The worker pool's request `request` is no longer wanted: aborted */
   cancel(request: number): void;
+  /** The model of the worker pool's request `request` is let go (its layer removed, or the engine freed): what the
+   * worker keeps for it goes too (an IFC file kept open for its elements' properties) */
+  forget(request: number): void;
 }
 "#;
 
@@ -360,7 +392,7 @@ export interface ModelTaskHost {
 #[cfg(target_arch = "wasm32")]
 struct PageModelTasks {
     host: ModelTaskHost,
-    /// The pool's request of each layer's task
+    /// The pool's request of each layer's task, until its layer goes (what the worker keeps for it let go then)
     requests: std::collections::HashMap<u32, u32>,
 }
 
@@ -387,7 +419,9 @@ impl isard_system::Tasks for PageModelTasks {
     }
 
     fn forget(&mut self, id: u32) {
-        self.requests.remove(&id);
+        if let Some(request) = self.requests.remove(&id) {
+            self.host.forget(request);
+        }
     }
 
     fn finished(&mut self) -> Vec<(u32, isard_system::Output)> {
@@ -410,36 +444,65 @@ impl Engine {
 
     /// The model of layer `id` a worker decoded (`ModelTaskHost::start`), put in the GPU's memory by the next frame: a
     /// glTF binary as a 3D Tiles content, `{ anchor, primitives, rig }` (its bitmaps closed if the layer is gone), or
-    /// a COLLADA or IFC file as the threads hand a model over natively, its mesh in words (`Mesh::to_words`), whose
-    /// images are then decoded by the browser. An IFC file's summary (`ifc`, `decodeIfc`'s, parsed): its place, the
-    /// model's instance when the page gives none, and its primitives' storeys kept, the rest given back by
-    /// `modelIfc` and `modelFeature`
+    /// a COLLADA document as the threads hand a model over natively, its mesh in words (`Mesh::to_words`), whose
+    /// images are then decoded by the browser
     #[wasm_bindgen(js_name = modelArrived)]
-    pub fn model_arrived(
-        &mut self,
-        id: u32,
-        decoded: JsValue,
-        #[wasm_bindgen(unchecked_param_type = "IfcSummary | undefined")] ifc: JsValue,
-    ) {
+    pub fn model_arrived(&mut self, id: u32, decoded: JsValue) {
         self.map.model_files.arrived(id);
         let Some(layer) = self.layer_mut::<ModelFileLayer>(id) else {
             return crate::render::layers::tiles3d::fetch::close_decoded(&decoded);
         };
-        if !ifc.is_undefined() {
-            web::take_ifc(layer, ifc);
-        }
-        let inbox = layer.inbox.clone();
         let Some(words) =
             wasm_bindgen::JsCast::dyn_ref::<js_sys::BigUint64Array>(&decoded).map(js_sys::BigUint64Array::to_vec)
         else {
-            *inbox.borrow_mut() = Some(Arrival::Worker(decoded));
+            layer.inbox.borrow_mut().push(Arriving {
+                arrival: Arrival::Worker(decoded),
+                storey: None,
+                last: true,
+            });
             return (self.redraw)();
         };
-        let mesh = match isard_graphic_engine::formats::gltf::Mesh::from_words(&words) {
+
+        self.words_arrived(id, &words, None, true);
+    }
+
+    /// One storey of the IFC model of layer `id` the worker meshed (`ModelTaskHost::start`), its primitives in words
+    /// (`Mesh::to_words`, about the first storey's anchor), added by the next frame to the storeys before it; `storey`
+    /// its index in the summary's storeys; `ifc` the summary (`IfcFile.summary`, parsed), with the first storey only:
+    /// its place the model's instance when the page gives none, the rest given back by `modelIfc` and `modelFeature`;
+    /// `last`: the file's last storey, the layer no longer loading
+    #[wasm_bindgen(js_name = ifcStoreyArrived)]
+    pub fn ifc_storey_arrived(
+        &mut self,
+        id: u32,
+        words: &[u64],
+        storey: u32,
+        #[wasm_bindgen(unchecked_param_type = "IfcSummary | undefined")] ifc: JsValue,
+        last: bool,
+    ) {
+        if last {
+            self.map.model_files.arrived(id);
+        }
+        let Some(layer) = self.layer_mut::<ModelFileLayer>(id) else {
+            return;
+        };
+        if !ifc.is_undefined() {
+            web::take_ifc(layer, ifc);
+        }
+        self.words_arrived(id, words, Some(storey), last);
+    }
+
+    /// A model of layer `id` in words (`Mesh::to_words`), or one storey of it: its images decoded by the browser, then
+    /// put in the layer's inbox for the next frame
+    fn words_arrived(&mut self, id: u32, words: &[u64], storey: Option<u32>, last: bool) {
+        let mesh = match isard_graphic_engine::formats::gltf::Mesh::from_words(words) {
             Ok(mesh) => mesh,
             Err(e) => return self.model_failed(id, &e),
         };
-        let redraw = self.redraw.clone();
+        let Some(layer) = self.layer::<ModelFileLayer>(id) else {
+            return;
+        };
+        let (inbox, redraw) = (layer.inbox.clone(), self.redraw.clone());
 
         crate::host::spawn(async move {
             let mut bitmaps = Vec::with_capacity(mesh.images.len());
@@ -451,7 +514,11 @@ impl Engine {
                         .ok(),
                 );
             }
-            *inbox.borrow_mut() = Some(Arrival::Decoded(Box::new(mesh), bitmaps));
+            inbox.borrow_mut().push(Arriving {
+                arrival: Arrival::Decoded(Box::new(mesh), bitmaps),
+                storey,
+                last,
+            });
             redraw();
         });
     }
@@ -488,7 +555,11 @@ impl Engine {
                 for (bytes, mime) in &mesh.images {
                     images.push(crate::render::layers::tiles3d::gpu::TileImage::of(bytes, mime).await);
                 }
-                *inbox.borrow_mut() = Some(Arrival::Decoded(Box::new(mesh), images));
+                inbox.borrow_mut().push(Arriving {
+                    arrival: Arrival::Decoded(Box::new(mesh), images),
+                    storey: None,
+                    last: true,
+                });
                 redraw();
             });
         }
@@ -499,7 +570,7 @@ impl Engine {
 #[wasm_bindgen]
 impl Engine {
     /// An IFC model layer's summary (`IfcSummary`: where its file places it, its storeys from the lowest up, its
-    /// elements with their properties); undefined for another model or before it arrived
+    /// elements); undefined for another model or before its first storey arrived
     #[wasm_bindgen(js_name = modelIfc, unchecked_return_type = "IfcSummary | undefined")]
     #[must_use]
     pub fn model_ifc(&self, id: u32) -> JsValue {
@@ -507,8 +578,8 @@ impl Engine {
             .map_or(JsValue::UNDEFINED, |layer| layer.ifc.clone())
     }
 
-    /// The element `index` of an IFC model layer (`hit.index` of a pick): its IFC class, name, storey and properties
-    /// (`IfcElement`); undefined for another model or index
+    /// The element `index` of an IFC model layer (`hit.index` of a pick): its IFC class, name and storey
+    /// (`IfcElement`, its properties read by the worker keeping its file); undefined for another model or index
     #[wasm_bindgen(js_name = modelFeature, unchecked_return_type = "IfcElement | undefined")]
     #[must_use]
     pub fn model_feature(&self, id: u32, index: u32) -> JsValue {

@@ -328,9 +328,10 @@ impl ModelLayer {
         self.place_at(self.time);
     }
 
-    /// An IFC model's storey of each of its primitives, from its file (`ifc::mesh`)
-    pub fn set_primitive_storeys(&mut self, storeys: Vec<u32>) {
-        self.primitive_storeys = storeys;
+    /// The model's next `count` primitives are of storey `storey` of an IFC model (one storey's primitives arriving
+    /// after those below it, `ifc::mesh`)
+    pub fn add_primitive_storeys(&mut self, storey: u32, count: usize) {
+        self.primitive_storeys.extend(std::iter::repeat_n(storey, count));
     }
 
     /// The storeys shown, from the lowest up to `up_to`; None: all. A primitive of a storey above is not drawn
@@ -673,7 +674,9 @@ mod tests {
     fn an_ifc_models_storeys_above_those_shown_are_not_drawn() {
         let mut layer = ModelLayer::new(Vec::new(), true);
 
-        layer.set_primitive_storeys(vec![0, 1, 1, 2]);
+        layer.add_primitive_storeys(0, 1);
+        layer.add_primitive_storeys(1, 2);
+        layer.add_primitive_storeys(2, 1);
         assert!((0..4).all(|k| layer.shows_primitive(k)));
         layer.set_storeys_up_to(Some(1));
         assert_eq!(

@@ -1,7 +1,10 @@
 /** The map's engine: loaded once per page, refused without WebGPU, lost and made again, the sun it is given, destroyed */
 import { describe, expect, mock, test } from 'bun:test';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { Feature } from '../../src/data/features.ts';
-import { type FakeEngine, FakeResizeObserver, tiles3dWasm, wasm } from '../shared/fakes.ts';
+import { type FakeEngine, FakeResizeObserver, ifcWasm, tiles3dWasm, wasm } from '../shared/fakes.ts';
 import { mapHarness } from '../shared/map-harness.ts';
 
 const { frames, downloads, fetchMock, gpu, create, loseDevice, restoreDevice } = await mapHarness();
@@ -112,6 +115,71 @@ describe('loading the engine', () => {
     expect(decoded).toBe(true);
     expect(engine.args('modelArrived')).toEqual([]);
     expect(engine.args('modelFailed')).toEqual([]);
+  });
+
+  test("without workers an IFC model arrives storey by storey, its elements' properties read from its file until the engine forgets it", async () => {
+    // A web-ifc stand-in: one empty geometry for each product asked for
+    const folder = mkdtempSync(join(tmpdir(), 'web-ifc-'));
+    const url = 'https://example.org/house.ifc';
+
+    writeFileSync(
+      join(folder, 'web-ifc-api.js'),
+      'export class IfcAPI { constructor() { return globalThis.__webIfc; } }\n',
+    );
+    const mesh = (expressID: number) => ({
+      expressID,
+      geometries: { size: () => 1, get: () => ({ geometryExpressID: 9, flatTransformation: [], color: {} }) },
+    });
+    const sizes = ['GetVertexData', 'GetVertexDataSize', 'GetIndexData', 'GetIndexDataSize'];
+
+    (globalThis as { __webIfc?: unknown }).__webIfc = {
+      SetWasmPath: mock(() => undefined),
+      Init: mock(async () => undefined),
+      OpenModel: mock(() => 1),
+      CloseModel: mock(() => undefined),
+      StreamMeshes: mock((_model: number, ids: number[], callback: (mesh: unknown) => void) => {
+        ids.map(mesh).forEach(callback);
+      }),
+      GetGeometry: mock(() => ({
+        ...Object.fromEntries(sizes.map((name) => [name, () => 0])),
+        delete: () => undefined,
+      })),
+      GetVertexArray: mock(() => new Float32Array()),
+      GetIndexArray: mock(() => new Uint32Array()),
+      GetCoordinationMatrix: mock(() => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]),
+    };
+    ifcWasm.storeys = [[5], [6]];
+    ifcWasm.free.mockClear();
+
+    const { modelFile } = await import('../../src/city/model-numbers.ts');
+
+    modelFile({ url, format: 'ifc', webIfc: `file://${folder}/` });
+
+    const { map, engine } = await create({ workers: false });
+    const host = engine.last('setModelTasks')?.[0] as {
+      start: (layer: number, request: number, url: string, format: string) => void;
+      forget: (request: number) => void;
+    };
+    // The map's engines, private: read as the test's own
+    const { engines } = map as unknown as {
+      engines: { ifcProperties: (layer: number, element: number) => Promise<unknown> };
+    };
+
+    host.start(8, 42, url, 'ifc');
+    for (let i = 0; i < 100 && engine.args('ifcStoreyArrived').length < 2; i += 1) {
+      await new Promise((r) => setTimeout(r, 0));
+    }
+    expect(engine.args('ifcStoreyArrived')).toEqual([
+      [8, new BigUint64Array(2), 0, { storeys: [], elements: [] }, false],
+      [8, new BigUint64Array(2), 1, undefined, true],
+    ]);
+    expect(await engines.ifcProperties(8, 3)).toEqual({ Attributes: { Name: 'element 3' } });
+    expect(await engines.ifcProperties(9, 3)).toEqual({});
+    host.forget(42);
+    for (let i = 0; i < 100 && ifcWasm.free.mock.calls.length === 0; i += 1) await new Promise((r) => setTimeout(r, 0));
+    expect(ifcWasm.free).toHaveBeenCalledTimes(1);
+    expect(await engines.ifcProperties(8, 3)).toEqual({});
+    map.destroy();
   });
 
   test('decoding workers: a tile loader and the model tasks given to the engine, unless turned off', async () => {

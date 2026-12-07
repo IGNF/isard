@@ -11,6 +11,7 @@ import {
   type DecodedImage,
   type DecodedModel,
   type DecoderModules,
+  type IfcStoreyPart,
   type ModelFormat,
   type ModelGiven,
   modelLoad,
@@ -19,9 +20,11 @@ import {
 } from './protocol.ts';
 
 interface Pending {
-  resolve: (result: DecodedModel | Uint8Array<ArrayBuffer> | DecodedImage) => void;
+  resolve: (result: DecodedModel | Uint8Array<ArrayBuffer> | DecodedImage | string) => void;
   reject: (error: Error) => void;
   worker: Worker;
+  /** An IFC file's storeys before its last, as each arrives */
+  storey?: (part: IfcStoreyPart) => void;
 }
 
 export class TileLoader implements TileLoaderLike {
@@ -33,8 +36,11 @@ export class TileLoader implements TileLoaderLike {
   private failed: Error | undefined;
   /** The failure was said for the raster tiles, decoded in the page since */
   private failureSaid = false;
-  /** The next id of a raster tile's image: negative, apart from the engine's ids (its tiles and points) */
-  private nextImage = -1;
+  /** The next id of a request the page makes itself (a raster tile's image, an IFC element's properties): negative,
+   * apart from the engine's ids (its tiles, points and models) */
+  private nextOwn = -1;
+  /** The worker keeping each IFC model's file open (by the model's request), for its elements' properties */
+  private readonly ifcFiles = new Map<number, Worker>();
   /** The page's request rules, sent to the workers as they change */
   private readonly unfollow = onRequestRules((rules) => {
     this.workers.forEach((worker) => {
@@ -83,13 +89,49 @@ export class TileLoader implements TileLoaderLike {
   }
 
   /** @internal A model layer's file (`ModelTaskHost.start`), fetched and decoded on the least busy worker (`modelLoad`);
-   * `given`: what the page gives with it (a COLLADA document's textures, web-ifc's folder) */
-  loadModel(id: number, url: string, format: ModelFormat, given: ModelGiven | undefined): Promise<DecodedModel> {
-    return this.job<DecodedModel>(id, modelLoad(id, url, format, given));
+   * `given`: what the page gives with it (a COLLADA document's textures, web-ifc's folder); an IFC file's storeys
+   * before its last handed to `storey` as each arrives, its file kept open by the worker until `forget` */
+  loadModel(
+    id: number,
+    url: string,
+    format: ModelFormat,
+    given: ModelGiven | undefined,
+    storey?: (part: IfcStoreyPart) => void,
+  ): Promise<DecodedModel> {
+    return this.job<DecodedModel>(id, modelLoad(id, url, format, given), storey);
   }
 
-  /** A load on the least busy worker, its reply settling the promise */
-  private job<T extends DecodedModel>(id: number, message: Extract<WorkerRequest, { type: 'load' }>): Promise<T> {
+  /** @internal The model of request `id` is let go (`ModelTaskHost.forget`): the IFC file a worker keeps for it closed */
+  forget(id: number): void {
+    const worker = this.ifcFiles.get(id);
+
+    if (!worker) return;
+    this.ifcFiles.delete(id);
+    this.send(worker, { type: 'forget', id });
+  }
+
+  /** @internal The properties of element `element` of the IFC model of request `model`, read from its file by the
+   * worker keeping it (`IfcFile.properties`' JSON); `{}` for a model whose file is not kept */
+  ifcProperties(model: number, element: number): Promise<string> {
+    const worker = this.ifcFiles.get(model);
+
+    if (!worker) return Promise.resolve('{}');
+
+    const id = this.nextOwn--;
+
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve: resolve as Pending['resolve'], reject, worker });
+      this.send(worker, { type: 'ifcProperties', id, model, element });
+    });
+  }
+
+  /** A load on the least busy worker, its reply settling the promise (an IFC file's storeys before its last to
+   * `storey`) */
+  private job<T extends DecodedModel>(
+    id: number,
+    message: Extract<WorkerRequest, { type: 'load' }>,
+    storey?: (part: IfcStoreyPart) => void,
+  ): Promise<T> {
     if (this.failed) return Promise.reject(this.failed);
 
     const worker = this.leastBusy();
@@ -97,7 +139,7 @@ export class TileLoader implements TileLoaderLike {
     this.busy.set(worker, (this.busy.get(worker) ?? 0) + 1);
 
     return new Promise<T>((resolve, reject) => {
-      this.pending.set(id, { resolve: resolve as Pending['resolve'], reject, worker });
+      this.pending.set(id, { resolve: resolve as Pending['resolve'], reject, worker, ...(storey ? { storey } : {}) });
       this.send(worker, message);
     });
   }
@@ -203,7 +245,7 @@ export class TileLoader implements TileLoaderLike {
     }
     if (signal.aborted) return Promise.reject(new DOMException('image aborted', 'AbortError'));
 
-    const id = this.nextImage--;
+    const id = this.nextOwn--;
     const worker = this.leastBusy();
 
     this.busy.set(worker, (this.busy.get(worker) ?? 0) + 1);
@@ -228,6 +270,7 @@ export class TileLoader implements TileLoaderLike {
     });
     this.workers = [];
     this.busy.clear();
+    this.ifcFiles.clear();
     this.pending.forEach(({ reject }) => {
       reject(new Error('isard: the decoding workers are destroyed'));
     });
@@ -271,15 +314,24 @@ export class TileLoader implements TileLoaderLike {
   }
 
   private receive(worker: Worker, reply: WorkerReply): void {
-    this.busy.set(worker, Math.max(0, (this.busy.get(worker) ?? 1) - 1));
-
     const pending = this.pending.get(reply.id);
 
+    // An IFC file's storey before its last: its job goes on
+    if (reply.type === 'ifcStorey' && !reply.last) {
+      pending?.storey?.(reply);
+
+      return;
+    }
+    // An element's properties: not a job of the pool's count
+    if (reply.type !== 'ifcProperties') this.busy.set(worker, Math.max(0, (this.busy.get(worker) ?? 1) - 1));
     if (!pending) return;
     this.pending.delete(reply.id);
     if (reply.type === 'tile') pending.resolve(reply.tile);
-    else if (reply.type === 'model')
-      pending.resolve(reply.ifc === undefined ? reply.words : { words: reply.words, ifc: reply.ifc });
+    else if (reply.type === 'model') pending.resolve(reply.words);
+    else if (reply.type === 'ifcStorey') {
+      this.ifcFiles.set(reply.id, worker);
+      pending.resolve(reply);
+    } else if (reply.type === 'ifcProperties') pending.resolve(reply.properties);
     else if (reply.type === 'points') pending.resolve(reply.vertices);
     else if (reply.type === 'image') pending.resolve(reply.image);
     else if (reply.aborted) pending.reject(new DOMException(`tile ${reply.id} aborted`, 'AbortError'));

@@ -2,9 +2,10 @@
 //! (`addModels({ format: 'ifc' })`): what the file says besides its geometry, read here from its STEP text (`step`),
 //! and its geometry, meshed by web-ifc (`ThatOpen`, MPL-2.0) on the web and handed over as plain triangles (`Part`).
 //!
-//! - `Model::read`: its storeys from the lowest up (the elements outside any in one of their own first, "Site"), its
-//!   elements (the products of its spatial structure, in the order web-ifc's `getSpatialStructure` walks them), each
-//!   element's attributes and property and quantity sets, and what places it (`Placing`);
+//! - `Document`: the file kept open, its `model` (its storeys from the lowest up, the elements outside any in one of
+//!   their own first, "Site"; its elements, the products of its spatial structure, in the order web-ifc's
+//!   `getSpatialStructure` walks them; what places it, `Placing`) read at once, an element's attributes and property
+//!   and quantity sets (`properties`) when asked;
 //! - `place`: where its origin stands, by its map conversion in a projected CRS (`isard-geodesy`), else by its site's
 //!   latitude and longitude turned by its true north;
 //! - `mesh`: the triangles of its elements, a primitive per storey and color, each vertex its element's number.
@@ -129,53 +130,35 @@ pub struct Place {
     pub by: PlacedBy,
 }
 
-/// An IFC model as its file says, its geometry aside
+/// An IFC model as its file says, its geometry and its elements' properties aside (`Document::properties`)
 #[derive(Clone, Debug, PartialEq)]
 pub struct Model {
     /// From the lowest up, the elements outside any storey in one of their own first
     pub storeys: Vec<Storey>,
     /// The products of its spatial structure, the features of its mesh
     pub elements: Vec<Element>,
-    /// Each element's properties, in `elements`' order
-    pub properties: Vec<Properties>,
     /// What places it, web-ifc's shift still 0
     pub placing: Placing,
 }
 
-impl Model {
-    /// The model of an IFC file's bytes
-    ///
-    /// # Errors
-    ///
-    /// Not a STEP file, or one without an `IfcProject`
-    pub fn read(bytes: &[u8]) -> Result<Self, String> {
-        let text = String::from_utf8_lossy(bytes);
-        let file = File::read(&text)?;
-        let reading = Reading::new(&file);
-        let unit = reading.unit();
-        let (storeys, elements) = reading.structure(unit)?;
-        let properties = elements.iter().map(|e| reading.properties(e.id)).collect();
-
-        Ok(Self {
-            storeys,
-            elements,
-            properties,
-            placing: reading.placing(unit),
-        })
-    }
-}
-
-/// A file being read: its products' class names and attributes for its schema, which property sets each instance has
-struct Reading<'a, 'b> {
-    file: &'a File<'b>,
+/// An IFC file kept open: its instances indexed, read when asked (its model, an element's properties); its product
+/// classes for its schema, and which property sets each instance has
+pub struct Document {
+    file: File,
     /// By class in capitals: its name as IFC writes it, its attributes after the seven of every product
     products: HashMap<String, (&'static str, Vec<&'static str>)>,
     /// By instance: the property and quantity sets defining it, in the file's order
     sets: HashMap<u32, Vec<u32>>,
 }
 
-impl<'a, 'b> Reading<'a, 'b> {
-    fn new(file: &'a File<'b>) -> Self {
+impl Document {
+    /// The document of an IFC file's bytes
+    ///
+    /// # Errors
+    ///
+    /// Not a STEP file
+    pub fn read(bytes: &[u8]) -> Result<Self, String> {
+        let file = File::read(String::from_utf8_lossy(bytes).into_owned())?;
         let schema = match file.schema.as_str() {
             "IFC2X3" => "[IFC2X3]",
             s if s.starts_with("IFC4X3") => "[IFC4X3]",
@@ -207,13 +190,29 @@ impl<'a, 'b> Reading<'a, 'b> {
             }
         }
 
-        Self { file, products, sets }
+        Ok(Self { file, products, sets })
+    }
+
+    /// Its model: its storeys, its elements, what places it
+    ///
+    /// # Errors
+    ///
+    /// A file without an `IfcProject`
+    pub fn model(&self) -> Result<Model, String> {
+        let unit = self.unit();
+        let (storeys, elements) = self.structure(unit)?;
+
+        Ok(Model {
+            storeys,
+            elements,
+            placing: self.placing(unit),
+        })
     }
 
     /// Metres per length unit of the project: its length unit's prefix (`MILLI`), or a conversion-based unit's factor
     /// (the foot); 1 without
     fn unit(&self) -> f64 {
-        let file = self.file;
+        let file = &self.file;
         let project = file.ids("IFCPROJECT").next().and_then(|id| file.entity(id));
         let units = project.and_then(|p| file.follow(p.get(8))).map(|a| a.get(0).clone());
 
@@ -241,7 +240,7 @@ impl<'a, 'b> Reading<'a, 'b> {
     /// aggregates then what each contains, as web-ifc does; then the storeys holding elements from the lowest up, those
     /// outside any in one of their own first ("Site", at the lowest one's elevation)
     fn structure(&self, unit: f64) -> Result<(Vec<Storey>, Vec<Element>), String> {
-        let file = self.file;
+        let file = &self.file;
         let project = file
             .ids("IFCPROJECT")
             .next()
@@ -344,10 +343,12 @@ impl<'a, 'b> Reading<'a, 'b> {
             .map_or_else(|| class.to_owned(), |(name, _)| (*name).to_owned())
     }
 
-    /// An element's properties: its attributes that are values (not references, nor lists), then each property set's
-    /// single values and each quantity set's quantities, by name (a set's name again replacing its values)
-    fn properties(&self, id: u32) -> Properties {
-        let file = self.file;
+    /// The properties of the element numbered `id` in the file: its attributes that are values (not references, nor
+    /// lists), then each property set's single values and each quantity set's quantities, by name (a set's name again
+    /// replacing its values); none for a number the file does not have
+    #[must_use]
+    pub fn properties(&self, id: u32) -> Properties {
+        let file = &self.file;
         let Some(element) = file.entity(id) else {
             return Vec::new();
         };
@@ -400,7 +401,7 @@ impl<'a, 'b> Reading<'a, 'b> {
     /// What places the model: its unit, its first map conversion and its CRS's name, its first site's position, the
     /// first true north of its representation contexts
     fn placing(&self, unit: f64) -> Placing {
-        let file = self.file;
+        let file = &self.file;
         let first = |class| file.ids(class).next().and_then(|id| file.entity(id));
         let conversion = first("IFCMAPCONVERSION");
         let map = conversion.as_ref().map(|c| {
@@ -621,10 +622,11 @@ pub fn group_by_color<'a>(parts: impl IntoIterator<Item = &'a Part>) -> Vec<Colo
 }
 
 /// A model's mesh of its elements' parts: a primitive per storey and color, the storeys in `model`'s order (a storey
-/// shown or hidden is its primitives), its y-up turned to the map's z-up around the center of its bounds; with each
-/// primitive's storey
+/// shown or hidden is its primitives), its y-up turned to the map's z-up around `anchor` (in z-up metres of the
+/// model), else around the center of its bounds; with each primitive's storey. A model meshed storey by storey gives
+/// the next storeys the first one's anchor, so that their primitives go together
 #[must_use]
-pub fn mesh(parts: &[Part], model: &Model) -> (Mesh, Vec<u32>) {
+pub fn mesh(parts: &[Part], model: &Model, anchor: Option<DVec3>) -> (Mesh, Vec<u32>) {
     let storey_of = |part: &Part| model.elements.get(part.feature as usize).map_or(0, |e| e.storey);
     let turn = gltf::y_up_to_z_up();
     let groups: Vec<(u32, ColorGroup)> = (0..u32::try_from(model.storeys.len().max(1)).unwrap_or(u32::MAX))
@@ -634,12 +636,15 @@ pub fn mesh(parts: &[Part], model: &Model) -> (Mesh, Vec<u32>) {
                 .map(move |group| (storey, group))
         })
         .collect();
-    let corners: Vec<DVec3> = groups
-        .iter()
-        .flat_map(|(_, g)| g.positions.as_chunks::<3>().0.iter())
-        .map(|&[x, y, z]| turn.transform_point3(DVec3::new(f64::from(x), f64::from(y), f64::from(z))))
-        .collect();
-    let anchor = gltf::center(&corners).unwrap_or(DVec3::ZERO);
+    let anchor = anchor.unwrap_or_else(|| {
+        let corners: Vec<DVec3> = groups
+            .iter()
+            .flat_map(|(_, g)| g.positions.as_chunks::<3>().0.iter())
+            .map(|&[x, y, z]| turn.transform_point3(DVec3::new(f64::from(x), f64::from(y), f64::from(z))))
+            .collect();
+
+        gltf::center(&corners).unwrap_or(DVec3::ZERO)
+    });
     let to_anchor = DMat4::from_translation(-anchor) * turn;
     let storeys = groups.iter().map(|(storey, _)| *storey).collect();
     let primitives = groups
@@ -710,8 +715,9 @@ mod tests {
         #18=IFCRELDEFINESBYPROPERTIES('r',$,$,$,(#7,#8),#15);\nENDSEC;\nEND-ISO-10303-21;\n";
 
     #[test]
-    fn a_model_gives_its_storeys_from_the_lowest_up_its_elements_and_their_properties() {
-        let model = Model::read(FILE.as_bytes()).unwrap();
+    fn a_model_gives_its_storeys_from_the_lowest_up_its_elements_and_their_properties_when_asked() {
+        let document = Document::read(FILE.as_bytes()).unwrap();
+        let model = document.model().unwrap();
         let names = |m: &Model| m.storeys.iter().map(|s| s.name.clone()).collect::<Vec<_>>();
 
         assert_eq!(names(&model), ["Site", "Ground", "Upper"]);
@@ -730,7 +736,7 @@ mod tests {
         assert_eq!(model.elements[0].class, "IfcWall");
         assert_eq!(model.storeys[2].elements, [0]);
         assert_eq!(
-            model.properties[0],
+            document.properties(model.elements[0].id),
             vec![
                 (
                     "Attributes".to_owned(),
@@ -756,7 +762,7 @@ mod tests {
 
     #[test]
     fn a_mesh_has_a_primitive_per_storey_and_color_turned_to_z_up() {
-        let model = Model::read(FILE.as_bytes()).unwrap();
+        let model = Document::read(FILE.as_bytes()).unwrap().model().unwrap();
         let triangle = |feature, color, y| Part {
             feature,
             color,
@@ -771,6 +777,7 @@ mod tests {
                 triangle(2, [1.0, 0.0, 0.0, 1.0], 0.0),
             ],
             &model,
+            None,
         );
 
         assert_eq!(
