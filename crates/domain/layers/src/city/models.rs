@@ -271,6 +271,10 @@ pub struct ModelLayer {
     now: f64,
     /// The map's time (ms) last given (`place_at`): where a clip following the clock is
     time: f64,
+    /// An IFC model's storey of each of its primitives (`ifc::mesh`); empty for another model
+    primitive_storeys: Vec<u32>,
+    /// The storeys shown, from the lowest up to this one; None: all
+    storeys_up_to: Option<u32>,
 }
 
 impl ModelLayer {
@@ -322,6 +326,26 @@ impl ModelLayer {
             })
             .collect();
         self.place_at(self.time);
+    }
+
+    /// The model's next `count` primitives are of storey `storey` of an IFC model (one storey's primitives arriving
+    /// after those below it, `ifc::mesh`)
+    pub fn add_primitive_storeys(&mut self, storey: u32, count: usize) {
+        self.primitive_storeys.extend(std::iter::repeat_n(storey, count));
+    }
+
+    /// The storeys shown, from the lowest up to `up_to`; None: all. A primitive of a storey above is not drawn
+    pub const fn set_storeys_up_to(&mut self, up_to: Option<u32>) {
+        self.storeys_up_to = up_to;
+    }
+
+    /// Whether primitive `k` of the model is drawn: always, but for an IFC model's storey above those shown
+    #[must_use]
+    pub fn shows_primitive(&self, k: usize) -> bool {
+        match (self.storeys_up_to, self.primitive_storeys.get(k)) {
+            (Some(up_to), Some(&storey)) => storey <= up_to,
+            _ => true,
+        }
     }
 
     /// The clip played; none: the model at rest
@@ -644,5 +668,20 @@ mod tests {
         }));
         assert!(!layer.advance(0.0));
         assert_eq!(layer.pose(), Some(("", 0.0)));
+    }
+
+    #[test]
+    fn an_ifc_models_storeys_above_those_shown_are_not_drawn() {
+        let mut layer = ModelLayer::new(Vec::new(), true);
+
+        layer.add_primitive_storeys(0, 1);
+        layer.add_primitive_storeys(1, 2);
+        layer.add_primitive_storeys(2, 1);
+        assert!((0..4).all(|k| layer.shows_primitive(k)));
+        layer.set_storeys_up_to(Some(1));
+        assert_eq!(
+            (0..5).map(|k| layer.shows_primitive(k)).collect::<Vec<_>>(),
+            [true, true, true, false, true]
+        );
     }
 }

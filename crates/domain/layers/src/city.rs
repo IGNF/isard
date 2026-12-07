@@ -3,6 +3,7 @@
 //! model drawn at many positions (`models`). 3D Tiles come here as they are ported (`docs/contribute/target.md`).
 
 pub mod extrusion;
+pub mod ifc;
 pub mod models;
 
 use extrusion::{GENERATED_ROOF, RoofShape};

@@ -1,16 +1,16 @@
 # IFC models
 
-Two BIM models read from their IFC files in the page by `loadIfc` (`isard/formats`: web-ifc in a worker of its own):
-the Karlsruhe Institute of Technology's FZK-Haus at the site its file gives, and buildingSMART's Duplex beside it.
-Each storey is a model layer, shown up to the one chosen; an element clicked is highlighted (`setHighlight`) and gives its IFC attributes and
-property sets. See [IFC models](../layers/models#ifc-models).
+Two BIM models read from their IFC files by the models layer (`addModels({ url, format: 'ifc' })`: web-ifc in a
+worker of its own): the Karlsruhe Institute of Technology's FZK-Haus at the site its file gives, and buildingSMART's
+Duplex beside it. Their storeys are shown up to the one chosen (`setStoreys`); an element clicked is highlighted
+(`setHighlight`) and gives its IFC attributes and property sets. See [IFC models](../layers/models#ifc-models).
 
 <LiveExample slug="ifc" height="560px" />
 
 <ExampleCalls slug="ifc" />
 
-TypeScript and React only here: in Python and React Native the IFC files are read in the page too, their storeys given
-to the map as handles, as in [a section box](./section-box).
+TypeScript and React only here: in Python and React Native an IFC file is added the same way (`format="ifc"`), as in
+[a section box](./section-box).
 
 ::: code-group
 

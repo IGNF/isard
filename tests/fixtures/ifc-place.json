@@ -1,0 +1,294 @@
+{
+  "recorded": "scripts/test/ifc-fixture.ts from packages/typescript/src/city/ifc.ts at 85887590, web-ifc 0.0.78",
+  "tolerance": {
+    "degrees": 1e-9,
+    "metres": 0.000001,
+    "heading": 0.01,
+    "why": "convergence: the old reader measured it 100 m north on a sphere, isard-geodesy computes it"
+  },
+  "cases": [
+    {
+      "name": "AC20-FZK-Haus.ifc",
+      "placing": {
+        "shift": [0, 0, 0],
+        "unit": 1,
+        "site": [8.436539, 49.100435, 110],
+        "north": [0.766044443119, 0.642787609687]
+      },
+      "place": {
+        "lonLat": [8.436539, 49.100435],
+        "elevation": 110,
+        "heading": -49.999999999980595,
+        "from": "site"
+      }
+    },
+    {
+      "name": "Building-Architecture.ifc",
+      "placing": {
+        "shift": [0, 0, 0],
+        "unit": 0.001,
+        "map": [
+          729013.3488297004, 9063992.684697364, 1.3000000000000018, 0.4999999999999999, 0.8660254037844387, 0.001
+        ],
+        "crs": "EPSG:32760"
+      },
+      "place": {
+        "lonLat": [179.0801467175145, -8.462199941806794],
+        "elevation": 1.3000000000000018,
+        "heading": -60.30421937829035,
+        "from": "map",
+        "crs": "EPSG:32760"
+      }
+    },
+    {
+      "name": "Building-Hvac.ifc",
+      "placing": {
+        "shift": [0, 0, 0],
+        "unit": 0.001,
+        "map": [
+          729013.3488297004, 9063992.684697364, 1.3000000000000018, 0.4999999999999999, 0.8660254037844387, 0.001
+        ],
+        "crs": "EPSG:32760"
+      },
+      "place": {
+        "lonLat": [179.0801467175145, -8.462199941806794],
+        "elevation": 1.3000000000000018,
+        "heading": -60.30421937829035,
+        "from": "map",
+        "crs": "EPSG:32760"
+      }
+    },
+    {
+      "name": "Building-Landscaping.ifc",
+      "placing": {
+        "shift": [0, 0, 0],
+        "unit": 0.001,
+        "map": [
+          729013.3488297004, 9063992.684697364, 1.3000000000000018, 0.4999999999999999, 0.8660254037844387, 0.001
+        ],
+        "crs": "EPSG:32760"
+      },
+      "place": {
+        "lonLat": [179.0801467175145, -8.462199941806794],
+        "elevation": 1.3000000000000018,
+        "heading": -60.30421937829035,
+        "from": "map",
+        "crs": "EPSG:32760"
+      }
+    },
+    {
+      "name": "Building-Structural.ifc",
+      "placing": {
+        "shift": [0, 0, 0],
+        "unit": 0.001,
+        "map": [
+          729013.3488297004, 9063992.684697364, 1.3000000000000018, 0.4999999999999999, 0.8660254037844387, 0.001
+        ],
+        "crs": "EPSG:32760"
+      },
+      "place": {
+        "lonLat": [179.0801467175145, -8.462199941806794],
+        "elevation": 1.3000000000000018,
+        "heading": -60.30421937829035,
+        "from": "map",
+        "crs": "EPSG:32760"
+      }
+    },
+    {
+      "name": "Infra-Bridge.ifc",
+      "placing": {
+        "shift": [0, 0, 0],
+        "unit": 0.001,
+        "map": [729011.2258823584, 9063960.607644705, 0, 1, 0, 0.001],
+        "crs": "EPSG:32760"
+      },
+      "place": {
+        "lonLat": [179.08012899993926, -8.462489999999075],
+        "elevation": 0,
+        "heading": -0.30422713999844403,
+        "from": "map",
+        "crs": "EPSG:32760"
+      }
+    },
+    {
+      "name": "Infra-Electrical.ifc",
+      "placing": {
+        "shift": [0, 0, 0],
+        "unit": 0.001,
+        "map": [729011.2258823584, 9063960.607644705, 0, 1, 0, 0.001],
+        "crs": "EPSG:32760"
+      },
+      "place": {
+        "lonLat": [179.08012899993926, -8.462489999999075],
+        "elevation": 0,
+        "heading": -0.30422713999844403,
+        "from": "map",
+        "crs": "EPSG:32760"
+      }
+    },
+    {
+      "name": "Infra-Landscaping.ifc",
+      "placing": {
+        "shift": [0, 0, 0],
+        "unit": 0.001,
+        "map": [729011.2258823584, 9063960.607644705, 0, 1, 0, 0.001],
+        "crs": "EPSG:32760"
+      },
+      "place": {
+        "lonLat": [179.08012899993926, -8.462489999999075],
+        "elevation": 0,
+        "heading": -0.30422713999844403,
+        "from": "map",
+        "crs": "EPSG:32760"
+      }
+    },
+    {
+      "name": "Infra-Plumbing.ifc",
+      "placing": {
+        "shift": [0, 0, 0],
+        "unit": 0.001,
+        "map": [729011.2258823584, 9063960.607644705, 0, 1, 0, 0.001],
+        "crs": "EPSG:32760"
+      },
+      "place": {
+        "lonLat": [179.08012899993926, -8.462489999999075],
+        "elevation": 0,
+        "heading": -0.30422713999844403,
+        "from": "map",
+        "crs": "EPSG:32760"
+      }
+    },
+    {
+      "name": "Infra-Rail.ifc",
+      "placing": {
+        "shift": [0, 0, 0],
+        "unit": 0.001,
+        "map": [729011.2258823584, 9063960.607644705, 0, 1, 0, 0.001],
+        "crs": "EPSG:32760"
+      },
+      "place": {
+        "lonLat": [179.08012899993926, -8.462489999999075],
+        "elevation": 0,
+        "heading": -0.30422713999844403,
+        "from": "map",
+        "crs": "EPSG:32760"
+      }
+    },
+    {
+      "name": "Infra-Road.ifc",
+      "placing": {
+        "shift": [0, 0, 0],
+        "unit": 0.001,
+        "map": [729011.2258823584, 9063960.607644705, 0, 1, 0, 0.001],
+        "crs": "EPSG:32760"
+      },
+      "place": {
+        "lonLat": [179.08012899993926, -8.462489999999075],
+        "elevation": 0,
+        "heading": -0.30422713999844403,
+        "from": "map",
+        "crs": "EPSG:32760"
+      }
+    },
+    {
+      "name": "duplex.ifc",
+      "placing": {
+        "shift": [0, 0, 0],
+        "unit": 1,
+        "site": [-87.63939999972223, 41.8744, 0]
+      },
+      "place": {
+        "lonLat": [-87.63939999972223, 41.8744],
+        "elevation": 0,
+        "heading": 0,
+        "from": "site"
+      }
+    },
+    {
+      "name": "a map conversion turned and scaled, in millimetres, shifted",
+      "placing": {
+        "shift": [12, 3, -40],
+        "unit": 0.001,
+        "map": [500000, 7000000, 12, 0.8, 0.6, 1.0004],
+        "crs": "EPSG:32760"
+      },
+      "place": {
+        "lonLat": [177.14581658976243, -27.47644067656432],
+        "elevation": -2989.2,
+        "heading": -36.936818605101855,
+        "from": "map",
+        "crs": "EPSG:32760"
+      }
+    },
+    {
+      "name": "a map conversion in Lambert-93 without a scale nor an axis",
+      "placing": {
+        "shift": [0, 0, 0],
+        "unit": 1,
+        "map": [652000, 6862000, 35, 1, 0, 1],
+        "crs": "EPSG:2154"
+      },
+      "place": {
+        "lonLat": [2.345811958680679, 48.856248140962734],
+        "elevation": 35,
+        "heading": -0.47331147475037555,
+        "from": "map",
+        "crs": "EPSG:2154"
+      }
+    },
+    {
+      "name": "a map conversion in a CRS isard does not know: its site's place",
+      "placing": {
+        "shift": [-5, 1, 2],
+        "unit": 1,
+        "map": [1, 2, 3, 1, 0, 1],
+        "crs": "EPSG:999999",
+        "site": [2.35, 48.85, 30],
+        "north": [0.5, 0.8660254]
+      },
+      "place": {
+        "lonLat": [2.350045461333921, 48.85003801715929],
+        "elevation": 29,
+        "heading": -30.00000010841618,
+        "from": "site"
+      }
+    },
+    {
+      "name": "a site turned by its true north, in feet",
+      "placing": {
+        "shift": [3, 0, -4],
+        "unit": 0.3048,
+        "site": [-87.6, 41.88, 180],
+        "north": [-0.6, 0.8]
+      },
+      "place": {
+        "lonLat": [-87.60005791343133, 41.87998742358602],
+        "elevation": 180,
+        "heading": 36.86989764584402,
+        "from": "site"
+      }
+    },
+    {
+      "name": "a site without a true north",
+      "placing": {
+        "shift": [0, 0, 0],
+        "unit": 1,
+        "site": [8.4365, 49.1004, 110]
+      },
+      "place": {
+        "lonLat": [8.4365, 49.1004],
+        "elevation": 110,
+        "heading": 0,
+        "from": "site"
+      }
+    },
+    {
+      "name": "nothing that places it",
+      "placing": {
+        "shift": [1, 2, 3],
+        "unit": 1
+      },
+      "place": null
+    }
+  ]
+}

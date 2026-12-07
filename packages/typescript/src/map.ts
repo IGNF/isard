@@ -40,7 +40,7 @@ import { SymbolLayer, type SymbolOptions, symbolStyle } from './cartography/symb
 import { tileTriples } from './cartography/vectortiles/tiles.ts';
 import { VectorTiles, type VectorTilesOptions } from './cartography/vectortiles.ts';
 import { ExtrusionLayer, type ExtrusionOptions, extrusionStyle } from './city/extrusions.ts';
-import type { ModelLayer } from './city/models.api.ts';
+import { ModelLayer } from './city/models.api.ts';
 import { Tiles3dLayer } from './city/tiles3d.ts';
 import { addTrees, type TreeOptions } from './city/trees.ts';
 import { VolumeLayer, type VolumeOptions, volumeStyle } from './city/volumes.ts';
@@ -1184,13 +1184,20 @@ export class GeoMap extends GeoMapApi {
 
   /**
    * The feature under a screen point (CSS pixels), or the nearest one within `radius` pixels: its layer handle, its
-   * index there and, for line, circle and fill layers, the feature itself; undefined if none. `layers` restricts the
-   * search to some layers (the others hide nothing).
+   * index there and, for line, circle and fill layers, the feature itself (an IFC model's element with its
+   * properties, read from its file then); undefined if none. `layers` restricts the search to some layers (the others
+   * hide nothing).
    */
   async pickFeature(point: Point, options: PickOptions = {}): Promise<FeatureHit | undefined> {
     const hit = await this.pick(point, options);
+    const found = hit && this.featureHit(hit, point);
 
-    return hit && this.featureHit(hit, point);
+    // An IFC model's element: its properties read when it is picked, by the worker keeping its file
+    if (found?.feature && found.layer instanceof ModelLayer && found.layer.getIfc()) {
+      Object.assign(found.feature.properties, await this.engines.ifcProperties(found.layer.id, found.index));
+    }
+
+    return found;
   }
 
   /** A hit at `point` with its layer handle and feature (a custom layer's: what its `pick` answers there); undefined

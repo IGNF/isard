@@ -27,7 +27,7 @@ from the network:
 | The vector basemaps' styles, sprites and fonts (`osm-*`, `ign-plan*`)                | tiles.openfreemap.org, data.geopf.fr | `basemap: 'none'`, then `map.vectorTiles({ style })`           |
 | Their vector tiles                                                                   | tiles.openfreemap.org, data.geopf.fr | the style's `sources`                                          |
 | The labels' fonts of the symbol layers                                               | tiles.openfreemap.org                | `glyphs`                                                       |
-| web-ifc (`loadIfc`)                                                                  | cdn.jsdelivr.net                     | `webIfc`                                                       |
+| web-ifc (IFC models)                                                                | cdn.jsdelivr.net                     | `webIfc`                                                       |
 | The relief (`terrain: true`)                                                         | s3.amazonaws.com                     | `terrain: { url, encoding }`                                   |
 | The Géoplateforme's services (`ign-*` basemaps, the `isard/geoplateforme` functions) | data.geopf.fr                        | the network's own copies, given as a raster's `url` or a style |
 
@@ -72,7 +72,7 @@ const plan = map.vectorTiles({ style: `${ASSETS}styles/standard.json` });
 plan.raster();
 plan.labels();
 
-const model = await loadIfc("building.ifc", { webIfc: `${ASSETS}web-ifc/` });
+map.addModels({ url: "building.ifc", format: "ifc", webIfc: `${ASSETS}web-ifc/` });
 ```
 
 A server serves the fonts' folders by their names, spaces included (`Noto%20Sans%20Regular/0-255.pbf`), with the

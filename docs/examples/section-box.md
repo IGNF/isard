@@ -1,6 +1,6 @@
 # A section box
 
-The KIT's FZK-Haus, a house of two storeys under a gabled roof (its IFC file read in the page by `loadIfc` and set on
+The KIT's FZK-Haus, a house of two storeys under a gabled roof (its IFC file read by the models layer (`addModels({ url, format: 'ifc' })`) and set on
 its plot in Karlsruhe by its `IfcSite`'s latitude, longitude and true north), cut by a volume, `map.setClipVolume`: a
 box, a cylinder or a prism on a five-sided plot. What lies inside it is cut, all around it stays: from 1.2 m above the
 ground floor up, the roof and the attic taken away, the rooms seen from above, its walls, doors and windows cut and
@@ -13,8 +13,8 @@ through parallel rays, as a plan or an elevation. See [a section box](../layers/
 
 <ExampleCalls slug="section-box" />
 
-In Python and React Native the IFC files are read in the page too (`m.module("isard").load_ifc(url)`), their places
-and storeys kept there as handles (`model.get("storeys").at(0).load()`) and given to the map without coming back.
+In Python and React Native the file is added the same way (`m.add_models(url=..., format="ifc")`), read in the map's
+page, nothing coming back to the app.
 
 ::: code-group
 

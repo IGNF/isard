@@ -183,7 +183,7 @@ def test_an_object_as_plain_data_given_to_then():
     m._message(m, {"kind": "ready"}, [])
     places = []
 
-    place = m.module("isard").load_ifc("house.ifc").get("place")
+    place = m.add_models(url="house.ifc", format="ifc").get_ifc().get("place")
     place.value(then=places.append)
     m._message(m, {"kind": "result", "id": m._ids, "value": {"lonLat": [2.35, 48.85], "elevation": 35}}, [])
 

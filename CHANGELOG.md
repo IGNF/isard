@@ -7,6 +7,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- `ModelLayer.setStoreys(i)` / `getStoreys()` and the `storeys` option: an IFC model's storeys shown from the lowest
+  up to the `i`-th, those above neither drawn nor picked, with no new meshing. `ModelLayer.getIfc()`: the model's place,
+  storeys and elements once its first storey has arrived; a picked element's feature (`hit.feature`, 'hoverfeature')
+  carries its IFC class, name and storey, and with `pickFeature` its property sets, read then from the file the worker
+  keeps open until the layer is removed. An IFC model arrives storey by storey from the lowest up, the first drawn
+  while the others are meshed. `addModels`' `instances` is optional for IFC.
+
 - The *3D Tiles in Draco* example, in its five versions: 232 small b3dm tiles of the Lille photomesh around the Grand
   Place, their geometry compressed with Draco (26.6 MB, served from isard-data `v12`), so that the visual tests and
   `bun run perf` go through the Draco module on many small tiles. `scripts/dev/draco-tileset.ts` makes the tiles from
@@ -83,6 +90,17 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   TypeScript reading that stays; `scripts/test/time-fixture.ts` writes the first three.
 
 ### Changed
+
+- IFC models are read by the models layer: `map.addModels({ url, format: 'ifc' })` (and `webIfc` for web-ifc's
+  folder). web-ifc meshes the geometry in the decoding workers (or the page without them), and the IFC module,
+  `isard_ifc_bg.wasm` (`bindings/ifc`, loaded with the first IFC model), reads the rest in Rust
+  (`isard_layers::city::ifc`: the ISO 10303-21 file's storeys, elements, properties and property sets, placement from
+  its `IfcMapConversion` or its site, the parts meshed by storey and color), tested against the files the previous
+  reader read. One layer a file, no longer one a storey: `loadIfc`, `IfcModel`, `IfcOptions`, `IfcProperties` (`isard`,
+  `isard/formats`), `storeyModel`, `placeIfc` and the React `<Ifc>` (`IfcProps`) are removed; `IfcElement`, `IfcPlace` and
+  `IfcStorey` stay, now what `getIfc()` returns (an element's `type` is `class`). Without `instances` the model stands where its file places it;
+  the properties are read with the file and given by the pick, not asked of a worker keeping the file open. An IFC
+  file is read on the web only: the native `addModels` and the native app refuse it (web-ifc is a JavaScript library).
 
 - COLLADA models are read by the models layer: `map.addModels({ url, format: 'collada' })` (the textures fetched next
   to the document), decoded in Rust (`isard_graphic_engine::formats::collada`, quick-xml) by a module of its own,

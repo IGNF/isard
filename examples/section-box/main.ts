@@ -1,20 +1,18 @@
 /**
- * A section box: the KIT's FZK-Haus, a house of two storeys under a gabled roof, its IFC file read in the page by
- * `loadIfc` and set on its plot in Karlsruhe (its `IfcSite`'s latitude, longitude and true north), cut by a volume
- * (`setClipVolume`): a box, a cylinder or a prism on a polygon. What lies inside it is cut, all around it stays: from
+ * A section box: the KIT's FZK-Haus, a house of two storeys under a gabled roof, its IFC file read by the
+ * models layer (`addModels({ url, format: 'ifc' })`) and set on its plot in Karlsruhe (its `IfcSite`'s latitude,
+ * longitude and true north), cut by a volume (`setClipVolume`): a box, a cylinder or a prism on a polygon. What lies inside it is cut, all around it stays: from
  * 1.2 m above the ground floor up, the roof and the attic taken away, the rooms seen from above, the walls' sections
  * filled. Or what lies outside it, as a BIM viewer's section box. Its handles size it (a disc on each of a box's
  * faces, on a cylinder's rim, on each of a polygon's vertices, on its top and bottom) and move it (the one at its
  * middle); the map tells each change (`'clipvolume'`). Standing inside (`setFirstPerson`), the eye looks all around,
  * up to the sky. Orthographic (`setOrthographic`): the cut seen through parallel rays, as a plan or an elevation.
  */
-import { type ClipVolume, GeoMap, type LonLat, loadIfc } from 'isard';
+import { type ClipVolume, GeoMap, type LonLat } from 'isard';
 import { element } from '../shared/page.ts';
 
 const HOUSE = 'https://raw.githubusercontent.com/ThatOpen/engine_web-ifc/main/tests/ifcfiles/public/AC20-FZK-Haus.ifc';
 
-const model = await loadIfc(HOUSE);
-const place = model.place ?? { lonLat: [8.436539, 49.100435], heading: -50, elevation: 110, from: 'site' };
 const map = await GeoMap.create(element('map'), {
   center: [8.43668, 49.10044],
   zoom: 20.8,
@@ -24,12 +22,13 @@ const map = await GeoMap.create(element('map'), {
   maxPitch: 85,
   basemap: 'osm-liberty',
 });
-const instance = { lonLat: place.lonLat, heading: place.heading };
 
-// Its storeys meshed and shown as they come: the plot, the ground floor, the attic and the roof
-for (const storey of model.storeys) {
-  map.addModels({ data: await storey.load(), instances: [instance] });
-}
+// The house where its file places it: the plot, the ground floor, the attic and the roof, in one layer
+const house = map.addModels({ url: HOUSE, format: 'ifc' });
+
+await map.whenIdle();
+
+const place = house.getIfc()?.place ?? { lonLat: [8.436539, 49.100435] as LonLat, heading: -50 };
 
 /** A position `east` and `north` metres from another */
 const offset = ([lon, lat]: LonLat, east: number, north: number): LonLat => [

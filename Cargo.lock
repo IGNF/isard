@@ -874,6 +874,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "isard-bindings-ifc"
+version = "2.38.1"
+dependencies = [
+ "glam",
+ "isard-layers",
+ "serde_json",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "isard-bindings-ktx2"
 version = "2.38.1"
 dependencies = [

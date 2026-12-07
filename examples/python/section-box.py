@@ -1,6 +1,6 @@
-"""A section box: the KIT's FZK-Haus, a house of two storeys under a gabled roof, its IFC file read in the page by
-isard's `load_ifc` (web-ifc) and set on its plot in Karlsruhe (its `IfcSite`'s latitude, longitude and true north), cut
-by a volume (`set_clip_volume`): a box, a cylinder or a prism on a polygon. What lies inside it is cut, all around it
+"""A section box: the KIT's FZK-Haus, a house of two storeys under a gabled roof, its IFC file read by the
+models layer (`add_models(url=..., format="ifc")`: web-ifc in the page) and set on its plot in Karlsruhe (its `IfcSite`'s
+latitude, longitude and true north), cut by a volume (`set_clip_volume`): a box, a cylinder or a prism on a polygon. What lies inside it is cut, all around it
 stays: from 1.2 m above the ground floor up, the roof and the attic taken away, the rooms seen from above, the walls'
 sections filled; `cut="outside"` keeps what lies inside it only, as a BIM viewer's section box. Its handles size it (a
 disc on each of a box's faces, on a cylinder's rim, on each of a polygon's vertices, on its top and bottom) and move it
@@ -15,16 +15,11 @@ HOUSE = "https://raw.githubusercontent.com/ThatOpen/engine_web-ifc/main/tests/if
 # Its site: where its origin stands, its true north (degrees clockwise from north)
 ORIGIN = (8.436539, 49.100435)
 HEADING = -50
-# Its storeys: the plot, the ground floor, the attic and the roof
-STOREYS = 3
 
 m = Map(center=(8.43668, 49.10044), zoom=20.8, pitch=55, bearing=20, max_pitch=85, basemap="osm-liberty")
 
-# Read in the page, its storeys meshed there and given to the map as handles
-model = m.module("isard").load_ifc(HOUSE)
-instance = {"lon_lat": ORIGIN, "heading": HEADING}
-for k in range(STOREYS):
-    m.add_models(data=model.get("storeys").at(k).load(), instances=[instance])
+# Read in the page: its storeys (the plot, the ground floor, the attic and the roof) in one layer
+m.add_models(url=HOUSE, format="ifc", instances=[{"lon_lat": ORIGIN, "heading": HEADING}])
 
 # The house's middle: 11.9 m east and 1.75 m north of the file's origin, at a corner of its plot
 middle = (

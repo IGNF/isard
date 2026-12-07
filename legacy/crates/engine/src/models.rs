@@ -99,6 +99,19 @@ impl HeldModels {
         self.seen = [None, None];
     }
 
+    /// More primitives of its model, about the same anchor (an IFC model's storey, arriving after those below it;
+    /// `reach`: how far its vertices reach from the model's foot); its model if it has none yet
+    pub fn add_mesh(&mut self, gpu: &dyn Gpu, mesh: UploadedMesh, reach: f64) {
+        match &mut self.drawn {
+            Some(drawn) => drawn.append(mesh),
+            None => self.drawn = Some(DrawnModel::new(gpu, mesh, None)),
+        }
+        self.reach = self.reach.max(reach);
+        // Its footprint and spheres may be larger: every instance written again, and those in view
+        self.written = None;
+        self.seen = [None, None];
+    }
+
     /// Whether its model has arrived
     #[must_use]
     pub const fn ready(&self) -> bool {
@@ -152,7 +165,7 @@ impl HeldModels {
 
         drawn.pose(frame.gpu, self.models.pose());
         drawn.write_uniforms(frame.gpu, look);
-        drawn.list_draws(ranges, look.glow.is_some());
+        drawn.list_draws(ranges, look.glow.is_some(), |k| self.models.shows_primitive(k));
 
         true
     }

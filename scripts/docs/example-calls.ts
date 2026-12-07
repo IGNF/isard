@@ -69,7 +69,7 @@ const LIBRARIES: [RegExp, (m: RegExpExecArray) => string][] = [
 /** The modules each function needs, when the example calls it only later */
 const IMPLIED: [RegExp, string][] = [
   [/^addPointCloud$/, 'isard_points'],
-  [/^(addTiles3d|addModels|loadIfc)$/, 'isard_tiles3d'],
+  [/^(addTiles3d|addModels)$/, 'isard_tiles3d'],
   [/^addSplats$/, 'isard_sog'],
   [/^vectors$/, 'isard_vector_tiles'],
   [/^(readGrids|streetWind)$/, 'isard_grid'],
@@ -83,6 +83,7 @@ const WORKER: Record<string, string> = {
   isard_draco: 'decoding',
   isard_ktx2: 'decoding',
   isard_collada: 'decoding',
+  isard_ifc: 'decoding',
   isard_vector_tiles: 'basemap',
   isard_grid: 'basemap',
 };
@@ -90,7 +91,7 @@ const WORKER: Record<string, string> = {
 /** The functions that load something: a layer, a source, a file, a module; and the report, what its example shows (the
  * others left out of the diagram) */
 const LOADING =
-  /^(GeoMap\.create|add(?!Control$|EventListener$)[A-Z]\w*|vectorTiles|vectors|setTerrain|loadIfc|followWfs|loadShapefile|readGrids|streetWind|lidarHdFiles|vpcFiles|report|play)$/;
+  /^(GeoMap\.create|add(?!Control$|EventListener$)[A-Z]\w*|vectorTiles|vectors|setTerrain|followWfs|loadShapefile|readGrids|streetWind|lidarHdFiles|vpcFiles|report|play)$/;
 
 /** The isard functions a script calls that load something: the map's methods, `vectors()`, and what it imports from
  * isard */

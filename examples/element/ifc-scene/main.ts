@@ -1,15 +1,15 @@
 /**
- * A georeferenced BIM scene: buildingSMART's sample scene, one IFC file per discipline, each read in the page
- * (`loadIfc` of `isard/formats`) and placed by its own georeferencing (`IfcMapConversion` in UTM zone 60 south:
- * `model.place`, its position and heading from the map conversion and the grid's convergence), at its height above
- * the sea (`altitudeReference: 'sea'`): the files fit together. Each shown or hidden; an element clicked highlighted,
- * its IFC properties shown.
+ * A georeferenced BIM scene: buildingSMART's sample scene, one IFC file per discipline, each read by the models layer
+ * (`addModels({ url, format: 'ifc' })`) and placed by its own georeferencing (`IfcMapConversion` in UTM zone 60 south:
+ * `getIfc().place`, its position and heading from the map conversion and the grid's convergence), at its height above
+ * the sea (`altitudeReference: 'sea'`): the files fit together. Each shown or hidden (`setInstances`); an element
+ * clicked highlighted, its IFC properties shown.
  *
  * As a web component: `<isard-map>` in the page (index.html), its simple options as attributes, the map awaited from
  * it (`ready`).
  */
 
-import { type IfcModel, loadIfc, type ModelInstance, type ModelLayer } from 'isard';
+import type { ModelLayer } from 'isard';
 import { defineIsardMap } from 'isard/element';
 import { element, mapElement } from '../../shared/page.ts';
 
@@ -33,94 +33,69 @@ defineIsardMap();
 
 const map = await mapElement().ready;
 
-/** A file, where it stands and the layers of its storeys */
+/** A file, its name, its layer and whether it is shown */
 interface File {
   name: string;
-  model: IfcModel;
-  instance: ModelInstance;
-  layers: ModelLayer[];
+  layer: ModelLayer;
   shown: boolean;
 }
 
-const files: File[] = [];
-
-/** A file shown or hidden: its storeys' instances, its button */
+/** A file shown (where its file places it) or hidden (no instance) */
 const toggle = (file: File, button: HTMLButtonElement) => {
   file.shown = !file.shown;
-  file.layers.forEach((layer) => {
-    layer.setInstances(file.shown ? [file.instance] : []);
-  });
+  file.layer.setInstances(file.shown ? undefined : []);
   button.className = file.shown ? 'on' : '';
 };
 
-/** A file read, placed by its map conversion, its storeys meshed and shown as they come */
-const read = async (name: string, button: HTMLButtonElement) => {
-  const model = await loadIfc(`${FILES}${name}.ifc`);
-  const place = model.place;
-
-  if (!place) return;
-
+// A file and a button each, in their order; the buttons enabled once the files are read
+const entries = DISCIPLINES.map(([name, label]) => {
+  const button = document.createElement('button');
   const file: File = {
     name,
-    model,
-    instance: { lonLat: place.lonLat, heading: place.heading, altitude: place.elevation },
-    layers: [],
+    layer: map.addModels({ url: `${FILES}${name}.ifc`, format: 'ifc', altitudeReference: 'sea' }),
     shown: true,
   };
-
-  files.push(file);
-  button.disabled = false;
-  button.addEventListener('click', () => toggle(file, button));
-  for (const storey of model.storeys) {
-    const data = await storey.load();
-
-    file.layers.push(map.addModels({ data, instances: file.shown ? [file.instance] : [], altitudeReference: 'sea' }));
-  }
-};
-
-// A button a file, in their order, each enabled once its file is read
-const reading = DISCIPLINES.map(([name, label]) => {
-  const button = document.createElement('button');
 
   button.textContent = label;
   button.className = 'on';
   button.disabled = true;
+  button.addEventListener('click', () => toggle(file, button));
   element('files').append(button);
 
-  return read(name, button);
+  return { file, button };
 });
+const files = entries.map((e) => e.file);
 
-Promise.all(reading)
-  .then(() => {
-    element('element').innerHTML = '<p class="credit">Click an element.</p>';
-  })
-  .catch(console.error);
+await map.whenIdle();
+entries.forEach(({ file, button }) => {
+  button.disabled = !file.layer.getIfc()?.place;
+});
+element('element').innerHTML = '<p class="credit">Click an element.</p>';
 
 /** The layer whose element is highlighted */
 const highlighted: { layer: ModelLayer | undefined } = { layer: undefined };
 
 // An element clicked: highlighted, its properties shown
 map.on('click', async ({ point }) => {
-  const hit = await map.pickFeature(point, { layers: files.flatMap((f) => f.layers) });
+  const hit = await map.pickFeature(point, { layers: files.map((f) => f.layer) });
   const layer = hit?.layer as ModelLayer | undefined;
-  const file = layer && files.find((f) => f.layers.includes(layer));
+  const file = layer && files.find((f) => f.layer === layer);
 
   highlighted.layer?.setHighlight(undefined);
   highlighted.layer = layer;
   if (!hit || !layer || !file) return;
   layer.setHighlight({ feature: hit.index });
 
-  const e = file.model.elements[hit.index];
-  const properties = await file.model.properties(hit.index);
+  const { class: type, name, storey: _storey, ...sets } = hit.feature?.properties ?? {};
   const title = document.createElement('p');
   const table = document.createElement('table');
 
-  title.innerHTML = `<b>${e?.type ?? ''}</b> ${e?.name ?? ''} · ${file.name}`;
-  Object.entries(properties).forEach(([set, values]) => {
+  title.innerHTML = `<b>${type ?? ''}</b> ${name ?? ''} · ${file.name}`;
+  Object.entries(sets).forEach(([set, values]) => {
     const head = table.insertRow().insertCell();
 
     head.outerHTML = `<th colspan="2">${set}</th>`;
-    Object.entries(values).forEach(([key, value]) => {
+    Object.entries(values as Record<string, unknown>).forEach(([key, value]) => {
       const row = table.insertRow();
 
       row.insertCell().textContent = key;

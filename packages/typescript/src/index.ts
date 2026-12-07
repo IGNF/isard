@@ -106,16 +106,6 @@ export { OPENFREEMAP_STYLES, PLAN_STYLES, VectorTiles } from './cartography/vect
 export { parseWmtsGrid, wmtsGrid, wmtsGridOf } from './cartography/wmts.ts';
 export type { ExtrusionOptions, ExtrusionStyle, PolygonArrays, TileKey } from './city/extrusions.ts';
 export { ExtrusionLayer } from './city/extrusions.ts';
-export {
-  type IfcElement,
-  type IfcModel,
-  type IfcOptions,
-  type IfcPlace,
-  type IfcProperties,
-  type IfcStorey,
-  loadIfc,
-  WEB_IFC,
-} from './city/ifc.ts';
 export { coniferModel, type TreeColors, treeModel } from './city/meshes/trees.ts';
 export type { ModelOptions } from './city/models.api.ts';
 export { ModelLayer } from './city/models.api.ts';
@@ -180,6 +170,7 @@ export { loadShapefile, parseShapefile, type ShapefileOptions, type ShapefilePar
 export { type ReadBytes, type SchemaEntry, SqliteFile, type SqlRow, type SqlValue } from './data/sqlite.ts';
 export { parseTopoJson, type TopoGeometry, type Topology } from './data/topojson.ts';
 export { parseGeoPackageGeometry, parseWkb } from './data/wkb.ts';
+export { WEB_IFC } from './decoding/protocol.ts';
 export {
   type Crs,
   type CrsLike,
@@ -301,6 +292,10 @@ export type {
   StyleLayer,
 } from './style/vectorstyle.ts';
 export type {
+  IfcElement,
+  IfcPlace,
+  IfcStorey,
+  IfcSummary,
   MapDescription,
   ModelAnimation,
   ModelGlow,

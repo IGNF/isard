@@ -513,6 +513,7 @@ const mapLayerFile = (api: Api, layer: MapLayer, imports: Record<string, string>
     ...dependencyImports(imports, path, [layer]),
     `import { ${['Layer', ...(drapes ? ['sendDrape'] : [])].join(', ')} } from '${fromHere('layers/layers.ts')}';`,
     `import type { ${[...(/\bDrape\b/.test(typesUsed) ? ['Drape'] : []), 'Placement'].join(', ')} } from '${fromHere('types.ts')}';`,
+    ...(/\bFeature\b/.test(typesUsed) ? [`import type { Feature } from '${fromHere('util/geojson.ts')}';`] : []),
     ...(declaredTypes.length
       ? [`import type { ${declaredTypes.join(', ')} } from '${fromHere('types.api.ts')}';`]
       : []),

@@ -10,7 +10,7 @@ import { DEFAULT_FONT, GLYPHS_URL } from '../cartography/glyphs.ts';
 import { spriteFile } from '../cartography/icons.ts';
 import { styleFonts } from '../cartography/vectortiles/style.ts';
 import { OPENFREEMAP_STYLES, PLAN_STYLES } from '../cartography/vectortiles/styles.api.ts';
-import { WEB_IFC } from '../city/ifc.ts';
+import { WEB_IFC } from '../decoding/protocol.ts';
 import { isStyle, type Style } from '../style/vectorstyle.ts';
 
 /** What can be gathered */
