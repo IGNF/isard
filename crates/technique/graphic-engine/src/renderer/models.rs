@@ -1,7 +1,8 @@
-//! A model drawn at many instances, on the GPU: its mesh (`meshes::UploadedMesh`), the buffer of its instances, its
-//! palette posed from its animations, its primitives' uniforms and its draw list. What the instances are, where they
-//! stand and which ones a view shows is the model layer's (`isard_layers::city::models`), which hands over their floats
-//! and their indices; this module only writes them and lists the draws, a draw per primitive and part.
+//! A model drawn at many instances, on the GPU: its mesh (`meshes::UploadedMesh`), the buffer of its instances and how
+//! an instance is packed in it (`pack_instance`), its palette posed from its animations, its primitives' uniforms and
+//! its draw list. What the instances are, where they stand and which ones a view shows is the model layer's
+//! (`isard_layers::city::models`), which hands over where each one is placed and their indices; this module only packs
+//! and writes them and lists the draws, a draw per primitive and part.
 //!
 //! The buffer holds all the instances, then those the camera can show, then those the camera or the sun can: the frame
 //! draws the first, a scene's depth the second, the picking pass all (their index the instance's). The glow at night
@@ -9,15 +10,61 @@
 
 use crate::formats::gltf::animation::{MAX_JOINTS, Rig};
 use crate::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh as DrawMesh, Pass, Passes};
-use crate::renderer::material::{ModelPart, ModelVertices};
+use crate::renderer::material::{MODEL_INSTANCE_BYTES, ModelPart, ModelVertices};
 use crate::renderer::meshes::{UploadedMesh, UploadedPrimitive};
-use crate::scene::rig;
+use crate::scene::{rig, split};
+use glam::{DMat4, DVec2};
 use isard_rhi::memory::{Buffer, BufferUse, Gpu, Group, Handle};
 
 /// Bytes between the slots of the primitives' uniforms (WebGPU's offset alignment)
 pub const SLOT: u32 = isard_rhi::memory::UNIFORM_SLOT;
 /// Bytes of the palette (`models.wgsl`'s `palette`: three rows of four floats an entry)
 pub const PALETTE: usize = MAX_JOINTS * 48;
+
+/// Floats per instance in the buffer
+pub const INSTANCE_FLOATS: usize = MODEL_INSTANCE_BYTES as usize / 4;
+
+/// Where an instance is placed, as the vertex shader reads it
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct InstancePlace {
+    /// Its Mercator offset from the layer's origin
+    pub offset: DVec2,
+    /// Metres, the relief under it included
+    pub altitude: f64,
+    /// Model coordinates to its east-north-up frame in metres
+    pub matrix: DMat4,
+    /// Its latitude, radians (the frame's turn on the globe)
+    pub lat: f64,
+    /// Its longitude, radians
+    pub lon: f64,
+}
+
+/// Appends an instance's `INSTANCE_FLOATS` floats to `out`: its offset (in two parts, `scene::split`) and altitude,
+/// its matrix's three columns then its translation, its latitude's and longitude's cosine and sine. None (an instance
+/// left out) all zeros: it keeps its index, which the picking gives back
+pub fn pack_instance(out: &mut Vec<f32>, place: Option<&InstancePlace>) {
+    let Some(place) = place else {
+        out.extend([0.0; INSTANCE_FLOATS]);
+        return;
+    };
+    let ((x, x_lo), (y, y_lo)) = (split(place.offset.x), split(place.offset.y));
+    let m = place.matrix;
+    let (sin_lat, cos_lat) = place.lat.sin_cos();
+    let (sin_lon, cos_lon) = place.lon.sin_cos();
+
+    out.extend([x, y, place.altitude as f32]);
+    for column in [m.x_axis, m.y_axis, m.z_axis, m.w_axis] {
+        out.extend([column.x as f32, column.y as f32, column.z as f32]);
+    }
+    out.extend([x_lo, y_lo]);
+    out.extend([cos_lat, sin_lat, cos_lon, sin_lon].map(|t| t as f32));
+}
+
+/// The altitude instance `i` was packed at (`pack_instance`) in `floats`; none past them
+#[must_use]
+pub fn packed_altitude(floats: &[f32], i: usize) -> Option<f32> {
+    floats.get(i * INSTANCE_FLOATS + 2).copied()
+}
 
 /// A primitive's uniforms (`models.wgsl`'s `Primitive`)
 #[repr(C)]
@@ -125,11 +172,11 @@ impl DrawnModel {
 
     /// The floats of the instances a view shows (`floats_per_instance` each, in order) written from instance `first`
     /// of the buffer on
-    pub fn write_shown(&self, gpu: &dyn Gpu, first: u32, floats: &[f32], floats_per_instance: usize) {
+    pub fn write_shown(&self, gpu: &dyn Gpu, first: u32, floats: &[f32]) {
         if let Some((buffer, _)) = &self.instances
             && !floats.is_empty()
         {
-            let offset = u64::from(first) * (floats_per_instance * 4) as u64;
+            let offset = u64::from(first) * u64::from(MODEL_INSTANCE_BYTES);
 
             gpu.write(buffer, offset, bytemuck::cast_slice(floats));
         }
@@ -317,5 +364,33 @@ fn vertices_of(primitive: &UploadedPrimitive, rigged: bool) -> ModelVertices {
         ModelVertices::Featured
     } else {
         ModelVertices::Plain
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_instance_is_packed_in_its_strides_floats_and_one_left_out_as_zeros() {
+        let place = InstancePlace {
+            offset: DVec2::new(0.25, -0.5),
+            altitude: 12.0,
+            matrix: DMat4::from_translation(glam::DVec3::new(1.0, 2.0, 3.0)),
+            lat: 0.0,
+            lon: 0.0,
+        };
+        let mut floats = Vec::new();
+
+        pack_instance(&mut floats, Some(&place));
+        pack_instance(&mut floats, None);
+
+        assert_eq!(floats.len(), 2 * INSTANCE_FLOATS);
+        assert_eq!(&floats[..3], &[0.25, -0.5, 12.0]);
+        assert_eq!(&floats[12..15], &[1.0, 2.0, 3.0]);
+        assert_eq!(&floats[17..21], &[1.0, 0.0, 1.0, 0.0]);
+        assert_eq!(packed_altitude(&floats, 0), Some(12.0));
+        assert!(floats[INSTANCE_FLOATS..].iter().all(|&f| f == 0.0));
+        assert_eq!(packed_altitude(&floats, 2), None);
     }
 }

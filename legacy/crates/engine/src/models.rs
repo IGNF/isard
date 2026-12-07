@@ -14,8 +14,10 @@ use isard_core::draw::overlay::TilePool;
 use isard_graphic_engine::formats::gltf::animation::Rig;
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Mesh as DrawMesh, Pass, Resources};
 use isard_graphic_engine::renderer::meshes::UploadedMesh;
-use isard_graphic_engine::renderer::models::{DrawnModel, InstanceRanges, ModelLook, Shown};
-use isard_layers::city::models::{INSTANCE_FLOATS, footprint, instance_data, origin_of, visible};
+use isard_graphic_engine::renderer::models::{
+    DrawnModel, INSTANCE_FLOATS, InstanceRanges, ModelLook, Shown, packed_altitude,
+};
+use isard_layers::city::models::{footprint, instance_data, origin_of, visible};
 use isard_map::camera::View;
 use isard_rhi::memory::Gpu;
 use isard_scene::Frame;
@@ -274,7 +276,7 @@ impl ModelLayer {
             }
 
             let floats = &self.floats;
-            let altitude = |i: usize| floats.get(i * INSTANCE_FLOATS + 2).map_or(0.0, |&a| f64::from(a));
+            let altitude = |i: usize| packed_altitude(floats, i).map_or(0.0, f64::from);
             let instances = self.models.instances();
             let shown = |view: &View, half: f64| visible(instances, &altitude, self.reach, (view, half));
             let mut indices = shown(frame.view, halves[0]);
@@ -301,7 +303,7 @@ impl ModelLayer {
                 let first = (count * (slot + 1)) as u32;
 
                 if let Some(drawn) = &self.drawn {
-                    drawn.write_shown(frame.gpu, first, &compact, INSTANCE_FLOATS);
+                    drawn.write_shown(frame.gpu, first, &compact);
                 }
 
                 first

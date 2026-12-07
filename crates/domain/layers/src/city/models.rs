@@ -10,7 +10,7 @@ pub mod paths;
 
 use glam::{DMat4, DVec2, DVec3};
 use isard_geodesy::crs::mercator;
-use isard_graphic_engine::scene::split;
+use isard_graphic_engine::renderer::models::{INSTANCE_FLOATS, InstancePlace, pack_instance};
 use isard_map::camera::View;
 use paths::Path;
 use std::f64::consts::PI;
@@ -108,11 +108,6 @@ pub fn footprint(instances: &[Instance], reach: f64, circumference: f64) -> (DVe
     }
 }
 
-/// Floats per instance in the GPU's buffer: its Mercator offset from the layer's origin, its altitude (metres, the relief
-/// under it included), its model matrix (`Instance::matrix`: three columns, then the translation), the offset's low part
-/// (`isard_graphic_engine::scene::split`), the cosine and sine of its latitude and longitude
-pub const INSTANCE_FLOATS: usize = 21;
-
 /// The middle of the instances (Mercator; the center of the world without any): the layer's origin, their offsets
 /// small from it in f32
 #[must_use]
@@ -133,9 +128,9 @@ pub fn origin_of(instances: &[Instance]) -> DVec2 {
     }
 }
 
-/// The instances as the vertex shader reads them (`INSTANCE_FLOATS` each), from `origin`; `anchor` the mesh's, `ground`
-/// the altitude of the relief under instance `i` (metres, as drawn). One left out (not a number) all zeros: it keeps its
-/// index, which the picking gives back
+/// The instances as the vertex shader reads them (`INSTANCE_FLOATS` floats each, packed by the graphic engine), from
+/// `origin`; `anchor` the mesh's, `ground` the altitude of the relief under instance `i` (metres, as drawn). One left
+/// out (not a number) all zeros: it keeps its index, which the picking gives back
 #[must_use]
 pub fn instance_data(
     instances: &[Instance],
@@ -146,23 +141,15 @@ pub fn instance_data(
     let mut out = Vec::with_capacity(instances.len() * INSTANCE_FLOATS);
 
     for (i, instance) in instances.iter().enumerate() {
-        if !instance.valid() {
-            out.extend([0.0; INSTANCE_FLOATS]);
-            continue;
-        }
+        let place = instance.valid().then(|| InstancePlace {
+            offset: mercator(instance.lon, instance.lat) - origin,
+            altitude: instance.altitude + ground(i).unwrap_or(0.0),
+            matrix: instance.matrix(anchor),
+            lat: instance.lat.to_radians(),
+            lon: instance.lon.to_radians(),
+        });
 
-        let offset = mercator(instance.lon, instance.lat) - origin;
-        let ((x, x_lo), (y, y_lo)) = (split(offset.x), split(offset.y));
-        let model = instance.matrix(anchor);
-        let (sin_lat, cos_lat) = instance.lat.to_radians().sin_cos();
-        let (sin_lon, cos_lon) = instance.lon.to_radians().sin_cos();
-
-        out.extend([x, y, (instance.altitude + ground(i).unwrap_or(0.0)) as f32]);
-        for column in [model.x_axis, model.y_axis, model.z_axis, model.w_axis] {
-            out.extend([column.x as f32, column.y as f32, column.z as f32]);
-        }
-        out.extend([x_lo, y_lo]);
-        out.extend([cos_lat, sin_lat, cos_lon, sin_lon].map(|t| t as f32));
+        pack_instance(&mut out, place.as_ref());
     }
 
     out
