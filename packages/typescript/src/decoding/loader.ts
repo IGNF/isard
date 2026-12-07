@@ -38,7 +38,7 @@ export class TileLoader implements TileLoaderLike {
     private readonly tiles3d: string,
     private readonly workerUrl: string | URL,
     private readonly size: number,
-    /** URLs of the Draco and KTX2 modules, for the workers */
+    /** URLs of the Draco, KTX2 and COLLADA modules, for the workers */
     private readonly decoders: DecoderModules,
     private readonly formats: TextureFormats,
     /** URL of the point cloud module, for the workers */

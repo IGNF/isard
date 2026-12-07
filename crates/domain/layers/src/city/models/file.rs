@@ -10,9 +10,8 @@
 //! are the host and hand each model back through their own call, decoded as the 3D Tiles' tiles are, until that
 //! decoding leaves TypeScript (slices 20 and 27).
 
-use glam::DMat4;
 use isard_graphic_engine::formats::collada;
-use isard_graphic_engine::formats::gltf::Mesh;
+use isard_graphic_engine::formats::gltf::{Mesh, y_up_to_z_up};
 use isard_system::{Fetch, IntoBytes, Output, Priority, Request, Task, Tasks};
 use std::collections::{BTreeSet, HashMap};
 
@@ -55,11 +54,6 @@ impl ModelFormat {
     pub fn task_input(self, url: &str) -> Box<[u8]> {
         format!("{} {url}", self.name()).into_bytes().into()
     }
-}
-
-/// glTF's y-up turned to the map's z-up
-fn y_up_to_z_up() -> DMat4 {
-    DMat4::from_rotation_x(std::f64::consts::FRAC_PI_2)
 }
 
 /// A model file decoded, glTF's y-up turned to the map's z-up; its Draco geometry decoded where the graphic engine has

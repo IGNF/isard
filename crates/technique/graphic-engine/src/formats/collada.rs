@@ -15,6 +15,7 @@ use self::xml::Tree;
 use super::gltf::{Mesh, Primitive, bounds, center, relative};
 use glam::{DMat4, DVec3, DVec4};
 use std::collections::HashMap;
+use std::hash::BuildHasher;
 use std::rc::Rc;
 
 /// The nodes walked below the scene at most: deeper ones (a node instancing itself) are left out
@@ -46,7 +47,11 @@ pub fn image_paths(document: &[u8]) -> Result<Vec<String>, String> {
 /// # Errors
 ///
 /// Not XML, not a COLLADA document, or one without a mesh in its scene
-pub fn decode(document: &[u8], images: &HashMap<String, Vec<u8>>, root: &DMat4) -> Result<Mesh, String> {
+pub fn decode<S: BuildHasher>(
+    document: &[u8],
+    images: &HashMap<String, Vec<u8>, S>,
+    root: &DMat4,
+) -> Result<Mesh, String> {
     let tree = Tree::parse(document)?;
 
     if tree.elements[0].name != "COLLADA" {
@@ -124,6 +129,23 @@ fn image_path(tree: &Tree, image: usize) -> Option<&str> {
     (!path.is_empty()).then_some(path)
 }
 
+/// The corner counts of the polygons of a list of `len` indices, `stride` a corner, of a `triangles`, `polylist` or
+/// `polygons` element (a `<p>` of `polygons` is one polygon)
+fn corner_counts(tree: &Tree, part: usize, len: usize, stride: usize) -> Vec<f64> {
+    match tree.elements[part].name.as_str() {
+        "triangles" => {
+            let count = tree
+                .attribute(part, "count")
+                .and_then(|c| c.trim().parse::<usize>().ok())
+                .unwrap_or(0);
+
+            vec![3.0; count.min(len / (3 * stride))]
+        }
+        "polylist" => numbers(tree, tree.child(part, "vcount")),
+        _ => vec![len as f64 / stride as f64],
+    }
+}
+
 /// The numbers of an element's text, separated by white space (one that is not a number is NaN)
 fn numbers(tree: &Tree, element: Option<usize>) -> Vec<f64> {
     element.map_or_else(Vec::new, |e| {
@@ -185,10 +207,10 @@ struct Triangles {
 }
 
 /// A document being read: its elements by id, its materials as read so far, its primitives
-struct Reading<'a> {
+struct Reading<'a, S> {
     tree: &'a Tree,
     by_id: HashMap<&'a str, usize>,
-    images: &'a HashMap<String, Vec<u8>>,
+    images: &'a HashMap<String, Vec<u8>, S>,
     /// Each material's place in `colors` by its id
     materials: HashMap<String, usize>,
     /// Each material's color (RGBA, linear as COLLADA's)
@@ -198,7 +220,7 @@ struct Reading<'a> {
     triangles: Vec<Triangles>,
 }
 
-impl<'a> Reading<'a> {
+impl<S: BuildHasher> Reading<'_, S> {
     /// The element a reference `#id` points at
     fn reference(&self, url: Option<&str>) -> Option<usize> {
         self.by_id.get(url?.strip_prefix('#')?).copied()
@@ -280,7 +302,6 @@ impl<'a> Reading<'a> {
         let Some(mesh) = tree.child(geometry, "mesh") else {
             return;
         };
-        // A mirroring transform turns the faces inside out: wound back
         let mirrored = matrix.determinant() < 0.0;
 
         for &part in &tree.elements[mesh].children {
@@ -367,18 +388,7 @@ impl<'a> Reading<'a> {
             let mut indices = Vec::new();
 
             for p in &lists {
-                let counts = match kind {
-                    "triangles" => {
-                        let count = tree
-                            .attribute(part, "count")
-                            .and_then(|c| c.trim().parse::<usize>().ok())
-                            .unwrap_or(0);
-
-                        vec![3.0; count.min(p.len() / (3 * stride))]
-                    }
-                    "polylist" => numbers(tree, tree.child(part, "vcount")),
-                    _ => vec![p.len() as f64 / stride as f64],
-                };
+                let counts = corner_counts(tree, part, p.len(), stride);
                 // Bounded by the corners there are (counts larger than the list are a malformed document's)
                 let corners_in_list = p.len() / stride;
                 let mut at = 0;
@@ -388,15 +398,13 @@ impl<'a> Reading<'a> {
                     let mut k = 1;
 
                     while ((k + 1) as f64) < n && at + k + 1 < corners_in_list {
-                        indices.extend([first, corner(p, (at + k) * stride), corner(p, (at + k + 1) * stride)]);
+                        let (b, c) = (corner(p, (at + k) * stride), corner(p, (at + k + 1) * stride));
+
+                        // A mirroring transform turns the faces inside out: wound back
+                        indices.extend(if mirrored { [first, c, b] } else { [first, b, c] });
                         k += 1;
                     }
                     at += if n.is_finite() && n > 0.0 { n as usize } else { 0 };
-                }
-            }
-            if mirrored {
-                for triangle in indices.as_chunks_mut::<3>().0 {
-                    triangle.swap(1, 2);
                 }
             }
             out.indices = indices;
@@ -487,12 +495,11 @@ impl<'a> Reading<'a> {
             .zip(&world)
             .map(|(t, world)| {
                 let path = self.image_of_material[t.material];
-                let image = path.map(|path| match paths.iter().position(|p| *p == path) {
-                    Some(at) => at,
-                    None => {
+                let image = path.map(|path| {
+                    paths.iter().position(|p| *p == path).unwrap_or_else(|| {
                         paths.push(path);
                         paths.len() - 1
-                    }
+                    })
                 });
                 let uvs = if image.is_some() && !t.uvs.is_empty() {
                     t.uvs

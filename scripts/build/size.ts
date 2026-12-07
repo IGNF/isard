@@ -232,6 +232,11 @@ export const BUDGETS = {
   // 327  the transcoder alone (bindings/ktx2, `isard_ktx2_bg.wasm`), without the 3D Tiles module (315.1 KB
   //      measured)                                                                                       -93.0
   'isard_ktx2_bg.wasm': 327,
+  /** The COLLADA module (bindings/collada: COLLADA models read by quick-xml and isard-graphic-engine), loaded by the
+   * decoding workers with the first COLLADA model */
+  // 70.5 set with the module: 67.1 KB measured, most of it the COLLADA reader (formats::collada), then quick-xml's
+  //      parser (no default feature: no encodings, no serde), f64 parsing and the hash maps (twiggy)
+  'isard_collada_bg.wasm': 70.5,
   /** The vector tiles module (bindings/vector-tiles: the vector tiles read, those of `vectors()` styled, cut to the tile
    * and made ready for the GPU), loaded by the basemap workers with the first tile */
   // 36  buildings extruded there too (earcut's roofs, the walls)                                  +2.5
@@ -456,6 +461,7 @@ export const checkSizes = (): boolean => {
     'isard_sog_bg.wasm': ['isard_sog_bg.wasm'],
     'isard_draco_bg.wasm': ['isard_draco_bg.wasm'],
     'isard_ktx2_bg.wasm': ['isard_ktx2_bg.wasm'],
+    'isard_collada_bg.wasm': ['isard_collada_bg.wasm'],
     'isard_vector_tiles_bg.wasm': ['isard_vector_tiles_bg.wasm'],
     'isard_grid_bg.wasm': ['isard_grid_bg.wasm'],
     'isard_coordinate_grids_bg.wasm': ['isard_coordinate_grids_bg.wasm'],
@@ -473,6 +479,7 @@ export const checkSizes = (): boolean => {
       'wasm/isard_sog.js',
       'wasm/isard_draco.js',
       'wasm/isard_ktx2.js',
+      'wasm/isard_collada.js',
       'wasm/isard_potree.js',
       'wasm/isard_vector_tiles.js',
     ],

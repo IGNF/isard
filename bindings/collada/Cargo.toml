@@ -1,0 +1,25 @@
+[package]
+name = "isard-bindings-collada"
+version.workspace = true
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "The COLLADA module (isard_collada_bg.wasm): COLLADA documents read by isard-graphic-engine for the decoding workers, loaded with the first COLLADA model"
+
+# One WebAssembly file, built by scripts/build/build.ts and fetched by the decoding workers
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+isard-graphic-engine = { path = "../../crates/technique/graphic-engine" }
+# The model's root matrix
+glam.workspace = true
+# A document read from and a tile given back as JavaScript objects with typed arrays
+js-sys.workspace = true
+wasm-bindgen.workspace = true
+
+[lints]
+workspace = true

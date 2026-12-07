@@ -85,8 +85,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 ### Changed
 
 - COLLADA models are read by the models layer: `map.addModels({ url, format: 'collada' })` (the textures fetched next
-  to the document), decoded in Rust (`isard_graphic_engine::formats::collada`, quick-xml) in the decoding workers, in
-  the page without them and natively on a thread, into the same mesh as a glTF file, with no glTF binary made in
+  to the document), decoded in Rust (`isard_graphic_engine::formats::collada`, quick-xml) by a module of its own,
+  `isard_collada_bg.wasm` (`bindings/collada`), which the decoding workers (or the page without them) load with the
+  first COLLADA model, as the Draco and KTX2 modules are, and natively on a thread, into the same mesh as a glTF file, with no glTF binary made in
   between. `loadCollada`, `parseCollada`, `colladaImages` (`isard/formats`) and the React source `collada(url)` are
   removed: give the URL and the format to the layer. The native app's `--model` reads a `.dae` as COLLADA.
 

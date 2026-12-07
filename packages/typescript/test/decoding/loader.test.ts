@@ -50,7 +50,7 @@ const restore = setGlobals({ Worker: FakeWorker });
 afterAll(restore);
 
 const tiles3d = 'tiles3d.wasm';
-const decoders = { draco: 'draco.wasm', ktx2: 'ktx2.wasm' };
+const decoders = { draco: 'draco.wasm', ktx2: 'ktx2.wasm', collada: 'collada.wasm' };
 const formats = { astc: true, bptc: false, etc: false, s3tc: true };
 const transform = Float64Array.of(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
 const tile = { anchor: [1, 2, 3], primitives: [] } as unknown as DecodedTile;

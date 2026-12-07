@@ -5,7 +5,7 @@
 use crate::decode;
 use glam::DMat4;
 use isard_graphic_engine::formats::gltf::{Inflated, Primitive};
-use isard_graphic_engine::formats::{collada, draco, texture};
+use isard_graphic_engine::formats::{draco, texture};
 use isard_graphic_engine::renderer::meshes::vertices::{self, Quantization};
 use js_sys::{Array, Float32Array, Float64Array, Object, Reflect, Uint8Array, Uint16Array, Uint32Array};
 use wasm_bindgen::JsCast;
@@ -297,49 +297,6 @@ pub fn decode_tile(
 ) -> Result<Object, JsValue> {
     let transform = DMat4::from_cols_slice(transform.get(..16).ok_or("transform: 16 numbers expected")?);
     let mesh = decode::decode(bytes, &transform, y_up, &draco_geometries(draco)?, &inflated(spz)?)?;
-
-    encoded_tile(&mesh, quantized)
-}
-
-/// The paths of the textures a COLLADA document uses, to fetch next to it before `decodeCollada`
-#[wasm_bindgen(js_name = colladaImages)]
-pub fn collada_images(document: &[u8]) -> Result<Vec<String>, JsValue> {
-    Ok(collada::image_paths(document)?)
-}
-
-/// Decodes a COLLADA document (a model's file, `addModels({ format: 'collada' })`) as `decodeTile` decodes a glTF
-/// binary, the same object out; `paths` and `images`: its textures' paths (`colladaImages`) and the bytes of each
-/// fetched (empty when it could not be: its material takes its color)
-#[wasm_bindgen(js_name = decodeCollada, unchecked_return_type = "EncodedTile")]
-pub fn decode_collada(
-    document: &[u8],
-    paths: Vec<String>,
-    images: Vec<Uint8Array>,
-    transform: &[f64],
-    y_up: bool,
-) -> Result<Object, JsValue> {
-    let transform = DMat4::from_cols_slice(transform.get(..16).ok_or("transform: 16 numbers expected")?);
-    let images = paths
-        .into_iter()
-        .zip(images)
-        .map(|(path, bytes)| (path, bytes.to_vec()))
-        .collect();
-    let mesh = collada::decode(document, &images, &(transform * decode::y_up_rotation(y_up)))?;
-    let mesh = decode::Mesh {
-        anchor: mesh.anchor,
-        primitives: mesh.primitives,
-        images: mesh.images,
-        points: mesh.points,
-        splats: mesh.splats,
-        properties: None,
-        rig: mesh.rig,
-    };
-
-    encoded_tile(&mesh, false)
-}
-
-/// A decoded tile as JavaScript (`EncodedTile`), its vertices quantized when `quantized`
-fn encoded_tile(mesh: &decode::Mesh, quantized: bool) -> Result<Object, JsValue> {
     let out = Object::new();
 
     set(&out, "anchor", &Float64Array::from(&mesh.anchor.to_array()[..]))?;
@@ -359,7 +316,7 @@ fn encoded_tile(mesh: &decode::Mesh, quantized: bool) -> Result<Object, JsValue>
     let primitives = Array::new();
 
     for primitive in &mesh.primitives {
-        let object = primitive_object(mesh, primitive, &images, quantization.as_ref())?;
+        let object = primitive_object(&mesh, primitive, &images, quantization.as_ref())?;
 
         primitives.push(&object);
     }

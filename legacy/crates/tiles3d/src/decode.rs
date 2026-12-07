@@ -306,7 +306,7 @@ fn is_pnts(bytes: &[u8]) -> bool {
 }
 
 /// glTF y-up to 3D Tiles z-up (+90° about x) when `y_up`, else the identity
-pub(crate) fn y_up_rotation(y_up: bool) -> DMat4 {
+fn y_up_rotation(y_up: bool) -> DMat4 {
     if y_up {
         DMat4::from_rotation_x(std::f64::consts::FRAC_PI_2)
     } else {

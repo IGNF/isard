@@ -242,9 +242,6 @@ mock.module('../../src/wasm/isard_tiles3d.js', () => ({
   dracoRequests: (bytes: Uint8Array) => tiles3dWasm.dracoRequests(bytes),
   spzRequests: (bytes: Uint8Array) => tiles3dWasm.spzRequests(bytes),
   compressImage: (...args: Parameters<typeof tiles3dWasm.compressImage>) => tiles3dWasm.compressImage(...args),
-  // No COLLADA in these tests: a document without textures
-  colladaImages: () => [],
-  decodeCollada: (...args: Parameters<typeof tiles3dWasm.decodeTile>) => tiles3dWasm.decodeTile(...args),
 }));
 mock.module('../../src/wasm/isard_webgpu.js', bindings(GpuFakeEngine));
 
@@ -271,6 +268,12 @@ mock.module('../../src/wasm/isard_draco.js', () => ({
 mock.module('../../src/wasm/isard_ktx2.js', () => ({
   default: (input?: unknown) => ktx2Wasm.init(input),
   transcodeKtx2: (bytes: Uint8Array, formats: unknown) => ktx2Wasm.transcodeKtx2(bytes, formats),
+}));
+// The COLLADA module: no COLLADA in these tests, a document without textures decoded as a tile
+mock.module('../../src/wasm/isard_collada.js', () => ({
+  default: async () => ({}),
+  colladaImages: () => [],
+  decodeCollada: (...args: Parameters<typeof tiles3dWasm.decodeTile>) => tiles3dWasm.decodeTile(...args),
 }));
 
 /** The point cloud module of the workers, configurable per test */

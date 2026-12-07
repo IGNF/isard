@@ -826,6 +826,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "isard-bindings-collada"
+version = "2.38.1"
+dependencies = [
+ "glam",
+ "isard-graphic-engine",
+ "js-sys",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "isard-bindings-coordinate-grids"
 version = "2.38.1"
 dependencies = [

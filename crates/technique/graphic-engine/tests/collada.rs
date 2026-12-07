@@ -130,5 +130,8 @@ fn not_a_collada_document_and_no_mesh_are_errors() {
     assert!(error(b"<kml/>").contains("not a COLLADA document"));
     assert!(error(b"<COLLADA/>").contains("no mesh"));
     assert!(collada::decode(b"", &none, &DMat4::IDENTITY).is_err());
-    assert!(collada::image_paths(b"<COLLADA><library_images><image><init_from><ref>a.png</ref></init_from></image></library_images></COLLADA>").unwrap() == ["a.png"]);
+    assert_eq!(
+        collada::image_paths(b"<COLLADA><library_images><image><init_from><ref>a.png</ref></init_from></image></library_images></COLLADA>").unwrap(),
+        ["a.png"]
+    );
 }

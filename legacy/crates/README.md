@@ -122,6 +122,7 @@ flowchart LR
     sog["isard_sog_bg.wasm<br/><i>tiles3d + module + sog</i>"]
     draco["isard_draco_bg.wasm<br/><i>bindings/draco</i>"]
     ktx2["isard_ktx2_bg.wasm<br/><i>bindings/ktx2</i>"]
+    collada["isard_collada_bg.wasm<br/><i>bindings/collada</i>"]
     pts["isard_points_bg.wasm<br/><i>lidar + module</i>"]
   end
   subgraph basemap["Basemap workers"]
@@ -140,6 +141,7 @@ flowchart LR
 | `isard_sog_bg.wasm`     | `tiles3d` with `module` and `sog`  | by the decoding workers, with the first SOG file of splats (`addSplats`): the 3D Tiles module and a WebP decoder |
 | `isard_draco_bg.wasm`   | `bindings/draco` (target)          | by the decoding workers, with the first tile of Draco geometry                                                   |
 | `isard_ktx2_bg.wasm`    | `bindings/ktx2` (target)           | by the decoding workers, with the first KTX2 image                                                               |
+| `isard_collada_bg.wasm` | `bindings/collada` (target)        | by the decoding workers, with the first COLLADA model (`addModels({ format: 'collada' })`)                       |
 | `isard_geodesy_bg.wasm` | `geodesy` with `module`            | embedded in the package, compiled the first time a CRS needs it                                                  |
 | `isard_vector_tiles_bg.wasm`    | `core` + `module`                  | by the basemap workers, with the first vector tile drawn as geometry                                             |
 | `isard_grid_bg.wasm`    | `weather` with `module`            | by the basemap workers, with the first file `map.readGrids` reads or the first `streetWind`                      |

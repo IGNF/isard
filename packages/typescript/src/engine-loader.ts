@@ -75,6 +75,7 @@ export type AssetFile =
   | 'isard_sog_bg.wasm'
   | 'isard_draco_bg.wasm'
   | 'isard_ktx2_bg.wasm'
+  | 'isard_collada_bg.wasm'
   | 'isard_vector_tiles_bg.wasm'
   | 'isard_grid_bg.wasm'
   | 'isard_coordinate_grids_bg.wasm'
@@ -124,6 +125,8 @@ export const assetUrl = (
       return new URL('./isard_draco_bg.wasm', import.meta.url);
     case 'isard_ktx2_bg.wasm':
       return new URL('./isard_ktx2_bg.wasm', import.meta.url);
+    case 'isard_collada_bg.wasm':
+      return new URL('./isard_collada_bg.wasm', import.meta.url);
     case 'isard_vector_tiles_bg.wasm':
       return new URL('./isard_vector_tiles_bg.wasm', import.meta.url);
     case 'isard_grid_bg.wasm':
@@ -246,10 +249,11 @@ export const tiles3dUrl = (options: Pick<GeoMapOptions, 'tiles3dWasmUrl' | 'asse
 
 /** Where the decoding workers load a module beside the 3D Tiles module from: the SOG module (`isard_sog_bg.wasm`: SOG
  * splats' WebP images decoded, for `addSplats`), the Draco module (`isard_draco_bg.wasm`: Draco geometry decoded), the
- * KTX2 module (`isard_ktx2_bg.wasm`: KTX2 images transcoded); beside the 3D Tiles module's, or in `assetsUrl`
+ * KTX2 module (`isard_ktx2_bg.wasm`: KTX2 images transcoded), the COLLADA module (`isard_collada_bg.wasm`: COLLADA
+ * models read); beside the 3D Tiles module's, or in `assetsUrl`
  * (absolute, the workers being elsewhere) */
 export const decoderModuleUrl = (
-  file: 'isard_sog_bg.wasm' | 'isard_draco_bg.wasm' | 'isard_ktx2_bg.wasm',
+  file: 'isard_sog_bg.wasm' | 'isard_draco_bg.wasm' | 'isard_ktx2_bg.wasm' | 'isard_collada_bg.wasm',
   options: Pick<GeoMapOptions, 'tiles3dWasmUrl' | 'assetsUrl'>,
 ): string => {
   const beside = options.tiles3dWasmUrl ? tiles3dUrl(options) : undefined;
@@ -328,6 +332,7 @@ export const startTileLoader = (
     {
       draco: decoderModuleUrl('isard_draco_bg.wasm', options),
       ktx2: decoderModuleUrl('isard_ktx2_bg.wasm', options),
+      collada: decoderModuleUrl('isard_collada_bg.wasm', options),
     },
     engine.textureFormats(),
     pointsUrl(options),
@@ -346,6 +351,7 @@ export const startPageDecoder = (
     decoders: {
       draco: decoderModuleUrl('isard_draco_bg.wasm', options),
       ktx2: decoderModuleUrl('isard_ktx2_bg.wasm', options),
+      collada: decoderModuleUrl('isard_collada_bg.wasm', options),
     },
     formats: engine.textureFormats(),
     points: pointsUrl(options),

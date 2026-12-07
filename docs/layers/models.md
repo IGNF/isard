@@ -202,7 +202,8 @@ Its meshes (triangles, polylists, polygons) where its scene's nodes put them (ma
 scales, instanced nodes), in metres (its `unit`) and turned from its up axis (`Z_UP` for most BIM exports) to glTF's;
 its materials' diffuse colors, transparencies and textures, fetched next to the document. Lights, cameras, animations
 and skins are left out. The document is read in Rust (`isard_graphic_engine::formats::collada`) off the page's
-thread, in the decoding workers (natively on a thread), as the glTF files are; its bytes given as `data` are read
+thread, in the decoding workers by the COLLADA module (`isard_collada_bg.wasm`, loaded with the first COLLADA
+model; natively on a thread), as the glTF files are; its bytes given as `data` are read
 the same, without its textures. The [A BIM building](../examples/bim) example drapes the orthophotos on its building.
 
 <LiveExample slug="bim" height="480px" />

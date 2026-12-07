@@ -10,6 +10,8 @@ export interface DecoderModules {
   draco: string;
   /** The KTX2 module (`isard_ktx2_bg.wasm`, `bindings/ktx2`): KTX2 images transcoded for the GPU */
   ktx2: string;
+  /** The COLLADA module (`isard_collada_bg.wasm`, `bindings/collada`): a COLLADA model read */
+  collada: string;
 }
 
 /** A raster tile's image and its four edges' pixels: the top and bottom rows from the left, the left and right columns
@@ -26,7 +28,7 @@ export type WorkerRequest =
       type: 'init';
       /** URL of the 3D Tiles module (`isard_tiles3d_bg.wasm`), loaded with the first tile */
       tiles3d: string;
-      /** URLs of the Draco and KTX2 modules, loaded on first use */
+      /** URLs of the Draco, KTX2 and COLLADA modules, loaded on first use */
       decoders: DecoderModules;
       formats: TextureFormats;
       /** URL of the point cloud module (`isard_points_bg.wasm`), loaded with the first COPC chunk */

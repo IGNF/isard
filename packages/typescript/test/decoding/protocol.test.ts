@@ -111,7 +111,11 @@ describe('decoding worker', () => {
     send({
       type: 'init',
       tiles3d: 'https://example.org/isard_tiles3d_bg.wasm',
-      decoders: { draco: 'https://example.org/isard_draco_bg.wasm', ktx2: 'https://example.org/isard_ktx2_bg.wasm' },
+      decoders: {
+        draco: 'https://example.org/isard_draco_bg.wasm',
+        ktx2: 'https://example.org/isard_ktx2_bg.wasm',
+        collada: 'https://example.org/isard_collada_bg.wasm',
+      },
       formats: { astc: false, bptc: false, etc: false, s3tc: false },
       points: 'https://example.org/isard_points_bg.wasm',
       potree: 'https://example.org/isard_potree_bg.wasm',

@@ -10,29 +10,24 @@
 import { fetchOk, httpError, request } from '../util/fetch.ts';
 import { readAtMost } from '../util/read.ts';
 import { setRequestRules } from '../util/requests.ts';
+import initCollada, { colladaImages, decodeCollada } from '../wasm/isard_collada.js';
 import initDraco, { decodeDraco } from '../wasm/isard_draco.js';
 import initKtx2, { type TextureFormats, transcodeKtx2 } from '../wasm/isard_ktx2.js';
 import initPoints, { decodeCopc, decodeLazFile, decodePotree, readLidarHdTile } from '../wasm/isard_points.js';
 import initPotree, { decodePotree as decodeBrotliPotree } from '../wasm/isard_potree.js';
 import initSog, { decodeTile as decodeSog } from '../wasm/isard_sog.js';
 import type { DecodedPrimitive } from '../wasm/isard_tiles3d.js';
-import initTiles3d, {
-  colladaImages,
-  compressImage,
-  decodeCollada,
-  decodeTile,
-  dracoRequests,
-  spzRequests,
-} from '../wasm/isard_tiles3d.js';
+import initTiles3d, { compressImage, decodeTile, dracoRequests, spzRequests } from '../wasm/isard_tiles3d.js';
 import type { DecoderModules, WorkerReply, WorkerRequest } from './protocol.ts';
 
 /** The 3D Tiles module: its URL, and its instance once loaded */
 let tiles3dUrl = '';
 let ready: Promise<unknown> | undefined;
-let decoders: DecoderModules = { draco: '', ktx2: '' };
-/** The Draco and KTX2 modules' instances, once loaded */
+let decoders: DecoderModules = { draco: '', ktx2: '', collada: '' };
+/** The Draco, KTX2 and COLLADA modules' instances, once loaded */
 let draco: Promise<unknown> | undefined;
 let ktx2: Promise<unknown> | undefined;
+let collada: Promise<unknown> | undefined;
 let formats: TextureFormats = { astc: false, bptc: false, etc: false, s3tc: false };
 /** The SOG module (the 3D Tiles module with SOG's WebP images decoded): its URL, and its instance once loaded */
 let sogUrl = '';
@@ -148,8 +143,15 @@ export const prepare = (url: string | URL): void => {
   tiles3dReady().catch(() => undefined);
 };
 
-/** A COLLADA document decoded as a tile: its textures fetched next to it first (one that fails left empty: its material
- * takes its color) */
+/** The COLLADA module, compiled with the first COLLADA model */
+const colladaReady = (): Promise<unknown> => {
+  collada ??= initCollada({ module_or_path: request(decoders.collada) });
+
+  return collada;
+};
+
+/** A COLLADA document decoded as a tile by the COLLADA module (loaded with the first one): its textures fetched next
+ * to it first (one that fails left empty: its material takes its color) */
 const colladaTile = async (
   document: Uint8Array,
   url: string,
@@ -157,6 +159,8 @@ const colladaTile = async (
   transform: Float64Array,
   yUp: boolean,
 ): Promise<ReturnType<typeof decodeCollada>> => {
+  await colladaReady();
+
   const paths = colladaImages(document);
   const images = await Promise.all(
     paths.map(async (path) => {
@@ -181,14 +185,17 @@ const load = async (
   quantized: boolean,
   compress: boolean,
   priority: 'high' | 'low' | undefined,
-  collada: boolean,
+  isCollada: boolean,
   reply: Reply,
 ): Promise<void> => {
   const controller = new AbortController();
 
   controllers.set(id, controller);
   try {
-    await tiles3dReady();
+    // A COLLADA model needs only the COLLADA module, compiled while the document downloads (models' images are not
+    // compressed: no `compressImage`)
+    if (isCollada) colladaReady().catch(() => undefined);
+    else await tiles3dReady();
 
     // A retried tile bypasses the HTTP cache: it may hold the error
     // Fetch priority (tiles in view first): not yet in TypeScript's lib
@@ -205,10 +212,9 @@ const load = async (
 
     sog ??= zip ? initSog({ module_or_path: request(sogUrl) }) : undefined;
     // The SPZ streams of splats inflated and the Draco geometry decoded by the Draco module (loaded with the first
-    // tile that has some), then the tile itself by the 3D Tiles module
-    // A COLLADA document: neither Draco nor SPZ
-    const requests = zip || collada ? [] : dracoRequests(bytes);
-    const streams = zip || collada ? [] : spzRequests(bytes);
+    // tile that has some), then the tile itself by the 3D Tiles module; a COLLADA document has neither
+    const requests = zip || isCollada ? [] : dracoRequests(bytes);
+    const streams = zip || isCollada ? [] : spzRequests(bytes);
     const spz = streams.length > 0 ? await Promise.all(streams.map(gunzip)) : undefined;
     if (zip) await sog;
     if (requests.length > 0) {
@@ -218,7 +224,7 @@ const load = async (
 
     const geometries = requests.length > 0 ? requests.map(decodeDraco) : undefined;
     const decodeContent = () => {
-      if (collada) return colladaTile(bytes, url, init, transform, yUp);
+      if (isCollada) return colladaTile(bytes, url, init, transform, yUp);
 
       return zip
         ? decodeSog(bytes, transform, yUp, undefined, undefined, false)

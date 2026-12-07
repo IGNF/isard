@@ -192,6 +192,12 @@ pub fn decode(bytes: &[u8], root: &DMat4, draco: &[draco::Geometry], spz: &[Infl
     Gltf::new(&json, bin, draco, spz).mesh(root)
 }
 
+/// glTF's y-up turned to the map's z-up (+90° about x), the root matrix of a model read at rest
+#[must_use]
+pub fn y_up_to_z_up() -> DMat4 {
+    DMat4::from_rotation_x(std::f64::consts::FRAC_PI_2)
+}
+
 /// The corners of the bounds of positions, None if there is none (or one is not finite)
 #[must_use]
 pub fn bounds(positions: &[DVec3]) -> Option<[DVec3; 2]> {
