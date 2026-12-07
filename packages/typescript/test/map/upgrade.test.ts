@@ -332,14 +332,14 @@ describe('models', () => {
     expect(created(engine)).toEqual(['addLines', 'addModels']);
     expect([below.id, models.id].every((id) => id >= 0)).toBe(true);
 
-    const [url, numbers, ground] = engine.last('addModels') ?? [];
-
-    expect(url).toBe('turbine.glb');
-    expect([...(numbers as Float64Array)]).toEqual([3, 44, 0, 0, 0, 0, 1, 3.1, 44.1, 20, 0, 0, 0, 2]);
-    expect(ground).toBe(false);
-    // Changed: sent at once, the altitude reference kept
+    expect(engine.last('addModels')).toEqual(['turbine.glb', 'sea']);
+    expect(engine.last('setModelInstances')).toEqual([
+      models.id,
+      Float64Array.of(3, 44, 0, 0, 0, 0, 1, 3.1, 44.1, 20, 0, 0, 0, 2),
+    ]);
+    // Changed: sent at once
     models.setInstances([{ lonLat: [1, 2], pitch: 5, roll: 6 }]);
-    expect(engine.last('setModelInstances')?.slice(1)).toEqual([Float64Array.of(1, 2, 0, 0, 5, 6, 1), false]);
+    expect(engine.last('setModelInstances')).toEqual([models.id, Float64Array.of(1, 2, 0, 0, 5, 6, 1)]);
     expect(reported).toEqual([]);
   });
 
@@ -361,10 +361,25 @@ describe('models', () => {
       expect(revoked).toEqual([]);
       models.remove();
       expect(revoked).toEqual([String(url)]);
+      // Refused before anything is made or kept
+      const made = created(engineOf(map)).length;
+
       expect(() => map.addModels({ instances: [] })).toThrow('a model needs a url or data');
+      expect(created(engineOf(map)).length).toBe(made);
     } finally {
       URL.revokeObjectURL = revoke;
     }
+  });
+
+  test("a clip on the frames' time plays on in a new engine, from when it started", async () => {
+    const map = await create();
+
+    map.addModels({ url: 'a.glb', instances: [{ lonLat: [0, 0] }], animation: { clip: 'Walk' } });
+    const [, , , , since] = engineOf(map).last('setModelAnimation') ?? [];
+
+    await loseDevice(map);
+    await restoreDevice();
+    expect(engineOf(map).last('setModelAnimation')?.[4]).toBe(since);
   });
 
   test('a model and a device loss: created again in the new engine', async () => {

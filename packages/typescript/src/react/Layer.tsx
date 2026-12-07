@@ -21,7 +21,7 @@ import {
 import type { RasterLayer } from '../cartography/raster.ts';
 import type { SymbolLayer } from '../cartography/symbols.ts';
 import type { ExtrusionLayer } from '../city/extrusions.ts';
-import type { ModelLayer } from '../city/models.ts';
+import type { ModelLayer } from '../city/models.api.ts';
 import type { Tiles3dLayer } from '../city/tiles3d.ts';
 import type { VolumeLayer } from '../city/volumes.ts';
 import type { FeatureLayerHandles } from '../data/features.api.ts';

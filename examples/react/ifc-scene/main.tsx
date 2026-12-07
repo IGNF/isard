@@ -64,7 +64,7 @@ const Scene = ({
     highlighted.current?.setHighlight(undefined);
     highlighted.current = layer;
     if (hit && layer && file) {
-      layer.setHighlight(hit.index);
+      layer.setHighlight({ feature: hit.index });
       file.model
         .properties(hit.index)
         .then((properties) => onPick({ file, index: hit.index, properties }))

@@ -274,6 +274,13 @@ or levels a worker transcoded: one path to `Gpu::compressed` on the web and nati
 `TileContent` until slice 20), the models layer in its slot (step 4). The bitmaps the browser decodes stay copied by
 the wgpu backend (`copy_external_image_to_texture` has no port in `isard-rhi` yet).
 
+Done for the models layer's drawing (6 December 2026, step 4 of slice 19, first part): a model layer is the domain's
+`isard_layers::city::models::ModelLayer` (the instances, their paths at the map's time, the glow, the highlight, the clip
+played; the instances' floats and those a view shows, culled by `View::frustum`) beside the graphic engine's
+`renderer::models::DrawnModel` (the uploaded mesh, the instances' buffer, the palette posed, the uniforms, the draw list),
+held together by the legacy engine (`isard_engine::models`) with the relief under the instances and the drape until
+slices 8 and 15; checked against `tests/fixtures/model-instances.json`, recorded on the former TypeScript and Rust.
+
 Step 7.4: a vector tile layer's tasks are the domain's (`isard_layers::vector_tiles::layer::VectorTileTasks`: the
 `Tasks` host, the style's version broadcast, the tiles asked under each version, those to restyle, the dispatch of a
 frame's work given each node's key and whether its source tile is held). The legacy engine keeps the per-layer maps

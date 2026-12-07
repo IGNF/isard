@@ -107,7 +107,7 @@ map.on('click', async ({ point }) => {
   highlighted.layer?.setHighlight(undefined);
   highlighted.layer = layer;
   if (!hit || !layer || !file) return;
-  layer.setHighlight(hit.index);
+  layer.setHighlight({ feature: hit.index });
 
   const e = file.model.elements[hit.index];
   const properties = await file.model.properties(hit.index);

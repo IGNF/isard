@@ -4,7 +4,7 @@
  * its camera, each pixel where the camera saw it. Seen from where it was taken, it lies over the buildings it shows.
  */
 
-import type { ModelLayer, ModelOptions } from '../city/models.ts';
+import type { ModelLayer, ModelOptions } from '../city/models.api.ts';
 import type { LonLat, Placement } from '../types.ts';
 import { fetchOk } from '../util/fetch.ts';
 import { RAD } from '../util/geo.ts';

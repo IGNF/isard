@@ -1,5 +1,5 @@
 {
-  "$comment": "A small API for the generator's tests: one feature layer (its class taking the map first) with a shared style, one layer made by another object (a setting, properties by key, its companions), one setting with a getter, one without, two map methods of the map module's object (one taken again as an option), one event",
+  "$comment": "A small API for the generator's tests: one feature layer (its class taking the map first) with a shared style, one layer made by another object (a setting, properties by key, its companions), one setting with a getter, one without, two map methods of the map module's object (one taken again as an option), one event, one layer the map adds that is not a feature layer (a setting, a query, its creation's option)",
   "schema": 1,
   "items": [
     {
@@ -357,9 +357,50 @@
         { "doc": "The layers", "name": "Layers" },
         { "doc": "The highest zoom", "name": "MaxZoom" }
       ]
+    },
+    {
+      "kind": "class",
+      "name": "PinLayer",
+      "doc": "Pins at places, a layer the map adds",
+      "api": {
+        "class": true,
+        "map_layer": true,
+        "method": "addPins",
+        "options": "PinOptions",
+        "deps": "owner: GeoMap",
+        "engine_add": "addPins",
+        "file": "city/pins.api.ts",
+        "converters": "./pin-numbers.ts"
+      },
+      "methods": [
+        {
+          "name": "set_size",
+          "doc": "Its pins' size, in pixels",
+          "api": { "setting": "size", "convert": "sendSize" },
+          "params": [{ "name": "size", "type": "f64", "api": {} }]
+        },
+        {
+          "name": "get_pin",
+          "doc": "Where pin `index` stands; undefined for none",
+          "api": { "query": "pinAt", "convert": "pinOf", "returns": "number | undefined" },
+          "params": [{ "name": "index", "type": "u32", "api": {} }]
+        }
+      ],
+      "deps": [{ "name": "owner", "type": "GeoMap" }]
+    },
+    {
+      "kind": "struct",
+      "name": "PinOptions",
+      "doc": "What `addPins` takes",
+      "api": { "options": true },
+      "fields": [
+        { "name": "url", "type": "Option<String>", "doc": "Its icon", "api": { "option": true } },
+        { "name": "size", "type": "f64", "doc": "Pixels (`setSize`)", "api": { "required": true } }
+      ]
     }
   ],
   "calls": {
+    "addPins": { "doc": "", "params": [{ "name": "url", "type": "Option<String>" }] },
     "addDots": {
       "doc": "",
       "params": [

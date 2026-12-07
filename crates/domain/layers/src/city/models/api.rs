@@ -1,0 +1,157 @@
+//! The model layer of the public API (`map.addModels`), declared once for every binding: its options, its settings and
+//! the engine's calls behind them. Never compiled: wasm-facade reads it (`wasm-facade.toml`), isard's TypeScript target
+//! writes the class from it (`city/models.api.ts`); the numbers the engine takes are made by `city/model-numbers.ts`
+//! (`converters`).
+
+/// A glTF model drawn at positions, in one instanced draw; `pickFeature` gives the instance's index
+#[api(
+    class,
+    map_layer,
+    method = "addModels",
+    options = "ModelOptions",
+    deps = "map: GeoMap",
+    engine_add = "addModels",
+    creation = "modelFile",
+    file = "city/models.api.ts",
+    converters = "./model-numbers.ts"
+)]
+impl ModelLayer {
+    /// Where and how each instance stands; set again: moved, added, removed, the file staying on the GPU
+    #[api(setting = "instances", convert = "sendInstances")]
+    fn set_instances(#[api(ts = "readonly ModelInstance[] | Float64Array")] instances: Page) {}
+
+    /// Its glow at night: the part of the model from `from` metres above its foot (a street lamp's head) lit in a CSS
+    /// color; undefined: none
+    #[api(setting = "glow", convert = "sendGlow")]
+    fn set_glow(#[api(ts = "ModelGlow | undefined")] glow: Option<ModelGlow>) {}
+
+    /// The feature of the model highlighted (an IFC model's element, `hit.index` of a pick), amber by default;
+    /// undefined: none
+    #[api(setting = "highlight", convert = "sendHighlight")]
+    fn set_highlight(#[api(ts = "ModelHighlight | undefined")] highlight: Option<ModelHighlight>) {}
+
+    /// A raster layer draped on its faces looking up by default (see `Drape`); undefined: none
+    #[api(setting = "drape", convert = "sendDrape", relink)]
+    fn set_drape(#[api(ts = "Drape | undefined")] drape: Option<Drape>) {}
+
+    /// The clip of the model's animations played (`ModelAnimation`), from its start when set; undefined: the model at
+    /// rest
+    #[api(setting = "animation", convert = "sendAnimation")]
+    fn set_animation(#[api(ts = "ModelAnimation | undefined")] animation: Option<ModelAnimation>) {}
+
+    /// Where instance `index` stands now (on its path at the map's time): its longitude and latitude, its altitude and
+    /// heading; undefined for none (a camera following a vehicle: `map.follow`)
+    #[api(
+        query = "modelInstance",
+        convert = "positionOf",
+        returns = "ModelPosition | undefined"
+    )]
+    fn get_instance_position(index: u32) {}
+}
+
+/// What `map.addModels` takes: the model's file, its instances, how they are drawn
+#[api(options)]
+pub struct ModelOptions {
+    /// URL of a glTF binary (`.glb`): meshes, textures, Draco, meshopt, KTX2, as in 3D Tiles; or its bytes (`data`)
+    #[api(option)]
+    pub url: Option<String>,
+    /// The bytes of a glTF binary, in place of a URL
+    #[api(ts = "ArrayBuffer | ArrayBufferView<ArrayBuffer>", option)]
+    pub data: Option<Page>,
+    /// What the altitudes are above: `'ground'` (the relief, the default) or `'sea'` (the ellipsoid)
+    #[api(ts = "'ground' | 'sea'", option)]
+    pub altitude_reference: Option<String>,
+    /// Where and how each instance stands (`setInstances`): or their numbers packed, seven each (longitude, latitude,
+    /// altitude, heading, pitch, roll, scale), as the layers placing thousands of trees send them
+    #[api(ts = "readonly ModelInstance[] | Float64Array", required)]
+    pub instances: Page,
+    /// Its glow at night (`setGlow`)
+    #[api(ts = "ModelGlow | undefined")]
+    pub glow: Option<ModelGlow>,
+    /// A feature highlighted (`setHighlight`)
+    #[api(ts = "ModelHighlight | undefined")]
+    pub highlight: Option<ModelHighlight>,
+    /// A raster layer draped on the faces looking up (`setDrape`): an ortho on the roofs of a city's models
+    #[api(ts = "Drape | undefined")]
+    pub drape: Option<Drape>,
+    /// A clip of its animations played (`setAnimation`); none: the model at rest
+    #[api(ts = "ModelAnimation | undefined")]
+    pub animation: Option<ModelAnimation>,
+}
+
+/// Where and how a model stands
+#[api(interface)]
+pub struct ModelInstance {
+    /// Where it stands; along its `path` instead when it has one
+    #[api(ts = "LonLat")]
+    pub lon_lat: Option<[f64; 2]>,
+    /// Moves along it at the map's time, its heading the path's bearing (plus its own `heading`: a model whose front is
+    /// not glTF's +Z), turning smoothly at its points
+    pub path: Option<ModelPath>,
+    /// Metres above the ground (or above the ellipsoid, `altitudeReference: 'sea'`); 0 by default
+    pub altitude: Option<f64>,
+    /// Degrees clockwise from the north of the model's front (glTF +Z); 0 by default
+    pub heading: Option<f64>,
+    /// Degrees, nose up
+    pub pitch: Option<f64>,
+    /// Degrees, right side down
+    pub roll: Option<f64>,
+    /// 1 by default: the model's metres
+    pub scale: Option<f64>,
+}
+
+/// A path a model moves along, at the map's time (`GeoMap.setTime`, `play`): its points and the times it passes them,
+/// in increasing order; before its first time it waits at its first point, after its last it stays at its last
+#[api(interface)]
+pub struct ModelPath {
+    /// Longitude, latitude and an altitude (metres, as the instance's `altitude`; 0 without)
+    #[api(ts = "readonly (readonly number[])[]")]
+    pub points: Page,
+    /// The times it passes them
+    #[api(ts = "readonly (Date | number)[]")]
+    pub times: Page,
+}
+
+/// A clip of the model's animations played (glTF `animations`): its nodes moved, its skins bending its meshes, its
+/// morph targets blended at their weights; every instance at the same point of the clip
+#[api(interface)]
+pub struct ModelAnimation {
+    /// The clip, by its name in the file (default its first)
+    pub clip: Option<String>,
+    /// Seconds of the clip a second (default 1; 0 holds it)
+    pub speed: Option<f64>,
+    /// At the map's time (`GeoMap.setTime`, `play`: played and stopped with its clock, `speed` seconds of the clip a
+    /// second of the map, the clip where the map's time puts it, whenever the layer was made) rather than the frames',
+    /// played from the moment it was set (default false)
+    pub clock: Option<bool>,
+}
+
+/// A model's glow at night: the part of it from `from` metres above its foot, lit in `color`
+#[api(interface)]
+pub struct ModelGlow {
+    /// Metres above the model's foot (a street lamp's head)
+    pub from: f64,
+    /// A CSS color
+    pub color: Color,
+}
+
+/// A feature of a model highlighted
+#[api(interface)]
+pub struct ModelHighlight {
+    /// The feature's number in the model (`hit.index` of a pick)
+    pub feature: f64,
+    /// A CSS color (default amber, `#ffb000`)
+    pub color: Option<Color>,
+}
+
+/// Where an instance of a model stands (`ModelLayer.getInstancePosition`)
+#[api(interface)]
+pub struct ModelPosition {
+    /// Longitude and latitude
+    #[api(ts = "LonLat")]
+    pub lon_lat: [f64; 2],
+    /// Metres above the ellipsoid, or above the relief (the layer's `altitudeReference`)
+    pub altitude: f64,
+    /// Degrees clockwise from north
+    pub heading: f64,
+}

@@ -11,6 +11,12 @@
  *   `keyed = "<group>"` taking `(key, name, value)`: each key's values kept by group, its getter, the engine call
  *   sending the value as JSON text), the method of its companions each change calls (`companion`), and its companions:
  *   the host `companions` names, written by hand in TypeScript
+ * - map layer: a class with `map_layer` (the models), a layer the map adds (`method`) that is not a feature layer: its
+ *   file (`file`), what its constructor takes first (`deps`), its options, the engine call adding it from its options
+ *   marked `option` (`engine_add`) or from what the converter `creation` makes of them once (a model's `blob:` URL,
+ *   let go by its `release` once the layer is removed), its settings (as a layer's: `relink` sends one again once the
+ *   layers of a new engine are all there), its queries (a method `query = "<engine call>"` whose answer the function
+ *   `convert` reads) and the module of its converters
  * - setting: a field of a struct with `settings` (the camera's limits, the background): a setter, a getter where the
  *   map keeps the value as given, the engine's call, the option the bindings take again
  * - map method: a method of a class with `map_methods` (the camera's, the time's): one engine call (`engine`), or one
@@ -98,6 +104,36 @@ export interface LayerKeyed {
   companion: string | undefined;
 }
 
+/** A question to the engine about a layer (`query`): its answer read by a converter */
+export interface LayerQuery {
+  doc: string;
+  name: string;
+  params: { name: string; type: string }[];
+  engine: string;
+  convert: string;
+  returns: string;
+}
+
+/** A layer the map adds that is not a feature layer (the models): its class written whole from its declaration */
+export interface MapLayer {
+  name: string;
+  doc: string;
+  /** Its file under the SDK's sources, and its converters' module, relative to it */
+  file: string;
+  converters: string;
+  deps: Dependency[];
+  options: Declared;
+  /** The map's method adding it, the engine call doing so from the values of its creation, in its order */
+  method: string;
+  add: Call & { name: string };
+  /** The values of its creation (camel case): its options marked `option`, or the fields of what `creation` makes */
+  creation: string[];
+  /** The converter making the values of its creation once from its options, with their `release`, if any */
+  prepare: string | undefined;
+  settings: (LayerSetting & { relink: boolean })[];
+  queries: LayerQuery[];
+}
+
 export interface LayerClass {
   name: string;
   doc: string;
@@ -168,6 +204,7 @@ export interface Model {
   api: Api;
   featureLayers: FeatureLayer[];
   layers: LayerClass[];
+  mapLayers: MapLayer[];
   settings: Setting[];
   mapMethods: MapMethod[];
   interfaces: Interface[];
@@ -187,7 +224,7 @@ const call = (api: Api, owner: Declared, key: string): Call & { name: string } =
 
 const featureLayers = (api: Api): FeatureLayer[] =>
   api.items
-    .filter((item) => item.kind === 'class' && item.api.method)
+    .filter((item) => item.kind === 'class' && item.api.method && !item.api.map_layer)
     .map((declared) => {
       const method = String(declared.api.method);
       const options = structOf(api, String(declared.api.options));
@@ -265,6 +302,56 @@ const layers = (api: Api): LayerClass[] =>
         settings: (declared.methods ?? []).filter((m) => m.api.setting).map((m) => layerSetting(api, declared.name, m)),
         keyed: (declared.methods ?? []).filter((m) => m.api.keyed).map((m) => layerKeyed(declared.name, m)),
         companions,
+      };
+    });
+
+const layerQuery = (api: Api, layer: string, method: Signature): LayerQuery => {
+  const convert = text(method.api.convert);
+  const returns = text(method.api.returns);
+
+  if (!convert || !returns)
+    throw new Error(`api: ${layer}.${method.name} (query) needs its convert and what it returns`);
+
+  return {
+    doc: method.doc,
+    name: camel(method.name),
+    params: (method.params ?? []).map((p) => ({ name: camel(p.name), type: text(p.api?.ts) ?? tsType(api, p.type) })),
+    engine: String(method.api.query),
+    convert,
+    returns,
+  };
+};
+
+const mapLayers = (api: Api): MapLayer[] =>
+  api.items
+    .filter((item) => item.kind === 'class' && item.api.map_layer)
+    .map((declared) => {
+      const options = structOf(api, String(declared.api.options));
+      const add = call(api, declared, 'engine_add');
+      const prepare = text(declared.api.creation);
+      const creation = add.params.map((p) => {
+        if (!prepare && !options.fields?.some((f) => f.name === p.name && f.api.option))
+          throw new Error(`api: ${declared.name}'s ${add.name} takes ${p.name}, not an option of its creation`);
+
+        return camel(p.name);
+      });
+      const methods = declared.methods ?? [];
+
+      return {
+        name: declared.name,
+        doc: declared.doc,
+        file: String(declared.api.file),
+        converters: String(declared.api.converters),
+        deps: declared.deps ?? [],
+        options,
+        method: String(declared.api.method),
+        add,
+        creation,
+        prepare,
+        settings: methods
+          .filter((m) => m.api.setting)
+          .map((m) => ({ ...layerSetting(api, declared.name, m), relink: m.api.relink === true })),
+        queries: methods.filter((m) => m.api.query).map((m) => layerQuery(api, declared.name, m)),
       };
     });
 
@@ -357,6 +444,7 @@ export const modelOf = (api: Api): Model => {
     api,
     featureLayers: featureLayers(api),
     layers: layers(api),
+    mapLayers: mapLayers(api),
     settings: settings(api),
     mapMethods: mapMethods(api),
     interfaces: interfaces(api),

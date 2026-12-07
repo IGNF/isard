@@ -113,6 +113,30 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   held in Rust: ported to `isard-map` and read from the page's objects through js-sys (~30 crossings a layer), it made
   `setSpec` three times slower (reordering 100 described layers 0.2 ms → 0.6 ms).
 
+- A model layer's instances, their paths and which of them a view shows are `isard-layers`' (`city::models`), its
+  model on the GPU and its draws the graphic engine's (`renderer::models`), held together by the legacy engine
+  (`isard_engine::models`) with the drape until its slice; `legacy/crates/core/src/city/` and the scene's
+  `city/models.rs` are gone. The instances in view are culled with the camera's `View::frustum`. Checked against
+  `tests/fixtures/model-instances.json`, recorded on the former code, read by the TypeScript and Rust tests.
+
+- A model layer's animation is stepped by the engine (`isard_layers::city::models::ModelLayer::advance`, from the
+  frame's time, or the map's for `clock: true`) rather than by a loop of the page's animation frames; the layer asks
+  for another frame while its clip plays. A clip carries on from where it was when the same animation object is given
+  again (a new object starts it over), and after a GPU loss.
+
+- `ModelLayer` and `map.addModels` are declared in Rust (`isard_layers::city::models::api`) and generated
+  (`city/models.api.ts`; the numbers the engine takes in `city/model-numbers.ts`); `city/models.ts` is gone. The
+  setters take one value each and have their getters: `setGlow({ from, color })`, `setHighlight({ feature, color })`
+  (was `setGlow(from, color)`, `setHighlight(feature, color)`), `getInstances`, `getGlow`, `getHighlight`, `getDrape`,
+  `getAnimation`; `position(index)` is `getInstancePosition(index)`; `setInstances` no longer takes the altitudes'
+  reference (the layer's, given at its creation) and takes packed numbers too (seven an instance); `glow` and
+  `highlight` are options of `addModels`. The public types are looser: `instances` may be numbers packed in a
+  `Float64Array`, and `ModelPath.points` arrays of numbers. A model's bytes become a `blob:` URL once, on the page,
+  revoked once the layer is removed; the engine takes a URL (`addModels(url, altitudeReference)`). The map's time goes
+  to the engine in one call for every model layer (`setMapTime`, which replaces each layer's `setModelTime`), so a map
+  of model layers without paths makes one call a change of the time. A clip on the frames' time plays on where it was
+  in a new engine (after a GPU loss).
+
 - A decoded mesh's uploads are the graphic engine's (`isard_graphic_engine::renderer::meshes` and `images`), one
   implementation for the models and the 3D Tiles, natively and on the web: `UploadedMesh` (a model's primitives in
   f32 with their skins and morph targets, a 3D tile's quantized in its box, 16-bit indices where they fit, its points)

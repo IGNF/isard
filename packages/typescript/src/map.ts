@@ -40,7 +40,7 @@ import { SymbolLayer, type SymbolOptions, symbolStyle } from './cartography/symb
 import { tileTriples } from './cartography/vectortiles/tiles.ts';
 import { VectorTiles, type VectorTilesOptions } from './cartography/vectortiles.ts';
 import { ExtrusionLayer, type ExtrusionOptions, extrusionStyle } from './city/extrusions.ts';
-import { ModelLayer, type ModelOptions } from './city/models.ts';
+import type { ModelLayer } from './city/models.api.ts';
 import { Tiles3dLayer } from './city/tiles3d.ts';
 import { addTrees, type TreeOptions } from './city/trees.ts';
 import { VolumeLayer, type VolumeOptions, volumeStyle } from './city/volumes.ts';
@@ -343,6 +343,8 @@ export class GeoMap extends GeoMapApi {
       (now) => this.frames.flush(now),
       (now) => this.frames.due(now),
     );
+    // The model layers placed at the map's time, all in one call, before the listeners (`follow`) read them
+    this.clock.watch((time) => this.#engine.setMapTime(time));
     this.clock.watch(() => this.timeChanged());
 
     const start = this.earth ? EARTH_START : BODY_START;
@@ -583,6 +585,7 @@ export class GeoMap extends GeoMapApi {
     if (this.gpuTiming) engine.setGpuTiming(true);
     this.setCamera(camera);
     this.atlases.attach(this.#engine);
+    engine.setMapTime(this.clock.time);
     this.reattach();
     this.applySwipe();
     // A street-level eye stays one in the new engine
@@ -798,7 +801,7 @@ export class GeoMap extends GeoMapApi {
 
     const { zoom, pitch, turn = true } = options;
     const place = (first: boolean) => {
-      const at = layer.position(index);
+      const at = layer.getInstancePosition(index);
 
       if (!at) return;
       this.setCamera({
@@ -1694,11 +1697,6 @@ export class GeoMap extends GeoMapApi {
    * the globe and the relief (see `FlowOptions`) */
   addFlow(options: FlowOptions): FlowLayer {
     return this.place(new FlowLayer(this, options), options.before);
-  }
-
-  /** A glTF model drawn at positions (see `ModelOptions`), with depth */
-  addModels(options: ModelOptions): ModelLayer {
-    return this.place(new ModelLayer(this, options), options.before);
   }
 
   /** Trees at the points of a source that has them (a city's street trees), broadleaved or conifers by their data,

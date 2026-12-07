@@ -118,8 +118,8 @@ export {
   WEB_IFC,
 } from './city/ifc.ts';
 export { coniferModel, type TreeColors, treeModel } from './city/meshes/trees.ts';
-export type { ModelAnimation, ModelInstance, ModelOptions, ModelPath } from './city/models.ts';
-export { ModelLayer } from './city/models.ts';
+export type { ModelOptions } from './city/models.api.ts';
+export { ModelLayer } from './city/models.api.ts';
 export type { RoofMode } from './city/roofs.ts';
 export { Tiles3dLayer } from './city/tiles3d.ts';
 export { type TreeKind, type TreeOptions, treeKind } from './city/trees.ts';
@@ -301,7 +301,15 @@ export type {
   Style,
   StyleLayer,
 } from './style/vectorstyle.ts';
-export type { MapDescription } from './types.api.ts';
+export type {
+  MapDescription,
+  ModelAnimation,
+  ModelGlow,
+  ModelHighlight,
+  ModelInstance,
+  ModelPath,
+  ModelPosition,
+} from './types.api.ts';
 export type {
   AnimationOptions,
   AtmosphereOptions,

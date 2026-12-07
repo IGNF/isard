@@ -385,8 +385,11 @@ const MODEL_VERTEX: [Attribute; 2] = [
     },
 ];
 
-/// A model's instance (`isard_core::city::models::INSTANCE_FLOATS`): its offset and altitude, the columns of its model
-/// matrix, its offset's low part, its latitude's and longitude's cosine and sine
+/// Bytes of a model's instance (`MODEL_INSTANCE`; `models::INSTANCE_FLOATS` floats, written by `models::pack_instance`)
+pub const MODEL_INSTANCE_BYTES: u32 = 84;
+
+/// A model's instance: its offset and altitude, the columns of its model matrix, its offset's low part, its latitude's
+/// and longitude's cosine and sine
 const MODEL_INSTANCE: [Attribute; 7] = [
     Attribute {
         location: 3,
@@ -434,7 +437,7 @@ const MODEL_PLAIN: [VertexBuffer; 2] = [
         rate: Rate::Vertex,
     },
     VertexBuffer {
-        stride: 84,
+        stride: MODEL_INSTANCE_BYTES,
         attributes: &MODEL_INSTANCE,
         rate: Rate::Instance,
     },

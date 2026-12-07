@@ -8,7 +8,7 @@ import { RasterLayer } from '../cartography/raster.ts';
 import { SymbolLayer } from '../cartography/symbols.ts';
 import { VectorLayer } from '../cartography/vectors.api.ts';
 import { ExtrusionLayer } from '../city/extrusions.ts';
-import { ModelLayer } from '../city/models.ts';
+import { ModelLayer } from '../city/models.api.ts';
 import { Tiles3dLayer } from '../city/tiles3d.ts';
 import { VolumeLayer } from '../city/volumes.ts';
 import { CircleLayer, FillLayer, LineLayer } from '../data/features.api.ts';

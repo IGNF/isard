@@ -1,12 +1,18 @@
-//! The instances of a model layer (a glTF model drawn at many positions): where and how each stands, as the page gives
-//! them, and as the engines' vertex shaders read them (their offsets from the layer's origin, their model matrices)
+//! A model layer: a glTF model drawn at many positions. Where and how each instance stands, as the page gives them
+//! (standing, or moving along a path at the map's time, `paths`), the clip of its animations played, its glow at night
+//! and the feature highlighted (`ModelLayer`); the instances as the vertex shader reads them (their offsets from the
+//! layer's origin, their model matrices: `instance_data`), and those a view can show (`visible`). Its mesh and the GPU
+//! buffers it is drawn from are the graphic engine's (`isard_graphic_engine::renderer::models`), held beside it.
 
+#[cfg(isard_api)]
+pub mod api;
 pub mod paths;
 
-use crate::view::anchor::split;
 use glam::{DMat4, DVec2, DVec3};
 use isard_geodesy::crs::mercator;
+use isard_graphic_engine::renderer::models::{INSTANCE_FLOATS, InstancePlace, pack_instance};
 use isard_map::camera::View;
+use paths::Path;
 use std::f64::consts::PI;
 
 /// Numbers per instance handed over by the page: longitude, latitude, altitude, heading, pitch, roll, scale
@@ -102,11 +108,6 @@ pub fn footprint(instances: &[Instance], reach: f64, circumference: f64) -> (DVe
     }
 }
 
-/// Floats per instance in the GPU's buffer: its Mercator offset from the layer's origin, its altitude (metres, the relief
-/// under it included), its model matrix (`Instance::matrix`: three columns, then the translation), the offset's low part
-/// (`overlay::split`), the cosine and sine of its latitude and longitude
-pub const INSTANCE_FLOATS: usize = 21;
-
 /// The middle of the instances (Mercator; the center of the world without any): the layer's origin, their offsets
 /// small from it in f32
 #[must_use]
@@ -127,9 +128,9 @@ pub fn origin_of(instances: &[Instance]) -> DVec2 {
     }
 }
 
-/// The instances as the vertex shader reads them (`INSTANCE_FLOATS` each), from `origin`; `anchor` the mesh's, `ground`
-/// the altitude of the relief under instance `i` (metres, as drawn). One left out (not a number) all zeros: it keeps its
-/// index, which the picking gives back
+/// The instances as the vertex shader reads them (`INSTANCE_FLOATS` floats each, packed by the graphic engine), from
+/// `origin`; `anchor` the mesh's, `ground` the altitude of the relief under instance `i` (metres, as drawn). One left
+/// out (not a number) all zeros: it keeps its index, which the picking gives back
 #[must_use]
 pub fn instance_data(
     instances: &[Instance],
@@ -140,23 +141,15 @@ pub fn instance_data(
     let mut out = Vec::with_capacity(instances.len() * INSTANCE_FLOATS);
 
     for (i, instance) in instances.iter().enumerate() {
-        if !instance.valid() {
-            out.extend([0.0; INSTANCE_FLOATS]);
-            continue;
-        }
+        let place = instance.valid().then(|| InstancePlace {
+            offset: mercator(instance.lon, instance.lat) - origin,
+            altitude: instance.altitude + ground(i).unwrap_or(0.0),
+            matrix: instance.matrix(anchor),
+            lat: instance.lat.to_radians(),
+            lon: instance.lon.to_radians(),
+        });
 
-        let offset = mercator(instance.lon, instance.lat) - origin;
-        let ((x, x_lo), (y, y_lo)) = (split(offset.x), split(offset.y));
-        let model = instance.matrix(anchor);
-        let (sin_lat, cos_lat) = instance.lat.to_radians().sin_cos();
-        let (sin_lon, cos_lon) = instance.lon.to_radians().sin_cos();
-
-        out.extend([x, y, (instance.altitude + ground(i).unwrap_or(0.0)) as f32]);
-        for column in [model.x_axis, model.y_axis, model.z_axis, model.w_axis] {
-            out.extend([column.x as f32, column.y as f32, column.z as f32]);
-        }
-        out.extend([x_lo, y_lo]);
-        out.extend([cos_lat, sin_lat, cos_lon, sin_lon].map(|t| t as f32));
+        pack_instance(&mut out, place.as_ref());
     }
 
     out
@@ -202,6 +195,198 @@ pub fn visible(
         })
         .map(|(i, _)| i as u32)
         .collect()
+}
+
+/// The farthest a model's vertices reach from its foot, metres at scale 1 (positions about `anchor`): its instances'
+/// footprint and their spheres in view
+#[must_use]
+pub fn reach(anchor: DVec3, positions: impl Iterator<Item = [f32; 3]>) -> f64 {
+    positions
+        .map(|[x, y, z]| (anchor + DVec3::new(f64::from(x), f64::from(y), f64::from(z))).length())
+        .filter(|d| d.is_finite())
+        .fold(0.0, f64::max)
+}
+
+/// The glow at night: the part of the model it lights, metres from its foot up (a street lamp's head), and its light
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Glow {
+    /// Metres from the model's foot up
+    pub from: f32,
+    /// Linear red, green, blue
+    pub color: [f32; 3],
+}
+
+/// A feature of the model highlighted (an IFC model's element) and its color
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Highlight {
+    /// The feature's number in the model (`hit.index` of a pick)
+    pub feature: f32,
+    /// Linear red, green, blue
+    pub color: [f32; 3],
+}
+
+/// A clip of the model's animations played: its name (empty: the first), its speed, and the time it follows
+#[derive(Clone, Debug, PartialEq)]
+pub struct Animation {
+    /// Its name in the file; empty: the first
+    pub clip: String,
+    /// Seconds of the clip a second (0 holds it)
+    pub speed: f64,
+    /// At the map's time (`ModelLayer::place_at`), played and stopped with its clock, rather than the frames' time
+    pub clock: bool,
+    /// On the frames' time, when it started (ms, the frames' clock): the page keeps it, so that a layer made again (the
+    /// GPU lost and given back) plays on where it was
+    pub since: f64,
+}
+
+/// An instance moving along a path: its index, its path, and its own heading added to the path's bearing (a model
+/// whose front is not glTF's +Z)
+#[derive(Clone, Debug, PartialEq)]
+struct Moving {
+    /// Its index in the instances
+    instance: usize,
+    /// Its points at their times
+    path: Path,
+    /// Degrees
+    heading: f64,
+}
+
+/// A model layer without its mesh: its instances and how they are drawn
+#[derive(Debug, Default)]
+pub struct ModelLayer {
+    instances: Vec<Instance>,
+    /// Altitudes above the relief (else above the ellipsoid)
+    ground: bool,
+    moving: Vec<Moving>,
+    /// Bumped when the instances move or change: their floats written again
+    version: u64,
+    /// None: no glow
+    pub glow: Option<Glow>,
+    /// None: nothing highlighted
+    pub highlight: Option<Highlight>,
+    /// None: the model at rest
+    animation: Option<Animation>,
+    /// The frame's time (ms) a clip on the frames' time was last stepped to (`advance`)
+    now: f64,
+    /// The map's time (ms) last given (`place_at`): where a clip following the clock is
+    time: f64,
+}
+
+impl ModelLayer {
+    /// A layer of `instances`, their altitudes above the relief if `ground`
+    #[must_use]
+    pub fn new(instances: Vec<Instance>, ground: bool) -> Self {
+        Self {
+            instances,
+            ground,
+            ..Self::default()
+        }
+    }
+
+    /// Where the model stands, the instances on paths where the last time placed them
+    #[must_use]
+    pub fn instances(&self) -> &[Instance] {
+        &self.instances
+    }
+
+    /// Whether the altitudes are above the relief
+    #[must_use]
+    pub const fn ground(&self) -> bool {
+        self.ground
+    }
+
+    /// Changes each time the instances move or are replaced
+    #[must_use]
+    pub const fn version(&self) -> u64 {
+        self.version
+    }
+
+    /// The instances placed anew, none on a path
+    pub fn set_instances(&mut self, instances: Vec<Instance>) {
+        self.instances = instances;
+        self.moving.clear();
+        self.version += 1;
+    }
+
+    /// The instances moving along paths, placed at the map's time last given: `indices` the instance of each path, its
+    /// heading its own (`Instance::heading`)
+    pub fn set_paths(&mut self, indices: &[u32], paths: Vec<Path>) {
+        self.moving = indices
+            .iter()
+            .zip(paths)
+            .map(|(&i, path)| Moving {
+                instance: i as usize,
+                path,
+                heading: self.instances.get(i as usize).map_or(0.0, |instance| instance.heading),
+            })
+            .collect();
+        self.place_at(self.time);
+    }
+
+    /// The clip played; none: the model at rest
+    pub fn set_animation(&mut self, animation: Option<Animation>) {
+        self.animation = animation;
+    }
+
+    /// The clip played
+    #[must_use]
+    pub const fn animation(&self) -> Option<&Animation> {
+        self.animation.as_ref()
+    }
+
+    /// A clip on the frames' time stepped to the frame's time `now` (ms); whether it plays on, and so asks for another
+    /// frame
+    pub fn advance(&mut self, now: f64) -> bool {
+        self.now = now;
+
+        self.animation.as_ref().is_some_and(|a| !a.clock && a.speed != 0.0)
+    }
+
+    /// The clip to pose the model at and how far into it (seconds): the map's time for a clip following the clock,
+    /// else the frames' since it started; none at rest
+    #[must_use]
+    pub fn pose(&self) -> Option<(&str, f64)> {
+        self.animation.as_ref().map(|a| {
+            let ms = if a.clock {
+                self.time
+            } else {
+                (self.now - a.since).max(0.0)
+            };
+
+            (a.clip.as_str(), ms / 1000.0 * a.speed)
+        })
+    }
+
+    /// The instances on paths placed where they stand at the map's time `time` (ms), a clip following the clock
+    /// moved there; whether something moved
+    pub fn place_at(&mut self, time: f64) -> bool {
+        // The same time given again (each frame of a paused clock) moves nothing
+        let clocked = self.animation.as_ref().is_some_and(|a| a.clock) && time.to_bits() != self.time.to_bits();
+        let mut moved = clocked;
+
+        self.time = time;
+
+        for moving in &self.moving {
+            let (Some(place), Some(instance)) = (moving.path.at(time), self.instances.get_mut(moving.instance)) else {
+                continue;
+            };
+            let next = Instance {
+                lon: place.lon,
+                lat: place.lat,
+                altitude: place.altitude,
+                heading: place.heading + moving.heading,
+                ..*instance
+            };
+
+            moved |= next != *instance;
+            *instance = next;
+        }
+        if moved {
+            self.version += 1;
+        }
+
+        moved
+    }
 }
 
 #[cfg(test)]
@@ -395,5 +580,68 @@ mod tests {
         let near = camera_view(2.424_573, 48.845_726, 17.0);
 
         assert_eq!(visible(&[tree], &|_| 0.0, 10.0, (&near, 300.0)), vec![0]);
+    }
+
+    #[test]
+    fn a_clip_on_the_frames_time_runs_from_when_it_started_at_its_speed() {
+        let mut layer = ModelLayer::default();
+
+        layer.set_animation(Some(Animation {
+            clip: "walk".to_owned(),
+            speed: 2.0,
+            clock: false,
+            since: 1000.0,
+        }));
+        assert!(layer.advance(1000.0));
+        assert_eq!(layer.pose(), Some(("walk", 0.0)));
+        assert!(layer.advance(1500.0));
+        assert_eq!(layer.pose(), Some(("walk", 1.0)));
+    }
+
+    #[test]
+    fn a_clip_given_to_a_layer_made_again_plays_on_where_it_was() {
+        let clip = Animation {
+            clip: "walk".to_owned(),
+            speed: 1.0,
+            clock: false,
+            since: 1000.0,
+        };
+        let mut again = ModelLayer::default();
+
+        again.set_animation(Some(clip));
+        again.advance(4000.0);
+        assert_eq!(again.pose(), Some(("walk", 3.0)));
+    }
+
+    #[test]
+    fn a_clip_on_the_clock_follows_the_maps_time_and_asks_no_frame() {
+        let mut layer = ModelLayer::default();
+
+        layer.set_animation(Some(Animation {
+            clip: String::new(),
+            speed: 0.5,
+            clock: true,
+            since: 0.0,
+        }));
+        assert!(layer.place_at(10_000.0));
+        assert!(!layer.place_at(10_000.0));
+        assert!(!layer.advance(20_000.0));
+        assert_eq!(layer.pose(), Some(("", 5.0)));
+    }
+
+    #[test]
+    fn a_held_clip_or_none_asks_no_frame() {
+        let mut layer = ModelLayer::default();
+
+        assert!(!layer.advance(0.0));
+        assert_eq!(layer.pose(), None);
+        layer.set_animation(Some(Animation {
+            clip: String::new(),
+            speed: 0.0,
+            clock: false,
+            since: 0.0,
+        }));
+        assert!(!layer.advance(0.0));
+        assert_eq!(layer.pose(), Some(("", 0.0)));
     }
 }

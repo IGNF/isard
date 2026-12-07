@@ -38,6 +38,8 @@ pub struct Map<L: ?Sized, C> {
     /// When the frame's uploads to the GPU stop (ms, `host::now`'s clock): one budget for every layer of the frame
     /// (`start_uploads`), each still uploading one tile past it so that none stops loading
     pub uploads_until: f64,
+    /// The map's time (ms since 1970, the page's clock) the model layers stand at (`set_map_time`)
+    pub time: f64,
     /// The GPU memory its tiles and pools may hold (bytes, `setMemoryBudget`)
     pub memory_budget: usize,
     /// What its tiles may keep on the CPU as decoded (bytes, `setTilesCacheBudget`)
@@ -71,6 +73,7 @@ impl<L: ?Sized, C> Default for Map<L, C> {
             frame: 0,
             loading: LoadingProfile::IMMEDIATE,
             uploads_until: 0.0,
+            time: 0.0,
             memory_budget: MEMORY_BUDGET,
             cache_budget: CACHE_BUDGET,
             tiles_held: 0,

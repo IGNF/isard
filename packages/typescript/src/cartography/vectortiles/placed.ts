@@ -4,7 +4,7 @@
  * simplified model there when the kind has one), the tiles following the view.
  */
 
-import type { ModelLayer, ModelOptions } from '../../city/models.ts';
+import type { ModelLayer, ModelOptions } from '../../city/models.api.ts';
 import { PLACED_KIND, PLACED_NUMBERS, PLACED_RANK } from '../../city/placed.ts';
 import type { BasemapResponse, BasemapWork, Priority } from '../../decoding/basemap/protocol.ts';
 import type { Layer } from '../../layers/layers.ts';
@@ -145,7 +145,7 @@ export const placed = (context: VectorTilesContext, options: PlacedOptions): [Mo
       out[k]?.push(t[at] ?? 0, t[at + 1] ?? 0, 0, t[at + 3] ?? 0, 0, 0, t[at + 2] ?? 1);
     });
     layers.forEach((layer, k) => {
-      layer.setInstanceNumbers(Float64Array.from(out[k] ?? []));
+      layer.setInstances(Float64Array.from(out[k] ?? []));
     });
   };
   const update = async () => {

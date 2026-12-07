@@ -354,7 +354,7 @@ impl LayerState for isard_scene::cartography::symbols::SymbolLayer {
 }
 
 /// A model layer of the scene's (glTF): its drape, picked, solid
-impl LayerState for isard_scene::city::models::ModelLayer {
+impl LayerState for crate::models::HeldModels {
     fn solid(&self) -> bool {
         true
     }
@@ -466,8 +466,20 @@ drawing_layer!(
     isard_scene::data::lines::LineLayer,
     isard_scene::city::volumes::VolumeLayer,
     isard_scene::weather::flow::FlowLayer,
-    isard_scene::city::models::ModelLayer,
 );
+
+/// A model layer: another frame asked for while its clip plays on the frames' time
+impl SceneLayer for crate::models::HeldModels {
+    fn prepare(&mut self, frame: &isard_scene::Frame<'_>) -> bool {
+        crate::models::HeldModels::prepare(self, frame);
+
+        self.playing()
+    }
+
+    fn list(&self) -> (&DrawList, &dyn Resources) {
+        (crate::models::HeldModels::list(self), self)
+    }
+}
 
 /// A network: its halo as a heat map where the GPU draws into half floats, drawn off the frame first
 impl SceneLayer for isard_scene::networks::network::NetworkLayer {

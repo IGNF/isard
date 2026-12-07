@@ -2,7 +2,7 @@
 //! fetched and decoded here, its images decoded by the browser; the bitmaps and the transcoded textures made images of
 //! the GPU's memory (mipmapped on the GPU), a worker's arrays uploaded (`isard_graphic_engine::renderer::meshes`)
 
-use super::{Arrival, Images, Loading, ModelLayer};
+use super::{Arrival, Images, Loading, ModelFileLayer};
 use crate::engine::Engine;
 use crate::layer::Frame;
 use crate::render::layers::tiles3d::fetch::{
@@ -18,7 +18,7 @@ use tiles3d::decode;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
 
-impl ModelLayer {
+impl ModelFileLayer {
     /// Starts loading the file: in a worker when there is a pool, else here
     pub(super) fn load(&self, engine: &Engine) -> Loading {
         let (inbox, redraw, url) = (self.inbox.clone(), engine.redraw.clone(), self.url.clone());
@@ -101,7 +101,7 @@ impl ModelLayer {
     }
 }
 
-impl Drop for ModelLayer {
+impl Drop for ModelFileLayer {
     /// Stops the download and frees the decoded images still waiting
     fn drop(&mut self) {
         self.abort();
@@ -258,7 +258,7 @@ fn decoded_reach(tile: &JsValue) -> f64 {
         .map(|vertices| {
             let vertices = vertices.to_vec();
 
-            isard_scene::city::models::reach(
+            isard_layers::city::models::reach(
                 anchor,
                 vertices.as_chunks::<5>().0.iter().map(|&[x, y, z, ..]| [x, y, z]),
             )

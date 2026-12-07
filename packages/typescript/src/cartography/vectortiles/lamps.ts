@@ -2,7 +2,7 @@
  * night */
 
 import { LAMP_HEAD, lampModel } from '../../city/meshes/furniture.ts';
-import type { ModelLayer } from '../../city/models.ts';
+import type { ModelLayer } from '../../city/models.api.ts';
 import type { StyleLayer } from '../../style/vectorstyle.ts';
 import type { Placement } from '../../types.ts';
 import { isStreet } from './companions.ts';
@@ -52,7 +52,7 @@ export const lamps = (context: VectorTilesContext, options: LampsOptions = {}): 
     ...(options.before && { before: options.before }),
   });
 
-  layer.setGlow(LAMP_HEAD, light);
+  layer.setGlow(light === undefined ? undefined : { from: LAMP_HEAD, color: light });
 
   return layer;
 };

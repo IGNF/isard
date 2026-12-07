@@ -7,7 +7,7 @@ import type { RasterLayer } from '../cartography/raster.ts';
 import type { SymbolOptions } from '../cartography/symbols.ts';
 import type { VectorTiles } from '../cartography/vectortiles.ts';
 import type { ExtrusionOptions } from '../city/extrusions.ts';
-import type { ModelOptions } from '../city/models.ts';
+import type { ModelOptions } from '../city/models.api.ts';
 import type { TreeOptions } from '../city/trees.ts';
 import type { VolumeOptions } from '../city/volumes.ts';
 import { addFeatureLayer, type FeatureLayerSpec, isFeatureLayerSpec } from '../data/features.api.ts';

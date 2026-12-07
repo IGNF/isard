@@ -7,7 +7,7 @@
 use crate::engine::Engine;
 use crate::render::layers::extrusions::ExtrusionLayer;
 #[cfg(target_arch = "wasm32")]
-use crate::render::layers::models::ModelLayer;
+use crate::render::layers::models::ModelFileLayer;
 #[cfg(target_arch = "wasm32")]
 use crate::render::layers::tiles3d::Tiles3dLayer;
 use crate::render::layers::vectors::VectorLayer;
@@ -35,7 +35,7 @@ impl Engine {
         #[cfg(target_arch = "wasm32")]
         if let Some(layer) = self.layer_mut::<Tiles3dLayer>(id) {
             layer.drape = drape;
-        } else if let Some(layer) = self.layer_mut::<ModelLayer>(id) {
+        } else if let Some(layer) = self.layer_mut::<ModelFileLayer>(id) {
             layer.drape = drape;
         }
     }

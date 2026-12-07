@@ -57,7 +57,7 @@ const Models = ({
     highlighted.current?.setHighlight(undefined);
     highlighted.current = layer;
     if (hit && layer && owner) {
-      layer.setHighlight(hit.index);
+      layer.setHighlight({ feature: hit.index });
       owner.model
         .properties(hit.index)
         .then((properties) => onPick({ placed: owner, index: hit.index, properties }))
