@@ -4,4 +4,4 @@
  * so that no bundle of the page carries the jobs.
  */
 // biome-ignore lint/performance/noBarrelFile: the entry point of a bundle, which is the point of the file
-export { handleMessage } from '../decoding/decoder.ts';
+export { handleMessage, prepare } from '../decoding/decoder.ts';

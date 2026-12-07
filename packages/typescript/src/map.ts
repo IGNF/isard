@@ -59,6 +59,7 @@ import {
   engineUrl,
   gridUrl,
   loadEngine,
+  preparePageDecoder,
   requireWebGpu,
   servicesUrl,
   vectorTilesUrl,
@@ -253,6 +254,7 @@ export class GeoMap extends GeoMapApi {
     // the engine is downloaded
     await requireWebGpu();
 
+    preparePageDecoder(options);
     const bindings = await loadEngine(engineUrl(options));
     const map = new GeoMap(container, options, bindings.Engine);
 

@@ -126,6 +126,20 @@ export const handleMessage = (message: WorkerRequest, reply: Reply): void => {
   }
 };
 
+/** The 3D Tiles and glTF decoder's module, compiled once */
+const tiles3dReady = (): Promise<unknown> => {
+  ready ??= initTiles3d({ module_or_path: request(tiles3dUrl) });
+
+  return ready;
+};
+
+/** Compiles the decoder's module at `url` ahead of the first job: the page decoding (`workers: false`) does it while
+ * the engine loads, so its first model does not wait for it; a failure is said by the first job */
+export const prepare = (url: string | URL): void => {
+  tiles3dUrl ||= String(url);
+  tiles3dReady().catch(() => undefined);
+};
+
 const load = async (
   id: number,
   url: string,
@@ -141,8 +155,7 @@ const load = async (
 
   controllers.set(id, controller);
   try {
-    ready ??= initTiles3d({ module_or_path: request(tiles3dUrl) });
-    await ready;
+    await tiles3dReady();
 
     // A retried tile bypasses the HTTP cache: it may hold the error
     // Fetch priority (tiles in view first): not yet in TypeScript's lib
