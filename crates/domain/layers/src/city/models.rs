@@ -6,6 +6,7 @@
 
 #[cfg(isard_api)]
 pub mod api;
+pub mod file;
 pub mod paths;
 
 use glam::{DMat4, DVec2, DVec3};

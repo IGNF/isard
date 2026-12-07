@@ -45,8 +45,10 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Engine {
             copy.poll(&self.shared.memory);
         }
         self.poll_probe();
-        // The vector tiles the native threads finished (the page hands its workers' over itself)
+        // The vector tiles and model files the native threads finished (the page hands its workers' over itself)
         self.map.take_vector_tile_results(crate::host::now());
+        #[cfg(not(target_arch = "wasm32"))]
+        self.take_model_files();
     }
 
     fn apply_changes(&mut self) {

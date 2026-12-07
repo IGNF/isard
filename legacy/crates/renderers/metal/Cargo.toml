@@ -35,10 +35,12 @@ objc2-metal = { version = "0.3.2", default-features = false, features = ["std", 
 [dev-dependencies]
 # The scenes both renderers' tests draw (`legacy/crates/renderers/scenes`)
 isard-test-scenes = { path = "../scenes" }
-# A vector tile's features' styles packed into their texels, as the engine does (`renderer::feature_texels`), and the
-# KTX2 images the 3D Tiles picture transcodes (`renderer::images::ktx2`)
-isard-graphic-engine = { path = "../../../../crates/technique/graphic-engine", features = ["ktx2"] }
-# A vector tile made ready for the GPU (`vector_tiles::mesh`) and the buildings' roofs, as the workers make them
+# A vector tile's features' styles packed into their texels, as the engine does (`renderer::feature_texels`), the
+# KTX2 images the 3D Tiles picture transcodes (`renderer::images::ktx2`), and the models' file decoded with its
+# animations as the native application's threads decode it
+isard-graphic-engine = { path = "../../../../crates/technique/graphic-engine", features = ["animation", "draco", "ktx2"] }
+# A vector tile made ready for the GPU (`vector_tiles::mesh`) and the buildings' roofs, as the workers make them; the
+# models' file decoded as the native application's threads decode it (`city::models::file`)
 isard-layers = { path = "../../../../crates/domain/layers" }
 isard-data = { path = "../../../../crates/technique/data" }
 glam = { workspace = true }
@@ -47,5 +49,5 @@ isard-weather = { path = "../../weather" }
 # The point cloud's file read and its root decoded as the native layer does (`copc`)
 lidar = { package = "isard-lidar", path = "../../lidar", features = ["laz"] }
 png = "0.18"
-# The models' files decoded (`tests/pictures.rs`'s `models`)
+# The 3D Tiles' content decoded (`tests/pictures.rs`'s `tiles3d`)
 tiles3d = { package = "isard-tiles3d", path = "../../tiles3d", default-features = false, features = ["native"] }

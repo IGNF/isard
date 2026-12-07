@@ -137,8 +137,8 @@ The file's nodes are kept as a tree beside its meshes, each vertex bound to the 
 its node alone); the engine poses them at the clip's time, only when it changes, and the vertex shader moves the
 vertices: an animated model costs a palette of matrices a frame (up to 256 joints and animated nodes, a model past them
 drawn at rest), not its vertices. Translations, rotations and scales are played (step, linear and cubic spline keys),
-and the morph targets' weights. The animations are decoded by the decoding workers: a map without workers
-(`workers: false`) draws its models at rest.
+and the morph targets' weights. The animations are decoded with the model, by the decoding workers or, in a map
+without workers (`workers: false`), by the page itself.
 
 ## Rasters draped on them
 

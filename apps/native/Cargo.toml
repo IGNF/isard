@@ -31,8 +31,9 @@ isard-layers = { path = "../../crates/domain/layers" }
 isard-map = { path = "../../crates/domain/map" }
 # A vector tile's features' styles (`isard_data::style::TileStyles`), as `isard-layers` evaluates them
 isard-data = { path = "../../crates/technique/data" }
-# A vector tile's styles packed into texels natively, as the engine does on the web
-isard-graphic-engine = { path = "../../crates/technique/graphic-engine" }
+# A vector tile's styles packed into texels natively, as the engine does on the web; the models' files decoded on the
+# application's threads with their Draco geometry and their animations (`city::models::file`)
+isard-graphic-engine = { path = "../../crates/technique/graphic-engine", features = ["animation", "draco"] }
 # The GPU: the memory port, and the backends wgpu and Metal
 isard-rhi = { path = "../../crates/systems/rhi", features = ["metal", "wgpu"] }
 isard-wgpu = { path = "../../legacy/crates/renderers/wgpu" }

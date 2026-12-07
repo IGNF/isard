@@ -448,6 +448,7 @@ impl Engine {
     /// Removes a layer and frees its GPU objects (as it drops)
     #[wasm_bindgen(js_name = removeLayer)]
     pub fn remove_layer(&mut self, id: u32) {
+        self.map.model_files.cancel(id);
         self.map.layers.remove(id);
     }
 

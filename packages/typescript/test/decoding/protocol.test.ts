@@ -105,6 +105,8 @@ beforeEach(() => {
 describe('decoding worker', () => {
   test('listens to messages; the 3D Tiles module loads with the first tile', async () => {
     expect(handler).toBeFunction();
+    // A map without workers in another test of this process may have compiled the module already (`prepare`)
+    const compiled = tiles3dWasm.init.mock.calls.length;
 
     send({
       type: 'init',
@@ -115,11 +117,11 @@ describe('decoding worker', () => {
       potree: 'https://example.org/isard_potree_bg.wasm',
       sog: 'https://example.org/isard_sog_bg.wasm',
     });
-    expect(tiles3dWasm.init).not.toHaveBeenCalled();
+    expect(tiles3dWasm.init).toHaveBeenCalledTimes(compiled);
     load(1);
     await answered(1);
     expect(tiles3dWasm.init).toHaveBeenLastCalledWith({ module_or_path: expect.any(Promise) });
-    expect(fetches.map(({ url }) => url)).toContain('https://example.org/isard_tiles3d_bg.wasm');
+    if (compiled === 0) expect(fetches.map(({ url }) => url)).toContain('https://example.org/isard_tiles3d_bg.wasm');
     // The point cloud module waits for the first point cloud, the Draco and KTX2 modules for the first tile needing them
     expect(pointsWasm.init).not.toHaveBeenCalled();
     expect(dracoWasm.init).not.toHaveBeenCalled();

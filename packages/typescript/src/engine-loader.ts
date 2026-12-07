@@ -4,6 +4,7 @@
  */
 
 import { TileLoader } from './decoding/loader.ts';
+import { PageDecoder } from './decoding/page-decoder.ts';
 import { qualitySettings, startLevel } from './map/quality.ts';
 import { defaultWorkerCount } from './map/workerpool.ts';
 import type { GeoMapOptions } from './types.ts';
@@ -79,6 +80,7 @@ export type AssetFile =
   | 'isard_coordinate_grids_bg.wasm'
   | 'isard_services_bg.wasm'
   | 'decoder.worker.js'
+  | 'decoder.page.js'
   | 'basemap.worker.js';
 
 /** The folder the assets are served from for the whole page, as `isard/vite` sets it; undefined: next to the module */
@@ -132,6 +134,8 @@ export const assetUrl = (
       return new URL('./isard_services_bg.wasm', import.meta.url);
     case 'decoder.worker.js':
       return new URL('./decoder.worker.js', import.meta.url);
+    case 'decoder.page.js':
+      return new URL('./decoder.page.js', import.meta.url);
     default:
       return new URL('./basemap.worker.js', import.meta.url);
   }
@@ -286,20 +290,40 @@ export const coordinateGridsUrl = (options: Pick<GeoMapOptions, 'assetsUrl'>): s
 export const servicesUrl = (options: Pick<GeoMapOptions, 'assetsUrl'>): string | URL =>
   assetUrl('isard_services_bg.wasm', undefined, options.assetsUrl);
 
+/** How many decoding workers the map runs: none when turned off (`workers: false` or 0) or when this environment has
+ * no workers; without a count, as many as the map's starting quality allows */
+const decodingWorkers = (options: Pick<GeoMapOptions, 'workers' | 'quality'>): number => {
+  const count = options.workers ?? defaultWorkerCount(qualitySettings(startLevel(options.quality)).workers);
+
+  return count === false || count <= 0 || typeof Worker === 'undefined' ? 0 : count;
+};
+
+/** @internal For a map without decoding workers, the page's decoding jobs and their module loaded and compiled while the engine
+ * loads, so that its first model does not wait for them (as when the engine's own module decoded them) */
+export const preparePageDecoder = (
+  options: Pick<GeoMapOptions, 'workers' | 'quality' | 'tiles3dWasmUrl' | 'assetsUrl'>,
+): void => {
+  if (decodingWorkers(options) > 0) return;
+  // A failure is said by the first job, which loads them again
+  import(/* @vite-ignore */ String(assetUrl('decoder.page.js', undefined, options.assetsUrl))).then(
+    ({ prepare }) => prepare(tiles3dUrl(options)),
+    () => undefined,
+  );
+};
+
 /** The decoding workers of 3D Tiles and point clouds, unless turned off (`workers: false` or 0, or no workers in this
  * environment); without a count, as many as the map's starting quality allows */
 export const startTileLoader = (
   options: Pick<GeoMapOptions, 'workers' | 'workerUrl' | 'pointsWasmUrl' | 'tiles3dWasmUrl' | 'assetsUrl' | 'quality'>,
   engine: Engine,
 ): TileLoader | undefined => {
-  const { workers: count, workerUrl } = options;
-  const workers = count ?? defaultWorkerCount(qualitySettings(startLevel(options.quality)).workers);
+  const workers = decodingWorkers(options);
 
-  if (workers === false || workers <= 0 || typeof Worker === 'undefined') return undefined;
+  if (workers === 0) return undefined;
 
   return new TileLoader(
     tiles3dUrl(options),
-    assetUrl('decoder.worker.js', workerUrl, options.assetsUrl),
+    assetUrl('decoder.worker.js', options.workerUrl, options.assetsUrl),
     workers,
     {
       draco: decoderModuleUrl('isard_draco_bg.wasm', options),
@@ -311,6 +335,23 @@ export const startTileLoader = (
     potreeUrl(options),
   );
 };
+
+/** The decoding jobs run in the page, for the map that has no decoding workers (`startTileLoader` gave none) */
+export const startPageDecoder = (
+  options: Pick<GeoMapOptions, 'pointsWasmUrl' | 'tiles3dWasmUrl' | 'assetsUrl'>,
+  engine: Engine,
+): PageDecoder =>
+  new PageDecoder(String(assetUrl('decoder.page.js', undefined, options.assetsUrl)), {
+    tiles3d: tiles3dUrl(options),
+    decoders: {
+      draco: decoderModuleUrl('isard_draco_bg.wasm', options),
+      ktx2: decoderModuleUrl('isard_ktx2_bg.wasm', options),
+    },
+    formats: engine.textureFormats(),
+    points: pointsUrl(options),
+    sog: decoderModuleUrl('isard_sog_bg.wasm', options),
+    potree: potreeUrl(options),
+  });
 
 /** The engine of a map that has none, destroyed or while its device is lost: every method a no-op returning
  * undefined, but the camera (the last one set: the next engine takes it) and the bounds, which late callers read */

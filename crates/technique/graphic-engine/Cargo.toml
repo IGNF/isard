@@ -12,8 +12,8 @@ description = "How isard draws and computes, without knowing what a map is: toda
 [dependencies]
 # KTX2 images transcoded (`formats::ktx2`, feature `ktx2`): Basis Universal's reference transcoder, ported
 basisu = { version = "=0.1.0", optional = true, default-features = false, features = ["std", "zstd"] }
-# The vertices and pieces uploaded as bytes
-bytemuck = { version = "1", features = ["derive"] }
+# The vertices and pieces uploaded as bytes; a mesh's words read back into its arrays (`gltf::words`)
+bytemuck = { version = "1", features = ["derive", "extern_crate_alloc"] }
 # Draco geometry decoded (`formats::draco`, feature `draco`)
 draco-core = { version = "=2.3.3", default-features = false, features = ["decoder", "point_cloud_decode", "edgebreaker_valence_decode", "legacy_bitstream_decode"], optional = true }
 # The polygons triangulated (`scene::shapes`)

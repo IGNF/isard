@@ -198,7 +198,7 @@ const withoutGeodesyBytes: Bun.BunPlugin = {
  * folder is emptied first: files of an older build (renamed since) would ship. `split`: the entry points share the
  * chunks of their common code (the package), loaded once by the browser for all of them. */
 const bundle = async (entries: string[], outdir: string, options: { split?: boolean; empty?: boolean } = {}) => {
-  const { split = false, empty = true } = options;
+  const { split, empty = true } = options;
 
   if (empty) rmSync(join(root, outdir), { recursive: true, force: true });
 
@@ -209,9 +209,13 @@ const bundle = async (entries: string[], outdir: string, options: { split?: bool
     sourcemap: 'linked',
     conditions: ['isard-source'],
   } satisfies Partial<Bun.BuildConfig>;
-  const workers = [join(root, pkg, 'src/workers/decoder.worker.ts'), join(root, pkg, 'src/workers/basemap.worker.ts')];
+  const workers = [
+    join(root, pkg, 'src/workers/decoder.worker.ts'),
+    join(root, pkg, 'src/workers/basemap.worker.ts'),
+    join(root, pkg, 'src/workers/decoder.page.ts'),
+  ];
   // Workers on their own (a worker cannot share the page's chunks, nor needs the geodesy module's bytes), entry points
-  // split or not
+  // split or not; the decoding jobs for a page without workers beside them, loaded by URL when first needed
   const builds = [
     Bun.build({
       ...common,

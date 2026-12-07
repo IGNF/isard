@@ -1,9 +1,9 @@
-//! The model layer on wgpu: its page API and its loading. The layer itself is the engine's
+//! The model layer on wgpu: its page API and the arrival of its file. The layer itself is the engine's
 //! (`isard_engine::models`: the domain's instances beside the model on the GPU), drawn from its list by `render::draw`
-//! through the renderer's `encode`. The file is fetched and decoded like a 3D Tiles tile: in a browser in the decoding
-//! workers' 3D Tiles module (meshopt, quantization, Draco and KTX2) when there is a pool, else here, its images decoded
-//! by the browser; natively here, through the application's network and image decoder (`host::native`, Draco and KTX2
-//! included). Its images are made textures of the GPU's memory, mipmapped.
+//! through the renderer's `encode`. Its file is loaded by the map's model tasks (`isard_layers::city::models::file`,
+//! the `Tasks` port): natively by the application's threads, which download and decode it, its images then decoded by
+//! the application's decoder; in a browser by the page's decoding workers (Draco and KTX2 decoded there, its images by
+//! the browser), which hand it back through `modelArrived`. Its images are made textures of the GPU's memory, mipmapped.
 
 use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
@@ -11,54 +11,38 @@ use isard_engine::layer::SceneLayer;
 use isard_engine::map::Slot;
 use isard_engine::models::HeldModels;
 use isard_graphic_engine::renderer::draw::DrawList;
-use isard_graphic_engine::renderer::meshes::UploadedMesh;
 use isard_layers::city::models::paths::Path;
-use isard_layers::city::models::{Animation, Glow, Highlight, Instance, ModelLayer, reach};
+use isard_layers::city::models::{Animation, Glow, Highlight, Instance, ModelLayer};
 use std::cell::RefCell;
 use std::rc::Rc;
-#[cfg(not(target_arch = "wasm32"))]
-use tiles3d::decode;
-use tiles3d::decode::Mesh;
 use wasm_bindgen::prelude::*;
 
 #[cfg(target_arch = "wasm32")]
 mod web;
-#[cfg(target_arch = "wasm32")]
-use web::textures;
 
 /// What arrives once the file is loaded
 enum Arrival {
-    /// Decoded on this thread, its images still to make (natively: decoded by the application; in a browser: bitmaps)
-    Decoded(Box<Mesh>, Images),
-    /// Decoded by a worker: `{ anchor, primitives }`
+    /// Decoded by a thread, its images by the application's decoder (one per `Mesh::images`, none where they could not
+    /// be read)
+    #[cfg(not(target_arch = "wasm32"))]
+    Decoded(
+        Box<isard_graphic_engine::formats::gltf::Mesh>,
+        Vec<Option<crate::render::layers::tiles3d::gpu::TileImage>>,
+    ),
+    /// Decoded by a worker: `{ anchor, primitives, rig }`
     #[cfg(target_arch = "wasm32")]
-    Worker(wasm_bindgen::JsValue),
-    Failed(String),
+    Worker(JsValue),
 }
 
-/// A decoded mesh's images (one per `Mesh::images`), none where they could not be read
-#[cfg(not(target_arch = "wasm32"))]
-type Images = Vec<Option<crate::render::layers::tiles3d::gpu::TileImage>>;
-#[cfg(target_arch = "wasm32")]
-type Images = Vec<Option<web_sys::ImageBitmap>>;
-
-/// The scene's model layer (which it derefs to), its file loading
+/// The scene's model layer (which it derefs to), its file once arrived
 pub struct ModelFileLayer {
     scene: HeldModels,
-    /// Its file's URL (a `blob:` one for the page's bytes, which the page lets go)
+    /// Its file's URL (a `blob:` one for the page's bytes, which the page lets go), which its errors name
     url: String,
-    loading: Loading,
+    /// Its file once arrived, put in the GPU's memory by the next frame
     inbox: Rc<RefCell<Option<Arrival>>>,
-}
-
-/// Where the file stands
-enum Loading {
-    /// Under way: in a browser, the request's number and the controller of a download on this thread
-    #[cfg(target_arch = "wasm32")]
-    Fetching(u32, Option<web_sys::AbortController>, Option<wasm_bindgen::JsValue>),
-    #[cfg(not(target_arch = "wasm32"))]
-    Fetching,
-    Done,
+    /// Its file not yet arrived nor failed: the map still loading
+    loading: bool,
 }
 
 impl std::ops::Deref for ModelFileLayer {
@@ -76,95 +60,54 @@ impl std::ops::DerefMut for ModelFileLayer {
 }
 
 impl ModelFileLayer {
-    /// Starts loading `url`, its instances to come; `redraw` is called when the model arrives
-    fn new(engine: &Engine, url: String, ground: bool) -> Self {
-        let mut layer = Self {
-            scene: HeldModels::new(&engine.shared.memory, ModelLayer::new(Vec::new(), ground)),
-            url,
-            loading: Loading::Done,
-            inbox: Rc::default(),
-        };
-
-        layer.loading = layer.load(engine);
-
-        layer
-    }
-
-    /// Starts loading the file natively: fetched through the application's network, decoded here, its images by the
-    /// application's decoder
-    #[cfg(not(target_arch = "wasm32"))]
-    fn load(&self, engine: &Engine) -> Loading {
-        let (inbox, redraw, url) = (self.inbox.clone(), engine.redraw.clone(), self.url.clone());
-
-        crate::host::spawn(async move {
-            let arrival = match crate::host::native::fetch_file(&url).await {
-                Ok(bytes) => match decode::decode_here(&bytes, &glam::DMat4::IDENTITY, true) {
-                    Ok(mesh) => {
-                        let mut images = Vec::with_capacity(mesh.images.len());
-
-                        for (bytes, mime) in &mesh.images {
-                            images.push(crate::render::layers::tiles3d::gpu::TileImage::of(bytes, mime).await);
-                        }
-
-                        Arrival::Decoded(Box::new(mesh), images)
-                    }
-                    Err(e) => Arrival::Failed(e),
-                },
-                Err(e) => Arrival::Failed(e),
-            };
-
-            *inbox.borrow_mut() = Some(arrival);
-            redraw();
-        });
-
-        Loading::Fetching
-    }
-
     /// Takes in the file once it has arrived: its images made textures, its mesh put in the GPU's memory
     fn receive(&mut self, frame: &Frame) {
         let Some(arrival) = self.inbox.borrow_mut().take() else {
             return;
         };
+        self.loading = false;
         let memory = &frame.shared.memory;
-        let ready = match arrival {
+        let ready: Result<_, String> = match arrival {
+            #[cfg(not(target_arch = "wasm32"))]
             Arrival::Decoded(mut mesh, images) => {
-                let images = textures(&self.url, frame, images);
-                let reach = reach(
+                use isard_graphic_engine::renderer::meshes::UploadedMesh;
+
+                let images = images
+                    .into_iter()
+                    .map(|image| crate::render::layers::tiles3d::gpu::tile_image(memory, &image?, false))
+                    .collect();
+                let reach = isard_layers::city::models::reach(
                     mesh.anchor,
                     mesh.primitives
                         .iter()
                         .flat_map(|p| p.positions.as_chunks::<3>().0.iter().copied()),
                 );
-                let rig = mesh.rig.take();
-
-                let features = mesh.properties.as_ref().map_or(0, |p| p.features.len());
 
                 Ok((
-                    UploadedMesh::of_primitives(memory, (mesh.anchor, &mesh.primitives), images, features),
-                    rig,
+                    UploadedMesh::of_primitives(memory, (mesh.anchor, &mesh.primitives), images, mesh.listed_features),
+                    mesh.rig.take(),
                     reach,
                 ))
             }
             #[cfg(target_arch = "wasm32")]
-            Arrival::Worker(tile) => self.decoded(frame, &tile),
-            Arrival::Failed(e) => Err(e),
+            Arrival::Worker(tile) => web::upload_model(frame, &tile),
         };
 
-        self.loading = Loading::Done;
         match ready {
-            Ok((mesh, rig, reach)) => self.scene.set_mesh(&frame.shared.memory, mesh, rig, reach),
+            Ok((mesh, rig, reach)) => self.scene.set_mesh(memory, mesh, rig, reach),
             Err(e) => crate::host::error(&format!("Model {}: {e}", self.url)),
         }
     }
 }
-/// A mesh's images made textures of the GPU's memory as the 3D Tiles' natively (a KTX2 image transcoded, the others
-/// mipmapped; none compressed, as the browser's models), and their bytes there
-#[cfg(not(target_arch = "wasm32"))]
-fn textures(_url: &str, frame: &Frame, images: Images) -> Vec<Option<(isard_rhi::memory::Image, usize)>> {
-    images
-        .into_iter()
-        .map(|image| crate::render::layers::tiles3d::gpu::tile_image(&frame.shared.memory, &image?, false))
-        .collect()
+
+#[cfg(target_arch = "wasm32")]
+impl Drop for ModelFileLayer {
+    /// Frees the decoded images still waiting
+    fn drop(&mut self) {
+        if let Some(Arrival::Worker(tile)) = self.inbox.borrow_mut().take() {
+            crate::render::layers::tiles3d::fetch::close_decoded(&tile);
+        }
+    }
 }
 
 isard_engine::delegate_state!(ModelFileLayer, scene);
@@ -172,10 +115,7 @@ isard_engine::delegate_state!(ModelFileLayer, scene);
 impl Layer for ModelFileLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
         self.receive(frame);
-        if !matches!(self.loading, Loading::Done) {
-            return true;
-        }
-        SceneLayer::prepare(&mut self.scene, &frame.scene())
+        SceneLayer::prepare(&mut self.scene, &frame.scene()) || self.loading
     }
 
     fn draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
@@ -194,16 +134,29 @@ impl Layer for ModelFileLayer {
 #[wasm_bindgen]
 impl Engine {
     /// A layer of a glTF binary model (`.glb`) at `url` (resolved against the page, or a `blob:` URL of the page's
-    /// bytes), its instances to come (`setModelInstances`), placed at the map's time (`setMapTime`);
-    /// `altitude_reference` `"sea"`: their altitudes above the ellipsoid, else above the relief. A model that fails to
-    /// load or decode leaves the layer empty
+    /// bytes), loaded by the map's model tasks (`setModelTasks`), its instances to come (`setModelInstances`), placed at
+    /// the map's time (`setMapTime`); `altitude_reference` `"sea"`: their altitudes above the ellipsoid, else above the
+    /// relief. A model that fails to load or decode leaves the layer empty
     #[wasm_bindgen(js_name = addModels)]
     pub fn add_models(&mut self, url: String, altitude_reference: Option<String>) -> u32 {
-        let mut layer = ModelFileLayer::new(self, url, altitude_reference.is_none_or(|r| r != "sea"));
+        let ground = altitude_reference.is_none_or(|r| r != "sea");
+        let mut layer = ModelFileLayer {
+            scene: HeldModels::new(&self.shared.memory, ModelLayer::new(Vec::new(), ground)),
+            url,
+            inbox: Rc::default(),
+            loading: true,
+        };
 
         layer.models.place_at(self.map.time);
 
-        self.add_layer(Box::new(layer))
+        let url = layer.url.clone();
+        let id = self.add_layer(Box::new(layer));
+
+        if let Err(e) = self.map.model_files.load(id, &url) {
+            self.model_failed(id, &e);
+        }
+
+        id
     }
 
     /// Lights at night the part of a model layer's model from `from` metres up (a street lamp's head) in `r, g, b`;
@@ -292,6 +245,149 @@ impl Engine {
         }
         if moved {
             (self.redraw)();
+        }
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+extern "C" {
+    /// The page's side of the model tasks (`setModelTasks`): its decoding workers
+    pub type ModelTaskHost;
+
+    /// Loads the model file at `url` for layer `layer` as the worker pool's request `request`
+    #[wasm_bindgen(method)]
+    fn start(this: &ModelTaskHost, layer: u32, request: u32, url: &str);
+
+    /// The worker pool's request `request` is no longer wanted: aborted
+    #[wasm_bindgen(method)]
+    fn cancel(this: &ModelTaskHost, request: u32);
+}
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen(typescript_custom_section)]
+const MODEL_TASK_HOST: &str = r#"
+/** The page's side of the model tasks (`setModelTasks`): its decoding workers */
+export interface ModelTaskHost {
+  /** Loads the model file at `url` for layer `layer` as the worker pool's request `request`; the model given back by
+   * `modelArrived`, or `modelFailed` */
+  start(layer: number, request: number, url: string): void;
+  /** The worker pool's request `request` is no longer wanted: aborted */
+  cancel(request: number): void;
+}
+"#;
+
+/// `Tasks` on the page's decoding workers: each model comes back through the page's own call (`modelArrived`); a
+/// layer's task numbered as one request of the worker pool, which the 3D Tiles share
+#[cfg(target_arch = "wasm32")]
+struct PageModelTasks {
+    host: ModelTaskHost,
+    /// The pool's request of each layer's task
+    requests: std::collections::HashMap<u32, u32>,
+}
+
+#[cfg(target_arch = "wasm32")]
+impl isard_system::Tasks for PageModelTasks {
+    fn broadcast(&mut self, _version: u32, _state: &[u8]) {}
+
+    fn start(&mut self, task: isard_system::Task) {
+        let request = crate::render::layers::tiles3d::next_request();
+
+        self.requests.insert(task.id, request);
+        self.host.start(task.id, request, &String::from_utf8_lossy(&task.input));
+    }
+
+    fn cancel(&mut self, id: u32) {
+        if let Some(request) = self.requests.remove(&id) {
+            self.host.cancel(request);
+        }
+    }
+
+    fn forget(&mut self, id: u32) {
+        self.requests.remove(&id);
+    }
+
+    fn finished(&mut self) -> Vec<(u32, isard_system::Output)> {
+        Vec::new()
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+impl Engine {
+    /// Where the model layers' files are loaded: the page's decoding workers, through `host`. Without it a model layer
+    /// stays empty
+    #[wasm_bindgen(js_name = setModelTasks)]
+    pub fn set_model_tasks(&mut self, host: ModelTaskHost) {
+        self.map.model_files.set_host(Box::new(PageModelTasks {
+            host,
+            requests: std::collections::HashMap::new(),
+        }));
+    }
+
+    /// The model of layer `id` a worker decoded (`ModelTaskHost::start`): `{ anchor, primitives, rig }`, put in the
+    /// GPU's memory by the next frame; its bitmaps closed if the layer is gone
+    #[wasm_bindgen(js_name = modelArrived)]
+    pub fn model_arrived(&mut self, id: u32, decoded: JsValue) {
+        self.map.model_files.arrived(id);
+        match self.layer_mut::<ModelFileLayer>(id) {
+            Some(layer) => {
+                *layer.inbox.borrow_mut() = Some(Arrival::Worker(decoded));
+                (self.redraw)();
+            }
+            None => crate::render::layers::tiles3d::fetch::close_decoded(&decoded),
+        }
+    }
+}
+
+/// Natively, the application gives the threads that load the model files (`isard_layers::city::models::file`)
+#[cfg(not(target_arch = "wasm32"))]
+impl Engine {
+    /// Where the model layers' files are loaded from now on: threads running `file::download_and_decode` (the
+    /// application's network), whose results each frame takes (`take_model_files`)
+    pub fn set_model_tasks(&mut self, host: Box<dyn isard_system::Tasks>) {
+        self.map.model_files.set_host(host);
+    }
+
+    /// The model files the threads finished, each layer's images then decoded by the application's decoder (as it
+    /// answers later) and put in the GPU's memory by the frame after
+    pub(crate) fn take_model_files(&mut self) {
+        for (id, decoded) in self.map.model_files.finished() {
+            let mesh = match decoded {
+                Ok(mesh) => mesh,
+                Err(e) => {
+                    self.model_failed(id, &e);
+                    continue;
+                }
+            };
+            let Some(layer) = self.layer::<ModelFileLayer>(id) else {
+                continue;
+            };
+            let (inbox, redraw) = (layer.inbox.clone(), self.redraw.clone());
+
+            crate::host::spawn(async move {
+                let mut images = Vec::with_capacity(mesh.images.len());
+
+                for (bytes, mime) in &mesh.images {
+                    images.push(crate::render::layers::tiles3d::gpu::TileImage::of(bytes, mime).await);
+                }
+                *inbox.borrow_mut() = Some(Arrival::Decoded(Box::new(mesh), images));
+                redraw();
+            });
+        }
+    }
+}
+
+#[wasm_bindgen]
+impl Engine {
+    /// The model of layer `id` could not be loaded or decoded: `message` reported, the layer left empty (nothing said
+    /// for a layer removed meanwhile, whose request was aborted)
+    #[wasm_bindgen(js_name = modelFailed)]
+    pub fn model_failed(&mut self, id: u32, message: &str) {
+        self.map.model_files.arrived(id);
+        if let Some(layer) = self.layer_mut::<ModelFileLayer>(id) {
+            layer.loading = false;
+            crate::host::error(&format!("Model {}: {message}", layer.url));
         }
     }
 }

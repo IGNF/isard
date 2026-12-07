@@ -276,8 +276,9 @@ export interface GeoMapOptions extends Partial<Camera>, GeoMapSettings {
   /** Where the decoding workers load the point cloud module from (`isard_points_bg.wasm`, the LAZ decoder of COPC),
    * when a bundler does not resolve the default URL. Loaded with the first point cloud only */
   pointsWasmUrl?: string | URL;
-  /** Where the decoding workers load the 3D Tiles module from (`isard_tiles3d_bg.wasm`: a tile's content decoded for
-   * the GPU), when a bundler does not resolve the default URL. Loaded with the first tile */
+  /** Where the decoding workers (or the page, without workers) load the 3D Tiles module from (`isard_tiles3d_bg.wasm`: a
+   * tile's content or a model's file decoded for the GPU), when a bundler does not resolve the default URL. Loaded with
+   * the first tile or model */
   tiles3dWasmUrl?: string | URL;
   /** Where the basemap workers load the vector tiles module from (`isard_vector_tiles_bg.wasm`: the vector tiles read, and
    * those drawn as geometry, `vectorTiles().vectors()`, made ready for the GPU off the main thread), when a bundler
@@ -295,8 +296,9 @@ export interface GeoMapOptions extends Partial<Camera>, GeoMapSettings {
   /** Glyphs of the symbol layers: a URL with `{fontstack}` and `{range}` (MapLibre's glyph format; default
    * OpenFreeMap's fonts, Noto Sans). A vector basemap's labels take the glyphs of its style */
   glyphs?: string;
-  /** Workers decoding 3D Tiles off the main thread: a count, or false to decode on the main thread (default: cores - 1,
-   * 1 to 4). False (or 0) also decodes the PNG relief and reprojects the equirectangular rasters on the main thread,
+  /** Workers decoding 3D Tiles and the model layers' files off the main thread: a count, or false to decode on the main
+   * thread (default: cores - 1, 1 to 4; without workers a model's file is decoded by the same jobs in the page, loaded
+   * with the first model). False (or 0) also decodes the PNG relief and reprojects the equirectangular rasters on the main thread,
    * else done by the vector basemap's workers */
   workers?: number | false;
   /** Where to load the decoding worker from, when a bundler does not resolve the default URL */
