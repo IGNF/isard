@@ -1290,7 +1290,7 @@ fn models() {
     let gpu = renderer.memory();
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../wgpu/data/native/model.glb");
     let bytes = std::fs::read(path).expect("wgpu's model");
-    let mut mesh = tiles3d::decode::decode(&bytes, &glam::DMat4::IDENTITY, true, &[], &[]).expect("a model");
+    let mut mesh = isard_layers::city::models::file::decode(&bytes).expect("a model");
     let images = mesh
         .images
         .iter()
@@ -1308,8 +1308,7 @@ fn models() {
             .flat_map(|p| p.positions.as_chunks::<3>().0.iter().copied()),
     );
     let rig = mesh.rig.take();
-    let features = mesh.properties.as_ref().map_or(0, |p| p.features.len());
-    let scene_mesh = UploadedMesh::of_primitives(gpu, (mesh.anchor, &mesh.primitives), images, features);
+    let scene_mesh = UploadedMesh::of_primitives(gpu, (mesh.anchor, &mesh.primitives), images, 0);
     let mut models = HeldModels::new(gpu, ModelLayer::new(Instance::parse(&model_instances()), false));
 
     models.set_mesh(gpu, scene_mesh, rig, reach);

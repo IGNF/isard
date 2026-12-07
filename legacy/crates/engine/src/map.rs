@@ -59,6 +59,8 @@ pub struct Map<L: ?Sized, C> {
     pub arrived_vector_tiles: std::collections::VecDeque<(u32, u32, crate::api::ArrivedTile)>,
     /// Where each vector tile layer's tiles are prepared (the page's workers, native threads) and their style
     pub vector_tasks: std::collections::BTreeMap<u32, isard_layers::vector_tiles::layer::VectorTileTasks>,
+    /// Where its model layers' files are loaded (the page's decoding workers, native threads), by layer id
+    pub model_files: isard_layers::city::models::file::ModelFiles,
 }
 
 impl<L: ?Sized, C> Default for Map<L, C> {
@@ -83,6 +85,7 @@ impl<L: ?Sized, C> Default for Map<L, C> {
             vector_tiles: std::collections::BTreeMap::new(),
             arrived_vector_tiles: std::collections::VecDeque::new(),
             vector_tasks: std::collections::BTreeMap::new(),
+            model_files: isard_layers::city::models::file::ModelFiles::default(),
         }
     }
 }

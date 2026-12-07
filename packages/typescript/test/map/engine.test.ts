@@ -60,15 +60,21 @@ describe('loading the engine', () => {
     }
   });
 
-  test('decoding workers: a tile loader given to the engine, unless turned off', async () => {
+  test('decoding workers: a tile loader and the model tasks given to the engine, unless turned off', async () => {
     const off = await create({ workers: false });
 
     expect(off.engine.args('setTileLoader')).toEqual([]);
+    expect(off.engine.args('setModelTasks')).toEqual([]);
 
     // The engine's 3D Tiles decoded in the workers
     const on = await create({ workers: 2 });
 
     expect(on.engine.last('setTileLoader')?.[0]).toBeInstanceOf(TileLoader);
+    // The model layers' files loaded on the same workers, through the engine's `Tasks`
+    expect(on.engine.last('setModelTasks')?.[0]).toMatchObject({
+      start: expect.any(Function),
+      cancel: expect.any(Function),
+    });
 
     const none = await create({ workers: 0 });
 

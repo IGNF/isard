@@ -1134,11 +1134,12 @@ fn models() {
 
         std::fs::write(path, model_glb()).expect("the model written");
     }
+    engine.set_model_tasks(Box::new(model_threads()));
     let id = engine.add_models(MODEL_URL.to_owned(), Some("sea".to_owned()));
 
     engine.set_model_instances(id, &model_instances());
     set_camera(&mut engine, CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
-    draw_loaded(&mut engine);
+    draw_loaded_within(&mut engine, 10.0);
 
     let frame = engine.read_frame().expect("a headless frame read back");
 
@@ -1151,6 +1152,38 @@ fn models() {
     let frame = engine.read_frame().expect("a headless frame read back");
 
     compare("models_clipped", &frame);
+}
+
+/// The model files loaded on a thread as the application loads them (`city::models::file::download_and_decode`), from
+/// the test's server
+fn model_threads() -> isard_system::native::threads::Threads<()> {
+    isard_system::native::threads::Threads::new(
+        1,
+        "isard models",
+        |_| Ok(()),
+        |input, ()| {
+            isard_system::native::block_on(isard_layers::city::models::file::download_and_decode(
+                &ModelServer,
+                input,
+            ))
+        },
+        &(std::sync::Arc::new(|| {}) as isard_system::native::threads::Wake),
+    )
+    .expect("a thread")
+}
+
+/// The test's server of the model file, through the `Fetch` port
+struct ModelServer;
+
+impl isard_system::Fetch for ModelServer {
+    type Body = Vec<u8>;
+
+    fn fetch(
+        &self,
+        request: &isard_system::Request,
+    ) -> impl Future<Output = Result<Option<Vec<u8>>, isard_system::FetchError>> {
+        std::future::ready(Ok((request.url == MODEL_URL).then(model_glb)))
+    }
 }
 
 /// A 3D Tiles layer natively (`Material::Tiles3d`): a tileset of one tile, the models' file (a textured box and a glass

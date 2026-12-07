@@ -197,16 +197,8 @@ pub fn run_tasks() -> usize {
     })
 }
 
-/// A file fetched by URL through the application's network (a model's glTF or GLB), its body
-///
-/// # Errors
-///
-/// Without a network, on a network error or an error status
-pub async fn fetch_file(url: &str) -> Result<Vec<u8>, String> {
-    fetch_bytes(url, false, &Abort::default()).await
-}
-
-/// The same, `reload`: past the HTTP cache (a file that failed before), `abort` stopping it (a 3D tile out of view)
+/// A file fetched by URL through the application's network, its body; `reload`: past the HTTP cache (a file that
+/// failed before), `abort` stopping it (a 3D tile out of view)
 ///
 /// # Errors
 ///

@@ -280,6 +280,11 @@ played; the instances' floats and those a view shows, culled by `View::frustum`)
 `renderer::models::DrawnModel` (the uploaded mesh, the instances' buffer, the palette posed, the uniforms, the draw list),
 held together by the legacy engine (`isard_engine::models`) with the relief under the instances and the drape until
 slices 8 and 15; checked against `tests/fixtures/model-instances.json`, recorded on the former TypeScript and Rust.
+Its file (7 December 2026, step 4, N19) is loaded through the `Tasks` port: `layers::city::models::file::ModelFiles`
+starts one task per layer (its input the file's URL) and cancels it with the layer; natively threads run
+`file::download_and_decode` (the file through `Fetch`, decoded by `formats::gltf`, packed in one buffer of words that
+the engine reads back), on the web the page's decoding workers decode it as a 3D tile and hand it back through the
+page's own call (`modelArrived`) until their decoding leaves TypeScript (slices 20 and 27).
 
 Step 7.4: a vector tile layer's tasks are the domain's (`isard_layers::vector_tiles::layer::VectorTileTasks`: the
 `Tasks` host, the style's version broadcast, the tiles asked under each version, those to restyle, the dispatch of a

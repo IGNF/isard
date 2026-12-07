@@ -38,8 +38,9 @@ isard-test-scenes = { path = "../scenes" }
 # A vector tile's features' styles packed into their texels, as the engine does (`renderer::feature_texels`), and the
 # KTX2 images the 3D Tiles picture transcodes (`renderer::images::ktx2`)
 isard-graphic-engine = { path = "../../../../crates/technique/graphic-engine", features = ["ktx2"] }
-# A vector tile made ready for the GPU (`vector_tiles::mesh`) and the buildings' roofs, as the workers make them
-isard-layers = { path = "../../../../crates/domain/layers" }
+# A vector tile made ready for the GPU (`vector_tiles::mesh`) and the buildings' roofs, as the workers make them; the
+# models' file decoded as the native application's threads decode it (`city::models::file`)
+isard-layers = { path = "../../../../crates/domain/layers", features = ["model-files"] }
 isard-data = { path = "../../../../crates/technique/data" }
 glam = { workspace = true }
 isard-scene = { path = "../../scene" }
@@ -47,5 +48,5 @@ isard-weather = { path = "../../weather" }
 # The point cloud's file read and its root decoded as the native layer does (`copc`)
 lidar = { package = "isard-lidar", path = "../../lidar", features = ["laz"] }
 png = "0.18"
-# The models' files decoded (`tests/pictures.rs`'s `models`)
+# The 3D Tiles' content decoded (`tests/pictures.rs`'s `tiles3d`)
 tiles3d = { package = "isard-tiles3d", path = "../../tiles3d", default-features = false, features = ["native"] }

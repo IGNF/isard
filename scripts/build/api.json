@@ -73,7 +73,7 @@
       ]
     },
     "addModels": {
-      "doc": "A layer of a glTF binary model (`.glb`) at `url` (resolved against the page, or a `blob:` URL of the page's\nbytes), its instances to come (`setModelInstances`), placed at the map's time (`setMapTime`);\n`altitude_reference` `\"sea\"`: their altitudes above the ellipsoid, else above the relief. A model that fails to\nload or decode leaves the layer empty",
+      "doc": "A layer of a glTF binary model (`.glb`) at `url` (resolved against the page, or a `blob:` URL of the page's\nbytes), loaded by the map's model tasks (`setModelTasks`), its instances to come (`setModelInstances`), placed at\nthe map's time (`setMapTime`); `altitude_reference` `\"sea\"`: their altitudes above the ellipsoid, else above the\nrelief. A model that fails to load or decode leaves the layer empty",
       "params": [
         {
           "name": "url",

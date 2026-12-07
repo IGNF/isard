@@ -84,6 +84,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- A model layer's file is loaded through the map's model tasks (the `Tasks` port of `isard-system`,
+  `isard_layers::city::models::file`), one task per layer, cancelled when the layer is removed: natively on threads the
+  application gives (`Engine::set_model_tasks`), which download it through the `Fetch` port and decode it there
+  (Draco and the animations included, its images then by the application's decoder), no longer on the window's
+  thread; in a browser on the page's decoding workers as before (`setModelTasks`, `modelArrived`, `modelFailed`).
+  Without decoding workers (`workers: false`) a model layer stays empty and says why, where it was decoded on the
+  page's thread.
+
 - The drawing order of a map's layers is `isard-map`'s (`isard_map::map::layers::Layers`), one implementation for the
   page and the native application: the application's labels over all, a basemap's labels kept on top of the layers
   added after them, the others under them, moved under another layer or to the bottom. The page keeps it across its
