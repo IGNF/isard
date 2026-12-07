@@ -195,10 +195,12 @@ const withoutGeodesyBytes: Bun.BunPlugin = {
 };
 
 /** Bundles entry points with the workers next to them (they are loaded by URL, relative to the bundle). The output
- * folder is emptied first: files of an older build (renamed since) would ship. `split`: the entry points share the
- * chunks of their common code (the package), loaded once by the browser for all of them. */
-const bundle = async (entries: string[], outdir: string, options: { split?: boolean; empty?: boolean } = {}) => {
-  const { split = false, empty = true } = options;
+ * folder is emptied first: files of an older build (renamed since) would ship. `split`: the folder the entry points'
+ * paths are kept relative to, their common code (the package) and what they import when needed (the page's decoding
+ * jobs, without workers) in chunks loaded by the browser once, and only when needed; without it, one file per entry
+ * point, every dynamic import inlined. */
+const bundle = async (entries: string[], outdir: string, options: { split?: string; empty?: boolean } = {}) => {
+  const { split, empty = true } = options;
 
   if (empty) rmSync(join(root, outdir), { recursive: true, force: true });
 
@@ -229,7 +231,7 @@ const bundle = async (entries: string[], outdir: string, options: { split?: bool
             outdir: join(root, outdir),
             ...(split
               ? {
-                  root: join(root, outdir, '..'),
+                  root: join(root, split),
                   splitting: true,
                   naming: { entry: '[dir]/[name].[ext]', chunk: '[name]-[hash].[ext]' },
                 }
@@ -319,13 +321,13 @@ const buildPackage = async (): Promise<void> => {
 /** The viewer (apps/viewer): a folder that stands alone, its page, module, workers and engines side by side, every URL
  * relative (served under any path: the local server, the QGIS plugin, a webview); not in the npm package */
 const buildViewer = async (): Promise<void> => {
-  await bundle(['apps/viewer/src/main.ts'], 'apps/viewer/dist');
+  await bundle(['apps/viewer/src/main.ts'], 'apps/viewer/dist', { split: 'apps/viewer/src' });
   copyFileSync(join(root, 'apps/viewer/index.html'), join(root, 'apps/viewer/dist/index.html'));
 };
 
 const bundles: Promise<void>[] = [
   buildPackage(),
-  bundle(['apps/demo/src/main.ts'], 'apps/demo/dist'),
+  bundle(['apps/demo/src/main.ts'], 'apps/demo/dist', { split: 'apps/demo/src' }),
   buildViewer(),
   // The examples together: each page loads its own entry, the package's code and the engine once for all of them
   bundle(
@@ -333,7 +335,7 @@ const bundles: Promise<void>[] = [
       ...new Bun.Glob(pattern).scanSync(root),
     ]),
     'examples/dist',
-    { split: true },
+    { split: 'examples' },
   ).then(buildNativeExamples),
 ];
 if (process.argv.includes('--bench')) {

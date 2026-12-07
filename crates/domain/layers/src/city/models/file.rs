@@ -100,9 +100,14 @@ impl ModelFiles {
         }
     }
 
-    /// A model layer's file arrived through the host's own call (on the web): no longer waited for
+    /// A model layer's file arrived through the host's own call (on the web): no longer waited for, and what the host
+    /// kept for it let go
     pub fn arrived(&mut self, layer: u32) {
-        self.waiting.remove(&layer);
+        if self.waiting.remove(&layer)
+            && let Some(host) = &mut self.host
+        {
+            host.forget(layer);
+        }
     }
 
     /// The files loaded since the last call (natively), by layer: each mesh, or why it could not be
@@ -116,6 +121,17 @@ impl ModelFiles {
             .filter(|(layer, _)| self.waiting.remove(layer))
             .map(|(layer, output)| (layer, output.and_then(|words| unpack(&words))))
             .collect()
+    }
+}
+
+/// The map is gone (destroyed, or its device lost): the files still on their way no longer wanted
+impl Drop for ModelFiles {
+    fn drop(&mut self) {
+        if let Some(host) = &mut self.host {
+            for layer in std::mem::take(&mut self.waiting) {
+                host.cancel(layer);
+            }
+        }
     }
 }
 
@@ -360,6 +376,7 @@ mod tests {
     struct Seen {
         started: Vec<u32>,
         cancelled: Vec<u32>,
+        forgotten: Vec<u32>,
         results: Vec<(u32, Output)>,
     }
 
@@ -378,7 +395,9 @@ mod tests {
             self.0.borrow_mut().cancelled.push(id);
         }
 
-        fn forget(&mut self, _: u32) {}
+        fn forget(&mut self, id: u32) {
+            self.0.borrow_mut().forgotten.push(id);
+        }
 
         fn finished(&mut self) -> Vec<(u32, Output)> {
             std::mem::take(&mut self.0.borrow_mut().results)
@@ -403,5 +422,20 @@ mod tests {
         assert_eq!(held.0.borrow().cancelled, [2]);
         assert_eq!(finished.len(), 1, "the cancelled layer's result dropped");
         assert!(matches!(&finished[0], (1, Err(e)) if e == "not found"));
+    }
+
+    #[test]
+    fn a_file_arrived_is_forgotten_and_those_on_their_way_cancelled_with_the_map() {
+        let held = Held::default();
+        let mut files = ModelFiles::default();
+
+        files.set_host(Box::new(held.clone()));
+        files.load(1, "a.glb").unwrap();
+        files.load(2, "b.glb").unwrap();
+        files.arrived(1);
+        drop(files);
+
+        assert_eq!(held.0.borrow().forgotten, [1]);
+        assert_eq!(held.0.borrow().cancelled, [2], "only the file still on its way");
     }
 }

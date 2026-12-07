@@ -8,6 +8,7 @@ import type { PageDecoder } from '../decoding/page-decoder.ts';
 import { type EngineClass, startPageDecoder, startTileLoader } from '../engine-loader.ts';
 import type { Settings } from '../settings.ts';
 import type { GeoMapOptions } from '../types.ts';
+import type { DecodedTile } from '../wasm/isard_tiles3d.js';
 import type { Engine, ModelTaskHost } from '../wasm/isard_webgpu.js';
 import { applySettings } from './engine-settings.ts';
 import { withXrAdapters } from './xr.ts';
@@ -21,26 +22,38 @@ export type Tiles3dEngineOptions = Pick<
 /** The model layers' files at rest, as the engine asks for them */
 const AT_REST = new Float64Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 
-/** The model tasks of `engine` on the decoding workers, or in the page without them (`ModelTaskHost`): each file fetched and decoded there as a
- * glTF at rest, y-up, its images decoded by the browser, then handed back to the engine. An engine destroyed meanwhile
- * (a device lost) takes nothing: the next one asks for its models again */
+/** A decoded model's bitmaps closed: nothing takes them */
+const closeBitmaps = (decoded: DecodedTile): void => {
+  decoded.primitives.forEach((primitive) => {
+    primitive.bitmap?.close();
+  });
+};
+
+/**
+ * The model tasks of `engine` on the decoding workers, or in the page without them (`ModelTaskHost`): each file
+ * fetched and decoded there as a glTF at rest, y-up, its images decoded by the browser, then handed back to the
+ * engine. A task the engine cancelled (its layer removed, or the engine freed: a device lost, the map destroyed) hands
+ * nothing back, its bitmaps closed; the next engine asks for its models again
+ */
 const modelTasks = (loader: Pick<TileLoader | PageDecoder, 'load' | 'abort'>, engine: Engine): ModelTaskHost => {
-  const handBack = (give: () => void) => {
-    try {
-      give();
-    } catch {
-      // The engine was freed: its layers are the next engine's, which loads them again
-    }
-  };
+  const cancelled = new Set<number>();
 
   return {
     start: (layer, request, url) => {
       loader.load(request, url, AT_REST, true, false, 'high').then(
-        (decoded) => handBack(() => engine.modelArrived(layer, decoded)),
-        (error: unknown) => handBack(() => engine.modelFailed(layer, String(error))),
+        (decoded) => {
+          if (cancelled.delete(request)) closeBitmaps(decoded);
+          else engine.modelArrived(layer, decoded);
+        },
+        (error: unknown) => {
+          if (!cancelled.delete(request)) engine.modelFailed(layer, String(error));
+        },
       );
     },
-    cancel: (request) => loader.abort(request),
+    cancel: (request) => {
+      cancelled.add(request);
+      loader.abort(request);
+    },
   };
 };
 
@@ -49,6 +62,8 @@ const modelTasks = (loader: Pick<TileLoader | PageDecoder, 'load' | 'abort'>, en
 export class MapEngines {
   private readonly engineClass: EngineClass;
   private loader: TileLoader | undefined;
+  /** Without workers (`workers: false`), the decoding jobs the page runs itself, for every engine of the map */
+  private pageDecoder: PageDecoder | undefined;
   private readonly options: Tiles3dEngineOptions;
 
   constructor(engineClass: EngineClass, options: Tiles3dEngineOptions) {
@@ -65,9 +80,18 @@ export class MapEngines {
     this.loader ??= startTileLoader(this.options, engine);
     if (this.loader) engine.setTileLoader(this.loader);
     // Without workers the page decodes its models itself, with the same job
-    engine.setModelTasks(modelTasks(this.loader ?? startPageDecoder(this.options, engine), engine));
+    const decoding = this.loader ?? this.pageDecoderFor(engine);
+
+    engine.setModelTasks(modelTasks(decoding, engine));
 
     return engine;
+  }
+
+  /** The page decoder, made with the first engine (the GPU's texture formats it reads are the same for the next) */
+  private pageDecoderFor(engine: Engine): PageDecoder {
+    this.pageDecoder ??= startPageDecoder(this.options, engine);
+
+    return this.pageDecoder;
   }
 
   /** Height of the geoid above the ellipsoid at a position, in metres */

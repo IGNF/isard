@@ -9,5 +9,5 @@ import { postRequestTimings } from '../util/request-timing.ts';
 postRequestTimings();
 
 addEventListener('message', (event: MessageEvent<WorkerRequest>) => {
-  handleMessage(event.data, (message, transfer) => postMessage(message, transfer));
+  handleMessage(event.data, (message, transfer = []) => postMessage(message, transfer));
 });

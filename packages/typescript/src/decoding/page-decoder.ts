@@ -15,8 +15,12 @@ interface Pending {
   reject: (error: Error) => void;
 }
 
+/** The jobs' module is shared by the page's maps, their requests' numbers not: each job is renumbered for the page */
+let nextJob = 0;
+
 export class PageDecoder {
-  private readonly pending = new Map<number, Pending>();
+  /** A request's job, by the request's number */
+  private readonly jobOf = new Map<number, number>();
   private jobs: Promise<typeof import('./decoder.ts')> | undefined;
 
   constructor(private readonly init: DecoderInit) {}
@@ -32,45 +36,67 @@ export class PageDecoder {
     quantized = false,
     compressed = false,
   ): Promise<DecodedTile> {
-    return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
+    const job = nextJob++;
+
+    this.jobOf.set(id, job);
+
+    return new Promise<DecodedTile>((resolve, reject) => {
+      const pending = { resolve, reject };
+
       this.run().then(
         ({ handleMessage }) =>
           handleMessage(
-            { type: 'load', id, url, transform, yUp, reload, quantized, compressed, ...(priority ? { priority } : {}) },
-            (reply) => this.receive(reply),
+            {
+              type: 'load',
+              id: job,
+              url,
+              transform,
+              yUp,
+              reload,
+              quantized,
+              compressed,
+              ...(priority ? { priority } : {}),
+            },
+            (reply) => settle(pending, reply),
           ),
-        (error: unknown) => this.receive({ type: 'error', id, error: String(error), aborted: false }),
+        (error: unknown) => reject(error instanceof Error ? error : new Error(String(error))),
       );
+    }).finally(() => {
+      if (this.jobOf.get(id) === job) this.jobOf.delete(id);
     });
   }
 
   /** Stops a request's job; its reply, an abort, rejects the request */
   abort(id: number): void {
-    void this.jobs?.then(({ handleMessage }) => handleMessage({ type: 'abort', id }, (reply) => this.receive(reply)));
+    const job = this.jobOf.get(id);
+
+    if (job === undefined) return;
+    // The abort has no reply of its own
+    void this.jobs?.then(({ handleMessage }) => handleMessage({ type: 'abort', id: job }, () => undefined));
   }
 
-  /** The jobs' module, loaded and given its modules' URLs once */
+  /** The jobs' module, loaded and given its modules' URLs once; an import that failed is tried again by the next job */
   private run(): Promise<typeof import('./decoder.ts')> {
-    this.jobs ??= import('./decoder.ts').then((jobs) => {
-      jobs.handleMessage({ type: 'init', ...this.init }, () => undefined);
+    this.jobs ??= import('./decoder.ts').then(
+      (jobs) => {
+        jobs.handleMessage({ type: 'init', ...this.init }, () => undefined);
 
-      return jobs;
-    });
+        return jobs;
+      },
+      (error: unknown) => {
+        this.jobs = undefined;
+        throw error;
+      },
+    );
 
     return this.jobs;
   }
-
-  private receive(reply: WorkerReply): void {
-    const pending = this.pending.get(reply.id);
-
-    if (!pending) return;
-    this.pending.delete(reply.id);
-    if (reply.type === 'tile') pending.resolve(reply.tile);
-    else if (reply.type === 'error') {
-      pending.reject(
-        reply.aborted ? new DOMException(`tile ${reply.id} aborted`, 'AbortError') : new Error(reply.error),
-      );
-    } else pending.reject(new Error(`isard: unexpected reply "${reply.type}" to a load`));
-  }
 }
+
+/** A load's reply, settling its promise */
+const settle = (pending: Pending, reply: WorkerReply): void => {
+  if (reply.type === 'tile') pending.resolve(reply.tile);
+  else if (reply.type === 'error') {
+    pending.reject(reply.aborted ? new DOMException(`tile ${reply.id} aborted`, 'AbortError') : new Error(reply.error));
+  } else pending.reject(new Error(`isard: unexpected reply "${reply.type}" to a load`));
+};

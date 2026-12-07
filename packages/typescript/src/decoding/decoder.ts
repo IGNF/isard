@@ -73,19 +73,13 @@ const transcoded = async (image: Uint8Array) => {
 let points: Promise<unknown> | undefined;
 const controllers = new Map<number, AbortController>();
 
-/** Where the replies go: the worker's `postMessage`, or the page's own decoder (`PageDecoder`) */
-let send: (message: WorkerReply, transfer: Transferable[]) => void = () => undefined;
+/** Where a job's reply goes, with the buffers it transfers: a worker's `postMessage`, or the page's own decoder
+ * (`PageDecoder`) */
+export type Reply = (message: WorkerReply, transfer?: Transferable[]) => void;
 
-const reply = (message: WorkerReply, transfer: Transferable[] = []): void => send(message, transfer);
-
-/** Does the job of a message; its reply goes to `to`. A worker passes its `postMessage`; the page, when it has no
- * workers (`workers: false`), runs the same jobs itself */
-export const handleMessage = (
-  message: WorkerRequest,
-  to: (message: WorkerReply, transfer: Transferable[]) => void,
-): void => {
-  send = to;
-
+/** Does the job of a message; its reply goes to `reply`, given with each message. A worker passes its `postMessage`;
+ * the page, when it has no workers (`workers: false`), runs the same jobs itself */
+export const handleMessage = (message: WorkerRequest, reply: Reply): void => {
   switch (message.type) {
     case 'requests':
       setRequestRules(message.rules);
@@ -99,19 +93,19 @@ export const handleMessage = (
       potreeUrl = message.potree;
       break;
     case 'points':
-      void loadPoints(message);
+      void loadPoints(message, reply);
       break;
     case 'lidarHdTile':
-      void loadLidarHdTile(message);
+      void loadLidarHdTile(message, reply);
       break;
     case 'pointsFile':
-      void loadPointsFile(message);
+      void loadPointsFile(message, reply);
       break;
     case 'potree':
-      void loadPotree(message);
+      void loadPotree(message, reply);
       break;
     case 'image':
-      void decodeImage(message.id, message.blob, message.size);
+      void decodeImage(message.id, message.blob, message.size, reply);
       break;
     case 'abort':
       controllers.get(message.id)?.abort();
@@ -126,6 +120,7 @@ export const handleMessage = (
         message.quantized,
         message.compressed,
         message.priority,
+        reply,
       );
       break;
   }
@@ -140,6 +135,7 @@ const load = async (
   quantized: boolean,
   compress: boolean,
   priority: 'high' | 'low' | undefined,
+  reply: Reply,
 ): Promise<void> => {
   const controller = new AbortController();
 
@@ -299,7 +295,7 @@ const imageEdges = (bitmap: ImageBitmap, size: number): Uint8Array<ArrayBuffer> 
 
 /** A raster tile's image decoded at `size` × `size` as the engine decodes it in the page, and its four edges' pixels,
  * read here rather than on the page's main thread */
-const decodeImage = async (id: number, blob: Blob, size: number): Promise<void> => {
+const decodeImage = async (id: number, blob: Blob, size: number, reply: Reply): Promise<void> => {
   const controller = new AbortController();
 
   controllers.set(id, controller);
@@ -420,7 +416,10 @@ const pointsModule = (): Promise<unknown> => {
 
 /** The files of a vector tile of LiDAR HD's tiles, fetched and read by the point cloud module; none where there is no
  * tile (404) */
-const loadLidarHdTile = async (message: Extract<WorkerRequest, { type: 'lidarHdTile' }>): Promise<void> => {
+const loadLidarHdTile = async (
+  message: Extract<WorkerRequest, { type: 'lidarHdTile' }>,
+  reply: Reply,
+): Promise<void> => {
   const { id, url, tile } = message;
 
   try {
@@ -438,7 +437,7 @@ const loadLidarHdTile = async (message: Extract<WorkerRequest, { type: 'lidarHdT
 
 /** The points of an EPT or Potree 1.x node: its whole LAS or LAZ file fetched, decompressed and positioned by the point cloud
  * module */
-const loadPointsFile = async (message: Extract<WorkerRequest, { type: 'pointsFile' }>): Promise<void> => {
+const loadPointsFile = async (message: Extract<WorkerRequest, { type: 'pointsFile' }>, reply: Reply): Promise<void> => {
   const { id, url, grid, priority } = message;
   const controller = new AbortController();
 
@@ -457,7 +456,7 @@ const loadPointsFile = async (message: Extract<WorkerRequest, { type: 'pointsFil
 
 /** The points of a Potree node: its range of `octree.bin` (2.0) or its whole file (1.x, `size` 0) fetched, decoded
  * (decompressed first when BROTLI) and positioned by the point cloud module */
-const loadPotree = async (message: Extract<WorkerRequest, { type: 'potree' }>): Promise<void> => {
+const loadPotree = async (message: Extract<WorkerRequest, { type: 'potree' }>, reply: Reply): Promise<void> => {
   const { id, url, offset, size, layout, grid, count, priority } = message;
   const controller = new AbortController();
 
@@ -491,7 +490,7 @@ const loadPotree = async (message: Extract<WorkerRequest, { type: 'potree' }>): 
 };
 
 /** The points of a COPC node: its chunk fetched, decompressed and positioned by the point cloud module */
-const loadPoints = async (message: Extract<WorkerRequest, { type: 'points' }>): Promise<void> => {
+const loadPoints = async (message: Extract<WorkerRequest, { type: 'points' }>, reply: Reply): Promise<void> => {
   const { id, url, offset, size, laz, layout, grid, count, priority } = message;
   const controller = new AbortController();
 

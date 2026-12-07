@@ -73,6 +73,47 @@ describe('loading the engine', () => {
     expect(engine.args('modelFailed')).toEqual([]);
   });
 
+  test('without workers two maps asking for the same request each get their own model', async () => {
+    const maps = [await create({ workers: false }), await create({ workers: false })];
+    const hosts = maps.map(
+      ({ engine }) => engine.last('setModelTasks')?.[0] as { start: (l: number, r: number, u: string) => void },
+    );
+
+    tiles3dWasm.decodeTile
+      .mockImplementationOnce(() => ({ anchor: [1, 1, 1], primitives: [] }))
+      .mockImplementationOnce(() => ({ anchor: [2, 2, 2], primitives: [] }));
+    hosts.forEach((host, i) => {
+      host.start(i, 5, `https://example.org/${i}.glb`);
+    });
+    for (let i = 0; i < 100 && maps.some(({ engine }) => !engine.last('modelArrived')); i += 1) {
+      await new Promise((r) => setTimeout(r, 0));
+    }
+    expect(maps.map(({ engine }) => engine.last('modelArrived')?.[0])).toEqual([0, 1]);
+  });
+
+  test('a model task cancelled (its layer removed, or the engine freed) hands nothing back', async () => {
+    const { engine } = await create({ workers: false });
+    const host = engine.last('setModelTasks')?.[0] as {
+      start: (layer: number, request: number, url: string) => void;
+      cancel: (request: number) => void;
+    };
+    let decoded = false;
+
+    // Cancelled while its file is decoded: the decoded model arrives all the same
+    tiles3dWasm.decodeTile.mockImplementationOnce(() => {
+      host.cancel(9);
+      decoded = true;
+
+      return { anchor: [0, 0, 0], primitives: [] };
+    });
+    host.start(3, 9, 'https://example.org/gone.glb');
+    for (let i = 0; i < 100 && !decoded; i += 1) await new Promise((r) => setTimeout(r, 0));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(decoded).toBe(true);
+    expect(engine.args('modelArrived')).toEqual([]);
+    expect(engine.args('modelFailed')).toEqual([]);
+  });
+
   test('decoding workers: a tile loader and the model tasks given to the engine, unless turned off', async () => {
     const off = await create({ workers: false });
 
