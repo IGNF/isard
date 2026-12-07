@@ -10,7 +10,9 @@ BUILDING = "https://raw.githubusercontent.com/iTowns/iTowns2-sample-data/master/
 m = Map(center=(4.2165, 44.8441), zoom=18.2, pitch=60, bearing=180, basemap="ign-ortho", terrain="ign")
 
 # On the ground under it, turned 36° and a fifth larger, as iTowns' example sets it
-building = m.add_models(url=BUILDING, format="collada", instances=[{"lon_lat": [4.2165, 44.844], "heading": 36, "scale": 1.2}])
+building = m.add_models(
+    url=BUILDING, format="collada", instances=[{"lon_lat": [4.2165, 44.844], "heading": 36, "scale": 1.2}]
+)
 # Off the ground: drawn on the model it is draped on only
 isard = m.module("isard")
 ortho = m.add_raster(isard.geoplateforme_wmts("ORTHOIMAGERY.ORTHOPHOTOS", format="image/jpeg", ground=False))
