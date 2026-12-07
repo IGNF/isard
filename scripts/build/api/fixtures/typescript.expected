@@ -169,6 +169,7 @@ import {
   type DotOptions,
 } from './data/features.api.ts';
 import type { Layer } from './layers/layers.ts';
+import { PinLayer, type PinOptions } from './city/pins.api.ts';
 import type { GeoMap } from './map.ts';
 import { rgb, type Settings } from './settings.ts';
 import type { Camera, FlyToOptions } from './types.api.ts';
@@ -195,6 +196,11 @@ export abstract class GeoMapApi {
   /** Dots from GeoJSON points */
   addDots<P = Record<string, unknown>>(options: DotOptions<P>): DotLayer<P> {
     return this.place(new DotLayer<P>(this.host, options), options.before);
+  }
+
+  /** Pins at places, a layer the map adds */
+  addPins(options: PinOptions): PinLayer {
+    return this.place(new PinLayer(this.host, options), options.before);
   }
 
   /** Highest tilt (default 60) */
@@ -339,6 +345,65 @@ export const styleAttribution = (style: string | Style): string | undefined => {
 
   return undefined;
 };
+
+── packages/typescript/src/city/pins.api.ts
+// Made by `bun run api` from the Rust declarations (scripts/build/api.json): not to edit
+/** A layer the map adds, declared in Rust: its options and its class, its settings kept and sent to the engine */
+
+import type { GeoMap } from '../map.ts';
+import { Layer } from '../layers/layers.ts';
+import type { Placement } from '../types.ts';
+import type { Engine } from '../wasm/isard_webgpu.js';
+import { sendSize, pinOf } from './pin-numbers.ts';
+
+/** What `addPins` takes */
+export interface PinOptions extends Placement {
+  /** Its icon */
+  url?: string | undefined;
+  /** Pixels (`setSize`) */
+  size: number;
+}
+
+/** Pins at places, a layer the map adds */
+export class PinLayer extends Layer {
+  /** The options of its creation */
+  private readonly creation: { url: PinOptions['url'] };
+  /** Its pins' size, in pixels */
+  private size: number;
+
+  /** @internal Made and placed by `map.addPins` */
+  constructor(owner: GeoMap, options: PinOptions) {
+    super(owner);
+    this.creation = { url: options.url };
+    this.size = options.size;
+  }
+
+  /** Its pins' size, in pixels */
+  setSize(size: number): void {
+    this.size = size;
+    if (this.id >= 0) sendSize(this.map.engine, this.id, size);
+    this.map.requestRender();
+  }
+
+  /** Its pins' size, in pixels */
+  getSize(): number {
+    return this.size;
+  }
+
+  /** Where pin `index` stands; undefined for none */
+  getPin(index: number): number | undefined {
+    return this.id < 0 ? undefined : pinOf(this.map.engine.pinAt(this.id, index));
+  }
+
+  /** @internal Added to the engine with the values of its creation, then its settings */
+  protected create(engine: Engine): number {
+    const id = engine.addPins(this.creation.url);
+
+    sendSize(engine, id, this.size);
+
+    return id;
+  }
+}
 
 ── packages/typescript/src/cartography/vectors.api.ts
 // Made by `bun run api` from the Rust declarations (scripts/build/api.json): not to edit

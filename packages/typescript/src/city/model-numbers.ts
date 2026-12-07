@@ -55,7 +55,7 @@ export const modelFile = ({ url, data, altitudeReference }: ModelOptions) => {
   return { url: base ? new URL(url, base).href : url, altitudeReference, release: () => undefined };
 };
 
-/** The instances to engine `engine`'s layer `id`, their paths placed at the map's time it has; numbers already packed
+/** @internal The instances to engine `engine`'s layer `id`, their paths placed at the map's time it has; numbers already packed
  * (seven each) sent as they are */
 export const sendInstances = (engine: Engine, id: number, instances: readonly ModelInstance[] | Float64Array): void => {
   if (instances instanceof Float64Array) {
@@ -71,14 +71,14 @@ export const sendInstances = (engine: Engine, id: number, instances: readonly Mo
     engine.setModelPaths(id, numbers.indices, numbers.times, numbers.points, numbers.lengths);
 };
 
-/** The glow to engine `engine`'s layer `id`: its height and linear color; none as a height that is not a number */
+/** @internal The glow to engine `engine`'s layer `id`: its height and linear color; none as a height that is not a number */
 export const sendGlow = (engine: Engine, id: number, glow: ModelGlow | undefined): void => {
   const [r = 0, g = 0, b = 0] = glow ? parseColor(glow.color) : [];
 
   engine.setModelGlow(id, glow ? glow.from : Number.NaN, r, g, b);
 };
 
-/** The highlight to engine `engine`'s layer `id`: its feature and color (amber by default); none as a feature that is
+/** @internal The highlight to engine `engine`'s layer `id`: its feature and color (amber by default); none as a feature that is
  * not a number */
 export const sendHighlight = (engine: Engine, id: number, highlight: ModelHighlight | undefined): void => {
   const [r = 0, g = 0, b = 0] = highlight ? parseColor(highlight.color ?? '#ffb000') : [];
@@ -89,7 +89,7 @@ export const sendHighlight = (engine: Engine, id: number, highlight: ModelHighli
 /** When each clip on the frames' time started (`performance.now()`): sent again to a new engine, it plays on */
 const started = new WeakMap<ModelAnimation, number>();
 
-/** The clip to engine `engine`'s layer `id`: by its name ('' its first), its speed, the time it follows, when it
+/** @internal The clip to engine `engine`'s layer `id`: by its name ('' its first), its speed, the time it follows, when it
  * started (the first time it is sent); none at rest */
 export const sendAnimation = (engine: Engine, id: number, animation: ModelAnimation | undefined): void => {
   const since = animation ? (started.get(animation) ?? performance.now()) : 0;
@@ -104,7 +104,7 @@ export const sendAnimation = (engine: Engine, id: number, animation: ModelAnimat
   );
 };
 
-/** An instance's position as the engine gives it (longitude, latitude, altitude, heading), undefined for none */
+/** @internal An instance's position as the engine gives it (longitude, latitude, altitude, heading), undefined for none */
 export const positionOf = (numbers: Float64Array | undefined): ModelPosition | undefined => {
   const [lon, lat, altitude, heading] = numbers ?? [];
 

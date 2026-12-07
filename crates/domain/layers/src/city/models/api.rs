@@ -16,17 +16,17 @@
     converters = "./model-numbers.ts"
 )]
 impl ModelLayer {
-    /// Replaces the instances: moved, added, removed, the file staying on the GPU
+    /// Where and how each instance stands; set again: moved, added, removed, the file staying on the GPU
     #[api(setting = "instances", convert = "sendInstances")]
     fn set_instances(#[api(ts = "readonly ModelInstance[] | Float64Array")] instances: Page) {}
 
-    /// Lights at night the part of the model from `from` metres above its foot (a street lamp's head) in a CSS color;
-    /// undefined: none
+    /// Its glow at night: the part of the model from `from` metres above its foot (a street lamp's head) lit in a CSS
+    /// color; undefined: none
     #[api(setting = "glow", convert = "sendGlow")]
     fn set_glow(#[api(ts = "ModelGlow | undefined")] glow: Option<ModelGlow>) {}
 
-    /// Highlights a feature of the model (an IFC model's element, `hit.index` of a pick), amber by default; undefined:
-    /// none
+    /// The feature of the model highlighted (an IFC model's element, `hit.index` of a pick), amber by default;
+    /// undefined: none
     #[api(setting = "highlight", convert = "sendHighlight")]
     fn set_highlight(#[api(ts = "ModelHighlight | undefined")] highlight: Option<ModelHighlight>) {}
 
@@ -34,7 +34,8 @@ impl ModelLayer {
     #[api(setting = "drape", convert = "sendDrape", relink)]
     fn set_drape(#[api(ts = "Drape | undefined")] drape: Option<Drape>) {}
 
-    /// Plays a clip of the model's animations (`ModelAnimation`), from its start; undefined: the model at rest
+    /// The clip of the model's animations played (`ModelAnimation`), from its start when set; undefined: the model at
+    /// rest
     #[api(setting = "animation", convert = "sendAnimation")]
     fn set_animation(#[api(ts = "ModelAnimation | undefined")] animation: Option<ModelAnimation>) {}
 

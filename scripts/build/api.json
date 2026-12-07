@@ -1506,7 +1506,7 @@
             "setting": "instances"
           },
           "async": false,
-          "doc": "Replaces the instances: moved, added, removed, the file staying on the GPU",
+          "doc": "Where and how each instance stands; set again: moved, added, removed, the file staying on the GPU",
           "export": "set_instances",
           "flags": [],
           "name": "set_instances",
@@ -1527,7 +1527,7 @@
             "setting": "glow"
           },
           "async": false,
-          "doc": "Lights at night the part of the model from `from` metres above its foot (a street lamp's head) in a CSS color;\nundefined: none",
+          "doc": "Its glow at night: the part of the model from `from` metres above its foot (a street lamp's head) lit in a CSS\ncolor; undefined: none",
           "export": "set_glow",
           "flags": [],
           "name": "set_glow",
@@ -1548,7 +1548,7 @@
             "setting": "highlight"
           },
           "async": false,
-          "doc": "Highlights a feature of the model (an IFC model's element, `hit.index` of a pick), amber by default; undefined:\nnone",
+          "doc": "The feature of the model highlighted (an IFC model's element, `hit.index` of a pick), amber by default;\nundefined: none",
           "export": "set_highlight",
           "flags": [],
           "name": "set_highlight",
@@ -1591,7 +1591,7 @@
             "setting": "animation"
           },
           "async": false,
-          "doc": "Plays a clip of the model's animations (`ModelAnimation`), from its start; undefined: the model at rest",
+          "doc": "The clip of the model's animations played (`ModelAnimation`), from its start when set; undefined: the model at\nrest",
           "export": "set_animation",
           "flags": [],
           "name": "set_animation",

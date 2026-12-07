@@ -498,6 +498,12 @@ const mapLayerFile = (api: Api, layer: MapLayer, imports: Record<string, string>
     .filter((item) => item.kind === 'struct' && item.api.interface && new RegExp(`\\b${item.name}\\b`).test(typesUsed))
     .map((item) => item.name);
   const creation = layer.creation;
+  // `sendDrape` is the map's layers' own converter (`layers/layers.ts`), not one of the converters' module
+  const drapes = layer.settings.some((s) => s.convert === 'sendDrape');
+  const first = layer.deps[0];
+
+  if (!first) throw new Error(`api: ${layer.name} takes the map first (\`deps\`)`);
+
   const params = [...layer.deps.map((d) => `${camel(d.name)}: ${d.type}`), `options: ${layer.options.name}`];
 
   return joined([
@@ -505,9 +511,9 @@ const mapLayerFile = (api: Api, layer: MapLayer, imports: Record<string, string>
     '/** A layer the map adds, declared in Rust: its options and its class, its settings kept and sent to the engine */',
     '',
     ...dependencyImports(imports, path, [layer]),
-    `import { Layer, sendDrape } from '${fromHere('layers/layers.ts')}';`,
-    `import type { Drape, Placement } from '${fromHere('types.ts')}';`,
-    `import type { ${declaredTypes.join(', ')} } from '${fromHere('types.api.ts')}';`,
+    `import { ${['Layer', ...(drapes ? ['sendDrape'] : [])].join(', ')} } from '${fromHere('layers/layers.ts')}';`,
+    `import type { ${[...(/\bDrape\b/.test(typesUsed) ? ['Drape'] : []), 'Placement'].join(', ')} } from '${fromHere('types.ts')}';`,
+    ...(declaredTypes.length ? [`import type { ${declaredTypes.join(', ')} } from '${fromHere('types.api.ts')}';`] : []),
     `import type { Engine } from '${fromHere('wasm/isard_webgpu.js')}';`,
     `import { ${converters.join(', ')} } from '${layer.converters}';`,
     '',
@@ -534,7 +540,7 @@ const mapLayerFile = (api: Api, layer: MapLayer, imports: Record<string, string>
     '',
     `  /** @internal Made and placed by \`map.${layer.method}\` */`,
     `  constructor(${params.join(', ')}) {`,
-    '    super(map);',
+    `    super(${camel(first.name)});`,
     layer.prepare
       ? `    this.creation = ${layer.prepare}(options);`
       : `    this.creation = { ${creation.map((c) => `${c}: options.${c}`).join(', ')} };`,
@@ -558,9 +564,9 @@ const mapLayerFile = (api: Api, layer: MapLayer, imports: Record<string, string>
     '',
     '    return id;',
     '  }',
-    '',
     ...(layer.settings.some((s) => s.relink)
       ? [
+          '',
           '  /** @internal On a new engine, what reads another layer sent again once every layer is there */',
           '  override relink(engine: Engine): void {',
           ...layer.settings
