@@ -513,7 +513,9 @@ const mapLayerFile = (api: Api, layer: MapLayer, imports: Record<string, string>
     ...dependencyImports(imports, path, [layer]),
     `import { ${['Layer', ...(drapes ? ['sendDrape'] : [])].join(', ')} } from '${fromHere('layers/layers.ts')}';`,
     `import type { ${[...(/\bDrape\b/.test(typesUsed) ? ['Drape'] : []), 'Placement'].join(', ')} } from '${fromHere('types.ts')}';`,
-    ...(declaredTypes.length ? [`import type { ${declaredTypes.join(', ')} } from '${fromHere('types.api.ts')}';`] : []),
+    ...(declaredTypes.length
+      ? [`import type { ${declaredTypes.join(', ')} } from '${fromHere('types.api.ts')}';`]
+      : []),
     `import type { Engine } from '${fromHere('wasm/isard_webgpu.js')}';`,
     `import { ${converters.join(', ')} } from '${layer.converters}';`,
     '',

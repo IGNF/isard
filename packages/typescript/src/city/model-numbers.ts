@@ -1,10 +1,10 @@
 /** What a model layer's engine calls take (`city/models.api.ts`, generated from the Rust declarations): its file's URL,
  * its instances packed and their paths, its glow, its highlight, its clip; an instance's position read back */
 
-import type { ModelOptions } from './models.api.ts';
 import type { ModelAnimation, ModelGlow, ModelHighlight, ModelInstance, ModelPosition } from '../types.api.ts';
 import { parseColor } from '../util/color.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
+import type { ModelOptions } from './models.api.ts';
 
 /** The numbers of instances for the engine: longitude, latitude, altitude, heading, pitch, roll, scale */
 const instanceNumbers = (instances: readonly ModelInstance[]): Float64Array => {
