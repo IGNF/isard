@@ -14,5 +14,5 @@ export { parseGpx } from './data/gpx.ts';
 export { parseKml } from './data/kml.ts';
 export { loadShapefile, parseShapefile, type ShapefileOptions, type ShapefileParts } from './data/shapefile.ts';
 export { parseTopoJson, type TopoGeometry, type Topology } from './data/topojson.ts';
-export { crsOfWkt } from './geodesy/crs.ts';
+export { crsOfWkt } from './geodesy/wkt.ts';
 export { type KlvFrame, klvCamera, klvCameraAt, parseKlv } from './imagery/klv.ts';

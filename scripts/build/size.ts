@@ -280,11 +280,14 @@ export const BUDGETS = {
   //     107.0 KB measured, the growth accepted by Kevin on 2026-11-30 (main's TypeScript did geocoding and WMTS
   //     capabilities in some 3 KB)
   'isard_services_bg.wasm': 110,
-  /** The geodesy module (bindings/geodesy on crates/domain/geodesy: the projections of the built-in CRSs,
-   * `geodesy/crs.ts` on it), embedded in base64 in a module of the package and compiled at its import, with its bindings */
+  /** The geodesy module (bindings/geodesy on crates/domain/geodesy: the CRSs' projections, their names and the proj4
+   * definitions, `geodesy/geodesy.api.ts` on it), embedded in base64 in a module of the package and compiled at its
+   * first CRS, with its bindings */
   // 32  set at the single implementation of the projections (#499): 30.4 KB measured (20 KB of WebAssembly, 27
   //     in base64, its bindings 3)
-  isard_geodesy: 32,
+  // 68  the SDK's CRSs generated from bindings/geodesy (slice 10.2): the proj4 reader (numbers parsed, its errors
+  //     written), the registry of names and the application's objects, the class `Crs`                      +34.6
+  isard_geodesy: 68,
   /** The geodesy texts module (bindings/geodesy-texts on crates/domain/geodesy: MGRS written and read, a .prj's CRS),
    * embedded in base64 in a module of the package and compiled at the first MGRS or .prj call, with its bindings */
   // 50.4 set when MGRS and the .prj reading moved there from the SDK's TypeScript (slice 10 of the migration): 48.0 KB

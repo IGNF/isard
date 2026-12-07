@@ -40,14 +40,26 @@ getCrs('EPSG:2154').forward([2.3461, 48.8462]); // [652011.88, 6860882.57]: the 
 getCrs('EPSG:32631').inverse([452025.15, 5410564.93]); // [2.3461, 48.8462]
 ```
 
-`lambertConformalConic({ lat0, lon0, lat1, lat2, x0, y0, ellipsoid })` and `transverseMercator({ lon0, k0, x0, y0,
-ellipsoid })` make other CRSs of these projections (Belgian Lambert 2008, a Gauss-Krüger zone…), and
-`polarStereographic` another polar grid.
+`lambertConformalConic({ lat0, lon0, lat1, lat2, x0, y0, a, f })` and `transverseMercator({ lon0, k0, x0, y0, a, f
+})` make other CRSs of these projections (Belgian Lambert 2008, a Gauss-Krüger zone…; `a` and `f` the ellipsoid's
+semi-major axis and flattening, GRS80's by default), and `polarStereographic` another polar grid. Each gives a `Crs`:
+`forward`, `inverse`, `forwardMany` and `inverseMany` (an array of points in place, in one call), `gridNorth`.
 
 ## Any other CRS: proj4
 
-A CRS is any object with `forward([lon, lat])` and `inverse([x, y])`: a converter of
-[proj4](https://github.com/proj4js/proj4js) is one, given as it is or by name.
+A proj4 definition on WGS 84's datum, in metres (Lambert Conformal Conic, Transverse Mercator, UTM, polar
+stereographic), is read by isard itself and named for every place that takes a CRS, the basemap workers included:
+
+```ts
+import { registerCrs } from 'isard/projections';
+
+registerCrs('EPSG:3812', '+proj=lcc +lat_0=50.797815 +lon_0=4.359215833 +lat_1=49.8333333333333 +lat_2=51.1666666666667 ' +
+  '+x_0=649328 +y_0=665262 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs'); // Belgian Lambert 2008
+```
+
+Any other (another datum, another method) is an object with `forward([lon, lat])` and `inverse([x, y])` (an
+`ApplicationCrs`): a converter of [proj4](https://github.com/proj4js/proj4js) is one, given as it is or by name. It
+stays on the page and converts a point at a time.
 
 ```ts
 import proj4 from 'proj4';

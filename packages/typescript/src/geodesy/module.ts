@@ -2,7 +2,7 @@
  * The geodesy module (`bindings/geodesy` on `crates/domain/geodesy`): the projections of the built-in CRSs, the same code the
  * engine places its flat views with and the command line prepares data with. Its bytes are embedded in the package
  * (`wasm/isard_geodesy_wasm.js`, some 20 KB gzipped) and compiled the first time a CRS needs them (`geodesy()`), so
- * that `getCrs`, `reproject` and the rest stay synchronous, without a URL to resolve, and a map without a CRS never
+ * that `getCrs`, `reproject` and the rest (`geodesy/geodesy.api.ts`, generated) stay synchronous, without a URL to resolve, and a map without a CRS never
  * pays for them. A worker gets the page's compiled module in a message (`loadGeodesy`) instead, once the page has
  * compiled it (`onGeodesy`): the workers' bundles leave the bytes out.
  *
@@ -12,12 +12,10 @@
  */
 
 import { bytesOfBase64 as decode } from '../util/base64.ts';
-import { Converter, initSync, out } from '../wasm/isard_geodesy.js';
+import { crsDefinitionCount, crsDefinitions, initSync, out } from '../wasm/isard_geodesy.js';
 import { fromMgrs, initSync as initTexts, readWkt, toMgrs } from '../wasm/isard_geodesy_texts.js';
 import embeddedTexts from '../wasm/isard_geodesy_texts_wasm.js';
 import embedded from '../wasm/isard_geodesy_wasm.js';
-
-export { Converter };
 
 /** The module compiled, and its memory */
 const state: { module?: WebAssembly.Module; memory?: WebAssembly.Memory; view?: Float64Array } = {};
@@ -117,7 +115,12 @@ export const onGeodesy = (f: (module: WebAssembly.Module) => void): void => {
   else waiting.push(f);
 };
 
-/** The two numbers a point's conversion left (`Converter.forward`, `inverse`), as a view of the module's memory */
+/** The proj4 definitions the page registered past the first `sent` numbers (name, definition, …): what the workers
+ * have not been sent yet (`registerCrs`); none while the module is not compiled */
+export const crsDefinitionsAfter = (sent: number): string[] =>
+  state.module && crsDefinitionCount() > sent ? crsDefinitions().slice(sent) : [];
+
+/** The two numbers a point's conversion left (`Crs.forward`, `inverse`), as a view of the module's memory */
 export const lastPoint = (): Float64Array => {
   const memory = state.memory;
 
@@ -127,4 +130,15 @@ export const lastPoint = (): Float64Array => {
   if (state.view?.length !== 2) state.view = new Float64Array(memory.buffer, out(), 2);
 
   return state.view;
+};
+
+/** The numbers the geodesy module converts in one call (32 768 points, 512 KB): an array is copied into its memory
+ * and back, a part at a time, so that its memory, which never shrinks, stays this small whatever the data */
+const CHUNK = 65_536;
+
+/** An array of points a part at a time, each `CHUNK` numbers at most and whole points of `stride` numbers */
+export const inChunks = (points: Float64Array, stride: number, convert: (chunk: Float64Array) => void): void => {
+  const size = CHUNK - (CHUNK % stride);
+
+  for (let at = 0; at < points.length; at += size) convert(points.subarray(at, Math.min(points.length, at + size)));
 };

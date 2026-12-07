@@ -8,8 +8,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { addCrsGrid, addMgrsGrid } from '../../src/cartography/coordinate-grids.ts';
 import type { Feature } from '../../src/data/features.ts';
-import { crsOfWkt, getCrs, gridNorth } from '../../src/geodesy/crs.ts';
-import { fromMgrs, fromUtm, toMgrs, toUtm, utmZone } from '../../src/geodesy/geodesy.api.ts';
+import { fromMgrs, fromUtm, getCrs, gridNorth, toMgrs, toUtm, utmZone } from '../../src/geodesy/geodesy.api.ts';
+import { crsOfWkt } from '../../src/geodesy/wkt.ts';
 
 const read = <T>(name: string): T =>
   JSON.parse(readFileSync(join(import.meta.dir, '../../../../tests/fixtures', name), 'utf8')) as T;

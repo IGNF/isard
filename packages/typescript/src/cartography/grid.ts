@@ -5,7 +5,7 @@
  * work: 289 points a tile, whatever its size), picks the source level of the same pixel size, and lists the source
  * images the tile spans; the drawing (`resample.ts`) is done by a worker of the map, or in the page without workers.
  */
-import { type Crs, type CrsLike, forwardMany, getCrs } from '../geodesy/crs.ts';
+import { type ApplicationCrs, type Crs, type CrsLike, forwardMany, getCrs } from '../geodesy/geodesy.api.ts';
 import { latitude, longitude, mercatorX, mercatorY, tileUrl } from '../util/geo.ts';
 import { type Job, type Placed, resampler } from './resample.ts';
 
@@ -60,7 +60,7 @@ interface Matrix extends Required<Omit<TileMatrix, 'limits' | 'id'>> {
 }
 
 export interface Resolved {
-  crs: Crs;
+  crs: Crs | ApplicationCrs;
   /** Coarsest first */
   matrices: Matrix[];
   bounds: [number, number, number, number] | undefined;

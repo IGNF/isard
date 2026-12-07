@@ -4,7 +4,7 @@
 import { type Job, SOURCE_CACHE } from '../cartography/resample.ts';
 import type { BasemapRequest, BasemapResponse, BasemapWork, Priority } from '../decoding/basemap/protocol.ts';
 import { assetUrl } from '../engine-loader.ts';
-import { onGeodesy } from '../geodesy/module.ts';
+import { crsDefinitionsAfter, onGeodesy } from '../geodesy/module.ts';
 import type { PngEncoding } from '../relief/terrain.ts';
 import { mercatorX, mercatorY } from '../util/geo.ts';
 import { hasRules, onRequestRules, requestRules } from '../util/requests.ts';
@@ -77,6 +77,8 @@ export class BasemapWorkers {
   /** The worker the next file of grids goes to, in turn */
   private turn = 0;
   private namespaces = 0;
+  /** How many numbers of the page's proj4 definitions the workers were sent (`crsDefinitionsAfter`) */
+  private crsDefinitionsSent = 0;
   private terminated = false;
   /** Stops following the page's request rules */
   private readonly unfollow: () => void;
@@ -196,6 +198,18 @@ export class BasemapWorkers {
     });
   }
 
+  /** The proj4 definitions the page registered since the last request, to every worker ahead of it (messages arrive in
+   * order): a CRS registered by its definition is reprojected in the workers too */
+  private sendCrsDefinitions(): void {
+    const definitions = crsDefinitionsAfter(this.crsDefinitionsSent);
+
+    if (definitions.length === 0) return;
+    this.crsDefinitionsSent += definitions.length;
+    this.workers.forEach((w) => {
+      w.postMessage({ type: 'crs', definitions } satisfies BasemapRequest);
+    });
+  }
+
   /** Asks a worker for a tile's image or labels, on behalf of `owner` */
   request(worker: PoolWorker, work: BasemapWork, owner: object, signal?: AbortSignal): Promise<BasemapResponse> {
     return new Promise<BasemapResponse>((resolve, reject) => {
@@ -228,6 +242,7 @@ export class BasemapWorkers {
         owner,
       });
       signal?.addEventListener('abort', abort, { once: true });
+      this.sendCrsDefinitions();
       worker.postMessage({ ...work, id } satisfies BasemapRequest);
     });
   }

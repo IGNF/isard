@@ -5,7 +5,7 @@
 
 import { cogTerrainLoader, type RemoteValues } from '../cartography/cogloader.ts';
 import type { RemoteReprojection } from '../cartography/grid.ts';
-import type { CrsLike } from '../geodesy/crs.ts';
+import type { CrsLike } from '../geodesy/geodesy.api.ts';
 import { encodedTerrainLoader, type PngEncoding, type RemoteHeights } from '../relief/terrain.ts';
 import type { TerrainLoader } from '../settings.ts';
 import type { GeoMapOptions } from '../types.ts';

@@ -17,7 +17,7 @@ packages/typescript/src/geodesy legacy/crates/tools`).
 ## What is decided
 
 - **A single implementation**: the computations live in `isard-geodesy` (pure, without GPU or I/O). The engine, the SDK
-  (through the crate's wasm module, `geodesy/crs.ts` is only a facade) and the `isard` command call it. A
+  (through the crate's wasm module, `geodesy/geodesy.api.ts`, generated from `bindings/geodesy`, is only a facade) and the `isard` command call it. A
   formula rewritten elsewhere, even faster, is a deviation to report.
 - **Against an external reference**: `tests/fixtures/crs.json` (PROJ points, shared Rust/TS), `geoid.json`;
   `isard proj-check` and the crate's acceptance tests.

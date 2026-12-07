@@ -12,7 +12,7 @@ import {
   resolveGrid,
 } from '../../src/cartography/grid.ts';
 import { type Job, resample, resampler } from '../../src/cartography/resample.ts';
-import { getCrs } from '../../src/geodesy/crs.ts';
+import { getCrs } from '../../src/geodesy/geodesy.api.ts';
 import { latitude, longitude } from '../../src/util/geo.ts';
 import { setGlobals } from '../shared/fakes.ts';
 

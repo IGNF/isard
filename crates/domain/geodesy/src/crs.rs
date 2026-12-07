@@ -1,10 +1,9 @@
-//! The coordinate reference systems built in, by EPSG code or name, as the SDK's `data/crs.ts` knows them: longitudes
+//! The coordinate reference systems built in, by EPSG code or name, as the SDK knows them (`getCrs`): longitudes
 //! and latitudes (EPSG:4326, and the geographic ETRS89 and RGF93: 4258, 4171), Web Mercator (3857) and the projections
 //! of `projection`. WGS 84, ETRS89 and RGF93 are taken as one datum: they differ by less than a metre.
 
 use crate::projection::Projection;
 use glam::{DVec2, DVec3};
-use std::collections::HashMap;
 use std::f64::consts::PI;
 
 /// The sphere of Web Mercator (EPSG:3857): WGS 84's semi-major axis (metres)
@@ -67,7 +66,7 @@ pub enum Crs {
 
 /// The EPSG code of a CRS name: `EPSG:2154`, `urn:ogc:def:crs:EPSG::2154`, `urn:ogc:def:crs:EPSG:6.3:2154`,
 /// `http://www.opengis.net/def/crs/EPSG/0/2154`; `CRS:84`, `OGC:CRS84` and the IGN's `IGNF:WGS84G` are 4326, its
-/// `IGNF:LAMB93` 2154, the old names of Web Mercator 3857 (as `epsgCode` in `data/crs.ts`). None for another name
+/// `IGNF:LAMB93` 2154, the old names of Web Mercator 3857 (the SDK's `epsgCode`). None for another name
 #[must_use]
 pub fn epsg_code(name: &str) -> Option<u32> {
     // On bytes, without a slice that could fail (the geodesy module then carries no panic's message)
@@ -234,6 +233,24 @@ impl Crs {
     }
 }
 
+/// WGS 84's first eccentricity squared
+const WGS84_E2: f64 = 0.006_694_379_990_141_317;
+
+/// The bearing (degrees, clockwise from true north) at which the grid north of a CRS known only by its conversions
+/// (an application's, proj4js) points up at a longitude and latitude: ten metres of its grid's north either side of
+/// the point, back to longitudes and latitudes, measured on WGS 84's ellipsoid, where a degree of longitude is the
+/// parallel's radius N cos φ and one of latitude the meridian's M: N / M = (1 - e² sin² φ) / (1 - e²). Within some
+/// 1e-5 degree of the exact convergence (`Crs::convergence`), which a CRS isard computes takes instead
+pub fn grid_north_of(forward: impl Fn(DVec2) -> DVec2, inverse: impl Fn(DVec2) -> DVec2, lon: f64, lat: f64) -> f64 {
+    let at = forward(DVec2::new(lon, lat));
+    let south = inverse(at - DVec2::new(0.0, 10.0));
+    let north = inverse(at + DVec2::new(0.0, 10.0));
+    let (sin, cos) = lat.to_radians().sin_cos();
+    let east = (north.x - south.x) * cos * (1.0 - WGS84_E2 * sin * sin) / (1.0 - WGS84_E2);
+
+    east.atan2(north.y - south.y).to_degrees()
+}
+
 /// What a name was registered as (`Registry::register`)
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Named {
@@ -246,27 +263,43 @@ pub enum Named {
 /// The CRSs an application names (`registerCrs('EPSG:27572', '+proj=lcc …')`), over the built-in ones: a registered
 /// name wins. Names are compared by their EPSG code when they have one (`EPSG:2154` is
 /// `urn:ogc:def:crs:EPSG::2154`), else trimmed and in capitals
+///
+/// A few names at most: kept in a list, which the geodesy module carries lighter than a hash map
 #[derive(Clone, Debug, Default)]
 pub struct Registry {
-    named: HashMap<String, Named>,
+    named: Vec<(NameKey, Named)>,
+}
+
+/// The form a CRS name is compared by: its EPSG code, else the name trimmed and in capitals (ASCII)
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NameKey {
+    /// A name of an EPSG code (`EPSG:2154`, `urn:ogc:def:crs:EPSG::2154`)
+    Epsg(u32),
+    /// Another name, trimmed and in capitals
+    Name(String),
 }
 
 impl Registry {
-    /// The form a name is compared by: `EPSG:<code>`, else the name trimmed and in capitals
+    /// The form a name is compared by
     #[must_use]
-    pub fn key(name: &str) -> String {
-        epsg_code(name).map_or_else(|| name.trim().to_uppercase(), |code| format!("EPSG:{code}"))
+    pub fn key(name: &str) -> NameKey {
+        epsg_code(name).map_or_else(|| NameKey::Name(name.trim().to_ascii_uppercase()), NameKey::Epsg)
     }
 
     /// Names a CRS, over a built-in one of that name
     pub fn register(&mut self, name: &str, named: Named) {
-        self.named.insert(Self::key(name), named);
+        let key = Self::key(name);
+
+        self.named.retain(|(k, _)| *k != key);
+        self.named.push((key, named));
     }
 
     /// What a name was registered as, if it was
     #[must_use]
     pub fn registered(&self, name: &str) -> Option<Named> {
-        self.named.get(&Self::key(name)).copied()
+        let key = Self::key(name);
+
+        self.named.iter().find(|(k, _)| *k == key).map(|(_, named)| *named)
     }
 
     /// The CRS of a name: registered, else built in; None for an unknown name
@@ -375,6 +408,24 @@ mod tests {
         assert!(Crs::from_name("EPSG:27572").is_none());
         assert!(Crs::from_name("CRS:84").unwrap().is_geographic());
         assert_eq!(Crs::Geographic.convergence(10.0, 45.0), 0.0);
+    }
+
+    #[test]
+    fn the_grid_north_of_conversions_is_the_convergence() {
+        for (code, lon, lat) in [
+            (2154, -4.49, 48.39),
+            (2154, 7.75, 48.58),
+            (32631, 0.5, 45.0),
+            (3031, 60.0, -75.0),
+        ] {
+            let crs = Crs::from_epsg(code).unwrap();
+            let numeric = grid_north_of(|p| crs.forward(p.x, p.y), |p| crs.inverse(p), lon, lat);
+
+            assert!(
+                (numeric - crs.convergence(lon, lat).to_degrees()).abs() < 1e-4,
+                "{code} {numeric}"
+            );
+        }
     }
 
     #[test]

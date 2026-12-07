@@ -100,6 +100,9 @@ export type BasemapRequest =
   | { type: 'vectorTilesModule'; url: string }
   /** The page's geodesy module, compiled (the CRSs' projections: `geodesy/module.ts`), the worker's first message */
   | { type: 'geodesy'; module: WebAssembly.Module }
+  /** The proj4 definitions the page registered since it last sent some, name then definition (`registerCrs`): the
+   * worker registers them too, so that its CRSs are the page's */
+  | { type: 'crs'; definitions: string[] }
   | {
       type: 'init';
       /** Renderers by key: each draws its own layers of the same source */

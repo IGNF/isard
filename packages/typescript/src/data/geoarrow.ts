@@ -8,7 +8,7 @@
  * numbers, strings and dictionaries kept in their buffers, the other types read value by value.
  */
 
-import { type Crs, getCrs, isGeographic } from '../geodesy/crs.ts';
+import { type ApplicationCrs, type Crs, getCrs, isGeographic } from '../geodesy/geodesy.api.ts';
 import type { Properties } from '../util/geojson.ts';
 import { isRecord } from '../util/guards.ts';
 import {
@@ -339,7 +339,7 @@ const wkbGeometry = (
   chunks: readonly Chunk[],
   rows: number,
   kind: GeometryKind,
-  crs: Crs | undefined,
+  crs: Crs | ApplicationCrs | undefined,
 ): GeometryColumns => {
   const at = chunks.flatMap((chunk) => {
     const offsets = chunk.valueOffsets;

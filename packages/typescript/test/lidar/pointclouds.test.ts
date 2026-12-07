@@ -2,7 +2,7 @@
  * files of a cloud cut in tiles (their sources: the engine reads them) */
 import { describe, expect, test } from 'bun:test';
 import { LIDAR_HD_FOOTPRINTS, lidarHd, lidarHdFiles } from '../../src/cartography/geoplateforme.ts';
-import { lambertConformalConic, registerCrs } from '../../src/geodesy/crs.ts';
+import { lambertConformalConic, registerCrs } from '../../src/geodesy/geodesy.api.ts';
 import { CLASSIFICATIONS, classPalette, ownCrs, vpcFiles } from '../../src/lidar/pointclouds.ts';
 import { isStyle } from '../../src/style/vectorstyle.ts';
 

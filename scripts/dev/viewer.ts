@@ -55,7 +55,7 @@ const loadFormats = (): Promise<Formats> => {
   const src = join(root, 'packages/typescript/src');
 
   formats ??= Promise.all(
-    ['data/kml.ts', 'data/gpx.ts', 'data/topojson.ts', 'geodesy/crs.ts', 'data/shapefile.ts', 'data/csv.ts'].map(
+    ['data/kml.ts', 'data/gpx.ts', 'data/topojson.ts', 'data/reproject.ts', 'data/shapefile.ts', 'data/csv.ts'].map(
       (m) => import(join(src, m)),
     ),
   ).then((modules) => {

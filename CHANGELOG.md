@@ -7,6 +7,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- `registerCrs(name, '+proj=…')`: a proj4 definition on WGS 84's datum, in metres, read by isard itself and named for
+  every place that takes a CRS; the basemap workers are sent it, so vector tiles in such a grid (`ogcVectorTiles`) work
+  too. `isComputedCrs(name)` says whether isard computes a name (built in, or registered by a definition).
+
 - proj4 definitions read in Rust (`isard_geodesy::proj4::parse`, no PROJ): Lambert conformal conic, transverse
   Mercator and UTM, polar stereographic, longitudes and latitudes, Web Mercator and `+init=epsg:N`, on WGS 84's datum
   (GRS 80, WGS 84 or a null `+towgs84`) and in metres; any other method, datum, unit or key refused by name. Checked
@@ -97,6 +101,17 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   TypeScript reading that stays; `scripts/test/time-fixture.ts` writes the first three.
 
 ### Changed
+
+- The SDK's CRSs are generated from `bindings/geodesy` (`geodesy/geodesy.api.ts`): `Crs` is now a class (`forward`,
+  `inverse`, `forwardMany`, `inverseMany`, `gridNorth`, `isGeographic`), the names' registry is the geodesy module's
+  (`isard_geodesy::crs::Registry`) and an application's own object (proj4js's converter) is an `ApplicationCrs`
+  (`CrsLike = string | Crs | ApplicationCrs`). `lambertConformalConic`, `transverseMercator` and
+  `polarStereographic` take the ellipsoid as `a` and `f` (GRS80's, WGS 84's for the polar one, by default) instead of
+  `ellipsoid: [a, f]`. A name already looked up is found again without a call to the module (`getCrs` by name some
+  13 times faster, `gridNorth` by name 4 times); an application's CRS's grid north is computed in Rust
+  (`isard_geodesy::crs::grid_north_of`). The hand-written `geodesy/crs.ts` is gone (GeoJSON's reprojection in
+  `data/reproject.ts`, `crsOfWkt` in `geodesy/wkt.ts`). The geodesy module grows from 30 to 65 KB gzipped (the proj4
+  reader, the registry), its compilation at the first CRS 0.1 ms longer.
 
 - Points of three numbers or more (`stride`, a height after the longitude and latitude) reprojected by a built-in CRS
   in one call to the geodesy module, as pairs were, instead of a JavaScript call per point: 1.7 to 1.8 times faster

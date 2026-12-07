@@ -2,7 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import { makeVector, Utf8, vectorFromArray } from 'apache-arrow';
 import { type GeometryColumns, type GeometryKind, geoJsonGeometry } from '../../src/data/columns.ts';
 import { geoArrowColumns, isGeoArrowTable } from '../../src/data/geoarrow.ts';
-import { getCrs, reproject } from '../../src/geodesy/crs.ts';
+import { reproject } from '../../src/data/reproject.ts';
+import { getCrs } from '../../src/geodesy/geodesy.api.ts';
 import type { Feature, Geometry, Position } from '../../src/util/geojson.ts';
 import { geoArrowTable, type NativeEncoding, tableOf, wkb, wkbColumn } from './geoarrow-tables.ts';
 

@@ -23,9 +23,13 @@ One implementation, three users: a change reaches all of them, with the same num
 
 - **The engine** (the map, in the page's WebAssembly and natively): its flat views in Lambert-93, the CC zones, UTM and the polar grids, the
   relief, 3D Tiles and point clouds raised by the geoid.
-- **The SDK** (`packages/typescript`): its built-in CRSs (`getCrs`, `reproject`, `gridNorth`, the rasters and vector
-  tiles in another grid, the data files read) are a thin facade over the crate's WebAssembly module
-  (`geodesy/crs.ts` over `geodesy/module.ts`); only the CRSs plugged by an application (proj4) are computed elsewhere.
+- **The SDK** (`packages/typescript`): its CRSs (`getCrs`, `registerCrs`, `reproject`, `gridNorth`, the rasters and
+  vector tiles in another grid, the data files read) are a thin facade over the crate's WebAssembly module, generated
+  from `bindings/geodesy` (`geodesy/geodesy.api.ts` over `geodesy/module.ts`): the class `Crs`, the names' registry
+  (`isard_geodesy::crs::Registry`, held by the module), a proj4 definition read by `isard_geodesy::proj4` and sent to
+  the basemap workers with the module. Only an object an application plugs in (proj4js's `proj4('EPSG:27572')`) is
+  computed elsewhere: it stays on the page, a point at a time, its grid north from its own conversions
+  (`isard_geodesy::crs::grid_north_of`).
 - **The command line** (`isard`): data prepared before the map ([data prepared before the map](../guide/prepare)).
 
 ## The acceptance test

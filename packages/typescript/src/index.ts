@@ -166,33 +166,35 @@ export type { FeatureDataLayer, FollowedWfs, FollowWfsOptions } from './data/fol
 export type { GeoArrowTable } from './data/geoarrow.ts';
 export { parseGpx } from './data/gpx.ts';
 export { parseKml } from './data/kml.ts';
+export { reproject } from './data/reproject.ts';
 export { loadShapefile, parseShapefile, type ShapefileOptions, type ShapefileParts } from './data/shapefile.ts';
 export { type ReadBytes, type SchemaEntry, SqliteFile, type SqlRow, type SqlValue } from './data/sqlite.ts';
 export { parseTopoJson, type TopoGeometry, type Topology } from './data/topojson.ts';
 export { parseGeoPackageGeometry, parseWkb } from './data/wkb.ts';
 export { WEB_IFC } from './decoding/protocol.ts';
 export {
-  type Crs,
+  type ApplicationCrs,
+  Crs,
   type CrsLike,
-  crsOfWkt,
-  getCrs,
-  lambertConformalConic,
-  polarStereographic,
-  registerCrs,
-  reproject,
-  transverseMercator,
-} from './geodesy/crs.ts';
-export {
   fromMgrs,
   fromUtm,
+  getCrs,
+  type LambertConformalConicParameters,
+  lambertConformalConic,
   latitudeBand,
   type MgrsPosition,
+  type PolarStereographicParameters,
+  polarStereographic,
+  registerCrs,
   squareId,
+  type TransverseMercatorParameters,
   toMgrs,
   toUtm,
+  transverseMercator,
   type Utm,
   utmZone,
 } from './geodesy/geodesy.api.ts';
+export { crsOfWkt } from './geodesy/wkt.ts';
 export { type KlvFrame, klvCamera, klvCameraAt, parseKlv } from './imagery/klv.ts';
 export {
   type CalibratedPanoramaOptions,

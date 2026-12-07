@@ -4,7 +4,7 @@
  * grids are (`grid.ts`); the loaders of a raster layer (colors) and of the relief (values).
  */
 
-import { type CrsLike, getCrs } from '../geodesy/crs.ts';
+import { type CrsLike, getCrs } from '../geodesy/geodesy.api.ts';
 import { type Ramp, rampTexels } from '../util/color.ts';
 import { tileSamples, valuesOf, valuesResampler } from './cog.ts';
 import { planTile, type RemoteReprojection, type Resolved, resolveGrid, type TileMatrix } from './grid.ts';

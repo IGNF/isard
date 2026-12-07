@@ -2,10 +2,23 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type FeatureCollection, featuresOf, polygonGeometry, sourceOf } from '../../src/data/features.ts';
-import { type Crs, getCrs, gridNorth, isGeographic, registerCrs, reproject } from '../../src/geodesy/crs.ts';
-import { epsgCode } from '../../src/geodesy/geodesy.api.ts';
+import { reproject } from '../../src/data/reproject.ts';
+import {
+  type ApplicationCrs,
+  Crs,
+  epsgCode,
+  forwardMany,
+  getCrs,
+  gridNorth,
+  isComputedCrs,
+  isGeographic,
+  registerCrs,
+} from '../../src/geodesy/geodesy.api.ts';
+import { crsDefinitionsAfter } from '../../src/geodesy/module.ts';
+import { bytesOfBase64 } from '../../src/util/base64.ts';
 import { RAD } from '../../src/util/geo.ts';
 import { isRecord } from '../../src/util/guards.ts';
+import embedded from '../../src/wasm/isard_geodesy_wasm.js';
 
 /** A reference point of `tests/fixtures/crs.json`: EPSG code, longitude, latitude (degrees), easting, northing (metres),
  * the meridians' convergence (degrees), from PROJ (`cargo run -p isard-tools -- proj-check --write`) */
@@ -33,7 +46,7 @@ const ground = ([lon, lat]: readonly number[], [lon2, lat2]: readonly number[]) 
 
 /** The meridians' convergence of a CRS at a point (degrees): the grid's north to the meridian's, clockwise, read
  * from the projection itself (a central difference along the meridian) */
-const convergence = (crs: Crs, lon: number, lat: number) => {
+const convergence = (crs: Crs | ApplicationCrs, lon: number, lat: number) => {
   const h = 1e-5;
   const [x1 = 0, y1 = 0] = crs.forward([lon, lat - h]);
   const [x2 = 0, y2 = 0] = crs.forward([lon, lat + h]);
@@ -105,7 +118,11 @@ describe('built-in CRSs', () => {
     expect(epsgCode('EPSG:900913')).toBe(3857);
     expect(epsgCode('LAMB93')).toBeUndefined();
     expect(isGeographic('EPSG:4326') && isGeographic('EPSG:4171') && !isGeographic('EPSG:2154')).toBe(true);
-    expect(getCrs('urn:ogc:def:crs:EPSG::2154')).toBe(getCrs('EPSG:2154'));
+    expect(getCrs('urn:ogc:def:crs:EPSG::2154').forward([2.35, 48.85])).toEqual(
+      getCrs('EPSG:2154').forward([2.35, 48.85]),
+    );
+    // A name asked again is the same object, without a call to the module
+    expect(getCrs('EPSG:2154')).toBe(getCrs('EPSG:2154'));
   });
 
   test('an unknown CRS throws, naming the way to register it', () => {
@@ -116,7 +133,7 @@ describe('built-in CRSs', () => {
 
 describe('plugged CRSs', () => {
   /** A stand-in for a proj4 converter (`proj4('EPSG:…')`): metres east and north of 0° on a sphere */
-  const plate: Crs = {
+  const plate: ApplicationCrs = {
     forward: ([lon, lat]) => [lon * 100000, lat * 100000],
     inverse: ([x, y]) => [x / 100000, y / 100000],
   };
@@ -127,6 +144,29 @@ describe('plugged CRSs', () => {
     expect(getCrs('urn:ogc:def:crs:EPSG::99999')).toBe(plate);
     registerCrs('local:plate', plate);
     expect(getCrs('LOCAL:PLATE')).toBe(plate);
+    // A point at a time through its own conversions; its grid north from them (north up: 0)
+    const points = new Float64Array([1, 2, 3, 4]);
+
+    forwardMany('local:plate', points);
+    expect([...points]).toEqual([100000, 200000, 300000, 400000]);
+    expect(gridNorth(plate, [1, 2])).toBeCloseTo(0, 9);
+  });
+
+  test('a proj4 definition is read by isard, a Crs of its own, and kept for the workers', () => {
+    const lambert93 =
+      '+proj=lcc +lat_0=46.5 +lon_0=3 +lat_1=49 +lat_2=44 +x_0=700000 +y_0=6600000 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs';
+
+    registerCrs('test:lambert93', lambert93);
+
+    const crs = getCrs('TEST:LAMBERT93');
+    const [x = 0, y = 0] = crs.forward([2.35, 48.85]);
+    const [bx = 0, by = 0] = getCrs('EPSG:2154').forward([2.35, 48.85]);
+
+    expect(crs).toBeInstanceOf(Crs);
+    expect(Math.hypot(x - bx, y - by)).toBeLessThan(1e-6);
+    expect(isComputedCrs('test:lambert93') && !isComputedCrs('local:plate')).toBe(true);
+    expect(crsDefinitionsAfter(0).slice(-2)).toEqual(['test:lambert93', lambert93]);
+    expect(() => registerCrs('test:feet', '+proj=lcc +lat_1=49 +lat_2=44 +units=us-ft')).toThrow('test:feet');
   });
 });
 
@@ -259,8 +299,8 @@ describe('grid north', () => {
 });
 
 /** What the hand-written registry did with CRS names (`tests/fixtures/crs-names.json`, a characterization), replayed
- * on a registry of its own (a module instance apart): its registrations hide built-in CRSs, which the other test
- * files run in this process need */
+ * on the registry of `bindings/geodesy`, a module instance apart: its registrations hide built-in CRSs, which the
+ * other test files run in this process need */
 interface NameState {
   name: string;
   code: number | null;
@@ -278,11 +318,18 @@ describe('CRS names as tests/fixtures/crs-names.json recorded them', async () =>
     unknown: { name: string; message: string }[];
     registered: (NameState & { register: string; found: boolean })[];
   };
-  // The query makes Bun load the module again, its registry empty
-  const apart = '../../src/geodesy/crs.ts?names';
-  const { areaOfUse, getCrs, isBuiltInCrs, isGeographic, isKnownCrs, registerCrs } = (await import(
-    apart
-  )) as typeof import('../../src/geodesy/crs.ts');
+  // The query makes Bun load wasm-bindgen's glue again, instantiated on a memory of its own: its registry empty
+  const apart = '../../src/wasm/isard_geodesy.js?names';
+  const glue = (await import(apart)) as typeof import('../../src/wasm/isard_geodesy.js');
+
+  glue.initSync({ module: new WebAssembly.Module(bytesOfBase64(embedded ?? '')) });
+
+  const { getCrs, isBuiltInCrs, isGeographic, isKnownCrs, registerCrs } = glue;
+  const areaOfUse = (name: string) => {
+    const area = glue.areaOfUse(name);
+
+    return area && [...area];
+  };
   const stateOf = (name: string): NameState => ({
     name,
     code: epsgCode(name) ?? null,
@@ -302,7 +349,7 @@ describe('CRS names as tests/fixtures/crs-names.json recorded them', async () =>
 
   test("an application's CRS registered under a name is found by its other forms, over a built-in one", () => {
     for (const { register, found, ...recorded } of names.registered) {
-      const crs: Crs = { forward: ([x, y]) => [x, y], inverse: ([x, y]) => [x, y] };
+      const crs: ApplicationCrs = { forward: ([x, y]) => [x, y], inverse: ([x, y]) => [x, y] };
 
       registerCrs(register, crs);
       expect([register, getCrs(recorded.name) === crs]).toEqual([register, found]);

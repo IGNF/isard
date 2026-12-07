@@ -12,7 +12,7 @@ import {
   TERRAIN_URL,
 } from './cartography/basemaps.ts';
 import { isCog } from './cartography/cogloader.ts';
-import type { CrsLike } from './geodesy/crs.ts';
+import type { CrsLike } from './geodesy/geodesy.api.ts';
 import { composedTerrainLoader, float32Loader } from './relief/composed.ts';
 import { dtedMaxZoom, dtedTerrainLoader, isDted } from './relief/dted-relief.ts';
 import type { PngEncoding } from './relief/terrain.ts';

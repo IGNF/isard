@@ -9,10 +9,11 @@
  * part), the styles each feature's properties, picking a feature by its index and the export its GeoJSON.
  */
 
-import { type Crs, inverseMany, reproject } from '../geodesy/crs.ts';
+import { type ApplicationCrs, type Crs, inverseMany } from '../geodesy/geodesy.api.ts';
 import { isExpression } from '../style/vectorstyle.ts';
 import { latitude, longitude, mercatorX, mercatorY } from '../util/geo.ts';
 import type { Feature, Geometry, Position, Properties } from '../util/geojson.ts';
+import { reproject } from './reproject.ts';
 
 /** What a layer's geometry is: GeoArrow's multipoint, multilinestring or multipolygon */
 export type GeometryKind = 'points' | 'lines' | 'polygons';
@@ -74,7 +75,7 @@ export interface FeatureRows<P> {
 /** GeoJSON features as rows, kept as they are given (in their CRS: `crs`, undefined for longitudes and latitudes) */
 export interface GeoJsonRows<P> extends FeatureRows<P> {
   readonly features: readonly Feature<P>[];
-  readonly crs: Crs | undefined;
+  readonly crs: Crs | ApplicationCrs | undefined;
   /** All of them in longitudes and latitudes: those given, or reprojected in one call (not kept) */
   lonLat(): readonly Feature<P>[];
 }
@@ -94,7 +95,7 @@ const propertiesOf = <P>(features: readonly Feature<P>[], index: number): P => {
 /** GeoJSON features as a layer keeps them: as they are given (in `crs`, if not longitudes and latitudes), their
  * geometry made again when the engine needs it, in one call to the geodesy module for a CRS's; a feature reprojected
  * when asked for (picking, the export), no copy of them kept */
-export const geoJsonRows = <P>(features: readonly Feature<P>[], crs?: Crs): GeoJsonRows<P> => ({
+export const geoJsonRows = <P>(features: readonly Feature<P>[], crs?: Crs | ApplicationCrs): GeoJsonRows<P> => ({
   features,
   crs,
   length: features.length,
@@ -190,7 +191,7 @@ const LEVELS: Record<GeometryKind, number> = { points: 1, lines: 2, polygons: 3 
 
 /** Positions in longitudes and latitudes, or in a CRS's x and y, into Mercator in place: those of a CRS to longitudes
  * and latitudes first, all in one call to the geodesy module */
-export const toMercator = (positions: Float64Array, crs: Crs | undefined): Float64Array => {
+export const toMercator = (positions: Float64Array, crs: Crs | ApplicationCrs | undefined): Float64Array => {
   if (crs) inverseMany(crs, positions);
   for (let i = 0; i + 1 < positions.length; i += 2) {
     positions[i] = mercatorX(positions[i] ?? Number.NaN);
@@ -207,7 +208,7 @@ export const geoJsonGeometry = (
   geometryAt: (index: number) => Geometry | null,
   count: number,
   kind: GeometryKind,
-  crs?: Crs,
+  crs?: Crs | ApplicationCrs,
 ): GeometryColumns => {
   const positions = new Grow(new Float64Array(1024));
   /** The heights, from the first position that has one (those before at 0) */
