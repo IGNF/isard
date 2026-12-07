@@ -354,7 +354,7 @@ impl LayerState for isard_scene::cartography::symbols::SymbolLayer {
 }
 
 /// A model layer of the scene's (glTF): its drape, picked, solid
-impl LayerState for crate::models::ModelLayer {
+impl LayerState for crate::models::HeldModels {
     fn solid(&self) -> bool {
         true
     }
@@ -469,15 +469,15 @@ drawing_layer!(
 );
 
 /// A model layer: another frame asked for while its clip plays on the frames' time
-impl SceneLayer for crate::models::ModelLayer {
+impl SceneLayer for crate::models::HeldModels {
     fn prepare(&mut self, frame: &isard_scene::Frame<'_>) -> bool {
-        crate::models::ModelLayer::prepare(self, frame);
+        crate::models::HeldModels::prepare(self, frame);
 
         self.playing()
     }
 
     fn list(&self) -> (&DrawList, &dyn Resources) {
-        (crate::models::ModelLayer::list(self), self)
+        (crate::models::HeldModels::list(self), self)
     }
 }
 

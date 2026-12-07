@@ -24,7 +24,7 @@ use isard_scene::Frame;
 use isard_scene::overlay::{DRAPE_MARGIN, DrapeStyle, Overlay};
 use std::collections::{HashMap, HashSet};
 
-pub use isard_layers::city::models::ModelLayer as Models;
+use isard_layers::city::models::ModelLayer;
 
 /// What the instances' floats were written for: the instances (their version), the relief under them (its altitudes'
 /// generation and exaggeration) and the mesh's anchor
@@ -43,9 +43,9 @@ struct Seen {
 type KnownAltitudes = HashMap<[u64; 2], Option<f64>>;
 
 /// A model layer: the domain's, its model on the GPU once loaded, its drape
-pub struct ModelLayer {
+pub struct HeldModels {
     /// The instances and how they are drawn
-    pub models: Models,
+    pub models: ModelLayer,
     /// The raster layer draped on its faces
     pub drape: Option<DrapeStyle>,
     drawn: Option<DrawnModel>,
@@ -69,9 +69,9 @@ pub struct ModelLayer {
     playing: bool,
 }
 
-impl ModelLayer {
+impl HeldModels {
     /// A layer of the domain's `models`, its model to come (`set_mesh`), in `gpu`'s memory
-    pub fn new(gpu: &dyn Gpu, models: Models) -> Self {
+    pub fn new(gpu: &dyn Gpu, models: ModelLayer) -> Self {
         Self {
             models,
             drape: None,
@@ -157,7 +157,7 @@ impl ModelLayer {
         true
     }
 
-    /// Whether its clip plays on the frames' time (`Models::advance`), and so asks for another frame
+    /// Whether its clip plays on the frames' time (`ModelLayer::advance`), and so asks for another frame
     #[must_use]
     pub const fn playing(&self) -> bool {
         self.playing
@@ -334,7 +334,7 @@ impl ModelLayer {
 }
 
 /// Its draws: a primitive at the instances, its slot of uniforms, the palette, its image, the drape's table
-impl isard_map::map::layers::Layer for ModelLayer {
+impl isard_map::map::layers::Layer for HeldModels {
     fn drape(&self) -> Option<u32> {
         self.drape.map(|d| d.raster)
     }
@@ -344,7 +344,7 @@ impl isard_map::map::layers::Layer for ModelLayer {
     }
 }
 
-impl Resources for ModelLayer {
+impl Resources for HeldModels {
     fn mesh(&self, draw: &Draw) -> Option<DrawMesh<'_>> {
         self.drawn.as_ref()?.draw_mesh(draw)
     }

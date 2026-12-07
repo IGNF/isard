@@ -16,7 +16,7 @@ use isard_core::raster::cache::Motion;
 use isard_core::relief::terrain_levels;
 use isard_core::style::stops_of;
 use isard_data::style::layer::{self, LayerRule, ZoomCurve};
-use isard_engine::models::{ModelLayer, Models};
+use isard_engine::models::HeldModels;
 use isard_engine::tiles3d::tile_mesh;
 use isard_graphic_engine::renderer::draw::{DrawList, Resources};
 use isard_graphic_engine::renderer::frame::{Scene, Targets, walk};
@@ -28,7 +28,7 @@ use isard_graphic_engine::renderer::tiles::{ReadyTile, UploadedTile};
 use isard_graphic_engine::scene::polylines::Polylines;
 use isard_graphic_engine::scene::shapes::Polygons;
 use isard_layers::city::extrusion::Roofs;
-use isard_layers::city::models::Instance;
+use isard_layers::city::models::{Instance, ModelLayer};
 use isard_layers::vector_tiles::mesh as vector_tiles;
 use isard_layers::vector_tiles::mesh::{TileFills, TileLines};
 use isard_map::camera::tiles::ReliefTops;
@@ -1310,7 +1310,7 @@ fn models() {
     let rig = mesh.rig.take();
     let features = mesh.properties.as_ref().map_or(0, |p| p.features.len());
     let scene_mesh = UploadedMesh::of_primitives(gpu, (mesh.anchor, &mesh.primitives), images, features);
-    let mut models = ModelLayer::new(gpu, Models::new(Instance::parse(&model_instances()), false));
+    let mut models = HeldModels::new(gpu, ModelLayer::new(Instance::parse(&model_instances()), false));
 
     models.set_mesh(gpu, scene_mesh, rig, reach);
 

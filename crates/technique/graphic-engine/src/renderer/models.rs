@@ -17,9 +17,9 @@ use glam::{DMat4, DVec2};
 use isard_rhi::memory::{Buffer, BufferUse, Gpu, Group, Handle};
 
 /// Bytes between the slots of the primitives' uniforms (WebGPU's offset alignment)
-pub const SLOT: u32 = isard_rhi::memory::UNIFORM_SLOT;
+const SLOT: u32 = isard_rhi::memory::UNIFORM_SLOT;
 /// Bytes of the palette (`models.wgsl`'s `palette`: three rows of four floats an entry)
-pub const PALETTE: usize = MAX_JOINTS * 48;
+const PALETTE: usize = MAX_JOINTS * 48;
 
 /// Floats per instance in the buffer
 pub const INSTANCE_FLOATS: usize = MODEL_INSTANCE_BYTES as usize / 4;

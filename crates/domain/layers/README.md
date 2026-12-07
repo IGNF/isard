@@ -7,7 +7,7 @@
 ```sh
 cargo test -p isard-layers      # the unit tests, the MVT reader against @mapbox/vector-tile (tests/mvt.rs), the style
                                 # against MapLibre's (tests/maplibre_style.rs), a tile's styles (tests/vector_tile_styles.rs),
-                                # a tile's geometry (tests/vector_tile_geometry.rs)
+                                # a tile's geometry (tests/vector_tile_geometry.rs), the model instances (tests/models.rs)
 cargo bench -p isard-layers     # what reading and styling a city's, a mountain's and the world's tile costs
 ```
 
@@ -32,6 +32,9 @@ cargo bench -p isard-layers     # what reading and styling a city's, a mountain'
 | `maplibre_style` | a MapLibre style's layers, their expressions, legacy functions and filters compiled once and evaluated as MapLibre evaluates them, translated into the style of each feature's primitive (`isard-data::style`) |
 | `data/` | `vector-styles.json` (the known styles, their credits, the basemaps by name), and the fixtures of `tests/maplibre_style_rules.rs` and `maplibre_style_load.rs` (`vector-layer-rules.json`, `vector-style-sources.json`) |
 | `city` | which buildings are landmarks (a point of interest in them, and their parts), the roof OpenStreetMap's `roof:shape` says, the buildings extruded with their roofs (`city::extrusion`) |
+| `city::models` | a model layer without its mesh (`ModelLayer`): its instances, their paths, the clip of its animations, its glow and its highlight; where each instance is placed for the vertex shader (`instance_data`, packed by `isard_graphic_engine::renderer::models`) and those a view shows (`visible`, with `isard-map`'s `camera::View`) |
+| `city::models::paths` | an instance's path: its points at their times, where it stands and heads at the map's time, turning smoothly at its points |
+| `city::models::api` | the model layer of the public API (`map.addModels`), declared for wasm-facade and never compiled: the SDK's `city/models.api.ts` is generated from it |
 | `coordinate_grids` | the MGRS grid (`mgrs`) and a projected CRS's grid (`crs`): a view's lines and labels, made with `isard-geodesy`'s projections and squares; the SDK's `addMgrsGrid` and `addCrsGrid` through the geodesy module (`bindings/geodesy`), checked against `tests/fixtures/coordinate-grids.json` |
 
 The other modules of the target (`labels`, `lidar`, `fields`, `imagery`, `backdrop`, `relief`, `feature_layers`,
@@ -55,3 +58,11 @@ gave the engine for recorded tiles (each array's length, a hash of its bytes, it
 `tests/vector_tile_geometry.rs` and the SDK's `packages/typescript/test/decoding/vector-tile-geometry.test.ts` check
 that the task gives them again, bit for bit but for one difference they state (the roofs' metres from
 `isard-geodesy`).
+
+`tests/fixtures/model-instances.json` holds what the former TypeScript converters gave the engine for model instances
+(standing, on paths, across the antimeridian and at a pole) and the floats, origin, footprint, places and visible
+instances the former Rust gave: `tests/models.rs` and the SDK's `packages/typescript/test/city/models.test.ts` check
+that both sides give them again.
+
+`isard-layers` depends on `isard-map` for the camera's view (`camera::View`: its frustum, the surface a point stands
+on) that culls the model instances; `isard-map` never imports `isard-layers`, so there is no cycle.

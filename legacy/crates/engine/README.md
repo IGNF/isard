@@ -26,6 +26,7 @@ cargo test -p isard-engine
 | `raster`     | raster tiles (WMTS, XYZ): a source's tiles loaded and kept, a stack of up to four drawn in one pass                                     |
 | `symbols`    | the labels: the glyph and icon atlases, a symbol layer's labels and style, their placement                                              |
 | `tiles3d`    | a 3D Tiles layer: its tileset loaded (meshes, points, external tilesets, splats), its draws listed for any backend                     |
+| `models`     | a model layer held until the map holds its layers (`HeldModels`): the domain's layer beside its model on the GPU, the relief under its instances, its drape |
 | `loading`    | the loading state of the layers loaded by tree (3D Tiles, point clouds), their downloads cancelled by the host's abort                 |
 | `probe`      | what the map measures by drawing: the solid scene seen from a probe, read back a frame or two later (`Gpu::read`)                      |
 

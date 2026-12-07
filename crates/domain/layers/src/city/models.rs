@@ -242,13 +242,13 @@ pub struct Animation {
 /// An instance moving along a path: its index, its path, and its own heading added to the path's bearing (a model
 /// whose front is not glTF's +Z)
 #[derive(Clone, Debug, PartialEq)]
-pub struct Moving {
+struct Moving {
     /// Its index in the instances
-    pub instance: usize,
+    instance: usize,
     /// Its points at their times
-    pub path: Path,
+    path: Path,
     /// Degrees
-    pub heading: f64,
+    heading: f64,
 }
 
 /// A model layer without its mesh: its instances and how they are drawn
