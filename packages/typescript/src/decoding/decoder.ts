@@ -133,7 +133,7 @@ const tiles3dReady = (): Promise<unknown> => {
   return ready;
 };
 
-/** Compiles the decoder's module at `url` ahead of the first job: the page decoding (`workers: false`) does it while
+/** @internal Compiles the decoder's module at `url` ahead of the first job: the page decoding (`workers: false`) does it while
  * the engine loads, so its first model does not wait for it; a failure is said by the first job */
 export const prepare = (url: string | URL): void => {
   tiles3dUrl ||= String(url);

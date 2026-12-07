@@ -298,7 +298,7 @@ const decodingWorkers = (options: Pick<GeoMapOptions, 'workers' | 'quality'>): n
   return count === false || count <= 0 || typeof Worker === 'undefined' ? 0 : count;
 };
 
-/** For a map without decoding workers, the page's decoding jobs and their module loaded and compiled while the engine
+/** @internal For a map without decoding workers, the page's decoding jobs and their module loaded and compiled while the engine
  * loads, so that its first model does not wait for them (as when the engine's own module decoded them) */
 export const preparePageDecoder = (
   options: Pick<GeoMapOptions, 'workers' | 'quality' | 'tiles3dWasmUrl' | 'assetsUrl'>,
