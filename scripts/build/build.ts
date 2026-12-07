@@ -86,6 +86,12 @@ const MODULES: { name: string; crate: string; cargo: string[]; bindgen?: string[
     why: "COLLADA models read (isard-graphic-engine's formats::collada and quick-xml, through bindings/collada), in the decoding workers, with the first COLLADA model",
   },
   {
+    name: 'isard_ifc',
+    crate: 'isard_bindings_ifc',
+    cargo: ['-p', 'isard-bindings-ifc'],
+    why: "IFC models' storeys, elements, properties and placement read (isard-layers' city::ifc, through bindings/ifc), their parts meshed by web-ifc put together, in the decoding workers, with the first IFC model",
+  },
+  {
     name: 'isard_vector_tiles',
     crate: 'isard_bindings_vector_tiles',
     cargo: ['-p', 'isard-bindings-vector-tiles'],

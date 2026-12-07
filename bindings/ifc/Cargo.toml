@@ -1,0 +1,23 @@
+[package]
+name = "isard-bindings-ifc"
+version.workspace = true
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "The IFC module (isard_ifc_bg.wasm): an IFC file's storeys, elements, properties and placement read by isard-layers (city::ifc), its parts meshed by web-ifc put together, for the decoding workers, loaded with the first IFC model"
+
+# One WebAssembly file, built by scripts/build/build.ts and fetched by the decoding workers
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+isard-layers = { path = "../../crates/domain/layers" }
+# The model's summary handed to the engine as JSON
+serde_json.workspace = true
+wasm-bindgen.workspace = true
+
+[lints]
+workspace = true

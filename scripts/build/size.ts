@@ -237,6 +237,11 @@ export const BUDGETS = {
   // 70.5 set with the module: 67.1 KB measured, most of it the COLLADA reader (formats::collada), then quick-xml's
   //      parser (no default feature: no encodings, no serde), f64 parsing and the hash maps (twiggy)
   'isard_collada_bg.wasm': 70.5,
+  /** The IFC module (bindings/ifc: an IFC file's STEP text read by isard-layers' city::ifc, its parts put together),
+   * loaded by the decoding workers with the first IFC model; web-ifc, which meshes it, is fetched beside it */
+  // 105.6 set with the module: 100.6 KB measured (the STEP reader, the product classes' table, isard-geodesy's
+  //       projections for the map conversion, serde_json for the summary); beside web-ifc's 1.6 MB
+  'isard_ifc_bg.wasm': 105.6,
   /** The vector tiles module (bindings/vector-tiles: the vector tiles read, those of `vectors()` styled, cut to the tile
    * and made ready for the GPU), loaded by the basemap workers with the first tile */
   // 36  buildings extruded there too (earcut's roofs, the walls)                                  +2.5
@@ -467,6 +472,7 @@ export const checkSizes = (): boolean => {
     'isard_draco_bg.wasm': ['isard_draco_bg.wasm'],
     'isard_ktx2_bg.wasm': ['isard_ktx2_bg.wasm'],
     'isard_collada_bg.wasm': ['isard_collada_bg.wasm'],
+    'isard_ifc_bg.wasm': ['isard_ifc_bg.wasm'],
     'isard_vector_tiles_bg.wasm': ['isard_vector_tiles_bg.wasm'],
     'isard_grid_bg.wasm': ['isard_grid_bg.wasm'],
     'isard_coordinate_grids_bg.wasm': ['isard_coordinate_grids_bg.wasm'],
