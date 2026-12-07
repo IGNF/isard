@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import { placeIfc, storeyModel } from '../../src/city/ifc.ts';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { type IfcPlace, type IfcPlacing, placeIfc, storeyModel } from '../../src/city/ifc.ts';
 import { getCrs } from '../../src/geodesy/crs.ts';
 
 /** The JSON chunk of a glTF binary, and the values of an accessor */
@@ -77,5 +79,67 @@ describe('IFC placing', () => {
     expect(
       placeIfc({ shift: [0, 0, 0], unit: 1, map: [0, 0, 0, 1, 0, 1], crs: 'EPSG:9999', site: [2, 48, 0] })?.from,
     ).toBe('site');
+  });
+});
+
+describe('IFC characterization (tests/fixtures/ifc-place.json, ifc-model.json)', () => {
+  const placeFixture = JSON.parse(
+    readFileSync(join(import.meta.dir, '../../../../tests/fixtures/ifc-place.json'), 'utf8'),
+  );
+  const modelFixture = JSON.parse(
+    readFileSync(join(import.meta.dir, '../../../../tests/fixtures/ifc-model.json'), 'utf8'),
+  );
+
+  test('placeIfc places each recorded case as recorded', () => {
+    const { degrees, metres, heading } = placeFixture.tolerance;
+
+    placeFixture.cases.forEach(({ placing, place }: { placing: IfcPlacing; place: IfcPlace | null }) => {
+      const placed = placeIfc(placing);
+
+      if (!place) {
+        expect(placed).toBeUndefined();
+
+        return;
+      }
+      expect(placed?.from).toBe(place.from);
+      expect(Math.abs((placed?.lonLat[0] ?? 0) - place.lonLat[0])).toBeLessThan(degrees);
+      expect(Math.abs((placed?.lonLat[1] ?? 0) - place.lonLat[1])).toBeLessThan(degrees);
+      expect(Math.abs((placed?.elevation ?? 0) - place.elevation)).toBeLessThan(metres);
+      expect(Math.abs((placed?.heading ?? 0) - place.heading)).toBeLessThan(heading);
+    });
+  });
+
+  test('storeyModel makes the recorded primitives of the recorded parts', () => {
+    const { parts, primitives } = modelFixture.storey;
+    const { gltf, values } = read(
+      storeyModel(
+        parts.map(
+          (p: {
+            feature: number;
+            color: [number, number, number, number];
+            positions: number[];
+            indices: number[];
+          }) => ({
+            ...p,
+            positions: Float32Array.from(p.positions),
+            indices: Uint32Array.from(p.indices),
+          }),
+        ),
+      ),
+    );
+
+    expect(
+      gltf.meshes[0].primitives.map((p: { attributes: { POSITION: number; _BATCHID: number }; indices: number }) => ({
+        positions: values(p.attributes.POSITION),
+        features: values(p.attributes._BATCHID),
+        indices: values(p.indices),
+      })),
+    ).toEqual(
+      primitives.map(({ positions, features, indices }: Record<string, number[]>) => ({
+        positions,
+        features,
+        indices,
+      })),
+    );
   });
 });
