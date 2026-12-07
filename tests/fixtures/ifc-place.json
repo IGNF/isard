@@ -3,7 +3,8 @@
   "tolerance": {
     "degrees": 1e-9,
     "metres": 0.000001,
-    "heading": 1e-7
+    "heading": 0.01,
+    "why": "convergence: the old reader measured it 100 m north on a sphere, isard-geodesy computes it"
   },
   "cases": [
     {

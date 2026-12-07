@@ -9,7 +9,9 @@
  *   bun scripts/test/ifc-fixture.ts <web-ifc package folder> <folder of .ifc files>
  *
  * The Rust test (`crates/domain/layers/tests/ifc.rs`) reads both; the files it reads itself are those of
- * `crates/domain/layers/data/ifc/`.
+ * `crates/domain/layers/data/ifc/`. It also writes `crates/domain/layers/data/ifc/products.txt`, the classes of
+ * products of each schema web-ifc knows and their attributes after the seven every product has, from the package's
+ * `ifc-schema.d.ts` (copied beside it): how `layers::city::ifc` names an element's class and its attributes.
  */
 
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -155,15 +157,35 @@ const storey = {
     }),
   ),
 };
+/** Why the headings are compared to a hundredth of a degree: the old reader took the grid's convergence from a point
+ * 100 m north on a sphere, `isard-geodesy` gives it exactly (0.002 degree apart in UTM 60 south) */
+const HEADING = 'convergence: the old reader measured it 100 m north on a sphere, isard-geodesy computes it';
 const header = {
   recorded: 'scripts/test/ifc-fixture.ts from packages/typescript/src/city/ifc.ts at 85887590, web-ifc 0.0.78',
 };
 
 writeFileSync(
   join(root, 'tests/fixtures/ifc-place.json'),
-  `${JSON.stringify({ ...header, tolerance: { degrees: 1e-9, metres: 1e-6, heading: 1e-7 }, cases: [...placed, ...written] }, null, 1)}\n`,
+  `${JSON.stringify({ ...header, tolerance: { degrees: 1e-9, metres: 1e-6, heading: 0.01, why: HEADING }, cases: [...placed, ...written] }, null, 1)}\n`,
 );
 writeFileSync(
   join(root, 'tests/fixtures/ifc-model.json'),
   `${JSON.stringify({ ...header, tolerance: { metres: 1e-6 }, models, storey }, null, 1)}\n`,
 );
+
+/** The attributes every product starts with */
+const PRODUCT = ['GlobalId', 'OwnerHistory', 'Name', 'Description', 'ObjectType', 'ObjectPlacement', 'Representation'];
+const schemaText = readFileSync(join(packageFolder, 'ifc-schema.d.ts'), 'utf8');
+const products = ['# Written by scripts/test/ifc-fixture.ts from web-ifc 0.0.78 (ifc-schema.d.ts): not to edit'];
+
+for (const [, schema = '', body = ''] of schemaText.matchAll(/export declare namespace (IFC\w+) \{([\s\S]*?)\n\}/g)) {
+  products.push(`[${schema}]`);
+  for (const [, name = '', fields = ''] of body.matchAll(
+    /\n {4}class (Ifc\w+) extends \w+ \{\n([\s\S]*?)\n {8}constructor/g,
+  )) {
+    const names = [...fields.matchAll(/^ {8}(\w+): /gm)].map((m) => m[1]).filter((f) => f !== 'type');
+
+    if (PRODUCT.every((p, i) => names[i] === p)) products.push([name, ...names.slice(7)].join(' '));
+  }
+}
+writeFileSync(join(root, 'crates/domain/layers/data/ifc/products.txt'), `${products.join('\n')}\n`);
