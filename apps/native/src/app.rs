@@ -484,7 +484,7 @@ fn open(engine: &mut Engine, options: &Options, wake: &Wake) -> Result<Map, Stri
         let id = engine.add_models(url.clone(), None, format);
         let [lon, lat] = options.view.center;
 
-        engine.set_model_instances(id, &[lon, lat, 0.0, 0.0, 0.0, 0.0, 1.0]);
+        engine.set_model_instances(id, Some(vec![lon, lat, 0.0, 0.0, 0.0, 0.0, 1.0]));
     }
 
     Ok(map)

@@ -1159,6 +1159,142 @@
     },
     {
       "api": {
+        "interface": true
+      },
+      "doc": "An element of an IFC model (a wall, a slab, a window, a stair…)",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Its IFC class (`IfcWall`, `IfcSlab`, `IfcWindow`…)",
+          "name": "class",
+          "type": "String"
+        },
+        {
+          "api": {},
+          "doc": "",
+          "name": "name",
+          "type": "String"
+        },
+        {
+          "api": {},
+          "doc": "Its storey's index",
+          "name": "storey",
+          "type": "u32"
+        },
+        {
+          "api": {
+            "ts": "Record<string, Record<string, string | number | boolean | null>>"
+          },
+          "doc": "Its properties: its attributes, then its property and quantity sets, by name",
+          "name": "properties",
+          "type": "Page"
+        }
+      ],
+      "kind": "struct",
+      "name": "IfcElement"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "Where an IFC file places its model: its origin's position and height, the way its north faces",
+      "fields": [
+        {
+          "api": {
+            "ts": "LonLat"
+          },
+          "doc": "Longitude and latitude",
+          "name": "lon_lat",
+          "type": "[f64;2]"
+        },
+        {
+          "api": {},
+          "doc": "Metres above the sea (its map conversion's height, its site's `RefElevation`)",
+          "name": "elevation",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "Degrees clockwise from the north of the model's north (an instance's `heading`)",
+          "name": "heading",
+          "type": "f64"
+        },
+        {
+          "api": {
+            "ts": "'map' | 'site'"
+          },
+          "doc": "How it is known: its map conversion (exact), or its site's latitude and longitude",
+          "name": "from",
+          "type": "String"
+        }
+      ],
+      "kind": "struct",
+      "name": "IfcPlace"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "A storey of an IFC model",
+      "fields": [
+        {
+          "api": {},
+          "doc": "",
+          "name": "name",
+          "type": "String"
+        },
+        {
+          "api": {},
+          "doc": "Metres above the model's origin",
+          "name": "elevation",
+          "type": "f64"
+        },
+        {
+          "api": {
+            "ts": "number[]"
+          },
+          "doc": "Its elements' indices",
+          "name": "elements",
+          "type": "Page"
+        }
+      ],
+      "kind": "struct",
+      "name": "IfcStorey"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "An IFC model's summary (`ModelLayer.getIfc`), read with its file",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Where the file places the model, if it says (`IfcMapConversion` in a CRS isard knows, else `IfcSite`'s position)",
+          "name": "place",
+          "type": "Option<IfcPlace>"
+        },
+        {
+          "api": {
+            "ts": "IfcStorey[]"
+          },
+          "doc": "Its storeys from the lowest up, the elements outside any (the site's) in one of their own at the start",
+          "name": "storeys",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "ts": "IfcElement[]"
+          },
+          "doc": "Its elements (the picked features), by their index",
+          "name": "elements",
+          "type": "Page"
+        }
+      ],
+      "kind": "struct",
+      "name": "IfcSummary"
+    },
+    {
+      "api": {
         "module": "services",
         "record": true
       },
@@ -1501,7 +1637,7 @@
           "type": "GeoMap"
         }
       ],
-      "doc": "A model (glTF, COLLADA) drawn at positions, in one instanced draw; `pickFeature` gives the instance's index",
+      "doc": "A model (glTF, COLLADA, IFC) drawn at positions, in one instanced draw; `pickFeature` gives the feature's index (an\nIFC model's element, with its properties)",
       "kind": "class",
       "methods": [
         {
@@ -1510,17 +1646,38 @@
             "setting": "instances"
           },
           "async": false,
-          "doc": "Where and how each instance stands; set again: moved, added, removed, the file staying on the GPU",
+          "doc": "Where and how each instance stands; set again: moved, added, removed, the file staying on the GPU. Undefined:\nthe model where its file places it (an IFC file's place), nowhere for a file that does not say",
           "export": "set_instances",
           "flags": [],
           "name": "set_instances",
           "params": [
             {
               "api": {
-                "ts": "readonly ModelInstance[] | Float64Array"
+                "ts": "readonly ModelInstance[] | Float64Array | undefined"
               },
               "name": "instances",
-              "type": "Page"
+              "type": "Option<Page>"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "convert": "sendStoreys",
+            "setting": "storeys"
+          },
+          "async": false,
+          "doc": "An IFC model's storeys shown, from the lowest up to this one (an index of `getIfc().storeys`), those above not\ndrawn nor picked; undefined: all",
+          "export": "set_storeys",
+          "flags": [],
+          "name": "set_storeys",
+          "params": [
+            {
+              "api": {
+                "ts": "number | undefined"
+              },
+              "name": "storeys",
+              "type": "Option<u32>"
             }
           ],
           "returns": null
@@ -1628,6 +1785,39 @@
             }
           ],
           "returns": null
+        },
+        {
+          "api": {
+            "convert": "ifcOf",
+            "query": "modelIfc",
+            "returns": "IfcSummary | undefined"
+          },
+          "async": false,
+          "doc": "An IFC model's summary once its file has arrived: where the file places it, its storeys from the lowest up\n(their elements), its elements with their properties; undefined for another model, or before",
+          "export": "get_ifc",
+          "flags": [],
+          "name": "get_ifc",
+          "params": [],
+          "returns": null
+        },
+        {
+          "api": {
+            "convert": "featureOf",
+            "query": "modelFeature",
+            "returns": "Feature | undefined"
+          },
+          "async": false,
+          "doc": "@internal The feature picked (`pickFeature`, 'hoverfeature'): an IFC model's element, its IFC class, name and\nstorey and its properties read with the file (its attributes, its property and quantity sets), its index as id;\nundefined for another model",
+          "export": "feature_at",
+          "flags": [],
+          "name": "feature_at",
+          "params": [
+            {
+              "name": "index",
+              "type": "u32"
+            }
+          ],
+          "returns": null
         }
       ],
       "name": "ModelLayer"
@@ -1642,7 +1832,7 @@
           "api": {
             "option": true
           },
-          "doc": "URL of the model's file: a glTF binary (`.glb`: meshes, textures, Draco, meshopt, KTX2, as in 3D Tiles), or a\nCOLLADA document (`.dae`, `format: 'collada'`) with its textures next to it; or its bytes (`data`)",
+          "doc": "URL of the model's file: a glTF binary (`.glb`: meshes, textures, Draco, meshopt, KTX2, as in 3D Tiles), a\nCOLLADA document (`.dae`, `format: 'collada'`) with its textures next to it, or an IFC file (`.ifc`, `format:\n'ifc'`); or its bytes (`data`)",
           "name": "url",
           "type": "Option<String>"
         },
@@ -1667,10 +1857,18 @@
         {
           "api": {
             "option": true,
-            "ts": "'glb' | 'collada'"
+            "ts": "'glb' | 'collada' | 'ifc'"
           },
-          "doc": "The file's format: `'glb'` (the default) or `'collada'` (SketchUp's, Blender's, the BIM tools' exports: their\nmeshes in metres, their up axis turned, their materials' colors, transparencies and textures; lights, cameras,\nanimations and skins left out)",
+          "doc": "The file's format: `'glb'` (the default), `'collada'` (SketchUp's, Blender's, the BIM tools' exports: their\nmeshes in metres, their up axis turned, their materials' colors, transparencies and textures; lights, cameras,\nanimations and skins left out) or `'ifc'` (the BIM tools' own: Revit, ArchiCAD, Tekla, Allplan, Bonsai; its\ngeometry meshed by web-ifc in the decoding workers, on the web only; its storeys, elements, properties and place\nread by isard: `getIfc`, `storeys`, its elements picked with their properties)",
           "name": "format",
+          "type": "Option<String>"
+        },
+        {
+          "api": {
+            "option": true
+          },
+          "doc": "With `format: 'ifc'`, the folder of web-ifc's `web-ifc-api.js` and `web-ifc.wasm` (ending with `/`; default\njsDelivr's web-ifc 0.0.78): self-hosted for offline or locked-down networks (`setAllowedOrigins` checks it)",
+          "name": "web_ifc",
           "type": "Option<String>"
         },
         {
@@ -1684,12 +1882,17 @@
         },
         {
           "api": {
-            "required": true,
-            "ts": "readonly ModelInstance[] | Float64Array"
+            "ts": "readonly ModelInstance[] | Float64Array | undefined"
           },
-          "doc": "Where and how each instance stands (`setInstances`): or their numbers packed, seven each (longitude, latitude,\naltitude, heading, pitch, roll, scale), as the layers placing thousands of trees send them",
+          "doc": "Where and how each instance stands (`setInstances`): or their numbers packed, seven each (longitude, latitude,\naltitude, heading, pitch, roll, scale), as the layers placing thousands of trees send them. None: one where the\nfile places it (an IFC file's place: its heading, its elevation above the sea with `altitudeReference: 'sea'`,\nelse on the ground)",
           "name": "instances",
-          "type": "Page"
+          "type": "Option<Page>"
+        },
+        {
+          "api": {},
+          "doc": "An IFC model's storeys shown from the lowest up to this one (`setStoreys`); none: all",
+          "name": "storeys",
+          "type": "Option<u32>"
         },
         {
           "api": {

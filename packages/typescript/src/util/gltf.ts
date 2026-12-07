@@ -1,5 +1,4 @@
-/** glTF binaries made by the page (the basemap's trees and furniture, the photos, IFC models): their
- * bounds, their buffers, their chunks */
+/** glTF binaries made by the page (the basemap's trees and furniture, the photos): their bounds, their chunks */
 
 /** Lowest and highest of interleaved x, y, z (glTF needs them on positions) */
 export const bounds = (xyz: readonly number[]): { min: number[]; max: number[] } => {
@@ -29,41 +28,4 @@ export const glbOf = (gltf: unknown, bin: Uint8Array): Uint8Array<ArrayBuffer> =
   out.set(bin, 28 + jsonLength);
 
   return out;
-};
-
-/** A glTF buffer view (`target`: 34962 vertices, 34963 indices, none for an image) */
-interface BufferView {
-  buffer: 0;
-  byteOffset: number;
-  byteLength: number;
-  target?: number;
-}
-
-/** A glTF buffer made part by part, each 4-byte aligned in a view of its own */
-export const bufferBuilder = () => {
-  const parts: Uint8Array[] = [];
-  const views: BufferView[] = [];
-  let offset = 0;
-
-  return {
-    views,
-    /** A part appended; its view's index */
-    append(bytes: Uint8Array, target?: number): number {
-      views.push({ buffer: 0, byteOffset: offset, byteLength: bytes.byteLength, ...(target && { target }) });
-      parts.push(bytes);
-      offset += Math.ceil(bytes.byteLength / 4) * 4;
-
-      return views.length - 1;
-    },
-    /** The buffer: the parts at their views' offsets */
-    bin(): Uint8Array<ArrayBuffer> {
-      const bin = new Uint8Array(offset);
-
-      parts.forEach((p, i) => {
-        bin.set(p, views[i]?.byteOffset ?? 0);
-      });
-
-      return bin;
-    },
-  };
 };

@@ -38,12 +38,13 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
-// The camera and what its methods take are declared once in `isard_map::navigation::api`, written by `bun run api`
+// The camera and what its methods take are declared once in `isard_map::navigation::api` (an IFC model's summary in
+// `isard_layers::city::models::api`), written by `bun run api`
 // into the SDK's `types.api.ts` next to this module's folder (`src/wasm/`, `dist/wasm/`), exported again from here
 #[wasm_bindgen(typescript_custom_section)]
 const TYPES: &str = r#"
-import type { AnimationOptions, Camera, FirstPersonView, FitBoundsOptions, FitBox, FlyToOptions } from '../types.api.js';
-export type { AnimationOptions, Camera, FirstPersonView, FitBoundsOptions, FitBox, FlyToOptions };
+import type { AnimationOptions, Camera, FirstPersonView, FitBoundsOptions, FitBox, FlyToOptions, IfcElement, IfcSummary } from '../types.api.js';
+export type { AnimationOptions, Camera, FirstPersonView, FitBoundsOptions, FitBox, FlyToOptions, IfcElement, IfcSummary };
 
 /** Tile counters of a raster layer */
 export interface RasterLayerStats {

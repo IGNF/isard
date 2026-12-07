@@ -5,7 +5,7 @@
  */
 
 import type { DecodedTile } from '../wasm/isard_tiles3d.js';
-import { type DecodedModel, type ModelFormat, modelLoad, type WorkerReply, type WorkerRequest } from './protocol.ts';
+import { type DecodedModel, type ModelFormat, type ModelGiven, modelLoad, type WorkerReply, type WorkerRequest } from './protocol.ts';
 
 /** The decoding jobs' module, as `decoder.page.js` bundles it */
 type Jobs = typeof import('./decoder.ts');
@@ -61,9 +61,9 @@ export class PageDecoder {
     id: number,
     url: string,
     format: ModelFormat,
-    images: Record<string, string> | undefined,
+    given: ModelGiven | undefined,
   ): Promise<DecodedModel> {
-    return this.job<DecodedModel>(id, (job) => modelLoad(job, url, format, images));
+    return this.job<DecodedModel>(id, (job) => modelLoad(job, url, format, given));
   }
 
   /** A load run as the page's job, numbered for the page (`message` of that number), its reply settling the promise */
@@ -117,7 +117,7 @@ export class PageDecoder {
 /** A load's reply, settling its promise */
 const settle = (pending: Pending, reply: WorkerReply): void => {
   if (reply.type === 'tile') pending.resolve(reply.tile);
-  else if (reply.type === 'model') pending.resolve(reply.words);
+  else if (reply.type === 'model') pending.resolve(reply.ifc === undefined ? reply.words : { words: reply.words, ifc: reply.ifc });
   else if (reply.type === 'error') {
     pending.reject(reply.aborted ? new DOMException(`tile ${reply.id} aborted`, 'AbortError') : new Error(reply.error));
   } else pending.reject(new Error(`isard: unexpected reply "${reply.type}" to a load`));

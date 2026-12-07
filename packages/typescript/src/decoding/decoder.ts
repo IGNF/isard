@@ -4,30 +4,33 @@
  * other images with createImageBitmap (an opaque one then compressed for the GPU, BC1 or ETC1, where it has the
  * format), then transfers GPU-ready arrays back. The chunks of COPC point clouds are
  * fetched by range requests and decoded by the point cloud module (the LAZ decoder), loaded with the first one. The
- * raster tiles whose edges the engine reads (the orthophotos padded with white) are decoded here with those edges.
+ * raster tiles whose edges the engine reads (the orthophotos padded with white) are decoded here with those edges. An
+ * IFC model is meshed by web-ifc (loaded from its folder with the first one) and read by the IFC module.
  */
 
 import { fetchOk, httpError, request } from '../util/fetch.ts';
 import { readAtMost } from '../util/read.ts';
-import { setRequestRules } from '../util/requests.ts';
+import { checkUrl, setRequestRules } from '../util/requests.ts';
 import initCollada, { colladaImages, decodeCollada } from '../wasm/isard_collada.js';
 import initDraco, { decodeDraco } from '../wasm/isard_draco.js';
+import initIfc, { decodeIfc } from '../wasm/isard_ifc.js';
 import initKtx2, { type TextureFormats, transcodeKtx2 } from '../wasm/isard_ktx2.js';
 import initPoints, { decodeCopc, decodeLazFile, decodePotree, readLidarHdTile } from '../wasm/isard_points.js';
 import initPotree, { decodePotree as decodeBrotliPotree } from '../wasm/isard_potree.js';
 import initSog, { decodeTile as decodeSog } from '../wasm/isard_sog.js';
 import type { DecodedPrimitive } from '../wasm/isard_tiles3d.js';
 import initTiles3d, { compressImage, decodeTile, dracoRequests, spzRequests } from '../wasm/isard_tiles3d.js';
-import type { DecoderModules, WorkerReply, WorkerRequest } from './protocol.ts';
+import { type DecoderModules, WEB_IFC, type WorkerReply, type WorkerRequest } from './protocol.ts';
 
 /** The 3D Tiles module: its URL, and its instance once loaded */
 let tiles3dUrl = '';
 let ready: Promise<unknown> | undefined;
-let decoders: DecoderModules = { draco: '', ktx2: '', collada: '' };
-/** The Draco, KTX2 and COLLADA modules' instances, once loaded */
+let decoders: DecoderModules = { draco: '', ktx2: '', collada: '', ifc: '' };
+/** The Draco, KTX2, COLLADA and IFC modules' instances, once loaded */
 let draco: Promise<unknown> | undefined;
 let ktx2: Promise<unknown> | undefined;
 let collada: Promise<unknown> | undefined;
+let ifc: Promise<unknown> | undefined;
 let formats: TextureFormats = { astc: false, bptc: false, etc: false, s3tc: false };
 /** The SOG module (the 3D Tiles module with SOG's WebP images decoded): its URL, and its instance once loaded */
 let sogUrl = '';
@@ -117,6 +120,10 @@ export const handleMessage = (message: WorkerRequest, reply: Reply): void => {
         void loadCollada(message, reply);
         break;
       }
+      if (message.format === 'ifc') {
+        void loadIfc(message, reply);
+        break;
+      }
       void load(
         message.id,
         message.url,
@@ -195,6 +202,193 @@ const loadCollada = async (
     const words = decodeCollada(document, paths, textures, transform);
 
     reply({ type: 'model', id, words }, [words.buffer]);
+  } catch (error) {
+    reply({ type: 'error', id, error: String(error), aborted: controller.signal.aborted });
+  } finally {
+    controllers.delete(id);
+  }
+};
+
+/** What isard uses of web-ifc's API (ThatOpen, MPL-2.0): a file opened, its meshes streamed, its shift to the origin */
+interface WebIfcApi {
+  SetWasmPath(path: string, absolute: boolean): void;
+  Init(): Promise<void>;
+  OpenModel(data: Uint8Array, settings: { COORDINATE_TO_ORIGIN: boolean }): number;
+  CloseModel(model: number): void;
+  StreamAllMeshes(model: number, callback: (mesh: WebIfcMesh) => void): void;
+  GetGeometry(model: number, id: number): WebIfcGeometry;
+  GetVertexArray(pointer: number, size: number): Float32Array;
+  GetIndexArray(pointer: number, size: number): Uint32Array;
+  GetCoordinationMatrix(model: number): number[];
+  wasmModule: { StreamAllMeshes(model: number, callback: (mesh: WebIfcMesh) => void): void };
+}
+
+/** A product's geometries as web-ifc streams them, each placed by its matrix, in its color */
+interface WebIfcMesh {
+  expressID: number;
+  geometries: {
+    size(): number;
+    get(i: number): {
+      geometryExpressID: number;
+      flatTransformation: number[];
+      color: { x: number; y: number; z: number; w: number };
+    };
+  };
+}
+
+/** A geometry's vertices (six numbers each: position, normal) and triangles in web-ifc's memory */
+interface WebIfcGeometry {
+  GetVertexData(): number;
+  GetVertexDataSize(): number;
+  GetIndexData(): number;
+  GetIndexDataSize(): number;
+  delete(): void;
+}
+
+/** web-ifc by its folder, imported and initialised with the first IFC model (a failure tried again by the next) */
+const webIfcs = new Map<string, Promise<WebIfcApi>>();
+
+const webIfc = (base: string): Promise<WebIfcApi> => {
+  const known = webIfcs.get(base);
+
+  if (known) return known;
+
+  const loaded = import(/* @vite-ignore */ `${base}web-ifc-api.js`).then(
+    async (module: { IfcAPI: new () => WebIfcApi }) => {
+      const api = new module.IfcAPI();
+
+      api.SetWasmPath(base, true);
+      await api.Init();
+
+      return api;
+    },
+  );
+
+  webIfcs.set(base, loaded);
+  loaded.catch(() => webIfcs.delete(base));
+
+  return loaded;
+};
+
+/** Arrays put one after the other */
+const joined = <T extends Float32Array | Uint32Array>(Kind: new (length: number) => T, parts: readonly T[]): T => {
+  const out = new Kind(parts.reduce((n, p) => n + p.length, 0));
+
+  parts.reduce((at, p) => {
+    out.set(p, at);
+
+    return at + p.length;
+  }, 0);
+
+  return out;
+};
+
+/** An IFC file's parts as web-ifc meshes them: each placed geometry of a product, its product's IFC number, its color,
+ * its positions (metres, in the model's y-up frame turned half a turn round y: its north toward +z, glTF's front) and
+ * its triangles, one after the other in flat arrays; web-ifc's shift of the model toward the origin */
+const meshIfc = (api: WebIfcApi, bytes: Uint8Array) => {
+  const model = api.OpenModel(bytes, { COORDINATE_TO_ORIGIN: true });
+  const ids: number[] = [];
+  const colors: number[] = [];
+  const vertexCounts: number[] = [];
+  const indexCounts: number[] = [];
+  const positions: Float32Array[] = [];
+  const indices: Uint32Array[] = [];
+  const add = (mesh: WebIfcMesh) => {
+    for (let i = 0; i < mesh.geometries.size(); i++) {
+      const placed = mesh.geometries.get(i);
+      const geometry = api.GetGeometry(model, placed.geometryExpressID);
+      const v = api.GetVertexArray(geometry.GetVertexData(), geometry.GetVertexDataSize());
+      const [m0 = 1, m1 = 0, m2 = 0, , m4 = 0, m5 = 1, m6 = 0, , m8 = 0, m9 = 0, m10 = 1, , m12 = 0, m13 = 0, m14 = 0] =
+        placed.flatTransformation;
+      const part = new Float32Array((v.length / 6) * 3);
+
+      for (let k = 0, p = 0; k < v.length; k += 6, p += 3) {
+        const [x = 0, y = 0, z = 0] = [v[k], v[k + 1], v[k + 2]];
+
+        part[p] = -(m0 * x + m4 * y + m8 * z + m12);
+        part[p + 1] = m1 * x + m5 * y + m9 * z + m13;
+        part[p + 2] = -(m2 * x + m6 * y + m10 * z + m14);
+      }
+
+      const triangles = api.GetIndexArray(geometry.GetIndexData(), geometry.GetIndexDataSize()).slice();
+      const { x, y, z, w } = placed.color;
+
+      ids.push(mesh.expressID);
+      colors.push(x, y, z, w);
+      vertexCounts.push(part.length / 3);
+      indexCounts.push(triangles.length);
+      positions.push(part);
+      indices.push(triangles);
+      geometry.delete();
+    }
+  };
+
+  try {
+    // web-ifc 0.0.78's browser build takes fewer arguments than its API passes: called directly then
+    try {
+      api.StreamAllMeshes(model, add);
+    } catch (error) {
+      if (!/arguments/.test(String(error))) throw error;
+      api.wasmModule.StreamAllMeshes(model, add);
+    }
+
+    return {
+      ids: Uint32Array.from(ids),
+      colors: Float32Array.from(colors),
+      vertexCounts: Uint32Array.from(vertexCounts),
+      indexCounts: Uint32Array.from(indexCounts),
+      positions: joined(Float32Array, positions),
+      indices: joined(Uint32Array, indices),
+      shift: Float64Array.from(api.GetCoordinationMatrix(model).slice(12, 15)),
+    };
+  } finally {
+    api.CloseModel(model);
+  }
+};
+
+/**
+ * An IFC file (`addModels({ format: 'ifc' })`): fetched while web-ifc (from its folder, `webIfc`) and the IFC module
+ * load, meshed by web-ifc, then read by the IFC module (its storeys, elements, properties and place) and put together
+ * into a mesh in words (`Mesh::to_words`: a primitive per storey and color, each element a feature) with its summary
+ * (`decodeIfc`'s JSON). An abort while it downloads rejects the job
+ */
+const loadIfc = async (
+  { id, url, priority, webIfc: base = WEB_IFC }: Extract<WorkerRequest, { type: 'load' }>,
+  reply: Reply,
+): Promise<void> => {
+  const controller = new AbortController();
+
+  controllers.set(id, controller);
+  try {
+    // web-ifc is imported from there
+    checkUrl(base);
+    ifc ??= initIfc({ module_or_path: request(decoders.ifc) });
+
+    // Fetch priority: not yet in TypeScript's lib
+    const init: RequestInit & { priority?: 'high' | 'low' } = {
+      signal: controller.signal,
+      ...(priority ? { priority } : {}),
+    };
+    const [response, api] = await Promise.all([fetchOk(url, init), webIfc(base), ifc]);
+    const document = new Uint8Array(await response.arrayBuffer());
+    const parts = meshIfc(api, document);
+    const decoded = decodeIfc(
+      document,
+      parts.ids,
+      parts.colors,
+      parts.vertexCounts,
+      parts.positions,
+      parts.indexCounts,
+      parts.indices,
+      parts.shift,
+    );
+    // A copy of the module's memory, its own buffer to transfer
+    const words = decoded.words as BigUint64Array<ArrayBuffer>;
+    const summary = decoded.summary;
+
+    decoded.free();
+    reply({ type: 'model', id, words, ifc: summary }, [words.buffer]);
   } catch (error) {
     reply({ type: 'error', id, error: String(error), aborted: controller.signal.aborted });
   } finally {

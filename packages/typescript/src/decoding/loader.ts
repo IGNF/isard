@@ -12,6 +12,7 @@ import {
   type DecodedModel,
   type DecoderModules,
   type ModelFormat,
+  type ModelGiven,
   modelLoad,
   type WorkerReply,
   type WorkerRequest,
@@ -82,14 +83,9 @@ export class TileLoader implements TileLoaderLike {
   }
 
   /** @internal A model layer's file (`ModelTaskHost.start`), fetched and decoded on the least busy worker (`modelLoad`);
-   * `images`: a COLLADA document's textures the page gives, the URL of each by its path */
-  loadModel(
-    id: number,
-    url: string,
-    format: ModelFormat,
-    images: Record<string, string> | undefined,
-  ): Promise<DecodedModel> {
-    return this.job<DecodedModel>(id, modelLoad(id, url, format, images));
+   * `given`: what the page gives with it (a COLLADA document's textures, web-ifc's folder) */
+  loadModel(id: number, url: string, format: ModelFormat, given: ModelGiven | undefined): Promise<DecodedModel> {
+    return this.job<DecodedModel>(id, modelLoad(id, url, format, given));
   }
 
   /** A load on the least busy worker, its reply settling the promise */
@@ -282,7 +278,7 @@ export class TileLoader implements TileLoaderLike {
     if (!pending) return;
     this.pending.delete(reply.id);
     if (reply.type === 'tile') pending.resolve(reply.tile);
-    else if (reply.type === 'model') pending.resolve(reply.words);
+    else if (reply.type === 'model') pending.resolve(reply.ifc === undefined ? reply.words : { words: reply.words, ifc: reply.ifc });
     else if (reply.type === 'points') pending.resolve(reply.vertices);
     else if (reply.type === 'image') pending.resolve(reply.image);
     else if (reply.aborted) pending.reject(new DOMException(`tile ${reply.id} aborted`, 'AbortError'));

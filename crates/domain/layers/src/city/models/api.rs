@@ -3,7 +3,8 @@
 //! writes the class from it (`city/models.api.ts`); the numbers the engine takes are made by `city/model-numbers.ts`
 //! (`converters`).
 
-/// A model (glTF, COLLADA) drawn at positions, in one instanced draw; `pickFeature` gives the instance's index
+/// A model (glTF, COLLADA, IFC) drawn at positions, in one instanced draw; `pickFeature` gives the feature's index (an
+/// IFC model's element, with its properties)
 #[api(
     class,
     map_layer,
@@ -16,9 +17,15 @@
     converters = "./model-numbers.ts"
 )]
 impl ModelLayer {
-    /// Where and how each instance stands; set again: moved, added, removed, the file staying on the GPU
+    /// Where and how each instance stands; set again: moved, added, removed, the file staying on the GPU. Undefined:
+    /// the model where its file places it (an IFC file's place), nowhere for a file that does not say
     #[api(setting = "instances", convert = "sendInstances")]
-    fn set_instances(#[api(ts = "readonly ModelInstance[] | Float64Array")] instances: Page) {}
+    fn set_instances(#[api(ts = "readonly ModelInstance[] | Float64Array | undefined")] instances: Option<Page>) {}
+
+    /// An IFC model's storeys shown, from the lowest up to this one (an index of `getIfc().storeys`), those above not
+    /// drawn nor picked; undefined: all
+    #[api(setting = "storeys", convert = "sendStoreys")]
+    fn set_storeys(#[api(ts = "number | undefined")] storeys: Option<u32>) {}
 
     /// Its glow at night: the part of the model from `from` metres above its foot (a street lamp's head) lit in a CSS
     /// color; undefined: none
@@ -47,13 +54,25 @@ impl ModelLayer {
         returns = "ModelPosition | undefined"
     )]
     fn get_instance_position(index: u32) {}
+
+    /// An IFC model's summary once its file has arrived: where the file places it, its storeys from the lowest up
+    /// (their elements), its elements with their properties; undefined for another model, or before
+    #[api(query = "modelIfc", convert = "ifcOf", returns = "IfcSummary | undefined")]
+    fn get_ifc() {}
+
+    /// @internal The feature picked (`pickFeature`, 'hoverfeature'): an IFC model's element, its IFC class, name and
+    /// storey and its properties read with the file (its attributes, its property and quantity sets), its index as id;
+    /// undefined for another model
+    #[api(query = "modelFeature", convert = "featureOf", returns = "Feature | undefined")]
+    fn feature_at(index: u32) {}
 }
 
 /// What `map.addModels` takes: the model's file, its instances, how they are drawn
 #[api(options)]
 pub struct ModelOptions {
-    /// URL of the model's file: a glTF binary (`.glb`: meshes, textures, Draco, meshopt, KTX2, as in 3D Tiles), or a
-    /// COLLADA document (`.dae`, `format: 'collada'`) with its textures next to it; or its bytes (`data`)
+    /// URL of the model's file: a glTF binary (`.glb`: meshes, textures, Draco, meshopt, KTX2, as in 3D Tiles), a
+    /// COLLADA document (`.dae`, `format: 'collada'`) with its textures next to it, or an IFC file (`.ifc`, `format:
+    /// 'ifc'`); or its bytes (`data`)
     #[api(option)]
     pub url: Option<String>,
     /// The bytes of the file, in place of a URL (a COLLADA document's textures then given by `images`)
@@ -63,18 +82,28 @@ pub struct ModelOptions {
     /// texture not given leaves its material its color)
     #[api(ts = "Record<string, ArrayBuffer | ArrayBufferView<ArrayBuffer>>", option)]
     pub images: Option<Page>,
-    /// The file's format: `'glb'` (the default) or `'collada'` (SketchUp's, Blender's, the BIM tools' exports: their
+    /// The file's format: `'glb'` (the default), `'collada'` (SketchUp's, Blender's, the BIM tools' exports: their
     /// meshes in metres, their up axis turned, their materials' colors, transparencies and textures; lights, cameras,
-    /// animations and skins left out)
-    #[api(ts = "'glb' | 'collada'", option)]
+    /// animations and skins left out) or `'ifc'` (the BIM tools' own: Revit, ArchiCAD, Tekla, Allplan, Bonsai; its
+    /// geometry meshed by web-ifc in the decoding workers, on the web only; its storeys, elements, properties and place
+    /// read by isard: `getIfc`, `storeys`, its elements picked with their properties)
+    #[api(ts = "'glb' | 'collada' | 'ifc'", option)]
     pub format: Option<String>,
+    /// With `format: 'ifc'`, the folder of web-ifc's `web-ifc-api.js` and `web-ifc.wasm` (ending with `/`; default
+    /// jsDelivr's web-ifc 0.0.78): self-hosted for offline or locked-down networks (`setAllowedOrigins` checks it)
+    #[api(option)]
+    pub web_ifc: Option<String>,
     /// What the altitudes are above: `'ground'` (the relief, the default) or `'sea'` (the ellipsoid)
     #[api(ts = "'ground' | 'sea'", option)]
     pub altitude_reference: Option<String>,
     /// Where and how each instance stands (`setInstances`): or their numbers packed, seven each (longitude, latitude,
-    /// altitude, heading, pitch, roll, scale), as the layers placing thousands of trees send them
-    #[api(ts = "readonly ModelInstance[] | Float64Array", required)]
-    pub instances: Page,
+    /// altitude, heading, pitch, roll, scale), as the layers placing thousands of trees send them. None: one where the
+    /// file places it (an IFC file's place: its heading, its elevation above the sea with `altitudeReference: 'sea'`,
+    /// else on the ground)
+    #[api(ts = "readonly ModelInstance[] | Float64Array | undefined")]
+    pub instances: Option<Page>,
+    /// An IFC model's storeys shown from the lowest up to this one (`setStoreys`); none: all
+    pub storeys: Option<u32>,
     /// Its glow at night (`setGlow`)
     #[api(ts = "ModelGlow | undefined")]
     pub glow: Option<ModelGlow>,
@@ -164,4 +193,56 @@ pub struct ModelPosition {
     pub altitude: f64,
     /// Degrees clockwise from north
     pub heading: f64,
+}
+
+/// An IFC model's summary (`ModelLayer.getIfc`), read with its file
+#[api(interface)]
+pub struct IfcSummary {
+    /// Where the file places the model, if it says (`IfcMapConversion` in a CRS isard knows, else `IfcSite`'s position)
+    pub place: Option<IfcPlace>,
+    /// Its storeys from the lowest up, the elements outside any (the site's) in one of their own at the start
+    #[api(ts = "IfcStorey[]")]
+    pub storeys: Page,
+    /// Its elements (the picked features), by their index
+    #[api(ts = "IfcElement[]")]
+    pub elements: Page,
+}
+
+/// Where an IFC file places its model: its origin's position and height, the way its north faces
+#[api(interface)]
+pub struct IfcPlace {
+    /// Longitude and latitude
+    #[api(ts = "LonLat")]
+    pub lon_lat: [f64; 2],
+    /// Metres above the sea (its map conversion's height, its site's `RefElevation`)
+    pub elevation: f64,
+    /// Degrees clockwise from the north of the model's north (an instance's `heading`)
+    pub heading: f64,
+    /// How it is known: its map conversion (exact), or its site's latitude and longitude
+    #[api(ts = "'map' | 'site'")]
+    pub from: String,
+}
+
+/// A storey of an IFC model
+#[api(interface)]
+pub struct IfcStorey {
+    pub name: String,
+    /// Metres above the model's origin
+    pub elevation: f64,
+    /// Its elements' indices
+    #[api(ts = "number[]")]
+    pub elements: Page,
+}
+
+/// An element of an IFC model (a wall, a slab, a window, a stair…)
+#[api(interface)]
+pub struct IfcElement {
+    /// Its IFC class (`IfcWall`, `IfcSlab`, `IfcWindow`…)
+    pub class: String,
+    pub name: String,
+    /// Its storey's index
+    pub storey: u32,
+    /// Its properties: its attributes, then its property and quantity sets, by name
+    #[api(ts = "Record<string, Record<string, string | number | boolean | null>>")]
+    pub properties: Page,
 }

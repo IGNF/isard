@@ -3,12 +3,13 @@
  * with the first one.
  */
 
-import { givenImages } from '../city/model-numbers.ts';
+import { givenWith } from '../city/model-numbers.ts';
 import type { TileLoader } from '../decoding/loader.ts';
 import type { PageDecoder } from '../decoding/page-decoder.ts';
 import type { DecodedModel } from '../decoding/protocol.ts';
 import { type EngineClass, startPageDecoder, startTileLoader } from '../engine-loader.ts';
 import type { Settings } from '../settings.ts';
+import type { IfcSummary } from '../types.api.ts';
 import type { GeoMapOptions } from '../types.ts';
 import type { Engine, ModelTaskHost } from '../wasm/isard_webgpu.js';
 import { applySettings } from './engine-settings.ts';
@@ -22,7 +23,7 @@ export type Tiles3dEngineOptions = Pick<
 
 /** A decoded model's bitmaps closed: nothing takes them (a COLLADA document's words have none) */
 const closeBitmaps = (decoded: DecodedModel): void => {
-  if (decoded instanceof BigUint64Array) return;
+  if (decoded instanceof BigUint64Array || 'words' in decoded) return;
   decoded.primitives.forEach((primitive) => {
     primitive.bitmap?.close();
   });
@@ -31,8 +32,9 @@ const closeBitmaps = (decoded: DecodedModel): void => {
 /**
  * The model tasks of `engine` on the decoding workers, or in the page without them (`ModelTaskHost`): each file
  * fetched and decoded there at rest, y-up (`modelLoad`): a glTF binary as a 3D Tiles content, its images decoded by
- * the browser; a COLLADA document, its textures fetched next to it or given by the page (`givenImages`), as a mesh in
- * words. A task the engine cancelled (its layer removed, or the engine freed: a device lost, the map destroyed) hands
+ * the browser; a COLLADA document, its textures fetched next to it or given by the page (`givenWith`), as a mesh in
+ * words; an IFC file meshed by web-ifc (from the folder the page gives), as a mesh in words with its summary, parsed
+ * here. A task the engine cancelled (its layer removed, or the engine freed: a device lost, the map destroyed) hands
  * nothing back, its bitmaps closed; the next engine asks for its models again
  */
 const modelTasks = (loader: Pick<TileLoader | PageDecoder, 'loadModel' | 'abort'>, engine: Engine): ModelTaskHost => {
@@ -40,10 +42,11 @@ const modelTasks = (loader: Pick<TileLoader | PageDecoder, 'loadModel' | 'abort'
 
   return {
     start: (layer, request, url, format) => {
-      loader.loadModel(request, url, format, givenImages(url)).then(
+      loader.loadModel(request, url, format, givenWith(url)).then(
         (decoded) => {
           if (cancelled.delete(request)) closeBitmaps(decoded);
-          else engine.modelArrived(layer, decoded);
+          else if ('ifc' in decoded) engine.modelArrived(layer, decoded.words, JSON.parse(decoded.ifc) as IfcSummary);
+          else engine.modelArrived(layer, decoded, undefined);
         },
         (error: unknown) => {
           if (!cancelled.delete(request)) engine.modelFailed(layer, String(error));

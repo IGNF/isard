@@ -1,7 +1,7 @@
 /**
- * `isard/formats`: KML, GPX, TopoJSON, Shapefile and CSV read into GeoJSON feature collections, for the feature layers; IFC
- * models (BIM) into a glTF binary per storey with their elements, for the model layers (a COLLADA model is read by the
- * models layer itself: `map.addModels({ url, format: 'collada' })`).
+ * `isard/formats`: KML, GPX, TopoJSON, Shapefile and CSV read into GeoJSON feature collections, for the feature layers (a
+ * COLLADA or IFC model is read by the models layer itself: `map.addModels({ url, format: 'collada' })`, `format:
+ * 'ifc'`).
  *
  * ```ts
  * import { parseGpx } from 'isard/formats';
@@ -9,16 +9,6 @@
  * ```
  */
 
-export {
-  type IfcElement,
-  type IfcModel,
-  type IfcOptions,
-  type IfcPlace,
-  type IfcProperties,
-  type IfcStorey,
-  loadIfc,
-  WEB_IFC,
-} from './city/ifc.ts';
 export { type CsvOptions, parseCsv, parseWktGeometry } from './data/csv.ts';
 export { parseGpx } from './data/gpx.ts';
 export { parseKml } from './data/kml.ts';

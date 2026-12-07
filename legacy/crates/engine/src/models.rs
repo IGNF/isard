@@ -152,7 +152,7 @@ impl HeldModels {
 
         drawn.pose(frame.gpu, self.models.pose());
         drawn.write_uniforms(frame.gpu, look);
-        drawn.list_draws(ranges, look.glow.is_some());
+        drawn.list_draws(ranges, look.glow.is_some(), |k| self.models.shows_primitive(k));
 
         true
     }

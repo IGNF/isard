@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { givenImages, modelFile, modelNumbers } from '../../src/city/model-numbers.ts';
+import { givenWith, modelFile, modelNumbers } from '../../src/city/model-numbers.ts';
 
 const PATH = join(import.meta.dir, '../../../../tests/fixtures/model-instances.json');
 
@@ -67,12 +67,12 @@ describe('models', () => {
       images: { 'textures/brick.png': new Uint8Array([2]) },
       instances: [],
     });
-    const given = givenImages(file.url);
+    const given = givenWith(file.url)?.images;
 
     expect(file.url).toStartWith('blob:');
     expect(Object.keys(given ?? {})).toEqual(['textures/brick.png']);
     expect(given?.['textures/brick.png']).toStartWith('blob:');
     file.release();
-    expect(givenImages(file.url)).toBeUndefined();
+    expect(givenWith(file.url)).toBeUndefined();
   });
 });

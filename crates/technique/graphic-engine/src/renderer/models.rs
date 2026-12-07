@@ -254,8 +254,9 @@ impl DrawnModel {
 
     /// Each primitive's draws, the opaque ones then the glass (their color's alpha under 1, blended over what is behind
     /// them): at the instances the camera shows in the frame (and lit at night with a glow), all of them picked, those
-    /// the camera or the sun shows in a scene's depth (the glass casting no shadow)
-    pub fn list_draws(&mut self, ranges: InstanceRanges, glow: bool) {
+    /// the camera or the sun shows in a scene's depth (the glass casting no shadow); a primitive `shown` refuses (an
+    /// IFC model's storey hidden) left out
+    pub fn list_draws(&mut self, ranges: InstanceRanges, glow: bool, shown: impl Fn(usize) -> bool) {
         let all = (0, ranges.all);
         let seen = (ranges.seen.first, ranges.seen.first + ranges.seen.count);
         let either = (ranges.either.first, ranges.either.first + ranges.either.count);
@@ -270,7 +271,7 @@ impl DrawnModel {
         self.list.clear(passes);
         for (k, primitive) in opaque.chain(translucent) {
             // An empty primitive (a buffer of no bytes cannot be bound) is left out
-            if primitive.count == 0 {
+            if primitive.count == 0 || !shown(k) {
                 continue;
             }
 

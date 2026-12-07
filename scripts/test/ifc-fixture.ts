@@ -51,7 +51,9 @@ class ThreadWorker {
 
 Object.assign(globalThis, { Worker: ThreadWorker });
 
-const { loadIfc, placeIfc, storeyModel } = await import('../../packages/typescript/src/city/ifc.ts');
+// The old reader, gone since: this script runs from a checkout of 85887590 (`git worktree add --detach <dir> 85887590`,
+// the script copied there)
+const { loadIfc, placeIfc, storeyModel } = await import(join(root, 'packages/typescript/src/city/ifc.ts'));
 const webIfc = `${resolve(packageFolder)}/`;
 const files = readdirSync(filesFolder)
   .filter((name) => name.endsWith('.ifc'))

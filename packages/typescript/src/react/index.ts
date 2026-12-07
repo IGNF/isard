@@ -26,7 +26,7 @@ export { CustomLayer, type CustomLayerProps } from './CustomLayer.tsx';
 export { useMap, useMapEvent, useMapRedraw } from './context.ts';
 export { Effect, type EffectProps } from './Effect.tsx';
 export { Circles, Fills, Lines } from './features.api.tsx';
-export { Ifc, type IfcProps, useFrame } from './Ifc.tsx';
+export { useFrame } from './frame.ts';
 export { IsardMap, type IsardMapProps, type MapEventProps } from './IsardMap.tsx';
 export { Layer, type LayerHandles, type LayerProps, type LayerType } from './Layer.tsx';
 export { Marker, type MarkerProps } from './Marker.tsx';

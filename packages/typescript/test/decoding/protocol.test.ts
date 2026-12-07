@@ -115,6 +115,7 @@ describe('decoding worker', () => {
         draco: 'https://example.org/isard_draco_bg.wasm',
         ktx2: 'https://example.org/isard_ktx2_bg.wasm',
         collada: 'https://example.org/isard_collada_bg.wasm',
+        ifc: 'https://example.org/isard_ifc_bg.wasm',
       },
       formats: { astc: false, bptc: false, etc: false, s3tc: false },
       points: 'https://example.org/isard_points_bg.wasm',

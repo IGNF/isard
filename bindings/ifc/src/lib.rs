@@ -14,7 +14,7 @@ use wasm_bindgen::prelude::*;
 /// (`colors`, four each), its vertices (`vertex_counts` of `positions`, x, y, z in metres in the model's y-up frame,
 /// its north toward +z) and triangles (`index_counts` of `indices`); `shift` web-ifc's move of it toward the origin.
 /// Gives `[words, summary]`: the model in words, and in JSON its `place` (none when the file says nothing),
-/// `storeys` (name, elevation, elements), `primitiveStoreys` and `elements` (`type`, `name`, `storey`, `properties`)
+/// `storeys` (name, elevation, elements), `primitiveStoreys` and `elements` (`class`, `name`, `storey`, `properties`)
 ///
 /// # Errors
 ///
@@ -106,7 +106,7 @@ fn summary(model: &Model, primitive_storeys: &[u32]) -> Value {
                 })
                 .collect();
 
-            json!({ "type": e.class, "name": e.name, "storey": e.storey, "properties": sets })
+            json!({ "class": e.class, "name": e.name, "storey": e.storey, "properties": sets })
         })
         .collect();
 

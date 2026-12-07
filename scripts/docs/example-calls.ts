@@ -83,6 +83,7 @@ const WORKER: Record<string, string> = {
   isard_draco: 'decoding',
   isard_ktx2: 'decoding',
   isard_collada: 'decoding',
+  isard_ifc: 'decoding',
   isard_vector_tiles: 'basemap',
   isard_grid: 'basemap',
 };

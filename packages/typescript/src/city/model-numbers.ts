@@ -1,7 +1,18 @@
 /** What a model layer's engine calls take (`city/models.api.ts`, generated from the Rust declarations): its file's URL,
- * its instances packed and their paths, its glow, its highlight, its clip; an instance's position read back */
+ * its instances packed and their paths, its glow, its highlight, its clip, its storeys shown; an instance's position,
+ * an IFC model's summary and elements read back */
 
-import type { ModelAnimation, ModelGlow, ModelHighlight, ModelInstance, ModelPosition } from '../types.api.ts';
+import type { ModelGiven } from '../decoding/protocol.ts';
+import type {
+  IfcElement,
+  IfcSummary,
+  ModelAnimation,
+  ModelGlow,
+  ModelHighlight,
+  ModelInstance,
+  ModelPosition,
+} from '../types.api.ts';
+import type { Feature } from '../util/geojson.ts';
 import { parseColor } from '../util/color.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 import type { ModelOptions } from './models.api.ts';
@@ -39,26 +50,27 @@ export const modelNumbers = (instances: readonly ModelInstance[]) => ({
   ...pathNumbers(instances),
 });
 
-/** The textures the page gave with a COLLADA document's bytes (`ModelOptions.images`): by the document's `blob:` URL,
- * the `blob:` URL of each by its path, until the layer is removed */
-const given = new Map<string, Record<string, string>>();
+/** What the page gave with a model's file, by its URL (the `blob:` one of its bytes), until the layer is removed: a
+ * COLLADA document's textures (`ModelOptions.images`, the `blob:` URL of each by its path), web-ifc's folder
+ * (`ModelOptions.webIfc`) */
+const given = new Map<string, ModelGiven>();
 
-/** @internal The textures the page gave with the model file at `url` (`ModelOptions.images`), the URL of each by its
- * path in the document; none for a file the page did not give */
-export const givenImages = (url: string): Record<string, string> | undefined => given.get(url);
+/** @internal What the page gave with the model file at `url`: a COLLADA document's textures, the URL of each by its
+ * path in the document, web-ifc's folder; none for a file given nothing */
+export const givenWith = (url: string): ModelGiven | undefined => given.get(url);
 
 /** @internal A model layer's file as the engine takes it, made once when the layer is made: its URL against the page
  * (the decoding workers fetch it, and a relative URL would be theirs), or a `blob:` URL of the page's bytes, with
  * one for each texture given with them (`givenImages`), let go by `release` once the layer is removed; its altitudes'
  * reference, its format */
-export const modelFile = ({ url, data, images, altitudeReference, format }: ModelOptions) => {
+export const modelFile = ({ url, data, images, altitudeReference, format, webIfc }: ModelOptions) => {
   if (data) {
     const blob = URL.createObjectURL(new Blob([data]));
     const textures = Object.fromEntries(
       Object.entries(images ?? {}).map(([path, bytes]) => [path, URL.createObjectURL(new Blob([bytes]))]),
     );
 
-    given.set(blob, textures);
+    given.set(blob, { images: textures, ...(webIfc ? { webIfc } : {}) });
 
     const release = () => {
       given.delete(blob);
@@ -72,14 +84,28 @@ export const modelFile = ({ url, data, images, altitudeReference, format }: Mode
   if (!url) throw new Error('isard: a model needs a url or data');
 
   const base = typeof document === 'undefined' ? undefined : document.baseURI;
+  const href = base ? new URL(url, base).href : url;
 
-  return { url: base ? new URL(url, base).href : url, altitudeReference, format, release: () => undefined };
+  if (webIfc) given.set(href, { webIfc });
+
+  return {
+    url: href,
+    altitudeReference,
+    format,
+    release: () => {
+      if (webIfc) given.delete(href);
+    },
+  };
 };
 
 /** @internal The instances to engine `engine`'s layer `id`, their paths placed at the map's time it has; numbers already packed
- * (seven each) sent as they are */
-export const sendInstances = (engine: Engine, id: number, instances: readonly ModelInstance[] | Float64Array): void => {
-  if (instances instanceof Float64Array) {
+ * (seven each) sent as they are; none: the model where its file places it */
+export const sendInstances = (
+  engine: Engine,
+  id: number,
+  instances: readonly ModelInstance[] | Float64Array | undefined,
+): void => {
+  if (instances === undefined || instances instanceof Float64Array) {
     engine.setModelInstances(id, instances);
 
     return;
@@ -133,3 +159,26 @@ export const positionOf = (numbers: Float64Array | undefined): ModelPosition | u
 
   return { lonLat: [lon, lat], altitude, heading };
 };
+
+/** @internal An IFC model's storeys shown to engine `engine`'s layer `id`: up to that one from the lowest, all when undefined */
+export const sendStoreys = (engine: Engine, id: number, storeys: number | undefined): void => {
+  engine.setModelStoreys(id, storeys);
+};
+
+/** @internal An IFC model's summary as the engine keeps it, without its primitives' storeys (the engine's) */
+export const ifcOf = (summary: (IfcSummary & { primitiveStoreys?: number[] }) | undefined): IfcSummary | undefined => {
+  if (!summary) return undefined;
+
+  const { place, storeys, elements } = summary;
+
+  // No place: `null` in the summary
+  return { ...(place ? { place } : {}), storeys, elements };
+};
+
+/** @internal An IFC model's element as a picked feature: its class, name and storey, then its properties' sets */
+export const featureOf = (element: IfcElement | undefined): Feature | undefined =>
+  element && {
+    type: 'Feature',
+    properties: { class: element.class, name: element.name, storey: element.storey, ...element.properties },
+    geometry: null,
+  };

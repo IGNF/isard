@@ -189,3 +189,43 @@ fn model_reach(tile: &JsValue) -> f64 {
         })
         .fold(0.0, f64::max)
 }
+
+/// An IFC model's summary taken in (`decodeIfc`'s, parsed by the page): kept for `modelIfc` and `modelFeature`, its
+/// primitives' storeys given to the layer, its place the model's instance while the page gives none (its altitude its
+/// elevation above the sea with `altitudeReference: 'sea'`, else on the ground)
+pub(super) fn take_ifc(layer: &mut super::ModelFileLayer, ifc: JsValue) {
+    let number = |value: &JsValue, key: &str| js_get(value, key).as_f64();
+    let storeys = js_get(&ifc, "primitiveStoreys");
+    // No place: `null` in the summary
+    let place = Some(js_get(&ifc, "place")).filter(JsValue::is_object);
+
+    if js_sys::Array::is_array(&storeys) {
+        layer.models.set_primitive_storeys(
+            js_sys::Array::from(&storeys)
+                .iter()
+                .map(|storey| storey.as_f64().map_or(u32::MAX, |s| s as u32))
+                .collect(),
+        );
+    }
+    layer.file_place = place.and_then(|place| {
+        let lon_lat = js_get(&place, "lonLat");
+
+        Some(isard_layers::city::models::Instance {
+            lon: number(&lon_lat, "0")?,
+            lat: number(&lon_lat, "1")?,
+            altitude: if layer.models.ground() {
+                0.0
+            } else {
+                number(&place, "elevation").unwrap_or(0.0)
+            },
+            heading: number(&place, "heading").unwrap_or(0.0),
+            pitch: 0.0,
+            roll: 0.0,
+            scale: 1.0,
+        })
+    });
+    layer.ifc = ifc;
+    if !layer.instances_given {
+        layer.set_instances(None);
+    }
+}
