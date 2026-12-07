@@ -143,6 +143,17 @@ impl Crs {
         epsg_code(name).and_then(Self::from_epsg)
     }
 
+    /// The EPSG code of the built-in CRS it is, if any: 4326 for longitudes and latitudes, else the first code of
+    /// EPSG's range (1024 to 32767) whose CRS it is. A CRS read from a proj4 definition or a WKT is so named
+    #[must_use]
+    pub fn built_in_code(&self) -> Option<u32> {
+        if self.is_geographic() {
+            return Some(4326);
+        }
+
+        (1024..=32_767).find(|&code| Self::from_epsg(code).as_ref() == Some(self))
+    }
+
     /// Its coordinates (x east, y north) of a longitude and latitude (degrees)
     #[must_use]
     pub fn forward(&self, lon: f64, lat: f64) -> DVec2 {

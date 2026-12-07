@@ -7,6 +7,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- proj4 definitions read in Rust (`isard_geodesy::proj4::parse`, no PROJ): Lambert conformal conic, transverse
+  Mercator and UTM, polar stereographic, longitudes and latitudes, Web Mercator and `+init=epsg:N`, on WGS 84's datum
+  (GRS 80, WGS 84 or a null `+towgs84`) and in metres; any other method, datum, unit or key refused by name. Checked
+  against PROJ 9.8 on `tests/fixtures/proj4.json` (56 definitions, `scripts/test/proj4-fixture.ts`). A point cloud's
+  proj4 CRS (Potree) is now read by it: any definition of a built-in CRS is recognised, not three patterns, and a
+  UTM zone on another datum (ED50) is no longer taken for WGS 84's.
+
 - `ModelLayer.setStoreys(i)` / `getStoreys()` and the `storeys` option: an IFC model's storeys shown from the lowest
   up to the `i`-th, those above neither drawn nor picked, with no new meshing. `ModelLayer.getIfc()`: the model's place,
   storeys and elements once its first storey has arrived; a picked element's feature (`hit.feature`, 'hoverfeature')

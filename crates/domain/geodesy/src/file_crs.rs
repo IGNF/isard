@@ -11,6 +11,7 @@
 //!
 //! Both read the WKT's tree (`wkt`). The CRS of a code, when built in, is `crs::Crs::from_epsg`'s.
 
+use crate::proj4::Proj4Error;
 use crate::projection::{Conic, Ellipsoid, Projection, Transverse};
 use crate::wkt::{self, Node, Value};
 
@@ -46,37 +47,6 @@ fn last_unit(node: &Node) -> Option<f64> {
         .rfind(|&factor| factor > 0.0)
 }
 
-/// The EPSG code of a proj4 definition (a Potree's `projection`): `+init=epsg:N`, a UTM zone on WGS 84, Lambert 93
-fn proj4_code(proj4: &[u8]) -> Option<u32> {
-    let value = |key: &[u8]| find(proj4, key, (0, true)).and_then(|i| wkt::digits(&proj4[i + key.len()..]));
-
-    if let Some(code) = value(b"+init=epsg:") {
-        return Some(code);
-    }
-    if find(proj4, b"+proj=utm", (0, true)).is_some()
-        && let Some(zone) = value(b"+zone=")
-    {
-        let south = find(proj4, b"+south", (0, true)).is_some();
-
-        return Some(if south { 32_700 } else { 32_600 } + zone);
-    }
-
-    let lambert93: [&[u8]; 7] = [
-        b"+proj=lcc",
-        b"+lat_1=49",
-        b"+lat_2=44",
-        b"+lat_0=46.5",
-        b"+lon_0=3",
-        b"+x_0=700000",
-        b"+y_0=6600000",
-    ];
-
-    lambert93
-        .iter()
-        .all(|p| find(proj4, p, (0, false)).is_some())
-        .then_some(2154)
-}
-
 /// What a WKT (or a proj4 definition, or an EPSG name) says of a CRS: its EPSG code (projected first), the metres of a
 /// unit of z
 #[must_use]
@@ -94,19 +64,13 @@ pub fn read(wkt: &str) -> FileCrs {
             (find(text, b"lambert-93", (0, true)).is_some() || find(text, b"lambert 93", (0, true)).is_some())
                 .then_some(2154)
         })
-        .or_else(|| {
-            wkt.trim_start()
-                .as_bytes()
-                .starts_with(b"+proj=")
-                .then(|| proj4_code(text))
-                .flatten()
+        .or_else(|| match crate::proj4::parse(wkt) {
+            // A proj4 definition (a Potree's): the code of the built-in CRS it is, or the one `+init=epsg:N` names
+            Ok(crs) => crs.built_in_code(),
+            Err(Proj4Error::UnknownCode(code)) => Some(code),
+            Err(_) => None,
         })
-        .or_else(|| {
-            // `+init=epsg:N` alone, or a name: `EPSG:2154`
-            proj4_code(text)
-                .filter(|_| find(text, b"+init=", (0, true)).is_some())
-                .or_else(|| crate::crs::epsg_code(wkt))
-        });
+        .or_else(|| crate::crs::epsg_code(wkt));
     let vertical = section(&["VERT_CS", "VERTCRS"]);
 
     FileCrs {

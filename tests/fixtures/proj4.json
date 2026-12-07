@@ -1,0 +1,1141 @@
+{
+  "generator": "scripts/test/proj4-fixture.ts: proj4 definitions, `read` whether isard must read them and `code` the built-in EPSG code they are (the script's table), each point's `x`, `y`, `convergence` (degrees) and `scale` from  (`proj`, `proj -V`)",
+  "tolerance": {
+    "metres": 0.001,
+    "convergence": 0.000001,
+    "scale": 1e-7
+  },
+  "cases": [
+    {
+      "what": "EPSG:2154 as crs.json writes it",
+      "definition": "+proj=lcc +lat_0=46.5 +lon_0=3 +lat_1=49 +lat_2=44 +x_0=700000 +y_0=6600000 +ellps=GRS80",
+      "read": true,
+      "code": 2154,
+      "points": [
+        {
+          "lon": 2.3461,
+          "lat": 48.8462,
+          "x": 652011.881683,
+          "y": 6860882.565485,
+          "convergence": -0.47447492,
+          "scale": 0.99988505
+        },
+        {
+          "lon": 3,
+          "lat": 46.5,
+          "x": 700000,
+          "y": 6600000,
+          "convergence": 0,
+          "scale": 0.99905109
+        },
+        {
+          "lon": -4.4861,
+          "lat": 48.3904,
+          "x": 146632.978528,
+          "y": 6836262.326656,
+          "convergence": -5.43197229,
+          "scale": 0.99958857
+        },
+        {
+          "lon": 7.262,
+          "lat": 43.7102,
+          "x": 1043410.159722,
+          "y": 6299400.042973,
+          "convergence": 3.09254029,
+          "scale": 1.00022908
+        },
+        {
+          "lon": 9.45,
+          "lat": 42.7,
+          "x": 1228546.045316,
+          "y": 6199420.643975,
+          "convergence": 4.68017008,
+          "scale": 1.00121771
+        },
+        {
+          "lon": 7.7521,
+          "lat": 48.5734,
+          "x": 1050362.695358,
+          "y": 6840899.647188,
+          "convergence": 3.44816066,
+          "scale": 0.99969969
+        },
+        {
+          "lon": 2.3768,
+          "lat": 51.0344,
+          "x": 656187.517347,
+          "y": 7104472.92396,
+          "convergence": -0.45219876,
+          "scale": 1.00224413
+        },
+        {
+          "lon": 9.1592,
+          "lat": 41.3874,
+          "x": 1216149.832681,
+          "y": 6051869.14964,
+          "convergence": 4.46916335,
+          "scale": 1.0029393
+        }
+      ]
+    },
+    {
+      "what": "EPSG:2972 as crs.json writes it",
+      "definition": "+proj=utm +zone=22 +ellps=GRS80",
+      "read": true,
+      "code": 2972,
+      "points": [
+        {
+          "lon": -52.3135,
+          "lat": 4.9224,
+          "x": 354363.155496,
+          "y": 544229.781518,
+          "convergence": -0.11272676,
+          "scale": 0.99986254
+        },
+        {
+          "lon": -54.03,
+          "lat": 5.5,
+          "x": 164224.071079,
+          "y": 608785.537593,
+          "convergence": -0.29068658,
+          "scale": 1.0009958
+        }
+      ]
+    },
+    {
+      "what": "EPSG:2975 as crs.json writes it",
+      "definition": "+proj=utm +zone=40 +south +ellps=GRS80",
+      "read": true,
+      "code": 2975,
+      "points": [
+        {
+          "lon": 55.4504,
+          "lat": -20.8789,
+          "x": 338807.609393,
+          "y": 7690477.745404,
+          "convergence": 0.55238771,
+          "scale": 0.9999211
+        },
+        {
+          "lon": 55.4781,
+          "lat": -21.3393,
+          "x": 342177.21551,
+          "y": 7639537.490741,
+          "convergence": 0.55391952,
+          "scale": 0.9999078
+        },
+        {
+          "lon": 57,
+          "lat": -21,
+          "x": 500000,
+          "y": 7677852.361717,
+          "convergence": 0,
+          "scale": 0.9996
+        }
+      ]
+    },
+    {
+      "what": "EPSG:3031 as crs.json writes it",
+      "definition": "+proj=stere +lat_0=-90 +lat_ts=-71 +lon_0=0 +x_0=0 +y_0=0 +datum=WGS84",
+      "read": true,
+      "code": 3031,
+      "points": [
+        {
+          "lon": 166.67,
+          "lat": -77.85,
+          "x": 305467.162732,
+          "y": -1289201.537714,
+          "convergence": -166.67,
+          "scale": 0.9837858
+        },
+        {
+          "lon": -60,
+          "lat": -65,
+          "x": -2388932.766882,
+          "y": 1379250.976035,
+          "convergence": 60,
+          "scale": 1.02054901
+        },
+        {
+          "lon": 0,
+          "lat": -71,
+          "x": 0,
+          "y": 2082760.108543,
+          "convergence": 0,
+          "scale": 1
+        },
+        {
+          "lon": 90,
+          "lat": -85,
+          "x": 543593.298107,
+          "y": 0,
+          "convergence": -90,
+          "scale": 0.97462333
+        }
+      ]
+    },
+    {
+      "what": "EPSG:3413 as crs.json writes it",
+      "definition": "+proj=stere +lat_0=90 +lat_ts=70 +lon_0=-45 +x_0=0 +y_0=0 +datum=WGS84",
+      "read": true,
+      "code": 3413,
+      "points": [
+        {
+          "lon": -45,
+          "lat": 75,
+          "x": 0,
+          "y": -1633879.497471,
+          "convergence": 0,
+          "scale": 0.98666428
+        },
+        {
+          "lon": 15.6,
+          "lat": 78.2,
+          "x": 1117433.72186,
+          "y": -629641.543184,
+          "convergence": 60.6,
+          "scale": 0.98021397
+        },
+        {
+          "lon": -51.7216,
+          "lat": 64.1814,
+          "x": -332789.287645,
+          "y": -2823712.946396,
+          "convergence": -6.7216,
+          "scale": 1.02077378
+        },
+        {
+          "lon": 100,
+          "lat": 80,
+          "x": 622858.29434,
+          "y": 889533.831544,
+          "convergence": 145,
+          "scale": 0.97728098
+        }
+      ]
+    },
+    {
+      "what": "EPSG:3942 as crs.json writes it",
+      "definition": "+proj=lcc +lat_0=42 +lon_0=3 +lat_1=41.25 +lat_2=42.75 +x_0=1700000 +y_0=1200000 +ellps=GRS80",
+      "read": true,
+      "code": 3942,
+      "points": [
+        {
+          "lon": 3,
+          "lat": 42,
+          "x": 1700000,
+          "y": 1200000,
+          "convergence": 0,
+          "scale": 0.99991464
+        },
+        {
+          "lon": 2.8948,
+          "lat": 42.6887,
+          "x": 1691378.830399,
+          "y": 1276501.374106,
+          "convergence": -0.07039458,
+          "scale": 0.99998657
+        },
+        {
+          "lon": 9.5,
+          "lat": 42.4,
+          "x": 2234597.576725,
+          "y": 1264728.543358,
+          "convergence": 4.349475,
+          "scale": 0.99993879
+        }
+      ]
+    },
+    {
+      "what": "EPSG:3943 as crs.json writes it",
+      "definition": "+proj=lcc +lat_0=43 +lon_0=3 +lat_1=42.25 +lat_2=43.75 +x_0=1700000 +y_0=2200000 +ellps=GRS80",
+      "read": true,
+      "code": 3943,
+      "points": [
+        {
+          "lon": 3,
+          "lat": 43,
+          "x": 1700000,
+          "y": 2200000,
+          "convergence": 0,
+          "scale": 0.99991463
+        },
+        {
+          "lon": 3.8767,
+          "lat": 43.6108,
+          "x": 1770771.465071,
+          "y": 2268223.841346,
+          "convergence": 0.59792528,
+          "scale": 0.99997115
+        },
+        {
+          "lon": -1.5,
+          "lat": 43.4,
+          "x": 1335651.460881,
+          "y": 2254195.820143,
+          "convergence": -3.06908153,
+          "scale": 0.99993878
+        }
+      ]
+    },
+    {
+      "what": "EPSG:3944 as crs.json writes it",
+      "definition": "+proj=lcc +lat_0=44 +lon_0=3 +lat_1=43.25 +lat_2=44.75 +x_0=1700000 +y_0=3200000 +ellps=GRS80",
+      "read": true,
+      "code": 3944,
+      "points": [
+        {
+          "lon": 3,
+          "lat": 44,
+          "x": 1700000,
+          "y": 3200000,
+          "convergence": 0,
+          "scale": 0.99991462
+        },
+        {
+          "lon": 1.4442,
+          "lat": 43.6047,
+          "x": 1574404.87841,
+          "y": 3157266.851864,
+          "convergence": -1.08078079,
+          "scale": 0.99993848
+        },
+        {
+          "lon": 7.4,
+          "lat": 43.8,
+          "x": 2053894.594894,
+          "y": 3187221.724706,
+          "convergence": 3.05658534,
+          "scale": 0.99992079
+        }
+      ]
+    },
+    {
+      "what": "EPSG:3945 as crs.json writes it",
+      "definition": "+proj=lcc +lat_0=45 +lon_0=3 +lat_1=44.25 +lat_2=45.75 +x_0=1700000 +y_0=4200000 +ellps=GRS80",
+      "read": true,
+      "code": 3945,
+      "points": [
+        {
+          "lon": 3,
+          "lat": 45,
+          "x": 1700000,
+          "y": 4200000,
+          "convergence": 0,
+          "scale": 0.99991461
+        },
+        {
+          "lon": -0.5792,
+          "lat": 44.8378,
+          "x": 1417111.352248,
+          "y": 4188225.291176,
+          "convergence": -2.53094985,
+          "scale": 0.99991869
+        },
+        {
+          "lon": 7,
+          "lat": 45.5,
+          "x": 2012490.416646,
+          "y": 4263279.176255,
+          "convergence": 2.82850899,
+          "scale": 0.99995242
+        }
+      ]
+    },
+    {
+      "what": "EPSG:3946 as crs.json writes it",
+      "definition": "+proj=lcc +lat_0=46 +lon_0=3 +lat_1=45.25 +lat_2=46.75 +x_0=1700000 +y_0=5200000 +ellps=GRS80",
+      "read": true,
+      "code": 3946,
+      "points": [
+        {
+          "lon": 3,
+          "lat": 46,
+          "x": 1700000,
+          "y": 5200000,
+          "convergence": 0,
+          "scale": 0.9999146
+        },
+        {
+          "lon": 4.8357,
+          "lat": 45.764,
+          "x": 1842779.109192,
+          "y": 5175416.428308,
+          "convergence": 1.32053028,
+          "scale": 0.99992317
+        },
+        {
+          "lon": -1.2,
+          "lat": 46.2,
+          "x": 1376004.295504,
+          "y": 5230773.232316,
+          "convergence": -3.02131457,
+          "scale": 0.99992058
+        }
+      ]
+    },
+    {
+      "what": "EPSG:3947 as crs.json writes it",
+      "definition": "+proj=lcc +lat_0=47 +lon_0=3 +lat_1=46.25 +lat_2=47.75 +x_0=1700000 +y_0=6200000 +ellps=GRS80",
+      "read": true,
+      "code": 3947,
+      "points": [
+        {
+          "lon": 3,
+          "lat": 47,
+          "x": 1700000,
+          "y": 6200000,
+          "convergence": 0,
+          "scale": 0.99991459
+        },
+        {
+          "lon": -1.5536,
+          "lat": 47.2184,
+          "x": 1355306.360007,
+          "y": 6234298.855509,
+          "convergence": -3.33038852,
+          "scale": 0.99992173
+        },
+        {
+          "lon": 7.3,
+          "lat": 47.7,
+          "x": 2022579.378664,
+          "y": 6286674.904251,
+          "convergence": 3.14491186,
+          "scale": 0.99998894
+        }
+      ]
+    },
+    {
+      "what": "EPSG:3948 as crs.json writes it",
+      "definition": "+proj=lcc +lat_0=48 +lon_0=3 +lat_1=47.25 +lat_2=48.75 +x_0=1700000 +y_0=7200000 +ellps=GRS80",
+      "read": true,
+      "code": 3948,
+      "points": [
+        {
+          "lon": 3,
+          "lat": 48,
+          "x": 1700000,
+          "y": 7200000,
+          "convergence": 0,
+          "scale": 0.99991458
+        },
+        {
+          "lon": -1.6778,
+          "lat": 48.1173,
+          "x": 1351952.272821,
+          "y": 7223603.675952,
+          "convergence": -3.47638335,
+          "scale": 0.99991661
+        },
+        {
+          "lon": -4.7,
+          "lat": 48.4,
+          "x": 1130823.045146,
+          "y": 7272920.989572,
+          "convergence": -5.72238056,
+          "scale": 0.99993872
+        }
+      ]
+    },
+    {
+      "what": "EPSG:3949 as crs.json writes it",
+      "definition": "+proj=lcc +lat_0=49 +lon_0=3 +lat_1=48.25 +lat_2=49.75 +x_0=1700000 +y_0=8200000 +ellps=GRS80",
+      "read": true,
+      "code": 3949,
+      "points": [
+        {
+          "lon": 3,
+          "lat": 49,
+          "x": 1700000,
+          "y": 8200000,
+          "convergence": 0,
+          "scale": 0.99991457
+        },
+        {
+          "lon": 2.3461,
+          "lat": 48.8462,
+          "x": 1652010.33322,
+          "y": 8183104.292859,
+          "convergence": -0.49351885,
+          "scale": 0.99991825
+        },
+        {
+          "lon": 8.2,
+          "lat": 49.1,
+          "x": 2079402.276279,
+          "y": 8224119.214694,
+          "convergence": 3.9246032,
+          "scale": 0.99991604
+        }
+      ]
+    },
+    {
+      "what": "EPSG:3950 as crs.json writes it",
+      "definition": "+proj=lcc +lat_0=50 +lon_0=3 +lat_1=49.25 +lat_2=50.75 +x_0=1700000 +y_0=9200000 +ellps=GRS80",
+      "read": true,
+      "code": 3950,
+      "points": [
+        {
+          "lon": 3,
+          "lat": 50,
+          "x": 1700000,
+          "y": 9200000,
+          "convergence": 0,
+          "scale": 0.99991456
+        },
+        {
+          "lon": 3.0573,
+          "lat": 50.6292,
+          "x": 1704054.198525,
+          "y": 9269986.104927,
+          "convergence": 0.04389561,
+          "scale": 0.99997458
+        },
+        {
+          "lon": 1.6,
+          "lat": 50.9,
+          "x": 1601514.175359,
+          "y": 9301031.275927,
+          "convergence": -1.07249319,
+          "scale": 1.00003784
+        }
+      ]
+    },
+    {
+      "what": "EPSG:3995 as crs.json writes it",
+      "definition": "+proj=stere +lat_0=90 +lat_ts=71 +lon_0=0 +x_0=0 +y_0=0 +datum=WGS84",
+      "read": true,
+      "code": 3995,
+      "points": [
+        {
+          "lon": 0,
+          "lat": 85,
+          "x": 0,
+          "y": -543593.298107,
+          "convergence": 0,
+          "scale": 0.97462333
+        },
+        {
+          "lon": 90,
+          "lat": 75,
+          "x": 1638783.238407,
+          "y": 0,
+          "convergence": 90,
+          "scale": 0.98962554
+        },
+        {
+          "lon": -150,
+          "lat": 71,
+          "x": -1041380.054271,
+          "y": 1803723.163987,
+          "convergence": -150,
+          "scale": 1
+        },
+        {
+          "lon": 15.6,
+          "lat": 78.2,
+          "x": 345956.364661,
+          "y": -1239076.463105,
+          "convergence": 15.6,
+          "scale": 0.98315587
+        }
+      ]
+    },
+    {
+      "what": "EPSG:4467 as crs.json writes it",
+      "definition": "+proj=utm +zone=21 +ellps=GRS80",
+      "read": true,
+      "code": 4467,
+      "points": [
+        {
+          "lon": -56.1773,
+          "lat": 46.7811,
+          "x": 562801.101731,
+          "y": 5181167.597047,
+          "convergence": 0.59955619,
+          "scale": 0.99964847
+        }
+      ]
+    },
+    {
+      "what": "EPSG:4471 as crs.json writes it",
+      "definition": "+proj=utm +zone=38 +south +ellps=GRS80",
+      "read": true,
+      "code": 4471,
+      "points": [
+        {
+          "lon": 45.2279,
+          "lat": -12.7806,
+          "x": 524735.37475,
+          "y": 8587115.811503,
+          "convergence": -0.05041591,
+          "scale": 0.99960757
+        }
+      ]
+    },
+    {
+      "what": "EPSG:5490 as crs.json writes it",
+      "definition": "+proj=utm +zone=20 +ellps=GRS80",
+      "read": true,
+      "code": 5490,
+      "points": [
+        {
+          "lon": -61.5333,
+          "lat": 16.2411,
+          "x": 656749.518951,
+          "y": 1796166.022736,
+          "convergence": 0.41029064,
+          "scale": 0.99990385
+        },
+        {
+          "lon": -61.0588,
+          "lat": 14.6161,
+          "x": 709096.315841,
+          "y": 1616759.733147,
+          "convergence": 0.49002378,
+          "scale": 1.0001408
+        },
+        {
+          "lon": -63,
+          "lat": 18,
+          "x": 500000,
+          "y": 1990185.542042,
+          "convergence": 0,
+          "scale": 0.9996
+        }
+      ]
+    },
+    {
+      "what": "EPSG:25828 as crs.json writes it",
+      "definition": "+proj=utm +zone=28 +ellps=GRS80",
+      "read": true,
+      "code": 25828,
+      "points": [
+        {
+          "lon": -15.4363,
+          "lat": 28.1235,
+          "x": 457150.659011,
+          "y": 3110960.125059,
+          "convergence": -0.20566346,
+          "scale": 0.99962266
+        }
+      ]
+    },
+    {
+      "what": "EPSG:25830 as crs.json writes it",
+      "definition": "+proj=utm +zone=30 +ellps=GRS80",
+      "read": true,
+      "code": 25830,
+      "points": [
+        {
+          "lon": -3.7038,
+          "lat": 40.4168,
+          "x": 440290.458054,
+          "y": 4474257.381892,
+          "convergence": -0.45631738,
+          "scale": 0.99964388
+        }
+      ]
+    },
+    {
+      "what": "EPSG:25832 as crs.json writes it",
+      "definition": "+proj=utm +zone=32 +ellps=GRS80",
+      "read": true,
+      "code": 25832,
+      "points": [
+        {
+          "lon": 11.582,
+          "lat": 48.1351,
+          "x": 692095.145202,
+          "y": 5334540.63596,
+          "convergence": 1.92345346,
+          "scale": 1.00005342
+        }
+      ]
+    },
+    {
+      "what": "EPSG:25838 as crs.json writes it",
+      "definition": "+proj=utm +zone=38 +ellps=GRS80",
+      "read": true,
+      "code": 25838,
+      "points": [
+        {
+          "lon": 45,
+          "lat": 55.75,
+          "x": 500000,
+          "y": 6178255.832629,
+          "convergence": 0,
+          "scale": 0.9996
+        }
+      ]
+    },
+    {
+      "what": "EPSG:32601 as crs.json writes it",
+      "definition": "+proj=utm +zone=1 +datum=WGS84",
+      "read": true,
+      "code": 32601,
+      "points": [
+        {
+          "lon": -179,
+          "lat": 60,
+          "x": 388455.958023,
+          "y": 6653097.435295,
+          "convergence": -1.73222756,
+          "scale": 0.99975248
+        }
+      ]
+    },
+    {
+      "what": "EPSG:32620 as crs.json writes it",
+      "definition": "+proj=utm +zone=20 +datum=WGS84",
+      "read": true,
+      "code": 32620,
+      "points": [
+        {
+          "lon": -61.5333,
+          "lat": 16.2411,
+          "x": 656749.518951,
+          "y": 1796166.022793,
+          "convergence": 0.41029064,
+          "scale": 0.99990385
+        }
+      ]
+    },
+    {
+      "what": "EPSG:32631 as crs.json writes it",
+      "definition": "+proj=utm +zone=31 +datum=WGS84",
+      "read": true,
+      "code": 32631,
+      "points": [
+        {
+          "lon": 2.3461,
+          "lat": 48.8462,
+          "x": 452025.152102,
+          "y": 5410564.925966,
+          "convergence": -0.49236059,
+          "scale": 0.99962827
+        },
+        {
+          "lon": 9,
+          "lat": 45,
+          "x": 972891.791269,
+          "y": 5000491.005461,
+          "convergence": 4.25048203,
+          "scale": 1.00235087
+        }
+      ]
+    },
+    {
+      "what": "EPSG:32633 as crs.json writes it",
+      "definition": "+proj=utm +zone=33 +datum=WGS84",
+      "read": true,
+      "code": 32633,
+      "points": [
+        {
+          "lon": 15,
+          "lat": 0,
+          "x": 500000,
+          "y": 0,
+          "convergence": 0,
+          "scale": 0.9996
+        }
+      ]
+    },
+    {
+      "what": "EPSG:32660 as crs.json writes it",
+      "definition": "+proj=utm +zone=60 +datum=WGS84",
+      "read": true,
+      "code": 32660,
+      "points": [
+        {
+          "lon": 178,
+          "lat": 52,
+          "x": 568649.704895,
+          "y": 5761510.316555,
+          "convergence": 0.78804132,
+          "scale": 0.99965785
+        }
+      ]
+    },
+    {
+      "what": "EPSG:32661 as crs.json writes it",
+      "definition": "+proj=stere +lat_0=90 +lon_0=0 +k=0.994 +x_0=2000000 +y_0=2000000 +datum=WGS84",
+      "read": true,
+      "code": 32661,
+      "points": [
+        {
+          "lon": 0,
+          "lat": 85,
+          "x": 2000000,
+          "y": 1444542.608617,
+          "convergence": 0,
+          "scale": 0.99589479
+        },
+        {
+          "lon": -45,
+          "lat": 75,
+          "x": 815914.202588,
+          "y": 815914.202588,
+          "convergence": -45,
+          "scale": 1.01122443
+        },
+        {
+          "lon": 120,
+          "lat": 87,
+          "x": 2288511.587527,
+          "y": 2166572.242723,
+          "convergence": 120,
+          "scale": 0.99468158
+        }
+      ]
+    },
+    {
+      "what": "EPSG:32701 as crs.json writes it",
+      "definition": "+proj=utm +zone=1 +south +datum=WGS84",
+      "read": true,
+      "code": 32701,
+      "points": [
+        {
+          "lon": -171,
+          "lat": -14,
+          "x": 1148999.65502,
+          "y": 8444030.760837,
+          "convergence": -1.45664328,
+          "scale": 1.00481441
+        }
+      ]
+    },
+    {
+      "what": "EPSG:32718 as crs.json writes it",
+      "definition": "+proj=utm +zone=18 +south +datum=WGS84",
+      "read": true,
+      "code": 32718,
+      "points": [
+        {
+          "lon": -77.0428,
+          "lat": -12.0464,
+          "x": 277617.453174,
+          "y": 8667487.896953,
+          "convergence": 0.42651626,
+          "scale": 1.00021188
+        }
+      ]
+    },
+    {
+      "what": "EPSG:32740 as crs.json writes it",
+      "definition": "+proj=utm +zone=40 +south +datum=WGS84",
+      "read": true,
+      "code": 32740,
+      "points": [
+        {
+          "lon": 55.4504,
+          "lat": -20.8789,
+          "x": 338807.609393,
+          "y": 7690477.745333,
+          "convergence": 0.55238771,
+          "scale": 0.9999211
+        }
+      ]
+    },
+    {
+      "what": "EPSG:32760 as crs.json writes it",
+      "definition": "+proj=utm +zone=60 +south +datum=WGS84",
+      "read": true,
+      "code": 32760,
+      "points": [
+        {
+          "lon": 175,
+          "lat": -45,
+          "x": 342369.35927,
+          "y": 5015103.828728,
+          "convergence": 1.4145037,
+          "scale": 0.99990554
+        }
+      ]
+    },
+    {
+      "what": "EPSG:32761 as crs.json writes it",
+      "definition": "+proj=stere +lat_0=-90 +lon_0=0 +k=0.994 +x_0=2000000 +y_0=2000000 +datum=WGS84",
+      "read": true,
+      "code": 32761,
+      "points": [
+        {
+          "lon": 30,
+          "lat": -80,
+          "x": 2556475.568477,
+          "y": 2963843.957774,
+          "convergence": -30,
+          "scale": 1.00160756
+        },
+        {
+          "lon": -120,
+          "lat": -85,
+          "x": 1518959.788343,
+          "y": 1722271.304309,
+          "convergence": 120,
+          "scale": 0.99589479
+        },
+        {
+          "lon": 166.67,
+          "lat": -77.85,
+          "x": 2312134.078833,
+          "y": 682661.23663,
+          "convergence": -166.67,
+          "scale": 1.00525723
+        }
+      ]
+    },
+    {
+      "what": "EPSG:3812 as PROJ writes it",
+      "definition": "+proj=lcc +lat_0=50.797815 +lon_0=4.35921583333333 +lat_1=49.8333333333333 +lat_2=51.1666666666667 +x_0=649328 +y_0=665262 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs +type=crs",
+      "read": true,
+      "code": null,
+      "points": [
+        {
+          "lon": 4.35,
+          "lat": 50.85,
+          "x": 648679.018035,
+          "y": 671067.055638,
+          "convergence": -0.00711133,
+          "scale": 0.99995097
+        }
+      ]
+    },
+    {
+      "what": "EPSG:31370 as PROJ writes it",
+      "definition": "+proj=lcc +lat_0=90 +lon_0=4.36748666666667 +lat_1=51.1666672333333 +lat_2=49.8333339 +x_0=150000.013 +y_0=5400088.438 +ellps=intl +units=m +no_defs +type=crs",
+      "read": false,
+      "code": null,
+      "points": []
+    },
+    {
+      "what": "EPSG:27700 as PROJ writes it",
+      "definition": "+proj=tmerc +lat_0=49 +lon_0=-2 +k=0.9996012717 +x_0=400000 +y_0=-100000 +ellps=airy +units=m +no_defs +type=crs",
+      "read": false,
+      "code": null,
+      "points": []
+    },
+    {
+      "what": "EPSG:27572 as PROJ writes it",
+      "definition": "+proj=lcc +lat_1=46.8 +lat_0=46.8 +lon_0=0 +k_0=0.99987742 +x_0=600000 +y_0=2200000 +ellps=clrk80ign +pm=paris +towgs84=-168,-60,320,0,0,0,0 +units=m +no_defs +type=crs",
+      "read": false,
+      "code": null,
+      "points": []
+    },
+    {
+      "what": "EPSG:2056 as PROJ writes it",
+      "definition": "+proj=somerc +lat_0=46.9524055555556 +lon_0=7.43958333333333 +k_0=1 +x_0=2600000 +y_0=1200000 +ellps=bessel +towgs84=674.374,15.056,405.346,0,0,0,0 +units=m +no_defs +type=crs",
+      "read": false,
+      "code": null,
+      "points": []
+    },
+    {
+      "what": "EPSG:2263 as PROJ writes it",
+      "definition": "+proj=lcc +lat_0=40.1666666666667 +lon_0=-74 +lat_1=41.0333333333333 +lat_2=40.6666666666667 +x_0=300000 +y_0=0 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=us-ft +no_defs +type=crs",
+      "read": false,
+      "code": null,
+      "points": []
+    },
+    {
+      "what": "EPSG:3035 as PROJ writes it",
+      "definition": "+proj=laea +lat_0=52 +lon_0=10 +x_0=4321000 +y_0=3210000 +ellps=GRS80 +units=m +no_defs +type=crs",
+      "read": false,
+      "code": null,
+      "points": []
+    },
+    {
+      "what": "EPSG:28992 as PROJ writes it",
+      "definition": "+proj=sterea +lat_0=52.1561605555556 +lon_0=5.38763888888889 +k=0.9999079 +x_0=155000 +y_0=463000 +ellps=bessel +units=m +no_defs +type=crs",
+      "read": false,
+      "code": null,
+      "points": []
+    },
+    {
+      "what": "EPSG:2100 as PROJ writes it",
+      "definition": "+proj=tmerc +lat_0=0 +lon_0=24 +k=0.9996 +x_0=500000 +y_0=0 +ellps=GRS80 +towgs84=-199.87,74.79,246.62,0,0,0,0 +units=m +no_defs +type=crs",
+      "read": false,
+      "code": null,
+      "points": []
+    },
+    {
+      "what": "EPSG:23031 as PROJ writes it",
+      "definition": "+proj=utm +zone=31 +ellps=intl +units=m +no_defs +type=crs",
+      "read": false,
+      "code": null,
+      "points": []
+    },
+    {
+      "what": "EPSG:3857 as PROJ writes it",
+      "definition": "+proj=merc +a=6378137 +b=6378137 +lat_ts=0 +lon_0=0 +x_0=0 +y_0=0 +k=1 +units=m +nadgrids=@null +wktext +no_defs +type=crs",
+      "read": true,
+      "code": 3857,
+      "points": [
+        {
+          "lon": 2.35,
+          "lat": 48.85,
+          "x": 261600.803364,
+          "y": 6249447.752791,
+          "convergence": 0,
+          "scale": 1.51968154
+        }
+      ]
+    },
+    {
+      "what": "EPSG:4326 as PROJ writes it",
+      "definition": "+proj=longlat +datum=WGS84 +no_defs +type=crs",
+      "read": true,
+      "code": 4326,
+      "points": [
+        {
+          "lon": 2.35,
+          "lat": 48.85,
+          "x": 2.35,
+          "y": 48.85,
+          "convergence": 0,
+          "scale": 1
+        }
+      ]
+    },
+    {
+      "what": "Lambert-93 by its code",
+      "definition": "+init=epsg:2154",
+      "read": true,
+      "code": 2154,
+      "points": [
+        {
+          "lon": 2.35,
+          "lat": 48.85,
+          "x": 652301.564831,
+          "y": 6861302.7259,
+          "convergence": -0.47164505,
+          "scale": 0.9998878
+        }
+      ]
+    },
+    {
+      "what": "a Potree's UTM zone",
+      "definition": "+proj=utm +zone=31 +datum=WGS84 +units=m +no_defs",
+      "read": true,
+      "code": 32631,
+      "points": [
+        {
+          "lon": 2.35,
+          "lat": 48.85,
+          "x": 452314.891234,
+          "y": 5410984.887604,
+          "convergence": -0.48945231,
+          "scale": 0.99962793
+        }
+      ]
+    },
+    {
+      "what": "a UTM zone south",
+      "definition": "+proj=utm +zone=40 +south +ellps=WGS84 +units=m",
+      "read": true,
+      "code": 32740,
+      "points": [
+        {
+          "lon": 55.45,
+          "lat": -20.88,
+          "x": 338767.167365,
+          "y": 7690355.572286,
+          "convergence": 0.55255817,
+          "scale": 0.99992127
+        }
+      ]
+    },
+    {
+      "what": "ETRS89 / UTM 31 N as a transverse Mercator with a null shift",
+      "definition": "+proj=tmerc +lat_0=0 +lon_0=3 +k=0.9996 +x_0=500000 +y_0=0 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs",
+      "read": true,
+      "code": 25831,
+      "points": [
+        {
+          "lon": 2.35,
+          "lat": 48.85,
+          "x": 452314.891233,
+          "y": 5410984.887482,
+          "convergence": -0.48945231,
+          "scale": 0.99962793
+        }
+      ]
+    },
+    {
+      "what": "Lambert-93 with its ellipsoid by its axes",
+      "definition": "+proj=lcc +lat_1=49 +lat_2=44 +lat_0=46.5 +lon_0=3 +x_0=700000 +y_0=6600000 +a=6378137 +rf=298.257222101 +units=m +no_defs",
+      "read": true,
+      "code": 2154,
+      "points": [
+        {
+          "lon": 2.35,
+          "lat": 48.85,
+          "x": 652301.564831,
+          "y": 6861302.7259,
+          "convergence": -0.47164505,
+          "scale": 0.9998878
+        }
+      ]
+    },
+    {
+      "what": "a conic of one parallel",
+      "definition": "+proj=lcc +lat_1=45 +lat_0=45 +lon_0=0 +x_0=0 +y_0=0 +datum=WGS84 +units=m",
+      "read": true,
+      "code": null,
+      "points": [
+        {
+          "lon": 1,
+          "lat": 46,
+          "x": 77473.162893,
+          "y": 111625.265391,
+          "convergence": 0.70710678,
+          "scale": 1.00015272
+        }
+      ]
+    },
+    {
+      "what": "a polar stereographic of scale 1 at the pole",
+      "definition": "+proj=stere +lat_0=90 +lon_0=-45 +k=1 +x_0=0 +y_0=0 +datum=WGS84",
+      "read": true,
+      "code": null,
+      "points": [
+        {
+          "lon": 10,
+          "lat": 80,
+          "x": 917179.274678,
+          "y": -642215.84202,
+          "convergence": 55,
+          "scale": 1.00765348
+        }
+      ]
+    },
+    {
+      "what": "an oblique stereographic",
+      "definition": "+proj=stere +lat_0=45 +lon_0=5 +k=1 +x_0=0 +y_0=0 +datum=WGS84",
+      "read": false,
+      "code": null,
+      "points": []
+    },
+    {
+      "what": "a transverse Mercator in kilometres",
+      "definition": "+proj=tmerc +lon_0=3 +k=1 +ellps=GRS80 +units=km",
+      "read": false,
+      "code": null,
+      "points": []
+    },
+    {
+      "what": "a prime meridian of Paris",
+      "definition": "+proj=lcc +lat_1=46.8 +lat_0=46.8 +lon_0=0 +ellps=GRS80 +pm=paris",
+      "read": false,
+      "code": null,
+      "points": []
+    },
+    {
+      "what": "not proj4",
+      "definition": "Lambert 93, more or less",
+      "read": false,
+      "code": null,
+      "points": []
+    }
+  ]
+}

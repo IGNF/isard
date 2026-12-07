@@ -1,0 +1,338 @@
+//! Domain · geodesy — a proj4 definition read into a CRS (`parse`), as an application registers one
+//! (`'+proj=lcc +lat_1=49 …'`, the form of proj4js's `defs`) or a Potree's metadata gives it, without PROJ.
+//!
+//! Read: a Lambert conformal conic of one or two standard parallels (`lcc`), a transverse Mercator (`tmerc`) or a UTM
+//! zone (`utm`), a polar stereographic (`stere` at a pole), longitudes and latitudes (`longlat`), Web Mercator (`merc`
+//! on its sphere), and `+init=epsg:N` for a CRS built in. Only on WGS 84's datum, as the rest of isard: the ellipsoid
+//! GRS 80 or WGS 84 (`+ellps`, `+datum=WGS84`, `+a` with `+rf` or `+b`), or another one with a null `+towgs84`; in
+//! metres, on Greenwich. Any other key, method or datum is refused by name (`Proj4Error`), never approximated.
+//! Checked against PROJ on `tests/fixtures/proj4.json`.
+
+use crate::crs::Crs;
+use crate::projection::{Conic, Ellipsoid, Projection, Transverse};
+use std::fmt;
+
+/// Why a proj4 definition is not read
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Proj4Error {
+    /// The text is not a proj4 definition (no `+proj=` nor `+init=`)
+    NotProj4,
+    /// A method isard does not compute (`somerc`, `laea`, an oblique `stere`…)
+    Method(String),
+    /// A datum other than WGS 84's: another ellipsoid without a null `+towgs84`, a shift, grids
+    Datum,
+    /// A unit other than the metre
+    Unit(String),
+    /// A key isard does not read (`+pm=paris`, `+k_0` on a conic), or a value it cannot take
+    Parameter(String),
+    /// `+init=epsg:N` of a CRS not built in
+    UnknownCode(u32),
+}
+
+impl fmt::Display for Proj4Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NotProj4 => write!(f, "not a proj4 definition"),
+            Self::Method(method) => write!(f, "the method {method} is not computed"),
+            Self::Datum => write!(f, "only WGS 84's datum is read (GRS 80, WGS 84, or a null +towgs84)"),
+            Self::Unit(unit) => write!(f, "only metres are read, not {unit}"),
+            Self::Parameter(key) => write!(f, "+{key} is not read"),
+            Self::UnknownCode(code) => write!(f, "EPSG:{code} is not built in"),
+        }
+    }
+}
+
+impl std::error::Error for Proj4Error {}
+
+/// The keys a definition may carry: those of the methods read, and those that change nothing (`no_defs`, `type`…)
+const KEYS: [&str; 22] = [
+    "proj", "init", "zone", "south", "lat_0", "lon_0", "lat_1", "lat_2", "lat_ts", "k", "k_0", "x_0", "y_0", "ellps",
+    "datum", "a", "b", "rf", "towgs84", "units", "no_defs", "type",
+];
+
+/// Whether a number of a definition is a given value (a pole's latitude, a scale of 1), as written
+fn is(value: f64, expected: f64) -> bool {
+    (value - expected).abs() < 1e-12
+}
+
+/// A definition's `+key=value` (or `+flag`) pairs
+struct Definition<'a> {
+    pairs: Vec<(&'a str, &'a str)>,
+}
+
+impl<'a> Definition<'a> {
+    fn of(text: &'a str) -> Result<Self, Proj4Error> {
+        let pairs: Vec<(&str, &str)> = text
+            .split_whitespace()
+            .map(|part| {
+                let part = part.strip_prefix('+').unwrap_or(part);
+
+                part.split_once('=').unwrap_or((part, ""))
+            })
+            .collect();
+
+        if !pairs.iter().any(|(key, _)| *key == "proj" || *key == "init") {
+            return Err(Proj4Error::NotProj4);
+        }
+        // `wktext` and `nadgrids=@null` come with Web Mercator only (checked there)
+        if let Some((key, _)) = pairs
+            .iter()
+            .find(|(key, _)| !KEYS.contains(key) && *key != "wktext" && *key != "nadgrids")
+        {
+            return Err(Proj4Error::Parameter((*key).to_owned()));
+        }
+
+        Ok(Self { pairs })
+    }
+
+    fn text(&self, key: &str) -> Option<&'a str> {
+        self.pairs.iter().find(|(k, _)| *k == key).map(|(_, value)| *value)
+    }
+
+    fn has(&self, key: &str) -> bool {
+        self.text(key).is_some()
+    }
+
+    /// A number, or `default` when the key is not there
+    fn number(&self, key: &str, default: f64) -> Result<f64, Proj4Error> {
+        self.text(key).map_or(Ok(default), |value| {
+            value.parse().map_err(|_| Proj4Error::Parameter(key.to_owned()))
+        })
+    }
+
+    /// The ellipsoid, if the datum is WGS 84's
+    fn ellipsoid(&self) -> Result<Ellipsoid, Proj4Error> {
+        let named = match (self.text("datum"), self.text("ellps")) {
+            (Some("WGS84"), _) | (None, Some("WGS84")) => Some(Ellipsoid::WGS84),
+            (Some(_), _) => return Err(Proj4Error::Datum),
+            (None, Some("GRS80")) => Some(Ellipsoid::GRS80),
+            (None, Some(_)) => None,
+            (None, None) => self.axes()?,
+        };
+        let null_shift = match self.text("towgs84") {
+            None => false,
+            Some(shift) => {
+                let zero = shift.split(',').all(|n| n.parse::<f64>().is_ok_and(|n| n == 0.0));
+
+                if !zero {
+                    return Err(Proj4Error::Datum);
+                }
+                true
+            }
+        };
+        let grs80_or_wgs84 = named.filter(|e| *e == Ellipsoid::GRS80 || *e == Ellipsoid::WGS84);
+
+        match (grs80_or_wgs84, null_shift) {
+            (Some(ellipsoid), _) => Ok(ellipsoid),
+            // Another ellipsoid named on WGS 84's datum: isard knows only those two by name
+            (None, true) => named.ok_or(Proj4Error::Datum),
+            (None, false) => Err(Proj4Error::Datum),
+        }
+    }
+
+    /// The ellipsoid of `+a` with `+rf` or `+b`; none without `+a`
+    fn axes(&self) -> Result<Option<Ellipsoid>, Proj4Error> {
+        if !self.has("a") {
+            return Ok(None);
+        }
+
+        let a = self.number("a", 0.0)?;
+        let f = if self.has("rf") {
+            1.0 / self.number("rf", 0.0)?
+        } else if self.has("b") {
+            (a - self.number("b", a)?) / a
+        } else {
+            return Err(Proj4Error::Parameter("a".to_owned()));
+        };
+
+        Ok(Some(Ellipsoid::new(a, f)))
+    }
+
+    /// The scale: `+k_0`, else `+k`, else 1
+    fn scale(&self) -> Result<f64, Proj4Error> {
+        self.number("k_0", self.number("k", 1.0)?)
+    }
+
+    fn false_origin(&self) -> Result<(f64, f64), Proj4Error> {
+        Ok((self.number("x_0", 0.0)?, self.number("y_0", 0.0)?))
+    }
+}
+
+/// The CRS of a proj4 definition (`+proj=lcc +lat_0=46.5 +lon_0=3 +lat_1=49 +lat_2=44 +x_0=700000 +y_0=6600000
+/// +ellps=GRS80`), angles in degrees
+///
+/// # Errors
+///
+/// `Proj4Error` names why a definition is not read: not proj4, a method, a datum, a unit or a key isard does not take.
+pub fn parse(text: &str) -> Result<Crs, Proj4Error> {
+    let definition = Definition::of(text)?;
+
+    if let Some(init) = definition.text("init") {
+        let code = init
+            .strip_prefix("epsg:")
+            .or_else(|| init.strip_prefix("EPSG:"))
+            .and_then(|code| code.parse().ok())
+            .ok_or_else(|| Proj4Error::Parameter("init".to_owned()))?;
+
+        return Crs::from_epsg(code).ok_or(Proj4Error::UnknownCode(code));
+    }
+    if let Some(units) = definition.text("units").filter(|units| *units != "m") {
+        return Err(Proj4Error::Unit(units.to_owned()));
+    }
+
+    let method = definition.text("proj").unwrap_or_default();
+
+    if method == "merc" {
+        return web_mercator(&definition);
+    }
+    if definition.has("nadgrids") || definition.has("wktext") {
+        return Err(Proj4Error::Datum);
+    }
+
+    let ellipsoid = definition.ellipsoid()?;
+    let projection = match method {
+        "longlat" | "latlong" | "lonlat" => return Ok(Crs::Geographic),
+        "lcc" => Projection::Conic(conic(&definition, ellipsoid)?),
+        "tmerc" => Projection::Transverse(transverse(&definition, ellipsoid)?),
+        "utm" => Projection::Transverse(utm(&definition, ellipsoid)?),
+        "stere" => Projection::Conic(polar(&definition, ellipsoid)?),
+        _ => return Err(Proj4Error::Method(method.to_owned())),
+    };
+
+    Ok(Crs::Projected(projection))
+}
+
+/// Lambert's conformal conic: of two standard parallels, or one (`+lat_2` left out); no scale
+fn conic(definition: &Definition, ellipsoid: Ellipsoid) -> Result<Conic, Proj4Error> {
+    if !is(definition.scale()?, 1.0) {
+        return Err(Proj4Error::Parameter("k_0".to_owned()));
+    }
+
+    let lat1 = definition.number("lat_1", definition.number("lat_0", 0.0)?)?;
+    let lat2 = definition.number("lat_2", lat1)?;
+    let origin = (definition.number("lat_0", lat1)?, definition.number("lon_0", 0.0)?);
+
+    Ok(Conic::new(ellipsoid, origin, (lat1, lat2), definition.false_origin()?))
+}
+
+/// The transverse Mercator, its origin on the equator
+fn transverse(definition: &Definition, ellipsoid: Ellipsoid) -> Result<Transverse, Proj4Error> {
+    if definition.number("lat_0", 0.0)? != 0.0 {
+        return Err(Proj4Error::Parameter("lat_0".to_owned()));
+    }
+
+    let lon0 = definition.number("lon_0", 0.0)?;
+
+    Ok(Transverse::new(
+        ellipsoid,
+        lon0,
+        definition.scale()?,
+        definition.false_origin()?,
+    ))
+}
+
+fn utm(definition: &Definition, ellipsoid: Ellipsoid) -> Result<Transverse, Proj4Error> {
+    let zone = definition
+        .text("zone")
+        .and_then(|zone| zone.parse().ok())
+        .filter(|zone| (1..=60).contains(zone))
+        .ok_or_else(|| Proj4Error::Parameter("zone".to_owned()))?;
+
+    Ok(Transverse::utm(ellipsoid, zone, definition.has("south")))
+}
+
+/// The polar stereographic: of a standard parallel `+lat_ts`, else of a scale at the pole; an oblique one is refused
+fn polar(definition: &Definition, ellipsoid: Ellipsoid) -> Result<Conic, Proj4Error> {
+    let lat0 = definition.number("lat_0", 0.0)?;
+
+    if !is(lat0.abs(), 90.0) {
+        return Err(Proj4Error::Method("stere (oblique)".to_owned()));
+    }
+
+    let north = lat0 > 0.0;
+    let lon0 = definition.number("lon_0", 0.0)?;
+    let origin = definition.false_origin()?;
+
+    match definition.text("lat_ts") {
+        Some(_) => {
+            let lat_ts = definition.number("lat_ts", lat0)?;
+
+            // The standard parallel at the pole is a scale of 1 there
+            Ok(if is(lat_ts.abs(), 90.0) {
+                Conic::polar_at_pole(ellipsoid, north, 1.0, lon0, origin)
+            } else {
+                Conic::polar(ellipsoid, north, lat_ts, lon0, origin)
+            })
+        }
+        None => Ok(Conic::polar_at_pole(
+            ellipsoid,
+            north,
+            definition.scale()?,
+            lon0,
+            origin,
+        )),
+    }
+}
+
+/// Web Mercator: the Mercator of WGS 84's semi-major axis on a sphere, from the origin, as PROJ writes EPSG:3857
+fn web_mercator(definition: &Definition) -> Result<Crs, Proj4Error> {
+    let sphere = definition.number("a", 0.0)? == crate::crs::WEB_MERCATOR_RADIUS
+        && definition.number("b", 0.0)? == crate::crs::WEB_MERCATOR_RADIUS;
+    let centred = ["lat_ts", "lon_0", "x_0", "y_0"]
+        .iter()
+        .all(|key| definition.number(key, 0.0).is_ok_and(|n| n == 0.0));
+
+    if !sphere || !centred || !is(definition.scale()?, 1.0) {
+        return Err(Proj4Error::Method("merc (but Web Mercator)".to_owned()));
+    }
+
+    Ok(Crs::WebMercator)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lambert_93_as_its_code_gives() {
+        let read = parse("+proj=lcc +lat_0=46.5 +lon_0=3 +lat_1=49 +lat_2=44 +x_0=700000 +y_0=6600000 +ellps=GRS80");
+
+        assert_eq!(read, Ok(Crs::from_epsg(2154).unwrap()));
+    }
+
+    #[test]
+    fn what_is_not_read_says_why() {
+        for (text, error) in [
+            ("EPSG:2154", Proj4Error::NotProj4),
+            ("+proj=somerc +ellps=GRS80", Proj4Error::Method("somerc".to_owned())),
+            ("+proj=tmerc +ellps=airy", Proj4Error::Datum),
+            (
+                "+proj=utm +zone=31 +ellps=intl +towgs84=-87,-98,-121",
+                Proj4Error::Datum,
+            ),
+            ("+proj=utm +zone=18 +datum=NAD83", Proj4Error::Datum),
+            (
+                "+proj=tmerc +ellps=GRS80 +units=us-ft",
+                Proj4Error::Unit("us-ft".to_owned()),
+            ),
+            (
+                "+proj=lcc +lat_1=45 +ellps=GRS80 +pm=paris",
+                Proj4Error::Parameter("pm".to_owned()),
+            ),
+            (
+                "+proj=utm +zone=61 +datum=WGS84",
+                Proj4Error::Parameter("zone".to_owned()),
+            ),
+            ("+init=epsg:27572", Proj4Error::UnknownCode(27572)),
+        ] {
+            assert_eq!(parse(text), Err(error), "{text}");
+        }
+    }
+
+    #[test]
+    fn another_ellipsoid_with_a_null_shift_is_read() {
+        let read = parse("+proj=tmerc +lon_0=3 +a=6378388 +rf=297 +towgs84=0,0,0").unwrap();
+
+        assert!(matches!(read, Crs::Projected(Projection::Transverse(_))));
+    }
+}

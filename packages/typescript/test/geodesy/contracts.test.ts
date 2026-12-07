@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { addCrsGrid, addMgrsGrid } from '../../src/cartography/coordinate-grids.ts';
 import type { Feature } from '../../src/data/features.ts';
-import { crsOfWkt, getCrs } from '../../src/geodesy/crs.ts';
+import { crsOfWkt, getCrs, gridNorth } from '../../src/geodesy/crs.ts';
 import { fromMgrs, fromUtm, toMgrs, toUtm, utmZone } from '../../src/geodesy/geodesy.api.ts';
 
 const read = <T>(name: string): T =>
@@ -118,6 +118,35 @@ describe('.prj reading against tests/fixtures/wkt.json', () => {
       const swaps = typeof honoured === 'object' && honoured.forward([1, 2])[0] === 2;
 
       expect([c.what, swaps]).toEqual([c.what, c.latitudeFirst]);
+    }
+  });
+});
+
+interface Proj4Fixture {
+  tolerance: { metres: number; convergence: number; scale: number };
+  cases: {
+    what: string;
+    definition: string;
+    read: boolean;
+    code: number | null;
+    points: { lon: number; lat: number; x: number; y: number; convergence: number; scale: number }[];
+  }[];
+}
+
+describe('proj4 definitions against tests/fixtures/proj4.json', () => {
+  const fixture = read<Proj4Fixture>('proj4.json');
+
+  test('a definition of a built-in CRS places its points as that CRS does, where PROJ places them', () => {
+    for (const c of fixture.cases.filter(({ code }) => code !== null)) {
+      const crs = getCrs(`EPSG:${c.code}`);
+
+      for (const p of c.points) {
+        const [x = Number.NaN, y = Number.NaN] = crs.forward([p.lon, p.lat]);
+        const turn = gridNorth(crs, [p.lon, p.lat]) - p.convergence;
+
+        expect([c.what, Math.hypot(x - p.x, y - p.y) < fixture.tolerance.metres]).toEqual([c.what, true]);
+        expect([c.what, Math.abs(turn) < fixture.tolerance.convergence]).toEqual([c.what, true]);
+      }
     }
   });
 });

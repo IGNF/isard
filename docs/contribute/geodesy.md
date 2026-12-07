@@ -47,12 +47,15 @@ The same files are read by `cargo test` (the crate's acceptance tests, `crates/d
 flat views, `crates/domain/map/tests/proj.rs`) and by `bun test` (the SDK's CRSs and `gridNorth`): the checks of every pull
 request fail when a number moves past its tolerance.
 
-Two more files were made once with PROJ, when MGRS and the `.prj` reading moved from the SDK to the crate, and are read
-the same way (`crates/domain/geodesy/tests/mgrs.rs`, `crates/domain/geodesy/tests/wkt.rs`, the SDK's `test/geodesy/contracts.test.ts`):
+Three more files were made with PROJ, when MGRS, the `.prj` reading and the proj4 reading moved to the crate, and are
+read the same way (`crates/domain/geodesy/tests/{mgrs,wkt,proj4}.rs`, the SDK's `test/geodesy/contracts.test.ts`):
 
 - `tests/fixtures/wkt.json`: each CRS's WKT as `projinfo` writes it (GDAL's WKT1, ESRI's, WKT2, with and without its
   codes), what isard reads of it, and a point PROJ places with its projection: a projection isard makes from the WKT's
   parameters must place it within **1 mm**.
+- `tests/fixtures/proj4.json` (`bun scripts/test/proj4-fixture.ts`): proj4 definitions (the built-in CRSs', others
+  as `projinfo` writes them, some as applications write them), whether isard reads each, the built-in code one read
+  is, and its points as `proj` places them: within **1 mm**, **1e-6°** of convergence and **1e-7** of scale.
 - `tests/fixtures/mgrs.json`: positions' UTM easting and northing from `proj` (isard within 1 mm) and their MGRS texts.
 
 ## Changing a projection
