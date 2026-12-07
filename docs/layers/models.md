@@ -203,8 +203,18 @@ scales, instanced nodes), in metres (its `unit`) and turned from its up axis (`Z
 its materials' diffuse colors, transparencies and textures, fetched next to the document. Lights, cameras, animations
 and skins are left out. The document is read in Rust (`isard_graphic_engine::formats::collada`) off the page's
 thread, in the decoding workers by the COLLADA module (`isard_collada_bg.wasm`, loaded with the first COLLADA
-model; natively on a thread), as the glTF files are; its bytes given as `data` are read
-the same, without its textures. The [A BIM building](../examples/bim) example drapes the orthophotos on its building.
+model; natively on a thread), as the glTF files are. Its bytes given as `data` are read the same, its textures then
+given by `images`, their bytes by their paths as the document writes them:
+
+```ts
+map.addModels({
+  data: await (await fetch("building.dae")).arrayBuffer(),
+  format: "collada",
+  images: { "textures/brick.png": await (await fetch("brick.png")).arrayBuffer() },
+});
+```
+
+The [A BIM building](../examples/bim) example drapes the orthophotos on its building.
 
 <LiveExample slug="bim" height="480px" />
 

@@ -522,13 +522,9 @@ impl<S: BuildHasher> Reading<'_, S> {
         let images = paths
             .iter()
             .map(|path| {
-                let mime = if path.to_ascii_lowercase().ends_with(".png") {
-                    "image/png"
-                } else {
-                    "image/jpeg"
-                };
+                let bytes = &self.images[*path];
 
-                (Rc::from(self.images[*path].as_slice()), mime.to_owned())
+                (Rc::from(bytes.as_slice()), image_mime(bytes).to_owned())
             })
             .collect();
 
@@ -541,5 +537,34 @@ impl<S: BuildHasher> Reading<'_, S> {
             rig: None,
             listed_features: 0,
         }
+    }
+}
+
+/// The media type of an image's bytes, read from their first bytes rather than the path's extension (a document's
+/// `.jpg` may hold a PNG): PNG, JPEG, GIF, WebP or BMP; empty for another, which the decoder then guesses
+fn image_mime(bytes: &[u8]) -> &'static str {
+    match bytes {
+        [0x89, b'P', b'N', b'G', ..] => "image/png",
+        [0xFF, 0xD8, 0xFF, ..] => "image/jpeg",
+        [b'G', b'I', b'F', b'8', ..] => "image/gif",
+        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => "image/webp",
+        [b'B', b'M', ..] => "image/bmp",
+        _ => "",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::image_mime;
+
+    #[test]
+    fn an_image_media_type_is_read_from_its_bytes_not_its_path() {
+        assert_eq!(image_mime(b"\x89PNG\r\n\x1a\n"), "image/png");
+        assert_eq!(image_mime(&[0xFF, 0xD8, 0xFF, 0xE0]), "image/jpeg");
+        assert_eq!(image_mime(b"GIF89a"), "image/gif");
+        assert_eq!(image_mime(b"RIFF\0\0\0\0WEBPVP8 "), "image/webp");
+        assert_eq!(image_mime(b"BM"), "image/bmp");
+        assert_eq!(image_mime(b"<svg"), "");
+        assert_eq!(image_mime(&[]), "");
     }
 }

@@ -73,7 +73,7 @@
       ]
     },
     "addModels": {
-      "doc": "A layer of a model file at `url` (resolved against the page, or a `blob:` URL of the page's bytes): a glTF\nbinary, or a COLLADA document (`format` `\"collada\"`, its textures next to it), loaded by the map's model tasks\n(`setModelTasks`), its instances to come (`setModelInstances`), placed at the map's time (`setMapTime`);\n`altitude_reference` `\"sea\"`: their altitudes above the ellipsoid, else above the relief. A model that fails to\nload or decode, or a format not known, leaves the layer empty",
+      "doc": "A layer of a model file at `url` (resolved against the page, or a `blob:` URL of the page's bytes): a glTF\nbinary, or a COLLADA document (`format` `\"collada\"`, its textures next to it), loaded by the map's model tasks\n(`setModelTasks`), its instances to come (`setModelInstances`), placed at the map's time (`setMapTime`);\n`altitude_reference` `\"sea\"`: their altitudes above the ellipsoid, else above the relief. A model that fails to\nload or decode, or a format not known, leaves the layer empty. This export and `ModelTaskHost.start`, with their\n`format` as a string, leave the legacy engine with slice 8 (the engine and the map, `docs/contribute/target.md`)",
       "params": [
         {
           "name": "url",
@@ -1651,8 +1651,17 @@
             "option": true,
             "ts": "ArrayBuffer | ArrayBufferView<ArrayBuffer>"
           },
-          "doc": "The bytes of the file, in place of a URL (a COLLADA document's without its textures)",
+          "doc": "The bytes of the file, in place of a URL (a COLLADA document's textures then given by `images`)",
           "name": "data",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {
+            "option": true,
+            "ts": "Record<string, ArrayBuffer | ArrayBufferView<ArrayBuffer>>"
+          },
+          "doc": "With `data` in `format: 'collada'`, the bytes of its textures by their paths as the document writes them (a\ntexture not given leaves its material its color)",
+          "name": "images",
           "type": "Option<Page>"
         },
         {

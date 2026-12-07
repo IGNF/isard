@@ -89,7 +89,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `isard_collada_bg.wasm` (`bindings/collada`), which the decoding workers (or the page without them) load with the
   first COLLADA model, as the Draco and KTX2 modules are, and natively on a thread, into the same mesh as a glTF file, with no glTF binary made in
   between. `loadCollada`, `parseCollada`, `colladaImages` (`isard/formats`) and the React source `collada(url)` are
-  removed: give the URL and the format to the layer. The native app's `--model` reads a `.dae` as COLLADA.
+  removed: give the URL and the format to the layer. A COLLADA document given as `data` takes its textures in
+  `images` (their bytes by their paths in the document), as `parseCollada(text, images)` did. The native app's
+  `--model` reads a `.dae` as COLLADA.
 
 - A model layer's file is loaded through the map's model tasks (the `Tasks` port of `isard-system`,
   `isard_layers::city::models::file`), one task per layer, cancelled when the layer is removed: natively on threads the

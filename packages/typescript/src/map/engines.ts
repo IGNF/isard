@@ -3,12 +3,13 @@
  * with the first one.
  */
 
+import { givenImages } from '../city/model-numbers.ts';
 import type { TileLoader } from '../decoding/loader.ts';
 import type { PageDecoder } from '../decoding/page-decoder.ts';
+import type { DecodedModel } from '../decoding/protocol.ts';
 import { type EngineClass, startPageDecoder, startTileLoader } from '../engine-loader.ts';
 import type { Settings } from '../settings.ts';
 import type { GeoMapOptions } from '../types.ts';
-import type { DecodedTile } from '../wasm/isard_tiles3d.js';
 import type { Engine, ModelTaskHost } from '../wasm/isard_webgpu.js';
 import { applySettings } from './engine-settings.ts';
 import { withXrAdapters } from './xr.ts';
@@ -19,11 +20,9 @@ export type Tiles3dEngineOptions = Pick<
   'workers' | 'workerUrl' | 'pointsWasmUrl' | 'tiles3dWasmUrl' | 'assetsUrl' | 'quality' | 'antialias'
 >;
 
-/** The model layers' files at rest, as the engine asks for them */
-const AT_REST = new Float64Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
-
-/** A decoded model's bitmaps closed: nothing takes them */
-const closeBitmaps = (decoded: DecodedTile): void => {
+/** A decoded model's bitmaps closed: nothing takes them (a COLLADA document's words have none) */
+const closeBitmaps = (decoded: DecodedModel): void => {
+  if (decoded instanceof BigUint64Array) return;
   decoded.primitives.forEach((primitive) => {
     primitive.bitmap?.close();
   });
@@ -31,16 +30,17 @@ const closeBitmaps = (decoded: DecodedTile): void => {
 
 /**
  * The model tasks of `engine` on the decoding workers, or in the page without them (`ModelTaskHost`): each file
- * fetched and decoded there (a glTF binary, or a COLLADA document and its textures) at rest, y-up, its images decoded by the browser, then handed back to the
- * engine. A task the engine cancelled (its layer removed, or the engine freed: a device lost, the map destroyed) hands
+ * fetched and decoded there at rest, y-up (`modelLoad`): a glTF binary as a 3D Tiles content, its images decoded by
+ * the browser; a COLLADA document, its textures fetched next to it or given by the page (`givenImages`), as a mesh in
+ * words. A task the engine cancelled (its layer removed, or the engine freed: a device lost, the map destroyed) hands
  * nothing back, its bitmaps closed; the next engine asks for its models again
  */
-const modelTasks = (loader: Pick<TileLoader | PageDecoder, 'load' | 'abort'>, engine: Engine): ModelTaskHost => {
+const modelTasks = (loader: Pick<TileLoader | PageDecoder, 'loadModel' | 'abort'>, engine: Engine): ModelTaskHost => {
   const cancelled = new Set<number>();
 
   return {
     start: (layer, request, url, format) => {
-      loader.load(request, url, AT_REST, true, false, 'high', false, false, format === 'collada').then(
+      loader.loadModel(request, url, format, givenImages(url)).then(
         (decoded) => {
           if (cancelled.delete(request)) closeBitmaps(decoded);
           else engine.modelArrived(layer, decoded);

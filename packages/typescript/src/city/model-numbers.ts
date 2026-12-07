@@ -39,14 +39,35 @@ export const modelNumbers = (instances: readonly ModelInstance[]) => ({
   ...pathNumbers(instances),
 });
 
+/** The textures the page gave with a COLLADA document's bytes (`ModelOptions.images`): by the document's `blob:` URL,
+ * the `blob:` URL of each by its path, until the layer is removed */
+const given = new Map<string, Record<string, string>>();
+
+/** @internal The textures the page gave with the model file at `url` (`ModelOptions.images`), the URL of each by its
+ * path in the document; none for a file the page did not give */
+export const givenImages = (url: string): Record<string, string> | undefined => given.get(url);
+
 /** @internal A model layer's file as the engine takes it, made once when the layer is made: its URL against the page
- * (the decoding workers fetch it, and a relative URL would be theirs), or a `blob:` URL of the page's bytes, let go by
- * `release` once the layer is removed; its altitudes' reference, its format */
-export const modelFile = ({ url, data, altitudeReference, format }: ModelOptions) => {
+ * (the decoding workers fetch it, and a relative URL would be theirs), or a `blob:` URL of the page's bytes, with
+ * one for each texture given with them (`givenImages`), let go by `release` once the layer is removed; its altitudes'
+ * reference, its format */
+export const modelFile = ({ url, data, images, altitudeReference, format }: ModelOptions) => {
   if (data) {
     const blob = URL.createObjectURL(new Blob([data]));
+    const textures = Object.fromEntries(
+      Object.entries(images ?? {}).map(([path, bytes]) => [path, URL.createObjectURL(new Blob([bytes]))]),
+    );
 
-    return { url: blob, altitudeReference, format, release: () => URL.revokeObjectURL(blob) };
+    given.set(blob, textures);
+
+    const release = () => {
+      given.delete(blob);
+      [blob, ...Object.values(textures)].forEach((made) => {
+        URL.revokeObjectURL(made);
+      });
+    };
+
+    return { url: blob, altitudeReference, format, release };
   }
   if (!url) throw new Error('isard: a model needs a url or data');
 

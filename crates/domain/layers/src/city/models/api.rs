@@ -56,9 +56,13 @@ pub struct ModelOptions {
     /// COLLADA document (`.dae`, `format: 'collada'`) with its textures next to it; or its bytes (`data`)
     #[api(option)]
     pub url: Option<String>,
-    /// The bytes of the file, in place of a URL (a COLLADA document's without its textures)
+    /// The bytes of the file, in place of a URL (a COLLADA document's textures then given by `images`)
     #[api(ts = "ArrayBuffer | ArrayBufferView<ArrayBuffer>", option)]
     pub data: Option<Page>,
+    /// With `data` in `format: 'collada'`, the bytes of its textures by their paths as the document writes them (a
+    /// texture not given leaves its material its color)
+    #[api(ts = "Record<string, ArrayBuffer | ArrayBufferView<ArrayBuffer>>", option)]
+    pub images: Option<Page>,
     /// The file's format: `'glb'` (the default) or `'collada'` (SketchUp's, Blender's, the BIM tools' exports: their
     /// meshes in metres, their up axis turned, their materials' colors, transparencies and textures; lights, cameras,
     /// animations and skins left out)
