@@ -1,14 +1,14 @@
 /**
- * A section box in React: the KIT's FZK-Haus, a house of two storeys under a gabled roof, its IFC file read in the page
- * by an `<Ifc>` (its storeys shown as they are meshed) and set on its plot in Karlsruhe (its `IfcSite`'s latitude, longitude and true north), cut by a
- * `<ClipVolume>`: a box, a cylinder or a prism on a polygon. What lies inside it is cut, all around it stays, or what
+ * A section box in React: the KIT's FZK-Haus, a house of two storeys under a gabled roof, its IFC file read by a models
+ * `<Layer>` (`format="ifc"`) and set on its plot in Karlsruhe (its `IfcSite`'s latitude, longitude and true north), cut
+ * by a `<ClipVolume>`: a box, a cylinder or a prism on a polygon. What lies inside it is cut, all around it stays, or what
  * lies outside it, as a BIM viewer's section box; the walls' sections filled. Its handles size and move it, the volume
  * kept in a state (`onChange`). Standing inside (`setFirstPerson`), the eye looks all around, up to the sky. Orthographic
  * (`orthographic`): the cut seen through parallel rays, as a plan or an elevation.
  */
-import type { IfcPlace, LonLat, ClipVolume as Volume } from 'isard';
-import { ClipVolume, Ifc, IsardMap, useMap, useMapEvent } from 'isard/react';
-import { useState } from 'react';
+import type { IfcPlace, LonLat, ModelLayer, ClipVolume as Volume } from 'isard';
+import { ClipVolume, IsardMap, Layer, useMap, useMapEvent } from 'isard/react';
+import { useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { element } from '../../shared/page.ts';
 
@@ -84,6 +84,31 @@ const Eye = ({
   return null;
 };
 
+/** The house read in a worker, on its plot by its site, on the ground; its place told once it is read */
+const House = ({ onPlace }: { onPlace: (place: IfcPlace) => void }) => {
+  const layer = useRef<ModelLayer>(undefined);
+  const told = useRef(false);
+
+  useMapEvent('idle', () => {
+    const place = layer.current?.getIfc()?.place;
+
+    if (!place || told.current) return;
+    told.current = true;
+    onPlace(place);
+  });
+
+  return (
+    <Layer
+      type="models"
+      url={HOUSE}
+      format="ifc"
+      onLayer={(created) => {
+        layer.current = created;
+      }}
+    />
+  );
+};
+
 const App = () => {
   const [place, setPlace] = useState<IfcPlace>();
   const [eye, setEye] = useState<'map' | 'picking' | 'standing'>('map');
@@ -112,12 +137,8 @@ const App = () => {
         basemap="osm-liberty"
         orthographic={orthographic}
       >
-        {/* The house read in a worker, its storeys shown as they are meshed, on its plot by its site, on the ground */}
-        <Ifc
-          url={HOUSE}
-          altitudeReference="ground"
-          onLoad={({ place: placed }) => {
-            if (!placed) return;
+        <House
+          onPlace={(placed) => {
             setPlace(placed);
             setVolume(volumeOf(placed, 'box', 'inside'));
           }}

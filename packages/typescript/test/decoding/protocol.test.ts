@@ -1,7 +1,19 @@
 /** The decoding worker's side of the protocol (src/decoding/protocol.ts): what it fetches, what it answers */
-import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
+import { afterAll, beforeEach, describe, expect, mock, test } from 'bun:test';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { WorkerReply, WorkerRequest } from '../../src/decoding/protocol.ts';
-import { colladaWasm, dracoWasm, ktx2Wasm, pointsWasm, potreeWasm, setGlobals, tiles3dWasm } from '../shared/fakes.ts';
+import {
+  colladaWasm,
+  dracoWasm,
+  ifcWasm,
+  ktx2Wasm,
+  pointsWasm,
+  potreeWasm,
+  setGlobals,
+  tiles3dWasm,
+} from '../shared/fakes.ts';
 
 type FetchCall = { url: string; init: RequestInit & { priority?: string } };
 
@@ -367,6 +379,127 @@ describe('COLLADA models', () => {
 
     expect(answer?.message).toMatchObject({ type: 'error', id: 22, aborted: true });
     expect(colladaWasm.decodeCollada).not.toHaveBeenCalled();
+  });
+});
+
+describe('IFC models', () => {
+  const FILE = 'https://example.org/models/house.ifc';
+  /** A web-ifc stand-in: a folder whose `web-ifc-api.js` makes the API the tests give (`globalThis.__webIfc`) */
+  const folder = mkdtempSync(join(tmpdir(), 'web-ifc-'));
+
+  writeFileSync(
+    join(folder, 'web-ifc-api.js'),
+    'export class IfcAPI { constructor() { return globalThis.__webIfc; } }\n',
+  );
+
+  const webIfc = {
+    SetWasmPath: mock(() => {}),
+    Init: mock(async () => {}),
+    OpenModel: mock(() => 3),
+    CloseModel: mock(() => {}),
+    // One product, one geometry of three vertices (x, y, z, then a normal), placed by the identity
+    StreamAllMeshes: mock((_model: number, callback: (mesh: unknown) => void) => {
+      callback({
+        expressID: 5,
+        geometries: {
+          size: () => 1,
+          get: () => ({
+            geometryExpressID: 9,
+            flatTransformation: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+            color: { x: 1, y: 0.5, z: 0.25, w: 1 },
+          }),
+        },
+      });
+    }),
+    // A geometry's pointers and sizes: 1 and 18 floats of vertices, 2 and 3 indices
+    GetGeometry: mock(() => ({
+      ...Object.fromEntries(
+        [
+          ['GetVertexData', 1],
+          ['GetVertexDataSize', 18],
+          ['GetIndexData', 2],
+          ['GetIndexDataSize', 3],
+        ].map(([name, value]) => [name, () => value]),
+      ),
+      delete: () => {},
+    })),
+    GetVertexArray: mock(() => Float32Array.of(1, 2, 3, 0, 0, 1, 4, 5, 6, 0, 0, 1, 7, 8, 9, 0, 0, 1)),
+    GetIndexArray: mock(() => Uint32Array.of(0, 1, 2)),
+    GetCoordinationMatrix: mock(() => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 10, 20, 30, 1]),
+  };
+  const ifc = (id: number, extra: Partial<Extract<WorkerRequest, { type: 'load' }>> = {}) =>
+    load(id, { url: FILE, format: 'ifc', webIfc: `file://${folder}/`, ...extra });
+
+  beforeEach(() => {
+    Object.values(webIfc).forEach((fake) => {
+      fake.mockClear();
+    });
+    ifcWasm.decodeIfc.mockClear();
+    ifcWasm.free.mockClear();
+    (globalThis as { __webIfc?: unknown }).__webIfc = webIfc;
+  });
+
+  test("its parts meshed by web-ifc reach the IFC module, which answers the words and the summary; web-ifc's model closed", async () => {
+    ifc(30);
+
+    const [answer] = await answered(1);
+
+    expect(fetches.map(({ url }) => url)).toContain(FILE);
+    expect(webIfc.SetWasmPath).toHaveBeenCalledWith(`file://${folder}/`, true);
+    // The product's vertices turned to isard's axes (x and z negated), its shift the coordination matrix's translation
+    expect(ifcWasm.decodeIfc).toHaveBeenCalledWith(
+      new Uint8Array([1, 2, 3]),
+      Uint32Array.of(5),
+      Float32Array.of(1, 0.5, 0.25, 1),
+      Uint32Array.of(3),
+      Float32Array.of(-1, 2, -3, -4, 5, -6, -7, 8, -9),
+      Uint32Array.of(3),
+      Uint32Array.of(0, 1, 2),
+      Float64Array.of(10, 20, 30),
+    );
+    expect(webIfc.CloseModel).toHaveBeenCalledWith(3);
+    expect(ifcWasm.free).toHaveBeenCalled();
+    expect(answer?.message).toEqual({
+      type: 'model',
+      id: 30,
+      words: new BigUint64Array(2),
+      ifc: '{"storeys":[],"elements":[]}',
+    });
+    expect(answer?.transfer).toHaveLength(1);
+    // Neither the 3D Tiles module nor the COLLADA one is needed for it
+    expect(tiles3dWasm.decodeTile).not.toHaveBeenCalled();
+    expect(colladaWasm.decodeCollada).not.toHaveBeenCalled();
+  });
+
+  test('aborted while its file downloads: answered as aborted, nothing decoded', async () => {
+    respond = ({ init }) =>
+      new Promise((_, reject) =>
+        init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))),
+      );
+    ifc(31);
+    for (let i = 0; i < 100 && fetches.length < 1; i += 1) await new Promise((r) => setTimeout(r, 0));
+    send({ type: 'abort', id: 31 });
+
+    const [answer] = await answered(1);
+
+    expect(answer?.message).toMatchObject({ type: 'error', id: 31, aborted: true });
+    expect(ifcWasm.decodeIfc).not.toHaveBeenCalled();
+  });
+
+  test('a web-ifc that does not load is answered as an error, not as aborted; the next job tries it again', async () => {
+    ifc(32, { webIfc: `file://${folder}/missing/` });
+
+    const [failed] = await answered(1);
+
+    expect(failed?.message).toMatchObject({ type: 'error', id: 32, aborted: false });
+    expect(ifcWasm.decodeIfc).not.toHaveBeenCalled();
+
+    replies.length = 0;
+    ifc(33);
+
+    const [read] = await answered(1);
+
+    expect(read?.message).toMatchObject({ type: 'model', id: 33 });
   });
 });
 

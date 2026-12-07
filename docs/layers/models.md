@@ -220,63 +220,49 @@ The [A BIM building](../examples/bim) example drapes the orthophotos on its buil
 
 ## IFC models
 
-IFC, the BIM tools' own format (Revit, ArchiCAD, Tekla, Allplan, Bonsai…), is read by
-[web-ifc](https://github.com/ThatOpen/engine_web-ifc) (ThatOpen, MPL-2.0) in a worker of its own: the model's storeys
-and elements at once, each storey meshed when asked into a glTF binary for `addModels`, each element a feature of it,
-picked and highlighted as such.
+IFC, the BIM tools' own format (Revit, ArchiCAD, Tekla, Allplan, Bonsai…), is a model format of `addModels` like the
+others: `format: 'ifc'`. Its geometry is meshed by [web-ifc](https://github.com/ThatOpen/engine_web-ifc) (ThatOpen,
+MPL-2.0) in the decoding workers, the rest (storeys, elements, properties, place) read by isard in Rust (the IFC
+module, `isard_ifc_bg.wasm`, loaded with the first IFC model). The model is one layer; each element is a feature of it,
+picked and highlighted as such, its properties given with the pick.
 
 ```ts
-import { loadIfc } from "isard/formats";
+const house = map.addModels({ url: "house.ifc", format: "ifc" }); // where its file places it
 
-const model = await loadIfc("house.ifc"); // a URL or the file's bytes
-const { lonLat, heading, elevation } = model.place ?? {
-  lonLat: [2.35, 48.85],
-  heading: 0,
-  elevation: 0,
-};
-const instance = { lonLat, heading, altitude: elevation };
-const storeys = [];
-
-for (const storey of model.storeys) {
-  // Meshed in the worker one at a time, from the lowest: a large model shows as it comes
-  storeys.push(
-    map.addModels({
-      data: await storey.load(),
-      instances: [instance],
-      altitudeReference: "sea",
-    }),
-  );
-}
+house.setStoreys(1); // the storeys up to the second shown, those above neither drawn nor picked; undefined: all
 
 map.on("click", async ({ point }) => {
-  const hit = map.pickFeature(point, { layers: storeys }); // hit.index: the element under the point
+  const hit = await map.pickFeature(point, { layers: [house] }); // hit.index: the element under the point
   if (!hit) return;
-  hit.layer.setHighlight({ feature: hit.index }); // tinted amber, `setHighlight(undefined)` clears it
-  const element = model.elements[hit.index]; // { id, type: 'IfcWall', name, storey }
-  const properties = await model.properties(hit.index); // its attributes, property and quantity sets
+  house.setHighlight({ feature: hit.index }); // tinted amber, `setHighlight(undefined)` clears it
+  // hit.feature.properties: { class: 'IfcWall', name, storey, "Pset_WallCommon": { … }, … }
 });
+
+await map.whenIdle();
+house.getIfc(); // { place, storeys: [{ name, elevation, elements }], elements: [{ class, name, storey, properties }] }
 ```
 
-**Storeys.** They come from the lowest up, with their elements (`storey.elements`), those outside any storey (the
-site's terrain) in one of their own first. `storey.load()` meshes a storey in the worker the first time it is called:
-a large model's storeys can be loaded one at a time, those in view only; a storey hidden is a layer without instances
-(`setInstances([])`).
+**Storeys.** `getIfc().storeys` come from the lowest up, with their elements' indices, those outside any storey (the
+site's terrain) in one of their own first. `setStoreys(i)` shows the storeys up to the `i`-th: a cutaway, with no new
+meshing; a whole model hidden is `setInstances([])`.
 
-**Where it stands.** `model.place` gives the position of the model's origin, its height above the sea and the
-heading of its north. From its `IfcMapConversion` when its projected CRS is one isard knows (the UTM zones, Lambert-93,
-the CC zones, or one named by `registerCrs`): exact, the conversion's rotation and scale applied (the project's unit,
-millimetres or feet, taken into account) and the grid's convergence added to the heading (`from: 'map'`). Else from
-its `IfcSite`'s latitude and longitude, turned by its true north (`from: 'site'`: as precise as the file's site, often
-approximate). Each storey's model is in the file's frame turned to glTF's: an instance with `heading: place.heading`
-puts its north where it belongs; several files of one project placed this way fit together (see the
-[georeferenced BIM scene](../examples/ifc-scene)).
+**Where it stands.** Without `instances`, the model stands where its file places it: `getIfc().place` gives the
+position of its origin, its height above the sea and the heading of its north. From its `IfcMapConversion` when its
+projected CRS is one isard knows (the UTM zones, Lambert-93, the CC zones, or one named by `registerCrs`): exact, the
+conversion's rotation and scale applied (the project's unit, millimetres or feet, taken into account) and the grid's
+convergence added to the heading (`from: 'map'`). Else from its `IfcSite`'s latitude and longitude, turned by its true
+north (`from: 'site'`: as precise as the file's site, often approximate). It stands on the ground; with
+`altitudeReference: 'sea'`, at the place's elevation: several files of one project placed this way fit together (see
+the [georeferenced BIM scene](../examples/ifc-scene)). With `instances` given, they put it where they say, as for any
+model. A file that does not say where it stands is drawn nowhere without them.
 
-**web-ifc** (some 6 MB of script and 1.6 MB of WebAssembly) is fetched on the first `loadIfc` from jsDelivr;
-`loadIfc(url, { webIfc: '/libs/web-ifc/' })` takes it from a folder of yours (its `web-ifc-api.js` and
-`web-ifc.wasm`), the worker importing it from a `blob:` URL (`worker-src blob:` under a Content Security Policy). The
-file is kept open in the worker for the storeys and the properties until `model.close()`.
+**web-ifc** (some 6 MB of script and 1.6 MB of WebAssembly) is fetched on the first IFC model from jsDelivr;
+`webIfc: '/libs/web-ifc/'` in `addModels` takes it from a folder of yours (its `web-ifc-api.js` and `web-ifc.wasm`), the
+worker importing it from a `blob:` URL (`worker-src blob:` under a Content Security Policy). The elements' properties
+are read with the file, all at once, and kept with the layer. IFC files are read on the web only for now: a native
+`addModels` refuses them (web-ifc is a JavaScript library).
 
-A model with features, as an IFC model's storeys are (`_BATCHID` or `EXT_mesh_features`), is picked by feature: the
+A model with features, as an IFC model's elements are (`_BATCHID` or `EXT_mesh_features`), is picked by feature: the
 hit's `index` is the feature under the point, not the instance; `setHighlight({ feature: index, color })` tints it.
 
 <LiveExample slug="ifc" height="520px" />

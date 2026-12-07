@@ -38,7 +38,6 @@ const ACTIONS: Record<string, string> = {
   addSymbols: 'Writes labels and icons',
   addTiles3d: 'Adds a 3D city or object',
   followWfs: 'Follows a WFS as the map moves',
-  loadIfc: 'Reads a building model (IFC)',
   loadShapefile: 'Reads a Shapefile',
   readGrids: 'Reads weather data',
   lidarHdFiles: 'Finds the LiDAR HD files in view',
@@ -145,10 +144,6 @@ const STEPS: Record<string, [Who, string, string?][]> = {
       'decoder.worker.js · isard-tiles3d · isard_tiles3d_bg.wasm',
     ],
     ['gpu', 'draws each copy where it is placed'],
-  ],
-  loadIfc: [
-    ['web-ifc', 'reads the building file (IFC) into walls, slabs and windows'],
-    ['gpu', 'draws them as 3D models'],
   ],
   readGrids: [
     [

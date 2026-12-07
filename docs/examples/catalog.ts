@@ -520,7 +520,7 @@ export const EXAMPLES: Example[] = [
     category: 'BIM and indoor',
     since: '1.6.0',
     description:
-      'Two BIM models read from their IFC files (web-ifc): storey by storey as they are meshed, an element highlighted and its IFC properties shown on a click',
+      'Two BIM models read from their IFC files (web-ifc): the storeys shown up to one, an element highlighted and its IFC properties shown on a click',
   },
   {
     slug: 'ifc-scene',

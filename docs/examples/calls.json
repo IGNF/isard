@@ -177,11 +177,11 @@
     "libraries": []
   },
   "ifc": {
-    "api": ["GeoMap.create", "addModels", "loadIfc"],
+    "api": ["GeoMap.create", "addModels"],
     "page": ["isard_webgpu"],
     "workers": {
-      "basemap": [],
-      "decoding": ["isard_tiles3d"]
+      "basemap": ["isard_vector_tiles"],
+      "decoding": ["isard_ifc", "isard_tiles3d"]
     },
     "services": ["GitHub (sample files)", "OpenFreeMap"],
     "libraries": [
@@ -192,11 +192,11 @@
     ]
   },
   "ifc-scene": {
-    "api": ["GeoMap.create", "addModels", "loadIfc"],
+    "api": ["GeoMap.create", "addModels"],
     "page": ["isard_webgpu"],
     "workers": {
-      "basemap": [],
-      "decoding": ["isard_tiles3d"]
+      "basemap": ["isard_vector_tiles"],
+      "decoding": ["isard_ifc", "isard_tiles3d"]
     },
     "services": ["GitHub (sample files)", "OpenFreeMap"],
     "libraries": [
@@ -518,11 +518,11 @@
     "libraries": []
   },
   "section-box": {
-    "api": ["GeoMap.create", "addModels", "loadIfc"],
+    "api": ["GeoMap.create", "addModels"],
     "page": ["isard_webgpu"],
     "workers": {
-      "basemap": [],
-      "decoding": ["isard_tiles3d"]
+      "basemap": ["isard_vector_tiles"],
+      "decoding": ["isard_ifc", "isard_tiles3d"]
     },
     "services": ["GitHub (sample files)", "OpenFreeMap"],
     "libraries": [

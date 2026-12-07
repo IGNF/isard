@@ -1,11 +1,11 @@
 /**
- * A georeferenced BIM scene in React: buildingSMART's sample scene, one IFC file per discipline, each read in the page
- * (`loadIfc` of `isard/formats`) and placed by its own georeferencing (`IfcMapConversion` in UTM zone 60 south:
- * `model.place`), at its height above the sea: the files fit together. Each storey a models `<Layer>` as it is
- * meshed, a file's hidden without instances; an element clicked highlighted, its IFC properties shown.
+ * A georeferenced BIM scene in React: buildingSMART's sample scene, one IFC file per discipline, each a
+ * `<Layer type="models" format="ifc">` placed by its own georeferencing (`IfcMapConversion` in UTM zone 60 south), at
+ * its height above the sea: the files fit together. A file's hidden without instances; an element clicked highlighted,
+ * its IFC properties shown.
  */
-import type { IfcModel, IfcProperties, ModelLayer } from 'isard';
-import { Ifc, IsardMap, useMap, useMapEvent } from 'isard/react';
+import type { ModelLayer } from 'isard';
+import { IsardMap, Layer, useMap, useMapEvent } from 'isard/react';
 import { useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { element } from '../../shared/page.ts';
@@ -27,35 +27,31 @@ const DISCIPLINES: [file: string, label: string][] = [
   ['Infra-Electrical', 'Electrical'],
 ];
 
-/** A file read: its name, its model */
-interface File {
-  name: string;
-  model: IfcModel;
-}
-
-/** The element picked: its file, its index and its properties */
+/** The element picked: its file's name and its feature's properties */
 interface Picked {
-  file: File;
-  index: number;
-  properties: IfcProperties;
+  file: string;
+  properties: Record<string, unknown>;
 }
 
-/** Each file an `<Ifc>`, placed by its own georeferencing, its storeys shown as they are meshed (none of a hidden one);
- * a click picks an element, highlighted */
+/** Each file a models `<Layer>`, placed by its own georeferencing, none of a hidden one drawn; once they are read, the
+ * files told; a click picks an element, highlighted */
 const Scene = ({
   hidden,
   onRead,
   onPick,
 }: {
   hidden: Set<string>;
-  onRead: (file: File) => void;
+  onRead: (read: string[]) => void;
   onPick: (p: Picked) => void;
 }) => {
   const map = useMap();
-  // The storeys' layers and their files, the elements picked among
-  const layers = useRef(new Map<ModelLayer, File>());
+  const layers = useRef(new Map<ModelLayer, string>());
   const highlighted = useRef<ModelLayer>(undefined);
 
+  // Once everything is loaded: the files whose layer has its place
+  useMapEvent('idle', () => {
+    onRead([...layers.current].filter(([layer]) => layer.getIfc()?.place).map(([, name]) => name));
+  });
   useMapEvent('click', async ({ point }) => {
     const hit = await map?.pickFeature(point, { layers: [...layers.current.keys()] });
     const layer = hit?.layer as ModelLayer | undefined;
@@ -63,28 +59,27 @@ const Scene = ({
 
     highlighted.current?.setHighlight(undefined);
     highlighted.current = layer;
-    if (hit && layer && file) {
+    if (hit?.feature && layer && file) {
       layer.setHighlight({ feature: hit.index });
-      file.model
-        .properties(hit.index)
-        .then((properties) => onPick({ file, index: hit.index, properties }))
-        .catch(console.error);
+      onPick({ file, properties: hit.feature.properties });
     }
   });
 
   return DISCIPLINES.map(([name]) => (
-    <Ifc
+    <Layer
       key={name}
+      type="models"
       url={`${FILES}${name}.ifc`}
-      hidden={hidden.has(name)}
-      onLoad={(model) => onRead({ name, model })}
-      onLayer={(layer, _, model) => layers.current.set(layer, { name, model })}
+      format="ifc"
+      altitudeReference="sea"
+      instances={hidden.has(name) ? [] : undefined}
+      onLayer={(layer) => layers.current.set(layer, name)}
     />
   ));
 };
 
 const App = () => {
-  const [files, setFiles] = useState<File[]>([]);
+  const [files, setFiles] = useState<string[]>([]);
   const [hidden, setHidden] = useState(new Set<string>());
   const [picked, setPicked] = useState<Picked>();
 
@@ -96,12 +91,12 @@ const App = () => {
 
       return next;
     });
-  const e = picked?.file.model.elements[picked.index];
+  const { class: type, name, storey: _storey, ...sets } = picked?.properties ?? {};
 
   return (
     <>
       <IsardMap id="map" center={[179.08008, -8.46228]} zoom={18.4} pitch={60} bearing={30} basemap="osm-liberty">
-        <Scene hidden={hidden} onRead={(file) => setFiles((list) => [...list, file])} onPick={setPicked} />
+        <Scene hidden={hidden} onRead={setFiles} onPick={setPicked} />
       </IsardMap>
       <div className="panel">
         <h1>A georeferenced BIM scene</h1>
@@ -117,25 +112,25 @@ const App = () => {
               key={name}
               type="button"
               className={hidden.has(name) ? '' : 'on'}
-              disabled={!files.some((f) => f.name === name)}
+              disabled={!files.includes(name)}
               onClick={() => toggle(name)}
             >
               {label}
             </button>
           ))}
         </div>
-        {picked && e ? (
+        {picked ? (
           <>
             <p>
-              <b>{e.type}</b> {e.name} · {picked.file.name}
+              <b>{String(type)}</b> {String(name)} · {picked.file}
             </p>
             <table>
               <tbody>
-                {Object.entries(picked.properties).flatMap(([set, values]) => [
+                {Object.entries(sets).flatMap(([set, values]) => [
                   <tr key={set}>
                     <th colSpan={2}>{set}</th>
                   </tr>,
-                  ...Object.entries(values).map(([key, value]) => (
+                  ...Object.entries(values as Record<string, unknown>).map(([key, value]) => (
                     <tr key={`${set}-${key}`}>
                       <td>{key}</td>
                       <td>{String(value)}</td>

@@ -284,6 +284,28 @@ mock.module('../../src/wasm/isard_collada.js', () => ({
     colladaWasm.decodeCollada(document, paths, images, transform),
 }));
 
+/** The IFC module of the workers, configurable per test: a file read into two words and a summary */
+export const ifcWasm = {
+  init: mock(async (_input?: unknown) => ({})),
+  free: mock(() => {}),
+  decodeIfc: mock(
+    (
+      _document: Uint8Array,
+      _ids: Uint32Array,
+      _colors: Float32Array,
+      _vertexCounts: Uint32Array,
+      _positions: Float32Array,
+      _indexCounts: Uint32Array,
+      _indices: Uint32Array,
+      _shift: Float64Array,
+    ) => ({ words: new BigUint64Array(2), summary: '{"storeys":[],"elements":[]}', free: ifcWasm.free }),
+  ),
+};
+mock.module('../../src/wasm/isard_ifc.js', () => ({
+  default: (input?: unknown) => ifcWasm.init(input),
+  decodeIfc: (...call: Parameters<typeof ifcWasm.decodeIfc>) => ifcWasm.decodeIfc(...call),
+}));
+
 /** The point cloud module of the workers, configurable per test */
 export const pointsWasm = {
   init: mock(async (_input?: unknown) => ({})),

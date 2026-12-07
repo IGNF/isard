@@ -1,7 +1,7 @@
 /**
  * A section box in a React Native app: the KIT's FZK-Haus, a house of two storeys under a gabled roof, its IFC file
- * read in the map's page by isard's `loadIfc` (web-ifc), its storeys kept there as handles and given to the map without
- * coming back to the app, set on its plot in Karlsruhe; cut by a volume (`setClipVolume`), here a box. What lies inside
+ * read by the models layer in the map's page (`addModels({ url, format: 'ifc' })`: web-ifc there, nothing coming back
+ * to the app), set on its plot in Karlsruhe; cut by a volume (`setClipVolume`), here a box. What lies inside
  * it is cut, all around it stays: from 1.2 m above the ground floor up, the roof and the attic taken away, the walls'
  * sections filled; or what lies outside it, as a BIM viewer's section box. Its handles size and move it. Standing
  * inside (`setFirstPerson`), the eye looks all around, up to the sky. All of it set once the map is ready (`onReady`).
@@ -15,8 +15,6 @@ const HOUSE = 'https://raw.githubusercontent.com/ThatOpen/engine_web-ifc/main/te
 /** Its site: where its origin stands, its true north (degrees clockwise from north) */
 const ORIGIN: [number, number] = [8.436539, 49.100435];
 const HEADING = -50;
-/** Its storeys: the plot, the ground floor, the attic and the roof */
-const STOREYS = 3;
 /** The house's middle: 11.9 m east and 1.75 m north of the file's origin, at a corner of its plot */
 const MIDDLE: [number, number] = [
   ORIGIN[0] + 11.9 / (111320 * Math.cos((ORIGIN[1] * Math.PI) / 180)),
@@ -75,20 +73,12 @@ const App = () => {
     setMode(chosen);
   };
 
-  // The house read in the page, each storey meshed there, once the map is there
+  // The house read in the page, once the map is there
   const ready = () => {
     const view = map.current;
 
     if (!view) return;
-
-    const model = view.module('isard').loadIfc(HOUSE);
-
-    Array.from({ length: STOREYS }, (_, k) =>
-      view.api.addModels({
-        data: view.get(view.get(model, 'storeys'), String(k)).load(),
-        instances: [{ lonLat: ORIGIN, heading: HEADING }],
-      }),
-    );
+    view.api.addModels({ url: HOUSE, format: 'ifc', instances: [{ lonLat: ORIGIN, heading: HEADING }] });
     cut('inside');
   };
 

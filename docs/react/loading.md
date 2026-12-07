@@ -48,17 +48,18 @@ const terrain = useLoaded('terrain', loadTerrain);
 
 ## IFC models
 
-`<Ifc>` reads an IFC file in a worker (`loadIfc`), shows its storeys as they are meshed, from the lowest up, and closes
-the file when it goes. It stands where its file places it (`model.place`) unless `instance` says where; `hidden` keeps
-its layers without instances, `upTo` shows the storeys up to one.
+An IFC file is a models layer: `<Layer type="models" format="ifc">` reads it (web-ifc in a worker, the rest by isard).
+It stands where its file places it unless `instances` says where (`[]` hides it); `storeys` shows the storeys up to
+one. Once the map is idle, the layer's handle (`onLayer`) gives `getIfc()`: its place, storeys and elements.
 
 ```tsx
 <IsardMap center={[8.43668, 49.10044]} zoom={20} pitch={55}>
-  <Ifc
+  <Layer
+    type="models"
     url="AC20-FZK-Haus.ifc"
-    altitudeReference="ground"
-    onLoad={(model) => setModel(model)}
-    onLayer={(layer, storey, model) => layers.set(layer, model)}
+    format="ifc"
+    storeys={level}
+    onLayer={(layer) => layers.set(layer, "house")}
   />
 </IsardMap>
 ```

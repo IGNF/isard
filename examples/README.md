@@ -129,7 +129,7 @@ Native for Web); and as a web component in [`element/`](element/) (`<isard-map>`
 
 | Example | Shows |
 |---|---|
-| [IFC models](ifc/main.ts) | Two BIM models read from their IFC files (web-ifc): storey by storey as they are meshed, an element highlighted and its IFC properties shown on a click |
+| [IFC models](ifc/main.ts) | Two BIM models read from their IFC files (web-ifc): the storeys shown up to one, an element highlighted and its IFC properties shown on a click |
 | [A georeferenced BIM scene](ifc-scene/main.ts) | buildingSMART's scene, one IFC file per discipline, each placed by its own IfcMapConversion: they fit together |
 | [A section box](section-box/main.ts) | The KIT's FZK-Haus cut by a box, a cylinder or a prism on a polygon, inside it or outside it as in a BIM viewer, the walls' sections filled; its handles size and move it |
 | [A BIM building](bim/main.ts) | A COLLADA model read by the models layer, set on the IGN's orthophotos and relief |

@@ -380,7 +380,9 @@ export const BUDGETS = {
   // 8.7 the orthophotos' raster tiles decoded here with their four edges read (`decodeImage`, `raster::blank`)  +0.1
   // 9.6 the COLLADA module loaded (its bindings) for the models' COLLADA files; the page's TypeScript reader gone
   //     from the package's modules (-4.5 KB there; 9.1 KB measured)                                    +0.9
-  'decoder.worker.js': 9.6,
+  // 11.2 the IFC job: web-ifc's meshes streamed and put together for the IFC module, the module loaded (10.7 KB
+  //       measured)                                                                                         +1.6
+  'decoder.worker.js': 11.2,
   /** The basemap worker (vector tiles rasterized, cut and styled; labels, trees, relief) */
   // 8.6   raster layers of a style, flat extrusions, line gaps, zoom expressions of text sizes
   // 9.2   PNG relief decoded, equirectangular rasters reprojected                                 +1.3
@@ -416,7 +418,8 @@ export const BUDGETS = {
   // 8.1  set when the page's decoding jobs became a file of their own, out of the viewer's and the demo's bundles
   //      (7.7 KB measured)
   // 9.3  the COLLADA module loaded, as in `decoder.worker.js` (8.9 KB measured)                     +1.2
-  'decoder.page.js': 9.3,
+  // 11   the IFC job, as in `decoder.worker.js` (10.5 KB measured)                                       +1.7
+  'decoder.page.js': 11,
 } as const;
 
 const root = join(import.meta.dir, '../..');

@@ -75,12 +75,14 @@ for (const file of files) {
   for (const element of asked) properties.push({ element, properties: await model.properties(element) });
   models.push({
     file,
-    storeys: model.storeys.map(({ id, name, elevation, elements }) => ({
-      id,
-      name,
-      elevation: round(elevation),
-      elements,
-    })),
+    storeys: model.storeys.map(
+      ({ id, name, elevation, elements }: { id: number; name: string; elevation: number; elements: number[] }) => ({
+        id,
+        name,
+        elevation: round(elevation),
+        elements,
+      }),
+    ),
     elements: model.elements,
     properties,
   });
