@@ -8,10 +8,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 ### Added
 
 - `registerCrs(name, '+proj=…')`: a proj4 definition on WGS 84's datum, in metres, read by isard itself and named for
-  every place that takes a CRS; the basemap workers are sent it, so vector tiles in such a grid (`ogcVectorTiles`) work
-  too. `isComputedCrs(name)` says whether isard computes a name (built in, or registered by a definition).
+  every place that takes a CRS; the basemap workers are sent its parameters (read on the page, by the texts module
+  compiled at the first definition), so vector tiles in such a grid (`ogcVectorTiles`) work too. `isComputedCrs(name)` says whether isard computes a name (built in, or registered by a definition).
 
-- proj4 definitions read in Rust (`isard_geodesy::proj4::parse`, no PROJ): Lambert conformal conic, transverse
+- proj4 definitions read in Rust (`isard_geodesy::proj4::parse`, or `parameters` into a `CrsParameters`, no PROJ): Lambert conformal conic, transverse
   Mercator and UTM, polar stereographic, longitudes and latitudes, Web Mercator and `+init=epsg:N`, on WGS 84's datum
   (GRS 80, WGS 84 or a null `+towgs84`) and in metres; any other method, datum, unit or key refused by name. Checked
   against PROJ 9.8 on `tests/fixtures/proj4.json` (56 definitions, `scripts/test/proj4-fixture.ts`). A point cloud's

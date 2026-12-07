@@ -7,7 +7,7 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "The geodesy texts module (isard_geodesy_texts_bg.wasm): MGRS positions written and read and a .prj's CRS, isard-geodesy's exposed to JavaScript, compiled at their first use"
+description = "The geodesy texts module (isard_geodesy_texts_bg.wasm): MGRS positions written and read, a .prj's CRS and a proj4 definition's parameters, isard-geodesy's exposed to JavaScript, compiled at their first use"
 
 # One WebAssembly file, built by scripts/build/build.ts and embedded in the package
 [lib]

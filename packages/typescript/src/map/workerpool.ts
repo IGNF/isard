@@ -77,7 +77,7 @@ export class BasemapWorkers {
   /** The worker the next file of grids goes to, in turn */
   private turn = 0;
   private namespaces = 0;
-  /** How many numbers of the page's proj4 definitions the workers were sent (`crsDefinitionsAfter`) */
+  /** How many of the CRSs the page registered by a proj4 definition the workers were sent (`crsDefinitionsAfter`) */
   private crsDefinitionsSent = 0;
   private terminated = false;
   /** Stops following the page's request rules */
@@ -198,15 +198,15 @@ export class BasemapWorkers {
     });
   }
 
-  /** The proj4 definitions the page registered since the last request, to every worker ahead of it (messages arrive in
-   * order): a CRS registered by its definition is reprojected in the workers too */
+  /** The CRSs the page registered by a proj4 definition since the last request, as their parameters, to every worker
+   * ahead of it (messages arrive in order): a CRS registered by its definition is reprojected in the workers too */
   private sendCrsDefinitions(): void {
     const definitions = crsDefinitionsAfter(this.crsDefinitionsSent);
 
-    if (definitions.length === 0) return;
-    this.crsDefinitionsSent += definitions.length;
+    if (!definitions) return;
+    this.crsDefinitionsSent += definitions.names.length;
     this.workers.forEach((w) => {
-      w.postMessage({ type: 'crs', definitions } satisfies BasemapRequest);
+      w.postMessage({ type: 'crs', ...definitions } satisfies BasemapRequest);
     });
   }
 

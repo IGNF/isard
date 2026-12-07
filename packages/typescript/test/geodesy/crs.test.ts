@@ -12,6 +12,7 @@ import {
   gridNorth,
   isComputedCrs,
   isGeographic,
+  readProj4,
   registerCrs,
 } from '../../src/geodesy/geodesy.api.ts';
 import { crsDefinitionsAfter } from '../../src/geodesy/module.ts';
@@ -152,7 +153,7 @@ describe('plugged CRSs', () => {
     expect(gridNorth(plate, [1, 2])).toBeCloseTo(0, 9);
   });
 
-  test('a proj4 definition is read by isard, a Crs of its own, and kept for the workers', () => {
+  test('a proj4 definition is read by isard, a Crs of its own, and its parameters kept for the workers', () => {
     const lambert93 =
       '+proj=lcc +lat_0=46.5 +lon_0=3 +lat_1=49 +lat_2=44 +x_0=700000 +y_0=6600000 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs';
 
@@ -165,7 +166,11 @@ describe('plugged CRSs', () => {
     expect(crs).toBeInstanceOf(Crs);
     expect(Math.hypot(x - bx, y - by)).toBeLessThan(1e-6);
     expect(isComputedCrs('test:lambert93') && !isComputedCrs('local:plate')).toBe(true);
-    expect(crsDefinitionsAfter(0).slice(-2)).toEqual(['test:lambert93', lambert93]);
+    // The workers are sent its parameters, read by the texts module, never its text
+    const sent = crsDefinitionsAfter(0);
+
+    expect(sent?.names.at(-1)).toBe('test:lambert93');
+    expect([...(sent?.parameters.slice(-9) ?? [])]).toEqual([...readProj4('test:lambert93', lambert93)]);
     expect(() => registerCrs('test:feet', '+proj=lcc +lat_1=49 +lat_2=44 +units=us-ft')).toThrow('test:feet');
   });
 });

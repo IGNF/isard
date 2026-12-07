@@ -2,7 +2,7 @@
 //! and latitudes (EPSG:4326, and the geographic ETRS89 and RGF93: 4258, 4171), Web Mercator (3857) and the projections
 //! of `projection`. WGS 84, ETRS89 and RGF93 are taken as one datum: they differ by less than a metre.
 
-use crate::projection::Projection;
+use crate::projection::{Conic, Ellipsoid, Projection, Transverse};
 use glam::{DVec2, DVec3};
 use std::f64::consts::PI;
 
@@ -251,6 +251,201 @@ pub fn grid_north_of(forward: impl Fn(DVec2) -> DVec2, inverse: impl Fn(DVec2) -
     east.atan2(north.y - south.y).to_degrees()
 }
 
+/// A CRS as the parameters it is made from: what a proj4 definition says (`proj4::parameters`), the same families and
+/// numbers as the SDK's projection constructors take (`lambertConformalConic`…), angles in degrees, lengths in metres.
+/// The SDK reads a definition in its texts module and hands these, as numbers (`numbers`, `from_numbers`), to the
+/// geodesy module and to the workers, which then read no text
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum CrsParameters {
+    /// Longitudes and latitudes
+    Geographic,
+    /// Web Mercator (EPSG:3857)
+    WebMercator,
+    /// A CRS built in, by its EPSG code
+    Epsg(u32),
+    /// Lambert Conformal Conic
+    Conic {
+        /// The ellipsoid
+        ellipsoid: Ellipsoid,
+        /// The latitude and longitude of origin
+        origin: (f64, f64),
+        /// The standard parallels
+        parallels: (f64, f64),
+        /// The false easting and northing
+        false_origin: (f64, f64),
+    },
+    /// Polar stereographic of a standard parallel (EPSG's variant B), or of a scale at the pole (variant A)
+    Polar {
+        /// The ellipsoid
+        ellipsoid: Ellipsoid,
+        /// North or south pole
+        north: bool,
+        /// The standard parallel (variant B); NaN for variant A
+        lat_ts: f64,
+        /// The scale at the pole (variant A); NaN for variant B
+        k0: f64,
+        /// The longitude of origin
+        lon0: f64,
+        /// The false easting and northing
+        false_origin: (f64, f64),
+    },
+    /// Transverse Mercator
+    Transverse {
+        /// The ellipsoid
+        ellipsoid: Ellipsoid,
+        /// The central meridian
+        lon0: f64,
+        /// The scale on the central meridian
+        k0: f64,
+        /// The false easting and northing
+        false_origin: (f64, f64),
+    },
+}
+
+impl CrsParameters {
+    /// How many numbers `numbers` writes: the family's, then up to eight parameters (NaN past them)
+    pub const NUMBERS: usize = 9;
+
+    /// The CRS these parameters make; None for an EPSG code not built in
+    #[must_use]
+    pub fn crs(self) -> Option<Crs> {
+        let projection = match self {
+            Self::Geographic => return Some(Crs::Geographic),
+            Self::WebMercator => return Some(Crs::WebMercator),
+            Self::Epsg(code) => return Crs::from_epsg(code),
+            Self::Conic {
+                ellipsoid,
+                origin,
+                parallels,
+                false_origin,
+            } => Projection::Conic(Conic::new(ellipsoid, origin, parallels, false_origin)),
+            Self::Polar {
+                ellipsoid,
+                north,
+                lat_ts,
+                k0,
+                lon0,
+                false_origin,
+            } if lat_ts.is_nan() => Projection::Conic(Conic::polar_at_pole(ellipsoid, north, k0, lon0, false_origin)),
+            Self::Polar {
+                ellipsoid,
+                north,
+                lat_ts,
+                lon0,
+                false_origin,
+                ..
+            } => Projection::Conic(Conic::polar(ellipsoid, north, lat_ts, lon0, false_origin)),
+            Self::Transverse {
+                ellipsoid,
+                lon0,
+                k0,
+                false_origin,
+            } => Projection::Transverse(Transverse::new(ellipsoid, lon0, k0, false_origin)),
+        };
+
+        Some(Crs::Projected(projection))
+    }
+
+    /// The parameters as numbers: the family (0 longitudes and latitudes, 1 Web Mercator, 2 an EPSG code, 3 a conic,
+    /// 4 a polar stereographic, 5 a transverse Mercator), then its parameters in the constructors' order, the
+    /// ellipsoid as its semi-major axis and flattening first
+    #[must_use]
+    pub fn numbers(self) -> [f64; Self::NUMBERS] {
+        let mut numbers = [f64::NAN; Self::NUMBERS];
+        let (family, parameters): (f64, &[f64]) = match self {
+            Self::Geographic => (0.0, &[]),
+            Self::WebMercator => (1.0, &[]),
+            Self::Epsg(code) => (2.0, &[f64::from(code)]),
+            Self::Conic {
+                ellipsoid: e,
+                origin,
+                parallels,
+                false_origin,
+            } => (
+                3.0,
+                &[
+                    e.a,
+                    e.f,
+                    origin.0,
+                    origin.1,
+                    parallels.0,
+                    parallels.1,
+                    false_origin.0,
+                    false_origin.1,
+                ],
+            ),
+            Self::Polar {
+                ellipsoid: e,
+                north,
+                lat_ts,
+                k0,
+                lon0,
+                false_origin,
+            } => (
+                4.0,
+                &[
+                    e.a,
+                    e.f,
+                    f64::from(u8::from(north)),
+                    lat_ts,
+                    k0,
+                    lon0,
+                    false_origin.0,
+                    false_origin.1,
+                ],
+            ),
+            Self::Transverse {
+                ellipsoid: e,
+                lon0,
+                k0,
+                false_origin,
+            } => (5.0, &[e.a, e.f, lon0, k0, false_origin.0, false_origin.1]),
+        };
+
+        numbers[0] = family;
+        numbers[1..=parameters.len()].copy_from_slice(parameters);
+
+        numbers
+    }
+
+    /// The parameters `numbers` wrote; None for numbers of no family
+    #[must_use]
+    pub fn from_numbers(numbers: &[f64]) -> Option<Self> {
+        let n = |i: usize| numbers.get(i).copied().unwrap_or(f64::NAN);
+        let ellipsoid = Ellipsoid::new(n(1), n(2));
+
+        // The family as written: 0 to 5, nothing else
+        #[expect(clippy::float_cmp, reason = "a whole number written by `numbers`")]
+        let family = (0..6u8).find(|family| f64::from(*family) == n(0))?;
+
+        Some(match family {
+            0 => Self::Geographic,
+            1 => Self::WebMercator,
+            2 => Self::Epsg(u32::try_from(n(1) as i64).ok()?),
+            3 => Self::Conic {
+                ellipsoid,
+                origin: (n(3), n(4)),
+                parallels: (n(5), n(6)),
+                false_origin: (n(7), n(8)),
+            },
+            4 => Self::Polar {
+                ellipsoid,
+                north: n(3) > 0.5,
+                lat_ts: n(4),
+                k0: n(5),
+                lon0: n(6),
+                false_origin: (n(7), n(8)),
+            },
+            _ => Self::Transverse {
+                ellipsoid,
+                lon0: n(3),
+                k0: n(4),
+                false_origin: (n(5), n(6)),
+            },
+        })
+    }
+}
+
 /// What a name was registered as (`Registry::register`)
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Named {
@@ -334,6 +529,35 @@ impl Registry {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parameters_cross_as_numbers_and_make_the_same_crs() {
+        let lambert93 = CrsParameters::Conic {
+            ellipsoid: Ellipsoid::GRS80,
+            origin: (46.5, 3.0),
+            parallels: (49.0, 44.0),
+            false_origin: (700_000.0, 6_600_000.0),
+        };
+
+        for parameters in [
+            CrsParameters::Geographic,
+            CrsParameters::WebMercator,
+            CrsParameters::Epsg(2154),
+            lambert93,
+            CrsParameters::Transverse {
+                ellipsoid: Ellipsoid::WGS84,
+                lon0: 3.0,
+                k0: 0.9996,
+                false_origin: (500_000.0, 0.0),
+            },
+        ] {
+            let crossed = CrsParameters::from_numbers(&parameters.numbers());
+
+            assert_eq!(crossed.and_then(CrsParameters::crs), parameters.crs(), "{parameters:?}");
+        }
+        assert_eq!(lambert93.crs(), Crs::from_epsg(2154));
+        assert_eq!(CrsParameters::from_numbers(&[7.0]), None);
+    }
 
     #[test]
     fn the_metres_per_mercator_unit_are_the_equator_s_halved_at_60_degrees() {

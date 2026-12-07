@@ -10,6 +10,9 @@
  * - a parameter `time` (milliseconds since 1970) is a `Date` or its milliseconds;
  * - `takes = "Utm"`: the parameters named as a record's fields are one object of it (a `Pick` of it for some fields);
  * - `default = "precision = 5"`: a parameter's default; an `Option` parameter last is optional;
+ * - `read = "readProj4"` on a parameter: a text given there is first read by that function, with the arguments up to
+ *   it, its result passed instead (`registerCrs`: the texts module reads a proj4 definition, the geodesy module takes
+ *   its parameters);
  * - `returns = "Utm"`: the TypeScript type of the result; a record crosses as the numbers of its fields in their order
  *   (`fieldsOf`), made the object here; a record marked `input` is only taken, its `Option` fields optional, their
  *   `default` (else NaN) given here;
@@ -79,6 +82,7 @@ const tsOf = (rust: string, classes: ReadonlyMap<string, Declared> = new Map()):
   if (rust === '()') return 'void';
   if (rust === 'JsValue' || rust === '&JsValue') return 'unknown';
   if (rust === 'String' || rust === '&str') return 'string';
+  if (rust === 'Vec<String>') return 'string[]';
   if (['f64', 'f32', 'u32', 'u8', 'i32', 'usize'].includes(rust)) return 'number';
   if (rust === '&[f64]' || rust === '&mut [f64]' || rust === 'Vec<f64>') return 'Float64Array';
   if (rust === 'Vec<i32>') return 'Int32Array';
@@ -161,8 +165,12 @@ const signatureOf = (api: Api, fn: Declared): { params: string[]; args: string[]
     const optional = /^Option</.test(param.type) && i === declared.length - 1;
     const type = text(param.api?.ts) ?? tsOf(optional ? param.type.slice(7, -1) : param.type);
 
+    // `read = "readProj4"`: a text given is first read by that function (of either module), with the arguments up to
+    // it, and its result passed instead (a proj4 definition's parameters: the geodesy module reads no text)
+    const read = text(param.api?.read);
+
     params.push(given === undefined ? `${name}${optional ? '?' : ''}: ${type}` : `${name} = ${given}`);
-    args.push(name);
+    args.push(read ? `typeof ${name} === 'string' ? ${read}(${[...args, name].join(', ')}) : ${name}` : name);
   });
 
   return { params, args };

@@ -4,9 +4,10 @@
 //!
 //! - `crs`: the SDK's CRSs (the class `Crs`, `getCrs`, `registerCrs`, generated in `geodesy/geodesy.api.ts`), a point
 //!   at a time (its two numbers left in `out`, no allocation) or an array of points converted in place; the names the
-//!   page registers, their proj4 definitions sent to the workers
+//!   page registers, the parameters of their proj4 definitions sent to the workers
 //!
-//! What the SDK reads and writes as text, MGRS positions and `.prj` files, is a module of its own
+//! What the SDK reads and writes as text, MGRS positions, `.prj` files and proj4 definitions (read into the parameters
+//! `registerCrs` takes), is a module of its own
 //! (`bindings/geodesy-texts`), compiled at its first use, so that a CRS's first conversion compiles only the
 //! projections; the coordinate grids too (`bindings/coordinate-grids`), fetched with the first grid.
 

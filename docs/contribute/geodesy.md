@@ -26,8 +26,9 @@ One implementation, three users: a change reaches all of them, with the same num
 - **The SDK** (`packages/typescript`): its CRSs (`getCrs`, `registerCrs`, `reproject`, `gridNorth`, the rasters and
   vector tiles in another grid, the data files read) are a thin facade over the crate's WebAssembly module, generated
   from `bindings/geodesy` (`geodesy/geodesy.api.ts` over `geodesy/module.ts`): the class `Crs`, the names' registry
-  (`isard_geodesy::crs::Registry`, held by the module), a proj4 definition read by `isard_geodesy::proj4` and sent to
-  the basemap workers with the module. Only an object an application plugs in (proj4js's `proj4('EPSG:27572')`) is
+  (`isard_geodesy::crs::Registry`, held by the module), a proj4 definition read by `isard_geodesy::proj4` in the texts
+  module (`bindings/geodesy-texts`, compiled at its first use) into its parameters (`CrsParameters`), which the
+  geodesy module and the basemap workers take: neither reads text. Only an object an application plugs in (proj4js's `proj4('EPSG:27572')`) is
   computed elsewhere: it stays on the page, a point at a time, its grid north from its own conversions
   (`isard_geodesy::crs::grid_north_of`).
 - **The command line** (`isard`): data prepared before the map ([data prepared before the map](../guide/prepare)).

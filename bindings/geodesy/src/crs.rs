@@ -5,11 +5,10 @@
 
 use glam::DVec2;
 use isard_geodesy::crs::{
-    self as geo, NameKey, Named, Registry, epsg_code as code_of, grid_north_of as numeric_grid_north,
+    self as geo, CrsParameters, NameKey, Named, Registry, epsg_code as code_of, grid_north_of as numeric_grid_north,
 };
-use isard_geodesy::proj4;
-use isard_geodesy::projection::{Conic, Ellipsoid, Projection, Transverse};
-use js_sys::{Array, Function, Reflect};
+use isard_geodesy::projection::Ellipsoid;
+use js_sys::{Array, Float64Array, Function, Reflect};
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicU64, Ordering};
 use wasm_bindgen::prelude::*;
@@ -123,13 +122,15 @@ impl From<geo::Crs> for Crs {
 }
 
 /// The CRSs the page (or a worker) names: the registry, the objects of those the application computes, the proj4
-/// definitions registered (what the workers are sent)
+/// definitions registered as their parameters (what the workers are sent)
 #[derive(Default)]
 struct Names {
     registry: Registry,
     applications: Vec<(NameKey, JsValue)>,
-    /// Name, definition, name, definition…
+    /// The names registered by a proj4 definition, in their order
     definitions: Vec<String>,
+    /// Their parameters, `CrsParameters::NUMBERS` numbers each
+    parameters: Vec<f64>,
 }
 
 thread_local! {
@@ -177,42 +178,92 @@ pub fn get_crs(name: &str) -> Result<JsValue, JsError> {
 /// latitudes, Web Mercator, on WGS 84's datum, in metres), a `Crs`, or an object the application computes with
 /// (`proj4('EPSG:27572')`, kept by the page)
 ///
+/// A definition is read by the texts module (`readProj4`, compiled at its first use), which hands this function its
+/// parameters (a `Float64Array`): this module reads no text.
+///
 /// # Errors
 /// For a proj4 definition isard cannot read, saying why
 #[cfg_attr(isard_api, api(function, module = "geodesy", registers))]
 #[wasm_bindgen(js_name = registerCrs)]
 pub fn register_crs(
     name: &str,
-    #[cfg_attr(isard_api, api(ts = "string | Crs | ApplicationCrs"))] definition: JsValue,
+    #[cfg_attr(isard_api, api(ts = "string | Crs | ApplicationCrs", read = "readProj4"))] definition: JsValue,
 ) -> Result<(), JsError> {
+    if let Some(parameters) = definition.dyn_ref::<Float64Array>() {
+        return register_parameters(name, &parameters.to_vec());
+    }
+
     NAMES.with_borrow_mut(|names| {
         let key = Registry::key(name);
 
-        if let Some(text) = definition.as_string() {
-            let crs = proj4::parse(&text)
-                .map_err(|error| JsError::new(&["isard: ", name, ": ", &error.to_string()].concat()))?;
+        names.registry.register(name, Named::Application);
+        names.applications.retain(|(k, _)| *k != key);
+        names.applications.push((key, definition));
+    });
 
-            names.registry.register(name, Named::Crs(crs));
-            names.applications.retain(|(k, _)| *k != key);
-            names.definitions.extend([name.to_owned(), text]);
-        } else {
-            names.registry.register(name, Named::Application);
-            names.applications.retain(|(k, _)| *k != key);
-            names.applications.push((key, definition));
-        }
+    Ok(())
+}
 
-        Ok(())
+/// Names the CRS of a proj4 definition's parameters (`CrsParameters::numbers`), and keeps them for the workers
+fn register_parameters(name: &str, numbers: &[f64]) -> Result<(), JsError> {
+    let numbers = numbers.get(..CrsParameters::NUMBERS).unwrap_or_default();
+    let parameters = CrsParameters::from_numbers(numbers);
+    let Some(crs) = parameters.and_then(CrsParameters::crs) else {
+        let why = match parameters {
+            Some(CrsParameters::Epsg(code)) => ["EPSG:", &code.to_string(), " is not built in"].concat(),
+            _ => "not a CRS's parameters".to_owned(),
+        };
+
+        return Err(JsError::new(&["isard: ", name, ": ", &why].concat()));
+    };
+
+    NAMES.with_borrow_mut(|names| {
+        let key = Registry::key(name);
+
+        names.registry.register(name, Named::Crs(crs));
+        names.applications.retain(|(k, _)| *k != key);
+        names.definitions.push(name.to_owned());
+        names.parameters.extend_from_slice(numbers);
+    });
+
+    Ok(())
+}
+
+/// The CRSs the page registered by a proj4 definition, registered in a worker in turn: their names, and their
+/// parameters one after the other (`crsDefinitionParameters`)
+///
+/// # Errors
+/// For parameters of no CRS
+#[cfg_attr(isard_api, api(function, module = "geodesy", registers))]
+#[wasm_bindgen(js_name = registerCrsDefinitions)]
+pub fn register_crs_definitions(names: Vec<String>, parameters: &[f64]) -> Result<(), JsError> {
+    names
+        .into_iter()
+        .zip(parameters.as_chunks::<{ CrsParameters::NUMBERS }>().0)
+        .try_for_each(|(name, numbers)| register_parameters(&name, numbers))
+}
+
+/// The names registered by a proj4 definition, in their order, past the first `from`: what the workers are sent
+#[wasm_bindgen(js_name = crsDefinitionNames)]
+#[must_use]
+pub fn crs_definition_names(from: usize) -> Vec<String> {
+    NAMES.with_borrow(|names| names.definitions.get(from..).unwrap_or_default().to_vec())
+}
+
+/// The parameters of those names, `crsDefinitionNames`' order, past the first `from` names
+#[wasm_bindgen(js_name = crsDefinitionParameters)]
+#[must_use]
+pub fn crs_definition_parameters(from: usize) -> Vec<f64> {
+    NAMES.with_borrow(|names| {
+        names
+            .parameters
+            .get(from * CrsParameters::NUMBERS..)
+            .unwrap_or_default()
+            .to_vec()
     })
 }
 
-/// The proj4 definitions registered, name then definition, in their order: what a worker registers in turn
-#[wasm_bindgen(js_name = crsDefinitions)]
-#[must_use]
-pub fn crs_definitions() -> Vec<String> {
-    NAMES.with_borrow(|names| names.definitions.clone())
-}
-
-/// How many numbers `crsDefinitions` holds: whether a definition was registered since the workers were sent them
+/// How many names were registered by a proj4 definition: whether one was since the workers were sent them
 #[wasm_bindgen(js_name = crsDefinitionCount)]
 #[must_use]
 pub fn crs_definition_count() -> usize {
@@ -298,6 +349,11 @@ pub fn grid_north_of(
     thrown.into_inner().map_or(Ok(bearing), Err)
 }
 
+/// The CRS of a projection's parameters (a projection always makes one)
+fn projected(parameters: CrsParameters) -> Crs {
+    parameters.crs().unwrap_or(geo::Crs::Geographic).into()
+}
+
 /// Lambert Conformal Conic with two standard parallels, or one where they are equal (EPSG method 9802), angles in
 /// degrees, on an ellipsoid of semi-major axis `a` (metres) and flattening `f` (default GRS80): the projection of
 /// Lambert-93 and of the CC zones, and of many national grids
@@ -317,9 +373,12 @@ pub fn grid_north_of(
     reason = "the projection's parameters, one object in TypeScript"
 )]
 pub fn lambert_conformal_conic(a: f64, f: f64, lat0: f64, lon0: f64, lat1: f64, lat2: f64, x0: f64, y0: f64) -> Crs {
-    let conic = Conic::new(Ellipsoid::new(a, f), (lat0, lon0), (lat1, lat2), (x0, y0));
-
-    geo::Crs::Projected(Projection::Conic(conic)).into()
+    projected(CrsParameters::Conic {
+        ellipsoid: Ellipsoid::new(a, f),
+        origin: (lat0, lon0),
+        parallels: (lat1, lat2),
+        false_origin: (x0, y0),
+    })
 }
 
 /// What `lambertConformalConic` takes
@@ -362,14 +421,14 @@ pub struct LambertConformalConicParameters {
     reason = "the projection's parameters, one object in TypeScript"
 )]
 pub fn polar_stereographic(a: f64, f: f64, north: bool, lat_ts: f64, k0: f64, lon0: f64, x0: f64, y0: f64) -> Crs {
-    let ellipsoid = Ellipsoid::new(a, f);
-    let conic = if lat_ts.is_nan() {
-        Conic::polar_at_pole(ellipsoid, north, k0, lon0, (x0, y0))
-    } else {
-        Conic::polar(ellipsoid, north, lat_ts, lon0, (x0, y0))
-    };
-
-    geo::Crs::Projected(Projection::Conic(conic)).into()
+    projected(CrsParameters::Polar {
+        ellipsoid: Ellipsoid::new(a, f),
+        north,
+        lat_ts,
+        k0,
+        lon0,
+        false_origin: (x0, y0),
+    })
 }
 
 /// What `polarStereographic` takes
@@ -408,9 +467,12 @@ pub struct PolarStereographicParameters {
 #[wasm_bindgen(js_name = transverseMercator)]
 #[must_use]
 pub fn transverse_mercator(a: f64, f: f64, lon0: f64, k0: f64, x0: f64, y0: f64) -> Crs {
-    let transverse = Transverse::new(Ellipsoid::new(a, f), lon0, k0, (x0, y0));
-
-    geo::Crs::Projected(Projection::Transverse(transverse)).into()
+    projected(CrsParameters::Transverse {
+        ellipsoid: Ellipsoid::new(a, f),
+        lon0,
+        k0,
+        false_origin: (x0, y0),
+    })
 }
 
 /// What `transverseMercator` takes

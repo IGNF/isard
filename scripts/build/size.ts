@@ -287,12 +287,17 @@ export const BUDGETS = {
   //     in base64, its bindings 3)
   // 68  the SDK's CRSs generated from bindings/geodesy (slice 10.2): the proj4 reader (numbers parsed, its errors
   //     written), the registry of names and the application's objects, the class `Crs`                      +34.6
-  isard_geodesy: 68,
-  /** The geodesy texts module (bindings/geodesy-texts on crates/domain/geodesy: MGRS written and read, a .prj's CRS),
-   * embedded in base64 in a module of the package and compiled at the first MGRS or .prj call, with its bindings */
+  // 47.5 the proj4 reader moved to the texts module, which hands this one a definition's parameters: 45.2 KB
+  //      measured (its WebAssembly 69 KB raw, the registry of names and the class `Crs`; main's 49.6)       -20.5
+  isard_geodesy: 47.5,
+  /** The geodesy texts module (bindings/geodesy-texts on crates/domain/geodesy: MGRS written and read, a .prj's CRS,
+   * a proj4 definition's parameters), embedded in base64 in a module of the package and compiled at the first MGRS,
+   * .prj or proj4 call, with its bindings */
   // 50.4 set when MGRS and the .prj reading moved there from the SDK's TypeScript (slice 10 of the migration): 48.0 KB
   //      measured (its WebAssembly 75 KB raw)
-  isard_geodesy_texts: 50.4,
+  // 58.6 the proj4 reader moved here from the geodesy module (slice 10.2), its numbers read by the WKT's parser of
+  //      decimals: 55.8 KB measured (its WebAssembly 90 KB raw)                                              +8.2
+  isard_geodesy_texts: 58.6,
   /** The map module (bindings/map on crates/domain/map: the layers' drawing order, the map's clock, its series of
    * steps, the sun's position), embedded in base64 in a module of the package and compiled with the first map, with
    * its bindings */

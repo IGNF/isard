@@ -3950,6 +3950,29 @@
     },
     {
       "api": {
+        "function": true,
+        "module": "geodesy-texts"
+      },
+      "async": false,
+      "doc": "The parameters of a proj4 definition's CRS (`isard_geodesy::crs::CrsParameters::numbers`), what `registerCrs` hands\nthe geodesy module for the name `name`\n\n# Errors\nFor a definition isard cannot read, naming the CRS and saying why",
+      "export": "readProj4",
+      "flags": [],
+      "kind": "function",
+      "name": "read_proj4",
+      "params": [
+        {
+          "name": "name",
+          "type": "&str"
+        },
+        {
+          "name": "definition",
+          "type": "&str"
+        }
+      ],
+      "returns": "Result<Vec<f64>, JsError>"
+    },
+    {
+      "api": {
         "ask": "geoplateformeReverseGeocodeUrls",
         "flat": true,
         "function": true,
@@ -4044,7 +4067,7 @@
         "registers": true
       },
       "async": false,
-      "doc": "Names a CRS for every place that takes one (the `crs` of a tile grid, the `crs` member of GeoJSON, `reproject`),\nover a built-in one of that name: a proj4 definition (`registerCrs('EPSG:27572', '+proj=lcc …')`, read by isard\nand sent to the workers: Lambert Conformal Conic, Transverse Mercator, UTM, polar stereographic, longitudes and\nlatitudes, Web Mercator, on WGS 84's datum, in metres), a `Crs`, or an object the application computes with\n(`proj4('EPSG:27572')`, kept by the page)\n\n# Errors\nFor a proj4 definition isard cannot read, saying why",
+      "doc": "Names a CRS for every place that takes one (the `crs` of a tile grid, the `crs` member of GeoJSON, `reproject`),\nover a built-in one of that name: a proj4 definition (`registerCrs('EPSG:27572', '+proj=lcc …')`, read by isard\nand sent to the workers: Lambert Conformal Conic, Transverse Mercator, UTM, polar stereographic, longitudes and\nlatitudes, Web Mercator, on WGS 84's datum, in metres), a `Crs`, or an object the application computes with\n(`proj4('EPSG:27572')`, kept by the page)\n\nA definition is read by the texts module (`readProj4`, compiled at its first use), which hands this function its\nparameters (a `Float64Array`): this module reads no text.\n\n# Errors\nFor a proj4 definition isard cannot read, saying why",
       "export": "registerCrs",
       "flags": [],
       "kind": "function",
@@ -4056,10 +4079,35 @@
         },
         {
           "api": {
+            "read": "readProj4",
             "ts": "string | Crs | ApplicationCrs"
           },
           "name": "definition",
           "type": "JsValue"
+        }
+      ],
+      "returns": "Result<(), JsError>"
+    },
+    {
+      "api": {
+        "function": true,
+        "module": "geodesy",
+        "registers": true
+      },
+      "async": false,
+      "doc": "The CRSs the page registered by a proj4 definition, registered in a worker in turn: their names, and their\nparameters one after the other (`crsDefinitionParameters`)\n\n# Errors\nFor parameters of no CRS",
+      "export": "registerCrsDefinitions",
+      "flags": [],
+      "kind": "function",
+      "name": "register_crs_definitions",
+      "params": [
+        {
+          "name": "names",
+          "type": "Vec<String>"
+        },
+        {
+          "name": "parameters",
+          "type": "&[f64]"
         }
       ],
       "returns": "Result<(), JsError>"

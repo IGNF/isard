@@ -1,18 +1,25 @@
 /**
  * The geodesy module (`bindings/geodesy` on `crates/domain/geodesy`): the projections of the built-in CRSs, the same code the
  * engine places its flat views with and the command line prepares data with. Its bytes are embedded in the package
- * (`wasm/isard_geodesy_wasm.js`, some 20 KB gzipped) and compiled the first time a CRS needs them (`geodesy()`), so
+ * (`wasm/isard_geodesy_wasm.js`, some 40 KB gzipped) and compiled the first time a CRS needs them (`geodesy()`), so
  * that `getCrs`, `reproject` and the rest (`geodesy/geodesy.api.ts`, generated) stay synchronous, without a URL to resolve, and a map without a CRS never
  * pays for them. A worker gets the page's compiled module in a message (`loadGeodesy`) instead, once the page has
  * compiled it (`onGeodesy`): the workers' bundles leave the bytes out.
  *
- * MGRS and the `.prj` reading are a second module (`bindings/geodesy-texts`, `wasm/isard_geodesy_texts_wasm.js`),
- * embedded the same way and compiled at their first call (`geodesyTexts()`), so that a CRS's first conversion compiles
- * the projections alone. The page alone uses it.
+ * MGRS, the `.prj` reading and the proj4 definitions' (`registerCrs`) are a second module (`bindings/geodesy-texts`,
+ * `wasm/isard_geodesy_texts_wasm.js`), embedded the same way and compiled at their first call (`geodesyTexts()`), so
+ * that a CRS's first conversion compiles the projections alone. The page alone uses it: it hands the workers a proj4
+ * definition's parameters, never its text.
  */
 
 import { bytesOfBase64 as decode } from '../util/base64.ts';
-import { crsDefinitionCount, crsDefinitions, initSync, out } from '../wasm/isard_geodesy.js';
+import {
+  crsDefinitionCount,
+  crsDefinitionNames,
+  crsDefinitionParameters,
+  initSync,
+  out,
+} from '../wasm/isard_geodesy.js';
 import { fromMgrs, initSync as initTexts, readWkt, toMgrs } from '../wasm/isard_geodesy_texts.js';
 import embeddedTexts from '../wasm/isard_geodesy_texts_wasm.js';
 import embedded from '../wasm/isard_geodesy_wasm.js';
@@ -115,10 +122,12 @@ export const onGeodesy = (f: (module: WebAssembly.Module) => void): void => {
   else waiting.push(f);
 };
 
-/** The proj4 definitions the page registered past the first `sent` numbers (name, definition, …): what the workers
- * have not been sent yet (`registerCrs`); none while the module is not compiled */
-export const crsDefinitionsAfter = (sent: number): string[] =>
-  state.module && crsDefinitionCount() > sent ? crsDefinitions().slice(sent) : [];
+/** The CRSs the page registered by a proj4 definition past the first `sent`, their names and parameters: what the
+ * workers have not been sent yet (`registerCrs`, `registerCrsDefinitions`); none while the module is not compiled */
+export const crsDefinitionsAfter = (sent: number): { names: string[]; parameters: Float64Array } | undefined =>
+  state.module && crsDefinitionCount() > sent
+    ? { names: crsDefinitionNames(sent), parameters: crsDefinitionParameters(sent) }
+    : undefined;
 
 /** The two numbers a point's conversion left (`Crs.forward`, `inverse`), as a view of the module's memory */
 export const lastPoint = (): Float64Array => {

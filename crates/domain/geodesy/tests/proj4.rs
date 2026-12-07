@@ -4,7 +4,7 @@
 //! tolerances. The SDK reads the same file (`packages/typescript/test/geodesy/contracts.test.ts`).
 
 use glam::DVec2;
-use isard_geodesy::crs::Crs;
+use isard_geodesy::crs::{Crs, CrsParameters};
 use isard_geodesy::proj4;
 
 #[test]
@@ -16,7 +16,12 @@ fn each_definition_read_as_proj_places_its_points() {
 
     for case in fixture["cases"].as_array().unwrap() {
         let what = case["what"].as_str().unwrap();
-        let read = proj4::parse(case["definition"].as_str().unwrap());
+        // Through the numbers the SDK's texts module hands the geodesy module and the workers
+        let read = proj4::parameters(case["definition"].as_str().unwrap()).map(|parameters| {
+            CrsParameters::from_numbers(&parameters.numbers())
+                .and_then(CrsParameters::crs)
+                .unwrap()
+        });
         let crs = match (read, case["read"].as_bool().unwrap()) {
             (Ok(crs), true) => crs,
             (Err(_), false) => continue,

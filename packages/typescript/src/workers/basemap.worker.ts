@@ -22,7 +22,7 @@
 // biome-ignore assist/source/organizeImports: the bundle's order
 import { valuesResampler } from '../cartography/cog.ts';
 import { resampler } from '../cartography/resample.ts';
-import { registerCrs } from '../geodesy/geodesy.api.ts';
+import { registerCrsDefinitions } from '../geodesy/geodesy.api.ts';
 import { loadGeodesy } from '../geodesy/module.ts';
 import { fetchHeights, type Surface } from '../relief/terrain.ts';
 import { fetchOk } from '../util/fetch.ts';
@@ -153,8 +153,7 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
     return;
   }
   if (data.type === 'crs') {
-    for (let i = 0; i + 1 < data.definitions.length; i += 2)
-      registerCrs(data.definitions[i] ?? '', data.definitions[i + 1] ?? '');
+    registerCrsDefinitions(data.names, data.parameters);
 
     return;
   }
