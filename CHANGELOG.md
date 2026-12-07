@@ -84,21 +84,57 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The drawing order of a map's layers is `isard-map`'s (`isard_map::map::layers::Layers`), one implementation for the
+  page and the native application: the application's labels over all, a basemap's labels kept on top of the layers
+  added after them, the others under them, moved under another layer or to the bottom. The page keeps it across its
+  engines in the map module (`MapModel`): a layer added before the engine, or made again after a GPU loss, keeps its
+  place and its rank, nothing replayed; the engine gets the order with `setLayerOrder` (the engine's `moveLayer(id,
+  index)` is gone). The native application keeps its basemap's labels on top too. The legacy engine's map holds
+  `isard_map::map::layers::Layers` (`isard_engine::map::Layers` an alias of it, `LayerSlots` what it reads besides
+  the order). Checked against `crates/domain/map/data/layer-order.json`, recorded on `LayerStack` before it went;
+  `packages/typescript/src/map/layer-stack.ts` deleted. Two behaviours change, as MapLibre keeps a style layer's
+  place whatever its source does: a layer whose creation failed keeps its place in the order, and a `moveLayer` whose
+  `before` failed puts the layer on top. What the map asks of a layer (`forget`, `drape`, `pickable`) is
+  `isard_map::map::layers::Layer`, the engine's `LayerState` built over it.
+
+- The map's time and sun are `isard-map`'s, held by the page's map object of the map module (`MapModel`: layers,
+  clock, sun, kept across the engines, nothing replayed after a GPU loss); `setTime`, `getTime`, `play`, `pause`,
+  `isPlaying`, `getClock`, `setClock` and `setSun`, the `'time'` event, `ClockOptions` and `SunOptions` are declared
+  in Rust (`crates/domain/map/src/map/api.rs`) and generated, with their options taken again by the bindings
+  (`time`, `sun`); the sun's light (its position, the shadows fading with the night, none at a low quality) is
+  computed there (`isard_map::time::sun::Sun::light`). wasm-facade's map methods may call the map module's object
+  (`map = "<jsName>"`, `option = "<name>"`) instead of the engine. The camera's limits and the background are declared
+  in `isard-map` (`legacy/crates/engine/src/public/settings.rs` deleted). Python's generated methods convert dates.
+
+- A map description's keys are declared in Rust (`isard_map::map::api::DescriptionKey`, `api(description)`), its
+  `MapDescription` type generated and its JSON Schema made from it (`scripts/build/api/schema.ts`, the schema
+  unchanged); `packages/typescript/src/map/description.ts` and `scripts/docs/schema.ts` deleted. What changes from one
+  description to the next (`map.setSpec`) stays in the SDK's TypeScript until the layers' and the scene's options are
+  held in Rust: ported to `isard-map` and read from the page's objects through js-sys (~30 crossings a layer), it made
+  `setSpec` three times slower (reordering 100 described layers 0.2 ms → 0.6 ms).
+
 - A model layer's instances, their paths and which of them a view shows are `isard-layers`' (`city::models`), its
   model on the GPU and its draws the graphic engine's (`renderer::models`), held together by the legacy engine
   (`isard_engine::models`) with the drape until its slice; `legacy/crates/core/src/city/` and the scene's
   `city/models.rs` are gone. The instances in view are culled with the camera's `View::frustum`. Checked against
   `tests/fixtures/model-instances.json`, recorded on the former code, read by the TypeScript and Rust tests.
+
 - A model layer's animation is stepped by the engine (`isard_layers::city::models::ModelLayer::advance`, from the
   frame's time, or the map's for `clock: true`) rather than by a loop of the page's animation frames; the layer asks
   for another frame while its clip plays.
+
 - `ModelLayer` and `map.addModels` are declared in Rust (`isard_layers::city::models::api`) and generated
   (`city/models.api.ts`; the numbers the engine takes in `city/model-numbers.ts`); `city/models.ts` is gone. The
   setters take one value each and have their getters: `setGlow({ from, color })`, `setHighlight({ feature, color })`
   (was `setGlow(from, color)`, `setHighlight(feature, color)`), `getInstances`, `getGlow`, `getHighlight`, `getDrape`,
   `getAnimation`; `position(index)` is `getInstancePosition(index)`; `setInstances` no longer takes the altitudes'
   reference (the layer's, given at its creation) and takes packed numbers too (seven an instance); `glow` and
-  `highlight` are options of `addModels`. The page's bytes of a model become a `blob:` URL in the engine.
+  `highlight` are options of `addModels`. The public types are looser: `instances` may be numbers packed in a
+  `Float64Array`, and `ModelPath.points` arrays of numbers. A model's bytes become a `blob:` URL once, on the page,
+  revoked once the layer is removed; the engine takes a URL (`addModels(url, altitudeReference)`). The map's time goes
+  to the engine in one call for every model layer (`setMapTime`, which replaces each layer's `setModelTime`), so a map
+  of model layers without paths makes one call a change of the time. A clip on the frames' time plays on where it was
+  in a new engine (after a GPU loss).
 
 - A decoded mesh's uploads are the graphic engine's (`isard_graphic_engine::renderer::meshes` and `images`), one
   implementation for the models and the 3D Tiles, natively and on the web: `UploadedMesh` (a model's primitives in
@@ -495,35 +531,6 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 - During a custom layer's draw `map.getCamera()` no longer works (the engine is borrowed): read `frame.camera`, which
   is the camera of the frame.
-
-- The drawing order of a map's layers is `isard-map`'s (`isard_map::map::layers::Layers`), one implementation for the
-  page and the native application: the application's labels over all, a basemap's labels kept on top of the layers
-  added after them, the others under them, moved under another layer or to the bottom. The page keeps it across its
-  engines in the map module (`MapModel`): a layer added before the engine, or made again after a GPU loss, keeps its
-  place and its rank, nothing replayed; the engine gets the order with `setLayerOrder` (the engine's `moveLayer(id,
-  index)` is gone). The native application keeps its basemap's labels on top too. The legacy engine's map holds
-  `isard_map::map::layers::Layers` (`isard_engine::map::Layers` an alias of it, `LayerSlots` what it reads besides
-  the order). Checked against `crates/domain/map/data/layer-order.json`, recorded on `LayerStack` before it went;
-  `packages/typescript/src/map/layer-stack.ts` deleted. Two behaviours change, as MapLibre keeps a style layer's
-  place whatever its source does: a layer whose creation failed keeps its place in the order, and a `moveLayer` whose
-  `before` failed puts the layer on top. What the map asks of a layer (`forget`, `drape`, `pickable`) is
-  `isard_map::map::layers::Layer`, the engine's `LayerState` built over it.
-
-- The map's time and sun are `isard-map`'s, held by the page's map object of the map module (`MapModel`: layers,
-  clock, sun, kept across the engines, nothing replayed after a GPU loss); `setTime`, `getTime`, `play`, `pause`,
-  `isPlaying`, `getClock`, `setClock` and `setSun`, the `'time'` event, `ClockOptions` and `SunOptions` are declared
-  in Rust (`crates/domain/map/src/map/api.rs`) and generated, with their options taken again by the bindings
-  (`time`, `sun`); the sun's light (its position, the shadows fading with the night, none at a low quality) is
-  computed there (`isard_map::time::sun::Sun::light`). wasm-facade's map methods may call the map module's object
-  (`map = "<jsName>"`, `option = "<name>"`) instead of the engine. The camera's limits and the background are declared
-  in `isard-map` (`legacy/crates/engine/src/public/settings.rs` deleted). Python's generated methods convert dates.
-
-- A map description's keys are declared in Rust (`isard_map::map::api::DescriptionKey`, `api(description)`), its
-  `MapDescription` type generated and its JSON Schema made from it (`scripts/build/api/schema.ts`, the schema
-  unchanged); `packages/typescript/src/map/description.ts` and `scripts/docs/schema.ts` deleted. What changes from one
-  description to the next (`map.setSpec`) stays in the SDK's TypeScript until the layers' and the scene's options are
-  held in Rust: ported to `isard-map` and read from the page's objects through js-sys (~30 crossings a layer), it made
-  `setSpec` three times slower (reordering 100 described layers 0.2 ms → 0.6 ms).
 
 ### Fixed
 
