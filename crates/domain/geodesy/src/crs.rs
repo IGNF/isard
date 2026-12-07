@@ -4,6 +4,7 @@
 
 use crate::projection::Projection;
 use glam::{DVec2, DVec3};
+use std::collections::HashMap;
 use std::f64::consts::PI;
 
 /// The sphere of Web Mercator (EPSG:3857): WGS 84's semi-major axis (metres)
@@ -197,6 +198,25 @@ impl Crs {
         }
     }
 
+    /// Points of `stride` numbers each (longitude, latitude, then numbers left alone: a height) to its coordinates, in
+    /// place; a last point of two numbers or more converted too. Written here for the same reason as `forward_many`
+    pub fn forward_strided(&self, points: &mut [f64], stride: usize) {
+        for p in points.chunks_mut(stride.max(2)).filter(|p| p.len() >= 2) {
+            let xy = self.forward(p[0], p[1]);
+
+            (p[0], p[1]) = (xy.x, xy.y);
+        }
+    }
+
+    /// Its coordinates, `stride` numbers a point, to longitudes and latitudes, in place (`forward_strided`'s inverse)
+    pub fn inverse_strided(&self, points: &mut [f64], stride: usize) {
+        for p in points.chunks_mut(stride.max(2)).filter(|p| p.len() >= 2) {
+            let lon_lat = self.inverse(DVec2::new(p[0], p[1]));
+
+            (p[0], p[1]) = (lon_lat.x, lon_lat.y);
+        }
+    }
+
     /// The meridians' convergence at a longitude and latitude (degrees in; radians out, the grid's north clockwise
     /// from the true north): 0 but for a projection
     #[must_use]
@@ -211,6 +231,70 @@ impl Crs {
     #[must_use]
     pub fn is_geographic(&self) -> bool {
         *self == Self::Geographic
+    }
+}
+
+/// What a name was registered as (`Registry::register`)
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Named {
+    /// A CRS isard computes (read from a proj4 definition, or built)
+    Crs(Crs),
+    /// A CRS the application computes itself (a proj4js object), kept by the page
+    Application,
+}
+
+/// The CRSs an application names (`registerCrs('EPSG:27572', '+proj=lcc …')`), over the built-in ones: a registered
+/// name wins. Names are compared by their EPSG code when they have one (`EPSG:2154` is
+/// `urn:ogc:def:crs:EPSG::2154`), else trimmed and in capitals
+#[derive(Clone, Debug, Default)]
+pub struct Registry {
+    named: HashMap<String, Named>,
+}
+
+impl Registry {
+    /// The form a name is compared by: `EPSG:<code>`, else the name trimmed and in capitals
+    #[must_use]
+    pub fn key(name: &str) -> String {
+        epsg_code(name).map_or_else(|| name.trim().to_uppercase(), |code| format!("EPSG:{code}"))
+    }
+
+    /// Names a CRS, over a built-in one of that name
+    pub fn register(&mut self, name: &str, named: Named) {
+        self.named.insert(Self::key(name), named);
+    }
+
+    /// What a name was registered as, if it was
+    #[must_use]
+    pub fn registered(&self, name: &str) -> Option<Named> {
+        self.named.get(&Self::key(name)).copied()
+    }
+
+    /// The CRS of a name: registered, else built in; None for an unknown name
+    #[must_use]
+    pub fn get(&self, name: &str) -> Option<Named> {
+        self.registered(name).or_else(|| Crs::from_name(name).map(Named::Crs))
+    }
+
+    /// The built-in CRS of a name not registered (what the workers know without the page)
+    #[must_use]
+    pub fn built_in(&self, name: &str) -> Option<Crs> {
+        if self.registered(name).is_some() {
+            return None;
+        }
+
+        Crs::from_name(name)
+    }
+
+    /// Whether a name is longitudes and latitudes, needing no reprojection: built in and not registered
+    #[must_use]
+    pub fn is_geographic(&self, name: &str) -> bool {
+        self.built_in(name).is_some_and(|crs| crs.is_geographic())
+    }
+
+    /// The area of use of a built-in CRS not registered (`area_of_use`)
+    #[must_use]
+    pub fn area_of_use(&self, name: &str) -> Option<[f64; 4]> {
+        self.built_in(name).and(epsg_code(name)).and_then(area_of_use)
     }
 }
 
@@ -268,6 +352,15 @@ mod tests {
 
             crs.forward_many(&mut points);
             assert_eq!(points[1], crs.forward(lon + 1.0, lat - 1.0).to_array(), "{code}");
+            let mut strided = [lon, lat, 7.0, lon + 1.0, lat - 1.0, 8.0, lon, lat];
+
+            crs.forward_strided(&mut strided, 3);
+            assert_eq!(strided[3..5], points[1], "{code}");
+            assert_eq!(strided[5], 8.0);
+            assert_eq!(strided[6..], points[0], "{code}");
+            crs.inverse_strided(&mut strided, 3);
+            assert!((strided[0] - lon).abs() < 1e-9, "{code}");
+            assert_eq!(strided[2], 7.0, "{code}");
             crs.inverse_many(&mut points);
             assert!(
                 (DVec2::from_array(points[0]) - DVec2::new(lon, lat)).length() < 1e-9,

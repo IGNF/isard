@@ -137,21 +137,23 @@ const GEOGRAPHIC: Crs = {
  * and back, a part at a time, so that its memory, which never shrinks, stays this small whatever the data */
 const CHUNK = 65_536;
 
-/** An array of points a part at a time, each `CHUNK` numbers at most */
-const inChunks = (points: Float64Array, convert: (chunk: Float64Array) => void): void => {
-  for (let at = 0; at < points.length; at += CHUNK) convert(points.subarray(at, Math.min(points.length, at + CHUNK)));
+/** An array of points a part at a time, each `CHUNK` numbers at most and whole points of `stride` numbers */
+const inChunks = (points: Float64Array, stride: number, convert: (chunk: Float64Array) => void): void => {
+  const size = CHUNK - (CHUNK % stride);
+
+  for (let at = 0; at < points.length; at += size) convert(points.subarray(at, Math.min(points.length, at + size)));
 };
 
 /**
  * Points (x, y pairs, or `stride` numbers each, the rest left alone) of a CRS converted in place: longitudes and
- * latitudes to its coordinates. One call to the geodesy module for all of them for a built-in CRS (a point at a time
- * otherwise)
+ * latitudes to its coordinates. One call to the geodesy module for all of them for a CRS it computes (a point at a
+ * time for an application's)
  */
 export const forwardMany = (crs: Crs, points: Float64Array, stride = 2): void => {
   if (crs === GEOGRAPHIC) return;
-  if (isConverted(crs) && stride === 2) {
-    inChunks(points, (chunk) => {
-      crs.converter.forwardMany(chunk);
+  if (isConverted(crs)) {
+    inChunks(points, stride, (chunk) => {
+      crs.converter.forwardMany(chunk, stride);
     });
 
     return;
@@ -167,9 +169,9 @@ export const forwardMany = (crs: Crs, points: Float64Array, stride = 2): void =>
 /** Points of a CRS converted in place: its coordinates to longitudes and latitudes (`forwardMany`'s inverse) */
 export const inverseMany = (crs: Crs, points: Float64Array, stride = 2): void => {
   if (crs === GEOGRAPHIC) return;
-  if (isConverted(crs) && stride === 2) {
-    inChunks(points, (chunk) => {
-      crs.converter.inverseMany(chunk);
+  if (isConverted(crs)) {
+    inChunks(points, stride, (chunk) => {
+      crs.converter.inverseMany(chunk, stride);
     });
 
     return;

@@ -108,16 +108,24 @@ impl Converter {
         write(self.crs.inverse(DVec2::new(x, y)));
     }
 
-    /// Longitudes and latitudes (pairs) to the CRS's coordinates, in place
+    /// Longitudes and latitudes to the CRS's coordinates, in place: `stride` numbers a point, the rest left alone
     #[wasm_bindgen(js_name = forwardMany)]
-    pub fn forward_many(&self, points: &mut [f64]) {
-        self.crs.forward_many(points.as_chunks_mut::<2>().0);
+    pub fn forward_many(&self, points: &mut [f64], stride: usize) {
+        if stride == 2 {
+            self.crs.forward_many(points.as_chunks_mut::<2>().0);
+        } else {
+            self.crs.forward_strided(points, stride);
+        }
     }
 
-    /// The CRS's coordinates (pairs) to longitudes and latitudes, in place
+    /// The CRS's coordinates to longitudes and latitudes, in place, `stride` numbers a point (`forwardMany`'s inverse)
     #[wasm_bindgen(js_name = inverseMany)]
-    pub fn inverse_many(&self, points: &mut [f64]) {
-        self.crs.inverse_many(points.as_chunks_mut::<2>().0);
+    pub fn inverse_many(&self, points: &mut [f64], stride: usize) {
+        if stride == 2 {
+            self.crs.inverse_many(points.as_chunks_mut::<2>().0);
+        } else {
+            self.crs.inverse_strided(points, stride);
+        }
     }
 
     /// The meridians' convergence at a longitude and latitude (degrees, the grid's north clockwise from the true

@@ -257,3 +257,56 @@ describe('grid north', () => {
     });
   });
 });
+
+/** What the hand-written registry did with CRS names (`tests/fixtures/crs-names.json`, a characterization), replayed
+ * on a registry of its own (a module instance apart): its registrations hide built-in CRSs, which the other test
+ * files run in this process need */
+interface NameState {
+  name: string;
+  code: number | null;
+  known: boolean;
+  builtIn: boolean;
+  geographic: boolean;
+  areaOfUse: number[] | null;
+}
+
+describe('CRS names as tests/fixtures/crs-names.json recorded them', async () => {
+  const names = JSON.parse(
+    readFileSync(join(import.meta.dir, '../../../../tests/fixtures/crs-names.json'), 'utf8'),
+  ) as {
+    names: NameState[];
+    unknown: { name: string; message: string }[];
+    registered: (NameState & { register: string; found: boolean })[];
+  };
+  // The query makes Bun load the module again, its registry empty
+  const apart = '../../src/geodesy/crs.ts?names';
+  const { areaOfUse, getCrs, isBuiltInCrs, isGeographic, isKnownCrs, registerCrs } = (await import(
+    apart
+  )) as typeof import('../../src/geodesy/crs.ts');
+  const stateOf = (name: string): NameState => ({
+    name,
+    code: epsgCode(name) ?? null,
+    known: isKnownCrs(name),
+    builtIn: isBuiltInCrs(name),
+    geographic: isGeographic(name),
+    areaOfUse: areaOfUse(name) ?? null,
+  });
+
+  test('each name read, known, built in, geographic and its area of use as recorded', () => {
+    for (const recorded of names.names) expect(stateOf(recorded.name)).toEqual(recorded);
+  });
+
+  test('an unknown name throws the recorded message', () => {
+    for (const { name, message } of names.unknown) expect(() => getCrs(name)).toThrow(message);
+  });
+
+  test("an application's CRS registered under a name is found by its other forms, over a built-in one", () => {
+    for (const { register, found, ...recorded } of names.registered) {
+      const crs: Crs = { forward: ([x, y]) => [x, y], inverse: ([x, y]) => [x, y] };
+
+      registerCrs(register, crs);
+      expect([register, getCrs(recorded.name) === crs]).toEqual([register, found]);
+      expect(stateOf(recorded.name)).toEqual(recorded);
+    }
+  });
+});
