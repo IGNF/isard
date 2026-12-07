@@ -1,6 +1,7 @@
-//! A model's file loaded away from the frame's thread, through the `Tasks` port. A task's input is the file's URL; its
-//! function, `download_and_decode`, downloads the file through the `Fetch` port, decodes it (`decode`: a glTF binary
-//! read by the graphic engine, `Mesh::from_glb`, turned from glTF's y-up to the map's z-up) and gives the mesh in one
+//! A model's file loaded away from the frame's thread, through the `Tasks` port. A task's input is the file's format
+//! and URL (`ModelFormat::task_input`); its function, `download_and_decode`, downloads the file through the `Fetch`
+//! port, decodes it (`decode`: a glTF binary read by the graphic engine, `Mesh::from_glb`, or a COLLADA document and
+//! the textures next to it, `collada::decode`; turned from glTF's y-up to the map's z-up) and gives the mesh in one
 //! buffer (`Mesh::to_words`), which the engine reads back (`Mesh::from_words`) and uploads. `ModelFiles` is the host the
 //! engine starts and cancels these tasks through: one task per model layer, numbered by the layer. It reads no file
 //! itself: the bytes come through `Fetch`.
@@ -9,10 +10,65 @@
 //! are the host and hand each model back through their own call, decoded as the 3D Tiles' tiles are, until that
 //! decoding leaves TypeScript (slices 20 and 27).
 
-use glam::DMat4;
-use isard_graphic_engine::formats::gltf::Mesh;
+use isard_graphic_engine::formats::collada;
+use isard_graphic_engine::formats::gltf::{Mesh, y_up_to_z_up};
 use isard_system::{Fetch, IntoBytes, Output, Priority, Request, Task, Tasks};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
+
+/// The format of a model's file (`ModelOptions::format`)
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ModelFormat {
+    /// A glTF binary (`.glb`)
+    #[default]
+    Glb,
+    /// A COLLADA document (`.dae`), its textures next to it
+    Collada,
+}
+
+impl ModelFormat {
+    /// The format of its name in the API: `"glb"` (the default) or `"collada"`
+    ///
+    /// # Errors
+    ///
+    /// Another name
+    pub fn of(name: Option<&str>) -> Result<Self, String> {
+        match name {
+            None | Some("glb") => Ok(Self::Glb),
+            Some("collada") => Ok(Self::Collada),
+            Some(other) => Err(format!("a model's format: 'glb' or 'collada', not '{other}'")),
+        }
+    }
+
+    /// Its name in the API
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Glb => "glb",
+            Self::Collada => "collada",
+        }
+    }
+
+    /// A model task's input: the format's name, a space, the file's URL (the name has no space, so the first one
+    /// separates them)
+    #[must_use]
+    pub fn task_input(self, url: &str) -> Box<[u8]> {
+        format!("{} {url}", self.name()).into_bytes().into()
+    }
+
+    /// The format and the URL of a model task's input (`task_input`)
+    ///
+    /// # Errors
+    ///
+    /// `input` is not text, has no space, or names a format not known
+    pub fn read_task_input(input: &[u8]) -> Result<(Self, &str), String> {
+        let input = std::str::from_utf8(input).map_err(|e| format!("a model task's input: {e}"))?;
+        let (format, url) = input
+            .split_once(' ')
+            .ok_or_else(|| format!("a model task's input: a format and a URL, not '{input}'"))?;
+
+        Ok((Self::of(Some(format))?, url))
+    }
+}
 
 /// A model file decoded, glTF's y-up turned to the map's z-up; its Draco geometry decoded where the graphic engine has
 /// its feature `draco` (natively)
@@ -21,29 +77,46 @@ use std::collections::BTreeSet;
 ///
 /// Not a glTF binary, or one malformed
 pub fn decode(bytes: &[u8]) -> Result<Mesh, String> {
-    Mesh::from_glb(bytes, &DMat4::from_rotation_x(std::f64::consts::FRAC_PI_2))
+    Mesh::from_glb(bytes, &y_up_to_z_up())
 }
 
-/// A model task: the file at the URL `input` downloaded through `fetch`, decoded and packed
+/// A model task: the file whose format and URL are `input` (`ModelFormat::task_input`) downloaded through `fetch`,
+/// decoded and packed; a COLLADA document's textures downloaded too, against its URL (one that fails left out: its
+/// material takes its color)
 ///
 /// # Errors
 ///
-/// `input` is not a URL, the file could not be downloaded, is not there, or is not a glTF binary
+/// `input` is not a format and a URL, the file could not be downloaded, is not there, or does not decode
 pub async fn download_and_decode<F: Fetch<Body: IntoBytes>>(fetch: &F, input: &[u8]) -> Output {
-    let url = std::str::from_utf8(input).map_err(|e| format!("a model task's URL: {e}"))?;
+    let (format, url) = ModelFormat::read_task_input(input)?;
+    let body = download(fetch, url).await?.ok_or_else(|| format!("{url}: not found"))?;
+    let mesh = match format {
+        ModelFormat::Glb => decode(&body),
+        ModelFormat::Collada => {
+            let mut images = HashMap::new();
+
+            for path in collada::image_paths(&body).map_err(|e| format!("{url}: {e}"))? {
+                if let Ok(Some(bytes)) = download(fetch, &isard_system::url::resolve(url, &path)).await {
+                    images.insert(path, bytes);
+                }
+            }
+
+            collada::decode(&body, &images, &y_up_to_z_up())
+        }
+    };
+
+    Ok(mesh.map_err(|e| format!("{url}: {e}"))?.to_words())
+}
+
+/// The bytes at `url` through `fetch`, None if not there
+async fn download<F: Fetch<Body: IntoBytes>>(fetch: &F, url: &str) -> Result<Option<Vec<u8>>, String> {
     let request = Request {
         priority: Priority::High,
         ..Request::new(url)
     };
-    let body = fetch
-        .fetch(&request)
-        .await
-        .map_err(|e| format!("{url}: {e}"))?
-        .ok_or_else(|| format!("{url}: not found"))?;
+    let body = fetch.fetch(&request).await.map_err(|e| format!("{url}: {e}"))?;
 
-    Ok(decode(&body.into_bytes())
-        .map_err(|e| format!("{url}: {e}"))?
-        .to_words())
+    Ok(body.map(IntoBytes::into_bytes))
 }
 
 /// The model tasks of a map: the host they run on, the layers whose file is on its way
@@ -61,12 +134,12 @@ impl ModelFiles {
         self.host = Some(host);
     }
 
-    /// Starts loading the file at `url` for the model layer `layer`
+    /// Starts loading the file at `url`, in `format`, for the model layer `layer`
     ///
     /// # Errors
     ///
     /// No host to load it on
-    pub fn load(&mut self, layer: u32, url: &str) -> Result<(), String> {
+    pub fn load(&mut self, layer: u32, url: &str, format: ModelFormat) -> Result<(), String> {
         let host = self
             .host
             .as_mut()
@@ -74,7 +147,7 @@ impl ModelFiles {
 
         host.start(Task {
             id: layer,
-            input: url.as_bytes().into(),
+            input: format.task_input(url),
             affinity: None,
             priority: Priority::High,
         });
@@ -165,14 +238,29 @@ mod tests {
     }
 
     #[test]
+    fn a_task_input_reads_back_its_format_and_url_and_refuses_anything_else() {
+        let input = ModelFormat::Collada.task_input("https://a.test/a b.dae");
+
+        assert_eq!(
+            ModelFormat::read_task_input(&input),
+            Ok((ModelFormat::Collada, "https://a.test/a b.dae"))
+        );
+        assert!(ModelFormat::read_task_input(b"a.glb").is_err(), "no format");
+        assert!(
+            ModelFormat::read_task_input(b"obj a.obj").is_err(),
+            "a format not known"
+        );
+    }
+
+    #[test]
     fn a_layer_gets_its_file_unless_it_is_gone() {
         let held = Held::default();
         let mut files = ModelFiles::default();
 
-        assert!(files.load(1, "a.glb").is_err(), "no host yet");
+        assert!(files.load(1, "a.glb", ModelFormat::Glb).is_err(), "no host yet");
         files.set_host(Box::new(held.clone()));
-        files.load(1, "a.glb").unwrap();
-        files.load(2, "b.glb").unwrap();
+        files.load(1, "a.glb", ModelFormat::Glb).unwrap();
+        files.load(2, "b.glb", ModelFormat::Glb).unwrap();
         files.cancel(2);
         held.0.borrow_mut().results = vec![(1, Err("not found".to_owned())), (2, Err("late".to_owned()))];
 
@@ -190,8 +278,8 @@ mod tests {
         let mut files = ModelFiles::default();
 
         files.set_host(Box::new(held.clone()));
-        files.load(1, "a.glb").unwrap();
-        files.load(2, "b.glb").unwrap();
+        files.load(1, "a.glb", ModelFormat::Glb).unwrap();
+        files.load(2, "b.glb", ModelFormat::Glb).unwrap();
         files.arrived(1);
         drop(files);
 

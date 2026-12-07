@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { modelNumbers } from '../../src/city/model-numbers.ts';
+import { givenImages, modelFile, modelNumbers } from '../../src/city/model-numbers.ts';
 
 const PATH = join(import.meta.dir, '../../../../tests/fixtures/model-instances.json');
 
@@ -58,5 +58,21 @@ describe('models', () => {
     cases.forEach((c) => {
       expect({ [c.name]: engineOf(c.instances) }).toEqual({ [c.name]: c.engine });
     });
+  });
+
+  test("a COLLADA document's bytes given with its textures: a URL for each by its path, until the layer is removed", () => {
+    const file = modelFile({
+      data: new Uint8Array([1]),
+      format: 'collada',
+      images: { 'textures/brick.png': new Uint8Array([2]) },
+      instances: [],
+    });
+    const given = givenImages(file.url);
+
+    expect(file.url).toStartWith('blob:');
+    expect(Object.keys(given ?? {})).toEqual(['textures/brick.png']);
+    expect(given?.['textures/brick.png']).toStartWith('blob:');
+    file.release();
+    expect(givenImages(file.url)).toBeUndefined();
   });
 });

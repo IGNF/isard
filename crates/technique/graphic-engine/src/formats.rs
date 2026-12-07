@@ -2,14 +2,17 @@
 //! (MVT, COPC, `tileset.json`, the 3D Tiles containers) are read in the domain, on top of these.
 //!
 //! - `bytes`: bytes read within bounds (little-endian numbers, slices, a JSON chunk's padding)
+//! - `collada`: COLLADA documents (`.dae`) read into the same meshes as glTF's
 //! - `draco`: Draco-compressed geometry, what is asked and what comes back; decoded in Rust with the feature `draco`
 //! - `gltf`: glTF 2.0 binaries read into meshes (triangles, points, splats, the animations' rig)
 //! - `ktx2`: KTX2 (Basis Universal) images transcoded to a format the GPU reads (feature `ktx2`)
 //! - `meshopt`: the buffer views of `EXT_meshopt_compression` decompressed
 //! - `protobuf`: the protobuf wire format, field by field (read by the vector tiles and the glyphs)
 //! - `texture`: opaque images compressed to BC1 or ETC1 with their mip levels
+//! - `xml`: what the XML readers share (COLLADA's here, a WMTS's capabilities in `isard-services`): an event's text
 
 pub mod bytes;
+pub mod collada;
 pub mod draco;
 pub mod gltf;
 #[cfg(feature = "ktx2")]
@@ -17,3 +20,4 @@ pub mod ktx2;
 pub mod meshopt;
 pub mod protobuf;
 pub mod texture;
+pub mod xml;

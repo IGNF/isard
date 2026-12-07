@@ -1,7 +1,7 @@
 /**
  * What a component loads, declared rather than written as an effect: `useSource(wfs(typeName, box))` gives the
  * Géoplateforme's features once fetched (undefined before), to give to a `<Layer>`'s `data`; `geojson(url)`,
- * `gpx(url)`, `shapefile(url)`, `collada(url)`, `windGrids(url)` the same, `useLoaded(key, load)` anything else. Loaded again only when
+ * `gpx(url)`, `shapefile(url)`, `windGrids(url)` the same, `useLoaded(key, load)` anything else. Loaded again only when
  * the source changes (its key), given up when the component goes; React's strict mode, mounting twice, loads once what
  * it keeps. A source is plain data compared by its key: written inline at each render, it loads nothing again.
  */
@@ -82,14 +82,6 @@ export const ogcFeatures = <P = Properties>(
     const { ogcFeatures: load } = await import('../cartography/ogcapi.ts');
 
     return load<P>(url, collection, { ...options, signal });
-  });
-
-/** A COLLADA model read into a glTF binary (`loadCollada`): a models layer's `data` */
-export const collada = (url: string): Source<Uint8Array<ArrayBuffer>> =>
-  source(`collada:${url}`, async (signal) => {
-    const { loadCollada } = await import('../city/collada.ts');
-
-    return loadCollada(url, { signal });
   });
 
 /** The wind of a GRIB2 or NetCDF file (`map.readGrids`, `windFields`): a flow layer's `fields`, read by the map's

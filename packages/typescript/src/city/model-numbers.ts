@@ -39,20 +39,41 @@ export const modelNumbers = (instances: readonly ModelInstance[]) => ({
   ...pathNumbers(instances),
 });
 
-/** @internal A model layer's file as the engine takes it, made once when the layer is made: its URL against the page
- * (the decoding workers fetch it, and a relative URL would be theirs), or a `blob:` URL of the page's bytes, let go by
- * `release` once the layer is removed; its altitudes' reference */
-export const modelFile = ({ url, data, altitudeReference }: ModelOptions) => {
-  if (data) {
-    const blob = URL.createObjectURL(new Blob([data], { type: 'model/gltf-binary' }));
+/** The textures the page gave with a COLLADA document's bytes (`ModelOptions.images`): by the document's `blob:` URL,
+ * the `blob:` URL of each by its path, until the layer is removed */
+const given = new Map<string, Record<string, string>>();
 
-    return { url: blob, altitudeReference, release: () => URL.revokeObjectURL(blob) };
+/** @internal The textures the page gave with the model file at `url` (`ModelOptions.images`), the URL of each by its
+ * path in the document; none for a file the page did not give */
+export const givenImages = (url: string): Record<string, string> | undefined => given.get(url);
+
+/** @internal A model layer's file as the engine takes it, made once when the layer is made: its URL against the page
+ * (the decoding workers fetch it, and a relative URL would be theirs), or a `blob:` URL of the page's bytes, with
+ * one for each texture given with them (`givenImages`), let go by `release` once the layer is removed; its altitudes'
+ * reference, its format */
+export const modelFile = ({ url, data, images, altitudeReference, format }: ModelOptions) => {
+  if (data) {
+    const blob = URL.createObjectURL(new Blob([data]));
+    const textures = Object.fromEntries(
+      Object.entries(images ?? {}).map(([path, bytes]) => [path, URL.createObjectURL(new Blob([bytes]))]),
+    );
+
+    given.set(blob, textures);
+
+    const release = () => {
+      given.delete(blob);
+      [blob, ...Object.values(textures)].forEach((made) => {
+        URL.revokeObjectURL(made);
+      });
+    };
+
+    return { url: blob, altitudeReference, format, release };
   }
   if (!url) throw new Error('isard: a model needs a url or data');
 
   const base = typeof document === 'undefined' ? undefined : document.baseURI;
 
-  return { url: base ? new URL(url, base).href : url, altitudeReference, release: () => undefined };
+  return { url: base ? new URL(url, base).href : url, altitudeReference, format, release: () => undefined };
 };
 
 /** @internal The instances to engine `engine`'s layer `id`, their paths placed at the map's time it has; numbers already packed

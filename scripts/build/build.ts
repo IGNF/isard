@@ -80,6 +80,12 @@ const MODULES: { name: string; crate: string; cargo: string[]; bindgen?: string[
     why: "KTX2 images transcoded for the GPU (isard-graphic-engine's basisu, through bindings/ktx2), in the decoding workers, with the first KTX2 image",
   },
   {
+    name: 'isard_collada',
+    crate: 'isard_bindings_collada',
+    cargo: ['-p', 'isard-bindings-collada'],
+    why: "COLLADA models read (isard-graphic-engine's formats::collada and quick-xml, through bindings/collada), in the decoding workers, with the first COLLADA model",
+  },
+  {
     name: 'isard_vector_tiles',
     crate: 'isard_bindings_vector_tiles',
     cargo: ['-p', 'isard-bindings-vector-tiles'],

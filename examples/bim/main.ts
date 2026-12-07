@@ -1,12 +1,11 @@
 /**
- * A BIM building: a COLLADA model (iTowns' sample building, exported from Blender) read into a glTF binary in the
- * page (`loadCollada` of `isard/formats`: its meshes, its materials' colors and textures, its up axis and unit) and
- * set on the IGN's orthophotos and relief (`addModels`), turned to lie along the orthophoto's building. The buttons
+ * A BIM building: a COLLADA model (iTowns' sample building, exported from Blender) read by the models
+ * layer (`addModels({ url, format: 'collada' })`: its meshes, its materials' colors and textures, its up axis and unit,
+ * decoded off the page's thread) and set on the IGN's orthophotos and relief, turned to lie along the orthophoto's building. The buttons
  * drape the orthophotos on it (`setDrape`): on the faces looking up, its roofs and floors, or on the walls too, the
  * photos stretched down them; a raster layer off the ground (`ground: false`), drawn on the model only.
  */
 import { type Drape, GeoMap, geoplateformeWmts } from 'isard';
-import { loadCollada } from 'isard/formats';
 import { element } from '../shared/page.ts';
 
 const BUILDING = 'https://raw.githubusercontent.com/iTowns/iTowns2-sample-data/master/models/collada/building.dae';
@@ -20,13 +19,12 @@ const map = await GeoMap.create(element('map'), {
   terrain: 'ign',
 });
 
-const started = performance.now();
-const data = await loadCollada(BUILDING);
-
-element('info').textContent =
-  `${Math.round(data.byteLength / 1024)} KB of glTF, read in ${Math.round(performance.now() - started)} ms`;
 // On the ground under it, turned 36° and a fifth larger, as iTowns' example sets it
-const building = map.addModels({ data, instances: [{ lonLat: [4.2165, 44.844], heading: 36, scale: 1.2 }] });
+const building = map.addModels({
+  url: BUILDING,
+  format: 'collada',
+  instances: [{ lonLat: [4.2165, 44.844], heading: 36, scale: 1.2 }],
+});
 // Off the ground: drawn on the model it is draped on only
 const ortho = map.addRaster(geoplateformeWmts('ORTHOIMAGERY.ORTHOPHOTOS', { format: 'image/jpeg', ground: false }));
 

@@ -1,11 +1,13 @@
 //! A model's upload in a browser: the model the page's decoding workers decoded (`ModelTaskHost`), its arrays copied
 //! once into the wasm heap and uploaded (`isard_graphic_engine::renderer::meshes`), its bitmaps and transcoded textures
-//! made images of the GPU's memory (mipmapped on the GPU), with the 3D Tiles' upload helpers
+//! made images of the GPU's memory (mipmapped on the GPU), with the 3D Tiles' upload helpers; or, for a COLLADA
+//! document, the mesh read back from the worker's words and its images the browser decoded
 
 use crate::layer::Frame;
 use crate::render::layers::tiles3d::fetch::{close_decoded, get_array, js_get};
 use crate::render::layers::tiles3d::gpu::{Upload, bitmap_image, bytes_of, copy_into, transcoded_image};
 use glam::DVec3;
+use isard_graphic_engine::formats::gltf::Mesh;
 use isard_graphic_engine::formats::gltf::animation::Rig;
 use isard_graphic_engine::renderer::meshes::{Morph, ReadyPrimitive, UploadedMesh};
 use wasm_bindgen::{JsCast, JsValue};
@@ -28,6 +30,20 @@ pub(super) fn upload_model(frame: &Frame, tile: &JsValue) -> Result<(UploadedMes
     };
 
     Ok((mesh, rig, model_reach(tile)))
+}
+
+/// A mesh read back from a worker's words put in the GPU's memory with its images, which the browser decoded (one per
+/// `Mesh::images`, none where it could not): its mesh, its rig, how far it reaches from its foot
+pub(super) fn upload_mesh(
+    frame: &Frame,
+    mesh: Mesh,
+    bitmaps: Vec<Option<web_sys::ImageBitmap>>,
+) -> (UploadedMesh, Option<Rig>, f64) {
+    with_upload(frame, |up| {
+        let images = bitmaps.into_iter().map(|bitmap| bitmap_image(up, bitmap?)).collect();
+
+        super::uploaded(up.memory, mesh, images)
+    })
 }
 
 /// `fill` run with what the uploads need (the 3D Tiles' mipmaps, an encoder submitted after, the bitmaps closed then)

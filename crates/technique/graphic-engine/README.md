@@ -7,7 +7,10 @@
 cargo test -p isard-graphic-engine --all-features   # tests/shaders.rs: every WGSL module validated as WebGPU takes
                                                     # it, translated to Metal's language and, on a Mac, compiled;
                                                     # tests/gltf.rs: the glTF decoder against glTF Transform
-                                                    # (data/gltf.json, bun scripts/test/gltf-fixture.ts)
+                                                    # (data/gltf.json, bun scripts/test/gltf-fixture.ts);
+                                                    # tests/collada.rs: the COLLADA reader against the page's
+                                                    # former reader (data/collada.json and data/collada/,
+                                                    # recorded by the script of commit 26a5f05c)
                                                     # `renderer::meshes` and `images` are characterized by
                                                     # legacy/crates/tiles3d/tests/uploads.rs against
                                                     # tests/fixtures/mesh-uploads.json (moves with slice 20)
@@ -18,6 +21,7 @@ cargo bench -p isard-graphic-engine --all-features  # benches/formats.rs: glTF (
 |---|---|
 | `formats::gltf` | glTF 2.0 binaries read into meshes from a root matrix the caller gives: triangles, points, `KHR_gaussian_splatting` splats (`splats`, SPZ streams the caller inflates), the animations' rig as read (`animation`: clips, skins, morph targets, its bytes for the workers), `CESIUM_RTC` read for the caller; bounded against malicious files (`MAX_VALUES`) |
 | `formats::meshopt`, `formats::draco`, `formats::ktx2`, `formats::texture` | `EXT_meshopt_compression` decompressed; Draco requests and geometry, decoded in Rust with the feature `draco` (draco-core); KTX2 images transcoded with the feature `ktx2` (basisu) into a `Format` the renderer maps; opaque images compressed to BC1 or ETC1 with their mips |
+| `formats::collada`, `formats::xml` | COLLADA documents (`.dae`) read into the same meshes as glTF's (`image_paths`: the textures to fetch first; `decode`: the meshes of its scene in metres, its up axis and transforms applied, its materials' colors, transparencies and textures, their media types read from their bytes), through an XML tree; `xml` the text of an event, shared with `isard-services`' WMTS reader |
 | `formats::bytes` | bytes read within bounds (`Error::CutShort`), a JSON chunk's padding |
 | `formats::protobuf` | the protobuf wire format read field by field, bounds-checked (the vector tiles of `isard-layers` and the glyph ranges read their messages with it) |
 | `scene` | a model's rig posed at a clip's time (`rig`: the palette, the morph weights, `blend`); the geometry made ready for the GPU, without a GPU: polygons triangulated and cut along a grid with their prisms (`shapes`), a polygon under a point found on the CPU (`shapes::pick`: the fills, not drawn into the picking pass), lines cut into pieces sorted by square (`pieces`, `polylines`), rings and lines cut to a box (`clip`), lines simplified (`simplify`) |
@@ -31,6 +35,9 @@ The backends walk the graph on their API today (`legacy/crates/renderers/wgpu`'s
 tiles' renderer (slice 5 of the migration).
 
 Features: `animation` (the rig read, else a model at rest), `draco`, `ktx2` (in the browser, each its own module:
-[`bindings/draco`](../../../bindings/draco/), [`bindings/ktx2`](../../../bindings/ktx2/)). Its other modules (the rest of `scene`
+[`bindings/draco`](../../../bindings/draco/), [`bindings/ktx2`](../../../bindings/ktx2/)). COLLADA is read with
+`quick-xml` (without its encodings: COLLADA is UTF-8), the reader that streams events with the least code; in the
+browser it is its own module too, [`bindings/collada`](../../../bindings/collada/), so that the 3D Tiles module does
+not carry it. Its other modules (the rest of `scene`
 and of `renderer`, `time`, and the other generic formats: SQLite) come here as they are ported: see
 [the target architecture](../../../docs/contribute/target.md).

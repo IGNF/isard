@@ -1,7 +1,7 @@
 /**
- * A BIM building in a React Native app: a COLLADA model (iTowns' sample building, exported from Blender) read into a
- * glTF binary in the map's page (`loadCollada` of `isard/formats`: its meshes, its materials' colors and textures, its
- * up axis and unit) and set on the IGN's orthophotos and relief (`addModels`), turned to lie along the orthophoto's
+ * A BIM building in a React Native app: a COLLADA model (iTowns' sample building, exported from Blender) read by the
+ * models layer (`addModels({ url, format: 'collada' })`: its meshes, its materials' colors and textures, its up axis
+ * and unit) and set on the IGN's orthophotos and relief (`addModels`), turned to lie along the orthophoto's
  * building, through isard's API from the app (the view's `module` and `api`). Buttons of React Native views drape the
  * orthophotos on it (`setDrape`), a raster layer off the ground (`ground: false`: drawn on the model only): on its
  * roofs, on every face, or nowhere.
@@ -36,11 +36,12 @@ const App = () => {
 
   // The building read and set by isard's API once the map is there
   const ready = (view: IsardMapViewHandle) => {
-    // The glTF read in the page, kept there: its handle passed on
-    const data = view.module('isard/formats').loadCollada(BUILDING);
-
     // On the ground under it, turned 36° and a fifth larger, as iTowns' example sets it
-    const building = view.api.addModels({ data, instances: [{ lonLat: [4.2165, 44.844], heading: 36, scale: 1.2 }] });
+    const building = view.api.addModels({
+      url: BUILDING,
+      format: 'collada',
+      instances: [{ lonLat: [4.2165, 44.844], heading: 36, scale: 1.2 }],
+    });
     // Off the ground: drawn on the model it is draped on only
     const ortho = view.api.addRaster(
       view.module('isard').geoplateformeWmts('ORTHOIMAGERY.ORTHOPHOTOS', { format: 'image/jpeg', ground: false }),

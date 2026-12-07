@@ -10,6 +10,7 @@
 import { fetchOk, httpError, request } from '../util/fetch.ts';
 import { readAtMost } from '../util/read.ts';
 import { setRequestRules } from '../util/requests.ts';
+import initCollada, { colladaImages, decodeCollada } from '../wasm/isard_collada.js';
 import initDraco, { decodeDraco } from '../wasm/isard_draco.js';
 import initKtx2, { type TextureFormats, transcodeKtx2 } from '../wasm/isard_ktx2.js';
 import initPoints, { decodeCopc, decodeLazFile, decodePotree, readLidarHdTile } from '../wasm/isard_points.js';
@@ -22,10 +23,11 @@ import type { DecoderModules, WorkerReply, WorkerRequest } from './protocol.ts';
 /** The 3D Tiles module: its URL, and its instance once loaded */
 let tiles3dUrl = '';
 let ready: Promise<unknown> | undefined;
-let decoders: DecoderModules = { draco: '', ktx2: '' };
-/** The Draco and KTX2 modules' instances, once loaded */
+let decoders: DecoderModules = { draco: '', ktx2: '', collada: '' };
+/** The Draco, KTX2 and COLLADA modules' instances, once loaded */
 let draco: Promise<unknown> | undefined;
 let ktx2: Promise<unknown> | undefined;
+let collada: Promise<unknown> | undefined;
 let formats: TextureFormats = { astc: false, bptc: false, etc: false, s3tc: false };
 /** The SOG module (the 3D Tiles module with SOG's WebP images decoded): its URL, and its instance once loaded */
 let sogUrl = '';
@@ -111,6 +113,10 @@ export const handleMessage = (message: WorkerRequest, reply: Reply): void => {
       controllers.get(message.id)?.abort();
       break;
     case 'load':
+      if (message.format === 'collada') {
+        void loadCollada(message, reply);
+        break;
+      }
       void load(
         message.id,
         message.url,
@@ -138,6 +144,62 @@ const tiles3dReady = (): Promise<unknown> => {
 export const prepare = (url: string | URL): void => {
   tiles3dUrl ||= String(url);
   tiles3dReady().catch(() => undefined);
+};
+
+/** The COLLADA module, compiled with the first COLLADA model */
+const colladaReady = (): Promise<unknown> => {
+  collada ??= initCollada({ module_or_path: request(decoders.collada) });
+
+  return collada;
+};
+
+/**
+ * A COLLADA document (`addModels({ format: 'collada' })`) decoded by the COLLADA module (loaded with the first one,
+ * compiled while the document downloads) into a mesh in words (`Mesh::to_words`), as the threads hand a model over
+ * natively. Its textures are those the page gave (`images`), else fetched next to it; one that fails is left empty
+ * (its material takes its color). An abort while they download rejects the job
+ */
+const loadCollada = async (
+  { id, url, transform, priority, images = {} }: Extract<WorkerRequest, { type: 'load' }>,
+  reply: Reply,
+): Promise<void> => {
+  const controller = new AbortController();
+
+  controllers.set(id, controller);
+  try {
+    colladaReady().catch(() => undefined);
+
+    // Fetch priority: not yet in TypeScript's lib
+    const init: RequestInit & { priority?: 'high' | 'low' } = {
+      signal: controller.signal,
+      ...(priority ? { priority } : {}),
+    };
+    const document = new Uint8Array(await (await fetchOk(url, init)).arrayBuffer());
+
+    await colladaReady();
+
+    const paths = colladaImages(document);
+    const textures = await Promise.all(
+      paths.map(async (path) => {
+        // A path that does not resolve (against a `blob:` document's URL) fails as a request that fails
+        const response = await Promise.resolve()
+          .then(() => request(images[path] ?? new URL(path, url), init))
+          .catch(() => undefined);
+
+        return response?.ok ? new Uint8Array(await response.arrayBuffer()) : new Uint8Array();
+      }),
+    );
+
+    controller.signal.throwIfAborted();
+
+    const words = decodeCollada(document, paths, textures, transform);
+
+    reply({ type: 'model', id, words }, [words.buffer]);
+  } catch (error) {
+    reply({ type: 'error', id, error: String(error), aborted: controller.signal.aborted });
+  } finally {
+    controllers.delete(id);
+  }
 };
 
 const load = async (

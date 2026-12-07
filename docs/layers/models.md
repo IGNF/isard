@@ -184,30 +184,37 @@ roofs](../examples/ortho-city) (a vector basemap's buildings), [A BIM building](
 ## COLLADA and BIM models
 
 COLLADA (`.dae`), the format BIM and CAD tools export (SketchUp, Revit and ArchiCAD through their exporters,
-Blender), is read into a glTF binary in the page by `isard/formats`, then drawn as any model:
+Blender), is read by the models layer itself, as a glTF binary is (`format: 'collada'`):
 
 ::: code-group
 
 ```ts [TypeScript]
-import { loadCollada } from "isard/formats";
-
-const data = await loadCollada("building.dae"); // the file and its textures next to it
-map.addModels({ data, instances: [{ lonLat: [4.2165, 44.844], heading: 36 }] });
+map.addModels({ url: "building.dae", format: "collada", instances: [{ lonLat: [4.2165, 44.844], heading: 36 }] });
 ```
 
 ```python [Python]
-data = m.module("isard/formats").load_collada("building.dae")  # the file and its textures next to it
-m.add_models(data=data, instances=[{"lon_lat": [4.2165, 44.844], "heading": 36}])
+m.add_models(url="building.dae", format="collada", instances=[{"lon_lat": [4.2165, 44.844], "heading": 36}])
 ```
 
 :::
 
 Its meshes (triangles, polylists, polygons) where its scene's nodes put them (matrices, translations, rotations,
 scales, instanced nodes), in metres (its `unit`) and turned from its up axis (`Z_UP` for most BIM exports) to glTF's;
-its materials' diffuse colors, transparencies and textures. Lights, cameras, animations and skins are left out.
-`parseCollada(text, images)` reads a document already fetched (`colladaImages(text)` lists the textures it needs). The
-reading is quick (iTowns' sample building, 120 KB, in 6 ms) but on the page's thread: a large export is better
-converted once to `.glb` ahead. The [A BIM building](../examples/bim) example drapes the orthophotos on its building.
+its materials' diffuse colors, transparencies and textures, fetched next to the document. Lights, cameras, animations
+and skins are left out. The document is read in Rust (`isard_graphic_engine::formats::collada`) off the page's
+thread, in the decoding workers by the COLLADA module (`isard_collada_bg.wasm`, loaded with the first COLLADA
+model; natively on a thread), as the glTF files are. Its bytes given as `data` are read the same, its textures then
+given by `images`, their bytes by their paths as the document writes them:
+
+```ts
+map.addModels({
+  data: await (await fetch("building.dae")).arrayBuffer(),
+  format: "collada",
+  images: { "textures/brick.png": await (await fetch("brick.png")).arrayBuffer() },
+});
+```
+
+The [A BIM building](../examples/bim) example drapes the orthophotos on its building.
 
 <LiveExample slug="bim" height="480px" />
 

@@ -269,6 +269,20 @@ mock.module('../../src/wasm/isard_ktx2.js', () => ({
   default: (input?: unknown) => ktx2Wasm.init(input),
   transcodeKtx2: (bytes: Uint8Array, formats: unknown) => ktx2Wasm.transcodeKtx2(bytes, formats),
 }));
+/** The COLLADA module of the workers, configurable per test: a document without textures, decoded into two words */
+export const colladaWasm = {
+  init: mock(async (_input?: unknown) => ({})),
+  colladaImages: mock((_document: Uint8Array): string[] => []),
+  decodeCollada: mock(
+    (_document: Uint8Array, _paths: string[], _images: Uint8Array[], _transform: Float64Array) => new BigUint64Array(2),
+  ),
+};
+mock.module('../../src/wasm/isard_collada.js', () => ({
+  default: (input?: unknown) => colladaWasm.init(input),
+  colladaImages: (document: Uint8Array) => colladaWasm.colladaImages(document),
+  decodeCollada: (document: Uint8Array, paths: string[], images: Uint8Array[], transform: Float64Array) =>
+    colladaWasm.decodeCollada(document, paths, images, transform),
+}));
 
 /** The point cloud module of the workers, configurable per test */
 export const pointsWasm = {

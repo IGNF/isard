@@ -12,6 +12,8 @@ description = "Remote services, one question and one answer each: geocoding, rou
 [dependencies]
 # The requests through the `Fetch` port, wherever it runs
 isard-system = { path = "../../systems/system" }
+# The XML readers' shared text of an event (`formats::xml`)
+isard-graphic-engine = { path = "../../technique/graphic-engine" }
 # The WMTS capabilities read as they stream, no tree built
 quick-xml = { version = "0.41", default-features = false }
 # The services' JSON answers read into the shapes below, and the answers written for JavaScript by the binding
