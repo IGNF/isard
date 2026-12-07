@@ -72,6 +72,23 @@
         }
       ]
     },
+    "addModels": {
+      "doc": "A layer of a glTF binary model (`.glb`), at its `url` (against the page) or of the page's bytes `data` (an\n`ArrayBuffer` or a view of one), its instances to come (`setModelInstances`); `altitude_reference` `\"sea\"`: their\naltitudes above the ellipsoid, else above the relief. A model that fails to load or decode leaves the layer\nempty\n\n# Errors\n\nThrows (to JavaScript) without a URL nor bytes",
+      "params": [
+        {
+          "name": "url",
+          "type": "Option<String>"
+        },
+        {
+          "name": "data",
+          "type": "&JsValue"
+        },
+        {
+          "name": "altitude_reference",
+          "type": "Option<String>"
+        }
+      ]
+    },
     "setBackground": {
       "doc": "Color the canvas is cleared to (RGB 0-1), where neither ground nor sky is drawn",
       "params": [
@@ -1339,6 +1356,414 @@
       ],
       "kind": "struct",
       "name": "MgrsPosition"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "A clip of the model's animations played (glTF `animations`): its nodes moved, its skins bending its meshes, its\nmorph targets blended at their weights; every instance at the same point of the clip",
+      "fields": [
+        {
+          "api": {},
+          "doc": "The clip, by its name in the file (default its first)",
+          "name": "clip",
+          "type": "Option<String>"
+        },
+        {
+          "api": {},
+          "doc": "Seconds of the clip a second (default 1; 0 holds it)",
+          "name": "speed",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "At the map's time (`GeoMap.setTime`, `play`: played and stopped with its clock, `speed` seconds of the clip a\nsecond of the map, the clip where the map's time puts it, whenever the layer was made) rather than the frames',\nplayed from the moment it was set (default false)",
+          "name": "clock",
+          "type": "Option<bool>"
+        }
+      ],
+      "kind": "struct",
+      "name": "ModelAnimation"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "A model's glow at night: the part of it from `from` metres above its foot, lit in `color`",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Metres above the model's foot (a street lamp's head)",
+          "name": "from",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "A CSS color",
+          "name": "color",
+          "type": "Color"
+        }
+      ],
+      "kind": "struct",
+      "name": "ModelGlow"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "A feature of a model highlighted",
+      "fields": [
+        {
+          "api": {},
+          "doc": "The feature's number in the model (`hit.index` of a pick)",
+          "name": "feature",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "A CSS color (default amber, `#ffb000`)",
+          "name": "color",
+          "type": "Option<Color>"
+        }
+      ],
+      "kind": "struct",
+      "name": "ModelHighlight"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "Where and how a model stands",
+      "fields": [
+        {
+          "api": {
+            "ts": "LonLat"
+          },
+          "doc": "Where it stands; along its `path` instead when it has one",
+          "name": "lon_lat",
+          "type": "Option<[f64;2]>"
+        },
+        {
+          "api": {},
+          "doc": "Moves along it at the map's time, its heading the path's bearing (plus its own `heading`: a model whose front is\nnot glTF's +Z), turning smoothly at its points",
+          "name": "path",
+          "type": "Option<ModelPath>"
+        },
+        {
+          "api": {},
+          "doc": "Metres above the ground (or above the ellipsoid, `altitudeReference: 'sea'`); 0 by default",
+          "name": "altitude",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Degrees clockwise from the north of the model's front (glTF +Z); 0 by default",
+          "name": "heading",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Degrees, nose up",
+          "name": "pitch",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Degrees, right side down",
+          "name": "roll",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "1 by default: the model's metres",
+          "name": "scale",
+          "type": "Option<f64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "ModelInstance"
+    },
+    {
+      "api": {
+        "class": true,
+        "converters": "./model-numbers.ts",
+        "deps": "map: GeoMap",
+        "engine_add": "addModels",
+        "file": "city/models.api.ts",
+        "map_layer": true,
+        "method": "addModels",
+        "options": "ModelOptions",
+        "time": "setModelTime"
+      },
+      "deps": [
+        {
+          "name": "map",
+          "type": "GeoMap"
+        }
+      ],
+      "doc": "A glTF model drawn at positions, in one instanced draw; `pickFeature` gives the instance's index",
+      "kind": "class",
+      "methods": [
+        {
+          "api": {
+            "convert": "sendInstances",
+            "setting": "instances"
+          },
+          "async": false,
+          "doc": "Replaces the instances: moved, added, removed, the file staying on the GPU",
+          "export": "set_instances",
+          "flags": [],
+          "name": "set_instances",
+          "params": [
+            {
+              "api": {
+                "ts": "readonly ModelInstance[] | Float64Array"
+              },
+              "name": "instances",
+              "type": "Page"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "convert": "sendGlow",
+            "setting": "glow"
+          },
+          "async": false,
+          "doc": "Lights at night the part of the model from `from` metres above its foot (a street lamp's head) in a CSS color;\nundefined: none",
+          "export": "set_glow",
+          "flags": [],
+          "name": "set_glow",
+          "params": [
+            {
+              "api": {
+                "ts": "ModelGlow | undefined"
+              },
+              "name": "glow",
+              "type": "Option<ModelGlow>"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "convert": "sendHighlight",
+            "setting": "highlight"
+          },
+          "async": false,
+          "doc": "Highlights a feature of the model (an IFC model's element, `hit.index` of a pick), amber by default; undefined:\nnone",
+          "export": "set_highlight",
+          "flags": [],
+          "name": "set_highlight",
+          "params": [
+            {
+              "api": {
+                "ts": "ModelHighlight | undefined"
+              },
+              "name": "highlight",
+              "type": "Option<ModelHighlight>"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "convert": "sendDrape",
+            "relink": true,
+            "setting": "drape"
+          },
+          "async": false,
+          "doc": "A raster layer draped on its faces looking up by default (see `Drape`); undefined: none",
+          "export": "set_drape",
+          "flags": [],
+          "name": "set_drape",
+          "params": [
+            {
+              "api": {
+                "ts": "Drape | undefined"
+              },
+              "name": "drape",
+              "type": "Option<Drape>"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "convert": "sendAnimation",
+            "setting": "animation"
+          },
+          "async": false,
+          "doc": "Plays a clip of the model's animations (`ModelAnimation`), from its start; undefined: the model at rest",
+          "export": "set_animation",
+          "flags": [],
+          "name": "set_animation",
+          "params": [
+            {
+              "api": {
+                "ts": "ModelAnimation | undefined"
+              },
+              "name": "animation",
+              "type": "Option<ModelAnimation>"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "convert": "positionOf",
+            "query": "modelInstance",
+            "returns": "ModelPosition | undefined"
+          },
+          "async": false,
+          "doc": "Where instance `index` stands now (on its path at the map's time): its longitude and latitude, its altitude and\nheading; undefined for none (a camera following a vehicle: `map.follow`)",
+          "export": "get_instance_position",
+          "flags": [],
+          "name": "get_instance_position",
+          "params": [
+            {
+              "name": "index",
+              "type": "u32"
+            }
+          ],
+          "returns": null
+        }
+      ],
+      "name": "ModelLayer"
+    },
+    {
+      "api": {
+        "options": true
+      },
+      "doc": "What `map.addModels` takes: the model's file, its instances, how they are drawn",
+      "fields": [
+        {
+          "api": {
+            "option": true
+          },
+          "doc": "URL of a glTF binary (`.glb`): meshes, textures, Draco, meshopt, KTX2, as in 3D Tiles; or its bytes (`data`)",
+          "name": "url",
+          "type": "Option<String>"
+        },
+        {
+          "api": {
+            "option": true,
+            "ts": "ArrayBuffer | ArrayBufferView<ArrayBuffer>"
+          },
+          "doc": "The bytes of a glTF binary, in place of a URL",
+          "name": "data",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {
+            "option": true,
+            "ts": "'ground' | 'sea'"
+          },
+          "doc": "What the altitudes are above: `'ground'` (the relief, the default) or `'sea'` (the ellipsoid)",
+          "name": "altitude_reference",
+          "type": "Option<String>"
+        },
+        {
+          "api": {
+            "required": true,
+            "ts": "readonly ModelInstance[] | Float64Array"
+          },
+          "doc": "Where and how each instance stands (`setInstances`): or their numbers packed, seven each (longitude, latitude,\naltitude, heading, pitch, roll, scale), as the layers placing thousands of trees send them",
+          "name": "instances",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "ts": "ModelGlow | undefined"
+          },
+          "doc": "Its glow at night (`setGlow`)",
+          "name": "glow",
+          "type": "Option<ModelGlow>"
+        },
+        {
+          "api": {
+            "ts": "ModelHighlight | undefined"
+          },
+          "doc": "A feature highlighted (`setHighlight`)",
+          "name": "highlight",
+          "type": "Option<ModelHighlight>"
+        },
+        {
+          "api": {
+            "ts": "Drape | undefined"
+          },
+          "doc": "A raster layer draped on the faces looking up (`setDrape`): an ortho on the roofs of a city's models",
+          "name": "drape",
+          "type": "Option<Drape>"
+        },
+        {
+          "api": {
+            "ts": "ModelAnimation | undefined"
+          },
+          "doc": "A clip of its animations played (`setAnimation`); none: the model at rest",
+          "name": "animation",
+          "type": "Option<ModelAnimation>"
+        }
+      ],
+      "kind": "struct",
+      "name": "ModelOptions"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "A path a model moves along, at the map's time (`GeoMap.setTime`, `play`): its points and the times it passes them,\nin increasing order; before its first time it waits at its first point, after its last it stays at its last",
+      "fields": [
+        {
+          "api": {
+            "ts": "readonly (readonly number[])[]"
+          },
+          "doc": "Longitude, latitude and an altitude (metres, as the instance's `altitude`; 0 without)",
+          "name": "points",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "ts": "readonly (Date | number)[]"
+          },
+          "doc": "The times it passes them",
+          "name": "times",
+          "type": "Page"
+        }
+      ],
+      "kind": "struct",
+      "name": "ModelPath"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "Where an instance of a model stands (`ModelLayer.getInstancePosition`)",
+      "fields": [
+        {
+          "api": {
+            "ts": "LonLat"
+          },
+          "doc": "Longitude and latitude",
+          "name": "lon_lat",
+          "type": "[f64;2]"
+        },
+        {
+          "api": {},
+          "doc": "Metres above the ellipsoid, or above the relief (the layer's `altitudeReference`)",
+          "name": "altitude",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "Degrees clockwise from north",
+          "name": "heading",
+          "type": "f64"
+        }
+      ],
+      "kind": "struct",
+      "name": "ModelPosition"
     },
     {
       "api": {

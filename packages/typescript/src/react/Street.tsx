@@ -2,7 +2,7 @@
  * the eye at street level (`<FirstPerson>`), each while mounted */
 
 import { type ReactNode, useContext, useEffect } from 'react';
-import type { ModelLayer } from '../city/models.ts';
+import type { ModelLayer } from '../city/models.api.ts';
 import type { PanoramaOptions, Panoramas as PanoramasHandle } from '../imagery/panoramas.ts';
 import type { PhotoOptions } from '../imagery/photos.ts';
 import type { FirstPersonView, LonLat } from '../types.ts';

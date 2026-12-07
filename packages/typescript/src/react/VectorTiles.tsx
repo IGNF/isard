@@ -26,7 +26,7 @@ import type {
   VectorTilesOptions,
 } from '../cartography/vectortiles.ts';
 import type { ExtrusionLayer } from '../city/extrusions.ts';
-import type { ModelLayer } from '../city/models.ts';
+import type { ModelLayer } from '../city/models.api.ts';
 import type { LabelCandidate } from '../decoding/basemap/protocol.ts';
 import type { Layer as LayerHandle } from '../layers/layers.ts';
 import { MapContext, useStableOptions, VectorTilesContext } from './context.ts';

@@ -52,8 +52,8 @@ copy of the relief kept on the CPU (32 × 32 altitudes per tile): on steep slope
 above the ground drawn; a finer relief (its `maxZoom`) makes it closer.
 
 Textured surfaces are drawn unlit, as the 3D Tiles are, their texture times their material's base color factor;
-surfaces without texture take that base color, lit from above so that their shape reads. `setGlow(from, color)` lights
-at night the part of the model from `from` metres above its foot (a street lamp's head); `setGlow(0)` turns it off.
+surfaces without texture take that base color, lit from above so that their shape reads. `setGlow({ from, color })` lights
+at night the part of the model from `from` metres above its foot (a street lamp's head); `setGlow(undefined)` turns it off.
 
 Like the 3D Tiles, models are decoded in the decoding workers (see [3D Tiles](./tiles3d#decoding-and-heights)): the
 layer shows once its file is there. A file that cannot be loaded is reported in the console and the layer stays empty.
@@ -88,7 +88,7 @@ const trucks = map.addModels({
 
 map.play({ range: [0, 60_000] });
 map.follow(trucks, 0, { zoom: 18, pitch: 60 }); // the camera behind it as it drives; `map.follow()` stops
-trucks.position(0); // where it stands now: its lonLat, altitude and heading
+trucks.getInstancePosition(0); // where it stands now: its lonLat, altitude and heading
 ```
 
 ```python [Python]
@@ -244,7 +244,7 @@ for (const storey of model.storeys) {
 map.on("click", async ({ point }) => {
   const hit = map.pickFeature(point, { layers: storeys }); // hit.index: the element under the point
   if (!hit) return;
-  hit.layer.setHighlight(hit.index); // tinted amber, `setHighlight()` clears it
+  hit.layer.setHighlight({ feature: hit.index }); // tinted amber, `setHighlight(undefined)` clears it
   const element = model.elements[hit.index]; // { id, type: 'IfcWall', name, storey }
   const properties = await model.properties(hit.index); // its attributes, property and quantity sets
 });
@@ -270,7 +270,7 @@ puts its north where it belongs; several files of one project placed this way fi
 file is kept open in the worker for the storeys and the properties until `model.close()`.
 
 A model with features, as an IFC model's storeys are (`_BATCHID` or `EXT_mesh_features`), is picked by feature: the
-hit's `index` is the feature under the point, not the instance; `setHighlight(index, color)` tints it.
+hit's `index` is the feature under the point, not the instance; `setHighlight({ feature: index, color })` tints it.
 
 <LiveExample slug="ifc" height="520px" />
 

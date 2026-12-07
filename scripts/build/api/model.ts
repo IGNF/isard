@@ -55,6 +55,11 @@ export const tsType = (api: Api, rust: string): string => {
     return variantNames(declared)
       .map((name) => `'${name}'`)
       .join(' | ');
+  // An object the API declares (`interface`, `keywords`): its interface, by its name
+  if (
+    api.items.some((item) => item.kind === 'struct' && item.name === rust && (item.api.interface || item.api.keywords))
+  )
+    return rust;
   throw new Error(`api: no TypeScript for the Rust type ${rust}`);
 };
 

@@ -5,10 +5,11 @@
  */
 
 import { type FeatureData, featuresOf, type Geometry, type Position, type Properties } from '../data/features.ts';
+import type { ModelInstance } from '../types.api.ts';
 import type { Placement } from '../types.ts';
 import { isRecord } from '../util/guards.ts';
 import { coniferModel, type TreeColors, treeModel } from './meshes/trees.ts';
-import type { ModelInstance, ModelLayer, ModelOptions } from './models.ts';
+import type { ModelLayer, ModelOptions } from './models.api.ts';
 import { turned } from './placed.ts';
 import { TREE_METRES } from './woods.ts';
 

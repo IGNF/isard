@@ -105,6 +105,9 @@ impl Drop for ModelLayer {
     /// Stops the download and frees the decoded images still waiting
     fn drop(&mut self) {
         self.abort();
+        if self.blob {
+            let _ = web_sys::Url::revoke_object_url(&self.url);
+        }
 
         if let Some(arrival) = self.inbox.borrow_mut().take() {
             discard(arrival);

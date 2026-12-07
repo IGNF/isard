@@ -171,7 +171,7 @@ import {
 import type { Layer } from './layers/layers.ts';
 import type { GeoMap } from './map.ts';
 import { rgb, type Settings } from './settings.ts';
-import type { AnimationOptions, Camera, FlyToOptions } from './types.api.ts';
+import type { Camera, FlyToOptions } from './types.api.ts';
 import type { MapModel } from './wasm/isard_map.js';
 import type { Engine } from './wasm/isard_webgpu.js';
 

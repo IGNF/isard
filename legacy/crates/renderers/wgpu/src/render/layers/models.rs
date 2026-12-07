@@ -2,8 +2,9 @@
 //! (`isard_engine::models`: the domain's instances beside the model on the GPU), drawn from its list by `render::draw`
 //! through the renderer's `encode`. The file is fetched and decoded like a 3D Tiles tile: in a browser in the decoding
 //! workers' 3D Tiles module (meshopt, quantization, Draco and KTX2) when there is a pool, else here, its images decoded
-//! by the browser; natively here, through the application's network and image decoder (`host::native`: no Draco nor
-//! KTX2). Its images are made textures of the GPU's memory, mipmapped.
+//! by the browser; natively here, through the application's network and image decoder (`host::native`, Draco and KTX2
+//! included). Its images are made textures of the GPU's memory, mipmapped. The page's bytes of a model are read
+//! through a `blob:` URL the layer lets go with it, until models load through `isard-system`'s ports.
 
 use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
@@ -45,7 +46,10 @@ type Images = Vec<Option<web_sys::ImageBitmap>>;
 /// The scene's model layer (which it derefs to), its file loading
 pub struct ModelLayer {
     scene: SceneModels,
+    /// Its file's URL: the page's, resolved against the page, or a `blob:` one for its bytes (`blob`)
     url: String,
+    #[cfg(target_arch = "wasm32")]
+    blob: bool,
     loading: Loading,
     inbox: Rc<RefCell<Option<Arrival>>>,
 }
@@ -75,11 +79,15 @@ impl std::ops::DerefMut for ModelLayer {
 }
 
 impl ModelLayer {
-    /// Starts loading `url`; `redraw` is called when the model arrives
-    fn new(engine: &Engine, url: String, (instances, ground): (Vec<Instance>, bool)) -> Self {
+    /// Starts loading `url`, its instances to come; `redraw` is called when the model arrives
+    fn new(engine: &Engine, (url, blob): (String, bool), ground: bool) -> Self {
+        #[cfg(not(target_arch = "wasm32"))]
+        let _ = blob;
         let mut layer = Self {
-            scene: SceneModels::new(&engine.shared.memory, Models::new(instances, ground)),
+            scene: SceneModels::new(&engine.shared.memory, Models::new(Vec::new(), ground)),
             url,
+            #[cfg(target_arch = "wasm32")]
+            blob,
             loading: Loading::Done,
             inbox: Rc::default(),
         };
@@ -192,15 +200,25 @@ impl Layer for ModelLayer {
 
 #[wasm_bindgen]
 impl Engine {
-    /// A glTF / GLB model (its URL, a `blob:` one for data of the page) drawn at each instance of `instances`
-    /// (`isard_layers::city::models::INSTANCE_NUMBERS` numbers each: longitude, latitude, altitude, heading, pitch, roll in degrees,
-    /// scale); `ground`: altitudes above the relief, else above the ellipsoid. A model that fails to load or decode
-    /// leaves the layer empty
+    /// A layer of a glTF binary model (`.glb`), at its `url` (against the page) or of the page's bytes `data` (an
+    /// `ArrayBuffer` or a view of one), its instances to come (`setModelInstances`); `altitude_reference` `"sea"`: their
+    /// altitudes above the ellipsoid, else above the relief. A model that fails to load or decode leaves the layer
+    /// empty
+    ///
+    /// # Errors
+    ///
+    /// Throws (to JavaScript) without a URL nor bytes
     #[wasm_bindgen(js_name = addModels)]
-    pub fn add_models(&mut self, url: String, instances: &[f64], ground: bool) -> u32 {
-        let layer = ModelLayer::new(self, url, (Instance::parse(instances), ground));
+    pub fn add_models(
+        &mut self,
+        url: Option<String>,
+        #[wasm_bindgen(unchecked_param_type = "ArrayBuffer | ArrayBufferView | undefined")] data: &JsValue,
+        altitude_reference: Option<String>,
+    ) -> Result<u32, JsError> {
+        let source = model_source(url, data).ok_or_else(|| JsError::new("isard: a model needs a url or data"))?;
+        let layer = ModelLayer::new(self, source, altitude_reference.is_none_or(|r| r != "sea"));
 
-        self.add_layer(Box::new(layer))
+        Ok(self.add_layer(Box::new(layer)))
     }
 
     /// Lights at night the part of a model layer's model from `from` metres up (a street lamp's head) in `r, g, b`;
@@ -226,21 +244,24 @@ impl Engine {
         }
     }
 
-    /// Replaces the instances of a model layer (as for `addModels`) and the reference of their altitudes
+    /// Replaces the instances of a model layer: `isard_layers::city::models::INSTANCE_NUMBERS` numbers each
+    /// (longitude, latitude, altitude, heading, pitch, roll in degrees, scale), none on a path (`setModelPaths`)
     #[wasm_bindgen(js_name = setModelInstances)]
-    pub fn set_model_instances(&mut self, id: u32, instances: &[f64], ground: bool) {
+    pub fn set_model_instances(&mut self, id: u32, instances: &[f64]) {
         if let Some(layer) = self.layer_mut::<ModelLayer>(id) {
-            layer.models.set_instances(Instance::parse(instances), ground);
+            layer.models.set_instances(Instance::parse(instances));
             (self.redraw)();
         }
     }
 
     /// Instances of a model layer moving along paths: `indices` the instance of each path, `times` (ms) and `points`
-    /// (longitude, latitude, altitude) of every path in turn, `lengths` the points of each; placed at `setModelTime`
+    /// (longitude, latitude, altitude) of every path in turn, `lengths` the points of each; placed at the map's time
+    /// last given (`setModelTime`)
     #[wasm_bindgen(js_name = setModelPaths)]
     pub fn set_model_paths(&mut self, id: u32, indices: &[u32], times: &[f64], points: &[f64], lengths: &[u32]) {
         if let Some(layer) = self.layer_mut::<ModelLayer>(id) {
             layer.models.set_paths(indices, Path::parse(times, points, lengths));
+            (self.redraw)();
         }
     }
 
@@ -275,4 +296,36 @@ impl Engine {
             (self.redraw)();
         }
     }
+}
+
+/// A model's file: its URL resolved against the page (the decoding workers fetch it, and a relative URL would be
+/// theirs), or a `blob:` URL of the page's bytes; whether it is one. None without either
+#[cfg(target_arch = "wasm32")]
+fn model_source(url: Option<String>, data: &JsValue) -> Option<(String, bool)> {
+    if !data.is_undefined() {
+        let options = web_sys::BlobPropertyBag::new();
+
+        options.set_type("model/gltf-binary");
+
+        let blob =
+            web_sys::Blob::new_with_buffer_source_sequence_and_options(&js_sys::Array::of1(data), &options).ok()?;
+
+        return web_sys::Url::create_object_url_with_blob(&blob)
+            .ok()
+            .map(|url| (url, true));
+    }
+
+    let url = url?;
+    let base = web_sys::window()
+        .and_then(|w| w.document())
+        .and_then(|d| d.base_uri().ok().flatten());
+    let resolved = base.and_then(|base| web_sys::Url::new_with_base(&url, &base).ok().map(|u| u.href()));
+
+    Some((resolved.unwrap_or(url), false))
+}
+
+/// A model's file natively: its URL or path (the page's bytes are the browser's only)
+#[cfg(not(target_arch = "wasm32"))]
+fn model_source(url: Option<String>, _data: &JsValue) -> Option<(String, bool)> {
+    url.map(|url| (url, false))
 }

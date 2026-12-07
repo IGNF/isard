@@ -211,7 +211,7 @@ describe('layers following the time', () => {
     expect(points).toEqual(Float64Array.of(2, 48, 0, 2.01, 48, 4));
     expect(lengths).toEqual(Uint32Array.of(2));
     // The instance on a path stands at its first point until placed
-    expect(engine.last('addModels')?.[1]).toEqual(Float64Array.of(2, 48, 0, 0, 0, 0, 1, 2, 48, 0, 90, 0, 0, 1));
+    expect(engine.last('setModelInstances')?.[1]).toEqual(Float64Array.of(2, 48, 0, 0, 0, 0, 1, 2, 48, 0, 90, 0, 0, 1));
     expect(engine.last('setModelTime')).toEqual([trucks.id, 5]);
     map.setTime(7);
     expect(engine.last('setModelTime')).toEqual([trucks.id, 7]);

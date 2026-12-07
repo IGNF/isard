@@ -92,6 +92,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - A model layer's animation is stepped by the engine (`isard_layers::city::models::ModelLayer::advance`, from the
   frame's time, or the map's for `clock: true`) rather than by a loop of the page's animation frames; the layer asks
   for another frame while its clip plays.
+- `ModelLayer` and `map.addModels` are declared in Rust (`isard_layers::city::models::api`) and generated
+  (`city/models.api.ts`; the numbers the engine takes in `city/model-numbers.ts`); `city/models.ts` is gone. The
+  setters take one value each and have their getters: `setGlow({ from, color })`, `setHighlight({ feature, color })`
+  (was `setGlow(from, color)`, `setHighlight(feature, color)`), `getInstances`, `getGlow`, `getHighlight`, `getDrape`,
+  `getAnimation`; `position(index)` is `getInstancePosition(index)`; `setInstances` no longer takes the altitudes'
+  reference (the layer's, given at its creation) and takes packed numbers too (seven an instance); `glow` and
+  `highlight` are options of `addModels`. The page's bytes of a model become a `blob:` URL in the engine.
 
 - A decoded mesh's uploads are the graphic engine's (`isard_graphic_engine::renderer::meshes` and `images`), one
   implementation for the models and the 3D Tiles, natively and on the web: `UploadedMesh` (a model's primitives in

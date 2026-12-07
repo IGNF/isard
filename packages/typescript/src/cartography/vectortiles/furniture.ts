@@ -3,7 +3,7 @@
  * facing its street, and benches along the pedestrian streets and the parks' paths */
 
 import { FURNITURE_MODELS } from '../../city/meshes/furniture.ts';
-import type { ModelLayer } from '../../city/models.ts';
+import type { ModelLayer } from '../../city/models.api.ts';
 import { FURNITURE } from '../../city/placed.ts';
 import type { Placement } from '../../types.ts';
 import type { VectorTilesContext } from './context.ts';

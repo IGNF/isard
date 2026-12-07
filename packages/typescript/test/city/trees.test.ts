@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import type { ModelLayer, ModelOptions } from '../../src/city/models.ts';
+import type { ModelLayer, ModelOptions } from '../../src/city/models.api.ts';
 import { addTrees, treeKind } from '../../src/city/trees.ts';
 import type { Feature } from '../../src/data/features.ts';
+import type { ModelInstance } from '../../src/types.api.ts';
 
 describe('trees at points', () => {
   test("a tree's kind from its leaf type, else its genus", () => {
@@ -25,6 +26,9 @@ describe('trees at points', () => {
       properties,
       geometry: { type: 'Point', coordinates: [lon, 48] },
     });
+    // The trees are given as instances, not packed numbers
+    const standing = (options: ModelOptions | undefined): readonly ModelInstance[] =>
+      Array.isArray(options?.instances) ? options.instances : [];
     const layer = addTrees(addModels, {
       data: [point(2, { genre: 'Platanus', hauteurenm: 20.4 }), point(3, { genre: 'Pinus' }), point(4, {})],
     });
@@ -32,10 +36,10 @@ describe('trees at points', () => {
     expect(made).toHaveLength(2);
     expect(layer.companions).toHaveLength(1);
     // A plane tree twice the model's height, another broadleaved of the default height; a pine of 10 m
-    expect(made[0]?.instances.map((i) => [i.lonLat?.[0], i.scale])).toEqual([
+    expect(standing(made[0]).map((i) => [i.lonLat?.[0], i.scale])).toEqual([
       [2, 2],
       [4, 10 / 10.2],
     ]);
-    expect(made[1]?.instances.map((i) => [i.lonLat?.[0], i.scale])).toEqual([[3, 10 / 11]]);
+    expect(standing(made[1]).map((i) => [i.lonLat?.[0], i.scale])).toEqual([[3, 10 / 11]]);
   });
 });

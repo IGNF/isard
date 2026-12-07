@@ -1134,7 +1134,15 @@ fn models() {
 
         std::fs::write(path, model_glb()).expect("the model written");
     }
-    engine.add_models(MODEL_URL.to_owned(), &model_instances(), false);
+    let id = engine
+        .add_models(
+            Some(MODEL_URL.to_owned()),
+            &wasm_bindgen::JsValue::UNDEFINED,
+            Some("sea".to_owned()),
+        )
+        .unwrap();
+
+    engine.set_model_instances(id, &model_instances());
     set_camera(&mut engine, CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
     draw_loaded(&mut engine);
 

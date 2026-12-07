@@ -2,7 +2,8 @@
 
 import { type ReactNode, useEffect, useRef } from 'react';
 import type { IfcModel, IfcOptions, IfcStorey } from '../city/ifc.ts';
-import type { ModelInstance, ModelLayer } from '../city/models.ts';
+import type { ModelLayer } from '../city/models.api.ts';
+import type { ModelInstance } from '../types.api.ts';
 import { Layer } from './Layer.tsx';
 import { useLoaded, useLoadedEvent } from './sources.ts';
 

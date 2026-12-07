@@ -125,7 +125,7 @@ map.on('click', async ({ point }) => {
   highlighted.layer?.setHighlight(undefined);
   highlighted.layer = layer;
   if (hit && layer && s) {
-    layer.setHighlight(hit.index);
+    layer.setHighlight({ feature: hit.index });
     describe(s, hit.index).catch(console.error);
   }
 });

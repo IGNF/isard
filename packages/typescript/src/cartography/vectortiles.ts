@@ -13,7 +13,7 @@
  */
 
 import type { ExtrusionLayer } from '../city/extrusions.ts';
-import type { ModelLayer } from '../city/models.ts';
+import type { ModelLayer } from '../city/models.api.ts';
 import type { BasemapWork, Sprite } from '../decoding/basemap/protocol.ts';
 import type { Layer } from '../layers/layers.ts';
 import { type BasemapWorkers, rendererKey, tilePriority } from '../map/workerpool.ts';

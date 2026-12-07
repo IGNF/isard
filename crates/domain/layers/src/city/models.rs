@@ -4,6 +4,8 @@
 //! layer's origin, their model matrices: `instance_data`), and those a view can show (`visible`). Its mesh and the GPU
 //! buffers it is drawn from are the graphic engine's (`isard_graphic_engine::renderer::models`), held beside it.
 
+#[cfg(isard_api)]
+pub mod api;
 pub mod paths;
 
 use glam::{DMat4, DVec2, DVec3};
@@ -317,15 +319,15 @@ impl ModelLayer {
         self.version
     }
 
-    /// The instances placed anew (above the relief if `ground`), none on a path
-    pub fn set_instances(&mut self, instances: Vec<Instance>, ground: bool) {
+    /// The instances placed anew, none on a path
+    pub fn set_instances(&mut self, instances: Vec<Instance>) {
         self.instances = instances;
-        self.ground = ground;
         self.moving.clear();
         self.version += 1;
     }
 
-    /// The instances moving along paths: `indices` the instance of each path, its heading its own (`Instance::heading`)
+    /// The instances moving along paths, placed at the map's time last given: `indices` the instance of each path, its
+    /// heading its own (`Instance::heading`)
     pub fn set_paths(&mut self, indices: &[u32], paths: Vec<Path>) {
         self.moving = indices
             .iter()
@@ -336,6 +338,7 @@ impl ModelLayer {
                 heading: self.instances.get(i as usize).map_or(0.0, |instance| instance.heading),
             })
             .collect();
+        self.place_at(self.time);
     }
 
     /// The clip played, from its start; none: the model at rest
@@ -383,7 +386,8 @@ impl ModelLayer {
     /// The instances on paths placed where they stand at the map's time `time` (ms), a clip following the clock
     /// moved there; whether something moved
     pub fn place_at(&mut self, time: f64) -> bool {
-        let clocked = self.animation.as_ref().is_some_and(|a| a.clock) && time != self.time;
+        // The same time given again (each frame of a paused clock) moves nothing
+        let clocked = self.animation.as_ref().is_some_and(|a| a.clock) && time.to_bits() != self.time.to_bits();
         let mut moved = clocked;
 
         self.time = time;

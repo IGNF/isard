@@ -332,39 +332,26 @@ describe('models', () => {
     expect(created(engine)).toEqual(['addLines', 'addModels']);
     expect([below.id, models.id].every((id) => id >= 0)).toBe(true);
 
-    const [url, numbers, ground] = engine.last('addModels') ?? [];
-
-    expect(url).toBe('turbine.glb');
-    expect([...(numbers as Float64Array)]).toEqual([3, 44, 0, 0, 0, 0, 1, 3.1, 44.1, 20, 0, 0, 0, 2]);
-    expect(ground).toBe(false);
-    // Changed: sent at once, the altitude reference kept
+    expect(engine.last('addModels')).toEqual(['turbine.glb', undefined, 'sea']);
+    expect(engine.last('setModelInstances')).toEqual([
+      models.id,
+      Float64Array.of(3, 44, 0, 0, 0, 0, 1, 3.1, 44.1, 20, 0, 0, 0, 2),
+    ]);
+    // Changed: sent at once
     models.setInstances([{ lonLat: [1, 2], pitch: 5, roll: 6 }]);
-    expect(engine.last('setModelInstances')?.slice(1)).toEqual([Float64Array.of(1, 2, 0, 0, 5, 6, 1), false]);
+    expect(engine.last('setModelInstances')).toEqual([models.id, Float64Array.of(1, 2, 0, 0, 5, 6, 1)]);
     expect(reported).toEqual([]);
   });
 
-  test("a model's bytes go by a blob URL, revoked once removed; a model needs a url or data", async () => {
-    const revoked: string[] = [];
-    const revoke = URL.revokeObjectURL;
+  test("a model's bytes go to the engine as they are, again to a new engine", async () => {
+    const map = await create();
+    const data = new Uint8Array([1, 2, 3]);
 
-    URL.revokeObjectURL = (url: string) => revoked.push(url);
-    try {
-      const map = await create();
-      const models = map.addModels({ data: new Uint8Array([1, 2, 3]), instances: [] });
-      const [url] = engineOf(map).last('addModels') ?? [];
-
-      expect(String(url)).toStartWith('blob:');
-      // Kept for a device loss
-      await loseDevice(map);
-      await restoreDevice();
-      expect(engineOf(map).last('addModels')?.[0]).toBe(url);
-      expect(revoked).toEqual([]);
-      models.remove();
-      expect(revoked).toEqual([String(url)]);
-      expect(() => map.addModels({ instances: [] })).toThrow('a model needs a url or data');
-    } finally {
-      URL.revokeObjectURL = revoke;
-    }
+    map.addModels({ data, instances: [] });
+    expect(engineOf(map).last('addModels')).toEqual([undefined, data, undefined]);
+    await loseDevice(map);
+    await restoreDevice();
+    expect(engineOf(map).last('addModels')?.[1]).toBe(data);
   });
 
   test('a model and a device loss: created again in the new engine', async () => {
