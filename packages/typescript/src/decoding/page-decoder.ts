@@ -56,7 +56,7 @@ export class PageDecoder {
     }));
   }
 
-  /** Fetches and decodes a model layer's file at `url` (`TileLoader.loadModel`'s arguments) */
+  /** @internal Fetches and decodes a model layer's file at `url` (`TileLoader.loadModel`'s arguments) */
   loadModel(
     id: number,
     url: string,

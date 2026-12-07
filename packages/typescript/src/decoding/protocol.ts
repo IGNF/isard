@@ -10,7 +10,7 @@ export type ModelFormat = 'glb' | 'collada';
 /** A model layer's file decoded: a glTF binary as a 3D Tiles content, a COLLADA document as a mesh in words */
 export type DecodedModel = DecodedTile | BigUint64Array<ArrayBuffer>;
 
-/** The load of a model layer's file (`ModelTaskHost.start`): at rest, y-up, urgent, its vertices in f32 and its images
+/** @internal The load of a model layer's file (`ModelTaskHost.start`): at rest, y-up, urgent, its vertices in f32 and its images
  * not compressed */
 export const modelLoad = (
   id: number,

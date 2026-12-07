@@ -81,7 +81,7 @@ export class TileLoader implements TileLoaderLike {
     });
   }
 
-  /** A model layer's file (`ModelTaskHost.start`), fetched and decoded on the least busy worker (`modelLoad`);
+  /** @internal A model layer's file (`ModelTaskHost.start`), fetched and decoded on the least busy worker (`modelLoad`);
    * `images`: a COLLADA document's textures the page gives, the URL of each by its path */
   loadModel(
     id: number,
