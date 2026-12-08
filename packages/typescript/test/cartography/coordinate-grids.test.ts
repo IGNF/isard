@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { addCrsGrid, type CrsGridHost } from '../../src/cartography/coordinate-grids.ts';
 import type { Feature } from '../../src/data/features.ts';
-import { getCrs } from '../../src/geodesy/crs.ts';
+import { getCrs } from '../../src/geodesy/geodesy.api.ts';
 import { typedCoordinates } from '../../src/ui/search.ts';
 
 /** A map over Paris, its view `bounds`, its layers holding their data now (in the order they were added), and how

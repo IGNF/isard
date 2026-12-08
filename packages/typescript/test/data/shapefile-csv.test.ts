@@ -4,7 +4,8 @@ import { parseCsv, parseWktGeometry } from '../../src/data/csv.ts';
 import type { Position } from '../../src/data/features.ts';
 import { loadShapefile, parseShapefile } from '../../src/data/shapefile.ts';
 import { unzip } from '../../src/data/zip.ts';
-import { crsOfWkt, getCrs } from '../../src/geodesy/crs.ts';
+import { getCrs } from '../../src/geodesy/geodesy.api.ts';
+import { crsOfWkt } from '../../src/geodesy/wkt.ts';
 
 const fixture = (name: string) => Bun.file(join(import.meta.dir, 'fixtures/shapefile', name));
 

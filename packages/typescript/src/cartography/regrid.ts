@@ -8,7 +8,7 @@
  */
 
 import type { TileFeature, TileLayer } from '../data/mvt.ts';
-import { forwardMany, inverseMany } from '../geodesy/crs.ts';
+import { forwardMany, inverseMany } from '../geodesy/geodesy.api.ts';
 import { latitude, longitude, mercatorX, mercatorY, tileUrl } from '../util/geo.ts';
 import { clipLine, clipRing } from './clip.ts';
 import { box, type Resolved, resolveGrid, type TileGrid } from './grid.ts';

@@ -468,8 +468,8 @@ describe('options', () => {
     class RecordingWorker {
       onmessage: ((event: { data: unknown }) => void) | undefined;
       postMessage(message: { type: string; id: number }) {
-        // The page's geodesy module, sent once a CRS compiled it: no answer
-        if (message.type === 'geodesy') return;
+        // The page's geodesy module and the CRSs registered by earlier tests, sent before the next work: no answer
+        if (message.type === 'geodesy' || message.type === 'crs') return;
         sent.push(message);
 
         const answer =

@@ -7,7 +7,7 @@
  */
 
 import type { FeatureCollection, Properties } from '../data/features.ts';
-import { isBuiltInCrs } from '../geodesy/crs.ts';
+import { isComputedCrs } from '../geodesy/geodesy.api.ts';
 import type { RasterOptions } from '../types.ts';
 import { fetchOk } from '../util/fetch.ts';
 import { gridZooms, resolveGrid, type TileGrid } from './grid.ts';
@@ -264,7 +264,7 @@ export const ogcSource = async (
     throw new Error(`isard: ${String(url)}: a map tileset in another grid than Web Mercator is ogcMapTiles'`);
   }
   if (grid) {
-    if (typeof grid.crs !== 'string' || !isBuiltInCrs(grid.crs)) {
+    if (typeof grid.crs !== 'string' || !isComputedCrs(grid.crs)) {
       throw new Error(`isard: ${String(url)}: vector tiles in another grid need a CRS built into isard`);
     }
 

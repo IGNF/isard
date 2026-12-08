@@ -23,9 +23,14 @@ One implementation, three users: a change reaches all of them, with the same num
 
 - **The engine** (the map, in the page's WebAssembly and natively): its flat views in Lambert-93, the CC zones, UTM and the polar grids, the
   relief, 3D Tiles and point clouds raised by the geoid.
-- **The SDK** (`packages/typescript`): its built-in CRSs (`getCrs`, `reproject`, `gridNorth`, the rasters and vector
-  tiles in another grid, the data files read) are a thin facade over the crate's WebAssembly module
-  (`geodesy/crs.ts` over `geodesy/module.ts`); only the CRSs plugged by an application (proj4) are computed elsewhere.
+- **The SDK** (`packages/typescript`): its CRSs (`getCrs`, `registerCrs`, `reproject`, `gridNorth`, the rasters and
+  vector tiles in another grid, the data files read) are a thin facade over the crate's WebAssembly module, generated
+  from `bindings/geodesy` (`geodesy/geodesy.api.ts` over `geodesy/module.ts`): the class `Crs`, the names' registry
+  (`isard_geodesy::crs::Registry`, held by the module), a proj4 definition read by `isard_geodesy::proj4` in the texts
+  module (`bindings/geodesy-texts`, compiled at its first use) into its parameters (`CrsParameters`), which the
+  geodesy module and the basemap workers take: neither reads text. Only an object an application plugs in (proj4js's `proj4('EPSG:27572')`) is
+  computed elsewhere: it stays on the page, a point at a time, its grid north from its own conversions
+  (`isard_geodesy::crs::grid_north_of`).
 - **The command line** (`isard`): data prepared before the map ([data prepared before the map](../guide/prepare)).
 
 ## The acceptance test
@@ -47,12 +52,15 @@ The same files are read by `cargo test` (the crate's acceptance tests, `crates/d
 flat views, `crates/domain/map/tests/proj.rs`) and by `bun test` (the SDK's CRSs and `gridNorth`): the checks of every pull
 request fail when a number moves past its tolerance.
 
-Two more files were made once with PROJ, when MGRS and the `.prj` reading moved from the SDK to the crate, and are read
-the same way (`crates/domain/geodesy/tests/mgrs.rs`, `crates/domain/geodesy/tests/wkt.rs`, the SDK's `test/geodesy/contracts.test.ts`):
+Three more files were made with PROJ, when MGRS, the `.prj` reading and the proj4 reading moved to the crate, and are
+read the same way (`crates/domain/geodesy/tests/{mgrs,wkt,proj4}.rs`, the SDK's `test/geodesy/contracts.test.ts`):
 
 - `tests/fixtures/wkt.json`: each CRS's WKT as `projinfo` writes it (GDAL's WKT1, ESRI's, WKT2, with and without its
   codes), what isard reads of it, and a point PROJ places with its projection: a projection isard makes from the WKT's
   parameters must place it within **1 mm**.
+- `tests/fixtures/proj4.json` (`bun scripts/test/proj4-fixture.ts`): proj4 definitions (the built-in CRSs', others
+  as `projinfo` writes them, some as applications write them), whether isard reads each, the built-in code one read
+  is, and its points as `proj` places them: within **1 mm**, **1e-6°** of convergence and **1e-7** of scale.
 - `tests/fixtures/mgrs.json`: positions' UTM easting and northing from `proj` (isard within 1 mm) and their MGRS texts.
 
 ## Changing a projection

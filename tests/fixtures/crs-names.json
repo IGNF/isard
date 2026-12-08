@@ -1,0 +1,201 @@
+{
+  "generator": "recorded on the SDK's hand-written geodesy/crs.ts before its API was generated from bindings/geodesy (a characterization: the forms of CRS names, a registered name over a built-in one, an unknown name's message); `registered` are applied in order, each an application's object registered under `register`, then looked up by `name`",
+  "names": [
+    {
+      "name": "EPSG:2154",
+      "code": 2154,
+      "known": true,
+      "builtIn": true,
+      "geographic": false,
+      "areaOfUse": [-9.86, 41.15, 10.38, 51.56]
+    },
+    {
+      "name": " epsg:3949 ",
+      "code": 3949,
+      "known": true,
+      "builtIn": true,
+      "geographic": false,
+      "areaOfUse": null
+    },
+    {
+      "name": "urn:ogc:def:crs:EPSG::2154",
+      "code": 2154,
+      "known": true,
+      "builtIn": true,
+      "geographic": false,
+      "areaOfUse": [-9.86, 41.15, 10.38, 51.56]
+    },
+    {
+      "name": "urn:ogc:def:crs:EPSG:6.3:32631",
+      "code": 32631,
+      "known": true,
+      "builtIn": true,
+      "geographic": false,
+      "areaOfUse": null
+    },
+    {
+      "name": "http://www.opengis.net/def/crs/EPSG/0/5490",
+      "code": 5490,
+      "known": true,
+      "builtIn": true,
+      "geographic": false,
+      "areaOfUse": null
+    },
+    {
+      "name": "CRS:84",
+      "code": 4326,
+      "known": true,
+      "builtIn": true,
+      "geographic": true,
+      "areaOfUse": null
+    },
+    {
+      "name": "urn:ogc:def:crs:OGC:1.3:CRS84",
+      "code": 4326,
+      "known": true,
+      "builtIn": true,
+      "geographic": true,
+      "areaOfUse": null
+    },
+    {
+      "name": "IGNF:LAMB93",
+      "code": 2154,
+      "known": true,
+      "builtIn": true,
+      "geographic": false,
+      "areaOfUse": [-9.86, 41.15, 10.38, 51.56]
+    },
+    {
+      "name": "EPSG:900913",
+      "code": 3857,
+      "known": true,
+      "builtIn": true,
+      "geographic": false,
+      "areaOfUse": null
+    },
+    {
+      "name": "EPSG:3857",
+      "code": 3857,
+      "known": true,
+      "builtIn": true,
+      "geographic": false,
+      "areaOfUse": null
+    },
+    {
+      "name": "EPSG:4326",
+      "code": 4326,
+      "known": true,
+      "builtIn": true,
+      "geographic": true,
+      "areaOfUse": null
+    },
+    {
+      "name": "EPSG:4258",
+      "code": 4258,
+      "known": true,
+      "builtIn": true,
+      "geographic": true,
+      "areaOfUse": null
+    },
+    {
+      "name": "EPSG:4171",
+      "code": 4171,
+      "known": true,
+      "builtIn": true,
+      "geographic": true,
+      "areaOfUse": null
+    },
+    {
+      "name": "EPSG:32761",
+      "code": 32761,
+      "known": true,
+      "builtIn": true,
+      "geographic": false,
+      "areaOfUse": null
+    },
+    {
+      "name": "EPSG:3031",
+      "code": 3031,
+      "known": true,
+      "builtIn": true,
+      "geographic": false,
+      "areaOfUse": null
+    },
+    {
+      "name": "EPSG:27572",
+      "code": 27572,
+      "known": false,
+      "builtIn": false,
+      "geographic": false,
+      "areaOfUse": null
+    },
+    {
+      "name": "EPSG2154",
+      "code": null,
+      "known": false,
+      "builtIn": false,
+      "geographic": false,
+      "areaOfUse": null
+    },
+    {
+      "name": "my:crs",
+      "code": null,
+      "known": false,
+      "builtIn": false,
+      "geographic": false,
+      "areaOfUse": null
+    }
+  ],
+  "unknown": [
+    {
+      "name": "EPSG:27572",
+      "message": "isard: unknown CRS EPSG:27572: registerCrs('EPSG:27572', proj4('EPSG:27572')) names it"
+    },
+    {
+      "name": "my:crs",
+      "message": "isard: unknown CRS my:crs: registerCrs('my:crs', proj4('my:crs')) names it"
+    }
+  ],
+  "registered": [
+    {
+      "register": "EPSG:27572",
+      "name": "urn:ogc:def:crs:EPSG::27572",
+      "code": 27572,
+      "known": true,
+      "builtIn": false,
+      "geographic": false,
+      "areaOfUse": null,
+      "found": true
+    },
+    {
+      "register": "urn:ogc:def:crs:EPSG::2154",
+      "name": "EPSG:2154",
+      "code": 2154,
+      "known": true,
+      "builtIn": false,
+      "geographic": false,
+      "areaOfUse": null,
+      "found": true
+    },
+    {
+      "register": "EPSG:4258",
+      "name": "EPSG:4258",
+      "code": 4258,
+      "known": true,
+      "builtIn": false,
+      "geographic": false,
+      "areaOfUse": null,
+      "found": true
+    },
+    {
+      "register": "my:crs",
+      "name": " MY:CRS ",
+      "code": null,
+      "known": true,
+      "builtIn": false,
+      "geographic": false,
+      "areaOfUse": null,
+      "found": true
+    }
+  ]
+}

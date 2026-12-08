@@ -64,7 +64,7 @@ import {
   servicesUrl,
   vectorTilesUrl,
 } from './engine-loader.ts';
-import { type CrsLike, getCrs, gridNorth } from './geodesy/crs.ts';
+import { type CrsLike, getCrs, gridNorth } from './geodesy/geodesy.api.ts';
 import { panoramaHost } from './imagery/panorama-host.ts';
 import { loadPanoramas, type PanoramaOptions, type Panoramas } from './imagery/panoramas.ts';
 import { addPhoto, type PhotoOptions } from './imagery/photos.ts';

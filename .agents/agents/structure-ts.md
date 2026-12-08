@@ -31,7 +31,7 @@ diverge, the repo wins: report the gap.
    `./projections`, `./geoplateforme`, `./element`, `./three`, `./military`…) change only on purpose: `dist/*.js` is
    loaded by URL by the Python widget, the mobile app and the CDN. An API changes directly, without a deprecated shim.
 7. **Code shared by both engines or by Rust and TS has a single implementation** (e.g. the projections: the
-   wasm module of `isard-geodesy`, `geodesy/crs.ts` being only its facade).
+   wasm module of `isard-geodesy`, `geodesy/geodesy.api.ts`, generated, being only its facade).
 
 ## Checks
 

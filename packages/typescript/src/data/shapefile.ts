@@ -7,10 +7,12 @@
  * ```
  */
 
-import { type CrsLike, crsOfWkt, reproject } from '../geodesy/crs.ts';
+import type { CrsLike } from '../geodesy/geodesy.api.ts';
 import { prepareGeodesy } from '../geodesy/module.ts';
+import { crsOfWkt } from '../geodesy/wkt.ts';
 import { request } from '../util/fetch.ts';
 import type { Feature, FeatureCollection, Geometry, Position, Properties } from './features.ts';
+import { reproject } from './reproject.ts';
 import { unzip } from './zip.ts';
 
 /** The parts of a Shapefile: its geometries, and as far as given its attributes, CRS and encoding */

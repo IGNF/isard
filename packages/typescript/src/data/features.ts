@@ -6,7 +6,7 @@
  * restyling, recoloring by values or filtering never touches the geometry.
  */
 
-import { type Crs, crsOf, getCrs, isGeographic, reproject } from '../geodesy/crs.ts';
+import { type ApplicationCrs, type Crs, getCrs, isGeographic } from '../geodesy/geodesy.api.ts';
 import { Layer } from '../layers/layers.ts';
 import { FLOATS, STYLE } from '../style/floats.ts';
 import {
@@ -37,6 +37,7 @@ import {
 } from './columns.ts';
 import type { FeatureLayerStyle } from './features.api.ts';
 import { type GeoArrowTable, geoArrowColumns, isGeoArrowTable } from './geoarrow.ts';
+import { crsOf, reproject } from './reproject.ts';
 
 export type { Feature, FeatureCollection, FeatureData, GeoArrowTable, Geometry, Position, Properties };
 // What the declared layers' code (`features.api.ts`) calls
@@ -151,7 +152,9 @@ export const featuresOf = <P>(data: FeatureData<P>): Feature<P>[] => {
 /** The features of the data as given, and their CRS when not longitudes and latitudes (a collection's `crs` member):
  * the lines, circles and fills read the positions in it, converted to Mercator in one call, without a reprojected copy
  * of the features */
-export const sourceOf = <P>(data: FeatureData<P>): { features: Feature<P>[]; crs: Crs | undefined } => {
+export const sourceOf = <P>(
+  data: FeatureData<P>,
+): { features: Feature<P>[]; crs: Crs | ApplicationCrs | undefined } => {
   if (Array.isArray(data)) return { features: data, crs: undefined };
   if (data.type !== 'FeatureCollection') return { features: [data], crs: undefined };
 
@@ -177,7 +180,7 @@ export const rowsOf = <P>(data: FeatureLayerData<P>, kind: GeometryKind): Featur
 };
 
 /** The arrays of `addFills` of GeoJSON features (the volumes', the extrusions') */
-export const polygonGeometry = (features: readonly Feature<unknown>[], crs?: Crs) =>
+export const polygonGeometry = (features: readonly Feature<unknown>[], crs?: Crs | ApplicationCrs) =>
   fillArrays(geoJsonGeometry((i) => features[i]?.geometry ?? null, features.length, 'polygons', crs));
 
 // ── Layers ──

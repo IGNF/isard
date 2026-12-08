@@ -8,8 +8,15 @@
  */
 
 import type { Feature } from '../data/features.ts';
-import { type Crs, type CrsLike, getCrs, inverseMany, isKnownCrs } from '../geodesy/crs.ts';
-import { epsgCode } from '../geodesy/geodesy.api.ts';
+import {
+  type ApplicationCrs,
+  type Crs,
+  type CrsLike,
+  epsgCode,
+  getCrs,
+  inverseMany,
+  isKnownCrs,
+} from '../geodesy/geodesy.api.ts';
 import { Layer } from '../layers/layers.ts';
 import type { LayerHost, LonLat, Placement } from '../types.ts';
 import { parseColor, type Ramp, rampTexels } from '../util/color.ts';
@@ -187,7 +194,7 @@ export const classPalette = (overrides: Record<number, ClassStyle> = {}): Uint8A
 export const ownCrs =
   (options: Pick<PointCloudOptions, 'crs'>) =>
   (_wkt: string | undefined, code: number | undefined): PointCloudOwnCrs | undefined => {
-    const inverseOf = (crs: Crs) => (xy: Float64Array) => {
+    const inverseOf = (crs: Crs | ApplicationCrs) => (xy: Float64Array) => {
       const out = xy.slice();
 
       inverseMany(crs, out);

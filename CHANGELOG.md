@@ -7,6 +7,18 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- `registerCrs(name, '+proj=…')`: a proj4 definition on WGS 84's datum, in metres, read by isard itself and named for
+  every place that takes a CRS; the basemap workers are sent its parameters (read on the page, by the texts module
+  compiled at the first definition), so vector tiles in such a grid (`ogcVectorTiles`) work too.
+
+- proj4 definitions read in Rust (`isard_geodesy::proj4::parse`, or `parameters` into a `CrsParameters`, no PROJ):
+  Lambert conformal conic, transverse Mercator and UTM, polar stereographic, longitudes and latitudes, Web Mercator
+  and `+init=epsg:N`, on WGS 84's datum
+  (GRS 80, WGS 84 or a null `+towgs84`) and in metres; any other method, datum, unit or key refused by name. Checked
+  against PROJ 9.8 on `tests/fixtures/proj4.json` (56 definitions, `scripts/test/proj4-fixture.ts`). A point cloud's
+  proj4 CRS (Potree) is now read by it: any definition of a built-in CRS is recognised, not three patterns, and a
+  UTM zone on another datum (ED50) is no longer taken for WGS 84's.
+
 - `ModelLayer.setStoreys(i)` / `getStoreys()` and the `storeys` option: an IFC model's storeys shown from the lowest
   up to the `i`-th, those above neither drawn nor picked, with no new meshing. `ModelLayer.getIfc()`: the model's place,
   storeys and elements once its first storey has arrived; a picked element's feature (`hit.feature`, 'hoverfeature')
@@ -90,6 +102,23 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   TypeScript reading that stays; `scripts/test/time-fixture.ts` writes the first three.
 
 ### Changed
+
+- The SDK's CRSs are generated from `bindings/geodesy` (`geodesy/geodesy.api.ts`): `Crs` is now a class (`forward`,
+  `inverse`, `forwardMany`, `inverseMany`, `gridNorth`, `isGeographic`), the names' registry is the geodesy module's
+  (`isard_geodesy::crs::Registry`) and an application's own object (proj4js's converter) is an `ApplicationCrs`
+  (`CrsLike = string | Crs | ApplicationCrs`). `lambertConformalConic`, `transverseMercator` and
+  `polarStereographic` take the ellipsoid as `a` and `f` (GRS80's, WGS 84's for the polar one, by default) instead of
+  `ellipsoid: [a, f]`. A name already looked up is found again without a call to the module (`getCrs` by name some
+  13 times faster, `gridNorth` by name 4 times); an application's CRS's grid north is computed in Rust
+  (`isard_geodesy::crs::grid_north_of`). The hand-written `geodesy/crs.ts` is gone (GeoJSON's reprojection in
+  `data/reproject.ts`, `crsOfWkt` in `geodesy/wkt.ts`). The geodesy module grows from 30 to 45 KB gzipped (the
+  registry of names, the class `Crs`), its compilation at the first CRS 0.13 → 0.16 ms; the texts module, which now
+  reads the proj4 definitions, from 48 to 56 KB.
+
+- Points of three numbers or more (`stride`, a height after the longitude and latitude) reprojected by a built-in CRS
+  in one call to the geodesy module, as pairs were, instead of a JavaScript call per point: 1.7 to 1.8 times faster
+  (Lambert-93 61 → 35 ns a point, UTM 131 → 82, `forwardMany` on 1 M points, Bun). `isard_geodesy::crs::Registry`,
+  the registry of CRS names in Rust, checked against what the SDK's registry does (`tests/fixtures/crs-names.json`).
 
 - IFC models are read by the models layer: `map.addModels({ url, format: 'ifc' })` (and `webIfc` for web-ifc's
   folder). web-ifc meshes the geometry in the decoding workers (or the page without them), and the IFC module,

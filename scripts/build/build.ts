@@ -122,14 +122,14 @@ const MODULES: { name: string; crate: string; cargo: string[]; bindgen?: string[
     crate: 'isard_bindings_geodesy',
     cargo: ['-p', 'isard-bindings-geodesy'],
     // Embedded in the package as base64 (below), not a file next to the bundles
-    why: "the built-in CRSs of the SDK (`geodesy/crs.ts`) on crates/domain/geodesy, through bindings/geodesy, compiled at the first CRS's conversion",
+    why: "the SDK's CRSs (`geodesy/geodesy.api.ts`) on crates/domain/geodesy, through bindings/geodesy, compiled at the first CRS's conversion",
   },
   {
     name: 'isard_geodesy_texts',
     crate: 'isard_bindings_geodesy_texts',
     cargo: ['-p', 'isard-bindings-geodesy-texts'],
     // Embedded in the package as base64 (below), not a file next to the bundles
-    why: 'MGRS and the .prj reading of the SDK (`geodesy/geodesy.api.ts`) on crates/domain/geodesy, through bindings/geodesy-texts, compiled at their first call',
+    why: 'MGRS, the .prj reading and the proj4 definitions of the SDK (`geodesy/geodesy.api.ts`) on crates/domain/geodesy, through bindings/geodesy-texts, compiled at their first call',
   },
   {
     name: 'isard_map',

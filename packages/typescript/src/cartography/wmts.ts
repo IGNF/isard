@@ -4,8 +4,7 @@
  * its extent, for `addRaster({ url, grid })`.
  */
 
-import { isGeographic } from '../geodesy/crs.ts';
-import { epsgCode } from '../geodesy/geodesy.api.ts';
+import { epsgCode, isGeographic } from '../geodesy/geodesy.api.ts';
 import { parseWmtsCapabilities, type WmtsCapabilities, wmtsCapabilities } from '../services/services.api.ts';
 import { METRES_PER_DEGREE } from '../util/geo.ts';
 import type { TileGrid, TileMatrix } from './grid.ts';

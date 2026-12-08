@@ -1,6 +1,6 @@
 //! The crate against PROJ, through its public API: the projections on the reference points of
 //! `tests/fixtures/crs.json`, the geoid on those of `tests/fixtures/geoid.json` (both made by `cargo run -p isard-tools
-//! -- proj-check --write`). The SDK's CRSs (`data/crs.ts`) and the flat views' frames are tested on the same points, so
+//! -- proj-check --write`). The SDK's CRSs (`test/geodesy/crs.test.ts`) and the flat views' frames are tested on the same points, so
 //! that the view, the data it draws and the data prepared before the map are placed alike.
 
 use glam::DVec2;

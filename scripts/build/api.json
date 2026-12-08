@@ -730,6 +730,137 @@
     },
     {
       "api": {
+        "class": true,
+        "js_class": "GeodesyCrs",
+        "like": "ApplicationCrs",
+        "like_doc": "A CRS the application computes itself, such as proj4js's (`proj4('EPSG:27572')`): its point conversions",
+        "module": "geodesy"
+      },
+      "doc": "A coordinate reference system isard computes: longitudes and latitudes (degrees) to its coordinates (x east, y\nnorth, metres) and back, exact to a micrometre against PROJ. Built in (`getCrs('EPSG:2154')`), read from a proj4\ndefinition (`registerCrs`), made from a projection's parameters (`lambertConformalConic`…) or from a `.prj`\n(`crsOfWkt`)",
+      "kind": "class",
+      "methods": [
+        {
+          "api": {
+            "out": 2
+          },
+          "async": false,
+          "doc": "A longitude and latitude (degrees) to the CRS's coordinates",
+          "export": "forward",
+          "flags": [],
+          "name": "forward",
+          "params": [
+            {
+              "name": "lon",
+              "type": "f64"
+            },
+            {
+              "name": "lat",
+              "type": "f64"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "out": 2
+          },
+          "async": false,
+          "doc": "The CRS's coordinates to a longitude and latitude (degrees)",
+          "export": "inverse",
+          "flags": [],
+          "name": "inverse",
+          "params": [
+            {
+              "name": "x",
+              "type": "f64"
+            },
+            {
+              "name": "y",
+              "type": "f64"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "many": "forward",
+            "unless": "is_geographic"
+          },
+          "async": false,
+          "doc": "Points (x, y pairs, or `stride` numbers each, the rest left alone: a height) converted in place: longitudes and\nlatitudes to the CRS's coordinates, one call for all of them",
+          "export": "forwardMany",
+          "flags": [],
+          "name": "forward_many",
+          "params": [
+            {
+              "name": "points",
+              "type": "&mut[f64]"
+            },
+            {
+              "name": "stride",
+              "type": "usize"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "many": "inverse",
+            "unless": "is_geographic"
+          },
+          "async": false,
+          "doc": "Points converted in place, back to longitudes and latitudes",
+          "export": "inverseMany",
+          "flags": [],
+          "name": "inverse_many",
+          "params": [
+            {
+              "name": "points",
+              "type": "&mut[f64]"
+            },
+            {
+              "name": "stride",
+              "type": "usize"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "application": "gridNorthOf"
+          },
+          "async": false,
+          "doc": "The bearing (degrees, clockwise from true north) at which the CRS's grid north points up at a longitude and\nlatitude: its meridians' convergence there (Lambert-93: 0 on the 3° E meridian, some -5.4° at Brest and 3.4° at\nStrasbourg), as PROJ gives it (`tests/fixtures/crs.json`) and the command line turns panoramas by\n(`isard attitudes`)",
+          "export": "gridNorth",
+          "flags": [],
+          "name": "grid_north",
+          "params": [
+            {
+              "name": "lon",
+              "type": "f64"
+            },
+            {
+              "name": "lat",
+              "type": "f64"
+            }
+          ],
+          "returns": "f64"
+        },
+        {
+          "api": {},
+          "async": false,
+          "doc": "Whether it is longitudes and latitudes themselves (its conversions change nothing)",
+          "export": "isGeographic",
+          "flags": [],
+          "name": "is_geographic",
+          "params": [],
+          "returns": "bool"
+        }
+      ],
+      "name": "Crs"
+    },
+    {
+      "api": {
         "description": true
       },
       "doc": "The keys of a map's description (`map.toSpec`, `map.setSpec`), in the order of the SDK's `MapDescription`, whose\nJSON Schema is made from it: the scene's settings, the camera, the layers, the controls. A declaration only: what\nchanges from one description to the next is found by the page (`map/description-state.ts`) until the layers' and\nthe scene's options are held in Rust",
@@ -1343,6 +1474,66 @@
           "name": "Arrival"
         }
       ]
+    },
+    {
+      "api": {
+        "input": true,
+        "module": "geodesy",
+        "record": true
+      },
+      "doc": "What `lambertConformalConic` takes",
+      "fields": [
+        {
+          "api": {},
+          "doc": "The ellipsoid's semi-major axis (metres; default GRS80's)",
+          "name": "a",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "The ellipsoid's flattening (default GRS80's)",
+          "name": "f",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "The latitude and longitude of origin",
+          "name": "lat0",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "",
+          "name": "lon0",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "The standard parallels",
+          "name": "lat1",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "",
+          "name": "lat2",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "The false easting and northing",
+          "name": "x0",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "",
+          "name": "y0",
+          "type": "f64"
+        }
+      ],
+      "kind": "struct",
+      "name": "LambertConformalConicParameters"
     },
     {
       "api": {
@@ -2065,6 +2256,66 @@
     },
     {
       "api": {
+        "input": true,
+        "module": "geodesy",
+        "record": true
+      },
+      "doc": "What `polarStereographic` takes",
+      "fields": [
+        {
+          "api": {},
+          "doc": "The ellipsoid's semi-major axis (metres; default WGS 84's)",
+          "name": "a",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "The ellipsoid's flattening (default WGS 84's)",
+          "name": "f",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "North or south pole",
+          "name": "north",
+          "type": "bool"
+        },
+        {
+          "api": {},
+          "doc": "The standard parallel (variant B), else `k0`",
+          "name": "lat_ts",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "The scale at the pole (variant A; default 1)",
+          "name": "k0",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "The longitude of origin",
+          "name": "lon0",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "The false easting and northing",
+          "name": "x0",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "",
+          "name": "y0",
+          "type": "f64"
+        }
+      ],
+      "kind": "struct",
+      "name": "PolarStereographicParameters"
+    },
+    {
+      "api": {
         "module": "services",
         "record": true
       },
@@ -2365,6 +2616,54 @@
         }
       ],
       "name": "TimeMethods"
+    },
+    {
+      "api": {
+        "input": true,
+        "module": "geodesy",
+        "record": true
+      },
+      "doc": "What `transverseMercator` takes",
+      "fields": [
+        {
+          "api": {},
+          "doc": "The ellipsoid's semi-major axis (metres; default GRS80's)",
+          "name": "a",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "The ellipsoid's flattening (default GRS80's)",
+          "name": "f",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "The central meridian",
+          "name": "lon0",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "The scale on the central meridian",
+          "name": "k0",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "The false easting and northing",
+          "name": "x0",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "",
+          "name": "y0",
+          "type": "f64"
+        }
+      ],
+      "kind": "struct",
+      "name": "TransverseMercatorParameters"
     },
     {
       "api": {
@@ -3008,6 +3307,25 @@
         "module": "geodesy"
       },
       "async": false,
+      "doc": "Where a built-in CRS is meant to be used, as the EPSG registry gives it: `[west, south, east, north]` in degrees\n(Lambert-93's: mainland France and Corsica). Undefined for a CRS without one, or a registered one",
+      "export": "areaOfUse",
+      "flags": [],
+      "kind": "function",
+      "name": "area_of_use",
+      "params": [
+        {
+          "name": "name",
+          "type": "&str"
+        }
+      ],
+      "returns": "Option<Vec<f64>>"
+    },
+    {
+      "api": {
+        "function": true,
+        "module": "geodesy"
+      },
+      "async": false,
       "doc": "The EPSG code of a CRS name: `EPSG:2154`, `urn:ogc:def:crs:EPSG::2154`, `urn:ogc:def:crs:EPSG:6.3:2154`,\n`http://www.opengis.net/def/crs/EPSG/0/2154`; `CRS:84`, `OGC:CRS84` and the IGN's `IGNF:WGS84G` are 4326, its\n`IGNF:LAMB93` 2154, the old names of Web Mercator 3857. Undefined for another name",
       "export": "epsgCode",
       "flags": [],
@@ -3256,6 +3574,181 @@
     {
       "api": {
         "function": true,
+        "lookup": true,
+        "module": "geodesy"
+      },
+      "async": false,
+      "doc": "The CRS of a name, registered or built in (`'EPSG:2154'`, `'urn:ogc:def:crs:EPSG::2154'`, `'CRS:84'`…): a `Crs`,\nor the object the application registered\n\n# Errors\nFor an unknown name, saying how to register it",
+      "export": "getCrs",
+      "flags": [],
+      "kind": "function",
+      "name": "get_crs",
+      "params": [
+        {
+          "name": "name",
+          "type": "&str"
+        }
+      ],
+      "returns": "Result<JsValue, JsError>"
+    },
+    {
+      "api": {
+        "function": true,
+        "module": "geodesy"
+      },
+      "async": false,
+      "doc": "The grid north of a CRS the application computes (`Crs.gridNorth` for one isard computes), from its `forward` and\n`inverse` (`isard_geodesy::crs::grid_north_of`, within some 1e-5 degree)\n\n# Errors\nWhat its `forward` or `inverse` threw",
+      "export": "gridNorthOf",
+      "flags": [],
+      "kind": "function",
+      "name": "grid_north_of",
+      "params": [
+        {
+          "api": {
+            "ts": "ApplicationCrs"
+          },
+          "name": "crs",
+          "type": "&JsValue"
+        },
+        {
+          "name": "lon",
+          "type": "f64"
+        },
+        {
+          "name": "lat",
+          "type": "f64"
+        }
+      ],
+      "returns": "Result<f64, JsValue>"
+    },
+    {
+      "api": {
+        "function": true,
+        "module": "geodesy"
+      },
+      "async": false,
+      "doc": "Whether a CRS name is built in and not registered (its EPSG code is the CRS)",
+      "export": "isBuiltInCrs",
+      "flags": [],
+      "kind": "function",
+      "name": "is_built_in_crs",
+      "params": [
+        {
+          "name": "name",
+          "type": "&str"
+        }
+      ],
+      "returns": "bool"
+    },
+    {
+      "api": {
+        "function": true,
+        "module": "geodesy"
+      },
+      "async": false,
+      "doc": "Whether isard computes a CRS name, built in or registered by a proj4 definition, and not the application: the\nworkers know it too",
+      "export": "isComputedCrs",
+      "flags": [],
+      "kind": "function",
+      "name": "is_computed_crs",
+      "params": [
+        {
+          "name": "name",
+          "type": "&str"
+        }
+      ],
+      "returns": "bool"
+    },
+    {
+      "api": {
+        "function": true,
+        "module": "geodesy"
+      },
+      "async": false,
+      "doc": "Whether a CRS name is longitudes and latitudes (needs no reprojection): built in and not registered",
+      "export": "isGeographic",
+      "flags": [],
+      "kind": "function",
+      "name": "is_geographic",
+      "params": [
+        {
+          "name": "name",
+          "type": "&str"
+        }
+      ],
+      "returns": "bool"
+    },
+    {
+      "api": {
+        "function": true,
+        "module": "geodesy"
+      },
+      "async": false,
+      "doc": "Whether a CRS name is known: registered, or built in",
+      "export": "isKnownCrs",
+      "flags": [],
+      "kind": "function",
+      "name": "is_known_crs",
+      "params": [
+        {
+          "name": "name",
+          "type": "&str"
+        }
+      ],
+      "returns": "bool"
+    },
+    {
+      "api": {
+        "default": "a = 6378137, f = 1 / 298.257222101",
+        "function": true,
+        "module": "geodesy",
+        "takes": "LambertConformalConicParameters"
+      },
+      "async": false,
+      "doc": "Lambert Conformal Conic with two standard parallels, or one where they are equal (EPSG method 9802), angles in\ndegrees, on an ellipsoid of semi-major axis `a` (metres) and flattening `f` (default GRS80): the projection of\nLambert-93 and of the CC zones, and of many national grids",
+      "export": "lambertConformalConic",
+      "flags": [],
+      "kind": "function",
+      "name": "lambert_conformal_conic",
+      "params": [
+        {
+          "name": "a",
+          "type": "f64"
+        },
+        {
+          "name": "f",
+          "type": "f64"
+        },
+        {
+          "name": "lat0",
+          "type": "f64"
+        },
+        {
+          "name": "lon0",
+          "type": "f64"
+        },
+        {
+          "name": "lat1",
+          "type": "f64"
+        },
+        {
+          "name": "lat2",
+          "type": "f64"
+        },
+        {
+          "name": "x0",
+          "type": "f64"
+        },
+        {
+          "name": "y0",
+          "type": "f64"
+        }
+      ],
+      "returns": "Crs"
+    },
+    {
+      "api": {
+        "function": true,
         "module": "geodesy-texts"
       },
       "async": false,
@@ -3311,6 +3804,55 @@
         }
       ],
       "returns": "Result<String, JsError>"
+    },
+    {
+      "api": {
+        "default": "a = 6378137, f = 1 / 298.257223563, k0 = 1",
+        "function": true,
+        "module": "geodesy",
+        "takes": "PolarStereographicParameters"
+      },
+      "async": false,
+      "doc": "Polar stereographic, angles in degrees, on an ellipsoid of semi-major axis `a` and flattening `f` (default WGS\n84): of a standard parallel `latTs` (its scale true there; EPSG method 9829, variant B: NSIDC's north, the Arctic's,\nthe Antarctic's grids), or of a scale `k0` at the pole (9810, variant A: the Universal Polar Stereographic's).\nNorth of the pole of `north`, x east along the meridian 90° east of `lon0`, y north along the one 180° from it\n(south: along `lon0`)",
+      "export": "polarStereographic",
+      "flags": [],
+      "kind": "function",
+      "name": "polar_stereographic",
+      "params": [
+        {
+          "name": "a",
+          "type": "f64"
+        },
+        {
+          "name": "f",
+          "type": "f64"
+        },
+        {
+          "name": "north",
+          "type": "bool"
+        },
+        {
+          "name": "lat_ts",
+          "type": "f64"
+        },
+        {
+          "name": "k0",
+          "type": "f64"
+        },
+        {
+          "name": "lon0",
+          "type": "f64"
+        },
+        {
+          "name": "x0",
+          "type": "f64"
+        },
+        {
+          "name": "y0",
+          "type": "f64"
+        }
+      ],
+      "returns": "Crs"
     },
     {
       "api": {
@@ -3408,6 +3950,29 @@
     },
     {
       "api": {
+        "function": true,
+        "module": "geodesy-texts"
+      },
+      "async": false,
+      "doc": "The parameters of a proj4 definition's CRS (`isard_geodesy::crs::CrsParameters::numbers`), what `registerCrs` hands\nthe geodesy module for the name `name`\n\n# Errors\nFor a definition isard cannot read, naming the CRS and saying why",
+      "export": "readProj4",
+      "flags": [],
+      "kind": "function",
+      "name": "read_proj4",
+      "params": [
+        {
+          "name": "name",
+          "type": "&str"
+        },
+        {
+          "name": "definition",
+          "type": "&str"
+        }
+      ],
+      "returns": "Result<Vec<f64>, JsError>"
+    },
+    {
+      "api": {
         "ask": "geoplateformeReverseGeocodeUrls",
         "flat": true,
         "function": true,
@@ -3494,6 +4059,58 @@
         }
       ],
       "returns": "Result<String, JsError>"
+    },
+    {
+      "api": {
+        "function": true,
+        "module": "geodesy",
+        "registers": true
+      },
+      "async": false,
+      "doc": "Names a CRS for every place that takes one (the `crs` of a tile grid, the `crs` member of GeoJSON, `reproject`),\nover a built-in one of that name: a proj4 definition (`registerCrs('EPSG:27572', '+proj=lcc …')`, read by isard\nand sent to the workers: Lambert Conformal Conic, Transverse Mercator, UTM, polar stereographic, longitudes and\nlatitudes, Web Mercator, on WGS 84's datum, in metres), a `Crs`, or an object the application computes with\n(`proj4('EPSG:27572')`, kept by the page)\n\nA definition is read by the texts module (`readProj4`, compiled at its first use), which hands this function its\nparameters (a `Float64Array`): this module reads no text.\n\n# Errors\nFor a proj4 definition isard cannot read, saying why",
+      "export": "registerCrs",
+      "flags": [],
+      "kind": "function",
+      "name": "register_crs",
+      "params": [
+        {
+          "name": "name",
+          "type": "&str"
+        },
+        {
+          "api": {
+            "read": "readProj4",
+            "ts": "string | Crs | ApplicationCrs"
+          },
+          "name": "definition",
+          "type": "JsValue"
+        }
+      ],
+      "returns": "Result<(), JsError>"
+    },
+    {
+      "api": {
+        "function": true,
+        "module": "geodesy",
+        "registers": true
+      },
+      "async": false,
+      "doc": "The CRSs the page registered by a proj4 definition, registered in a worker in turn: their names, and their\nparameters one after the other (`crsDefinitionParameters`)\n\n# Errors\nFor parameters of no CRS",
+      "export": "registerCrsDefinitions",
+      "flags": [],
+      "kind": "function",
+      "name": "register_crs_definitions",
+      "params": [
+        {
+          "name": "names",
+          "type": "Vec<String>"
+        },
+        {
+          "name": "parameters",
+          "type": "&[f64]"
+        }
+      ],
+      "returns": "Result<(), JsError>"
     },
     {
       "api": {
@@ -3671,6 +4288,47 @@
         }
       ],
       "returns": "Result<Vec<f64>, JsError>"
+    },
+    {
+      "api": {
+        "default": "a = 6378137, f = 1 / 298.257222101",
+        "function": true,
+        "module": "geodesy",
+        "takes": "TransverseMercatorParameters"
+      },
+      "async": false,
+      "doc": "Transverse Mercator (EPSG method 9807) by Krüger's series to the sixth order (Karney, 2011), angles in degrees, on\nan ellipsoid of semi-major axis `a` and flattening `f` (default GRS80): exact to the tenth of a millimetre within\n4000 km of the central meridian. The projection of the UTM zones",
+      "export": "transverseMercator",
+      "flags": [],
+      "kind": "function",
+      "name": "transverse_mercator",
+      "params": [
+        {
+          "name": "a",
+          "type": "f64"
+        },
+        {
+          "name": "f",
+          "type": "f64"
+        },
+        {
+          "name": "lon0",
+          "type": "f64"
+        },
+        {
+          "name": "k0",
+          "type": "f64"
+        },
+        {
+          "name": "x0",
+          "type": "f64"
+        },
+        {
+          "name": "y0",
+          "type": "f64"
+        }
+      ],
+      "returns": "Crs"
     },
     {
       "api": {

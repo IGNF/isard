@@ -10,11 +10,24 @@
  * - a parameter `time` (milliseconds since 1970) is a `Date` or its milliseconds;
  * - `takes = "Utm"`: the parameters named as a record's fields are one object of it (a `Pick` of it for some fields);
  * - `default = "precision = 5"`: a parameter's default; an `Option` parameter last is optional;
+ * - `read = "readProj4"` on a parameter: a text given there is first read by that function, with the arguments up to
+ *   it, its result passed instead (`registerCrs`: the texts module reads a proj4 definition, the geodesy module takes
+ *   its parameters);
  * - `returns = "Utm"`: the TypeScript type of the result; a record crosses as the numbers of its fields in their order
- *   (`fieldsOf`), made the object here.
+ *   (`fieldsOf`), made the object here; a record marked `input` is only taken, its `Option` fields optional, their
+ *   `default` (else NaN) given here;
+ * - a class (`api(class, module = "geodesy")` on a `#[wasm_bindgen] impl` block) is a TypeScript class holding the
+ *   module's object; a function returning it gives the class. Its methods marked `out = 2` take a pair and give the
+ *   pair the call left in the module's memory (`lastPoint`, no allocation); those marked `many = "forward"` convert an
+ *   array in place, a part at a time (`inChunks`), nothing done when the method `unless` names says so;
+ * - `like = "ApplicationCrs"` on a class: the application may give its own object of the class's point conversions
+ *   instead (proj4js's for a CRS). The class's name or that object is a `CrsLike`; the function marked `lookup` gives
+ *   the class or the object of a name (kept until a function marked `registers` is called), and each method marked
+ *   `many` or `application = "<function>"` is also a function over a `CrsLike`, which calls the class's method, or the
+ *   application's object a point at a time (`many`) or through that function.
  */
 
-import type { Output, Param, Target } from 'wasm-facade';
+import type { Output, Param, Signature, Target } from 'wasm-facade';
 import { type Api, camel, type Declared, HEADER, joined, lowerFirst, text, tsDoc } from '../model.ts';
 
 /** The embedded modules whose functions are declared (`module = "…"`): the glue wasm-bindgen writes, what makes the
@@ -33,7 +46,7 @@ const FILES: Record<string, { path: string; about: string[]; lonLat: string }> =
       'The functions of the geodesy modules (bindings/geodesy, bindings/geodesy-texts on crates/domain/geodesy): each makes',
       'its module ready, compiled from the package the first time (`geodesy/module.ts`), then calls it',
     ],
-    // The public LonLat from its own module, not `types.ts`: the workers import this file through `crs.ts`
+    // The public LonLat from its own module, not `types.ts`: the workers import this file
     lonLat: './lon-lat.ts',
   },
   map: {
@@ -54,16 +67,24 @@ const moduleOf = (declared: Declared) => {
   return found;
 };
 
-/** A Rust type of the boundary as TypeScript says it */
-const tsOf = (rust: string): string => {
-  const option = /^Option<(.*)>$/.exec(rust);
-  const result = /^Result<(.*), JsError>$/.exec(rust);
+/** The classes the modules declare (`api(class, module = "…")`), by name */
+const classesOf = (api: Api): Map<string, Declared> =>
+  new Map(api.items.filter((item) => item.kind === 'class' && item.api.module).map((item) => [item.name, item]));
 
-  if (option?.[1]) return `${tsOf(option[1])} | undefined`;
-  if (result?.[1]) return tsOf(result[1]);
+/** A Rust type of the boundary as TypeScript says it; a class of the modules by its name */
+const tsOf = (rust: string, classes: ReadonlyMap<string, Declared> = new Map()): string => {
+  const option = /^Option<(.*)>$/.exec(rust);
+  const result = /^Result<(.*), Js(?:Error|Value)>$/.exec(rust);
+
+  if (option?.[1]) return `${tsOf(option[1], classes)} | undefined`;
+  if (result?.[1]) return tsOf(result[1], classes);
+  if (classes.has(rust)) return rust;
+  if (rust === '()') return 'void';
+  if (rust === 'JsValue' || rust === '&JsValue') return 'unknown';
   if (rust === 'String' || rust === '&str') return 'string';
-  if (['f64', 'f32', 'u32', 'u8', 'i32'].includes(rust)) return 'number';
-  if (rust === '&[f64]' || rust === 'Vec<f64>') return 'Float64Array';
+  if (rust === 'Vec<String>') return 'string[]';
+  if (['f64', 'f32', 'u32', 'u8', 'i32', 'usize'].includes(rust)) return 'number';
+  if (rust === '&[f64]' || rust === '&mut [f64]' || rust === 'Vec<f64>') return 'Float64Array';
   if (rust === 'Vec<i32>') return 'Int32Array';
   if (rust === 'bool') return 'boolean';
   if (rust === '[f64;2]') return '[number, number]';
@@ -73,14 +94,16 @@ const tsOf = (rust: string): string => {
 /** A doc comment without its Rust sections (`# Errors`) */
 const docOf = (doc: string): string => doc.split(/\n#+ /)[0]?.trim() ?? '';
 
-/** A record's interface */
+/** A record's interface: an `Option` field of a record only taken (`input`) may be left out */
 const recordFile = (record: Declared): string[] => [
   tsDoc(docOf(record.doc)),
   `export interface ${record.name} {`,
-  ...(record.fields ?? []).flatMap((field) => [
-    ...(field.doc ? [tsDoc(field.doc, '  ')] : []),
-    `  ${camel(field.name)}: ${text(field.api.ts) ?? tsOf(field.type)};`,
-  ]),
+  ...(record.fields ?? []).flatMap((field) => {
+    const optional = record.api.input === true && /^Option</.test(field.type);
+    const type = text(field.api.ts) ?? tsOf(optional ? field.type.slice(7, -1) : field.type);
+
+    return [...(field.doc ? [tsDoc(field.doc, '  ')] : []), `  ${camel(field.name)}${optional ? '?' : ''}: ${type};`];
+  }),
   '}',
 ];
 
@@ -99,6 +122,9 @@ const signatureOf = (api: Api, fn: Declared): { params: string[]; args: string[]
       .map((entry) => entry.split('=').map((part) => part.trim()) as [string, string]),
   );
   const taken = declared.filter((param) => fields.has(param.name));
+  const optionals = new Set(
+    (record?.fields ?? []).filter((field) => /^Option</.test(field.type)).map((field) => field.name),
+  );
 
   if (takes && taken.length > 0) {
     const name = lowerFirst(takes);
@@ -109,7 +135,10 @@ const signatureOf = (api: Api, fn: Declared): { params: string[]; args: string[]
   }
   declared.forEach((param, i) => {
     if (fields.has(param.name)) {
-      args.push(`${lowerFirst(takes ?? '')}.${camel(param.name)}`);
+      const field = `${lowerFirst(takes ?? '')}.${camel(param.name)}`;
+      const left = optionals.has(param.name) ? (defaults.get(param.name) ?? 'Number.NaN') : undefined;
+
+      args.push(left === undefined ? field : `${field} ?? ${left}`);
 
       return;
     }
@@ -134,13 +163,14 @@ const signatureOf = (api: Api, fn: Declared): { params: string[]; args: string[]
     const name = camel(param.name);
     const given = defaults.get(param.name);
     const optional = /^Option</.test(param.type) && i === declared.length - 1;
+    const type = text(param.api?.ts) ?? tsOf(optional ? param.type.slice(7, -1) : param.type);
 
-    params.push(
-      given === undefined
-        ? `${name}${optional ? '?' : ''}: ${tsOf(optional ? param.type.slice(7, -1) : param.type)}`
-        : `${name} = ${given}`,
-    );
-    args.push(name);
+    // `read = "readProj4"`: a text given is first read by that function (of either module), with the arguments up to
+    // it, and its result passed instead (a proj4 definition's parameters: the geodesy module reads no text)
+    const read = text(param.api?.read);
+
+    params.push(given === undefined ? `${name}${optional ? '?' : ''}: ${type}` : `${name} = ${given}`);
+    args.push(read ? `typeof ${name} === 'string' ? ${read}(${[...args, name].join(', ')}) : ${name}` : name);
   });
 
   return { params, args };
@@ -174,24 +204,239 @@ const fieldsOf = (record: Declared | undefined): string => {
     .join(', ');
 };
 
+/** The class a module's function gives, made from the module's object; another value as it is */
+const madeOf = (returns: string, classes: ReadonlyMap<string, Declared>, call: string): string[] => {
+  const option = /^(?:Option<)?(\w+)>?$/.exec(returns)?.[1] ?? '';
+
+  if (!classes.has(option)) return [`  return ${call};`];
+
+  return returns.startsWith('Option<')
+    ? [`  const made = ${call};`, '', `  return made && ${option}.of(made);`]
+    : [`  return ${option}.of(${call});`];
+};
+
+/** A class's object in its module's glue (`js_class`, else its name) */
+const moduleClassOf = (cls: Declared): string => `${moduleOf(cls).as}.${text(cls.api.js_class) ?? cls.name}`;
+
+/** The class whose application objects a module's functions take (`like`), if one */
+const likeOf = (api: Api, module: string) =>
+  [...classesOf(api).values()].find((item) => item.api.like && item.api.module === module);
+
 /** A function: the module made ready, then its call */
 const functionFile = (api: Api, fn: Declared): string[] => {
   const { params, args } = signatureOf(api, fn);
-  const returns = text(fn.api.returns) ?? tsOf(fn.returns ?? '()');
+  const classes = classesOf(api);
+  const returns = text(fn.api.returns) ?? tsOf(fn.returns ?? '()', classes);
   const exported = fn.export ?? camel(fn.name);
   const record = api.items.find((item) => item.kind === 'struct' && item.api.record && item.name === returns);
   const { as, ready } = moduleOf(fn);
   const call = `${as}.${exported}(${args.join(', ')})`;
   const fields = fieldsOf(record);
+  const like = likeOf(api, text(fn.api.module) ?? '');
+
+  if (fn.api.lookup && like) return lookupFile(fn, like, call);
+
+  const body = (): string[] => {
+    if (record) return [`  const result = ${call};`, '', `  return { ${fields} };`];
+    if (fn.api.registers && like) return [`  ${call};`, `  ${namesOf(like)}.clear();`];
+
+    return madeOf((fn.returns ?? '').replace(/^Result<(.*), Js(?:Error|Value)>$/, '$1'), classes, call);
+  };
 
   return [
     tsDoc(docOf(fn.doc)),
     `export const ${exported} = (${params.join(', ')}): ${returns} => {`,
     `  ${ready}();`,
     '',
-    ...(record ? [`  const result = ${call};`, '', `  return { ${fields} };`] : [`  return ${call};`]),
+    ...body(),
     '};',
   ];
+};
+
+/** The cache of a class's objects by name (`lookup`) */
+const namesOf = (like: Declared): string => `${lowerFirst(like.name)}OfNames`;
+
+/** The function giving the class (or the application's object) of a name: a given object as it is, a name's once */
+const lookupFile = (fn: Declared, like: Declared, call: string): string[] => {
+  const cls = like.name;
+  const application = text(like.api.like) ?? '';
+  const names = namesOf(like);
+  const { ready } = moduleOf(fn);
+
+  return [
+    `/** The ${cls}s of the names asked so far, until the next registration */`,
+    `const ${names} = new Map<string, ${cls} | ${application}>();`,
+    '',
+    tsDoc(`${docOf(fn.doc)}; the ${cls} or object given, itself`),
+    `export const ${fn.export} = (${lowerFirst(cls)}: ${cls}Like): ${cls} | ${application} => {`,
+    `  if (typeof ${lowerFirst(cls)} !== 'string') return ${lowerFirst(cls)};`,
+    '',
+    `  const known = ${names}.get(${lowerFirst(cls)});`,
+    '',
+    '  if (known) return known;',
+    `  ${ready}();`,
+    '',
+    `  const found: ${moduleClassOf(like)} | ${application} = ${call.replace(/\(name\)$/, `(${lowerFirst(cls)})`)};`,
+    `  const made = found instanceof ${moduleClassOf(like)} ? ${cls}.of(found) : found;`,
+    '',
+    `  ${names}.set(${lowerFirst(cls)}, made);`,
+    '',
+    '  return made;',
+    '};',
+  ];
+};
+
+/** A method's pair of numbers in one parameter: `lon`, `lat` as `lonLat`, `x`, `y` as `xy` */
+const pairOf = (params: Param[]): string =>
+  params.every((p) => p.name.length === 1)
+    ? params.map((p) => p.name).join('')
+    : `${params[0]?.name ?? ''}${params
+        .slice(1)
+        .map((p) => p.name.charAt(0).toUpperCase() + p.name.slice(1))
+        .join('')}`;
+
+/** A class's method in TypeScript, on the module's object `#field` */
+const methodOf = (cls: Declared, method: Signature): string[] => {
+  const field = `this.#${lowerFirst(cls.name)}`;
+  const params = method.params;
+  const name = method.export;
+  const many = text(method.api.many);
+  const unless = text(method.api.unless);
+  const skip = cls.methods?.find((m) => m.name === unless)?.export;
+
+  if (method.api.out === 2) {
+    const pair = pairOf(params);
+
+    return [
+      tsDoc(docOf(method.doc), '  '),
+      `  ${name}(${pair}: [number, number]): [number, number] {`,
+      `    ${field}.${name}(${pair}[0], ${pair}[1]);`,
+      '',
+      '    const out = lastPoint();',
+      '',
+      '    return [out[0] ?? Number.NaN, out[1] ?? Number.NaN];',
+      '  }',
+    ];
+  }
+  if (many) {
+    return [
+      tsDoc(docOf(method.doc), '  '),
+      `  ${name}(points: Float64Array, stride = 2): void {`,
+      ...(skip ? [`    if (${field}.${skip}()) return;`] : []),
+      '    inChunks(points, stride, (chunk) => {',
+      `      ${field}.${name}(chunk, stride);`,
+      '    });',
+      '  }',
+    ];
+  }
+
+  const { params: declared, args } = signatureOf({ schema: 1, items: [], calls: {} }, { ...cls, params, api: {} });
+
+  return [
+    tsDoc(docOf(method.doc), '  '),
+    `  ${name}(${declared.join(', ')}): ${tsOf(method.returns ?? '()')} {`,
+    `    return ${field}.${name}(${args.join(', ')});`,
+    '  }',
+  ];
+};
+
+/** A class of a module: its module's object kept, its methods; with `like`, the application's objects' interface */
+const classFile = (cls: Declared): string[] => {
+  const inModule = moduleClassOf(cls);
+  const field = lowerFirst(cls.name);
+  const application = text(cls.api.like);
+  const conversions = (cls.methods ?? []).filter((m) => m.api.out === 2);
+
+  return [
+    ...(application
+      ? [
+          tsDoc(text(cls.api.like_doc) ?? ''),
+          `export interface ${application} {`,
+          ...conversions.map((m) => `  ${m.export}(${pairOf(m.params)}: [number, number]): readonly number[];`),
+          '}',
+          '',
+          `/** A ${cls.name} by name (built in or registered), a ${cls.name}, or the application's own */`,
+          `export type ${cls.name}Like = string | ${cls.name} | ${application};`,
+          '',
+        ]
+      : []),
+    tsDoc(docOf(cls.doc)),
+    `export class ${cls.name} {`,
+    `  readonly #${field}: ${inModule};`,
+    '',
+    `  private constructor(${field}: ${inModule}) {`,
+    `    this.#${field} = ${field};`,
+    '  }',
+    '',
+    `  /** The ${cls.name} of the module's object (what the module's functions give)`,
+    '   * @internal */',
+    `  static of(${field}: ${inModule}): ${cls.name} {`,
+    `    return new ${cls.name}(${field});`,
+    '  }',
+    '',
+    ...(cls.methods ?? []).flatMap((method) => [...methodOf(cls, method), '']),
+    '}',
+  ];
+};
+
+/** With `like`, a class's methods `many` and `application` as functions over a name, the class or the application's
+ * object */
+const likeFunctions = (api: Api, cls: Declared): string[] => {
+  const lookup = api.items.find(
+    (item) => item.kind === 'function' && item.api.lookup && item.api.module === cls.api.module,
+  );
+  const getter = lookup?.export ?? '';
+  const name = cls.name;
+  const value = lowerFirst(name);
+
+  if (!cls.api.like || !lookup) return [];
+
+  return (cls.methods ?? []).flatMap((method) => {
+    const many = text(method.api.many);
+    const application = text(method.api.application);
+    const doc = tsDoc(`${docOf(method.doc)}. Of a ${name} by name or the application's too`);
+
+    if (many) {
+      return [
+        doc,
+        `export const ${method.export} = (${value}: ${name}Like, points: Float64Array, stride = 2): void => {`,
+        `  const found = ${getter}(${value});`,
+        '',
+        `  if (found instanceof ${name}) {`,
+        `    found.${method.export}(points, stride);`,
+        '',
+        '    return;',
+        '  }',
+        "  // A point at a time through the application's own conversion",
+        '  for (let i = 0; i + 1 < points.length; i += stride) {',
+        `    const [x = Number.NaN, y = Number.NaN] = found.${many}([points[i] ?? 0, points[i + 1] ?? 0]);`,
+        '',
+        '    points[i] = x;',
+        '    points[i + 1] = y;',
+        '  }',
+        '};',
+        '',
+      ];
+    }
+    if (application) {
+      const { params } = signatureOf(api, { ...cls, params: method.params, api: {} });
+      const names = params.map((param) => param.split(':')[0] ?? '');
+      const returns = tsOf(method.returns ?? '()');
+
+      return [
+        doc,
+        `export const ${method.export} = (${[`${value}: ${name}Like`, ...params].join(', ')}): ${returns} => {`,
+        `  const found = ${getter}(${value});`,
+        '',
+        `  return found instanceof ${name}`,
+        `    ? found.${method.export}(${names.join(', ')})`,
+        `    : ${application}(${['found', ...names].join(', ')});`,
+        '};',
+        '',
+      ];
+    }
+    return [];
+  });
 };
 
 const moduleFile = (api: Api, file: string): string => {
@@ -199,6 +444,7 @@ const moduleFile = (api: Api, file: string): string => {
   const { about, lonLat } = FILES[file] ?? { about: [], lonLat: '' };
   const ours = api.items.filter((item) => MODULES[text(item.api.module) ?? '']?.file === file);
   const records = ours.filter((item) => item.kind === 'struct' && item.api.record);
+  const classes = ours.filter((item) => item.kind === 'class');
   const functions = ours
     .filter((item) => item.kind === 'function' && item.api.function)
     .sort((a, b) => (a.export ?? a.name).localeCompare(b.export ?? b.name));
@@ -211,10 +457,12 @@ const moduleFile = (api: Api, file: string): string => {
     '',
     ...modules.map(({ glue, as }) => `import * as ${as} from '${glue}';`),
     `import type { LonLat } from '${lonLat}';`,
-    `import { ${modules.map(({ ready }) => ready).join(', ')} } from './module.ts';`,
+    `import { ${[...(classes.length > 0 ? ['inChunks', 'lastPoint'] : []), ...modules.map(({ ready }) => ready)].join(', ')} } from './module.ts';`,
     '',
     ...records.flatMap((record) => [...recordFile(record), '']),
+    ...classes.flatMap((cls) => [...classFile(cls), '']),
     ...functions.flatMap((fn) => [...functionFile(api, fn), '']),
+    ...classes.flatMap((cls) => likeFunctions(api, cls)),
   ]);
 };
 

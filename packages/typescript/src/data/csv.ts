@@ -3,8 +3,9 @@
  * column. `map.addCircles({ data: parseCsv(await (await fetch('stations.csv')).text()) })`.
  */
 
-import { type CrsLike, reproject } from '../geodesy/crs.ts';
+import type { CrsLike } from '../geodesy/geodesy.api.ts';
 import type { Feature, FeatureCollection, Geometry, Position, Properties } from './features.ts';
+import { reproject } from './reproject.ts';
 
 export interface CsvOptions {
   /** The column of the longitudes (or x), default the first named lon, lng, long, longitude or x */

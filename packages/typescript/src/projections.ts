@@ -12,13 +12,17 @@
 export type { TileGrid, TileMatrix } from './cartography/grid.ts';
 export { parseTileMatrixSet } from './cartography/tms.ts';
 export { parseWmtsGrid, wmtsGrid, wmtsGridOf } from './cartography/wmts.ts';
+export { reproject } from './data/reproject.ts';
 export {
-  type Crs,
+  type ApplicationCrs,
+  Crs,
   type CrsLike,
   getCrs,
+  type LambertConformalConicParameters,
   lambertConformalConic,
+  type PolarStereographicParameters,
   polarStereographic,
   registerCrs,
-  reproject,
+  type TransverseMercatorParameters,
   transverseMercator,
-} from './geodesy/crs.ts';
+} from './geodesy/geodesy.api.ts';

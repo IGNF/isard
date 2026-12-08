@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { getCrs, gridNorth } from '../../src/geodesy/crs.ts';
+import { getCrs, gridNorth } from '../../src/geodesy/geodesy.api.ts';
 import { loadPanoramas, type PanoramaHost, photoCamera } from '../../src/imagery/panoramas.ts';
 import { panoramaxPanoramas, panoramaxSequence } from '../../src/imagery/panoramax.ts';
 import type { LonLat } from '../../src/types.ts';

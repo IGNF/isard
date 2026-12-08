@@ -9,8 +9,15 @@
 import type { FillLayer, LineLayer } from '../data/features.api.ts';
 import type { Feature } from '../data/features.ts';
 import { compileModule } from '../engine-loader.ts';
-import { areaOfUse, type CrsLike, forwardMany, getCrs, inverseMany, isBuiltInCrs } from '../geodesy/crs.ts';
-import { epsgCode } from '../geodesy/geodesy.api.ts';
+import {
+  areaOfUse,
+  type CrsLike,
+  epsgCode,
+  forwardMany,
+  getCrs,
+  inverseMany,
+  isBuiltInCrs,
+} from '../geodesy/geodesy.api.ts';
 import type { GeoMap } from '../map.ts';
 import type { LonLat } from '../types.ts';
 import {
@@ -227,7 +234,7 @@ export const addCrsGrid = (map: CrsGridHost, options: CrsGridOptions = {}): CrsG
   const { color = '#3b4a6b', width = 1, opacity = 0.7, labels = true } = options;
   const { crs: name = 'EPSG:2154' } = options;
   const crs = getCrs(name);
-  const extent = options.extent ?? areaOfUse(name);
+  const extent = options.extent ?? (typeof name === 'string' ? areaOfUse(name) : undefined);
   const style = typeof options.footprint === 'object' ? options.footprint : {};
   // The area's rectangle shaded and edged under the lines (added before them), straight in the CRS, bent on the map:
   // its data once the module has made it

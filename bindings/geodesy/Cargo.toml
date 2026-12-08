@@ -17,6 +17,8 @@ crate-type = ["cdylib"]
 glam.workspace = true
 # The SDK's points go through the projections one at a time: their sine and cosine together
 isard-geodesy = { path = "../../crates/domain/geodesy", features = ["libm-sincos"] }
+# The application's own CRSs (proj4js) called back for their grid north
+js-sys.workspace = true
 wasm-bindgen.workspace = true
 
 [lints]

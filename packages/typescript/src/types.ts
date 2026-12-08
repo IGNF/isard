@@ -4,7 +4,7 @@ import type { TileGrid } from './cartography/grid.ts';
 import type { RasterLayer } from './cartography/raster.ts';
 import type { VectorTiles } from './cartography/vectortiles.ts';
 import type { Feature, FeatureData, Geometry, Ramp, Size } from './data/features.ts';
-import type { CrsLike } from './geodesy/crs.ts';
+import type { CrsLike } from './geodesy/geodesy.api.ts';
 import type { LonLat } from './geodesy/lon-lat.ts';
 import type { Layer } from './layers/layers.ts';
 import type { Clock } from './map/clock.ts';

@@ -11,7 +11,7 @@
  * await panoramas.show(panoramas.nearest([2.3345, 48.8505]).index);
  * ```
  */
-import { getCrs, gridNorth } from '../geodesy/crs.ts';
+import { getCrs, gridNorth } from '../geodesy/geodesy.api.ts';
 import type { FirstPersonView, LonLat } from '../types.ts';
 import { fetchOk } from '../util/fetch.ts';
 import { RAD } from '../util/geo.ts';

@@ -86,8 +86,15 @@ impl Transverse {
     /// UTM zone `zone` (1 to 60), north or south, on an ellipsoid
     #[must_use]
     pub fn utm(ellipsoid: Ellipsoid, zone: u32, south: bool) -> Self {
-        Self::new(
-            ellipsoid,
+        let (lon0, k0, false_origin) = Self::utm_parameters(zone, south);
+
+        Self::new(ellipsoid, lon0, k0, false_origin)
+    }
+
+    /// A UTM zone's central meridian (degrees), scale on it and false easting and northing (metres)
+    #[must_use]
+    pub(crate) fn utm_parameters(zone: u32, south: bool) -> (f64, f64, (f64, f64)) {
+        (
             f64::from(zone) * 6.0 - 183.0,
             0.9996,
             (500_000.0, if south { 10_000_000.0 } else { 0.0 }),
