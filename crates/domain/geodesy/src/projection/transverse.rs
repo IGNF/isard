@@ -93,7 +93,7 @@ impl Transverse {
 
     /// A UTM zone's central meridian (degrees), scale on it and false easting and northing (metres)
     #[must_use]
-    pub fn utm_parameters(zone: u32, south: bool) -> (f64, f64, (f64, f64)) {
+    pub(crate) fn utm_parameters(zone: u32, south: bool) -> (f64, f64, (f64, f64)) {
         (
             f64::from(zone) * 6.0 - 183.0,
             0.9996,

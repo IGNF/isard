@@ -5,7 +5,7 @@
 
 use glam::DVec2;
 use isard_geodesy::crs::{
-    self as geo, CrsParameters, NameKey, Named, Registry, epsg_code as code_of, grid_north_of as numeric_grid_north,
+    self as geo, CrsParameters, Named, Registry, epsg_code as code_of, grid_north_of as numeric_grid_north,
 };
 use isard_geodesy::projection::Ellipsoid;
 use js_sys::{Array, Float64Array, Function, Reflect};
@@ -56,7 +56,7 @@ pub struct Crs {
         module = "geodesy",
         js_class = "GeodesyCrs",
         like = "ApplicationCrs",
-        like_doc = "A CRS the application computes itself, such as a converter of proj4js (`proj4('EPSG:27572')`): its point conversions"
+        like_doc = "A CRS the application computes itself, such as proj4js's (`proj4('EPSG:27572')`): its point conversions"
     )
 )]
 #[wasm_bindgen(js_class = GeodesyCrs)]
@@ -85,7 +85,7 @@ impl Crs {
         }
     }
 
-    /// Points converted in place: the CRS's coordinates to longitudes and latitudes (`forwardMany`'s inverse)
+    /// Points converted in place, back to longitudes and latitudes
     #[cfg_attr(isard_api, api(many = "inverse", unless = "is_geographic"))]
     #[wasm_bindgen(js_name = inverseMany)]
     pub fn inverse_many(&self, points: &mut [f64], stride: usize) {
@@ -125,8 +125,7 @@ impl From<geo::Crs> for Crs {
 /// definitions registered as their parameters (what the workers are sent)
 #[derive(Default)]
 struct Names {
-    registry: Registry,
-    applications: Vec<(NameKey, JsValue)>,
+    registry: Registry<JsValue>,
     /// The names registered by a proj4 definition, in their order
     definitions: Vec<String>,
     /// Their parameters, `CrsParameters::NUMBERS` numbers each
@@ -147,16 +146,7 @@ thread_local! {
 pub fn get_crs(name: &str) -> Result<JsValue, JsError> {
     NAMES.with_borrow(|names| match names.registry.get(name) {
         Some(Named::Crs(crs)) => Ok(Crs::from(crs).into()),
-        Some(Named::Application) => {
-            let key = Registry::key(name);
-
-            Ok(names
-                .applications
-                .iter()
-                .find(|(k, _)| *k == key)
-                .map(|(_, object)| object.clone())
-                .unwrap_or_default())
-        }
+        Some(Named::Application(object)) => Ok(object.clone()),
         None => Err(JsError::new(
             &[
                 "isard: unknown CRS ",
@@ -194,11 +184,7 @@ pub fn register_crs(
     }
 
     NAMES.with_borrow_mut(|names| {
-        let key = Registry::key(name);
-
-        names.registry.register(name, Named::Application);
-        names.applications.retain(|(k, _)| *k != key);
-        names.applications.push((key, definition));
+        names.registry.register(name, Named::Application(definition));
     });
 
     Ok(())
@@ -218,10 +204,7 @@ fn register_parameters(name: &str, numbers: &[f64]) -> Result<(), JsError> {
     };
 
     NAMES.with_borrow_mut(|names| {
-        let key = Registry::key(name);
-
         names.registry.register(name, Named::Crs(crs));
-        names.applications.retain(|(k, _)| *k != key);
         names.definitions.push(name.to_owned());
         names.parameters.extend_from_slice(numbers);
     });

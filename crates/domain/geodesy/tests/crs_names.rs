@@ -6,7 +6,7 @@
 use isard_geodesy::crs::{Named, Registry, epsg_code};
 
 /// A name's state as the fixture records it
-fn state(registry: &Registry, name: &str) -> serde_json::Value {
+fn state(registry: &Registry<()>, name: &str) -> serde_json::Value {
     serde_json::json!({
         "name": name,
         "code": epsg_code(name),
@@ -21,7 +21,7 @@ fn state(registry: &Registry, name: &str) -> serde_json::Value {
 fn names_read_and_registered_as_recorded() {
     let fixture: serde_json::Value =
         serde_json::from_str(include_str!("../../../../tests/fixtures/crs-names.json")).unwrap();
-    let mut registry = Registry::default();
+    let mut registry = Registry::<()>::default();
 
     for recorded in fixture["names"].as_array().unwrap() {
         assert_eq!(&state(&registry, recorded["name"].as_str().unwrap()), recorded);
@@ -36,8 +36,8 @@ fn names_read_and_registered_as_recorded() {
         let found = fields.remove("found").unwrap();
         let name = recorded["name"].as_str().unwrap().to_owned();
 
-        registry.register(register.as_str().unwrap(), Named::Application);
-        assert_eq!(registry.get(&name) == Some(Named::Application), found, "{name}");
+        registry.register(register.as_str().unwrap(), Named::Application(()));
+        assert_eq!(registry.get(&name) == Some(Named::Application(&())), found, "{name}");
         assert_eq!(state(&registry, &name), recorded, "{name}");
     }
 }

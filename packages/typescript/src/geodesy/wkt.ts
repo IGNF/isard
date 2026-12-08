@@ -20,8 +20,9 @@ const LAT_LON: ApplicationCrs = { forward: ([lon, lat]) => [lat, lon], inverse: 
  * module (`isard_geodesy::file_crs`): its EPSG code when it names one, else a Lambert Conformal Conic or a Transverse
  * Mercator made from its parameters, Web Mercator by its ESRI name, longitudes and latitudes for a geographic CRS on
  * WGS 84's datum. Read longitude first whatever its axes say (a GeoPackage's coordinates are x then y); `axisOrder`
- * honours them (a WFS's output in EPSG:4326, the IGN's shapefiles latitude first as their `.prj` says). Undefined for one it cannot place (`registerCrs` names it): a datum
- * other than WGS 84's (ED50, OSGB36, the NTF), a unit other than the metre (US feet), another method
+ * honours them (a WFS's output in EPSG:4326, the IGN's shapefiles latitude first as their `.prj` says). Undefined for
+ * one it cannot place (`registerCrs` names it): a datum other than WGS 84's (ED50, OSGB36, the NTF), a unit other than
+ * the metre (US feet), another method
  */
 export const crsOfWkt = (wkt: string, options: { axisOrder?: boolean } = {}): CrsLike | undefined => {
   const read = readWkt(wkt);

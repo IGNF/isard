@@ -1,10 +1,11 @@
 /**
- * The geodesy module (`bindings/geodesy` on `crates/domain/geodesy`): the projections of the built-in CRSs, the same code the
- * engine places its flat views with and the command line prepares data with. Its bytes are embedded in the package
- * (`wasm/isard_geodesy_wasm.js`, some 40 KB gzipped) and compiled the first time a CRS needs them (`geodesy()`), so
- * that `getCrs`, `reproject` and the rest (`geodesy/geodesy.api.ts`, generated) stay synchronous, without a URL to resolve, and a map without a CRS never
- * pays for them. A worker gets the page's compiled module in a message (`loadGeodesy`) instead, once the page has
- * compiled it (`onGeodesy`): the workers' bundles leave the bytes out.
+ * The geodesy module (`bindings/geodesy` on `crates/domain/geodesy`): the projections of the built-in CRSs, the same
+ * code the engine places its flat views with and the command line prepares data with. Its bytes are embedded in the
+ * package (`wasm/isard_geodesy_wasm.js`, some 45 KB gzipped) and compiled the first time a CRS needs them
+ * (`geodesy()`), so that `getCrs`, `reproject` and the rest (`geodesy/geodesy.api.ts`, generated) stay synchronous,
+ * without a URL to resolve, and a map without a CRS never pays for them. A worker gets the page's compiled module in a
+ * message (`loadGeodesy`) instead, once the page has compiled it (`onGeodesy`): the workers' bundles leave the bytes
+ * out.
  *
  * MGRS, the `.prj` reading and the proj4 definitions' (`registerCrs`) are a second module (`bindings/geodesy-texts`,
  * `wasm/isard_geodesy_texts_wasm.js`), embedded the same way and compiled at their first call (`geodesyTexts()`), so

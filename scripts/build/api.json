@@ -733,7 +733,7 @@
         "class": true,
         "js_class": "GeodesyCrs",
         "like": "ApplicationCrs",
-        "like_doc": "A CRS the application computes itself, such as a converter of proj4js (`proj4('EPSG:27572')`): its point conversions",
+        "like_doc": "A CRS the application computes itself, such as proj4js's (`proj4('EPSG:27572')`): its point conversions",
         "module": "geodesy"
       },
       "doc": "A coordinate reference system isard computes: longitudes and latitudes (degrees) to its coordinates (x east, y\nnorth, metres) and back, exact to a micrometre against PROJ. Built in (`getCrs('EPSG:2154')`), read from a proj4\ndefinition (`registerCrs`), made from a projection's parameters (`lambertConformalConic`…) or from a `.prj`\n(`crsOfWkt`)",
@@ -809,7 +809,7 @@
             "unless": "is_geographic"
           },
           "async": false,
-          "doc": "Points converted in place: the CRS's coordinates to longitudes and latitudes (`forwardMany`'s inverse)",
+          "doc": "Points converted in place, back to longitudes and latitudes",
           "export": "inverseMany",
           "flags": [],
           "name": "inverse_many",

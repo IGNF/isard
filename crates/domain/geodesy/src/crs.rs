@@ -448,21 +448,28 @@ impl CrsParameters {
 
 /// What a name was registered as (`Registry::register`)
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Named {
+pub enum Named<A> {
     /// A CRS isard computes (read from a proj4 definition, or built)
     Crs(Crs),
-    /// A CRS the application computes itself (a proj4js object), kept by the page
-    Application,
+    /// A CRS computed outside isard, by its caller: whatever the caller keeps to find it again
+    Application(A),
 }
 
 /// The CRSs an application names (`registerCrs('EPSG:27572', '+proj=lcc …')`), over the built-in ones: a registered
 /// name wins. Names are compared by their EPSG code when they have one (`EPSG:2154` is
 /// `urn:ogc:def:crs:EPSG::2154`), else trimmed and in capitals
 ///
-/// A few names at most: kept in a list, which the geodesy module carries lighter than a hash map
-#[derive(Clone, Debug, Default)]
-pub struct Registry {
-    named: Vec<(NameKey, Named)>,
+/// `A` is what the caller keeps of a CRS it computes itself (`Named::Application`). A few names at most: kept in a
+/// list, which the geodesy module carries lighter than a hash map
+#[derive(Clone, Debug)]
+pub struct Registry<A> {
+    named: Vec<(NameKey, Named<A>)>,
+}
+
+impl<A> Default for Registry<A> {
+    fn default() -> Self {
+        Self { named: Vec::new() }
+    }
 }
 
 /// The form a CRS name is compared by: its EPSG code, else the name trimmed and in capitals (ASCII)
@@ -474,7 +481,7 @@ pub enum NameKey {
     Name(String),
 }
 
-impl Registry {
+impl<A> Registry<A> {
     /// The form a name is compared by
     #[must_use]
     pub fn key(name: &str) -> NameKey {
@@ -482,7 +489,7 @@ impl Registry {
     }
 
     /// Names a CRS, over a built-in one of that name
-    pub fn register(&mut self, name: &str, named: Named) {
+    pub fn register(&mut self, name: &str, named: Named<A>) {
         let key = Self::key(name);
 
         self.named.retain(|(k, _)| *k != key);
@@ -491,15 +498,21 @@ impl Registry {
 
     /// What a name was registered as, if it was
     #[must_use]
-    pub fn registered(&self, name: &str) -> Option<Named> {
+    pub fn registered(&self, name: &str) -> Option<Named<&A>> {
         let key = Self::key(name);
 
-        self.named.iter().find(|(k, _)| *k == key).map(|(_, named)| *named)
+        self.named
+            .iter()
+            .find(|(k, _)| *k == key)
+            .map(|(_, named)| match named {
+                Named::Crs(crs) => Named::Crs(*crs),
+                Named::Application(application) => Named::Application(application),
+            })
     }
 
     /// The CRS of a name: registered, else built in; None for an unknown name
     #[must_use]
-    pub fn get(&self, name: &str) -> Option<Named> {
+    pub fn get(&self, name: &str) -> Option<Named<&A>> {
         self.registered(name).or_else(|| Crs::from_name(name).map(Named::Crs))
     }
 
