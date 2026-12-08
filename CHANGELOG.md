@@ -46,6 +46,7 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   (`deps = "map: GeoMap"`, the type's module in `wasm-facade.toml`'s `[imports]`): `new LineLayer(map, options)`, made
   and placed by `map.addLines(options)`; a property is a pair of methods (`accessors = "methods"`, `getMaxPitch()` /
   `setMaxPitch(value)`).
+- The `to-rgba` style expression: a color's channels from 0 to 255 and its alpha from 0 to 1.
 
 - `addCrsGrid`'s `extent`: the grid kept to an area, by default Lambert-93's area of use for Lambert-93, its lines no
   longer drawn across the world on a wide view (`CrsGrid.area`, that area's box in the CRS); its `footprint`: that
