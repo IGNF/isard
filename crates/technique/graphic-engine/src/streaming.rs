@@ -17,8 +17,8 @@
 //! What a source may ask besides the defaults, each off unless set (the rasters set them all, `isard_engine::raster`):
 //! - a node with nothing there (`missing`: a 404), never asked again until the source changes, its nearest ancestor
 //!   that can load asked for in its place and standing in for good (MapLibre's `findLoadedParent`);
-//! - the loaded descendants of a node still loading stand in for it, `REPLACING_LEVELS` deep (MapLibre's
-//!   `_retainLoadedChildren`), as those drawn before already do;
+//! - the loaded descendants of a node still loading stand in for it (`replacing_levels`, `REPLACING_LEVELS` for the
+//!   rasters: MapLibre's `_retainLoadedChildren`), as those drawn before already do;
 //! - a cap on the contents held (`max_contents`: a pool of fixed slots), the least recently drawn let go to make room,
 //!   nothing more asked once every content is drawn (a grazing view keeps its nearest nodes);
 //! - coarse nodes first (`cover_levels`): where nothing loaded covers a node yet, its ancestor that many levels up is
@@ -62,7 +62,8 @@ pub const RETRY_FIRST_MS: f64 = 1_000.0;
 /// The longest pause before a node that failed is asked again (ms)
 pub const RETRY_MAX_MS: f64 = 30_000.0;
 /// Levels under a node still loading searched for loaded descendants to stand in for it (MapLibre's
-/// `_retainLoadedChildren`): the former raster cache's `DESCENDANT_LEVELS`
+/// `_retainLoadedChildren`), for a source that asks for it (`Streaming::replacing_levels`): the former raster cache's
+/// `DESCENDANT_LEVELS`
 pub const REPLACING_LEVELS: u32 = 3;
 /// How long a source asked for fewer requests (429, 503: `throttled`) asks for none (ms): the former rasters' pause
 pub const THROTTLE_PAUSE_MS: f64 = 1000.0;
@@ -295,6 +296,9 @@ pub struct Streaming<C> {
     pub max_requests: usize,
     /// Levels up from a node nothing covers yet to the coarse node asked first; 0: none
     pub cover_levels: u32,
+    /// Levels under a node still loading searched for loaded descendants to stand in for it before its ancestor
+    /// (`REPLACING_LEVELS`); 0: none, its ancestor stands in
+    pub replacing_levels: u32,
     /// Contents held
     contents: usize,
     /// The nodes kept besides the view's (`keep`), and the coarse ones asked to stand in (`cover_levels`, a missing
@@ -333,6 +337,7 @@ impl<C> Streaming<C> {
             max_contents: usize::MAX,
             max_requests: MAX_REQUESTS,
             cover_levels: 0,
+            replacing_levels: 0,
             contents: 0,
             kept: Vec::new(),
             covers: Vec::new(),
@@ -776,7 +781,7 @@ impl<C> Streaming<C> {
     }
 
     /// The nodes to draw: each wanted node ready; for one still loading, the nodes drawn before inside it (a zoom
-    /// out keeps the finer ones until it is there), else its loaded descendants down to `REPLACING_LEVELS`, else its
+    /// out keeps the finer ones until it is there), else its loaded descendants down to `replacing_levels`, else its
     /// nearest ancestor ready (a zoom in keeps the coarser one). Where the finer ones cover only part of a node still
     /// loading, the rest stays empty until it comes, as with the former page
     fn choose_drawn(&mut self) {
@@ -822,7 +827,7 @@ impl<C> Streaming<C> {
             }
 
             found.clear();
-            self.loaded_descendants(node, REPLACING_LEVELS, &mut found);
+            self.loaded_descendants(node, self.replacing_levels, &mut found);
             if !found.is_empty() {
                 for &descendant in &found {
                     self.draw(descendant, update);
@@ -1559,6 +1564,7 @@ mod tests {
         let mut s = streaming();
         let source = Quadtree { deepest: 6 };
 
+        s.replacing_levels = REPLACING_LEVELS;
         // Two grandchildren loaded, then kept off the view
         s.update(&source, &Wants(vec![(4, 0, 0), (4, 3, 3)]), (true, false), 0.0);
         load_all(&mut s, 1);
@@ -1568,6 +1574,21 @@ mod tests {
         // Their grandparent wanted: they stand in rather than nothing
         s.update(&source, &Wants(vec![(2, 0, 0)]), (true, false), 2.0);
         assert_eq!(tiles(&s, s.drawn()), [(4, 0, 0), (4, 3, 3)]);
+    }
+
+    #[test]
+    fn without_replacing_levels_the_loaded_descendants_of_a_tile_still_loading_do_not_stand_in() {
+        let mut s = streaming();
+        let source = Quadtree { deepest: 6 };
+
+        s.update(&source, &Wants(vec![(4, 0, 0), (4, 3, 3)]), (true, false), 0.0);
+        load_all(&mut s, 1);
+        s.update(&source, &Wants(vec![(5, 31, 31)]), (true, false), 1.0);
+        let _asked = s.take_work();
+
+        // Their grandparent wanted: nothing stands in, as for the vector tiles
+        s.update(&source, &Wants(vec![(2, 0, 0)]), (true, false), 2.0);
+        assert_eq!(tiles(&s, s.drawn()), []);
     }
 
     #[test]

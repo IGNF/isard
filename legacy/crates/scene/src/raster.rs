@@ -15,7 +15,7 @@ use isard_core::raster::cache::Cache;
 use isard_core::raster::{TILE, data};
 use isard_graphic_engine::renderer::pages::{self, Pool, Sample};
 use isard_graphic_engine::spatial::{HAS_CONTENT, NO_NODE};
-use isard_graphic_engine::streaming::{Counts, Load, Measure, Streaming, View as StreamView};
+use isard_graphic_engine::streaming::{Counts, Load, Measure, REPLACING_LEVELS, Streaming, View as StreamView};
 use isard_layers::xyz::source::{RASTER_PIXELS, XyzSource, key_tile};
 use isard_map::camera::View;
 use isard_map::camera::tiles::{ReliefTops, StreamedTiles, TileId, TileMeasure};
@@ -86,6 +86,7 @@ impl RasterTiles {
 
         stream.max_contents = pool.slots();
         stream.cover_levels = COVER_LEVELS;
+        stream.replacing_levels = REPLACING_LEVELS;
 
         Ok(Self {
             masks: mask::MaskJobs::default(),
