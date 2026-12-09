@@ -215,14 +215,14 @@ const levelProblems = metadata.packages
  * feature is the browser's side of the ports, and `isard-rhi`, whose `wgpu` feature is WebGPU in the browser
  * (docs/contribute/target.md: `js_sys` and `web_sys` only in `isard-system::web` and the RHI's backends). Checked by
  * folder, every crate of `crates/` with every feature, those two without that feature: wasm-bindgen, web-sys and js-sys
- * nowhere in their trees, and declared by `isard-system` only optional, behind `web`
+ * nowhere in their trees, and declared by those two only optional, behind that feature
  */
 const BROWSER = /^(web-sys|js-sys|wasm-bindgen(-.*)?)$/;
 const SYSTEM = { name: 'isard-system', feature: 'web' };
 const BROWSER_FEATURES: Record<string, string> = { [SYSTEM.name]: SYSTEM.feature, [RHI]: 'wgpu' };
 
 const browserProblemsOf = async (pkg: Package): Promise<string[]> => {
-  const system = pkg.name === SYSTEM.name;
+  const allowedFeature = BROWSER_FEATURES[pkg.name];
   const declared = pkg.dependencies
     .filter((d) => BROWSER.test(d.name))
     .filter((d) => {
@@ -231,12 +231,12 @@ const browserProblemsOf = async (pkg: Package): Promise<string[]> => {
         .filter(([, list]) => list.some((f) => f === `dep:${key}` || f === key || f.startsWith(`${key}/`)))
         .map(([feature]) => feature);
 
-      return !(system && d.optional && enabling.every((f) => f === SYSTEM.feature));
+      return !(allowedFeature !== undefined && d.optional && enabling.every((f) => f === allowedFeature));
     })
     .map(
       (d) =>
-        `${pkg.name} depends on ${d.name}: in crates/, the browser only in isard-system, optional, behind its ` +
-        `\`${SYSTEM.feature}\` feature`,
+        `${pkg.name} depends on ${d.name}: in crates/, the browser only optional, behind isard-system's ` +
+        `\`${SYSTEM.feature}\` or ${RHI}'s \`wgpu\` feature`,
     );
   const features = Object.keys(pkg.features).filter((f) => f !== BROWSER_FEATURES[pkg.name]);
   const featureArgs = features.length > 0 ? ['--features', features.join(',')] : [];
