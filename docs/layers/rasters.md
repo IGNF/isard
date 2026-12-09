@@ -315,7 +315,7 @@ with CORS and kept for the neighbouring tiles.
 
 ```ts [TypeScript]
 map.addRaster(geoplateformeWmts('GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2.L93', { matrixSet: '2154_10cm_6_20', format: 'image/jpeg' }));
-map.addRaster({ url, grid: await wmtsGrid(capabilitiesUrl, 'LAYER', 'MATRIXSET') });
+map.addRaster({ url, grid: await wmtsGrid(capabilitiesUrl, 'LAYER', { matrixSet: 'MATRIXSET' }) });
 map.addRaster({ url: '…&CRS=EPSG:2154&BBOX={bbox}&WIDTH={width}&HEIGHT={height}', grid: { crs: 'EPSG:2154' } });
 ```
 
