@@ -1,11 +1,19 @@
 /** A 3D Tiles tileset's coverage: its children's boxes in longitude and latitude, a child tileset read when met */
 import { afterEach, expect, test } from 'bun:test';
-import { tilesetCoverage, volumeLonLat } from '../../src/city/tileset.ts';
+import { ecefLonLat, tilesetCoverage, volumeLonLat } from '../../src/city/tileset.ts';
 
 const realFetch = globalThis.fetch;
 
 afterEach(() => {
   globalThis.fetch = realFetch;
+});
+
+test('ECEF to longitude and latitude on WGS 84: the Panthéon', () => {
+  // 2.3463° E, 48.8462° N, 60 m above the ellipsoid
+  const [lon, lat] = ecefLonLat([4201842.2, 172164.5, 4779365.5]);
+
+  expect(lon).toBeCloseTo(2.3463, 3);
+  expect(lat).toBeCloseTo(48.8462, 3);
 });
 
 test('a region in radians and a box by its corners as longitude and latitude boxes', () => {

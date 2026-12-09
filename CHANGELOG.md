@@ -11,8 +11,7 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   one or an implicit subtree gives its tiles as plain values (bounding sphere and box, error, refinement, contents,
   transform), which the legacy tree copies until the traversal moves to `graphic-engine::streaming`. The same tiles as
   before on the Bâtiments 3D root, the Lille photomesh and `CesiumGS`'s sparse implicit samples
-  (`tests/fixtures/tileset-read.json`, recorded on the former reader). The SDK's own ECEF conversion is replaced by the
-  geodesy module's `ecefToLonLat` (internal).
+  (`tests/fixtures/tileset-read.json`, recorded on the former reader).
 
 - The 3D Tiles contents read in `isard-layers` (`city::tiles3d::content` and `metadata`, features `tiles3d`,
   `instanced`, `draco`, `sog`), SOG files in `isard-graphic-engine` (`formats::sog`) and the points' and splats'

@@ -51,12 +51,15 @@ fn files(name: &str, url: &str) -> HashMap<String, Vec<u8>> {
 /// child of the tile grafted under
 fn grown(name: &str, url: &str) -> Vec<Tile> {
     let files = files(name, url);
-    let mut tiles = read(&files[url], url, &Inherited::ROOT).expect("the tileset");
+    let mut tiles = Vec::new();
+
+    read(&files[url], url, &Inherited::ROOT, &mut tiles).expect("the tileset");
+
     let mut grafted = HashSet::new();
 
     loop {
         let next = (0..tiles.len()).filter(|i| !grafted.contains(i)).find_map(|i| {
-            let tile = &tiles[i];
+            let tile: &Tile = &tiles[i];
 
             if tile.implicit.as_ref().is_some_and(Placeholder::in_memory) {
                 return Some((i, None));
@@ -75,9 +78,9 @@ fn grown(name: &str, url: &str) -> Vec<Tile> {
 
         grafted.insert(at);
 
-        let more = if let Some(placeholder) = tiles[at].implicit.take() {
+        let below = if let Some(placeholder) = tiles[at].implicit.take() {
             tiles[at].contents.clear();
-            placeholder.expand(bytes, &url).expect("a subtree")
+            placeholder.expand(bytes, &url, &mut tiles).expect("a subtree")
         } else {
             let parent = &tiles[at];
             let inherited = Inherited {
@@ -86,18 +89,12 @@ fn grown(name: &str, url: &str) -> Vec<Tile> {
                 depth: parent.depth + 1,
             };
 
-            read(bytes, &url, &inherited).expect("an external tileset")
+            Some(read(bytes, &url, &inherited, &mut tiles).expect("an external tileset"))
         };
-        let first = tiles.len();
 
-        if !more.is_empty() {
-            tiles[at].children.push(first);
+        if let Some(below) = below {
+            tiles[at].children.push(below);
         }
-        tiles.extend(more.into_iter().map(|mut tile| {
-            tile.children.iter_mut().for_each(|c| *c += first);
-
-            tile
-        }));
     }
 
     tiles

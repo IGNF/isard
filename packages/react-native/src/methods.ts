@@ -184,7 +184,7 @@ export const METHODS = [
   'easeTo',
   'eastU',
   'eastV',
-  'ecefToLonLat',
+  'ecefLonLat',
   'elevationAt',
   'emit',
   'encodeTile',

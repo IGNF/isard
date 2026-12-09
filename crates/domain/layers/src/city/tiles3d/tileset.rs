@@ -48,7 +48,7 @@ pub struct Tile {
     pub y_up: bool,
     /// Its depth from the root tile of the whole tree (0), external tilesets and subtrees included
     pub depth: u32,
-    /// Its child tiles, indices in the list it was read into
+    /// Its child tiles, indices in the list it was read into (`Tiles::add_child`)
     pub children: Vec<usize>,
     /// The implicit tiling it stands for until expanded: its content is the subtree file holding it
     pub implicit: Option<Placeholder>,
@@ -77,6 +77,32 @@ impl Inherited {
 /// Deepest tile read, external tilesets included: a tileset nesting tiles past it is refused
 pub const MAX_DEPTH: u32 = 64;
 
+/// Where the tiles read go, each as it is read: a tree keeps them in its own shape, with no list in between
+pub trait Tiles {
+    /// Keeps a tile (its children come after it, linked by `add_child`); returns its index
+    ///
+    /// # Errors
+    ///
+    /// When it keeps no more tiles.
+    fn push(&mut self, tile: Tile) -> Result<usize, String>;
+
+    /// Makes `child` a child of `parent`, both indices `push` returned
+    fn add_child(&mut self, parent: usize, child: usize);
+}
+
+/// A list of tiles, the children by index in it
+impl Tiles for Vec<Tile> {
+    fn push(&mut self, tile: Tile) -> Result<usize, String> {
+        self.push(tile);
+
+        Ok(self.len() - 1)
+    }
+
+    fn add_child(&mut self, parent: usize, child: usize) {
+        self[parent].children.push(child);
+    }
+}
+
 /// Content of a URI, by its extension; unknown ones are taken for meshes (the decoder checks the first bytes)
 pub(super) fn classify(url: &str, uri: &str) -> Content {
     let absolute = resolve(url, uri);
@@ -92,34 +118,30 @@ pub(super) fn classify(url: &str, uri: &str) -> Content {
 }
 
 /// Reads a tileset whose URL is `url` (relative URIs resolve against it), its root tile taking `inherited`: its tiles,
-/// the root first, each before its children.
+/// each to `tiles` as it is read, before its children; returns the root's index.
 ///
 /// # Errors
 ///
 /// A JSON that is not a tileset, a bounding volume without sphere, box or region or not finite, a bad implicit tiling,
 /// a tile deeper than `MAX_DEPTH`.
-pub fn read(json: &[u8], url: &str, inherited: &Inherited) -> Result<Vec<Tile>, String> {
+pub fn read<T: Tiles>(json: &[u8], url: &str, inherited: &Inherited, tiles: &mut T) -> Result<usize, String> {
     let tileset: TilesetJson = serde_json::from_slice(json).map_err(|e| format!("tileset: {e}"))?;
     let y_up = !tileset
         .asset
         .gltf_up_axis
         .as_deref()
         .is_some_and(|a| a.eq_ignore_ascii_case("z"));
-    let mut tiles = Vec::new();
-
-    read_tile(&tileset.root, url, inherited, y_up, &mut tiles)?;
-
-    Ok(tiles)
+    read_tile(&tileset.root, url, inherited, y_up, tiles)
 }
 
 /// Reads a tile and its children (or the placeholder of its implicit tiling) into `tiles`; returns its index.
 /// `inherited`: its parent's transform and refinement, and its depth
-fn read_tile(
+fn read_tile<T: Tiles>(
     tile: &TileJson,
     url: &str,
     inherited: &Inherited,
     y_up: bool,
-    tiles: &mut Vec<Tile>,
+    tiles: &mut T,
 ) -> Result<usize, String> {
     let depth = inherited.depth;
 
@@ -166,16 +188,10 @@ fn read_tile(
             replace,
             y_up,
         )?;
-        let index = tiles.len();
-
-        tiles.push(Placeholder::tile(Rc::new(tiling), Coord::ROOT, None, depth));
-
-        return Ok(index);
+        return tiles.push(Placeholder::tile(Rc::new(tiling), Coord::ROOT, None, depth));
     }
 
-    let index = tiles.len();
-
-    tiles.push(Tile {
+    let index = tiles.push(Tile {
         center,
         radius,
         bounds: volume.oriented(&transform),
@@ -187,7 +203,7 @@ fn read_tile(
         depth,
         children: Vec::new(),
         implicit: None,
-    });
+    })?;
 
     let below = Inherited {
         transform,
@@ -198,10 +214,20 @@ fn read_tile(
     for child in &tile.children {
         let child = read_tile(child, url, &below, y_up, tiles)?;
 
-        tiles[index].children.push(child);
+        tiles.add_child(index, child);
     }
 
     Ok(index)
+}
+
+/// `read` into a list, for the tests
+#[cfg(test)]
+pub(super) fn read_list(json: &[u8], url: &str, inherited: &Inherited) -> Result<Vec<Tile>, String> {
+    let mut tiles = Vec::new();
+
+    read(json, url, inherited, &mut tiles)?;
+
+    Ok(tiles)
 }
 
 /// A tileset file (`tileset.json`, an external tileset)
@@ -332,7 +358,7 @@ mod tests {
                 child("v.vctr")
             ),
         ));
-        let tiles = read(
+        let tiles = read_list(
             json.as_bytes(),
             "https://example.org/mesh/tileset.json?key=1",
             &Inherited::ROOT,
@@ -373,7 +399,7 @@ mod tests {
             replace: false,
             depth: 7,
         };
-        let tiles = read(json.as_bytes(), "https://example.org/t/tileset.json", &inherited).unwrap();
+        let tiles = read_list(json.as_bytes(), "https://example.org/t/tileset.json", &inherited).unwrap();
         let center = geodesy::to_ecef(3.06, 50.63, 30.0) + DVec3::new(10.0, 5.0, 0.0);
 
         assert!(tiles[0].center.distance(center) < 1e-6);
@@ -393,7 +419,7 @@ mod tests {
             tileset(r#"{"boundingVolume":{},"geometricError":1}"#),
             tileset(r#"{"boundingVolume":{"sphere":[0,0,0,-1]},"geometricError":1}"#),
         ] {
-            assert!(read(json.as_bytes(), "", &Inherited::ROOT).is_err(), "{json}");
+            assert!(read_list(json.as_bytes(), "", &Inherited::ROOT).is_err(), "{json}");
         }
         // Six tiles nested in a tileset grafted 60 tiles down: past the depth limit
         let inherited = Inherited {
@@ -401,7 +427,7 @@ mod tests {
             ..Inherited::ROOT
         };
 
-        assert!(read(tileset(&deep).as_bytes(), "", &inherited).is_err_and(|e| e.contains("too deep")));
-        assert!(read(tileset(&deep).as_bytes(), "", &Inherited::ROOT).is_ok());
+        assert!(read_list(tileset(&deep).as_bytes(), "", &inherited).is_err_and(|e| e.contains("too deep")));
+        assert!(read_list(tileset(&deep).as_bytes(), "", &Inherited::ROOT).is_ok());
     }
 }

@@ -64,7 +64,13 @@ fn tileset_reading(c: &mut Criterion) {
         let json = tileset_file(&format!("{name}/tileset.json"));
 
         group.bench_function(name, |b| {
-            b.iter(|| read(black_box(&json), url, &Inherited::ROOT).expect("tileset"));
+            b.iter(|| {
+                let mut tiles = Vec::new();
+
+                read(black_box(&json), url, &Inherited::ROOT, &mut tiles).expect("tileset");
+
+                tiles
+            });
         });
     }
 
@@ -87,24 +93,29 @@ fn tileset_reading(c: &mut Criterion) {
 
     group.bench_function("implicit quadtree", |b| {
         b.iter(|| {
-            let mut pending = read(&json, &format!("{base}tileset.json"), &Inherited::ROOT).expect("tileset");
-            let mut count = 0;
+            let mut tiles = Vec::new();
 
-            // Each placeholder whose subtree file is there
-            while let Some(tile) = pending.pop() {
-                count += 1;
+            read(&json, &format!("{base}tileset.json"), &Inherited::ROOT, &mut tiles).expect("tileset");
 
-                let file = match tile.contents.first() {
+            let mut next = 0;
+
+            // Each placeholder whose subtree file is there, in the order the tiles grow
+            while next < tiles.len() {
+                let file = match tiles[next].contents.first() {
                     Some(Content::Tileset(url)) => subtrees.iter().find(|(u, _)| u == url),
                     _ => None,
                 };
 
-                if let (Some(placeholder), Some((url, bytes))) = (tile.implicit, file) {
-                    pending.extend(placeholder.expand(bytes, url).expect("subtree"));
+                if let Some((url, bytes)) = file
+                    && let Some(placeholder) = tiles[next].implicit.take()
+                    && let Some(tile) = placeholder.expand(bytes, url, &mut tiles).expect("subtree")
+                {
+                    tiles[next].children.push(tile);
                 }
+                next += 1;
             }
 
-            count
+            tiles
         });
     });
 

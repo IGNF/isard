@@ -21,7 +21,7 @@ mod traversal;
 use glam::{DMat4, DVec3};
 use isard_geodesy::body as geodesy;
 use isard_layers::city::tiles3d::implicit::Placeholder;
-use isard_layers::city::tiles3d::tileset::{self as read, Inherited, Tile};
+use isard_layers::city::tiles3d::tileset::{self as read, Inherited, Tile, Tiles};
 pub use isard_layers::city::tiles3d::volume::Bounds;
 use std::collections::HashMap;
 pub use traversal::{Focus, Refinement, Scratch, Selection, select, select_into};
@@ -155,21 +155,24 @@ impl Tree {
         if let Some(p) = parent
             && let Some(placeholder) = self.pending.remove(&p)
         {
-            let tiles = placeholder.expand(json, url)?;
+            let tile = placeholder.expand(
+                json,
+                url,
+                &mut Graft {
+                    tree: self,
+                    limited: false,
+                },
+            )?;
             let tileset = self.node_tileset.get(p).copied().unwrap_or(0);
 
             // Once expanded the placeholder is a plain empty node, the tile it stood for under it if available
             self.nodes[p].content = Content::None;
 
-            let tile = if tiles.is_empty() {
-                p
-            } else {
-                let tile = self.graft(tiles, false)?;
-
+            let tile = tile.map_or(p, |tile| {
                 self.nodes[p].children.push(tile);
 
                 tile
-            };
+            });
 
             self.node_tileset.resize(self.nodes.len(), tileset);
 
@@ -195,7 +198,23 @@ impl Tree {
                 depth: node.depth + 1,
             }
         });
-        let root = self.graft(read::read(json, url, &inherited)?, true)?;
+        let first = self.nodes.len();
+        let added = read::read(
+            json,
+            url,
+            &inherited,
+            &mut Graft {
+                tree: self,
+                limited: true,
+            },
+        );
+        let Ok(root) = added else {
+            // Nothing half-added: the nodes of a refused tileset are not in the tree
+            self.nodes.truncate(first);
+            self.pending.retain(|&node, _| node < first);
+
+            return added;
+        };
 
         self.tilesets.push((url.to_owned(), above));
         self.node_tileset.resize(self.nodes.len(), self.tilesets.len() - 1);
@@ -213,83 +232,70 @@ impl Tree {
     pub fn expandable(&self, tile: usize) -> bool {
         self.pending.get(&tile).is_some_and(Placeholder::in_memory)
     }
+}
 
-    /// Appends the tiles read (each before its children), a node and its companions each, the placeholders pending;
-    /// returns the first one's index. `limited`: refused past `max_nodes`, leaving nothing in the tree
-    fn graft(&mut self, tiles: Vec<Tile>, limited: bool) -> Result<usize, String> {
-        let first = self.nodes.len();
-        // Each tile's node: the tiles before it and their companions (a node for each content past the first)
-        let node_of: Vec<usize> = tiles
-            .iter()
-            .scan(first, |next, tile| {
-                let node = *next;
+/// The tree where the tiles read go, as they are read: a node and its companions for each, the placeholders pending
+struct Graft<'a> {
+    tree: &'a mut Tree,
+    /// Refused past `max_nodes` (a tileset; a subtree's tiles are not)
+    limited: bool,
+}
 
-                *next += tile.contents.len().max(1);
+impl Tiles for Graft<'_> {
+    fn push(&mut self, tile: Tile) -> Result<usize, String> {
+        let tree = &mut *self.tree;
 
-                Some(node)
-            })
-            .collect();
-
-        self.nodes.reserve(tiles.len());
-
-        for tile in tiles {
-            if limited && self.nodes.len() >= self.max_nodes {
-                // Nothing half-added: the nodes of a refused tileset are not in the tree
-                self.nodes.truncate(first);
-                self.pending.retain(|&node, _| node < first);
-
-                return Err(format!("tileset: more than {} tiles", self.max_nodes));
-            }
-
-            let Tile {
-                center,
-                radius,
-                bounds,
-                error,
-                replace,
-                contents,
-                transform,
-                y_up,
-                depth,
-                mut children,
-                implicit,
-            } = tile;
-            let index = self.nodes.len();
-
-            for child in &mut children {
-                *child = node_of[*child];
-            }
-
-            let node = |content: Content, children: Vec<usize>| Node {
-                center,
-                radius,
-                bounds,
-                geodetic: geodesy::from_ecef(center),
-                error,
-                replace,
-                content,
-                children,
-                companions: Vec::new(),
-                transform,
-                y_up,
-                depth,
-            };
-            let mut contents = contents.into_iter().map(Content::from);
-
-            self.nodes
-                .push(node(contents.next().unwrap_or(Content::None), children));
-            for content in contents {
-                let companion = self.nodes.len();
-
-                self.nodes.push(node(content, Vec::new()));
-                self.nodes[index].companions.push(companion);
-            }
-            if let Some(placeholder) = implicit {
-                self.pending.insert(index, placeholder);
-            }
+        if self.limited && tree.nodes.len() >= tree.max_nodes {
+            return Err(format!("tileset: more than {} tiles", tree.max_nodes));
         }
 
-        Ok(first)
+        let Tile {
+            center,
+            radius,
+            bounds,
+            error,
+            replace,
+            contents,
+            transform,
+            y_up,
+            depth,
+            children,
+            implicit,
+        } = tile;
+        let index = tree.nodes.len();
+        let node = |content: Content, children: Vec<usize>| Node {
+            center,
+            radius,
+            bounds,
+            geodetic: geodesy::from_ecef(center),
+            error,
+            replace,
+            content,
+            children,
+            companions: Vec::new(),
+            transform,
+            y_up,
+            depth,
+        };
+        let mut contents = contents.into_iter().map(Content::from);
+
+        tree.nodes
+            .push(node(contents.next().unwrap_or(Content::None), children));
+        for content in contents {
+            let companion = tree.nodes.len();
+
+            tree.nodes.push(node(content, Vec::new()));
+            tree.nodes[index].companions.push(companion);
+        }
+        if let Some(placeholder) = implicit {
+            tree.pending.insert(index, placeholder);
+        }
+
+        Ok(index)
+    }
+
+    fn add_child(&mut self, parent: usize, child: usize) {
+        self.tree.nodes[parent].children.push(child);
     }
 }
 

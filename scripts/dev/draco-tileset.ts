@@ -18,7 +18,7 @@ import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { draco } from '@gltf-transform/functions';
 import draco3d from 'draco3dgltf';
-import { ecefToLonLat } from '../../packages/typescript/src/geodesy/geodesy.api.ts';
+import { ecefLonLat } from '../../packages/typescript/src/city/tileset.ts';
 
 /** The source: the photomesh the `tiles3d` example streams */
 const SOURCE = 'https://webimaging.lillemetropole.fr/externe/maillage/2020_mel_5cm/';
@@ -53,7 +53,7 @@ const fetchOk = async (url: string) => {
 /** Whether a tile's bounding sphere comes within `RADIUS` of `CENTER` (horizontally) */
 const near = (tile: Tile) => {
   const [x = 0, y = 0, z = 0, radius = 0] = tile.boundingVolume.sphere ?? [];
-  const [lon, lat] = ecefToLonLat(x, y, z);
+  const [lon, lat] = ecefLonLat([x, y, z]);
   const metresPerDegree = (6_371_000 * Math.PI) / 180;
   const east = (lon - CENTER[0]) * metresPerDegree * Math.cos((CENTER[1] * Math.PI) / 180);
   const north = (lat - CENTER[1]) * metresPerDegree;

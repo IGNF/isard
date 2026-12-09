@@ -5,7 +5,6 @@
 //! - `crs`: the SDK's CRSs (the class `Crs`, `getCrs`, `registerCrs`, generated in `geodesy/geodesy.api.ts`), a point
 //!   at a time (its two numbers left in `out`, no allocation) or an array of points converted in place; the names the
 //!   page registers, the parameters of their proj4 definitions sent to the workers
-//! - `ecef`: an earth-centred, earth-fixed position's longitude and latitude (`ecefToLonLat`)
 //!
 //! What the SDK reads and writes as text, MGRS positions, `.prj` files and proj4 definitions (read into the parameters
 //! `registerCrs` takes), is a module of its own
@@ -13,4 +12,3 @@
 //! projections; the coordinate grids too (`bindings/coordinate-grids`), fetched with the first grid.
 
 mod crs;
-mod ecef;
