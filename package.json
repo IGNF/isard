@@ -66,6 +66,7 @@
     "mgrs": "2.2.0",
     "pbf": "5.2.1",
     "pixelmatch": "8.0.0",
+    "pmtiles": "4.5.0",
     "pngjs": "7.0.0",
     "puppeteer-core": "24.10.0",
     "ts-json-schema-generator": "2.10.0",

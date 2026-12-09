@@ -1,0 +1,325 @@
+/**
+ * Writes the tile archives' contract fixtures from their reference readers. Never edited by hand: run this again when
+ * an archive or a case changes.
+ *
+ *   bun scripts/test/archives-fixture.ts
+ *
+ * - `tests/fixtures/pmtiles.json`: PMTiles v3 archives (`tests/fixtures/archives/*.pmtiles`) read by Protomaps'
+ *   own reader (the `pmtiles` package): each archive's header and metadata, and the bytes of tiles asked by level and
+ *   position (decompressed, null where the archive has none); tile ids on the Hilbert curve.
+ * - `tests/fixtures/sqlite.json`: SQLite databases (`tests/fixtures/archives/*.sqlite`) written by SQLite itself (Bun's
+ *   `bun:sqlite`), pages of 512 to 65,536 bytes, rows longer than a page, an index; the rows each table holds in rowid
+ *   order and rows found through an index, as SQLite answers them.
+ * - `tests/fixtures/mbtiles.json`: MBTiles files (`tests/fixtures/archives/*.mbtiles`) in both layouts the
+ *   specification allows (a `tiles` table; `map` and `images`), their metadata and their tiles by level and position
+ *   (rows counted from the north, gzipped tiles ungzipped), as SQLite answers the specification's query.
+ *
+ * Read by the TypeScript tests (`packages/typescript/test/data/sqlite.test.ts` and those of the archives) and by the
+ * Rust tests (`crates/technique/graphic-engine/tests/sqlite.rs`, `crates/domain/layers/tests/archives.rs`).
+ */
+
+import { Database } from 'bun:sqlite';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { gunzipSync, gzipSync } from 'node:zlib';
+import { PMTiles, type Source, zxyToTileId } from 'pmtiles';
+import { writePmtiles } from '../../packages/typescript/test/cartography/pmtiles-writer.ts';
+
+const root = join(import.meta.dir, '../..');
+const fixtures = join(root, 'tests/fixtures');
+const archives = join(fixtures, 'archives');
+const version = (name: string) =>
+  (JSON.parse(readFileSync(join(root, 'node_modules', name, 'package.json'), 'utf8')) as { version: string }).version;
+const base64 = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64');
+
+mkdirSync(archives, { recursive: true });
+
+/** Protomaps' reader over the bytes of an archive */
+const bytesSource = (bytes: Uint8Array): Source => ({
+  getKey: () => 'fixture',
+  getBytes: async (offset, length) => ({ data: bytes.slice(offset, offset + length).buffer }),
+});
+
+/** The tiles of levels 0 to `maxZoom`, a few bytes each: every fourth along a row the same "sea" tile (runs of one
+ * entry in the directories), the others their own */
+const patternTiles = (maxZoom: number) =>
+  Array.from({ length: maxZoom + 1 }, (_, z) =>
+    Array.from({ length: 4 ** z }, (_, i) => {
+      const [x, y] = [i % 2 ** z, Math.floor(i / 2 ** z)];
+      const data = x % 4 === 0 ? new Uint8Array([0x5e, 0xa0]) : new Uint8Array([z, x & 255, x >> 8, y & 255, y >> 8]);
+
+      return { z, x, y, data };
+    }),
+  ).flat();
+
+const pmtilesArchives = [
+  {
+    name: 'tiny.pmtiles',
+    about: 'vector tiles of levels 0 to 3 over Paris, gzipped, a leaf directory every 2 entries',
+    bytes: new Uint8Array(readFileSync(join(root, 'packages/typescript/test/cartography/fixtures/tiny.pmtiles'))),
+    ask: Array.from({ length: 4 }, (_, z) =>
+      Array.from({ length: 4 ** z }, (_, i) => [z, i % 2 ** z, Math.floor(i / 2 ** z)]),
+    ).flat(),
+  },
+  {
+    name: 'leaves.pmtiles',
+    about:
+      'raster tiles of levels 0 to 5 (a few bytes each, runs of identical tiles), uncompressed, a leaf every 10 entries',
+    bytes: writePmtiles(patternTiles(5), { tileType: 'png', leafSize: 10, metadata: { name: 'leaves' } }),
+    ask: [...Array.from({ length: 64 }, (_, i) => [5, (i * 7) % 32, (i * 13) % 32]), [0, 0, 0], [3, 4, 4], [6, 0, 0]],
+  },
+  {
+    name: 'leaves-gzip.pmtiles',
+    about: 'the same tiles of levels 0 to 4, directories, metadata and tiles gzipped, a leaf every 7 entries',
+    bytes: writePmtiles(patternTiles(4), { tileType: 'webp', gzip: true, leafSize: 7, bounds: [-10, 40, 10, 55] }),
+    ask: [...Array.from({ length: 40 }, (_, i) => [4, (i * 5) % 16, (i * 3) % 16]), [5, 0, 0]],
+  },
+];
+
+const pmtilesCases = await Promise.all(
+  pmtilesArchives.map(async ({ name, about, bytes, ask }) => {
+    writeFileSync(join(archives, name), bytes);
+
+    const archive = new PMTiles(bytesSource(bytes));
+    const header = await archive.getHeader();
+    const tiles = await Promise.all(
+      ask.map(async ([z = 0, x = 0, y = 0]) => {
+        const tile = await archive.getZxy(z, x, y);
+
+        return { z, x, y, bytes: tile ? base64(new Uint8Array(tile.data)) : null };
+      }),
+    );
+
+    return {
+      file: `archives/${name}`,
+      about,
+      header: {
+        rootDirectoryOffset: header.rootDirectoryOffset,
+        rootDirectoryLength: header.rootDirectoryLength,
+        metadataOffset: header.jsonMetadataOffset,
+        metadataLength: header.jsonMetadataLength,
+        leafDirectoryOffset: header.leafDirectoryOffset,
+        leafDirectoryLength: header.leafDirectoryLength,
+        tileDataOffset: header.tileDataOffset,
+        tileDataLength: header.tileDataLength,
+        internalCompression: header.internalCompression,
+        tileCompression: header.tileCompression,
+        tileType: header.tileType,
+        minZoom: header.minZoom,
+        maxZoom: header.maxZoom,
+        bounds: [header.minLon, header.minLat, header.maxLon, header.maxLat],
+        center: [header.centerLon, header.centerLat, header.centerZoom],
+      },
+      metadata: await archive.getMetadata(),
+      tiles,
+    };
+  }),
+);
+
+const tileIds = [
+  [0, 0, 0],
+  [1, 0, 0],
+  [1, 1, 0],
+  [1, 1, 1],
+  [1, 0, 1],
+  [5, 17, 9],
+  [12, 2074, 1409],
+  [16, 33195, 22547],
+  [20, 1048575, 0],
+  [24, 8388608, 5592405],
+  [26, 67108863, 67108863],
+].map(([z = 0, x = 0, y = 0]) => [z, x, y, zxyToTileId(z, x, y)]);
+
+writeFileSync(
+  join(fixtures, 'pmtiles.json'),
+  `${JSON.stringify({
+    about:
+      'PMTiles v3 archives read by the reference reader; tile bytes decompressed (base64), null where the archive has none; tileIds: [z, x, y, id]; written by scripts/test/archives-fixture.ts',
+    reference: `pmtiles ${version('pmtiles')} (Protomaps)`,
+    archives: pmtilesCases,
+    tileIds,
+  })}\n`,
+);
+
+/** A value of a row as JSON: bytes in base64 under `blob` */
+const jsonValue = (value: unknown) => (value instanceof Uint8Array ? { blob: base64(value) } : value);
+const jsonRow = (row: Record<string, unknown>) =>
+  Object.fromEntries(Object.entries(row).map(([key, value]) => [key, jsonValue(value)]));
+
+/** Writes a database made by `fill` at `name`, returns it opened again for reading */
+const database = (name: string, pageSize: number, fill: (db: Database) => void) => {
+  const path = join(archives, name);
+
+  rmSync(path, { force: true });
+
+  const db = new Database(path);
+
+  db.run(`PRAGMA page_size = ${pageSize}`);
+  db.run('PRAGMA journal_mode = DELETE');
+  fill(db);
+  db.run('VACUUM');
+  db.close();
+
+  return new Database(path, { readonly: true });
+};
+
+/** Every kind of value, rows longer than a page (overflow pages), an INTEGER PRIMARY KEY, an index on two columns */
+const fillThings = (rows: number) => (db: Database) => {
+  db.run('CREATE TABLE things (id INTEGER PRIMARY KEY, label TEXT, score REAL, n INTEGER, data BLOB)');
+  db.run('CREATE INDEX things_by_label ON things (label, n)');
+  db.run('CREATE TABLE notes (title TEXT, body TEXT)');
+
+  const insert = db.prepare('INSERT INTO things VALUES (?, ?, ?, ?, ?)');
+
+  for (let i = 1; i <= rows; i += 1) {
+    const size = i % 25 === 0 ? 5000 + i : i % 3;
+
+    insert.run(
+      i * 3,
+      i % 5 === 0 ? null : `label ${i % 11}`,
+      i % 4 === 0 ? null : i / 8,
+      i % 2 ? -(2 ** (i % 50)) : i,
+      new Uint8Array(size).map((_, k) => (k * i) & 255),
+    );
+  }
+  db.run("INSERT INTO notes VALUES ('é', ?), ('empty', '')", ['ordinary words, '.repeat(1000)]);
+};
+
+const sqliteCases = [
+  { name: 'pages-512.sqlite', pageSize: 512, rows: 120 },
+  { name: 'pages-4096.sqlite', pageSize: 4096, rows: 200 },
+  { name: 'pages-65536.sqlite', pageSize: 65536, rows: 60 },
+].map(({ name, pageSize, rows }) => {
+  const db = database(name, pageSize, fillThings(rows));
+  const table = (sql: string) => db.query(sql).all() as Record<string, unknown>[];
+  const lookups = [
+    ['label 3', 3],
+    ['label 0', 22],
+    ['label 7', -128],
+    ['label 9', 12345],
+  ].map(([label, n]) => ({
+    table: 'things',
+    columns: ['label', 'n'],
+    values: [label, n],
+    row: (db
+      .query('SELECT rowid AS rowid, * FROM things WHERE label = ? AND n = ? ORDER BY rowid LIMIT 1')
+      .get(label as string, n as number) ?? null) as Record<string, unknown> | null,
+  }));
+  const result = {
+    file: `archives/${name}`,
+    pageSize,
+    schema: table('SELECT type, name, tbl_name AS tableName, sql FROM sqlite_master ORDER BY rowid'),
+    tables: {
+      things: table('SELECT rowid AS rowid, * FROM things ORDER BY rowid').map(jsonRow),
+      notes: table('SELECT rowid AS rowid, * FROM notes ORDER BY rowid').map(jsonRow),
+    },
+    lookups: lookups.map((lookup) => ({ ...lookup, row: lookup.row && jsonRow(lookup.row) })),
+  };
+
+  db.close();
+
+  return result;
+});
+
+writeFileSync(
+  join(fixtures, 'sqlite.json'),
+  `${JSON.stringify({
+    about:
+      'SQLite databases written by SQLite, their schema (sqlite_master), each table in rowid order (`rowid` added), rows found through an index (the first in rowid order, null for none); bytes as { blob: base64 }; written by scripts/test/archives-fixture.ts',
+    reference: `SQLite ${(new Database(':memory:').query('SELECT sqlite_version() AS v').get() as { v: string }).v}`,
+    databases: sqliteCases,
+  })}\n`,
+);
+
+const metadata = [
+  ['name', 'fixture'],
+  ['format', 'pbf'],
+  ['minzoom', '0'],
+  ['maxzoom', '3'],
+  ['json', '{"vector_layers":[{"id":"roads"}]}'],
+];
+/** The tile bytes of z/x/y stored in a file: gzipped where y is even (as vector tiles are), raw elsewhere */
+const stored = (z: number, x: number, y: number) => {
+  const raw = new Uint8Array(z === 3 && x === 2 ? 5000 : 3).map((_, k) => (z * 31 + x * 7 + y * 3 + k) & 255);
+
+  return y % 2 === 0 ? gzipSync(raw) : raw;
+};
+const levels = Array.from({ length: 4 }, (_, z) =>
+  Array.from({ length: 4 ** z }, (_, i) => [z, i % 2 ** z, Math.floor(i / 2 ** z)] as const),
+).flat();
+const present = levels.filter(([z, x, y]) => (x + y + z) % 5 !== 0);
+
+const mbtilesCases = [
+  {
+    name: 'tiles.mbtiles',
+    about: 'a `tiles` table and its unique index',
+    fill: (db: Database) => {
+      db.run('CREATE TABLE metadata (name TEXT, value TEXT)');
+      db.run('CREATE TABLE tiles (zoom_level INTEGER, tile_column INTEGER, tile_row INTEGER, tile_data BLOB)');
+      db.run('CREATE UNIQUE INDEX tile_index ON tiles (zoom_level, tile_column, tile_row)');
+      for (const [name, value] of metadata) db.run('INSERT INTO metadata VALUES (?, ?)', [name ?? '', value ?? '']);
+      for (const [z, x, y] of present) {
+        db.run('INSERT INTO tiles VALUES (?, ?, ?, ?)', [z, x, 2 ** z - 1 - y, stored(z, x, y)]);
+      }
+    },
+  },
+  {
+    name: 'deduplicated.mbtiles',
+    about: '`map` and `images` tables (identical tiles kept once), the `tiles` view over them',
+    fill: (db: Database) => {
+      db.run('CREATE TABLE metadata (name TEXT, value TEXT)');
+      db.run('CREATE TABLE map (zoom_level INTEGER, tile_column INTEGER, tile_row INTEGER, tile_id TEXT)');
+      db.run('CREATE UNIQUE INDEX map_index ON map (zoom_level, tile_column, tile_row)');
+      db.run('CREATE TABLE images (tile_data BLOB, tile_id TEXT)');
+      db.run('CREATE UNIQUE INDEX images_id ON images (tile_id)');
+      db.run(
+        'CREATE VIEW tiles AS SELECT map.zoom_level AS zoom_level, map.tile_column AS tile_column, map.tile_row AS tile_row, images.tile_data AS tile_data FROM map JOIN images ON images.tile_id = map.tile_id',
+      );
+      for (const [name, value] of metadata) db.run('INSERT INTO metadata VALUES (?, ?)', [name ?? '', value ?? '']);
+      for (const [z, x, y] of present) {
+        // Every tile of an odd column the same image
+        const id = x % 2 ? 'odd' : `${z}-${x}-${y}`;
+
+        db.run('INSERT INTO map VALUES (?, ?, ?, ?)', [z, x, 2 ** z - 1 - y, id]);
+        db.run('INSERT OR IGNORE INTO images VALUES (?, ?)', [stored(z, x, y), id]);
+      }
+    },
+  },
+].map(({ name, about, fill }) => {
+  const db = database(name, 1024, fill);
+  const tile = db.query('SELECT tile_data FROM tiles WHERE zoom_level = ? AND tile_column = ? AND tile_row = ?');
+  const tiles = [...levels, [4, 0, 0] as const].map(([z, x, y]) => {
+    const row = tile.get(z, x, 2 ** z - 1 - y) as { tile_data: Uint8Array } | null;
+    const bytes =
+      row && (row.tile_data[0] === 0x1f && row.tile_data[1] === 0x8b ? gunzipSync(row.tile_data) : row.tile_data);
+
+    return { z, x, y, bytes: bytes ? base64(bytes) : null };
+  });
+  const result = {
+    file: `archives/${name}`,
+    about,
+    metadata: Object.fromEntries(
+      (db.query('SELECT name, value FROM metadata').all() as { name: string; value: string }[]).map((r) => [
+        r.name,
+        r.value,
+      ]),
+    ),
+    tiles,
+  };
+
+  db.close();
+
+  return result;
+});
+
+writeFileSync(
+  join(fixtures, 'mbtiles.json'),
+  `${JSON.stringify({
+    about:
+      'MBTiles files in both layouts, read by SQLite with the specification query (rows counted from the south in the file, from the north here: y), gzipped tiles ungzipped, bytes in base64, null where the file has none; written by scripts/test/archives-fixture.ts',
+    reference: 'MBTiles 1.3 (mapbox/mbtiles-spec) through SQLite',
+    files: mbtilesCases,
+  })}\n`,
+);
+
+console.log('tests/fixtures/{pmtiles,sqlite,mbtiles}.json written');

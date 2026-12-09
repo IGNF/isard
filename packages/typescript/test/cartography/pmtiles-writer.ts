@@ -211,7 +211,7 @@ const PLACES: [string, number, number][] = [
 ];
 
 /** The fixture's tiles: levels 0 to 3, the tile over Paris at each level */
-const fixtureTiles = (): WrittenTile[] => {
+export const fixtureTiles = (): WrittenTile[] => {
   return Array.from({ length: 4 }, (_, z) => {
     const n = 2 ** z;
     const tx = (lon: number) => ((lon + 180) / 360) * n;
