@@ -29,8 +29,8 @@
 //! - coarse nodes first (`cover_levels`, `COVER_LEVELS` for the rasters): where nothing loaded covers a node yet, its
 //!   ancestor that many levels up is asked first, and a node waiting after a failure has its nearest ancestor that can
 //!   load asked, as the former raster cache did (3DTilesRendererJS loads shallow tiles first); the request of an
-//!   ancestor of a node still loading, under its nearest loaded one, is not cancelled (MapLibre retains a parent being
-//!   loaded);
+//!   ancestor of a wanted node is not cancelled (the former raster engine's `abort_stale`; MapLibre retains a parent
+//!   being loaded);
 //! - requests halved for a while when the server asks for fewer (`throttle`, `throttled`);
 //! - nodes kept besides the view's (`keep`: a flight's destination, the relief round a viewshed's observers): asked
 //!   for after the view's, held, never drawn;
@@ -313,8 +313,7 @@ struct NodeState {
     /// where it stood inside one (`stand_inside`)
     path: u64,
     stands: u64,
-    /// The last update where it was an ancestor of a node still loading, under the nearest loaded one: its request
-    /// is not cancelled, its content will stand in (with `cover_levels`)
+    /// The last update where it was an ancestor of a wanted node: its request is not cancelled (with `cover_levels`)
     awaited: u64,
 }
 
@@ -909,6 +908,7 @@ impl<C> Streaming<C> {
             } else if self.tree.has(node, HAS_CONTENT) {
                 self.draw(node, update);
             }
+            self.await_ancestors(node, update);
         }
 
         // The nodes drawn before inside a node still loading
@@ -953,11 +953,9 @@ impl<C> Streaming<C> {
 
             let mut ancestor = self.tree.parent(node);
 
-            // Those on the way to it awaited: their requests are not cancelled
             while ancestor != NO_NODE
                 && (!self.tree.has(ancestor, HAS_CONTENT) || self.tree.content(ancestor).is_none())
             {
-                self.nodes[ancestor as usize].awaited = update;
                 ancestor = self.tree.parent(ancestor);
             }
 
@@ -977,6 +975,17 @@ impl<C> Streaming<C> {
         }
         // By the node they stand in for, each one's in the order drawn
         self.inside.sort_by_key(|&(node, _)| node);
+    }
+
+    /// Marks the ancestors of `node`, a wanted one, as awaited: their requests in flight are not cancelled (with
+    /// `cover_levels`), as the former raster engine kept those of every wanted tile's ancestors (`abort_stale`)
+    fn await_ancestors(&mut self, node: u32, update: u64) {
+        let mut ancestor = self.tree.parent(node);
+
+        while ancestor != NO_NODE && self.nodes[ancestor as usize].awaited != update {
+            self.nodes[ancestor as usize].awaited = update;
+            ancestor = self.tree.parent(ancestor);
+        }
     }
 
     /// Marks `descendant` as standing inside `waiting`, a node still loading, and the nodes on the way between
@@ -1044,7 +1053,7 @@ impl<C> Streaming<C> {
         }
     }
 
-    /// Cancels the requests unwanted for `CANCEL_AFTER_MS` at `now`, those of an ancestor awaited to stand in aside
+    /// Cancels the requests unwanted for `CANCEL_AFTER_MS` at `now`, those of an ancestor of a wanted node aside
     /// (`cover_levels`); the time the next one is due
     fn cancel_unwanted(&mut self, now: f64) -> Option<f64> {
         let mut wake = None;
