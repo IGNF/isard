@@ -279,6 +279,9 @@ impl<C> RasterSource<C> {
 
         self.tiles.set_max_requests(ctx.loading.raster_requests);
         self.keep_destination(ctx);
+        // In a flight to the destination kept, in the smooth profile, the levels flown through are skipped
+        self.tiles
+            .fly(ctx.loading.skip_levels_in_flight && ctx.moving && ctx.preload.is_some() && self.around.is_empty());
 
         // While the camera moves, a tile is asked once wanted a while (foveated loading) in the smooth profile
         let moving = ctx.moving && ctx.loading.defer_off_center;

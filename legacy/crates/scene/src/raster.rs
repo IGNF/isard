@@ -88,6 +88,7 @@ impl RasterTiles {
             replacing_levels: REPLACING_LEVELS,
             throttle: true,
             keep: true,
+            skip_flown_levels: true,
         };
 
         Ok(Self {
@@ -175,6 +176,12 @@ impl RasterTiles {
         let measure = destination.map(|(view, tops)| self.measure(view, tops));
 
         self.stream.keep(&self.source, measure.as_ref(), DESTINATION_TILES);
+    }
+
+    /// Whether the camera flies to the destination kept (`keep_destination`): the levels it flies through are not
+    /// asked, only the coarse covers and the destination (the smooth profile's `skip_levels_in_flight`)
+    pub fn fly(&mut self, flying: bool) {
+        self.stream.fly(flying);
     }
 
     /// Keeps loaded besides the view these tiles (the relief round a viewshed's observers); called when they change
