@@ -10,7 +10,7 @@
 use super::implicit::{Coord, Implicit, Placeholder};
 use super::volume::{Bounds, Volume};
 use glam::{DMat4, DVec3};
-/// A content's URI against its tileset's URL, the tileset's query kept (signed URLs)
+// A content's URI against its tileset's URL, the tileset's query kept (signed URLs)
 use isard_system::url::resolve_signed as resolve;
 use serde::Deserialize;
 use serde_json::Value;
