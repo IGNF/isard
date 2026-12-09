@@ -38,7 +38,7 @@ animation = ["isard-graphic-engine/animation"]
 js = ["dep:js-sys", "dep:wasm-bindgen"]
 # The 3D Tiles module (isard_tiles3d_bg.wasm): the decoding exported to the decoding workers. scripts/build/build.ts builds it
 # apart from the engines, which hold the rest of this crate but not these entry points
-module = ["js", "animation"]
+module = ["js", "animation", "isard-layers/instanced"]
 # SOG splats (`addSplats`): their WebP images decoded. The SOG module (`isard_sog_bg.wasm`, with `module`) is the 3D Tiles
 # module with it, loaded by the decoding workers with the first SOG file only: the engines and the 3D Tiles module leave
 # it out

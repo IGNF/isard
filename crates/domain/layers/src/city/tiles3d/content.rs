@@ -16,7 +16,9 @@
 //! tile's root matrix, and a SOG file by `isard_graphic_engine::formats::sog` (feature `sog`).
 
 mod b3dm;
+#[cfg(any(feature = "instanced", test))]
 mod cmpt;
+#[cfg(any(feature = "instanced", test))]
 mod i3dm;
 mod pnts;
 mod table;
@@ -86,9 +88,11 @@ pub fn decode(
         });
     }
 
+    #[cfg(any(feature = "instanced", test))]
     if bytes.get(..4) == Some(b"i3dm") {
         return decode_i3dm(bytes, transform, y_up, (draco, spz));
     }
+    #[cfg(any(feature = "instanced", test))]
     if bytes.get(..4) == Some(b"cmpt") {
         return decode_cmpt(bytes, transform, y_up, (draco, spz));
     }
@@ -106,6 +110,7 @@ pub fn decode(
     decode_glb(glb, transform, y_up, rtc, (draco, spz), batch.as_ref())
 }
 
+#[cfg(any(feature = "instanced", test))]
 /// A `.cmpt`: its tiles decoded in turn and merged (`cmpt::merge`)
 fn decode_cmpt(
     bytes: &[u8],
@@ -132,6 +137,7 @@ fn decode_cmpt(
     cmpt::merge(meshes)
 }
 
+#[cfg(any(feature = "instanced", test))]
 /// An `.i3dm`: its model decoded once, then its triangles repeated at each instance (`tile transform × instance ×
 /// model`), each instance's vertices its feature
 fn decode_i3dm(
@@ -212,6 +218,7 @@ fn decode_i3dm(
 
 /// The glTF binary of a b3dm, an i3dm or a glb
 fn glb_of(bytes: &[u8]) -> Result<&[u8], String> {
+    #[cfg(any(feature = "instanced", test))]
     if bytes.get(..4) == Some(b"i3dm") {
         return Ok(i3dm::parse(bytes)?.glb);
     }
@@ -290,6 +297,7 @@ pub fn draco_requests(bytes: &[u8]) -> Result<Vec<draco::Request>, String> {
         return Ok(pnts::draco_request(bytes)?.into_iter().collect());
     }
 
+    #[cfg(any(feature = "instanced", test))]
     if bytes.get(..4) == Some(b"cmpt") {
         return Ok(cmpt::tiles(bytes)?
             .into_iter()
@@ -316,6 +324,7 @@ pub fn spz_requests(bytes: &[u8]) -> Result<Vec<Inflated>, String> {
         return Ok(Vec::new());
     }
 
+    #[cfg(any(feature = "instanced", test))]
     if bytes.get(..4) == Some(b"cmpt") {
         return Ok(cmpt::tiles(bytes)?
             .into_iter()

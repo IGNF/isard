@@ -31,9 +31,12 @@ serde_json.workspace = true
 [features]
 # 3D Tiles (`city::tiles3d`): their contents read (b3dm, i3dm, cmpt, pnts, glb) and their features' properties
 tiles3d = []
+# The instanced and composite tiles (`.i3dm`, `.cmpt`): the decoding workers' module and the native engine's; the web
+# engine, which decodes only the tiles it reads without workers, leaves them out
+instanced = ["tiles3d"]
 # A 3D tile's Draco geometry decoded here (`content::decode_here`): the native engine's, where the page's workers
 # decode it with the Draco module in a browser
-draco = ["tiles3d", "isard-graphic-engine/draco"]
+draco = ["instanced", "isard-graphic-engine/draco"]
 # SOG splats as a 3D tile's content (`addSplats`, `graphic-engine::formats::sog`): the SOG module's and the native
 # engine's
 sog = ["tiles3d", "isard-graphic-engine/sog"]
