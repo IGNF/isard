@@ -2,8 +2,8 @@
 //! pool; reading the objects the workers deliver
 
 use crate::host::web::{REFUSED, priority as fetch_priority_of};
+use isard_layers::city::tiles3d::content::Mesh;
 use isard_system::web::rules;
-use tiles3d::decode::Mesh;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
 

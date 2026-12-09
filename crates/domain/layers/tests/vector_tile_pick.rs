@@ -1,8 +1,9 @@
 //! A picked feature of a vector tile read from a tile the visual tests recorded (`tests/fixtures/mvt.json`), against
 //! the MVT reader's whole read of the same tile
 
+use isard_data::features::PropertyValue;
 use isard_layers::vector_tiles::mvt::decode;
-use isard_layers::vector_tiles::pick::{Property, TileFeatures};
+use isard_layers::vector_tiles::pick::TileFeatures;
 
 /// A tile recorded by the visual tests, as `tests/fixtures/mvt.json` lists them
 fn recorded_tile() -> Vec<u8> {
@@ -38,7 +39,7 @@ fn a_picked_feature_has_the_properties_the_reader_gives_it() {
         features: vec![l as u32, 1],
     };
     let picked = tile.feature(0).expect("read").expect("a feature");
-    let expected: Vec<(String, Property)> = layer
+    let expected: Vec<(String, PropertyValue)> = layer
         .feature(1)
         .expect("its second feature")
         .properties()

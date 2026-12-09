@@ -81,9 +81,13 @@ impl Network for Server {
             _ if url == SPLATS_TILE => (200, splats_glb()),
             _ if url == FEATURES_TILE => (
                 200,
-                include_bytes!("../../../tiles3d/data/instancedWithBatchTable.i3dm").to_vec(),
+                include_bytes!("../../../../../crates/domain/layers/data/tiles3d/instancedWithBatchTable.i3dm")
+                    .to_vec(),
             ),
-            _ if url == KTX2_TILE => (200, include_bytes!("../../../tiles3d/data/lille_ktx2.glb").to_vec()),
+            _ if url == KTX2_TILE => (
+                200,
+                include_bytes!("../../../../../crates/technique/graphic-engine/data/lille_ktx2.glb").to_vec(),
+            ),
             _ if url == FILES_VPC => (200, files_vpc().into_bytes()),
             _ if let Some(path) = url.strip_prefix(EPT_URL.trim_end_matches("ept.json")) => {
                 served(ept_files(), path, range)

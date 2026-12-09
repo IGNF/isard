@@ -4,9 +4,9 @@
 //! reports: its layer, and for a vector tile's feature its style layer, source layer and properties.
 
 use super::target::{MapTarget, Picked};
+use isard_data::features::PropertyValue;
 use isard_engine::vector_tiles::VectorTileMap;
 use isard_graphic_engine::renderer::picking::Hit;
-use isard_layers::vector_tiles::pick::Property;
 
 /// Polls a picking waits for its answer at most (usually one or two), as the page's frames
 const MAX_POLLS: u32 = 30;
@@ -146,9 +146,10 @@ fn describe(map: &mut impl MapTarget, hit: Hit) -> String {
                 .properties
                 .iter()
                 .map(|(key, value)| match value {
-                    Property::String(text) => format!("{key}={text:?}"),
-                    Property::Number(number) => format!("{key}={number}"),
-                    Property::Bool(flag) => format!("{key}={flag}"),
+                    PropertyValue::Text(text) => format!("{key}={text:?}"),
+                    PropertyValue::Number(number) => format!("{key}={number}"),
+                    PropertyValue::Bool(flag) => format!("{key}={flag}"),
+                    PropertyValue::Null => format!("{key}=null"),
                 })
                 .collect();
 

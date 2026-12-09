@@ -1,7 +1,7 @@
 //! A 3D Tiles layer without a GPU: loads a tileset (b3dm / glb meshes, pnts and glTF points, external tilesets, Gaussian
 //! splats) and lists its draws for any backend.
 //!
-//! The tree and its traversal live in `tiles3d::tileset`, the decoding in `tiles3d::decode` (in the page's decoding
+//! The tree and its traversal live in `tiles3d::tileset`, the decoding in `isard_layers::city::tiles3d::content` (in the page's decoding
 //! workers, or here), the tiles' loading state in `isard_core::loading`; this module fetches, uploads through its
 //! backend (`TileBackend`: the GPU's memory natively, the browser's bitmaps on the web), selects and lists. Tiles are
 //! fetched and decoded asynchronously, uploaded within a time budget a frame, kept within the map's GPU memory budget
@@ -30,13 +30,13 @@ use fetch::{close, close_decoded};
 use isard_core::draw::overlay::TilePool;
 use isard_core::loading::Readiness;
 use isard_geodesy::body as geodesy;
+use isard_layers::city::tiles3d::content::Mesh;
 use isard_map::camera::{self, View};
 use isard_scene::city::tiles3d::{FINEST, Look, Ordered, SplatsInto, TileDraws};
 use isard_scene::overlay::{DRAPE_MARGIN, Drape, DrapeStyle};
 use std::cell::RefCell;
 use std::collections::{HashSet, VecDeque};
 use std::rc::Rc;
-use tiles3d::decode::Mesh;
 use tiles3d::tileset::{self, Tree};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::{JsCast, JsValue};
@@ -288,8 +288,8 @@ impl<B: TileBackend> Tiles3dLayer<B> {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn find(
         &self,
-        matches: &dyn Fn(&tiles3d::decode::Properties, usize) -> bool,
-    ) -> Option<(Rc<tiles3d::decode::Properties>, u32)> {
+        matches: &dyn Fn(&isard_layers::city::tiles3d::metadata::Properties, usize) -> bool,
+    ) -> Option<(Rc<isard_layers::city::tiles3d::metadata::Properties>, u32)> {
         self.selection
             .draw
             .iter()
@@ -828,7 +828,7 @@ pub type FeatureColors = js_sys::Function;
 /// The application's colors of a tile's features natively: from its features' properties (none without) and their
 /// count, RGBA for each feature (alpha 0: the layer's color, 1: hidden); None: the layer's color for all
 #[cfg(not(target_arch = "wasm32"))]
-pub type FeatureColors = Rc<dyn Fn(Option<&tiles3d::decode::Properties>, u32) -> Option<Vec<u8>>>;
+pub type FeatureColors = Rc<dyn Fn(Option<&isard_layers::city::tiles3d::metadata::Properties>, u32) -> Option<Vec<u8>>>;
 
 /// The colors of a tile's features, asked of the page's function
 #[cfg(target_arch = "wasm32")]

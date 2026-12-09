@@ -91,24 +91,24 @@ fn weather_grids() {
 
 #[test]
 fn tiles_of_3d_tiles() {
-    let b3dm = isard(&["inspect", &path("legacy/crates/tiles3d/data/lille_L11_00.b3dm")]);
+    let b3dm = isard(&["inspect", &path("crates/domain/layers/data/tiles3d/lille_L11_00.b3dm")]);
 
     assert!(b3dm.contains("Batched 3D Model (b3dm) 1"), "{b3dm}");
     assert!(b3dm.contains("59 vertices, 57 triangles, 1 textured"), "{b3dm}");
     assert!(b3dm.contains("image/jpeg"), "{b3dm}");
 
     // Its Draco geometry decoded here, as the native engine does
-    let draco = isard(&["inspect", &path("legacy/crates/tiles3d/data/lille_draco.glb")]);
+    let draco = isard(&["inspect", &path("crates/technique/graphic-engine/data/lille_draco.glb")]);
 
     assert!(draco.contains("57 triangles"), "{draco}");
 
-    let pnts = isard(&["inspect", &path("legacy/crates/tiles3d/data/pointCloudRGB.pnts")]);
+    let pnts = isard(&["inspect", &path("crates/domain/layers/data/tiles3d/pointCloudRGB.pnts")]);
 
     assert!(pnts.contains("1000 points, colored"), "{pnts}");
 
     let i3dm = isard(&[
         "inspect",
-        &path("legacy/crates/tiles3d/data/instancedWithBatchTable.i3dm"),
+        &path("crates/domain/layers/data/tiles3d/instancedWithBatchTable.i3dm"),
     ]);
 
     assert!(i3dm.contains("features: 25, their properties Height"), "{i3dm}");

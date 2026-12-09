@@ -4,9 +4,10 @@
 //! (`EAST_NORTH_UP`), scaled (`SCALE`, `SCALE_NON_UNIFORM`), each a feature of the batch table by its `BATCH_ID`
 //! (else its index). The glTF embedded only: one by URL is an error.
 
-use super::container::BatchTable;
+use super::b3dm::BatchTable;
 use super::table::{FeatureTable, Kind, f32_at};
 use glam::{DMat3, DMat4, DVec3};
+use isard_geodesy::body;
 use isard_graphic_engine::formats::bytes::{index, slice, trim_padding, u32_at};
 use serde_json::Value;
 
@@ -53,14 +54,9 @@ fn vec3_at(b: &[u8], i: usize) -> DVec3 {
     )
 }
 
-/// The rotation of east-north-up at an ECEF position (WGS84's ellipsoid normal up)
+/// The rotation of east-north-up at an ECEF position, on WGS 84
 fn east_north_up(p: DVec3) -> DMat3 {
-    // The geodetic normal: the position's direction scaled by the ellipsoid's axes
-    const A2: f64 = 6_378_137.0 * 6_378_137.0;
-    const B2: f64 = 6_356_752.314_245_179 * 6_356_752.314_245_179;
-    let up = DVec3::new(p.x / A2, p.y / A2, p.z / B2).normalize_or_zero();
-    let east = DVec3::new(-p.y, p.x, 0.0).normalize_or(DVec3::X);
-    let north = up.cross(east);
+    let [east, north, up] = body::enu_at(p);
 
     DMat3::from_cols(east, north, up)
 }

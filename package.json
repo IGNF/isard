@@ -22,7 +22,7 @@
     "check": "bun scripts/test/check.ts",
     "setup:git": "git config merge.changelog.name 'CHANGELOG.md by entries' && git config merge.changelog.driver 'bun scripts/release/changelog-merge.ts %O %A %B'",
     "setup:agents": "bun scripts/dev/agents-links.ts",
-    "test": "cargo test && bun test packages/typescript packages/react-native scripts && bun --filter isard-react-native check",
+    "test": "cargo test && cargo test -p isard-layers --all-features && bun test packages/typescript packages/react-native scripts && bun --filter isard-react-native check",
     "test:visual": "bun scripts/test/visual.ts",
     "test:pick": "bun scripts/test/vector-pick-fixture.ts",
     "compare:maplibre": "bun scripts/test/maplibre.ts",

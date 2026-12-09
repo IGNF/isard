@@ -21,7 +21,7 @@ isard-graphic-engine = { path = "../../../crates/technique/graphic-engine" }
 # The GPU's memory port the layers write through
 isard-rhi = { path = "../../../crates/systems/rhi" }
 # The buildings' extrusion (`city::extrusion`) and the vector tiles' mesh (`vector_tiles::mesh`)
-isard-layers = { path = "../../../crates/domain/layers" }
+isard-layers = { path = "../../../crates/domain/layers", features = ["tiles3d"] }
 isard-data = { path = "../../../crates/technique/data" }
 # A 3D tile's up and height over the ellipsoid (`isard_scene::city::tiles3d`)
 isard-geodesy = { path = "../../../crates/domain/geodesy" }
@@ -31,7 +31,7 @@ isard-map = { path = "../../../crates/domain/map" }
 isard-weather = { path = "../weather" }
 # The point clouds' style (`lidar::stream::ColorBy`), drawn by `isard_scene::lidar::points`
 isard-lidar = { path = "../lidar" }
-# The splats' stride (`tiles3d::vertices::SPLAT_STRIDE`, used by `city/splats.rs`)
+# The 3D Tiles layer's state (`city/tiles3d.rs`)
 tiles3d = { package = "isard-tiles3d", path = "../tiles3d", default-features = false }
 
 [dev-dependencies]

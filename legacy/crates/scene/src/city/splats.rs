@@ -1,5 +1,5 @@
 //! A 3D tile's Gaussian splats in the GPU's memory, without a GPU, as every backend with compute draws them: their data
-//! in a table (two `Rgba32Uint` texels a splat, `tiles3d::vertices::SPLAT_STRIDE` bytes), their order back to front (a
+//! in a table (two `Rgba32Uint` texels a splat, `isard_graphic_engine::renderer::splats::STRIDE` bytes), their order back to front (a
 //! storage buffer), sorted again on the GPU when the view turned by more than a degree (a counting sort of their depths
 //! in 65,536 bins: `compute::Kernel::Splats*`, `sort.wgsl`), then projected once a frame in that order
 //! (`Kernel::SplatsProject`, `splats.wgsl`) into the instances their quads are drawn from (`Material::Splats`).
@@ -7,8 +7,8 @@
 //! Two splats in one bin keep no order between them (the sort's places are taken atomically): a bin is a 65,536th of
 //! the tile's depth.
 
+use isard_graphic_engine::renderer::splats::STRIDE as SPLAT_STRIDE;
 use isard_rhi::memory::{Buffer, BufferUse, Gpu, Table, TableFormat};
-use tiles3d::vertices::SPLAT_STRIDE;
 
 /// Texels a row of a splats' table (two a splat), at least: wider for a tile of more splats than this many rows hold
 /// (a single file's millions), the rows kept within the `MAX_SIDE` every GPU has

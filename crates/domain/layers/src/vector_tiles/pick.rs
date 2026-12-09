@@ -4,6 +4,7 @@
 //! of the properties is kept per tile (`docs/contribute/target.md`, "Picking").
 
 use super::mvt::{self, Value};
+use isard_data::features::PropertyValue;
 use std::sync::Arc;
 
 /// What a tile kept engine-side needs to tell its features apart: its source tile's level, column, row and bytes, the
@@ -27,24 +28,14 @@ pub struct PickedFeature {
     /// The source layer it was read from
     pub source_layer: String,
     /// Its properties, keys and values
-    pub properties: Vec<(String, Property)>,
+    pub properties: Vec<(String, PropertyValue)>,
 }
 
-/// A property's value, owned (`mvt::Value` borrows the tile)
-#[derive(Clone, Debug, PartialEq)]
-pub enum Property {
-    /// A string
-    String(String),
-    /// A number
-    Number(f64),
-    /// A boolean
-    Bool(bool),
-}
-
-impl From<Value<'_>> for Property {
+/// A property's value of a vector tile as a feature's (`mvt::Value` borrows the tile)
+impl From<Value<'_>> for PropertyValue {
     fn from(value: Value<'_>) -> Self {
         match value {
-            Value::String(text) => Self::String(text.to_owned()),
+            Value::String(text) => Self::Text(text.to_owned()),
             Value::Number(number) => Self::Number(number),
             Value::Bool(flag) => Self::Bool(flag),
         }

@@ -9,7 +9,11 @@ cargo test -p isard-layers      # the unit tests, the MVT reader against @mapbox
                                 # against MapLibre's (tests/maplibre_style.rs), a tile's styles (tests/vector_tile_styles.rs),
                                 # a tile's geometry (tests/vector_tile_geometry.rs), the model instances (tests/models.rs); the
                                 # model files' tasks inline (city::models::file)
+cargo test -p isard-layers --features tiles3d   # without the features `instanced` and `draco`, as the web engine builds it
+cargo test -p isard-layers --all-features       # + tests/tiles3d_contents.rs: the 3D Tiles contents against their
+                                                # characterization (tests/fixtures/tiles3d-contents.json)
 cargo bench -p isard-layers     # what reading and styling a city's, a mountain's and the world's tile costs
+cargo bench -p isard-layers --features instanced,sog --bench tiles3d   # what reading a 3D tile's content costs
 ```
 
 | Module | |
@@ -40,10 +44,21 @@ cargo bench -p isard-layers     # what reading and styling a city's, a mountain'
 | `city::models::paths` | an instance's path: its points at their times, where it stands and heads at the map's time, turning smoothly at its points |
 | `city::models::file` | a model's file loaded through the `Tasks` port (`ModelFiles`: one task per layer, cancelled with it or with the map, forgotten once arrived), its format (`ModelFormat`: glb or COLLADA, written with the URL in the task's input and read back by `read_task_input`) and its task (`download_and_decode`: the bytes through the `Fetch` port, a glb read by the graphic engine, `Mesh::from_glb`, a COLLADA document by `formats::collada` with its textures downloaded through `Fetch` next to it, turned z-up, handed over as `Mesh::to_words`); it opens no file |
 | `city::models::api` | the model layer of the public API (`map.addModels`), declared for wasm-facade and never compiled: the SDK's `city/models.api.ts` is generated from it |
+| `city::tiles3d::content` (feature `tiles3d`) | a 3D tile's content read into the meshes, points and splats the engine uploads: b3dm, pnts and glb always, i3dm and cmpt with `instanced`, SOG files with `sog`, Draco geometry with `draco`; positions in ECEF as f32 around an anchor, every size and offset checked (a malformed tile is an error, never a panic); the glTF itself is read by `isard-graphic-engine::formats::gltf`, SOG by `formats::sog` |
+| `city::tiles3d::metadata` | the properties of a tile's features (`EXT_mesh_features`, `EXT_structural_metadata`, a b3dm's batch table), as `isard_data::features::PropertyValue` |
 | `coordinate_grids` | the MGRS grid (`mgrs`) and a projected CRS's grid (`crs`): a view's lines and labels, made with `isard-geodesy`'s projections and squares; the SDK's `addMgrsGrid` and `addCrsGrid` through the geodesy module (`bindings/geodesy`), checked against `tests/fixtures/coordinate-grids.json` |
 
 The other modules of the target (`labels`, `lidar`, `fields`, `imagery`, `backdrop`, `relief`, `feature_layers`,
 the rest of `xyz` (the raster layer), the rest of `city`) come here as they are ported: see [the target architecture](../../../docs/contribute/target.md).
+
+## Features
+
+| Feature | What it adds, and why it is a feature |
+|---|---|
+| `tiles3d` | the 3D Tiles contents (`city::tiles3d`): off, the crate holds none of them |
+| `instanced` | `.i3dm` and `.cmpt` tiles: the decoding workers' module and the native engine read them; the web engine, which decodes only the tiles it reads without workers, leaves them out (without it they fail with "i3dm and cmpt tiles need the decoding workers") |
+| `draco` | a tile's Draco geometry decoded here (`content::decode_here`): the native engine's; in a browser the Draco module (`isard_draco_bg.wasm`) is loaded apart by the workers |
+| `sog` | SOG splats as a tile's content: the SOG module's (`isard_sog_bg.wasm`, loaded apart with the first SOG file) and the native engine's; the web engine leaves out its WebP decoder |
 
 ## Checked against the reference
 

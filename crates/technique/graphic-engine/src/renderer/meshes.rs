@@ -7,7 +7,7 @@
 //! Made from a mesh decoded on this thread, its vertices in f32 with its skins and morph targets
 //! (`UploadedMesh::of_primitives`) or quantized in a box, at rest (`UploadedMesh::of_quantized`), or primitive by
 //! primitive from the arrays a decoding worker delivers (`UploadedMesh::upload`). The vertices' layouts are
-//! `vertices`'.
+//! `vertices`' (a point's: `vertices::points`).
 
 pub mod vertices;
 

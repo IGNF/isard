@@ -24,7 +24,7 @@ isard-core = { path = "../core" }
 isard-graphic-engine = { path = "../../../crates/technique/graphic-engine" }
 # The GPU's memory port, its ledger for `isard draws`
 isard-rhi = { path = "../../../crates/systems/rhi" }
-isard-layers = { path = "../../../crates/domain/layers" }
+isard-layers = { path = "../../../crates/domain/layers", features = ["tiles3d"] }
 # `isard inspect`: LAS, LAZ and COPC files read and their points decompressed (the LAZ decoder, feature `laz`)
 isard-lidar = { path = "../lidar", features = ["laz"] }
 # `isard draws`: a layer of the scene prepared without a GPU, the frame walked from its graph

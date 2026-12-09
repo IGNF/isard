@@ -599,7 +599,7 @@ pub fn tileset_json() -> String {
 
 /// Where `tiles3d_ktx2`'s tileset is served (its tile beside it: `KTX2_TILE`)
 pub const KTX2_TILESET_URL: &str = "https://tiles3d.test/ktx2/tileset.json";
-/// Where its tile is served: the Lille photomesh tile, its images in KTX2 (`legacy/crates/tiles3d/data/lille_ktx2.glb`)
+/// Where its tile is served: the Lille photomesh tile, its images in KTX2 (`crates/technique/graphic-engine/data/lille_ktx2.glb`)
 pub const KTX2_TILE: &str = "https://tiles3d.test/ktx2/lille_ktx2.glb";
 /// The centre of that tile's mesh (ECEF metres): its glb was cut from a b3dm without its `RTC_CENTER`
 pub const KTX2_CENTER: [f64; 3] = [4_056_896.270_481_2, 202_047.449_822_138, 4_900_910.163_547_64];
@@ -628,7 +628,7 @@ pub fn ktx2_view() -> (f64, f64) {
 /// Where `tiles3d_features`' tileset is served (its tile beside it: `FEATURES_TILE`)
 pub const FEATURES_TILESET_URL: &str = "https://tiles3d.test/features/tileset.json";
 /// Where its tile is served: the 3D Tiles samples' instanced tile, 25 instances each a feature of its batch table
-/// (`legacy/crates/tiles3d/data/instancedWithBatchTable.i3dm`)
+/// (`crates/domain/layers/data/tiles3d/instancedWithBatchTable.i3dm`)
 pub const FEATURES_TILE: &str = "https://tiles3d.test/features/instanced.i3dm";
 /// The centre of its instances (ECEF metres)
 pub const FEATURES_CENTER: [f64; 3] = [1_215_013.84, -4_736_316.76, 4_081_608.45];

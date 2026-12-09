@@ -16,6 +16,8 @@ crate-type = ["cdylib"]
 [dependencies]
 # The anchor of a model meshed storey by storey
 glam.workspace = true
+# An element's property values (`features::PropertyValue`)
+isard-data = { path = "../../crates/technique/data" }
 isard-layers = { path = "../../crates/domain/layers" }
 # The model's summary handed to the engine as JSON
 serde_json.workspace = true

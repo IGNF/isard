@@ -7,12 +7,12 @@
 #[cfg(target_arch = "wasm32")]
 use super::Images;
 #[cfg(target_arch = "wasm32")]
+#[cfg(target_arch = "wasm32")]
+use isard_layers::city::tiles3d::content::Mesh;
+#[cfg(target_arch = "wasm32")]
 use isard_rhi::wgpu::memory::Memory;
 #[cfg(target_arch = "wasm32")]
 use isard_rhi::wgpu::mips::Mips;
-#[cfg(target_arch = "wasm32")]
-#[cfg(target_arch = "wasm32")]
-use tiles3d::decode::Mesh;
 
 #[cfg(target_arch = "wasm32")]
 mod web;
@@ -60,7 +60,7 @@ pub fn upload(up: &mut Upload, mesh: &Mesh, images: Images, frame: u64) -> GpuMe
 
     gpu.properties = mesh.properties.as_ref().map(tiles3d::js::feature_properties);
     for splats in &mesh.splats {
-        gpu.add_scene_splats(up.memory, &tiles3d::vertices::splats(splats));
+        gpu.add_scene_splats(up.memory, &isard_graphic_engine::renderer::splats::vertices(splats));
     }
 
     gpu
