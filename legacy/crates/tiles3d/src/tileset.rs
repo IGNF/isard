@@ -242,12 +242,16 @@ struct Graft<'a> {
 }
 
 impl Tiles for Graft<'_> {
-    fn push(&mut self, tile: Tile) -> Result<usize, String> {
-        let tree = &mut *self.tree;
-
-        if self.limited && tree.nodes.len() >= tree.max_nodes {
-            return Err(format!("tileset: more than {} tiles", tree.max_nodes));
+    fn room(&self) -> Result<(), String> {
+        if self.limited && self.tree.nodes.len() >= self.tree.max_nodes {
+            return Err(format!("tileset: more than {} tiles", self.tree.max_nodes));
         }
+
+        Ok(())
+    }
+
+    fn push(&mut self, tile: Tile) -> usize {
+        let tree = &mut *self.tree;
 
         let Tile {
             center,
@@ -291,7 +295,7 @@ impl Tiles for Graft<'_> {
             tree.pending.insert(index, placeholder);
         }
 
-        Ok(index)
+        index
     }
 
     fn add_child(&mut self, parent: usize, child: usize) {

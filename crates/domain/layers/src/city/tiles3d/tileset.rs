@@ -7,7 +7,7 @@
 //! Only the reading is here: the tree the tiles go into and its traversal are the layer's (`graphic-engine::streaming`,
 //! slice 20). Only the fields read are declared (serde), unknown ones are ignored.
 
-use super::implicit::{Coord, Implicit, Placeholder};
+use super::implicit::{Coord, Implicit, Placeholder, RootTile};
 use super::volume::{Bounds, Volume};
 use glam::{DMat4, DVec3};
 // A content's URI against its tileset's URL, the tileset's query kept (signed URLs)
@@ -79,12 +79,17 @@ pub const MAX_DEPTH: u32 = 64;
 
 /// Where the tiles read go, each as it is read: a tree keeps them in its own shape, with no list in between
 pub trait Tiles {
-    /// Keeps a tile (its children come after it, linked by `add_child`); returns its index
+    /// Checked before each tile of a tileset is read, so that a tileset too big stops before its next tile is parsed
     ///
     /// # Errors
     ///
     /// When it keeps no more tiles.
-    fn push(&mut self, tile: Tile) -> Result<usize, String>;
+    fn room(&self) -> Result<(), String> {
+        Ok(())
+    }
+
+    /// Keeps a tile (its children come after it, linked by `add_child`); returns its index
+    fn push(&mut self, tile: Tile) -> usize;
 
     /// Makes `child` a child of `parent`, both indices `push` returned
     fn add_child(&mut self, parent: usize, child: usize);
@@ -92,10 +97,10 @@ pub trait Tiles {
 
 /// A list of tiles, the children by index in it
 impl Tiles for Vec<Tile> {
-    fn push(&mut self, tile: Tile) -> Result<usize, String> {
+    fn push(&mut self, tile: Tile) -> usize {
         self.push(tile);
 
-        Ok(self.len() - 1)
+        self.len() - 1
     }
 
     fn add_child(&mut self, parent: usize, child: usize) {
@@ -149,6 +154,8 @@ fn read_tile<T: Tiles>(
         return Err("tileset too deep".into());
     }
 
+    tiles.room()?;
+
     let transform = tile.transform.map_or(inherited.transform, |t| {
         inherited.transform * DMat4::from_cols_array(&t)
     });
@@ -178,17 +185,16 @@ fn read_tile<T: Tiles>(
     };
 
     if let Some(implicit) = tile.implicit_tiling.as_ref().or(extension.as_ref()) {
-        let tiling = Implicit::new(
-            implicit,
-            url,
-            &uris,
+        let root = RootTile {
             volume,
-            tile.geometric_error,
+            error: tile.geometric_error,
             transform,
             replace,
             y_up,
-        )?;
-        return tiles.push(Placeholder::tile(Rc::new(tiling), Coord::ROOT, None, depth));
+        };
+        let tiling = Implicit::new(implicit, url, &uris, &root)?;
+
+        return Ok(tiles.push(Placeholder::tile(Rc::new(tiling), Coord::ROOT, None, depth)));
     }
 
     let index = tiles.push(Tile {
@@ -203,7 +209,7 @@ fn read_tile<T: Tiles>(
         depth,
         children: Vec::new(),
         implicit: None,
-    })?;
+    });
 
     let below = Inherited {
         transform,

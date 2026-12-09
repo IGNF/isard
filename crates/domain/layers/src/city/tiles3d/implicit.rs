@@ -312,8 +312,7 @@ impl Placeholder {
     ///
     /// # Errors
     ///
-    /// A subtree file that does not parse, or whose availability is too short or in a buffer outside the file; `tiles`
-    /// keeping no more.
+    /// A subtree file that does not parse, or whose availability is too short or in a buffer outside the file.
     pub fn expand<T: Tiles>(self, bytes: &[u8], url: &str, tiles: &mut T) -> Result<Option<usize>, String> {
         let Self {
             tiling,
@@ -333,7 +332,7 @@ impl Placeholder {
 
         let chunk = CHUNK_LEVELS[usize::from(tiling.octree)];
 
-        expand_tile(&tiling, &subtree, tile, chunk, depth + 1, tiles).map(Some)
+        Ok(Some(expand_tile(&tiling, &subtree, tile, chunk, depth + 1, tiles)))
     }
 }
 
@@ -346,7 +345,7 @@ fn expand_tile<T: Tiles>(
     levels: u32,
     depth: u32,
     tiles: &mut T,
-) -> Result<usize, String> {
+) -> usize {
     let local = tile.level - subtree.root.level;
     let bit = tiling.bit(subtree, tile, local);
     let contents = tiling
@@ -356,10 +355,10 @@ fn expand_tile<T: Tiles>(
         .filter(|(_, available)| available.get(bit))
         .map(|(template, _)| classify("", &tile.fill(template)))
         .collect();
-    let index = tiles.push(tiling.tile(tile, depth, contents))?;
+    let index = tiles.push(tiling.tile(tile, depth, contents));
 
     if tile.level + 1 >= tiling.available_levels {
-        return Ok(index);
+        return index;
     }
 
     for child in tile.children(tiling.octree) {
@@ -368,21 +367,21 @@ fn expand_tile<T: Tiles>(
             let (x, y, z) = relative(subtree, child, local + 1);
 
             if subtree.children.get(morton(x, y, z, tiling.octree)) {
-                Some(tiles.push(Placeholder::tile(tiling.clone(), child, None, depth + 1))?)
+                Some(tiles.push(Placeholder::tile(tiling.clone(), child, None, depth + 1)))
             } else {
                 None
             }
         } else if !subtree.tiles.get(tiling.bit(subtree, child, local + 1)) {
             None
         } else if levels > 1 {
-            Some(expand_tile(tiling, subtree, child, levels - 1, depth + 1, tiles)?)
+            Some(expand_tile(tiling, subtree, child, levels - 1, depth + 1, tiles))
         } else {
             Some(tiles.push(Placeholder::tile(
                 tiling.clone(),
                 child,
                 Some(subtree.clone()),
                 depth + 1,
-            ))?)
+            )))
         };
 
         if let Some(node) = node {
@@ -390,27 +389,34 @@ fn expand_tile<T: Tiles>(
         }
     }
 
-    Ok(index)
+    index
+}
+
+/// The tile an implicit tiling is declared on: what the tiles below take from it
+pub(super) struct RootTile {
+    /// Its bounding volume, halved at each level
+    pub volume: Volume,
+    /// Its geometric error (metres), halved at each level
+    pub error: f64,
+    /// Its world transform, shared by all
+    pub transform: DMat4,
+    /// REPLACE refinement, shared by all
+    pub replace: bool,
+    /// glTF y-up, shared by all
+    pub y_up: bool,
 }
 
 impl Implicit {
     /// The implicit tiling of a tile: its scheme and levels checked, its templates resolved against the tileset's
-    /// `url`, its root's volume, error, transform, refinement and up axis kept for the tiles below. Errors on a sphere
-    /// or bad levels
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "the root tile's fields, each kept for the tiles below"
-    )]
-    pub(super) fn new(
-        json: &ImplicitJson,
-        url: &str,
-        contents: &[&String],
-        volume: Volume,
-        error: f64,
-        transform: DMat4,
-        replace: bool,
-        y_up: bool,
-    ) -> Result<Self, String> {
+    /// `url`, its root tile's fields kept for the tiles below. Errors on a sphere or bad levels
+    pub(super) fn new(json: &ImplicitJson, url: &str, contents: &[&String], root: &RootTile) -> Result<Self, String> {
+        let RootTile {
+            volume,
+            error,
+            transform,
+            replace,
+            y_up,
+        } = *root;
         let octree = match json.subdivision_scheme.as_str() {
             "QUADTREE" => false,
             "OCTREE" => true,
