@@ -527,6 +527,7 @@ pub fn rows_of((width, height): (u32, u32), texel: usize, bytes: &[u8]) -> [Opti
 }
 
 /// A decoded image of the platform, copied into a layer of an array (`Gpu::copy_image`): a raster tile
+#[derive(Clone, Copy)]
 pub enum ImageSource<'a> {
     /// RGBA8 pixels, straight alpha, its rows from the north (a native decoder's)
     Rgba(&'a [u8]),
@@ -617,13 +618,20 @@ pub trait Gpu {
     fn write_array(&self, array: &Image, layer: u32, bytes: &[u8]);
 
     /// Copies a decoded image of the platform into layer `layer` of an array (`array`) of RGBA8, the image as large as
-    /// the layer, straight alpha: its pixels written (`write_array`); the browser's image copied by the GPU (wgpu's
-    /// `copy_external_image_to_texture`), which a backend without one leaves out
-    fn copy_image(&self, image: ImageSource<'_>, array: &Image, layer: u32) {
+    /// the layer, straight alpha: its pixels written (`write_array`), the browser's image copied by the GPU where the
+    /// backend overrides this (wgpu's `copy_external_image_to_texture`). The image stays its caller's, which closes it
+    ///
+    /// # Errors
+    ///
+    /// A browser's image given to a backend that copies none: the layer is left as it was
+    fn copy_image(&self, image: ImageSource<'_>, array: &Image, layer: u32) -> Result<(), String> {
         match image {
-            ImageSource::Rgba(pixels) => self.write_array(array, layer, pixels),
+            ImageSource::Rgba(pixels) => {
+                self.write_array(array, layer, pixels);
+                Ok(())
+            }
             #[cfg(all(target_arch = "wasm32", feature = "wgpu"))]
-            ImageSource::Bitmap(_) => {}
+            ImageSource::Bitmap(_) => Err("this GPU backend copies no browser image (ImageBitmap)".to_owned()),
         }
     }
 

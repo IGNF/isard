@@ -1,6 +1,5 @@
 //! What the engine draws, each part with its pipelines and buffers
 
-pub mod copy;
 pub mod draw;
 pub mod layers;
 pub mod passes;

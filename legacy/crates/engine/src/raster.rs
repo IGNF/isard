@@ -386,7 +386,14 @@ impl<C> RasterSource<C> {
         };
         match pixels {
             Pixels::Image(image) => {
-                memory.copy_image(image.source(), self.tiles.pool(), u32::from(slot));
+                if let Err(error) = memory.copy_image(image.source(), self.tiles.pool(), u32::from(slot)) {
+                    // Every tile of every raster would fail alike: said once, the slot cleared rather than left blank
+                    static REPORTED: std::sync::Once = std::sync::Once::new();
+
+                    REPORTED.call_once(|| crate::host::warn(&format!("isard: a raster tile not copied ({error})")));
+                    self.tiles.masks_mut().push(Job::Clear(slot));
+                    return;
+                }
                 // Left out whole too: an image fetched before the mask changed
                 match self.mask.as_ref().map(|m| (m.cover(tile), m.outside)) {
                     Some((Cover::Cut { vertices, counts }, outside)) => self.tiles.masks_mut().push(Job::Cut {
