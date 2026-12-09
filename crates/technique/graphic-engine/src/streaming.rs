@@ -40,7 +40,7 @@ pub const MAX_REQUESTS: usize = 64;
 pub const URGENT_REQUESTS: usize = 4;
 /// The pause before a node that failed is asked again (ms), doubled at each failure in a row up to `RETRY_MAX_MS`: the
 /// former backoff of the vector tiles' page (`requests.ts`), now per node. A vector tile's download already asks an
-/// error status again twice (`vector_tiles::download`) before the tile fails
+/// error status again twice (`isard-layers`' `xyz::download`) before the tile fails
 pub const RETRY_FIRST_MS: f64 = 1_000.0;
 /// The longest pause before a node that failed is asked again (ms)
 pub const RETRY_MAX_MS: f64 = 30_000.0;

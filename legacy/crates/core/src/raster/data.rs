@@ -8,14 +8,6 @@ use glam::DVec2;
 use isard_geodesy::body::Body;
 use isard_map::camera::tiles::TileId;
 
-/// Depth in [0, 1] from an RGBA8 pixel of `shaders::DEPTH_FRAGMENT`
-#[must_use]
-pub fn unpack_depth(pixel: [u8; 4]) -> f64 {
-    let [r, g, b, _] = pixel.map(|c| f64::from(c) / 255.0);
-
-    r + g / 255.0 + b / 65025.0
-}
-
 /// The URL of a tile from a template: `{z}`, `{x}`, `{y}` or `{bbox}` (in the Mercator metres of `body`)
 #[must_use]
 pub fn tile_url(template: &str, tile: TileId, body: &Body) -> String {
@@ -105,23 +97,6 @@ pub fn subsample(heights: &[f32]) -> Box<[f32]> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn depth_round_trips_through_the_packing() {
-        // The shader's packing, in f64
-        let pack = |z: f64| {
-            let e = [z, z * 255.0, z * 65025.0].map(f64::fract);
-            let r = e[0] - e[1] / 255.0;
-            let g = e[1] - e[2] / 255.0;
-
-            [r, g, e[2], 1.0].map(|c| (c * 255.0).round() as u8)
-        };
-
-        for z in [0.0, 0.25, 0.5, 0.731, 0.999] {
-            assert!((unpack_depth(pack(z)) - z).abs() < 1e-5, "{z}");
-        }
-        assert_eq!(unpack_depth([0, 0, 0, 255]), 0.0);
-    }
 
     #[test]
     fn urls_fill_the_template() {

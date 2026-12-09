@@ -1,7 +1,8 @@
 /** The state a basemap worker shares among its jobs: the renderers (a style's layers over a source), the decoded vector
  * tiles and raster images it keeps, the requests in progress, and the style's values as its jobs read them */
 
-import { archivedTile } from '../../cartography/archives.ts';
+import { tileBytes as archivedTileBytes, isArchiveUrl } from '../../cartography/archives.ts';
+import { geoPackageTile } from '../../cartography/geopackage-tiles.ts';
 import { regriddedTile } from '../../cartography/regrid.ts';
 import { decode, decodedBytes, type TileLayer } from '../../data/mvt.ts';
 import { encodeTile } from '../../data/mvt-writer.ts';
@@ -19,7 +20,7 @@ import { latitude, longitude, tileUrl } from '../../util/geo.ts';
 import { Lru } from '../../util/lru.ts';
 import { clamp } from '../../util/math.ts';
 import { allowedUrl, ruleHeaders } from '../../util/requests.ts';
-import { downloadVectorTile } from '../../wasm/isard_vector_tiles.js';
+import { downloadTile } from '../../wasm/isard_vector_tiles.js';
 import { loadVectorTilesModule, moduleDownload, recoverFromTrap } from './module.ts';
 import type { Priority } from './protocol.ts';
 
@@ -65,7 +66,7 @@ export const cacheShare = (workers: number, cached = CACHE_MB): number =>
   Math.max(MIN_SHARE_MB, Math.ceil(cached / Math.max(1, workers))) << 20;
 /** Longest wait for an image's server to answer (ms): past it the connection is taken as hung, the request fails and
  * the image is asked again, rather than every view of it waiting on it (the vector tiles': `isard-layers`'s
- * `vector_tiles::download`) */
+ * `xyz::download`) */
 const ANSWER_TIMEOUT_MS = 10_000;
 /** Longest an image's body may take once its server answered (ms): a slow link (a mobile network) brings it slowly,
  * not never; given up before it, it would be asked again and again */
@@ -132,8 +133,8 @@ export const image = (url: string, priority: Priority = 'auto'): Promise<ImageBi
   if (hit) return hit;
 
   const pending = (async () => {
-    // A tile of a file that holds them (`pmtiles://…/{z}/{x}/{y}`, `mbtiles://…`, `gpkg://…`)
-    const archived = archivedTile(url);
+    // A tile of a file that holds them (`pmtiles://…/{z}/{x}/{y}`, `mbtiles://…` by the module, `gpkg://…`)
+    const archived = isArchiveUrl(url) ? archivedTileBytes(url, priority) : geoPackageTile(url);
 
     if (archived) {
       const bytes = await archived;
@@ -210,22 +211,16 @@ export const tile = (
       return layers && read(url, encodeTile(layers));
     }
 
-    // A tile of a file that holds them, ungzipped by its reader
-    const archived = archivedTile(url);
-
-    if (archived) {
-      const bytes = await archived;
-
-      return bytes && read(url, bytes);
-    }
-
-    // Downloaded by the vector tiles module: its timeouts and its retries (`isard-layers::vector_tiles::download`)
+    // Read from its file by the archives module (`pmtiles://`, `mbtiles://`), loaded with the first; else downloaded by
+    // the vector tiles module: its timeouts and its retries (`isard-layers`' `xyz::download`)
     const controller = new AbortController();
 
     downloads.set(url, { controller, jobs: new Set([job]) });
 
     try {
-      const bytes = await moduleDownload(url, controller, (signal) => downloadVectorTile(url, priority, signal));
+      const bytes = isArchiveUrl(url)
+        ? await archivedTileBytes(url, priority, controller.signal)
+        : await moduleDownload(url, controller, (signal) => downloadTile(url, priority, signal));
 
       return bytes && read(url, bytes);
     } finally {

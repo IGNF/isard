@@ -10,8 +10,9 @@
 
 import { httpError, request } from '../util/fetch.ts';
 import { Lru } from '../util/lru.ts';
-import { archivedTile } from './archives.ts';
+import { isArchiveUrl, tileBytes } from './archives.ts';
 import { cogImage } from './cog.ts';
+import { geoPackageTile } from './geopackage-tiles.ts';
 import { nitfTile } from './nitf-tiles.ts';
 import type { CogDecoding } from './tiff.ts';
 
@@ -180,8 +181,8 @@ export const resampler = (cached = SOURCE_CACHE): { draw: DrawJob; close: () => 
 
         if (drawn) return (await drawn) ?? null;
 
-        // A tile of a file that holds them (a GeoPackage's tile table in its own grid)
-        const archived = archivedTile(url);
+        // A tile of a file that holds them (a GeoPackage's tile table in its own grid, a PMTiles or MBTiles archive)
+        const archived = isArchiveUrl(url) ? tileBytes(url) : geoPackageTile(url);
 
         if (archived) {
           const bytes = await archived;

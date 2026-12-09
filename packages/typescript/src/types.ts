@@ -268,7 +268,7 @@ export interface GeoMapOptions extends Partial<Camera>, GeoMapSettings {
   preset?: 'ign' | 'ign-3d' | 'ign-ortho-3d';
   /** The folder isard's files are served from (its engine, `isard_webgpu_bg.wasm`, its modules, `isard_points_bg.wasm`,
    * `isard_potree_bg.wasm`, `isard_tiles3d_bg.wasm`, `isard_sog_bg.wasm`, `isard_draco_bg.wasm`, `isard_ktx2_bg.wasm`,
-   * `isard_collada_bg.wasm`, `isard_ifc_bg.wasm`, `isard_vector_tiles_bg.wasm`, `isard_grid_bg.wasm`, and its workers, `decoder.worker.js`, `basemap.worker.js`): one option for a bundler that moves them, the `…Url` options
+   * `isard_collada_bg.wasm`, `isard_ifc_bg.wasm`, `isard_vector_tiles_bg.wasm`, `isard_archives_bg.wasm`, `isard_grid_bg.wasm`, and its workers, `decoder.worker.js`, `basemap.worker.js`): one option for a bundler that moves them, the `…Url` options
    * below for each one. `isard/vite` sets it for the whole page; default next to the module */
   assetsUrl?: string | URL;
   /** Where to load the engine on WebGPU from (`isard_webgpu_bg.wasm`), when a bundler does not resolve the default URL */
@@ -282,7 +282,8 @@ export interface GeoMapOptions extends Partial<Camera>, GeoMapSettings {
   tiles3dWasmUrl?: string | URL;
   /** Where the basemap workers load the vector tiles module from (`isard_vector_tiles_bg.wasm`: the vector tiles read, and
    * those drawn as geometry, `vectorTiles().vectors()`, made ready for the GPU off the main thread), when a bundler
-   * does not resolve the default URL. Loaded with the first vector tile; without it, no vector tile is read */
+   * does not resolve the default URL. Loaded with the first vector tile; without it, no vector tile is read. The archives
+   * module (`isard_archives_bg.wasm`: the tiles of `pmtiles://` and `mbtiles://` files) is loaded from beside it */
   vectorTilesWasmUrl?: string | URL;
   /** Where the workers load the grid module from (`isard_grid_bg.wasm`: GRIB2 and NetCDF files read by
    * `map.readGrids`), when a bundler does not resolve the default URL. Loaded with the first file */

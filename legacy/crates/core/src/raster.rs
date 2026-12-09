@@ -13,11 +13,9 @@ pub mod page;
 pub const TILE: i32 = 256;
 /// Levels searched below a missing tile for stand-ins
 pub const DESCENDANT_LEVELS: u8 = 3;
-/// After its last retry, a tile that kept failing is asked again after this delay (ms), doubled at each new failure
-/// up to `COOLDOWN_MAX_MS`
-pub const COOLDOWN_MS: f64 = 2_000.0;
-/// The longest cooldown (ms)
-pub const COOLDOWN_MAX_MS: f64 = 30_000.0;
+/// After its last retry, a tile that kept failing is asked again after the streaming's backoff (one for every tile
+/// source): `RETRY_FIRST_MS` (1 s), doubled at each new failure up to `RETRY_MAX_MS` (30 s)
+pub use isard_graphic_engine::streaming::{RETRY_FIRST_MS as COOLDOWN_MS, RETRY_MAX_MS as COOLDOWN_MAX_MS};
 /// When nothing covers a tile yet, a tile this many levels coarser is loaded first: it arrives fast and covers the
 /// area while the fine tiles load (shallow tiles first, like 3DTilesRendererJS)
 pub const COVER_LEVELS: u8 = 2;

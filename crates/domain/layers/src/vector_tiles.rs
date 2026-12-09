@@ -4,8 +4,6 @@
 //! - `known_styles`: the vector styles isard knows by name (`data/vector-styles.json`)
 //! - `mvt`: a Mapbox Vector Tile (MVT 2.1) read into columns, the one reader of isard: the SDK's workers through the
 //!   vector tiles module (`isard_vector_tiles_bg.wasm`), the native application and the `LiDAR` HD index alike
-//! - `download`: a tile's bytes through the `Fetch` port (`isard-system`), its timeouts and its retries; a tile that
-//!   failed is asked again later by `graphic_engine::streaming`
 //! - `source`: the source's tiles as the quadtree the engine streams (`graphic_engine::streaming`), and a tile past
 //!   the source's deepest level, cut from its tile there (overzoom)
 //! - `layer`: a layer's style as the application changed it, what each change asks of its tiles (rules, styles, a new
@@ -25,7 +23,6 @@
 #[cfg(isard_api)]
 pub mod api;
 pub mod cut;
-pub mod download;
 pub mod known_styles;
 pub mod layer;
 pub mod mesh;

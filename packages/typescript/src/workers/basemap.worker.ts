@@ -32,6 +32,7 @@ import { decodeGrids } from '../weather/grid-module.ts';
 import { furniture } from '../city/worker/furniture.ts';
 import { dropTaskStyle, setTaskStyle, tileVectors } from '../decoding/basemap/geometry.ts';
 import { polygons } from '../decoding/basemap/polygons.ts';
+import { sendRulesToArchives } from '../cartography/archives.ts';
 import { loadVectorTilesModule, sendRulesToModule, vectorTilesModule } from '../decoding/basemap/module.ts';
 import { labels } from '../cartography/worker/labels.ts';
 import { lamps } from '../city/worker/lamps.ts';
@@ -144,6 +145,7 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
   if (data.type === 'requests') {
     setRequestRules(data.rules);
     sendRulesToModule();
+    sendRulesToArchives();
 
     return;
   }

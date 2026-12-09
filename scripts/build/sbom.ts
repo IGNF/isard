@@ -30,6 +30,7 @@ const MODULES: [module: string, crate: string, features: string][] = [
   ['isard_collada_bg.wasm', 'isard-bindings-collada', ''],
   ['isard_ifc_bg.wasm', 'isard-bindings-ifc', ''],
   ['isard_vector_tiles_bg.wasm', 'isard-bindings-vector-tiles', ''],
+  ['isard_archives_bg.wasm', 'isard-bindings-archives', ''],
   ['isard_grid_bg.wasm', 'isard-weather', 'module'],
   ['isard_coordinate_grids_bg.wasm', 'isard-bindings-coordinate-grids', ''],
   ['isard_services_bg.wasm', 'isard-bindings-services', ''],

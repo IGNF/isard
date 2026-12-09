@@ -261,7 +261,17 @@ export const BUDGETS = {
   // 180.3 the vector tiles downloaded there, through the `Fetch` port (`isard-system::web`: the worker's `fetch`, its
   //       timeouts, the page's request rules; wasm-bindgen's futures), the worker's TypeScript download gone:
   //       171.8 KB measured                                                                                  +10.8
+  // 252.7 the tile archives read there (`isard-layers::xyz::archive`: PMTiles, MBTiles on `graphic-engine`'s SQLite
+  //       reader, gzip through `flate2`), the page's and the worker's TypeScript readers gone: 240.7 KB measured
+  //       (bytes accepted, Kevin 2026-12-05; its compile time measured in the slice's report)               +72.4
+  // 180.3 the tile archives moved to a module of their own (`isard_archives_bg.wasm`), loaded with the first file: a
+  //       vector map never loads their reader, its downloads HTTP alone: 172.0 KB measured                  -72.4
   'isard_vector_tiles_bg.wasm': 180.3,
+  /** The archives module (bindings/archives: the tiles of PMTiles archives and MBTiles files read in place by
+   * `isard-layers::xyz::archive`), loaded by the page or a basemap worker with the first of them */
+  // 97.3 set with the module: 92.6 KB measured (the PMTiles directories, `graphic-engine`'s SQLite reader, gzip
+  //      through `flate2`, the `Fetch` port's range requests, wasm-bindgen's futures and the allocator, twiggy)
+  'isard_archives_bg.wasm': 97.3,
   /** The grid module (GRIB2 and NetCDF files read into grids, `map.readGrids`), loaded by the basemap workers with the
    * first file: most of it the standard library's formatting and parsing of numbers (CF dates, the grids' JSON) */
   // 59  wind of a city's streets (the buildings on a grid, the potential flow round them)         +7
@@ -373,7 +383,9 @@ export const BUDGETS = {
   //      module's downloads)                                                                                  +4.1
   // 37.5 the services module's (`isard_services.js`: its requests written, its answers read; 36.7 KB measured)    +3.6
   // 39.5 the COLLADA module's (`isard_collada.js`: `colladaImages`, `decodeCollada`; 37.6 KB measured)        +2.0
-  'other bindings': 39.5,
+  // 45   the archives module's (`isard_archives.js`: `readArchiveTile`, `describeArchive`, its promises and its
+  //      instance made again after a trap; 42.9 KB measured)                                                 +5.5
+  'other bindings': 45,
   /** The decoding worker (3D Tiles, glTF, COPC), with the bindings of the modules it runs */
   // 13  COPC chunks (their range requests, the point cloud module's bindings)                     +1.4
   // 15  bindings of the vector tiles drawn as geometry                                            +0.2
@@ -488,6 +500,7 @@ export const checkSizes = (): boolean => {
     'isard_collada_bg.wasm': ['isard_collada_bg.wasm'],
     'isard_ifc_bg.wasm': ['isard_ifc_bg.wasm'],
     'isard_vector_tiles_bg.wasm': ['isard_vector_tiles_bg.wasm'],
+    'isard_archives_bg.wasm': ['isard_archives_bg.wasm'],
     'isard_grid_bg.wasm': ['isard_grid_bg.wasm'],
     'isard_coordinate_grids_bg.wasm': ['isard_coordinate_grids_bg.wasm'],
     'isard_services_bg.wasm': ['isard_services_bg.wasm'],
@@ -507,6 +520,7 @@ export const checkSizes = (): boolean => {
       'wasm/isard_collada.js',
       'wasm/isard_potree.js',
       'wasm/isard_vector_tiles.js',
+      'wasm/isard_archives.js',
     ],
     'decoder.worker.js': ['decoder.worker.js'],
     'basemap.worker.js': ['basemap.worker.js'],

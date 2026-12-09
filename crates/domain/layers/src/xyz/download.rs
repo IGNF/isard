@@ -1,11 +1,15 @@
-//! A vector tile's bytes, downloaded through the `Fetch` port (`isard-system`): the browser's in the basemap workers,
-//! isard's own client natively, the module never knowing which. A tile's request is given up when its server hangs or
+//! A tile's bytes, downloaded through the `Fetch` port (`isard-system`): the browser's in the basemap workers,
+//! isard's own client natively, the module never knowing which (`download`); or read from its file when its URL names
+//! a tile of a `PMTiles` archive or an `MBTiles` file (`archive`), both in one natively (`download_or_read`). The page
+//! keeps them in two modules: the vector tiles module downloads, the archives module reads files, loaded with the
+//! first of them, so that a map without one never loads their reader. A tile's request is given up when its server hangs or
 //! its body crawls, and an error status is asked again twice before the tile fails. The tiles' own backoff (the next
 //! request of a tile that failed) is `graphic-engine::streaming`'s, per node of the tree of the tiles. These quick
 //! retries stay while the worker's cache of decoded tiles, which every job of the worker reads through, is shared with
 //! the jobs not on the tree yet (labels, trees, extrusions).
 
-use isard_system::{Clock, Fetch, FetchError, Priority, Request, Timeout};
+use super::archive::{self, ArchivedTile};
+use isard_system::{Clock, Fetch, FetchError, IntoBytes, Priority, Request, Timeout};
 use std::time::Duration;
 
 /// Longest wait for a tile's server to answer: past it the connection is taken as hung, the request fails and the
@@ -19,13 +23,35 @@ pub const ATTEMPTS: u32 = 3;
 /// The pause before the second request of a tile; before the third, twice that
 pub const RETRY_PAUSE: Duration = Duration::from_millis(400);
 
-/// The bytes of the vector tile at `url`, `priority` its place among the page's requests; None when there is no tile
-/// there (204, 404, 410), or the page's rules refuse the URL (`setAllowedOrigins`: reported by them, never asked
-/// again). An error status is asked again after `RETRY_PAUSE`, then twice as long, `ATTEMPTS` requests in all
+/// The bytes of the tile at `url`: read from its file, decompressed, its bytes in the module's memory, for a tile of a
+/// file (`pmtiles://<file>/{z}/{x}/{y}`, `mbtiles://…`, `archive::tile`), else downloaded (`download`)
 ///
 /// # Errors
 ///
-/// The last error status, no answer, past the timeouts, or aborted by the caller
+/// As `download`'s, or a file that could not be read
+pub async fn download_or_read<F: Fetch<Body: IntoBytes + for<'a> From<&'a [u8]>>>(
+    fetch: &F,
+    clock: &impl Clock,
+    url: &str,
+    priority: Priority,
+) -> Result<Option<F::Body>, FetchError> {
+    let Some(tile) = ArchivedTile::of_url(url) else {
+        return download(fetch, clock, url, priority).await;
+    };
+    let bytes = archive::tile(fetch, &tile, priority)
+        .await
+        .map_err(FetchError::Unreadable)?;
+
+    Ok(bytes.map(|bytes| F::Body::from(&bytes[..])))
+}
+
+/// The bytes of the tile at `url`, `priority` its place among the page's requests; None when there is no tile there
+/// (204, 404, 410), or the page's rules refuse the URL (`setAllowedOrigins`: reported by them, never asked again). An
+/// error status is asked again after `RETRY_PAUSE`, then twice as long, `ATTEMPTS` requests in all
+///
+/// # Errors
+///
+/// The last error status, no answer, past the timeouts, aborted by the caller
 pub async fn download<F: Fetch>(
     fetch: &F,
     clock: &impl Clock,
@@ -56,6 +82,7 @@ fn request(url: &str, priority: Priority) -> Request {
             answer: ANSWER_TIMEOUT,
             body: BODY_TIMEOUT,
         }),
+        range: None,
     }
 }
 

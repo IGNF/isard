@@ -10,6 +10,8 @@ repository.workspace = true
 description = "The data types the map displays and their sources: today the vector tiles (their MVT read into columns, their MapLibre style, their cut and mesh) and the buildings extruded with their roofs, the other layers as they are ported"
 
 [dependencies]
+# A tile archive's gzipped directories and tiles (PMTiles, MBTiles), in Rust on the web and natively
+flate2 = "1"
 # The blocks of the buildings uploaded as bytes
 bytemuck = { version = "1", features = ["derive"] }
 # The buildings' roofs triangulated (`city::extrusion`)
@@ -31,8 +33,6 @@ workspace = true
 
 [dev-dependencies]
 criterion.workspace = true
-# The tiles the visual tests recorded (tests/visual/fixtures/*.gz), read by the contract test, ungzipped
-flate2 = "1"
 # The contract tests' fixtures (their numbers read exactly) and the benchmark's styles
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 

@@ -52,6 +52,7 @@ import {
   type FollowWfsOptions,
   followWfs,
 } from './data/follow-wfs.ts';
+import { vectorTilesModule } from './decoding/basemap/module.ts';
 import {
   coordinateGridsUrl,
   destroyedEngine,
@@ -290,6 +291,9 @@ export class GeoMap extends GeoMapApi {
     const workerUrl = options.basemapWorkerUrl ?? defaultWorkerUrl(options.assetsUrl);
 
     this.vectorTilesUrl = vectorTilesUrl(options);
+    // The page reads tile archives (`pmtiles://`, `mbtiles://`: their header, a raster layer's tiles) through the vector
+    // tiles module too, the first map's
+    vectorTilesModule.url ??= this.vectorTilesUrl;
     this.gridUrl = gridUrl(options);
     this.coordinateGridsUrl = coordinateGridsUrl(options);
     // The services' module in the map's assets too (`assetsUrl`): a service asked from this page loads it there
