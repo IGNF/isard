@@ -113,15 +113,19 @@ impl Body {
         DVec3::new(lon.to_degrees(), lat.to_degrees(), h)
     }
 
-    /// East, north and up unit vectors (body axes) at a body-centered position, without trigonometry: up the normal of
-    /// the ellipsoid scaled through the position, which is the geodetic normal on the surface and within 1e-6 rad of it
-    /// up to a kilometre above (`enu` at the position's longitude and latitude); what places many instances at once
+    /// East, north and up unit vectors (body axes) at a body-centered position, without trigonometry: what places many
+    /// instances at once (an i3dm's `EAST_NORTH_UP`).
+    ///
+    /// Up is the ellipsoid's normal at the position, `(x/a², y/a², z/b²)` normalized, the normal CesiumJS's
+    /// `eastNorthUpToFixedFrame` uses (`Ellipsoid.geodeticSurfaceNormal`): the geodetic normal on the surface, within
+    /// 5e-7 rad of `enu` at the position's longitude and latitude a kilometre above. On the polar axis, east is +Y as
+    /// `enu` gives at longitude 0 (Cesium's convention). `p` must not be the body's center.
     #[must_use]
     pub fn enu_at(&self, p: DVec3) -> [DVec3; 3] {
         let b = self.radius * (1.0 - self.flattening);
         let (a2, b2) = (self.radius * self.radius, b * b);
         let up = DVec3::new(p.x / a2, p.y / a2, p.z / b2).normalize_or_zero();
-        let east = DVec3::new(-p.y, p.x, 0.0).normalize_or(DVec3::X);
+        let east = DVec3::new(-p.y, p.x, 0.0).normalize_or(DVec3::Y);
 
         [east, up.cross(east), up]
     }
@@ -180,6 +184,40 @@ mod tests {
             for (a, b) in at.iter().zip(enu(lon, lat)) {
                 assert!(a.angle_between(b) < 1e-6, "{lon} {lat} {h}: {a} {b}");
             }
+        }
+    }
+
+    #[test]
+    fn enu_at_the_poles_is_enu_at_longitude_zero() {
+        for lat in [90.0, -90.0] {
+            let at = enu_at(to_ecef(0.0, lat, 0.0));
+
+            for (a, b) in at.iter().zip(enu(0.0, lat)) {
+                assert!(a.angle_between(b) < 1e-12, "{lat}: {a} {b}");
+            }
+        }
+    }
+
+    #[test]
+    fn enu_at_is_right_handed_below_and_above_the_ground() {
+        for h in [-100.0, 0.0, 10_000.0] {
+            let [east, north, up] = enu_at(to_ecef(3.06, 50.63, h));
+
+            assert!(east.cross(north).distance(up) < 1e-12, "{h}");
+            assert!(
+                (east.length() - 1.0).abs() < 1e-12 && (north.length() - 1.0).abs() < 1e-12,
+                "{h}"
+            );
+        }
+    }
+
+    #[test]
+    fn enu_at_on_a_sphere_is_enu() {
+        let moon = Body::MOON;
+        let at = moon.enu_at(moon.to_ecef(40.0, -20.0, 5000.0));
+
+        for (a, b) in at.iter().zip(enu(40.0, -20.0)) {
+            assert!(a.angle_between(b) < 1e-12, "{a} {b}");
         }
     }
 
