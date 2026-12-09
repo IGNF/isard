@@ -7,7 +7,7 @@
 import { type CrsLike, getCrs } from '../geodesy/geodesy.api.ts';
 import { type Ramp, rampTexels } from '../util/color.ts';
 import { tileSamples, valuesOf, valuesResampler } from './cog.ts';
-import { planTile, type RemoteReprojection, type Resolved, resolveGrid, type TileMatrix } from './grid.ts';
+import { planTile, type RemoteReprojection, type Resolved, resolveGrid, type TileGridMatrix } from './grid.ts';
 import { type Job, resampler } from './resample.ts';
 import { type Cog, type CogDecoding, readCog } from './tiff.ts';
 
@@ -51,7 +51,7 @@ export const cogGrid = (cog: Cog, crs?: CrsLike): Resolved => {
 
   const [full] = cog.levels;
   const [sx, sy] = cog.resolution;
-  const matrices = cog.levels.map((level, id): TileMatrix => {
+  const matrices = cog.levels.map((level, id): TileGridMatrix => {
     // An overview's pixels: the full image's, as many times larger as it is smaller
     const scale = (full?.width ?? level.width) / level.width;
 

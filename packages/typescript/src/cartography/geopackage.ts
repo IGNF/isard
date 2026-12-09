@@ -17,7 +17,7 @@ import { crsOfWkt } from '../geodesy/wkt.ts';
 import type { Layer } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
 import { geoPackageFile, geoPackageTileOf } from './geopackage-tiles.ts';
-import type { TileGrid, TileMatrix } from './grid.ts';
+import type { TileGrid, TileGridMatrix } from './grid.ts';
 import type { RasterLayer } from './raster.ts';
 
 /** A table of the file, as `gpkg_contents` lists it */
@@ -101,7 +101,7 @@ export const geoPackageOf = (file: SqliteFile): GeoPackage => {
       const matrices = (await all('gpkg_tile_matrix', (row) => row))
         .filter((row) => text(row.table_name) === table)
         .map(
-          (row): TileMatrix => ({
+          (row): TileGridMatrix => ({
             id: number(row.zoom_level),
             resolution: number(row.pixel_x_size),
             resolutionY: number(row.pixel_y_size),

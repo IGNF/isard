@@ -314,6 +314,8 @@ struct TilesetJson {
     #[serde(rename = "tileMatrixSetURI")]
     tile_matrix_set_uri: Option<String>,
     tile_matrix_set_id: Option<String>,
+    /// Its id or URI, or the set itself written out (an object, read from its `tiling-scheme` link instead)
+    #[serde(default, deserialize_with = "text_only")]
     tile_matrix_set: Option<String>,
     #[serde(default)]
     tile_matrix_set_limits: Vec<TileMatrixSetLimits>,
@@ -356,6 +358,14 @@ fn text_or_number<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<S
     })
 }
 
+/// A text, none for any other value (an object written in its place)
+fn text_only<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+    Ok(match serde_json::Value::deserialize(deserializer)? {
+        serde_json::Value::String(text) => Some(text),
+        _ => None,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -372,5 +382,16 @@ mod tests {
         assert_eq!(c.crs, ["A", "B", "C"]);
         assert_eq!(c.bounds, Some([1.0, 2.0, 4.0, 5.0]));
         assert_eq!(c.tiles, None);
+    }
+
+    #[test]
+    fn a_listed_tileset_whose_tile_matrix_set_is_written_out() {
+        let json = br#"{"tilesets":[{"tileMatrixSetId":"AdV_25832","tileMatrixSet":{"id":"AdV_25832"},
+            "links":[{"rel":"self","href":"tiles/AdV_25832"}]}]}"#;
+
+        let Ok(TilesetAnswer::Listed(url)) = read_tileset(json, "https://a.org/c/tiles", Some("AdV_25832")) else {
+            panic!("listed")
+        };
+        assert_eq!(url, "https://a.org/c/tiles/AdV_25832");
     }
 }

@@ -16,7 +16,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   and `parseWmtsGrid(xml, layer, { matrixSet })` take the set in their options; `parseTileMatrixSet(json)` takes the
   JSON text, a tileset's limits applied by `ogcTiles`; `ogcMapTiles(url, { tileMatrixSet, attribution })` gives the
   layer's URL, levels, credits and grid, its other options added to them (`{ ...(await ogcMapTiles(url)), opacity }`);
-  `wmtsGridOf` removed (`parseWmtsGrid` on the document, or `wmtsGrid`). The services module grows by 39 KB gzipped.
+  `wmtsGridOf` removed (`parseWmtsGrid` on the document, or `wmtsGrid`); a level of a `TileGrid` is a
+  `TileGridMatrix` (was `TileMatrix`), `TileMatrix` the level the services module reads. The services module grows by
+  39 KB gzipped.
 
 ### Added
 

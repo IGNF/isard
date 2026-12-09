@@ -11,7 +11,7 @@ import type { PointCloudFilesSource, PointCloudOptions } from '../lidar/pointclo
 import type { Style } from '../style/vectorstyle.ts';
 import type { GeoMapOptions, RasterOptions, Tiles3dOptions } from '../types.ts';
 import { fetchOk } from '../util/fetch.ts';
-import type { TileGrid, TileMatrix } from './grid.ts';
+import type { TileGrid, TileGridMatrix } from './grid.ts';
 import { IGN_ATTRIBUTION } from './vectortiles/styles.api.ts';
 
 export { IGN_ATTRIBUTION };
@@ -26,7 +26,7 @@ const FRANCE: [number, number, number, number] = [-5.5, 41, 10, 51.5];
  * France
  */
 export const lambert93Grid = (name: string, min: number, max: number): TileGrid => {
-  const matrices = Array.from({ length: Math.max(0, max - min + 1) }, (_, i): TileMatrix => {
+  const matrices = Array.from({ length: Math.max(0, max - min + 1) }, (_, i): TileGridMatrix => {
     const level = min + i;
 
     return { id: level, resolution: 209715.2 / 2 ** level, origin: [0, 12000000] };

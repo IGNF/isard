@@ -9,7 +9,7 @@
  * ```
  */
 
-export type { TileGrid, TileMatrix } from './cartography/grid.ts';
+export type { TileGrid, TileGridMatrix } from './cartography/grid.ts';
 export { reproject } from './data/reproject.ts';
 export {
   type ApplicationCrs,
@@ -27,6 +27,7 @@ export {
 export {
   parseTileMatrixSet,
   parseWmtsGrid,
+  type TileMatrix,
   type TileMatrixSet,
   wmtsGrid,
 } from './services/services.api.ts';

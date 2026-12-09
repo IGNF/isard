@@ -55,7 +55,7 @@ export {
 } from './cartography/geoplateforme.ts';
 export type { TextPart } from './cartography/glyphs.ts';
 export { DEFAULT_FONT, GLYPHS_URL } from './cartography/glyphs.ts';
-export type { TileGrid, TileMatrix } from './cartography/grid.ts';
+export type { TileGrid, TileGridMatrix } from './cartography/grid.ts';
 export type { ImageOptions, Pixels, SpriteIcon } from './cartography/icons.ts';
 export { type Mbtiles, mbtiles, mbtilesOf } from './cartography/mbtiles.ts';
 export {
@@ -277,6 +277,7 @@ export {
   parseWmtsGrid,
   type Route,
   type RouteOptimization,
+  type TileMatrix,
   type TileMatrixSet,
   type TravelProfile,
   type WmtsCapabilities,
