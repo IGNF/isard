@@ -399,15 +399,15 @@
     }
   },
   "sog": {
-    "why": "A SOG file of 64 x 64 splats written by crates/domain/layers/tests/tiles3d/sog_file.rs (no real one in the repository), its splats as the former reader decoded it",
+    "why": "A SOG file of 64 x 64 splats written by crates/domain/layers/tests/tiles3d/sog_file.rs (no real one in the repository), its splats as the former reader decoded it; positions and covariances, computed through exp and ln whose last bit differs between platforms, as their sum and sum of squares compared within 1e-6",
     "splats": {
       "anchor": "fe964f01287064ee",
       "pieces": [
         {
           "colors": "8ec8aede49d07193",
           "count": 4096,
-          "covariances": "1eff3ed366348830",
-          "positions": "5c59b23734422b4a"
+          "covariances": [166.0157050836471, 9.779633865503325],
+          "positions": [-164.1432398557663, 455018.0511566831]
         }
       ]
     }

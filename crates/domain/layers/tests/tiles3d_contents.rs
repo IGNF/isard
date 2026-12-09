@@ -79,6 +79,28 @@ fn of_f32(values: &[f32]) -> String {
     checksum(&values.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<_>>())
 }
 
+/// Numbers computed through `exp` and `ln`, whose last bit differs from one platform's libm to another's: their sum
+/// and the sum of their squares, compared within a tolerance rather than byte for byte
+fn moments(values: &[f32]) -> Json {
+    let sum: f64 = values.iter().map(|&v| f64::from(v)).sum();
+    let squares: f64 = values.iter().map(|&v| f64::from(v) * f64::from(v)).sum();
+
+    json!([sum, squares])
+}
+
+/// Two `moments` within a relative 1e-6: the same numbers but for their last bits
+fn same_moments(a: &Json, b: &Json) -> bool {
+    let (Some(a), Some(b)) = (a.as_array(), b.as_array()) else {
+        return false;
+    };
+
+    a.len() == b.len()
+        && a.iter().zip(b).all(|(a, b)| match (a.as_f64(), b.as_f64()) {
+            (Some(a), Some(b)) => (a - b).abs() <= 1e-6 * a.abs().max(b.abs()).max(1.0),
+            _ => false,
+        })
+}
+
 /// What a decoded tile is, as checksums of its bytes
 fn described(mesh: &Mesh) -> Json {
     let anchor = mesh.anchor.to_array();
@@ -140,8 +162,8 @@ fn described_splats(mesh: &Mesh) -> Json {
         .map(|s| {
             json!({
                 "count": s.colors.len(),
-                "positions": of_f32(&s.positions),
-                "covariances": of_f32(s.covariances.as_flattened()),
+                "positions": moments(&s.positions),
+                "covariances": moments(s.covariances.as_flattened()),
                 "colors": checksum(s.colors.as_flattened()),
             })
         })
@@ -217,12 +239,26 @@ fn a_sog_file_decodes_as_recorded() {
     let fixture: Json = serde_json::from_str(&std::fs::read_to_string(&path).expect("fixture")).expect("JSON");
     let mesh = decode(&sog_file::sog(64), &DMat4::IDENTITY, true, &[], &[]).expect("the SOG file");
 
+    let (described, recorded) = (described_splats(&mesh), &fixture["sog"]["splats"]);
+
     assert_eq!(mesh.splats.iter().map(|s| s.colors.len()).sum::<usize>(), 64 * 64);
-    assert!(
-        described_splats(&mesh) == fixture["sog"]["splats"],
-        "the SOG file decodes otherwise than recorded: {}",
-        described_splats(&mesh)
-    );
+    assert_eq!(described["anchor"], recorded["anchor"]);
+    for (piece, recorded) in described["pieces"]
+        .as_array()
+        .expect("pieces")
+        .iter()
+        .zip(recorded["pieces"].as_array().expect("pieces"))
+    {
+        assert_eq!(
+            (&piece["count"], &piece["colors"]),
+            (&recorded["count"], &recorded["colors"])
+        );
+        assert!(
+            same_moments(&piece["positions"], &recorded["positions"])
+                && same_moments(&piece["covariances"], &recorded["covariances"]),
+            "the SOG file decodes otherwise than recorded: {piece}"
+        );
+    }
 }
 
 /// The same tile compressed by gltfpack: meshopt alone, meshopt with 14-bit quantization, with the exponential
