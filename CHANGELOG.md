@@ -9,7 +9,7 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 - Raster tiles load through the same streaming traversal as the vector tiles (`isard-graphic-engine`'s `streaming`, extended
   with tiles not served, a cap on the tiles held, coarse tiles first, nodes kept besides the view and a per-source request
-  limit halved when the server throttles); their pool and page table moved to the renderer (`renderer::pages`). The
+  limit halved when the server throttles, grouped in its `Policy`, all off by default); their pool and page table moved to the renderer (`renderer::pages`). The
   same tiles are asked and drawn on the recorded views; a tile of a source changed (`setTime`) now replaces its former
   image at once instead of fading in over its ancestor, and a request no longer needed is cancelled after 250 ms
   instead of 300.

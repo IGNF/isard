@@ -126,7 +126,8 @@ pub struct DrawContext<'a> {
 
 /// A flag a request's tasks share
 type Flag = Rc<Cell<bool>>;
-type Inbox = Rc<RefCell<Vec<(u32, TileId, Result<Pixels, Fetch>)>>>;
+/// The answers arrived: each its node, its request's number, its tile
+type Inbox = Rc<RefCell<Vec<(u32, u64, TileId, Result<Pixels, Fetch>)>>>;
 
 /// Counters of a raster layer, for diagnostics
 #[derive(Default, Clone, Copy)]
@@ -157,8 +158,11 @@ pub struct RasterSource<C = ()> {
     pub options: RasterOptions,
     /// Its tiles: its tree and pool, the relief's altitudes on the CPU, its look (`isard_scene::raster`)
     tiles: RasterTiles,
-    /// Requests in flight, by node
-    requests: HashMap<u32, Abort>,
+    /// Requests in flight, by node: each its number (an answer to a request cancelled since, the node asked again,
+    /// is told apart from the new request's) and its abort
+    requests: HashMap<u32, (u64, Abort)>,
+    /// Requests made, the number of the last one
+    requests_made: u64,
     inbox: Inbox,
     /// Arrived, waiting for their upload
     queue: VecDeque<(u32, TileId, Pixels)>,
@@ -211,6 +215,7 @@ impl<C> RasterSource<C> {
             options,
             tiles,
             requests: HashMap::new(),
+            requests_made: 0,
             inbox: Rc::default(),
             queue: VecDeque::new(),
             uploaded: Vec::new(),
@@ -280,7 +285,7 @@ impl<C> RasterSource<C> {
         let wake = self.tiles.update(ctx.view, &ctx.relief_tops, (moving, now));
 
         self.take_arrivals(now);
-        self.ask(ctx.redraw);
+        self.ask(ctx.redraw, now);
         self.upload_queued(memory, now, ctx.uploads_until);
         if let Some(at) = wake {
             self.wake_at(at, now, ctx.redraw);
@@ -289,12 +294,12 @@ impl<C> RasterSource<C> {
         !self.requests.is_empty() || !self.queue.is_empty()
     }
 
-    /// Makes the requests the tree asks and aborts those it cancels
-    fn ask(&mut self, redraw: &Rc<dyn Fn()>) {
+    /// Makes the requests the tree asks at `now` (ms) and aborts those it cancels
+    fn ask(&mut self, redraw: &Rc<dyn Fn()>, now: f64) {
         let (asked, cancelled) = self.tiles.take_requests();
 
         for node in cancelled {
-            if let Some(abort) = self.requests.remove(&node) {
+            if let Some((_, abort)) = self.requests.remove(&node) {
                 abort.abort();
             }
         }
@@ -304,15 +309,22 @@ impl<C> RasterSource<C> {
                 self.queue.push_back((load.node, tile, Pixels::Empty));
                 continue;
             }
-            self.request(load.node, tile, load.urgent, redraw);
+            self.request(load.node, tile, (load.urgent, now), redraw);
         }
     }
 
-    /// Takes the tiles that arrived: queued for their upload, or their failure told to the tree
+    /// Takes the tiles that arrived: queued for their upload, or their failure told to the tree; the answers to requests
+    /// cancelled since let go (the node may be asked again: its new request stands)
     fn take_arrivals(&mut self, now: f64) {
         let arrived = std::mem::take(&mut *self.inbox.borrow_mut());
 
-        for (node, tile, pixels) in arrived {
+        for (node, number, tile, pixels) in arrived {
+            if self.requests.get(&node).is_none_or(|&(current, _)| current != number) {
+                if let Ok(pixels) = pixels {
+                    pixels.close();
+                }
+                continue;
+            }
             self.requests.remove(&node);
             match pixels {
                 Ok(pixels) => self.queue.push_back((node, tile, pixels)),
@@ -398,15 +410,20 @@ impl<C> RasterSource<C> {
         }
     }
 
-    /// Starts the download of the tile of `node`; `urgent`: with a high fetch priority (else low). A request its server
-    /// does not answer within `ANSWER_TIMEOUT_MS`, or not wholly within `BODY_TIMEOUT_MS`, is given up as a failure
-    fn request(&mut self, node: u32, tile: TileId, urgent: bool, redraw: &Rc<dyn Fn()>) {
+    /// Starts at `now` (ms) the download of the tile of `node`; `urgent`: with a high fetch priority (else low). A
+    /// request its server does not answer within `ANSWER_TIMEOUT_MS`, or not wholly within `BODY_TIMEOUT_MS`, is given
+    /// up as a failure
+    fn request(&mut self, node: u32, tile: TileId, (urgent, now): (bool, f64), redraw: &Rc<dyn Fn()>) {
         let inbox = self.inbox.clone();
         let Some(abort) = Abort::start() else {
             // No request can start: a failure, asked again after a pause
-            inbox.borrow_mut().push((node, tile, Err(Fetch::Transient)));
+            self.tiles.failed(node, now);
             return;
         };
+
+        self.requests_made += 1;
+
+        let number = self.requests_made;
         let url = template::tile_url(&self.options.url, (tile.z, tile.x, tile.y), &self.options.body);
         let elevation = self
             .options
@@ -421,7 +438,7 @@ impl<C> RasterSource<C> {
         let (done, timed_out) = (Rc::new(Cell::new(false)), Rc::new(Cell::new(false)));
         let redraw = redraw.clone();
 
-        self.requests.insert(node, abort.clone());
+        self.requests.insert(node, (number, abort.clone()));
         give_up_after(ANSWER_TIMEOUT_MS, &abort, (Some(&responded), &done, &timed_out));
         give_up_after(BODY_TIMEOUT_MS, &abort, (None, &done, &timed_out));
         crate::host::spawn(async move {
@@ -462,10 +479,10 @@ impl<C> RasterSource<C> {
                 if let Ok(pixels) = &pixels {
                     pixels.close();
                 }
-                inbox.borrow_mut().push((node, tile, Err(Fetch::Transient)));
+                inbox.borrow_mut().push((node, number, tile, Err(Fetch::Transient)));
                 redraw();
             } else if !abort.aborted() {
-                inbox.borrow_mut().push((node, tile, pixels));
+                inbox.borrow_mut().push((node, number, tile, pixels));
                 redraw();
             } else if let Ok(pixels) = pixels {
                 // Cancelled: the tree no longer waits for it
@@ -526,11 +543,11 @@ impl<C> RasterSource<C> {
 
     /// Aborts the requests in flight, frees the images arrived and those waiting for their upload
     fn abort_requests(&mut self) {
-        for abort in self.requests.values() {
+        for (_, abort) in self.requests.values() {
             abort.abort();
         }
         self.requests.clear();
-        for (_, _, pixels) in self.inbox.borrow_mut().drain(..) {
+        for (_, _, _, pixels) in self.inbox.borrow_mut().drain(..) {
             if let Ok(pixels) = pixels {
                 pixels.close();
             }
@@ -652,5 +669,60 @@ impl<C> TilePool for RasterSource<C> {
 
     fn altitude(&self, m: glam::DVec2) -> Option<f64> {
         Self::altitude(self, m)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use isard_map::camera::Camera;
+    use isard_map::camera::tiles::ReliefTops;
+    use isard_rhi::memory::Numbers;
+
+    #[test]
+    fn the_answer_to_a_request_cancelled_does_not_fail_the_new_one() {
+        let options = RasterOptions {
+            url: "https://tiles.test/{z}/{x}/{y}.png".into(),
+            min_z: 0,
+            max_z: 19,
+            ground: true,
+            elevation: false,
+            body: isard_geodesy::body::Body::EARTH,
+            geoid: false,
+            size: 256,
+            loader: None,
+            blank: Rc::from([]),
+        };
+        let look = Look {
+            opacity: 1.0,
+            saturation: 1.0,
+            clip: UNCLIPPED,
+        };
+        let mut source = RasterSource::<()>::new(&Numbers::default(), options, look);
+        let mut camera = Camera::new(2.35, 48.85, 12.0);
+
+        (camera.width, camera.height) = (1280.0, 800.0);
+        source
+            .tiles
+            .update(&camera.view(), &ReliefTops::default(), (false, 0.0));
+
+        let (asked, _) = source.tiles.take_requests();
+        let (load, tile) = asked[0];
+        let abort = Abort::start().expect("an abort");
+
+        // Asked a second time after a cancel: the first request's late failure let go, the second's told
+        source.requests.insert(load.node, (2, abort));
+        source
+            .inbox
+            .borrow_mut()
+            .push((load.node, 1, tile, Err(Fetch::Transient)));
+        source.take_arrivals(10.0);
+        assert!(source.tiles.awaits(load.node));
+        source
+            .inbox
+            .borrow_mut()
+            .push((load.node, 2, tile, Err(Fetch::Transient)));
+        source.take_arrivals(20.0);
+        assert!(!source.tiles.awaits(load.node));
     }
 }

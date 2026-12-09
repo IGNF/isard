@@ -14,8 +14,9 @@ use isard_core::draw::overlay::TilePool;
 use isard_core::raster::cache::Cache;
 use isard_core::raster::{TILE, data};
 use isard_graphic_engine::renderer::pages::{self, Pool, Sample};
-use isard_graphic_engine::spatial::{HAS_CONTENT, NO_NODE};
-use isard_graphic_engine::streaming::{Counts, Load, Measure, REPLACING_LEVELS, Streaming, View as StreamView};
+use isard_graphic_engine::streaming::{
+    COVER_LEVELS, Counts, Load, Measure, Policy, REPLACING_LEVELS, Streaming, View as StreamView,
+};
 use isard_layers::xyz::source::{RASTER_PIXELS, XyzSource, key_tile};
 use isard_map::camera::View;
 use isard_map::camera::tiles::{ReliefTops, StreamedTiles, TileId, TileMeasure};
@@ -26,9 +27,6 @@ use std::collections::{HashMap, HashSet};
 const ELEVATION_SCALE: f64 = 8.0;
 /// Tiles of a flight's destination loaded ahead, per source
 pub const DESTINATION_TILES: usize = 48;
-/// Levels up from a tile nothing covers yet to the coarse tile asked first: it arrives fast and covers the area while
-/// the fine tiles load (the former cache's `COVER_LEVELS`)
-const COVER_LEVELS: u32 = 2;
 
 /// What a source is: its levels, its slots, its tiles' side and whether they are altitudes (the relief)
 #[derive(Clone, Copy, Debug)]
@@ -84,9 +82,13 @@ impl RasterTiles {
         let pool = Pool::new(gpu, format, side, kind.slots)?;
         let mut stream = Streaming::new(glam::DVec3::ZERO, 1.0, usize::MAX);
 
-        stream.max_contents = pool.slots();
-        stream.cover_levels = COVER_LEVELS;
-        stream.replacing_levels = REPLACING_LEVELS;
+        stream.policy = Policy {
+            max_contents: pool.slots(),
+            cover_levels: COVER_LEVELS,
+            replacing_levels: REPLACING_LEVELS,
+            throttle: true,
+            keep: true,
+        };
 
         Ok(Self {
             masks: mask::MaskJobs::default(),
@@ -160,7 +162,7 @@ impl RasterTiles {
         let measure = self.measure(view, tops);
         let wake = self.stream.update(&self.source, &measure, (changed, moving), now);
 
-        self.absorb();
+        self.absorb(None);
         self.choose_tiles();
         self.fading = false;
 
@@ -199,11 +201,15 @@ impl RasterTiles {
     }
 
     /// Takes the streaming's work: the slots of the tiles let go freed at once (the frame no longer draws them: they
-    /// left the tree), the requests kept for `take_requests`
-    fn absorb(&mut self) {
+    /// left the tree), but `refreshed`, a slot whose tile was copied again in place; the requests kept for
+    /// `take_requests`
+    fn absorb(&mut self, refreshed: Option<u16>) {
         let work = self.stream.take_work();
 
         for slot in work.released {
+            if Some(slot) == refreshed {
+                continue;
+            }
             if let (Some(page), Some(heights)) = (self.pool.page(slot), self.heights.as_mut()) {
                 let (z, x, y) = page.tile;
 
@@ -223,33 +229,39 @@ impl RasterTiles {
     }
 
     /// Puts the tile of `node`, arrived at `now` (ms), into a free slot of its pool, its altitudes' coarse copy kept
-    /// for the CPU: the slot to copy it into; None when no request waits for it any more (cancelled meanwhile). It
-    /// fades in from `now`, unless it replaces the node's former image (a source changed: shown at once)
+    /// for the CPU: the slot to copy it into; None when no request waits for it any more (cancelled meanwhile), or
+    /// when the pool has no free slot (the request failed, asked again after a pause). It fades in from `now`; the
+    /// new image of a tile already held (a source changed) goes into its slot, shown at once
     pub fn install(&mut self, node: u32, heights: Option<&[f32]>, now: f64) -> Option<u16> {
         if !self.stream.awaits(node) {
             return None;
         }
 
         let tile = tile_of(self.stream.tree().key(node));
-        // A tile of a source changed replaces its former image at once: no fade-in over what stands in
-        let shown = if self.stream.holds(node) {
-            f64::NEG_INFINITY
+        // Room is kept for every request (`Policy::max_contents`), a refresh taking its old image's place
+        let refreshed = self.stream.content(node).copied();
+        let slot = if let Some(slot) = refreshed {
+            self.pool.refreshed(slot);
+            slot
+        } else if let Some(slot) = self.pool.take((tile.z, tile.x, tile.y), now) {
+            slot
         } else {
-            now
+            self.stream.failed(node, now);
+            return None;
         };
-        // Room is kept for every request (`Streaming::max_contents`)
-        let slot = self.pool.take((tile.z, tile.x, tile.y), shown)?;
         let bytes = self.kind.side as usize * self.kind.side as usize * 4;
 
         if self.stream.loaded(node, slot, bytes).is_err() {
-            self.pool.free(slot);
+            if refreshed.is_none() {
+                self.pool.free(slot);
+            }
 
             return None;
         }
         if let (Some(cache), Some(heights)) = (self.heights.as_mut(), heights) {
             cache.install(tile, data::coarse(heights));
         }
-        self.absorb();
+        self.absorb(refreshed);
 
         Some(slot)
     }
@@ -276,7 +288,7 @@ impl RasterTiles {
     /// The tile of `node` is not served (404): its nearest ancestor that can load stands in for good
     pub fn missing(&mut self, node: u32) {
         self.stream.missing(node);
-        self.absorb();
+        self.absorb(None);
     }
 
     /// The tile of `node` failed at `now` (ms): asked again after a pause
@@ -299,13 +311,13 @@ impl RasterTiles {
     /// requests in flight cancelled and asked again
     pub fn invalidate(&mut self) {
         self.stream.invalidate();
-        self.absorb();
+        self.absorb(None);
     }
 
     /// Forgets every tile: the requests cancelled, the pool read again from nothing
     pub fn forget(&mut self) {
         self.stream.release_all();
-        self.absorb();
+        self.absorb(None);
         self.pool.forget();
         self.tiles.clear();
     }
@@ -357,42 +369,15 @@ impl RasterTiles {
         tile_of(self.stream.tree().key(node))
     }
 
-    /// The tiles the ground draws over: each wanted tile, or where it still loads, the tiles drawn inside it (a zoom
-    /// out keeps the finer ones; `Streaming::drawn`). A tile with neither is drawn too, its nearest ancestor loaded
-    /// standing in (`sample`), or nothing: the other layers of a stack may cover it. The tiles do not overlap
+    /// The tiles the ground draws over: each wanted tile, or where it still loads, the tiles drawn inside it
+    /// (`Streaming::tiling`). A tile with neither is drawn too, its nearest ancestor loaded standing in (`sample`), or
+    /// nothing: the other layers of a stack may cover it. The tiles do not overlap
     fn choose_tiles(&mut self) {
         let tree = self.stream.tree();
-        let waiting: HashSet<u32> = self
-            .stream
-            .wanted()
-            .iter()
-            .copied()
-            .filter(|&node| tree.has(node, HAS_CONTENT) && tree.content(node).is_none())
-            .collect();
-        let mut inside: HashMap<u32, Vec<u32>> = HashMap::new();
-
-        for &drawn in self.stream.drawn() {
-            let mut ancestor = tree.parent(drawn);
-
-            while ancestor != NO_NODE {
-                if waiting.contains(&ancestor) {
-                    inside.entry(ancestor).or_default().push(drawn);
-                    break;
-                }
-                ancestor = tree.parent(ancestor);
-            }
-        }
 
         self.tiles.clear();
-        for &node in self.stream.wanted() {
-            if !tree.has(node, HAS_CONTENT) {
-                continue;
-            }
-            match inside.get(&node) {
-                Some(descendants) => self.tiles.extend(descendants.iter().map(|&d| tile_of(tree.key(d)))),
-                None => self.tiles.push(tile_of(tree.key(node))),
-            }
-        }
+        self.tiles
+            .extend(self.stream.tiling().map(|node| tile_of(tree.key(node))));
     }
 
     /// The slots of `tile`'s own content and of its nearest ancestor loaded, walking its tree from the root
@@ -529,5 +514,42 @@ impl StreamView for Tiles {
                 error: f64::INFINITY,
                 priority: 0.0,
             })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use isard_map::camera::Camera;
+    use isard_rhi::memory::Numbers;
+
+    #[test]
+    fn a_tile_arriving_at_a_full_pool_fails_rather_than_waiting_for_ever() {
+        let kind = Kind {
+            zooms: (0, 19),
+            slots: 8,
+            side: 256,
+            elevation: false,
+        };
+        let look = Look {
+            opacity: 1.0,
+            saturation: 1.0,
+            clip: [-1e9, 1e9],
+        };
+        let mut tiles = RasterTiles::new(&Numbers::default(), kind, look).expect("a pool");
+        let mut camera = Camera::new(2.35, 48.85, 12.0);
+
+        (camera.width, camera.height) = (1280.0, 800.0);
+        tiles.update(&camera.view(), &ReliefTops::default(), (false, 0.0));
+
+        let (asked, _) = tiles.take_requests();
+        let (load, _) = asked[0];
+
+        // Its slots taken by something else meanwhile
+        while tiles.pool.take((30, 0, 0), 0.0).is_some() {}
+
+        assert_eq!(tiles.install(load.node, None, 10.0), None);
+        assert!(!tiles.awaits(load.node));
+        assert_eq!(tiles.counts(11.0).backing_off, 1);
     }
 }

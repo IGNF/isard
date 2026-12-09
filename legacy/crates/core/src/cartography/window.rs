@@ -2,7 +2,7 @@
 //! ground: what each of a few cells draws, the ground's fragments finding their tile through it.
 
 use glam::DVec2;
-use isard_graphic_engine::renderer::pages::MAX_LEVEL;
+use isard_graphic_engine::renderer::pages::MAX_TABLE_LEVEL;
 use isard_graphic_engine::renderer::pages::Sample;
 use isard_map::camera::tiles::TileId;
 
@@ -52,7 +52,7 @@ pub fn window(min: DVec2, max: DVec2, level: u8, mut sample: impl FnMut(TileId) 
             cell(max.y, level) - cell(min.y, level) + 1,
         )
     };
-    let mut level = level.min(MAX_LEVEL);
+    let mut level = level.min(MAX_TABLE_LEVEL);
 
     while level > 0 && {
         let (w, h) = span(level);

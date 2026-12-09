@@ -1,12 +1,13 @@
-//! The pages of a tiled source on the GPU: a texture array of fixed slots (`Pool`), a Web Mercator tile a slot, what
-//! each slot holds and since when (its fade-in), the changes its readers follow; what a slot gives a tile drawn
-//! (`Sample`: the slot and the uv of the tile in it, and of what stands in while it fades in); the page table of a pool
-//! over an extent (`table`: for each cell, the deepest tile loaded covering it), which the layers draped on the relief
-//! and the 3D Tiles over it read (`drape_rows`).
+//! The Mercator page table of a tiled source on the GPU: a texture array of fixed slots (`Pool`), a Web Mercator tile
+//! a slot, what each slot holds and since when (its fade-in), the changes its readers follow; what a slot gives a tile
+//! drawn (`Sample`: the slot and the uv of the tile in it, and of what stands in while it fades in); the page table of
+//! a pool over a Mercator extent (`table`: for each cell, the deepest tile loaded covering it), which the layers draped
+//! on the relief and the 3D Tiles over it read (`drape_rows`).
 //!
 //! Which tile a slot holds is the streaming's (`crate::streaming`, the slot the content of its node); the pool only
-//! hands out slots, takes them back and says what changed. A tile is level, column and row (`Tile`), Mercator from 0
-//! to 1 across the world: nothing here knows what a map, a raster or a relief is.
+//! hands out slots, takes them back and says what changed. A tile is level, column and row (`Tile`) of the Web
+//! Mercator quadtree, its bounds from 0 to 1 across the world (`bounds`); what the tiles hold (imagery, altitudes) is
+//! the source's.
 
 use glam::{DVec2, DVec3};
 use isard_rhi::memory::{ArrayFormat, Gpu, Image};
@@ -16,8 +17,8 @@ use std::collections::VecDeque;
 pub type Tile = (u8, u32, u32);
 /// Largest side of a page table, in cells: wider extents take a coarser level
 pub const MAX_SIDE: u32 = 512;
-/// Finest level of a page table (cells counted in u32)
-pub const MAX_LEVEL: u8 = 30;
+/// Finest level of a page table (its cells counted in u32), not that of a source's tiles
+pub const MAX_TABLE_LEVEL: u8 = 30;
 /// The pool's last changes kept (`changed_since`): past them, a reader looks at the whole pool again
 const CHANGES: usize = 256;
 
@@ -89,6 +90,13 @@ impl Pool {
         self.changed(tile);
 
         Some(slot)
+    }
+
+    /// The tile of `slot` copied again (its source changed): a change for its readers, its fade-in as it was
+    pub fn refreshed(&mut self, slot: u16) {
+        if let Some(page) = self.page(slot) {
+            self.changed(page.tile);
+        }
     }
 
     /// Gives `slot` back, its tile gone from the pool
@@ -276,7 +284,7 @@ pub fn table(min: DVec2, max: DVec2, max_z: u8, tiles: impl Iterator<Item = (Til
     let (min, max) = (min.min(max), min.max(max));
     // NaN goes to 0 (`as` saturates)
     let cell = |m: f64, level: u8| (m.clamp(0.0, 1.0 - 1e-12) * f64::from(1u32 << level)) as u32;
-    let mut level = max_z.min(MAX_LEVEL);
+    let mut level = max_z.min(MAX_TABLE_LEVEL);
     let widest = |level: u8| {
         cell(max.x, level)
             .saturating_sub(cell(min.x, level))
@@ -365,6 +373,12 @@ mod tests {
             pool.changed_outside(after, (DVec2::new(0.6, 0.0), DVec2::ONE)),
             Some(true)
         );
+        // Copied again in place: a change, its time kept
+        let refreshed = pool.generation();
+
+        pool.refreshed(1);
+        assert_eq!(pool.changed_since(refreshed).map(Iterator::collect), Some(vec![b]));
+        assert_eq!(pool.page(1), Some(Page { tile: b, at: 0.0 }));
         pool.forget();
         assert!(pool.changed_since(after).is_none());
         assert_eq!(pool.loaded().count(), 0);
