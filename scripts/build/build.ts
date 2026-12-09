@@ -323,7 +323,8 @@ const buildPackage = async (): Promise<void> => {
     writeFileSync(join(dist, `wasm/${name}.d.ts`), declarations.replace(/^\s*\[Symbol\.dispose\]\(\): void;\n/gm, ''));
   });
   // After tsc: the workers it emitted module by module (imported for their types) are replaced, the modules of the
-  // basemap worker (in the bundle) leaving their declarations alone
+  // basemap worker (in the bundle) leaving their declarations alone, except the vector tiles module's loader
+  // (`decoding/basemap/module.ts`), which the page imports too (the map, the archives): its emitted file ships
   await bundle([], `${pkg}/dist`, { empty: false });
 
   // The basemap workers' jobs, each in its trade's `worker/` folder, and what they share
@@ -333,7 +334,7 @@ const buildPackage = async (): Promise<void> => {
     if (!existsSync(workerModules)) return;
 
     readdirSync(workerModules)
-      .filter((name) => /\.js(\.map)?$/.test(name))
+      .filter((name) => /\.js(\.map)?$/.test(name) && !/^module\.js(\.map)?$/.test(name))
       .forEach((name) => {
         rmSync(join(workerModules, name));
       });
