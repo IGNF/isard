@@ -9,8 +9,9 @@ import { type ApplicationCrs, type Crs, type CrsLike, forwardMany, getCrs } from
 import { latitude, longitude, mercatorX, mercatorY, tileUrl } from '../util/geo.ts';
 import { type Job, type Placed, resampler } from './resample.ts';
 
-/** One level of a tile grid, as a `TileMatrix` of WMTS */
-export interface TileMatrix {
+/** One level of a `TileGrid`, as the reprojection takes it (most fields optional); a `TileMatrix` read by the services
+ * module (`wmtsGrid`, `ogcMapTiles`, `parseTileMatrixSet`) is one, written here for the same reason as `TileGrid` */
+export interface TileGridMatrix {
   /** What replaces {z} in the URL (the `TILEMATRIX` of a WMTS; default the index of the matrix in the grid) */
   id?: string | number;
   /** Size of a pixel, CRS units (WMTS: its `ScaleDenominator` × 0.00028 m, in CRS units) */
@@ -33,13 +34,16 @@ export interface TileMatrix {
 /**
  * A raster's tile grid in a CRS of its own, reprojected into Web Mercator by the map: `matrices` for tiles ({z}, {x},
  * {y} in the URL: matrix, column, row, rows from the north), none for a WMS whose URL has `{bbox}` (the box of each
- * Mercator tile in that CRS: minimum x, minimum y, maximum x, maximum y, asked for at the tile's size)
+ * Mercator tile in that CRS: minimum x, minimum y, maximum x, maximum y, asked for at the tile's size). A
+ * `TileMatrixSet` read by the services module (`wmtsGrid`, `ogcMapTiles`) is one; written here, not imported from
+ * `services.api.ts`, because the workers compile this file without the page's loader, until slice 13 ports the
+ * reprojection
  */
 export interface TileGrid {
   /** `'EPSG:2154'`, another built-in or registered name, or an object with `forward` and `inverse` (proj4's) */
   crs: CrsLike;
   /** The levels of the grid, in any order */
-  matrices?: TileMatrix[];
+  matrices?: TileGridMatrix[];
   /** Longitudes and latitudes the source covers (west, south, east, north): nothing is asked for outside */
   bounds?: [west: number, south: number, east: number, north: number];
   /** Identifier of the tile matrix set (a WMTS's `TILEMATRIXSET`), for the helpers that write the URL */
@@ -54,7 +58,7 @@ const MAX_BOOST = 3;
 /** Pixels of a mosaic at most: coarser levels beyond, nothing if even the coarsest is larger */
 const MAX_MOSAIC = 2048 * 2048;
 
-interface Matrix extends Required<Omit<TileMatrix, 'limits' | 'id'>> {
+interface Matrix extends Required<Omit<TileGridMatrix, 'limits' | 'id'>> {
   id: string | number;
   limits: [number, number, number, number] | undefined;
 }
@@ -132,7 +136,7 @@ export const resolveGrid = (grid: TileGrid): Resolved => {
 /** The longitudes and latitudes of tiles in longitudes and latitudes, two 256 px tiles side by side at level 0, rows
  * from the north (NASA's Trek, WorldCRS84Quad), levels `minLevel` to `maxLevel` ({z} is the level) */
 export const equirectangularGrid = (minLevel: number, maxLevel: number): TileGrid => {
-  const matrices = Array.from({ length: maxLevel - minLevel + 1 }, (_, i): TileMatrix => {
+  const matrices = Array.from({ length: maxLevel - minLevel + 1 }, (_, i): TileGridMatrix => {
     const level = minLevel + i;
     const n = 2 ** level;
 

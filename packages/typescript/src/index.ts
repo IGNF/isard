@@ -55,7 +55,7 @@ export {
 } from './cartography/geoplateforme.ts';
 export type { TextPart } from './cartography/glyphs.ts';
 export { DEFAULT_FONT, GLYPHS_URL } from './cartography/glyphs.ts';
-export type { TileGrid, TileMatrix } from './cartography/grid.ts';
+export type { TileGrid, TileGridMatrix } from './cartography/grid.ts';
 export type { ImageOptions, Pixels, SpriteIcon } from './cartography/icons.ts';
 export {
   blockPixels,
@@ -70,18 +70,14 @@ export { type NitfOptions, nitfGrid } from './cartography/nitflayer.ts';
 export {
   type OgcFeaturesOptions,
   type OgcSource,
-  type OgcTileset,
-  type OgcTilesOptions,
+  type OgcSourceOptions,
   ogcFeatures,
-  ogcMapTiles,
   ogcSource,
-  ogcTiles,
 } from './cartography/ogcapi.ts';
 export { basicStyle, type MbtilesOptions, type PmtilesOptions } from './cartography/pmtileslayer.ts';
 export { RasterLayer } from './cartography/raster.ts';
 export type { Overlap, SymbolOptions, SymbolStyle } from './cartography/symbols.ts';
 export { SymbolLayer } from './cartography/symbols.ts';
-export { parseTileMatrixSet } from './cartography/tms.ts';
 export { VectorLayer, type VectorsOptions } from './cartography/vectors.api.ts';
 export type { VectorFeature, VectorLayerStyle } from './cartography/vectors.ts';
 export { isStreet } from './cartography/vectortiles/companions.ts';
@@ -94,7 +90,6 @@ export type { LoadedStyle } from './cartography/vectortiles/style.ts';
 export type { TreesOptions } from './cartography/vectortiles/trees.ts';
 export type { VectorRasterOptions, VectorTilesOptions } from './cartography/vectortiles.ts';
 export { OPENFREEMAP_STYLES, PLAN_STYLES, VectorTiles } from './cartography/vectortiles.ts';
-export { parseWmtsGrid, wmtsGrid, wmtsGridOf } from './cartography/wmts.ts';
 export type { ExtrusionOptions, ExtrusionStyle, PolygonArrays, TileKey } from './city/extrusions.ts';
 export { ExtrusionLayer } from './city/extrusions.ts';
 export { coniferModel, type TreeColors, treeModel } from './city/meshes/trees.ts';
@@ -261,11 +256,20 @@ export {
   type IsochroneCost,
   type IsochroneDirection,
   type OgcCollection,
+  type OgcDataType,
+  type OgcMapTiles,
+  type OgcTiles,
   ogcCollections,
+  ogcMapTiles,
+  ogcTiles,
   type PlaceKind,
+  parseTileMatrixSet,
   parseWmtsCapabilities,
+  parseWmtsGrid,
   type Route,
   type RouteOptimization,
+  type TileMatrix,
+  type TileMatrixSet,
   type TravelProfile,
   type WmtsCapabilities,
   type WmtsLayer,
@@ -274,6 +278,7 @@ export {
   type WmtsMatrixSet,
   type WmtsMatrixSetLink,
   wmtsCapabilities,
+  wmtsGrid,
 } from './services/services.api.ts';
 export type {
   CandidateIcon,

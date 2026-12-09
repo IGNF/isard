@@ -126,12 +126,19 @@ pub fn area_of_use(code: u32) -> Option<[f64; 4]> {
     }
 }
 
+/// Whether an EPSG code is a geographic CRS built in (WGS 84, ETRS89, RGF93, one for isard): what `Crs::from_epsg`
+/// makes `Crs::Geographic`, without building the projections (a module that needs no projection carries none)
+#[must_use]
+pub const fn is_geographic_epsg(code: u32) -> bool {
+    matches!(code, 4326 | 4258 | 4171)
+}
+
 impl Crs {
     /// The CRS of an EPSG code; None if not built in
     #[must_use]
     pub fn from_epsg(code: u32) -> Option<Self> {
         match code {
-            4326 | 4258 | 4171 => Some(Self::Geographic),
+            code if is_geographic_epsg(code) => Some(Self::Geographic),
             3857 => Some(Self::WebMercator),
             _ => Projection::from_epsg(code).map(Self::Projected),
         }

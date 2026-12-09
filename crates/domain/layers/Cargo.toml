@@ -24,6 +24,9 @@ isard-graphic-engine = { path = "../../technique/graphic-engine" }
 isard-map = { path = "../map" }
 # The tiles downloaded through the `Fetch` port, wherever it runs
 isard-system = { path = "../../systems/system" }
+# A tile matrix set read from OGC's JSON (`xyz::tile_matrix_set`)
+serde = { version = "1", features = ["derive"] }
+serde_json.workspace = true
 
 [lints]
 workspace = true

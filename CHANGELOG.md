@@ -5,6 +5,32 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Changed
+
+- The tile matrix sets of WMTS layers and OGC API - Tiles tilesets read in Rust (`isard-layers::xyz::tile_matrix_set`,
+  the tilesets' metadata by `isard-services::catalog::ogc_api::read_tileset`), by the services module: `wmtsGrid`,
+  `parseWmtsGrid`, `parseTileMatrixSet`, `ogcTiles` and `ogcMapTiles` are generated from their declarations and give a
+  `TileMatrixSet` (`TileGrid` its widened alias until the reprojection is ported). The same sets as before on WMTS
+  capabilities, OGC's official sets and tilesets (`tests/fixtures/tile-matrix-sets.json`, recorded on the former
+  readers), a degree now the exact one of the Web Mercator sphere. API changes: `wmtsGrid(url, layer, { matrixSet })`
+  and `parseWmtsGrid(xml, layer, { matrixSet })` take the set in their options; `parseTileMatrixSet(json)` takes the
+  JSON text, a tileset's limits applied by `ogcTiles`; `ogcMapTiles(url, { tileMatrixSet, attribution })` gives the
+  layer's URL, levels, credits and grid, its other options added to them (`{ ...(await ogcMapTiles(url)), opacity }`);
+  `wmtsGridOf` removed (`parseWmtsGrid` on the document, or `wmtsGrid`); a level of a `TileGrid` is a
+  `TileGridMatrix` (was `TileMatrix`), `TileMatrix` the level the services module reads. The services module grows by
+  39 KB gzipped.
+
+- PMTiles archives and MBTiles files are read in Rust (`isard-layers`' `xyz::archive`, MBTiles on a SQLite reader in
+  `isard-graphic-engine`), by a module of their own, `isard_archives_bg.wasm` (`bindings/archives`, about 93 KB
+  gzip), loaded beside the vector tiles module with the first `pmtiles://` or `mbtiles://` file, in the basemap
+  workers and in the page; a vector map without one never loads it, and the vector tiles module downloads by HTTP
+  alone (`xyz::download`; natively `download_or_read` does both). `isard/vite` copies the new file. Checked against Protomaps' reader and SQLite
+  (`tests/fixtures/{pmtiles,mbtiles,sqlite}.json`). The SDK no longer exports `PMTiles`, `zxyToTileId`,
+  `tileIdToZxy`, `PmtilesHeader`, `PmtilesEntry`, `PmtilesTileType`, `mbtiles`, `mbtilesOf` and `Mbtiles`:
+  `addPmtiles`, `addMbtiles` and `pmtiles://`/`mbtiles://` sources read the archives.
+
+- A raster tile that failed is asked again after 1 s (doubled up to 30 s), the streaming's backoff, instead of 2 s.
+
 ### Added
 
 - `registerCrs(name, '+proj=…')`: a proj4 definition on WGS 84's datum, in metres, read by isard itself and named for
@@ -102,16 +128,6 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   TypeScript reading that stays; `scripts/test/time-fixture.ts` writes the first three.
 
 ### Changed
-
-- PMTiles archives and MBTiles files are read in Rust (`isard-layers`' `xyz::archive`, MBTiles on a SQLite reader in
-  `isard-graphic-engine`), by a module of their own, `isard_archives_bg.wasm` (`bindings/archives`, about 93 KB
-  gzip), loaded beside the vector tiles module with the first `pmtiles://` or `mbtiles://` file, in the basemap
-  workers and in the page; a vector map without one never loads it, and the vector tiles module downloads by HTTP
-  alone (`xyz::download`; natively `download_or_read` does both). `isard/vite` copies the new file. Checked against Protomaps' reader and SQLite
-  (`tests/fixtures/{pmtiles,mbtiles,sqlite}.json`). The SDK no longer exports `PMTiles`, `zxyToTileId`,
-  `tileIdToZxy`, `PmtilesHeader`, `PmtilesEntry`, `PmtilesTileType`, `mbtiles`, `mbtilesOf` and `Mbtiles`:
-  `addPmtiles`, `addMbtiles` and `pmtiles://`/`mbtiles://` sources read the archives.
-- A raster tile that failed is asked again after 1 s (doubled up to 30 s), the streaming's backoff, instead of 2 s.
 
 - The SDK's CRSs are generated from `bindings/geodesy` (`geodesy/geodesy.api.ts`): `Crs` is now a class (`forward`,
   `inverse`, `forwardMany`, `inverseMany`, `gridNorth`, `isGeographic`), the names' registry is the geodesy module's

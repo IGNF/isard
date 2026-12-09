@@ -54,8 +54,9 @@ A tileset of OGC API - Tiles describes its tiles: their URL template, their leve
 it (or a list of tilesets, taking the one in `tileMatrixSet` if given, else its Web Mercator one, the engine's grid,
 else the first) into a template in `{z}/{x}/{y}`:
 
-- `ogcMapTiles(url, options)`: a map tileset (images) as a raster layer's options, `map.addRaster(await
-  ogcMapTiles(url))`;
+- `ogcMapTiles(url, { tileMatrixSet, attribution })`: a map tileset (images) as a raster layer's options (its URL,
+  levels, credits, grid), `map.addRaster(await ogcMapTiles(url))`, the layer's other options added to them
+  (`{ ...(await ogcMapTiles(url)), opacity: 0.5 }`);
 - `ogcSource(url)`: a tileset as a source of a MapLibre style, given to `map.vectorTiles({ style })`, of the kind its
   metadata says: vector tiles a vector source, images a raster source, a `raster` layer of the style drawing them
   under the vector layers into the same images (`tiles.raster()`): images and vector tiles of OGC APIs in one style.

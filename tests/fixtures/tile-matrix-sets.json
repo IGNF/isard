@@ -1,0 +1,3115 @@
+{
+  "$comment": "Made by scripts/test/tile-matrix-sets-fixture.ts, do not edit. Numbers equal within `tolerance` (relative: the TypeScript reader took a degree as 40 075 016.686 m / 360, the Rust one the exact Web Mercator sphere); an error matches by its message containing `error`.",
+  "tolerance": 1e-9,
+  "wmts": [
+    {
+      "capabilities": "services/wmts-capabilities.xml",
+      "layer": "GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2.L93",
+      "expected": {
+        "crs": "EPSG:2154",
+        "matrices": [
+          {
+            "id": "6",
+            "resolution": 3276.7999999999997,
+            "origin": [0, 12000000],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 2,
+            "matrixHeight": 13,
+            "limits": [0, 5, 1, 7]
+          },
+          {
+            "id": "7",
+            "resolution": 1638.3999999999999,
+            "origin": [0, 12000000],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 4,
+            "matrixHeight": 26,
+            "limits": [0, 11, 2, 14]
+          },
+          {
+            "id": "8",
+            "resolution": 819.1999999999999,
+            "origin": [0, 12000000],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 7,
+            "matrixHeight": 52,
+            "limits": [0, 23, 5, 28]
+          },
+          {
+            "id": "9",
+            "resolution": 409.59999999999997,
+            "origin": [0, 12000000],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 13,
+            "matrixHeight": 103,
+            "limits": [0, 46, 11, 56]
+          },
+          {
+            "id": "10",
+            "resolution": 204.79999999999998,
+            "origin": [0, 12000000],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 25,
+            "matrixHeight": 206,
+            "limits": [0, 92, 23, 113]
+          },
+          {
+            "id": "11",
+            "resolution": 102.39999999999999,
+            "origin": [0, 12000000],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 50,
+            "matrixHeight": 411,
+            "limits": [0, 185, 47, 227]
+          },
+          {
+            "id": "12",
+            "resolution": 51.199999999999996,
+            "origin": [0, 12000000],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 99,
+            "matrixHeight": 822,
+            "limits": [1, 370, 95, 455]
+          },
+          {
+            "id": "13",
+            "resolution": 25.599999999999998,
+            "origin": [0, 12000000],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 197,
+            "matrixHeight": 1643,
+            "limits": [2, 741, 190, 911]
+          },
+          {
+            "id": "14",
+            "resolution": 12.799999999999999,
+            "origin": [0, 12000000],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 394,
+            "matrixHeight": 3285,
+            "limits": [5, 1483, 381, 1823]
+          },
+          {
+            "id": "15",
+            "resolution": 6.3999999999999995,
+            "origin": [0, 12000000],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 788,
+            "matrixHeight": 6569,
+            "limits": [10, 2966, 762, 3646]
+          },
+          {
+            "id": "16",
+            "resolution": 3.1999999999999997,
+            "origin": [0, 12000000],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 1575,
+            "matrixHeight": 13138,
+            "limits": [21, 5932, 1525, 7293]
+          },
+          {
+            "id": "17",
+            "resolution": 1.5999999999999999,
+            "origin": [0, 12000000],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 3150,
+            "matrixHeight": 26276,
+            "limits": [42, 11865, 3051, 14587]
+          },
+          {
+            "id": "18",
+            "resolution": 0.7999999999999999,
+            "origin": [0, 12000000],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 6300,
+            "matrixHeight": 52552,
+            "limits": [85, 23730, 6103, 29174]
+          },
+          {
+            "id": "19",
+            "resolution": 0.39999999999999997,
+            "origin": [0, 12000000],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 12600,
+            "matrixHeight": 105102,
+            "limits": [171, 47461, 12207, 58349]
+          },
+          {
+            "id": "20",
+            "resolution": 0.19999999999999998,
+            "origin": [0, 12000000],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 25200,
+            "matrixHeight": 210205,
+            "limits": [342, 94923, 24415, 116698]
+          }
+        ],
+        "name": "2154_10cm_6_20",
+        "bounds": [-5.14151, 41.3274, 9.55802, 51.0897]
+      }
+    },
+    {
+      "capabilities": "services/wmts-capabilities.xml",
+      "layer": "ORTHOIMAGERY.ORTHOPHOTOS.LOW_RES.CRS84",
+      "matrixSet": "WGS84G_PO_0_12",
+      "expected": {
+        "crs": "IGNF:WGS84G",
+        "matrices": [
+          {
+            "id": "0",
+            "resolution": 0.7031249999926045,
+            "origin": [-180, 90],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 2,
+            "matrixHeight": 1,
+            "limits": [0, 0, 2, 0]
+          },
+          {
+            "id": "1",
+            "resolution": 0.35156249999630224,
+            "origin": [-180, 90],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 4,
+            "matrixHeight": 2,
+            "limits": [0, 0, 4, 1]
+          },
+          {
+            "id": "2",
+            "resolution": 0.17578124999815112,
+            "origin": [-180, 90],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 8,
+            "matrixHeight": 4,
+            "limits": [0, 0, 8, 3]
+          },
+          {
+            "id": "3",
+            "resolution": 0.08789062499907556,
+            "origin": [-180, 90],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 16,
+            "matrixHeight": 8,
+            "limits": [0, 0, 16, 7]
+          },
+          {
+            "id": "4",
+            "resolution": 0.04394531249953778,
+            "origin": [-180, 90],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 32,
+            "matrixHeight": 16,
+            "limits": [0, 0, 32, 15]
+          },
+          {
+            "id": "5",
+            "resolution": 0.02197265624976889,
+            "origin": [-180, 90],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 64,
+            "matrixHeight": 32,
+            "limits": [0, 1, 64, 31]
+          },
+          {
+            "id": "6",
+            "resolution": 0.010986328124884445,
+            "origin": [-180, 90],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 128,
+            "matrixHeight": 64,
+            "limits": [0, 2, 128, 62]
+          },
+          {
+            "id": "7",
+            "resolution": 0.005493164062442222,
+            "origin": [-180, 90],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 256,
+            "matrixHeight": 128,
+            "limits": [0, 4, 256, 125]
+          },
+          {
+            "id": "8",
+            "resolution": 0.002746582031221111,
+            "origin": [-180, 90],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 512,
+            "matrixHeight": 256,
+            "limits": [0, 8, 512, 250]
+          },
+          {
+            "id": "9",
+            "resolution": 0.0013732910156105556,
+            "origin": [-180, 90],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 1024,
+            "matrixHeight": 512,
+            "limits": [0, 17, 1024, 500]
+          },
+          {
+            "id": "10",
+            "resolution": 0.0006866455078052778,
+            "origin": [-180, 90],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 2048,
+            "matrixHeight": 1024,
+            "limits": [0, 34, 2048, 1001]
+          },
+          {
+            "id": "11",
+            "resolution": 0.0003433227539026389,
+            "origin": [-180, 90],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 4096,
+            "matrixHeight": 2048,
+            "limits": [0, 68, 4096, 2002]
+          },
+          {
+            "id": "12",
+            "resolution": 0.00017166137695131945,
+            "origin": [-180, 90],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 8192,
+            "matrixHeight": 4096,
+            "limits": [0, 136, 8192, 4004]
+          }
+        ],
+        "name": "WGS84G_PO_0_12",
+        "bounds": [-180, -86, 180, 84]
+      }
+    },
+    {
+      "xml": "<?xml version=\"1.0\"?>\n<Capabilities xmlns=\"http://www.opengis.net/wmts/1.0\" xmlns:ows=\"http://www.opengis.net/ows/1.1\"><Contents>\n<Layer><ows:Identifier>a</ows:Identifier><TileMatrixSetLink><TileMatrixSet>q</TileMatrixSet></TileMatrixSetLink></Layer>\n<TileMatrixSet><ows:Identifier>q</ows:Identifier><ows:SupportedCRS>urn:ogc:def:crs:EPSG::4326</ows:SupportedCRS>\n<TileMatrix><ows:Identifier>0</ows:Identifier><ScaleDenominator>279541132.0143588675418869</ScaleDenominator>\n<TopLeftCorner>90 -180</TopLeftCorner><TileWidth>256</TileWidth><TileHeight>256</TileHeight>\n<MatrixWidth>2</MatrixWidth><MatrixHeight>1</MatrixHeight></TileMatrix>\n</TileMatrixSet></Contents></Capabilities>",
+      "layer": "a",
+      "expected": {
+        "crs": "urn:ogc:def:crs:EPSG::4326",
+        "matrices": [
+          {
+            "id": "0",
+            "resolution": 0.7031249999926045,
+            "origin": [-180, 90],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 2,
+            "matrixHeight": 1
+          }
+        ],
+        "name": "q"
+      }
+    },
+    {
+      "capabilities": "services/wmts-capabilities.xml",
+      "layer": "NOPE",
+      "error": "isard: no WMTS layer NOPE"
+    },
+    {
+      "capabilities": "services/wmts-capabilities.xml",
+      "layer": "GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2.L93",
+      "matrixSet": "PM",
+      "error": "isard: no tile matrix set PM for the WMTS layer GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2.L93"
+    }
+  ],
+  "ogc": [
+    {
+      "file": "tile-matrix-sets/WebMercatorQuad.json",
+      "json": "{\"id\":\"WebMercatorQuad\",\"title\":\"Google Maps Compatible for the World\",\"uri\":\"http://www.opengis.net/def/tilematrixset/OGC/1.0/WebMercatorQuad\",\"crs\":\"http://www.opengis.net/def/crs/EPSG/0/3857\",\"orderedAxes\":[\"X\",\"Y\"],\"wellKnownScaleSet\":\"http://www.opengis.net/def/wkss/OGC/1.0/GoogleMapsCompatible\",\"tileMatrices\":[{\"id\":\"0\",\"scaleDenominator\":559082264.028717,\"cellSize\":156543.033928041,\"pointOfOrigin\":[-20037508.3427892,20037508.3427892],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":1,\"matrixHeight\":1},{\"id\":\"1\",\"scaleDenominator\":279541132.014358,\"cellSize\":78271.5169640204,\"pointOfOrigin\":[-20037508.3427892,20037508.3427892],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":2,\"matrixHeight\":2},{\"id\":\"2\",\"scaleDenominator\":139770566.007179,\"cellSize\":39135.7584820102,\"pointOfOrigin\":[-20037508.3427892,20037508.3427892],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":4,\"matrixHeight\":4},{\"id\":\"3\",\"scaleDenominator\":69885283.0035897,\"cellSize\":19567.8792410051,\"pointOfOrigin\":[-20037508.3427892,20037508.3427892],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":8,\"matrixHeight\":8},{\"id\":\"4\",\"scaleDenominator\":34942641.5017948,\"cellSize\":9783.93962050256,\"pointOfOrigin\":[-20037508.3427892,20037508.3427892],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":16,\"matrixHeight\":16},{\"id\":\"5\",\"scaleDenominator\":17471320.7508974,\"cellSize\":4891.96981025128,\"pointOfOrigin\":[-20037508.3427892,20037508.3427892],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":32,\"matrixHeight\":32},{\"id\":\"6\",\"scaleDenominator\":8735660.37544871,\"cellSize\":2445.98490512564,\"pointOfOrigin\":[-20037508.3427892,20037508.3427892],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":64,\"matrixHeight\":64},{\"id\":\"7\",\"scaleDenominator\":4367830.18772435,\"cellSize\":1222.99245256282,\"pointOfOrigin\":[-20037508.3427892,20037508.3427892],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":128,\"matrixHeight\":128},{\"id\":\"8\",\"scaleDenominator\":2183915.09386217,\"cellSize\":611.49622628141,\"pointOfOrigin\":[-20037508.3427892,20037508.3427892],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":256,\"matrixHeight\":256},{\"id\":\"9\",\"scaleDenominator\":1091957.54693108,\"cellSize\":305.748113140704,\"pointOfOrigin\":[-20037508.3427892,20037508.3427892],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":512,\"matrixHeight\":512},{\"id\":\"10\",\"scaleDenominator\":545978.773465544,\"cellSize\":152.874056570352,\"pointOfOrigin\":[-20037508.3427892,20037508.3427892],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":1024,\"matrixHeight\":1024},{\"id\":\"11\",\"scaleDenominator\":272989.386732772,\"cellSize\":76.4370282851762,\"pointOfOrigin\":[-20037508.3427892,20037508.3427892],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":2048,\"matrixHeight\":2048},{\"id\":\"12\",\"scaleDenominator\":136494.693366386,\"cellSize\":38.2185141425881,\"pointOfOrigin\":[-20037508.3427892,20037508.3427892],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":4096,\"matrixHeight\":4096},{\"id\":\"13\",\"scaleDenominator\":68247.346683193,\"cellSize\":19.109257071294,\"pointOfOrigin\":[-20037508.3427892,20037508.3427892],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":8192,\"matrixHeight\":8192},{\"id\":\"14\",\"scaleDenominator\":34123.6733415964,\"cellSize\":9.55462853564703,\"pointOfOrigin\":[-20037508.3427892,20037508.3427892],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":16384,\"matrixHeight\":16384},{\"id\":\"15\",\"scaleDenominator\":17061.8366707982,\"cellSize\":4.77731426782351,\"pointOfOrigin\":[-20037508.3427892,20037508.3427892],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":32768,\"matrixHeight\":32768},{\"id\":\"16\",\"scaleDenominator\":8530.91833539913,\"cellSize\":2.38865713391175,\"pointOfOrigin\":[-20037508.3427892,20037508.3427892],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":65536,\"matrixHeight\":65536},{\"id\":\"17\",\"scaleDenominator\":4265.45916769956,\"cellSize\":1.19432856695587,\"pointOfOrigin\":[-20037508.3427892,20037508.3427892],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":131072,\"matrixHeight\":131072},{\"id\":\"18\",\"scaleDenominator\":2132.72958384978,\"cellSize\":0.597164283477939,\"pointOfOrigin\":[-20037508.3427892,20037508.3427892],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":262144,\"matrixHeight\":262144},{\"id\":\"19\",\"scaleDenominator\":1066.36479192489,\"cellSize\":0.29858214173897,\"pointOfOrigin\":[-20037508.3427892,20037508.3427892],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":524288,\"matrixHeight\":524288},{\"id\":\"20\",\"scaleDenominator\":533.182395962445,\"cellSize\":0.149291070869485,\"pointOfOrigin\":[-20037508.3427892,20037508.3427892],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":1048576,\"matrixHeight\":1048576},{\"id\":\"21\",\"scaleDenominator\":266.591197981222,\"cellSize\":0.0746455354347424,\"pointOfOrigin\":[-20037508.3427892,20037508.3427892],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":2097152,\"matrixHeight\":2097152},{\"id\":\"22\",\"scaleDenominator\":133.295598990611,\"cellSize\":0.0373227677173712,\"pointOfOrigin\":[-20037508.3427892,20037508.3427892],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":4194304,\"matrixHeight\":4194304},{\"id\":\"23\",\"scaleDenominator\":66.6477994953056,\"cellSize\":0.0186613838586856,\"pointOfOrigin\":[-20037508.3427892,20037508.3427892],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":8388608,\"matrixHeight\":8388608},{\"id\":\"24\",\"scaleDenominator\":33.3238997476528,\"cellSize\":0.0093306919293428,\"pointOfOrigin\":[-20037508.3427892,20037508.3427892],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":16777216,\"matrixHeight\":16777216}]}",
+      "expected": {
+        "crs": "http://www.opengis.net/def/crs/EPSG/0/3857",
+        "matrices": [
+          {
+            "id": "0",
+            "resolution": 156543.033928041,
+            "origin": [-20037508.3427892, 20037508.3427892],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 1,
+            "matrixHeight": 1
+          },
+          {
+            "id": "1",
+            "resolution": 78271.5169640204,
+            "origin": [-20037508.3427892, 20037508.3427892],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 2,
+            "matrixHeight": 2
+          },
+          {
+            "id": "2",
+            "resolution": 39135.7584820102,
+            "origin": [-20037508.3427892, 20037508.3427892],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 4,
+            "matrixHeight": 4
+          },
+          {
+            "id": "3",
+            "resolution": 19567.8792410051,
+            "origin": [-20037508.3427892, 20037508.3427892],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 8,
+            "matrixHeight": 8
+          },
+          {
+            "id": "4",
+            "resolution": 9783.93962050256,
+            "origin": [-20037508.3427892, 20037508.3427892],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 16,
+            "matrixHeight": 16
+          },
+          {
+            "id": "5",
+            "resolution": 4891.96981025128,
+            "origin": [-20037508.3427892, 20037508.3427892],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 32,
+            "matrixHeight": 32
+          },
+          {
+            "id": "6",
+            "resolution": 2445.98490512564,
+            "origin": [-20037508.3427892, 20037508.3427892],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 64,
+            "matrixHeight": 64
+          },
+          {
+            "id": "7",
+            "resolution": 1222.99245256282,
+            "origin": [-20037508.3427892, 20037508.3427892],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 128,
+            "matrixHeight": 128
+          },
+          {
+            "id": "8",
+            "resolution": 611.49622628141,
+            "origin": [-20037508.3427892, 20037508.3427892],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 256,
+            "matrixHeight": 256
+          },
+          {
+            "id": "9",
+            "resolution": 305.748113140704,
+            "origin": [-20037508.3427892, 20037508.3427892],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 512,
+            "matrixHeight": 512
+          },
+          {
+            "id": "10",
+            "resolution": 152.874056570352,
+            "origin": [-20037508.3427892, 20037508.3427892],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 1024,
+            "matrixHeight": 1024
+          },
+          {
+            "id": "11",
+            "resolution": 76.4370282851762,
+            "origin": [-20037508.3427892, 20037508.3427892],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 2048,
+            "matrixHeight": 2048
+          },
+          {
+            "id": "12",
+            "resolution": 38.2185141425881,
+            "origin": [-20037508.3427892, 20037508.3427892],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 4096,
+            "matrixHeight": 4096
+          },
+          {
+            "id": "13",
+            "resolution": 19.109257071294,
+            "origin": [-20037508.3427892, 20037508.3427892],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 8192,
+            "matrixHeight": 8192
+          },
+          {
+            "id": "14",
+            "resolution": 9.55462853564703,
+            "origin": [-20037508.3427892, 20037508.3427892],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 16384,
+            "matrixHeight": 16384
+          },
+          {
+            "id": "15",
+            "resolution": 4.77731426782351,
+            "origin": [-20037508.3427892, 20037508.3427892],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 32768,
+            "matrixHeight": 32768
+          },
+          {
+            "id": "16",
+            "resolution": 2.38865713391175,
+            "origin": [-20037508.3427892, 20037508.3427892],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 65536,
+            "matrixHeight": 65536
+          },
+          {
+            "id": "17",
+            "resolution": 1.19432856695587,
+            "origin": [-20037508.3427892, 20037508.3427892],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 131072,
+            "matrixHeight": 131072
+          },
+          {
+            "id": "18",
+            "resolution": 0.597164283477939,
+            "origin": [-20037508.3427892, 20037508.3427892],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 262144,
+            "matrixHeight": 262144
+          },
+          {
+            "id": "19",
+            "resolution": 0.29858214173897,
+            "origin": [-20037508.3427892, 20037508.3427892],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 524288,
+            "matrixHeight": 524288
+          },
+          {
+            "id": "20",
+            "resolution": 0.149291070869485,
+            "origin": [-20037508.3427892, 20037508.3427892],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 1048576,
+            "matrixHeight": 1048576
+          },
+          {
+            "id": "21",
+            "resolution": 0.0746455354347424,
+            "origin": [-20037508.3427892, 20037508.3427892],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 2097152,
+            "matrixHeight": 2097152
+          },
+          {
+            "id": "22",
+            "resolution": 0.0373227677173712,
+            "origin": [-20037508.3427892, 20037508.3427892],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 4194304,
+            "matrixHeight": 4194304
+          },
+          {
+            "id": "23",
+            "resolution": 0.0186613838586856,
+            "origin": [-20037508.3427892, 20037508.3427892],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 8388608,
+            "matrixHeight": 8388608
+          },
+          {
+            "id": "24",
+            "resolution": 0.0093306919293428,
+            "origin": [-20037508.3427892, 20037508.3427892],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 16777216,
+            "matrixHeight": 16777216
+          }
+        ],
+        "name": "WebMercatorQuad"
+      }
+    },
+    {
+      "file": "tile-matrix-sets/WorldCRS84Quad.json",
+      "limits": [
+        {
+          "tileMatrix": "1",
+          "minTileCol": 0,
+          "minTileRow": 0,
+          "maxTileCol": 3,
+          "maxTileRow": 1
+        },
+        {
+          "tileMatrix": "2",
+          "minTileCol": 4,
+          "minTileRow": 1,
+          "maxTileCol": 5,
+          "maxTileRow": 2
+        }
+      ],
+      "json": "{\"id\":\"WorldCRS84Quad\",\"title\":\"CRS84 for the World\",\"uri\":\"http://www.opengis.net/def/tilematrixset/OGC/1.0/WorldCRS84Quad\",\"crs\":\"http://www.opengis.net/def/crs/OGC/1.3/CRS84\",\"orderedAxes\":[\"Lon\",\"Lat\"],\"wellKnownScaleSet\":\"http://www.opengis.net/def/wkss/OGC/1.0/GoogleCRS84Quad\",\"tileMatrices\":[{\"id\":\"0\",\"scaleDenominator\":279541132.014358,\"cellSize\":0.703125,\"pointOfOrigin\":[-180,90],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":2,\"matrixHeight\":1},{\"id\":\"1\",\"scaleDenominator\":139770566.007179,\"cellSize\":0.3515625,\"pointOfOrigin\":[-180,90],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":4,\"matrixHeight\":2},{\"id\":\"2\",\"scaleDenominator\":69885283.0035897,\"cellSize\":0.17578125,\"pointOfOrigin\":[-180,90],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":8,\"matrixHeight\":4},{\"id\":\"3\",\"scaleDenominator\":34942641.5017948,\"cellSize\":0.087890625,\"pointOfOrigin\":[-180,90],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":16,\"matrixHeight\":8},{\"id\":\"4\",\"scaleDenominator\":17471320.7508974,\"cellSize\":0.0439453125,\"pointOfOrigin\":[-180,90],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":32,\"matrixHeight\":16},{\"id\":\"5\",\"scaleDenominator\":8735660.37544871,\"cellSize\":0.02197265625,\"pointOfOrigin\":[-180,90],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":64,\"matrixHeight\":32},{\"id\":\"6\",\"scaleDenominator\":4367830.18772435,\"cellSize\":0.010986328125,\"pointOfOrigin\":[-180,90],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":128,\"matrixHeight\":64},{\"id\":\"7\",\"scaleDenominator\":2183915.09386217,\"cellSize\":0.0054931640625,\"pointOfOrigin\":[-180,90],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":256,\"matrixHeight\":128},{\"id\":\"8\",\"scaleDenominator\":1091957.54693108,\"cellSize\":0.00274658203125,\"pointOfOrigin\":[-180,90],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":512,\"matrixHeight\":256},{\"id\":\"9\",\"scaleDenominator\":545978.773465544,\"cellSize\":0.001373291015625,\"pointOfOrigin\":[-180,90],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":1024,\"matrixHeight\":512},{\"id\":\"10\",\"scaleDenominator\":272989.386732772,\"cellSize\":0.0006866455078125,\"pointOfOrigin\":[-180,90],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":2048,\"matrixHeight\":1024},{\"id\":\"11\",\"scaleDenominator\":136494.693366386,\"cellSize\":0.00034332275390625,\"pointOfOrigin\":[-180,90],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":4096,\"matrixHeight\":2048},{\"id\":\"12\",\"scaleDenominator\":68247.346683193,\"cellSize\":0.000171661376953125,\"pointOfOrigin\":[-180,90],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":8192,\"matrixHeight\":4096},{\"id\":\"13\",\"scaleDenominator\":34123.6733415964,\"cellSize\":0.0000858306884765625,\"pointOfOrigin\":[-180,90],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":16384,\"matrixHeight\":8192},{\"id\":\"14\",\"scaleDenominator\":17061.8366707982,\"cellSize\":0.0000429153442382812,\"pointOfOrigin\":[-180,90],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":32768,\"matrixHeight\":16384},{\"id\":\"15\",\"scaleDenominator\":8530.91833539913,\"cellSize\":0.0000214576721191406,\"pointOfOrigin\":[-180,90],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":65536,\"matrixHeight\":32768},{\"id\":\"16\",\"scaleDenominator\":4265.45916769956,\"cellSize\":0.0000107288360595703,\"pointOfOrigin\":[-180,90],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":131072,\"matrixHeight\":65536},{\"id\":\"17\",\"scaleDenominator\":2132.72958384978,\"cellSize\":0.00000536441802978515,\"pointOfOrigin\":[-180,90],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":262144,\"matrixHeight\":131072},{\"id\":\"18\",\"scaleDenominator\":1066.36479192489,\"cellSize\":0.00000268220901489258,\"pointOfOrigin\":[-180,90],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":524288,\"matrixHeight\":262144},{\"id\":\"19\",\"scaleDenominator\":533.182395962445,\"cellSize\":0.00000134110450744629,\"pointOfOrigin\":[-180,90],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":1048576,\"matrixHeight\":524288},{\"id\":\"20\",\"scaleDenominator\":266.591197981222,\"cellSize\":6.7055225372314e-7,\"pointOfOrigin\":[-180,90],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":2097152,\"matrixHeight\":1048576},{\"id\":\"21\",\"scaleDenominator\":133.295598990611,\"cellSize\":3.3527612686157e-7,\"pointOfOrigin\":[-180,90],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":4194304,\"matrixHeight\":2097152},{\"id\":\"22\",\"scaleDenominator\":66.6477994953056,\"cellSize\":1.6763806343079e-7,\"pointOfOrigin\":[-180,90],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":8388608,\"matrixHeight\":4194304},{\"id\":\"23\",\"scaleDenominator\":33.3238997476528,\"cellSize\":8.381903171539e-8,\"pointOfOrigin\":[-180,90],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":16777216,\"matrixHeight\":8388608}]}",
+      "expected": {
+        "crs": "http://www.opengis.net/def/crs/OGC/1.3/CRS84",
+        "matrices": [
+          {
+            "id": "1",
+            "resolution": 0.3515625,
+            "origin": [-180, 90],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 4,
+            "matrixHeight": 2,
+            "limits": [0, 0, 3, 1]
+          },
+          {
+            "id": "2",
+            "resolution": 0.17578125,
+            "origin": [-180, 90],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 8,
+            "matrixHeight": 4,
+            "limits": [4, 1, 5, 2]
+          }
+        ],
+        "name": "WorldCRS84Quad"
+      }
+    },
+    {
+      "file": "tile-matrix-sets/EuropeanETRS89_LAEAQuad.json",
+      "json": "{\"id\":\"EuropeanETRS89_LAEAQuad\",\"title\":\"Lambert Azimuthal Equal Area ETRS89 for Europe\",\"uri\":\"http://www.opengis.net/def/tilematrixset/OGC/1.0/EuropeanETRS89_LAEAQuad\",\"crs\":\"http://www.opengis.net/def/crs/EPSG/0/3035\",\"orderedAxes\":[\"Y\",\"X\"],\"tileMatrices\":[{\"id\":\"0\",\"scaleDenominator\":62779017.8571428,\"cellSize\":17578.125,\"pointOfOrigin\":[5500000,2000000],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":1,\"matrixHeight\":1},{\"id\":\"1\",\"scaleDenominator\":31389508.9285714,\"cellSize\":8789.0625,\"pointOfOrigin\":[5500000,2000000],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":2,\"matrixHeight\":2},{\"id\":\"2\",\"scaleDenominator\":15694754.4642857,\"cellSize\":4394.53125,\"pointOfOrigin\":[5500000,2000000],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":4,\"matrixHeight\":4},{\"id\":\"3\",\"scaleDenominator\":7847377.23214285,\"cellSize\":2197.265625,\"pointOfOrigin\":[5500000,2000000],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":8,\"matrixHeight\":8},{\"id\":\"4\",\"scaleDenominator\":3923688.61607142,\"cellSize\":1098.6328125,\"pointOfOrigin\":[5500000,2000000],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":16,\"matrixHeight\":16},{\"id\":\"5\",\"scaleDenominator\":1961844.30803571,\"cellSize\":549.31640625,\"pointOfOrigin\":[5500000,2000000],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":32,\"matrixHeight\":32},{\"id\":\"6\",\"scaleDenominator\":980922.154017857,\"cellSize\":274.658203125,\"pointOfOrigin\":[5500000,2000000],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":64,\"matrixHeight\":64},{\"id\":\"7\",\"scaleDenominator\":490461.077008928,\"cellSize\":137.3291015625,\"pointOfOrigin\":[5500000,2000000],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":128,\"matrixHeight\":128},{\"id\":\"8\",\"scaleDenominator\":245230.538504464,\"cellSize\":68.6645507812,\"pointOfOrigin\":[5500000,2000000],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":256,\"matrixHeight\":256},{\"id\":\"9\",\"scaleDenominator\":122615.269252232,\"cellSize\":34.3322753906,\"pointOfOrigin\":[5500000,2000000],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":512,\"matrixHeight\":512},{\"id\":\"10\",\"scaleDenominator\":61307.634626116,\"cellSize\":17.1661376953,\"pointOfOrigin\":[5500000,2000000],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":1024,\"matrixHeight\":1024},{\"id\":\"11\",\"scaleDenominator\":30653.817313058,\"cellSize\":8.5830688477,\"pointOfOrigin\":[5500000,2000000],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":2048,\"matrixHeight\":2048},{\"id\":\"12\",\"scaleDenominator\":15326.908656529,\"cellSize\":4.2915344238,\"pointOfOrigin\":[5500000,2000000],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":4096,\"matrixHeight\":4096},{\"id\":\"13\",\"scaleDenominator\":7663.45432826451,\"cellSize\":2.1457672119,\"pointOfOrigin\":[5500000,2000000],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":8192,\"matrixHeight\":8192},{\"id\":\"14\",\"scaleDenominator\":3831.72716413225,\"cellSize\":1.072883606,\"pointOfOrigin\":[5500000,2000000],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":16384,\"matrixHeight\":16384},{\"id\":\"15\",\"scaleDenominator\":1915.86358206612,\"cellSize\":0.536441803,\"pointOfOrigin\":[5500000,2000000],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":32768,\"matrixHeight\":32768}]}",
+      "expected": {
+        "crs": "http://www.opengis.net/def/crs/EPSG/0/3035",
+        "matrices": [
+          {
+            "id": "0",
+            "resolution": 17578.125,
+            "origin": [5500000, 2000000],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 1,
+            "matrixHeight": 1
+          },
+          {
+            "id": "1",
+            "resolution": 8789.0625,
+            "origin": [5500000, 2000000],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 2,
+            "matrixHeight": 2
+          },
+          {
+            "id": "2",
+            "resolution": 4394.53125,
+            "origin": [5500000, 2000000],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 4,
+            "matrixHeight": 4
+          },
+          {
+            "id": "3",
+            "resolution": 2197.265625,
+            "origin": [5500000, 2000000],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 8,
+            "matrixHeight": 8
+          },
+          {
+            "id": "4",
+            "resolution": 1098.6328125,
+            "origin": [5500000, 2000000],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 16,
+            "matrixHeight": 16
+          },
+          {
+            "id": "5",
+            "resolution": 549.31640625,
+            "origin": [5500000, 2000000],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 32,
+            "matrixHeight": 32
+          },
+          {
+            "id": "6",
+            "resolution": 274.658203125,
+            "origin": [5500000, 2000000],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 64,
+            "matrixHeight": 64
+          },
+          {
+            "id": "7",
+            "resolution": 137.3291015625,
+            "origin": [5500000, 2000000],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 128,
+            "matrixHeight": 128
+          },
+          {
+            "id": "8",
+            "resolution": 68.6645507812,
+            "origin": [5500000, 2000000],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 256,
+            "matrixHeight": 256
+          },
+          {
+            "id": "9",
+            "resolution": 34.3322753906,
+            "origin": [5500000, 2000000],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 512,
+            "matrixHeight": 512
+          },
+          {
+            "id": "10",
+            "resolution": 17.1661376953,
+            "origin": [5500000, 2000000],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 1024,
+            "matrixHeight": 1024
+          },
+          {
+            "id": "11",
+            "resolution": 8.5830688477,
+            "origin": [5500000, 2000000],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 2048,
+            "matrixHeight": 2048
+          },
+          {
+            "id": "12",
+            "resolution": 4.2915344238,
+            "origin": [5500000, 2000000],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 4096,
+            "matrixHeight": 4096
+          },
+          {
+            "id": "13",
+            "resolution": 2.1457672119,
+            "origin": [5500000, 2000000],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 8192,
+            "matrixHeight": 8192
+          },
+          {
+            "id": "14",
+            "resolution": 1.072883606,
+            "origin": [5500000, 2000000],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 16384,
+            "matrixHeight": 16384
+          },
+          {
+            "id": "15",
+            "resolution": 0.536441803,
+            "origin": [5500000, 2000000],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 32768,
+            "matrixHeight": 32768
+          }
+        ],
+        "name": "EuropeanETRS89_LAEAQuad"
+      }
+    },
+    {
+      "file": "tile-matrix-sets/WorldCRS84Quad.json",
+      "changes": {
+        "crs": "http://www.opengis.net/def/crs/EPSG/0/4326"
+      },
+      "matrix": {
+        "pointOfOrigin": [90, -180]
+      },
+      "json": "{\"id\":\"WorldCRS84Quad\",\"title\":\"CRS84 for the World\",\"uri\":\"http://www.opengis.net/def/tilematrixset/OGC/1.0/WorldCRS84Quad\",\"crs\":\"http://www.opengis.net/def/crs/EPSG/0/4326\",\"wellKnownScaleSet\":\"http://www.opengis.net/def/wkss/OGC/1.0/GoogleCRS84Quad\",\"tileMatrices\":[{\"id\":\"0\",\"scaleDenominator\":279541132.014358,\"cellSize\":0.703125,\"pointOfOrigin\":[90,-180],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":2,\"matrixHeight\":1},{\"id\":\"1\",\"scaleDenominator\":139770566.007179,\"cellSize\":0.3515625,\"pointOfOrigin\":[90,-180],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":4,\"matrixHeight\":2},{\"id\":\"2\",\"scaleDenominator\":69885283.0035897,\"cellSize\":0.17578125,\"pointOfOrigin\":[90,-180],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":8,\"matrixHeight\":4}]}",
+      "expected": {
+        "crs": "http://www.opengis.net/def/crs/EPSG/0/4326",
+        "matrices": [
+          {
+            "id": "0",
+            "resolution": 0.703125,
+            "origin": [-180, 90],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 2,
+            "matrixHeight": 1
+          },
+          {
+            "id": "1",
+            "resolution": 0.3515625,
+            "origin": [-180, 90],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 4,
+            "matrixHeight": 2
+          },
+          {
+            "id": "2",
+            "resolution": 0.17578125,
+            "origin": [-180, 90],
+            "tileWidth": 256,
+            "tileHeight": 256,
+            "matrixWidth": 8,
+            "matrixHeight": 4
+          }
+        ],
+        "name": "WorldCRS84Quad"
+      }
+    },
+    {
+      "file": "tile-matrix-sets/WorldCRS84Quad.json",
+      "changes": {
+        "crs": {
+          "uri": "http://www.opengis.net/def/crs/OGC/1.3/CRS84"
+        }
+      },
+      "matrix": {},
+      "json": "{\"id\":\"WorldCRS84Quad\",\"title\":\"CRS84 for the World\",\"uri\":\"http://www.opengis.net/def/tilematrixset/OGC/1.0/WorldCRS84Quad\",\"crs\":{\"uri\":\"http://www.opengis.net/def/crs/OGC/1.3/CRS84\"},\"orderedAxes\":[\"Lon\",\"Lat\"],\"wellKnownScaleSet\":\"http://www.opengis.net/def/wkss/OGC/1.0/GoogleCRS84Quad\",\"tileMatrices\":[{\"id\":\"0\",\"scaleDenominator\":279541132.014358,\"cellSize\":0.703125,\"pointOfOrigin\":[-180,90]},{\"id\":\"1\",\"scaleDenominator\":139770566.007179,\"cellSize\":0.3515625,\"pointOfOrigin\":[-180,90]},{\"id\":\"2\",\"scaleDenominator\":69885283.0035897,\"cellSize\":0.17578125,\"pointOfOrigin\":[-180,90]}]}",
+      "expected": {
+        "crs": "http://www.opengis.net/def/crs/OGC/1.3/CRS84",
+        "matrices": [
+          {
+            "id": "0",
+            "resolution": 0.703125,
+            "origin": [-180, 90],
+            "tileWidth": 256,
+            "tileHeight": 256
+          },
+          {
+            "id": "1",
+            "resolution": 0.3515625,
+            "origin": [-180, 90],
+            "tileWidth": 256,
+            "tileHeight": 256
+          },
+          {
+            "id": "2",
+            "resolution": 0.17578125,
+            "origin": [-180, 90],
+            "tileWidth": 256,
+            "tileHeight": 256
+          }
+        ],
+        "name": "WorldCRS84Quad"
+      }
+    },
+    {
+      "file": "tile-matrix-sets/WorldCRS84Quad.json",
+      "matrix": {
+        "cornerOfOrigin": "bottomLeft"
+      },
+      "json": "{\"id\":\"WorldCRS84Quad\",\"title\":\"CRS84 for the World\",\"uri\":\"http://www.opengis.net/def/tilematrixset/OGC/1.0/WorldCRS84Quad\",\"crs\":\"http://www.opengis.net/def/crs/OGC/1.3/CRS84\",\"orderedAxes\":[\"Lon\",\"Lat\"],\"wellKnownScaleSet\":\"http://www.opengis.net/def/wkss/OGC/1.0/GoogleCRS84Quad\",\"tileMatrices\":[{\"id\":\"0\",\"scaleDenominator\":279541132.014358,\"cellSize\":0.703125,\"pointOfOrigin\":[-180,90],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":2,\"matrixHeight\":1,\"cornerOfOrigin\":\"bottomLeft\"},{\"id\":\"1\",\"scaleDenominator\":139770566.007179,\"cellSize\":0.3515625,\"pointOfOrigin\":[-180,90],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":4,\"matrixHeight\":2,\"cornerOfOrigin\":\"bottomLeft\"},{\"id\":\"2\",\"scaleDenominator\":69885283.0035897,\"cellSize\":0.17578125,\"pointOfOrigin\":[-180,90],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":8,\"matrixHeight\":4,\"cornerOfOrigin\":\"bottomLeft\"}]}",
+      "error": "isard: the tile matrix 0 of WorldCRS84Quad: its origin at its top left only"
+    },
+    {
+      "file": "tile-matrix-sets/WorldCRS84Quad.json",
+      "matrix": {
+        "variableMatrixWidths": [
+          {
+            "coalesce": 2,
+            "minTileRow": 0,
+            "maxTileRow": 0
+          }
+        ]
+      },
+      "json": "{\"id\":\"WorldCRS84Quad\",\"title\":\"CRS84 for the World\",\"uri\":\"http://www.opengis.net/def/tilematrixset/OGC/1.0/WorldCRS84Quad\",\"crs\":\"http://www.opengis.net/def/crs/OGC/1.3/CRS84\",\"orderedAxes\":[\"Lon\",\"Lat\"],\"wellKnownScaleSet\":\"http://www.opengis.net/def/wkss/OGC/1.0/GoogleCRS84Quad\",\"tileMatrices\":[{\"id\":\"0\",\"scaleDenominator\":279541132.014358,\"cellSize\":0.703125,\"pointOfOrigin\":[-180,90],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":2,\"matrixHeight\":1,\"variableMatrixWidths\":[{\"coalesce\":2,\"minTileRow\":0,\"maxTileRow\":0}]},{\"id\":\"1\",\"scaleDenominator\":139770566.007179,\"cellSize\":0.3515625,\"pointOfOrigin\":[-180,90],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":4,\"matrixHeight\":2,\"variableMatrixWidths\":[{\"coalesce\":2,\"minTileRow\":0,\"maxTileRow\":0}]},{\"id\":\"2\",\"scaleDenominator\":69885283.0035897,\"cellSize\":0.17578125,\"pointOfOrigin\":[-180,90],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":8,\"matrixHeight\":4,\"variableMatrixWidths\":[{\"coalesce\":2,\"minTileRow\":0,\"maxTileRow\":0}]}]}",
+      "error": "isard: the tile matrix 0 of WorldCRS84Quad: tiles coalesced along its rows"
+    },
+    {
+      "file": "tile-matrix-sets/WorldCRS84Quad.json",
+      "changes": {},
+      "json": "{\"id\":\"WorldCRS84Quad\",\"title\":\"CRS84 for the World\",\"uri\":\"http://www.opengis.net/def/tilematrixset/OGC/1.0/WorldCRS84Quad\",\"orderedAxes\":[\"Lon\",\"Lat\"],\"wellKnownScaleSet\":\"http://www.opengis.net/def/wkss/OGC/1.0/GoogleCRS84Quad\",\"tileMatrices\":[{\"id\":\"0\",\"scaleDenominator\":279541132.014358,\"cellSize\":0.703125,\"pointOfOrigin\":[-180,90],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":2,\"matrixHeight\":1},{\"id\":\"1\",\"scaleDenominator\":139770566.007179,\"cellSize\":0.3515625,\"pointOfOrigin\":[-180,90],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":4,\"matrixHeight\":2},{\"id\":\"2\",\"scaleDenominator\":69885283.0035897,\"cellSize\":0.17578125,\"pointOfOrigin\":[-180,90],\"tileWidth\":256,\"tileHeight\":256,\"matrixWidth\":8,\"matrixHeight\":4}]}",
+      "error": "isard: the tile matrix set WorldCRS84Quad names no CRS"
+    }
+  ],
+  "tilesets": [
+    {
+      "url": "https://example.org/collections/c/tiles",
+      "answers": {
+        "https://example.org/collections/c/tiles": {
+          "tilesets": [
+            {
+              "tileMatrixSetURI": "http://www.opengis.net/def/tilematrixset/OGC/1.0/WorldCRS84Quad",
+              "links": [
+                {
+                  "rel": "self",
+                  "href": "tiles/WorldCRS84Quad"
+                }
+              ]
+            },
+            {
+              "tileMatrixSetURI": "http://www.opengis.net/def/tilematrixset/OGC/1.0/WebMercatorQuad",
+              "links": [
+                {
+                  "rel": "self",
+                  "href": "tiles/WebMercatorQuad"
+                }
+              ]
+            }
+          ]
+        },
+        "https://example.org/collections/c/tiles/WebMercatorQuad": {
+          "dataType": "vector",
+          "tileMatrixSetURI": "http://www.opengis.net/def/tilematrixset/OGC/1.0/WebMercatorQuad",
+          "tileMatrixSetLimits": [
+            {
+              "tileMatrix": "5"
+            },
+            {
+              "tileMatrix": "16"
+            }
+          ],
+          "attribution": "© example",
+          "links": [
+            {
+              "rel": "item",
+              "type": "application/vnd.mapbox-vector-tile",
+              "href": "WebMercatorQuad/{tileMatrix}/{tileRow}/{tileCol}?f=mvt",
+              "templated": true
+            }
+          ]
+        }
+      },
+      "expected": {
+        "url": "https://example.org/collections/c/tiles/WebMercatorQuad/{z}/{y}/{x}?f=mvt",
+        "minZoom": 5,
+        "maxZoom": 16,
+        "dataType": "vector",
+        "attribution": "© example"
+      }
+    },
+    {
+      "url": "https://example.org/collections/c/tiles",
+      "answers": {
+        "https://example.org/collections/c/tiles": {
+          "tilesets": [
+            {
+              "tileMatrixSetURI": "http://www.opengis.net/def/tilematrixset/OGC/1.0/WebMercatorQuad",
+              "links": [
+                {
+                  "rel": "self",
+                  "href": "tiles/WebMercatorQuad"
+                }
+              ]
+            }
+          ]
+        },
+        "https://example.org/collections/c/tiles/WebMercatorQuad": {
+          "dataType": "vector",
+          "tileMatrixSetURI": "http://www.opengis.net/def/tilematrixset/OGC/1.0/WebMercatorQuad",
+          "tileMatrixSetLimits": [
+            {
+              "tileMatrix": "5"
+            },
+            {
+              "tileMatrix": "16"
+            }
+          ],
+          "attribution": "© example",
+          "links": [
+            {
+              "rel": "item",
+              "type": "application/vnd.mapbox-vector-tile",
+              "href": "WebMercatorQuad/{tileMatrix}/{tileRow}/{tileCol}?f=mvt",
+              "templated": true
+            }
+          ]
+        }
+      },
+      "mapTiles": true,
+      "error": "isard: https://example.org/collections/c/tiles: vector tiles, a style's source (ogcSource)"
+    },
+    {
+      "url": "https://example.org/collections/c/map/tiles/WebMercatorQuad",
+      "answers": {
+        "https://example.org/collections/c/map/tiles/WebMercatorQuad": {
+          "dataType": "map",
+          "tileMatrixSetId": "WebMercatorQuad",
+          "links": [
+            {
+              "rel": "item",
+              "type": "image/png",
+              "href": "https://tiles.example.org/{tileMatrix}/{tileRow}/{tileCol}.png"
+            }
+          ]
+        }
+      },
+      "mapTiles": false,
+      "expected": {
+        "url": "https://tiles.example.org/{z}/{y}/{x}.png",
+        "minZoom": 0,
+        "maxZoom": 22,
+        "dataType": "map"
+      }
+    },
+    {
+      "url": "https://example.org/collections/c/map/tiles/WebMercatorQuad",
+      "answers": {
+        "https://example.org/collections/c/map/tiles/WebMercatorQuad": {
+          "dataType": "map",
+          "tileMatrixSetId": "WebMercatorQuad",
+          "links": [
+            {
+              "rel": "item",
+              "type": "image/png",
+              "href": "https://tiles.example.org/{tileMatrix}/{tileRow}/{tileCol}.png"
+            }
+          ]
+        }
+      },
+      "mapTiles": true,
+      "expected": {
+        "url": "https://tiles.example.org/{z}/{y}/{x}.png",
+        "minZoom": 0,
+        "maxZoom": 22
+      }
+    },
+    {
+      "url": "https://example.org/collections/c/map/tiles",
+      "answers": {
+        "https://example.org/collections/c/map/tiles": {
+          "tilesets": [
+            {
+              "tileMatrixSetURI": "http://www.opengis.net/def/tilematrixset/OGC/1.0/WorldCRS84Quad",
+              "links": [
+                {
+                  "rel": "self",
+                  "href": "tiles/WorldCRS84Quad"
+                }
+              ]
+            },
+            {
+              "tileMatrixSetURI": "http://www.opengis.net/def/tilematrixset/OGC/1.0/EuropeanETRS89_LAEAQuad",
+              "links": [
+                {
+                  "rel": "self",
+                  "href": "tiles/EuropeanETRS89_LAEAQuad"
+                }
+              ]
+            }
+          ]
+        },
+        "https://example.org/collections/c/map/tiles/WorldCRS84Quad": {
+          "dataType": "map",
+          "tileMatrixSetURI": "http://www.opengis.net/def/tilematrixset/OGC/1.0/WorldCRS84Quad",
+          "tileMatrixSetLimits": [
+            {
+              "tileMatrix": "1",
+              "minTileCol": 0,
+              "minTileRow": 0,
+              "maxTileCol": 3,
+              "maxTileRow": 1
+            }
+          ],
+          "links": [
+            {
+              "rel": "http://www.opengis.net/def/rel/ogc/1.0/tiling-scheme",
+              "href": "/tileMatrixSets/WorldCRS84Quad"
+            },
+            {
+              "rel": "item",
+              "type": "image/png",
+              "href": "WorldCRS84Quad/{tileMatrix}/{tileRow}/{tileCol}.png"
+            }
+          ]
+        },
+        "https://example.org/collections/c/map/tiles/EuropeanETRS89_LAEAQuad": {
+          "dataType": "map",
+          "tileMatrixSetURI": "http://www.opengis.net/def/tilematrixset/OGC/1.0/EuropeanETRS89_LAEAQuad",
+          "tileMatrixSetLimits": [
+            {
+              "tileMatrix": "1",
+              "minTileCol": 0,
+              "minTileRow": 0,
+              "maxTileCol": 3,
+              "maxTileRow": 1
+            }
+          ],
+          "links": [
+            {
+              "rel": "http://www.opengis.net/def/rel/ogc/1.0/tiling-scheme",
+              "href": "/tileMatrixSets/EuropeanETRS89_LAEAQuad"
+            },
+            {
+              "rel": "item",
+              "type": "image/png",
+              "href": "EuropeanETRS89_LAEAQuad/{tileMatrix}/{tileRow}/{tileCol}.png"
+            }
+          ]
+        },
+        "https://example.org/tileMatrixSets/WorldCRS84Quad": {
+          "id": "WorldCRS84Quad",
+          "title": "CRS84 for the World",
+          "uri": "http://www.opengis.net/def/tilematrixset/OGC/1.0/WorldCRS84Quad",
+          "crs": "http://www.opengis.net/def/crs/OGC/1.3/CRS84",
+          "orderedAxes": ["Lon", "Lat"],
+          "wellKnownScaleSet": "http://www.opengis.net/def/wkss/OGC/1.0/GoogleCRS84Quad",
+          "tileMatrices": [
+            {
+              "id": "0",
+              "scaleDenominator": 279541132.014358,
+              "cellSize": 0.703125,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 2,
+              "matrixHeight": 1
+            },
+            {
+              "id": "1",
+              "scaleDenominator": 139770566.007179,
+              "cellSize": 0.3515625,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 4,
+              "matrixHeight": 2
+            },
+            {
+              "id": "2",
+              "scaleDenominator": 69885283.0035897,
+              "cellSize": 0.17578125,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 8,
+              "matrixHeight": 4
+            },
+            {
+              "id": "3",
+              "scaleDenominator": 34942641.5017948,
+              "cellSize": 0.087890625,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 16,
+              "matrixHeight": 8
+            },
+            {
+              "id": "4",
+              "scaleDenominator": 17471320.7508974,
+              "cellSize": 0.0439453125,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 32,
+              "matrixHeight": 16
+            },
+            {
+              "id": "5",
+              "scaleDenominator": 8735660.37544871,
+              "cellSize": 0.02197265625,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 64,
+              "matrixHeight": 32
+            },
+            {
+              "id": "6",
+              "scaleDenominator": 4367830.18772435,
+              "cellSize": 0.010986328125,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 128,
+              "matrixHeight": 64
+            },
+            {
+              "id": "7",
+              "scaleDenominator": 2183915.09386217,
+              "cellSize": 0.0054931640625,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 256,
+              "matrixHeight": 128
+            },
+            {
+              "id": "8",
+              "scaleDenominator": 1091957.54693108,
+              "cellSize": 0.00274658203125,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 512,
+              "matrixHeight": 256
+            },
+            {
+              "id": "9",
+              "scaleDenominator": 545978.773465544,
+              "cellSize": 0.001373291015625,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 1024,
+              "matrixHeight": 512
+            },
+            {
+              "id": "10",
+              "scaleDenominator": 272989.386732772,
+              "cellSize": 0.0006866455078125,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 2048,
+              "matrixHeight": 1024
+            },
+            {
+              "id": "11",
+              "scaleDenominator": 136494.693366386,
+              "cellSize": 0.00034332275390625,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 4096,
+              "matrixHeight": 2048
+            },
+            {
+              "id": "12",
+              "scaleDenominator": 68247.346683193,
+              "cellSize": 0.000171661376953125,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 8192,
+              "matrixHeight": 4096
+            },
+            {
+              "id": "13",
+              "scaleDenominator": 34123.6733415964,
+              "cellSize": 0.0000858306884765625,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 16384,
+              "matrixHeight": 8192
+            },
+            {
+              "id": "14",
+              "scaleDenominator": 17061.8366707982,
+              "cellSize": 0.0000429153442382812,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 32768,
+              "matrixHeight": 16384
+            },
+            {
+              "id": "15",
+              "scaleDenominator": 8530.91833539913,
+              "cellSize": 0.0000214576721191406,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 65536,
+              "matrixHeight": 32768
+            },
+            {
+              "id": "16",
+              "scaleDenominator": 4265.45916769956,
+              "cellSize": 0.0000107288360595703,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 131072,
+              "matrixHeight": 65536
+            },
+            {
+              "id": "17",
+              "scaleDenominator": 2132.72958384978,
+              "cellSize": 0.00000536441802978515,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 262144,
+              "matrixHeight": 131072
+            },
+            {
+              "id": "18",
+              "scaleDenominator": 1066.36479192489,
+              "cellSize": 0.00000268220901489258,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 524288,
+              "matrixHeight": 262144
+            },
+            {
+              "id": "19",
+              "scaleDenominator": 533.182395962445,
+              "cellSize": 0.00000134110450744629,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 1048576,
+              "matrixHeight": 524288
+            },
+            {
+              "id": "20",
+              "scaleDenominator": 266.591197981222,
+              "cellSize": 6.7055225372314e-7,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 2097152,
+              "matrixHeight": 1048576
+            },
+            {
+              "id": "21",
+              "scaleDenominator": 133.295598990611,
+              "cellSize": 3.3527612686157e-7,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 4194304,
+              "matrixHeight": 2097152
+            },
+            {
+              "id": "22",
+              "scaleDenominator": 66.6477994953056,
+              "cellSize": 1.6763806343079e-7,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 8388608,
+              "matrixHeight": 4194304
+            },
+            {
+              "id": "23",
+              "scaleDenominator": 33.3238997476528,
+              "cellSize": 8.381903171539e-8,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 16777216,
+              "matrixHeight": 8388608
+            }
+          ]
+        },
+        "https://example.org/tileMatrixSets/EuropeanETRS89_LAEAQuad": {
+          "id": "EuropeanETRS89_LAEAQuad",
+          "title": "Lambert Azimuthal Equal Area ETRS89 for Europe",
+          "uri": "http://www.opengis.net/def/tilematrixset/OGC/1.0/EuropeanETRS89_LAEAQuad",
+          "crs": "http://www.opengis.net/def/crs/EPSG/0/3035",
+          "orderedAxes": ["Y", "X"],
+          "tileMatrices": [
+            {
+              "id": "0",
+              "scaleDenominator": 62779017.8571428,
+              "cellSize": 17578.125,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 1,
+              "matrixHeight": 1
+            },
+            {
+              "id": "1",
+              "scaleDenominator": 31389508.9285714,
+              "cellSize": 8789.0625,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 2,
+              "matrixHeight": 2
+            },
+            {
+              "id": "2",
+              "scaleDenominator": 15694754.4642857,
+              "cellSize": 4394.53125,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 4,
+              "matrixHeight": 4
+            },
+            {
+              "id": "3",
+              "scaleDenominator": 7847377.23214285,
+              "cellSize": 2197.265625,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 8,
+              "matrixHeight": 8
+            },
+            {
+              "id": "4",
+              "scaleDenominator": 3923688.61607142,
+              "cellSize": 1098.6328125,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 16,
+              "matrixHeight": 16
+            },
+            {
+              "id": "5",
+              "scaleDenominator": 1961844.30803571,
+              "cellSize": 549.31640625,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 32,
+              "matrixHeight": 32
+            },
+            {
+              "id": "6",
+              "scaleDenominator": 980922.154017857,
+              "cellSize": 274.658203125,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 64,
+              "matrixHeight": 64
+            },
+            {
+              "id": "7",
+              "scaleDenominator": 490461.077008928,
+              "cellSize": 137.3291015625,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 128,
+              "matrixHeight": 128
+            },
+            {
+              "id": "8",
+              "scaleDenominator": 245230.538504464,
+              "cellSize": 68.6645507812,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 256,
+              "matrixHeight": 256
+            },
+            {
+              "id": "9",
+              "scaleDenominator": 122615.269252232,
+              "cellSize": 34.3322753906,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 512,
+              "matrixHeight": 512
+            },
+            {
+              "id": "10",
+              "scaleDenominator": 61307.634626116,
+              "cellSize": 17.1661376953,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 1024,
+              "matrixHeight": 1024
+            },
+            {
+              "id": "11",
+              "scaleDenominator": 30653.817313058,
+              "cellSize": 8.5830688477,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 2048,
+              "matrixHeight": 2048
+            },
+            {
+              "id": "12",
+              "scaleDenominator": 15326.908656529,
+              "cellSize": 4.2915344238,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 4096,
+              "matrixHeight": 4096
+            },
+            {
+              "id": "13",
+              "scaleDenominator": 7663.45432826451,
+              "cellSize": 2.1457672119,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 8192,
+              "matrixHeight": 8192
+            },
+            {
+              "id": "14",
+              "scaleDenominator": 3831.72716413225,
+              "cellSize": 1.072883606,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 16384,
+              "matrixHeight": 16384
+            },
+            {
+              "id": "15",
+              "scaleDenominator": 1915.86358206612,
+              "cellSize": 0.536441803,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 32768,
+              "matrixHeight": 32768
+            }
+          ]
+        }
+      },
+      "mapTiles": false,
+      "expected": {
+        "url": "https://example.org/collections/c/map/tiles/WorldCRS84Quad/{z}/{y}/{x}.png",
+        "minZoom": 1,
+        "maxZoom": 1,
+        "dataType": "map",
+        "grid": {
+          "crs": "http://www.opengis.net/def/crs/OGC/1.3/CRS84",
+          "matrices": [
+            {
+              "id": "1",
+              "resolution": 0.3515625,
+              "origin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 4,
+              "matrixHeight": 2,
+              "limits": [0, 0, 3, 1]
+            }
+          ],
+          "name": "WorldCRS84Quad"
+        }
+      }
+    },
+    {
+      "url": "https://example.org/collections/c/map/tiles",
+      "answers": {
+        "https://example.org/collections/c/map/tiles": {
+          "tilesets": [
+            {
+              "tileMatrixSetURI": "http://www.opengis.net/def/tilematrixset/OGC/1.0/WorldCRS84Quad",
+              "links": [
+                {
+                  "rel": "self",
+                  "href": "tiles/WorldCRS84Quad"
+                }
+              ]
+            },
+            {
+              "tileMatrixSetURI": "http://www.opengis.net/def/tilematrixset/OGC/1.0/EuropeanETRS89_LAEAQuad",
+              "links": [
+                {
+                  "rel": "self",
+                  "href": "tiles/EuropeanETRS89_LAEAQuad"
+                }
+              ]
+            }
+          ]
+        },
+        "https://example.org/collections/c/map/tiles/WorldCRS84Quad": {
+          "dataType": "map",
+          "tileMatrixSetURI": "http://www.opengis.net/def/tilematrixset/OGC/1.0/WorldCRS84Quad",
+          "tileMatrixSetLimits": [
+            {
+              "tileMatrix": "1",
+              "minTileCol": 0,
+              "minTileRow": 0,
+              "maxTileCol": 3,
+              "maxTileRow": 1
+            }
+          ],
+          "links": [
+            {
+              "rel": "http://www.opengis.net/def/rel/ogc/1.0/tiling-scheme",
+              "href": "/tileMatrixSets/WorldCRS84Quad"
+            },
+            {
+              "rel": "item",
+              "type": "image/png",
+              "href": "WorldCRS84Quad/{tileMatrix}/{tileRow}/{tileCol}.png"
+            }
+          ]
+        },
+        "https://example.org/collections/c/map/tiles/EuropeanETRS89_LAEAQuad": {
+          "dataType": "map",
+          "tileMatrixSetURI": "http://www.opengis.net/def/tilematrixset/OGC/1.0/EuropeanETRS89_LAEAQuad",
+          "tileMatrixSetLimits": [
+            {
+              "tileMatrix": "1",
+              "minTileCol": 0,
+              "minTileRow": 0,
+              "maxTileCol": 3,
+              "maxTileRow": 1
+            }
+          ],
+          "links": [
+            {
+              "rel": "http://www.opengis.net/def/rel/ogc/1.0/tiling-scheme",
+              "href": "/tileMatrixSets/EuropeanETRS89_LAEAQuad"
+            },
+            {
+              "rel": "item",
+              "type": "image/png",
+              "href": "EuropeanETRS89_LAEAQuad/{tileMatrix}/{tileRow}/{tileCol}.png"
+            }
+          ]
+        },
+        "https://example.org/tileMatrixSets/WorldCRS84Quad": {
+          "id": "WorldCRS84Quad",
+          "title": "CRS84 for the World",
+          "uri": "http://www.opengis.net/def/tilematrixset/OGC/1.0/WorldCRS84Quad",
+          "crs": "http://www.opengis.net/def/crs/OGC/1.3/CRS84",
+          "orderedAxes": ["Lon", "Lat"],
+          "wellKnownScaleSet": "http://www.opengis.net/def/wkss/OGC/1.0/GoogleCRS84Quad",
+          "tileMatrices": [
+            {
+              "id": "0",
+              "scaleDenominator": 279541132.014358,
+              "cellSize": 0.703125,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 2,
+              "matrixHeight": 1
+            },
+            {
+              "id": "1",
+              "scaleDenominator": 139770566.007179,
+              "cellSize": 0.3515625,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 4,
+              "matrixHeight": 2
+            },
+            {
+              "id": "2",
+              "scaleDenominator": 69885283.0035897,
+              "cellSize": 0.17578125,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 8,
+              "matrixHeight": 4
+            },
+            {
+              "id": "3",
+              "scaleDenominator": 34942641.5017948,
+              "cellSize": 0.087890625,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 16,
+              "matrixHeight": 8
+            },
+            {
+              "id": "4",
+              "scaleDenominator": 17471320.7508974,
+              "cellSize": 0.0439453125,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 32,
+              "matrixHeight": 16
+            },
+            {
+              "id": "5",
+              "scaleDenominator": 8735660.37544871,
+              "cellSize": 0.02197265625,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 64,
+              "matrixHeight": 32
+            },
+            {
+              "id": "6",
+              "scaleDenominator": 4367830.18772435,
+              "cellSize": 0.010986328125,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 128,
+              "matrixHeight": 64
+            },
+            {
+              "id": "7",
+              "scaleDenominator": 2183915.09386217,
+              "cellSize": 0.0054931640625,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 256,
+              "matrixHeight": 128
+            },
+            {
+              "id": "8",
+              "scaleDenominator": 1091957.54693108,
+              "cellSize": 0.00274658203125,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 512,
+              "matrixHeight": 256
+            },
+            {
+              "id": "9",
+              "scaleDenominator": 545978.773465544,
+              "cellSize": 0.001373291015625,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 1024,
+              "matrixHeight": 512
+            },
+            {
+              "id": "10",
+              "scaleDenominator": 272989.386732772,
+              "cellSize": 0.0006866455078125,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 2048,
+              "matrixHeight": 1024
+            },
+            {
+              "id": "11",
+              "scaleDenominator": 136494.693366386,
+              "cellSize": 0.00034332275390625,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 4096,
+              "matrixHeight": 2048
+            },
+            {
+              "id": "12",
+              "scaleDenominator": 68247.346683193,
+              "cellSize": 0.000171661376953125,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 8192,
+              "matrixHeight": 4096
+            },
+            {
+              "id": "13",
+              "scaleDenominator": 34123.6733415964,
+              "cellSize": 0.0000858306884765625,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 16384,
+              "matrixHeight": 8192
+            },
+            {
+              "id": "14",
+              "scaleDenominator": 17061.8366707982,
+              "cellSize": 0.0000429153442382812,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 32768,
+              "matrixHeight": 16384
+            },
+            {
+              "id": "15",
+              "scaleDenominator": 8530.91833539913,
+              "cellSize": 0.0000214576721191406,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 65536,
+              "matrixHeight": 32768
+            },
+            {
+              "id": "16",
+              "scaleDenominator": 4265.45916769956,
+              "cellSize": 0.0000107288360595703,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 131072,
+              "matrixHeight": 65536
+            },
+            {
+              "id": "17",
+              "scaleDenominator": 2132.72958384978,
+              "cellSize": 0.00000536441802978515,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 262144,
+              "matrixHeight": 131072
+            },
+            {
+              "id": "18",
+              "scaleDenominator": 1066.36479192489,
+              "cellSize": 0.00000268220901489258,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 524288,
+              "matrixHeight": 262144
+            },
+            {
+              "id": "19",
+              "scaleDenominator": 533.182395962445,
+              "cellSize": 0.00000134110450744629,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 1048576,
+              "matrixHeight": 524288
+            },
+            {
+              "id": "20",
+              "scaleDenominator": 266.591197981222,
+              "cellSize": 6.7055225372314e-7,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 2097152,
+              "matrixHeight": 1048576
+            },
+            {
+              "id": "21",
+              "scaleDenominator": 133.295598990611,
+              "cellSize": 3.3527612686157e-7,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 4194304,
+              "matrixHeight": 2097152
+            },
+            {
+              "id": "22",
+              "scaleDenominator": 66.6477994953056,
+              "cellSize": 1.6763806343079e-7,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 8388608,
+              "matrixHeight": 4194304
+            },
+            {
+              "id": "23",
+              "scaleDenominator": 33.3238997476528,
+              "cellSize": 8.381903171539e-8,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 16777216,
+              "matrixHeight": 8388608
+            }
+          ]
+        },
+        "https://example.org/tileMatrixSets/EuropeanETRS89_LAEAQuad": {
+          "id": "EuropeanETRS89_LAEAQuad",
+          "title": "Lambert Azimuthal Equal Area ETRS89 for Europe",
+          "uri": "http://www.opengis.net/def/tilematrixset/OGC/1.0/EuropeanETRS89_LAEAQuad",
+          "crs": "http://www.opengis.net/def/crs/EPSG/0/3035",
+          "orderedAxes": ["Y", "X"],
+          "tileMatrices": [
+            {
+              "id": "0",
+              "scaleDenominator": 62779017.8571428,
+              "cellSize": 17578.125,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 1,
+              "matrixHeight": 1
+            },
+            {
+              "id": "1",
+              "scaleDenominator": 31389508.9285714,
+              "cellSize": 8789.0625,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 2,
+              "matrixHeight": 2
+            },
+            {
+              "id": "2",
+              "scaleDenominator": 15694754.4642857,
+              "cellSize": 4394.53125,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 4,
+              "matrixHeight": 4
+            },
+            {
+              "id": "3",
+              "scaleDenominator": 7847377.23214285,
+              "cellSize": 2197.265625,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 8,
+              "matrixHeight": 8
+            },
+            {
+              "id": "4",
+              "scaleDenominator": 3923688.61607142,
+              "cellSize": 1098.6328125,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 16,
+              "matrixHeight": 16
+            },
+            {
+              "id": "5",
+              "scaleDenominator": 1961844.30803571,
+              "cellSize": 549.31640625,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 32,
+              "matrixHeight": 32
+            },
+            {
+              "id": "6",
+              "scaleDenominator": 980922.154017857,
+              "cellSize": 274.658203125,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 64,
+              "matrixHeight": 64
+            },
+            {
+              "id": "7",
+              "scaleDenominator": 490461.077008928,
+              "cellSize": 137.3291015625,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 128,
+              "matrixHeight": 128
+            },
+            {
+              "id": "8",
+              "scaleDenominator": 245230.538504464,
+              "cellSize": 68.6645507812,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 256,
+              "matrixHeight": 256
+            },
+            {
+              "id": "9",
+              "scaleDenominator": 122615.269252232,
+              "cellSize": 34.3322753906,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 512,
+              "matrixHeight": 512
+            },
+            {
+              "id": "10",
+              "scaleDenominator": 61307.634626116,
+              "cellSize": 17.1661376953,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 1024,
+              "matrixHeight": 1024
+            },
+            {
+              "id": "11",
+              "scaleDenominator": 30653.817313058,
+              "cellSize": 8.5830688477,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 2048,
+              "matrixHeight": 2048
+            },
+            {
+              "id": "12",
+              "scaleDenominator": 15326.908656529,
+              "cellSize": 4.2915344238,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 4096,
+              "matrixHeight": 4096
+            },
+            {
+              "id": "13",
+              "scaleDenominator": 7663.45432826451,
+              "cellSize": 2.1457672119,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 8192,
+              "matrixHeight": 8192
+            },
+            {
+              "id": "14",
+              "scaleDenominator": 3831.72716413225,
+              "cellSize": 1.072883606,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 16384,
+              "matrixHeight": 16384
+            },
+            {
+              "id": "15",
+              "scaleDenominator": 1915.86358206612,
+              "cellSize": 0.536441803,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 32768,
+              "matrixHeight": 32768
+            }
+          ]
+        }
+      },
+      "mapTiles": true,
+      "expected": {
+        "url": "https://example.org/collections/c/map/tiles/WorldCRS84Quad/{z}/{y}/{x}.png",
+        "grid": {
+          "crs": "http://www.opengis.net/def/crs/OGC/1.3/CRS84",
+          "matrices": [
+            {
+              "id": "1",
+              "resolution": 0.3515625,
+              "origin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 4,
+              "matrixHeight": 2,
+              "limits": [0, 0, 3, 1]
+            }
+          ],
+          "name": "WorldCRS84Quad"
+        }
+      }
+    },
+    {
+      "url": "https://example.org/collections/c/map/tiles",
+      "answers": {
+        "https://example.org/collections/c/map/tiles": {
+          "tilesets": [
+            {
+              "tileMatrixSetURI": "http://www.opengis.net/def/tilematrixset/OGC/1.0/WorldCRS84Quad",
+              "links": [
+                {
+                  "rel": "self",
+                  "href": "tiles/WorldCRS84Quad"
+                }
+              ]
+            },
+            {
+              "tileMatrixSetURI": "http://www.opengis.net/def/tilematrixset/OGC/1.0/EuropeanETRS89_LAEAQuad",
+              "links": [
+                {
+                  "rel": "self",
+                  "href": "tiles/EuropeanETRS89_LAEAQuad"
+                }
+              ]
+            }
+          ]
+        },
+        "https://example.org/collections/c/map/tiles/WorldCRS84Quad": {
+          "dataType": "map",
+          "tileMatrixSetURI": "http://www.opengis.net/def/tilematrixset/OGC/1.0/WorldCRS84Quad",
+          "tileMatrixSetLimits": [
+            {
+              "tileMatrix": "1",
+              "minTileCol": 0,
+              "minTileRow": 0,
+              "maxTileCol": 3,
+              "maxTileRow": 1
+            }
+          ],
+          "links": [
+            {
+              "rel": "http://www.opengis.net/def/rel/ogc/1.0/tiling-scheme",
+              "href": "/tileMatrixSets/WorldCRS84Quad"
+            },
+            {
+              "rel": "item",
+              "type": "image/png",
+              "href": "WorldCRS84Quad/{tileMatrix}/{tileRow}/{tileCol}.png"
+            }
+          ]
+        },
+        "https://example.org/collections/c/map/tiles/EuropeanETRS89_LAEAQuad": {
+          "dataType": "map",
+          "tileMatrixSetURI": "http://www.opengis.net/def/tilematrixset/OGC/1.0/EuropeanETRS89_LAEAQuad",
+          "tileMatrixSetLimits": [
+            {
+              "tileMatrix": "1",
+              "minTileCol": 0,
+              "minTileRow": 0,
+              "maxTileCol": 3,
+              "maxTileRow": 1
+            }
+          ],
+          "links": [
+            {
+              "rel": "http://www.opengis.net/def/rel/ogc/1.0/tiling-scheme",
+              "href": "/tileMatrixSets/EuropeanETRS89_LAEAQuad"
+            },
+            {
+              "rel": "item",
+              "type": "image/png",
+              "href": "EuropeanETRS89_LAEAQuad/{tileMatrix}/{tileRow}/{tileCol}.png"
+            }
+          ]
+        },
+        "https://example.org/tileMatrixSets/WorldCRS84Quad": {
+          "id": "WorldCRS84Quad",
+          "title": "CRS84 for the World",
+          "uri": "http://www.opengis.net/def/tilematrixset/OGC/1.0/WorldCRS84Quad",
+          "crs": "http://www.opengis.net/def/crs/OGC/1.3/CRS84",
+          "orderedAxes": ["Lon", "Lat"],
+          "wellKnownScaleSet": "http://www.opengis.net/def/wkss/OGC/1.0/GoogleCRS84Quad",
+          "tileMatrices": [
+            {
+              "id": "0",
+              "scaleDenominator": 279541132.014358,
+              "cellSize": 0.703125,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 2,
+              "matrixHeight": 1
+            },
+            {
+              "id": "1",
+              "scaleDenominator": 139770566.007179,
+              "cellSize": 0.3515625,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 4,
+              "matrixHeight": 2
+            },
+            {
+              "id": "2",
+              "scaleDenominator": 69885283.0035897,
+              "cellSize": 0.17578125,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 8,
+              "matrixHeight": 4
+            },
+            {
+              "id": "3",
+              "scaleDenominator": 34942641.5017948,
+              "cellSize": 0.087890625,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 16,
+              "matrixHeight": 8
+            },
+            {
+              "id": "4",
+              "scaleDenominator": 17471320.7508974,
+              "cellSize": 0.0439453125,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 32,
+              "matrixHeight": 16
+            },
+            {
+              "id": "5",
+              "scaleDenominator": 8735660.37544871,
+              "cellSize": 0.02197265625,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 64,
+              "matrixHeight": 32
+            },
+            {
+              "id": "6",
+              "scaleDenominator": 4367830.18772435,
+              "cellSize": 0.010986328125,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 128,
+              "matrixHeight": 64
+            },
+            {
+              "id": "7",
+              "scaleDenominator": 2183915.09386217,
+              "cellSize": 0.0054931640625,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 256,
+              "matrixHeight": 128
+            },
+            {
+              "id": "8",
+              "scaleDenominator": 1091957.54693108,
+              "cellSize": 0.00274658203125,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 512,
+              "matrixHeight": 256
+            },
+            {
+              "id": "9",
+              "scaleDenominator": 545978.773465544,
+              "cellSize": 0.001373291015625,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 1024,
+              "matrixHeight": 512
+            },
+            {
+              "id": "10",
+              "scaleDenominator": 272989.386732772,
+              "cellSize": 0.0006866455078125,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 2048,
+              "matrixHeight": 1024
+            },
+            {
+              "id": "11",
+              "scaleDenominator": 136494.693366386,
+              "cellSize": 0.00034332275390625,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 4096,
+              "matrixHeight": 2048
+            },
+            {
+              "id": "12",
+              "scaleDenominator": 68247.346683193,
+              "cellSize": 0.000171661376953125,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 8192,
+              "matrixHeight": 4096
+            },
+            {
+              "id": "13",
+              "scaleDenominator": 34123.6733415964,
+              "cellSize": 0.0000858306884765625,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 16384,
+              "matrixHeight": 8192
+            },
+            {
+              "id": "14",
+              "scaleDenominator": 17061.8366707982,
+              "cellSize": 0.0000429153442382812,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 32768,
+              "matrixHeight": 16384
+            },
+            {
+              "id": "15",
+              "scaleDenominator": 8530.91833539913,
+              "cellSize": 0.0000214576721191406,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 65536,
+              "matrixHeight": 32768
+            },
+            {
+              "id": "16",
+              "scaleDenominator": 4265.45916769956,
+              "cellSize": 0.0000107288360595703,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 131072,
+              "matrixHeight": 65536
+            },
+            {
+              "id": "17",
+              "scaleDenominator": 2132.72958384978,
+              "cellSize": 0.00000536441802978515,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 262144,
+              "matrixHeight": 131072
+            },
+            {
+              "id": "18",
+              "scaleDenominator": 1066.36479192489,
+              "cellSize": 0.00000268220901489258,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 524288,
+              "matrixHeight": 262144
+            },
+            {
+              "id": "19",
+              "scaleDenominator": 533.182395962445,
+              "cellSize": 0.00000134110450744629,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 1048576,
+              "matrixHeight": 524288
+            },
+            {
+              "id": "20",
+              "scaleDenominator": 266.591197981222,
+              "cellSize": 6.7055225372314e-7,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 2097152,
+              "matrixHeight": 1048576
+            },
+            {
+              "id": "21",
+              "scaleDenominator": 133.295598990611,
+              "cellSize": 3.3527612686157e-7,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 4194304,
+              "matrixHeight": 2097152
+            },
+            {
+              "id": "22",
+              "scaleDenominator": 66.6477994953056,
+              "cellSize": 1.6763806343079e-7,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 8388608,
+              "matrixHeight": 4194304
+            },
+            {
+              "id": "23",
+              "scaleDenominator": 33.3238997476528,
+              "cellSize": 8.381903171539e-8,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 16777216,
+              "matrixHeight": 8388608
+            }
+          ]
+        },
+        "https://example.org/tileMatrixSets/EuropeanETRS89_LAEAQuad": {
+          "id": "EuropeanETRS89_LAEAQuad",
+          "title": "Lambert Azimuthal Equal Area ETRS89 for Europe",
+          "uri": "http://www.opengis.net/def/tilematrixset/OGC/1.0/EuropeanETRS89_LAEAQuad",
+          "crs": "http://www.opengis.net/def/crs/EPSG/0/3035",
+          "orderedAxes": ["Y", "X"],
+          "tileMatrices": [
+            {
+              "id": "0",
+              "scaleDenominator": 62779017.8571428,
+              "cellSize": 17578.125,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 1,
+              "matrixHeight": 1
+            },
+            {
+              "id": "1",
+              "scaleDenominator": 31389508.9285714,
+              "cellSize": 8789.0625,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 2,
+              "matrixHeight": 2
+            },
+            {
+              "id": "2",
+              "scaleDenominator": 15694754.4642857,
+              "cellSize": 4394.53125,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 4,
+              "matrixHeight": 4
+            },
+            {
+              "id": "3",
+              "scaleDenominator": 7847377.23214285,
+              "cellSize": 2197.265625,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 8,
+              "matrixHeight": 8
+            },
+            {
+              "id": "4",
+              "scaleDenominator": 3923688.61607142,
+              "cellSize": 1098.6328125,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 16,
+              "matrixHeight": 16
+            },
+            {
+              "id": "5",
+              "scaleDenominator": 1961844.30803571,
+              "cellSize": 549.31640625,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 32,
+              "matrixHeight": 32
+            },
+            {
+              "id": "6",
+              "scaleDenominator": 980922.154017857,
+              "cellSize": 274.658203125,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 64,
+              "matrixHeight": 64
+            },
+            {
+              "id": "7",
+              "scaleDenominator": 490461.077008928,
+              "cellSize": 137.3291015625,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 128,
+              "matrixHeight": 128
+            },
+            {
+              "id": "8",
+              "scaleDenominator": 245230.538504464,
+              "cellSize": 68.6645507812,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 256,
+              "matrixHeight": 256
+            },
+            {
+              "id": "9",
+              "scaleDenominator": 122615.269252232,
+              "cellSize": 34.3322753906,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 512,
+              "matrixHeight": 512
+            },
+            {
+              "id": "10",
+              "scaleDenominator": 61307.634626116,
+              "cellSize": 17.1661376953,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 1024,
+              "matrixHeight": 1024
+            },
+            {
+              "id": "11",
+              "scaleDenominator": 30653.817313058,
+              "cellSize": 8.5830688477,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 2048,
+              "matrixHeight": 2048
+            },
+            {
+              "id": "12",
+              "scaleDenominator": 15326.908656529,
+              "cellSize": 4.2915344238,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 4096,
+              "matrixHeight": 4096
+            },
+            {
+              "id": "13",
+              "scaleDenominator": 7663.45432826451,
+              "cellSize": 2.1457672119,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 8192,
+              "matrixHeight": 8192
+            },
+            {
+              "id": "14",
+              "scaleDenominator": 3831.72716413225,
+              "cellSize": 1.072883606,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 16384,
+              "matrixHeight": 16384
+            },
+            {
+              "id": "15",
+              "scaleDenominator": 1915.86358206612,
+              "cellSize": 0.536441803,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 32768,
+              "matrixHeight": 32768
+            }
+          ]
+        }
+      },
+      "mapTiles": false,
+      "tileMatrixSet": "EuropeanETRS89_LAEAQuad",
+      "expected": {
+        "url": "https://example.org/collections/c/map/tiles/EuropeanETRS89_LAEAQuad/{z}/{y}/{x}.png",
+        "minZoom": 1,
+        "maxZoom": 1,
+        "dataType": "map",
+        "grid": {
+          "crs": "http://www.opengis.net/def/crs/EPSG/0/3035",
+          "matrices": [
+            {
+              "id": "1",
+              "resolution": 8789.0625,
+              "origin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 2,
+              "matrixHeight": 2,
+              "limits": [0, 0, 3, 1]
+            }
+          ],
+          "name": "EuropeanETRS89_LAEAQuad"
+        }
+      }
+    },
+    {
+      "url": "https://example.org/collections/c/map/tiles",
+      "answers": {
+        "https://example.org/collections/c/map/tiles": {
+          "tilesets": [
+            {
+              "tileMatrixSetURI": "http://www.opengis.net/def/tilematrixset/OGC/1.0/WorldCRS84Quad",
+              "links": [
+                {
+                  "rel": "self",
+                  "href": "tiles/WorldCRS84Quad"
+                }
+              ]
+            },
+            {
+              "tileMatrixSetURI": "http://www.opengis.net/def/tilematrixset/OGC/1.0/EuropeanETRS89_LAEAQuad",
+              "links": [
+                {
+                  "rel": "self",
+                  "href": "tiles/EuropeanETRS89_LAEAQuad"
+                }
+              ]
+            }
+          ]
+        },
+        "https://example.org/collections/c/map/tiles/WorldCRS84Quad": {
+          "dataType": "map",
+          "tileMatrixSetURI": "http://www.opengis.net/def/tilematrixset/OGC/1.0/WorldCRS84Quad",
+          "tileMatrixSetLimits": [
+            {
+              "tileMatrix": "1",
+              "minTileCol": 0,
+              "minTileRow": 0,
+              "maxTileCol": 3,
+              "maxTileRow": 1
+            }
+          ],
+          "links": [
+            {
+              "rel": "http://www.opengis.net/def/rel/ogc/1.0/tiling-scheme",
+              "href": "/tileMatrixSets/WorldCRS84Quad"
+            },
+            {
+              "rel": "item",
+              "type": "image/png",
+              "href": "WorldCRS84Quad/{tileMatrix}/{tileRow}/{tileCol}.png"
+            }
+          ]
+        },
+        "https://example.org/collections/c/map/tiles/EuropeanETRS89_LAEAQuad": {
+          "dataType": "map",
+          "tileMatrixSetURI": "http://www.opengis.net/def/tilematrixset/OGC/1.0/EuropeanETRS89_LAEAQuad",
+          "tileMatrixSetLimits": [
+            {
+              "tileMatrix": "1",
+              "minTileCol": 0,
+              "minTileRow": 0,
+              "maxTileCol": 3,
+              "maxTileRow": 1
+            }
+          ],
+          "links": [
+            {
+              "rel": "http://www.opengis.net/def/rel/ogc/1.0/tiling-scheme",
+              "href": "/tileMatrixSets/EuropeanETRS89_LAEAQuad"
+            },
+            {
+              "rel": "item",
+              "type": "image/png",
+              "href": "EuropeanETRS89_LAEAQuad/{tileMatrix}/{tileRow}/{tileCol}.png"
+            }
+          ]
+        },
+        "https://example.org/tileMatrixSets/WorldCRS84Quad": {
+          "id": "WorldCRS84Quad",
+          "title": "CRS84 for the World",
+          "uri": "http://www.opengis.net/def/tilematrixset/OGC/1.0/WorldCRS84Quad",
+          "crs": "http://www.opengis.net/def/crs/OGC/1.3/CRS84",
+          "orderedAxes": ["Lon", "Lat"],
+          "wellKnownScaleSet": "http://www.opengis.net/def/wkss/OGC/1.0/GoogleCRS84Quad",
+          "tileMatrices": [
+            {
+              "id": "0",
+              "scaleDenominator": 279541132.014358,
+              "cellSize": 0.703125,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 2,
+              "matrixHeight": 1
+            },
+            {
+              "id": "1",
+              "scaleDenominator": 139770566.007179,
+              "cellSize": 0.3515625,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 4,
+              "matrixHeight": 2
+            },
+            {
+              "id": "2",
+              "scaleDenominator": 69885283.0035897,
+              "cellSize": 0.17578125,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 8,
+              "matrixHeight": 4
+            },
+            {
+              "id": "3",
+              "scaleDenominator": 34942641.5017948,
+              "cellSize": 0.087890625,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 16,
+              "matrixHeight": 8
+            },
+            {
+              "id": "4",
+              "scaleDenominator": 17471320.7508974,
+              "cellSize": 0.0439453125,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 32,
+              "matrixHeight": 16
+            },
+            {
+              "id": "5",
+              "scaleDenominator": 8735660.37544871,
+              "cellSize": 0.02197265625,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 64,
+              "matrixHeight": 32
+            },
+            {
+              "id": "6",
+              "scaleDenominator": 4367830.18772435,
+              "cellSize": 0.010986328125,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 128,
+              "matrixHeight": 64
+            },
+            {
+              "id": "7",
+              "scaleDenominator": 2183915.09386217,
+              "cellSize": 0.0054931640625,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 256,
+              "matrixHeight": 128
+            },
+            {
+              "id": "8",
+              "scaleDenominator": 1091957.54693108,
+              "cellSize": 0.00274658203125,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 512,
+              "matrixHeight": 256
+            },
+            {
+              "id": "9",
+              "scaleDenominator": 545978.773465544,
+              "cellSize": 0.001373291015625,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 1024,
+              "matrixHeight": 512
+            },
+            {
+              "id": "10",
+              "scaleDenominator": 272989.386732772,
+              "cellSize": 0.0006866455078125,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 2048,
+              "matrixHeight": 1024
+            },
+            {
+              "id": "11",
+              "scaleDenominator": 136494.693366386,
+              "cellSize": 0.00034332275390625,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 4096,
+              "matrixHeight": 2048
+            },
+            {
+              "id": "12",
+              "scaleDenominator": 68247.346683193,
+              "cellSize": 0.000171661376953125,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 8192,
+              "matrixHeight": 4096
+            },
+            {
+              "id": "13",
+              "scaleDenominator": 34123.6733415964,
+              "cellSize": 0.0000858306884765625,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 16384,
+              "matrixHeight": 8192
+            },
+            {
+              "id": "14",
+              "scaleDenominator": 17061.8366707982,
+              "cellSize": 0.0000429153442382812,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 32768,
+              "matrixHeight": 16384
+            },
+            {
+              "id": "15",
+              "scaleDenominator": 8530.91833539913,
+              "cellSize": 0.0000214576721191406,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 65536,
+              "matrixHeight": 32768
+            },
+            {
+              "id": "16",
+              "scaleDenominator": 4265.45916769956,
+              "cellSize": 0.0000107288360595703,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 131072,
+              "matrixHeight": 65536
+            },
+            {
+              "id": "17",
+              "scaleDenominator": 2132.72958384978,
+              "cellSize": 0.00000536441802978515,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 262144,
+              "matrixHeight": 131072
+            },
+            {
+              "id": "18",
+              "scaleDenominator": 1066.36479192489,
+              "cellSize": 0.00000268220901489258,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 524288,
+              "matrixHeight": 262144
+            },
+            {
+              "id": "19",
+              "scaleDenominator": 533.182395962445,
+              "cellSize": 0.00000134110450744629,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 1048576,
+              "matrixHeight": 524288
+            },
+            {
+              "id": "20",
+              "scaleDenominator": 266.591197981222,
+              "cellSize": 6.7055225372314e-7,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 2097152,
+              "matrixHeight": 1048576
+            },
+            {
+              "id": "21",
+              "scaleDenominator": 133.295598990611,
+              "cellSize": 3.3527612686157e-7,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 4194304,
+              "matrixHeight": 2097152
+            },
+            {
+              "id": "22",
+              "scaleDenominator": 66.6477994953056,
+              "cellSize": 1.6763806343079e-7,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 8388608,
+              "matrixHeight": 4194304
+            },
+            {
+              "id": "23",
+              "scaleDenominator": 33.3238997476528,
+              "cellSize": 8.381903171539e-8,
+              "pointOfOrigin": [-180, 90],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 16777216,
+              "matrixHeight": 8388608
+            }
+          ]
+        },
+        "https://example.org/tileMatrixSets/EuropeanETRS89_LAEAQuad": {
+          "id": "EuropeanETRS89_LAEAQuad",
+          "title": "Lambert Azimuthal Equal Area ETRS89 for Europe",
+          "uri": "http://www.opengis.net/def/tilematrixset/OGC/1.0/EuropeanETRS89_LAEAQuad",
+          "crs": "http://www.opengis.net/def/crs/EPSG/0/3035",
+          "orderedAxes": ["Y", "X"],
+          "tileMatrices": [
+            {
+              "id": "0",
+              "scaleDenominator": 62779017.8571428,
+              "cellSize": 17578.125,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 1,
+              "matrixHeight": 1
+            },
+            {
+              "id": "1",
+              "scaleDenominator": 31389508.9285714,
+              "cellSize": 8789.0625,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 2,
+              "matrixHeight": 2
+            },
+            {
+              "id": "2",
+              "scaleDenominator": 15694754.4642857,
+              "cellSize": 4394.53125,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 4,
+              "matrixHeight": 4
+            },
+            {
+              "id": "3",
+              "scaleDenominator": 7847377.23214285,
+              "cellSize": 2197.265625,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 8,
+              "matrixHeight": 8
+            },
+            {
+              "id": "4",
+              "scaleDenominator": 3923688.61607142,
+              "cellSize": 1098.6328125,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 16,
+              "matrixHeight": 16
+            },
+            {
+              "id": "5",
+              "scaleDenominator": 1961844.30803571,
+              "cellSize": 549.31640625,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 32,
+              "matrixHeight": 32
+            },
+            {
+              "id": "6",
+              "scaleDenominator": 980922.154017857,
+              "cellSize": 274.658203125,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 64,
+              "matrixHeight": 64
+            },
+            {
+              "id": "7",
+              "scaleDenominator": 490461.077008928,
+              "cellSize": 137.3291015625,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 128,
+              "matrixHeight": 128
+            },
+            {
+              "id": "8",
+              "scaleDenominator": 245230.538504464,
+              "cellSize": 68.6645507812,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 256,
+              "matrixHeight": 256
+            },
+            {
+              "id": "9",
+              "scaleDenominator": 122615.269252232,
+              "cellSize": 34.3322753906,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 512,
+              "matrixHeight": 512
+            },
+            {
+              "id": "10",
+              "scaleDenominator": 61307.634626116,
+              "cellSize": 17.1661376953,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 1024,
+              "matrixHeight": 1024
+            },
+            {
+              "id": "11",
+              "scaleDenominator": 30653.817313058,
+              "cellSize": 8.5830688477,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 2048,
+              "matrixHeight": 2048
+            },
+            {
+              "id": "12",
+              "scaleDenominator": 15326.908656529,
+              "cellSize": 4.2915344238,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 4096,
+              "matrixHeight": 4096
+            },
+            {
+              "id": "13",
+              "scaleDenominator": 7663.45432826451,
+              "cellSize": 2.1457672119,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 8192,
+              "matrixHeight": 8192
+            },
+            {
+              "id": "14",
+              "scaleDenominator": 3831.72716413225,
+              "cellSize": 1.072883606,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 16384,
+              "matrixHeight": 16384
+            },
+            {
+              "id": "15",
+              "scaleDenominator": 1915.86358206612,
+              "cellSize": 0.536441803,
+              "pointOfOrigin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 32768,
+              "matrixHeight": 32768
+            }
+          ]
+        }
+      },
+      "mapTiles": true,
+      "tileMatrixSet": "EuropeanETRS89_LAEAQuad",
+      "expected": {
+        "url": "https://example.org/collections/c/map/tiles/EuropeanETRS89_LAEAQuad/{z}/{y}/{x}.png",
+        "grid": {
+          "crs": "http://www.opengis.net/def/crs/EPSG/0/3035",
+          "matrices": [
+            {
+              "id": "1",
+              "resolution": 8789.0625,
+              "origin": [5500000, 2000000],
+              "tileWidth": 256,
+              "tileHeight": 256,
+              "matrixWidth": 2,
+              "matrixHeight": 2,
+              "limits": [0, 0, 3, 1]
+            }
+          ],
+          "name": "EuropeanETRS89_LAEAQuad"
+        }
+      }
+    },
+    {
+      "url": "https://example.org/collections/c/t",
+      "answers": {
+        "https://example.org/collections/c/t": {
+          "tileMatrixSetId": "WorldCRS84Quad",
+          "links": [
+            {
+              "rel": "item",
+              "href": "{tileMatrix}/{tileRow}/{tileCol}"
+            }
+          ]
+        }
+      },
+      "error": "isard: https://example.org/collections/c/t: not in Web Mercator, and no link to its tile matrix set"
+    },
+    {
+      "url": "https://example.org/collections/c/u",
+      "answers": {
+        "https://example.org/collections/c/u": {
+          "links": []
+        }
+      },
+      "error": "isard: https://example.org/collections/c/u: no URL template of its tiles"
+    }
+  ]
+}

@@ -927,7 +927,6 @@ export const METHODS = [
   'within',
   'wmtsCapabilities',
   'wmtsGrid',
-  'wmtsGridOf',
   'workerIndex',
   'working',
   'wrapColumn',

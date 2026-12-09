@@ -9,12 +9,15 @@ authors.workspace = true
 repository.workspace = true
 description = "The services module (isard_services_bg.wasm): the requests of geocoding, routes, altitudes and catalogs written and their answers read for the page, the computations isard-services'"
 
-# One WebAssembly file, built by scripts/build/build.ts, loaded from its file when a service is first asked
+# One WebAssembly file, built by scripts/build/build.ts, loaded from its file when a service is first asked; a Rust
+# library too for its test of the tile matrix sets (tests/)
 [lib]
-crate-type = ["cdylib"]
+crate-type = ["cdylib", "rlib"]
 path = "src/services.rs"
 
 [dependencies]
+# The tile matrix sets of WMTS layers and OGC API tilesets (`xyz::tile_matrix_set`), composed with the catalogs read
+isard-layers = { path = "../../crates/domain/layers" }
 isard-services = { path = "../../crates/domain/services" }
 # The nested answers (an isochrone, a catalog) written for JavaScript
 serde = "1"

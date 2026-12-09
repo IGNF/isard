@@ -5,7 +5,8 @@
 //! - `maplibre_style`: a MapLibre style, its expressions and filters, translated into the style of each feature the
 //!   engine draws (`isard-data::style`)
 //! - `city`: today which buildings are landmarks
-//! - `xyz`: tiles by level, column and row: a tile's bytes (downloaded, or read from a `PMTiles` or `MBTiles` archive)
+//! - `xyz`: tiles by level, column and row: a tile's bytes (downloaded, or read from a `PMTiles` or `MBTiles` archive),
+//!   the tile matrix sets rasters are served in (WMTS, OGC's JSON)
 //! - `coordinate_grids`: the coordinate grids over the map, MGRS and a projected CRS's, their lines and labels for a
 //!   view
 //!

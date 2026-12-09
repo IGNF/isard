@@ -4,7 +4,7 @@
  * Each service makes the module ready (`servicesModule`, at once when it is), has it write its requests (`ask`),
  * downloads them with the page's `fetch` and request rules (`answer`, `answers`), has it read each answer, and gives
  * the result: rebuilt by wasm-facade's flat decoders (`flat`), read from JSON (a record that nests), or numbers (the
- * answers' joined). The records, the unions, the options and the decoders are wasm-facade's.
+ * answers' joined). A service of several requests in a row (`follows`) asks and reads step by step until its result. The records, the unions, the options and the decoders are wasm-facade's.
  */
 
 import { flatDecoderCode, type Output, records, type Target, unions } from 'wasm-facade';
@@ -85,6 +85,21 @@ const functionCode = (api: Api, f: ModuleFunction): string[] => {
   ].join(', ');
   const body = (() => {
     if (!f.ask) return [`  return ${decoded(f, passed, "''")};`];
+    if (f.follows) {
+      return [
+        `  let step = JSON.parse(services.${f.ask}(${passed})) as Step<${f.returns}>;`,
+        '',
+        "  while (!('done' in step)) {",
+        '    const body = await answer(step.ask, options.signal);',
+        '',
+        // biome-ignore lint/suspicious/noTemplateCurlyInString: the generated code's template
+        '    if (body === undefined) throw new Error(`isard: ${step.ask}: nothing there (HTTP 404 or 410)`);',
+        `    step = JSON.parse(services.${f.read}(body, step.ask, step.carry)) as Step<${f.returns}>;`,
+        '  }',
+        '',
+        '  return step.done;',
+      ];
+    }
     if (f.returns === 'Float64Array') {
       return [
         `  const urls = services.${f.ask}(${passed});`,
@@ -146,6 +161,13 @@ const servicesFile = (api: Api): string => {
     ...unionsCode(services, listed),
     ...recordsCode(services),
     ...flats.flatMap((flat) => flatDecoderCode(services, flat)),
+    ...(moduleFunctions.some((f) => f.follows)
+      ? [
+          '/** A step of a service of several requests: the next request and the state its read takes again, or the result */',
+          'type Step<T> = { ask: string; carry: string } | { done: T };',
+          '',
+        ]
+      : []),
     ...moduleFunctions.flatMap((f) => functionCode(services, f)),
   ]);
 };

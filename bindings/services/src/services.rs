@@ -8,7 +8,11 @@
 //! The SDK's functions are generated from the declarations here (`bun run api`, `scripts/build/api/targets/services.ts`):
 //! a `read…` function declared `api(function, module = "services", name = …, ask = …, returns = …)` (`flat` where it returns numbers rebuilt into records, wasm-facade's) is the SDK's function
 //! `name`, taking the parameters of its `ask` function (those marked `option` in its options, at their `default`).
+//! A service of several requests in a row (`follows`: a list of tilesets, the one taken, its tile matrix set) asks with a
+//! `Step` and reads each answer into the next `Step`, the state between two requests carried as text.
 
+use isard_layers::xyz::tile_matrix_set::{TileMatrix, TileMatrixSet};
+use isard_services::catalog::ogc_api::{OgcDataType, OgcTileset, TilesetAnswer};
 use isard_services::catalog::{ogc_api, wmts};
 use isard_services::geocoding::GeocodedPlace;
 use isard_services::geoplateforme as gp;
@@ -369,4 +373,407 @@ pub fn read_ogc_collections(answer: &[u8], asked: &str) -> Result<String, JsErro
     ogc_api::parse(answer, asked)
         .map(|collections| json(&collections))
         .map_err(|e| JsError::new(&format!("isard: {e}")))
+}
+
+/// A step of a service of several requests: the next request and the state its read takes again, or the result
+#[derive(serde::Serialize)]
+#[serde(untagged)]
+pub enum Step<T> {
+    /// The next request, and the state its read takes again
+    Ask {
+        /// Its URL
+        ask: String,
+        /// The state, as text
+        carry: String,
+    },
+    /// The result
+    Done {
+        /// What the service gives
+        done: T,
+    },
+}
+
+/// A step written as JSON
+fn step<T: serde::Serialize>(step: &Step<T>) -> String {
+    json(step)
+}
+
+/// The tile matrix set of `layer` in a WMTS's capabilities: its set `matrix_set` (default the layer's first), its
+/// matrices restricted to the layer's limits, its extent
+///
+/// # Errors
+///
+/// The layer or the set is missing
+pub fn wmts_grid(
+    capabilities: &wmts::WmtsCapabilities,
+    layer: &str,
+    matrix_set: Option<&str>,
+) -> Result<TileMatrixSet, String> {
+    let entry = capabilities
+        .layers
+        .iter()
+        .find(|l| l.identifier == layer)
+        .ok_or_else(|| format!("isard: no WMTS layer {layer}"))?;
+    let link = match matrix_set {
+        Some(name) => entry.links.iter().find(|l| l.matrix_set == name),
+        None => entry.links.first(),
+    };
+    let set = link.and_then(|link| {
+        capabilities
+            .matrix_sets
+            .iter()
+            .find(|s| s.identifier == link.matrix_set)
+    });
+    let (Some(link), Some(set)) = (link, set) else {
+        return Err(format!(
+            "isard: no tile matrix set {} for the WMTS layer {layer}",
+            matrix_set.unwrap_or("")
+        ));
+    };
+    let matrices = set
+        .matrices
+        .iter()
+        .map(|m| TileMatrix {
+            tile_width: m.tile_width.unwrap_or(256.0),
+            tile_height: m.tile_height.unwrap_or(256.0),
+            matrix_width: m.matrix_width,
+            matrix_height: m.matrix_height,
+            ..TileMatrix::from_wmts(&m.identifier, &set.crs, m.scale_denominator, m.top_left)
+        })
+        .collect();
+    let limits: Vec<_> = link
+        .limits
+        .iter()
+        .map(|l| (l.matrix.clone(), [l.min_col, l.min_row, l.max_col, l.max_row]))
+        .collect();
+    let grid = TileMatrixSet {
+        crs: set.crs.clone(),
+        matrices,
+        bounds: entry.bounds,
+        name: Some(set.identifier.clone()),
+    };
+
+    Ok(grid.limited_to(&limits))
+}
+
+/// What a WMTS grid's read carries from its request: the layer and its set
+#[derive(serde::Serialize, serde::Deserialize)]
+struct WmtsGridAsked {
+    layer: String,
+    matrix_set: Option<String>,
+}
+
+/// The request of a WMTS layer's tile matrix set: its capabilities
+#[cfg_attr(isard_api, api(asks, module = "services"))]
+#[wasm_bindgen(js_name = wmtsGridUrls)]
+#[must_use]
+pub fn wmts_grid_urls(
+    capabilities: &str,
+    layer: &str,
+    #[cfg_attr(isard_api, api(option))] matrix_set: Option<String>,
+) -> String {
+    let carry = json(&WmtsGridAsked {
+        layer: layer.to_owned(),
+        matrix_set,
+    });
+
+    step::<()>(&Step::Ask {
+        ask: capabilities.to_owned(),
+        carry,
+    })
+}
+
+/// The tile matrix set of a WMTS layer, from the service's capabilities at `capabilities`, for `addRaster`:
+/// `await wmtsGrid('https://…/wmts?SERVICE=WMTS&REQUEST=GetCapabilities', 'LAYER', { matrixSet: 'SET' })`; its
+/// matrices those the layer has, with its limits and extent. The raster's URL writes the matrix set, {z} for the
+/// matrix, {x} and {y} for the column and the row. `matrixSet`: default the layer's first
+///
+/// # Errors
+///
+/// The document is not XML, or the layer or the set is missing
+#[cfg_attr(
+    isard_api,
+    api(
+        function,
+        module = "services",
+        name = "wmtsGrid",
+        ask = "wmtsGridUrls",
+        follows,
+        returns = "TileMatrixSet"
+    )
+)]
+#[wasm_bindgen(js_name = readWmtsGrid)]
+pub fn read_wmts_grid(answer: &[u8], asked: &str, carry: &str) -> Result<String, JsError> {
+    let WmtsGridAsked { layer, matrix_set } =
+        serde_json::from_str(carry).map_err(|_| unreadable("a WMTS grid's request", "not its state"))?;
+    let capabilities = wmts::read(answer).map_err(|why| unreadable(asked, &why))?;
+    let grid = wmts_grid(&capabilities, &layer, matrix_set.as_deref()).map_err(|e| JsError::new(&e))?;
+
+    Ok(step(&Step::Done { done: grid }))
+}
+
+/// The tile matrix set of `layer` in the WMTS capabilities document `xml`, read as `wmtsGrid` reads them
+///
+/// # Errors
+///
+/// The document is not XML, or the layer or the set is missing
+#[cfg_attr(
+    isard_api,
+    api(function, module = "services", name = "parseWmtsGrid", returns = "TileMatrixSet")
+)]
+#[wasm_bindgen(js_name = parseWmtsGrid)]
+#[expect(clippy::needless_pass_by_value, reason = "wasm-bindgen takes an optional text owned")]
+pub fn parse_wmts_grid(
+    xml: &str,
+    layer: &str,
+    #[cfg_attr(isard_api, api(option))] matrix_set: Option<String>,
+) -> Result<String, JsError> {
+    let capabilities = wmts::read(xml.as_bytes()).map_err(|why| unreadable("WMTS capabilities", &why))?;
+
+    wmts_grid(&capabilities, layer, matrix_set.as_deref())
+        .map(|grid| json(&grid))
+        .map_err(|e| JsError::new(&e))
+}
+
+/// The tile matrix set of an OGC 2D Tile Matrix Set in JSON (17-083r4), for `addRaster({ url, grid })`
+///
+/// # Errors
+///
+/// Not a tile matrix set, no CRS named, a matrix whose origin is not its top-left corner or whose rows coalesce tiles
+#[cfg_attr(
+    isard_api,
+    api(
+        function,
+        module = "services",
+        name = "parseTileMatrixSet",
+        returns = "TileMatrixSet"
+    )
+)]
+#[wasm_bindgen(js_name = parseTileMatrixSet)]
+pub fn parse_tile_matrix_set(json: &str) -> Result<String, JsError> {
+    TileMatrixSet::from_ogc_json(json.as_bytes())
+        .map(|set| self::json(&set))
+        .map_err(|e| JsError::new(&e))
+}
+
+/// A tileset of OGC API - Tiles as `ogcTiles` gives it
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(isard_api, api(record, module = "services"))]
+pub struct OgcTiles {
+    /// Its tiles' URL template, in `{z}`, `{x}`, `{y}`
+    pub url: String,
+    /// Its first level (its limits', else 0)
+    pub min_zoom: u32,
+    /// Its last level (its limits', else 22)
+    pub max_zoom: u32,
+    /// Whether its tiles are images (`'map'`) or vector tiles (`'vector'`)
+    pub data_type: OgcDataType,
+    /// Its credits, when it says
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub attribution: Option<String>,
+    /// In another grid than Web Mercator, that grid (its matrices restricted to the tileset's limits)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub grid: Option<TileMatrixSet>,
+}
+
+/// A raster layer's options from a map tileset of OGC API - Tiles, as `ogcMapTiles` gives them
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(isard_api, api(record, module = "services"))]
+pub struct OgcMapTiles {
+    /// Its tiles' URL template, in `{z}`, `{x}`, `{y}`
+    pub url: String,
+    /// Its first level, in Web Mercator (in another grid, the map's zooms those its matrices span)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub min_zoom: Option<u32>,
+    /// Its last level, in Web Mercator
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_zoom: Option<u32>,
+    /// Its credits, when it says
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub attribution: Option<String>,
+    /// In another grid than Web Mercator, that grid, reprojected by the map
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub grid: Option<TileMatrixSet>,
+}
+
+/// What an OGC tileset's reads carry from one request to the next: the URL given, the set asked for, the credits given
+/// for a raster layer, and once its metadata is read where it is not in Web Mercator, the tileset whose tile matrix set
+/// is asked
+#[derive(serde::Serialize, serde::Deserialize)]
+struct OgcTilesAsked {
+    url: String,
+    tile_matrix_set: Option<String>,
+    attribution: Option<String>,
+    tileset: Option<OgcTileset>,
+}
+
+/// The tileset of an OGC tileset's answers, with its grid: the next step where another request is needed
+///
+/// # Errors
+///
+/// As `ogcTiles`
+pub fn ogc_tiles_step(answer: &[u8], asked: &str, carry: &str) -> Result<Result<OgcTiles, Step<()>>, String> {
+    let state: OgcTilesAsked =
+        serde_json::from_str(carry).map_err(|_| "isard: an OGC tileset's request: not its state".to_owned())?;
+    // The next request, carrying the URL given and, past a list, no choice of set
+    let next = |ask: String, tileset: Option<OgcTileset>| {
+        let carry = json(&OgcTilesAsked {
+            url: state.url.clone(),
+            tile_matrix_set: None,
+            attribution: state.attribution.clone(),
+            tileset,
+        });
+
+        Ok(Err(Step::Ask { ask, carry }))
+    };
+
+    // Its tile matrix set, once its metadata is read
+    if let Some(tileset) = state.tileset.clone() {
+        let grid = TileMatrixSet::from_ogc_json(answer)?;
+
+        return Ok(Ok(tiles_of(tileset, Some(grid))));
+    }
+
+    match ogc_api::read_tileset(answer, asked, state.tile_matrix_set.as_deref()).map_err(|e| format!("isard: {e}"))? {
+        // The one listed, read without the choice
+        TilesetAnswer::Listed(url) => next(url, None),
+        TilesetAnswer::Tileset(tileset) => match tileset.tiling_scheme.clone() {
+            Some(scheme) => next(scheme, Some(tileset)),
+            None => Ok(Ok(tiles_of(tileset, None))),
+        },
+    }
+}
+
+/// A tileset as `ogcTiles` gives it, with its grid restricted to its limits
+fn tiles_of(tileset: OgcTileset, grid: Option<TileMatrixSet>) -> OgcTiles {
+    OgcTiles {
+        grid: grid.map(|g| g.limited_to(&tileset.limits)),
+        url: tileset.url,
+        min_zoom: tileset.min_zoom,
+        max_zoom: tileset.max_zoom,
+        data_type: tileset.data_type,
+        attribution: tileset.attribution,
+    }
+}
+
+/// The request of an OGC API - Tiles tileset: the URL given
+#[cfg_attr(isard_api, api(asks, module = "services"))]
+#[wasm_bindgen(js_name = ogcTilesUrls)]
+#[must_use]
+pub fn ogc_tiles_urls(url: &str, #[cfg_attr(isard_api, api(option))] tile_matrix_set: Option<String>) -> String {
+    first_tiles_step(url, tile_matrix_set, None)
+}
+
+/// The first request of an OGC tileset, the state its read takes
+fn first_tiles_step(url: &str, tile_matrix_set: Option<String>, attribution: Option<String>) -> String {
+    let carry = json(&OgcTilesAsked {
+        url: url.to_owned(),
+        tile_matrix_set,
+        attribution,
+        tileset: None,
+    });
+
+    step::<()>(&Step::Ask {
+        ask: url.to_owned(),
+        carry,
+    })
+}
+
+/// The request of an OGC API - Tiles map tileset: the URL given, the credits to give the raster layer kept
+#[cfg_attr(isard_api, api(asks, module = "services"))]
+#[wasm_bindgen(js_name = ogcMapTilesUrls)]
+#[must_use]
+pub fn ogc_map_tiles_urls(
+    url: &str,
+    #[cfg_attr(isard_api, api(option))] tile_matrix_set: Option<String>,
+    #[cfg_attr(isard_api, api(option))] attribution: Option<String>,
+) -> String {
+    first_tiles_step(url, tile_matrix_set, attribution)
+}
+
+/// A tileset of OGC API - Tiles read from its metadata (`…/tiles/WebMercatorQuad`, or the list of a collection's
+/// tilesets `…/tiles`, the one in `tileMatrixSet` taken, else its Web Mercator one, else the first): its tiles' URL
+/// template, its levels, its kind, its credits. In another grid than Web Mercator, its tile matrix set read from its
+/// `tiling-scheme` link: the grid its tiles are reprojected from. `tileMatrixSet`: its id (`'WorldCRS84Quad'`) or URI
+///
+/// # Errors
+///
+/// Not a tileset, no tileset in the set asked for, no URL template of its tiles, or not in Web Mercator without a
+/// readable tile matrix set
+#[cfg_attr(
+    isard_api,
+    api(
+        function,
+        module = "services",
+        name = "ogcTiles",
+        ask = "ogcTilesUrls",
+        follows,
+        returns = "OgcTiles"
+    )
+)]
+#[wasm_bindgen(js_name = readOgcTiles)]
+pub fn read_ogc_tiles(answer: &[u8], asked: &str, carry: &str) -> Result<String, JsError> {
+    Ok(
+        match ogc_tiles_step(answer, asked, carry).map_err(|e| JsError::new(&e))? {
+            Ok(done) => step(&Step::Done { done }),
+            Err(next) => step(&next),
+        },
+    )
+}
+
+/// A raster layer's options from an OGC API - Tiles map tileset (`ogcTiles`), its URL, levels and credits:
+/// `map.addRaster(await ogcMapTiles(url, { attribution: '© …' }))`, the layer's other options added to them
+/// (`{ ...(await ogcMapTiles(url)), opacity: 0.5 }`); in another grid than Web Mercator, with that grid (`grid`),
+/// reprojected by the map. `attribution`: the credits shown, default the tileset's
+///
+/// # Errors
+///
+/// As `ogcTiles`, or the tileset is vector tiles (a style's source, `ogcSource`)
+#[cfg_attr(
+    isard_api,
+    api(
+        function,
+        module = "services",
+        name = "ogcMapTiles",
+        ask = "ogcMapTilesUrls",
+        follows,
+        returns = "OgcMapTiles"
+    )
+)]
+#[wasm_bindgen(js_name = readOgcMapTiles)]
+pub fn read_ogc_map_tiles(answer: &[u8], asked: &str, carry: &str) -> Result<String, JsError> {
+    let tiles = match ogc_tiles_step(answer, asked, carry).map_err(|e| JsError::new(&e))? {
+        Ok(tiles) => tiles,
+        Err(next) => return Ok(step(&next)),
+    };
+
+    map_tiles(tiles, carry)
+        .map(|done| step(&Step::Done { done }))
+        .map_err(|e| JsError::new(&e))
+}
+
+/// A map tileset as a raster layer's options, the credits given first
+///
+/// # Errors
+///
+/// The tileset is vector tiles
+pub fn map_tiles(tiles: OgcTiles, carry: &str) -> Result<OgcMapTiles, String> {
+    let state: Option<OgcTilesAsked> = serde_json::from_str(carry).ok();
+    let (url, attribution) = state.map(|s| (s.url, s.attribution)).unwrap_or_default();
+
+    if tiles.data_type == OgcDataType::Vector {
+        return Err(format!("isard: {url}: vector tiles, a style's source (ogcSource)"));
+    }
+    // In another grid, the map's zooms those its matrices span
+    let web_mercator = tiles.grid.is_none();
+
+    Ok(OgcMapTiles {
+        url: tiles.url,
+        min_zoom: web_mercator.then_some(tiles.min_zoom),
+        max_zoom: web_mercator.then_some(tiles.max_zoom),
+        attribution: attribution.or(tiles.attribution),
+        grid: tiles.grid,
+    })
 }
