@@ -8,7 +8,6 @@
 use crate::engine::Engine;
 use crate::engine::analysis::viewshed::{texture_entry, uniform_entry};
 use crate::host::DecodedImage;
-use crate::render::copy::CopyImage;
 use crate::render::shaders;
 use glam::DVec3;
 use isard_core::imagery::panorama::{CAMERAS, REACH_FROM_ABOVE, Settings};
@@ -323,24 +322,7 @@ impl Engine {
             (texture, view)
         });
 
-        image.copy_into(
-            &self.gpu.queue,
-            wgpu::TexelCopyTextureInfo {
-                texture,
-                mip_level: 0,
-                origin: wgpu::Origin3d {
-                    x: 0,
-                    y: 0,
-                    z: index as u32,
-                },
-                aspect: wgpu::TextureAspect::All,
-            },
-            wgpu::Extent3d {
-                width: width.min(texture.width()),
-                height: height.min(texture.height()),
-                depth_or_array_layers: 1,
-            },
-        );
+        isard_rhi::wgpu::memory::copy_image(&self.gpu.queue, image.source(), (width, height), texture, index as u32);
         panorama.loaded[index] = true;
         self.copied_images.push(image);
         (self.redraw)();

@@ -8,14 +8,14 @@
 //! (`isard_scene::shadows`), with the labels of OpenFreeMap's tiles (`labels`, placed at once each frame); the night
 //! (`--night`, N toggles it), the streets lit.
 
+use super::Arrived;
 use super::controls::{Controls, Gestures};
 use super::labels::Labels;
 use super::map::{Basemap, View};
 use super::network::{self, Shared, Wake};
 use super::target::{MapTarget, Picked};
 use super::vectors::{BUILDINGS, SharedStyle, VectorLayer};
-use super::{Arrived, images};
-use isard_engine::host::native::{run_tasks, set_decoder, set_network};
+use isard_engine::host::native::{Images, run_tasks, set_images, set_network};
 use isard_engine::layer::SceneLayer;
 use isard_engine::map::{FrameHooks, Layers, Map, Slot, Step};
 use isard_engine::probe::{Probe, SIDE, Solid};
@@ -30,7 +30,6 @@ use isard_map::camera::View as CameraView;
 use isard_map::navigation::controls::{Finger, Key, Scroll};
 use isard_map::navigation::{Movement, Navigation, Surfaces};
 use isard_metal::draw::Renderer;
-use isard_metal::raster::HostImages;
 use isard_rhi::memory::{Gpu, Image, TargetFormat};
 use isard_scene::backdrop::Backdrop;
 use isard_scene::depth_copy::{DepthCopy, Due};
@@ -697,7 +696,10 @@ impl Drawing {
         );
 
         set_network(Some(Rc::new(network::Requests::new(&http, wake))));
-        set_decoder(Some(Rc::new(images::Images::new(super::available_threads() / 2, wake))));
+        // Without threads of its own, the host makes its own at the first image
+        if let Ok(images) = Images::new(super::available_threads() / 2, wake) {
+            set_images(images);
+        }
 
         // The application's Earth, globe, sky and colors, as on wgpu (`map::Map::open`)
         let (radius, flattening) = super::map::EARTH;
@@ -826,7 +828,7 @@ impl Drawing {
             now,
             moving,
         };
-        let (steps, loading) = map.prepare_slots(&HostImages(gpu), &ctx, (&[], Vec::new()), &mut hooks);
+        let (steps, loading) = map.prepare_slots(gpu, &ctx, (&[], Vec::new()), &mut hooks);
         let loading = loading || hooks.placing;
 
         // Within the map's budgets: the tiles least recently drawn past them given back

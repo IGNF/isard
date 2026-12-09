@@ -1,7 +1,8 @@
 //! What the engine asks of its host, its ports: the time and its tasks (`Host::now`, `sleep`, `spawn`), the console,
-//! the requests and their abort (`Abort`), the raster tiles a request brings decoded (`fetch_image`, `fetch_heights`:
-//! the tile source and the image decoder), the tiles an application draws itself (`TileLoader`, `CapLoader`), the
-//! images copied into textures (`Image`). The surface is the device's (`gpu::Gpu`: a canvas, a window or a texture).
+//! the requests and their abort (`Abort`), the raster tiles a request brings (`fetch_encoded_image`, decoded by
+//! `isard_system`'s `ImageDecode` port through `decode_image`; `fetch_heights`), the tiles an application draws itself
+//! (`TileLoader`, `CapLoader`), the images copied into textures (`Image`). The surface is the device's (`gpu::Gpu`: a
+//! canvas, a window or a texture).
 //!
 //! Each port is a trait implemented by each host, the host chosen when the crate is built: the browser in WebAssembly
 //! (`web`), the native one elsewhere (`native`). Calls go straight to it (`Platform`), nothing dynamic on a frame's
@@ -69,6 +70,8 @@ pub struct TileRequest<'a> {
 pub trait Host {
     /// A decoded image, straight alpha
     type Image: DecodedImage;
+    /// An encoded image (a raster tile's answer), where the host holds it: the browser's `Blob`, bytes natively
+    type Encoded;
     /// The abort of a request
     type Abort: Aborts;
     /// Draws an application's raster tiles (`addRaster`'s `loader`)
@@ -94,15 +97,22 @@ pub trait Host {
     /// An error for whoever develops with the engine
     fn error(message: &str);
 
-    /// A raster tile's image, decoded off the frame's thread where the host can, at `size` × `size` (another size
-    /// resized). An answer of one of the source's `blank` tiles (byte length, FNV-1a 64: `is_blank`) is no tile.
-    /// `edges`: its four edges' pixels read too, through these decoders (`raster::blank::edges`); None where they
-    /// cannot (a browser without decoding workers)
-    fn fetch_image(
+    /// A raster tile's encoded image, its server's answer. An answer of one of the source's `blank` tiles (byte
+    /// length, FNV-1a 64: `is_blank`) is no tile
+    fn fetch_encoded_image(
         request: &TileRequest,
-        size: u32,
         blank: &[(u32, u64)],
+    ) -> impl Future<Output = Result<Self::Encoded, Fetch>>;
+
+    /// An encoded image decoded off the frame's thread at `size` × `size` (another size resized), through the
+    /// `ImageDecode` port of `isard_system`; `edges`: its four edges' pixels read too, through these decoders
+    /// (`isard_system::edges`), None where they cannot (a browser without decoding workers). A decoding error is
+    /// worth a retry
+    fn decode_image(
+        encoded: Self::Encoded,
+        size: u32,
         edges: Option<&Self::Decoders>,
+        abort: &Self::Abort,
     ) -> impl Future<Output = Result<(Self::Image, Option<Vec<u8>>), Fetch>>;
 
     /// A raster tile's altitudes: 256 × 256 little-endian f32, rows from the north, and the validity mask an `ArcGIS`
@@ -118,6 +128,9 @@ pub trait DecodedImage {
 
     /// Frees it once its copies are submitted: the browser's images live outside the wasm heap
     fn close(&self);
+
+    /// It as the GPU's memory copies it (`isard_rhi::memory::Gpu::copy_image`)
+    fn source(&self) -> isard_rhi::memory::ImageSource<'_>;
 }
 
 /// The abort of a host's request

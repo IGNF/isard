@@ -19,7 +19,7 @@ bytemuck = "1"
 isard-core = { path = "../../core" }
 # The WGSL of every module (`shaders::Shader`)
 isard-graphic-engine = { path = "../../../../crates/technique/graphic-engine" }
-# The engine without a GPU it draws for: a raster pool's uploads (`raster::Uploads`), the scene's layers a host holds
+# The engine without a GPU it draws for: its raster sources, the scene's layers a host holds
 isard-engine = { path = "../../engine" }
 # The backend on Metal: the device, the memory port, the WGSL translated, the pipelines' states
 isard-rhi = { path = "../../../../crates/systems/rhi", features = ["metal"] }
