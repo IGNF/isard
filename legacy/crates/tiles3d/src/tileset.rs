@@ -218,8 +218,19 @@ impl Tree {
     /// returns the first one's index. `limited`: refused past `max_nodes`, leaving nothing in the tree
     fn graft(&mut self, tiles: Vec<Tile>, limited: bool) -> Result<usize, String> {
         let first = self.nodes.len();
-        let mut nodes = Vec::with_capacity(tiles.len());
-        let mut children = Vec::with_capacity(tiles.len());
+        // Each tile's node: the tiles before it and their companions (a node for each content past the first)
+        let node_of: Vec<usize> = tiles
+            .iter()
+            .scan(first, |next, tile| {
+                let node = *next;
+
+                *next += tile.contents.len().max(1);
+
+                Some(node)
+            })
+            .collect();
+
+        self.nodes.reserve(tiles.len());
 
         for tile in tiles {
             if limited && self.nodes.len() >= self.max_nodes {
@@ -240,11 +251,16 @@ impl Tree {
                 transform,
                 y_up,
                 depth,
-                children: below,
+                mut children,
                 implicit,
             } = tile;
             let index = self.nodes.len();
-            let node = |content: Content| Node {
+
+            for child in &mut children {
+                *child = node_of[*child];
+            }
+
+            let node = |content: Content, children: Vec<usize>| Node {
                 center,
                 radius,
                 bounds,
@@ -252,7 +268,7 @@ impl Tree {
                 error,
                 replace,
                 content,
-                children: Vec::new(),
+                children,
                 companions: Vec::new(),
                 transform,
                 y_up,
@@ -260,22 +276,17 @@ impl Tree {
             };
             let mut contents = contents.into_iter().map(Content::from);
 
-            self.nodes.push(node(contents.next().unwrap_or(Content::None)));
+            self.nodes
+                .push(node(contents.next().unwrap_or(Content::None), children));
             for content in contents {
                 let companion = self.nodes.len();
 
-                self.nodes.push(node(content));
+                self.nodes.push(node(content, Vec::new()));
                 self.nodes[index].companions.push(companion);
             }
             if let Some(placeholder) = implicit {
                 self.pending.insert(index, placeholder);
             }
-            nodes.push(index);
-            children.push(below);
-        }
-
-        for (&node, below) in nodes.iter().zip(children) {
-            self.nodes[node].children = below.into_iter().map(|tile| nodes[tile]).collect();
         }
 
         Ok(first)
