@@ -9,11 +9,13 @@ cargo test -p isard-layers      # the unit tests, the MVT reader against @mapbox
                                 # against MapLibre's (tests/maplibre_style.rs), a tile's styles (tests/vector_tile_styles.rs),
                                 # a tile's geometry (tests/vector_tile_geometry.rs), the model instances (tests/models.rs); the
                                 # model files' tasks inline (city::models::file)
-cargo test -p isard-layers --features tiles3d   # without the features `instanced` and `draco`, as the web engine builds it
+cargo test -p isard-layers --features tiles3d   # without the features `instanced` and `draco`, as the web engine builds it;
+                                                # + tests/tiles3d_tileset.rs: real tilesets read against their
+                                                # characterization (tests/fixtures/tileset-read.json)
 cargo test -p isard-layers --all-features       # + tests/tiles3d_contents.rs: the 3D Tiles contents against their
                                                 # characterization (tests/fixtures/tiles3d-contents.json)
 cargo bench -p isard-layers     # what reading and styling a city's, a mountain's and the world's tile costs
-cargo bench -p isard-layers --features instanced,sog --bench tiles3d   # what reading a 3D tile's content costs
+cargo bench -p isard-layers --features instanced,sog --bench tiles3d   # what reading a 3D tile's content and a tileset cost
 ```
 
 | Module | |
@@ -38,13 +40,16 @@ cargo bench -p isard-layers --features instanced,sog --bench tiles3d   # what re
 | `maplibre_style::load` | a style loaded as a vector basemap reads it: fetched through the `Fetch` port (`isard-system`) or given as text, its first vector source resolved, its raster sources, only the layers of those sources kept |
 | `maplibre_style::rule` | a style layer read as the rule a vector layer draws it by (`LayerRule`): what it draws, its zoom range and the values that follow the zoom as curves |
 | `maplibre_style` | a MapLibre style's layers, their expressions, legacy functions and filters compiled once and evaluated as MapLibre evaluates them, translated into the style of each feature's primitive (`isard-data::style`) |
-| `data/` | `vector-styles.json` (the known styles, their credits, the basemaps by name), and the fixtures of `tests/maplibre_style_rules.rs` and `maplibre_style_load.rs` (`vector-layer-rules.json`, `vector-style-sources.json`) |
+| `data/` | `vector-styles.json` (the known styles, their credits, the basemaps by name), and the fixtures of `tests/maplibre_style_rules.rs` and `maplibre_style_load.rs` (`vector-layer-rules.json`, `vector-style-sources.json`); `tiles3d/` the 3D Tiles contents of `tests/tiles3d_contents.rs`, and in `tiles3d/tilesets/` the real tilesets of `tests/tiles3d_tileset.rs`, a folder each mirroring its server (the IGN's Bâtiments 3D root and one of its external tilesets, Licence Ouverte; the Lille photomesh of the Métropole Européenne de Lille, Licence Ouverte 2.0; `CesiumGS`'s `3d-tiles-samples` sparse implicit quadtree and octree) |
 | `city` | which buildings are landmarks (a point of interest in them, and their parts), the roof OpenStreetMap's `roof:shape` says, the buildings extruded with their roofs (`city::extrusion`) |
 | `city::models` | a model layer without its mesh (`ModelLayer`): its instances, their paths, the clip of its animations, its glow and its highlight; where each instance is placed for the vertex shader (`instance_data`, packed by `isard_graphic_engine::renderer::models`) and those a view shows (`visible`, with `isard-map`'s `camera::View`) |
 | `city::models::paths` | an instance's path: its points at their times, where it stands and heads at the map's time, turning smoothly at its points |
 | `city::models::file` | a model's file loaded through the `Tasks` port (`ModelFiles`: one task per layer, cancelled with it or with the map, forgotten once arrived), its format (`ModelFormat`: glb or COLLADA, written with the URL in the task's input and read back by `read_task_input`) and its task (`download_and_decode`: the bytes through the `Fetch` port, a glb read by the graphic engine, `Mesh::from_glb`, a COLLADA document by `formats::collada` with its textures downloaded through `Fetch` next to it, turned z-up, handed over as `Mesh::to_words`); it opens no file |
 | `city::models::api` | the model layer of the public API (`map.addModels`), declared for wasm-facade and never compiled: the SDK's `city/models.api.ts` is generated from it |
-| `city::tiles3d::content` (feature `tiles3d`) | a 3D tile's content read into the meshes, points and splats the engine uploads: b3dm, pnts and glb always, i3dm and cmpt with `instanced`, SOG files with `sog`, Draco geometry with `draco`; positions in ECEF as f32 around an anchor, every size and offset checked (a malformed tile is an error, never a panic); the glTF itself is read by `isard-graphic-engine::formats::gltf`, SOG by `formats::sog` |
+| `city::tiles3d::tileset` (feature `tiles3d`) | a tileset (`tileset.json`, an external tileset) read into plain tiles, each before its children: bounding sphere and oriented box, geometric error, refinement, the URIs of its contents resolved against the tileset (a signed URL's query kept) and their kind by extension, transform, glTF up axis, depth; what a grafted tileset's root takes from its parent tile (`Inherited`); the tree and its traversal are not here |
+| `city::tiles3d::volume` | the bounding volumes of a tile (sphere, box, region) read into a bounding sphere and an oriented box in the east-north-up frame at its center (`Bounds`, none past 10 km), and halved for implicit tiling |
+| `city::tiles3d::implicit` | implicit tiling (3D Tiles 1.1 and `3DTILES_implicit_tiling`, quadtree and octree): a placeholder tile whose content is its subtree file, expanded from that file (binary or JSON, availability bits in Morton order) a few levels at a time, the deeper ones behind placeholders that expand from the subtree in memory |
+| `city::tiles3d::content` | a 3D tile's content read into the meshes, points and splats the engine uploads: b3dm, pnts and glb always, i3dm and cmpt with `instanced`, SOG files with `sog`, Draco geometry with `draco`; positions in ECEF as f32 around an anchor, every size and offset checked (a malformed tile is an error, never a panic); the glTF itself is read by `isard-graphic-engine::formats::gltf`, SOG by `formats::sog` |
 | `city::tiles3d::metadata` | the properties of a tile's features (`EXT_mesh_features`, `EXT_structural_metadata`, a b3dm's batch table), as `isard_data::features::PropertyValue` |
 | `coordinate_grids` | the MGRS grid (`mgrs`) and a projected CRS's grid (`crs`): a view's lines and labels, made with `isard-geodesy`'s projections and squares; the SDK's `addMgrsGrid` and `addCrsGrid` through the geodesy module (`bindings/geodesy`), checked against `tests/fixtures/coordinate-grids.json` |
 
@@ -55,7 +60,7 @@ the rest of `xyz` (the raster layer), the rest of `city`) come here as they are 
 
 | Feature | What it adds, and why it is a feature |
 |---|---|
-| `tiles3d` | the 3D Tiles contents (`city::tiles3d`): off, the crate holds none of them |
+| `tiles3d` | the 3D Tiles tilesets and contents (`city::tiles3d`): off, the crate holds none of them |
 | `instanced` | `.i3dm` and `.cmpt` tiles: the decoding workers' module and the native engine read them; the web engine, which decodes only the tiles it reads without workers, leaves them out (without it they fail with "i3dm and cmpt tiles need the decoding workers") |
 | `draco` | a tile's Draco geometry decoded here (`content::decode_here`): the native engine's; in a browser the Draco module (`isard_draco_bg.wasm`) is loaded apart by the workers |
 | `sog` | SOG splats as a tile's content: the SOG module's (`isard_sog_bg.wasm`, loaded apart with the first SOG file) and the native engine's; the web engine leaves out its WebP decoder |

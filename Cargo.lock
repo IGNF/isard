@@ -1193,7 +1193,6 @@ dependencies = [
  "isard-map",
  "isard-rhi",
  "js-sys",
- "serde",
  "serde_json",
  "wasm-bindgen",
 ]
