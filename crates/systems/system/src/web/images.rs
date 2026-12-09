@@ -2,7 +2,7 @@
 //! own decoder), straight alpha, its colors as they are, at the size asked for. A raster tile's edges are read by the
 //! page's decoding workers when they are given (their `decodeImage(blob, size, signal)`), never on the main thread.
 
-use crate::ports::image_decode::{DecodeError, Decoded, ImageDecode};
+use crate::ports::image_decode::{DecodeError, DecodeSize, Decoded, ImageDecode};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
@@ -42,17 +42,16 @@ impl ImageDecode for Images<'_> {
     async fn decode(
         &self,
         blob: web_sys::Blob,
-        size: Option<u32>,
-        edges: bool,
+        size: DecodeSize,
     ) -> Result<Decoded<web_sys::ImageBitmap>, DecodeError> {
         // Its edges read: decoded by the page's decoding workers, which read them there
-        if let (true, Some(size), Some(workers)) = (edges, size, self.workers)
-            && let Some(decoded) = decoded_with_edges(workers, &blob, size, self.signal.as_ref()).await?
+        if let (DecodeSize::SquareWithEdges(side), Some(workers)) = (size, self.workers)
+            && let Some(decoded) = decoded_with_edges(workers, &blob, side, self.signal.as_ref()).await?
         {
             return Ok(decoded);
         }
 
-        let options = bitmap_options(size);
+        let options = bitmap_options(size.side());
         let promise = create_image_bitmap(&blob, &options).map_err(|e| unreadable(&e))?;
         let image = JsFuture::from(promise).await.map_err(|e| unreadable(&e))?;
 
@@ -63,16 +62,18 @@ impl ImageDecode for Images<'_> {
     }
 }
 
-/// Straight alpha (the shaders blend it), colors as they are, `size` × `size` (any other size resized, never
-/// half-copied into a texture's slot) or the image's own size without
-fn bitmap_options(size: Option<u32>) -> web_sys::ImageBitmapOptions {
+/// The options of `createImageBitmap` for an image the shaders read: straight alpha (they blend it), colors as they
+/// are, `side` × `side` (any other size resized, never half-copied into a texture's slot) or the image's own size
+/// without. Also the legacy host's, resizing a page's image to a raster's pool
+#[must_use]
+pub fn bitmap_options(side: Option<u32>) -> web_sys::ImageBitmapOptions {
     let options = web_sys::ImageBitmapOptions::new();
 
     options.set_premultiply_alpha(web_sys::PremultiplyAlpha::None);
     options.set_color_space_conversion(web_sys::ColorSpaceConversion::None);
-    if let Some(size) = size {
-        options.set_resize_width(size);
-        options.set_resize_height(size);
+    if let Some(side) = side {
+        options.set_resize_width(side);
+        options.set_resize_height(side);
     }
 
     options

@@ -17,9 +17,8 @@ pub trait ImageDecode {
     /// A decoded image, where the platform holds it: the browser's `ImageBitmap`, RGBA8 pixels natively
     type Image;
 
-    /// `encoded` decoded at `size` × `size` (another size resized), or at its own size without (a model's texture).
-    /// `edges`: its four edges' pixels read too (`edges`), for an image decoded at a `size`, where the platform reads
-    /// them off the frame's thread (`Decoded::edges` None where it cannot)
+    /// `encoded` decoded at `size` (`DecodeSize`): its own, or a square (another size resized), its edges read too
+    /// where the platform reads them off the frame's thread (`Decoded::edges` None where it cannot)
     ///
     /// # Errors
     ///
@@ -27,9 +26,36 @@ pub trait ImageDecode {
     fn decode(
         &self,
         encoded: Self::Encoded,
-        size: Option<u32>,
-        edges: bool,
+        size: DecodeSize,
     ) -> impl Future<Output = Result<Decoded<Self::Image>, DecodeError>>;
+}
+
+/// The size an image is decoded at, and whether its edges are read: only a square has edges to read
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DecodeSize {
+    /// Its own size (a model's texture)
+    Own,
+    /// `side` × `side` pixels, another size resized (a raster tile)
+    Square(u32),
+    /// `side` × `side` pixels, its four edges' pixels read too (`edges`): a raster tile its server may pad with white
+    SquareWithEdges(u32),
+}
+
+impl DecodeSize {
+    /// The side of the square asked for; None at the image's own size
+    #[must_use]
+    pub const fn side(self) -> Option<u32> {
+        match self {
+            Self::Own => None,
+            Self::Square(side) | Self::SquareWithEdges(side) => Some(side),
+        }
+    }
+
+    /// Whether its edges are read
+    #[must_use]
+    pub const fn reads_edges(self) -> bool {
+        matches!(self, Self::SquareWithEdges(_))
+    }
 }
 
 /// A decoded image, and its edges when asked for

@@ -36,7 +36,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `isard_system::native::images`' threads, the 3D Tiles' and models' textures too) and copied into its slot by
   `isard-rhi`'s `Gpu::copy_image` (WebGPU's `copyExternalImageToTexture`, the pixels written natively and on Metal).
   Natively the application no longer brings an image decoder: `set_decoder` and the `Decoder` trait are replaced by
-  `set_images(Images::new(threads, wake))`, the host making its own threads without it.
+  `set_images(Images::new(threads, wake))`; without it no image is decoded (the raster tiles missing, as without a
+  decoder before).
 
 ### Added
 

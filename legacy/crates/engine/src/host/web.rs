@@ -5,9 +5,9 @@
 
 use super::{Aborts, DecodedImage, DrawsCaps, DrawsTiles, Fetch, HEIGHTS_BYTES, Host, TileRequest};
 use isard_map::camera::tiles::TileId;
-use isard_system::web::images::Images;
+use isard_system::web::images::{Images, bitmap_options};
 use isard_system::web::rules::{self, allowed_url, fetch_priority};
-use isard_system::{Decoded, ImageDecode, Priority};
+use isard_system::{DecodeSize, Decoded, ImageDecode, Priority};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
@@ -94,10 +94,12 @@ impl Host for Browser {
         // The decoding workers only when the edges are read: their signal asked for then only
         let workers = edges.and_then(Option::as_ref);
         let images = Images::new(workers, workers.map(|_| abort.signal()));
-        let Decoded { image, edges } = images
-            .decode(blob, Some(size), workers.is_some())
-            .await
-            .map_err(|_| Fetch::Transient)?;
+        let size = if workers.is_some() {
+            DecodeSize::SquareWithEdges(size)
+        } else {
+            DecodeSize::Square(size)
+        };
+        let Decoded { image, edges } = images.decode(blob, size).await.map_err(|_| Fetch::Transient)?;
 
         Ok((image, edges))
     }
@@ -241,22 +243,10 @@ async fn sized(bitmap: web_sys::ImageBitmap, size: u32) -> Result<web_sys::Image
 /// An image at the pool's size, decoded again off the main thread
 async fn resize(bitmap: &web_sys::ImageBitmap, size: u32) -> Result<web_sys::ImageBitmap, JsValue> {
     let window = web_sys::window().ok_or("no window")?;
-    let options = bitmap_options(size);
+    let options = bitmap_options(Some(size));
     let promise = window.create_image_bitmap_with_image_bitmap_and_image_bitmap_options(bitmap, &options)?;
 
     JsFuture::from(promise).await?.dyn_into()
-}
-
-/// Straight alpha (the shader blends it), colors as they are, `size` × `size`
-fn bitmap_options(size: u32) -> web_sys::ImageBitmapOptions {
-    let options = web_sys::ImageBitmapOptions::new();
-
-    options.set_premultiply_alpha(web_sys::PremultiplyAlpha::None);
-    options.set_color_space_conversion(web_sys::ColorSpaceConversion::None);
-    options.set_resize_width(size);
-    options.set_resize_height(size);
-
-    options
 }
 
 /// The response of a tile's request, its status sorted (`super::status`); `responded` set once its server answered

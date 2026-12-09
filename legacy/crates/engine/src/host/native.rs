@@ -8,8 +8,7 @@
 use super::{Aborts, DecodedImage, DrawsCaps, DrawsTiles, Fetch, HEIGHTS_BYTES, Host, TileRequest};
 pub use isard_map::camera::tiles::TileId;
 pub use isard_system::native::images::{Image, Images};
-use isard_system::native::threads::Wake;
-use isard_system::{Answer, Decoded, ImageDecode};
+use isard_system::{Answer, DecodeSize, Decoded, ImageDecode};
 use std::cell::{Cell, RefCell};
 use std::io::Write;
 use std::pin::Pin;
@@ -133,7 +132,7 @@ pub trait Network {
 thread_local! {
     /// The application's network (`set_network`)
     static NETWORK: RefCell<Option<Rc<dyn Network>>> = const { RefCell::new(None) };
-    /// The images' decoding threads (`set_images`, else made at the first image)
+    /// The images' decoding threads (`set_images`)
     static IMAGES: RefCell<Option<Images>> = const { RefCell::new(None) };
     /// The engine's tasks on this thread (`spawn`), run by `run_tasks`
     static TASKS: RefCell<Vec<LocalFuture<()>>> = const { RefCell::new(Vec::new()) };
@@ -145,24 +144,14 @@ pub fn set_network(network: Option<Rc<dyn Network>>) {
 }
 
 /// The threads decoding the images, made with the application's wake (`Images::new`): each image decoded wakes its
-/// event loop. Without, the host makes its own at the first image, which wake nothing (the loop looks again later)
+/// event loop. Without, no image is decoded: the raster tiles are missing, the models' textures left out
 pub fn set_images(images: Images) {
     IMAGES.with(|i| *i.borrow_mut() = Some(images));
 }
 
-/// The images' decoding threads (`set_images`); None if none could be made
+/// The images' decoding threads (`set_images`)
 fn images() -> Option<Images> {
-    IMAGES.with(|i| {
-        let mut images = i.borrow_mut();
-
-        if images.is_none() {
-            let threads = std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).max(1));
-
-            *images = Images::new(threads, &(std::sync::Arc::new(|| {}) as Wake)).ok();
-        }
-
-        images.clone()
-    })
+    IMAGES.with(|i| i.borrow().clone())
 }
 
 /// Runs the engine's tasks as far as they go now (tiles arrived, timers due), each task polled once: tasks they
@@ -319,7 +308,7 @@ pub fn off_thread<T: Send + 'static>(job: impl FnOnce() -> T + Send + 'static) -
 /// An image of a file (a model's texture: PNG, JPEG…) decoded at its own size, straight alpha; None if it cannot be
 /// read
 pub async fn decode_file_image(bytes: Vec<u8>) -> Option<Image> {
-    let decoded = images()?.decode(bytes, None, false).await.ok()?;
+    let decoded = images()?.decode(bytes, DecodeSize::Own).await.ok()?;
 
     Some(decoded.image)
 }
@@ -397,10 +386,12 @@ impl Host for Native {
         _abort: &Abort,
     ) -> Result<(Image, Option<Vec<u8>>), Fetch> {
         let images = images().ok_or(Fetch::Missing)?;
-        let Decoded { image, edges } = images
-            .decode(bytes, Some(size), edges.is_some())
-            .await
-            .map_err(|_| Fetch::Transient)?;
+        let size = if edges.is_some() {
+            DecodeSize::SquareWithEdges(size)
+        } else {
+            DecodeSize::Square(size)
+        };
+        let Decoded { image, edges } = images.decode(bytes, size).await.map_err(|_| Fetch::Transient)?;
 
         Ok((image, edges))
     }
