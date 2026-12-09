@@ -3,7 +3,7 @@
 isard's engine on WebGPU, compiled to WebAssembly (`isard_webgpu_bg.wasm`). Built natively too, through Vulkan, Metal
 or DirectX 12 (`libisard_wgpu`; `Engine::headless`: a frame drawn into a texture and read back, `tests/native.rs`; `Engine::windowed`: a window's
 surface, the native application [`apps/native`](../../../../apps/native/)): what it asks of its host is behind ports
-(`host`, the browser's in `host::web`, the native one in `host::native`, its `Decoder` answering later from the
+(`host`, the browser's in `host::web`, the native one in `host::native`, its `Images` (`isard_system::native::images`) answering later from the
 host's threads), and a native host moves the camera through the same methods as the page (`pan`, `zoom_at`, `rotate`,
 `camera_as_moved`, `ground_mercator`). What needs no GPU is in `legacy/crates/core`
 (and the workers' modules), tested natively.
