@@ -1,7 +1,6 @@
 //! Decoding of 3D Tiles content: Batched 3D Model (`.b3dm`, 3D Tiles 1.0), Instanced 3D Model (`.i3dm`), Point Cloud
 //! (`.pnts`), Composite (`.cmpt`, its tiles merged) and binary glTF (`.glb`, 3D Tiles 1.1, its triangles and points),
-//! into meshes and points ready for the GPU. Pure Rust, no I/O:
-//! images stay encoded, the browser decodes them.
+//! into meshes and points ready for the GPU. Pure Rust, no I/O: images stay encoded, the browser decodes them.
 //!
 //! Positions go through the glTF node transforms, the y-up to z-up rotation, `RTC_CENTER` and the tile transform, to
 //! ECEF; they are stored in f32 relative to an anchor (the tile's center), exact to the millimetre over tens of
@@ -96,6 +95,11 @@ pub fn decode(
     if bytes.get(..4) == Some(b"cmpt") {
         return decode_cmpt(bytes, transform, y_up, (draco, spz));
     }
+    // The decoding workers read them; the engine of the web page does not
+    #[cfg(not(any(feature = "instanced", test)))]
+    if matches!(bytes.get(..4), Some(b"i3dm" | b"cmpt")) {
+        return Err("i3dm and cmpt tiles need the decoding workers".to_owned());
+    }
 
     // A zip: SOG splats, decoded in the workers only
     if bytes.get(..4) == Some(b"PK\x03\x04") {
@@ -110,8 +114,8 @@ pub fn decode(
     decode_glb(glb, transform, y_up, rtc, (draco, spz), batch.as_ref())
 }
 
-#[cfg(any(feature = "instanced", test))]
 /// A `.cmpt`: its tiles decoded in turn and merged (`cmpt::merge`)
+#[cfg(any(feature = "instanced", test))]
 fn decode_cmpt(
     bytes: &[u8],
     transform: &DMat4,
@@ -137,9 +141,9 @@ fn decode_cmpt(
     cmpt::merge(meshes)
 }
 
-#[cfg(any(feature = "instanced", test))]
 /// An `.i3dm`: its model decoded once, then its triangles repeated at each instance (`tile transform × instance ×
 /// model`), each instance's vertices its feature
+#[cfg(any(feature = "instanced", test))]
 fn decode_i3dm(
     bytes: &[u8],
     transform: &DMat4,

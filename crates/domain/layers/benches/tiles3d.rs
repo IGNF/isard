@@ -1,7 +1,7 @@
 //! Benchmarks of reading a 3D tile's content (`city::tiles3d::content`): a b3dm, a pnts, an i3dm, a cmpt (the
 //! `CesiumGS` samples and a tile of the Lille photomesh) and a SOG file of 4,096 splats written here (the glTF and
-//! meshopt decoding: `isard-graphic-engine`'s `benches/formats.rs`). `cargo bench -p isard-layers --features sog
-//! --bench tiles3d`
+//! meshopt decoding: `isard-graphic-engine`'s `benches/formats.rs`). `cargo bench -p isard-layers --features
+//! instanced,sog --bench tiles3d`
 
 #[path = "../tests/tiles3d/sog_file.rs"]
 mod sog_file;
@@ -29,6 +29,10 @@ fn decoding(c: &mut Criterion) {
         ("cmpt", CMPT),
         ("sog", &sog),
     ] {
+        assert!(
+            decode(bytes, &DMat4::IDENTITY, true, &[], &[]).is_ok(),
+            "{name} does not decode"
+        );
         group.bench_function(name, |b| {
             b.iter(|| decode(black_box(bytes), &DMat4::IDENTITY, true, &[], &[]));
         });

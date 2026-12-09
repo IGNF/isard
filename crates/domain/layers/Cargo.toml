@@ -58,7 +58,11 @@ harness = false
 [[bench]]
 name = "tiles3d"
 harness = false
-required-features = ["sog"]
+required-features = ["instanced", "sog"]
+
+[[test]]
+name = "tiles3d_contents"
+required-features = ["draco", "sog"]
 
 [[bench]]
 name = "styles"

@@ -6,8 +6,6 @@
 //! splats' bytes. An intended difference is written next to its case. Then the Lille tile compressed by gltfpack and
 //! gltf-pipeline (the graphic engine's `data/`) against the b3dm.
 
-#![cfg(all(feature = "draco", feature = "sog"))]
-
 #[path = "tiles3d/sog_file.rs"]
 mod sog_file;
 

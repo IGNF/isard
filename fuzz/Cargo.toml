@@ -17,7 +17,7 @@ glam = "0.34"
 isard-core = { path = "../legacy/crates/core" }
 isard-map = { path = "../crates/domain/map" }
 isard-graphic-engine = { path = "../crates/technique/graphic-engine", features = ["sog"] }
-isard-layers = { path = "../crates/domain/layers", features = ["sog"] }
+isard-layers = { path = "../crates/domain/layers", features = ["sog", "instanced"] }
 tiles3d = { package = "isard-tiles3d", path = "../legacy/crates/tiles3d", features = ["sog"] }
 lidar = { package = "isard-lidar", path = "../legacy/crates/lidar" }
 weather = { package = "isard-weather", path = "../legacy/crates/weather" }
