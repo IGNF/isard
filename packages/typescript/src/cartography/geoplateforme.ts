@@ -55,7 +55,9 @@ export const geoplateformeWmts = (
 
   if (lambert && raster.grid === undefined) raster.grid = lambert93Grid(set, Number(lambert[1]), Number(lambert[2]));
   else if (!mercator && raster.grid === undefined) {
-    throw new Error(`isard: the grid of the matrix set ${set}: wmtsGrid(capabilities, '${layer}', { matrixSet: '${set}' })`);
+    throw new Error(
+      `isard: the grid of the matrix set ${set}: wmtsGrid(capabilities, '${layer}', { matrixSet: '${set}' })`,
+    );
   }
 
   return {
