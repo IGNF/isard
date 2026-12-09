@@ -11,7 +11,7 @@ use std::rc::Rc;
 /// Bytes of the header
 const HEADER: usize = 127;
 /// The header and the root directory lie within the first 16 KB of the file (the specification's promise)
-pub const FIRST: u64 = 16_384;
+pub(super) const FIRST: u64 = 16_384;
 /// Leaf directories kept, the least recently used let go first
 const LEAVES: usize = 64;
 /// Levels of directories under the root at most, as the specification bounds them
@@ -19,7 +19,7 @@ const LEAF_DEPTH: usize = 3;
 
 /// The header of an archive
 #[derive(Clone, Debug, PartialEq)]
-pub struct Header {
+pub(super) struct Header {
     /// Where the root directory is, and its length (bytes)
     pub root_directory: (u64, u64),
     /// Where the JSON metadata is, and its length
@@ -80,7 +80,7 @@ impl Header {
 /// An entry of a directory: a run of `run_length` tiles from `tile_id`, or a leaf directory (`run_length` 0); where its
 /// bytes are, from the tiles' (or the leaf directories') start
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Entry {
+pub(super) struct Entry {
     /// The first tile it holds
     pub tile_id: u64,
     /// Where its bytes start
@@ -99,7 +99,7 @@ const fn level_start(z: u8) -> u64 {
 /// The tile id of z/x/y: the tiles of the shallower levels, then the position along the level's Hilbert curve; None
 /// past level 26 or outside the level
 #[must_use]
-pub fn tile_id(z: u8, x: u32, y: u32) -> Option<u64> {
+pub(super) fn tile_id(z: u8, x: u32, y: u32) -> Option<u64> {
     let side = 1u64.checked_shl(u32::from(z)).filter(|_| z <= 26)?;
     let (mut x, mut y) = (u64::from(x), u64::from(y));
 
@@ -135,7 +135,7 @@ pub fn tile_id(z: u8, x: u32, y: u32) -> Option<u64> {
 /// # Errors
 ///
 /// A directory cut short or larger than its bytes
-pub fn read_directory(bytes: &[u8]) -> Result<Vec<Entry>, String> {
+pub(super) fn read_directory(bytes: &[u8]) -> Result<Vec<Entry>, String> {
     let mut at = 0;
     let mut next = || -> Result<u64, String> {
         let mut value = 0u64;
@@ -191,7 +191,7 @@ pub fn read_directory(bytes: &[u8]) -> Result<Vec<Entry>, String> {
 
 /// The entry holding a tile id: its run of tiles, or the leaf directory it falls in; None if none does
 #[must_use]
-pub fn find_entry(entries: &[Entry], id: u64) -> Option<Entry> {
+pub(super) fn find_entry(entries: &[Entry], id: u64) -> Option<Entry> {
     let below = entries.partition_point(|entry| entry.tile_id <= id);
     let entry = *entries.get(below.checked_sub(1)?)?;
 
@@ -210,7 +210,7 @@ fn decompressed(bytes: Vec<u8>, compression: u8) -> Result<Vec<u8>, String> {
 
 /// A `PMTiles` archive: what was read of it (its header, its root directory, the last leaf directories)
 #[derive(Default)]
-pub struct Pmtiles {
+pub(super) struct Pmtiles {
     head: Once<Rc<(Header, Vec<Entry>)>>,
     leaves: RefCell<VecDeque<(u64, Rc<[Entry]>)>>,
 }
@@ -354,5 +354,28 @@ mod tests {
         assert_eq!(find_entry(&entries, 3), Some(entries[0]));
         assert_eq!(find_entry(&entries, 4), None);
         assert_eq!(find_entry(&entries, 1000), Some(entries[1]));
+    }
+
+    #[test]
+    fn a_header_is_read_from_its_fixed_places() {
+        let mut bytes = vec![0; HEADER];
+
+        bytes[..7].copy_from_slice(b"PMTiles");
+        bytes[7] = 3;
+        bytes[8..16].copy_from_slice(&127_u64.to_le_bytes());
+        bytes[16..24].copy_from_slice(&40_u64.to_le_bytes());
+        bytes[99..102].copy_from_slice(&[1, 2, 9]);
+        bytes[102..106].copy_from_slice(&(-1_800_000_000_i32).to_le_bytes());
+        bytes[118] = 4;
+
+        let header = Header::read(&bytes).expect("a header");
+
+        assert_eq!(header.root_directory, (127, 40));
+        assert_eq!((header.tile_type, header.min_zoom, header.max_zoom), (1, 2, 9));
+        assert_eq!(header.bounds[0], -180.0);
+        assert_eq!(header.center[2], 4.0);
+        assert!(Header::read(&bytes[..HEADER - 1]).is_err());
+        bytes[7] = 2;
+        assert!(Header::read(&bytes).is_err());
     }
 }

@@ -13,7 +13,7 @@ const POSITION: [&str; 3] = ["zoom_level", "tile_column", "tile_row"];
 
 /// An `MBTiles` file: what was read of it
 #[derive(Default)]
-pub struct Mbtiles {
+pub(super) struct Mbtiles {
     file: SqliteFile,
     /// Whether its tiles are in `map` and `images` (deduplicated) rather than in `tiles`, once its schema is read
     deduplicated: Once<bool>,

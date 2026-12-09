@@ -6,8 +6,8 @@
 //! - `pmtiles`: `PMTiles` v3 archives
 //! - `mbtiles`: `MBTiles` files, on `graphic_engine::formats::sqlite`
 
-pub mod mbtiles;
-pub mod pmtiles;
+mod mbtiles;
+mod pmtiles;
 
 use isard_graphic_engine::formats::bytes::ReadBytes;
 use isard_system::{Fetch, IntoBytes, Priority, Request};
@@ -308,7 +308,7 @@ fn gunzip(bytes: &[u8]) -> Result<Vec<u8>, String> {
 /// A value loaded once by the first caller, the callers meanwhile waiting on it rather than loading it again (a
 /// file's header, asked by every tile of a first view at once); a load that fails is not kept: the next caller loads
 /// it again
-pub struct Once<T> {
+pub(crate) struct Once<T> {
     state: RefCell<State<T>>,
 }
 

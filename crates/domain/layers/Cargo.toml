@@ -30,8 +30,6 @@ workspace = true
 
 [dev-dependencies]
 criterion.workspace = true
-# The tiles the visual tests recorded (tests/visual/fixtures/*.gz), read by the contract test, ungzipped
-flate2 = "1"
 # The contract tests' fixtures (their numbers read exactly) and the benchmark's styles
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 

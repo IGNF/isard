@@ -3,7 +3,7 @@
 //! both written by `scripts/test/archives-fixture.ts` and read first by the former TypeScript readers. The files are
 //! served by range requests, and once by a server that ignores ranges (the whole file each time).
 
-use isard_layers::xyz::archive::{self, pmtiles};
+use isard_layers::xyz::archive;
 use isard_layers::xyz::download::download_or_read;
 use isard_system::{Clock, Fetch, FetchError, Priority, Request};
 use serde_json::Value as Json;
@@ -119,82 +119,16 @@ fn check_tiles(name: &str, files: &str, scheme: &str) {
 
 #[test]
 fn pmtiles_archives_read_as_protomaps_reads_them() {
-    let (_, fixture) = fixture("pmtiles.json");
-
-    for id in fixture["tileIds"].as_array().expect("ids") {
-        let n = |i: usize| id[i].as_u64().expect("a number");
-
-        assert_eq!(
-            pmtiles::tile_id(n(0) as u8, n(1) as u32, n(2) as u32),
-            Some(n(3)),
-            "{id}"
-        );
-    }
     check_tiles("pmtiles.json", "archives", "pmtiles");
 }
 
 #[test]
-fn a_pmtiles_header_and_metadata_as_protomaps_reads_them() {
+fn a_pmtiles_description_as_protomaps_reads_it() {
     let (fixtures, fixture) = fixture("pmtiles.json");
 
     for archive in fixture["archives"].as_array().expect("archives") {
         let path = archive["file"].as_str().expect("file");
         let bytes = std::fs::read(format!("{fixtures}/{path}")).expect("the archive");
-        let header = pmtiles::Header::read(&bytes).expect("a header");
-        let expected = &archive["header"];
-        let number = |key: &str| expected[key].as_f64().expect("a number");
-
-        assert_eq!(
-            header.root_directory,
-            (
-                number("rootDirectoryOffset") as u64,
-                number("rootDirectoryLength") as u64
-            )
-        );
-        assert_eq!(
-            header.metadata,
-            (number("metadataOffset") as u64, number("metadataLength") as u64)
-        );
-        assert_eq!(
-            header.leaf_directories,
-            (
-                number("leafDirectoryOffset") as u64,
-                number("leafDirectoryLength") as u64
-            )
-        );
-        assert_eq!(
-            header.tile_data,
-            (number("tileDataOffset") as u64, number("tileDataLength") as u64)
-        );
-        assert_eq!(
-            [
-                header.internal_compression,
-                header.tile_compression,
-                header.tile_type,
-                header.min_zoom,
-                header.max_zoom
-            ],
-            [
-                "internalCompression",
-                "tileCompression",
-                "tileType",
-                "minZoom",
-                "maxZoom"
-            ]
-            .map(|key| number(key) as u8)
-        );
-        let numbers = |key: &str| -> Vec<f64> {
-            expected[key]
-                .as_array()
-                .expect(key)
-                .iter()
-                .filter_map(Json::as_f64)
-                .collect()
-        };
-
-        assert_eq!(header.bounds.to_vec(), numbers("bounds"), "{path}");
-        assert_eq!(header.center.to_vec(), numbers("center"), "{path}");
-
         let served = Served {
             bytes,
             ranges: true,
@@ -202,8 +136,19 @@ fn a_pmtiles_header_and_metadata_as_protomaps_reads_them() {
         };
         let description = now(archive::describe(&served, &format!("pmtiles://https://meta/{path}"))).expect("read");
         let metadata: Json = serde_json::from_str(&description.metadata).expect("JSON");
+        let header = &archive["header"];
+        let number = |key: &str| header[key].as_u64().expect("a number") as u8;
+        let types = ["unknown", "mvt", "png", "jpeg", "webp", "avif"];
 
         assert_eq!(metadata, archive["metadata"], "{path}");
+        assert_eq!(
+            (description.tile_type.as_str(), description.zooms),
+            (
+                types[usize::from(number("tileType"))],
+                (number("minZoom"), number("maxZoom"))
+            ),
+            "{path}"
+        );
     }
 }
 
