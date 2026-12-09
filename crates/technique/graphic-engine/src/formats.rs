@@ -1,13 +1,15 @@
 //! The generic formats: each read without giving a map's meaning to what it holds. The formats that carry a map's data
 //! (MVT, COPC, `tileset.json`, the 3D Tiles containers) are read in the domain, on top of these.
 //!
-//! - `bytes`: bytes read within bounds (little-endian numbers, slices, a JSON chunk's padding)
+//! - `bytes`: bytes read within bounds (little-endian numbers, slices, a JSON chunk's padding), and the reader of a
+//!   file's range the formats read in place take
 //! - `collada`: COLLADA documents (`.dae`) read into the same meshes as glTF's
 //! - `draco`: Draco-compressed geometry, what is asked and what comes back; decoded in Rust with the feature `draco`
 //! - `gltf`: glTF 2.0 binaries read into meshes (triangles, points, splats, the animations' rig)
 //! - `ktx2`: KTX2 (Basis Universal) images transcoded to a format the GPU reads (feature `ktx2`)
 //! - `meshopt`: the buffer views of `EXT_meshopt_compression` decompressed
 //! - `protobuf`: the protobuf wire format, field by field (read by the vector tiles and the glyphs)
+//! - `sqlite`: `SQLite` files read in place, a page at a time (the tiles of an `MBTiles` file, a `GeoPackage`)
 //! - `texture`: opaque images compressed to BC1 or ETC1 with their mip levels
 //! - `xml`: what the XML readers share (COLLADA's here, a WMTS's capabilities in `isard-services`): an event's text
 
@@ -19,5 +21,6 @@ pub mod gltf;
 pub mod ktx2;
 pub mod meshopt;
 pub mod protobuf;
+pub mod sqlite;
 pub mod texture;
 pub mod xml;

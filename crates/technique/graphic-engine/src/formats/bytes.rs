@@ -72,6 +72,17 @@ pub fn index(v: &Value) -> Option<usize> {
     v.as_u64().and_then(|n| usize::try_from(n).ok())
 }
 
+/// Reads a range of a file's bytes where the file lies (an HTTP range request, a file on disk, memory): what the
+/// readers of files read in place take (`sqlite`, a tile archive)
+pub trait ReadBytes {
+    /// `length` bytes from `offset`, fewer past the file's end
+    ///
+    /// # Errors
+    ///
+    /// Why they could not be read, as a sentence
+    fn read_bytes(&self, offset: u64, length: u64) -> impl Future<Output = Result<Vec<u8>, String>>;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

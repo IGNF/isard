@@ -1,0 +1,28 @@
+[package]
+name = "isard-bindings-archives"
+version.workspace = true
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "The archives module (isard_archives_bg.wasm): the tiles of PMTiles archives and MBTiles files read in place by isard-layers' xyz::archive, loaded with the first of them"
+
+# One WebAssembly file, built by scripts/build/build.ts and loaded by the page or a basemap worker with the first file
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+isard-layers = { path = "../../crates/domain/layers" }
+# The files read by range requests through the worker's or the page's `fetch`, with the page's request rules
+isard-system = { path = "../../crates/systems/system", features = ["web"] }
+js-sys.workspace = true
+wasm-bindgen.workspace = true
+# The reads' promises
+wasm-bindgen-futures = "0.4"
+# The reads' abort, the page's
+web-sys = { version = "0.3.106", features = ["AbortSignal"] }
+
+[lints]
+workspace = true

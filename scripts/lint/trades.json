@@ -71,7 +71,11 @@
     "cartography": {
       "about": "Basemaps: raster sources (WMTS, TMS, COG, NITF, PMTiles, MBTiles, GeoPackage, OGC API tiles), rasters in another grid, vector tiles, labels, the Géoplateforme, the grids drawn on the map",
       "ts": "cartography",
-      "rust": ["legacy/crates/core/src/cartography", "legacy/crates/scene/src/cartography"],
+      "rust": [
+        "crates/domain/layers/src/xyz",
+        "legacy/crates/core/src/cartography",
+        "legacy/crates/scene/src/cartography"
+      ],
       "uses": ["city", "data", "geodesy", "lidar", "relief", "services", "weather"]
     },
     "imagery": {

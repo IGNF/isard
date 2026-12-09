@@ -10,6 +10,7 @@
 //! a body handed on to JavaScript as it is never crosses the WebAssembly memory.
 
 use std::fmt;
+use std::ops::Range;
 use std::time::Duration;
 
 /// Gets the bytes at a URL
@@ -46,6 +47,9 @@ pub struct Request {
     pub priority: Priority,
     /// How long it may take; none: as long as the platform waits
     pub timeout: Option<Timeout>,
+    /// Those bytes of the body only (an HTTP range request: a tile archive read in place); none: the whole body. A
+    /// server that ignores ranges answers with the whole body, which the caller cuts
+    pub range: Option<Range<u64>>,
 }
 
 impl Request {
@@ -56,6 +60,7 @@ impl Request {
             url: url.into(),
             priority: Priority::Auto,
             timeout: None,
+            range: None,
         }
     }
 }
@@ -109,6 +114,8 @@ pub enum FetchError {
     Refused,
     /// Cancelled by its caller (the job that asked for it aborted, the module started again)
     Aborted,
+    /// The answer came but its reader could not read it (a tile archive's header or directory), with why
+    Unreadable(String),
 }
 
 impl fmt::Display for FetchError {
@@ -119,6 +126,7 @@ impl fmt::Display for FetchError {
             Self::TimedOut => f.write_str("timed out"),
             Self::Refused => f.write_str("outside the allowed origins (setAllowedOrigins)"),
             Self::Aborted => f.write_str("aborted"),
+            Self::Unreadable(why) => write!(f, "unreadable ({why})"),
         }
     }
 }

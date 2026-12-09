@@ -1,5 +1,5 @@
 //! The vector tiles module (`isard_vector_tiles_bg.wasm`): what the basemap workers run on the vector tiles, the
-//! computations `isard-layers`'. It downloads them through the worker's `fetch` (`vector_tiles::download` over
+//! computations `isard-layers`'. It downloads them through the worker's `fetch` (`xyz::download` over
 //! `isard-system::web`, with the page's request rules: `setRequestHeaders`, `setUrlCheck`). It reads them
 //! (`vector_tiles::mvt`, the one MVT reader of isard: `readVectorTile`, for the workers' jobs not ported yet), and
 //! prepares those of `vectorTiles().vectors()` for the engine in one call (`vector_tiles::task`: styled under the style
@@ -8,9 +8,10 @@
 //! freed: `columns` and `layout` say where, and JavaScript copies them out at once. The
 //! page tells the workers where it is when a `VectorTiles` starts; a worker loads it with its first tile.
 
-use isard_layers::vector_tiles::{download, mvt, task};
-use isard_system::web::{Browser, rules};
-use isard_system::{FetchError, Priority};
+use isard_layers::vector_tiles::{mvt, task};
+use isard_layers::xyz::download;
+use isard_system::FetchError;
+use isard_system::web::{Browser, FetchPriority, rules};
 use wasm_bindgen::prelude::*;
 
 /// A slice's pointer and its length in its own elements
@@ -108,50 +109,16 @@ fn utf16_ranges(text: &str, ranges: &[[u32; 2]]) -> Vec<u32> {
         .collect()
 }
 
-/// A request's Fetch Priority, as the page names it (`"high"`, `"low"`, `"auto"`)
-mod priority {
-    #![expect(
-        missing_docs,
-        reason = "wasm-bindgen's own items for a string enum: its `__Invalid` variant, its conversions"
-    )]
-
-    use wasm_bindgen::prelude::*;
-
-    /// A request's Fetch Priority
-    #[wasm_bindgen]
-    #[derive(Clone, Copy)]
-    pub enum FetchPriority {
-        /// Before the others
-        High = "high",
-        /// After the others
-        Low = "low",
-        /// As the browser chooses
-        Auto = "auto",
-    }
-}
-
-pub use priority::FetchPriority;
-
-impl From<FetchPriority> for Priority {
-    fn from(priority: FetchPriority) -> Self {
-        match priority {
-            FetchPriority::High => Self::High,
-            FetchPriority::Low => Self::Low,
-            // `__Invalid`: a name the page does not send
-            _ => Self::Auto,
-        }
-    }
-}
-
-/// The bytes of the vector tile at `url` (`download::download`: given up when its server hangs, an error status asked
-/// again twice), at `priority`, aborted with `signal`: the browser's, never copied into the module; undefined when
-/// there is no tile there or the page's rules refuse the URL
+/// The bytes of the tile at `url` (`download::download`: given up when its server hangs, an error status asked again
+/// twice), at `priority`, aborted with `signal`: the body is the browser's, never copied into the module; undefined
+/// when there is no tile there or the page's rules refuse the URL. A tile of a file (`pmtiles://`, `mbtiles://`) is the
+/// archives module's (`bindings/archives`)
 ///
 /// # Errors
 ///
-/// `isard: <url>: HTTP <status>`, no answer, timed out, or aborted
-#[wasm_bindgen(js_name = downloadVectorTile, unchecked_return_type = "Uint8Array<ArrayBuffer> | undefined")]
-pub async fn download_vector_tile(
+/// `isard: <url>: HTTP <status>`, no answer, timed out, aborted
+#[wasm_bindgen(js_name = downloadTile, unchecked_return_type = "Uint8Array<ArrayBuffer> | undefined")]
+pub async fn download_tile(
     url: String,
     priority: FetchPriority,
     signal: web_sys::AbortSignal,

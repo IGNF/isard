@@ -16,9 +16,9 @@ cargo test -p isard-system --features native
 | `url` | a URL resolved against the document holding it (a tileset's content, a Virtual Point Cloud's files, an OGC API's links), the former core's and the services' alike |
 | (the crate) | `fnv1a`: the name of a cached answer's file, a blank tile's fingerprint (the former engine's too) |
 
-Who uses it: `isard-layers::vector_tiles::download` (a vector tile's bytes, its timeouts and retries) through the
-vector tiles module (`bindings/vector-tiles`, `web`) and the native application (`apps/native`, `native`); the former
+Who uses it: `isard-layers::xyz::download` (a tile's bytes, its timeouts and retries) through the
+vector tiles module (`bindings/vector-tiles`, `web`), and `isard-layers::xyz::archive` (tiles read from a `PMTiles` or `MBTiles` file by range requests) through the archives module (`bindings/archives`) and the native application (`apps/native`, `native`); the former
 engine reads the page's request rules from `web::rules`. `Tasks`: `isard-layers::vector_tiles::task` (the task and the style it reads), run natively by `Threads` (`apps/native`) and handed to the engine as a `Box<dyn Tasks>`; on the web the page's workers stand for it (`PageTasks` in the former renderer) until the generic task worker (slice 27).
 
-The other ports decided in [the target architecture](../../../docs/contribute/target.md) (`ImageDecode`, `Cache`) come with their first user, as do the range requests (point clouds) and `reload` (past the HTTP cache) that
-the former engine's network still makes itself.
+The other ports decided in [the target architecture](../../../docs/contribute/target.md) (`ImageDecode`, `Cache`) come with their first user, as does `reload` (past the HTTP cache) that
+the former engine's network still makes itself. Range requests are here: `Request.range` asks for those bytes of the body only (a tile archive read in place; a server that ignores ranges answers with the whole body, which the caller cuts), and `web::FetchPriority` is the browser's Fetch Priority handed to its `fetch`.

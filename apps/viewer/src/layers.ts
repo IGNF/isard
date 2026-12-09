@@ -3,16 +3,17 @@
  * handles drawing it. GeoJSON as circles, lines, fills or extrusions and labels; rasters, PMTiles, vector tiles, point
  * clouds, 3D Tiles and models through the package.
  */
+
 import {
   basicStyle,
   type FeatureCollection,
   type GeoMap,
   type Layer,
   type LonLat,
-  PMTiles,
   type Style,
   VectorTiles,
 } from 'isard';
+import { PMTiles } from 'pmtiles';
 import { collectionBounds } from './bounds.ts';
 import {
   type AddMessage,
@@ -276,11 +277,12 @@ export class Layers {
             ...(isStyle(m.style) ? { style: m.style } : {}),
           })
           .then(async (handle) => {
+            // The archive's bounds from its header, read by Protomaps' reader (the map reads its tiles itself)
             const header = await new PMTiles(absolute(m.url.replace(/^pmtiles:\/\//, '')))
-              .header()
+              .getHeader()
               .catch(() => undefined);
 
-            if (header) entry.bounds = header.bounds;
+            if (header) entry.bounds = [header.minLon, header.minLat, header.maxLon, header.maxLat];
 
             return [handle];
           });

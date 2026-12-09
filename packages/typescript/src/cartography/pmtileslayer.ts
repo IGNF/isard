@@ -5,8 +5,7 @@ import type { GeoMap } from '../map.ts';
 import type { Style, StyleLayer } from '../style/vectorstyle.ts';
 import type { Placement, RasterOptions } from '../types.ts';
 import { isRecord } from '../util/guards.ts';
-import { mbtiles, mbtilesUrl } from './mbtiles.ts';
-import { pmtiles, pmtilesUrl } from './pmtiles.ts';
+import { archiveDescription, archiveUrl, tileBytes } from './archives.ts';
 import type { RasterLayer } from './raster.ts';
 import type { VectorTiles } from './vectortiles.ts';
 
@@ -83,22 +82,18 @@ export const plainText = (html: string): string => {
  * labels */
 export const pmtilesLayer = async (map: GeoMap, options: PmtilesOptions): Promise<RasterLayer | VectorTiles> => {
   const { url } = options;
-  const archiveUrl = pmtilesUrl(url.startsWith('pmtiles://') ? url : `pmtiles://${url}`) ?? url;
-  const archive = pmtiles(archiveUrl);
-  const [header, metadata] = await Promise.all([
-    archive.header(),
-    archive.metadata().catch((): Record<string, unknown> => ({})),
-  ]);
+  const file = archiveUrl(url.startsWith('pmtiles://') ? url : `pmtiles://${url}`) ?? url;
+  const { tileType, minZoom, maxZoom, metadata } = await archiveDescription(file);
   const credit = metadata.attribution;
   const attribution = options.attribution ?? (typeof credit === 'string' && credit ? plainText(credit) : undefined);
-  const kind = options.kind ?? (header.tileType === 'mvt' ? 'vector' : 'raster');
+  const kind = options.kind ?? (tileType === 'mvt' ? 'vector' : 'raster');
   const credits = attribution ? { attribution } : {};
 
   if (kind === 'raster') {
     return map.addRaster({
-      url: `pmtiles://${archiveUrl}`,
-      minZoom: header.minZoom,
-      maxZoom: Math.max(header.maxZoom, 19),
+      url: file,
+      minZoom,
+      maxZoom: Math.max(maxZoom, 19),
       ...(options.opacity === undefined ? {} : { opacity: options.opacity }),
       ...(options.size === undefined ? {} : { size: options.size }),
       ...(options.before ? { before: options.before } : {}),
@@ -110,7 +105,7 @@ export const pmtilesLayer = async (map: GeoMap, options: PmtilesOptions): Promis
   const names = Array.isArray(layers)
     ? layers.map((l) => (isRecord(l) ? l.id : undefined)).filter((id) => typeof id === 'string')
     : [];
-  const style = options.style ?? basicStyle({ url: `pmtiles://${archiveUrl}` }, names);
+  const style = options.style ?? basicStyle({ url: file }, names);
   const tiles = map.vectorTiles({ style, ...credits });
 
   tiles.raster({
@@ -125,14 +120,12 @@ export const pmtilesLayer = async (map: GeoMap, options: PmtilesOptions): Promis
 /** A raster loader reading the tiles of a `pmtiles://` archive URL or an `mbtiles://` file URL (images of any size,
  * drawn at `size`); undefined for another URL */
 export const pmtilesRasterLoader = (url: string, size: number): RasterOptions['loader'] => {
-  const archiveUrl = pmtilesUrl(url);
-  const fileUrl = mbtilesUrl(url);
-  const archive = (archiveUrl && pmtiles(archiveUrl)) || (fileUrl && mbtiles(fileUrl));
+  const file = archiveUrl(url);
 
-  if (!archive) return undefined;
+  if (!file) return undefined;
 
   return async (z, x, y, signal) => {
-    const bytes = await archive.tile(z, x, y, signal);
+    const bytes = await tileBytes(`${file}/${z}/${x}/${y}`, 'auto', signal);
 
     if (!bytes) return null;
 
@@ -140,7 +133,6 @@ export const pmtilesRasterLoader = (url: string, size: number): RasterOptions['l
   };
 };
 
-/** Options of `GeoMap.addMbtiles` */
 export interface MbtilesOptions extends Placement {
   /** The file's URL (`mbtiles://` or not; a `blob:` URL of a file dropped on the page) */
   url: string;
@@ -173,11 +165,17 @@ const vectorLayersOf = (json: string | undefined): string[] => {
  * labels */
 export const mbtilesLayer = async (map: GeoMap, options: MbtilesOptions): Promise<RasterLayer | VectorTiles> => {
   const { url } = options;
-  const fileUrl = mbtilesUrl(url.startsWith('mbtiles://') ? url : `mbtiles://${url}`) ?? url;
-  const metadata = await mbtiles(fileUrl).metadata();
-  const credit = metadata.attribution;
+  const file = archiveUrl(url.startsWith('mbtiles://') ? url : `mbtiles://${url}`) ?? url;
+  const { tileType, metadata: values } = await archiveDescription(file);
+  // The file's `metadata` table: strings by name
+  const metadata = (name: string) => {
+    const value = values[name];
+
+    return typeof value === 'string' ? value : undefined;
+  };
+  const credit = metadata('attribution');
   const attribution = options.attribution ?? (credit ? plainText(credit) : undefined);
-  const kind = options.kind ?? (metadata.format === 'pbf' ? 'vector' : 'raster');
+  const kind = options.kind ?? (tileType === 'mvt' ? 'vector' : 'raster');
   const credits = attribution ? { attribution } : {};
   const zoom = (value: string | undefined, fallback: number) => {
     const n = Number(value);
@@ -187,9 +185,9 @@ export const mbtilesLayer = async (map: GeoMap, options: MbtilesOptions): Promis
 
   if (kind === 'raster') {
     return map.addRaster({
-      url: `mbtiles://${fileUrl}`,
-      minZoom: zoom(metadata.minzoom, 0),
-      maxZoom: Math.max(zoom(metadata.maxzoom, 19), 19),
+      url: file,
+      minZoom: zoom(metadata('minzoom'), 0),
+      maxZoom: Math.max(zoom(metadata('maxzoom'), 19), 19),
       ...(options.opacity === undefined ? {} : { opacity: options.opacity }),
       ...(options.size === undefined ? {} : { size: options.size }),
       ...(options.before ? { before: options.before } : {}),
@@ -197,7 +195,7 @@ export const mbtilesLayer = async (map: GeoMap, options: MbtilesOptions): Promis
     });
   }
 
-  const style = options.style ?? basicStyle({ url: `mbtiles://${fileUrl}` }, vectorLayersOf(metadata.json));
+  const style = options.style ?? basicStyle({ url: file }, vectorLayersOf(metadata('json')));
   const tiles = map.vectorTiles({ style, ...credits });
 
   tiles.raster({

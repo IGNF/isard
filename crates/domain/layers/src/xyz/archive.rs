@@ -1,0 +1,413 @@
+//! Files that hold tiles, read in place by range requests through the `Fetch` port: a tile URL
+//! `pmtiles://<archive>/{z}/{x}/{y}` or `mbtiles://<file>/{z}/{x}/{y}` (with its numbers in) names a tile of a file,
+//! as MapLibre's `pmtiles://` protocol does. What was read of a file (its header, directories, pages) is kept per
+//! thread (a worker, a native thread), `OPENED` files at most, for the next tiles of the same file.
+//!
+//! - `pmtiles`: `PMTiles` v3 archives
+//! - `mbtiles`: `MBTiles` files, on `graphic_engine::formats::sqlite`
+
+mod mbtiles;
+mod pmtiles;
+
+use isard_graphic_engine::formats::bytes::ReadBytes;
+use isard_system::{Fetch, IntoBytes, Priority, Request};
+use mbtiles::Mbtiles;
+use pmtiles::Pmtiles;
+use std::cell::RefCell;
+use std::io::Read;
+use std::pin::Pin;
+use std::rc::Rc;
+use std::task::{Context, Poll, Waker};
+
+/// Files kept open per thread, the least recently used let go first
+const OPENED: usize = 16;
+/// Past this, a whole file a server sent for a range request (it ignores ranges) is an error rather than kept (bytes);
+/// a file dropped on the page (`blob:`) is kept whatever its size, the page holding it already
+const WHOLE_FILE_MAX: usize = 64 << 20;
+
+/// A tile of a file named by its URL
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ArchivedTile<'a> {
+    /// The file's kind
+    pub kind: Kind,
+    /// The file's URL
+    pub file: &'a str,
+    /// Its level, column and row (from the north)
+    pub zxy: (u8, u32, u32),
+}
+
+/// The kinds of files that hold tiles
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// A `PMTiles` archive (`pmtiles://`)
+    Pmtiles,
+    /// An `MBTiles` file (`mbtiles://`)
+    Mbtiles,
+}
+
+impl Kind {
+    /// The kind of a URL `pmtiles://…` or `mbtiles://…` and the file's URL after it; None for another URL
+    #[must_use]
+    pub fn of_url(url: &str) -> Option<(Self, &str)> {
+        url.strip_prefix("pmtiles://")
+            .map(|file| (Self::Pmtiles, file))
+            .or_else(|| url.strip_prefix("mbtiles://").map(|file| (Self::Mbtiles, file)))
+    }
+}
+
+impl<'a> ArchivedTile<'a> {
+    /// The tile a URL `pmtiles://<archive>/{z}/{x}/{y}` or `mbtiles://<file>/{z}/{x}/{y}` names; None for another URL
+    #[must_use]
+    pub fn of_url(url: &'a str) -> Option<Self> {
+        let (kind, rest) = Kind::of_url(url)?;
+        let mut parts = rest.rsplitn(4, '/');
+        let y = parts.next()?.parse().ok()?;
+        let x = parts.next()?.parse().ok()?;
+        let z = parts.next()?.parse().ok()?;
+        let file = parts.next().filter(|file| !file.is_empty())?;
+
+        Some(Self {
+            kind,
+            file,
+            zxy: (z, x, y),
+        })
+    }
+}
+
+/// What a file holds, as its header or metadata says
+#[derive(Clone, Debug, PartialEq)]
+pub struct Description {
+    /// What its tiles are: `mvt` (vector tiles), `png`, `jpeg`, `webp`, `avif`, or `unknown`
+    pub tile_type: String,
+    /// Its shallowest and deepest levels
+    pub zooms: (u8, u8),
+    /// Its JSON metadata as text: a `PMTiles` archive's own, an `MBTiles` file's `metadata` table as an object of strings
+    pub metadata: String,
+}
+
+/// An open file: what was read of it, and the whole file when its server sent it whole
+struct Opened {
+    archive: Archive,
+    whole: RefCell<Option<Rc<[u8]>>>,
+}
+
+enum Archive {
+    Pmtiles(Pmtiles),
+    Mbtiles(Mbtiles),
+}
+
+thread_local! {
+    /// The files open on this thread, by URL, the most recently used last
+    static OPEN: RefCell<Vec<(String, Rc<Opened>)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// The file at `url` of `kind`, opened the first time
+fn opened(kind: Kind, url: &str) -> Rc<Opened> {
+    OPEN.with_borrow_mut(|open| {
+        if let Some(at) = open.iter().position(|(file, _)| file == url) {
+            let entry = open.remove(at);
+            let file = entry.1.clone();
+
+            open.push(entry);
+
+            return file;
+        }
+
+        let archive = match kind {
+            Kind::Pmtiles => Archive::Pmtiles(Pmtiles::default()),
+            Kind::Mbtiles => Archive::Mbtiles(Mbtiles::default()),
+        };
+        let file = Rc::new(Opened {
+            archive,
+            whole: RefCell::default(),
+        });
+
+        open.push((url.to_owned(), file.clone()));
+        if open.len() > OPENED {
+            open.remove(0);
+        }
+
+        file
+    })
+}
+
+/// The bytes of a file at a URL by range requests through `fetch`
+struct Ranges<'a, F> {
+    fetch: &'a F,
+    url: &'a str,
+    priority: Priority,
+    whole: &'a RefCell<Option<Rc<[u8]>>>,
+}
+
+/// `length` bytes of `whole` from `offset`, fewer past its end
+fn slice(whole: &[u8], offset: u64, length: u64) -> Vec<u8> {
+    let start = (offset as usize).min(whole.len());
+    let end = (start + length as usize).min(whole.len());
+
+    whole[start..end].to_vec()
+}
+
+impl<F: Fetch<Body: IntoBytes>> ReadBytes for Ranges<'_, F> {
+    async fn read_bytes(&self, offset: u64, length: u64) -> Result<Vec<u8>, String> {
+        let kept = self.whole.borrow().clone();
+
+        if let Some(whole) = kept {
+            return Ok(slice(&whole, offset, length));
+        }
+
+        let request = Request {
+            priority: self.priority,
+            range: Some(offset..offset + length.max(1)),
+            ..Request::new(self.url)
+        };
+        let body = match self.fetch.fetch(&request).await {
+            Ok(Some(body)) => body.into_bytes(),
+            Ok(None) => return Err("no file there".to_owned()),
+            Err(error) => return Err(error.to_string()),
+        };
+
+        // A range answered; from the start and shorter than asked, it is the whole file too
+        let whole_file = body.len() as u64 > length || (offset == 0 && (body.len() as u64) < length);
+
+        if !whole_file {
+            return Ok(body);
+        }
+
+        // The whole file (its server ignoring ranges, or a small file): kept, when small enough, for the next ranges
+        if body.len() > WHOLE_FILE_MAX && !self.url.starts_with("blob:") {
+            return Err("the server ignores range requests (HTTP 206 expected)".to_owned());
+        }
+
+        let part = slice(&body, offset, length);
+
+        *self.whole.borrow_mut() = Some(body.into());
+
+        Ok(part)
+    }
+}
+
+/// The bytes of a tile of a file (decompressed), None where the file has none; `priority` its requests'
+///
+/// # Errors
+///
+/// The file could not be read, or is not of its kind, as a sentence
+pub async fn tile<F: Fetch<Body: IntoBytes>>(
+    fetch: &F,
+    tile: &ArchivedTile<'_>,
+    priority: Priority,
+) -> Result<Option<Vec<u8>>, String> {
+    let file = opened(tile.kind, tile.file);
+    let bytes = Ranges {
+        fetch,
+        url: tile.file,
+        priority,
+        whole: &file.whole,
+    };
+    let (z, x, y) = tile.zxy;
+
+    match &file.archive {
+        Archive::Pmtiles(archive) => archive.tile(&bytes, z, x, y).await,
+        Archive::Mbtiles(archive) => archive.tile(&bytes, z, x, y).await,
+    }
+}
+
+/// What the file at `url` (`pmtiles://…` or `mbtiles://…`) holds
+///
+/// # Errors
+///
+/// Not such a URL, the file could not be read, or is not of its kind
+pub async fn describe<F: Fetch<Body: IntoBytes>>(fetch: &F, url: &str) -> Result<Description, String> {
+    let (kind, file_url) = Kind::of_url(url).ok_or("not a pmtiles:// or mbtiles:// URL")?;
+    let file = opened(kind, file_url);
+    let bytes = Ranges {
+        fetch,
+        url: file_url,
+        priority: Priority::High,
+        whole: &file.whole,
+    };
+
+    match &file.archive {
+        Archive::Pmtiles(archive) => {
+            let header = archive.header(&bytes).await?;
+            let types = ["unknown", "mvt", "png", "jpeg", "webp", "avif"];
+
+            Ok(Description {
+                tile_type: types
+                    .get(usize::from(header.tile_type))
+                    .unwrap_or(&"unknown")
+                    .to_string(),
+                zooms: (header.min_zoom, header.max_zoom),
+                metadata: archive.metadata(&bytes).await?,
+            })
+        }
+        Archive::Mbtiles(archive) => {
+            let metadata = archive.metadata(&bytes).await?;
+            let value = |name: &str| {
+                metadata
+                    .iter()
+                    .find(|(key, _)| key == name)
+                    .map(|(_, value)| value.as_str())
+            };
+            let zoom = |name: &str, default: u8| value(name).and_then(|z| z.trim().parse().ok()).unwrap_or(default);
+            let tile_type = match value("format") {
+                Some("pbf") => "mvt",
+                Some("jpg") => "jpeg",
+                Some(format) => format,
+                None => "unknown",
+            };
+            let fields: Vec<String> = metadata
+                .iter()
+                .map(|(key, value)| format!("{}:{}", json_string(key), json_string(value)))
+                .collect();
+
+            Ok(Description {
+                tile_type: tile_type.to_owned(),
+                zooms: (zoom("minzoom", 0), zoom("maxzoom", 19)),
+                metadata: format!("{{{}}}", fields.join(",")),
+            })
+        }
+    }
+}
+
+/// Text as a JSON string, quoted and escaped
+fn json_string(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 2);
+
+    out.push('"');
+    for c in text.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            // A control character as \u00XX
+            c if u32::from(c) < 0x20 => {
+                let hex = |digit: u32| char::from_digit(digit, 16).unwrap_or('0');
+
+                out.push_str("\\u00");
+                out.push(hex(u32::from(c) >> 4));
+                out.push(hex(u32::from(c) & 15));
+            }
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+
+    out
+}
+
+/// Gzipped bytes inflated
+fn gunzip(bytes: &[u8]) -> Result<Vec<u8>, String> {
+    let mut out = Vec::with_capacity(bytes.len() * 4);
+
+    flate2::read::GzDecoder::new(bytes)
+        .read_to_end(&mut out)
+        .map_err(|e| format!("gzip: {e}"))?;
+
+    Ok(out)
+}
+
+/// A value loaded once by the first caller, the callers meanwhile waiting on it rather than loading it again (a
+/// file's header, asked by every tile of a first view at once); a load that fails is not kept: the next caller loads
+/// it again
+pub(crate) struct Once<T> {
+    state: RefCell<State<T>>,
+}
+
+enum State<T> {
+    Empty,
+    Loading(Vec<Waker>),
+    Loaded(T),
+}
+
+impl<T> Default for Once<T> {
+    fn default() -> Self {
+        Self {
+            state: RefCell::new(State::Empty),
+        }
+    }
+}
+
+impl<T: Clone> Once<T> {
+    /// The value, `load`ed if no caller has it or is loading it
+    ///
+    /// # Errors
+    ///
+    /// `load`'s
+    pub async fn get_or_load(&self, load: impl Future<Output = Result<T, String>>) -> Result<T, String> {
+        loop {
+            match &mut *self.state.borrow_mut() {
+                State::Loaded(value) => return Ok(value.clone()),
+                state @ State::Empty => {
+                    *state = State::Loading(Vec::new());
+                    break;
+                }
+                State::Loading(_) => {}
+            }
+            Settled(self).await;
+        }
+
+        // Dropped before the load ends (its caller aborted): the next caller loads it
+        let mut loading = Loading(self, None);
+        let loaded = load.await;
+
+        loading.1 = Some(match &loaded {
+            Ok(value) => State::Loaded(value.clone()),
+            Err(_) => State::Empty,
+        });
+
+        loaded
+    }
+}
+
+/// The load in progress of a `Once`: its waiting callers woken when it ends with what it gave (`Empty` when it failed
+/// or was dropped)
+struct Loading<'a, T>(&'a Once<T>, Option<State<T>>);
+
+impl<T> Drop for Loading<'_, T> {
+    fn drop(&mut self) {
+        let next = self.1.take().unwrap_or(State::Empty);
+
+        if let State::Loading(waiting) = std::mem::replace(&mut *self.0.state.borrow_mut(), next) {
+            waiting.into_iter().for_each(Waker::wake);
+        }
+    }
+}
+
+/// Waits until a `Once` is no longer loading
+struct Settled<'a, T>(&'a Once<T>);
+
+impl<T> Future for Settled<'_, T> {
+    type Output = ();
+
+    fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<()> {
+        match &mut *self.0.state.borrow_mut() {
+            State::Loading(waiting) => {
+                waiting.push(context.waker().clone());
+                Poll::Pending
+            }
+            _ => Poll::Ready(()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_tile_url_names_its_file_and_its_tile() {
+        assert_eq!(
+            ArchivedTile::of_url("pmtiles://https://h/a.pmtiles/3/4/5"),
+            Some(ArchivedTile {
+                kind: Kind::Pmtiles,
+                file: "https://h/a.pmtiles",
+                zxy: (3, 4, 5)
+            })
+        );
+        assert_eq!(
+            ArchivedTile::of_url("mbtiles://blob:x/0/0/0").map(|t| (t.kind, t.file)),
+            Some((Kind::Mbtiles, "blob:x"))
+        );
+        assert_eq!(ArchivedTile::of_url("https://h/3/4/5.pbf"), None);
+        assert_eq!(ArchivedTile::of_url("pmtiles://h/a.pmtiles/{z}/{x}/{y}"), None);
+    }
+}

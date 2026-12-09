@@ -28,6 +28,8 @@ cargo bench -p isard-layers     # what reading and styling a city's, a mountain'
 | `vector_tiles::style_layers` | a layer's style layers in its tiles: their translation on the ground (`*-translate`), their patterns' origin, their features' and parts' ranges |
 | `vector_tiles::known_styles` | the vector styles isard knows by name and the basemaps by name, read from `data/vector-styles.json` (also their credits; the SDK's `styles.api.ts` is generated from it) |
 | `vector_tiles::api` | the vector layer of the public API, declared for wasm-facade (never compiled; generates `cartography/vectors.api.ts`) |
+| `xyz::download` | a tile's bytes through the `Fetch` port (`isard-system`): its timeouts, two quick retries on an error status, and the tile read from its file when its URL names an archive (`download_or_read`) |
+| `xyz::archive` (`pmtiles`, `mbtiles`) | a tile of a `PMTiles` v3 archive or an `MBTiles` file (`pmtiles://<file>/{z}/{x}/{y}`, `mbtiles://…`) read in place by range requests, what was read kept per thread; `tile` and `describe` (type, zooms, metadata); the SDK's archives module (`bindings/archives`) |
 | `maplibre_style::load` | a style loaded as a vector basemap reads it: fetched through the `Fetch` port (`isard-system`) or given as text, its first vector source resolved, its raster sources, only the layers of those sources kept |
 | `maplibre_style::rule` | a style layer read as the rule a vector layer draws it by (`LayerRule`): what it draws, its zoom range and the values that follow the zoom as curves |
 | `maplibre_style` | a MapLibre style's layers, their expressions, legacy functions and filters compiled once and evaluated as MapLibre evaluates them, translated into the style of each feature's primitive (`isard-data::style`) |
@@ -40,7 +42,7 @@ cargo bench -p isard-layers     # what reading and styling a city's, a mountain'
 | `coordinate_grids` | the MGRS grid (`mgrs`) and a projected CRS's grid (`crs`): a view's lines and labels, made with `isard-geodesy`'s projections and squares; the SDK's `addMgrsGrid` and `addCrsGrid` through the geodesy module (`bindings/geodesy`), checked against `tests/fixtures/coordinate-grids.json` |
 
 The other modules of the target (`labels`, `lidar`, `fields`, `imagery`, `backdrop`, `relief`, `feature_layers`,
-`xyz`, the rest of `city`) come here as they are ported: see [the target architecture](../../../docs/contribute/target.md).
+the rest of `xyz` (the raster layer), the rest of `city`) come here as they are ported: see [the target architecture](../../../docs/contribute/target.md).
 
 ## Checked against the reference
 

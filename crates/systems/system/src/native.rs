@@ -129,7 +129,7 @@ impl Network {
     /// An error status, no answer, past `request.timeout`
     pub fn get_blocking(&self, request: &Request) -> Result<Option<Vec<u8>>, FetchError> {
         let answer = self
-            .get(&request.url, None, false, request.timeout)
+            .get(&request.url, request.range.as_ref(), false, request.timeout)
             .map_err(|error| match error {
                 ureq::Error::Timeout(_) => FetchError::TimedOut,
                 error => FetchError::Network(error.to_string()),

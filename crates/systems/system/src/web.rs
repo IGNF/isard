@@ -8,7 +8,7 @@
 pub mod rules;
 
 use crate::ports::clock::Clock;
-use crate::ports::fetch::{Fetch, FetchError, IntoBytes, Request, has_body};
+use crate::ports::fetch::{Fetch, FetchError, IntoBytes, Priority, Request, has_body};
 use std::time::Duration;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
@@ -44,6 +44,42 @@ impl Browser {
     }
 }
 
+/// A request's Fetch Priority, as the page names it (`"high"`, `"low"`, `"auto"`), for the modules' exports that
+/// download
+mod priority {
+    #![expect(
+        missing_docs,
+        reason = "wasm-bindgen's own items for a string enum: its `__Invalid` variant, its conversions"
+    )]
+
+    use wasm_bindgen::prelude::*;
+
+    /// A request's Fetch Priority
+    #[wasm_bindgen]
+    #[derive(Clone, Copy)]
+    pub enum FetchPriority {
+        /// Before the others
+        High = "high",
+        /// After the others
+        Low = "low",
+        /// As the browser chooses
+        Auto = "auto",
+    }
+}
+
+pub use priority::FetchPriority;
+
+impl From<FetchPriority> for Priority {
+    fn from(priority: FetchPriority) -> Self {
+        match priority {
+            FetchPriority::High => Self::High,
+            FetchPriority::Low => Self::Low,
+            // `__Invalid`: a name the page does not send
+            _ => Self::Auto,
+        }
+    }
+}
+
 impl IntoBytes for js_sys::Uint8Array {
     /// Copied into the module's memory
     fn into_bytes(self) -> Vec<u8> {
@@ -73,7 +109,21 @@ impl Fetch for Browser {
 
         init.set_signal(Some(&signal));
         rules::fetch_priority(&init, request.priority);
-        if let Some(headers) = rules::headers(&request.url).map_err(no_answer)? {
+        let headers = match (rules::headers(&request.url).map_err(no_answer)?, &request.range) {
+            (headers, None) => headers,
+            (headers, Some(range)) => {
+                let headers = match headers {
+                    Some(headers) => headers,
+                    None => web_sys::Headers::new().map_err(no_answer)?,
+                };
+                let bytes = format!("bytes={}-{}", range.start, range.end.saturating_sub(1).max(range.start));
+
+                headers.set("Range", &bytes).map_err(no_answer)?;
+                Some(headers)
+            }
+        };
+
+        if let Some(headers) = headers {
             init.set_headers(&headers);
         }
 

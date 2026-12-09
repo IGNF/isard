@@ -4,12 +4,12 @@
  * `?basemap=` (a basemap name or `none`), `?data=` (a URL to add, repeatable; relative to the page), `?center=lon,lat`,
  * `?zoom=`.
  */
+
 import {
   type Basemap,
   GeoMap,
   loadShapefile,
   NavigationControl,
-  PMTiles,
   PointCloudLayer,
   parseCsv,
   parseGpx,
@@ -19,6 +19,7 @@ import {
   type Topology,
 } from 'isard';
 import pkg from 'isard/package.json' with { type: 'json' };
+import { PMTiles } from 'pmtiles';
 import { Bridge } from './bridge.ts';
 import { boundsCamera, Layers } from './layers.ts';
 import {
@@ -281,10 +282,11 @@ const addSource = async (name: string, source: File | string, at?: LonLat): Prom
       }
       case 'pmtiles': {
         const u = url();
-        const header = await new PMTiles(u).header();
+        // Its header read by Protomaps' reader, for its bounds
+        const header = await new PMTiles(u).getHeader();
 
         layers.add({ type: 'addPmtiles', id, name, url: u }, typeof source === 'string' ? {} : { blob: u });
-        fit(header.bounds);
+        fit([header.minLon, header.minLat, header.maxLon, header.maxLat]);
         break;
       }
       case 'pointcloud': {
