@@ -531,7 +531,7 @@ pub enum ImageSource<'a> {
     /// RGBA8 pixels, straight alpha, its rows from the north (a native decoder's)
     Rgba(&'a [u8]),
     /// The browser's decoded image (`createImageBitmap`), outside the module's memory
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(all(target_arch = "wasm32", feature = "wgpu"))]
     Bitmap(&'a web_sys::ImageBitmap),
 }
 
@@ -622,7 +622,7 @@ pub trait Gpu {
     fn copy_image(&self, image: ImageSource<'_>, array: &Image, layer: u32) {
         match image {
             ImageSource::Rgba(pixels) => self.write_array(array, layer, pixels),
-            #[cfg(target_arch = "wasm32")]
+            #[cfg(all(target_arch = "wasm32", feature = "wgpu"))]
             ImageSource::Bitmap(_) => {}
         }
     }

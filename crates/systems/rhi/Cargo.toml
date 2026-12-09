@@ -11,7 +11,7 @@ description = "The interface of the graphics API isard draws through: the GPU's 
 
 [features]
 # WebGPU in the browser; Vulkan, Metal and DirectX 12 natively
-wgpu = ["dep:wgpu"]
+wgpu = ["dep:wgpu", "dep:web-sys"]
 # What a module's WGSL declares read by naga at run time (`reflect::reflect`): the tests and tools, never the web's engine
 reflect = ["dep:naga"]
 # A memory without a GPU that numbers its objects (`memory::Numbers`), for the tests of the crates above
@@ -28,7 +28,7 @@ naga = { version = "=30.0.2", features = ["wgsl-in"], optional = true }
 # The browser's WebGPU
 wgpu = { version = "=30.0.2", default-features = false, features = ["webgpu", "wgsl"], optional = true }
 # The browser's decoded images copied into the GPU's memory (`memory::ImageSource`)
-web-sys = { version = "0.3.106", features = ["ImageBitmap"] }
+web-sys = { version = "0.3.106", features = ["ImageBitmap"], optional = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 wgpu = { version = "=30.0.2", default-features = false, features = ["dx12", "metal", "std", "vulkan", "wgsl"], optional = true }
