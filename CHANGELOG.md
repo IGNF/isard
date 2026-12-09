@@ -9,7 +9,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 - The 3D Tiles tileset read in `isard-layers` (`city::tiles3d::tileset`, `volume`, `implicit`): a tileset, an external
   one or an implicit subtree gives its tiles as plain values (bounding sphere and box, error, refinement, contents,
-  transform), which the legacy tree copies until the traversal moves to `graphic-engine::streaming`. The same tiles as
+  transform), each handed to the tree as it is read (`tileset::Tiles`), the legacy tree until the traversal moves to
+  `graphic-engine::streaming`. The same tiles as
   before on the Bâtiments 3D root, the Lille photomesh and `CesiumGS`'s sparse implicit samples
   (`tests/fixtures/tileset-read.json`, recorded on the former reader).
 
