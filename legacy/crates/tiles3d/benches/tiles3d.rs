@@ -1,5 +1,5 @@
-//! Benchmarks of the hot paths of `isard-tiles3d`: the selection of a large tileset tree (decoding a tile:
-//! `isard-layers`' `benches/tiles3d.rs`). `cargo bench -p isard-tiles3d`
+//! Benchmarks of the hot paths of `isard-tiles3d`: the selection of a large tileset tree, and real tilesets added to
+//! the tree (decoding a tile: `isard-layers`' `benches/tiles3d.rs`). `cargo bench -p isard-tiles3d`
 
 use criterion::{Criterion, criterion_group, criterion_main};
 use isard_core::loading::Readiness;
@@ -69,5 +69,82 @@ fn tree_selection(c: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, tree_selection);
+/// A file of `isard-layers`' `data/tiles3d/tilesets`
+fn tileset_file(path: &str) -> Vec<u8> {
+    std::fs::read(format!(
+        "{}/../../../crates/domain/layers/data/tiles3d/tilesets/{path}",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .expect("a tileset file")
+}
+
+/// Real tilesets added to a tree: the root of the IGN's Bâtiments 3D (97 tiles, boxes), the Lille photomesh (1,059
+/// tiles, spheres), `CesiumGS`'s sparse implicit quadtree grown from its 9 subtree files
+fn tree_add(c: &mut Criterion) {
+    let mut group = c.benchmark_group("tileset::add");
+
+    for (name, file, url) in [
+        (
+            "batiments-3d",
+            "batiments-3d/tileset.json",
+            "https://prd-ign-mut-bat3.s3.sbg.io.cloud.ovh.net/tileset.json",
+        ),
+        (
+            "lille",
+            "lille/tileset.json",
+            "https://webimaging.lillemetropole.fr/externe/maillage/2020_mel_5cm/tileset.json",
+        ),
+    ] {
+        let json = tileset_file(file);
+
+        group.bench_function(name, |b| {
+            b.iter(|| Tree::default().add(black_box(&json), url, None).expect("tileset"));
+        });
+    }
+
+    let base = "https://example.org/quadtree/";
+    let json = tileset_file("sparse-implicit-quadtree/tileset.json");
+    let subtrees: Vec<(String, Vec<u8>)> = std::fs::read_dir(format!(
+        "{}/../../../crates/domain/layers/data/tiles3d/tilesets/sparse-implicit-quadtree/subtrees",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .expect("the subtrees")
+    .map(|entry| {
+        let name = entry.expect("a subtree").file_name().to_string_lossy().into_owned();
+
+        (
+            format!("{base}subtrees/{name}"),
+            tileset_file(&format!("sparse-implicit-quadtree/subtrees/{name}")),
+        )
+    })
+    .collect();
+
+    group.bench_function("implicit quadtree", |b| {
+        b.iter(|| {
+            let mut tree = Tree::default();
+
+            tree.add(&json, &format!("{base}tileset.json"), None).expect("tileset");
+
+            let mut next = 0;
+
+            // Each placeholder whose subtree file is there, in the order the tree grows
+            while next < tree.nodes.len() {
+                if let tileset::Content::Tileset(url) = &tree.nodes[next].content
+                    && let Some((url, bytes)) = subtrees.iter().find(|(u, _)| u == url)
+                {
+                    let url = url.clone();
+
+                    tree.add(bytes, &url, Some(next)).expect("subtree");
+                }
+                next += 1;
+            }
+
+            tree
+        });
+    });
+
+    group.finish();
+}
+
+criterion_group!(benches, tree_selection, tree_add);
 criterion_main!(benches);

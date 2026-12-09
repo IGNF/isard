@@ -28,7 +28,9 @@
       "!tests/fixtures/raster-tiles-streaming.json",
       "!tests/fixtures/pmtiles.json",
       "!tests/fixtures/mbtiles.json",
-      "!tests/fixtures/sqlite.json"
+      "!tests/fixtures/sqlite.json",
+      "!tests/fixtures/tileset-read.json",
+      "!crates/domain/layers/data/tiles3d/tilesets"
     ]
   },
   "formatter": {
