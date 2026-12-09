@@ -1,0 +1,129 @@
+//! `ImageDecode` in the browser: the response's `Blob` handed to `createImageBitmap` (off the main thread, the browser's
+//! own decoder), straight alpha, its colors as they are, at the size asked for. A raster tile's edges are read by the
+//! page's decoding workers when they are given (their `decodeImage(blob, size, signal)`), never on the main thread.
+
+use crate::ports::image_decode::{DecodeError, DecodeSize, Decoded, ImageDecode};
+use wasm_bindgen::JsCast;
+use wasm_bindgen::prelude::*;
+use wasm_bindgen_futures::JsFuture;
+
+#[wasm_bindgen]
+extern "C" {
+    /// The global `createImageBitmap`: the page's, or the worker's
+    #[wasm_bindgen(catch, js_name = createImageBitmap)]
+    fn create_image_bitmap(
+        image: &web_sys::Blob,
+        options: &web_sys::ImageBitmapOptions,
+    ) -> Result<js_sys::Promise, JsValue>;
+}
+
+/// The browser's decoder, and the page's decoding workers that read an image's edges
+pub struct Images<'a> {
+    /// The page's decoding workers (`decodeImage(blob, size, signal)` resolving with `{ bitmap, edges }`, or null
+    /// without a worker left); none: the edges are not read
+    workers: Option<&'a JsValue>,
+    /// Aborts the workers' decoding (the tile no longer wanted)
+    signal: Option<web_sys::AbortSignal>,
+}
+
+impl<'a> Images<'a> {
+    /// The browser's decoder; `workers`: the page's decoding workers, which read the edges asked for, their decoding
+    /// aborted by `signal`
+    #[must_use]
+    pub const fn new(workers: Option<&'a JsValue>, signal: Option<web_sys::AbortSignal>) -> Self {
+        Self { workers, signal }
+    }
+}
+
+impl ImageDecode for Images<'_> {
+    type Encoded = web_sys::Blob;
+    type Image = web_sys::ImageBitmap;
+
+    async fn decode(
+        &self,
+        blob: web_sys::Blob,
+        size: DecodeSize,
+    ) -> Result<Decoded<web_sys::ImageBitmap>, DecodeError> {
+        // Its edges read: decoded by the page's decoding workers, which read them there
+        if let (DecodeSize::SquareWithEdges(side), Some(workers)) = (size, self.workers)
+            && let Some(decoded) = decoded_with_edges(workers, &blob, side, self.signal.as_ref()).await?
+        {
+            return Ok(decoded);
+        }
+
+        let options = bitmap_options(size.side());
+        let promise = create_image_bitmap(&blob, &options).map_err(|e| unreadable(&e))?;
+        let image = JsFuture::from(promise).await.map_err(|e| unreadable(&e))?;
+
+        Ok(Decoded {
+            image: image.unchecked_into(),
+            edges: None,
+        })
+    }
+}
+
+/// The options of `createImageBitmap` for an image the shaders read: straight alpha (they blend it), colors as they
+/// are, `side` × `side` (any other size resized, never half-copied into a texture's slot) or the image's own size
+/// without. Also the legacy host's, resizing a page's image to a raster's pool
+#[must_use]
+pub fn bitmap_options(side: Option<u32>) -> web_sys::ImageBitmapOptions {
+    let options = web_sys::ImageBitmapOptions::new();
+
+    options.set_premultiply_alpha(web_sys::PremultiplyAlpha::None);
+    options.set_color_space_conversion(web_sys::ColorSpaceConversion::None);
+    if let Some(side) = side {
+        options.set_resize_width(side);
+        options.set_resize_height(side);
+    }
+
+    options
+}
+
+/// An image decoded by the page's decoding workers at `size` × `size`, with its four edges' pixels
+/// (`ports::image_decode::edges`). None when the workers have no such method or no worker left (they resolve with
+/// null): decoded here then, its edges unread. A rejection is a decoding error, or the decoding aborted
+async fn decoded_with_edges(
+    workers: &JsValue,
+    blob: &web_sys::Blob,
+    size: u32,
+    signal: Option<&web_sys::AbortSignal>,
+) -> Result<Option<Decoded<web_sys::ImageBitmap>>, DecodeError> {
+    let Some(decode) = js_sys::Reflect::get(workers, &JsValue::from_str("decodeImage"))
+        .ok()
+        .and_then(|method| method.dyn_into::<js_sys::Function>().ok())
+    else {
+        return Ok(None);
+    };
+    let failed = |error: JsValue| match signal {
+        Some(signal) if signal.aborted() => DecodeError::Aborted,
+        _ => unreadable(&error),
+    };
+    let signal = signal.map_or(JsValue::UNDEFINED, Into::into);
+    let promise = decode.call3(workers, blob, &size.into(), &signal).map_err(failed)?;
+    let decoded = JsFuture::from(js_sys::Promise::resolve(&promise))
+        .await
+        .map_err(failed)?;
+
+    if decoded.is_null() || decoded.is_undefined() {
+        return Ok(None);
+    }
+
+    let field = |name: &str| js_sys::Reflect::get(&decoded, &JsValue::from_str(name)).map_err(|e| unreadable(&e));
+    let image: web_sys::ImageBitmap = field("bitmap")?
+        .dyn_into()
+        .map_err(|_| DecodeError::Unreadable("the workers gave no image".into()))?;
+    let Ok(edges) = field("edges")?.dyn_into::<js_sys::Uint8Array>() else {
+        image.close();
+        return Err(DecodeError::Unreadable("the workers gave no edges".into()));
+    };
+
+    Ok(Some(Decoded {
+        image,
+        edges: Some(edges.to_vec()),
+    }))
+}
+
+/// The error of an image the browser could not decode, with its message
+fn unreadable(error: &JsValue) -> DecodeError {
+    DecodeError::Unreadable(super::message(error))
+}

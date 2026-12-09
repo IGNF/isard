@@ -37,6 +37,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 - A raster tile that failed is asked again after 1 s (doubled up to 30 s), the streaming's backoff, instead of 2 s.
 
+- A raster tile's image is decoded through the `ImageDecode` port of `isard-system` (in a browser the response's
+  `Blob` handed to `createImageBitmap`, an orthophoto's edges read by the decoding workers; natively JPEG and PNG on
+  `isard_system::native::images`' threads, the 3D Tiles' and models' textures too) and copied into its slot by
+  `isard-rhi`'s `Gpu::copy_image` (WebGPU's `copyExternalImageToTexture`, the pixels written natively and on Metal).
+  Natively the application no longer brings an image decoder: `set_decoder` and the `Decoder` trait are replaced by
+  `set_images(Images::new(threads, wake))`; without it no image is decoded (the raster tiles missing, as without a
+  decoder before).
+
 ### Added
 
 - `registerCrs(name, '+proj=…')`: a proj4 definition on WGS 84's datum, in metres, read by isard itself and named for

@@ -1,11 +1,13 @@
 //! The browser as the engine's host: `performance.now()`, the page's timers and microtasks, its console, `fetch` with
 //! the page's rules (`setRequestHeaders`, `setAllowedOrigins`: `isard_system::web::rules`), images decoded by
-//! `createImageBitmap` off the main thread, the page's loaders (functions returning promises)
+//! `createImageBitmap` off the main thread (`isard_system::web::images`), the page's loaders (functions returning
+//! promises)
 
 use super::{Aborts, DecodedImage, DrawsCaps, DrawsTiles, Fetch, HEIGHTS_BYTES, Host, TileRequest};
 use isard_map::camera::tiles::TileId;
-use isard_system::Priority;
+use isard_system::web::images::{Images, bitmap_options};
 use isard_system::web::rules::{self, allowed_url, fetch_priority};
+use isard_system::{DecodeSize, Decoded, ImageDecode, Priority};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
@@ -32,6 +34,7 @@ extern "C" {
 
 impl Host for Browser {
     type Image = web_sys::ImageBitmap;
+    type Encoded = web_sys::Blob;
     type Abort = web_sys::AbortController;
     type TileLoader = PageTiles;
     type CapLoader = PageCaps;
@@ -65,12 +68,7 @@ impl Host for Browser {
         web_sys::console::error_1(&JsValue::from_str(message));
     }
 
-    async fn fetch_image(
-        request: &TileRequest<'_>,
-        size: u32,
-        blank: &[(u32, u64)],
-        edges: Option<&Option<JsValue>>,
-    ) -> Result<(Self::Image, Option<Vec<u8>>), Fetch> {
+    async fn fetch_encoded_image(request: &TileRequest<'_>, blank: &[(u32, u64)]) -> Result<web_sys::Blob, Fetch> {
         let response = fetched(request).await?;
         let blob = body(&response).await.map_err(|_| Fetch::Transient)?;
 
@@ -84,16 +82,26 @@ impl Host for Browser {
             }
         }
 
-        // Its edges read: decoded by the page's decoding workers, which read them there
-        if let Some(workers) = edges.and_then(Option::as_ref)
-            && let Some((bitmap, edges)) = decoded_with_edges(workers, &blob, size, request.abort).await?
-        {
-            return Ok((bitmap, Some(edges)));
-        }
+        Ok(blob)
+    }
 
-        let bitmap = decode(&blob, size).await.map_err(|_| Fetch::Transient)?;
+    async fn decode_image(
+        blob: web_sys::Blob,
+        size: u32,
+        edges: Option<&Option<JsValue>>,
+        abort: &web_sys::AbortController,
+    ) -> Result<(web_sys::ImageBitmap, Option<Vec<u8>>), Fetch> {
+        // The decoding workers only when the edges are read: their signal asked for then only
+        let workers = edges.and_then(Option::as_ref);
+        let images = Images::new(workers, workers.map(|_| abort.signal()));
+        let size = if workers.is_some() {
+            DecodeSize::SquareWithEdges(size)
+        } else {
+            DecodeSize::Square(size)
+        };
+        let Decoded { image, edges } = images.decode(blob, size).await.map_err(|_| Fetch::Transient)?;
 
-        Ok((bitmap, None))
+        Ok((image, edges))
     }
 
     async fn fetch_heights(request: &TileRequest<'_>) -> Result<(Vec<f32>, Option<Vec<u8>>), Fetch> {
@@ -133,6 +141,10 @@ impl DecodedImage for web_sys::ImageBitmap {
 
     fn close(&self) {
         web_sys::ImageBitmap::close(self);
+    }
+
+    fn source(&self) -> isard_rhi::memory::ImageSource<'_> {
+        isard_rhi::memory::ImageSource::Bitmap(self)
     }
 }
 
@@ -231,22 +243,10 @@ async fn sized(bitmap: web_sys::ImageBitmap, size: u32) -> Result<web_sys::Image
 /// An image at the pool's size, decoded again off the main thread
 async fn resize(bitmap: &web_sys::ImageBitmap, size: u32) -> Result<web_sys::ImageBitmap, JsValue> {
     let window = web_sys::window().ok_or("no window")?;
-    let options = bitmap_options(size);
+    let options = bitmap_options(Some(size));
     let promise = window.create_image_bitmap_with_image_bitmap_and_image_bitmap_options(bitmap, &options)?;
 
     JsFuture::from(promise).await?.dyn_into()
-}
-
-/// Straight alpha (the shader blends it), colors as they are, `size` × `size`
-fn bitmap_options(size: u32) -> web_sys::ImageBitmapOptions {
-    let options = web_sys::ImageBitmapOptions::new();
-
-    options.set_premultiply_alpha(web_sys::PremultiplyAlpha::None);
-    options.set_color_space_conversion(web_sys::ColorSpaceConversion::None);
-    options.set_resize_width(size);
-    options.set_resize_height(size);
-
-    options
 }
 
 /// The response of a tile's request, its status sorted (`super::status`); `responded` set once its server answered
@@ -288,52 +288,6 @@ async fn fetch_response(request: &TileRequest<'_>) -> Result<web_sys::Response, 
 /// The body of a response
 async fn body(response: &web_sys::Response) -> Result<web_sys::Blob, JsValue> {
     JsFuture::from(response.blob()?).await?.dyn_into()
-}
-
-/// An image decoded by the page's decoding workers at `size` × `size`, with its four edges' pixels
-/// (`raster::blank::edges`): their `decodeImage(blob, size, signal)`, resolving with `{ bitmap, edges }`. None when the
-/// pool has no such method or no worker left (it resolves with null): decoded in the page then, its edges unread. A
-/// rejection (a decoding error, the request aborted) is a transient failure, as a decoding error in the page
-async fn decoded_with_edges(
-    workers: &JsValue,
-    blob: &web_sys::Blob,
-    size: u32,
-    abort: &web_sys::AbortController,
-) -> Result<Option<(web_sys::ImageBitmap, Vec<u8>)>, Fetch> {
-    let Some(decode) = js_sys::Reflect::get(workers, &JsValue::from_str("decodeImage"))
-        .ok()
-        .and_then(|method| method.dyn_into::<js_sys::Function>().ok())
-    else {
-        return Ok(None);
-    };
-    let promise = decode
-        .call3(workers, blob, &size.into(), abort.signal().as_ref())
-        .map_err(|_| Fetch::Transient)?;
-    let decoded = JsFuture::from(js_sys::Promise::resolve(&promise))
-        .await
-        .map_err(|_| Fetch::Transient)?;
-
-    if decoded.is_null() || decoded.is_undefined() {
-        return Ok(None);
-    }
-
-    let field = |name: &str| js_sys::Reflect::get(&decoded, &JsValue::from_str(name)).map_err(|_| Fetch::Transient);
-    let bitmap: web_sys::ImageBitmap = field("bitmap")?.dyn_into().map_err(|_| Fetch::Transient)?;
-    let Ok(edges) = field("edges")?.dyn_into::<js_sys::Uint8Array>() else {
-        bitmap.close();
-        return Err(Fetch::Transient);
-    };
-
-    Ok(Some((bitmap, edges.to_vec())))
-}
-
-async fn decode(blob: &web_sys::Blob, size: u32) -> Result<web_sys::ImageBitmap, JsValue> {
-    let window = web_sys::window().ok_or("no window")?;
-    // Every slot has the pool's size: any other size (512 px tiles, an error image) is resized, never half-copied
-    let options = bitmap_options(size);
-    let bitmap = JsFuture::from(window.create_image_bitmap_with_blob_and_image_bitmap_options(blob, &options)?).await?;
-
-    bitmap.dyn_into()
 }
 
 /// The error of a request refused (`setAllowedOrigins`): final, never asked again

@@ -3,7 +3,7 @@
 isard's engine on WebGPU, compiled to WebAssembly (`isard_webgpu_bg.wasm`). Built natively too, through Vulkan, Metal
 or DirectX 12 (`libisard_wgpu`; `Engine::headless`: a frame drawn into a texture and read back, `tests/native.rs`; `Engine::windowed`: a window's
 surface, the native application [`apps/native`](../../../../apps/native/)): what it asks of its host is behind ports
-(`host`, the browser's in `host::web`, the native one in `host::native`, its `Decoder` answering later from the
+(`host`, the browser's in `host::web`, the native one in `host::native`, its `Images` (`isard_system::native::images`) answering later from the
 host's threads), and a native host moves the camera through the same methods as the page (`pan`, `zoom_at`, `rotate`,
 `camera_as_moved`, `ground_mercator`). What needs no GPU is in `legacy/crates/core`
 (and the workers' modules), tested natively.
@@ -63,7 +63,7 @@ flowchart TB
       depth bias, the relief through a page table; its uniforms and page tables on the memory port, the tables
       `Gpu::grid`s sized by the extent; a raster source read through the core's `TilePool`, its pool bound by handle,
       `isard_rhi::memory::Image`, kept by `isard_rhi::wgpu::memory`, made by `Gpu::array` and written by
-      `Gpu::write_array`, the host's images copied in by the engine: `raster::HostImages`), `draped`, `grid`, `inputs` (the ground layers' textures; their uniforms laid out by
+      `Gpu::write_array`, the host's images copied in by the engine: `Gpu::copy_image`), `draped`, `grid`, `inputs` (the ground layers' textures; their uniforms laid out by
       `isard_graphic_engine::shaders::inputs`).
   - `render::Shared` (`engine.shared`): the groups' layouts of the passes written by hand, the empty textures, the
     draw lists' pipelines (`backend`, `pipelines`).

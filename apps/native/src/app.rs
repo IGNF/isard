@@ -3,7 +3,6 @@
 //! refresh, the engine's tasks run as answers come in.
 
 mod controls;
-mod images;
 mod labels;
 mod map;
 #[cfg(target_vendor = "apple")]
@@ -19,7 +18,7 @@ mod vectors;
 use controls::Controls;
 use isard_system::native::{Network, cache_folder};
 use isard_wgpu::Engine;
-use isard_wgpu::host::native::{run_tasks, set_decoder, set_network};
+use isard_wgpu::host::native::{Images, run_tasks, set_images, set_network};
 use map::{Basemap, Map, View};
 use network::Wake;
 use std::rc::Rc;
@@ -465,7 +464,7 @@ fn open(engine: &mut Engine, options: &Options, wake: &Wake) -> Result<Map, Stri
     );
 
     set_network(Some(Rc::new(network::Requests::new(&http, wake))));
-    set_decoder(Some(Rc::new(images::Images::new(available_threads() / 2, wake))));
+    set_images(Images::new(available_threads() / 2, wake).map_err(|e| e.to_string())?);
 
     let models = http.clone();
     let map = Map::open(engine, &options.view, options.basemap, options.night, http, wake)?;

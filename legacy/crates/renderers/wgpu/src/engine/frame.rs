@@ -308,7 +308,7 @@ impl Engine {
         // Out of the engine while it prepares: the hooks read it as given (`isard_engine::map::FrameHooks`)
         let mut map = std::mem::take(&mut self.map);
         let prepared = map.prepare_slots(
-            &crate::render::layers::raster::HostImages(&shared.memory),
+            &shared.memory,
             ctx,
             (&around, heights),
             &mut Hooks {

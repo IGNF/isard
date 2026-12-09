@@ -4,7 +4,6 @@
 //! texture of two layers (the north, the south).
 
 use crate::host::{Abort, Aborts, CapLoader, DecodedImage, DrawsCaps, Image};
-use crate::render::copy::CopyImage;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -161,20 +160,7 @@ impl Caps {
         }
 
         for (pole, image) in self.inbox.borrow_mut().drain(..) {
-            image.copy_into(
-                queue,
-                wgpu::TexelCopyTextureInfo {
-                    texture: &self.texture,
-                    mip_level: 0,
-                    origin: wgpu::Origin3d { x: 0, y: 0, z: pole },
-                    aspect: wgpu::TextureAspect::All,
-                },
-                wgpu::Extent3d {
-                    width: CAP_PX,
-                    height: CAP_PX,
-                    depth_or_array_layers: 1,
-                },
-            );
+            isard_rhi::wgpu::memory::copy_image(queue, image.source(), image.size(), &self.texture, pole);
             self.ready[pole as usize] = true;
             self.uploaded.push(image);
         }

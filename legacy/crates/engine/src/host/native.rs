@@ -1,12 +1,14 @@
 //! The native host: a monotonic clock (`Instant`), the engine's tasks run on the application's thread when it calls
-//! `run_tasks` (in its event loop, or until the map is loaded), its messages on the standard error, the network and the
-//! image decoder the application gives (`set_network`, `set_decoder`: both answer later, so that an application can
-//! run them on threads of its own), the tiles it draws itself (`Tiles`, `Caps`). The renderer draws the map into a
-//! window or headless (`isard-wgpu`'s `Engine::windowed`, `Engine::headless`).
+//! `run_tasks` (in its event loop, or until the map is loaded), its messages on the standard error, the network the
+//! application gives (`set_network`: it answers later, so that an application can run it on threads of its own), the
+//! images decoded on isard's decoding threads (`isard_system::native::images`, given with the application's wake by
+//! `set_images`), the tiles it draws itself (`Tiles`, `Caps`). The renderer draws the map into a window or headless
+//! (`isard-wgpu`'s `Engine::windowed`, `Engine::headless`).
 
 use super::{Aborts, DecodedImage, DrawsCaps, DrawsTiles, Fetch, HEIGHTS_BYTES, Host, TileRequest};
 pub use isard_map::camera::tiles::TileId;
-use isard_system::Answer;
+pub use isard_system::native::images::{Image, Images};
+use isard_system::{Answer, DecodeSize, Decoded, ImageDecode};
 use std::cell::{Cell, RefCell};
 use std::io::Write;
 use std::pin::Pin;
@@ -20,44 +22,16 @@ pub struct Native;
 /// A task or an answer on its way, on this thread
 pub type LocalFuture<T> = Pin<Box<dyn Future<Output = T>>>;
 
-/// A decoded image: RGBA8, straight alpha, rows from the top
-#[derive(Clone)]
-pub struct Image {
-    width: u32,
-    height: u32,
-    pixels: Rc<[u8]>,
-}
-
-impl Image {
-    /// An image of `width` × `height` pixels; None unless `pixels` holds 4 bytes each
-    #[must_use]
-    pub fn new(width: u32, height: u32, pixels: Vec<u8>) -> Option<Self> {
-        (pixels.len() == width as usize * height as usize * 4).then(|| Self {
-            width,
-            height,
-            pixels: pixels.into(),
-        })
-    }
-
-    /// Its pixels: RGBA8, rows from the top
-    #[must_use]
-    pub fn pixels(&self) -> &[u8] {
-        &self.pixels
-    }
-
-    /// Its width and height
-    #[must_use]
-    pub const fn dimensions(&self) -> (u32, u32) {
-        (self.width, self.height)
-    }
-}
-
 impl DecodedImage for Image {
     fn size(&self) -> (u32, u32) {
-        (self.width, self.height)
+        self.dimensions()
     }
 
     fn close(&self) {}
+
+    fn source(&self) -> isard_rhi::memory::ImageSource<'_> {
+        isard_rhi::memory::ImageSource::Rgba(self.pixels())
+    }
 }
 
 /// The abort of a request: its future checks it (`Aborts::aborted`)
@@ -155,17 +129,11 @@ pub trait Network {
     ) -> LocalFuture<Option<Answer>>;
 }
 
-/// The image decoder: an image's bytes (PNG, JPEG, WebP…) decoded, off the frame's thread where the application can
-pub trait Decoder {
-    /// The image of `bytes` at `size` × `size` (another size resized), or at its own size without (a model's
-    /// texture), straight alpha; None if it cannot be read
-    fn decode(&self, bytes: Vec<u8>, size: Option<u32>) -> LocalFuture<Option<Image>>;
-}
-
 thread_local! {
-    /// The application's network and image decoder (`set_network`, `set_decoder`)
+    /// The application's network (`set_network`)
     static NETWORK: RefCell<Option<Rc<dyn Network>>> = const { RefCell::new(None) };
-    static DECODER: RefCell<Option<Rc<dyn Decoder>>> = const { RefCell::new(None) };
+    /// The images' decoding threads (`set_images`)
+    static IMAGES: RefCell<Option<Images>> = const { RefCell::new(None) };
     /// The engine's tasks on this thread (`spawn`), run by `run_tasks`
     static TASKS: RefCell<Vec<LocalFuture<()>>> = const { RefCell::new(Vec::new()) };
 }
@@ -175,9 +143,15 @@ pub fn set_network(network: Option<Rc<dyn Network>>) {
     NETWORK.with(|n| *n.borrow_mut() = network);
 }
 
-/// The decoder of the images fetched by URL; none: such tiles are missing
-pub fn set_decoder(decoder: Option<Rc<dyn Decoder>>) {
-    DECODER.with(|d| *d.borrow_mut() = decoder);
+/// The threads decoding the images, made with the application's wake (`Images::new`): each image decoded wakes its
+/// event loop. Without, no image is decoded: the raster tiles are missing, the models' textures left out
+pub fn set_images(images: Images) {
+    IMAGES.with(|i| *i.borrow_mut() = Some(images));
+}
+
+/// The images' decoding threads (`set_images`)
+fn images() -> Option<Images> {
+    IMAGES.with(|i| i.borrow().clone())
 }
 
 /// Runs the engine's tasks as far as they go now (tiles arrived, timers due), each task polled once: tasks they
@@ -331,12 +305,12 @@ pub fn off_thread<T: Send + 'static>(job: impl FnOnce() -> T + Send + 'static) -
     }))
 }
 
-/// An image of a file (a model's texture: PNG, JPEG…) decoded at its own size, straight alpha; None without a decoder
-/// or if it cannot be read
+/// An image of a file (a model's texture: PNG, JPEG…) decoded at its own size, straight alpha; None if it cannot be
+/// read
 pub async fn decode_file_image(bytes: Vec<u8>) -> Option<Image> {
-    let decoder = DECODER.with(|d| d.borrow().clone())?;
+    let decoded = images()?.decode(bytes, DecodeSize::Own).await.ok()?;
 
-    decoder.decode(bytes, None).await
+    Some(decoded.image)
 }
 
 /// The answer to a GET of a tile's URL through the application's network, its status sorted
@@ -357,6 +331,7 @@ async fn get(request: &TileRequest<'_>) -> Result<Vec<u8>, Fetch> {
 
 impl Host for Native {
     type Image = Image;
+    type Encoded = Vec<u8>;
     type Abort = Abort;
     type TileLoader = TileLoader;
     type CapLoader = CapLoader;
@@ -394,21 +369,29 @@ impl Host for Native {
         let _ = writeln!(std::io::stderr(), "error: {message}");
     }
 
-    async fn fetch_image(
-        request: &TileRequest<'_>,
-        size: u32,
-        blank: &[(u32, u64)],
-        edges: Option<&()>,
-    ) -> Result<(Image, Option<Vec<u8>>), Fetch> {
+    async fn fetch_encoded_image(request: &TileRequest<'_>, blank: &[(u32, u64)]) -> Result<Vec<u8>, Fetch> {
         let body = get(request).await?;
 
         if super::is_blank(&body, blank) {
             return Err(Fetch::Missing);
         }
 
-        let decoder = DECODER.with(|d| d.borrow().clone()).ok_or(Fetch::Missing)?;
-        let image = sized(decoder.decode(body, Some(size)).await.ok_or(Fetch::Transient)?, size)?;
-        let edges = edges.map(|()| crate::raster::blank::edges(&image.pixels, size as usize));
+        Ok(body)
+    }
+
+    async fn decode_image(
+        bytes: Vec<u8>,
+        size: u32,
+        edges: Option<&()>,
+        _abort: &Abort,
+    ) -> Result<(Image, Option<Vec<u8>>), Fetch> {
+        let images = images().ok_or(Fetch::Missing)?;
+        let size = if edges.is_some() {
+            DecodeSize::SquareWithEdges(size)
+        } else {
+            DecodeSize::Square(size)
+        };
+        let Decoded { image, edges } = images.decode(bytes, size).await.map_err(|_| Fetch::Transient)?;
 
         Ok((image, edges))
     }

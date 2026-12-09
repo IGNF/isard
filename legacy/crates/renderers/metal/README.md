@@ -18,7 +18,6 @@ cargo test -p isard-metal     # the blocks, a vector style's tiles and the groun
 | Module | |
 |---|---|
 | `draw` | a frame on Metal (`Renderer`): its textures (4 samples a pixel, read back or copied into a window's drawable), the views' uniforms of its nodes, each node's pass begun (`isard_rhi::metal::encode::MetalPass`) and its lists encoded by the renderer (`isard_graphic_engine::renderer::encode`: the same walk as any backend's), then the page's effects, the compute kernels' dispatches, the picking pass, the GPU's timing |
-| `raster` | the Metal memory as the raster sources write it (`HostImages`): a host's decoded image written into a pool's slot |
 
 What leaves this crate next: the walk of the frame's graph goes to the frame function of
 `isard-graphic-engine::renderer` (slice 5 of the migration, `docs/contribute/target.md`), which drives both backends

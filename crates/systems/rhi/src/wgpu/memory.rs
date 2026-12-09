@@ -7,8 +7,8 @@ use super::device::DEPTH;
 use super::mips::Mips;
 use super::table;
 use crate::memory::{
-    ArrayFormat, BlockFormat, BlockFormats, Buffer, BufferUse, GROUP_OBJECTS, Gpu, Handle, Image, ImageLevel, Object,
-    Read, Released, Slots, Table, TableFormat, TargetFormat,
+    ArrayFormat, BlockFormat, BlockFormats, Buffer, BufferUse, GROUP_OBJECTS, Gpu, Handle, Image, ImageLevel,
+    ImageSource, Object, Read, Released, Slots, Table, TableFormat, TargetFormat,
 };
 use std::cell::{Ref, RefCell};
 
@@ -23,6 +23,61 @@ pub const SCENE_DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Un
 #[must_use]
 pub const fn array_layers(n: u32) -> u32 {
     if n < 2 { 2 } else { n }
+}
+
+/// Copies a decoded image of the platform, `size` texels, into layer `layer` of `texture` (RGBA8), as much of it as
+/// the texture holds, straight alpha: its pixels written, the browser's image copied by the GPU
+/// (`copy_external_image_to_texture`). `Memory::copy_image`'s, and the engine's for its textures made outside the
+/// memory (a raster's polar caps, a panorama's images)
+pub fn copy_image(
+    queue: &wgpu::Queue,
+    image: ImageSource<'_>,
+    (width, height): (u32, u32),
+    texture: &wgpu::Texture,
+    layer: u32,
+) {
+    let destination = wgpu::TexelCopyTextureInfo {
+        texture,
+        mip_level: 0,
+        origin: wgpu::Origin3d { x: 0, y: 0, z: layer },
+        aspect: wgpu::TextureAspect::All,
+    };
+    let extent = wgpu::Extent3d {
+        width: width.min(texture.width()),
+        height: height.min(texture.height()),
+        depth_or_array_layers: 1,
+    };
+
+    match image {
+        ImageSource::Rgba(pixels) => queue.write_texture(
+            destination,
+            pixels,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(width * 4),
+                rows_per_image: Some(height),
+            },
+            extent,
+        ),
+        #[cfg(target_arch = "wasm32")]
+        ImageSource::Bitmap(bitmap) => queue.copy_external_image_to_texture(
+            &wgpu::CopyExternalImageSourceInfo {
+                source: wgpu::ExternalImageSource::ImageBitmap(bitmap.clone()),
+                origin: wgpu::Origin2d::ZERO,
+                flip_y: false,
+            },
+            wgpu::CopyExternalImageDestInfo {
+                texture: destination.texture,
+                mip_level: destination.mip_level,
+                origin: destination.origin,
+                aspect: destination.aspect,
+                color_space: wgpu::PredefinedColorSpace::Srgb,
+                // Straight alpha, as decoded: the shaders blend it
+                premultiplied_alpha: false,
+            },
+            extent,
+        ),
+    }
 }
 
 /// The texture format of a target of `format` drawn into off the frame
@@ -762,6 +817,18 @@ impl Gpu for Memory {
                 depth_or_array_layers: 1,
             },
         );
+    }
+
+    fn copy_image(&self, image: ImageSource<'_>, array: &Image, layer: u32) -> Result<(), String> {
+        let objects = self.objects();
+
+        if let Some(texture) = objects.array(array) {
+            let side = texture.width();
+
+            copy_image(&self.queue, image, (side, side), texture, layer);
+        }
+
+        Ok(())
     }
 
     fn release(&self) {

@@ -1,5 +1,5 @@
-//! The downloads of a raster source, through its host (`host::Host`): images fetched and decoded, altitudes as raw
-//! floats, tiles and altitudes drawn by the application's loader
+//! The downloads of a raster source, through its host (`host::Host`): images fetched, then decoded by the
+//! `ImageDecode` port, altitudes as raw floats, tiles and altitudes drawn by the application's loader
 
 use super::blank::Blank;
 use crate::host::{self, Abort, DecodedImage, Decoders, DrawsTiles, Fetch, Host, TileLoader, TileRequest};
@@ -77,8 +77,9 @@ pub async fn attempt(attempt: &Attempt<'_>) -> Result<Pixels, Fetch> {
         }
         (None, None) => {
             let z = attempt.tile.z;
+            let encoded = host::Platform::fetch_encoded_image(&request(), &blank.tiles).await?;
             let edges = blank.reads_edges(z).then_some(attempt.decoders);
-            let (image, edges) = host::Platform::fetch_image(&request(), size, &blank.tiles, edges).await?;
+            let (image, edges) = host::Platform::decode_image(encoded, size, edges, attempt.abort).await?;
 
             // Partly blank (an orthophoto's border crosses it): its ancestor stands in for all of it
             if edges.is_some_and(|edges| blank.padded(z, &edges, size as usize)) {

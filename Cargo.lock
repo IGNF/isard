@@ -1117,6 +1117,7 @@ dependencies = [
  "objc2 0.6.5",
  "objc2-foundation 0.3.2",
  "objc2-metal 0.3.2",
+ "web-sys",
  "wgpu",
 ]
 
@@ -1156,6 +1157,7 @@ dependencies = [
 name = "isard-system"
 version = "2.38.1"
 dependencies = [
+ "image",
  "js-sys",
  "ureq",
  "wasm-bindgen",
