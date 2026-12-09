@@ -1,14 +1,67 @@
 /**
- * Files that hold tiles, read by the vector tiles module (`isard-layers`' `xyz::archive`, in the page or in a worker
- * alike): a PMTiles archive (`pmtiles://<archive>`) or an MBTiles file (`mbtiles://<file>`), read in place by range
- * requests. A tile URL `pmtiles://<archive>/{z}/{x}/{y}` names a tile of it, as MapLibre's protocol does; GeoPackage
- * tiles (`gpkg://`) are read by `geopackage-tiles.ts`.
+ * Files that hold tiles, read by the archives module (`isard_archives_bg.wasm`, `bindings/archives`: `isard-layers`'
+ * `xyz::archive`, in the page or in a worker alike), loaded beside the vector tiles module with the first file: a
+ * PMTiles archive (`pmtiles://<archive>`) or an MBTiles file (`mbtiles://<file>`), read in place by range requests. A
+ * tile URL `pmtiles://<archive>/{z}/{x}/{y}` names a tile of it, as MapLibre's protocol does; GeoPackage tiles
+ * (`gpkg://`) are read by `geopackage-tiles.ts`.
  */
 
-import { loadVectorTilesModule, moduleDownload } from '../decoding/basemap/module.ts';
+import { vectorTilesModule } from '../decoding/basemap/module.ts';
 import type { Priority } from '../decoding/basemap/protocol.ts';
+import { request } from '../util/fetch.ts';
 import { isRecord } from '../util/guards.ts';
-import { describeArchive, downloadTile } from '../wasm/isard_vector_tiles.js';
+import { requestRules, sendRules } from '../util/requests.ts';
+import initArchives, {
+  __wbg_reset_state,
+  describeArchive,
+  readArchiveTile,
+  setRequestHeaders,
+  setUrlCheck,
+} from '../wasm/isard_archives.js';
+
+/** Where the archives module takes the page's request rules, for its range requests */
+const rulesTaker = { setRequestHeaders, setUrlCheck };
+/** The archives module, loaded once, with the page's request rules */
+let archives: Promise<void> | undefined;
+
+/** The archives module loaded, beside the vector tiles module (the URL the page gave), once */
+const loadArchives = (url: string): Promise<void> => {
+  const beside = vectorTilesModule.url;
+
+  if (!beside) return Promise.reject(new Error(`isard: ${url}: no archives module to read it`));
+
+  archives ??= initArchives({ module_or_path: request(new URL('isard_archives_bg.wasm', beside).href) }).then(() =>
+    sendRules(rulesTaker, requestRules()),
+  );
+  archives.catch(() => {
+    archives = undefined;
+  });
+
+  return archives;
+};
+
+/** The page's request rules given to the archives module when they change, once it is loaded */
+export const sendRulesToArchives = (): void => {
+  void archives?.then(
+    () => sendRules(rulesTaker, requestRules()),
+    () => undefined,
+  );
+};
+
+/** A call of the archives module, loaded first; after a trap (a bug of the module, not of the file: its memory in no
+ * known state) its instance is made again with a fresh memory, as the vector tiles module's (`recoverFromTrap`) */
+const withArchives = async <T>(url: string, call: () => Promise<T>): Promise<T> => {
+  await loadArchives(url);
+  try {
+    return await call();
+  } catch (error) {
+    if (error instanceof WebAssembly.RuntimeError) {
+      __wbg_reset_state();
+      sendRules(rulesTaker, requestRules());
+    }
+    throw error;
+  }
+};
 
 /** What a file of tiles holds, as its header or metadata says */
 export interface ArchiveDescription {
@@ -48,24 +101,18 @@ export const archiveUrl = (url: string, base?: string): string | undefined => {
 /** Whether a URL names a tile of a PMTiles archive or an MBTiles file */
 export const isArchiveUrl = (url: string): boolean => url.startsWith('pmtiles://') || url.startsWith('mbtiles://');
 
-/** The bytes of the tile at `url` (an archive's, decompressed, or downloaded), undefined where there is none */
+/** The bytes of the tile at `url` (`pmtiles://…/{z}/{x}/{y}` or `mbtiles://…`), decompressed, undefined where its file
+ * has none */
 export const tileBytes = (
   url: string,
   priority: Priority = 'auto',
   signal?: AbortSignal,
-): Promise<Uint8Array<ArrayBuffer> | undefined> => {
-  const controller = new AbortController();
-
-  signal?.addEventListener('abort', () => controller.abort(), { once: true });
-
-  return moduleDownload(url, controller, (aborted) => downloadTile(url, priority, aborted));
-};
+): Promise<Uint8Array<ArrayBuffer> | undefined> =>
+  withArchives(url, () => readArchiveTile(url, priority, signal ?? new AbortController().signal));
 
 /** What the file at `url` (`pmtiles://…` or `mbtiles://…`, absolute) holds */
 export const archiveDescription = async (url: string): Promise<ArchiveDescription> => {
-  if (!(await loadVectorTilesModule())) throw new Error(`isard: ${url}: no vector tiles module to read it`);
-
-  const { tileType, minZoom, maxZoom, metadata } = await describeArchive(url);
+  const { tileType, minZoom, maxZoom, metadata } = await withArchives(url, () => describeArchive(url));
   const parsed: unknown = JSON.parse(metadata);
 
   return { tileType, minZoom, maxZoom, metadata: isRecord(parsed) ? parsed : {} };

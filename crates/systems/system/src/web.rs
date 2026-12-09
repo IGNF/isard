@@ -8,7 +8,7 @@
 pub mod rules;
 
 use crate::ports::clock::Clock;
-use crate::ports::fetch::{Fetch, FetchError, IntoBytes, Request, has_body};
+use crate::ports::fetch::{Fetch, FetchError, IntoBytes, Priority, Request, has_body};
 use std::time::Duration;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
@@ -41,6 +41,42 @@ impl Browser {
     #[must_use]
     pub const fn new(signal: Option<web_sys::AbortSignal>) -> Self {
         Self { signal }
+    }
+}
+
+/// A request's Fetch Priority, as the page names it (`"high"`, `"low"`, `"auto"`), for the modules' exports that
+/// download
+mod priority {
+    #![expect(
+        missing_docs,
+        reason = "wasm-bindgen's own items for a string enum: its `__Invalid` variant, its conversions"
+    )]
+
+    use wasm_bindgen::prelude::*;
+
+    /// A request's Fetch Priority
+    #[wasm_bindgen]
+    #[derive(Clone, Copy)]
+    pub enum FetchPriority {
+        /// Before the others
+        High = "high",
+        /// After the others
+        Low = "low",
+        /// As the browser chooses
+        Auto = "auto",
+    }
+}
+
+pub use priority::FetchPriority;
+
+impl From<FetchPriority> for Priority {
+    fn from(priority: FetchPriority) -> Self {
+        match priority {
+            FetchPriority::High => Self::High,
+            FetchPriority::Low => Self::Low,
+            // `__Invalid`: a name the page does not send
+            _ => Self::Auto,
+        }
     }
 }
 

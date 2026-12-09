@@ -211,14 +211,16 @@ export const tile = (
       return layers && read(url, encodeTile(layers));
     }
 
-    // Downloaded by the vector tiles module, or read from its archive (`pmtiles://`, `mbtiles://`): its timeouts and
-    // its retries (`isard-layers`' `xyz::download`)
+    // Read from its file by the archives module (`pmtiles://`, `mbtiles://`), loaded with the first; else downloaded by
+    // the vector tiles module: its timeouts and its retries (`isard-layers`' `xyz::download`)
     const controller = new AbortController();
 
     downloads.set(url, { controller, jobs: new Set([job]) });
 
     try {
-      const bytes = await moduleDownload(url, controller, (signal) => downloadTile(url, priority, signal));
+      const bytes = isArchiveUrl(url)
+        ? await archivedTileBytes(url, priority, controller.signal)
+        : await moduleDownload(url, controller, (signal) => downloadTile(url, priority, signal));
 
       return bytes && read(url, bytes);
     } finally {

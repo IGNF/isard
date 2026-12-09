@@ -4,7 +4,7 @@
 //! served by range requests, and once by a server that ignores ranges (the whole file each time).
 
 use isard_layers::xyz::archive::{self, pmtiles};
-use isard_layers::xyz::download::download;
+use isard_layers::xyz::download::download_or_read;
 use isard_system::{Clock, Fetch, FetchError, Priority, Request};
 use serde_json::Value as Json;
 use std::cell::Cell;
@@ -80,7 +80,7 @@ fn fixture(name: &str) -> (String, Json) {
     (fixtures, json)
 }
 
-/// Every tile of every file of a fixture read through `download`, served by ranges or whole, against its bytes
+/// Every tile of every file of a fixture read through `download_or_read`, served by ranges or whole, against its bytes
 fn check_tiles(name: &str, files: &str, scheme: &str) {
     let (fixtures, fixture) = fixture(name);
 
@@ -98,7 +98,7 @@ fn check_tiles(name: &str, files: &str, scheme: &str) {
             for tile in file["tiles"].as_array().expect("tiles") {
                 let n = |key: &str| tile[key].as_u64().expect("a number");
                 let tile_url = format!("{scheme}://{url}/{}/{}/{}", n("z"), n("x"), n("y"));
-                let bytes = now(download(&served, &served, &tile_url, Priority::Auto)).expect("read");
+                let bytes = now(download_or_read(&served, &served, &tile_url, Priority::Auto)).expect("read");
 
                 assert_eq!(
                     bytes.as_deref().map_or(Json::Null, |bytes| Json::from(base64(bytes))),
@@ -255,7 +255,7 @@ fn time_per_tile() {
                 .collect();
             let run = || {
                 urls.iter().for_each(|url| {
-                    now(download(&served, &served, url, Priority::Auto)).expect("read");
+                    now(download_or_read(&served, &served, url, Priority::Auto)).expect("read");
                 })
             };
 

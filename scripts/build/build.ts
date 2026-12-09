@@ -103,7 +103,15 @@ const MODULES: { name: string; crate: string; cargo: string[]; bindgen?: string[
     // https://github.com/wasm-bindgen/wasm-bindgen/pull/4909. "Experimental" means it may change between versions,
     // hence wasm-bindgen pinned (Cargo.toml): read its documentation again when raising it
     bindgen: ['--experimental-reset-state-function'],
-    why: 'the vector tiles downloaded through the Fetch port and read, and those of `vectors()` styled, cut and made ready for the GPU in one call (isard-layers and isard-system, through bindings/vector-tiles), in the basemap workers, with the first tile',
+    why: 'the vector tiles downloaded through the Fetch port (HTTP alone, the files of tiles read by the archives module) and read, and those of `vectors()` styled, cut and made ready for the GPU in one call (isard-layers and isard-system, through bindings/vector-tiles), in the basemap workers, with the first tile',
+  },
+  {
+    name: 'isard_archives',
+    crate: 'isard_bindings_archives',
+    cargo: ['-p', 'isard-bindings-archives'],
+    // Its instance made again with a fresh memory after a trap (`cartography/archives.ts`), as the vector tiles module's
+    bindgen: ['--experimental-reset-state-function'],
+    why: "the tiles of PMTiles archives and MBTiles files read in place (isard-layers' xyz::archive, through bindings/archives), in the page or a basemap worker, with the first of them",
   },
   {
     name: 'isard_grid',
