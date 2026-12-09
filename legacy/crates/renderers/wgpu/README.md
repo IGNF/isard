@@ -110,7 +110,7 @@ flowchart TB
   the CPU (`Layer::pick_ground`). Pure parts in `isard_core::pick`.
 - The decoding workers run the 3D Tiles module (`isard_tiles3d_bg.wasm`, `legacy/crates/tiles3d` with `module`), not the
   engine: the engine takes what they decode. The tiles' loading state (`isard_core::loading`) and vertices
-  (`tiles3d::vertices`) are shared there too.
+  (`isard_graphic_engine::renderer::meshes::vertices::points`) are shared there too.
 - In `legacy/crates/core`, shared with the workers' modules and tested natively, the base: the feature styles (`style`), the
   layers' anchor (`view::anchor`), the points of the circles (`mesh::points`), the line layers' pieces
   (`mesh::polylines`), the fills' prisms

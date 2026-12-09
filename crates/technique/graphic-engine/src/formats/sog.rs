@@ -3,7 +3,7 @@
 //! (smallest three), the scales and the colors as indices into codebooks, the opacity in the colors' alpha. The higher
 //! degrees of the spherical harmonics (`shN`) are left out, as for the other splats.
 
-use isard_graphic_engine::formats::gltf::splats::{SH_C0, Stored};
+use crate::formats::gltf::splats::{SH_C0, Stored};
 use serde_json::Value;
 
 /// The signature of a zip's local file header

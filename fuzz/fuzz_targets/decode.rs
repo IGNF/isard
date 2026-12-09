@@ -7,8 +7,8 @@ use glam::DMat4;
 use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {
-    let _ = tiles3d::decode::draco_requests(data);
-    let _ = tiles3d::decode::spz_requests(data);
+    let _ = isard_layers::city::tiles3d::content::draco_requests(data);
+    let _ = isard_layers::city::tiles3d::content::spz_requests(data);
     // A transform as the tilesets give them (ECEF, far from the origin) and the identity
     let transform = DMat4::from_translation(glam::DVec3::new(4_045_000.0, 212_000.0, 4_910_000.0));
     let y_up = data.len() % 2 == 0;
@@ -18,6 +18,6 @@ fuzz_target!(|data: &[u8]| {
             bytes: data.to_vec(),
         })
         .collect();
-    let _ = tiles3d::decode::decode(data, &transform, y_up, &[], &streams);
-    let _ = tiles3d::decode::decode(data, &DMat4::IDENTITY, !y_up, &[], &[]);
+    let _ = isard_layers::city::tiles3d::content::decode(data, &transform, y_up, &[], &streams);
+    let _ = isard_layers::city::tiles3d::content::decode(data, &DMat4::IDENTITY, !y_up, &[], &[]);
 });

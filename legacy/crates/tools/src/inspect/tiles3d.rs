@@ -5,7 +5,7 @@
 
 use super::size;
 use glam::{DMat4, DVec3};
-use isard_tiles3d::decode::{Mesh, decode, decode_here};
+use isard_layers::city::tiles3d::content::{Mesh, decode, decode_here};
 use std::fmt::Write;
 
 /// Property names listed at most
@@ -134,7 +134,7 @@ pub(crate) fn report(bytes: &[u8]) -> Result<String, String> {
         decode_here(bytes, &DMat4::IDENTITY, true)?
     };
     let mut out = format!(
-        "{} (isard_tiles3d::decode::{})\n",
+        "{} (isard_layers::city::tiles3d::content::{})\n",
         container(bytes),
         if bytes.starts_with(b"PK\x03\x04") {
             "decode"

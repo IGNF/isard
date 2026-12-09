@@ -5,7 +5,7 @@
 use glam::DMat4;
 use libfuzzer_sys::fuzz_target;
 use isard_graphic_engine::formats::draco;
-use tiles3d::decode::{decode, draco_requests};
+use isard_layers::city::tiles3d::content::{decode, draco_requests};
 
 fuzz_target!(|data: &[u8]| {
     let transform = DMat4::from_translation(glam::DVec3::new(1_215_012.0, -4_736_313.0, 4_081_605.0));

@@ -112,6 +112,19 @@ impl Body {
 
         DVec3::new(lon.to_degrees(), lat.to_degrees(), h)
     }
+
+    /// East, north and up unit vectors (body axes) at a body-centered position, without trigonometry: up the normal of
+    /// the ellipsoid scaled through the position, which is the geodetic normal on the surface and within 1e-6 rad of it
+    /// up to a kilometre above (`enu` at the position's longitude and latitude); what places many instances at once
+    #[must_use]
+    pub fn enu_at(&self, p: DVec3) -> [DVec3; 3] {
+        let b = self.radius * (1.0 - self.flattening);
+        let (a2, b2) = (self.radius * self.radius, b * b);
+        let up = DVec3::new(p.x / a2, p.y / a2, p.z / b2).normalize_or_zero();
+        let east = DVec3::new(-p.y, p.x, 0.0).normalize_or(DVec3::X);
+
+        [east, up.cross(east), up]
+    }
 }
 
 impl Default for Body {
@@ -132,6 +145,12 @@ pub fn from_ecef(p: DVec3) -> DVec3 {
     Body::EARTH.from_ecef(p)
 }
 
+/// East, north and up unit vectors (ECEF axes) at an ECEF position, on WGS 84 (`Body::enu_at`)
+#[must_use]
+pub fn enu_at(p: DVec3) -> [DVec3; 3] {
+    Body::EARTH.enu_at(p)
+}
+
 /// East, north and up unit vectors (ECEF axes) at a longitude and latitude (degrees)
 #[must_use]
 pub fn enu(lon: f64, lat: f64) -> [DVec3; 3] {
@@ -147,6 +166,22 @@ pub fn enu(lon: f64, lat: f64) -> [DVec3; 3] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn enu_at_a_position_is_enu_at_its_place() {
+        for (lon, lat, h) in [
+            (3.06, 50.63, 0.0),
+            (-75.6, 40.0, 1000.0),
+            (120.0, -33.0, 30.0),
+            (0.0, 0.0, 0.0),
+        ] {
+            let at = enu_at(to_ecef(lon, lat, h));
+
+            for (a, b) in at.iter().zip(enu(lon, lat)) {
+                assert!(a.angle_between(b) < 1e-6, "{lon} {lat} {h}: {a} {b}");
+            }
+        }
+    }
 
     #[test]
     fn round_trip() {

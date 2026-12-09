@@ -138,9 +138,9 @@ pub enum Material {
         /// Its draws' part
         part: material::ModelPart,
     },
-    /// A 3D tile's points (`lidar::points` instances), facing the screen, over the finest level
+    /// A 3D tile's points (`meshes::vertices::points` instances), facing the screen, over the finest level
     TilePoints,
-    /// A point cloud's node's points (`lidar::points` instances), facing the screen, opaque: sized in pixels or by
+    /// A point cloud's node's points (`meshes::vertices::points` instances), facing the screen, opaque: sized in pixels or by
     /// their level's spacing, square or round, colored by their RGB, class, altitude or intensity; drawn in the frame,
     /// or `lit` into the layer's targets (`Pass::Offscreen`: their colors and depth, which `Edl` lays over the frame),
     /// and the picking pass (each point its handle)

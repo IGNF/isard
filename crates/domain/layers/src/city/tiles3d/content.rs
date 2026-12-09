@@ -10,36 +10,27 @@
 //! Content comes from the network: every size and offset is checked (overflow included) before it is used or
 //! allocated, so a malformed tile is an error, never a panic.
 //!
-//! `container` opens the b3dm container, `pnts` reads the point clouds of 3D Tiles 1.0, `i3dm` the instanced models,
-//! `sog` the splats of a SOG file, `metadata` the properties of the features; the glTF itself (its scene, accessors,
-//! meshopt, Draco, splats and animations) is read by `isard_graphic_engine::formats::gltf`, given the tile's root
-//! matrix.
+//! `b3dm` opens the b3dm container, `table` reads the feature tables of 3D Tiles 1.0, `pnts` their point clouds, `i3dm`
+//! the instanced models, `cmpt` the composites; `super::metadata` the properties of the features; the glTF itself (its
+//! scene, accessors, meshopt, Draco, splats and animations) is read by `isard_graphic_engine::formats::gltf`, given the
+//! tile's root matrix, and a SOG file by `isard_graphic_engine::formats::sog` (feature `sog`).
 
-#![forbid(unsafe_code)]
-
-mod container;
-#[cfg(any(feature = "instanced", test))]
+mod b3dm;
+mod cmpt;
 mod i3dm;
-mod metadata;
 mod pnts;
-#[cfg(feature = "sog")]
-mod sog;
 mod table;
 
-/// A SOG file's splats as stored, in its scene's axes (`bun run splats:tiles`)
-#[cfg(feature = "sog")]
-pub use sog::{core as splats_core, decode as read_sog};
-
-pub use metadata::{Properties, Property};
-
-use container::split;
+use super::metadata::{self, Properties};
+use b3dm::split;
 use glam::{DMat4, DVec3};
 use isard_graphic_engine::formats::bytes::index;
 use isard_graphic_engine::formats::draco;
 use isard_graphic_engine::formats::gltf::{
     Gltf, Inflated, Points, Primitive, Splats, animation::Rig, center, parse_glb, relative,
 };
-pub use pnts::oct_decode;
+#[cfg(feature = "sog")]
+use isard_graphic_engine::formats::sog;
 use std::rc::Rc;
 
 /// A decoded tile: its triangle primitives, its points, its splats, their images (as `gltf::Mesh`) and its features'
@@ -95,12 +86,11 @@ pub fn decode(
         });
     }
 
-    // Instanced and composite tiles: decoded in the workers only (the engines without workers leave them out)
-    if matches!(bytes.get(..4), Some(b"i3dm" | b"cmpt")) {
-        #[cfg(any(feature = "instanced", test))]
-        return decode_instanced(bytes, transform, y_up, (draco, spz));
-        #[cfg(not(any(feature = "instanced", test)))]
-        return Err("i3dm and cmpt tiles need the decoding workers".to_owned());
+    if bytes.get(..4) == Some(b"i3dm") {
+        return decode_i3dm(bytes, transform, y_up, (draco, spz));
+    }
+    if bytes.get(..4) == Some(b"cmpt") {
+        return decode_cmpt(bytes, transform, y_up, (draco, spz));
     }
 
     // A zip: SOG splats, decoded in the workers only
@@ -116,19 +106,14 @@ pub fn decode(
     decode_glb(glb, transform, y_up, rtc, (draco, spz), batch.as_ref())
 }
 
-/// An `.i3dm` or a `.cmpt` (its tiles decoded in turn and merged)
-#[cfg(any(feature = "instanced", test))]
-fn decode_instanced(
+/// A `.cmpt`: its tiles decoded in turn and merged (`cmpt::merge`)
+fn decode_cmpt(
     bytes: &[u8],
     transform: &DMat4,
     y_up: bool,
     (draco, spz): (&[draco::Geometry], &[Inflated]),
 ) -> Result<Mesh, String> {
-    if bytes.get(..4) == Some(b"i3dm") {
-        return decode_i3dm(bytes, transform, y_up, (draco, spz));
-    }
-
-    let tiles = cmpt_tiles(bytes)?;
+    let tiles = cmpt::tiles(bytes)?;
 
     if tiles
         .iter()
@@ -144,76 +129,11 @@ fn decode_instanced(
         .map(|t| decode(t, transform, y_up, draco, spz))
         .collect::<Result<Vec<_>, _>>()?;
 
-    merge(meshes)
-}
-
-/// The tiles of a Composite (`.cmpt`): after its 16-byte header, each tile whole (its own header's length)
-#[cfg(any(feature = "instanced", test))]
-fn cmpt_tiles(bytes: &[u8]) -> Result<Vec<&[u8]>, String> {
-    let count = isard_graphic_engine::formats::bytes::u32_at(bytes, 12)?;
-    let end = isard_graphic_engine::formats::bytes::u32_at(bytes, 8)?.min(bytes.len());
-    let mut at = 16;
-    let mut tiles = Vec::new();
-
-    for _ in 0..count {
-        let length = isard_graphic_engine::formats::bytes::u32_at(bytes, at + 8)?;
-        let tile = isard_graphic_engine::formats::bytes::slice(bytes, at, length)
-            .filter(|_| at + length <= end && length >= 12)
-            .ok_or("truncated cmpt")?;
-
-        tiles.push(tile);
-        at += length;
-    }
-
-    Ok(tiles)
-}
-
-/// The meshes of a Composite's tiles as one, around the first's anchor: their primitives, images and points; the
-/// features' properties kept when a single tile has some (they index each tile's own features)
-#[cfg(any(feature = "instanced", test))]
-fn merge(meshes: Vec<Mesh>) -> Result<Mesh, String> {
-    let mut meshes = meshes.into_iter();
-    let mut out = meshes.next().ok_or("an empty cmpt")?;
-    let mut properties = usize::from(out.properties.is_some());
-
-    for mesh in meshes {
-        let shift = (mesh.anchor - out.anchor).as_vec3().to_array();
-        let images = out.images.len();
-        let moved = |positions: Vec<f32>| -> Vec<f32> {
-            positions
-                .as_chunks::<3>()
-                .0
-                .iter()
-                .flat_map(|p| [p[0] + shift[0], p[1] + shift[1], p[2] + shift[2]])
-                .collect()
-        };
-
-        out.images.extend(mesh.images);
-        out.primitives.extend(mesh.primitives.into_iter().map(|p| Primitive {
-            positions: moved(p.positions),
-            image: p.image.map(|i| i + images),
-            ..p
-        }));
-        out.points.extend(mesh.points.into_iter().map(|p| Points {
-            positions: moved(p.positions),
-            ..p
-        }));
-        if mesh.properties.is_some() {
-            properties += 1;
-            out.properties = out.properties.or(mesh.properties);
-        }
-    }
-    if properties > 1 {
-        out.properties = None;
-    }
-    out.rig = None;
-
-    Ok(out)
+    cmpt::merge(meshes)
 }
 
 /// An `.i3dm`: its model decoded once, then its triangles repeated at each instance (`tile transform × instance ×
 /// model`), each instance's vertices its feature
-#[cfg(any(feature = "instanced", test))]
 fn decode_i3dm(
     bytes: &[u8],
     transform: &DMat4,
@@ -292,7 +212,6 @@ fn decode_i3dm(
 
 /// The glTF binary of a b3dm, an i3dm or a glb
 fn glb_of(bytes: &[u8]) -> Result<&[u8], String> {
-    #[cfg(any(feature = "instanced", test))]
     if bytes.get(..4) == Some(b"i3dm") {
         return Ok(i3dm::parse(bytes)?.glb);
     }
@@ -371,9 +290,8 @@ pub fn draco_requests(bytes: &[u8]) -> Result<Vec<draco::Request>, String> {
         return Ok(pnts::draco_request(bytes)?.into_iter().collect());
     }
 
-    #[cfg(any(feature = "instanced", test))]
     if bytes.get(..4) == Some(b"cmpt") {
-        return Ok(cmpt_tiles(bytes)?
+        return Ok(cmpt::tiles(bytes)?
             .into_iter()
             .map(draco_requests)
             .collect::<Result<Vec<_>, _>>()?
@@ -398,9 +316,8 @@ pub fn spz_requests(bytes: &[u8]) -> Result<Vec<Inflated>, String> {
         return Ok(Vec::new());
     }
 
-    #[cfg(any(feature = "instanced", test))]
     if bytes.get(..4) == Some(b"cmpt") {
-        return Ok(cmpt_tiles(bytes)?
+        return Ok(cmpt::tiles(bytes)?
             .into_iter()
             .map(spz_requests)
             .collect::<Result<Vec<_>, _>>()?
@@ -464,7 +381,7 @@ fn feature_properties(gltf: &Gltf, batch: Option<&(serde_json::Value, usize)>) -
 /// # Errors
 ///
 /// As `decode`, and a Draco or SPZ stream that cannot be decoded
-#[cfg(feature = "native")]
+#[cfg(feature = "draco")]
 pub fn decode_here(bytes: &[u8], transform: &DMat4, y_up: bool) -> Result<Mesh, String> {
     let geometry = draco_requests(bytes)?
         .iter()
@@ -489,23 +406,23 @@ pub fn decode_here(bytes: &[u8], transform: &DMat4, y_up: bool) -> Result<Mesh, 
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use isard_geodesy::body as geodesy;
     use isard_graphic_engine::formats::gltf::{BIN_CHUNK, JSON_CHUNK};
     use serde_json::{Value, json};
 
     /// A tile of the Lille photomesh (Métropole Européenne de Lille, 2020, 5 cm)
-    const LILLE: &[u8] = include_bytes!("../data/lille_L11_00.b3dm");
+    const LILLE: &[u8] = include_bytes!("../../../data/tiles3d/lille_L11_00.b3dm");
 
     /// The instanced and composite test tiles of `CesiumJS` (Apache-2.0): 25 instances of a box each
-    const INSTANCED: &[u8] = include_bytes!("../data/instancedWithBatchTable.i3dm");
-    const ORIENTED: &[u8] = include_bytes!("../data/instancedOrientation.i3dm");
-    const QUANTIZED: &[u8] = include_bytes!("../data/instancedQuantized.i3dm");
-    const SCALED: &[u8] = include_bytes!("../data/instancedScaleNonUniform.i3dm");
-    const COMPOSITE: &[u8] = include_bytes!("../data/composite.cmpt");
-    const NESTED: &[u8] = include_bytes!("../data/compositeOfComposite.cmpt");
-    const BY_URL: &[u8] = include_bytes!("../data/compositeOfInstanced.cmpt");
+    const INSTANCED: &[u8] = include_bytes!("../../../data/tiles3d/instancedWithBatchTable.i3dm");
+    const ORIENTED: &[u8] = include_bytes!("../../../data/tiles3d/instancedOrientation.i3dm");
+    const QUANTIZED: &[u8] = include_bytes!("../../../data/tiles3d/instancedQuantized.i3dm");
+    const SCALED: &[u8] = include_bytes!("../../../data/tiles3d/instancedScaleNonUniform.i3dm");
+    const COMPOSITE: &[u8] = include_bytes!("../../../data/tiles3d/composite.cmpt");
+    const NESTED: &[u8] = include_bytes!("../../../data/tiles3d/compositeOfComposite.cmpt");
+    const BY_URL: &[u8] = include_bytes!("../../../data/tiles3d/compositeOfInstanced.cmpt");
 
     #[test]
     fn decodes_instanced_models() {
@@ -593,116 +510,6 @@ mod tests {
         }
     }
 
-    /// The same tile compressed by gltfpack: meshopt alone, meshopt with 14-bit quantization, with the exponential
-    /// filter (`EXT_meshopt_compression`, `KHR_mesh_quantization`, `KHR_texture_transform`)
-    #[test]
-    fn meshopt_variants_decode_like_the_original() {
-        let original = decode(LILLE, &DMat4::IDENTITY, true, &[], &[]).unwrap();
-        let o = &original.primitives[0];
-
-        for (name, bytes, tolerance) in [
-            ("noq", &include_bytes!("../data/lille_noq.glb")[..], 0.01),
-            ("q", &include_bytes!("../data/lille_q.glb")[..], 0.6),
-            ("vpf", &include_bytes!("../data/lille_vpf.glb")[..], 0.6),
-        ] {
-            // The glb were extracted from the b3dm without its RTC_CENTER: given back as the tile transform
-            let rtc = DMat4::from_translation(DVec3::new(
-                4_056_896.270_481_2,
-                202_047.449_822_138,
-                4_900_910.163_547_64,
-            ));
-            let mesh = decode(bytes, &rtc, true, &[], &[]).unwrap();
-            let p = &mesh.primitives[0];
-
-            assert_eq!(p.indices.len(), o.indices.len());
-            assert!(p.image.is_some());
-
-            let shift = mesh.anchor - original.anchor;
-            let at = |positions: &[f32], i: u32| {
-                let i = i as usize * 3;
-
-                DVec3::new(
-                    f64::from(positions[i]),
-                    f64::from(positions[i + 1]),
-                    f64::from(positions[i + 2]),
-                )
-            };
-
-            // Every decoded triangle has a counterpart in the original within the quantization step
-            for t in p.indices.as_chunks::<3>().0 {
-                let corners = t.map(|i| at(&p.positions, i) + shift);
-                let matched = o.indices.as_chunks::<3>().0.iter().any(|u| {
-                    corners
-                        .iter()
-                        .all(|c| u.iter().any(|&j| (at(&o.positions, j) - *c).length() < tolerance))
-                });
-
-                if !matched {
-                    let nearest = corners.map(|c| {
-                        (0..o.positions.len() as u32 / 3)
-                            .map(|j| (at(&o.positions, j) - c).length())
-                            .fold(f64::MAX, f64::min)
-                    });
-
-                    panic!("{name}: triangle {t:?} without counterpart, nearest original vertices {nearest:?}");
-                }
-            }
-
-            // Same texture coordinates range once the texture transform is applied
-            let range = |uvs: &[f32]| uvs.iter().fold((f32::MAX, f32::MIN), |(a, b), &v| (a.min(v), b.max(v)));
-            let (a, b) = (range(&p.uvs), range(&o.uvs));
-
-            assert!((a.0 - b.0).abs() < 1e-3 && (a.1 - b.1).abs() < 1e-3, "{a:?} vs {b:?}");
-        }
-    }
-
-    /// The tile compressed with Draco (gltf-pipeline): its geometry is decoded outside (workers), then given back
-    #[test]
-    fn draco_primitives_are_requested_then_used() {
-        let bytes = include_bytes!("../data/lille_draco.glb");
-        let requests = draco_requests(bytes).unwrap();
-
-        assert_eq!(requests.len(), 1);
-
-        let r = &requests[0];
-
-        assert_eq!((r.mesh, r.primitive, r.position, r.uv), (0, 0, 0, Some(1)));
-        assert!(r.data.len() > 100);
-        // Without the decoded geometry, the tile cannot be built
-        assert!(decode(bytes, &DMat4::IDENTITY, true, &[], &[]).is_err());
-
-        // With it (here a single triangle standing in for the Draco output), the usual path applies
-        let geometry = draco::Geometry {
-            mesh: 0,
-            primitive: 0,
-            positions: vec![0.0, 0.0, 0.0, 10.0, 0.0, 0.0, 0.0, 10.0, 0.0],
-            uvs: vec![0.0, 0.0, 1.0, 0.0, 0.0, 1.0],
-            indices: vec![0, 1, 2],
-            ..draco::Geometry::default()
-        };
-        let mesh = decode(bytes, &DMat4::IDENTITY, true, &[geometry], &[]).unwrap();
-
-        assert_eq!(*mesh.primitives[0].indices, [0, 1, 2]);
-        assert!(mesh.primitives[0].image.is_some());
-    }
-
-    /// The tile with a KTX2 texture (`KHR_texture_basisu`): the KTX2 image is the one handed over
-    #[test]
-    fn basisu_textures_prefer_the_ktx2_image() {
-        let mesh = decode(
-            include_bytes!("../data/lille_ktx2.glb"),
-            &DMat4::IDENTITY,
-            true,
-            &[],
-            &[],
-        )
-        .unwrap();
-        let (bytes, mime) = &mesh.images[mesh.primitives[0].image.unwrap()];
-
-        assert_eq!(mime, "image/ktx2");
-        assert_eq!(&bytes[..12], b"\xabKTX 20\xbb\r\n\x1a\n");
-    }
-
     #[test]
     fn rejects_garbage() {
         assert!(decode(b"nope", &DMat4::IDENTITY, true, &[], &[]).is_err());
@@ -710,7 +517,7 @@ mod tests {
     }
 
     /// A glTF binary from its JSON and binary chunk
-    pub(super) fn glb(json: &Value, bin: &[u8]) -> Vec<u8> {
+    pub(crate) fn glb(json: &Value, bin: &[u8]) -> Vec<u8> {
         let mut text = serde_json::to_vec(json).unwrap();
 
         while !text.len().is_multiple_of(4) {
@@ -740,7 +547,7 @@ mod tests {
     }
 
     /// Little-endian bytes of f32 values, for test buffers
-    pub(super) fn f32s(values: &[f32]) -> Vec<u8> {
+    pub(crate) fn f32s(values: &[f32]) -> Vec<u8> {
         values.iter().flat_map(|v| v.to_le_bytes()).collect()
     }
 
@@ -861,14 +668,8 @@ mod tests {
     /// wildly: every outcome is a mesh or an error
     #[test]
     fn malformed_tiles_never_panic() {
-        let fixtures: [&[u8]; 6] = [
-            LILLE,
-            include_bytes!("../data/lille_noq.glb"),
-            include_bytes!("../data/lille_q.glb"),
-            include_bytes!("../data/lille_vpf.glb"),
-            include_bytes!("../data/lille_draco.glb"),
-            include_bytes!("../data/lille_ktx2.glb"),
-        ];
+        // The same tile compressed by gltfpack and gltf-pipeline, as glb: `tests/tiles3d_contents.rs`
+        let fixtures: [&[u8]; 1] = [LILLE];
         let mut r = Random(0x9E37_79B9_7F4A_7C15);
 
         for fixture in fixtures {
@@ -1004,54 +805,11 @@ mod tests {
         assert!(decode(&bytes, &DMat4::IDENTITY, false, &[], &short).is_err());
     }
 
-    /// The Lille tile compressed by gltf-pipeline, its Draco decoded here: as many triangles as the original, its
-    /// texture coordinates kept, its extent within Draco's quantization of the original's
-    #[test]
-    #[cfg(feature = "native")]
-    fn a_draco_tile_decodes_like_the_original() {
-        let original = decode(LILLE, &DMat4::IDENTITY, true, &[], &[]).unwrap();
-        // The glb was extracted from the b3dm without its RTC_CENTER: given back as the tile transform
-        let rtc = DMat4::from_translation(DVec3::new(
-            4_056_896.270_481_2,
-            202_047.449_822_138,
-            4_900_910.163_547_64,
-        ));
-        let mesh = decode_here(include_bytes!("../data/lille_draco.glb"), &rtc, true).unwrap();
-        let (p, o) = (&mesh.primitives[0], &original.primitives[0]);
-
-        assert_eq!(p.indices.len(), o.indices.len());
-        assert!(p.image.is_some());
-
-        let bounds = |positions: &[f32], shift: DVec3| {
-            positions
-                .as_chunks::<3>()
-                .0
-                .iter()
-                .fold((DVec3::splat(f64::MAX), DVec3::splat(f64::MIN)), |(lo, hi), p| {
-                    let v = DVec3::new(f64::from(p[0]), f64::from(p[1]), f64::from(p[2])) + shift;
-
-                    (lo.min(v), hi.max(v))
-                })
-        };
-        let (a, b) = (
-            bounds(&p.positions, mesh.anchor - original.anchor),
-            bounds(&o.positions, DVec3::ZERO),
-        );
-
-        // gltf-pipeline's 14-bit quantization of a tile 8 km across: a step of about half a metre
-        let step = (b.1 - b.0).max_element() / f64::from(1 << 14);
-
-        assert!(
-            (a.0 - b.0).abs().max_element() < 2.5 * step && (a.1 - b.1).abs().max_element() < 2.5 * step,
-            "{a:?} vs {b:?}"
-        );
-    }
-
     /// The Draco point cloud of the 3D Tiles samples, decoded here: its 1000 points, their colors and normals
     #[test]
-    #[cfg(feature = "native")]
+    #[cfg(feature = "draco")]
     fn a_draco_point_cloud_decodes() {
-        let bytes = include_bytes!("../data/pointCloudDraco.pnts");
+        let bytes = include_bytes!("../../../data/tiles3d/pointCloudDraco.pnts");
         let geometry = draco::decode(&draco_requests(bytes).unwrap()[0]).unwrap();
 
         assert_eq!(geometry.positions.len(), 3000);

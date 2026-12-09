@@ -15,7 +15,7 @@ isard-core = { path = "../core" }
 isard-graphic-engine = { path = "../../../crates/technique/graphic-engine" }
 # The GPU's memory port the layers write through
 isard-rhi = { path = "../../../crates/systems/rhi" }
-isard-layers = { path = "../../../crates/domain/layers" }
+isard-layers = { path = "../../../crates/domain/layers", features = ["tiles3d"] }
 isard-data = { path = "../../../crates/technique/data" }
 # The scene's layers, their state without a GPU
 isard-scene = { path = "../scene" }

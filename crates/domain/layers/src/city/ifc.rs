@@ -15,6 +15,7 @@
 mod step;
 
 use glam::{DMat4, DVec2, DVec3};
+use isard_data::features::PropertyValue;
 use isard_geodesy::body::Body;
 use isard_geodesy::crs::Crs;
 use isard_graphic_engine::formats::gltf::{self, Mesh, Primitive};
@@ -71,19 +72,6 @@ pub struct Element {
     pub name: String,
     /// Its storey's index in `Model::storeys`
     pub storey: u32,
-}
-
-/// A property's value
-#[derive(Clone, Debug, PartialEq)]
-pub enum PropertyValue {
-    /// A label, a text, an identifier, an enumeration's value
-    Text(String),
-    /// A measure, a count, a real, an integer
-    Number(f64),
-    /// A boolean
-    Bool(bool),
-    /// A property without a single value (an enumerated, a list, a table), or not given
-    None,
 }
 
 /// An element's properties: its attributes (`"Attributes"`), then each of its property and quantity sets, by name, in
@@ -387,7 +375,7 @@ impl Document {
                     _ => None,
                 };
 
-                insert(&mut values, name.to_owned(), value.unwrap_or(PropertyValue::None));
+                insert(&mut values, name.to_owned(), value.unwrap_or(PropertyValue::Null));
             }
 
             let name = set.get(2).text().map_or_else(|| format!("Set {set_id}"), str::to_owned);

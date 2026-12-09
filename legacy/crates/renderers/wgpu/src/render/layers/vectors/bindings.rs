@@ -232,7 +232,7 @@ impl Engine {
     /// The source tile is malformed
     #[wasm_bindgen(js_name = vectorFeature, unchecked_return_type = "VectorTileFeature | undefined")]
     pub fn vector_feature(&mut self, id: u32, node: u32, index: u32) -> Result<JsValue, crate::host::Error> {
-        use isard_layers::vector_tiles::pick::Property;
+        use isard_data::features::PropertyValue;
 
         let Some((sublayer, feature)) = self
             .map
@@ -245,9 +245,10 @@ impl Engine {
 
         for (key, value) in &feature.properties {
             let value = match value {
-                Property::String(text) => JsValue::from_str(text),
-                Property::Number(number) => JsValue::from_f64(*number),
-                Property::Bool(flag) => JsValue::from_bool(*flag),
+                PropertyValue::Text(text) => JsValue::from_str(text),
+                PropertyValue::Number(number) => JsValue::from_f64(*number),
+                PropertyValue::Bool(flag) => JsValue::from_bool(*flag),
+                PropertyValue::Null => JsValue::NULL,
             };
 
             js_sys::Reflect::set(&properties, &JsValue::from_str(key), &value)

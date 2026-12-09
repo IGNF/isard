@@ -176,13 +176,17 @@ const NONE: BlockFormats = BlockFormats {
 
 /// A tile or a model's file of `data/` (this crate's, or the graphic engine's: `ge/…`), decoded as the native engine
 /// decodes it (its Draco geometry here)
-fn decoded(file: &str) -> isard_tiles3d::decode::Mesh {
+fn decoded(file: &str) -> isard_layers::city::tiles3d::content::Mesh {
     let path = match file.strip_prefix("ge/") {
         Some(file) => format!("{}/crates/technique/graphic-engine/data/{file}", root()),
-        None => format!("{}/data/{file}", env!("CARGO_MANIFEST_DIR")),
+        None if std::path::Path::new(file).extension().is_some_and(|e| e == "glb") => {
+            format!("{}/crates/technique/graphic-engine/data/{file}", root())
+        }
+        None => format!("{}/crates/domain/layers/data/tiles3d/{file}", root()),
     };
 
-    isard_tiles3d::decode::decode_here(&std::fs::read(path).expect("a file"), &DMat4::IDENTITY, true).expect("decoded")
+    isard_layers::city::tiles3d::content::decode_here(&std::fs::read(path).expect("a file"), &DMat4::IDENTITY, true)
+        .expect("decoded")
 }
 
 /// An opaque image of `size` texels, or a translucent one, its texels varied
@@ -201,7 +205,11 @@ fn rgba((width, height): (u32, u32), opaque: bool) -> Vec<u8> {
 
 /// Each image of a decoded mesh, as the native engine makes it: a KTX2 one transcoded, another decoded (here a stand-in
 /// of 64 texels a side, as the image's bytes are not decoded without a host), compressed when `compress`
-fn mesh_images(gpu: &Recording, mesh: &isard_tiles3d::decode::Mesh, compress: bool) -> Vec<Option<(Image, usize)>> {
+fn mesh_images(
+    gpu: &Recording,
+    mesh: &isard_layers::city::tiles3d::content::Mesh,
+    compress: bool,
+) -> Vec<Option<(Image, usize)>> {
     mesh.images
         .iter()
         .map(|(bytes, mime)| {
@@ -269,7 +277,10 @@ fn tile(file: &str, formats: BlockFormats, compress: bool) -> Json {
 
     // As the engine adds them (`isard_engine::tiles3d::tile_mesh`)
     for points in &mesh.points {
-        uploaded.add_points(&gpu, &isard_tiles3d::vertices::points(points));
+        uploaded.add_points(
+            &gpu,
+            &isard_graphic_engine::renderer::meshes::vertices::points::of_points(points),
+        );
     }
 
     summary(&gpu, &uploaded)

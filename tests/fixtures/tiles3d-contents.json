@@ -316,5 +316,100 @@
       "properties": null,
       "splats": 0
     }
+  },
+  "float_roundtrip": {
+    "why": "The tests of isard-layers read JSON numbers correctly rounded (serde_json's float_roundtrip, which its contract tests need); the former reader's recording did not. The QUANTIZED_VOLUME_OFFSET of instancedQuantized.i3dm (also in both composites) then differs by one unit in the last place, and with it the anchor and the positions; everything else is the same bytes. Without float_roundtrip the new reader gives the recorded bytes.",
+    "cases": {
+      "composite.cmpt": {
+        "anchor": "3b4483a898538f71",
+        "images": [],
+        "points": [],
+        "primitives": [
+          {
+            "color": "ba01ef54a0fea6c5",
+            "features": "374e5567bbcf0be5",
+            "image": null,
+            "indices": [360, "561d430a2b2e5d25"],
+            "positions": "38ca8517bb60f37b",
+            "uvs": "20ea4579c427f925",
+            "vertices": 240
+          },
+          {
+            "color": "ba01ef54a0fea6c5",
+            "features": "8fda0f806cf8de25",
+            "image": null,
+            "indices": [900, "94563616cdc62a55"],
+            "positions": "0421a229e2d5346c",
+            "uvs": "d0549f149dd63a25",
+            "vertices": 600
+          }
+        ],
+        "properties": null,
+        "splats": 0
+      },
+      "compositeOfComposite.cmpt": {
+        "anchor": "3b4483a898538f71",
+        "images": [],
+        "points": [],
+        "primitives": [
+          {
+            "color": "ba01ef54a0fea6c5",
+            "features": "374e5567bbcf0be5",
+            "image": null,
+            "indices": [360, "561d430a2b2e5d25"],
+            "positions": "38ca8517bb60f37b",
+            "uvs": "20ea4579c427f925",
+            "vertices": 240
+          },
+          {
+            "color": "ba01ef54a0fea6c5",
+            "features": "8fda0f806cf8de25",
+            "image": null,
+            "indices": [900, "94563616cdc62a55"],
+            "positions": "0421a229e2d5346c",
+            "uvs": "d0549f149dd63a25",
+            "vertices": 600
+          }
+        ],
+        "properties": null,
+        "splats": 0
+      },
+      "instancedQuantized.i3dm": {
+        "anchor": "201dd2f261e580cd",
+        "images": [],
+        "points": [],
+        "primitives": [
+          {
+            "color": "ba01ef54a0fea6c5",
+            "features": "8fda0f806cf8de25",
+            "image": null,
+            "indices": [900, "94563616cdc62a55"],
+            "positions": "c5b30bc8fda6a2c5",
+            "uvs": "d0549f149dd63a25",
+            "vertices": 600
+          }
+        ],
+        "properties": {
+          "features": 25,
+          "names": ["Height"],
+          "values": "dfa1918cb59553eb"
+        },
+        "splats": 0
+      }
+    }
+  },
+  "sog": {
+    "why": "A SOG file of 64 x 64 splats written by crates/domain/layers/tests/tiles3d/sog_file.rs (no real one in the repository), its splats as the former reader decoded it",
+    "splats": {
+      "anchor": "fe964f01287064ee",
+      "pieces": [
+        {
+          "colors": "8ec8aede49d07193",
+          "count": 4096,
+          "covariances": "1eff3ed366348830",
+          "positions": "5c59b23734422b4a"
+        }
+      ]
+    }
   }
 }

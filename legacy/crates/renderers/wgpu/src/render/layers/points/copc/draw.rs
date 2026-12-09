@@ -8,9 +8,9 @@ use crate::render::PICK_ID_MAX;
 use glam::DVec3;
 use isard_engine::loading::State;
 use isard_geodesy::body as geodesy;
+use isard_graphic_engine::renderer::meshes::vertices::points::{COLOR, INTENSITY, RETURNS};
 use isard_map::camera::View;
 use isard_scene::lidar::points::{Draw, Look};
-use lidar::points::{COLOR, INTENSITY, RETURNS};
 use lidar::traversal::NodeId;
 
 /// A point picked in a point cloud (`pointCloudPoint`)
@@ -137,7 +137,7 @@ impl PointCloudLayer {
             return None;
         };
 
-        if vertex.len() < lidar::points::STRIDE {
+        if vertex.len() < isard_graphic_engine::renderer::meshes::vertices::points::STRIDE {
             return None;
         }
 

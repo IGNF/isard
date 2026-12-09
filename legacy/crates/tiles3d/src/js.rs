@@ -1,6 +1,7 @@
 //! What the engines and the decoding module read and make in JavaScript (feature `js`)
 
-use crate::decode::{Properties, Property};
+use isard_data::features::PropertyValue;
+use isard_layers::city::tiles3d::metadata::Properties;
 use js_sys::{Array, Object, Reflect};
 use wasm_bindgen::JsValue;
 
@@ -14,10 +15,10 @@ pub fn feature_properties(properties: &Properties) -> JsValue {
 
         for (name, value) in properties.names.iter().zip(feature) {
             let value = match value {
-                Property::Null => JsValue::NULL,
-                Property::Bool(b) => JsValue::from_bool(*b),
-                Property::Number(n) => JsValue::from_f64(*n),
-                Property::Text(s) => JsValue::from_str(s),
+                PropertyValue::Null => JsValue::NULL,
+                PropertyValue::Bool(b) => JsValue::from_bool(*b),
+                PropertyValue::Number(n) => JsValue::from_f64(*n),
+                PropertyValue::Text(s) => JsValue::from_str(s),
             };
             // Setting a property on a fresh plain object cannot fail
             let _ = Reflect::set(&object, &JsValue::from_str(name), &value);

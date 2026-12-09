@@ -49,7 +49,7 @@ jobs:
           seeds=
           [ -d "seeds/$TARGET" ] && seeds="seeds/$TARGET"
           # The tile decoder also starts from the test tiles
-          if [ "$TARGET" = decode ]; then seeds="$seeds ../legacy/crates/tiles3d/data"; fi
+          if [ "$TARGET" = decode ]; then seeds="$seeds ../crates/domain/layers/data/tiles3d"; fi
           # The grids from the test files (GRIB2 packed four ways, a CF NetCDF file)
           if [ "$TARGET" = grid ]; then seeds="$seeds ../legacy/crates/weather/data"; fi
           # The target named: the cargo-fuzz binary installed is a musl build, whose own target it would take, and the

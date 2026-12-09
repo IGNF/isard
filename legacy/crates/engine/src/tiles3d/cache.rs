@@ -19,7 +19,7 @@ use wasm_bindgen::JsValue;
 pub type Decoded = JsValue;
 /// A tile as kept natively: its mesh and its images as decoded here
 #[cfg(not(target_arch = "wasm32"))]
-pub type Decoded = (std::rc::Rc<tiles3d::decode::Mesh>, super::Images);
+pub type Decoded = (std::rc::Rc<isard_layers::city::tiles3d::content::Mesh>, super::Images);
 
 /// A tile kept: as decoded, its bytes, the last frame it was drawn
 struct Kept {

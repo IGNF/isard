@@ -1,7 +1,9 @@
 //! The vertices of a decoded mesh as the GPU takes them (`material`'s layouts), made where the mesh is uploaded
 //! (`UploadedMesh`) and by the decoding modules in the workers: a primitive's x, y, z, u, v in f32 (`interleaved`)
 //! or quantized in a box (`Quantization`), its indices in 16 bits where they fit
-//! (`short_indices`), its morph targets' offsets (`morph_offsets`), its skin (`skin`).
+//! (`short_indices`), its morph targets' offsets (`morph_offsets`), its skin (`skin`); the points' (`points`).
+
+pub mod points;
 
 use crate::formats::gltf::{MorphTargets, Primitive};
 
