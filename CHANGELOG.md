@@ -7,6 +7,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- Raster tiles load through the same streaming traversal as the vector tiles (`isard-graphic-engine`'s `streaming`, extended
+  with tiles not served, a cap on the tiles held, coarse tiles first, nodes kept besides the view and a per-source request
+  limit halved when the server throttles); their pool and page table moved to the renderer (`renderer::pages`). The
+  same tiles are asked and drawn on the recorded views; a tile of a source changed (`setTime`) now replaces its former
+  image at once instead of fading in over its ancestor, and a request no longer needed is cancelled after 250 ms
+  instead of 300.
 - The tile matrix sets of WMTS layers and OGC API - Tiles tilesets read in Rust (`isard-layers::xyz::tile_matrix_set`,
   the tilesets' metadata by `isard-services::catalog::ogc_api::read_tileset`), by the services module: `wmtsGrid`,
   `parseWmtsGrid`, `parseTileMatrixSet`, `ogcTiles` and `ogcMapTiles` are generated from their declarations and give a
