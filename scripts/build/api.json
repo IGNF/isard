@@ -2236,6 +2236,114 @@
         "rename_all": "lowercase",
         "union": true
       },
+      "doc": "What a tileset's tiles are",
+      "kind": "enum",
+      "name": "OgcDataType",
+      "variants": [
+        {
+          "doc": "Images, for a raster layer",
+          "name": "Map"
+        },
+        {
+          "doc": "Vector tiles, a style's source",
+          "name": "Vector"
+        }
+      ]
+    },
+    {
+      "api": {
+        "module": "services",
+        "record": true
+      },
+      "doc": "A raster layer's options from a map tileset of OGC API - Tiles, as `ogcMapTiles` gives them",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Its tiles' URL template, in `{z}`, `{x}`, `{y}`",
+          "name": "url",
+          "type": "String"
+        },
+        {
+          "api": {},
+          "doc": "Its first level, in Web Mercator (in another grid, the map's zooms those its matrices span)",
+          "name": "min_zoom",
+          "type": "Option<u32>"
+        },
+        {
+          "api": {},
+          "doc": "Its last level, in Web Mercator",
+          "name": "max_zoom",
+          "type": "Option<u32>"
+        },
+        {
+          "api": {},
+          "doc": "Its credits, when it says",
+          "name": "attribution",
+          "type": "Option<String>"
+        },
+        {
+          "api": {},
+          "doc": "In another grid than Web Mercator, that grid, reprojected by the map",
+          "name": "grid",
+          "type": "Option<TileMatrixSet>"
+        }
+      ],
+      "kind": "struct",
+      "name": "OgcMapTiles"
+    },
+    {
+      "api": {
+        "module": "services",
+        "record": true
+      },
+      "doc": "A tileset of OGC API - Tiles as `ogcTiles` gives it",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Its tiles' URL template, in `{z}`, `{x}`, `{y}`",
+          "name": "url",
+          "type": "String"
+        },
+        {
+          "api": {},
+          "doc": "Its first level (its limits', else 0)",
+          "name": "min_zoom",
+          "type": "u32"
+        },
+        {
+          "api": {},
+          "doc": "Its last level (its limits', else 22)",
+          "name": "max_zoom",
+          "type": "u32"
+        },
+        {
+          "api": {},
+          "doc": "Whether its tiles are images (`'map'`) or vector tiles (`'vector'`)",
+          "name": "data_type",
+          "type": "OgcDataType"
+        },
+        {
+          "api": {},
+          "doc": "Its credits, when it says",
+          "name": "attribution",
+          "type": "Option<String>"
+        },
+        {
+          "api": {},
+          "doc": "In another grid than Web Mercator, that grid (its matrices restricted to the tileset's limits)",
+          "name": "grid",
+          "type": "Option<TileMatrixSet>"
+        }
+      ],
+      "kind": "struct",
+      "name": "OgcTiles"
+    },
+    {
+      "api": {
+        "module": "services",
+        "rename_all": "lowercase",
+        "union": true
+      },
       "doc": "What a place is",
       "kind": "enum",
       "name": "PlaceKind",
@@ -2444,6 +2552,106 @@
       ],
       "kind": "struct",
       "name": "SunPosition"
+    },
+    {
+      "api": {
+        "module": "services",
+        "record": true
+      },
+      "doc": "One level of a tile matrix set",
+      "fields": [
+        {
+          "api": {},
+          "doc": "What replaces {z} in a tile's URL (a WMTS's `TILEMATRIX`)",
+          "name": "id",
+          "type": "String"
+        },
+        {
+          "api": {},
+          "doc": "The size of a pixel, CRS units",
+          "name": "resolution",
+          "type": "f64"
+        },
+        {
+          "api": {
+            "ts": "[x: number, y: number]"
+          },
+          "doc": "The top-left corner of tile (0, 0), CRS units (x east, y north)",
+          "name": "origin",
+          "type": "[f64;2]"
+        },
+        {
+          "api": {},
+          "doc": "The size of a tile, pixels",
+          "name": "tile_width",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "The size of a tile, pixels",
+          "name": "tile_height",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "Tiles across, where it is bounded",
+          "name": "matrix_width",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Tiles down, where it is bounded",
+          "name": "matrix_height",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {
+            "ts": "[minCol: number, minRow: number, maxCol: number, maxRow: number]"
+          },
+          "doc": "The tiles the source has (a WMTS's `TileMatrixLimits`, a tileset's `tileMatrixSetLimits`): none is asked for\noutside",
+          "name": "limits",
+          "type": "Option<TileLimits>"
+        }
+      ],
+      "kind": "struct",
+      "name": "TileMatrix"
+    },
+    {
+      "api": {
+        "module": "services",
+        "record": true
+      },
+      "doc": "A raster's tile matrix set: its CRS and its levels, for `addRaster({ url, grid })`, reprojected by the map where it\nis not Web Mercator",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Its CRS, as the source names it (`EPSG:2154`, `http://www.opengis.net/def/crs/OGC/1.3/CRS84`)",
+          "name": "crs",
+          "type": "String"
+        },
+        {
+          "api": {},
+          "doc": "Its levels, as the source lists them",
+          "name": "matrices",
+          "type": "Vec<TileMatrix>"
+        },
+        {
+          "api": {
+            "ts": "[west: number, south: number, east: number, north: number]"
+          },
+          "doc": "The longitudes and latitudes the source covers (west, south, east, north): nothing is asked for outside",
+          "name": "bounds",
+          "type": "Option<[f64;4]>"
+        },
+        {
+          "api": {},
+          "doc": "Its identifier (a WMTS's `TILEMATRIXSET`), for the helpers that write a tile's URL",
+          "name": "name",
+          "type": "Option<String>"
+        }
+      ],
+      "kind": "struct",
+      "name": "TileMatrixSet"
     },
     {
       "api": {
@@ -3786,6 +3994,86 @@
     },
     {
       "api": {
+        "asks": true,
+        "module": "services"
+      },
+      "async": false,
+      "doc": "The request of an OGC API - Tiles map tileset: the URL given, the credits to give the raster layer kept",
+      "export": "ogcMapTilesUrls",
+      "flags": [],
+      "kind": "function",
+      "name": "ogc_map_tiles_urls",
+      "params": [
+        {
+          "name": "url",
+          "type": "&str"
+        },
+        {
+          "api": {
+            "option": true
+          },
+          "name": "tile_matrix_set",
+          "type": "Option<String>"
+        },
+        {
+          "api": {
+            "option": true
+          },
+          "name": "attribution",
+          "type": "Option<String>"
+        }
+      ],
+      "returns": "String"
+    },
+    {
+      "api": {
+        "asks": true,
+        "module": "services"
+      },
+      "async": false,
+      "doc": "The request of an OGC API - Tiles tileset: the URL given",
+      "export": "ogcTilesUrls",
+      "flags": [],
+      "kind": "function",
+      "name": "ogc_tiles_urls",
+      "params": [
+        {
+          "name": "url",
+          "type": "&str"
+        },
+        {
+          "api": {
+            "option": true
+          },
+          "name": "tile_matrix_set",
+          "type": "Option<String>"
+        }
+      ],
+      "returns": "String"
+    },
+    {
+      "api": {
+        "function": true,
+        "module": "services",
+        "name": "parseTileMatrixSet",
+        "returns": "TileMatrixSet"
+      },
+      "async": false,
+      "doc": "The tile matrix set of an OGC 2D Tile Matrix Set in JSON (17-083r4), for `addRaster({ url, grid })`\n\n# Errors\n\nNot a tile matrix set, no CRS named, a matrix whose origin is not its top-left corner or whose rows coalesce tiles",
+      "export": "parseTileMatrixSet",
+      "flags": [],
+      "kind": "function",
+      "name": "parse_tile_matrix_set",
+      "params": [
+        {
+          "name": "json",
+          "type": "&str"
+        }
+      ],
+      "returns": "Result<String, JsError>"
+    },
+    {
+      "api": {
         "function": true,
         "module": "services",
         "name": "parseWmtsCapabilities",
@@ -3801,6 +4089,38 @@
         {
           "name": "xml",
           "type": "&str"
+        }
+      ],
+      "returns": "Result<String, JsError>"
+    },
+    {
+      "api": {
+        "function": true,
+        "module": "services",
+        "name": "parseWmtsGrid",
+        "returns": "TileMatrixSet"
+      },
+      "async": false,
+      "doc": "The tile matrix set of `layer` in the WMTS capabilities document `xml`, read as `wmtsGrid` reads them\n\n# Errors\n\nThe document is not XML, or the layer or the set is missing",
+      "export": "parseWmtsGrid",
+      "flags": [],
+      "kind": "function",
+      "name": "parse_wmts_grid",
+      "params": [
+        {
+          "name": "xml",
+          "type": "&str"
+        },
+        {
+          "name": "layer",
+          "type": "&str"
+        },
+        {
+          "api": {
+            "option": true
+          },
+          "name": "matrix_set",
+          "type": "Option<String>"
         }
       ],
       "returns": "Result<String, JsError>"
@@ -3950,6 +4270,68 @@
     },
     {
       "api": {
+        "ask": "ogcMapTilesUrls",
+        "follows": true,
+        "function": true,
+        "module": "services",
+        "name": "ogcMapTiles",
+        "returns": "OgcMapTiles"
+      },
+      "async": false,
+      "doc": "A raster layer's options from an OGC API - Tiles map tileset (`ogcTiles`), its URL, levels and credits:\n`map.addRaster(await ogcMapTiles(url, { attribution: '© …' }))`, the layer's other options added to them\n(`{ ...(await ogcMapTiles(url)), opacity: 0.5 }`); in another grid than Web Mercator, with that grid (`grid`),\nreprojected by the map. `attribution`: the credits shown, default the tileset's\n\n# Errors\n\nAs `ogcTiles`, or the tileset is vector tiles (a style's source, `ogcSource`)",
+      "export": "readOgcMapTiles",
+      "flags": [],
+      "kind": "function",
+      "name": "read_ogc_map_tiles",
+      "params": [
+        {
+          "name": "answer",
+          "type": "&[u8]"
+        },
+        {
+          "name": "asked",
+          "type": "&str"
+        },
+        {
+          "name": "carry",
+          "type": "&str"
+        }
+      ],
+      "returns": "Result<String, JsError>"
+    },
+    {
+      "api": {
+        "ask": "ogcTilesUrls",
+        "follows": true,
+        "function": true,
+        "module": "services",
+        "name": "ogcTiles",
+        "returns": "OgcTiles"
+      },
+      "async": false,
+      "doc": "A tileset of OGC API - Tiles read from its metadata (`…/tiles/WebMercatorQuad`, or the list of a collection's\ntilesets `…/tiles`, the one in `tileMatrixSet` taken, else its Web Mercator one, else the first): its tiles' URL\ntemplate, its levels, its kind, its credits. In another grid than Web Mercator, its tile matrix set read from its\n`tiling-scheme` link: the grid its tiles are reprojected from. `tileMatrixSet`: its id (`'WorldCRS84Quad'`) or URI\n\n# Errors\n\nNot a tileset, no tileset in the set asked for, no URL template of its tiles, or not in Web Mercator without a\nreadable tile matrix set",
+      "export": "readOgcTiles",
+      "flags": [],
+      "kind": "function",
+      "name": "read_ogc_tiles",
+      "params": [
+        {
+          "name": "answer",
+          "type": "&[u8]"
+        },
+        {
+          "name": "asked",
+          "type": "&str"
+        },
+        {
+          "name": "carry",
+          "type": "&str"
+        }
+      ],
+      "returns": "Result<String, JsError>"
+    },
+    {
+      "api": {
         "function": true,
         "module": "geodesy-texts"
       },
@@ -4056,6 +4438,37 @@
         {
           "name": "answer",
           "type": "&[u8]"
+        }
+      ],
+      "returns": "Result<String, JsError>"
+    },
+    {
+      "api": {
+        "ask": "wmtsGridUrls",
+        "follows": true,
+        "function": true,
+        "module": "services",
+        "name": "wmtsGrid",
+        "returns": "TileMatrixSet"
+      },
+      "async": false,
+      "doc": "The tile matrix set of a WMTS layer, from the service's capabilities at `capabilities`, for `addRaster`:\n`await wmtsGrid('https://…/wmts?SERVICE=WMTS&REQUEST=GetCapabilities', 'LAYER', { matrixSet: 'SET' })`; its\nmatrices those the layer has, with its limits and extent. The raster's URL writes the matrix set, {z} for the\nmatrix, {x} and {y} for the column and the row. `matrixSet`: default the layer's first\n\n# Errors\n\nThe document is not XML, or the layer or the set is missing",
+      "export": "readWmtsGrid",
+      "flags": [],
+      "kind": "function",
+      "name": "read_wmts_grid",
+      "params": [
+        {
+          "name": "answer",
+          "type": "&[u8]"
+        },
+        {
+          "name": "asked",
+          "type": "&str"
+        },
+        {
+          "name": "carry",
+          "type": "&str"
         }
       ],
       "returns": "Result<String, JsError>"
@@ -4371,6 +4784,36 @@
         }
       ],
       "returns": "Vec<String>"
+    },
+    {
+      "api": {
+        "asks": true,
+        "module": "services"
+      },
+      "async": false,
+      "doc": "The request of a WMTS layer's tile matrix set: its capabilities",
+      "export": "wmtsGridUrls",
+      "flags": [],
+      "kind": "function",
+      "name": "wmts_grid_urls",
+      "params": [
+        {
+          "name": "capabilities",
+          "type": "&str"
+        },
+        {
+          "name": "layer",
+          "type": "&str"
+        },
+        {
+          "api": {
+            "option": true
+          },
+          "name": "matrix_set",
+          "type": "Option<String>"
+        }
+      ],
+      "returns": "String"
     }
   ],
   "schema": 1

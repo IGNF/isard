@@ -274,12 +274,15 @@ export const BUDGETS = {
   //      projections included to convert the CRS grids' points itself
   'isard_coordinate_grids_bg.wasm': 36.3,
   /** The services module (bindings/services on crates/domain/services: the requests of geocoding, routes, isochrones,
-   * altitudes, WMTS capabilities and OGC API collections written, their answers read), fetched by the page with the
-   * first service asked, or at idle beside a search box */
+   * altitudes, WMTS capabilities, OGC API collections and tilesets written, their answers read, the tile matrix sets of
+   * WMTS layers and OGC tilesets), fetched by the page with the first service asked, or at idle beside a search box */
   // 110 set at the services' single implementation, its answers read from JSON and XML (serde_json, quick-xml):
   //     107.0 KB measured, the growth accepted by Kevin on 2026-11-30 (main's TypeScript did geocoding and WMTS
   //     capabilities in some 3 KB)
-  'isard_services_bg.wasm': 110,
+  // 154 the tile matrix sets (isard-layers' xyz::tile_matrix_set) and OGC API tilesets read in Rust, their steps of     +39.1
+  //     several requests: 146.7 KB measured; compiled in 0.62 ms instead of 0.41 (Bun, median of 30); the TypeScript
+  //     modules 3.8 KB smaller (wmts.ts, tms.ts, the tilesets of ogcapi.ts)
+  'isard_services_bg.wasm': 154,
   /** The geodesy module (bindings/geodesy on crates/domain/geodesy: the CRSs' projections, their names and the
    * parameters of proj4 definitions, `geodesy/geodesy.api.ts` on it), embedded in base64 in a module of the package
    * and compiled at its first CRS, with its bindings */

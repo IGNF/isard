@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { ogcMapTiles, ogcTiles } from '../../src/cartography/ogcapi.ts';
 import { parseTileMatrixSet, parseWmtsGrid } from '../../src/projections.ts';
+import { ogcMapTiles, ogcTiles } from '../../src/services/services.api.ts';
 import { loadServices } from '../shared/services.ts';
 
 /** The tile matrix sets read from WMTS capabilities, OGC's JSON and OGC API - Tiles tilesets, as first recorded on
@@ -68,13 +68,17 @@ describe('tile matrix sets', () => {
     async (_, c) => {
       const xml = c.capabilities ? await read(c.capabilities) : (c.xml ?? '');
 
-      await check(c, () => parseWmtsGrid(xml, c.layer, c.matrixSet));
+      await check(c, () => parseWmtsGrid(xml, c.layer, c.matrixSet ? { matrixSet: c.matrixSet } : {}));
     },
   );
 
-  test.each(fixture.ogc.map((c, i) => [i, c] as const))('from OGC JSON, case %i', async (_, c) => {
-    await check(c, async () => parseTileMatrixSet(JSON.parse(c.json), c.limits));
-  });
+  // A tileset's limits are applied by `ogcTiles`, below (and by the Rust test on each set)
+  test.each(fixture.ogc.flatMap((c, i) => (c.limits ? [] : [[i, c] as const])))(
+    'from OGC JSON, case %i',
+    async (_, c) => {
+      await check(c, () => parseTileMatrixSet(c.json));
+    },
+  );
 
   test.each(fixture.tilesets.map((c, i) => [i, c.url, c] as const))(
     'an OGC API tileset, case %i: %s',

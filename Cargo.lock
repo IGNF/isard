@@ -907,6 +907,7 @@ dependencies = [
 name = "isard-bindings-services"
 version = "2.38.1"
 dependencies = [
+ "isard-layers",
  "isard-services",
  "serde",
  "serde_json",
@@ -1011,6 +1012,7 @@ dependencies = [
  "isard-graphic-engine",
  "isard-map",
  "isard-system",
+ "serde",
  "serde_json",
 ]
 

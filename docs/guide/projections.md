@@ -103,23 +103,23 @@ and a source tile edge falling on a tile edge fetches nothing more.
 ```ts
 import { wmtsGrid } from 'isard/projections';
 
-const grid = await wmtsGrid('https://…/wmts?SERVICE=WMTS&REQUEST=GetCapabilities', 'LAYER', 'MATRIXSET');
+const grid = await wmtsGrid('https://…/wmts?SERVICE=WMTS&REQUEST=GetCapabilities', 'LAYER', { matrixSet: 'MATRIXSET' });
 map.addRaster({ url: 'https://…/wmts?…&LAYER=LAYER&TILEMATRIXSET=MATRIXSET&TILEMATRIX={z}&TILECOL={x}&TILEROW={y}', grid });
 ```
 
 `wmtsGrid` reads the tile matrix set of a layer (its first one if none is named) from the capabilities: resolutions
 from the scale denominators (in degrees for a geographic CRS), corners (EPSG:4326's with the latitude first), the
-layer's `TileMatrixLimits` and its `WGS84BoundingBox`. The capabilities are read by the services module
-(`wmtsCapabilities(url)`, all the layers and sets as the document says them); `parseWmtsGrid(xml, layer, matrixSet)`
-reads a document you have, `wmtsGridOf(capabilities, layer, matrixSet)` capabilities already read. All three resolve
+layer's `TileMatrixLimits` and its `WGS84BoundingBox`, into a `TileMatrixSet`. The capabilities and the set are read
+by the services module (`isard-layers::xyz::tile_matrix_set`; `wmtsCapabilities(url)` gives all the layers and sets as
+the document says them); `parseWmtsGrid(xml, layer, { matrixSet })` reads a document you have. Both resolve
 asynchronously.
 
 ### From OGC API - Tiles
 
 `ogcMapTiles(url, { tileMatrixSet })` reads a map tileset in any tile matrix set: its definition (the OGC 2D Tile Matrix
 Set in JSON, 17-083r4) from the tileset's `tiling-scheme` link, the tileset's limits in it, as the raster layer's
-`grid` (see [OGC APIs](./ogcapi#tiles)). `parseTileMatrixSet(json, limits)` reads a tile matrix set you have into a
-`grid`, for tiles of any URL template. `ogcSource(url, { tileMatrixSet })` reads a vector tileset in another tile
+`grid` (see [OGC APIs](./ogcapi#tiles)). `parseTileMatrixSet(json)` reads the JSON text of a tile matrix set you have
+into a `grid`, for tiles of any URL template. `ogcSource(url, { tileMatrixSet })` reads a vector tileset in another tile
 matrix set as a style's source, its tiles redrawn as Web Mercator ones by the map's workers (a CRS built into isard).
 
 ### A WMS in another CRS

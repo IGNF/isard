@@ -27,7 +27,8 @@
  *   return: its TypeScript interface, a flattened struct extended, an `Option` field optional unless `required`
  * - service: a `function` of the services module (`module = "services"`) reading an answer, the SDK's function `name`:
  *   the module's function writing its requests (`ask`) and its parameters (those marked `option` in its options at
- *   their `default`), how the answer crosses (`encoding`), the record it returns; and the records and unions those name
+ *   their `default`), how the answer crosses (`encoding`), the record it returns, whether it takes several requests in
+ *   a row (`follows`); and the records and unions those name
  */
 
 import { type Context, type Flat, flatOf, type Host, hosts, moduleApi, type Output, optionParams } from 'wasm-facade';
@@ -192,6 +193,9 @@ export interface ModuleFunction {
   ask: string | undefined;
   /** Whether the read takes the URL asked after the answer's bytes (an answer's links resolved against it) */
   readsUrl: boolean;
+  /** Whether it takes several requests in a row (`follows`): its ask and each read give a step as JSON, the next
+   * request and the state its read takes again (`{ ask, carry }`), or the result (`{ done }`) */
+  follows: boolean;
   positional: Param[];
   /** The parameters marked `option`, in its options object at their `default` */
   options: Param[];
@@ -431,6 +435,7 @@ const moduleFunctions = (services: Api): ModuleFunction[] =>
         read: declared.export ?? camel(declared.name),
         ask,
         readsUrl: ask !== undefined && (declared.params ?? []).length === 2,
+        follows: declared.api.follows === true,
         ...optionParams(asking.params ?? []),
         flat: flatOf(services, declared),
         returns,

@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { ogcFeatures, ogcMapTiles, ogcSource, ogcTiles } from '../../src/cartography/ogcapi.ts';
+import { ogcFeatures, ogcSource } from '../../src/cartography/ogcapi.ts';
+import { loadServices } from '../shared/services.ts';
+
+await loadServices();
 
 const original = globalThis.fetch;
 afterEach(() => {
@@ -84,7 +87,8 @@ describe('ogcFeatures', () => {
   });
 });
 
-describe('ogcTiles', () => {
+// A tileset's reading (`ogcTiles`, `ogcMapTiles`) is the services module's: `tile-matrix-sets.test.ts`
+describe('ogcSource', () => {
   const vector = {
     dataType: 'vector',
     tileMatrixSetURI: 'http://www.opengis.net/def/tilematrixset/OGC/1.0/WebMercatorQuad',
@@ -99,35 +103,14 @@ describe('ogcTiles', () => {
     ],
   };
 
-  test("a tileset's template in {z}/{x}/{y}, its levels; a list of tilesets: its Web Mercator one", async () => {
-    serve((url) =>
-      url.pathname.endsWith('/tiles')
-        ? {
-            tilesets: [
-              {
-                tileMatrixSetURI: 'http://www.opengis.net/def/tilematrixset/OGC/1.0/WorldCRS84Quad',
-                links: [{ rel: 'self', href: 'tiles/WorldCRS84Quad' }],
-              },
-              { tileMatrixSetURI: vector.tileMatrixSetURI, links: [{ rel: 'self', href: 'tiles/WebMercatorQuad' }] },
-            ],
-          }
-        : vector,
-    );
-
-    expect(await ogcTiles('https://example.org/collections/c/tiles')).toEqual({
-      url: 'https://example.org/collections/c/tiles/WebMercatorQuad/{z}/{y}/{x}?f=mvt',
-      minZoom: 5,
-      maxZoom: 16,
-      dataType: 'vector',
-    });
-    expect(await ogcSource('https://example.org/collections/c/tiles')).toMatchObject({
+  test('a vector tileset a vector source, a map tileset a raster source', async () => {
+    serve(() => vector);
+    expect(await ogcSource('https://example.org/collections/c/tiles/WebMercatorQuad')).toEqual({
       type: 'vector',
+      tiles: ['https://example.org/collections/c/tiles/WebMercatorQuad/{z}/{y}/{x}?f=mvt'],
       minzoom: 5,
+      maxzoom: 16,
     });
-    await expect(ogcMapTiles('https://example.org/collections/c/tiles')).rejects.toThrow("a style's source");
-  });
-
-  test("a map tileset: a raster layer's options", async () => {
     serve(() => ({
       dataType: 'map',
       tileMatrixSetId: 'WebMercatorQuad',
@@ -135,12 +118,6 @@ describe('ogcTiles', () => {
         { rel: 'item', type: 'image/png', href: 'https://tiles.example.org/{tileMatrix}/{tileRow}/{tileCol}.png' },
       ],
     }));
-    expect(await ogcMapTiles('https://example.org/map/tiles/WebMercatorQuad', { opacity: 0.5 })).toEqual({
-      url: 'https://tiles.example.org/{z}/{y}/{x}.png',
-      minZoom: 0,
-      maxZoom: 22,
-      opacity: 0.5,
-    });
     expect(await ogcSource('https://example.org/map/tiles/WebMercatorQuad')).toEqual({
       type: 'raster',
       tiles: ['https://tiles.example.org/{z}/{y}/{x}.png'],
@@ -150,7 +127,7 @@ describe('ogcTiles', () => {
     });
   });
 
-  test('another grid: its tile matrix set from its tiling-scheme link, the raster reprojected by the map', async () => {
+  test('another grid: a vector tileset redrawn by the workers, in a CRS built in only', async () => {
     const tms = {
       id: 'WorldCRS84Quad',
       crs: 'http://www.opengis.net/def/crs/OGC/1.3/CRS84',
@@ -159,8 +136,8 @@ describe('ogcTiles', () => {
         { id: '1', cellSize: 0.3515625, pointOfOrigin: [-180, 90], matrixWidth: 4, matrixHeight: 2 },
       ],
     };
-    const tileset = (id: string) => ({
-      dataType: 'map',
+    const tileset = (id: string, dataType: string) => ({
+      dataType,
       tileMatrixSetURI: `http://www.opengis.net/def/tilematrixset/OGC/1.0/${id}`,
       tileMatrixSetLimits: [{ tileMatrix: '1', minTileCol: 0, minTileRow: 0, maxTileCol: 3, maxTileRow: 1 }],
       links: [
@@ -168,38 +145,11 @@ describe('ogcTiles', () => {
         { rel: 'item', type: 'image/png', href: `${id}/{tileMatrix}/{tileRow}/{tileCol}.png` },
       ],
     });
-    const asked = serve((url) => {
-      if (url.pathname.startsWith('/tileMatrixSets/')) return tms;
-      if (url.pathname.endsWith('/tiles')) {
-        return {
-          tilesets: ['WorldCRS84Quad', 'EuropeanETRS89_LAEAQuad'].map((id) => ({
-            tileMatrixSetURI: `http://www.opengis.net/def/tilematrixset/OGC/1.0/${id}`,
-            links: [{ rel: 'self', href: `tiles/${id}` }],
-          })),
-        };
-      }
 
-      return tileset(url.pathname.split('/').at(-1) ?? '');
-    });
-    // No Web Mercator tileset: the first
-    const options = await ogcMapTiles('https://example.org/c/map/tiles', { opacity: 0.5 });
-
-    expect(options).toMatchObject({
-      url: 'https://example.org/c/map/tiles/WorldCRS84Quad/{z}/{y}/{x}.png',
-      opacity: 0.5,
-      grid: { crs: tms.crs, name: 'WorldCRS84Quad', matrices: [{ id: '1', limits: [0, 0, 3, 1] }] },
-    });
-    expect(options.minZoom).toBeUndefined();
-    expect(asked.map((u) => u.pathname)).toContain('/tileMatrixSets/WorldCRS84Quad');
-    // The one asked for
-    expect((await ogcTiles('https://example.org/c/map/tiles', { tileMatrixSet: 'EuropeanETRS89_LAEAQuad' })).url).toBe(
-      'https://example.org/c/map/tiles/EuropeanETRS89_LAEAQuad/{z}/{y}/{x}.png',
-    );
-    // A map tileset is not a style's source there; a vector one is, redrawn by the workers, in a CRS built in only
+    serve((url) => (url.pathname.startsWith('/tileMatrixSets/') ? tms : tileset('WorldCRS84Quad', 'map')));
+    // A map tileset is not a style's source there
     await expect(ogcSource('https://example.org/c/map/tiles')).rejects.toThrow("ogcMapTiles'");
-    serve((url) =>
-      url.pathname.startsWith('/tileMatrixSets/') ? tms : { ...tileset('WorldCRS84Quad'), dataType: 'vector' },
-    );
+    serve((url) => (url.pathname.startsWith('/tileMatrixSets/') ? tms : tileset('WorldCRS84Quad', 'vector')));
 
     const source = await ogcSource('https://example.org/t/WorldCRS84Quad');
     const [tiles = ''] = source.tiles;
@@ -213,14 +163,8 @@ describe('ogcTiles', () => {
     serve((url) =>
       url.pathname.startsWith('/tileMatrixSets/')
         ? { ...tms, crs: 'http://www.opengis.net/def/crs/EPSG/0/3035' }
-        : { ...tileset('EuropeanETRS89_LAEAQuad'), dataType: 'vector' },
+        : tileset('EuropeanETRS89_LAEAQuad', 'vector'),
     );
     await expect(ogcSource('https://example.org/t/EuropeanETRS89_LAEAQuad')).rejects.toThrow('built into isard');
-    // A grid without its definition
-    serve(() => ({
-      tileMatrixSetId: 'WorldCRS84Quad',
-      links: [{ rel: 'item', href: '{tileMatrix}/{tileRow}/{tileCol}' }],
-    }));
-    await expect(ogcTiles('https://example.org/t')).rejects.toThrow('no link to its tile matrix set');
   });
 });

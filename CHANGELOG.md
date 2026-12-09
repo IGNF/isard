@@ -5,6 +5,19 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Changed
+
+- The tile matrix sets of WMTS layers and OGC API - Tiles tilesets read in Rust (`isard-layers::xyz::tile_matrix_set`,
+  the tilesets' metadata by `isard-services::catalog::ogc_api::read_tileset`), by the services module: `wmtsGrid`,
+  `parseWmtsGrid`, `parseTileMatrixSet`, `ogcTiles` and `ogcMapTiles` are generated from their declarations and give a
+  `TileMatrixSet` (`TileGrid` its widened alias until the reprojection is ported). The same sets as before on WMTS
+  capabilities, OGC's official sets and tilesets (`tests/fixtures/tile-matrix-sets.json`, recorded on the former
+  readers), a degree now the exact one of the Web Mercator sphere. API changes: `wmtsGrid(url, layer, { matrixSet })`
+  and `parseWmtsGrid(xml, layer, { matrixSet })` take the set in their options; `parseTileMatrixSet(json)` takes the
+  JSON text, a tileset's limits applied by `ogcTiles`; `ogcMapTiles(url, { tileMatrixSet, attribution })` gives the
+  layer's URL, levels, credits and grid, its other options added to them (`{ ...(await ogcMapTiles(url)), opacity }`);
+  `wmtsGridOf` removed (`parseWmtsGrid` on the document, or `wmtsGrid`). The services module grows by 39 KB gzipped.
+
 ### Added
 
 - `registerCrs(name, '+proj=…')`: a proj4 definition on WGS 84's datum, in metres, read by isard itself and named for

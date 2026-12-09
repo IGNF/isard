@@ -7,8 +7,9 @@
 //! - `city`: today which buildings are landmarks
 //! - `coordinate_grids`: the coordinate grids over the map, MGRS and a projected CRS's, their lines and labels for a
 //!   view
+//! - `xyz`: rasters served as tiles, today their tile matrix sets (WMTS, OGC's JSON)
 //!
-//! The other modules (`labels`, `lidar`, `fields`, `imagery`, `backdrop`, `relief`, `feature_layers`, `xyz`) and the
+//! The other modules (`labels`, `lidar`, `fields`, `imagery`, `backdrop`, `relief`, `feature_layers`) and the
 //! rest of `city` come here as they are ported: see `docs/contribute/target.md`.
 
 #![forbid(unsafe_code)]
@@ -17,3 +18,4 @@ pub mod city;
 pub mod coordinate_grids;
 pub mod maplibre_style;
 pub mod vector_tiles;
+pub mod xyz;

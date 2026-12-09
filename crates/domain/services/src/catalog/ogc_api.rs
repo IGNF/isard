@@ -1,6 +1,7 @@
 //! An OGC API's collections (OGC API - Common, part 2: `/collections`): each one's id, title, extent, CRSs and where
 //! its tiles are, as the service says them. Its features are read by `ogcFeatures` with its id, its tiles by `ogcTiles`
-//! with its `tiles` URL.
+//! with its `tiles` URL: a tileset's metadata (OGC API - Tiles) read by `read_tileset`, its tile matrix set where it is
+//! not Web Mercator read by `isard-layers::xyz::tile_matrix_set` (the two composed by the services module).
 
 use crate::{ServiceError, get_json, unreadable};
 use isard_system::{Fetch, url};
@@ -145,11 +146,214 @@ struct Spatial {
     bbox: Vec<Vec<f64>>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct Link {
     href: String,
     #[serde(default)]
     rel: String,
+    #[serde(default, rename = "type")]
+    media_type: String,
+}
+
+/// What a tileset's tiles are
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+#[cfg_attr(isard_api, api(union, rename_all = "lowercase", module = "services"))]
+pub enum OgcDataType {
+    /// Images, for a raster layer
+    #[default]
+    Map,
+    /// Vector tiles, a style's source
+    Vector,
+}
+
+/// A tileset of OGC API - Tiles as isard reads its metadata
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct OgcTileset {
+    /// Its tiles' URL template, in `{z}`, `{x}`, `{y}`
+    pub url: String,
+    /// Its first and last levels (its limits', else 0 and 22)
+    pub min_zoom: u32,
+    /// Its last level
+    pub max_zoom: u32,
+    /// Whether its tiles are images or vector tiles
+    pub data_type: OgcDataType,
+    /// Its credits, when it says
+    pub attribution: Option<String>,
+    /// Where it is not in Web Mercator, its tile matrix set's URL (its `tiling-scheme` link)
+    pub tiling_scheme: Option<String>,
+    /// Its limits by matrix id (`tileMatrixSetLimits`): minimum column, row, maximum column, row
+    pub limits: Vec<(String, [f64; 4])>,
+}
+
+/// An answer about tilesets: one tileset, or a list of them and the URL of the one taken
+#[derive(Debug, PartialEq)]
+pub enum TilesetAnswer {
+    /// A tileset's metadata
+    Tileset(OgcTileset),
+    /// A list of tilesets: the URL of the one asked for
+    Listed(String),
+}
+
+/// The tile matrix set every map reads without its definition
+const WEB_MERCATOR_QUAD: &str = "WebMercatorQuad";
+
+/// A tileset's metadata, or a list of tilesets (a collection's `…/tiles`), read from `asked`: of a list, the one in
+/// `tile_matrix_set` (its id, `WorldCRS84Quad`, or its URI), else its Web Mercator one, else the first
+///
+/// # Errors
+///
+/// Not JSON of a tileset, no tileset in the set asked for, no URL template of its tiles, or not in Web Mercator without a
+/// link to its tile matrix set
+pub fn read_tileset(json: &[u8], asked: &str, tile_matrix_set: Option<&str>) -> Result<TilesetAnswer, ServiceError> {
+    let answer: TilesetJson = serde_json::from_slice(json).map_err(|_| unreadable(asked, &"not a tileset"))?;
+
+    if let Some(tilesets) = answer.tilesets {
+        let listed = match tile_matrix_set {
+            Some(id) => tilesets.iter().find(|t| t.is_in(id)),
+            None => tilesets
+                .iter()
+                .find(|t| t.is_in(WEB_MERCATOR_QUAD))
+                .or(tilesets.first()),
+        };
+        // Its own link (`self`), else the first that is not its tiling scheme's
+        let links = listed.map(|t| t.links.as_slice()).unwrap_or_default();
+        let link = links
+            .iter()
+            .find(|l| l.rel == "self")
+            .or_else(|| links.iter().find(|l| !l.is_tiling_scheme()));
+
+        return match link {
+            Some(link) => Ok(TilesetAnswer::Listed(url::resolve(asked, &link.href))),
+            None => Err(unreadable(
+                asked,
+                &format!("no tileset in {}", tile_matrix_set.unwrap_or("Web Mercator")),
+            )),
+        };
+    }
+
+    let tiles: Vec<&Link> = answer
+        .links
+        .iter()
+        .filter(|l| l.rel == "item" && l.href.contains("{tileMatrix}"))
+        .collect();
+    let vector = tiles.iter().find(|l| {
+        let media = l.media_type.to_ascii_lowercase();
+
+        ["mapbox-vector-tile", "mvt", "pbf"].iter().any(|v| media.contains(v))
+    });
+    let image = tiles.iter().find(|l| l.media_type.starts_with("image/"));
+    let data_type = if answer.data_type.as_deref() == Some("vector") || (vector.is_some() && image.is_none()) {
+        OgcDataType::Vector
+    } else {
+        OgcDataType::Map
+    };
+    let link = match data_type {
+        OgcDataType::Vector => vector,
+        OgcDataType::Map => image,
+    }
+    .or(tiles.first())
+    .ok_or_else(|| unreadable(asked, &"no URL template of its tiles"))?;
+    let template = link
+        .href
+        .replace("{tileMatrix}", "{z}")
+        .replace("{tileRow}", "{y}")
+        .replace("{tileCol}", "{x}");
+    let tiling_scheme = if answer.is_in(WEB_MERCATOR_QUAD) {
+        None
+    } else {
+        let scheme = answer
+            .links
+            .iter()
+            .find(|l| l.is_tiling_scheme())
+            .ok_or_else(|| unreadable(asked, &"not in Web Mercator, and no link to its tile matrix set"))?;
+
+        Some(url::resolve(asked, &scheme.href))
+    };
+    let levels: Vec<u32> = answer
+        .tile_matrix_set_limits
+        .iter()
+        .filter_map(|l| l.tile_matrix.parse().ok())
+        .collect();
+    let limits = answer
+        .tile_matrix_set_limits
+        .iter()
+        .filter_map(|l| {
+            Some((
+                l.tile_matrix.clone(),
+                [l.min_tile_col?, l.min_tile_row?, l.max_tile_col?, l.max_tile_row?],
+            ))
+        })
+        .collect();
+
+    Ok(TilesetAnswer::Tileset(OgcTileset {
+        url: url::resolve(asked, &template),
+        min_zoom: levels.iter().copied().min().unwrap_or(0),
+        max_zoom: levels.iter().copied().max().unwrap_or(22),
+        data_type,
+        attribution: answer.attribution,
+        tiling_scheme,
+        limits,
+    }))
+}
+
+impl Link {
+    /// Whether it links a tileset to its tile matrix set's definition
+    fn is_tiling_scheme(&self) -> bool {
+        self.rel.ends_with("tiling-scheme")
+    }
+}
+
+/// A tileset's metadata, or a list of them, what isard reads of it
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct TilesetJson {
+    tilesets: Option<Vec<TilesetJson>>,
+    data_type: Option<String>,
+    attribution: Option<String>,
+    #[serde(rename = "tileMatrixSetURI")]
+    tile_matrix_set_uri: Option<String>,
+    tile_matrix_set_id: Option<String>,
+    tile_matrix_set: Option<String>,
+    #[serde(default)]
+    tile_matrix_set_limits: Vec<TileMatrixSetLimits>,
+    #[serde(default)]
+    links: Vec<Link>,
+}
+
+impl TilesetJson {
+    /// Whether its grid is the tile matrix set `id` (its id, or the end of its URI)
+    fn is_in(&self, id: &str) -> bool {
+        let end = format!("/{}", id.to_ascii_lowercase());
+
+        [
+            &self.tile_matrix_set_uri,
+            &self.tile_matrix_set_id,
+            &self.tile_matrix_set,
+        ]
+        .into_iter()
+        .flatten()
+        .any(|t| t == id || t.to_ascii_lowercase().ends_with(&end))
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct TileMatrixSetLimits {
+    #[serde(deserialize_with = "text_or_number")]
+    tile_matrix: String,
+    min_tile_col: Option<f64>,
+    min_tile_row: Option<f64>,
+    max_tile_col: Option<f64>,
+    max_tile_row: Option<f64>,
+}
+
+/// An id written as a text or as a number (`"3"`, `3`)
+fn text_or_number<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    Ok(match serde_json::Value::deserialize(deserializer)? {
+        serde_json::Value::String(text) => text,
+        other => other.to_string(),
+    })
 }
 
 #[cfg(test)]

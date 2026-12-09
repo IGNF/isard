@@ -15,14 +15,17 @@
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ogcMapTiles, ogcTiles } from '../../packages/typescript/src/cartography/ogcapi.ts';
-import { parseTileMatrixSet, parseWmtsGrid } from '../../packages/typescript/src/projections.ts';
-import { servicesModule, setServicesUrl } from '../../packages/typescript/src/services/module.ts';
 
 const root = join(import.meta.dir, '../..');
 const read = (file: string) => readFileSync(join(root, 'tests/fixtures', file), 'utf8');
+// The SDK's readers, imported by their path: the scripts' types know no DOM, which the SDK's loader names
+const sdk = join(root, 'packages/typescript/src');
+const { servicesModule, setServicesUrl } = await import(join(sdk, 'services/module.ts'));
+const { ogcMapTiles, ogcTiles, parseTileMatrixSet, parseWmtsGrid } = await import(
+  join(sdk, 'services/services.api.ts')
+);
 
-setServicesUrl(new URL('../../packages/typescript/src/wasm/isard_services_bg.wasm', import.meta.url));
+setServicesUrl(new URL(join(sdk, 'wasm/isard_services_bg.wasm'), 'file://'));
 await servicesModule();
 
 /** A value as JSON writes it, an unbounded size left out */
@@ -61,7 +64,10 @@ const wmts = [];
 for (const c of wmtsCases) {
   const xml = c.capabilities ? read(c.capabilities) : (c.xml ?? '');
 
-  wmts.push({ ...c, ...(await outcome(() => parseWmtsGrid(xml, c.layer, c.matrixSet))) });
+  wmts.push({
+    ...c,
+    ...(await outcome(() => parseWmtsGrid(xml, c.layer, c.matrixSet ? { matrixSet: c.matrixSet } : {}))),
+  });
 }
 
 const WORLD_CRS84 = 'tile-matrix-sets/WorldCRS84Quad.json';
@@ -106,7 +112,24 @@ for (const c of ogcCases) {
   // The official ones whole, the changed ones by their first three matrices
   const json = JSON.stringify(c.changes || c.matrix ? changed : tms);
 
-  ogc.push({ ...c, json, ...(await outcome(() => parseTileMatrixSet(JSON.parse(json), c.limits))) });
+  // A tileset's limits applied as `ogcTiles` applies them
+  const limited = async () => {
+    const set = await parseTileMatrixSet(json);
+    const limits = new Map((c.limits ?? []).map((l) => [String((l as { tileMatrix: string }).tileMatrix), l]));
+
+    if (limits.size === 0) return set;
+
+    return {
+      ...set,
+      matrices: set.matrices.flatMap((m: { id: string }) => {
+        const l = limits.get(m.id) as Record<string, number> | undefined;
+
+        return l ? [{ ...m, limits: [l.minTileCol, l.minTileRow, l.maxTileCol, l.maxTileRow] }] : [];
+      }),
+    };
+  };
+
+  ogc.push({ ...c, json, ...(await outcome(limited)) });
 }
 
 /** OGC API - Tiles answers: a vector tileset in Web Mercator listed with another, a map tileset, a map tileset in
@@ -228,4 +251,6 @@ writeFileSync(
     2,
   )}\n`,
 );
+// In the repository's format (biome's), as the lint checks it
+Bun.spawnSync(['bunx', 'biome', 'format', '--write', join(root, 'tests/fixtures/tile-matrix-sets.json')]);
 console.log(`${wmts.length} WMTS, ${ogc.length} OGC JSON, ${tilesets.length} tilesets`);
