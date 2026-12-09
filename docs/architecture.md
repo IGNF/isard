@@ -176,10 +176,10 @@ nor in the WebAssembly module):
 | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | the clock and the tasks (`Host::now`, `sleep`, `spawn`)                                       | `performance.now()`, the page's timers, its microtasks                                         | `Instant`; the engine's tasks run when the application calls `run_tasks`                 |
 | messages (`Host::warn`, `error`)                                                              | the console                                                                                    | the standard error                                                                       |
-| a raster tile's request and its abort (`Host::fetch_image`, `fetch_heights`, `Aborts`)        | `fetch` with the page's rules (`setRequestHeaders`, `setAllowedOrigins`), an `AbortController` | the application's `Network`                                                              |
-| the image decoder                                                                             | `createImageBitmap`, off the main thread                                                       | the application's `Decoder`                                                              |
+| a raster tile's request and its abort (`Host::fetch_encoded_image`, `fetch_heights`, `Aborts`) | `fetch` with the page's rules (`setRequestHeaders`, `setAllowedOrigins`), an `AbortController` | the application's `Network`                                                              |
+| the image decoder (`Host::decode_image`: `isard_system`'s `ImageDecode` port)                 | `createImageBitmap`, off the main thread; edges read by the decoding workers                   | `isard_system::native::images` (threads, `set_images`)                                   |
 | the tiles an application draws (`DrawsTiles`, `DrawsCaps`: `addRaster`'s `loader` and `caps`) | the page's functions returning promises                                                        | the application's `Tiles` and `Caps`                                                     |
-| a decoded image copied into a texture (`DecodedImage`)                                        | an `ImageBitmap` (`copyExternalImageToTexture`)                                                | RGBA pixels (`write_texture`)                                                            |
+| a decoded image copied into a texture (`DecodedImage::source`, `isard_rhi`'s `Gpu::copy_image`) | an `ImageBitmap` (`copyExternalImageToTexture`)                                                | RGBA pixels (`write_array`)                                                              |
 | the surface (`gpu::Target`)                                                                   | the canvas                                                                                     | a window's surface, or a texture of its own read back (`Engine::headless`, `read_frame`) |
 
 The 3D Tiles loader (`setTileLoader`, `TileLoaderLike`) is the page's port of the same kind, its tiles decoded in the
@@ -189,8 +189,8 @@ immersive sessions) are the web adapter's, built in WebAssembly only, over the e
 `pollPick`, `screen_point` under `project`). Natively the engine is built for Vulkan, Metal or DirectX 12 through
 wgpu, and drawn on Metal without it by `isard-metal`; 3D Tiles, models, point clouds (COPC, EPT, Potree) and the
 WGSL shader layers are built there, their files fetched through the host's network and decoded by the workers' code
-(a point cloud's nodes on threads of their own, `host::native::off_thread`; a 3D tile's images by the application's
-`Decoder`). Still web-only: the immersive sessions (WebXR), the page's raw
+(a point cloud's nodes on threads of their own, `host::native::off_thread`; a 3D tile's images by
+`isard_system::native::images`). Still web-only: the immersive sessions (WebXR), the page's raw
 WebGPU custom layers (on its own `GPUDevice`) and the page's images and videos (projectors, quads, panoramas fed from a
 video or a canvas) ([#516](https://github.com/IGNF/isard/issues/516)). `legacy/crates/renderers/wgpu/tests/native.rs` draws
 frames headless and compares them as the visual tests compare theirs (lavapipe's software Vulkan in the checks;
