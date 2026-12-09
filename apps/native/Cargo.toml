@@ -37,8 +37,8 @@ isard-graphic-engine = { path = "../../crates/technique/graphic-engine", feature
 # The GPU: the memory port, and the backends wgpu and Metal
 isard-rhi = { path = "../../crates/systems/rhi", features = ["metal", "wgpu"] }
 isard-wgpu = { path = "../../legacy/crates/renderers/wgpu" }
-# The raster tiles decoded: the Géoplateforme's JPEG and PNG
-image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+# The screenshots written (`--screenshot`, PNG); the images are decoded by `isard-system`'s `native::images`
+image = { version = "0.25", default-features = false, features = ["png"] }
 # The requests: isard's native network (HTTPS, a cache on disk) through the `Fetch` port
 isard-system = { path = "../../crates/systems/system", features = ["native"] }
 # The window, the mouse, the trackpad's gestures and the keys. Without its Wayland decorations drawn by the

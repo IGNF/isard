@@ -27,6 +27,8 @@ naga = { version = "=30.0.2", features = ["wgsl-in"], optional = true }
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 # The browser's WebGPU
 wgpu = { version = "=30.0.2", default-features = false, features = ["webgpu", "wgsl"], optional = true }
+# The browser's decoded images copied into the GPU's memory (`memory::ImageSource`)
+web-sys = { version = "0.3.106", features = ["ImageBitmap"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 wgpu = { version = "=30.0.2", default-features = false, features = ["dx12", "metal", "std", "vulkan", "wgsl"], optional = true }

@@ -23,9 +23,7 @@ use isard_system::Answer;
 use isard_test_scenes::*;
 use isard_wgpu::Engine;
 use isard_wgpu::host::Fetch;
-use isard_wgpu::host::native::{
-    Abort, Decoder, Image, LocalFuture, Network, TileId, TileLoader, Tiles, run_tasks, set_decoder, set_network,
-};
+use isard_wgpu::host::native::{Abort, Image, LocalFuture, Network, TileId, TileLoader, Tiles, run_tasks, set_network};
 use std::io::Write;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -113,19 +111,6 @@ fn served(files: Vec<(&str, Vec<u8>)>, path: &str, range: Option<std::ops::Range
             Some(range) => (206, copc_range(&bytes, range)),
             None => (200, bytes),
         })
-}
-
-/// PNGs decoded by the `png` crate
-struct Png;
-
-impl Decoder for Png {
-    fn decode(&self, bytes: Vec<u8>, size: Option<u32>) -> LocalFuture<Option<Image>> {
-        let image = decode(&bytes)
-            .filter(|&(width, height, _)| size.is_none_or(|size| width == size && height == size))
-            .and_then(|(width, height, pixels)| Image::new(width, height, pixels));
-
-        Box::pin(std::future::ready(image))
-    }
 }
 
 /// A relief drawn by the application: a hill round the center
@@ -287,7 +272,6 @@ fn raster_over_relief() {
     };
 
     set_network(Some(Rc::new(Server)));
-    set_decoder(Some(Rc::new(Png)));
     engine.set_terrain(
         Some("hill".to_owned()),
         1.0,
@@ -318,7 +302,6 @@ fn raster_alone() {
     };
 
     set_network(Some(Rc::new(Server)));
-    set_decoder(Some(Rc::new(Png)));
     engine.add_raster(TILES.to_owned(), 0, 19, 1.0, 1.0, None, None, None, None, None);
     set_camera(&mut engine, CENTER.0, CENTER.1, RASTER_ALONE_ZOOM, 0.0, 30.0);
     draw_loaded(&mut engine);
@@ -393,7 +376,6 @@ fn fills_over_relief() {
     };
 
     set_network(Some(Rc::new(Server)));
-    set_decoder(Some(Rc::new(Png)));
     engine.set_terrain(
         Some("hill".to_owned()),
         1.0,
@@ -434,7 +416,6 @@ fn raster_mask() {
     };
 
     set_network(Some(Rc::new(Server)));
-    set_decoder(Some(Rc::new(Png)));
 
     let raster = engine.add_raster(TILES.to_owned(), 0, 19, 1.0, 1.0, None, None, None, None, None);
     let ring = |half: f64| {
@@ -513,7 +494,6 @@ fn fills_varied_over_relief() {
     };
 
     set_network(Some(Rc::new(Server)));
-    set_decoder(Some(Rc::new(Png)));
     engine.set_terrain(
         Some("hill".to_owned()),
         1.0,
@@ -657,7 +637,6 @@ fn network_over_relief() {
     };
 
     set_network(Some(Rc::new(Server)));
-    set_decoder(Some(Rc::new(Png)));
     engine.set_terrain(
         Some("hill".to_owned()),
         1.0,
@@ -872,7 +851,6 @@ fn picking_over_relief() {
     };
 
     set_network(Some(Rc::new(Server)));
-    set_decoder(Some(Rc::new(Png)));
     engine.set_terrain(
         Some("hill".to_owned()),
         1.0,
@@ -1128,7 +1106,6 @@ fn models() {
     };
 
     set_network(Some(Rc::new(Server)));
-    set_decoder(Some(Rc::new(Png)));
     if std::env::var_os("ISARD_NATIVE_UPDATE").is_some() {
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/native/model.glb");
 
@@ -1213,7 +1190,6 @@ fn tileset_picture(name: &str, clip: bool) {
     };
 
     set_network(Some(Rc::new(Server)));
-    set_decoder(Some(Rc::new(Png)));
     engine
         .add_tiles3d(TILESET_URL.to_owned(), 16.0, None)
         .expect("a 3D Tiles layer");
@@ -1250,7 +1226,6 @@ fn tiles3d_ktx2() {
     let (lon, lat) = ktx2_view();
 
     set_network(Some(Rc::new(Server)));
-    set_decoder(Some(Rc::new(Png)));
     engine
         .add_tiles3d(KTX2_TILESET_URL.to_owned(), 16.0, None)
         .expect("a 3D Tiles layer");
@@ -1283,7 +1258,6 @@ fn tiles3d_features() {
     let (lon, lat) = features_view();
 
     set_network(Some(Rc::new(Server)));
-    set_decoder(Some(Rc::new(Png)));
 
     let layer = engine
         .add_tiles3d(FEATURES_TILESET_URL.to_owned(), 16.0, None)
@@ -1336,7 +1310,6 @@ fn splats_picture(name: &str, clip: Option<&[f64]>) {
     };
 
     set_network(Some(Rc::new(Server)));
-    set_decoder(Some(Rc::new(Png)));
     engine
         .add_tiles3d(SPLATS_TILESET_URL.to_owned(), 16.0, None)
         .expect("a 3D Tiles layer");
@@ -1777,7 +1750,6 @@ fn frame_time() {
     };
 
     set_network(Some(Rc::new(Server)));
-    set_decoder(Some(Rc::new(Png)));
     engine.add_raster(TILES.to_owned(), 0, 19, 1.0, 1.0, None, None, None, None, None);
     add_vector_blocks(&mut engine);
     engine.set_sun(f64::NAN, f64::NAN, 0.0, 0.9);
@@ -2054,7 +2026,6 @@ fn vector_fills_over_relief() {
     };
 
     set_network(Some(Rc::new(Server)));
-    set_decoder(Some(Rc::new(Png)));
     engine.set_terrain(
         Some("hill".to_owned()),
         1.0,
@@ -2494,7 +2465,6 @@ fn blocks_in_the_sun() {
     };
     let center = mercator_center();
     set_network(Some(Rc::new(Server)));
-    set_decoder(Some(Rc::new(Png)));
     engine.add_raster(TILES.to_owned(), 0, 19, 1.0, 1.0, None, None, None, None, None);
 
     let solid = add_blocks(&mut engine, center, &blocks_grid(), 30.0);
@@ -2647,7 +2617,6 @@ fn vector_blocks() {
     };
 
     set_network(Some(Rc::new(Server)));
-    set_decoder(Some(Rc::new(Png)));
     engine.add_raster(TILES.to_owned(), 0, 19, 1.0, 1.0, None, None, None, None, None);
 
     let id = add_vector_blocks(&mut engine);

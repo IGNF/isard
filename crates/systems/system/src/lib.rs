@@ -1,11 +1,12 @@
 //! What isard asks of the outside world, and how the browser and a native application give it.
 //!
 //! - `ports`: the traits the other crates call, without knowing where they run: `Fetch` (the bytes at a URL), `Clock`
-//!   (a wait) and `Tasks` (work away from the frame's thread). The others decided in `docs/contribute/target.md`
-//!   (`ImageDecode`, `Cache`) come with their first user.
-//! - `web` (feature `web`): the browser's, from a page or a worker: `fetch` with the page's request rules, `setTimeout`.
+//!   (a wait), `Tasks` (work away from the frame's thread) and `ImageDecode` (an encoded image decoded off the frame's
+//!   thread). The last decided in `docs/contribute/target.md` (`Cache`) comes with its first user.
+//! - `web` (feature `web`): the browser's, from a page or a worker: `fetch` with the page's request rules, `setTimeout`,
+//!   `createImageBitmap` (`web::images`).
 //! - `native` (feature `native`): HTTPS on the calling thread with a cache on disk, the thread's own sleep, `Tasks` on
-//!   threads.
+//!   threads, images decoded on threads (`native::images`).
 //! - `url`: a URL resolved against the document holding it (a tileset's content, an OGC API's links).
 //!
 //! A crate that downloads takes an `impl Fetch`; the entry point (a WebAssembly module of `bindings/`, the native
@@ -21,6 +22,7 @@ pub mod web;
 
 pub use ports::clock::Clock;
 pub use ports::fetch::{Answer, Fetch, FetchError, IntoBytes, Priority, Request, Timeout};
+pub use ports::image_decode::{DecodeError, Decoded, ImageDecode, edges};
 pub use ports::tasks::{Output, Task, Tasks};
 
 /// FNV-1a, 64 bits: the name of a cached answer's file natively, the fingerprint of a source's blank tiles

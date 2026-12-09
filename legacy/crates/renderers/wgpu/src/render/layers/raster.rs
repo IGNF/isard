@@ -2,8 +2,9 @@
 //! `RasterPass` draws a stack of up to four layers in a single pass, as in the WebGL2 engine.
 //!
 //! All the tiles of a source live in one texture array (a fixed pool of slots, recycled least recently used first).
-//! Images are decoded by the host (the browser's `createImageBitmap`, off the main thread) and copied straight into
-//! their slot, a few per frame so a burst of arrivals never stalls a frame. While a tile loads, its nearest loaded
+//! Images are decoded by the `ImageDecode` port (the browser's `createImageBitmap`, off the main thread) and copied
+//! straight into their slot (`isard_rhi`'s `Gpu::copy_image`), a few per frame so a burst of arrivals never stalls a
+//! frame. While a tile loads, its nearest loaded
 //! ancestor (or its loaded descendants, when zooming out) stands in. Requests for tiles that left the view are aborted.
 //!
 //! An elevation source (raw altitudes, in an `R32Float` pool) gives the relief: the vertex shader lifts the grid of every
@@ -26,9 +27,6 @@ pub use pass::RasterPass;
 pub(crate) use pass::empty;
 
 use crate::host::CapLoader;
-use crate::render::copy::CopyImage;
-use isard_rhi::memory::Image;
-use isard_rhi::wgpu::memory::Memory;
 use isard_scene::ground::GroundSource;
 
 /// A raster source on wgpu: the engine's (`isard_engine::raster`), its polar caps with it
@@ -82,36 +80,5 @@ impl SourceCaps for RasterSource {
         if let Some(caps) = &mut self.caps {
             caps.release();
         }
-    }
-}
-
-/// The memory as the raster sources write it (`Uploads`): a host's image copied into a pool's slot through the queue (a
-/// browser's image bitmap, a native app's pixels)
-pub struct HostImages<'a>(pub &'a Memory);
-
-impl Uploads for HostImages<'_> {
-    fn gpu(&self) -> &dyn isard_rhi::memory::Gpu {
-        self.0
-    }
-
-    fn copy_image(&self, image: &crate::host::Image, (pool, slot): (&Image, u32), size: u32) {
-        let Some(texture) = self.0.objects().array(pool).cloned() else {
-            return;
-        };
-
-        image.copy_into(
-            self.0.queue(),
-            wgpu::TexelCopyTextureInfo {
-                texture: &texture,
-                mip_level: 0,
-                origin: wgpu::Origin3d { x: 0, y: 0, z: slot },
-                aspect: wgpu::TextureAspect::All,
-            },
-            wgpu::Extent3d {
-                width: size,
-                height: size,
-                depth_or_array_layers: 1,
-            },
-        );
     }
 }

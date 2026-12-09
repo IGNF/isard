@@ -7,8 +7,8 @@ use super::device::DEPTH;
 use super::mips::Mips;
 use super::table;
 use crate::memory::{
-    ArrayFormat, BlockFormat, BlockFormats, Buffer, BufferUse, GROUP_OBJECTS, Gpu, Handle, Image, ImageLevel, Object,
-    Read, Released, Slots, Table, TableFormat, TargetFormat,
+    ArrayFormat, BlockFormat, BlockFormats, Buffer, BufferUse, GROUP_OBJECTS, Gpu, Handle, Image, ImageLevel,
+    ImageSource, Object, Read, Released, Slots, Table, TableFormat, TargetFormat,
 };
 use std::cell::{Ref, RefCell};
 
@@ -762,6 +762,42 @@ impl Gpu for Memory {
                 depth_or_array_layers: 1,
             },
         );
+    }
+
+    fn copy_image(&self, image: ImageSource<'_>, array: &Image, layer: u32) {
+        match image {
+            ImageSource::Rgba(pixels) => self.write_array(array, layer, pixels),
+            #[cfg(target_arch = "wasm32")]
+            ImageSource::Bitmap(bitmap) => {
+                let objects = self.objects();
+                let Some(texture) = objects.array(array) else {
+                    return;
+                };
+                let side = texture.width();
+
+                self.queue.copy_external_image_to_texture(
+                    &wgpu::CopyExternalImageSourceInfo {
+                        source: wgpu::ExternalImageSource::ImageBitmap(bitmap.clone()),
+                        origin: wgpu::Origin2d::ZERO,
+                        flip_y: false,
+                    },
+                    wgpu::CopyExternalImageDestInfo {
+                        texture,
+                        mip_level: 0,
+                        origin: wgpu::Origin3d { x: 0, y: 0, z: layer },
+                        aspect: wgpu::TextureAspect::All,
+                        color_space: wgpu::PredefinedColorSpace::Srgb,
+                        // Straight alpha, as decoded: the shaders blend it
+                        premultiplied_alpha: false,
+                    },
+                    wgpu::Extent3d {
+                        width: side,
+                        height: side,
+                        depth_or_array_layers: 1,
+                    },
+                );
+            }
+        }
     }
 
     fn release(&self) {

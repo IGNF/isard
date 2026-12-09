@@ -526,6 +526,15 @@ pub fn rows_of((width, height): (u32, u32), texel: usize, bytes: &[u8]) -> [Opti
     [whole, part]
 }
 
+/// A decoded image of the platform, copied into a layer of an array (`Gpu::copy_image`): a raster tile
+pub enum ImageSource<'a> {
+    /// RGBA8 pixels, straight alpha, its rows from the north (a native decoder's)
+    Rgba(&'a [u8]),
+    /// The browser's decoded image (`createImageBitmap`), outside the module's memory
+    #[cfg(target_arch = "wasm32")]
+    Bitmap(&'a web_sys::ImageBitmap),
+}
+
 /// The port of the GPU's memory a backend implements: buffers and tables made, written, and freed once given back.
 /// Its methods take `&self`, as a frame's layers prepare through a shared frame: the backend keeps its objects inside.
 /// Nothing is made while a pass is encoded (the backend reads its objects then); the layers make and write in
@@ -606,6 +615,17 @@ pub trait Gpu {
 
     /// Writes layer `layer` of an array (`array`) whole: its rows from the north, `side` texels each
     fn write_array(&self, array: &Image, layer: u32, bytes: &[u8]);
+
+    /// Copies a decoded image of the platform into layer `layer` of an array (`array`) of RGBA8, the image as large as
+    /// the layer, straight alpha: its pixels written (`write_array`); the browser's image copied by the GPU (wgpu's
+    /// `copy_external_image_to_texture`), which a backend without one leaves out
+    fn copy_image(&self, image: ImageSource<'_>, array: &Image, layer: u32) {
+        match image {
+            ImageSource::Rgba(pixels) => self.write_array(array, layer, pixels),
+            #[cfg(target_arch = "wasm32")]
+            ImageSource::Bitmap(_) => {}
+        }
+    }
 
     /// A target a pass draws into and a later one reads, `size` texels, single sampled (`TargetFormat`)
     ///

@@ -25,7 +25,7 @@ mod fetch;
 pub use fetch::Pixels;
 pub use isard_core::relief::{terrain_geoid, terrain_levels};
 
-use crate::host::{Abort, Aborts, Fetch, TileLoader};
+use crate::host::{Abort, Aborts, DecodedImage, Fetch, TileLoader};
 use crate::loading::LoadingProfile as Loading;
 use blank::Blank;
 use glam::DVec2;
@@ -195,16 +195,6 @@ pub struct RasterStats {
 /// Columns of the canvas a raster layer shows in when it is not cut by a swipe (device pixels)
 pub const UNCLIPPED: [f32; 2] = [-1e9, 1e9];
 
-/// The backend's memory as a raster source writes it: the GPU's (`Gpu`), and a host's decoded image copied into a slot
-/// of a pool (a browser's image bitmap, a native app's pixels)
-pub trait Uploads {
-    /// The GPU's memory the source's altitudes are written into
-    fn gpu(&self) -> &dyn Gpu;
-
-    /// Copies `image` into slot `slot` of the array `pool`, `size` pixels square, straight alpha
-    fn copy_image(&self, image: &crate::host::Image, slot: (&Image, u32), size: u32);
-}
-
 /// A raster source: its tiles in a texture-array pool (`Cache`), their requests and uploads; drawn by the raster
 /// pass, or read as the relief
 pub struct RasterSource<C = ()> {
@@ -302,7 +292,7 @@ impl<C> RasterSource<C> {
     }
 
     /// Takes the tiles that arrived, uploads a few of them (those of `wanted_set` first)
-    fn receive(&mut self, memory: &impl Uploads, frame: u64, now: f64, until: f64) {
+    fn receive(&mut self, memory: &dyn Gpu, frame: u64, now: f64, until: f64) {
         self.take_arrivals(now);
         self.drop_unneeded();
         self.upload_queued(memory, frame, now, until);
@@ -360,7 +350,7 @@ impl<C> RasterSource<C> {
 
     /// Uploads queued tiles until `until` (`host::now`'s clock, the frame's budget; at least one), the rest waits for the
     /// next frames
-    fn upload_queued(&mut self, memory: &impl Uploads, frame: u64, now: f64, until: f64) {
+    fn upload_queued(&mut self, memory: &dyn Gpu, frame: u64, now: f64, until: f64) {
         let mut uploaded = 0;
 
         while uploaded == 0 || crate::host::now() < until {
@@ -377,14 +367,14 @@ impl<C> RasterSource<C> {
 
     /// Puts a tile into a slot of the pool (its altitudes, through the scene's tiles: written by the GPU's memory, their
     /// coarse copy kept for the CPU); a duplicate, or a pool whose every slot this frame holds, lets it go
-    fn upload(&mut self, memory: &impl Uploads, tile: TileId, pixels: &mut Pixels, frame: u64, now: f64) {
+    fn upload(&mut self, memory: &dyn Gpu, tile: TileId, pixels: &mut Pixels, frame: u64, now: f64) {
         self.queued.remove(&tile);
 
         let slot = match pixels {
             // Where the relief's coverage stops, its coarser tile goes on
             Pixels::Heights(heights) => {
                 relief::fill_no_data(heights, tile, self.tiles.cache().ancestor_heights(tile));
-                self.tiles.install_heights(memory.gpu(), tile, heights, (frame, now));
+                self.tiles.install_heights(memory, tile, heights, (frame, now));
                 return;
             }
             // Already there, or every slot held by this frame: the tile is let go (the plan asks for it again once
@@ -396,7 +386,7 @@ impl<C> RasterSource<C> {
         };
         match pixels {
             Pixels::Image(image) => {
-                memory.copy_image(image, (self.tiles.pool(), u32::from(slot)), self.options.size as u32);
+                memory.copy_image(image.source(), self.tiles.pool(), u32::from(slot));
                 // Left out whole too: an image fetched before the mask changed
                 match self.mask.as_ref().map(|m| (m.cover(tile), m.outside)) {
                     Some((Cover::Cut { vertices, counts }, outside)) => self.tiles.masks_mut().push(Job::Cut {
@@ -592,7 +582,7 @@ impl<C> RasterSource<C> {
 
     /// Loads what the view needs and lists the tiles to draw (`plan.tiles`); returns true while tiles are loading
     /// or waiting for their upload
-    pub fn prepare(&mut self, memory: &impl Uploads, ctx: &DrawContext) -> bool {
+    pub fn prepare(&mut self, memory: &dyn Gpu, ctx: &DrawContext) -> bool {
         let (view, frame, redraw, now) = (ctx.view, ctx.frame, ctx.redraw, ctx.now);
 
         self.update_preload(ctx);

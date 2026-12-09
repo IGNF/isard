@@ -5,10 +5,11 @@
 
 use crate::layer::LayerState;
 use crate::loading::{LoadingProfile, Memory, over_budget};
-use crate::raster::{DrawContext, RasterSource, Uploads};
+use crate::raster::{DrawContext, RasterSource};
 use isard_graphic_engine::renderer::material::STACK;
 use isard_map::camera::tiles::TileId;
 use isard_map::navigation::Navigation;
+use isard_rhi::memory::Gpu;
 
 /// GPU memory the layers' tiles may hold at least, the raster pools taking the map's budget (bytes): a 3D Tiles layer
 /// shows its coarsest levels
@@ -336,7 +337,7 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
     /// everything even when no raster draws it first. The steps to draw, and whether tiles are still loading
     pub fn prepare_slots(
         &mut self,
-        memory: &impl Uploads,
+        memory: &dyn Gpu,
         ctx: &DrawContext,
         (around, heights): (&[TileId], Vec<TileId>),
         hooks: &mut impl FrameHooks<L, C>,
@@ -415,7 +416,7 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
     /// layers they are draped on), drawn by no pass
     fn prepare_rasters<'a>(
         &mut self,
-        memory: &impl Uploads,
+        memory: &dyn Gpu,
         slots: impl Iterator<Item = (u32, &'a mut Slot<L, C>)>,
         ctx: &DrawContext,
         hooks: &mut impl FrameHooks<L, C>,

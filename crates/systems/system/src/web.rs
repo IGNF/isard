@@ -1,10 +1,11 @@
-//! The browser's ports, from a page or a worker alike: `fetch` with the page's request rules (`rules`), `setTimeout`.
-//! A request is aborted by its caller's `AbortSignal`, past its `Timeout`, or when its future is dropped.
+//! The browser's ports, from a page or a worker alike: `fetch` with the page's request rules (`rules`), `setTimeout`,
+//! `createImageBitmap` (`images`). A request is aborted by its caller's `AbortSignal`, past its `Timeout`, or when its future is dropped.
 //!
 //! No Rust closure is handed to the browser to call later: the timers call the `AbortController`'s own `abort`, bound
 //! to it, so that nothing of this module's instance is called once the module is started again after a trap
 //! (`__wbg_reset_state`); the caller then aborts the requests in progress through its signal.
 
+pub mod images;
 pub mod rules;
 
 use crate::ports::clock::Clock;
@@ -188,11 +189,14 @@ fn failure(signal: &web_sys::AbortSignal, error: &JsValue) -> FetchError {
 
 /// The error of a request that got no answer, with the browser's message
 fn no_answer(error: &JsValue) -> FetchError {
-    let message = error
-        .dyn_ref::<js_sys::Error>()
-        .map_or_else(|| error.as_string().unwrap_or_default(), |e| String::from(e.message()));
+    FetchError::Network(message(error))
+}
 
-    FetchError::Network(message)
+/// The message of an error the browser gave (an `Error`'s, or a text)
+fn message(error: &JsValue) -> String {
+    error
+        .dyn_ref::<js_sys::Error>()
+        .map_or_else(|| error.as_string().unwrap_or_default(), |e| String::from(e.message()))
 }
 
 /// A duration in the whole milliseconds the timers take

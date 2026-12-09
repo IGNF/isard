@@ -63,7 +63,7 @@ flowchart TB
       depth bias, the relief through a page table; its uniforms and page tables on the memory port, the tables
       `Gpu::grid`s sized by the extent; a raster source read through the core's `TilePool`, its pool bound by handle,
       `isard_rhi::memory::Image`, kept by `isard_rhi::wgpu::memory`, made by `Gpu::array` and written by
-      `Gpu::write_array`, the host's images copied in by the engine: `raster::HostImages`), `draped`, `grid`, `inputs` (the ground layers' textures; their uniforms laid out by
+      `Gpu::write_array`, the host's images copied in by the engine: `Gpu::copy_image`), `draped`, `grid`, `inputs` (the ground layers' textures; their uniforms laid out by
       `isard_graphic_engine::shaders::inputs`).
   - `render::Shared` (`engine.shared`): the groups' layouts of the passes written by hand, the empty textures, the
     draw lists' pipelines (`backend`, `pipelines`).
