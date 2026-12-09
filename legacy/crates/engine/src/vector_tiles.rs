@@ -44,9 +44,8 @@ pub struct VectorTileStream {
     source: VectorTileSource,
     /// How far toward the horizon its tiles go, in the screen center's distances (the map's quality)
     reach: f64,
-    /// The view (its matrix, center and scale: a zoom about the center keeps the matrix of the local frame) and the
-    /// relief's tops the last traversal saw: the next one runs only if either changed
-    seen: Option<((DMat4, glam::DVec2, f64), ReliefTops)>,
+    /// The view and the relief's tops the last traversal saw: the next one runs only if either changed
+    seen: Option<(DMat4, ReliefTops)>,
     /// The work not taken by the host yet, with the tiles let go: freed when it is taken, after the frame
     work: Work<Tile>,
 }
@@ -79,14 +78,13 @@ impl VectorTileStream {
         (view, tops): (&View, &ReliefTops),
         (frame, moving, now): (u64, bool, f64),
     ) -> Option<f64> {
-        let key = (view.view_proj, view.center, view.world_size);
         let changed = self
             .seen
             .as_ref()
-            .is_none_or(|(seen_key, seen)| *seen_key != key || !seen.is_same(tops));
+            .is_none_or(|(matrix, seen)| *matrix != view.view_proj || !seen.is_same(tops));
 
         if changed {
-            self.seen = Some((key, tops.clone()));
+            self.seen = Some((view.view_proj, tops.clone()));
         }
 
         let measure = StreamedTiles {
