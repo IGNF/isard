@@ -7,7 +7,7 @@ const fixture = async (name: string) => Bun.file(new URL(`../../../../tests/fixt
 
 /** The files served by the fake `fetch`, by URL: the archives module the build made beside the vector tiles module's,
  * and the fixtures' files, answering range requests as a server does */
-const served = new Map<string, Uint8Array>();
+const served = new Map<string, Uint8Array<ArrayBuffer>>();
 const realFetch = globalThis.fetch;
 
 beforeAll(async () => {
@@ -36,7 +36,7 @@ beforeAll(async () => {
 });
 afterAll(() => {
   globalThis.fetch = realFetch;
-  vectorTilesModule.url = undefined;
+  delete vectorTilesModule.url;
 });
 
 describe('archives', () => {

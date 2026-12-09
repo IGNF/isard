@@ -402,7 +402,7 @@ fn the_former_cache_loads_and_draws_the_recorded_sequences() {
         &json!({
             "about": "How a raster source loads and draws a sequence of views: recorded from the former selection and cache (select_lifted at 362 CSS pixels, levels 0 to 19, then Cache::plan, as RasterTiles::want and plan_frame do) by legacy/crates/core/tests/raster_tiles.rs; each sequence from an empty pool; per frame the requests in order (and whether urgent), the backoff of a tile that failed (ms), and per tile drawn its own texture (`front`), the tile standing in (`back`) and the fade; a tile 'arrives' when installed before the tiles are drawn",
             "stated": {
-                "backoff": "the streaming traversal waits 1 s before asking a failed tile again (graphic-engine streaming RETRY_FIRST_MS), doubled up to 30 s; the former cache waited 2 s",
+                "backoff": "the streaming traversal waits 1 s before asking a failed tile again (graphic-engine streaming RETRY_FIRST_MS), doubled up to 30 s; the former cache waits the same 1 s (its own 2 s gone), so the backoffs recorded here are the streaming traversal's",
                 "cancel": "a request no longer needed is cancelled after 250 ms (streaming CANCEL_AFTER_MS); the former engine let it run 300 ms (STALE_GRACE_MS)",
                 "cover": "the coarse tiles first (COVER_LEVELS) only where the traversal does not already keep an ancestor"
             },

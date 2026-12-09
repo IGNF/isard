@@ -26,9 +26,7 @@ pub async fn read_archive_tile(
         .await
         .map_err(|error| JsError::new(&format!("isard: {url}: {error}")))?;
 
-    Ok(bytes.map_or(JsValue::UNDEFINED, |bytes| {
-        js_sys::Uint8Array::from(&bytes[..]).into()
-    }))
+    Ok(bytes.map_or(JsValue::UNDEFINED, |bytes| js_sys::Uint8Array::from(&bytes[..]).into()))
 }
 
 /// What the file of tiles at `url` (`pmtiles://<file>` or `mbtiles://<file>`) holds: `tileType` (`mvt`, `png`,

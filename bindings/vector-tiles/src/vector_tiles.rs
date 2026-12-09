@@ -109,7 +109,6 @@ fn utf16_ranges(text: &str, ranges: &[[u32; 2]]) -> Vec<u32> {
         .collect()
 }
 
-
 /// The bytes of the tile at `url` (`download::download`: given up when its server hangs, an error status asked again
 /// twice), at `priority`, aborted with `signal`: the body is the browser's, never copied into the module; undefined
 /// when there is no tile there or the page's rules refuse the URL. A tile of a file (`pmtiles://`, `mbtiles://`) is the

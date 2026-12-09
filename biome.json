@@ -23,7 +23,12 @@
       "!tests/fixtures/services",
       "!crates/domain/map/data/camera-trajectories.json",
       "!tests/fixtures/vector-tiles-in-view.json",
-      "!tests/fixtures/vector-tiles-streaming.json"
+      "!tests/fixtures/vector-tiles-streaming.json",
+      "!tests/fixtures/raster-tiles-in-view.json",
+      "!tests/fixtures/raster-tiles-streaming.json",
+      "!tests/fixtures/pmtiles.json",
+      "!tests/fixtures/mbtiles.json",
+      "!tests/fixtures/sqlite.json"
     ]
   },
   "formatter": {

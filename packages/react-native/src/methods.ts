@@ -608,6 +608,7 @@ export const METHODS = [
   'sameMask',
   'schema',
   'selfHost',
+  'sendRulesToArchives',
   'sendRulesToModule',
   'servicesModule',
   'servicesReady',

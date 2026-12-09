@@ -254,9 +254,9 @@ fn time_per_tile() {
                 .map(|t| format!("{scheme}://https://bench/{path}/{}/{}/{}", t["z"], t["x"], t["y"]))
                 .collect();
             let run = || {
-                urls.iter().for_each(|url| {
+                for url in &urls {
                     now(download_or_read(&served, &served, url, Priority::Auto)).expect("read");
-                })
+                }
             };
 
             run();
