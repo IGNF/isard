@@ -116,7 +116,7 @@ impl Body {
     /// East, north and up unit vectors (body axes) at a body-centered position, without trigonometry: what places many
     /// instances at once (an i3dm's `EAST_NORTH_UP`).
     ///
-    /// Up is the ellipsoid's normal at the position, `(x/a², y/a², z/b²)` normalized, the normal CesiumJS's
+    /// Up is the ellipsoid's normal at the position, `(x/a², y/a², z/b²)` normalized, the normal Cesium's
     /// `eastNorthUpToFixedFrame` uses (`Ellipsoid.geodeticSurfaceNormal`): the geodetic normal on the surface, within
     /// 5e-7 rad of `enu` at the position's longitude and latitude a kilometre above. On the polar axis, east is +Y as
     /// `enu` gives at longitude 0 (Cesium's convention). `p` must not be the body's center.
