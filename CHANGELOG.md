@@ -103,6 +103,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- PMTiles archives and MBTiles files are read in Rust (`isard-layers`' `xyz::archive`, MBTiles on a SQLite reader in
+  `isard-graphic-engine`), by the vector tiles module in the basemap workers and in the page: one tile download for
+  every URL (`xyz::download`, `pmtiles://` and `mbtiles://` included). Checked against Protomaps' reader and SQLite
+  (`tests/fixtures/{pmtiles,mbtiles,sqlite}.json`). The SDK no longer exports `PMTiles`, `zxyToTileId`,
+  `tileIdToZxy`, `PmtilesHeader`, `PmtilesEntry`, `PmtilesTileType`, `mbtiles`, `mbtilesOf` and `Mbtiles`:
+  `addPmtiles`, `addMbtiles` and `pmtiles://`/`mbtiles://` sources read the archives.
+- A raster tile that failed is asked again after 1 s (doubled up to 30 s), the streaming's backoff, instead of 2 s.
+
 - The SDK's CRSs are generated from `bindings/geodesy` (`geodesy/geodesy.api.ts`): `Crs` is now a class (`forward`,
   `inverse`, `forwardMany`, `inverseMany`, `gridNorth`, `isGeographic`), the names' registry is the geodesy module's
   (`isard_geodesy::crs::Registry`) and an application's own object (proj4js's converter) is an `ApplicationCrs`

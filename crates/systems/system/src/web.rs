@@ -73,7 +73,21 @@ impl Fetch for Browser {
 
         init.set_signal(Some(&signal));
         rules::fetch_priority(&init, request.priority);
-        if let Some(headers) = rules::headers(&request.url).map_err(no_answer)? {
+        let headers = match (rules::headers(&request.url).map_err(no_answer)?, &request.range) {
+            (headers, None) => headers,
+            (headers, Some(range)) => {
+                let headers = match headers {
+                    Some(headers) => headers,
+                    None => web_sys::Headers::new().map_err(no_answer)?,
+                };
+                let bytes = format!("bytes={}-{}", range.start, range.end.saturating_sub(1).max(range.start));
+
+                headers.set("Range", &bytes).map_err(no_answer)?;
+                Some(headers)
+            }
+        };
+
+        if let Some(headers) = headers {
             init.set_headers(&headers);
         }
 

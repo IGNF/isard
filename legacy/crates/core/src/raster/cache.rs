@@ -840,11 +840,11 @@ mod tests {
         let mut cache = Cache::new(0, 20, 4);
         let (a, b) = (TileId::new(4, 1, 1), TileId::new(4, 2, 1));
 
+        // The streaming's backoff: 1 s, then twice that after a second failure
         cache.failed(a, 1000.0);
-        assert!(cache.is_failed(a, 2000.0) && !cache.is_failed(a, 3001.0));
-        // Twice the delay after a second failure
+        assert!(cache.is_failed(a, 1999.0) && !cache.is_failed(a, 2001.0));
         cache.failed(a, 1000.0);
-        assert!(cache.is_failed(a, 4999.0) && !cache.is_failed(a, 5001.0));
+        assert!(cache.is_failed(a, 2999.0) && !cache.is_failed(a, 3001.0));
         cache.missing(b);
         assert!(cache.is_failed(b, 1e12));
         assert_eq!(cache.failure_counts(2000.0), (1, 1));

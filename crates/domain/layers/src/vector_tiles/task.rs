@@ -4,7 +4,6 @@
 //! prepared and packed, or its styles alone when the task restyles it, the style's paint changed). Each host downloads the source tile its own way (the workers through their cache of decoded
 //! tiles, the native threads through `download`).
 
-use super::download::download;
 use super::mvt;
 use super::packed::{pack, pack_styles};
 use super::prepare::prepare;
@@ -13,7 +12,8 @@ use super::styles::{self, StyledTile, TileAt};
 use crate::city::RoofMode;
 use crate::maplibre_style::json::Json;
 use crate::maplibre_style::{self, Style};
-use isard_system::{Clock, Fetch, Priority};
+use crate::xyz::download::download;
+use isard_system::{Clock, Fetch, IntoBytes, Priority};
 
 /// What every task of a vector tile layer reads: its style's layers drawn (compiled), its source's tile URL and deepest
 /// level, how its buildings' roofs are made
@@ -161,7 +161,7 @@ impl VectorTileTask {
 /// # Errors
 ///
 /// `input` is not a task's, the source tile could not be downloaded or read: the engine asks for it again later
-pub async fn download_and_run<F: Fetch<Body: AsRef<[u8]>>>(
+pub async fn download_and_run<F: Fetch<Body: AsRef<[u8]> + IntoBytes + for<'a> From<&'a [u8]>>>(
     fetch: &F,
     clock: &impl Clock,
     style: &TaskStyle,

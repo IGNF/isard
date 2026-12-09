@@ -187,6 +187,10 @@ fn paris(zoom: f64, pitch: f64) -> Json {
 }
 
 /// The sequences played: each starts from an empty pool
+#[expect(
+    clippy::too_many_lines,
+    reason = "the recorded sequences: one list of data, read from top to bottom"
+)]
 fn sequences() -> Vec<(&'static str, Vec<Step>)> {
     let step = |name, view, now, events| Step {
         name,

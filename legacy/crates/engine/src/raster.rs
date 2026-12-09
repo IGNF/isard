@@ -35,6 +35,7 @@ use isard_core::raster::mask::{Cover, Mask};
 use isard_core::raster::{DESCENDANT_LEVELS, TILE, data};
 use isard_core::relief;
 use isard_core::view::tiles;
+use isard_layers::xyz::download;
 use isard_map::camera::View;
 use isard_map::camera::tiles::TileId;
 use isard_rhi::memory::Gpu;
@@ -52,8 +53,13 @@ pub const MAX_Z: u8 = 30;
 const SLOTS: usize = 256;
 /// GPU memory of the pool of a layer with larger tiles (bytes): its slot count follows, from 96 to `SLOTS`
 const POOL_BYTES: usize = 96 << 20;
-/// Pauses before the retries of a tile after a transient error (milliseconds; the last attempt has none)
-const RETRY_PAUSES_MS: [f64; 3] = [400.0, 800.0, 0.0];
+/// Pauses before the retries of a tile after a transient error (milliseconds; the last attempt has none): those of a
+/// tile's download (`isard_layers::xyz::download`), `RETRY_PAUSE` then twice that, `ATTEMPTS` attempts
+const RETRY_PAUSES_MS: [f64; download::ATTEMPTS as usize] = [
+    download::RETRY_PAUSE.as_millis() as f64,
+    2.0 * download::RETRY_PAUSE.as_millis() as f64,
+    0.0,
+];
 /// Pause of a source's new requests after its server asked for fewer (429, 503; ms)
 const THROTTLE_PAUSE_MS: f64 = 1000.0;
 /// Requests in flight a throttled source keeps at least
@@ -76,10 +82,10 @@ const STALE_GRACE_MS: f64 = 300.0;
 /// Age past which a request its server has not answered is given up as hung (ms): aborted and counted a failure, its
 /// tile asked again once cooled down, rather than waiting on a connection that never answers while it holds one of the
 /// requests allowed
-const ANSWER_TIMEOUT_MS: f64 = 10_000.0;
+const ANSWER_TIMEOUT_MS: f64 = download::ANSWER_TIMEOUT.as_millis() as f64;
 /// Age past which a request answered is given up all the same (ms): a slow link (a mobile network) brings a tile's
 /// body slowly, not never; given up before it, the tile would be asked again and again (and a page's loader likewise)
-const BODY_TIMEOUT_MS: f64 = 120_000.0;
+const BODY_TIMEOUT_MS: f64 = download::BODY_TIMEOUT.as_millis() as f64;
 /// A frame asked for when a cooldown ends or a request may have hung comes this much later (ms): never before it
 const WAKE_MARGIN_MS: f64 = 500.0;
 /// Tiles of a flight destination loaded in advance, per layer

@@ -1,5 +1,5 @@
 //! The vector tiles module (`isard_vector_tiles_bg.wasm`): what the basemap workers run on the vector tiles, the
-//! computations `isard-layers`'. It downloads them through the worker's `fetch` (`vector_tiles::download` over
+//! computations `isard-layers`'. It downloads them through the worker's `fetch` (`xyz::download` over
 //! `isard-system::web`, with the page's request rules: `setRequestHeaders`, `setUrlCheck`). It reads them
 //! (`vector_tiles::mvt`, the one MVT reader of isard: `readVectorTile`, for the workers' jobs not ported yet), and
 //! prepares those of `vectorTiles().vectors()` for the engine in one call (`vector_tiles::task`: styled under the style
@@ -8,7 +8,8 @@
 //! freed: `columns` and `layout` say where, and JavaScript copies them out at once. The
 //! page tells the workers where it is when a `VectorTiles` starts; a worker loads it with its first tile.
 
-use isard_layers::vector_tiles::{download, mvt, task};
+use isard_layers::vector_tiles::{mvt, task};
+use isard_layers::xyz::{archive, download};
 use isard_system::web::{Browser, rules};
 use isard_system::{FetchError, Priority};
 use wasm_bindgen::prelude::*;
@@ -143,15 +144,16 @@ impl From<FetchPriority> for Priority {
     }
 }
 
-/// The bytes of the vector tile at `url` (`download::download`: given up when its server hangs, an error status asked
-/// again twice), at `priority`, aborted with `signal`: the browser's, never copied into the module; undefined when
-/// there is no tile there or the page's rules refuse the URL
+/// The bytes of the tile at `url` (`download::download`: given up when its server hangs, an error status asked again
+/// twice; a tile of a `PMTiles` archive or an `MBTiles` file, `pmtiles://<file>/{z}/{x}/{y}`, read from it by range
+/// requests and decompressed), at `priority`, aborted with `signal`: a downloaded body is the browser's, never copied
+/// into the module; undefined when there is no tile there or the page's rules refuse the URL
 ///
 /// # Errors
 ///
-/// `isard: <url>: HTTP <status>`, no answer, timed out, or aborted
-#[wasm_bindgen(js_name = downloadVectorTile, unchecked_return_type = "Uint8Array<ArrayBuffer> | undefined")]
-pub async fn download_vector_tile(
+/// `isard: <url>: HTTP <status>`, no answer, timed out, aborted, or a file that could not be read
+#[wasm_bindgen(js_name = downloadTile, unchecked_return_type = "Uint8Array<ArrayBuffer> | undefined")]
+pub async fn download_tile(
     url: String,
     priority: FetchPriority,
     signal: web_sys::AbortSignal,
@@ -160,6 +162,34 @@ pub async fn download_vector_tile(
     let body = download::download(&browser, &browser, &url, priority.into()).await;
 
     downloaded(&url, body)
+}
+
+/// What the file of tiles at `url` (`pmtiles://<file>` or `mbtiles://<file>`) holds: `tileType` (`mvt`, `png`,
+/// `jpeg`, `webp`, `avif` or `unknown`), its shallowest and deepest levels, and its JSON metadata as text (a `PMTiles`
+/// archive's own; an `MBTiles` file's `metadata` table as an object of strings)
+///
+/// # Errors
+///
+/// `isard: <url>: …`: not such a URL, the file could not be read, or is not of its kind
+#[wasm_bindgen(
+    js_name = describeArchive,
+    unchecked_return_type = "{ tileType: string; minZoom: number; maxZoom: number; metadata: string }"
+)]
+pub async fn describe_archive(url: String) -> Result<JsValue, JsError> {
+    let browser = Browser::new(None);
+    let description = archive::describe(&browser, &url)
+        .await
+        .map_err(|error| JsError::new(&format!("isard: {url}: {error}")))?;
+    let object = js_sys::Object::new();
+    let set = |key: &str, value: JsValue| js_sys::Reflect::set(&object, &JsValue::from_str(key), &value);
+
+    set("tileType", description.tile_type.into())
+        .and_then(|_| set("minZoom", description.zooms.0.into()))
+        .and_then(|_| set("maxZoom", description.zooms.1.into()))
+        .and_then(|_| set("metadata", description.metadata.into()))
+        .map_err(|_| JsError::new("isard: an archive's description could not be made"))?;
+
+    Ok(object.into())
 }
 
 /// A download's body as the browser holds it, undefined for none, its error `isard: <url>: …`

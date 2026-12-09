@@ -1,0 +1,9 @@
+//! Tiles named by level, column and row (the XYZ scheme of the web's tiled maps): what a tile is, wherever it lies.
+//!
+//! - `download`: a tile's bytes through the `Fetch` port (`isard-system`), its timeouts and its quick retries, read
+//!   from its archive when its URL names one (`pmtiles://`, `mbtiles://`); every layer of tiles downloads through it
+//! - `archive`: the files that hold tiles, read in place by range requests: `PMTiles` v3 (`archive::pmtiles`) and
+//!   `MBTiles` (`archive::mbtiles`, on `graphic_engine::formats::sqlite`)
+
+pub mod archive;
+pub mod download;

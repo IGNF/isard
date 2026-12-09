@@ -6,8 +6,7 @@
 
 import { engineBindings } from '../../engine-loader.ts';
 import { isStyle, labelFont, type RasterSource, type Style, type StyleLayer } from '../../style/vectorstyle.ts';
-import { mbtiles, mbtilesUrl } from '../mbtiles.ts';
-import { pmtiles, pmtilesUrl } from '../pmtiles.ts';
+import { archiveDescription, archiveUrl } from '../archives.ts';
 
 /** A style loaded: its layers of its vector source (and of its raster sources), the source's tiles and deepest level */
 export interface LoadedStyle {
@@ -22,27 +21,20 @@ const MBTILES_MAXZOOM = 14;
 
 /**
  * An archived source's tiles and deepest level: a `pmtiles://` archive (its `url`, or a `tiles` template) read for its
- * header, its tiles then named `pmtiles://<absolute archive URL>/{z}/{x}/{y}` for the workers; an `mbtiles://` file
- * likewise, its deepest level from its metadata; undefined for a source not in an archive. Read here until the
- * archives' slice; the rest of the style is loaded by the engine (`loadVectorStyle`)
+ * header (by the vector tiles module, `archives.ts`), its tiles then named `pmtiles://<absolute archive URL>/{z}/{x}/{y}`
+ * for the workers; an `mbtiles://` file likewise, its deepest level from its metadata; undefined for a source not in
+ * an archive. The rest of the style is loaded by the engine (`loadVectorStyle`)
  */
 const archiveTiles = async (given: string): Promise<{ tiles: string; maxzoom?: number } | undefined> => {
-  const location = given.replace(/\/\{z\}\/\{x\}\/\{y\}$/, '');
-  const file = mbtilesUrl(location);
+  const file = archiveUrl(given.replace(/\/\{z\}\/\{x\}\/\{y\}$/, ''));
 
-  if (file) {
-    const deepest = Number((await mbtiles(file).metadata()).maxzoom);
+  if (!file) return undefined;
 
-    return { tiles: `mbtiles://${file}/{z}/{x}/{y}`, maxzoom: Number.isFinite(deepest) ? deepest : MBTILES_MAXZOOM };
-  }
+  const { maxZoom, metadata } = await archiveDescription(file);
+  // An MBTiles file whose metadata does not say its deepest level
+  const deepest = file.startsWith('mbtiles://') && metadata.maxzoom === undefined ? MBTILES_MAXZOOM : maxZoom;
 
-  const archive = pmtilesUrl(location);
-
-  if (!archive) return undefined;
-
-  const header = await pmtiles(archive).header();
-
-  return { tiles: `pmtiles://${archive}/{z}/{x}/{y}`, maxzoom: header.maxZoom };
+  return { tiles: `${file}/{z}/{x}/{y}`, maxzoom: deepest };
 };
 
 /** A style (its URL, or the style itself) loaded by the engine, with its first vector source resolved and its raster

@@ -34,9 +34,14 @@ describe('SQLite against SQLite (tests/fixtures/sqlite.json)', () => {
       const sqlite = file();
       const schema = await sqlite.schema();
 
-      expect(schema.map(({ type, name, table, sql }) => ({ type, name, tableName: table, sql: sql || null }))).toEqual(
-        database.schema,
-      );
+      const read: Database['schema'] = schema.map(({ type, name, table, sql }) => ({
+        type,
+        name,
+        tableName: table,
+        sql: sql || null,
+      }));
+
+      expect(read).toEqual(database.schema);
 
       for (const [name, rows] of Object.entries(database.tables)) {
         const table = await sqlite.table(name);

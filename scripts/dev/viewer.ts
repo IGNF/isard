@@ -18,6 +18,7 @@ import { Database } from 'bun:sqlite';
 import { randomBytes } from 'node:crypto';
 import { existsSync, statSync } from 'node:fs';
 import { basename, extname, join, normalize, resolve } from 'node:path';
+import { bytesToHeader, TileType } from 'pmtiles';
 import { collectionBounds } from '../../apps/viewer/src/bounds.ts';
 import {
   type AddMessage,
@@ -28,7 +29,6 @@ import {
   isRecord,
   isViewerMessage,
 } from '../../apps/viewer/src/protocol.ts';
-import { parseHeader } from '../../packages/typescript/src/cartography/pmtiles.ts';
 
 const root = join(import.meta.dir, '../..');
 
@@ -396,10 +396,12 @@ export const fileMessages = async (
     return { messages: [{ type: 'addPointCloud', ...named, url }], bounds: undefined };
   }
   if (ext === '.pmtiles') {
-    const header = parseHeader(new Uint8Array(await Bun.file(file.path).slice(0, 127).arrayBuffer()));
-    const kind = header.tileType === 'mvt' ? 'vector' : 'raster';
+    // Read by Protomaps' reader: the archive's header only, in its first 127 bytes
+    const header = bytesToHeader(await Bun.file(file.path).slice(0, 127).arrayBuffer());
+    const kind = header.tileType === TileType.Mvt ? 'vector' : 'raster';
+    const bounds: [number, number, number, number] = [header.minLon, header.minLat, header.maxLon, header.maxLat];
 
-    return { messages: [{ type: 'addPmtiles', ...named, url, kind }], bounds: header.bounds };
+    return { messages: [{ type: 'addPmtiles', ...named, url, kind }], bounds };
   }
   if (ext === '.mbtiles' && file.mbtiles) {
     const m = file.mbtiles;

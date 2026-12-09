@@ -57,7 +57,6 @@ export type { TextPart } from './cartography/glyphs.ts';
 export { DEFAULT_FONT, GLYPHS_URL } from './cartography/glyphs.ts';
 export type { TileGrid, TileMatrix } from './cartography/grid.ts';
 export type { ImageOptions, Pixels, SpriteIcon } from './cartography/icons.ts';
-export { type Mbtiles, mbtiles, mbtilesOf } from './cartography/mbtiles.ts';
 export {
   blockPixels,
   jpegBlock,
@@ -78,14 +77,6 @@ export {
   ogcSource,
   ogcTiles,
 } from './cartography/ogcapi.ts';
-export {
-  PMTiles,
-  type PmtilesEntry,
-  type PmtilesHeader,
-  type PmtilesTileType,
-  tileIdToZxy,
-  zxyToTileId,
-} from './cartography/pmtiles.ts';
 export { basicStyle, type MbtilesOptions, type PmtilesOptions } from './cartography/pmtileslayer.ts';
 export { RasterLayer } from './cartography/raster.ts';
 export type { Overlap, SymbolOptions, SymbolStyle } from './cartography/symbols.ts';

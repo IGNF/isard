@@ -5,7 +5,7 @@
  */
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { zxyToTileId } from '../../src/cartography/pmtiles.ts';
+import { zxyToTileId } from 'pmtiles';
 
 export const varint = (value: number): number[] => {
   let v = value;

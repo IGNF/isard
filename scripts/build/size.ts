@@ -261,7 +261,10 @@ export const BUDGETS = {
   // 180.3 the vector tiles downloaded there, through the `Fetch` port (`isard-system::web`: the worker's `fetch`, its
   //       timeouts, the page's request rules; wasm-bindgen's futures), the worker's TypeScript download gone:
   //       171.8 KB measured                                                                                  +10.8
-  'isard_vector_tiles_bg.wasm': 180.3,
+  // 252.7 the tile archives read there (`isard-layers::xyz::archive`: PMTiles, MBTiles on `graphic-engine`'s SQLite
+  //       reader, gzip through `flate2`), the page's and the worker's TypeScript readers gone: 240.7 KB measured
+  //       (bytes accepted, Kevin 2026-12-05; its compile time measured in the slice's report)               +72.4
+  'isard_vector_tiles_bg.wasm': 252.7,
   /** The grid module (GRIB2 and NetCDF files read into grids, `map.readGrids`), loaded by the basemap workers with the
    * first file: most of it the standard library's formatting and parsing of numbers (CF dates, the grids' JSON) */
   // 59  wind of a city's streets (the buildings on a grid, the potential flow round them)         +7
