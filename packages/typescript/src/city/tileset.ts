@@ -3,21 +3,9 @@
  * département…) as longitude and latitude boxes, for the vector tiles' buildings it stands in place of.
  */
 
+import { ecefToLonLat } from '../geodesy/geodesy.api.ts';
 import { fetchOk } from '../util/fetch.ts';
 import { isNumbers, isRecord } from '../util/guards.ts';
-
-/** WGS 84: its major axis (metres) and its flattening */
-const [A, F] = [6_378_137, 1 / 298.257223563];
-
-/** Longitude and latitude (degrees) of an ECEF point (metres), on WGS 84 (Bowring's formula: millimetres off) */
-export const ecefLonLat = ([x, y, z]: readonly number[]): [lon: number, lat: number] => {
-  const [b, e2] = [A * (1 - F), F * (2 - F)];
-  const p = Math.hypot(x ?? 0, y ?? 0);
-  const theta = Math.atan2((z ?? 0) * A, p * b);
-  const lat = Math.atan2((z ?? 0) + (e2 / (1 - e2)) * b * Math.sin(theta) ** 3, p - e2 * A * Math.cos(theta) ** 3);
-
-  return [(Math.atan2(y ?? 0, x ?? 0) * 180) / Math.PI, (lat * 180) / Math.PI];
-};
 
 /** The longitude and latitude box (west, south, east, north) of a bounding volume: a box's eight corners, a region,
  * a sphere's (its radius as degrees at its latitude); undefined for another */
@@ -57,7 +45,7 @@ export const volumeLonLat = (volume: unknown): [number, number, number, number] 
 
   if (!corners) return undefined;
 
-  const points = corners.map(ecefLonLat);
+  const points = corners.map(([x = 0, y = 0, z = 0]) => ecefToLonLat(x, y, z));
 
   return [
     Math.min(...points.map(([lon]) => lon)),

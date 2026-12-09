@@ -3531,6 +3531,34 @@
     {
       "api": {
         "function": true,
+        "module": "geodesy",
+        "returns": "LonLat"
+      },
+      "async": false,
+      "doc": "The longitude and latitude (degrees, WGS 84) of an earth-centred, earth-fixed position (metres): a 3D Tiles\nbounding volume's, a glTF's `RTC_CENTER`",
+      "export": "ecefToLonLat",
+      "flags": [],
+      "kind": "function",
+      "name": "ecef_to_lon_lat",
+      "params": [
+        {
+          "name": "x",
+          "type": "f64"
+        },
+        {
+          "name": "y",
+          "type": "f64"
+        },
+        {
+          "name": "z",
+          "type": "f64"
+        }
+      ],
+      "returns": "JsValue"
+    },
+    {
+      "api": {
+        "function": true,
         "module": "geodesy"
       },
       "async": false,

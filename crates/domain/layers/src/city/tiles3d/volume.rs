@@ -1,8 +1,8 @@
-//! The bounding volumes of tiles (sphere, oriented box, region), the bounding sphere and the oriented box the traversal
-//! uses; the subdivision of a box or region for implicit tiling.
+//! The bounding volumes of 3D tiles (sphere, oriented box, region), read into the bounding sphere and the oriented box a
+//! traversal measures a tile by; the subdivision of a box or region for implicit tiling (`super::implicit`).
 
 use super::implicit::Coord;
-use super::json::VolumeJson;
+use super::tileset::VolumeJson;
 use glam::{DMat4, DVec3};
 use isard_geodesy::body as geodesy;
 use std::f64::consts::TAU;

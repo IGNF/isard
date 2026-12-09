@@ -5,35 +5,28 @@
 //! parent only once all the visible ones are ready, so a loading area keeps its coarser tile instead of a hole.
 //! Requests are ordered coarse first (the shallow tiles cover the view quickly), then nearest first.
 //!
-//! 3D Tiles 1.1: a tile with several contents (`contents`) is a node whose other contents are companion nodes,
-//! loaded and drawn together with it. Implicit tiling (QUADTREE and OCTREE) grows the tree lazily: a placeholder node
-//! stands for each subtree not loaded yet, its content the subtree file (`Content::Tileset`, so it is fetched like an
-//! external tileset and handed back to `Tree::add`); a loaded subtree becomes nodes a few levels at a time, deeper
-//! levels waiting behind placeholders that expand from the subtree already in memory (`Tree::expandable`).
+//! The tileset is read by `isard_layers::city::tiles3d::tileset` (its volumes by `volume`, its implicit tiling by
+//! `implicit`), the tiles it gives copied into the tree here until the traversal moves to `graphic-engine::streaming`
+//! (slice 20). 3D Tiles 1.1: a tile with several contents is a node whose other contents are companion nodes, loaded
+//! and drawn together with it. Implicit tiling grows the tree lazily: a placeholder node stands for each subtree not
+//! loaded yet, its content the subtree file (`Content::Tileset`, so it is fetched like an external tileset and handed
+//! back to `Tree::add`), or expands from the subtree already in memory (`Tree::expandable`).
 //!
-//! This module builds the tree (`Tree::add`); `json` reads the tileset, `volume` its bounding volumes, `implicit` the
-//! implicit tiling, `traversal` selects the tiles for a view (`select`).
+//! This module builds the tree (`Tree::add`); `traversal` selects the tiles for a view (`select`).
 
 #![forbid(unsafe_code)]
 
-mod implicit;
-mod json;
 mod traversal;
-mod volume;
 
 use glam::{DMat4, DVec3};
-use implicit::{Coord, Implicit, Placeholder};
-/// A content's URI against its tileset's URL, the tileset's query kept (signed URLs)
-use isard_core::data::url::resolve_signed as resolve;
 use isard_geodesy::body as geodesy;
-use json::{ContentJson, ImplicitJson, TileJson, TilesetJson};
+use isard_layers::city::tiles3d::implicit::Placeholder;
+use isard_layers::city::tiles3d::tileset::{self as read, Inherited, Tile};
+pub use isard_layers::city::tiles3d::volume::Bounds;
 use std::collections::HashMap;
-use std::rc::Rc;
 pub use traversal::{Focus, Refinement, Scratch, Selection, select, select_into};
-pub use volume::Bounds;
-use volume::Volume;
 
-/// What the content of a tile is
+/// What the content of a node is
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Content {
     /// No content: an empty tile, only its children are drawn
@@ -42,8 +35,18 @@ pub enum Content {
     Mesh(String),
     /// External tileset or implicit-tiling subtree, grafted under the tile once loaded (`Tree::add`)
     Tileset(String),
-    /// A format this engine does not draw (instances, composites)
+    /// A format this engine does not draw (vector tiles, geometry, a glTF that is not binary)
     Unsupported,
+}
+
+impl From<read::Content> for Content {
+    fn from(content: read::Content) -> Self {
+        match content {
+            read::Content::Mesh(url) => Self::Mesh(url),
+            read::Content::Tileset(url) => Self::Tileset(url),
+            read::Content::Unsupported => Self::Unsupported,
+        }
+    }
 }
 
 /// What downloaded content is, by its first bytes (its URI may not tell)
@@ -129,32 +132,6 @@ impl Default for Tree {
     }
 }
 
-/// Content of a URI, by its extension; unknown ones are taken for meshes (the decoder checks the first bytes)
-fn classify(url: &str, uri: &str) -> Content {
-    let absolute = resolve(url, uri);
-    let path = absolute.split(['?', '#']).next().unwrap_or("");
-    let file = path.rsplit('/').next().unwrap_or("");
-    let extension = file.rsplit_once('.').map_or("", |(_, e)| e).to_ascii_lowercase();
-
-    match extension.as_str() {
-        "json" => Content::Tileset(absolute),
-        "gltf" | "vctr" | "geom" | "geojson" => Content::Unsupported,
-        _ => Content::Mesh(absolute),
-    }
-}
-
-/// Fields of a new node shared by its companions
-struct Base {
-    center: DVec3,
-    radius: f64,
-    bounds: Option<Bounds>,
-    error: f64,
-    replace: bool,
-    transform: DMat4,
-    y_up: bool,
-    depth: u32,
-}
-
 impl Tree {
     /// Adds a tileset; `parent`: the tile it is grafted under (external tileset), None for the root. Relative URIs
     /// resolve against `url`. Returns the index of its root.
@@ -178,12 +155,25 @@ impl Tree {
         if let Some(p) = parent
             && let Some(placeholder) = self.pending.remove(&p)
         {
-            let expanded = self.expand(p, placeholder, json, url);
+            let tiles = placeholder.expand(json, url)?;
             let tileset = self.node_tileset.get(p).copied().unwrap_or(0);
+
+            // Once expanded the placeholder is a plain empty node, the tile it stood for under it if available
+            self.nodes[p].content = Content::None;
+
+            let tile = if tiles.is_empty() {
+                p
+            } else {
+                let tile = self.graft(tiles, false)?;
+
+                self.nodes[p].children.push(tile);
+
+                tile
+            };
 
             self.node_tileset.resize(self.nodes.len(), tileset);
 
-            return expanded;
+            return Ok(tile);
         }
 
         let above = parent.and_then(|p| self.node_tileset.get(p).copied());
@@ -196,26 +186,16 @@ impl Tree {
             ancestor = self.tilesets[t].1;
         }
 
-        let tileset: TilesetJson = serde_json::from_slice(json).map_err(|e| format!("tileset: {e}"))?;
-        let y_up = !tileset
-            .asset
-            .gltf_up_axis
-            .as_deref()
-            .is_some_and(|a| a.eq_ignore_ascii_case("z"));
-        let (transform, depth, replace) = parent.map_or((DMat4::IDENTITY, 0, true), |p| {
+        let inherited = parent.map_or(Inherited::ROOT, |p| {
             let node = &self.nodes[p];
 
-            (node.transform, node.depth + 1, node.replace)
+            Inherited {
+                transform: node.transform,
+                replace: node.replace,
+                depth: node.depth + 1,
+            }
         });
-        let first = self.nodes.len();
-        let added = self.add_tile(&tileset.root, url, &transform, replace, y_up, depth);
-        let Ok(root) = added else {
-            // Nothing half-added: the nodes of a refused tileset are not in the tree
-            self.nodes.truncate(first);
-            self.pending.retain(|&node, _| node < first);
-
-            return added;
-        };
+        let root = self.graft(read::read(json, url, &inherited)?, true)?;
 
         self.tilesets.push((url.to_owned(), above));
         self.node_tileset.resize(self.nodes.len(), self.tilesets.len() - 1);
@@ -231,116 +211,74 @@ impl Tree {
     /// expands it without downloading anything
     #[must_use]
     pub fn expandable(&self, tile: usize) -> bool {
-        self.pending.get(&tile).is_some_and(|p| p.subtree.is_some())
+        self.pending.get(&tile).is_some_and(Placeholder::in_memory)
     }
 
-    /// Pushes a node and the companions holding its other contents; returns its index
-    fn push(&mut self, base: &Base, contents: Vec<Content>) -> usize {
-        let index = self.nodes.len();
-        let mut contents = contents.into_iter();
-        let node = |content: Content| Node {
-            center: base.center,
-            radius: base.radius,
-            bounds: base.bounds,
-            geodetic: geodesy::from_ecef(base.center),
-            error: base.error,
-            replace: base.replace,
-            content,
-            children: Vec::new(),
-            companions: Vec::new(),
-            transform: base.transform,
-            y_up: base.y_up,
-            depth: base.depth,
-        };
+    /// Appends the tiles read (each before its children), a node and its companions each, the placeholders pending;
+    /// returns the first one's index. `limited`: refused past `max_nodes`, leaving nothing in the tree
+    fn graft(&mut self, tiles: Vec<Tile>, limited: bool) -> Result<usize, String> {
+        let first = self.nodes.len();
+        let mut nodes = Vec::with_capacity(tiles.len());
+        let mut children = Vec::with_capacity(tiles.len());
 
-        self.nodes.push(node(contents.next().unwrap_or(Content::None)));
-        for content in contents {
-            let companion = self.nodes.len();
+        for tile in tiles {
+            if limited && self.nodes.len() >= self.max_nodes {
+                // Nothing half-added: the nodes of a refused tileset are not in the tree
+                self.nodes.truncate(first);
+                self.pending.retain(|&node, _| node < first);
 
-            self.nodes.push(node(content));
-            self.nodes[index].companions.push(companion);
-        }
-
-        index
-    }
-
-    /// Adds a tile of a tileset and its children (or the placeholder of its implicit tiling); returns its index.
-    /// `parent`: the parent's world transform; `replace`: its refinement, inherited
-    fn add_tile(
-        &mut self,
-        tile: &TileJson,
-        url: &str,
-        parent: &DMat4,
-        replace: bool,
-        y_up: bool,
-        depth: u32,
-    ) -> Result<usize, String> {
-        if depth > 64 {
-            return Err("tileset too deep".into());
-        }
-        if self.nodes.len() >= self.max_nodes {
-            return Err(format!("tileset: more than {} tiles", self.max_nodes));
-        }
-
-        let transform = tile.transform.map_or(*parent, |t| *parent * DMat4::from_cols_array(&t));
-        let volume = Volume::parse(&tile.bounding_volume)?;
-        let (center, radius) = volume.sphere(&transform)?;
-        let bounds = volume.oriented(&transform);
-        let replace = tile
-            .refine
-            .as_deref()
-            .map_or(replace, |r| !r.eq_ignore_ascii_case("add"));
-        let multiple: Vec<ContentJson> = tile
-            .extensions
-            .get("3DTILES_multiple_contents")
-            .and_then(|e| serde_json::from_value(e["contents"].clone()).ok())
-            .unwrap_or_default();
-        let uris: Vec<&String> = tile
-            .content
-            .iter()
-            .chain(&tile.contents)
-            .chain(&multiple)
-            .filter_map(|c| c.uri.as_ref().or(c.url.as_ref()))
-            .collect();
-        let base = Base {
-            center,
-            radius,
-            bounds,
-            error: tile.geometric_error,
-            replace,
-            transform,
-            y_up,
-            depth,
-        };
-        let extension = match (&tile.implicit_tiling, tile.extensions.get("3DTILES_implicit_tiling")) {
-            (None, Some(e)) => {
-                Some(serde_json::from_value::<ImplicitJson>(e.clone()).map_err(|e| format!("implicit tiling: {e}"))?)
+                return Err(format!("tileset: more than {} tiles", self.max_nodes));
             }
-            _ => None,
-        };
 
-        if let Some(implicit) = tile.implicit_tiling.as_ref().or(extension.as_ref()) {
-            let tiling = Implicit::new(implicit, url, &uris, volume, &base)?;
-            let root = Coord {
-                level: 0,
-                x: 0,
-                y: 0,
-                z: 0,
+            let Tile {
+                center,
+                radius,
+                bounds,
+                error,
+                replace,
+                contents,
+                transform,
+                y_up,
+                depth,
+                children: below,
+                implicit,
+            } = tile;
+            let index = self.nodes.len();
+            let node = |content: Content| Node {
+                center,
+                radius,
+                bounds,
+                geodetic: geodesy::from_ecef(center),
+                error,
+                replace,
+                content,
+                children: Vec::new(),
+                companions: Vec::new(),
+                transform,
+                y_up,
+                depth,
             };
+            let mut contents = contents.into_iter().map(Content::from);
 
-            return Ok(self.placeholder(&Rc::new(tiling), root, None, depth));
+            self.nodes.push(node(contents.next().unwrap_or(Content::None)));
+            for content in contents {
+                let companion = self.nodes.len();
+
+                self.nodes.push(node(content));
+                self.nodes[index].companions.push(companion);
+            }
+            if let Some(placeholder) = implicit {
+                self.pending.insert(index, placeholder);
+            }
+            nodes.push(index);
+            children.push(below);
         }
 
-        let contents = uris.iter().map(|uri| classify(url, uri)).collect();
-        let index = self.push(&base, contents);
-
-        for child in &tile.children {
-            let child_index = self.add_tile(child, url, &transform, replace, y_up, depth + 1)?;
-
-            self.nodes[index].children.push(child_index);
+        for (&node, below) in nodes.iter().zip(children) {
+            self.nodes[node].children = below.into_iter().map(|tile| nodes[tile]).collect();
         }
 
-        Ok(index)
+        Ok(first)
     }
 }
 
