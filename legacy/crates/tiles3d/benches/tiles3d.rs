@@ -1,4 +1,4 @@
-//! Benchmarks of the hot paths of `isard-tiles3d`: decoding a b3dm tile, the selection of a large tileset tree (the
+//! Benchmarks of the hot paths of `isard-tiles3d`: decoding a b3dm, pnts, i3dm and cmpt tile (`--features instanced` for the last two), the selection of a large tileset tree (the
 //! glTF and meshopt decoding: `isard-graphic-engine`'s `benches/formats.rs`). `cargo bench -p isard-tiles3d`
 
 use criterion::{Criterion, criterion_group, criterion_main};
@@ -11,12 +11,30 @@ use std::fmt::Write;
 use std::hint::black_box;
 
 const B3DM: &[u8] = include_bytes!("../data/lille_L11_00.b3dm");
+/// A point cloud quantized, its normals oct-encoded (the `CesiumGS` sample)
+const PNTS: &[u8] = include_bytes!("../data/pointCloudQuantizedOctEncoded.pnts");
+/// Instances with a batch table, and a composite of two tiles (the `CesiumGS` samples; feature `instanced`)
+#[cfg(feature = "instanced")]
+const I3DM: &[u8] = include_bytes!("../data/instancedWithBatchTable.i3dm");
+#[cfg(feature = "instanced")]
+const CMPT: &[u8] = include_bytes!("../data/composite.cmpt");
 
 fn decoding(c: &mut Criterion) {
     let mut group = c.benchmark_group("decode");
 
     group.bench_function("b3dm", |b| {
         b.iter(|| decode::decode(black_box(B3DM), &DMat4::IDENTITY, true, &[], &[]));
+    });
+    group.bench_function("pnts", |b| {
+        b.iter(|| decode::decode(black_box(PNTS), &DMat4::IDENTITY, true, &[], &[]));
+    });
+    #[cfg(feature = "instanced")]
+    group.bench_function("i3dm", |b| {
+        b.iter(|| decode::decode(black_box(I3DM), &DMat4::IDENTITY, true, &[], &[]));
+    });
+    #[cfg(feature = "instanced")]
+    group.bench_function("cmpt", |b| {
+        b.iter(|| decode::decode(black_box(CMPT), &DMat4::IDENTITY, true, &[], &[]));
     });
     group.finish();
 }
