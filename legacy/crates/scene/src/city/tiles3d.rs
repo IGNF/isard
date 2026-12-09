@@ -76,7 +76,14 @@ fn tile_frame(anchor: DVec3, tile: usize, table: Option<&Drape>) -> [[f32; 4]; 4
         Some(((first, level), drape)) => (
             first,
             f32::from(level) + 1.0,
-            isard_core::raster::page::drape_rows(|m| drape.cells(m), anchor),
+            isard_graphic_engine::renderer::pages::drape_rows(
+                |p| {
+                    let g = isard_geodesy::body::from_ecef(p);
+
+                    drape.cells(isard_geodesy::crs::mercator(g.x, g.y))
+                },
+                anchor,
+            ),
         ),
         None => ((0, 0), 0.0, [0.0; 8]),
     };

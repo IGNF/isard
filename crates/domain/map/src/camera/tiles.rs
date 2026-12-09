@@ -422,7 +422,7 @@ fn nearest_on_plane(view: &View, min: DVec2, max: DVec2, shift: f64) -> f64 {
 pub struct StreamedTiles<'a> {
     /// How the view sees each tile
     pub measure: TileMeasure<'a>,
-    /// A key of the tree back to its tile, as the source packs it (`isard_layers::vector_tiles::source::key_tile`)
+    /// A key of the tree back to its tile, as the source packs it (`isard_layers::xyz::source::key_tile`)
     pub key_tile: fn(u64) -> (u8, u32, u32),
     /// The size on screen past which the source's tiles are refined (CSS pixels): a tile's error is its size over it
     pub refine_pixels: f64,

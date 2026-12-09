@@ -1,34 +1,10 @@
-//! What arrives in a tile, made ready for the pool: the URL of a tile, the depth read back by the picking, the coarse
-//! copy of an elevation tile the pool keeps on the CPU. The altitudes themselves, cleaned and raised to the ellipsoid:
-//! `relief`. Pure functions, tested natively.
+//! What arrives in an elevation tile, made ready for the pool: the coarse copy the pool keeps on the CPU. The
+//! altitudes themselves, cleaned and raised to the ellipsoid: `relief`. Pure functions, tested natively.
 
 use super::cache::Coarse;
 use super::{CPU_HEIGHTS, RANGE_CELLS, TILE};
 use glam::DVec2;
-use isard_geodesy::body::Body;
 use isard_map::camera::tiles::TileId;
-
-/// The URL of a tile from a template: `{z}`, `{x}`, `{y}` or `{bbox}` (in the Mercator metres of `body`)
-#[must_use]
-pub fn tile_url(template: &str, tile: TileId, body: &Body) -> String {
-    template
-        .replace("{z}", &tile.z.to_string())
-        .replace("{x}", &tile.x.to_string())
-        .replace("{y}", &tile.y.to_string())
-        .replace("{bbox}", &bbox(tile, body))
-}
-
-/// Box of a tile in the Mercator metres of the body (EPSG:3857 on the Earth), `west,south,east,north`, for a WMS
-/// `GetMap` or an `ArcGIS` `exportImage`
-#[must_use]
-pub fn bbox(tile: TileId, body: &Body) -> String {
-    let half = body.half_world();
-    let (min, max) = tile.bounds();
-    let x = |m: f64| -half + m * 2.0 * half;
-    let y = |m: f64| half - m * 2.0 * half;
-
-    format!("{},{},{},{}", x(min.x), y(max.y), x(max.x), y(min.y))
-}
 
 /// Altitude at a Mercator point of `tile` from its coarse copy (`CPU_HEIGHTS`² altitudes, rows from the north):
 /// bilinear, the samples at the cell centers
@@ -97,41 +73,6 @@ pub fn subsample(heights: &[f32]) -> Box<[f32]> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn urls_fill_the_template() {
-        let t = TileId::new(3, 4, 2);
-
-        assert_eq!(
-            tile_url("https://t/{z}/{x}/{y}.png", t, &Body::EARTH),
-            "https://t/3/4/2.png"
-        );
-
-        // The whole world at level 0: EPSG:3857 on the Earth, as written before the bodies
-        let b = bbox(TileId::new(0, 0, 0), &Body::EARTH);
-
-        assert_eq!(
-            b,
-            "-20037508.342789244,-20037508.342789244,20037508.342789244,20037508.342789244"
-        );
-
-        let v: Vec<f64> = bbox(t, &Body::EARTH).split(',').map(|s| s.parse().unwrap()).collect();
-
-        assert!(v[0] < v[2] && v[1] < v[3]);
-
-        // The Moon's Mercator metres: its half circumference
-        let moon: Vec<f64> = bbox(TileId::new(1, 1, 0), &Body::MOON)
-            .split(',')
-            .map(|s| s.parse().unwrap())
-            .collect();
-        let half = std::f64::consts::PI * 1_737_400.0;
-
-        assert!(moon[0].abs() < 1e-6 && moon[1].abs() < 1e-6, "{moon:?}");
-        assert!(
-            (moon[2] - half).abs() < 1e-6 && (moon[3] - half).abs() < 1e-6,
-            "{moon:?}"
-        );
-    }
 
     #[test]
     fn subsampling_averages_blocks() {

@@ -1,39 +1,23 @@
 //! A source of vector tiles as the engine streams it, and its tiles past its deepest level.
 //!
 //! - `VectorTileSource`: the source's tiles as a quadtree of `graphic_engine::spatial`, which
-//!   `graphic_engine::streaming` traverses: one root, four children per tile down to the deepest level drawn, each
-//!   node's key its level, column and row (`tile_key`, `key_tile`).
+//!   `graphic_engine::streaming` traverses: the quadtree of `xyz::source` (its keys, its nodes), down to the deepest
+//!   level drawn.
 //! - `Deeper`: a tile past the source's deepest level (overzoom, as MapLibre does) is cut from its tile of the deepest
 //!   level, its features' points scaled into its units. The one place of that arithmetic: the styles of a tile
 //!   (`styles`), and the former base's cut of the native application (`isard_core::cartography::vector_tiles::cut`).
 
+use crate::xyz::source::{MAX_LEVEL, key_tile, tile_node};
 use glam::DVec2;
-use isard_geodesy::body::Body;
-use isard_graphic_engine::spatial::{HAS_CONTENT, Node};
+use isard_graphic_engine::spatial::Node;
 use isard_graphic_engine::streaming::Source;
 
 /// A tile is refined once it covers more than this on screen (CSS pixels): twice the 362 pixels of the ground's
 /// tiles, as the vector tiles always were. The geometric error of a level is its tiles' size over this, so that the
 /// streaming's threshold of one pixel gives the same rule
 pub const REFINE_PIXELS: f64 = 724.0;
-/// The deepest level a key holds (its column and row in 29 bits each)
-pub const MAX_LEVEL: u8 = 29;
 /// The deepest level a layer's tiles are cut at, past its source's deepest level (overzoom, as MapLibre does)
 pub const OVERZOOM_LEVEL: u8 = 18;
-
-/// The key of tile `z/x/y` in the tree: its level, column and row packed (`MAX_LEVEL` at most)
-#[must_use]
-pub fn tile_key(z: u8, x: u32, y: u32) -> u64 {
-    (u64::from(z) << 58) | (u64::from(x) << 29) | u64::from(y)
-}
-
-/// The tile `z/x/y` of a key (`tile_key`)
-#[must_use]
-pub fn key_tile(key: u64) -> (u8, u32, u32) {
-    let mask = (1 << 29) - 1;
-
-    ((key >> 58) as u8, ((key >> 29) & mask) as u32, (key & mask) as u32)
-}
 
 /// The tile the tile of `key` is cut from (level, column, row): its own, or that of the source's deepest level
 /// `max_zoom` past it
@@ -66,23 +50,10 @@ impl VectorTileSource {
         }
     }
 
-    /// Tile `z/x/y` as a node: its bounding sphere in Mercator (the world 0 to 1, the tree's origin at its corner), its
-    /// geometric error, its content
+    /// Tile `z/x/y` as a node (`xyz::source::tile_node`), refined past `REFINE_PIXELS`, with content from the first
+    /// level
     fn node(self, z: u8, x: u32, y: u32) -> Node {
-        let size = 1.0 / f64::from(1u32 << z);
-        let center = [f64::from(x) + 0.5, f64::from(y) + 0.5].map(|c| c * size);
-
-        Node {
-            key: tile_key(z, x, y),
-            bounds: [
-                center[0] as f32,
-                center[1] as f32,
-                0.0,
-                (size * std::f64::consts::FRAC_1_SQRT_2) as f32,
-            ],
-            error: (size * Body::EARTH.circumference() / REFINE_PIXELS) as f32,
-            flags: if z >= self.first_level { HAS_CONTENT } else { 0 },
-        }
+        tile_node((z, x, y), REFINE_PIXELS, z >= self.first_level)
     }
 }
 
@@ -144,14 +115,9 @@ impl Deeper {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_tile_key_holds_its_level_column_and_row() {
-        let deepest = (1u32 << 29) - 1;
-
-        assert_eq!(key_tile(tile_key(18, 132_000, 90_000)), (18, 132_000, 90_000));
-        assert_eq!(key_tile(tile_key(29, deepest, deepest)), (29, deepest, deepest));
-    }
+    use crate::xyz::source::tile_key;
+    use isard_geodesy::body::Body;
+    use isard_graphic_engine::spatial::HAS_CONTENT;
 
     #[test]
     fn the_tree_goes_four_children_per_tile_down_to_the_deepest_level_with_content_from_the_first() {

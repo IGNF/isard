@@ -6,7 +6,8 @@
 use criterion::{Criterion, criterion_group, criterion_main};
 use isard_core::view::tiles::{Previous, select_lifted};
 use isard_graphic_engine::streaming::Streaming;
-use isard_layers::vector_tiles::source::{REFINE_PIXELS, VectorTileSource, key_tile};
+use isard_layers::vector_tiles::source::{REFINE_PIXELS, VectorTileSource};
+use isard_layers::xyz::source::key_tile;
 use isard_map::camera::Camera;
 use isard_map::camera::tiles::{ReliefTops, StreamedTiles, TileMeasure};
 use isard_scene::cartography::vectors::KEPT_BYTES;

@@ -12,7 +12,6 @@ use glam::DVec2;
 use isard_core::cartography::symbols::{self as symbols_core, collision};
 use isard_core::draw::effect::EffectDraw;
 use isard_core::networks::NetworkStyle;
-use isard_core::raster::cache::Motion;
 use isard_core::relief::terrain_levels;
 use isard_core::style::stops_of;
 use isard_data::style::layer::{self, LayerRule, ZoomCurve};
@@ -2009,7 +2008,7 @@ const SHOWN: Look = Look {
 };
 
 /// A raster source as `isard-wgpu`'s (the scene's tiles, `RasterTiles`), its tiles of `view` lifted by the relief's
-/// `tops` loaded as the host's images are copied in: frame after frame, each the tiles its plan misses
+/// `tops` loaded as the host's images are copied in: frame after frame, each the tiles its tree asks
 fn raster(gpu: &dyn Gpu, view: &isard_map::camera::View, tops: &ReliefTops) -> RasterTiles {
     let kind = Kind {
         zooms: (0, 19),
@@ -2020,16 +2019,15 @@ fn raster(gpu: &dyn Gpu, view: &isard_map::camera::View, tops: &ReliefTops) -> R
     let mut raster = RasterTiles::new(gpu, kind, SHOWN).expect("a pool");
 
     for frame in 1..=LOADING_FRAMES {
-        raster.want(view, tops, &[]);
-        raster.plan_frame(&[], (frame, 0.0), Motion::default());
+        raster.update(view, tops, (false, frame as f64));
 
-        let missing = raster.plan().missing.clone();
+        let (asked, _) = raster.take_requests();
 
-        if missing.is_empty() {
+        if asked.is_empty() {
             break;
         }
-        for tile in missing {
-            if let Some(slot) = raster.install(tile, None, frame, 0.0) {
+        for (load, tile) in asked {
+            if let Some(slot) = raster.install(load.node, None, 0.0) {
                 gpu.write_array(
                     raster.pool(),
                     u32::from(slot),
@@ -2037,6 +2035,7 @@ fn raster(gpu: &dyn Gpu, view: &isard_map::camera::View, tops: &ReliefTops) -> R
                 );
             }
         }
+        raster.show_loaded();
     }
 
     raster
@@ -2076,18 +2075,18 @@ fn relief(gpu: &dyn Gpu, camera: &mut Camera) -> RasterTiles {
     for frame in 1..=LOADING_FRAMES {
         let tops = ReliefTops::new(relief.tops(1.0));
 
-        relief.want(&camera.view(), &tops, &[]);
-        relief.plan_frame(&[], (frame, 0.0), Motion::default());
+        relief.update(&camera.view(), &tops, (false, frame as f64));
 
-        let missing = relief.plan().missing.clone();
+        let (asked, _) = relief.take_requests();
 
-        for &tile in &missing {
-            relief.install_heights(gpu, tile, &hill(tile), (frame, 0.0));
+        for &(load, tile) in &asked {
+            relief.install_heights(gpu, load.node, &hill(tile), 0.0);
         }
+        relief.show_loaded();
         if let Some(h) = relief.altitude(mercator_center()) {
             camera.elevation = h;
         }
-        if missing.is_empty() {
+        if asked.is_empty() {
             break;
         }
     }

@@ -5,7 +5,8 @@
 
 use isard_graphic_engine::spatial::SpatialTree;
 use isard_graphic_engine::streaming::{Measure, Streaming, View};
-use isard_layers::vector_tiles::source::{VectorTileSource, key_tile};
+use isard_layers::vector_tiles::source::VectorTileSource;
+use isard_layers::xyz::source::key_tile;
 use serde_json::Value as Json;
 
 type Tile = [u32; 3];

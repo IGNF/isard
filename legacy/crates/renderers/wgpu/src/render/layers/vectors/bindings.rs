@@ -189,7 +189,7 @@ impl Engine {
             .drawn()
             .iter()
             .flat_map(|&node| {
-                let (z, x, y) = isard_layers::vector_tiles::source::key_tile(tree.key(node));
+                let (z, x, y) = isard_layers::xyz::source::key_tile(tree.key(node));
 
                 [u32::from(z), x, y]
             })
@@ -318,7 +318,8 @@ impl isard_system::Tasks for PageTasks {
     }
 
     fn start(&mut self, task: isard_system::Task) {
-        use isard_layers::vector_tiles::{source::key_tile, task::VectorTileTask};
+        use isard_layers::vector_tiles::task::VectorTileTask;
+        use isard_layers::xyz::source::key_tile;
 
         // The engine made the input: the key of its tile cannot be wrong
         let (z, x, y) = VectorTileTask::from_bytes(&task.input).map_or((0, 0, 0), |t| t.tile());

@@ -8,10 +8,10 @@
 use glam::DVec2;
 use isard_core::draw::overlay::TilePool;
 use isard_core::mesh::tile_grid;
-use isard_core::raster::cache::Sample;
 use isard_core::view::tiles;
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Passes, Resources};
 use isard_graphic_engine::renderer::material::{INSTANCE, STACK};
+use isard_graphic_engine::renderer::pages::Sample;
 use isard_map::camera::View;
 use isard_map::camera::tiles::ReliefTops;
 use isard_map::camera::tiles::TileId;

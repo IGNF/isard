@@ -1,23 +1,21 @@
-//! Raster tiles (WMTS / XYZ in Web Mercator, 256 px tiles): `RasterSource` loads and keeps the tiles of one layer,
-//! `RasterPass` draws a stack of up to four layers in a single pass, as in the WebGL2 engine.
+//! Raster tiles (WMTS / XYZ in Web Mercator, 256 px tiles): `RasterSource` loads the tiles of one layer, the ground
+//! draws a stack of up to four layers in a single pass (`isard_scene::ground`).
 //!
-//! All the tiles of a source live in one texture array (a fixed pool of slots, recycled least recently used first).
-//! Images are decoded by the host (the browser's `createImageBitmap`, off the main thread) and copied straight into
-//! their slot, a few per frame so a burst of arrivals never stalls a frame. While a tile loads, its nearest loaded
-//! ancestor (or its loaded descendants, when zooming out) stands in. Requests for tiles that left the view are aborted.
+//! Its tiles are a quadtree streamed by the view (`isard_scene::raster::RasterTiles`, on
+//! `isard_graphic_engine::streaming`): the tiles wanted, those drawn while others load, the requests to make, cancel
+//! and give up, the slots of its pool let go. This module makes the requests through the host, takes the tiles as they
+//! arrive and copies them into their slot a few per frame, within the frame's upload time, so a burst of arrivals never
+//! stalls a frame. Images are decoded by the host (the browser's `createImageBitmap`, off the main thread).
 //!
 //! An elevation source (raw altitudes, in an `R32Float` pool) gives the relief: the vertex shader lifts the grid of every
 //! tile by the heights read in it, three levels coarser than the imagery, and a skirt under the tile edges hides the
 //! cracks between levels.
 //!
-//! - `isard_core::raster::cache`: which tile is in which slot, failures, what to draw and load (pure, shared)
-//! - `isard_core::raster::data`: the URLs of the tiles, their coarse copy on the CPU (pure, shared); `isard_core::relief`:
-//!   the altitudes made ready for the pool
+//! - `isard_layers::xyz`: the quadtree of the tiles (`source`), their URLs (`template`), their download's timeouts
+//! - `isard_core::raster::data`, `isard_core::relief`: the altitudes made ready for the pool, their coarse copy on the CPU
 //! - `isard_core::raster::mask`: what a layer's mask leaves of a tile (pure, shared)
-//! - `fetch`: the downloads
+//! - `fetch`: one attempt at a tile through the host
 //! - `blank`: a server's answers for no data (white images past an orthophoto's coverage), counted as no tile
-//! - `mask`: the masks applied in the pools
-//! - `pass`: the GPU pass, its shader `ground.wgsl`
 
 pub mod blank;
 mod fetch;
@@ -30,12 +28,11 @@ use crate::loading::LoadingProfile as Loading;
 use blank::Blank;
 use glam::DVec2;
 use isard_core::draw::overlay::TilePool;
-use isard_core::raster::cache::{Motion, Sample};
+use isard_core::raster::TILE;
 use isard_core::raster::mask::{Cover, Mask};
-use isard_core::raster::{DESCENDANT_LEVELS, TILE, data};
 use isard_core::relief;
-use isard_core::view::tiles;
-use isard_layers::xyz::download;
+use isard_graphic_engine::renderer::pages::Sample;
+use isard_layers::xyz::{download, template};
 use isard_map::camera::View;
 use isard_map::camera::tiles::TileId;
 use isard_rhi::memory::Gpu;
@@ -44,7 +41,7 @@ use isard_scene::ground::{Clock, GroundSource, Look};
 use isard_scene::raster::mask::Job;
 use isard_scene::raster::{Kind, RasterTiles};
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
 
 /// Finest level a raster source accepts (tile coordinates stay within `u32`, `1 << z` too)
@@ -60,54 +57,10 @@ const RETRY_PAUSES_MS: [f64; download::ATTEMPTS as usize] = [
     2.0 * download::RETRY_PAUSE.as_millis() as f64,
     0.0,
 ];
-/// Pause of a source's new requests after its server asked for fewer (429, 503; ms)
-const THROTTLE_PAUSE_MS: f64 = 1000.0;
-/// Requests in flight a throttled source keeps at least
-const THROTTLED_REQUESTS: usize = 2;
-/// Delay after the camera stops before the deferred (off-center) tiles load (ms)
-const REST_MS: f64 = 120.0;
-
-/// A source's requests in flight (`throttle`) halved, at least `THROTTLED_REQUESTS`, and paused a while (a frame asked
-/// for at its end): its server throttles, or its link is too slow for `in_flight` requests at once
-fn slow_down((throttle, cooldowns): (&mut (usize, f64), &mut Vec<f64>), in_flight: usize, now: f64) {
-    *throttle = (
-        (throttle.0.min(in_flight) / 2).max(THROTTLED_REQUESTS),
-        now + THROTTLE_PAUSE_MS,
-    );
-    cooldowns.push(THROTTLE_PAUSE_MS);
-}
-
-/// Age under which a request no longer needed is let finish rather than aborted (ms)
-const STALE_GRACE_MS: f64 = 300.0;
-/// Age past which a request its server has not answered is given up as hung (ms): aborted and counted a failure, its
-/// tile asked again once cooled down, rather than waiting on a connection that never answers while it holds one of the
-/// requests allowed
+/// Age past which a request its server has not answered is given up as hung (ms): aborted and counted a failure
 const ANSWER_TIMEOUT_MS: f64 = download::ANSWER_TIMEOUT.as_millis() as f64;
-/// Age past which a request answered is given up all the same (ms): a slow link (a mobile network) brings a tile's
-/// body slowly, not never; given up before it, the tile would be asked again and again (and a page's loader likewise)
+/// Age past which a request answered is given up all the same (ms): a slow link brings a tile's body slowly, not never
 const BODY_TIMEOUT_MS: f64 = download::BODY_TIMEOUT.as_millis() as f64;
-/// A frame asked for when a cooldown ends or a request may have hung comes this much later (ms): never before it
-const WAKE_MARGIN_MS: f64 = 500.0;
-/// Tiles of a flight destination loaded in advance, per layer
-const PRELOAD_TILES: usize = 48;
-
-/// Whether a tile is a descendant of a wanted tile close enough to stand in for it (`DESCENDANT_LEVELS`)
-fn stands_in_for(tile: TileId, wanted: &HashSet<TileId>) -> bool {
-    let mut ancestor = tile.parent();
-
-    for _ in 0..DESCENDANT_LEVELS {
-        let Some(tile) = ancestor else {
-            return false;
-        };
-
-        if wanted.contains(&tile) {
-            return true;
-        }
-        ancestor = tile.parent();
-    }
-
-    false
-}
 
 /// What a raster source loads and how it is shown, from the page (`addRaster`, `addRelief`…)
 pub struct RasterOptions {
@@ -171,12 +124,14 @@ pub struct DrawContext<'a> {
     pub relief_tops: isard_map::camera::tiles::ReliefTops,
 }
 
-type Inbox = Rc<RefCell<Vec<(TileId, Result<Pixels, Fetch>)>>>;
+/// A flag a request's tasks share
+type Flag = Rc<Cell<bool>>;
+type Inbox = Rc<RefCell<Vec<(u32, TileId, Result<Pixels, Fetch>)>>>;
 
-/// Counters of the last frame, for diagnostics
+/// Counters of a raster layer, for diagnostics
 #[derive(Default, Clone, Copy)]
 pub struct RasterStats {
-    /// Tiles of the plan (stand-ins included)
+    /// Tiles the ground draws it over (stand-ins included)
     pub drawn: usize,
     /// Tiles in the pool
     pub loaded: usize,
@@ -195,39 +150,25 @@ pub struct RasterStats {
 /// Columns of the canvas a raster layer shows in when it is not cut by a swipe (device pixels)
 pub const UNCLIPPED: [f32; 2] = [-1e9, 1e9];
 
-/// A raster source: its tiles in a texture-array pool (`Cache`), their requests and uploads; drawn by the raster
-/// pass, or read as the relief
+/// A raster source: its tiles streamed into a texture-array pool (`RasterTiles`), their requests and uploads; drawn
+/// by the ground, or read as the relief
 pub struct RasterSource<C = ()> {
     /// What it loads (zoom range clamped by `new`)
     pub options: RasterOptions,
-    /// Its tiles: its pool in the GPU's memory, its cache and plan, the tiles wanted, its look (`isard_scene::raster`)
+    /// Its tiles: its tree and pool, the relief's altitudes on the CPU, its look (`isard_scene::raster`)
     tiles: RasterTiles,
-    /// Requests in flight: their abort handle, start time (ms) and whether their server answered
-    in_flight: HashMap<TileId, (Abort, f64, Rc<Cell<bool>>)>,
+    /// Requests in flight, by node
+    requests: HashMap<u32, Abort>,
     inbox: Inbox,
-    /// Arrived, waiting for their upload, and the same tiles as a set
-    queue: VecDeque<(TileId, Pixels)>,
-    queued: HashSet<TileId>,
+    /// Arrived, waiting for their upload
+    queue: VecDeque<(u32, TileId, Pixels)>,
     /// Copied into the pool this frame: their images are closed once the frame is submitted (`release`)
     uploaded: Vec<Pixels>,
-    /// The tiles kept loading (the wanted ones and their ancestors), a buffer of `prepare`
-    keep: HashSet<TileId>,
-    /// A redraw is scheduled for the deferred tiles
-    wake: Rc<Cell<bool>>,
-    /// Cooldowns begun since the last frame (ms): a frame is asked for at their end, a still map drawing none
-    cooldowns: Vec<f64>,
-    /// The requests in flight its server takes, and until when it takes none (ms): halved and paused at each request
-    /// it throttles (429, 503) and at requests given up as hung (a slow link), one more at each tile it serves, up to
-    /// the map's limit (additive increase, multiplicative decrease: the source finds the pace the server and the link
-    /// allow instead of retrying into their limit)
-    throttle: (usize, f64),
-    /// Flight destination: generation and its tiles
-    preload: (u64, Vec<TileId>),
-    /// Tiles loaded and kept off the view too, as the preload's: the relief round a viewshed's observers
-    /// (`set_around`)
+    /// When a frame is asked for (ms, `host::now`'s clock), `f64::INFINITY` when none: a request due, a retry
+    wake: Rc<Cell<f64>>,
+    /// The flight destination kept loaded (its generation, 0: none), and the tiles kept round a viewshed's observers
+    destination: u64,
     around: Vec<TileId>,
-    /// Counters of the last frame
-    pub stats: RasterStats,
     /// Where it shows (`set_mask`): within polygons, or outside them
     mask: Option<Mask>,
     /// What the backend draws with it besides its tiles (wgpu: its polar caps, `isard-wgpu`'s `raster::caps`)
@@ -248,7 +189,7 @@ impl<C> RasterSource<C> {
         side * side * self.options.slots() * 4
     }
 
-    /// Makes the pool (an empty texture array of `slots` tiles) and the cache, shown as `look` says; nothing is
+    /// Makes the pool (an empty texture array of `slots` tiles) and its tree, shown as `look` says; nothing is
     /// requested before the first frame
     pub fn new(memory: &dyn Gpu, mut options: RasterOptions, look: Look) -> Self {
         options.max_z = options.max_z.min(MAX_Z);
@@ -269,18 +210,13 @@ impl<C> RasterSource<C> {
             decoders: Rc::default(),
             options,
             tiles,
-            in_flight: HashMap::new(),
+            requests: HashMap::new(),
             inbox: Rc::default(),
             queue: VecDeque::new(),
-            queued: HashSet::new(),
             uploaded: Vec::new(),
-            keep: HashSet::new(),
-            wake: Rc::default(),
-            cooldowns: Vec::new(),
-            throttle: (usize::MAX, 0.0),
-            preload: (0, Vec::new()),
+            wake: Rc::new(Cell::new(f64::INFINITY)),
+            destination: 0,
             around: Vec::new(),
-            stats: RasterStats::default(),
             mask: None,
             caps: None,
         }
@@ -291,99 +227,150 @@ impl<C> RasterSource<C> {
         &mut self.tiles.look
     }
 
-    /// Takes the tiles that arrived, uploads a few of them (those of `wanted_set` first)
-    fn receive(&mut self, memory: &dyn Gpu, frame: u64, now: f64, until: f64) {
-        self.take_arrivals(now);
-        self.drop_unneeded();
-        self.upload_queued(memory, frame, now, until);
+    /// Changes whenever the pool content changes (a tile entered it, maybe in the slot of an evicted one)
+    pub fn generation(&self) -> u64 {
+        self.tiles.generation()
     }
 
-    /// Queues the tiles that arrived; failures go to the cache (missing for good, or cooling down from `now`, ms)
+    /// Tiles the last frame's view wanted, by priority (the nearest to the eye first)
+    pub fn wanted(&self) -> impl Iterator<Item = TileId> + '_ {
+        self.tiles.wanted()
+    }
+
+    /// What reads its images' edges off the page's main thread: the page's decoding workers in a browser
+    /// (`host::Host::Decoders`)
+    pub fn set_decoders(&mut self, decoders: crate::host::Decoders) {
+        self.decoders = Rc::new(decoders);
+    }
+
+    /// Tiles to load and keep off the view too (the relief round a viewshed's observers)
+    pub fn set_around(&mut self, tiles: Vec<TileId>) {
+        if tiles != self.around {
+            self.tiles.keep_tiles(&tiles);
+            self.around = tiles;
+        }
+    }
+
+    /// The destination of a camera flight kept loaded ahead (its tiles chosen once per destination), unless tiles
+    /// round a viewshed's observers are kept
+    fn keep_destination(&mut self, ctx: &DrawContext) {
+        if !self.around.is_empty() {
+            return;
+        }
+        let generation = ctx.preload.map_or(0, |(generation, _)| generation);
+
+        if generation != self.destination {
+            self.destination = generation;
+            self.tiles
+                .keep_destination(ctx.preload.map(|(_, view)| (view, &ctx.relief_tops)));
+        }
+    }
+
+    /// Loads what the view needs and chooses the tiles the ground draws: the tree brought to the view, its requests
+    /// made and cancelled, the tiles arrived copied into the pool within the frame's upload time. True while tiles are
+    /// loading or waiting for their upload
+    pub fn prepare(&mut self, memory: &dyn Gpu, ctx: &DrawContext) -> bool {
+        let now = ctx.now;
+
+        self.tiles.set_max_requests(ctx.loading.raster_requests);
+        self.keep_destination(ctx);
+
+        // While the camera moves, a tile is asked once wanted a while (foveated loading) in the smooth profile
+        let moving = ctx.moving && ctx.loading.defer_off_center;
+        let wake = self.tiles.update(ctx.view, &ctx.relief_tops, (moving, now));
+
+        self.take_arrivals(now);
+        self.ask(ctx.redraw);
+        self.upload_queued(memory, now, ctx.uploads_until);
+        if let Some(at) = wake {
+            self.wake_at(at, now, ctx.redraw);
+        }
+
+        !self.requests.is_empty() || !self.queue.is_empty()
+    }
+
+    /// Makes the requests the tree asks and aborts those it cancels
+    fn ask(&mut self, redraw: &Rc<dyn Fn()>) {
+        let (asked, cancelled) = self.tiles.take_requests();
+
+        for node in cancelled {
+            if let Some(abort) = self.requests.remove(&node) {
+                abort.abort();
+            }
+        }
+        for (load, tile) in asked {
+            // Left out by the mask: cleared in its slot, never fetched
+            if self.mask.as_ref().is_some_and(|m| m.cover(tile) == Cover::Cleared) {
+                self.queue.push_back((load.node, tile, Pixels::Empty));
+                continue;
+            }
+            self.request(load.node, tile, load.urgent, redraw);
+        }
+    }
+
+    /// Takes the tiles that arrived: queued for their upload, or their failure told to the tree
     fn take_arrivals(&mut self, now: f64) {
-        for (tile, pixels) in self.inbox.borrow_mut().drain(..) {
-            self.in_flight.remove(&tile);
+        let arrived = std::mem::take(&mut *self.inbox.borrow_mut());
 
+        for (node, tile, pixels) in arrived {
+            self.requests.remove(&node);
             match pixels {
-                Ok(pixels) => {
-                    self.tiles.cache_mut().succeeded(tile);
-                    self.throttle.0 = self.throttle.0.saturating_add(1);
-
-                    if self.queued.insert(tile) {
-                        self.queue.push_back((tile, pixels));
-                    } else {
-                        pixels.close();
-                    }
-                }
-                Err(Fetch::Missing) => {
-                    // A stale tile not served any more: gone from the pool, what reads it told
-                    self.tiles.missing(tile);
-                }
-                Err(Fetch::Transient) => self.cooldowns.push(self.tiles.cache_mut().failed(tile, now)),
-                Err(Fetch::Throttled) => {
-                    slow_down((&mut self.throttle, &mut self.cooldowns), self.in_flight.len() + 1, now);
-                    self.cooldowns.push(self.tiles.cache_mut().failed(tile, now));
-                }
+                Ok(pixels) => self.queue.push_back((node, tile, pixels)),
+                Err(Fetch::Missing) => self.tiles.missing(node),
+                Err(Fetch::Transient) => self.tiles.failed(node, now),
+                Err(Fetch::Throttled) => self.tiles.throttled(node, now),
             }
         }
     }
 
-    /// Drops the queued tiles no longer needed (neither wanted nor kept by `abort_stale`, nor a descendant standing in
-    /// for a wanted tile while zooming out): a decoded image may hold 4 MB outside the heap. The tiles of the current
-    /// view go first, the others (stand-ins, tiles that left the view) after
-    fn drop_unneeded(&mut self) {
-        let (wanted, keep, queued) = (self.tiles.wanted_set(), &self.keep, &mut self.queued);
+    /// Uploads queued tiles until `until` (`host::now`'s clock, the frame's budget; at least one), the rest waits for
+    /// the next frames; those no request waits for any more (cancelled meanwhile) are let go. The tiles copied in are
+    /// drawn in this frame
+    fn upload_queued(&mut self, memory: &dyn Gpu, now: f64, until: f64) {
+        let tiles = &self.tiles;
 
-        self.queue.retain(|(tile, pixels)| {
-            let needed = keep.contains(tile) || stands_in_for(*tile, wanted);
+        self.queue.retain(|(node, _, pixels)| {
+            let awaited = tiles.awaits(*node);
 
-            if !needed {
-                queued.remove(tile);
+            if !awaited {
                 pixels.close();
             }
 
-            needed
+            awaited
         });
-        self.queue
-            .make_contiguous()
-            .sort_by_key(|(tile, _)| !wanted.contains(tile));
-    }
 
-    /// Uploads queued tiles until `until` (`host::now`'s clock, the frame's budget; at least one), the rest waits for the
-    /// next frames
-    fn upload_queued(&mut self, memory: &dyn Gpu, frame: u64, now: f64, until: f64) {
         let mut uploaded = 0;
 
         while uploaded == 0 || crate::host::now() < until {
-            let Some((tile, mut pixels)) = self.queue.pop_front() else {
+            let Some((node, tile, mut pixels)) = self.queue.pop_front() else {
                 break;
             };
 
             uploaded += 1;
-            self.upload(memory, tile, &mut pixels, frame, now);
+            self.upload(memory, (node, tile), &mut pixels, now);
             // Read when the queue submits the frame: closed after (`release`)
             self.uploaded.push(pixels);
         }
+        if uploaded > 0 {
+            self.tiles.show_loaded();
+        }
     }
 
-    /// Puts a tile into a slot of the pool (its altitudes, through the scene's tiles: written by the GPU's memory, their
-    /// coarse copy kept for the CPU); a duplicate, or a pool whose every slot this frame holds, lets it go
-    fn upload(&mut self, memory: &dyn Gpu, tile: TileId, pixels: &mut Pixels, frame: u64, now: f64) {
-        self.queued.remove(&tile);
-
-        let slot = match pixels {
+    /// Puts a tile into a free slot of the pool (its altitudes, through the scene's tiles: written by the GPU's memory,
+    /// their coarse copy kept for the CPU), its mask applied
+    fn upload(&mut self, memory: &dyn Gpu, (node, tile): (u32, TileId), pixels: &mut Pixels, now: f64) {
+        if let Pixels::Heights(heights) = pixels {
             // Where the relief's coverage stops, its coarser tile goes on
-            Pixels::Heights(heights) => {
-                relief::fill_no_data(heights, tile, self.tiles.cache().ancestor_heights(tile));
-                self.tiles.install_heights(memory, tile, heights, (frame, now));
-                return;
-            }
-            // Already there, or every slot held by this frame: the tile is let go (the plan asks for it again once
-            // the pool has room; kept waiting, it would ask for a frame after another)
-            Pixels::Image(_) | Pixels::Empty => match self.tiles.install(tile, None, frame, now) {
-                Some(slot) => slot,
-                None => return,
-            },
+            relief::fill_no_data(heights, tile, self.tiles.ancestor_heights(tile));
+            self.tiles.install_heights(memory, node, heights, now);
+
+            return;
+        }
+
+        let Some(slot) = self.tiles.install(node, None, now) else {
+            return;
         };
+
         match pixels {
             Pixels::Image(image) => {
                 if let Err(error) = memory.copy_image(image.source(), self.tiles.pool(), u32::from(slot)) {
@@ -411,52 +398,16 @@ impl<C> RasterSource<C> {
         }
     }
 
-    /// Changes whenever the pool content changes (a tile entered it, maybe in the slot of an evicted one)
-    pub fn generation(&self) -> u64 {
-        self.tiles.generation()
-    }
-
-    /// Tiles the last frame's view wanted, by priority (the nearest to the eye first)
-    pub fn wanted(&self) -> impl Iterator<Item = TileId> + '_ {
-        self.tiles.wanted()
-    }
-
-    /// Tiles of the flight destination, computed once per destination
-    fn update_preload(&mut self, ctx: &DrawContext) {
-        match ctx.preload {
-            Some((generation, view)) if generation != self.preload.0 => {
-                let tiles = self.tiles.select(view, &ctx.relief_tops, &tiles::Previous::default());
-
-                self.preload = (
-                    generation,
-                    tiles.into_iter().take(PRELOAD_TILES).map(|s| s.tile).collect(),
-                );
-            }
-            Some(_) => {}
-            None => {
-                self.preload.0 = 0;
-                self.preload.1.clear();
-            }
-        }
-    }
-
-    /// What reads its images' edges off the page's main thread: the page's decoding workers in a browser
-    /// (`host::Host::Decoders`)
-    pub fn set_decoders(&mut self, decoders: crate::host::Decoders) {
-        self.decoders = Rc::new(decoders);
-    }
-
-    /// Tiles to load and keep off the view too (the relief round a viewshed's observers), after the flight's
-    pub fn set_around(&mut self, tiles: Vec<TileId>) {
-        self.around = tiles;
-    }
-
-    /// Starts the download of a tile; `urgent`: with a high fetch priority (else low)
-    fn request(&mut self, tile: TileId, urgent: bool, redraw: &Rc<dyn Fn()>, now: f64) {
+    /// Starts the download of the tile of `node`; `urgent`: with a high fetch priority (else low). A request its server
+    /// does not answer within `ANSWER_TIMEOUT_MS`, or not wholly within `BODY_TIMEOUT_MS`, is given up as a failure
+    fn request(&mut self, node: u32, tile: TileId, urgent: bool, redraw: &Rc<dyn Fn()>) {
+        let inbox = self.inbox.clone();
         let Some(abort) = Abort::start() else {
+            // No request can start: a failure, asked again after a pause
+            inbox.borrow_mut().push((node, tile, Err(Fetch::Transient)));
             return;
         };
-        let url = data::tile_url(&self.options.url, tile, &self.options.body);
+        let url = template::tile_url(&self.options.url, (tile.z, tile.x, tile.y), &self.options.body);
         let elevation = self
             .options
             .elevation
@@ -465,23 +416,16 @@ impl<C> RasterSource<C> {
         let loader = self.options.loader.clone();
         let blank = Rc::clone(&self.blank);
         let decoders = Rc::clone(&self.decoders);
-        // A tile that failed before is fetched past the HTTP cache (it may hold the error)
-        let retried = self.tiles.cache().failed_before(tile);
-
         // A page's loader answers at once: only its whole time counts
         let responded = Rc::new(Cell::new(loader.is_some()));
-
-        self.in_flight.insert(tile, (abort.clone(), now, responded.clone()));
-
-        let inbox = self.inbox.clone();
+        let (done, timed_out) = (Rc::new(Cell::new(false)), Rc::new(Cell::new(false)));
         let redraw = redraw.clone();
-        // Frames once the request may have hung, for `abort_stale` to give it up: a still map draws no other
-        let answered = Rc::new(Cell::new(false));
 
-        redraw_in(ANSWER_TIMEOUT_MS, &redraw, Some(answered.clone()));
-        redraw_in(BODY_TIMEOUT_MS, &redraw, Some(answered.clone()));
+        self.requests.insert(node, abort.clone());
+        give_up_after(ANSWER_TIMEOUT_MS, &abort, (Some(&responded), &done, &timed_out));
+        give_up_after(BODY_TIMEOUT_MS, &abort, (None, &done, &timed_out));
         crate::host::spawn(async move {
-            // Transient errors (network, rate limit, server) are retried; "no tile here" is final
+            // Transient errors (network, server) are retried; "no tile here" and "fewer requests" are final
             let mut pixels = Err(Fetch::Transient);
 
             for (attempt, pause) in RETRY_PAUSES_MS.iter().enumerate() {
@@ -494,171 +438,67 @@ impl<C> RasterSource<C> {
                     decoders: &decoders,
                     abort: &abort,
                     responded: &responded,
-                    reload: retried || attempt > 0,
+                    reload: attempt > 0,
                     urgent,
                 })
                 .await;
 
                 match fetched {
-                    Ok(fetched) => {
-                        pixels = Ok(fetched);
-                        break;
-                    }
-                    Err(Fetch::Missing) => {
-                        pixels = Err(Fetch::Missing);
-                        break;
-                    }
-                    // Throttled: not asked again now, the source slowing down first
-                    Err(Fetch::Throttled) => {
-                        pixels = Err(Fetch::Throttled);
-                        break;
-                    }
                     Err(Fetch::Transient) if attempt + 1 < RETRY_PAUSES_MS.len() && !abort.aborted() => {
                         crate::host::sleep(*pause).await;
                     }
-                    Err(Fetch::Transient) => {}
+                    answer => {
+                        pixels = answer;
+                        break;
+                    }
                 }
-
                 if abort.aborted() {
                     break;
                 }
             }
 
-            answered.set(true);
-            // An aborted tile was already forgotten (or its source dropped); it is not a failure
-            if !abort.aborted() {
-                inbox.borrow_mut().push((tile, pixels));
+            done.set(true);
+            if timed_out.get() {
+                if let Ok(pixels) = &pixels {
+                    pixels.close();
+                }
+                inbox.borrow_mut().push((node, tile, Err(Fetch::Transient)));
+                redraw();
+            } else if !abort.aborted() {
+                inbox.borrow_mut().push((node, tile, pixels));
                 redraw();
             } else if let Ok(pixels) = pixels {
+                // Cancelled: the tree no longer waits for it
                 pixels.close();
             }
         });
     }
 
-    /// Aborts the requests of tiles no longer needed: neither wanted nor an ancestor of a wanted tile (ancestors
-    /// stand in while zooming in). A request younger than `STALE_GRACE_MS` is let finish: while the camera moves, the
-    /// tiles of a frame are often gone by the next one, and aborting them at once fired hundreds of requests a second
-    /// that never completed (a burden for the server, and Firefox queued the next ones behind them). A request older
-    /// than `ANSWER_TIMEOUT_MS` unanswered, or `BODY_TIMEOUT_MS` answered, is aborted even for a wanted tile, and that
-    /// tile counted a failure
-    fn abort_stale(&mut self, now: f64) {
-        self.keep.clear();
-        for &tile in self.tiles.wanted_set() {
-            let mut ancestor = Some(tile);
-
-            while let Some(tile) = ancestor {
-                if !self.keep.insert(tile) {
-                    break;
-                }
-                ancestor = tile.parent();
-            }
+    /// Asks for a frame at `at` (ms, `host::now`'s clock), unless one is asked for sooner already
+    fn wake_at(&self, at: f64, now: f64, redraw: &Rc<dyn Fn()>) {
+        if at >= self.wake.get() {
+            return;
         }
 
-        let keep = &self.keep;
-        let in_flight = self.in_flight.len();
-        let mut hung = Vec::new();
+        let (wake, redraw) = (self.wake.clone(), redraw.clone());
 
-        self.in_flight.retain(|tile, (controller, started, responded)| {
-            let age = now - *started;
-            let limit = if responded.get() {
-                BODY_TIMEOUT_MS
-            } else {
-                ANSWER_TIMEOUT_MS
-            };
-            let kept = (keep.contains(tile) || age < STALE_GRACE_MS) && age < limit;
-
-            if !kept {
-                controller.abort();
+        wake.set(at);
+        crate::host::spawn(async move {
+            crate::host::sleep((at - now).max(0.0)).await;
+            if wake.get().to_bits() == at.to_bits() {
+                wake.set(f64::INFINITY);
             }
-            if age >= limit {
-                hung.push(*tile);
-            }
-
-            kept
+            redraw();
         });
-        // Requests that outlast the timeout share a link too slow for as many at once (a slow mobile network): fewer
-        // asked, each served sooner, rather than all given up and asked again forever
-        if !hung.is_empty() {
-            slow_down((&mut self.throttle, &mut self.cooldowns), in_flight, now);
-        }
-        // Cooling down, then asked again past the HTTP cache
-        for tile in hung {
-            self.cooldowns.push(self.tiles.cache_mut().failed(tile, now));
-        }
-    }
-
-    /// Loads what the view needs and lists the tiles to draw (`plan.tiles`); returns true while tiles are loading
-    /// or waiting for their upload
-    pub fn prepare(&mut self, memory: &dyn Gpu, ctx: &DrawContext) -> bool {
-        let (view, frame, redraw, now) = (ctx.view, ctx.frame, ctx.redraw, ctx.now);
-
-        self.update_preload(ctx);
-
-        let kept = [&self.preload.1[..], &self.around].concat();
-
-        self.tiles.want(view, &ctx.relief_tops, &kept);
-        // The tiles kept first (`keep`), which the arrivals not needed any more are checked against
-        self.abort_stale(now);
-
-        let motion = Motion {
-            flying: ctx.loading.skip_levels_in_flight && ctx.moving && ctx.preload.is_some(),
-            defer_off_center: ctx.loading.defer_off_center && ctx.moving,
-        };
-
-        // The plan before the uploads: the tiles it relies on are held, the uploads take the other slots
-        self.tiles.plan_frame(&kept, (frame, now), motion);
-        self.receive(memory, frame, now, ctx.uploads_until);
-        // The deferred tiles load once the camera rests
-        if self.tiles.plan().deferred && !self.wake.get() {
-            self.wake.set(true);
-
-            let (wake, redraw) = (self.wake.clone(), redraw.clone());
-
-            crate::host::spawn(async move {
-                crate::host::sleep(REST_MS).await;
-                wake.set(false);
-                redraw();
-            });
-        }
-
-        // Coverage first, then the tiles by priority, then the flight destination
-        let (missing, urgent) = (
-            std::mem::take(&mut self.tiles.plan_mut().missing),
-            std::mem::take(&mut self.tiles.plan_mut().urgent),
-        );
-
-        // Within what the server takes (`throttle`), none while it is paused
-        if now >= self.throttle.1 {
-            let limit = ctx.loading.raster_requests.min(self.throttle.0);
-
-            self.request_all(&missing, &urgent, redraw, limit, now);
-        }
-        (self.tiles.plan_mut().missing, self.tiles.plan_mut().urgent) = (missing, urgent);
-        // The tiles that failed asked again once cooled down, the camera still or not
-        for ms in self.cooldowns.drain(..) {
-            redraw_in(ms, redraw, None);
-        }
-
-        let (cooling, missing) = self.tiles.cache().failure_counts(now);
-        let (plan, cache) = (self.tiles.plan(), self.tiles.cache());
-
-        self.stats = RasterStats {
-            drawn: plan.tiles.len(),
-            loaded: cache.len(),
-            in_flight: self.in_flight.len(),
-            queued: self.queue.len(),
-            stand_ins: plan.tiles.iter().filter(|&&t| !cache.contains(t)).count(),
-            cooling,
-            missing,
-        };
-
-        !self.in_flight.is_empty() || !self.queue.is_empty()
     }
 
     /// Shows the layer within the mask's polygons only, or outside them (None: everywhere); its tiles loaded again
     pub fn set_mask(&mut self, mask: Option<Mask>) {
         self.mask = mask;
-        self.forget_tiles();
+        self.abort_requests();
+        self.tiles.masks_mut().clear();
+        // What reads the pool looks at it again whole
+        self.tiles.forget();
     }
 
     /// Loads its tiles from another URL template or loader (another time of a series): the tiles of the pool drawn
@@ -668,9 +508,7 @@ impl<C> RasterSource<C> {
         self.options.url = url;
         self.options.loader = loader;
         self.abort_requests();
-        // The images that arrived from the old source, not uploaded
-        self.close_inbox();
-        self.tiles.cache_mut().make_stale();
+        self.tiles.invalidate();
     }
 
     /// The slots the mask changed since the last frame, cleared or cut after their copies: the scene's lists of the
@@ -686,31 +524,19 @@ impl<C> RasterSource<C> {
         self.tiles.masking()
     }
 
-    /// Forgets every tile, those loading and those waiting for their upload: the pool is read again from nothing
-    fn forget_tiles(&mut self) {
-        self.abort_requests();
-        self.tiles.masks_mut().clear();
-        // What reads the pool looks at it again whole
-        self.tiles.forget();
-    }
-
-    /// Aborts the requests in flight and drops the tiles waiting for their upload, their images freed
+    /// Aborts the requests in flight, frees the images arrived and those waiting for their upload
     fn abort_requests(&mut self) {
-        for (controller, ..) in self.in_flight.drain().map(|(_, request)| request) {
-            controller.abort();
+        for abort in self.requests.values() {
+            abort.abort();
         }
-        for (_, pixels) in self.queue.drain(..) {
-            pixels.close();
-        }
-        self.queued.clear();
-    }
-
-    /// Frees the images arrived and not yet taken (`take_arrivals`)
-    fn close_inbox(&self) {
-        for (_, pixels) in self.inbox.borrow_mut().drain(..) {
+        self.requests.clear();
+        for (_, _, pixels) in self.inbox.borrow_mut().drain(..) {
             if let Ok(pixels) = pixels {
                 pixels.close();
             }
+        }
+        for (_, _, pixels) in self.queue.drain(..) {
+            pixels.close();
         }
     }
 
@@ -728,6 +554,22 @@ impl<C> RasterSource<C> {
         }
     }
 
+    /// Its counters now, for diagnostics
+    #[must_use]
+    pub fn stats(&self) -> RasterStats {
+        let counts = self.tiles.counts(crate::host::now());
+
+        RasterStats {
+            drawn: self.tiles.tiles().len(),
+            loaded: counts.held,
+            in_flight: counts.in_flight,
+            queued: self.queue.len(),
+            stand_ins: self.tiles.stand_ins(),
+            cooling: counts.backing_off,
+            missing: counts.absent,
+        }
+    }
+
     /// The highest altitude of each elevation tile loaded and of their ancestors, times `scale` (`Cache::tops`)
     pub fn tops(&self, scale: f32) -> std::collections::HashMap<isard_map::camera::tiles::TileId, f32> {
         self.tiles.tops(scale)
@@ -737,52 +579,26 @@ impl<C> RasterSource<C> {
     pub fn altitude(&self, m: glam::DVec2) -> Option<f64> {
         self.tiles.altitude(m)
     }
-
-    /// Starts the requests, in order, within the in-flight limit; `urgent`: which ones get a high fetch priority
-    fn request_all(&mut self, tiles: &[TileId], urgent: &[bool], redraw: &Rc<dyn Fn()>, max_requests: usize, now: f64) {
-        for (index, &tile) in tiles.iter().enumerate() {
-            if self.in_flight.len() >= max_requests {
-                break;
-            }
-
-            // Neither loading, nor arrived and waiting for its upload, nor uploaded since the plan
-            if self.in_flight.contains_key(&tile) || self.queued.contains(&tile) || self.tiles.cache().is_fresh(tile) {
-                continue;
-            }
-            // Left out by the mask: cleared in its slot by the next frame, never fetched
-            if self.mask.as_ref().is_some_and(|m| m.cover(tile) == Cover::Cleared) {
-                self.queued.insert(tile);
-                self.queue.push_back((tile, Pixels::Empty));
-                redraw();
-                continue;
-            }
-            self.request(tile, urgent.get(index).copied().unwrap_or(false), redraw, now);
-        }
-    }
 }
 
 impl<C> Drop for RasterSource<C> {
     /// Stops the downloads and frees the decoded images waiting outside the wasm heap
     fn drop(&mut self) {
-        for (controller, ..) in self.in_flight.values() {
-            controller.abort();
-        }
         self.release();
-        for (_, pixels) in self.queue.drain(..) {
-            pixels.close();
-        }
-        self.close_inbox();
+        self.abort_requests();
     }
 }
 
-/// Asks for a frame in `ms` (and `WAKE_MARGIN_MS`), unless `done` is set by then: a still map draws none of its own
-fn redraw_in(ms: f64, redraw: &Rc<dyn Fn()>, done: Option<Rc<Cell<bool>>>) {
-    let redraw = redraw.clone();
+/// Gives up a request after `ms` (aborted, `timed_out` set) unless it is `done` by then, or, for the answer's timeout,
+/// its server `responded`
+fn give_up_after(ms: f64, abort: &Abort, (responded, done, timed_out): (Option<&Flag>, &Flag, &Flag)) {
+    let (abort, responded, done, timed_out) = (abort.clone(), responded.cloned(), done.clone(), timed_out.clone());
 
     crate::host::spawn(async move {
-        crate::host::sleep(ms + WAKE_MARGIN_MS).await;
-        if !done.is_some_and(|d| d.get()) {
-            redraw();
+        crate::host::sleep(ms).await;
+        if !done.get() && !responded.is_some_and(|r| r.get()) {
+            timed_out.set(true);
+            abort.abort();
         }
     });
 }

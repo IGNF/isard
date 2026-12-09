@@ -1,35 +1,34 @@
-//! A raster source's tiles without a GPU nor a network: its pool (an array of the GPU's memory, a tile a slot,
-//! `Gpu::array`), which tile is in which slot and what each frame draws and loads (the core's `Cache` and `Plan`), the
-//! tiles its view wants (held from frame to frame), the changes of its pool what reads it is told of, how it shows.
-//! The host's requests, arrivals and image copies are the backend's (`isard-wgpu`'s `RasterSource`); an elevation
-//! tile's altitudes are written here, through the GPU's memory (`install_heights`). Drawn by the ground (`GroundSource`)
-//! and read over the ground (`TilePool`); as the relief, its altitudes under a point and its tops lift what is drawn.
+//! A raster source's tiles without a network: its tree streamed by the view (`isard_graphic_engine::streaming` over
+//! `isard_layers::xyz::source::XyzSource`, each loaded tile's content its slot), its pool in the GPU's memory
+//! (`renderer::pages::Pool`), the tiles the ground draws it over this frame, how it shows. The relief's altitudes
+//! kept on the CPU are the base's `Cache` until slice 14. The host's requests, arrivals and image copies are the
+//! engine's (`isard_engine::raster::RasterSource`), which hands over each tile as it arrives (`install`,
+//! `install_heights`). Drawn by the ground (`GroundSource`) and read over the ground (`TilePool`); as the relief, its
+//! altitudes under a point and its tops lift what is drawn.
 
 pub mod mask;
 
-use crate::ground::{Clock, GroundSource, Look, TILE_PX};
-use glam::DVec2;
+use crate::ground::{Clock, GroundSource, Look};
+use glam::{DMat4, DVec2};
 use isard_core::draw::overlay::TilePool;
-use isard_core::raster::cache::{Cache, Coarse, Install, Motion, Plan, Sample};
+use isard_core::raster::cache::Cache;
 use isard_core::raster::{TILE, data};
-use isard_core::view::tiles::{self, Selected};
+use isard_graphic_engine::renderer::pages::{self, Pool, Sample};
+use isard_graphic_engine::spatial::{HAS_CONTENT, NO_NODE};
+use isard_graphic_engine::streaming::{Counts, Load, Measure, Streaming, View as StreamView};
+use isard_layers::xyz::source::{RASTER_PIXELS, XyzSource, key_tile};
 use isard_map::camera::View;
-use isard_map::camera::tiles::ReliefTops;
-use isard_map::camera::tiles::TileId;
+use isard_map::camera::tiles::{ReliefTops, StreamedTiles, TileId, TileMeasure};
 use isard_rhi::memory::{ArrayFormat, Gpu, Image};
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, HashSet};
 
 /// Elevation tiles are chosen this many times larger on screen than imagery tiles: three levels coarser
 const ELEVATION_SCALE: f64 = 8.0;
-/// The pool's last changes kept (`changed_since`): past them, a reader looks at the whole pool again
-const CHANGES: usize = 256;
-
-/// Source of `RasterTiles::generation`: unique across sources (a relief replaced is another's)
-static GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
-fn next_generation() -> u64 {
-    GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1
-}
+/// Tiles of a flight's destination loaded ahead, per source
+pub const DESTINATION_TILES: usize = 48;
+/// Levels up from a tile nothing covers yet to the coarse tile asked first: it arrives fast and covers the area while
+/// the fine tiles load (the former cache's `COVER_LEVELS`)
+const COVER_LEVELS: u32 = 2;
 
 /// What a source is: its levels, its slots, its tiles' side and whether they are altitudes (the relief)
 #[derive(Clone, Copy, Debug)]
@@ -44,27 +43,30 @@ pub struct Kind {
     pub elevation: bool,
 }
 
-/// A raster source's tiles: its pool, its cache and plan, the tiles wanted, the changes of its pool, its look
+/// A raster source's tiles: its tree and their slots, its pool, the relief's altitudes on the CPU, the tiles the ground
+/// draws it over, its look
 pub struct RasterTiles {
     /// How it shows: its opacity, saturation and the canvas's columns it shows in
     pub look: Look,
     kind: Kind,
-    pool: Image,
+    source: XyzSource,
+    /// The tree, each loaded tile's content its slot in `pool`
+    stream: Streaming<u16>,
+    pool: Pool,
+    /// The relief's altitudes on the CPU (elevation sources)
+    heights: Option<Cache>,
     /// Its mask's jobs in its pool's slots (`mask`)
     masks: mask::MaskJobs,
-    cache: Cache,
-    /// This frame's plan: the tiles to draw (stand-ins included), to load
-    plan: Plan,
-    /// The tiles wanted this frame (and as the next selection holds to them), with the others kept loading
-    wanted: Vec<Selected>,
-    previous: tiles::Previous,
-    wanted_set: HashSet<TileId>,
+    /// The view (its matrix, center and scale: a zoom about the center keeps the matrix of the local frame) and the
+    /// relief's tops the last traversal saw: the next one runs only if either changed
+    seen: Option<((DMat4, DVec2, f64), ReliefTops)>,
+    /// The tiles the ground draws it over this frame (`GroundSource::tiles`)
+    tiles: Vec<TileId>,
     /// A tile drawn this frame fades in
     fading: bool,
-    /// Changes whenever a tile enters the pool, and the changes kept (the latest last); the latest let go
-    generation: u64,
-    changes: VecDeque<(u64, TileId)>,
-    forgotten: u64,
+    /// The requests to make and cancel not taken yet (`take_requests`)
+    asked: Vec<(Load, TileId)>,
+    cancelled: Vec<u32>,
 }
 
 impl RasterTiles {
@@ -74,29 +76,38 @@ impl RasterTiles {
     ///
     /// A pool past the GPU's arrays
     pub fn new(gpu: &dyn Gpu, kind: Kind, look: Look) -> Result<Self, String> {
-        let format = if kind.elevation {
-            ArrayFormat::R32Float
+        let (format, side) = if kind.elevation {
+            (ArrayFormat::R32Float, TILE as u32)
         } else {
-            ArrayFormat::Rgba8
+            (ArrayFormat::Rgba8, kind.side.max(1))
         };
-        let side = if kind.elevation { TILE as u32 } else { kind.side.max(1) };
-        let pool = gpu.array(format, side, kind.slots as u32)?;
-        let generation = next_generation();
+        let pool = Pool::new(gpu, format, side, kind.slots)?;
+        let mut stream = Streaming::new(glam::DVec3::ZERO, 1.0, usize::MAX);
+
+        stream.max_contents = pool.slots();
+        stream.cover_levels = COVER_LEVELS;
 
         Ok(Self {
             masks: mask::MaskJobs::default(),
             look,
             kind,
+            source: XyzSource {
+                first_level: kind.zooms.0,
+                deepest: kind.zooms.1,
+                refine_pixels: if kind.elevation {
+                    RASTER_PIXELS * ELEVATION_SCALE
+                } else {
+                    RASTER_PIXELS
+                },
+            },
+            stream,
             pool,
-            cache: Cache::new(kind.zooms.0, kind.zooms.1, kind.slots),
-            plan: Plan::default(),
-            wanted: Vec::new(),
-            previous: tiles::Previous::default(),
-            wanted_set: HashSet::new(),
+            heights: kind.elevation.then(|| Cache::new(kind.zooms.0, kind.zooms.1)),
+            seen: None,
+            tiles: Vec::new(),
             fading: false,
-            generation,
-            changes: VecDeque::new(),
-            forgotten: generation,
+            asked: Vec::new(),
+            cancelled: Vec::new(),
         })
     }
 
@@ -109,7 +120,7 @@ impl RasterTiles {
     /// Its pool
     #[must_use]
     pub fn pool(&self) -> &Image {
-        &self.pool
+        self.pool.image()
     }
 
     /// Its mask's jobs, queued as its tiles are copied in (`mask::MaskJobs::push`)
@@ -122,120 +133,180 @@ impl RasterTiles {
     pub fn masking(&self) -> mask::Masking<'_> {
         mask::Masking {
             jobs: &self.masks,
-            pool: &self.pool,
+            pool: self.pool.image(),
         }
     }
 
-    /// The core's bookkeeping of its slots: its failures, its stale tiles (the backend's requests)
-    #[must_use]
-    pub fn cache(&self) -> &Cache {
-        &self.cache
+    /// Requests in flight at most (the map's loading profile)
+    pub fn set_max_requests(&mut self, requests: usize) {
+        self.stream.max_requests = requests;
     }
 
-    /// The same, to tell it what the requests found
-    pub fn cache_mut(&mut self) -> &mut Cache {
-        &mut self.cache
-    }
+    /// Brings its tree to `view` at `now` (ms), lifted to the relief under its tiles (`tops`), while the camera moves
+    /// or not (`moving`: a tile is asked once wanted a while); the time of the next update needed though nothing
+    /// changes. Then `take_requests` gives what to ask and cancel
+    pub fn update(&mut self, view: &View, tops: &ReliefTops, (moving, now): (bool, f64)) -> Option<f64> {
+        let key = (view.view_proj, view.center, view.world_size);
+        let changed = self
+            .seen
+            .as_ref()
+            .is_none_or(|(seen_key, seen)| *seen_key != key || !seen.is_same(tops));
 
-    /// This frame's plan (`plan`)
-    #[must_use]
-    pub fn plan(&self) -> &Plan {
-        &self.plan
-    }
-
-    /// The same, the backend taking the tiles to request
-    pub fn plan_mut(&mut self) -> &mut Plan {
-        &mut self.plan
-    }
-
-    /// Target size of a tile on screen: elevation tiles larger (coarser levels)
-    fn tile_px(&self) -> f64 {
-        if self.kind.elevation {
-            TILE_PX * ELEVATION_SCALE
-        } else {
-            TILE_PX
+        if changed {
+            self.seen = Some((key, tops.clone()));
         }
-    }
 
-    /// Its tiles in `view`, lifted to the relief under them (`tops`), held to `previous`
-    #[must_use]
-    pub fn select(&self, view: &View, tops: &ReliefTops, previous: &tiles::Previous) -> Vec<Selected> {
-        tiles::select_lifted(view, self.kind.zooms, self.tile_px(), f64::INFINITY, (tops, previous))
-    }
+        let measure = self.measure(view, tops);
+        let wake = self.stream.update(&self.source, &measure, (changed, moving), now);
 
-    /// The tiles `view` wants (held to the last frame's), with `kept`'s loaded too (a flight's destination, the relief
-    /// round a viewshed's observers)
-    pub fn want(&mut self, view: &View, tops: &ReliefTops, kept: &[TileId]) {
-        self.wanted = self.select(view, tops, &self.previous);
-        self.previous.hold(self.wanted.iter().map(|s| s.tile));
-        self.wanted_set.clear();
-        self.wanted_set.extend(self.wanted.iter().map(|s| s.tile));
-        self.wanted_set.extend(kept.iter().copied());
+        self.absorb();
+        self.choose_tiles();
         self.fading = false;
+
+        wake
     }
 
-    /// The tiles wanted this frame, by priority (the nearest to the eye first)
-    pub fn wanted(&self) -> impl Iterator<Item = TileId> + '_ {
-        self.wanted.iter().map(|s| s.tile)
+    /// Keeps loaded besides the view the first `DESTINATION_TILES` tiles of a flight's destination (`view` and the
+    /// relief's `tops`), or none; called once per destination
+    pub fn keep_destination(&mut self, destination: Option<(&View, &ReliefTops)>) {
+        let measure = destination.map(|(view, tops)| self.measure(view, tops));
+
+        self.stream.keep(&self.source, measure.as_ref(), DESTINATION_TILES);
     }
 
-    /// Those, with the others kept loading
-    #[must_use]
-    pub fn wanted_set(&self) -> &HashSet<TileId> {
-        &self.wanted_set
+    /// Keeps loaded besides the view these tiles (the relief round a viewshed's observers); called when they change
+    pub fn keep_tiles(&mut self, tiles: &[TileId]) {
+        let wanted = Tiles(tiles.iter().copied().collect());
+
+        self.stream
+            .keep(&self.source, (!tiles.is_empty()).then_some(&wanted), usize::MAX);
     }
 
-    /// This frame's plan (`Cache::plan`): what it draws and loads, `kept` loaded too, before the uploads (the tiles it
-    /// relies on held)
-    pub fn plan_frame(&mut self, kept: &[TileId], (frame, now): (u64, f64), motion: Motion) {
-        self.cache.plan(&mut self.plan, &self.wanted, kept, frame, now, motion);
-    }
-
-    /// Puts `tile` into a slot of its pool (its altitudes' coarse copy kept for the CPU), the change told; its slot,
-    /// none for a duplicate or a pool whose every slot this frame holds (the plan asks for it again)
-    pub fn install(&mut self, tile: TileId, heights: Option<Coarse>, frame: u64, now: f64) -> Option<u16> {
-        match self.cache.install(tile, heights, frame, now) {
-            Install::Slot(slot, evicted) => {
-                self.generation = next_generation();
-                while self.changes.len() + 2 > CHANGES {
-                    self.forgotten = self.changes.pop_front().map_or(self.forgotten, |(g, _)| g);
-                }
-                self.changes
-                    .extend(evicted.into_iter().chain([tile]).map(|t| (self.generation, t)));
-
-                Some(slot)
-            }
-            Install::Duplicate | Install::Full => None,
+    /// How `view` sees its tiles
+    fn measure<'a>(&self, view: &'a View, tops: &'a ReliefTops) -> StreamedTiles<'a> {
+        StreamedTiles {
+            measure: TileMeasure::new(view, tops, f64::INFINITY),
+            key_tile,
+            refine_pixels: self.source.refine_pixels,
         }
+    }
+
+    /// The tiles to ask (each its node, its tile, whether urgent, the most wanted first) and the requests to cancel
+    /// (by node), since the last time
+    pub fn take_requests(&mut self) -> (Vec<(Load, TileId)>, Vec<u32>) {
+        (std::mem::take(&mut self.asked), std::mem::take(&mut self.cancelled))
+    }
+
+    /// Takes the streaming's work: the slots of the tiles let go freed at once (the frame no longer draws them: they
+    /// left the tree), the requests kept for `take_requests`
+    fn absorb(&mut self) {
+        let work = self.stream.take_work();
+
+        for slot in work.released {
+            if let (Some(page), Some(heights)) = (self.pool.page(slot), self.heights.as_mut()) {
+                let (z, x, y) = page.tile;
+
+                heights.remove(TileId::new(z, x, y));
+            }
+            self.pool.free(slot);
+        }
+        self.asked
+            .extend(work.load.into_iter().map(|load| (load, tile_of(load.key))));
+        self.cancelled.extend(work.cancel);
+    }
+
+    /// Whether a request for `node` is in flight: its tile, once arrived, is kept (`install`)
+    #[must_use]
+    pub fn awaits(&self, node: u32) -> bool {
+        self.stream.awaits(node)
+    }
+
+    /// Puts the tile of `node`, arrived at `now` (ms), into a free slot of its pool, its altitudes' coarse copy kept
+    /// for the CPU: the slot to copy it into; None when no request waits for it any more (cancelled meanwhile). It
+    /// fades in from `now`, unless it replaces the node's former image (a source changed: shown at once)
+    pub fn install(&mut self, node: u32, heights: Option<&[f32]>, now: f64) -> Option<u16> {
+        if !self.stream.awaits(node) {
+            return None;
+        }
+
+        let tile = tile_of(self.stream.tree().key(node));
+        // A tile of a source changed replaces its former image at once: no fade-in over what stands in
+        let shown = if self.stream.holds(node) {
+            f64::NEG_INFINITY
+        } else {
+            now
+        };
+        // Room is kept for every request (`Streaming::max_contents`)
+        let slot = self.pool.take((tile.z, tile.x, tile.y), shown)?;
+        let bytes = self.kind.side as usize * self.kind.side as usize * 4;
+
+        if self.stream.loaded(node, slot, bytes).is_err() {
+            self.pool.free(slot);
+
+            return None;
+        }
+        if let (Some(cache), Some(heights)) = (self.heights.as_mut(), heights) {
+            cache.install(tile, data::coarse(heights));
+        }
+        self.absorb();
+
+        Some(slot)
     }
 
     /// An elevation tile's altitudes (`TILE`², rows from the north, its no-data filled by the relief's trade:
     /// `isard_core::relief::fill_no_data`) into its pool through `gpu`, their coarse copy kept for the CPU; whether it
     /// went in
-    pub fn install_heights(&mut self, gpu: &dyn Gpu, tile: TileId, heights: &[f32], (frame, now): (u64, f64)) -> bool {
-        let Some(slot) = self.install(tile, Some(data::coarse(heights)), frame, now) else {
+    pub fn install_heights(&mut self, gpu: &dyn Gpu, node: u32, heights: &[f32], now: f64) -> bool {
+        let Some(slot) = self.install(node, Some(heights), now) else {
             return false;
         };
 
-        gpu.write_array(&self.pool, u32::from(slot), bytemuck::cast_slice(heights));
+        gpu.write_array(self.pool.image(), u32::from(slot), bytemuck::cast_slice(heights));
 
         true
     }
 
-    /// A tile not served any more: gone from its pool, what reads it told
-    pub fn missing(&mut self, tile: TileId) {
-        if self.cache.missing(tile) {
-            self.generation = next_generation();
-            self.changes.push_back((self.generation, tile));
-        }
+    /// The nearest ancestor of `tile` with its altitudes loaded, and their coarse copy (`Cache::ancestor_heights`)
+    #[must_use]
+    pub fn ancestor_heights(&self, tile: TileId) -> Option<(TileId, &[f32])> {
+        self.heights.as_ref()?.ancestor_heights(tile)
     }
 
-    /// Forgets every tile: the pool read again from nothing
+    /// The tile of `node` is not served (404): its nearest ancestor that can load stands in for good
+    pub fn missing(&mut self, node: u32) {
+        self.stream.missing(node);
+        self.absorb();
+    }
+
+    /// The tile of `node` failed at `now` (ms): asked again after a pause
+    pub fn failed(&mut self, node: u32, now: f64) {
+        self.stream.failed(node, now);
+    }
+
+    /// The server of `node`'s tile asked for fewer requests at `now` (ms) (`Streaming::throttled`)
+    pub fn throttled(&mut self, node: u32, now: f64) {
+        self.stream.throttled(node, now);
+    }
+
+    /// Draws at once the tiles copied in since the last update (`Streaming::show_loaded`)
+    pub fn show_loaded(&mut self) {
+        self.stream.show_loaded();
+        self.choose_tiles();
+    }
+
+    /// The source changed (another time, another URL): its tiles drawn until each one's new image replaces it, the
+    /// requests in flight cancelled and asked again
+    pub fn invalidate(&mut self) {
+        self.stream.invalidate();
+        self.absorb();
+    }
+
+    /// Forgets every tile: the requests cancelled, the pool read again from nothing
     pub fn forget(&mut self) {
-        self.cache = Cache::new(self.kind.zooms.0, self.kind.zooms.1, self.kind.slots);
-        self.generation = next_generation();
-        self.forgotten = self.generation;
-        self.changes.clear();
+        self.stream.release_all();
+        self.absorb();
+        self.pool.forget();
+        self.tiles.clear();
     }
 
     /// Whether a tile drawn this frame fades in (a frame more asked for)
@@ -247,72 +318,163 @@ impl RasterTiles {
     /// Changes whenever its pool's content changes (a tile entered it, maybe in the slot of an evicted one)
     #[must_use]
     pub fn generation(&self) -> u64 {
-        self.generation
+        self.pool.generation()
     }
 
-    /// The tiles that entered the pool or left it since `generation`; None when not all are known any more (a reader
-    /// then looks at the whole pool again)
-    #[must_use]
-    pub fn changed_since(&self, generation: u64) -> Option<impl Iterator<Item = TileId> + '_> {
-        let first = self.changes.partition_point(|&(g, _)| g <= generation);
+    /// The tiles the last traversal wanted, by priority (the nearest to the eye first)
+    pub fn wanted(&self) -> impl Iterator<Item = TileId> + '_ {
+        self.stream.wanted().iter().map(|&node| self.tile(node))
+    }
 
-        (self.forgotten <= generation).then(|| self.changes.range(first..).map(|&(_, tile)| tile))
+    /// The counts of its tree at `now` (ms), for diagnostics
+    #[must_use]
+    pub fn counts(&self, now: f64) -> Counts {
+        self.stream.counts(now)
+    }
+
+    /// The tiles the ground draws over, and of those how many are drawn with a stand-in (not loaded)
+    #[must_use]
+    pub fn stand_ins(&self) -> usize {
+        self.tiles.iter().filter(|&&tile| self.lookup(tile).0.is_none()).count()
     }
 
     /// The highest altitude of each elevation tile loaded and of their ancestors, times `scale` (`Cache::tops`): what
     /// lifts the tiles' selection over the relief
     #[must_use]
     pub fn tops(&self, scale: f32) -> HashMap<TileId, f32> {
-        self.cache.tops(scale)
+        self.heights.as_ref().map(|cache| cache.tops(scale)).unwrap_or_default()
     }
 
     /// Altitude (metres) at a Mercator point, from the finest elevation tile loaded there; None if none is
     #[must_use]
     pub fn altitude(&self, m: DVec2) -> Option<f64> {
-        self.cache.altitude(m)
+        self.heights.as_ref()?.altitude(m)
+    }
+
+    /// The tile of `node`
+    fn tile(&self, node: u32) -> TileId {
+        tile_of(self.stream.tree().key(node))
+    }
+
+    /// The tiles the ground draws over: each wanted tile, or where it still loads, the tiles drawn inside it (a zoom
+    /// out keeps the finer ones; `Streaming::drawn`). A tile with neither is drawn too, its nearest ancestor loaded
+    /// standing in (`sample`), or nothing: the other layers of a stack may cover it. The tiles do not overlap
+    fn choose_tiles(&mut self) {
+        let tree = self.stream.tree();
+        let waiting: HashSet<u32> = self
+            .stream
+            .wanted()
+            .iter()
+            .copied()
+            .filter(|&node| tree.has(node, HAS_CONTENT) && tree.content(node).is_none())
+            .collect();
+        let mut inside: HashMap<u32, Vec<u32>> = HashMap::new();
+
+        for &drawn in self.stream.drawn() {
+            let mut ancestor = tree.parent(drawn);
+
+            while ancestor != NO_NODE {
+                if waiting.contains(&ancestor) {
+                    inside.entry(ancestor).or_default().push(drawn);
+                    break;
+                }
+                ancestor = tree.parent(ancestor);
+            }
+        }
+
+        self.tiles.clear();
+        for &node in self.stream.wanted() {
+            if !tree.has(node, HAS_CONTENT) {
+                continue;
+            }
+            match inside.get(&node) {
+                Some(descendants) => self.tiles.extend(descendants.iter().map(|&d| tile_of(tree.key(d)))),
+                None => self.tiles.push(tile_of(tree.key(node))),
+            }
+        }
+    }
+
+    /// The slots of `tile`'s own content and of its nearest ancestor loaded, walking its tree from the root
+    fn lookup(&self, tile: TileId) -> (Option<u16>, Option<u16>) {
+        let tree = self.stream.tree();
+        let Some(mut node) = tree.roots().next() else {
+            return (None, None);
+        };
+        let mut stand_in = None;
+
+        for level in 0..tile.z {
+            let children = tree.children(node);
+
+            if children.is_empty() {
+                return (None, tree.content(node).copied().or(stand_in));
+            }
+            stand_in = tree.content(node).copied().or(stand_in);
+
+            let shift = tile.z - level - 1;
+            let (column, row) = ((tile.x >> shift) & 1, (tile.y >> shift) & 1);
+
+            node = children.start + column + 2 * row;
+        }
+
+        (tree.content(node).copied(), stand_in)
     }
 }
 
 impl GroundSource for RasterTiles {
     fn tiles(&self) -> &[TileId] {
-        &self.plan.tiles
+        &self.tiles
     }
 
     fn look(&self) -> Look {
         self.look
     }
 
-    /// What it draws on the area of `tile` (see `Cache::sample`), a frame asked for while it fades in
+    /// What it draws on the area of `tile`: its own slot (or that of the deepest level it has, enlarged), fading in
+    /// over its nearest ancestor loaded, or that ancestor alone (`pages::Sample::of`); a frame asked for while it fades
     fn sample(&mut self, tile: TileId, clock: Clock) -> Sample {
-        let (sample, fading) = self.cache.sample(tile, clock.frame, clock.now, clock.fade_ms);
+        let target = tile.at_most(self.kind.zooms.1);
 
-        self.fading |= fading;
+        if target.z < self.kind.zooms.0 {
+            return Sample::NONE;
+        }
+
+        let sample = Sample::of(
+            &self.pool,
+            (tile.z, tile.x, tile.y),
+            self.lookup(target),
+            (clock.now, clock.fade_ms),
+        );
+
+        self.fading |= sample.fading();
 
         sample
     }
 
-    fn heights(&mut self, tile: TileId, frame: u64) -> [f32; 4] {
-        self.cache.heights(tile, frame)
+    /// Where the altitudes of `tile` are in the pool: offset (2) and scale (1) of the tile in the deepest loaded
+    /// elevation tile covering it, and its slot (-1: none yet, flat)
+    fn heights(&mut self, tile: TileId, _frame: u64) -> [f32; 4] {
+        let target = tile.at_most(self.kind.zooms.1);
+        let (own, stand_in) = self.lookup(target);
+        let Some((slot, page)) = own.or(stand_in).and_then(|slot| Some((slot, self.pool.page(slot)?))) else {
+            return [0.0, 0.0, 1.0, -1.0];
+        };
+        let [u0, v0, u1, _] = pages::crop((tile.z, tile.x, tile.y), page.tile);
+
+        [u0, v0, u1 - u0, f32::from(slot)]
     }
 }
 
 impl TilePool for RasterTiles {
     fn generation(&self) -> u64 {
-        self.generation
+        self.pool.generation()
     }
 
-    fn changed_outside(&self, generation: u64, (min, max): (DVec2, DVec2)) -> Option<bool> {
-        self.changed_since(generation).map(|mut tiles| {
-            tiles.all(|tile| {
-                let (tile_min, tile_max) = tile.bounds();
-
-                tile_min.x > max.x || tile_min.y > max.y || tile_max.x < min.x || tile_max.y < min.y
-            })
-        })
+    fn changed_outside(&self, generation: u64, extent: (DVec2, DVec2)) -> Option<bool> {
+        self.pool.changed_outside(generation, extent)
     }
 
     fn loaded(&self) -> Box<dyn Iterator<Item = (TileId, u16)> + '_> {
-        Box::new(self.cache.loaded())
+        Box::new(self.pool.loaded().map(|((z, x, y), slot)| (TileId::new(z, x, y), slot)))
     }
 
     fn max_z(&self) -> u8 {
@@ -324,14 +486,47 @@ impl TilePool for RasterTiles {
     }
 
     fn pool(&self) -> &Image {
-        &self.pool
+        self.pool.image()
     }
 
     fn height_range(&self, min: DVec2, max: DVec2) -> (f32, f32) {
-        self.cache.height_range(min, max)
+        self.heights
+            .as_ref()
+            .map_or((0.0, 0.0), |cache| cache.height_range(min, max))
     }
 
     fn altitude(&self, m: DVec2) -> Option<f64> {
         Self::altitude(self, m)
+    }
+}
+
+/// The tile of a key of its tree
+fn tile_of(key: u64) -> TileId {
+    let (z, x, y) = key_tile(key);
+
+    TileId::new(z, x, y)
+}
+
+/// A view wanting these tiles: each tile measured 0, its ancestors past any threshold, the rest out of view
+struct Tiles(HashSet<TileId>);
+
+impl StreamView for Tiles {
+    fn measure<C>(&self, tree: &isard_graphic_engine::spatial::SpatialTree<C>, node: u32) -> Option<Measure> {
+        let tile = tile_of(tree.key(node));
+
+        if self.0.contains(&tile) {
+            return Some(Measure {
+                error: 0.0,
+                priority: 0.0,
+            });
+        }
+
+        self.0
+            .iter()
+            .any(|t| t.z > tile.z && t.at_most(tile.z) == tile)
+            .then_some(Measure {
+                error: f64::INFINITY,
+                priority: 0.0,
+            })
     }
 }

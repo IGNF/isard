@@ -76,7 +76,7 @@ fn grid_windows(c: &mut Criterion) {
                     let level = grid.finest_over(footprint, &plan)?;
 
                     isard_core::cartography::window::window(footprint.0, footprint.1, level, |_| {
-                        isard_core::raster::cache::Sample::NONE
+                        isard_graphic_engine::renderer::pages::Sample::NONE
                     })
                 })
                 .map(|w| w.texels().len())

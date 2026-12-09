@@ -120,7 +120,8 @@ impl Drape {
         }
         self.extent = (min, max);
 
-        let table = isard_core::raster::page::table(min, max, source.max_z(), source.loaded());
+        let tiles = source.loaded().map(|(tile, slot)| ((tile.z, tile.x, tile.y), slot));
+        let table = isard_graphic_engine::renderer::pages::table(min, max, source.max_z(), tiles);
         self.first = table.first;
         self.level = table.level;
         // Of the same size (its extent's): written over, not made again
