@@ -87,7 +87,7 @@ pub struct NodePoints {
 
 impl Resident for NodePoints {
     fn bytes(&self) -> usize {
-        self.points.count as usize * lidar::points::STRIDE
+        self.points.count as usize * isard_graphic_engine::renderer::meshes::vertices::points::STRIDE
     }
 
     fn used(&self) -> u64 {
@@ -427,7 +427,7 @@ impl Layer for PointCloudLayer {
         let Some(State::Ready(node_points)) = self.source(slot)?.states.get(node) else {
             return None;
         };
-        let stride = lidar::points::STRIDE as u64;
+        let stride = isard_graphic_engine::renderer::meshes::vertices::points::STRIDE as u64;
         let buffer = shared.memory.objects().buffer(&node_points.points.buffer).clone();
 
         Some((buffer, u64::from(rank) * stride, stride))

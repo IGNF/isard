@@ -27,7 +27,7 @@ isard-map = { path = "../../../../crates/domain/map" }
 # A vector tile's features' styles packed into texels, from the floats the vector tiles module gives
 isard-graphic-engine = { path = "../../../../crates/technique/graphic-engine" }
 # The vector tiles' line pieces (`vector_tiles::mesh::TilePiece`) and the buildings' extrusion (`city::extrusion`)
-isard-layers = { path = "../../../../crates/domain/layers" }
+isard-layers = { path = "../../../../crates/domain/layers", features = ["tiles3d"] }
 isard-data = { path = "../../../../crates/technique/data" }
 # The `Tasks` port the vector tiles are prepared through (the page's workers, the native application's threads)
 isard-system = { path = "../../../../crates/systems/system" }

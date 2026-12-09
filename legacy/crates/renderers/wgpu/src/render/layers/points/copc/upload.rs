@@ -95,7 +95,7 @@ impl PointCloudLayer {
         let Some(&(anchor, up, base)) = source.anchors.get(&node) else {
             return;
         };
-        let count = (vertices.len() / lidar::points::STRIDE) as u32;
+        let count = (vertices.len() / isard_graphic_engine::renderer::meshes::vertices::points::STRIDE) as u32;
 
         if count == 0 {
             crate::host::warn("Point cloud upload: a node without points");

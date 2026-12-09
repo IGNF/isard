@@ -7,7 +7,7 @@
 
 use crate::copc::{Entry, Info, Key, Page};
 #[cfg(any(feature = "laz", test))]
-use crate::points::Attributes;
+use isard_graphic_engine::renderer::meshes::vertices::points::Attributes;
 use serde_json::Value;
 
 /// What a point attribute is to the vertices

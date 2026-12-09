@@ -725,7 +725,10 @@ mod tests {
                 },
             );
         }
-        mesh.add_points(gpu, &vec![0; points * isard_lidar::points::STRIDE]);
+        mesh.add_points(
+            gpu,
+            &vec![0; points * isard_graphic_engine::renderer::meshes::vertices::points::STRIDE],
+        );
 
         Tile::new(mesh)
     }
@@ -741,7 +744,7 @@ mod tests {
         assert_eq!(tile.vertices().buffers[0].stride as usize, QUANTIZED_STRIDE);
         assert_eq!(
             Material::TilePoints.vertices().buffers[0].stride as usize,
-            isard_lidar::points::STRIDE
+            isard_graphic_engine::renderer::meshes::vertices::points::STRIDE
         );
     }
 

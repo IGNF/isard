@@ -13,7 +13,7 @@
 use crate::Args;
 use flate2::{Compression, write::GzEncoder};
 use isard_graphic_engine::formats::gltf::splats;
-use isard_tiles3d::decode::{read_sog, splats_core};
+use isard_graphic_engine::formats::sog;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -606,8 +606,8 @@ fn placement([lon, lat, height]: [f64; 3], heading: f64) -> [f64; 16] {
 pub(crate) fn run(args: &Args) -> Result<String, String> {
     let options = options(args)?;
     let bytes = std::fs::read(&options.input).map_err(|e| format!("{}: {e}", options.input.display()))?;
-    let stored = read_sog(&bytes)?;
-    let core = splats_core(&stored.centers);
+    let stored = sog::decode(&bytes)?;
+    let core = sog::core(&stored.centers);
     let frame = to_frame(stored, &options.up, options.scale);
     let (scene, background): (Vec<usize>, Vec<usize>) = (0..frame.centers.len()).partition(|&i| core[i]);
 
@@ -666,7 +666,7 @@ mod tests {
     use flate2::read::GzDecoder;
     use glam::DMat4;
     use isard_graphic_engine::formats::gltf::Inflated;
-    use isard_tiles3d::decode::{decode, spz_requests};
+    use isard_layers::city::tiles3d::content::{decode, spz_requests};
     use std::io::Read;
 
     /// The SPZ streams of a tile, inflated as the page does

@@ -52,7 +52,7 @@ turns them into one that is. The output is Deflate-compressed, its no-data value
 cargo run -q -p isard-tools -- inspect legacy/crates/lidar/data/paris_header.bin \
   --page legacy/crates/lidar/data/paris_page.bin --chunk legacy/crates/lidar/data/paris_4-4-10-1.laz
 cargo run -q -p isard-tools -- inspect examples/wind/gfs-wind-10m.grib2
-cargo run -q -p isard-tools -- inspect legacy/crates/tiles3d/data/lille_L11_00.b3dm
+cargo run -q -p isard-tools -- inspect crates/domain/layers/data/tiles3d/lille_L11_00.b3dm
 cargo run -q -p isard-tools -- tiles --center 2.35,48.85 --zoom 15 --pitch 60
 cargo run -q -p isard-tools -- tiles --zoom 6 --pitch 30 --globe
 cargo run -q -p isard-tools -- draws --blocks 3

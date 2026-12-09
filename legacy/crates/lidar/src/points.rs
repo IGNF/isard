@@ -1,42 +1,9 @@
-//! The vertices of the points on the GPU, `STRIDE` bytes each, interleaved: x, y, z (f32, ECEF metres from the
-//! node's anchor), red, green, blue and the class (u8), the intensity (u16), the return number and the number of
-//! returns (u8). The 3D Tiles point clouds use the same vertices (class, intensity and returns 0).
+//! A point file's records (their `Layout`) made into the vertices of the points on the GPU, in the graphic engine's
+//! layout (`isard_graphic_engine::renderer::meshes::vertices::points`), ECEF metres from the node's anchor.
 
 use crate::frame::Grid;
 use crate::las::{i32_at, u16_at};
-
-/// Bytes per vertex
-pub const STRIDE: usize = 20;
-/// Offset in a vertex of the red, green, blue and class bytes
-pub const COLOR: usize = 12;
-/// Offset in a vertex of the intensity (u16)
-pub const INTENSITY: usize = 16;
-/// Offset in a vertex of the return number and the number of returns (u8 each)
-pub const RETURNS: usize = 18;
-
-/// What a vertex holds besides its position
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Attributes {
-    /// Red, green, blue (8 bits each; white for formats without colors)
-    pub rgb: [u8; 3],
-    /// ASPRS classification (2 ground, 6 building…)
-    pub class: u8,
-    /// Return intensity, as stored
-    pub intensity: u16,
-    /// Return number, number of returns
-    pub returns: [u8; 2],
-}
-
-/// Appends a vertex
-pub fn push(out: &mut Vec<u8>, position: [f32; 3], a: &Attributes) {
-    for v in position {
-        out.extend(v.to_le_bytes());
-    }
-    out.extend(a.rgb);
-    out.push(a.class);
-    out.extend(a.intensity.to_le_bytes());
-    out.extend(a.returns);
-}
+use isard_graphic_engine::renderer::meshes::vertices::points::{Attributes, STRIDE, push};
 
 /// How the records of a file are laid out (its header)
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -191,6 +158,7 @@ pub fn vertices(records: &[u8], layout: &Layout, grid: &Grid) -> Result<Vec<u8>,
 mod tests {
     use super::*;
     use glam::DVec3;
+    use isard_graphic_engine::renderer::meshes::vertices::points::{COLOR, INTENSITY, RETURNS};
 
     /// A grid where the CRS is ECEF itself around the origin: base = (x, y, 0), up = z
     fn identity() -> Grid {

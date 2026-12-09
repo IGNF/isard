@@ -2,11 +2,11 @@
 //! engines. The tile decoded into typed arrays ready for the GPU, transferred to the main thread without a copy; its
 //! Draco primitives listed for the Draco module first, its SPZ streams for the page's gzip.
 
-use crate::decode;
 use glam::DMat4;
 use isard_graphic_engine::formats::gltf::{Inflated, Primitive};
 use isard_graphic_engine::formats::{draco, texture};
 use isard_graphic_engine::renderer::meshes::vertices::{self, Quantization};
+use isard_layers::city::tiles3d::content;
 use js_sys::{Array, Float32Array, Float64Array, Object, Reflect, Uint8Array, Uint16Array, Uint32Array};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
@@ -142,7 +142,7 @@ export interface TileLoaderLike {
 pub fn draco_requests(bytes: &[u8]) -> Result<Array, JsValue> {
     let out = Array::new();
 
-    for request in decode::draco_requests(bytes)? {
+    for request in content::draco_requests(bytes)? {
         let object = Object::new();
 
         Reflect::set(&object, &"mesh".into(), &(request.mesh as u32).into())?;
@@ -171,7 +171,7 @@ pub fn draco_requests(bytes: &[u8]) -> Result<Array, JsValue> {
 pub fn spz_requests(bytes: &[u8]) -> Result<Array, JsValue> {
     let out = Array::new();
 
-    for request in decode::spz_requests(bytes)? {
+    for request in content::spz_requests(bytes)? {
         let object = Object::new();
 
         Reflect::set(&object, &"view".into(), &(request.view as u32).into())?;
@@ -296,7 +296,7 @@ pub fn decode_tile(
     quantized: bool,
 ) -> Result<Object, JsValue> {
     let transform = DMat4::from_cols_slice(transform.get(..16).ok_or("transform: 16 numbers expected")?);
-    let mesh = decode::decode(bytes, &transform, y_up, &draco_geometries(draco)?, &inflated(spz)?)?;
+    let mesh = content::decode(bytes, &transform, y_up, &draco_geometries(draco)?, &inflated(spz)?)?;
     let out = Object::new();
 
     set(&out, "anchor", &Float64Array::from(&mesh.anchor.to_array()[..]))?;
@@ -326,7 +326,9 @@ pub fn decode_tile(
     let points = Array::new();
 
     for tile_points in &mesh.points {
-        points.push(&Uint8Array::from(&crate::vertices::points(tile_points)[..]));
+        points.push(&Uint8Array::from(
+            &isard_graphic_engine::renderer::meshes::vertices::points::of_points(tile_points)[..],
+        ));
     }
 
     set(&out, "points", &points)?;
@@ -334,7 +336,9 @@ pub fn decode_tile(
     let splats = Array::new();
 
     for tile_splats in &mesh.splats {
-        splats.push(&Uint8Array::from(&crate::vertices::splats(tile_splats)[..]));
+        splats.push(&Uint8Array::from(
+            &isard_graphic_engine::renderer::splats::vertices(tile_splats)[..],
+        ));
     }
 
     set(&out, "splats", &splats)?;
@@ -357,7 +361,7 @@ fn set(target: &Object, key: &str, value: &JsValue) -> Result<bool, JsValue> {
 /// A primitive of a decoded tile as JavaScript (`EncodedPrimitive`); `images`: the tile's, one array each; its
 /// vertices quantized in `quantization`'s box when given
 fn primitive_object(
-    mesh: &decode::Mesh,
+    mesh: &content::Mesh,
     primitive: &Primitive,
     images: &[Uint8Array],
     quantization: Option<&Quantization>,

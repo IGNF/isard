@@ -4,9 +4,9 @@
 
 use super::draw::Pipelines;
 use super::gpu::GpuMesh;
+use isard_layers::city::tiles3d::content::Mesh;
 use isard_rhi::wgpu::memory::Memory;
 use std::rc::Rc;
-use tiles3d::decode::Mesh;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::JsValue;
 

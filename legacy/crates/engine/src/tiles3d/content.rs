@@ -9,10 +9,10 @@ use crate::loading::Resident;
 #[cfg(not(target_arch = "wasm32"))]
 use isard_graphic_engine::renderer::images;
 use isard_graphic_engine::renderer::meshes::UploadedMesh;
+use isard_layers::city::tiles3d::content::Mesh;
 use isard_rhi::memory::Gpu;
 use isard_scene::city::splats::SplatPiece;
 use isard_scene::city::tiles3d::Tile;
-use tiles3d::decode::Mesh;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::JsValue;
 
@@ -27,7 +27,7 @@ pub struct TileContent {
     pub properties: Option<JsValue>,
     /// The properties of its features natively (its vertices' features index their rows)
     #[cfg(not(target_arch = "wasm32"))]
-    pub properties: Option<std::rc::Rc<tiles3d::decode::Properties>>,
+    pub properties: Option<std::rc::Rc<isard_layers::city::tiles3d::metadata::Properties>>,
     /// The version of the layer's colors last asked of the page for its features (`Tiles3dLayer::feature_colors`),
     /// whether or not it answered: 0 for none
     pub colors_asked: u32,
@@ -166,7 +166,7 @@ pub fn upload_mesh(gpu: &dyn Gpu, (mesh, images): (&Mesh, Images), (frame, compr
 
     content.properties = mesh.properties.clone().map(std::rc::Rc::new);
     for splats in &mesh.splats {
-        content.add_scene_splats(gpu, &tiles3d::vertices::splats(splats));
+        content.add_scene_splats(gpu, &isard_graphic_engine::renderer::splats::vertices(splats));
     }
 
     content
@@ -180,7 +180,10 @@ pub fn tile_mesh(gpu: &dyn Gpu, mesh: &Mesh, images: Vec<Option<(isard_rhi::memo
     let mut made = UploadedMesh::of_quantized(gpu, (mesh.anchor, &mesh.primitives), images, features);
 
     for points in &mesh.points {
-        made.add_points(gpu, &tiles3d::vertices::points(points));
+        made.add_points(
+            gpu,
+            &isard_graphic_engine::renderer::meshes::vertices::points::of_points(points),
+        );
     }
 
     made

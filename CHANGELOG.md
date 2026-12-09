@@ -44,6 +44,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   Natively the application no longer brings an image decoder: `set_decoder` and the `Decoder` trait are replaced by
   `set_images(Images::new(threads, wake))`; without it no image is decoded (the raster tiles missing, as without a
   decoder before).
+- The 3D Tiles contents read in `isard-layers` (`city::tiles3d::content` and `metadata`, features `tiles3d`,
+  `instanced`, `draco`, `sog`), SOG files in `isard-graphic-engine` (`formats::sog`) and the points' and splats'
+  vertices in its `renderer`, in place of `legacy/crates/tiles3d`, which keeps the tileset, its traversal and the
+  module. `PropertyValue`, the value of a feature's property, moves to `isard-data::features`. `enu_at`: east on the
+  polar axis now follows Cesium (+Y). The engine wasm stays at 961.1 KB gzipped, about the same as main.
 
 ### Added
 

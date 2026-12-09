@@ -3,7 +3,8 @@
 //! for it), the storeys, elements and properties of the files in `data/ifc/` and the storey meshes of a few parts
 //! (`tests/fixtures/ifc-model.json`; every example file with `ISARD_IFC_FILES=<their folder>`).
 
-use isard_layers::city::ifc::{self, Document, Part, PlacedBy, Placing, PropertyValue, group_by_color};
+use isard_data::features::PropertyValue;
+use isard_layers::city::ifc::{self, Document, Part, PlacedBy, Placing, group_by_color};
 use serde_json::Value;
 
 fn fixture(name: &str) -> Value {
@@ -83,7 +84,7 @@ fn json(value: &PropertyValue) -> Value {
         PropertyValue::Text(text) => Value::from(text.as_str()),
         PropertyValue::Number(number) => Value::from(*number),
         PropertyValue::Bool(b) => Value::from(*b),
-        PropertyValue::None => Value::Null,
+        PropertyValue::Null => Value::Null,
     }
 }
 

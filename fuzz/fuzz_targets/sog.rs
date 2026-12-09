@@ -5,5 +5,5 @@
 use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {
-    let _ = tiles3d::decode::read_sog(data);
+    let _ = isard_graphic_engine::formats::sog::decode(data);
 });

@@ -1,0 +1,415 @@
+{
+  "cases": {
+    "composite.cmpt": {
+      "anchor": "f6b9a8c981b9ecb2",
+      "images": [],
+      "points": [],
+      "primitives": [
+        {
+          "color": "ba01ef54a0fea6c5",
+          "features": "374e5567bbcf0be5",
+          "image": null,
+          "indices": [360, "561d430a2b2e5d25"],
+          "positions": "38ca8517bb60f37b",
+          "uvs": "20ea4579c427f925",
+          "vertices": 240
+        },
+        {
+          "color": "ba01ef54a0fea6c5",
+          "features": "8fda0f806cf8de25",
+          "image": null,
+          "indices": [900, "94563616cdc62a55"],
+          "positions": "0421a229e2d5346c",
+          "uvs": "d0549f149dd63a25",
+          "vertices": 600
+        }
+      ],
+      "properties": null,
+      "splats": 0
+    },
+    "compositeOfComposite.cmpt": {
+      "anchor": "f6b9a8c981b9ecb2",
+      "images": [],
+      "points": [],
+      "primitives": [
+        {
+          "color": "ba01ef54a0fea6c5",
+          "features": "374e5567bbcf0be5",
+          "image": null,
+          "indices": [360, "561d430a2b2e5d25"],
+          "positions": "38ca8517bb60f37b",
+          "uvs": "20ea4579c427f925",
+          "vertices": 240
+        },
+        {
+          "color": "ba01ef54a0fea6c5",
+          "features": "8fda0f806cf8de25",
+          "image": null,
+          "indices": [900, "94563616cdc62a55"],
+          "positions": "0421a229e2d5346c",
+          "uvs": "d0549f149dd63a25",
+          "vertices": 600
+        }
+      ],
+      "properties": null,
+      "splats": 0
+    },
+    "compositeOfInstanced.cmpt": {
+      "error": "i3dm with its glTF by URL: not read (an embedded glTF only)"
+    },
+    "instancedOrientation.i3dm": {
+      "anchor": "99b7a30ae7c9e94c",
+      "images": [],
+      "points": [],
+      "primitives": [
+        {
+          "color": "ba01ef54a0fea6c5",
+          "features": "8fda0f806cf8de25",
+          "image": null,
+          "indices": [900, "94563616cdc62a55"],
+          "positions": "91b5841d645ef797",
+          "uvs": "d0549f149dd63a25",
+          "vertices": 600
+        }
+      ],
+      "properties": {
+        "features": 25,
+        "names": ["Height"],
+        "values": "dfa1918cb59553eb"
+      },
+      "splats": 0
+    },
+    "instancedQuantized.i3dm": {
+      "anchor": "a4508f3012235338",
+      "images": [],
+      "points": [],
+      "primitives": [
+        {
+          "color": "ba01ef54a0fea6c5",
+          "features": "8fda0f806cf8de25",
+          "image": null,
+          "indices": [900, "94563616cdc62a55"],
+          "positions": "c5b30bc8fda6a2c5",
+          "uvs": "d0549f149dd63a25",
+          "vertices": 600
+        }
+      ],
+      "properties": {
+        "features": 25,
+        "names": ["Height"],
+        "values": "dfa1918cb59553eb"
+      },
+      "splats": 0
+    },
+    "instancedScaleNonUniform.i3dm": {
+      "anchor": "1cce359f82c1ea9d",
+      "images": [],
+      "points": [],
+      "primitives": [
+        {
+          "color": "ba01ef54a0fea6c5",
+          "features": "8fda0f806cf8de25",
+          "image": null,
+          "indices": [900, "94563616cdc62a55"],
+          "positions": "93ff339a5a7259a2",
+          "uvs": "d0549f149dd63a25",
+          "vertices": 600
+        }
+      ],
+      "properties": {
+        "features": 25,
+        "names": ["Height"],
+        "values": "dfa1918cb59553eb"
+      },
+      "splats": 0
+    },
+    "instancedWithBatchTable.i3dm": {
+      "anchor": "14ddcebe2fb714c7",
+      "images": [],
+      "points": [],
+      "primitives": [
+        {
+          "color": "ba01ef54a0fea6c5",
+          "features": "8fda0f806cf8de25",
+          "image": null,
+          "indices": [900, "94563616cdc62a55"],
+          "positions": "a3519e32d815131a",
+          "uvs": "d0549f149dd63a25",
+          "vertices": 600
+        }
+      ],
+      "properties": {
+        "features": 25,
+        "names": ["Height"],
+        "values": "dfa1918cb59553eb"
+      },
+      "splats": 0
+    },
+    "lille_L11_00.b3dm": {
+      "anchor": "d9fbd20e24caf28b",
+      "images": [["image/jpeg", 22050, "4fa7bbeb36e5f5c4"]],
+      "points": [],
+      "primitives": [
+        {
+          "color": "ba01ef54a0fea6c5",
+          "features": null,
+          "image": 0,
+          "indices": [171, "110ff33e2e95b999"],
+          "positions": "00738e899df6382b",
+          "uvs": "120e88dd48d54869",
+          "vertices": 59
+        }
+      ],
+      "properties": null,
+      "splats": 0
+    },
+    "lille_draco.glb": {
+      "anchor": "745607fc349b9423",
+      "images": [["image/jpeg", 22050, "4fa7bbeb36e5f5c4"]],
+      "points": [],
+      "primitives": [
+        {
+          "color": "ba01ef54a0fea6c5",
+          "features": null,
+          "image": 0,
+          "indices": [171, "80eaf2376cc576bc"],
+          "positions": "fd4eaa4d0f210e29",
+          "uvs": "a3747a7af2f6fba2",
+          "vertices": 59
+        }
+      ],
+      "properties": null,
+      "splats": 0
+    },
+    "pointCloudConstantColor.pnts": {
+      "anchor": "2275589430bb470f",
+      "images": [],
+      "points": [
+        {
+          "colors": "810c9c698c5db3c5",
+          "count": 1000,
+          "normals": "cbf29ce484222325",
+          "positions": "77d7f25e44fbdd0d"
+        }
+      ],
+      "primitives": [],
+      "properties": null,
+      "splats": 0
+    },
+    "pointCloudDraco.pnts": {
+      "anchor": "47686b3170218cbe",
+      "images": [],
+      "points": [
+        {
+          "colors": "d6d56bc048ba0de3",
+          "count": 1000,
+          "normals": "e68a001e893237a9",
+          "positions": "0d18e82c8b7ec70e"
+        }
+      ],
+      "primitives": [],
+      "properties": null,
+      "splats": 0
+    },
+    "pointCloudNoColor.pnts": {
+      "anchor": "2275589430bb470f",
+      "images": [],
+      "points": [
+        {
+          "colors": "a1ae2ffe9d30bc05",
+          "count": 1000,
+          "normals": "cbf29ce484222325",
+          "positions": "77d7f25e44fbdd0d"
+        }
+      ],
+      "primitives": [],
+      "properties": null,
+      "splats": 0
+    },
+    "pointCloudNormals.pnts": {
+      "anchor": "ff721da78aa35bf5",
+      "images": [],
+      "points": [
+        {
+          "colors": "d6d56bc048ba0de3",
+          "count": 1000,
+          "normals": "ebd7aba727d55939",
+          "positions": "89b81da37cac1c6b"
+        }
+      ],
+      "primitives": [],
+      "properties": null,
+      "splats": 0
+    },
+    "pointCloudNormalsOctEncoded.pnts": {
+      "anchor": "ff721da78aa35bf5",
+      "images": [],
+      "points": [
+        {
+          "colors": "d6d56bc048ba0de3",
+          "count": 1000,
+          "normals": "226bb111a792320c",
+          "positions": "89b81da37cac1c6b"
+        }
+      ],
+      "primitives": [],
+      "properties": null,
+      "splats": 0
+    },
+    "pointCloudQuantizedOctEncoded.pnts": {
+      "anchor": "b4f83154b7ca351c",
+      "images": [],
+      "points": [
+        {
+          "colors": "d6d56bc048ba0de3",
+          "count": 1000,
+          "normals": "226bb111a792320c",
+          "positions": "b5a329d0e9a92a3f"
+        }
+      ],
+      "primitives": [],
+      "properties": null,
+      "splats": 0
+    },
+    "pointCloudRGB.pnts": {
+      "anchor": "2275589430bb470f",
+      "images": [],
+      "points": [
+        {
+          "colors": "55407c63a92df2c1",
+          "count": 1000,
+          "normals": "cbf29ce484222325",
+          "positions": "77d7f25e44fbdd0d"
+        }
+      ],
+      "primitives": [],
+      "properties": null,
+      "splats": 0
+    },
+    "pointCloudRGB565.pnts": {
+      "anchor": "2275589430bb470f",
+      "images": [],
+      "points": [
+        {
+          "colors": "51a95881968eca6d",
+          "count": 1000,
+          "normals": "cbf29ce484222325",
+          "positions": "77d7f25e44fbdd0d"
+        }
+      ],
+      "primitives": [],
+      "properties": null,
+      "splats": 0
+    },
+    "pointCloudRGBA.pnts": {
+      "anchor": "2275589430bb470f",
+      "images": [],
+      "points": [
+        {
+          "colors": "ae2bffea85d918c0",
+          "count": 1000,
+          "normals": "cbf29ce484222325",
+          "positions": "77d7f25e44fbdd0d"
+        }
+      ],
+      "primitives": [],
+      "properties": null,
+      "splats": 0
+    }
+  },
+  "float_roundtrip": {
+    "why": "The tests of isard-layers read JSON numbers correctly rounded (serde_json's float_roundtrip, which its contract tests need); the former reader's recording did not. The QUANTIZED_VOLUME_OFFSET of instancedQuantized.i3dm (also in both composites) then differs by one unit in the last place, and with it the anchor and the positions; everything else is the same bytes. Without float_roundtrip the new reader gives the recorded bytes.",
+    "cases": {
+      "composite.cmpt": {
+        "anchor": "3b4483a898538f71",
+        "images": [],
+        "points": [],
+        "primitives": [
+          {
+            "color": "ba01ef54a0fea6c5",
+            "features": "374e5567bbcf0be5",
+            "image": null,
+            "indices": [360, "561d430a2b2e5d25"],
+            "positions": "38ca8517bb60f37b",
+            "uvs": "20ea4579c427f925",
+            "vertices": 240
+          },
+          {
+            "color": "ba01ef54a0fea6c5",
+            "features": "8fda0f806cf8de25",
+            "image": null,
+            "indices": [900, "94563616cdc62a55"],
+            "positions": "0421a229e2d5346c",
+            "uvs": "d0549f149dd63a25",
+            "vertices": 600
+          }
+        ],
+        "properties": null,
+        "splats": 0
+      },
+      "compositeOfComposite.cmpt": {
+        "anchor": "3b4483a898538f71",
+        "images": [],
+        "points": [],
+        "primitives": [
+          {
+            "color": "ba01ef54a0fea6c5",
+            "features": "374e5567bbcf0be5",
+            "image": null,
+            "indices": [360, "561d430a2b2e5d25"],
+            "positions": "38ca8517bb60f37b",
+            "uvs": "20ea4579c427f925",
+            "vertices": 240
+          },
+          {
+            "color": "ba01ef54a0fea6c5",
+            "features": "8fda0f806cf8de25",
+            "image": null,
+            "indices": [900, "94563616cdc62a55"],
+            "positions": "0421a229e2d5346c",
+            "uvs": "d0549f149dd63a25",
+            "vertices": 600
+          }
+        ],
+        "properties": null,
+        "splats": 0
+      },
+      "instancedQuantized.i3dm": {
+        "anchor": "201dd2f261e580cd",
+        "images": [],
+        "points": [],
+        "primitives": [
+          {
+            "color": "ba01ef54a0fea6c5",
+            "features": "8fda0f806cf8de25",
+            "image": null,
+            "indices": [900, "94563616cdc62a55"],
+            "positions": "c5b30bc8fda6a2c5",
+            "uvs": "d0549f149dd63a25",
+            "vertices": 600
+          }
+        ],
+        "properties": {
+          "features": 25,
+          "names": ["Height"],
+          "values": "dfa1918cb59553eb"
+        },
+        "splats": 0
+      }
+    }
+  },
+  "sog": {
+    "why": "A SOG file of 64 x 64 splats written by crates/domain/layers/tests/tiles3d/sog_file.rs (no real one in the repository), its splats as the former reader decoded it; positions and covariances, computed through exp and ln whose last bit differs between platforms, as their sum and sum of squares compared within 1e-6",
+    "splats": {
+      "anchor": "fe964f01287064ee",
+      "pieces": [
+        {
+          "colors": "8ec8aede49d07193",
+          "count": 4096,
+          "covariances": [166.0157050836471, 9.779633865503325],
+          "positions": [-164.1432398557663, 455018.0511566831]
+        }
+      ]
+    }
+  }
+}

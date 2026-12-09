@@ -1,9 +1,10 @@
 //! The properties of a tile's features, one row per feature: a property table of `EXT_structural_metadata` (3D Tiles
 //! 1.1: scalars, booleans, strings and enums, read from their buffer views), or the JSON of a b3dm batch table (3D
 //! Tiles 1.0, its properties given as arrays). Vectors, matrices, arrays and the batch table's binary body are left
-//! out (null): what a feature's attributes are shown with. Plain values, not JSON: the engine hands them to
-//! JavaScript as objects.
+//! out (null): what a feature's attributes are shown with. Plain values (`isard_data::features::PropertyValue`), not
+//! JSON: the engine hands them to JavaScript as objects.
 
+use isard_data::features::PropertyValue;
 use isard_graphic_engine::formats::bytes::index;
 use isard_graphic_engine::formats::gltf::Gltf;
 use serde_json::Value;
@@ -15,26 +16,13 @@ const MAX_FEATURES: usize = 1 << 20;
 /// empty arrays of a large `BATCH_LENGTH` made gigabytes of nulls)
 const MAX_BATCH_VALUES: usize = 1 << 23;
 
-/// A property's value for a feature
-#[derive(Clone, Debug, PartialEq)]
-pub enum Property {
-    /// No value: its no-data value, a type left out (vector, matrix, array), or past the end of its buffer
-    Null,
-    /// A `BOOLEAN` property, or a JSON boolean of a batch table
-    Bool(bool),
-    /// Any scalar component type (integers widened to f64, f32 rounded to 7 significant digits)
-    Number(f64),
-    /// A `STRING` property, an `ENUM` property's name, or a JSON string of a batch table
-    Text(String),
-}
-
 /// The properties of a tile's features: their names, and each feature's values in that order
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Properties {
     /// Property names, in the order of each feature's values
     pub names: Vec<String>,
     /// One row per feature (indexed by its feature ID), one value per name
-    pub features: Vec<Vec<Property>>,
+    pub features: Vec<Vec<PropertyValue>>,
 }
 
 /// The properties of property table `table` of the glTF's `EXT_structural_metadata`, None if there is none
@@ -82,8 +70,8 @@ fn column(
     definition: &Value,
     property: &Value,
     count: usize,
-) -> Result<Vec<Property>, String> {
-    let nulls = || vec![Property::Null; count];
+) -> Result<Vec<PropertyValue>, String> {
+    let nulls = || vec![PropertyValue::Null; count];
 
     if definition["array"].as_bool() == Some(true) {
         return Ok(nulls());
@@ -103,14 +91,14 @@ fn column(
                 .map(|v| v.filter(|&v| !same(v, no_data)))
                 // Shown at the precision stored, once told from the no-data value
                 .map(|v| v.map(|v| if component == "FLOAT32" { round_f32(v as f32) } else { v }))
-                .map(|v| v.map_or(Property::Null, Property::Number))
+                .map(|v| v.map_or(PropertyValue::Null, PropertyValue::Number))
                 .collect()
         }
         Some("BOOLEAN") => (0..count)
             .map(|i| {
                 bytes
                     .get(i / 8)
-                    .map_or(Property::Null, |b| Property::Bool(b >> (i % 8) & 1 == 1))
+                    .map_or(PropertyValue::Null, |b| PropertyValue::Bool(b >> (i % 8) & 1 == 1))
             })
             .collect(),
         Some("STRING") => {
@@ -124,16 +112,16 @@ fn column(
 
             (0..count)
                 .map(|i| match (at(i), at(i + 1)) {
-                    (Some(a), Some(b)) if a <= b => bytes.get(a..b).map_or(Property::Null, |s| {
+                    (Some(a), Some(b)) if a <= b => bytes.get(a..b).map_or(PropertyValue::Null, |s| {
                         let text = String::from_utf8_lossy(s);
 
                         if no_data.as_str() == Some(&*text) {
-                            Property::Null
+                            PropertyValue::Null
                         } else {
-                            Property::Text(text.into_owned())
+                            PropertyValue::Text(text.into_owned())
                         }
                     }),
-                    _ => Property::Null,
+                    _ => PropertyValue::Null,
                 })
                 .collect()
         }
@@ -153,7 +141,7 @@ fn column(
                         .iter()
                         .find(|e| v.is_some() && e["value"].as_f64() == v)
                         .and_then(|e| e["name"].as_str())
-                        .map_or(Property::Null, |n| Property::Text(n.into()))
+                        .map_or(PropertyValue::Null, |n| PropertyValue::Text(n.into()))
                 })
                 .collect()
         }
@@ -246,10 +234,10 @@ pub(super) fn batch_table(table: &Value, count: usize) -> Option<Properties> {
 
         for (k, feature) in out.features.iter_mut().enumerate() {
             feature.push(match values.get(k) {
-                Some(Value::Bool(b)) => Property::Bool(*b),
-                Some(Value::Number(n)) => n.as_f64().map_or(Property::Null, Property::Number),
-                Some(Value::String(s)) => Property::Text(s.clone()),
-                _ => Property::Null,
+                Some(Value::Bool(b)) => PropertyValue::Bool(*b),
+                Some(Value::Number(n)) => n.as_f64().map_or(PropertyValue::Null, PropertyValue::Number),
+                Some(Value::String(s)) => PropertyValue::Text(s.clone()),
+                _ => PropertyValue::Null,
             });
         }
     }
@@ -259,10 +247,10 @@ pub(super) fn batch_table(table: &Value, count: usize) -> Option<Properties> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::decode;
-    use super::super::tests::{f32s, glb};
-    use super::Property::{Bool, Null, Number, Text};
+    use super::super::content::decode;
+    use super::super::content::tests::{f32s, glb};
     use glam::DMat4;
+    use isard_data::features::PropertyValue::{Bool, Null, Number, Text};
     use serde_json::json;
 
     #[test]

@@ -371,7 +371,7 @@ const TESTED_SYMBOLS: [Step; 1] = [over(
     Stencil::None,
     Blend::Alpha,
 )];
-/// A model's vertex (`tiles3d::vertices`: x, y, z, u, v)
+/// A model's vertex (`meshes::vertices`: x, y, z, u, v)
 const MODEL_VERTEX: [Attribute; 2] = [
     Attribute {
         location: 0,
@@ -580,7 +580,7 @@ const TILE_FEATURED: [VertexBuffer; 2] = [
     },
 ];
 
-/// A point of a point cloud or of a 3D tile (`lidar::points::STRIDE`): its position, its color and class, its intensity
+/// A point of a point cloud or of a 3D tile (`meshes::vertices::points::STRIDE`): its position, its color and class, its intensity
 /// and returns (a 3D tile's: its normal, and whether it has one), an instance each
 const POINTS: [VertexBuffer; 1] = [VertexBuffer {
     stride: 20,

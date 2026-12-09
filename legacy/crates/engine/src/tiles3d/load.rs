@@ -10,7 +10,7 @@ use super::{
 #[cfg(not(target_arch = "wasm32"))]
 use crate::host::Aborts as _;
 use crate::loading::{COOLDOWN_MS, Loading, State, root_retry_delay};
-use tiles3d::decode;
+use isard_layers::city::tiles3d::content;
 use tiles3d::tileset::{self, Content};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_futures::JsFuture;
@@ -394,7 +394,7 @@ impl<B: TileBackend> Tiles3dLayer<B> {
                 Ok(bytes) if is_tileset || tileset::sniff(&bytes) == tileset::Kind::Json => {
                     Arrival::Tileset(bytes, url)
                 }
-                Ok(bytes) => match decode::decode(&bytes, &transform, y_up, &[], &[]) {
+                Ok(bytes) => match content::decode(&bytes, &transform, y_up, &[], &[]) {
                     Ok(mesh) => {
                         let images = decode_images(&mesh).await;
 
@@ -453,7 +453,7 @@ impl<B: TileBackend> Tiles3dLayer<B> {
                 Ok(bytes) if is_tileset || tileset::sniff(&bytes) == tileset::Kind::Json => {
                     Arrival::Tileset(bytes, url)
                 }
-                Ok(bytes) => match decode::decode_here(&bytes, &transform, y_up) {
+                Ok(bytes) => match content::decode_here(&bytes, &transform, y_up) {
                     Ok(mesh) => {
                         let mut images = Vec::with_capacity(mesh.images.len());
 

@@ -1,25 +1,12 @@
-//! Benchmarks of the hot paths of `isard-tiles3d`: decoding a b3dm tile, the selection of a large tileset tree (the
-//! glTF and meshopt decoding: `isard-graphic-engine`'s `benches/formats.rs`). `cargo bench -p isard-tiles3d`
+//! Benchmarks of the hot paths of `isard-tiles3d`: the selection of a large tileset tree (decoding a tile:
+//! `isard-layers`' `benches/tiles3d.rs`). `cargo bench -p isard-tiles3d`
 
 use criterion::{Criterion, criterion_group, criterion_main};
-use glam::DMat4;
 use isard_core::loading::Readiness;
 use isard_map::camera::Camera;
-use isard_tiles3d::decode;
 use isard_tiles3d::tileset::{self, Tree};
 use std::fmt::Write;
 use std::hint::black_box;
-
-const B3DM: &[u8] = include_bytes!("../data/lille_L11_00.b3dm");
-
-fn decoding(c: &mut Criterion) {
-    let mut group = c.benchmark_group("decode");
-
-    group.bench_function("b3dm", |b| {
-        b.iter(|| decode::decode(black_box(B3DM), &DMat4::IDENTITY, true, &[], &[]));
-    });
-    group.finish();
-}
 
 /// A quadtree tile over a region (radians) and its children down to `depth`
 fn region_tile(region: [f64; 4], error: f64, depth: u32, out: &mut String) {
@@ -82,5 +69,5 @@ fn tree_selection(c: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, decoding, tree_selection);
+criterion_group!(benches, tree_selection);
 criterion_main!(benches);

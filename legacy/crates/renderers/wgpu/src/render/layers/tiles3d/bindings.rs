@@ -280,7 +280,10 @@ impl Engine {
         &self,
         id: u32,
         index: u32,
-    ) -> Option<(Option<std::rc::Rc<tiles3d::decode::Properties>>, u32)> {
+    ) -> Option<(
+        Option<std::rc::Rc<isard_layers::city::tiles3d::metadata::Properties>>,
+        u32,
+    )> {
         let (mesh, feature) = self.layer::<Tiles3dLayer>(id)?.picked_feature(index)?;
 
         Some((mesh.properties.clone(), feature))
@@ -292,8 +295,8 @@ impl Engine {
     pub fn tiles3d_find(
         &self,
         id: u32,
-        matches: &dyn Fn(&tiles3d::decode::Properties, usize) -> bool,
-    ) -> Option<(std::rc::Rc<tiles3d::decode::Properties>, u32)> {
+        matches: &dyn Fn(&isard_layers::city::tiles3d::metadata::Properties, usize) -> bool,
+    ) -> Option<(std::rc::Rc<isard_layers::city::tiles3d::metadata::Properties>, u32)> {
         self.layer::<Tiles3dLayer>(id)?.find(matches)
     }
 

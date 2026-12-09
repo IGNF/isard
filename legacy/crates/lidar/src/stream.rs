@@ -4,10 +4,10 @@
 
 use crate::copc::Hierarchy;
 use crate::frame::Grid;
-use crate::points::{INTENSITY, STRIDE};
 use glam::DVec3;
 use isard_geodesy::body as geodesy;
 use isard_geodesy::geoid;
+use isard_graphic_engine::renderer::meshes::vertices::points::{INTENSITY, STRIDE};
 
 /// What a point cloud is colored by
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -891,6 +891,7 @@ name = "isard-bindings-ifc"
 version = "2.38.1"
 dependencies = [
  "glam",
+ "isard-data",
  "isard-layers",
  "serde_json",
  "wasm-bindgen",
@@ -1001,6 +1002,7 @@ dependencies = [
  "draco-core",
  "earcut",
  "glam",
+ "image-webp",
  "isard-data",
  "isard-rhi",
  "naga",
@@ -1019,6 +1021,7 @@ dependencies = [
  "earcut",
  "flate2",
  "glam",
+ "image-webp",
  "isard-data",
  "isard-geodesy",
  "isard-graphic-engine",
@@ -1181,13 +1184,12 @@ name = "isard-tiles3d"
 version = "2.38.1"
 dependencies = [
  "criterion",
- "flate2",
  "glam",
- "image-webp",
  "isard-core",
+ "isard-data",
  "isard-geodesy",
  "isard-graphic-engine",
- "isard-lidar",
+ "isard-layers",
  "isard-map",
  "isard-rhi",
  "js-sys",

@@ -1,10 +1,13 @@
 //! The city: which buildings are landmarks, drawn as monuments (no office windows, floodlit at night), the roofs a
 //! building's data says (OpenStreetMap's `roof:shape`), the buildings extruded with their roofs (`extrusion`) and a glTF
-//! model drawn at many positions (`models`). 3D Tiles come here as they are ported (`docs/contribute/target.md`).
+//! model drawn at many positions (`models`), the contents of 3D Tiles (`tiles3d`, feature `tiles3d`). The rest of 3D
+//! Tiles comes here as it is ported (`docs/contribute/target.md`).
 
 pub mod extrusion;
 pub mod ifc;
 pub mod models;
+#[cfg(feature = "tiles3d")]
+pub mod tiles3d;
 
 use extrusion::{GENERATED_ROOF, RoofShape};
 

@@ -8,7 +8,8 @@
 //! properties are read from it when the element is picked. Only the JavaScript boundary is here.
 
 use glam::DVec3;
-use isard_layers::city::ifc::{self, Document, Model, Part, PlacedBy, PropertyValue};
+use isard_data::features::PropertyValue;
+use isard_layers::city::ifc::{self, Document, Model, Part, PlacedBy};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use wasm_bindgen::prelude::*;
@@ -186,6 +187,6 @@ fn property(value: &PropertyValue) -> Value {
         PropertyValue::Text(text) => Value::from(text.as_str()),
         PropertyValue::Number(number) => Value::from(*number),
         PropertyValue::Bool(b) => Value::from(*b),
-        PropertyValue::None => Value::Null,
+        PropertyValue::Null => Value::Null,
     }
 }

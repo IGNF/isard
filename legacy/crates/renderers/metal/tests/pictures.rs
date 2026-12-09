@@ -1357,7 +1357,8 @@ fn tileset_picture(name: &str, clip: bool) {
     let node = &tree.nodes[root];
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../wgpu/data/native/model.glb");
     let bytes = std::fs::read(path).expect("wgpu's model");
-    let mesh = tiles3d::decode::decode(&bytes, &node.transform, node.y_up, &[], &[]).expect("a tile");
+    let mesh =
+        isard_layers::city::tiles3d::content::decode(&bytes, &node.transform, node.y_up, &[], &[]).expect("a tile");
     // Made as the layer makes them: compressed where opaque (`setTiles3dCompressTextures`, on by default)
     let images = mesh
         .images
@@ -1428,8 +1429,9 @@ fn tiles3d_ktx2() {
         .add(ktx2_tileset_json().as_bytes(), KTX2_TILESET_URL, None)
         .expect("the tileset");
     let node = &tree.nodes[root];
-    let bytes = include_bytes!("../../../tiles3d/data/lille_ktx2.glb");
-    let mesh = tiles3d::decode::decode(bytes, &node.transform, node.y_up, &[], &[]).expect("a tile");
+    let bytes = include_bytes!("../../../../../crates/technique/graphic-engine/data/lille_ktx2.glb");
+    let mesh =
+        isard_layers::city::tiles3d::content::decode(bytes, &node.transform, node.y_up, &[], &[]).expect("a tile");
     let images = mesh
         .images
         .iter()
@@ -1487,8 +1489,8 @@ fn tiles3d_features() {
         .add(features_tileset_json().as_bytes(), FEATURES_TILESET_URL, None)
         .expect("the tileset");
     let node = &tree.nodes[root];
-    let bytes = include_bytes!("../../../tiles3d/data/instancedWithBatchTable.i3dm");
-    let mesh = tiles3d::decode::decode_here(bytes, &node.transform, node.y_up).expect("a tile");
+    let bytes = include_bytes!("../../../../../crates/domain/layers/data/tiles3d/instancedWithBatchTable.i3dm");
+    let mesh = isard_layers::city::tiles3d::content::decode_here(bytes, &node.transform, node.y_up).expect("a tile");
     let images = mesh
         .images
         .iter()
@@ -1567,12 +1569,14 @@ fn splats_picture(name: &str, clip: Option<&[f64]>) {
         .add(splats_tileset_json().as_bytes(), SPLATS_TILESET_URL, None)
         .expect("the tileset");
     let node = &tree.nodes[root];
-    let mesh = tiles3d::decode::decode_here(&splats_glb(), &node.transform, node.y_up).expect("a tile");
+    let mesh =
+        isard_layers::city::tiles3d::content::decode_here(&splats_glb(), &node.transform, node.y_up).expect("a tile");
     let mut tile = Tile::new(tile_mesh(gpu, &mesh, Vec::new()));
 
     for splats in &mesh.splats {
         if let Some(piece) =
-            isard_scene::city::splats::SplatPiece::new(gpu, &tiles3d::vertices::splats(splats)).expect("splats")
+            isard_scene::city::splats::SplatPiece::new(gpu, &isard_graphic_engine::renderer::splats::vertices(splats))
+                .expect("splats")
         {
             tile.splats.push(piece);
         }
