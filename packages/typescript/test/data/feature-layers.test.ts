@@ -79,6 +79,27 @@ const communes = async (count: number): Promise<Feature[]> => {
   }).features.slice(0, count);
 };
 
+/**
+ * Whether two values read back through JSON are the same, numbers within a relative 1e-12 (the fixture's tightest
+ * tolerance): the last bit of a projection differs between the libm of macOS and of Linux
+ */
+const sameWithin = (a: unknown, b: unknown): boolean => {
+  if (typeof a === 'number' && typeof b === 'number') {
+    return Math.abs(a - b) <= 1e-12 * Math.max(1, Math.abs(a), Math.abs(b));
+  }
+  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((v, i) => sameWithin(v, b[i]));
+  if (a && b && typeof a === 'object' && typeof b === 'object') {
+    const keys = Object.keys(a);
+
+    return (
+      keys.length === Object.keys(b).length &&
+      keys.every((key) => sameWithin((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]))
+    );
+  }
+
+  return a === b;
+};
+
 const CASES = async (): Promise<Case[]> => [
   {
     name: 'circles-points',
@@ -466,7 +487,7 @@ describe('feature layers, characterized (tests/fixtures/feature-layers.json)', (
     expect(fixture.cases.map((c) => c.name)).toEqual(cases.map((c) => c.name));
     // Through JSON, as the fixture holds them
     recorded.forEach((c, k) => {
-      expect(JSON.parse(JSON.stringify(c))).toEqual(fixture.cases[k] as unknown as Record<string, unknown>);
+      expect(sameWithin(JSON.parse(JSON.stringify(c)), fixture.cases[k])).toBe(true);
     });
   });
 });
