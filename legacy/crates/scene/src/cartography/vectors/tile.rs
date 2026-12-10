@@ -2,12 +2,12 @@
 //! fills are drawn as in relief, its anchor (group 1) and its group (2: its tables, its sublayers' feature uniforms)
 
 use crate::features::Features;
-use crate::fills;
-use crate::overlay::Overlay;
 use glam::DVec2;
+use isard_graphic_engine::renderer::overlay::Overlay;
 use isard_graphic_engine::renderer::tiles::UploadedTile;
 use isard_graphic_engine::renderer::tiles::{DrawnTile, SLOT};
 use isard_graphic_engine::scene::pieces::Grid;
+use isard_graphic_engine::scene::prisms;
 use isard_graphic_engine::scene::shapes;
 use isard_graphic_engine::scene::shapes::{OwnedPolygons, Polygons};
 use isard_layers::vector_tiles::mesh as vector_tiles;
@@ -64,12 +64,12 @@ pub struct Tile {
 const RELIEF_SQUARES: f64 = 64.0;
 
 /// A fill sublayer's triangles for the pixels' colors over the relief (`VectorLayer::offscreen`): its polygons cut
-/// along a grid of `RELIEF_SQUARES` squares a side, as `fills::triangle_tables` lays them out, in the GPU's memory;
+/// along a grid of `RELIEF_SQUARES` squares a side, as `prisms::triangle_tables` lays them out, in the GPU's memory;
 /// the pass's uniforms (its group, 3, described with the ground points it reads: `pixels_group`)
 pub struct ReliefFill {
     /// Its squares: each pixel tests the few triangles of its square
     pub grid: Grid,
-    /// Its triangles (`fills::triangle_tables`)
+    /// Its triangles (`prisms::triangle_tables`)
     pub triangles: Table,
     /// Each square's range of them
     pub squares: Table,
@@ -173,7 +173,7 @@ impl Tile {
                 .unwrap_or(u32::MAX);
         }
 
-        let (triangles, ranges) = fills::triangle_tables(&mesh, &chunks.top, &chunks.grid);
+        let (triangles, ranges) = prisms::triangle_tables(&mesh, &chunks.top, &chunks.grid);
         let table = |format, bytes: &[u8], entries| -> Option<Table> {
             let table = gpu.table(format, entries).ok()?;
 

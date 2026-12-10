@@ -6,11 +6,11 @@ use criterion::{Criterion, criterion_group, criterion_main};
 use glam::DVec2;
 use isard_core::cartography::symbols::collision::Grid;
 use isard_core::cartography::symbols::{Labels, Scene, build, text_style};
-use isard_core::mesh::pieces;
 use isard_graphic_engine::scene::pieces::Lines;
 use isard_graphic_engine::scene::shapes;
 use isard_graphic_engine::scene::shapes::Polygons;
 use isard_map::camera::Camera;
+use isard_map::camera::visible;
 use std::hint::black_box;
 
 fn camera(zoom: f64, pitch: f64, globe: bool) -> Camera {
@@ -136,7 +136,7 @@ fn pieces_build(c: &mut Criterion) {
     let view = camera.view();
 
     group.bench_function("visible", |b| {
-        b.iter(|| pieces::visible(&built.grid, &built.start, black_box(&view), (0.0, 0.0), 0.0));
+        b.iter(|| visible::visible(&built.grid, &built.start, black_box(&view), (0.0, 0.0), 0.0));
     });
     group.finish();
 }

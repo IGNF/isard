@@ -6,7 +6,6 @@
 //! `group`): a buffer written during a frame holds its last content for every draw of it.
 
 use glam::DVec2;
-use isard_core::draw::overlay::TilePool;
 use isard_core::mesh::tile_grid;
 use isard_core::view::tiles;
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Passes, Resources};
@@ -15,7 +14,7 @@ use isard_graphic_engine::renderer::pages::Sample;
 use isard_map::camera::View;
 use isard_map::camera::tiles::ReliefTops;
 use isard_map::camera::tiles::TileId;
-use isard_rhi::memory::{Buffer, BufferUse, Gpu, Object};
+use isard_rhi::memory::{Buffer, BufferUse, Gpu, Image, Object};
 use isard_rhi::memory::{Group, Handle};
 use std::collections::HashSet;
 use std::ops::Range;
@@ -75,10 +74,14 @@ pub struct Look {
     pub clip: [f32; 2],
 }
 
-/// A raster source the ground draws: its pool (`TilePool`), the tiles it plans to draw as a stack's base, what it has
+/// A raster source the ground draws: its pool, the tiles it plans to draw as a stack's base, what it has
 /// on a tile's area, and as the relief where its altitudes are. Its loading is the backend's (the host's fetch and
 /// decode)
-pub trait GroundSource: TilePool {
+pub trait GroundSource {
+    /// Its pool's images
+    fn pool(&self) -> &Image;
+    /// The deepest level it loads
+    fn max_z(&self) -> u8;
     /// The tiles of this frame's plan (stand-ins included), drawn when it is a stack's finest
     fn tiles(&self) -> &[TileId];
     /// How it shows
@@ -365,7 +368,7 @@ impl Ground {
                 range: [0.0; 4],
             },
             pools: [None; STACK],
-            heights: terrain.map(|(source, _)| TilePool::pool(source).object()),
+            heights: terrain.map(|(source, _)| source.pool().object()),
             tiles: tiles.iter().map(|t| t.bounds()).collect(),
             ids: tiles.to_vec(),
             around,
@@ -445,7 +448,7 @@ impl Ground {
 
         // Unused bindings get the base pool, so that every texture bound is one of the right kind
         let pools = std::array::from_fn(|layer| {
-            Some(TilePool::pool(&*sources[if layer < layers { layer } else { base }]).object())
+            Some(GroundSource::pool(&*sources[if layer < layers { layer } else { base }]).object())
         });
 
         self.draws.push(GroundDraw {
@@ -457,7 +460,7 @@ impl Ground {
             ids: tiles,
             kept: None,
             pools,
-            heights: terrain.map(|(source, _)| TilePool::pool(source).object()),
+            heights: terrain.map(|(source, _)| source.pool().object()),
             around: false,
         });
 
@@ -606,41 +609,15 @@ mod tests {
         }
     }
 
-    impl TilePool for Source {
-        fn generation(&self) -> u64 {
-            0
-        }
-
-        fn changed_outside(&self, _: u64, _: (DVec2, DVec2)) -> Option<bool> {
-            Some(true)
-        }
-
-        fn loaded(&self) -> Box<dyn Iterator<Item = (TileId, u16)> + '_> {
-            Box::new(std::iter::empty())
+    impl GroundSource for Source {
+        fn pool(&self) -> &Image {
+            &self.pool
         }
 
         fn max_z(&self) -> u8 {
             self.max_z
         }
 
-        fn strength(&self) -> [f32; 2] {
-            [self.opacity, 1.0]
-        }
-
-        fn pool(&self) -> &Image {
-            &self.pool
-        }
-
-        fn height_range(&self, _: DVec2, _: DVec2) -> (f32, f32) {
-            (0.0, 0.0)
-        }
-
-        fn altitude(&self, _: DVec2) -> Option<f64> {
-            None
-        }
-    }
-
-    impl GroundSource for Source {
         fn tiles(&self) -> &[TileId] {
             &self.tiles
         }

@@ -566,7 +566,7 @@ impl DrawList {
 pub enum Bindings<'a> {
     /// An extrusion layer's batch (`Material::Blocks` of `Blocks::Batches`)
     Blocks {
-        /// Its anchor over the ground (`draw::overlay`): the relief's page table and pool, the draped raster's
+        /// Its anchor over the ground (`overlay`): the relief's page table and pool, the draped raster's
         overlay: Group<'a>,
         /// Its features' tables: their styles, values, visibility and the ramp
         features: Group<'a>,
@@ -590,7 +590,7 @@ pub enum Bindings<'a> {
     },
     /// A circle layer's draw (`Material::Circles`)
     Circles {
-        /// Its anchor over the ground (`draw::overlay`), as an extrusion batch's
+        /// Its anchor over the ground (`overlay`), as an extrusion batch's
         overlay: Group<'a>,
         /// Its features' tables: their styles, values, visibility and the ramp
         features: Group<'a>,
@@ -599,7 +599,7 @@ pub enum Bindings<'a> {
     },
     /// A model's primitive's draw (`Material::Models`): its anchor and drape, its own group at 2, its image at 3
     Models {
-        /// Its anchor over the ground and the raster draped on it (`draw::overlay`)
+        /// Its anchor over the ground and the raster draped on it (`overlay`)
         overlay: Group<'a>,
         /// Its slot of the primitives' uniforms (its color, the feature highlighted, its glow), the sampler (the
         /// backend's), the palette of the model's joints (binding 2, a buffer; the backend's still one without)
@@ -656,7 +656,7 @@ pub enum Bindings<'a> {
     },
     /// A symbol layer's draw (`Material::Symbols`): no features' group, its own at 2, the scene's depth at 3
     Symbols {
-        /// Its anchor over the ground (`draw::overlay`)
+        /// Its anchor over the ground (`overlay`)
         overlay: Group<'a>,
         /// Its uniforms, its tables (labels, their states, the curved glyphs, the fades), the glyphs' atlas (an array
         /// of pages), the icons' (the backend's empty ones without), their sampler the backend's
@@ -667,14 +667,14 @@ pub enum Bindings<'a> {
     },
     /// A flow's draw (`Material::Flow`): no features' group, its own at 2
     Flow {
-        /// Its anchor over the ground (`draw::overlay`)
+        /// Its anchor over the ground (`overlay`)
         overlay: Group<'a>,
         /// Its uniforms (the ring, the counts, the look, the speeds and their colors) and the ring of trails
         flow: Group<'a>,
     },
     /// A network's draw (`Material::Network`): no features' group, its own at 2
     Network {
-        /// Its anchor over the ground (`draw::overlay`)
+        /// Its anchor over the ground (`overlay`)
         overlay: Group<'a>,
         /// A pass's uniforms (its slot: the lines' or the halo's), the nodes' values, the edges' nodes, costs and
         /// scales, the ramp (its sampler the backend's)
@@ -689,7 +689,7 @@ pub enum Bindings<'a> {
     /// A vector tile's box drawing its pixels' colors (`Material::VectorPixels`): its anchor at 1, its sublayer's slot of
     /// its features at 2, its group of the pass at 3
     VectorPixels {
-        /// Its anchor over the ground (`draw::overlay`)
+        /// Its anchor over the ground (`overlay`)
         overlay: Group<'a>,
         /// The tile's features (its sublayer's slot: the offset)
         features: Group<'a>,
@@ -709,7 +709,7 @@ pub enum Bindings<'a> {
     },
     /// A volume layer's draw (`Material::Volumes`)
     Volumes {
-        /// Its anchor over the ground (`draw::overlay`)
+        /// Its anchor over the ground (`overlay`)
         overlay: Group<'a>,
         /// Its features' tables
         features: Group<'a>,
@@ -727,7 +727,7 @@ pub enum Bindings<'a> {
     },
     /// A line layer's draw (`Material::Lines`)
     Lines {
-        /// Its anchor over the ground (`draw::overlay`)
+        /// Its anchor over the ground (`overlay`)
         overlay: Group<'a>,
         /// Its features' tables
         features: Group<'a>,

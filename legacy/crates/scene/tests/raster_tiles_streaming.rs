@@ -10,7 +10,6 @@
 //! The ground's tiles and samples are this crate's until slice 14, hence the test here rather than in
 //! `crates/domain/layers/tests`.
 
-use isard_core::draw::overlay::TilePool;
 use isard_graphic_engine::streaming::Load;
 use isard_map::camera::Camera;
 use isard_map::camera::tiles::{ReliefTops, TileId};
@@ -141,7 +140,12 @@ fn played(frames: &[Json]) -> Vec<Json> {
             pending.retain(|(load, _)| tiles.awaits(load.node));
             tiles.show_loaded();
 
-            let by_slot: HashMap<u16, TileId> = tiles.loaded().map(|(tile, slot)| (slot, tile)).collect();
+            let by_slot: HashMap<u16, TileId> = tiles
+                .pages()
+                .pool
+                .loaded()
+                .map(|((z, x, y), slot)| (slot, TileId::new(z, x, y)))
+                .collect();
             let clock = Clock {
                 frame: number,
                 now,

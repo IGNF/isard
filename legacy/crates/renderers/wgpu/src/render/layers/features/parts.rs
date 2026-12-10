@@ -2,16 +2,18 @@
 //! the vertices of the most parts (`lines::RELIEF_SEGMENTS`), every one of them working its piece out again, though
 //! most lie on ground smooth enough for one. A pass over the relief (`lines.wgsl`'s `vertex_parts`) tells each piece's
 //! parts into a texel of a target, read back with the pieces (`PartsReading`): their layer lays them out by bucket
-//! (`isard_core::mesh::pieces::BUCKETS`), each bucket drawn with the vertices of its parts alone.
+//! (`isard_graphic_engine::scene::pieces::BUCKETS`), each bucket drawn with the vertices of its parts alone.
 
 /// Pieces a row of the parts pass's target holds (`lines.wgsl`'s `PARTS_ROW`)
 const PARTS_ROW: u32 = 1024;
 /// The parts pass's target's format: a piece's parts a texel
 const PARTS_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::R32Uint;
 
-const _: () = assert!(isard_core::mesh::pieces::RELIEF_SEGMENTS == isard_graphic_engine::scene::pieces::BUCKETS[3]);
 const _: () =
-    assert!(2 * (isard_graphic_engine::scene::pieces::BUCKETS[3] + 1) <= isard_core::mesh::pieces::PARTS_STRIDE);
+    assert!(isard_graphic_engine::scene::pieces::RELIEF_SEGMENTS == isard_graphic_engine::scene::pieces::BUCKETS[3]);
+const _: () = assert!(
+    2 * (isard_graphic_engine::scene::pieces::BUCKETS[3] + 1) <= isard_graphic_engine::scene::pieces::PARTS_STRIDE
+);
 
 /// The parts pass's pipeline, and the group 0 it binds (empty: the relief alone is read, group 1)
 pub struct PartsPipeline {

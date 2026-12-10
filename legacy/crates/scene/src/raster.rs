@@ -3,16 +3,15 @@
 //! (`renderer::pages::Pool`), the tiles the ground draws it over this frame, how it shows. The relief's altitudes kept
 //! on the CPU are the relief's (`isard_layers::relief::kept`). The host's requests, arrivals and image copies are the
 //! engine's (`isard_engine::raster::RasterSource`), which hands over each tile as it arrives (`install`,
-//! `install_heights`). Drawn by the ground (`GroundSource`) and read over the ground (`TilePool`); as the relief, its
+//! `install_heights`). Drawn by the ground (`GroundSource`) and read over the ground (`pages`); as the relief, its
 //! altitudes under a point and its tops lift what is drawn.
 
 pub mod mask;
 
 use crate::ground::{Clock, GroundSource, Look};
 use glam::{DMat4, DVec2};
-use isard_core::draw::overlay::TilePool;
 use isard_core::raster::TILE;
-use isard_graphic_engine::renderer::pages::{self, Pool, Sample};
+use isard_graphic_engine::renderer::pages::{self, Pool, Sample, SourcePages};
 use isard_graphic_engine::streaming::{
     COVER_LEVELS, Counts, Load, Measure, Policy, REPLACING_LEVELS, Streaming, View as StreamView,
 };
@@ -122,10 +121,20 @@ impl RasterTiles {
         self.kind
     }
 
-    /// Its pool
+    /// Its pool's images
     #[must_use]
     pub fn pool(&self) -> &Image {
         self.pool.image()
+    }
+
+    /// Its pages, as a layer over the ground reads them (the relief under it, a raster draped on it)
+    #[must_use]
+    pub fn pages(&self) -> SourcePages<'_> {
+        SourcePages {
+            pool: &self.pool,
+            max_z: self.kind.zooms.1,
+            strength: [self.look.opacity, self.look.saturation],
+        }
     }
 
     /// Its mask's jobs, queued as its tiles are copied in (`mask::MaskJobs::push`)
@@ -374,12 +383,6 @@ impl RasterTiles {
         self.heights.as_ref()
     }
 
-    /// Altitude (metres) at a Mercator point, from the finest elevation tile loaded there; None if none is
-    #[must_use]
-    pub fn altitude(&self, m: DVec2) -> Option<f64> {
-        self.heights.as_ref()?.altitude(m)
-    }
-
     /// The tile of `node`
     fn tile(&self, node: u32) -> TileId {
         tile_of(self.stream.tree().key(node))
@@ -423,6 +426,14 @@ impl RasterTiles {
 }
 
 impl GroundSource for RasterTiles {
+    fn pool(&self) -> &Image {
+        RasterTiles::pool(self)
+    }
+
+    fn max_z(&self) -> u8 {
+        self.kind.zooms.1
+    }
+
     fn tiles(&self) -> &[TileId] {
         &self.tiles
     }
@@ -463,42 +474,6 @@ impl GroundSource for RasterTiles {
         let [u0, v0, u1, _] = pages::crop((tile.z, tile.x, tile.y), page.tile);
 
         [u0, v0, u1 - u0, f32::from(slot)]
-    }
-}
-
-impl TilePool for RasterTiles {
-    fn generation(&self) -> u64 {
-        self.pool.generation()
-    }
-
-    fn changed_outside(&self, generation: u64, extent: (DVec2, DVec2)) -> Option<bool> {
-        self.pool.changed_outside(generation, extent)
-    }
-
-    fn loaded(&self) -> Box<dyn Iterator<Item = (TileId, u16)> + '_> {
-        Box::new(self.pool.loaded().map(|((z, x, y), slot)| (TileId::new(z, x, y), slot)))
-    }
-
-    fn max_z(&self) -> u8 {
-        self.kind.zooms.1
-    }
-
-    fn strength(&self) -> [f32; 2] {
-        [self.look.opacity, self.look.saturation]
-    }
-
-    fn pool(&self) -> &Image {
-        self.pool.image()
-    }
-
-    fn height_range(&self, min: DVec2, max: DVec2) -> (f32, f32) {
-        self.heights
-            .as_ref()
-            .map_or((0.0, 0.0), |cache| cache.height_range(min, max))
-    }
-
-    fn altitude(&self, m: DVec2) -> Option<f64> {
-        Self::altitude(self, m)
     }
 }
 

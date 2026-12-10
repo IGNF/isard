@@ -5,6 +5,7 @@
 //! - `simplify`: lines simplified (Douglas–Peucker)
 //! - `shapes`: polygons triangulated, cut along a grid of squares, with their prisms over the relief
 //! - `pieces`: lines cut into straight pieces sorted by square of a grid
+//! - `prisms`: the prisms of fills over the relief, how high they reach and the tables their pixels read
 //! - `polylines`: polylines made into pieces and the table of their lines
 //! - `rig`: a model's rig posed at a clip's time
 //!
@@ -13,6 +14,7 @@
 pub mod clip;
 pub mod pieces;
 pub mod polylines;
+pub mod prisms;
 pub mod rig;
 pub mod shapes;
 pub mod simplify;
@@ -26,6 +28,13 @@ pub fn split(x: f64) -> (f32, f32) {
     let hi = x as f32;
 
     (hi, (x - f64::from(hi)) as f32)
+}
+
+/// Whole worlds to add to x so that what stands at `origin` is drawn on the copy of the world nearest to `center`
+/// (Mercator)
+#[must_use]
+pub fn world_shift(origin: DVec2, center: DVec2) -> f64 {
+    -(origin.x - center.x).round()
 }
 
 /// Mercator points of interleaved coordinates
@@ -69,5 +78,23 @@ mod tests {
 
         assert_eq!(bounds(&q), Some((DVec2::new(0.2, 0.4), DVec2::new(0.2, 0.4))));
         assert_eq!(bounds(&q[2..]), None);
+    }
+
+    #[test]
+    fn split_keeps_the_low_bits() {
+        let x = 0.507_123_456_789_012_3;
+        let (hi, lo) = split(x);
+
+        assert!((f64::from(hi) + f64::from(lo) - x).abs() < 1e-15);
+        assert!((f64::from(hi) - x).abs() > 1e-10);
+    }
+
+    #[test]
+    fn a_layer_is_drawn_on_the_copy_of_the_world_nearest_the_center() {
+        let center = DVec2::new(0.02, 0.5);
+
+        // The layer just west of the antimeridian, the center just east of it: drawn one world to the west
+        assert_eq!(world_shift(DVec2::new(0.98, 0.5), center), -1.0);
+        assert_eq!(world_shift(DVec2::new(0.3, 0.5), center), 0.0);
     }
 }

@@ -97,8 +97,8 @@ pub fn volume_mesh(polygons: &Polygons, feature: &[u32]) -> VolumeMesh {
         .iter()
         .map(|v: &Vertex| {
             let offset = v.position() - origin;
-            let (hx, lx) = crate::view::anchor::split(offset.x);
-            let (hy, ly) = crate::view::anchor::split(offset.y);
+            let (hx, lx) = isard_graphic_engine::scene::split(offset.x);
+            let (hy, ly) = isard_graphic_engine::scene::split(offset.y);
 
             VolumeVertex {
                 hi: [hx, hy],

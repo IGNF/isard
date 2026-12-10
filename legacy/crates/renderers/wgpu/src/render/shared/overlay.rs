@@ -1,10 +1,10 @@
 //! The layers over the ground's group (1) on wgpu: its layout and the group of a layer's own, for the passes the layers
 //! draw by hand. What it binds (an anchor, the relief's page table and pool, a draped raster's) is the scene's
-//! (`isard_scene::overlay`).
+//! (`isard_graphic_engine::renderer::overlay`).
 
 use crate::render::Shared;
+pub use isard_graphic_engine::renderer::overlay::Overlay;
 use isard_rhi::wgpu::memory::GroupKey;
-pub use isard_scene::overlay::Overlay;
 
 /// The group (1) of `overlay`: the anchor, the relief's page table and pool, the draped raster's, and the sampler, an
 /// empty page table or pool where there is none; kept by the memory while what it binds lives

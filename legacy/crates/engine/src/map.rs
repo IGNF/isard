@@ -74,6 +74,20 @@ pub fn relief_ground<C>(terrain: &Option<(RasterSource<C>, f32)>) -> isard_layer
     }
 }
 
+/// The relief as the layers read it for a frame (`isard_graphic_engine::renderer::frame::Relief`), from the map's
+/// relief `source` and its `exaggeration`: its pages, its exaggeration, its altitudes kept on the CPU
+#[must_use]
+pub fn frame_relief<C>(
+    source: &RasterSource<C>,
+    exaggeration: f32,
+) -> Option<isard_graphic_engine::renderer::frame::Relief<'_, isard_layers::relief::kept::KeptAltitudes>> {
+    Some(isard_graphic_engine::renderer::frame::Relief {
+        pages: source.pages(),
+        exaggeration,
+        altitudes: source.kept_altitudes()?,
+    })
+}
+
 impl<L: ?Sized, C> Default for Map<L, C> {
     /// Over Paris, no layer, flat, its ground recorded but not drawn (no grid: a backend gives its own), everything
     /// loading at once, the default budgets

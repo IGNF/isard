@@ -10,12 +10,12 @@
 //! glyph count its page's rows first (`v + page × height`, as if the pages were stacked), and the shader takes the page
 //! back from them.
 
-use crate::frame::Frame;
-use crate::overlay::{DRAPE_MARGIN, Overlay};
+use crate::Frame;
 use glam::DVec2;
 use isard_core::cartography::symbols::{Built, Labels, Quad, TEXELS, build};
 use isard_core::style::stops;
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Passes, Resources, Span};
+use isard_graphic_engine::renderer::overlay::{DRAPE_MARGIN, Overlay};
 use isard_rhi::memory::{Buffer, BufferUse, Gpu, Object, TABLE_WIDTH, Table, TableFormat};
 use isard_rhi::memory::{Group, Handle};
 

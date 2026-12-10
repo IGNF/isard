@@ -1,18 +1,15 @@
-//! What a layer over the ground reads of the view, characterized (`tests/fixtures/overlay-anchors.json`, recorded once
-//! on the old code before slice 14.4 moved it): the uniforms of its anchor (`overlay.wgsl`'s `Anchor`), how it looks
-//! for its squares in view (`overlay::look`) and the ranges of items those squares hold, in order and nearest first.
-//! Views flat, tilted, turned, on the globe, past the antimeridian and in relief. The fixture stays at the root of
-//! `tests/fixtures`: it must outlive `legacy/crates/scene` and moves with this test to the crate that takes it over.
-//!
-//! Recorded again with `ISARD_RECORD_OVERLAY_ANCHORS=1 cargo test -p isard-scene --test overlay_anchors`.
+//! What a layer over the ground reads of the view against its characterization (`tests/fixtures/overlay-anchors.json`,
+//! recorded once on the old code before slice 14.4 moved it here): the uniforms of its anchor (`overlay.wgsl`'s
+//! `Anchor`, `isard_graphic_engine::renderer::overlay`, the camera given by `visible::layer_camera`), how it looks for
+//! its squares in view (`visible::look`) and the ranges of items those squares hold, in order and nearest first. Views
+//! flat, tilted, turned, on the globe, past the antimeridian and in relief. Read only: the fixture is the old code's.
 
 use glam::DVec2;
-use isard_core::draw::overlay::{Anchor, AnchorUniforms};
-use isard_core::mesh::pieces::Visible;
 use isard_geodesy::crs::mercator;
+use isard_graphic_engine::renderer::overlay::{Anchor, AnchorUniforms};
 use isard_graphic_engine::scene::pieces::Grid;
+use isard_map::camera::visible::{Visible, layer_camera, look};
 use isard_map::camera::{Camera, View};
-use isard_scene::overlay::look;
 use serde_json::{Value as Json, json};
 
 const FIXTURE: &str = "tests/fixtures/overlay-anchors.json";
@@ -97,15 +94,17 @@ fn grid(view: &View) -> (Grid, Vec<u32>) {
     (grid, start)
 }
 
-fn record() -> Json {
+/// What the code works out now, laid out as the fixture
+fn worked_out() -> Json {
     let cases: Vec<Json> = VIEWS
         .iter()
         .map(|v| {
-            let (_, view) = view(v);
+            let (camera, view) = view(v);
+            let camera = layer_camera(&camera, &view);
             let anchors: Vec<Json> = anchors((v.1, v.2))
                 .iter()
                 .map(|anchor| {
-                    let uniforms = AnchorUniforms::new(&view, anchor);
+                    let uniforms = AnchorUniforms::new(&camera, anchor);
                     // As f64: exact through the JSON
                     let floats: Vec<f64> = bytemuck::cast_slice::<u8, f32>(bytemuck::bytes_of(&uniforms))
                         .iter()
@@ -167,14 +166,8 @@ fn record() -> Json {
 }
 
 #[test]
-fn what_a_layer_over_the_ground_reads_of_the_view_is_as_recorded() {
-    let recorded = record();
-
-    if std::env::var_os("ISARD_RECORD_OVERLAY_ANCHORS").is_some() {
-        std::fs::write(path(), serde_json::to_string_pretty(&recorded).expect("json")).expect("written");
-        return;
-    }
-
+fn what_a_layer_over_the_ground_reads_of_the_view_is_the_old_codes() {
+    let recorded = worked_out();
     let fixture: Json = serde_json::from_str(&std::fs::read_to_string(path()).expect("the fixture")).expect("json");
 
     same(&fixture["cases"], &recorded["cases"], "cases");

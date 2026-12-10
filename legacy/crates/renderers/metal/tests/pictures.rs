@@ -30,6 +30,7 @@ use isard_graphic_engine::scene::polylines::Polylines;
 use isard_graphic_engine::scene::shapes::Polygons;
 use isard_layers::city::extrusion::Roofs;
 use isard_layers::city::models::{Instance, ModelLayer};
+use isard_layers::relief::kept::KeptAltitudes;
 use isard_layers::relief::terrain_levels;
 use isard_layers::vector_tiles::mesh as vector_tiles;
 use isard_layers::vector_tiles::mesh::{TileFills, TileLines};
@@ -202,7 +203,7 @@ fn camera() -> Camera {
 fn frame<'a>(gpu: &'a dyn Gpu, (camera, view): (&'a Camera, &'a isard_map::camera::View)) -> Frame<'a> {
     Frame {
         gpu,
-        camera,
+        camera: isard_map::camera::visible::layer_camera(camera, view),
         view,
         sun: None,
         pixel_ratio: 1.0,
@@ -213,8 +214,17 @@ fn frame<'a>(gpu: &'a dyn Gpu, (camera, view): (&'a Camera, &'a isard_map::camer
         effect_ids: false,
         now: 0.0,
         float_targets: true,
-        images: isard_scene::Images::default(),
+        images: isard_graphic_engine::renderer::frame::FrameImages::default(),
     }
+}
+
+/// The relief of `tiles` under the layers, not exaggerated
+fn relief_of(tiles: &RasterTiles) -> Option<isard_graphic_engine::renderer::frame::Relief<'_, KeptAltitudes>> {
+    Some(isard_graphic_engine::renderer::frame::Relief {
+        pages: tiles.pages(),
+        exaggeration: 1.0,
+        altitudes: tiles.kept_altitudes()?,
+    })
 }
 
 /// The frame the 3D Tiles are drawn in: the tests' size, by day
@@ -836,7 +846,7 @@ fn fills_over_relief() {
     fills.features.set_style(gpu, &fill_style([0.95, 0.6, 0.1, 0.6]));
 
     let frame = Frame {
-        relief: Some((&relief, 1.0)),
+        relief: relief_of(&relief),
         ..frame(gpu, (&camera, &view))
     };
 
@@ -949,7 +959,7 @@ fn network_over_relief() {
     network.set_values(gpu, &values);
 
     let frame = Frame {
-        relief: Some((&relief, 1.0)),
+        relief: relief_of(&relief),
         ..frame(gpu, (&camera, &view))
     };
 
@@ -1038,9 +1048,9 @@ fn symbols() {
     symbols.labels.commit();
 
     let frame = Frame {
-        images: isard_scene::Images {
+        images: isard_graphic_engine::renderer::frame::FrameImages {
             glyphs: Some((atlas.object(), (64, 64))),
-            ..isard_scene::Images::default()
+            ..isard_graphic_engine::renderer::frame::FrameImages::default()
         },
         ..frame(gpu, (&camera, &view))
     };
@@ -1159,7 +1169,7 @@ fn picking_over_relief() {
     let center = mercator_center();
     let mut circles = circle_layer(gpu, center, unit_at(center) * RELIEF_CIRCLES);
     let frame = Frame {
-        relief: Some((&relief, 1.0)),
+        relief: relief_of(&relief),
         ..frame(gpu, (&camera, &view))
     };
 
@@ -2099,7 +2109,10 @@ fn relief(gpu: &dyn Gpu, camera: &mut Camera) -> RasterTiles {
             relief.install_heights(gpu, load.node, &hill(tile), 0.0);
         }
         relief.show_loaded();
-        if let Some(h) = relief.altitude(mercator_center()) {
+        if let Some(h) = relief
+            .kept_altitudes()
+            .and_then(|kept| kept.altitude(mercator_center()))
+        {
             camera.elevation = h;
         }
         if asked.is_empty() {

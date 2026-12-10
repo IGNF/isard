@@ -323,9 +323,148 @@ pub fn sort_by_square(square_of: &[u32], squares: usize) -> (Vec<u32>, Vec<u32>)
     (order, start)
 }
 
+/// Ranges of items (`first..end`) of some squares (in increasing order), merged when consecutive; `start`: first item
+/// of each square (and the end). Empty squares and squares out of `start` are skipped
+#[must_use]
+pub fn ranges(squares: &[u32], start: &[u32]) -> Vec<(u32, u32)> {
+    let mut out = Vec::new();
+
+    ranges_into(squares, start, &mut out);
+
+    out
+}
+
+/// `ranges` into `out` (cleared first)
+pub fn ranges_into(squares: &[u32], start: &[u32], out: &mut Vec<(u32, u32)>) {
+    out.clear();
+
+    for &s in squares {
+        let (Some(&first), Some(&end)) = (start.get(s as usize), start.get(s as usize + 1)) else {
+            continue;
+        };
+
+        if first >= end {
+            continue;
+        }
+
+        match out.last_mut() {
+            Some(last) if last.1 == first => last.1 = end,
+            _ => out.push((first, end)),
+        }
+    }
+}
+
+/// How items lie, square by square: each square's items in a row (`start`: the first of each square, and the end), or
+/// laid out by bucket already (`by_parts`: per bucket, the first of each square and the end)
+#[derive(Clone, Copy)]
+pub enum Laid<'a> {
+    /// Square after square
+    BySquare(&'a [u32]),
+    /// Bucket after bucket, each bucket's squares in order
+    ByBucket(&'a [Vec<u32>; 4]),
+}
+
+impl Laid<'_> {
+    /// The squares
+    fn squares(self) -> usize {
+        match self {
+            Laid::BySquare(start) => start.len().saturating_sub(1),
+            Laid::ByBucket(starts) => starts[0].len().saturating_sub(1),
+        }
+    }
+
+    /// Each run of items of one square: its first, its end, its square
+    fn runs(self) -> impl Iterator<Item = (usize, usize, usize)> {
+        let (by_square, by_bucket): (&[u32], &[Vec<u32>]) = match self {
+            Laid::BySquare(start) => (start, &[]),
+            Laid::ByBucket(starts) => (&[], starts),
+        };
+
+        std::iter::once(by_square)
+            .chain(by_bucket.iter().map(Vec::as_slice))
+            .flat_map(|start| start.windows(2).enumerate())
+            .map(|(s, w)| (w[0] as usize, w[1] as usize, s))
+    }
+}
+
+/// Items (`laid` square by square or by bucket) laid out by the bucket of their parts over the relief
+/// (`BUCKETS`; `parts` each item's where it lies, missing: the most), each bucket's squares in order and
+/// each square's items in their order: the items, and per bucket the first of each square (and the end), for
+/// `ranges_into`. A counting sort: each item's bucket told once, the items placed in a second pass
+#[must_use]
+pub fn by_parts<T: Copy>(items: &[T], parts: &[u32], laid: Laid) -> (Vec<T>, [Vec<u32>; 4]) {
+    let squares = laid.squares();
+    let buckets = BUCKETS;
+    let bucket = |p: u32| buckets.iter().position(|&b| p <= b).unwrap_or(buckets.len() - 1);
+    let mut keys = vec![0u32; items.len()];
+    let mut next = vec![0u32; buckets.len() * squares + 1];
+
+    for (first, end, s) in laid.runs() {
+        let end = end.min(items.len()).max(first);
+
+        for (k, slot) in (first..end).zip(&mut keys[first..end]) {
+            let key = bucket(parts.get(k).copied().unwrap_or(u32::MAX)) * squares + s;
+
+            *slot = key as u32;
+            next[key + 1] += 1;
+        }
+    }
+    // The first place of each bucket and square
+    let mut sum = 0;
+
+    for at in &mut next {
+        sum += *at;
+        *at = sum;
+    }
+
+    let starts: [Vec<u32>; 4] = std::array::from_fn(|b| next[b * squares..=(b + 1) * squares].to_vec());
+    let mut out = items.to_vec();
+
+    for (first, end, _) in laid.runs() {
+        let end = end.min(items.len()).max(first);
+
+        for (item, &key) in items[first..end].iter().zip(&keys[first..end]) {
+            let at = &mut next[key as usize];
+
+            out[*at as usize] = *item;
+            *at += 1;
+        }
+    }
+
+    (out, starts)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn items_by_square_are_laid_out_again_by_the_bucket_of_their_parts() {
+        // Two squares: items 0 to 2, then 3 and 4
+        let items = [0, 1, 2, 3, 4];
+        let (out, starts) = by_parts(&items, &[1, 3, 1, 8, 2], Laid::BySquare(&[0, 3, 5]));
+
+        assert_eq!(out, vec![0, 2, 4, 1, 3]);
+        // Bucket 1: both squares' ones; 2 parts: the second square's; 4: the first's; 8: the second's
+        assert_eq!(starts[0], vec![0, 2, 2]);
+        assert_eq!(starts[1], vec![2, 2, 3]);
+        assert_eq!(starts[2], vec![3, 4, 4]);
+        assert_eq!(starts[3], vec![4, 4, 5]);
+
+        let mut ranges = Vec::new();
+
+        ranges_into(&[0, 1], &starts[0], &mut ranges);
+        assert_eq!(ranges, vec![(0, 2)]);
+
+        // Sorted again from their buckets, the relief changed (parts where they lie): item 4 now in 8 parts, 3 in 1
+        let (again, starts) = by_parts(&out, &[1, 1, 8, 3, 1], Laid::ByBucket(&starts));
+
+        assert_eq!(again, vec![0, 2, 3, 1, 4]);
+        assert_eq!(starts[0], vec![0, 2, 3]);
+        assert_eq!(starts[1], vec![3, 3, 3]);
+        assert_eq!(starts[2], vec![3, 4, 4]);
+        assert_eq!(starts[3], vec![4, 4, 5]);
+    }
 
     /// Paris in Mercator, about
     const PARIS: DVec2 = DVec2::new(0.506_528, 0.344_6);

@@ -26,8 +26,6 @@ pub use isard_layers::relief::{terrain_geoid, terrain_levels};
 use crate::host::{Abort, Aborts, DecodedImage, Fetch, TileLoader};
 use crate::loading::LoadingProfile as Loading;
 use blank::Blank;
-use glam::DVec2;
-use isard_core::draw::overlay::TilePool;
 use isard_core::raster::TILE;
 use isard_core::raster::mask::{Cover, Mask};
 use isard_graphic_engine::renderer::pages::Sample;
@@ -595,15 +593,16 @@ impl<C> RasterSource<C> {
         self.tiles.tops(scale)
     }
 
+    /// Its pages, as a layer over the ground reads them (the relief under it, a raster draped on it)
+    #[must_use]
+    pub fn pages(&self) -> isard_graphic_engine::renderer::pages::SourcePages<'_> {
+        self.tiles.pages()
+    }
+
     /// The relief's altitudes kept on the CPU (an elevation source)
     #[must_use]
     pub fn kept_altitudes(&self) -> Option<&isard_layers::relief::kept::KeptAltitudes> {
         self.tiles.kept_altitudes()
-    }
-
-    /// Altitude (metres) at a Mercator point, from the finest elevation tile loaded there; None if none is
-    pub fn altitude(&self, m: glam::DVec2) -> Option<f64> {
-        self.tiles.altitude(m)
     }
 }
 
@@ -630,6 +629,14 @@ fn give_up_after(ms: f64, abort: &Abort, (responded, done, timed_out): (Option<&
 }
 
 impl<C> GroundSource for RasterSource<C> {
+    fn pool(&self) -> &Image {
+        self.tiles.pool()
+    }
+
+    fn max_z(&self) -> u8 {
+        GroundSource::max_z(&self.tiles)
+    }
+
     fn tiles(&self) -> &[TileId] {
         self.tiles.tiles()
     }
@@ -644,40 +651,6 @@ impl<C> GroundSource for RasterSource<C> {
 
     fn heights(&mut self, tile: TileId, frame: u64) -> [f32; 4] {
         self.tiles.heights(tile, frame)
-    }
-}
-
-impl<C> TilePool for RasterSource<C> {
-    fn generation(&self) -> u64 {
-        TilePool::generation(&self.tiles)
-    }
-
-    fn changed_outside(&self, generation: u64, extent: (DVec2, DVec2)) -> Option<bool> {
-        self.tiles.changed_outside(generation, extent)
-    }
-
-    fn loaded(&self) -> Box<dyn Iterator<Item = (TileId, u16)> + '_> {
-        self.tiles.loaded()
-    }
-
-    fn max_z(&self) -> u8 {
-        self.tiles.max_z()
-    }
-
-    fn strength(&self) -> [f32; 2] {
-        self.tiles.strength()
-    }
-
-    fn pool(&self) -> &Image {
-        TilePool::pool(&self.tiles)
-    }
-
-    fn height_range(&self, min: glam::DVec2, max: glam::DVec2) -> (f32, f32) {
-        self.tiles.height_range(min, max)
-    }
-
-    fn altitude(&self, m: glam::DVec2) -> Option<f64> {
-        Self::altitude(self, m)
     }
 }
 

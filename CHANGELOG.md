@@ -85,6 +85,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   (`relief::Exaggerated`) for the page and the native app. The same altitudes as before
   (`tests/fixtures/relief-altitudes.json`), the geoid checked against PROJ's points; `to_ellipsoid` no slower (its
   bench moved to `cargo bench -p isard-layers --bench relief`).
+- What the layers over the ground read moved to the target crates (slice 14.4): their anchor and page tables over the
+  relief and a draped raster in `isard-graphic-engine::renderer::overlay`, what a layer receives to prepare a frame in
+  `renderer::frame::LayerFrame` (its view, its camera's numbers, the relief's pages, exaggeration and altitudes on the
+  CPU, the draped raster's pages, the frame's images), the squares in view of a layer in `isard-map::camera::visible`,
+  the pieces laid out by their parts over the relief in `scene::pieces` and the fills' prisms and triangle tables in
+  `scene::prisms`. The core's `TilePool` is gone: a shader reads a source's pages (`renderer::pages::SourcePages`), the
+  CPU the relief's kept altitudes (`isard-layers::relief::kept`). The same uniforms and squares in view as before
+  (`tests/fixtures/overlay-anchors.json`, recorded on the old code).
 
 ### Added
 

@@ -334,7 +334,7 @@ impl Engine {
         let relief = map
             .terrain
             .as_ref()
-            .map(|(source, e)| (source as &dyn isard_core::draw::overlay::TilePool, *e));
+            .and_then(|(source, e)| isard_engine::map::frame_relief(source, *e));
 
         if self.placement.place(
             layers,

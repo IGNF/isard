@@ -60,8 +60,8 @@ flowchart TB
       `effects` (post-processing), `depth_copy` (the pipeline of the camera's depth copied, `isard_scene::depth_copy`).
     - `shared/`, what the layers share: `view` (the view's uniforms, `isard_graphic_engine::renderer::view`, bound as group 0 of
       every pipeline), `overlay` (group 1 of the layers over the ground: their anchor, the horizon, the
-      depth bias, the relief through a page table; its uniforms and page tables on the memory port, the tables
-      `Gpu::grid`s sized by the extent; a raster source read through the core's `TilePool`, its pool bound by handle,
+      depth bias, the relief through a page table, `isard_graphic_engine::renderer::overlay`; its uniforms and page tables on the memory port, the tables
+      `Gpu::grid`s sized by the extent; a raster source read through its pages (`isard_graphic_engine::renderer::pages::SourcePages`), its pool bound by handle,
       `isard_rhi::memory::Image`, kept by `isard_rhi::wgpu::memory`, made by `Gpu::array` and written by
       `Gpu::write_array`, the host's images copied in by the engine: `Gpu::copy_image`), `draped`, `grid`, `inputs` (the ground layers' textures; their uniforms laid out by
       `isard_graphic_engine::shaders::inputs`).
@@ -111,10 +111,9 @@ flowchart TB
 - The decoding workers run the 3D Tiles module (`isard_tiles3d_bg.wasm`, `legacy/crates/tiles3d` with `module`), not the
   engine: the engine takes what they decode. The tiles' loading state (`isard_core::loading`) and vertices
   (`isard_graphic_engine::renderer::meshes::vertices::points`) are shared there too.
-- In `legacy/crates/core`, shared with the workers' modules and tested natively, the base: the feature styles (`style`), the
-  layers' anchor (`view::anchor`), the points of the circles (`mesh::points`), the line layers' pieces
-  (`mesh::polylines`), the fills' prisms
-  (`mesh::shapes::prisms`; their picking in `isard_graphic_engine::scene::shapes`), the raster tiles' pool and a 3D tile's drape rows are
+- In `legacy/crates/core`, shared with the workers' modules and tested natively, the base: the feature styles (`style`), the points of the circles (`mesh::points`), the line layers' pieces
+  (`mesh::polylines`); the layers' anchor is `isard_graphic_engine::renderer::overlay`, the fills' prisms
+  (`isard_graphic_engine::scene::prisms`; their picking in `isard_graphic_engine::scene::shapes`), the raster tiles' pool and a 3D tile's drape rows are
   `isard_graphic_engine::renderer::pages`, the relief's altitudes `isard_layers::relief`; and each trade's folder: the labels, their placement and fading (`cartography::symbols::Labels`:
   the engine uploads what it holds), the vector tiles' sublayers' translation and patterns' origin
   (`isard_graphic_engine::scene::sublayers`), the extruded blocks (`city::extrusion`), the

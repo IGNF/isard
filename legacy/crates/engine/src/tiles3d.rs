@@ -32,9 +32,10 @@ pub use content::{TileBackend, TileContent, tile_mesh};
 #[cfg(target_arch = "wasm32")]
 use fetch::{close, close_decoded};
 use glam::{DMat4, DVec2};
-use isard_core::draw::overlay::TilePool;
 use isard_geodesy::body as geodesy;
 use isard_graphic_engine::renderer::fades::Fades;
+use isard_graphic_engine::renderer::overlay::{DRAPE_MARGIN, Drape, DrapeStyle};
+use isard_graphic_engine::renderer::pages::SourcePages;
 use isard_graphic_engine::renderer::tiles3d::{
     BACKFILL_MAX, DrapeLook, FINEST, Look, Ordered, SplatsInto, TileDrape, TileDraws, TilePlace, TilesFrame,
 };
@@ -42,9 +43,8 @@ use isard_graphic_engine::spatial::HAS_CONTENT;
 use isard_graphic_engine::streaming::{Policy, SIBLINGS, Streaming};
 use isard_layers::city::tiles3d::content::Mesh;
 use isard_layers::city::tiles3d::source::Tiles3dSource;
-use isard_map::camera::View;
 use isard_map::camera::volumes::{Focus, StreamedVolumes, Volume};
-use isard_scene::overlay::{DRAPE_MARGIN, Drape, DrapeStyle};
+use isard_map::camera::View;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
@@ -407,7 +407,7 @@ impl<B: TileBackend> Tiles3dLayer<B> {
     /// the raster's tiles come (`Drape::update`); the tables of the tiles no longer drawn dropped, all of them without
     /// a drape. A table a tile: one over the layer's view would take a coarser level past its cells, the finest tiles
     /// of an ortho left out
-    fn update_drapes(&mut self, gpu: &dyn isard_rhi::memory::Gpu, source: Option<&dyn TilePool>) {
+    fn update_drapes(&mut self, gpu: &dyn isard_rhi::memory::Gpu, source: Option<SourcePages>) {
         let drawn: HashSet<usize> = source
             .map(|_| {
                 self.draw
@@ -719,7 +719,7 @@ impl<B: TileBackend> Tiles3dLayer<B> {
 
     /// The tiles of the frame to draw (the selected ones, then their stand-ins), their uniforms written and their
     /// draws listed by the scene, their splats sorted; `drape`: the raster draped on the layer
-    fn prepare_draws(&mut self, frame: &Tiles3dFrame, drape: Option<(&dyn TilePool, DrapeStyle)>) {
+    fn prepare_draws(&mut self, frame: &Tiles3dFrame, drape: Option<(SourcePages, DrapeStyle)>) {
         let mut draws = std::mem::take(&mut self.draws);
         let level = |i: usize| {
             let depth = self.source.depth(self.streaming.tree().key(i as u32));
@@ -762,12 +762,12 @@ impl<B: TileBackend> Tiles3dLayer<B> {
             drape: drape.map(|(source, style)| DrapeLook {
                 strength: style.strength(source, self.opacity),
                 all_faces: style.all_faces,
-                pool: source.pool().object(),
+                pool: source.pool.image().object(),
             }),
         };
         let scene = frame.scene;
         let tiles_frame = TilesFrame {
-            size: (scene.camera.width, scene.camera.height),
+            size: scene.camera.size,
             pixel_ratio: scene.pixel_ratio,
             night: scene.night,
         };
@@ -780,8 +780,8 @@ impl<B: TileBackend> Tiles3dLayer<B> {
         let tiles: Vec<usize> = draws.scene.drawn().map(|(tile, _)| tile).collect();
         let camera = frame.scene.camera;
         let size = (
-            (camera.width * frame.scene.pixel_ratio).round() as u32,
-            (camera.height * frame.scene.pixel_ratio).round() as u32,
+            (camera.size.0 * frame.scene.pixel_ratio).round() as u32,
+            (camera.size.1 * frame.scene.pixel_ratio).round() as u32,
         );
         let into = frame
             .scene

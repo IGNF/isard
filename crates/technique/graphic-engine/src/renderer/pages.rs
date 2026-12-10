@@ -13,6 +13,18 @@ use glam::{DVec2, DVec3};
 use isard_rhi::memory::{ArrayFormat, Gpu, Image};
 use std::collections::VecDeque;
 
+/// What a layer over the ground reads of a tiled source's pool (the relief under it, a raster draped on it): the pool,
+/// the deepest level the source loads, and its opacity and saturation as a draped raster shows them
+#[derive(Clone, Copy)]
+pub struct SourcePages<'a> {
+    /// The pool: which tile is in which slot, what changed, the images
+    pub pool: &'a Pool,
+    /// The deepest level the source loads
+    pub max_z: u8,
+    /// Its opacity and saturation, as a draped raster shows them
+    pub strength: [f32; 2],
+}
+
 /// A Web Mercator tile: level, column from the west, row from the north
 pub type Tile = (u8, u32, u32);
 /// Largest side of a page table, in cells: wider extents take a coarser level

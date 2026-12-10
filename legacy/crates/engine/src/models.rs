@@ -10,18 +10,19 @@
 //! or the sun, can show are picked again only when a view changes.
 
 use glam::{DMat4, DVec2};
-use isard_core::draw::overlay::TilePool;
 use isard_graphic_engine::formats::gltf::animation::Rig;
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Mesh as DrawMesh, Pass, Resources};
+use isard_graphic_engine::renderer::frame::Relief;
 use isard_graphic_engine::renderer::meshes::UploadedMesh;
 use isard_graphic_engine::renderer::models::{
     DrawnModel, INSTANCE_FLOATS, InstanceRanges, ModelLook, Shown, packed_altitude,
 };
+use isard_graphic_engine::renderer::overlay::{DRAPE_MARGIN, DrapeStyle, Overlay};
 use isard_layers::city::models::{footprint, instance_data, origin_of, visible};
+use isard_layers::relief::kept::KeptAltitudes;
 use isard_map::camera::View;
 use isard_rhi::memory::Gpu;
 use isard_scene::Frame;
-use isard_scene::overlay::{DRAPE_MARGIN, DrapeStyle, Overlay};
 use std::collections::{HashMap, HashSet};
 
 use isard_layers::city::models::ModelLayer;
@@ -184,8 +185,8 @@ impl HeldModels {
 
     /// The relief's altitude under each instance, looked up again when the relief loaded more or the instances
     /// changed: of the positions seen at this generation, those still there kept
-    fn ground_heights(&mut self, source: &dyn TilePool) {
-        let generation = source.generation();
+    fn ground_heights(&mut self, relief: Relief<KeptAltitudes>) {
+        let generation = relief.pages.pool.generation();
         let version = self.models.version();
 
         if self
@@ -206,7 +207,11 @@ impl HeldModels {
             .map(|instance| {
                 *known
                     .entry([instance.lon.to_bits(), instance.lat.to_bits()])
-                    .or_insert_with(|| source.altitude(isard_geodesy::crs::mercator(instance.lon, instance.lat)))
+                    .or_insert_with(|| {
+                        relief
+                            .altitudes
+                            .altitude(isard_geodesy::crs::mercator(instance.lon, instance.lat))
+                    })
             })
             .collect();
 
@@ -227,14 +232,14 @@ impl HeldModels {
     fn write_instances(&mut self, frame: &Frame, anchor: glam::DVec3) -> DataKey {
         let relief = frame.relief.filter(|_| self.models.ground());
 
-        if let Some((source, _)) = relief {
-            self.ground_heights(source);
+        if let Some(relief) = relief {
+            self.ground_heights(relief);
         }
 
         let key = [
             self.models.version(),
             self.heights.as_ref().map_or(0, |(g, _, _)| *g),
-            relief.map_or(0, |(_, e)| u64::from(e.to_bits())),
+            relief.map_or(0, |relief| u64::from(relief.exaggeration.to_bits())),
             anchor.x.to_bits(),
             anchor.y.to_bits(),
             anchor.z.to_bits(),
@@ -246,7 +251,7 @@ impl HeldModels {
 
         let heights = &self.heights;
         let ground = |i: usize| {
-            let (_, exaggeration) = relief?;
+            let exaggeration = relief?.exaggeration;
             let (_, _, under) = heights.as_ref()?;
 
             under.get(i).copied().flatten().map(|h| h * f64::from(exaggeration))
@@ -261,7 +266,7 @@ impl HeldModels {
         self.origin = origin;
         self.written = Some(key);
 
-        let (min, max) = footprint(instances, self.reach, frame.camera.body.circumference());
+        let (min, max) = footprint(instances, self.reach, frame.view.body.circumference());
         let pad = DVec2::splat(DRAPE_MARGIN);
 
         self.extent = (min - pad, max + pad);
@@ -276,7 +281,7 @@ impl HeldModels {
         let count = self.models.instances().len();
         // Half the height of each target, device pixels: the canvas's, the sun's shadow map's
         let halves = [
-            frame.camera.height * frame.pixel_ratio / 2.0,
+            frame.camera.size.1 * frame.pixel_ratio / 2.0,
             f64::from(isard_graphic_engine::shaders::SHADOW_MAP) / 2.0,
         ];
         let views = [Some(frame.view.view_proj), frame.sun.map(|s| s.view_proj)];

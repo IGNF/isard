@@ -1,11 +1,67 @@
-//! The squares in view of lines cut into pieces: which of a network's or a vector tile's squares to draw each frame,
-//! and the pieces laid out by the parts they are drawn in over the relief. The pieces themselves are built in the
-//! target (`isard_graphic_engine::scene::pieces`).
+//! What a layer over the ground reads of the view to find what it draws: the heights it may stand at, how it looks for
+//! its squares in view (`look`), the squares of its grid that may show and the ranges of items they hold, kept from
+//! frame to frame (`Visible`); and the camera as its anchor reads it (`layer_camera`, the globe's horizon). The grid and its items are the graphic
+//! engine's (`isard_graphic_engine::scene::pieces`); this module only reads the view.
 
+use crate::camera::{Camera, View};
 use glam::{DVec2, DVec3};
-use isard_graphic_engine::scene::pieces::{BUCKETS, Grid};
+use isard_graphic_engine::renderer::frame::LayerCamera;
+use isard_graphic_engine::scene::pieces::{Grid, ranges, ranges_into};
+use isard_graphic_engine::scene::world_shift;
 use isard_graphic_engine::streaming::{ALL_PLANES, Frustum, NO_FAR_PLANE};
-use isard_map::camera::View;
+
+/// Lowest and highest altitudes (pixels of the local frame) a layer may stand at: 0 on flat ground, the range of the
+/// body's relief times its exaggeration in relief
+#[must_use]
+pub fn heights(view: &View, exaggeration: Option<f32>) -> (f64, f64) {
+    exaggeration.map_or((0.0, 0.0), |e| {
+        let k = view.vertical * f64::from(e);
+        let (low, high) = view.body.relief;
+
+        (low * k, high * k)
+    })
+}
+
+/// How a layer at `origin` looks for its squares in view: the heights it may stand at (`exaggeration`: the relief's,
+/// None on flat ground), the copy of the world it is drawn on, `margin` (Mercator) around what its squares hold,
+/// squares past the far plane left out
+#[must_use]
+pub fn look(origin: DVec2, view: &View, exaggeration: Option<f32>, margin: f64) -> Look {
+    (
+        heights(view, exaggeration),
+        world_shift(origin, view.center),
+        margin,
+        true,
+    )
+}
+
+/// The camera as the layers read it (`isard_graphic_engine::renderer::frame::LayerCamera`), from `camera` and its
+/// `view`
+#[must_use]
+pub fn layer_camera(camera: &Camera, view: &View) -> LayerCamera {
+    LayerCamera {
+        center: view.center,
+        zoom: camera.zoom,
+        bearing: camera.bearing,
+        size: (camera.width, camera.height),
+        near: view.near,
+        horizon: horizon(view),
+    }
+}
+
+/// The horizon of the globe as the shaders test it: the eye from the sphere's center and `View::faces_camera`'s bound
+/// (a point `p` from the center is hidden when `p · eye <= w`); nothing hidden off the globe (w < 0)
+#[must_use]
+pub fn horizon(view: &View) -> [f32; 4] {
+    if view.globe.factor <= 0.0 {
+        return [0.0, 0.0, 0.0, -1.0];
+    }
+
+    let eye = view.eye - view.sphere_center();
+    let r = view.globe.radius;
+
+    [eye.x as f32, eye.y as f32, eye.z as f32, (0.98 * r * r) as f32]
+}
 
 /// Ranges of pieces (`first..end`) in the squares of `grid` that may show in `view`, merged when consecutive; `start`:
 /// first piece of each square (and the end). `heights`: lowest and highest altitudes the network may stand at
@@ -185,119 +241,6 @@ impl Visible {
     }
 }
 
-/// Ranges of items (`first..end`) of some squares (in increasing order), merged when consecutive; `start`: first item
-/// of each square (and the end). Empty squares and squares out of `start` are skipped
-#[must_use]
-pub fn ranges(squares: &[u32], start: &[u32]) -> Vec<(u32, u32)> {
-    let mut out = Vec::new();
-
-    ranges_into(squares, start, &mut out);
-
-    out
-}
-
-/// `ranges` into `out` (cleared first)
-pub fn ranges_into(squares: &[u32], start: &[u32], out: &mut Vec<(u32, u32)>) {
-    out.clear();
-
-    for &s in squares {
-        let (Some(&first), Some(&end)) = (start.get(s as usize), start.get(s as usize + 1)) else {
-            continue;
-        };
-
-        if first >= end {
-            continue;
-        }
-
-        match out.last_mut() {
-            Some(last) if last.1 == first => last.1 = end,
-            _ => out.push((first, end)),
-        }
-    }
-}
-
-/// How items lie, square by square: each square's items in a row (`start`: the first of each square, and the end), or
-/// laid out by bucket already (`by_parts`: per bucket, the first of each square and the end)
-#[derive(Clone, Copy)]
-pub enum Laid<'a> {
-    /// Square after square
-    BySquare(&'a [u32]),
-    /// Bucket after bucket, each bucket's squares in order
-    ByBucket(&'a [Vec<u32>; 4]),
-}
-
-impl Laid<'_> {
-    /// The squares
-    fn squares(self) -> usize {
-        match self {
-            Laid::BySquare(start) => start.len().saturating_sub(1),
-            Laid::ByBucket(starts) => starts[0].len().saturating_sub(1),
-        }
-    }
-
-    /// Each run of items of one square: its first, its end, its square
-    fn runs(self) -> impl Iterator<Item = (usize, usize, usize)> {
-        let (by_square, by_bucket): (&[u32], &[Vec<u32>]) = match self {
-            Laid::BySquare(start) => (start, &[]),
-            Laid::ByBucket(starts) => (&[], starts),
-        };
-
-        std::iter::once(by_square)
-            .chain(by_bucket.iter().map(Vec::as_slice))
-            .flat_map(|start| start.windows(2).enumerate())
-            .map(|(s, w)| (w[0] as usize, w[1] as usize, s))
-    }
-}
-
-pub use isard_graphic_engine::scene::pieces::{PARTS_STRIDE, RELIEF_SEGMENTS};
-
-/// Items (`laid` square by square or by bucket) laid out by the bucket of their parts over the relief
-/// (`BUCKETS`; `parts` each item's where it lies, missing: the most), each bucket's squares in order and
-/// each square's items in their order: the items, and per bucket the first of each square (and the end), for
-/// `ranges_into`. A counting sort: each item's bucket told once, the items placed in a second pass
-#[must_use]
-pub fn by_parts<T: Copy>(items: &[T], parts: &[u32], laid: Laid) -> (Vec<T>, [Vec<u32>; 4]) {
-    let squares = laid.squares();
-    let buckets = BUCKETS;
-    let bucket = |p: u32| buckets.iter().position(|&b| p <= b).unwrap_or(buckets.len() - 1);
-    let mut keys = vec![0u32; items.len()];
-    let mut next = vec![0u32; buckets.len() * squares + 1];
-
-    for (first, end, s) in laid.runs() {
-        let end = end.min(items.len()).max(first);
-
-        for (k, slot) in (first..end).zip(&mut keys[first..end]) {
-            let key = bucket(parts.get(k).copied().unwrap_or(u32::MAX)) * squares + s;
-
-            *slot = key as u32;
-            next[key + 1] += 1;
-        }
-    }
-    // The first place of each bucket and square
-    let mut sum = 0;
-
-    for at in &mut next {
-        sum += *at;
-        *at = sum;
-    }
-
-    let starts: [Vec<u32>; 4] = std::array::from_fn(|b| next[b * squares..=(b + 1) * squares].to_vec());
-    let mut out = items.to_vec();
-
-    for (first, end, _) in laid.runs() {
-        let end = end.min(items.len()).max(first);
-
-        for (item, &key) in items[first..end].iter().zip(&keys[first..end]) {
-            let at = &mut next[key as usize];
-
-            out[*at as usize] = *item;
-            *at += 1;
-        }
-    }
-
-    (out, starts)
-}
-
 /// What a square holds and the planes it is tested against: heights, shift, how far (in squares) it reaches out of
 /// the square, the planes of the frustum (`Frustum::cover`)
 type Bounds = ((f64, f64), f64, f64, u8);
@@ -347,39 +290,10 @@ fn visit(grid: &Grid, view: &View, bounds: Bounds, block: (u32, u32, u32, u32), 
 
 #[cfg(test)]
 mod tests {
-    use isard_graphic_engine::scene::pieces::{Piece, build, sort_by_square};
-
-    #[test]
-    fn items_by_square_are_laid_out_again_by_the_bucket_of_their_parts() {
-        // Two squares: items 0 to 2, then 3 and 4
-        let items = [0, 1, 2, 3, 4];
-        let (out, starts) = by_parts(&items, &[1, 3, 1, 8, 2], Laid::BySquare(&[0, 3, 5]));
-
-        assert_eq!(out, vec![0, 2, 4, 1, 3]);
-        // Bucket 1: both squares' ones; 2 parts: the second square's; 4: the first's; 8: the second's
-        assert_eq!(starts[0], vec![0, 2, 2]);
-        assert_eq!(starts[1], vec![2, 2, 3]);
-        assert_eq!(starts[2], vec![3, 4, 4]);
-        assert_eq!(starts[3], vec![4, 4, 5]);
-
-        let mut ranges = Vec::new();
-
-        ranges_into(&[0, 1], &starts[0], &mut ranges);
-        assert_eq!(ranges, vec![(0, 2)]);
-
-        // Sorted again from their buckets, the relief changed (parts where they lie): item 4 now in 8 parts, 3 in 1
-        let (again, starts) = by_parts(&out, &[1, 1, 8, 3, 1], Laid::ByBucket(&starts));
-
-        assert_eq!(again, vec![0, 2, 3, 1, 4]);
-        assert_eq!(starts[0], vec![0, 2, 3]);
-        assert_eq!(starts[1], vec![3, 3, 3]);
-        assert_eq!(starts[2], vec![3, 4, 4]);
-        assert_eq!(starts[3], vec![4, 4, 5]);
-    }
-
     use super::*;
+    use crate::camera::Camera;
     use isard_geodesy::crs::mercator;
-    use isard_map::camera::Camera;
+    use isard_graphic_engine::scene::pieces::{Piece, build};
 
     fn middle(q: &Piece) -> DVec2 {
         DVec2::new(f64::from(q.from[0] + q.to[0]), f64::from(q.from[1] + q.to[1])) / 2.0
@@ -405,16 +319,6 @@ mod tests {
         }
 
         (nodes, edges)
-    }
-
-    #[test]
-    fn consecutive_squares_merge_into_ranges() {
-        let (_, start) = sort_by_square(&[2, 0, 2, 1, 0], 3);
-
-        // Consecutive squares merge, empty ones are skipped
-        assert_eq!(ranges(&[0, 1, 2], &start), [(0, 5)]);
-        assert_eq!(ranges(&[0, 2], &start), [(0, 2), (3, 5)]);
-        assert_eq!(ranges(&[0, 7], &[0, 0, 4]), Vec::new());
     }
 
     #[test]
@@ -602,5 +506,51 @@ mod tests {
         sorted.sort_unstable();
         assert_eq!(sorted, squares_in_view(&grid, &view, (0.0, 0.0), 0.0, 0.0, true));
         assert!(sorted.len() > 10);
+    }
+
+    #[test]
+    fn the_horizon_hides_the_far_side_of_the_globe() {
+        // The shader's test in f32, against View::faces_camera
+        let behind = |v: &View, p: DVec3| {
+            let [x, y, z, w] = horizon(v);
+            let q = (p - v.sphere_center()).as_vec3();
+
+            q.dot(glam::Vec3::new(x, y, z)) <= w
+        };
+        let mut camera = Camera::new(-80.0, 0.0, 1.2);
+
+        camera.globe = true;
+        camera.width = 640.0;
+        camera.height = 400.0;
+
+        let v = camera.view();
+
+        for lon in (-180..180).step_by(5) {
+            for lat in (-80..=80).step_by(10) {
+                let m = mercator(f64::from(lon), f64::from(lat));
+                let p = v.position(m, -(m.x - v.center.x).round());
+
+                assert_eq!(behind(&v, p), !v.faces_camera(p), "{lon} {lat}");
+            }
+        }
+
+        // Gale crater, on the far side of Tharsis; Valles Marineris in front
+        let at = |lon: f64, lat: f64| {
+            let m = mercator(lon, lat);
+
+            v.position(m, -(m.x - v.center.x).round())
+        };
+
+        assert!(behind(&v, at(137.44, -4.59)));
+        assert!(!behind(&v, at(-59.2, -13.9)));
+
+        // On the plane, nothing hidden
+        let mut flat = Camera::new(-80.0, 0.0, 12.0);
+
+        (flat.width, flat.height, flat.pitch) = (800.0, 600.0, 60.0);
+
+        let flat = flat.view();
+
+        assert!(!behind(&flat, flat.position(mercator(-79.0, 0.5), 0.0)));
     }
 }

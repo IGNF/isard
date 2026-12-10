@@ -20,6 +20,9 @@ isard-graphic-engine = { path = "../../technique/graphic-engine" }
 workspace = true
 
 [dev-dependencies]
+# The anchor's uniforms read as floats by the characterization of what a layer over the ground reads of the view
+# (tests/fixtures/overlay-anchors.json)
+bytemuck = "1"
 # The reference cases (tests/fixtures/cf-dates.json, dates.json, sun.json, clock.json; data/camera-trajectories.json,
 # layer-order.json), read by the tests
 serde_json.workspace = true

@@ -1249,9 +1249,10 @@ struct Hooks<'a> {
 
 impl FrameHooks<dyn SceneLayer, ()> for Hooks<'_> {
     fn place_labels(&mut self, map: &MetalMap, layers: &mut Layers<dyn SceneLayer, ()>) {
-        use isard_core::draw::overlay::TilePool;
-
-        let relief = map.terrain.as_ref().map(|(source, e)| (source as &dyn TilePool, *e));
+        let relief = map
+            .terrain
+            .as_ref()
+            .and_then(|(source, e)| isard_engine::map::frame_relief(source, *e));
 
         self.placing = self.placement.place(
             layers,
@@ -1268,23 +1269,24 @@ impl FrameHooks<dyn SceneLayer, ()> for Hooks<'_> {
         layer: &mut (dyn SceneLayer + 'static),
         drape: Option<&RasterSource<()>>,
     ) -> bool {
-        use isard_core::draw::overlay::TilePool;
-
         let frame = isard_scene::Frame {
             gpu: self.gpu,
-            camera: &map.nav.camera,
+            camera: isard_map::camera::visible::layer_camera(&map.nav.camera, self.view),
             view: self.view,
             sun: Some(self.sun),
             pixel_ratio: self.pixel_ratio,
-            relief: map.terrain.as_ref().map(|(source, e)| (source as &dyn TilePool, *e)),
-            drape: drape.map(|source| source as &dyn TilePool),
+            relief: map
+                .terrain
+                .as_ref()
+                .and_then(|(source, e)| isard_engine::map::frame_relief(source, *e)),
+            drape: drape.map(RasterSource::pages),
             night: self.night,
             canvas: self.canvas,
             effect_ids: false,
-            images: isard_scene::Images {
+            images: isard_graphic_engine::renderer::frame::FrameImages {
                 glyphs: map.glyphs.as_ref().map(isard_engine::symbols::GlyphAtlas::bound),
                 icons: map.icons.as_ref().map(isard_engine::symbols::IconAtlas::bound),
-                ..isard_scene::Images::default()
+                ..isard_graphic_engine::renderer::frame::FrameImages::default()
             },
             now: self.now,
             float_targets: true,
