@@ -7,7 +7,7 @@
 //! (`city::extrusions`), the network (`networks::network`), the flows (`weather::flow`), the labels (`cartography::symbols`), the vector tiles (`cartography::vectors`), the circles, lines and fills
 //! (`data::circles`, `data::lines`, `data::fills`), the volumes (`city::volumes`), the point clouds' points (`lidar::points`); at the root the base, which no trade's layer is
 //! without: the backdrop (`backdrop`: space, the plane's sky, the globe's sphere), the sun's shadows and the night (`shadows`), the page's effects over the frame (`effects`), a raster source's tiles (`raster`), what the layers over the ground share (their
-//! feature tables, `features`; their anchor and page tables are `isard_graphic_engine::renderer::overlay`, the tables
+//! feature tables, `isard_graphic_engine::renderer::feature_tables`; their anchor and page tables are `isard_graphic_engine::renderer::overlay`, the tables
 //! of their fills over the relief `isard_graphic_engine::scene::prisms`), a frame's state (`Frame`); the frame is walked from its graph by `isard_graphic_engine::renderer::frame`. The other layers join it as their steps of #529 move them out of `isard-wgpu`.
 
 pub mod backdrop;
@@ -17,7 +17,6 @@ pub mod custom;
 pub mod data;
 pub mod depth_copy;
 pub mod effects;
-pub mod features;
 pub mod lidar;
 pub mod networks;
 pub mod raster;

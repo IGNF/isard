@@ -2,8 +2,8 @@
 //! their glyphs and icons, whatever the lengths of the arrays.
 
 use super::{LABEL_FLOATS, Label, QUAD_FLOATS, Quad, TEXELS, flag};
-use crate::style::stops_of;
 use glam::DVec2;
+use isard_data::style::layer::stops_of;
 use isard_graphic_engine::scene;
 use std::ops::Range;
 

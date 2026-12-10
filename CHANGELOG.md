@@ -111,6 +111,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   center and scale) or the relief's tops change, where the former selection walked it every frame. The relief's tiles
   are chosen at its own step in `isard-layers::relief::source::tiles`, and the camera follows the relief through one
   function for the page and the native app (`isard_engine::map::follow_camera`). `isard_scene::ground` and `isard_core::mesh::tile_grid` are removed.
+- The feature layers' tables on the GPU (each feature's style, value and visibility, the ramp, the layer's uniforms)
+  moved to the graphic engine (`isard-graphic-engine::renderer::feature_tables`, `FeatureTables`, with the floats per
+  feature and the texels each layer keeps), their layer-wide style and zoom stops to `isard-data::style::layer`, and
+  the circles' points sorted by grid square to `scene::sorted_points`; the lines, circles, fills, volumes, extrusions
+  and vector tiles of the former base read them there. The same draw lists as before
+  (`tests/fixtures/feature-draws.json`, recorded on the former layers).
 
 ### Added
 

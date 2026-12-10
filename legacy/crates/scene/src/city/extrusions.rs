@@ -19,9 +19,9 @@
 //! through its overlay (`Overlay::prepare_draped`).
 
 use crate::Frame;
-use crate::features::Features;
 use glam::DVec2;
-use isard_core::style::{LayerStyle, Layout};
+use isard_data::style::layer::LayerStyle;
+use isard_graphic_engine::renderer::feature_tables::{FeatureTables, Layout};
 use isard_graphic_engine::renderer::draw::{Bindings, Blocks, Draw, DrawList, Material, Mesh, Pass, Passes, Resources};
 use isard_graphic_engine::renderer::overlay::{DRAPE_MARGIN, DrapeStyle, Overlay};
 use isard_graphic_engine::scene::pieces::Grid;
@@ -53,7 +53,7 @@ pub struct BlockUniforms {
 /// A batch of blocks: its feature tables, its anchor, its blocks sorted by square. What it keeps on the GPU is by
 /// handle (`isard_rhi::memory`), but its overlay (on the relief's and the rasters' pools until #529's step 4)
 struct Batch {
-    features: Features,
+    features: FeatureTables,
     overlay: Overlay,
     /// Its uniforms, its anchors on the linked network (RGBA32F per feature: node A, node B, the costs from them)
     uniforms: Buffer,
@@ -135,7 +135,7 @@ impl ExtrusionLayer {
         let origin = (min + max) / 2.0;
         let mut blocks = extrusion::extrude_in(polygons, origin, None, roofs);
         let chunks = extrusion::chunk_blocks(&mut blocks);
-        let mut features = Features::new(gpu, feature_count, Layout::EXTRUSION)?;
+        let mut features = FeatureTables::new(gpu, feature_count, Layout::EXTRUSION)?;
 
         // Polygon numbers to features
         for vertex in &mut blocks.vertices {
@@ -171,7 +171,7 @@ impl ExtrusionLayer {
     }
 
     /// The feature tables of one batch, or of all
-    pub fn features(&mut self, key: Option<u32>) -> Vec<&mut Features> {
+    pub fn features(&mut self, key: Option<u32>) -> Vec<&mut FeatureTables> {
         match key {
             Some(key) => self
                 .keys

@@ -22,9 +22,9 @@ pub mod tile;
 
 use crate::Frame;
 use crate::city::extrusions::BlockUniforms;
-use crate::features::{FeatureUniforms, Features};
 use glam::DVec2;
-use isard_core::style::{LayerStyle, Layout};
+use isard_data::style::layer::LayerStyle;
+use isard_graphic_engine::renderer::feature_tables::{FeatureTables, FeatureUniforms, Layout};
 use isard_data::style::layer::{Kind, LayerAtZoom, LayerRule};
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Passes, Resources};
 use isard_graphic_engine::renderer::material::PIECE_BYTES;
@@ -222,7 +222,7 @@ impl VectorLayer {
     }
 
     /// The feature tables of one tile, or of all those drawn
-    pub fn features(&mut self, key: Option<u32>) -> Vec<&mut Features> {
+    pub fn features(&mut self, key: Option<u32>) -> Vec<&mut FeatureTables> {
         if let Some(key) = key {
             return self
                 .streaming

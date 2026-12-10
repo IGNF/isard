@@ -11,9 +11,9 @@
 
 use crate::Args;
 use glam::DVec2;
-use isard_core::style::FLOATS;
 use isard_geodesy::crs::lon_lat;
 use isard_graphic_engine::renderer::draw::{Bindings, DrawList, Pass, Resources};
+use isard_graphic_engine::renderer::feature_tables::FLOATS;
 use isard_graphic_engine::renderer::frame::FrameImages;
 use isard_graphic_engine::renderer::frame::{Scene, Targets, walk};
 use isard_graphic_engine::renderer::graph::Drawn;

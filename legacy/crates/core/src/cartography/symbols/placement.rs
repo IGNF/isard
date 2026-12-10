@@ -5,8 +5,8 @@
 
 use super::{Fx, Label, Labels, Scene, SymbolStyle, flag};
 use crate::cartography::symbols::collision;
-use crate::style::stops;
 use glam::{DVec2, DVec4};
+use isard_data::style::layer::stops;
 pub use shown::{ICON, TEXT};
 
 /// What a placed label shows, and how its parts turn (the first number of its state, `Labels::visible`)

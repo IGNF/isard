@@ -5,8 +5,9 @@
 
 use isard_graphic_engine::scene::pieces;
 
-use crate::style::{RAMP_TEXELS, stops_of};
 use glam::DVec2;
+use isard_data::style::layer::stops_of;
+use isard_graphic_engine::renderer::feature_tables::RAMP_TEXELS;
 use isard_graphic_engine::scene::pieces::{Lines, Pieces};
 use isard_graphic_engine::scene::simplify::{Distance, Scratch, simplify_into};
 use std::borrow::Cow;

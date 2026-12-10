@@ -11,8 +11,8 @@
 
 use crate::Frame;
 use glam::{DMat4, DVec3};
-use isard_core::style::RAMP_TEXELS;
 use isard_graphic_engine::renderer::draw::{DrawList, Material, Pass, Passes, Span};
+use isard_graphic_engine::renderer::feature_tables::RAMP_TEXELS;
 use isard_graphic_engine::renderer::graph::Target;
 use isard_graphic_engine::renderer::view::clip_matrix;
 use isard_lidar::stream::{ColorBy, Style};

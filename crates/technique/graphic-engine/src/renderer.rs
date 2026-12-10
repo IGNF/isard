@@ -1,7 +1,8 @@
 //! What the renderer draws and how, without a GPU of its own: the layers' draw lists (`draw`: each draw's material,
 //! mesh, bindings and spans, by handle of the GPU's memory), each material by its interface (`material`), an
 //! application's materials described at run time (`custom`), the compute kernels' dispatches (`compute`), the frame's
-//! passes as a graph (`graph`) and walked into their targets (`frame`), a vector tile's buffers uploaded (`tiles`), a
+//! passes as a graph (`graph`) and walked into their targets (`frame`), a vector tile's buffers uploaded (`tiles`), the
+//! feature layers' tables of each feature's style, value and visibility (`feature_tables`), a
 //! decoded mesh's (`meshes`: a model's, a 3D tile's) and its images (`images`), Gaussian splats sorted and projected
 //! (`splats`), a model drawn at many instances (`models`), a 3D Tiles layer's draws (`tiles3d`) and its tiles' fades
 //! (`fades`), a tiled source's pages in a texture array and their Mercator page table (`pages`), the anchor of a layer
@@ -19,6 +20,7 @@ pub mod custom;
 pub mod draw;
 pub mod encode;
 pub mod fades;
+pub mod feature_tables;
 pub mod frame;
 pub mod graph;
 pub mod ground;

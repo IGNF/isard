@@ -11,9 +11,8 @@
 //! the relief's most.
 
 use crate::Frame;
-use crate::features::Features;
 use glam::DVec2;
-use isard_core::style::Layout;
+use isard_graphic_engine::renderer::feature_tables::{FeatureTables, Layout};
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources, Span};
 use isard_graphic_engine::renderer::overlay::Overlay;
 use isard_graphic_engine::scene::pieces::{BUCKETS, Grid, Piece};
@@ -41,7 +40,7 @@ struct LineUniforms {
 /// (feature, length) that the dashes and styles read
 pub struct LineLayer {
     /// Per-feature style (color, width stops, values) and visibility
-    pub features: Features,
+    pub features: FeatureTables,
     /// Dash and gap lengths, in line widths, then a second pair (0, 0 without); 0: solid
     pub dash: [f32; 4],
     /// Their heights are above the sea, else above the ground
@@ -83,7 +82,7 @@ impl LineLayer {
         (heights, sea): (&[f64], bool),
         feature_count: usize,
     ) -> Result<Self, String> {
-        let features = Features::new(gpu, feature_count, Layout::LINE)?;
+        let features = FeatureTables::new(gpu, feature_count, Layout::LINE)?;
         let (built, lines, origin, lifted) = line_layer(geometry, heights);
         let table = filled(gpu, &lines)?;
 

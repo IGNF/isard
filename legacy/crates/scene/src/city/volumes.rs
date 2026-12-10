@@ -8,11 +8,10 @@
 //! width (the features' second color and first size).
 
 use crate::Frame;
-use crate::features::Features;
 use glam::DVec2;
 use isard_core::mesh::volumes::{VolumeMesh, VolumeVertex, volume_mesh};
-use isard_core::style::Layout;
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources};
+use isard_graphic_engine::renderer::feature_tables::{FeatureTables, Layout};
 use isard_graphic_engine::renderer::overlay::Overlay;
 use isard_graphic_engine::scene::shapes::Polygons;
 use isard_rhi::memory::{Buffer, BufferUse, Gpu, Table, TableFormat};
@@ -26,7 +25,7 @@ const DRAPE_MARGIN: f64 = 1e-6;
 /// A volume layer: its prisms' triangles, the features' styles and heights
 pub struct VolumeLayer {
     /// Per-feature style (color, outline's width and color) and visibility
-    pub features: Features,
+    pub features: FeatureTables,
     overlay: Overlay,
     /// Per feature its floor and ceiling (metres), 1 where each is above the sea (`Rgba32Float`)
     heights: Table,
@@ -47,7 +46,7 @@ impl VolumeLayer {
     /// When the features need a table past the GPU's largest texture
     pub fn new(gpu: &dyn Gpu, polygons: &Polygons, feature: &[u32], feature_count: usize) -> Result<Self, String> {
         let mut layer = Self {
-            features: Features::new(gpu, feature_count, Layout::CIRCLE)?,
+            features: FeatureTables::new(gpu, feature_count, Layout::CIRCLE)?,
             overlay: Overlay::new(gpu),
             heights: gpu.table(TableFormat::Rgba32Float, feature_count.max(1))?,
             vertices: gpu.buffer(BufferUse::Vertices, &[]),

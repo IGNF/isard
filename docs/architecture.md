@@ -252,7 +252,7 @@ typed columns (`src/data/geoarrow.ts`, without apache-arrow); all typed arrays, 
 needs it, then dropped: the features hold it already, a layer keeps no more than they.
 
 Each consumer makes its own form from either: the engine its arrays (a feature per part, from the outermost offsets)
-and, from them, its GPU buffers relative to an origin and its style texels (`legacy/crates/core/src/style.rs`); the styles,
+and, from them, its GPU buffers relative to an origin and its style texels (`crates/technique/graphic-engine/src/renderer/feature_tables.rs`); the styles,
 filters and `time` each feature's properties; picking a feature by its index (`featureAt`); the export its GeoJSON
 (`toGeoJson`). The vector tiles and 3D Tiles keep their own direct path, decoded in the workers for the GPU.
 

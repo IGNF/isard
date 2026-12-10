@@ -5,15 +5,15 @@
 //! `circle-pitch-alignment: viewport`) or lying on the ground (`map`); in relief, standing on the ground, the hills
 //! hiding them; on the globe, hidden past its horizon.
 //!
-//! The points are sorted by square of a grid over the layer (`isard_core::mesh::points`), in their order within a
+//! The points are sorted by square of a grid over the layer (`isard_graphic_engine::scene::sorted_points`), in their order within a
 //! square: only the squares in view are drawn, a span of instances each. Circles of different squares overlapping may
 //! stack in another order than the points'.
 
 use crate::Frame;
-use crate::features::Features;
 use glam::DVec2;
-use isard_core::mesh::points::{Point, sort};
-use isard_core::style::Layout;
+use isard_graphic_engine::renderer::feature_tables::{FeatureTables, Layout};
+use isard_graphic_engine::renderer::material::Point;
+use isard_graphic_engine::scene::sorted_points::sort;
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources, Span};
 use isard_graphic_engine::renderer::overlay::{DRAPE_MARGIN, Overlay};
 use isard_graphic_engine::scene::pieces::Grid;
@@ -37,7 +37,7 @@ struct CircleUniforms {
 /// A circle layer: its points sorted by grid square, a quad each
 pub struct CircleLayer {
     /// Per-feature style (colors, radius and stroke width stops, values) and visibility
-    pub features: Features,
+    pub features: FeatureTables,
     /// Lying on the ground rather than facing the screen
     pub on_ground: bool,
     /// The share of each circle, its stroke included, its edge fades over: 0 sharp, 1 opaque at its center only
@@ -68,7 +68,7 @@ impl CircleLayer {
     /// When the features need a table past the GPU's largest texture
     pub fn new(gpu: &dyn Gpu, (points, feature): (&[f64], &[u32]), feature_count: usize) -> Result<Self, String> {
         let mut layer = Self {
-            features: Features::new(gpu, feature_count, Layout::CIRCLE)?,
+            features: FeatureTables::new(gpu, feature_count, Layout::CIRCLE)?,
             on_ground: false,
             blur: 0.0,
             overlay: Overlay::new(gpu),

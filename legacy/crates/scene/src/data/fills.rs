@@ -9,7 +9,7 @@
 //! count. The cost is a few full-screen passes at worst, whatever the relief, and the edges are exact to the pixel.
 //!
 //! The count says that a pixel's ground lies in a prism, not in which: the first face drawn over it would color it, a
-//! neighbour's wall at times in a tilted view. Features of colors of their own (`Features::varied_colors`), or their
+//! neighbour's wall at times in a tilted view. Features of colors of their own (`FeatureTables::varied_colors`), or their
 //! ids read by an effect, take their pixel's feature from a pass over the screen before the frame's
 //! (`Material::FillFeatures` off the frame, into the layer's image of the canvas's size): the ground point under each pixel
 //! (the relief's ground from the camera, `Images::ground_depth`) is found in its square of the grid, then tested
@@ -22,9 +22,8 @@
 //! on its first frame in relief.
 
 use crate::Frame;
-use crate::features::Features;
 use glam::DVec2;
-use isard_core::style::Layout;
+use isard_graphic_engine::renderer::feature_tables::{FeatureTables, Layout};
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources, Span};
 use isard_graphic_engine::scene::pieces::Grid;
 use isard_graphic_engine::scene::prisms::prism_heights;
@@ -87,7 +86,7 @@ impl Tables {
 /// A fill layer: its triangles sorted by grid square (the top cap, then the prism's bottom cap and walls once in relief)
 pub struct FillLayer {
     /// Per-feature style (color, values) and visibility
-    pub features: Features,
+    pub features: FeatureTables,
     uniforms: Buffer,
     vertices: Buffer,
     indices: Buffer,
@@ -132,7 +131,7 @@ impl FillLayer {
     /// When the features or the squares need a table past the GPU's largest texture
     pub fn new(gpu: &dyn Gpu, polygons: &Polygons, feature: &[u32], feature_count: usize) -> Result<Self, String> {
         let mut layer = Self {
-            features: Features::new(gpu, feature_count, Layout::FILL)?,
+            features: FeatureTables::new(gpu, feature_count, Layout::FILL)?,
             uniforms: gpu.uniforms(size_of::<FillUniforms>() as u64),
             vertices: gpu.buffer(BufferUse::Vertices, &[]),
             indices: gpu.buffer(BufferUse::Indices, &[]),

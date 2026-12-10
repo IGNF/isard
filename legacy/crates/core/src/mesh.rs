@@ -2,5 +2,4 @@
 //! by grid square (`points`), volumes between a floor and a ceiling (`volumes`: airspace, corridors, range rings), the mesh of a ground
 //! tile (`tile_grid`)
 
-pub mod points;
 pub mod volumes;

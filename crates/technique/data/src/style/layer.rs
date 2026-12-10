@@ -2,6 +2,10 @@
 //! visibility, and the values that follow the zoom as curves (opacity, caps, joins, translation, dashes). Written by
 //! the domain from a style (`isard-layers::maplibre_style::rule`), evaluated by the renderer at the frame's zoom
 //! (`LayerRule::at`), so that a value following the zoom moves with the camera and not by steps.
+//!
+//! A feature layer's (lines, circles, fills, volumes, extrusions) layer-wide style is simpler (`LayerStyle`): an
+//! opacity as four zoom stops (`stops`), a zoom range, a toggle. Two ways to say a layer's opacity at a zoom until the
+//! feature layers' style is read in Rust (slice 17.4) and takes `ZoomCurve`.
 
 /// A value that follows the zoom: its values at some zooms, in order of zoom, linear between them, the first before
 /// them and the last past them
@@ -190,6 +194,89 @@ impl LayerRule {
     }
 }
 
+/// Value of four zoom stops (zooms, then values) at a zoom, as the shaders' `stops`
+#[must_use]
+pub fn stops([z, v]: &[[f32; 4]; 2], zoom: f64) -> f64 {
+    let zoom = zoom as f32;
+
+    if zoom <= z[0] {
+        return f64::from(v[0]);
+    }
+    for k in 1..4 {
+        if zoom <= z[k] {
+            let t = (zoom - z[k - 1]) / (z[k] - z[k - 1]).max(1e-6);
+
+            return f64::from(v[k - 1] + (v[k] - v[k - 1]) * t);
+        }
+    }
+
+    f64::from(v[3])
+}
+
+/// Four zoom stops from eight floats (zooms, then values)
+#[must_use]
+pub fn stops_of(s: &[f32]) -> Option<[[f32; 4]; 2]> {
+    let s: &[f32; 8] = s.get(..8)?.try_into().ok()?;
+
+    Some([[s[0], s[1], s[2], s[3]], [s[4], s[5], s[6], s[7]]])
+}
+
+/// Layer-wide style
+#[derive(Clone, Copy, Debug)]
+pub struct LayerStyle {
+    /// Opacity as zoom stops: zooms, then values
+    pub opacity: [[f32; 4]; 2],
+    /// Shown from this zoom on (inclusive)
+    pub min_zoom: f64,
+    /// Hidden from this zoom on (exclusive)
+    pub max_zoom: f64,
+    /// Shown at all (the application's toggle)
+    pub visible: bool,
+}
+
+impl Default for LayerStyle {
+    fn default() -> Self {
+        Self {
+            opacity: [[0.0; 4], [1.0; 4]],
+            min_zoom: 0.0,
+            max_zoom: 24.0,
+            visible: true,
+        }
+    }
+}
+
+impl LayerStyle {
+    /// This style with its opacity as zoom stops read from `stops` (eight floats, as `stops_of`; finite values clamped
+    /// to 0-1), kept as it is without them
+    #[must_use]
+    pub fn with_opacity(self, stops: Option<&[f32]>) -> Self {
+        let Some([zooms, values]) = stops.and_then(stops_of) else {
+            return self;
+        };
+
+        if !zooms.iter().chain(&values).all(|v| v.is_finite()) {
+            return self;
+        }
+
+        Self {
+            opacity: [zooms, values.map(|v| v.clamp(0.0, 1.0))],
+            ..self
+        }
+    }
+
+    /// Whether the layer shows at this zoom
+    #[must_use]
+    pub fn shows(&self, zoom: f64) -> bool {
+        self.visible && zoom >= self.min_zoom && zoom < self.max_zoom
+    }
+
+    /// Whether its opacity is under 1 at some zoom
+    #[must_use]
+    pub fn translucent(&self) -> bool {
+        self.opacity[1].iter().any(|&o| o < 1.0)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -236,5 +323,62 @@ mod tests {
 
         assert_eq!((at.opacity, at.join, at.miter_limit), (1.0, Join::Bevel, 1.0));
         assert_eq!((at.translate, at.dash), ([1.0, -2.0], [2.0, 1.0, 0.0, 0.0]));
+    }
+
+    #[test]
+    fn stops_interpolate_linearly_and_hold_outside() {
+        let s = [[10.0, 12.0, 14.0, 16.0], [1.0, 3.0, 3.0, 0.0]];
+
+        assert_eq!(stops(&s, 5.0), 1.0);
+        assert_eq!(stops(&s, 11.0), 2.0);
+        assert_eq!(stops(&s, 13.0), 3.0);
+        assert_eq!(stops(&s, 15.0), 1.5);
+        assert_eq!(stops(&s, 20.0), 0.0);
+
+        // Equal zooms: a step, no division by zero
+        let step = [[10.0, 10.0, 10.0, 10.0], [0.0, 1.0, 1.0, 1.0]];
+
+        assert_eq!(stops(&step, 9.0), 0.0);
+        assert_eq!(stops(&step, 11.0), 1.0);
+    }
+
+    #[test]
+    fn stops_of_reads_eight_floats() {
+        let f = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0];
+
+        assert_eq!(stops_of(&f), Some([[1.0, 2.0, 3.0, 4.0], [5.0, 6.0, 7.0, 8.0]]));
+        assert_eq!(stops_of(&f[..7]), None);
+    }
+
+    #[test]
+    fn layers_show_in_their_zoom_range() {
+        let style = LayerStyle {
+            min_zoom: 10.0,
+            max_zoom: 14.0,
+            ..LayerStyle::default()
+        };
+
+        assert!(!style.shows(9.99) && style.shows(10.0) && style.shows(13.9) && !style.shows(14.0));
+        assert!(
+            !LayerStyle {
+                visible: false,
+                ..LayerStyle::default()
+            }
+            .shows(12.0)
+        );
+    }
+
+    #[test]
+    fn opacities_under_one_are_translucent() {
+        let opaque = LayerStyle::default();
+
+        assert!(!opaque.translucent());
+
+        let fading = LayerStyle {
+            opacity: [[10.0, 12.0, 12.0, 12.0], [0.0, 1.0, 1.0, 1.0]],
+            ..opaque
+        };
+
+        assert!(fading.translucent());
     }
 }
