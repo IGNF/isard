@@ -11,7 +11,39 @@
 //! the engine to free once the frame no longer draws it.
 //!
 //! What streaming knows of a node is only what the tree and the view say: its key (opaque), its children, its error on
-//! screen. It never knows what a tile, a level or a style is: the source's adapter does (`vector_tiles::source`).
+//! screen. It never knows what a tile, a level or a style is: the source's adapter does (`vector_tiles::source`,
+//! `xyz::source`).
+//!
+//! A node with nothing there (`missing`: a 404) is never asked again until the source changes, its nearest ancestor
+//! that can load asked for in its place and standing in for good (MapLibre's `findLoadedParent`). A source asks for
+//! fewer requests than `MAX_REQUESTS` with `max_requests`.
+//!
+//! What a source may ask besides the defaults is its `Policy`, each part off by default (the rasters set them all,
+//! `isard_scene::raster`):
+//! - the loaded descendants of a node still loading stand in for it where they tile it whole, or where no ancestor is
+//!   loaded (`replacing_levels`, `REPLACING_LEVELS` for the rasters: MapLibre's `_retainLoadedChildren`), its nearest
+//!   loaded ancestor first otherwise, as Cesium and the former raster cache; without it, those drawn before inside it
+//!   stand in before its ancestor;
+//! - a cap on the contents held (`max_contents`: a pool of fixed slots), the least recently drawn let go to make room,
+//!   nothing more asked once every content is drawn (a grazing view keeps its nearest nodes);
+//! - coarse nodes first (`cover_levels`, `COVER_LEVELS` for the rasters): where nothing loaded covers a node yet, its
+//!   ancestor that many levels up is asked first, and a node waiting after a failure has its nearest ancestor that can
+//!   load asked, as the former raster cache did (3DTilesRendererJS loads shallow tiles first); the request of an
+//!   ancestor of a wanted node is not cancelled (the former raster engine's `abort_stale`; MapLibre retains a parent
+//!   being loaded);
+//! - requests halved for a while when the server asks for fewer (`throttle`, `throttled`);
+//! - nodes kept besides the view's (`keep`: a flight's destination, the relief round a viewshed's observers): asked
+//!   for after the view's, held, never drawn;
+//! - in a flight to the nodes kept (`fly`), the levels flown through skipped (`skip_flown_levels`): only the covers,
+//!   the wanted nodes too coarse to have one and the destination asked, as Cesium preloads a flight's destination.
+//!
+//! What a source changed and a tree let go forget: `invalidate` (another source) forgets what the source said of each
+//! node (missing, its failures and their pause) and asks every content again; `release_all` (the same source read
+//! again from nothing after a mask changed, or a tree about to be replaced) lets go of every content and request but
+//! keeps what the source said. Neither changes the requests a throttled server takes: that is the server's and the
+//! link's pace, which another source on the same server shares; it grows back by one at each content loaded.
+//!
+//! How a content shows once there (its fade-in over what stood in) is the renderer's (`renderer::pages`), not streaming's.
 
 use crate::spatial::{HAS_CONTENT, NO_NODE, Node, REFINE_ADD, SpatialTree};
 use glam::{DMat4, DVec3, DVec4};
@@ -44,6 +76,18 @@ pub const URGENT_REQUESTS: usize = 4;
 pub const RETRY_FIRST_MS: f64 = 1_000.0;
 /// The longest pause before a node that failed is asked again (ms)
 pub const RETRY_MAX_MS: f64 = 30_000.0;
+/// Levels under a node still loading searched for loaded descendants to stand in for it (MapLibre's
+/// `_retainLoadedChildren`), for a source that asks for it (`Policy::replacing_levels`): the former raster cache's
+/// `DESCENDANT_LEVELS`
+pub const REPLACING_LEVELS: u32 = 3;
+/// Levels up from a node nothing covers yet to the coarse node asked first, for a source that asks for it
+/// (`Policy::cover_levels`): it arrives fast and covers the area while the fine nodes load. The former raster cache's
+/// `COVER_LEVELS`
+pub const COVER_LEVELS: u32 = 2;
+/// How long a source asked for fewer requests (429, 503: `throttled`) asks for none (ms): the former rasters' pause
+pub const THROTTLE_PAUSE_MS: f64 = 1000.0;
+/// Requests in flight a throttled source keeps at least
+pub const THROTTLED_REQUESTS: usize = 2;
 /// Traversals between two prunings of the tree (each a pass over all its nodes)
 const PRUNE_EVERY: u64 = 30;
 /// Traversals a node may go unvisited before its children, with nothing loaded or asked under them, are removed from
@@ -196,8 +240,47 @@ pub struct Load {
     pub urgent: bool,
 }
 
+/// What a source asks of its streaming besides the defaults (the module's doc), each part off in `Policy::default()`:
+/// the vector tiles keep it so, the rasters set it all
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Policy {
+    /// Contents held at most, those asked for counted (a pool of fixed slots); `usize::MAX`: no cap. A node's refresh
+    /// (its content out of date, `invalidate`) needs no room: its new content takes its old one's place
+    pub max_contents: usize,
+    /// Levels up from a node nothing covers yet to the coarse node asked first (`COVER_LEVELS`); 0: none
+    pub cover_levels: u32,
+    /// Levels under a node still loading searched for loaded descendants to stand in for it where they tile it whole
+    /// or where no ancestor is loaded, its nearest loaded ancestor first otherwise (`REPLACING_LEVELS`); 0: none, the
+    /// nodes drawn before inside it stand in before its ancestor
+    pub replacing_levels: u32,
+    /// The requests follow the server's pace (`throttled`); false: a throttled request only fails
+    pub throttle: bool,
+    /// Nodes may be kept besides the view's (`keep`); false: `keep` keeps none
+    pub keep: bool,
+    /// While the view flies to the nodes kept (`fly`), only the covers, the wanted nodes too coarse to have one and
+    /// the destination are asked: the levels flown through are skipped (Cesium's skip LOD); false: asked as at any move
+    pub skip_flown_levels: bool,
+}
+
+impl Default for Policy {
+    fn default() -> Self {
+        Self {
+            max_contents: usize::MAX,
+            cover_levels: 0,
+            replacing_levels: 0,
+            throttle: false,
+            keep: false,
+            skip_flown_levels: false,
+        }
+    }
+}
+
 /// Where a node's content is, as streaming follows it
 #[derive(Clone, Copy, Debug)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "a node's states, independent of each other, each read by its name"
+)]
 struct NodeState {
     /// The bytes of its content (on the GPU), while the tree holds one
     bytes: usize,
@@ -208,6 +291,10 @@ struct NodeState {
     /// Failures in a row, and when it may be asked again (ms)
     failures: u32,
     retry_at: f64,
+    /// Its source has nothing there (`missing`): never asked again until the source changes (`invalidate`)
+    absent: bool,
+    /// Kept besides the view (`keep`): held, never pruned
+    kept: bool,
     /// Since when the view wants it (ms), None when the last traversal did not
     wanted_since: Option<f64>,
     /// Since when it is unwanted while asked for (ms)
@@ -219,9 +306,15 @@ struct NodeState {
     selected: u64,
     /// The last update that drew it
     drawn: u64,
-    /// The last update where it was wanted but not ready, and where something drawn before inside it stood in
+    /// The last update where it was wanted but not ready, and where something drawn inside it stood in
     waiting: u64,
     covered: u64,
+    /// The last update where it was on the way from a node still loading down to a node standing inside it, and
+    /// where it stood inside one (`stand_inside`)
+    path: u64,
+    stands: u64,
+    /// The last update where it was an ancestor of a wanted node: its request is not cancelled (with `cover_levels`)
+    awaited: u64,
 }
 
 impl Default for NodeState {
@@ -232,6 +325,8 @@ impl Default for NodeState {
             requested: None,
             failures: 0,
             retry_at: f64::NEG_INFINITY,
+            absent: false,
+            kept: false,
             wanted_since: None,
             unwanted_since: None,
             split: false,
@@ -240,6 +335,9 @@ impl Default for NodeState {
             drawn: 0,
             waiting: 0,
             covered: 0,
+            path: 0,
+            stands: 0,
+            awaited: 0,
         }
     }
 }
@@ -255,10 +353,29 @@ pub struct Streaming<C> {
     /// Bytes of the contents held but not drawn that are kept (a view coming back finds them), the least recently
     /// drawn let go past it
     pub kept_bytes: usize,
+    /// Requests in flight at most (`MAX_REQUESTS` by default)
+    pub max_requests: usize,
+    /// What the source asks besides the defaults
+    pub policy: Policy,
+    /// Contents held
+    contents: usize,
+    /// The nodes kept besides the view's (`keep`), and the coarse ones asked to stand in (`cover_levels`, a missing
+    /// node's ancestor), wanted while they are
+    kept: Vec<u32>,
+    covers: Vec<u32>,
+    /// The view flies to the nodes kept (`fly`)
+    flying: bool,
+    /// Some node was found missing since the last `invalidate`: the covers are searched for it
+    some_absent: bool,
+    /// Requests in flight the server takes (halved at each `throttled`, one more at each content loaded), and until
+    /// when it takes none (ms)
+    throttle: (usize, f64),
     /// The nodes the last traversal selected, the most wanted first
     wanted: Vec<u32>,
     /// The nodes drawn by the last update: the wanted ones loaded, and while some load, what stands in for them
     drawn: Vec<u32>,
+    /// The nodes drawn in the place of a wanted node still loading, inside it, by that node (`tiling`)
+    inside: Vec<(u32, u32)>,
     /// The nodes the last traversal split
     split: Vec<u32>,
     /// Requests in flight, and their nodes (some cancelled or answered since: checked when read)
@@ -281,8 +398,17 @@ impl<C> Streaming<C> {
             nodes: Vec::new(),
             max_error,
             kept_bytes,
+            max_requests: MAX_REQUESTS,
+            policy: Policy::default(),
+            contents: 0,
+            kept: Vec::new(),
+            covers: Vec::new(),
+            flying: false,
+            some_absent: false,
+            throttle: (usize::MAX, f64::NEG_INFINITY),
             wanted: Vec::new(),
             drawn: Vec::new(),
+            inside: Vec::new(),
             split: Vec::new(),
             in_flight: 0,
             asked: Vec::new(),
@@ -321,6 +447,26 @@ impl<C> Streaming<C> {
     #[must_use]
     pub fn drawn(&self) -> &[u32] {
         &self.drawn
+    }
+
+    /// The nodes that tile the view without overlapping: each wanted node with a content, or while it loads, the nodes
+    /// drawn in its place inside it (`drawn`). A node with neither is there itself: its nearest ancestor drawn stands
+    /// in over it
+    pub fn tiling(&self) -> impl Iterator<Item = u32> + '_ {
+        self.wanted
+            .iter()
+            .filter(|&&node| self.tree.has(node, HAS_CONTENT))
+            .flat_map(|&node| {
+                let first = self.inside.partition_point(|&(wanted, _)| wanted < node);
+                let group = &self.inside[first..];
+                let group = &group[..group.partition_point(|&(wanted, _)| wanted == node)];
+
+                group
+                    .is_empty()
+                    .then_some(node)
+                    .into_iter()
+                    .chain(group.iter().map(|&(_, inside)| inside))
+            })
     }
 
     /// The contents held, each with its node, in the order of the nodes, to change
@@ -362,13 +508,7 @@ impl<C> Streaming<C> {
         (view_changed, moving): (bool, bool),
         now: f64,
     ) -> Option<f64> {
-        if self.tree.is_empty() {
-            let mut roots = Vec::new();
-
-            source.roots(&mut roots);
-            self.tree.set_roots(&roots);
-            self.nodes.resize(self.tree.len(), NodeState::default());
-        }
+        self.plant(source);
         // The nodes wanted and drawn change only with the view or the tree: a still view only plans its requests
         if view_changed || self.changed {
             self.changed = false;
@@ -405,13 +545,121 @@ impl<C> Streaming<C> {
         state.bytes = bytes;
         state.stale = false;
         state.failures = 0;
+        state.absent = false;
         self.in_flight -= 1;
+        self.throttle.0 = self.throttle.0.saturating_add(1);
         self.changed = true;
-        if let Some(old) = self.tree.set_content(node, content) {
-            self.work.released.push(old);
+        match self.tree.set_content(node, content) {
+            Some(old) => self.work.released.push(old),
+            None => self.contents += 1,
         }
 
         Ok(())
+    }
+
+    /// The source has nothing for `node` (a 404): never asked again until the source changes (`invalidate`), its
+    /// nearest ancestor that can load asked for in its place and standing in for good; an out of date content it held
+    /// let go (it is not the source's any more)
+    pub fn missing(&mut self, node: u32) {
+        let Some(state) = self.nodes.get_mut(node as usize) else {
+            return;
+        };
+
+        if state.requested.take().is_none() {
+            return;
+        }
+
+        state.absent = true;
+        state.failures = 0;
+        self.some_absent = true;
+        self.in_flight -= 1;
+        self.changed = true;
+        if self.nodes[node as usize].stale {
+            self.nodes[node as usize].stale = false;
+            if let Some(content) = self.take(node) {
+                self.release(node, content);
+            }
+        }
+    }
+
+    /// The server of `node`'s content asked for fewer requests (429, 503) at `now` (ms): the node failed
+    /// (`failed`); with `Policy::throttle`, the source's requests in flight halved (`THROTTLED_REQUESTS` at least) and
+    /// none asked for `THROTTLE_PAUSE_MS`, one more allowed at each content loaded after (additive increase,
+    /// multiplicative decrease: the source finds the pace its server and its link allow)
+    pub fn throttled(&mut self, node: u32, now: f64) {
+        let in_flight = self.in_flight;
+
+        self.failed(node, now);
+        if !self.policy.throttle {
+            return;
+        }
+        self.throttle = (
+            (self.throttle.0.min(in_flight) / 2).max(THROTTLED_REQUESTS),
+            now + THROTTLE_PAUSE_MS,
+        );
+    }
+
+    /// Keeps the `count` nodes `view` selects most wanted besides the view's own (no view, or without `Policy::keep`:
+    /// none): asked for after them, held, never drawn. A flight's destination loaded ahead, the relief round a
+    /// viewshed's observers. Called when they change, not every frame
+    pub fn keep<S: Source, V: View>(&mut self, source: &S, view: Option<&V>, count: usize) {
+        for &node in &self.kept {
+            let state = &mut self.nodes[node as usize];
+
+            state.kept = false;
+            if state.selected != self.traversals {
+                state.wanted_since = None;
+            }
+        }
+        self.kept.clear();
+
+        let Some(view) = view.filter(|_| self.policy.keep) else {
+            return;
+        };
+
+        self.plant(source);
+
+        let mut selected = self.traverse(source, view, false);
+
+        // The most wanted first, as the view's own (`select`)
+        selected.sort_by(|a, b| a.1.total_cmp(&b.1));
+        selected.truncate(count);
+        for (node, _) in selected {
+            let state = &mut self.nodes[node as usize];
+
+            state.kept = true;
+            state.wanted_since.get_or_insert(f64::NEG_INFINITY);
+            self.kept.push(node);
+        }
+    }
+
+    /// Whether the view flies to the nodes kept (a camera flight to its destination): with
+    /// `Policy::skip_flown_levels`, the levels it flies through are not asked
+    pub fn fly(&mut self, flying: bool) {
+        self.flying = flying;
+    }
+
+    /// The nodes kept besides the view's (`keep`)
+    #[must_use]
+    pub fn kept(&self) -> &[u32] {
+        &self.kept
+    }
+
+    /// Counts of the tree's nodes at `now` (ms), for diagnostics: one pass over them
+    #[must_use]
+    pub fn counts(&self, now: f64) -> Counts {
+        let mut counts = Counts {
+            held: self.contents,
+            in_flight: self.in_flight,
+            ..Counts::default()
+        };
+
+        for state in &self.nodes {
+            counts.absent += usize::from(state.absent);
+            counts.backing_off += usize::from(state.retry_at > now && state.requested.is_none());
+        }
+
+        counts
     }
 
     /// Draws at once the contents loaded since the last update, among the nodes it wanted (the traversal waits for the
@@ -444,7 +692,7 @@ impl<C> Streaming<C> {
 
     /// Lets go of the content of `node` for the engine's own memory budget: asked again when wanted
     pub fn unload(&mut self, node: u32) {
-        if let Some(content) = self.tree.take_content(node) {
+        if let Some(content) = self.take(node) {
             self.nodes[node as usize].stale = false;
             self.release(node, content);
             self.changed = true;
@@ -452,7 +700,9 @@ impl<C> Streaming<C> {
     }
 
     /// Every content is out of date (a source changed: the tiles cut again): those drawn stay until their new content
-    /// is there, those kept not drawn are let go, the requests in flight cancelled and made again
+    /// is there, those kept not drawn are let go, the requests in flight cancelled and made again; what the former
+    /// source said of each node forgotten (missing, its failures and their pause). The throttle stays (the module's
+    /// doc)
     pub fn invalidate(&mut self) {
         self.unload_kept();
         for node in 0..self.nodes.len() as u32 {
@@ -461,45 +711,71 @@ impl<C> Streaming<C> {
             if self.tree.content(node).is_some() {
                 state.stale = true;
             }
+            state.absent = false;
+            state.failures = 0;
+            state.retry_at = f64::NEG_INFINITY;
             if state.requested.take().is_some() {
                 self.in_flight -= 1;
                 self.work.cancel.push(node);
             }
         }
+        self.some_absent = false;
         self.changed = true;
     }
 
-    /// Lets go of everything (the tree replaced by another one): every request cancelled, every content let go
+    /// Lets go of everything (the same source read again from nothing, or the tree about to be replaced): every
+    /// request cancelled, every content let go, asked again when wanted. What the source said of each node stays
+    /// (missing, its failures and their pause), and the throttle (the module's doc)
     pub fn release_all(&mut self) {
         for node in 0..self.nodes.len() as u32 {
             let state = &mut self.nodes[node as usize];
 
+            state.stale = false;
             if state.requested.take().is_some() {
                 self.work.cancel.push(node);
             }
-            if let Some(content) = self.tree.take_content(node) {
-                self.work.unload.push(node);
-                self.work.released.push(content);
+            if let Some(content) = self.take(node) {
+                self.release(node, content);
             }
         }
         self.in_flight = 0;
         self.asked.clear();
         self.drawn.clear();
+        self.inside.clear();
+        self.changed = true;
     }
 
     /// Lets go of the contents held but not drawn (a style changed: they would come back with the old one)
     pub fn unload_kept(&mut self) {
         for node in 0..self.nodes.len() as u32 {
-            let state = &mut self.nodes[node as usize];
-
-            if state.drawn < self.updates
-                && let Some(content) = self.tree.take_content(node)
+            if self.nodes[node as usize].drawn < self.updates
+                && let Some(content) = self.take(node)
             {
-                state.stale = false;
+                self.nodes[node as usize].stale = false;
                 self.release(node, content);
             }
         }
         self.changed = true;
+    }
+
+    /// The tree's roots from `source`, the first time
+    fn plant<S: Source>(&mut self, source: &S) {
+        if self.tree.is_empty() {
+            let mut roots = Vec::new();
+
+            source.roots(&mut roots);
+            self.tree.set_roots(&roots);
+            self.nodes.resize(self.tree.len(), NodeState::default());
+        }
+    }
+
+    /// Takes `node`'s content from the tree, counted
+    fn take(&mut self, node: u32) -> Option<C> {
+        let content = self.tree.take_content(node);
+
+        self.contents -= usize::from(content.is_some());
+
+        content
     }
 
     /// Tells the engine to let go of `node`'s content, taken from the tree
@@ -517,11 +793,38 @@ impl<C> Streaming<C> {
         !self.tree.has(node, HAS_CONTENT) || self.tree.content(node).is_some()
     }
 
-    /// Selects the nodes `view` wants, depth first from the roots: a node is refined while its error on screen is past
-    /// `max_error` (past `max_error / HYSTERESIS` if the last traversal split it) and it has children, its children
-    /// created by `source` the first time; the others are selected, by priority. Marks the nodes split for the next
-    /// traversal and when each selected node became wanted
+    /// Selects the nodes `view` wants (`traverse`, held split by the hysteresis), by priority. Marks the nodes split for
+    /// the next traversal and when each selected node became wanted
     fn select<S: Source, V: View>(&mut self, source: &S, view: &V, now: f64) {
+        let mut selected = self.traverse(source, view, true);
+
+        selected.sort_by(|a, b| a.1.total_cmp(&b.1));
+
+        let before = std::mem::take(&mut self.wanted);
+
+        self.wanted.extend(selected.iter().map(|&(node, _)| node));
+        for &node in &self.wanted {
+            let state = &mut self.nodes[node as usize];
+
+            state.selected = self.traversals;
+            state.wanted_since.get_or_insert(now);
+            state.unwanted_since = None;
+        }
+        // Those that left the selection are no longer wanted
+        for node in before {
+            let state = &mut self.nodes[node as usize];
+
+            if state.selected != self.traversals && !state.kept {
+                state.wanted_since = None;
+            }
+        }
+        self.mark_split();
+    }
+
+    /// The nodes `view` selects, depth first from the roots, with their priority: a node is refined while its error on
+    /// screen is past `max_error` (past `max_error / HYSTERESIS` if the last traversal split it, with `hysteresis`)
+    /// and it has children, its children created by `source` the first time; the others are selected
+    fn traverse<S: Source, V: View>(&mut self, source: &S, view: &V, hysteresis: bool) -> Vec<(u32, f64)> {
         let mut selected: Vec<(u32, f64)> = Vec::with_capacity(self.wanted.len());
         let mut stack: Vec<u32> = self.tree.roots().collect();
         let mut children = Vec::new();
@@ -532,7 +835,7 @@ impl<C> Streaming<C> {
             };
 
             self.nodes[node as usize].visited = self.traversals;
-            let margin = if self.nodes[node as usize].split {
+            let margin = if hysteresis && self.nodes[node as usize].split {
                 1.0 / HYSTERESIS
             } else {
                 1.0
@@ -558,27 +861,8 @@ impl<C> Streaming<C> {
                 selected.push((node, measure.priority));
             }
         }
-        selected.sort_by(|a, b| a.1.total_cmp(&b.1));
 
-        let before = std::mem::take(&mut self.wanted);
-
-        self.wanted.extend(selected.iter().map(|&(node, _)| node));
-        for &node in &self.wanted {
-            let state = &mut self.nodes[node as usize];
-
-            state.selected = self.traversals;
-            state.wanted_since.get_or_insert(now);
-            state.unwanted_since = None;
-        }
-        // Those that left the selection are no longer wanted
-        for node in before {
-            let state = &mut self.nodes[node as usize];
-
-            if state.selected != self.traversals {
-                state.wanted_since = None;
-            }
-        }
-        self.mark_split();
+        selected
     }
 
     /// Marks the ancestors of the nodes wanted as split, those of the last traversal no longer
@@ -601,13 +885,19 @@ impl<C> Streaming<C> {
     }
 
     /// The nodes to draw: each wanted node ready; for one still loading, the nodes drawn before inside it (a zoom
-    /// out keeps the finer ones until it is there), else its nearest ancestor ready (a zoom in keeps the coarser one).
-    /// Where the finer ones drawn before cover only part of a node still loading, the rest stays empty until it comes,
-    /// as with the former page
+    /// out keeps the finer ones until it is there), else its loaded descendants down to `replacing_levels`, else its
+    /// nearest loaded ancestor (a zoom in keeps the coarser one). With `replacing_levels` (the rasters), the loaded
+    /// ancestor comes first, the finer ones drawn instead only where they tile the whole node (MapLibre's
+    /// `_retainLoadedChildren`), or where no ancestor is loaded, the rest of the node tiled with its nodes there
+    /// (`tiling`), as the former raster cache and Cesium do; without it (the vector tiles), those drawn before stand
+    /// in before the ancestor
     fn choose_drawn(&mut self) {
         let update = self.updates;
         let before = std::mem::take(&mut self.drawn);
+        let replacing = self.policy.replacing_levels > 0;
         let mut waiting = Vec::new();
+
+        self.inside.clear();
 
         for i in 0..self.wanted.len() {
             let node = self.wanted[i];
@@ -618,9 +908,10 @@ impl<C> Streaming<C> {
             } else if self.tree.has(node, HAS_CONTENT) {
                 self.draw(node, update);
             }
+            self.await_ancestors(node, update);
         }
 
-        // The nodes drawn before inside a node still loading stay
+        // The nodes drawn before inside a node still loading
         for old in before {
             if !self.tree.is_live(old) || self.tree.content(old).is_none() {
                 continue;
@@ -631,27 +922,123 @@ impl<C> Streaming<C> {
             while ancestor != NO_NODE {
                 if self.nodes[ancestor as usize].waiting == update {
                     self.nodes[ancestor as usize].covered = update;
-                    self.draw(old, update);
+                    if replacing {
+                        self.stand_inside(old, ancestor, update);
+                    } else {
+                        self.draw(old, update);
+                        self.inside.push((ancestor, old));
+                    }
                     break;
                 }
                 ancestor = self.tree.parent(ancestor);
             }
         }
 
-        // Elsewhere, the nearest ancestor with its content
+        // Elsewhere (or with `replacing_levels`, everywhere), its loaded descendants; the nearest loaded ancestor
+        let mut found = Vec::new();
+        let mut pieces = Vec::new();
+
         for node in waiting {
-            if self.nodes[node as usize].covered == update {
+            let covered = self.nodes[node as usize].covered == update;
+
+            if covered && !replacing {
                 continue;
+            }
+
+            found.clear();
+            self.loaded_descendants(node, self.policy.replacing_levels, &mut found);
+            for &descendant in &found {
+                self.stand_inside(descendant, node, update);
             }
 
             let mut ancestor = self.tree.parent(node);
 
-            while ancestor != NO_NODE {
-                if self.tree.has(ancestor, HAS_CONTENT) && self.tree.content(ancestor).is_some() {
-                    self.draw(ancestor, update);
-                    break;
-                }
+            while ancestor != NO_NODE
+                && (!self.tree.has(ancestor, HAS_CONTENT) || self.tree.content(ancestor).is_none())
+            {
                 ancestor = self.tree.parent(ancestor);
+            }
+
+            pieces.clear();
+            let whole = (covered || !found.is_empty()) && self.tile_inside(node, node, update, &mut pieces);
+
+            if ancestor != NO_NODE && !whole {
+                self.draw(ancestor, update);
+                continue;
+            }
+            for &(piece, stands) in &pieces {
+                if stands {
+                    self.draw(piece, update);
+                }
+                self.inside.push((node, piece));
+            }
+        }
+        // By the node they stand in for, each one's in the order drawn
+        self.inside.sort_by_key(|&(node, _)| node);
+    }
+
+    /// Marks the ancestors of `node`, a wanted one, as awaited: their requests in flight are not cancelled (with
+    /// `cover_levels`), as the former raster engine kept those of every wanted tile's ancestors (`abort_stale`)
+    fn await_ancestors(&mut self, node: u32, update: u64) {
+        let mut ancestor = self.tree.parent(node);
+
+        while ancestor != NO_NODE && self.nodes[ancestor as usize].awaited != update {
+            self.nodes[ancestor as usize].awaited = update;
+            ancestor = self.tree.parent(ancestor);
+        }
+    }
+
+    /// Marks `descendant` as standing inside `waiting`, a node still loading, and the nodes on the way between
+    fn stand_inside(&mut self, descendant: u32, waiting: u32, update: u64) {
+        let mut node = descendant;
+
+        self.nodes[descendant as usize].stands = update;
+        while node != waiting {
+            node = self.tree.parent(node);
+            if node == NO_NODE || self.nodes[node as usize].path == update {
+                return;
+            }
+            self.nodes[node as usize].path = update;
+        }
+    }
+
+    /// Tiles `node`, inside `waiting` still loading, with the nodes standing inside it (`stand_inside`) and, where
+    /// none is, the node of the tree there, into `pieces` (each with whether it stands); whether those standing tile
+    /// it whole
+    fn tile_inside(&self, waiting: u32, node: u32, update: u64, pieces: &mut Vec<(u32, bool)>) -> bool {
+        let state = &self.nodes[node as usize];
+
+        if node != waiting && state.stands == update {
+            pieces.push((node, true));
+
+            return true;
+        }
+        if state.path != update {
+            pieces.push((node, false));
+
+            return false;
+        }
+
+        let mut whole = true;
+
+        for child in self.tree.children(node) {
+            whole &= self.tile_inside(waiting, child, update, pieces);
+        }
+
+        whole
+    }
+
+    /// The descendants of `node` holding their content, `levels` deep at most, the shallowest in each branch, into `out`
+    fn loaded_descendants(&self, node: u32, levels: u32, out: &mut Vec<u32>) {
+        if levels == 0 {
+            return;
+        }
+
+        for child in self.tree.children(node) {
+            if self.tree.content(child).is_some() {
+                out.push(child);
+            } else {
+                self.loaded_descendants(child, levels - 1, out);
             }
         }
     }
@@ -666,10 +1053,12 @@ impl<C> Streaming<C> {
         }
     }
 
-    /// Cancels the requests unwanted for `CANCEL_AFTER_MS` at `now`; the time the next one is due
+    /// Cancels the requests unwanted for `CANCEL_AFTER_MS` at `now`, those of an ancestor of a wanted node aside
+    /// (`cover_levels`); the time the next one is due
     fn cancel_unwanted(&mut self, now: f64) -> Option<f64> {
         let mut wake = None;
         let mut asked = std::mem::take(&mut self.asked);
+        let (covering, updates) = (self.policy.cover_levels > 0, self.updates);
 
         // Those no longer asked for (answered, failed, cancelled) leave the list
         asked.retain(|&node| {
@@ -678,7 +1067,10 @@ impl<C> Streaming<C> {
             if state.requested.is_none() {
                 return false;
             }
-            if state.wanted_since.is_some() {
+            // An ancestor of a node still loading arrives to stand in (MapLibre's retained parent being loaded)
+            if state.wanted_since.is_some() || (covering && state.awaited == updates) {
+                state.unwanted_since = None;
+
                 return true;
             }
 
@@ -702,60 +1094,271 @@ impl<C> Streaming<C> {
         wake
     }
 
-    /// Asks for the wanted nodes that need their content, in the view's order, while fewer than `MAX_REQUESTS` are in
-    /// flight: once wanted for `REQUEST_AFTER_MS` while the view moves, once their pause is over after a failure. The
-    /// time the next one waiting is due
+    /// Asks for the nodes that need their content while fewer than `max_requests` are in flight (fewer while the
+    /// server throttles), and while the contents held and asked stay within `max_contents` (the least recently drawn
+    /// let go to make room): first the coarse nodes standing in (`covers`), then the wanted ones in the view's order,
+    /// once wanted for `REQUEST_AFTER_MS` while the view moves, then those kept (`keep`); none before its pause is over
+    /// after a failure. In a flight (`fly`, `Policy::skip_flown_levels`), of the wanted ones only those too coarse to
+    /// have a cover. The time the next one waiting is due
     fn plan_requests(&mut self, moving: bool, now: f64) -> Option<f64> {
-        let mut wake = None;
-
-        for rank in 0..self.wanted.len() {
-            if self.in_flight >= MAX_REQUESTS {
-                break;
-            }
-
-            let node = self.wanted[rank];
-
-            if !self.tree.has(node, HAS_CONTENT) {
-                continue;
-            }
-
-            let state = &mut self.nodes[node as usize];
-
-            if state.requested.is_some() || (self.tree.content(node).is_some() && !state.stale) {
-                continue;
-            }
-
-            let due = if moving {
-                state.wanted_since.map_or(now, |since| since + REQUEST_AFTER_MS)
-            } else {
-                now
-            }
-            .max(state.retry_at);
-
-            if due > now {
-                wake = earliest(wake, Some(due));
-                continue;
-            }
-
-            state.requested = Some(now);
-            self.in_flight += 1;
-            self.asked.push(node);
-            self.work.load.push(Load {
-                node,
-                key: self.tree.key(node),
-                urgent: rank < URGENT_REQUESTS,
-            });
+        self.plan_covers(now);
+        if now < self.throttle.1 {
+            return Some(self.throttle.1);
         }
 
-        wake
+        let mut plan = Plan {
+            limit: self.max_requests.min(self.throttle.0),
+            wake: None,
+            refreshing: None,
+            room: None,
+        };
+
+        // In a flight, the levels flown through are skipped: the covers and the destination load
+        let flying = self.flying && self.policy.skip_flown_levels && !self.kept.is_empty();
+
+        // Read by index: asking changes none of the three lists
+        'asking: {
+            for i in 0..self.covers.len() {
+                if !self.ask(self.covers[i], (true, false), now, &mut plan) {
+                    break 'asking;
+                }
+            }
+            for rank in 0..self.wanted.len() {
+                let node = self.wanted[rank];
+
+                // Flying, only a node nothing covers and too coarse to have a cover
+                if flying && (self.covered(node) || self.ancestor_up(node, self.policy.cover_levels, now).is_some()) {
+                    continue;
+                }
+                if !self.ask(
+                    node,
+                    (rank < URGENT_REQUESTS || flying, moving && !flying),
+                    now,
+                    &mut plan,
+                ) {
+                    break 'asking;
+                }
+            }
+            for i in 0..self.kept.len() {
+                if !self.ask(self.kept[i], (false, false), now, &mut plan) {
+                    break 'asking;
+                }
+            }
+        }
+
+        plan.wake
     }
 
-    /// Lets go of the contents held but not drawn past `kept_bytes`, the least recently drawn first
+    /// Asks for `node` if it needs its content and its time has come (`delayed`: once wanted for `REQUEST_AFTER_MS`),
+    /// first among the requests if `urgent`, room made for it within `max_contents`; false when nothing more can be
+    /// asked by this plan (the requests or the contents at their most)
+    fn ask(&mut self, node: u32, (urgent, delayed): (bool, bool), now: f64, plan: &mut Plan) -> bool {
+        if self.in_flight >= plan.limit {
+            return false;
+        }
+        if !self.wants_content(node) {
+            return true;
+        }
+
+        let state = &self.nodes[node as usize];
+        let due = if delayed {
+            state.wanted_since.map_or(now, |since| since + REQUEST_AFTER_MS)
+        } else {
+            now
+        }
+        .max(state.retry_at);
+
+        if due > now {
+            plan.wake = earliest(plan.wake, Some(due));
+            return true;
+        }
+
+        // A refresh of an out of date content takes its place: it needs no room
+        if self.tree.content(node).is_some() {
+            if let Some(refreshing) = plan.refreshing.as_mut() {
+                *refreshing += 1;
+            }
+        } else if self.full(plan) && !self.make_room(&mut plan.room) {
+            return false;
+        }
+
+        self.nodes[node as usize].requested = Some(now);
+        self.in_flight += 1;
+        self.asked.push(node);
+        self.work.load.push(Load {
+            node,
+            key: self.tree.key(node),
+            urgent,
+        });
+
+        true
+    }
+
+    /// Whether the contents held and asked for, the refreshes aside, are at `max_contents`. The refreshes in flight
+    /// counted the first time the contents reach it
+    fn full(&self, plan: &mut Plan) -> bool {
+        let used = self.contents + self.in_flight;
+
+        if used < self.policy.max_contents {
+            return false;
+        }
+
+        let refreshing = *plan.refreshing.get_or_insert_with(|| {
+            self.asked
+                .iter()
+                .filter(|&&node| self.nodes[node as usize].requested.is_some() && self.tree.content(node).is_some())
+                .count()
+        });
+
+        used - refreshing >= self.policy.max_contents
+    }
+
+    /// Whether `node` has a content to ask for now: one to load, not held (or out of date), not asked, not missing
+    fn wants_content(&self, node: u32) -> bool {
+        let state = &self.nodes[node as usize];
+
+        self.tree.has(node, HAS_CONTENT)
+            && !state.absent
+            && state.requested.is_none()
+            && (self.tree.content(node).is_none() || state.stale)
+    }
+
+    /// The coarse nodes to ask first, wanted while they are: for a wanted node missing (or with `cover_levels`, waiting
+    /// after a failure), its nearest ancestor that can load; with `cover_levels`, where nothing loaded covers a wanted
+    /// node yet, its ancestor `cover_levels` up. The covers of the last plan no longer needed are no longer wanted
+    fn plan_covers(&mut self, now: f64) {
+        for &node in &self.covers {
+            let state = &mut self.nodes[node as usize];
+
+            if state.selected != self.traversals && !state.kept {
+                state.wanted_since = None;
+            }
+        }
+        self.covers.clear();
+        // Without covers asked for nor a node missing (the vector tiles), nothing to search
+        if self.policy.cover_levels == 0 && !self.some_absent {
+            return;
+        }
+
+        for rank in 0..self.wanted.len() {
+            let node = self.wanted[rank];
+
+            if !self.tree.has(node, HAS_CONTENT) || self.tree.content(node).is_some() {
+                continue;
+            }
+
+            let state = &self.nodes[node as usize];
+            let failed = self.policy.cover_levels > 0 && state.retry_at > now;
+            let cover = if state.absent || failed {
+                self.loadable_ancestor(node, now)
+            } else if self.policy.cover_levels > 0 && !self.covered(node) {
+                self.ancestor_up(node, self.policy.cover_levels, now)
+            } else {
+                None
+            };
+
+            if let Some(cover) = cover
+                && !self.covers.contains(&cover)
+            {
+                self.nodes[cover as usize].wanted_since.get_or_insert(now);
+                self.nodes[cover as usize].unwanted_since = None;
+                self.covers.push(cover);
+            }
+        }
+    }
+
+    /// Whether an ancestor of `node` holds its content
+    fn covered(&self, node: u32) -> bool {
+        let mut ancestor = self.tree.parent(node);
+
+        while ancestor != NO_NODE {
+            if self.tree.content(ancestor).is_some() {
+                return true;
+            }
+            ancestor = self.tree.parent(ancestor);
+        }
+
+        false
+    }
+
+    /// The ancestor of `node` `levels` up, or the highest with content below that; None when it is `node` itself or
+    /// it cannot be asked (missing, waiting after a failure)
+    fn ancestor_up(&self, node: u32, levels: u32, now: f64) -> Option<u32> {
+        let mut cover = node;
+
+        for _ in 0..levels {
+            let parent = self.tree.parent(cover);
+
+            if parent == NO_NODE || !self.tree.has(parent, HAS_CONTENT) {
+                break;
+            }
+            cover = parent;
+        }
+
+        let state = &self.nodes[cover as usize];
+
+        (cover != node && !state.absent && state.retry_at <= now).then_some(cover)
+    }
+
+    /// The nearest ancestor of a node missing or failed that may stand in for it: the first with content not missing
+    /// and not waiting after a failure; None if one holding its content comes first
+    fn loadable_ancestor(&self, node: u32, now: f64) -> Option<u32> {
+        let mut ancestor = self.tree.parent(node);
+
+        while ancestor != NO_NODE && self.tree.has(ancestor, HAS_CONTENT) {
+            let state = &self.nodes[ancestor as usize];
+
+            if self.tree.content(ancestor).is_some() {
+                return None;
+            }
+            if !state.absent && state.retry_at <= now {
+                return Some(ancestor);
+            }
+            ancestor = self.tree.parent(ancestor);
+        }
+
+        None
+    }
+
+    /// Lets go of the least recently drawn content not drawn by this update, not kept and not being refreshed, for a
+    /// request's room; false when every content is drawn. `room`: those contents, listed at the first call
+    fn make_room(&mut self, room: &mut Option<Vec<(u64, u32)>>) -> bool {
+        let updates = self.updates;
+        let room = room.get_or_insert_with(|| {
+            let mut list: Vec<(u64, u32)> = (0..self.nodes.len() as u32)
+                .filter(|&node| {
+                    let state = &self.nodes[node as usize];
+
+                    state.drawn != updates
+                        && !state.kept
+                        && state.requested.is_none()
+                        && self.tree.content(node).is_some()
+                })
+                .map(|node| (self.nodes[node as usize].drawn, node))
+                .collect();
+
+            list.sort_unstable_by(|a, b| b.cmp(a));
+            list
+        });
+        let Some((_, node)) = room.pop() else {
+            return false;
+        };
+
+        self.nodes[node as usize].stale = false;
+        if let Some(content) = self.take(node) {
+            self.release(node, content);
+        }
+
+        true
+    }
+
+    /// Lets go of the contents held but not drawn past `kept_bytes`, the least recently drawn first; those kept besides
+    /// the view stay
     fn keep_to_budget(&mut self) {
         let mut kept: Vec<(u64, usize, u32)> = Vec::new();
 
         for (node, state) in self.nodes.iter().enumerate() {
-            if state.drawn != self.updates && self.tree.content(node as u32).is_some() {
+            if state.drawn != self.updates && !state.kept && self.tree.content(node as u32).is_some() {
                 kept.push((state.drawn, state.bytes, node as u32));
             }
         }
@@ -774,15 +1377,15 @@ impl<C> Streaming<C> {
 
             held -= bytes;
             self.nodes[node as usize].stale = false;
-            if let Some(content) = self.tree.take_content(node) {
+            if let Some(content) = self.take(node) {
                 self.release(node, content);
             }
         }
     }
 
     /// Removes the children of the nodes unvisited for `PRUNE_AFTER_TRAVERSALS` whose children are leaves of the
-    /// tree as it stands, holding nothing and asked for nothing: the tree shrinks from its leaves up, a level per
-    /// traversal
+    /// tree as it stands, holding nothing, asked for nothing and not kept: the tree shrinks from its leaves up, a
+    /// level per traversal
     fn prune(&mut self) {
         let Some(oldest) = self.traversals.checked_sub(PRUNE_AFTER_TRAVERSALS) else {
             return;
@@ -801,6 +1404,8 @@ impl<C> Streaming<C> {
                     self.tree.children(child).is_empty()
                         && self.tree.content(child).is_none()
                         && state.requested.is_none()
+                        && !state.kept
+                        && !self.covers.contains(&child)
                 });
 
             if empty {
@@ -811,6 +1416,33 @@ impl<C> Streaming<C> {
             }
         }
     }
+}
+
+/// A plan of requests under way (`Streaming::plan_requests`)
+struct Plan {
+    /// Requests in flight at most
+    limit: usize,
+    /// When the next request waiting is due
+    wake: Option<f64>,
+    /// Requests in flight refreshing a content held (they need no room), counted once the contents reach
+    /// `max_contents`
+    refreshing: Option<usize>,
+    /// The contents that may be let go for room, the most recently drawn first (taken from the end), listed the
+    /// first time one is needed
+    room: Option<Vec<(u64, u32)>>,
+}
+
+/// Counts of a tree's nodes (`Streaming::counts`)
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Counts {
+    /// Contents held
+    pub held: usize,
+    /// Requests in flight
+    pub in_flight: usize,
+    /// Nodes waiting before they are asked again after a failure
+    pub backing_off: usize,
+    /// Nodes with nothing there (`missing`)
+    pub absent: usize,
 }
 
 /// The earlier of two times, either of them missing
@@ -892,6 +1524,11 @@ mod tests {
 
     fn tiles(streaming: &Streaming<()>, nodes: &[u32]) -> Vec<(u32, u32, u32)> {
         nodes.iter().map(|&n| tile(streaming.tree().key(n))).collect()
+    }
+
+    /// The tiles asked since the last work taken
+    fn asked(streaming: &mut Streaming<()>) -> Vec<(u32, u32, u32)> {
+        streaming.take_work().load.iter().map(|load| tile(load.key)).collect()
     }
 
     fn node_of(streaming: &Streaming<()>, wanted: (u32, u32, u32)) -> u32 {
@@ -1137,6 +1774,180 @@ mod tests {
         assert!(s.tree().children(first).is_empty() && s.tree().has(first, CHILDREN_UNKNOWN));
     }
 
+    /// Loads every content asked by the last update, `bytes` each; their nodes
+    fn load_all(s: &mut Streaming<()>, bytes: usize) -> Vec<u32> {
+        let loads = s.take_work().load;
+
+        for load in &loads {
+            assert!(s.loaded(load.node, (), bytes).is_ok());
+        }
+
+        loads.iter().map(|l| l.node).collect()
+    }
+
+    #[test]
+    fn a_tile_with_nothing_there_has_its_nearest_ancestor_asked_and_standing_in_for_good() {
+        let mut s = streaming();
+        let source = Quadtree { deepest: 4 };
+        let view = Wants(vec![(3, 2, 2)]);
+
+        s.update(&source, &view, (true, false), 0.0);
+
+        let node = s.take_work().load[0].node;
+
+        s.missing(node);
+        s.update(&source, &view, (false, false), 1.0);
+
+        // Its parent asked in its place, urgent; the tile itself never again
+        let asked = s.take_work().load;
+
+        assert_eq!(asked.iter().map(|l| tile(l.key)).collect::<Vec<_>>(), [(2, 1, 1)]);
+        assert!(s.loaded(asked[0].node, (), 1).is_ok());
+        s.update(&source, &view, (false, false), 2.0);
+        assert_eq!(tiles(&s, s.drawn()), [(2, 1, 1)]);
+        assert_eq!(s.take_work().load, []);
+        assert_eq!(s.counts(2.0).absent, 1);
+
+        // The source changed: asked again
+        s.invalidate();
+        s.update(&source, &view, (false, false), 3.0);
+        assert!(s.take_work().load.iter().any(|l| l.node == node));
+    }
+
+    #[test]
+    fn where_nothing_covers_a_tile_its_ancestor_some_levels_up_is_asked_first() {
+        let mut s = streaming();
+        let source = Quadtree { deepest: 6 };
+
+        s.policy.cover_levels = 2;
+        s.update(&source, &Wants(vec![(5, 4, 4), (5, 5, 4)]), (true, false), 0.0);
+
+        let asked: Vec<_> = s.take_work().load.iter().map(|l| (tile(l.key), l.urgent)).collect();
+
+        // One cover for both, first and urgent
+        assert_eq!(asked, [((3, 1, 1), true), ((5, 4, 4), true), ((5, 5, 4), true)]);
+    }
+
+    #[test]
+    fn the_loaded_descendants_of_a_tile_still_loading_stand_in_for_it() {
+        let mut s = streaming();
+        let source = Quadtree { deepest: 6 };
+
+        s.policy.replacing_levels = REPLACING_LEVELS;
+        // Two grandchildren loaded, then kept off the view
+        s.update(&source, &Wants(vec![(4, 0, 0), (4, 3, 3)]), (true, false), 0.0);
+        load_all(&mut s, 1);
+        s.update(&source, &Wants(vec![(5, 31, 31)]), (true, false), 1.0);
+        let _asked = s.take_work();
+
+        // Their grandparent wanted: they stand in rather than nothing
+        s.update(&source, &Wants(vec![(2, 0, 0)]), (true, false), 2.0);
+        assert_eq!(tiles(&s, s.drawn()), [(4, 0, 0), (4, 3, 3)]);
+    }
+
+    #[test]
+    fn without_replacing_levels_the_loaded_descendants_of_a_tile_still_loading_do_not_stand_in() {
+        let mut s = streaming();
+        let source = Quadtree { deepest: 6 };
+
+        s.update(&source, &Wants(vec![(4, 0, 0), (4, 3, 3)]), (true, false), 0.0);
+        load_all(&mut s, 1);
+        s.update(&source, &Wants(vec![(5, 31, 31)]), (true, false), 1.0);
+        let _asked = s.take_work();
+
+        // Their grandparent wanted: nothing stands in, as for the vector tiles
+        s.update(&source, &Wants(vec![(2, 0, 0)]), (true, false), 2.0);
+        assert_eq!(tiles(&s, s.drawn()), []);
+    }
+
+    #[test]
+    fn a_capped_tree_asks_only_what_it_can_hold_letting_go_of_what_is_not_drawn() {
+        let mut s = streaming();
+        let source = Quadtree { deepest: 4 };
+
+        s.policy.max_contents = 3;
+        s.update(&source, &Wants(vec![(2, 0, 0), (2, 1, 0)]), (true, false), 0.0);
+        assert_eq!(load_all(&mut s, 1).len(), 2);
+
+        // Four wanted, two held and drawn: room for one; the other waits
+        let four = Wants(vec![(2, 0, 0), (2, 1, 0), (2, 2, 0), (2, 3, 0)]);
+
+        s.update(&source, &four, (true, false), 1.0);
+        assert_eq!(load_all(&mut s, 1).len(), 1);
+        s.update(&source, &four, (false, false), 2.0);
+        assert_eq!(s.take_work().load, []);
+
+        // Elsewhere: the least recently drawn let go to make room
+        s.update(&source, &Wants(vec![(2, 3, 3)]), (true, false), 3.0);
+
+        let work = s.take_work();
+
+        assert_eq!(work.load.len(), 1);
+        assert_eq!(work.unload.len(), 1);
+        assert_eq!(s.counts(3.0).held, 2);
+    }
+
+    #[test]
+    fn a_throttled_source_halves_its_requests_and_pauses() {
+        let mut s = streaming();
+        let source = Quadtree { deepest: 4 };
+        let view = Wants((0..16).map(|x| (4, x, 0)).collect());
+
+        s.policy.throttle = true;
+        s.update(&source, &view, (true, false), 0.0);
+
+        let loads = s.take_work().load;
+
+        assert_eq!(loads.len(), 16);
+        s.throttled(loads[0].node, 10.0);
+        assert_eq!(
+            s.update(&source, &view, (false, false), 11.0),
+            Some(10.0 + THROTTLE_PAUSE_MS)
+        );
+        assert_eq!(s.take_work().load, []);
+        // 15 in flight, the source takes 7: nothing more until some come back
+        s.update(&source, &view, (false, false), 10.0 + RETRY_FIRST_MS);
+        assert_eq!(s.take_work().load, []);
+    }
+
+    #[test]
+    fn nodes_kept_besides_the_view_are_asked_after_it_held_and_never_drawn() {
+        let mut s = Streaming::<()>::new(DVec3::ZERO, 1.0, 0);
+        let source = Quadtree { deepest: 4 };
+        let view = Wants(vec![(3, 0, 0)]);
+
+        s.policy.keep = true;
+        s.keep(&source, Some(&Wants(vec![(3, 7, 7)])), 48);
+        s.update(&source, &view, (true, false), 0.0);
+        assert_eq!(
+            s.take_work()
+                .load
+                .iter()
+                .map(|l| (tile(l.key), l.urgent))
+                .collect::<Vec<_>>(),
+            [((3, 0, 0), true), ((3, 7, 7), false)]
+        );
+        for &node in &[node_of(&s, (3, 0, 0)), node_of(&s, (3, 7, 7))] {
+            assert!(s.loaded(node, (), 1).is_ok());
+        }
+        // Nothing kept off the view by the budget, but the kept node stays
+        s.update(&source, &view, (true, false), 1.0);
+        assert_eq!(tiles(&s, s.drawn()), [(3, 0, 0)]);
+        assert!(s.holds(node_of(&s, (3, 7, 7))));
+    }
+
+    #[test]
+    fn the_nodes_kept_are_the_most_wanted_of_their_view() {
+        let mut s = streaming();
+        let source = Quadtree { deepest: 4 };
+
+        s.policy.keep = true;
+        s.keep(&source, Some(&Wants(vec![(3, 0, 0), (3, 7, 7)])), 1);
+        assert_eq!(tiles(&s, s.kept()), [(3, 0, 0)]);
+        s.keep(&source, Some(&Wants(vec![(3, 7, 7), (3, 0, 0)])), 1);
+        assert_eq!(tiles(&s, s.kept()), [(3, 7, 7)]);
+    }
+
     /// An octree of cubes `2^(1 - level)` wide round the origin, each refined by adding to it, as a point cloud's
     struct Octree {
         deepest: u32,
@@ -1231,5 +2042,266 @@ mod tests {
             .find(|&c| s.tree().bounds(c)[0] > 0.0 && s.tree().bounds(c)[2] < 0.0);
 
         assert!(far.is_some_and(|c| s.tree().children(c).all(|g| !wanted.contains(&g))));
+    }
+
+    #[test]
+    fn a_refresh_takes_its_old_contents_place_in_a_full_capped_tree() {
+        let mut s = streaming();
+        let source = Quadtree { deepest: 4 };
+        let two = Wants(vec![(2, 0, 0), (2, 1, 0)]);
+
+        s.policy.max_contents = 2;
+        s.update(&source, &two, (true, false), 0.0);
+        load_all(&mut s, 1);
+        s.update(&source, &two, (false, false), 1.0);
+
+        // Every content drawn, the tree full: both refreshed all the same
+        s.invalidate();
+        s.update(&source, &two, (false, false), 2.0);
+        let refreshed = load_all(&mut s, 1);
+
+        assert_eq!(tiles(&s, &refreshed), two.0);
+
+        // A third tile has no room while both are drawn
+        let three = Wants(vec![(2, 0, 0), (2, 1, 0), (2, 2, 0)]);
+
+        s.invalidate();
+        s.update(&source, &three, (true, false), 3.0);
+        assert_eq!(
+            s.take_work().load.iter().map(|l| tile(l.key)).collect::<Vec<_>>(),
+            [(2, 0, 0), (2, 1, 0)]
+        );
+    }
+
+    #[test]
+    fn a_failed_tile_has_its_nearest_ancestor_asked_while_it_waits() {
+        let mut s = streaming();
+        let source = Quadtree { deepest: 4 };
+        let view = Wants(vec![(3, 2, 2)]);
+
+        s.policy.cover_levels = 2;
+        s.update(&source, &view, (true, false), 0.0);
+
+        let loads = s.take_work().load;
+
+        assert_eq!(
+            loads.iter().map(|l| tile(l.key)).collect::<Vec<_>>(),
+            [(1, 0, 0), (3, 2, 2)]
+        );
+        assert!(s.loaded(loads[0].node, (), 1).is_ok());
+        s.failed(loads[1].node, 10.0);
+        s.update(&source, &view, (false, false), 11.0);
+        // Its parent asked meanwhile, finer than the cover drawn
+        assert_eq!(
+            s.take_work().load.iter().map(|l| tile(l.key)).collect::<Vec<_>>(),
+            [(2, 1, 1)]
+        );
+    }
+
+    #[test]
+    fn a_tile_out_of_date_found_missing_lets_go_of_its_content() {
+        let mut s = streaming();
+        let source = Quadtree { deepest: 4 };
+        let view = Wants(vec![(2, 1, 1)]);
+
+        s.update(&source, &view, (true, false), 0.0);
+
+        let node = load_all(&mut s, 1)[0];
+
+        s.update(&source, &view, (false, false), 0.5);
+        s.invalidate();
+        s.update(&source, &view, (false, false), 1.0);
+        assert_eq!(s.take_work().load.len(), 1);
+        // The new source has nothing there: the former content is not its own
+        s.missing(node);
+
+        let work = s.take_work();
+
+        assert_eq!((work.unload, work.released.len()), (vec![node], 1));
+        assert!(!s.holds(node));
+    }
+
+    #[test]
+    fn a_source_changed_forgets_the_pause_after_a_failure() {
+        let mut s = streaming();
+        let source = Quadtree { deepest: 4 };
+        let view = Wants(vec![(2, 1, 1)]);
+
+        s.update(&source, &view, (true, false), 0.0);
+
+        let node = s.take_work().load[0].node;
+
+        s.failed(node, 10.0);
+        assert_eq!(s.counts(11.0).backing_off, 1);
+        s.invalidate();
+        assert_eq!(s.counts(11.0).backing_off, 0);
+        s.update(&source, &view, (false, false), 11.0);
+        assert_eq!(s.take_work().load.iter().map(|l| l.node).collect::<Vec<_>>(), [node]);
+    }
+
+    #[test]
+    fn a_cover_no_longer_needed_is_cancelled() {
+        let mut s = streaming();
+        let source = Quadtree { deepest: 6 };
+
+        s.policy.cover_levels = 2;
+        s.update(&source, &Wants(vec![(5, 4, 4)]), (true, false), 0.0);
+
+        let cover = s.take_work().load[0];
+
+        assert_eq!(tile(cover.key), (3, 1, 1));
+        // Elsewhere: the former cover unwanted, cancelled after its grace
+        let there = Wants(vec![(5, 28, 28)]);
+
+        s.update(&source, &there, (true, false), 1.0);
+        // Unwanted from the next plan on
+        s.update(&source, &there, (false, false), 2.0);
+        assert!(!s.take_work().cancel.contains(&cover.node));
+        s.update(&source, &there, (false, false), 2.0 + CANCEL_AFTER_MS);
+        assert!(s.take_work().cancel.contains(&cover.node));
+    }
+
+    #[test]
+    fn letting_go_of_everything_keeps_what_the_source_said_is_missing() {
+        let mut s = streaming();
+        let source = Quadtree { deepest: 4 };
+        let view = Wants(vec![(3, 2, 2), (3, 3, 2)]);
+
+        s.update(&source, &view, (true, false), 0.0);
+
+        let loads = s.take_work().load;
+
+        s.missing(loads[0].node);
+        assert!(s.loaded(loads[1].node, (), 1).is_ok());
+        s.update(&source, &view, (false, false), 1.0);
+
+        let parent = s.take_work().load[0].node;
+
+        s.release_all();
+
+        let work = s.take_work();
+
+        // The parent's request cancelled, the tile let go
+        assert_eq!((work.cancel, work.unload), (vec![parent], vec![loads[1].node]));
+        assert_eq!(
+            s.counts(2.0),
+            Counts {
+                absent: 1,
+                ..Counts::default()
+            }
+        );
+        // Asked again but for the tile missing, its parent in its place
+        s.update(&source, &view, (false, false), 2.0);
+        assert_eq!(
+            s.take_work().load.iter().map(|l| tile(l.key)).collect::<Vec<_>>(),
+            [(2, 1, 1), (3, 3, 2)]
+        );
+    }
+
+    #[test]
+    fn the_tiling_puts_the_tiles_drawn_inside_a_tile_loading_in_its_place() {
+        let mut s = streaming();
+        let source = Quadtree { deepest: 6 };
+
+        s.policy.replacing_levels = REPLACING_LEVELS;
+        s.update(&source, &Wants(vec![(4, 0, 0), (4, 3, 3)]), (true, false), 0.0);
+        load_all(&mut s, 1);
+        s.update(&source, &Wants(vec![(5, 31, 31)]), (true, false), 1.0);
+        let _asked = s.take_work();
+
+        // Their grandparent loading, its neighbour too: the grandchildren in the place of the one, the rest of it tiled
+        // by the tiles there (their ancestor stands in), the other itself
+        s.update(&source, &Wants(vec![(2, 0, 0), (2, 1, 0)]), (true, false), 2.0);
+        assert_eq!(
+            tiles(&s, &s.tiling().collect::<Vec<_>>()),
+            [
+                (4, 0, 0),
+                (4, 1, 0),
+                (4, 0, 1),
+                (4, 1, 1),
+                (3, 1, 0),
+                (3, 0, 1),
+                (4, 2, 2),
+                (4, 3, 2),
+                (4, 2, 3),
+                (4, 3, 3),
+                (2, 1, 0)
+            ]
+        );
+    }
+
+    #[test]
+    fn the_loaded_ancestor_stands_in_unless_the_loaded_descendants_tile_the_whole_tile_loading() {
+        let mut s = streaming();
+        let source = Quadtree { deepest: 6 };
+
+        s.policy.replacing_levels = REPLACING_LEVELS;
+        s.update(&source, &Wants(vec![(3, 0, 0)]), (true, false), 0.0);
+        load_all(&mut s, 1);
+        s.update(&source, &Wants(vec![(1, 0, 0)]), (true, false), 0.5);
+        load_all(&mut s, 1);
+
+        // Their tile between them loading: the ancestor rather than the descendant, which covers a quarter of it
+        s.update(&source, &Wants(vec![(2, 0, 0)]), (true, false), 1.0);
+        assert_eq!(tiles(&s, s.drawn()), [(1, 0, 0)]);
+        assert_eq!(tiles(&s, &s.tiling().collect::<Vec<_>>()), [(2, 0, 0)]);
+
+        // The four children loaded: they tile it whole, the ancestor no longer drawn
+        s.update(
+            &source,
+            &Wants(vec![(3, 0, 0), (3, 1, 0), (3, 0, 1), (3, 1, 1)]),
+            (true, false),
+            2.0,
+        );
+        load_all(&mut s, 1);
+        s.unload(node_of(&s, (2, 0, 0)));
+        s.update(&source, &Wants(vec![(2, 0, 0)]), (true, false), 3.0);
+        assert_eq!(tiles(&s, s.drawn()), [(3, 0, 0), (3, 1, 0), (3, 0, 1), (3, 1, 1)]);
+    }
+
+    #[test]
+    fn the_request_of_an_ancestor_awaited_to_stand_in_is_not_cancelled() {
+        let mut s = streaming();
+        let source = Quadtree { deepest: 6 };
+
+        s.policy.cover_levels = COVER_LEVELS;
+        s.update(&source, &Wants(vec![(2, 0, 0)]), (true, false), 0.0);
+        let _asked = s.take_work();
+
+        // Zoomed in: the tile asked is an ancestor of those wanted, nothing loaded above it
+        s.update(&source, &Wants(vec![(3, 0, 0)]), (true, false), 1.0);
+        s.update(
+            &source,
+            &Wants(vec![(3, 0, 0)]),
+            (false, false),
+            1.0 + CANCEL_AFTER_MS * 2.0,
+        );
+        assert_eq!(s.take_work().cancel, [0u32; 0]);
+        assert!(s.awaits(node_of(&s, (2, 0, 0))));
+    }
+
+    #[test]
+    fn in_a_flight_only_the_covers_and_the_destination_are_asked() {
+        let mut s = streaming();
+        let source = Quadtree { deepest: 8 };
+
+        s.policy = Policy {
+            cover_levels: COVER_LEVELS,
+            keep: true,
+            skip_flown_levels: true,
+            ..Policy::default()
+        };
+        s.keep(&source, Some(&Wants(vec![(7, 0, 0)])), 48);
+        s.fly(true);
+        s.update(&source, &Wants(vec![(6, 9, 9)]), (true, true), 0.0);
+        assert_eq!(
+            asked(&mut s),
+            [(6 - COVER_LEVELS, 9 >> COVER_LEVELS, 9 >> COVER_LEVELS), (7, 0, 0)]
+        );
+
+        // Landed: the view's tile is asked
+        s.fly(false);
+        s.update(&source, &Wants(vec![(6, 9, 9)]), (false, false), 1.0);
+        assert_eq!(asked(&mut s), [(6, 9, 9)]);
     }
 }

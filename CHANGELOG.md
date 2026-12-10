@@ -7,19 +7,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
-- The 3D Tiles tileset read in `isard-layers` (`city::tiles3d::tileset`, `volume`, `implicit`): a tileset, an external
-  one or an implicit subtree gives its tiles as plain values (bounding sphere and box, error, refinement, contents,
-  transform), each handed to the tree as it is read (`tileset::Tiles`), the legacy tree until the traversal moves to
-  `graphic-engine::streaming`. The same tiles as
-  before on the Bâtiments 3D root, the Lille photomesh and `CesiumGS`'s sparse implicit samples
-  (`tests/fixtures/tileset-read.json`, recorded on the former reader).
-
-- The 3D Tiles contents read in `isard-layers` (`city::tiles3d::content` and `metadata`, features `tiles3d`,
-  `instanced`, `draco`, `sog`), SOG files in `isard-graphic-engine` (`formats::sog`) and the points' and splats'
-  vertices in its `renderer`, in place of `legacy/crates/tiles3d`, which keeps the tileset, its traversal and the
-  module. `PropertyValue`, the value of a feature's property, moves to `isard-data::features`. `enu_at`: east on the
-  polar axis now follows Cesium (+Y). The engine wasm stays at 961.1 KB gzipped, about the same as main.
-
+- Raster tiles load through the same streaming traversal as the vector tiles (`isard-graphic-engine`'s `streaming`, extended
+  with tiles not served, a cap on the tiles held, coarse tiles first, nodes kept besides the view, the levels flown through skipped in a
+  flight (smooth profile) and a per-source request limit halved when the server throttles, grouped in its `Policy`, all off by default); their pool and page table moved to the renderer (`renderer::pages`). The
+  same tiles are asked and drawn on the recorded views; a tile of a source changed (`setTime`) now replaces its former
+  image at once instead of fading in over its ancestor, and a request no longer needed is cancelled after 250 ms
+  instead of 300.
 - The tile matrix sets of WMTS layers and OGC API - Tiles tilesets read in Rust (`isard-layers::xyz::tile_matrix_set`,
   the tilesets' metadata by `isard-services::catalog::ogc_api::read_tileset`), by the services module: `wmtsGrid`,
   `parseWmtsGrid`, `parseTileMatrixSet`, `ogcTiles` and `ogcMapTiles` are generated from their declarations and give a
@@ -51,6 +44,17 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   Natively the application no longer brings an image decoder: `set_decoder` and the `Decoder` trait are replaced by
   `set_images(Images::new(threads, wake))`; without it no image is decoded (the raster tiles missing, as without a
   decoder before).
+- The 3D Tiles contents read in `isard-layers` (`city::tiles3d::content` and `metadata`, features `tiles3d`,
+  `instanced`, `draco`, `sog`), SOG files in `isard-graphic-engine` (`formats::sog`) and the points' and splats'
+  vertices in its `renderer`, in place of `legacy/crates/tiles3d`, which keeps the tileset, its traversal and the
+  module. `PropertyValue`, the value of a feature's property, moves to `isard-data::features`. `enu_at`: east on the
+  polar axis now follows Cesium (+Y). The engine wasm stays at 961.1 KB gzipped, about the same as main.
+- The 3D Tiles tileset read in `isard-layers` (`city::tiles3d::tileset`, `volume`, `implicit`): a tileset, an external
+  one or an implicit subtree gives its tiles as plain values (bounding sphere and box, error, refinement, contents,
+  transform), each handed to the tree as it is read (`tileset::Tiles`), the legacy tree until the traversal moves to
+  `graphic-engine::streaming`. The same tiles as
+  before on the Bâtiments 3D root, the Lille photomesh and `CesiumGS`'s sparse implicit samples
+  (`tests/fixtures/tileset-read.json`, recorded on the former reader).
 
 ### Added
 

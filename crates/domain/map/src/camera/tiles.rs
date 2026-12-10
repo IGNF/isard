@@ -180,6 +180,19 @@ impl<'a> TileMeasure<'a> {
         })
     }
 
+    /// Whether a view goes down from `tile` (seen as `seen`), above a source's first level `first` (where the source
+    /// has nothing): only if a tile of that level would show at least half of `tile_px`, as `tile` measures it, or at
+    /// the view center, where a tile of that level has its size on the plane (large tiles of the globe seen from a
+    /// pitched camera have their samples far away, and measure too small). Else the source shows nothing there: a
+    /// source starting at level 3 (the relief of the Moon, of Mars) is not asked from afar
+    #[must_use]
+    pub fn reaches_first_level(&self, tile: TileId, seen: &SeenTile, first: u8, tile_px: f64) -> bool {
+        let levels = 2f64.powi(i32::from(first.saturating_sub(tile.z)));
+
+        seen.apparent / levels > tile_px / 2.0
+            || (contains(tile, self.view.center) && self.view.world_size / 2f64.powi(i32::from(first)) > tile_px / 2.0)
+    }
+
     /// Whether the view is the globe's, whose tiles above `GLOBE_MIN_Z` are always split
     #[must_use]
     pub fn on_globe(&self) -> bool {
@@ -422,18 +435,33 @@ fn nearest_on_plane(view: &View, min: DVec2, max: DVec2, shift: f64) -> f64 {
 pub struct StreamedTiles<'a> {
     /// How the view sees each tile
     pub measure: TileMeasure<'a>,
-    /// A key of the tree back to its tile, as the source packs it (`isard_layers::vector_tiles::source::key_tile`)
+    /// A key of the tree back to its tile, as the source packs it (`isard_layers::xyz::source::key_tile`)
     pub key_tile: fn(u64) -> (u8, u32, u32),
     /// The size on screen past which the source's tiles are refined (CSS pixels): a tile's error is its size over it
     pub refine_pixels: f64,
+    /// The source's first level with content: above it a tile is refined only where that level would show
+    /// (`TileMeasure::reaches_first_level`), as the former raster selection did; 0 for the vector tiles, whose
+    /// traversal goes down every level as the former one did
+    pub first_level: u8,
 }
 
 impl streaming::View for StreamedTiles<'_> {
-    /// The tile of `node` as the view sees it, the globe's first levels always split
+    /// The tile of `node` as the view sees it, the globe's first levels always split; above the source's first level,
+    /// split only where that level would show (else selected, with nothing to load)
     fn measure<C>(&self, tree: &SpatialTree<C>, node: u32) -> Option<Measure> {
         let (z, x, y) = (self.key_tile)(tree.key(node));
-        let seen = self.measure.measure(TileId::new(z, x, y))?;
-        let error = if self.measure.on_globe() && z < GLOBE_MIN_Z {
+        let tile = TileId::new(z, x, y);
+        let seen = self.measure.measure(tile)?;
+        let error = if z < self.first_level {
+            if self
+                .measure
+                .reaches_first_level(tile, &seen, self.first_level, self.refine_pixels)
+            {
+                f64::INFINITY
+            } else {
+                0.0
+            }
+        } else if self.measure.on_globe() && z < GLOBE_MIN_Z {
             f64::INFINITY
         } else {
             seen.size / self.refine_pixels

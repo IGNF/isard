@@ -540,7 +540,7 @@ impl Engine {
             })
             .chain(terrain)
             .map(|(id, layer)| {
-                let stats = layer.stats;
+                let stats = layer.stats();
 
                 crate::js::object(&[
                     ("id", id.into()),

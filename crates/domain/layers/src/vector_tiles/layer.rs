@@ -5,11 +5,12 @@
 //! holds one `VectorTileTasks` per layer, hands it each frame's work and does what each change answers.
 
 use super::rules::rules;
-use super::source::{source_tile, tile_key};
+use super::source::source_tile;
 use super::task::{TaskStyle, VectorTileTask};
 use crate::city::RoofMode;
 use crate::maplibre_style::json::Json;
 use crate::maplibre_style::load::LoadedStyle;
+use crate::xyz::source::tile_key;
 use isard_data::style::layer::LayerRule;
 use isard_graphic_engine::streaming::Work;
 use isard_system::{Output, Priority, Task, Tasks};
@@ -553,7 +554,7 @@ mod tests {
     fn a_tile_cut_under_an_older_style_is_restyled_at_the_next_dispatch() {
         let started = Started::default();
         let mut tasks = VectorTileTasks::default();
-        let key = super::super::source::tile_key(16, 33_200, 22_550);
+        let key = crate::xyz::source::tile_key(16, 33_200, 22_550);
         let load = |node| isard_graphic_engine::streaming::Load {
             node,
             key,

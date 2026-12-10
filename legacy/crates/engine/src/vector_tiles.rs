@@ -29,7 +29,8 @@ use isard_layers::vector_tiles::layer::{Group, Restyle, VectorTileLayer, VectorT
 use isard_layers::vector_tiles::mvt;
 use isard_layers::vector_tiles::packed::Packed;
 use isard_layers::vector_tiles::pick::PickedFeature;
-use isard_layers::vector_tiles::source::{REFINE_PIXELS, VectorTileSource, key_tile};
+use isard_layers::vector_tiles::source::{REFINE_PIXELS, VectorTileSource};
+use isard_layers::xyz::source::key_tile;
 use isard_map::camera::View;
 use isard_map::camera::tiles::{ReliefTops, StreamedTiles, TileMeasure};
 use isard_rhi::memory::Gpu;
@@ -90,6 +91,7 @@ impl VectorTileStream {
             measure: TileMeasure::new(view, tops, self.reach),
             key_tile,
             refine_pixels: REFINE_PIXELS,
+            first_level: 0,
         };
         let wake = layer.streaming.update(&self.source, &measure, (changed, moving), now);
 
@@ -583,6 +585,7 @@ mod tests {
                     measure: TileMeasure::new(&frame, &tops, reach),
                     key_tile,
                     refine_pixels: REFINE_PIXELS,
+                    first_level: 0,
                 },
                 (true, false),
                 0.0,

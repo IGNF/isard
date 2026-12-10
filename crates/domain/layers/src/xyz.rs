@@ -5,7 +5,11 @@
 //! - `archive`: the files that hold tiles, read in place by range requests: `PMTiles` v3 (`archive::pmtiles`) and
 //!   `MBTiles` (`archive::mbtiles`, on `graphic_engine::formats::sqlite`)
 //! - `tile_matrix_set`: the levels a raster is served in, read from a WMTS's capabilities or OGC's JSON
+//! - `source`: a source's tiles as the quadtree the engine streams (`XyzSource`), a tile's key in it
+//! - `template`: a tile's URL from its source's template
 
 pub mod archive;
 pub mod download;
+pub mod source;
+pub mod template;
 pub mod tile_matrix_set;

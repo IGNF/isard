@@ -74,6 +74,8 @@ serde_json = "1"
 criterion.workspace = true
 # The recorded orthophoto tiles decoded as the native application decodes them (`raster::blank`'s tests)
 image = { version = "0.25", default-features = false, features = ["jpeg"] }
+# The memory without a GPU a raster source's tests make its pool in
+isard-rhi = { path = "../../../crates/systems/rhi", features = ["testing"] }
 
 [[bench]]
 name = "vector_tiles"

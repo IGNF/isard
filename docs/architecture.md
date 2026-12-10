@@ -481,7 +481,7 @@ it is today, where it goes, and why.
   stays in the core and names no API: the lists, the memory port, the WGSL (naga writes MSL, SPIR-V and HLSL alike),
   the view's uniforms.
 - **Virtual texturing** ([#503](https://github.com/IGNF/isard/issues/503)). _Today_: a texture array per raster source,
-  least recently used first (`render/layers/raster.rs`), page tables (`legacy/crates/core/src/raster/page.rs`,
+  least recently used first (`render/layers/raster.rs`), page tables (`crates/technique/graphic-engine/src/renderer/pages.rs`,
   `render/shared/overlay.rs`), a stack of up to four sources (`raster::STACK`) in one instanced call (`legacy/crates/scene/src/ground.rs`, drawn by
   `render/layers/raster/pass.rs`); the
   3D Tiles drawn with their own textures, a draw per tile. _Target_: one cache of pages shared by the rasters and the

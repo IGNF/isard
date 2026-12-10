@@ -1,9 +1,9 @@
 //! The window of a raster in its own grid (a projected CRS's tiling, `cartography::grid`) over one tile of the
 //! ground: what each of a few cells draws, the ground's fragments finding their tile through it.
 
-use crate::raster::cache::Sample;
-use crate::raster::page::MAX_LEVEL;
 use glam::DVec2;
+use isard_graphic_engine::renderer::pages::MAX_TABLE_LEVEL;
+use isard_graphic_engine::renderer::pages::Sample;
 use isard_map::camera::tiles::TileId;
 
 /// Most cells a window takes across and down: a ground tile and a tile of the grid are both about `tile_px` on screen,
@@ -52,7 +52,7 @@ pub fn window(min: DVec2, max: DVec2, level: u8, mut sample: impl FnMut(TileId) 
             cell(max.y, level) - cell(min.y, level) + 1,
         )
     };
-    let mut level = level.min(MAX_LEVEL);
+    let mut level = level.min(MAX_TABLE_LEVEL);
 
     while level > 0 && {
         let (w, h) = span(level);
@@ -113,12 +113,18 @@ mod tests {
 
         match ancestor {
             Some(a) if a == loaded => Sample {
-                front: Some((9, crate::raster::cache::crop(tile, a))),
+                front: Some((
+                    9,
+                    isard_graphic_engine::renderer::pages::crop((tile.z, tile.x, tile.y), (a.z, a.x, a.y)),
+                )),
                 back: None,
                 fade: 1.0,
             },
             Some(a) => Sample {
-                front: Some((2, crate::raster::cache::crop(tile, a))),
+                front: Some((
+                    2,
+                    isard_graphic_engine::renderer::pages::crop((tile.z, tile.x, tile.y), (a.z, a.x, a.y)),
+                )),
                 back: None,
                 fade: 1.0,
             },

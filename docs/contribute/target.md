@@ -517,7 +517,7 @@ COPC and Potree together, apart from any rendering
 `layers::relief` says which pages hold altitudes; the page tables, those of altitudes included, are the renderer's,
 in the page cache where draping composes its pages (decided 28 November). Today's page table is already generic: a
 tile pool's table, which the draped layers and the 3D Tiles read for altitudes
-(`legacy/crates/core/src/raster/page.rs`). A second table in `relief` would write the notion twice. This is the
+(`crates/technique/graphic-engine/src/renderer/pages.rs`). A second table in `relief` would write the notion twice. This is the
 correction the draping study of 26 November proposed, and a condition of the draping slice.
 
 ### Widgets
