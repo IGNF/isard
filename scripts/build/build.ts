@@ -140,6 +140,13 @@ const MODULES: { name: string; crate: string; cargo: string[]; bindgen?: string[
     why: 'MGRS, the .prj reading and the proj4 definitions of the SDK (`geodesy/geodesy.api.ts`) on crates/domain/geodesy, through bindings/geodesy-texts, compiled at their first call',
   },
   {
+    name: 'isard_features',
+    crate: 'isard_bindings_features',
+    cargo: ['-p', 'isard-bindings-features'],
+    // Embedded in the package as base64 (below), not a file next to the bundles
+    why: "a GeoArrow table's geometry column read from its buffers (`addFills`, `addLines`, `addCircles` given a table) on crates/technique/data, through bindings/features, compiled with the first table",
+  },
+  {
     name: 'isard_map',
     crate: 'isard_bindings_map',
     cargo: ['-p', 'isard-bindings-map'],
@@ -154,7 +161,7 @@ const MODULES: { name: string; crate: string; cargo: string[]; bindgen?: string[
   },
 ];
 /** The modules embedded in the package, never fetched: not copied next to the bundles */
-const EMBEDDED = new Set(['isard_geodesy', 'isard_geodesy_texts', 'isard_map']);
+const EMBEDDED = new Set(['isard_geodesy', 'isard_geodesy_texts', 'isard_features', 'isard_map']);
 const wasmOf = (name: string) => `${bindings}/${name}_bg.wasm`;
 
 // The bindings generator must be the version of the wasm-bindgen crate (Cargo.lock), or the module does not load

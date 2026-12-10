@@ -1,25 +1,28 @@
 /**
  * GeoArrow tables into the feature layers' columns (#502): an Arrow table as apache-arrow's `Table` holds it, read
  * through its buffers (isard does not depend on apache-arrow: the application brings it, or DuckDB-Wasm, parquet-wasm,
- * GeoArrow's own libraries). The geometry column is found by its GeoArrow extension (`geoarrow.point`, `.linestring`,
+ * GeoArrow's own libraries). Its geometry column is read by the features module (`bindings/features` on
+ * `isard_data::features::formats::geoarrow`): found by its GeoArrow extension (`geoarrow.point`, `.linestring`,
  * `.polygon`, `.multipoint`, `.multilinestring`, `.multipolygon`, coordinates interleaved or separated, or `.wkb`), else
- * by a GeoParquet file's `geo` metadata; its coordinates are read once into Mercator (from its CRS when it names a
- * projected one), its offsets kept as they are where they can be. The other columns are the features' attributes:
- * numbers, strings and dictionaries kept in their buffers, the other types read value by value.
+ * by a GeoParquet file's `geo` metadata, its chunks' buffers listed here and gathered there in the layer's kind; its
+ * coordinates then converted once into Mercator (from its CRS when it names a projected one). The other columns are
+ * the features' attributes: numbers, strings and dictionaries kept in their buffers, the other types read value by
+ * value.
  */
 
-import { type ApplicationCrs, type Crs, getCrs, isGeographic } from '../geodesy/geodesy.api.ts';
+import { getCrs, isGeographic } from '../geodesy/geodesy.api.ts';
+import { bytesOfBase64 } from '../util/base64.ts';
 import type { Properties } from '../util/geojson.ts';
 import { isRecord } from '../util/guards.ts';
+import { type GeoArrowColumn, geoArrowColumn, initSync } from '../wasm/isard_features.js';
+import embedded from '../wasm/isard_features_wasm.js';
 import {
   type AttributeColumn,
   FeatureColumns,
   type GeometryColumns,
   type GeometryKind,
-  geoJsonGeometry,
   toMercator,
 } from './columns.ts';
-import { parseWkb } from './wkb.ts';
 
 /**
  * An Arrow table with a GeoArrow geometry column, as apache-arrow's `Table` is (version 9 and later): the parts isard
@@ -123,127 +126,34 @@ const validity = (chunk: Chunk): Uint8Array | undefined => {
 
 // ── The geometry ──
 
-/** A geometry column's encoding and CRS */
-interface Encoding {
-  readonly name: 'point' | 'linestring' | 'polygon' | 'multipoint' | 'multilinestring' | 'multipolygon' | 'wkb';
-  readonly crs: string | undefined;
-}
+/** Whether the features module is instantiated */
+const module = { ready: false };
 
-const ENCODINGS: readonly Encoding['name'][] = [
-  'point',
-  'linestring',
-  'polygon',
-  'multipoint',
-  'multilinestring',
-  'multipolygon',
-  'wkb',
-];
-const isEncoding = (name: string): name is Encoding['name'] => ENCODINGS.some((e) => e === name);
-
-/** A CRS as GeoArrow and GeoParquet give it, as a name `getCrs` knows: a string (`EPSG:2154`, `OGC:CRS84`), or a
- * PROJJSON object by its `id`; undefined for none (longitudes and latitudes) */
-const crsName = (crs: unknown): string | undefined => {
-  if (typeof crs === 'string') return crs.trim().startsWith('{') ? crsName(JSON.parse(crs)) : crs;
-  if (!isRecord(crs) || !isRecord(crs.id)) return undefined;
-
-  const { authority, code } = crs.id;
-
-  return typeof authority === 'string' && (typeof code === 'number' || typeof code === 'string')
-    ? `${authority}:${code}`
-    : undefined;
+/** The features module ready: compiled from the package's bytes with the first table, on the page */
+const featuresModule = (): void => {
+  if (module.ready) return;
+  if (embedded === undefined) throw new Error("isard: the features module is the page's, not a worker's");
+  initSync({ module: new WebAssembly.Module(bytesOfBase64(embedded)) });
+  module.ready = true;
 };
 
-const parsed = (json: string | undefined): unknown => {
-  if (json === undefined || json === '') return undefined;
-  try {
-    return JSON.parse(json);
-  } catch {
-    return undefined;
-  }
-};
+const KIND_NUMBERS: Record<GeometryKind, number> = { points: 0, lines: 1, polygons: 2 };
 
-/** The table's geometry column: the first with a GeoArrow extension, else the primary column of its GeoParquet
- * metadata */
-const geometryField = (table: GeoArrowTable): { name: string; encoding: Encoding } => {
-  for (const field of table.schema.fields) {
-    const extension = field.metadata.get('ARROW:extension:name') ?? '';
+/** A native chunk's lists down to its coordinates: each list's offsets, from the chunk's own (sliced to its rows) to
+ * the one above the coordinates, and the coordinates' node */
+const lists = (chunk: Chunk, depth: number): { offsets: (Int32Array | undefined)[]; coordinates: Chunk } => {
+  const offsets: (Int32Array | undefined)[] = [undefined, undefined, undefined];
+  let node = chunk;
 
-    if (!extension.startsWith('geoarrow.')) continue;
+  for (let level = 0; level < depth; level++) {
+    const child = node.children[0];
 
-    const name = extension.slice('geoarrow.'.length);
-
-    if (!isEncoding(name)) throw new Error(`isard: a GeoArrow column of ${extension}, not read`);
-
-    const meta = parsed(field.metadata.get('ARROW:extension:metadata'));
-
-    return { name: field.name, encoding: { name, crs: isRecord(meta) ? crsName(meta.crs) : undefined } };
+    if (!child) throw new Error('isard: a GeoArrow list without its values');
+    offsets[level] = listOffsets(node);
+    node = child;
   }
 
-  const geo = parsed(table.schema.metadata.get('geo'));
-  const primary = isRecord(geo) && typeof geo.primary_column === 'string' ? geo.primary_column : undefined;
-  const column = primary !== undefined && isRecord(geo) && isRecord(geo.columns) ? geo.columns[primary] : undefined;
-  const name = isRecord(column) && typeof column.encoding === 'string' ? column.encoding.toLowerCase() : '';
-
-  if (primary === undefined || !isEncoding(name)) throw new Error('isard: no GeoArrow geometry column in the table');
-
-  return { name: primary, encoding: { name, crs: isRecord(column) ? crsName(column.crs) : undefined } };
-};
-
-/** Nested lists an encoding has above its coordinates */
-const DEPTH: Record<Exclude<Encoding['name'], 'wkb'>, number> = {
-  point: 0,
-  linestring: 1,
-  multipoint: 1,
-  polygon: 2,
-  multilinestring: 2,
-  multipolygon: 3,
-};
-
-/** A geometry column's chunks gathered: the offsets of each level from 0, the coordinates' x, y (and z) */
-interface Gathered {
-  readonly offsets: Uint32Array[];
-  readonly positions: Float64Array;
-  readonly heights: Float64Array | undefined;
-}
-
-/** The coordinates of a chunk of coordinates (interleaved or separated), from `first` to `end`, into `positions` and
- * `heights` from `at`: x and y as they are, projected afterwards */
-const readCoordinates = (
-  chunk: Chunk,
-  first: number,
-  end: number,
-  into: { positions: Float64Array; heights: Float64Array | undefined },
-  at: number,
-): void => {
-  const { positions, heights } = into;
-
-  if (chunk.type.typeId === TYPE.fixedSizeList) {
-    const values = chunk.children[0]?.values;
-    const size = chunk.type.listSize ?? 2;
-
-    if (!isFloat64(values)) throw new Error('isard: GeoArrow coordinates not in 64-bit floats');
-    if (size === 2 && !heights) {
-      positions.set(values.subarray(2 * first, 2 * end), 2 * at);
-
-      return;
-    }
-    for (let i = first, o = at; i < end; i++, o++) {
-      positions[2 * o] = values[size * i] ?? 0;
-      positions[2 * o + 1] = values[size * i + 1] ?? 0;
-      if (heights) heights[o] = values[size * i + 2] ?? 0;
-    }
-
-    return;
-  }
-
-  const [x, y, z] = chunk.children.map((child) => child.values);
-
-  if (!isFloat64(x) || !isFloat64(y)) throw new Error('isard: GeoArrow coordinates not in 64-bit floats');
-  for (let i = first, o = at; i < end; i++, o++) {
-    positions[2 * o] = x[i] ?? 0;
-    positions[2 * o + 1] = y[i] ?? 0;
-  }
-  if (heights && isFloat64(z)) heights.set(z.subarray(first, end), at);
+  return { offsets, coordinates: node };
 };
 
 /** Whether coordinates have a z: three or four numbers interleaved (`xyz`, `xyzm`, not `xym`), or a `z` field */
@@ -255,129 +165,91 @@ const hasZ = (type: ChunkType): boolean => {
   return type.listSize === 4 || (type.listSize === 3 && names[0] !== 'xym');
 };
 
-/** A native encoding's chunks gathered into one geometry: each level's offsets from 0, the coordinates once */
-const gather = (chunks: readonly Chunk[], depth: number): Gathered => {
-  /** Each chunk's lists down to its coordinates: per level, the offsets of its rows, and the coordinates it uses */
-  const walked = chunks.map((chunk) => {
-    const levels: Int32Array[] = [];
-    let node = chunk;
-    let [first, end] = [0, chunk.length];
+/** A native chunk's buffers handed to the module: its lists' offsets and its coordinates, interleaved or separated */
+const addNative = (column: GeoArrowColumn, chunk: Chunk): void => {
+  const { offsets, coordinates } = lists(chunk, column.depth());
+  const [outer, middle, inner] = offsets;
 
-    for (let level = 0; level < depth; level++) {
-      const offsets = listOffsets(node);
-      const child = node.children[0];
+  if (coordinates.type.typeId === TYPE.fixedSizeList) {
+    const values = coordinates.children[0]?.values;
 
-      if (!child) throw new Error('isard: a GeoArrow list without its values');
-      levels.push(offsets.subarray(first, end + 1));
-      [first, end] = [offsets[first] ?? 0, offsets[end] ?? 0];
-      node = child;
-    }
+    if (!isFloat64(values)) throw new Error('isard: GeoArrow coordinates not in 64-bit floats');
+    column.interleavedChunk(
+      chunk.length,
+      outer,
+      middle,
+      inner,
+      values,
+      coordinates.type.listSize ?? 2,
+      hasZ(coordinates.type),
+    );
 
-    return { levels, coordinates: node, first, end };
-  });
-  const total = walked.reduce((sum, w) => sum + w.end - w.first, 0);
-  const lifted = walked[0] !== undefined && hasZ(walked[0].coordinates.type);
-  const into = { positions: new Float64Array(2 * total), heights: lifted ? new Float64Array(total) : undefined };
-  /** The rows of each level so far, where the next chunk's start */
-  const bases = new Array<number>(depth + 1).fill(0);
-  const offsets = Array.from({ length: depth }, (_, level) => {
-    const rows = walked.reduce((sum, w) => sum + (w.levels[level]?.length ?? 1) - 1, 0);
-
-    return new Uint32Array(rows + 1);
-  });
-
-  walked.forEach(({ levels, coordinates, first, end }) => {
-    levels.forEach((level, k) => {
-      const out = offsets[k];
-      const start = level[0] ?? 0;
-      const base = bases[k + 1] ?? 0;
-      const row = bases[k] ?? 0;
-
-      if (!out) return;
-      for (let i = 0; i < level.length; i++) out[row + i] = (level[i] ?? 0) - start + base;
-    });
-    readCoordinates(coordinates, first, end, into, bases[depth] ?? 0);
-    levels.forEach((level, k) => {
-      bases[k] = (bases[k] ?? 0) + level.length - 1;
-    });
-    bases[depth] = (bases[depth] ?? 0) + end - first;
-  });
-
-  return { offsets, ...into };
-};
-
-/** 0, 1, … n: one entry each */
-const identity = (n: number): Uint32Array => Uint32Array.from({ length: n + 1 }, (_, i) => i);
-
-/** Offsets composed: for each entry of `outer`, its first entry two levels down */
-const compose = (outer: Uint32Array, inner: Uint32Array): Uint32Array => outer.map((o) => inner[o] ?? 0);
-
-/** A native encoding's levels as a layer of a kind takes them (points, lines, polygons), or undefined if it cannot */
-const asKind = (name: Exclude<Encoding['name'], 'wkb'>, levels: Uint32Array[], rows: number, kind: GeometryKind) => {
-  const [a = new Uint32Array(1), b = new Uint32Array(1), c = new Uint32Array(1)] = levels;
-
-  if (kind === 'points') {
-    if (name === 'point') return [identity(rows)];
-    if (name === 'multipoint') return [a];
-  } else if (kind === 'lines') {
-    if (name === 'linestring') return [identity(rows), a];
-    // A polygon's rings as lines: a feature's rings, from its polygons' for a multipolygon
-    if (name === 'multilinestring' || name === 'polygon') return [a, b];
-    if (name === 'multipolygon') return [compose(a, b), c];
-  } else {
-    if (name === 'polygon') return [identity(rows), a, b];
-    if (name === 'multipolygon') return [a, b, c];
+    return;
   }
 
-  return undefined;
+  const [x, y, z] = coordinates.children.map((child) => child.values);
+
+  if (!isFloat64(x) || !isFloat64(y)) throw new Error('isard: GeoArrow coordinates not in 64-bit floats');
+  column.separatedChunk(chunk.length, outer, middle, inner, x, y, isFloat64(z) ? z : undefined);
 };
 
-const KIND_NAMES: Record<GeometryKind, string> = { points: 'circles', lines: 'lines', polygons: 'fills' };
-
-/** A GeoArrow column of WKB, its geometries read one by one as GeoJSON's */
-const wkbGeometry = (
-  chunks: readonly Chunk[],
-  rows: number,
-  kind: GeometryKind,
-  crs: Crs | ApplicationCrs | undefined,
-): GeometryColumns => {
-  const at = chunks.flatMap((chunk) => {
-    const offsets = chunk.valueOffsets;
-    const bytes = chunk.values;
-    const valid = validity(chunk);
-
-    if (chunk.type.typeId === TYPE.largeBinary) throw new Error('isard: GeoArrow WKB in a large binary column');
-    if (!isInt32(offsets) || !(bytes instanceof Uint8Array)) throw new Error('isard: a GeoArrow WKB column not read');
-
-    return Array.from({ length: chunk.length }, (_, i) =>
-      valid?.[i] === 0 || offsets[i] === offsets[i + 1] ? null : parseWkb(bytes.subarray(offsets[i], offsets[i + 1])),
-    );
-  });
-
-  // In another CRS than longitudes and latitudes: its positions reprojected in one call
-  return geoJsonGeometry((i) => at[i] ?? null, rows, kind, crs);
+/** A WKB chunk's buffers handed to the module: each row's bytes, its validity */
+const addWkb = (column: GeoArrowColumn, chunk: Chunk): void => {
+  if (chunk.type.typeId === TYPE.largeBinary) throw new Error('isard: GeoArrow WKB in a large binary column');
+  if (!isInt32(chunk.valueOffsets) || !(chunk.values instanceof Uint8Array)) {
+    throw new Error('isard: a GeoArrow WKB column not read');
+  }
+  column.wkbChunk(chunk.valueOffsets, chunk.values, validity(chunk));
 };
 
-/** The table's geometry in one kind, in Mercator */
+/** The table's geometry column (`isard_data::features::formats::geoarrow`): found by its GeoArrow extension, else by
+ * a GeoParquet file's `geo` metadata, its chunks' buffers listed for the module, which reads them in one kind */
+const columnGeometry = (table: GeoArrowTable, column: GeoArrowColumn, kind: GeometryKind) => {
+  const name = column.name();
+  const child = table.getChild(name);
+
+  if (!child) throw new Error(`isard: no column ${name} in the table`);
+  for (const chunk of chunksOf(child)) {
+    if (column.isWkb()) addWkb(column, chunk);
+    else addNative(column, chunk);
+  }
+
+  const read = column.read(KIND_NUMBERS[kind]);
+
+  try {
+    return {
+      name,
+      crs: column.crs(),
+      positions: read.positions(),
+      heights: read.heights(),
+      offsets: Array.from({ length: read.levels() }, (_, level) => read.offsets(level)),
+    };
+  } finally {
+    read.free();
+  }
+};
+
+/** The table's geometry in one kind, in Mercator (from its CRS when it names a projected one) */
 const tableGeometry = (table: GeoArrowTable, kind: GeometryKind): { name: string; geometry: GeometryColumns } => {
-  const { name, encoding } = geometryField(table);
-  const column = table.getChild(name);
+  featuresModule();
 
-  if (!column) throw new Error(`isard: no column ${name} in the table`);
+  const { fields, metadata } = table.schema;
+  const column = geoArrowColumn(
+    fields.map((field) => field.name),
+    fields.map((field) => field.metadata.get('ARROW:extension:name') ?? ''),
+    fields.map((field) => field.metadata.get('ARROW:extension:metadata') ?? ''),
+    metadata.get('geo'),
+  );
 
-  const chunks = chunksOf(column);
-  const crs = encoding.crs === undefined || isGeographic(encoding.crs) ? undefined : getCrs(encoding.crs);
+  try {
+    const { name, crs, positions, heights, offsets } = columnGeometry(table, column, kind);
 
-  if (encoding.name === 'wkb') return { name, geometry: wkbGeometry(chunks, table.numRows, kind, crs) };
+    toMercator(positions, crs === undefined || isGeographic(crs) ? undefined : getCrs(crs));
 
-  const depth = DEPTH[encoding.name];
-  const { offsets, positions, heights } = gather(chunks, depth);
-  const levels = asKind(encoding.name, offsets, table.numRows, kind);
-
-  if (!levels) throw new Error(`isard: a geoarrow.${encoding.name} column is not drawn as ${KIND_NAMES[kind]}`);
-  toMercator(positions, crs);
-
-  return { name, geometry: { kind, positions, heights, offsets: levels } };
+    return { name, geometry: { kind, positions, heights, offsets } };
+  } finally {
+    column.free();
+  }
 };
 
 // ── The attributes ──

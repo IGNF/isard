@@ -1,0 +1,568 @@
+//! A GeoArrow geometry column read from its buffers into a layer's columns: its chunks' offsets and coordinates as an
+//! Arrow table holds them (apache-arrow's `Data`: a list's offsets sliced to its chunk's rows, its child's whole), its
+//! levels gathered from 0 across the chunks, then taken in the layer's kind (circles take points and multipoints, lines
+//! lines, multilines and the rings of polygons, fills polygons and multipolygons). The coordinates are copied once, x
+//! and y as they are: the caller converts them from the column's CRS. A column of WKB is read geometry by geometry
+//! (`wkb`).
+//!
+//! The application's Arrow library (apache-arrow, DuckDB-Wasm, parquet-wasm) holds the table; its buffers are listed
+//! by the caller, isard does not depend on one (as geoarrow-js and deck.gl read them).
+
+use super::wkb;
+use crate::features::geometry::{Geometry, GeometryWriter, Kind};
+use serde_json::Value;
+use std::fmt;
+
+/// A native GeoArrow encoding: how many lists its coordinates are nested in
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Encoding {
+    /// `geoarrow.point`: a coordinate a row
+    Point,
+    /// `geoarrow.linestring`
+    LineString,
+    /// `geoarrow.polygon`
+    Polygon,
+    /// `geoarrow.multipoint`
+    MultiPoint,
+    /// `geoarrow.multilinestring`
+    MultiLineString,
+    /// `geoarrow.multipolygon`
+    MultiPolygon,
+}
+
+impl Encoding {
+    /// The encoding of a GeoArrow extension's name past `geoarrow.` (`multipolygon`); None for another
+    #[must_use]
+    pub fn from_name(name: &str) -> Option<Self> {
+        Some(match name {
+            "point" => Self::Point,
+            "linestring" => Self::LineString,
+            "polygon" => Self::Polygon,
+            "multipoint" => Self::MultiPoint,
+            "multilinestring" => Self::MultiLineString,
+            "multipolygon" => Self::MultiPolygon,
+            _ => return None,
+        })
+    }
+
+    /// Its name past `geoarrow.`
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Point => "point",
+            Self::LineString => "linestring",
+            Self::Polygon => "polygon",
+            Self::MultiPoint => "multipoint",
+            Self::MultiLineString => "multilinestring",
+            Self::MultiPolygon => "multipolygon",
+        }
+    }
+
+    /// The lists above its coordinates
+    #[must_use]
+    pub fn depth(self) -> usize {
+        match self {
+            Self::Point => 0,
+            Self::LineString | Self::MultiPoint => 1,
+            Self::Polygon | Self::MultiLineString => 2,
+            Self::MultiPolygon => 3,
+        }
+    }
+}
+
+/// How a geometry column is encoded: a native encoding, or WKB
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ColumnEncoding {
+    /// Coordinates in nested lists
+    Native(Encoding),
+    /// `geoarrow.wkb`: a binary a row
+    Wkb,
+}
+
+impl ColumnEncoding {
+    /// The encoding of a GeoArrow extension's name past `geoarrow.`, or of GeoParquet's `encoding` (any case)
+    fn from_name(name: &str) -> Option<Self> {
+        let name = name.to_ascii_lowercase();
+
+        if name == "wkb" {
+            return Some(Self::Wkb);
+        }
+        Encoding::from_name(&name).map(Self::Native)
+    }
+}
+
+/// A field of the table's schema, as far as finding its geometry goes
+#[derive(Clone, Copy, Debug)]
+pub struct Field<'a> {
+    /// Its name
+    pub name: &'a str,
+    /// Its `ARROW:extension:name`, if any
+    pub extension: Option<&'a str>,
+    /// Its `ARROW:extension:metadata` (JSON), if any
+    pub metadata: Option<&'a str>,
+}
+
+/// The table's geometry column: its name, its encoding, the name of its CRS (None for longitudes and latitudes)
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GeometryField {
+    /// The column's name
+    pub name: String,
+    /// How it is encoded
+    pub encoding: ColumnEncoding,
+    /// The name of its CRS (`EPSG:2154`), from a string or a PROJJSON's `id`
+    pub crs: Option<String>,
+}
+
+/// The table's geometry column: the first field with a GeoArrow extension, else the primary column of a GeoParquet
+/// file's `geo` metadata
+///
+/// # Errors
+/// When a GeoArrow extension is not one of the encodings read, or the table has no geometry column
+pub fn geometry_field(fields: &[Field], geo: Option<&str>) -> Result<GeometryField, Error> {
+    let json = |text: Option<&str>| text.and_then(|t| serde_json::from_str::<Value>(t).ok());
+
+    for field in fields {
+        let Some(name) = field.extension.and_then(|e| e.strip_prefix("geoarrow.")) else {
+            continue;
+        };
+        let encoding = ColumnEncoding::from_name(name).ok_or_else(|| Error::Extension(name.to_owned()))?;
+        let crs = json(field.metadata).and_then(|m| crs_name(m.get("crs")?));
+
+        return Ok(GeometryField {
+            name: field.name.to_owned(),
+            encoding,
+            crs,
+        });
+    }
+
+    let geo = json(geo).ok_or(Error::NoGeometry)?;
+    let primary = geo
+        .get("primary_column")
+        .and_then(Value::as_str)
+        .ok_or(Error::NoGeometry)?;
+    let column = geo
+        .get("columns")
+        .and_then(|c| c.get(primary))
+        .ok_or(Error::NoGeometry)?;
+    let encoding = column
+        .get("encoding")
+        .and_then(Value::as_str)
+        .and_then(ColumnEncoding::from_name);
+
+    Ok(GeometryField {
+        name: primary.to_owned(),
+        encoding: encoding.ok_or(Error::NoGeometry)?,
+        crs: column.get("crs").and_then(crs_name),
+    })
+}
+
+/// A CRS as GeoArrow and GeoParquet give it, as a name: a string (`EPSG:2154`, `OGC:CRS84`, or PROJJSON in a string),
+/// or a PROJJSON object by its `id`
+fn crs_name(crs: &Value) -> Option<String> {
+    match crs {
+        Value::String(text) if text.trim_start().starts_with('{') => crs_name(&serde_json::from_str(text).ok()?),
+        Value::String(text) => Some(text.clone()),
+        Value::Object(_) => {
+            let id = crs.get("id")?;
+            let authority = id.get("authority")?.as_str()?;
+
+            match id.get("code")? {
+                Value::String(code) => Some(format!("{authority}:{code}")),
+                Value::Number(code) => Some(format!("{authority}:{code}")),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+/// A chunk's coordinates, as its innermost child holds them
+#[derive(Clone, Copy, Debug)]
+pub enum Coordinates<'a> {
+    /// A fixed size list of `size` numbers a coordinate (`xy`, `xyz`, `xym`, `xyzm`); `z` whether the third is a height
+    Interleaved {
+        /// The numbers, coordinate after coordinate
+        values: &'a [f64],
+        /// Numbers a coordinate
+        size: usize,
+        /// Whether the third number is a height (`xyz`, `xyzm`), not a measure (`xym`)
+        z: bool,
+    },
+    /// A struct of x, y and maybe z
+    Separated {
+        /// Each coordinate's x
+        x: &'a [f64],
+        /// Each coordinate's y
+        y: &'a [f64],
+        /// Each coordinate's height, if the column has them
+        z: Option<&'a [f64]>,
+    },
+}
+
+impl Coordinates<'_> {
+    fn has_z(&self) -> bool {
+        match self {
+            Self::Interleaved { z, .. } => *z,
+            Self::Separated { z, .. } => z.is_some(),
+        }
+    }
+
+    fn len(&self) -> usize {
+        match self {
+            Self::Interleaved { values, size, .. } => values.len() / size.max(&1),
+            Self::Separated { x, y, .. } => x.len().min(y.len()),
+        }
+    }
+}
+
+/// A chunk of a native column: its rows, each level's list offsets from the outermost, its coordinates
+#[derive(Clone, Debug)]
+pub struct Chunk<'a> {
+    /// Its rows
+    pub length: usize,
+    /// Each list's offsets, from the outermost (sliced to the chunk's rows) to the one above the coordinates
+    pub offsets: Vec<&'a [i32]>,
+    /// The innermost child's coordinates
+    pub coordinates: Coordinates<'a>,
+}
+
+/// A chunk of a WKB column: each row's bytes from `offsets[i]` to `offsets[i + 1]`
+#[derive(Clone, Copy, Debug)]
+pub struct WkbChunk<'a> {
+    /// Where each row's bytes start, one more than the rows
+    pub offsets: &'a [i32],
+    /// The rows' bytes end to end
+    pub bytes: &'a [u8],
+    /// Whether each row has a geometry (Arrow's validity), None when all have one
+    pub valid: Option<&'a [bool]>,
+}
+
+/// Why a GeoArrow column cannot be read
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Error {
+    /// An encoding the layer's kind does not draw (a polygon column given to circles)
+    NotDrawnAs {
+        /// The column's encoding
+        encoding: Encoding,
+        /// The layer's kind
+        kind: Kind,
+    },
+    /// A chunk without the lists its encoding has, or offsets past their child
+    Layout,
+    /// A GeoArrow extension of an encoding not read (`geometry`, `box`: its name past `geoarrow.`)
+    Extension(String),
+    /// No field with a GeoArrow extension, nor GeoParquet metadata naming one
+    NoGeometry,
+    /// A WKB geometry that cannot be read
+    Wkb(wkb::Error),
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            Self::NotDrawnAs { encoding, kind } => {
+                let layer = match kind {
+                    Kind::Points => "circles",
+                    Kind::Lines => "lines",
+                    Kind::Polygons => "fills",
+                };
+
+                write!(f, "a geoarrow.{} column is not drawn as {layer}", encoding.name())
+            }
+            Self::Layout => f.write_str("a GeoArrow column whose lists do not match its encoding"),
+            Self::Extension(name) => write!(f, "a GeoArrow column of geoarrow.{name}, not read"),
+            Self::NoGeometry => f.write_str("no GeoArrow geometry column in the table"),
+            Self::Wkb(error) => error.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+/// A native column's chunks in one kind
+///
+/// # Errors
+/// When the kind does not draw the encoding, or a chunk's lists do not match it
+pub fn read(encoding: Encoding, chunks: &[Chunk], kind: Kind) -> Result<Geometry, Error> {
+    let gathered = gather(chunks, encoding.depth())?;
+    let rows = chunks.iter().map(|c| c.length).sum();
+    let offsets = as_kind(encoding, gathered.offsets, rows, kind).ok_or(Error::NotDrawnAs { encoding, kind })?;
+
+    Ok(Geometry {
+        kind,
+        positions: gathered.positions,
+        heights: gathered.heights,
+        offsets,
+    })
+}
+
+/// A WKB column's chunks in one kind, a row without a geometry (null, or no bytes) a feature without one
+///
+/// # Errors
+/// When a row's bytes are not a WKB geometry
+pub fn read_wkb(chunks: &[WkbChunk], kind: Kind) -> Result<Geometry, Error> {
+    let mut writer = GeometryWriter::new(kind);
+
+    for chunk in chunks {
+        for (row, ends) in chunk.offsets.windows(2).enumerate() {
+            writer.feature();
+
+            let valid = chunk.valid.is_none_or(|v| v.get(row) == Some(&true));
+            let bytes = chunk
+                .bytes
+                .get(ends[0] as usize..ends[1] as usize)
+                .ok_or(Error::Layout)?;
+
+            if valid && !bytes.is_empty() {
+                wkb::write(bytes, &mut writer).map_err(Error::Wkb)?;
+            }
+        }
+    }
+
+    Ok(writer.finish())
+}
+
+/// A column's chunks gathered: each level's offsets from 0, the coordinates once
+struct Gathered {
+    offsets: Vec<Vec<u32>>,
+    positions: Vec<f64>,
+    heights: Option<Vec<f64>>,
+}
+
+fn gather(chunks: &[Chunk], depth: usize) -> Result<Gathered, Error> {
+    let heights = chunks.first().is_some_and(|c| c.coordinates.has_z());
+    let mut out = Gathered {
+        offsets: vec![vec![0]; depth],
+        positions: Vec::new(),
+        heights: heights.then(Vec::new),
+    };
+
+    for chunk in chunks {
+        // Each level's offsets for the chunk's rows, then the coordinates they span
+        let (mut first, mut end) = (0, chunk.length);
+
+        for level in 0..depth {
+            let offsets = chunk.offsets.get(level).ok_or(Error::Layout)?;
+            let rows = offsets.get(first..=end).ok_or(Error::Layout)?;
+            let out_level = &mut out.offsets[level];
+            let base = *out_level.last().unwrap_or(&0) as i32 - rows[0];
+
+            out_level.extend(rows[1..].iter().map(|&o| (o + base) as u32));
+            (first, end) = (rows[0] as usize, rows[rows.len() - 1] as usize);
+        }
+        if end > chunk.coordinates.len() || first > end {
+            return Err(Error::Layout);
+        }
+        copy_coordinates(&chunk.coordinates, first..end, &mut out);
+    }
+
+    Ok(out)
+}
+
+/// Coordinates `range` of a chunk appended
+fn copy_coordinates(coordinates: &Coordinates, range: std::ops::Range<usize>, out: &mut Gathered) {
+    match *coordinates {
+        Coordinates::Interleaved { values, size: 2, .. } => {
+            out.positions.extend_from_slice(&values[2 * range.start..2 * range.end]);
+            if let Some(heights) = &mut out.heights {
+                heights.resize(heights.len() + range.len(), 0.0);
+            }
+        }
+        Coordinates::Interleaved { values, size, z } => {
+            for i in range {
+                out.positions.extend([values[size * i], values[size * i + 1]]);
+                if let Some(heights) = &mut out.heights {
+                    heights.push(if z { values[size * i + 2] } else { 0.0 });
+                }
+            }
+        }
+        Coordinates::Separated { x, y, z } => {
+            out.positions.reserve(2 * range.len());
+            for i in range.clone() {
+                out.positions.extend([x[i], y[i]]);
+            }
+            if let Some(heights) = &mut out.heights {
+                match z {
+                    Some(z) => heights.extend_from_slice(&z[range]),
+                    None => heights.resize(heights.len() + range.len(), 0.0),
+                }
+            }
+        }
+    }
+}
+
+/// 0, 1, … n: one entry a row
+fn identity(n: usize) -> Vec<u32> {
+    (0..=n as u32).collect()
+}
+
+/// For each entry of `outer`, its first entry two levels down
+fn compose(outer: &[u32], inner: &[u32]) -> Vec<u32> {
+    outer
+        .iter()
+        .map(|&o| inner.get(o as usize).copied().unwrap_or(0))
+        .collect()
+}
+
+/// An encoding's levels as a kind takes them; None for one it does not draw
+fn as_kind(encoding: Encoding, levels: Vec<Vec<u32>>, rows: usize, kind: Kind) -> Option<Vec<Vec<u32>>> {
+    use Encoding::{LineString, MultiLineString, MultiPoint, MultiPolygon, Point, Polygon};
+
+    let mut levels = levels.into_iter();
+    let mut next = || levels.next().unwrap_or_else(|| vec![0]);
+
+    Some(match (kind, encoding) {
+        (Kind::Points, Point) => vec![identity(rows)],
+        (Kind::Points, MultiPoint) => vec![next()],
+        (Kind::Lines, LineString) => vec![identity(rows), next()],
+        // A polygon's rings as lines: a feature's rings, from its polygons' for a multipolygon
+        (Kind::Lines, MultiLineString | Polygon) => vec![next(), next()],
+        (Kind::Lines, MultiPolygon) => {
+            let (polygons, rings, positions) = (next(), next(), next());
+
+            vec![compose(&polygons, &rings), positions]
+        }
+        (Kind::Polygons, Polygon) => vec![identity(rows), next(), next()],
+        (Kind::Polygons, MultiPolygon) => vec![next(), next(), next()],
+        _ => return None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn two_chunks_of_polygons_gathered_from_0() {
+        // Chunk 1: one triangle; chunk 2: a polygon of two rings, its lists sliced to its rows (offsets from 1)
+        let interleaved = [0.0, 0.0, 1.0, 0.0, 1.0, 1.0];
+        let separated = ([9.0, 2.0, 3.0, 2.0, 4.0, 5.0], [9.0, 2.0, 2.0, 3.0, 4.0, 4.0]);
+        let chunks = [
+            Chunk {
+                length: 1,
+                offsets: vec![&[0, 1], &[0, 3]],
+                coordinates: Coordinates::Interleaved {
+                    values: &interleaved,
+                    size: 2,
+                    z: false,
+                },
+            },
+            Chunk {
+                length: 1,
+                offsets: vec![&[1, 3], &[0, 1, 4, 6]],
+                coordinates: Coordinates::Separated {
+                    x: &separated.0,
+                    y: &separated.1,
+                    z: None,
+                },
+            },
+        ];
+        let fills = read(Encoding::Polygon, &chunks, Kind::Polygons).unwrap();
+        let lines = read(Encoding::Polygon, &chunks, Kind::Lines).unwrap();
+
+        assert_eq!(fills.offsets, [vec![0, 1, 2], vec![0, 1, 3], vec![0, 3, 6, 8]]);
+        assert_eq!(
+            &fills.positions[6..],
+            [2.0, 2.0, 3.0, 2.0, 2.0, 3.0, 4.0, 4.0, 5.0, 4.0]
+        );
+        assert_eq!(lines.offsets, [vec![0, 1, 3], vec![0, 3, 6, 8]]);
+        assert_eq!(
+            read(Encoding::Polygon, &chunks, Kind::Points),
+            Err(Error::NotDrawnAs {
+                encoding: Encoding::Polygon,
+                kind: Kind::Points
+            })
+        );
+    }
+
+    #[test]
+    fn points_with_z_and_multipolygons_as_lines() {
+        let xyz = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0];
+        let points = [Chunk {
+            length: 2,
+            offsets: vec![],
+            coordinates: Coordinates::Interleaved {
+                values: &xyz,
+                size: 3,
+                z: true,
+            },
+        }];
+        let read_points = read(Encoding::Point, &points, Kind::Points).unwrap();
+
+        assert_eq!(read_points.positions, [1.0, 2.0, 4.0, 5.0]);
+        assert_eq!(read_points.heights, Some(vec![3.0, 6.0]));
+        assert_eq!(read_points.offsets, [vec![0, 1, 2]]);
+
+        let square = [0.0; 8];
+        let multipolygons = [Chunk {
+            length: 1,
+            offsets: vec![&[0, 2], &[0, 1, 2], &[0, 2, 4]],
+            coordinates: Coordinates::Interleaved {
+                values: &square,
+                size: 2,
+                z: false,
+            },
+        }];
+
+        assert_eq!(
+            read(Encoding::MultiPolygon, &multipolygons, Kind::Lines)
+                .unwrap()
+                .offsets,
+            [vec![0, 2], vec![0, 2, 4]]
+        );
+    }
+
+    #[test]
+    fn the_geometry_field_by_its_extension_or_by_geoparquet() {
+        let fields = [
+            Field {
+                name: "name",
+                extension: None,
+                metadata: None,
+            },
+            Field {
+                name: "geom",
+                extension: Some("geoarrow.multipolygon"),
+                metadata: Some(r#"{"crs":{"id":{"authority":"EPSG","code":2154}}}"#),
+            },
+        ];
+        let geo = r#"{"primary_column":"geometry","columns":{"geometry":{"encoding":"WKB","crs":"OGC:CRS84"}}}"#;
+
+        assert_eq!(
+            geometry_field(&fields, None),
+            Ok(GeometryField {
+                name: "geom".into(),
+                encoding: ColumnEncoding::Native(Encoding::MultiPolygon),
+                crs: Some("EPSG:2154".into()),
+            })
+        );
+        assert_eq!(
+            geometry_field(&fields[..1], Some(geo)),
+            Ok(GeometryField {
+                name: "geometry".into(),
+                encoding: ColumnEncoding::Wkb,
+                crs: Some("OGC:CRS84".into())
+            })
+        );
+        assert_eq!(geometry_field(&fields[..1], None), Err(Error::NoGeometry));
+    }
+
+    #[test]
+    fn a_wkb_column_with_a_null() {
+        let mut point = vec![1];
+
+        point.extend(1u32.to_le_bytes());
+        point.extend([2.0f64, 48.0].iter().flat_map(|v| v.to_le_bytes()));
+
+        let bytes = [point.clone(), point].concat();
+        let chunks = [WkbChunk {
+            offsets: &[0, 21, 21, 42],
+            bytes: &bytes,
+            valid: Some(&[true, false, true]),
+        }];
+        let geometry = read_wkb(&chunks, Kind::Points).unwrap();
+
+        assert_eq!(geometry.offsets, [vec![0, 1, 1, 2]]);
+        assert_eq!(geometry.positions, [2.0, 48.0, 2.0, 48.0]);
+    }
+}
