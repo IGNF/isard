@@ -214,9 +214,9 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
     /// Runs `f` on the features of feature layer `id` (lines, circles, fills, volumes: theirs; extrusions and vector
     /// tiles: those of batch or tile `key`, every one's without), `gpu` writing what they hold
     pub fn with_features(&mut self, id: u32, key: Option<u32>, mut f: impl FnMut(&mut FeatureTables)) {
+        use isard_layers::feature_layers::{circles::CircleLayer, fills::FillLayer, lines::LineLayer};
         use isard_scene::city::extrusions::ExtrusionLayer;
         use isard_scene::city::volumes::VolumeLayer;
-        use isard_scene::data::{circles::CircleLayer, fills::FillLayer, lines::LineLayer};
 
         let Some((_, Slot::Layer(layer))) = self.layers.iter_mut().find(|(i, _)| *i == id) else {
             return;

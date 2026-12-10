@@ -11,12 +11,12 @@
 
 use crate::Frame;
 use glam::DVec2;
+use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources, Span};
 use isard_graphic_engine::renderer::feature_tables::{FeatureTables, Layout};
 use isard_graphic_engine::renderer::material::Point;
-use isard_graphic_engine::scene::sorted_points::sort;
-use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources, Span};
 use isard_graphic_engine::renderer::overlay::{DRAPE_MARGIN, Overlay};
 use isard_graphic_engine::scene::pieces::Grid;
+use isard_graphic_engine::scene::sorted_points::sort;
 use isard_map::camera::visible;
 use isard_map::camera::visible::Visible;
 use isard_rhi::memory::{Buffer, BufferUse, Gpu};

@@ -195,7 +195,7 @@ the trade when it has one there.
 |---|---|---|---|---|
 | **geodesy** | Reference systems, projections and their convergence, the geoid, MGRS | `src/geodesy/` | `crates/domain/geodesy` | — |
 | **services** | Remote services, one question and one answer each: geocoding, routes and isochrones, altitudes at points, catalogs (WMTS capabilities, OGC API collections); the Géoplateforme's by default | `src/services/` | `crates/domain/services` | — |
-| **data** | Features and the exchange formats: GeoJSON, GeoArrow and columns, Shapefile, KML, GPX, CSV, TopoJSON, WKB, MVT, WFS; the feature layers | `src/data/` | `crates/domain/layers/src/feature_layers`, `legacy/crates/core/src/data.rs`, `legacy/crates/scene/src/data` | geodesy |
+| **data** | Features and the exchange formats: GeoJSON, GeoArrow and columns, Shapefile, KML, GPX, CSV, TopoJSON, WKB, MVT, WFS; the feature layers | `src/data/` | `crates/domain/layers/src/feature_layers`, `legacy/crates/core/src/data.rs` | geodesy |
 | **networks** | Networks and their flows of traffic | `src/networks/` | `legacy/crates/core/src/networks.rs`, `legacy/crates/scene/src/networks` | data |
 | **relief** | Elevation models, DTED, the relief composed of several sources, ground shaders | `src/relief/` | `crates/domain/layers/src/relief` | data |
 | **weather** | A model's grids (GRIB2, NetCDF), the wind, the particles carried by a flow | `src/weather/` | `legacy/crates/weather`, `legacy/crates/scene/src/weather` | geodesy |

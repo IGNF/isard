@@ -30,6 +30,9 @@ use isard_graphic_engine::scene::polylines::Polylines;
 use isard_graphic_engine::scene::shapes::Polygons;
 use isard_layers::city::extrusion::Roofs;
 use isard_layers::city::models::{Instance, ModelLayer};
+use isard_layers::feature_layers::circles::CircleLayer;
+use isard_layers::feature_layers::fills::FillLayer;
+use isard_layers::feature_layers::lines::LineLayer;
 use isard_layers::relief::kept::KeptAltitudes;
 use isard_layers::relief::terrain_levels;
 use isard_layers::vector_tiles::mesh as vector_tiles;
@@ -48,9 +51,6 @@ use isard_scene::cartography::vectors::VectorLayer;
 use isard_scene::cartography::vectors::tile::Tile as VectorTile;
 use isard_scene::city::extrusions::ExtrusionLayer;
 use isard_scene::city::volumes::VolumeLayer;
-use isard_scene::data::circles::CircleLayer;
-use isard_scene::data::fills::FillLayer;
-use isard_scene::data::lines::LineLayer;
 use isard_scene::effects::Effects;
 use isard_scene::networks::network::NetworkLayer;
 use isard_scene::raster::{Kind, RasterTiles};
@@ -726,7 +726,7 @@ fn frame_time() {
 }
 
 /// `isard-wgpu`'s `circles`: a circle layer facing the screen, tilted, drawn from the scene's circle layer
-/// (`isard_scene::data::circles`)
+/// (`isard_layers::feature_layers::circles`)
 /// `circles`' layer: its discs round `center` (`unit` Mercator units a metre), styled
 fn circle_layer(gpu: &dyn Gpu, center: DVec2, unit: f64) -> CircleLayer {
     let points: Vec<f64> = circle_points()
@@ -769,7 +769,7 @@ fn unit_at(center: DVec2) -> f64 {
 }
 
 /// `isard-wgpu`'s `feature_fills`: a fill layer on flat ground (a square with a hole, a triangle over it,
-/// translucent), drawn from the scene's fill layer (`isard_scene::data::fills`)
+/// translucent), drawn from the scene's fill layer (`isard_layers::feature_layers::fills`)
 #[test]
 fn feature_fills() {
     let Some(renderer) = Renderer::new() else {
@@ -866,7 +866,7 @@ fn fills_over_relief() {
 }
 
 /// `isard-wgpu`'s `feature_volumes`: a volume layer (a square with a hole from the ground, a triangle in the air over
-/// it), drawn from the scene's volume layer (`isard_scene::data::volumes`)
+/// it), drawn from the scene's volume layer (`isard_scene::city::volumes`)
 #[test]
 fn feature_volumes() {
     let Some(renderer) = Renderer::new() else {
@@ -1929,7 +1929,7 @@ impl Resources for OneTile<'_> {
 }
 
 /// `isard-wgpu`'s `feature_lines`: line layers on the ground (a road, a translucent line crossing itself) and in space
-/// (a line rising over them), drawn from the scene's line layers (`isard_scene::data::lines`)
+/// (a line rising over them), drawn from the scene's line layers (`isard_layers::feature_layers::lines`)
 #[test]
 fn feature_lines() {
     let Some(renderer) = Renderer::new() else {

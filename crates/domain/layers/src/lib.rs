@@ -10,8 +10,8 @@
 //! - `relief`: the relief's altitudes, made ready and kept on the CPU, the altitude under a point
 //! - `coordinate_grids`: the coordinate grids over the map, MGRS and a projected CRS's, their lines and labels for a
 //!   view
-//! - `feature_layers`: lines, circles and fills of the application's features (GeoJSON, GeoArrow): today their data
-//!   read and placed
+//! - `feature_layers`: lines, circles and fills of the application's features (GeoJSON, GeoArrow): their data read
+//!   and placed, their draws listed each frame
 //!
 //! The other modules (`labels`, `lidar`, `fields`, `imagery`, `backdrop`), the rest of `feature_layers`, of `relief`
 //! (its source and loading), of `xyz` (the raster layer) and of `city` come here as they are ported: see
@@ -26,3 +26,8 @@ pub mod maplibre_style;
 pub mod relief;
 pub mod vector_tiles;
 pub mod xyz;
+
+/// What a layer over the ground reads to prepare a frame (`isard_graphic_engine::renderer::frame::LayerFrame`): the
+/// map's view and the relief's altitudes kept on the CPU
+pub type Frame<'a> =
+    isard_graphic_engine::renderer::frame::LayerFrame<'a, isard_map::camera::View, relief::kept::KeptAltitudes>;

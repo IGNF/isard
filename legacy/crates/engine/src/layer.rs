@@ -243,7 +243,7 @@ impl LayerState for isard_scene::city::extrusions::ExtrusionLayer {
 }
 
 /// A circle layer of the scene's: picked when its list takes part in picking
-impl LayerState for isard_scene::data::circles::CircleLayer {
+impl LayerState for isard_layers::feature_layers::circles::CircleLayer {
     fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
         Some(self)
     }
@@ -265,7 +265,7 @@ impl LayerState for isard_scene::city::volumes::VolumeLayer {
 }
 
 /// A line layer of the scene's: picked when its list takes part in picking
-impl LayerState for isard_scene::data::lines::LineLayer {
+impl LayerState for isard_layers::feature_layers::lines::LineLayer {
     fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
         Some(self)
     }
@@ -277,9 +277,9 @@ impl LayerState for isard_scene::data::lines::LineLayer {
 
 /// A fill layer of the scene's: its patterns over the relief reading the relief's depth, picked on the CPU, its
 /// features' ids drawn for the effects
-impl LayerState for isard_scene::data::fills::FillLayer {
+impl LayerState for isard_layers::feature_layers::fills::FillLayer {
     fn wants_ground_depth(&self, zoom: f64) -> bool {
-        isard_scene::data::fills::FillLayer::wants_ground_depth(self, zoom)
+        isard_layers::feature_layers::fills::FillLayer::wants_ground_depth(self, zoom)
     }
 
     fn pick_ground(&self, m: glam::DVec2, zoom: f64) -> Option<(Option<u32>, u32)> {
@@ -441,7 +441,7 @@ macro_rules! scene_layer {
 
 scene_layer!(
     isard_scene::city::extrusions::ExtrusionLayer,
-    isard_scene::data::fills::FillLayer,
+    isard_layers::feature_layers::fills::FillLayer,
 );
 
 /// The scene's layers drawing one list whose preparation's answer says whether it draws: none asks for another frame
@@ -462,8 +462,8 @@ macro_rules! drawing_layer {
 }
 
 drawing_layer!(
-    isard_scene::data::circles::CircleLayer,
-    isard_scene::data::lines::LineLayer,
+    isard_layers::feature_layers::circles::CircleLayer,
+    isard_layers::feature_layers::lines::LineLayer,
     isard_scene::city::volumes::VolumeLayer,
     isard_scene::weather::flow::FlowLayer,
 );

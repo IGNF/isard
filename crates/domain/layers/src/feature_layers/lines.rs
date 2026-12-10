@@ -12,8 +12,8 @@
 
 use crate::Frame;
 use glam::DVec2;
-use isard_graphic_engine::renderer::feature_tables::{FeatureTables, Layout};
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources, Span};
+use isard_graphic_engine::renderer::feature_tables::{FeatureTables, Layout};
 use isard_graphic_engine::renderer::overlay::Overlay;
 use isard_graphic_engine::scene::pieces::{BUCKETS, Grid, Piece};
 use isard_graphic_engine::scene::pieces::{PARTS_STRIDE, RELIEF_SEGMENTS, ranges_into};

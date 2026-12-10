@@ -1,5 +1,5 @@
-//! The line layer on wgpu: its page API and its part of the frame. The layer itself, without a GPU, is the scene's
-//! (`isard_scene::data::lines`), drawn from its list by `render::draw` through the renderer's
+//! The line layer on wgpu: its page API and its part of the frame. The layer itself, without a GPU, is the target's
+//! (`isard_layers::feature_layers::lines`), drawn from its list by `render::draw` through the renderer's
 //! `encode`; over the relief, through WebGPU, its pieces sorted by their parts here (`parts`: their
 //! parts worked out on the GPU and read back), the scene drawing each bucket with the vertices of its parts.
 
@@ -7,7 +7,7 @@ use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
 use isard_engine::layer::SceneLayer;
 use isard_graphic_engine::renderer::draw::{DrawList, Material};
-pub use isard_scene::data::lines::LineLayer as SceneLines;
+pub use isard_layers::feature_layers::lines::LineLayer as SceneLines;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 

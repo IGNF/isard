@@ -115,7 +115,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   moved to the graphic engine (`isard-graphic-engine::renderer::feature_tables`, `FeatureTables`, with the floats per
   feature and the texels each layer keeps), their layer-wide style and zoom stops to `isard-data::style::layer`, and
   the circles' points sorted by grid square to `scene::sorted_points`; the lines, circles, fills, volumes, extrusions
-  and vector tiles of the former base read them there. The same draw lists as before
+  and vector tiles of the former base read them there. The circle, line and fill layers themselves (their geometry
+  on the GPU, their squares in view, their draw list each frame, a fill's prisms over the relief and its picking)
+  moved from the former scene to `isard-layers::feature_layers::{circles, lines, fills}`. The same draw lists as before
   (`tests/fixtures/feature-draws.json`, recorded on the former layers).
 
 ### Added

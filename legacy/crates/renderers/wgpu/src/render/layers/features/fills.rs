@@ -1,12 +1,12 @@
-//! The fill layer on wgpu: its page API and its part of the frame. The layer itself, without a GPU, is the scene's
-//! (`isard_scene::data::fills`), drawn from its list by `render::draw` through the renderer's `encode`.
+//! The fill layer on wgpu: its page API and its part of the frame. The layer itself, without a GPU, is the target's
+//! (`isard_layers::feature_layers::fills`), drawn from its list by `render::draw` through the renderer's `encode`.
 
 use crate::engine::Engine;
 use crate::layer::{Encode, Frame, Layer};
 use isard_engine::layer::SceneLayer;
 use isard_graphic_engine::renderer::draw::{DrawList, Pass};
 use isard_graphic_engine::scene::shapes::Polygons;
-pub use isard_scene::data::fills::FillLayer as SceneFills;
+pub use isard_layers::feature_layers::fills::FillLayer as SceneFills;
 use wasm_bindgen::prelude::*;
 
 /// The scene's fill layer (which it derefs to)

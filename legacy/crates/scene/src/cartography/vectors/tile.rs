@@ -1,8 +1,8 @@
 //! A tile of a vector layer: its feature tables, the buffers of its fills, lines, circles and blocks, the prisms its
 //! fills are drawn as in relief, its anchor (group 1) and its group (2: its tables, its sublayers' feature uniforms)
 
-use isard_graphic_engine::renderer::feature_tables::FeatureTables;
 use glam::DVec2;
+use isard_graphic_engine::renderer::feature_tables::FeatureTables;
 use isard_graphic_engine::renderer::overlay::Overlay;
 use isard_graphic_engine::renderer::tiles::UploadedTile;
 use isard_graphic_engine::renderer::tiles::{DrawnTile, SLOT};

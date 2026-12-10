@@ -1,10 +1,10 @@
-//! The feature layers' draw lists (circles, lines, fills) against their characterization
-//! (`tests/fixtures/feature-draws.json`, recorded once on the lists the scene's layers made before they moved to the
-//! target): the scenes of the native tests (`isard_test_scenes`), close and spread over kilometres so that some of
+//! The feature layers' draw lists (circles, lines, fills: `isard_layers::feature_layers`) against their
+//! characterization (`tests/fixtures/feature-draws.json`, recorded once on the lists the scene's layers made before
+//! they moved to the target): the scenes of the native tests (`isard_test_scenes`), close and spread over kilometres so that some of
 //! their squares are out of view, on flat ground and over a relief, opaque and translucent, a line in space, lines
 //! sorted by their parts, fills of one color and of several, picked. The fixture stays at the root of `tests/fixtures`
-//! as `vector-draws.json` does: it must outlive `legacy/crates/scene`, and moves with this test to the crate that takes
-//! the layers over. `ISARD_RECORD_FEATURE_DRAWS=1` records it again.
+//! as `vector-draws.json` does: it must outlive `legacy/crates/scene`. The test stays here while the scenes it draws
+//! are the former base's (`isard_test_scenes`, which no crate of `crates/` may read), then moves to `isard-layers`. `ISARD_RECORD_FEATURE_DRAWS=1` records it again.
 
 use glam::DVec2;
 use isard_graphic_engine::renderer::draw::DrawList;
@@ -12,15 +12,15 @@ use isard_graphic_engine::renderer::frame::{self, FrameImages};
 use isard_graphic_engine::renderer::pages::{Pool, SourcePages};
 use isard_graphic_engine::scene::polylines::Polylines;
 use isard_graphic_engine::scene::shapes::Polygons;
-use isard_map::camera::tiles::TileId;
+use isard_layers::Frame;
+use isard_layers::feature_layers::circles::CircleLayer;
+use isard_layers::feature_layers::fills::FillLayer;
+use isard_layers::feature_layers::lines::LineLayer;
 use isard_layers::relief::kept::{KEPT_SIDE, KeptAltitudes, KeptTile, RANGE_CELLS};
+use isard_map::camera::tiles::TileId;
 use isard_map::camera::visible::layer_camera;
 use isard_map::camera::{Camera, View};
 use isard_rhi::memory::{ArrayFormat, Gpu, Numbers, Object};
-use isard_scene::data::circles::CircleLayer;
-use isard_scene::data::fills::FillLayer;
-use isard_scene::data::lines::LineLayer;
-use isard_scene::Frame;
 use isard_test_scenes::{
     CENTER, FILL_COLORS, FILL_POLYGONS, HEIGHT, LINES, RELIEF_POLYGON, SPACE_LINE, WIDTH, WORLD_METRES, circle_points,
     circle_style, fill_geometry, fill_style, line_geometry, line_style, mercator_center,
