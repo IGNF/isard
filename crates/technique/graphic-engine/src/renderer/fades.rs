@@ -1,8 +1,8 @@
-//! A 3D Tiles layer's changes of level faded (the engine's `loading: 'smooth'`, as the rasters' tiles fade in): a
-//! tile that comes fades in, one that goes stays drawn while it fades out, both dithered (each pixel drawn or not, the depth kept
-//! right). A parent replaced by its children fades out as they fade in, over the same pixels the other way round:
-//! drawn as a stand-in (the stencil), it shows only where they are not drawn yet. Zooming out, the children fade out
-//! where their parent is not drawn yet. Without a fade (`loading: 'immediate'`), the tiles change at once.
+//! A tiled layer's changes of level faded (the map's `loading: 'smooth'`; today the 3D Tiles'): a tile that comes fades
+//! in, one that goes stays drawn while it fades out, both dithered (each pixel drawn or not, the depth kept right). A
+//! parent replaced by its children fades out as they fade in, over the same pixels the other way round: drawn as a
+//! stand-in (the stencil), it shows only where they are not drawn yet. Zooming out, the children fade out where their
+//! parent is not drawn yet. Without a fade (`loading: 'immediate'`), the tiles change at once.
 
 use std::collections::HashSet;
 

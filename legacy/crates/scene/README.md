@@ -7,11 +7,9 @@
 > `isard-wgpu` on WebGPU, `isard-metal` on Metal, another one (Vulkan, DirectX 12, a host's engine, #538) from the
 > same lists. Nothing here names a graphics API, and the lint keeps it so
 > (`scripts/lint/dependency-rule.ts`): it imports the core, never wgpu, the browser or a renderer. Three trades' folders
-> import their pure crate as well: the flows (`weather::flow`) `isard_weather::flow`, the models and the 3D Tiles
-> (`city::tiles3d`, `city::splats`) `tiles3d` (their decoded meshes, their splats' format; their
-> meshes uploaded by the graphic engine's `renderer::meshes` and `renderer::images`), the point clouds (`lidar::points`) `isard_lidar` (their style, their points' format); and the 3D
-> Tiles `isard_geodesy::body` (a tile's up and height over the ellipsoid: geodesy is owned apart, never copied); the
-> base never does. `isard-wgpu` already held them all, so the engine's WebAssembly modules carry no new code for it.
+> import their pure crate as well: the flows (`weather::flow`) `isard_weather::flow`, the point clouds
+> (`lidar::points`) `isard_lidar` (their style, their points' format); the base never does. The 3D Tiles' draws and
+> splats are the graphic engine's (`isard_graphic_engine::renderer::{tiles3d, splats}`). `isard-wgpu` already held them all, so the engine's WebAssembly modules carry no new code for it.
 > Its tests are in its modules (no `tests/` nor `data/` yet), their memory without a GPU `isard_rhi::memory::Numbers`.
 
 ```sh
@@ -30,8 +28,6 @@ the base at the root, which uses no trade.
 | `features`             | the feature tables of a layer (styles, values, visibility, ramp) and its uniforms                                                                                                                                                                                                                                                   |
 | `city::extrusions`     | the extrusion layer: its batches of blocks, their squares in view, its draw list and its resources                                                                                                                                                                                                                                  |
 | `lidar::points`         | a point cloud's points without a GPU: a slot of uniforms a node (`Draw::of`), the look of its style (`Look::of`), the classes' palette and the ramp, the frame's list (`Material::Points`); with Eye-Dome Lighting the targets its points are lit into off the frame (`target`, `Pass::Offscreen`) and the EDL laid over the frame (`Material::Edl`, `edl_group`) |
-| `city::splats`         | a 3D tile's Gaussian splats in the GPU's memory (`SplatPiece`: their table, order, sort and projection), the tiles' order and each one's view direction (`splat_order`), a tile's pieces ordered, sorted again where the view turned and projected (`prepare_pieces`) |
-| `city::tiles3d`        | the drawing half of a 3D Tiles layer: a tile's content (`Tile`: its mesh, its features' colors, its splats), the frame's tiles in order (the finest, then the stand-ins by level: `Stencil::Level`, each draw its reference), a slot of uniforms a tile, the layer's, the draw list of their primitives, their points, then their splats (`list_splats`: in the frame, or off it into the layer's target, `target`, then laid over the frame, as `SplatsInto` says), what each draw binds (`mesh`, `bindings`), and the splats' sort and projection dispatched (`dispatches`, `dispatch_groups`) |
 | `cartography::symbols` | the symbol layer: its labels' tables, quads and fades (`isard_core::cartography::symbols`), drawn over the frame's glyph and icon atlases (`Images::glyphs`, `Images::icons`), tested against the depth or hidden behind the scene's (`Images::scene_depth`); the tables grown with room for the next labels                        |
 | `cartography::vectors` | the vector tiles drawn as geometry: their tiles (`vectors::tile`) and sublayers, their slots of uniforms, a frame's draw list (blocks, fills, lines, glow, circles) and its resources, the picking of their fills on the CPU; the pixels' colors of their fills over the relief drawn off the frame (`vectors::pixels`: the ground points, then each tile's box marking and coloring its pixels, the layer's `stages`); the backend sorts its lines by their parts |
 | `data::circles`        | the circle layer: its points sorted by square, those in view a span of instances each, its overlay, feature tables and uniforms                                                                                                                                                                                                     |

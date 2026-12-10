@@ -2,21 +2,21 @@
 //! ones selected, then the stand-ins of those still loading, each by its level: `Stencil::Level`), a slot of uniforms
 //! a tile (its matrix worked out in f64 about its anchor, its drape, its handles in the picking pass), the layer's
 //! uniforms, and the draw list of their meshes, their points, then their Gaussian splats (`list_splats`: their sort and
-//! projection dispatched, `splats`). What a tile holds once loaded is an `isard_graphic_engine::renderer::meshes::UploadedMesh` (its vertices quantized in the
-//! tile's box), its features' colors and its splats (`Tile`). The tree, the selection and the loading are the layer's
-//! (`isard-wgpu`'s `tiles3d`).
+//! projection dispatched, `splats`). What a tile holds once loaded is a `meshes::UploadedMesh` (its vertices quantized
+//! in the tile's box), its features' colors and its splats (`Tile`).
+//!
+//! Technique level: it knows no camera, no tileset and no raster. The layer gives each tile's place as numbers
+//! (`TilePlace`: its matrices, its anchor's up and height), its drape's page table as values (`TileDrape`) and the
+//! frame as numbers (`TilesFrame`); the tree, the selection and the loading are the layer's.
 
+use super::compute::{Dispatch, DispatchList, KERNEL_GROUPS, Kernel, workgroups_of};
+use super::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Span};
+use super::material::ModelPart;
+use super::meshes::UploadedMesh;
+use super::meshes::vertices::Quantization;
 use super::splats::{BINS, SplatPiece};
-use crate::frame::Frame;
-use crate::overlay::{Drape, DrapeStyle};
-use glam::DVec3;
-use isard_graphic_engine::renderer::compute::{Dispatch, DispatchList, KERNEL_GROUPS, Kernel, workgroups_of};
-use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Pass, Passes};
-use isard_graphic_engine::renderer::material::ModelPart;
-use isard_graphic_engine::renderer::meshes::UploadedMesh;
-use isard_graphic_engine::renderer::meshes::vertices::Quantization;
-use isard_rhi::memory::{Buffer, BufferUse, Gpu, Image, Object, Table, TableFormat, TargetFormat};
-use isard_rhi::memory::{Group, Handle};
+use glam::{DMat4, DVec3};
+use isard_rhi::memory::{Buffer, BufferUse, Gpu, Group, Handle, Image, Object, Table, TableFormat, TargetFormat};
 
 /// Bytes between the slots of the tiles' uniforms (WebGPU's offset alignment)
 pub const SLOT: usize = isard_rhi::memory::UNIFORM_SLOT as usize;
@@ -66,30 +66,42 @@ fn quantized(q: Option<&Quantization>) -> [[f32; 4]; 3] {
     })
 }
 
-/// A tile's frame (`TileUniforms::frame`): its anchor's up and height over the ellipsoid, a number of the tile's own
-/// (`tile`: its index in the tree, the same from frame to frame), its drape (`table`: its table, once built)
-fn tile_frame(anchor: DVec3, tile: usize, table: Option<&Drape>) -> [[f32; 4]; 4] {
-    let geodetic = isard_geodesy::body::from_ecef(anchor);
-    let [_, _, up] = isard_geodesy::body::enu(geodetic.x, geodetic.y);
-    // The drape's first page, its level + 1 (0: none) and its rows
-    let (first, level, rows) = match table.and_then(|drape| Some((drape.table()?, drape))) {
-        Some(((first, level), drape)) => (
-            first,
-            f32::from(level) + 1.0,
-            isard_graphic_engine::renderer::pages::drape_rows(
-                |p| {
-                    let g = isard_geodesy::body::from_ecef(p);
+/// Where a tile is drawn from, as numbers the layer works out from its view and the tile's anchor
+#[derive(Clone, Copy, Debug)]
+pub struct TilePlace {
+    /// The tile's frame about its anchor to the clip space (the view's projection times `local`)
+    pub to_clip: DMat4,
+    /// The tile's frame about its anchor to the view's local frame (its ECEF matrix)
+    pub local: DMat4,
+    /// The ellipsoid's up at the anchor (ECEF, unit)
+    pub up: DVec3,
+    /// The anchor's height over the ellipsoid (metres)
+    pub height: f64,
+}
 
-                    drape.cells(isard_geodesy::crs::mercator(g.x, g.y))
-                },
-                anchor,
-            ),
-        ),
-        None => ((0, 0), 0.0, [0.0; 8]),
-    };
+/// A tile's drape once its page table is built: the table's first page (column, row), its level, and the rows that
+/// turn a point about the tile's anchor into the table's cells (`renderer::pages::drape_rows`, until slice 15)
+#[derive(Clone, Copy, Debug)]
+pub struct TileDrape {
+    /// The table's first page (column, row)
+    pub first: (u32, u32),
+    /// The table's level
+    pub level: u8,
+    /// The rows to the table's cells
+    pub rows: [f32; 8],
+}
+
+/// A tile's frame (`TileUniforms::frame`): its anchor's up and height over the ellipsoid, a number of the tile's own
+/// (`tile`: its index in the tree, the same from frame to frame), its drape (none before its table is built)
+fn tile_frame(place: &TilePlace, tile: usize, drape: Option<&TileDrape>) -> [[f32; 4]; 4] {
+    let up = place.up;
+    // The drape's first page, its level + 1 (0: none) and its rows
+    let (first, level, rows) = drape.map_or(((0, 0), 0.0, [0.0; 8]), |drape| {
+        (drape.first, f32::from(drape.level) + 1.0, drape.rows)
+    });
 
     [
-        [up.x as f32, up.y as f32, up.z as f32, geodetic.z as f32],
+        [up.x as f32, up.y as f32, up.z as f32, place.height as f32],
         [(tile % 4096) as f32, level, first.0 as f32, first.1 as f32],
         [rows[0], rows[1], rows[2], rows[3]],
         [rows[4], rows[5], rows[6], rows[7]],
@@ -171,7 +183,7 @@ impl Tile {
 }
 
 /// How the layer looks this frame
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct Look {
     /// A color tinting the textures, and of the untextured meshes (RGB 0-1)
     pub color: Option<[f32; 3]>,
@@ -183,8 +195,30 @@ pub struct Look {
     pub point_size: f64,
     /// The page gives its features' colors (`Tile::color_features`)
     pub colored: bool,
-    /// The raster draped on its meshes (the frame's `drape`), when it has one
-    pub drape: Option<DrapeStyle>,
+    /// The raster draped on its meshes, when it has one
+    pub drape: Option<DrapeLook>,
+}
+
+/// The raster draped on the layer's meshes this frame, as numbers
+#[derive(Clone, Copy, Debug)]
+pub struct DrapeLook {
+    /// Its opacity times the layer's, and its saturation
+    pub strength: [f32; 2],
+    /// On all the faces, not only those looking up (the roofs)
+    pub all_faces: bool,
+    /// The pool of the raster's tiles its page tables point into
+    pub pool: Object,
+}
+
+/// The frame the tiles are drawn in, as numbers
+#[derive(Clone, Copy, Debug)]
+pub struct TilesFrame {
+    /// The canvas's size (CSS pixels)
+    pub size: (f64, f64),
+    /// Device pixels a CSS pixel
+    pub pixel_ratio: f64,
+    /// 0 by day, 1 at night
+    pub night: f32,
 }
 
 /// A tile of the frame: what the order gives of it
@@ -197,8 +231,12 @@ pub struct Ordered<'a> {
     pub content: &'a Tile,
     /// How far it faded in (1: whole)
     pub fade: f32,
+    /// Where it is drawn from
+    pub place: TilePlace,
+    /// Its drape once its page table is built, when the layer has a drape
+    pub drape: Option<TileDrape>,
     /// Its drape's page table, when the layer has a drape
-    pub table: Option<&'a Drape>,
+    pub page: Option<Object>,
 }
 
 /// A tile drawn this frame: its index in the tree, its stencil reference, its drape's page table (its object)
@@ -252,9 +290,13 @@ pub enum SplatsInto {
 
 impl TileDraws {
     /// The tiles of the frame (`order`: the selected ones, then the stand-ins, each loaded), their uniforms and the
-    /// layer's written, their draws listed: the meshes' primitives tile after tile, then their points
-    pub fn prepare<'a>(&mut self, frame: &Frame, order: impl Iterator<Item = Ordered<'a>>, look: &Look) {
-        let view = frame.view;
+    /// layer's written in `gpu`'s memory, their draws listed: the meshes' primitives tile after tile, then their points
+    pub fn prepare<'a>(
+        &mut self,
+        (gpu, frame): (&dyn Gpu, &TilesFrame),
+        order: impl Iterator<Item = Ordered<'a>>,
+        look: &Look,
+    ) {
         let mut contents = Vec::new();
 
         self.drawn.clear();
@@ -269,12 +311,11 @@ impl TileDraws {
             let by_feature = look.colored && ordered.content.colored().is_some();
             // Its handles in the picking pass: one a feature, one at least (the tile as a whole)
             let handles = mesh.feature_count.max(1);
+            let place = &ordered.place;
             let uniforms = TileUniforms {
-                matrix: isard_graphic_engine::renderer::view::clip_matrix(
-                    &(view.view_proj * view.ecef_matrix(mesh.anchor)),
-                ),
-                local: isard_graphic_engine::renderer::view::matrix(&view.ecef_matrix(mesh.anchor)),
-                frame: tile_frame(mesh.anchor, ordered.tile, ordered.table),
+                matrix: super::view::clip_matrix(&place.to_clip),
+                local: super::view::matrix(&place.local),
+                frame: tile_frame(place, ordered.tile, ordered.drape.as_ref()),
                 own: [
                     if by_feature { 1.0 } else { 0.0 },
                     base as f32,
@@ -284,7 +325,7 @@ impl TileDraws {
                 quantized: quantized(mesh.quantization.as_ref()),
             };
 
-            if base.saturating_add(handles) < isard_graphic_engine::renderer::draw::PICK_ID_MAX {
+            if base.saturating_add(handles) < super::draw::PICK_ID_MAX {
                 self.picked.push((base, ordered.tile));
                 base += handles;
             }
@@ -293,12 +334,12 @@ impl TileDraws {
             self.drawn.push(Drawn {
                 tile: ordered.tile,
                 reference: ordered.reference,
-                page: ordered.table.and_then(Drape::texture).map(Table::object),
+                page: ordered.page,
             });
             contents.push((ordered.content, ordered.reference));
         }
 
-        self.write_uniforms(frame, look);
+        self.write_uniforms((gpu, frame), look);
         self.list_draws(&contents, look.facades);
     }
 
@@ -331,13 +372,13 @@ impl TileDraws {
 
     /// The mesh of `draw`, of `tile`'s content
     #[must_use]
-    pub fn mesh_of<'a>(&self, draw: &Draw, tile: &'a Tile) -> Option<isard_graphic_engine::renderer::draw::Mesh<'a>> {
+    pub fn mesh_of<'a>(&self, draw: &Draw, tile: &'a Tile) -> Option<Mesh<'a>> {
         let part = draw.bindings.0 as usize;
 
         if matches!(draw.material, Material::Splats | Material::SplatsAlone) {
             let piece = tile.splats.get(part)?;
 
-            return Some(isard_graphic_engine::renderer::draw::Mesh {
+            return Some(Mesh {
                 vertices: Some(piece.projected.as_ref()?),
                 indices: None,
                 instances: None,
@@ -346,7 +387,7 @@ impl TileDraws {
             });
         }
         if draw.material == Material::TilePoints {
-            return Some(isard_graphic_engine::renderer::draw::Mesh {
+            return Some(Mesh {
                 vertices: Some(&tile.mesh.points.get(part)?.buffer),
                 indices: None,
                 instances: None,
@@ -357,7 +398,7 @@ impl TileDraws {
 
         let primitive = tile.mesh.primitives.get(part)?;
 
-        Some(isard_graphic_engine::renderer::draw::Mesh {
+        Some(Mesh {
             vertices: Some(&primitive.vertices),
             indices: Some(&primitive.indices),
             instances: None,
@@ -408,29 +449,23 @@ impl TileDraws {
     /// The splats' own target off the frame, while they are drawn alone (`SplatsInto::Alone`): what the frame graph's
     /// off-frame node draws into (`Resources::offscreen`)
     #[must_use]
-    pub fn target(&self) -> Option<isard_graphic_engine::renderer::graph::Target<'_>> {
-        self.alone
-            .as_ref()
-            .map(|(color, _)| isard_graphic_engine::renderer::graph::Target {
-                colors: vec![color],
-                depth: None,
-                layer: 0,
-                load_colors: false,
-                keep_colors: true,
-                depth_ops: isard_rhi::encode::DepthOps::default(),
-            })
+    pub fn target(&self) -> Option<super::graph::Target<'_>> {
+        self.alone.as_ref().map(|(color, _)| super::graph::Target {
+            colors: vec![color],
+            depth: None,
+            layer: 0,
+            load_colors: false,
+            keep_colors: true,
+            depth_ops: isard_rhi::encode::DepthOps::default(),
+        })
     }
 
     /// The mesh of a draw of the list, `content` giving the tiles by their index in the tree: of its tile's content
     /// (`mesh_of`), none for the splats' target laid over the frame (a triangle over the screen, no tile's)
     #[must_use]
-    pub fn mesh<'a>(
-        &self,
-        draw: &Draw,
-        content: impl Fn(usize) -> Option<&'a Tile>,
-    ) -> Option<isard_graphic_engine::renderer::draw::Mesh<'a>> {
+    pub fn mesh<'a>(&self, draw: &Draw, content: impl Fn(usize) -> Option<&'a Tile>) -> Option<Mesh<'a>> {
         if draw.material == Material::SplatsCompose {
-            return Some(isard_graphic_engine::renderer::draw::Mesh {
+            return Some(Mesh {
                 vertices: None,
                 indices: None,
                 instances: None,
@@ -521,24 +556,15 @@ impl TileDraws {
                     self.dispatches.push(Kernel::SplatsPlace, piece_handle(k, p), grid);
                 }
                 self.dispatches.push(Kernel::SplatsProject, piece_handle(k, p), grid);
-                self.list.push_spans(
-                    material,
-                    handles,
-                    [isard_graphic_engine::renderer::draw::Span::instances(
-                        (0, piece.count),
-                        (0, 4),
-                    )],
-                );
+                self.list
+                    .push_spans(material, handles, [Span::instances((0, piece.count), (0, 4))]);
             }
         }
         // Their target laid over the frame, once; drawn off it too
         if material == Material::SplatsAlone {
             self.list.passes = self.list.passes.with(Pass::Offscreen);
-            self.list.push_spans(
-                Material::SplatsCompose,
-                (LAID, LAID),
-                [isard_graphic_engine::renderer::draw::Span::instances((0, 1), (0, 3))],
-            );
+            self.list
+                .push_spans(Material::SplatsCompose, (LAID, LAID), [Span::instances((0, 1), (0, 3))]);
         }
     }
 
@@ -592,8 +618,7 @@ impl TileDraws {
     }
 
     /// Writes the tiles' uniforms (their buffer grown as needed) and the layer's
-    fn write_uniforms(&mut self, frame: &Frame, look: &Look) {
-        let gpu = frame.gpu;
+    fn write_uniforms(&mut self, (gpu, frame): (&dyn Gpu, &TilesFrame), look: &Look) {
         let slots = self.drawn.len().max(1);
 
         if self.uniforms.as_ref().is_none_or(|(_, held)| *held < slots) {
@@ -610,11 +635,10 @@ impl TileDraws {
         let layer = self
             .layer
             .get_or_insert_with(|| gpu.uniforms(size_of::<LayerUniforms>() as u64));
-        let drape = frame.drape.zip(look.drape);
         let [r, g, b] = look.color.unwrap_or([1.0; 3]);
-        let [drape_opacity, saturation] =
-            drape.map_or([0.0, 1.0], |(source, style)| style.strength(source, look.opacity));
+        let [drape_opacity, saturation] = look.drape.map_or([0.0, 1.0], |drape| drape.strength);
         let ratio = frame.pixel_ratio;
+        let (width, height) = frame.size;
 
         gpu.write(
             layer,
@@ -624,7 +648,7 @@ impl TileDraws {
                 style: [
                     look.opacity,
                     if look.facades { 1.0 } else { 0.0 },
-                    if drape.is_some_and(|(_, style)| style.all_faces) {
+                    if look.drape.is_some_and(|drape| drape.all_faces) {
                         1.0
                     } else {
                         0.0
@@ -634,13 +658,13 @@ impl TileDraws {
                 drape: [
                     drape_opacity,
                     saturation,
-                    (frame.camera.width * ratio / 2.0) as f32,
-                    (frame.camera.height * ratio / 2.0) as f32,
+                    (width * ratio / 2.0) as f32,
+                    (height * ratio / 2.0) as f32,
                 ],
                 night: [frame.night, 0.0, 0.0, 0.0],
             }),
         );
-        self.pool = drape.map(|(source, _)| source.pool().object());
+        self.pool = look.drape.map(|drape| drape.pool);
     }
 
     /// The frame's draws: each tile's primitives (each with its stencil reference, in the frame, the picking pass, a
@@ -685,10 +709,7 @@ impl TileDraws {
                 self.list.push_spans(
                     Material::TilePoints,
                     (Handle(k as u32), Handle(p as u32)),
-                    [isard_graphic_engine::renderer::draw::Span::instances(
-                        (0, points.count),
-                        (0, 4),
-                    )],
+                    [Span::instances((0, points.count), (0, 4))],
                 );
             }
         }
@@ -698,9 +719,8 @@ impl TileDraws {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use isard_graphic_engine::renderer::draw::Pass;
-    use isard_graphic_engine::renderer::meshes::ReadyPrimitive;
-    use isard_graphic_engine::renderer::meshes::vertices::QUANTIZED_STRIDE;
+    use crate::renderer::meshes::ReadyPrimitive;
+    use crate::renderer::meshes::vertices::QUANTIZED_STRIDE;
     use isard_rhi::memory::Numbers;
 
     /// A tile of `counts` primitives (indices each, none: an empty one), with features or not, and `points`
@@ -727,7 +747,7 @@ mod tests {
         }
         mesh.add_points(
             gpu,
-            &vec![0; points * isard_graphic_engine::renderer::meshes::vertices::points::STRIDE],
+            &vec![0; points * crate::renderer::meshes::vertices::points::STRIDE],
         );
 
         Tile::new(mesh)
@@ -744,7 +764,7 @@ mod tests {
         assert_eq!(tile.vertices().buffers[0].stride as usize, QUANTIZED_STRIDE);
         assert_eq!(
             Material::TilePoints.vertices().buffers[0].stride as usize,
-            isard_graphic_engine::renderer::meshes::vertices::points::STRIDE
+            crate::renderer::meshes::vertices::points::STRIDE
         );
     }
 

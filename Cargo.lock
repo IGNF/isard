@@ -1130,7 +1130,6 @@ dependencies = [
  "glam",
  "isard-core",
  "isard-data",
- "isard-geodesy",
  "isard-graphic-engine",
  "isard-layers",
  "isard-lidar",

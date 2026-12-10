@@ -30,9 +30,12 @@ use fetch::{close, close_decoded};
 use isard_core::draw::overlay::TilePool;
 use isard_core::loading::Readiness;
 use isard_geodesy::body as geodesy;
+use isard_graphic_engine::renderer::fades::Fades;
+use isard_graphic_engine::renderer::tiles3d::{
+    BACKFILL_MAX, DrapeLook, FINEST, Look, Ordered, SplatsInto, TileDrape, TileDraws, TilePlace, TilesFrame,
+};
 use isard_layers::city::tiles3d::content::Mesh;
 use isard_map::camera::{self, View};
-use isard_scene::city::tiles3d::{FINEST, Look, Ordered, SplatsInto, TileDraws};
 use isard_scene::overlay::{DRAPE_MARGIN, Drape, DrapeStyle};
 use std::cell::RefCell;
 use std::collections::{HashSet, VecDeque};
@@ -219,7 +222,7 @@ pub struct Tiles3dLayer<B: TileBackend> {
     /// A raster layer draped on its meshes (`setDrape`)
     pub drape: Option<DrapeStyle>,
     /// Its tiles fading in and out as they come and go (`loading: 'smooth'`)
-    fades: tiles3d::fade::Fades,
+    fades: Fades,
     /// The page tables of the drape over the tiles drawn, by tile (`update_drapes`)
     tables: Vec<Option<Drape>>,
     /// Screen-space error (CSS pixels) above which a tile is refined
@@ -351,7 +354,7 @@ impl<B: TileBackend> Tiles3dLayer<B> {
             facades: false,
             compress_textures: true,
             drape: None,
-            fades: tiles3d::fade::Fades::default(),
+            fades: Fades::default(),
             tables: Vec::new(),
             max_error,
             splat_error: 1.0,
@@ -670,13 +673,11 @@ impl<B: TileBackend> Tiles3dLayer<B> {
     fn prepare_draws(&mut self, frame: &Tiles3dFrame, drape: Option<(&dyn TilePool, DrapeStyle)>) {
         let mut draws = std::mem::take(&mut self.draws);
         let level = |i: usize| {
-            let depth = (self.tree.nodes[i].depth + 1).min(u32::from(isard_scene::city::tiles3d::BACKFILL_MAX));
+            let depth = (self.tree.nodes[i].depth + 1).min(u32::from(BACKFILL_MAX));
 
-            (
-                i,
-                u8::try_from(depth).unwrap_or(isard_scene::city::tiles3d::BACKFILL_MAX),
-            )
+            (i, u8::try_from(depth).unwrap_or(BACKFILL_MAX))
         };
+        let view = frame.scene.view;
         // The stand-ins, then the tiles fading out, drawn as stand-ins too: only where the tiles replacing them (drawn
         // before) are not drawn yet
         let levels = self.selection.backfill.iter().map(|&i| level(i));
@@ -692,12 +693,17 @@ impl<B: TileBackend> Tiles3dLayer<B> {
                     return None;
                 };
 
+                let table = drape.and_then(|_| self.tables.get(tile)?.as_ref());
+                let anchor = mesh.tile.mesh.anchor;
+
                 Some(Ordered {
                     tile,
                     reference,
                     content: &mesh.tile,
                     fade: self.fades.weight(tile),
-                    table: drape.and_then(|_| self.tables.get(tile)?.as_ref()),
+                    place: tile_place(view, anchor),
+                    drape: table.and_then(|table| tile_drape(table, anchor)),
+                    page: table.and_then(Drape::texture).map(isard_rhi::memory::Table::object),
                 })
             });
         let look = Look {
@@ -706,10 +712,20 @@ impl<B: TileBackend> Tiles3dLayer<B> {
             facades: self.facades,
             point_size: self.point_size,
             colored: self.colored(),
-            drape: drape.map(|(_, style)| style),
+            drape: drape.map(|(source, style)| DrapeLook {
+                strength: style.strength(source, self.opacity),
+                all_faces: style.all_faces,
+                pool: source.pool().object(),
+            }),
+        };
+        let scene = frame.scene;
+        let tiles_frame = TilesFrame {
+            size: (scene.camera.width, scene.camera.height),
+            pixel_ratio: scene.pixel_ratio,
+            night: scene.night,
         };
 
-        draws.scene.prepare(frame.scene, order, &look);
+        draws.scene.prepare((scene.gpu, &tiles_frame), order, &look);
         self.sort_splats(frame, &mut draws);
 
         // The scene's splats sorted and projected by the kernels, drawn off the frame's pass, single-sampled, hidden by
@@ -741,16 +757,16 @@ impl<B: TileBackend> Tiles3dLayer<B> {
     fn sort_splats(&mut self, frame: &Tiles3dFrame, draws: &mut Draws) {
         let tiles: Vec<usize> = draws.scene.drawn().map(|(tile, _)| tile).collect();
         // The tiles with splats, the farthest first, each with the view's direction in its frame (the scene's order)
-        let by_depth = isard_scene::city::splats::splat_order(
-            frame.scene.view,
-            tiles
-                .iter()
-                .enumerate()
-                .filter_map(|(k, &tile)| match self.states.get(tile) {
-                    Some(State::Ready(mesh)) if mesh.has_splats() => Some((k, mesh.tile.mesh.anchor)),
+        let view = frame.scene.view;
+        let by_depth =
+            isard_graphic_engine::renderer::splats::splat_order(tiles.iter().enumerate().filter_map(|(k, &tile)| {
+                match self.states.get(tile) {
+                    Some(State::Ready(mesh)) if mesh.has_splats() => {
+                        Some((k, view.view_proj * view.ecef_matrix(mesh.tile.mesh.anchor)))
+                    }
                     _ => None,
-                }),
-        );
+                }
+            }));
 
         for &(k, direction) in &by_depth {
             let Some(State::Ready(mesh)) = tiles.get(k).and_then(|&tile| self.states.get_mut(tile)) else {
@@ -819,6 +835,40 @@ impl<B: TileBackend + 'static> crate::layer::LayerState for Tiles3dLayer<B> {
     fn carries_ground(&self) -> bool {
         true
     }
+}
+
+/// Where a tile about `anchor` (ECEF) is drawn from in `view`: its matrices worked out in f64, its anchor's up and
+/// height over the ellipsoid
+#[must_use]
+pub fn tile_place(view: &View, anchor: glam::DVec3) -> TilePlace {
+    let local = view.ecef_matrix(anchor);
+    let geodetic = geodesy::from_ecef(anchor);
+    let [_, _, up] = geodesy::enu(geodetic.x, geodetic.y);
+
+    TilePlace {
+        to_clip: view.view_proj * local,
+        local,
+        up,
+        height: geodetic.z,
+    }
+}
+
+/// The drape of a tile about `anchor` from its page table, once built
+fn tile_drape(table: &Drape, anchor: glam::DVec3) -> Option<TileDrape> {
+    let (first, level) = table.table()?;
+
+    Some(TileDrape {
+        first,
+        level,
+        rows: isard_graphic_engine::renderer::pages::drape_rows(
+            |p| {
+                let g = isard_geodesy::body::from_ecef(p);
+
+                table.cells(isard_geodesy::crs::mercator(g.x, g.y))
+            },
+            anchor,
+        ),
+    })
 }
 
 /// The page's colors of a tile's features: `(properties, count) → Uint8Array`, RGBA for each feature (alpha 0: the

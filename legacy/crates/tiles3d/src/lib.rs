@@ -8,7 +8,6 @@
 
 #![forbid(unsafe_code)]
 
-pub mod fade;
 #[cfg(feature = "js")]
 pub mod js;
 #[cfg(feature = "module")]

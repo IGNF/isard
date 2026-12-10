@@ -1,8 +1,9 @@
-//! The render pass's commands (`encode::RenderPass`) and the pipelines (`encode::Pipelines`) on Metal: a module
-//! translated by naga and compiled, a step's pipeline made from its description (`metal::pipeline`), each group's
-//! objects bound at the slots the translation gave (`metal::shaders`), the samplers and the empty textures where a group
-//! leaves a binding empty (`Defaults`). A stencil cleared mid-pass ends the encoder and begins another on the colors
-//! and depth drawn: Metal clears an attachment only as a pass begins.
+//! The render and compute passes' commands (`encode::RenderPass`, `encode::ComputePass`) and the pipelines
+//! (`encode::Pipelines`) on Metal: a module translated by naga and compiled, a step's pipeline made from its description
+//! (`metal::pipeline`), a kernel's from its entry point, each group's objects bound at the slots the translation gave
+//! (`metal::shaders`), the samplers and the empty textures where a group leaves a binding empty (`Defaults`). A stencil
+//! cleared mid-pass ends the encoder and begins another on the colors and depth drawn: Metal clears an attachment only
+//! as a pass begins.
 //!
 //! Systems level, Metal's side: it knows no layer, no material and no pass of the frame.
 
@@ -10,16 +11,18 @@ use super::device::Device;
 use super::memory::{MetalTexture, Objects, pixel_format};
 use super::pipeline::{Pipeline, pipeline};
 use super::shaders::{Slot, TextureKind, Translated, translate, vertex_buffer};
-use crate::encode::{Attachments, ColorFormat, Commands, PassInto, Pipelines, RenderPass};
+use crate::encode::{Attachments, ColorFormat, Commands, ComputePass, PassInto, Pipelines, RenderPass};
 use crate::memory::{Buffer, Group, Image};
 use crate::pipeline::{Step, Vertices};
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
+use objc2_foundation::NSString;
 use objc2_metal::{
-    MTLBuffer, MTLClearColor, MTLCommandBuffer, MTLCommandEncoder, MTLCompareFunction, MTLCullMode, MTLDevice,
-    MTLIndexType, MTLLibrary, MTLLoadAction, MTLPixelFormat, MTLRenderCommandEncoder, MTLRenderPassDescriptor,
-    MTLSamplerDescriptor, MTLSamplerMinMagFilter, MTLSamplerMipFilter, MTLSamplerState, MTLScissorRect, MTLStorageMode,
-    MTLStoreAction, MTLTexture, MTLTextureDescriptor, MTLTextureType, MTLTextureUsage, MTLWinding,
+    MTLBuffer, MTLClearColor, MTLCommandBuffer, MTLCommandEncoder, MTLCompareFunction, MTLComputeCommandEncoder,
+    MTLComputePipelineState, MTLCullMode, MTLDevice, MTLIndexType, MTLLibrary, MTLLoadAction, MTLPixelFormat,
+    MTLRenderCommandEncoder, MTLRenderPassDescriptor, MTLSamplerDescriptor, MTLSamplerMinMagFilter,
+    MTLSamplerMipFilter, MTLSamplerState, MTLScissorRect, MTLSize, MTLStorageMode, MTLStoreAction, MTLTexture,
+    MTLTextureDescriptor, MTLTextureType, MTLTextureUsage, MTLWinding,
 };
 
 /// The frame's color, as wgpu's backend draws a headless frame
@@ -33,6 +36,12 @@ pub struct Module {
     pub library: Retained<ProtocolObject<dyn MTLLibrary>>,
 }
 
+/// A compute kernel's pipeline, and the invocations of its workgroups (Metal is given them at each dispatch)
+pub struct Kernel {
+    state: Retained<ProtocolObject<dyn MTLComputePipelineState>>,
+    workgroup: [u32; 3],
+}
+
 /// The pipelines on a device, the frame's colors of `frame`'s format
 pub struct MetalPipelines {
     /// The device they are made on
@@ -44,6 +53,7 @@ pub struct MetalPipelines {
 impl Pipelines for MetalPipelines {
     type Module = Module;
     type Pipeline = Pipeline;
+    type Kernel = Kernel;
 
     // Metal reads its slots from its own translation of the module
     fn module(
@@ -86,6 +96,26 @@ impl Pipelines for MetalPipelines {
             ),
             step,
         )
+    }
+
+    fn kernel(&self, module: &Module, entry: &str) -> Result<Kernel, String> {
+        let function = module
+            .translated
+            .entry_point(entry)
+            .and_then(|msl| module.library.newFunctionWithName(&NSString::from_str(msl)))
+            .ok_or_else(|| format!("no entry point {entry}"))?;
+        let workgroup = *module
+            .translated
+            .workgroup_sizes
+            .get(entry)
+            .ok_or_else(|| format!("{entry}: not a compute entry point"))?;
+        let state = self
+            .device
+            .metal()
+            .newComputePipelineStateWithFunction_error(&function)
+            .map_err(|e| format!("{entry}: {e}"))?;
+
+        Ok(Kernel { state, workgroup })
     }
 }
 
@@ -356,24 +386,8 @@ pub fn bind(
     for (&(_, binding), &slot) in translated.slots.range((group, 0)..(group + 1, 0)) {
         match slot {
             Slot::Buffer(at) => {
-                let (buffer, offset): (&ProtocolObject<dyn MTLBuffer>, usize) = if binding == 0 {
-                    let Some(uniforms) = bound.uniforms else {
-                        continue;
-                    };
-
-                    (objects.buffer(uniforms), bound.offset.unwrap_or(0) as usize)
-                } else {
-                    let Some(buffer) = bound
-                        .objects
-                        .get(binding as usize - 1)
-                        .copied()
-                        .flatten()
-                        .and_then(|o| objects.buffer_of(o))
-                    else {
-                        continue;
-                    };
-
-                    (buffer, 0)
+                let Some((buffer, offset)) = bound_buffer(objects, bound, binding) else {
+                    continue;
                 };
 
                 // SAFETY: the group's uniforms (its slot at `offset`), as large as the module reads them
@@ -385,11 +399,7 @@ pub fn bind(
             Slot::Texture(at) => {
                 // The object of binding `i + 1` at `i` (`Group::objects`); a texture at binding 0 the group does not
                 // bind (the 3D tiles' splats' data, declared beside their meshes' image): an empty one
-                let texture = (binding as usize)
-                    .checked_sub(1)
-                    .and_then(|i| bound.objects.get(i).copied().flatten())
-                    .and_then(|o| objects.texture(o))
-                    .unwrap_or_else(|| defaults.texture(translated.textures.get(&(group, binding))));
+                let texture = bound_texture((objects, defaults), (translated, group), bound, binding);
 
                 // SAFETY: a texture of the kind the binding reads
                 unsafe {
@@ -408,6 +418,141 @@ pub fn bind(
             }
         }
     }
+}
+
+/// A compute pass being recorded on Metal: its encoder, the memory's objects its groups name, what empty bindings take,
+/// the kernel set's workgroup, and the sizes of the runtime-sized arrays its module reads the length of (the buffers
+/// bound at them, in the order of `Translated::runtime_arrays`) with the slot they are given at
+pub struct MetalCompute<'a> {
+    encoder: Retained<ProtocolObject<dyn MTLComputeCommandEncoder>>,
+    objects: &'a Objects,
+    defaults: &'a Defaults,
+    workgroup: [u32; 3],
+    sizes: Vec<u32>,
+    sizes_slot: Option<u8>,
+}
+
+impl ComputePass<MetalPipelines> for MetalCompute<'_> {
+    fn set_kernel(&mut self, kernel: &Kernel) {
+        self.encoder.setComputePipelineState(&kernel.state);
+        self.workgroup = kernel.workgroup;
+        self.sizes.clear();
+        self.sizes_slot = None;
+    }
+
+    /// Binds `bound` at its slots as `bind` does for a draw, and keeps the bytes of the buffers it binds at the
+    /// runtime-sized arrays the module reads the length of (0 where it binds none)
+    fn bind(&mut self, module: &Module, group: u32, bound: &Group<'_>) {
+        let translated = &module.translated;
+
+        for (&(_, binding), &slot) in translated.slots.range((group, 0)..(group + 1, 0)) {
+            match slot {
+                Slot::Buffer(at) => {
+                    let Some((buffer, offset)) = bound_buffer(self.objects, bound, binding) else {
+                        continue;
+                    };
+
+                    // SAFETY: the group's buffer at its slot, as large as the kernel reads it
+                    unsafe {
+                        self.encoder
+                            .setBuffer_offset_atIndex(Some(buffer), offset, usize::from(at));
+                    }
+                }
+                Slot::Texture(at) => {
+                    let texture = bound_texture((self.objects, self.defaults), (translated, group), bound, binding);
+
+                    // SAFETY: a texture of the kind the binding reads
+                    unsafe {
+                        self.encoder.setTexture_atIndex(Some(texture), usize::from(at));
+                    }
+                }
+                Slot::Sampler(at) | Slot::Comparison(at) | Slot::Nearest(at) => {
+                    // SAFETY: a sampler at a sampler slot
+                    unsafe {
+                        self.encoder
+                            .setSamplerState_atIndex(Some(self.defaults.sampler(slot)), usize::from(at));
+                    }
+                }
+            }
+        }
+        if translated.runtime_arrays.is_empty() {
+            return;
+        }
+
+        self.sizes.resize(translated.runtime_arrays.len(), 0);
+        self.sizes_slot = Some(translated.sizes);
+        for (size, &(array_group, binding)) in self.sizes.iter_mut().zip(&translated.runtime_arrays) {
+            if array_group == group {
+                *size = bound_buffer(self.objects, bound, binding)
+                    .map_or(0, |(buffer, _)| u32::try_from(buffer.length()).unwrap_or(u32::MAX));
+            }
+        }
+    }
+
+    fn dispatch(&mut self, [x, y, z]: [u32; 3]) {
+        if let Some(slot) = self.sizes_slot {
+            // SAFETY: the sizes' bytes (four a size), copied by Metal as the dispatch is encoded
+            unsafe {
+                self.encoder.setBytes_length_atIndex(
+                    std::ptr::NonNull::new(self.sizes.as_ptr().cast_mut().cast()).expect("a slice's pointer"),
+                    size_of_val(self.sizes.as_slice()),
+                    usize::from(slot),
+                );
+            }
+        }
+
+        let [width, height, depth] = self.workgroup;
+
+        // Serial dispatches: each sees the writes of the one before (a sort's clear, count, scan, place)
+        self.encoder.dispatchThreadgroups_threadsPerThreadgroup(
+            MTLSize {
+                width: x as usize,
+                height: y as usize,
+                depth: z as usize,
+            },
+            MTLSize {
+                width: width as usize,
+                height: height as usize,
+                depth: depth as usize,
+            },
+        );
+    }
+}
+
+/// The buffer `bound` binds at `binding` and the offset it is read from: its uniforms at 0 (at its offset), its other
+/// buffers by their number after; none where it binds none
+fn bound_buffer<'o>(
+    objects: &'o Objects,
+    bound: &Group<'_>,
+    binding: u32,
+) -> Option<(&'o ProtocolObject<dyn MTLBuffer>, usize)> {
+    if binding == 0 {
+        let uniforms = bound.uniforms?;
+
+        return Some((objects.buffer(uniforms), bound.offset.unwrap_or(0) as usize));
+    }
+
+    bound
+        .objects
+        .get(binding as usize - 1)
+        .copied()
+        .flatten()
+        .and_then(|o| objects.buffer_of(o))
+        .map(|buffer| (buffer, 0))
+}
+
+/// The texture `bound` binds at `binding` (its object `binding - 1`), or an empty one of the binding's kind
+fn bound_texture<'o>(
+    (objects, defaults): (&'o Objects, &'o Defaults),
+    (translated, group): (&Translated, u32),
+    bound: &Group<'_>,
+    binding: u32,
+) -> &'o ProtocolObject<dyn MTLTexture> {
+    (binding as usize)
+        .checked_sub(1)
+        .and_then(|i| bound.objects.get(i).copied().flatten())
+        .and_then(|o| objects.texture(o))
+        .unwrap_or_else(|| defaults.texture(translated.textures.get(&(group, binding))))
 }
 
 /// The frame's pass: its samples resolved into `resolved`, cleared to `clear` (RGBA 0 to 1), its depth to 1 and
@@ -538,6 +683,7 @@ impl<'e> MetalCommands<'e> {
 
 impl Commands<MetalPipelines> for MetalCommands<'_> {
     type Pass<'p> = MetalPass<'p>;
+    type Compute<'p> = MetalCompute<'p>;
 
     fn pass<R>(
         &mut self,
@@ -570,5 +716,21 @@ impl Commands<MetalPipelines> for MetalCommands<'_> {
         encoder.end();
 
         Ok(drawn)
+    }
+
+    fn compute<R>(&mut self, dispatch: impl for<'p> FnOnce(&mut MetalCompute<'p>) -> R) -> Result<R, String> {
+        let mut pass = MetalCompute {
+            encoder: self.commands.computeCommandEncoder().ok_or("a compute encoder")?,
+            objects: self.objects,
+            defaults: self.defaults,
+            workgroup: [1; 3],
+            sizes: Vec::new(),
+            sizes_slot: None,
+        };
+        let dispatched = dispatch(&mut pass);
+
+        pass.encoder.endEncoding();
+
+        Ok(dispatched)
     }
 }

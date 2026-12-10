@@ -98,21 +98,6 @@ impl<'p, 'a> PassTimes<'p, 'a> {
 
         self.parts.as_mut()?.next(Part::Layer(layer))
     }
-
-    /// The timestamps of a compute pass
-    pub fn compute(&mut self) -> Option<wgpu::ComputePassTimestampWrites<'a>> {
-        let layer = self.layer;
-        let parts = self.parts.as_mut()?;
-        let queries = parts.queries;
-
-        parts
-            .slot(Part::Layer(layer))
-            .map(|k| wgpu::ComputePassTimestampWrites {
-                query_set: queries,
-                beginning_of_pass_write_index: Some(k),
-                end_of_pass_write_index: Some(k + 1),
-            })
-    }
 }
 
 /// A frame's timestamps on their way back: its number, its parts, the buffer they are copied into and whether it is

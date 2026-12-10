@@ -27,7 +27,7 @@ pub const SHADOW_MAP: u32 = 2048;
 pub const HEAT_SCALE: f64 = 0.25;
 
 /// A WGSL module
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub enum Shader<'a> {
     /// The frame's stencil cleared
     StencilClear,

@@ -55,6 +55,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `graphic-engine::streaming`. The same tiles as
   before on the Bâtiments 3D root, the Lille photomesh and `CesiumGS`'s sparse implicit samples
   (`tests/fixtures/tileset-read.json`, recorded on the former reader).
+- The 3D Tiles' drawing in `isard-graphic-engine`'s renderer: the tiles in order with their stand-ins by level, their
+  uniforms and draws (`renderer::tiles3d`, the tile's place and drape given as numbers by the layer), their fades
+  (`renderer::fades`) and their Gaussian splats' sort and projection (`renderer::splats`). `isard-rhi` gains a compute
+  pass (`Commands::compute`, `ComputePass`, `Pipelines::kernel`) on wgpu and Metal, walked by the renderer like the
+  render passes (`renderer::encode::encode_dispatches`, `KernelPipelines`): the wgpu layer's own kernels and Metal's
+  compute module are gone. The same pictures on both backends.
 
 ### Added
 

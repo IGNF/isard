@@ -15,14 +15,14 @@ struct Tile {
   // table (w) and their change by metre along the ECEF axes (xyz), x then y
   frame: array<vec4<f32>, 4>,
   // 1 when it reads its features' colors; its first handle in the picking pass (the features of the tiles before), its
-  // features (at least 1); its fade (`fade.rs`: 0 none, t fading in, -t fading out)
+  // features (at least 1); its fade (`renderer::fades`: 0 none, t fading in, -t fading out)
   own: vec4<f32>,
   // The box and range its vertices are quantized in (`meshes::vertices::Quantization`): min x, y, z; the steps; min
   // u, v and their range
   quantized: array<vec4<f32>, 3>,
 }
 
-// Whether a pixel of a tile fading in or out is left out (`fade.rs`): each pixel drawn or not by a noise the same from
+// Whether a pixel of a tile fading in or out is left out (`renderer::fades`): each pixel drawn or not by a noise the same from
 // frame to frame and tile to tile (interleaved gradient noise), a tile fading in drawn where it is under t, one fading
 // out where it is t or more: the two levels of a change over complementary pixels
 fn faded(position: vec4<f32>) -> bool {
@@ -345,7 +345,7 @@ fn fragment_point(in: PointOut) -> @location(0) vec4<f32> {
 }
 
 // Gaussian splats: their data two texels of four u32 a splat, as many a row as the texture is wide
-// (`isard_scene::city::splats::splat_row`): the center (f32), the color and opacity (RGBA8), the 3D covariance in six
+// (`renderer::splats::splat_row`): the center (f32), the color and opacity (RGBA8), the 3D covariance in six
 // half floats (xx, xy | xz, yy | yz, zz)
 @group(3) @binding(1) var splat_data: texture_2d<u32>;
 

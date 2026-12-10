@@ -23,8 +23,6 @@ isard-rhi = { path = "../../../crates/systems/rhi" }
 # The buildings' extrusion (`city::extrusion`) and the vector tiles' mesh (`vector_tiles::mesh`)
 isard-layers = { path = "../../../crates/domain/layers", features = ["tiles3d"] }
 isard-data = { path = "../../../crates/technique/data" }
-# A 3D tile's up and height over the ellipsoid (`isard_scene::city::tiles3d`)
-isard-geodesy = { path = "../../../crates/domain/geodesy" }
 # The camera and its view (`isard_map::camera`)
 isard-map = { path = "../../../crates/domain/map" }
 # The flow layers' particles (`isard_weather::flow`)

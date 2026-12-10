@@ -2,11 +2,12 @@
 //! mesh, bindings and spans, by handle of the GPU's memory), each material by its interface (`material`), an
 //! application's materials described at run time (`custom`), the compute kernels' dispatches (`compute`), the frame's
 //! passes as a graph (`graph`) and walked into their targets (`frame`), a vector tile's buffers uploaded (`tiles`), a
-//! decoded mesh's (`meshes`: a model's, a 3D tile's) and its images (`images`), Gaussian splats' vertices (`splats`), a
-//! model drawn at many instances (`models`), a tiled source's pages in a texture array and their Mercator page table
-//! (`pages`), its lists encoded into a pass of any backend (`encode`), the view's uniforms (`view`); and the styles of a
-//! vector tile's features packed into the texels its shader reads (`shaders/layers/vectors/*.wgsl`, `FEATURE_TEXELS`
-//! per feature).
+//! decoded mesh's (`meshes`: a model's, a 3D tile's) and its images (`images`), Gaussian splats sorted and projected
+//! (`splats`), a model drawn at many instances (`models`), a 3D Tiles layer's draws (`tiles3d`) and its tiles' fades
+//! (`fades`), a tiled source's pages in a texture array and their Mercator page table (`pages`), its lists and
+//! dispatches encoded into passes of any backend (`encode`), the view's uniforms (`view`); and the styles of a vector
+//! tile's features packed into the texels its shader reads (`shaders/layers/vectors/*.wgsl`, `FEATURE_TEXELS` per
+//! feature).
 //!
 //! Technique level: it describes, the backends of `isard-rhi` draw (today `isard-wgpu`'s `render::draw` and
 //! `isard-metal`'s `draw`, which walk the graph on their API). The frame function, uploads, generic passes and picking
@@ -16,6 +17,7 @@ pub mod compute;
 pub mod custom;
 pub mod draw;
 pub mod encode;
+pub mod fades;
 pub mod frame;
 pub mod graph;
 pub mod images;
@@ -26,6 +28,7 @@ pub mod pages;
 pub mod picking;
 pub mod splats;
 pub mod tiles;
+pub mod tiles3d;
 pub mod view;
 
 use isard_data::style::{EncodedStyles, FeatureStyle, Primitive, TileStyles};

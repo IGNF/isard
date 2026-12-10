@@ -137,7 +137,7 @@ pub struct Encode<'a> {
     pub ground_drawn: &'a isard_scene::ground::Ground,
     /// The tile mesh
     pub grid: &'a Grid,
-    /// A clipping volume cuts the 3D layers: their pipelines' variants cut by it (`render::Clippable`)
+    /// A clipping volume cuts the 3D layers: their pipelines' variants cut by it (`Material::clipped`, `Kernel::clipped`)
     pub clipped: bool,
     /// What the layers share: the draw lists' materials (`render::draw::Materials`)
     pub shared: &'a Shared,
