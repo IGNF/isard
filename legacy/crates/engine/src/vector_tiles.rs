@@ -91,6 +91,7 @@ impl VectorTileStream {
             measure: TileMeasure::new(view, tops, self.reach),
             key_tile,
             refine_pixels: REFINE_PIXELS,
+            first_level: 0,
         };
         let wake = layer.streaming.update(&self.source, &measure, (changed, moving), now);
 
@@ -584,6 +585,7 @@ mod tests {
                     measure: TileMeasure::new(&frame, &tops, reach),
                     key_tile,
                     refine_pixels: REFINE_PIXELS,
+                    first_level: 0,
                 },
                 (true, false),
                 0.0,

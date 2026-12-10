@@ -5,7 +5,7 @@
 //! tiles stream theirs (`isard_graphic_engine::streaming`) with the same measure.
 
 use isard_map::camera::View;
-use isard_map::camera::tiles::{GLOBE_MIN_Z, MAX_Z, ReliefTops, TileId, TileMeasure, contains};
+use isard_map::camera::tiles::{GLOBE_MIN_Z, MAX_Z, ReliefTops, TileId, TileMeasure};
 use std::collections::HashSet;
 use std::hash::BuildHasher;
 
@@ -104,13 +104,7 @@ pub fn select_lifted(
         };
         let fine_enough = seen.size <= tile_px * previous.margin(tile);
         let refine = if tile.z < min_z {
-            // Below the layer's first level: go down only if that level would be about the right size, as this tile
-            // measures it, or at the view center, where a tile of that level has its size on the plane (large tiles of
-            // the globe seen from a pitched camera have their samples far away, and measure too small)
-            let first = 2f64.powi(i32::from(min_z - tile.z));
-
-            seen.apparent / first > tile_px / 2.0
-                || (contains(tile, view.center) && view.world_size / 2f64.powi(i32::from(min_z)) > tile_px / 2.0)
+            measure.reaches_first_level(tile, &seen, min_z, tile_px)
         } else {
             tile.z < max_z && (!fine_enough || (globe && tile.z < GLOBE_MIN_Z))
         };
@@ -167,6 +161,7 @@ pub fn uncovered<S: BuildHasher>(tiles: &[TileId], drawn: &HashSet<TileId, S>, d
 mod tests {
     use super::*;
     use isard_map::camera::Camera;
+    use isard_map::camera::tiles::contains;
 
     fn select(view: &View, min_z: u8, max_z: u8, tile_px: f64) -> Vec<TileId> {
         super::select(view, min_z, max_z, tile_px)

@@ -198,6 +198,7 @@ impl RasterTiles {
             measure: TileMeasure::new(view, tops, f64::INFINITY),
             key_tile,
             refine_pixels: self.source.refine_pixels,
+            first_level: self.source.first_level,
         }
     }
 

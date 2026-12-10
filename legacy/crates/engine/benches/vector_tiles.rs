@@ -84,6 +84,7 @@ fn vector_tiles_in_view(c: &mut Criterion) {
                 measure: TileMeasure::new(&view, tops, f64::INFINITY),
                 key_tile,
                 refine_pixels: REFINE_PIXELS,
+                first_level: 0,
             };
 
             streaming.update(&source, &measure, (true, false), 0.0);
@@ -93,6 +94,7 @@ fn vector_tiles_in_view(c: &mut Criterion) {
                         measure: TileMeasure::new(black_box(&view), tops, f64::INFINITY),
                         key_tile,
                         refine_pixels: REFINE_PIXELS,
+                        first_level: 0,
                     };
 
                     streaming.update(&source, &measure, (true, false), 0.0);

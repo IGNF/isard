@@ -67,6 +67,7 @@ fn the_traversal_wants_the_raster_tiles_the_former_selection_wanted() {
             measure: TileMeasure::new(&frame, &tops, f64::INFINITY),
             key_tile,
             refine_pixels: RASTER_PIXELS,
+            first_level: source.first_level,
         };
         let mut streaming = Streaming::<()>::new(glam::DVec3::ZERO, 1.0, usize::MAX);
 

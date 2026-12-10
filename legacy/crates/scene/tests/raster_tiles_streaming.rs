@@ -222,3 +222,97 @@ fn the_streaming_traversal_loads_and_draws_the_recorded_sequences() {
         }
     }
 }
+
+/// The tiles a source of levels `zooms` wants in a view: the traversal's (from its first level: those above have
+/// nothing to ask) and the former selection's (`select_lifted`), each sorted
+fn wanted_both_ways(camera: &Camera, zooms: (u8, u8), elevation: bool) -> (Vec<TileId>, Vec<TileId>) {
+    let gpu = Numbers::default();
+    let kind = Kind {
+        zooms,
+        slots: 256,
+        side: 256,
+        elevation,
+    };
+    let look = Look {
+        opacity: 1.0,
+        saturation: 1.0,
+        clip: [-1e9, 1e9],
+    };
+    let mut tiles = RasterTiles::new(&gpu, kind, look).expect("a pool");
+    let tops = ReliefTops::default();
+    let view = camera.view();
+    let tile_px = isard_scene::ground::TILE_PX * if elevation { 8.0 } else { 1.0 };
+
+    tiles.update(&view, &tops, (false, 0.0));
+
+    let mut streamed: Vec<TileId> = tiles.wanted().filter(|tile| tile.z >= zooms.0).collect();
+    let mut former: Vec<TileId> = isard_core::view::tiles::select_lifted(
+        &view,
+        zooms,
+        tile_px,
+        f64::INFINITY,
+        (&tops, &isard_core::view::tiles::Previous::default()),
+    )
+    .into_iter()
+    .map(|s| s.tile)
+    .collect();
+
+    streamed.sort_unstable();
+    former.sort_unstable();
+
+    (streamed, former)
+}
+
+#[test]
+fn a_source_starting_past_level_zero_wants_the_tiles_the_former_selection_wanted() {
+    use isard_geodesy::body::Body;
+
+    // The visual tests' pitched views of the Moon and Mars (240 × 150 CSS pixels), a pitched globe of Mars, the
+    // Earth pitched and zoomed out (no relief asked): the relief from level 3 there (6 on the Earth), the Moon's
+    // mosaic in an equirectangular grid from Mercator level 1. Above its first level a tile measuring fine on screen
+    // is not where the traversal stops: it goes down only where that level would show, as the former selection did
+    // (else nothing is asked)
+    let view = |body: Body, (lon, lat, zoom): (f64, f64, f64), (pitch, bearing): (f64, f64), size: (f64, f64)| {
+        let mut camera = Camera::new(lon, lat, zoom);
+
+        camera.body = body;
+        camera.globe = true;
+        camera.pitch = pitch;
+        camera.bearing = bearing;
+        (camera.width, camera.height) = size;
+
+        camera
+    };
+    let views = [
+        (
+            "the Moon, Tycho",
+            view(Body::MOON, (-11.4, -42.6, 7.4), (62.0, 180.0), (240.0, 150.0)),
+        ),
+        (
+            "Mars, Olympus Mons",
+            view(Body::MARS, (-133.6, 15.6, 6.3), (66.0, 0.0), (240.0, 150.0)),
+        ),
+        (
+            "Mars, pitched globe",
+            view(Body::MARS, (-133.5, 14.0, 6.0), (75.0, 0.0), (960.0, 600.0)),
+        ),
+        (
+            "the Earth, pitched",
+            view(Body::EARTH, (6.86, 45.83, 10.0), (70.0, 30.0), (1280.0, 800.0)),
+        ),
+        (
+            "the Earth, zoomed out",
+            view(Body::EARTH, (2.35, 48.85, 4.0), (40.0, 0.0), (1280.0, 800.0)),
+        ),
+    ];
+
+    for (name, camera) in &views {
+        let relief = if camera.body.is_earth() { 6 } else { 3 };
+
+        for (zooms, elevation) in [((relief, 8), true), ((1, 9), false)] {
+            let (streamed, former) = wanted_both_ways(camera, zooms, elevation);
+
+            assert_eq!(streamed, former, "{name}, levels {zooms:?}");
+        }
+    }
+}
