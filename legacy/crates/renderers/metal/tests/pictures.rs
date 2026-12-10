@@ -818,7 +818,7 @@ fn fills_over_relief() {
 
     let mut relief = relief(gpu, &mut camera);
     let view = camera.view();
-    let tops = ReliefTops::new(relief.tops(1.0));
+    let tops = ReliefTops::new(relief.kept_altitudes().expect("altitudes").tops(1.0));
     let mut raster = raster(gpu, &view, &tops);
     let mut ground = Ground::new(Rc::new(Grid::new(gpu)));
     let clock = Clock {
@@ -936,7 +936,7 @@ fn network_over_relief() {
 
     let mut relief = relief(gpu, &mut camera);
     let view = camera.view();
-    let tops = ReliefTops::new(relief.tops(1.0));
+    let tops = ReliefTops::new(relief.kept_altitudes().expect("altitudes").tops(1.0));
     let mut raster = raster(gpu, &view, &tops);
     let mut ground = Ground::new(Rc::new(Grid::new(gpu)));
     let clock = Clock {
@@ -1151,7 +1151,7 @@ fn picking_over_relief() {
 
     let mut relief = relief(gpu, &mut camera);
     let view = camera.view();
-    let tops = ReliefTops::new(relief.tops(1.0));
+    let tops = ReliefTops::new(relief.kept_altitudes().expect("altitudes").tops(1.0));
     let mut raster = raster(gpu, &view, &tops);
     let mut ground = Ground::new(Rc::new(Grid::new(gpu)));
     let clock = Clock {
@@ -2099,7 +2099,7 @@ fn relief(gpu: &dyn Gpu, camera: &mut Camera) -> RasterTiles {
     let mut relief = RasterTiles::new(gpu, kind, SHOWN).expect("a pool");
 
     for frame in 1..=LOADING_FRAMES {
-        let tops = ReliefTops::new(relief.tops(1.0));
+        let tops = ReliefTops::new(relief.kept_altitudes().expect("altitudes").tops(1.0));
 
         relief.update(&camera.view(), &tops, (false, frame as f64));
 
@@ -2141,7 +2141,7 @@ fn raster_over_relief() {
 
     let mut relief = relief(gpu, &mut camera);
     let view = camera.view();
-    let tops = ReliefTops::new(relief.tops(1.0));
+    let tops = ReliefTops::new(relief.kept_altitudes().expect("altitudes").tops(1.0));
     let mut raster = raster(gpu, &view, &tops);
     let mut ground = Ground::new(Rc::new(Grid::new(gpu)));
     let clock = Clock {

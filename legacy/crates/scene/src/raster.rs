@@ -20,10 +20,8 @@ use isard_layers::xyz::source::{RASTER_PIXELS, XyzSource, key_tile};
 use isard_map::camera::View;
 use isard_map::camera::tiles::{ReliefTops, StreamedTiles, TileId, TileMeasure};
 use isard_rhi::memory::{ArrayFormat, Gpu, Image};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
-/// Elevation tiles are chosen this many times larger on screen than imagery tiles: three levels coarser
-const ELEVATION_SCALE: f64 = 8.0;
 /// Tiles of a flight's destination loaded ahead, per source
 pub const DESTINATION_TILES: usize = 48;
 
@@ -95,14 +93,14 @@ impl RasterTiles {
             masks: mask::MaskJobs::default(),
             look,
             kind,
-            source: XyzSource {
-                first_level: kind.zooms.0,
-                deepest: kind.zooms.1,
-                refine_pixels: if kind.elevation {
-                    RASTER_PIXELS * ELEVATION_SCALE
-                } else {
-                    RASTER_PIXELS
-                },
+            source: if kind.elevation {
+                isard_layers::relief::source::tiles(kind.zooms)
+            } else {
+                XyzSource {
+                    first_level: kind.zooms.0,
+                    deepest: kind.zooms.1,
+                    refine_pixels: RASTER_PIXELS,
+                }
             },
             stream,
             pool,
@@ -368,13 +366,6 @@ impl RasterTiles {
     #[must_use]
     pub fn stand_ins(&self) -> usize {
         self.tiles.iter().filter(|&&tile| self.lookup(tile).0.is_none()).count()
-    }
-
-    /// The highest altitude of each elevation tile loaded and of their ancestors, times `scale`
-    /// (`KeptAltitudes::tops`): what lifts the tiles' selection over the relief
-    #[must_use]
-    pub fn tops(&self, scale: f32) -> HashMap<TileId, f32> {
-        self.heights.as_ref().map(|cache| cache.tops(scale)).unwrap_or_default()
     }
 
     /// The relief's altitudes kept on the CPU (elevation sources)

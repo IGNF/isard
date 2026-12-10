@@ -7,6 +7,7 @@ use super::composed::{self, Coverage, Extent, Layer, Mode};
 use super::dted::{self, Cell};
 use super::encodings::{self, Encoding};
 use super::{altitudes, grid};
+use crate::xyz::source::{RASTER_PIXELS, XyzSource};
 use crate::xyz::template::tile_url;
 use isard_geodesy::body::Body;
 use isard_map::camera::tiles::TileId;
@@ -14,6 +15,21 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 use std::task::{Poll, Waker};
+
+/// An elevation tile is refined once it covers more than this on screen (CSS pixels): eight times an image's, three
+/// levels coarser, as a 16 × 16 mesh of a tile shows no more of the relief than that
+pub const REFINE_PIXELS: f64 = RASTER_PIXELS * 8.0;
+
+/// The relief's tiles as the graphic engine streams them (`isard_graphic_engine::streaming`): those of its `levels`
+/// (first and deepest, `terrain_levels`), three levels coarser than an image's at the same view
+#[must_use]
+pub fn tiles((first_level, deepest): (u8, u8)) -> XyzSource {
+    XyzSource {
+        first_level,
+        deepest,
+        refine_pixels: REFINE_PIXELS,
+    }
+}
 
 /// Where a source's altitudes come from
 #[derive(Clone, Debug, PartialEq)]

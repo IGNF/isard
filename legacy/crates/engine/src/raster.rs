@@ -597,11 +597,6 @@ impl<C> RasterSource<C> {
         }
     }
 
-    /// The highest altitude of each elevation tile loaded and of their ancestors, times `scale` (`Cache::tops`)
-    pub fn tops(&self, scale: f32) -> std::collections::HashMap<isard_map::camera::tiles::TileId, f32> {
-        self.tiles.tops(scale)
-    }
-
     /// Its pages, as a layer over the ground reads them (the relief under it, a raster draped on it)
     #[must_use]
     pub fn pages(&self) -> isard_graphic_engine::renderer::pages::SourcePages<'_> {

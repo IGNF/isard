@@ -74,6 +74,27 @@ pub fn relief_ground<C>(terrain: &Option<(RasterSource<C>, f32)>) -> isard_layer
     }
 }
 
+/// The camera before a frame (`Navigation::follow`), for the page and the native app alike: the application's pitch
+/// and zoom given back, the relief's tops made again as finer relief comes in (`KeptAltitudes::tops`, times its
+/// exaggeration), the center down to the relief, the eye kept clear of it and of what the `probes` measure
+pub fn follow_camera<C>(
+    nav: &mut Navigation,
+    terrain: &Option<(RasterSource<C>, f32)>,
+    probes: &mut dyn isard_map::navigation::Probes,
+) {
+    let tops = || {
+        terrain
+            .as_ref()
+            .and_then(|(source, exaggeration)| Some(source.kept_altitudes()?.tops(*exaggeration)))
+            .unwrap_or_default()
+    };
+    let relief = terrain
+        .as_ref()
+        .map(|(source, _)| (source.generation(), &tops as &dyn Fn() -> _));
+
+    nav.follow(&relief_ground(terrain), probes, relief);
+}
+
 /// The relief as the layers read it for a frame (`isard_graphic_engine::renderer::frame::Relief`), from the map's
 /// relief `source` and its `exaggeration`: its pages, its exaggeration, its altitudes kept on the CPU
 #[must_use]

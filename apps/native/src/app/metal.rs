@@ -1082,19 +1082,9 @@ impl Drawing {
     /// tops made again as finer relief comes in, its center down to the relief, its eye kept clear of the relief and
     /// the buildings, the probes asked for what it measures
     fn follow_camera(&mut self) {
-        let terrain = &self.map.terrain;
-        let tops = || {
-            terrain
-                .as_ref()
-                .map(|(source, exaggeration)| source.tops(*exaggeration))
-                .unwrap_or_default()
-        };
-        let relief = terrain
-            .as_ref()
-            .map(|(source, _)| (source.generation(), &tops as &dyn Fn() -> _));
-        let (ground, mut probes) = (relief!(self), probes!(self, Some(&mut self.probe)));
+        let mut probes = probes!(self, Some(&mut self.probe));
 
-        self.map.nav.follow(&ground, &mut probes, relief);
+        isard_engine::map::follow_camera(&mut self.map.nav, &self.map.terrain, &mut probes);
     }
 
     /// The picking passes asked for since the last frame, drawn after this one from its `steps` and `view`
