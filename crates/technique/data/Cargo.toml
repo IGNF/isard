@@ -9,5 +9,10 @@ authors.workspace = true
 repository.workspace = true
 description = "The data the engine draws, with their style: today the style of each feature of a vector tile, per primitive, the rest as it is ported"
 
+[dependencies]
+# GeoJSON read from its bytes straight into columns (`features::formats::geojson`)
+serde = "1"
+serde_json.workspace = true
+
 [lints]
 workspace = true

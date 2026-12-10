@@ -9,14 +9,17 @@
 //!   the tile matrix sets rasters are served in (WMTS, OGC's JSON)
 //! - `coordinate_grids`: the coordinate grids over the map, MGRS and a projected CRS's, their lines and labels for a
 //!   view
+//! - `feature_layers`: lines, circles and fills of the application's features (GeoJSON, GeoArrow): today their data
+//!   read and placed
 //!
-//! The other modules (`labels`, `lidar`, `fields`, `imagery`, `backdrop`, `relief`, `feature_layers`), the rest of
-//! `xyz` (the raster layer) and the rest of `city` come here as they are ported: see `docs/contribute/target.md`.
+//! The other modules (`labels`, `lidar`, `fields`, `imagery`, `backdrop`, `relief`), the rest of `feature_layers`, of
+//! `xyz` (the raster layer) and of `city` come here as they are ported: see `docs/contribute/target.md`.
 
 #![forbid(unsafe_code)]
 
 pub mod city;
 pub mod coordinate_grids;
+pub mod feature_layers;
 pub mod maplibre_style;
 pub mod vector_tiles;
 pub mod xyz;

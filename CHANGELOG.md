@@ -7,6 +7,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- A GeoArrow table's geometry column is read in Rust (`isard-data::features::formats::geoarrow`, WKB by
+  `features::formats::wkb`), by a module embedded in the package and compiled with the first table a feature layer is
+  given, `isard_features` (`bindings/features`); the SDK lists the table's buffers and keeps its attributes. The same
+  columns as before (`test/data/geoarrow.test.ts`), as fast for native encodings, WKB five times faster. GeoJSON is read in Rust too (`features::formats::geojson`,
+  into columns in one pass, `isard-layers::feature_layers::read` converting its `crs` member's positions to Mercator),
+  checked against what the feature layers give the engine today (`tests/fixtures/feature-layers.json`); the layers
+  still read the objects they are given in TypeScript, `JSON.stringify` then the Rust reader being five times slower.
+
 - Raster tiles load through the same streaming traversal as the vector tiles (`isard-graphic-engine`'s `streaming`, extended
   with tiles not served, a cap on the tiles held, coarse tiles first, nodes kept besides the view, the levels flown through skipped in a
   flight (smooth profile) and a per-source request limit halved when the server throttles, grouped in its `Policy`, all off by default); their pool and page table moved to the renderer (`renderer::pages`). The

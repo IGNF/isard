@@ -868,6 +868,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "isard-bindings-features"
+version = "2.38.1"
+dependencies = [
+ "isard-data",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "isard-bindings-geodesy"
 version = "2.38.1"
 dependencies = [
@@ -958,6 +966,10 @@ dependencies = [
 [[package]]
 name = "isard-data"
 version = "2.38.1"
+dependencies = [
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "isard-engine"

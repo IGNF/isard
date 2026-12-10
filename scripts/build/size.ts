@@ -312,6 +312,12 @@ export const BUDGETS = {
   // 58.6 the proj4 reader moved here from the geodesy module (slice 10.2), its numbers read by the WKT's parser of
   //      decimals: 55.8 KB measured (its WebAssembly 90 KB raw)                                              +8.2
   isard_geodesy_texts: 58.6,
+  /** The features module (bindings/features on crates/technique/data: a GeoArrow table's geometry column read from its
+   * buffers, WKB included), embedded in base64 in a module of the package and compiled with the first table a feature
+   * layer is given, with its bindings */
+  // 60.6 set with the module (slice 17.1): 57.7 KB measured (its WebAssembly 137 KB raw: the geometry column's readers,
+  //      serde_json for its GeoArrow and GeoParquet metadata, wasm-bindgen's copies)
+  isard_features: 60.6,
   /** The map module (bindings/map on crates/domain/map: the layers' drawing order, the map's clock, its series of
    * steps, the sun's position), embedded in base64 in a module of the package and compiled with the first map, with
    * its bindings */
@@ -507,6 +513,7 @@ export const checkSizes = (): boolean => {
     'isard_services_bg.wasm': ['isard_services_bg.wasm'],
     isard_geodesy: ['wasm/isard_geodesy_wasm.js', 'wasm/isard_geodesy.js'],
     isard_geodesy_texts: ['wasm/isard_geodesy_texts_wasm.js', 'wasm/isard_geodesy_texts.js'],
+    isard_features: ['wasm/isard_features_wasm.js', 'wasm/isard_features.js'],
     isard_map: ['wasm/isard_map_wasm.js', 'wasm/isard_map.js'],
     modules,
     bindings: ['wasm/isard_webgpu.js', 'wasm/isard_points.js'],

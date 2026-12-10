@@ -1,0 +1,21 @@
+[package]
+name = "isard-bindings-features"
+version.workspace = true
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "The features module (isard_features_bg.wasm): a GeoArrow geometry column read from its buffers into a feature layer's columns, isard-data's readers exposed to JavaScript"
+
+# One WebAssembly file, built by scripts/build/build.ts and embedded in the package
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+isard-data = { path = "../../crates/technique/data" }
+wasm-bindgen.workspace = true
+
+[lints]
+workspace = true

@@ -13,3 +13,25 @@ pub enum PropertyValue {
     /// A text: a string, an identifier, an enumeration's name
     Text(String),
 }
+
+pub mod attributes;
+pub mod formats;
+pub mod geometry;
+
+pub use attributes::{Attributes, Column};
+pub use geometry::{Geometry, GeometryWriter, Kind};
+
+/// A layer's features in columns: its geometry, its attributes, and each one's id when the data gives one. A feature
+/// is its index in the data's order: what picking returns, what a layer's values and filter are given by
+#[derive(Clone, Debug, PartialEq)]
+pub struct Features {
+    /// Their geometry, its positions in `crs`
+    pub geometry: Geometry,
+    /// Their properties, a column each
+    pub attributes: Attributes,
+    /// Each one's id (GeoJSON's `id`), Null where one has none; None when none has one. What tells two copies of a
+    /// feature apart when it comes again (a WFS read by tiles), never its index
+    pub ids: Option<Vec<PropertyValue>>,
+    /// The name of the CRS their positions are in (`EPSG:2154`, a URN); None for longitudes and latitudes
+    pub crs: Option<String>,
+}
