@@ -12,7 +12,7 @@
 //! cracks between levels.
 //!
 //! - `isard_layers::xyz`: the quadtree of the tiles (`source`), their URLs (`template`), their download's timeouts
-//! - `isard_core::raster::data`, `isard_core::relief`: the altitudes made ready for the pool, their coarse copy on the CPU
+//! - `isard_layers::relief`: the altitudes made ready for the pool, their copy kept on the CPU
 //! - `isard_core::raster::mask`: what a layer's mask leaves of a tile (pure, shared)
 //! - `fetch`: one attempt at a tile through the host
 //! - `blank`: a server's answers for no data (white images past an orthophoto's coverage), counted as no tile
@@ -21,7 +21,7 @@ pub mod blank;
 mod fetch;
 
 pub use fetch::Pixels;
-pub use isard_core::relief::{terrain_geoid, terrain_levels};
+pub use isard_layers::relief::{terrain_geoid, terrain_levels};
 
 use crate::host::{Abort, Aborts, DecodedImage, Fetch, TileLoader};
 use crate::loading::LoadingProfile as Loading;
@@ -30,8 +30,8 @@ use glam::DVec2;
 use isard_core::draw::overlay::TilePool;
 use isard_core::raster::TILE;
 use isard_core::raster::mask::{Cover, Mask};
-use isard_core::relief;
 use isard_graphic_engine::renderer::pages::Sample;
+use isard_layers::relief::altitudes as relief;
 use isard_layers::xyz::{download, template};
 use isard_map::camera::View;
 use isard_map::camera::tiles::TileId;
@@ -593,6 +593,12 @@ impl<C> RasterSource<C> {
     /// The highest altitude of each elevation tile loaded and of their ancestors, times `scale` (`Cache::tops`)
     pub fn tops(&self, scale: f32) -> std::collections::HashMap<isard_map::camera::tiles::TileId, f32> {
         self.tiles.tops(scale)
+    }
+
+    /// The relief's altitudes kept on the CPU (an elevation source)
+    #[must_use]
+    pub fn kept_altitudes(&self) -> Option<&isard_layers::relief::kept::KeptAltitudes> {
+        self.tiles.kept_altitudes()
     }
 
     /// Altitude (metres) at a Mercator point, from the finest elevation tile loaded there; None if none is

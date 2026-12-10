@@ -78,6 +78,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   box still to load, not the coarse ones asked on the way. A tile is asked once wanted 200 ms while the camera moves,
   a request out of view cancelled after 250 ms (was 1 s), a failure asked again after 1 s doubled up to 30 s (was
   5 s), and the root tileset is asked again for good, not given up after four attempts.
+- The relief's altitudes in `isard-layers` (`relief`: the levels per body and the geoid asked; `relief::altitudes`: an
+  elevation tile's no-data marked and filled, its image service's mask, raised to the ellipsoid; `relief::kept`: the
+  copy kept on the CPU, the altitude under a point, the ranges and tops), the former `isard-core` `relief`,
+  `raster::cache` and `raster::data` removed; the camera reads the relief through one implementation
+  (`relief::Exaggerated`) for the page and the native app. The same altitudes as before
+  (`tests/fixtures/relief-altitudes.json`), the geoid checked against PROJ's points; `to_ellipsoid` no slower (its
+  bench moved to `cargo bench -p isard-layers --bench relief`).
 
 ### Added
 

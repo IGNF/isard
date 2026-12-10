@@ -120,12 +120,11 @@ struct App {
     running: Option<Running>,
 }
 
-/// The map's ground (`Relief`) from a `Drawing`'s fields: the camera's state (`map.nav`) stays free to move by it
+/// The map's ground (`isard_engine::map::relief_ground`) from a `Drawing`'s fields: the camera's state (`map.nav`)
+/// stays free to move by it
 macro_rules! relief {
     ($drawing:expr) => {
-        Relief {
-            terrain: &$drawing.map.terrain,
-        }
+        isard_engine::map::relief_ground(&$drawing.map.terrain)
     };
 }
 
@@ -1229,19 +1228,6 @@ impl Drawing {
         }
 
         Ok(())
-    }
-}
-
-/// The relief's altitude the camera asks of the map (`isard_map::ground::Ground`), from its tiles kept on the CPU
-struct Relief<'a> {
-    terrain: &'a Option<(RasterSource<()>, f32)>,
-}
-
-impl isard_map::ground::Ground for Relief<'_> {
-    fn relief_at(&self, m: glam::DVec2) -> Option<f64> {
-        let (source, exaggeration) = self.terrain.as_ref()?;
-
-        source.altitude(m).map(|h| h * f64::from(*exaggeration))
     }
 }
 

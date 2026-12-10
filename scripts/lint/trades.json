@@ -51,7 +51,7 @@
     "relief": {
       "about": "Elevation models, DTED, the relief composed of several sources, ground shaders",
       "ts": "relief",
-      "rust": ["legacy/crates/core/src/relief.rs"],
+      "rust": ["crates/domain/layers/src/relief"],
       "uses": ["data"]
     },
     "weather": {

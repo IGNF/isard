@@ -114,9 +114,8 @@ flowchart TB
 - In `legacy/crates/core`, shared with the workers' modules and tested natively, the base: the feature styles (`style`), the
   layers' anchor (`view::anchor`), the points of the circles (`mesh::points`), the line layers' pieces
   (`mesh::polylines`), the fills' prisms
-  (`mesh::shapes::prisms`; their picking in `isard_graphic_engine::scene::shapes`), the relief's altitudes kept on the CPU
-  until slice 14 (`raster::cache`, `raster::data`; the raster tiles' pool and a 3D tile's drape rows are
-  `isard_graphic_engine::renderer::pages`); and each trade's folder: the relief's altitudes (`relief`), the labels, their placement and fading (`cartography::symbols::Labels`:
+  (`mesh::shapes::prisms`; their picking in `isard_graphic_engine::scene::shapes`), the raster tiles' pool and a 3D tile's drape rows are
+  `isard_graphic_engine::renderer::pages`, the relief's altitudes `isard_layers::relief`; and each trade's folder: the labels, their placement and fading (`cartography::symbols::Labels`:
   the engine uploads what it holds), the vector tiles' sublayers' translation and patterns' origin
   (`isard_graphic_engine::scene::sublayers`), the extruded blocks (`city::extrusion`), the
   network's style, costs, default ramp and levels of detail (`networks`). The flows' field and particles are

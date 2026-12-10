@@ -1,7 +1,7 @@
 //! A raster source's tiles without a network: its tree streamed by the view (`isard_graphic_engine::streaming` over
 //! `isard_layers::xyz::source::XyzSource`, each loaded tile's content its slot), its pool in the GPU's memory
-//! (`renderer::pages::Pool`), the tiles the ground draws it over this frame, how it shows. The relief's altitudes
-//! kept on the CPU are the base's `Cache` until slice 14. The host's requests, arrivals and image copies are the
+//! (`renderer::pages::Pool`), the tiles the ground draws it over this frame, how it shows. The relief's altitudes kept
+//! on the CPU are the relief's (`isard_layers::relief::kept`). The host's requests, arrivals and image copies are the
 //! engine's (`isard_engine::raster::RasterSource`), which hands over each tile as it arrives (`install`,
 //! `install_heights`). Drawn by the ground (`GroundSource`) and read over the ground (`TilePool`); as the relief, its
 //! altitudes under a point and its tops lift what is drawn.
@@ -11,12 +11,12 @@ pub mod mask;
 use crate::ground::{Clock, GroundSource, Look};
 use glam::{DMat4, DVec2};
 use isard_core::draw::overlay::TilePool;
-use isard_core::raster::cache::Cache;
-use isard_core::raster::{TILE, data};
+use isard_core::raster::TILE;
 use isard_graphic_engine::renderer::pages::{self, Pool, Sample};
 use isard_graphic_engine::streaming::{
     COVER_LEVELS, Counts, Load, Measure, Policy, REPLACING_LEVELS, Streaming, View as StreamView,
 };
+use isard_layers::relief::kept::{KeptAltitudes, kept_tile};
 use isard_layers::xyz::source::{RASTER_PIXELS, XyzSource, key_tile};
 use isard_map::camera::View;
 use isard_map::camera::tiles::{ReliefTops, StreamedTiles, TileId, TileMeasure};
@@ -52,7 +52,7 @@ pub struct RasterTiles {
     stream: Streaming<u16>,
     pool: Pool,
     /// The relief's altitudes on the CPU (elevation sources)
-    heights: Option<Cache>,
+    heights: Option<KeptAltitudes>,
     /// Its mask's jobs in its pool's slots (`mask`)
     masks: mask::MaskJobs,
     /// The view (its matrix, center and scale: a zoom about the center keeps the matrix of the local frame) and the
@@ -107,7 +107,7 @@ impl RasterTiles {
             },
             stream,
             pool,
-            heights: kind.elevation.then(|| Cache::new(kind.zooms.0, kind.zooms.1)),
+            heights: kind.elevation.then(|| KeptAltitudes::new(kind.zooms.0, kind.zooms.1)),
             seen: None,
             tiles: Vec::new(),
             fading: false,
@@ -268,7 +268,7 @@ impl RasterTiles {
             return None;
         }
         if let (Some(cache), Some(heights)) = (self.heights.as_mut(), heights) {
-            cache.install(tile, data::coarse(heights));
+            cache.install(tile, kept_tile(heights));
         }
         self.absorb(refreshed);
 
@@ -276,8 +276,8 @@ impl RasterTiles {
     }
 
     /// An elevation tile's altitudes (`TILE`², rows from the north, its no-data filled by the relief's trade:
-    /// `isard_core::relief::fill_no_data`) into its pool through `gpu`, their coarse copy kept for the CPU; whether it
-    /// went in
+    /// `isard_layers::relief::altitudes::fill_no_data`) into its pool through `gpu`, their coarse copy kept for the
+    /// CPU; whether it went in
     pub fn install_heights(&mut self, gpu: &dyn Gpu, node: u32, heights: &[f32], now: f64) -> bool {
         let Some(slot) = self.install(node, Some(heights), now) else {
             return false;
@@ -288,7 +288,8 @@ impl RasterTiles {
         true
     }
 
-    /// The nearest ancestor of `tile` with its altitudes loaded, and their coarse copy (`Cache::ancestor_heights`)
+    /// The nearest ancestor of `tile` with its altitudes loaded, and their coarse copy
+    /// (`KeptAltitudes::ancestor_heights`)
     #[must_use]
     pub fn ancestor_heights(&self, tile: TileId) -> Option<(TileId, &[f32])> {
         self.heights.as_ref()?.ancestor_heights(tile)
@@ -360,11 +361,17 @@ impl RasterTiles {
         self.tiles.iter().filter(|&&tile| self.lookup(tile).0.is_none()).count()
     }
 
-    /// The highest altitude of each elevation tile loaded and of their ancestors, times `scale` (`Cache::tops`): what
-    /// lifts the tiles' selection over the relief
+    /// The highest altitude of each elevation tile loaded and of their ancestors, times `scale`
+    /// (`KeptAltitudes::tops`): what lifts the tiles' selection over the relief
     #[must_use]
     pub fn tops(&self, scale: f32) -> HashMap<TileId, f32> {
         self.heights.as_ref().map(|cache| cache.tops(scale)).unwrap_or_default()
+    }
+
+    /// The relief's altitudes kept on the CPU (elevation sources)
+    #[must_use]
+    pub fn kept_altitudes(&self) -> Option<&KeptAltitudes> {
+        self.heights.as_ref()
     }
 
     /// Altitude (metres) at a Mercator point, from the finest elevation tile loaded there; None if none is

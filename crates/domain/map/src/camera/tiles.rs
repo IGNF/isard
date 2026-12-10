@@ -31,7 +31,7 @@ pub const FOVEA: f64 = isard_graphic_engine::renderer::view::FOV * 0.3;
 pub struct ReliefTops(std::sync::Arc<HashMap<TileId, f32>>);
 
 impl ReliefTops {
-    /// Of each tile's top (`raster::cache::Cache::tops`)
+    /// Of each tile's top (`isard_layers::relief::kept::KeptAltitudes::tops`)
     #[must_use]
     pub fn new(tops: HashMap<TileId, f32>) -> Self {
         Self(tops.into())

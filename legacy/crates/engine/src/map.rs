@@ -64,6 +64,16 @@ pub struct Map<L: ?Sized, C> {
     pub model_files: isard_layers::city::models::file::ModelFiles,
 }
 
+/// The relief's altitude under a point as the camera reads it (`isard_map::ground::Ground`), from a map's `terrain`:
+/// a function of the field alone, so that the camera's state (`nav`) stays free to move by it
+#[must_use]
+pub fn relief_ground<C>(terrain: &Option<(RasterSource<C>, f32)>) -> isard_layers::relief::Exaggerated<'_> {
+    isard_layers::relief::Exaggerated {
+        altitudes: terrain.as_ref().and_then(|(source, _)| source.kept_altitudes()),
+        exaggeration: terrain.as_ref().map_or(1.0, |(_, exaggeration)| *exaggeration),
+    }
+}
+
 impl<L: ?Sized, C> Default for Map<L, C> {
     /// Over Paris, no layer, flat, its ground recorded but not drawn (no grid: a backend gives its own), everything
     /// loading at once, the default budgets

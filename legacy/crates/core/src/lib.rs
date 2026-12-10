@@ -9,8 +9,7 @@
 //!   budget they share
 //! - `draw`: what the draw lists of the renderer (`isard_graphic_engine::renderer`) take from the camera and the tiles:
 //!   the view's uniforms, a layer's anchor over the ground, the page's effects
-//! - `raster`: the pool of the raster tiles the ground's imagery, the relief and the draped layers share, its page
-//!   tables
+//! - `raster`: what a raster layer's mask leaves of a tile (slice 15)
 //! - `mesh`: polygons, lines, points and volumes made ready for the GPU
 //! - `style`: the styles of the feature layers, as the GPU reads them
 //!
@@ -19,7 +18,6 @@
 //!
 //! - `cartography`: the basemaps: the vector tiles, the labels, a raster in a projected CRS's own grid
 //! - `data`: URLs resolved against their document's (the Mapbox Vector Tiles are read by `isard-layers`)
-//! - `relief`: the altitudes of the elevation tiles, cleaned and raised to the ellipsoid
 //! - `networks`: the network layers' style, costs and levels of detail
 //! - `analysis`: what can be seen from points (`viewshed`), lines of sight (`sight`)
 //! - `imagery`: images thrown onto the scene: a camera's (`projector`), a street-level panorama's (`panorama`)
@@ -35,6 +33,5 @@ pub mod loading;
 pub mod mesh;
 pub mod networks;
 pub mod raster;
-pub mod relief;
 pub mod style;
 pub mod view;

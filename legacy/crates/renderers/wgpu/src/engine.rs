@@ -78,29 +78,14 @@ struct Swipe {
 /// A layer of the map: the ground's raster sources, the layers over it (`isard_engine::map::Slot`)
 type Slot = isard_engine::map::Slot<dyn Layer, crate::render::layers::raster::caps::Caps>;
 
-/// The relief's altitude the camera asks of the engine (`isard_map::ground::Ground`), from its tiles kept on the CPU
-struct EngineGround<'a> {
-    terrain: &'a Option<(RasterSource, f32)>,
-}
-
-/// The engine's ground (`EngineGround`), borrowing only the field it reads: the camera's state (`nav`) stays free to
-/// move by it
+/// The engine's ground (`isard_engine::map::relief_ground`), borrowing only the field it reads: the camera's state
+/// (`nav`) stays free to move by it
 macro_rules! ground {
     ($engine:expr) => {
-        $crate::engine::EngineGround {
-            terrain: &$engine.map.terrain,
-        }
+        isard_engine::map::relief_ground(&$engine.map.terrain)
     };
 }
 pub(in crate::engine) use ground;
-
-impl isard_map::ground::Ground for EngineGround<'_> {
-    fn relief_at(&self, m: DVec2) -> Option<f64> {
-        let (source, exaggeration) = self.terrain.as_ref()?;
-
-        source.altitude(m).map(|h| h * f64::from(*exaggeration))
-    }
-}
 
 /// A map on one canvas: its device, its camera, what it draws. Draws only when `render` is called (the JavaScript
 /// side calls it after `redraw` asks for a frame)
@@ -515,7 +500,7 @@ impl Engine {
     }
 
     /// The relief's altitude the camera asks of the engine (`isard_map::ground::Ground`)
-    fn ground_view(&self) -> EngineGround<'_> {
+    fn ground_view(&self) -> isard_layers::relief::Exaggerated<'_> {
         ground!(self)
     }
 }
