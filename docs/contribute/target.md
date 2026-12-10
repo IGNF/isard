@@ -63,9 +63,9 @@ struct SpatialTree<C> {
   back to a free list. A tree rebuilt each time would lose the states it keeps per node (a failure, its backoff, the
   content) *(29 November 2026)*.
 - One generic traversal, monomorphized (no `dyn` call per node), modelled on cesium-native's `Tileset::updateView`
-  and on 3DTilesRendererJS. It replaces the three traversals of today (`legacy/crates/core/src/view/tiles.rs`,
-  `legacy/crates/tiles3d/src/tileset/traversal.rs`, `legacy/crates/lidar/src/traversal.rs`) and is measured against
-  them.
+  and on 3DTilesRendererJS. It replaces the three traversals of before (`legacy/crates/core/src/view/tiles.rs`, the 3D
+  Tiles' `tileset/traversal.rs`, replaced in slice 20.3, and `legacy/crates/lidar/src/traversal.rs`) and is measured
+  against them.
 - Selection on the GPU (frustum and screen-space error in a compute pass over the columns, a visible list and
   indirect draws, load requests read back one or two frames late) is to be evaluated: it does not exist today, and it
   is adopted only if it measures faster than the CPU traversal at isard's sizes (a few thousand nodes loaded).

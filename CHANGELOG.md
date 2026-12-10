@@ -44,23 +44,32 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   Natively the application no longer brings an image decoder: `set_decoder` and the `Decoder` trait are replaced by
   `set_images(Images::new(threads, wake))`; without it no image is decoded (the raster tiles missing, as without a
   decoder before).
-- The 3D Tiles contents read in `isard-layers` (`city::tiles3d::content` and `metadata`, features `tiles3d`,
-  `instanced`, `draco`, `sog`), SOG files in `isard-graphic-engine` (`formats::sog`) and the points' and splats'
-  vertices in its `renderer`, in place of `legacy/crates/tiles3d`, which keeps the tileset, its traversal and the
-  module. `PropertyValue`, the value of a feature's property, moves to `isard-data::features`. `enu_at`: east on the
-  polar axis now follows Cesium (+Y). The engine wasm stays at 961.1 KB gzipped, about the same as main.
-- The 3D Tiles tileset read in `isard-layers` (`city::tiles3d::tileset`, `volume`, `implicit`): a tileset, an external
-  one or an implicit subtree gives its tiles as plain values (bounding sphere and box, error, refinement, contents,
-  transform), each handed to the tree as it is read (`tileset::Tiles`), the legacy tree until the traversal moves to
-  `graphic-engine::streaming`. The same tiles as
-  before on the Bâtiments 3D root, the Lille photomesh and `CesiumGS`'s sparse implicit samples
-  (`tests/fixtures/tileset-read.json`, recorded on the former reader).
 - The 3D Tiles' drawing in `isard-graphic-engine`'s renderer: the tiles in order with their stand-ins by level, their
   uniforms and draws (`renderer::tiles3d`, the tile's place and drape given as numbers by the layer), their fades
   (`renderer::fades`) and their Gaussian splats' sort and projection (`renderer::splats`). `isard-rhi` gains a compute
   pass (`Commands::compute`, `ComputePass`, `Pipelines::kernel`) on wgpu and Metal, walked by the renderer like the
   render passes (`renderer::encode::encode_dispatches`, `KernelPipelines`): the wgpu layer's own kernels and Metal's
   compute module are gone. The same pictures on both backends.
+- The 3D Tiles contents read in `isard-layers` (`city::tiles3d::content` and `metadata`, features `tiles3d`,
+  `instanced`, `draco`, `sog`), SOG files in `isard-graphic-engine` (`formats::sog`) and the points' and splats'
+  vertices in its `renderer`, in place of `legacy/crates/tiles3d`, which keeps the fades and the
+  module. `PropertyValue`, the value of a feature's property, moves to `isard-data::features`. `enu_at`: east on the
+  polar axis now follows Cesium (+Y). The engine wasm stays at 961.1 KB gzipped, about the same as main.
+- The 3D Tiles tileset read in `isard-layers` (`city::tiles3d::tileset`, `volume`, `implicit`): a tileset, an external
+  one or an implicit subtree gives its tiles as plain values (bounding sphere and box, error, refinement, contents,
+  transform), each handed to the tree as it is read (`tileset::Tiles`). The same tiles as
+  before on the Bâtiments 3D root, the Lille photomesh and `CesiumGS`'s sparse implicit samples
+  (`tests/fixtures/tileset-read.json`, recorded on the former reader).
+- The 3D Tiles selected and loaded by the graphic engine's streaming (`isard-graphic-engine::streaming`, over
+  `isard-layers`' `city::tiles3d::source`, measured by `isard-map`'s `camera::volumes`), in place of the 3D Tiles'
+  own traversal and loading states: the root tileset, an external tileset and an implicit subtree are the content of a
+  node whose load gives its children (`children_loaded`); the tiles refined on the way asked too (`ask_refined`), the
+  siblings out of view asked ahead (`siblings`); a layer of Gaussian splats kept to its 3 M splats by priority (a
+  budget of weight, `max_weight`) instead of a growing error. The same tiles drawn, standing in and asked on the
+  recorded views (`tests/fixtures/tiles3d-selection.json`); `tiles3dFocusPending` now counts the finest tiles of the
+  box still to load, not the coarse ones asked on the way. A tile is asked once wanted 200 ms while the camera moves,
+  a request out of view cancelled after 250 ms (was 1 s), a failure asked again after 1 s doubled up to 30 s (was
+  5 s), and the root tileset is asked again for good, not given up after four attempts.
 
 ### Added
 

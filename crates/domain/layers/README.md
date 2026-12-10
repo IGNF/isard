@@ -11,11 +11,13 @@ cargo test -p isard-layers      # the unit tests, the MVT reader against @mapbox
                                 # model files' tasks inline (city::models::file)
 cargo test -p isard-layers --features tiles3d   # without the features `instanced` and `draco`, as the web engine builds it;
                                                 # + tests/tiles3d_tileset.rs: real tilesets read against their
-                                                # characterization (tests/fixtures/tileset-read.json)
+                                                # characterization (tests/fixtures/tileset-read.json); tests/tiles3d_selection.rs:
+                                                # what the streaming selects against the former traversal
+                                                # (tests/fixtures/tiles3d-selection.json)
 cargo test -p isard-layers --all-features       # + tests/tiles3d_contents.rs: the 3D Tiles contents against their
                                                 # characterization (tests/fixtures/tiles3d-contents.json)
 cargo bench -p isard-layers     # what reading and styling a city's, a mountain's and the world's tile costs
-cargo bench -p isard-layers --features instanced,sog --bench tiles3d   # what reading a 3D tile's content and a tileset cost
+cargo bench -p isard-layers --features instanced,sog --bench tiles3d   # what reading a 3D tile's content and a tileset, and streaming a tileset, cost
 ```
 
 | Module | |
@@ -48,7 +50,8 @@ cargo bench -p isard-layers --features instanced,sog --bench tiles3d   # what re
 | `city::models::paths` | an instance's path: its points at their times, where it stands and heads at the map's time, turning smoothly at its points |
 | `city::models::file` | a model's file loaded through the `Tasks` port (`ModelFiles`: one task per layer, cancelled with it or with the map, forgotten once arrived), its format (`ModelFormat`: glb or COLLADA, written with the URL in the task's input and read back by `read_task_input`) and its task (`download_and_decode`: the bytes through the `Fetch` port, a glb read by the graphic engine, `Mesh::from_glb`, a COLLADA document by `formats::collada` with its textures downloaded through `Fetch` next to it, turned z-up, handed over as `Mesh::to_words`); it opens no file |
 | `city::models::api` | the model layer of the public API (`map.addModels`), declared for wasm-facade and never compiled: the SDK's `city/models.api.ts` is generated from it |
-| `city::tiles3d::tileset` (feature `tiles3d`) | a tileset (`tileset.json`, an external tileset) read into plain tiles, each before its children: bounding sphere and oriented box, geometric error, refinement, the URIs of its contents resolved against the tileset (a signed URL's query kept) and their kind by extension, transform, glTF up axis, depth; what a grafted tileset's root takes from its parent tile (`Inherited`); the tree and its traversal are not here |
+| `city::tiles3d::tileset` (feature `tiles3d`) | a tileset (`tileset.json`, an external tileset) read into plain tiles, each before its children: bounding sphere and oriented box, geometric error, refinement, the URIs of its contents resolved against the tileset (a signed URL's query kept) and their kind by extension, transform, glTF up axis, depth; what a grafted tileset's root takes from its parent tile (`Inherited`); the tiles kept by `source` |
+| `city::tiles3d::source` (feature `tiles3d`) | the tiles of a tileset as the tree `graphic-engine::streaming` traverses (`Tiles3dSource`, a `Source`): every tile read so far by its key, its volume in f64 for `isard-map`'s `camera::volumes`, its contents, transform, depth; the root tileset, an external tileset and an implicit subtree the content of a node, read into its children (`read`, a subtree in memory without a download: `expandable`), a tileset grafting itself and past `MAX_TILES` refused |
 | `city::tiles3d::volume` | the bounding volumes of a tile (sphere, box, region) read into a bounding sphere and an oriented box in the east-north-up frame at its center (`Bounds`, none past 10 km), and halved for implicit tiling |
 | `city::tiles3d::implicit` | implicit tiling (3D Tiles 1.1 and `3DTILES_implicit_tiling`, quadtree and octree): a placeholder tile whose content is its subtree file, expanded from that file (binary or JSON, availability bits in Morton order) a few levels at a time, the deeper ones behind placeholders that expand from the subtree in memory |
 | `city::tiles3d::content` | a 3D tile's content read into the meshes, points and splats the engine uploads: b3dm, pnts and glb always, i3dm and cmpt with `instanced`, SOG files with `sog`, Draco geometry with `draco`; positions in ECEF as f32 around an anchor, every size and offset checked (a malformed tile is an error, never a panic); the glTF itself is read by `isard-graphic-engine::formats::gltf`, SOG by `formats::sog` |
