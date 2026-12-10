@@ -406,6 +406,9 @@ pub struct Streaming<C> {
     pub kept_bytes: usize,
     /// Requests in flight at most (`MAX_REQUESTS` by default)
     pub max_requests: usize,
+    /// How much under `max_error` a node split by the last traversal must measure before it is whole again
+    /// (`HYSTERESIS` by default, the tiles'); 1: none, as Cesium and 3DTilesRendererJS refine 3D Tiles
+    pub hysteresis: f64,
     /// The engine's memory has room for contents never drawn: the siblings out of view may be asked
     /// (`Policy::siblings`)
     pub siblings_room: bool,
@@ -460,6 +463,7 @@ impl<C> Streaming<C> {
             max_error,
             kept_bytes,
             max_requests: MAX_REQUESTS,
+            hysteresis: HYSTERESIS,
             siblings_room: true,
             policy: Policy::default(),
             contents: 0,
@@ -991,8 +995,8 @@ impl<C> Streaming<C> {
     }
 
     /// The nodes `view` selects, from the roots, with their priority: a node is refined while its error on screen is
-    /// past `max_error` (past `max_error / HYSTERESIS` if the last traversal split it, with `hysteresis`) and it has
-    /// children, its children created by `source` the first time (or read from its content: then it is always gone
+    /// past `max_error` (past `max_error / self.hysteresis` if the last traversal split it, with `hysteresis`) and it
+    /// has children, its children created by `source` the first time (or read from its content: then it is always gone
     /// through); the others are selected. Depth first, or the most wanted first with a budget of weight
     /// (`Policy::max_weight`). With them, the nodes refined whose content is asked (`Policy::ask_refined`) and the
     /// siblings out of view (`Policy::siblings`)
@@ -1019,7 +1023,7 @@ impl<C> Streaming<C> {
 
             state.visited = self.traversals;
             let margin = if hysteresis && state.split {
-                1.0 / HYSTERESIS
+                1.0 / self.hysteresis
             } else {
                 1.0
             };
@@ -2098,6 +2102,16 @@ mod tests {
         assert_eq!(level(0.95), 1);
         assert_eq!(level(0.85), 0);
         // Not split again under the threshold
+        assert_eq!(level(0.95), 0);
+
+        // Without hysteresis (the 3D Tiles'), whole again as soon as it is under the threshold
+        s.hysteresis = 1.0;
+        let mut level = |error: f64| {
+            s.update(&source, &Uniform(error), (true, false), 0.0);
+            tile(s.tree().key(s.wanted()[0])).0
+        };
+
+        assert_eq!(level(1.05), 1);
         assert_eq!(level(0.95), 0);
     }
 

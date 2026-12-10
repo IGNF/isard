@@ -31,7 +31,7 @@ pub use content::{MemoryBackend, TileImage, tile_image, upload_mesh};
 pub use content::{TileBackend, TileContent, tile_mesh};
 #[cfg(target_arch = "wasm32")]
 use fetch::{close, close_decoded};
-use glam::DMat4;
+use glam::{DMat4, DVec2};
 use isard_core::draw::overlay::TilePool;
 use isard_geodesy::body as geodesy;
 use isard_graphic_engine::renderer::fades::Fades;
@@ -251,8 +251,9 @@ pub struct Tiles3dLayer<B: TileBackend> {
     /// the deepest first (by node)
     draw: Vec<usize>,
     backfill: Vec<usize>,
-    /// What the last traversal saw (the view's matrix, the error, the focus): the next one runs only if one changed
-    seen: Option<(DMat4, f64, Option<Focus>)>,
+    /// What the last traversal saw (the view's matrix, its center and scale, the error, the focus): the next one runs
+    /// only if one changed. The matrix is of the view's local frame, around its center: a pan moves the center alone
+    seen: Option<(DMat4, DVec2, f64, f64, Option<Focus>)>,
     /// The last frame flew to a destination (`Frame::flight`), its tiles kept loading
     flying: bool,
     /// Contents let go, freed at the next frame (the last one may still list them)
@@ -351,6 +352,9 @@ impl<B: TileBackend> Tiles3dLayer<B> {
     ) -> Self {
         let mut streaming = Streaming::new(glam::DVec3::ZERO, max_error, usize::MAX);
 
+        // No hysteresis, as the former traversal, Cesium and 3DTilesRendererJS: the error doubles while splats move
+        // (`MOVING_SPLATS_ERROR`), and tiles held split past it would draw a quarter more of them
+        streaming.hysteresis = 1.0;
         // Each tile refined on the way asked too (its content stands in while its children load), the siblings out of
         // view loaded ahead, a flight's destination kept, its levels flown through skipped
         streaming.policy = Policy {
@@ -513,9 +517,10 @@ impl<B: TileBackend> Tiles3dLayer<B> {
         self.flying = frame.flight.is_some();
         streaming.fly(self.flying);
 
-        let seen = (frame.scene.view.view_proj, max_error, focus);
+        let view = frame.scene.view;
+        let seen = (view.view_proj, view.center, view.world_size, max_error, focus);
         let changed = self.seen != Some(seen);
-        let view = StreamedVolumes::new(frame.scene.view, focus, volume);
+        let view = StreamedVolumes::new(view, focus, volume);
 
         self.seen = Some(seen);
         self.wake = streaming.update(source, &view, (changed, frame.moving), now);

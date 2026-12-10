@@ -74,6 +74,7 @@ fn streaming(max_error: f64) -> Streaming<()> {
     let mut streaming = Streaming::new(glam::DVec3::ZERO, max_error, usize::MAX);
 
     streaming.max_requests = usize::MAX;
+    streaming.hysteresis = 1.0;
     streaming.policy = Policy {
         ask_refined: true,
         siblings: SIBLINGS,
@@ -338,4 +339,44 @@ fn the_streaming_selects_what_the_former_traversal_did_or_what_the_fixture_state
         .expect("the fixture");
     }
     assert!(differ.is_empty(), "{}", differ.join("\n"));
+}
+
+/// The tiles a layer draws once its error grows (a layer of splats coarser while the camera moves,
+/// `MOVING_SPLATS_ERROR`): the same as at that error from the start, none held split by the finer one before (no
+/// hysteresis, as the former traversal had none). The fixture's scenarios each start from nothing: they do not see it
+#[test]
+fn a_coarser_error_draws_what_it_draws_from_the_start() {
+    let url = "https://webimaging.lillemetropole.fr/externe/maillage/2020_mel_5cm/tileset.json";
+    let mut files_of = HashMap::new();
+
+    files("lille", url, &mut files_of);
+
+    for c in [
+        json!([3.06, 50.63, 14.0, 0.0, 0.0, 1200.0, 800.0]),
+        json!([3.06, 50.63, 15.5, 60.0, 30.0, 1200.0, 800.0]),
+    ] {
+        let view = camera(&c);
+        let drawn = |streaming: &Streaming<()>| paths(streaming, streaming.drawn().iter().copied());
+        let mut source = Tiles3dSource::new(url);
+        let mut refined = streaming(16.0);
+
+        settle(&mut refined, &mut source, &files_of, (&view, None), ("all", 0));
+        // As the layer passes it: its error changed, the view traversed again
+        refined.max_error = 32.0;
+        let read = &source;
+
+        refined.update(
+            read,
+            &StreamedVolumes::new(&view, None, |key| read.volume(key)),
+            (true, false),
+            0.0,
+        );
+        settle(&mut refined, &mut source, &files_of, (&view, None), ("all", 0));
+
+        let mut source = Tiles3dSource::new(url);
+        let mut coarse = streaming(32.0);
+
+        settle(&mut coarse, &mut source, &files_of, (&view, None), ("all", 0));
+        assert_eq!(drawn(&refined), drawn(&coarse), "camera {c}");
+    }
 }
