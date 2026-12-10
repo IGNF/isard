@@ -68,11 +68,15 @@ const communes = async (count: number): Promise<Feature[]> => {
 
   if (!shp) throw new Error('no .shp in the fixture');
 
-  const prj = await bytes('prj');
-  const cpg = await bytes('cpg');
-  const text = (buffer: ArrayBuffer | undefined) => (buffer ? new TextDecoder().decode(buffer) : undefined);
+  const [dbf, prj, cpg] = await Promise.all([bytes('dbf'), bytes('prj'), bytes('cpg')]);
+  const text = (buffer: ArrayBuffer) => new TextDecoder().decode(buffer);
 
-  return parseShapefile({ shp, dbf: await bytes('dbf'), prj: text(prj), cpg: text(cpg) }).features.slice(0, count);
+  return parseShapefile({
+    shp,
+    ...(dbf && { dbf }),
+    ...(prj && { prj: text(prj) }),
+    ...(cpg && { cpg: text(cpg) }),
+  }).features.slice(0, count);
 };
 
 const CASES = async (): Promise<Case[]> => [
