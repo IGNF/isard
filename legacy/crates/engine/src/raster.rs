@@ -1,5 +1,5 @@
 //! Raster tiles (WMTS / XYZ in Web Mercator, 256 px tiles): `RasterSource` loads the tiles of one layer, the ground
-//! draws a stack of up to four layers in a single pass (`isard_scene::ground`).
+//! draws a stack of up to four layers in a single pass (`isard_graphic_engine::renderer::ground`).
 //!
 //! Its tiles are a quadtree streamed by the view (`isard_scene::raster::RasterTiles`, on
 //! `isard_graphic_engine::streaming`): the tiles wanted, those drawn while others load, the requests to make, cancel
@@ -28,6 +28,7 @@ use crate::loading::LoadingProfile as Loading;
 use blank::Blank;
 use isard_core::raster::TILE;
 use isard_core::raster::mask::{Cover, Mask};
+use isard_graphic_engine::renderer::ground::{Clock, GroundSource, Look};
 use isard_graphic_engine::renderer::pages::Sample;
 use isard_layers::relief::altitudes as relief;
 use isard_layers::xyz::{download, template};
@@ -35,7 +36,6 @@ use isard_map::camera::View;
 use isard_map::camera::tiles::TileId;
 use isard_rhi::memory::Gpu;
 use isard_rhi::memory::Image;
-use isard_scene::ground::{Clock, GroundSource, Look};
 use isard_scene::raster::mask::Job;
 use isard_scene::raster::{Kind, RasterTiles};
 use std::cell::{Cell, RefCell};
@@ -706,7 +706,7 @@ impl<C> GroundSource for RasterSource<C> {
         GroundSource::max_z(&self.tiles)
     }
 
-    fn tiles(&self) -> &[TileId] {
+    fn tiles(&self) -> &[isard_graphic_engine::renderer::pages::Tile] {
         self.tiles.tiles()
     }
 
@@ -714,11 +714,11 @@ impl<C> GroundSource for RasterSource<C> {
         self.tiles.look
     }
 
-    fn sample(&mut self, tile: TileId, clock: Clock) -> Sample {
+    fn sample(&mut self, tile: isard_graphic_engine::renderer::pages::Tile, clock: Clock) -> Sample {
         self.tiles.sample(tile, clock)
     }
 
-    fn heights(&mut self, tile: TileId, frame: u64) -> [f32; 4] {
+    fn heights(&mut self, tile: isard_graphic_engine::renderer::pages::Tile, frame: u64) -> [f32; 4] {
         self.tiles.heights(tile, frame)
     }
 }

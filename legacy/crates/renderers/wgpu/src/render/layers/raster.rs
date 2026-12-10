@@ -26,7 +26,7 @@ pub use pass::RasterPass;
 pub(crate) use pass::empty;
 
 use crate::host::CapLoader;
-use isard_scene::ground::GroundSource;
+use isard_graphic_engine::renderer::ground::GroundSource;
 
 /// A raster source on wgpu: the engine's (`isard_engine::raster`), its polar caps with it
 pub type RasterSource = isard_engine::raster::RasterSource<caps::Caps>;

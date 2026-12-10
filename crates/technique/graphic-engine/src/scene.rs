@@ -18,6 +18,7 @@ pub mod prisms;
 pub mod rig;
 pub mod shapes;
 pub mod simplify;
+pub mod tile_grid;
 
 use glam::DVec2;
 

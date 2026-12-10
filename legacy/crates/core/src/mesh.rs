@@ -3,5 +3,4 @@
 //! tile (`tile_grid`)
 
 pub mod points;
-pub mod tile_grid;
 pub mod volumes;

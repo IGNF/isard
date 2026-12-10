@@ -99,7 +99,7 @@ pub enum Material {
     /// A vector style's circles (`renderer::material::Point` instances), facing the screen
     TileCircles,
     /// The ground: a stack of raster layers (`raster::STACK`) composited over the tiles of the finest (instances of
-    /// the grid, `mesh::tile_grid`), over the plane, the globe or the relief (`lifted`: its depth written, and drawn
+    /// the grid, `scene::tile_grid`), over the plane, the globe or the relief (`lifted`: its depth written, and drawn
     /// into a scene's and the picking pass's)
     Ground {
         /// In relief

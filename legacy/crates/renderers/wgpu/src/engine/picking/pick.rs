@@ -440,7 +440,7 @@ impl Engine {
 
             if self.map.terrain.is_some() && !groups.is_empty() {
                 // Uncut, as the ground is drawn (`encode_solid_depth`)
-                let relief = self.map.ground.relief_list(view, false);
+                let relief = self.map.ground.relief_list(false);
                 let into = crate::render::draw::Encoder {
                     pass: &mut *pass,
                     stencil: &mut isard_graphic_engine::renderer::encode::StencilUse::default(),

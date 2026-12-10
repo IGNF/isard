@@ -8,10 +8,10 @@
 
 pub mod mask;
 
-use crate::ground::{Clock, GroundSource, Look};
 use glam::{DMat4, DVec2};
 use isard_core::raster::TILE;
-use isard_graphic_engine::renderer::pages::{self, Pool, Sample, SourcePages};
+use isard_graphic_engine::renderer::ground::{Clock, GroundSource, Look};
+use isard_graphic_engine::renderer::pages::{self, Pool, Sample, SourcePages, Tile};
 use isard_graphic_engine::streaming::{
     COVER_LEVELS, Counts, Load, Measure, Policy, REPLACING_LEVELS, Streaming, View as StreamView,
 };
@@ -56,7 +56,7 @@ pub struct RasterTiles {
     /// relief's tops the last traversal saw: the next one runs only if either changed
     seen: Option<((DMat4, DVec2, f64), ReliefTops)>,
     /// The tiles the ground draws it over this frame (`GroundSource::tiles`)
-    tiles: Vec<TileId>,
+    tiles: Vec<Tile>,
     /// A tile drawn this frame fades in
     fading: bool,
     /// The requests to make and cancel not taken yet (`take_requests`)
@@ -365,7 +365,10 @@ impl RasterTiles {
     /// The tiles the ground draws over, and of those how many are drawn with a stand-in (not loaded)
     #[must_use]
     pub fn stand_ins(&self) -> usize {
-        self.tiles.iter().filter(|&&tile| self.lookup(tile).0.is_none()).count()
+        self.tiles
+            .iter()
+            .filter(|&&(z, x, y)| self.lookup(TileId::new(z, x, y)).0.is_none())
+            .count()
     }
 
     /// The relief's altitudes kept on the CPU (elevation sources)
@@ -387,7 +390,7 @@ impl RasterTiles {
 
         self.tiles.clear();
         self.tiles
-            .extend(self.stream.tiling().map(|node| tile_of(tree.key(node))));
+            .extend(self.stream.tiling().map(|node| key_tile(tree.key(node))));
     }
 
     /// The slots of `tile`'s own content and of its nearest ancestor loaded, walking its tree from the root
@@ -425,7 +428,7 @@ impl GroundSource for RasterTiles {
         self.kind.zooms.1
     }
 
-    fn tiles(&self) -> &[TileId] {
+    fn tiles(&self) -> &[Tile] {
         &self.tiles
     }
 
@@ -435,19 +438,14 @@ impl GroundSource for RasterTiles {
 
     /// What it draws on the area of `tile`: its own slot (or that of the deepest level it has, enlarged), fading in
     /// over its nearest ancestor loaded, or that ancestor alone (`pages::Sample::of`); a frame asked for while it fades
-    fn sample(&mut self, tile: TileId, clock: Clock) -> Sample {
-        let target = tile.at_most(self.kind.zooms.1);
+    fn sample(&mut self, tile: Tile, clock: Clock) -> Sample {
+        let target = TileId::new(tile.0, tile.1, tile.2).at_most(self.kind.zooms.1);
 
         if target.z < self.kind.zooms.0 {
             return Sample::NONE;
         }
 
-        let sample = Sample::of(
-            &self.pool,
-            (tile.z, tile.x, tile.y),
-            self.lookup(target),
-            (clock.now, clock.fade_ms),
-        );
+        let sample = Sample::of(&self.pool, tile, self.lookup(target), (clock.now, clock.fade_ms));
 
         self.fading |= sample.fading();
 
@@ -456,13 +454,13 @@ impl GroundSource for RasterTiles {
 
     /// Where the altitudes of `tile` are in the pool: offset (2) and scale (1) of the tile in the deepest loaded
     /// elevation tile covering it, and its slot (-1: none yet, flat)
-    fn heights(&mut self, tile: TileId, _frame: u64) -> [f32; 4] {
-        let target = tile.at_most(self.kind.zooms.1);
+    fn heights(&mut self, tile: Tile, _frame: u64) -> [f32; 4] {
+        let target = TileId::new(tile.0, tile.1, tile.2).at_most(self.kind.zooms.1);
         let (own, stand_in) = self.lookup(target);
         let Some((slot, page)) = own.or(stand_in).and_then(|slot| Some((slot, self.pool.page(slot)?))) else {
             return [0.0, 0.0, 1.0, -1.0];
         };
-        let [u0, v0, u1, _] = pages::crop((tile.z, tile.x, tile.y), page.tile);
+        let [u0, v0, u1, _] = pages::crop(tile, page.tile);
 
         [u0, v0, u1 - u0, f32::from(slot)]
     }

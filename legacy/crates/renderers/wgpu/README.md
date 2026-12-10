@@ -43,8 +43,8 @@ flowchart TB
     (`images`, `projectors`, `quads`, `panorama`).
   - `render/`, three groups:
     - `layers/`, one module a kind of layer: `raster` (the sources' loading: requests, arrivals, the host's images copied, masks and caps, over the scene's
-      tiles, `isard_scene::raster`; the stack's pass wrapping the
-      scene's ground, `isard_scene::ground`, with its uploads, groups and passes), `ground` (ground layers), `features` (group 2: the per-feature tables; `lines`, `circles`,
+      tiles, `isard_scene::raster`; the ground's groups for the ground layers,
+      over the graphic engine's ground, `isard_graphic_engine::renderer::ground`), `ground` (ground layers), `features` (group 2: the per-feature tables; `lines`, `circles`,
       `fills`), `symbols` (the labels and the glyph and icon atlases), `extrusions` (buildings, colored by a
       network's values when linked: the scene's layer, `isard_scene::city::extrusions`), `vectors` (vector tiles drawn as
       geometry: the scene's layer, `isard_scene::cartography::vectors`, wrapped with wgpu's own passes: the pixels' colors over

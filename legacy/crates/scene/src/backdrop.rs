@@ -8,10 +8,10 @@
 //! horizon). Each frame its uniforms written (`prepare`), its draws listed (`list`: `Material::Atmosphere`, `Space`,
 //! `Globe`, in that order).
 
-use crate::ground::Grid;
-use isard_core::mesh::tile_grid;
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Passes, Resources, Span};
+use isard_graphic_engine::renderer::ground::Grid;
 use isard_graphic_engine::renderer::view::{axis, clip_matrix, matrix};
+use isard_graphic_engine::scene::tile_grid;
 use isard_map::camera::View;
 use isard_rhi::memory::{Buffer, BufferUse, Gpu};
 use isard_rhi::memory::{Group, Handle};

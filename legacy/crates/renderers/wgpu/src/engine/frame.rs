@@ -965,7 +965,12 @@ impl Engine {
         steps
             .iter()
             .filter_map(|step| match *step {
-                Step::Rasters(draw) => Some(Walked::Ground(draw, self.map.ground.list(draw, view))),
+                Step::Rasters(draw) => Some(Walked::Ground(
+                    draw,
+                    self.map
+                        .ground
+                        .list(draw, &isard_layers::xyz::ground::ground_view(view)),
+                )),
                 Step::Layer(i) => match self.map.layers.get(i) {
                     Some((_, Slot::Layer(l))) if l.scene_draws().is_some() => Some(Walked::Layer(i)),
                     Some((_, Slot::Layer(_))) => Some(Walked::Part(Placeholder::new(i as u32, layer))),
@@ -1192,7 +1197,7 @@ impl Engine {
                 clipped: false,
                 ..*encode
             };
-            let relief = self.map.ground.relief_list(encode.view, around);
+            let relief = self.map.ground.relief_list(around);
             let into = crate::render::draw::Encoder {
                 pass: &mut *pass,
                 stencil: &mut isard_graphic_engine::renderer::encode::StencilUse::default(),

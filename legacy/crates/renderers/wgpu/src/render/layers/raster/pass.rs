@@ -1,15 +1,15 @@
-//! The ground on wgpu: the scene's draws of a frame (`isard_scene::ground`), their instances and uniforms uploaded
+//! The ground on wgpu: the renderer's draws of a frame (`isard_graphic_engine::renderer::ground`), their instances and uniforms uploaded
 //! together into the GPU's memory (`upload`), their groups made from their description. The frame draws their lists
 //! (`Ground::list`) through the renderer's `encode`; the relief's depth too (`Ground::relief_list`);
 //! here the ground drawn again under the ground layers (`encode_ground`)
 
 use crate::render::Shared;
 use crate::render::shared::grid::Grid;
+use isard_graphic_engine::renderer::ground::{GROUND_UNIFORMS, Ground, indices};
 use isard_graphic_engine::renderer::material::INSTANCE;
 use isard_map::camera::View;
 use isard_rhi::memory::Group;
 use isard_rhi::wgpu::memory::GroupKey;
-use isard_scene::ground::{GROUND_UNIFORMS, Ground, indices};
 use std::ops::Range;
 
 /// Bytes of an instance
@@ -83,7 +83,11 @@ impl RasterPass {
 
         for run in runs {
             pass.set_vertex_buffer(1, self.instances_of(ground.first + run.start, ground.first + run.end));
-            pass.draw_indexed(indices(ground.lifted, view), 0, 0..run.end - run.start);
+            pass.draw_indexed(
+                indices(ground.lifted, isard_layers::xyz::ground::ground_view(view).curved),
+                0,
+                0..run.end - run.start,
+            );
         }
     }
 

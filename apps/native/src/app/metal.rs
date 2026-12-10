@@ -24,7 +24,9 @@ use isard_engine::vector_tiles::VectorTileMap;
 use isard_graphic_engine::renderer::draw::Resources;
 use isard_graphic_engine::renderer::frame::{Scene, Targets, depth_node, walk};
 use isard_graphic_engine::renderer::graph::{Layering, Listed};
+use isard_graphic_engine::renderer::ground::{Grid, Look};
 use isard_graphic_engine::renderer::picking::{self, Block, Drawn, Requests};
+use isard_layers::xyz::ground::ground_view;
 use isard_map::camera::Pose;
 use isard_map::camera::View as CameraView;
 use isard_map::navigation::controls::{Finger, Key, Scroll};
@@ -33,7 +35,6 @@ use isard_metal::draw::Renderer;
 use isard_rhi::memory::{Gpu, Image, TargetFormat};
 use isard_scene::backdrop::Backdrop;
 use isard_scene::depth_copy::{DepthCopy, Due};
-use isard_scene::ground::{Grid, Look};
 use isard_scene::shadows::{Shadows, Sun};
 use isard_system::native::{Network, cache_folder};
 use objc2::rc::Retained;
@@ -679,7 +680,7 @@ impl Drawing {
         let gpu = renderer.memory();
         let grid = Rc::new(Grid::new(gpu));
         let mut map = MetalMap {
-            ground: isard_scene::ground::Ground::new(grid.clone()),
+            ground: isard_graphic_engine::renderer::ground::Ground::new(grid.clone()),
             ..MetalMap::default()
         };
         let mut backdrop = Backdrop::new(gpu, grid);
@@ -1029,7 +1030,7 @@ fn ground_lists(
     steps
         .iter()
         .map(|step| match step {
-            Step::Rasters(draw) => Some(map.ground.list(*draw, view)),
+            Step::Rasters(draw) => Some(map.ground.list(*draw, &ground_view(view))),
             Step::Layer(_) => None,
         })
         .collect()
@@ -1133,7 +1134,7 @@ impl Drawing {
         let block = Block::around(cursor, radius * self.ratio, size);
         // The relief's tiles as the frame's first stack of rasters drew them
         let relief = steps.iter().find_map(|step| match step {
-            Step::Rasters(draw) if map.terrain.is_some() => Some(map.ground.list(*draw, view)),
+            Step::Rasters(draw) if map.terrain.is_some() => Some(map.ground.list(*draw, &ground_view(view))),
             _ => None,
         });
         // `pick_slots` names layers only
@@ -1185,7 +1186,7 @@ impl Drawing {
             .iter()
             .map(|step| match step {
                 Step::Rasters(draw) if relief_drawn && map.terrain.is_some() => {
-                    Some(map.ground.list(*draw, &look.view))
+                    Some(map.ground.list(*draw, &ground_view(&look.view)))
                 }
                 _ => None,
             })
@@ -1531,7 +1532,7 @@ mod tests {
         let gpu = renderer.memory();
         let grid = Rc::new(Grid::new(gpu));
         let map = MetalMap {
-            ground: isard_scene::ground::Ground::new(grid.clone()),
+            ground: isard_graphic_engine::renderer::ground::Ground::new(grid.clone()),
             ..MetalMap::default()
         };
         let backdrop = Backdrop::new(gpu, grid);

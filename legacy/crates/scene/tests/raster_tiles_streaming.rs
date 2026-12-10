@@ -10,11 +10,11 @@
 //! The ground's tiles and samples are this crate's until slice 14, hence the test here rather than in
 //! `crates/domain/layers/tests`.
 
+use isard_graphic_engine::renderer::ground::{Clock, GroundSource, Look};
 use isard_graphic_engine::streaming::Load;
 use isard_map::camera::Camera;
 use isard_map::camera::tiles::{ReliefTops, TileId};
 use isard_rhi::memory::Numbers;
-use isard_scene::ground::{Clock, GroundSource, Look};
 use isard_scene::raster::{Kind, RasterTiles};
 use serde_json::{Value as Json, json};
 use std::collections::HashMap;
@@ -47,6 +47,10 @@ fn camera(frame: &Json) -> Camera {
 
 fn flat(tile: TileId) -> Json {
     json!([tile.z, tile.x, tile.y])
+}
+
+fn flat_tile((z, x, y): isard_graphic_engine::renderer::pages::Tile) -> Json {
+    json!([z, x, y])
 }
 
 /// What the events of a recorded frame were: the first `arrive` requests answered, those at `missing` not served,
@@ -159,7 +163,7 @@ fn played(frames: &[Json]) -> Vec<Json> {
                 .map(|tile| {
                     let sample = tiles.sample(tile, clock);
 
-                    json!({ "tile": flat(tile), "front": source(sample.front), "back": source(sample.back), "fade": sample.fade })
+                    json!({ "tile": flat_tile(tile), "front": source(sample.front), "back": source(sample.back), "fade": sample.fade })
                 })
                 .collect();
 
@@ -245,7 +249,11 @@ fn wanted_both_ways(camera: &Camera, zooms: (u8, u8), elevation: bool) -> (Vec<T
     let mut tiles = RasterTiles::new(&gpu, kind, look).expect("a pool");
     let tops = ReliefTops::default();
     let view = camera.view();
-    let tile_px = isard_scene::ground::TILE_PX * if elevation { 8.0 } else { 1.0 };
+    let tile_px = if elevation {
+        isard_layers::relief::source::REFINE_PIXELS
+    } else {
+        isard_layers::xyz::source::RASTER_PIXELS
+    };
 
     tiles.update(&view, &tops, (false, 0.0));
 

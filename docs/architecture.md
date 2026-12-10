@@ -483,8 +483,8 @@ it is today, where it goes, and why.
   the view's uniforms.
 - **Virtual texturing** ([#503](https://github.com/IGNF/isard/issues/503)). _Today_: a texture array per raster source,
   least recently used first (`render/layers/raster.rs`), page tables (`crates/technique/graphic-engine/src/renderer/pages.rs`,
-  `render/shared/overlay.rs`), a stack of up to four sources (`raster::STACK`) in one instanced call (`legacy/crates/scene/src/ground.rs`, drawn by
-  `render/layers/raster/pass.rs`); the
+  `render/shared/overlay.rs`), a stack of up to four sources (`raster::STACK`) in one instanced call (`crates/technique/graphic-engine/src/renderer/ground.rs`, uploaded and
+  drawn again under the ground layers by `render/layers/raster/pass.rs`); the
   3D Tiles drawn with their own textures, a draw per tile. _Target_: one cache of pages shared by the rasters and the
   3D Tiles' textures, its loads driven by a low-resolution feedback pass read back as picking is, the 3D Tiles sharing
   a pipeline drawn together. _Why_: fewer draws, and loads that follow what the screen samples, within WebGPU's limits

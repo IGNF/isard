@@ -19,6 +19,7 @@ use isard_engine::tiles3d::tile_mesh;
 use isard_graphic_engine::renderer::draw::{DrawList, Resources};
 use isard_graphic_engine::renderer::frame::{Scene, Targets, walk};
 use isard_graphic_engine::renderer::graph::Drawn;
+use isard_graphic_engine::renderer::ground::{Clock, Grid, Ground, Look};
 use isard_graphic_engine::renderer::images;
 use isard_graphic_engine::renderer::meshes::UploadedMesh;
 use isard_graphic_engine::renderer::picking as pick;
@@ -34,6 +35,7 @@ use isard_layers::relief::kept::KeptAltitudes;
 use isard_layers::relief::terrain_levels;
 use isard_layers::vector_tiles::mesh as vector_tiles;
 use isard_layers::vector_tiles::mesh::{TileFills, TileLines};
+use isard_layers::xyz::ground::ground_view;
 use isard_map::camera::tiles::ReliefTops;
 use isard_map::camera::tiles::TileId;
 use isard_map::camera::{Camera, View};
@@ -51,7 +53,6 @@ use isard_scene::data::circles::CircleLayer;
 use isard_scene::data::fills::FillLayer;
 use isard_scene::data::lines::LineLayer;
 use isard_scene::effects::Effects;
-use isard_scene::ground::{Clock, Grid, Ground, Look};
 use isard_scene::networks::network::NetworkLayer;
 use isard_scene::raster::{Kind, RasterTiles};
 use isard_scene::shadows::{Shadows, Sun};
@@ -662,12 +663,12 @@ fn frame_time() {
                 fade_ms: 0.0,
             };
             let index = ground
-                .draw(&view, &mut [&mut raster], None, clock, None)
+                .draw(&ground_view(&view), &mut [&mut raster], None, clock, None)
                 .expect("tiles to draw");
 
             ground.upload(gpu);
 
-            let ground_list = ground.list(index, &view);
+            let ground_list = ground.list(index, &ground_view(&view));
             let sun_view = shadows.sun_view(&view);
 
             shadows.prepare(
@@ -827,12 +828,18 @@ fn fills_over_relief() {
         fade_ms: 0.0,
     };
     let index = ground
-        .draw(&view, &mut [&mut raster], Some((&mut relief, 1.0)), clock, None)
+        .draw(
+            &ground_view(&view),
+            &mut [&mut raster],
+            Some((&mut relief, 1.0)),
+            clock,
+            None,
+        )
         .expect("tiles to draw");
 
     ground.upload(gpu);
 
-    let list = ground.list(index, &view);
+    let list = ground.list(index, &ground_view(&view));
     let center = mercator_center();
     let (points, ring_start, polygon_start) = fill_geometry(center, unit_at(center) * 1000.0, &[&RELIEF_POLYGON]);
     let points = isard_graphic_engine::scene::points(&points);
@@ -945,12 +952,18 @@ fn network_over_relief() {
         fade_ms: 0.0,
     };
     let index = ground
-        .draw(&view, &mut [&mut raster], Some((&mut relief, 1.0)), clock, None)
+        .draw(
+            &ground_view(&view),
+            &mut [&mut raster],
+            Some((&mut relief, 1.0)),
+            clock,
+            None,
+        )
         .expect("tiles to draw");
 
     ground.upload(gpu);
 
-    let list = ground.list(index, &view);
+    let list = ground.list(index, &ground_view(&view));
     let center = mercator_center();
     let (mercator, edges, values) = network_grid(center, unit_at(center), (7, 3000.0));
     let style = NetworkStyle::from_floats(&network_style(4.0, (18.0, 0.4), 720.0)).expect("a style");
@@ -1160,12 +1173,18 @@ fn picking_over_relief() {
         fade_ms: 0.0,
     };
     let index = ground
-        .draw(&view, &mut [&mut raster], Some((&mut relief, 1.0)), clock, None)
+        .draw(
+            &ground_view(&view),
+            &mut [&mut raster],
+            Some((&mut relief, 1.0)),
+            clock,
+            None,
+        )
         .expect("tiles to draw");
 
     ground.upload(gpu);
 
-    let list = ground.list(index, &view);
+    let list = ground.list(index, &ground_view(&view));
     let center = mercator_center();
     let mut circles = circle_layer(gpu, center, unit_at(center) * RELIEF_CIRCLES);
     let frame = Frame {
@@ -1994,12 +2013,12 @@ fn vector_blocks() {
         fade_ms: 0.0,
     };
     let index = ground
-        .draw(&view, &mut [&mut raster], None, clock, None)
+        .draw(&ground_view(&view), &mut [&mut raster], None, clock, None)
         .expect("tiles to draw");
 
     ground.upload(gpu);
 
-    let ground_list = ground.list(index, &view);
+    let ground_list = ground.list(index, &ground_view(&view));
     let sunlit = [
         (Sun::new(220.0, 35.0, 0.6, 0.0), 0.0, "vector-blocks-in-the-sun"),
         (Sun::new(f64::NAN, f64::NAN, 0.0, 0.9), 0.9, "vector-blocks-at-night"),
@@ -2150,18 +2169,24 @@ fn raster_over_relief() {
         fade_ms: 0.0,
     };
     let index = ground
-        .draw(&view, &mut [&mut raster], Some((&mut relief, 1.0)), clock, None)
+        .draw(
+            &ground_view(&view),
+            &mut [&mut raster],
+            Some((&mut relief, 1.0)),
+            clock,
+            None,
+        )
         .expect("tiles to draw");
 
     ground.upload(gpu);
 
-    let list = ground.list(index, &view);
+    let list = ground.list(index, &ground_view(&view));
 
     compare(&renderer, &view, &[(&list, &ground)], "raster-over-relief");
 }
 
 /// `isard-wgpu`'s `raster_alone`: a raster layer over Web Mercator's plane from above, turned, its tiles covering the
-/// frame, drawn by the scene's ground (`isard_scene::ground`) from its draw list
+/// frame, drawn by the renderer's ground (`isard_graphic_engine::renderer::ground`) from its draw list
 #[test]
 fn raster_alone() {
     let Some(renderer) = Renderer::new() else {
@@ -2185,12 +2210,12 @@ fn raster_alone() {
         fade_ms: 0.0,
     };
     let index = ground
-        .draw(&view, &mut [&mut raster], None, clock, None)
+        .draw(&ground_view(&view), &mut [&mut raster], None, clock, None)
         .expect("tiles to draw");
 
     ground.upload(gpu);
 
-    let list = ground.list(index, &view);
+    let list = ground.list(index, &ground_view(&view));
 
     compare(&renderer, &view, &[(&list, &ground)], "raster-alone");
 }
@@ -2227,12 +2252,12 @@ fn blocks_in_the_sun() {
         fade_ms: 0.0,
     };
     let index = ground
-        .draw(&view, &mut [&mut raster], None, clock, None)
+        .draw(&ground_view(&view), &mut [&mut raster], None, clock, None)
         .expect("tiles to draw");
 
     ground.upload(gpu);
 
-    let ground_list = ground.list(index, &view);
+    let ground_list = ground.list(index, &ground_view(&view));
 
     let blocks: Vec<(&DrawList, &dyn Resources)> = layers.iter().map(|l| (l.list(), l as &dyn Resources)).collect();
 

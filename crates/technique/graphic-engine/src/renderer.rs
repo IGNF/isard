@@ -21,6 +21,7 @@ pub mod encode;
 pub mod fades;
 pub mod frame;
 pub mod graph;
+pub mod ground;
 pub mod images;
 pub mod material;
 pub mod meshes;

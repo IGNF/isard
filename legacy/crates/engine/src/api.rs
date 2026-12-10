@@ -270,7 +270,7 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         let mut tiles = select_lifted(
             &view,
             (min_z, max_z),
-            2.0 * isard_scene::ground::TILE_PX,
+            2.0 * isard_layers::xyz::source::RASTER_PIXELS,
             reach,
             (&self.nav.relief_tops, &held),
         );

@@ -7,6 +7,7 @@ use crate::layer::LayerState;
 use crate::loading::{LoadingProfile, Memory, over_budget};
 use crate::raster::{DrawContext, RasterSource};
 use isard_graphic_engine::renderer::material::STACK;
+use isard_layers::xyz::ground::ground_view;
 use isard_map::camera::tiles::TileId;
 use isard_map::navigation::Navigation;
 use isard_rhi::memory::Gpu;
@@ -30,8 +31,10 @@ pub struct Map<L: ?Sized, C> {
     /// The relief: its elevation source and vertical exaggeration; None on flat ground
     pub terrain: Option<(RasterSource<C>, f32)>,
     /// The ground of the frame: the raster sources' stacks composited over the relief, the relief alone
-    /// (`isard_scene::ground`), drawn by the backend from its lists
-    pub ground: isard_scene::ground::Ground,
+    /// (`isard_graphic_engine::renderer::ground`), drawn by the backend from its lists
+    pub ground: isard_graphic_engine::renderer::ground::Ground,
+    /// The tiles of the ground drawn alone (no raster layer under the others), streamed by the view
+    pub ground_tiles: isard_layers::xyz::ground::GroundTiles,
     /// The frames drawn
     pub frame: u64,
     /// How its tiles load and show
@@ -117,7 +120,8 @@ impl<L: ?Sized, C> Default for Map<L, C> {
             nav: Navigation::default(),
             layers: Layers::default(),
             terrain: None,
-            ground: isard_scene::ground::Ground::default(),
+            ground: isard_graphic_engine::renderer::ground::Ground::default(),
+            ground_tiles: isard_layers::xyz::ground::GroundTiles::default(),
             frame: 0,
             loading: LoadingProfile::IMMEDIATE,
             uploads_until: 0.0,
@@ -368,8 +372,8 @@ pub trait FrameHooks<L: ?Sized, C> {
 impl<L: LayerState + ?Sized, C> Map<L, C> {
     /// The ground's clock of a frame at `now` (ms): its number, the tiles' fade
     #[must_use]
-    pub fn clock(&self, now: f64) -> isard_scene::ground::Clock {
-        isard_scene::ground::Clock {
+    pub fn clock(&self, now: f64) -> isard_graphic_engine::renderer::ground::Clock {
+        isard_graphic_engine::renderer::ground::Clock {
             frame: self.frame,
             now,
             fade_ms: self.loading.fade_ms,
@@ -409,8 +413,11 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
             let clock = self.clock(ctx.now);
             let terrain = self.terrain.as_mut().map(|(source, e)| (source, *e));
 
+            let tiles = self.ground_tiles.update(ctx.view, &ctx.relief_tops);
+
             steps.push(Step::Rasters(self.ground.draw_ground(
-                (ctx.view, &ctx.relief_tops),
+                &ground_view(ctx.view),
+                tiles,
                 terrain,
                 clock,
             )));
@@ -445,8 +452,13 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
             let clock = self.clock(ctx.now);
 
             if let Some((terrain, exaggeration)) = &mut self.terrain {
-                self.ground
-                    .draw_around(ctx.view, around, (terrain, *exaggeration), clock);
+                isard_layers::xyz::ground::draw_around(
+                    &mut self.ground,
+                    ctx.view,
+                    around,
+                    (terrain, *exaggeration),
+                    clock,
+                );
             }
         }
         if let Some((terrain, _)) = &self.terrain {
@@ -502,7 +514,9 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
             .terrain
             .as_mut()
             .map(|(source, exaggeration)| (source, *exaggeration));
-        let draw = self.ground.draw(ctx.view, &mut stack, terrain, clock, fog);
+        let draw = self
+            .ground
+            .draw(&ground_view(ctx.view), &mut stack, terrain, clock, fog);
 
         for source in &stack {
             source.finish(ctx.redraw);

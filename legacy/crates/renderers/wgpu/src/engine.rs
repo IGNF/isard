@@ -224,7 +224,7 @@ impl Engine {
 
         Self {
             map: isard_engine::map::Map {
-                ground: isard_scene::ground::Ground::new(grid.scene()),
+                ground: isard_graphic_engine::renderer::ground::Ground::new(grid.scene()),
                 ..isard_engine::map::Map::default()
             },
             raster_pass: RasterPass::new(&shared),
@@ -591,7 +591,7 @@ impl Engine {
                     .map(|&[bytes, high, low]| (bytes, u64::from(high) << 32 | u64::from(low)))
                     .collect(),
             },
-            isard_scene::ground::Look {
+            isard_graphic_engine::renderer::ground::Look {
                 opacity,
                 saturation,
                 clip: crate::render::layers::raster::UNCLIPPED,
