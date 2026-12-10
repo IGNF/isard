@@ -1,14 +1,17 @@
 //! A layer's draw list encoded into a render pass, on any backend of `isard-rhi` (`encode::RenderPass`): each run of
 //! one material with its pipelines in the pass (`MaterialPipelines`, made from the material's description: its WGSL,
 //! its vertices, its steps), the stencil prepared for each step (`StencilUse`), each draw with its view, its groups,
-//! its vertex buffers and its spans.
+//! its vertex buffers and its spans. The layers' dispatches likewise into a compute pass (`encode::ComputePass`): each
+//! with its kernel's pipeline (`KernelPipelines`), the view and its groups, its workgroups (`encode_dispatches`).
 //!
-//! Technique level: it knows the materials and the lists, not the layers nor a GPU API; the backend turns the
-//! commands into its own (`isard_rhi::metal::encode`).
+//! Technique level: it knows the materials, the kernels and the lists, not the layers nor a GPU API; the backend turns
+//! the commands into its own (`isard_rhi::wgpu::encode`, `isard_rhi::metal::encode`).
 
+use super::compute::{DispatchList, Dispatched, Kernel};
 use super::draw::{Draw, DrawList, Material, Mesh, Pass, Resources};
 use super::{custom, draw};
-use isard_rhi::encode::{Attachments, ColorFormat, Pipelines, RenderPass};
+use crate::shaders::Shader;
+use isard_rhi::encode::{Attachments, ColorFormat, ComputePass, Pipelines, RenderPass};
 use isard_rhi::memory::{Buffer, Group, TargetFormat};
 use isard_rhi::pipeline::Stencil;
 
@@ -124,6 +127,98 @@ impl<P: Pipelines> MaterialPipelines<P> {
         self.made
             .iter()
             .find(|m| m.material == material && m.pass == pass && m.samples == samples && m.clipped == clipped)
+    }
+}
+
+/// The compute kernels' modules and pipelines made so far, each made the first time it is dispatched, plain or cut by
+/// the clipping volume (`Kernel::clipped`); the kernels of one module share it
+pub struct KernelPipelines<P: Pipelines> {
+    /// Each module, by its shader and whether it is cut
+    modules: Vec<(Shader<'static>, bool, P::Module)>,
+    /// Each kernel's pipeline, whether it is cut, and its module's place in `modules`
+    kernels: Vec<(Kernel, bool, usize, P::Kernel)>,
+}
+
+impl<P: Pipelines> Default for KernelPipelines<P> {
+    fn default() -> Self {
+        Self {
+            modules: Vec::new(),
+            kernels: Vec::new(),
+        }
+    }
+}
+
+impl<P: Pipelines> KernelPipelines<P> {
+    /// The pipelines of `lists`' kernels, cut by the clipping volume when `clip` and the kernel reads it, made on
+    /// `backend` unless made before
+    ///
+    /// # Errors
+    ///
+    /// A module the backend does not take, or a kernel it does not make
+    pub fn make(&mut self, backend: &P, lists: &[(&DispatchList, &dyn Dispatched)], clip: bool) -> Result<(), String> {
+        for dispatch in lists.iter().flat_map(|(list, _)| list.iter()) {
+            let kernel = dispatch.kernel;
+            let clipped = clip && kernel.clipped();
+
+            if self.find(kernel, clipped).is_some() {
+                continue;
+            }
+
+            let shader = kernel.shader();
+            let made = self.modules.iter().position(|(s, c, _)| *s == shader && *c == clipped);
+            let module = if let Some(module) = made {
+                module
+            } else {
+                let reflected = crate::shaders::reflected::reflected(&shader)
+                    .unwrap_or_else(|| unreachable!("a kernel's module is in shaders/reflected.rs"));
+                let constants = [("CLIPPED", if clipped { 1.0 } else { 0.0 })];
+                let module = backend.module(&shader.source(), &reflected, &constants)?;
+
+                self.modules.push((shader, clipped, module));
+                self.modules.len() - 1
+            };
+            let pipeline = backend.kernel(&self.modules[module].2, kernel.entry())?;
+
+            self.kernels.push((kernel, clipped, module, pipeline));
+        }
+
+        Ok(())
+    }
+
+    /// `kernel`'s module and pipeline, plain or cut
+    fn find(&self, kernel: Kernel, clipped: bool) -> Option<(&P::Module, &P::Kernel)> {
+        self.kernels
+            .iter()
+            .find(|(k, c, ..)| *k == kernel && *c == clipped)
+            .map(|(_, _, module, pipeline)| (&self.modules[*module].2, pipeline))
+    }
+}
+
+/// `lists`' dispatches into `pass` in turn: each with its kernel's pipeline (made beforehand: `KernelPipelines::make`,
+/// cut when `clipped` and the kernel reads the clipping volume), the view's uniforms `view` at group 0, its groups from
+/// 1 (`Dispatched::groups`), its workgroups. A dispatch whose kernel was not made or whose groups are gone is left out
+pub fn encode_dispatches<P: Pipelines>(
+    pass: &mut impl ComputePass<P>,
+    lists: &[(&DispatchList, &dyn Dispatched)],
+    (kernels, clipped, view): (&KernelPipelines<P>, bool, &Buffer),
+) {
+    for (list, dispatched) in lists {
+        for dispatch in list.iter() {
+            let kernel = dispatch.kernel;
+            let (Some((module, pipeline)), Some(groups)) = (
+                kernels.find(kernel, clipped && kernel.clipped()),
+                dispatched.groups(dispatch),
+            ) else {
+                continue;
+            };
+
+            pass.set_kernel(pipeline);
+            pass.bind(module, 0, &Group::new(view, &[]));
+            for (index, group) in (1..).zip(&groups) {
+                pass.bind(module, index, group);
+            }
+            pass.dispatch(dispatch.workgroups);
+        }
     }
 }
 
@@ -414,6 +509,7 @@ mod tests {
     impl Pipelines for Named {
         type Module = ();
         type Pipeline = String;
+        type Kernel = String;
 
         fn module(&self, _: &str, _: &Reflected, _: &[(&str, f64)]) -> Result<(), String> {
             Ok(())
@@ -427,6 +523,42 @@ mod tests {
             step: &isard_rhi::pipeline::Step,
         ) -> Result<String, String> {
             Ok(format!("{}/{}", step.vertex, step.fragment))
+        }
+
+        fn kernel(&self, (): &(), entry: &str) -> Result<String, String> {
+            Ok(entry.to_owned())
+        }
+    }
+
+    /// A compute pass that writes down its commands
+    #[derive(Default)]
+    struct Recorded(Vec<String>);
+
+    impl ComputePass<Named> for Recorded {
+        fn set_kernel(&mut self, kernel: &String) {
+            self.0.push(format!("kernel {kernel}"));
+        }
+
+        fn bind(&mut self, (): &(), index: u32, _: &Group<'_>) {
+            self.0.push(format!("bind {index}"));
+        }
+
+        fn dispatch(&mut self, [x, y, z]: [u32; 3]) {
+            self.0.push(format!("dispatch {x} {y} {z}"));
+        }
+    }
+
+    /// A layer's dispatches binding one buffer in each of their groups, except those of handle 1 (gone)
+    struct Splats {
+        buffer: Buffer,
+    }
+
+    impl Dispatched for Splats {
+        fn groups(
+            &self,
+            dispatch: &crate::renderer::compute::Dispatch,
+        ) -> Option<[Group<'_>; crate::renderer::compute::KERNEL_GROUPS]> {
+            (dispatch.bindings != Handle(1)).then(|| std::array::from_fn(|_| Group::new(&self.buffer, &[])))
         }
     }
 
@@ -546,6 +678,49 @@ mod tests {
                 format!("buffer 1 at {}", 3 * stride),
                 "buffer 0 at 0".to_owned(),
                 "indices 0..6, instances 0+2".to_owned(),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_dispatch_binds_the_view_then_its_groups_and_one_whose_groups_are_gone_is_left_out() {
+        let gpu = Numbers::default();
+        let view = gpu.uniforms(16);
+        let splats = Splats {
+            buffer: gpu.uniforms(16),
+        };
+        let mut list = DispatchList::default();
+        let mut kernels = KernelPipelines::default();
+
+        list.push(Kernel::SplatsCount, Handle(0), [3, 1, 1]);
+        list.push(Kernel::SplatsProject, Handle(1), [3, 1, 1]);
+        list.push(Kernel::SplatsProject, Handle(2), [2, 1, 1]);
+
+        let lists: [(&DispatchList, &dyn Dispatched); 1] = [(&list, &splats)];
+
+        kernels.make(&Named, &lists, true).expect("its kernels");
+
+        let mut pass = Recorded::default();
+
+        encode_dispatches(&mut pass, &lists, (&kernels, true, &view));
+
+        // The kernels of one module share it: one made for the sort's, one cut for the projection's
+        assert_eq!(kernels.modules.len(), 2);
+        assert_eq!(
+            pass.0,
+            [
+                "kernel count",
+                "bind 0",
+                "bind 1",
+                "bind 2",
+                "bind 3",
+                "dispatch 3 1 1",
+                "kernel project",
+                "bind 0",
+                "bind 1",
+                "bind 2",
+                "bind 3",
+                "dispatch 2 1 1",
             ]
         );
     }

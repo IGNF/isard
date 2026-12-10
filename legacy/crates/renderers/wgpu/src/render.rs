@@ -35,12 +35,16 @@ pub struct Shared {
     pub pipelines: std::cell::RefCell<
         isard_graphic_engine::renderer::encode::MaterialPipelines<isard_rhi::wgpu::encode::WgpuPipelines>,
     >,
+    /// The compute kernels' pipelines on wgpu, each made the first time it is dispatched (`engine::frame`'s dispatches)
+    pub kernels: std::cell::RefCell<
+        isard_graphic_engine::renderer::encode::KernelPipelines<isard_rhi::wgpu::encode::WgpuPipelines>,
+    >,
     pub vectors: OnceCell<Rc<layers::vectors::Pipelines>>,
-    pub tiles3d: OnceCell<Rc<layers::tiles3d::draw::Pipelines>>,
-    /// The mipmaps of the still images thrown or laid in the scene (`engine::images::copy_image`), and the sampler
-    /// reading them (trilinear: a video's single level as well)
+    /// The mipmaps of the images the browser decodes (the still images thrown or laid in the scene,
+    /// `engine::images::copy_image`; the 3D Tiles' and models' bitmaps), made with the first, and the sampler reading
+    /// them (trilinear: a video's single level as well)
     #[cfg(target_arch = "wasm32")]
-    pub mips: OnceCell<isard_rhi::wgpu::mips::Mips>,
+    pub mips: OnceCell<Rc<isard_rhi::wgpu::mips::Mips>>,
     pub images: wgpu::Sampler,
     /// The buffers and tables the layers hold by handle (`isard_rhi::memory`)
     pub memory: isard_rhi::wgpu::memory::Memory,
@@ -70,8 +74,8 @@ impl Shared {
             empty_pool: layers::raster::empty(device, wgpu::TextureFormat::Rgba8Unorm),
             backend: isard_rhi::wgpu::encode::WgpuPipelines::new(device, format),
             pipelines: std::cell::RefCell::default(),
+            kernels: std::cell::RefCell::default(),
             vectors: OnceCell::new(),
-            tiles3d: OnceCell::new(),
             #[cfg(target_arch = "wasm32")]
             mips: OnceCell::new(),
             images: device.create_sampler(&wgpu::SamplerDescriptor {
@@ -83,6 +87,14 @@ impl Shared {
             }),
             memory: isard_rhi::wgpu::memory::Memory::new(device, queue),
         }
+    }
+
+    /// The mipmaps of the images the browser decodes, made with the first
+    #[cfg(target_arch = "wasm32")]
+    pub fn mips(&self, device: &wgpu::Device) -> Rc<isard_rhi::wgpu::mips::Mips> {
+        self.mips
+            .get_or_init(|| Rc::new(isard_rhi::wgpu::mips::Mips::new(device)))
+            .clone()
     }
 
     /// What the pipelines of the frame draw into: the canvas's format and the samples a pixel
@@ -167,7 +179,7 @@ pub fn pipeline(
     pipeline_with(device, layout, module, target, parts, &[])
 }
 
-/// The same with the overrides `constants` of its fragment shader (`clip_constant`)
+/// The same with the overrides `constants` of its fragment shader
 pub fn pipeline_with(
     device: &wgpu::Device,
     layout: &wgpu::PipelineLayout,
@@ -259,39 +271,6 @@ pub fn stencil_clear(device: &wgpu::Device, (format, samples): (wgpu::TextureFor
         multiview_mask: None,
         cache: None,
     })
-}
-
-/// A layer's pipelines in two variants: as drawn without a clipping volume, and cut by it (`CLIPPED` in `view.wgsl`: its
-/// `discard` would cost the GPU its hidden surface removal in every frame), the second made the first time a box is set
-pub struct Clippable<T> {
-    plain: T,
-    clipped: OnceCell<T>,
-    make: Box<dyn Fn(bool) -> T>,
-}
-
-impl<T> Clippable<T> {
-    /// The plain variant made now by `make(false)`, the clipped one by `make(true)` when first asked
-    pub fn new(make: impl Fn(bool) -> T + 'static) -> Self {
-        Self {
-            plain: make(false),
-            clipped: OnceCell::new(),
-            make: Box::new(make),
-        }
-    }
-
-    pub fn get(&self, clipped: bool) -> &T {
-        if clipped {
-            self.clipped.get_or_init(|| (self.make)(true))
-        } else {
-            &self.plain
-        }
-    }
-}
-
-/// The override of a pipeline cut by the clipping volume, or not (`CLIPPED` in `view.wgsl`)
-#[must_use]
-pub fn clip_constant(clipped: bool) -> (&'static str, f64) {
-    ("CLIPPED", if clipped { 1.0 } else { 0.0 })
 }
 
 pub use isard_graphic_engine::renderer::draw::PICK_ID_MAX;

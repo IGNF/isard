@@ -49,9 +49,9 @@ flowchart TB
       network's values when linked: the scene's layer, `isard_scene::city::extrusions`), `vectors` (vector tiles drawn as
       geometry: the scene's layer, `isard_scene::cartography::vectors`, wrapped with wgpu's own passes: the pixels' colors over
       the relief, the lines sorted by their parts, the features' ids), `network` (its levels of detail, its halo as a heat map: `network/heat.rs`),
-      `flow`, `tiles3d` (3D Tiles: `load`, `gpu` the uploads into the scene's meshes, `materials` the meshes' and
-      points' pipelines, `draw` the frame's draws, listed by the scene's layer `isard_scene::city::tiles3d`, `kernels`
-      the splats' sort and projection from the scene's dispatches; the stand-in parents sorted by the stencil, `Stencil::Level`, `FramePass::own_stencil`), `models`
+      `flow`, `tiles3d` (3D Tiles: `backend` and `gpu` the uploads into the graphic engine's meshes; the frame's draws,
+      the stand-in parents sorted by the stencil (`Stencil::Level`) and the splats' sort and projection are the graphic
+      engine's, `isard_graphic_engine::renderer::{tiles3d, splats}`, its dispatches walked by the renderer), `models`
       (glTF models instanced, their textures uploaded by `tiles3d::gpu`), `points` (point clouds: quads, the Eye-Dome Lighting
       drawn off the frame then laid over it; `points/copc` the COPC layer), `shader` (the page's API over the scene's
       custom layer, `isard_scene::custom`, its material the renderer's `isard_graphic_engine::renderer::custom`: the same layer natively), `custom` (the page's own drawing).

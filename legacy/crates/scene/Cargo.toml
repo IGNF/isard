@@ -23,8 +23,6 @@ isard-rhi = { path = "../../../crates/systems/rhi" }
 # The buildings' extrusion (`city::extrusion`) and the vector tiles' mesh (`vector_tiles::mesh`)
 isard-layers = { path = "../../../crates/domain/layers", features = ["tiles3d"] }
 isard-data = { path = "../../../crates/technique/data" }
-# A 3D tile's up and height over the ellipsoid (`isard_scene::city::tiles3d`)
-isard-geodesy = { path = "../../../crates/domain/geodesy" }
 # The camera and its view (`isard_map::camera`)
 isard-map = { path = "../../../crates/domain/map" }
 # The flow layers' particles (`isard_weather::flow`)
@@ -37,6 +35,8 @@ tiles3d = { package = "isard-tiles3d", path = "../tiles3d", default-features = f
 [dev-dependencies]
 # The tiles the visual tests recorded (tests/visual/fixtures/*.gz), read by the draw list's characterization, ungzipped
 flate2 = "1"
+# The bodies the rasters' streaming characterization views (the Moon, Mars)
+isard-geodesy = { path = "../../../crates/domain/geodesy" }
 # The memory without a GPU its tests prepare tiles into
 isard-rhi = { path = "../../../crates/systems/rhi", features = ["testing"] }
 # The draw list's characterization (tests/fixtures/vector-draws.json)

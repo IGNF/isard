@@ -34,7 +34,7 @@ struct View {
 // Where a vertex goes to be hidden (outside the clip volume)
 const HIDDEN: vec4<f32> = vec4<f32>(2.0, 2.0, 2.0, 1.0);
 
-// The pipeline cut by the clipping volume (`render::Clippable`): without it, no `discard` is left in the shader, which
+// The pipeline cut by the clipping volume (`Material::clipped`, `Kernel::clipped`): without it, no `discard` is left in the shader, which
 // would cost the GPU its hidden surface removal in every frame
 override CLIPPED: bool = false;
 

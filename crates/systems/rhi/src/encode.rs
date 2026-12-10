@@ -1,8 +1,9 @@
-//! A render pass as the renderer records it, on any backend: the pipelines a module's steps make (`Pipelines`), and the
-//! commands of a pass (`RenderPass`): a pipeline set, a group bound, vertex buffers, draws, the stencil's reference and
-//! its clearing, the scissor of a layer's columns. The renderer (`isard-graphic-engine::renderer::encode`: `encode_list`,
-//! `encode_node`) walks the lists and calls these; each backend (`wgpu::encode`, `metal::encode`) turns them into its
-//! API's commands.
+//! A render pass and a compute pass as the renderer records them, on any backend: the pipelines a module's steps and
+//! kernels make (`Pipelines`), the commands of a render pass (`RenderPass`): a pipeline set, a group bound, vertex
+//! buffers, draws, the stencil's reference and its clearing, the scissor of a layer's columns; and those of a compute
+//! pass (`ComputePass`): a kernel set, a group bound, a dispatch. The renderer (`isard-graphic-engine::renderer::encode`:
+//! `encode_list`, `encode_node`, `encode_dispatches`) walks the lists and calls these; each backend (`wgpu::encode`,
+//! `metal::encode`) turns them into its API's commands.
 //!
 //! Systems level: it knows no layer, no material and no frame of the map, only modules (WGSL), descriptions of
 //! pipelines (`pipeline`) and the GPU's memory by handle (`memory`).
@@ -48,10 +49,12 @@ pub struct PassInto<'a> {
 }
 
 /// A frame's commands on one backend: passes begun on targets of the memory, each drawn by the renderer's walk
-/// (`isard-graphic-engine::renderer::encode`) then ended. The frame's own pass, compute and present follow
+/// (`isard-graphic-engine::renderer::encode`) then ended, and compute passes. The frame's own pass and present follow
 pub trait Commands<P: Pipelines> {
     /// A pass as the renderer draws into it
     type Pass<'p>: RenderPass<P>;
+    /// A compute pass as the renderer dispatches into it
+    type Compute<'p>: ComputePass<P>;
 
     /// A pass into `into`, drawn by `draw`, then ended; what `draw` returns
     ///
@@ -63,6 +66,13 @@ pub trait Commands<P: Pipelines> {
         into: &PassInto<'_>,
         draw: impl for<'p> FnOnce(&mut Self::Pass<'p>) -> R,
     ) -> Result<R, String>;
+
+    /// A compute pass, its dispatches recorded by `dispatch`, then ended; what `dispatch` returns
+    ///
+    /// # Errors
+    ///
+    /// A pass the backend cannot begin
+    fn compute<R>(&mut self, dispatch: impl for<'p> FnOnce(&mut Self::Compute<'p>) -> R) -> Result<R, String>;
 }
 
 /// What a pipeline draws into: its colors in order, a depth (and stencil) or none, the samples of a pixel
@@ -83,6 +93,8 @@ pub trait Pipelines {
     type Module;
     /// A step's pipeline: its state, depth and stencil
     type Pipeline;
+    /// A compute kernel's pipeline
+    type Kernel;
 
     /// The module of `wgsl`, its resources `reflected` (what its WGSL declares, `crate::reflect`), its overrides set to
     /// `constants`
@@ -109,6 +121,26 @@ pub trait Pipelines {
         attachments: Attachments<'_>,
         step: &Step,
     ) -> Result<Self::Pipeline, String>;
+
+    /// The pipeline of the compute entry point `entry` of `module`
+    ///
+    /// # Errors
+    ///
+    /// An entry point the module does not have, or one the backend refuses
+    fn kernel(&self, module: &Self::Module, entry: &str) -> Result<Self::Kernel, String>;
+}
+
+/// The commands of a compute pass being recorded: each dispatch sees what the ones before it wrote (a sort's clear,
+/// count, scan, place)
+pub trait ComputePass<P: Pipelines> {
+    /// Runs `kernel` from now on
+    fn set_kernel(&mut self, kernel: &P::Kernel);
+
+    /// Binds `group` as group `index` of `module`, as `RenderPass::bind` does
+    fn bind(&mut self, module: &P::Module, index: u32, group: &Group<'_>);
+
+    /// Runs the kernel set over `workgroups` (along x, y, z)
+    fn dispatch(&mut self, workgroups: [u32; 3]);
 }
 
 /// The commands of a render pass being recorded

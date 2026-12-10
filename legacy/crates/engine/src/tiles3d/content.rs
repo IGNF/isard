@@ -9,10 +9,10 @@ use crate::loading::Resident;
 #[cfg(not(target_arch = "wasm32"))]
 use isard_graphic_engine::renderer::images;
 use isard_graphic_engine::renderer::meshes::UploadedMesh;
+use isard_graphic_engine::renderer::splats::SplatPiece;
+use isard_graphic_engine::renderer::tiles3d::Tile;
 use isard_layers::city::tiles3d::content::Mesh;
 use isard_rhi::memory::Gpu;
-use isard_scene::city::splats::SplatPiece;
-use isard_scene::city::tiles3d::Tile;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::JsValue;
 
@@ -52,7 +52,7 @@ impl TileContent {
     /// Its splats as the scene draws them, in their order along `direction` and sorted again where the view turned
     /// from theirs (`SplatPiece::prepare`), what their sorts and projections hold counted in its memory
     pub fn prepare_splats(&mut self, gpu: &dyn Gpu, direction: [f32; 3]) {
-        self.bytes += isard_scene::city::splats::prepare_pieces(&mut self.tile.splats, gpu, direction);
+        self.bytes += isard_graphic_engine::renderer::splats::prepare_pieces(&mut self.tile.splats, gpu, direction);
     }
 
     /// Its Gaussian splats

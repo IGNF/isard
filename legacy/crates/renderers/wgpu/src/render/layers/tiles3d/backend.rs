@@ -2,24 +2,26 @@
 //! through the GPU's memory; in a browser the bitmaps it decoded and the textures its workers transcoded copied here
 //! (mipmapped by an encoder of the frame's uploads, the bitmaps closed once submitted)
 
-use super::draw::Pipelines;
 use super::gpu::GpuMesh;
 use isard_layers::city::tiles3d::content::Mesh;
 use isard_rhi::wgpu::memory::Memory;
+#[cfg(target_arch = "wasm32")]
+use isard_rhi::wgpu::mips::Mips;
+#[cfg(target_arch = "wasm32")]
 use std::rc::Rc;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::JsValue;
 
-/// wgpu's part in a 3D Tiles layer: its device and queue, its pipelines (the bitmaps' mipmaps), in a browser the
-/// frame's uploads' encoder and what they copy through
+/// wgpu's part in a 3D Tiles layer: its device and queue, in a browser the bitmaps' mipmaps, the frame's uploads'
+/// encoder and what they copy through
 pub struct WgpuTiles {
     #[cfg_attr(not(target_arch = "wasm32"), expect(dead_code, reason = "the browser's uploads"))]
     device: wgpu::Device,
     #[cfg_attr(not(target_arch = "wasm32"), expect(dead_code, reason = "the browser's uploads"))]
     queue: wgpu::Queue,
-    /// The bitmaps' mipmaps
-    #[cfg_attr(not(target_arch = "wasm32"), expect(dead_code, reason = "the browser's uploads"))]
-    pipelines: Rc<Pipelines>,
+    /// The bitmaps' mipmaps, the engine's
+    #[cfg(target_arch = "wasm32")]
+    mips: Rc<Mips>,
     /// The frame's uploads' encoder (the bitmaps' mipmaps), the typed arrays copied through, the bitmaps copied
     #[cfg(target_arch = "wasm32")]
     encoder: Option<wgpu::CommandEncoder>,
@@ -30,12 +32,16 @@ pub struct WgpuTiles {
 }
 
 impl WgpuTiles {
-    /// Its device and queue, its pipelines made with the first layer
-    pub fn new(device: &wgpu::Device, queue: &wgpu::Queue, pipelines: Rc<Pipelines>) -> Self {
+    /// Its device and queue, in a browser the engine's mipmaps (`shared`'s)
+    pub fn new(device: &wgpu::Device, queue: &wgpu::Queue, shared: &crate::render::Shared) -> Self {
+        #[cfg(not(target_arch = "wasm32"))]
+        let _ = shared;
+
         Self {
             device: device.clone(),
             queue: queue.clone(),
-            pipelines,
+            #[cfg(target_arch = "wasm32")]
+            mips: shared.mips(device),
             #[cfg(target_arch = "wasm32")]
             encoder: None,
             #[cfg(target_arch = "wasm32")]
@@ -52,7 +58,7 @@ impl WgpuTiles {
             memory,
             device: &self.device,
             queue: &self.queue,
-            mips: &self.pipelines.mips,
+            mips: &self.mips,
             encoder: self.encoder.as_mut()?,
             scratch: &mut self.bytes,
             copied: &mut self.copied,

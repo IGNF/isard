@@ -2,19 +2,16 @@
 //! uploaded, kept within the budgets, their draws listed by the scene), drawn here.
 //!
 //! - `backend`: wgpu's part in the loading (the browser's bitmaps); `gpu`: the browser's uploads
-//! - `draw`: the frame's draws, listed by the scene (`isard_scene::city::tiles3d`); `kernels`: the splats' sort and
-//!   projection; `tiles3d.wgsl`: their shaders
+//! - the frame's draws and the splats' sort and projection are the graphic engine's
+//!   (`isard_graphic_engine::renderer::tiles3d`, `splats`), encoded by the renderer's walk like every list
 //! - `bindings`: the JavaScript API
 
 mod backend;
 mod bindings;
-pub mod draw;
 pub(crate) mod gpu;
-pub mod kernels;
 
 use crate::layer::{Frame, Layer};
 use backend::WgpuTiles;
-use draw::Pipelines;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
@@ -57,7 +54,7 @@ impl Tiles3dLayer {
         #[cfg(target_arch = "wasm32")] loader: Option<JsValue>,
         redraw: &Rc<dyn Fn()>,
     ) -> Self {
-        let backend = WgpuTiles::new(device, queue, Pipelines::of(device, shared));
+        let backend = WgpuTiles::new(device, queue, shared);
 
         Self {
             tiles: Tiles::new(
@@ -99,7 +96,7 @@ impl Layer for Tiles3dLayer {
         &isard_graphic_engine::renderer::compute::DispatchList,
         &dyn isard_graphic_engine::renderer::compute::Dispatched,
     )> {
-        Some((self.tiles.draws.scene.dispatches(), self))
+        Some((self.tiles.draws.scene.dispatches(), &self.tiles))
     }
 
     /// Its list in the frame graph, its splats' target off the frame and laid over it among its draws
@@ -109,7 +106,7 @@ impl Layer for Tiles3dLayer {
         &isard_graphic_engine::renderer::draw::DrawList,
         &dyn isard_graphic_engine::renderer::draw::Resources,
     )> {
-        Some((self.tiles.draws.scene.list(), self))
+        Some((self.tiles.draws.scene.list(), &self.tiles))
     }
 
     fn draws(
@@ -118,7 +115,7 @@ impl Layer for Tiles3dLayer {
         &isard_graphic_engine::renderer::draw::DrawList,
         &dyn isard_graphic_engine::renderer::draw::Resources,
     )> {
-        Some(self.listed())
+        Some((self.tiles.draws.scene.list(), &self.tiles))
     }
 }
 

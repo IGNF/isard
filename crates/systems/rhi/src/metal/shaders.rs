@@ -63,6 +63,9 @@ pub struct Translated {
     /// The storage buffers whose runtime-sized arrays the module reads the length of (`arrayLength`), by group and
     /// binding, in the order of the sizes' buffer (`sizes`: naga's, a `u32` each, in the order of their declarations)
     pub runtime_arrays: Vec<(u32, u32)>,
+    /// The invocations of a workgroup of each compute entry point, by its WGSL name: Metal is given them at each
+    /// dispatch
+    pub workgroup_sizes: BTreeMap<String, [u32; 3]>,
 }
 
 impl Translated {
@@ -149,6 +152,12 @@ pub fn translate(wgsl: &str, constants: &[(&str, f64)]) -> Result<Translated, St
                 .map_err(|e| format!("{}: {e}", entry.name))
         })
         .collect::<Result<_, _>>()?;
+    let workgroup_sizes = module
+        .entry_points
+        .iter()
+        .filter(|entry| entry.stage == naga::ShaderStage::Compute)
+        .map(|entry| (entry.name.clone(), entry.workgroup_size))
+        .collect();
 
     Ok(Translated {
         source,
@@ -157,6 +166,7 @@ pub fn translate(wgsl: &str, constants: &[(&str, f64)]) -> Result<Translated, St
         sizes,
         textures,
         runtime_arrays: runtime_arrays(&module),
+        workgroup_sizes,
     })
 }
 

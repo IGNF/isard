@@ -46,9 +46,9 @@ pub(super) fn upload_mesh(
     })
 }
 
-/// `fill` run with what the uploads need (the 3D Tiles' mipmaps, an encoder submitted after, the bitmaps closed then)
+/// `fill` run with what the uploads need (the bitmaps' mipmaps, an encoder submitted after, the bitmaps closed then)
 fn with_upload<T>(frame: &Frame, fill: impl FnOnce(&mut Upload) -> T) -> T {
-    let tiles3d = crate::render::layers::tiles3d::draw::Pipelines::of(frame.device, frame.shared);
+    let mips = frame.shared.mips(frame.device);
     let mut encoder = frame
         .device
         .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("models") });
@@ -57,7 +57,7 @@ fn with_upload<T>(frame: &Frame, fill: impl FnOnce(&mut Upload) -> T) -> T {
         memory: &frame.shared.memory,
         device: frame.device,
         queue: frame.queue,
-        mips: &tiles3d.mips,
+        mips: &mips,
         encoder: &mut encoder,
         scratch: &mut scratch,
         copied: &mut copied,

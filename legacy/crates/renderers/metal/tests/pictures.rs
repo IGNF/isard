@@ -24,6 +24,9 @@ use isard_graphic_engine::renderer::images;
 use isard_graphic_engine::renderer::meshes::UploadedMesh;
 use isard_graphic_engine::renderer::picking as pick;
 use isard_graphic_engine::renderer::tiles::{ReadyTile, UploadedTile};
+use isard_graphic_engine::renderer::tiles3d::{
+    FINEST, Look as TileLook, Ordered, SplatsInto, Tile, TileDraws, TilesFrame,
+};
 use isard_graphic_engine::scene::polylines::Polylines;
 use isard_graphic_engine::scene::shapes::Polygons;
 use isard_layers::city::extrusion::Roofs;
@@ -42,7 +45,6 @@ use isard_scene::cartography::symbols::SymbolLayer;
 use isard_scene::cartography::vectors::VectorLayer;
 use isard_scene::cartography::vectors::tile::Tile as VectorTile;
 use isard_scene::city::extrusions::ExtrusionLayer;
-use isard_scene::city::tiles3d::{FINEST, Look as TileLook, Ordered, Tile, TileDraws};
 use isard_scene::city::volumes::VolumeLayer;
 use isard_scene::data::circles::CircleLayer;
 use isard_scene::data::fills::FillLayer;
@@ -212,6 +214,15 @@ fn frame<'a>(gpu: &'a dyn Gpu, (camera, view): (&'a Camera, &'a isard_map::camer
         now: 0.0,
         float_targets: true,
         images: isard_scene::Images::default(),
+    }
+}
+
+/// The frame the 3D Tiles are drawn in: the tests' size, by day
+fn tiles_frame() -> TilesFrame {
+    TilesFrame {
+        size: (f64::from(WIDTH), f64::from(HEIGHT)),
+        pixel_ratio: 1.0,
+        night: 0.0,
     }
 }
 
@@ -1328,7 +1339,7 @@ fn models() {
 }
 
 /// `isard-wgpu`'s `tiles3d`: a tileset of one tile (the models' file, decoded with its tile's transform), drawn from
-/// the scene's 3D Tiles draws (`isard_scene::city::tiles3d`), its mesh made as `isard-wgpu`'s layer makes it
+/// the scene's 3D Tiles draws (`isard_graphic_engine::renderer::tiles3d`), its mesh made as `isard-wgpu`'s layer makes it
 #[test]
 fn tiles3d() {
     tileset_picture("tiles3d", false);
@@ -1377,14 +1388,15 @@ fn tileset_picture(name: &str, clip: bool) {
     camera.height = f64::from(HEIGHT);
 
     let view = camera.view();
-    let frame = frame(gpu, (&camera, &view));
     let mut draws = TileDraws::default();
     let ordered = Ordered {
         tile: root,
         reference: FINEST,
         content: &tile,
         fade: 1.0,
-        table: None,
+        place: isard_engine::tiles3d::tile_place(&view, tile.mesh.anchor),
+        drape: None,
+        page: None,
     };
     let look = TileLook {
         color: None,
@@ -1395,7 +1407,7 @@ fn tileset_picture(name: &str, clip: bool) {
         drape: None,
     };
 
-    draws.prepare(&frame, std::iter::once(ordered), &look);
+    draws.prepare((gpu, &tiles_frame()), std::iter::once(ordered), &look);
 
     let one = OneTile {
         draws: &draws,
@@ -1446,14 +1458,15 @@ fn tiles3d_ktx2() {
     camera.height = f64::from(HEIGHT);
 
     let view = camera.view();
-    let frame = frame(gpu, (&camera, &view));
     let mut draws = TileDraws::default();
     let ordered = Ordered {
         tile: root,
         reference: FINEST,
         content: &tile,
         fade: 1.0,
-        table: None,
+        place: isard_engine::tiles3d::tile_place(&view, tile.mesh.anchor),
+        drape: None,
+        page: None,
     };
     let look = TileLook {
         color: None,
@@ -1464,7 +1477,7 @@ fn tiles3d_ktx2() {
         drape: None,
     };
 
-    draws.prepare(&frame, std::iter::once(ordered), &look);
+    draws.prepare((gpu, &tiles_frame()), std::iter::once(ordered), &look);
 
     let one = OneTile {
         draws: &draws,
@@ -1475,7 +1488,7 @@ fn tiles3d_ktx2() {
 }
 
 /// `isard-wgpu`'s `tiles3d_features`: the instanced tile of the 3D Tiles samples, its features colored as an
-/// application's function gives them (`isard_scene::city::tiles3d::Tile::color_features`), every fifth hidden
+/// application's function gives them (`isard_graphic_engine::renderer::tiles3d::Tile::color_features`), every fifth hidden
 #[test]
 fn tiles3d_features() {
     let Some(renderer) = Renderer::new() else {
@@ -1513,14 +1526,15 @@ fn tiles3d_features() {
     camera.height = f64::from(HEIGHT);
 
     let view = camera.view();
-    let frame = frame(gpu, (&camera, &view));
     let mut draws = TileDraws::default();
     let ordered = Ordered {
         tile: root,
         reference: FINEST,
         content: &tile,
         fade: 1.0,
-        table: None,
+        place: isard_engine::tiles3d::tile_place(&view, tile.mesh.anchor),
+        drape: None,
+        page: None,
     };
     let look = TileLook {
         color: None,
@@ -1531,7 +1545,7 @@ fn tiles3d_features() {
         drape: None,
     };
 
-    draws.prepare(&frame, std::iter::once(ordered), &look);
+    draws.prepare((gpu, &tiles_frame()), std::iter::once(ordered), &look);
 
     let one = OneTile {
         draws: &draws,
@@ -1542,7 +1556,7 @@ fn tiles3d_features() {
 }
 
 /// `isard-wgpu`'s `tiles3d_splats`: 36 Gaussian splats at their own depths, sorted and projected by Metal's compute
-/// from the scene's dispatches (`isard_scene::city::splats`), drawn back to front
+/// from the scene's dispatches (`isard_graphic_engine::renderer::splats`), drawn back to front
 #[test]
 fn tiles3d_splats() {
     splats_picture("tiles3d_splats", None);
@@ -1574,9 +1588,11 @@ fn splats_picture(name: &str, clip: Option<&[f64]>) {
     let mut tile = Tile::new(tile_mesh(gpu, &mesh, Vec::new()));
 
     for splats in &mesh.splats {
-        if let Some(piece) =
-            isard_scene::city::splats::SplatPiece::new(gpu, &isard_graphic_engine::renderer::splats::vertices(splats))
-                .expect("splats")
+        if let Some(piece) = isard_graphic_engine::renderer::splats::SplatPiece::new(
+            gpu,
+            &isard_graphic_engine::renderer::splats::vertices(splats),
+        )
+        .expect("splats")
         {
             tile.splats.push(piece);
         }
@@ -1587,10 +1603,11 @@ fn splats_picture(name: &str, clip: Option<&[f64]>) {
     camera.set_view(TILESET_VIEW.0, TILESET_VIEW.1, TILESET_ZOOM, 55.0, 20.0);
 
     let view = camera.view();
-    let frame = frame(gpu, (&camera, &view));
     // The scene's preparation, as the layer's: the tile's direction, its pieces ordered, sorted and projected
-    for (_, direction) in isard_scene::city::splats::splat_order(&view, [(0, tile.mesh.anchor)]) {
-        isard_scene::city::splats::prepare_pieces(&mut tile.splats, gpu, direction);
+    let to_clip = view.view_proj * view.ecef_matrix(tile.mesh.anchor);
+
+    for (_, direction) in isard_graphic_engine::renderer::splats::splat_order([(0, to_clip)]) {
+        isard_graphic_engine::renderer::splats::prepare_pieces(&mut tile.splats, gpu, direction);
     }
 
     let mut draws = TileDraws::default();
@@ -1599,7 +1616,9 @@ fn splats_picture(name: &str, clip: Option<&[f64]>) {
         reference: FINEST,
         content: &tile,
         fade: 1.0,
-        table: None,
+        place: isard_engine::tiles3d::tile_place(&view, tile.mesh.anchor),
+        drape: None,
+        page: None,
     };
     let look = TileLook {
         color: None,
@@ -1620,12 +1639,12 @@ fn splats_picture(name: &str, clip: Option<&[f64]>) {
 
     let depth = targets.camera_depth().expect("the camera's depth");
 
-    draws.prepare(&frame, std::iter::once(ordered), &look);
+    draws.prepare((gpu, &tiles_frame()), std::iter::once(ordered), &look);
     draws.list_splats(
         gpu,
         (
             &[0],
-            isard_scene::city::tiles3d::SplatsInto::Alone {
+            SplatsInto::Alone {
                 size: (WIDTH, HEIGHT),
                 depth,
             },

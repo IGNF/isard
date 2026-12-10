@@ -1,7 +1,7 @@
 //! The tiles of a 3D Tiles layer in the GPU's memory: uploads of the tiles decoded here or by a worker (their typed
-//! arrays copied once into the wasm heap, then into the scene's mesh, `isard_scene::city::tiles3d::Tile`), their images
-//! (copied from the bitmaps, mipmapped on the GPU), the textures a worker transcoded (KTX2: compressed where the GPU
-//! takes the format), their Gaussian splats (the layer's own). What fails is dropped with the mesh, which frees it. The
+//! arrays copied once into the wasm heap, then into the tile's mesh, `isard_graphic_engine::renderer::tiles3d::Tile`),
+//! their images (copied from the bitmaps, mipmapped on the GPU), the textures a worker transcoded (KTX2: compressed
+//! where the GPU takes the format), their Gaussian splats (the layer's own). What fails is dropped with the mesh, which frees it. The
 //! bitmaps are closed once the uploads are submitted (a copy from one runs then)
 
 #[cfg(target_arch = "wasm32")]

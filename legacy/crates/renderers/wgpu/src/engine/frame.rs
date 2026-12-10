@@ -1053,14 +1053,15 @@ impl Engine {
         })
     }
 
-    /// The layers' dispatches of the frame (`Layer::scene_dispatches`) in one compute pass, timed as the first's part
+    /// The layers' dispatches of the frame (`Layer::scene_dispatches`) in one compute pass, timed as the first's part,
+    /// walked by the renderer (`encode_dispatches`), their kernels made the first time
     fn encode_dispatches(
         &self,
         encoder: &mut wgpu::CommandEncoder,
         encode: &Encode,
         parts: Option<&mut timing::FrameParts>,
     ) {
-        let lists: Vec<(u32, _)> = self
+        let (ids, lists): (Vec<u32>, Vec<_>) = self
             .map
             .layers
             .iter()
@@ -1069,19 +1070,28 @@ impl Engine {
                 Slot::Raster(_) => None,
             })
             .filter(|(_, (list, _))| !list.is_empty())
-            .collect();
-        let Some(&(first, _)) = lists.first() else {
+            .unzip();
+        let Some(&first) = ids.first() else {
             return;
         };
-        let mut times = timing::PassTimes::new(parts, first);
-        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
-            label: Some("dispatches"),
-            timestamp_writes: times.compute(),
-        });
+        let shared = &self.shared;
+        let mut kernels = shared.kernels.borrow_mut();
 
-        for (_, list) in lists {
-            crate::render::layers::tiles3d::kernels::encode(&mut pass, list, encode);
-        }
+        // A kernel wgpu does not make: reported by the device's handler, its dispatches left out
+        let _made = kernels.make(&shared.backend, &lists, encode.clipped);
+
+        let mut times = timing::PassTimes::new(parts, first);
+        let mut commands = WgpuCommands::new(encoder, (&shared.memory, &shared.backend));
+
+        commands.time_next(times.render());
+        // A compute pass always begins on wgpu
+        let _dispatched = commands.compute(|pass| {
+            isard_graphic_engine::renderer::encode::encode_dispatches(
+                pass,
+                &lists,
+                (&kernels, encode.clipped, encode.view_uniforms),
+            );
+        });
     }
 
     /// An off-frame node of the frame graph (`isard_graphic_engine::renderer::frame::walk`): a layer's own list drawn into its targets

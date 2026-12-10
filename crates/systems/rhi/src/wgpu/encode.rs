@@ -1,4 +1,5 @@
-//! The render pass's commands (`encode::RenderPass`) and the pipelines (`encode::Pipelines`) on wgpu. A module's groups'
+//! The render and compute passes' commands (`encode::RenderPass`, `encode::ComputePass`) and the pipelines
+//! (`encode::Pipelines`) on wgpu. A module's groups'
 //! layouts are made from what its WGSL declares (`crate::reflect`, read when the code is written), as Metal's backend reads its slots: its uniforms at binding 0 read
 //! at the draw's offset (dynamic, as large as the module's structure), its other buffers, its textures of the kind it
 //! declares (filterable when a linear sampler samples them), its samplers by their kind and name (compared, the nearest
@@ -10,7 +11,7 @@
 
 use super::memory::{GroupKey, Memory, Objects, target_format};
 use super::pipeline::{attributes, blend, buffer, compare, primitive, stencil};
-use crate::encode::{Attachments, ColorFormat, Commands, PassInto, Pipelines, RenderPass};
+use crate::encode::{Attachments, ColorFormat, Commands, ComputePass, PassInto, Pipelines, RenderPass};
 use crate::memory::{Buffer, Group};
 use crate::pipeline::{Step, Vertices};
 use crate::reflect::{Binding, Dimension, Reflected, Sample, Sampling};
@@ -40,6 +41,12 @@ pub struct Module {
 /// A step's pipeline and the layouts of the groups its entry points read, by group
 pub struct Pipeline {
     pipeline: wgpu::RenderPipeline,
+    groups: Rc<[Rc<GroupLayout>]>,
+}
+
+/// A compute kernel's pipeline and the layouts of the groups its entry point reads, by group
+pub struct Kernel {
+    pipeline: wgpu::ComputePipeline,
     groups: Rc<[Rc<GroupLayout>]>,
 }
 
@@ -93,22 +100,33 @@ impl WgpuPipelines {
     /// points may declare the same binding differently, and a group no draw binds must not be in the pipeline's layout.
     /// A buffer they write is seen by the fragments alone (a vertex writes none)
     fn groups(&self, reflected: &Reflected, step: &Step) -> Result<Vec<Rc<GroupLayout>>, String> {
-        let uses = |name: &str| {
-            reflected
-                .uses
-                .iter()
-                .find(|(n, _)| n == name)
-                .map(|(_, used)| used)
-                .ok_or_else(|| format!("no entry point {name}"))
-        };
-        let (vertex, fragment) = (uses(step.vertex)?, uses(step.fragment)?);
+        let (vertex, fragment) = (uses(reflected, step.vertex)?, uses(reflected, step.fragment)?);
+
+        Ok(self.layouts(reflected, |k, binding| match (vertex[k], fragment[k]) {
+            (false, false) => None,
+            _ if binding == (Binding::Storage { read_only: false }) => Some(wgpu::ShaderStages::FRAGMENT),
+            _ => Some(wgpu::ShaderStages::VERTEX_FRAGMENT),
+        }))
+    }
+
+    /// The layouts of the groups the compute entry point `entry` reads, by group up to the last it reads
+    fn kernel_groups(&self, reflected: &Reflected, entry: &str) -> Result<Vec<Rc<GroupLayout>>, String> {
+        let used = uses(reflected, entry)?;
+
+        Ok(self.layouts(reflected, |k, _| used[k].then_some(wgpu::ShaderStages::COMPUTE)))
+    }
+
+    /// The layouts of the groups of the resources `visibility` gives a stage (none: not read), by group
+    fn layouts(
+        &self,
+        reflected: &Reflected,
+        visibility: impl Fn(usize, Binding) -> Option<wgpu::ShaderStages>,
+    ) -> Vec<Rc<GroupLayout>> {
         let mut groups: Vec<Vec<(u32, Binding, wgpu::ShaderStages)>> = Vec::new();
 
         for (k, &(group, at, binding)) in reflected.resources.iter().enumerate() {
-            let visibility = match (vertex[k], fragment[k]) {
-                (false, false) => continue,
-                _ if binding == (Binding::Storage { read_only: false }) => wgpu::ShaderStages::FRAGMENT,
-                _ => wgpu::ShaderStages::VERTEX_FRAGMENT,
+            let Some(visibility) = visibility(k, binding) else {
+                continue;
             };
             let group = group as usize;
 
@@ -118,7 +136,7 @@ impl WgpuPipelines {
             groups[group].push((at, binding, visibility));
         }
 
-        Ok(groups
+        groups
             .into_iter()
             .map(|mut bindings| {
                 bindings.sort_by_key(|&(at, ..)| at);
@@ -136,13 +154,24 @@ impl WgpuPipelines {
                     bindings.iter().map(|&(at, binding, _)| (at, binding)).collect(),
                 )
             })
-            .collect())
+            .collect()
     }
+}
+
+/// Which resources of `reflected` its entry point `name` reads, in the order of its resources
+fn uses<'r>(reflected: &'r Reflected, name: &str) -> Result<&'r [bool], String> {
+    reflected
+        .uses
+        .iter()
+        .find(|(n, _)| n == name)
+        .map(|(_, used)| used.as_slice())
+        .ok_or_else(|| format!("no entry point {name}"))
 }
 
 impl Pipelines for WgpuPipelines {
     type Module = Module;
     type Pipeline = Pipeline;
+    type Kernel = Kernel;
 
     fn module(&self, wgsl: &str, reflected: &Reflected, constants: &[(&str, f64)]) -> Result<Module, String> {
         Ok(Module {
@@ -237,6 +266,34 @@ impl Pipelines for WgpuPipelines {
         });
 
         Ok(Pipeline {
+            pipeline,
+            groups: groups.into(),
+        })
+    }
+
+    fn kernel(&self, module: &Module, entry: &str) -> Result<Kernel, String> {
+        let groups = self.kernel_groups(&module.reflected, entry)?;
+        let layouts: Vec<Option<&wgpu::BindGroupLayout>> = groups.iter().map(|g| Some(&g.layout)).collect();
+        let layout = self.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some(entry),
+            bind_group_layouts: &layouts,
+            immediate_size: 0,
+        });
+        let constants: Vec<(&str, f64)> = module.constants.iter().map(|(n, v)| (n.as_str(), *v)).collect();
+        // An error of wgpu's (the browser's answering later) goes to the device's handler, which reports it
+        let pipeline = self.device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: Some(entry),
+            layout: Some(&layout),
+            module: &module.shader,
+            entry_point: Some(entry),
+            compilation_options: wgpu::PipelineCompilationOptions {
+                constants: &constants,
+                ..Default::default()
+            },
+            cache: None,
+        });
+
+        Ok(Kernel {
             pipeline,
             groups: groups.into(),
         })
@@ -511,54 +568,16 @@ impl RenderPass<WgpuPipelines> for WgpuPass<'_, '_> {
         let Some(layout) = groups.get(index as usize) else {
             return;
         };
-        // Kept by its own uniforms; by its first object when its uniforms are a slot of a buffer many groups share (a
-        // vector layer's tiles, each binding its tables: kept by one buffer, they would push each other out of the few
-        // it keeps every frame); one of samplers and empty textures alone, by its layout
-        let first = group.objects.iter().flatten().next().copied();
-        let owner = match (group.uniforms, group.offset) {
-            (Some(_), Some(_)) if first.is_some() => first,
-            (Some(uniforms), _) => Some(uniforms.object()),
-            (None, _) => first,
-        };
-        let made = match owner {
-            Some(owner) => {
-                let key = GroupKey {
-                    kind: "reflected",
-                    layout: layout.id,
-                    own: group.uniforms.map_or(u32::MAX, Buffer::id),
-                    owner,
-                    binds: group.objects,
-                };
-                let Some(made) = self
-                    .memory
-                    .try_group(key, |objects| make_group((self.pipelines, objects), layout, group))
-                else {
-                    // A buffer it binds is gone: its draws fail wgpu's validation, which reports it
-                    return;
-                };
-
-                made
-            }
-            None => layout
-                .alone
-                .get_or_init(|| {
-                    make_group((self.pipelines, &self.memory.objects()), layout, group)
-                        .unwrap_or_else(|| unreachable!("a group of samplers and empty textures binds no buffer"))
-                })
-                .clone(),
+        let Some(made) = bind_group((self.memory, self.pipelines), layout, group) else {
+            // A buffer it binds is gone: its draws fail wgpu's validation, which reports it
+            return;
         };
         let offset = group.offset.unwrap_or(0);
-        let dynamic = layout
-            .bindings
-            .first()
-            .is_some_and(|(_, b)| matches!(b, Binding::Uniforms(_)));
+        let offsets = [offset];
         let last = &mut self.bound[index as usize];
 
-        let offsets = [offset];
-
         if last.as_ref().is_none_or(|(g, o)| *g != made || *o != offset) {
-            self.pass
-                .set_bind_group(index, &made, if dynamic { &offsets[..] } else { &[] });
+            self.pass.set_bind_group(index, &made, dynamic_offset(layout, &offsets));
             *last = Some((made, offset));
         }
     }
@@ -605,6 +624,90 @@ impl RenderPass<WgpuPipelines> for WgpuPass<'_, '_> {
         let [x, y, width, height] = crate::encode::scissor_within(rect, self.size);
 
         self.pass.set_scissor_rect(x, y, width, height);
+    }
+}
+
+/// `group` made in `layout` once and kept by the memory: by its own uniforms; by its first object when its uniforms are
+/// a slot of a buffer many groups share (a vector layer's tiles, each binding its tables: kept by one buffer, they would
+/// push each other out of the few it keeps every frame); one of samplers and empty textures alone, by its layout. None
+/// when a buffer it binds is gone
+fn bind_group(
+    (memory, pipelines): (&Memory, &WgpuPipelines),
+    layout: &GroupLayout,
+    group: &Group<'_>,
+) -> Option<wgpu::BindGroup> {
+    let first = group.objects.iter().flatten().next().copied();
+    let owner = match (group.uniforms, group.offset) {
+        (Some(_), Some(_)) if first.is_some() => first,
+        (Some(uniforms), _) => Some(uniforms.object()),
+        (None, _) => first,
+    };
+
+    match owner {
+        Some(owner) => {
+            let key = GroupKey {
+                kind: "reflected",
+                layout: layout.id,
+                own: group.uniforms.map_or(u32::MAX, Buffer::id),
+                owner,
+                binds: group.objects,
+            };
+
+            memory.try_group(key, |objects| make_group((pipelines, objects), layout, group))
+        }
+        None => Some(
+            layout
+                .alone
+                .get_or_init(|| {
+                    make_group((pipelines, &memory.objects()), layout, group)
+                        .unwrap_or_else(|| unreachable!("a group of samplers and empty textures binds no buffer"))
+                })
+                .clone(),
+        ),
+    }
+}
+
+/// The dynamic offset a group of `layout` is bound at: `offsets` when it reads its uniforms at one, else none
+fn dynamic_offset<'o>(layout: &GroupLayout, offsets: &'o [u32; 1]) -> &'o [u32] {
+    let dynamic = layout
+        .bindings
+        .first()
+        .is_some_and(|(_, b)| matches!(b, Binding::Uniforms(_)));
+
+    if dynamic { offsets } else { &[] }
+}
+
+/// A compute pass being recorded on wgpu: the pass, the memory its groups' objects are in, the pipelines (the empty
+/// objects), the layouts of the groups the kernel set reads
+pub struct WgpuCompute<'a, 'p> {
+    pass: &'a mut wgpu::ComputePass<'p>,
+    memory: &'a Memory,
+    pipelines: &'a WgpuPipelines,
+    groups: Rc<[Rc<GroupLayout>]>,
+}
+
+impl ComputePass<WgpuPipelines> for WgpuCompute<'_, '_> {
+    fn set_kernel(&mut self, kernel: &Kernel) {
+        self.pass.set_pipeline(&kernel.pipeline);
+        self.groups = kernel.groups.clone();
+    }
+
+    /// Binds `group` in the layout the kernel set reads it in; a group the kernel does not read is not bound
+    fn bind(&mut self, _module: &Module, index: u32, group: &Group<'_>) {
+        let Some(layout) = self.groups.get(index as usize) else {
+            return;
+        };
+        // A buffer it binds is gone: its dispatch fails wgpu's validation, which reports it
+        let Some(made) = bind_group((self.memory, self.pipelines), layout, group) else {
+            return;
+        };
+        let offsets = [group.offset.unwrap_or(0)];
+
+        self.pass.set_bind_group(index, &made, dynamic_offset(layout, &offsets));
+    }
+
+    fn dispatch(&mut self, [x, y, z]: [u32; 3]) {
+        self.pass.dispatch_workgroups(x, y, z);
     }
 }
 
@@ -687,7 +790,8 @@ impl<'e> WgpuCommands<'e> {
         }
     }
 
-    /// The next pass timed by `timestamps` (the frame's GPU timing, the engine's until it is the renderer's)
+    /// The next pass timed by `timestamps` (the frame's GPU timing, the engine's until it is the renderer's), a render
+    /// pass or a compute pass
     pub fn time_next(&mut self, timestamps: Option<wgpu::RenderPassTimestampWrites<'e>>) {
         self.timestamps = timestamps;
     }
@@ -695,6 +799,7 @@ impl<'e> WgpuCommands<'e> {
 
 impl Commands<WgpuPipelines> for WgpuCommands<'_> {
     type Pass<'p> = WgpuPass<'p, 'static>;
+    type Compute<'p> = WgpuCompute<'p, 'static>;
 
     fn pass<R>(
         &mut self,
@@ -737,5 +842,28 @@ impl Commands<WgpuPipelines> for WgpuCommands<'_> {
         let mut pass = WgpuPass::new(&mut render, None, (self.memory, self.pipelines), size);
 
         Ok(draw(&mut pass))
+    }
+
+    fn compute<R>(&mut self, dispatch: impl for<'p> FnOnce(&mut WgpuCompute<'p, 'static>) -> R) -> Result<R, String> {
+        let timestamps = self.timestamps.take().map(|t| wgpu::ComputePassTimestampWrites {
+            query_set: t.query_set,
+            beginning_of_pass_write_index: t.beginning_of_pass_write_index,
+            end_of_pass_write_index: t.end_of_pass_write_index,
+        });
+        let mut compute = self
+            .encoder
+            .begin_compute_pass(&wgpu::ComputePassDescriptor {
+                label: Some("dispatches"),
+                timestamp_writes: timestamps,
+            })
+            .forget_lifetime();
+        let mut pass = WgpuCompute {
+            pass: &mut compute,
+            memory: self.memory,
+            pipelines: self.pipelines,
+            groups: Rc::new([]),
+        };
+
+        Ok(dispatch(&mut pass))
     }
 }
