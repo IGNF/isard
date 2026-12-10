@@ -18,7 +18,6 @@ mod bindings;
 pub mod circles;
 pub mod fills;
 pub mod lines;
-pub mod parts;
 pub mod volumes;
 
 use crate::engine::Engine;

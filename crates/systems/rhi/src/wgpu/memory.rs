@@ -442,9 +442,15 @@ impl Memory {
                 wgpu::TextureUsages::empty(),
                 wgpu::TextureAspect::DepthOnly,
             ),
-            // A fill layer's feature under each pixel, a network's heat map, a vector layer's ground under each pixel
-            // and its pixels' colors
-            TargetFormat::Ids | TargetFormat::Heat | TargetFormat::GroundPoints | TargetFormat::Colors => (
+            // A fill layer's feature under each pixel; the parts of line pieces over the relief, read back
+            // (`isard_graphic_engine::renderer::parts`)
+            TargetFormat::Ids => (
+                self::target_format(target_format),
+                wgpu::TextureUsages::COPY_SRC,
+                wgpu::TextureAspect::All,
+            ),
+            // A network's heat map, a vector layer's ground under each pixel and its pixels' colors
+            TargetFormat::Heat | TargetFormat::GroundPoints | TargetFormat::Colors => (
                 self::target_format(target_format),
                 wgpu::TextureUsages::empty(),
                 wgpu::TextureAspect::All,

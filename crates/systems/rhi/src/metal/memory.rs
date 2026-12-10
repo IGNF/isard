@@ -934,4 +934,23 @@ mod tests {
         memory.release();
         assert!(memory.objects().buffers.get(Handle(id)).is_none());
     }
+
+    #[test]
+    fn a_buffer_is_read_back_whole() {
+        let Some(memory) = memory() else { return };
+        let bytes: Vec<u8> = (0..=255).collect();
+        let buffer = memory.buffer(BufferUse::Instances, &bytes);
+        let read = memory.read_buffer(&buffer);
+        // Copied by commands of its own at the first take, then taken once they are done
+        let taken = (0..1000).find_map(|_| {
+            let taken = memory.take(&read);
+
+            if taken.is_none() {
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            taken
+        });
+
+        assert_eq!(taken, Some(Ok(bytes)));
+    }
 }

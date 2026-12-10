@@ -578,8 +578,8 @@ impl LayerState for isard_scene::cartography::vectors::VectorLayer {
 }
 
 /// Vector tiles: listed, then their pieces' buffers written (`finish`); another frame asked while their fills of colors
-/// of their own over the relief wait for the relief's ground. Their lines over the relief unsorted by their parts (a
-/// backend sorting them, as wgpu through WebGPU, prepares the layer itself between the two)
+/// of their own over the relief wait for the relief's ground, or while their lines over the relief are sorted by their
+/// parts
 impl SceneLayer for isard_scene::cartography::vectors::VectorLayer {
     fn prepare(&mut self, frame: &isard_scene::Frame<'_>) -> bool {
         if !isard_scene::cartography::vectors::VectorLayer::prepare(self, frame) {
@@ -587,9 +587,9 @@ impl SceneLayer for isard_scene::cartography::vectors::VectorLayer {
         }
 
         let waits = !self.varied.is_empty() && frame.images.ground_depth.is_none();
+        let sorting = self.finish(frame);
 
-        self.finish(frame);
-        waits
+        waits || sorting
     }
 
     fn list(&self) -> (&DrawList, &dyn Resources) {

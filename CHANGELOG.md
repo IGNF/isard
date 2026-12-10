@@ -120,7 +120,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   moved from the former scene to `isard-layers::feature_layers::{circles, lines, fills}`. A line layer sorts its
   pieces by their parts over the relief itself, on every backend: the pass is a draw of `Material::LineParts` off the
   frame (`isard-graphic-engine::renderer::parts`, formerly WebGPU calls of the page's engine), its target and the
-  pieces read back through the GPU's memory (`isard-rhi`'s `Gpu::read`, and `Gpu::read_buffer`, new). The same draw lists as before
+  pieces read back through the GPU's memory (`isard-rhi`'s `Gpu::read`, and `Gpu::read_buffer`, new; on wgpu an
+  `Ids` target can be copied out). The vector tiles' layer sorts its tiles' line pieces the same way
+  (`Material::LineParts { tiles: true }`, a list of its own off the frame), on Metal too; the former WebGPU pass and
+  its pipeline are gone. The same draw lists as before
   (`tests/fixtures/feature-draws.json`, recorded on the former layers).
 
 ### Added

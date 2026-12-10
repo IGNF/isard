@@ -1,8 +1,8 @@
 //! Vector tiles drawn as geometry, without a GPU: the fills, lines, circles and buildings of a vector style's tiles,
 //! held on the GPU by handle through its memory port, said in a draw list each frame by the graphic engine
 //! (`isard_graphic_engine::renderer::tiles::list_draws`) with their groups described (`Bindings::Tiles`). A backend
-//! draws the list, and adds its own passes: `isard-wgpu` the pixels' colors of the fills over the relief and the
-//! sorting of the lines by their parts.
+//! draws the list and the lists of its own passes off the frame (`stages`): the pixels' colors of the fills over the
+//! relief (`pixels`), and the parts of a tile's line pieces over the relief, to sort them by (`sort_pieces`).
 //!
 //! One layer holds the rules of the style layers drawn (its sublayers: `isard_data::style::layer::LayerRule`,
 //! evaluated at each frame's zoom) and its source's tree streamed (`isard_graphic_engine::streaming`), each node's
@@ -25,19 +25,20 @@ use crate::city::extrusions::BlockUniforms;
 use glam::DVec2;
 use isard_data::style::layer::LayerStyle;
 use isard_data::style::layer::{Kind, LayerAtZoom, LayerRule};
-use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Passes, Resources};
+use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources};
 use isard_graphic_engine::renderer::feature_tables::{FeatureTables, FeatureUniforms, Layout};
 use isard_graphic_engine::renderer::material::PIECE_BYTES;
 use isard_graphic_engine::renderer::overlay::{DRAPE_MARGIN, DrapeStyle};
+use isard_graphic_engine::renderer::parts::{PartsReading, Reading};
 use isard_graphic_engine::renderer::tiles::{self, SublayerSlots, TileFrame};
 use isard_graphic_engine::scene::pieces::Grid;
 use isard_graphic_engine::scene::prisms::prism_heights;
 use isard_graphic_engine::scene::{split, world_shift};
 use isard_graphic_engine::streaming::Streaming;
-use isard_layers::vector_tiles::mesh::TilePiece;
+use isard_layers::vector_tiles::mesh::{TilePiece, sorted_by_parts};
 use isard_layers::vector_tiles::style_layers::{feature_ranges, ground_translation, pattern_origin, untranslated};
 use isard_map::camera::visible;
-use isard_rhi::memory::{Gpu, Group, Object};
+use isard_rhi::memory::{Gpu, Group, Handle, Object};
 use std::ops::Range;
 use tile::Tile;
 
@@ -122,6 +123,11 @@ pub struct VectorLayer {
     pub parts: Vec<[Range<usize>; 2]>,
     /// The pixels' colors of the `varied` sublayers over the relief, drawn off the frame (`stages`)
     pixels: Option<pixels::ReliefPixels>,
+    /// A tile's line pieces being sorted by their parts over the relief: its node, the reading of their parts
+    /// (`sort_pieces`)
+    sorting: Option<(u32, PartsReading)>,
+    /// The pass drawing the parts of that tile's pieces, the frame its sorting starts (`stages`)
+    parts_list: DrawList,
     /// How the last frame numbered its features in the picking pass: per tile its first number
     pub pick_nodes: isard_graphic_engine::renderer::picking::Nodes,
 }
@@ -148,6 +154,8 @@ impl VectorLayer {
             varied: Vec::new(),
             eye_tiles: Vec::new(),
             pixels: None,
+            sorting: None,
+            parts_list: DrawList::default(),
             pick_nodes: isard_graphic_engine::renderer::picking::Nodes::default(),
             list: DrawList::default(),
             parts: Vec::new(),
@@ -327,9 +335,14 @@ impl VectorLayer {
         true
     }
 
-    /// Ends a frame: its draws listed (`list_draws`), the pixels' colors of its fills over the relief prepared (their
-    /// lists off the frame: `stages`), its sublayers' uniforms written
-    pub fn finish(&mut self, frame: &Frame) {
+    /// Ends a frame: its lines over the relief sorted by their parts (`sort_pieces`), its draws listed (`list_draws`),
+    /// the pixels' colors of its fills over the relief prepared (their lists off the frame: `stages`), its sublayers'
+    /// uniforms written; whether a sorting is under way (another frame asked: nothing else asks for one on a still map)
+    pub fn finish(&mut self, frame: &Frame) -> bool {
+        // A sorting read back is taken in before the draws are listed: listed first, this frame would draw the pieces
+        // in their new places with the buckets of the old ones
+        let sorting = self.sort_pieces(frame);
+
         self.list_draws();
         self.pixels = pixels::prepare(frame, self.pixels.take(), (self.tiles(), &self.varied, &self.eye_tiles));
 
@@ -341,15 +354,66 @@ impl VectorLayer {
             pixels,
         ];
         self.write_slots(frame, pixels.is_some());
+
+        sorting
     }
 
     /// Its lists off the frame, in order, before its own: the ground points under its fills of colors of their own
-    /// over the relief, then each such sublayer's pixels' colors, each into its target (`Resources::offscreen`)
+    /// over the relief, then each such sublayer's pixels' colors, then the parts of the tile being sorted, each into its
+    /// target (`Resources::offscreen`)
     #[must_use]
     pub fn stages(&self) -> Vec<&DrawList> {
-        self.pixels
+        let mut stages: Vec<&DrawList> = self
+            .pixels
             .as_ref()
-            .map_or_else(Vec::new, |pixels| pixels.stages().collect())
+            .map_or_else(Vec::new, |pixels| pixels.stages().collect());
+
+        stages.push(&self.parts_list);
+        stages
+    }
+
+    /// Over the relief, a tile's line pieces sorted by the parts they are drawn in (`renderer::parts`: each sublayer's
+    /// pieces laid out by bucket, each bucket drawn with the vertices of its parts alone), one tile at a time: the
+    /// sorting under way taken in once read back, else one started for a tile whose lines show and whose relief
+    /// changed since it was sorted, its pass listed in `parts_list`; whether one is under way
+    fn sort_pieces(&mut self, frame: &Frame) -> bool {
+        self.parts_list.clear(Passes::NONE);
+
+        let Some(relief) = frame.relief else {
+            self.sorting = None;
+
+            return false;
+        };
+        let generation = relief.pages.pool.generation();
+
+        if let Some((node, reading)) = &mut self.sorting {
+            if !take_sorted(frame.gpu, reading, self.streaming.content_mut(*node)) {
+                return true;
+            }
+            self.sorting = None;
+        }
+
+        let next = self.tiles().find(|(_, t)| {
+            t.shown.1 && t.uploaded.pieces.size() > 0 && t.sorted.as_ref().is_none_or(|(at, _)| *at != generation)
+        });
+
+        self.sorting = next.and_then(|(node, tile)| {
+            let count = (tile.uploaded.pieces.size() / size_of::<TilePiece>() as u64) as u32;
+            // A target past the GPU's largest texture: drawn as they are, each piece with the relief's most parts
+            let reading = PartsReading::start(frame.gpu, (&tile.uploaded.pieces, count), (tile.serial, generation));
+
+            Some((node, reading.ok().flatten()?))
+        });
+        if let Some((node, reading)) = &self.sorting {
+            self.parts_list.clear(Passes::NONE.with(Pass::Offscreen));
+            self.parts_list.push_spans(
+                Material::LineParts { tiles: true },
+                (Handle(*node), Handle(0)),
+                [reading.span()],
+            );
+        }
+
+        self.sorting.is_some()
     }
 
     /// The fill sublayers of colors of their own (no pattern) shown over the relief whose features' colors vary
@@ -638,6 +702,27 @@ impl isard_map::map::layers::Layer for VectorLayer {
     }
 }
 
+/// Once `reading` is read back: the pieces of `tile` sorted by their parts, written in their own buffer, if it is still
+/// the tile sorted (not cut again meanwhile); whether it is done (failed too)
+fn take_sorted(gpu: &dyn Gpu, reading: &mut PartsReading, tile: Option<&mut Tile>) -> bool {
+    let (serial, generation) = reading.of();
+    let Some(tile) = tile.filter(|t| t.serial == serial) else {
+        return !matches!(reading.read(gpu, |_, _: &[TilePiece]| ()), Reading::Waiting);
+    };
+    let (pieces, buckets) = match reading.read(gpu, |parts, pieces| {
+        sorted_by_parts(pieces, parts, &tile.uploaded.line_ranges)
+    }) {
+        Reading::Waiting => return false,
+        Reading::Failed => return true,
+        Reading::Done(sorted) => sorted,
+    };
+
+    gpu.write(&tile.uploaded.pieces, 0, bytemuck::cast_slice(&pieces));
+    tile.sorted = Some((generation, buckets));
+
+    true
+}
+
 /// The tiles of `nodes` (sorted, each once) among those `streaming` holds, to change, in order
 fn drawn_mut<'a>(streaming: &'a mut Streaming<Tile>, nodes: &'a [u32]) -> impl Iterator<Item = &'a mut Tile> {
     streaming
@@ -728,6 +813,14 @@ impl Resources for VectorLayer {
     /// A draw's tile's anchor and features (`mesh`), at its sublayer's slots, and the layer's group at the draw's
     /// slot of the sublayers' (`bindings`: the sublayer's own, or its outlines')
     fn offscreen(&self, list: &DrawList) -> Option<isard_graphic_engine::renderer::graph::Target<'_>> {
+        if let Some((_, reading)) = self
+            .sorting
+            .as_ref()
+            .filter(|_| std::ptr::eq(list, &raw const self.parts_list))
+        {
+            return Some(reading.target());
+        }
+
         self.pixels.as_ref()?.target(list)
     }
 

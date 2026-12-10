@@ -8,7 +8,9 @@ pub mod shared;
 
 pub use isard_graphic_engine::renderer::view::{clip_matrix, matrix};
 use isard_rhi::wgpu::pipeline::ALPHA;
+#[cfg(target_arch = "wasm32")]
 use std::cell::OnceCell;
+#[cfg(target_arch = "wasm32")]
 use std::rc::Rc;
 
 /// What the layers over the ground share, made once per engine: the layouts of their groups, the textures bound where
@@ -21,12 +23,9 @@ pub struct Shared {
     pub float_targets: bool,
     /// The view's group (0)
     pub view_layout: wgpu::BindGroupLayout,
-    /// The overlays' group (1, `overlay`)
-    pub overlay_layout: wgpu::BindGroupLayout,
     /// Linear, clamped: the ramps, the atlases
     pub linear: wgpu::Sampler,
-    /// A page table of one empty cell, and an empty pool of altitudes: bound without relief
-    pub empty_page: wgpu::TextureView,
+    /// An empty pool of altitudes: bound without relief
     pub empty_heights: wgpu::TextureView,
     /// An empty pool of a raster's tiles: bound without a raster draped (`draped`)
     pub empty_pool: wgpu::TextureView,
@@ -39,7 +38,6 @@ pub struct Shared {
     pub kernels: std::cell::RefCell<
         isard_graphic_engine::renderer::encode::KernelPipelines<isard_rhi::wgpu::encode::WgpuPipelines>,
     >,
-    pub vectors: OnceCell<Rc<layers::vectors::Pipelines>>,
     /// The mipmaps of the images the browser decodes (the still images thrown or laid in the scene,
     /// `engine::images::copy_image`; the 3D Tiles' and models' bitmaps), made with the first, and the sampler reading
     /// them (trilinear: a video's single level as well)
@@ -62,20 +60,17 @@ impl Shared {
             samples,
             float_targets,
             view_layout: view_layout.clone(),
-            overlay_layout: shared::overlay::bind_group_layout(device),
             linear: device.create_sampler(&wgpu::SamplerDescriptor {
                 label: Some("linear"),
                 mag_filter: wgpu::FilterMode::Linear,
                 min_filter: wgpu::FilterMode::Linear,
                 ..Default::default()
             }),
-            empty_page: empty_texel(device, "empty page", wgpu::TextureFormat::Rgba8Uint),
             empty_heights: layers::raster::empty(device, wgpu::TextureFormat::R32Float),
             empty_pool: layers::raster::empty(device, wgpu::TextureFormat::Rgba8Unorm),
             backend: isard_rhi::wgpu::encode::WgpuPipelines::new(device, format),
             pipelines: std::cell::RefCell::default(),
             kernels: std::cell::RefCell::default(),
-            vectors: OnceCell::new(),
             #[cfg(target_arch = "wasm32")]
             mips: OnceCell::new(),
             images: device.create_sampler(&wgpu::SamplerDescriptor {
@@ -131,26 +126,6 @@ impl Shared {
             immediate_size: 0,
         })
     }
-}
-
-/// A 2D texture of one texel of `format`, bound where there is nothing to read
-fn empty_texel(device: &wgpu::Device, label: &str, format: wgpu::TextureFormat) -> wgpu::TextureView {
-    device
-        .create_texture(&wgpu::TextureDescriptor {
-            label: Some(label),
-            size: wgpu::Extent3d {
-                width: 1,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING,
-            view_formats: &[],
-        })
-        .create_view(&wgpu::TextureViewDescriptor::default())
 }
 
 /// What a pipeline of the layers draws with: its vertex entry point and buffers, its fragment entry point, its

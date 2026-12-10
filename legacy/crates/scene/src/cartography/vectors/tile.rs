@@ -47,7 +47,7 @@ pub struct Tile {
     pub shown: (bool, bool, bool),
     /// Per sublayer, once its pixels' colors are drawn over the relief: its triangles (`ReliefFill`)
     pub relief_fills: Vec<Option<ReliefFill>>,
-    /// Its pieces sorted by their parts over the relief (`sort`): the relief's generation they were sorted at, each
+    /// Its pieces sorted by their parts over the relief (`VectorLayer::sort_pieces`): the relief's generation they were sorted at, each
     /// sublayer's buckets
     pub sorted: Option<(u64, isard_layers::vector_tiles::mesh::Buckets)>,
     /// Tells this tile from one cut again in its place (a sorting under way for the one before)
