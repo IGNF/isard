@@ -2742,5 +2742,4 @@ mod tests {
         s.update(&source, &view, (true, false), 1.0);
         assert_eq!(tiles(&s, s.wanted()), [(0, 0, 0)]);
     }
-
 }

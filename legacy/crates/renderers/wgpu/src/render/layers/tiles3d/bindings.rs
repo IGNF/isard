@@ -6,7 +6,6 @@ use super::Tiles3dLayer;
 use crate::engine::Engine;
 #[cfg(target_arch = "wasm32")]
 use crate::js;
-use tiles3d::tileset;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
@@ -130,7 +129,7 @@ impl Engine {
                         0.0
                     };
 
-                    Some(tileset::Focus {
+                    Some(isard_map::camera::volumes::Focus {
                         west,
                         south,
                         east,
@@ -161,8 +160,8 @@ impl Engine {
     #[wasm_bindgen(js_name = tiles3dBounds)]
     pub fn tiles3d_bounds(&self, id: u32) -> Option<Vec<f64>> {
         let layer = self.layer::<Tiles3dLayer>(id)?;
-        let root = layer.tree.nodes.first()?;
-        let [lon, lat, height] = root.geodetic.to_array();
+        let root = layer.root_volume()?;
+        let [lon, lat, height] = root.center.to_array();
         let geoid = if layer.geoid {
             isard_geodesy::geoid::height(lon, lat)
         } else {

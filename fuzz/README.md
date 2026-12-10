@@ -20,8 +20,8 @@ flowchart LR
 | `decode` | `tiles3d` | a `.b3dm` or `.glb` tile | `draco_requests`, `spz_requests`, `decode` (y-up and z-up, near the origin and in ECEF) |
 | `pnts` | `tiles3d` | a `.pnts` tile | `draco_requests`, `decode`, with a stand-in Draco geometry of the right count or not |
 | `meshopt` | `tiles3d` | mode, filter, count, stride, then an `EXT_meshopt_compression` stream | `meshopt::decode` |
-| `tileset` | `tiles3d` | a tileset JSON | `Tree::add` as the root and grafted under its tiles (external tilesets), implicit tiling expanded, a traversal over Lille |
-| `subtree` | `tiles3d` | the scheme byte, then a subtree file (binary `subt` or JSON) | `Tree::add` under a quadtree or octree placeholder, expanded, traversed |
+| `tileset` | `isard-layers` | a tileset JSON | `Tiles3dSource::read` as the root and under its tiles (external tilesets), implicit tiling expanded, the streaming's traversal over Lille |
+| `subtree` | `isard-layers` | the scheme byte, then a subtree file (binary `subt` or JSON) | `Tiles3dSource::read` under a quadtree or octree placeholder, expanded, traversed by the streaming |
 | `copc` | `lidar` | the bytes of a COPC file | its head (`Copc::parse`), then a hierarchy page under the root of an octree, its nodes placed and traversed |
 | `grid` | `weather` | a GRIB2 or NetCDF file | `weather::read` |
 | `sog` | `tiles3d` (feature `sog`) | a SOG file of splats: a zip of a `meta.json` and lossless WebP images | `read_sog` |

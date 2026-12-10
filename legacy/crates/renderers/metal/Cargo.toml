@@ -49,5 +49,3 @@ isard-weather = { path = "../../weather" }
 # The point cloud's file read and its root decoded as the native layer does (`copc`)
 lidar = { package = "isard-lidar", path = "../../lidar", features = ["laz"] }
 png = "0.18"
-# The 3D Tiles' content decoded (`tests/pictures.rs`'s `tiles3d`)
-tiles3d = { package = "isard-tiles3d", path = "../../tiles3d", default-features = false, features = ["native"] }

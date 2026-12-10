@@ -1073,7 +1073,6 @@ dependencies = [
  "isard-rhi",
  "isard-scene",
  "isard-test-scenes",
- "isard-tiles3d",
  "isard-weather",
  "naga",
  "objc2 0.6.5",
@@ -1183,14 +1182,10 @@ dependencies = [
 name = "isard-tiles3d"
 version = "2.38.1"
 dependencies = [
- "criterion",
  "glam",
- "isard-core",
  "isard-data",
- "isard-geodesy",
  "isard-graphic-engine",
  "isard-layers",
- "isard-map",
  "isard-rhi",
  "js-sys",
  "serde_json",

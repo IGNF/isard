@@ -1,11 +1,14 @@
-//! A subtree file of implicit tiling (binary `subt` or JSON) handed to `Tree::add` under the placeholder of a quadtree
-//! (or octree: first byte odd) tileset around Lille, then the placeholders it leaves expanded from memory and a
-//! traversal. Input: the scheme byte, then the subtree file.
+//! A subtree file of implicit tiling (binary `subt` or JSON) read by `Tiles3dSource` under the placeholder of a
+//! quadtree (or octree: first byte odd) tileset around Lille, then the placeholders it leaves expanded from memory and
+//! the streaming's traversal. Input: the scheme byte, then the subtree file.
 #![no_main]
 
+use isard_graphic_engine::spatial::CHILDREN_IN_CONTENT;
+use isard_graphic_engine::streaming::{Source, Streaming};
+use isard_layers::city::tiles3d::source::{ROOT, Tiles3dSource};
+use isard_layers::city::tiles3d::tileset::Content;
+use isard_map::camera::volumes::StreamedVolumes;
 use libfuzzer_sys::fuzz_target;
-use isard_core::loading::Readiness;
-use tiles3d::tileset::{Tree, select};
 
 fuzz_target!(|data: &[u8]| {
     let [scheme, file @ ..] = data else {
@@ -24,32 +27,33 @@ fuzz_target!(|data: &[u8]| {
         r(3.12),
         r(50.68)
     );
-    let mut tree = Tree::default();
-    let root = tree
-        .add(json.as_bytes(), "https://example.org/implicit/tileset.json", None)
-        .expect("the fixed tileset");
-    if tree
-        .add(file, "https://example.org/implicit/subtrees/0/0/0.subtree", Some(root))
+    let url = "https://example.org/implicit/tileset.json";
+    let mut source = Tiles3dSource::new(url);
+    let root = source.read(ROOT, json.as_bytes(), url).expect("the fixed tileset")[0].key;
+    if source
+        .read(root, file, "https://example.org/implicit/subtrees/0/0/0.subtree")
         .is_err()
     {
         return;
     }
     for _ in 0..64 {
-        let Some(tile) = (0..tree.nodes.len()).find(|&t| tree.expandable(t)) else {
+        let Some(key) = (0..source.len() as u64).find(|&k| source.expandable(k)) else {
             break;
         };
-        let _ = tree.add(&[], "", Some(tile));
+        let _ = source.read(key, &[], "");
     }
     // Deeper subtrees from the same bytes
     for _ in 0..4 {
-        let Some(tile) = (0..tree.nodes.len())
-            .rev()
-            .find(|&t| matches!(tree.nodes[t].content, tiles3d::tileset::Content::Tileset(_)))
-        else {
+        let unread = (0..source.len() as u64).rev().find(|&key| {
+            let mut children = Vec::new();
+            source.children(key, &mut children);
+            matches!(source.content(key), Some(Content::Tileset(_))) && children.is_empty()
+        });
+        let Some(key) = unread else {
             break;
         };
-        if tree
-            .add(file, "https://example.org/implicit/subtrees/x.subtree", Some(tile))
+        if source
+            .read(key, file, "https://example.org/implicit/subtrees/x.subtree")
             .is_err()
         {
             break;
@@ -58,7 +62,18 @@ fuzz_target!(|data: &[u8]| {
     let mut camera = isard_map::camera::Camera::new(3.015, 50.5925, 17.0);
     camera.width = 640.0;
     camera.height = 400.0;
-    let _ = select(&tree, root, &camera.view(), 16.0, &|i| {
-        [Readiness::Ready, Readiness::Pending, Readiness::Empty][i % 3]
-    });
+    let view = camera.view();
+    let mut streaming = Streaming::<()>::new(glam::DVec3::ZERO, 16.0, usize::MAX);
+    for _ in 0..8 {
+        let volumes = StreamedVolumes::new(&view, None, |key| source.volume(key));
+        streaming.update(&source, &volumes, (true, false), 0.0);
+        for load in streaming.take_work().load {
+            if streaming.tree().has(load.node, CHILDREN_IN_CONTENT) {
+                let children = source.read(load.key, &[], "").unwrap_or_default();
+                streaming.children_loaded(load.node, &children);
+            } else if load.node % 3 > 0 {
+                let _ = streaming.loaded(load.node, (), 1);
+            }
+        }
+    }
 });

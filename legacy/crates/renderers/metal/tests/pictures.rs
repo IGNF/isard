@@ -1354,6 +1354,15 @@ fn tiles3d_clipped() {
 
 /// The model's tile drawn by Metal from the scene's list, cut by `TILESET_CLIP` when `clip`, compared with wgpu's
 /// picture `name`
+/// The root tile of a tileset, as a 3D Tiles layer reads it
+fn root_tile(json: &[u8], url: &str) -> isard_layers::city::tiles3d::tileset::Tile {
+    use isard_layers::city::tiles3d::tileset::{Inherited, read};
+    let mut tiles = Vec::new();
+
+    read(json, url, &Inherited::ROOT, &mut tiles).expect("the tileset");
+    tiles.swap_remove(0)
+}
+
 fn tileset_picture(name: &str, clip: bool) {
     let Some(renderer) = Renderer::new() else {
         let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
@@ -1361,11 +1370,7 @@ fn tileset_picture(name: &str, clip: bool) {
         return;
     };
     let gpu = renderer.memory();
-    let mut tree = tiles3d::tileset::Tree::default();
-    let root = tree
-        .add(tileset_json().as_bytes(), TILESET_URL, None)
-        .expect("the tileset");
-    let node = &tree.nodes[root];
+    let node = root_tile(tileset_json().as_bytes(), TILESET_URL);
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../wgpu/data/native/model.glb");
     let bytes = std::fs::read(path).expect("wgpu's model");
     let mesh =
@@ -1390,7 +1395,7 @@ fn tileset_picture(name: &str, clip: bool) {
     let view = camera.view();
     let mut draws = TileDraws::default();
     let ordered = Ordered {
-        tile: root,
+        tile: 0,
         reference: FINEST,
         content: &tile,
         fade: 1.0,
@@ -1436,11 +1441,7 @@ fn tiles3d_ktx2() {
         return;
     };
     let gpu = renderer.memory();
-    let mut tree = tiles3d::tileset::Tree::default();
-    let root = tree
-        .add(ktx2_tileset_json().as_bytes(), KTX2_TILESET_URL, None)
-        .expect("the tileset");
-    let node = &tree.nodes[root];
+    let node = root_tile(ktx2_tileset_json().as_bytes(), KTX2_TILESET_URL);
     let bytes = include_bytes!("../../../../../crates/technique/graphic-engine/data/lille_ktx2.glb");
     let mesh =
         isard_layers::city::tiles3d::content::decode(bytes, &node.transform, node.y_up, &[], &[]).expect("a tile");
@@ -1460,7 +1461,7 @@ fn tiles3d_ktx2() {
     let view = camera.view();
     let mut draws = TileDraws::default();
     let ordered = Ordered {
-        tile: root,
+        tile: 0,
         reference: FINEST,
         content: &tile,
         fade: 1.0,
@@ -1497,11 +1498,7 @@ fn tiles3d_features() {
         return;
     };
     let gpu = renderer.memory();
-    let mut tree = tiles3d::tileset::Tree::default();
-    let root = tree
-        .add(features_tileset_json().as_bytes(), FEATURES_TILESET_URL, None)
-        .expect("the tileset");
-    let node = &tree.nodes[root];
+    let node = root_tile(features_tileset_json().as_bytes(), FEATURES_TILESET_URL);
     let bytes = include_bytes!("../../../../../crates/domain/layers/data/tiles3d/instancedWithBatchTable.i3dm");
     let mesh = isard_layers::city::tiles3d::content::decode_here(bytes, &node.transform, node.y_up).expect("a tile");
     let images = mesh
@@ -1528,7 +1525,7 @@ fn tiles3d_features() {
     let view = camera.view();
     let mut draws = TileDraws::default();
     let ordered = Ordered {
-        tile: root,
+        tile: 0,
         reference: FINEST,
         content: &tile,
         fade: 1.0,
@@ -1578,11 +1575,7 @@ fn splats_picture(name: &str, clip: Option<&[f64]>) {
         return;
     };
     let gpu = renderer.memory();
-    let mut tree = tiles3d::tileset::Tree::default();
-    let root = tree
-        .add(splats_tileset_json().as_bytes(), SPLATS_TILESET_URL, None)
-        .expect("the tileset");
-    let node = &tree.nodes[root];
+    let node = root_tile(splats_tileset_json().as_bytes(), SPLATS_TILESET_URL);
     let mesh =
         isard_layers::city::tiles3d::content::decode_here(&splats_glb(), &node.transform, node.y_up).expect("a tile");
     let mut tile = Tile::new(tile_mesh(gpu, &mesh, Vec::new()));
@@ -1612,7 +1605,7 @@ fn splats_picture(name: &str, clip: Option<&[f64]>) {
 
     let mut draws = TileDraws::default();
     let ordered = Ordered {
-        tile: root,
+        tile: 0,
         reference: FINEST,
         content: &tile,
         fade: 1.0,

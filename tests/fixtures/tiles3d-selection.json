@@ -1,5 +1,5 @@
 {
-  "about": "What the former 3D Tiles traversal selects, recorded on isard_tiles3d::tileset::select_into at main 8958a1ee (legacy/crates/tiles3d/tests/selection.rs) before it moved to graphic-engine::streaming (slice 20.3): real tilesets of crates/domain/layers/data/tiles3d/tilesets (the first folder of a case at the tileset's URL, every file grafted), seen from each camera (longitude, latitude, zoom, pitch, bearing, width, height) at an error of 16 CSS pixels, the meshes all ready, none, or those of depth 2 at most (coarse); a focus box (west, south, east, north, bottom, top), a flight's destination (its requests after the view's). Tiles by their path from the root tile (r, then the index among the children at each level; a tile's several contents as one). draw: the tiles drawn; backfill: those standing in for their children still loading, the deepest first; request: the tiles asked, in their order; prefetch: the siblings out of view loaded when there is room; focusPending: the requests of tiles in the focus box.",
+  "about": "What the former 3D Tiles traversal selects, recorded on isard_tiles3d::tileset::select_into at main 8958a1ee (legacy/crates/tiles3d/tests/selection.rs) before it moved to graphic-engine::streaming (slice 20.3): real tilesets of crates/domain/layers/data/tiles3d/tilesets (the first folder of a case at the tileset's URL, every file grafted), seen from each camera (longitude, latitude, zoom, pitch, bearing, width, height) at an error of 16 CSS pixels, the meshes all ready, none, or those of depth 2 at most (coarse); a focus box (west, south, east, north, bottom, top), a flight's destination (its requests after the view's). Tiles by their path from the root tile (r, then the index among the children at each level; a tile's several contents as one). draw: the tiles drawn; backfill: those standing in for their children still loading, the deepest first; request: the tiles asked, in their order; prefetch: the siblings out of view loaded when there is room; focusPending: the requests of tiles in the focus box. Read by crates/domain/layers/tests/tiles3d_selection.rs, which runs graphic-engine::streaming over city::tiles3d::source (measured by map::camera::volumes) at a still view until nothing more is asked, its requests not capped, and compares as sets: a scenario's streamed holds what the streaming selects where it chooses otherwise on purpose, stated says why (ISARD_RECORD_STREAMED=1 writes the streamed ones).",
   "cases": [
     {
       "files": [["lille", "https://webimaging.lillemetropole.fr/externe/maillage/2020_mel_5cm/tileset.json"]],
@@ -452,7 +452,51 @@
             "r.2.1.1.3.3",
             "r.2.1.1.2.3",
             "r.2.1.1.2.2"
-          ]
+          ],
+          "streamed": {
+            "backfill": ["r.0.3", "r.1.2", "r.2.1", "r.3.0"],
+            "draw": ["r.0.0", "r.0.1", "r.0.2", "r.1.0", "r.1.3", "r.2.0", "r.2.2", "r.2.3", "r.3.1", "r.3.2", "r.3.3"],
+            "focusPending": 4,
+            "prefetch": [],
+            "request": [
+              "r.0.3.0",
+              "r.0.3.1",
+              "r.0.3.2",
+              "r.0.3.3",
+              "r.1.2.0",
+              "r.1.2.1",
+              "r.1.2.2",
+              "r.1.2.3",
+              "r.2.1.0",
+              "r.2.1.1",
+              "r.2.1.1.0",
+              "r.2.1.1.0.0",
+              "r.2.1.1.0.1",
+              "r.2.1.1.0.2",
+              "r.2.1.1.0.3",
+              "r.2.1.1.1",
+              "r.2.1.1.1.0",
+              "r.2.1.1.1.1",
+              "r.2.1.1.1.2",
+              "r.2.1.1.1.3",
+              "r.2.1.1.2",
+              "r.2.1.1.2.0",
+              "r.2.1.1.2.1",
+              "r.2.1.1.2.2",
+              "r.2.1.1.2.3",
+              "r.2.1.1.3",
+              "r.2.1.1.3.0",
+              "r.2.1.1.3.1",
+              "r.2.1.1.3.2",
+              "r.2.1.1.3.3",
+              "r.2.1.2",
+              "r.2.1.3",
+              "r.3.0.0",
+              "r.3.0.1",
+              "r.3.0.2",
+              "r.3.0.3"
+            ]
+          }
         },
         {
           "backfill": [],
@@ -1105,5 +1149,9 @@
     }
   ],
   "coarseDepth": 2,
-  "maxError": 16.0
+  "maxError": 16.0,
+  "stated": [
+    "focusPending counts the tiles the view wants in the focus box whose content is not loaded yet, not every request in it: the tiles refined on the way, asked too for standing in while their children load (Policy::ask_refined), are not counted. The page waits on it (tiles3dFocusPending, findBuilding) for the finest tiles of the box, which these are; the former count waited also for coarse tiles it would never draw there (lille, the focus scenario: 9 then 4).",
+    "Not seen in these still scenarios, decided with the streaming (slice 20.3): a request is made once a tile has been wanted 200 ms while the camera moves (REQUEST_AFTER_MS), a failure asked again after 1 s doubled up to 30 s (not a 5 s cooldown), a request out of view cancelled after 250 ms (not 1 s), a split held under the error / 1.15 (HYSTERESIS), 400 tiles selected at most (MAX_SELECTED), the root tileset asked again for good (not given up after 4 attempts), the nearest loaded ancestor standing in, the placeholder of an implicit subtree gone through once read (the former tree could stop there), a tile's first content only until slice 20.5, the splats kept to their budget by priority (Policy::max_weight) instead of a growing error."
+  ]
 }

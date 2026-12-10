@@ -1,7 +1,6 @@
-//! The loading state of each tile of a layer loaded by tree (3D Tiles, point clouds), with the counts kept as the
-//! states change (no pass over every tile per frame for them), the choice of the requests of a frame, and the GPU
-//! memory budget the layers share. Pure logic, the GPU meshes and the way to cancel a download given as type
-//! parameters, the time by the caller: tested natively.
+//! The loading state of each node of a point cloud loaded by tree, with the counts kept as the states change (no pass
+//! over every node per frame for them), and the GPU memory budget the layers share (the 3D Tiles' too). Pure logic,
+//! the GPU meshes and the way to cancel a download given as type parameters, the time by the caller: tested natively.
 
 use std::collections::HashSet;
 
@@ -10,12 +9,6 @@ pub const COOLDOWN_MS: f64 = 5_000.0;
 /// A request in flight for a tile out of view is aborted once the tile has stayed out of view this long (ms): a pan
 /// back and forth finds its downloads done, not asked and decoded again (3DTilesRendererJS lets them finish)
 pub const GRACE_MS: f64 = 1_000.0;
-/// Downloads of siblings out of view at a time
-pub const PREFETCH_REQUESTS: usize = 4;
-/// Siblings out of view are prefetched only while the GPU memory is under this share of the budget (in tenths): they
-/// are never drawn, so past the budget they would be the first unloaded (down to `UNLOAD_TENTHS`), then fetched again,
-/// in a loop of downloads and uploads for nothing
-const PREFETCH_TENTHS: usize = 8;
 /// Past its budget, the GPU memory is brought back under this share of it (in tenths)
 const UNLOAD_TENTHS: usize = 9;
 /// Attempts at the root tileset before the layer gives up
@@ -80,7 +73,7 @@ pub trait Resident {
     fn touch(&mut self, frame: u64);
 }
 
-/// Load state of a tile, as the traversals see it (3D Tiles' and point clouds')
+/// Load state of a node, as the point clouds' traversal sees it
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Readiness {
     /// Content drawable now
@@ -104,19 +97,6 @@ impl Readiness {
             Some(State::Failed(until)) if now < *until => Self::Unavailable,
             _ => Self::Pending,
         }
-    }
-
-    /// State of a tile from those of its contents (3D Tiles): the least ready wins
-    #[must_use]
-    pub fn merge(self, other: Self) -> Self {
-        let rank = |r: Self| match r {
-            Self::Empty => 0,
-            Self::Ready => 1,
-            Self::Pending => 2,
-            Self::Unavailable => 3,
-        };
-
-        if rank(other) > rank(self) { other } else { self }
     }
 }
 
@@ -252,22 +232,10 @@ impl<M: Resident, C> States<M, C> {
         matches!(self.tiles.get(tile), Some(State::Loading(l)) if l.id == id)
     }
 
-    /// Whether a request for the tile is in flight
-    #[must_use]
-    pub fn is_loading(&self, tile: usize) -> bool {
-        self.loading.contains(&tile)
-    }
-
     /// Unloaded, or failed (asked again once its cooldown is over: the traversal says when)
     #[must_use]
     pub fn requestable(&self, tile: usize) -> bool {
         matches!(self.tiles.get(tile), Some(State::Unloaded | State::Failed(_)))
-    }
-
-    /// Whether the tile failed before (its next request bypasses the HTTP cache)
-    #[must_use]
-    pub fn failed_before(&self, tile: usize) -> bool {
-        matches!(self.tiles.get(tile), Some(State::Failed(_)))
     }
 
     /// Marks the meshes of these tiles drawn in `frame`
@@ -301,62 +269,6 @@ impl<M: Resident, C> States<M, C> {
         for i in stale {
             if let Some(State::Loading(loading)) = self.replace(i, State::Unloaded) {
                 out.push(loading);
-            }
-        }
-    }
-
-    /// The tiles to request this frame, in order, into `out`: those of `request` while fewer than `max_requests`
-    /// load, then, once every tile in view is asked, a few siblings out of view (`prefetch`) while the map's GPU
-    /// memory is well under its budget (`PREFETCH_TENTHS`). Nothing past the budget: the tiles of the view are kept
-    /// (`touch`), so a view wanting more than the budget stays with what it has, its parents standing in, instead of
-    /// unloading and loading again without end
-    pub fn plan_requests(
-        &self,
-        request: &[usize],
-        prefetch: &[usize],
-        max_requests: usize,
-        memory: Memory,
-        out: &mut Vec<usize>,
-    ) {
-        out.clear();
-
-        if memory.held >= memory.budget {
-            return;
-        }
-
-        // Downloads out of view for their grace (`take_stale`) left out: they take no turn from the view's
-        let mut in_flight = self.loading.iter().filter(|&&i| self.left_view[i].is_nan()).count();
-
-        for &i in request {
-            if in_flight >= max_requests {
-                break;
-            }
-
-            if self.requestable(i) {
-                out.push(i);
-                in_flight += 1;
-            }
-        }
-
-        // Siblings out of view: only with the visible tiles all requested, a few at a time (bandwidth stays for what
-        // is on screen)
-        let room = memory.held < memory.budget / 10 * PREFETCH_TENTHS;
-
-        if room && request.iter().all(|i| !self.requestable(*i) || out.contains(i)) {
-            let prefetching = prefetch.iter().filter(|&&i| self.is_loading(i)).count();
-            let free = PREFETCH_REQUESTS
-                .saturating_sub(prefetching)
-                .min(max_requests.saturating_sub(in_flight));
-            let first = out.len();
-
-            for &i in prefetch {
-                if out.len() - first >= free {
-                    break;
-                }
-
-                if matches!(self.tiles.get(i), Some(State::Unloaded)) && !out.contains(&i) {
-                    out.push(i);
-                }
             }
         }
     }
@@ -437,7 +349,7 @@ mod tests {
         s.replace(1, loading(3));
         assert_eq!(s.counts(), (1, 1, 100));
         s.replace(1, State::Failed(1000.0));
-        assert!(s.failed_before(1) && s.requestable(1));
+        assert!(s.requestable(1));
         s.replace(0, State::Unloaded);
         assert_eq!(s.counts(), (0, 0, 0));
         assert!(s.replace(99, State::Empty).is_none());
@@ -471,42 +383,7 @@ mod tests {
         s.take_stale(&[1], 900.0 + GRACE_MS, &mut out);
         assert_eq!(out.len(), 2);
         assert_eq!(s.counts().0, 1);
-        assert!(s.requestable(0) && s.requestable(2) && s.is_loading(1));
-    }
-
-    #[test]
-    fn downloads_in_their_grace_take_no_turn_from_the_view() {
-        let mut s = states(6);
-        let mut out = Vec::new();
-
-        for i in 0..3 {
-            s.replace(i, loading(i as u32 + 1));
-        }
-        // Tiles 0 and 2 left the view: still loading, but not counted against the limit of 3
-        s.take_stale(&[1, 3, 4], 0.0, &mut Vec::new());
-        s.plan_requests(&[3, 4, 5], &[], 3, Memory::UNLIMITED, &mut out);
-        assert_eq!(out, [3, 4]);
-        assert_eq!(s.counts().0, 3);
-    }
-
-    #[test]
-    fn requests_stay_within_the_limit_and_prefetch_last() {
-        let mut s = states(10);
-
-        s.replace(0, loading(1));
-
-        let mut out = Vec::new();
-
-        // One loading, three more allowed: tiles 1 to 3; tile 4 waits, so no prefetch
-        s.plan_requests(&[1, 2, 3, 4], &[8, 9], 4, Memory::UNLIMITED, &mut out);
-        assert_eq!(out, [1, 2, 3]);
-        // Everything in view asked: siblings fill the room left
-        s.plan_requests(&[0, 1], &[7, 8, 9], 4, Memory::UNLIMITED, &mut out);
-        assert_eq!(out, [1, 7, 8]);
-        // A ready tile is not asked again
-        s.replace(1, State::Ready(Mesh { bytes: 1, used: 0 }));
-        s.plan_requests(&[1], &[], 4, Memory::UNLIMITED, &mut out);
-        assert_eq!(out, [] as [usize; 0]);
+        assert!(s.requestable(0) && s.requestable(2) && !s.requestable(1));
     }
 
     /// The tiles of `s` over a budget of `budget` (`over_budget`), alone on the map
@@ -555,35 +432,6 @@ mod tests {
         assert_eq!(root_retry_delay(2), Some(4_000.0));
         assert_eq!(root_retry_delay(3), Some(8_000.0));
         assert_eq!(root_retry_delay(ROOT_ATTEMPTS), None);
-    }
-
-    #[test]
-    fn nothing_is_asked_past_the_budget() {
-        let mut s = states(10);
-
-        s.replace(0, State::Ready(Mesh { bytes: 100, used: 0 }));
-
-        let mut out = Vec::new();
-
-        s.plan_requests(&[1, 2], &[7], 4, Memory { held: 100, budget: 100 }, &mut out);
-        assert_eq!(out, [] as [usize; 0]);
-        s.plan_requests(&[1, 2], &[7], 4, Memory { held: 100, budget: 101 }, &mut out);
-        assert_eq!(out, [1, 2]);
-    }
-
-    #[test]
-    fn no_prefetch_near_the_budget() {
-        let mut s = states(10);
-
-        s.replace(0, State::Ready(Mesh { bytes: 85, used: 0 }));
-
-        let mut out = Vec::new();
-
-        // 85 bytes of 100: past the share for prefetching; the tiles in view are still asked
-        s.plan_requests(&[1], &[7, 8], 4, Memory { held: 85, budget: 100 }, &mut out);
-        assert_eq!(out, [1]);
-        s.plan_requests(&[1], &[7, 8], 4, Memory { held: 85, budget: 1000 }, &mut out);
-        assert_eq!(out, [1, 7, 8]);
     }
 
     #[test]
