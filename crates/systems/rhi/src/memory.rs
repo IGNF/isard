@@ -654,6 +654,10 @@ pub trait Gpu {
     /// this frame draws there: the picking's pixels, a probe's
     fn read(&self, image: &Image, region: (u32, u32, u32, u32)) -> Read;
 
+    /// Asks for the bytes of `buffer`, whole, read once the GPU has run what this frame does: what a layer wrote into
+    /// it and the GPU may have changed since (a line layer's pieces, sorted in place by their parts)
+    fn read_buffer(&self, buffer: &Buffer) -> Read;
+
     /// The bytes `read` asked for, its rows packed (4 bytes a texel of a target in colors), once they arrived; None
     /// while on their way, an error if they cannot be read
     fn take(&self, read: &Read) -> Option<Result<Vec<u8>, String>>;

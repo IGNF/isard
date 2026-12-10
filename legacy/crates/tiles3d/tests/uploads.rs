@@ -145,6 +145,10 @@ impl Gpu for Recording {
         self.numbers.read(image, region)
     }
 
+    fn read_buffer(&self, buffer: &Buffer) -> Read {
+        self.numbers.read_buffer(buffer)
+    }
+
     fn take(&self, read: &Read) -> Option<Result<Vec<u8>, String>> {
         self.numbers.take(read)
     }

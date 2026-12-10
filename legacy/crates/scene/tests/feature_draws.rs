@@ -305,9 +305,7 @@ fn cases() -> Json {
         isard_graphic_engine::scene::pieces::Laid::ByBucket(_) => unreachable!("not sorted yet"),
     };
     let starts: [Vec<u32>; 4] = [0, 1, 2, 3].map(|b| by_square.iter().map(|&s| s / 4 * b + s % 4).collect());
-    let (_, serial) = layer.pieces();
-
-    layer.set_sorted(&gpu, (serial, 3), (&[], starts));
+    layer.set_sorted(&gpu, (layer.serial(), 3), (&[], starts));
 
     let prepared = layer.prepare(&raised);
 

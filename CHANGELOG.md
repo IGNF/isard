@@ -117,7 +117,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   the circles' points sorted by grid square to `scene::sorted_points`; the lines, circles, fills, volumes, extrusions
   and vector tiles of the former base read them there. The circle, line and fill layers themselves (their geometry
   on the GPU, their squares in view, their draw list each frame, a fill's prisms over the relief and its picking)
-  moved from the former scene to `isard-layers::feature_layers::{circles, lines, fills}`. The same draw lists as before
+  moved from the former scene to `isard-layers::feature_layers::{circles, lines, fills}`. A line layer sorts its
+  pieces by their parts over the relief itself, on every backend: the pass is a draw of `Material::LineParts` off the
+  frame (`isard-graphic-engine::renderer::parts`, formerly WebGPU calls of the page's engine), its target and the
+  pieces read back through the GPU's memory (`isard-rhi`'s `Gpu::read`, and `Gpu::read_buffer`, new). The same draw lists as before
   (`tests/fixtures/feature-draws.json`, recorded on the former layers).
 
 ### Added

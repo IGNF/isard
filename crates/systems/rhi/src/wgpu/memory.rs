@@ -242,7 +242,7 @@ impl Memory {
     }
 
     /// Records the copies of the reads asked since the last frame into `encoder`, after what it draws: their images'
-    /// regions into buffers to map once it is submitted (`map_reads`)
+    /// regions, or their buffers whole, into buffers to map once it is submitted (`map_reads`)
     pub fn encode_reads(&self, encoder: &mut wgpu::CommandEncoder) {
         let objects = self.objects.borrow();
 
@@ -250,6 +250,20 @@ impl Memory {
             let &mut Reading::Asked(image, (x, y, width, height)) = reading else {
                 continue;
             };
+            // A buffer read whole, as one row of its bytes
+            if let Some(source) = objects.buffer_of(image) {
+                let size = source.size();
+                let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("read"),
+                    size,
+                    usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                    mapped_at_creation: false,
+                });
+
+                encoder.copy_buffer_to_buffer(source, 0, &buffer, 0, size);
+                *reading = Reading::Copied(buffer, size as u32, (size as u32 / 4, 1), Mapped::default());
+                continue;
+            }
             let Object::Image(id) = image else {
                 *reading = Reading::Failed;
                 continue;
@@ -465,6 +479,15 @@ impl Memory {
 impl Gpu for Memory {
     fn read(&self, image: &Image, region: (u32, u32, u32, u32)) -> Read {
         let Handle(id) = self.reads.borrow_mut().insert(Reading::Asked(image.object(), region));
+
+        Read::new(id, self.released.clone())
+    }
+
+    fn read_buffer(&self, buffer: &Buffer) -> Read {
+        let Handle(id) = self
+            .reads
+            .borrow_mut()
+            .insert(Reading::Asked(buffer.object(), (0, 0, 0, 0)));
 
         Read::new(id, self.released.clone())
     }

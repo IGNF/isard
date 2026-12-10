@@ -463,7 +463,6 @@ macro_rules! drawing_layer {
 
 drawing_layer!(
     isard_layers::feature_layers::circles::CircleLayer,
-    isard_layers::feature_layers::lines::LineLayer,
     isard_scene::city::volumes::VolumeLayer,
     isard_scene::weather::flow::FlowLayer,
 );
@@ -502,6 +501,24 @@ impl SceneLayer for isard_scene::networks::network::NetworkLayer {
             .into_iter()
             .map(|list| (list, self as &dyn Resources))
             .collect()
+    }
+}
+
+/// Lines: another frame asked while their pieces wait to be sorted by their parts over the relief, the pass drawing
+/// their parts a stage of their own
+impl SceneLayer for isard_layers::feature_layers::lines::LineLayer {
+    fn prepare(&mut self, frame: &isard_scene::Frame<'_>) -> bool {
+        isard_layers::feature_layers::lines::LineLayer::prepare(self, frame);
+
+        self.waits()
+    }
+
+    fn list(&self) -> (&DrawList, &dyn Resources) {
+        (isard_layers::feature_layers::lines::LineLayer::list(self), self)
+    }
+
+    fn stages(&self) -> Vec<(&DrawList, &dyn Resources)> {
+        vec![(self.parts_list(), self as &dyn Resources)]
     }
 }
 

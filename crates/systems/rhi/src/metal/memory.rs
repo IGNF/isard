@@ -157,6 +157,32 @@ impl Memory {
         let Some(&Reading::Asked(image, (x, y, width, height))) = objects.reads.get(id) else {
             return;
         };
+        // A buffer read whole
+        if let Some(source) = objects.buffer_of(image) {
+            let bytes = source.length();
+            let (Some(buffer), Some(blit)) = (
+                self.device
+                    .newBufferWithLength_options(bytes.max(1), MTLResourceOptions::StorageModeShared),
+                commands.blitCommandEncoder(),
+            ) else {
+                return;
+            };
+
+            // SAFETY: the whole of the source, into a buffer as large
+            unsafe {
+                blit.copyFromBuffer_sourceOffset_toBuffer_destinationOffset_size(source, 0, &buffer, 0, bytes);
+            }
+            blit.endEncoding();
+            if let Some(reading) = objects.reads.get_mut(id) {
+                *reading = Reading::Copying {
+                    buffer,
+                    bytes,
+                    commands: Retained::from(commands),
+                };
+            }
+
+            return;
+        }
         let Some(texture) = objects.texture(image) else {
             return;
         };
@@ -718,6 +744,16 @@ impl Gpu for Memory {
             .borrow_mut()
             .reads
             .insert(Reading::Asked(image.object(), region));
+
+        memory::Read::new(id, self.released.clone())
+    }
+
+    fn read_buffer(&self, buffer: &Buffer) -> memory::Read {
+        let Handle(id) = self
+            .objects
+            .borrow_mut()
+            .reads
+            .insert(Reading::Asked(buffer.object(), (0, 0, 0, 0)));
 
         memory::Read::new(id, self.released.clone())
     }

@@ -149,6 +149,10 @@ impl Gpu for Ledger {
         Read::new(self.note("read back".into()), self.released.clone())
     }
 
+    fn read_buffer(&self, _buffer: &Buffer) -> Read {
+        Read::new(self.note("read back".into()), self.released.clone())
+    }
+
     fn take(&self, _read: &Read) -> Option<Result<Vec<u8>, String>> {
         None
     }

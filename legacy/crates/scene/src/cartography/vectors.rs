@@ -677,7 +677,7 @@ impl Resources for VectorLayer {
                 more: None,
                 short: false,
             }),
-            Material::TileLines { .. } | Material::TileGlow => Some(Mesh {
+            Material::TileLines { .. } | Material::TileGlow | Material::LineParts { tiles: true } => Some(Mesh {
                 vertices: Some(&tile.uploaded.pieces),
                 indices: None,
                 instances: None,
@@ -714,6 +714,7 @@ impl Resources for VectorLayer {
             | Material::SplatsAlone
             | Material::SplatsCompose
             | Material::FillFeatures
+            | Material::LineParts { tiles: false }
             | Material::NetworkHeat
             | Material::HeatBlur
             | Material::HeatLay

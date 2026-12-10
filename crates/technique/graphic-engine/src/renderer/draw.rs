@@ -183,6 +183,12 @@ pub enum Material {
     /// A fill layer's feature under each pixel over the relief, off the frame (`Pass::Offscreen`) into the layer's image
     /// at the canvas's size (`TargetFormat::Ids`) its draws over the relief then read: over the screen
     FillFeatures,
+    /// The parts each piece of lines is drawn in over the relief, off the frame (`Pass::Offscreen`) into a target of a
+    /// number a texel (`TargetFormat::Ids`, `renderer::parts`): a line layer's pieces, or a vector tile's (`tiles`)
+    LineParts {
+        /// A vector tile's pieces (`Shader::VectorLines`), else a line layer's
+        tiles: bool,
+    },
     /// The same off the frame (`Pass::Offscreen`), into the layer's own target at the frame's size, single-sampled (in
     /// the frame's pass, its samples blended each of their pixels again), hidden where the scene's depth is nearer
     SplatsAlone,
@@ -283,6 +289,7 @@ impl Material {
             | Self::HeatLay => Passes::NONE.with(Pass::Color),
             Self::SplatsAlone
             | Self::FillFeatures
+            | Self::LineParts { .. }
             | Self::NetworkHeat
             | Self::HeatBlur
             | Self::DepthCopy
