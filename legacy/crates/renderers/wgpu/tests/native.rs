@@ -1145,6 +1145,35 @@ fn models() {
     compare("models_clipped", &frame);
 }
 
+/// A pan alone changes the instances models draws: the view's matrix is of its local frame, around its center, the
+/// same for every center at a zoom, pitch and bearing; the instances entered by a pan are drawn, as `models`' picture
+#[test]
+fn models_follow_a_pan() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+
+    serve(Rc::new(Server));
+    engine.set_model_tasks(Box::new(model_threads()));
+    let id = engine.add_models(MODEL_URL.to_owned(), Some("sea".to_owned()), None);
+
+    engine.set_model_instances(id, Some(model_instances()));
+    // Several screens east of the instances, none in view
+    set_camera(&mut engine, CENTER.0 + 0.05, CENTER.1, 15.6, 55.0, 20.0);
+    draw_loaded_within(&mut engine, 10.0);
+    set_camera(&mut engine, CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("models", &frame);
+}
+
 /// The model files loaded on a thread as the application loads them (`city::models::file::download_and_decode`), from
 /// the test's server
 fn model_threads() -> isard_system::native::threads::Threads<()> {
@@ -1946,6 +1975,51 @@ fn give_empty_tiles(engine: &mut Engine, id: u32, nodes: &[u32]) {
     for &node in nodes {
         add_vector_tile(engine, (id, node), mercator_center(), &[]);
     }
+}
+
+/// A pan alone moves a vector tile layer's selection: the view's matrix is of its local frame, around its center, the
+/// same for every center at a zoom, pitch and bearing; the tiles that enter the view are asked for
+#[test]
+fn vector_tiles_follow_a_pan() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+    let id = engine.add_vector_tiles().expect("a vector tile layer");
+
+    set_vector_style(&mut engine, id, &style_layers(&[0]));
+
+    let (tasks, nodes) = asked_vector_tiles(&mut engine, id, (15.6, 55.0, 20.0));
+
+    assert!(!nodes.is_empty(), "no tile asked at the first view");
+    give_empty_tiles(&mut engine, id, &nodes);
+
+    // The arrivals traverse once more, then the view is still
+    for _ in 0..3 {
+        run_tasks();
+        engine.render();
+    }
+
+    tasks.started.borrow_mut().clear();
+
+    // Several screens east, the same zoom, pitch and bearing
+    set_camera(&mut engine, CENTER.0 + 0.02, CENTER.1, 15.6, 55.0, 20.0);
+
+    let start = std::time::Instant::now();
+
+    while tasks.started.borrow().is_empty() && start.elapsed().as_secs_f64() < 2.0 {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        run_tasks();
+        engine.render();
+    }
+
+    let entered = tasks.started.borrow().iter().filter(|t| !nodes.contains(&t.id)).count();
+
+    assert!(entered > 0, "the tiles entered the view after a pan were not asked for");
 }
 
 /// `vector_lines`' fill under the lines
