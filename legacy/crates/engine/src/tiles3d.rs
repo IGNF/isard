@@ -669,7 +669,24 @@ impl<B: TileBackend> Tiles3dLayer<B> {
             (self.redraw)();
         }
 
-        in_flight > prefetching || !self.queue.is_empty()
+        in_flight > prefetching || !self.queue.is_empty() || (frame.moving && self.waiting())
+    }
+
+    /// Whether tiles the view wants wait for their request as the camera moves (wanted for too short a while,
+    /// `streaming::REQUEST_AFTER_MS`): still loading. At a still view every tile due is asked at once, the others in
+    /// flight. Not past the budget (nothing is asked then), nor after a failure (asked again after a pause, the layer
+    /// does not hold the map back meanwhile)
+    fn waiting(&self) -> bool {
+        let streaming = &self.streaming;
+        let tree = streaming.tree();
+
+        streaming.max_requests > 0
+            && streaming.wanted().iter().any(|&node| {
+                tree.has(node, HAS_CONTENT)
+                    && !streaming.holds(node)
+                    && !streaming.awaits(node)
+                    && !streaming.failed_before(node)
+            })
     }
 
     /// The colors of its features asked of the page (`feature_colors`)
