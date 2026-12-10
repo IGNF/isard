@@ -22,7 +22,7 @@ use glam::{DMat4, DVec3};
 use isard_geodesy::body as geodesy;
 use isard_layers::city::tiles3d::implicit::Placeholder;
 use isard_layers::city::tiles3d::tileset::{self as read, Inherited, Tile, Tiles};
-pub use isard_layers::city::tiles3d::volume::Bounds;
+pub use isard_map::camera::volumes::OrientedBox as Bounds;
 use std::collections::HashMap;
 pub use traversal::{Focus, Refinement, Scratch, Selection, select, select_into};
 

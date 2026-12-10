@@ -8,8 +8,9 @@
 //! slice 20). Only the fields read are declared (serde), unknown ones are ignored.
 
 use super::implicit::{Coord, Implicit, Placeholder, RootTile};
-use super::volume::{Bounds, Volume};
+use super::volume::Volume;
 use glam::{DMat4, DVec3};
+use isard_map::camera::volumes::OrientedBox;
 // A content's URI against its tileset's URL, the tileset's query kept (signed URLs)
 use isard_system::url::resolve_signed as resolve;
 use serde::Deserialize;
@@ -34,8 +35,8 @@ pub struct Tile {
     pub center: DVec3,
     /// Bounding sphere radius, metres
     pub radius: f64,
-    /// Oriented bounding box, for a box or a region small enough (`volume::Bounds`)
-    pub bounds: Option<Bounds>,
+    /// Oriented bounding box, for a box or a region small enough
+    pub bounds: Option<OrientedBox>,
     /// Geometric error, metres
     pub error: f64,
     /// REPLACE refinement (children replace it), else ADD (children are drawn with it)

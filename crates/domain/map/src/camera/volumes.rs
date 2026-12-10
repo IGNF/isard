@@ -1,0 +1,316 @@
+//! How a view sees the bounding volumes of a tree that is not one of Web Mercator tiles (a 3D Tiles tileset): each
+//! node's sphere, and its oriented box where it has one, kept inside the frustum and in front of the globe's horizon;
+//! its distance to the eye, its geometric error on screen, the order it loads in. A box on the ground (`Focus`) has
+//! its nodes refined to the finest whatever their error, first, in view or not.
+//!
+//! `StreamedVolumes` is what the streaming of such a tree traverses with (`isard_graphic_engine::streaming::View`),
+//! each node's volume read by its key from the source that knows it, in f64 (`map::camera::tiles` is its twin for the
+//! Web Mercator tiles).
+
+use super::View;
+use glam::{DVec3, DVec4};
+use isard_graphic_engine::spatial::SpatialTree;
+use isard_graphic_engine::streaming::{self, Frustum, Measure};
+
+/// A node's bounding volume, as its source read it
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Volume {
+    /// Longitude, latitude (degrees) and height (metres) of its bounding sphere's center
+    pub center: DVec3,
+    /// Its bounding sphere's radius (metres); infinite for a node everywhere (a tileset not read yet)
+    pub radius: f64,
+    /// Its geometric error (metres): how far its content may be from the full detail
+    pub error: f64,
+    /// An oriented box, far tighter than the sphere for a flat tile (a city's, a kilometre wide and tens of metres
+    /// high); none when the source gives only a sphere, or a box too large to be measured as one
+    pub oriented: Option<OrientedBox>,
+}
+
+impl Volume {
+    /// The volume of a node that holds everything (the root tileset, before it is read): always in view, always
+    /// refined
+    pub const EVERYWHERE: Self = Self {
+        center: DVec3::ZERO,
+        radius: f64::INFINITY,
+        error: f64::INFINITY,
+        oriented: None,
+    };
+}
+
+/// An oriented box bounding a node, in the east-north-up frame at its center
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OrientedBox {
+    /// Longitude, latitude (degrees) and height (metres) of its center
+    pub center: DVec3,
+    /// Its half-axes, in metres east, north and up at its center
+    pub axes: [DVec3; 3],
+}
+
+/// A box on the ground whose nodes are refined to the finest, first, whatever their error and in view or not: a
+/// feature framed to be found in them (its finest geometry, its ID). Longitudes and latitudes in degrees, heights in
+/// metres
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Focus {
+    /// Its western longitude
+    pub west: f64,
+    /// Its southern latitude
+    pub south: f64,
+    /// Its eastern longitude
+    pub east: f64,
+    /// Its northern latitude
+    pub north: f64,
+    /// Its lowest height
+    pub bottom: f64,
+    /// Its highest height
+    pub top: f64,
+}
+
+impl Focus {
+    /// Whether a volume's bounding sphere meets the box (the sphere's radius taken in degrees at its latitude)
+    #[must_use]
+    pub fn meets(&self, volume: &Volume) -> bool {
+        const METRES_PER_DEGREE: f64 = 111_320.0;
+        let [lon, lat, height] = volume.center.to_array();
+        let dlat = volume.radius / METRES_PER_DEGREE;
+        let dlon = dlat / lat.to_radians().cos().max(1e-6);
+
+        lon + dlon >= self.west
+            && lon - dlon <= self.east
+            && lat + dlat >= self.south
+            && lat - dlat <= self.north
+            && height + volume.radius >= self.bottom
+            && height - volume.radius <= self.top
+    }
+}
+
+/// A volume as a view sees it
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Seen {
+    /// Its geometric error on screen (CSS pixels)
+    pub error: f64,
+    /// Its distance to the eye (pixels of the view's local frame): to the nearer of its sphere and its box
+    pub distance: f64,
+}
+
+impl View {
+    /// How `volume` appears in this view, whose frustum is `frustum` (`View::frustum`): None when it is out of the
+    /// frustum or behind the globe's horizon (by its sphere, then by its box)
+    #[must_use]
+    pub fn measure_volume(&self, frustum: &Frustum, volume: &Volume) -> Option<Seen> {
+        let center = self.geodetic(volume.center);
+        let scale = self.pixels_per_metre(volume.center.y);
+        let radius = volume.radius * scale;
+        // Its box, where it has one: out of view though its sphere is not, and farther (the larger of the two
+        // distances, each a bound of the node's)
+        let placed = volume.oriented.as_ref().map(|b| ViewBox::of(self, b));
+
+        if !frustum.reaches_sphere(center, radius)
+            || self.behind_horizon(center, radius)
+            || placed.as_ref().is_some_and(|b| b.outside(&frustum.planes))
+        {
+            return None;
+        }
+
+        let sphere = center.distance(self.eye) - radius;
+        let distance = placed.map_or(sphere, |b| sphere.max(b.distance(self.eye))).max(1e-6);
+
+        Some(Seen {
+            error: volume.error * scale * self.center_distance / distance,
+            distance,
+        })
+    }
+}
+
+/// A box in a view's local frame (pixels): its center and half-axes through the view's linear map at its center
+/// (`View::enu_matrix`)
+struct ViewBox {
+    center: DVec3,
+    axes: [DVec3; 3],
+}
+
+impl ViewBox {
+    fn of(view: &View, oriented: &OrientedBox) -> Self {
+        let map = view.enu_matrix(oriented.center);
+
+        Self {
+            center: map.w_axis.truncate(),
+            axes: oriented.axes.map(|a| map.transform_vector3(a)),
+        }
+    }
+
+    /// Wholly behind one of the frustum's planes: its center farther behind it than the box reaches across it
+    fn outside(&self, planes: &[DVec4; 6]) -> bool {
+        planes.iter().any(|p| {
+            let normal = p.truncate();
+
+            normal.dot(self.center) + p.w < -self.axes.iter().map(|a| normal.dot(*a).abs()).sum::<f64>()
+        })
+    }
+
+    /// Distance from `eye` to the box: to its point nearest along each axis (the axes square to one another, as the
+    /// projections are conformal)
+    fn distance(&self, eye: DVec3) -> f64 {
+        let d = eye - self.center;
+        let nearest = self.axes.iter().fold(self.center, |p, &a| {
+            let reach = a.length_squared();
+
+            if reach > 0.0 {
+                p + a * (d.dot(a) / reach).clamp(-1.0, 1.0)
+            } else {
+                p
+            }
+        });
+
+        eye.distance(nearest)
+    }
+}
+
+/// The nodes in a focus box come before every other: their priority this far under any error on screen, the nearest
+/// first among them
+const FOCUS_FIRST: f64 = 1e12;
+
+/// A view as the streaming of a tree of bounding volumes traverses with it: each node measured by its volume, read by
+/// its key (`volume`); the nodes of a focus box refined to the finest, first, in view or not
+pub struct StreamedVolumes<'a, F> {
+    view: &'a View,
+    /// The view's frustum, computed once a traversal
+    frustum: Frustum,
+    focus: Option<Focus>,
+    /// The volume of a node, by its source's key
+    volume: F,
+}
+
+impl<'a, F: Fn(u64) -> &'a Volume> StreamedVolumes<'a, F> {
+    /// The measure of `view`, its nodes' volumes read by `volume`, the nodes meeting `focus` refined to the finest
+    pub fn new(view: &'a View, focus: Option<Focus>, volume: F) -> Self {
+        Self {
+            frustum: view.frustum(),
+            view,
+            focus,
+            volume,
+        }
+    }
+}
+
+impl<'a, F: Fn(u64) -> &'a Volume> streaming::View for StreamedVolumes<'a, F> {
+    /// The node's volume as the view sees it: its error on screen, the largest wanted first (the coarse tiles and the
+    /// near ones: the most visible gaps, as Cesium orders its requests). A node meeting the focus box is refined
+    /// whatever its error and comes first, the nearest first; out of view, it is measured all the same
+    fn measure<C>(&self, tree: &SpatialTree<C>, node: u32) -> Option<Measure> {
+        let volume = (self.volume)(tree.key(node));
+        let seen = self.view.measure_volume(&self.frustum, volume);
+
+        if self.focus.is_some_and(|focus| focus.meets(volume)) {
+            let distance = seen.map_or(FOCUS_FIRST / 2.0, |s| s.distance.min(FOCUS_FIRST / 2.0));
+
+            return Some(Measure {
+                error: f64::INFINITY,
+                priority: distance - FOCUS_FIRST,
+            });
+        }
+
+        seen.map(|seen| Measure {
+            error: seen.error,
+            priority: -seen.error,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::Camera;
+    use super::*;
+
+    fn view(zoom: f64, pitch: f64) -> View {
+        let mut camera = Camera::new(3.06, 50.63, zoom);
+
+        (camera.width, camera.height) = (1200.0, 800.0);
+        camera.set_view(3.06, 50.63, zoom, pitch, 0.0);
+        camera.view()
+    }
+
+    fn sphere(lon: f64, lat: f64, radius: f64) -> Volume {
+        Volume {
+            center: DVec3::new(lon, lat, 30.0),
+            radius,
+            error: 8.0,
+            oriented: None,
+        }
+    }
+
+    #[test]
+    fn a_flat_tile_is_measured_by_its_box_not_its_sphere() {
+        // A tile 2 km wide and 20 m high under a camera looking down: its sphere reaches far nearer the eye than its
+        // box, and it is measured several times too coarse by it
+        let view = view(15.0, 0.0);
+        let frustum = view.frustum();
+        let flat = Volume {
+            oriented: Some(OrientedBox {
+                center: DVec3::new(3.06, 50.63, 30.0),
+                axes: [DVec3::X * 1000.0, DVec3::Y * 1000.0, DVec3::Z * 10.0],
+            }),
+            ..sphere(3.06, 50.63, 1414.0)
+        };
+        let by_sphere = view
+            .measure_volume(&frustum, &Volume { oriented: None, ..flat })
+            .unwrap();
+        let by_box = view.measure_volume(&frustum, &flat).unwrap();
+
+        assert!(by_box.distance > 4.0 * by_sphere.distance, "{by_box:?} {by_sphere:?}");
+        assert!(by_box.error * 4.0 < by_sphere.error);
+    }
+
+    #[test]
+    fn what_is_behind_the_eye_or_the_horizon_is_out_of_view() {
+        let near = view(14.0, 60.0);
+        let frustum = near.frustum();
+
+        assert!(near.measure_volume(&frustum, &sphere(3.06, 50.63, 100.0)).is_some());
+        // Well behind the eye, south of a view looking north
+        assert!(near.measure_volume(&frustum, &sphere(3.06, 50.4, 100.0)).is_none());
+
+        // On the globe, the far side of the Earth
+        let globe = view(2.0, 0.0);
+
+        assert!(
+            globe
+                .measure_volume(&globe.frustum(), &sphere(-176.94, -50.63, 1000.0))
+                .is_none()
+        );
+        assert!(
+            globe
+                .measure_volume(&globe.frustum(), &Volume::EVERYWHERE)
+                .is_some_and(|seen| seen.error.is_infinite())
+        );
+    }
+
+    #[test]
+    fn the_nodes_of_a_focus_box_come_first_in_view_or_not() {
+        let view = view(15.0, 0.0);
+        let volumes = [sphere(3.06, 50.63, 100.0), sphere(3.6, 50.63, 100.0)];
+        let mut tree = SpatialTree::<()>::new(DVec3::ZERO);
+        let node = |key| isard_graphic_engine::spatial::Node {
+            key,
+            bounds: [0.0; 4],
+            error: 8.0,
+            flags: 0,
+        };
+
+        tree.set_roots(&[node(0), node(1)]);
+
+        let focus = Focus {
+            west: 3.59,
+            south: 50.62,
+            east: 3.61,
+            north: 50.64,
+            bottom: 0.0,
+            top: 100.0,
+        };
+        let measured = StreamedVolumes::new(&view, Some(focus), |key| &volumes[key as usize]);
+        let in_view = streaming::View::measure(&measured, &tree, 0).unwrap();
+        let focused = streaming::View::measure(&measured, &tree, 1).unwrap();
+
+        assert!(focused.error.is_infinite() && focused.priority < in_view.priority);
+        assert!(in_view.priority < 0.0 && (in_view.priority + in_view.error).abs() < 1e-9);
+    }
+}

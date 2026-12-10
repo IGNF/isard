@@ -89,6 +89,7 @@ impl RasterTiles {
             throttle: true,
             keep: true,
             skip_flown_levels: true,
+            ..Policy::default()
         };
 
         Ok(Self {

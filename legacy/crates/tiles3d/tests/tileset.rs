@@ -131,7 +131,7 @@ fn tiles(tree: &Tree) -> Vec<Json> {
                 .collect();
             let bounds = node.bounds.map(|b| {
                 json!({
-                    "center": b.geodetic.to_array(),
+                    "center": b.center.to_array(),
                     "axes": b.axes.map(|a| a.to_array()),
                 })
             });

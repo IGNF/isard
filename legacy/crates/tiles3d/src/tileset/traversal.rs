@@ -225,7 +225,7 @@ struct ViewBox {
 
 impl ViewBox {
     fn of(view: &View, bounds: &Bounds) -> Self {
-        let map = view.enu_matrix(bounds.geodetic);
+        let map = view.enu_matrix(bounds.center);
 
         Self {
             center: map.w_axis.truncate(),

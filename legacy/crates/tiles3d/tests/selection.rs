@@ -135,7 +135,10 @@ fn scenario(camera: [f64; 7], ready: &'static str) -> Scenario {
 }
 
 /// The cases: a name, the folders of its files with their URLs (the first one the tileset's), its scenarios
-fn cases() -> Vec<(&'static str, Vec<(&'static str, &'static str)>, Vec<Scenario>)> {
+/// A case: its name, its files (URL, path), its scenarios
+type Case = (&'static str, Vec<(&'static str, &'static str)>, Vec<Scenario>);
+
+fn cases() -> Vec<Case> {
     let lille = |zoom, pitch, bearing| [3.06, 50.63, zoom, pitch, bearing, 1200.0, 800.0];
     let quadtree = (
         "sparse-implicit-quadtree",

@@ -5,33 +5,24 @@ use super::implicit::Coord;
 use super::tileset::VolumeJson;
 use glam::{DMat4, DVec3};
 use isard_geodesy::body as geodesy;
+use isard_map::camera::volumes::OrientedBox;
 use std::f64::consts::TAU;
 
 /// Longest half-axis (metres) of a box the traversal measures a tile by: the view's map at the box's center, linear,
 /// strays from the projection past some kilometres (`View::enu_matrix`); a larger tile is measured by its sphere alone
 const BOX_REACH: f64 = 10_000.0;
 
-/// An oriented box bounding a tile, in the east-north-up frame at its center: what the traversal culls and measures it
-/// by, far tighter than its sphere for a flat tile (a city's, a kilometre wide and tens of metres high: its sphere
-/// reaches 500 m over the ground, and the camera above it meets it hundreds of metres too soon)
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Bounds {
-    /// Longitude, latitude (degrees) and height (metres) of its center
-    pub geodetic: DVec3,
-    /// Its half-axes, in metres east, north and up at its center
-    pub axes: [DVec3; 3],
-}
+/// The oriented box of `center` and half-axes `axes` (ECEF), in the east-north-up frame at its center: what the
+/// traversal culls and measures a tile by, far tighter than its sphere for a flat tile (a city's, a kilometre wide and
+/// tens of metres high: its sphere reaches 500 m over the ground, and the camera above it meets it hundreds of metres
+/// too soon). None past `BOX_REACH`, or not finite
+fn oriented_box(center: DVec3, axes: [DVec3; 3]) -> Option<OrientedBox> {
+    let geodetic = geodesy::from_ecef(center);
+    let [east, north, up] = geodesy::enu(geodetic.x, geodetic.y);
+    let axes = axes.map(|a| DVec3::new(a.dot(east), a.dot(north), a.dot(up)));
 
-impl Bounds {
-    /// The box of `center` and half-axes `axes` (ECEF); None past `BOX_REACH`, or not finite
-    fn around(center: DVec3, axes: [DVec3; 3]) -> Option<Self> {
-        let geodetic = geodesy::from_ecef(center);
-        let [east, north, up] = geodesy::enu(geodetic.x, geodetic.y);
-        let axes = axes.map(|a| DVec3::new(a.dot(east), a.dot(north), a.dot(up)));
-
-        (geodetic.is_finite() && axes.iter().all(|a| a.is_finite() && a.length() <= BOX_REACH))
-            .then_some(Self { geodetic, axes })
-    }
+    (geodetic.is_finite() && axes.iter().all(|a| a.is_finite() && a.length() <= BOX_REACH))
+        .then_some(OrientedBox { center: geodetic, axes })
 }
 
 /// A bounding volume as the tileset gives it
@@ -98,14 +89,14 @@ impl Volume {
         }
     }
 
-    /// Oriented box (`Bounds`), but for a sphere, or a box past `BOX_REACH`
-    pub(super) fn oriented(&self, transform: &DMat4) -> Option<Bounds> {
+    /// Oriented box, but for a sphere, or a box past `BOX_REACH`
+    pub(super) fn oriented(&self, transform: &DMat4) -> Option<OrientedBox> {
         match *self {
             Self::Sphere(_) => None,
             Self::Box(b) => {
                 let axis = |k: usize| DVec3::new(b[k], b[k + 1], b[k + 2]);
 
-                Bounds::around(
+                oriented_box(
                     transform.transform_point3(axis(0)),
                     [3, 6, 9].map(|k| transform.transform_vector3(axis(k))),
                 )
@@ -123,7 +114,7 @@ impl Volume {
                 }
                 let (mid, half) = ((min + max) / 2.0, (max - min) / 2.0);
 
-                Bounds::around(
+                oriented_box(
                     origin + east * mid.x + north * mid.y + up * mid.z,
                     [east * half.x, north * half.y, up * half.z],
                 )
@@ -215,8 +206,8 @@ mod tests {
         let [w, s, e, n] = [3.0f64, 50.58, 3.12, 50.68].map(f64::to_radians);
         let region = [w, s, e, n, 0.0, 200.0];
         let b = Volume::Region(region).oriented(&DMat4::IDENTITY).unwrap();
-        let center = geodesy::to_ecef(b.geodetic.x, b.geodetic.y, b.geodetic.z);
-        let [east, north, up] = geodesy::enu(b.geodetic.x, b.geodetic.y);
+        let center = geodesy::to_ecef(b.center.x, b.center.y, b.center.z);
+        let [east, north, up] = geodesy::enu(b.center.x, b.center.y);
         let local = |p: DVec3| {
             let d = p - center;
 
