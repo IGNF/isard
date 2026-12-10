@@ -5,7 +5,6 @@ import { type Job, SOURCE_CACHE } from '../cartography/resample.ts';
 import type { BasemapRequest, BasemapResponse, BasemapWork, Priority } from '../decoding/basemap/protocol.ts';
 import { assetUrl } from '../engine-loader.ts';
 import { crsDefinitionsAfter, onGeodesy } from '../geodesy/module.ts';
-import type { PngEncoding } from '../relief/terrain.ts';
 import { mercatorX, mercatorY } from '../util/geo.ts';
 import { hasRules, onRequestRules, requestRules } from '../util/requests.ts';
 import type { Camera } from '../wasm/isard_webgpu.js';
@@ -245,20 +244,6 @@ export class BasemapWorkers {
       this.sendCrsDefinitions();
       worker.postMessage({ ...work, id } satisfies BasemapRequest);
     });
-  }
-
-  /** The altitudes of a PNG relief tile `z`/`x`/`y` at `url`, decoded by a worker (see `fetchHeights`) */
-  heights(
-    url: string,
-    encoding: PngEncoding,
-    floor: number | undefined,
-    [z, x, y]: [number, number, number],
-    signal: AbortSignal,
-    owner: object,
-  ): Promise<Float32Array | null> {
-    const work: BasemapWork = { type: 'heights', url, encoding, ...(floor === undefined ? {} : { floor }) };
-
-    return this.request(this.worker(z, x, y), work, owner, signal).then((r) => ('heights' in r ? r.heights : null));
   }
 
   /** Mercator tile `z`/`x`/`y` reprojected by a worker from the source images of its plan (see `resampler`) */

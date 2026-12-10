@@ -105,7 +105,6 @@ import type { MapDescription } from './types.api.ts';
 import type {
   AtmosphereOptions,
   Basemap,
-  CelestialBody,
   ClipVolume,
   Collisions,
   FeatureHit,
@@ -216,8 +215,6 @@ export class GeoMap extends GeoMapApi {
   private readonly interaction: Interaction | undefined;
   /** The map is of the Earth: a basemap by default */
   private readonly earth: boolean;
-  /** The body, as the option named it */
-  private readonly body: CelestialBody | undefined;
   /** Credits of the raster layers that have some, and the attribution controls told when they change */
   private readonly credits = new Credits();
   /** The picking for 'hoverfeature', its answer emitted on a later frame */
@@ -317,7 +314,6 @@ export class GeoMap extends GeoMapApi {
     );
     this.overlays = new OverlayHost(container, this.canvas, this);
     this.earth = (options.body ?? 'earth') === 'earth';
-    this.body = options.body;
     this.settings = mapSettings(options, this.earth, this.workers);
     this.frames = new FrameLoop(
       {
@@ -1064,11 +1060,10 @@ export class GeoMap extends GeoMapApi {
    * on the Moon and Mars), one of the Earth's models by name (`'ign'`), its options, or false; on another body, its
    * options with a `url` */
   setTerrain(terrain: boolean | TerrainModel | TerrainOptions): void {
-    this.settings.terrain = terrainSettings(terrain, this.body, this.settings.body, this.workers);
+    const t = terrainSettings(terrain, this.workers);
+    const credits = this.engine.setTerrain(t?.options, t?.exaggeration ?? 1, t?.loaders ?? []);
 
-    const t = this.settings.terrain;
-
-    this.engine.setTerrain(t?.url, t?.exaggeration ?? 1, t?.maxZoom, t?.geoid, t?.loader);
+    this.settings.terrain = t && { ...t, attributions: credits };
     this.layers.forEach((layer) => {
       layer.reliefChanged();
     });

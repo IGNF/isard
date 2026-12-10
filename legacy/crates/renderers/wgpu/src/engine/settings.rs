@@ -2,7 +2,7 @@
 
 use super::Engine;
 use crate::layer::Loading;
-use crate::render::layers::raster::{RasterOptions, RasterSource, terrain_geoid, terrain_levels};
+use crate::render::layers::raster::RasterSource;
 use isard_scene::backdrop::{self, Atmosphere};
 #[cfg(target_arch = "wasm32")]
 use isard_system::web::rules;
@@ -149,63 +149,51 @@ impl Engine {
 /// natively, where the methods are plain Rust
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
 impl Engine {
-    /// Relief under the raster layers, from raw altitudes (`image/x-bil;bits=32`, 256 × 256, or the same followed by
-    /// the validity mask of an `ArcGIS` raw grid): `url` is a template with `{bbox}` (WMS `GetMap` in EPSG:3857, or in
-    /// the Mercator metres of another body) or `{z}/{x}/{y}`; `undefined` turns it off. `exaggeration` scales the
-    /// heights (1: true relief); `max_z`: finest level loaded; `geoid`: altitudes raised by the French geoid height
-    /// (heights above the ellipsoid, those of 3D Tiles; over France, on the Earth only), else left as served (the
-    /// default); `loader`: gives the altitudes of each tile instead of fetching `url` (an encoding decoded by the
-    /// page: Terrarium, Terrain-RGB)
+    /// Relief under the raster layers, from its options (`options`, the JSON of `isard_layers::relief::presets::
+    /// ReliefOptions`: a named model, the altitudes of a URL in an encoding or a format, several sources composed);
+    /// `undefined` turns it off. `exaggeration` scales the heights (1: true relief); `loaders`: the page's loaders that
+    /// read some of its sources (a COG), by the index its options give them. Its credits returned
+    ///
+    /// # Errors
+    ///
+    /// Options that are not JSON of a relief, or a relief that cannot be (`presets::resolve`)
     #[cfg_attr(target_arch = "wasm32", wasm_bindgen(js_name = setTerrain))]
     pub fn set_terrain(
         &mut self,
-        url: Option<String>,
+        options: Option<String>,
         exaggeration: f64,
-        max_z: Option<u8>,
-        geoid: Option<bool>,
-        loader: Option<crate::host::TileLoader>,
-    ) {
+        loaders: Vec<crate::host::TileLoader>,
+    ) -> Result<Vec<String>, crate::host::Error> {
         let exaggeration = exaggeration.max(0.0) as f32;
         let body = self.map.nav.camera.body;
-        let (min_z, max_z) = terrain_levels(&body, max_z);
-        let geoid = terrain_geoid(geoid, &body);
+        let Some(options) = options else {
+            self.map.terrain = None;
+            (self.redraw)();
+            return Ok(Vec::new());
+        };
 
-        match (url, &mut self.map.terrain) {
-            (Some(url), Some((source, current)))
-                if source.options.url == url
-                    && source.options.max_z == max_z
-                    && source.options.geoid == geoid
-                    && source.options.body == body
-                    && source.options.loader == loader =>
-            {
-                *current = exaggeration;
-            }
-            (Some(url), _) => {
-                let source = RasterSource::new(
-                    &self.shared.memory,
-                    RasterOptions {
-                        url,
-                        min_z,
-                        max_z,
-                        ground: true,
-                        elevation: true,
-                        body,
-                        geoid,
-                        size: 256,
-                        loader,
-                        blank: std::rc::Rc::from([]),
-                    },
-                    isard_scene::ground::Look {
-                        opacity: 1.0,
-                        saturation: 1.0,
-                        clip: crate::render::layers::raster::UNCLIPPED,
-                    },
-                );
+        match &mut self.map.terrain {
+            Some((source, current)) if source.is_relief(&options, &body, &loaders) => *current = exaggeration,
+            _ => {
+                #[cfg_attr(
+                    not(target_arch = "wasm32"),
+                    expect(unused_mut, reason = "decoded on native threads")
+                )]
+                let mut source = RasterSource::relief(&self.shared.memory, options, body, loaders.into())?;
+
+                // Its PNG tiles decoded into pixels by the page's decoding workers
+                #[cfg(target_arch = "wasm32")]
+                source.set_decoders(self.loader.clone());
 
                 self.map.terrain = Some((source, exaggeration));
             }
-            (None, _) => self.map.terrain = None,
         }
         (self.redraw)();
+
+        Ok(self
+            .map
+            .terrain
+            .as_ref()
+            .map_or_else(Vec::new, |(source, _)| source.credits().to_vec()))
     }
 }

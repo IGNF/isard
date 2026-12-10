@@ -14,12 +14,9 @@ use std::sync::Arc;
 /// The Géoplateforme's WMTS: a layer's tiles in Web Mercator (`PM`)
 pub(super) const WMTS: &str = "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&STYLE=normal\
 &TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}";
-/// The IGN terrain model (RGE ALTI and its fill-ins), raw altitudes in metres from the Géoplateforme's WMS, finest at
-/// level 15 (the SDK's `TERRAIN_URL`)
-pub(super) const TERRAIN: &str = "https://data.geopf.fr/wms-r/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap\
-&LAYERS=ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES&STYLES=&CRS=EPSG:3857&BBOX={bbox}&WIDTH=256&HEIGHT=256\
-&FORMAT=image/x-bil;bits=32";
-pub(super) const TERRAIN_MAX_ZOOM: u8 = 15;
+/// The IGN terrain model (RGE ALTI and its fill-ins), raised by the geoid: the relief's options, as the SDK's
+/// `terrain: { model: 'ign' }` (`isard_layers::relief::presets`)
+pub(super) const TERRAIN: &str = r#"{"model":"ign"}"#;
 /// The source tiles kept in memory for the levels cut from them
 const SOURCE_TILES: usize = 64;
 /// A summer evening, 21 June 2026 at 17:30 UTC (milliseconds since 1970): the sun in the west, some 18° up over
@@ -115,7 +112,9 @@ impl Map {
         engine.set_immediate_loading(true);
         engine.set_background(BACKGROUND[0], BACKGROUND[1], BACKGROUND[2]);
         engine.set_globe_color(GLOBE[0], GLOBE[1], GLOBE[2]);
-        engine.set_terrain(Some(TERRAIN.to_owned()), 1.0, Some(TERRAIN_MAX_ZOOM), Some(true), None);
+        engine
+            .set_terrain(Some(TERRAIN.to_owned()), 1.0, Vec::new())
+            .unwrap_or_else(|e| unreachable!("the IGN relief's options: {e}"));
         engine.add_raster(
             format!("{WMTS}&LAYER={layer}&FORMAT={format}"),
             0,

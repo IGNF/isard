@@ -6,7 +6,6 @@
 import { cogTerrainLoader, type RemoteValues } from '../cartography/cogloader.ts';
 import type { RemoteReprojection } from '../cartography/grid.ts';
 import type { CrsLike } from '../geodesy/geodesy.api.ts';
-import { encodedTerrainLoader, type PngEncoding, type RemoteHeights } from '../relief/terrain.ts';
 import type { TerrainLoader } from '../settings.ts';
 import type { GeoMapOptions } from '../types.ts';
 import { fetchOk } from '../util/fetch.ts';
@@ -78,20 +77,6 @@ export class MapWorkers {
   readonly remoteReprojection: RemoteReprojection = (job, tile, signal) =>
     this.decodingPool()?.reproject(job, tile, signal, this.owner);
 
-  /** The loader of the relief tiles of `url` in a PNG encoding (one per URL, encoding and floor) */
-  readonly terrainLoader = (url: string, encoding: PngEncoding, floor?: number): TerrainLoader => {
-    const key = `${encoding} ${floor ?? ''} ${url}`;
-    const cached = this.terrainLoaders.get(key);
-
-    if (cached) return cached;
-
-    const loader = encodedTerrainLoader(url, encoding, floor, this.remoteHeights);
-
-    this.terrainLoaders.set(key, loader);
-
-    return loader;
-  };
-
   /** The loader of the relief of a COG (one per URL; its CRS, if its own, given) */
   readonly cogTerrainLoader = (url: string, crs?: CrsLike): TerrainLoader => {
     const key = `cog ${url}`;
@@ -108,9 +93,6 @@ export class MapWorkers {
 
   private readonly remoteValues: RemoteValues = (job, tile, signal) =>
     this.decodingPool()?.values(job, tile, signal, this.owner);
-
-  private readonly remoteHeights: RemoteHeights = (url, encoding, floor, tile, signal) =>
-    this.decodingPool()?.heights(url, encoding, floor, tile, signal, this.owner);
 
   /** A GRIB2 or NetCDF file read into grids by the grid module (`module`), in a worker (in the page without them, or if
    * the worker fails) */

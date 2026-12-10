@@ -10,7 +10,6 @@ import type { Layer } from './layers/layers.ts';
 import type { Clock } from './map/clock.ts';
 import type { DescribedLayer } from './map/layer-spec.ts';
 import type { QualitySettings } from './map/quality.ts';
-import type { PngEncoding } from './relief/terrain.ts';
 import type { Json } from './style/vectorstyle.ts';
 import type { ClockOptions, GeoMapEvents, GeoMapSettings, SunOptions } from './types.api.ts';
 import type { ControlSpec } from './ui/control-spec.ts';
@@ -74,6 +73,9 @@ export type TerrainModel = 'terrain-tiles' | 'ign';
  * grid); `'terrarium'`, the colors of a PNG, `R × 256 + G + B / 256 - 32768`; `'mapbox'`, those of Terrain-RGB,
  * `(R × 65536 + G × 256 + B) / 10 - 10000` */
 export type TerrainEncoding = 'float32' | 'terrarium' | 'mapbox';
+
+/** The encodings of altitudes in the colors of PNG tiles */
+export type PngEncoding = Exclude<TerrainEncoding, 'float32'>;
 
 /** A file of altitudes read whole or by ranges rather than as tiles: a Cloud-Optimized GeoTIFF, a DTED cell */
 export type TerrainFormat = 'cog' | 'dted';

@@ -157,6 +157,14 @@ export type WorkerRequest =
       blob: Blob;
       size: number;
     }
+  | {
+      /** An image's pixels at `size` × `size`, the nearest pixel, read as data (`TileLoaderLike.decodePixels`: a
+       * relief's altitudes in their colors) */
+      type: 'pixels';
+      id: number;
+      blob: Blob;
+      size: number;
+    }
   | { type: 'abort'; id: number }
   /** The model of job `id` is let go (its layer removed, the engine freed): the IFC file kept for it closed */
   | { type: 'forget'; id: number }
@@ -173,4 +181,5 @@ export type WorkerReply =
   | { type: 'ifcProperties'; id: number; properties: string }
   | { type: 'points'; id: number; vertices: Uint8Array<ArrayBuffer> }
   | { type: 'image'; id: number; image: DecodedImage }
+  | { type: 'pixels'; id: number; pixels: Uint8Array<ArrayBuffer> }
   | { type: 'error'; id: number; error: string; aborted: boolean };

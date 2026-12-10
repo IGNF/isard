@@ -6,12 +6,40 @@
  * GeoJSON polygons' masks are the engine's (`setRasterMask`).
  */
 
-import { decodeHeights, type PngEncoding } from '../relief/terrain.ts';
-import type { RasterMask } from '../types.ts';
+import type { PngEncoding, RasterMask } from '../types.ts';
 import { request } from '../util/fetch.ts';
 import { tileUrl } from '../util/geo.ts';
 
 /** Draws a tile `z`/`x`/`y`: its image, null where there is none */
+
+/** Altitudes (metres) of RGBA pixels in an encoding (the relief's own reading is the engine's,
+ * `isard_layers::relief::encodings`; this one stays with the masks until the rasters are ported) */
+const decodeHeights = (
+  rgba: Uint8ClampedArray | Uint8Array,
+  encoding: PngEncoding,
+  floor = Number.NEGATIVE_INFINITY,
+): Float32Array => {
+  const n = rgba.length >> 2;
+  const out = new Float32Array(n);
+
+  // A loop per encoding, without allocations: 65 536 pixels a tile
+  if (encoding === 'terrarium') {
+    for (let i = 0, j = 0; i < n; i += 1, j += 4) {
+      const h = (rgba[j] as number) * 256 + (rgba[j + 1] as number) + (rgba[j + 2] as number) / 256 - 32768;
+
+      out[i] = h > floor ? h : floor;
+    }
+  } else {
+    for (let i = 0, j = 0; i < n; i += 1, j += 4) {
+      const h = -10000 + ((rgba[j] as number) * 65536 + (rgba[j + 1] as number) * 256 + (rgba[j + 2] as number)) * 0.1;
+
+      out[i] = h > floor ? h : floor;
+    }
+  }
+
+  return out;
+};
+
 export type TileDraw = (z: number, x: number, y: number, signal: AbortSignal) => Promise<ImageBitmap | null>;
 
 /** The id of the style layer a vector tiles' mask is drawn with */

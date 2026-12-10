@@ -192,7 +192,7 @@ describe('layers', () => {
 
     expect(map.getCamera().pitch).toBe(20);
     // The preset's relief (the IGN's), its basemap overridden by the test's 'none'
-    expect(String(engine.last('setTerrain')?.[0])).toContain('geopf');
+    expect(engine.last('setTerrain')?.[0]).toBe('{"model":"ign"}');
   });
 
   test('a layer whose creation throws is not kept: the error thrown, the next layer added as if it was never there', async () => {

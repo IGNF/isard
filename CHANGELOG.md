@@ -93,6 +93,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `scene::prisms`. The core's `TilePool` is gone: a shader reads a source's pages (`renderer::pages::SourcePages`), the
   CPU the relief's kept altitudes (`isard-layers::relief::kept`). The same uniforms and squares in view as before
   (`tests/fixtures/overlay-anchors.json`, recorded on the old code).
+- The relief's tiles are read in Rust, in the browser and natively (`isard-layers` `relief::{source, grid, encodings,
+  dted, composed, presets}`): raw float grids, Terrarium and Terrain-RGB PNGs (decoded into pixels by the platform's
+  `ImageDecode::decode_pixels`, the page's decoding workers in a browser), DTED cells, composed reliefs and the named
+  models (IGN, Terrain Tiles, NASA's Moon and Mars). The engine's `setTerrain(options, exaggeration, loaders)` takes the
+  relief's options as JSON and returns its credits; only a COG stays read by the page until the reprojection is ported.
+  The TypeScript loaders (`relief/{terrain,dted,dted-relief,composed}.ts`), the basemap workers' `heights` job and the
+  hosts' `fetch_heights` are removed; the native application sets its relief through the same options.
 
 ### Added
 
@@ -803,6 +810,7 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   error of the tile, asked for again. Gone with it: the worker's TypeScript cut (`decoding/basemap/geometry.ts`'s
   `overzoomed`, `simplifyLine`, `roofOf`), the module's `tessellateVectorTile` and `VectorStyle.raised`, and the
   former base's cut of the native application (`isard_core::cartography::vector_tiles::cut`).
+- `TERRAIN_TILES_ATTRIBUTION`: the relief's credits come from the engine with the relief (`isard_layers::relief::presets`).
 
 ## [2.38.1] - 2026-11-23
 

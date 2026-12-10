@@ -6,7 +6,13 @@
 //! (`graphic_engine::renderer::pages`).
 
 pub mod altitudes;
+pub mod composed;
+pub mod dted;
+pub mod encodings;
+pub mod grid;
 pub mod kept;
+pub mod presets;
+pub mod source;
 
 use glam::DVec2;
 use isard_geodesy::body::Body;

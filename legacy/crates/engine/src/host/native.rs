@@ -5,7 +5,8 @@
 //! `set_images`), the tiles it draws itself (`Tiles`, `Caps`). The renderer draws the map into a window or headless
 //! (`isard-wgpu`'s `Engine::windowed`, `Engine::headless`).
 
-use super::{Aborts, DecodedImage, DrawsCaps, DrawsTiles, Fetch, HEIGHTS_BYTES, Host, TileRequest};
+use super::{Aborts, DecodedImage, DrawsCaps, DrawsTiles, Fetch, Host, TileRequest};
+use isard_layers::relief::SIDE;
 pub use isard_map::camera::tiles::TileId;
 pub use isard_system::native::images::{Image, Images};
 use isard_system::{Answer, DecodeSize, Decoded, ImageDecode};
@@ -91,7 +92,7 @@ impl DrawsTiles<Image, Abort> for TileLoader {
     async fn heights(&self, tile: TileId, abort: &Abort) -> Result<Vec<f32>, Fetch> {
         let heights = self.0.heights(tile, abort).await?;
 
-        if heights.len() == HEIGHTS_BYTES.0 / 4 {
+        if heights.len() == SIDE * SIDE {
             Ok(heights)
         } else {
             Err(Fetch::Transient)
@@ -396,22 +397,14 @@ impl Host for Native {
         Ok((image, edges))
     }
 
-    async fn fetch_heights(request: &TileRequest<'_>) -> Result<(Vec<f32>, Option<Vec<u8>>), Fetch> {
-        let body = get(request).await?;
-        let (grid, mask) = HEIGHTS_BYTES;
+    async fn decode_pixels(bytes: Vec<u8>, side: u32, _decoders: &(), _abort: &Abort) -> Result<Vec<u8>, Fetch> {
+        let images = images().ok_or(Fetch::Missing)?;
 
-        if body.len() != grid && body.len() != grid + mask {
-            return Err(Fetch::Transient);
-        }
+        images.decode_pixels(bytes, side).await.map_err(|_| Fetch::Transient)
+    }
 
-        let heights = body[..grid]
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .map(|&b| f32::from_le_bytes(b))
-            .collect();
-
-        Ok((heights, (body.len() > grid).then(|| body[grid..].to_vec())))
+    async fn fetch_bytes(request: &TileRequest<'_>) -> Result<Vec<u8>, Fetch> {
+        get(request).await
     }
 }
 

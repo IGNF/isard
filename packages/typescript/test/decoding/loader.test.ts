@@ -318,6 +318,21 @@ describe("raster tiles' images", () => {
     l.destroy();
   });
 
+  test("a relief's pixels go to a worker as data and resolve with the bytes, aborted like an image", async () => {
+    const l = loader(1);
+    const controller = new AbortController();
+    const pixels = l.decodePixels(blob, 256, controller.signal);
+    const bytes = new Uint8Array(4);
+
+    expect(worker(0).messages.at(-1)).toEqual({ type: 'pixels', id: -1, blob, size: 256 });
+    worker(0).reply({ type: 'pixels', id: -1, pixels: bytes });
+    expect(await pixels).toBe(bytes);
+    quiet(l.decodePixels(blob, 256, controller.signal));
+    controller.abort();
+    expect(worker(0).messages.at(-1)).toEqual({ type: 'abort', id: -2 });
+    l.destroy();
+  });
+
   test("their signal aborts the worker's job; one aborted already is not sent", async () => {
     const l = loader(1);
     const controller = new AbortController();

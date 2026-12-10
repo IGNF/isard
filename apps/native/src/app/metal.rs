@@ -19,7 +19,7 @@ use isard_engine::host::native::{Images, run_tasks, set_images, set_network};
 use isard_engine::layer::SceneLayer;
 use isard_engine::map::{FrameHooks, Layers, Map, Slot, Step};
 use isard_engine::probe::{Probe, SIDE, Solid};
-use isard_engine::raster::{DrawContext, RasterOptions, RasterSource, terrain_geoid, terrain_levels};
+use isard_engine::raster::{DrawContext, RasterOptions, RasterSource};
 use isard_engine::vector_tiles::VectorTileMap;
 use isard_graphic_engine::renderer::draw::Resources;
 use isard_graphic_engine::renderer::frame::{Scene, Targets, depth_node, walk};
@@ -1299,29 +1299,8 @@ impl FrameHooks<dyn SceneLayer, ()> for Hooks<'_> {
 
 /// The IGN relief, raised by the geoid height (heights above the ellipsoid), on the camera's body
 fn terrain(gpu: &isard_rhi::metal::memory::Memory, map: &MetalMap) -> RasterSource<()> {
-    let body = map.nav.camera.body;
-    let (min_z, max_z) = terrain_levels(&body, Some(super::map::TERRAIN_MAX_ZOOM));
-
-    RasterSource::new(
-        gpu,
-        RasterOptions {
-            url: super::map::TERRAIN.to_owned(),
-            min_z,
-            max_z,
-            ground: true,
-            elevation: true,
-            body,
-            geoid: terrain_geoid(Some(true), &body),
-            size: 256,
-            loader: None,
-            blank: Rc::from([]),
-        },
-        Look {
-            opacity: 1.0,
-            saturation: 1.0,
-            clip: isard_engine::raster::UNCLIPPED,
-        },
-    )
+    RasterSource::relief(gpu, super::map::TERRAIN.to_owned(), map.nav.camera.body, Rc::from([]))
+        .unwrap_or_else(|e| unreachable!("the IGN relief's options: {e}"))
 }
 
 /// The Géoplateforme's basemap (orthophotos or PLAN IGN) from its WMTS, its blank tiles (known to the engine) counted
@@ -1336,7 +1315,7 @@ fn basemap(gpu: &isard_rhi::metal::memory::Memory, map: &MetalMap, basemap: Base
             min_z: 0,
             max_z: 19,
             ground: true,
-            elevation: false,
+            relief: None,
             body: map.nav.camera.body,
             geoid: false,
             size: 256,

@@ -1,9 +1,13 @@
 //! The downloads of a raster source, through its host (`host::Host`): images fetched, then decoded by the
-//! `ImageDecode` port, altitudes as raw floats, tiles and altitudes drawn by the application's loader
+//! `ImageDecode` port, tiles drawn by the application's loader; a relief's altitudes as its source reads them
+//! (`isard_layers::relief::source`), downloaded here
 
+use super::Relief;
 use super::blank::Blank;
 use crate::host::{self, Abort, DecodedImage, Decoders, DrawsTiles, Fetch, Host, TileLoader, TileRequest};
-use isard_layers::relief::altitudes::{apply_mask, mark_no_data, to_ellipsoid};
+use isard_layers::relief::SIDE;
+use isard_layers::relief::altitudes::{mark_no_data, to_ellipsoid};
+use isard_layers::relief::source::Downloads;
 use isard_map::camera::tiles::TileId;
 use std::cell::Cell;
 
@@ -32,8 +36,9 @@ pub struct Attempt<'a> {
     /// Its URL (`data::tile_url`), unless the application's loader draws it
     pub url: &'a str,
     pub loader: Option<&'a TileLoader>,
-    /// Altitudes rather than an image: raised by the geoid height or not, and the no-data under which they are none
-    pub elevation: Option<(bool, f32)>,
+    /// Altitudes rather than an image: the relief's source, its altitudes raised by the geoid height or not, and the
+    /// no-data under which they are none
+    pub relief: Option<(&'a Relief, bool, f32)>,
     /// Side of an image (pixels) and the source's blank tiles
     pub image: (u32, &'a Blank),
     /// What reads an image's edges off the page's main thread, for a source padded with white (`Blank::reads_edges`)
@@ -58,50 +63,114 @@ pub async fn attempt(attempt: &Attempt<'_>) -> Result<Pixels, Fetch> {
         urgent: attempt.urgent,
     };
 
-    match (attempt.loader, attempt.elevation) {
-        (Some(loader), Some(relief)) => {
-            let heights = loader.heights(attempt.tile, attempt.abort).await?;
+    if let Some((relief, geoid, no_data)) = attempt.relief {
+        let downloads = HostDownloads { attempt, relief };
+        let heights = relief.source.altitudes(attempt.tile, &downloads).await?;
 
-            Ok(Pixels::Heights(prepared(heights, None, attempt.tile, relief)))
-        }
-        (Some(loader), None) => loader.image(attempt.tile, size, attempt.abort).await.map(Pixels::Image),
-        (None, Some(relief)) => {
-            let (heights, mask) = host::Platform::fetch_heights(&request()).await?;
-
-            Ok(Pixels::Heights(prepared(
-                heights,
-                mask.as_deref(),
-                attempt.tile,
-                relief,
-            )))
-        }
-        (None, None) => {
-            let z = attempt.tile.z;
-            let encoded = host::Platform::fetch_encoded_image(&request(), &blank.tiles).await?;
-            let edges = blank.reads_edges(z).then_some(attempt.decoders);
-            let (image, edges) = host::Platform::decode_image(encoded, size, edges, attempt.abort).await?;
-
-            // Partly blank (an orthophoto's border crosses it): its ancestor stands in for all of it
-            if edges.is_some_and(|edges| blank.padded(z, &edges, size as usize)) {
-                image.close();
-                return Err(Fetch::Missing);
-            }
-
-            Ok(Pixels::Image(image))
-        }
+        return heights
+            .map(|heights| Pixels::Heights(prepared(heights, attempt.tile, (geoid, no_data))))
+            .ok_or(Fetch::Missing);
     }
+
+    if let Some(loader) = attempt.loader {
+        return loader.image(attempt.tile, size, attempt.abort).await.map(Pixels::Image);
+    }
+
+    let z = attempt.tile.z;
+    let encoded = host::Platform::fetch_encoded_image(&request(), &blank.tiles).await?;
+    let edges = blank.reads_edges(z).then_some(attempt.decoders);
+    let (image, edges) = host::Platform::decode_image(encoded, size, edges, attempt.abort).await?;
+
+    // Partly blank (an orthophoto's border crosses it): its ancestor stands in for all of it
+    if edges.is_some_and(|edges| blank.padded(z, &edges, size as usize)) {
+        image.close();
+        return Err(Fetch::Missing);
+    }
+
+    Ok(Pixels::Image(image))
 }
 
-/// A tile's altitudes made ready: its mask applied, no-data (outside the coverage, under `no_data`) marked, filled at
-/// the upload (`relief::fill_no_data`), raised by the geoid height when `geoid`
-fn prepared(mut heights: Vec<f32>, mask: Option<&[u8]>, tile: TileId, (geoid, no_data): (bool, f32)) -> Vec<f32> {
-    if let Some(mask) = mask {
-        apply_mask(&mut heights, mask);
-    }
+/// A tile's altitudes made ready: no-data (outside the coverage, under `no_data`) marked, filled at the upload
+/// (`relief::fill_no_data`), raised by the geoid height when `geoid`
+fn prepared(mut heights: Vec<f32>, tile: TileId, (geoid, no_data): (bool, f32)) -> Vec<f32> {
     mark_no_data(&mut heights, no_data);
     if geoid {
         to_ellipsoid(tile, &mut heights);
     }
 
     heights
+}
+
+/// What a relief's source downloads with: the host, with the attempt's abort, or a request of its own for what several
+/// tiles wait for (a tile its finer ones are cut from, a DTED cell)
+struct HostDownloads<'a> {
+    attempt: &'a Attempt<'a>,
+    relief: &'a Relief,
+}
+
+impl HostDownloads<'_> {
+    /// The abort of a download: the attempt's, unless several tiles wait for it
+    fn abort(&self, shared: bool) -> host::Abort {
+        shared
+            .then(<host::Abort as host::Aborts>::start)
+            .flatten()
+            .unwrap_or_else(|| self.attempt.abort.clone())
+    }
+
+    /// No tile there is none, the others are errors
+    fn found<T>(answer: Result<T, Fetch>) -> Result<Option<T>, Fetch> {
+        match answer {
+            Ok(value) => Ok(Some(value)),
+            Err(Fetch::Missing) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+}
+
+impl Downloads for HostDownloads<'_> {
+    type Error = Fetch;
+
+    async fn bytes(&self, url: &str, shared: bool) -> Result<Option<Vec<u8>>, Fetch> {
+        let abort = self.abort(shared);
+        let request = TileRequest {
+            url,
+            abort: &abort,
+            responded: self.attempt.responded,
+            reload: self.attempt.reload,
+            urgent: self.attempt.urgent,
+        };
+
+        Self::found(host::Platform::fetch_bytes(&request).await)
+    }
+
+    async fn pixels(&self, url: &str, shared: bool) -> Result<Option<Vec<u8>>, Fetch> {
+        let abort = self.abort(shared);
+        let request = TileRequest {
+            url,
+            abort: &abort,
+            responded: self.attempt.responded,
+            reload: self.attempt.reload,
+            urgent: self.attempt.urgent,
+        };
+        let Some(encoded) = Self::found(host::Platform::fetch_encoded_image(&request, &[]).await)? else {
+            return Ok(None);
+        };
+
+        host::Platform::decode_pixels(encoded, SIDE as u32, self.attempt.decoders, &abort)
+            .await
+            .map(Some)
+    }
+
+    async fn loader(&self, loader: usize, tile: TileId, shared: bool) -> Result<Option<Vec<f32>>, Fetch> {
+        let Some(loader) = self.relief.loaders.get(loader) else {
+            return Err(self.unreadable(format!("no loader {loader} given with the relief")));
+        };
+
+        Self::found(loader.heights(tile, &self.abort(shared)).await)
+    }
+
+    fn unreadable(&self, why: String) -> Fetch {
+        host::Platform::warn(&format!("isard: the relief: {why}"));
+        Fetch::Transient
+    }
 }

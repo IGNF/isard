@@ -257,6 +257,26 @@ export class TileLoader implements TileLoaderLike {
     });
   }
 
+  /**
+   * Called by the engine: an image's pixels at `size` × `size` read off the main thread, as data (a relief's PNG
+   * tiles); null once every worker failed, the engine reading it in the page then
+   */
+  decodePixels(blob: Blob, size: number, signal: AbortSignal): Promise<Uint8Array | null> {
+    if (this.failed) return Promise.resolve(null);
+    if (signal.aborted) return Promise.reject(new DOMException('image aborted', 'AbortError'));
+
+    const id = this.nextOwn--;
+    const worker = this.leastBusy();
+
+    this.busy.set(worker, (this.busy.get(worker) ?? 0) + 1);
+
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve: resolve as Pending['resolve'], reject, worker });
+      signal.addEventListener('abort', () => this.abort(id), { once: true });
+      this.send(worker, { type: 'pixels', id, blob, size });
+    });
+  }
+
   abort(id: number): void {
     const pending = this.pending.get(id);
 
@@ -334,6 +354,7 @@ export class TileLoader implements TileLoaderLike {
     } else if (reply.type === 'ifcProperties') pending.resolve(reply.properties);
     else if (reply.type === 'points') pending.resolve(reply.vertices);
     else if (reply.type === 'image') pending.resolve(reply.image);
+    else if (reply.type === 'pixels') pending.resolve(reply.pixels);
     else if (reply.aborted) pending.reject(new DOMException(`tile ${reply.id} aborted`, 'AbortError'));
     else pending.reject(new Error(reply.error));
   }

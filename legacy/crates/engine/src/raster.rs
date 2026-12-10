@@ -60,6 +60,17 @@ const ANSWER_TIMEOUT_MS: f64 = download::ANSWER_TIMEOUT.as_millis() as f64;
 /// Age past which a request answered is given up all the same (ms): a slow link brings a tile's body slowly, not never
 const BODY_TIMEOUT_MS: f64 = download::BODY_TIMEOUT.as_millis() as f64;
 
+/// A relief's source (`isard_layers::relief::source`) and the page's loaders it reads some sources with (a COG)
+#[derive(Clone)]
+pub struct Relief {
+    /// Where its altitudes come from
+    pub source: Rc<isard_layers::relief::source::ReliefSource>,
+    /// The page's loaders, by the index its options give them
+    pub loaders: Rc<[TileLoader]>,
+    /// The credits of its models
+    pub credits: Vec<String>,
+}
+
 /// What a raster source loads and how it is shown, from the page (`addRaster`, `addRelief`…)
 pub struct RasterOptions {
     /// Template: `{z}`, `{x}`, `{y}` (WMTS, XYZ) or `{bbox}` (WMS `GetMap` in EPSG:3857, `ArcGIS` `exportImage`: west,
@@ -71,8 +82,8 @@ pub struct RasterOptions {
     pub max_z: u8,
     /// Composited on the ground; false: its tiles load as the ground's would, for the 3D layers it is draped on only
     pub ground: bool,
-    /// Raw altitudes (`image/x-bil;bits=32`) rather than images: the relief
-    pub elevation: bool,
+    /// Altitudes rather than images: the relief, its tiles read by its source (`url` then only names it)
+    pub relief: Option<Relief>,
     /// The body the tiles cover: its size for `{bbox}`, its relief for the no-data of the altitudes
     pub body: isard_geodesy::body::Body,
     /// Altitudes raised by the French geoid height, to heights above the ellipsoid (those of 3D Tiles)
@@ -202,7 +213,7 @@ impl<C> RasterSource<C> {
             zooms: (options.min_z, options.max_z),
             slots: options.slots(),
             side: options.size.max(1) as u32,
-            elevation: options.elevation,
+            elevation: options.relief.is_some(),
         };
         let tiles = RasterTiles::new(memory, kind, look)
             .unwrap_or_else(|e| unreachable!("a pool within the GPU's arrays: {e}"));
@@ -426,10 +437,8 @@ impl<C> RasterSource<C> {
 
         let number = self.requests_made;
         let url = template::tile_url(&self.options.url, (tile.z, tile.x, tile.y), &self.options.body);
-        let elevation = self
-            .options
-            .elevation
-            .then(|| (self.options.geoid, relief::no_data(&self.options.body)));
+        let elevation = self.options.relief.clone();
+        let (geoid, no_data) = (self.options.geoid, relief::no_data(&self.options.body));
         let size = self.options.size as u32;
         let loader = self.options.loader.clone();
         let blank = Rc::clone(&self.blank);
@@ -451,7 +460,7 @@ impl<C> RasterSource<C> {
                     tile,
                     url: &url,
                     loader: loader.as_ref(),
-                    elevation,
+                    relief: elevation.as_ref().map(|relief| (relief, geoid, no_data)),
                     image: (size, &blank),
                     decoders: &decoders,
                     abort: &abort,
@@ -606,6 +615,71 @@ impl<C> RasterSource<C> {
     }
 }
 
+impl<C> RasterSource<C> {
+    /// The relief from its options (`options`, the JSON of `isard_layers::relief::presets::ReliefOptions`) on `body`,
+    /// some of its sources read by the page's `loaders`. The one making of a relief, for the page's engine
+    /// and the native application
+    ///
+    /// # Errors
+    ///
+    /// Options that are not JSON of a relief, or a relief that cannot be (`presets::resolve`)
+    pub fn relief(
+        memory: &dyn Gpu,
+        options: String,
+        body: isard_geodesy::body::Body,
+        loaders: Rc<[TileLoader]>,
+    ) -> Result<Self, String> {
+        let given =
+            isard_layers::relief::presets::ReliefOptions::from_json(&options).map_err(|e| format!("isard: {e}"))?;
+        let resolved = isard_layers::relief::presets::resolve(&given, &body).map_err(|e| format!("isard: {e}"))?;
+        let (min_z, max_z) = terrain_levels(&body, Some(resolved.max_z));
+        let source = Self::new(
+            memory,
+            RasterOptions {
+                url: options,
+                min_z,
+                max_z,
+                ground: true,
+                relief: Some(Relief {
+                    source: Rc::new(resolved.source),
+                    loaders,
+                    credits: resolved.credits,
+                }),
+                body,
+                geoid: terrain_geoid(Some(resolved.geoid), &body),
+                size: isard_layers::relief::SIDE as i32,
+                loader: None,
+                blank: Rc::from([]),
+            },
+            Look {
+                opacity: 1.0,
+                saturation: 1.0,
+                clip: UNCLIPPED,
+            },
+        );
+
+        Ok(source)
+    }
+
+    /// The credits of its models, a relief's
+    #[must_use]
+    pub fn credits(&self) -> &[String] {
+        self.options.relief.as_ref().map_or(&[], |relief| &relief.credits)
+    }
+
+    /// Whether it is the relief of these options on `body`, read with these loaders: only its exaggeration may change
+    #[must_use]
+    pub fn is_relief(&self, options: &str, body: &isard_geodesy::body::Body, loaders: &[TileLoader]) -> bool {
+        self.options.url == options
+            && self.options.body == *body
+            && self
+                .options
+                .relief
+                .as_ref()
+                .is_some_and(|relief| *relief.loaders == *loaders)
+    }
+}
+
 impl<C> Drop for RasterSource<C> {
     /// Stops the downloads and frees the decoded images waiting outside the wasm heap
     fn drop(&mut self) {
@@ -668,7 +742,7 @@ mod tests {
             min_z: 0,
             max_z: 19,
             ground: true,
-            elevation: false,
+            relief: None,
             body: isard_geodesy::body::Body::EARTH,
             geoid: false,
             size: 256,

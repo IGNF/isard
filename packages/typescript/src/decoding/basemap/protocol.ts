@@ -5,7 +5,6 @@
 
 import type { Job } from '../../cartography/resample.ts';
 import type { Value } from '../../data/mvt.ts';
-import type { PngEncoding } from '../../relief/terrain.ts';
 import type { LabelCandidate, RasterSource, StyleLayer } from '../../style/vectorstyle.ts';
 import type { RequestRules } from '../../util/requests.ts';
 import type { GridDescription, StreetFlows } from '../../weather/grid-module.ts';
@@ -83,7 +82,6 @@ export type BasemapWork =
       covered?: number[];
       priority?: Priority;
     }
-  | { type: 'heights'; url: string; encoding: PngEncoding; floor?: number }
   /** The wind of a city's streets round the buildings of the renderer's layers (see `StreetWork`) */
   | ({ type: 'street'; key: string } & StreetWork)
   /** A GRIB2 or NetCDF file (fetched from `url`, or its `bytes`) read into grids by the grid module (`module`) */

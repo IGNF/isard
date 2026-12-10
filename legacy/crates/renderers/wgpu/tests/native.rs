@@ -274,6 +274,17 @@ fn compare(name: &str, frame: &Image) {
     }
 }
 
+/// The relief of the hill (`Hill`), read by the application's loader as a page's COG is
+fn set_hill(engine: &mut Engine) {
+    engine
+        .set_terrain(
+            Some(r#"{"url":"hill","loader":0}"#.to_owned()),
+            1.0,
+            vec![TileLoader(Rc::new(Hill))],
+        )
+        .expect("the hill's relief");
+}
+
 #[test]
 fn raster_over_relief() {
     let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
@@ -286,13 +297,7 @@ fn raster_over_relief() {
     };
 
     serve(Rc::new(Server));
-    engine.set_terrain(
-        Some("hill".to_owned()),
-        1.0,
-        None,
-        Some(false),
-        Some(TileLoader(Rc::new(Hill))),
-    );
+    set_hill(&mut engine);
     engine.add_raster(TILES.to_owned(), 0, 19, 1.0, 1.0, None, None, None, None, None);
     set_camera(&mut engine, CENTER.0, CENTER.1, 10.0, 70.0, 30.0);
     draw_loaded(&mut engine);
@@ -390,13 +395,7 @@ fn fills_over_relief() {
     };
 
     serve(Rc::new(Server));
-    engine.set_terrain(
-        Some("hill".to_owned()),
-        1.0,
-        None,
-        Some(false),
-        Some(TileLoader(Rc::new(Hill))),
-    );
+    set_hill(&mut engine);
     engine.add_raster(TILES.to_owned(), 0, 19, 1.0, 1.0, None, None, None, None, None);
 
     let center = mercator_center();
@@ -508,13 +507,7 @@ fn fills_varied_over_relief() {
     };
 
     serve(Rc::new(Server));
-    engine.set_terrain(
-        Some("hill".to_owned()),
-        1.0,
-        None,
-        Some(false),
-        Some(TileLoader(Rc::new(Hill))),
-    );
+    set_hill(&mut engine);
     engine.add_raster(TILES.to_owned(), 0, 19, 1.0, 1.0, None, None, None, None, None);
 
     let center = mercator_center();
@@ -651,13 +644,7 @@ fn network_over_relief() {
     };
 
     serve(Rc::new(Server));
-    engine.set_terrain(
-        Some("hill".to_owned()),
-        1.0,
-        None,
-        Some(false),
-        Some(TileLoader(Rc::new(Hill))),
-    );
+    set_hill(&mut engine);
     engine.add_raster(TILES.to_owned(), 0, 19, 1.0, 1.0, None, None, None, None, None);
 
     let center = mercator_center();
@@ -699,13 +686,7 @@ fn lines_sorted_over_relief() {
         }
     };
 
-    engine.set_terrain(
-        Some("hill".to_owned()),
-        1.0,
-        None,
-        Some(false),
-        Some(TileLoader(Rc::new(Hill))),
-    );
+    set_hill(&mut engine);
 
     let center = mercator_center();
     let unit = squares(center, &[]).unit;
@@ -865,13 +846,7 @@ fn picking_over_relief() {
     };
 
     serve(Rc::new(Server));
-    engine.set_terrain(
-        Some("hill".to_owned()),
-        1.0,
-        None,
-        Some(false),
-        Some(TileLoader(Rc::new(Hill))),
-    );
+    set_hill(&mut engine);
     engine.add_raster(TILES.to_owned(), 0, 19, 1.0, 1.0, None, None, None, None, None);
 
     let center = mercator_center();
@@ -2077,13 +2052,7 @@ fn vector_fills_over_relief() {
     };
 
     serve(Rc::new(Server));
-    engine.set_terrain(
-        Some("hill".to_owned()),
-        1.0,
-        None,
-        Some(false),
-        Some(TileLoader(Rc::new(Hill))),
-    );
+    set_hill(&mut engine);
     engine.add_raster(TILES.to_owned(), 0, 19, 1.0, 1.0, None, None, None, None, None);
 
     let id = engine.add_vector_tiles().expect("a vector tile layer");
@@ -2143,13 +2112,7 @@ fn vector_line_under_the_camera() {
         }
     };
 
-    engine.set_terrain(
-        Some("hill".to_owned()),
-        1.0,
-        None,
-        Some(false),
-        Some(TileLoader(Rc::new(Hill))),
-    );
+    set_hill(&mut engine);
 
     let id = engine.add_vector_tiles().expect("a vector tile layer");
     let center = mercator_center();

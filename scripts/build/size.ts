@@ -169,7 +169,9 @@ export const BUDGETS = {
   // 973   a vector layer's style layers read by the engine into zoom curves (`maplibre_style::rule`: the style's
   //       expressions compiled and evaluated in the engine), with its style loaded there (`loadVectorStyle`):
   //       934.8 KB measured after #654                                                                    +79
-  'isard_webgpu_bg.wasm': 973,
+  // 1056 the relief's loading in the engine (`isard_layers::relief`: the presets, grids, encodings, DTED and the
+  //       composed sources resolved and read there), the TypeScript's loaders gone: 1006.1 KB measured       +83
+  'isard_webgpu_bg.wasm': 1056,
   // isard_webgl2_bg.wasm's budget gone with the WebGL2 fallback: on the web, isard is WebGPU only (decided
   // 26/11/2026); the browsers without WebGPU get a clear error, no second engine
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */

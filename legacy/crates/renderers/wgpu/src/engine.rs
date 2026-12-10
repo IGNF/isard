@@ -577,7 +577,7 @@ impl Engine {
                 min_z,
                 max_z,
                 ground: ground.unwrap_or(true),
-                elevation: false,
+                relief: None,
                 body: self.map.nav.camera.body,
                 geoid: false,
                 size: size.unwrap_or(256).clamp(16, 1024),

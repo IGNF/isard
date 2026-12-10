@@ -8,6 +8,9 @@ import type { Camera, FirstPersonView, PickResult } from '../../src/wasm/isard_w
 
 type Call = [name: string, args: unknown[]];
 
+/** The credits the stand-in engine gives back for a relief */
+export const TERRAIN_CREDITS = 'Relief credits of the engine';
+
 /** A stand-in for the engine: records every call; methods not defined here return a new id (`add…`) or undefined */
 export class FakeEngine {
   static instances: FakeEngine[] = [];
@@ -80,6 +83,8 @@ export class FakeEngine {
 
     const own: Record<string, (...args: never[]) => unknown> = {
       gpuDevice: () => this.device,
+      // The credits of the relief the engine read (`TERRAIN_CREDITS`), none without one
+      setTerrain: (options?: string) => (options === undefined ? [] : [TERRAIN_CREDITS]),
       camera: () => ({ ...this.cam, center: [...this.cam.center] }),
       // What the camera leaves out (or gives undefined) kept; as the engine's camera clamp: longitude and bearing
       // wrapped to [-180, 180)

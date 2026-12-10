@@ -113,6 +113,9 @@ export const handleMessage = (message: WorkerRequest, reply: Reply): void => {
     case 'image':
       void decodeImage(message.id, message.blob, message.size, reply);
       break;
+    case 'pixels':
+      void decodePixels(message.id, message.blob, message.size, reply);
+      break;
     case 'abort':
       controllers.get(message.id)?.abort();
       break;
@@ -641,6 +644,48 @@ const decodeImage = async (id: number, blob: Blob, size: number, reply: Reply): 
     } catch (error) {
       bitmap.close();
       throw error;
+    }
+  } catch (error) {
+    reply({ type: 'error', id, error: String(error), aborted: controller.signal.aborted });
+  } finally {
+    controllers.delete(id);
+  }
+};
+
+/** The canvas images are read back from as pixels, of the last images' side */
+let pixelsCanvas: OffscreenCanvasRenderingContext2D | undefined;
+
+/** An image's pixels at `size` × `size`, read as data (a relief's altitudes in their colors, unpacked by the engine):
+ * straight alpha, its colors as they are, another size resized to the nearest pixel (an interpolated color is no
+ * value) */
+const decodePixels = async (id: number, blob: Blob, size: number, reply: Reply): Promise<void> => {
+  const controller = new AbortController();
+
+  controllers.set(id, controller);
+  try {
+    const bitmap = await createImageBitmap(blob, {
+      premultiplyAlpha: 'none',
+      colorSpaceConversion: 'none',
+      resizeWidth: size,
+      resizeHeight: size,
+      resizeQuality: 'pixelated',
+    });
+
+    try {
+      if (controller.signal.aborted) throw new DOMException('image aborted', 'AbortError');
+      if (pixelsCanvas?.canvas.width !== size) {
+        pixelsCanvas = new OffscreenCanvas(size, size).getContext('2d', { willReadFrequently: true }) ?? undefined;
+      }
+      if (!pixelsCanvas) throw new Error('isard: no 2D context');
+
+      pixelsCanvas.globalCompositeOperation = 'copy';
+      pixelsCanvas.drawImage(bitmap, 0, 0);
+
+      const pixels = new Uint8Array(pixelsCanvas.getImageData(0, 0, size, size).data.buffer);
+
+      reply({ type: 'pixels', id, pixels }, [pixels.buffer]);
+    } finally {
+      bitmap.close();
     }
   } catch (error) {
     reply({ type: 'error', id, error: String(error), aborted: controller.signal.aborted });

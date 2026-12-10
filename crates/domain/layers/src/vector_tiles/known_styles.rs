@@ -27,6 +27,17 @@ pub fn basemap_style(name: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// Credits written in the data file by name (`"IGN_ATTRIBUTION"`): their HTML, none for an unknown name. The relief's
+/// models are credited from it too
+pub fn credits(name: &str) -> Option<String> {
+    known()
+        .get("credits")?
+        .get(name)?
+        .get("html")?
+        .as_str()
+        .map(str::to_owned)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
