@@ -1,12 +1,13 @@
 //! Implicit tiling (3D Tiles 1.1, and `3DTILES_implicit_tiling`): QUADTREE and OCTREE tilesets whose tiles are
-//! given by the availability bits of subtree files rather than listed. Placeholders stand for what is not expanded
-//! yet; a subtree becomes nodes a few levels at a time.
+//! given by the availability bits of subtree files rather than listed. A placeholder tile stands for what is not
+//! expanded yet, its content the subtree file holding it; a subtree becomes tiles a few levels at a time
+//! (`CHUNK_LEVELS`), the deeper ones behind placeholders that expand from the subtree already in memory.
 
-use super::json::ImplicitJson;
+use super::tileset::{Content, ImplicitJson, Tile, Tiles, classify};
 use super::volume::Volume;
-use super::{Base, Content, Tree, classify, resolve};
 use glam::{DMat4, DVec3};
 use isard_graphic_engine::formats::bytes::{index, trim_padding, u64_at};
+use isard_system::url::resolve_signed as resolve;
 use serde_json::Value;
 use std::rc::Rc;
 
@@ -24,6 +25,14 @@ pub(super) struct Coord {
 }
 
 impl Coord {
+    /// The root tile of a tiling
+    pub(super) const ROOT: Self = Self {
+        level: 0,
+        x: 0,
+        y: 0,
+        z: 0,
+    };
+
     /// Its 4 (quadtree) or 8 (octree) children, in Morton order
     fn children(self, octree: bool) -> impl Iterator<Item = Self> {
         let n = if octree { 8 } else { 4 };
@@ -158,15 +167,17 @@ pub(super) struct Subtree {
     children: Bits,
 }
 
-/// An implicit node waiting for its expansion: `tile` and below, from `subtree` if already loaded (else its file is
-/// the content of the node)
-pub(super) struct Placeholder {
+/// An implicit tile waiting for its expansion: `tile` and below, from `subtree` if already loaded (else its file is
+/// the content of the placeholder tile)
+pub struct Placeholder {
     /// The tiling it belongs to
     tiling: Rc<Implicit>,
     /// The implicit tile it stands for
     tile: Coord,
     /// The subtree holding `tile`, None while its file is to download
-    pub(super) subtree: Option<Rc<Subtree>>,
+    subtree: Option<Rc<Subtree>>,
+    /// The depth of the placeholder tile in the whole tree
+    depth: u32,
 }
 
 /// Parses a subtree file (binary `.subtree` or JSON) rooted at `root` (3D Tiles 1.1, Implicit Tiling, Subtrees)
@@ -270,128 +281,142 @@ fn parse_subtree(bytes: &[u8], url: &str, root: Coord, tiling: &Implicit) -> Res
     })
 }
 
-impl Tree {
-    /// A node standing for the implicit tile `tile` and below until they are expanded: its content is the subtree
+impl Placeholder {
+    /// The tile standing for the implicit tile `tile` and below until they are expanded: its content is the subtree
     /// file (the one to download, or the one already in memory)
-    pub(super) fn placeholder(
-        &mut self,
-        tiling: &Rc<Implicit>,
-        tile: Coord,
-        subtree: Option<Rc<Subtree>>,
-        depth: u32,
-    ) -> usize {
+    pub(super) fn tile(tiling: Rc<Implicit>, tile: Coord, subtree: Option<Rc<Subtree>>, depth: u32) -> Tile {
         let url = subtree
             .as_ref()
             .map_or_else(|| tile.fill(&tiling.subtrees), |s| s.url.clone());
-        let base = tiling.base(tile, depth);
-        let index = self.push(&base, vec![Content::Tileset(url)]);
+        let mut placeholder = tiling.tile(tile, depth, vec![Content::Tileset(url)]);
 
-        self.pending.insert(
-            index,
-            Placeholder {
-                tiling: tiling.clone(),
-                tile,
-                subtree,
-            },
-        );
+        placeholder.implicit = Some(Self {
+            tiling,
+            tile,
+            subtree,
+            depth,
+        });
 
-        index
+        placeholder
     }
 
-    /// Expands a placeholder: its tile and the levels below it, grafted under it. Returns the tile's node, or the
-    /// placeholder itself (left empty) if the tile is not available
-    pub(super) fn expand(
-        &mut self,
-        index: usize,
-        placeholder: Placeholder,
-        bytes: &[u8],
-        url: &str,
-    ) -> Result<usize, String> {
-        let Placeholder { tiling, tile, subtree } = placeholder;
+    /// Whether its subtree is in memory already: `expand(&[], "")` needs no download
+    #[must_use]
+    pub fn in_memory(&self) -> bool {
+        self.subtree.is_some()
+    }
+
+    /// The tiles it stands for, from its subtree file (`bytes`, downloaded from `url`; ignored when the subtree is in
+    /// memory), each to `tiles` before its children: its tile first, deeper levels and child subtrees as placeholders.
+    /// Returns its tile's index, None when its tile is not available (the placeholder is then an empty tile).
+    ///
+    /// # Errors
+    ///
+    /// A subtree file that does not parse, or whose availability is too short or in a buffer outside the file.
+    pub fn expand<T: Tiles>(self, bytes: &[u8], url: &str, tiles: &mut T) -> Result<Option<usize>, String> {
+        let Self {
+            tiling,
+            tile,
+            subtree,
+            depth,
+        } = self;
         let subtree = match subtree {
             Some(s) => s,
             None => Rc::new(parse_subtree(bytes, url, tile, &tiling)?),
         };
-
-        // Once expanded the placeholder is a plain empty node
-        self.nodes[index].content = Content::None;
-
         let local = tile.level - subtree.root.level;
 
         if !subtree.tiles.get(tiling.bit(&subtree, tile, local)) {
-            return Ok(index);
+            return Ok(None);
         }
 
-        let depth = self.nodes[index].depth + 1;
         let chunk = CHUNK_LEVELS[usize::from(tiling.octree)];
-        let node = self.expand_tile(&tiling, &subtree, tile, chunk, depth);
 
-        self.nodes[index].children.push(node);
+        Ok(Some(expand_tile(&tiling, &subtree, tile, chunk, depth + 1, tiles)))
+    }
+}
 
-        Ok(node)
+/// Reads an available implicit tile and its available descendants, `levels` deep, into `tiles`; deeper ones and child
+/// subtrees as placeholders. Returns its index
+fn expand_tile<T: Tiles>(
+    tiling: &Rc<Implicit>,
+    subtree: &Rc<Subtree>,
+    tile: Coord,
+    levels: u32,
+    depth: u32,
+    tiles: &mut T,
+) -> usize {
+    let local = tile.level - subtree.root.level;
+    let bit = tiling.bit(subtree, tile, local);
+    let contents = tiling
+        .contents
+        .iter()
+        .zip(&subtree.contents)
+        .filter(|(_, available)| available.get(bit))
+        .map(|(template, _)| classify("", &tile.fill(template)))
+        .collect();
+    let index = tiles.push(tiling.tile(tile, depth, contents));
+
+    if tile.level + 1 >= tiling.available_levels {
+        return index;
     }
 
-    /// Nodes of an available implicit tile and of its available descendants, `levels` deep; deeper ones and child
-    /// subtrees as placeholders
-    fn expand_tile(
-        &mut self,
-        tiling: &Rc<Implicit>,
-        subtree: &Rc<Subtree>,
-        tile: Coord,
-        levels: u32,
-        depth: u32,
-    ) -> usize {
-        let local = tile.level - subtree.root.level;
-        let bit = tiling.bit(subtree, tile, local);
-        let contents = tiling
-            .contents
-            .iter()
-            .zip(&subtree.contents)
-            .filter(|(_, available)| available.get(bit))
-            .map(|(template, _)| classify("", &tile.fill(template)))
-            .collect();
-        let index = self.push(&tiling.base(tile, depth), contents);
+    for child in tile.children(tiling.octree) {
+        let node = if local + 1 == tiling.subtree_levels {
+            // The root of a child subtree
+            let (x, y, z) = relative(subtree, child, local + 1);
 
-        if tile.level + 1 >= tiling.available_levels {
-            return index;
-        }
-
-        for child in tile.children(tiling.octree) {
-            let node = if local + 1 == tiling.subtree_levels {
-                // The root of a child subtree
-                let (x, y, z) = relative(subtree, child, local + 1);
-
-                subtree
-                    .children
-                    .get(morton(x, y, z, tiling.octree))
-                    .then(|| self.placeholder(tiling, child, None, depth + 1))
-            } else if !subtree.tiles.get(tiling.bit(subtree, child, local + 1)) {
-                None
-            } else if levels > 1 {
-                Some(self.expand_tile(tiling, subtree, child, levels - 1, depth + 1))
+            if subtree.children.get(morton(x, y, z, tiling.octree)) {
+                Some(tiles.push(Placeholder::tile(tiling.clone(), child, None, depth + 1)))
             } else {
-                Some(self.placeholder(tiling, child, Some(subtree.clone()), depth + 1))
-            };
-
-            if let Some(node) = node {
-                self.nodes[index].children.push(node);
+                None
             }
-        }
+        } else if !subtree.tiles.get(tiling.bit(subtree, child, local + 1)) {
+            None
+        } else if levels > 1 {
+            Some(expand_tile(tiling, subtree, child, levels - 1, depth + 1, tiles))
+        } else {
+            Some(tiles.push(Placeholder::tile(
+                tiling.clone(),
+                child,
+                Some(subtree.clone()),
+                depth + 1,
+            )))
+        };
 
-        index
+        if let Some(node) = node {
+            tiles.add_child(index, node);
+        }
     }
+
+    index
+}
+
+/// The tile an implicit tiling is declared on: what the tiles below take from it
+pub(super) struct RootTile {
+    /// Its bounding volume, halved at each level
+    pub volume: Volume,
+    /// Its geometric error (metres), halved at each level
+    pub error: f64,
+    /// Its world transform, shared by all
+    pub transform: DMat4,
+    /// REPLACE refinement, shared by all
+    pub replace: bool,
+    /// glTF y-up, shared by all
+    pub y_up: bool,
 }
 
 impl Implicit {
     /// The implicit tiling of a tile: its scheme and levels checked, its templates resolved against the tileset's
-    /// `url`, its root's volume and `base` fields kept for the tiles below. Errors on a sphere or bad levels
-    pub(super) fn new(
-        json: &ImplicitJson,
-        url: &str,
-        contents: &[&String],
-        volume: Volume,
-        base: &Base,
-    ) -> Result<Self, String> {
+    /// `url`, its root tile's fields kept for the tiles below. Errors on a sphere or bad levels
+    pub(super) fn new(json: &ImplicitJson, url: &str, contents: &[&String], root: &RootTile) -> Result<Self, String> {
+        let RootTile {
+            volume,
+            error,
+            transform,
+            replace,
+            y_up,
+        } = *root;
         let octree = match json.subdivision_scheme.as_str() {
             "QUADTREE" => false,
             "OCTREE" => true,
@@ -425,10 +450,10 @@ impl Implicit {
             subtrees: resolve(url, &json.subtrees.uri),
             contents: contents.iter().map(|uri| resolve(url, uri)).collect(),
             volume,
-            error: base.error,
-            transform: base.transform,
-            replace: base.replace,
-            y_up: base.y_up,
+            error,
+            transform,
+            replace,
+            y_up,
         })
     }
 
@@ -440,34 +465,46 @@ impl Implicit {
         (branching.pow(local) - 1) / (branching - 1) + morton(x, y, z, self.octree)
     }
 
-    /// Bounding sphere and box, error and the rest of an implicit tile
-    fn base(&self, tile: Coord, depth: u32) -> Base {
+    /// An implicit tile with `contents`: its bounding sphere and box, its error halved at each level, the rest its
+    /// root's
+    fn tile(&self, tile: Coord, depth: u32, contents: Vec<Content>) -> Tile {
         let volume = self.volume.subdivide(tile, self.octree);
         let (center, radius) = volume.sphere(&self.transform).unwrap_or((DVec3::ZERO, 0.0));
 
-        Base {
+        Tile {
             center,
             radius,
             bounds: volume.oriented(&self.transform),
             error: self.error / f64::from(tile.level).exp2(),
             replace: self.replace,
+            contents,
             transform: self.transform,
             y_up: self.y_up,
             depth,
+            children: Vec::new(),
+            implicit: None,
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::tests::view;
-    use super::super::{Node, select};
+    use super::super::tileset::{Inherited, read_list};
     use super::*;
-    use isard_core::loading::Readiness;
-    use isard_map::camera::Camera;
 
-    /// A quadtree over a region around Lille: subtrees of 2 levels, 4 levels in all
-    fn implicit() -> Tree {
+    impl Placeholder {
+        /// `expand` into a list
+        fn expand_list(self, bytes: &[u8], url: &str) -> Result<Vec<Tile>, String> {
+            let mut tiles = Vec::new();
+
+            self.expand(bytes, url, &mut tiles)?;
+
+            Ok(tiles)
+        }
+    }
+
+    /// A quadtree over a region around Lille: subtrees of 2 levels, 4 levels in all; its placeholder tile
+    fn implicit() -> Tile {
         let r = |d: f64| d.to_radians();
         let json = format!(
             r#"{{"asset":{{"version":"1.1"}},"geometricError":1000,"root":{{
@@ -480,12 +517,16 @@ mod tests {
             r(3.12),
             r(50.68)
         );
-        let mut tree = Tree::default();
+        let mut tiles = read_list(
+            json.as_bytes(),
+            "https://example.org/implicit/tileset.json?key=1",
+            &Inherited::ROOT,
+        )
+        .unwrap();
 
-        tree.add(json.as_bytes(), "https://example.org/implicit/tileset.json?key=1", None)
-            .unwrap();
+        assert_eq!(tiles.len(), 1);
 
-        tree
+        tiles.remove(0)
     }
 
     /// A binary subtree file
@@ -525,78 +566,65 @@ mod tests {
         )
     }
 
+    /// The placeholder of a tile
+    fn placeholder(tile: Tile) -> Placeholder {
+        tile.implicit.expect("a placeholder")
+    }
+
     #[test]
     fn implicit_tiling_grows_from_its_subtrees() {
-        let mut tree = implicit();
-
-        assert_eq!(tree.nodes.len(), 1);
-
         let url = |s: &str| format!("https://example.org/implicit/{s}?key=1");
+        let root = implicit();
 
-        assert_eq!(tree.nodes[0].content, Content::Tileset(url("subtrees/0/0/0.subtree")));
+        assert_eq!(root.contents, [Content::Tileset(url("subtrees/0/0/0.subtree"))]);
+        assert_eq!(root.depth, 0);
 
-        let file = root_subtree();
+        let root = placeholder(root);
 
-        assert!(!tree.expandable(0));
+        assert!(!root.in_memory());
 
-        let root = tree.add(&file, &url("subtrees/0/0/0.subtree"), Some(0)).unwrap();
-
-        assert_eq!(tree.nodes[0].content, Content::None, "the placeholder, once expanded");
-        assert_eq!(tree.nodes[0].children, [root]);
-        assert_eq!(tree.nodes[root].content, Content::None);
-
-        let children: Vec<&Node> = tree.nodes[root].children.iter().map(|&c| &tree.nodes[c]).collect();
-
-        assert_eq!(children.len(), 2);
-        assert_eq!(children[0].content, Content::Mesh(url("content/1/0/0.glb")));
-        assert_eq!(children[1].content, Content::Mesh(url("content/1/1/1.glb")));
-        assert!((children[0].error - 250.0).abs() < 1e-9);
-
-        // The south-west child is west and south of the north-east one
-        let (a, b) = (children[0].geodetic, children[1].geodetic);
-
-        assert!(a.x < b.x && a.y < b.y, "{a} {b}");
-        // Below 1/0/0, the placeholder of subtree 2/0/0
-        assert_eq!(children[0].children.len(), 1);
-        assert_eq!(children[1].children, Vec::<usize>::new());
-
-        let placeholder = children[0].children[0];
-
-        assert_eq!(
-            tree.nodes[placeholder].content,
-            Content::Tileset(url("subtrees/2/0/0.subtree"))
-        );
-
-        // Subtree 2/0/0 in JSON, everything available: its root and 4 children, the last level
-        let before = tree.nodes.len();
-        let constant = br#"{"tileAvailability":{"constant":1},"contentAvailability":[{"constant":1}],
-            "childSubtreeAvailability":{"constant":0}}"#;
-        let sub = tree
-            .add(constant, &url("subtrees/2/0/0.subtree"), Some(placeholder))
+        let tiles = root
+            .expand_list(&root_subtree(), &url("subtrees/0/0/0.subtree"))
             .unwrap();
 
-        assert_eq!(tree.nodes.len(), before + 5);
-        assert_eq!(tree.nodes[sub].content, Content::Mesh(url("content/2/0/0.glb")));
-        assert_eq!(tree.nodes[sub].children.len(), 4);
-        assert!(
-            tree.nodes[sub]
-                .children
-                .iter()
-                .all(|&c| tree.nodes[c].children.is_empty())
-        );
+        // The root (no content), 1/0/0 and the placeholder of subtree 2/0/0 below it, 1/1/1
+        assert_eq!(tiles.len(), 4);
+        assert_eq!(tiles[0].contents, []);
+        assert_eq!(tiles[0].depth, 1);
+        assert_eq!(tiles[0].children, [1, 3]);
+        assert_eq!(tiles[1].contents, [Content::Mesh(url("content/1/0/0.glb"))]);
+        assert_eq!(tiles[3].contents, [Content::Mesh(url("content/1/1/1.glb"))]);
+        assert!((tiles[1].error - 250.0).abs() < 1e-9);
+        assert_eq!(tiles[1].children, [2]);
+        assert_eq!(tiles[3].children, Vec::<usize>::new());
+        assert_eq!(tiles[2].contents, [Content::Tileset(url("subtrees/2/0/0.subtree"))]);
+        assert_eq!(tiles[2].depth, 3);
 
-        // The traversal goes through the placeholders down to the fine tiles
-        let mut c = Camera::new(3.015, 50.5925, 17.0);
+        // The south-west child is west and south of the north-east one
+        let [a, b] = [&tiles[1], &tiles[3]].map(|t| t.bounds.unwrap().geodetic);
 
-        c.width = 1200.0;
-        c.height = 800.0;
+        assert!(a.x < b.x && a.y < b.y, "{a} {b}");
 
-        let s = select(&tree, 0, &c.view(), 16.0, &|i| match tree.nodes[i].content {
-            Content::Mesh(_) => Readiness::Ready,
-            _ => Readiness::Empty,
-        });
+        // Subtree 2/0/0 in JSON, everything available: its root and 4 children, the last level
+        let constant = br#"{"tileAvailability":{"constant":1},"contentAvailability":[{"constant":1}],
+            "childSubtreeAvailability":{"constant":0}}"#;
+        let mut tiles = tiles;
+        let below = placeholder(tiles.remove(2))
+            .expand_list(constant, &url("subtrees/2/0/0.subtree"))
+            .unwrap();
 
-        assert!(s.draw.iter().any(|&i| tree.nodes[i].depth >= 4), "{s:?}");
+        assert_eq!(below.len(), 5);
+        assert_eq!(below[0].contents, [Content::Mesh(url("content/2/0/0.glb"))]);
+        assert_eq!(below[0].children, [1, 2, 3, 4]);
+        assert_eq!(below[0].depth, 4, "below its placeholder");
+        assert!(below[1..].iter().all(|t| t.children.is_empty() && t.implicit.is_none()));
+    }
+
+    #[test]
+    fn a_tile_not_available_expands_into_nothing() {
+        let nothing = br#"{"tileAvailability":{"constant":0},"childSubtreeAvailability":{"constant":0}}"#;
+
+        assert!(placeholder(implicit()).expand_list(nothing, "").unwrap().is_empty());
     }
 
     #[test]
@@ -613,63 +641,48 @@ mod tests {
             r(3.12),
             r(50.68)
         );
-        let mut tree = Tree::default();
-
-        tree.add(json.as_bytes(), "https://example.org/o/tileset.json", None)
-            .unwrap();
-
+        let mut root = read_list(json.as_bytes(), "https://example.org/o/tileset.json", &Inherited::ROOT).unwrap();
         let constant = br#"{"tileAvailability":{"constant":1},"contentAvailability":[{"constant":1}],
             "childSubtreeAvailability":{"constant":0}}"#;
-
-        tree.add(constant, "https://example.org/o/s/0/0/0/0.json", Some(0))
+        let mut tiles = placeholder(root.remove(0))
+            .expand_list(constant, "https://example.org/o/s/0/0/0/0.json")
             .unwrap();
+
         // 3 levels (1 + 8 + 64 tiles), then 512 placeholders expanding from memory
-        assert_eq!(tree.nodes.len(), 1 + 73 + 512);
+        assert_eq!(tiles.len(), 73 + 512);
         // Contents without extension are taken for meshes (the decoder tells by the bytes)
         assert_eq!(
-            tree.nodes[1].content,
-            Content::Mesh("https://example.org/o/c/0/0/0/0".into())
+            tiles[0].contents,
+            [Content::Mesh("https://example.org/o/c/0/0/0/0".into())]
         );
 
-        let placeholder = tree.nodes.len() - 1;
+        let last = placeholder(tiles.pop().unwrap());
 
-        assert!(tree.expandable(placeholder));
+        assert!(last.in_memory());
 
-        let before = tree.nodes.len();
-        let tile = tree.add(&[], "", Some(placeholder)).unwrap();
+        let below = last.expand_list(&[], "").unwrap();
 
-        assert_eq!(tree.nodes.len(), before + 73);
+        assert_eq!(below.len(), 73);
         assert_eq!(
-            tree.nodes[tile].content,
-            Content::Mesh("https://example.org/o/c/3/7/7/7".into())
+            below[0].contents,
+            [Content::Mesh("https://example.org/o/c/3/7/7/7".into())]
         );
-        assert!(!tree.expandable(placeholder));
     }
 
     #[test]
     fn malformed_implicit_tilesets_are_errors() {
-        let mut tree = implicit();
         // Too short a bitstream, an external buffer, garbage
         let short = subtree_file(
             r#"{"buffers":[{"byteLength":1}],"bufferViews":[{"buffer":0,"byteLength":1}],
                 "tileAvailability":{"bitstream":0},"childSubtreeAvailability":{"bitstream":0}}"#,
             &[0xff],
         );
-
-        assert!(tree.add(&short, "", Some(0)).is_err());
-
-        let mut tree = implicit();
         let external = br#"{"buffers":[{"byteLength":8,"uri":"a.bin"}],"bufferViews":[{"buffer":0,"byteLength":8}],
             "tileAvailability":{"bitstream":0},"childSubtreeAvailability":{"constant":0}}"#;
 
-        assert!(tree.add(external, "", Some(0)).is_err());
-
-        let mut tree = implicit();
-
-        assert!(
-            tree.add(b"subt\x01\0\0\0\xff\xff\xff\xff\xff\xff\xff\xff", "", Some(0))
-                .is_err()
-        );
+        for file in [&short[..], external, b"subt\x01\0\0\0\xff\xff\xff\xff\xff\xff\xff\xff"] {
+            assert!(placeholder(implicit()).expand_list(file, "").is_err());
+        }
 
         // Schemes and levels
         for implicit in [
@@ -683,7 +696,7 @@ mod tests {
                 "geometricError":1,"implicitTiling":{{{implicit},"subtrees":{{"uri":"s"}}}}}}}}"#
             );
 
-            assert!(Tree::default().add(json.as_bytes(), "", None).is_err(), "{implicit}");
+            assert!(read_list(json.as_bytes(), "", &Inherited::ROOT).is_err(), "{implicit}");
         }
     }
 
@@ -709,10 +722,13 @@ mod tests {
             }
             bytes.truncate(bytes.len() - next(8));
 
-            let mut tree = implicit();
+            // Then every placeholder the subtree leaves in memory
+            let mut pending: Vec<Tile> = placeholder(implicit()).expand_list(&bytes, "").unwrap_or_default();
 
-            if tree.add(&bytes, "", Some(0)).is_ok() {
-                let _ = select(&tree, 0, &view(16.0), 16.0, &|_| Readiness::Pending);
+            while let Some(tile) = pending.pop() {
+                if let Some(p) = tile.implicit.filter(Placeholder::in_memory) {
+                    pending.extend(p.expand_list(&[], "").expect("a subtree in memory"));
+                }
             }
         }
     }

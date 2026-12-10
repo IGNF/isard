@@ -63,7 +63,7 @@ A **functional core in an imperative shell**, close to a hexagonal architecture 
 
 **The dependency rule**: dependencies point inwards. `crates/domain/geodesy` depends on none of the others, and the others
 on it for the domain (`core`, `scene`, `engine`, `tiles3d`, `lidar`, `renderers/wgpu`, `tools`); `tiles3d`, `lidar`
-and `weather` depend on `core` (`tiles3d` also on `isard-layers`, whose `city::tiles3d::content` reads the tiles' contents over `isard-graphic-engine`'s `formats`: glTF, Draco, KTX2, SOG); `scene` on `core`, `geodesy`, `weather` (the flows), `tiles3d` (the models and the 3D
+and `weather` depend on `core` (`tiles3d` also on `isard-layers`, whose `city::tiles3d::{tileset, volume, implicit}` reads the tileset (its tiles, bounding volumes and implicit subtrees) and `city::tiles3d::content` the tiles' contents over `isard-graphic-engine`'s `formats`: glTF, Draco, KTX2, SOG); `scene` on `core`, `geodesy`, `weather` (the flows), `tiles3d` (the models and the 3D
 Tiles' meshes) and `lidar` (the point clouds' style and points); `engine` on `core`, `scene`, `geodesy` and `tiles3d`;
 `renderers/wgpu` on the engine and the pure crates, `renderers/metal` on `core` and `engine`; only the native
 application (`apps/native`) depends on the renderers, nothing on `tools` or the application, and no
