@@ -404,7 +404,7 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
                 self.terrain = Some((
                     RasterSource::relief(memory, options, body, loaders.into())?,
                     exaggeration,
-                ))
+                ));
             }
         }
 

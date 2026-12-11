@@ -99,7 +99,7 @@ describe('options', () => {
     expect(engine.last('setGlobe')).toEqual([true]);
     expect(engine.last('setSky')).toEqual([true]);
     expect(engine.last('setAtmosphere')).toEqual([undefined]);
-    expect(engine.last('setTerrain')).toEqual([undefined, 1, []]);
+    expect(engine.last('setTerrain')).toEqual([undefined, []]);
     expect(engine.last('setImmediateLoading')).toEqual([true]);
 
     const background = engine.last('setBackground') as number[];
@@ -151,32 +151,31 @@ describe('options', () => {
     expect(engine.last('setSky')).toEqual([false]);
     expect(engine.last('setImmediateLoading')).toEqual([false]);
     expect(engine.last('setBackground')).toEqual([1, 0, 0]);
-    expect(engine.last('setTerrain')).toEqual(['{}', 2, []]);
+    expect(engine.last('setTerrain')).toEqual(['{"exaggeration":2}', []]);
     expect(map.getCamera()).toMatchObject({ center: [5, 45], zoom: 8 });
   });
 
-  test('terrain: the options sent as JSON without the exaggeration, which goes by itself; setTerrain(false) removes it', async () => {
+  test('terrain: the options sent as JSON, the exaggeration with them; setTerrain(false) removes it', async () => {
     const { engine, map } = await create({ terrain: true });
 
     // Every default: the engine resolves the preset
-    expect(engine.last('setTerrain')).toEqual(['{}', 1, []]);
+    expect(engine.last('setTerrain')).toEqual(['true', []]);
     map.setTerrain('ign');
-    expect(engine.last('setTerrain')).toEqual(['{"model":"ign"}', 1, []]);
+    expect(engine.last('setTerrain')).toEqual(['"ign"', []]);
     map.setTerrain({ model: 'ign', exaggeration: 1.5, geoid: false });
-    expect(engine.last('setTerrain')).toEqual(['{"model":"ign","geoid":false}', 1.5, []]);
+    expect(engine.last('setTerrain')).toEqual(['{"model":"ign","exaggeration":1.5,"geoid":false}', []]);
     map.setTerrain({ url: 'https://dem.example/{z}/{x}/{y}.png', encoding: 'mapbox' });
     expect(engine.last('setTerrain')).toEqual([
       '{"url":"https://dem.example/{z}/{x}/{y}.png","encoding":"mapbox"}',
-      1,
       [],
     ]);
     map.setTerrain(false);
-    expect(engine.last('setTerrain')).toEqual([undefined, 1, []]);
+    expect(engine.last('setTerrain')).toEqual([undefined, []]);
   });
 
   test('terrain COGs: read by a loader of the page named by index, the same for the same file', async () => {
     const { engine, map } = await create({ terrain: { url: 'https://dem.example/dem.tif' } });
-    const [options, , loaders] = engine.last('setTerrain') ?? [];
+    const [options, loaders] = engine.last('setTerrain') ?? [];
 
     expect(JSON.parse(options as string)).toEqual({ url: 'https://dem.example/dem.tif', format: 'cog', loader: 0 });
     expect(loaders).toHaveLength(1);
@@ -185,10 +184,12 @@ describe('options', () => {
     // Only the exaggeration changed: the same function, so the engine keeps its tiles
     map.setTerrain({ url: 'https://dem.example/dem.tif', exaggeration: 2 });
 
-    const [, exaggeration, again] = engine.last('setTerrain') ?? [];
+    const [again, againLoaders] = engine.last('setTerrain') ?? [];
 
-    expect(exaggeration).toBe(2);
-    expect((again as unknown[])[0]).toBe((loaders as unknown[])[0]);
+    expect(JSON.parse(again as string).exaggeration).toBe(2);
+    const [loader] = againLoaders as unknown[];
+    const [first] = loaders as unknown[];
+    expect(loader).toBe(first);
   });
 
   test('terrain sources: each COG given the index of its loader, the others sent as they are', async () => {
@@ -199,10 +200,10 @@ describe('options', () => {
       { url: 'https://dem.example/b', format: 'cog' as const },
     ];
     const { engine, map } = await create({ terrain: { sources, exaggeration: 3 } });
-    const [options, exaggeration, loaders] = engine.last('setTerrain') ?? [];
+    const [options, loaders] = engine.last('setTerrain') ?? [];
 
-    expect(exaggeration).toBe(3);
     expect(JSON.parse(options as string)).toEqual({
+      exaggeration: 3,
       sources: [
         { model: 'terrain-tiles' },
         { url: 'https://dem.example/a.tif', bounds: [-5, 41, 10, 51], format: 'cog', loader: 0 },
@@ -350,11 +351,11 @@ describe('options', () => {
       element.className === 'isard-attrib-inner' ? element : element.children.map(credits).find(Boolean);
 
     expect(credits(container)?.innerHTML).toBe('NASA');
-    // The body's own relief is the engine's to resolve: only `{}` is sent
+    // The body's own relief is the engine's to resolve: only `true` is sent
     map.setTerrain(true);
-    expect(engine.last('setTerrain')).toEqual(['{}', 1, []]);
+    expect(engine.last('setTerrain')).toEqual(['true', []]);
     map.setTerrain({ url: 'https://moon.example/{z}/{x}/{y}.bil', exaggeration: 3 });
-    expect(engine.last('setTerrain')).toEqual(['{"url":"https://moon.example/{z}/{x}/{y}.bil"}', 3, []]);
+    expect(engine.last('setTerrain')).toEqual(['{"url":"https://moon.example/{z}/{x}/{y}.bil","exaggeration":3}', []]);
   });
 
   test('another body: its radius and flattening, its atmosphere and color', async () => {
@@ -408,7 +409,7 @@ describe('options', () => {
     expect((engine.last('setGlobeColor') as number[]).map((v) => Math.round(v * 255))).toEqual([0xb5, 0x71, 0x4a]);
     expect(map.getCamera()).toEqual({ center: [0, 0], zoom: 2, pitch: 0, bearing: 0 });
     map.setTerrain({ exaggeration: 2 });
-    expect(engine.last('setTerrain')).toEqual(['{}', 2, []]);
+    expect(engine.last('setTerrain')).toEqual(['{"exaggeration":2}', []]);
   });
 
   test('an equirectangular raster is reprojected by a loader, one level finer in Web Mercator', async () => {
