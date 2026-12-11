@@ -20,6 +20,10 @@ use std::collections::HashMap;
 
 /// A 3D tile's content to load: where it is, how it is placed, and whether the view waits for it
 #[derive(Clone, Debug, PartialEq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent flags of one request (axis, urgency, reload, compression), written as bytes one by one"
+)]
 pub struct Tiles3dTask {
     /// The content's URL, resolved against its tileset
     pub url: String,

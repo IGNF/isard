@@ -266,8 +266,11 @@ impl<B: TileBackend> Tiles3dLayer<B> {
             .push((node, id, Arrival::Mesh(std::rc::Rc::new(mesh), images)));
     }
 
-    /// The images a worker prepared for task `id` (`tiles3dArrived`), kept until its words are taken; false (the
-    /// images left to the caller) when the layer no longer waits for it
+    /// The images a worker prepared for task `id` (`tiles3dArrived`), kept until its words are taken
+    ///
+    /// # Errors
+    ///
+    /// The layer does not wait for task `id`: the images given back, for the caller to close
     #[cfg(target_arch = "wasm32")]
     pub fn images_prepared(&mut self, id: u32, images: js_sys::Array) -> Result<(), js_sys::Array> {
         if !self.requests.values().any(|&request| request == id) {
