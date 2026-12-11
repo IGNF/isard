@@ -15,6 +15,7 @@ import type { Json } from '../style/vectorstyle.ts';
 import type { LayerHost } from '../types.ts';
 import { parseColor, type Ramp, rampTexels } from '../util/color.ts';
 import type { Feature, FeatureCollection, FeatureData, Geometry, Position, Properties } from '../util/geojson.ts';
+import { isRecord } from '../util/guards.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 import {
   circleArrays,

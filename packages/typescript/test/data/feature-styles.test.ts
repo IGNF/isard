@@ -287,10 +287,13 @@ const record = async (c: Case): Promise<Sent> => {
   const from = engine.calls.length;
   const data = { type: 'FeatureCollection' as const, features: c.properties.map((p, i) => featureOf(c.layer, p, i)) };
   const options = { data, ...withCallbacks(c.style) } as never;
-  const layer =
-    c.layer === 'extrusions'
-      ? map.addExtrusions(options)
-      : { circles: map.addCircles, lines: map.addLines, fills: map.addFills }[c.layer].call(map, options);
+  const add = {
+    extrusions: () => map.addExtrusions(options),
+    circles: () => map.addCircles(options),
+    lines: () => map.addLines(options),
+    fills: () => map.addFills(options),
+  };
+  const layer = add[c.layer]();
 
   if (c.values) layer.setValues(Float32Array.from(c.values, (v) => v ?? Number.NaN));
 
