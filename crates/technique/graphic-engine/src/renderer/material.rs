@@ -661,6 +661,17 @@ const FILL_FEATURES: [Step; 1] = [Step {
     blend: Blend::Replace,
 }];
 
+/// The parts each piece of lines is drawn in over the relief (`Material::LineParts`): a number a texel written
+const LINE_PARTS: [Step; 1] = [Step {
+    vertex: "vertex_parts",
+    fragment: "fragment_parts",
+    depth_write: false,
+    compare: Compare::Always,
+    stencil: Stencil::None,
+    colors: true,
+    blend: Blend::Replace,
+}];
+
 /// A network's lines added into its heat map (`Material::NetworkHeat`), thin, as weights
 const NETWORK_HEAT: [Step; 1] = [Step {
     vertex: "vertex",
@@ -1241,7 +1252,7 @@ impl Material {
                 source: Blocks::Tiles, ..
             } => Shader::VectorBlocks,
             Self::TileFills { .. } => Shader::VectorFills,
-            Self::TileLines { .. } | Self::TileGlow => Shader::VectorLines,
+            Self::TileLines { .. } | Self::TileGlow | Self::LineParts { tiles: true } => Shader::VectorLines,
             Self::TileCircles => Shader::VectorCircles,
             Self::Ground { .. } => Shader::RasterCompose,
             Self::Space => Shader::Space,
@@ -1251,7 +1262,7 @@ impl Material {
             Self::Globe => Shader::Globe,
             Self::Shade => Shader::Scene,
             Self::Circles => Shader::Circles,
-            Self::Lines { .. } => Shader::Lines,
+            Self::Lines { .. } | Self::LineParts { tiles: false } => Shader::Lines,
             Self::Fills { .. } | Self::FillFeatures => Shader::Fills,
             Self::Volumes => Shader::Volumes,
             Self::Network { .. } | Self::NetworkHeat => Shader::Network,
@@ -1298,7 +1309,7 @@ impl Material {
                 colors: &[TargetFormat::Packed],
                 depth: None,
             },
-            Self::FillFeatures => Offscreen {
+            Self::FillFeatures | Self::LineParts { .. } => Offscreen {
                 colors: &[TargetFormat::Ids],
                 depth: None,
             },
@@ -1351,6 +1362,14 @@ impl Material {
             // A volume's vertex as a fill's (`mesh::volumes::VolumeVertex`): seen from inside as from outside
             Self::TileFills { .. } | Self::Fills { .. } | Self::Volumes => one(&FILL_BUFFER, Topology::Triangles),
             Self::TileLines { .. } | Self::TileGlow => one(&PIECE_BUFFER, Topology::Strip),
+            // A small triangle over each piece's texel
+            Self::LineParts { tiles: true } => one(&PIECE_BUFFER, Topology::Triangles),
+            Self::LineParts { tiles: false } => Vertices {
+                buffers: LINE_BUFFERS.split_at(1).0,
+                topology: Topology::Triangles,
+                front: Winding::Counterclockwise,
+                cull: false,
+            },
             Self::TileCircles | Self::Circles => one(&POINT_BUFFER, Topology::Strip),
             Self::Symbols { .. } => one(&QUAD_BUFFER, Topology::Strip),
             Self::Tiles3d { featured, .. } => Vertices {
@@ -1520,6 +1539,7 @@ impl Material {
                 | Self::SplatsAlone
                 | Self::SplatsCompose
                 | Self::FillFeatures
+                | Self::LineParts { .. }
                 | Self::NetworkHeat
                 | Self::HeatBlur
                 | Self::DepthCopy
@@ -1564,6 +1584,7 @@ const fn screen_steps(material: Material, pass: Pass) -> &'static [Step] {
         (Material::SplatsAlone, Pass::Offscreen) => &SPLATS_ALONE,
         (Material::SplatsCompose, Pass::Color) => &SPLATS_LAID,
         (Material::FillFeatures, Pass::Offscreen) => &FILL_FEATURES,
+        (Material::LineParts { .. }, Pass::Offscreen) => &LINE_PARTS,
         (Material::NetworkHeat, Pass::Offscreen) => &NETWORK_HEAT,
         (Material::HeatBlur, Pass::Offscreen) => &HEAT_BLUR,
         (Material::DepthCopy, Pass::Offscreen) => &DEPTH_COPY,
@@ -1751,6 +1772,8 @@ mod tests {
             Material::SplatsAlone,
             Material::SplatsCompose,
             Material::FillFeatures,
+            Material::LineParts { tiles: false },
+            Material::LineParts { tiles: true },
             Material::NetworkHeat,
             Material::HeatBlur,
             Material::HeatLay,

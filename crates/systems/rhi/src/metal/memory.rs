@@ -157,6 +157,32 @@ impl Memory {
         let Some(&Reading::Asked(image, (x, y, width, height))) = objects.reads.get(id) else {
             return;
         };
+        // A buffer read whole
+        if let Some(source) = objects.buffer_of(image) {
+            let bytes = source.length();
+            let (Some(buffer), Some(blit)) = (
+                self.device
+                    .newBufferWithLength_options(bytes.max(1), MTLResourceOptions::StorageModeShared),
+                commands.blitCommandEncoder(),
+            ) else {
+                return;
+            };
+
+            // SAFETY: the whole of the source, into a buffer as large
+            unsafe {
+                blit.copyFromBuffer_sourceOffset_toBuffer_destinationOffset_size(source, 0, &buffer, 0, bytes);
+            }
+            blit.endEncoding();
+            if let Some(reading) = objects.reads.get_mut(id) {
+                *reading = Reading::Copying {
+                    buffer,
+                    bytes,
+                    commands: Retained::from(commands),
+                };
+            }
+
+            return;
+        }
         let Some(texture) = objects.texture(image) else {
             return;
         };
@@ -722,6 +748,16 @@ impl Gpu for Memory {
         memory::Read::new(id, self.released.clone())
     }
 
+    fn read_buffer(&self, buffer: &Buffer) -> memory::Read {
+        let Handle(id) = self
+            .objects
+            .borrow_mut()
+            .reads
+            .insert(Reading::Asked(buffer.object(), (0, 0, 0, 0)));
+
+        memory::Read::new(id, self.released.clone())
+    }
+
     /// Once the commands that copied it are done (`encode_reads`), its bytes; None before, without waiting. A read no
     /// commands have copied yet is copied by commands of its own, sent now: taken once they are done
     fn take(&self, read: &memory::Read) -> Option<Result<Vec<u8>, String>> {
@@ -897,5 +933,24 @@ mod tests {
         );
         memory.release();
         assert!(memory.objects().buffers.get(Handle(id)).is_none());
+    }
+
+    #[test]
+    fn a_buffer_is_read_back_whole() {
+        let Some(memory) = memory() else { return };
+        let bytes: Vec<u8> = (0..=255).collect();
+        let buffer = memory.buffer(BufferUse::Instances, &bytes);
+        let read = memory.read_buffer(&buffer);
+        // Copied by commands of its own at the first take, then taken once they are done
+        let taken = (0..1000).find_map(|_| {
+            let taken = memory.take(&read);
+
+            if taken.is_none() {
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            taken
+        });
+
+        assert_eq!(taken, Some(Ok(bytes)));
     }
 }

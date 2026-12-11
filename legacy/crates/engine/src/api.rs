@@ -9,6 +9,7 @@ use crate::map::{Map, Slot};
 use glam::DVec2;
 use isard_core::view::tiles::{Previous, select_lifted};
 use isard_data::style::layer::LayerRule;
+use isard_graphic_engine::renderer::feature_tables::FeatureTables;
 use isard_graphic_engine::renderer::feature_texels_of_floats;
 use isard_graphic_engine::renderer::picking::{Drawn, Hit, Nodes};
 use isard_graphic_engine::renderer::tiles::UploadedTile;
@@ -20,7 +21,6 @@ use isard_map::camera::tiles::TileId;
 use isard_rhi::memory::Gpu;
 use isard_scene::cartography::vectors::VectorLayer;
 use isard_scene::cartography::vectors::tile::Tile;
-use isard_scene::features::Features;
 
 /// A vector tile come from its task (the page's workers, the native application's threads), waiting for its upload
 /// at a frame's upload step, in its budget (`upload_next_vector_tile`)
@@ -213,10 +213,10 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
 
     /// Runs `f` on the features of feature layer `id` (lines, circles, fills, volumes: theirs; extrusions and vector
     /// tiles: those of batch or tile `key`, every one's without), `gpu` writing what they hold
-    pub fn with_features(&mut self, id: u32, key: Option<u32>, mut f: impl FnMut(&mut Features)) {
+    pub fn with_features(&mut self, id: u32, key: Option<u32>, mut f: impl FnMut(&mut FeatureTables)) {
+        use isard_layers::feature_layers::{circles::CircleLayer, fills::FillLayer, lines::LineLayer};
         use isard_scene::city::extrusions::ExtrusionLayer;
         use isard_scene::city::volumes::VolumeLayer;
-        use isard_scene::data::{circles::CircleLayer, fills::FillLayer, lines::LineLayer};
 
         let Some((_, Slot::Layer(layer))) = self.layers.iter_mut().find(|(i, _)| *i == id) else {
             return;
@@ -240,7 +240,7 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         }
     }
 
-    /// The style of feature layer `id`'s features (`Features::set_style`)
+    /// The style of feature layer `id`'s features (`FeatureTables::set_style`)
     pub fn set_feature_style(&mut self, gpu: &dyn Gpu, (id, key): (u32, Option<u32>), style: &[f32]) {
         self.with_features(id, key, |features| features.set_style(gpu, style));
     }

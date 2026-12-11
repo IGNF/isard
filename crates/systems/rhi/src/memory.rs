@@ -41,8 +41,8 @@ pub enum BufferUse {
     Vertices,
     /// A mesh's indices (u32)
     Indices,
-    /// A draw's instances (a vector tile's line pieces), written again by the layer (`Gpu::write`) and read back by
-    /// the backend's own passes (the pieces sorted by their parts over the relief)
+    /// A draw's instances (a vector tile's line pieces), written again by the layer (`Gpu::write`) and read back
+    /// (`Gpu::read_buffer`: the pieces sorted by their parts over the relief)
     Instances,
     /// Read and written by compute kernels (`compute`), read as vertices or instances too (a tile's splats' order,
     /// projected), written by the layer (`Gpu::write`)
@@ -653,6 +653,10 @@ pub trait Gpu {
     /// Asks for the bytes of `image`'s region (`x`, `y`, width, height, texels), read once the GPU has drawn what
     /// this frame draws there: the picking's pixels, a probe's
     fn read(&self, image: &Image, region: (u32, u32, u32, u32)) -> Read;
+
+    /// Asks for the bytes of `buffer`, whole, read once the GPU has run what this frame does: what a layer wrote into
+    /// it and the GPU may have changed since (a line layer's pieces, sorted in place by their parts)
+    fn read_buffer(&self, buffer: &Buffer) -> Read;
 
     /// The bytes `read` asked for, its rows packed (4 bytes a texel of a target in colors), once they arrived; None
     /// while on their way, an error if they cannot be read

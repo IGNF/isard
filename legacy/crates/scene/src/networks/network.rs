@@ -22,8 +22,9 @@
 use crate::Frame;
 use glam::DVec2;
 use isard_core::networks::{self, NetworkStyle};
-use isard_core::style::{RAMP_TEXELS, stops};
+use isard_data::style::layer::stops;
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources, Span};
+use isard_graphic_engine::renderer::feature_tables::RAMP_TEXELS;
 use isard_graphic_engine::renderer::overlay::Overlay;
 use isard_graphic_engine::scene::pieces::RELIEF_SEGMENTS;
 use isard_graphic_engine::scene::pieces::{Grid, Lines, Piece};

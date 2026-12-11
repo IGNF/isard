@@ -4,8 +4,8 @@
     "about": "What every trade uses: the map's shell, the layers' base, the overlays and controls, the bindings, the workers, the style expressions, the decoding plumbing, the helpers",
     "src": ["bind", "cli", "decoding", "layers", "map", "react", "style", "ui", "util", "wasm", "workers"],
     "test": ["bind", "cli", "decoding", "layers", "map", "react", "shared", "style", "ui", "util", "workers"],
-    "rust": ["draw", "loading", "mesh", "raster", "style", "view"],
-    "scene": ["backdrop", "custom", "depth_copy", "effects", "features", "raster", "shadows"]
+    "rust": ["draw", "loading", "mesh", "raster", "view"],
+    "scene": ["backdrop", "custom", "depth_copy", "effects", "raster", "shadows"]
   },
   "trades": {
     "geodesy": {
@@ -23,11 +23,7 @@
     "data": {
       "about": "Features and the exchange formats: GeoJSON, GeoArrow and columns, Shapefile, KML, GPX, CSV, TopoJSON, WKB, MVT, WFS; the feature layers",
       "ts": "data",
-      "rust": [
-        "crates/domain/layers/src/feature_layers",
-        "legacy/crates/core/src/data.rs",
-        "legacy/crates/scene/src/data"
-      ],
+      "rust": ["crates/domain/layers/src/feature_layers", "legacy/crates/core/src/data.rs"],
       "uses": ["geodesy"]
     },
     "networks": {

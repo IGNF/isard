@@ -8,7 +8,7 @@ use crate::map::LayerSlots;
 use crate::map::{Map, Slot};
 use glam::DVec2;
 use isard_core::cartography::symbols::{Relief, Scene, collision};
-use isard_core::style::stops_of;
+use isard_data::style::layer::stops_of;
 use isard_graphic_engine::renderer::frame::Relief as ReliefPages;
 use isard_layers::relief::kept::KeptAltitudes;
 use isard_map::camera::{Camera, View};

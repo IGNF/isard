@@ -1,21 +1,18 @@
-//! Points made ready for the GPU, for the circle layers: offsets from the middle of their bounds in two f32 parts (exact
+//! Points made ready for the GPU, for the circle layers (`Material::Circles`): offsets from the middle of their bounds in two f32 parts (exact
 //! for a layer as large as the world), sorted by square of a grid over them so that only the squares in view are drawn
 
-use isard_graphic_engine::scene::pieces;
-
+use crate::renderer::material::Point;
+use crate::scene;
+use crate::scene::pieces::{self, Grid};
 use glam::DVec2;
-use isard_graphic_engine::scene;
-use isard_graphic_engine::scene::pieces::Grid;
 
 /// Squares of the culling grid along the longer side of the layer
 const SQUARES_ACROSS: f64 = 32.0;
 /// Smallest square of the culling grid, Mercator (about 100 m at the equator)
 const MIN_SQUARE: f64 = 100.0 / 40_075_016.686;
 
-pub use isard_graphic_engine::renderer::material::Point;
-
 /// Points sorted by square of their culling grid, offsets from the middle of their bounds
-pub struct Sorted {
+pub struct SortedPoints {
     /// Lower bound of the points
     pub min: DVec2,
     /// Upper bound of the points
@@ -28,7 +25,7 @@ pub struct Sorted {
     pub data: Vec<Point>,
 }
 
-impl Sorted {
+impl SortedPoints {
     /// The origin of the offsets: the middle of the bounds
     #[must_use]
     pub fn origin(&self) -> DVec2 {
@@ -39,7 +36,7 @@ impl Sorted {
 /// Points (Mercator, interleaved) and their features sorted by square of a grid over them, in their order within a
 /// square; the points that are not numbers left out (one at infinity would stretch the grid to nothing)
 #[must_use]
-pub fn sort(points: &[f64], feature: &[u32]) -> Sorted {
+pub fn sort(points: &[f64], feature: &[u32]) -> SortedPoints {
     let (merc, feature): (Vec<DVec2>, Vec<u32>) = scene::points(points)
         .into_iter()
         .zip(feature.iter().copied())
@@ -56,7 +53,7 @@ pub fn sort(points: &[f64], feature: &[u32]) -> Sorted {
         .map(|&k| Point::new(merc[k as usize] - origin, feature[k as usize]))
         .collect();
 
-    Sorted {
+    SortedPoints {
         min,
         max,
         grid,

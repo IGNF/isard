@@ -111,7 +111,7 @@ flowchart TB
 - The decoding workers run the 3D Tiles module (`isard_tiles3d_bg.wasm`, `legacy/crates/tiles3d` with `module`), not the
   engine: the engine takes what they decode. The tiles' loading state (`isard_core::loading`) and vertices
   (`isard_graphic_engine::renderer::meshes::vertices::points`) are shared there too.
-- In `legacy/crates/core`, shared with the workers' modules and tested natively, the base: the feature styles (`style`), the points of the circles (`mesh::points`), the line layers' pieces
+- In `legacy/crates/core`, shared with the workers' modules and tested natively, the base: the line layers' pieces
   (`mesh::polylines`); the layers' anchor is `isard_graphic_engine::renderer::overlay`, the fills' prisms
   (`isard_graphic_engine::scene::prisms`; their picking in `isard_graphic_engine::scene::shapes`), the raster tiles' pool and a 3D tile's drape rows are
   `isard_graphic_engine::renderer::pages`, the relief's altitudes `isard_layers::relief`; and each trade's folder: the labels, their placement and fading (`cartography::symbols::Labels`:

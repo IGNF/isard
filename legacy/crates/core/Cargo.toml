@@ -25,6 +25,8 @@ isard-rhi = { path = "../../../crates/systems/rhi" }
 # The buildings' extrusion and the vector tiles' geometry made ready for the GPU, re-exported by `city::extrusion` and
 # `cartography::vector_tiles`
 isard-layers = { path = "../../../crates/domain/layers" }
+# The zoom stops of a layer-wide style (`isard_data::style::layer::stops`) the labels and the network read
+isard-data = { path = "../../../crates/technique/data" }
 
 [lints]
 workspace = true

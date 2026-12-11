@@ -111,6 +111,20 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   center and scale) or the relief's tops change, where the former selection walked it every frame. The relief's tiles
   are chosen at its own step in `isard-layers::relief::source::tiles`, and the camera follows the relief through one
   function for the page and the native app (`isard_engine::map::follow_camera`). `isard_scene::ground` and `isard_core::mesh::tile_grid` are removed.
+- The feature layers' tables on the GPU (each feature's style, value and visibility, the ramp, the layer's uniforms)
+  moved to the graphic engine (`isard-graphic-engine::renderer::feature_tables`, `FeatureTables`, with the floats per
+  feature and the texels each layer keeps), their layer-wide style and zoom stops to `isard-data::style::layer`, and
+  the circles' points sorted by grid square to `scene::sorted_points`; the lines, circles, fills, volumes, extrusions
+  and vector tiles of the former base read them there. The circle, line and fill layers themselves (their geometry
+  on the GPU, their squares in view, their draw list each frame, a fill's prisms over the relief and its picking)
+  moved from the former scene to `isard-layers::feature_layers::{circles, lines, fills}`. A line layer sorts its
+  pieces by their parts over the relief itself, on every backend: the pass is a draw of `Material::LineParts` off the
+  frame (`isard-graphic-engine::renderer::parts`, formerly WebGPU calls of the page's engine), its target and the
+  pieces read back through the GPU's memory (`isard-rhi`'s `Gpu::read`, and `Gpu::read_buffer`, new; on wgpu an
+  `Ids` target can be copied out). The vector tiles' layer sorts its tiles' line pieces the same way
+  (`Material::LineParts { tiles: true }`, a list of its own off the frame), on Metal too; the former WebGPU pass and
+  its pipeline are gone. The same draw lists as before
+  (`tests/fixtures/feature-draws.json`, recorded on the former layers).
 
 ### Added
 

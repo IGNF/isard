@@ -7,16 +7,17 @@
 //! the ground and the hills hide them. Each piece is a strip built on screen (`Material::Lines`, `lines.wgsl`), wide
 //! enough for its round caps: two pieces meeting at a point overlap in a round join. A translucent layer draws through
 //! the stencil, so that the overlaps of its joins are not blended twice. Over the relief its pieces are drawn sorted by
-//! their parts once a backend sorted them (`set_sorted`: each bucket with the vertices of its parts), else each with
-//! the relief's most.
+//! their parts once sorted (each bucket with the vertices of its parts), else each with the relief's most: the layer
+//! sorts them itself once the relief under them settles, their parts drawn and read back by the GPU
+//! (`isard_graphic_engine::renderer::parts`, a pass it lists in a list of its own: `parts_list`).
 
 use crate::Frame;
-use crate::features::Features;
 use glam::DVec2;
-use isard_core::style::Layout;
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources, Span};
+use isard_graphic_engine::renderer::feature_tables::{FeatureTables, Layout};
 use isard_graphic_engine::renderer::overlay::Overlay;
-use isard_graphic_engine::scene::pieces::{BUCKETS, Grid, Piece};
+use isard_graphic_engine::renderer::parts::{PartsReading, Reading};
+use isard_graphic_engine::scene::pieces::{BUCKETS, Grid, Laid, Piece, by_parts};
 use isard_graphic_engine::scene::pieces::{PARTS_STRIDE, RELIEF_SEGMENTS, ranges_into};
 use isard_graphic_engine::scene::polylines::{Polylines, line_layer};
 use isard_map::camera::visible;
@@ -26,6 +27,9 @@ use isard_rhi::memory::{Group, Handle};
 
 /// Caps of a line's ends (`lines.wgsl`): round
 const CAP_ROUND: f32 = 1.0;
+/// Frames the relief's generation lasts before the pieces are sorted again for it: not at each of its generations as
+/// it comes (sorting a million pieces takes some 15 ms), drawn meanwhile as last sorted
+const SETTLED_FRAMES: u32 = 10;
 
 const _: () = assert!(size_of::<Piece>() == 28);
 
@@ -41,7 +45,7 @@ struct LineUniforms {
 /// (feature, length) that the dashes and styles read
 pub struct LineLayer {
     /// Per-feature style (color, width stops, values) and visibility
-    pub features: Features,
+    pub features: FeatureTables,
     /// Dash and gap lengths, in line widths, then a second pair (0, 0 without); 0: solid
     pub dash: [f32; 4],
     /// Their heights are above the sea, else above the ground
@@ -67,6 +71,13 @@ pub struct LineLayer {
     /// Per bucket, the ranges of its sorted pieces in view (a buffer kept from frame to frame)
     bucket_ranges: [Vec<(u32, u32)>; 4],
     list: DrawList,
+    /// The sorting of its pieces by their parts under way, the relief's last generation and the frames it has lasted
+    /// (to sort once it settles), and whether it waits for a frame to sort or take them in
+    sorting: Option<PartsReading>,
+    settling: (u64, u32),
+    waits: bool,
+    /// The pass drawing its pieces' parts, the frame a sorting starts (`renderer::parts`)
+    parts_list: DrawList,
 }
 
 impl LineLayer {
@@ -83,7 +94,7 @@ impl LineLayer {
         (heights, sea): (&[f64], bool),
         feature_count: usize,
     ) -> Result<Self, String> {
-        let features = Features::new(gpu, feature_count, Layout::LINE)?;
+        let features = FeatureTables::new(gpu, feature_count, Layout::LINE)?;
         let (built, lines, origin, lifted) = line_layer(geometry, heights);
         let table = filled(gpu, &lines)?;
 
@@ -105,6 +116,10 @@ impl LineLayer {
             visible: Visible::default(),
             bucket_ranges: Default::default(),
             list: DrawList::default(),
+            sorting: None,
+            settling: (0, 0),
+            waits: false,
+            parts_list: DrawList::default(),
         })
     }
 
@@ -137,6 +152,14 @@ impl LineLayer {
     /// Lists this frame's draw (its pieces in view, drawn in the frame and picked) and writes what it reads; whether it
     /// draws
     pub fn prepare(&mut self, frame: &Frame) -> bool {
+        // A sorting read back is taken in before the draw is listed. Listed first, this frame would draw the pieces in
+        // their new places with the buckets of the old ones: a piece in a bucket of fewer parts than it needs cuts
+        // under the relief and vanishes, and on a still map no frame follows to put it right
+        let reading = self.take_sorting(frame.gpu);
+
+        self.parts_list.clear(Passes::NONE);
+        self.waits = reading;
+
         let shows = self.count > 0 && self.features.layer.shows(frame.camera.zoom);
         let relief = frame.relief.is_some();
         // A translucent color too (a feature's, or the ramp's): the joins would show as darker dots
@@ -203,8 +226,83 @@ impl LineLayer {
                 params: [segments as f32, CAP_ROUND, 0.0, if self.sea { 1.0 } else { 0.0 }],
             }),
         );
+        // Its pieces over the relief sorted by their parts (the relief read from the overlay just prepared)
+        self.waits |= self.sort_pieces(frame);
 
         true
+    }
+
+    /// Whether it asks for another frame: a sorting being read back, or its pieces waiting for the relief to settle to
+    /// be sorted (nothing else asks for one on a still map)
+    #[must_use]
+    pub fn waits(&self) -> bool {
+        self.waits
+    }
+
+    /// The pass drawing its pieces' parts this frame (`renderer::parts`), when a sorting starts
+    #[must_use]
+    pub fn parts_list(&self) -> &DrawList {
+        &self.parts_list
+    }
+
+    /// The sorting under way, once read back: its pieces written in their new places with the first of each bucket
+    /// (`set_sorted`); whether it is still being read back
+    fn take_sorting(&mut self, gpu: &dyn Gpu) -> bool {
+        let Some(reading) = &mut self.sorting else {
+            return false;
+        };
+        let laid = match &self.sorted {
+            Some((_, starts)) => Laid::ByBucket(starts),
+            None => Laid::BySquare(&self.start),
+        };
+        let sorted = match reading.read(gpu, |parts, pieces: &[Piece]| by_parts(pieces, parts, laid)) {
+            Reading::Waiting => return true,
+            Reading::Done(sorted) => Some(sorted),
+            Reading::Failed => None,
+        };
+        let of = reading.of();
+
+        self.sorting = None;
+        if let Some((pieces, starts)) = sorted {
+            self.set_sorted(gpu, of, (&pieces, starts));
+        }
+
+        false
+    }
+
+    /// Over the relief, its pieces on the ground sorted by their parts: a sorting started once the relief settled since
+    /// they were sorted (none under way), its pass listed in `parts_list`; whether they wait to be
+    fn sort_pieces(&mut self, frame: &Frame) -> bool {
+        let Some(relief) = frame.relief.filter(|_| self.sortable() && self.sorting.is_none()) else {
+            return false;
+        };
+        let generation = relief.pages.pool.generation();
+
+        if self.settling.0 == generation {
+            self.settling.1 += 1;
+        } else {
+            self.settling = (generation, 0);
+        }
+
+        let sorted = self.sorted_at();
+        let stale = sorted.is_none_or(|at| at != generation);
+
+        if stale && (sorted.is_none() || self.settling.1 >= SETTLED_FRAMES) {
+            // A target past the GPU's largest texture: drawn as they are, each piece with the relief's most parts
+            self.sorting = PartsReading::start(frame.gpu, (&self.pieces, self.count as u32), (self.serial, generation))
+                .ok()
+                .flatten();
+            if let Some(reading) = &self.sorting {
+                self.parts_list.clear(Passes::NONE.with(Pass::Offscreen));
+                self.parts_list.push_spans(
+                    Material::LineParts { tiles: false },
+                    (Handle(0), Handle(0)),
+                    [reading.span()],
+                );
+            }
+        }
+
+        stale
     }
 
     /// This frame's draw (`prepare`)
@@ -227,19 +325,19 @@ impl LineLayer {
         self.heights.is_none() && self.count > 0
     }
 
-    /// Its pieces, as a backend sorts them; the serial telling them from the next ones
-    #[must_use]
-    pub fn pieces(&self) -> (&Buffer, u64) {
-        (&self.pieces, self.serial)
-    }
-
     /// Where its pieces lie: by bucket once sorted (the starts of each), else square after square
     #[must_use]
-    pub fn laid(&self) -> isard_graphic_engine::scene::pieces::Laid<'_> {
+    pub fn laid(&self) -> Laid<'_> {
         match &self.sorted {
-            Some((_, starts)) => isard_graphic_engine::scene::pieces::Laid::ByBucket(starts),
-            None => isard_graphic_engine::scene::pieces::Laid::BySquare(&self.start),
+            Some((_, starts)) => Laid::ByBucket(starts),
+            None => Laid::BySquare(&self.start),
         }
+    }
+
+    /// The serial telling its pieces from the next ones (`set_geometry`), which `set_sorted` takes
+    #[must_use]
+    pub fn serial(&self) -> u64 {
+        self.serial
     }
 
     /// The relief's generation its pieces were sorted at, none before
@@ -248,8 +346,8 @@ impl LineLayer {
         self.sorted.as_ref().map(|(at, _)| *at)
     }
 
-    /// Its pieces of `serial` sorted by their parts over the relief of `generation` (`isard_graphic_engine::scene::pieces::
-    /// by_parts`), written in place, the first of each square per bucket; let go if they are another serial's
+    /// Its pieces of `serial` sorted by their parts over the relief of `generation` (`by_parts`), written in place, the
+    /// first of each square per bucket; let go if they are another serial's
     pub fn set_sorted(
         &mut self,
         gpu: &dyn Gpu,
@@ -261,12 +359,6 @@ impl LineLayer {
         }
         gpu.write(&self.pieces, 0, bytemuck::cast_slice(pieces));
         self.sorted = Some((generation, starts));
-    }
-
-    /// The overlay its sorting reads the relief through
-    #[must_use]
-    pub fn overlay(&self) -> &Overlay {
-        &self.overlay
     }
 }
 
@@ -303,5 +395,13 @@ impl Resources for LineLayer {
             features: self.features.bindings(),
             lines: Group::new(&self.uniforms, &[Some(self.table.object())]),
         })
+    }
+
+    /// The target of its pieces' parts (`parts_list`), while a sorting is under way
+    fn offscreen(&self, list: &DrawList) -> Option<isard_graphic_engine::renderer::graph::Target<'_>> {
+        self.sorting
+            .as_ref()
+            .filter(|_| std::ptr::eq(list, &raw const self.parts_list))
+            .map(PartsReading::target)
     }
 }

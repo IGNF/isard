@@ -243,7 +243,7 @@ impl LayerState for isard_scene::city::extrusions::ExtrusionLayer {
 }
 
 /// A circle layer of the scene's: picked when its list takes part in picking
-impl LayerState for isard_scene::data::circles::CircleLayer {
+impl LayerState for isard_layers::feature_layers::circles::CircleLayer {
     fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
         Some(self)
     }
@@ -265,7 +265,7 @@ impl LayerState for isard_scene::city::volumes::VolumeLayer {
 }
 
 /// A line layer of the scene's: picked when its list takes part in picking
-impl LayerState for isard_scene::data::lines::LineLayer {
+impl LayerState for isard_layers::feature_layers::lines::LineLayer {
     fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
         Some(self)
     }
@@ -277,9 +277,9 @@ impl LayerState for isard_scene::data::lines::LineLayer {
 
 /// A fill layer of the scene's: its patterns over the relief reading the relief's depth, picked on the CPU, its
 /// features' ids drawn for the effects
-impl LayerState for isard_scene::data::fills::FillLayer {
+impl LayerState for isard_layers::feature_layers::fills::FillLayer {
     fn wants_ground_depth(&self, zoom: f64) -> bool {
-        isard_scene::data::fills::FillLayer::wants_ground_depth(self, zoom)
+        isard_layers::feature_layers::fills::FillLayer::wants_ground_depth(self, zoom)
     }
 
     fn pick_ground(&self, m: glam::DVec2, zoom: f64) -> Option<(Option<u32>, u32)> {
@@ -441,7 +441,7 @@ macro_rules! scene_layer {
 
 scene_layer!(
     isard_scene::city::extrusions::ExtrusionLayer,
-    isard_scene::data::fills::FillLayer,
+    isard_layers::feature_layers::fills::FillLayer,
 );
 
 /// The scene's layers drawing one list whose preparation's answer says whether it draws: none asks for another frame
@@ -462,8 +462,7 @@ macro_rules! drawing_layer {
 }
 
 drawing_layer!(
-    isard_scene::data::circles::CircleLayer,
-    isard_scene::data::lines::LineLayer,
+    isard_layers::feature_layers::circles::CircleLayer,
     isard_scene::city::volumes::VolumeLayer,
     isard_scene::weather::flow::FlowLayer,
 );
@@ -502,6 +501,24 @@ impl SceneLayer for isard_scene::networks::network::NetworkLayer {
             .into_iter()
             .map(|list| (list, self as &dyn Resources))
             .collect()
+    }
+}
+
+/// Lines: another frame asked while their pieces wait to be sorted by their parts over the relief, the pass drawing
+/// their parts a stage of their own
+impl SceneLayer for isard_layers::feature_layers::lines::LineLayer {
+    fn prepare(&mut self, frame: &isard_scene::Frame<'_>) -> bool {
+        isard_layers::feature_layers::lines::LineLayer::prepare(self, frame);
+
+        self.waits()
+    }
+
+    fn list(&self) -> (&DrawList, &dyn Resources) {
+        (isard_layers::feature_layers::lines::LineLayer::list(self), self)
+    }
+
+    fn stages(&self) -> Vec<(&DrawList, &dyn Resources)> {
+        vec![(self.parts_list(), self as &dyn Resources)]
     }
 }
 
@@ -561,8 +578,8 @@ impl LayerState for isard_scene::cartography::vectors::VectorLayer {
 }
 
 /// Vector tiles: listed, then their pieces' buffers written (`finish`); another frame asked while their fills of colors
-/// of their own over the relief wait for the relief's ground. Their lines over the relief unsorted by their parts (a
-/// backend sorting them, as wgpu through WebGPU, prepares the layer itself between the two)
+/// of their own over the relief wait for the relief's ground, or while their lines over the relief are sorted by their
+/// parts
 impl SceneLayer for isard_scene::cartography::vectors::VectorLayer {
     fn prepare(&mut self, frame: &isard_scene::Frame<'_>) -> bool {
         if !isard_scene::cartography::vectors::VectorLayer::prepare(self, frame) {
@@ -570,9 +587,9 @@ impl SceneLayer for isard_scene::cartography::vectors::VectorLayer {
         }
 
         let waits = !self.varied.is_empty() && frame.images.ground_depth.is_none();
+        let sorting = self.finish(frame);
 
-        self.finish(frame);
-        waits
+        waits || sorting
     }
 
     fn list(&self) -> (&DrawList, &dyn Resources) {

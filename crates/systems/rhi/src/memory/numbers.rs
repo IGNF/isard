@@ -73,6 +73,10 @@ impl Gpu for Numbers {
         super::Read::new(self.next(), self.released.clone())
     }
 
+    fn read_buffer(&self, _buffer: &Buffer) -> super::Read {
+        super::Read::new(self.next(), self.released.clone())
+    }
+
     fn take(&self, _read: &super::Read) -> Option<Result<Vec<u8>, String>> {
         None
     }

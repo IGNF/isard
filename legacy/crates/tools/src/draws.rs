@@ -1,5 +1,5 @@
 //! `isard draws`: the renderer's contract as text. Two layers of the scene (`isard-scene`: a grid of buildings,
-//! `city::extrusions::ExtrusionLayer`, and points beside them, `data::circles::CircleLayer`) made and prepared for a
+//! `city::extrusions::ExtrusionLayer`, and points beside them, `isard_layers::feature_layers::circles::CircleLayer`) made and prepared for a
 //! camera's frame as any backend has them prepared, into a GPU's memory that is only a ledger here (`Ledger`, the port
 //! `isard_rhi::memory::Gpu`: each object a number); then what a backend gets of them: each layer's draw list
 //! (`isard_graphic_engine::renderer::draw::DrawList`: each draw's material, the passes it takes part in, its spans, its mesh and bindings
@@ -11,14 +11,15 @@
 
 use crate::Args;
 use glam::DVec2;
-use isard_core::style::FLOATS;
 use isard_geodesy::crs::lon_lat;
 use isard_graphic_engine::renderer::draw::{Bindings, DrawList, Pass, Resources};
+use isard_graphic_engine::renderer::feature_tables::FLOATS;
 use isard_graphic_engine::renderer::frame::FrameImages;
 use isard_graphic_engine::renderer::frame::{Scene, Targets, walk};
 use isard_graphic_engine::renderer::graph::Drawn;
 use isard_graphic_engine::scene::shapes::Polygons;
 use isard_layers::city::extrusion::Roofs;
+use isard_layers::feature_layers::circles::CircleLayer;
 use isard_map::camera::{Camera, View};
 use isard_rhi::memory::Group;
 use isard_rhi::memory::{
@@ -27,7 +28,6 @@ use isard_rhi::memory::{
 };
 use isard_scene::Frame;
 use isard_scene::city::extrusions::ExtrusionLayer;
-use isard_scene::data::circles::CircleLayer;
 use std::cell::RefCell;
 use std::fmt::Write;
 
@@ -146,6 +146,10 @@ impl Gpu for Ledger {
     }
 
     fn read(&self, _image: &Image, _region: (u32, u32, u32, u32)) -> Read {
+        Read::new(self.note("read back".into()), self.released.clone())
+    }
+
+    fn read_buffer(&self, _buffer: &Buffer) -> Read {
         Read::new(self.note("read back".into()), self.released.clone())
     }
 

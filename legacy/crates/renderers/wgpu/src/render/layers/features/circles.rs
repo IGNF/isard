@@ -1,11 +1,11 @@
-//! The circle layer on wgpu: its page API and its part of the frame. The layer itself, without a GPU, is the scene's
-//! (`isard_scene::data::circles`), drawn from its list by `render::draw` through the renderer's `encode`.
+//! The circle layer on wgpu: its page API and its part of the frame. The layer itself, without a GPU, is the target's
+//! (`isard_layers::feature_layers::circles`), drawn from its list by `render::draw` through the renderer's `encode`.
 
 use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
 use isard_engine::layer::SceneLayer;
 use isard_graphic_engine::renderer::draw::DrawList;
-pub use isard_scene::data::circles::CircleLayer;
+pub use isard_layers::feature_layers::circles::CircleLayer;
 use wasm_bindgen::prelude::*;
 
 impl Layer for CircleLayer {

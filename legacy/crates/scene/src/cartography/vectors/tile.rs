@@ -1,8 +1,8 @@
 //! A tile of a vector layer: its feature tables, the buffers of its fills, lines, circles and blocks, the prisms its
 //! fills are drawn as in relief, its anchor (group 1) and its group (2: its tables, its sublayers' feature uniforms)
 
-use crate::features::Features;
 use glam::DVec2;
+use isard_graphic_engine::renderer::feature_tables::FeatureTables;
 use isard_graphic_engine::renderer::overlay::Overlay;
 use isard_graphic_engine::renderer::tiles::UploadedTile;
 use isard_graphic_engine::renderer::tiles::{DrawnTile, SLOT};
@@ -20,7 +20,7 @@ use std::ops::Range;
 /// of each sublayer), its blocks (triangles of each raised sublayer), its points
 pub struct Tile {
     /// Its features' tables (styles, values, visibility, ramp)
-    pub features: Features,
+    pub features: FeatureTables,
     /// Per sublayer: its features (first, end)
     pub(crate) feature_ranges: Vec<(u32, u32)>,
     /// One square over the tile's extent: whether it is in view
@@ -47,7 +47,7 @@ pub struct Tile {
     pub shown: (bool, bool, bool),
     /// Per sublayer, once its pixels' colors are drawn over the relief: its triangles (`ReliefFill`)
     pub relief_fills: Vec<Option<ReliefFill>>,
-    /// Its pieces sorted by their parts over the relief (`sort`): the relief's generation they were sorted at, each
+    /// Its pieces sorted by their parts over the relief (`VectorLayer::sort_pieces`): the relief's generation they were sorted at, each
     /// sublayer's buckets
     pub sorted: Option<(u64, isard_layers::vector_tiles::mesh::Buckets)>,
     /// Tells this tile from one cut again in its place (a sorting under way for the one before)
@@ -106,7 +106,7 @@ impl Tile {
         let polygon_count = fills.polygons.polygon_start.len().saturating_sub(1);
 
         Ok(Self {
-            features: Features::new(gpu, feature_sublayer.len(), super::LAYOUT)?,
+            features: FeatureTables::new(gpu, feature_sublayer.len(), super::LAYOUT)?,
             feature_ranges: super::feature_ranges(feature_sublayer),
             grid: super::tile_grid(extent.0, extent.1),
             overlay: Overlay::new(gpu),

@@ -1,30 +1,21 @@
-//! The line layer on wgpu: its page API and its part of the frame. The layer itself, without a GPU, is the scene's
-//! (`isard_scene::data::lines`), drawn from its list by `render::draw` through the renderer's
-//! `encode`; over the relief, through WebGPU, its pieces sorted by their parts here (`parts`: their
-//! parts worked out on the GPU and read back), the scene drawing each bucket with the vertices of its parts.
+//! The line layer on wgpu: its page API and its part of the frame. The layer itself, without a GPU, is the target's
+//! (`isard_layers::feature_layers::lines`), drawn from its lists by `render::draw` through the renderer's `encode`,
+//! the pass sorting its pieces by their parts over the relief among them (`isard_graphic_engine::renderer::parts`).
 
 use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
 use isard_engine::layer::SceneLayer;
-use isard_graphic_engine::renderer::draw::{DrawList, Material};
-pub use isard_scene::data::lines::LineLayer as SceneLines;
+use isard_graphic_engine::renderer::draw::DrawList;
+pub use isard_layers::feature_layers::lines::LineLayer as SceneLines;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
 /// Geometry of a line layer: polylines in Mercator, each with its feature
 pub use isard_graphic_engine::scene::polylines::Polylines;
 
-/// Frames the relief's generation lasts before the pieces are sorted again for it
-const SETTLED_FRAMES: u32 = 10;
-
-/// The scene's line layer (which it derefs to) and the sorting of its pieces by their parts over the relief under way
+/// The target's line layer (which it derefs to), and how it asks the page for a frame
 pub struct LineLayer {
     scene: SceneLines,
-    /// The parts of the pieces over the relief, to sort them by (`parts`)
-    parts: super::parts::PartsPipeline,
-    sorting: Option<super::parts::PartsReading>,
-    /// The relief's last generation and the frames it has lasted, to sort its pieces once it settles
-    settling: (u64, u32),
     /// Asks the page for a frame: what it waits for (the relief to settle, a sorting read back) comes with no frame
     redraw: Rc<dyn Fn()>,
 }
@@ -47,15 +38,7 @@ isard_engine::delegate_state!(LineLayer, scene);
 
 impl Layer for LineLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
-        // A sorting read back is taken in before the draw is listed. Listed first, this frame would draw the pieces in
-        // their new places with the buckets of the old ones: a piece in a bucket of fewer parts than it needs cuts
-        // under the relief and vanishes, and on a still map no frame follows to put it right
-        let reading = self.take_sorting(frame);
-
-        SceneLayer::prepare(&mut self.scene, &frame.scene());
-
-        // Its pieces over the relief sorted by their parts (the relief read from the overlay just prepared)
-        let waits = reading || self.sort_pieces(frame);
+        let waits = SceneLayer::prepare(&mut self.scene, &frame.scene());
 
         // Nothing else asks for the next frame (a still map draws none): without it the relief's settling would not be
         // counted, the sorting never read back, the map never idle
@@ -76,74 +59,6 @@ impl Layer for LineLayer {
 
     fn scene_stages(&self) -> Vec<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
         SceneLayer::stages(&self.scene)
-    }
-}
-
-impl LineLayer {
-    /// The sorting under way, once read back: its pieces written in their new places with the first of each bucket
-    /// (`set_sorted`); whether it is still being read back
-    fn take_sorting(&mut self, frame: &Frame) -> bool {
-        use super::parts::Read;
-        use isard_graphic_engine::scene::pieces::Piece;
-        use isard_graphic_engine::scene::pieces::by_parts;
-
-        let Some(reading) = &self.sorting else {
-            return false;
-        };
-        let laid = self.scene.laid();
-
-        match reading.read(|parts, pieces: &[Piece]| by_parts(pieces, parts, laid)) {
-            Read::Waiting => return true,
-            Read::Done((pieces, starts)) => {
-                self.scene
-                    .set_sorted(&frame.shared.memory, reading.of(), (&pieces, starts));
-            }
-            Read::Failed => {}
-        }
-        self.sorting = None;
-
-        false
-    }
-
-    /// Over the relief, its pieces on the ground sorted by their parts (`parts`): a sorting started once the relief
-    /// settled since they were sorted (none under way: `take_sorting`); whether they wait to be
-    fn sort_pieces(&mut self, frame: &Frame) -> bool {
-        use super::parts::PartsReading;
-        use isard_graphic_engine::scene::pieces::Piece;
-
-        let Some((source, _)) = frame.relief.filter(|_| self.scene.sortable()) else {
-            return false;
-        };
-        let generation = source.generation();
-
-        // Sorted again once the relief under them settles: not at each of its generations as it comes (sorting a
-        // million pieces takes some 15 ms), drawn meanwhile as last sorted
-        if self.settling.0 == generation {
-            self.settling.1 += 1;
-        } else {
-            self.settling = (generation, 0);
-        }
-
-        let sorted = self.scene.sorted_at();
-        let stale = sorted.is_none_or(|at| at != generation);
-
-        if stale && (sorted.is_none() || self.settling.1 >= SETTLED_FRAMES) {
-            let (pieces, serial) = self.scene.pieces();
-            let buffer = frame.shared.memory.objects().buffer(pieces).clone();
-
-            self.sorting = PartsReading::start(
-                (frame.device, frame.queue),
-                &self.parts,
-                (
-                    &buffer,
-                    size_of::<Piece>() as u64,
-                    &crate::render::shared::overlay::group(frame.shared, self.scene.overlay()),
-                ),
-                (serial, generation),
-            );
-        }
-
-        stale
     }
 }
 
@@ -168,23 +83,6 @@ impl Engine {
     ) -> Result<u32, crate::host::Error> {
         let geometry = Polylines { points, start, feature };
         let heights = heights.unwrap_or_default();
-        let parts = {
-            let material = Material::Lines {
-                translucent: false,
-                lifted: false,
-            };
-            let pieces = material.vertices().buffers[0];
-
-            super::parts::PartsPipeline::new(
-                &self.gpu.device,
-                &crate::render::shaders::module(&self.gpu.device, &material.shader()),
-                &[Some(isard_rhi::wgpu::pipeline::buffer(
-                    &pieces,
-                    &isard_rhi::wgpu::pipeline::attributes(&pieces),
-                ))],
-                &self.shared.overlay_layout,
-            )
-        };
         let scene = SceneLines::new(
             &self.shared.memory,
             &geometry,
@@ -193,9 +91,6 @@ impl Engine {
         )?;
         let layer = LineLayer {
             scene,
-            parts,
-            sorting: None,
-            settling: (0, 0),
             redraw: self.redraw.clone(),
         };
 

@@ -1,5 +1,5 @@
 /**
- * The floats of a feature's style in the engine (`setFeatureStyle`, `isard_core::style::FLOATS`), for the page's
+ * The floats of a feature's style in the engine (`setFeatureStyle`, `isard_graphic_engine::renderer::feature_tables::FLOATS`), for the page's
  * feature layers (lines, circles, fills, extrusions): what each holds. A vector tile's features are styled apart, per
  * primitive, by the vector tiles module (`isard_data::style`).
  */

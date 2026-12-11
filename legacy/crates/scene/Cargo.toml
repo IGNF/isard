@@ -41,3 +41,5 @@ isard-geodesy = { path = "../../../crates/domain/geodesy" }
 isard-rhi = { path = "../../../crates/systems/rhi", features = ["testing"] }
 # The draw list's characterization (tests/fixtures/vector-draws.json)
 serde_json.workspace = true
+# The feature layers' scenes, as the native tests draw them (tests/fixtures/feature-draws.json)
+isard-test-scenes = { path = "../renderers/scenes" }

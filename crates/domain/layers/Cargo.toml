@@ -22,6 +22,8 @@ isard-geodesy = { path = "../geodesy" }
 isard-graphic-engine = { path = "../../technique/graphic-engine" }
 # The view a model layer's instances are culled against (`camera::View`)
 isard-map = { path = "../map" }
+# The GPU's memory port the feature layers write their geometry, tables and uniforms through
+isard-rhi = { path = "../../systems/rhi" }
 # The tiles downloaded through the `Fetch` port, wherever it runs
 isard-system = { path = "../../systems/system" }
 # A tile matrix set read from OGC's JSON (`xyz::tile_matrix_set`)

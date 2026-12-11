@@ -1,20 +1,130 @@
-//! What the feature layers (lines, circles, fills) share: the style of each feature in tables, read by their shaders,
-//! so that restyling, recoloring or filtering thousands of features is one texture write and never touches the
-//! geometry (`isard_core::style` says what the tables hold).
+//! What the feature layers (lines, circles, fills, volumes, extrusions, the vector tiles) share on the GPU: the style
+//! of each feature in tables, read by their shaders, so that restyling, recoloring or filtering thousands of features
+//! is one texture write and never touches the geometry.
 //!
-//! - The styles: the RGBA32F texels of each feature's style its layer needs (`Layout`).
+//! - The styles: the RGBA32F texels of each feature's style its layer needs (`Layout`), packed from the floats a layer
+//!   is given per feature (`FLOATS`) or, for a vector tile, by `renderer::feature_texels`.
 //! - A value per feature (R32F), turned into a color by the layer's ramp when it has one; from `NO_VALUE` up (or NaN)
 //!   the feature keeps its own color.
 //! - A visibility mask (R8): the filter.
 //!
-//! Layer-wide, in a uniform: an opacity given as zoom stops, the zoom, the ramp's range.
-//!
-//! The layers drawing them (lines, circles, fills, volumes, extrusions, the vector tiles) hold a `Features` each, or
-//! one per batch or tile; its group is described (`bindings`) and made by the backend.
+//! Layer-wide, in a uniform: an opacity given as zoom stops (`isard_data::style::layer::LayerStyle`), the zoom, the
+//! ramp's range. The layers drawing them hold a `FeatureTables` each, or one per batch or tile; its group is described
+//! (`bindings`) and made by the backend.
 
-use isard_core::style::{FLOATS, LayerStyle, Layout, NO_VALUE, RAMP_TEXELS as RAMP};
-use isard_rhi::memory::Group;
-use isard_rhi::memory::{Buffer, Gpu, Table, TableFormat};
+use isard_data::style::layer::LayerStyle;
+use isard_rhi::memory::{Buffer, Gpu, Group, Table, TableFormat};
+
+/// Texels per feature in the style given to a layer: color, second color, size 0 (zooms, values), size 1 (zooms,
+/// values); two unused. A vector tile's features are styled apart, per primitive (`isard_data::style`), and packed by
+/// `renderer::feature_texels`
+pub const TEXELS: usize = 8;
+/// Floats per feature in the style given to a layer
+pub const FLOATS: usize = TEXELS * 4;
+/// Where a feature's color starts among its `FLOATS` (RGBA), then its second color's
+pub const COLOR: usize = 0;
+/// Where its second color starts (RGBA)
+pub const SECOND_COLOR: usize = 4;
+/// Where its first size starts: four zooms, then its four values (a block's height)
+pub const SIZE: usize = 8;
+/// Where its second size starts: four zooms, then its four values (a block's base height)
+pub const SIZE2: usize = 16;
+/// Values from here up keep the feature's own color
+pub const NO_VALUE: f32 = 1e29;
+/// Texels of a ramp: the colors of the values from its lowest to its highest
+pub const RAMP_TEXELS: usize = 256;
+
+/// The texels of the style a layer keeps per feature, in this order (the texel of the given style each one is): color,
+/// size 0 zooms and values, size 1 zooms and values. A layer keeps the first ones it needs, then its second color if it
+/// has one (`Layout::texel_order`)
+const ORDER: [usize; 5] = [0, 2, 3, 4, 5];
+
+/// How many texels of the style a layer keeps per feature (see `ORDER`)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Layout(usize);
+
+impl Layout {
+    /// A fill's color
+    pub const FILL: Self = Self(crate::shaders::FILL_TEXELS);
+    /// A line's color and width
+    pub const LINE: Self = Self(crate::shaders::LINE_TEXELS);
+    /// A block's color, height and base height
+    pub const EXTRUSION: Self = Self(crate::shaders::EXTRUSION_TEXELS);
+    /// A circle's colors, radius and stroke width
+    pub const CIRCLE: Self = Self(crate::shaders::CIRCLE_TEXELS);
+    /// A vector tile's feature: packed by `renderer::feature_texels`, never from `FLOATS`
+    pub const VECTOR: Self = Self(crate::renderer::FEATURE_TEXELS);
+    /// Texels per feature
+    #[must_use]
+    pub fn texels(self) -> usize {
+        self.0
+    }
+
+    /// The texels of the given style this layout keeps, in order: the first of `ORDER`, then the second color (texel 1,
+    /// always the last) for the layouts that have it
+    fn texel_order(self) -> impl Iterator<Item = usize> {
+        let own = self.0.min(ORDER.len());
+
+        ORDER[..own].iter().copied().chain((self.0 >= 6).then_some(1))
+    }
+
+    /// A style as given (`FLOATS` per feature) in this layout; not a vector tile's (`VECTOR`)
+    #[must_use]
+    pub fn pack(self, style: &[f32]) -> Vec<f32> {
+        debug_assert_ne!(
+            self,
+            Self::VECTOR,
+            "a vector tile's texels are packed by `feature_texels`"
+        );
+
+        let mut packed = Vec::with_capacity(style.len() / FLOATS * self.0 * 4);
+
+        for s in style.as_chunks::<FLOATS>().0 {
+            for k in self.texel_order() {
+                packed.extend_from_slice(&s[k * 4..k * 4 + 4]);
+            }
+        }
+
+        packed
+    }
+}
+
+/// Whether a style (`FLOATS` per feature) has a color with an alpha (at `alpha`: 3 the first color's, 7 the second's)
+/// under 1
+#[must_use]
+pub fn style_translucent(style: &[f32], alpha: usize) -> bool {
+    style.as_chunks::<FLOATS>().0.iter().any(|s| s[alpha] < 1.0)
+}
+
+/// Whether a ramp (RGBA bytes) has a color with an alpha under 1
+#[must_use]
+pub fn ramp_translucent(rgba: &[u8]) -> bool {
+    rgba.as_chunks::<4>().0.iter().any(|c| c[3] < 255)
+}
+
+/// The style of `count` features before any is given: opaque black, sizes 1 at every zoom
+#[must_use]
+pub fn default_style(count: usize) -> Vec<f32> {
+    let mut style = vec![0f32; count * FLOATS];
+
+    for s in style.as_chunks_mut::<FLOATS>().0 {
+        s[3] = 1.0;
+        s[7] = 1.0;
+        s[12..16].fill(1.0);
+        s[20..24].fill(1.0);
+    }
+
+    style
+}
+
+/// Values as the GPU reads them: NaN and those past `NO_VALUE` to `NO_VALUE` (the feature's own color)
+#[must_use]
+pub fn clean_values(values: &[f32]) -> Vec<f32> {
+    values
+        .iter()
+        .map(|&v| if v.is_nan() { NO_VALUE } else { v.min(NO_VALUE) })
+        .collect()
+}
 
 /// The layer's uniforms, as `features.wgsl` reads them
 #[repr(C)]
@@ -44,7 +154,7 @@ impl FeatureUniforms {
 
 /// The feature tables of a layer and its uniforms, by handle (`isard_rhi::memory`); their group made by the backend
 /// (`group`)
-pub struct Features {
+pub struct FeatureTables {
     /// Number of features, the size of each per-feature table
     pub count: usize,
     layout: Layout,
@@ -64,13 +174,13 @@ pub struct Features {
     /// (`colors_vary_in`)
     color_keys: Vec<u64>,
     /// The features' colors differ (one from another, or a value through the ramp): a fill over the relief finds each
-    /// pixel's feature (`fills.rs`) rather than color it from any prism's face
+    /// pixel's feature (`Material::FillFeatures`) rather than color it from any prism's face
     varied_colors: bool,
     /// The layer-wide style (opacity stops, zoom range, visibility)
     pub layer: LayerStyle,
 }
 
-impl Features {
+impl FeatureTables {
     /// Tables for `count` features styled as `layout` says: black, size 1, visible, no value
     ///
     /// # Errors
@@ -80,7 +190,7 @@ impl Features {
         let styles = gpu.table(TableFormat::Rgba32Float, count.saturating_mul(layout.texels()))?;
         let values = gpu.table(TableFormat::R32Float, count)?;
         let mask = gpu.table(TableFormat::R8, count)?;
-        let ramp = gpu.table(TableFormat::Rgba8, RAMP)?;
+        let ramp = gpu.table(TableFormat::Rgba8, RAMP_TEXELS)?;
         let uniforms = gpu.uniforms(size_of::<FeatureUniforms>() as u64);
         let mut features = Self {
             count,
@@ -103,7 +213,7 @@ impl Features {
             // Opaque black until the tile's styles are given
             features.set_texels(gpu, &vec![[0.0, 0.0, 0.0, 1.0]; count * layout.texels()]);
         } else {
-            features.set_style(gpu, &isard_core::style::default_style(count));
+            features.set_style(gpu, &default_style(count));
         }
         features.set_values(gpu, &vec![NO_VALUE; count]);
         features.set_mask(gpu, &vec![255u8; count]);
@@ -116,7 +226,7 @@ impl Features {
     pub fn set_style(&mut self, gpu: &dyn Gpu, style: &[f32]) {
         let given = &style[..(style.len() / FLOATS).min(self.count) * FLOATS];
         // The features past the style given keep theirs, and whether one of them was translucent
-        let translucent = isard_core::style::style_translucent(given, 3);
+        let translucent = style_translucent(given, 3);
         let kept = given.len() < self.count * FLOATS;
         let colors = given.as_chunks::<FLOATS>().0;
         let first = colors.first().map(|c| &c[..4]);
@@ -138,7 +248,7 @@ impl Features {
         gpu.write_table(&self.styles, bytemuck::cast_slice(&self.layout.pack(given)));
     }
 
-    /// The texels of every feature (a vector tile's, packed by `isard_graphic_engine::renderer::feature_texels` in its
+    /// The texels of every feature (a vector tile's, packed by `renderer::feature_texels` in its
     /// layout), its color the first of a feature's, its second color the last; ignored if they are not those of its
     /// features
     pub fn set_texels(&mut self, gpu: &dyn Gpu, texels: &[[f32; 4]]) {
@@ -175,10 +285,7 @@ impl Features {
     pub fn set_values(&self, gpu: &dyn Gpu, values: &[f32]) {
         let n = values.len().min(self.count);
 
-        gpu.write_table(
-            &self.values,
-            bytemuck::cast_slice(&isard_core::style::clean_values(&values[..n])),
-        );
+        gpu.write_table(&self.values, bytemuck::cast_slice(&clean_values(&values[..n])));
     }
 
     /// One byte per feature: 0 hides it
@@ -196,14 +303,14 @@ impl Features {
             return;
         };
 
-        if rgba.len() < RAMP * 4 {
+        if rgba.len() < RAMP_TEXELS * 4 {
             self.ramp_range = None;
 
             return;
         }
 
-        self.translucent_ramp = isard_core::style::ramp_translucent(&rgba[..RAMP * 4]);
-        gpu.write_table(&self.ramp, &rgba[..RAMP * 4]);
+        self.translucent_ramp = ramp_translucent(&rgba[..RAMP_TEXELS * 4]);
+        gpu.write_table(&self.ramp, &rgba[..RAMP_TEXELS * 4]);
     }
 
     /// Whether the features' colors differ, one from another or through the ramp of their values
@@ -271,5 +378,76 @@ impl Features {
         let uniforms = FeatureUniforms::new(zoom, pixel_ratio, &self.layer, self.ramp_range, false);
 
         gpu.write(&self.uniforms, 0, bytemuck::bytes_of(&uniforms));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_default_style_is_black_and_sizes_one() {
+        let s = default_style(2);
+
+        assert_eq!(s.len(), 2 * FLOATS);
+        assert_eq!(&s[FLOATS..FLOATS + 8], &[0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]);
+        // Zooms 0, sizes 1
+        assert_eq!(&s[8..16], &[0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0]);
+        assert_eq!(&s[16..24], &[0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0]);
+    }
+
+    #[test]
+    fn layouts_keep_the_texels_their_layer_reads() {
+        let mut style = default_style(2);
+
+        for (k, v) in style.iter_mut().enumerate() {
+            *v = k as f32;
+        }
+
+        // A line: color, width zooms, width values (texels 0, 2, 3 of each feature)
+        let line = Layout::LINE.pack(&style);
+
+        assert_eq!(line.len(), 2 * 3 * 4);
+        assert_eq!(&line[..4], &[0.0, 1.0, 2.0, 3.0]);
+        assert_eq!(&line[4..12], &[8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0]);
+        assert_eq!(line[12], 32.0);
+
+        // A circle: its second color last; a fill: its color only
+        let circle = Layout::CIRCLE.pack(&style);
+
+        assert_eq!(circle.len(), 2 * 6 * 4);
+        assert_eq!(&circle[20..24], &[4.0, 5.0, 6.0, 7.0]);
+        assert_eq!(Layout::FILL.pack(&style), [0.0, 1.0, 2.0, 3.0, 32.0, 33.0, 34.0, 35.0]);
+        assert_eq!(
+            &Layout::EXTRUSION.pack(&style)[12..20],
+            &[16.0, 17.0, 18.0, 19.0, 20.0, 21.0, 22.0, 23.0]
+        );
+    }
+
+    #[test]
+    fn translucent_colors_are_noticed() {
+        let mut style = default_style(3);
+
+        assert!(!style_translucent(&style, 3));
+        // The second color (a stroke) counts apart
+        style[FLOATS + 7] = 0.5;
+        assert!(!style_translucent(&style, 3));
+        assert!(style_translucent(&style, 7));
+        style[2 * FLOATS + 3] = 0.99;
+        assert!(style_translucent(&style, 3));
+
+        let mut ramp = vec![255u8; RAMP_TEXELS * 4];
+
+        assert!(!ramp_translucent(&ramp));
+        ramp[RAMP_TEXELS * 4 - 1] = 128;
+        assert!(ramp_translucent(&ramp));
+    }
+
+    #[test]
+    fn values_not_numbers_keep_the_features_color() {
+        assert_eq!(
+            clean_values(&[1.0, f32::NAN, 1e30, -2.0]),
+            [1.0, NO_VALUE, NO_VALUE, -2.0]
+        );
     }
 }
