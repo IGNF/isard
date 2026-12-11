@@ -811,7 +811,9 @@ const interfaceImports = (interfaces: Interface[]): string[] => {
         const [module = '', names = ''] = group.split(':').map((part) => part.trim());
         const kept = byModule.get(module) ?? new Set<string>();
 
-        names.split(',').forEach((name) => kept.add(name.trim()));
+        names.split(',').forEach((name) => {
+          kept.add(name.trim());
+        });
         byModule.set(module, kept);
       });
   });

@@ -416,6 +416,14 @@ const settings = (api: Api): Setting[] =>
       };
     });
 
+/** What a map method calls: the engine's call, the model's, else a function of the SDK */
+const callTarget = (engine: string | undefined, model: string | undefined): MapMethod['on'] => {
+  if (engine) return 'engine';
+  if (model) return 'model';
+
+  return 'function';
+};
+
 const mapMethod = (api: Api, block: string, method: Signature): MapMethod => {
   const engine = text(method.api.engine);
   const model = text(method.api.map);
@@ -437,7 +445,7 @@ const mapMethod = (api: Api, block: string, method: Signature): MapMethod => {
       rust: p.type,
     })),
     returns: text(method.api.returns),
-    on: engine ? 'engine' : model ? 'model' : 'function',
+    on: callTarget(engine, model),
     call: engine ?? model ?? fn ?? '',
     from: text(method.api.from),
     args: text(method.api.args),
