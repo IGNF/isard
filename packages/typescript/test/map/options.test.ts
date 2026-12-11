@@ -269,7 +269,7 @@ describe('options', () => {
     expect((engine.last('setGlobeColor') as number[]).map((v) => Math.round(v * 255))).toEqual([10, 59, 89]);
   });
 
-  test("a relief given at creation shows its credits, with no layer added after", async () => {
+  test('a relief given at creation shows its credits, with no layer added after', async () => {
     const container = new FakeElement('div');
     const map = await GeoMap.create(container as unknown as HTMLElement, {
       basemap: 'none',
