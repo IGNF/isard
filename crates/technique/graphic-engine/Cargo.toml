@@ -19,7 +19,7 @@ draco-core = { version = "=2.5.1", default-features = false, features = ["decode
 # The lossless WebP images of SOG splats (`formats::sog`, feature `sog`)
 image-webp = { version = "0.2", optional = true }
 # COLLADA documents read (`formats::collada`)
-quick-xml = { version = "0.41", default-features = false }
+quick-xml = { version = "0.42", default-features = false }
 # The polygons triangulated (`scene::shapes`)
 earcut = "0.4"
 glam.workspace = true
