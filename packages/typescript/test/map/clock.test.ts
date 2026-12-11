@@ -130,23 +130,25 @@ describe('layers following the time', () => {
     },
   });
 
-  test('fills and extrusions: their features masked by the time, sent again only when the mask changes', async () => {
-    const { map, engine } = await create({ time: Date.UTC(1920, 0, 1) });
+  test("fills and extrusions: their dates sent with their style, the map's time to the engine when it changes", async () => {
+    const start = Date.UTC(1920, 0, 1);
+    const { map, engine } = await create({ time: start });
     const data = [building(1900), building(1950)];
     const fills = map.addFills({ data, time: { start: 'built' } });
     const blocks = map.addExtrusions({ data, time: { start: 'built' } });
-    const masks = (id: number) => engine.args('setFeatureMask').filter(([i]) => i === id);
+    const styled = (id: number) => engine.args('styleFeatures').filter(([i]) => i === id);
+    const properties = (id: number) => engine.args('setFeatureProperties').find(([i]) => i === id)?.[1];
 
-    expect(masks(fills.id).at(-1)?.[1]).toEqual(Uint8Array.of(255, 0));
-    expect(masks(blocks.id).at(-1)?.[1]).toEqual(Uint8Array.of(255, 0));
-
-    const sent = masks(fills.id).length;
-
-    map.setTime(Date.UTC(1930, 0, 1));
-    expect(masks(fills.id).length).toBe(sent);
+    // The masks themselves made by the engine (`feature_layers_style.rs`)
+    [fills.id, blocks.id].forEach((id) => {
+      expect(styled(id).at(-1)?.[3]).toBe(start);
+      expect(JSON.parse(String(properties(id))).map((p: { built: number }) => p.built)).toEqual([1900, 1950]);
+    });
     map.setTime(Date.UTC(1960, 0, 1));
-    expect(masks(fills.id).at(-1)?.[1]).toEqual(Uint8Array.of(255, 255));
-    expect(masks(blocks.id).at(-1)?.[1]).toEqual(Uint8Array.of(255, 255));
+    expect(engine.args('setFeatureTime').slice(-2)).toEqual([
+      [fills.id, Date.UTC(1960, 0, 1)],
+      [blocks.id, Date.UTC(1960, 0, 1)],
+    ]);
   });
 
   test("a raster's {time}: the latest of its times at or before the map's, its source changed only then", async () => {

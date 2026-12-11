@@ -2445,7 +2445,6 @@ fn add_blocks(engine: &mut Engine, center: DVec2, blocks: &[((f64, f64), f64, [f
             1.0 / squares.unit,
         )
         .expect("a batch of blocks");
-    engine.set_feature_layer(id, &[0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 0.0, 24.0, true);
     engine.set_feature_style(id, &squares.style, None);
 
     id

@@ -63,6 +63,9 @@ impl Engine {
         roof_heights: &[f32],
         metres: f64,
     ) -> Result<(), crate::host::Error> {
+        // Other buildings: their style evaluated again for them (`styleFeatures`)
+        self.feature_styles.remove(&(id, Some(key)));
+
         let points = isard_graphic_engine::scene::points(points);
         let polygons = Polygons {
             points: &points,
@@ -125,6 +128,7 @@ impl Engine {
     /// Removes batch `key` of an extrusion layer (nothing if there is none)
     #[wasm_bindgen(js_name = removeExtrusionBatch)]
     pub fn remove_extrusion_batch(&mut self, id: u32, key: u32) {
+        self.feature_styles.remove(&(id, Some(key)));
         if let Some(layer) = self.layer_mut::<ExtrusionLayer>(id) {
             layer.remove_batch(key);
         }

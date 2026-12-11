@@ -4,6 +4,8 @@
 //!
 //! - `read`: a layer's data read into columns (`isard-data::features`), its positions converted from their CRS to
 //!   Mercator
+//! - `style`: a layer's style evaluated feature by feature (constants, zoom stops, expressions, the application's
+//!   values), the features its filter and the map's time keep, its ramp
 //! - `circles`, `lines`, `fills`: the three layers, each its geometry on the GPU, its feature tables
 //!   (`isard_graphic_engine::renderer::feature_tables`) and the draw it lists each frame for the squares in view
 
@@ -11,3 +13,4 @@ pub mod circles;
 pub mod fills;
 pub mod lines;
 pub mod read;
+pub mod style;

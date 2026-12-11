@@ -7,7 +7,6 @@
 
 import type { FeatureLayerStyle } from '../data/features.api.ts';
 import {
-  evaluate,
   type Feature,
   type FeatureData,
   type Filter,
@@ -16,12 +15,11 @@ import {
   type Position,
   type Properties,
   parseColor,
-  passes,
   type Size,
   type Styled,
-  stops,
 } from '../data/features.ts';
 import { Layer } from '../layers/layers.ts';
+import { evaluate, passes, stops } from '../style/feature-values.ts';
 import type { LayerHost, Placement } from '../types.ts';
 import type { Anchor } from '../ui/overlay.ts';
 import { toMercator } from '../util/geo.ts';

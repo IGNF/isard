@@ -49,8 +49,16 @@ pub fn units(text: &str) -> Option<(f64, f64)> {
         "days" | "day" | "d" => 86_400_000.0,
         _ => return None,
     };
+    Some((scale, date(since)?))
+}
+
+/// A date in text, milliseconds since 1970: `2026-10-22`, `2026-10`, `2026`, a time of day after it (`T12:00`,
+/// ` 12:00:00`) and its zone (`Z`, `UTC`, `+02:00`; UTC without one); None if it is not one. A CF time's epoch, a
+/// feature's date (`of_property`)
+#[must_use]
+pub fn date(text: &str) -> Option<f64> {
     // The date and the time of day apart (`1970-01-01T00:00`), the T of a zone's name (UTC) left
-    let since = since.trim();
+    let since = text.trim();
     let since = match since
         .find('T')
         .filter(|&i| since[..i].ends_with(|c: char| c.is_ascii_digit()))
@@ -78,7 +86,25 @@ pub fn units(text: &str) -> Option<(f64, f64)> {
         return None;
     }
 
-    Some((scale, millis(year, month, day, seconds - zone)))
+    Some(millis(year, month, day, seconds - zone))
+}
+
+/// A date read from a feature's property, milliseconds since 1970: a year (up to 9999) or milliseconds for a number,
+/// a year or a date (`date`) for a text; None for anything else (the feature then stands from always, or for ever)
+#[must_use]
+pub fn of_property(number: Option<f64>, text: Option<&str>) -> Option<f64> {
+    let year = |y: f64| millis(y as i64, 1, 1, 0.0);
+
+    if let Some(n) = number.filter(|n| n.is_finite()) {
+        return Some(if n.abs() <= 9999.0 { year(n) } else { n });
+    }
+
+    let text = text?.trim();
+
+    match text.parse::<f64>() {
+        Ok(n) if n.fract() == 0.0 && n.abs() <= 9999.0 => Some(year(n)),
+        _ => date(text),
+    }
 }
 
 /// A time of day and its zone's offset (seconds east of UTC): `12:00:00Z`, `12:00 +02:00`, `00:00:00 UTC`

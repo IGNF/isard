@@ -52,17 +52,19 @@ describe('GeoArrow tables on the map', () => {
       expect(fromArrow).toEqual(fromJson ?? []);
     });
 
-    const [jsonStyle, arrowStyle] = engine.args('setFeatureStyle');
+    const [jsonStyle, arrowStyle] = engine.args('styleFeatures');
 
     expect(arrowStyle).toBeDefined();
-    expect(arrowStyle?.[1]).toEqual(jsonStyle?.[1]);
+    expect(arrowStyle?.[2]).toEqual(jsonStyle?.[2]);
   });
 
   test('a filter expression of a column, picking and export from the columns', async () => {
     const { map, engine } = await create();
     const fills = map.addFills<{ kind: string }>({ data: table, filter: ['==', ['get', 'kind'], 'road'] });
 
-    expect([...((engine.last('setFeatureMask')?.[1] as Uint8Array | undefined) ?? [])]).toEqual([0, 255, 0]);
+    // The mask made by the engine of the properties and the filter sent (`feature_layers_style.rs`)
+    expect(JSON.parse(String(engine.last('setFeatureProperties')?.[1]))).toEqual(KINDS.map((kind) => ({ kind })));
+    expect(JSON.parse(String(engine.last('styleFeatures')?.[2])).filter).toEqual(['==', ['get', 'kind'], 'road']);
     expect(fills.featureAt(1)?.properties).toEqual({ kind: 'road' });
     expect(fills.featureAt(1)?.geometry?.type).toBe('Polygon');
     expect(fills.toGeoJson().features.map((f) => f.properties.kind)).toEqual(KINDS);
@@ -80,19 +82,12 @@ describe('GeoArrow tables on the map', () => {
     expect(fills.featureAt(0)?.properties).toEqual({ kind: 'river' });
   });
 
-  test('a constant style written once for all the features', async () => {
+  test('a constant style sent as it is, without the properties', async () => {
     const { map, engine } = await create();
 
     map.addFills({ data: table, color: '#0f0' });
 
-    const style = engine.last('setFeatureStyle')?.[1];
-
-    if (!(style instanceof Float32Array)) throw new Error('no style');
-
-    const floats = style.length / 3;
-
-    expect([...style.subarray(0, 4)]).toEqual([0, 1, 0, 1]);
-    expect([...style.subarray(floats, 2 * floats)]).toEqual([...style.subarray(0, floats)]);
-    expect([...style.subarray(2 * floats)]).toEqual([...style.subarray(0, floats)]);
+    expect(JSON.parse(String(engine.last('styleFeatures')?.[2])).color).toBe('#0f0');
+    expect(engine.last('setFeatureProperties')).toBeUndefined();
   });
 });
