@@ -588,6 +588,8 @@ export class GeoMap extends GeoMapApi {
     this.setCamera(camera);
     this.atlases.attach(this.#engine);
     engine.setMapTime(this.clock.time);
+    // The relief's credits, read by the new engine from the settings
+    this.credits.changed();
     this.reattach();
     this.applySwipe();
     // A street-level eye stays one in the new engine

@@ -269,6 +269,22 @@ describe('options', () => {
     expect((engine.last('setGlobeColor') as number[]).map((v) => Math.round(v * 255))).toEqual([10, 59, 89]);
   });
 
+  test("a relief given at creation shows its credits, with no layer added after", async () => {
+    const container = new FakeElement('div');
+    const map = await GeoMap.create(container as unknown as HTMLElement, {
+      basemap: 'none',
+      terrain: true,
+      workers: false,
+    });
+
+    maps.push(map);
+
+    const credits = (element: FakeElement): string | undefined =>
+      element.className === 'isard-attrib-inner' ? element.innerHTML : element.children.map(credits).find(Boolean);
+
+    expect(credits(container)).toBe(TERRAIN_CREDITS);
+  });
+
   test("a raster's credits while it is on the map; the Géoplateforme's rasters credit the IGN", async () => {
     const container = new FakeElement('div');
     const map = await GeoMap.create(container as unknown as HTMLElement, { basemap: 'none', workers: false });
