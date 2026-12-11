@@ -12,14 +12,12 @@
 //! center: exact at any zoom, on the plane and on the globe.
 //!
 //! - `load`: the tiles' and tilesets' requests, their arrivals received and uploaded; `fetch`: the browser's downloads
-//!   and its decoding workers; `cache`: the tiles kept on the CPU as decoded; `content`: a tile's content in the GPU's
-//!   memory
+//!   and its decoding workers; `content`: a tile's content in the GPU's memory
 //!
 //! The root tileset is the content of the streaming's first node: one that cannot be loaded is asked again after a
 //! growing pause, with an error in the console each time; meanwhile the layer does not count as loading (the map can
 //! go idle).
 
-mod cache;
 pub mod content;
 #[cfg(target_arch = "wasm32")]
 pub mod fetch;
@@ -52,8 +50,7 @@ use std::rc::Rc;
 use wasm_bindgen::{JsCast, JsValue};
 
 /// What a 3D Tiles layer's frame needs: the scene's frame (the GPU's memory, the camera, the view, the drape, the
-/// scene's depth), its number, the camera's motion and flight, how tiles load and the budgets of the GPU's memory and
-/// of the tiles kept on the CPU
+/// scene's depth), its number, the camera's motion and flight, how tiles load and the budget of the GPU's memory
 pub struct Tiles3dFrame<'a> {
     /// The scene's frame
     pub scene: &'a isard_scene::Frame<'a>,
@@ -67,8 +64,6 @@ pub struct Tiles3dFrame<'a> {
     pub loading: LoadingProfile,
     /// What the layers' tiles hold on the GPU, and their budget
     pub memory: Memory,
-    /// The budget of the tiles kept on the CPU as decoded (bytes): 0, none kept
-    pub tiles_cache: usize,
     /// When the frame's uploads to the GPU stop (ms, `host::now`'s clock; `Map::uploads_until`)
     pub uploads_until: f64,
 }
@@ -179,8 +174,6 @@ pub struct Tiles3dStats {
     pub prefetching: usize,
     /// GPU memory of the meshes, bytes
     pub gpu_bytes: usize,
-    /// Memory of the tiles kept on the CPU as decoded, bytes
-    pub cached_bytes: usize,
     /// Tiles read (external tilesets and implicit subtrees included once loaded)
     pub tiles: usize,
     /// Gaussian splats drawn
@@ -245,8 +238,6 @@ pub struct Tiles3dLayer<B: TileBackend> {
     pub point_size: f64,
     /// Counters of the last frame
     pub stats: Tiles3dStats,
-    /// Its tiles kept on the CPU as decoded, uploaded again from there (`cache`)
-    cache: cache::Cache,
     /// The tiles of the last frame: those drawn (wanted and loaded), and those standing in for tiles still loading,
     /// the deepest first (by node)
     draw: Vec<usize>,
@@ -392,7 +383,6 @@ impl<B: TileBackend> Tiles3dLayer<B> {
             geoid: false,
             point_size: 2.0,
             stats: Tiles3dStats::default(),
-            cache: cache::Cache::default(),
             draw: Vec::new(),
             backfill: Vec::new(),
             seen: None,
@@ -595,7 +585,6 @@ impl<B: TileBackend> Tiles3dLayer<B> {
             in_flight: in_flight.saturating_sub(prefetching),
             prefetching,
             gpu_bytes: streaming.held_bytes(),
-            cached_bytes: self.cache.bytes(),
             tiles: self.source.len() - 1,
             splats: self.splats_drawn(),
         };
@@ -856,32 +845,9 @@ impl<B: TileBackend + 'static> crate::layer::LayerState for Tiles3dLayer<B> {
             return;
         };
 
-        if let Some(mesh) = self.streaming.content(node) {
-            self.cache.touch(self.streaming.tree().key(node) as usize, mesh.used());
-        }
         self.streaming.unload(node);
     }
 
-    fn cached(&self) -> usize {
-        self.cache.bytes()
-    }
-
-    fn cache_candidates(&self, layer: usize, out: &mut Vec<Unloadable<(usize, usize)>>) {
-        // The cache's tiles are by key: the frame each one held on the GPU was drawn last
-        let tree = self.streaming.tree();
-        let held: HashMap<usize, u64> = self
-            .streaming
-            .contents()
-            .map(|(node, mesh)| (tree.key(node) as usize, mesh.used()))
-            .collect();
-        let drawn = |tile| held.get(&tile).copied();
-
-        self.cache.candidates(layer, drawn, out);
-    }
-
-    fn uncache(&mut self, tile: usize) {
-        self.cache.remove(tile);
-    }
 
     fn solid(&self) -> bool {
         true
@@ -997,7 +963,6 @@ impl Tiles3dFrame<'_> {
             flight: loading.flight,
             loading: loading.loading,
             memory: loading.memory,
-            tiles_cache: loading.tiles_cache,
             uploads_until: loading.uploads_until,
         }
     }
@@ -1058,7 +1023,6 @@ impl crate::layer::SceneLayer for Tiles3dLayer<MemoryBackend> {
                 held: 0,
                 budget: usize::MAX,
             },
-            tiles_cache: 0,
             uploads_until: crate::host::now() + LoadingProfile::IMMEDIATE.upload_budget_ms,
         };
 

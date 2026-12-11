@@ -7,13 +7,13 @@ const mesh = map.addTiles3d({
   url: "https://…/tileset.json",
   maxScreenSpaceError: 8,
 });
-mesh.stats(); // { drawn, loaded, inFlight, prefetching, gpuMb, cachedMb, tiles, splats }
+mesh.stats(); // { drawn, loaded, inFlight, prefetching, gpuMb, tiles, splats }
 map.fitBounds(await mesh.bounds(), { pitch: 55 }); // framed, once its tileset is read
 ```
 
 ```python [Python]
 mesh = m.js.add_tiles3d(url="https://…/tileset.json", max_screen_space_error=8)
-mesh.stats(then=print)  # { drawn, loaded, inFlight, prefetching, gpuMb, cachedMb, tiles, splats }
+mesh.stats(then=print)  # { drawn, loaded, inFlight, prefetching, gpuMb, tiles, splats }
 ```
 
 :::

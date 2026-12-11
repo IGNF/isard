@@ -82,7 +82,6 @@ impl Layer for Tiles3dLayer {
             flight: frame.flight,
             loading: frame.loading,
             memory: frame.memory,
-            tiles_cache: frame.tiles_cache,
             uploads_until: frame.uploads_until,
         };
 
@@ -133,9 +132,6 @@ export interface Tiles3dStats {
   prefetching: number;
   /** GPU memory of the meshes, MB */
   gpuMb: number;
-  /** Memory of the tiles kept on the CPU as decoded, uploaded again from there once unloaded from the GPU
-   * (`GeoMapOptions.tilesCache`), MB */
-  cachedMb: number;
   /** Tiles known in the tree (external tilesets included once loaded) */
   tiles: number;
   /** Gaussian splats drawn in the last frame */

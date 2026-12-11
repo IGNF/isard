@@ -374,7 +374,6 @@ impl Engine {
                 held: map.tiles_held,
                 budget: map.tiles_budget(),
             },
-            tiles_cache: map.cache_budget,
             uploads_until: map.uploads_until,
             drape: None,
             night: self.scene.as_ref().map_or(0.0, scene::Scene::night),

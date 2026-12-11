@@ -874,6 +874,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `overzoomed`, `simplifyLine`, `roofOf`), the module's `tessellateVectorTile` and `VectorStyle.raised`, and the
   former base's cut of the native application (`isard_core::cartography::vector_tiles::cut`).
 - `TERRAIN_TILES_ATTRIBUTION`: the relief's credits come from the engine with the relief (`isard_layers::relief::presets`).
+- The 3D Tiles' cache of decoded tiles on the CPU (#448): the map option `tilesCache`, the engine's
+  `setTilesCacheBudget` and the `cachedMb` of a 3D Tiles layer's `stats()`. A tile unloaded from the GPU past
+  `memory` and seen again is downloaded (from the browser's HTTP cache when its server allows it) and decoded again,
+  as CesiumJS, 3DTilesRendererJS and loaders.gl do (decision D2 of slice 20).
 
 ### Fixed
 

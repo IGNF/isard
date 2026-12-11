@@ -91,7 +91,7 @@ impl<B: TileBackend> Tiles3dLayer<B> {
 
     /// Uploads the queued meshes in arrival order for the frame's budget at most (at least one), through the backend
     /// (`TileBackend`: its images made images of the GPU's memory, mipmapped; in a browser its bitmaps closed once
-    /// copied): those of tiles no longer loading are discarded; kept on the CPU as decoded within the map's budget
+    /// copied): those of tiles no longer loading are discarded
     fn upload_queued(&mut self, frame: &Tiles3dFrame, gpu: &B::Gpu<'_>) {
         let mut uploaded = 0;
 
@@ -108,30 +108,13 @@ impl<B: TileBackend> Tiles3dLayer<B> {
                 continue;
             }
 
-            // Kept on the CPU by the tile's key: its node may go with the tree's pruning
-            let tile = self.streaming.tree().key(node) as usize;
-
             let content = match arrival {
-                Arrival::Mesh(mesh, images) => {
-                    // Kept on the CPU as decoded, within the map's budget for them (`tilesCache`)
-                    #[cfg(not(target_arch = "wasm32"))]
-                    if frame.tiles_cache > 0 {
-                        self.cache.keep(tile, &(mesh.clone(), images.clone()), frame.number);
-                    }
-
-                    Ok(self
-                        .backend
-                        .upload(gpu, (&mesh, images), (frame.number, self.compress_textures)))
-                }
+                Arrival::Mesh(mesh, images) => Ok(self
+                    .backend
+                    .upload(gpu, (&mesh, images), (frame.number, self.compress_textures))),
                 #[cfg(target_arch = "wasm32")]
                 Arrival::Decoded(decoded) => match self.backend.upload_decoded(gpu, &decoded, frame.number) {
-                    Ok(content) => {
-                        if frame.tiles_cache > 0 {
-                            self.cache.keep(tile, &decoded, frame.number);
-                        }
-
-                        Ok(content)
-                    }
+                    Ok(content) => Ok(content),
                     Err(e) => {
                         // The images not uploaded are closed
                         discard(Arrival::Decoded(decoded));
@@ -236,45 +219,6 @@ impl<B: TileBackend> Tiles3dLayer<B> {
             reload: self.streaming.failed_before(node),
             priority: if urgent { "high" } else { "low" },
         };
-
-        // A tile kept on the CPU as decoded: uploaded again from there, neither downloaded nor decoded (after a failure,
-        // asked again from the start)
-        #[cfg(target_arch = "wasm32")]
-        if !request.is_tileset
-            && !request.reload
-            && let Some(decoded) = self.cache.get(key as usize)
-        {
-            self.requests.insert(
-                node,
-                Loading {
-                    id: request.id,
-                    controller: None,
-                },
-            );
-            self.queue.push_back((node, Arrival::Decoded(decoded)));
-            (self.redraw)();
-
-            return;
-        }
-
-        // Natively, a tile kept on the CPU as decoded: uploaded again from there (after a failure, asked again)
-        #[cfg(not(target_arch = "wasm32"))]
-        if !request.is_tileset
-            && !request.reload
-            && let Some((mesh, images)) = self.cache.get(key as usize)
-        {
-            self.requests.insert(
-                node,
-                Loading {
-                    id: request.id,
-                    controller: None,
-                },
-            );
-            self.queue.push_back((node, Arrival::Mesh(mesh, images)));
-            (self.redraw)();
-
-            return;
-        }
 
         // Meshes go to the worker pool when there is one: fetched and decoded off the main thread
         #[cfg(target_arch = "wasm32")]
