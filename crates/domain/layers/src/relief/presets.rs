@@ -357,7 +357,7 @@ PARAMETER[\"False_Northing\",0],PARAMETER[\"Central_Meridian\",0],PARAMETER[\"St
 UNIT[\"Meter\",1]]"
         );
 
-        encode_component(&serde_json::json!({ "wkt": wkt }).to_string())
+        isard_system::url::component(&serde_json::json!({ "wkt": wkt }).to_string())
     };
     let base = url.strip_suffix('/').unwrap_or(url);
 

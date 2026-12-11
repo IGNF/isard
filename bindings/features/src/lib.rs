@@ -9,7 +9,7 @@ use isard_data::features::formats::geoarrow::{
     self, Chunk, ColumnEncoding, Coordinates, Field, GeometryField, WkbChunk,
 };
 use isard_data::features::formats::{csv, geojson, gpx, kml, shapefile, topojson};
-use isard_data::features::{Features, Geometry, Kind, PropertyValue};
+use isard_data::features::{Features, Geometry, Kind, PropertyValue, gather};
 use isard_data::zip;
 use wasm_bindgen::prelude::*;
 
@@ -490,4 +490,64 @@ pub fn shapefile_in_zip(archive: &[u8], name: &str) -> Result<Vec<f64>, JsError>
         .into_iter()
         .flat_map(place)
         .collect())
+}
+
+/// The tiles of a WFS followed (`followWfs`), each one's features read from its GeoJSON as it arrives and kept until the
+/// engine lets the tile go (`isard_layers::feature_layers::follow`, which says which tiles to download, show and drop);
+/// the tiles shown gathered into the layer's data, one feature once by its id. `free()` once the following stops
+#[wasm_bindgen]
+pub struct FollowedTiles {
+    kind: Kind,
+    /// The CRS the features are asked in, for an answer that does not name it
+    crs: Option<String>,
+    /// The features of each tile, by its node in the engine's tree
+    tiles: std::collections::HashMap<u32, Features>,
+}
+
+#[wasm_bindgen]
+impl FollowedTiles {
+    /// No tile yet; their features read in `kind` (0 points, 1 lines, 2 polygons), in `crs` when an answer does not
+    /// name its CRS (undefined: longitudes and latitudes)
+    #[wasm_bindgen(constructor)]
+    #[must_use]
+    pub fn new(kind: u8, crs: Option<String>) -> Self {
+        Self {
+            kind: kind_of(kind),
+            crs,
+            tiles: std::collections::HashMap::new(),
+        }
+    }
+
+    /// Tile `node`'s features, from its answer's GeoJSON
+    ///
+    /// # Errors
+    /// The answer is not GeoJSON
+    pub fn add(&mut self, node: u32, answer: &[u8]) -> Result<(), JsError> {
+        let mut features = geojson::read(answer, self.kind).map_err(|e| file_error("WFS's GeoJSON", &e))?;
+
+        if features.crs.is_none() {
+            features.crs.clone_from(&self.crs);
+        }
+        self.tiles.insert(node, features);
+
+        Ok(())
+    }
+
+    /// Lets go of tile `node`'s features
+    pub fn remove(&mut self, node: u32) {
+        self.tiles.remove(&node);
+    }
+
+    /// The features of the tiles `nodes` loaded, gathered in their order, one feature once by its id
+    #[must_use]
+    pub fn gather(&self, nodes: &[u32]) -> FileFeatures {
+        let parts: Vec<&Features> = nodes.iter().filter_map(|node| self.tiles.get(node)).collect();
+        let mut features = gather::gather(&parts, self.kind);
+
+        if features.crs.is_none() {
+            features.crs.clone_from(&self.crs);
+        }
+
+        FileFeatures(features)
+    }
 }

@@ -43,7 +43,6 @@ export {
   batiments3d,
   bdtopoBuildings,
   bdtopoRoofs,
-  geoplateformeWfs,
   geoplateformeWms,
   geoplateformeWmts,
   IGN_ATTRIBUTION,
@@ -68,13 +67,7 @@ export {
   type RpfFrame,
 } from './cartography/nitf.ts';
 export { type NitfOptions, nitfGrid } from './cartography/nitflayer.ts';
-export {
-  type OgcFeaturesOptions,
-  type OgcSource,
-  type OgcSourceOptions,
-  ogcFeatures,
-  ogcSource,
-} from './cartography/ogcapi.ts';
+export { type OgcSource, type OgcSourceOptions, ogcSource } from './cartography/ogcapi.ts';
 export { RasterLayer, type RasterOptions } from './cartography/raster.api.ts';
 export type { Overlap, SymbolOptions, SymbolStyle } from './cartography/symbols.ts';
 export { SymbolLayer } from './cartography/symbols.ts';
@@ -248,6 +241,7 @@ export {
   geoplateformeIsochrone,
   geoplateformeReverseGeocode,
   geoplateformeRoute,
+  geoplateformeWfs,
   type Isochrone,
   type IsochroneCost,
   type IsochroneDirection,
@@ -256,6 +250,7 @@ export {
   type OgcMapTiles,
   type OgcTiles,
   ogcCollections,
+  ogcFeatures,
   ogcMapTiles,
   ogcTiles,
   type PlaceKind,

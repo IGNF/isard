@@ -4242,6 +4242,47 @@
     },
     {
       "api": {
+        "asks": true,
+        "module": "services"
+      },
+      "async": false,
+      "doc": "The first request of the Géoplateforme's WFS features of a box: its first page\n\n# Errors\n\nThe box is not four numbers",
+      "export": "geoplateformeWfsUrls",
+      "flags": [],
+      "kind": "function",
+      "name": "geoplateforme_wfs_urls",
+      "params": [
+        {
+          "name": "type_name",
+          "type": "&str"
+        },
+        {
+          "api": {
+            "ts": "[west: number, south: number, east: number, north: number]"
+          },
+          "name": "bbox",
+          "type": "&[f64]"
+        },
+        {
+          "api": {
+            "default": "50_000",
+            "option": true
+          },
+          "name": "count",
+          "type": "u32"
+        },
+        {
+          "api": {
+            "option": true
+          },
+          "name": "srs_name",
+          "type": "Option<String>"
+        }
+      ],
+      "returns": "Result<String, JsError>"
+    },
+    {
+      "api": {
         "function": true,
         "lookup": true,
         "module": "geodesy"
@@ -4472,6 +4513,83 @@
         }
       ],
       "returns": "Vec<String>"
+    },
+    {
+      "api": {
+        "asks": true,
+        "module": "services"
+      },
+      "async": false,
+      "doc": "The first request of a collection's features of an OGC API - Features service: its first page",
+      "export": "ogcFeaturesUrls",
+      "flags": [],
+      "kind": "function",
+      "name": "ogc_features_urls",
+      "params": [
+        {
+          "name": "url",
+          "type": "&str"
+        },
+        {
+          "name": "collection",
+          "type": "&str"
+        },
+        {
+          "api": {
+            "option": true,
+            "ts": "[west: number, south: number, east: number, north: number]"
+          },
+          "name": "bbox",
+          "type": "Option<Vec<f64>>"
+        },
+        {
+          "api": {
+            "option": true
+          },
+          "name": "filter",
+          "type": "Option<String>"
+        },
+        {
+          "api": {
+            "default": "'cql2-text'",
+            "option": true,
+            "ts": "'cql2-text' | 'cql2-json'"
+          },
+          "name": "filter_lang",
+          "type": "String"
+        },
+        {
+          "api": {
+            "option": true
+          },
+          "name": "crs",
+          "type": "Option<String>"
+        },
+        {
+          "api": {
+            "option": true
+          },
+          "name": "properties",
+          "type": "Option<Vec<String>>"
+        },
+        {
+          "api": {
+            "default": "10_000",
+            "option": true
+          },
+          "name": "count",
+          "type": "u32"
+        },
+        {
+          "api": {
+            "default": "1000",
+            "option": true
+          },
+          "name": "page_size",
+          "type": "u32"
+        }
+      ],
+      "returns": "String"
     },
     {
       "api": {
@@ -4742,6 +4860,37 @@
     },
     {
       "api": {
+        "ask": "geoplateformeWfsUrls",
+        "function": true,
+        "module": "services",
+        "name": "geoplateformeWfs",
+        "pages": true,
+        "returns": "FeatureCollection<P>"
+      },
+      "async": false,
+      "doc": "Features of the Géoplateforme's WFS in a box (west, south, east, north, degrees), as GeoJSON in longitudes and\nlatitudes: `await geoplateformeWfs('BDTOPO_V3:batiment', [2.41, 48.84, 2.43, 48.85])`. At most `count` features\n(default 50 000), asked by pages of 5000: the first one tells how many there are, the others are asked together,\neach feature kept once by its id. The type names are those of its capabilities (BD TOPO, ADMIN EXPRESS…). With\n`srsName` (`'EPSG:2154'`), the features come in that CRS (the box stays in degrees), the collection naming it in its\n`crs` member: the feature layers reproject it by themselves\n\n# Errors\n\nAn answer is not a GeoJSON feature collection",
+      "export": "readGeoplateformeWfs",
+      "flags": [],
+      "kind": "function",
+      "name": "read_geoplateforme_wfs",
+      "params": [
+        {
+          "name": "answer",
+          "type": "&[u8]"
+        },
+        {
+          "name": "asked",
+          "type": "&str"
+        },
+        {
+          "name": "carry",
+          "type": "&str"
+        }
+      ],
+      "returns": "Result<String, JsError>"
+    },
+    {
+      "api": {
         "ask": "geoplateformeIsochroneUrls",
         "function": true,
         "module": "services",
@@ -4783,6 +4932,37 @@
         },
         {
           "name": "asked",
+          "type": "&str"
+        }
+      ],
+      "returns": "Result<String, JsError>"
+    },
+    {
+      "api": {
+        "ask": "ogcFeaturesUrls",
+        "function": true,
+        "module": "services",
+        "name": "ogcFeatures",
+        "pages": true,
+        "returns": "FeatureCollection<P>"
+      },
+      "async": false,
+      "doc": "Features of a collection of an OGC API - Features service as GeoJSON: `await ogcFeatures(url, 'buildings', { bbox,\nfilter: 'height > 30' })`, `url` the service's landing page. `bbox`: the box they meet (west, south, east, north,\ndegrees); `filter`: a CQL2 filter (Part 3), as text by default (`\"hauteur > 30\"`, `\"S_INTERSECTS(geometry,\nPOINT(2.33 48.87))\"`); `crs`: the CRS of their coordinates (Part 2), a URI (`'http://www.opengis.net/def/crs/EPSG/\n0/2154'`), the collection naming it in its `crs` member, the feature layers reprojecting it (default the server's,\nCRS84); `properties`: those kept (default all). The pages (`pageSize` features each, default 1000) followed by their\n`next` links until `count` features (default 10 000) or the last page\n\n# Errors\n\nA page is not a GeoJSON feature collection",
+      "export": "readOgcFeatures",
+      "flags": [],
+      "kind": "function",
+      "name": "read_ogc_features",
+      "params": [
+        {
+          "name": "answer",
+          "type": "&[u8]"
+        },
+        {
+          "name": "asked",
+          "type": "&str"
+        },
+        {
+          "name": "carry",
           "type": "&str"
         }
       ],

@@ -5,7 +5,6 @@ export {
   batiments3d,
   bdtopoBuildings,
   bdtopoRoofs,
-  geoplateformeWfs,
   geoplateformeWms,
   geoplateformeWmts,
   IGN_ATTRIBUTION,
@@ -23,6 +22,7 @@ export {
   geoplateformeIsochrone,
   geoplateformeReverseGeocode,
   geoplateformeRoute,
+  geoplateformeWfs,
   type Isochrone,
   type Route,
 } from './services/services.api.ts';

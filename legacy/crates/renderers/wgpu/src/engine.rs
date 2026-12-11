@@ -342,15 +342,83 @@ impl Engine {
         })
     }
 
-    /// Vector tiles (512 CSS pixels across at their level, as `MapLibre`'s) for the view of the last frame (else the
-    /// camera's), levels `min_z` to `max_z`, three numbers per tile (z, x, y), the nearest to the eye first: what a
-    /// vector tile layer draws, coarser far away in a tilted view as the raster layers, and no farther than `reach`
-    /// times the screen center's distance (infinite: to the horizon). Held to the `previous` tiles (z, x, y), those
-    /// of the last call: a tile split near its size stays split as the view moves a little
+    /// Vector tiles for the view of the last frame (else the camera's), levels `min_z` to `max_z`, three numbers per
+    /// tile (z, x, y), the nearest to the eye first, no farther than `reach` times the screen center's distance, held
+    /// to the `previous` tiles: the former `followWfs`'s, until it goes through `addFollow`
     #[must_use]
     #[wasm_bindgen(js_name = vectorTilesInView)]
     pub fn vector_tiles_in_view(&self, min_z: u8, max_z: u8, reach: f64, previous: &[u32]) -> Vec<u32> {
         self.map.vector_tiles_in_view((min_z, max_z), reach, previous)
+    }
+
+    /// Follows a WFS as the camera moves (`followWfs`, `isard_layers::feature_layers::follow`): the features of type
+    /// `type_name` at `url` (a WFS 2.0 with GeoJSON output), in `srs_name` (undefined: EPSG:4326), `count` at most a
+    /// tile, `params` added to each request (name, value, name, value…), by tiles of level `zoom`, `kept` tiles kept
+    /// out of view. Its id, for `updateFollow`
+    #[wasm_bindgen(js_name = addFollow)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the options of `followWfs`, each from JavaScript"
+    )]
+    pub fn add_follow(
+        &mut self,
+        url: String,
+        type_name: String,
+        srs_name: Option<String>,
+        count: u32,
+        params: Vec<String>,
+        zoom: u8,
+        kept: u32,
+    ) -> u32 {
+        let mut values = params.into_iter();
+        let params = std::iter::from_fn(|| Some((values.next()?, values.next()?))).collect();
+        let request = isard_layers::feature_layers::sources::wfs::GetFeature {
+            url,
+            type_name,
+            bounds: [0.0; 4],
+            srs_name,
+            count,
+            start: 0,
+            params,
+        };
+
+        self.map.add_follow(request, zoom, kept as usize)
+    }
+
+    /// Brings follow `id`'s tiles to the view of the last frame: what the page downloads, cancels and drops; undefined
+    /// for a follow stopped
+    #[wasm_bindgen(js_name = updateFollow)]
+    pub fn update_follow(&mut self, id: u32) -> Option<FollowAsks> {
+        let work = self.map.update_follow(id, crate::host::now())?;
+        let (load, urls) = work.load.into_iter().unzip();
+
+        Some(FollowAsks {
+            load,
+            urls,
+            cancel: work.cancel,
+            unload: work.unload,
+            wake: work.wake,
+        })
+    }
+
+    /// Follow `id`'s tiles the view shows, loaded (their nodes): those whose features the layer draws
+    #[must_use]
+    #[wasm_bindgen(js_name = followShown)]
+    pub fn follow_shown(&self, id: u32) -> Vec<u32> {
+        self.map.follow_shown(id).to_vec()
+    }
+
+    /// Follow `id`'s tile `node` answered: arrived (`arrived`), or failed (asked again after a pause). True when it
+    /// arrived and is still wanted; false for the page to drop its features
+    #[wasm_bindgen(js_name = followAnswered)]
+    pub fn follow_answered(&mut self, id: u32, node: u32, arrived: bool) -> bool {
+        self.map.follow_answered(id, node, arrived, crate::host::now())
+    }
+
+    /// Stops following `id`
+    #[wasm_bindgen(js_name = removeFollow)]
+    pub fn remove_follow(&mut self, id: u32) {
+        self.map.follows.remove(&id);
     }
 
     /// Model-view-projection matrix (16 numbers, column-major, WebGL's clip depth) of the local frame at a longitude,
@@ -626,4 +694,24 @@ impl Engine {
             layer.set_caps(&device, caps);
         }
     }
+}
+
+/// What the page is asked to do for a WFS followed (`updateFollow`)
+#[wasm_bindgen]
+pub struct FollowAsks {
+    /// The tiles to download (their nodes), the nearest first
+    #[wasm_bindgen(getter_with_clone)]
+    pub load: Vec<u32>,
+    /// Their URLs
+    #[wasm_bindgen(getter_with_clone)]
+    pub urls: Vec<String>,
+    /// The requests to cancel (by node): tiles left behind
+    #[wasm_bindgen(getter_with_clone)]
+    pub cancel: Vec<u32>,
+    /// The tiles let go (by node): their features dropped
+    #[wasm_bindgen(getter_with_clone)]
+    pub unload: Vec<u32>,
+    /// When to update again though the view does not move (ms, `performance.now()`'s clock): a request waiting its
+    /// turn, a retry
+    pub wake: Option<f64>,
 }

@@ -323,7 +323,9 @@ export const BUDGETS = {
   //      serde_json for its GeoArrow and GeoParquet metadata, wasm-bindgen's copies)
   // 205  the files' readers (GeoJSON, KML, GPX, CSV, TopoJSON, Shapefile and a zip's directory, quick-xml) and their
   //      exports, the page's TypeScript readers gone (slice 17.2): 195.1 KB measured (its WebAssembly 337 KB raw)  +144
-  isard_features: 205,
+  // 220  a WFS followed's tiles kept and gathered (`FollowedTiles`, isard-data's `gather`, slice 17.5): 209.4 KB
+  //      measured                                                                                             +15
+  isard_features: 220,
   /** The map module (bindings/map on crates/domain/map: the layers' drawing order, the map's clock, its series of
    * steps, the sun's position), embedded in base64 in a module of the package and compiled with the first map, with
    * its bindings */
@@ -400,7 +402,9 @@ export const BUDGETS = {
   // 39.5 the COLLADA module's (`isard_collada.js`: `colladaImages`, `decodeCollada`; 37.6 KB measured)        +2.0
   // 45   the archives module's (`isard_archives.js`: `readArchiveTile`, `describeArchive`, its promises and its
   //      instance made again after a trap; 42.9 KB measured)                                                 +5.5
-  'other bindings': 45,
+  // 48   `geoplateformeWfs` and `ogcFeatures` in the services module (their pages asked and gathered, slice 17.5;
+  //      45.4 KB measured)                                                                                    +3
+  'other bindings': 48,
   /** The decoding worker (3D Tiles, glTF, COPC), with the bindings of the modules it runs */
   // 13  COPC chunks (their range requests, the point cloud module's bindings)                     +1.4
   // 15  bindings of the vector tiles drawn as geometry                                            +0.2

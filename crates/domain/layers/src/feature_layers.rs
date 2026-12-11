@@ -8,9 +8,13 @@
 //!   values), the features its filter and the map's time keep, its ramp
 //! - `circles`, `lines`, `fills`: the three layers, each its geometry on the GPU, its feature tables
 //!   (`isard_graphic_engine::renderer::feature_tables`) and the draw it lists each frame for the squares in view
+//! - `sources`: the services their features come from (a WFS, OGC API - Features): the requests and the paging
+//! - `follow`: a WFS followed as the camera moves, tile by tile at one level, streamed as the view's tiles are
 
 pub mod circles;
 pub mod fills;
+pub mod follow;
 pub mod lines;
 pub mod read;
+pub mod sources;
 pub mod style;

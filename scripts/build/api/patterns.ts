@@ -33,7 +33,7 @@
  * - service: a `function` of the services module (`module = "services"`) reading an answer, the SDK's function `name`:
  *   the module's function writing its requests (`ask`) and its parameters (those marked `option` in its options at
  *   their `default`), how the answer crosses (`encoding`), the record it returns, whether it takes several requests in
- *   a row (`follows`); and the records and unions those name
+ *   a row (`follows`), or of features page by page (`pages`); and the records and unions those name
  */
 
 import { type Context, type Flat, flatOf, type Host, hosts, moduleApi, type Output, optionParams } from 'wasm-facade';
@@ -215,6 +215,10 @@ export interface ModuleFunction {
   /** Whether it takes several requests in a row (`follows`): its ask and each read give a step as JSON, the next
    * request and the state its read takes again (`{ ask, carry }`), or the result (`{ done }`) */
   follows: boolean;
+  /** Whether it gathers GeoJSON features page by page (`pages`): its ask and each read give the next pages, asked
+   * together, and the state their reads take again (`{ ask: [...], carry }`), or how the pages' features are gathered
+   * (`{ done: { count, crs } }`, `featureCollection`) */
+  pages: boolean;
   positional: Param[];
   /** The parameters marked `option`, in its options object at their `default` */
   options: Param[];
@@ -482,6 +486,7 @@ const moduleFunctions = (services: Api): ModuleFunction[] =>
         ask,
         readsUrl: ask !== undefined && (declared.params ?? []).length === 2,
         follows: declared.api.follows === true,
+        pages: declared.api.pages === true,
         ...optionParams(asking.params ?? []),
         flat: flatOf(services, declared),
         returns,

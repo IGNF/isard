@@ -1,13 +1,12 @@
 //! The map's API without a GPU nor a page: what a host hands the map's layers (a vector tile come from its task, a
 //! vector layer's style layers, a feature layer's style) from flat arrays, as the page and the native application give them, and
-//! what the map tells back (the vector tiles in view). Any backend's engine calls it on its map (wgpu's JavaScript
+//! what the map tells back (the WFS tiles a view wants). Any backend's engine calls it on its map (wgpu's JavaScript
 //! API, the native application on Metal); the layers are reached as the scene's (`Layers::scene_layer_mut`)
 
 use crate::layer::LayerState;
 use crate::map::LayerSlots;
 use crate::map::{Map, Slot};
 use glam::DVec2;
-use isard_core::view::tiles::{Previous, select_lifted};
 use isard_data::style::layer::LayerRule;
 use isard_graphic_engine::renderer::feature_tables::FeatureTables;
 use isard_graphic_engine::renderer::feature_texels_of_floats;
@@ -15,9 +14,10 @@ use isard_graphic_engine::renderer::picking::{Drawn, Hit, Nodes};
 use isard_graphic_engine::renderer::tiles::UploadedTile;
 use isard_graphic_engine::scene::shapes::Polygons;
 use isard_layers::city::extrusion::Roofs;
+use isard_layers::feature_layers::follow::{Follow, FollowWork};
+use isard_layers::feature_layers::sources::wfs::GetFeature;
 use isard_layers::vector_tiles::mesh::TileFills;
 use isard_layers::vector_tiles::packed::Packed;
-use isard_map::camera::tiles::TileId;
 use isard_rhi::memory::Gpu;
 use isard_scene::cartography::vectors::VectorLayer;
 use isard_scene::cartography::vectors::tile::Tile;
@@ -253,21 +253,21 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
 
     /// The tiles from `min_z` to `max_z` the view of the last frame (or the camera's) wants, `reach` its distance in
     /// tiles (`select_lifted`), those of `previous` (z, x, y each) held while their children load: z, x, y each, the most
-    /// urgent first. A WFS's tiles (`followWfs`); the vector tiles are streamed (`vector_tiles`)
+    /// urgent first. The former `followWfs`'s, until its TypeScript goes through `add_follow`
     #[must_use]
     pub fn vector_tiles_in_view(&self, (min_z, max_z): (u8, u8), reach: f64, previous: &[u32]) -> Vec<u32> {
         let view = self.nav.drawn.clone().unwrap_or_else(|| self.nav.camera.view());
-        let mut held = Previous::default();
+        let mut held = isard_core::view::tiles::Previous::default();
 
         held.hold(
             previous
                 .as_chunks::<3>()
                 .0
                 .iter()
-                .map(|&[z, x, y]| TileId::new(z as u8, x, y)),
+                .map(|&[z, x, y]| isard_map::camera::tiles::TileId::new(z as u8, x, y)),
         );
 
-        let mut tiles = select_lifted(
+        let mut tiles = isard_core::view::tiles::select_lifted(
             &view,
             (min_z, max_z),
             2.0 * isard_layers::xyz::source::RASTER_PIXELS,
@@ -280,5 +280,45 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
             .into_iter()
             .flat_map(|t| [u32::from(t.tile.z), t.tile.x, t.tile.y])
             .collect()
+    }
+
+    /// Follows the WFS features `request` asks for, by tiles of level `zoom`, `kept` tiles kept out of view
+    /// (`isard_layers::feature_layers::follow`): its id
+    pub fn add_follow(&mut self, request: GetFeature, zoom: u8, kept: usize) -> u32 {
+        let id = self.follows.keys().next_back().map_or(0, |id| id + 1);
+
+        self.follows.insert(id, Follow::new(request, zoom, kept));
+
+        id
+    }
+
+    /// Brings follow `id`'s tiles to the view of the last frame (or the camera's) at `now` (ms): what the page
+    /// downloads, cancels and drops; None for a follow stopped
+    pub fn update_follow(&mut self, id: u32, now: f64) -> Option<FollowWork> {
+        let view = self.nav.drawn.clone().unwrap_or_else(|| self.nav.camera.view());
+        let follow = self.follows.get_mut(&id)?;
+
+        Some(follow.update(&view, &self.nav.relief_tops, now))
+    }
+
+    /// Follow `id`'s tiles shown, loaded
+    #[must_use]
+    pub fn follow_shown(&self, id: u32) -> &[u32] {
+        self.follows.get(&id).map_or(&[], |follow| follow.shown())
+    }
+
+    /// Follow `id`'s tile `node` arrived (`arrived`) or failed at `now` (ms); true when it arrived and is still wanted,
+    /// false for the page to drop its features
+    pub fn follow_answered(&mut self, id: u32, node: u32, arrived: bool, now: f64) -> bool {
+        let Some(follow) = self.follows.get_mut(&id) else {
+            return false;
+        };
+
+        if arrived {
+            return follow.loaded(node);
+        }
+        follow.failed(node, now);
+
+        false
     }
 }

@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { type BdTopoBuilding, bdtopoRoofs, geoplateformeWfs } from '../../src/cartography/geoplateforme.ts';
+import { type BdTopoBuilding, bdtopoRoofs } from '../../src/cartography/geoplateforme.ts';
+import { geoplateformeWfs } from '../../src/services/services.api.ts';
+import { loadServices } from '../shared/services.ts';
+
+await loadServices();
 
 const original = globalThis.fetch;
 afterEach(() => {
@@ -8,7 +12,8 @@ afterEach(() => {
 
 /** A WFS of `matched` features numbered from 0, answering pages as the Géoplateforme does (5000 at most) */
 const serve = (matched: number, asked: string[]) => {
-  globalThis.fetch = (async (input: URL) => {
+  globalThis.fetch = (async (requested: URL | string) => {
+    const input = new URL(requested);
     const start = Number(input.searchParams.get('STARTINDEX') ?? 0);
     const count = Math.min(Number(input.searchParams.get('COUNT')), 5000);
 

@@ -97,37 +97,3 @@ pub(crate) fn unreadable(url: &str, why: &impl fmt::Display) -> ServiceError {
         why: why.to_string(),
     }
 }
-
-/// `text` as a value of a URL's query, encoded as JavaScript's `encodeURIComponent` encodes it: everything but letters,
-/// digits and `-_.!~*'()` as `%XX` of its UTF-8 bytes. The same requests as the SDK made, byte for byte
-#[must_use]
-pub fn query_value(text: &str) -> String {
-    use fmt::Write;
-
-    text.bytes().fold(String::with_capacity(text.len()), |mut out, b| {
-        if b.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&b) {
-            out.push(char::from(b));
-        } else {
-            let _ = write!(out, "%{b:02X}");
-        }
-
-        out
-    })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_query_value_is_encoded_as_encode_uri_component() {
-        assert_eq!(query_value("rue de rivoli"), "rue%20de%20rivoli");
-        assert_eq!(
-            query_value("12 rue de la Paix, Paris"),
-            "12%20rue%20de%20la%20Paix%2C%20Paris"
-        );
-        assert_eq!(query_value("cathédrale"), "cath%C3%A9drale");
-        assert_eq!(query_value("a-b_c.d!e~f*g'h(i)"), "a-b_c.d!e~f*g'h(i)");
-        assert_eq!(query_value("a&b=c/d?e#f+g"), "a%26b%3Dc%2Fd%3Fe%23f%2Bg");
-    }
-}

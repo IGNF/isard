@@ -3,11 +3,13 @@
  * altitudes and catalogs and reads their answers; the page downloads them in between, with its own `fetch` and request
  * rules (`answers`). Fetched from its file and compiled as it streams the first time a service is asked, or before:
  * when a search box is focused, or at idle once its map has drawn (`prepareServices`). A page that asks none never
- * loads it. The SDK's functions over it are generated (`services.api.ts`).
+ * loads it. The SDK's functions over it are generated (`services.api.ts`); the features asked page by page (a WFS, OGC
+ * API - Features) gathered here into one collection (`featureCollection`).
  */
 
 import { compileModule, servicesUrl } from '../engine-loader.ts';
 import { httpError, request } from '../util/fetch.ts';
+import type { Feature, FeatureCollection, Properties } from '../util/geojson.ts';
 import type * as Services from '../wasm/isard_services.js';
 
 /** Where the module is (`setServicesUrl`), and the module once loaded or being loaded */
@@ -82,3 +84,30 @@ export const answer = async (url: string, signal: AbortSignal | undefined): Prom
 /** The bodies of several requests, asked together */
 export const answers = (urls: string[], signal: AbortSignal | undefined): Promise<(Uint8Array | undefined)[]> =>
   Promise.all(urls.map((url) => answer(url, signal)));
+
+export type { FeatureCollection, Properties };
+
+/** A step of a service of features asked page by page: the next pages, asked together, and the state their reads take
+ * again; or how their features are gathered (`featureCollection`) */
+export type Pages = { ask: string[]; carry: string } | { done: { unique: boolean; count: number; crs?: string } };
+
+const utf8 = new TextDecoder();
+
+/** The features of the pages read, gathered: `count` at most, each feature once by its id where pages may overlap
+ * (`unique`: a WFS's, where the server's order shifts), the collection naming `crs` (a CRS the layers reproject) */
+export const featureCollection = <P = Properties>(
+  pages: Uint8Array[],
+  { unique, count, crs }: { unique: boolean; count: number; crs?: string },
+): FeatureCollection<P> => {
+  const seen = new Set<unknown>();
+  const features = pages
+    .flatMap((page) => (JSON.parse(utf8.decode(page)) as { features: Feature<P>[] }).features)
+    .filter((f) => !unique || f.id === undefined || (!seen.has(f.id) && seen.add(f.id) !== undefined))
+    .slice(0, count);
+
+  return {
+    type: 'FeatureCollection',
+    features,
+    ...(crs === undefined ? {} : { crs: { type: 'name', properties: { name: crs } } }),
+  };
+};

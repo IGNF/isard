@@ -1,17 +1,16 @@
 /**
- * The Géoplateforme's data (IGN, France; open, no key): its WMTS and WMS rasters as raster layers, its WFS features as
- * GeoJSON. Its basemaps, hillshade, terrain model and vector styles are named options of the map (`'ign-plan'`,
+ * The Géoplateforme's data (IGN, France; open, no key): its WMTS and WMS rasters as raster layers; its WFS features as
+ * GeoJSON are the services module's (`geoplateformeWfs`). Its basemaps, hillshade, terrain model and vector styles are named options of the map (`'ign-plan'`,
  * `hillshade`, `terrain: 'ign'`, `PLAN_STYLES`); the rasters credit the IGN by themselves. Its services (geocoding,
  * routes, altitudes) are those of the services module, declared in `bindings/services`.
  */
 
 import type { ExtrusionOptions } from '../city/extrusions.ts';
-import type { FeatureCollection, Properties } from '../data/features.ts';
 import type { PointCloudFilesSource, PointCloudOptions } from '../lidar/pointclouds.ts';
 import { geoplateformeMatrixSet, geoplateformeWmsTemplate, geoplateformeWmtsTemplate } from '../map/module.api.ts';
+import { geoplateformeWfs } from '../services/services.api.ts';
 import type { Style } from '../style/vectorstyle.ts';
 import type { GeoMapOptions, Tiles3dOptions } from '../types.ts';
-import { fetchOk } from '../util/fetch.ts';
 import type { TileGrid, TileGridMatrix } from './grid.ts';
 import type { RasterOptions } from './raster.api.ts';
 import { IGN_ATTRIBUTION } from './vectortiles/styles.api.ts';
@@ -90,74 +89,6 @@ export const geoplateformeWms = (
     ...raster,
     url: geoplateformeWmsTemplate(layers, format, styles, crs),
   };
-};
-
-/** Features the Géoplateforme's WFS returns per request at most */
-const WFS_PAGE = 5000;
-
-/** A page of WFS features in GeoJSON, with the number of features matched (a string from some servers) */
-type WfsPage<P> = FeatureCollection<P> & { numberMatched?: number | string };
-
-const isWfsPage = <P>(value: unknown): value is WfsPage<P> =>
-  typeof value === 'object' && value !== null && 'features' in value && Array.isArray(value.features);
-
-/**
- * Features of the Géoplateforme's WFS in a box (west, south, east, north, degrees), as GeoJSON in longitudes and
- * latitudes: `await geoplateformeWfs('BDTOPO_V3:batiment', [2.41, 48.84, 2.43, 48.85])`. At most `count` features
- * (default 50 000), asked by pages of 5000: the first one tells how many there are, the others are asked together.
- * The type names are those of its capabilities (BD TOPO, ADMIN EXPRESS…). With `srsName` (`'EPSG:2154'`), the
- * features come in that CRS (the box stays in degrees), the collection naming it in its `crs` member: the feature
- * layers reproject it by themselves
- */
-export const geoplateformeWfs = async <P = Properties>(
-  typeName: string,
-  [west, south, east, north]: [number, number, number, number],
-  options: { count?: number; signal?: AbortSignal; srsName?: string } = {},
-): Promise<FeatureCollection<P>> => {
-  const limit = Math.max(1, options.count ?? 50_000);
-  const page = async (start: number, count: number) => {
-    const url = new URL('https://data.geopf.fr/wfs/ows');
-
-    url.search = new URLSearchParams({
-      SERVICE: 'WFS',
-      VERSION: '2.0.0',
-      REQUEST: 'GetFeature',
-      TYPENAMES: typeName,
-      OUTPUTFORMAT: 'application/json',
-      SRSNAME: options.srsName ?? 'EPSG:4326',
-      // WFS 2.0 in EPSG:4326: latitude first
-      BBOX: `${south},${west},${north},${east},urn:ogc:def:crs:EPSG::4326`,
-      COUNT: String(count),
-      // The first page as a single request always was
-      ...(start > 0 ? { STARTINDEX: String(start) } : {}),
-    }).toString();
-
-    const response = await fetchOk(url, options.signal ? { signal: options.signal } : {});
-
-    const json: unknown = await response.json();
-
-    if (!isWfsPage<P>(json)) throw new Error(`isard: ${typeName}: not a GeoJSON feature collection`);
-
-    return json;
-  };
-  const first = await page(0, Math.min(WFS_PAGE, limit));
-  const matched = Number(first.numberMatched);
-  const total = Math.min(Number.isFinite(matched) ? matched : 0, limit);
-
-  if (first.features.length < WFS_PAGE || total <= first.features.length) return first;
-
-  const starts = Array.from(
-    { length: Math.ceil((total - first.features.length) / WFS_PAGE) },
-    (_, i) => first.features.length + i * WFS_PAGE,
-  );
-  const rest = await Promise.all(starts.map((start) => page(start, Math.min(WFS_PAGE, total - start))));
-  // Pages may overlap where the server's order shifts: each feature once, by its id
-  const seen = new Set<unknown>();
-  const features = [first, ...rest]
-    .flatMap((r) => r.features)
-    .filter((f) => f.id === undefined || (!seen.has(f.id) && seen.add(f.id) !== undefined));
-
-  return { ...first, features };
 };
 
 /** The vector tiles of LiDAR HD's tiles, those cartes.gouv.fr shows (from zoom 10): a polygon each, its COPC file's URL */
