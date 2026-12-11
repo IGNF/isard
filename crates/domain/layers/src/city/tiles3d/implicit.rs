@@ -601,7 +601,7 @@ mod tests {
         assert_eq!(tiles[2].depth, 3);
 
         // The south-west child is west and south of the north-east one
-        let [a, b] = [&tiles[1], &tiles[3]].map(|t| t.bounds.unwrap().geodetic);
+        let [a, b] = [&tiles[1], &tiles[3]].map(|t| t.bounds.unwrap().center);
 
         assert!(a.x < b.x && a.y < b.y, "{a} {b}");
 

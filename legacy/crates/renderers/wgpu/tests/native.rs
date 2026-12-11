@@ -1225,6 +1225,43 @@ fn tileset_picture(name: &str, clip: bool) {
     compare(name, &frame);
 }
 
+/// A pan alone moves the 3D Tiles' selection: the view's matrix is of its local frame, around its center, the same
+/// for every center at a zoom, pitch and bearing; the tile left behind is no longer drawn
+#[test]
+fn tiles3d_follow_a_pan() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+
+    serve(Rc::new(Server));
+
+    let id = engine
+        .add_tiles3d(TILESET_URL.to_owned(), 16.0, None)
+        .expect("a 3D Tiles layer");
+    let drawn = |engine: &Engine| engine.tiles3d_stats(id).expect("its counters").drawn;
+
+    set_camera(&mut engine, TILESET_VIEW.0, TILESET_VIEW.1, TILESET_ZOOM, 55.0, 20.0);
+    draw_loaded(&mut engine);
+    assert_eq!(drawn(&engine), 1, "the tile drawn at its view");
+
+    // A kilometre east, the same zoom, pitch and bearing
+    set_camera(
+        &mut engine,
+        TILESET_VIEW.0 + 0.015,
+        TILESET_VIEW.1,
+        TILESET_ZOOM,
+        55.0,
+        20.0,
+    );
+    draw_loaded(&mut engine);
+    assert_eq!(drawn(&engine), 0, "the tile left behind still drawn");
+}
+
 /// A 3D Tiles layer of KTX2 images natively: the Lille photomesh tile, its images transcoded to the best format the
 /// GPU reads, as the page's workers transcode them: the picture `isard-metal` draws the same tile to
 #[test]

@@ -113,7 +113,7 @@ fn written(tile: &Tile) -> Json {
         .collect();
     let bounds = tile.bounds.map(|b| {
         json!({
-            "center": b.geodetic.to_array(),
+            "center": b.center.to_array(),
             "axes": b.axes.map(|a| a.to_array()),
         })
     });

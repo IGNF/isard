@@ -37,6 +37,7 @@ cargo test -p isard-map     # the unit tests, and the references (tests/: PROJ, 
 | `camera::plane`, `conic`, `transverse` | the flat views of a projected CRS (Lambert-93, a UTM zone…): a plane round the view's center and its series for the GPU, placed by `isard_geodesy::projection`, checked against PROJ (`tests/proj.rs`) |
 | `camera::first_person` | the view from an eye standing above the center (a street-level view) |
 | `camera::tiles` | the tiles in view the camera measures (`TileMeasure`, `StreamedTiles`) and the relief's tops (`ReliefTops`) |
+| `camera::volumes` | the bounding volumes of a tree that is not one of Web Mercator tiles (a 3D Tiles tileset) as a view sees them: sphere and oriented box kept in the frustum and before the horizon, error on screen, order of loading (`View::measure_volume`, `StreamedVolumes`); a focus box refined to the finest, first (`Focus`) |
 | `camera::ground` | rays through screen points, where they meet the surface, the ground a point stands over, the screen's footprint |
 | `camera::pose` | `Pose`: where the camera stands (center, zoom, pitch, bearing), the value flights and requests carry |
 | `camera::interactions` | the effect of a pan, of a zoom at a point, of settling on finer relief |

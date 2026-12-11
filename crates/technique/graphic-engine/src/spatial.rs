@@ -23,6 +23,11 @@ pub const HAS_CONTENT: u32 = 1 << 1;
 /// The node's children were not asked of its source yet. The tree sets it on every new node and clears it when the
 /// children are added (none, for a leaf)
 pub const CHILDREN_UNKNOWN: u32 = 1 << 2;
+/// The node's children come with its content (a 3D Tiles' external tileset or subtree of implicit tiling; COPC's
+/// hierarchy pages): its source does not compute them, the load of its content gives them
+/// (`Streaming::children_loaded`), after which it has nothing to draw of its own and is gone through whenever reached
+/// (the root of the tileset below carries the error, as Cesium goes through an external tileset)
+pub const CHILDREN_IN_CONTENT: u32 = 1 << 3;
 /// The slot holds no node: it was removed, and waits on the free list
 const FREE: u32 = 1 << 31;
 
@@ -36,7 +41,7 @@ pub struct Node {
     pub bounds: [f32; 4],
     /// Geometric error (metres): how far the node's content may be from the full detail
     pub error: f32,
-    /// `REFINE_ADD`, `HAS_CONTENT`
+    /// `REFINE_ADD`, `HAS_CONTENT`, `CHILDREN_IN_CONTENT`
     pub flags: u32,
 }
 
@@ -147,7 +152,7 @@ impl<C> SpatialTree<C> {
         first..first + count
     }
 
-    /// Whether `node` has `flag` (`REFINE_ADD`, `HAS_CONTENT`, `CHILDREN_UNKNOWN`)
+    /// Whether `node` has `flag` (`REFINE_ADD`, `HAS_CONTENT`, `CHILDREN_UNKNOWN`, `CHILDREN_IN_CONTENT`)
     #[must_use]
     pub fn has(&self, node: u32, flag: u32) -> bool {
         self.flags[node as usize] & flag != 0
@@ -162,6 +167,13 @@ impl<C> SpatialTree<C> {
     /// The content held for `node`, to change
     pub fn content_mut(&mut self, node: u32) -> Option<&mut C> {
         self.content.get_mut(node as usize)?.as_mut()
+    }
+
+    /// The contents held, each with its node, in the order of the nodes
+    pub fn contents(&self) -> impl Iterator<Item = (u32, &C)> {
+        (0u32..)
+            .zip(&self.content)
+            .filter_map(|(node, content)| Some((node, content.as_ref()?)))
     }
 
     /// The contents held, each with its node, in the order of the nodes, to change
@@ -207,8 +219,24 @@ impl<C> SpatialTree<C> {
         self.flags[parent as usize] &= !CHILDREN_UNKNOWN;
     }
 
+    /// Adds the children of `parent` read from its content (an external tileset, a subtree), none if there are none:
+    /// its content was its children (`CHILDREN_IN_CONTENT`, set if its source did not tell), it has nothing to draw
+    /// of its own (`HAS_CONTENT` cleared). Ignored if it has children already
+    pub fn add_children_from_content(&mut self, parent: u32, children: &[Node]) {
+        if !self.children(parent).is_empty() {
+            return;
+        }
+
+        let block = self.push(children, parent);
+        let flags = &mut self.flags[parent as usize];
+
+        self.children[parent as usize] = [block.start, block.end - block.start];
+        *flags = (*flags | CHILDREN_IN_CONTENT) & !(CHILDREN_UNKNOWN | HAS_CONTENT);
+    }
+
     /// Removes the children of `parent` and all their descendants, giving their slots back, and sets its
-    /// `CHILDREN_UNKNOWN` again (its source is asked again when a traversal reaches it). `removed` is called with
+    /// `CHILDREN_UNKNOWN` again (its source is asked again when a traversal reaches it; children read from its content
+    /// are loaded again: `HAS_CONTENT`). `removed` is called with
     /// each node removed, deepest first, and the content it held, so that what the caller keeps per node is let go
     pub fn remove_children(&mut self, parent: u32, removed: &mut impl FnMut(u32, Option<C>)) {
         let block = self.children(parent);
@@ -226,6 +254,9 @@ impl<C> SpatialTree<C> {
 
         self.children[parent as usize] = [0, 0];
         self.flags[parent as usize] |= CHILDREN_UNKNOWN;
+        if self.has(parent, CHILDREN_IN_CONTENT) {
+            self.flags[parent as usize] |= HAS_CONTENT;
+        }
     }
 
     /// Writes `nodes` into a block of slots (a free block of the same count, else new slots at the end), their
@@ -255,7 +286,7 @@ impl<C> SpatialTree<C> {
             self.error[slot] = node.error;
             self.parent[slot] = parent;
             self.children[slot] = [0, 0];
-            self.flags[slot] = (node.flags & (REFINE_ADD | HAS_CONTENT)) | CHILDREN_UNKNOWN;
+            self.flags[slot] = (node.flags & (REFINE_ADD | HAS_CONTENT | CHILDREN_IN_CONTENT)) | CHILDREN_UNKNOWN;
             self.content[slot] = None;
         }
 
@@ -325,6 +356,30 @@ mod tests {
         assert_eq!(tree.len(), 9);
         assert_eq!(tree.live(), 5);
         assert!(tree.children(0).all(|c| tree.key(c) >= 9 && tree.parent(c) == 0));
+    }
+
+    #[test]
+    fn children_read_from_a_content_take_its_place() {
+        let mut tree = SpatialTree::<()>::new(DVec3::ZERO);
+        let tileset = Node {
+            flags: HAS_CONTENT | CHILDREN_IN_CONTENT,
+            ..node(0)
+        };
+
+        tree.set_roots(&[tileset]);
+        tree.add_children_from_content(0, &[node(1)]);
+        assert_eq!(tree.children(0), 1..2);
+        assert!(tree.has(0, CHILDREN_IN_CONTENT) && !tree.has(0, HAS_CONTENT) && !tree.has(0, CHILDREN_UNKNOWN));
+
+        // Read again once removed: its content to load again
+        tree.remove_children(0, &mut |_, _| {});
+        assert!(tree.has(0, HAS_CONTENT) && tree.has(0, CHILDREN_UNKNOWN));
+
+        // A node whose content turned out to be a tileset (its source did not tell)
+        tree.add_children(0, &[node(2)]);
+        tree.add_children(1, &[]);
+        tree.add_children_from_content(1, &[node(3)]);
+        assert!(tree.has(1, CHILDREN_IN_CONTENT) && tree.children(1).len() == 1);
     }
 
     #[test]

@@ -1,0 +1,470 @@
+//! The source of a 3D Tiles tileset's tree (`graphic-engine::streaming::Source`): every tile read so far, by its key
+//! (its index here), with what the tree does not hold of it: its bounding volume in f64 (what the view measures it by,
+//! `map::camera::volumes`), its contents' URIs, its transform and up axis, its depth.
+//!
+//! The tree starts from one node standing for the root tileset's file (`ROOT`, everywhere): its content is that file,
+//! its children the tiles it reads (`spatial::CHILDREN_IN_CONTENT`), as an external tileset's tile and the placeholder
+//! of a subtree of implicit tiling have theirs: the streaming asks for them as for any content, and the engine hands
+//! the file downloaded to `read`, which gives the children (`Streaming::children_loaded`). A placeholder whose subtree
+//! is in memory already is read without a download (`expandable`). The children of the other tiles were read with
+//! their tileset: `Source::children` gives them.
+//!
+//! A tileset grafting itself (directly or through others) is refused, and so is anything past `MAX_TILES`.
+
+use super::implicit::Placeholder;
+use super::tileset::{self, Content, Inherited, Tile, Tiles};
+use glam::{DMat4, DVec3};
+use isard_geodesy::body as geodesy;
+use isard_graphic_engine::spatial::{CHILDREN_IN_CONTENT, HAS_CONTENT, Node, REFINE_ADD};
+use isard_graphic_engine::streaming::Source;
+use isard_map::camera::volumes::Volume;
+
+/// Most tiles of a tree: an external tileset read past it is refused. Each one adds a whole tileset, and a tileset may
+/// graft others (itself under another name) without end
+pub const MAX_TILES: usize = 1 << 20;
+
+/// The key of the node standing for the root tileset's file
+pub const ROOT: u64 = 0;
+
+/// A tile read
+struct Entry {
+    /// Its bounding volume, as the view measures it
+    volume: Volume,
+    /// Its bounding sphere's center (ECEF), the tree's column
+    center: DVec3,
+    /// REPLACE refinement (its children replace it), else ADD
+    replace: bool,
+    /// Its contents (the first one loaded: several are one task's, slice 20.5)
+    contents: Vec<Content>,
+    /// The world transform of its contents, and the up axis of their glTF
+    transform: DMat4,
+    y_up: bool,
+    /// Its depth from the root tile (0), external tilesets and subtrees included
+    depth: u32,
+    /// Its children, by key
+    children: Vec<u64>,
+    /// The implicit tiling it stands for, until read
+    implicit: Option<Placeholder>,
+    /// The tileset it was read from (`Tiles3dSource::tilesets`); none for `ROOT`
+    tileset: Option<usize>,
+    /// Its content read into its children (`Tiles3dSource::read`), or found not to be readable: read again (its
+    /// children let go of and asked again), it gives the same ones
+    read: bool,
+}
+
+/// The tiles of a tileset, its external tilesets and implicit subtrees as they are read
+pub struct Tiles3dSource {
+    tiles: Vec<Entry>,
+    /// The tilesets read: their URL and the tileset they were grafted into (none for the root one)
+    tilesets: Vec<(String, Option<usize>)>,
+    /// `MAX_TILES` (fewer in the tests)
+    max_tiles: usize,
+}
+
+impl Tiles3dSource {
+    /// The source of the tileset at `url`, nothing read yet: its tree a node standing for that file
+    #[must_use]
+    pub fn new(url: &str) -> Self {
+        Self::limited(url, MAX_TILES)
+    }
+
+    /// `new`, refusing tilesets past `max_tiles`
+    fn limited(url: &str, max_tiles: usize) -> Self {
+        let root = Entry {
+            volume: Volume::EVERYWHERE,
+            center: DVec3::ZERO,
+            replace: true,
+            contents: vec![Content::Tileset(url.to_owned())],
+            transform: DMat4::IDENTITY,
+            y_up: true,
+            depth: 0,
+            children: Vec::new(),
+            implicit: None,
+            tileset: None,
+            read: false,
+        };
+
+        Self {
+            tiles: vec![root],
+            tilesets: Vec::new(),
+            max_tiles,
+        }
+    }
+
+    /// The tiles read, `ROOT` included
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.tiles.len()
+    }
+
+    /// Whether only `ROOT` is there (never: it is the source's first tile)
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.tiles.is_empty()
+    }
+
+    /// The bounding volume of tile `key`
+    #[must_use]
+    pub fn volume(&self, key: u64) -> &Volume {
+        &self.tiles[key as usize].volume
+    }
+
+    /// The content of tile `key` to load (its first), none for an empty tile
+    #[must_use]
+    pub fn content(&self, key: u64) -> Option<&Content> {
+        self.tiles[key as usize].contents.first()
+    }
+
+    /// The world transform of tile `key`'s content, and whether its glTF is y-up
+    #[must_use]
+    pub fn placement(&self, key: u64) -> (DMat4, bool) {
+        let entry = &self.tiles[key as usize];
+
+        (entry.transform, entry.y_up)
+    }
+
+    /// The depth of tile `key` from the root tile (0)
+    #[must_use]
+    pub fn depth(&self, key: u64) -> u32 {
+        self.tiles[key as usize].depth
+    }
+
+    /// The root tile, once the root tileset is read
+    #[must_use]
+    pub fn root_tile(&self) -> Option<u64> {
+        self.tiles[ROOT as usize].children.first().copied()
+    }
+
+    /// Whether tile `key` is the placeholder of a subtree already in memory: `read(key, &[], "")` reads it without a
+    /// download
+    #[must_use]
+    pub fn expandable(&self, key: u64) -> bool {
+        self.tiles[key as usize]
+            .implicit
+            .as_ref()
+            .is_some_and(Placeholder::in_memory)
+    }
+
+    /// The node of tile `key` in the tree
+    #[must_use]
+    pub fn node(&self, key: u64) -> Node {
+        let entry = &self.tiles[key as usize];
+        let content = match entry.contents.first() {
+            Some(Content::Mesh(_)) => HAS_CONTENT,
+            Some(Content::Tileset(_)) => HAS_CONTENT | CHILDREN_IN_CONTENT,
+            Some(Content::Unsupported) | None => 0,
+        };
+        let refine = if entry.replace { 0 } else { REFINE_ADD };
+
+        Node {
+            key,
+            bounds: [
+                entry.center.x as f32,
+                entry.center.y as f32,
+                entry.center.z as f32,
+                entry.volume.radius as f32,
+            ],
+            error: entry.volume.error as f32,
+            flags: refine | content,
+        }
+    }
+
+    /// Reads the file of tile `key`'s content, downloaded from `url`: the tileset it is (the root tileset's for `ROOT`,
+    /// an external one), or the subtree of its implicit tiling (ignored when in memory: `expandable`). Its children,
+    /// none when its implicit tile is not available.
+    ///
+    /// # Errors
+    ///
+    /// A tileset past `MAX_TILES`, one grafting itself, a JSON that is not a tileset, a bad bounding volume or implicit
+    /// tiling, a subtree that does not parse, a tileset too deep: nothing is read
+    pub fn read(&mut self, key: u64, bytes: &[u8], url: &str) -> Result<Vec<Node>, String> {
+        let at = key as usize;
+
+        if self.tiles[at].read {
+            let mut children = Vec::new();
+
+            self.children(key, &mut children);
+            return Ok(children);
+        }
+        if self.tiles.len() >= self.max_tiles {
+            return Err(format!("tileset: more than {} tiles", self.max_tiles));
+        }
+
+        let tileset = self.tiles[at].tileset;
+        let child = if let Some(placeholder) = self.tiles[at].implicit.take() {
+            // A subtree that does not parse leaves its placeholder an empty tile
+            self.tiles[at].read = true;
+
+            let mut graft = Graft {
+                source: self,
+                tileset,
+                limited: false,
+            };
+
+            placeholder.expand(bytes, url, &mut graft)?
+        } else {
+            Some(self.read_tileset(at, bytes, url)?)
+        };
+
+        self.tiles[at].read = true;
+        self.tiles[at].children.extend(child.map(|c| c as u64));
+
+        Ok(child.into_iter().map(|c| self.node(c as u64)).collect())
+    }
+
+    /// Reads the tileset at `url` under tile `at`; the index of its root tile
+    fn read_tileset(&mut self, at: usize, bytes: &[u8], url: &str) -> Result<usize, String> {
+        let above = self.tiles[at].tileset;
+        let mut ancestor = above;
+
+        while let Some(t) = ancestor {
+            if self.tilesets[t].0 == url {
+                return Err(format!("tileset {url} includes itself"));
+            }
+            ancestor = self.tilesets[t].1;
+        }
+
+        let parent = &self.tiles[at];
+        let inherited = if above.is_none() {
+            Inherited::ROOT
+        } else {
+            Inherited {
+                transform: parent.transform,
+                replace: parent.replace,
+                depth: parent.depth + 1,
+            }
+        };
+        let first = self.tiles.len();
+        let index = self.tilesets.len();
+        let mut graft = Graft {
+            source: self,
+            tileset: Some(index),
+            limited: true,
+        };
+        let read = tileset::read(bytes, url, &inherited, &mut graft);
+
+        if read.is_err() {
+            // Nothing half-read
+            self.tiles.truncate(first);
+        } else {
+            self.tilesets.push((url.to_owned(), above));
+        }
+
+        read
+    }
+}
+
+impl Source for Tiles3dSource {
+    fn roots(&self, out: &mut Vec<Node>) {
+        out.push(self.node(ROOT));
+    }
+
+    fn children(&self, key: u64, out: &mut Vec<Node>) {
+        out.extend(self.tiles[key as usize].children.iter().map(|&child| self.node(child)));
+    }
+}
+
+/// Where the tiles of a file read go, as they are read: an entry each, in the tileset they belong to
+struct Graft<'a> {
+    source: &'a mut Tiles3dSource,
+    tileset: Option<usize>,
+    /// Refused past `max_tiles` (a tileset; a subtree's tiles are not)
+    limited: bool,
+}
+
+impl Tiles for Graft<'_> {
+    fn room(&self) -> Result<(), String> {
+        if self.limited && self.source.tiles.len() >= self.source.max_tiles {
+            return Err(format!("tileset: more than {} tiles", self.source.max_tiles));
+        }
+
+        Ok(())
+    }
+
+    fn push(&mut self, tile: Tile) -> usize {
+        let Tile {
+            center,
+            radius,
+            bounds,
+            error,
+            replace,
+            contents,
+            transform,
+            y_up,
+            depth,
+            children: _,
+            implicit,
+        } = tile;
+        let tiles = &mut self.source.tiles;
+
+        tiles.push(Entry {
+            volume: Volume {
+                center: geodesy::from_ecef(center),
+                radius,
+                error,
+                oriented: bounds,
+            },
+            center,
+            replace,
+            contents,
+            transform,
+            y_up,
+            depth,
+            children: Vec::new(),
+            implicit,
+            tileset: self.tileset,
+            read: false,
+        });
+
+        tiles.len() - 1
+    }
+
+    fn add_child(&mut self, parent: usize, child: usize) {
+        self.source.tiles[parent].children.push(child as u64);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A sphere tile at a longitude and latitude, as JSON
+    fn sphere_tile(lon: f64, lat: f64, radius: f64, error: f64, extra: &str) -> String {
+        let p = geodesy::to_ecef(lon, lat, 30.0);
+
+        format!(
+            r#"{{"boundingVolume":{{"sphere":[{},{},{},{radius}]}},"geometricError":{error}{extra}}}"#,
+            p.x, p.y, p.z
+        )
+    }
+
+    /// A small REPLACE tileset over Lille: a root, two children, one an external tileset
+    fn tileset() -> String {
+        let child = |dx: f64, uri: &str| {
+            sphere_tile(
+                3.06 + dx,
+                50.63,
+                800.0,
+                2.0,
+                &format!(r#","content":{{"uri":"{uri}"}}"#),
+            )
+        };
+
+        format!(
+            r#"{{"asset":{{"version":"1.0"}},"geometricError":500,"root":{}}}"#,
+            sphere_tile(
+                3.06,
+                50.63,
+                3000.0,
+                64.0,
+                &format!(
+                    r#","refine":"REPLACE","content":{{"uri":"root.b3dm"}},"children":[{},{}]"#,
+                    child(-0.01, "a.b3dm"),
+                    child(0.01, "sub/tileset.json")
+                )
+            )
+        )
+    }
+
+    const URL: &str = "https://example.org/mesh/tileset.json?key=1";
+
+    #[test]
+    fn the_root_tileset_is_the_content_of_a_node_standing_for_it() {
+        let mut source = Tiles3dSource::new(URL);
+        let mut roots = Vec::new();
+
+        source.roots(&mut roots);
+        assert_eq!(roots.len(), 1);
+        assert_eq!(roots[0].flags, HAS_CONTENT | CHILDREN_IN_CONTENT);
+        assert_eq!(source.content(ROOT), Some(&Content::Tileset(URL.into())));
+
+        let children = source.read(ROOT, tileset().as_bytes(), URL).unwrap();
+
+        assert_eq!(children.len(), 1);
+        assert_eq!(children[0].flags, HAS_CONTENT);
+        assert_eq!(source.root_tile(), Some(children[0].key));
+
+        // The root tile's children, read with it; the external tileset's content its children
+        let mut below = Vec::new();
+
+        source.children(children[0].key, &mut below);
+        assert_eq!(
+            below.iter().map(|n| n.flags).collect::<Vec<_>>(),
+            [HAS_CONTENT, HAS_CONTENT | CHILDREN_IN_CONTENT]
+        );
+        assert_eq!(
+            source.content(below[1].key),
+            Some(&Content::Tileset(
+                "https://example.org/mesh/sub/tileset.json?key=1".into()
+            ))
+        );
+        assert!((source.volume(below[0].key).center.x - 3.05).abs() < 1e-9);
+        assert_eq!(source.depth(below[0].key), 1);
+    }
+
+    #[test]
+    fn a_tileset_grafting_itself_is_refused_and_leaves_nothing() {
+        let mut source = Tiles3dSource::new(URL);
+        let root = source.read(ROOT, tileset().as_bytes(), URL).unwrap()[0].key;
+        let mut below = Vec::new();
+
+        source.children(root, &mut below);
+
+        let sub = "https://example.org/mesh/sub/tileset.json?key=1";
+        let external = below[1].key;
+        // The external tileset holds a tile whose content is itself
+        let json = format!(
+            r#"{{"asset":{{"version":"1.0"}},"geometricError":5,"root":{}}}"#,
+            sphere_tile(3.07, 50.64, 800.0, 2.0, r#","content":{"uri":"tileset.json"}"#)
+        );
+        let grafted = source.read(external, json.as_bytes(), sub).unwrap()[0].key;
+
+        assert_eq!(source.content(grafted), Some(&Content::Tileset(sub.into())));
+        assert_eq!(source.depth(grafted), 2);
+
+        let before = source.len();
+
+        assert!(
+            source
+                .read(grafted, json.as_bytes(), sub)
+                .unwrap_err()
+                .contains("includes itself")
+        );
+        assert!(source.read(grafted, json.as_bytes(), URL).is_err());
+        assert_eq!(source.len(), before);
+    }
+
+    #[test]
+    fn a_tree_stops_growing_at_its_limit() {
+        let mut source = Tiles3dSource::limited(URL, 6);
+        let root = source.read(ROOT, tileset().as_bytes(), URL).unwrap()[0].key;
+        let mut below = Vec::new();
+
+        source.children(root, &mut below);
+
+        let json = |n: usize| {
+            let children = vec![sphere_tile(3.06, 50.63, 100.0, 1.0, ""); n].join(",");
+
+            format!(
+                r#"{{"asset":{{"version":"1.0"}},"geometricError":5,"root":{}}}"#,
+                sphere_tile(3.06, 50.63, 800.0, 2.0, &format!(r#","children":[{children}]"#))
+            )
+        };
+        let external = below[1].key;
+
+        // 4 tiles and 3 more: past the limit, refused, nothing read
+        assert!(
+            source
+                .read(external, json(2).as_bytes(), "https://example.org/x.json")
+                .unwrap_err()
+                .contains("more than 6")
+        );
+        assert_eq!(source.len(), 4);
+        assert!(
+            source
+                .read(external, json(1).as_bytes(), "https://example.org/x.json")
+                .is_ok()
+        );
+        assert_eq!(source.len(), 6);
+    }
+}

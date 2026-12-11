@@ -29,6 +29,8 @@
 //! - `fit`: the camera framing a box on the ground or in space.
 //! - `clearance`: the eye kept above the ground.
 //! - `tiles`: how a view sees the Web Mercator tiles (`TileMeasure`), what the tiles' streaming traverses with.
+//! - `volumes`: how a view sees the bounding volumes of a 3D Tiles tileset (`StreamedVolumes`), what its streaming
+//!   traverses with.
 
 mod clearance;
 mod conic;
@@ -43,6 +45,7 @@ mod pose;
 pub mod tiles;
 mod transverse;
 mod uniforms;
+pub mod volumes;
 
 pub use conic::ConicFrame;
 pub use first_person::FirstPerson;

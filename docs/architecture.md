@@ -332,8 +332,9 @@ buffer, mapped asynchronously (`map_async`) and read a frame or two later, so th
 1. The application adds the layer: `map.addTiles3d({ url })` makes a handle, which calls `engine.addTiles3d(url, …)`
    and keeps the id it returns. The map gave the engine its loader once, when it made it: `engine.setTileLoader(loader)`
    (`src/map/engines.ts`).
-2. On a frame, the engine traverses the tree (`legacy/crates/tiles3d/src/tileset/traversal.rs`) and, for a tile it wants,
-   calls the loader: `loader.load(id, url, transform, …)`, a promise (`legacy/crates/engine/src/tiles3d/fetch.rs`).
+2. On a frame, the engine's streaming traverses the tree (`crates/technique/graphic-engine/src/streaming.rs`, over the
+   tiles read by `crates/domain/layers/src/city/tiles3d/source.rs`, measured by `crates/domain/map/src/camera/volumes.rs`)
+   and, for a tile it asks for, calls the loader: `loader.load(id, url, transform, …)`, a promise (`legacy/crates/engine/src/tiles3d/fetch.rs`).
 3. The loader posts a `load` message to its least busy decoding worker and keeps the promise by the id. The worker
    fetches the content, decodes it with the 3D Tiles module and posts the decoded tile back, its buffers transferred.
    A tile that falls out of view while it loads is given up: the engine calls `loader.abort(id)`, the worker aborts its

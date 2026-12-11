@@ -68,6 +68,10 @@ required-features = ["draco", "sog"]
 name = "tiles3d_tileset"
 required-features = ["tiles3d"]
 
+[[test]]
+name = "tiles3d_selection"
+required-features = ["tiles3d"]
+
 [[bench]]
 name = "styles"
 harness = false
