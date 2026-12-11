@@ -3,7 +3,7 @@
 //! several of these composed (`composed`). What is downloaded, and how, is the caller's (`Downloads`): the bytes at a
 //! URL, a PNG decoded into pixels by the platform (`isard_system::ImageDecode`), the page's loader called.
 
-use super::composed::{self, Coverage, Extent, Layer, Mode};
+use super::composed::{self, Coverage, Extent, Layer, TerrainMode};
 use super::dted::{self, Cell};
 use super::encodings::{self, Encoding};
 use super::{altitudes, grid};
@@ -63,7 +63,7 @@ pub struct Source {
     /// Where it applies
     pub extent: Extent,
     /// How it lays its altitudes over those before it
-    pub mode: Mode,
+    pub mode: TerrainMode,
 }
 
 /// What the relief's tiles are downloaded with: the engine's host

@@ -113,7 +113,7 @@ impl Map {
         engine.set_background(BACKGROUND[0], BACKGROUND[1], BACKGROUND[2]);
         engine.set_globe_color(GLOBE[0], GLOBE[1], GLOBE[2]);
         engine
-            .set_terrain(Some(TERRAIN.to_owned()), 1.0, Vec::new())
+            .set_terrain(Some(TERRAIN.to_owned()), Vec::new())
             .unwrap_or_else(|e| unreachable!("the IGN relief's options: {e}"));
         engine.add_raster(
             basemap.template(),

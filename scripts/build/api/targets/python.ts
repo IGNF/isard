@@ -94,19 +94,22 @@ const keywordType = (api: Api, f: Field): string => text(f.api.py) ?? pyType(api
  * A map's method: a value that is an options object (a `keywords` struct) taken as its keywords, those of the first
  * value also by position (`m.fly_to((2.35, 48.85), zoom=16, duration=3000)`), those of the others after `*`; the page
  * called with an object of the keywords given per value (one that may be undefined left out when none is given). A
- * method that returns something answers its handle
+ * method that returns something answers its handle, its values given by position
  */
 const mapMethod = (api: Api, method: MapMethod): string => {
   const name = snake(method.name);
 
-  if (method.returns && method.params.length > 0)
-    throw new Error(`api: ${method.name} returns a value and takes values: Python's handle method takes none`);
-  if (method.returns)
+  if (method.returns) {
+    // A question: its values by position, as the page takes them (`elevation_at((2.35, 48.85))`)
+    const params = method.params.map((p) => `, ${snake(p.name)}: ${p.py ?? 'Any'}`).join('');
+    const values = method.params.map((p) => `${snake(p.name)},`).join(' ');
+
     return [
-      `    def ${name}(self: _Map) -> JsObject:`,
+      `    def ${name}(self: _Map${params}) -> JsObject:`,
       ...docstring(`${method.doc}: as a handle (\`then=\` gives it as plain data)`, []),
-      `        return self._invoke("map", "${method.name}", (), {})`,
+      `        return self._invoke("map", "${method.name}", (${values}), {})`,
     ].join('\n');
+  }
 
   const values = method.params.map((p) => ({ ...p, keywords: keywordsOf(api, p.rust) }));
   const signature = values.flatMap((v, i) => {

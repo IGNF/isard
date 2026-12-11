@@ -159,6 +159,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `ign-plan-grey`, `ign-ortho` and the hillshade theirs (`rasterBasemapTemplate`, `rasterBasemapLook`); the same URLs as
   before. The native app's basemap (wgpu and Metal) is the same preset, its own WMTS template gone. `BASEMAPS` and
   `HILLSHADE` are gone from `basemaps.ts`; the map module grows by the templates (`bindings/map` on `isard-layers`).
+- `setTerrain`, `elevationAt` and the relief's options (`TerrainOptions`, `TerrainSource`, `TerrainModel`,
+  `TerrainEncoding`, `TerrainFormat`, `TerrainMode`) are declared in Rust (`isard-layers::relief::api`,
+  `relief::presets`) and generated into the TypeScript facade, Python (`set_terrain`, `elevation_at`) and React Native.
+  The engine reads the whole value `setTerrain` takes, its exaggeration included (`isard_engine::map::Map::set_terrain`,
+  one function for the page and the native application). `TerrainOptions` now extends `TerrainSource`;
+  `setTerrain(undefined)` turns the relief off, as `false` does.
 
 ### Added
 

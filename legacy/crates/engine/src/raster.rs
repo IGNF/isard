@@ -63,6 +63,8 @@ const BODY_TIMEOUT_MS: f64 = download::BODY_TIMEOUT.as_millis() as f64;
 /// A relief's source (`isard_layers::relief::source`) and the page's loaders it reads some sources with (a COG)
 #[derive(Clone)]
 pub struct Relief {
+    /// Its options, as given (their exaggeration aside)
+    pub options: isard_layers::relief::presets::TerrainOptions,
     /// Where its altitudes come from
     pub source: Rc<isard_layers::relief::source::ReliefSource>,
     /// The page's loaders, by the index its options give them
@@ -611,31 +613,31 @@ impl<C> RasterSource<C> {
 }
 
 impl<C> RasterSource<C> {
-    /// The relief from its options (`options`, the JSON of `isard_layers::relief::presets::ReliefOptions`) on `body`,
-    /// some of its sources read by the page's `loaders`. The one making of a relief, for the page's engine
-    /// and the native application
+    /// The relief of `options` (their exaggeration aside: the map's) on `body`, some of its sources read by the
+    /// page's `loaders`. The one making of a relief, for the page's engine and the native application
+    /// (`map::Map::set_terrain`)
     ///
     /// # Errors
     ///
-    /// Options that are not JSON of a relief, or a relief that cannot be (`presets::resolve`)
+    /// A relief that cannot be (`presets::resolve`)
     pub fn relief(
         memory: &dyn Gpu,
-        options: String,
+        options: isard_layers::relief::presets::TerrainOptions,
         body: isard_geodesy::body::Body,
         loaders: Rc<[TileLoader]>,
     ) -> Result<Self, String> {
-        let given =
-            isard_layers::relief::presets::ReliefOptions::from_json(&options).map_err(|e| format!("isard: {e}"))?;
-        let resolved = isard_layers::relief::presets::resolve(&given, &body).map_err(|e| format!("isard: {e}"))?;
+        let resolved = isard_layers::relief::presets::resolve(&options, &body).map_err(|e| format!("isard: {e}"))?;
         let (min_z, max_z) = terrain_levels(&body, Some(resolved.max_z));
         let source = Self::new(
             memory,
             RasterOptions {
-                url: options,
+                // Its tiles come from its sources (`Relief::source`), not from a template
+                url: String::new(),
                 min_z,
                 max_z,
                 ground: true,
                 relief: Some(Relief {
+                    options,
                     source: Rc::new(resolved.source),
                     loaders,
                     credits: resolved.credits,
@@ -664,14 +666,18 @@ impl<C> RasterSource<C> {
 
     /// Whether it is the relief of these options on `body`, read with these loaders: only its exaggeration may change
     #[must_use]
-    pub fn is_relief(&self, options: &str, body: &isard_geodesy::body::Body, loaders: &[TileLoader]) -> bool {
-        self.options.url == options
-            && self.options.body == *body
+    pub fn is_relief(
+        &self,
+        options: &isard_layers::relief::presets::TerrainOptions,
+        body: &isard_geodesy::body::Body,
+        loaders: &[TileLoader],
+    ) -> bool {
+        self.options.body == *body
             && self
                 .options
                 .relief
                 .as_ref()
-                .is_some_and(|relief| *relief.loaders == *loaders)
+                .is_some_and(|relief| relief.options == *options && *relief.loaders == *loaders)
     }
 }
 

@@ -10,10 +10,12 @@ use isard_map::camera::tiles::TileId;
 
 const PIXELS: usize = SIDE * SIDE;
 
-/// How a source lays its altitudes over those before it
+/// How a source of a composed relief (`TerrainOptions.sources`) lays its altitudes over those before it: `'replace'`
+/// them, or `'add'` or `'subtract'` its values (a height, a depth)
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum Mode {
+#[cfg_attr(isard_api, api(union, rename_all = "lowercase"))]
+pub enum TerrainMode {
     /// Its altitudes replace them
     Replace,
     /// Its values (a height) raise them
@@ -176,14 +178,14 @@ pub struct Layer<'a> {
     /// Its constant height, for a source of one
     pub height: Option<f64>,
     /// How it lays them over those before it
-    pub mode: Mode,
+    pub mode: TerrainMode,
 }
 
 impl Layer<'_> {
     /// Whether its altitudes replace all those under it: every pixel covered and with an altitude above `below`
     #[must_use]
     pub fn hides_those_under(&self, below: f64) -> bool {
-        self.mode == Mode::Replace
+        self.mode == TerrainMode::Replace
             && *self.coverage == Coverage::Everywhere
             && match self.grid {
                 Some(grid) => grid.iter().all(|&h| f64::from(h) > below),
@@ -209,7 +211,7 @@ pub fn compose(layers: &[Layer], below: f64) -> Option<Vec<f32>> {
     let mut out = vec![f32::NAN; PIXELS];
 
     for layer in layers.iter().filter(|layer| layer.has_altitudes()) {
-        let sign = if layer.mode == Mode::Subtract { -1.0 } else { 1.0 };
+        let sign = if layer.mode == TerrainMode::Subtract { -1.0 } else { 1.0 };
 
         for (i, h) in out.iter_mut().enumerate() {
             let value = layer
@@ -225,8 +227,8 @@ pub fn compose(layers: &[Layer], below: f64) -> Option<Vec<f32>> {
                 continue;
             }
             *h = match layer.mode {
-                Mode::Replace => value as f32,
-                Mode::Add | Mode::Subtract => (f64::from(*h) + sign * value) as f32,
+                TerrainMode::Replace => value as f32,
+                TerrainMode::Add | TerrainMode::Subtract => (f64::from(*h) + sign * value) as f32,
             };
         }
     }
@@ -255,7 +257,7 @@ mod tests {
             coverage,
             grid,
             height: None,
-            mode: Mode::Replace,
+            mode: TerrainMode::Replace,
         };
 
         assert!(layer(&Coverage::Everywhere, Some(&grid)).hides_those_under(0.0));

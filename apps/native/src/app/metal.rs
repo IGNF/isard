@@ -718,7 +718,8 @@ impl Drawing {
         backdrop.enabled = true;
         backdrop.halo = isard_scene::backdrop::halo(Some(&super::map::HALO));
         backdrop.color = super::map::GLOBE;
-        map.terrain = Some((terrain(gpu, &map), 1.0));
+        map.set_terrain(gpu, Some(super::map::TERRAIN), Vec::new())
+            .unwrap_or_else(|e| unreachable!("the IGN relief's options: {e}"));
         map.layers
             .add(Slot::Raster(Box::new(basemap(gpu, &map, options.basemap))));
 
@@ -1286,12 +1287,6 @@ impl FrameHooks<dyn SceneLayer, ()> for Hooks<'_> {
         // What a layer loading its own tiles reads besides (the 3D Tiles): the map's budgets
         layer.prepare_loading(&frame, &map.frame_loading(self.moving))
     }
-}
-
-/// The IGN relief, raised by the geoid height (heights above the ellipsoid), on the camera's body
-fn terrain(gpu: &isard_rhi::metal::memory::Memory, map: &MetalMap) -> RasterSource<()> {
-    RasterSource::relief(gpu, super::map::TERRAIN.to_owned(), map.nav.camera.body, Rc::from([]))
-        .unwrap_or_else(|e| unreachable!("the IGN relief's options: {e}"))
 }
 
 /// The Géoplateforme's basemap (orthophotos or PLAN IGN) from its WMTS, its blank tiles (known to the engine) counted

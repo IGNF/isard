@@ -6,14 +6,23 @@ import type { VectorTiles } from './cartography/vectortiles.ts';
 import type { GeometryKind } from './data/columns.ts';
 import type { Feature, FeatureData, Geometry, Ramp, Size } from './data/features.ts';
 import type { FeatureFileRead, FeatureFileSource } from './data/files.ts';
-import type { CrsLike } from './geodesy/geodesy.api.ts';
 import type { LonLat } from './geodesy/lon-lat.ts';
 import type { Layer } from './layers/layers.ts';
 import type { Clock } from './map/clock.ts';
 import type { DescribedLayer } from './map/layer-spec.ts';
 import type { QualitySettings } from './map/quality.ts';
 import type { Json } from './style/vectorstyle.ts';
-import type { ClockOptions, GeoMapEvents, GeoMapSettings, SunOptions } from './types.api.ts';
+import type { ClockOptions, GeoMapEvents, GeoMapSettings, SunOptions, TerrainEncoding } from './types.api.ts';
+
+export type {
+  TerrainEncoding,
+  TerrainFormat,
+  TerrainMode,
+  TerrainModel,
+  TerrainOptions,
+  TerrainSource,
+} from './types.api.ts';
+
 import type { ControlSpec } from './ui/control-spec.ts';
 import type { AttributionOptions } from './ui/controls.ts';
 import type {
@@ -64,55 +73,8 @@ export type BasemapName =
 /** A basemap by name (see `BasemapName`) */
 export type Basemap = BasemapName;
 
-/**
- * The Earth's named terrain models. `'terrain-tiles'`: worldwide, the Terrain Tiles of AWS's open data registry
- * (SRTM, EU-DEM, GMTED… merged by Mapzen, 30 m in most places), the sea floor flattened at sea level. `'ign'`: France,
- * the IGN's RGE ALTI from the Géoplateforme (1 to 5 m), raised by the French geoid to heights above the ellipsoid.
- */
-export type TerrainModel = 'terrain-tiles' | 'ign';
-
-/** How tiles encode their altitudes: `'float32'`, raw little-endian floats (`image/x-bil;bits=32`, an ArcGIS raw
- * grid); `'terrarium'`, the colors of a PNG, `R × 256 + G + B / 256 - 32768`; `'mapbox'`, those of Terrain-RGB,
- * `(R × 65536 + G × 256 + B) / 10 - 10000` */
-export type TerrainEncoding = 'float32' | 'terrarium' | 'mapbox';
-
 /** The encodings of altitudes in the colors of PNG tiles */
 export type PngEncoding = Exclude<TerrainEncoding, 'float32'>;
-
-/** A file of altitudes read whole or by ranges rather than as tiles: a Cloud-Optimized GeoTIFF, a DTED cell */
-export type TerrainFormat = 'cog' | 'dted';
-
-/** How a source of a composed relief (`TerrainOptions.sources`) lays its altitudes over those before it: `'replace'`
- * them, or `'add'` or `'subtract'` its values (a height, a depth) */
-export type TerrainMode = 'replace' | 'add' | 'subtract';
-
-/** A source of a composed relief: a model, the altitudes of a `url`, or a constant `height`; where it applies
- * (`bounds`, `mask`) and how (`mode`) */
-export interface TerrainSource {
-  /** One of the Earth's named models (default `'terrain-tiles'` on the Earth, without `url` or `height`) */
-  model?: TerrainModel;
-  /** Altitudes of 256 × 256 tiles, as `TerrainOptions.url` */
-  url?: string;
-  /** The CRS of a COG `url` whose CRS is not built in */
-  crs?: CrsLike;
-  /** How the tiles of `url` encode their altitudes (default `'float32'`) */
-  encoding?: TerrainEncoding;
-  /** What `url` is when its extension does not say (a `blob:` URL of a file dropped on the page) */
-  format?: TerrainFormat;
-  /** Credits of its altitudes (HTML), shown while the relief is on the map (default its model's) */
-  attribution?: string;
-  /** A constant in metres instead of a model: an altitude (a platform, a pit's floor), or with `'add'` and
-   * `'subtract'` a height or a depth */
-  height?: number;
-  /** Finest level of its tiles; finer, its tiles of this level are interpolated (default the model's, else 15) */
-  maxZoom?: number;
-  /** Where it applies: west, south, east, north in degrees (default everywhere) */
-  bounds?: [west: number, south: number, east: number, north: number];
-  /** Where it applies: within a polygon (its holes left out) */
-  mask?: Extract<Geometry, { type: 'Polygon' | 'MultiPolygon' }>;
-  /** (default `'replace'`) */
-  mode?: TerrainMode;
-}
 
 /**
  * How tiles load and show. 'immediate' (default): everything visible loads, tiles show as soon as they arrive.
@@ -248,10 +210,6 @@ export interface GeoMapOptions extends Partial<Camera>, GeoMapSettings {
    * False draws each pixel once (lines and halos antialias themselves): wide translucent layers, a network's halo over
    * a region, cost up to four times less on an integrated GPU (MapLibre's default). Set at creation */
   antialias?: boolean;
-  /** Relief under the basemap: true for the body's terrain model (on the Earth the worldwide Terrain Tiles; NASA's on
-   * the Moon and Mars: LOLA, MOLA), one of the Earth's models by name (`'ign'`: France, RGE ALTI), or its options
-   * (default false; on another body, its `url` is required). Network layers are draped on it */
-  terrain?: boolean | TerrainModel | TerrainOptions;
   /** What the camera does not go through (`Collisions`; default the relief, 2 m above it); `setCollisions` changes
    * it */
   collisions?: Collisions;
@@ -321,41 +279,6 @@ export interface GeoMapOptions extends Partial<Camera>, GeoMapSettings {
    * `{ type: 'navigation', position: 'top-right', visualizePitch: true }`, `'scale'`, `'search'`, `'coordinates'`,
    * `'minimap'`, `'time'`, `'attribution'` (one listed takes the place of `attributionControl`'s) */
   controls?: readonly ControlSpec[];
-}
-
-export interface TerrainOptions {
-  /** One of the Earth's named models (default `'terrain-tiles'` on the Earth); unused with a `url` */
-  model?: TerrainModel;
-  /** Altitudes of 256 × 256 tiles in `encoding`: a WMS GetMap URL with {bbox} (EPSG:3857 on the Earth, the body's
-   * Mercator metres elsewhere: the sphere of its radius), a tile URL with {z}, {x} and {y}, or an ArcGIS image service
-   * (a URL ending in `/ImageServer`), asked for raw altitudes in the body's Mercator, or a Cloud-Optimized GeoTIFF
-   * (`.tif`, `.tiff`: its first sample, metres, read by range requests in any CRS), or a DTED cell (`.dt0`, `.dt1`,
-   * `.dt2`: levels 0 to 2, read whole; one degree, `sources` for several) (default: the `model`'s; on the Moon and
-   * Mars, NASA's Trek LOLA and MOLA models) */
-  url?: string;
-  /** What `url` is when its extension does not say (a `blob:` URL of a file dropped on the page) */
-  format?: TerrainFormat;
-  /** Credits of its altitudes (HTML), shown while the relief is on the map (default its model's) */
-  attribution?: string;
-  /** The CRS of a COG `url` whose CRS is not built in (`proj4('EPSG:2056')`, or a name registered) */
-  crs?: CrsLike;
-  /** How the tiles of `url` encode their altitudes (default `'float32'`); `'terrarium'` and `'mapbox'` take a URL with
-   * {z}, {x} and {y} */
-  encoding?: TerrainEncoding;
-  /** Vertical exaggeration, 1 for the true relief (default 1) */
-  exaggeration?: number;
-  /** Several sources composed in order, each laid over those before it where it has altitudes, within its bounds and
-   * mask: a finer model over an area, a bathymetry under the land, a pit dug, a project's earthworks. The layers on the
-   * relief and `elevationAt` follow the composed surface. With sources, `model`, `url`, `crs` and `encoding` are
-   * unused */
-  sources?: TerrainSource[];
-  /** Finest level of the relief, up to 15 (default 15; 14 for the Terrain Tiles, 8 for the Moon's and Mars's models). It
-   * starts at level 6 on the Earth, coarser on bodies of a larger relief for their size (3 on the Moon and Mars) */
-  maxZoom?: number;
-  /** Altitudes over France, mainland and overseas, raised by the height of the IGN's geoid (0 away from France), to
-   * heights above the ellipsoid (those of 3D Tiles); false keeps the altitudes as served (NGF-IGN69 for the IGN's)
-   * (default true for the `'ign'` model, or `sources` with it; false otherwise) */
-  geoid?: boolean;
 }
 
 /** Sky, horizon and fog over the plane, with the names and meanings of MapLibre's `setSky` */

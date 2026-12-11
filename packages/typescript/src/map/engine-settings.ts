@@ -105,7 +105,7 @@ export const applySettings = (engine: Engine, settings: Settings): void => {
   engine.setOrthographic(orthographic);
   engine.setSky(sky);
   engine.setAtmosphere(atmosphere);
-  const credits = engine.setTerrain(terrain?.options, terrain?.exaggeration ?? 1, terrain?.loaders ?? []);
+  const credits = engine.setTerrain(terrain?.options, terrain?.loaders ?? []);
 
   if (terrain) terrain.attributions = credits;
   engine.setImmediateLoading(loading === 'immediate');

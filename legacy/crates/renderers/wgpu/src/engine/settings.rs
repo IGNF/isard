@@ -2,7 +2,6 @@
 
 use super::Engine;
 use crate::layer::Loading;
-use crate::render::layers::raster::RasterSource;
 use isard_scene::backdrop::{self, Atmosphere};
 #[cfg(target_arch = "wasm32")]
 use isard_system::web::rules;
@@ -149,51 +148,30 @@ impl Engine {
 /// natively, where the methods are plain Rust
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
 impl Engine {
-    /// Relief under the raster layers, from its options (`options`, the JSON of `isard_layers::relief::presets::
-    /// ReliefOptions`: a named model, the altitudes of a URL in an encoding or a format, several sources composed);
-    /// `undefined` turns it off. `exaggeration` scales the heights (1: true relief); `loaders`: the page's loaders that
-    /// read some of its sources (a COG), by the index its options give them. Its credits returned
+    /// `map.setTerrain`: the relief under the raster layers from its JSON (`true`, a model's name, or the JSON of
+    /// `isard_layers::relief::presets::TerrainOptions`, its exaggeration with it); `undefined` turns it off.
+    /// `loaders`: the page's loaders that read some of its sources (a COG), by the index its options give them. Its
+    /// credits returned (`isard_engine::map::Map::set_terrain`)
     ///
     /// # Errors
     ///
-    /// Options that are not JSON of a relief, or a relief that cannot be (`presets::resolve`)
+    /// Not the JSON of a relief, or a relief that cannot be (`presets::resolve`)
     #[cfg_attr(target_arch = "wasm32", wasm_bindgen(js_name = setTerrain))]
+    #[expect(clippy::needless_pass_by_value, reason = "wasm-bindgen takes its strings by value")]
     pub fn set_terrain(
         &mut self,
-        options: Option<String>,
-        exaggeration: f64,
+        terrain: Option<String>,
         loaders: Vec<crate::host::TileLoader>,
     ) -> Result<Vec<String>, crate::host::Error> {
-        let exaggeration = exaggeration.max(0.0) as f32;
-        let body = self.map.nav.camera.body;
-        let Some(options) = options else {
-            self.map.terrain = None;
-            (self.redraw)();
-            return Ok(Vec::new());
-        };
+        let credits = self.map.set_terrain(&self.shared.memory, terrain.as_deref(), loaders)?;
 
-        match &mut self.map.terrain {
-            Some((source, current)) if source.is_relief(&options, &body, &loaders) => *current = exaggeration,
-            _ => {
-                #[cfg_attr(
-                    not(target_arch = "wasm32"),
-                    expect(unused_mut, reason = "decoded on native threads")
-                )]
-                let mut source = RasterSource::relief(&self.shared.memory, options, body, loaders.into())?;
-
-                // Its PNG tiles decoded into pixels by the page's decoding workers
-                #[cfg(target_arch = "wasm32")]
-                source.set_decoders(self.loader.clone());
-
-                self.map.terrain = Some((source, exaggeration));
-            }
+        // Its PNG tiles decoded into pixels by the page's decoding workers
+        #[cfg(target_arch = "wasm32")]
+        if let Some((source, _)) = &mut self.map.terrain {
+            source.set_decoders(self.loader.clone());
         }
         (self.redraw)();
 
-        Ok(self
-            .map
-            .terrain
-            .as_ref()
-            .map_or_else(Vec::new, |(source, _)| source.credits().to_vec()))
+        Ok(credits)
     }
 }

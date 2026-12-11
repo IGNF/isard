@@ -1058,12 +1058,10 @@ export class GeoMap extends GeoMapApi {
     return handles;
   }
 
-  /** Relief under the basemap: true for the body's terrain model (on the Earth the worldwide Terrain Tiles, NASA's
-   * on the Moon and Mars), one of the Earth's models by name (`'ign'`), its options, or false; on another body, its
-   * options with a `url` */
-  setTerrain(terrain: boolean | TerrainModel | TerrainOptions): void {
+  /** @internal `setTerrain`: its COGs read by the page's workers, its credits kept, the layers on the relief told */
+  protected sendTerrain(terrain: boolean | TerrainModel | TerrainOptions | undefined): void {
     const t = terrainSettings(terrain, this.workers);
-    const credits = this.engine.setTerrain(t?.options, t?.exaggeration ?? 1, t?.loaders ?? []);
+    const credits = this.engine.setTerrain(t?.options, t?.loaders ?? []);
 
     this.settings.terrain = t && { ...t, attributions: credits };
     this.layers.forEach((layer) => {
@@ -1261,12 +1259,6 @@ export class GeoMap extends GeoMapApi {
 
   /** The panorama sets, their panorama shown again in a new engine */
   private readonly panoramaSets = new Set<Panoramas>();
-
-  /** Altitude of the relief at a position, in metres (exaggeration included): from the copy of its tiles the map
-   * keeps, as fine as the tiles loaded there; undefined without relief or where none is loaded yet */
-  elevationAt(lonLat: LonLat): number | undefined {
-    return this.engine.elevationAt(lonLat[0], lonLat[1]);
-  }
 
   /** Metres on the ground per CSS pixel at a screen point (default the center of the map), across the screen: for a
    * scale bar; undefined above the horizon */

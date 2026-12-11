@@ -221,6 +221,19 @@ bearing: Degrees clockwise from north it looks to
 pitch: Degrees from straight down: 90 level (the default), 180 straight up; 1 to 179
 fov: Vertical field of view, degrees (default 75; 10 to 140)
 
+### `set_terrain(terrain)`
+
+Relief under the basemap: true for the body's terrain model (on the Earth the worldwide Terrain Tiles,
+NASA's on the Moon and Mars), one of the Earth's models by name (`'ign'`: France, RGE ALTI), its
+options, or false (undefined) for none; on another body, its options with a `url`. Network layers are
+draped on it
+
+### `elevation_at(lon_lat)`
+
+Altitude of the relief at a position, in metres (exaggeration included): from the copy of its tiles the map
+keeps, as fine as the tiles loaded there; undefined without relief or where none is loaded yet: as a
+handle (`then=` gives it as plain data)
+
 ### `set_time(time)`
 
 The map's time: what the layers that follow it show (rasters by `{time}`, features and 3D Tiles by their

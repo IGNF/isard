@@ -4,16 +4,8 @@
  */
 import { isCog } from './cartography/cogloader.ts';
 import type { CrsLike } from './geodesy/geodesy.api.ts';
-import type {
-  AtmosphereOptions,
-  BodyOptions,
-  CelestialBody,
-  Collisions,
-  LoadingMode,
-  TerrainModel,
-  TerrainOptions,
-  TerrainSource,
-} from './types.ts';
+import type { TerrainModel, TerrainOptions, TerrainSource } from './types.api.ts';
+import type { AtmosphereOptions, BodyOptions, CelestialBody, Collisions, LoadingMode } from './types.ts';
 import { parseCssColor } from './util/color.ts';
 
 /** Decodes the relief tiles of a URL for the engine: 256 × 256 altitudes, null where there is no tile */
@@ -42,9 +34,8 @@ export interface Settings {
   atmosphere: Float32Array | undefined;
   terrain:
     | {
-        /** Its options as the engine reads them (JSON), each COG given the index of its loader in `loaders` */
+        /** What `setTerrain` took, as the engine reads it (JSON), each COG given the index of its loader in `loaders` */
         options: string;
-        exaggeration: number;
         /** The loaders of its COGs, read by the page until the engine reprojects them */
         loaders: TerrainLoader[];
         /** Credits of its models, as the engine gives them */
@@ -96,20 +87,13 @@ export const haloSettings = (atmosphere: boolean | string): Float32Array | undef
   return color && Float32Array.from(color);
 };
 
-/** The relief options of the option on */
-const terrainOptions = (terrain: true | TerrainModel | TerrainOptions): TerrainOptions => {
-  if (typeof terrain === 'string') return { model: terrain };
-
-  return terrain === true ? {} : terrain;
-};
-
 /** Whether a source is a COG, which the page reads: said by its `format`, else by its URL's extension */
 const isCogSource = (source: TerrainSource): boolean =>
   source.format === 'cog' || (source.format === undefined && source.url !== undefined && isCog(source.url));
 
 /**
- * Relief settings from the option: undefined when off. The engine reads its sources itself (the named models, tiles of
- * raw floats or PNG encodings, DTED cells, several composed: `isard_layers::relief::presets`); each COG is read by a
+ * Relief settings from `setTerrain`'s value: undefined when off. The engine reads it (`true`, a model's name, the
+ * options with their exaggeration) and its sources itself (`isard_layers::relief::presets`); each COG is read by a
  * loader of the page, which its source names by index
  */
 export const terrainSettings = (
@@ -117,8 +101,8 @@ export const terrainSettings = (
   { cogTerrainLoader }: TerrainLoaders,
 ): Settings['terrain'] => {
   if (!terrain) return undefined;
+  if (typeof terrain !== 'object') return { options: JSON.stringify(terrain), loaders: [], attributions: [] };
 
-  const { exaggeration = 1, ...options } = terrainOptions(terrain);
   const loaders: TerrainLoader[] = [];
   const read = (source: TerrainSource): TerrainSource & { loader?: number } => {
     if (!isCogSource(source) || source.url === undefined) return source;
@@ -127,10 +111,10 @@ export const terrainSettings = (
 
     return { ...source, format: 'cog', loader: loaders.length - 1 };
   };
-  const sources = options.sources?.map(read);
-  const given = sources && sources.length > 0 ? { ...options, sources } : read(options);
+  const sources = terrain.sources?.map(read);
+  const given = sources && sources.length > 0 ? { ...terrain, sources } : read(terrain);
 
-  return { options: JSON.stringify(given), exaggeration, loaders, attributions: [] };
+  return { options: JSON.stringify(given), loaders, attributions: [] };
 };
 
 /** Sky settings for the engine: colors (RGB 0-1) and blends, MapLibre's defaults */
