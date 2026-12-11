@@ -1,5 +1,5 @@
 //! The URL of a tile from its source's template: `{z}`, `{x}`, `{y}` (WMTS, XYZ) or `{bbox}` (a WMS `GetMap` in
-//! EPSG:3857, an `ArcGIS` `exportImage`)
+//! EPSG:3857, an `ArcGIS` `exportImage`), and a value put in it as JavaScript's `encodeURIComponent` puts it
 
 use isard_geodesy::body::Body;
 
@@ -32,6 +32,19 @@ pub fn bbox((z, x, y): (u8, u32, u32), body: &Body) -> String {
     let north = |m: f64| half - m * 2.0 * half;
 
     format!("{},{},{},{}", east(min[0]), north(max[1]), east(max[0]), north(min[1]))
+}
+
+/// A URL's component escaped as JavaScript's `encodeURIComponent` escapes it
+#[must_use]
+pub fn encode_component(text: &str) -> String {
+    text.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'!' | b'~' | b'*' | b'\'' | b'(' | b')' => {
+                char::from(b).to_string()
+            }
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
 }
 
 #[cfg(test)]

@@ -7,13 +7,15 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "The map module (isard_map_bg.wasm): the map's layers and time exposed to JavaScript, the computations isard-map's"
+description = "The map module (isard_map_bg.wasm): the map's layers and time exposed to JavaScript, the computations isard-map's, the Géoplateforme's raster templates isard-layers'"
 
 # One WebAssembly file, built by scripts/build/build.ts and embedded in the package
 [lib]
 crate-type = ["cdylib"]
 
 [dependencies]
+# The Géoplateforme's rasters and the raster basemaps (`xyz::geoplateforme`)
+isard-layers = { path = "../../crates/domain/layers" }
 isard-map = { path = "../../crates/domain/map" }
 js-sys.workspace = true
 wasm-bindgen.workspace = true

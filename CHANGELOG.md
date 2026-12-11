@@ -153,6 +153,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `plainText` are gone. A map layer's setting that may be undefined (a raster's `mask`) is no longer sent to the engine
   on creation when it is unset. The wasm-facade extractor 0.4.1 reads the engine's exports under
   `cfg_attr(target_arch = "wasm32", wasm_bindgen(…))`, so the raster calls' export shims are gone.
+- The Géoplateforme's raster templates and basemaps are Rust's (`isard_layers::xyz::geoplateforme`): `geoplateformeWmts`
+  and `geoplateformeWms` take their URL and the levels of a known tile matrix set from the map module
+  (`geoplateformeWmtsTemplate`, `geoplateformeWmsTemplate`, `geoplateformeMatrixSet`), the basemaps `ign-plan`,
+  `ign-plan-grey`, `ign-ortho` and the hillshade theirs (`rasterBasemapTemplate`, `rasterBasemapLook`); the same URLs as
+  before. The native app's basemap (wgpu and Metal) is the same preset, its own WMTS template gone. `BASEMAPS` and
+  `HILLSHADE` are gone from `basemaps.ts`; the map module grows by the templates (`bindings/map` on `isard-layers`).
 
 ### Added
 

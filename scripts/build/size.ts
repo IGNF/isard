@@ -336,7 +336,9 @@ export const BUDGETS = {
   // 35.9 raised from 35.5 with the layers' order sent once per reorder (slice 8b.3): 34.2 KB measured, +0.4 KB. What
   //      changes between two map descriptions had moved there too (+7.4 KB, read from the page's objects through
   //      js-sys) and went back to the SDK's TypeScript: setSpec was three times slower, ~30 crossings a layer
-  isard_map: 35.9,
+  // 41.2 raised from 35.9 when the Géoplateforme's raster templates and basemaps moved there from the SDK's TypeScript
+  //      (slice 12.5): 39.2 KB measured, +5.0 KB (the templates written and escaped, five functions and their strings)
+  isard_map: 41.2,
   /** The package's modules (every .js under dist, its folders included, but the workers and the bindings in dist/wasm,
    * budgets of their own), all together; each gzipped on its own here, smaller minified in an application's bundle, and many in it
    * only when imported */

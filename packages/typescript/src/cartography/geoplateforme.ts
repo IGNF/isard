@@ -8,6 +8,7 @@
 import type { ExtrusionOptions } from '../city/extrusions.ts';
 import type { FeatureCollection, Properties } from '../data/features.ts';
 import type { PointCloudFilesSource, PointCloudOptions } from '../lidar/pointclouds.ts';
+import { geoplateformeMatrixSet, geoplateformeWmsTemplate, geoplateformeWmtsTemplate } from '../map/module.api.ts';
 import type { Style } from '../style/vectorstyle.ts';
 import type { GeoMapOptions, Tiles3dOptions } from '../types.ts';
 import { fetchOk } from '../util/fetch.ts';
@@ -50,25 +51,22 @@ export const geoplateformeWmts = (
 ): RasterOptions => {
   const { format = 'image/png', style = 'normal', matrixSet, ...raster } = options;
   const set = (typeof raster.grid === 'object' ? raster.grid.name : undefined) ?? matrixSet ?? 'PM';
-  const lambert = /^2154_(?:5|10)cm_(\d+)_(\d+)$/.exec(set);
-  // Web Mercator, all its levels or some (`PM_0_18`: the layers of LiDAR HD)
-  const mercator = /^PM(?:_(\d+)_(\d+))?$/.exec(set);
+  // Web Mercator, all its levels or some (`PM_0_18`: the layers of LiDAR HD), or Lambert-93
+  const levels = geoplateformeMatrixSet(set);
 
-  if (lambert && raster.grid === undefined) raster.grid = lambert93Grid(set, Number(lambert[1]), Number(lambert[2]));
-  else if (!mercator && raster.grid === undefined) {
+  if (raster.grid === undefined && levels.lambert93 === 1) {
+    raster.grid = lambert93Grid(set, levels.first, levels.deepest);
+  } else if (raster.grid === undefined && Number.isNaN(levels.deepest)) {
     throw new Error(
       `isard: the grid of the matrix set ${set}: wmtsGrid(capabilities, '${layer}', { matrixSet: '${set}' })`,
     );
   }
 
   return {
-    ...(raster.grid === undefined ? { maxZoom: Number(mercator?.[2] ?? 19) } : {}),
+    ...(raster.grid === undefined ? { maxZoom: levels.deepest } : {}),
     attribution: IGN_ATTRIBUTION,
     ...raster,
-    url:
-      `https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&STYLE=${encodeURIComponent(style)}` +
-      `&TILEMATRIXSET=${encodeURIComponent(set)}&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}` +
-      `&LAYER=${encodeURIComponent(layer)}&FORMAT=${format}`,
+    url: geoplateformeWmtsTemplate(layer, format, style, set),
   };
 };
 
@@ -84,20 +82,13 @@ export const geoplateformeWms = (
 ): RasterOptions => {
   const { format = 'image/png', styles = '', crs = 'EPSG:3857', ...raster } = options;
   const projected = crs !== 'EPSG:3857';
-  // WMS 1.3 puts the latitude first in EPSG:4326; {bbox} is x, y
-  const asked = crs === 'EPSG:4326' ? 'CRS:84' : crs;
 
   return {
     maxZoom: 20,
     attribution: IGN_ATTRIBUTION,
     ...(projected ? { grid: { crs, ...(crs === 'EPSG:2154' ? { bounds: FRANCE } : {}) } } : {}),
     ...raster,
-    url:
-      `https://data.geopf.fr/wms-r/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&CRS=${asked}&BBOX={bbox}` +
-      // Reprojected, the image of each tile at its size
-      `&${projected ? 'WIDTH={width}&HEIGHT={height}' : 'WIDTH=256&HEIGHT=256'}&TRANSPARENT=TRUE` +
-      `&LAYERS=${encodeURIComponent(layers)}` +
-      `&STYLES=${encodeURIComponent(styles)}&FORMAT=${format}`,
+    url: geoplateformeWmsTemplate(layers, format, styles, crs),
   };
 };
 

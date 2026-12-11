@@ -1825,6 +1825,35 @@
     },
     {
       "api": {
+        "module": "map",
+        "record": true
+      },
+      "doc": "The levels of a tile matrix set (`geoplateformeMatrixSet`): none known, NaN",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Its first level",
+          "name": "first",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "Its deepest level",
+          "name": "deepest",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "1 for a Lambert-93 set, 0 for Web Mercator",
+          "name": "lambert93",
+          "type": "f64"
+        }
+      ],
+      "kind": "struct",
+      "name": "MatrixSetLevels"
+    },
+    {
+      "api": {
         "module": "geodesy-texts",
         "record": true
       },
@@ -2593,6 +2622,35 @@
       ],
       "kind": "struct",
       "name": "PolarStereographicParameters"
+    },
+    {
+      "api": {
+        "module": "map",
+        "record": true
+      },
+      "doc": "How a raster basemap is shown (`rasterBasemapLook`)",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Its first level",
+          "name": "min_zoom",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "Its deepest level",
+          "name": "max_zoom",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "Its saturation (0 grey, 1 as served)",
+          "name": "saturation",
+          "type": "f64"
+        }
+      ],
+      "kind": "struct",
+      "name": "RasterBasemapLook"
     },
     {
       "api": {
@@ -4378,6 +4436,26 @@
     },
     {
       "api": {
+        "function": true,
+        "module": "map",
+        "returns": "MatrixSetLevels"
+      },
+      "async": false,
+      "doc": "The levels of one of the Géoplateforme's tile matrix sets the map knows without its capabilities: the deepest of a\nWeb Mercator set (`PM`, `PM_0_18`), the first and the deepest of a Lambert-93 set of 5 or 10 cm (`2154_10cm_6_20`);\nnone for another, whose grid only its capabilities give",
+      "export": "geoplateformeMatrixSet",
+      "flags": [],
+      "kind": "function",
+      "name": "matrix_set",
+      "params": [
+        {
+          "name": "name",
+          "type": "&str"
+        }
+      ],
+      "returns": "Vec<f64>"
+    },
+    {
+      "api": {
         "asks": true,
         "module": "services"
       },
@@ -4576,6 +4654,45 @@
         }
       ],
       "returns": "Crs"
+    },
+    {
+      "api": {
+        "function": true,
+        "module": "map",
+        "returns": "RasterBasemapLook"
+      },
+      "async": false,
+      "doc": "How the Géoplateforme's raster basemap `name` (or `hillshade`) is shown: its levels and saturation; NaN for\nanother name",
+      "export": "rasterBasemapLook",
+      "flags": [],
+      "kind": "function",
+      "name": "raster_basemap_look",
+      "params": [
+        {
+          "name": "name",
+          "type": "&str"
+        }
+      ],
+      "returns": "Vec<f64>"
+    },
+    {
+      "api": {
+        "function": true,
+        "module": "map"
+      },
+      "async": false,
+      "doc": "The tile template of the Géoplateforme's raster basemap `name` (`ign-plan`, `ign-plan-grey`, `ign-ortho`) or of\nits hillshade (`hillshade`); none for another name",
+      "export": "rasterBasemapTemplate",
+      "flags": [],
+      "kind": "function",
+      "name": "raster_basemap_template",
+      "params": [
+        {
+          "name": "name",
+          "type": "&str"
+        }
+      ],
+      "returns": "Option<String>"
     },
     {
       "api": {
@@ -5171,6 +5288,37 @@
     },
     {
       "api": {
+        "function": true,
+        "module": "map"
+      },
+      "async": false,
+      "doc": "The tile template of layers of the Géoplateforme's WMS (`{bbox}`, and `{width}`, `{height}` in a `crs` other than\nEPSG:3857)",
+      "export": "geoplateformeWmsTemplate",
+      "flags": [],
+      "kind": "function",
+      "name": "wms_template",
+      "params": [
+        {
+          "name": "layers",
+          "type": "&str"
+        },
+        {
+          "name": "format",
+          "type": "&str"
+        },
+        {
+          "name": "styles",
+          "type": "&str"
+        },
+        {
+          "name": "crs",
+          "type": "&str"
+        }
+      ],
+      "returns": "String"
+    },
+    {
+      "api": {
         "asks": true,
         "module": "services"
       },
@@ -5214,6 +5362,37 @@
           },
           "name": "matrix_set",
           "type": "Option<String>"
+        }
+      ],
+      "returns": "String"
+    },
+    {
+      "api": {
+        "function": true,
+        "module": "map"
+      },
+      "async": false,
+      "doc": "The tile template of a layer of the Géoplateforme's WMTS in tile matrix set `matrixSet` (`{z}`, `{x}`, `{y}`)",
+      "export": "geoplateformeWmtsTemplate",
+      "flags": [],
+      "kind": "function",
+      "name": "wmts_template",
+      "params": [
+        {
+          "name": "layer",
+          "type": "&str"
+        },
+        {
+          "name": "format",
+          "type": "&str"
+        },
+        {
+          "name": "style",
+          "type": "&str"
+        },
+        {
+          "name": "matrix_set",
+          "type": "&str"
         }
       ],
       "returns": "String"
