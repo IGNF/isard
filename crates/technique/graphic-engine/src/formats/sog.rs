@@ -6,76 +6,19 @@
 use crate::formats::gltf::splats::{SH_C0, Stored};
 use serde_json::Value;
 
-/// The signature of a zip's local file header
-const LOCAL: u32 = 0x0403_4b50;
-/// The signature of an entry of a zip's central directory
-const CENTRAL: u32 = 0x0201_4b50;
-/// The signature of the end of the central directory
-const END: u32 = 0x0605_4b50;
 /// More splats than this: not a file to draw in one piece
 const MAX_SPLATS: usize = 32 << 20;
 
-/// The little-endian u16 at `at`, an error past the end
-fn u16_at(bytes: &[u8], at: usize) -> Result<u16, String> {
-    bytes
-        .get(at..at + 2)
-        .map(|b| u16::from_le_bytes([b[0], b[1]]))
-        .ok_or_else(|| "SOG: truncated zip".to_owned())
-}
-
-/// The little-endian u32 at `at`, an error past the end
-fn u32_at(bytes: &[u8], at: usize) -> Result<u32, String> {
-    bytes
-        .get(at..at + 4)
-        .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
-        .ok_or_else(|| "SOG: truncated zip".to_owned())
-}
-
-/// The entries of a zip stored without compression: their names and bytes, from its central directory
+/// The entries of a zip stored without compression, as SOG stores them: their names and bytes (`isard_data::zip`)
 fn entries(bytes: &[u8]) -> Result<Vec<(String, &[u8])>, String> {
-    // The end of the central directory: within the last 64 KB (its comment), searched backwards
-    let from = bytes.len().saturating_sub(22 + 0xffff);
-    let end = (from..bytes.len().saturating_sub(21))
-        .rev()
-        .find(|&at| u32_at(bytes, at).is_ok_and(|s| s == END))
-        .ok_or("SOG: no zip directory")?;
-    let count = usize::from(u16_at(bytes, end + 10)?);
-    let mut at = u32_at(bytes, end + 16)? as usize;
-    let mut out = Vec::with_capacity(count);
-
-    for _ in 0..count {
-        if u32_at(bytes, at)? != CENTRAL {
-            return Err("SOG: malformed zip directory".to_owned());
-        }
-
-        let method = u16_at(bytes, at + 10)?;
-        let size = u32_at(bytes, at + 20)? as usize;
-        let name_len = usize::from(u16_at(bytes, at + 28)?);
-        let extra_len = usize::from(u16_at(bytes, at + 30)?);
-        let comment_len = usize::from(u16_at(bytes, at + 32)?);
-        let local = u32_at(bytes, at + 42)? as usize;
-        let name = bytes.get(at + 46..at + 46 + name_len).ok_or("SOG: truncated zip")?;
-
-        if method != 0 {
-            return Err("SOG: a compressed zip entry (SOG stores them)".to_owned());
-        }
-        if u32_at(bytes, local)? != LOCAL {
-            return Err("SOG: malformed zip entry".to_owned());
-        }
-
-        // The data after the local header, its own name and extra field
-        let start = local + 30 + usize::from(u16_at(bytes, local + 26)?) + usize::from(u16_at(bytes, local + 28)?);
-        // A size read from the file: its end checked (on wasm32, a sum past 4 GB wraps)
-        let data = start
-            .checked_add(size)
-            .and_then(|end| bytes.get(start..end))
-            .ok_or("SOG: truncated zip entry")?;
-
-        out.push((String::from_utf8_lossy(name).into_owned(), data));
-        at += 46 + name_len + extra_len + comment_len;
-    }
-
-    Ok(out)
+    isard_data::zip::entries(bytes)
+        .map_err(|e| format!("SOG: {e}"))?
+        .into_iter()
+        .map(|entry| match entry.method {
+            0 => Ok((entry.name, entry.data)),
+            _ => Err("SOG: a compressed zip entry (SOG stores them)".to_owned()),
+        })
+        .collect()
 }
 
 /// A lossless WebP's RGBA pixels, at least `count` of them
@@ -247,6 +190,12 @@ pub fn core(centers: &[[f32; 3]]) -> Vec<bool> {
 
 #[cfg(test)]
 mod tests {
+    /// The signature of a zip's local file header
+    const LOCAL: u32 = 0x0403_4b50;
+    /// The signature of an entry of a zip's central directory
+    const CENTRAL: u32 = 0x0201_4b50;
+    /// The signature of the end of the central directory
+    const END: u32 = 0x0605_4b50;
     use super::*;
 
     /// A zip of one stored entry, as SOG writes them

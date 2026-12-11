@@ -8,13 +8,11 @@
 //! A property that is an object or an array is kept as its JSON text, as MapLibre keeps it (a GeoJSON source's nested
 //! values come back as strings from `queryRenderedFeatures`): a feature's value is a `PropertyValue`, never a tree.
 
-use crate::features::attributes::{Attributes, Column};
-use crate::features::geometry::{GeometryWriter, Kind};
-use crate::features::{Features, PropertyValue};
+use crate::features::geometry::Kind;
+use crate::features::{Features, FeaturesWriter, PropertyValue};
 use serde::de::value::{MapAccessDeserializer, SeqAccessDeserializer};
 use serde::de::{DeserializeSeed, Deserializer, Error as _, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde_json::Value;
-use std::collections::HashMap;
 use std::fmt;
 
 /// Why GeoJSON cannot be read: `serde_json`'s error, with its line and column
@@ -35,80 +33,7 @@ pub fn read(bytes: &[u8], kind: Kind) -> Result<Features, Error> {
 }
 
 /// The columns being written, feature after feature
-struct Reader {
-    geometry: GeometryWriter,
-    /// Each property's values so far, by the order its name was first met
-    names: Vec<String>,
-    values: Vec<Vec<PropertyValue>>,
-    column_of: HashMap<String, usize>,
-    /// Each feature's id so far, Null where it has none
-    ids: Vec<PropertyValue>,
-    crs: Option<String>,
-    features: usize,
-}
-
-impl Reader {
-    fn new(kind: Kind) -> Self {
-        Self {
-            geometry: GeometryWriter::new(kind),
-            names: Vec::new(),
-            values: Vec::new(),
-            column_of: HashMap::new(),
-            ids: Vec::new(),
-            crs: None,
-            features: 0,
-        }
-    }
-
-    fn start_feature(&mut self) {
-        self.geometry.feature();
-        self.features += 1;
-    }
-
-    /// A value of the current feature: its column made when its name is first met, the features before without it
-    fn set(&mut self, name: String, value: PropertyValue) {
-        let feature = self.features - 1;
-        let column = if let Some(&column) = self.column_of.get(&name) {
-            column
-        } else {
-            self.column_of.insert(name.clone(), self.names.len());
-            self.names.push(name);
-            self.values.push(Vec::new());
-            self.values.len() - 1
-        };
-        let values = &mut self.values[column];
-
-        values.resize(feature, PropertyValue::Null);
-        values.push(value);
-    }
-
-    fn set_id(&mut self, id: PropertyValue) {
-        self.ids.resize(self.features - 1, PropertyValue::Null);
-        self.ids.push(id);
-    }
-
-    fn finish(mut self) -> Features {
-        let n = self.features;
-
-        for values in &mut self.values {
-            values.resize(n, PropertyValue::Null);
-        }
-        let ids = (!self.ids.is_empty()).then(|| {
-            self.ids.resize(n, PropertyValue::Null);
-            self.ids
-        });
-
-        Features {
-            geometry: self.geometry.finish(),
-            attributes: Attributes {
-                names: self.names,
-                columns: self.values.into_iter().map(Column::from_values).collect(),
-            },
-            ids,
-            crs: self.crs,
-        }
-    }
-}
+type Reader = FeaturesWriter;
 
 /// The whole document: a collection, a feature, or an array of features
 struct Document<'r>(&'r mut Reader);
@@ -145,7 +70,7 @@ impl<'de> Visitor<'de> for Document<'_> {
                 Key::Geometry | Key::Properties | Key::Id => {
                     if !single {
                         single = true;
-                        self.0.start_feature();
+                        self.0.feature();
                     }
                     member(self.0, key, &mut map)?;
                 }
@@ -267,7 +192,7 @@ impl<'de> Visitor<'de> for Feature<'_> {
     }
 
     fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<(), A::Error> {
-        self.0.start_feature();
+        self.0.feature();
         while let Some(key) = map.next_key::<Key>()? {
             member(self.0, key, &mut map)?;
         }

@@ -1,0 +1,92 @@
+{
+  "type": "Topology",
+  "transform": {
+    "scale": [0.5, 0.25],
+    "translate": [-10, 40]
+  },
+  "arcs": [
+    [[0, 0], [20, 0], [0, 20], [-20, 0], [0, -20]],
+    [[4, 4], [4, 0], [0, 4], [-4, 0], [0, -4]],
+    [[30, 30], [10, 10], [10, -5]],
+    [[50, 0], [5, 5]],
+    [[0, 0], [2, 0], [0, 2], [-2, 0], [0, -2]],
+    [[5, 5], [6, 6]],
+    [[6, 6], [7, 5]]
+  ],
+  "objects": {
+    "regions": {
+      "type": "GeometryCollection",
+      "geometries": [
+        {
+          "type": "Polygon",
+          "id": "a",
+          "properties": {
+            "name": "Alpha",
+            "pop": 12
+          },
+          "arcs": [[0], [-2]]
+        },
+        {
+          "type": "MultiPolygon",
+          "id": 7,
+          "properties": {
+            "name": "Beta"
+          },
+          "arcs": [[[0]], [[1]]]
+        },
+        {
+          "type": "LineString",
+          "id": "l1",
+          "properties": {
+            "kind": "road"
+          },
+          "arcs": [2]
+        },
+        {
+          "type": "MultiLineString",
+          "arcs": [[2], [-3, 3]]
+        },
+        {
+          "type": "Point",
+          "id": "p",
+          "properties": {
+            "name": "Pt"
+          },
+          "coordinates": [10, 10]
+        },
+        {
+          "type": "MultiPoint",
+          "coordinates": [[10, 10], [20, 20]]
+        },
+        {
+          "type": null,
+          "id": "nothing",
+          "properties": {
+            "name": "Vide"
+          }
+        }
+      ]
+    },
+    "plain": {
+      "type": "GeometryCollection",
+      "geometries": [
+        {
+          "type": "Polygon",
+          "id": 1,
+          "properties": {
+            "name": "Carre"
+          },
+          "arcs": [[4]]
+        },
+        {
+          "type": "LineString",
+          "arcs": [5, -7]
+        },
+        {
+          "type": "Point",
+          "coordinates": [1.5, 2.5]
+        }
+      ]
+    }
+  }
+}

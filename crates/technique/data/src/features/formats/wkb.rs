@@ -38,6 +38,28 @@ pub fn write(bytes: &[u8], writer: &mut GeometryWriter) -> Result<(), Error> {
     .geometry(writer)
 }
 
+/// Bytes of a `GeoPackage` geometry's envelope, by its indicator (flags bits 1 to 3)
+const ENVELOPES: [usize; 5] = [0, 32, 48, 48, 64];
+
+/// A `GeoPackage` geometry blob (its `GP` header: version, flags, SRS id, envelope; then WKB) written into the current
+/// feature of `writer`; false for an empty geometry or bytes that are not one (what a blob cut short holds before its
+/// end written)
+pub fn write_geopackage(blob: &[u8], writer: &mut GeometryWriter) -> bool {
+    if !blob.starts_with(b"GP") {
+        return false;
+    }
+
+    let flags = blob.get(3).copied().unwrap_or(0);
+    let Some(&envelope) = ENVELOPES.get(usize::from((flags >> 1) & 7)) else {
+        return false;
+    };
+
+    if flags & 0x10 != 0 {
+        return false;
+    }
+    blob.get(8 + envelope..).is_some_and(|wkb| write(wkb, writer).is_ok())
+}
+
 /// The bytes of one geometry and those nested in it
 struct Reader<'a> {
     bytes: &'a [u8],

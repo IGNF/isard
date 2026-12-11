@@ -1,0 +1,128 @@
+//! The entries of a zip archive, read from its central directory: each one's name and bytes, stored or deflated
+//! (`flate2`). What a zipped Shapefile and a SOG file are read from.
+
+use std::borrow::Cow;
+use std::io::Read;
+
+/// The signature of a zip's local file header
+const LOCAL: u32 = 0x0403_4b50;
+/// The signature of an entry of a zip's central directory
+const CENTRAL: u32 = 0x0201_4b50;
+/// The signature of the end of the central directory
+const END: u32 = 0x0605_4b50;
+/// Stored without compression
+const STORED: u16 = 0;
+/// Deflated
+const DEFLATED: u16 = 8;
+
+/// An entry of a zip archive
+#[derive(Debug)]
+pub struct Entry<'a> {
+    /// Its name, with its folders
+    pub name: String,
+    /// Its compression method: 0 stored, 8 deflated
+    pub method: u16,
+    /// Its bytes as the archive holds them
+    pub data: &'a [u8],
+}
+
+impl Entry<'_> {
+    /// Its bytes, inflated when deflated
+    ///
+    /// # Errors
+    /// A compression other than deflate, or deflated bytes that do not inflate
+    pub fn bytes(&self) -> Result<Cow<'_, [u8]>, String> {
+        match self.method {
+            STORED => Ok(Cow::Borrowed(self.data)),
+            DEFLATED => {
+                let mut out = Vec::new();
+
+                flate2::read::DeflateDecoder::new(self.data)
+                    .read_to_end(&mut out)
+                    .map_err(|e| format!("{}: {e}", self.name))?;
+
+                Ok(Cow::Owned(out))
+            }
+            other => Err(format!("{}: a zip compression other than deflate ({other})", self.name)),
+        }
+    }
+}
+
+/// The little-endian u16 at `at`, an error past the end
+fn u16_at(bytes: &[u8], at: usize) -> Result<u16, String> {
+    bytes
+        .get(at..at + 2)
+        .map(|b| u16::from_le_bytes([b[0], b[1]]))
+        .ok_or_else(|| "a zip archive cut short".to_owned())
+}
+
+/// The little-endian u32 at `at`, an error past the end
+fn u32_at(bytes: &[u8], at: usize) -> Result<u32, String> {
+    bytes
+        .get(at..at + 4)
+        .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+        .ok_or_else(|| "a zip archive cut short".to_owned())
+}
+
+/// The entries of a zip archive, from its central directory
+///
+/// # Errors
+/// What is not a zip archive, or one cut short
+pub fn entries(bytes: &[u8]) -> Result<Vec<Entry<'_>>, String> {
+    // The end of the central directory: within the last 64 KB (its comment), searched backwards
+    let from = bytes.len().saturating_sub(22 + 0xffff);
+    let end = (from..bytes.len().saturating_sub(21))
+        .rev()
+        .find(|&at| u32_at(bytes, at).is_ok_and(|s| s == END))
+        .ok_or("not a zip archive")?;
+    let count = usize::from(u16_at(bytes, end + 10)?);
+    let mut at = u32_at(bytes, end + 16)? as usize;
+    let mut out = Vec::with_capacity(count);
+
+    for _ in 0..count {
+        if u32_at(bytes, at)? != CENTRAL {
+            return Err("a malformed zip directory".to_owned());
+        }
+
+        let method = u16_at(bytes, at + 10)?;
+        let size = u32_at(bytes, at + 20)? as usize;
+        let name_len = usize::from(u16_at(bytes, at + 28)?);
+        let extra_len = usize::from(u16_at(bytes, at + 30)?);
+        let comment_len = usize::from(u16_at(bytes, at + 32)?);
+        let local = u32_at(bytes, at + 42)? as usize;
+        let name = bytes
+            .get(at + 46..at + 46 + name_len)
+            .ok_or("a zip archive cut short")?;
+
+        if u32_at(bytes, local)? != LOCAL {
+            return Err("a malformed zip entry".to_owned());
+        }
+
+        // The data after the local header, its own name and extra field
+        let start = local + 30 + usize::from(u16_at(bytes, local + 26)?) + usize::from(u16_at(bytes, local + 28)?);
+        // A size read from the file: its end checked (on wasm32, a sum past 4 GB wraps)
+        let data = start
+            .checked_add(size)
+            .and_then(|end| bytes.get(start..end))
+            .ok_or("a zip entry cut short")?;
+
+        out.push(Entry {
+            name: String::from_utf8_lossy(name).into_owned(),
+            method,
+            data,
+        });
+        at += 46 + name_len + extra_len + comment_len;
+    }
+
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_is_not_a_zip_is_refused() {
+        assert!(entries(b"PK\x03\x04 nothing else").is_err());
+    }
+}

@@ -3,10 +3,19 @@
 //!
 //! - `geojson`: GeoJSON's bytes
 //! - `geoarrow`: a GeoArrow geometry column's buffers (an Arrow table's, a GeoParquet file's)
-//! - `wkb`: Well-Known Binary geometries (a GeoArrow column of WKB)
-//!
-//! The other formats (KML, GPX, CSV, Shapefile, TopoJSON) come here as they are ported (slice 17.2).
+//! - `wkb`: Well-Known Binary geometries (a GeoArrow column of WKB, a `GeoPackage`'s blobs)
+//! - `kml`, `gpx`: KML's placemarks, GPX's waypoints, routes and tracks (their XML tree: `xml`)
+//! - `csv`: CSV's rows, their points or their WKT geometries (`wkt`)
+//! - `shapefile`: a Shapefile's parts, or its zip archive
+//! - `topojson`: a TopoJSON topology's object
 
+pub mod csv;
 pub mod geoarrow;
 pub mod geojson;
+pub mod gpx;
+pub mod kml;
+pub mod shapefile;
+pub mod topojson;
 pub mod wkb;
+pub mod wkt;
+mod xml;

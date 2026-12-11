@@ -967,6 +967,8 @@ dependencies = [
 name = "isard-data"
 version = "2.38.1"
 dependencies = [
+ "flate2",
+ "quick-xml",
  "serde",
  "serde_json",
 ]

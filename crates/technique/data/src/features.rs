@@ -17,9 +17,11 @@ pub enum PropertyValue {
 pub mod attributes;
 pub mod formats;
 pub mod geometry;
+pub mod writer;
 
 pub use attributes::{Attributes, Column};
-pub use geometry::{Geometry, GeometryWriter, Kind};
+pub use geometry::{Geometry, GeometryWriter, Kind, Position};
+pub use writer::FeaturesWriter;
 
 /// A layer's features in columns: its geometry, its attributes, and each one's id when the data gives one. A feature
 /// is its index in the data's order: what picking returns, what a layer's values and filter are given by
