@@ -41,6 +41,7 @@ use isard_graphic_engine::spatial::HAS_CONTENT;
 use isard_graphic_engine::streaming::{Policy, SIBLINGS, Streaming};
 use isard_layers::city::tiles3d::content::Mesh;
 use isard_layers::city::tiles3d::source::Tiles3dSource;
+use isard_layers::city::tiles3d::task::ContentTasks;
 use isard_map::camera::View;
 use isard_map::camera::volumes::{Focus, StreamedVolumes, Volume};
 use std::cell::RefCell;
@@ -98,10 +99,6 @@ enum Arrival {
     NotMesh,
     Failed,
     /// Outside the allowed origins (`setAllowedOrigins`): never asked again
-    #[cfg_attr(
-        not(target_arch = "wasm32"),
-        expect(dead_code, reason = "the page's allowed origins")
-    )]
     Refused,
 }
 
@@ -112,18 +109,17 @@ struct TileRequest {
     /// The request number (`next_request`)
     id: u32,
     url: String,
-    /// A tileset rather than a mesh (by its node, or a JSON document found before)
+    /// A tileset rather than a mesh (by its node, or a JSON document found before); natively the task tells by its bytes
+    #[cfg_attr(not(target_arch = "wasm32"), expect(dead_code, reason = "the browser's downloads"))]
     is_tileset: bool,
     /// The tile's transform and up axis, for its decoding
     transform: glam::DMat4,
     y_up: bool,
-    /// Past the HTTP cache: the tile failed before (the cache may hold the error)
+    /// Past the HTTP cache: the tile failed before (the cache may hold the error); natively the application's cache
+    /// keeps no failure
+    #[cfg_attr(not(target_arch = "wasm32"), expect(dead_code, reason = "the browser's HTTP cache"))]
     reload: bool,
     /// The Fetch Priority, `"high"` or `"low"`
-    #[cfg_attr(
-        not(target_arch = "wasm32"),
-        expect(dead_code, reason = "the browser's Fetch Priority")
-    )]
     priority: &'static str,
 }
 
@@ -202,6 +198,12 @@ pub struct Tiles3dLayer<B: TileBackend> {
     /// Pool of decoding workers (`load(id, url, transform, yUp) → Promise`, `abort(id)`); None: decoding here
     #[cfg(target_arch = "wasm32")]
     loader: Option<JsValue>,
+    /// Where its contents are downloaded and decoded natively (the application's threads), shared by the map's layers
+    #[cfg_attr(
+        target_arch = "wasm32",
+        expect(dead_code, reason = "the page's decoding workers, until they run the tasks")
+    )]
+    tasks: Rc<RefCell<ContentTasks>>,
     /// The frame's draws: the scene's list, the tiles with splats
     pub draws: Draws,
     /// What makes its tiles' content in the GPU's memory, and sorts the splats it sorts itself
@@ -332,13 +334,15 @@ impl<B: TileBackend> Tiles3dLayer<B> {
         self.source.root_tile().map(|key| self.source.volume(key))
     }
 
-    /// The layer of the tileset at `url`, fetched at its first frame; `loader` decodes in workers if any, `redraw` is
+    /// The layer of the tileset at `url`, fetched at its first frame through `tasks` (natively); `loader` decodes in
+    /// workers if any (in a browser), `redraw` is
     /// called when something arrives
     pub fn new(
         backend: B,
         url: String,
         max_error: f64,
         #[cfg(target_arch = "wasm32")] loader: Option<JsValue>,
+        tasks: Rc<RefCell<ContentTasks>>,
         redraw: &Rc<dyn Fn()>,
     ) -> Self {
         let mut streaming = Streaming::new(glam::DVec3::ZERO, max_error, usize::MAX);
@@ -366,6 +370,7 @@ impl<B: TileBackend> Tiles3dLayer<B> {
             json: HashSet::new(),
             #[cfg(target_arch = "wasm32")]
             loader,
+            tasks,
             draws: Draws::default(),
             backend,
             facades: false,
@@ -847,7 +852,6 @@ impl<B: TileBackend + 'static> crate::layer::LayerState for Tiles3dLayer<B> {
 
         self.streaming.unload(node);
     }
-
 
     fn solid(&self) -> bool {
         true

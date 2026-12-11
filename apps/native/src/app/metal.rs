@@ -745,6 +745,18 @@ impl Drawing {
             picks: Requests::default(),
             unpicked: Vec::new(),
         };
+        // The 3D Tiles layers' contents loaded on threads, as with wgpu
+        let tiles3d = if options.tiles3d.is_empty() {
+            None
+        } else {
+            match super::tiles3d_threads(http.clone(), wake) {
+                Ok(threads) => Some(threads),
+                Err(error) => {
+                    eprintln!("isard-native: the 3D Tiles' threads: {error}");
+                    None
+                }
+            }
+        };
         let shared = Arc::new(Shared::new(http, SOURCE_TILES));
 
         let style = SharedStyle::default();
@@ -758,11 +770,15 @@ impl Drawing {
             Err(error) => eprintln!("isard-native: the labels: {error}"),
         }
         // The 3D Tiles layers asked for, the engine's (`isard_engine::tiles3d`), through the GPU's memory
+        if let Some(threads) = tiles3d {
+            drawing.map.tiles3d_tasks.borrow_mut().set_host(Box::new(threads));
+        }
         for url in &options.tiles3d {
             let layer = isard_engine::tiles3d::Tiles3dLayer::new(
                 isard_engine::tiles3d::MemoryBackend,
                 url.clone(),
                 TILES3D_ERROR,
+                drawing.map.tiles3d_tasks.clone(),
                 &drawing.redraw,
             );
 

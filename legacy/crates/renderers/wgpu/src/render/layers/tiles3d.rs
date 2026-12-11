@@ -52,6 +52,7 @@ impl Tiles3dLayer {
         url: String,
         max_error: f64,
         #[cfg(target_arch = "wasm32")] loader: Option<JsValue>,
+        tasks: Rc<std::cell::RefCell<isard_layers::city::tiles3d::task::ContentTasks>>,
         redraw: &Rc<dyn Fn()>,
     ) -> Self {
         let backend = WgpuTiles::new(device, queue, shared);
@@ -63,6 +64,7 @@ impl Tiles3dLayer {
                 max_error,
                 #[cfg(target_arch = "wasm32")]
                 loader,
+                tasks,
                 redraw,
             ),
         }

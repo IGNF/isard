@@ -71,6 +71,7 @@ impl Engine {
                 max_error,
                 #[cfg(target_arch = "wasm32")]
                 self.loader.clone(),
+                self.map.tiles3d_tasks.clone(),
                 &self.redraw,
             )
         })?;
@@ -265,6 +266,13 @@ impl Engine {
 /// The 3D Tiles' features natively: the application's colors, a picked feature, a search, the counters
 #[cfg(not(target_arch = "wasm32"))]
 impl Engine {
+    /// Where the 3D Tiles layers' contents are downloaded and decoded from now on: threads running
+    /// `isard_layers::city::tiles3d::task::download_and_decode` (the application's network). Without them a 3D Tiles
+    /// layer stays empty, said once
+    pub fn set_tiles3d_tasks(&mut self, host: Box<dyn isard_system::Tasks>) {
+        self.map.tiles3d_tasks.borrow_mut().set_host(host);
+    }
+
     /// The colors of a 3D Tiles layer's features (`setTiles3dFeatureColors`): from a tile's features' properties and
     /// their count, RGBA for each feature (alpha 0: the layer's color, 1/255: hidden); asked again for every tile when
     /// set again; None: the layer's color for all

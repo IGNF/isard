@@ -469,7 +469,11 @@ fn open(engine: &mut Engine, options: &Options, wake: &Wake) -> Result<Map, Stri
     let models = http.clone();
     let map = Map::open(engine, &options.view, options.basemap, options.night, http, wake)?;
 
-    // The 3D Tiles layers asked for, over the map
+    // The 3D Tiles layers asked for, over the map, their contents loaded on threads as the page's decoding workers load
+    // them
+    if !options.tiles3d.is_empty() {
+        engine.set_tiles3d_tasks(Box::new(tiles3d_threads(models.clone(), wake)?));
+    }
     for url in &options.tiles3d {
         engine.add_tiles3d(url.clone(), 16.0, None)?;
     }
@@ -492,7 +496,7 @@ fn open(engine: &mut Engine, options: &Options, wake: &Wake) -> Result<Map, Stri
 /// The threads loading the model layers' files (`isard_layers::city::models::file`) through `http`, or from the disk
 /// for a `--model` path
 fn model_threads(http: Network, wake: &Wake) -> Result<isard_system::native::threads::Threads<()>, String> {
-    let files = ModelFetch(http);
+    let files = DiskOrNetwork(http);
 
     isard_system::native::threads::Threads::new(
         2,
@@ -500,6 +504,26 @@ fn model_threads(http: Network, wake: &Wake) -> Result<isard_system::native::thr
         |_| Ok(()),
         move |input, ()| {
             isard_system::native::block_on(isard_layers::city::models::file::download_and_decode(&files, input))
+        },
+        wake,
+    )
+    .map_err(|e| e.to_string())
+}
+
+/// The threads loading the 3D Tiles layers' contents (`isard_layers::city::tiles3d::task`) through `http`, or from the
+/// disk for a `file://` URL: a quarter of the machine's threads, at least two
+pub(crate) fn tiles3d_threads(
+    http: Network,
+    wake: &Wake,
+) -> Result<isard_system::native::threads::Threads<()>, String> {
+    let files = DiskOrNetwork(http);
+
+    isard_system::native::threads::Threads::new(
+        (available_threads() / 4).max(2),
+        "isard 3d tiles",
+        |_| Ok(()),
+        move |input, ()| {
+            isard_system::native::block_on(isard_layers::city::tiles3d::task::download_and_decode(&files, input))
         },
         wake,
     )
@@ -517,11 +541,11 @@ fn model_url(given: String) -> Result<String, String> {
     Ok(format!("file://{}", path.display()))
 }
 
-/// The model files' `Fetch`: a `file://` URL (a `--model` path) read from the disk by the application, the crates
-/// opening no files; any other URL through the network
-struct ModelFetch(Network);
+/// The model files' and 3D Tiles contents' `Fetch`: a `file://` URL (a `--model` path) read from the disk by the
+/// application, the crates opening no files; any other URL through the network
+struct DiskOrNetwork(Network);
 
-impl isard_system::Fetch for ModelFetch {
+impl isard_system::Fetch for DiskOrNetwork {
     type Body = Vec<u8>;
 
     fn fetch(

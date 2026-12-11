@@ -61,6 +61,8 @@ pub struct Map<L: ?Sized, C> {
     pub vector_tasks: std::collections::BTreeMap<u32, isard_layers::vector_tiles::layer::VectorTileTasks>,
     /// Where its model layers' files are loaded (the page's decoding workers, native threads), by layer id
     pub model_files: isard_layers::city::models::file::ModelFiles,
+    /// Where its 3D Tiles layers' contents are downloaded and decoded (`set_tiles3d_tasks`), shared by those layers
+    pub tiles3d_tasks: std::rc::Rc<std::cell::RefCell<isard_layers::city::tiles3d::task::ContentTasks>>,
 }
 
 /// The relief's altitude under a point as the camera reads it (`isard_map::ground::Ground`), from a map's `terrain`:
@@ -131,6 +133,7 @@ impl<L: ?Sized, C> Default for Map<L, C> {
             arrived_vector_tiles: std::collections::VecDeque::new(),
             vector_tasks: std::collections::BTreeMap::new(),
             model_files: isard_layers::city::models::file::ModelFiles::default(),
+            tiles3d_tasks: std::rc::Rc::default(),
         }
     }
 }
@@ -302,7 +305,6 @@ impl<L: LayerState + ?Sized, C> LayerSlots<L, C> for Layers<L, C> {
 
         held
     }
-
 }
 
 /// A step of a frame's draw, in the layers' order: a stack of raster layers (or the relief alone), by its draw in the

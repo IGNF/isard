@@ -1,17 +1,20 @@
 //! The loading half of a 3D Tiles layer: the tiles and tilesets the streaming asks for requested (in a browser in the
-//! decoding workers, or here; natively here, through the application's network and image decoder), their arrivals
-//! received and uploaded a few per frame, the tilesets read into their tiles' children
+//! decoding workers, or here; natively as tasks on the application's threads, `isard_layers::city::tiles3d::task`, their
+//! images then decoded by the application's decoder), their arrivals received and uploaded a few per frame, the
+//! tilesets read into their tiles' children
 
 #[cfg(target_arch = "wasm32")]
 use super::fetch::{abort_in_worker, decode_images, fetch_bytes, load_in_worker};
 use super::{
     Arrival, SPLAT_BUDGET, TileBackend, TileContent, TileRequest, Tiles3dFrame, Tiles3dLayer, discard, next_request,
 };
-#[cfg(not(target_arch = "wasm32"))]
-use crate::host::Aborts as _;
 use crate::loading::{Loading, Resident as _};
 use isard_layers::city::tiles3d::content;
 use isard_layers::city::tiles3d::source::ROOT;
+#[cfg(target_arch = "wasm32")]
+use isard_layers::city::tiles3d::task::is_json;
+#[cfg(not(target_arch = "wasm32"))]
+use isard_layers::city::tiles3d::task::{Loaded, Tiles3dTask};
 use isard_layers::city::tiles3d::tileset::Content;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_futures::JsFuture;
@@ -21,6 +24,10 @@ impl<B: TileBackend> Tiles3dLayer<B> {
     /// meshes queued within the frame's budget (at least one), the rest waiting for the next frames
     pub(super) fn receive(&mut self, frame: &Tiles3dFrame, gpu: &B::Gpu<'_>) {
         let now = crate::host::now();
+
+        #[cfg(not(target_arch = "wasm32"))]
+        self.take_finished_tasks();
+
         let arrivals: Vec<_> = self.inbox.borrow_mut().drain(..).collect();
 
         for (node, id, arrival) in arrivals {
@@ -109,9 +116,11 @@ impl<B: TileBackend> Tiles3dLayer<B> {
             }
 
             let content = match arrival {
-                Arrival::Mesh(mesh, images) => Ok(self
-                    .backend
-                    .upload(gpu, (&mesh, images), (frame.number, self.compress_textures))),
+                Arrival::Mesh(mesh, images) => {
+                    Ok(self
+                        .backend
+                        .upload(gpu, (&mesh, images), (frame.number, self.compress_textures)))
+                }
                 #[cfg(target_arch = "wasm32")]
                 Arrival::Decoded(decoded) => match self.backend.upload_decoded(gpu, &decoded, frame.number) {
                     Ok(content) => Ok(content),
@@ -181,13 +190,10 @@ impl<B: TileBackend> Tiles3dLayer<B> {
         }
     }
 
-    /// Stops a tile's download: by its abort, natively
+    /// Stops a tile's download natively: its task cancelled
     #[cfg(not(target_arch = "wasm32"))]
-    #[expect(clippy::unused_self, reason = "the browser's workers are the layer's")]
     pub(super) fn abort(&self, loading: &Loading) {
-        if let Some(controller) = &loading.controller {
-            controller.abort();
-        }
+        self.tasks.borrow_mut().cancel(loading.id);
     }
 
     /// Starts the download of tile `key`'s content for node `node` (`isard_graphic_engine::streaming::Load`);
@@ -318,60 +324,95 @@ impl<B: TileBackend> Tiles3dLayer<B> {
     }
 }
 
-/// Natively, fetches the tile through the application's network (abortable) and decodes it here: a tileset, or a
-/// mesh and its images, decoded by the application's decoder
+/// Natively, the tiles loaded as tasks on the application's threads (`ContentTasks`), their images decoded by the
+/// application's decoder
 #[cfg(not(target_arch = "wasm32"))]
 impl<B: TileBackend> Tiles3dLayer<B> {
+    /// Starts the task of tile `key`'s content for node `node` (a tileset or a tile: the task tells by its bytes); a
+    /// map without threads for them leaves it unloaded, said once for the root
     fn fetch_here(&mut self, request: TileRequest) {
-        let Some(abort) = crate::host::Abort::start() else {
-            return;
+        let task = Tiles3dTask {
+            url: request.url,
+            transform: request.transform,
+            y_up: request.y_up,
+            urgent: request.priority == "high",
         };
-        let (inbox, redraw) = (self.inbox.clone(), self.redraw.clone());
-        let TileRequest {
-            node,
-            id,
-            url,
-            is_tileset,
-            transform,
-            y_up,
-            reload,
-            ..
-        } = request;
 
-        self.requests.insert(
-            node,
-            Loading {
-                id,
-                controller: Some(abort.clone()),
-            },
-        );
-        crate::host::spawn(async move {
-            let arrival = match crate::host::native::fetch_bytes(&url, reload, &abort).await {
-                // The content tells what it is when the URI does not
-                Ok(bytes) if is_tileset || is_json(&bytes) => Arrival::Tileset(bytes, url),
-                Ok(bytes) => match content::decode_here(&bytes, &transform, y_up) {
-                    Ok(mesh) => {
-                        let mut images = Vec::with_capacity(mesh.images.len());
+        match self.tasks.borrow_mut().start(request.id, &task) {
+            Ok(()) => {
+                self.requests.insert(
+                    request.node,
+                    Loading {
+                        id: request.id,
+                        controller: None,
+                    },
+                );
+            }
+            Err(e) => {
+                if self.streaming.tree().key(request.node) == ROOT {
+                    crate::host::error(&format!("3D Tiles {}: {e}", self.url));
+                }
+                self.streaming.missing(request.node);
+            }
+        }
+    }
 
-                        for (bytes, mime) in &mesh.images {
-                            images.push(super::TileImage::of(bytes, mime).await.map(std::rc::Rc::new));
-                        }
+    /// The tasks of its requests that finished, made arrivals: a tile's images decoded first by the application's
+    /// decoder (as it answers later)
+    fn take_finished_tasks(&mut self) {
+        let mut tasks = self.tasks.borrow_mut();
+        let finished: Vec<_> = self
+            .requests
+            .iter()
+            .filter_map(|(&node, loading)| Some((node, loading.id, tasks.take(loading.id)?)))
+            .collect();
 
-                        Arrival::Mesh(std::rc::Rc::new(mesh), images)
-                    }
-                    Err(e) => {
-                        crate::host::warn(&format!("{url}: {e}"));
+        drop(tasks);
+        for (node, id, loaded) in finished {
+            let key = self.streaming.tree().key(node);
+            let arrival = match loaded {
+                Ok(Loaded::Children(document)) => {
+                    let url = match self.source.content(key) {
+                        Some(Content::Mesh(url) | Content::Tileset(url)) => url.clone(),
+                        Some(Content::Unsupported) | None => String::new(),
+                    };
 
-                        Arrival::Failed
-                    }
-                },
-                Err(_) => Arrival::Failed,
+                    Arrival::Tileset(document, url)
+                }
+                Ok(Loaded::Tile(mesh)) => {
+                    self.decode_images(node, id, *mesh);
+                    continue;
+                }
+                Ok(Loaded::Missing) => {
+                    self.requests.remove(&node);
+                    self.streaming.missing(node);
+                    continue;
+                }
+                Ok(Loaded::Refused) => Arrival::Refused,
+                Err(e) => {
+                    crate::host::warn(&e);
+
+                    Arrival::Failed
+                }
             };
 
-            if abort.aborted() {
-                return;
+            self.inbox.borrow_mut().push((node, id, arrival));
+        }
+    }
+
+    /// A tile's images decoded by the application's decoder, then the tile put in the inbox
+    fn decode_images(&self, node: u32, id: u32, mesh: content::Mesh) {
+        let (inbox, redraw) = (self.inbox.clone(), self.redraw.clone());
+
+        crate::host::spawn(async move {
+            let mut images = Vec::with_capacity(mesh.images.len());
+
+            for (bytes, mime) in &mesh.images {
+                images.push(super::TileImage::of(bytes, mime).await.map(std::rc::Rc::new));
             }
-            inbox.borrow_mut().push((node, id, arrival));
+            inbox
+                .borrow_mut()
+                .push((node, id, Arrival::Mesh(std::rc::Rc::new(mesh), images)));
             redraw();
         });
     }
@@ -392,10 +433,4 @@ fn refused_or_failed(error: &wasm_bindgen::JsValue) -> Arrival {
     } else {
         Arrival::Failed
     }
-}
-
-/// Whether a download is a JSON document (an external tileset behind a URI that does not say so): its first byte past
-/// the white space opens an object
-fn is_json(bytes: &[u8]) -> bool {
-    bytes.trim_ascii_start().starts_with(b"{")
 }

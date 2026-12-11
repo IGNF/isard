@@ -159,6 +159,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `ign-plan-grey`, `ign-ortho` and the hillshade theirs (`rasterBasemapTemplate`, `rasterBasemapLook`); the same URLs as
   before. The native app's basemap (wgpu and Metal) is the same preset, its own WMTS template gone. `BASEMAPS` and
   `HILLSHADE` are gone from `basemaps.ts`; the map module grows by the templates (`bindings/map` on `isard-layers`).
+- Natively, a 3D Tiles layer's contents (its tiles, its external tilesets and implicit subtrees) are downloaded and
+  decoded as tasks on the application's threads (`isard-layers::city::tiles3d::task`, through the `Fetch` and `Tasks`
+  ports) instead of on the frame's thread; the task tells a tileset from a tile by its bytes, and inflates a tile's SPZ
+  streams with `flate2`. The application gives the threads (`Engine::set_tiles3d_tasks`, the Metal map's
+  `tiles3d_tasks`): without them a 3D Tiles layer stays empty, said once. A SOG file of splats now loads natively too.
+  A tile asked again after a failure is no longer fetched past the cache natively (the application's cache keeps no
+  failure). `content::decode_here` is now `tiles3d::task::decode`; a model's and a tile's words
+  (`gltf::Mesh::to_words`) carry their points and splats.
 
 ### Added
 
