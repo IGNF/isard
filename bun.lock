@@ -27,7 +27,7 @@
         "puppeteer-core": "24.10.0",
         "ts-json-schema-generator": "2.10.0",
         "typescript": "~6.0.2",
-        "wasm-facade": "0.4.0",
+        "wasm-facade": "0.4.1",
       },
     },
     "apps/bench": {
@@ -1844,7 +1844,7 @@
 
     "vue": ["vue@3.5.47", "", { "dependencies": { "@vue/compiler-dom": "3.5.47", "@vue/compiler-sfc": "3.5.47", "@vue/runtime-dom": "3.5.47", "@vue/server-renderer": "3.5.47", "@vue/shared": "3.5.47" }, "peerDependencies": { "typescript": "*" }, "optionalPeers": ["typescript"] }, "sha512-eb2WX28Y895u9wSVVDXr5pvipHb3U8wSvYqoT5UUqG5idmNjT169BDnhigOfkEP+zI6nDVnhHqZgrERpJ90M0w=="],
 
-    "wasm-facade": ["wasm-facade@0.4.0", "", { "dependencies": { "smol-toml": "^1.9.1" }, "bin": { "wasm-facade": "dist/cli.js" } }, "sha512-GRhPUN4IWrBMWFpYbUQTmBN5/sNejfkBb8KiweiiyRIvZap5UHekDHtL+6L10/VWiTxCgmp0p/hhfFbdpe5NSA=="],
+    "wasm-facade": ["wasm-facade@0.4.1", "", { "dependencies": { "smol-toml": "^1.9.1" }, "bin": { "wasm-facade": "dist/cli.js" } }, "sha512-Dl6nOMmgHM7PyyXnVcJt/AMfJDTq/bibWK0TVvo3eJ6X1K3U+y2JLjEobwwchJCof6ET9zdd9tSQZ21QOt/4XQ=="],
 
     "wcwidth": ["wcwidth@1.0.1", "", { "dependencies": { "defaults": "^1.0.3" } }, "sha512-XHPEwS0q6TaxcvG85+8EYkbiCux2XtWG2mkc47Ng2A77BQu9+DqIOJldST4HgPkuea7dvKSj5VgX3P1d4rW8Tg=="],
 
