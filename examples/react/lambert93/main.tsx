@@ -70,7 +70,7 @@ const App = () => {
     wfs('ADMINEXPRESS-COG.LATEST:arrondissement_municipal', [2.25, 48.83, 2.4, 48.89], { srsName: 'EPSG:2154' }),
   );
   const trip = useSource(gpx('../../lambert93/seine.gpx'));
-  // The file's features, once its first layer has read it: the labels take them
+  // The file's features, once the discs' layer has read it: the labels take them
   const [waypoints, setWaypoints] = useState<Feature[]>();
 
   return (
@@ -87,15 +87,7 @@ const App = () => {
         {/* The track as a line, the waypoints as discs and labels */}
         {trip && (
           <>
-            <Layer
-              type="lines"
-              data={trip}
-              color="#fff"
-              width={7}
-              opacity={0.9}
-              order={2}
-              onLayer={(layer) => void layer.whenLoaded().then(() => setWaypoints([...layer.features]))}
-            />
+            <Layer type="lines" data={trip} color="#fff" width={7} opacity={0.9} order={2} />
             <Layer type="lines" data={trip} color="#1764c4" width={3.5} order={2} />
             <Layer
               type="circles"
@@ -105,6 +97,7 @@ const App = () => {
               strokeColor="#1764c4"
               strokeWidth={2.5}
               order={2}
+              onLayer={(layer) => void layer.whenLoaded().then(() => setWaypoints([...layer.features]))}
             />
             {waypoints && (
               <Layer

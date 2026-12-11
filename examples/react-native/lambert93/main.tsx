@@ -15,8 +15,9 @@ const OPTIONS = {
   attributionControl: { customAttribution: ref('isard/geoplateforme:IGN_ATTRIBUTION') },
 };
 
-/** The GPX file next to the TypeScript example (the page is examples/react-native/lambert93/) */
-const GPX_URL = '../../lambert93/seine.gpx';
+/** The GPX file next to the TypeScript example (the page is examples/react-native/lambert93/), as the WebView's page
+ * reaches it */
+const GPX_URL = new URL('../../lambert93/seine.gpx', globalThis.location?.href ?? 'http://localhost/').href;
 
 const App = () => {
   // The layers drawn by isard's API once the map is there
@@ -52,14 +53,14 @@ const App = () => {
 
     // A GPX file, read by the layers: the track as a line, the waypoints (the bridges) as discs and labels
     const trip = { url: GPX_URL, format: 'gpx' };
-    const track = api.addLines({ data: trip, color: '#fff', width: 7, opacity: 0.9 });
+    api.addLines({ data: trip, color: '#fff', width: 7, opacity: 0.9 });
 
     api.addLines({ data: trip, color: '#1764c4', width: 3.5 });
-    api.addCircles({ data: trip, color: '#fff', radius: 5, strokeColor: '#1764c4', strokeWidth: 2.5 });
-    // The labels take the file's features, once the layer has read it (the calls run in order)
-    track.whenLoaded();
+    const bridges = api.addCircles({ data: trip, color: '#fff', radius: 5, strokeColor: '#1764c4', strokeWidth: 2.5 });
+    // The labels take the waypoints, once the discs' layer has read the file (the calls run in order)
+    bridges.whenLoaded();
     api.addSymbols({
-      data: api.get(track, 'features'),
+      data: view.get(bridges, 'features'),
       text: js("(p) => String(p.name ?? '')"),
       // The waypoints: those with a time of their own
       filter: js('(p) => p.time !== undefined'),

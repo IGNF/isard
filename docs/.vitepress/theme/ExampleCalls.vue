@@ -38,7 +38,6 @@ const ACTIONS: Record<string, string> = {
   addSymbols: 'Writes labels and icons',
   addTiles3d: 'Adds a 3D city or object',
   followWfs: 'Follows a WFS as the map moves',
-  loadShapefile: 'Reads a Shapefile',
   readGrids: 'Reads weather data',
   lidarHdFiles: 'Finds the LiDAR HD files in view',
   play: "Runs the map's clock",

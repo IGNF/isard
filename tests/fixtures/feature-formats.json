@@ -1,5 +1,5 @@
 {
-  "about": "What the TypeScript feature readers (KML, GPX, CSV, TopoJSON, Shapefile, WKB) return for the inputs of tests/fixtures/features/, recorded from them; re-record with ISARD_RECORD_FEATURE_FORMATS=1 bun test test/data/feature-formats.test.ts (in packages/typescript).",
+  "about": "What the TypeScript feature readers (KML, GPX, CSV, TopoJSON, Shapefile, WKB) returned for the inputs of tests/fixtures/features/. The cases were recorded once from those readers, since removed (the formats are read in Rust now, isard_data::features::formats); the file is no longer regenerated, only edited by hand when a difference is meant, and then listed in `stated`. Read by crates/technique/data/tests/feature_formats.rs and packages/typescript/test/data/feature-formats.test.ts.",
   "tolerance": 1e-9,
   "stated": [],
   "cases": [

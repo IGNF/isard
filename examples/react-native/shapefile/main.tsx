@@ -78,7 +78,7 @@ const App = () => {
 
     fills.whenLoaded();
     view
-      .valueOf(view.api.get(fills, 'features'))
+      .valueOf(view.get(fills, 'features'))
       .then((features) => {
         const communes = { type: 'FeatureCollection', features };
 

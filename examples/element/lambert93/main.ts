@@ -58,14 +58,14 @@ const boundaries = map.addLines({ data: arrondissements, color: '#7a2e8e', width
 
 // A GPX file: the track as a line, the waypoints as discs and labels
 const trip = { url: '../../lambert93/seine.gpx', format: 'gpx' } as const;
-const track = map.addLines({ data: trip, color: '#fff', width: 7, opacity: 0.9 });
+map.addLines({ data: trip, color: '#fff', width: 7, opacity: 0.9 });
 
 map.addLines({ data: trip, color: '#1764c4', width: 3.5 });
-map.addCircles({ data: trip, color: '#fff', radius: 5, strokeColor: '#1764c4', strokeWidth: 2.5 });
-// The labels take the file's features once the layers have read it
-await track.whenLoaded();
+const bridges = map.addCircles({ data: trip, color: '#fff', radius: 5, strokeColor: '#1764c4', strokeWidth: 2.5 });
+// The labels take the waypoints, once the discs' layer has read the file
+await bridges.whenLoaded();
 map.addSymbols({
-  data: [...track.features],
+  data: [...bridges.features],
   text: (p) => String(p.name ?? ''),
   filter: (p) => p.time !== undefined,
   size: 12,
