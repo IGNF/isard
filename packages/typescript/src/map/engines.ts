@@ -4,6 +4,13 @@
  */
 
 import { givenWith } from '../city/model-numbers.ts';
+import type { GeometryKind } from '../data/columns.ts';
+import {
+  compiledFeaturesModule,
+  type FeatureFileRead,
+  type FeatureFileSource,
+  readFeatureFile,
+} from '../data/files.ts';
 import type { TileLoader } from '../decoding/loader.ts';
 import type { PageDecoder } from '../decoding/page-decoder.ts';
 import type { DecodedModel, IfcStoreyPart } from '../decoding/protocol.ts';
@@ -138,6 +145,19 @@ export class MapEngines {
     if (request === undefined || !decoding) return {};
 
     return JSON.parse(await decoding.ifcProperties(request, element)) as Record<string, unknown>;
+  }
+
+  /** A feature layer's file read off the page by a decoding worker, the page's compiled features module sent with it;
+   * in the page without workers (or once they all failed) */
+  async readFeatures(file: FeatureFileSource, kind: GeometryKind): Promise<FeatureFileRead> {
+    const module = compiledFeaturesModule();
+    // A URL relative to the page, not to the worker
+    const base = globalThis.location?.href;
+    const absolute =
+      file.url !== undefined && base !== undefined ? { ...file, url: new URL(file.url, base).href } : file;
+    const read = await this.loader?.readFeatures(absolute, kind, module);
+
+    return read ?? readFeatureFile(absolute, kind, module);
   }
 
   /** Height of the geoid above the ellipsoid at a position, in metres */

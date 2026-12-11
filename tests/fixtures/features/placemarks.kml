@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2" xmlns:gx="http://www.google.com/kml/ext/2.2">
+  <Document>
+    <name>Placemarks de test</name>
+    <Style id="route">
+      <LineStyle><color>ff0000ff</color><width>3</width></LineStyle>
+    </Style>
+    <Style id="zone-normal">
+      <PolyStyle><color>7f00ff00</color><fill>1</fill><outline>1</outline></PolyStyle>
+      <LineStyle><color>ffff0000</color><width>2</width></LineStyle>
+    </Style>
+    <Style id="zone-highlight">
+      <PolyStyle><color>7f0000ff</color><fill>0</fill><outline>0</outline></PolyStyle>
+    </Style>
+    <StyleMap id="zone">
+      <Pair><key>normal</key><styleUrl>#zone-normal</styleUrl></Pair>
+      <Pair><key>highlight</key><styleUrl>#zone-highlight</styleUrl></Pair>
+    </StyleMap>
+    <Placemark id="tour-eiffel">
+      <name>Tour Eiffel</name>
+      <description>Monument &amp; point de vue</description>
+      <TimeStamp><when>2024-05-01T10:30:00Z</when></TimeStamp>
+      <Style>
+        <IconStyle><color>ff00ffff</color><scale>1.2</scale></IconStyle>
+      </Style>
+      <Point><coordinates>2.2945,48.8584,330</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>Sans altitude</name>
+      <Point><coordinates>2.3522,48.8566</coordinates></Point>
+    </Placemark>
+    <Placemark>
+      <name>Parcours</name>
+      <styleUrl>#route</styleUrl>
+      <LineString>
+        <tessellate>1</tessellate>
+        <coordinates>
+          2.30,48.85,35 2.31,48.86 2.32,48.87,40
+        </coordinates>
+      </LineString>
+    </Placemark>
+    <Placemark>
+      <name>Anneau</name>
+      <LinearRing><coordinates>2,48 3,48 3,49 2,48</coordinates></LinearRing>
+    </Placemark>
+    <Placemark>
+      <name>Zone</name>
+      <description><![CDATA[<b>Zone</b> avec trou]]></description>
+      <styleUrl>#zone</styleUrl>
+      <Polygon>
+        <outerBoundaryIs><LinearRing><coordinates>0,0 10,0 10,10 0,10 0,0</coordinates></LinearRing></outerBoundaryIs>
+        <innerBoundaryIs><LinearRing><coordinates>2,2 4,2 4,4 2,4 2,2</coordinates></LinearRing></innerBoundaryIs>
+      </Polygon>
+    </Placemark>
+    <Placemark>
+      <name>Trois points</name>
+      <MultiGeometry>
+        <Point><coordinates>1,1</coordinates></Point>
+        <Point><coordinates>2,2,5</coordinates></Point>
+        <Point><coordinates>3,3</coordinates></Point>
+      </MultiGeometry>
+    </Placemark>
+    <Placemark>
+      <name>Point et ligne</name>
+      <MultiGeometry>
+        <Point><coordinates>5,5</coordinates></Point>
+        <LineString><coordinates>5,5 6,6</coordinates></LineString>
+      </MultiGeometry>
+    </Placemark>
+    <Placemark>
+      <name>Trace</name>
+      <gx:Track>
+        <when>2024-05-01T10:00:00Z</when>
+        <when>2024-05-01T10:05:00Z</when>
+        <when>2024-05-01T10:10:00Z</when>
+        <gx:coord>2.10 48.10 100</gx:coord>
+        <gx:coord>2.11 48.11 110</gx:coord>
+        <gx:coord>2.12 48.12 120</gx:coord>
+      </gx:Track>
+    </Placemark>
+    <Placemark>
+      <name>Sans geometrie</name>
+      <description>Aucune geometrie</description>
+    </Placemark>
+    <Placemark>
+      <name>Station</name>
+      <ExtendedData>
+        <Data name="code"><value>01053</value></Data>
+        <Data name="hauteur"><value>12.5</value></Data>
+        <SchemaData schemaUrl="#schema">
+          <SimpleData name="commune">Bourg-en-Bresse</SimpleData>
+          <SimpleData name="habitants">41000</SimpleData>
+        </SchemaData>
+      </ExtendedData>
+      <Point><coordinates>5.2250,46.2050</coordinates></Point>
+    </Placemark>
+  </Document>
+</kml>

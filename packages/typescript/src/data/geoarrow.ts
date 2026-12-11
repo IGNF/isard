@@ -11,11 +11,9 @@
  */
 
 import { getCrs, isGeographic } from '../geodesy/geodesy.api.ts';
-import { bytesOfBase64 } from '../util/base64.ts';
 import type { Properties } from '../util/geojson.ts';
 import { isRecord } from '../util/guards.ts';
-import { type GeoArrowColumn, geoArrowColumn, initSync } from '../wasm/isard_features.js';
-import embedded from '../wasm/isard_features_wasm.js';
+import { type GeoArrowColumn, geoArrowColumn } from '../wasm/isard_features.js';
 import {
   type AttributeColumn,
   FeatureColumns,
@@ -23,6 +21,7 @@ import {
   type GeometryKind,
   toMercator,
 } from './columns.ts';
+import { featuresModule } from './files.ts';
 
 /**
  * An Arrow table with a GeoArrow geometry column, as apache-arrow's `Table` is (version 9 and later): the parts isard
@@ -125,17 +124,6 @@ const validity = (chunk: Chunk): Uint8Array | undefined => {
 };
 
 // ── The geometry ──
-
-/** Whether the features module is instantiated */
-const module = { ready: false };
-
-/** The features module ready: compiled from the package's bytes with the first table, on the page */
-const featuresModule = (): void => {
-  if (module.ready) return;
-  if (embedded === undefined) throw new Error("isard: the features module is the page's, not a worker's");
-  initSync({ module: new WebAssembly.Module(bytesOfBase64(embedded)) });
-  module.ready = true;
-};
 
 const KIND_NUMBERS: Record<GeometryKind, number> = { points: 0, lines: 1, polygons: 2 };
 

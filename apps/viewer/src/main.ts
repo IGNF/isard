@@ -7,21 +7,16 @@
 
 import {
   type Basemap,
+  type FeatureFile,
+  type FeatureFileFormat,
   GeoMap,
-  loadShapefile,
   NavigationControl,
   PointCloudLayer,
-  parseCsv,
-  parseGpx,
-  parseKml,
-  parseShapefile,
-  parseTopoJson,
-  type Topology,
 } from 'isard';
 import pkg from 'isard/package.json' with { type: 'json' };
 import { PMTiles } from 'pmtiles';
 import { Bridge } from './bridge.ts';
-import { boundsCamera, Layers } from './layers.ts';
+import { boundsCamera, Layers, readFeatures } from './layers.ts';
 import {
   type AddMessage,
   type Bounds,
@@ -97,11 +92,33 @@ const fit = (bounds: Bounds, padding = 40, duration = 0): void => {
   else map.setCamera({ ...camera, pitch: 0, bearing: 0 });
 };
 
+/** The host fitted the view itself (a camera, bounds): a file read later does not move it */
+let hostFitted = false;
+
+/** Fits the view to a file's layer once it is read, unless the host fitted it */
+const fitWhenRead = (id: string): void => {
+  const start = Date.now();
+  const poll = () => {
+    const entry = layers.entries.get(id);
+
+    if (entry?.bounds) {
+      if (!hostFitted) fit(entry.bounds);
+
+      return;
+    }
+    if (entry && !entry.error && Date.now() - start < 30_000) setTimeout(poll, 300);
+  };
+
+  poll();
+};
+
 /** Applies a host message */
 const apply = (message: HostMessage): void => {
   try {
     switch (message.type) {
       case 'camera': {
+        hostFitted = true;
+
         const camera = {
           center: message.center,
           zoom: message.zoom,
@@ -114,6 +131,7 @@ const apply = (message: HostMessage): void => {
         break;
       }
       case 'fitBounds':
+        hostFitted = true;
         fit(message.bounds, message.padding ?? 40, message.duration ?? 0);
         break;
       case 'basemap':
@@ -136,6 +154,7 @@ const apply = (message: HostMessage): void => {
         if (typeof message.type === 'string' && message.type.startsWith('add') && 'id' in message) {
           if (typeof message.id !== 'string' || !message.id) throw new Error(`${message.type} without an id`);
           layers.add(message);
+          if (message.type === 'addFile') fitWhenRead(message.id);
         }
       // Other types are ignored: later versions of the protocol
     }
@@ -205,16 +224,19 @@ const isFeature = (value: unknown): value is GeoJsonFeature =>
 /** A collection, kept whole (a `crs` member reprojects it) */
 const isCollection = (value: Record<string, unknown>): value is Record<string, unknown> & GeoJsonCollection =>
   value.type === 'FeatureCollection' && Array.isArray(value.features) && value.features.every(isFeature);
-const isTopology = (value: Record<string, unknown>): value is Record<string, unknown> & Topology =>
-  value.type === 'Topology' && isRecord(value.objects) && Array.isArray(value.arcs);
 
-/** A feature collection from parsed JSON: a collection, a feature, a geometry, or TopoJSON */
-const collection = (json: unknown): GeoJsonCollection => {
+/** A feature collection from parsed JSON: a collection, a feature, a geometry, or TopoJSON (read by a layer from its
+ * text) */
+const collection = async (json: unknown, text: string): Promise<GeoJsonCollection> => {
   if (!isRecord(json)) throw new Error('not GeoJSON');
   if (json.type === 'Topology') {
-    if (!isTopology(json)) throw new Error('not TopoJSON');
+    if (!isRecord(json.objects) || !Array.isArray(json.arcs)) throw new Error('not TopoJSON');
 
-    return parseTopoJson(json, Object.keys(json.objects)[0]);
+    return readFeatures(map, {
+      bytes: new TextEncoder().encode(text),
+      format: 'topojson',
+      ...(Object.keys(json.objects)[0] ? { name: Object.keys(json.objects)[0] as string } : {}),
+    });
   }
   if (json.type === 'FeatureCollection') {
     if (!isCollection(json)) throw new Error('not GeoJSON: its features');
@@ -253,28 +275,27 @@ const addSource = async (name: string, source: File | string, at?: LonLat): Prom
   const kind = kindOf(name);
   const text = async () => (typeof source === 'string' ? (await fetchOk(source)).text() : source.text());
   const url = () => (typeof source === 'string' ? source : URL.createObjectURL(source));
+  // The file as a layer reads it: by its URL, or from the bytes of a dropped file (a Shapefile's: its zip, or its `.shp`)
+  const fileOf = async (format: FeatureFileFormat): Promise<FeatureFile> =>
+    typeof source === 'string'
+      ? { url: source, format }
+      : { bytes: new Uint8Array(await source.arrayBuffer()), format };
 
   try {
     switch (kind) {
-      case 'json':
-      case 'kml':
-      case 'gpx': {
+      case 'json': {
         const body = await text();
-        const parse = (): GeoJsonCollection => {
-          if (kind === 'kml') return parseKml(body);
-          if (kind === 'gpx') return parseGpx(body);
-
-          return collection(JSON.parse(body));
-        };
-        const data = parse();
+        const data = await collection(JSON.parse(body), body);
         const entry = layers.add({ type: 'addGeoJSON', id, name, data });
 
         if (entry.bounds) fit(entry.bounds);
         break;
       }
+      case 'kml':
+      case 'gpx':
       case 'csv':
       case 'shapefile': {
-        const data = kind === 'csv' ? parseCsv(await text()) : await loadShapefile(source);
+        const data = await readFeatures(map, await fileOf(kind));
         const entry = layers.add({ type: 'addGeoJSON', id, name, data });
 
         if (entry.bounds) fit(entry.bounds);
@@ -356,11 +377,14 @@ const addShapefileParts = async (shp: File, parts: File[]): Promise<void> => {
   const [dbf, prj, cpg] = ['dbf', 'prj', 'cpg'].map(part);
 
   try {
-    const data = parseShapefile({
-      shp: await shp.arrayBuffer(),
-      ...(dbf ? { dbf: await dbf.arrayBuffer() } : {}),
-      ...(prj ? { prj: await prj.text() } : {}),
-      ...(cpg ? { cpg: await cpg.text() } : {}),
+    const data = await readFeatures(map, {
+      parts: {
+        shp: new Uint8Array(await shp.arrayBuffer()),
+        ...(dbf ? { dbf: new Uint8Array(await dbf.arrayBuffer()) } : {}),
+        ...(prj ? { prj: await prj.text() } : {}),
+        ...(cpg ? { cpg: await cpg.text() } : {}),
+      },
+      format: 'shapefile',
     });
     const entry = layers.add({ type: 'addGeoJSON', id, name: shp.name, data });
 
@@ -430,6 +454,7 @@ basemapSelect.addEventListener('change', () => apply({ type: 'basemap', name: ba
 
 const KINDS: Record<AddMessage['type'], string> = {
   addGeoJSON: 'features',
+  addFile: 'features',
   addRaster: 'raster',
   addPmtiles: 'PMTiles',
   addVectorTiles: 'vector tiles',

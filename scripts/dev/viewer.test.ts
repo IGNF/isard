@@ -6,7 +6,6 @@ import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isRecord } from '../../apps/viewer/src/protocol.ts';
-import { unzip } from '../../packages/typescript/src/data/zip.ts';
 import { createViewerServer, fileMessages, type ViewerServer } from './viewer.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'isard-viewer-'));
@@ -313,24 +312,31 @@ describe('refusals', () => {
   });
 });
 
-describe('Shapefile and CSV files', () => {
+describe('Shapefile, KML, GPX and CSV files', () => {
   const fixtures = join(import.meta.dir, '../../packages/typescript/test/data/fixtures/shapefile');
   const served = (path: string) => ({ name: path.replace(/^.*\//, ''), path, token: 't' });
 
-  test('a zip, a .shp with its parts beside it, a CSV: read by the server, sent as GeoJSON in longitudes and latitudes', async () => {
+  test('a zip, a .shp, a CSV, a KML: added as files for the viewer to read, their format from the extension', async () => {
     const zipped = await fileMessages(served(join(fixtures, 'bdtopo-batiment.zip')), 'b');
-    const parts = mkdtempSync(join(tmpdir(), 'isard-shp-'));
-    const entries = unzip(await Bun.file(join(fixtures, 'admin-express-commune.zip')).arrayBuffer());
-
-    await Promise.all(entries.map(async (e) => Bun.write(join(parts, e.name), await e.bytes())));
+    writeFileSync(join(dir, 'commune.shp'), 'shp');
     writeFileSync(join(dir, 'stations.csv'), 'name;lon;lat\nA;2,35;48,85\n');
+    writeFileSync(join(dir, 'walk.gpx'), '<gpx/>');
 
-    const shp = await fileMessages(served(join(parts, 'commune.shp')), 'c');
+    const shp = await fileMessages(served(join(dir, 'commune.shp')), 'c');
     const csv = await fileMessages(served(join(dir, 'stations.csv')), 's');
+    const gpx = await fileMessages(served(join(dir, 'walk.gpx')), 'g');
 
-    expect(zipped.messages[0]?.type).toBe('addGeoJSON');
-    expect(zipped.bounds?.[0]).toBeCloseTo(2.42, 1);
-    expect(shp.bounds?.[1]).toBeCloseTo(48.8, 0);
-    expect(csv.bounds).toEqual([2.35, 48.85, 2.35, 48.85]);
+    expect(zipped.messages[0]).toEqual({
+      type: 'addFile',
+      id: 'b',
+      name: 'bdtopo-batiment.zip',
+      url: 'files/t/bdtopo-batiment.zip',
+      format: 'shapefile',
+    });
+    expect(shp.messages[0]).toMatchObject({ type: 'addFile', format: 'shapefile' });
+    expect(csv.messages[0]).toMatchObject({ type: 'addFile', format: 'csv', url: 'files/t/stations.csv' });
+    expect(gpx.messages[0]).toMatchObject({ type: 'addFile', format: 'gpx' });
+    // Read by the viewer's page: the server knows no bounds
+    expect(zipped.bounds).toBeUndefined();
   });
 });

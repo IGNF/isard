@@ -209,12 +209,13 @@ EMBEDDED.forEach((name) => {
   );
 });
 
-/** The workers' bundles without the geodesy module's bytes: the page sends them its compiled module (`loadGeodesy`) */
-const withoutGeodesyBytes: Bun.BunPlugin = {
-  name: 'without-geodesy-bytes',
+/** The workers' bundles without the geodesy and features modules' bytes: the page sends them its compiled modules
+ * (`loadGeodesy`, `compiledFeaturesModule`) */
+const withoutEmbeddedBytes: Bun.BunPlugin = {
+  name: 'without-embedded-bytes',
   setup: (build) => {
-    build.onResolve({ filter: /isard_geodesy(_texts)?_wasm\.js$/ }, () => ({
-      path: 'geodesy-bytes',
+    build.onResolve({ filter: /isard_(geodesy(_texts)?|features)_wasm\.js$/ }, () => ({
+      path: 'embedded-bytes',
       namespace: 'stub',
     }));
     build.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: 'export default undefined;', loader: 'js' }));
@@ -249,7 +250,7 @@ const bundle = async (entries: string[], outdir: string, options: { split?: bool
       entrypoints: workers,
       outdir: join(root, outdir),
       naming: '[name].[ext]',
-      plugins: [withoutGeodesyBytes],
+      plugins: [withoutEmbeddedBytes],
     }),
     ...(entries.length === 0
       ? []

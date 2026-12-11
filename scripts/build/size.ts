@@ -319,7 +319,9 @@ export const BUDGETS = {
    * layer is given, with its bindings */
   // 60.6 set with the module (slice 17.1): 57.7 KB measured (its WebAssembly 137 KB raw: the geometry column's readers,
   //      serde_json for its GeoArrow and GeoParquet metadata, wasm-bindgen's copies)
-  isard_features: 60.6,
+  // 205  the files' readers (GeoJSON, KML, GPX, CSV, TopoJSON, Shapefile and a zip's directory, quick-xml) and their
+  //      exports, the page's TypeScript readers gone (slice 17.2): 195.1 KB measured (its WebAssembly 337 KB raw)  +144
+  isard_features: 205,
   /** The map module (bindings/map on crates/domain/map: the layers' drawing order, the map's clock, its series of
    * steps, the sun's position), embedded in base64 in a module of the package and compiled with the first map, with
    * its bindings */
@@ -414,7 +416,9 @@ export const BUDGETS = {
   //     from the package's modules (-4.5 KB there; 9.1 KB measured)                                    +0.9
   // 11.2 the IFC job: web-ifc's meshes streamed and put together for the IFC module, the module loaded (10.7 KB
   //       measured)                                                                                         +1.6
-  'decoder.worker.js': 11.2,
+  // 14.7 a feature layer's file read here (`data/files.ts`, the features module's bindings, the zip's parts inflated by
+  //       `DecompressionStream`; 14.0 KB measured)                                                          +3.5
+  'decoder.worker.js': 14.7,
   /** The basemap worker (vector tiles rasterized, cut and styled; labels, trees, relief) */
   // 8.6   raster layers of a style, flat extrusions, line gaps, zoom expressions of text sizes
   // 9.2   PNG relief decoded, equirectangular rasters reprojected                                 +1.3
@@ -451,7 +455,8 @@ export const BUDGETS = {
   //      (7.7 KB measured)
   // 9.3  the COLLADA module loaded, as in `decoder.worker.js` (8.9 KB measured)                     +1.2
   // 11   the IFC job, as in `decoder.worker.js` (10.5 KB measured)                                       +1.7
-  'decoder.page.js': 11,
+  // 14.4 a feature layer's file read, as in `decoder.worker.js` (13.7 KB measured)                         +3.4
+  'decoder.page.js': 14.4,
 } as const;
 
 const root = join(import.meta.dir, '../..');

@@ -1,7 +1,8 @@
 /**
  * A Shapefile in a React Native app: the communes around Lyon from the IGN's ADMIN EXPRESS, a zipped Shapefile in
- * Lambert-93, read by isard in the page (`loadShapefile`, reprojected from its `.prj`) and given back to the app as
- * GeoJSON, colored by their population through a ramp, outlined, named (`<IsardMapView>`'s `layers`).
+ * Lambert-93, read by the layers themselves in the page (from its URL, reprojected from its `.prj`), colored by their
+ * population through a ramp, outlined, named. The fills are added through the view's `api`; the app reads their features
+ * back for the values and the names (`<IsardMapView>`'s `layers`).
  */
 import { IsardMapView, type IsardMapViewHandle, type MapLayer, prop } from 'isard-react-native';
 import { useMemo, useState } from 'react';
@@ -24,30 +25,15 @@ interface Features {
 const isFeatures = (value: unknown): value is Features =>
   typeof value === 'object' && value !== null && 'features' in value && Array.isArray(value.features);
 
-/** The map's layers: the communes filled, outlined, named */
+/** The Shapefile as the layers read it, in a worker of the page */
+const COMMUNES = { url: SHAPEFILE_URL, format: 'shapefile' };
+
+/** The map's layers: the communes outlined, named */
 const layersOf = (communes: Features): MapLayer[] => [
-  {
-    id: 'communes',
-    type: 'fills',
-    data: communes,
-    color: '#999',
-    opacity: 0.6,
-    ramp: [
-      [0, '#fff5eb'],
-      [5_000, '#fdbe85'],
-      [20_000, '#fd8d3c'],
-      [100_000, '#d94701'],
-      [500_000, '#7f2704'],
-    ],
-    // One value per feature, colored by the ramp
-    values: communes.features.map(({ properties }) =>
-      typeof properties?.population === 'number' ? properties.population : null,
-    ),
-  },
   {
     id: 'outlines',
     type: 'lines',
-    data: communes,
+    data: COMMUNES,
     color: '#fff',
     width: [
       [9, 0.5],
@@ -74,12 +60,37 @@ const App = () => {
   const [communes, setCommunes] = useState<Features>();
   const layers = useMemo(() => (communes ? layersOf(communes) : []), [communes]);
 
-  // The Shapefile, read by isard in the page once and given back to the app as GeoJSON
+  // The communes filled by their population through a ramp, read by the layer in the page; their features given back
+  // to the app once read, for the values and the names
   const ready = (view: IsardMapViewHandle) => {
+    const fills = view.api.addFills({
+      data: COMMUNES,
+      color: '#999',
+      opacity: 0.6,
+      ramp: [
+        [0, '#fff5eb'],
+        [5_000, '#fdbe85'],
+        [20_000, '#fd8d3c'],
+        [100_000, '#d94701'],
+        [500_000, '#7f2704'],
+      ],
+    });
+
+    fills.whenLoaded();
     view
-      .valueOf(view.module('isard/formats').loadShapefile(SHAPEFILE_URL))
-      .then((value) => {
-        if (isFeatures(value)) setCommunes(value);
+      .valueOf(view.get(fills, 'features'))
+      .then((features) => {
+        const communes = { type: 'FeatureCollection', features };
+
+        if (!isFeatures(communes)) return;
+
+        // One value per feature, colored by the ramp
+        fills.setValues(
+          communes.features.map(({ properties }) =>
+            typeof properties?.population === 'number' ? properties.population : null,
+          ),
+        );
+        setCommunes(communes);
       })
       .catch(() => undefined);
   };

@@ -13,7 +13,7 @@ relative to the camera, centimetres at any zoom). The map itself can also be dra
 | A WMS in EPSG:2154 | `geoplateformeWms(layers, { crs: 'EPSG:2154' })` |
 | A WFS in EPSG:2154 | `geoplateformeWfs(type, box, { srsName: 'EPSG:2154' })`, `map.followWfs(layer, { srsName: 'EPSG:2154' })`: the collection names its CRS, the layers reproject it |
 | GeoJSON in Lambert-93 | its `crs` member, or `reproject(data, 'EPSG:2154')` |
-| A Shapefile, a CSV | `loadShapefile` (its `.prj`), `parseCsv(text, { crs: 'EPSG:2154' })` |
+| A Shapefile, a CSV | `data: { url: 'communes.zip', format: 'shapefile' }` (its `.prj`), `data: { url: 'stations.csv', format: 'csv', crs: 'EPSG:2154' }` |
 | LiDAR HD (COPC), EPT, Potree | `addPointCloud`: the CRS of the file, its NGF-IGN69 altitudes raised by the RAF20 geoid |
 | 3D Tiles (Bâtiments 3D) | in ECEF, as 3D Tiles are |
 

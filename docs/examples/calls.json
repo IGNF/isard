@@ -146,7 +146,7 @@
     "api": ["GeoMap.create", "addFills", "addLines", "addSymbols"],
     "page": ["isard_webgpu"],
     "workers": {
-      "basemap": []
+      "basemap": ["isard_vector_tiles"]
     },
     "services": ["Géoplateforme (IGN)", "OpenFreeMap"],
     "libraries": []
@@ -208,9 +208,10 @@
   },
   "lambert93": {
     "api": ["GeoMap.create", "addRaster", "addCrsGrid", "addLines", "addCircles", "addSymbols"],
-    "page": ["isard_webgpu"],
+    "page": ["isard_coordinate_grids", "isard_webgpu"],
     "workers": {
-      "basemap": []
+      "basemap": ["isard_vector_tiles"],
+      "decoding": []
     },
     "services": ["Géoplateforme (IGN)", "OpenFreeMap"],
     "libraries": []
@@ -540,10 +541,11 @@
     "libraries": []
   },
   "shapefile": {
-    "api": ["GeoMap.create", "addFills", "addLines", "addSymbols", "loadShapefile"],
+    "api": ["GeoMap.create", "addFills", "addLines", "addSymbols"],
     "page": ["isard_webgpu"],
     "workers": {
-      "basemap": []
+      "basemap": ["isard_vector_tiles"],
+      "decoding": []
     },
     "services": ["OpenFreeMap"],
     "libraries": []

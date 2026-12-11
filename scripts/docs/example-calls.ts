@@ -91,7 +91,7 @@ const WORKER: Record<string, string> = {
 /** The functions that load something: a layer, a source, a file, a module; and the report, what its example shows (the
  * others left out of the diagram) */
 const LOADING =
-  /^(GeoMap\.create|add(?!Control$|EventListener$)[A-Z]\w*|vectorTiles|vectors|setTerrain|followWfs|loadShapefile|readGrids|streetWind|lidarHdFiles|vpcFiles|report|play)$/;
+  /^(GeoMap\.create|add(?!Control$|EventListener$)[A-Z]\w*|vectorTiles|vectors|setTerrain|followWfs|readGrids|streetWind|lidarHdFiles|vpcFiles|report|play)$/;
 
 /** The isard functions a script calls that load something: the map's methods, `vectors()`, and what it imports from
  * isard */

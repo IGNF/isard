@@ -14,5 +14,10 @@ description = "The data the engine draws, with their style: today the style of e
 serde = "1"
 serde_json.workspace = true
 
+# KML and GPX read from their XML (`features::formats::{kml, gpx}`)
+quick-xml = { version = "0.41", default-features = false }
+# A zip's deflated entries (`zip`: a zipped Shapefile)
+flate2 = "1"
+
 [lints]
 workspace = true

@@ -1,0 +1,12 @@
+id,label,WKT
+1,point,POINT (2.35 48.85)
+2,point z,POINT Z (2.35 48.85 35)
+3,multipoint parens,"MULTIPOINT ((1 2), (3 4))"
+4,multipoint bare,"MULTIPOINT (1 2, 3 4)"
+5,line,"LINESTRING (0 0, 1 1, 2 0)"
+6,polygon with hole,"POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0), (2 2, 4 2, 4 4, 2 4, 2 2))"
+7,multipolygon,"MULTIPOLYGON (((0 0, 1 0, 1 1, 0 0)), ((5 5, 6 5, 6 6, 5 5)))"
+8,multiline,"MULTILINESTRING ((0 0, 1 1), (2 2, 3 3))"
+9,ewkt,SRID=2154;POINT(652000 6862000)
+10,empty,POINT EMPTY
+11,garbage,not a geometry

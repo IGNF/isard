@@ -61,6 +61,15 @@ export type HostMessage =
   | BasemapMessage
   | { type: 'terrain'; value: boolean | 'ign' }
   | { type: 'addGeoJSON'; id: string; data: GeoJsonCollection; style?: GeoJsonStyle; name?: string }
+  /** A KML, GPX, CSV, TopoJSON or Shapefile (its zip, or its `.shp` with its parts beside it) read by the viewer */
+  | {
+      type: 'addFile';
+      id: string;
+      url: string;
+      format: 'kml' | 'gpx' | 'csv' | 'topojson' | 'shapefile';
+      style?: GeoJsonStyle;
+      name?: string;
+    }
   | {
       type: 'addRaster';
       id: string;

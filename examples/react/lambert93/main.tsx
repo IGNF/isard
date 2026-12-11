@@ -5,7 +5,7 @@
  * layers reproject it); a GPX file: a boat trip down the Seine and its bridges. Lambert-93's grid and rectangle,
  * shaded, beside Web Mercator's grid: the two grids part away from Paris, the rectangle bends.
  */
-import { CoordinatesControl, NavigationControl, type Properties } from 'isard';
+import { CoordinatesControl, type Feature, NavigationControl, type Properties } from 'isard';
 import { geoplateformeWmts, IGN_ATTRIBUTION } from 'isard/geoplateforme';
 import { Control, gpx, IsardMap, Layer, useMap, useSource, wfs } from 'isard/react';
 import { useEffect, useState } from 'react';
@@ -70,6 +70,8 @@ const App = () => {
     wfs('ADMINEXPRESS-COG.LATEST:arrondissement_municipal', [2.25, 48.83, 2.4, 48.89], { srsName: 'EPSG:2154' }),
   );
   const trip = useSource(gpx('../../lambert93/seine.gpx'));
+  // The file's features, once the discs' layer has read it: the labels take them
+  const [waypoints, setWaypoints] = useState<Feature[]>();
 
   return (
     <>
@@ -95,21 +97,24 @@ const App = () => {
               strokeColor="#1764c4"
               strokeWidth={2.5}
               order={2}
+              onLayer={(layer) => void layer.whenLoaded().then(() => setWaypoints([...layer.features]))}
             />
-            <Layer
-              type="symbols"
-              data={trip}
-              text={name}
-              filter={timed}
-              size={12}
-              color="#0f3d7a"
-              haloColor="#fff"
-              haloWidth={1.5}
-              anchor={anchor}
-              offset={offset}
-              overlap
-              order={2}
-            />
+            {waypoints && (
+              <Layer
+                type="symbols"
+                data={waypoints}
+                text={name}
+                filter={timed}
+                size={12}
+                color="#0f3d7a"
+                haloColor="#fff"
+                haloWidth={1.5}
+                anchor={anchor}
+                offset={offset}
+                overlap
+                order={2}
+              />
+            )}
           </>
         )}
       </IsardMap>

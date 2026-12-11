@@ -1,0 +1,473 @@
+//! A Shapefile read into columns: its shapes (`.shp`: points, multipoints, lines, polygons, with their Z as the height,
+//! M left out), the attributes of each record (`.dbf`, its texts in the encoding its `.cpg` names, else UTF-8 when they
+//! read as such, else Windows-1252), the parts given one by one or in a zip archive. Its rings made polygons: the outer
+//! ones clockwise, the holes counter-clockwise, each hole in the outer ring holding it, written in GeoJSON's order. A
+//! kind takes what GeoJSON's reader takes (`geojson`). The positions stay in the file's CRS: its `.prj` (`Parts::prj`)
+//! says which, read by the layer.
+
+use crate::features::geometry::Position;
+use crate::features::{Features, FeaturesWriter, Kind, PropertyValue};
+use crate::zip;
+
+/// The parts of a Shapefile: its shapes, and as far as given its attributes, CRS and encoding
+#[derive(Clone, Debug, Default)]
+pub struct Parts {
+    /// The `.shp`
+    pub shp: Vec<u8>,
+    /// The `.dbf`
+    pub dbf: Option<Vec<u8>>,
+    /// The `.prj`: its CRS's WKT
+    pub prj: Option<String>,
+    /// The `.cpg` (or `GeoServer`'s `.cst`): the attributes' encoding (`UTF-8`, `1252`, `ISO-8859-1`)
+    pub cpg: Option<String>,
+}
+
+/// Where a Shapefile's parts are among a zip archive's entries (`zip::entries`): what `Parts::from_zip` inflates, or
+/// the page with its own inflater (`DecompressionStream`, `bindings/features`)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ZipParts {
+    /// The `.shp`'s entry
+    pub shp: usize,
+    /// The `.dbf`'s, if any
+    pub dbf: Option<usize>,
+    /// The `.prj`'s, if any
+    pub prj: Option<usize>,
+    /// The `.cpg`, else the `.cst`
+    pub cpg: Option<usize>,
+}
+
+impl ZipParts {
+    /// The parts of the Shapefile of base name `name` among a zip archive's entries (any folder; default its first
+    /// `.shp`)
+    ///
+    /// # Errors
+    /// An archive without such a Shapefile
+    pub fn find(entries: &[zip::Entry<'_>], name: Option<&str>) -> Result<Self, String> {
+        let base_of = |entry: &str| entry.rsplit('/').next().unwrap_or(entry).to_owned();
+        let shp = entries
+            .iter()
+            .position(|e| {
+                e.name.to_lowercase().ends_with(".shp")
+                    && name.is_none_or(|n| base_of(&e.name[..e.name.len() - 4]) == n)
+            })
+            .ok_or_else(|| {
+                format!(
+                    "no Shapefile{} in the archive",
+                    name.map(|n| format!(" {n}")).unwrap_or_default()
+                )
+            })?;
+        let base = &entries[shp].name[..entries[shp].name.len() - 4];
+        let part = |extension: &str| {
+            let wanted = format!("{base}.{extension}").to_lowercase();
+
+            entries.iter().position(|e| e.name.to_lowercase() == wanted)
+        };
+
+        Ok(Self {
+            shp,
+            dbf: part("dbf"),
+            prj: part("prj"),
+            cpg: part("cpg").or_else(|| part("cst")),
+        })
+    }
+}
+
+impl Parts {
+    /// The parts of the Shapefile of base name `name` in a zip archive (any folder; default its first `.shp`)
+    ///
+    /// # Errors
+    /// What is not a zip archive, one without such a Shapefile, or a part that does not inflate
+    pub fn from_zip(bytes: &[u8], name: Option<&str>) -> Result<Self, String> {
+        let entries = zip::entries(bytes)?;
+        let found = ZipParts::find(&entries, name)?;
+        let part = |index: Option<usize>| -> Result<Option<Vec<u8>>, String> {
+            index
+                .map(|i| entries[i].bytes().map(std::borrow::Cow::into_owned))
+                .transpose()
+        };
+        let text = |bytes: Option<Vec<u8>>| bytes.map(|b| String::from_utf8_lossy(&b).into_owned());
+
+        Ok(Self {
+            shp: entries[found.shp].bytes()?.into_owned(),
+            dbf: part(found.dbf)?,
+            prj: text(part(found.prj)?),
+            cpg: text(part(found.cpg)?),
+        })
+    }
+}
+
+/// Whether the `.dbf`'s texts are read in the encoding a `.cpg` names (UTF-8, Windows-1252, Latin-1); another is
+/// read as Latin-1 by the page, byte for byte, then decoded by its `TextDecoder` (`bindings/features`)
+#[must_use]
+pub fn reads_encoding(label: &str) -> bool {
+    Encoding::named(label).is_some()
+}
+
+/// Windows-1252's characters for the bytes 0x80 to 0x9F (the rest are Latin-1's)
+const WINDOWS_1252: [char; 32] = [
+    '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8d}', 'Ž', '\u{8f}', '\u{90}', '‘', '’',
+    '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\u{9d}', 'ž', 'Ÿ',
+];
+
+/// How a `.dbf`'s texts are encoded
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Encoding {
+    Utf8,
+    Windows1252,
+    Latin1,
+}
+
+impl Encoding {
+    /// The encoding a `.cpg` names; None for one not read here
+    fn named(label: &str) -> Option<Self> {
+        let label = label.trim().to_lowercase();
+        let label = label.strip_prefix("ansi_").unwrap_or(&label);
+
+        match label {
+            "utf-8" | "utf8" | "65001" => Some(Self::Utf8),
+            "1252" | "windows-1252" | "cp1252" => Some(Self::Windows1252),
+            "iso-8859-1" | "iso8859-1" | "88591" | "8859_1" | "latin1" => Some(Self::Latin1),
+            _ => None,
+        }
+    }
+
+    fn decode(self, bytes: &[u8]) -> String {
+        match self {
+            Self::Utf8 => String::from_utf8_lossy(bytes).into_owned(),
+            Self::Latin1 => bytes.iter().map(|&b| char::from(b)).collect(),
+            Self::Windows1252 => bytes
+                .iter()
+                .map(|&b| match b {
+                    0x80..=0x9f => WINDOWS_1252[usize::from(b - 0x80)],
+                    _ => char::from(b),
+                })
+                .collect(),
+        }
+    }
+}
+
+/// A field of a `.dbf`: its name, type, where it starts in a record and its length
+struct Field {
+    name: String,
+    kind: u8,
+    offset: usize,
+    length: usize,
+}
+
+/// The attributes of a `.dbf` (dBase III and its kin), each record written into its feature by `write`
+struct Dbf<'a> {
+    bytes: &'a [u8],
+    fields: Vec<Field>,
+    header: usize,
+    record: usize,
+    count: usize,
+    encoding: Encoding,
+}
+
+impl<'a> Dbf<'a> {
+    fn new(bytes: &'a [u8], cpg: Option<&str>) -> Option<Self> {
+        let count = u32::from_le_bytes(bytes.get(4..8)?.try_into().ok()?) as usize;
+        let header = usize::from(u16::from_le_bytes(bytes.get(8..10)?.try_into().ok()?));
+        let record = usize::from(u16::from_le_bytes(bytes.get(10..12)?.try_into().ok()?));
+        let mut fields = Vec::new();
+        let mut offset = 1;
+        let mut at = 32;
+
+        while at + 32 <= header && bytes.get(at).is_some_and(|&b| b != 0x0d) {
+            let name = &bytes[at..at + 11];
+            let name = &name[..name.iter().position(|&b| b == 0).unwrap_or(11)];
+            let length = usize::from(bytes[at + 16]);
+
+            fields.push(Field {
+                name: Encoding::Latin1.decode(name),
+                kind: bytes[at + 11],
+                offset,
+                length,
+            });
+            offset += length;
+            at += 32;
+        }
+
+        let records = bytes
+            .get(header..(header + count * record).min(bytes.len()))
+            .unwrap_or_default();
+        let encoding = cpg
+            .and_then(Encoding::named)
+            .unwrap_or(if std::str::from_utf8(records).is_ok() {
+                Encoding::Utf8
+            } else {
+                Encoding::Windows1252
+            });
+
+        Some(Self {
+            bytes,
+            fields,
+            header,
+            record,
+            count,
+            encoding,
+        })
+    }
+
+    /// Record `index`'s values written into the current feature
+    fn write(&self, writer: &mut FeaturesWriter, index: usize) {
+        if index >= self.count {
+            return;
+        }
+
+        let start = self.header + index * self.record;
+
+        for field in &self.fields {
+            let raw = self
+                .bytes
+                .get(start + field.offset..start + field.offset + field.length)
+                .unwrap_or_default();
+            let ascii = || Encoding::Latin1.decode(raw).trim().to_owned();
+            let value = match field.kind {
+                b'N' | b'F' => ascii().parse().map_or(PropertyValue::Null, PropertyValue::Number),
+                b'I' => raw.try_into().map_or(PropertyValue::Null, |b| {
+                    PropertyValue::Number(f64::from(i32::from_le_bytes(b)))
+                }),
+                b'L' => match ascii().to_uppercase().as_str() {
+                    "T" | "Y" => PropertyValue::Bool(true),
+                    "F" | "N" => PropertyValue::Bool(false),
+                    _ => PropertyValue::Null,
+                },
+                b'D' => {
+                    let d = ascii();
+
+                    if d.len() == 8 && d.bytes().all(|b| b.is_ascii_digit()) {
+                        PropertyValue::Text(format!("{}-{}-{}", &d[..4], &d[4..6], &d[6..]))
+                    } else {
+                        PropertyValue::Null
+                    }
+                }
+                _ => {
+                    let text = self.encoding.decode(raw);
+                    let text = text.trim_end_matches('\0').trim();
+
+                    if text.is_empty() {
+                        PropertyValue::Null
+                    } else {
+                        PropertyValue::Text(text.to_owned())
+                    }
+                }
+            };
+
+            writer.set(field.name.clone(), value);
+        }
+    }
+}
+
+/// Twice the signed area of a ring: positive counter-clockwise
+fn area(ring: &[Position]) -> f64 {
+    ring.iter()
+        .zip(ring.iter().cycle().skip(1))
+        .map(|(p, q)| p.0 * q.1 - q.0 * p.1)
+        .sum()
+}
+
+/// Whether a point lies inside a ring (even-odd)
+fn inside((x, y, _): Position, ring: &[Position]) -> bool {
+    let mut odd = false;
+
+    for (i, p) in ring.iter().enumerate() {
+        let q = ring[(i + ring.len() - 1) % ring.len()];
+
+        if (p.1 > y) != (q.1 > y) && x < (q.0 - p.0) * (y - p.1) / (q.1 - p.1) + p.0 {
+            odd = !odd;
+        }
+    }
+
+    odd
+}
+
+/// A Shapefile's rings as polygons, in GeoJSON's order (outer rings counter-clockwise)
+fn polygons(rings: Vec<Vec<Position>>) -> Vec<Vec<Vec<Position>>> {
+    let mut outers: Vec<Vec<Vec<Position>>> = Vec::new();
+    let mut holes = Vec::new();
+
+    for mut ring in rings.into_iter().filter(|r| r.len() >= 4) {
+        let outer = area(&ring) <= 0.0;
+
+        ring.reverse();
+        if outer {
+            outers.push(vec![ring]);
+        } else {
+            holes.push(ring);
+        }
+    }
+    for mut hole in holes {
+        let first = hole[0];
+
+        if let Some(polygon) = outers.iter_mut().find(|polygon| inside(first, &polygon[0])) {
+            polygon.push(hole);
+        } else {
+            // A hole in no outer ring: a ring of its own, wound the other way by its writer
+            hole.reverse();
+            outers.push(vec![hole]);
+        }
+    }
+
+    outers
+}
+
+/// The `.shp`'s numbers, little-endian, those past its end NaN
+struct Shp<'a>(&'a [u8]);
+
+impl Shp<'_> {
+    fn f64(&self, at: usize) -> f64 {
+        self.0
+            .get(at..at + 8)
+            .and_then(|b| b.try_into().ok())
+            .map_or(f64::NAN, f64::from_le_bytes)
+    }
+
+    fn i32(&self, at: usize) -> i32 {
+        self.0
+            .get(at..at + 4)
+            .and_then(|b| b.try_into().ok())
+            .map_or(0, i32::from_le_bytes)
+    }
+
+    fn i32_big(&self, at: usize) -> i32 {
+        self.0
+            .get(at..at + 4)
+            .and_then(|b| b.try_into().ok())
+            .map_or(0, i32::from_be_bytes)
+    }
+
+    /// Position `k` of a shape whose points start at `points` and Z values at `heights` (None without Z). A Z under
+    /// -999 m is none: ESRI's no-data (under -10³⁸), or the IGN's -1000 m of a BD TOPO object without Z
+    fn position(&self, points: usize, heights: Option<usize>, k: usize) -> Position {
+        let z = heights.map(|at| self.f64(at + 8 * k)).filter(|&z| z > -999.0);
+
+        (self.f64(points + 16 * k), self.f64(points + 16 * k + 8), z)
+    }
+
+    /// The shape of the record whose content starts at `at`, written into the current feature
+    fn write(&self, writer: &mut FeaturesWriter, at: usize) {
+        let kind = self.i32(at);
+        let with_z = (11..=18).contains(&kind);
+        let geometry = &mut writer.geometry;
+
+        match kind {
+            1 | 11 | 21 => geometry.write_point(self.position(at + 4, with_z.then_some(at + 20), 0)),
+            8 | 18 | 28 => {
+                let n = usize::try_from(self.i32(at + 36)).unwrap_or(0);
+                let heights = with_z.then_some(at + 40 + 16 * n + 16);
+
+                for k in 0..n {
+                    geometry.write_point(self.position(at + 40, heights, k));
+                }
+            }
+            3 | 13 | 23 | 5 | 15 | 25 => {
+                let parts = usize::try_from(self.i32(at + 36)).unwrap_or(0);
+                let n = usize::try_from(self.i32(at + 40)).unwrap_or(0);
+                let points = at + 44 + 4 * parts;
+                let heights = with_z.then_some(points + 16 * n + 16);
+                let starts: Vec<usize> = (0..parts)
+                    .map(|i| usize::try_from(self.i32(at + 44 + 4 * i)).unwrap_or(0))
+                    .collect();
+                let lines: Vec<Vec<Position>> = starts
+                    .iter()
+                    .enumerate()
+                    .map(|(i, &start)| {
+                        let end = starts.get(i + 1).copied().unwrap_or(n).min(n);
+
+                        (start.min(end)..end)
+                            .map(|k| self.position(points, heights, k))
+                            .collect()
+                    })
+                    .collect();
+
+                if kind % 10 == 3 {
+                    for line in &lines {
+                        geometry.write_line(line);
+                    }
+                } else {
+                    for polygon in polygons(lines) {
+                        geometry.write_polygon(&polygon);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// A Shapefile's parts in columns, its geometry read in one kind; its CRS is its `.prj`'s, read by the layer
+///
+/// # Errors
+/// When the `.shp` is not a Shapefile's
+pub fn read(parts: &Parts, kind: Kind) -> Result<Features, String> {
+    let shp = Shp(&parts.shp);
+
+    if parts.shp.len() < 100 || shp.i32_big(0) != 9994 {
+        return Err("not a Shapefile".to_owned());
+    }
+
+    let dbf = parts.dbf.as_deref().and_then(|d| Dbf::new(d, parts.cpg.as_deref()));
+    let mut writer = FeaturesWriter::new(kind);
+    let mut at = 100;
+    let mut index = 0;
+
+    while at + 8 <= parts.shp.len() {
+        let length = usize::try_from(shp.i32_big(at + 4)).unwrap_or(0) * 2;
+
+        writer.feature();
+        if let Some(dbf) = &dbf {
+            dbf.write(&mut writer, index);
+        }
+        shp.write(&mut writer, at + 8);
+        at += 8 + length;
+        index += 1;
+    }
+
+    Ok(writer.finish())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_hole_goes_into_the_outer_ring_holding_it() {
+        let square = |size: f64, clockwise: bool| {
+            let mut ring = [
+                (0.0, 0.0, None),
+                (size, 0.0, None),
+                (size, size, None),
+                (0.0, size, None),
+                (0.0, 0.0, None),
+            ];
+
+            if clockwise {
+                ring.reverse();
+            }
+            ring.iter()
+                .map(|&(x, y, z)| {
+                    (
+                        x + if clockwise { 0.0 } else { 1.0 },
+                        y + if clockwise { 0.0 } else { 1.0 },
+                        z,
+                    )
+                })
+                .collect()
+        };
+        let made = polygons(vec![square(10.0, true), square(2.0, false)]);
+
+        assert_eq!(made.len(), 1);
+        assert_eq!(made[0].len(), 2);
+        assert!(area(&made[0][0]) > 0.0);
+    }
+
+    #[test]
+    fn texts_in_windows_1252_when_they_are_not_utf8() {
+        assert_eq!(
+            Encoding::Windows1252.decode(b"Saint-\xc9tienne \x80"),
+            "Saint-Étienne €"
+        );
+        assert_eq!(Encoding::named("ANSI_1252"), Some(Encoding::Windows1252));
+    }
+}

@@ -1,9 +1,9 @@
 /**
  * A Shapefile in React: the communes around Lyon from the IGN's ADMIN EXPRESS, a zipped Shapefile in Lambert-93
- * (`shapefile(url)`, reprojected from its `.prj`), as fills colored by their population through a ramp, their outlines
+ * (`shapefile(url)`, read by the layers, reprojected from its `.prj`), as fills colored by their population through a ramp, their outlines
  * and their names. A Shapefile dropped on the map, or opened, is added the same way, the view fitted to it.
  */
-import { type FeatureCollection, type GeoMap, IGN_ATTRIBUTION } from 'isard';
+import { type Feature, type FeatureFile, type GeoMap, IGN_ATTRIBUTION } from 'isard';
 import { IsardMap, Layer, shapefile, useSource } from 'isard/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -23,24 +23,23 @@ const LABEL_SIZE: [number, number][] = [
 const label = (p: Commune) => p.nom_offici;
 
 const App = () => {
-  const communes = useSource(shapefile<Commune>('../../shapefile/communes-lyon.zip'));
+  const communes = useSource(shapefile('../../shapefile/communes-lyon.zip'));
+  // The communes' features, once the fills have read the file: the values and the names come from them
+  const [features, setFeatures] = useState<Feature<Commune>[]>();
   // One value per feature, colored by the ramp: one texture upload
   const populations = useMemo(
-    () => Float32Array.from(communes?.features ?? [], (f) => f.properties.population),
-    [communes],
+    () => (features ? Float32Array.from(features, (f) => f.properties.population) : undefined),
+    [features],
   );
   const map = useRef<GeoMap>(undefined);
-  const [added, setAdded] = useState<FeatureCollection[]>([]);
+  const [added, setAdded] = useState<FeatureFile[]>([]);
   const [status, setStatus] = useState('');
   const add = (files: Iterable<File>): void => {
     shapefilesOf(files).forEach(async (read) => {
       try {
         const data = await read;
-        const bounds = boundsOf(data);
 
         setAdded((all) => [...all, data]);
-        if (bounds) map.current?.fitBounds(bounds, { padding: 40 });
-        setStatus(`${data.features.length} features added`);
       } catch (error) {
         setStatus(error instanceof Error ? error.message : String(error));
       }
@@ -72,24 +71,50 @@ const App = () => {
       <IsardMap ref={map} id="map" {...CAMERA} projection="mercator" attributionControl={ATTRIBUTION}>
         {communes && (
           <>
-            <Layer type="fills" data={communes} color="#999" opacity={0.6} ramp={RAMP} values={populations} />
-            <Layer type="lines" data={communes} color="#fff" width={OUTLINE} />
             <Layer
-              type="symbols"
+              type="fills"
               data={communes}
-              text={label}
-              size={LABEL_SIZE}
-              color="#1d2433"
-              haloColor="#fff"
-              haloWidth={1.5}
-              minZoom={10.5}
+              color="#999"
+              opacity={0.6}
+              ramp={RAMP}
+              {...(populations ? { values: populations } : {})}
+              onLayer={(layer) =>
+                void layer.whenLoaded().then(() => setFeatures([...(layer.features as Feature<Commune>[])]))
+              }
             />
+            <Layer type="lines" data={communes} color="#fff" width={OUTLINE} />
+            {features && (
+              <Layer
+                type="symbols"
+                data={features}
+                text={label}
+                size={LABEL_SIZE}
+                color="#1d2433"
+                haloColor="#fff"
+                haloWidth={1.5}
+                minZoom={10.5}
+              />
+            )}
           </>
         )}
         {added.map((data, k) => (
           // Added one after the other, never reordered
-          // biome-ignore lint/suspicious/noArrayIndexKey: their order is their identity
-          <Layer key={k} type="fills" data={data} color="#2f7fc4" opacity={0.35} />
+          <Layer
+            // biome-ignore lint/suspicious/noArrayIndexKey: their order is their identity
+            key={k}
+            type="fills"
+            data={data}
+            color="#2f7fc4"
+            opacity={0.35}
+            onLayer={(layer) =>
+              void layer.whenLoaded().then(() => {
+                const bounds = boundsOf(layer.features);
+
+                if (bounds) map.current?.fitBounds(bounds, { padding: 40 });
+                setStatus(`${layer.features.length} features added`);
+              })
+            }
+          />
         ))}
       </IsardMap>
       <div className="panel">

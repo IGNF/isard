@@ -6,8 +6,11 @@
  * restyling, recoloring by values or filtering never touches the geometry.
  */
 
-import { type ApplicationCrs, type Crs, getCrs, isGeographic } from '../geodesy/geodesy.api.ts';
+import { type ApplicationCrs, type Crs, type CrsLike, getCrs, isGeographic } from '../geodesy/geodesy.api.ts';
+import { prepareGeodesy } from '../geodesy/module.ts';
+import { crsOfWkt } from '../geodesy/wkt.ts';
 import { Layer } from '../layers/layers.ts';
+import { report } from '../map/checks.ts';
 import { FLOATS, STYLE } from '../style/floats.ts';
 import {
   evaluate as evaluateExpression,
@@ -23,7 +26,7 @@ import { isRecord } from '../util/guards.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 import {
   circleArrays,
-  type FeatureColumns,
+  FeatureColumns,
   type FeatureRows,
   fillArrays,
   type GeoJsonRows,
@@ -34,8 +37,10 @@ import {
   lineArrays,
   perFeature,
   rowsGeometry,
+  toMercator,
 } from './columns.ts';
 import type { FeatureLayerStyle } from './features.api.ts';
+import type { FeatureFileRead, FeatureFileSource } from './files.ts';
 import { type GeoArrowTable, geoArrowColumns, isGeoArrowTable } from './geoarrow.ts';
 import { crsOf, reproject } from './reproject.ts';
 
@@ -163,8 +168,65 @@ export const sourceOf = <P>(
   return { features: data.features, crs: name === undefined || isGeographic(name) ? undefined : getCrs(name) };
 };
 
-/** What the lines, circles and fills take: GeoJSON, or a GeoArrow table */
-export type FeatureLayerData<P = Properties> = FeatureData<P> | GeoArrowTable;
+/** A file of features a layer reads off the page (GeoJSON, KML, GPX, CSV, TopoJSON, Shapefile): at a URL, its bytes,
+ * or a Shapefile's parts. The layer starts empty and draws its features once read */
+export interface FeatureFile extends FeatureFileSource {
+  /** The CRS of its coordinates, over the one the file names (a GeoJSON's `crs`, a Shapefile's `.prj`); a CSV's and a
+   * KML's default longitudes and latitudes. One isard cannot place: `registerCrs` names it, then its name */
+  crs?: CrsLike | undefined;
+}
+
+/** What the lines, circles and fills take: GeoJSON, a GeoArrow table, or a file */
+export type FeatureLayerData<P = Properties> = FeatureData<P> | GeoArrowTable | FeatureFile;
+
+/** Whether data is a file to read (`{ url | bytes | parts, format }`) */
+export const isFeatureFile = (data: unknown): data is FeatureFile =>
+  isRecord(data) && typeof data.format === 'string' && !('type' in data);
+
+/** The columns of each file read, by kind: what the layer takes once its file is read (`FeatureLayer.readFile`) */
+const filesRead = new WeakMap<FeatureFile, Map<GeometryKind, FeatureColumns<unknown>>>();
+
+/** The columns of an empty layer of a kind (a file not read yet) */
+const noFeatures = <P>(kind: GeometryKind): FeatureColumns<P> => {
+  const levels = { points: 1, lines: 2, polygons: 3 }[kind];
+
+  return new FeatureColumns<P>(
+    {
+      kind,
+      positions: new Float64Array(),
+      heights: undefined,
+      offsets: Array.from({ length: levels }, () => new Uint32Array(1)),
+    },
+    new Map(),
+  );
+};
+
+/** The CRS of a file's positions: the one given, else its `.prj`'s (its axes honoured: the IGN's ADMIN EXPRESS in
+ * EPSG:4326 writes its shapes latitude first), else the one it names; undefined for longitudes and latitudes */
+const fileCrs = (file: FeatureFile, read: FeatureFileRead): Crs | ApplicationCrs | undefined => {
+  if (file.crs !== undefined)
+    return typeof file.crs === 'string' && isGeographic(file.crs) ? undefined : getCrs(file.crs);
+  if (read.prj !== undefined) {
+    const crs = crsOfWkt(read.prj, { axisOrder: true });
+
+    if (crs === undefined) {
+      throw new Error("isard: a Shapefile's .prj names a CRS isard does not make: registerCrs it, then { crs }");
+    }
+
+    return typeof crs === 'string' && isGeographic(crs) ? undefined : getCrs(crs);
+  }
+
+  return read.crs === undefined || isGeographic(read.crs) ? undefined : getCrs(read.crs);
+};
+
+/** A file read, as a layer of its kind keeps it: its positions into Mercator, from its CRS */
+const fileColumns = <P>(file: FeatureFile, read: FeatureFileRead, kind: GeometryKind): FeatureColumns<P> => {
+  const { positions, heights, offsets } = read;
+
+  toMercator(positions, fileCrs(file, read));
+
+  return new FeatureColumns<P>({ kind, positions, heights, offsets }, new Map(read.attributes));
+};
 
 /** How the lines, circles and fills keep their data: a table in columns, GeoJSON as it is */
 export type FeatureLayerRows<P> = FeatureColumns<P> | GeoJsonRows<P>;
@@ -173,6 +235,8 @@ export type FeatureLayerRows<P> = FeatureColumns<P> | GeoJsonRows<P>;
 /** @internal */
 export const rowsOf = <P>(data: FeatureLayerData<P>, kind: GeometryKind): FeatureLayerRows<P> => {
   if (isGeoArrowTable(data)) return geoArrowColumns<P>(data, kind);
+  if (isFeatureFile(data))
+    return (filesRead.get(data)?.get(kind) as FeatureColumns<P> | undefined) ?? noFeatures<P>(kind);
 
   const { features, crs } = sourceOf(data);
 
@@ -203,7 +267,53 @@ export abstract class FeatureLayer<
   ) {
     super(map);
     this.rows = this.read(data);
+    this.readFile(data);
     this.whenRemoved.push(map.clock.watch(() => this.timeChanged()));
+    this.whenRemoved.push(() => {
+      this.#file += 1;
+    });
+  }
+
+  /** The file last given, counted: a file read after another was given, or after the layer is removed, is dropped */
+  #file = 0;
+  /** The reading of the file last given, resolved for other data */
+  #reading: Promise<void> = Promise.resolve();
+
+  /** Resolves once the file given as data (`{ url | bytes | parts, format }`) is read and its features drawn; rejects
+   * when it cannot be read (the console says so too). At once for other data */
+  whenLoaded(): Promise<void> {
+    return this.#reading;
+  }
+
+  /** A file given and not read yet: read off the page, then taken as `setData` takes data (the layer empty until) */
+  private readFile(data: D): void {
+    this.#file += 1;
+    this.#reading = Promise.resolve();
+    if (!isFeatureFile(data) || !(this.rows instanceof FeatureColumns)) return;
+
+    const file = this.#file;
+    const { kind } = this.rows.geometry;
+
+    if (filesRead.get(data)?.has(kind)) return;
+
+    const { crs: _, ...source } = data;
+    const read = this.map.readFeatures(source, kind);
+
+    // Its CRS read by the geodesy module: compiled while the file is read
+    void prepareGeodesy();
+    this.#reading = this.map.track(
+      read.then(async (features) => {
+        await prepareGeodesy();
+        if (file !== this.#file) return;
+
+        const byKind = filesRead.get(data) ?? new Map();
+
+        byKind.set(kind, fileColumns(data, features, kind));
+        filesRead.set(data, byKind);
+        this.setData(data);
+      }),
+    );
+    this.#reading.catch(report);
   }
 
   /** @internal The data as the layer keeps it */
@@ -259,6 +369,7 @@ export abstract class FeatureLayer<
     const before = this.rows.length;
 
     this.rows = this.read(data);
+    this.readFile(data);
     if (this.rows.length !== before) this.values = undefined;
     // A new feature count needs new textures: the layer is created again at its place
     if (this.rows.length !== before) this.recreate();

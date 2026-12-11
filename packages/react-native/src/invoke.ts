@@ -45,7 +45,7 @@ export const plain = (value: unknown, depth = 0): unknown => {
   return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, plain(v, depth + 1)]));
 };
 
-/** An export of an entry point by its path: `'isStreet'`, `'OPENFREEMAP_STYLES.liberty'`, `'isard/formats:parseGpx'` */
+/** An export of an entry point by its path: `'isStreet'`, `'OPENFREEMAP_STYLES.liberty'`, `'isard/formats:parseKlv'` */
 const exported = async (path: string): Promise<unknown> => {
   const [module, name] = path.includes(':') ? path.split(':', 2) : ['isard', path];
   const load = MODULES[module ?? 'isard'];

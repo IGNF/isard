@@ -24,6 +24,9 @@ impl Kind {
     }
 }
 
+/// A position as a reader meets it: x, y and its third coordinate when it has one
+pub type Position = (f64, f64, Option<f64>);
+
 /// A layer's geometry: its positions in the CRS they were read in (the reader says which), x and y interleaved
 #[derive(Clone, Debug, PartialEq)]
 pub struct Geometry {
@@ -127,6 +130,38 @@ impl GeometryWriter {
         self.positions.extend([x, y]);
         if let Some(heights) = &mut self.heights {
             heights.push(z.filter(|z| z.is_finite()).unwrap_or(0.0));
+        }
+    }
+
+    /// A point of the current feature: written for the points, left out of the lines and the polygons
+    pub fn write_point(&mut self, (x, y, z): Position) {
+        if self.kind == Kind::Points {
+            self.position(x, y, z);
+        }
+    }
+
+    /// A line of the current feature: written for the lines, left out of the points and the polygons
+    pub fn write_line(&mut self, line: &[Position]) {
+        if self.kind == Kind::Lines {
+            self.part();
+            for &(x, y, z) in line {
+                self.position(x, y, z);
+            }
+        }
+    }
+
+    /// A polygon of the current feature, its outer ring first: written for the polygons, its rings as lines for the
+    /// lines, left out of the points
+    pub fn write_polygon(&mut self, rings: &[Vec<Position>]) {
+        if self.kind == Kind::Points {
+            return;
+        }
+        self.polygon();
+        for ring in rings {
+            self.part();
+            for &(x, y, z) in ring {
+                self.position(x, y, z);
+            }
         }
     }
 

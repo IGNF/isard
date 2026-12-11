@@ -13,8 +13,6 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type GeometryKind, geometryOf, rowsGeometry } from '../../src/data/columns.ts';
 import { type FeatureLayerRows, rowsOf } from '../../src/data/features.ts';
-import { parseShapefile } from '../../src/data/shapefile.ts';
-import { unzip } from '../../src/data/zip.ts';
 import type { Feature, FeatureCollection } from '../../src/util/geojson.ts';
 import { mapHarness } from '../shared/map-harness.ts';
 
@@ -59,24 +57,17 @@ const square = (x: number, y: number, size: number): [number, number][] => [
   [x, y],
 ];
 
-/** The communes of the Shapefile fixture, as today's reader gives them (real rings of the IGN's ADMIN EXPRESS) */
+/** The communes of the Shapefile fixture, as the file reader gives them (real rings of the IGN's ADMIN EXPRESS) */
 const communes = async (count: number): Promise<Feature[]> => {
-  const zip = await Bun.file(join(import.meta.dir, 'fixtures/shapefile/admin-express-commune.zip')).arrayBuffer();
-  const files = Object.fromEntries(unzip(zip).map((entry) => [entry.name.replace(/.*\./, ''), entry]));
-  const bytes = async (extension: string) => (await files[extension]?.bytes())?.slice().buffer;
-  const shp = await bytes('shp');
+  const bytes = new Uint8Array(
+    await Bun.file(join(import.meta.dir, 'fixtures/shapefile/admin-express-commune.zip')).arrayBuffer(),
+  );
+  const { map } = await create();
+  const layer = map.addFills({ data: { bytes, format: 'shapefile' } });
 
-  if (!shp) throw new Error('no .shp in the fixture');
+  await layer.whenLoaded();
 
-  const [dbf, prj, cpg] = await Promise.all([bytes('dbf'), bytes('prj'), bytes('cpg')]);
-  const text = (buffer: ArrayBuffer) => new TextDecoder().decode(buffer);
-
-  return parseShapefile({
-    shp,
-    ...(dbf && { dbf }),
-    ...(prj && { prj: text(prj) }),
-    ...(cpg && { cpg: text(cpg) }),
-  }).features.slice(0, count);
+  return layer.features.slice(0, count) as Feature[];
 };
 
 /**

@@ -3,7 +3,9 @@
 import type { TileGrid } from './cartography/grid.ts';
 import type { RasterLayer } from './cartography/raster.ts';
 import type { VectorTiles } from './cartography/vectortiles.ts';
+import type { GeometryKind } from './data/columns.ts';
 import type { Feature, FeatureData, Geometry, Ramp, Size } from './data/features.ts';
+import type { FeatureFileRead, FeatureFileSource } from './data/files.ts';
 import type { CrsLike } from './geodesy/geodesy.api.ts';
 import type { LonLat } from './geodesy/lon-lat.ts';
 import type { Layer } from './layers/layers.ts';
@@ -930,4 +932,6 @@ export interface LayerHost {
   track<T>(work: Promise<T>): Promise<T>;
   /** What its quality draws (`GeoMap.setQuality`) */
   readonly quality: QualitySettings;
+  /** A feature layer's file read off the page (`data/files.ts`) */
+  readFeatures(file: FeatureFileSource, kind: GeometryKind): Promise<FeatureFileRead>;
 }

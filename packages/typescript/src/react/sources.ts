@@ -8,7 +8,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { OgcFeaturesOptions } from '../cartography/ogcapi.ts';
-import type { FeatureCollection, Properties } from '../data/features.ts';
+import type { FeatureCollection, FeatureFile, Properties } from '../data/features.ts';
 import type { GeoMap } from '../map.ts';
 import { request } from '../util/fetch.ts';
 import type { TimedField } from '../weather/flow.ts';
@@ -39,26 +39,14 @@ export const geojson = <P = Properties>(url: string): Source<FeatureCollection<P
     return response.json();
   });
 
-/** A Shapefile's features (`loadShapefile`): its zip, or its `.shp` with its parts beside it, reprojected from its
- * `.prj` */
-export const shapefile = <P = Properties>(url: string): Source<FeatureCollection<P>> =>
-  source(`shapefile:${url}`, async (signal) => {
-    const { loadShapefile } = await import('../data/shapefile.ts');
+/** A Shapefile (its zip, or its `.shp` with its parts beside it), read by the layer it is given to off the page,
+ * reprojected from its `.prj` */
+export const shapefile = (url: string): Source<FeatureFile> =>
+  source(`shapefile:${url}`, () => Promise.resolve({ url, format: 'shapefile' }));
 
-    signal.throwIfAborted();
-
-    return loadShapefile<P>(url);
-  });
-
-/** A GPX file's tracks, routes and waypoints (`parseGpx`) */
-export const gpx = <P = Properties>(url: string): Source<FeatureCollection<P>> =>
-  source(`gpx:${url}`, async (signal) => {
-    const [{ parseGpx }, response] = await Promise.all([import('../data/gpx.ts'), request(url, { signal })]);
-
-    if (!response.ok) throw new Error(`${url}: ${response.status}`);
-
-    return parseGpx<P>(await response.text());
-  });
+/** A GPX file's tracks, routes and waypoints, read by the layer it is given to off the page */
+export const gpx = (url: string): Source<FeatureFile> =>
+  source(`gpx:${url}`, () => Promise.resolve({ url, format: 'gpx' }));
 
 /** The Géoplateforme's features of a type in a box (`geoplateformeWfs`) */
 export const wfs = <P = Properties>(

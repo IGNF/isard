@@ -12,7 +12,6 @@
 
 import { CoordinatesControl, NavigationControl, type RasterLayer } from 'isard';
 import { defineIsardMap } from 'isard/element';
-import { parseGpx } from 'isard/formats';
 import { geoplateformeWfs, geoplateformeWmts, IGN_ATTRIBUTION } from 'isard/geoplateforme';
 import { element, mapElement } from '../../shared/page.ts';
 
@@ -58,12 +57,15 @@ const arrondissements = await geoplateformeWfs(
 const boundaries = map.addLines({ data: arrondissements, color: '#7a2e8e', width: 2.5, dash: [2, 1.5] });
 
 // A GPX file: the track as a line, the waypoints as discs and labels
-const trip = parseGpx(await (await fetch('../../lambert93/seine.gpx')).text());
+const trip = { url: '../../lambert93/seine.gpx', format: 'gpx' } as const;
 map.addLines({ data: trip, color: '#fff', width: 7, opacity: 0.9 });
+
 map.addLines({ data: trip, color: '#1764c4', width: 3.5 });
-map.addCircles({ data: trip, color: '#fff', radius: 5, strokeColor: '#1764c4', strokeWidth: 2.5 });
+const bridges = map.addCircles({ data: trip, color: '#fff', radius: 5, strokeColor: '#1764c4', strokeWidth: 2.5 });
+// The labels take the waypoints, once the discs' layer has read the file
+await bridges.whenLoaded();
 map.addSymbols({
-  data: trip,
+  data: [...bridges.features],
   text: (p) => String(p.name ?? ''),
   filter: (p) => p.time !== undefined,
   size: 12,

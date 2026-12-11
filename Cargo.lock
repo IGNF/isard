@@ -872,6 +872,7 @@ name = "isard-bindings-features"
 version = "2.38.1"
 dependencies = [
  "isard-data",
+ "serde_json",
  "wasm-bindgen",
 ]
 
@@ -968,6 +969,8 @@ dependencies = [
 name = "isard-data"
 version = "2.38.1"
 dependencies = [
+ "flate2",
+ "quick-xml",
  "serde",
  "serde_json",
 ]

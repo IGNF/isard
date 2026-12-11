@@ -117,7 +117,6 @@ export type {
   GeometryKind,
 } from './data/columns.ts';
 export { FeatureColumns } from './data/columns.ts';
-export { type CsvOptions, parseCsv, parseWktGeometry } from './data/csv.ts';
 export {
   CircleLayer,
   type CircleOptions,
@@ -136,6 +135,7 @@ export type {
   Feature,
   FeatureCollection,
   FeatureData,
+  FeatureFile,
   FeatureLayerData,
   FeatureLayerRows,
   Filter,
@@ -148,14 +148,11 @@ export type {
   Styled,
 } from './data/features.ts';
 export { FeatureLayer, interpolate, parseColor } from './data/features.ts';
+export type { FeatureFileFormat, ShapefileParts } from './data/files.ts';
 export type { FeatureDataLayer, FollowedWfs, FollowWfsOptions } from './data/follow-wfs.ts';
 export type { GeoArrowTable } from './data/geoarrow.ts';
-export { parseGpx } from './data/gpx.ts';
-export { parseKml } from './data/kml.ts';
 export { reproject } from './data/reproject.ts';
-export { loadShapefile, parseShapefile, type ShapefileOptions, type ShapefileParts } from './data/shapefile.ts';
 export { type ReadBytes, type SchemaEntry, SqliteFile, type SqlRow, type SqlValue } from './data/sqlite.ts';
-export { parseTopoJson, type TopoGeometry, type Topology } from './data/topojson.ts';
 export { parseGeoPackageGeometry, parseWkb } from './data/wkb.ts';
 export { WEB_IFC } from './decoding/protocol.ts';
 export {
