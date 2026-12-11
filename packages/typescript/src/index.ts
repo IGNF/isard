@@ -147,7 +147,7 @@ export type {
   Stops,
   Styled,
 } from './data/features.ts';
-export { FeatureLayer, interpolate, parseColor } from './data/features.ts';
+export { FeatureLayer, parseColor } from './data/features.ts';
 export type { FeatureFileFormat, ShapefileParts } from './data/files.ts';
 export type { FeatureDataLayer, FollowedWfs, FollowWfsOptions } from './data/follow-wfs.ts';
 export type { GeoArrowTable } from './data/geoarrow.ts';
@@ -276,6 +276,7 @@ export {
   wmtsCapabilities,
   wmtsGrid,
 } from './services/services.api.ts';
+export { interpolate } from './style/feature-values.ts';
 export type {
   CandidateIcon,
   CandidateOverlap,

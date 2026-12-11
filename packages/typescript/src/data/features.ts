@@ -11,18 +11,10 @@ import { prepareGeodesy } from '../geodesy/module.ts';
 import { crsOfWkt } from '../geodesy/wkt.ts';
 import { Layer } from '../layers/layers.ts';
 import { report } from '../map/checks.ts';
-import { FLOATS, STYLE } from '../style/floats.ts';
-import {
-  evaluate as evaluateExpression,
-  filter as filterExpression,
-  isExpression,
-  type Json,
-} from '../style/vectorstyle.ts';
-import type { FeatureTime, LayerHost } from '../types.ts';
+import type { Json } from '../style/vectorstyle.ts';
+import type { LayerHost } from '../types.ts';
 import { parseColor, type Ramp, rampTexels } from '../util/color.ts';
-import { sameMask, spansOf, standsAt } from '../util/feature-time.ts';
 import type { Feature, FeatureCollection, FeatureData, Geometry, Position, Properties } from '../util/geojson.ts';
-import { isRecord } from '../util/guards.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 import {
   circleArrays,
@@ -35,7 +27,6 @@ import {
   geoJsonRows,
   isGeoJsonRows,
   lineArrays,
-  perFeature,
   rowsGeometry,
   toMercator,
 } from './columns.ts';
@@ -45,9 +36,6 @@ import { type GeoArrowTable, geoArrowColumns, isGeoArrowTable } from './geoarrow
 import { crsOf, reproject } from './reproject.ts';
 
 export type { Feature, FeatureCollection, FeatureData, GeoArrowTable, Geometry, Position, Properties };
-// What the declared layers' code (`features.api.ts`) calls
-/** @internal */
-export { perFeature };
 
 // ── Style values ──
 
@@ -69,69 +57,6 @@ export type Expression = Json[];
 export type Filter<P = Properties> = ((properties: P, index: number) => boolean) | Expression;
 
 export type Styled<T, P = Properties> = T | ((properties: P, index: number) => T) | Expression;
-
-/** Up to four stops as zooms then values, constant if a number */
-export const stops = (size: Size): [number, number, number, number, number, number, number, number] => {
-  if (!Array.isArray(size)) {
-    // A style function may return nothing for a feature without the property: 0
-    const v = Number.isFinite(size) ? size : 0;
-
-    return [0, 0, 0, 0, v, v, v, v];
-  }
-
-  // More than four: resampled at four zooms over their range
-  const resampled = (): [number, number][] => {
-    const z0 = size[0]?.[0] ?? 0;
-    const z1 = size.at(-1)?.[0] ?? 0;
-
-    return [0, 1, 2, 3].map((k): [number, number] => {
-      const z = z0 + ((z1 - z0) * k) / 3;
-
-      return [z, interpolate(size, z)];
-    });
-  };
-  const s = size.length > 4 ? resampled() : size;
-  const at = (k: number) => s[Math.min(k, s.length - 1)] ?? [0, 0];
-
-  return [at(0)[0], at(1)[0], at(2)[0], at(3)[0], at(0)[1], at(1)[1], at(2)[1], at(3)[1]];
-};
-
-/** Value of zoom stops at a zoom */
-export const interpolate = (size: Size, zoom: number): number => {
-  if (typeof size === 'number') return size;
-
-  const first = size[0];
-
-  if (!first) return 0;
-  if (zoom <= first[0]) return first[1];
-
-  const k = size.findIndex(([z], i) => i > 0 && zoom <= z);
-
-  if (k < 0) return size.at(-1)?.[1] ?? 0;
-
-  const [z0, v0] = size[k - 1] ?? first;
-  const [z1, v1] = size[k] ?? first;
-
-  return v0 + ((v1 - v0) * (zoom - z0)) / Math.max(z1 - z0, 1e-9);
-};
-
-/** What an expression sees of a feature: its properties (none for what is not a record), no zoom */
-const expressionContext = (properties: unknown) => ({
-  zoom: 0,
-  properties: isRecord(properties) ? properties : {},
-  type: '',
-});
-
-export const evaluate = <T, P>(value: Styled<T, P>, properties: P, index: number): T => {
-  if (typeof value === 'function') return (value as (p: P, i: number) => T)(properties, index);
-  if (isExpression(value)) return evaluateExpression(value, expressionContext(properties)) as T;
-
-  return value as T;
-};
-
-/** Whether a filter keeps a feature: its predicate's answer, or its expression's */
-export const passes = <P>(filter: Filter<P>, properties: P, index: number): boolean =>
-  typeof filter === 'function' ? filter(properties, index) : filterExpression(filter, expressionContext(properties));
 
 // ── Geometry ──
 
@@ -319,25 +244,13 @@ export abstract class FeatureLayer<
   /** @internal The data as the layer keeps it */
   protected abstract read(data: D): R;
 
-  /** When each feature stands (`style.time`), read once a set of features and a `time` */
-  #spans: { rows: R; time: FeatureTime; spans: Float64Array } | undefined;
-  /** The mask last sent */
-  #sent: Uint8Array | undefined;
+  /** The rows whose properties the engine has, for the style that reads them */
+  #propertiesSent: R | undefined;
 
   /** The map's time changed: the features standing then, if others */
   private timeChanged(): void {
-    if (!this.style.time || this.id < 0) return;
-
-    const mask = this.mask();
-
-    if (sameMask(this.#sent, mask)) return;
-    this.sendMask(this.map.engine, this.id, mask);
-    this.map.requestRender();
-  }
-
-  private sendMask(engine: Engine, id: number, mask = this.mask()): void {
-    this.#sent = mask;
-    engine.setFeatureMask(id, mask);
+    if (this.style.time && this.id >= 0 && this.map.engine.setFeatureTime(this.id, this.map.clock.time))
+      this.map.requestRender();
   }
 
   /** The features, in the order of the data (their index is what `pick` returns): those given, or made from a table's
@@ -395,43 +308,11 @@ export abstract class FeatureLayer<
 
   /** Shows only the features the predicate keeps; undefined shows them all */
   setFilter(filter: Filter<P> | undefined): void {
-    this.style = { ...this.style, filter };
-    this.sendMask(this.map.engine, this.id);
-    this.map.requestRender();
+    this.setStyle({ filter } as Partial<S>);
   }
 
   setVisible(visible: boolean): void {
     this.setStyle({ visible } as Partial<S>);
-  }
-
-  /** The features drawn: kept by the filter, standing at the map's time */
-  private mask(): Uint8Array {
-    const { filter, time } = this.style;
-    const { rows } = this;
-    const mask = new Uint8Array(rows.length).fill(255);
-    const now = this.map.clock.time;
-
-    if (filter)
-      mask.forEach((_, i) => {
-        if (!passes(filter, rows.properties(i), i)) mask[i] = 0;
-      });
-    if (time) {
-      const known = this.#spans;
-      const spans =
-        known && known.rows === rows && known.time === time
-          ? known.spans
-          : spansOf(
-              Array.from({ length: rows.length }, (_, i) => rows.properties(i)),
-              time,
-            );
-
-      this.#spans = { rows, time, spans };
-      mask.forEach((_, i) => {
-        if (!standsAt(spans, i, now)) mask[i] = 0;
-      });
-    }
-
-    return mask;
   }
 
   /** Recreated in the engine at the same place (a new feature count) */
@@ -447,6 +328,7 @@ export abstract class FeatureLayer<
   protected create(engine: Engine): number {
     const id = this.add(engine);
 
+    this.#propertiesSent = undefined;
     this.applyStyle(engine, id);
     if (this.values) engine.setFeatureValues(id, this.values);
 
@@ -457,48 +339,45 @@ export abstract class FeatureLayer<
   protected abstract add(engine: Engine): number;
   /** @internal Sends the geometry again (same feature count) */
   protected abstract upload(engine: Engine, id: number): void;
-  /** Two colors and two sizes of a feature */
-  protected abstract featureStyle(
-    properties: P,
-    index: number,
-  ): [color: string, second: string, size: Size, second: Size];
-  /** Whether the style differs from a feature to another (a function or an expression in it): evaluated for each one,
-   * else once for all */
-  protected abstract styledPerFeature(): boolean;
+  /** @internal What it draws, as the engine's style names it (`isard_layers::feature_layers::style`) */
+  protected abstract readonly kind: 'circles' | 'fills' | 'lines' | 'volumes';
   /** @internal Layer-specific settings (dashes, alignment) */
   protected abstract applyExtra(engine: Engine, id: number): void;
 
-  /** @internal */
+  /** @internal The style sent to the engine, evaluated there feature by feature; the properties first when it reads
+   * them and the engine does not have these rows' */
   protected applyStyle(engine: Engine, id: number): void {
-    const { rows } = this;
-    const out = new Float32Array(rows.length * FLOATS);
-    const write = (i: number) => {
-      const [color, second, size, size2] = this.featureStyle(rows.properties(i), i);
-      const o = i * FLOATS;
+    const { rows, style } = this;
+    const properties = (index: number) => rows.properties(index);
 
-      out.set(parseColor(color), o + STYLE.color);
-      out.set(parseColor(second), o + STYLE.second);
-      out.set(stops(size), o + STYLE.size);
-      out.set(stops(size2), o + STYLE.size2);
-    };
-
-    if (this.styledPerFeature()) for (let i = 0; i < rows.length; i++) write(i);
-    else if (rows.length > 0) {
-      // The first feature's, copied to the others in doubling blocks
-      write(0);
-      for (let n = FLOATS; n < out.length; n *= 2) out.copyWithin(n, 0, Math.min(n, out.length - n));
+    if (readsProperties(style) && this.#propertiesSent !== rows) {
+      engine.setFeatureProperties(id, propertiesJson(properties, rows.length));
+      this.#propertiesSent = rows;
     }
-    engine.setFeatureStyle(id, out);
-    this.sendMask(engine, id);
-
-    const { ramp, opacity, minZoom, maxZoom, visible } = this.style;
-    const r = ramp && rampTexels(ramp);
-
-    engine.setFeatureRamp(id, r?.rgba, r?.min ?? 0, r?.max ?? 1);
-    engine.setFeatureLayer(id, Float32Array.from(stops(opacity)), minZoom, maxZoom, visible);
+    engine.styleFeatures(id, this.kind, styleJson(style, properties, rows.length), this.map.clock.time);
     this.applyExtra(engine, id);
   }
 }
+
+/** Whether a value of a style is a MapLibre expression: a list whose first item is the operator's name */
+const isExpressionValue = (value: unknown): boolean => Array.isArray(value) && typeof value[0] === 'string';
+
+/** @internal Whether a feature layer's style reads its features' properties in the engine: an expression, the dates */
+export const readsProperties = (style: object): boolean =>
+  ('time' in style && style.time !== undefined) || Object.values(style).some(isExpressionValue);
+
+/** @internal The features' properties as the engine reads them (`setFeatureProperties`): a JSON list in their order */
+export const propertiesJson = <P>(properties: (index: number) => P, count: number): string =>
+  JSON.stringify(Array.from({ length: count }, (_, i) => properties(i)));
+
+/** @internal A feature layer's style as the engine takes it (`styleFeatures`): JSON, each function of the feature
+ * called here for each one and its values sent (`{ "values": [...] }`) */
+export const styleJson = <P>(style: object, properties: (index: number) => P, count: number): string =>
+  JSON.stringify(style, (_, value: unknown) =>
+    typeof value === 'function'
+      ? { values: Array.from({ length: count }, (_, i) => (value as (p: P, i: number) => unknown)(properties(i), i)) }
+      : value,
+  );
 
 /** The engine's arrays of a feature layer's rows, by the geometry they are read as: the arguments of its engine calls
  * (`addLines`, `setFills`…), named as the engine names them, which `scripts/build/api.ts` binds them by. The arrays as

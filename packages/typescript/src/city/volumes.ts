@@ -5,21 +5,19 @@
  * where it stands before them, picked; a point or a track tested against them (`at`, `along`).
  */
 
-import { type GeoJsonRows, geoJsonRows, geometries, perFeature } from '../data/columns.ts';
+import { type GeoJsonRows, geoJsonRows, geometries } from '../data/columns.ts';
 import { FEATURE_DEFAULTS, type FeatureLayerStyle } from '../data/features.api.ts';
 import {
-  evaluate,
   type Feature,
   type FeatureData,
   FeatureLayer,
   featuresOf,
   type Position,
   type Properties,
-  passes,
   polygonGeometry,
-  type Size,
   type Styled,
 } from '../data/features.ts';
+import { evaluate, passes } from '../style/feature-values.ts';
 import type { LayerHost, LonLat, Placement } from '../types.ts';
 import { RAD } from '../util/geo.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
@@ -266,22 +264,8 @@ export class VolumeLayer<P = Properties> extends FeatureLayer<P, VolumeStyle<P>,
     }
   }
 
-  protected featureStyle(properties: P, index: number): [string, string, Size, Size] {
-    const color = evaluate(this.style.color, properties, index);
-
-    return [
-      color,
-      this.style.outlineColor === undefined ? color : evaluate(this.style.outlineColor, properties, index),
-      evaluate(this.style.outlineWidth, properties, index),
-      0,
-    ];
-  }
-
-  protected styledPerFeature(): boolean {
-    const { color, outlineColor, outlineWidth } = this.style;
-
-    return perFeature(color, outlineColor, outlineWidth);
-  }
+  /** @internal */
+  protected readonly kind = 'volumes';
 
   /** The floors and ceilings: per feature, its heights and whether each is above the sea */
   private heights(): Float32Array {

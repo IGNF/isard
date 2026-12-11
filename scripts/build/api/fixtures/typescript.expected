@@ -10,12 +10,10 @@ import type { Engine } from '../wasm/isard_webgpu.js';
 import {
   convertValue,
   engineArrays,
-  evaluate,
   FeatureLayer,
   type FeatureLayerData,
   type FeatureLayerRows,
   type Filter,
-  perFeature,
   rowsOf,
   type Size,
   type Styled,
@@ -90,17 +88,8 @@ export class DotLayer<P = Properties> extends FeatureLayer<P, DotStyle<P>> {
     engine.setDots(id, a.points, a.feature);
   }
 
-  protected featureStyle(properties: P, index: number): [string, string, Size, Size] {
-    const { color, radius } = this.style;
-
-    return [evaluate(color, properties, index), '#000', evaluate(radius, properties, index), 0];
-  }
-
-  protected styledPerFeature(): boolean {
-    const { color, radius } = this.style;
-
-    return perFeature(color, radius);
-  }
+  /** @internal */
+  protected readonly kind = 'dots';
 
   /** @internal */
   protected applyExtra(engine: Engine, id: number): void {

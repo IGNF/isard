@@ -2,10 +2,12 @@
  * The feature layers' style characterized before it is ported to Rust (slice 17.4): for each case of
  * `tests/fixtures/feature-styles.json` (a layer, its features' properties, its style, the map's time, its values), what
  * the style became in the engine: the 32 floats of each feature (`expected.style`), the mask of the features drawn, the
- * ramp's texels and the layer-wide style. Recorded once from the TypeScript of `data/features.ts` (`applyStyle`,
- * `mask`, `stops`, `evaluate`, `passes`); `isard-layers`' test `feature_layers_style.rs` must give the same.
+ * ramp's texels and the layer-wide style. Recorded once from the former TypeScript (`applyStyle`, `mask`, `stops`,
+ * `evaluate`, `passes` of `data/features.ts`, before slice 17.4). The style is now evaluated in Rust: this test checks
+ * what the page sends the engine for it (`sent`: `styleFeatures`, `setFeatureProperties`), and `isard-layers`' test
+ * `feature_layers_style.rs` that the engine makes the `expected` of it.
  *
- *   ISARD_RECORD_FEATURE_STYLES=1 bun test test/data/feature-styles.test.ts    records the fixture again
+ *   ISARD_RECORD_FEATURE_STYLES=1 bun test test/data/feature-styles.test.ts    records `sent` again
  */
 import { describe, expect, test } from 'bun:test';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -56,8 +58,16 @@ interface Expected {
   layer: { opacity: number[]; minZoom: number; maxZoom: number; visible: boolean };
 }
 
+/** What the page sends the engine for the style: its JSON, the properties when it reads them, the map's time */
+interface Sent {
+  style: string;
+  properties: string | null;
+  now: number;
+}
+
 interface Recorded extends Case {
   expected: Expected;
+  sent: Sent;
 }
 
 const square = (i: number): [number, number][] => {
@@ -74,20 +84,21 @@ const square = (i: number): [number, number][] => {
 
 /** A feature of the layer's kind at its own place */
 const featureOf = (kind: Kind, properties: Record<string, unknown>, i: number): Feature => {
-  const geometry: Geometry =
-    kind === 'circles'
-      ? { type: 'Point', coordinates: [2 + i * 0.01, 48] }
-      : kind === 'lines'
-        ? {
-            type: 'LineString',
-            coordinates: [
-              [2 + i * 0.01, 48],
-              [2.005 + i * 0.01, 48.005],
-            ],
-          }
-        : { type: 'Polygon', coordinates: [square(i)] };
+  const x = 2 + i * 0.01;
+  const geometries: Record<Kind, Geometry> = {
+    circles: { type: 'Point', coordinates: [x, 48] },
+    lines: {
+      type: 'LineString',
+      coordinates: [
+        [x, 48],
+        [x + 0.005, 48.005],
+      ],
+    },
+    fills: { type: 'Polygon', coordinates: [square(i)] },
+    extrusions: { type: 'Polygon', coordinates: [square(i)] },
+  };
 
-  return { type: 'Feature', geometry, properties };
+  return { type: 'Feature', geometry: geometries[kind], properties };
 };
 
 const YEAR_2000 = Date.UTC(2000, 0, 1);
@@ -266,20 +277,12 @@ const withCallbacks = (style: Record<string, unknown>): Record<string, unknown> 
     }),
   );
 
-/** A value as the fixture writes it: typed arrays as lists, NaN as null */
-const written = (value: unknown): unknown => {
-  if (ArrayBuffer.isView(value) && !(value instanceof DataView)) {
-    return Array.from(value as unknown as ArrayLike<number>, (v) => (Number.isNaN(v) ? null : v));
-  }
-
-  return value;
-};
-
-/** Adds the case's layer to a new map and reads back the last style calls it made */
-const record = async (c: Case): Promise<Recorded> => {
+/** Adds the case's layer to a new map and reads back what it sent the engine for its style */
+const record = async (c: Case): Promise<Sent> => {
   const { map, engine } = await create();
 
-  if (c.time !== undefined) map.setTime(c.time);
+  // A fixed time: the map's starts at the clock's
+  map.setTime(c.time ?? YEAR_2000);
 
   const from = engine.calls.length;
   const data = { type: 'FeatureCollection' as const, features: c.properties.map((p, i) => featureOf(c.layer, p, i)) };
@@ -293,27 +296,13 @@ const record = async (c: Case): Promise<Recorded> => {
 
   const last: Record<string, unknown[]> = {};
 
-  for (const [name, args] of engine.calls.slice(from)) last[name] = args.map(written);
+  for (const [name, args] of engine.calls.slice(from)) last[name] = args;
 
-  const style = last.setFeatureStyle?.[1] as number[];
-  const mask = last.setFeatureMask?.[1] as number[];
-  const [, rgba, min, max] = last.setFeatureRamp ?? [];
-  const [, opacity, minZoom, maxZoom, visible] = last.setFeatureLayer ?? [];
+  const [, kind, style, now] = last.styleFeatures ?? [];
 
-  return {
-    ...c,
-    expected: {
-      style,
-      mask,
-      ramp: rgba ? { rgba: rgba as number[], min: min as number, max: max as number } : null,
-      layer: {
-        opacity: opacity as number[],
-        minZoom: minZoom as number,
-        maxZoom: maxZoom as number,
-        visible: visible as boolean,
-      },
-    },
-  };
+  expect(kind).toBe(c.layer);
+
+  return { style: style as string, properties: (last.setFeatureProperties?.[1] as string) ?? null, now: now as number };
 };
 
 interface Fixture {
@@ -325,30 +314,15 @@ interface Fixture {
 }
 
 describe('feature styles, characterized (tests/fixtures/feature-styles.json)', () => {
-  test('each case gives the same style, mask, ramp and layer style', async () => {
-    const recorded = await Promise.all(CASES.map(record));
-
-    if (process.env.ISARD_RECORD_FEATURE_STYLES) {
-      const fixture: Fixture = {
-        about:
-          "The feature layers' style characterized before its port to Rust (slice 17.4): for each case, a layer's " +
-          "features (their properties), its style (the application's functions named, see `CALLBACKS`), the map's " +
-          "time and its values, and what the style became in the engine: the 32 floats of each feature's style (f32), " +
-          'the mask (255 drawn, 0 hidden), the ramp (256 RGBA texels and its range) and the layer-wide style.',
-        recorded:
-          'packages/typescript/test/data/feature-styles.test.ts (ISARD_RECORD_FEATURE_STYLES=1), on data/features.ts ' +
-          'and city/extrusions.ts before slice 17.4',
-        tolerance: { style: 1e-6 },
-        stated: [],
-        cases: recorded,
-      };
-
-      writeFileSync(PATH, `${JSON.stringify(fixture, null, 2)}\n`);
-    }
-
+  test('each case sends the engine the same style', async () => {
+    const sent = await Promise.all(CASES.map(record));
     const fixture = JSON.parse(readFileSync(PATH, 'utf8')) as Fixture;
 
     expect(fixture.cases.map((c) => c.name)).toEqual(CASES.map((c) => c.name));
-    expect(JSON.parse(JSON.stringify(recorded))).toEqual(fixture.cases);
+    if (process.env.ISARD_RECORD_FEATURE_STYLES) {
+      fixture.cases = fixture.cases.map((c, k) => ({ ...c, sent: sent[k] as Sent }));
+      writeFileSync(PATH, `${JSON.stringify(fixture, null, 2)}\n`);
+    }
+    expect(sent).toEqual(fixture.cases.map((c) => c.sent));
   });
 });

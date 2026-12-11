@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { interpolate, parseColor, rampTexels, stops } from '../../src/data/features.ts';
+import { parseColor, rampTexels } from '../../src/data/features.ts';
+import { interpolate, stops } from '../../src/style/feature-values.ts';
 
 describe('features', () => {
   test('parseColor: CSS colors, black when unknown or missing', () => {

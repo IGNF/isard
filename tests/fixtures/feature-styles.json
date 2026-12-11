@@ -4,7 +4,9 @@
   "tolerance": {
     "style": 0.000001
   },
-  "stated": [],
+  "stated": [
+    "circles-expressions: an interpolated color (`strokeColor`, `interpolate` of `#000` and `#fff`) is MapLibre's, unrounded (0.5), where the former TypeScript evaluator rounded it to bytes (128/255): its case's `tolerance` is one byte (1/255)"
+  ],
   "cases": [
     {
       "name": "circles-constants",
@@ -32,6 +34,11 @@
           "maxZoom": 24,
           "visible": true
         }
+      },
+      "sent": {
+        "style": "{\"opacity\":1,\"minZoom\":0,\"maxZoom\":24,\"visible\":true,\"color\":\"#0057b8\",\"radius\":6,\"strokeColor\":\"#fff\",\"strokeWidth\":1.5,\"blur\":0,\"alignment\":\"viewport\"}",
+        "properties": null,
+        "now": 946684800000
       }
     },
     {
@@ -62,6 +69,11 @@
           "maxZoom": 18,
           "visible": false
         }
+      },
+      "sent": {
+        "style": "{\"opacity\":[[5,0],[8,1]],\"minZoom\":3,\"maxZoom\":18,\"visible\":false,\"color\":\"rgba(10, 20, 30, 0.5)\",\"width\":[[4,1],[6,2],[10,6],[12,8],[16,20],[20,40]]}",
+        "properties": null,
+        "now": 946684800000
       }
     },
     {
@@ -88,6 +100,11 @@
           "maxZoom": 24,
           "visible": true
         }
+      },
+      "sent": {
+        "style": "{\"opacity\":1,\"minZoom\":0,\"maxZoom\":24,\"visible\":true,\"color\":\"#123\",\"radius\":[[10,4]],\"strokeColor\":\"#00000080\",\"strokeWidth\":[[2,1],[8,3],[14,5]],\"blur\":0,\"alignment\":\"viewport\"}",
+        "properties": null,
+        "now": 946684800000
       }
     },
     {
@@ -157,6 +174,11 @@
           "maxZoom": 24,
           "visible": true
         }
+      },
+      "sent": {
+        "style": "{\"opacity\":1,\"minZoom\":0,\"maxZoom\":24,\"visible\":true,\"color\":[\"get\",\"c\"]}",
+        "properties": "[{\"c\":\"#f80\"},{\"c\":\"#f808\"},{\"c\":\"#ff8800\"},{\"c\":\"#ff880080\"},{\"c\":\"rgb(255, 136, 0)\"},{\"c\":\"rgba(255, 136, 0, 0.25)\"},{\"c\":\"hsl(120, 50%, 50%)\"},{\"c\":\"hsla(240, 100%, 25%, 0.5)\"},{\"c\":\"teal\"},{\"c\":\"transparent\"},{},{\"c\":\"not a color\"}]",
+        "now": 946684800000
       }
     },
     {
@@ -205,7 +227,13 @@
           "maxZoom": 24,
           "visible": true
         }
-      }
+      },
+      "sent": {
+        "style": "{\"opacity\":1,\"minZoom\":0,\"maxZoom\":24,\"visible\":true,\"color\":[\"match\",[\"get\",\"kind\"],\"river\",\"#36c\",\"road\",\"hsl(0, 100%, 40%)\",\"#999\"],\"radius\":[\"*\",[\"get\",\"lanes\"],2],\"strokeColor\":[\"interpolate\",[\"linear\"],[\"get\",\"lanes\"],0,\"#000\",4,\"#fff\"],\"strokeWidth\":[\"coalesce\",[\"get\",\"w\"],0.5],\"blur\":0,\"alignment\":\"viewport\"}",
+        "properties": "[{\"kind\":\"river\",\"lanes\":2,\"w\":1},{\"kind\":\"road\",\"lanes\":4},{\"kind\":\"path\",\"lanes\":0,\"w\":3},{\"lanes\":\"6\"}]",
+        "now": 946684800000
+      },
+      "tolerance": 0.00392156862745098
     },
     {
       "name": "lines-filter-expression",
@@ -248,6 +276,11 @@
           "maxZoom": 24,
           "visible": true
         }
+      },
+      "sent": {
+        "style": "{\"opacity\":1,\"minZoom\":0,\"maxZoom\":24,\"visible\":true,\"filter\":[\"all\",[\"in\",[\"get\",\"kind\"],[\"literal\",[\"river\",\"canal\"]]],[\"<\",[\"get\",\"rank\"],3]],\"color\":\"#000\",\"width\":2}",
+        "properties": "[{\"kind\":\"river\",\"rank\":1},{\"kind\":\"river\",\"rank\":5},{\"kind\":\"road\",\"rank\":1},{\"rank\":2}]",
+        "now": 946684800000
       }
     },
     {
@@ -311,6 +344,11 @@
           "maxZoom": 24,
           "visible": true
         }
+      },
+      "sent": {
+        "style": "{\"opacity\":1,\"minZoom\":0,\"maxZoom\":24,\"visible\":true,\"filter\":[\"!\",[\"has\",\"hidden\"]],\"time\":{\"start\":\"from\",\"end\":\"to\"},\"color\":\"#0a0\"}",
+        "properties": "[{\"from\":1990,\"to\":2010},{\"from\":2001},{\"to\":\"1999-12-31\"},{\"from\":\"2000-01-01T00:00:00Z\",\"to\":946684800001},{\"from\":946684800001},{\"from\":\"soon\",\"to\":\"later\"},{\"from\":\"1980\",\"hidden\":true},{}]",
+        "now": 946684800000
       }
     },
     {
@@ -386,6 +424,11 @@
           "maxZoom": 24,
           "visible": true
         }
+      },
+      "sent": {
+        "style": "{\"opacity\":1,\"minZoom\":0,\"maxZoom\":24,\"visible\":true,\"ramp\":[[10,\"#f00\"],[0,\"rgba(0, 0, 255, 0.5)\"],[5,\"#0f0\"]],\"color\":\"#888\"}",
+        "properties": null,
+        "now": 946684800000
       }
     },
     {
@@ -433,6 +476,11 @@
           "maxZoom": 24,
           "visible": true
         }
+      },
+      "sent": {
+        "style": "{\"opacity\":1,\"minZoom\":0,\"maxZoom\":24,\"visible\":true,\"filter\":{\"values\":[true,false,true]},\"color\":{\"values\":[\"#f00\",\"rgb(0, 128, 255)\",\"rgb(0, 128, 255)\"]},\"radius\":{\"values\":[[[0,0],[10,0]],[[0,1],[10,2]],[[0,2],[10,4]]]},\"strokeColor\":\"#fff\",\"strokeWidth\":{\"values\":[1,2,3]},\"blur\":0,\"alignment\":\"viewport\"}",
+        "properties": null,
+        "now": 946684800000
       }
     },
     {
@@ -474,6 +522,11 @@
           "maxZoom": 24,
           "visible": true
         }
+      },
+      "sent": {
+        "style": "{\"color\":[\"match\",[\"get\",\"use\"],\"office\",\"#446\",\"#c96\"],\"height\":[\"coalesce\",[\"get\",\"h\"],6],\"base\":1,\"opacity\":[[12,0],[14,1]],\"minZoom\":0,\"maxZoom\":24,\"visible\":true}",
+        "properties": "[{\"h\":12,\"use\":\"house\"},{\"h\":40,\"use\":\"office\"},{\"use\":\"house\"}]",
+        "now": 946684800000
       }
     }
   ]

@@ -1,0 +1,717 @@
+//! A feature layer's style, evaluated feature by feature: each value of the style (a color, a size) is a `Binding` — a
+//! constant, zoom stops, a MapLibre expression of the feature's properties (`maplibre_style`, the one evaluator tested
+//! against MapLibre), or what the application's function gave for each feature — evaluated once per feature when the
+//! data or the style change, once for all when it is the same for all. The result is written in the feature tables
+//! (`isard_graphic_engine::renderer::feature_tables`): restyling, recoloring by values or filtering never touches the
+//! geometry.
+//!
+//! The style comes from the page as JSON (`StyledFeatures::set_style`), with the feature's properties when an
+//! expression, the filter or the dates read them (`StyledFeatures::set_properties`). The features drawn (the mask)
+//! are those the filter keeps and that stand at the map's time (`StyledFeatures::set_time`).
+//! `tests/fixtures/feature-styles.json` holds what the former TypeScript gave for each kind of value.
+
+use crate::maplibre_style::color::parse_css_color;
+use crate::maplibre_style::expression::{Compiler, Context, Expression, Name, NoProperties, Properties};
+use crate::maplibre_style::filter::Filter;
+use crate::maplibre_style::json::Json;
+use crate::maplibre_style::value::Value;
+use crate::vector_tiles::mvt::GeometryType;
+use isard_data::style::Rgba;
+use isard_data::style::layer::LayerStyle;
+use isard_graphic_engine::renderer::feature_tables::{COLOR, FLOATS, RAMP_TEXELS, SECOND_COLOR, SIZE, SIZE2};
+use isard_map::time::dates;
+
+/// A size following the zoom: four zooms, then the value at each, linear between them (the shaders' `stops`)
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Stops {
+    /// Increasing zooms
+    pub zooms: [f32; 4],
+    /// The value at each
+    pub values: [f32; 4],
+}
+
+impl Stops {
+    /// The same value at every zoom; 0 for a value that is not a number (a feature without the property)
+    #[must_use]
+    pub fn constant(value: f64) -> Self {
+        let value = if value.is_finite() { value as f32 } else { 0.0 };
+
+        Self {
+            zooms: [0.0; 4],
+            values: [value; 4],
+        }
+    }
+
+    /// Zoom stops (`[zoom, value]` in increasing zooms, linear between them): up to four kept, the last repeated;
+    /// more resampled at four zooms over their range
+    #[must_use]
+    pub fn of(stops: &[[f64; 2]]) -> Self {
+        let resampled: Vec<[f64; 2]>;
+        let stops = if stops.len() > 4 {
+            let (first, last) = (stops[0][0], stops[stops.len() - 1][0]);
+
+            resampled = (0..4)
+                .map(|k| {
+                    let zoom = first + (last - first) * f64::from(k) / 3.0;
+
+                    [zoom, value_at(stops, zoom)]
+                })
+                .collect();
+            &resampled
+        } else {
+            stops
+        };
+        let at = |k: usize| {
+            stops
+                .get(k.min(stops.len().saturating_sub(1)))
+                .copied()
+                .unwrap_or_default()
+        };
+
+        Self {
+            zooms: [0, 1, 2, 3].map(|k| at(k)[0] as f32),
+            values: [0, 1, 2, 3].map(|k| at(k)[1] as f32),
+        }
+    }
+
+    /// As the eight floats of a feature's table (zooms, then values)
+    #[must_use]
+    pub fn floats(self) -> [f32; 8] {
+        let [z0, z1, z2, z3] = self.zooms;
+        let [v0, v1, v2, v3] = self.values;
+
+        [z0, z1, z2, z3, v0, v1, v2, v3]
+    }
+}
+
+/// The value of zoom stops at a zoom: linear between two, the first before them, the last past them
+fn value_at(stops: &[[f64; 2]], zoom: f64) -> f64 {
+    let Some(&[first_zoom, first_value]) = stops.first() else {
+        return 0.0;
+    };
+
+    if zoom <= first_zoom {
+        return first_value;
+    }
+
+    match stops.iter().skip(1).position(|s| zoom <= s[0]) {
+        Some(k) => {
+            let ([z0, v0], [z1, v1]) = (stops[k], stops[k + 1]);
+
+            v0 + (v1 - v0) * (zoom - z0) / (z1 - z0).max(1e-9)
+        }
+        None => stops[stops.len() - 1][1],
+    }
+}
+
+/// How a value of the style is given
+#[derive(Debug)]
+pub enum Binding<T> {
+    /// The same for every feature: a CSS color, a number, zoom stops
+    Constant(T),
+    /// A MapLibre expression of the feature's properties (`["get", "color"]`), evaluated once per feature
+    Expression(Expression),
+    /// What the application's function gave for each feature, in their order
+    PerFeature(Vec<T>),
+}
+
+/// A value of the style read from its JSON and from an expression's result: a color or a size
+pub trait StyleValue: Copy {
+    /// From the JSON of a constant (`"#f00"`, `6`, `[[10, 1], [14, 4]]`)
+    fn of_json(json: &Json) -> Self;
+    /// From what an expression gave
+    fn of_value(value: &Value) -> Self;
+}
+
+/// Black: a color that is not one, as CSS colors the former style read
+const BLACK: Rgba = [0.0, 0.0, 0.0, 1.0];
+
+impl StyleValue for Rgba {
+    fn of_json(json: &Json) -> Self {
+        json.as_str()
+            .and_then(parse_css_color)
+            .map_or(BLACK, |c| c.0.map(|v| v as f32))
+    }
+
+    fn of_value(value: &Value) -> Self {
+        value.color().map_or(BLACK, |c| c.0.map(|v| v as f32))
+    }
+}
+
+impl StyleValue for Stops {
+    fn of_json(json: &Json) -> Self {
+        match json {
+            Json::Array(stops) => Self::of(
+                &stops
+                    .iter()
+                    .filter_map(|s| match s.as_array()?.as_slice() {
+                        [zoom, value] => Some([zoom.as_f64()?, value.as_f64()?]),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>(),
+            ),
+            _ => Self::constant(json.as_f64().unwrap_or(0.0)),
+        }
+    }
+
+    fn of_value(value: &Value) -> Self {
+        match value {
+            Value::Number(n) => Self::constant(*n),
+            _ => Self::constant(0.0),
+        }
+    }
+}
+
+/// Whether some JSON is a MapLibre expression: a list whose first item is the operator's name
+fn is_expression(json: &Json) -> bool {
+    json.as_array()
+        .and_then(|list| list.first())
+        .is_some_and(|first| first.as_str().is_some())
+}
+
+/// What the application's function gave for each feature (`{ "values": […] }`)
+fn per_feature(json: &Json) -> Option<&Vec<Json>> {
+    json.get("values")?.as_array()
+}
+
+impl<T: StyleValue> Binding<T> {
+    /// From the style's JSON; `default` where the style has none
+    fn of(json: Option<&Json>, default: T, compiler: &mut Compiler) -> Self {
+        match json {
+            None | Some(Json::Null) => Self::Constant(default),
+            Some(json) if is_expression(json) => Self::Expression(compiler.value(json)),
+            Some(json) => match per_feature(json) {
+                Some(values) => Self::PerFeature(values.iter().map(T::of_json).collect()),
+                None => Self::Constant(T::of_json(json)),
+            },
+        }
+    }
+
+    /// Whether every feature has the same value
+    fn is_constant(&self) -> bool {
+        matches!(self, Self::Constant(_))
+    }
+
+    /// The value of feature `index`, its properties read by an expression
+    fn at(&self, index: usize, context: &Context) -> T {
+        match self {
+            Self::Constant(value) => *value,
+            Self::Expression(expression) => T::of_value(&expression.evaluate(context)),
+            Self::PerFeature(values) => values.get(index).copied().unwrap_or_else(|| T::of_json(&Json::Null)),
+        }
+    }
+}
+
+/// What a layer draws, with the values of its style that vary by feature
+#[derive(Debug)]
+pub enum Look {
+    /// Lines: their color, their width (CSS pixels)
+    Line {
+        /// A line's color
+        color: Binding<Rgba>,
+        /// A line's width, CSS pixels
+        width: Binding<Stops>,
+    },
+    /// Circles: their color, radius, stroke's color and width (CSS pixels)
+    Circle {
+        /// A circle's color
+        color: Binding<Rgba>,
+        /// Its radius, CSS pixels
+        radius: Binding<Stops>,
+        /// Its stroke's color
+        stroke_color: Binding<Rgba>,
+        /// Its stroke's width, CSS pixels
+        stroke_width: Binding<Stops>,
+    },
+    /// Filled polygons: their color
+    Fill {
+        /// A polygon's color
+        color: Binding<Rgba>,
+    },
+    /// Volumes raised from polygons, circles or lines (an airspace): their color, their outline's color (their color
+    /// without one) and width (CSS pixels)
+    Volume {
+        /// A volume's color
+        color: Binding<Rgba>,
+        /// Its outline's color; its color without one
+        outline_color: Option<Binding<Rgba>>,
+        /// Its outline's width, CSS pixels
+        outline_width: Binding<Stops>,
+    },
+    /// Buildings raised from their polygons: their color, the height of their top and of their base (metres)
+    Extrusion {
+        /// A building's color
+        color: Binding<Rgba>,
+        /// Metres over the ground of its top
+        height: Binding<Stops>,
+        /// Metres over the ground of its base
+        base: Binding<Stops>,
+    },
+}
+
+/// No second color: the table's zeros, as the former style left them
+const NONE: Rgba = [0.0; 4];
+
+impl Look {
+    /// The values of the style of a layer of `kind` (`lines`, `circles`, `fills`, `volumes`, `extrusions`), their defaults those of
+    /// the public API
+    fn of(kind: &str, style: &Json, compiler: &mut Compiler) -> Result<Self, String> {
+        Ok(match kind {
+            "lines" => Self::Line {
+                color: Binding::of(style.get("color"), BLACK, compiler),
+                width: Binding::of(style.get("width"), Stops::constant(1.0), compiler),
+            },
+            "circles" => Self::Circle {
+                color: Binding::of(style.get("color"), BLACK, compiler),
+                radius: Binding::of(style.get("radius"), Stops::constant(5.0), compiler),
+                stroke_color: Binding::of(style.get("strokeColor"), [1.0; 4], compiler),
+                stroke_width: Binding::of(style.get("strokeWidth"), Stops::constant(0.0), compiler),
+            },
+            "fills" => Self::Fill {
+                color: Binding::of(style.get("color"), BLACK, compiler),
+            },
+            "volumes" => Self::Volume {
+                color: Binding::of(style.get("color"), BLACK, compiler),
+                outline_color: style
+                    .get("outlineColor")
+                    .filter(|c| **c != Json::Null)
+                    .map(|c| Binding::of(Some(c), BLACK, compiler)),
+                outline_width: Binding::of(style.get("outlineWidth"), Stops::constant(0.0), compiler),
+            },
+            "extrusions" => Self::Extrusion {
+                color: Binding::of(style.get("color"), BLACK, compiler),
+                height: Binding::of(style.get("height"), Stops::constant(0.0), compiler),
+                base: Binding::of(style.get("base"), Stops::constant(0.0), compiler),
+            },
+            _ => return Err(format!("no feature layer of kind {kind}")),
+        })
+    }
+
+    /// The geometry its features are read as by an expression (`["geometry-type"]`)
+    fn geometry_type(&self) -> GeometryType {
+        match self {
+            Self::Line { .. } => GeometryType::Line,
+            Self::Circle { .. } => GeometryType::Point,
+            Self::Fill { .. } | Self::Volume { .. } | Self::Extrusion { .. } => GeometryType::Polygon,
+        }
+    }
+
+    /// Whether every feature has the same style
+    fn is_constant(&self) -> bool {
+        match self {
+            Self::Line { color, width } => color.is_constant() && width.is_constant(),
+            Self::Circle {
+                color,
+                radius,
+                stroke_color,
+                stroke_width,
+            } => {
+                color.is_constant() && radius.is_constant() && stroke_color.is_constant() && stroke_width.is_constant()
+            }
+            Self::Fill { color } => color.is_constant(),
+            Self::Volume {
+                color,
+                outline_color,
+                outline_width,
+            } => {
+                color.is_constant()
+                    && outline_color.as_ref().is_none_or(Binding::is_constant)
+                    && outline_width.is_constant()
+            }
+            Self::Extrusion { color, height, base } => {
+                color.is_constant() && height.is_constant() && base.is_constant()
+            }
+        }
+    }
+
+    /// The floats of feature `index`'s table (`FLOATS`): its color, its second color, its two sizes
+    fn write(&self, index: usize, context: &Context, out: &mut [f32]) {
+        let (color, second, size, size2) = match self {
+            Self::Line { color, width } => (
+                color.at(index, context),
+                BLACK,
+                width.at(index, context),
+                Stops::default(),
+            ),
+            Self::Circle {
+                color,
+                radius,
+                stroke_color,
+                stroke_width,
+            } => (
+                color.at(index, context),
+                stroke_color.at(index, context),
+                radius.at(index, context),
+                stroke_width.at(index, context),
+            ),
+            Self::Fill { color } => (color.at(index, context), BLACK, Stops::default(), Stops::default()),
+            Self::Volume {
+                color,
+                outline_color,
+                outline_width,
+            } => (
+                color.at(index, context),
+                outline_color.as_ref().unwrap_or(color).at(index, context),
+                outline_width.at(index, context),
+                Stops::default(),
+            ),
+            Self::Extrusion { color, height, base } => (
+                color.at(index, context),
+                NONE,
+                height.at(index, context),
+                base.at(index, context),
+            ),
+        };
+
+        out[COLOR..COLOR + 4].copy_from_slice(&color);
+        out[SECOND_COLOR..SECOND_COLOR + 4].copy_from_slice(&second);
+        out[SIZE..SIZE + 8].copy_from_slice(&size.floats());
+        out[SIZE2..SIZE2 + 8].copy_from_slice(&size2.floats());
+    }
+}
+
+/// Which features are drawn, by the filter
+#[derive(Debug)]
+enum Keep {
+    /// All
+    All,
+    /// Those a MapLibre filter expression keeps
+    Expression(Filter),
+    /// Those the application's predicate kept, in their order
+    PerFeature(Vec<bool>),
+}
+
+/// The properties of the features that hold the dates they stand from and until (`time` of the style)
+#[derive(Debug, Default, PartialEq, Eq)]
+struct FeatureTime {
+    start: Option<String>,
+    end: Option<String>,
+}
+
+/// Colors of the values `setValues` gives: 256 RGBA texels over a range of values
+#[derive(Clone, Debug, PartialEq)]
+pub struct Ramp {
+    /// The texels, RGBA bytes
+    pub rgba: Vec<u8>,
+    /// The value of the first texel
+    pub min: f32,
+    /// The value of the last texel
+    pub max: f32,
+}
+
+impl Ramp {
+    /// From its stops (`[[value, color], …]`, in any order, linear between them); None without any
+    fn of(json: &Json) -> Option<Self> {
+        let mut stops: Vec<(f64, [f64; 4])> = json
+            .as_array()?
+            .iter()
+            .filter_map(|stop| match stop.as_array()?.as_slice() {
+                [value, color] => Some((
+                    value.as_f64()?,
+                    color
+                        .as_str()
+                        .and_then(parse_css_color)
+                        .map_or([0.0, 0.0, 0.0, 1.0], |c| c.0),
+                )),
+                _ => None,
+            })
+            .collect();
+
+        stops.sort_by(|a, b| a.0.total_cmp(&b.0));
+
+        let (min, max) = (stops.first()?.0, stops[stops.len() - 1].0);
+        let mut rgba = Vec::with_capacity(RAMP_TEXELS * 4);
+
+        for i in 0..RAMP_TEXELS {
+            let value = min + (max - min) * i as f64 / (RAMP_TEXELS - 1) as f64;
+            let k = stops.iter().skip(1).take_while(|s| s.0 < value).count();
+            let (v0, c0) = stops[k];
+            let (v1, c1) = stops.get(k + 1).copied().unwrap_or((v0, c0));
+            let t = if v1 > v0 {
+                ((value - v0) / (v1 - v0)).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+
+            rgba.extend((0..4).map(|j| ((c0[j] + (c1[j] - c0[j]) * t) * 255.0).round() as u8));
+        }
+
+        Some(Self {
+            rgba,
+            min: min as f32,
+            max: max as f32,
+        })
+    }
+}
+
+/// A feature layer's style as the page gives it, its expressions compiled
+#[derive(Debug)]
+pub struct FeatureStyle {
+    look: Look,
+    keep: Keep,
+    time: Option<FeatureTime>,
+    /// The ramp of the values, if any
+    pub ramp: Option<Ramp>,
+    /// The layer-wide style: opacity, zooms, visibility
+    pub layer: LayerStyle,
+}
+
+impl FeatureStyle {
+    /// From the JSON of a layer's style (`kind`: `lines`, `circles`, `fills`, `extrusions`): the public API's names
+    /// (`color`, `width`, `strokeColor`…, `opacity`, `minZoom`, `maxZoom`, `visible`, `filter`, `time`, `ramp`), each
+    /// value a constant, zoom stops, an expression or `{ "values": […] }` (what the application's function gave)
+    ///
+    /// # Errors
+    /// If the text is not JSON or the kind is not a feature layer's
+    pub fn parse(kind: &str, text: &str) -> Result<Self, String> {
+        let style = Json::parse(text).map_err(|e| format!("a feature style that is not JSON (at byte {})", e.at))?;
+        let mut compiler = Compiler::default();
+        let look = Look::of(kind, &style, &mut compiler)?;
+        let keep = match style.get("filter") {
+            None | Some(Json::Null) => Keep::All,
+            Some(json) => match per_feature(json) {
+                Some(values) => Keep::PerFeature(values.iter().map(|v| matches!(v, Json::Bool(true))).collect()),
+                None => Keep::Expression(Filter::compile(Some(json), &mut compiler)),
+            },
+        };
+        let time = style.get("time").filter(|t| t.is_object()).map(|t| FeatureTime {
+            start: t.get("start").and_then(Json::as_str).map(str::to_owned),
+            end: t.get("end").and_then(Json::as_str).map(str::to_owned),
+        });
+        let opacity = Stops::of_json(style.get("opacity").unwrap_or(&Json::Number(1.0)));
+        let layer = LayerStyle {
+            opacity: [opacity.zooms, opacity.values],
+            min_zoom: style.get("minZoom").and_then(Json::as_f64).unwrap_or(0.0),
+            max_zoom: style.get("maxZoom").and_then(Json::as_f64).unwrap_or(24.0),
+            visible: !matches!(style.get("visible"), Some(Json::Bool(false))),
+        };
+
+        Ok(Self {
+            look,
+            keep,
+            time,
+            ramp: style.get("ramp").and_then(Ramp::of),
+            layer,
+        })
+    }
+
+    /// Whether it reads the features' properties: an expression, a filter expression, dates
+    #[must_use]
+    pub fn reads_properties(&self) -> bool {
+        matches!(self.keep, Keep::Expression(_)) || self.time.is_some() || !self.look_reads_nothing()
+    }
+
+    /// Whether its values read no property (constants and the application's values only)
+    fn look_reads_nothing(&self) -> bool {
+        fn plain<T>(b: &Binding<T>) -> bool {
+            !matches!(b, Binding::Expression(_))
+        }
+
+        match &self.look {
+            Look::Line { color, width } => plain(color) && plain(width),
+            Look::Circle {
+                color,
+                radius,
+                stroke_color,
+                stroke_width,
+            } => plain(color) && plain(radius) && plain(stroke_color) && plain(stroke_width),
+            Look::Fill { color } => plain(color),
+            Look::Volume {
+                color,
+                outline_color,
+                outline_width,
+            } => plain(color) && outline_color.as_ref().is_none_or(plain) && plain(outline_width),
+            Look::Extrusion { color, height, base } => plain(color) && plain(height) && plain(base),
+        }
+    }
+}
+
+/// A feature's properties as an expression reads them: one object of the JSON list the page gave
+impl Properties for Json {
+    fn get(&self, name: &Name) -> Option<Value<'_>> {
+        self.get_text(&name.text)
+    }
+
+    fn get_text(&self, name: &str) -> Option<Value<'_>> {
+        Json::get(self, name).map(value_of)
+    }
+}
+
+/// A JSON value as an expression reads it (an object as no value)
+fn value_of(json: &Json) -> Value<'_> {
+    match json {
+        Json::Null | Json::Object(_) => Value::Null,
+        Json::Bool(b) => Value::Bool(*b),
+        Json::Number(n) => Value::Number(*n),
+        Json::String(s) => Value::str(s),
+        Json::Array(list) => Value::Array(list.iter().map(value_of).collect()),
+    }
+}
+
+/// The features of a layer (or of a batch of buildings) as their style sees them: their properties, their style, the
+/// map's time, and what it last gave
+#[derive(Debug, Default)]
+pub struct StyledFeatures {
+    count: usize,
+    properties: Vec<Json>,
+    style: Option<FeatureStyle>,
+    /// When each feature stands, read from its properties for the style's `time`: from, until (ms)
+    spans: Vec<[f64; 2]>,
+    now: f64,
+    mask: Vec<u8>,
+}
+
+impl StyledFeatures {
+    /// `count` features, without properties or style yet
+    #[must_use]
+    pub fn new(count: usize) -> Self {
+        Self {
+            count,
+            ..Self::default()
+        }
+    }
+
+    /// The features' properties, a JSON list of objects in their order (read by the expressions, the filter, the
+    /// dates)
+    ///
+    /// # Errors
+    /// If the text is not a JSON list
+    pub fn set_properties(&mut self, text: &str) -> Result<(), String> {
+        match Json::parse(text) {
+            Ok(Json::Array(records)) => {
+                self.properties = records;
+                self.spans.clear();
+
+                Ok(())
+            }
+            _ => Err("feature properties that are not a JSON list".to_owned()),
+        }
+    }
+
+    /// The style, evaluated at the map's time `now` (ms since 1970): each feature's `FLOATS`, and the mask
+    pub fn set_style(&mut self, style: FeatureStyle, now: f64) -> (Vec<f32>, &[u8]) {
+        self.spans.clear();
+        self.now = now;
+        self.style = Some(style);
+
+        let floats = self.floats();
+
+        self.mask = self.drawn();
+
+        (floats, &self.mask)
+    }
+
+    /// The style last set
+    #[must_use]
+    pub fn style(&self) -> Option<&FeatureStyle> {
+        self.style.as_ref()
+    }
+
+    /// The map's time changed: the new mask if other features stand then
+    pub fn set_time(&mut self, now: f64) -> Option<&[u8]> {
+        self.now = now;
+        if self.style.as_ref().is_none_or(|s| s.time.is_none()) {
+            return None;
+        }
+
+        let mask = self.drawn();
+
+        if mask == self.mask {
+            return None;
+        }
+        self.mask = mask;
+
+        Some(&self.mask)
+    }
+
+    /// The context an expression reads feature `index` in
+    fn context(&self, index: usize, geometry_type: GeometryType) -> Context<'_> {
+        Context {
+            zoom: 0.0,
+            geometry_type,
+            id: None,
+            properties: self
+                .properties
+                .get(index)
+                .map_or(&NoProperties, |record| record as &dyn Properties),
+        }
+    }
+
+    /// Each feature's floats; the first copied to the others when the style is the same for all
+    fn floats(&self) -> Vec<f32> {
+        let mut out = vec![0.0; self.count * FLOATS];
+        let Some(style) = &self.style else {
+            return out;
+        };
+        let kind = style.look.geometry_type();
+
+        let features = out.as_chunks_mut::<FLOATS>().0;
+
+        if style.look.is_constant() {
+            // The first feature's, copied to the others
+            if let Some((first, others)) = features.split_first_mut() {
+                style.look.write(0, &self.context(0, kind), first);
+                others.fill(*first);
+            }
+        } else {
+            for (index, floats) in features.iter_mut().enumerate() {
+                style.look.write(index, &self.context(index, kind), floats);
+            }
+        }
+
+        out
+    }
+
+    /// The features drawn: 255 for those the filter keeps that stand at the map's time, 0 for the others
+    fn drawn(&mut self) -> Vec<u8> {
+        if let Some(time) = self.style.as_ref().and_then(|s| s.time.as_ref())
+            && self.spans.len() != self.count
+        {
+            self.spans = (0..self.count).map(|i| self.span(i, time)).collect();
+        }
+
+        let mut mask = vec![255; self.count];
+        let Some(style) = &self.style else {
+            return mask;
+        };
+        let kind = style.look.geometry_type();
+
+        match &style.keep {
+            Keep::All => {}
+            Keep::Expression(filter) => mask.iter_mut().enumerate().for_each(|(i, m)| {
+                if !filter.holds(&self.context(i, kind)) {
+                    *m = 0;
+                }
+            }),
+            Keep::PerFeature(kept) => mask.iter_mut().zip(kept).for_each(|(m, &k)| {
+                if !k {
+                    *m = 0;
+                }
+            }),
+        }
+        if style.time.is_some() {
+            mask.iter_mut().zip(&self.spans).for_each(|(m, &[from, until])| {
+                if !(from <= self.now && self.now < until) {
+                    *m = 0;
+                }
+            });
+        }
+
+        mask
+    }
+
+    /// When feature `index` stands: from the date of its `start` property (always without one) until that of its
+    /// `end` (excluded; for ever without one)
+    fn span(&self, index: usize, time: &FeatureTime) -> [f64; 2] {
+        let date = |key: &Option<String>| {
+            let value = self.properties.get(index)?.get(key.as_deref()?)?;
+
+            dates::of_property(value.as_f64(), value.as_str())
+        };
+
+        [
+            date(&time.start).unwrap_or(f64::NEG_INFINITY),
+            date(&time.end).unwrap_or(f64::INFINITY),
+        ]
+    }
+}

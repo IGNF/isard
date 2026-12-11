@@ -137,6 +137,9 @@ pub struct Engine {
     copied_images: Vec<crate::host::Image>,
     /// The probes looking down at a position (`surfaceAt`, the floor a camera without relief settles on)
     probe: Option<isard_engine::probe::Probe>,
+    /// The feature layers' styles evaluated feature by feature, by layer and batch (`styleFeatures`)
+    pub(crate) feature_styles:
+        std::collections::HashMap<(u32, Option<u32>), isard_layers::feature_layers::style::StyledFeatures>,
     /// What wgpu draws the probes into, made with the first
     probe_target: Option<picking::surface::ProbeTarget>,
     background: [f32; 3],
@@ -254,6 +257,7 @@ impl Engine {
             swipe: None,
             depth_copy: RefCell::default(),
             probe: None,
+            feature_styles: std::collections::HashMap::new(),
             probe_target: None,
             viewshed: None,
             clip_volume: None,
@@ -436,6 +440,7 @@ impl Engine {
     pub fn remove_layer(&mut self, id: u32) {
         self.map.model_files.cancel(id);
         self.map.layers.remove(id);
+        self.feature_styles.retain(|&(layer, _), _| layer != id);
     }
 
     /// Puts the layers in the order of `ids` (bottom first): the order the page keeps across its engines

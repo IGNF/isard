@@ -30,9 +30,9 @@
           "name": "color",
           "type": "Styled<Color>",
           "doc": "CSS color (default `#000`)",
-          "api": { "default": "'#000'", "slot": 0 }
+          "api": { "default": "'#000'" }
         },
-        { "name": "radius", "type": "Styled<Size>", "doc": "CSS pixels", "api": { "default": "5", "slot": 2 } },
+        { "name": "radius", "type": "Styled<Size>", "doc": "CSS pixels", "api": { "default": "5" } },
         {
           "name": "facing",
           "type": "Facing",

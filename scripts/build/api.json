@@ -623,8 +623,7 @@
         },
         {
           "api": {
-            "default": "'#000'",
-            "slot": 0
+            "default": "'#000'"
           },
           "doc": "CSS color (default `#000`)",
           "name": "color",
@@ -632,8 +631,7 @@
         },
         {
           "api": {
-            "default": "5",
-            "slot": 2
+            "default": "5"
           },
           "doc": "CSS pixels (default 5)",
           "name": "radius",
@@ -641,8 +639,7 @@
         },
         {
           "api": {
-            "default": "'#fff'",
-            "slot": 1
+            "default": "'#fff'"
           },
           "doc": "The stroke's CSS color (default `#fff`)",
           "name": "stroke_color",
@@ -650,8 +647,7 @@
         },
         {
           "api": {
-            "default": "0",
-            "slot": 3
+            "default": "0"
           },
           "doc": "CSS pixels (default 0)",
           "name": "stroke_width",
@@ -1090,8 +1086,7 @@
         },
         {
           "api": {
-            "default": "'#000'",
-            "slot": 0
+            "default": "'#000'"
           },
           "doc": "CSS color (default `#000`)",
           "name": "color",
@@ -1599,8 +1594,7 @@
         },
         {
           "api": {
-            "default": "'#000'",
-            "slot": 0
+            "default": "'#000'"
           },
           "doc": "CSS color: `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `rgba()` (default `#000`)",
           "name": "color",
@@ -1608,8 +1602,7 @@
         },
         {
           "api": {
-            "default": "1",
-            "slot": 2
+            "default": "1"
           },
           "doc": "CSS pixels (default 1)",
           "name": "width",

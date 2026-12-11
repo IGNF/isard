@@ -1,7 +1,7 @@
 /** A line network colored by a value per node (travel times, water depths…) as a layer */
 
-import { stops } from '../data/features.ts';
 import { Layer } from '../layers/layers.ts';
+import { stops } from '../style/feature-values.ts';
 import type { LayerHost, NetworkOptions, NetworkStyle } from '../types.ts';
 import { parseColor, rampTexels } from '../util/color.ts';
 import { mercatorX, mercatorY } from '../util/geo.ts';

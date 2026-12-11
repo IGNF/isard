@@ -4,7 +4,7 @@ import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import { mapHarness } from '../shared/map-harness.ts';
 
 const { GeoMap, create, fetchMock } = await mapHarness();
-const { evaluate, passes } = await import('../../src/data/features.ts');
+const { evaluate, passes } = await import('../../src/style/feature-values.ts');
 const { Layer } = await import('../../src/layers/layers.ts');
 
 /** The harness's answers (the engine's files), kept under the routes of a test */

@@ -7,8 +7,9 @@
  */
 
 import type { Overlap, SymbolLayer } from '../cartography/symbols.ts';
-import { evaluate, type FeatureData, featuresOf, type Properties, type Styled } from '../data/features.ts';
+import { type FeatureData, featuresOf, type Properties, type Styled } from '../data/features.ts';
 import type { GeoMap } from '../map.ts';
+import { evaluate } from '../style/feature-values.ts';
 import type { Placement } from '../types.ts';
 
 /** milsymbol's options of a symbol beside its code (its `SymbolOptions`): its fields, colors, size… */

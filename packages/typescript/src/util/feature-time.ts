@@ -41,7 +41,3 @@ export const spansOf = (properties: readonly unknown[], { start, end }: FeatureT
 /** Whether feature `i` stands at `now` (ms) */
 export const standsAt = (spans: Float64Array, i: number, now: number): boolean =>
   (spans[2 * i] ?? Number.NEGATIVE_INFINITY) <= now && now < (spans[2 * i + 1] ?? Number.POSITIVE_INFINITY);
-
-/** Two masks of the same features alike */
-export const sameMask = (a: Uint8Array | undefined, b: Uint8Array): boolean =>
-  a !== undefined && a.length === b.length && a.every((v, i) => v === b[i]);

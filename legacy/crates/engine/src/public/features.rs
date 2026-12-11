@@ -36,10 +36,10 @@ pub struct LineStyle {
     #[cfg_attr(isard_api, api(flatten))]
     pub layer: FeatureLayerStyle,
     /// CSS color: `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `rgba()` (default `#000`)
-    #[cfg_attr(isard_api, api(default = "'#000'", slot = 0))]
+    #[cfg_attr(isard_api, api(default = "'#000'"))]
     pub color: Styled<Color>,
     /// CSS pixels (default 1)
-    #[cfg_attr(isard_api, api(default = "1", slot = 2))]
+    #[cfg_attr(isard_api, api(default = "1"))]
     pub width: Styled<Size>,
     /// Dash and gap, in line widths (MapLibre's `line-dasharray`); undefined: solid
     #[cfg_attr(
@@ -107,16 +107,16 @@ pub struct CircleStyle {
     #[cfg_attr(isard_api, api(flatten))]
     pub layer: FeatureLayerStyle,
     /// CSS color (default `#000`)
-    #[cfg_attr(isard_api, api(default = "'#000'", slot = 0))]
+    #[cfg_attr(isard_api, api(default = "'#000'"))]
     pub color: Styled<Color>,
     /// CSS pixels (default 5)
-    #[cfg_attr(isard_api, api(default = "5", slot = 2))]
+    #[cfg_attr(isard_api, api(default = "5"))]
     pub radius: Styled<Size>,
     /// The stroke's CSS color (default `#fff`)
-    #[cfg_attr(isard_api, api(default = "'#fff'", slot = 1))]
+    #[cfg_attr(isard_api, api(default = "'#fff'"))]
     pub stroke_color: Styled<Color>,
     /// CSS pixels (default 0)
-    #[cfg_attr(isard_api, api(default = "0", slot = 3))]
+    #[cfg_attr(isard_api, api(default = "0"))]
     pub stroke_width: Styled<Size>,
     /// The share of the circle, its stroke included, its edge fades over, 0 to 1 (MapLibre's `circle-blur`): 0 sharp,
     /// 1 opaque at its center only, a glow; the fill fades into the stroke over the same width (default 0)
@@ -160,7 +160,7 @@ pub struct FillStyle {
     #[cfg_attr(isard_api, api(flatten))]
     pub layer: FeatureLayerStyle,
     /// CSS color (default `#000`)
-    #[cfg_attr(isard_api, api(default = "'#000'", slot = 0))]
+    #[cfg_attr(isard_api, api(default = "'#000'"))]
     pub color: Styled<Color>,
 }
 

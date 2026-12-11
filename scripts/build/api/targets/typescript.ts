@@ -131,14 +131,6 @@ const styleFunctions = (layers: FeatureLayer[]): string[] =>
 
 /** A layer's class: its geometry read and sent to the engine, its features' style, the engine calls of its fields */
 const layerClass = (api: Api, layer: FeatureLayer): string[] => {
-  const slotted = layer.own.filter((f) => typeof f.api.slot === 'number');
-  const bySlot = [0, 1, 2, 3].map((slot) => slotted.find((f) => f.api.slot === slot));
-  const slotValue = (field: Field | undefined, slot: number): string => {
-    if (field) return `evaluate(${camel(field.name)}, properties, index)`;
-
-    return slot < 2 ? "'#000'" : '0';
-  };
-  const names = slotted.map((f) => camel(f.name)).join(', ');
   const calls = layer.own.filter((f) => text(f.api.engine));
   const creation = layer.creation.map((f) => camel(f.name));
   const creationType = `{ ${layer.creation.map((f) => `${camel(f.name)}?: ${fieldType(api, f)}`).join('; ')} }`;
@@ -193,17 +185,8 @@ const layerClass = (api: Api, layer: FeatureLayer): string[] => {
     `    engine.${layer.set.name}(${engineArgs(layer.set.params)});`,
     '  }',
     '',
-    '  protected featureStyle(properties: P, index: number): [string, string, Size, Size] {',
-    `    const { ${names} } = this.style;`,
-    '',
-    `    return [${bySlot.map((f, slot) => slotValue(f, slot)).join(', ')}];`,
-    '  }',
-    '',
-    '  protected styledPerFeature(): boolean {',
-    `    const { ${names} } = this.style;`,
-    '',
-    `    return perFeature(${names});`,
-    '  }',
+    '  /** @internal */',
+    `  protected readonly kind = '${lowerFirst(layer.method.replace(/^add/, ''))}';`,
     '',
     ...extra,
     '}',
@@ -298,12 +281,10 @@ const featuresFile = (api: Api, layers: FeatureLayer[], imports: Record<string, 
     'import {',
     '  convertValue,',
     '  engineArrays,',
-    '  evaluate,',
     '  FeatureLayer,',
     '  type FeatureLayerData,',
     '  type FeatureLayerRows,',
     '  type Filter,',
-    '  perFeature,',
     '  rowsOf,',
     '  type Size,',
     '  type Styled,',

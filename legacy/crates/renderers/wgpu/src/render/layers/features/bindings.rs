@@ -1,70 +1,114 @@
-//! The JavaScript API shared by the feature layers: their styles, values, masks, ramps and zoom ranges
+//! The JavaScript API shared by the feature layers: their styles (evaluated feature by feature in
+//! `isard_layers::feature_layers::style`), their features' properties, the map's time, their values
 
 use crate::engine::Engine;
 use crate::render::layers::extrusions::ExtrusionLayer;
-use isard_data::style::layer::{LayerStyle, stops_of};
+use isard_graphic_engine::renderer::feature_tables::FeatureTables;
+use isard_layers::feature_layers::style::{FeatureStyle, StyledFeatures};
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
 impl Engine {
-    /// Style of the features of a line, circle, fill, extrusion or vector tile layer (batch or tile `key` of the last
-    /// two): 32 floats per feature, its color (RGBA 0-1), its second color (a circle's stroke), then two sizes as zoom
-    /// stops (four zooms, four values each): a line's width; a circle's radius and stroke width, CSS pixels; a block's
-    /// height and base height, metres
-    #[wasm_bindgen(js_name = setFeatureStyle)]
-    pub fn set_feature_style(&mut self, id: u32, style: &[f32], key: Option<u32>) {
-        self.with_features(id, key, |features, queue| features.set_style(queue, style));
+    /// Style of the features of a line, circle, fill, volume or extrusion layer (batch `key` of the last), `kind` the
+    /// layer's (`lines`, `circles`, `fills`, `volumes`, `extrusions`): a JSON object of the public API's style (`color`, `width`, `radius`,
+    /// `strokeColor`, `strokeWidth`, `outlineColor`, `outlineWidth`, `height`, `base`, `opacity`, `minZoom`, `maxZoom`, `visible`, `filter`, `time`,
+    /// `ramp`), each value a constant, zoom stops, a MapLibre expression or `{ "values": [...] }` (what the
+    /// application's function gave for each feature); evaluated at the map's time `now` (ms since 1970)
+    ///
+    /// # Errors
+    /// If the style is not JSON or the kind not a feature layer's
+    #[wasm_bindgen(js_name = styleFeatures)]
+    pub fn style_features(
+        &mut self,
+        id: u32,
+        kind: &str,
+        style: &str,
+        now: f64,
+        key: Option<u32>,
+    ) -> Result<(), JsError> {
+        let style = FeatureStyle::parse(kind, style).map_err(|e| JsError::new(&e))?;
+        let (ramp, layer) = (style.ramp.clone(), style.layer);
+        let shared = self.shared.clone();
+
+        // The buildings keep their ramp and layer-wide style for all their batches
+        let extrusions = self.layer_mut::<ExtrusionLayer>(id).map(|extrusions| {
+            extrusions.set_ramp(&shared.memory, ramp.as_ref().map(|r| (r.rgba.as_slice(), r.min, r.max)));
+            extrusions.layer = layer;
+        });
+
+        let mut style = Some(style);
+        let styles = &mut self.feature_styles;
+
+        self.map.with_features(id, key, |features: &mut FeatureTables| {
+            let Some(style) = style.take() else { return };
+            let features_style = styles
+                .entry((id, key))
+                .or_insert_with(|| StyledFeatures::new(features.count));
+            let (floats, mask) = features_style.set_style(style, now);
+
+            features.set_style(&shared.memory, &floats);
+            features.set_mask(&shared.memory, mask);
+            if extrusions.is_none() {
+                features.set_ramp(&shared.memory, ramp.as_ref().map(|r| (r.rgba.as_slice(), r.min, r.max)));
+                features.layer = layer;
+            }
+        });
+
+        Ok(())
     }
 
-    /// One value per feature, colored through the layer's ramp (`setFeatureRamp`); 1e30 or NaN: its own color
+    /// The properties of the features of a line, circle, fill or extrusion layer (batch `key` of the last), a JSON
+    /// list of objects in their order: what the style's expressions, filter and dates read. Sent before the style
+    /// that reads them, again when the features change
+    ///
+    /// # Errors
+    /// If the text is not a JSON list
+    #[wasm_bindgen(js_name = setFeatureProperties)]
+    pub fn set_feature_properties(&mut self, id: u32, properties: &str, key: Option<u32>) -> Result<(), JsError> {
+        let mut count = None;
+
+        self.map
+            .with_features(id, key, |features: &mut FeatureTables| count = Some(features.count));
+
+        let Some(count) = count else { return Ok(()) };
+        let styled = self
+            .feature_styles
+            .entry((id, key))
+            .or_insert_with(|| StyledFeatures::new(count));
+
+        styled.set_properties(properties).map_err(|e| JsError::new(&e))
+    }
+
+    /// The map's time (ms since 1970) for the features of layer `id` shown by their dates (`time` of their style):
+    /// whether other features stand then (the page then asks for a frame)
+    #[wasm_bindgen(js_name = setFeatureTime)]
+    pub fn set_feature_time(&mut self, id: u32, now: f64) -> bool {
+        let shared = self.shared.clone();
+        let mut changed = false;
+
+        for (&(layer, key), styled) in self.feature_styles.iter_mut().filter(|((layer, _), _)| *layer == id) {
+            if let Some(mask) = styled.set_time(now) {
+                self.map.with_features(layer, key, |features: &mut FeatureTables| {
+                    features.set_mask(&shared.memory, mask);
+                });
+                changed = true;
+            }
+        }
+
+        changed
+    }
+
+    /// One value per feature, colored through the layer's ramp (`ramp` of its style); 1e30 or NaN: its own color
     #[wasm_bindgen(js_name = setFeatureValues)]
     pub fn set_feature_values(&mut self, id: u32, values: &[f32], key: Option<u32>) {
         self.with_features(id, key, |features, queue| features.set_values(queue, values));
     }
+}
 
-    /// One byte per feature, 0 hiding it (the filter)
-    #[wasm_bindgen(js_name = setFeatureMask)]
-    pub fn set_feature_mask(&mut self, id: u32, mask: &[u8], key: Option<u32>) {
-        self.with_features(id, key, |features, queue| features.set_mask(queue, mask));
-    }
-
-    /// Colors of the values `min` to `max`, 256 RGBA texels (1024 bytes); undefined: none
-    #[wasm_bindgen(js_name = setFeatureRamp)]
-    #[expect(
-        clippy::needless_pass_by_value,
-        reason = "a wasm-bindgen export: JavaScript hands its values over"
-    )]
-    pub fn set_feature_ramp(&mut self, id: u32, rgba: Option<Box<[u8]>>, min: f32, max: f32) {
-        let ramp = rgba.as_deref().map(|r| (r, min, max));
-        let shared = self.shared.clone();
-
-        if let Some(layer) = self.layer_mut::<ExtrusionLayer>(id) {
-            layer.set_ramp(&shared.memory, ramp);
-
-            return;
-        }
-        self.with_features(id, None, |features, queue| features.set_ramp(queue, ramp));
-    }
-
-    /// Layer-wide style of a feature layer: opacity as zoom stops (four zooms then four values), the zoom range it
-    /// shows in (`min_zoom` included, `max_zoom` excluded), whether it shows at all
-    #[wasm_bindgen(js_name = setFeatureLayer)]
-    pub fn set_feature_layer(&mut self, id: u32, opacity: &[f32], min_zoom: f64, max_zoom: f64, visible: bool) {
-        let mut style = LayerStyle {
-            min_zoom,
-            max_zoom,
-            visible,
-            ..LayerStyle::default()
-        };
-
-        if let Some(stops) = stops_of(opacity) {
-            style.opacity = stops;
-        }
-        if let Some(layer) = self.layer_mut::<ExtrusionLayer>(id) {
-            layer.layer = style;
-
-            return;
-        }
-        self.with_features(id, None, |features, _| features.layer = style);
+impl Engine {
+    /// Style of the features of a layer as their tables take it (`FeatureTables::set_style`: `FLOATS` per feature): the
+    /// native scenes' (`isard_test_scenes`), written already
+    pub fn set_feature_style(&mut self, id: u32, style: &[f32], key: Option<u32>) {
+        self.with_features(id, key, |features, queue| features.set_style(queue, style));
     }
 }

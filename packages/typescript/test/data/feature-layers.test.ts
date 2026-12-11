@@ -411,6 +411,16 @@ const written = (value: unknown): unknown => {
   return value;
 };
 
+/** The engine calls of the style, characterized by `feature-styles.test.ts` */
+const STYLE_CALLS = new Set([
+  'setFeatureStyle',
+  'setFeatureMask',
+  'setFeatureRamp',
+  'setFeatureLayer',
+  'styleFeatures',
+  'setFeatureProperties',
+]);
+
 const KIND: Record<Kind, GeometryKind> = { circles: 'points', lines: 'lines', fills: 'polygons' };
 
 /** Adds the case's layer to a new map and reads back what it sent and what it holds */
@@ -427,7 +437,8 @@ const record = async (c: Case): Promise<Recorded> => {
 
   const calls: Record<string, unknown[]> = {};
 
-  for (const [name, args] of engine.calls.slice(from)) calls[name] = args.map(written);
+  // The style's calls are characterized apart (`feature-styles.json`), since the style is evaluated in Rust
+  for (const [name, args] of engine.calls.slice(from)) if (!STYLE_CALLS.has(name)) calls[name] = args.map(written);
 
   const rows: FeatureLayerRows<unknown> = rowsOf(c.options.data as never, KIND[c.layer]);
   const geometry = rowsGeometry(rows, KIND[c.layer]);
