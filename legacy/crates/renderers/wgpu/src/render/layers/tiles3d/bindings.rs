@@ -30,6 +30,10 @@ impl Engine {
                 layer.set_decoders(self.loader.clone());
             }
         }
+        // The relief's PNG tiles decoded into pixels by these workers
+        if let Some((terrain, _)) = &mut self.map.terrain {
+            terrain.set_decoders(self.loader.clone());
+        }
     }
 
     /// Compressed texture formats of the GPU, for the KTX2 transcoding

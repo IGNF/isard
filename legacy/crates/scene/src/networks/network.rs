@@ -1,7 +1,7 @@
 //! A network layer without a GPU: edges between nodes, colored by a value per node (travel time, water depth…).
 //!
 //! The geometry is put in the GPU's memory once: each edge, straight or along its line, is cut into pieces
-//! (`isard_core::mesh::pieces`), one instance each, sorted by square of a grid over the network; each frame draws only
+//! (`isard_graphic_engine::scene::pieces`), one instance each, sorted by square of a grid over the network; each frame draws only
 //! the squares in view. Its lines simplified to half a pixel at a few zooms (`isard_core::networks::levels`): zoomed
 //! out, the level of that zoom is drawn, a fraction of the pieces. The nodes of each edge and its costs live in tables,
 //! the values of the nodes too: a new set of values is a single upload of 4 bytes per node, and millions of pieces
@@ -19,15 +19,17 @@
 //! and opacity fitted to the halo drawn directly over four views. The layer's lists off the frame are its `stages`,
 //! each into its target (`Resources::offscreen`).
 
-use crate::frame::Frame;
-use crate::overlay::{self, Overlay};
+use crate::Frame;
 use glam::DVec2;
-use isard_core::mesh::pieces::{RELIEF_SEGMENTS, Visible};
 use isard_core::networks::{self, NetworkStyle};
 use isard_core::style::{RAMP_TEXELS, stops};
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources, Span};
+use isard_graphic_engine::renderer::overlay::Overlay;
+use isard_graphic_engine::scene::pieces::RELIEF_SEGMENTS;
 use isard_graphic_engine::scene::pieces::{Grid, Lines, Piece};
 use isard_graphic_engine::shaders::HEAT_SCALE;
+use isard_map::camera::visible;
+use isard_map::camera::visible::Visible;
 use isard_rhi::memory::{Buffer, BufferUse, Gpu, Image, Table, TableFormat, TargetFormat};
 use isard_rhi::memory::{Group, Handle};
 use std::rc::Rc;
@@ -313,7 +315,12 @@ impl NetworkLayer {
         }
 
         let zoom = frame.camera.zoom;
-        let look = overlay::look(self.origin, frame.view, frame.relief.map(|(_, e)| e), 0.0);
+        let look = visible::look(
+            self.origin,
+            frame.view,
+            frame.relief.map(|relief| relief.exaggeration),
+            0.0,
+        );
 
         self.level = self.levels.iter().rposition(|l| l.max_zoom >= zoom).unwrap_or(0);
 

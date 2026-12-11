@@ -78,6 +78,39 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   box still to load, not the coarse ones asked on the way. A tile is asked once wanted 200 ms while the camera moves,
   a request out of view cancelled after 250 ms (was 1 s), a failure asked again after 1 s doubled up to 30 s (was
   5 s), and the root tileset is asked again for good, not given up after four attempts.
+- The relief's altitudes in `isard-layers` (`relief`: the levels per body and the geoid asked; `relief::altitudes`: an
+  elevation tile's no-data marked and filled, its image service's mask, raised to the ellipsoid; `relief::kept`: the
+  copy kept on the CPU, the altitude under a point, the ranges and tops), the former `isard-core` `relief`,
+  `raster::cache` and `raster::data` removed; the camera reads the relief through one implementation
+  (`relief::Exaggerated`) for the page and the native app. The same altitudes as before
+  (`tests/fixtures/relief-altitudes.json`), the geoid checked against PROJ's points; `to_ellipsoid` no slower (its
+  bench moved to `cargo bench -p isard-layers --bench relief`).
+- What the layers over the ground read moved to the target crates (slice 14.4): their anchor and page tables over the
+  relief and a draped raster in `isard-graphic-engine::renderer::overlay`, what a layer receives to prepare a frame in
+  `renderer::frame::LayerFrame` (its view, its camera's numbers, the relief's pages, exaggeration and altitudes on the
+  CPU, the draped raster's pages, the frame's images), the squares in view of a layer in `isard-map::camera::visible`,
+  the pieces laid out by their parts over the relief in `scene::pieces` and the fills' prisms and triangle tables in
+  `scene::prisms`. The core's `TilePool` is gone: a shader reads a source's pages (`renderer::pages::SourcePages`), the
+  CPU the relief's kept altitudes (`isard-layers::relief::kept`). The same uniforms and squares in view as before
+  (`tests/fixtures/overlay-anchors.json`, recorded on the old code).
+- The relief's tiles are read in Rust, in the browser and natively (`isard-layers` `relief::{source, grid, encodings,
+  dted, composed, presets}`): raw float grids, Terrarium and Terrain-RGB PNGs (decoded into pixels by the platform's
+  `ImageDecode::decode_pixels`, the page's decoding workers in a browser), DTED cells, composed reliefs and the named
+  models (IGN, Terrain Tiles, NASA's Moon and Mars). The engine's `setTerrain(options, exaggeration, loaders)` takes the
+  relief's options as JSON and returns its credits; only a COG stays read by the page until the reprojection is ported.
+  The TypeScript loaders (`relief/{terrain,dted,dted-relief,composed}.ts`), the basemap workers' `heights` job and the
+  hosts' `fetch_heights` are removed; the native application sets its relief through the same options.
+- The ground is a pass of the graphic engine's renderer (slice 14.3): `isard-graphic-engine::renderer::ground` records
+  the draws of a stack of raster sources and of the relief alone, their instances and uniforms, their lists and the
+  relief round a viewshed's observers, over Web Mercator tiles given (`pages::Tile`) and a `GroundView`; the grid its
+  tiles are drawn as is `scene::tile_grid`. The tiles of the ground drawn alone are streamed by the view as a raster's
+  (`isard-layers::xyz::ground::GroundTiles`, `graphic-engine::streaming` over a quadtree with no content) instead of
+  the former selection: the same tiles, in the same order, for fresh views, pans, zooms across a level's threshold, the
+  relief's tops arriving and the pitch changing (`tests/fixtures/ground-tiles-in-view.json`), and the same draws
+  (`ground-draws.json`), both recorded on the old code; the tree is walked again only when the view (its matrix,
+  center and scale) or the relief's tops change, where the former selection walked it every frame. The relief's tiles
+  are chosen at its own step in `isard-layers::relief::source::tiles`, and the camera follows the relief through one
+  function for the page and the native app (`isard_engine::map::follow_camera`). `isard_scene::ground` and `isard_core::mesh::tile_grid` are removed.
 
 ### Added
 
@@ -788,6 +821,7 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   error of the tile, asked for again. Gone with it: the worker's TypeScript cut (`decoding/basemap/geometry.ts`'s
   `overzoomed`, `simplifyLine`, `roofOf`), the module's `tessellateVectorTile` and `VectorStyle.raised`, and the
   former base's cut of the native application (`isard_core::cartography::vector_tiles::cut`).
+- `TERRAIN_TILES_ATTRIBUTION`: the relief's credits come from the engine with the relief (`isard_layers::relief::presets`).
 
 ### Fixed
 

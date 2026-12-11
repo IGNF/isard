@@ -20,7 +20,7 @@ export type {
   SightPoint,
   SightProfilePoint,
 } from './analysis/sight.ts';
-export { OPENFREEMAP_ATTRIBUTION, TERRAIN_TILES_ATTRIBUTION } from './cartography/basemaps.ts';
+export { OPENFREEMAP_ATTRIBUTION } from './cartography/basemaps.ts';
 export type {
   CrsGrid,
   CrsGridLabel,
@@ -244,7 +244,6 @@ export { GeoMap, type LayerSpec } from './map.ts';
 export { NetworkLayer } from './networks/network.ts';
 export type { GroundOptions, GroundTexture, GroundUniform } from './relief/ground.ts';
 export { GroundLayer } from './relief/ground.ts';
-export type { PngEncoding } from './relief/terrain.ts';
 export {
   type GeocodedPlace,
   geoplateformeElevations,
@@ -345,6 +344,7 @@ export type {
   NetworkStyle,
   PickOptions,
   Placement,
+  PngEncoding,
   Point,
   PolarProjection,
   Projection,

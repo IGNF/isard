@@ -11,9 +11,8 @@
 //! tile by the heights read in it, three levels coarser than the imagery, and a skirt under the tile edges hides the
 //! cracks between levels.
 //!
-//! - `isard_core::raster::cache`: which tile is in which slot, failures, what to draw and load (pure, shared)
-//! - `isard_core::raster::data`: the URLs of the tiles, their coarse copy on the CPU (pure, shared); `isard_core::relief`:
-//!   the altitudes made ready for the pool
+//! - `isard_graphic_engine::streaming`, `renderer::pages`: which tile is in which slot, what to draw and load
+//! - `isard_layers::relief`: the altitudes made ready for the pool, their copy kept on the CPU
 //! - `isard_core::raster::mask`: what a layer's mask leaves of a tile (pure, shared)
 //! - `fetch`: the downloads
 //! - `mask`: the masks applied in the pools
@@ -27,7 +26,7 @@ pub use pass::RasterPass;
 pub(crate) use pass::empty;
 
 use crate::host::CapLoader;
-use isard_scene::ground::GroundSource;
+use isard_graphic_engine::renderer::ground::GroundSource;
 
 /// A raster source on wgpu: the engine's (`isard_engine::raster`), its polar caps with it
 pub type RasterSource = isard_engine::raster::RasterSource<caps::Caps>;

@@ -7,13 +7,15 @@
 //! - `city`: today which buildings are landmarks
 //! - `xyz`: tiles by level, column and row: a tile's bytes (downloaded, or read from a `PMTiles` or `MBTiles` archive),
 //!   the tile matrix sets rasters are served in (WMTS, OGC's JSON)
+//! - `relief`: the relief's altitudes, made ready and kept on the CPU, the altitude under a point
 //! - `coordinate_grids`: the coordinate grids over the map, MGRS and a projected CRS's, their lines and labels for a
 //!   view
 //! - `feature_layers`: lines, circles and fills of the application's features (GeoJSON, GeoArrow): today their data
 //!   read and placed
 //!
-//! The other modules (`labels`, `lidar`, `fields`, `imagery`, `backdrop`, `relief`), the rest of `feature_layers`, of
-//! `xyz` (the raster layer) and of `city` come here as they are ported: see `docs/contribute/target.md`.
+//! The other modules (`labels`, `lidar`, `fields`, `imagery`, `backdrop`), the rest of `feature_layers`, of `relief`
+//! (its source and loading), of `xyz` (the raster layer) and of `city` come here as they are ported: see
+//! `docs/contribute/target.md`.
 
 #![forbid(unsafe_code)]
 
@@ -21,5 +23,6 @@ pub mod city;
 pub mod coordinate_grids;
 pub mod feature_layers;
 pub mod maplibre_style;
+pub mod relief;
 pub mod vector_tiles;
 pub mod xyz;

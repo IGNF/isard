@@ -20,15 +20,16 @@
 
 use crate::Frame;
 use crate::features::Features;
-use crate::overlay::{DRAPE_MARGIN, DrapeStyle, Overlay};
 use glam::DVec2;
-use isard_core::mesh::pieces::{Look, Visible};
 use isard_core::style::{LayerStyle, Layout};
-use isard_core::view::anchor;
 use isard_graphic_engine::renderer::draw::{Bindings, Blocks, Draw, DrawList, Material, Mesh, Pass, Passes, Resources};
+use isard_graphic_engine::renderer::overlay::{DRAPE_MARGIN, DrapeStyle, Overlay};
 use isard_graphic_engine::scene::pieces::Grid;
 use isard_graphic_engine::scene::shapes::Polygons;
+use isard_graphic_engine::scene::world_shift;
 use isard_layers::city::extrusion;
+use isard_map::camera::visible;
+use isard_map::camera::visible::{Look, Visible};
 use isard_rhi::memory::{Buffer, BufferUse, Gpu, Table, TableFormat};
 use isard_rhi::memory::{Group, Handle, Slots as Store};
 use std::collections::BTreeMap;
@@ -233,14 +234,14 @@ impl ExtrusionLayer {
     /// How a batch looks for its squares in view: its blocks stand on the relief, up to `MAX_HEIGHT` above it, and
     /// reach `reach` out of their centroids
     fn look(frame: &Frame, batch: &Batch) -> Look {
-        let exaggeration = frame.relief.map(|(_, e)| e);
-        let (low, high) = anchor::heights(frame.view, exaggeration);
+        let exaggeration = frame.relief.map(|relief| relief.exaggeration);
+        let (low, high) = visible::heights(frame.view, exaggeration);
         let heights = (
             low,
             high + MAX_HEIGHT * frame.view.vertical * f64::from(exaggeration.unwrap_or(1.0)),
         );
 
-        (heights, anchor::shift(batch.origin, frame.view), batch.reach, true)
+        (heights, world_shift(batch.origin, frame.view.center), batch.reach, true)
     }
 
     /// Removes the batch `key` (nothing if there is none)

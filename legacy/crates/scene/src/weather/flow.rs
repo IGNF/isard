@@ -4,9 +4,9 @@
 //! fading with their age, colored by the speed (`Material::Flow`, `flow.wgsl`). Drawn in 3D, the trails stay where they
 //! are as the camera moves.
 
-use crate::frame::Frame;
-use crate::overlay::Overlay;
+use crate::Frame;
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Passes, Resources, Span};
+use isard_graphic_engine::renderer::overlay::Overlay;
 use isard_rhi::memory::{Buffer, Gpu, Table, TableFormat};
 use isard_rhi::memory::{Group, Handle};
 use isard_weather::flow::{Flow, Spawn};

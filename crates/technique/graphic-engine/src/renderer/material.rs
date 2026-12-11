@@ -963,7 +963,7 @@ const PICK_CIRCLES: [Step; 1] = [over(
     Blend::Replace,
 )];
 
-/// The ground's grid (`mesh::tile_grid`): a vec2 a vertex
+/// The ground's grid (`scene::tile_grid`): a vec2 a vertex
 const GRID_ATTRIBUTES: [Attribute; 1] = [Attribute {
     location: 0,
     format: Format::Float32x2,

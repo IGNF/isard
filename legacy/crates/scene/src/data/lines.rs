@@ -2,7 +2,7 @@
 //! stops), with round caps and joins, dashes and a layer opacity: rivers, outlines, routes, casings (a wider line under
 //! another).
 //!
-//! The geometry is that of the network layer (`isard_core::mesh::pieces`): each polyline is an edge whose line is its
+//! The geometry is that of the network layer (`isard_graphic_engine::scene::pieces`): each polyline is an edge whose line is its
 //! points, cut into pieces sorted by square, so only the squares in view are drawn, and in relief the pieces stand on
 //! the ground and the hills hide them. Each piece is a strip built on screen (`Material::Lines`, `lines.wgsl`), wide
 //! enough for its round caps: two pieces meeting at a point overlap in a round join. A translucent layer draws through
@@ -10,15 +10,17 @@
 //! their parts once a backend sorted them (`set_sorted`: each bucket with the vertices of its parts), else each with
 //! the relief's most.
 
+use crate::Frame;
 use crate::features::Features;
-use crate::frame::Frame;
-use crate::overlay::{self, Overlay};
 use glam::DVec2;
-use isard_core::mesh::pieces::{PARTS_STRIDE, RELIEF_SEGMENTS, Visible, ranges_into};
 use isard_core::style::Layout;
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources, Span};
+use isard_graphic_engine::renderer::overlay::Overlay;
 use isard_graphic_engine::scene::pieces::{BUCKETS, Grid, Piece};
+use isard_graphic_engine::scene::pieces::{PARTS_STRIDE, RELIEF_SEGMENTS, ranges_into};
 use isard_graphic_engine::scene::polylines::{Polylines, line_layer};
+use isard_map::camera::visible;
+use isard_map::camera::visible::Visible;
 use isard_rhi::memory::{Buffer, BufferUse, Gpu, Table, TableFormat};
 use isard_rhi::memory::{Group, Handle};
 
@@ -148,7 +150,12 @@ impl LineLayer {
             return false;
         }
 
-        let look = overlay::look(self.origin, frame.view, frame.relief.map(|(_, e)| e), 0.0);
+        let look = visible::look(
+            self.origin,
+            frame.view,
+            frame.relief.map(|relief| relief.exaggeration),
+            0.0,
+        );
         let ranges = self.visible.update(&self.grid, &self.start, frame.view, look).to_vec();
 
         if ranges.is_empty() {
@@ -228,10 +235,10 @@ impl LineLayer {
 
     /// Where its pieces lie: by bucket once sorted (the starts of each), else square after square
     #[must_use]
-    pub fn laid(&self) -> isard_core::mesh::pieces::Laid<'_> {
+    pub fn laid(&self) -> isard_graphic_engine::scene::pieces::Laid<'_> {
         match &self.sorted {
-            Some((_, starts)) => isard_core::mesh::pieces::Laid::ByBucket(starts),
-            None => isard_core::mesh::pieces::Laid::BySquare(&self.start),
+            Some((_, starts)) => isard_graphic_engine::scene::pieces::Laid::ByBucket(starts),
+            None => isard_graphic_engine::scene::pieces::Laid::BySquare(&self.start),
         }
     }
 
@@ -241,7 +248,7 @@ impl LineLayer {
         self.sorted.as_ref().map(|(at, _)| *at)
     }
 
-    /// Its pieces of `serial` sorted by their parts over the relief of `generation` (`isard_core::mesh::pieces::
+    /// Its pieces of `serial` sorted by their parts over the relief of `generation` (`isard_graphic_engine::scene::pieces::
     /// by_parts`), written in place, the first of each square per bucket; let go if they are another serial's
     pub fn set_sorted(
         &mut self,

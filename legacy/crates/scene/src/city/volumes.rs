@@ -7,13 +7,13 @@
 //! are shaded by how they face up, and the floor's and ceiling's edges drawn along the walls in the outline's color and
 //! width (the features' second color and first size).
 
+use crate::Frame;
 use crate::features::Features;
-use crate::frame::Frame;
-use crate::overlay::Overlay;
 use glam::DVec2;
 use isard_core::mesh::volumes::{VolumeMesh, VolumeVertex, volume_mesh};
 use isard_core::style::Layout;
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources};
+use isard_graphic_engine::renderer::overlay::Overlay;
 use isard_graphic_engine::scene::shapes::Polygons;
 use isard_rhi::memory::{Buffer, BufferUse, Gpu, Table, TableFormat};
 use isard_rhi::memory::{Group, Handle};

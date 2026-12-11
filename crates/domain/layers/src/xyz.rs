@@ -10,6 +10,7 @@
 
 pub mod archive;
 pub mod download;
+pub mod ground;
 pub mod source;
 pub mod template;
 pub mod tile_matrix_set;

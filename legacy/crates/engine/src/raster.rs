@@ -1,5 +1,5 @@
 //! Raster tiles (WMTS / XYZ in Web Mercator, 256 px tiles): `RasterSource` loads the tiles of one layer, the ground
-//! draws a stack of up to four layers in a single pass (`isard_scene::ground`).
+//! draws a stack of up to four layers in a single pass (`isard_graphic_engine::renderer::ground`).
 //!
 //! Its tiles are a quadtree streamed by the view (`isard_scene::raster::RasterTiles`, on
 //! `isard_graphic_engine::streaming`): the tiles wanted, those drawn while others load, the requests to make, cancel
@@ -12,7 +12,7 @@
 //! cracks between levels.
 //!
 //! - `isard_layers::xyz`: the quadtree of the tiles (`source`), their URLs (`template`), their download's timeouts
-//! - `isard_core::raster::data`, `isard_core::relief`: the altitudes made ready for the pool, their coarse copy on the CPU
+//! - `isard_layers::relief`: the altitudes made ready for the pool, their copy kept on the CPU
 //! - `isard_core::raster::mask`: what a layer's mask leaves of a tile (pure, shared)
 //! - `fetch`: one attempt at a tile through the host
 //! - `blank`: a server's answers for no data (white images past an orthophoto's coverage), counted as no tile
@@ -21,23 +21,21 @@ pub mod blank;
 mod fetch;
 
 pub use fetch::Pixels;
-pub use isard_core::relief::{terrain_geoid, terrain_levels};
+pub use isard_layers::relief::{terrain_geoid, terrain_levels};
 
 use crate::host::{Abort, Aborts, DecodedImage, Fetch, TileLoader};
 use crate::loading::LoadingProfile as Loading;
 use blank::Blank;
-use glam::DVec2;
-use isard_core::draw::overlay::TilePool;
 use isard_core::raster::TILE;
 use isard_core::raster::mask::{Cover, Mask};
-use isard_core::relief;
+use isard_graphic_engine::renderer::ground::{Clock, GroundSource, Look};
 use isard_graphic_engine::renderer::pages::Sample;
+use isard_layers::relief::altitudes as relief;
 use isard_layers::xyz::{download, template};
 use isard_map::camera::View;
 use isard_map::camera::tiles::TileId;
 use isard_rhi::memory::Gpu;
 use isard_rhi::memory::Image;
-use isard_scene::ground::{Clock, GroundSource, Look};
 use isard_scene::raster::mask::Job;
 use isard_scene::raster::{Kind, RasterTiles};
 use std::cell::{Cell, RefCell};
@@ -62,6 +60,17 @@ const ANSWER_TIMEOUT_MS: f64 = download::ANSWER_TIMEOUT.as_millis() as f64;
 /// Age past which a request answered is given up all the same (ms): a slow link brings a tile's body slowly, not never
 const BODY_TIMEOUT_MS: f64 = download::BODY_TIMEOUT.as_millis() as f64;
 
+/// A relief's source (`isard_layers::relief::source`) and the page's loaders it reads some sources with (a COG)
+#[derive(Clone)]
+pub struct Relief {
+    /// Where its altitudes come from
+    pub source: Rc<isard_layers::relief::source::ReliefSource>,
+    /// The page's loaders, by the index its options give them
+    pub loaders: Rc<[TileLoader]>,
+    /// The credits of its models
+    pub credits: Vec<String>,
+}
+
 /// What a raster source loads and how it is shown, from the page (`addRaster`, `addRelief`…)
 pub struct RasterOptions {
     /// Template: `{z}`, `{x}`, `{y}` (WMTS, XYZ) or `{bbox}` (WMS `GetMap` in EPSG:3857, `ArcGIS` `exportImage`: west,
@@ -73,8 +82,8 @@ pub struct RasterOptions {
     pub max_z: u8,
     /// Composited on the ground; false: its tiles load as the ground's would, for the 3D layers it is draped on only
     pub ground: bool,
-    /// Raw altitudes (`image/x-bil;bits=32`) rather than images: the relief
-    pub elevation: bool,
+    /// Altitudes rather than images: the relief, its tiles read by its source (`url` then only names it)
+    pub relief: Option<Relief>,
     /// The body the tiles cover: its size for `{bbox}`, its relief for the no-data of the altitudes
     pub body: isard_geodesy::body::Body,
     /// Altitudes raised by the French geoid height, to heights above the ellipsoid (those of 3D Tiles)
@@ -204,7 +213,7 @@ impl<C> RasterSource<C> {
             zooms: (options.min_z, options.max_z),
             slots: options.slots(),
             side: options.size.max(1) as u32,
-            elevation: options.elevation,
+            elevation: options.relief.is_some(),
         };
         let tiles = RasterTiles::new(memory, kind, look)
             .unwrap_or_else(|e| unreachable!("a pool within the GPU's arrays: {e}"));
@@ -428,10 +437,8 @@ impl<C> RasterSource<C> {
 
         let number = self.requests_made;
         let url = template::tile_url(&self.options.url, (tile.z, tile.x, tile.y), &self.options.body);
-        let elevation = self
-            .options
-            .elevation
-            .then(|| (self.options.geoid, relief::no_data(&self.options.body)));
+        let elevation = self.options.relief.clone();
+        let (geoid, no_data) = (self.options.geoid, relief::no_data(&self.options.body));
         let size = self.options.size as u32;
         let loader = self.options.loader.clone();
         let blank = Rc::clone(&self.blank);
@@ -453,7 +460,7 @@ impl<C> RasterSource<C> {
                     tile,
                     url: &url,
                     loader: loader.as_ref(),
-                    elevation,
+                    relief: elevation.as_ref().map(|relief| (relief, geoid, no_data)),
                     image: (size, &blank),
                     decoders: &decoders,
                     abort: &abort,
@@ -590,14 +597,81 @@ impl<C> RasterSource<C> {
         }
     }
 
-    /// The highest altitude of each elevation tile loaded and of their ancestors, times `scale` (`Cache::tops`)
-    pub fn tops(&self, scale: f32) -> std::collections::HashMap<isard_map::camera::tiles::TileId, f32> {
-        self.tiles.tops(scale)
+    /// Its pages, as a layer over the ground reads them (the relief under it, a raster draped on it)
+    #[must_use]
+    pub fn pages(&self) -> isard_graphic_engine::renderer::pages::SourcePages<'_> {
+        self.tiles.pages()
     }
 
-    /// Altitude (metres) at a Mercator point, from the finest elevation tile loaded there; None if none is
-    pub fn altitude(&self, m: glam::DVec2) -> Option<f64> {
-        self.tiles.altitude(m)
+    /// The relief's altitudes kept on the CPU (an elevation source)
+    #[must_use]
+    pub fn kept_altitudes(&self) -> Option<&isard_layers::relief::kept::KeptAltitudes> {
+        self.tiles.kept_altitudes()
+    }
+}
+
+impl<C> RasterSource<C> {
+    /// The relief from its options (`options`, the JSON of `isard_layers::relief::presets::ReliefOptions`) on `body`,
+    /// some of its sources read by the page's `loaders`. The one making of a relief, for the page's engine
+    /// and the native application
+    ///
+    /// # Errors
+    ///
+    /// Options that are not JSON of a relief, or a relief that cannot be (`presets::resolve`)
+    pub fn relief(
+        memory: &dyn Gpu,
+        options: String,
+        body: isard_geodesy::body::Body,
+        loaders: Rc<[TileLoader]>,
+    ) -> Result<Self, String> {
+        let given =
+            isard_layers::relief::presets::ReliefOptions::from_json(&options).map_err(|e| format!("isard: {e}"))?;
+        let resolved = isard_layers::relief::presets::resolve(&given, &body).map_err(|e| format!("isard: {e}"))?;
+        let (min_z, max_z) = terrain_levels(&body, Some(resolved.max_z));
+        let source = Self::new(
+            memory,
+            RasterOptions {
+                url: options,
+                min_z,
+                max_z,
+                ground: true,
+                relief: Some(Relief {
+                    source: Rc::new(resolved.source),
+                    loaders,
+                    credits: resolved.credits,
+                }),
+                body,
+                geoid: terrain_geoid(Some(resolved.geoid), &body),
+                size: isard_layers::relief::SIDE as i32,
+                loader: None,
+                blank: Rc::from([]),
+            },
+            Look {
+                opacity: 1.0,
+                saturation: 1.0,
+                clip: UNCLIPPED,
+            },
+        );
+
+        Ok(source)
+    }
+
+    /// The credits of its models, a relief's
+    #[must_use]
+    pub fn credits(&self) -> &[String] {
+        self.options.relief.as_ref().map_or(&[], |relief| &relief.credits)
+    }
+
+    /// Whether it is the relief of these options on `body`, read with these loaders: only its exaggeration may change
+    #[must_use]
+    pub fn is_relief(&self, options: &str, body: &isard_geodesy::body::Body, loaders: &[TileLoader]) -> bool {
+        self.options.url == options
+            && self.options.body == *body
+            && self
+                .options
+                .relief
+                .as_ref()
+                .is_some_and(|relief| *relief.loaders == *loaders)
     }
 }
 
@@ -624,7 +698,15 @@ fn give_up_after(ms: f64, abort: &Abort, (responded, done, timed_out): (Option<&
 }
 
 impl<C> GroundSource for RasterSource<C> {
-    fn tiles(&self) -> &[TileId] {
+    fn pool(&self) -> &Image {
+        self.tiles.pool()
+    }
+
+    fn max_z(&self) -> u8 {
+        GroundSource::max_z(&self.tiles)
+    }
+
+    fn tiles(&self) -> &[isard_graphic_engine::renderer::pages::Tile] {
         self.tiles.tiles()
     }
 
@@ -632,46 +714,12 @@ impl<C> GroundSource for RasterSource<C> {
         self.tiles.look
     }
 
-    fn sample(&mut self, tile: TileId, clock: Clock) -> Sample {
+    fn sample(&mut self, tile: isard_graphic_engine::renderer::pages::Tile, clock: Clock) -> Sample {
         self.tiles.sample(tile, clock)
     }
 
-    fn heights(&mut self, tile: TileId, frame: u64) -> [f32; 4] {
+    fn heights(&mut self, tile: isard_graphic_engine::renderer::pages::Tile, frame: u64) -> [f32; 4] {
         self.tiles.heights(tile, frame)
-    }
-}
-
-impl<C> TilePool for RasterSource<C> {
-    fn generation(&self) -> u64 {
-        TilePool::generation(&self.tiles)
-    }
-
-    fn changed_outside(&self, generation: u64, extent: (DVec2, DVec2)) -> Option<bool> {
-        self.tiles.changed_outside(generation, extent)
-    }
-
-    fn loaded(&self) -> Box<dyn Iterator<Item = (TileId, u16)> + '_> {
-        self.tiles.loaded()
-    }
-
-    fn max_z(&self) -> u8 {
-        self.tiles.max_z()
-    }
-
-    fn strength(&self) -> [f32; 2] {
-        self.tiles.strength()
-    }
-
-    fn pool(&self) -> &Image {
-        TilePool::pool(&self.tiles)
-    }
-
-    fn height_range(&self, min: glam::DVec2, max: glam::DVec2) -> (f32, f32) {
-        self.tiles.height_range(min, max)
-    }
-
-    fn altitude(&self, m: glam::DVec2) -> Option<f64> {
-        Self::altitude(self, m)
     }
 }
 
@@ -689,7 +737,7 @@ mod tests {
             min_z: 0,
             max_z: 19,
             ground: true,
-            elevation: false,
+            relief: None,
             body: isard_geodesy::body::Body::EARTH,
             geoid: false,
             size: 256,

@@ -1,7 +1,7 @@
-//! The tile mesh shared by the ground and the globe base (`isard_scene::ground::Grid`), as the engine's passes bind it
+//! The tile mesh shared by the ground and the globe base (`isard_graphic_engine::renderer::ground::Grid`), as the engine's passes bind it
 
+use isard_graphic_engine::renderer::ground;
 use isard_rhi::wgpu::memory::Memory;
-use isard_scene::ground;
 use std::rc::Rc;
 
 /// The scene's grid (`ground::Grid`: a unit square's mesh in the GPU's memory, its vertices a vec2 each, its indices

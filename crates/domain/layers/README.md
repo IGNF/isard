@@ -36,7 +36,12 @@ cargo bench -p isard-layers --features instanced,sog --bench tiles3d   # what re
 | `vector_tiles::style_layers` | a layer's style layers in its tiles: their translation on the ground (`*-translate`), their patterns' origin, their features' and parts' ranges |
 | `vector_tiles::known_styles` | the vector styles isard knows by name and the basemaps by name, read from `data/vector-styles.json` (also their credits; the SDK's `styles.api.ts` is generated from it) |
 | `vector_tiles::api` | the vector layer of the public API, declared for wasm-facade (never compiled; generates `cartography/vectors.api.ts`) |
+| `relief` | the relief, what it is: the levels it shows at on each body (`terrain_levels`), the geoid asked on the Earth only (`terrain_geoid`), the altitude under a point the camera reads, exaggerated (`Exaggerated`, `isard_map::ground::Ground`) |
+| `relief::altitudes` | an elevation tile's altitudes made ready: an image service's mask, the server's no-data marked and filled (nearest altitude served, else the nearest ancestor kept), raised to the ellipsoid by the geoid (`to_ellipsoid`, bench `relief`); checked against `tests/fixtures/geoid.json` and `relief-altitudes.json` |
+| `relief::source` | where a relief's altitudes come from and how a tile of them is had (`Source`, `Altitudes`, `Downloads`), and its tiles as the streaming walks them (`tiles`: three levels coarser than an image's, `REFINE_PIXELS`) |
+| `relief::kept` | the copy of each elevation tile kept on the CPU (`KeptTile`: 32² means, 8² lowest and highest) and what the map reads of them (`KeptAltitudes`: `altitude`, `height_range`, `tops`, `ancestor_heights`) |
 | `xyz::source` | a raster's tiles as the quadtree `graphic-engine::streaming` traverses (`XyzSource`: four children a tile down to the deepest level, content from the first level, a level's error its size over 362 pixels, `RASTER_PIXELS`); a tile's key in the tree, its level, column and row packed (`tile_key`, `key_tile`, `tile_node`), shared with the vector tiles |
+| `xyz::ground` | the tiles of the ground drawn alone, under the layers drawn on it (`GroundTiles`: streamed as a raster's, levels 0 to 20 at 362 pixels, with no content; checked against `tests/fixtures/ground-tiles-in-view.json`), how the renderer's ground places them in a view (`ground_view`), the relief round a viewshed's observers drawn where the frame's does not cover them (`draw_around`; the ground's draws checked against `ground-draws.json`) |
 | `xyz::template` | a tile's URL from its source's template (`tile_url`: `{z}`, `{x}`, `{y}`, `{bbox}`), its Mercator box in metres of its body (`bbox`) |
 | `xyz::download` | a tile's bytes through the `Fetch` port (`isard-system`): its timeouts, two quick retries on an error status, and the tile read from its file when its URL names an archive (`download_or_read`) |
 | `xyz::archive` (`pmtiles`, `mbtiles`) | a tile of a `PMTiles` v3 archive or an `MBTiles` file (`pmtiles://<file>/{z}/{x}/{y}`, `mbtiles://…`) read in place by range requests, what was read kept per thread; `tile` and `describe` (type, zooms, metadata); the SDK's archives module (`bindings/archives`) |
@@ -58,7 +63,7 @@ cargo bench -p isard-layers --features instanced,sog --bench tiles3d   # what re
 | `city::tiles3d::metadata` | the properties of a tile's features (`EXT_mesh_features`, `EXT_structural_metadata`, a b3dm's batch table), as `isard_data::features::PropertyValue` |
 | `coordinate_grids` | the MGRS grid (`mgrs`) and a projected CRS's grid (`crs`): a view's lines and labels, made with `isard-geodesy`'s projections and squares; the SDK's `addMgrsGrid` and `addCrsGrid` through the geodesy module (`bindings/geodesy`), checked against `tests/fixtures/coordinate-grids.json` |
 
-The other modules of the target (`labels`, `lidar`, `fields`, `imagery`, `backdrop`, `relief`, `feature_layers`,
+The other modules of the target (`labels`, `lidar`, `fields`, `imagery`, `backdrop`, `feature_layers`, the rest of `relief` (its source and loading, the ground's API),
 the rest of `xyz` (the raster layer), the rest of `city`) come here as they are ported: see [the target architecture](../../../docs/contribute/target.md).
 
 ## Features

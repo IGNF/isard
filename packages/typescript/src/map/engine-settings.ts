@@ -32,7 +32,7 @@ export const mapSettings = (options: GeoMapOptions, earth: boolean, loaders: Ter
     orthographic: options.orthographic ?? false,
     sky: options.sky ?? true,
     atmosphere: atmosphereSettings(options.atmosphere),
-    terrain: terrainSettings(options.terrain, options.body, body, loaders),
+    terrain: terrainSettings(options.terrain, loaders),
     loading: options.loading ?? 'immediate',
     memory: memoryBudget(options.memory),
     tilesCache: tilesCacheBudget(options.tilesCache),
@@ -105,7 +105,9 @@ export const applySettings = (engine: Engine, settings: Settings): void => {
   engine.setOrthographic(orthographic);
   engine.setSky(sky);
   engine.setAtmosphere(atmosphere);
-  engine.setTerrain(terrain?.url, terrain?.exaggeration ?? 1, terrain?.maxZoom, terrain?.geoid, terrain?.loader);
+  const credits = engine.setTerrain(terrain?.options, terrain?.exaggeration ?? 1, terrain?.loaders ?? []);
+
+  if (terrain) terrain.attributions = credits;
   engine.setImmediateLoading(loading === 'immediate');
   engine.setBackground(...background);
   engine.setGlobeColor(...globeColor);

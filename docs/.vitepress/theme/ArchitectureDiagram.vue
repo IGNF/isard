@@ -189,7 +189,7 @@ const PARTS: Part[] = [
     info: 'The raster layers composited in one pass over the relief, the globe, the sky; the raster cache and its downloads.',
     files: [
       'legacy/crates/engine/src/raster.rs',
-      'legacy/crates/scene/src/ground.rs',
+      'crates/technique/graphic-engine/src/renderer/ground.rs',
       'legacy/crates/renderers/wgpu/src/render/layers/raster.rs',
     ],
   },

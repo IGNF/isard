@@ -40,7 +40,7 @@ pub struct Frame<'a> {
     /// The ground recorded so far this frame: its tiles can be drawn again (`RasterPass::ground_runs`)
     pub ground: &'a RasterPass,
     /// The map's ground recorded so far this frame (`isard_engine::map::Map::ground`)
-    pub ground_drawn: &'a isard_scene::ground::Ground,
+    pub ground_drawn: &'a isard_graphic_engine::renderer::ground::Ground,
     /// The frame's view
     pub view: &'a View,
     /// The sun's view (its shadow map's), with a sun or a night (`setSun`): what casts a shadow seen
@@ -97,22 +97,20 @@ impl Frame<'_> {
     pub fn scene(&self) -> isard_scene::Frame<'_> {
         isard_scene::Frame {
             gpu: &self.shared.memory,
-            camera: self.camera,
+            camera: isard_map::camera::visible::layer_camera(self.camera, self.view),
             view: self.view,
             sun: self.sun,
             pixel_ratio: self.pixel_ratio,
             relief: self
                 .relief
-                .map(|(source, exaggeration)| (source as &dyn isard_core::draw::overlay::TilePool, exaggeration)),
-            drape: self
-                .drape
-                .map(|source| source as &dyn isard_core::draw::overlay::TilePool),
+                .and_then(|(source, exaggeration)| isard_engine::map::frame_relief(source, exaggeration)),
+            drape: self.drape.map(RasterSource::pages),
             night: self.night,
             canvas: self.canvas,
             effect_ids: self.effect_ids,
             now: crate::host::now(),
             float_targets: self.shared.float_targets,
-            images: isard_scene::Images {
+            images: isard_graphic_engine::renderer::frame::FrameImages {
                 icons: self.icons.map(IconAtlas::bound),
                 glyphs: self.glyphs.map(GlyphAtlas::bound),
                 ground_depth: self.ground_image,
@@ -134,7 +132,7 @@ pub struct Encode<'a> {
     /// The ground of the frame, to draw again
     pub ground: &'a RasterPass,
     /// The map's ground recorded so far this frame (`isard_engine::map::Map::ground`)
-    pub ground_drawn: &'a isard_scene::ground::Ground,
+    pub ground_drawn: &'a isard_graphic_engine::renderer::ground::Ground,
     /// The tile mesh
     pub grid: &'a Grid,
     /// A clipping volume cuts the 3D layers: their pipelines' variants cut by it (`Material::clipped`, `Kernel::clipped`)

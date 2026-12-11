@@ -23,20 +23,20 @@ pub mod tile;
 use crate::Frame;
 use crate::city::extrusions::BlockUniforms;
 use crate::features::{FeatureUniforms, Features};
-use crate::overlay::{DRAPE_MARGIN, DrapeStyle};
 use glam::DVec2;
-use isard_core::mesh::pieces;
-use isard_core::mesh::shapes::prisms::prism_heights;
 use isard_core::style::{LayerStyle, Layout};
-use isard_core::view::anchor;
 use isard_data::style::layer::{Kind, LayerAtZoom, LayerRule};
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Passes, Resources};
 use isard_graphic_engine::renderer::material::PIECE_BYTES;
+use isard_graphic_engine::renderer::overlay::{DRAPE_MARGIN, DrapeStyle};
 use isard_graphic_engine::renderer::tiles::{self, SublayerSlots, TileFrame};
 use isard_graphic_engine::scene::pieces::Grid;
+use isard_graphic_engine::scene::prisms::prism_heights;
+use isard_graphic_engine::scene::{split, world_shift};
 use isard_graphic_engine::streaming::Streaming;
 use isard_layers::vector_tiles::mesh::TilePiece;
 use isard_layers::vector_tiles::style_layers::{feature_ranges, ground_translation, pattern_origin, untranslated};
+use isard_map::camera::visible;
 use isard_rhi::memory::{Gpu, Group, Object};
 use std::ops::Range;
 use tile::Tile;
@@ -378,7 +378,7 @@ impl VectorLayer {
     /// there) with their uniforms written
     fn prepare_relief_fills(&mut self, frame: &Frame) {
         let camera = frame.camera;
-        let ((xh, xl), (yh, yl)) = (anchor::split(camera.center.x), anchor::split(camera.center.y));
+        let ((xh, xl), (yh, yl)) = (split(camera.center.x), split(camera.center.y));
         let (eye, altitude) = isard_map::camera::Camera::stand(frame.view, frame.view.eye);
 
         self.eye_tiles.clear();
@@ -399,7 +399,7 @@ impl VectorLayer {
                     continue;
                 };
                 let grid = &relief.grid;
-                let ((gxh, gxl), (gyh, gyl)) = (anchor::split(grid.min.x), anchor::split(grid.min.y));
+                let ((gxh, gxl), (gyh, gyl)) = (split(grid.min.x), split(grid.min.y));
 
                 frame.gpu.write(
                     &relief.uniforms,
@@ -422,7 +422,7 @@ impl VectorLayer {
         let values = TileFrame {
             zoom: camera.zoom,
             center: camera.center,
-            size: (camera.width, camera.height),
+            size: camera.size,
             pixel_ratio: frame.pixel_ratio,
             inverse: frame.view.inverse.as_mat4().to_cols_array(),
             relief: self.relief,
@@ -481,17 +481,17 @@ impl VectorLayer {
         let drape = frame.drape.zip(self.drape);
         let relief = frame.relief;
         let volume = relief.is_some();
-        let whole = relief.map_or((0.0, 0.0), |(_, exaggeration)| {
-            let exaggeration = f64::from(exaggeration.max(1.0));
+        let whole = relief.map_or((0.0, 0.0), |relief| {
+            let exaggeration = f64::from(relief.exaggeration.max(1.0));
             let (bottom, top) = isard_graphic_engine::scene::shapes::prism_range(view.body.relief);
 
             (bottom * exaggeration, top * exaggeration)
         });
-        let heights = anchor::heights(view, relief.map(|(_, e)| e));
+        let heights = visible::heights(view, relief.map(|relief| relief.exaggeration));
         // The blocks stand on the relief, up to `MAX_HEIGHT` above it
         let raised = (
             heights.0,
-            heights.1 + MAX_HEIGHT * view.vertical * f64::from(relief.map_or(1.0, |(_, e)| e)),
+            heights.1 + MAX_HEIGHT * view.vertical * f64::from(relief.map_or(1.0, |relief| relief.exaggeration)),
         );
 
         // The picking pass numbers the layer's features in turn, tile after tile (in view or not); the numbering kept
@@ -514,13 +514,13 @@ impl VectorLayer {
             }
             // The prisms reach from the ground's lowest to its highest over the tile, read again when the relief
             // loads more
-            tile.heights = relief.map_or((0.0, 0.0), |(source, exaggeration)| {
-                let generation = source.generation();
+            tile.heights = relief.map_or((0.0, 0.0), |relief| {
+                let generation = relief.pages.pool.generation();
                 let min = tile.grid.min;
                 let ground = match tile.ground {
                     Some((read_at, ground)) if read_at == generation => ground,
                     _ => {
-                        let ground = source.height_range(min, min + DVec2::splat(tile.grid.size));
+                        let ground = relief.altitudes.height_range(min, min + DVec2::splat(tile.grid.size));
 
                         tile.ground = Some((generation, ground));
 
@@ -528,16 +528,16 @@ impl VectorLayer {
                     }
                 };
 
-                prism_heights(ground, exaggeration, tile.grid.size, view.body.radius, whole)
+                prism_heights(ground, relief.exaggeration, tile.grid.size, view.body.radius, whole)
             });
 
             // The fills are drawn where they are (on no other copy of the world), the lines on the nearest copy
             let prism = (tile.heights.0 * view.vertical, tile.heights.1 * view.vertical);
-            let fills = !pieces::squares_in_view(&tile.grid, view, prism, 0.0, 0.0, !volume).is_empty();
-            let shift = anchor::shift(tile.uploaded.origin, view);
-            let lines = !pieces::squares_in_view(&tile.grid, view, heights, shift, 0.0, true).is_empty();
+            let fills = !visible::squares_in_view(&tile.grid, view, prism, 0.0, 0.0, !volume).is_empty();
+            let shift = world_shift(tile.uploaded.origin, view.center);
+            let lines = !visible::squares_in_view(&tile.grid, view, heights, shift, 0.0, true).is_empty();
             let blocks = tile.uploaded.block_ranges.iter().any(|r| r.1 > r.0)
-                && !pieces::squares_in_view(&tile.grid, view, raised, shift, 0.0, true).is_empty();
+                && !visible::squares_in_view(&tile.grid, view, raised, shift, 0.0, true).is_empty();
 
             tile.shown = (fills, lines, blocks);
             if fills || lines || blocks {

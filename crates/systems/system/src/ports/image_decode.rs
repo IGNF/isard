@@ -28,6 +28,14 @@ pub trait ImageDecode {
         encoded: Self::Encoded,
         size: DecodeSize,
     ) -> impl Future<Output = Result<Decoded<Self::Image>, DecodeError>>;
+
+    /// `encoded` decoded into `side` × `side` RGBA8 pixels in the module's memory (`DecodeSize::Pixels`), for data
+    /// written in an image's colors (a relief's altitudes): the browser's decoding workers read them, else the page
+    ///
+    /// # Errors
+    ///
+    /// The bytes are not an image the platform reads, or the decoding was cancelled
+    fn decode_pixels(&self, encoded: Self::Encoded, side: u32) -> impl Future<Output = Result<Vec<u8>, DecodeError>>;
 }
 
 /// The size an image is decoded at, and whether its edges are read: only a square has edges to read
@@ -39,6 +47,9 @@ pub enum DecodeSize {
     Square(u32),
     /// `side` × `side` pixels, its four edges' pixels read too (`edges`): a raster tile its server may pad with white
     SquareWithEdges(u32),
+    /// `side` × `side` pixels, another size resized to the nearest pixel: colors read as data (a relief's altitudes),
+    /// where a color interpolated between two would be another value
+    Pixels(u32),
 }
 
 impl DecodeSize {
@@ -47,7 +58,7 @@ impl DecodeSize {
     pub const fn side(self) -> Option<u32> {
         match self {
             Self::Own => None,
-            Self::Square(side) | Self::SquareWithEdges(side) => Some(side),
+            Self::Square(side) | Self::SquareWithEdges(side) | Self::Pixels(side) => Some(side),
         }
     }
 

@@ -7,8 +7,8 @@
 //!
 //! Technique level: `View` is the caller's camera view, never read here; the lists are the layers' (`Listed`). What
 //! the walk has no part in yet is left to the backend that encodes the frame (`isard-wgpu`'s `engine::frame`): the
-//! page's layers, the viewsheds' and the projectors' depths, the overlays. It does not know the camera, the layers nor
-//! a GPU API.
+//! page's layers, the viewsheds' and the projectors' depths. It does not know the camera, the layers nor a GPU API.
+//! What a layer receives to prepare its draws is `LayerFrame`.
 //!
 //! The frame's work in the decided order (`docs/contribute/target.md`, "The frame") is `frame`'s: the results of the
 //! tasks that finished, the changes, the tiles' selection, their uploads within the frame's budget (`upload`), the
@@ -17,8 +17,10 @@
 
 use super::draw::Pass;
 use super::graph::{Drawn, FRAME, Id, Listed, Part, Target};
+use super::pages::SourcePages;
 use super::view::{Clip, NO_CLIP};
 use crate::shaders::SHADOW_MAP;
+use glam::DVec2;
 use isard_rhi::memory::{Gpu, Image, Object, TargetFormat};
 
 /// The main thread's time a frame gives its uploads to the GPU (ms): one total shared by every layer, each still
@@ -31,6 +33,102 @@ pub const UPLOAD_MS: f64 = 4.0;
 /// moves (ms; `docs/contribute/target.md`, "Budgets"): a city's thousands of candidates take 3 to 14 ms at once
 /// (`vector-3d`), a frame's worth on a phone
 pub const PLACE_STEP_MS: f64 = 2.0;
+
+/// What a layer receives to prepare its draws for a frame (Cesium's `FrameState`, deck.gl's `LayerContext`): the GPU's
+/// memory to write into, the camera's view and the sun's, the camera as the layers over the ground read it, the
+/// relief under them and the raster draped on them, the night, the images the backend makes for the frame. Made by
+/// the backend each frame (and for each layer: its drape); no GPU object in it but the memory's port.
+///
+/// `View` is the caller's camera view and `Altitudes` the relief's altitudes kept on the CPU: the graphic engine reads
+/// neither (it knows no camera and no relief), the layers that made the frame's types do.
+pub struct LayerFrame<'a, View, Altitudes: ?Sized> {
+    /// The GPU's memory: what the layers make and write
+    pub gpu: &'a dyn Gpu,
+    /// The frame's view
+    pub view: &'a View,
+    /// The sun's view over the ground (its shadows), when the sun shines
+    pub sun: Option<&'a View>,
+    /// The camera, as the layers read it
+    pub camera: LayerCamera,
+    /// Device pixels per CSS pixel
+    pub pixel_ratio: f64,
+    /// The relief: its pages, its exaggeration, its altitudes; None on flat ground
+    pub relief: Option<Relief<'a, Altitudes>>,
+    /// The raster layer draped on the layer prepared, when it is on the map
+    pub drape: Option<SourcePages<'a>>,
+    /// How dark the night is (0 to 1)
+    pub night: f32,
+    /// The canvas (device pixels)
+    pub canvas: (u32, u32),
+    /// Whether an effect reads the features' ids this frame (the picking's pass over the whole canvas)
+    pub effect_ids: bool,
+    /// The frame's time (ms, the host's clock): what fades in and out over time (the labels)
+    pub now: f64,
+    /// Whether the GPU draws into half floats (`TargetFormat::Heat`: a network's halo as a heat map)
+    pub float_targets: bool,
+    /// The images the backend makes for the frame, as the layers' groups bind them
+    pub images: FrameImages,
+}
+
+impl<View, Altitudes: ?Sized> Clone for LayerFrame<'_, View, Altitudes> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<View, Altitudes: ?Sized> Copy for LayerFrame<'_, View, Altitudes> {}
+
+/// The camera as the layers read it (their anchor over the ground: `overlay::AnchorUniforms`), made by the caller from
+/// its own view
+#[derive(Clone, Copy, Debug, Default)]
+pub struct LayerCamera {
+    /// The view's center (Mercator)
+    pub center: DVec2,
+    /// Its zoom
+    pub zoom: f64,
+    /// Its bearing (degrees clockwise from north)
+    pub bearing: f64,
+    /// Its size, CSS pixels
+    pub size: (f64, f64),
+    /// The view's near plane (its depth bias)
+    pub near: f64,
+    /// The globe's horizon as the shaders test it: the eye from the sphere's center and the bound (w < 0: nothing
+    /// hidden)
+    pub horizon: [f32; 4],
+}
+
+/// The relief under the layers: its tiles' pages on the GPU, its vertical exaggeration, its altitudes kept on the CPU
+/// (read by the layers that bound their prisms or stand their models on it)
+pub struct Relief<'a, Altitudes: ?Sized> {
+    /// Its tiles on the GPU
+    pub pages: SourcePages<'a>,
+    /// Its vertical exaggeration
+    pub exaggeration: f32,
+    /// Its altitudes on the CPU
+    pub altitudes: &'a Altitudes,
+}
+
+impl<Altitudes: ?Sized> Clone for Relief<'_, Altitudes> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<Altitudes: ?Sized> Copy for Relief<'_, Altitudes> {}
+
+/// The images a backend makes for a frame (`gpu::Image`), by what the layers' groups bind: none where it makes none
+#[derive(Clone, Copy, Debug, Default)]
+pub struct FrameImages {
+    /// The icon atlas the patterns and symbols read, and its size (pixels)
+    pub icons: Option<(Object, (u32, u32))>,
+    /// The glyph atlas the symbols read (an array of pages), and the size of a page (pixels)
+    pub glyphs: Option<(Object, (u32, u32))>,
+    /// The solid scene's depth from the camera in a color (a layer asking for it: the labels hidden behind the
+    /// buildings)
+    pub scene_depth: Option<Object>,
+    /// The relief's ground alone from the camera, its depth in a color (a layer asking for it, in relief)
+    pub ground_depth: Option<Object>,
+}
 
 /// The work of a frame on one host, which `frame` runs in its order. Until they are the renderer's, the host's draw
 /// uploads the tiles of the layers other than the vector tiles and places the labels before it encodes the frame

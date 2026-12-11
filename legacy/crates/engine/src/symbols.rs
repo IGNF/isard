@@ -8,8 +8,9 @@ use crate::map::LayerSlots;
 use crate::map::{Map, Slot};
 use glam::DVec2;
 use isard_core::cartography::symbols::{Relief, Scene, collision};
-use isard_core::draw::overlay::TilePool;
 use isard_core::style::stops_of;
+use isard_graphic_engine::renderer::frame::Relief as ReliefPages;
+use isard_layers::relief::kept::KeptAltitudes;
 use isard_map::camera::{Camera, View};
 use isard_rhi::memory::{ArrayFormat, Gpu, Image, Object};
 use isard_scene::cartography::symbols::SymbolLayer;
@@ -80,20 +81,20 @@ fn region_bytes(width: i32, height: i32, texel: usize) -> Option<usize> {
 /// Runs `place` on the placement's scene of `camera` and `view` over `relief` (its tiles and exaggeration, if any)
 pub fn with_scene<T>(
     (camera, view): (&Camera, &View),
-    relief: Option<(&dyn TilePool, f32)>,
+    relief: Option<ReliefPages<KeptAltitudes>>,
     place: impl FnOnce(&Scene) -> T,
 ) -> T {
-    let altitude = |m: DVec2| relief.and_then(|(source, _)| source.altitude(m));
+    let altitude = |m: DVec2| relief.and_then(|relief| relief.altitudes.altitude(m));
     let copies = view.copies();
 
     place(&Scene {
         camera,
         view,
         copies: &copies,
-        relief: relief.map(|(source, exaggeration)| Relief {
+        relief: relief.map(|relief| Relief {
             altitude: &altitude,
-            generation: source.generation(),
-            exaggeration,
+            generation: relief.pages.pool.generation(),
+            exaggeration: relief.exaggeration,
         }),
     })
 }
@@ -298,7 +299,7 @@ impl Placement {
         &mut self,
         layers: &mut crate::map::Layers<L, C>,
         (camera, view): (&Camera, &View),
-        relief: Option<(&dyn TilePool, f32)>,
+        relief: Option<ReliefPages<KeptAltitudes>>,
         (now, moving): (f64, bool),
         placing: Placing,
     ) -> bool {
@@ -346,7 +347,7 @@ impl Placement {
         &mut self,
         layers: &mut crate::map::Layers<L, C>,
         (camera, view): (&Camera, &View),
-        relief: Option<(&dyn TilePool, f32)>,
+        relief: Option<ReliefPages<KeptAltitudes>>,
         now: f64,
     ) {
         let ids: Vec<u32> = layers

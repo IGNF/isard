@@ -5,19 +5,7 @@
     "src": ["bind", "cli", "decoding", "layers", "map", "react", "style", "ui", "util", "wasm", "workers"],
     "test": ["bind", "cli", "decoding", "layers", "map", "react", "shared", "style", "ui", "util", "workers"],
     "rust": ["draw", "loading", "mesh", "raster", "style", "view"],
-    "scene": [
-      "backdrop",
-      "custom",
-      "depth_copy",
-      "effects",
-      "features",
-      "fills",
-      "frame",
-      "ground",
-      "overlay",
-      "raster",
-      "shadows"
-    ]
+    "scene": ["backdrop", "custom", "depth_copy", "effects", "features", "raster", "shadows"]
   },
   "trades": {
     "geodesy": {
@@ -51,7 +39,7 @@
     "relief": {
       "about": "Elevation models, DTED, the relief composed of several sources, ground shaders",
       "ts": "relief",
-      "rust": ["legacy/crates/core/src/relief.rs"],
+      "rust": ["crates/domain/layers/src/relief"],
       "uses": ["data"]
     },
     "weather": {

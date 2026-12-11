@@ -130,13 +130,19 @@ fn decode(bytes: &[u8], size: DecodeSize) -> Pixels {
     if let Some(side) = size.side()
         && rgba.dimensions() != (side, side)
     {
-        rgba = image::imageops::resize(&rgba, side, side, FilterType::Triangle);
+        let filter = if size == DecodeSize::Pixels(side) {
+            FilterType::Nearest
+        } else {
+            FilterType::Triangle
+        };
+
+        rgba = image::imageops::resize(&rgba, side, side, filter);
     }
 
     let (width, height) = rgba.dimensions();
     let edges = match size {
         DecodeSize::SquareWithEdges(square) => Some(edges(rgba.as_raw(), square as usize)),
-        DecodeSize::Own | DecodeSize::Square(_) => None,
+        DecodeSize::Own | DecodeSize::Square(_) | DecodeSize::Pixels(_) => None,
     };
 
     Ok((width, height, rgba.into_raw(), edges))
@@ -175,6 +181,12 @@ impl ImageDecode for Images {
         let image = Image::new(width, height, rgba).ok_or_else(|| DecodeError::Unreadable("a short image".into()))?;
 
         Ok(Decoded { image, edges })
+    }
+
+    async fn decode_pixels(&self, bytes: Vec<u8>, side: u32) -> Result<Vec<u8>, DecodeError> {
+        let decoded = self.decode(bytes, DecodeSize::Pixels(side)).await?;
+
+        Ok(decoded.image.pixels().to_vec())
     }
 }
 

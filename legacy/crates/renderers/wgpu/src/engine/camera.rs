@@ -289,19 +289,9 @@ impl Engine {
     /// The camera before a frame (`Navigation::follow`): the application's pitch and zoom given back, the relief's
     /// tops made again as the relief changes, the center down to the ground, the eye kept clear
     pub(super) fn follow_camera(&mut self) {
-        let terrain = &self.map.terrain;
-        let tops = || {
-            terrain
-                .as_ref()
-                .map(|(source, exaggeration)| source.tops(*exaggeration))
-                .unwrap_or_default()
-        };
-        let relief = terrain
-            .as_ref()
-            .map(|(source, _)| (source.generation(), &tops as &dyn Fn() -> _));
-        let (ground, mut probes) = (ground!(self), probes!(self, Some(&mut self.probe)));
+        let mut probes = probes!(self, Some(&mut self.probe));
 
-        self.map.nav.follow(&ground, &mut probes, relief);
+        isard_engine::map::follow_camera(&mut self.map.nav, &self.map.terrain, &mut probes);
     }
 
     /// The Mercator position on the ground (the relief) under a screen point (CSS pixels), None above the horizon

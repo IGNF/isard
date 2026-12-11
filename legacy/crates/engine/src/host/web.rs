@@ -3,7 +3,8 @@
 //! `createImageBitmap` off the main thread (`isard_system::web::images`), the page's loaders (functions returning
 //! promises)
 
-use super::{Aborts, DecodedImage, DrawsCaps, DrawsTiles, Fetch, HEIGHTS_BYTES, Host, TileRequest};
+use super::{Aborts, DecodedImage, DrawsCaps, DrawsTiles, Fetch, Host, TileRequest};
+use isard_layers::relief::SIDE;
 use isard_map::camera::tiles::TileId;
 use isard_system::web::images::{Images, bitmap_options};
 use isard_system::web::rules::{self, allowed_url, fetch_priority};
@@ -104,28 +105,24 @@ impl Host for Browser {
         Ok((image, edges))
     }
 
-    async fn fetch_heights(request: &TileRequest<'_>) -> Result<(Vec<f32>, Option<Vec<u8>>), Fetch> {
+    async fn decode_pixels(
+        blob: web_sys::Blob,
+        side: u32,
+        decoders: &Option<JsValue>,
+        abort: &web_sys::AbortController,
+    ) -> Result<Vec<u8>, Fetch> {
+        let images = Images::new(decoders.as_ref(), decoders.as_ref().map(|_| abort.signal()));
+
+        images.decode_pixels(blob, side).await.map_err(|_| Fetch::Transient)
+    }
+
+    async fn fetch_bytes(request: &TileRequest<'_>) -> Result<Vec<u8>, Fetch> {
         let response = fetched(request).await?;
         let buffer = JsFuture::from(response.array_buffer().map_err(|_| Fetch::Transient)?)
             .await
             .map_err(|_| Fetch::Transient)?;
-        let buffer: js_sys::ArrayBuffer = buffer.dyn_into().map_err(|_| Fetch::Transient)?;
-        let (grid, mask) = (HEIGHTS_BYTES.0 as u32, HEIGHTS_BYTES.1 as u32);
-        let length = buffer.byte_length();
 
-        if length != grid && length != grid + mask {
-            return Err(Fetch::Transient);
-        }
-
-        // One copy, straight into the floats: a Float32Array reads the platform's byte order, little-endian in
-        // WebAssembly, that of the grid
-        let mut heights = vec![0f32; (grid / 4) as usize];
-
-        js_sys::Float32Array::new_with_byte_offset_and_length(&buffer, 0, grid / 4).copy_to(&mut heights);
-
-        let mask = (length > grid).then(|| js_sys::Uint8Array::new_with_byte_offset(&buffer, grid).to_vec());
-
-        Ok((heights, mask))
+        Ok(js_sys::Uint8Array::new(&buffer).to_vec())
     }
 }
 
@@ -179,7 +176,7 @@ impl DrawsTiles<web_sys::ImageBitmap, web_sys::AbortController> for PageTiles {
         let value = answer(self.call(tile, abort)).await?;
         let grid: js_sys::Float32Array = value.dyn_into().map_err(|_| Fetch::Transient)?;
 
-        if grid.length() as usize != HEIGHTS_BYTES.0 / 4 {
+        if grid.length() as usize != SIDE * SIDE {
             return Err(Fetch::Transient);
         }
 

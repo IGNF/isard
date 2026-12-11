@@ -1,19 +1,12 @@
 /** The map's options as the engine gets them: defaults, quality, terrain, bodies, basemaps and their credits, zoom range */
 import { describe, expect, test } from 'bun:test';
-import { FakeElement, type FakeEngine, setGlobals } from '../shared/fakes.ts';
+import { FakeElement, type FakeEngine, setGlobals, TERRAIN_CREDITS } from '../shared/fakes.ts';
 import { mapHarness } from '../shared/map-harness.ts';
 
-const { fetchMock, GeoMap, create, canvasOf, maps } = await mapHarness();
+const { GeoMap, create, canvasOf, maps } = await mapHarness();
 const { memoryBudget, tilesCacheBudget } = await import('../../src/map/engine-settings.ts');
 const { geoplateformeWms, geoplateformeWmts } = await import('../../src/cartography/geoplateforme.ts');
-const {
-  BODY_TERRAINS,
-  IGN_ATTRIBUTION,
-  OPENFREEMAP_ATTRIBUTION,
-  TERRAIN_TILES,
-  TERRAIN_TILES_ATTRIBUTION,
-  TERRAIN_URL,
-} = await import('../../src/cartography/basemaps.ts');
+const { IGN_ATTRIBUTION, OPENFREEMAP_ATTRIBUTION } = await import('../../src/cartography/basemaps.ts');
 
 describe('options', () => {
   test('GPU timing: none on a device without timestamp-query; its flat timings read as parts, the layers as handles, a part of several passes summed', async () => {
@@ -106,7 +99,7 @@ describe('options', () => {
     expect(engine.last('setGlobe')).toEqual([true]);
     expect(engine.last('setSky')).toEqual([true]);
     expect(engine.last('setAtmosphere')).toEqual([undefined]);
-    expect(engine.last('setTerrain')).toEqual([undefined, 1, undefined, undefined, undefined]);
+    expect(engine.last('setTerrain')).toEqual([undefined, 1, []]);
     expect(engine.last('setImmediateLoading')).toEqual([true]);
 
     const background = engine.last('setBackground') as number[];
@@ -158,55 +151,69 @@ describe('options', () => {
     expect(engine.last('setSky')).toEqual([false]);
     expect(engine.last('setImmediateLoading')).toEqual([false]);
     expect(engine.last('setBackground')).toEqual([1, 0, 0]);
-    expect(engine.last('setTerrain')?.slice(0, 4)).toEqual([TERRAIN_TILES.url, 2, 14, false]);
+    expect(engine.last('setTerrain')).toEqual(['{}', 2, []]);
     expect(map.getCamera()).toMatchObject({ center: [5, 45], zoom: 8 });
   });
 
-  test('terrain: true takes every default; setTerrain(false) removes it', async () => {
+  test('terrain: the options sent as JSON without the exaggeration, which goes by itself; setTerrain(false) removes it', async () => {
     const { engine, map } = await create({ terrain: true });
-    // The worldwide Terrain Tiles, decoded by a loader of the page, the altitudes as served
-    const [url, exaggeration, maxZoom, geoid, loader] = engine.last('setTerrain') ?? [];
 
-    expect([url, exaggeration, maxZoom, geoid]).toEqual([TERRAIN_TILES.url, 1, 14, false]);
-    expect(loader).toBeInstanceOf(Function);
-    // The same loader for the same tiles: the engine keeps them when the exaggeration changes
-    map.setTerrain({ exaggeration: 2 });
-    expect(engine.last('setTerrain')?.[4]).toBe(loader);
-    map.setTerrain(false);
-    expect(engine.last('setTerrain')).toEqual([undefined, 1, undefined, undefined, undefined]);
-  });
-
-  test("the IGN's terrain model by name, raised by the geoid; another encoding decoded by a loader", async () => {
-    const { engine, map } = await create({ terrain: 'ign' });
-
-    expect(engine.last('setTerrain')).toEqual([TERRAIN_URL, 1, 15, true, undefined]);
+    // Every default: the engine resolves the preset
+    expect(engine.last('setTerrain')).toEqual(['{}', 1, []]);
+    map.setTerrain('ign');
+    expect(engine.last('setTerrain')).toEqual(['{"model":"ign"}', 1, []]);
     map.setTerrain({ model: 'ign', exaggeration: 1.5, geoid: false });
-    expect(engine.last('setTerrain')).toEqual([TERRAIN_URL, 1.5, 15, false, undefined]);
+    expect(engine.last('setTerrain')).toEqual(['{"model":"ign","geoid":false}', 1.5, []]);
     map.setTerrain({ url: 'https://dem.example/{z}/{x}/{y}.png', encoding: 'mapbox' });
-
-    const [url, , maxZoom, geoid, loader] = engine.last('setTerrain') ?? [];
-
-    expect([url, maxZoom, geoid]).toEqual(['https://dem.example/{z}/{x}/{y}.png', 15, false]);
-    expect(loader).toBeInstanceOf(Function);
+    expect(engine.last('setTerrain')).toEqual([
+      '{"url":"https://dem.example/{z}/{x}/{y}.png","encoding":"mapbox"}',
+      1,
+      [],
+    ]);
+    map.setTerrain(false);
+    expect(engine.last('setTerrain')).toEqual([undefined, 1, []]);
   });
 
-  test('terrain sources composed in one loader: the finest level of all, the geoid of one for all, kept', async () => {
+  test('terrain COGs: read by a loader of the page named by index, the same for the same file', async () => {
+    const { engine, map } = await create({ terrain: { url: 'https://dem.example/dem.tif' } });
+    const [options, , loaders] = engine.last('setTerrain') ?? [];
+
+    expect(JSON.parse(options as string)).toEqual({ url: 'https://dem.example/dem.tif', format: 'cog', loader: 0 });
+    expect(loaders).toHaveLength(1);
+    expect((loaders as unknown[])[0]).toBeInstanceOf(Function);
+
+    // Only the exaggeration changed: the same function, so the engine keeps its tiles
+    map.setTerrain({ url: 'https://dem.example/dem.tif', exaggeration: 2 });
+
+    const [, exaggeration, again] = engine.last('setTerrain') ?? [];
+
+    expect(exaggeration).toBe(2);
+    expect((again as unknown[])[0]).toBe((loaders as unknown[])[0]);
+  });
+
+  test('terrain sources: each COG given the index of its loader, the others sent as they are', async () => {
     const sources = [
       { model: 'terrain-tiles' as const },
-      { model: 'ign' as const, bounds: [-5, 41, 10, 51] as [number, number, number, number] },
+      { url: 'https://dem.example/a.tif', bounds: [-5, 41, 10, 51] as [number, number, number, number] },
       { height: 20, mode: 'subtract' as const },
+      { url: 'https://dem.example/b', format: 'cog' as const },
     ];
-    const { engine, map } = await create({ terrain: { sources } });
-    const [url, exaggeration, maxZoom, geoid, loader] = engine.last('setTerrain') ?? [];
+    const { engine, map } = await create({ terrain: { sources, exaggeration: 3 } });
+    const [options, exaggeration, loaders] = engine.last('setTerrain') ?? [];
 
-    expect(String(url)).toStartWith('composed:');
-    expect([exaggeration, maxZoom, geoid]).toEqual([1, 15, true]);
-    expect(loader).toBeInstanceOf(Function);
-    expect(map.attributions()).toEqual(expect.arrayContaining([TERRAIN_TILES_ATTRIBUTION, IGN_ATTRIBUTION]));
-    map.setTerrain({ sources, exaggeration: 2 });
-    expect(engine.last('setTerrain')?.[4]).toBe(loader);
-    map.setTerrain({ sources: sources.slice(0, 1), geoid: false });
-    expect(engine.last('setTerrain')?.slice(2, 4)).toEqual([14, false]);
+    expect(exaggeration).toBe(3);
+    expect(JSON.parse(options as string)).toEqual({
+      sources: [
+        { model: 'terrain-tiles' },
+        { url: 'https://dem.example/a.tif', bounds: [-5, 41, 10, 51], format: 'cog', loader: 0 },
+        { height: 20, mode: 'subtract' },
+        { url: 'https://dem.example/b', format: 'cog', loader: 1 },
+      ],
+    });
+    expect(loaders).toHaveLength(2);
+
+    // The credits are the engine's, as it returned them
+    expect(map.attributions()).toContain(TERRAIN_CREDITS);
   });
 
   test('atmosphere: colors as RGB 0-1, then the three blends', async () => {
@@ -247,10 +254,12 @@ describe('options', () => {
     expect(credits(container)).toBe(`${IGN_ATTRIBUTION} | Mine`);
     map.setBasemap('none');
     expect(credits(container)).toBe('Mine');
+    // The relief's credits are those the engine returns
     map.setTerrain(true);
-    expect(credits(container)).toBe(`${TERRAIN_TILES_ATTRIBUTION} | Mine`);
-    // The IGN hillshade and terrain model: the IGN credits once
-    map.setTerrain('ign');
+    expect(credits(container)).toBe(`${TERRAIN_CREDITS} | Mine`);
+    map.setTerrain(false);
+    expect(credits(container)).toBe('Mine');
+    // The IGN hillshade: the IGN credits once
     map.setBasemap('none', 0.4);
     expect(credits(container)).toBe(`${IGN_ATTRIBUTION} | Mine`);
     // A former name throws, naming the new one
@@ -258,6 +267,22 @@ describe('options', () => {
     map.setBasemap('ign-ortho');
     expect(String(engine.last('addRaster')?.[0])).toContain('ORTHOIMAGERY.ORTHOPHOTOS');
     expect((engine.last('setGlobeColor') as number[]).map((v) => Math.round(v * 255))).toEqual([10, 59, 89]);
+  });
+
+  test('a relief given at creation shows its credits, with no layer added after', async () => {
+    const container = new FakeElement('div');
+    const map = await GeoMap.create(container as unknown as HTMLElement, {
+      basemap: 'none',
+      terrain: true,
+      workers: false,
+    });
+
+    maps.push(map);
+
+    const credits = (element: FakeElement): string | undefined =>
+      element.className === 'isard-attrib-inner' ? element.innerHTML : element.children.map(credits).find(Boolean);
+
+    expect(credits(container)).toBe(TERRAIN_CREDITS);
   });
 
   test("a raster's credits while it is on the map; the Géoplateforme's rasters credit the IGN", async () => {
@@ -325,44 +350,11 @@ describe('options', () => {
       element.className === 'isard-attrib-inner' ? element : element.children.map(credits).find(Boolean);
 
     expect(credits(container)?.innerHTML).toBe('NASA');
-    // NASA's LOLA model, from its image service in the Moon's Mercator, its altitudes left as served
+    // The body's own relief is the engine's to resolve: only `{}` is sent
     map.setTerrain(true);
-
-    const [url, exaggeration, maxZoom, geoid] = engine.last('setTerrain') ?? [];
-
-    expect([exaggeration, maxZoom, geoid]).toEqual([1, 8, false]);
-    expect(url).toStartWith(
-      'https://trek.nasa.gov/moon/trekarcgis/rest/services/LRO_LOLA_DEM_Global_128ppd_v04/ImageServer/exportImage?',
-    );
-    expect(url).toContain('format=bsq&pixelType=F32&size=256,256');
-    expect(url).toEndWith('&bbox={bbox}');
-
-    const wkt = JSON.parse(decodeURIComponent(/imageSR=([^&]+)/.exec(url as string)?.[1] ?? '')).wkt as string;
-
-    expect(wkt).toContain('SPHEROID["S",1737400,0]');
-    expect(wkt).toContain('PROJECTION["Mercator"]');
-    // The braces of the WKT are escaped: only {bbox} is filled
-    expect((url as string).match(/[{}]/g)).toEqual(['{', '}']);
-    // A url of the page's own: its finest level 15 by default
+    expect(engine.last('setTerrain')).toEqual(['{}', 1, []]);
     map.setTerrain({ url: 'https://moon.example/{z}/{x}/{y}.bil', exaggeration: 3 });
-    expect(engine.last('setTerrain')).toEqual(['https://moon.example/{z}/{x}/{y}.bil', 3, 15, false, undefined]);
-  });
-
-  test('an ArcGIS image service gives raw altitudes in the Mercator of the body', async () => {
-    const { engine, map } = await create({
-      terrain: { url: 'https://dem.example/arcgis/rest/services/D/ImageServer/' },
-    });
-
-    expect(engine.last('setTerrain')).toEqual([
-      'https://dem.example/arcgis/rest/services/D/ImageServer/exportImage?f=image&format=bsq&pixelType=F32' +
-        '&size=256,256&bboxSR=3857&imageSR=3857&bbox={bbox}',
-      1,
-      15,
-      false,
-      undefined,
-    ]);
-    map.setTerrain({ url: 'https://dem.example/D/ImageServer?token=1' });
-    expect(engine.last('setTerrain')?.[0]).toBe('https://dem.example/D/ImageServer?token=1');
+    expect(engine.last('setTerrain')).toEqual(['{"url":"https://moon.example/{z}/{x}/{y}.bil"}', 3, []]);
   });
 
   test('another body: its radius and flattening, its atmosphere and color', async () => {
@@ -377,8 +369,6 @@ describe('options', () => {
     const { engine: sphere } = await create({ body: { radius: 1000 } });
 
     expect(sphere.last('setBody')).toEqual([1000, 0, undefined, -10, 10]);
-    // No relief of its own: a url is needed
-    await expect(create({ body: { radius: 1000 }, terrain: true })).rejects.toThrow(/needs a url/);
 
     const { engine: rough } = await create({ body: { radius: 1000, relief: [-50, 120] } });
 
@@ -417,16 +407,8 @@ describe('options', () => {
     expect(engine.last('setBackground')).toEqual([0, 0, 0]);
     expect((engine.last('setGlobeColor') as number[]).map((v) => Math.round(v * 255))).toEqual([0xb5, 0x71, 0x4a]);
     expect(map.getCamera()).toEqual({ center: [0, 0], zoom: 2, pitch: 0, bearing: 0 });
-    // NASA's MOLA model, in the Mercator of Mars's sphere
     map.setTerrain({ exaggeration: 2 });
-
-    const [url, exaggeration, maxZoom, geoid] = engine.last('setTerrain') ?? [];
-
-    expect([exaggeration, maxZoom, geoid]).toEqual([2, 8, false]);
-    expect(url).toStartWith(
-      'https://trek.nasa.gov/mars/trekarcgis/rest/services/mola128_mola64_merge_90Nto90S_SimpleC_clon0/',
-    );
-    expect(decodeURIComponent(url as string)).toContain('SPHEROID[\\"S\\",3396190,0]');
+    expect(engine.last('setTerrain')).toEqual(['{}', 2, []]);
   });
 
   test('an equirectangular raster is reprojected by a loader, one level finer in Web Mercator', async () => {
@@ -462,7 +444,7 @@ describe('options', () => {
     }
   });
 
-  test('the relief and the reprojected rasters are decoded by the workers of the map, or in the page without', async () => {
+  test('the reprojected rasters are drawn by the workers of the map', async () => {
     const sent: { type: string; id: number }[] = [];
 
     class RecordingWorker {
@@ -472,8 +454,7 @@ describe('options', () => {
         if (message.type === 'geodesy' || message.type === 'crs') return;
         sent.push(message);
 
-        const answer =
-          message.type === 'heights' ? { heights: Float32Array.of(1) } : { image: { width: 256, height: 256 } };
+        const answer = { image: { width: 256, height: 256 } };
 
         queueMicrotask(() => this.onmessage?.({ data: { id: message.id, ...answer } }));
       }
@@ -484,14 +465,8 @@ describe('options', () => {
     const signal = new AbortController().signal;
 
     try {
-      const { map, engine } = await create({ workers: 2, terrain: true });
-      const terrain = engine.last('setTerrain')?.[4] as (...a: unknown[]) => Promise<Float32Array | null>;
+      const { map, engine } = await create({ workers: 2 });
 
-      expect(await terrain(3, 4, 5, signal)).toEqual(Float32Array.of(1));
-
-      const url = TERRAIN_TILES.url.replace('{z}', '3').replace('{x}', '4').replace('{y}', '5');
-
-      expect(sent[0]).toMatchObject({ type: 'heights', url, encoding: 'terrarium', floor: 0 });
       map.addRaster({ url: 'https://trek.example/{z}/{y}/{x}.jpg', grid: 'equirectangular', maxZoom: 8 });
 
       const raster = engine.last('addRaster')?.[6] as (...a: unknown[]) => Promise<unknown>;
@@ -507,17 +482,6 @@ describe('options', () => {
       const rows = [0, 1, 2].flatMap((row) => [4, 5, 6, 7].map((col) => `https://trek.example/4/${row}/${col}.jpg`));
 
       expect(job.sources.map((s) => s.url)).toEqual(rows);
-      // Without workers: fetched in the page
-      sent.length = 0;
-      fetchMock.mockClear();
-
-      const { engine: alone } = await create({ workers: false, terrain: true });
-      const local = alone.last('setTerrain')?.[4] as (...a: unknown[]) => Promise<Float32Array | null>;
-
-      // The fetched bytes are no PNG (and the test has no createImageBitmap): a rejection, the engine retries
-      await expect(local(3, 4, 5, signal)).rejects.toThrow();
-      expect(fetchMock.mock.calls.map(([u]) => u)).toEqual([url]);
-      expect(sent).toEqual([]);
     } finally {
       restoreWorkers();
     }
@@ -532,39 +496,12 @@ describe('options', () => {
     expect(engine.args('removeLayer')).toEqual([]);
   });
 
-  test('a PNG encoding of the relief takes a tile URL: an image service or a {bbox} throws', async () => {
-    const { map } = await create();
+  test("the relief's credits are the engine's: those of the last relief it read", async () => {
+    const { map } = await create({ body: 'moon', terrain: true });
 
-    expect(() => map.setTerrain({ url: 'https://dem.example/ImageServer', encoding: 'terrarium' })).toThrow(
-      "isard: the 'terrarium' terrain encoding takes a tile URL with {z}, {x} and {y}",
-    );
-    expect(() => map.setTerrain({ url: 'https://dem.example/wms?BBOX={bbox}', encoding: 'mapbox' })).toThrow(
-      "the 'mapbox' terrain encoding",
-    );
-    expect(() => map.setTerrain({ url: 'https://dem.example/wms?BBOX={bbox}' })).not.toThrow();
-  });
-
-  test("NASA's relief of the Moon and Mars is credited; a relief of the application's is not", async () => {
-    const container = new FakeElement('div');
-    const map = await GeoMap.create(container as unknown as HTMLElement, {
-      body: 'moon',
-      terrain: true,
-      workers: false,
-    });
-
-    maps.push(map);
-
-    const credits = (element: FakeElement): string | undefined =>
-      element.className === 'isard-attrib-inner' ? element.innerHTML : element.children.map(credits).find(Boolean);
-
-    expect(credits(container)).toBe(BODY_TERRAINS.moon.attribution);
-    expect(credits(container)).toContain('LOLA terrain model, NASA/GSFC/MIT');
-    map.setTerrain({ url: 'https://dem.example/ImageServer' });
-    expect(credits(container) ?? '').toBe('');
-
-    const mars = await create({ body: 'mars', terrain: true, attributionControl: true });
-
-    expect(credits(mars.container)).toContain('MOLA terrain model, NASA/JPL/GSFC');
+    expect(map.attributions()).toEqual([TERRAIN_CREDITS]);
+    map.setTerrain(false);
+    expect(map.attributions()).toEqual([]);
   });
 
   test('setMinZoom and setMaxZoom keep the other end', async () => {

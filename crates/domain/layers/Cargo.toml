@@ -50,6 +50,8 @@ criterion.workspace = true
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 # A small SOG file written for the 3D Tiles contents' test and benchmark (lossless WebP images)
 image-webp = "0.2"
+# The pools the ground's characterization names (`tests/ground_draws.rs`)
+isard-rhi = { path = "../../systems/rhi" }
 
 [[bench]]
 name = "mvt"
@@ -74,4 +76,8 @@ required-features = ["tiles3d"]
 
 [[bench]]
 name = "styles"
+harness = false
+
+[[bench]]
+name = "relief"
 harness = false

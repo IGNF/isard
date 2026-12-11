@@ -1,16 +1,16 @@
 //! Benchmarks of the hot paths of `isard-core`: tile selection, the pieces of a network, label placement, the
-//! triangulation of fills, the geoid added to a tile of altitudes. `cargo bench -p isard-core` (add a filter: `cargo
+//! triangulation of fills. `cargo bench -p isard-core` (add a filter: `cargo
 //! bench -p isard-core -- select`)
 
 use criterion::{Criterion, criterion_group, criterion_main};
 use glam::DVec2;
 use isard_core::cartography::symbols::collision::Grid;
 use isard_core::cartography::symbols::{Labels, Scene, build, text_style};
-use isard_core::mesh::pieces;
 use isard_graphic_engine::scene::pieces::Lines;
 use isard_graphic_engine::scene::shapes;
 use isard_graphic_engine::scene::shapes::Polygons;
 use isard_map::camera::Camera;
+use isard_map::camera::visible;
 use std::hint::black_box;
 
 fn camera(zoom: f64, pitch: f64, globe: bool) -> Camera {
@@ -136,7 +136,7 @@ fn pieces_build(c: &mut Criterion) {
     let view = camera.view();
 
     group.bench_function("visible", |b| {
-        b.iter(|| pieces::visible(&built.grid, &built.start, black_box(&view), (0.0, 0.0), 0.0));
+        b.iter(|| visible::visible(&built.grid, &built.start, black_box(&view), (0.0, 0.0), 0.0));
     });
     group.finish();
 }
@@ -327,26 +327,6 @@ fn fill_memory(c: &mut Criterion) {
     group.finish();
 }
 
-/// A relief tile's altitudes raised to the ellipsoid (`to_ellipsoid`: the geoid at each of its pixels), in a grid, in
-/// one of the Antilles' with an island's over it, and far from all
-fn geoid_tiles(c: &mut Criterion) {
-    use isard_core::raster::TILE;
-    use isard_core::relief::to_ellipsoid;
-    use isard_map::camera::tiles::TileId;
-
-    let mut group = c.benchmark_group("relief::to_ellipsoid");
-    let mut heights = vec![0.0_f32; (TILE * TILE) as usize];
-
-    for (name, tile) in [
-        ("Paris z12", TileId::new(12, 2074, 1409)),
-        ("Guadeloupe z9", TileId::new(9, 168, 232)),
-        ("Atlantic z12", TileId::new(12, 1706, 1550)),
-    ] {
-        group.bench_function(name, |b| b.iter(|| to_ellipsoid(black_box(tile), &mut heights)));
-    }
-    group.finish();
-}
-
 criterion_group!(
     benches,
     tile_selection,
@@ -355,7 +335,6 @@ criterion_group!(
     collision_placement,
     label_placement,
     fill_triangulation,
-    fill_memory,
-    geoid_tiles
+    fill_memory
 );
 criterion_main!(benches);

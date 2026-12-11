@@ -1,9 +1,9 @@
-//! Relief: the altitudes of an elevation tile made ready for the pool, cleaned of the server's no-data and raised to
-//! the ellipsoid by the geoid, the levels a relief shows at on each body. The pool that keeps the tiles, imagery and
-//! relief alike, is the base's (`raster`).
+//! An elevation tile's altitudes made ready for the pool: an image service's validity mask applied, the server's
+//! no-data marked then filled (from the nearest altitude served, else from the nearest ancestor kept), raised to the
+//! ellipsoid by the geoid when asked.
 
-use crate::raster::TILE;
-use crate::raster::data::bilinear;
+use super::SIDE;
+use super::kept::bilinear;
 use glam::DVec2;
 use isard_geodesy::body::Body;
 use isard_geodesy::crs::lon_lat;
@@ -13,28 +13,6 @@ use isard_map::camera::tiles::TileId;
 /// Altitudes this far below the lowest ground of the body are the server's no-data (-99999 on the Géoplateforme,
 /// -32768 in 16-bit rasters): under -1250 m on the Earth
 const NO_DATA_MARGIN: f64 = 800.0;
-
-/// Levels of the relief: coarser, it would not show; finer, even a 1 m grid (RGE ALTI) gains nothing at a 16 × 16 mesh
-const TERRAIN_MIN_Z: u8 = 6;
-const TERRAIN_MAX_Z: u8 = 15;
-
-/// First and last levels of the relief of a body, `max_z` asked (the finest by default): from level 6 on the Earth,
-/// as many levels coarser as the body's relief is larger for its size (it shows from further away: level 3 on the
-/// Moon and Mars)
-#[must_use]
-pub fn terrain_levels(body: &Body, max_z: Option<u8>) -> (u8, u8) {
-    let coarser = body.relief_scale().log2().round().clamp(0.0, f64::from(TERRAIN_MIN_Z));
-    let min_z = TERRAIN_MIN_Z - coarser as u8;
-
-    (min_z, max_z.unwrap_or(TERRAIN_MAX_Z).clamp(min_z, TERRAIN_MAX_Z))
-}
-
-/// Whether the altitudes of a relief are raised by the French geoid: when asked (not by default: the altitudes as
-/// served), and only on the Earth, whose geoid it is
-#[must_use]
-pub fn terrain_geoid(geoid: Option<bool>, body: &Body) -> bool {
-    geoid.unwrap_or(false) && body.is_earth()
-}
 
 /// Below this, an altitude of the body is no-data
 #[must_use]
@@ -59,7 +37,7 @@ const NO_DATA_BAND: usize = 2;
 /// No-data (outside the coverage, under `below`, not a number) marked as NaN, with the band of pixels around it, for
 /// `fill_no_data` to fill once the tile is uploaded, when the coarser tiles loaded around it are known
 pub fn mark_no_data(heights: &mut [f32], below: f32) {
-    let size = TILE as usize;
+    let size = SIDE;
     let void: Vec<bool> = heights.iter().map(|&h| h <= below || !h.is_finite()).collect();
 
     // Most tiles: served whole
@@ -88,13 +66,13 @@ pub fn mark_no_data(heights: &mut [f32], below: f32) {
 /// The no-data of a tile (`mark_no_data`) filled. In a tile partly served, each pixel takes the altitude of the
 /// nearest pixel served: the ground goes on past the edge of the coverage, neither wall at a border nor pit at the
 /// coast. A tile not served at all takes its nearest ancestor loaded (`ancestor`: that tile and its coarse copy,
-/// `Coarse::heights`), else 0
+/// `KeptTile::heights`), else 0
 pub fn fill_no_data(heights: &mut [f32], tile: TileId, ancestor: Option<(TileId, &[f32])>) {
     if !heights.iter().any(|h| h.is_nan()) {
         return;
     }
 
-    let size = TILE as usize;
+    let size = SIDE;
 
     if heights.len() == size * size && !heights.iter().all(|h| h.is_nan()) {
         nearest_fill(heights, size);
@@ -170,7 +148,7 @@ pub fn to_ellipsoid(tile: TileId, heights: &mut [f32]) {
         return;
     }
 
-    let size = TILE as usize;
+    let size = SIDE;
     let at = |k: usize, lo: f64, hi: f64| lo + (hi - lo) * (k as f64 + 0.5) / size as f64;
     let lons: Vec<f64> = (0..size)
         .map(|i| lon_lat(glam::DVec2::new(at(i, min.x, max.x), 0.5)).x)
@@ -188,20 +166,11 @@ pub fn to_ellipsoid(tile: TileId, heights: &mut [f32]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::raster::CPU_HEIGHTS;
-
-    #[test]
-    fn the_geoid_only_when_asked_and_on_the_earth() {
-        assert!(!terrain_geoid(None, &Body::EARTH));
-        assert!(terrain_geoid(Some(true), &Body::EARTH));
-        assert!(!terrain_geoid(Some(false), &Body::EARTH));
-        assert!(!terrain_geoid(Some(true), &Body::MOON));
-        assert!(!terrain_geoid(Some(true), &Body::MARS));
-    }
+    use crate::relief::kept::KEPT_SIDE;
 
     #[test]
     fn no_data_takes_the_nearest_altitude_served() {
-        let size = TILE as usize;
+        let size = SIDE;
         let below = no_data(&Body::EARTH);
 
         assert_eq!(below, -1250.0);
@@ -237,10 +206,10 @@ mod tests {
         // Outside the coverage: the altitudes of its parent there (a slope rising east)
         let tile = TileId::new(3, 2, 2);
         let parent = tile.parent().unwrap();
-        let coarse: Vec<f32> = (0..CPU_HEIGHTS * CPU_HEIGHTS)
-            .map(|k| 1000.0 + 100.0 * (k % CPU_HEIGHTS) as f32)
+        let coarse: Vec<f32> = (0..KEPT_SIDE * KEPT_SIDE)
+            .map(|k| 1000.0 + 100.0 * (k % KEPT_SIDE) as f32)
             .collect();
-        let size = TILE as usize;
+        let size = SIDE;
         let mut h = vec![-99_999.0; size * size];
 
         mark_no_data(&mut h, no_data(&Body::EARTH));
@@ -268,23 +237,6 @@ mod tests {
     }
 
     #[test]
-    fn relief_starts_coarser_on_smaller_bodies() {
-        assert_eq!(terrain_levels(&Body::EARTH, None), (6, 15));
-        assert_eq!(terrain_levels(&Body::EARTH, Some(3)), (6, 6));
-        assert_eq!(terrain_levels(&Body::EARTH, Some(20)), (6, 15));
-        assert_eq!(terrain_levels(&Body::MOON, Some(8)), (3, 8));
-        assert_eq!(terrain_levels(&Body::MARS, Some(8)), (3, 8));
-
-        // A body flatter than the Earth starts at level 6 all the same
-        let flat = Body {
-            relief: (-10.0, 10.0),
-            ..Body::MOON
-        };
-
-        assert_eq!(terrain_levels(&flat, None), (6, 15));
-    }
-
-    #[test]
     fn the_mask_marks_no_data() {
         // Ten pixels: the 2nd and the 10th invalid (bits 0), the mask's last byte only partly used
         let mut h: Vec<f32> = (0..10).map(|k| k as f32 * 100.0).collect();
@@ -302,7 +254,7 @@ mod tests {
         let n = 1u32 << 10;
         let m = isard_geodesy::crs::mercator(2.35, 48.85);
         let tile = TileId::new(10, (m.x * f64::from(n)) as u32, (m.y * f64::from(n)) as u32);
-        let mut h = vec![0f32; (TILE * TILE) as usize];
+        let mut h = vec![0f32; SIDE * SIDE];
 
         to_ellipsoid(tile, &mut h);
         assert!(h.iter().all(|&v| v > 30.0 && v < 60.0), "{}", h[0]);

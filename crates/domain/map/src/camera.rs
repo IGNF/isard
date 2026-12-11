@@ -31,6 +31,7 @@
 //! - `tiles`: how a view sees the Web Mercator tiles (`TileMeasure`), what the tiles' streaming traverses with.
 //! - `volumes`: how a view sees the bounding volumes of a 3D Tiles tileset (`StreamedVolumes`), what its streaming
 //!   traverses with.
+//! - `visible`: what a layer over the ground reads of the view: its squares in view (`Visible`), its look, the horizon.
 
 mod clearance;
 mod conic;
@@ -45,6 +46,7 @@ mod pose;
 pub mod tiles;
 mod transverse;
 mod uniforms;
+pub mod visible;
 pub mod volumes;
 
 pub use conic::ConicFrame;

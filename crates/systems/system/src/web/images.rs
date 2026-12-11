@@ -1,6 +1,8 @@
 //! `ImageDecode` in the browser: the response's `Blob` handed to `createImageBitmap` (off the main thread, the browser's
 //! own decoder), straight alpha, its colors as they are, at the size asked for. A raster tile's edges are read by the
 //! page's decoding workers when they are given (their `decodeImage(blob, size, signal)`), never on the main thread.
+//! Pixels read as data (`decode_pixels`, a relief's altitudes) are read by those workers too (`decodePixels`), in the
+//! page only without them.
 
 use crate::ports::image_decode::{DecodeError, DecodeSize, Decoded, ImageDecode};
 use wasm_bindgen::JsCast;
@@ -52,6 +54,11 @@ impl ImageDecode for Images<'_> {
         }
 
         let options = bitmap_options(size.side());
+
+        // Colors read as data: the nearest pixel, never a blend of two
+        if let DecodeSize::Pixels(_) = size {
+            options.set_resize_quality(web_sys::ResizeQuality::Pixelated);
+        }
         let promise = create_image_bitmap(&blob, &options).map_err(|e| unreadable(&e))?;
         let image = JsFuture::from(promise).await.map_err(|e| unreadable(&e))?;
 
@@ -60,6 +67,74 @@ impl ImageDecode for Images<'_> {
             edges: None,
         })
     }
+
+    async fn decode_pixels(&self, blob: web_sys::Blob, side: u32) -> Result<Vec<u8>, DecodeError> {
+        if let Some(workers) = self.workers
+            && let Some(pixels) = pixels_by_workers(workers, &blob, side, self.signal.as_ref()).await?
+        {
+            return Ok(pixels);
+        }
+
+        let Decoded { image, .. } = self.decode(blob, DecodeSize::Pixels(side)).await?;
+        let pixels = pixels_of(&image, side);
+
+        image.close();
+        pixels
+    }
+}
+
+/// The pixels of an image of `side` × `side`, read back from a canvas of the page
+fn pixels_of(image: &web_sys::ImageBitmap, side: u32) -> Result<Vec<u8>, DecodeError> {
+    let failed = |e: JsValue| unreadable(&e);
+    let canvas = web_sys::OffscreenCanvas::new(side, side).map_err(failed)?;
+    let context: web_sys::OffscreenCanvasRenderingContext2d = canvas
+        .get_context("2d")
+        .map_err(failed)?
+        .ok_or_else(|| DecodeError::Unreadable("no 2D context".into()))?
+        .unchecked_into();
+
+    context.draw_image_with_image_bitmap(image, 0.0, 0.0).map_err(failed)?;
+
+    let data = context
+        .get_image_data(0.0, 0.0, f64::from(side), f64::from(side))
+        .map_err(failed)?;
+
+    Ok(data.data().0)
+}
+
+/// The pixels of an image decoded by the page's decoding workers at `side` × `side`; None when they have no such
+/// method or no worker left (they resolve with null). A rejection is a decoding error, or the decoding aborted
+async fn pixels_by_workers(
+    workers: &JsValue,
+    blob: &web_sys::Blob,
+    side: u32,
+    signal: Option<&web_sys::AbortSignal>,
+) -> Result<Option<Vec<u8>>, DecodeError> {
+    let Some(decode) = js_sys::Reflect::get(workers, &JsValue::from_str("decodePixels"))
+        .ok()
+        .and_then(|method| method.dyn_into::<js_sys::Function>().ok())
+    else {
+        return Ok(None);
+    };
+    let failed = |error: JsValue| match signal {
+        Some(signal) if signal.aborted() => DecodeError::Aborted,
+        _ => unreadable(&error),
+    };
+    let signal = signal.map_or(JsValue::UNDEFINED, Into::into);
+    let promise = decode.call3(workers, blob, &side.into(), &signal).map_err(failed)?;
+    let pixels = JsFuture::from(js_sys::Promise::resolve(&promise))
+        .await
+        .map_err(failed)?;
+
+    if pixels.is_null() || pixels.is_undefined() {
+        return Ok(None);
+    }
+
+    let pixels: js_sys::Uint8Array = pixels
+        .dyn_into()
+        .map_err(|_| DecodeError::Unreadable("the workers gave no pixels".into()))?;
+
+    Ok(Some(pixels.to_vec()))
 }
 
 /// The options of `createImageBitmap` for an image the shaders read: straight alpha (they blend it), colors as they
@@ -71,6 +146,7 @@ pub fn bitmap_options(side: Option<u32>) -> web_sys::ImageBitmapOptions {
 
     options.set_premultiply_alpha(web_sys::PremultiplyAlpha::None);
     options.set_color_space_conversion(web_sys::ColorSpaceConversion::None);
+
     if let Some(side) = side {
         options.set_resize_width(side);
         options.set_resize_height(side);

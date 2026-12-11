@@ -19,12 +19,14 @@ use isard_engine::host::native::{Images, run_tasks, set_images, set_network};
 use isard_engine::layer::SceneLayer;
 use isard_engine::map::{FrameHooks, Layers, Map, Slot, Step};
 use isard_engine::probe::{Probe, SIDE, Solid};
-use isard_engine::raster::{DrawContext, RasterOptions, RasterSource, terrain_geoid, terrain_levels};
+use isard_engine::raster::{DrawContext, RasterOptions, RasterSource};
 use isard_engine::vector_tiles::VectorTileMap;
 use isard_graphic_engine::renderer::draw::Resources;
 use isard_graphic_engine::renderer::frame::{Scene, Targets, depth_node, walk};
 use isard_graphic_engine::renderer::graph::{Layering, Listed};
+use isard_graphic_engine::renderer::ground::{Grid, Look};
 use isard_graphic_engine::renderer::picking::{self, Block, Drawn, Requests};
+use isard_layers::xyz::ground::ground_view;
 use isard_map::camera::Pose;
 use isard_map::camera::View as CameraView;
 use isard_map::navigation::controls::{Finger, Key, Scroll};
@@ -33,7 +35,6 @@ use isard_metal::draw::Renderer;
 use isard_rhi::memory::{Gpu, Image, TargetFormat};
 use isard_scene::backdrop::Backdrop;
 use isard_scene::depth_copy::{DepthCopy, Due};
-use isard_scene::ground::{Grid, Look};
 use isard_scene::shadows::{Shadows, Sun};
 use isard_system::native::{Network, cache_folder};
 use objc2::rc::Retained;
@@ -120,12 +121,11 @@ struct App {
     running: Option<Running>,
 }
 
-/// The map's ground (`Relief`) from a `Drawing`'s fields: the camera's state (`map.nav`) stays free to move by it
+/// The map's ground (`isard_engine::map::relief_ground`) from a `Drawing`'s fields: the camera's state (`map.nav`)
+/// stays free to move by it
 macro_rules! relief {
     ($drawing:expr) => {
-        Relief {
-            terrain: &$drawing.map.terrain,
-        }
+        isard_engine::map::relief_ground(&$drawing.map.terrain)
     };
 }
 
@@ -680,7 +680,7 @@ impl Drawing {
         let gpu = renderer.memory();
         let grid = Rc::new(Grid::new(gpu));
         let mut map = MetalMap {
-            ground: isard_scene::ground::Ground::new(grid.clone()),
+            ground: isard_graphic_engine::renderer::ground::Ground::new(grid.clone()),
             ..MetalMap::default()
         };
         let mut backdrop = Backdrop::new(gpu, grid);
@@ -1030,7 +1030,7 @@ fn ground_lists(
     steps
         .iter()
         .map(|step| match step {
-            Step::Rasters(draw) => Some(map.ground.list(*draw, view)),
+            Step::Rasters(draw) => Some(map.ground.list(*draw, &ground_view(view))),
             Step::Layer(_) => None,
         })
         .collect()
@@ -1083,19 +1083,9 @@ impl Drawing {
     /// tops made again as finer relief comes in, its center down to the relief, its eye kept clear of the relief and
     /// the buildings, the probes asked for what it measures
     fn follow_camera(&mut self) {
-        let terrain = &self.map.terrain;
-        let tops = || {
-            terrain
-                .as_ref()
-                .map(|(source, exaggeration)| source.tops(*exaggeration))
-                .unwrap_or_default()
-        };
-        let relief = terrain
-            .as_ref()
-            .map(|(source, _)| (source.generation(), &tops as &dyn Fn() -> _));
-        let (ground, mut probes) = (relief!(self), probes!(self, Some(&mut self.probe)));
+        let mut probes = probes!(self, Some(&mut self.probe));
 
-        self.map.nav.follow(&ground, &mut probes, relief);
+        isard_engine::map::follow_camera(&mut self.map.nav, &self.map.terrain, &mut probes);
     }
 
     /// The picking passes asked for since the last frame, drawn after this one from its `steps` and `view`
@@ -1144,7 +1134,7 @@ impl Drawing {
         let block = Block::around(cursor, radius * self.ratio, size);
         // The relief's tiles as the frame's first stack of rasters drew them
         let relief = steps.iter().find_map(|step| match step {
-            Step::Rasters(draw) if map.terrain.is_some() => Some(map.ground.list(*draw, view)),
+            Step::Rasters(draw) if map.terrain.is_some() => Some(map.ground.list(*draw, &ground_view(view))),
             _ => None,
         });
         // `pick_slots` names layers only
@@ -1196,7 +1186,7 @@ impl Drawing {
             .iter()
             .map(|step| match step {
                 Step::Rasters(draw) if relief_drawn && map.terrain.is_some() => {
-                    Some(map.ground.list(*draw, &look.view))
+                    Some(map.ground.list(*draw, &ground_view(&look.view)))
                 }
                 _ => None,
             })
@@ -1232,19 +1222,6 @@ impl Drawing {
     }
 }
 
-/// The relief's altitude the camera asks of the map (`isard_map::ground::Ground`), from its tiles kept on the CPU
-struct Relief<'a> {
-    terrain: &'a Option<(RasterSource<()>, f32)>,
-}
-
-impl isard_map::ground::Ground for Relief<'_> {
-    fn relief_at(&self, m: glam::DVec2) -> Option<f64> {
-        let (source, exaggeration) = self.terrain.as_ref()?;
-
-        source.altitude(m).map(|h| h * f64::from(*exaggeration))
-    }
-}
-
 /// What the map's preparation asks of the engine on Metal: its layers the scene's, prepared from the frame alone
 struct Hooks<'a> {
     night: f32,
@@ -1263,9 +1240,10 @@ struct Hooks<'a> {
 
 impl FrameHooks<dyn SceneLayer, ()> for Hooks<'_> {
     fn place_labels(&mut self, map: &MetalMap, layers: &mut Layers<dyn SceneLayer, ()>) {
-        use isard_core::draw::overlay::TilePool;
-
-        let relief = map.terrain.as_ref().map(|(source, e)| (source as &dyn TilePool, *e));
+        let relief = map
+            .terrain
+            .as_ref()
+            .and_then(|(source, e)| isard_engine::map::frame_relief(source, *e));
 
         self.placing = self.placement.place(
             layers,
@@ -1282,23 +1260,24 @@ impl FrameHooks<dyn SceneLayer, ()> for Hooks<'_> {
         layer: &mut (dyn SceneLayer + 'static),
         drape: Option<&RasterSource<()>>,
     ) -> bool {
-        use isard_core::draw::overlay::TilePool;
-
         let frame = isard_scene::Frame {
             gpu: self.gpu,
-            camera: &map.nav.camera,
+            camera: isard_map::camera::visible::layer_camera(&map.nav.camera, self.view),
             view: self.view,
             sun: Some(self.sun),
             pixel_ratio: self.pixel_ratio,
-            relief: map.terrain.as_ref().map(|(source, e)| (source as &dyn TilePool, *e)),
-            drape: drape.map(|source| source as &dyn TilePool),
+            relief: map
+                .terrain
+                .as_ref()
+                .and_then(|(source, e)| isard_engine::map::frame_relief(source, *e)),
+            drape: drape.map(RasterSource::pages),
             night: self.night,
             canvas: self.canvas,
             effect_ids: false,
-            images: isard_scene::Images {
+            images: isard_graphic_engine::renderer::frame::FrameImages {
                 glyphs: map.glyphs.as_ref().map(isard_engine::symbols::GlyphAtlas::bound),
                 icons: map.icons.as_ref().map(isard_engine::symbols::IconAtlas::bound),
-                ..isard_scene::Images::default()
+                ..isard_graphic_engine::renderer::frame::FrameImages::default()
             },
             now: self.now,
             float_targets: true,
@@ -1311,29 +1290,8 @@ impl FrameHooks<dyn SceneLayer, ()> for Hooks<'_> {
 
 /// The IGN relief, raised by the geoid height (heights above the ellipsoid), on the camera's body
 fn terrain(gpu: &isard_rhi::metal::memory::Memory, map: &MetalMap) -> RasterSource<()> {
-    let body = map.nav.camera.body;
-    let (min_z, max_z) = terrain_levels(&body, Some(super::map::TERRAIN_MAX_ZOOM));
-
-    RasterSource::new(
-        gpu,
-        RasterOptions {
-            url: super::map::TERRAIN.to_owned(),
-            min_z,
-            max_z,
-            ground: true,
-            elevation: true,
-            body,
-            geoid: terrain_geoid(Some(true), &body),
-            size: 256,
-            loader: None,
-            blank: Rc::from([]),
-        },
-        Look {
-            opacity: 1.0,
-            saturation: 1.0,
-            clip: isard_engine::raster::UNCLIPPED,
-        },
-    )
+    RasterSource::relief(gpu, super::map::TERRAIN.to_owned(), map.nav.camera.body, Rc::from([]))
+        .unwrap_or_else(|e| unreachable!("the IGN relief's options: {e}"))
 }
 
 /// The Géoplateforme's basemap (orthophotos or PLAN IGN) from its WMTS, its blank tiles (known to the engine) counted
@@ -1348,7 +1306,7 @@ fn basemap(gpu: &isard_rhi::metal::memory::Memory, map: &MetalMap, basemap: Base
             min_z: 0,
             max_z: 19,
             ground: true,
-            elevation: false,
+            relief: None,
             body: map.nav.camera.body,
             geoid: false,
             size: 256,
@@ -1574,7 +1532,7 @@ mod tests {
         let gpu = renderer.memory();
         let grid = Rc::new(Grid::new(gpu));
         let map = MetalMap {
-            ground: isard_scene::ground::Ground::new(grid.clone()),
+            ground: isard_graphic_engine::renderer::ground::Ground::new(grid.clone()),
             ..MetalMap::default()
         };
         let backdrop = Backdrop::new(gpu, grid);

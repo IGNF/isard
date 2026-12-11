@@ -21,17 +21,17 @@
 //! or in relief. On flat ground only the top cap is built and uploaded; the prism is, from the polygons the layer keeps,
 //! on its first frame in relief.
 
+use crate::Frame;
 use crate::features::Features;
-use crate::fills::triangle_tables;
-use crate::frame::Frame;
 use glam::DVec2;
-use isard_core::mesh::pieces::{self, Visible};
-use isard_core::mesh::shapes::prisms::prism_heights;
 use isard_core::style::Layout;
-use isard_core::view::anchor::split;
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources, Span};
 use isard_graphic_engine::scene::pieces::Grid;
+use isard_graphic_engine::scene::prisms::prism_heights;
+use isard_graphic_engine::scene::prisms::triangle_tables;
 use isard_graphic_engine::scene::shapes::{self, OwnedPolygons, Pick, Polygons, Vertex, picks_of, prism_range};
+use isard_graphic_engine::scene::split;
+use isard_map::camera::visible::Visible;
 use isard_rhi::memory::{Buffer, BufferUse, Gpu, Image, Object, Table, TableFormat, TargetFormat};
 use isard_rhi::memory::{Group, Handle};
 
@@ -210,10 +210,10 @@ impl FillLayer {
     /// relief loads), as the vector tiles' are: their walls and caps cover far less of the screen than the body's
     /// whole range. Whether the table is in use
     fn hold_to_ground(&mut self, frame: &Frame, whole: (f64, f64), exaggeration: f32) -> bool {
-        let Some((source, _)) = frame.relief else {
+        let Some(relief) = frame.relief else {
             return false;
         };
-        let generation = source.generation();
+        let generation = relief.pages.pool.generation();
         let whole = (whole.0 * f64::from(exaggeration), whole.1 * f64::from(exaggeration));
         let size = self.grid.size;
         let mut changed = false;
@@ -224,7 +224,7 @@ impl FillLayer {
                 Some((read_at, ground)) if read_at == generation => ground,
                 _ => {
                     let min = self.grid.min + self.grid.corner(square);
-                    let ground = source.height_range(min, min + DVec2::splat(size));
+                    let ground = relief.altitudes.height_range(min, min + DVec2::splat(size));
 
                     if let Some(slot) = self.ground.get_mut(s) {
                         *slot = Some((generation, ground));
@@ -282,7 +282,7 @@ impl FillLayer {
 
         // The squares in view (the prisms of a volume reach through `prism_range`, and their faces past the far plane
         // still count: kept on it); the fills are drawn where they are, on no other copy of the world
-        let exaggeration = frame.relief.map_or(1.0, |(_, e)| e.max(1.0));
+        let exaggeration = frame.relief.map_or(1.0, |relief| relief.exaggeration.max(1.0));
         let (bottom, top) = prism_range(view.body.relief);
         let heights = if volume {
             let scale = view.vertical * f64::from(exaggeration);
@@ -305,7 +305,7 @@ impl FillLayer {
         if volume {
             let mut rest = Vec::new();
 
-            pieces::ranges_into(self.visible.squares(), &self.rest_start, &mut rest);
+            isard_graphic_engine::scene::pieces::ranges_into(self.visible.squares(), &self.rest_start, &mut rest);
             self.ranges.extend(rest);
         }
 

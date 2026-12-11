@@ -11,7 +11,7 @@ use crate::render::layers::models::ModelFileLayer;
 #[cfg(target_arch = "wasm32")]
 use crate::render::layers::tiles3d::Tiles3dLayer;
 use crate::render::layers::vectors::VectorLayer;
-pub use isard_scene::overlay::DrapeStyle;
+pub use isard_graphic_engine::renderer::overlay::DrapeStyle;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]

@@ -7,7 +7,7 @@
 //! marks none and colors every pixel it covers. The frame's fills then read their pixel's color.
 
 use super::tile::Tile;
-use crate::frame::Frame;
+use crate::Frame;
 use isard_graphic_engine::renderer::draw::{DrawList, Material, Pass, Passes, Span};
 use isard_graphic_engine::renderer::graph::Target;
 use isard_graphic_engine::renderer::material::PixelPart;
@@ -142,8 +142,8 @@ pub(super) fn prepare<'a>(
     let mut pixels = ReliefPixels::of(frame.gpu, kept, (frame.canvas, varied.len() as u32))?;
     let camera = frame.camera;
     let ((xh, xl), (yh, yl)) = (
-        isard_core::view::anchor::split(camera.center.x),
-        isard_core::view::anchor::split(camera.center.y),
+        isard_graphic_engine::scene::split(camera.center.x),
+        isard_graphic_engine::scene::split(camera.center.y),
     );
 
     frame.gpu.write(

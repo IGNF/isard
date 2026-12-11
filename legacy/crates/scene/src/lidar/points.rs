@@ -9,7 +9,7 @@
 //! depth packed, `draw::OFFSCREEN`), then laid over the frame with their depth (`Material::Edl`), still hidden by the
 //! relief and the buildings.
 
-use crate::frame::Frame;
+use crate::Frame;
 use glam::{DMat4, DVec3};
 use isard_core::style::RAMP_TEXELS;
 use isard_graphic_engine::renderer::draw::{DrawList, Material, Pass, Passes, Span};
@@ -215,7 +215,7 @@ impl PointDraws {
     pub fn prepare(&mut self, frame: &Frame, look: &Look, draws: &[Draw], edl: Option<(f64, f64)>) {
         let gpu = frame.gpu;
         let ratio = frame.pixel_ratio;
-        let viewport = (frame.camera.width * ratio, frame.camera.height * ratio);
+        let viewport = (frame.camera.size.0 * ratio, frame.camera.size.1 * ratio);
         let [lo, hi] = look.range;
         let hi = if hi > lo { hi } else { lo + 1.0 };
 
@@ -395,7 +395,7 @@ mod tests {
         let view = camera.view();
         let frame = Frame {
             gpu: &gpu,
-            camera: &camera,
+            camera: isard_map::camera::visible::layer_camera(&camera, &view),
             view: &view,
             sun: None,
             pixel_ratio: 1.0,
@@ -406,7 +406,7 @@ mod tests {
             effect_ids: false,
             now: 0.0,
             float_targets: true,
-            images: crate::Images::default(),
+            images: isard_graphic_engine::renderer::frame::FrameImages::default(),
         };
         let look = Look::of(&Style::default(), true, None, None);
         let draws_of: Vec<Draw> = (1..=nodes).map(|n| node(&view, n * 10)).collect();

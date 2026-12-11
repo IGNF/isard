@@ -9,15 +9,16 @@
 //! square: only the squares in view are drawn, a span of instances each. Circles of different squares overlapping may
 //! stack in another order than the points'.
 
+use crate::Frame;
 use crate::features::Features;
-use crate::frame::Frame;
-use crate::overlay::{self, DRAPE_MARGIN, Overlay};
 use glam::DVec2;
-use isard_core::mesh::pieces::Visible;
 use isard_core::mesh::points::{Point, sort};
 use isard_core::style::Layout;
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources, Span};
+use isard_graphic_engine::renderer::overlay::{DRAPE_MARGIN, Overlay};
 use isard_graphic_engine::scene::pieces::Grid;
+use isard_map::camera::visible;
+use isard_map::camera::visible::Visible;
 use isard_rhi::memory::{Buffer, BufferUse, Gpu};
 use isard_rhi::memory::{Group, Handle};
 
@@ -116,10 +117,10 @@ impl CircleLayer {
         }
 
         // The circles reach `CULL_MARGIN` out of their points
-        let look = overlay::look(
+        let look = visible::look(
             self.origin,
             frame.view,
-            frame.relief.map(|(_, e)| e),
+            frame.relief.map(|relief| relief.exaggeration),
             CULL_MARGIN / frame.view.world_size,
         );
         let ranges = self.visible.update(&self.grid, &self.start, frame.view, look);

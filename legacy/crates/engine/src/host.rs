@@ -1,6 +1,6 @@
 //! What the engine asks of its host, its ports: the time and its tasks (`Host::now`, `sleep`, `spawn`), the console,
 //! the requests and their abort (`Abort`), the raster tiles a request brings (`fetch_encoded_image`, decoded by
-//! `isard_system`'s `ImageDecode` port through `decode_image`; `fetch_heights`), the tiles an application draws itself
+//! `isard_system`'s `ImageDecode` port through `decode_image` and `decode_pixels`; `fetch_bytes`), the tiles an application draws itself
 //! (`TileLoader`, `CapLoader`), the images copied into textures (`Image`). The surface is the device's (`gpu::Gpu`: a
 //! canvas, a window or a texture).
 //!
@@ -115,10 +115,17 @@ pub trait Host {
         abort: &Self::Abort,
     ) -> impl Future<Output = Result<(Self::Image, Option<Vec<u8>>), Fetch>>;
 
-    /// A raster tile's altitudes: 256 × 256 little-endian f32, rows from the north, and the validity mask an `ArcGIS`
-    /// image service may send after them (1 bit a pixel). A server error may come as a 200 with an XML exception:
-    /// only a grid counts
-    fn fetch_heights(request: &TileRequest) -> impl Future<Output = Result<(Vec<f32>, Option<Vec<u8>>), Fetch>>;
+    /// An encoded image decoded into `side` × `side` RGBA8 pixels in the module's memory, read as data (a relief's
+    /// altitudes in their colors, `ImageDecode::decode_pixels`): by the page's decoding workers when there are some
+    fn decode_pixels(
+        encoded: Self::Encoded,
+        side: u32,
+        decoders: &Self::Decoders,
+        abort: &Self::Abort,
+    ) -> impl Future<Output = Result<Vec<u8>, Fetch>>;
+
+    /// A body in the module's memory: a relief's raw grid of altitudes, a DTED cell
+    fn fetch_bytes(request: &TileRequest) -> impl Future<Output = Result<Vec<u8>, Fetch>>;
 }
 
 /// A decoded image of the host, copied into textures
@@ -227,9 +234,3 @@ pub fn status(code: u16) -> Result<(), Fetch> {
         _ => Err(Fetch::Transient),
     }
 }
-
-/// The bytes of a full grid of altitudes (`Host::fetch_heights`), and of the mask that may follow it
-pub const HEIGHTS_BYTES: (usize, usize) = (
-    (isard_core::raster::TILE * isard_core::raster::TILE * 4) as usize,
-    (isard_core::raster::TILE * isard_core::raster::TILE / 8) as usize,
-);

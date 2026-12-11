@@ -84,8 +84,8 @@ impl LineLayer {
     /// (`set_sorted`); whether it is still being read back
     fn take_sorting(&mut self, frame: &Frame) -> bool {
         use super::parts::Read;
-        use isard_core::mesh::pieces::by_parts;
         use isard_graphic_engine::scene::pieces::Piece;
+        use isard_graphic_engine::scene::pieces::by_parts;
 
         let Some(reading) = &self.sorting else {
             return false;

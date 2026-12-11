@@ -43,8 +43,8 @@ flowchart TB
     (`images`, `projectors`, `quads`, `panorama`).
   - `render/`, three groups:
     - `layers/`, one module a kind of layer: `raster` (the sources' loading: requests, arrivals, the host's images copied, masks and caps, over the scene's
-      tiles, `isard_scene::raster`; the stack's pass wrapping the
-      scene's ground, `isard_scene::ground`, with its uploads, groups and passes), `ground` (ground layers), `features` (group 2: the per-feature tables; `lines`, `circles`,
+      tiles, `isard_scene::raster`; the ground's groups for the ground layers,
+      over the graphic engine's ground, `isard_graphic_engine::renderer::ground`), `ground` (ground layers), `features` (group 2: the per-feature tables; `lines`, `circles`,
       `fills`), `symbols` (the labels and the glyph and icon atlases), `extrusions` (buildings, colored by a
       network's values when linked: the scene's layer, `isard_scene::city::extrusions`), `vectors` (vector tiles drawn as
       geometry: the scene's layer, `isard_scene::cartography::vectors`, wrapped with wgpu's own passes: the pixels' colors over
@@ -60,8 +60,8 @@ flowchart TB
       `effects` (post-processing), `depth_copy` (the pipeline of the camera's depth copied, `isard_scene::depth_copy`).
     - `shared/`, what the layers share: `view` (the view's uniforms, `isard_graphic_engine::renderer::view`, bound as group 0 of
       every pipeline), `overlay` (group 1 of the layers over the ground: their anchor, the horizon, the
-      depth bias, the relief through a page table; its uniforms and page tables on the memory port, the tables
-      `Gpu::grid`s sized by the extent; a raster source read through the core's `TilePool`, its pool bound by handle,
+      depth bias, the relief through a page table, `isard_graphic_engine::renderer::overlay`; its uniforms and page tables on the memory port, the tables
+      `Gpu::grid`s sized by the extent; a raster source read through its pages (`isard_graphic_engine::renderer::pages::SourcePages`), its pool bound by handle,
       `isard_rhi::memory::Image`, kept by `isard_rhi::wgpu::memory`, made by `Gpu::array` and written by
       `Gpu::write_array`, the host's images copied in by the engine: `Gpu::copy_image`), `draped`, `grid`, `inputs` (the ground layers' textures; their uniforms laid out by
       `isard_graphic_engine::shaders::inputs`).
@@ -111,12 +111,10 @@ flowchart TB
 - The decoding workers run the 3D Tiles module (`isard_tiles3d_bg.wasm`, `legacy/crates/tiles3d` with `module`), not the
   engine: the engine takes what they decode. The tiles' loading state (`isard_core::loading`) and vertices
   (`isard_graphic_engine::renderer::meshes::vertices::points`) are shared there too.
-- In `legacy/crates/core`, shared with the workers' modules and tested natively, the base: the feature styles (`style`), the
-  layers' anchor (`view::anchor`), the points of the circles (`mesh::points`), the line layers' pieces
-  (`mesh::polylines`), the fills' prisms
-  (`mesh::shapes::prisms`; their picking in `isard_graphic_engine::scene::shapes`), the relief's altitudes kept on the CPU
-  until slice 14 (`raster::cache`, `raster::data`; the raster tiles' pool and a 3D tile's drape rows are
-  `isard_graphic_engine::renderer::pages`); and each trade's folder: the relief's altitudes (`relief`), the labels, their placement and fading (`cartography::symbols::Labels`:
+- In `legacy/crates/core`, shared with the workers' modules and tested natively, the base: the feature styles (`style`), the points of the circles (`mesh::points`), the line layers' pieces
+  (`mesh::polylines`); the layers' anchor is `isard_graphic_engine::renderer::overlay`, the fills' prisms
+  (`isard_graphic_engine::scene::prisms`; their picking in `isard_graphic_engine::scene::shapes`), the raster tiles' pool and a 3D tile's drape rows are
+  `isard_graphic_engine::renderer::pages`, the relief's altitudes `isard_layers::relief`; and each trade's folder: the labels, their placement and fading (`cartography::symbols::Labels`:
   the engine uploads what it holds), the vector tiles' sublayers' translation and patterns' origin
   (`isard_graphic_engine::scene::sublayers`), the extruded blocks (`city::extrusion`), the
   network's style, costs, default ramp and levels of detail (`networks`). The flows' field and particles are

@@ -144,7 +144,7 @@ It ships as thirteen WebAssembly modules, each loaded only when needed (sizes ne
 
 | Module                  | Size (gzip) | Loaded                                                                                                                                                                                                                                                                            |
 | ----------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `isard_webgpu_bg.wasm`  | ~927 KB     | by every map: the engine, 3D Tiles included                                                                                                                                                                                                                                       |
+| `isard_webgpu_bg.wasm`  | ~1006 KB    | by every map: the engine, 3D Tiles included                                                                                                                                                                                                                                       |
 | `isard_points_bg.wasm`  | ~68 KB      | in the decoding workers, with the first point cloud node: the LAZ decoder (COPC, EPT), Potree's DEFAULT nodes                                                                                                                                                                     |
 | `isard_potree_bg.wasm`  | ~155 KB     | in the decoding workers, with the first BROTLI Potree node: the same with Brotli and its dictionary                                                                                                                                                                               |
 | `isard_tiles3d_bg.wasm` | ~99 KB      | in the decoding workers, with the first tile of a 3D Tiles layer or a glTF model: its content decoded for the GPU (b3dm, glb, pnts, meshopt), the engine then only uploading it                                                                                                        |
@@ -483,8 +483,8 @@ it is today, where it goes, and why.
   the view's uniforms.
 - **Virtual texturing** ([#503](https://github.com/IGNF/isard/issues/503)). _Today_: a texture array per raster source,
   least recently used first (`render/layers/raster.rs`), page tables (`crates/technique/graphic-engine/src/renderer/pages.rs`,
-  `render/shared/overlay.rs`), a stack of up to four sources (`raster::STACK`) in one instanced call (`legacy/crates/scene/src/ground.rs`, drawn by
-  `render/layers/raster/pass.rs`); the
+  `render/shared/overlay.rs`), a stack of up to four sources (`raster::STACK`) in one instanced call (`crates/technique/graphic-engine/src/renderer/ground.rs`, uploaded and
+  drawn again under the ground layers by `render/layers/raster/pass.rs`); the
   3D Tiles drawn with their own textures, a draw per tile. _Target_: one cache of pages shared by the rasters and the
   3D Tiles' textures, its loads driven by a low-resolution feedback pass read back as picking is, the 3D Tiles sharing
   a pipeline drawn together. _Why_: fewer draws, and loads that follow what the screen samples, within WebGPU's limits
