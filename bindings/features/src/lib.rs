@@ -1,11 +1,16 @@
 //! The features module (`isard_features_bg.wasm`): a GeoArrow table's geometry column read into a feature layer's
 //! columns (`isard_data::features::formats::geoarrow`), from the buffers the SDK lists (`data/geoarrow.ts`), handed
-//! back as flat arrays. Embedded in the package and compiled with the first GeoArrow table a layer is given.
+//! back as flat arrays; and a file's features (GeoJSON, KML, GPX, CSV, TopoJSON, Shapefile) read into the same
+//! columns (`readFile`, `readShapefile`), in the decoding worker. Embedded in the package and compiled with the first
+//! GeoArrow table or file a layer is given, the compiled module sent to the worker.
 
+use isard_data::features::attributes::Column;
 use isard_data::features::formats::geoarrow::{
     self, Chunk, ColumnEncoding, Coordinates, Field, GeometryField, WkbChunk,
 };
-use isard_data::features::{Geometry, Kind};
+use isard_data::features::formats::{csv, geojson, gpx, kml, shapefile, topojson};
+use isard_data::features::{Features, Geometry, Kind, PropertyValue};
+use isard_data::zip;
 use wasm_bindgen::prelude::*;
 
 /// A native chunk's buffers, copied in
@@ -39,6 +44,15 @@ pub struct GeoArrowColumn {
 /// A reading's error as the SDK's errors read
 fn error(error: &geoarrow::Error) -> JsError {
     JsError::new(&format!("isard: {error}"))
+}
+
+/// A kind by its number: 0 points, 1 lines, 2 polygons
+fn kind_of(kind: u8) -> Kind {
+    match kind {
+        0 => Kind::Points,
+        1 => Kind::Lines,
+        _ => Kind::Polygons,
+    }
 }
 
 /// A text given, None for an empty one
@@ -148,11 +162,7 @@ impl GeoArrowColumn {
     /// # Errors
     /// When the kind does not draw the column's encoding, or a chunk does not match it
     pub fn read(&self, kind: u8) -> Result<GeoArrowGeometry, JsError> {
-        let kind = match kind {
-            0 => Kind::Points,
-            1 => Kind::Lines,
-            _ => Kind::Polygons,
-        };
+        let kind = kind_of(kind);
         let geometry = match self.field.encoding {
             ColumnEncoding::Wkb => {
                 let chunks: Vec<WkbChunk> = self
@@ -261,4 +271,223 @@ impl GeoArrowGeometry {
     pub fn offsets(&self, level: usize) -> Vec<u32> {
         self.0.offsets.get(level).cloned().unwrap_or_default()
     }
+}
+
+// ── Files ──
+
+/// A file's features read in a kind (`readFile`, `readShapefile`): their geometry in the file's CRS, their attributes
+/// a column each; `free()` once its arrays are taken
+#[wasm_bindgen]
+pub struct FileFeatures(Features);
+
+/// A reading's error as the SDK's errors read
+fn file_error(format: &str, error: &impl std::fmt::Display) -> JsError {
+    JsError::new(&format!("isard: the {format} file is not read: {error}"))
+}
+
+/// A value as JSON: null, a boolean, a number, a text
+fn json_of(value: &PropertyValue) -> serde_json::Value {
+    match value {
+        PropertyValue::Null => serde_json::Value::Null,
+        PropertyValue::Bool(b) => (*b).into(),
+        PropertyValue::Number(n) => serde_json::Number::from_f64(*n).map_or(serde_json::Value::Null, Into::into),
+        PropertyValue::Text(t) => t.as_str().into(),
+    }
+}
+
+#[wasm_bindgen]
+impl FileFeatures {
+    /// x, y of each position, interleaved, in the file's CRS
+    #[must_use]
+    pub fn positions(&self) -> Vec<f64> {
+        self.0.geometry.positions.clone()
+    }
+
+    /// Metres, one per position; undefined when no position has a third coordinate
+    #[must_use]
+    pub fn heights(&self) -> Option<Vec<f64>> {
+        self.0.geometry.heights.clone()
+    }
+
+    /// Its levels of offsets, from the outermost: 1 for points, 2 for lines, 3 for polygons
+    #[must_use]
+    pub fn levels(&self) -> usize {
+        self.0.geometry.offsets.len()
+    }
+
+    /// The offsets of a level, from the outermost
+    #[must_use]
+    pub fn offsets(&self, level: usize) -> Vec<u32> {
+        self.0.geometry.offsets.get(level).cloned().unwrap_or_default()
+    }
+
+    /// The name of the CRS the file names (a GeoJSON's `crs` member); undefined for none
+    #[must_use]
+    pub fn crs(&self) -> Option<String> {
+        self.0.crs.clone()
+    }
+
+    /// The attributes' names, in the order of their columns
+    #[must_use]
+    pub fn names(&self) -> Vec<String> {
+        self.0.attributes.names.clone()
+    }
+
+    /// How column `index` is held: 0 numbers (`numbers`, `valid`), 1 texts (`textOffsets`, `textBytes`, `valid`),
+    /// 2 values of mixed types (`values`)
+    #[wasm_bindgen(js_name = columnType)]
+    #[must_use]
+    pub fn column_type(&self, index: usize) -> u8 {
+        match self.0.attributes.columns.get(index) {
+            Some(Column::Numbers { .. }) => 0,
+            Some(Column::Texts { .. }) => 1,
+            _ => 2,
+        }
+    }
+
+    /// The numbers of column `index`, one per feature (0 where none); empty for another type
+    #[must_use]
+    pub fn numbers(&self, index: usize) -> Vec<f64> {
+        match self.0.attributes.columns.get(index) {
+            Some(Column::Numbers { values, .. }) => values.clone(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// 1 where a feature has a value in column `index`, 0 where it has none; undefined when all have one
+    #[must_use]
+    pub fn valid(&self, index: usize) -> Option<Vec<u8>> {
+        match self.0.attributes.columns.get(index) {
+            Some(Column::Numbers { valid, .. } | Column::Texts { valid, .. }) => {
+                valid.as_ref().map(|v| v.iter().map(|&v| u8::from(v)).collect())
+            }
+            _ => None,
+        }
+    }
+
+    /// The texts of column `index`: feature i's UTF-8 bytes from `offsets[i]` to `offsets[i + 1]` of `textBytes`
+    #[wasm_bindgen(js_name = textOffsets)]
+    #[must_use]
+    pub fn text_offsets(&self, index: usize) -> Vec<u32> {
+        match self.0.attributes.columns.get(index) {
+            Some(Column::Texts { offsets, .. }) => offsets.clone(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The UTF-8 bytes of column `index`'s texts, one after the other
+    #[wasm_bindgen(js_name = textBytes)]
+    #[must_use]
+    pub fn text_bytes(&self, index: usize) -> Vec<u8> {
+        match self.0.attributes.columns.get(index) {
+            Some(Column::Texts { text, .. }) => text.as_bytes().to_vec(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The values of column `index` as a JSON array, one per feature (null, booleans, numbers, texts)
+    #[must_use]
+    pub fn values(&self, index: usize) -> String {
+        let Some(column) = self.0.attributes.columns.get(index) else {
+            return "[]".to_owned();
+        };
+        let values: Vec<serde_json::Value> = (0..column.len()).map(|i| json_of(&column.value(i))).collect();
+
+        serde_json::Value::Array(values).to_string()
+    }
+}
+
+/// A file's features in a kind (0 points, 1 lines, 2 polygons): `format` one of `geojson`, `kml`, `gpx`, `csv`,
+/// `topojson`. A CSV's columns of longitudes and latitudes, of WKT, and its separator, found from its header when not
+/// given (empty); `name` a TopoJSON's object (empty: its first)
+///
+/// # Errors
+/// An unknown format, or a file its reader refuses
+#[wasm_bindgen(js_name = readFile)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the options of the formats, each a text from JavaScript"
+)]
+pub fn read_file(
+    format: &str,
+    bytes: &[u8],
+    kind: u8,
+    lon: &str,
+    lat: &str,
+    wkt: &str,
+    delimiter: &str,
+    name: &str,
+) -> Result<FileFeatures, JsError> {
+    let kind = kind_of(kind);
+    let features = match format {
+        "geojson" => geojson::read(bytes, kind).map_err(|e| file_error(format, &e))?,
+        "kml" => kml::read(bytes, kind).map_err(|e| file_error(format, &e))?,
+        "gpx" => gpx::read(bytes, kind).map_err(|e| file_error(format, &e))?,
+        "topojson" => topojson::read(bytes, given(name), kind).map_err(|e| file_error(format, &e))?,
+        "csv" => {
+            let options = csv::Options {
+                lon: given(lon).map(str::to_owned),
+                lat: given(lat).map(str::to_owned),
+                wkt: given(wkt).map(str::to_owned),
+                delimiter: delimiter.chars().next(),
+            };
+
+            csv::read(bytes, &options, kind).map_err(|e| file_error(format, &e))?
+        }
+        other => return Err(JsError::new(&format!("isard: no reader of the format {other}"))),
+    };
+
+    Ok(FileFeatures(features))
+}
+
+/// A Shapefile's features in a kind from its parts: its `.shp`, and as far as given its `.dbf`, its `.cpg`'s encoding
+/// (empty: UTF-8 when its texts read as such, else Windows-1252)
+///
+/// # Errors
+/// A `.shp` that is not one
+#[wasm_bindgen(js_name = readShapefile)]
+pub fn read_shapefile(shp: Vec<u8>, dbf: Option<Vec<u8>>, cpg: &str, kind: u8) -> Result<FileFeatures, JsError> {
+    let parts = shapefile::Parts {
+        shp,
+        dbf,
+        prj: None,
+        cpg: given(cpg).map(str::to_owned),
+    };
+
+    shapefile::read(&parts, kind_of(kind))
+        .map(FileFeatures)
+        .map_err(|e| file_error("Shapefile", &e))
+}
+
+/// Whether `readShapefile` reads a `.dbf`'s texts in the encoding a `.cpg` names (UTF-8, Windows-1252, Latin-1)
+#[wasm_bindgen(js_name = readsEncoding)]
+#[must_use]
+pub fn reads_encoding(label: &str) -> bool {
+    shapefile::reads_encoding(label)
+}
+
+/// Where the parts of the Shapefile of base name `name` (empty: the first) are in a zip archive, for the page to
+/// inflate them: for the `.shp`, `.dbf`, `.prj` and `.cpg` in turn, the start and end of its bytes in the archive and
+/// its compression (0 stored, 8 deflated), or three -1 for a part missing
+///
+/// # Errors
+/// What is not a zip archive, or one without such a Shapefile
+#[wasm_bindgen(js_name = shapefileInZip)]
+pub fn shapefile_in_zip(archive: &[u8], name: &str) -> Result<Vec<f64>, JsError> {
+    let entries = zip::entries(archive).map_err(|e| file_error("zip", &e))?;
+    let found = shapefile::ZipParts::find(&entries, given(name)).map_err(|e| file_error("zip", &e))?;
+    let base = archive.as_ptr() as usize;
+    let place = |index: Option<usize>| -> [f64; 3] {
+        index.map_or([-1.0; 3], |i| {
+            let entry = &entries[i];
+            let start = entry.data.as_ptr() as usize - base;
+
+            [start as f64, (start + entry.data.len()) as f64, f64::from(entry.method)]
+        })
+    };
+
+    Ok([Some(found.shp), found.dbf, found.prj, found.cpg]
+        .into_iter()
+        .flat_map(place)
+        .collect())
 }

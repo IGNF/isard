@@ -48,16 +48,27 @@ impl FeaturesWriter {
     /// A value of the current feature: its column made when its name is first met, the features before without it.
     /// Called before the first feature, it does nothing
     pub fn set(&mut self, name: String, value: PropertyValue) {
+        let column = match self.column_of.get(&name) {
+            Some(&column) => column,
+            None => self.add_column(name),
+        };
+
+        self.set_at(column, value);
+    }
+
+    /// The column of a property, made if its name is new: for a reader that knows its columns before its features
+    /// (a CSV's header), which then gives each value by its column (`set_at`) rather than by its name
+    pub fn column(&mut self, name: &str) -> usize {
+        match self.column_of.get(name) {
+            Some(&column) => column,
+            None => self.add_column(name.to_owned()),
+        }
+    }
+
+    /// A value of the current feature in a column `column` gave. Called before the first feature, it does nothing
+    pub fn set_at(&mut self, column: usize, value: PropertyValue) {
         let Some(feature) = self.features.checked_sub(1) else {
             return;
-        };
-        let column = if let Some(&column) = self.column_of.get(&name) {
-            column
-        } else {
-            self.column_of.insert(name.clone(), self.names.len());
-            self.names.push(name);
-            self.values.push(Vec::new());
-            self.values.len() - 1
         };
         let values = &mut self.values[column];
 
@@ -65,6 +76,14 @@ impl FeaturesWriter {
         // The same name twice in a feature: the last value stands
         values.truncate(feature);
         values.push(value);
+    }
+
+    fn add_column(&mut self, name: String) -> usize {
+        self.column_of.insert(name.clone(), self.names.len());
+        self.names.push(name);
+        self.values.push(Vec::new());
+
+        self.values.len() - 1
     }
 
     /// The id of the current feature

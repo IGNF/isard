@@ -1,5 +1,7 @@
 /** Messages between the main thread and the decoding workers */
 
+import type { GeometryKind } from '../data/columns.ts';
+import type { FeatureFileRead, FeatureFileSource } from '../data/files.ts';
 import type { RequestRules } from '../util/requests.ts';
 import type { TextureFormats } from '../wasm/isard_ktx2.js';
 import type { DecodedTile } from '../wasm/isard_tiles3d.js';
@@ -165,6 +167,15 @@ export type WorkerRequest =
       blob: Blob;
       size: number;
     }
+  | {
+      /** A feature layer's file read in its kind (`data/files.ts`), by the features module the page compiled: sent
+       * with each file (a compiled module is cloned, not compiled again), instantiated with the first */
+      type: 'features';
+      id: number;
+      file: FeatureFileSource;
+      kind: GeometryKind;
+      module: WebAssembly.Module;
+    }
   | { type: 'abort'; id: number }
   /** The model of job `id` is let go (its layer removed, the engine freed): the IFC file kept for it closed */
   | { type: 'forget'; id: number }
@@ -182,4 +193,5 @@ export type WorkerReply =
   | { type: 'points'; id: number; vertices: Uint8Array<ArrayBuffer> }
   | { type: 'image'; id: number; image: DecodedImage }
   | { type: 'pixels'; id: number; pixels: Uint8Array<ArrayBuffer> }
+  | { type: 'features'; id: number; features: FeatureFileRead }
   | { type: 'error'; id: number; error: string; aborted: boolean };

@@ -1,10 +1,10 @@
 /**
  * A Shapefile: the communes around Lyon from the IGN's ADMIN EXPRESS, a zipped Shapefile in Lambert-93
- * (`loadShapefile`: its `.shp`, `.dbf`, `.prj` and `.cpg` read in the page, reprojected from the `.prj`), as fills
- * colored by their population through a ramp, their outlines and their names. A Shapefile dropped on the map, or
+ * (read by the layers from its URL, in a worker: its `.shp`, `.dbf`, `.prj` and `.cpg`, reprojected from the `.prj`),
+ * as fills colored by their population through a ramp, their outlines and their names. A Shapefile dropped on the map, or
  * opened, is added the same way, the view fitted to it: its zip, or its `.shp` with the parts beside it.
  */
-import { GeoMap, IGN_ATTRIBUTION, loadShapefile } from 'isard';
+import { GeoMap, IGN_ATTRIBUTION } from 'isard';
 import { element } from '../shared/page.ts';
 import { boundsOf, CAMERA, type Commune, RAMP, shapefilesOf } from '../shared/shapefile.ts';
 
@@ -15,11 +15,10 @@ const map = await GeoMap.create(element('map'), {
   attributionControl: { customAttribution: IGN_ATTRIBUTION },
 });
 
-const communes = await loadShapefile<Commune>('communes-lyon.zip');
-const fills = map.addFills({ data: communes, color: '#999', opacity: 0.6, ramp: RAMP });
+// The layers read the zip themselves and draw once it is read
+const communes = { url: 'communes-lyon.zip', format: 'shapefile' } as const;
+const fills = map.addFills<Commune>({ data: communes, color: '#999', opacity: 0.6, ramp: RAMP });
 
-// One value per feature, colored by the ramp: one texture upload
-fills.setValues(Float32Array.from(communes.features, (f) => f.properties.population));
 map.addLines({
   data: communes,
   color: '#fff',
@@ -28,8 +27,13 @@ map.addLines({
     [14, 2],
   ],
 });
+
+await fills.whenLoaded();
+
+// One value per feature, colored by the ramp: one texture upload
+fills.setValues(Float32Array.from(fills.features, (f) => f.properties.population));
 map.addSymbols({
-  data: communes,
+  data: [...fills.features],
   text: (p) => p.nom_offici,
   size: [
     [10, 10],
@@ -47,12 +51,15 @@ const add = (files: Iterable<File>) => {
   shapefilesOf(files).forEach(async (read) => {
     try {
       const data = await read;
-      const bounds = boundsOf(data);
+      const added = map.addFills({ data, color: '#2f7fc4', opacity: 0.35 });
 
-      map.addFills({ data, color: '#2f7fc4', opacity: 0.35 });
       map.addLines({ data, color: '#174f80', width: 1.5 });
+      await added.whenLoaded();
+
+      const bounds = boundsOf(added.features);
+
       if (bounds) map.fitBounds(bounds, { padding: 40 });
-      status.textContent = `${data.features.length} features added`;
+      status.textContent = `${added.features.length} features added`;
     } catch (error) {
       status.textContent = error instanceof Error ? error.message : String(error);
     }

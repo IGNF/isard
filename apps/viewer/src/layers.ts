@@ -7,6 +7,7 @@
 import {
   basicStyle,
   type FeatureCollection,
+  type FeatureFile,
   type GeoMap,
   type Layer,
   type LonLat,
@@ -25,6 +26,19 @@ import {
 } from './protocol.ts';
 
 type Handle = Layer | VectorTiles;
+
+/** The features of a file in longitudes and latitudes: read by a layer of the package (in a worker), then dropped */
+export const readFeatures = async (map: GeoMap, file: FeatureFile): Promise<GeoJsonCollection> => {
+  const reader = map.addLines({ data: file, opacity: 0 });
+
+  try {
+    await reader.whenLoaded();
+
+    return { type: 'FeatureCollection', features: [...reader.features] } as unknown as GeoJsonCollection;
+  } finally {
+    reader.remove();
+  }
+};
 
 export interface Entry {
   id: string;
@@ -259,6 +273,12 @@ export class Layers {
         entry.bounds = collectionBounds(m.data);
 
         return this.geojson(m.data, m.style ?? {});
+      case 'addFile':
+        return readFeatures(map, { url: m.url, format: m.format }).then((data) => {
+          entry.bounds = collectionBounds(data);
+
+          return this.geojson(data, m.style ?? {});
+        });
       case 'addRaster':
         return [
           map.addRaster({

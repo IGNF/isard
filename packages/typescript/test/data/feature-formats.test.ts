@@ -1,29 +1,22 @@
 /**
- * The feature file formats characterized before their readers move to Rust: for each case of
- * `tests/fixtures/feature-formats.json` (a KML, GPX, CSV, TopoJSON, Shapefile or WKB input), the GeoJSON today's
- * TypeScript readers (`data/kml.ts`, `gpx.ts`, `csv.ts`, `topojson.ts`, `shapefile.ts`, `wkb.ts`) return. The Rust
- * readers must give the same, an intended difference written in the fixture's `stated`.
- *
- *   ISARD_RECORD_FEATURE_FORMATS=1 bun test test/data/feature-formats.test.ts    records the fixture again
+ * The feature file formats against the readers they had in TypeScript: for each case of
+ * `tests/fixtures/feature-formats.json` (a KML, GPX, CSV, TopoJSON or Shapefile input), the GeoJSON the TypeScript
+ * readers returned before they moved to Rust (`isard_data::features::formats`, read here as a layer reads them:
+ * `data/files.ts`, a zip inflated by the platform), compared in each kind with that GeoJSON read by the same module.
+ * The WKB blobs are read by `data/wkb.ts`, which stays until the GeoPackage moves too. The Rust side of the contract:
+ * `crates/technique/data/tests/feature_formats.rs`.
  */
 import { describe, expect, test } from 'bun:test';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { parseCsv } from '../../src/data/csv.ts';
-import { parseGpx } from '../../src/data/gpx.ts';
-import { parseKml } from '../../src/data/kml.ts';
-import { parseShapefile } from '../../src/data/shapefile.ts';
-import { parseTopoJson, type Topology } from '../../src/data/topojson.ts';
+import { type AttributeColumn, attributeAt, type GeometryKind } from '../../src/data/columns.ts';
+import { compiledFeaturesModule, type FeatureFileRead, readFeatureFile } from '../../src/data/files.ts';
 import { parseGeoPackageGeometry, parseWkb } from '../../src/data/wkb.ts';
-import { unzip } from '../../src/data/zip.ts';
-import { crsOfWkt } from '../../src/geodesy/wkt.ts';
 
 const ROOT = join(import.meta.dir, '../../../..');
 const PATH = join(ROOT, 'tests/fixtures/feature-formats.json');
 const TOLERANCE = 1e-9;
-/** A Shapefile's expected output over this many bytes of JSON is cut to its first `LIMIT` features */
-const LIMIT_BYTES = 200_000;
-const LIMIT = 20;
+const KINDS: GeometryKind[] = ['points', 'lines', 'polygons'];
 
 interface FileCase {
   name: string;
@@ -45,80 +38,49 @@ interface WkbCase {
 
 type Case = FileCase | WkbCase;
 
-const text = (path: string) => readFileSync(join(ROOT, path), 'utf8');
+const optionOf = (c: FileCase, name: string) => (typeof c.options[name] === 'string' ? c.options[name] : undefined);
 
-/** The parts of a Shapefile zip, by extension */
-const shapefileParts = async (path: string) => {
-  const archive = readFileSync(join(ROOT, path));
-  const entries = unzip(archive.buffer.slice(archive.byteOffset, archive.byteOffset + archive.byteLength));
-  const named = new Map(entries.map((entry) => [entry.name.replace(/.*\./, '').toLowerCase(), entry]));
-  const bytes = async (extension: string) => (await named.get(extension)?.bytes())?.slice().buffer;
-  const [shp, dbf, prj, cpg] = await Promise.all(['shp', 'dbf', 'prj', 'cpg'].map(bytes));
-  const decode = (buffer: ArrayBuffer | undefined) => (buffer ? new TextDecoder().decode(buffer) : undefined);
-
-  if (!shp) throw new Error(`no .shp in ${path}`);
-
-  return { shp, dbf, prj: decode(prj), cpg: decode(cpg) };
-};
-
-/** Each case's reading: what today's reader returns for its files and options */
-const read = async (c: Omit<FileCase, 'expected'>): Promise<{ expected: unknown; prj?: string; crs?: string }> => {
-  const [file = ''] = c.files;
-
-  if (c.format === 'kml') return { expected: parseKml(text(file)) };
-  if (c.format === 'gpx') return { expected: parseGpx(text(file)) };
-  if (c.format === 'csv') return { expected: parseCsv(text(file), c.options) };
-
-  if (c.format === 'topojson') {
-    const name = typeof c.options.object === 'string' ? c.options.object : undefined;
-
-    return { expected: parseTopoJson(JSON.parse(text(file)) as Topology, name) };
-  }
-
-  const { shp, dbf, prj, cpg } = await shapefileParts(file);
-  const crs = prj === undefined ? undefined : crsOfWkt(prj, { axisOrder: true });
-  const collection = parseShapefile(
-    { shp, ...(dbf && { dbf }), ...(prj && { prj }), ...(cpg && { cpg }) },
-    { crs: 'EPSG:4326' },
+/** A case's file read as a layer reads it, in a kind */
+const readCase = (c: FileCase, kind: GeometryKind): Promise<FeatureFileRead> =>
+  readFeatureFile(
+    {
+      format: c.format,
+      bytes: new Uint8Array(readFileSync(join(ROOT, c.files[0] ?? ''))),
+      wkt: optionOf(c, 'wkt'),
+      name: optionOf(c, 'object'),
+    },
+    kind,
+    compiledFeaturesModule(),
   );
-  const cut = JSON.stringify(collection).length > LIMIT_BYTES;
 
-  return {
-    expected: cut ? { ...collection, features: collection.features.slice(0, LIMIT) } : collection,
-    ...(prj !== undefined && { prj }),
-    ...(typeof crs === 'string' && { crs }),
-    ...(cut && { limit: LIMIT }),
-  } as { expected: unknown; prj?: string; crs?: string };
+/** The GeoJSON recorded, read by the same module in a kind */
+const readGeoJson = (expected: unknown, kind: GeometryKind): Promise<FeatureFileRead> =>
+  readFeatureFile(
+    { format: 'geojson', bytes: new TextEncoder().encode(JSON.stringify(expected)) },
+    kind,
+    compiledFeaturesModule(),
+  );
+
+/** Each feature of a reading: its coordinates nested as its offsets nest them, its properties */
+const featuresOf = (read: FeatureFileRead) => {
+  const { positions, offsets, attributes } = read;
+  const nested = (level: number, i: number): unknown => {
+    const from = offsets[level]?.[i] ?? 0;
+    const to = offsets[level]?.[i + 1] ?? from;
+
+    return Array.from({ length: to - from }, (_, k) =>
+      level === offsets.length - 1
+        ? [positions[2 * (from + k)], positions[2 * (from + k) + 1]]
+        : nested(level + 1, from + k),
+    );
+  };
+  const count = (offsets[0]?.length ?? 1) - 1;
+  const properties = (i: number) =>
+    Object.fromEntries(attributes.map(([name, column]: [string, AttributeColumn]) => [name, attributeAt(column, i)]));
+
+  return Array.from({ length: count }, (_, i) => ({ coordinates: nested(0, i), properties: properties(i) }));
 };
 
-const fileCases: Omit<FileCase, 'expected'>[] = [
-  { name: 'kml placemarks', format: 'kml', files: ['tests/fixtures/features/placemarks.kml'], options: {} },
-  { name: 'gpx walk', format: 'gpx', files: ['tests/fixtures/features/walk.gpx'], options: {} },
-  { name: 'csv stations', format: 'csv', files: ['tests/fixtures/features/stations.csv'], options: {} },
-  { name: 'csv communes', format: 'csv', files: ['tests/fixtures/features/communes.csv'], options: {} },
-  { name: 'csv wkt', format: 'csv', files: ['tests/fixtures/features/shapes.csv'], options: { wkt: 'WKT' } },
-  { name: 'topojson first object', format: 'topojson', files: ['tests/fixtures/features/topology.json'], options: {} },
-  {
-    name: 'topojson plain',
-    format: 'topojson',
-    files: ['tests/fixtures/features/topology.json'],
-    options: { object: 'plain' },
-  },
-  {
-    name: 'shapefile admin express',
-    format: 'shapefile',
-    files: ['packages/typescript/test/data/fixtures/shapefile/admin-express-commune.zip'],
-    options: {},
-  },
-  {
-    name: 'shapefile bdtopo',
-    format: 'shapefile',
-    files: ['packages/typescript/test/data/fixtures/shapefile/bdtopo-batiment.zip'],
-    options: {},
-  },
-];
-
-const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 const fromHex = (value: string) => Uint8Array.from(value.match(/../g) ?? [], (pair) => Number.parseInt(pair, 16));
 
 /** A little DataView writer: numbers in the byte order asked, then the bytes */
@@ -241,59 +203,30 @@ const same = (actual: unknown, expected: unknown, path = '$'): string[] => {
   return actual === expected ? [] : [`${path}: ${JSON.stringify(actual)} != ${JSON.stringify(expected)}`];
 };
 
-/** The Shapefile's features cut as the fixture cut them, when it says so */
-const cutTo = (value: unknown, limit?: number) => {
-  const collection = value as { features: unknown[] };
+const fixture = JSON.parse(readFileSync(PATH, 'utf8')) as { tolerance: number; cases: Case[] };
 
-  return limit === undefined ? value : { ...collection, features: collection.features.slice(0, limit) };
-};
+describe('feature formats', () => {
+  fixture.cases.forEach((c) => {
+    test(c.name, async () => {
+      if (c.format === 'wkb') {
+        const blobs = c.hex.map(fromHex);
 
-if (process.env.ISARD_RECORD_FEATURE_FORMATS) {
-  test('records tests/fixtures/feature-formats.json', async () => {
-    const recorded: Case[] = await Promise.all(
-      fileCases.map(async (c) => {
-        const { expected, ...extra } = await read(c);
+        // The GeoPackage blobs are the ones that start with `GP` (the last four of the fixture)
+        const actual = blobs.map((blob, i) => readWkb(blob, wkbBlobs[i]?.geoPackage));
 
-        return { ...c, ...extra, expected } as FileCase;
-      }),
-    );
-    const blobs: WkbCase = {
-      name: 'wkb geopackage',
-      format: 'wkb',
-      hex: wkbBlobs.map((b) => hex(b.bytes)),
-      expected: wkbBlobs.map((b) => readWkb(b.bytes, b.geoPackage)),
-    };
-    const fixture = {
-      about:
-        'What the TypeScript feature readers (KML, GPX, CSV, TopoJSON, Shapefile, WKB) return for the inputs of tests/fixtures/features/, recorded from them; re-record with ISARD_RECORD_FEATURE_FORMATS=1 bun test test/data/feature-formats.test.ts (in packages/typescript).',
-      tolerance: TOLERANCE,
-      stated: [],
-      cases: [...recorded, blobs],
-    };
+        expect(same(actual, c.expected)).toEqual([]);
 
-    writeFileSync(PATH, `${JSON.stringify(fixture)}\n`);
-  });
-} else {
-  const fixture = JSON.parse(readFileSync(PATH, 'utf8')) as { tolerance: number; cases: Case[] };
+        return;
+      }
 
-  describe('feature formats', () => {
-    fixture.cases.forEach((c) => {
-      test(c.name, async () => {
-        if (c.format === 'wkb') {
-          const blobs = c.hex.map(fromHex);
+      for (const kind of KINDS) {
+        const [actual, reference] = await Promise.all([readCase(c, kind), readGeoJson(c.expected, kind)]);
+        const count = c.limit ?? featuresOf(reference).length;
 
-          // The GeoPackage blobs are the ones that start with `GP` (the last four of the fixture)
-          const actual = blobs.map((blob, i) => readWkb(blob, wkbBlobs[i]?.geoPackage));
-
-          expect(same(actual, c.expected)).toEqual([]);
-
-          return;
-        }
-
-        const { expected } = await read(c);
-
-        expect(same(cutTo(expected, c.limit), c.expected)).toEqual([]);
-      });
+        expect(featuresOf(actual).length).toBeGreaterThanOrEqual(count);
+        expect(same(featuresOf(actual).slice(0, count), featuresOf(reference).slice(0, count))).toEqual([]);
+        expect(actual.prj).toBe(c.prj);
+      }
     });
   });
-}
+});

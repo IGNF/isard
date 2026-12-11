@@ -33,37 +33,19 @@ import {
 const root = join(import.meta.dir, '../..');
 
 /**
- * The package's readers of KML, GPX, TopoJSON, Shapefile, CSV and other CRSs, loaded at run time: their types reach the package's
- * DOM types, which the scripts' type check (no DOM) does not have
+ * The package's reader of other CRSs (GeoJSON's `crs` member), loaded at run time: its types reach the package's DOM
+ * types, which the scripts' type check (no DOM) does not have
  */
 interface Formats {
-  parseKml(text: string): GeoJsonCollection;
-  parseGpx(text: string): GeoJsonCollection;
-  parseTopoJson(topology: unknown, name?: string): GeoJsonCollection;
   reproject(data: unknown): GeoJsonCollection;
-  parseShapefile(parts: { shp: ArrayBuffer; dbf?: ArrayBuffer; prj?: string; cpg?: string }): GeoJsonCollection;
-  loadShapefile(archive: ArrayBuffer): Promise<GeoJsonCollection>;
-  parseCsv(text: string): GeoJsonCollection;
 }
-const isFormats = (value: unknown): value is Formats =>
-  isRecord(value) &&
-  ['parseKml', 'parseGpx', 'parseTopoJson', 'reproject', 'parseShapefile', 'loadShapefile', 'parseCsv'].every(
-    (name) => typeof value[name] === 'function',
-  );
+const isFormats = (value: unknown): value is Formats => isRecord(value) && typeof value.reproject === 'function';
 let formats: Promise<Formats> | undefined;
 const loadFormats = (): Promise<Formats> => {
-  const src = join(root, 'packages/typescript/src');
+  formats ??= import(join(root, 'packages/typescript/src/data/reproject.ts')).then((module: unknown) => {
+    if (!isFormats(module)) throw new Error('isard viewer: the package lacks its reader of other CRSs');
 
-  formats ??= Promise.all(
-    ['data/kml.ts', 'data/gpx.ts', 'data/topojson.ts', 'data/reproject.ts', 'data/shapefile.ts', 'data/csv.ts'].map(
-      (m) => import(join(src, m)),
-    ),
-  ).then((modules) => {
-    const all: unknown = Object.assign({}, ...modules);
-
-    if (!isFormats(all)) throw new Error('isard viewer: the package lacks its readers of vector files');
-
-    return all;
+    return module;
   });
 
   return formats;
@@ -348,50 +330,28 @@ export const fileMessages = async (
   const ext = extname(lower);
   const named = { id, name: file.name };
 
-  if (ext === '.geojson' || ext === '.json' || ext === '.kml' || ext === '.gpx' || ext === '.topojson') {
-    const text = await Bun.file(file.path).text();
-    const { parseKml, parseGpx, parseTopoJson } = await loadFormats();
-    const parse = async (): Promise<GeoJsonCollection> => {
-      if (ext === '.kml') return parseKml(text);
-      if (ext === '.gpx') return parseGpx(text);
+  if (ext === '.geojson' || ext === '.json') {
+    const json: unknown = JSON.parse(await Bun.file(file.path).text());
 
-      const json: unknown = JSON.parse(text);
+    if (!isRecord(json)) throw new Error(`${file.name}: not GeoJSON`);
 
-      if (!isRecord(json)) throw new Error(`${file.name}: not GeoJSON`);
-      if (json.type === 'Topology')
-        return parseTopoJson(json, Object.keys(isRecord(json.objects) ? json.objects : {})[0]);
-
-      return featureCollection(json);
-    };
-    const data = await parse();
+    const data = await featureCollection(json);
 
     return { messages: [{ type: 'addGeoJSON', ...named, data }], bounds: collectionBounds(data) };
   }
-  if (ext === '.zip' || ext === '.shp' || ext === '.csv') {
-    const { loadShapefile, parseShapefile, parseCsv } = await loadFormats();
-    // A .shp with its parts beside it, those missing left out
-    const sibling = async (extension: string) => {
-      const part = Bun.file(file.path.replace(/\.shp$/i, `.${extension}`));
+  // The other vector files are read by the viewer's page, through its layers (a .shp with its parts beside it: the
+  // server serves the .shp and the viewer fetches the others by their names)
+  const formatOf: Record<string, 'kml' | 'gpx' | 'csv' | 'topojson' | 'shapefile'> = {
+    '.kml': 'kml',
+    '.gpx': 'gpx',
+    '.csv': 'csv',
+    '.topojson': 'topojson',
+    '.zip': 'shapefile',
+    '.shp': 'shapefile',
+  };
+  const format = formatOf[ext];
 
-      return (await part.exists()) ? part : undefined;
-    };
-    const parse = async (): Promise<GeoJsonCollection> => {
-      if (ext === '.csv') return parseCsv(await Bun.file(file.path).text());
-      if (ext === '.zip') return loadShapefile(await Bun.file(file.path).arrayBuffer());
-
-      const [dbf, prj, cpg] = await Promise.all(['dbf', 'prj', 'cpg'].map(sibling));
-
-      return parseShapefile({
-        shp: await Bun.file(file.path).arrayBuffer(),
-        ...(dbf ? { dbf: await dbf.arrayBuffer() } : {}),
-        ...(prj ? { prj: await prj.text() } : {}),
-        ...(cpg ? { cpg: await cpg.text() } : {}),
-      });
-    };
-    const data = await parse();
-
-    return { messages: [{ type: 'addGeoJSON', ...named, data }], bounds: collectionBounds(data) };
-  }
+  if (format) return { messages: [{ type: 'addFile', ...named, url, format }], bounds: undefined };
   if (ext === '.laz' || ext === '.las') {
     return { messages: [{ type: 'addPointCloud', ...named, url }], bounds: undefined };
   }
@@ -504,10 +464,15 @@ export const createViewerServer = async (options: ViewerServerOptions = {}): Pro
       if (served) {
         const file = files.get(served[1] ?? '');
 
-        if (!file || decodeURIComponent(served[2] ?? '') !== file.name)
+        const name = decodeURIComponent(served[2] ?? '');
+        // A .shp given: its .dbf, .prj and .cpg beside it are served under its token too (the layer fetches them)
+        const part = /\.shp$/i.test(file?.name ?? '') && /\.(?:dbf|prj|cpg)$/i.test(name);
+        const path = part && file ? join(file.path, '..', name) : file?.path;
+
+        if (!file || !path || (name !== file.name && !part) || !existsSync(path))
           return new Response('Not found', { status: 404 });
 
-        return rangeResponse(file.path, request);
+        return rangeResponse(path, request);
       }
 
       const mb = /^\/mbtiles\/([^/]+)\/(?:metadata\.json|(\d+)\/(\d+)\/(\d+)(?:\.\w+)?)$/.exec(pathname);

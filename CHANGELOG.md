@@ -7,6 +7,17 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- `addLines`, `addCircles` and `addFills` read files themselves: `data: { url | bytes | parts, format }`, `format` one
+  of `geojson`, `kml`, `gpx`, `csv`, `topojson`, `shapefile` (`FeatureFile`; a CSV's `lon`, `lat`, `wkt`, `delimiter`,
+  a TopoJSON's object or a zip's Shapefile by `name`, `crs` over the file's own). The readers are Rust's
+  (`isard-data::features::formats`, by the `isard_features` module), run in a decoding worker that receives the page's
+  compiled module; the layer starts empty and `whenLoaded()` resolves once its file is drawn. A zipped Shapefile is
+  inflated by the browser (`DecompressionStream`) and its parts read by Rust; a `.cpg` the module does not read
+  (`1251`, `KOI8-R`) is decoded by the browser's `TextDecoder`. Measured in the page under Bun (load 13–15): the
+  communes of Lyon (436 KB zip) 5.9–6.7 ms against 7.8–8.3 ms for the former reader, a CSV of 200,000 rows 74 ms against
+  115 ms. React's `shapefile(url)` and `gpx(url)` sources give the file to the layer. The features module grows from 58
+  to 195 KB gzipped (the readers of six formats), the decoding workers by 3 KB.
+
 - A GeoArrow table's geometry column is read in Rust (`isard-data::features::formats::geoarrow`, WKB by
   `features::formats::wkb`), by a module embedded in the package and compiled with the first table a feature layer is
   given, `isard_features` (`bindings/features`); the SDK lists the table's buffers and keeps its attributes. The same
@@ -799,6 +810,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   camera (`cameraMoved`), and the engine hands the custom layers their camera with their targets.
 
 ### Removed
+
+- `parseCsv`, `parseWktGeometry`, `parseGpx`, `parseKml`, `parseTopoJson`, `parseShapefile`, `loadShapefile` and
+  their types (`CsvOptions`, `ShapefileOptions`, `TopoGeometry`, `Topology`), from `isard` and `isard/formats`: the
+  feature layers read these files (`data: { url, format }`). `isard/formats` keeps `crsOfWkt` and `parseKlv`.
 
 - The workshop's katas: the Exercises page of the contributor guide and the `katas` skill. Their gaps are closed in
   the code instead: the geodesy one as a test of `enu` (east, north and up a right-handed orthonormal frame at the poles

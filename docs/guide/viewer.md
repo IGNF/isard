@@ -83,6 +83,7 @@ Unknown message types and fields are ignored: hosts and viewers may add some.
 | `{ type: 'basemap', name }` | an Isard basemap name, or `'none'` |
 | `{ type: 'terrain', value: true \| false \| 'ign' }` | the relief |
 | `{ type: 'addGeoJSON', id, data, style? }` | a FeatureCollection in longitudes and latitudes: points as circles, lines as lines, polygons filled with their outlines |
+| `{ type: 'addFile', id, url, format, style? }` | a KML, GPX, CSV, TopoJSON or Shapefile (`format`: `'kml'`, `'gpx'`, `'csv'`, `'topojson'`, `'shapefile'`; its zip, or its `.shp` with its parts beside it) read by the viewer from its URL, then drawn as `addGeoJSON` is |
 | `{ type: 'addRaster', id, url, attribution?, opacity?, minZoom?, maxZoom? }` | XYZ tiles, a WMS with `{bbox}`, or `pmtiles://…` |
 | `{ type: 'addPmtiles', id, url, kind?, style? }` | a PMTiles archive: raster, or vector drawn with `style` (a MapLibre style) or a plain style of its layers |
 | `{ type: 'addVectorTiles', id, url, minZoom?, maxZoom?, attribution?, style?, layers? }` | XYZ Mapbox Vector Tiles (vector MBTiles, QGIS vector tile layers), drawn like a vector archive; `layers`: the source layers' names, else read from a tile |
@@ -95,7 +96,7 @@ Unknown message types and fields are ignored: hosts and viewers may add some.
 An `add…` message with the `id` of a layer already there replaces it. Every one takes a `name`, shown in the list of
 layers instead of the id. Relative URLs are relative to the page (the local server's `files/…` and `mbtiles/…`).
 
-The `style` of `addGeoJSON`: `color` (CSS), `width` (lines, CSS pixels), `fill` (the polygons' color, `color` by
+The `style` of `addGeoJSON` and `addFile`: `color` (CSS), `width` (lines, CSS pixels), `fill` (the polygons' color, `color` by
 default), `opacity` (0 to 1; the fills are drawn at 0.35 of it), `radius` (circles), `extrude: { height, base? }`
 (the properties holding each polygon's height and base, in metres, or one number for all: raised as blocks), `label` (a property shown as
 text), `colorProperty` (a property holding each feature's CSS color, as QGIS's categorized and graduated renderers

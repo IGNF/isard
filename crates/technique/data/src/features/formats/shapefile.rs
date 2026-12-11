@@ -22,6 +22,56 @@ pub struct Parts {
     pub cpg: Option<String>,
 }
 
+/// Where a Shapefile's parts are among a zip archive's entries (`zip::entries`): what `Parts::from_zip` inflates, or
+/// the page with its own inflater (`DecompressionStream`, `bindings/features`)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ZipParts {
+    /// The `.shp`'s entry
+    pub shp: usize,
+    /// The `.dbf`'s, if any
+    pub dbf: Option<usize>,
+    /// The `.prj`'s, if any
+    pub prj: Option<usize>,
+    /// The `.cpg`, else the `.cst`
+    pub cpg: Option<usize>,
+}
+
+impl ZipParts {
+    /// The parts of the Shapefile of base name `name` among a zip archive's entries (any folder; default its first
+    /// `.shp`)
+    ///
+    /// # Errors
+    /// An archive without such a Shapefile
+    pub fn find(entries: &[zip::Entry<'_>], name: Option<&str>) -> Result<Self, String> {
+        let base_of = |entry: &str| entry.rsplit('/').next().unwrap_or(entry).to_owned();
+        let shp = entries
+            .iter()
+            .position(|e| {
+                e.name.to_lowercase().ends_with(".shp")
+                    && name.is_none_or(|n| base_of(&e.name[..e.name.len() - 4]) == n)
+            })
+            .ok_or_else(|| {
+                format!(
+                    "no Shapefile{} in the archive",
+                    name.map(|n| format!(" {n}")).unwrap_or_default()
+                )
+            })?;
+        let base = &entries[shp].name[..entries[shp].name.len() - 4];
+        let part = |extension: &str| {
+            let wanted = format!("{base}.{extension}").to_lowercase();
+
+            entries.iter().position(|e| e.name.to_lowercase() == wanted)
+        };
+
+        Ok(Self {
+            shp,
+            dbf: part("dbf"),
+            prj: part("prj"),
+            cpg: part("cpg").or_else(|| part("cst")),
+        })
+    }
+}
+
 impl Parts {
     /// The parts of the Shapefile of base name `name` in a zip archive (any folder; default its first `.shp`)
     ///
@@ -29,36 +79,28 @@ impl Parts {
     /// What is not a zip archive, one without such a Shapefile, or a part that does not inflate
     pub fn from_zip(bytes: &[u8], name: Option<&str>) -> Result<Self, String> {
         let entries = zip::entries(bytes)?;
-        let base_of = |entry: &str| entry.rsplit('/').next().unwrap_or(entry).to_owned();
-        let shp = entries
-            .iter()
-            .filter(|e| e.name.to_lowercase().ends_with(".shp"))
-            .find(|e| name.is_none_or(|n| base_of(&e.name[..e.name.len() - 4]) == n))
-            .ok_or_else(|| {
-                format!(
-                    "no Shapefile{} in the archive",
-                    name.map(|n| format!(" {n}")).unwrap_or_default()
-                )
-            })?;
-        let base = &shp.name[..shp.name.len() - 4];
-        let part = |extension: &str| -> Result<Option<Vec<u8>>, String> {
-            let wanted = format!("{base}.{extension}").to_lowercase();
-
-            entries
-                .iter()
-                .find(|e| e.name.to_lowercase() == wanted)
-                .map(|e| e.bytes().map(std::borrow::Cow::into_owned))
+        let found = ZipParts::find(&entries, name)?;
+        let part = |index: Option<usize>| -> Result<Option<Vec<u8>>, String> {
+            index
+                .map(|i| entries[i].bytes().map(std::borrow::Cow::into_owned))
                 .transpose()
         };
         let text = |bytes: Option<Vec<u8>>| bytes.map(|b| String::from_utf8_lossy(&b).into_owned());
 
         Ok(Self {
-            shp: shp.bytes()?.into_owned(),
-            dbf: part("dbf")?,
-            prj: text(part("prj")?),
-            cpg: text(part("cpg")?.or(part("cst")?)),
+            shp: entries[found.shp].bytes()?.into_owned(),
+            dbf: part(found.dbf)?,
+            prj: text(part(found.prj)?),
+            cpg: text(part(found.cpg)?),
         })
     }
+}
+
+/// Whether the `.dbf`'s texts are read in the encoding a `.cpg` names (UTF-8, Windows-1252, Latin-1); another is
+/// read as Latin-1 by the page, byte for byte, then decoded by its `TextDecoder` (`bindings/features`)
+#[must_use]
+pub fn reads_encoding(label: &str) -> bool {
+    Encoding::named(label).is_some()
 }
 
 /// Windows-1252's characters for the bytes 0x80 to 0x9F (the rest are Latin-1's)

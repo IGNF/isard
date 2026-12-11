@@ -29,8 +29,8 @@ const City = () => {
 | Source | What it loads |
 |---|---|
 | `geojson(url)` | a GeoJSON file |
-| `gpx(url)` | a GPX file's tracks, routes and waypoints (`parseGpx`) |
-| `shapefile(url)` | a Shapefile, zipped or its `.shp` with the parts beside it, reprojected from its `.prj` (`loadShapefile`) |
+| `gpx(url)` | a GPX file, as `{ url, format: 'gpx' }` for a layer's `data` (the layer reads it) |
+| `shapefile(url)` | a Shapefile, zipped or its `.shp` with the parts beside it, reprojected from its `.prj`, as `{ url, format: 'shapefile' }` for a layer's `data` |
 | `wfs(typeName, box, { count, srsName })` | the Géoplateforme's features of a type in a box (`geoplateformeWfs`) |
 | `ogcFeatures(url, collection, { bbox, filter, … })` | the features of a collection of an OGC API - Features service, by box or CQL2 filter (`ogcFeatures`) |
 | `windGrids(url, { u, v, level })` | the wind of a GRIB2 or NetCDF file (`map.readGrids`, `windFields`): a flow layer's `fields`, read by the map's workers (inside an `<IsardMap>`, or `useSource(source, { map })` with the map its `onLoad` gave) |

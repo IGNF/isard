@@ -44,7 +44,9 @@ import { ModelLayer } from './city/models.api.ts';
 import { Tiles3dLayer } from './city/tiles3d.ts';
 import { addTrees, type TreeOptions } from './city/trees.ts';
 import { VolumeLayer, type VolumeOptions, volumeStyle } from './city/volumes.ts';
+import type { GeometryKind } from './data/columns.ts';
 import type { Feature, Properties } from './data/features.ts';
+import type { FeatureFileRead, FeatureFileSource } from './data/files.ts';
 import {
   type FeatureDataLayer,
   FOLLOW_REACH,
@@ -1482,6 +1484,11 @@ export class GeoMap extends GeoMapApi {
     old.remove();
 
     return layer;
+  }
+
+  /** @internal A feature layer's file read off the page (`data/files.ts`), by a decoding worker */
+  readFeatures(file: FeatureFileSource, kind: GeometryKind): Promise<FeatureFileRead> {
+    return this.engines.readFeatures(file, kind);
   }
 
   /**

@@ -140,13 +140,18 @@ pub fn read(bytes: &[u8], options: &Options, kind: Kind) -> Result<Features, Str
     }
 
     let mut writer = FeaturesWriter::new(kind);
+    // Each header's column, once: not a name hashed per cell
+    let columns: Vec<(usize, usize)> = header
+        .iter()
+        .enumerate()
+        .filter(|&(i, _)| Some(i) != wkt)
+        .map(|(i, name)| (i, writer.column(name)))
+        .collect();
 
     for row in rows {
         writer.feature();
-        for (i, name) in header.iter().enumerate() {
-            if Some(i) != wkt {
-                writer.set(name.clone(), value(row.get(i).map_or("", String::as_str)));
-            }
+        for &(i, column) in &columns {
+            writer.set_at(column, value(row.get(i).map_or("", String::as_str)));
         }
         if let Some(wkt) = wkt {
             wkt::write(row.get(wkt).map_or("", String::as_str), &mut writer.geometry);

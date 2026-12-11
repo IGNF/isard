@@ -1,8 +1,8 @@
 /**
  * Data in Lambert-93 on a Web Mercator map, in a React Native app: the Géoplateforme's PLAN IGN as served in its
  * Lambert-93 tile matrix set (2154_10cm_6_20), reprojected by the map's workers, over OpenFreeMap's basemap; the
- * arrondissements of Paris from its WFS; a GPX file: a boat trip down the Seine and its bridges, through isard's API
- * from the app (the view's `api`, `module`).
+ * arrondissements of Paris from its WFS; a GPX file: a boat trip down the Seine and its bridges, read by the layers
+ * themselves, through isard's API from the app (the view's `api`, `module`).
  */
 import { IsardMapView, type IsardMapViewHandle, js, ref } from 'isard-react-native';
 import { StyleSheet, View } from 'react-native';
@@ -50,31 +50,28 @@ const App = () => {
 
     api.addLines({ data: arrondissements, color: '#7a2e8e', width: 2.5, dash: [2, 1.5] });
 
-    // A GPX file, read by isard: the track as a line, the waypoints (the bridges) as discs and labels
-    fetch(GPX_URL)
-      .then((response) => response.text())
-      .then((text) => {
-        const trip = view.module('isard/formats').parseGpx(text);
+    // A GPX file, read by the layers: the track as a line, the waypoints (the bridges) as discs and labels
+    const trip = { url: GPX_URL, format: 'gpx' };
+    const track = api.addLines({ data: trip, color: '#fff', width: 7, opacity: 0.9 });
 
-        api.addLines({ data: trip, color: '#fff', width: 7, opacity: 0.9 });
-        api.addLines({ data: trip, color: '#1764c4', width: 3.5 });
-        api.addCircles({ data: trip, color: '#fff', radius: 5, strokeColor: '#1764c4', strokeWidth: 2.5 });
-        api.addSymbols({
-          data: trip,
-          text: js("(p) => String(p.name ?? '')"),
-          // The waypoints: those with a time of their own
-          filter: js('(p) => p.time !== undefined'),
-          size: 12,
-          color: '#0f3d7a',
-          haloColor: '#fff',
-          haloWidth: 1.5,
-          // Above and below the river in turn, over the basemap's labels of the river
-          anchor: js("(_, i) => (i % 2 ? 'top' : 'bottom')"),
-          offset: js('(_, i) => [0, i % 2 ? 0.7 : -0.7]'),
-          overlap: true,
-        });
-      })
-      .catch(() => undefined);
+    api.addLines({ data: trip, color: '#1764c4', width: 3.5 });
+    api.addCircles({ data: trip, color: '#fff', radius: 5, strokeColor: '#1764c4', strokeWidth: 2.5 });
+    // The labels take the file's features, once the layer has read it (the calls run in order)
+    track.whenLoaded();
+    api.addSymbols({
+      data: api.get(track, 'features'),
+      text: js("(p) => String(p.name ?? '')"),
+      // The waypoints: those with a time of their own
+      filter: js('(p) => p.time !== undefined'),
+      size: 12,
+      color: '#0f3d7a',
+      haloColor: '#fff',
+      haloWidth: 1.5,
+      // Above and below the river in turn, over the basemap's labels of the river
+      anchor: js("(_, i) => (i % 2 ? 'top' : 'bottom')"),
+      offset: js('(_, i) => [0, i % 2 ? 0.7 : -0.7]'),
+      overlap: true,
+    });
   };
 
   return (

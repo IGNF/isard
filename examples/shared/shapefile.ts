@@ -1,6 +1,6 @@
 /** A Shapefile on the map: the communes around Lyon (the IGN's ADMIN EXPRESS, in Lambert-93), and the Shapefiles a
  * user drops (zipped, or a `.shp` with its parts) */
-import { type FeatureCollection, loadShapefile, parseShapefile } from 'isard';
+import type { Feature, FeatureFile } from 'isard';
 
 /** A commune's attributes as the Shapefile's columns name them (cut to ten characters) */
 export type Commune = { nom_offici: string; population: number; code_insee: string };
@@ -18,31 +18,36 @@ export const RAMP: [number, string][] = [
 ];
 
 /** The Shapefiles among dropped files: each zip, and each `.shp` with the parts beside it (`.dbf`, `.prj`, `.cpg`) */
-export const shapefilesOf = (files: Iterable<File>): Promise<FeatureCollection>[] => {
+export const shapefilesOf = (files: Iterable<File>): Promise<FeatureFile>[] => {
   const all = Array.from(files);
   const beside = (shp: File, extension: string) =>
     all.find((f) => f.name.toLowerCase() === shp.name.toLowerCase().replace(/\.shp$/, `.${extension}`));
 
   return all.flatMap((file) => {
-    if (/\.zip$/i.test(file.name)) return [loadShapefile(file)];
+    if (/\.zip$/i.test(file.name)) {
+      return [file.arrayBuffer().then((bytes): FeatureFile => ({ bytes: new Uint8Array(bytes), format: 'shapefile' }))];
+    }
     if (!/\.shp$/i.test(file.name)) return [];
 
     const [dbf, prj, cpg] = ['dbf', 'prj', 'cpg'].map((extension) => beside(file, extension));
 
     return [
       (async () =>
-        parseShapefile({
-          shp: await file.arrayBuffer(),
-          ...(dbf ? { dbf: await dbf.arrayBuffer() } : {}),
-          ...(prj ? { prj: await prj.text() } : {}),
-          ...(cpg ? { cpg: await cpg.text() } : {}),
-        }))(),
+        ({
+          parts: {
+            shp: new Uint8Array(await file.arrayBuffer()),
+            ...(dbf ? { dbf: new Uint8Array(await dbf.arrayBuffer()) } : {}),
+            ...(prj ? { prj: await prj.text() } : {}),
+            ...(cpg ? { cpg: await cpg.text() } : {}),
+          },
+          format: 'shapefile',
+        }) satisfies FeatureFile)(),
     ];
   });
 };
 
 /** The box of features' positions: west, south, east, north; undefined without any */
-export const boundsOf = (data: FeatureCollection): [number, number, number, number] | undefined => {
+export const boundsOf = (features: readonly Feature[]): [number, number, number, number] | undefined => {
   const box = [Infinity, Infinity, -Infinity, -Infinity];
   const visit = (value: unknown): void => {
     if (!Array.isArray(value)) return;
@@ -58,7 +63,7 @@ export const boundsOf = (data: FeatureCollection): [number, number, number, numb
     value.forEach(visit);
   };
 
-  data.features.forEach((f) => {
+  features.forEach((f) => {
     if (f.geometry && 'coordinates' in f.geometry) visit(f.geometry.coordinates);
   });
 

@@ -163,56 +163,70 @@ const followed = map.followWfs(buildings, { typeName: 'BDTOPO_V3:batiment', zoom
 
 <LiveExample slug="wfs-tiles" height="440px" />
 
-## Other CRSs and formats
+## Files, other CRSs and formats
 
 ::: code-group
 
 ```ts [TypeScript]
-import { loadShapefile, parseCsv, parseGpx, parseKml, parseTopoJson } from 'isard/formats';
 import { geoplateformeWfs } from 'isard/geoplateforme';
 import { reproject } from 'isard/projections';
 
 map.addFills({ data: await geoplateformeWfs('BDTOPO_V3:batiment', box, { srsName: 'EPSG:2154' }) });
 map.addLines({ data: reproject(data, 'EPSG:32631') });
-map.addLines({ data: parseGpx(await (await fetch('walk.gpx')).text()) });
-map.addFills({ data: parseKml(kmlText) });
-map.addFills({ data: parseTopoJson(topology, 'counties') });
-map.addFills({ data: await loadShapefile('batiments.zip') }); // the parts in a zip, or the .shp's URL (example: A Shapefile)
-map.addCircles({ data: parseCsv(await (await fetch('stations.csv')).text()) });
+// A file: the layer reads it itself, in a worker, and draws once it is read
+map.addLines({ data: { url: 'walk.gpx', format: 'gpx' } });
+map.addFills({ data: { bytes: new Uint8Array(await file.arrayBuffer()), format: 'kml' } }); // a dropped File's bytes
+map.addFills({ data: { url: 'counties.topojson', format: 'topojson', name: 'counties' } });
+map.addFills({ data: { url: 'batiments.zip', format: 'shapefile' } }); // a zip, or the .shp's URL (example: A Shapefile)
+const stations = map.addCircles({ data: { url: 'stations.csv', format: 'csv' } });
+
+await stations.whenLoaded(); // read and drawn
+stations.features; // its features in longitudes and latitudes, with their properties
 ```
 
 ```python [Python]
-import pathlib
-
 from isard_map import geoplateforme_wfs
 
-formats = m.module("isard/formats")
 projections = m.module("isard/projections")
 
 m.add_fills(geoplateforme_wfs("BDTOPO_V3:batiment", box, srs_name="EPSG:2154"))  # a frame with its CRS
 m.add_lines(projections.reproject(data, "EPSG:32631"))
-m.add_lines(formats.parse_gpx(pathlib.Path("walk.gpx").read_text()))
-m.add_fills(formats.parse_kml(kml_text))
-m.add_fills(formats.parse_topo_json(topology, "counties"))
-m.add_circles(formats.parse_csv(pathlib.Path("stations.csv").read_text()))
+m.add_lines({"url": "walk.gpx", "format": "gpx"})  # the layer reads the file
+m.add_fills({"url": "counties.topojson", "format": "topojson", "name": "counties"})
+m.add_circles({"url": "stations.csv", "format": "csv"})
 ```
 
 :::
 
 A collection whose legacy `crs` member names another CRS is reprojected by the layers; `reproject(data, crs)` does it
-for data without one ([projections](../guide/projections#geojson-in-another-crs)). The parsers turn other formats into
-GeoJSON, in the page or in a worker (their own XML reader: no `DOMParser` needed), each a module of its own, bundled
-only when imported:
+for data without one ([projections](../guide/projections#geojson-in-another-crs)). The lines, circles and fills also
+take a file as `data`, and read it themselves, in a worker, off the page (their own XML reader: no `DOMParser`
+needed). The layer starts empty and draws once the file is read; `layer.whenLoaded()` resolves then (and rejects if the
+file cannot be read), and `layer.features` gives the features, in longitudes and latitudes with their properties, for
+`setValues` or for `addSymbols({ data: layer.features })` (the symbols take GeoJSON only). Two layers of different
+kinds on one file read it twice.
+
+| `data` | |
+|---|---|
+| `url` | the file's URL; a Shapefile's: its `.zip`, or its `.shp` (the `.dbf`, `.prj` and `.cpg` beside it fetched too) |
+| `bytes` | the file's bytes (a dropped `File`'s `arrayBuffer()`); a Shapefile's: its zip archive |
+| `parts` | a Shapefile's parts given one by one: `{ shp, dbf?, prj?, cpg? }` (bytes, and the texts of the `.prj` and `.cpg`) |
+| `format` | `'geojson'`, `'kml'`, `'gpx'`, `'csv'`, `'topojson'` or `'shapefile'` |
+| `crs` | the file's CRS when it does not say (a CSV, a KML: longitudes and latitudes by default), or over what it says (a `.prj`, GeoJSON's `crs`) |
+| `lon`, `lat`, `wkt`, `delimiter` | a CSV's columns and separator (found from its header by default) |
+| `name` | a TopoJSON's object (the first by default), or the Shapefile of that base name in a zip of several |
+
+What each format gives:
 
 | | |
 |---|---|
-| `parseKml(text)` | the placemarks (in folders or not): points, lines, polygons with holes, `MultiGeometry` (a Multi… of one type, else a GeometryCollection), `gx:Track`; `name`, `description`, `ExtendedData` (`Data`, `SimpleData`) as properties, the colors of their style (inline, `styleUrl`, `StyleMap`) as `stroke`, `stroke-opacity`, `stroke-width`, `fill`, `fill-opacity`, `marker-color` (KML's `aabbggrr` turned into CSS colors) |
-| `parseGpx(text)` | waypoints as points (with `time`), routes and tracks as lines (a track of several segments as a multi-line), altitudes as the third coordinate, `name`, `desc`, `type`… as properties, the times of the points as `times` |
-| `parseTopoJson(topology, name)` | the features of an object (the first by default): arcs decoded (quantization, deltas) and stitched, ids and properties kept |
-| `loadShapefile(source, { name, crs })` | a Shapefile from a zip of its parts (a URL, its bytes, a dropped `File`; `name` picks one of several) or from its `.shp`'s URL (the `.dbf`, `.prj` and `.cpg` beside it fetched): points, lines, polygons (holes in their outer rings), altitudes of its Z (the BD TOPO's -1000 m of an object without Z left out); the `.dbf`'s attributes in the encoding its `.cpg` or `.cst` names (else UTF-8, else Windows-1252), numbers, logicals, dates as `YYYY-MM-DD`; reprojected from its `.prj` |
-| `parseShapefile({ shp, dbf, prj, cpg }, { crs })` | the same from its parts' bytes |
-| `parseCsv(text, { lon, lat, wkt, delimiter, crs })` | a feature a row: a point from its longitude and latitude columns (`lon`, `lng`, `longitude`, `x`… by default; decimal commas read), or the geometry of its WKT column (`wkt`, `geometry`, `geom`…); the other columns as properties, numbers where they read as one (a code with leading zeros kept as text); the separator found from the first line; reprojected from `crs` |
-| `crsOfWkt(wkt, { axisOrder })` | the CRS of a `.prj`: its EPSG code, Lambert-93 by its ESRI name, a Lambert Conformal Conic or Transverse Mercator from its parameters on WGS 84's datum (in metres), longitudes and latitudes on it; latitude-first axes swapped only with `axisOrder` (a WFS's output, a shapefile whose `.prj` says so); undefined for another datum (ED50, OSGB36, the NTF), US feet or another method (`registerCrs` names it, then `{ crs }`) |
+| `kml` | the placemarks (in folders or not): points, lines, polygons with holes, `MultiGeometry` (a Multi… of one type, else a GeometryCollection), `gx:Track`; `name`, `description`, `ExtendedData` (`Data`, `SimpleData`) as properties, the colors of their style (inline, `styleUrl`, `StyleMap`) as `stroke`, `stroke-opacity`, `stroke-width`, `fill`, `fill-opacity`, `marker-color` (KML's `aabbggrr` turned into CSS colors) |
+| `gpx` | waypoints as points (with `time`), routes and tracks as lines (a track of several segments as a multi-line), altitudes as the third coordinate, `name`, `desc`, `type`… as properties, the times of the points as `times` |
+| `topojson` | the features of an object (the first by default): arcs decoded (quantization, deltas) and stitched, ids and properties kept |
+| `shapefile` | points, lines, polygons (holes in their outer rings), altitudes of its Z (the BD TOPO's -1000 m of an object without Z left out); the `.dbf`'s attributes in the encoding its `.cpg` or `.cst` names (else UTF-8, else Windows-1252), numbers, logicals, dates as `YYYY-MM-DD`; reprojected from its `.prj` |
+| `csv` | a feature a row: a point from its longitude and latitude columns (`lon`, `lng`, `longitude`, `x`… by default; decimal commas read), or the geometry of its WKT column (`wkt`, `geometry`, `geom`…); the other columns as properties, numbers where they read as one (a code with leading zeros kept as text); the separator found from the first line; reprojected from `crs` |
+
+`isard/formats` keeps `crsOfWkt(wkt, { axisOrder })`: the CRS of a `.prj`: its EPSG code, Lambert-93 by its ESRI name, a Lambert Conformal Conic or Transverse Mercator from its parameters on WGS 84's datum (in metres), longitudes and latitudes on it; latitude-first axes swapped only with `axisOrder` (a WFS's output, a shapefile whose `.prj` says so); undefined for another datum (ED50, OSGB36, the NTF), US feet or another method (`registerCrs` names it, then `{ crs }`).
 
 A KML style is a set of properties, for the layer's style functions:
 `map.addLines({ data, color: (p) => String(p.stroke ?? '#333'), width: (p) => Number(p['stroke-width'] ?? 2) })`.

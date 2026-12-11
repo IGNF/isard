@@ -9,6 +9,7 @@
  * storey, its file kept open for its elements' properties until its layer goes.
  */
 
+import { readFeatureFile, transfersOf } from '../data/files.ts';
 import { fetchOk, httpError, request } from '../util/fetch.ts';
 import { readAtMost } from '../util/read.ts';
 import { checkUrl, setRequestRules } from '../util/requests.ts';
@@ -115,6 +116,9 @@ export const handleMessage = (message: WorkerRequest, reply: Reply): void => {
       break;
     case 'pixels':
       void decodePixels(message.id, message.blob, message.size, reply);
+      break;
+    case 'features':
+      void readFeatures(message, reply);
       break;
     case 'abort':
       controllers.get(message.id)?.abort();
@@ -687,6 +691,23 @@ const decodePixels = async (id: number, blob: Blob, size: number, reply: Reply):
     } finally {
       bitmap.close();
     }
+  } catch (error) {
+    reply({ type: 'error', id, error: String(error), aborted: controller.signal.aborted });
+  } finally {
+    controllers.delete(id);
+  }
+};
+
+/** A feature layer's file read in its kind, its columns moved to the page */
+const readFeatures = async (message: Extract<WorkerRequest, { type: 'features' }>, reply: Reply): Promise<void> => {
+  const { id, file, kind, module } = message;
+  const controller = new AbortController();
+
+  controllers.set(id, controller);
+  try {
+    const features = await readFeatureFile(file, kind, module, controller.signal);
+
+    reply({ type: 'features', id, features }, transfersOf(features));
   } catch (error) {
     reply({ type: 'error', id, error: String(error), aborted: controller.signal.aborted });
   } finally {

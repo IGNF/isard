@@ -1,18 +1,8 @@
 /**
- * `isard/formats`: KML, GPX, TopoJSON, Shapefile and CSV read into GeoJSON feature collections, for the feature layers (a
- * COLLADA or IFC model is read by the models layer itself: `map.addModels({ url, format: 'collada' })`, `format:
- * 'ifc'`).
- *
- * ```ts
- * import { parseGpx } from 'isard/formats';
- * map.addLines({ data: parseGpx(await (await fetch('track.gpx')).text()), color: '#0057b8' });
- * ```
+ * `isard/formats`: a `.prj`'s CRS (`crsOfWkt`) and a video's KLV metadata (`parseKlv`). The feature layers read their
+ * files themselves: `map.addLines({ data: { url: 'track.gpx', format: 'gpx' } })` (GeoJSON, KML, GPX, CSV, TopoJSON,
+ * Shapefile), the models layer its COLLADA and IFC models (`map.addModels({ url, format: 'collada' })`).
  */
 
-export { type CsvOptions, parseCsv, parseWktGeometry } from './data/csv.ts';
-export { parseGpx } from './data/gpx.ts';
-export { parseKml } from './data/kml.ts';
-export { loadShapefile, parseShapefile, type ShapefileOptions, type ShapefileParts } from './data/shapefile.ts';
-export { parseTopoJson, type TopoGeometry, type Topology } from './data/topojson.ts';
 export { crsOfWkt } from './geodesy/wkt.ts';
 export { type KlvFrame, klvCamera, klvCameraAt, parseKlv } from './imagery/klv.ts';

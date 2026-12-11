@@ -4,6 +4,8 @@
  * thread then only uploads the decoded arrays to the GPU.
  */
 
+import type { GeometryKind } from '../data/columns.ts';
+import type { FeatureFileRead, FeatureFileSource } from '../data/files.ts';
 import { hasRules, onRequestRules, requestRules } from '../util/requests.ts';
 import type { TextureFormats } from '../wasm/isard_ktx2.js';
 import type { DecodedTile, TileLoaderLike } from '../wasm/isard_tiles3d.js';
@@ -20,7 +22,7 @@ import {
 } from './protocol.ts';
 
 interface Pending {
-  resolve: (result: DecodedModel | Uint8Array<ArrayBuffer> | DecodedImage | string) => void;
+  resolve: (result: DecodedModel | Uint8Array<ArrayBuffer> | DecodedImage | FeatureFileRead | string) => void;
   reject: (error: Error) => void;
   worker: Worker;
   /** An IFC file's storeys before its last, as each arrives */
@@ -277,6 +279,26 @@ export class TileLoader implements TileLoaderLike {
     });
   }
 
+  /** A feature layer's file read in a worker (`data/files.ts`), the page's compiled features module sent with it;
+   * null once every worker failed, the page reading it then */
+  readFeatures(
+    file: FeatureFileSource,
+    kind: GeometryKind,
+    module: WebAssembly.Module,
+  ): Promise<FeatureFileRead | null> {
+    if (this.failed) return Promise.resolve(null);
+
+    const id = this.nextOwn--;
+    const worker = this.leastBusy();
+
+    this.busy.set(worker, (this.busy.get(worker) ?? 0) + 1);
+
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve: resolve as Pending['resolve'], reject, worker });
+      this.send(worker, { type: 'features', id, file, kind, module });
+    });
+  }
+
   abort(id: number): void {
     const pending = this.pending.get(id);
 
@@ -355,6 +377,7 @@ export class TileLoader implements TileLoaderLike {
     else if (reply.type === 'points') pending.resolve(reply.vertices);
     else if (reply.type === 'image') pending.resolve(reply.image);
     else if (reply.type === 'pixels') pending.resolve(reply.pixels);
+    else if (reply.type === 'features') pending.resolve(reply.features);
     else if (reply.aborted) pending.reject(new DOMException(`tile ${reply.id} aborted`, 'AbortError'));
     else pending.reject(new Error(reply.error));
   }
