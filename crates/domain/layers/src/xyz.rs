@@ -7,7 +7,10 @@
 //! - `tile_matrix_set`: the levels a raster is served in, read from a WMTS's capabilities or OGC's JSON
 //! - `source`: a source's tiles as the quadtree the engine streams (`XyzSource`), a tile's key in it
 //! - `template`: a tile's URL from its source's template
+//! - `api`: the raster layer of the public API (`map.addRaster`), declared for wasm-facade and never compiled
 
+#[cfg(isard_api)]
+pub mod api;
 pub mod archive;
 pub mod download;
 pub mod ground;

@@ -4,7 +4,7 @@
  * and the causes of slowness read from them, each with what to do about it.
  */
 
-import { RasterLayer } from '../cartography/raster.ts';
+import { RasterLayer } from '../cartography/raster.api.ts';
 import { SymbolLayer } from '../cartography/symbols.ts';
 import { VectorLayer } from '../cartography/vectors.api.ts';
 import { ExtrusionLayer } from '../city/extrusions.ts';

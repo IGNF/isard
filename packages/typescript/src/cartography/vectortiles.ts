@@ -23,7 +23,7 @@ import type { Placement } from '../types.ts';
 import { clamp } from '../util/math.ts';
 import { GLYPHS_URL } from './glyphs.ts';
 import { type LoadedSprite, loadSprites, readPixels, spriteSources } from './icons.ts';
-import type { RasterLayer } from './raster.ts';
+import type { RasterLayer } from './raster.api.ts';
 import type { SymbolLayer } from './symbols.ts';
 import { VectorLayer, type VectorsOptions } from './vectors.api.ts';
 import type { VectorLayerBase } from './vectors.ts';

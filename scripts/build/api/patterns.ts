@@ -15,8 +15,11 @@
  *   file (`file`), what its constructor takes first (`deps`), its options, the engine call adding it from its options
  *   marked `option` (`engine_add`) or from what the converter `creation` makes of them once (a model's `blob:` URL,
  *   let go by its `release` once the layer is removed), its settings (as a layer's: `relink` sends one again once the
- *   layers of a new engine are all there), its queries (a method `query = "<engine call>"` whose answer the function
- *   `convert` reads) and the module of its converters
+ *   layers of a new engine are all there; `merge`: the setter takes some of its fields, the others kept; `companion`: a
+ *   method of the layer's base called with the new value), its queries (a method `query = "<engine call>"` whose answer
+ *   the function `convert` reads) and the module of its converters; a hand-written class of that module it extends
+ *   (`base`, the raster layer's), whose method `values` makes the values of its creation each time it is created, its
+ *   option of credits (`credits`), the types its options name from the SDK's modules (`types`)
  * - setting: a field of a struct with `settings` (the camera's limits, the background): a setter, a getter where the
  *   map keeps the value as given, the engine's call, the option the bindings take again
  * - map method: a method of a class with `map_methods` (the camera's, the time's): one engine call (`engine`), or one
@@ -90,6 +93,8 @@ export interface LayerSetting {
   convert: string | undefined;
   /** The companions' method told of the new value */
   companion: string | undefined;
+  /** Merged into the value kept (`merge`): the setter takes some of its fields, the others kept */
+  merge: boolean;
 }
 
 /** Properties of a layer set by key (MapLibre's `setPaintProperty(layer, name, value)`), kept by group */
@@ -131,6 +136,15 @@ export interface MapLayer {
   creation: string[];
   /** The converter making the values of its creation once from its options, with their `release`, if any */
   prepare: string | undefined;
+  /** The hand-written class it extends rather than the map's `Layer` (`base`, in its converters' module), and that
+   * class's method giving the values of its creation each time it is created (`values`: a time, a source changing) */
+  base: string | undefined;
+  values: string | undefined;
+  /** Its option of credits (`credits`), shown by the attribution control while it is on the map */
+  credits: string | undefined;
+  /** The TypeScript types its options name that are not declared in Rust, by module under the SDK's sources (`types =
+   * "types.ts: A, B; util/color.ts: C"`) */
+  types: { module: string; names: string[] }[];
   settings: (LayerSetting & { relink: boolean })[];
   queries: LayerQuery[];
 }
@@ -270,6 +284,7 @@ const layerSetting = (api: Api, layer: string, method: Signature): LayerSetting 
     engine: text(method.api.engine),
     convert: text(method.api.convert),
     companion: text(method.api.companion),
+    merge: method.api.merge === true,
   };
 };
 
@@ -333,8 +348,9 @@ const mapLayers = (api: Api): MapLayer[] =>
       const options = structOf(api, String(declared.api.options));
       const add = call(api, declared, 'engine_add');
       const prepare = text(declared.api.creation);
+      const values = text(declared.api.values);
       const creation = add.params.map((p) => {
-        if (!prepare && !options.fields?.some((f) => f.name === p.name && f.api.option))
+        if (!prepare && !values && !options.fields?.some((f) => f.name === p.name && f.api.option))
           throw new Error(`api: ${declared.name}'s ${add.name} takes ${p.name}, not an option of its creation`);
 
         return camel(p.name);
@@ -352,6 +368,17 @@ const mapLayers = (api: Api): MapLayer[] =>
         add,
         creation,
         prepare,
+        base: text(declared.api.base),
+        values,
+        credits: text(declared.api.credits),
+        types: (text(declared.api.types) ?? '')
+          .split(';')
+          .filter((group) => group.trim())
+          .map((group) => {
+            const [module = '', names = ''] = group.split(':');
+
+            return { module: module.trim(), names: names.split(',').map((n) => n.trim()) };
+          }),
         settings: methods
           .filter((m) => m.api.setting)
           .map((m) => ({ ...layerSetting(api, declared.name, m), relink: m.api.relink === true })),

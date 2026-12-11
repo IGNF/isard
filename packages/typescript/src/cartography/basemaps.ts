@@ -1,8 +1,9 @@
 /** The basemaps by name: OpenFreeMap's vector styles (OpenStreetMap data, worldwide) and the Géoplateforme's (IGN,
  * France), the credits of the sources, and the relief of each body */
 
-import type { BasemapName, RasterOptions } from '../types.ts';
+import type { BasemapName } from '../types.ts';
 import { geoplateformeWmts } from './geoplateforme.ts';
+import type { RasterOptions } from './raster.api.ts';
 import { IGN_ATTRIBUTION, OPENFREEMAP_ATTRIBUTION } from './vectortiles/styles.api.ts';
 
 export { IGN_ATTRIBUTION, OPENFREEMAP_ATTRIBUTION };

@@ -12,7 +12,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import type { RasterLayer } from '../cartography/raster.ts';
+import type { RasterLayer } from '../cartography/raster.api.ts';
 import type { SymbolLayer } from '../cartography/symbols.ts';
 import type { VectorExtrusionOptions } from '../cartography/vectortiles/extrusions.ts';
 import type { FurnitureOptions } from '../cartography/vectortiles/furniture.ts';

@@ -13,7 +13,7 @@ import { Layer } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
 import type { Json, StyleLayer } from '../style/vectorstyle.ts';
 import type { Engine, VectorTileTaskHost } from '../wasm/isard_webgpu.js';
-import type { RasterLayer } from './raster.ts';
+import type { RasterLayer } from './raster.api.ts';
 import type { VectorLayerCompanionsApi, VectorsOptions } from './vectors.api.ts';
 import type { VectorTiles } from './vectortiles.ts';
 

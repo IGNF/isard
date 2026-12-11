@@ -3,7 +3,7 @@
 import type { GeoPackageOptions } from '../cartography/geopackage.ts';
 import type { NitfOptions } from '../cartography/nitflayer.ts';
 import type { MbtilesOptions, PmtilesOptions } from '../cartography/pmtileslayer.ts';
-import type { RasterLayer } from '../cartography/raster.ts';
+import type { RasterLayer, RasterOptions } from '../cartography/raster.api.ts';
 import type { SymbolOptions } from '../cartography/symbols.ts';
 import type { VectorTiles } from '../cartography/vectortiles.ts';
 import type { ExtrusionOptions } from '../city/extrusions.ts';
@@ -18,7 +18,7 @@ import type { PointCloudOptions } from '../lidar/pointclouds.ts';
 import type { SplatsOptions } from '../lidar/splats.ts';
 import type { GeoMap } from '../map.ts';
 import type { GroundOptions } from '../relief/ground.ts';
-import type { NetworkOptions, RasterOptions, Tiles3dOptions } from '../types.ts';
+import type { NetworkOptions, Tiles3dOptions } from '../types.ts';
 import { type FeatureData, isFeatureData } from '../util/geojson.ts';
 import type { FlowOptions } from '../weather/flow.ts';
 

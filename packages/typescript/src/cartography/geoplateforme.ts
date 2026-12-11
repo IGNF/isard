@@ -9,9 +9,10 @@ import type { ExtrusionOptions } from '../city/extrusions.ts';
 import type { FeatureCollection, Properties } from '../data/features.ts';
 import type { PointCloudFilesSource, PointCloudOptions } from '../lidar/pointclouds.ts';
 import type { Style } from '../style/vectorstyle.ts';
-import type { GeoMapOptions, RasterOptions, Tiles3dOptions } from '../types.ts';
+import type { GeoMapOptions, Tiles3dOptions } from '../types.ts';
 import { fetchOk } from '../util/fetch.ts';
 import type { TileGrid, TileGridMatrix } from './grid.ts';
+import type { RasterOptions } from './raster.api.ts';
 import { IGN_ATTRIBUTION } from './vectortiles/styles.api.ts';
 
 export { IGN_ATTRIBUTION };

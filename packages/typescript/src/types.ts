@@ -1,7 +1,7 @@
 /** Public types of the `isard` package */
 
 import type { TileGrid } from './cartography/grid.ts';
-import type { RasterLayer } from './cartography/raster.ts';
+import type { RasterLayer } from './cartography/raster.api.ts';
 import type { VectorTiles } from './cartography/vectortiles.ts';
 import type { GeometryKind } from './data/columns.ts';
 import type { Feature, FeatureData, Geometry, Ramp, Size } from './data/features.ts';
@@ -544,54 +544,9 @@ export interface MapMemory {
   layers: { layer: Layer; bytes: number }[];
 }
 
-/** What `RasterLayer.setStyle` changes */
-export interface RasterStyle {
-  opacity: number;
-  /** 0 = greyscale, 1 = original colors */
-  saturation: number;
-}
-
 /** Where a new layer goes: under `before`, or on top of the others (under the labels kept on top) */
 export interface Placement {
   before?: Layer;
-}
-
-export interface RasterOptions extends Placement {
-  /** Tile URL with {z}, {x} and {y} (256 px tiles), or a Cloud-Optimized GeoTIFF (`.tif`, `.tiff`: its overviews
-   * chosen by the view, its tiles read by range requests and reprojected from its CRS); unused with a `loader` */
-  url: string;
-  /** The colors of a COG of one sample (elevations, a simulation's values): `[[value, color], …]` in its units (default
-   * grey between the least and greatest values of its coarsest overview; bytes grey as they are) */
-  ramp?: Ramp;
-  /** The CRS of a COG whose CRS is not built in (`proj4('EPSG:2056')`, or a name registered) */
-  crs?: CrsLike;
-  /** Tile grid of `url` (default 'mercator'); with 'equirectangular', `minZoom` and `maxZoom` are levels of that
-   * grid; with a `TileGrid`, they are map zooms, by default those its matrices span */
-  grid?: RasterGrid;
-  minZoom?: number;
-  maxZoom?: number;
-  opacity?: number;
-  /** 0 = greyscale, 1 = original colors */
-  saturation?: number;
-  /** Side of the tiles' textures, pixels (default 256): more for sharper tiles drawn by a `loader` */
-  size?: number;
-  /** Draws each tile instead of fetching `url`: an image of `size` × `size`, null for nothing there; a rejection is
-   * retried like a network error */
-  loader?: (z: number, x: number, y: number, signal: AbortSignal) => Promise<ImageBitmap | null>;
-  /** The server's blank tiles: answers of 200 for a place without data (white images past an orthophoto's border),
-   * each its byte length and the FNV-1a 64 of its bytes in hexadecimal; such an answer counts as no tile (as a 404),
-   * the coarser tile standing in. Only a body of one of these lengths is hashed */
-  blankTiles?: { bytes: number; fnv1a: string }[];
-  /** Credits of the tiles, HTML: shown by the attribution control while the layer is on the map */
-  attribution?: string;
-  /** Drawn on the ground (default true); false: only on the 3D layers it is draped on (`Tiles3dOptions.drape`), its
-   * tiles still loaded as the ground's would be: a solar potential on the roofs only */
-  ground?: boolean;
-  /** Shown within polygons only, or outside them: on the ground and on what it is draped on (default everywhere) */
-  mask?: RasterMask;
-  /** Follows the map's time (`setTime`, `play`): `{time}` in `url` replaced by the time it shows, its tiles of the
-   * time before drawn until those of the new one replace them */
-  time?: RasterTime;
 }
 
 /** When a feature stands, by its properties (`time` of the feature layers, the extrusions and 3D Tiles): from the date
@@ -603,16 +558,6 @@ export interface FeatureTime {
   start?: string;
   /** The property of the date it stands until: its demolition */
   end?: string;
-}
-
-/** A raster of a series in time (`RasterOptions.time`): the orthophotos of several years, a model's hours */
-export interface RasterTime {
-  /** The times it has: the one shown is the latest at or before the map's (the first, before them all); without,
-   * the map's time itself, as `format` gives it. Sorted once per `RasterTime` object, so not changed in place: a
-   * layer with other times is made with another object */
-  times?: (Date | number)[];
-  /** `{time}` as the server takes it (default the day, `YYYY-MM-DD` in UTC): an ISO time, a year, a layer's name */
-  format?: (time: Date) => string;
 }
 
 /** Where a raster layer shows (`RasterOptions.mask`): its tiles left out are not fetched, those the polygons cross cut

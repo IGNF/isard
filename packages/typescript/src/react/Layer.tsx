@@ -18,7 +18,7 @@ import {
   layerChange,
   rebuildBoundLayer,
 } from '../bind/layers.ts';
-import type { RasterLayer } from '../cartography/raster.ts';
+import type { RasterLayer } from '../cartography/raster.api.ts';
 import type { SymbolLayer } from '../cartography/symbols.ts';
 import type { ExtrusionLayer } from '../city/extrusions.ts';
 import type { ModelLayer } from '../city/models.api.ts';

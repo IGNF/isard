@@ -5,7 +5,7 @@ import type { GeoMap } from '../map.ts';
 import type { TileGrid } from './grid.ts';
 import type { NitfImage } from './nitf.ts';
 import { openNitf, TILE } from './nitf-tiles.ts';
-import type { RasterLayer } from './raster.ts';
+import type { RasterLayer } from './raster.api.ts';
 
 type LonLat = [lon: number, lat: number];
 

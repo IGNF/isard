@@ -3,10 +3,10 @@
 
 import type { GeoMap } from '../map.ts';
 import type { Style, StyleLayer } from '../style/vectorstyle.ts';
-import type { Placement, RasterOptions } from '../types.ts';
+import type { Placement } from '../types.ts';
 import { isRecord } from '../util/guards.ts';
-import { archiveDescription, archiveUrl, tileBytes } from './archives.ts';
-import type { RasterLayer } from './raster.ts';
+import { archiveDescription, archiveUrl } from './archives.ts';
+import type { RasterLayer } from './raster.api.ts';
 import type { VectorTiles } from './vectortiles.ts';
 
 /** Colors of the layers of `basicStyle`, in turn */
@@ -115,22 +115,6 @@ export const pmtilesLayer = async (map: GeoMap, options: PmtilesOptions): Promis
   tiles.labels();
 
   return tiles;
-};
-
-/** A raster loader reading the tiles of a `pmtiles://` archive URL or an `mbtiles://` file URL (images of any size,
- * drawn at `size`); undefined for another URL */
-export const pmtilesRasterLoader = (url: string, size: number): RasterOptions['loader'] => {
-  const file = archiveUrl(url);
-
-  if (!file) return undefined;
-
-  return async (z, x, y, signal) => {
-    const bytes = await tileBytes(`${file}/${z}/${x}/${y}`, 'auto', signal);
-
-    if (!bytes) return null;
-
-    return createImageBitmap(new Blob([bytes]), { resizeWidth: size, resizeHeight: size });
-  };
 };
 
 export interface MbtilesOptions extends Placement {

@@ -50,6 +50,16 @@ describe('layers', () => {
     expect(engine.last('setRasterStyle')).toEqual([raster.id, 0.3, 0.5]);
     raster.setStyle({ saturation: 0 });
     expect(engine.last('setRasterStyle')).toEqual([raster.id, 0.3, 0]);
+    expect(raster.getStyle()).toEqual({ opacity: 0.3, saturation: 0 });
+  });
+
+  test("a raster's credits are the map's while it is on it", async () => {
+    const { map } = await create();
+    const raster = map.addRaster({ url: 'https://tiles.example/{z}/{x}/{y}.png', attribution: '© Example' });
+
+    expect(map.attributions()).toContain('© Example');
+    raster.remove();
+    expect(map.attributions()).not.toContain('© Example');
   });
 
   test("a raster's mask: the rings of its polygons in pairs, their lengths, the rings of each polygon, the side kept; changed, none", async () => {
