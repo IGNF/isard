@@ -547,13 +547,20 @@ impl Engine {
     }
 }
 
-/// The calls taking the host's loaders (`host::TileLoader`, `host::CapLoader`): the page's functions in a browser
-/// (exported below), the application's natively
+/// The exports taking the host's loaders (`host::TileLoader`, `host::CapLoader`): the page's functions in a browser,
+/// the application's natively, where the methods are plain Rust
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
 impl Engine {
-    /// Raster tiles in Web Mercator (`addRaster`)
+    /// Raster tiles in Web Mercator; `url` holds {z}, {x} and {y}. `size`: side of the tiles' textures (256 by
+    /// default); `loader`: draws each tile instead of fetching `url`, `(z, x, y, signal) => Promise<ImageBitmap |
+    /// null>`, an image of `size` × `size` (null: nothing there); `ground: false`: draped on 3D layers only; `caps`:
+    /// draws its polar caps, past Web Mercator's tiles, `(pole, size, signal) => Promise<ImageBitmap | null>` (`pole` 0
+    /// the north, 1 the south: an azimuthal view of it to 85.05°, `size` pixels a side); `blank`: the server's blank
+    /// tiles, counted as no tile (three numbers each: byte length, high and low words of the FNV-1a 64 of the bytes)
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen(js_name = addRaster))]
     #[expect(
         clippy::too_many_arguments,
-        reason = "the arguments of the JavaScript API's export, `addRaster`"
+        reason = "a wasm-bindgen export: its arguments are the JavaScript API"
     )]
     pub fn add_raster(
         &mut self,
@@ -603,7 +610,8 @@ impl Engine {
         self.push(Slot::Raster(Box::new(layer)))
     }
 
-    /// Another URL or loader for a raster layer, and of its polar caps (`setRasterSource`)
+    /// Another URL or loader for a raster layer, and of its polar caps, its tiles and caps kept until replaced
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen(js_name = setRasterSource))]
     pub fn set_raster_source(
         &mut self,
         id: u32,
@@ -617,51 +625,5 @@ impl Engine {
             layer.set_source(url, loader);
             layer.set_caps(&device, caps);
         }
-    }
-}
-
-/// The calls taking the page's loaders, exported: their JavaScript functions (`host::TileLoader`, `host::CapLoader`)
-#[cfg(target_arch = "wasm32")]
-#[wasm_bindgen]
-impl Engine {
-    /// Raster tiles in Web Mercator; `url` holds {z}, {x} and {y}. `size`: side of the tiles' textures (256 by
-    /// default); `loader`: draws each tile instead of fetching `url`, `(z, x, y, signal) => Promise<ImageBitmap |
-    /// null>`, an image of `size` × `size` (null: nothing there); `ground: false`: draped on 3D layers only; `caps`:
-    /// draws its polar caps, past Web Mercator's tiles, `(pole, size, signal) => Promise<ImageBitmap | null>` (`pole` 0
-    /// the north, 1 the south: an azimuthal view of it to 85.05°, `size` pixels a side); `blank`: the server's blank
-    /// tiles, counted as no tile (three numbers each: byte length, high and low words of the FNV-1a 64 of the bytes)
-    #[wasm_bindgen(js_name = addRaster)]
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "a wasm-bindgen export: its arguments are the JavaScript API"
-    )]
-    pub fn add_raster_export(
-        &mut self,
-        url: String,
-        min_z: u8,
-        max_z: u8,
-        opacity: f32,
-        saturation: f32,
-        size: Option<i32>,
-        loader: Option<crate::host::TileLoader>,
-        ground: Option<bool>,
-        caps: Option<crate::host::CapLoader>,
-        blank: Option<Box<[u32]>>,
-    ) -> u32 {
-        self.add_raster(
-            url, min_z, max_z, opacity, saturation, size, loader, ground, caps, blank,
-        )
-    }
-
-    /// Another URL or loader for a raster layer, and of its polar caps, its tiles and caps kept until replaced
-    #[wasm_bindgen(js_name = setRasterSource)]
-    pub fn set_raster_source_export(
-        &mut self,
-        id: u32,
-        url: String,
-        loader: Option<crate::host::TileLoader>,
-        caps: Option<crate::host::CapLoader>,
-    ) {
-        self.set_raster_source(id, url, loader, caps);
     }
 }

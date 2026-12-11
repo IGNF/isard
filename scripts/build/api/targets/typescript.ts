@@ -345,6 +345,14 @@ const told = (companion: string | undefined, args: string, on = 'this.host'): st
 const sent = (s: LayerSetting, engine: string, id: string, value: string): string =>
   s.convert ? `${s.convert}(${engine}, ${id}, ${value})` : `${engine}.${s.engine}(${id}, ${value})`;
 
+/** A setting's value sent to a new layer `id` of `engine`; one that may be undefined only once it has a value (the
+ * engine's layer starts without it) */
+const sentOnCreation = (s: LayerSetting, engine: string, id: string): string => {
+  const line = `${sent(s, engine, id, `this.${s.name}`)};`;
+
+  return s.type.endsWith('| undefined') ? `if (this.${s.name} !== undefined) ${line}` : line;
+};
+
 /** A setting's setter and getter; a merged setting (`merge`) takes some of its fields, the others kept */
 const settingMembers = (s: LayerSetting, on = 'this.host'): string[] => [
   tsDoc(s.doc, '  '),
@@ -404,7 +412,7 @@ const layerClassOf = (layer: LayerClass): string[] => {
     ...layer.keyed.flatMap(keyedMembers),
     '  /** @internal Its settings to the engine (a layer created, on an engine made anew too) */',
     '  protected applySettings(engine: Engine, id: number): void {',
-    ...layer.settings.map((s) => `    ${sent(s, 'engine', 'id', `this.${s.name}`)};`),
+    ...layer.settings.map((s) => `    ${sentOnCreation(s, 'engine', 'id')}`),
     '  }',
     '',
     '  /** @internal The properties set, to the engine once the style is there; those of a style layer no longer drawn',
@@ -569,7 +577,7 @@ const mapLayerFile = (api: Api, layer: MapLayer, imports: Record<string, string>
     ...(layer.values ? [`    const values = this.${layer.values}();`] : []),
     `    const id = engine.${layer.add.name}(${creation.map((c) => `${creationOf}.${c}`).join(', ')});`,
     '',
-    ...layer.settings.map((s) => `    ${sent(s, 'engine', 'id', `this.${s.name}`)};`),
+    ...layer.settings.map((s) => `    ${sentOnCreation(s, 'engine', 'id')}`),
     '',
     '    return id;',
     '  }',
@@ -580,7 +588,7 @@ const mapLayerFile = (api: Api, layer: MapLayer, imports: Record<string, string>
           '  override relink(engine: Engine): void {',
           ...layer.settings
             .filter((s) => s.relink)
-            .map((s) => `    ${sent(s, 'engine', 'this.id', `this.${s.name}`)};`),
+            .map((s) => `    ${sentOnCreation(s, 'engine', 'this.id')}`),
           '  }',
         ]
       : []),
