@@ -7,35 +7,21 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "3D Tiles fades of isard, and the decoding module of its workers"
-
-[lib]
-crate-type = ["cdylib", "rlib"]
+description = "3D Tiles' former crate: the characterization of the uploads, until slice 20.6"
 
 [dependencies]
-# The features' property values handed to JavaScript (`js`)
-isard-data = { path = "../../../crates/technique/data" }
-# The tilesets and the contents of the tiles read (`city::tiles3d`), the decoding module's
+# The tilesets and the contents of the tiles read (`city::tiles3d`)
 isard-layers = { path = "../../../crates/domain/layers", features = ["tiles3d"] }
 glam.workspace = true
 # The glTF read (`formats::gltf`), its Draco geometry, its KTX2 images, its images compressed (`formats::texture`)
 isard-graphic-engine = { path = "../../../crates/technique/graphic-engine" }
-js-sys = { workspace = true, optional = true }
-wasm-bindgen = { workspace = true, optional = true }
 
 [features]
 default = ["animation"]
 # The animations of glTF models decoded (their rig, the skins of their vertices): in the decoding workers; the engines
 # leave it out of the tiles they decode themselves (without workers), drawn at rest, but pose the rigs the workers send
 animation = ["isard-graphic-engine/animation"]
-# The features' properties as JavaScript, for the engines
-js = ["dep:js-sys", "dep:wasm-bindgen"]
-# The 3D Tiles module (isard_tiles3d_bg.wasm): the decoding exported to the decoding workers. scripts/build/build.ts builds it
-# apart from the engines, which hold the rest of this crate but not these entry points
-module = ["js", "animation", "isard-layers/instanced"]
-# SOG splats (`addSplats`): their WebP images decoded. The SOG module (`isard_sog_bg.wasm`, with `module`) is the 3D Tiles
-# module with it, loaded by the decoding workers with the first SOG file only: the engines and the 3D Tiles module leave
-# it out
+# SOG splats (`addSplats`): their WebP images decoded
 sog = ["isard-layers/sog"]
 # A tile decoded entirely here (`decode::decode_here`: its Draco geometry, its SPZ streams inflated, its instanced,
 # composite and SOG forms): the native engine's, where the page's workers decode them in a browser (the Draco geometry

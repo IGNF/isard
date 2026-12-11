@@ -16,8 +16,6 @@ use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
 pub(crate) use isard_engine::tiles3d::Images;
-#[cfg(target_arch = "wasm32")]
-pub use isard_engine::tiles3d::fetch;
 pub use isard_engine::tiles3d::next_request;
 #[cfg(not(target_arch = "wasm32"))]
 pub use isard_engine::tiles3d::{FeatureColors, Tiles3dStats};
@@ -45,28 +43,18 @@ impl std::ops::DerefMut for Tiles3dLayer {
 }
 
 impl Tiles3dLayer {
-    /// Starts fetching the root tileset `url`; `loader` decodes in workers if any, `redraw` is called when something
-    /// arrives
+    /// Starts loading the root tileset `url` through `tasks`; `redraw` is called when something arrives
     pub fn new(
         (device, queue, shared): (&wgpu::Device, &wgpu::Queue, &crate::render::Shared),
         url: String,
         max_error: f64,
-        #[cfg(target_arch = "wasm32")] loader: Option<JsValue>,
         tasks: Rc<std::cell::RefCell<isard_layers::city::tiles3d::task::ContentTasks>>,
         redraw: &Rc<dyn Fn()>,
     ) -> Self {
         let backend = WgpuTiles::new(device, queue, shared);
 
         Self {
-            tiles: Tiles::new(
-                backend,
-                url,
-                max_error,
-                #[cfg(target_arch = "wasm32")]
-                loader,
-                tasks,
-                redraw,
-            ),
+            tiles: Tiles::new(backend, url, max_error, tasks, redraw),
         }
     }
 }

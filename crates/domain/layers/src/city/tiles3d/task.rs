@@ -29,20 +29,27 @@ pub struct Tiles3dTask {
     pub y_up: bool,
     /// Among the first tiles the view wants: downloaded before the others
     pub urgent: bool,
+    /// The content failed before: downloaded past the HTTP cache, which may hold the error (`Request::reload`)
+    pub reload: bool,
+    /// Its opaque images compressed for the GPU (BC1 or ETC1) where they are prepared: in the page's decoding workers
+    /// (`setTiles3dCompressTextures`); natively the upload compresses them, by the layer's setting
+    pub compress: bool,
 }
 
 impl Tiles3dTask {
     /// The task in bytes, for the `Tasks` port: the transform's 16 numbers (f64, little-endian, column-major), the up
-    /// axis, the urgency, then the URL
+    /// axis, the urgency, the reload, the compression, then the URL
     #[must_use]
     pub fn to_bytes(&self) -> Box<[u8]> {
-        let mut out = Vec::with_capacity(16 * 8 + 2 + self.url.len());
+        let mut out = Vec::with_capacity(16 * 8 + 4 + self.url.len());
 
         for number in self.transform.to_cols_array() {
             out.extend_from_slice(&number.to_le_bytes());
         }
         out.push(u8::from(self.y_up));
         out.push(u8::from(self.urgent));
+        out.push(u8::from(self.reload));
+        out.push(u8::from(self.compress));
         out.extend_from_slice(self.url.as_bytes());
 
         out.into()
@@ -57,8 +64,8 @@ impl Tiles3dTask {
         let (numbers, rest) = bytes
             .split_at_checked(16 * 8)
             .ok_or("a 3D tile's task: its transform cut short")?;
-        let [y_up, urgent, url @ ..] = rest else {
-            return Err("a 3D tile's task: no up axis".to_owned());
+        let [y_up, urgent, reload, compress, url @ ..] = rest else {
+            return Err("a 3D tile's task: its flags cut short".to_owned());
         };
         let numbers: Vec<f64> = numbers
             .as_chunks::<8>()
@@ -72,6 +79,8 @@ impl Tiles3dTask {
             transform: DMat4::from_cols_slice(&numbers),
             y_up: *y_up != 0,
             urgent: *urgent != 0,
+            reload: *reload != 0,
+            compress: *compress != 0,
         })
     }
 }
@@ -226,19 +235,20 @@ pub fn draco_requests(bytes: &[u8]) -> Result<Vec<draco::Request>, String> {
 }
 
 /// The task's work once its content downloaded: the children of a JSON document, or the tile decoded (its SPZ streams
-/// inflated here, its Draco geometry given in `draco`, decoded from `draco_requests`), in words (`Loaded::to_words`)
+/// inflated here, its Draco geometry given in `draco`, decoded from `draco_requests`), to hand over in words
+/// (`Loaded::to_words`)
 ///
 /// # Errors
 ///
 /// The content is malformed (`content::decode`), or a SPZ stream does not inflate
-pub fn run(task: &Tiles3dTask, bytes: &[u8], draco: &[draco::Geometry]) -> Result<Box<[u64]>, String> {
+pub fn run(task: &Tiles3dTask, bytes: &[u8], draco: &[draco::Geometry]) -> Result<Loaded, String> {
     if is_json(bytes) {
-        return Ok(Loaded::Children(bytes.to_vec()).to_words());
+        return Ok(Loaded::Children(bytes.to_vec()));
     }
 
     let mesh = decode_with(bytes, &task.transform, task.y_up, draco).map_err(|e| format!("{}: {e}", task.url))?;
 
-    Ok(Loaded::Tile(Box::new(mesh)).to_words())
+    Ok(Loaded::Tile(Box::new(mesh)))
 }
 
 /// A tile decoded: its SPZ streams inflated (gzip, `flate2`), its Draco geometry given in `draco`
@@ -292,6 +302,7 @@ pub fn decode(bytes: &[u8], transform: &DMat4, y_up: bool) -> Result<Mesh, Strin
 pub async fn download<F: Fetch>(fetch: &F, task: &Tiles3dTask) -> Result<Option<F::Body>, FetchError> {
     let request = Request {
         priority: if task.urgent { Priority::High } else { Priority::Low },
+        reload: task.reload,
         ..Request::new(task.url.clone())
     };
 
@@ -319,7 +330,7 @@ pub async fn download_and_decode<F: Fetch<Body: IntoBytes>>(fetch: &F, input: &[
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| format!("{}: {e}", task.url))?;
 
-    run(&task, &bytes, &geometry)
+    Ok(run(&task, &bytes, &geometry)?.to_words())
 }
 
 /// The content tasks of a map's 3D Tiles layers: the host they run on (native threads, the page's decoding workers),
@@ -399,6 +410,8 @@ mod tests {
             transform: DMat4::from_translation(glam::DVec3::new(4.2e6, 1.7e5, 4.8e6)),
             y_up: true,
             urgent: false,
+            reload: true,
+            compress: false,
         };
 
         assert_eq!(Tiles3dTask::from_bytes(&task.to_bytes()), Ok(task));
@@ -412,8 +425,10 @@ mod tests {
             transform: DMat4::IDENTITY,
             y_up: false,
             urgent: true,
+            reload: false,
+            compress: true,
         };
-        let words = run(&task, b"  {\"root\": {}}", &[]).unwrap();
+        let words = run(&task, b"  {\"root\": {}}", &[]).unwrap().to_words();
 
         assert!(matches!(Loaded::from_words(&words), Ok(Loaded::Children(bytes)) if bytes == b"  {\"root\": {}}"));
         assert!(draco_requests(b"PK\x03\x04rest").unwrap().is_empty());
@@ -496,6 +511,8 @@ mod tests {
             transform: DMat4::IDENTITY,
             y_up: true,
             urgent: true,
+            reload: false,
+            compress: false,
         };
 
         assert!(tasks.start(1, &task).is_err(), "no host yet");

@@ -1,8 +1,8 @@
-//! A 3D tile's content in the GPU's memory (`TileContent`: its meshes and points as the scene draws them, its Gaussian
-//! splats sorted and projected by the scene's kernels), and how a decoded tile gets there
-//! (`TileBackend`): natively through the GPU's memory alone (`MemoryBackend`, `upload_mesh`: its images decoded by
-//! the application's decoder or KTX2 transcoded, made images of the memory); in a browser the backend's own (the
-//! bitmaps the browser decoded, the textures its workers transcoded)
+//! A 3D tile's content in the GPU's memory (`TileContent`: its mesh and points as `ge::renderer::tiles3d::Tile` draws
+//! them, its Gaussian splats sorted and projected by the scene's kernels), and how a decoded tile gets there
+//! (`TileBackend`): its mesh by `tile_content` on both platforms; its images by the backend: natively decoded by the
+//! application's decoder or KTX2 transcoded (`MemoryBackend`, `tile_image`), in a browser as the page's decoding
+//! workers prepared them (bitmaps copied, textures compressed or transcoded)
 
 use super::Images;
 use crate::loading::Resident;
@@ -13,8 +13,6 @@ use isard_graphic_engine::renderer::splats::SplatPiece;
 use isard_graphic_engine::renderer::tiles3d::Tile;
 use isard_layers::city::tiles3d::content::Mesh;
 use isard_rhi::memory::Gpu;
-#[cfg(target_arch = "wasm32")]
-use wasm_bindgen::JsValue;
 
 /// A tile's content in the GPU's memory: its meshes and points as the scene draws them (`tile`), its features'
 /// properties, the version of the layer's colors last asked for them
@@ -22,11 +20,7 @@ pub struct TileContent {
     /// Its primitives, textures and points about its anchor (ECEF metres, kept in f64: the matrices made relative to
     /// the camera), its features' colors, its splats as the scene sorts and projects them
     pub tile: Tile,
-    /// The properties of its features, a JavaScript array of one object per feature (its vertices' features index it)
-    #[cfg(target_arch = "wasm32")]
-    pub properties: Option<JsValue>,
-    /// The properties of its features natively (its vertices' features index their rows)
-    #[cfg(not(target_arch = "wasm32"))]
+    /// The properties of its features (its vertices' features index their rows)
     pub properties: Option<std::rc::Rc<isard_layers::city::tiles3d::metadata::Properties>>,
     /// The version of the layer's colors last asked of the page for its features (`Tiles3dLayer::feature_colors`),
     /// whether or not it answered: 0 for none
@@ -104,14 +98,6 @@ pub trait TileBackend {
     /// `compress`: its opaque images compressed for the GPU
     fn upload(&mut self, gpu: &Self::Gpu<'_>, decoded: (&Mesh, Images), at: (u64, bool)) -> TileContent;
 
-    /// A tile a decoding worker delivered (`{ anchor, primitives: [...] }`), made in the GPU's memory
-    ///
-    /// # Errors
-    ///
-    /// What could not be read of it or made
-    #[cfg(target_arch = "wasm32")]
-    fn upload_decoded(&mut self, gpu: &Self::Gpu<'_>, decoded: &JsValue, frame: u64) -> Result<TileContent, String>;
-
     /// After the frame's uploads
     fn end(&mut self, _gpu: &Self::Gpu<'_>) {}
 }
@@ -155,13 +141,26 @@ pub fn tile_image(gpu: &dyn Gpu, image: &TileImage, compress: bool) -> Option<(i
 }
 
 /// A mesh decoded on this thread made in the GPU's memory natively (`gpu`), with its images (a texture each, shared by
-/// the primitives using it, `tile_image`), its features' properties, its Gaussian splats as the scene's
+/// the primitives using it, `tile_image`)
 #[cfg(not(target_arch = "wasm32"))]
 pub fn upload_mesh(gpu: &dyn Gpu, (mesh, images): (&Mesh, Images), (frame, compress): (u64, bool)) -> TileContent {
     let images = images
         .into_iter()
         .map(|image| tile_image(gpu, image.as_deref()?, compress))
         .collect();
+
+    tile_content(gpu, mesh, images, frame)
+}
+
+/// A decoded tile's content made in `gpu`'s memory at frame `frame`, its `images` made already (one per
+/// `Mesh::images`, none where it could not be): its mesh (`tile_mesh`), its features' properties, its Gaussian splats as
+/// the scene's
+pub fn tile_content(
+    gpu: &dyn Gpu,
+    mesh: &Mesh,
+    images: Vec<Option<(isard_rhi::memory::Image, usize)>>,
+    frame: u64,
+) -> TileContent {
     let mut content = TileContent::new(tile_mesh(gpu, mesh, images), frame);
 
     content.properties = mesh.properties.clone().map(std::rc::Rc::new);

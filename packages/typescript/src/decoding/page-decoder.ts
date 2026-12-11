@@ -4,13 +4,13 @@
  * posted. What the page decodes this way holds the page's thread while it runs.
  */
 
-import type { DecodedTile } from '../wasm/isard_tiles3d.js';
 import {
   type DecodedModel,
   type IfcStoreyPart,
   type ModelFormat,
   type ModelGiven,
   modelLoad,
+  type TaskWords,
   type WorkerReply,
   type WorkerRequest,
 } from './protocol.ts';
@@ -44,28 +44,9 @@ export class PageDecoder {
     private readonly init: DecoderInit,
   ) {}
 
-  /** Fetches and decodes a 3D Tiles content at `url` (`TileLoader.load`'s arguments) */
-  load(
-    id: number,
-    url: string,
-    transform: Float64Array,
-    yUp: boolean,
-    reload: boolean,
-    priority?: 'high' | 'low',
-    quantized = false,
-    compressed = false,
-  ): Promise<DecodedTile> {
-    return this.job<DecodedTile>(id, (job) => ({
-      type: 'load',
-      id: job,
-      url,
-      transform,
-      yUp,
-      reload,
-      quantized,
-      compressed,
-      ...(priority ? { priority } : {}),
-    }));
+  /** @internal Runs a 3D Tiles content's task (`TileLoader.loadTiles3d`'s arguments) */
+  loadTiles3d(id: number, input: Uint8Array<ArrayBuffer>): Promise<Required<TaskWords>> {
+    return this.job<Required<TaskWords>>(id, (job) => ({ type: 'tiles3d', id: job, input }));
   }
 
   /** @internal Fetches and decodes a model layer's file at `url` (`TileLoader.loadModel`'s arguments) */
@@ -114,7 +95,7 @@ export class PageDecoder {
    * (an IFC file's storeys before its last to `storey`) */
   private job<T extends DecodedModel>(
     id: number,
-    message: (job: number) => Extract<WorkerRequest, { type: 'load' }>,
+    message: (job: number) => Extract<WorkerRequest, { type: 'load' | 'tiles3d' }>,
     storey?: (part: IfcStoreyPart) => void,
   ): Promise<T> {
     const job = nextJob++;
@@ -162,8 +143,7 @@ export class PageDecoder {
 
 /** A load's reply, settling its promise */
 const settle = (pending: Pending, reply: WorkerReply): void => {
-  if (reply.type === 'tile') pending.resolve(reply.tile);
-  else if (reply.type === 'model') pending.resolve(reply.words);
+  if (reply.type === 'tiles3d' || reply.type === 'model') pending.resolve(reply);
   else if (reply.type === 'ifcStorey' && !reply.last) pending.storey?.(reply);
   else if (reply.type === 'ifcStorey') pending.resolve(reply);
   else if (reply.type === 'error') {

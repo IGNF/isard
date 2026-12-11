@@ -75,9 +75,11 @@ impl Reader {
     /// The files of the VPC at `url` (a `data:` URL holds one; the others' files against it)
     async fn vpc(&self, url: &str) -> Result<Vec<PointCloudFile>, String> {
         #[cfg(target_arch = "wasm32")]
-        let bytes = crate::render::layers::tiles3d::fetch::fetch_bytes(url, None, false, "low")
-            .await
-            .map_err(|e| format!("{url}: {e:?}"))?;
+        let bytes = super::hierarchy::browser_fetch(isard_system::Request {
+            priority: isard_system::Priority::Low,
+            ..isard_system::Request::new(url)
+        })
+        .await?;
         #[cfg(not(target_arch = "wasm32"))]
         let bytes = crate::host::native::fetch_bytes(url, false, &crate::host::Abort::default()).await?;
 
@@ -87,7 +89,7 @@ impl Reader {
     /// The files of `LiDAR HD`'s vector tile `tile` (none where there is none: a 404)
     #[cfg(target_arch = "wasm32")]
     async fn lidar_hd_tile(&self, tile: Tile) -> Result<Vec<PointCloudFile>, String> {
-        use crate::render::layers::tiles3d::{fetch::js_get, next_request};
+        use crate::{js::get as js_get, render::layers::tiles3d::next_request};
         use wasm_bindgen::JsCast;
 
         let url = files::lidar_hd_tile_url(tile);

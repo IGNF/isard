@@ -13,12 +13,12 @@ import {
 } from '../data/files.ts';
 import type { TileLoader } from '../decoding/loader.ts';
 import type { PageDecoder } from '../decoding/page-decoder.ts';
-import type { DecodedModel, IfcStoreyPart } from '../decoding/protocol.ts';
+import type { IfcStoreyPart, PreparedImage } from '../decoding/protocol.ts';
 import { type EngineClass, startPageDecoder, startTileLoader } from '../engine-loader.ts';
 import type { Settings } from '../settings.ts';
 import type { IfcSummary } from '../types.api.ts';
 import type { GeoMapOptions } from '../types.ts';
-import type { Engine, ModelTaskHost } from '../wasm/isard_webgpu.js';
+import type { Engine, ModelTaskHost, Tiles3dTaskHost } from '../wasm/isard_webgpu.js';
 import { applySettings } from './engine-settings.ts';
 import { withXrAdapters } from './xr.ts';
 
@@ -28,12 +28,41 @@ export type Tiles3dEngineOptions = Pick<
   'workers' | 'workerUrl' | 'pointsWasmUrl' | 'tiles3dWasmUrl' | 'assetsUrl' | 'quality' | 'antialias'
 >;
 
-/** A decoded model's bitmaps closed: nothing takes them (a COLLADA document's or an IFC storey's words have none) */
-const closeBitmaps = (decoded: DecodedModel): void => {
-  if (decoded instanceof BigUint64Array || 'words' in decoded) return;
-  decoded.primitives.forEach((primitive) => {
-    primitive.bitmap?.close();
+/** The bitmaps among images a worker prepared closed: nothing takes them */
+const closeBitmaps = (images: PreparedImage[] | undefined): void => {
+  images?.forEach((image) => {
+    if (image && 'close' in image) image.close();
   });
+};
+
+/**
+ * The 3D Tiles contents' tasks of `engine` on the decoding workers, or in the page without them (`Tiles3dTaskHost`):
+ * each task's words and images handed to the engine (`tiles3dArrived`), its failure said (`tiles3dFailed`); a task the
+ * engine cancelled hands nothing back, its bitmaps closed
+ */
+const tiles3dTasks = (
+  loader: Pick<TileLoader | PageDecoder, 'loadTiles3d' | 'abort'>,
+  engine: Engine,
+): Tiles3dTaskHost => {
+  const cancelled = new Set<number>();
+
+  return {
+    start: (request, input) => {
+      loader.loadTiles3d(request, input).then(
+        ({ words, images }) => {
+          if (cancelled.delete(request)) closeBitmaps(images);
+          else engine.tiles3dArrived(request, words, images);
+        },
+        (error: unknown) => {
+          if (!cancelled.delete(request)) engine.tiles3dFailed(request, String(error));
+        },
+      );
+    },
+    cancel: (request) => {
+      cancelled.add(request);
+      loader.abort(request);
+    },
+  };
 };
 
 /** What the model tasks use of the decoding workers, or of the page decoding without them */
@@ -41,8 +70,8 @@ type ModelDecoding = Pick<TileLoader | PageDecoder, 'loadModel' | 'abort' | 'for
 
 /**
  * The model tasks of `engine` on the decoding workers, or in the page without them (`ModelTaskHost`): each file
- * fetched and decoded there at rest, y-up (`modelLoad`): a glTF binary as a 3D Tiles content, its images decoded by
- * the browser; a COLLADA document, its textures fetched next to it or given by the page (`givenWith`), as a mesh in
+ * fetched and decoded there at rest (`modelLoad`): a glTF binary as a mesh in words, its images prepared for the GPU
+ * there; a COLLADA document, its textures fetched next to it or given by the page (`givenWith`), as a mesh in
  * words; an IFC file meshed by web-ifc (from the folder the page gives) storey by storey, each storey handed to the
  * engine as it arrives (its summary, with the first, parsed here), its file kept open there for its elements'
  * properties until the engine forgets it. A task the engine cancelled (its layer removed, or the engine freed: a
@@ -75,10 +104,10 @@ const modelTasks = (loader: ModelDecoding, engine: Engine, requests: Map<number,
       loader.loadModel(request, url, format, givenWith(url), storeyArrived).then(
         (decoded) => {
           if (cancelled.delete(request)) {
-            closeBitmaps(decoded);
+            if (!('storey' in decoded)) closeBitmaps(decoded.images);
             loader.forget(request);
           } else if ('storey' in decoded) storeyArrived(decoded);
-          else engine.modelArrived(layer, decoded);
+          else engine.modelArrived(layer, decoded.words, decoded.images);
         },
         (error: unknown) => {
           if (!cancelled.delete(request)) engine.modelFailed(layer, String(error));
@@ -125,6 +154,7 @@ export class MapEngines {
     const decoding = this.loader ?? this.pageDecoderFor(engine);
 
     engine.setModelTasks(modelTasks(decoding, engine, this.modelRequests));
+    engine.setTiles3dTasks(tiles3dTasks(decoding, engine));
 
     return engine;
   }

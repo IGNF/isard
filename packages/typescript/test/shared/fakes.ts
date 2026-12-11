@@ -220,21 +220,33 @@ export const wasm = {
 };
 
 /** The 3D Tiles module of the workers (`isard_tiles3d.js`), configurable per test */
+/** A task's output as the module gives it (`TaskOutput`) */
+type FakeOutput = { words: BigUint64Array; images: { data: Uint8Array; mime: string }[]; compress: boolean };
+
 export const tiles3dWasm = {
   init: mock(async (_input?: unknown) => ({})),
-  decodeTile: mock(
-    (
-      _bytes: Uint8Array,
-      _transform: Float64Array,
-      _yUp: boolean,
-      _draco: unknown,
-      _spz?: unknown,
-      _quantized?: boolean,
-    ) => ({ anchor: [0, 0, 0], primitives: [] }) as unknown,
+  downloadTiles3dContent: mock(
+    async (_input: Uint8Array, _signal: AbortSignal): Promise<Uint8Array | BigUint64Array> => new Uint8Array([1, 2, 3]),
+  ),
+  isSogFile: mock((_bytes: Uint8Array) => false),
+  runTiles3dTask: mock(
+    (_input: Uint8Array, _bytes: Uint8Array, _draco: unknown): FakeOutput => ({
+      words: BigUint64Array.of(1n),
+      images: [],
+      compress: false,
+    }),
+  ),
+  decodeModel: mock(
+    (_bytes: Uint8Array, _draco: unknown): FakeOutput => ({
+      words: BigUint64Array.of(5n),
+      images: [],
+      compress: false,
+    }),
   ),
   dracoRequests: mock((_bytes: Uint8Array): unknown[] => []),
-  spzRequests: mock((_bytes: Uint8Array): { view: number; data: Uint8Array }[] => []),
   compressImage: mock((_pixels: Uint8Array, _width: number, _height: number, _format: number): unknown => undefined),
+  setRequestHeaders: mock((_prefixes: string[], _counts: Uint32Array, _pairs: string[]) => undefined),
+  setUrlCheck: mock((_check?: ((url: string) => boolean) | null) => undefined),
 };
 
 const bindings = (Engine: typeof FakeEngine) => () => ({
@@ -243,10 +255,16 @@ const bindings = (Engine: typeof FakeEngine) => () => ({
 });
 mock.module('../../src/wasm/isard_tiles3d.js', () => ({
   default: (input?: unknown) => tiles3dWasm.init(input),
-  decodeTile: (...args: Parameters<typeof tiles3dWasm.decodeTile>) => tiles3dWasm.decodeTile(...args),
+  downloadTiles3dContent: (...args: Parameters<typeof tiles3dWasm.downloadTiles3dContent>) =>
+    tiles3dWasm.downloadTiles3dContent(...args),
+  isSogFile: (bytes: Uint8Array) => tiles3dWasm.isSogFile(bytes),
+  runTiles3dTask: (...args: Parameters<typeof tiles3dWasm.runTiles3dTask>) => tiles3dWasm.runTiles3dTask(...args),
+  decodeModel: (...args: Parameters<typeof tiles3dWasm.decodeModel>) => tiles3dWasm.decodeModel(...args),
   dracoRequests: (bytes: Uint8Array) => tiles3dWasm.dracoRequests(bytes),
-  spzRequests: (bytes: Uint8Array) => tiles3dWasm.spzRequests(bytes),
   compressImage: (...args: Parameters<typeof tiles3dWasm.compressImage>) => tiles3dWasm.compressImage(...args),
+  setRequestHeaders: (...args: Parameters<typeof tiles3dWasm.setRequestHeaders>) =>
+    tiles3dWasm.setRequestHeaders(...args),
+  setUrlCheck: (check?: ((url: string) => boolean) | null) => tiles3dWasm.setUrlCheck(check),
 }));
 mock.module('../../src/wasm/isard_webgpu.js', bindings(GpuFakeEngine));
 
