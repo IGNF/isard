@@ -95,6 +95,7 @@ pub async fn archive_layer(url: String) -> Result<JsValue, JsError> {
 ///
 /// `isard: …`: `source` is not a JSON object
 #[wasm_bindgen(js_name = basicStyle)]
+#[expect(clippy::needless_pass_by_value, reason = "wasm-bindgen takes lists of texts owned")]
 pub fn basic_style_of(source: &str, layers: Vec<String>) -> Result<String, JsError> {
     let serde_json::Value::Object(source) = serde_json::from_str(source)
         .map_err(|error| JsError::new(&format!("isard: a basic style's source: {error}")))?
