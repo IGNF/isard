@@ -153,7 +153,8 @@ export class MapEngines {
     const module = compiledFeaturesModule();
     // A URL relative to the page, not to the worker
     const base = globalThis.location?.href;
-    const absolute = file.url !== undefined && base !== undefined ? { ...file, url: new URL(file.url, base).href } : file;
+    const absolute =
+      file.url !== undefined && base !== undefined ? { ...file, url: new URL(file.url, base).href } : file;
     const read = await this.loader?.readFeatures(absolute, kind, module);
 
     return read ?? readFeatureFile(absolute, kind, module);
