@@ -34,9 +34,17 @@ type DataKey = [u64; 6];
 /// sun's for those of a scene's depth), the floats they were picked from, where they are in the buffer
 #[derive(Clone, Copy)]
 struct Seen {
-    views: [Option<DMat4>; 2],
+    views: [Option<ViewKey>; 2],
     key: DataKey,
     shown: Shown,
+}
+
+/// What a view's instances depend on: its matrix (of its local frame, the same for every center at a zoom, pitch and
+/// bearing), so also its center and the world's size
+type ViewKey = (DMat4, DVec2, f64);
+
+fn view_key(view: &View) -> ViewKey {
+    (view.view_proj, view.center, view.world_size)
 }
 
 /// Altitudes by position (longitude, latitude bits), metres before exaggeration (None: no relief there)
@@ -279,7 +287,7 @@ impl HeldModels {
             frame.camera.height * frame.pixel_ratio / 2.0,
             f64::from(isard_graphic_engine::shaders::SHADOW_MAP) / 2.0,
         ];
-        let views = [Some(frame.view.view_proj), frame.sun.map(|s| s.view_proj)];
+        let views = [Some(view_key(frame.view)), frame.sun.map(view_key)];
 
         for slot in 0..2 {
             let wanted = [views[0], if slot == 1 { views[1] } else { None }];

@@ -789,6 +789,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `overzoomed`, `simplifyLine`, `roofOf`), the module's `tessellateVectorTile` and `VectorStyle.raised`, and the
   former base's cut of the native application (`isard_core::cartography::vector_tiles::cut`).
 
+### Fixed
+
+- A pan alone makes the vector tile layers choose their tiles again, and the model layers pick their visible instances
+  again: both compared the view's matrix, which is of the local frame around the view's center and does not change
+  when the center moves, so without relief the tiles entering the view were not asked for and the instances entering
+  it were not drawn. The center and the world's size count in the comparison, as the rasters' do (tests
+  `vector_tiles_follow_a_pan`, `models_follow_a_pan`).
+
 ## [2.38.1] - 2026-11-23
 
 With `isard-react-native` and `isard-map` (Python) 2.38.1.
