@@ -867,6 +867,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - The `move` events and a custom layer's `frame.camera` give the camera drawn in the frame, a flight's step included,
   instead of the one of the frame before: the moves are told once the frame is drawn, from the navigation's key of the
   camera (`cameraMoved`), and the engine hands the custom layers their camera with their targets.
+- With `workers: false`, the downloads of the jobs run in the page (a 3D Tiles content, a model layer's file) follow
+  the page's request rules (`setRequestHeaders`, `setAllowedOrigins`), as in the workers: the page's decoder gives
+  them to its bundle before a job when they changed. A point cloud node's request the workers cannot stop is said
+  instead of ignored.
 
 ### Removed
 

@@ -1,9 +1,11 @@
 /**
  * The decoding jobs run in the page, for a map without decoding workers (`workers: false`): the same jobs as the
  * workers' (`decoding/decoder.ts`, loaded when the first one is asked for), their replies taken here instead of
- * posted. What the page decodes this way holds the page's thread while it runs.
+ * posted. What the page decodes this way holds the page's thread while it runs. The jobs' bundle keeps its own copy of
+ * the page's request rules (headers, allowed origins), given to it as to a worker before a job when they changed.
  */
 
+import { type RequestRules, requestRules } from '../util/requests.ts';
 import {
   type DecodedModel,
   type IfcStoreyPart,
@@ -37,6 +39,8 @@ export class PageDecoder {
   /** The job whose IFC file is kept open, by its model's request (for its elements' properties) */
   private readonly ifcFiles = new Map<number, number>();
   private jobs: Promise<Jobs> | undefined;
+  /** The request rules the jobs' bundle was last given */
+  private rules: RequestRules | undefined;
 
   /** `module`: the URL of the jobs' bundle (`decoder.page.js`, next to the workers) */
   constructor(
@@ -106,12 +110,24 @@ export class PageDecoder {
       const pending = { resolve: resolve as Pending['resolve'], reject, storey };
 
       this.run().then(
-        ({ handleMessage }) => handleMessage(message(job), (reply) => settle(pending, reply)),
+        ({ handleMessage }) => {
+          this.giveRules(handleMessage);
+          handleMessage(message(job), (reply) => settle(pending, reply));
+        },
         (error: unknown) => reject(error instanceof Error ? error : new Error(String(error))),
       );
     }).finally(() => {
       if (this.jobOf.get(id) === job) this.jobOf.delete(id);
     });
+  }
+
+  /** The page's request rules given to the jobs' bundle when they changed since it was last given them */
+  private giveRules(handleMessage: Jobs['handleMessage']): void {
+    const rules = requestRules();
+
+    if (rules === this.rules) return;
+    this.rules = rules;
+    handleMessage({ type: 'requests', rules }, () => undefined);
   }
 
   /** Stops a request's job; its reply, an abort, rejects the request */

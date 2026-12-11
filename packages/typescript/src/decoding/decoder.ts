@@ -484,9 +484,11 @@ const prepareImages = (images: EncodedImage[], compress: boolean): Promise<Prepa
 
 /** What a reply of prepared images transfers: each bitmap, each texture level's bytes */
 const imageTransfers = (images: PreparedImage[]): Transferable[] =>
-  images.flatMap((image): Transferable[] =>
-    !image ? [] : 'levels' in image ? image.levels.map((level) => level.data.buffer) : [image],
-  );
+  images.flatMap((image): Transferable[] => {
+    if (!image) return [];
+
+    return 'levels' in image ? image.levels.map((level) => level.data.buffer) : [image];
+  });
 
 /** The geometry of a content's Draco primitives, by the Draco module (loaded with the first content that has some);
  * none without */

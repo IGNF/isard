@@ -44,21 +44,30 @@ const tiles3dTasks = (
   loader: Pick<TileLoader | PageDecoder, 'loadTiles3d' | 'abort'>,
   engine: Engine,
 ): Tiles3dTaskHost => {
+  // The tasks running, and those among them the engine cancelled (one that already finished is not kept)
+  const running = new Set<number>();
   const cancelled = new Set<number>();
+  const settled = (request: number): boolean => {
+    running.delete(request);
+
+    return cancelled.delete(request);
+  };
 
   return {
     start: (request, input) => {
+      running.add(request);
       loader.loadTiles3d(request, input).then(
         ({ words, images }) => {
-          if (cancelled.delete(request)) closeBitmaps(images);
+          if (settled(request)) closeBitmaps(images);
           else engine.tiles3dArrived(request, words, images);
         },
         (error: unknown) => {
-          if (!cancelled.delete(request)) engine.tiles3dFailed(request, String(error));
+          if (!settled(request)) engine.tiles3dFailed(request, String(error));
         },
       );
     },
     cancel: (request) => {
+      if (!running.has(request)) return;
       cancelled.add(request);
       loader.abort(request);
     },
