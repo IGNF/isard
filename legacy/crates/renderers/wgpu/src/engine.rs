@@ -497,7 +497,7 @@ impl Engine {
     /// The relief's altitude at a Mercator point (metres, exaggeration included), from the copy of its tiles kept on
     /// the CPU: what the camera orbits; None without relief or before its tiles
     fn relief_at(&self, m: DVec2) -> Option<f64> {
-        isard_map::ground::Ground::relief_at(&self.ground_view(), m)
+        self.map.relief_at(m)
     }
 
     /// The relief's altitude the camera asks of the engine (`isard_map::ground::Ground`)

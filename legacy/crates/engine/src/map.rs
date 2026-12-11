@@ -422,7 +422,14 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
             return None;
         }
 
-        isard_map::ground::Ground::relief_at(&relief_ground(&self.terrain), isard_geodesy::crs::mercator(lon, lat))
+        self.relief_at(isard_geodesy::crs::mercator(lon, lat))
+    }
+
+    /// The relief's altitude at a Mercator point (metres, exaggeration included), from the copy of its tiles kept on
+    /// the CPU; None without relief or before its tiles
+    #[must_use]
+    pub fn relief_at(&self, m: glam::DVec2) -> Option<f64> {
+        isard_map::ground::Ground::relief_at(&relief_ground(&self.terrain), m)
     }
 
     /// The ground's clock of a frame at `now` (ms): its number, the tiles' fade
