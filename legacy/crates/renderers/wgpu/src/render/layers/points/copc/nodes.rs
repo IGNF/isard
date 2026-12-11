@@ -27,10 +27,10 @@ impl PointCloudLayer {
     /// Stops a node's request in the decoding workers
     #[cfg(target_arch = "wasm32")]
     pub(super) fn abort(&self, loading: &Loading) {
-        if let Some(loader) = &self.loader {
-            if let Ok(abort) = js_get(loader, "abort").dyn_into::<js_sys::Function>() {
-                let _ = abort.call1(loader, &loading.id.into());
-            }
+        if let Some(loader) = &self.loader
+            && let Ok(abort) = js_get(loader, "abort").dyn_into::<js_sys::Function>()
+        {
+            let _ = abort.call1(loader, &loading.id.into());
         }
     }
 
