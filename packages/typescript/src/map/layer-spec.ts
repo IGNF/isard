@@ -2,7 +2,6 @@
 
 import type { GeoPackageOptions } from '../cartography/geopackage.ts';
 import type { NitfOptions } from '../cartography/nitflayer.ts';
-import type { MbtilesOptions, PmtilesOptions } from '../cartography/pmtileslayer.ts';
 import type { RasterLayer, RasterOptions } from '../cartography/raster.api.ts';
 import type { SymbolOptions } from '../cartography/symbols.ts';
 import type { VectorTiles } from '../cartography/vectortiles.ts';
@@ -11,6 +10,7 @@ import type { ModelOptions } from '../city/models.api.ts';
 import type { TreeOptions } from '../city/trees.ts';
 import type { VolumeOptions } from '../city/volumes.ts';
 import { addFeatureLayer, type FeatureLayerSpec, isFeatureLayerSpec } from '../data/features.api.ts';
+import type { ArchiveOptions } from '../types.api.ts';
 import type { PhotoOptions } from '../imagery/photos.ts';
 import type { Layer } from '../layers/layers.ts';
 import type { ShaderLayerOptions } from '../layers/shader.ts';
@@ -42,8 +42,8 @@ export type LayerSpec<P = Record<string, unknown>> =
 /** The layers read from a file or a server before they are added: `map.load` waits for them (`addPmtiles`,
  * `addMbtiles`, `addGeoPackage`, `addNitf`, `addPhoto`) */
 export type LoadedLayerSpec =
-  | ({ type: 'pmtiles' } & PmtilesOptions)
-  | ({ type: 'mbtiles' } & MbtilesOptions)
+  | ({ type: 'pmtiles' } & ArchiveOptions)
+  | ({ type: 'mbtiles' } & ArchiveOptions)
   | ({ type: 'geopackage' } & GeoPackageOptions)
   | ({ type: 'nitf' } & NitfOptions)
   | ({ type: 'photo' } & PhotoOptions);

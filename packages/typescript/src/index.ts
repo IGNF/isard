@@ -20,6 +20,7 @@ export type {
   SightPoint,
   SightProfilePoint,
 } from './analysis/sight.ts';
+export { basicStyle } from './cartography/archive-layer.ts';
 export { OPENFREEMAP_ATTRIBUTION } from './cartography/basemaps.ts';
 export type {
   CrsGrid,
@@ -74,7 +75,6 @@ export {
   ogcFeatures,
   ogcSource,
 } from './cartography/ogcapi.ts';
-export { basicStyle, type MbtilesOptions, type PmtilesOptions } from './cartography/pmtileslayer.ts';
 export { RasterLayer, type RasterOptions } from './cartography/raster.api.ts';
 export type { Overlap, SymbolOptions, SymbolStyle } from './cartography/symbols.ts';
 export { SymbolLayer } from './cartography/symbols.ts';
@@ -287,6 +287,7 @@ export type {
   StyleLayer,
 } from './style/vectorstyle.ts';
 export type {
+  ArchiveOptions,
   BlankTile,
   IfcElement,
   IfcPlace,

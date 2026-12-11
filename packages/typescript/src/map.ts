@@ -33,7 +33,6 @@ import type { Glyphs } from './cartography/glyphs.ts';
 import type { RemoteReprojection } from './cartography/grid.ts';
 import type { Icons, ImageOptions, Pixels } from './cartography/icons.ts';
 import { type NitfOptions, nitfLayers } from './cartography/nitflayer.ts';
-import { type MbtilesOptions, mbtilesLayer, type PmtilesOptions, pmtilesLayer } from './cartography/pmtileslayer.ts';
 import type { RasterLayer } from './cartography/raster.api.ts';
 import { SymbolAtlases } from './cartography/symbol-atlases.ts';
 import { SymbolLayer, type SymbolOptions, symbolStyle } from './cartography/symbols.ts';
@@ -1368,23 +1367,6 @@ export class GeoMap extends GeoMapApi {
   /** @internal The workers reprojecting the tiles of a raster in another grid */
   get remoteReprojection(): RemoteReprojection {
     return this.workers.remoteReprojection;
-  }
-
-  /**
-   * A PMTiles archive (v3) read by range requests: a raster layer of its images, or vector tiles drawn with `style` (by
-   * default a plain style of the archive's layers) with their labels. Its header decides which unless `kind` says;
-   * `url` with or without `pmtiles://`, relative to the page, or a `blob:` URL. `addRaster({ url: 'pmtiles://…' })` and
-   * a style source `pmtiles://…` in `vectorTiles` read archives too
-   */
-  addPmtiles(options: PmtilesOptions): Promise<RasterLayer | VectorTiles> {
-    return pmtilesLayer(this, options);
-  }
-
-  /** An MBTiles file (#267: tiles carried offline in a SQLite file), read in place by range requests of its URL, its
-   * pages as the tiles need them: its images as a raster layer, or its vector tiles drawn with `style` (default a plain
-   * style of its layers), as `addPmtiles` */
-  addMbtiles(options: MbtilesOptions): Promise<RasterLayer | VectorTiles> {
-    return mbtilesLayer(this, options);
   }
 
   /** A GeoPackage (#267: rasters and features in one SQLite file, the DGIWG profile's), read in place by range requests

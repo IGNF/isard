@@ -4,6 +4,7 @@
 //! `xyz::archive`, the one reader of isard (natively too). Out of the vector tiles module, which every vector map
 //! loads: the page or a basemap worker loads it with its first file (`cartography/archives.ts`).
 
+use isard_layers::vector_tiles::basic_style::basic_style;
 use isard_layers::xyz::archive::{self, ArchivedTile};
 use isard_system::web::{Browser, FetchPriority, rules};
 use wasm_bindgen::prelude::*;
@@ -54,6 +55,54 @@ pub async fn describe_archive(url: String) -> Result<JsValue, JsError> {
         .map_err(|_| JsError::new("isard: an archive's description could not be made"))?;
 
     Ok(object.into())
+}
+
+/// What the file of tiles at `url` (`pmtiles://<file>` or `mbtiles://<file>`, absolute) is added to a map as
+/// (`map.addPmtiles`, `map.addMbtiles`, `archive::layer`): `vector` tiles or images, the levels of its tiles, its
+/// credits as text, and the plain style of its vector layers (`basicStyle`, its source the file), as JSON
+///
+/// # Errors
+///
+/// `isard: <url>: …`: not such a URL, the file could not be read, or is not of its kind
+#[wasm_bindgen(
+    js_name = archiveLayer,
+    unchecked_return_type = "{ vector: boolean; minZoom: number; maxZoom: number; attribution: string | undefined; style: string }"
+)]
+pub async fn archive_layer(url: String) -> Result<JsValue, JsError> {
+    let layer = archive::describe(&Browser::new(None), &url)
+        .await
+        .map_err(|error| JsError::new(&format!("isard: {url}: {error}")))?
+        .layer();
+    let source = serde_json::Map::from_iter([("url".to_owned(), serde_json::Value::from(url.as_str()))]);
+    let style = basic_style(&source, &layer.layers).to_string();
+    let object = js_sys::Object::new();
+    let set = |key: &str, value: JsValue| js_sys::Reflect::set(&object, &JsValue::from_str(key), &value);
+
+    set("vector", layer.vector.into())
+        .and_then(|_| set("minZoom", layer.zooms.0.into()))
+        .and_then(|_| set("maxZoom", layer.zooms.1.into()))
+        .and_then(|_| set("attribution", layer.attribution.into()))
+        .and_then(|_| set("style", style.into()))
+        .map_err(|_| JsError::new("isard: an archive's layer could not be made"))?;
+
+    Ok(object.into())
+}
+
+/// A plain MapLibre style, as JSON, for vector tiles known only by their layers' names: `source` the JSON of its
+/// vector source's fields (`url`, or `tiles`, `minzoom`, `maxzoom`)
+///
+/// # Errors
+///
+/// `isard: …`: `source` is not a JSON object
+#[wasm_bindgen(js_name = basicStyle)]
+pub fn basic_style_of(source: &str, layers: Vec<String>) -> Result<String, JsError> {
+    let serde_json::Value::Object(source) = serde_json::from_str(source)
+        .map_err(|error| JsError::new(&format!("isard: a basic style's source: {error}")))?
+    else {
+        return Err(JsError::new("isard: a basic style's source is not an object"));
+    };
+
+    Ok(basic_style(&source, &layers).to_string())
 }
 
 /// The headers the page adds to its requests by URL prefix (`setRequestHeaders`): `prefixes[i]` with `counts[i]` name

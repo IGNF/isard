@@ -586,9 +586,7 @@ const mapLayerFile = (api: Api, layer: MapLayer, imports: Record<string, string>
           '',
           '  /** @internal On a new engine, what reads another layer sent again once every layer is there */',
           '  override relink(engine: Engine): void {',
-          ...layer.settings
-            .filter((s) => s.relink)
-            .map((s) => `    ${sentOnCreation(s, 'engine', 'this.id')}`),
+          ...layer.settings.filter((s) => s.relink).map((s) => `    ${sentOnCreation(s, 'engine', 'this.id')}`),
           '  }',
         ]
       : []),
@@ -648,12 +646,28 @@ const settingMethods = (api: Api, settings: Setting[]): string[] =>
 const mapMethodsOf = (methods: MapMethod[]): string[] =>
   methods.flatMap((m) => {
     const params = m.params.map((p) => `${p.name}${p.optional ? '?' : ''}: ${p.type}`).join(', ');
-    const call = `this.${m.on}.${m.call}(${m.params.map((p) => p.name).join(', ')})`;
+    const values = m.params.map((p) => p.name);
+    const call =
+      m.on === 'function'
+        ? `${m.call}(${['this.host', ...values, ...(m.args ? [m.args] : [])].join(', ')})`
+        : `this.${m.on}.${m.call}(${values.join(', ')})`;
     const change = m.on === 'model' ? `this.changed(${call})` : call;
     const body = m.returns ? `return ${call}` : change;
 
     return [tsDoc(m.doc, '  '), `  ${m.name}(${params}): ${m.returns ?? 'void'} {`, `    ${body};`, '  }', ''];
   });
+
+/** The classes of `[imports]` that the map methods over a function return (`VectorTiles`), imported as types */
+const returnedImports = (model: Model, imports: Record<string, string>): string[] =>
+  Object.keys(imports)
+    .filter((type) =>
+      model.mapMethods.some((m) => m.on === 'function' && new RegExp(`\\b${type}\\b`).test(m.returns ?? '')),
+    )
+    .map((type) => {
+      const path = relative(dirname(MAP), imports[type] ?? '');
+
+      return `import type { ${type} } from '${path.startsWith('.') ? path : `./${path}`}';`;
+    });
 
 /** GeoMap's base: the methods of both patterns, over the few members of the map they use (`map.ts` extends it) */
 const mapFile = (model: Model, imports: Record<string, string>): string => {
@@ -678,6 +692,11 @@ const mapFile = (model: Model, imports: Record<string, string>): string => {
     "} from './data/features.api.ts';",
     "import type { Layer } from './layers/layers.ts';",
     ...model.mapLayers.map((l) => `import { ${l.name}, type ${l.options.name} } from './${l.file}';`),
+    ...new Set(
+      model.mapMethods.filter((m) => m.on === 'function').map((m) => `import { ${m.call} } from './${m.from}';`),
+    ),
+    // The classes the functions' results name, from wasm-facade.toml's [imports]
+    ...returnedImports(model, imports),
     ...dependencyImports(imports, MAP, layers),
     `import { ${[...converters, 'type Settings'].join(', ')} } from './settings.ts';`,
     `import type { ${objects.join(', ')} } from './types.api.ts';`,
@@ -780,6 +799,26 @@ const descriptionOf = (api: Api): string[] => {
 };
 
 /** The map's options of the settings (`GeoMapOptions` extends them), the objects its methods take (the camera's) */
+/** The SDK's types the interfaces name (`types = "<module>: A, B; …"`), imported once each from `types.api.ts` */
+const interfaceImports = (interfaces: Interface[]): string[] => {
+  const byModule = new Map<string, Set<string>>();
+
+  interfaces.forEach((declared) => {
+    (text(declared.api.types) ?? '')
+      .split(';')
+      .filter((group) => group.trim())
+      .forEach((group) => {
+        const [module = '', names = ''] = group.split(':').map((part) => part.trim());
+        const kept = byModule.get(module) ?? new Set<string>();
+
+        names.split(',').forEach((name) => kept.add(name.trim()));
+        byModule.set(module, kept);
+      });
+  });
+
+  return [...byModule].map(([module, names]) => `import type { ${[...names].join(', ')} } from './${module}';`);
+};
+
 const typesFile = (api: Api, model: Model): string =>
   joined([
     `// ${HEADER}`,
@@ -790,6 +829,7 @@ const typesFile = (api: Api, model: Model): string =>
       ? ["import type { LonLat } from './geodesy/lon-lat.ts';"]
       : []),
     "import type { GeoMapOptions } from './types.ts';",
+    ...interfaceImports(model.interfaces),
     '',
     'export interface GeoMapSettings {',
     ...model.settings.flatMap((s) => [tsDoc(s.field.doc, '  '), `  ${s.name}?: ${tsType(api, s.field.type)};`]),

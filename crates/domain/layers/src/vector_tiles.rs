@@ -2,6 +2,7 @@
 //!
 //! - `api`: the vector layer of the public API, declared for wasm-facade (never compiled)
 //! - `known_styles`: the vector styles isard knows by name (`data/vector-styles.json`)
+//! - `basic_style`: a plain style for vector tiles known only by their layers' names (`basicStyle`)
 //! - `mvt`: a Mapbox Vector Tile (MVT 2.1) read into columns, the one reader of isard: the SDK's workers through the
 //!   vector tiles module (`isard_vector_tiles_bg.wasm`), the native application and the `LiDAR` HD index alike
 //! - `source`: the source's tiles as the quadtree the engine streams (`graphic_engine::streaming`), and a tile past
@@ -22,6 +23,7 @@
 
 #[cfg(isard_api)]
 pub mod api;
+pub mod basic_style;
 pub mod cut;
 pub mod known_styles;
 pub mod layer;

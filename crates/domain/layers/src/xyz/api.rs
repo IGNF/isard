@@ -117,3 +117,52 @@ pub struct RasterTime {
     #[api(ts = "(time: Date) => string")]
     pub format: Option<Page>,
 }
+
+/// The files of tiles the map adds whole (`archive::layer`): their images as a raster layer, or their vector tiles
+/// drawn with the style given or a plain one of their layers' names (`basicStyle`)
+#[api(class, map_methods)]
+impl ArchiveMethods {
+    /// A PMTiles archive (v3) read by range requests: a raster layer of its images, or vector tiles drawn with `style`
+    /// (by default a plain style of the archive's layers) with their labels. Its header decides which unless `kind`
+    /// says; `url` with or without `pmtiles://`, relative to the page, or a `blob:` URL. `addRaster({ url:
+    /// 'pmtiles://…' })` and a style source `pmtiles://…` in `vectorTiles` read archives too
+    #[api(
+        function = "archiveLayer",
+        from = "cartography/archive-layer.ts",
+        args = "'pmtiles://'",
+        returns = "Promise<RasterLayer | VectorTiles>"
+    )]
+    fn add_pmtiles(options: ArchiveOptions) {}
+
+    /// An MBTiles file (tiles carried offline in a SQLite file), read in place by range requests of its URL, its pages
+    /// as the tiles need them: its images as a raster layer, or its vector tiles drawn with `style` (default a plain
+    /// style of its layers), as `addPmtiles`
+    #[api(
+        function = "archiveLayer",
+        from = "cartography/archive-layer.ts",
+        args = "'mbtiles://'",
+        returns = "Promise<RasterLayer | VectorTiles>"
+    )]
+    fn add_mbtiles(options: ArchiveOptions) {}
+}
+
+/// What `map.addPmtiles` and `map.addMbtiles` take
+#[api(interface, types = "types.ts: Placement; style/vectorstyle.ts: Style")]
+pub struct ArchiveOptions {
+    #[api(flatten)]
+    pub placement: Placement,
+    /// The file's URL (`pmtiles://…`, `mbtiles://…` or not; a `blob:` URL of a file dropped on the page)
+    #[api(required)]
+    pub url: String,
+    /// What the file holds (default from its header or metadata: vector tiles, else images)
+    #[api(ts = "'raster' | 'vector'")]
+    pub kind: Option<String>,
+    /// A MapLibre style for vector tiles (its vector source the file's URL); default `basicStyle` of the file's layers
+    #[api(ts = "Style")]
+    pub style: Option<Page>,
+    pub opacity: Option<f32>,
+    /// Texture size of raster tiles (default 256; 512 for the sharper tiles of a 512 px file)
+    pub size: Option<u32>,
+    /// Credits, HTML (default the file's `attribution` metadata, as text)
+    pub attribution: Option<String>,
+}

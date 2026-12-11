@@ -453,7 +453,8 @@ export class Layers {
       throw new Error('style: not a MapLibre style');
     }
 
-    const style = m.style ?? basicStyle({ tiles: [url], minzoom: minZoom, maxzoom: maxZoom }, await layerNames());
+    const style =
+      m.style ?? (await basicStyle({ tiles: [url], minzoom: minZoom, maxzoom: maxZoom }, await layerNames()));
     const tiles = this.map.vectorTiles({ style, ...(m.attribution ? { attribution: m.attribution } : {}) });
 
     tiles.raster();

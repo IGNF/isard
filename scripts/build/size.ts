@@ -274,7 +274,9 @@ export const BUDGETS = {
    * `isard-layers::xyz::archive`), loaded by the page or a basemap worker with the first of them */
   // 97.3 set with the module: 92.6 KB measured (the PMTiles directories, `graphic-engine`'s SQLite reader, gzip
   //      through `flate2`, the `Fetch` port's range requests, wasm-bindgen's futures and the allocator, twiggy)
-  'isard_archives_bg.wasm': 97.3,
+  // 140.4 what a file is added as and the basic style made in Rust (`archiveLayer`, `basicStyle`, slice 12.5): their
+  //       metadata read and the style written by `serde_json`, 133.7 KB measured (bytes accepted)          +43.1
+  'isard_archives_bg.wasm': 140.4,
   /** The grid module (GRIB2 and NetCDF files read into grids, `map.readGrids`), loaded by the basemap workers with the
    * first file: most of it the standard library's formatting and parsing of numbers (CF dates, the grids' JSON) */
   // 59  wind of a city's streets (the buildings on a grid, the potential flow round them)         +7

@@ -334,6 +334,118 @@
     },
     {
       "api": {
+        "class": true,
+        "map_methods": true
+      },
+      "doc": "The files of tiles the map adds whole (`archive::layer`): their images as a raster layer, or their vector tiles\ndrawn with the style given or a plain one of their layers' names (`basicStyle`)",
+      "kind": "class",
+      "methods": [
+        {
+          "api": {
+            "args": "'pmtiles://'",
+            "from": "cartography/archive-layer.ts",
+            "function": "archiveLayer",
+            "returns": "Promise<RasterLayer | VectorTiles>"
+          },
+          "async": false,
+          "doc": "A PMTiles archive (v3) read by range requests: a raster layer of its images, or vector tiles drawn with `style`\n(by default a plain style of the archive's layers) with their labels. Its header decides which unless `kind`\nsays; `url` with or without `pmtiles://`, relative to the page, or a `blob:` URL. `addRaster({ url:\n'pmtiles://…' })` and a style source `pmtiles://…` in `vectorTiles` read archives too",
+          "export": "add_pmtiles",
+          "flags": [],
+          "name": "add_pmtiles",
+          "params": [
+            {
+              "name": "options",
+              "type": "ArchiveOptions"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "args": "'mbtiles://'",
+            "from": "cartography/archive-layer.ts",
+            "function": "archiveLayer",
+            "returns": "Promise<RasterLayer | VectorTiles>"
+          },
+          "async": false,
+          "doc": "An MBTiles file (tiles carried offline in a SQLite file), read in place by range requests of its URL, its pages\nas the tiles need them: its images as a raster layer, or its vector tiles drawn with `style` (default a plain\nstyle of its layers), as `addPmtiles`",
+          "export": "add_mbtiles",
+          "flags": [],
+          "name": "add_mbtiles",
+          "params": [
+            {
+              "name": "options",
+              "type": "ArchiveOptions"
+            }
+          ],
+          "returns": null
+        }
+      ],
+      "name": "ArchiveMethods"
+    },
+    {
+      "api": {
+        "interface": true,
+        "types": "types.ts: Placement; style/vectorstyle.ts: Style"
+      },
+      "doc": "What `map.addPmtiles` and `map.addMbtiles` take",
+      "fields": [
+        {
+          "api": {
+            "flatten": true
+          },
+          "doc": "",
+          "name": "placement",
+          "type": "Placement"
+        },
+        {
+          "api": {
+            "required": true
+          },
+          "doc": "The file's URL (`pmtiles://…`, `mbtiles://…` or not; a `blob:` URL of a file dropped on the page)",
+          "name": "url",
+          "type": "String"
+        },
+        {
+          "api": {
+            "ts": "'raster' | 'vector'"
+          },
+          "doc": "What the file holds (default from its header or metadata: vector tiles, else images)",
+          "name": "kind",
+          "type": "Option<String>"
+        },
+        {
+          "api": {
+            "ts": "Style"
+          },
+          "doc": "A MapLibre style for vector tiles (its vector source the file's URL); default `basicStyle` of the file's layers",
+          "name": "style",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {},
+          "doc": "",
+          "name": "opacity",
+          "type": "Option<f32>"
+        },
+        {
+          "api": {},
+          "doc": "Texture size of raster tiles (default 256; 512 for the sharper tiles of a 512 px file)",
+          "name": "size",
+          "type": "Option<u32>"
+        },
+        {
+          "api": {},
+          "doc": "Credits, HTML (default the file's `attribution` metadata, as text)",
+          "name": "attribution",
+          "type": "Option<String>"
+        }
+      ],
+      "kind": "struct",
+      "name": "ArchiveOptions"
+    },
+    {
+      "api": {
         "interface": true
       },
       "doc": "A blank tile of a server (`RasterOptions.blankTiles`)",

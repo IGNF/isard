@@ -23,7 +23,9 @@
  * - setting: a field of a struct with `settings` (the camera's limits, the background): a setter, a getter where the
  *   map keeps the value as given, the engine's call, the option the bindings take again
  * - map method: a method of a class with `map_methods` (the camera's, the time's): one engine call (`engine`), or one
- *   call of the map module's object (`map`, `MapModel`: what outlives the engine), with the values as they are, what
+ *   call of the map module's object (`map`, `MapModel`: what outlives the engine), or one call of an SDK's function
+ *   given the map first (`function`, its module `from`, its last values `args`: an archive added), with the values as
+ *   they are, what
  *   it returns (`returns`), each value's TypeScript type (`ts`) and Rust type, the map's option the bindings take
  *   again through it (`option`)
  * - interface: a struct with `keywords` (Python's keywords too) or `interface`, an object the map's methods take or
@@ -169,9 +171,12 @@ export interface MapMethod {
   params: { name: string; type: string; optional: boolean; rust: string }[];
   /** What it returns, in TypeScript; undefined: nothing */
   returns: string | undefined;
-  /** The object called and its method: the engine, or the map module's object */
-  on: 'engine' | 'model';
+  /** The object called and its method: the engine, the map module's object, or a function of the SDK (`function`,
+   * its module `from`) given the map first, then its values, then `args` as written (an archive's scheme) */
+  on: 'engine' | 'model' | 'function';
   call: string;
+  from: string | undefined;
+  args: string | undefined;
   /** The map's option the bindings take again through it (`time`), if any */
   option: string | undefined;
 }
@@ -414,9 +419,13 @@ const settings = (api: Api): Setting[] =>
 const mapMethod = (api: Api, block: string, method: Signature): MapMethod => {
   const engine = text(method.api.engine);
   const model = text(method.api.map);
+  const fn = text(method.api.function);
 
   // The call itself is checked by the typecheck of the generated method against the engine's or module's declarations
-  if (!engine && !model) throw new Error(`api: ${block}.${method.name} needs its engine call or its map call`);
+  if (!engine && !model && !fn)
+    throw new Error(`api: ${block}.${method.name} needs its engine call, its map call or its function`);
+  if (fn && !text(method.api.from))
+    throw new Error(`api: ${block}.${method.name}: its function needs its module, from`);
 
   return {
     doc: method.doc,
@@ -428,8 +437,10 @@ const mapMethod = (api: Api, block: string, method: Signature): MapMethod => {
       rust: p.type,
     })),
     returns: text(method.api.returns),
-    on: engine ? 'engine' : 'model',
-    call: engine ?? model ?? '',
+    on: engine ? 'engine' : model ? 'model' : 'function',
+    call: engine ?? model ?? fn ?? '',
+    from: text(method.api.from),
+    args: text(method.api.args),
     option: text(method.api.option),
   };
 };
