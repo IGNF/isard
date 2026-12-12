@@ -177,8 +177,8 @@ pub struct Tiles3dLayer<B: TileBackend> {
     pub backend: B,
     /// The walls of its untextured meshes show their windows: glass by day, some lit at night (`setTiles3dFacades`)
     pub facades: bool,
-    /// Its tiles' opaque images compressed for the GPU in the workers, BC1 or ETC1 (`addTiles3d`'s `compressTextures`; on by
-    /// default)
+    /// Its tiles' opaque images compressed for the GPU in the workers, BC1 or ETC1 (`addTiles3d`'s
+    /// `compressTextures`; on by default)
     pub compress_textures: bool,
     /// A raster layer draped on its meshes (`setDrape`)
     pub drape: Option<DrapeStyle>,

@@ -3680,7 +3680,7 @@
         },
         {
           "api": {},
-          "doc": "",
+          "doc": "Opacity of the layer, 0 to 1",
           "name": "opacity",
           "type": "f32"
         },

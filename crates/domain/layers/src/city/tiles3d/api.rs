@@ -121,6 +121,7 @@ pub struct Tiles3dOptions {
 pub struct Tiles3dStyle {
     /// Screen-space error (CSS pixels) above which a tile is refined: 16 by default, lower is finer and heavier
     pub max_screen_space_error: f64,
+    /// Opacity of the layer, 0 to 1
     pub opacity: f32,
     /// Size of the points of point cloud tiles (`.pnts`, glTF points), CSS pixels: 2 by default
     #[api(ts = "number | undefined")]
