@@ -10,7 +10,7 @@
     "api": ["GeoMap.create"],
     "page": ["isard_webgpu"],
     "workers": {
-      "basemap": ["isard_vector_tiles"]
+      "basemap": []
     },
     "services": ["OpenFreeMap"],
     "libraries": []
@@ -38,7 +38,7 @@
     "api": ["GeoMap.create", "addModels", "addRaster"],
     "page": ["isard_webgpu"],
     "workers": {
-      "decoding": ["isard_collada", "isard_tiles3d"]
+      "decoding": ["isard_tiles3d"]
     },
     "services": ["GitHub (sample files)", "Géoplateforme (IGN)"],
     "libraries": []
@@ -47,7 +47,7 @@
     "api": ["GeoMap.create", "addExtrusions"],
     "page": ["isard_services", "isard_webgpu"],
     "workers": {
-      "basemap": ["isard_vector_tiles"]
+      "basemap": []
     },
     "services": ["Géoplateforme (IGN)"],
     "libraries": []
@@ -56,7 +56,7 @@
     "api": ["GeoMap.create"],
     "page": ["isard_webgpu"],
     "workers": {
-      "basemap": ["isard_vector_tiles"]
+      "basemap": []
     },
     "services": ["OpenFreeMap"],
     "libraries": []
@@ -65,7 +65,7 @@
     "api": ["GeoMap.create", "vectorTiles", "addRaster"],
     "page": ["isard_webgpu"],
     "workers": {
-      "basemap": ["isard_vector_tiles"]
+      "basemap": []
     },
     "services": ["Géoplateforme (IGN)", "jsDelivr (isard-data)"],
     "libraries": []
@@ -74,7 +74,7 @@
     "api": ["GeoMap.create", "addRaster"],
     "page": ["isard_webgpu"],
     "workers": {
-      "basemap": ["isard_vector_tiles"]
+      "basemap": []
     },
     "services": ["OpenFreeMap", "OpenTopography", "Sentinel-2 on AWS"],
     "libraries": []
@@ -101,8 +101,7 @@
     "api": ["GeoMap.create", "addRaster", "addVideo"],
     "page": ["isard_webgpu"],
     "workers": {
-      "basemap": ["isard_vector_tiles"],
-      "decoding": []
+      "basemap": []
     },
     "services": ["Amazon S3", "OpenFreeMap", "imagery.nationalmap.gov", "jsDelivr (isard-data)"],
     "libraries": []
@@ -111,7 +110,7 @@
     "api": ["GeoMap.create", "addSymbols"],
     "page": ["isard_webgpu"],
     "workers": {
-      "decoding": []
+      "basemap": []
     },
     "services": ["Amazon S3", "Géoplateforme (IGN)", "OpenFreeMap", "jsDelivr (isard-data)"],
     "libraries": []
@@ -138,7 +137,7 @@
     "api": ["GeoMap.create", "vectorTiles", "addGround"],
     "page": ["isard_webgpu"],
     "workers": {
-      "basemap": ["isard_vector_tiles"]
+      "basemap": []
     },
     "services": ["Géoplateforme (IGN)"],
     "libraries": []
@@ -156,7 +155,7 @@
     "api": ["GeoMap.create", "addGeoPackage", "addFills", "addLines", "addCircles", "addSymbols"],
     "page": ["isard_webgpu"],
     "workers": {
-      "basemap": ["isard_vector_tiles"]
+      "basemap": []
     },
     "services": ["OpenFreeMap", "jsDelivr (isard-data)"],
     "libraries": []
@@ -172,8 +171,7 @@
     "api": ["GeoMap.create", "vectorTiles", "vectors"],
     "page": ["isard_services", "isard_webgpu"],
     "workers": {
-      "basemap": ["isard_vector_tiles"],
-      "decoding": []
+      "basemap": ["isard_vector_tiles"]
     },
     "services": ["Géoplateforme (IGN)"],
     "libraries": []
@@ -222,7 +220,7 @@
     "api": ["GeoMap.create", "addRaster", "vectorTiles", "addPointCloud"],
     "page": ["isard_webgpu"],
     "workers": {
-      "basemap": ["isard_vector_tiles"],
+      "basemap": [],
       "decoding": ["isard_points"]
     },
     "services": ["Géoplateforme (IGN)"],
@@ -232,8 +230,7 @@
     "api": ["GeoMap.create", "addRaster", "addSymbols", "addLineOfSight"],
     "page": ["isard_webgpu"],
     "workers": {
-      "basemap": [],
-      "decoding": []
+      "basemap": []
     },
     "services": ["Amazon S3", "Géoplateforme (IGN)", "OpenFreeMap", "Sentinel-2 on AWS"],
     "libraries": []
@@ -247,15 +244,6 @@
     "services": ["OpenFreeMap"],
     "libraries": []
   },
-  "map-description": {
-    "api": ["GeoMap.create"],
-    "page": ["isard_webgpu"],
-    "workers": {
-      "basemap": ["isard_vector_tiles"]
-    },
-    "services": ["Géoplateforme (IGN)", "OpenFreeMap"],
-    "libraries": []
-  },
   "mars": {
     "api": ["GeoMap.create", "addRaster", "addCircles", "addSymbols"],
     "page": ["isard_webgpu"],
@@ -267,7 +255,7 @@
   },
   "mbtiles": {
     "api": ["GeoMap.create", "addMbtiles"],
-    "page": ["isard_archives", "isard_webgpu"],
+    "page": ["isard_webgpu"],
     "workers": {},
     "services": ["jsDelivr (isard-data)"],
     "libraries": []
@@ -283,7 +271,7 @@
   },
   "mgrs": {
     "api": ["GeoMap.create", "addMgrsGrid", "addCircles", "addSymbols"],
-    "page": ["isard_coordinate_grids", "isard_services", "isard_webgpu"],
+    "page": ["isard_services", "isard_webgpu"],
     "workers": {},
     "services": ["Géoplateforme (IGN)", "OpenFreeMap"],
     "libraries": []
@@ -314,7 +302,7 @@
     "api": ["GeoMap.create", "addModels"],
     "page": ["isard_webgpu"],
     "workers": {
-      "basemap": ["isard_vector_tiles"],
+      "basemap": [],
       "decoding": ["isard_tiles3d"]
     },
     "services": ["GitHub (sample files)", "Géoplateforme (IGN)", "OpenFreeMap", "jsDelivr (isard-data)"],
@@ -333,7 +321,7 @@
     "api": ["GeoMap.create", "addNetwork"],
     "page": ["isard_services", "isard_webgpu"],
     "workers": {
-      "basemap": ["isard_vector_tiles"]
+      "basemap": []
     },
     "services": ["Géoplateforme (IGN)"],
     "libraries": []
@@ -342,7 +330,7 @@
     "api": ["GeoMap.create", "addNitf"],
     "page": ["isard_webgpu"],
     "workers": {
-      "basemap": ["isard_vector_tiles"]
+      "basemap": []
     },
     "services": ["OpenFreeMap", "jsDelivr (isard-data)"],
     "libraries": []
@@ -351,7 +339,7 @@
     "api": ["GeoMap.create", "addFills", "addLines"],
     "page": ["isard_services", "isard_webgpu"],
     "workers": {
-      "basemap": ["isard_vector_tiles"]
+      "basemap": []
     },
     "services": ["Geobasis NRW (OGC APIs)", "OpenFreeMap"],
     "libraries": []
@@ -378,8 +366,7 @@
     "api": ["GeoMap.create", "addRaster", "vectorTiles", "vectors"],
     "page": ["isard_webgpu"],
     "workers": {
-      "basemap": ["isard_vector_tiles"],
-      "decoding": []
+      "basemap": ["isard_vector_tiles"]
     },
     "services": ["Géoplateforme (IGN)", "OpenFreeMap"],
     "libraries": []
@@ -395,7 +382,7 @@
   },
   "overseas": {
     "api": ["GeoMap.create", "addCrsGrid"],
-    "page": ["isard_coordinate_grids", "isard_webgpu"],
+    "page": ["isard_webgpu"],
     "workers": {},
     "services": ["Géoplateforme (IGN)", "OpenFreeMap"],
     "libraries": []
@@ -404,7 +391,7 @@
     "api": ["GeoMap.create"],
     "page": ["isard_webgpu"],
     "workers": {
-      "basemap": ["isard_vector_tiles"]
+      "basemap": []
     },
     "services": ["Géoplateforme (IGN)", "iTowns samples"],
     "libraries": []
@@ -413,7 +400,7 @@
     "api": ["GeoMap.create", "addExtrusions", "addPanoramas"],
     "page": ["isard_services", "isard_webgpu"],
     "workers": {
-      "basemap": ["isard_vector_tiles"]
+      "basemap": []
     },
     "services": ["GitHub (sample files)", "Géoplateforme (IGN)", "iTowns samples"],
     "libraries": []
@@ -460,7 +447,7 @@
     "api": ["GeoMap.create", "addPointCloud"],
     "page": ["isard_webgpu"],
     "workers": {
-      "basemap": ["isard_vector_tiles"],
+      "basemap": [],
       "decoding": ["isard_points"]
     },
     "services": ["Amazon S3", "OpenFreeMap"],
@@ -470,7 +457,7 @@
     "api": ["GeoMap.create", "addPointCloud"],
     "page": ["isard_potree", "isard_webgpu"],
     "workers": {
-      "basemap": ["isard_vector_tiles"],
+      "basemap": [],
       "decoding": ["isard_points"]
     },
     "services": ["GitHub (sample files)", "OpenFreeMap"],
@@ -478,9 +465,9 @@
   },
   "polar": {
     "api": ["GeoMap.create", "addCrsGrid"],
-    "page": ["isard_coordinate_grids", "isard_webgpu"],
+    "page": ["isard_webgpu"],
     "workers": {
-      "basemap": ["isard_vector_tiles"]
+      "basemap": []
     },
     "services": ["OpenFreeMap"],
     "libraries": []
@@ -495,18 +482,14 @@
   "profile": {
     "api": ["GeoMap.create", "addLines", "addCircles"],
     "page": ["isard_webgpu"],
-    "workers": {
-      "decoding": []
-    },
+    "workers": {},
     "services": ["Géoplateforme (IGN)"],
     "libraries": []
   },
   "projected-image": {
     "api": ["GeoMap.create", "addExtrusions", "addProjectedImage"],
     "page": ["isard_services", "isard_webgpu"],
-    "workers": {
-      "decoding": []
-    },
+    "workers": {},
     "services": ["Géoplateforme (IGN)", "Panoramax (OpenStreetMap France)"],
     "libraries": []
   },
@@ -514,8 +497,7 @@
     "api": ["GeoMap.create", "vectorTiles", "addRaster"],
     "page": ["isard_services", "isard_webgpu"],
     "workers": {
-      "basemap": ["isard_vector_tiles"],
-      "decoding": []
+      "basemap": []
     },
     "services": ["Géoplateforme (IGN)", "OpenFreeMap"],
     "libraries": []
@@ -531,8 +513,7 @@
     "api": ["GeoMap.create", "addRaster", "setTerrain"],
     "page": ["isard_webgpu"],
     "workers": {
-      "basemap": ["isard_vector_tiles"],
-      "decoding": []
+      "basemap": []
     },
     "services": ["Amazon S3", "Géoplateforme (IGN)", "OpenFreeMap", "Sentinel-2 on AWS"],
     "libraries": []
@@ -574,16 +555,21 @@
     "page": ["isard_webgpu"],
     "workers": {
       "basemap": ["isard_vector_tiles"],
-      "decoding": ["isard_draco", "isard_tiles3d"]
+      "decoding": ["isard_tiles3d"]
     },
     "services": ["OpenFreeMap"],
-    "libraries": []
+    "libraries": [
+      {
+        "name": "Draco decoder",
+        "how": "downloaded"
+      }
+    ]
   },
   "splats": {
     "api": ["GeoMap.create", "addTiles3d"],
     "page": ["isard_webgpu"],
     "workers": {
-      "basemap": ["isard_vector_tiles"],
+      "basemap": [],
       "decoding": ["isard_tiles3d"]
     },
     "services": ["GitHub (sample files)", "OpenFreeMap"],
@@ -601,9 +587,7 @@
   "swipe": {
     "api": ["GeoMap.create", "addRaster"],
     "page": ["isard_webgpu"],
-    "workers": {
-      "decoding": []
-    },
+    "workers": {},
     "services": ["Géoplateforme (IGN)"],
     "libraries": []
   },
@@ -620,7 +604,7 @@
     "api": ["GeoMap.create", "addExtrusions", "addThreeLayer"],
     "page": ["isard_services", "isard_webgpu"],
     "workers": {
-      "basemap": ["isard_vector_tiles"]
+      "basemap": []
     },
     "services": ["Géoplateforme (IGN)"],
     "libraries": []
@@ -647,7 +631,7 @@
     "api": ["GeoMap.create", "addTiles3d"],
     "page": ["isard_webgpu"],
     "workers": {
-      "basemap": ["isard_vector_tiles"],
+      "basemap": [],
       "decoding": ["isard_tiles3d"]
     },
     "services": ["GitHub (sample files)", "OpenFreeMap"],
@@ -657,8 +641,7 @@
     "api": ["GeoMap.create", "addRaster", "play"],
     "page": ["isard_webgpu"],
     "workers": {
-      "basemap": ["isard_vector_tiles"],
-      "decoding": []
+      "basemap": []
     },
     "services": ["Géoplateforme (IGN)", "OpenFreeMap"],
     "libraries": []
@@ -667,7 +650,7 @@
     "api": ["GeoMap.create", "vectorTiles"],
     "page": ["isard_webgpu"],
     "workers": {
-      "basemap": ["isard_vector_tiles"],
+      "basemap": [],
       "decoding": ["isard_tiles3d"]
     },
     "services": ["Amazon S3", "OpenFreeMap"],
@@ -705,9 +688,7 @@
   "video": {
     "api": ["GeoMap.create", "addExtrusions", "addVideo"],
     "page": ["isard_services", "isard_webgpu"],
-    "workers": {
-      "decoding": []
-    },
+    "workers": {},
     "services": ["Géoplateforme (IGN)", "interactive-examples.mdn.mozilla.net"],
     "libraries": []
   },
@@ -715,7 +696,7 @@
     "api": ["GeoMap.create", "addExtrusions"],
     "page": ["isard_services", "isard_webgpu"],
     "workers": {
-      "basemap": ["isard_vector_tiles"]
+      "basemap": []
     },
     "services": ["Géoplateforme (IGN)"],
     "libraries": []
@@ -742,7 +723,7 @@
     "api": ["GeoMap.create", "addExtrusions", "followWfs"],
     "page": ["isard_webgpu"],
     "workers": {
-      "basemap": ["isard_vector_tiles"]
+      "basemap": []
     },
     "services": ["Géoplateforme (IGN)"],
     "libraries": []
@@ -751,7 +732,7 @@
     "api": ["GeoMap.create", "readGrids", "addFlow"],
     "page": ["isard_webgpu"],
     "workers": {
-      "basemap": ["isard_grid", "isard_vector_tiles"]
+      "basemap": ["isard_grid"]
     },
     "services": ["OpenFreeMap"],
     "libraries": []
@@ -760,7 +741,7 @@
     "api": ["GeoMap.create", "readGrids", "addFlow"],
     "page": ["isard_webgpu"],
     "workers": {
-      "basemap": ["isard_grid", "isard_vector_tiles"]
+      "basemap": ["isard_grid"]
     },
     "services": ["OpenFreeMap"],
     "libraries": []
