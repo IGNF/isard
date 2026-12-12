@@ -56,7 +56,8 @@ const tiles3dTasks = (
   return {
     start: (request, input) => {
       running.add(request);
-      loader.loadTiles3d(request, input).then(
+      // The input is a view of the engine's memory: copied, else posting it to a worker copies the whole memory
+      loader.loadTiles3d(request, input.slice()).then(
         ({ words, images }) => {
           if (settled(request)) closeBitmaps(images);
           else engine.tiles3dArrived(request, words, images);

@@ -16,8 +16,9 @@ use wasm_bindgen::prelude::*;
 const TYPES: &str = r#"
 /** The page's side of the 3D Tiles contents' tasks (`setTiles3dTasks`): its decoding workers */
 export interface Tiles3dTaskHost {
-  /** Runs task `request` (`input`: `Tiles3dTask::to_bytes`): its words and the images prepared for the GPU given back
-   * by `tiles3dArrived`, a failure by `tiles3dFailed` */
+  /** Runs task `request` (`input`: `Tiles3dTask::to_bytes`, a view of the engine's memory valid during the call only:
+   * copied to be kept or posted): its words and the images prepared for the GPU given back by `tiles3dArrived`, a
+   * failure by `tiles3dFailed` */
   start(request: number, input: Uint8Array<ArrayBuffer>): void;
   /** Task `request` is no longer wanted: aborted, nothing given back */
   cancel(request: number): void;
