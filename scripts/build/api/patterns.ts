@@ -22,12 +22,12 @@
  *   option of credits (`credits`), the types its options name from the SDK's modules (`types`)
  * - setting: a field of a struct with `settings` (the camera's limits, the background): a setter, a getter where the
  *   map keeps the value as given, the engine's call, the option the bindings take again
- * - map method: a method of a class with `map_methods` (the camera's, the time's): one engine call (`engine`), or one
- *   call of the map module's object (`map`, `MapModel`: what outlives the engine), or one call of an SDK's function
- *   given the map first (`function`, its module `from`, its last values `args`: an archive added), with the values as
- *   they are, what
- *   it returns (`returns`), each value's TypeScript type (`ts`) and Rust type, the map's option the bindings take
- *   again through it (`option`)
+ * - map method: a method of a class with `map_methods` (the camera's, the time's, the relief's): one engine call
+ *   (`engine`), one call of the map module's object (`map`, `MapModel`: what outlives the engine), one call of an SDK's
+ *   function given the map first (`function`, its module `from`, its last values `args`: an archive added), or one call
+ *   of the map's internal method (`send`, where the page's side takes part), with the values as they are (a value
+ *   `spread` given element by element), what it returns (`returns`), each value's TypeScript type (`ts`) and Rust
+ *   type, the map's option the bindings take again through it (`option`)
  * - interface: a struct with `keywords` (Python's keywords too) or `interface`, an object the map's methods take or
  *   return: its TypeScript interface, a flattened struct extended, an `Option` field optional unless `required`
  * - service: a `function` of the services module (`module = "services"`) reading an answer, the SDK's function `name`:
@@ -163,17 +163,19 @@ export interface LayerClass {
 }
 
 /** A method of the map that is one call with the same values (`api(class, map_methods)`: its camera, its time): of
- * the engine (`engine`), or of the map module's object (`map`), whose changes return what they changed */
+ * the engine (`engine`), of the map module's object (`map`), whose changes return what they changed, or of the map's
+ * own internal method (`send`) when the page's side takes part (the relief's COGs, read by the page's workers) */
 export interface MapMethod {
   doc: string;
   name: string;
-  /** Its values: name, TypeScript type, whether optional, and the Rust type declared (a `keywords` struct for Python) */
-  params: { name: string; type: string; optional: boolean; rust: string }[];
+  /** Its values: name, TypeScript type, Python hint if it says one, whether optional, the Rust type declared (a `keywords` struct for Python), and
+   * whether the call takes its elements one by one (`spread`: a `[lon, lat]` given as two numbers) */
+  params: { name: string; type: string; py: string | undefined; optional: boolean; rust: string; spread: boolean }[];
   /** What it returns, in TypeScript; undefined: nothing */
   returns: string | undefined;
-  /** The object called and its method: the engine, the map module's object, or a function of the SDK (`function`,
-   * its module `from`) given the map first, then its values, then `args` as written (an archive's scheme) */
-  on: 'engine' | 'model' | 'function';
+  /** The object called and its method: the engine, the map module's object, a function of the SDK (`function`, its
+   * module `from`) given the map first, then its values, then `args` as written (an archive's scheme), or the map itself */
+  on: 'engine' | 'model' | 'function' | 'map';
   call: string;
   from: string | undefined;
   args: string | undefined;
@@ -416,22 +418,26 @@ const settings = (api: Api): Setting[] =>
       };
     });
 
-/** What a map method calls: the engine's call, the model's, else a function of the SDK */
-const callTarget = (engine: string | undefined, model: string | undefined): MapMethod['on'] => {
+/** What a map method calls: the engine's call, the model's, a function of the SDK, else the map's own method (`send`) */
+const callTarget = (engine: string | undefined, model: string | undefined, fn: string | undefined): MapMethod['on'] => {
   if (engine) return 'engine';
   if (model) return 'model';
+  if (fn) return 'function';
 
-  return 'function';
+  return 'map';
 };
 
 const mapMethod = (api: Api, block: string, method: Signature): MapMethod => {
   const engine = text(method.api.engine);
   const model = text(method.api.map);
   const fn = text(method.api.function);
+  const send = text(method.api.send);
 
   // The call itself is checked by the typecheck of the generated method against the engine's or module's declarations
-  if (!engine && !model && !fn)
-    throw new Error(`api: ${block}.${method.name} needs its engine call, its map call or its function`);
+  if (!engine && !model && !fn && !send)
+    throw new Error(
+      `api: ${block}.${method.name} needs its engine call, its map call, its function or the map's method sending it`,
+    );
   if (fn && !text(method.api.from))
     throw new Error(`api: ${block}.${method.name}: its function needs its module, from`);
 
@@ -441,12 +447,14 @@ const mapMethod = (api: Api, block: string, method: Signature): MapMethod => {
     params: (method.params ?? []).map((p) => ({
       name: camel(p.name),
       type: text(p.api?.ts) ?? tsType(api, p.type),
+      py: text(p.api?.py),
       optional: p.api?.optional === true,
       rust: p.type,
+      spread: p.api?.spread === true,
     })),
     returns: text(method.api.returns),
-    on: callTarget(engine, model),
-    call: engine ?? model ?? fn ?? '',
+    on: callTarget(engine, model, fn),
+    call: engine ?? model ?? fn ?? send ?? '',
     from: text(method.api.from),
     args: text(method.api.args),
     option: text(method.api.option),

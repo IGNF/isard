@@ -97,14 +97,19 @@ test('a dependency whose type is not in [imports]', () => {
   );
 });
 
-test('Python refuses a map method that returns a value and takes values (its handle method takes none)', () => {
+test("Python's handle method of a map method that returns a value takes its values by position", () => {
   const returning = structuredClone(api);
   const camera = returning.items.find((item) => item.kind === 'class' && item.api.map_methods);
   const getter = camera?.methods?.find((m) => m.name === 'get_camera');
 
   getter?.params?.push({ name: 'at', type: 'f64', api: {} });
 
-  expect(() => python.outputs({ api: returning, config, options: {} })).toThrow('returns a value and takes values');
+  const [written] = python.outputs({ api: returning, config, options: {} });
+
+  expect(written?.text).toContain(
+    'def get_camera(self: _Map, at: Any, *, then: Callable[[Any], None] | None = None) -> JsObject:',
+  );
+  expect(written?.text).toContain('return self._invoke("map", "getCamera", (at,), {"then": then})');
 });
 
 /** A target's outputs as one text: each path (and region) before its text */

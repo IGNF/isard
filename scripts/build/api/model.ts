@@ -2,7 +2,7 @@
  * isard's part of the API's model: its types (`Styled`, `Size`, `Color`) in TypeScript and Python, its documentation
  * in Python, the header of its generated files; the rest is wasm-facade's (names, declarations, documentation)
  */
-import { type Api, enumOf, type Field, snake, text, variantNames } from 'wasm-facade';
+import { type Api, type Declared, enumOf, type Field, kebab, lowerFirst, snake, text, variantNames } from 'wasm-facade';
 
 export {
   type Api,
@@ -31,6 +31,18 @@ export {
 /** What a generated file says it is */
 export const HEADER = 'Made by `bun run api` from the Rust declarations (scripts/build/api.json): not to edit';
 
+/** An enum's variants as the page writes them: wasm-facade's names, or in kebab case (`rename_all = "kebab-case"`,
+ * which wasm-facade does not know: `TerrainTiles` is `'terrain-tiles'`) */
+export const variantsOf = (declared: Declared): string[] =>
+  declared.api.rename_all === 'kebab-case'
+    ? (declared.variants ?? []).map((v) => kebab(lowerFirst(v.name)))
+    : variantNames(declared);
+
+/** The enums the facade names as types of their own (`api(union)`, not a module's): `type TerrainModel = 'ign' | …`,
+ * written in `types.api.ts`; the other enums are written out where they are used */
+export const namedUnions = (api: Api): Declared[] =>
+  api.items.filter((item) => item.kind === 'enum' && item.api.union === true && item.api.module === undefined);
+
 /** A Rust type as TypeScript says it; `P` the properties' type of a feature layer */
 export const tsType = (api: Api, rust: string): string => {
   const option = /^Option<(.*)>$/.exec(rust);
@@ -46,13 +58,14 @@ export const tsType = (api: Api, rust: string): string => {
   if (styled?.[1]) return `Styled<${tsType(api, styled[1])}, P>`;
   if (rust === 'Color' || rust === 'String') return 'string';
   if (rust === 'Size') return 'Size';
-  if (rust === 'f64' || rust === 'f32' || rust === 'u32') return 'number';
+  if (rust === 'f64' || rust === 'f32' || rust === 'u32' || rust === 'u8') return 'number';
   if (rust === 'bool') return 'boolean';
 
   const declared = enumOf(api, rust);
 
+  if (declared && namedUnions(api).includes(declared)) return declared.name;
   if (declared)
-    return variantNames(declared)
+    return variantsOf(declared)
       .map((name) => `'${name}'`)
       .join(' | ');
   // An object the API declares (`interface`, `keywords`): its interface, by its name
@@ -83,7 +96,7 @@ export const pyType = (api: Api, rust: string): string => {
   const declared = enumOf(api, rust);
 
   if (declared)
-    return `Literal[${variantNames(declared)
+    return `Literal[${variantsOf(declared)
       .map((name) => `"${name}"`)
       .join(', ')}]`;
 

@@ -159,6 +159,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `ign-plan-grey`, `ign-ortho` and the hillshade theirs (`rasterBasemapTemplate`, `rasterBasemapLook`); the same URLs as
   before. The native app's basemap (wgpu and Metal) is the same preset, its own WMTS template gone. `BASEMAPS` and
   `HILLSHADE` are gone from `basemaps.ts`; the map module grows by the templates (`bindings/map` on `isard-layers`).
+- `setTerrain`, `elevationAt` and the relief's options (`TerrainOptions`, `TerrainSource`, `TerrainModel`,
+  `TerrainEncoding`, `TerrainFormat`, `TerrainMode`) are declared in Rust (`isard-layers::relief::api`,
+  `relief::presets`) and generated into the TypeScript facade, Python (`set_terrain`, `elevation_at`) and React Native.
+  The engine reads the whole value `setTerrain` takes, its exaggeration included (`isard_engine::map::Map::set_terrain`,
+  one function for the page and the native application). `TerrainOptions` now extends `TerrainSource`;
+  `setTerrain(undefined)` turns the relief off, as `false` does.
 - Natively, a 3D Tiles layer's contents (its tiles, its external tilesets and implicit subtrees) are downloaded and
   decoded as tasks on the application's threads (`isard-layers::city::tiles3d::task`, through the `Fetch` and `Tasks`
   ports) instead of on the frame's thread; the task tells a tileset from a tile by its bytes, and inflates a tile's SPZ
@@ -779,7 +785,6 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
-- A vector style sent to the workers copied the engine's whole memory to each of them; only the style is sent now.
 - `pickFeature` and the hover on a vector tile layer named another feature when a tile was loaded or let go between
   the picking pass and its answer: the page numbered the features again at the answer. The answer now keeps the
   numbering of the frame the pass was drawn with.
@@ -868,6 +873,7 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - The `move` events and a custom layer's `frame.camera` give the camera drawn in the frame, a flight's step included,
   instead of the one of the frame before: the moves are told once the frame is drawn, from the navigation's key of the
   camera (`cameraMoved`), and the engine hands the custom layers their camera with their targets.
+- A vector style sent to the workers copied the engine's whole memory to each of them; only the style is sent now.
 - With `workers: false`, the downloads of the jobs run in the page (a 3D Tiles content, a model layer's file) follow
   the page's request rules (`setRequestHeaders`, `setAllowedOrigins`), as in the workers: the page's decoder gives
   them to its bundle before a job when they changed. A point cloud node's request the workers cannot stop is said

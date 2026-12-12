@@ -15,7 +15,6 @@ export const LIVE_OPTIONS: { [K in keyof GeoMapOptions]?: (map: GeoMap, options:
   hillshade: (map, o) => {
     if (o.basemap) map.setBasemap(o.basemap, o.hillshade);
   },
-  terrain: (map, o) => map.setTerrain(o.terrain ?? false),
   atmosphere: (map, o) => map.setAtmosphere(o.atmosphere),
   projection: (map, o) => map.setProjection(o.projection ?? 'globe'),
   collisions: (map, o) => map.setCollisions(o.collisions ?? {}),

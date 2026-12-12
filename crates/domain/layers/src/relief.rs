@@ -6,6 +6,8 @@
 //! (`graphic_engine::renderer::pages`).
 
 pub mod altitudes;
+#[cfg(isard_api)]
+pub mod api;
 pub mod composed;
 pub mod dted;
 pub mod encodings;

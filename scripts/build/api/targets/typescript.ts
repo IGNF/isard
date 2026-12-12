@@ -18,9 +18,11 @@ import {
   joined,
   lowerFirst,
   NONE,
+  namedUnions,
   text,
   tsDoc,
   tsType,
+  variantsOf,
 } from '../model.ts';
 import {
   type FeatureLayer,
@@ -641,16 +643,23 @@ const settingMethods = (api: Api, settings: Setting[]): string[] =>
     ];
   });
 
-/** GeoMap's methods that are one call each (its camera's to the engine, its time's to the map module's object): the
- * values passed on as they are; a change of the map module's object tells what it changed (`changed`) */
+/** A map method's call: an SDK's function given the map first, the map's own method, or the engine's or model's */
+const mapMethodCall = (m: MapMethod): string => {
+  const values = m.params.map((p) => (p.spread ? `...${p.name}` : p.name));
+
+  if (m.on === 'function') return `${m.call}(${['this.host', ...values, ...(m.args ? [m.args] : [])].join(', ')})`;
+  if (m.on === 'map') return `this.${m.call}(${values.join(', ')})`;
+
+  return `this.${m.on}.${m.call}(${values.join(', ')})`;
+};
+
+/** GeoMap's methods that are one call each (its camera's to the engine, its time's to the map module's object, its
+ * relief's to its own internal method): the values passed on as they are; a change of the map module's object tells
+ * what it changed (`changed`) */
 const mapMethodsOf = (methods: MapMethod[]): string[] =>
   methods.flatMap((m) => {
     const params = m.params.map((p) => `${p.name}${p.optional ? '?' : ''}: ${p.type}`).join(', ');
-    const values = m.params.map((p) => p.name);
-    const call =
-      m.on === 'function'
-        ? `${m.call}(${['this.host', ...values, ...(m.args ? [m.args] : [])].join(', ')})`
-        : `this.${m.on}.${m.call}(${values.join(', ')})`;
+    const call = mapMethodCall(m);
     const change = m.on === 'model' ? `this.changed(${call})` : call;
     const body = m.returns ? `return ${call}` : change;
 
@@ -680,8 +689,18 @@ const mapFile = (model: Model, imports: Record<string, string>): string => {
     ...mapMethodsOf(model.mapMethods),
   ];
   const body = methods.join('\n');
-  // The objects its methods take or return: those of the layers' files are theirs
-  const objects = model.interfaces.map((i) => i.name).filter((name) => new RegExp(`\\b${name}\\b`).test(body));
+  // The objects and unions its methods take or return: those of the layers' files are theirs
+  const objects = [...model.interfaces, ...namedUnions(model.api)]
+    .map((i) => i.name)
+    .filter((name) => new RegExp(`\\b${name}\\b`).test(body))
+    .sort();
+  // The map's own methods the generated ones call (`send`), written in map.ts
+  const sent = model.mapMethods
+    .filter((m) => m.on === 'map')
+    .flatMap((m) => [
+      `  /** @internal What \`${m.name}\` does, the page's side taking part */`,
+      `  protected abstract ${m.call}(${m.params.map((p) => `${p.name}: ${p.type}`).join(', ')}): void;`,
+    ]);
 
   return joined([
     `// ${HEADER}`,
@@ -699,6 +718,7 @@ const mapFile = (model: Model, imports: Record<string, string>): string => {
     ...returnedImports(model, imports),
     ...dependencyImports(imports, MAP, layers),
     `import { ${[...converters, 'type Settings'].join(', ')} } from './settings.ts';`,
+    ...(/\bLonLat\b/.test(body) ? ["import type { LonLat } from './geodesy/lon-lat.ts';"] : []),
     `import type { ${objects.join(', ')} } from './types.api.ts';`,
     "import type { MapModel } from './wasm/isard_map.js';",
     "import type { Engine } from './wasm/isard_webgpu.js';",
@@ -721,6 +741,7 @@ const mapFile = (model: Model, imports: Record<string, string>): string => {
     '  protected abstract credit(layer: Layer, credit: string | undefined): void;',
     '  /** @internal The map itself, as a GeoMap: what the layers it makes take first (their `deps`) */',
     '  protected abstract get host(): GeoMap;',
+    ...sent,
     '',
     ...methods,
     '}',
@@ -763,7 +784,8 @@ const optionMethods = (methods: MapMethod[]): { m: MapMethod; option: string }[]
 const interfaceOf = (api: Api, declared: Interface): string[] => {
   const fields = declared.fields ?? [];
   const parents = fields.filter((f) => f.api.flatten).map((f) => f.type);
-  const own = fields.filter((f) => !f.api.flatten);
+  // A field `internal` is the page's to the engine (a COG source's loader), not the user's
+  const own = fields.filter((f) => !f.api.flatten && f.api.internal !== true);
 
   return [
     tsDoc(declared.doc),
@@ -771,7 +793,8 @@ const interfaceOf = (api: Api, declared: Interface): string[] => {
     ...own.flatMap((f) => {
       const option = /^Option<(.*)>$/.exec(f.type);
       const type = text(f.api.ts) ?? tsType(api, option?.[1] ?? f.type);
-      const optional = option !== null && f.api.required !== true;
+      // A list left out is empty (serde's default)
+      const optional = (option !== null || f.type.startsWith('Vec<')) && f.api.required !== true;
 
       return [tsDoc(f.doc, '  '), `  ${text(f.api.name) ?? camel(f.name)}${optional ? '?' : ''}: ${type};`];
     }),
@@ -798,7 +821,6 @@ const descriptionOf = (api: Api): string[] => {
   ];
 };
 
-/** The map's options of the settings (`GeoMapOptions` extends them), the objects its methods take (the camera's) */
 /** The SDK's types the interfaces name (`types = "<module>: A, B; …"`), imported once each from `types.api.ts` */
 const interfaceImports = (interfaces: Interface[]): string[] => {
   const byModule = new Map<string, Set<string>>();
@@ -821,15 +843,31 @@ const interfaceImports = (interfaces: Interface[]): string[] => {
   return [...byModule].map(([module, names]) => `import type { ${[...names].join(', ')} } from './${module}';`);
 };
 
+/** The hand-written types the objects' fields name (their `ts`), and where they come from */
+const HAND_WRITTEN_TYPES: Record<string, string> = {
+  LonLat: './geodesy/lon-lat.ts',
+  CrsLike: './geodesy/geodesy.api.ts',
+  Geometry: './data/features.ts',
+};
+
+/** The imports of the hand-written types the objects' fields name */
+const handWrittenImports = (interfaces: Interface[]): string[] => {
+  const named = interfaces.flatMap((i) => (i.fields ?? []).map((f) => text(f.api.ts) ?? '')).join(' ');
+
+  return Object.entries(HAND_WRITTEN_TYPES)
+    .filter(([name]) => new RegExp(`\\b${name}\\b`).test(named))
+    .map(([name, path]) => `import type { ${name} } from '${path}';`);
+};
+
+/** The map's options of the settings (`GeoMapOptions` extends them), the objects its methods take (the camera's), the
+ * enums named as types (`api(union)`) */
 const typesFile = (api: Api, model: Model): string =>
   joined([
     `// ${HEADER}`,
     "/** Types made from the Rust declarations: the map's settings (`types.ts`'s `GeoMapOptions` extends them), the",
     " * objects the map's methods take and return (its camera's), a map's description */",
     '',
-    ...(model.interfaces.some((i) => (i.fields ?? []).some((f) => text(f.api.ts)?.includes('LonLat')))
-      ? ["import type { LonLat } from './geodesy/lon-lat.ts';"]
-      : []),
+    ...handWrittenImports(model.interfaces),
     "import type { GeoMapOptions } from './types.ts';",
     ...interfaceImports(model.interfaces),
     '',
@@ -841,6 +879,13 @@ const typesFile = (api: Api, model: Model): string =>
     ]),
     '}',
     ...descriptionOf(api),
+    ...namedUnions(api).flatMap((declared) => [
+      '',
+      tsDoc(declared.doc),
+      `export type ${declared.name} = ${variantsOf(declared)
+        .map((name) => `'${name}'`)
+        .join(' | ')};`,
+    ]),
     ...model.interfaces.flatMap((declared) => ['', ...interfaceOf(api, declared)]),
     ...events(api).flatMap((host) => [
       '',
