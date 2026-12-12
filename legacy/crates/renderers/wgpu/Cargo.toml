@@ -84,7 +84,7 @@ isard-test-scenes = { path = "../scenes" }
 # Every WGSL module validated as WebGPU takes it (`render/shaders.rs`'s tests): the version wgpu uses
 naga = { version = "=30.0.2", features = ["wgsl-in"] }
 # wgpu's capabilities of a device, as naga validates its modules
-wgpu-naga-bridge = "=30.0.2"
+wgpu-naga-bridge = "=31.0.1"
 # The native test's pictures, read and written as the visual tests' (`tests/native.rs`)
 png = "0.18"
 # The model's file the native test builds
