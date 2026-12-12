@@ -89,7 +89,8 @@ export { coniferModel, type TreeColors, treeModel } from './city/meshes/trees.ts
 export type { ModelOptions } from './city/models.api.ts';
 export { ModelLayer } from './city/models.api.ts';
 export type { RoofMode } from './city/roofs.ts';
-export { Tiles3dLayer } from './city/tiles3d.ts';
+export type { Tiles3dOptions } from './city/tiles3d.api.ts';
+export { Tiles3dLayer } from './city/tiles3d.api.ts';
 export { type TreeKind, type TreeOptions, treeKind } from './city/trees.ts';
 export {
   type AltitudeReference,
@@ -297,6 +298,7 @@ export type {
   ModelPosition,
   RasterStyle,
   RasterTime,
+  Tiles3dStyle,
 } from './types.api.ts';
 export type {
   AnimationOptions,
@@ -356,8 +358,6 @@ export type {
   TerrainModel,
   TerrainOptions,
   TerrainSource,
-  Tiles3dOptions,
-  Tiles3dStyle,
   TransverseProjection,
   ViewshedOptions,
 } from './types.ts';

@@ -94,7 +94,9 @@ describe('3D layers on the engine on wgpu: one module, 3D Tiles from the start (
     const tiles = map.addTiles3d({ url: 'city/tileset.json' });
 
     engineOf(map).focusPending = undefined;
-    await expect(tiles.refine([2, 48, 3, 49], { timeout: 0 })).rejects.toThrow('not loaded in time');
+    await expect(tiles.refine([2, 48, 3, 49], { timeout: 0 })).rejects.toThrow(
+      'Tiles3dLayer.refine() not done in 0 ms',
+    );
   });
 
   test("bounds: the root's box once the tileset is read, as fitBounds takes it; rejected past its timeout", async () => {
@@ -107,7 +109,7 @@ describe('3D layers on the engine on wgpu: one module, 3D Tiles from the start (
     engine.tilesetBounds = Float64Array.of(2, 48, 3, 49, -10, 90);
     expect(await box).toEqual({ bounds: [2, 48, 3, 49], bottom: -10, top: 90 });
     engine.tilesetBounds = undefined;
-    await expect(tiles.bounds({ timeout: 0 })).rejects.toThrow('not read in time');
+    await expect(tiles.bounds({ timeout: 0 })).rejects.toThrow('Tiles3dLayer.bounds() not done in 0 ms');
   });
 
   test('a device lost and given back: the 3D Tiles layer is created again with the others, in order', async () => {

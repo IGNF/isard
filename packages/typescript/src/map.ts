@@ -39,7 +39,7 @@ import { SymbolLayer, type SymbolOptions, symbolStyle } from './cartography/symb
 import { VectorTiles, type VectorTilesOptions } from './cartography/vectortiles.ts';
 import { ExtrusionLayer, type ExtrusionOptions, extrusionStyle } from './city/extrusions.ts';
 import { ModelLayer } from './city/models.api.ts';
-import { Tiles3dLayer } from './city/tiles3d.ts';
+import type { Tiles3dLayer } from './city/tiles3d.api.ts';
 import { addTrees, type TreeOptions } from './city/trees.ts';
 import { VolumeLayer, type VolumeOptions, volumeStyle } from './city/volumes.ts';
 import type { GeometryKind } from './data/columns.ts';
@@ -120,7 +120,6 @@ import type {
   SwipeOptions,
   TerrainModel,
   TerrainOptions,
-  Tiles3dOptions,
   ViewshedOptions,
 } from './types.ts';
 import { controlOf } from './ui/control-spec.ts';
@@ -1594,47 +1593,6 @@ export class GeoMap extends GeoMapApi {
     if (before) this.moveLayer(layer, before);
 
     return layer;
-  }
-
-  /** Textured meshes in 3D Tiles (photogrammetry, buildings), drawn with depth over the basemap */
-  addTiles3d(options: Tiles3dOptions): Tiles3dLayer {
-    const {
-      url,
-      maxScreenSpaceError = 16,
-      opacity = 1,
-      pointSize,
-      color,
-      geoid = false,
-      facades = false,
-      compressTextures = true,
-      drape,
-      featureColor,
-      time,
-    } = options;
-
-    // Absolute against the page: the decoding workers resolve its tiles' URIs against it, elsewhere than the page
-    const base = typeof document === 'undefined' ? undefined : document.baseURI;
-    const absolute = URL.canParse(url, base) ? new URL(url, base).href : url;
-
-    return this.place(
-      new Tiles3dLayer(
-        this,
-        absolute,
-        geoid,
-        {
-          maxScreenSpaceError,
-          opacity,
-          ...(pointSize !== undefined ? { pointSize } : {}),
-          ...(color !== undefined ? { color } : {}),
-          ...(featureColor !== undefined ? { featureColor } : {}),
-          ...(time !== undefined ? { time } : {}),
-        },
-        facades,
-        drape,
-        compressTextures,
-      ),
-      options.before,
-    );
   }
 
   /**

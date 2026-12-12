@@ -177,8 +177,8 @@ pub struct Tiles3dLayer<B: TileBackend> {
     pub backend: B,
     /// The walls of its untextured meshes show their windows: glass by day, some lit at night (`setTiles3dFacades`)
     pub facades: bool,
-    /// Its tiles' opaque images compressed for the GPU in the workers, BC1 or ETC1 (`setTiles3dCompressTextures`; on by
-    /// default)
+    /// Its tiles' opaque images compressed for the GPU in the workers, BC1 or ETC1 (`addTiles3d`'s
+    /// `compressTextures`; on by default)
     pub compress_textures: bool,
     /// A raster layer draped on its meshes (`setDrape`)
     pub drape: Option<DrapeStyle>,
@@ -272,9 +272,13 @@ impl<B: TileBackend> Tiles3dLayer<B> {
             })
     }
 
-    /// The tiles the last frame wanted in the focus box whose content is still to load (a tile's or a tileset's);
-    /// None before a frame selected them with this box, or before the root tileset is read (nothing known to load yet)
+    /// The tiles the last frame wanted in the focus box whose content is still to load (a tile's or a tileset's), 0
+    /// without a box; None before a frame selected them with this box, or before the root tileset is read (nothing
+    /// known to load yet)
     pub fn focus_pending(&self) -> Option<usize> {
+        if self.focus.is_none() {
+            return Some(0);
+        }
         if !self.focus_selected || self.source.root_tile().is_none() {
             return None;
         }

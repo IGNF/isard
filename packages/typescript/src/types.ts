@@ -549,41 +549,8 @@ export interface NetworkOptions extends Partial<NetworkStyle>, Placement {
   edgeWidths?: Float32Array;
 }
 
-export interface Tiles3dStyle {
-  /** Screen-space error (CSS pixels) above which a tile is refined: 16 by default, lower is finer and heavier */
-  maxScreenSpaceError: number;
-  opacity: number;
-  /** Size of the points of point cloud tiles (`.pnts`, glTF points), CSS pixels: 2 by default */
-  pointSize?: number;
-  /** A CSS color multiplying the textures of the meshes, the color of the untextured ones (buildings without
-   * textures are light grey without it); none by default */
-  color?: string;
-  /** Each feature's color from its properties (a building's height, its use: a thematic map), in place of `color`: a
-   * CSS color, or undefined for the layer's. Asked once for each feature of a tile, when the tile is first drawn, and
-   * again for every tile when it changes (in React, keep the same function from one render to the next) */
-  featureColor?: FeatureColor | undefined;
-  /** Its features shown at the map's time only, by the dates of their properties (default all, whatever the time):
-   * the buildings of a city as it grew */
-  time?: FeatureTime | undefined;
-}
-
 /** A feature's color from its properties and its index in its tile (`Tiles3dStyle.featureColor`) */
 export type FeatureColor = (properties: Record<string, unknown>, feature: number) => string | undefined;
-
-export interface Tiles3dOptions extends Partial<Tiles3dStyle>, Placement {
-  /** URL of a `tileset.json` (3D Tiles 1.0 b3dm, i3dm, cmpt and pnts, 1.1 glb meshes and points, external tilesets) */
-  url: string;
-  /** Its heights are altitudes above the geoid (NGF-IGN69), as the IGN's Bâtiments 3D, rather than above the
-   * ellipsoid (3D Tiles as specified): each tile raised by the French geoid, onto the IGN relief (default false) */
-  geoid?: boolean;
-  /** The walls of its untextured meshes show windows: glass by day, some lit at night (`setFacades`; default false) */
-  facades?: boolean;
-  /** Its opaque JPEG and PNG textures (a photomesh's) compressed for the GPU in the decoding workers, BC1 or else ETC1:
-   * an eighth of their memory, a slight loss (default true; false keeps them RGBA8, exactly as decoded) */
-  compressTextures?: boolean;
-  /** A raster layer draped on its meshes (`setDrape`): an ortho or a solar potential on the roofs */
-  drape?: Drape | undefined;
-}
 
 /** A raster layer draped on a 3D layer's faces (3D Tiles, extrusions, a vector tiles layer's buildings, models), as
  * Cesium's imagery on 3D Tiles: each point of a face takes the raster's color where it stands (its longitude and

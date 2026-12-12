@@ -7,15 +7,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
-- A raster layer's PMTiles or MBTiles tiles are read by the engine, like its other tiles (its retries, blank tiles,
-  decoding at `size`): in a browser through the page's archives module (`Engine.setArchiveReader`), natively by
-  `isard-layers::xyz::archive` itself; the page's loader of archive tiles is gone.
-
-- The basemaps' sea colors under their tiles and the Géoplateforme basemaps' former names read in Rust
-  (`isard-layers::xyz::basemaps`), by the map module; the native app's globe takes its basemap's sea as the SDK's
-  `setBasemap` does (the orthophotos' dark blue, no longer the light grey of `osm-positron`).
-- The map module's functions the SDK calls for itself (the Géoplateforme's templates, the series' steps) are marked
-  internal: out of the SDK's declarations and React Native's method names.
+- The 3D Tiles layer is declared in Rust (`isard-layers::city::tiles3d::api`) and generated (`city/tiles3d.api.ts`):
+  `addTiles3d` and `Tiles3dOptions`, `setStyle`, `setFacades`, `setDrape`, `find`, `stats`, and its waits on the engine
+  `refine` and `bounds` (a new wasm-facade pattern of isard's: a method asking the engine again until a state is
+  reached, past its timeout rejected with the method's name). `Tiles3dStyle` is in `types.api.ts`. Its compressed
+  textures are an argument of the engine's `addTiles3d` (`setTiles3dCompressTextures` removed). A box set again by
+  `refine` before the first is loaded resolves the first once the new box's tiles are there.
 
 - `addLines`, `addCircles` and `addFills` read files themselves: `data: { url | bytes | parts, format }`, `format` one
   of `geojson`, `kml`, `gpx`, `csv`, `topojson`, `shapefile` (`FeatureFile`; a CSV's `lon`, `lat`, `wkt`, `delimiter`,
@@ -208,6 +205,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   The engine reads the whole value `setTerrain` takes, its exaggeration included (`isard_engine::map::Map::set_terrain`,
   one function for the page and the native application). `TerrainOptions` now extends `TerrainSource`;
   `setTerrain(undefined)` turns the relief off, as `false` does.
+- A raster layer's PMTiles or MBTiles tiles are read by the engine, like its other tiles (its retries, blank tiles,
+  decoding at `size`): in a browser through the page's archives module (`Engine.setArchiveReader`), natively by
+  `isard-layers::xyz::archive` itself; the page's loader of archive tiles is gone.
+- The basemaps' sea colors under their tiles and the Géoplateforme basemaps' former names read in Rust
+  (`isard-layers::xyz::basemaps`), by the map module; the native app's globe takes its basemap's sea as the SDK's
+  `setBasemap` does (the orthophotos' dark blue, no longer the light grey of `osm-positron`).
+- The map module's functions the SDK calls for itself (the Géoplateforme's templates, the series' steps) are marked
+  internal: out of the SDK's declarations and React Native's method names.
 
 ### Added
 
@@ -806,6 +811,7 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- A 3D Tiles layer's `refine()` without a box resolves at once; it never resolved before.
 - `pickFeature` and the hover on a vector tile layer named another feature when a tile was loaded or let go between
   the picking pass and its answer: the page numbered the features again at the answer. The answer now keeps the
   numbering of the frame the pass was drawn with.

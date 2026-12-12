@@ -754,7 +754,6 @@ export const METHODS = [
   'setTexture',
   'setTile',
   'setTileLoader',
-  'setTiles3dCompressTextures',
   'setTiles3dFacades',
   'setTiles3dFeatureColors',
   'setTiles3dFocus',

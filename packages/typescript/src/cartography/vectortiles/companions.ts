@@ -7,7 +7,7 @@
  * worker of its source tile and hands its result to the engine.
  */
 
-import type { Tiles3dLayer } from '../../city/tiles3d.ts';
+import type { Tiles3dLayer } from '../../city/tiles3d.api.ts';
 import { tilesetCoverage } from '../../city/tileset.ts';
 import type { BasemapWork } from '../../decoding/basemap/protocol.ts';
 import { loadedEngine } from '../../engine-loader.ts';

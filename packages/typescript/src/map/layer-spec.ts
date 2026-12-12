@@ -7,6 +7,7 @@ import type { SymbolOptions } from '../cartography/symbols.ts';
 import type { VectorTiles } from '../cartography/vectortiles.ts';
 import type { ExtrusionOptions } from '../city/extrusions.ts';
 import type { ModelOptions } from '../city/models.api.ts';
+import type { Tiles3dOptions } from '../city/tiles3d.api.ts';
 import type { TreeOptions } from '../city/trees.ts';
 import type { VolumeOptions } from '../city/volumes.ts';
 import { addFeatureLayer, type FeatureLayerSpec, isFeatureLayerSpec } from '../data/features.api.ts';
@@ -18,7 +19,7 @@ import type { SplatsOptions } from '../lidar/splats.ts';
 import type { GeoMap } from '../map.ts';
 import type { GroundOptions } from '../relief/ground.ts';
 import type { ArchiveOptions } from '../types.api.ts';
-import type { NetworkOptions, Tiles3dOptions } from '../types.ts';
+import type { NetworkOptions } from '../types.ts';
 import { type FeatureData, isFeatureData } from '../util/geojson.ts';
 import type { FlowOptions } from '../weather/flow.ts';
 

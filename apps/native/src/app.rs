@@ -475,7 +475,7 @@ fn open(engine: &mut Engine, options: &Options, wake: &Wake) -> Result<Map, Stri
         engine.set_tiles3d_tasks(Box::new(tiles3d_threads(models.clone(), wake)?));
     }
     for url in &options.tiles3d {
-        engine.add_tiles3d(url.clone(), 16.0, None)?;
+        engine.add_tiles3d(url.clone(), 16.0, None, None)?;
     }
     // The model layers asked for, their files loaded on threads as the page's decoding workers load them, each model
     // standing at the view's center on the relief; a `.dae` read as COLLADA

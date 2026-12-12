@@ -6,11 +6,12 @@
  */
 
 import type { ExtrusionOptions } from '../city/extrusions.ts';
+import type { Tiles3dOptions } from '../city/tiles3d.api.ts';
 import type { PointCloudFilesSource, PointCloudOptions } from '../lidar/pointclouds.ts';
 import { geoplateformeMatrixSet, geoplateformeWmsTemplate, geoplateformeWmtsTemplate } from '../map/module.api.ts';
 import { geoplateformeWfs } from '../services/services.api.ts';
 import type { Style } from '../style/vectorstyle.ts';
-import type { GeoMapOptions, Tiles3dOptions } from '../types.ts';
+import type { GeoMapOptions } from '../types.ts';
 import type { TileGrid, TileGridMatrix } from './grid.ts';
 import type { RasterOptions } from './raster.api.ts';
 import { IGN_ATTRIBUTION } from './vectortiles/styles.api.ts';

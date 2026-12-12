@@ -240,6 +240,10 @@ Each `add…` method returns a **layer handle** (a file per kind of layer in its
 the engine and sending it its data and style. The handles survive an engine change: after the GPU was lost (its WebGPU
 device), the map creates a new engine and every handle recreates its layer in it.
 
+A generated method that waits for the engine to reach a state (a 3D Tiles layer's `refine` and `bounds`: the tiles of
+a box loaded) goes through `Layer.until` in the base: the engine is asked again every 100 ms until it answers. It is
+wasm-facade's wait pattern, generated for any layer that declares one.
+
 ### Feature layers in columns
 
 Between what the application gives and what the engine draws, the lines, circles and fills use one layout of their

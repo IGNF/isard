@@ -191,6 +191,8 @@ impl Engine {
     /// 3D Tiles (b3dm / glb textured meshes, external tilesets) from the URL of a `tileset.json`. `max_error`:
     /// screen-space error (CSS pixels) above which a tile is refined; 16 is the usual value, lower is finer.
     /// `geoid`: its heights are altitudes (NGF-IGN69), each tile raised by the French geoid onto the relief.
+    /// `compress_textures` (default true): its opaque images compressed for the GPU in the workers (BC1 or ETC1, an
+    /// eighth of RGBA8's memory).
     ///
     /// The tileset is read later: a bad one leaves the layer empty
     ///
@@ -198,13 +200,20 @@ impl Engine {
     ///
     /// The browser refused to create the 3D Tiles' pipelines, made with the first layer (`gpu::catching`)
     #[wasm_bindgen(js_name = addTiles3d)]
-    pub fn add_tiles3d(&mut self, url: String, max_error: f64, geoid: Option<bool>) -> Result<u32, crate::host::Error> {
+    pub fn add_tiles3d(
+        &mut self,
+        url: String,
+        max_error: f64,
+        geoid: Option<bool>,
+        compress_textures: Option<bool>,
+    ) -> Result<u32, crate::host::Error> {
         let gpu = (&self.gpu.device, &self.gpu.queue, self.shared.as_ref());
         let mut layer = crate::render::catching(|| {
             Tiles3dLayer::new(gpu, url, max_error, self.map.tiles3d_tasks.clone(), &self.redraw)
         })?;
 
         layer.geoid = geoid.unwrap_or(false);
+        layer.compress_textures = compress_textures.unwrap_or(true);
 
         Ok(self.add_layer(Box::new(layer)))
     }
@@ -278,7 +287,8 @@ impl Engine {
         (self.redraw)();
     }
 
-    /// The tiles of a 3D Tiles layer's focus box still to load at the last frame; undefined before its root tileset
+    /// The tiles of a 3D Tiles layer's focus box still to load at the last frame (0 without a box); undefined before a
+    /// frame selected them with its box, or before its root tileset
     #[must_use]
     #[wasm_bindgen(js_name = tiles3dFocusPending)]
     pub fn tiles3d_focus_pending(&self, id: u32) -> Option<u32> {
@@ -320,15 +330,6 @@ impl Engine {
     pub fn set_tiles3d_facades(&mut self, id: u32, facades: bool) {
         if let Some(layer) = self.layer_mut::<Tiles3dLayer>(id) {
             layer.facades = facades;
-        }
-    }
-
-    /// Whether a 3D Tiles layer's opaque images are compressed for the GPU in the workers (BC1 or ETC1, an eighth of
-    /// RGBA8's memory), for the tiles it loads from now on
-    #[wasm_bindgen(js_name = setTiles3dCompressTextures)]
-    pub fn set_tiles3d_compress_textures(&mut self, id: u32, compress: bool) {
-        if let Some(layer) = self.layer_mut::<Tiles3dLayer>(id) {
-            layer.compress_textures = compress;
         }
     }
 
