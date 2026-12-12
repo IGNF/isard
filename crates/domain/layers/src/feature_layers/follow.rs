@@ -106,10 +106,13 @@ impl Follow {
         self.streaming.failed(node, now);
     }
 
-    /// The tiles the view shows, loaded: those whose features the layer draws
+    /// The tiles the view shows, loaded: those whose features the layer draws, the `MAX_TILES` most wanted (the
+    /// streaming draws them in that order) so that a grazing view shows no more than the SDK's 48 nearest did
     #[must_use]
     pub fn shown(&self) -> &[u32] {
-        self.streaming.drawn()
+        let drawn = self.streaming.drawn();
+
+        &drawn[..drawn.len().min(MAX_TILES)]
     }
 
     /// The URL of tile `z/x/y`'s box
@@ -234,6 +237,31 @@ mod tests {
         assert!(!moved.cancel.contains(&node));
         assert!(!moved.unload.contains(&node));
         assert_eq!(follow.shown(), [0u32; 0]);
+    }
+
+    #[test]
+    fn a_grazing_view_shows_no_more_tiles_than_main_asked() {
+        let mut follow = buildings(16, 64);
+        let tops = ReliefTops::default();
+        let mut camera = Camera::new(2.3376, 48.8606, 15.0);
+
+        camera.width = 3840.0;
+        camera.height = 2160.0;
+        camera.pitch = 85.0;
+
+        let view = camera.view();
+
+        // Every tile asked is answered, the view kept until nothing more is asked
+        for step in 0..20 {
+            let work = follow.update(&view, &tops, f64::from(step) * 100.0);
+
+            for (node, _) in &work.load {
+                follow.loaded(*node);
+            }
+        }
+
+        // 64 before the cap
+        assert!(follow.shown().len() <= MAX_TILES, "{}", follow.shown().len());
     }
 
     #[test]
