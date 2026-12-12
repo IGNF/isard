@@ -118,7 +118,7 @@ altitude_reference: Lines in space: each point at its third coordinate, metres a
 
 Lowest zoom the camera goes down to (default 0)
 
-### `get_min_zoom()`
+### `get_min_zoom(then=None)`
 
 Lowest zoom the camera goes down to (default 0): the map's, as a handle (`then=` gives it as plain data)
 
@@ -126,7 +126,7 @@ Lowest zoom the camera goes down to (default 0): the map's, as a handle (`then=`
 
 Highest zoom the camera goes up to (default 22)
 
-### `get_max_zoom()`
+### `get_max_zoom(then=None)`
 
 Highest zoom the camera goes up to (default 22): the map's, as a handle (`then=` gives it as plain data)
 
@@ -134,7 +134,7 @@ Highest zoom the camera goes up to (default 22): the map's, as a handle (`then=`
 
 Highest pitch, degrees, up to 85 (default 70)
 
-### `get_max_pitch()`
+### `get_max_pitch(then=None)`
 
 Highest pitch, degrees, up to 85 (default 70): the map's, as a handle (`then=` gives it as plain data)
 
@@ -142,7 +142,7 @@ Highest pitch, degrees, up to 85 (default 70): the map's, as a handle (`then=` g
 
 Color behind the map (sky of tilted flat views), a CSS color (default `#f2f2f0`; black off the Earth)
 
-### `get_camera()`
+### `get_camera(then=None)`
 
 The camera as set or moved: center (degrees), zoom, pitch and bearing (degrees); while the collisions hold
 it off what is in the way, the pitch and zoom asked for: as a handle (`then=` gives it as plain data)
@@ -199,12 +199,12 @@ curve: How far the flight zooms out on its way, as `MapLibre`'s `curve` (default
 speed: Average speed in screens per second when `duration` is not given (default 1.2)
 duration: Milliseconds
 
-### `get_bounds()`
+### `get_bounds(then=None)`
 
 Longitudes and latitudes the view covers on the ground: `[west, south, east, north]`: as a handle (`then=`
 gives it as plain data)
 
-### `get_first_person()`
+### `get_first_person(then=None)`
 
 The street-level eye, if the camera is one (`set_first_person`): as a handle (`then=` gives it as plain
 data)
@@ -228,7 +228,7 @@ NASA's on the Moon and Mars), one of the Earth's models by name (`'ign'`: France
 options, or false (undefined) for none; on another body, its options with a `url`. Network layers are
 draped on it
 
-### `elevation_at(lon_lat)`
+### `elevation_at(lon_lat, then=None)`
 
 Altitude of the relief at a position, in metres (exaggeration included): from the copy of its tiles the map
 keeps, as fine as the tiles loaded there; undefined without relief or where none is loaded yet: as a
@@ -240,7 +240,7 @@ The map's time: what the layers that follow it show (rasters by `{time}`, featur
 dates, winds and the sun with `clock`), held within the clock's range when it has one; a `'time'`
 event
 
-### `get_time()`
+### `get_time(then=None)`
 
 The map's time: as a handle (`then=` gives it as plain data)
 
@@ -264,11 +264,11 @@ hold: Milliseconds of the page each step is held (default 1500)
 
 Stops the map's clock where it is
 
-### `is_playing()`
+### `is_playing(then=None)`
 
 The map's clock runs (`play`): as a handle (`then=` gives it as plain data)
 
-### `get_clock()`
+### `get_clock(then=None)`
 
 How the map's clock runs (`play`, `set_clock`): its speed, its range, its looping, the steps it runs
 through: as a handle (`then=` gives it as plain data)

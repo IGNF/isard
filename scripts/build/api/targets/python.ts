@@ -62,9 +62,9 @@ const settings = (api: Api, model: Model): string =>
       const getter = s.getter
         ? [
             '',
-            `    def ${snake(s.getter)}(self: _Map) -> JsObject:`,
+            `    def ${snake(s.getter)}(self: _Map, *, then: Callable[[Any], None] | None = None) -> JsObject:`,
             ...docstring(`${s.field.doc}: the map's, as a handle (\`then=\` gives it as plain data)`, []),
-            `        return self._invoke("map", "${s.getter}", (), {})`,
+            `        return self._invoke("map", "${s.getter}", (), {"then": then})`,
           ]
         : [];
 
@@ -105,9 +105,9 @@ const mapMethod = (api: Api, method: MapMethod): string => {
     const values = method.params.map((p) => `${snake(p.name)},`).join(' ');
 
     return [
-      `    def ${name}(self: _Map${params}) -> JsObject:`,
+      `    def ${name}(self: _Map${params}, *, then: Callable[[Any], None] | None = None) -> JsObject:`,
       ...docstring(`${method.doc}: as a handle (\`then=\` gives it as plain data)`, []),
-      `        return self._invoke("map", "${method.name}", (${values}), {})`,
+      `        return self._invoke("map", "${method.name}", (${values}), {"then": then})`,
     ].join('\n');
   }
 
@@ -160,7 +160,7 @@ const file = (api: Api, model: Model): string => {
     '',
     'from __future__ import annotations',
     '',
-    'from collections.abc import Sequence',
+    'from collections.abc import Callable, Sequence',
     `from typing import ${typing.join(', ')}`,
     '',
     'from ._data import camel',
