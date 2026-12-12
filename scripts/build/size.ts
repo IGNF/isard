@@ -343,9 +343,7 @@ export const BUDGETS = {
   //      js-sys) and went back to the SDK's TypeScript: setSpec was three times slower, ~30 crossings a layer
   // 41.2 raised from 35.9 when the Géoplateforme's raster templates and basemaps moved there from the SDK's TypeScript
   //      (slice 12.5): 39.2 KB measured, +5.0 KB (the templates written and escaped, five functions and their strings)
-  // 49.9 raised from 41.2 when the basemaps' sea and former names moved there from the SDK's TypeScript (#700): 47.5 KB
-  //      measured, +8.3 KB (the basemaps' presets and the known vector styles read with them)
-  isard_map: 49.9,
+  isard_map: 41.2,
   /** The package's modules (every .js under dist, its folders included, but the workers and the bindings in dist/wasm,
    * budgets of their own), all together; each gzipped on its own here, smaller minified in an application's bundle, and many in it
    * only when imported */
