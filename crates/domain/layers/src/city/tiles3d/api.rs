@@ -41,8 +41,8 @@ impl Tiles3dLayer {
     /// Loads the tiles meeting a box to their finest level, before the others and whether the box is in view or not (a
     /// feature framed to be found in them: its finest geometry, its ID); resolved once they are all there. The box stays
     /// so until another one, or `refine(undefined)`. `focus`: a box as `fitBounds` takes it, altitudes in metres above
-    /// the ellipsoid; `timeout` (ms, default 30 s): rejected past it. Set again before they are there: resolved once
-    /// those of the new box are
+    /// the ellipsoid; `timeout` (ms, default 30 s): rejected past it. Set again before they are there: resolved at once,
+    /// the new box's wait having the last word
     #[api(
         setting = "focus",
         convert = "sendFocus",

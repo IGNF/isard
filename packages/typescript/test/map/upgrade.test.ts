@@ -89,6 +89,24 @@ describe('3D layers on the engine on wgpu: one module, 3D Tiles from the start (
     expect(engineOf(map).last('setTiles3dFocus')).toEqual([tiles.id, new Float64Array()]);
   });
 
+  test('refine set again before its tiles are there: the first resolved at once, the second once its own are', async () => {
+    const map = await create();
+    const tiles = map.addTiles3d({ url: 'city/tileset.json' });
+    const engine = engineOf(map);
+    const order: string[] = [];
+
+    engine.focusPending = 3;
+
+    const first = tiles.refine([2, 48, 3, 49]).then(() => order.push('first'));
+    const second = tiles.refine([4, 45, 5, 46]).then(() => order.push('second'));
+
+    await first;
+    expect(order).toEqual(['first']);
+    engine.focusPending = 0;
+    await second;
+    expect(order).toEqual(['first', 'second']);
+  });
+
   test('refine past its timeout: rejected', async () => {
     const map = await create();
     const tiles = map.addTiles3d({ url: 'city/tileset.json' });

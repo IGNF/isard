@@ -376,14 +376,22 @@ const sentOnCreation = (s: LayerSetting, engine: string, id: string): string => 
   return s.type.endsWith('| undefined') ? `if (this.${s.name} !== undefined) ${line}` : line;
 };
 
-/** A waiting setting's setter (`wait`): the value kept and sent, then the state of the engine waited for */
+/** A waiting setting's setter (`wait`): the value kept and sent, then the state of the engine waited for. Set again
+ * before that state, a wait without a result is resolved at once: what follows it runs before what follows the new
+ * one, which has the last word (two `refine` in a row: the second box's) */
 const waitingSetter = (s: LayerSetting, wait: LayerWait): string[] => [
   tsDoc(s.doc, '  '),
   `  async ${s.setter}(${s.param}: ${s.type}, { timeout = ${WAIT_TIMEOUT} } = {}): Promise<${wait.returns}> {`,
   `    this.${s.name} = ${s.param};`,
   `    if (this.id >= 0) ${sent(s, 'this.map.engine', 'this.id', `this.${s.name}`)};`,
   '    this.map.requestRender();',
-  `    ${wait.returns === 'void' ? 'await' : 'return'} this.until(${waited(wait)}, timeout, '${wait.called}');`,
+  ...(wait.returns === 'void'
+    ? [
+        `    const set = this.${s.name};`,
+        '',
+        `    await this.until(() => (this.${s.name} !== set || ${waited(wait).slice(6)}), timeout, '${wait.called}');`,
+      ]
+    : [`    return this.until(${waited(wait)}, timeout, '${wait.called}');`]),
   '  }',
   '',
 ];
