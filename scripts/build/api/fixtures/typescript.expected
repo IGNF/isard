@@ -179,6 +179,8 @@ export abstract class GeoMapApi {
   abstract requestRender(): void;
   /** @internal */
   protected abstract place<L extends Layer>(layer: L, before: Layer | undefined): L;
+  /** @internal A layer's credits (HTML), shown by the attribution control while it is on the map; none: nothing */
+  protected abstract credit(layer: Layer, credit: string | undefined): void;
   /** @internal The map itself, as a GeoMap: what the layers it makes take first (their `deps`) */
   protected abstract get host(): GeoMap;
 
@@ -370,7 +372,7 @@ export class PinLayer extends Layer {
   /** Its pins' size, in pixels */
   setSize(size: number): void {
     this.size = size;
-    if (this.id >= 0) sendSize(this.map.engine, this.id, size);
+    if (this.id >= 0) sendSize(this.map.engine, this.id, this.size);
     this.map.requestRender();
   }
 
@@ -439,8 +441,8 @@ export class VectorLayer extends VectorLayerBase {
   /** Its walls' windows */
   setFacades(facades: boolean): void {
     this.facades = facades;
-    if (this.id >= 0) this.map.engine.setFacades(this.id, facades);
-    this.host.setFacades(facades);
+    if (this.id >= 0) this.map.engine.setFacades(this.id, this.facades);
+    this.host.setFacades(this.facades);
     this.map.requestRender();
   }
 

@@ -137,6 +137,28 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   its pipeline are gone. The same draw lists as before
   (`tests/fixtures/feature-draws.json`, recorded on the former layers).
 - The style of the lines, circles, fills, volumes and buildings is evaluated in Rust (`isard_layers::feature_layers::style`): each value a constant, zoom stops, a MapLibre expression (the evaluator tested against MapLibre) or what the application's function gave for each feature; the filter, the features' dates against the map's time and the ramp too. The engine takes the style as JSON (`styleFeatures`), the properties when it reads them (`setFeatureProperties`) and the map's time (`setFeatureTime`); `setFeatureStyle`, `setFeatureMask`, `setFeatureRamp` and `setFeatureLayer` are gone from the engine's JavaScript API, and `style/floats.ts` with them. An interpolated color in an expression is now MapLibre's, no longer rounded to bytes.
+- `RasterLayer` and `map.addRaster` are declared in Rust (`isard_layers::xyz::api`) and generated
+  (`cartography/raster.api.ts`) over a hand-written base (`cartography/raster.ts`: where the tiles come from, the map's
+  time followed, a mask's tiles). `RasterOptions`, `RasterStyle`, `RasterTime` and the new `BlankTile` come from the
+  generated files. `setStyle` and `setMask` gain their getters `getStyle()` and `getMask()`. A layer whose options give a
+  `pmtiles://` or `mbtiles://` URL is read by the same loader as before, now in `raster.ts`; `raster-source.ts` and
+  `pmtilesRasterLoader` are gone. wasm-facade's isard plugin gains, for a map layer, a hand-written `base` class, its
+  creation's `values` made by that base each time, a `credits` option, the `types` its options name, a `merge` setting
+  (the setter takes some fields, the others kept) and a `companion` of a setting called on the layer itself.
+- `map.addPmtiles` and `map.addMbtiles` are declared in Rust and generated (`map.api.ts`); what a file is added as
+  (vector tiles or images, its levels, its credits as text, the plain style of its layers) is read in Rust
+  (`isard_layers::xyz::archive::layer`, the archives module's `archiveLayer`). Both take `ArchiveOptions`, which
+  replaces `PmtilesOptions` and `MbtilesOptions`. `basicStyle` is made in Rust (`vector_tiles::basic_style`) and is now
+  asynchronous (`await basicStyle(source, layers)`): it loads the archives module first. `pmtileslayer.ts` and
+  `plainText` are gone. A map layer's setting that may be undefined (a raster's `mask`) is no longer sent to the engine
+  on creation when it is unset. The wasm-facade extractor 0.4.1 reads the engine's exports under
+  `cfg_attr(target_arch = "wasm32", wasm_bindgen(…))`, so the raster calls' export shims are gone.
+- The Géoplateforme's raster templates and basemaps are Rust's (`isard_layers::xyz::geoplateforme`): `geoplateformeWmts`
+  and `geoplateformeWms` take their URL and the levels of a known tile matrix set from the map module
+  (`geoplateformeWmtsTemplate`, `geoplateformeWmsTemplate`, `geoplateformeMatrixSet`), the basemaps `ign-plan`,
+  `ign-plan-grey`, `ign-ortho` and the hillshade theirs (`rasterBasemapTemplate`, `rasterBasemapLook`); the same URLs as
+  before. The native app's basemap (wgpu and Metal) is the same preset, its own WMTS template gone. `BASEMAPS` and
+  `HILLSHADE` are gone from `basemaps.ts`; the map module grows by the templates (`bindings/map` on `isard-layers`).
 
 ### Added
 

@@ -4,13 +4,12 @@
 import type { GeoMap } from '../map.ts';
 import type { LabelCandidate } from '../style/vectorstyle.ts';
 import type { BasemapName } from '../types.ts';
-import { BASEMAPS, HILLSHADE } from './basemaps.ts';
-import type { RasterLayer } from './raster.ts';
+import { rasterBasemap } from './basemaps.ts';
+import type { RasterLayer } from './raster.api.ts';
 import type { SymbolLayer } from './symbols.ts';
 import { VECTOR_BASEMAPS, VectorTiles } from './vectortiles.ts';
 
 const isVector = (name: BasemapName): name is keyof typeof VECTOR_BASEMAPS => Object.hasOwn(VECTOR_BASEMAPS, name);
-const isRaster = (name: BasemapName): name is keyof typeof BASEMAPS => Object.hasOwn(BASEMAPS, name);
 
 /** The basemap and the hillshade of a map, replaced together */
 export class BasemapLayers {
@@ -49,13 +48,17 @@ export class BasemapLayers {
       this.basemap = tiles.raster(this.tileSize ? { size: this.tileSize } : {});
       this.vector = { tiles, labels: tiles.labels() };
     } else {
-      this.basemap = isRaster(name) ? map.addRaster(BASEMAPS[name]) : undefined;
+      const raster = rasterBasemap(name);
+
+      this.basemap = raster && map.addRaster(raster);
     }
   }
 
   /** Adds the hillshade at `opacity` (0: none), then puts it and the basemap under all the other layers */
   addHillshade(opacity: number): void {
-    this.hillshade = opacity > 0 ? this.map.addRaster({ ...HILLSHADE, opacity }) : undefined;
+    const hillshade = rasterBasemap('hillshade');
+
+    this.hillshade = opacity > 0 && hillshade ? this.map.addRaster({ ...hillshade, opacity }) : undefined;
     if (this.hillshade) this.map.moveLayerToBottom(this.hillshade);
     if (this.basemap) this.map.moveLayerToBottom(this.basemap);
   }

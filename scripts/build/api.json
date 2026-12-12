@@ -89,6 +89,51 @@
         }
       ]
     },
+    "addRaster": {
+      "doc": "Raster tiles in Web Mercator; `url` holds {z}, {x} and {y}. `size`: side of the tiles' textures (256 by\ndefault); `loader`: draws each tile instead of fetching `url`, `(z, x, y, signal) => Promise<ImageBitmap |\nnull>`, an image of `size` × `size` (null: nothing there); `ground: false`: draped on 3D layers only; `caps`:\ndraws its polar caps, past Web Mercator's tiles, `(pole, size, signal) => Promise<ImageBitmap | null>` (`pole` 0\nthe north, 1 the south: an azimuthal view of it to 85.05°, `size` pixels a side); `blank`: the server's blank\ntiles, counted as no tile (three numbers each: byte length, high and low words of the FNV-1a 64 of the bytes)",
+      "params": [
+        {
+          "name": "url",
+          "type": "String"
+        },
+        {
+          "name": "min_z",
+          "type": "u8"
+        },
+        {
+          "name": "max_z",
+          "type": "u8"
+        },
+        {
+          "name": "opacity",
+          "type": "f32"
+        },
+        {
+          "name": "saturation",
+          "type": "f32"
+        },
+        {
+          "name": "size",
+          "type": "Option<i32>"
+        },
+        {
+          "name": "loader",
+          "type": "Option<crate::host::TileLoader>"
+        },
+        {
+          "name": "ground",
+          "type": "Option<bool>"
+        },
+        {
+          "name": "caps",
+          "type": "Option<crate::host::CapLoader>"
+        },
+        {
+          "name": "blank",
+          "type": "Option<Box<[u32]>>"
+        }
+      ]
+    },
     "setBackground": {
       "doc": "Color the canvas is cleared to (RGB 0-1), where neither ground nor sky is drawn",
       "params": [
@@ -286,6 +331,140 @@
       ],
       "kind": "struct",
       "name": "AnimationOptions"
+    },
+    {
+      "api": {
+        "class": true,
+        "map_methods": true
+      },
+      "doc": "The files of tiles the map adds whole (`archive::layer`): their images as a raster layer, or their vector tiles\ndrawn with the style given or a plain one of their layers' names (`basicStyle`)",
+      "kind": "class",
+      "methods": [
+        {
+          "api": {
+            "args": "'pmtiles://'",
+            "from": "cartography/archive-layer.ts",
+            "function": "archiveLayer",
+            "returns": "Promise<RasterLayer | VectorTiles>"
+          },
+          "async": false,
+          "doc": "A PMTiles archive (v3) read by range requests: a raster layer of its images, or vector tiles drawn with `style`\n(by default a plain style of the archive's layers) with their labels. Its header decides which unless `kind`\nsays; `url` with or without `pmtiles://`, relative to the page, or a `blob:` URL. `addRaster({ url:\n'pmtiles://…' })` and a style source `pmtiles://…` in `vectorTiles` read archives too",
+          "export": "add_pmtiles",
+          "flags": [],
+          "name": "add_pmtiles",
+          "params": [
+            {
+              "name": "options",
+              "type": "ArchiveOptions"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "args": "'mbtiles://'",
+            "from": "cartography/archive-layer.ts",
+            "function": "archiveLayer",
+            "returns": "Promise<RasterLayer | VectorTiles>"
+          },
+          "async": false,
+          "doc": "An MBTiles file (tiles carried offline in a SQLite file), read in place by range requests of its URL, its pages\nas the tiles need them: its images as a raster layer, or its vector tiles drawn with `style` (default a plain\nstyle of its layers), as `addPmtiles`",
+          "export": "add_mbtiles",
+          "flags": [],
+          "name": "add_mbtiles",
+          "params": [
+            {
+              "name": "options",
+              "type": "ArchiveOptions"
+            }
+          ],
+          "returns": null
+        }
+      ],
+      "name": "ArchiveMethods"
+    },
+    {
+      "api": {
+        "interface": true,
+        "types": "types.ts: Placement; style/vectorstyle.ts: Style"
+      },
+      "doc": "What `map.addPmtiles` and `map.addMbtiles` take",
+      "fields": [
+        {
+          "api": {
+            "flatten": true
+          },
+          "doc": "",
+          "name": "placement",
+          "type": "Placement"
+        },
+        {
+          "api": {
+            "required": true
+          },
+          "doc": "The file's URL (`pmtiles://…`, `mbtiles://…` or not; a `blob:` URL of a file dropped on the page)",
+          "name": "url",
+          "type": "String"
+        },
+        {
+          "api": {
+            "ts": "'raster' | 'vector'"
+          },
+          "doc": "What the file holds (default from its header or metadata: vector tiles, else images)",
+          "name": "kind",
+          "type": "Option<String>"
+        },
+        {
+          "api": {
+            "ts": "Style"
+          },
+          "doc": "A MapLibre style for vector tiles (its vector source the file's URL); default `basicStyle` of the file's layers",
+          "name": "style",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {},
+          "doc": "",
+          "name": "opacity",
+          "type": "Option<f32>"
+        },
+        {
+          "api": {},
+          "doc": "Texture size of raster tiles (default 256; 512 for the sharper tiles of a 512 px file)",
+          "name": "size",
+          "type": "Option<u32>"
+        },
+        {
+          "api": {},
+          "doc": "Credits, HTML (default the file's `attribution` metadata, as text)",
+          "name": "attribution",
+          "type": "Option<String>"
+        }
+      ],
+      "kind": "struct",
+      "name": "ArchiveOptions"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "A blank tile of a server (`RasterOptions.blankTiles`)",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Its byte length",
+          "name": "bytes",
+          "type": "u32"
+        },
+        {
+          "api": {},
+          "doc": "The FNV-1a 64 of its bytes, in hexadecimal",
+          "name": "fnv1a",
+          "type": "String"
+        }
+      ],
+      "kind": "struct",
+      "name": "BlankTile"
     },
     {
       "api": {
@@ -1646,6 +1825,35 @@
     },
     {
       "api": {
+        "module": "map",
+        "record": true
+      },
+      "doc": "The levels of a tile matrix set (`geoplateformeMatrixSet`): none known, NaN",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Its first level",
+          "name": "first",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "Its deepest level",
+          "name": "deepest",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "1 for a Lambert-93 set, 0 for Web Mercator",
+          "name": "lambert93",
+          "type": "f64"
+        }
+      ],
+      "kind": "struct",
+      "name": "MatrixSetLevels"
+    },
+    {
+      "api": {
         "module": "geodesy-texts",
         "record": true
       },
@@ -2414,6 +2622,266 @@
       ],
       "kind": "struct",
       "name": "PolarStereographicParameters"
+    },
+    {
+      "api": {
+        "module": "map",
+        "record": true
+      },
+      "doc": "How a raster basemap is shown (`rasterBasemapLook`)",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Its first level",
+          "name": "min_zoom",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "Its deepest level",
+          "name": "max_zoom",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "Its saturation (0 grey, 1 as served)",
+          "name": "saturation",
+          "type": "f64"
+        }
+      ],
+      "kind": "struct",
+      "name": "RasterBasemapLook"
+    },
+    {
+      "api": {
+        "base": "RasterLayerBase",
+        "class": true,
+        "converters": "./raster.ts",
+        "credits": "attribution",
+        "deps": "map: GeoMap",
+        "engine_add": "addRaster",
+        "file": "cartography/raster.api.ts",
+        "map_layer": true,
+        "method": "addRaster",
+        "options": "RasterOptions",
+        "types": "types.ts: RasterGrid, RasterMask; util/color.ts: Ramp; geodesy/geodesy.api.ts: CrsLike",
+        "values": "engineValues"
+      },
+      "deps": [
+        {
+          "name": "map",
+          "type": "GeoMap"
+        }
+      ],
+      "doc": "Raster tiles (basemaps, overlays): Web Mercator tiles of a URL, or reprojected from another `grid` (longitudes and\nlatitudes, Lambert-93, UTM…), a Cloud-Optimized GeoTIFF, a PMTiles archive or an MBTiles file, or tiles the\napplication draws (`loader`)",
+      "kind": "class",
+      "methods": [
+        {
+          "api": {
+            "convert": "sendStyle",
+            "default": "{ opacity: options.opacity ?? 1, saturation: options.saturation ?? 1 }",
+            "merge": true,
+            "setting": "style"
+          },
+          "async": false,
+          "doc": "Its opacity and saturation; a change gives one or both, the other kept",
+          "export": "set_style",
+          "flags": [],
+          "name": "set_style",
+          "params": [
+            {
+              "name": "style",
+              "type": "RasterStyle"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "companion": "maskChanged",
+            "convert": "sendMask",
+            "setting": "mask"
+          },
+          "async": false,
+          "doc": "Where it shows: within a mask, or outside it (undefined: everywhere); a change loads its tiles again",
+          "export": "set_mask",
+          "flags": [],
+          "name": "set_mask",
+          "params": [
+            {
+              "api": {
+                "ts": "RasterMask | undefined"
+              },
+              "name": "mask",
+              "type": "Option<Page>"
+            }
+          ],
+          "returns": null
+        }
+      ],
+      "name": "RasterLayer"
+    },
+    {
+      "api": {
+        "options": true
+      },
+      "doc": "What `map.addRaster` takes: where its tiles come from, how they are drawn",
+      "fields": [
+        {
+          "api": {
+            "required": true
+          },
+          "doc": "Tile URL with {z}, {x} and {y} (256 px tiles), `{bbox}` (a WMS `GetMap` in EPSG:3857) or `{time}` (`time`), a\nCloud-Optimized GeoTIFF (`.tif`, `.tiff`: its overviews chosen by the view, its tiles read by range requests and\nreprojected from its CRS), a PMTiles archive (`pmtiles://…`) or an MBTiles file (`mbtiles://…`); unused with a\n`loader`",
+          "name": "url",
+          "type": "String"
+        },
+        {
+          "api": {
+            "ts": "Ramp"
+          },
+          "doc": "The colors of a COG of one sample (elevations, a simulation's values): `[[value, color], …]` in its units (default\ngrey between the least and greatest values of its coarsest overview; bytes grey as they are)",
+          "name": "ramp",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {
+            "ts": "CrsLike"
+          },
+          "doc": "The CRS of a COG whose CRS is not built in (`proj4('EPSG:2056')`, or a name registered)",
+          "name": "crs",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {
+            "ts": "RasterGrid"
+          },
+          "doc": "Tile grid of `url` (default 'mercator'); with 'equirectangular', `minZoom` and `maxZoom` are levels of that grid;\nwith a `TileGrid`, they are map zooms, by default those its matrices span",
+          "name": "grid",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {},
+          "doc": "Shallowest zoom of its tiles (default 0)",
+          "name": "min_zoom",
+          "type": "Option<u32>"
+        },
+        {
+          "api": {},
+          "doc": "Deepest zoom of its tiles (default 19): a deeper view shows these stretched",
+          "name": "max_zoom",
+          "type": "Option<u32>"
+        },
+        {
+          "api": {},
+          "doc": "1 by default",
+          "name": "opacity",
+          "type": "Option<f32>"
+        },
+        {
+          "api": {},
+          "doc": "0 = greyscale, 1 = original colors (the default)",
+          "name": "saturation",
+          "type": "Option<f32>"
+        },
+        {
+          "api": {},
+          "doc": "Side of the tiles' textures, pixels (default 256): more for sharper tiles drawn by a `loader`",
+          "name": "size",
+          "type": "Option<u32>"
+        },
+        {
+          "api": {
+            "ts": "(z: number, x: number, y: number, signal: AbortSignal) => Promise<ImageBitmap | null>"
+          },
+          "doc": "Draws each tile instead of fetching `url`: an image of `size` × `size`, null for nothing there; a rejection is\nretried like a network error",
+          "name": "loader",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {
+            "ts": "BlankTile[]"
+          },
+          "doc": "The server's blank tiles: answers of 200 for a place without data (white images past an orthophoto's border),\neach its byte length and the FNV-1a 64 of its bytes in hexadecimal; such an answer counts as no tile (as a 404),\nthe coarser tile standing in. Only a body of one of these lengths is hashed",
+          "name": "blank_tiles",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {},
+          "doc": "Credits of the tiles, HTML: shown by the attribution control while the layer is on the map",
+          "name": "attribution",
+          "type": "Option<String>"
+        },
+        {
+          "api": {},
+          "doc": "Drawn on the ground (default true); false: only on the 3D layers it is draped on (`Tiles3dOptions.drape`), its\ntiles still loaded as the ground's would be: a solar potential on the roofs only",
+          "name": "ground",
+          "type": "Option<bool>"
+        },
+        {
+          "api": {
+            "ts": "RasterMask"
+          },
+          "doc": "Shown within polygons only, or outside them: on the ground and on what it is draped on (`setMask`; default\neverywhere)",
+          "name": "mask",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {},
+          "doc": "Follows the map's time (`setTime`, `play`): `{time}` in `url` replaced by the time it shows, its tiles of the time\nbefore drawn until those of the new one replace them",
+          "name": "time",
+          "type": "Option<RasterTime>"
+        }
+      ],
+      "kind": "struct",
+      "name": "RasterOptions"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "What `RasterLayer.setStyle` changes",
+      "fields": [
+        {
+          "api": {},
+          "doc": "",
+          "name": "opacity",
+          "type": "f32"
+        },
+        {
+          "api": {},
+          "doc": "0 = greyscale, 1 = original colors",
+          "name": "saturation",
+          "type": "f32"
+        }
+      ],
+      "kind": "struct",
+      "name": "RasterStyle"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "A raster of a series in time (`RasterOptions.time`): the orthophotos of several years, a model's hours",
+      "fields": [
+        {
+          "api": {
+            "ts": "(Date | number)[]"
+          },
+          "doc": "The times it has: the one shown is the latest at or before the map's (the first, before them all); without, the\nmap's time itself, as `format` gives it. Sorted once per `RasterTime` object, so not changed in place: a layer\nwith other times is made with another object",
+          "name": "times",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {
+            "ts": "(time: Date) => string"
+          },
+          "doc": "`{time}` as the server takes it (default the day, `YYYY-MM-DD` in UTC): an ISO time, a year, a layer's name",
+          "name": "format",
+          "type": "Option<Page>"
+        }
+      ],
+      "kind": "struct",
+      "name": "RasterTime"
     },
     {
       "api": {
@@ -3968,6 +4436,26 @@
     },
     {
       "api": {
+        "function": true,
+        "module": "map",
+        "returns": "MatrixSetLevels"
+      },
+      "async": false,
+      "doc": "The levels of one of the Géoplateforme's tile matrix sets the map knows without its capabilities: the deepest of a\nWeb Mercator set (`PM`, `PM_0_18`), the first and the deepest of a Lambert-93 set of 5 or 10 cm (`2154_10cm_6_20`);\nnone for another, whose grid only its capabilities give",
+      "export": "geoplateformeMatrixSet",
+      "flags": [],
+      "kind": "function",
+      "name": "matrix_set",
+      "params": [
+        {
+          "name": "name",
+          "type": "&str"
+        }
+      ],
+      "returns": "Vec<f64>"
+    },
+    {
+      "api": {
         "asks": true,
         "module": "services"
       },
@@ -4166,6 +4654,45 @@
         }
       ],
       "returns": "Crs"
+    },
+    {
+      "api": {
+        "function": true,
+        "module": "map",
+        "returns": "RasterBasemapLook"
+      },
+      "async": false,
+      "doc": "How the Géoplateforme's raster basemap `name` (or `hillshade`) is shown: its levels and saturation; NaN for\nanother name",
+      "export": "rasterBasemapLook",
+      "flags": [],
+      "kind": "function",
+      "name": "raster_basemap_look",
+      "params": [
+        {
+          "name": "name",
+          "type": "&str"
+        }
+      ],
+      "returns": "Vec<f64>"
+    },
+    {
+      "api": {
+        "function": true,
+        "module": "map"
+      },
+      "async": false,
+      "doc": "The tile template of the Géoplateforme's raster basemap `name` (`ign-plan`, `ign-plan-grey`, `ign-ortho`) or of\nits hillshade (`hillshade`); none for another name",
+      "export": "rasterBasemapTemplate",
+      "flags": [],
+      "kind": "function",
+      "name": "raster_basemap_template",
+      "params": [
+        {
+          "name": "name",
+          "type": "&str"
+        }
+      ],
+      "returns": "Option<String>"
     },
     {
       "api": {
@@ -4761,6 +5288,37 @@
     },
     {
       "api": {
+        "function": true,
+        "module": "map"
+      },
+      "async": false,
+      "doc": "The tile template of layers of the Géoplateforme's WMS (`{bbox}`, and `{width}`, `{height}` in a `crs` other than\nEPSG:3857)",
+      "export": "geoplateformeWmsTemplate",
+      "flags": [],
+      "kind": "function",
+      "name": "wms_template",
+      "params": [
+        {
+          "name": "layers",
+          "type": "&str"
+        },
+        {
+          "name": "format",
+          "type": "&str"
+        },
+        {
+          "name": "styles",
+          "type": "&str"
+        },
+        {
+          "name": "crs",
+          "type": "&str"
+        }
+      ],
+      "returns": "String"
+    },
+    {
+      "api": {
         "asks": true,
         "module": "services"
       },
@@ -4804,6 +5362,37 @@
           },
           "name": "matrix_set",
           "type": "Option<String>"
+        }
+      ],
+      "returns": "String"
+    },
+    {
+      "api": {
+        "function": true,
+        "module": "map"
+      },
+      "async": false,
+      "doc": "The tile template of a layer of the Géoplateforme's WMTS in tile matrix set `matrixSet` (`{z}`, `{x}`, `{y}`)",
+      "export": "geoplateformeWmtsTemplate",
+      "flags": [],
+      "kind": "function",
+      "name": "wmts_template",
+      "params": [
+        {
+          "name": "layer",
+          "type": "&str"
+        },
+        {
+          "name": "format",
+          "type": "&str"
+        },
+        {
+          "name": "style",
+          "type": "&str"
+        },
+        {
+          "name": "matrix_set",
+          "type": "&str"
         }
       ],
       "returns": "String"

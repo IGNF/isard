@@ -16,7 +16,7 @@ import type { Drape, Quality } from '../../types.ts';
 import { latitude, longitude } from '../../util/geo.ts';
 import type { VectorTileTaskHost } from '../../wasm/isard_webgpu.js';
 import type { Icons } from '../icons.ts';
-import type { RasterLayer } from '../raster.ts';
+import type { RasterLayer } from '../raster.api.ts';
 import { VectorLayerCompanionsApi, type VectorsOptions } from '../vectors.api.ts';
 import type { VectorLayerBase } from '../vectors.ts';
 import type { VectorTilesContext } from './context.ts';

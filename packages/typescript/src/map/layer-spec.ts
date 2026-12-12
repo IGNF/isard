@@ -2,8 +2,7 @@
 
 import type { GeoPackageOptions } from '../cartography/geopackage.ts';
 import type { NitfOptions } from '../cartography/nitflayer.ts';
-import type { MbtilesOptions, PmtilesOptions } from '../cartography/pmtileslayer.ts';
-import type { RasterLayer } from '../cartography/raster.ts';
+import type { RasterLayer, RasterOptions } from '../cartography/raster.api.ts';
 import type { SymbolOptions } from '../cartography/symbols.ts';
 import type { VectorTiles } from '../cartography/vectortiles.ts';
 import type { ExtrusionOptions } from '../city/extrusions.ts';
@@ -18,7 +17,8 @@ import type { PointCloudOptions } from '../lidar/pointclouds.ts';
 import type { SplatsOptions } from '../lidar/splats.ts';
 import type { GeoMap } from '../map.ts';
 import type { GroundOptions } from '../relief/ground.ts';
-import type { NetworkOptions, RasterOptions, Tiles3dOptions } from '../types.ts';
+import type { ArchiveOptions } from '../types.api.ts';
+import type { NetworkOptions, Tiles3dOptions } from '../types.ts';
 import { type FeatureData, isFeatureData } from '../util/geojson.ts';
 import type { FlowOptions } from '../weather/flow.ts';
 
@@ -42,8 +42,8 @@ export type LayerSpec<P = Record<string, unknown>> =
 /** The layers read from a file or a server before they are added: `map.load` waits for them (`addPmtiles`,
  * `addMbtiles`, `addGeoPackage`, `addNitf`, `addPhoto`) */
 export type LoadedLayerSpec =
-  | ({ type: 'pmtiles' } & PmtilesOptions)
-  | ({ type: 'mbtiles' } & MbtilesOptions)
+  | ({ type: 'pmtiles' } & ArchiveOptions)
+  | ({ type: 'mbtiles' } & ArchiveOptions)
   | ({ type: 'geopackage' } & GeoPackageOptions)
   | ({ type: 'nitf' } & NitfOptions)
   | ({ type: 'photo' } & PhotoOptions);

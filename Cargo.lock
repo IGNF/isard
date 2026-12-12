@@ -832,6 +832,7 @@ dependencies = [
  "isard-layers",
  "isard-system",
  "js-sys",
+ "serde_json",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
@@ -920,6 +921,7 @@ dependencies = [
 name = "isard-bindings-map"
 version = "2.38.1"
 dependencies = [
+ "isard-layers",
  "isard-map",
  "js-sys",
  "wasm-bindgen",

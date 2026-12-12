@@ -1297,14 +1297,14 @@ fn terrain(gpu: &isard_rhi::metal::memory::Memory, map: &MetalMap) -> RasterSour
 /// The Géoplateforme's basemap (orthophotos or PLAN IGN) from its WMTS, its blank tiles (known to the engine) counted
 /// as none
 fn basemap(gpu: &isard_rhi::metal::memory::Memory, map: &MetalMap, basemap: Basemap) -> RasterSource<()> {
-    let (layer, format) = basemap.layer();
+    let basemap = basemap.preset();
 
     RasterSource::new(
         gpu,
         RasterOptions {
-            url: format!("{}&LAYER={layer}&FORMAT={format}", super::map::WMTS),
-            min_z: 0,
-            max_z: 19,
+            url: basemap.template(),
+            min_z: basemap.min_zoom,
+            max_z: basemap.max_zoom,
             ground: true,
             relief: None,
             body: map.nav.camera.body,
@@ -1315,7 +1315,7 @@ fn basemap(gpu: &isard_rhi::metal::memory::Memory, map: &MetalMap, basemap: Base
         },
         Look {
             opacity: 1.0,
-            saturation: 1.0,
+            saturation: basemap.saturation,
             clip: isard_engine::raster::UNCLIPPED,
         },
     )

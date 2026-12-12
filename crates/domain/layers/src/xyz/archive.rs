@@ -5,7 +5,9 @@
 //!
 //! - `pmtiles`: `PMTiles` v3 archives
 //! - `mbtiles`: `MBTiles` files, on `graphic_engine::formats::sqlite`
+//! - `layer`: what a file is added to a map as (`map.addPmtiles`, `map.addMbtiles`), its credits as text
 
+pub mod layer;
 mod mbtiles;
 mod pmtiles;
 

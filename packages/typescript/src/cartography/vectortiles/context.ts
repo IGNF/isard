@@ -9,7 +9,7 @@ import type { BasemapWorkers } from '../../map/workerpool.ts';
 import type { GeoMap } from '../../map.ts';
 import type { Style, StyleLayer } from '../../style/vectorstyle.ts';
 import type { LoadedSprite } from '../icons.ts';
-import type { RasterLayer } from '../raster.ts';
+import type { RasterLayer } from '../raster.api.ts';
 import type { TileRequests } from './requests.ts';
 import type { LoadedStyle } from './style.ts';
 

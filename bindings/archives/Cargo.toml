@@ -18,6 +18,8 @@ isard-layers = { path = "../../crates/domain/layers" }
 # The files read by range requests through the worker's or the page's `fetch`, with the page's request rules
 isard-system = { path = "../../crates/systems/system", features = ["web"] }
 js-sys.workspace = true
+# The basic style made as JSON
+serde_json.workspace = true
 wasm-bindgen.workspace = true
 # The reads' promises
 wasm-bindgen-futures = "0.4"

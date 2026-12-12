@@ -15,12 +15,17 @@
  *   file (`file`), what its constructor takes first (`deps`), its options, the engine call adding it from its options
  *   marked `option` (`engine_add`) or from what the converter `creation` makes of them once (a model's `blob:` URL,
  *   let go by its `release` once the layer is removed), its settings (as a layer's: `relink` sends one again once the
- *   layers of a new engine are all there), its queries (a method `query = "<engine call>"` whose answer the function
- *   `convert` reads) and the module of its converters
+ *   layers of a new engine are all there; `merge`: the setter takes some of its fields, the others kept; `companion`: a
+ *   method of the layer's base called with the new value), its queries (a method `query = "<engine call>"` whose answer
+ *   the function `convert` reads) and the module of its converters; a hand-written class of that module it extends
+ *   (`base`, the raster layer's), whose method `values` makes the values of its creation each time it is created, its
+ *   option of credits (`credits`), the types its options name from the SDK's modules (`types`)
  * - setting: a field of a struct with `settings` (the camera's limits, the background): a setter, a getter where the
  *   map keeps the value as given, the engine's call, the option the bindings take again
  * - map method: a method of a class with `map_methods` (the camera's, the time's): one engine call (`engine`), or one
- *   call of the map module's object (`map`, `MapModel`: what outlives the engine), with the values as they are, what
+ *   call of the map module's object (`map`, `MapModel`: what outlives the engine), or one call of an SDK's function
+ *   given the map first (`function`, its module `from`, its last values `args`: an archive added), with the values as
+ *   they are, what
  *   it returns (`returns`), each value's TypeScript type (`ts`) and Rust type, the map's option the bindings take
  *   again through it (`option`)
  * - interface: a struct with `keywords` (Python's keywords too) or `interface`, an object the map's methods take or
@@ -90,6 +95,8 @@ export interface LayerSetting {
   convert: string | undefined;
   /** The companions' method told of the new value */
   companion: string | undefined;
+  /** Merged into the value kept (`merge`): the setter takes some of its fields, the others kept */
+  merge: boolean;
 }
 
 /** Properties of a layer set by key (MapLibre's `setPaintProperty(layer, name, value)`), kept by group */
@@ -131,6 +138,15 @@ export interface MapLayer {
   creation: string[];
   /** The converter making the values of its creation once from its options, with their `release`, if any */
   prepare: string | undefined;
+  /** The hand-written class it extends rather than the map's `Layer` (`base`, in its converters' module), and that
+   * class's method giving the values of its creation each time it is created (`values`: a time, a source changing) */
+  base: string | undefined;
+  values: string | undefined;
+  /** Its option of credits (`credits`), shown by the attribution control while it is on the map */
+  credits: string | undefined;
+  /** The TypeScript types its options name that are not declared in Rust, by module under the SDK's sources (`types =
+   * "types.ts: A, B; util/color.ts: C"`) */
+  types: { module: string; names: string[] }[];
   settings: (LayerSetting & { relink: boolean })[];
   queries: LayerQuery[];
 }
@@ -155,9 +171,12 @@ export interface MapMethod {
   params: { name: string; type: string; optional: boolean; rust: string }[];
   /** What it returns, in TypeScript; undefined: nothing */
   returns: string | undefined;
-  /** The object called and its method: the engine, or the map module's object */
-  on: 'engine' | 'model';
+  /** The object called and its method: the engine, the map module's object, or a function of the SDK (`function`,
+   * its module `from`) given the map first, then its values, then `args` as written (an archive's scheme) */
+  on: 'engine' | 'model' | 'function';
   call: string;
+  from: string | undefined;
+  args: string | undefined;
   /** The map's option the bindings take again through it (`time`), if any */
   option: string | undefined;
 }
@@ -270,6 +289,7 @@ const layerSetting = (api: Api, layer: string, method: Signature): LayerSetting 
     engine: text(method.api.engine),
     convert: text(method.api.convert),
     companion: text(method.api.companion),
+    merge: method.api.merge === true,
   };
 };
 
@@ -333,8 +353,9 @@ const mapLayers = (api: Api): MapLayer[] =>
       const options = structOf(api, String(declared.api.options));
       const add = call(api, declared, 'engine_add');
       const prepare = text(declared.api.creation);
+      const values = text(declared.api.values);
       const creation = add.params.map((p) => {
-        if (!prepare && !options.fields?.some((f) => f.name === p.name && f.api.option))
+        if (!prepare && !values && !options.fields?.some((f) => f.name === p.name && f.api.option))
           throw new Error(`api: ${declared.name}'s ${add.name} takes ${p.name}, not an option of its creation`);
 
         return camel(p.name);
@@ -352,6 +373,17 @@ const mapLayers = (api: Api): MapLayer[] =>
         add,
         creation,
         prepare,
+        base: text(declared.api.base),
+        values,
+        credits: text(declared.api.credits),
+        types: (text(declared.api.types) ?? '')
+          .split(';')
+          .filter((group) => group.trim())
+          .map((group) => {
+            const [module = '', names = ''] = group.split(':');
+
+            return { module: module.trim(), names: names.split(',').map((n) => n.trim()) };
+          }),
         settings: methods
           .filter((m) => m.api.setting)
           .map((m) => ({ ...layerSetting(api, declared.name, m), relink: m.api.relink === true })),
@@ -384,12 +416,24 @@ const settings = (api: Api): Setting[] =>
       };
     });
 
+/** What a map method calls: the engine's call, the model's, else a function of the SDK */
+const callTarget = (engine: string | undefined, model: string | undefined): MapMethod['on'] => {
+  if (engine) return 'engine';
+  if (model) return 'model';
+
+  return 'function';
+};
+
 const mapMethod = (api: Api, block: string, method: Signature): MapMethod => {
   const engine = text(method.api.engine);
   const model = text(method.api.map);
+  const fn = text(method.api.function);
 
   // The call itself is checked by the typecheck of the generated method against the engine's or module's declarations
-  if (!engine && !model) throw new Error(`api: ${block}.${method.name} needs its engine call or its map call`);
+  if (!engine && !model && !fn)
+    throw new Error(`api: ${block}.${method.name} needs its engine call, its map call or its function`);
+  if (fn && !text(method.api.from))
+    throw new Error(`api: ${block}.${method.name}: its function needs its module, from`);
 
   return {
     doc: method.doc,
@@ -401,8 +445,10 @@ const mapMethod = (api: Api, block: string, method: Signature): MapMethod => {
       rust: p.type,
     })),
     returns: text(method.api.returns),
-    on: engine ? 'engine' : 'model',
-    call: engine ?? model ?? '',
+    on: callTarget(engine, model),
+    call: engine ?? model ?? fn ?? '',
+    from: text(method.api.from),
+    args: text(method.api.args),
     option: text(method.api.option),
   };
 };

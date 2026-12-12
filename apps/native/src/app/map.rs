@@ -7,13 +7,11 @@
 use super::labels::Labels;
 use super::network::{Shared, Wake};
 use super::vectors::{BUILDINGS, VectorLayer};
+use isard_layers::xyz::geoplateforme;
 use isard_system::native::Network;
 use isard_wgpu::Engine;
 use std::sync::Arc;
 
-/// The Géoplateforme's WMTS: a layer's tiles in Web Mercator (`PM`)
-pub(super) const WMTS: &str = "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&STYLE=normal\
-&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}";
 /// The IGN terrain model (RGE ALTI and its fill-ins), raised by the geoid: the relief's options, as the SDK's
 /// `terrain: { model: 'ign' }` (`isard_layers::relief::presets`)
 pub(super) const TERRAIN: &str = r#"{"model":"ign"}"#;
@@ -75,13 +73,15 @@ pub enum Basemap {
 }
 
 impl Basemap {
-    /// Its WMTS layer and its images' format
+    /// The Géoplateforme's basemap it is, as the SDK's `basemap` names it (`isard_layers::xyz::geoplateforme`)
     #[must_use]
-    pub fn layer(self) -> (&'static str, &'static str) {
-        match self {
-            Self::Ortho => ("ORTHOIMAGERY.ORTHOPHOTOS", "image/jpeg"),
-            Self::Plan => ("GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2", "image/png"),
-        }
+    pub fn preset(self) -> geoplateforme::Basemap {
+        let name = match self {
+            Self::Ortho => "ign-ortho",
+            Self::Plan => "ign-plan",
+        };
+
+        geoplateforme::basemap(name).unwrap_or_else(|| unreachable!("{name} is a basemap of the Géoplateforme"))
     }
 }
 
@@ -102,7 +102,7 @@ impl Map {
         http: Network,
         wake: &Wake,
     ) -> Result<Self, String> {
-        let (layer, format) = basemap.layer();
+        let basemap = basemap.preset();
 
         engine.set_body(EARTH.0, EARTH.1, Some(Box::new(HALO)), RELIEF.0, RELIEF.1);
         engine.set_zoom_range(0.0, 22.0);
@@ -116,11 +116,11 @@ impl Map {
             .set_terrain(Some(TERRAIN.to_owned()), 1.0, Vec::new())
             .unwrap_or_else(|e| unreachable!("the IGN relief's options: {e}"));
         engine.add_raster(
-            format!("{WMTS}&LAYER={layer}&FORMAT={format}"),
-            0,
-            19,
+            basemap.template(),
+            basemap.min_zoom,
+            basemap.max_zoom,
             1.0,
-            1.0,
+            basemap.saturation,
             None,
             None,
             None,

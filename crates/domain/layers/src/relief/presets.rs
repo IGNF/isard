@@ -8,6 +8,7 @@ use super::dted;
 use super::encodings::Encoding;
 use super::source::{Altitudes, ReliefSource, Source};
 use crate::vector_tiles::known_styles;
+use crate::xyz::template::encode_component;
 use glam::DVec2;
 use isard_geodesy::body::Body;
 use serde::Deserialize;
@@ -361,18 +362,6 @@ UNIT[\"Meter\",1]]"
     let base = url.strip_suffix('/').unwrap_or(url);
 
     format!("{base}/exportImage?f=image&format=bsq&pixelType=F32&size=256,256&bboxSR={crs}&imageSR={crs}&bbox={{bbox}}")
-}
-
-/// A URL's component escaped as JavaScript's `encodeURIComponent` escapes it
-fn encode_component(text: &str) -> String {
-    text.bytes()
-        .map(|b| match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'!' | b'~' | b'*' | b'\'' | b'(' | b')' => {
-                char::from(b).to_string()
-            }
-            _ => format!("%{b:02X}"),
-        })
-        .collect()
 }
 
 /// Where a composed source applies

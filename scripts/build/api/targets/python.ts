@@ -139,7 +139,11 @@ const mapMethod = (api: Api, method: MapMethod): string => {
 };
 
 const mapMethods = (api: Api, model: Model): string =>
-  model.mapMethods.map((method) => mapMethod(api, method)).join('\n\n');
+  model.mapMethods
+    // A method over a function of the SDK (an archive added) stays the page's: its result is a layer object
+    .filter((method) => method.on !== 'function')
+    .map((method) => mapMethod(api, method))
+    .join('\n\n');
 
 /** The mixin: the methods of both patterns, over what `Map` gives them (`add`, `_call`, `_invoke`) */
 const file = (api: Api, model: Model): string => {

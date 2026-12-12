@@ -30,11 +30,10 @@ import {
 import { type GeoPackageOptions, geoPackageLayers } from './cartography/geopackage.ts';
 import { IGN_PRESETS } from './cartography/geoplateforme.ts';
 import type { Glyphs } from './cartography/glyphs.ts';
+import type { RemoteReprojection } from './cartography/grid.ts';
 import type { Icons, ImageOptions, Pixels } from './cartography/icons.ts';
 import { type NitfOptions, nitfLayers } from './cartography/nitflayer.ts';
-import { type MbtilesOptions, mbtilesLayer, type PmtilesOptions, pmtilesLayer } from './cartography/pmtileslayer.ts';
-import { RasterLayer } from './cartography/raster.ts';
-import { rasterSource } from './cartography/raster-source.ts';
+import type { RasterLayer } from './cartography/raster.api.ts';
 import { SymbolAtlases } from './cartography/symbol-atlases.ts';
 import { SymbolLayer, type SymbolOptions, symbolStyle } from './cartography/symbols.ts';
 import { tileTriples } from './cartography/vectortiles/tiles.ts';
@@ -125,7 +124,6 @@ import type {
   Point,
   Projection,
   Quality,
-  RasterOptions,
   SwipeOptions,
   TerrainModel,
   TerrainOptions,
@@ -1361,38 +1359,14 @@ export class GeoMap extends GeoMapApi {
     this.credits.changed();
   }
 
-  /** Raster tiles ({z}, {x}, {y} URL; Web Mercator, or reprojected from another `grid`: longitudes and latitudes,
-   * Lambert-93, UTM…), over the layers already added */
-  addRaster(options: RasterOptions): RasterLayer {
-    const { url, opacity = 1, saturation = 1, size, before, ground = true, mask, time, blankTiles } = options;
-    const remote = this.workers.remoteReprojection;
-    const { loader, caps, minZoom, maxZoom } = rasterSource(options, remote);
-    const raster = { url, minZoom, maxZoom, opacity, saturation, size, loader, caps, ground, mask, time, blankTiles };
-    // A series in time: the loaders of each time's URL (a grid's, a COG's)
-    const sourceFor = time ? (at: string) => rasterSource({ ...options, url: at }, remote) : undefined;
-    const layer = new RasterLayer(this, raster, sourceFor);
-
-    this.place(layer, before);
-    if (options.attribution) this.credits.set(layer, options.attribution);
-
-    return layer;
+  /** @internal A layer's credits, shown by the attribution control while it is on the map */
+  protected credit(layer: Layer, credit: string | undefined): void {
+    if (credit) this.credits.set(layer, credit);
   }
 
-  /**
-   * A PMTiles archive (v3) read by range requests: a raster layer of its images, or vector tiles drawn with `style` (by
-   * default a plain style of the archive's layers) with their labels. Its header decides which unless `kind` says;
-   * `url` with or without `pmtiles://`, relative to the page, or a `blob:` URL. `addRaster({ url: 'pmtiles://…' })` and
-   * a style source `pmtiles://…` in `vectorTiles` read archives too
-   */
-  addPmtiles(options: PmtilesOptions): Promise<RasterLayer | VectorTiles> {
-    return pmtilesLayer(this, options);
-  }
-
-  /** An MBTiles file (#267: tiles carried offline in a SQLite file), read in place by range requests of its URL, its
-   * pages as the tiles need them: its images as a raster layer, or its vector tiles drawn with `style` (default a plain
-   * style of its layers), as `addPmtiles` */
-  addMbtiles(options: MbtilesOptions): Promise<RasterLayer | VectorTiles> {
-    return mbtilesLayer(this, options);
+  /** @internal The workers reprojecting the tiles of a raster in another grid */
+  get remoteReprojection(): RemoteReprojection {
+    return this.workers.remoteReprojection;
   }
 
   /** A GeoPackage (#267: rasters and features in one SQLite file, the DGIWG profile's), read in place by range requests

@@ -50,7 +50,8 @@ export const sendRulesToArchives = (): void => {
 
 /** A call of the archives module, loaded first; after a trap (a bug of the module, not of the file: its memory in no
  * known state) its instance is made again with a fresh memory, as the vector tiles module's (`recoverFromTrap`) */
-const withArchives = async <T>(url: string, call: () => Promise<T>): Promise<T> => {
+/** @internal */
+export const withArchives = async <T>(url: string, call: () => Promise<T>): Promise<T> => {
   await loadArchives(url);
   try {
     return await call();

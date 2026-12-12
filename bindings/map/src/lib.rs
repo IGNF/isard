@@ -4,7 +4,10 @@
 //!
 //! - `map`: the page's map kept across its engines (`MapModel`): its layers' drawing order, its clock (driven by the
 //!   page's frames), its sun
+//! - `geoplateforme`: the Géoplateforme's WMTS and WMS layers as tile templates, its raster basemaps
+//!   (`isard_layers::xyz::geoplateforme`)
 //! - `time`: a series of steps (`stepsAround`), the sun's position (`sunPosition`, the SDK's own) and the night under it
 
+mod geoplateforme;
 mod map;
 mod time;

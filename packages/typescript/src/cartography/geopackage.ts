@@ -18,7 +18,7 @@ import type { Layer } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
 import { geoPackageFile, geoPackageTileOf } from './geopackage-tiles.ts';
 import type { TileGrid, TileGridMatrix } from './grid.ts';
-import type { RasterLayer } from './raster.ts';
+import type { RasterLayer } from './raster.api.ts';
 
 /** A table of the file, as `gpkg_contents` lists it */
 export interface GeoPackageContent {

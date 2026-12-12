@@ -3,7 +3,7 @@
  * arrays), and how it reports an error it does not throw.
  */
 
-import { BASEMAPS, RENAMED_BASEMAPS } from '../cartography/basemaps.ts';
+import { RENAMED_BASEMAPS, rasterBasemap } from '../cartography/basemaps.ts';
 import { VECTOR_BASEMAPS } from '../cartography/vectortiles.ts';
 import type { Basemap, BasemapName } from '../types.ts';
 
@@ -35,7 +35,7 @@ export const checkBasemap = (basemap: Basemap): BasemapName => {
   const renamed = RENAMED_BASEMAPS[basemap];
 
   if (renamed) throw new Error(`isard: the basemap '${basemap}' is now named '${renamed}'`);
-  if (basemap !== 'none' && !(basemap in VECTOR_BASEMAPS) && !(basemap in BASEMAPS)) {
+  if (basemap !== 'none' && !(basemap in VECTOR_BASEMAPS) && rasterBasemap(basemap) === undefined) {
     throw new Error(`isard: unknown basemap '${basemap}'`);
   }
 
