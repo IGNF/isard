@@ -7,6 +7,7 @@ use crate::layer::LayerState;
 use crate::loading::{LoadingProfile, Memory, over_budget};
 use crate::raster::{DrawContext, RasterSource};
 use isard_graphic_engine::renderer::material::STACK;
+use isard_layers::relief::presets::TerrainOptions;
 use isard_layers::xyz::ground::ground_view;
 use isard_map::camera::tiles::TileId;
 use isard_map::navigation::Navigation;
@@ -345,6 +346,67 @@ pub trait FrameHooks<L: ?Sized, C> {
 }
 
 impl<L: LayerState + ?Sized, C> Map<L, C> {
+    /// The relief under the raster layers (`map.setTerrain`), from its JSON (`TerrainOptions::from_json`: `true`, a
+    /// model's name, the options with their exaggeration); none, or `false`, turns it off. Some of its sources are
+    /// read by the page's `loaders` (a COG, by the index its options give it). When only the exaggeration changes, the
+    /// relief in place keeps its tiles. Its credits returned. The one setting of the relief, for the page's engine and
+    /// the native application
+    ///
+    /// # Errors
+    ///
+    /// Not the JSON of a relief, or a relief that cannot be (`presets::resolve`)
+    pub fn set_terrain(
+        &mut self,
+        memory: &dyn Gpu,
+        terrain: Option<&str>,
+        loaders: Vec<crate::host::TileLoader>,
+    ) -> Result<Vec<String>, String> {
+        let given = match terrain {
+            Some(json) => TerrainOptions::from_json(json).map_err(|e| format!("isard: {e}"))?,
+            None => None,
+        };
+        let Some(mut options) = given else {
+            self.terrain = None;
+            return Ok(Vec::new());
+        };
+        // The exaggeration is the map's: the same relief more or less exaggerated keeps its tiles
+        let exaggeration = options.exaggeration.take().unwrap_or(1.0).max(0.0) as f32;
+        let body = self.nav.camera.body;
+
+        match &mut self.terrain {
+            Some((source, current)) if source.is_relief(&options, &body, &loaders) => *current = exaggeration,
+            _ => {
+                self.terrain = Some((
+                    RasterSource::relief(memory, options, body, loaders.into())?,
+                    exaggeration,
+                ));
+            }
+        }
+
+        Ok(self
+            .terrain
+            .as_ref()
+            .map_or_else(Vec::new, |(source, _)| source.credits().to_vec()))
+    }
+
+    /// The relief's altitude at a position (`map.elevationAt`; metres, exaggeration included), from the copy of its
+    /// tiles kept on the CPU (as coarse as the tiles loaded there); none without relief or where none is loaded
+    #[must_use]
+    pub fn elevation_at(&self, lon: f64, lat: f64) -> Option<f64> {
+        if !lon.is_finite() || !lat.is_finite() {
+            return None;
+        }
+
+        self.relief_at(isard_geodesy::crs::mercator(lon, lat))
+    }
+
+    /// The relief's altitude at a Mercator point (metres, exaggeration included), from the copy of its tiles kept on
+    /// the CPU; None without relief or before its tiles
+    #[must_use]
+    pub fn relief_at(&self, m: glam::DVec2) -> Option<f64> {
+        isard_map::ground::Ground::relief_at(&relief_ground(&self.terrain), m)
+    }
+
     /// The ground's clock of a frame at `now` (ms): its number, the tiles' fade
     #[must_use]
     pub fn clock(&self, now: f64) -> isard_graphic_engine::renderer::ground::Clock {

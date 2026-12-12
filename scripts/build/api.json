@@ -2885,6 +2885,62 @@
     },
     {
       "api": {
+        "class": true,
+        "map_methods": true
+      },
+      "doc": "`GeoMap`'s relief",
+      "kind": "class",
+      "methods": [
+        {
+          "api": {
+            "option": "terrain",
+            "send": "sendTerrain"
+          },
+          "async": false,
+          "doc": "Relief under the basemap: true for the body's terrain model (on the Earth the worldwide Terrain Tiles, NASA's\non the Moon and Mars), one of the Earth's models by name (`'ign'`: France, RGE ALTI), its options, or false\n(undefined) for none; on another body, its options with a `url`. Network layers are draped on it",
+          "export": "set_terrain",
+          "flags": [],
+          "name": "set_terrain",
+          "params": [
+            {
+              "api": {
+                "py": "Any",
+                "ts": "boolean | TerrainModel | TerrainOptions | undefined"
+              },
+              "name": "terrain",
+              "type": "TerrainOptions"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "engine": "elevationAt",
+            "returns": "number | undefined"
+          },
+          "async": false,
+          "doc": "Altitude of the relief at a position, in metres (exaggeration included): from the copy of its tiles the map\nkeeps, as fine as the tiles loaded there; undefined without relief or where none is loaded yet",
+          "export": "elevation_at",
+          "flags": [],
+          "name": "elevation_at",
+          "params": [
+            {
+              "api": {
+                "py": "Sequence[float]",
+                "spread": true,
+                "ts": "LonLat"
+              },
+              "name": "lon_lat",
+              "type": "LonLat"
+            }
+          ],
+          "returns": null
+        }
+      ],
+      "name": "ReliefMethods"
+    },
+    {
+      "api": {
         "module": "services",
         "record": true
       },
@@ -3013,6 +3069,218 @@
       ],
       "kind": "struct",
       "name": "SunPosition"
+    },
+    {
+      "api": {
+        "rename_all": "lowercase",
+        "union": true
+      },
+      "doc": "How tiles encode their altitudes: `'float32'`, raw little-endian floats (`image/x-bil;bits=32`, an `ArcGIS` raw\ngrid); `'terrarium'`, the colors of a PNG, `R × 256 + G + B / 256 - 32768`; `'mapbox'`, those of Terrain-RGB,\n`(R × 65536 + G × 256 + B) / 10 - 10000`",
+      "kind": "enum",
+      "name": "TerrainEncoding",
+      "variants": [
+        {
+          "doc": "Raw little-endian floats (`image/x-bil;bits=32`, an `ArcGIS` raw grid)",
+          "name": "Float32"
+        },
+        {
+          "doc": "`R × 256 + G + B / 256 - 32768`",
+          "name": "Terrarium"
+        },
+        {
+          "doc": "Terrain-RGB: `(R × 65536 + G × 256 + B) / 10 - 10000`",
+          "name": "Mapbox"
+        }
+      ]
+    },
+    {
+      "api": {
+        "rename_all": "lowercase",
+        "union": true
+      },
+      "doc": "A file of altitudes read whole or by ranges rather than as tiles: a Cloud-Optimized GeoTIFF, a DTED cell",
+      "kind": "enum",
+      "name": "TerrainFormat",
+      "variants": [
+        {
+          "doc": "A Cloud-Optimized `GeoTIFF`, read by the page's loader (until the reprojection is ported)",
+          "name": "Cog"
+        },
+        {
+          "doc": "A DTED cell",
+          "name": "Dted"
+        }
+      ]
+    },
+    {
+      "api": {
+        "rename_all": "lowercase",
+        "union": true
+      },
+      "doc": "How a source of a composed relief (`TerrainOptions.sources`) lays its altitudes over those before it: `'replace'`\nthem, or `'add'` or `'subtract'` its values (a height, a depth)",
+      "kind": "enum",
+      "name": "TerrainMode",
+      "variants": [
+        {
+          "doc": "Its altitudes replace them",
+          "name": "Replace"
+        },
+        {
+          "doc": "Its values (a height) raise them",
+          "name": "Add"
+        },
+        {
+          "doc": "Its values (a depth) lower them",
+          "name": "Subtract"
+        }
+      ]
+    },
+    {
+      "api": {
+        "rename_all": "kebab-case",
+        "union": true
+      },
+      "doc": "The Earth's named terrain models. `'terrain-tiles'`: worldwide, the Terrain Tiles of AWS's open data registry\n(SRTM, EU-DEM, GMTED… merged by Mapzen, 30 m in most places), the sea floor flattened at sea level. `'ign'`: France,\nthe IGN's RGE ALTI from the Géoplateforme (1 to 5 m), raised by the French geoid to heights above the ellipsoid.",
+      "kind": "enum",
+      "name": "TerrainModel",
+      "variants": [
+        {
+          "doc": "Worldwide: the Terrain Tiles of AWS",
+          "name": "TerrainTiles"
+        },
+        {
+          "doc": "France: the IGN's RGE ALTI, raised by the geoid",
+          "name": "Ign"
+        }
+      ]
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "The relief under the basemap (`map.setTerrain`): one source (a model, a URL) or several composed, its\nexaggeration, the geoid raising it",
+      "fields": [
+        {
+          "api": {
+            "flatten": true
+          },
+          "doc": "Its one source",
+          "name": "source",
+          "type": "TerrainSource"
+        },
+        {
+          "api": {},
+          "doc": "Vertical exaggeration, 1 for the true relief (default 1)",
+          "name": "exaggeration",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {
+            "ts": "TerrainSource[]"
+          },
+          "doc": "Several sources composed in order, each laid over those before it where it has altitudes, within its bounds\nand mask: a finer model over an area, a bathymetry under the land, a pit dug, a project's earthworks. The\nlayers on the relief and `elevationAt` follow the composed surface. With sources, `model`, `url`, `crs` and\n`encoding` are unused",
+          "name": "sources",
+          "type": "Vec<TerrainSource>"
+        },
+        {
+          "api": {},
+          "doc": "Altitudes over France, mainland and overseas, raised by the height of the IGN's geoid (0 away from France), to\nheights above the ellipsoid (those of 3D Tiles); false keeps the altitudes as served (NGF-IGN69 for the IGN's)\n(default true for the `'ign'` model, or `sources` with it; false otherwise)",
+          "name": "geoid",
+          "type": "Option<bool>"
+        }
+      ],
+      "kind": "struct",
+      "name": "TerrainOptions"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "A source of relief: a model, the altitudes of a `url`, or in a composed relief (`TerrainOptions.sources`) a\nconstant `height`, where it applies (`bounds`, `mask`) and how (`mode`)",
+      "fields": [
+        {
+          "api": {},
+          "doc": "One of the Earth's named models (default `'terrain-tiles'` on the Earth, without `url` or `height`)",
+          "name": "model",
+          "type": "Option<TerrainModel>"
+        },
+        {
+          "api": {
+            "internal": true
+          },
+          "doc": "The index of the page's loader that reads it, among those given with the options: a COG, read by the page\nuntil the reprojection is ported",
+          "name": "loader",
+          "type": "Option<usize>"
+        },
+        {
+          "api": {},
+          "doc": "Altitudes of 256 × 256 tiles in `encoding`: a WMS `GetMap` URL with {bbox} (EPSG:3857 on the Earth, the body's\nMercator metres elsewhere: the sphere of its radius), a tile URL with {z}, {x} and {y}, or an `ArcGIS` image\nservice (a URL ending in `/ImageServer`), asked for raw altitudes in the body's Mercator, or a Cloud-Optimized\nGeoTIFF (`.tif`, `.tiff`: its first sample, metres, read by range requests in any CRS), or a DTED cell (`.dt0`,\n`.dt1`, `.dt2`: levels 0 to 2, read whole; one degree, `sources` for several) (default: the `model`'s; on the\nMoon and Mars, NASA's Trek LOLA and MOLA models)",
+          "name": "url",
+          "type": "Option<String>"
+        },
+        {
+          "api": {
+            "ts": "CrsLike"
+          },
+          "doc": "The CRS of a COG `url` whose CRS is not built in (`proj4('EPSG:2056')`, or a name registered); read by the page",
+          "name": "crs",
+          "type": "Option<String>"
+        },
+        {
+          "api": {},
+          "doc": "How the tiles of `url` encode their altitudes (default `'float32'`); `'terrarium'` and `'mapbox'` take a URL\nwith {z}, {x} and {y}",
+          "name": "encoding",
+          "type": "Option<TerrainEncoding>"
+        },
+        {
+          "api": {},
+          "doc": "What `url` is when its extension does not say (a `blob:` URL of a file dropped on the page)",
+          "name": "format",
+          "type": "Option<TerrainFormat>"
+        },
+        {
+          "api": {},
+          "doc": "Credits of its altitudes (HTML), shown while the relief is on the map (default its model's)",
+          "name": "attribution",
+          "type": "Option<String>"
+        },
+        {
+          "api": {},
+          "doc": "A constant in metres instead of a model: an altitude (a platform, a pit's floor), or with `'add'` and\n`'subtract'` a height or a depth",
+          "name": "height",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Finest level of its tiles, up to 15; finer, its tiles of this level are interpolated (default the model's: 14\nfor the Terrain Tiles, 8 for the Moon's and Mars's; else 15). The relief starts at level 6 on the Earth, coarser\non bodies of a larger relief for their size (3 on the Moon and Mars)",
+          "name": "max_zoom",
+          "type": "Option<u8>"
+        },
+        {
+          "api": {
+            "ts": "[west: number, south: number, east: number, north: number]"
+          },
+          "doc": "Where it applies: west, south, east, north in degrees (default everywhere)",
+          "name": "bounds",
+          "type": "Option<[f64;4]>"
+        },
+        {
+          "api": {
+            "ts": "Extract<Geometry, { type: 'Polygon' | 'MultiPolygon' }>"
+          },
+          "doc": "Where it applies: within a polygon (its holes left out)",
+          "name": "mask",
+          "type": "Option<Mask>"
+        },
+        {
+          "api": {},
+          "doc": "How it lays its altitudes over those before it (default `'replace'`)",
+          "name": "mode",
+          "type": "Option<TerrainMode>"
+        }
+      ],
+      "kind": "struct",
+      "name": "TerrainSource"
     },
     {
       "api": {

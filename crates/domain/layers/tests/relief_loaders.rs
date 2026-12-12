@@ -4,7 +4,7 @@
 
 use glam::DVec2;
 use isard_geodesy::body::Body;
-use isard_layers::relief::composed::{self, Coverage, Extent, Mode};
+use isard_layers::relief::composed::{self, Coverage, Extent, TerrainMode};
 use isard_layers::relief::dted;
 use isard_layers::relief::encodings::{self, Encoding};
 use isard_layers::relief::source::{Altitudes, Downloads, ReliefSource, Source};
@@ -340,7 +340,7 @@ fn composed_reliefs_lay_each_source_over_those_before_it() {
                     .map_or(Altitudes::Loader(k), Altitudes::Height),
                 max_z: source["maxZoom"].as_u64().unwrap() as u8,
                 extent: extent(source),
-                mode: serde_json::from_value(source["mode"].clone()).unwrap_or(Mode::Replace),
+                mode: serde_json::from_value(source["mode"].clone()).unwrap_or(TerrainMode::Replace),
             })
             .collect();
         let body = Body {

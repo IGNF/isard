@@ -266,7 +266,6 @@ fn set_hill(engine: &mut Engine) {
     engine
         .set_terrain(
             Some(r#"{"url":"hill","loader":0}"#.to_owned()),
-            1.0,
             vec![TileLoader(Rc::new(Hill))],
         )
         .expect("the hill's relief");

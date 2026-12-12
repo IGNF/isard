@@ -424,16 +424,12 @@ impl Engine {
         isard_geodesy::geoid::height(lon, lat)
     }
 
-    /// Altitude of the relief at a position (metres, exaggeration included), from the copy of its tiles kept on the
-    /// CPU (as coarse as the tiles loaded there); undefined without relief or where none is loaded
+    /// `map.elevationAt`: the relief's altitude at a position (metres, exaggeration included), from the copy of its
+    /// tiles kept on the CPU; undefined without relief or where none is loaded (`isard_engine::map::Map::elevation_at`)
     #[must_use]
     #[wasm_bindgen(js_name = elevationAt)]
     pub fn elevation_at(&self, lon: f64, lat: f64) -> Option<f64> {
-        if !lon.is_finite() || !lat.is_finite() {
-            return None;
-        }
-
-        self.relief_at(isard_geodesy::crs::mercator(lon, lat))
+        self.map.elevation_at(lon, lat)
     }
 
     /// An effect over the frame (`render::effects`): WGSL defining `fn effect(p: vec2<f32>, uv: vec2<f32>) ->
@@ -550,7 +546,7 @@ impl Engine {
     /// The relief's altitude at a Mercator point (metres, exaggeration included), from the copy of its tiles kept on
     /// the CPU: what the camera orbits; None without relief or before its tiles
     fn relief_at(&self, m: DVec2) -> Option<f64> {
-        isard_map::ground::Ground::relief_at(&self.ground_view(), m)
+        self.map.relief_at(m)
     }
 
     /// The relief's altitude the camera asks of the engine (`isard_map::ground::Ground`)

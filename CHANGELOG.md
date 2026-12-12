@@ -192,6 +192,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   a failure still bypasses the HTTP cache in a browser. A model layer's glTF binary is read by `decodeModel` into a
   mesh in words with its images prepared (`modelArrived(id, words, images)`); a COLLADA document's images are decoded
   through the `ImageDecode` port. COPC's, EPT's and VPC's files are downloaded in a browser through the `Fetch` port.
+- `setTerrain`, `elevationAt` and the relief's options (`TerrainOptions`, `TerrainSource`, `TerrainModel`,
+  `TerrainEncoding`, `TerrainFormat`, `TerrainMode`) are declared in Rust (`isard-layers::relief::api`,
+  `relief::presets`) and generated into the TypeScript facade, Python (`set_terrain`, `elevation_at`) and React Native.
+  The engine reads the whole value `setTerrain` takes, its exaggeration included (`isard_engine::map::Map::set_terrain`,
+  one function for the page and the native application). `TerrainOptions` now extends `TerrainSource`;
+  `setTerrain(undefined)` turns the relief off, as `false` does.
 
 ### Added
 
