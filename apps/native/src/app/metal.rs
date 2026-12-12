@@ -717,7 +717,7 @@ impl Drawing {
             .set_view(view.center[0], view.center[1], view.zoom, view.pitch, view.bearing);
         backdrop.enabled = true;
         backdrop.halo = isard_scene::backdrop::halo(Some(&super::map::HALO));
-        backdrop.color = super::map::GLOBE;
+        backdrop.color = options.basemap.sea();
         map.set_terrain(gpu, Some(super::map::TERRAIN), Vec::new())
             .unwrap_or_else(|e| unreachable!("the IGN relief's options: {e}"));
         map.layers

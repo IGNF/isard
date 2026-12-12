@@ -9,6 +9,7 @@
 import type { PngEncoding, RasterMask } from '../types.ts';
 import { request } from '../util/fetch.ts';
 import { tileUrl } from '../util/geo.ts';
+import { isArchiveUrl, tileBytes } from './archives.ts';
 
 /** Draws a tile `z`/`x`/`y`: its image, null where there is none */
 
@@ -117,11 +118,21 @@ export const fetchImage = async (url: string, signal: AbortSignal): Promise<Imag
   return createImageBitmap(await response.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
 };
 
-/** The tiles of URL template `url` ({z}, {x}, {y}) fetched by the page */
+/** An image of a tile of a file (`pmtiles://<file>/{z}/{x}/{y}`, `mbtiles://…`), read by the archives module and
+ * decoded as `fetchImage` decodes; null where the file has none */
+const archivedImage = async (url: string, signal: AbortSignal): Promise<ImageBitmap | null> => {
+  const bytes = await tileBytes(url, 'auto', signal);
+
+  return bytes
+    ? createImageBitmap(new Blob([bytes]), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
+    : null;
+};
+
+/** The tiles of URL template `url` ({z}, {x}, {y}), or of a file (`pmtiles://`, `mbtiles://`), read by the page */
 export const urlTiles =
   (url: string): TileDraw =>
   (z, x, y, signal) =>
-    fetchImage(tileUrl(url, z, x, y), signal);
+    isArchiveUrl(url) ? archivedImage(`${url}/${z}/${x}/${y}`, signal) : fetchImage(tileUrl(url, z, x, y), signal);
 
 /** How much of a mask's tile its alpha covers: none, all, or part (its pixels read) */
 const coverage = (mask: ImageBitmap): 'none' | 'all' | 'part' => {

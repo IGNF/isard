@@ -1,7 +1,8 @@
 /**
  * The hand-written part of the raster layer, whose class is generated from its Rust declaration
- * (`isard_layers::xyz::api`, `raster.api.ts`): where its tiles come from (a URL's template, the application's loader, a
- * PMTiles or MBTiles file, a COG or another grid reprojected: the grids and COGs move to Rust with slice 13), the
+ * (`isard_layers::xyz::api`, `raster.api.ts`): where its tiles come from (a URL's template or a PMTiles or MBTiles
+ * file, both read by the engine; the application's loader; a COG or another grid reprojected: the grids and COGs move to
+ * Rust with slice 13), the
  * map's time it follows (`{time}`), its tiles as another raster's mask reads them and a vector basemap's tiles drawn
  * again (both until slice 15); and the converters sending its settings to the engine.
  */
@@ -13,7 +14,7 @@ import type { GeoMap } from '../map.ts';
 import type { RasterStyle, RasterTime } from '../types.api.ts';
 import type { RasterMask } from '../types.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
-import { tileBytes } from './archives.ts';
+import { isArchiveUrl } from './archives.ts';
 import { cogRasterLoader, isCog } from './cogloader.ts';
 import {
   type CapDraw,
@@ -36,17 +37,6 @@ interface RasterSource {
   maxZoom: number;
 }
 
-/** The tiles of a `pmtiles://` archive or an `mbtiles://` file, drawn at `size`; undefined for another URL */
-const archiveLoader = (url: string, size: number): TileDraw | undefined => {
-  if (!url.startsWith('pmtiles://') && !url.startsWith('mbtiles://')) return undefined;
-
-  return async (z, x, y, signal) => {
-    const bytes = await tileBytes(`${url}/${z}/${x}/${y}`, 'auto', signal);
-
-    return bytes ? createImageBitmap(new Blob([bytes]), { resizeWidth: size, resizeHeight: size }) : null;
-  };
-};
-
 /** Where the tiles of a raster at `url` come from; `remote` reprojects in the workers */
 const sourceOf = (options: RasterOptions, url: string, remote: RemoteReprojection): RasterSource => {
   const { grid = 'mercator', size = 256, minZoom = 0, maxZoom = 19 } = options;
@@ -55,9 +45,10 @@ const sourceOf = (options: RasterOptions, url: string, remote: RemoteReprojectio
   // A Cloud-Optimized GeoTIFF: its tiles read by range requests, reprojected from its grid
   if (cog) return { loader: cogRasterLoader(url, options, size, remote), minZoom, maxZoom };
 
-  const loader = options.loader ?? archiveLoader(url, size);
+  const { loader } = options;
 
-  if (grid === 'mercator' || loader) return { loader, minZoom, maxZoom };
+  // A file's tiles are read by the engine, in the file's own grid
+  if (grid === 'mercator' || loader || isArchiveUrl(url)) return { loader, minZoom, maxZoom };
   if (grid === 'equirectangular') {
     // `minZoom` and `maxZoom` are levels of the source: its level n has the pixel size of Mercator level n + 1 at the
     // equator

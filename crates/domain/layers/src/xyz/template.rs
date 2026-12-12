@@ -1,11 +1,18 @@
 //! The URL of a tile from its source's template: `{z}`, `{x}`, `{y}` (WMTS, XYZ) or `{bbox}` (a WMS `GetMap` in
-//! EPSG:3857, an `ArcGIS` `exportImage`), and a value put in it as JavaScript's `encodeURIComponent` puts it
+//! EPSG:3857, an `ArcGIS` `exportImage`), a file of tiles' URL (`pmtiles://`, `mbtiles://`), and a value put in it as
+//! JavaScript's `encodeURIComponent` puts it
 
+use super::archive::Kind;
 use isard_geodesy::body::Body;
 
-/// The URL of tile `z/x/y` from `template`: `{z}`, `{x}`, `{y}`, or `{bbox}` in the Mercator metres of `body`
+/// The URL of tile `z/x/y` from `template`: `{z}`, `{x}`, `{y}`, or `{bbox}` in the Mercator metres of `body`; a
+/// file's URL (`pmtiles://<file>`, `mbtiles://<file>`) names its tiles `<file>/{z}/{x}/{y}`, as MapLibre's protocol
 #[must_use]
 pub fn tile_url(template: &str, (z, x, y): (u8, u32, u32), body: &Body) -> String {
+    if Kind::of_url(template).is_some() && !template.contains("{z}") {
+        return format!("{template}/{z}/{x}/{y}");
+    }
+
     let url = template
         .replace("{z}", &z.to_string())
         .replace("{x}", &x.to_string())
@@ -50,6 +57,18 @@ pub fn encode_component(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_s_tiles_are_named_after_it() {
+        assert_eq!(
+            tile_url("pmtiles://https://f/a.pmtiles", (3, 4, 2), &Body::EARTH),
+            "pmtiles://https://f/a.pmtiles/3/4/2"
+        );
+        assert_eq!(
+            tile_url("mbtiles://f.mbtiles/{z}/{x}/{y}", (3, 4, 2), &Body::EARTH),
+            "mbtiles://f.mbtiles/3/4/2"
+        );
+    }
 
     #[test]
     fn urls_fill_the_template() {

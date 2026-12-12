@@ -6,7 +6,7 @@ use isard_layers::xyz::geoplateforme::{self, Basemap, HILLSHADE, MatrixSet};
 use wasm_bindgen::prelude::*;
 
 /// The tile template of a layer of the Géoplateforme's WMTS in tile matrix set `matrixSet` (`{z}`, `{x}`, `{y}`)
-#[cfg_attr(isard_api, api(function, module = "map"))]
+#[cfg_attr(isard_api, api(function, module = "map", internal))]
 #[wasm_bindgen(js_name = geoplateformeWmtsTemplate)]
 #[must_use]
 pub fn wmts_template(layer: &str, format: &str, style: &str, matrix_set: &str) -> String {
@@ -15,7 +15,7 @@ pub fn wmts_template(layer: &str, format: &str, style: &str, matrix_set: &str) -
 
 /// The tile template of layers of the Géoplateforme's WMS (`{bbox}`, and `{width}`, `{height}` in a `crs` other than
 /// EPSG:3857)
-#[cfg_attr(isard_api, api(function, module = "map"))]
+#[cfg_attr(isard_api, api(function, module = "map", internal))]
 #[wasm_bindgen(js_name = geoplateformeWmsTemplate)]
 #[must_use]
 pub fn wms_template(layers: &str, format: &str, styles: &str, crs: &str) -> String {
@@ -25,7 +25,7 @@ pub fn wms_template(layers: &str, format: &str, styles: &str, crs: &str) -> Stri
 /// The levels of one of the Géoplateforme's tile matrix sets the map knows without its capabilities: the deepest of a
 /// Web Mercator set (`PM`, `PM_0_18`), the first and the deepest of a Lambert-93 set of 5 or 10 cm (`2154_10cm_6_20`);
 /// none for another, whose grid only its capabilities give
-#[cfg_attr(isard_api, api(function, module = "map", returns = "MatrixSetLevels"))]
+#[cfg_attr(isard_api, api(function, module = "map", internal, returns = "MatrixSetLevels"))]
 #[wasm_bindgen(js_name = geoplateformeMatrixSet)]
 #[must_use]
 pub fn matrix_set(name: &str) -> Vec<f64> {
@@ -61,7 +61,7 @@ fn basemap(name: &str) -> Option<Basemap> {
 
 /// The tile template of the Géoplateforme's raster basemap `name` (`ign-plan`, `ign-plan-grey`, `ign-ortho`) or of
 /// its hillshade (`hillshade`); none for another name
-#[cfg_attr(isard_api, api(function, module = "map"))]
+#[cfg_attr(isard_api, api(function, module = "map", internal))]
 #[wasm_bindgen(js_name = rasterBasemapTemplate)]
 #[must_use]
 pub fn raster_basemap_template(name: &str) -> Option<String> {
@@ -70,7 +70,7 @@ pub fn raster_basemap_template(name: &str) -> Option<String> {
 
 /// How the Géoplateforme's raster basemap `name` (or `hillshade`) is shown: its levels and saturation; NaN for
 /// another name
-#[cfg_attr(isard_api, api(function, module = "map", returns = "RasterBasemapLook"))]
+#[cfg_attr(isard_api, api(function, module = "map", internal, returns = "RasterBasemapLook"))]
 #[wasm_bindgen(js_name = rasterBasemapLook)]
 #[must_use]
 pub fn raster_basemap_look(name: &str) -> Vec<f64> {

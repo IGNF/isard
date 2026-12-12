@@ -18,7 +18,7 @@ import {
 } from './analysis/sight.ts';
 import { applyViewshed, viewshedObservers } from './analysis/viewshed.ts';
 import { BasemapLayers } from './cartography/basemap-layers.ts';
-import { SEA } from './cartography/basemaps.ts';
+import { seaOf } from './cartography/basemaps.ts';
 import {
   addCrsGrid,
   addMgrsGrid,
@@ -1336,7 +1336,7 @@ export class GeoMap extends GeoMapApi {
 
     this.basemaps.replace(name);
     // Off the Earth, the body's own color
-    if (this.earth) this.settings.globeColor = SEA[name];
+    if (this.earth) this.settings.globeColor = seaOf(name);
     this.engine.setGlobeColor(...this.settings.globeColor);
     this.basemaps.addHillshade(hillshade);
     this.credits.changed();

@@ -142,6 +142,13 @@ impl Engine {
     pub fn set_url_check(&self, check: Option<js_sys::Function>) {
         rules::set_url_check(check);
     }
+
+    /// `reader(url, priority, signal)`: the bytes of a raster tile of a file (`pmtiles://<file>/{z}/{x}/{y}`,
+    /// `mbtiles://…`), a promise of a `Uint8Array`, undefined where the file has none: the page's archives module
+    #[wasm_bindgen(js_name = setArchiveReader)]
+    pub fn set_archive_reader(&self, reader: Option<js_sys::Function>) {
+        crate::host::web::set_archive_reader(reader);
+    }
 }
 
 /// The exports taking the host's loaders (`host::TileLoader`): the page's functions in a browser, the application's
