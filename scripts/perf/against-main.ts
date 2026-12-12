@@ -479,6 +479,9 @@ const prepareMain = async (root: string, kind: string, base = 'origin/main') => 
     console.log(`\nmain ${commit.slice(0, 10)} already built (${kind}) in ${MAIN}`);
   } else {
     rmSync(STAMP, { force: true });
+    // The facade files generated for another commit are ignored by git, so the checkout leaves them: one a class this
+    // commit does not have would fail its typecheck. The build generates this commit's own again
+    await step(['git', 'clean', '-fX', '--', 'packages/typescript/src/**/*.api.ts'], MAIN);
     await step(['bun', 'install', '--frozen-lockfile'], MAIN);
     await step(['bun', 'run', 'build'], MAIN, {
       CARGO_TARGET_DIR: join(MAIN, 'target'),
