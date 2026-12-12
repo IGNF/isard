@@ -229,6 +229,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `setBasemap` does (the orthophotos' dark blue, no longer the light grey of `osm-positron`).
 - The map module's functions the SDK calls for itself (the Géoplateforme's templates, the series' steps) are marked
   internal: out of the SDK's declarations and React Native's method names.
+- A raster's `{time}` is filled by the engine: `Engine.addRaster` and `setRasterSource` take the template and the time
+  shown (`time`), replaced by `isard-layers::xyz::template::at_time`; the page fills the template of the tiles it
+  draws itself (COGs, grids, data masks) with the same function, by the map module's internal `urlAtTime`.
+- A raster layer's source (template, time, loader, polar caps) is an internal setting of the generated class
+  (`setSource`, sent by `sendSource`), as its style and mask; the base's hand-written sending is gone. isard's
+  generator marks a map layer's setting declared `internal` as `@internal`.
 
 ### Added
 

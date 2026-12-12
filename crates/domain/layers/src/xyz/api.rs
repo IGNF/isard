@@ -18,7 +18,7 @@
     credits = "attribution",
     file = "cartography/raster.api.ts",
     converters = "./raster.ts",
-    types = "types.ts: RasterGrid, RasterMask; util/color.ts: Ramp; geodesy/geodesy.api.ts: CrsLike"
+    types = "types.ts: RasterGrid, RasterMask; util/color.ts: Ramp; geodesy/geodesy.api.ts: CrsLike; cartography/raster.ts: EngineSource"
 )]
 impl RasterLayer {
     /// Its opacity and saturation; a change gives one or both, the other kept
@@ -33,6 +33,11 @@ impl RasterLayer {
     /// Where it shows: within a mask, or outside it (undefined: everywhere); a change loads its tiles again
     #[api(setting = "mask", convert = "sendMask", companion = "maskChanged")]
     fn set_mask(#[api(ts = "RasterMask | undefined")] mask: Option<Page>) {}
+
+    /// Where its tiles come from, set by its base (another time shown, a mask of data, drawn for another key): its
+    /// tiles shown kept until replaced
+    #[api(setting = "source", convert = "sendSource", internal)]
+    fn set_source(#[api(ts = "EngineSource | undefined")] source: Option<Page>) {}
 }
 
 /// What `map.addRaster` takes: where its tiles come from, how they are drawn

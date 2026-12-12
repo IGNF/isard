@@ -412,12 +412,12 @@ describe('options', () => {
 
     map.addRaster({ url: 'https://trek.example/{z}/{y}/{x}.jpg', grid: 'equirectangular', maxZoom: 8 });
 
-    const [url, minZoom, maxZoom, , , size, loader] = engine.last('addRaster') ?? [];
+    const [url, , minZoom, maxZoom, , , size, loader] = engine.last('addRaster') ?? [];
 
     expect([url, minZoom, maxZoom, size]).toEqual(['https://trek.example/{z}/{y}/{x}.jpg', 1, 9, undefined]);
     expect(loader).toBeInstanceOf(Function);
     map.addRaster({ url: 'https://tiles.example/{z}/{x}/{y}.png' });
-    expect(engine.last('addRaster')?.slice(2)).toEqual([19, 1, 1, undefined, undefined, true]);
+    expect(engine.last('addRaster')?.slice(3)).toEqual([19, 1, 1, undefined, undefined, true]);
   });
 
   test("the vector basemap's tiles are 512 pixels, or the size asked for", async () => {
@@ -428,11 +428,11 @@ describe('options', () => {
     try {
       const { engine: sharp } = await create({ basemap: 'osm-positron' });
 
-      expect(sharp.last('addRaster')?.[5]).toBe(512);
+      expect(sharp.last('addRaster')?.[6]).toBe(512);
 
       const { engine: light } = await create({ basemap: 'osm-positron', basemapTileSize: 256 });
 
-      expect(light.last('addRaster')?.[5]).toBe(256);
+      expect(light.last('addRaster')?.[6]).toBe(256);
       // The styles failed meanwhile
       await new Promise((resolve) => setTimeout(resolve, 5));
     } finally {
@@ -465,7 +465,7 @@ describe('options', () => {
 
       map.addRaster({ url: 'https://trek.example/{z}/{y}/{x}.jpg', grid: 'equirectangular', maxZoom: 8 });
 
-      const raster = engine.last('addRaster')?.[6] as (...a: unknown[]) => Promise<unknown>;
+      const raster = engine.last('addRaster')?.[7] as (...a: unknown[]) => Promise<unknown>;
 
       expect(await raster(3, 1, 1, signal)).toEqual({ width: 256, height: 256 });
 
