@@ -384,6 +384,30 @@
           "doc": "Where pin `index` stands; undefined for none",
           "api": { "query": "pinAt", "convert": "pinOf", "returns": "number | undefined" },
           "params": [{ "name": "index", "type": "u32", "api": {} }]
+        },
+        {
+          "name": "set_glow",
+          "doc": "Its glow, sent with the map's quality",
+          "api": { "setting": "glow", "send": "sendGlow" },
+          "params": [{ "name": "glow", "type": "f64", "api": {} }]
+        },
+        {
+          "name": "settle",
+          "doc": "Its pins in this box, resolved once they all stand",
+          "api": { "setting": "box", "convert": "sendBox", "wait": "pinsPending", "ready": "allStand" },
+          "params": [{ "name": "box", "type": "Option<Page>", "api": { "ts": "number[] | undefined" } }]
+        },
+        {
+          "name": "extent",
+          "doc": "Where its pins stand, once known",
+          "api": { "wait": "pinsExtent", "ready": "extentOf", "returns": "number[]" },
+          "params": []
+        },
+        {
+          "name": "count",
+          "doc": "How many pins it has",
+          "api": { "query": "pinCount", "returns": "number | undefined" },
+          "params": []
         }
       ],
       "deps": [{ "name": "owner", "type": "GeoMap" }]

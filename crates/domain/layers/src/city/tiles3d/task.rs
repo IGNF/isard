@@ -36,7 +36,7 @@ pub struct Tiles3dTask {
     /// The content failed before: downloaded past the HTTP cache, which may hold the error (`Request::reload`)
     pub reload: bool,
     /// Its opaque images compressed for the GPU (BC1 or ETC1) where they are prepared: in the page's decoding workers
-    /// (`setTiles3dCompressTextures`); natively the upload compresses them, by the layer's setting
+    /// (`compressTextures` of `addTiles3d`); natively the upload compresses them, by the layer's setting
     pub compress: bool,
 }
 

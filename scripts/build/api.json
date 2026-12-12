@@ -134,6 +134,27 @@
         }
       ]
     },
+    "addTiles3d": {
+      "doc": "3D Tiles (b3dm / glb textured meshes, external tilesets) from the URL of a `tileset.json`. `max_error`:\nscreen-space error (CSS pixels) above which a tile is refined; 16 is the usual value, lower is finer.\n`geoid`: its heights are altitudes (NGF-IGN69), each tile raised by the French geoid onto the relief.\n`compress_textures` (default true): its opaque images compressed for the GPU in the workers (BC1 or ETC1, an\neighth of RGBA8's memory).\n\nThe tileset is read later: a bad one leaves the layer empty\n\n# Errors\n\nThe browser refused to create the 3D Tiles' pipelines, made with the first layer (`gpu::catching`)",
+      "params": [
+        {
+          "name": "url",
+          "type": "String"
+        },
+        {
+          "name": "max_error",
+          "type": "f64"
+        },
+        {
+          "name": "geoid",
+          "type": "Option<bool>"
+        },
+        {
+          "name": "compress_textures",
+          "type": "Option<bool>"
+        }
+      ]
+    },
     "setBackground": {
       "doc": "Color the canvas is cleared to (RGB 0-1), where neither ground nor sky is drawn",
       "params": [
@@ -3381,6 +3402,323 @@
       ],
       "kind": "struct",
       "name": "TileMatrixSet"
+    },
+    {
+      "api": {
+        "base": "Tiles3dLayerBase",
+        "class": true,
+        "converters": "./tiles3d.ts",
+        "deps": "map: GeoMap",
+        "engine_add": "addTiles3d",
+        "file": "city/tiles3d.api.ts",
+        "map_layer": true,
+        "method": "addTiles3d",
+        "options": "Tiles3dOptions",
+        "types": "types.ts: FeatureColor, FeatureTime; wasm/isard_webgpu.js: Tiles3dStats",
+        "values": "engineValues"
+      },
+      "deps": [
+        {
+          "name": "map",
+          "type": "GeoMap"
+        }
+      ],
+      "doc": "Textured meshes in 3D Tiles (photogrammetry, buildings), drawn with depth over the basemap",
+      "kind": "class",
+      "methods": [
+        {
+          "api": {
+            "default": "{ maxScreenSpaceError: options.maxScreenSpaceError ?? 16, opacity: options.opacity ?? 1, pointSize: options.pointSize, color: options.color, featureColor: options.featureColor, time: options.time }",
+            "merge": true,
+            "send": "sendStyle",
+            "setting": "style"
+          },
+          "async": false,
+          "doc": "How its tiles are refined and drawn; a change gives some of it, the rest kept. Its features are colored again\nonly when `featureColor` or `time` change: every tile asks for its colors then",
+          "export": "set_style",
+          "flags": [],
+          "name": "set_style",
+          "params": [
+            {
+              "name": "style",
+              "type": "Tiles3dStyle"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "default": "false",
+            "engine": "setTiles3dFacades",
+            "setting": "facades"
+          },
+          "async": false,
+          "doc": "Whether the walls of its untextured meshes (buildings without their photos, as the IGN's Bâtiments 3D) show\nwindows, as the vector tiles' buildings do: glass by day, some lit at night. Their faces near vertical are walls,\nbays of 3 metres along them and floors of 3.2 metres from the ellipsoid (a mesh tells neither foot nor top)",
+          "export": "set_facades",
+          "flags": [],
+          "name": "set_facades",
+          "params": [
+            {
+              "name": "facades",
+              "type": "bool"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "convert": "sendDrape",
+            "relink": true,
+            "setting": "drape"
+          },
+          "async": false,
+          "doc": "A raster layer draped on its meshes, its roofs by default (see `Drape`); undefined: none",
+          "export": "set_drape",
+          "flags": [],
+          "name": "set_drape",
+          "params": [
+            {
+              "api": {
+                "ts": "Drape | undefined"
+              },
+              "name": "drape",
+              "type": "Option<Drape>"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "convert": "sendFocus",
+            "ready": "focusLoaded",
+            "setting": "focus",
+            "wait": "tiles3dFocusPending"
+          },
+          "async": false,
+          "doc": "Loads the tiles meeting a box to their finest level, before the others and whether the box is in view or not (a\nfeature framed to be found in them: its finest geometry, its ID); resolved once they are all there. The box stays\nso until another one, or `refine(undefined)`. `focus`: a box as `fitBounds` takes it, altitudes in metres above\nthe ellipsoid; `timeout` (ms, default 30 s): rejected past it. Set again before they are there: resolved once\nthose of the new box are",
+          "export": "refine",
+          "flags": [],
+          "name": "refine",
+          "params": [
+            {
+              "api": {
+                "ts": "FitBox | FitBox['bounds'] | undefined"
+              },
+              "name": "focus",
+              "type": "Option<Page>"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "ready": "boxOf",
+            "returns": "FitBox",
+            "wait": "tiles3dBounds"
+          },
+          "async": false,
+          "doc": "The box of its root tile, once its tileset is read: about the root's bounding sphere, as `fitBounds` takes it (a\ntileset of any URL framed: `map.fitBounds(await layer.bounds())`); rejected after `timeout` milliseconds (a\ntileset that cannot be read)",
+          "export": "bounds",
+          "flags": [],
+          "name": "bounds",
+          "params": [],
+          "returns": null
+        },
+        {
+          "api": {
+            "convert": "featureOf",
+            "query": "tiles3dFind",
+            "returns": "Feature<Record<string, unknown>> | undefined"
+          },
+          "async": false,
+          "doc": "The first feature of the tiles drawn whose properties `matches` takes (its ID, its attributes), the finest tiles\nfirst: a feature framed and loaded (`fitBounds`, `refine`) found in them, to show or color (`featureColor`);\nundefined if none drawn has it",
+          "export": "find",
+          "flags": [],
+          "name": "find",
+          "params": [
+            {
+              "api": {
+                "ts": "(properties: Record<string, unknown>) => boolean"
+              },
+              "name": "matches",
+              "type": "Page"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "query": "tiles3dStats",
+            "returns": "Tiles3dStats | undefined"
+          },
+          "async": false,
+          "doc": "Loading counters; undefined once the layer is removed, and while the map waits for a new engine (the GPU lost)",
+          "export": "stats",
+          "flags": [],
+          "name": "stats",
+          "params": [],
+          "returns": null
+        },
+        {
+          "api": {
+            "convert": "featureOf",
+            "query": "tiles3dFeature",
+            "returns": "Feature<Record<string, unknown>> | undefined"
+          },
+          "async": false,
+          "doc": "@internal The feature picked (`pickFeature`, 'hoverfeature'): the properties of its feature in the tile\n(`EXT_structural_metadata`, a b3dm batch table), none for a mesh without features; its index in the tile as id",
+          "export": "feature_at",
+          "flags": [],
+          "name": "feature_at",
+          "params": [
+            {
+              "name": "index",
+              "type": "u32"
+            }
+          ],
+          "returns": null
+        }
+      ],
+      "name": "Tiles3dLayer"
+    },
+    {
+      "api": {
+        "options": true
+      },
+      "doc": "What `map.addTiles3d` takes: the tileset's URL, how its tiles are refined and drawn",
+      "fields": [
+        {
+          "api": {
+            "required": true
+          },
+          "doc": "URL of a `tileset.json` (3D Tiles 1.0 b3dm, i3dm, cmpt and pnts, 1.1 glb meshes and points, external tilesets),\nrelative to the page",
+          "name": "url",
+          "type": "String"
+        },
+        {
+          "api": {},
+          "doc": "Screen-space error (CSS pixels) above which a tile is refined: 16 by default, lower is finer and heavier",
+          "name": "max_screen_space_error",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "1 by default",
+          "name": "opacity",
+          "type": "Option<f32>"
+        },
+        {
+          "api": {},
+          "doc": "Size of the points of point cloud tiles (`.pnts`, glTF points), CSS pixels: 2 by default",
+          "name": "point_size",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "A CSS color multiplying the textures of the meshes, the color of the untextured ones (buildings without\ntextures are light grey without it); none by default",
+          "name": "color",
+          "type": "Option<String>"
+        },
+        {
+          "api": {
+            "ts": "FeatureColor | undefined"
+          },
+          "doc": "Each feature's color from its properties, in place of `color` (`Tiles3dStyle.featureColor`)",
+          "name": "feature_color",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {
+            "ts": "FeatureTime | undefined"
+          },
+          "doc": "Its features shown at the map's time only, by the dates of their properties (`Tiles3dStyle.time`)",
+          "name": "time",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {},
+          "doc": "Its heights are altitudes above the geoid (NGF-IGN69), as the IGN's Bâtiments 3D, rather than above the\nellipsoid (3D Tiles as specified): each tile raised by the French geoid, onto the IGN relief (default false)",
+          "name": "geoid",
+          "type": "Option<bool>"
+        },
+        {
+          "api": {},
+          "doc": "The walls of its untextured meshes show windows: glass by day, some lit at night (`setFacades`; default false)",
+          "name": "facades",
+          "type": "Option<bool>"
+        },
+        {
+          "api": {},
+          "doc": "Its opaque JPEG and PNG textures (a photomesh's) compressed for the GPU in the decoding workers, BC1 or else\nETC1: an eighth of their memory, a slight loss (default true; false keeps them RGBA8, exactly as decoded)",
+          "name": "compress_textures",
+          "type": "Option<bool>"
+        },
+        {
+          "api": {
+            "ts": "Drape | undefined"
+          },
+          "doc": "A raster layer draped on its meshes (`setDrape`): an ortho or a solar potential on the roofs",
+          "name": "drape",
+          "type": "Option<Drape>"
+        }
+      ],
+      "kind": "struct",
+      "name": "Tiles3dOptions"
+    },
+    {
+      "api": {
+        "interface": true,
+        "types": "types.ts: FeatureColor, FeatureTime"
+      },
+      "doc": "How a 3D Tiles layer's tiles are refined and drawn (`Tiles3dLayer.setStyle`)",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Screen-space error (CSS pixels) above which a tile is refined: 16 by default, lower is finer and heavier",
+          "name": "max_screen_space_error",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "",
+          "name": "opacity",
+          "type": "f32"
+        },
+        {
+          "api": {
+            "ts": "number | undefined"
+          },
+          "doc": "Size of the points of point cloud tiles (`.pnts`, glTF points), CSS pixels: 2 by default",
+          "name": "point_size",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {
+            "ts": "string | undefined"
+          },
+          "doc": "A CSS color multiplying the textures of the meshes, the color of the untextured ones (buildings without\ntextures are light grey without it); none by default",
+          "name": "color",
+          "type": "Option<String>"
+        },
+        {
+          "api": {
+            "ts": "FeatureColor | undefined"
+          },
+          "doc": "Each feature's color from its properties (a building's height, its use: a thematic map), in place of `color`: a\nCSS color, or undefined for the layer's. Asked once for each feature of a tile, when the tile is first drawn, and\nagain for every tile when it changes (in React, keep the same function from one render to the next)",
+          "name": "feature_color",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {
+            "ts": "FeatureTime | undefined"
+          },
+          "doc": "Its features shown at the map's time only, by the dates of their properties (default all, whatever the time):\nthe buildings of a city as it grew",
+          "name": "time",
+          "type": "Option<Page>"
+        }
+      ],
+      "kind": "struct",
+      "name": "Tiles3dStyle"
     },
     {
       "api": {

@@ -4,6 +4,9 @@
 import type { Drape, LayerHost } from '../types.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 
+/** How often a layer's wait asks the engine again (`Layer.until`), ms: a few frames */
+const WAIT_STEP_MS = 100;
+
 export abstract class Layer {
   #id = -1;
 
@@ -54,6 +57,26 @@ export abstract class Layer {
 
   /** @internal */
   protected abstract create(engine: Engine): number;
+
+  /**
+   * @internal Resolves with what `answer` reads once it is not undefined: asked at once, then every `WAIT_STEP_MS`
+   * with a frame asked for in between (the engine's state moves on as it draws: a tileset read, tiles loaded). Rejected
+   * once the layer is removed, or past `timeout` milliseconds (the error naming the method that waited, `called`)
+   */
+  protected async until<T>(answer: () => T | undefined, timeout: number, called: string): Promise<T> {
+    const deadline = performance.now() + timeout;
+
+    for (;;) {
+      if (this.removed) throw new Error('isard: the layer was removed');
+
+      const value = answer();
+
+      if (value !== undefined) return value;
+      if (performance.now() >= deadline) throw new Error(`isard: ${called} not done in ${timeout} ms`);
+      this.map.requestRender();
+      await new Promise((resolve) => setTimeout(resolve, WAIT_STEP_MS));
+    }
+  }
 
   /** @internal Layers drawn with this one, removed and moved with it (the conifers of a basemap's trees) */
   readonly companions: Layer[] = [];

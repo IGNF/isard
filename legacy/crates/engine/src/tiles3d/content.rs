@@ -129,7 +129,7 @@ impl TileImage {
 
 /// An image of a tile or a model made an image of the GPU's memory natively, as the page's decoding workers make it: a
 /// KTX2 image transcoded to the best format the GPU reads, an opaque one compressed in BC1 or ETC1 when `compress`
-/// (a 3D Tiles layer's, `setTiles3dCompressTextures`), else RGBA8 mipmapped; and its bytes there
+/// (a 3D Tiles layer's, `compressTextures` of `addTiles3d`), else RGBA8 mipmapped; and its bytes there
 #[cfg(not(target_arch = "wasm32"))]
 pub fn tile_image(gpu: &dyn Gpu, image: &TileImage, compress: bool) -> Option<(isard_rhi::memory::Image, usize)> {
     let made = match image {

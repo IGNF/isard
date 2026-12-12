@@ -6,7 +6,7 @@
  */
 
 import type { RoofMode } from '../city/roofs.ts';
-import type { Tiles3dLayer } from '../city/tiles3d.ts';
+import type { Tiles3dLayer } from '../city/tiles3d.api.ts';
 import type { Feature } from '../data/features.ts';
 import type { TileVectors } from '../decoding/basemap/protocol.ts';
 import { Layer } from '../layers/layers.ts';
