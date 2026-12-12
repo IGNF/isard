@@ -80,7 +80,7 @@ lidar = { package = "isard-lidar", path = "../../lidar", features = ["brotli", "
 # The scenes both renderers' tests draw (`legacy/crates/renderers/scenes`)
 isard-test-scenes = { path = "../scenes" }
 # Every WGSL module validated as WebGPU takes it (`render/shaders.rs`'s tests): the version wgpu uses
-naga = { version = "=30.0.2", features = ["wgsl-in"] }
+naga = { version = "=31.0.1", features = ["wgsl-in"] }
 # wgpu's capabilities of a device, as naga validates its modules
 wgpu-naga-bridge = "=30.0.2"
 # The native test's pictures, read and written as the visual tests' (`tests/native.rs`)
