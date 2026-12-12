@@ -2,8 +2,11 @@
 //! styles, `vector_tiles::known_styles`): the sea's color under each and the names they had before. The SDK's
 //! `setBasemap` and the native app read them.
 
+use super::geoplateforme;
+
 /// The color of the globe under a basemap's tiles (the sea, seen past them: the polar caps), RGB 0-1; none for a name
-/// that is not a basemap's
+/// that is not a basemap's. A raster basemap's is in its preset (`geoplateforme::Basemap::sea`); a vector one's here,
+/// the data file's JSON being too heavy for the map's module (a test checks every vector basemap has one)
 #[must_use]
 pub fn sea(name: &str) -> Option<[f64; 3]> {
     match name {
@@ -11,11 +14,10 @@ pub fn sea(name: &str) -> Option<[f64; 3]> {
         "osm-liberty" => Some([0.62, 0.741, 1.0]),
         "osm-bright" => Some([0.682, 0.812, 0.886]),
         "osm-dark" => Some([0.106, 0.106, 0.114]),
-        "ign-plan" | "ign-plan-vector" => Some([0.667, 0.835, 0.914]),
-        "ign-plan-grey" | "ign-plan-grey-vector" => Some([0.792, 0.792, 0.792]),
-        "ign-ortho" => Some([0.039, 0.231, 0.349]),
+        "ign-plan-vector" => geoplateforme::basemap("ign-plan").and_then(|basemap| basemap.sea),
+        "ign-plan-grey-vector" => geoplateforme::basemap("ign-plan-grey").and_then(|basemap| basemap.sea),
         "none" => Some([0.85, 0.85, 0.83]),
-        _ => None,
+        _ => geoplateforme::basemap(name).and_then(|basemap| basemap.sea),
     }
 }
 
@@ -40,8 +42,21 @@ mod tests {
     fn every_basemap_has_its_sea_and_the_former_names_their_new_one() {
         assert_eq!(sea("ign-ortho"), Some([0.039, 0.231, 0.349]));
         assert_eq!(sea("ign-plan-vector"), sea("ign-plan"));
+        assert_eq!(sea("osm-dark"), Some([0.106, 0.106, 0.114]));
         assert_eq!(sea("ortho"), None);
         assert_eq!(renamed("plan-grey"), Some("ign-plan-grey"));
         assert_eq!(renamed("ign-plan"), None);
+    }
+
+    #[test]
+    fn every_vector_basemap_of_the_data_file_has_its_sea() {
+        use crate::maplibre_style::json::Json;
+
+        let known = Json::parse(include_str!("../../data/vector-styles.json")).unwrap();
+        let Some(Json::Object(basemaps)) = known.get("basemaps") else {
+            panic!("the data file lists its basemaps");
+        };
+
+        assert!(basemaps.iter().all(|(name, _)| sea(name).is_some()));
     }
 }

@@ -315,7 +315,6 @@ pub async fn decode_file_image(bytes: Vec<u8>) -> Option<Image> {
     Some(decoded.image)
 }
 
-/// The answer to a GET of a tile's URL through the application's network, its status sorted
 /// The application's network as the `Fetch` port, its requests given up with `abort`: what reads a tile of a file
 /// (`isard_layers::xyz::archive`) asks the ranges of the file through it
 struct NetworkFetch<'a> {
@@ -358,6 +357,7 @@ async fn archived(request: &TileRequest<'_>, tile: &ArchivedTile<'_>) -> Result<
     bytes.ok_or(Fetch::Missing)
 }
 
+/// The answer to a GET of a tile's URL through the application's network, its status sorted
 async fn get(request: &TileRequest<'_>) -> Result<Vec<u8>, Fetch> {
     let Some(network) = NETWORK.with(|n| n.borrow().clone()) else {
         return Err(Fetch::Missing);
