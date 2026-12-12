@@ -20,9 +20,9 @@ const buildings = map.addExtrusions<Building>({
   height: (p) => p.hauteur ?? 6,
   color: '#d9d6cc',
 });
-const followed = map.followWfs(buildings, { typeName: 'BDTOPO_V3:batiment', zoom: 16 });
+map.followWfs(buildings, { typeName: 'BDTOPO_V3:batiment', zoom: 16 });
 
 // What is loaded, once the view settles
 map.on('idle', () => {
-  element('info').textContent = `${followed.data.features.length.toLocaleString('en')} buildings around the view`;
+  element('info').textContent = `${buildings.properties().length.toLocaleString('en')} buildings around the view`;
 });

@@ -5,6 +5,7 @@
  * the node values of a network layer (`linkNetwork`: the travel time to each building, recolored with the network).
  */
 
+import { fillArrays, type GeometryColumns } from '../data/columns.ts';
 import type { FeatureLayerStyle } from '../data/features.api.ts';
 import {
   type Feature,
@@ -127,6 +128,12 @@ export class ExtrusionLayer<P = Properties> extends Layer {
       features,
       undefined,
     );
+  }
+
+  /** @internal Replaces the set given as `data` by buildings already in columns, in Mercator, and their properties
+   * (a WFS followed, `map.followWfs`) */
+  setColumns(geometry: GeometryColumns, properties: P[]): void {
+    this.put(DATA, properties, undefined, fillArrays(geometry));
   }
 
   /** Adds or replaces the buildings of a tile: GeoJSON, or typed arrays with the properties of each feature */

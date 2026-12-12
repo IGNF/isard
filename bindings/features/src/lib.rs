@@ -550,4 +550,27 @@ impl FollowedTiles {
 
         FileFeatures(features)
     }
+
+    /// Where each feature `gather(nodes)` keeps comes from, in its order: its tile's node and its index in that tile,
+    /// two numbers each (for a page that keeps each tile's properties: the extrusions')
+    #[must_use]
+    pub fn kept(&self, nodes: &[u32]) -> Vec<u32> {
+        let loaded: Vec<(u32, &Features)> = nodes
+            .iter()
+            .filter_map(|&node| Some((node, self.tiles.get(&node)?)))
+            .collect();
+        let parts: Vec<&Features> = loaded.iter().map(|&(_, features)| features).collect();
+
+        loaded
+            .iter()
+            .zip(gather::kept(&parts))
+            .flat_map(|(&(node, _), kept)| kept.into_iter().flat_map(move |i| [node, i as u32]))
+            .collect()
+    }
+
+    /// Tile `node`'s features as its answer gave them; undefined for a tile not loaded
+    #[must_use]
+    pub fn tile(&self, node: u32) -> Option<FileFeatures> {
+        self.tiles.get(&node).cloned().map(FileFeatures)
+    }
 }

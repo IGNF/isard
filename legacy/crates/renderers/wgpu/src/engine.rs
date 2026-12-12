@@ -342,15 +342,6 @@ impl Engine {
         })
     }
 
-    /// Vector tiles for the view of the last frame (else the camera's), levels `min_z` to `max_z`, three numbers per
-    /// tile (z, x, y), the nearest to the eye first, no farther than `reach` times the screen center's distance, held
-    /// to the `previous` tiles: the former `followWfs`'s, until it goes through `addFollow`
-    #[must_use]
-    #[wasm_bindgen(js_name = vectorTilesInView)]
-    pub fn vector_tiles_in_view(&self, min_z: u8, max_z: u8, reach: f64, previous: &[u32]) -> Vec<u32> {
-        self.map.vector_tiles_in_view((min_z, max_z), reach, previous)
-    }
-
     /// Follows a WFS as the camera moves (`followWfs`, `isard_layers::feature_layers::follow`): the features of type
     /// `type_name` at `url` (a WFS 2.0 with GeoJSON output), in `srs_name` (undefined: EPSG:4326), `count` at most a
     /// tile, `params` added to each request (name, value, name, value…), by tiles of level `zoom`, `kept` tiles kept

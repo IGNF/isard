@@ -9,7 +9,7 @@ description: isard's naming rules for a type, a class, a function, a module, a f
 
 1. **In English**: the skills, the agents and the code are in English. Notes may be in French, with technical terms
    kept in English (draw call, worker, upload).
-2. **The same words in Rust and TS**: `vector_tiles_in_view` and `vectorTilesInView`, `vector_tile_arrived` and
+2. **The same words in Rust and TS**: `follow_shown` and `followShown`, `vector_tile_arrived` and
    `vectorTileArrived`. The trades' names are the same everywhere (`docs/contribute/domain.md`, rule 3):
    `cartography`, `relief`, `city`, `lidar`, `weather`…
 3. **One name for a single type** in the whole repository. Today `Grid` designates 7, `Memory` 3, `Node` 3, `Frame` 2:

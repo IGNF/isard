@@ -142,7 +142,6 @@ export type {
 } from './data/features.ts';
 export { FeatureLayer, parseColor } from './data/features.ts';
 export type { FeatureFileFormat, ShapefileParts } from './data/files.ts';
-export type { FeatureDataLayer, FollowedWfs, FollowWfsOptions } from './data/follow-wfs.ts';
 export type { GeoArrowTable } from './data/geoarrow.ts';
 export { reproject } from './data/reproject.ts';
 export { type ReadBytes, type SchemaEntry, SqliteFile, type SqlRow, type SqlValue } from './data/sqlite.ts';
@@ -218,6 +217,7 @@ export type {
 export { CLASSIFICATIONS, ELEVATION_RAMP, PointCloudLayer, vpcFiles } from './lidar/pointclouds.ts';
 export type { SplatsOptions } from './lidar/splats.ts';
 export type { Effect, EffectOptions } from './map/effect.ts';
+export type { FollowedLayer, FollowedWfs, FollowWfsOptions } from './map/follow.ts';
 export type { HoverPicking } from './map/hover-pick.ts';
 export type { InScene, SceneHost } from './map/in-scene.ts';
 export type {

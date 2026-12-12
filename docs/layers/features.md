@@ -149,7 +149,8 @@ tiles in view as the camera moves, a box a tile at one level, and hands them to 
 ```ts
 const buildings = map.addExtrusions({ data: [], height: (p) => p.hauteur ?? 6 });
 const followed = map.followWfs(buildings, { typeName: 'BDTOPO_V3:batiment', zoom: 16 });
-// followed.data: the features drawn; followed.pending: tiles still asked for; followed.stop()
+// buildings.properties(): the buildings drawn (a fill, line or circle layer: layer.features);
+// followed.pending: tiles still asked for; followed.stop()
 ```
 
 - `zoom` (default 15): the level of the tiles asked for; a box of that level each, at most 48 of them, the nearest

@@ -27,13 +27,12 @@ impl<'a> Id<'a> {
     }
 }
 
-/// The features of `parts` (all of `kind`) as one, in their order, a feature whose id came before left out. Their
-/// CRS is the first part's
+/// The features `gather` keeps of each part, by their index in it: those whose id did not come before
 #[must_use]
-pub fn gather(parts: &[&Features], kind: Kind) -> Features {
+pub fn kept(parts: &[&Features]) -> Vec<Vec<usize>> {
     let mut seen = HashSet::new();
-    // The features kept of each part
-    let kept: Vec<Vec<usize>> = parts
+
+    parts
         .iter()
         .map(|part| {
             let count = part.geometry.features();
@@ -46,7 +45,14 @@ pub fn gather(parts: &[&Features], kind: Kind) -> Features {
                 })
                 .collect()
         })
-        .collect();
+        .collect()
+}
+
+/// The features of `parts` (all of `kind`) as one, in their order, a feature whose id came before left out. Their
+/// CRS is the first part's
+#[must_use]
+pub fn gather(parts: &[&Features], kind: Kind) -> Features {
+    let kept = kept(parts);
 
     Features {
         geometry: gather_geometry(parts, &kept, kind),
@@ -266,6 +272,8 @@ mod tests {
                 PropertyValue::Null
             ])
         );
+        // What each feature kept is in its tile: the second tile's first feature came before
+        assert_eq!(kept(&[&west, &east]), [vec![0, 1], vec![1]]);
     }
 
     #[test]

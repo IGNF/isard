@@ -251,37 +251,6 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         self.with_features(id, Some(key), |features| features.set_texels(gpu, texels));
     }
 
-    /// The tiles from `min_z` to `max_z` the view of the last frame (or the camera's) wants, `reach` its distance in
-    /// tiles (`select_lifted`), those of `previous` (z, x, y each) held while their children load: z, x, y each, the most
-    /// urgent first. The former `followWfs`'s, until its TypeScript goes through `add_follow`
-    #[must_use]
-    pub fn vector_tiles_in_view(&self, (min_z, max_z): (u8, u8), reach: f64, previous: &[u32]) -> Vec<u32> {
-        let view = self.nav.drawn.clone().unwrap_or_else(|| self.nav.camera.view());
-        let mut held = isard_core::view::tiles::Previous::default();
-
-        held.hold(
-            previous
-                .as_chunks::<3>()
-                .0
-                .iter()
-                .map(|&[z, x, y]| isard_map::camera::tiles::TileId::new(z as u8, x, y)),
-        );
-
-        let mut tiles = isard_core::view::tiles::select_lifted(
-            &view,
-            (min_z, max_z),
-            2.0 * isard_layers::xyz::source::RASTER_PIXELS,
-            reach,
-            (&self.nav.relief_tops, &held),
-        );
-
-        tiles.sort_by(|a, b| a.priority.total_cmp(&b.priority));
-        tiles
-            .into_iter()
-            .flat_map(|t| [u32::from(t.tile.z), t.tile.x, t.tile.y])
-            .collect()
-    }
-
     /// Follows the WFS features `request` asks for, by tiles of level `zoom`, `kept` tiles kept out of view
     /// (`isard_layers::feature_layers::follow`): its id
     pub fn add_follow(&mut self, request: GetFeature, zoom: u8, kept: usize) -> u32 {

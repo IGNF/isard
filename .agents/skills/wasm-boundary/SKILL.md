@@ -9,7 +9,7 @@ description: "How a value crosses isard's Rust ↔ JavaScript boundary (wasm-bin
 
 | What crosses | Shape | Example in main |
 |---|---|---|
-| many numbers (points, styles, tiles, ids) | `&[T]` in, `Vec<T>` out: typed arrays, **flat** (`[z, x, y, z, x, y…]`) | `vectorTilesInView` (`legacy/crates/renderers/wgpu/src/engine.rs:388`) |
+| many numbers (points, styles, tiles, ids) | `&[T]` in, `Vec<T>` out: typed arrays, **flat** (`[z, x, y, z, x, y…]`) | `wantedTiles` (`legacy/crates/renderers/wgpu/src/engine.rs`) |
 | several arrays computed together | a `#[wasm_bindgen]` struct whose arrays stay in the module's memory, one method saying where (`layout`: a pointer and a length each), JavaScript copying them out at once; on the JS side, **`free()` required**, otherwise the wasm memory leaks | `PreparedVectorTile` (`bindings/vector-tiles/src/vector_tiles.rs`), copied out into one buffer and freed in `decoding/basemap/geometry.ts` |
 | a small, rare result (a picked feature, stats) | `crate::js::object(&[…])` with `unchecked_return_type = "…"`, and its TypeScript type declared next to it | `networkStats` (`legacy/crates/renderers/wgpu/src/render/layers/network/bindings.rs:120`) |
 | a failure | `Result<T, host::Error>`, which becomes a JS exception | `vectorTileArrived` (`…/vectors/bindings.rs:84`) |

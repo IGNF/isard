@@ -159,6 +159,17 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `ign-plan-grey`, `ign-ortho` and the hillshade theirs (`rasterBasemapTemplate`, `rasterBasemapLook`); the same URLs as
   before. The native app's basemap (wgpu and Metal) is the same preset, its own WMTS template gone. `BASEMAPS` and
   `HILLSHADE` are gone from `basemaps.ts`; the map module grows by the templates (`bindings/map` on `isard-layers`).
+- `map.followWfs` follows its WFS in Rust: the engine chooses the view's tiles at the level followed, the nearest
+  first, keeps, cancels and lets go of them (`isard-layers::feature_layers::follow`, on the graphic engine's
+  streaming), the page downloads them with its request rules and the features module reads each tile's GeoJSON and
+  gathers the tiles shown into the layer's columns, one feature once by its id (`FollowedTiles`). A request left
+  behind is cancelled after 250 ms, as the rasters' and vector tiles'. API changes: the follow's `data` getter is
+  removed, the features drawn are the layer's (`layer.features`, an extrusion layer's `properties()`);
+  `FollowedWfs` is no longer generic; `followWfs` takes a fill, line, circle or extrusion layer (`FollowedLayer`,
+  in place of `FeatureDataLayer`); the engine's `vectorTilesInView` is removed.
+- `geoplateformeWfs` and `ogcFeatures` are built in Rust (`isard-layers::feature_layers::sources::{wfs,
+  ogc_features}`, by the services module): their requests and paging written there, the pages gathered by the page;
+  the same GeoJSON result. `OgcFeaturesOptions` is removed (the options written inline).
 
 ### Added
 
