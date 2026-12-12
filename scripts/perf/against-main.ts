@@ -467,6 +467,8 @@ const prepareMain = async (root: string, kind: string, base = 'origin/main') => 
     // A worktree deleted with the temporary folder is still registered: forgotten first
     await step(['git', 'worktree', 'prune'], root);
     await step(['git', 'worktree', 'add', '--detach', MAIN, commit], root);
+    // A new worktree has no build, whatever the stamp left from the one deleted says
+    rmSync(STAMP, { force: true });
   } else {
     await step(['git', 'checkout', '--detach', '--force', commit], MAIN);
   }
