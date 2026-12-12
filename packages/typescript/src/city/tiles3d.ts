@@ -1,12 +1,18 @@
-/** A 3D Tiles tileset as a layer: its style, its features picked */
+/**
+ * The 3D Tiles layer's base, under its class generated from the Rust declaration (`city/tiles3d.api.ts`): its error
+ * scaled by the map's quality, its features' colors at the map's time; and the converters of its settings and of the
+ * engine's answers.
+ */
 
 import type { Feature } from '../data/features.ts';
-import { Layer, sendDrape } from '../layers/layers.ts';
+import { Layer } from '../layers/layers.ts';
 import { rgb } from '../settings.ts';
-import type { Drape, FeatureColor, FeatureTime, FitBox, LayerHost, Tiles3dStyle } from '../types.ts';
+import type { Tiles3dStyle } from '../types.api.ts';
+import type { FeatureColor, FeatureTime, FitBox, LayerHost } from '../types.ts';
 import { parseColor } from '../util/color.ts';
 import { spansOf, standsAt } from '../util/feature-time.ts';
-import type { Engine, Tiles3dStats } from '../wasm/isard_webgpu.js';
+import type { Engine } from '../wasm/isard_webgpu.js';
+import type { Tiles3dOptions } from './tiles3d.api.ts';
 
 /** The color of a feature hidden, not standing at the map's time (its alpha 1/255, as the engine reads it) */
 const HIDDEN = [0, 0, 0, 1];
@@ -60,193 +66,78 @@ const featureColors = (
   };
 };
 
-/** Textured meshes in 3D Tiles */
-export class Tiles3dLayer extends Layer {
+/** What the features' colors were last made from, in which engine */
+interface Colored {
+  engine: Engine;
+  featureColor: FeatureColor | undefined;
+  time: FeatureTime | undefined;
+}
+
+/** The 3D Tiles layer's base: what its generated class sends with what the layer knows besides its settings */
+export abstract class Tiles3dLayerBase extends Layer {
+  /** The dates the features seen so far start or end at (`style.time`), and the time the colors were made at */
+  #dates = new Set<number>();
+  #coloredAt = Number.NaN;
+  #colored: Colored | undefined;
+
   /** @internal */
   constructor(
     map: LayerHost,
-    private readonly url: string,
-    private readonly geoid: boolean,
-    private style: Tiles3dStyle,
-    private facades = false,
-    private drape: Drape | undefined = undefined,
-    private readonly compressTextures = true,
+    private readonly options: Tiles3dOptions,
   ) {
     super(map);
     this.whenRemoved.push(map.clock.watch((now) => this.timeChanged(now)));
   }
 
-  /** The dates the features seen so far start or end at (`style.time`), and the time the colors were made at */
-  #dates = new Set<number>();
-  #colored = Number.NaN;
+  abstract getStyle(): Tiles3dStyle;
 
-  /** The map's time changed: the tiles' colors made again when it crossed a date of their features */
-  private timeChanged(now: number): void {
-    if (!this.style.time || this.id < 0) return;
+  /** @internal What the engine's `addTiles3d` takes: its URL absolute against the page (the decoding workers resolve
+   * its tiles' URIs against it, elsewhere than the page), its error scaled by the map's quality */
+  protected engineValues() {
+    const { url, geoid, compressTextures } = this.options;
+    const base = typeof document === 'undefined' ? undefined : document.baseURI;
 
-    const [lo, hi] = [Math.min(this.#colored, now), Math.max(this.#colored, now)];
-    // A feature starts at a date between the two times (included at the later), or ends there
-    const crossed = Number.isNaN(this.#colored) || [...this.#dates].some((d) => lo < d && d <= hi);
-
-    if (!crossed) return;
-    this.applyFeatureColor(this.map.engine, this.id);
-    this.map.requestRender();
+    return {
+      url: URL.canParse(url, base) ? new URL(url, base).href : url,
+      maxError: this.getStyle().maxScreenSpaceError * this.map.quality.errorScale,
+      geoid,
+      compressTextures,
+    };
   }
 
-  /** The box loaded to its finest tiles (`refine`): west, south, east, north, bottom, top */
-  private focus: number[] = [];
+  /** @internal Its style sent to layer `id` of `engine`: its error coarser far away at a lower quality; its features
+   * colored again only when their function or time changed, or in a new engine */
+  protected sendStyle(engine: Engine, id: number, style: Tiles3dStyle): void {
+    const { maxScreenSpaceError, opacity, pointSize, color, featureColor, time } = style;
+    const error = maxScreenSpaceError * this.map.quality.errorScale;
+    const colored = this.#colored;
 
-  /**
-   * Loads the tiles meeting a box to their finest level, before the others and whether the box is in view or not (a
-   * feature framed to be found in them: its finest geometry, its ID); resolved once they are all there. The box stays
-   * so until another one, or `refine(undefined)`. `box`: as `fitBounds` takes it, altitudes in metres above the
-   * ellipsoid; `timeout` (ms, default 30 s): rejected past it
-   */
-  async refine(box: FitBox | FitBox['bounds'] | undefined, { timeout = 30_000 } = {}): Promise<void> {
-    const { bounds, bottom = -1e4, top = 1e4 } = !box || Array.isArray(box) ? { bounds: box } : box;
-
-    this.focus = bounds ? [...bounds, Math.min(bottom, top), Math.max(bottom, top)] : [];
-    if (this.id >= 0) this.map.engine.setTiles3dFocus(this.id, Float64Array.from(this.focus));
-    this.map.requestRender();
-    if (!bounds) return;
-
-    const focus = this.focus;
-    const until = performance.now() + timeout;
-
-    // Its tiles counted by the frames drawn with the box (undefined before), the box still this one
-    while (this.focus === focus) {
-      const pending = this.id < 0 ? undefined : this.map.engine.tiles3dFocusPending(this.id);
-
-      if (pending === 0) return;
-      if (performance.now() >= until) throw new Error("isard: the box's tiles were not loaded in time");
-      this.map.requestRender();
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
-  }
-
-  /** The box of its root tile, once its tileset is read: about the root's bounding sphere, as `fitBounds` takes it (a
-   * tileset of any URL framed: `map.fitBounds(await layer.bounds())`); rejected after `timeout` milliseconds (a tileset
-   * that cannot be read) */
-  async bounds({ timeout = 30_000 } = {}): Promise<FitBox> {
-    const until = performance.now() + timeout;
-
-    for (;;) {
-      if (this.removed) throw new Error('isard: the layer was removed');
-
-      const box = this.id < 0 ? undefined : this.map.engine.tiles3dBounds(this.id);
-
-      if (box) {
-        const [west = 0, south = 0, east = 0, north = 0, bottom = 0, top = 0] = box;
-
-        return { bounds: [west, south, east, north], bottom, top };
-      }
-      if (performance.now() >= until) throw new Error('isard: the tileset was not read in time');
-      this.map.requestRender();
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
-  }
-
-  /** Whether the walls of its untextured meshes (buildings without their photos, as the IGN's Bâtiments 3D) show
-   * windows, as the vector tiles' buildings do: glass by day, some lit at night. Their faces near vertical are walls,
-   * bays of 3 metres along them and floors of 3.2 metres from the ellipsoid (a mesh tells neither foot nor top) */
-  setFacades(facades: boolean): void {
-    this.facades = facades;
-    // Kept for its creation in a new engine (the GPU lost and given back), none while it has no id
-    if (this.id < 0) return;
-    this.map.engine.setTiles3dFacades(this.id, facades);
-    this.map.requestRender();
-  }
-
-  /** A raster layer draped on its meshes, its roofs by default (see `Drape`); undefined: none */
-  setDrape(drape: Drape | undefined): void {
-    this.drape = drape;
-    // Kept for its creation in a new engine (the GPU lost and given back), none while it has no id
-    if (this.id < 0) return;
-    sendDrape(this.map.engine, this.id, drape);
-    this.map.requestRender();
-  }
-
-  setStyle(style: Partial<Tiles3dStyle>): void {
-    this.style = { ...this.style, ...style };
-    // Kept for its creation in a new engine (the GPU lost and given back), none while it has no id
-    if (this.id < 0) return;
-    this.applyStyle(this.map.engine, this.id);
-    // The features colored again only when their function or time changed: every tile asks for its colors then
-    if ('featureColor' in style || 'time' in style) this.applyFeatureColor(this.map.engine, this.id);
-    this.map.requestRender();
-  }
-
-  /** @internal The feature picked (`pickFeature`, 'hoverfeature'): the properties of its feature in the tile
-   * (`EXT_structural_metadata`, a b3dm batch table), none for a mesh without features; its index in the tile as id */
-  featureAt(index: number): Feature<Record<string, unknown>> | undefined {
-    if (this.id < 0) return undefined;
-
-    const hit = this.map.engine.tiles3dFeature(this.id, index);
-
-    if (!hit) return undefined;
-
-    const [properties, feature] = hit;
-
-    return { type: 'Feature', id: feature, properties: properties ?? {}, geometry: null };
-  }
-
-  /**
-   * The first feature of the tiles drawn whose properties `matches` takes (its ID, its attributes), the finest tiles
-   * first: a feature framed and loaded (`fitBounds`, `refine`) found in them, to show or color (`featureColor`);
-   * undefined if none drawn has it
-   */
-  find(matches: (properties: Record<string, unknown>) => boolean): Feature<Record<string, unknown>> | undefined {
-    if (this.id < 0) return undefined;
-
-    const hit = this.map.engine.tiles3dFind(this.id, matches);
-
-    if (!hit) return undefined;
-
-    const [properties, feature] = hit;
-
-    return { type: 'Feature', id: feature, properties, geometry: null };
-  }
-
-  /** Loading counters; undefined once the layer is removed, and while the map waits for a new engine (the GPU lost) */
-  stats(): Tiles3dStats | undefined {
-    return this.id < 0 ? undefined : this.map.engine.tiles3dStats(this.id);
-  }
-
-  /** @internal */
-  protected create(engine: Engine): number {
-    const id = engine.addTiles3d(this.url, this.style.maxScreenSpaceError * this.map.quality.errorScale, this.geoid);
-
-    this.applyStyle(engine, id);
-    this.applyFeatureColor(engine, id);
-    engine.setTiles3dFacades(id, this.facades);
-    engine.setTiles3dCompressTextures(id, this.compressTextures);
-    engine.setTiles3dFocus(id, Float64Array.from(this.focus));
-    // A raster created before (on a new engine, the map relinks once every layer is there)
-    sendDrape(engine, id, this.drape);
-
-    return id;
-  }
-
-  /** @internal On a new engine, the raster may come after the tiles: draped once both are there */
-  override relink(engine: Engine): void {
-    sendDrape(engine, this.id, this.drape);
+    engine.setTiles3dStyle(id, error, opacity, pointSize, new Float32Array(color ? rgb(color) : []));
+    if (colored?.engine === engine && colored.featureColor === featureColor && colored.time === time) return;
+    this.sendFeatureColors(engine, id);
   }
 
   /** @internal */
   override qualityChanged(): void {
-    if (this.id >= 0) this.applyStyle(this.map.engine, this.id);
+    if (this.id >= 0) this.sendStyle(this.map.engine, this.id, this.getStyle());
   }
 
-  private applyStyle(engine: Engine, id: number): void {
-    const { maxScreenSpaceError, opacity, pointSize, color } = this.style;
-    // Coarser far away at a lower quality
-    const error = maxScreenSpaceError * this.map.quality.errorScale;
+  /** The map's time changed: the tiles' colors made again when it crossed a date of their features */
+  private timeChanged(now: number): void {
+    if (this.id < 0 || !this.getStyle().time) return;
 
-    engine.setTiles3dStyle(id, error, opacity, pointSize, new Float32Array(color ? rgb(color) : []));
+    const [lo, hi] = [Math.min(this.#coloredAt, now), Math.max(this.#coloredAt, now)];
+    // A feature starts at a date between the two times (included at the later), or ends there
+    const crossed = Number.isNaN(this.#coloredAt) || [...this.#dates].some((d) => lo < d && d <= hi);
+
+    if (!crossed) return;
+    this.sendFeatureColors(this.map.engine, this.id);
+    this.map.requestRender();
   }
 
-  private applyFeatureColor(engine: Engine, id: number): void {
-    const { featureColor, time } = this.style;
+  /** Each feature's color sent, from `featureColor` and `time` at the map's time: every tile asks for its colors */
+  private sendFeatureColors(engine: Engine, id: number): void {
+    const { featureColor, time } = this.getStyle();
     const now = this.map.clock.time;
     const remember = (spans: Float64Array) => {
       spans.forEach((d) => {
@@ -254,10 +145,43 @@ export class Tiles3dLayer extends Layer {
       });
     };
 
-    this.#colored = now;
+    this.#coloredAt = now;
+    this.#colored = { engine, featureColor, time };
     engine.setTiles3dFeatureColors(
       id,
       featureColor || time ? featureColors(featureColor, time, () => now, remember) : null,
     );
   }
 }
+
+/** @internal The box a 3D Tiles layer loads first and to its finest tiles (`refine`), sent: west, south, east, north,
+ * bottom, top; none without */
+export const sendFocus = (engine: Engine, id: number, box: FitBox | FitBox['bounds'] | undefined): void => {
+  const { bounds, bottom = -1e4, top = 1e4 } = !box || Array.isArray(box) ? { bounds: box } : box;
+  const focus = bounds ? [...bounds, Math.min(bottom, top), Math.max(bottom, top)] : [];
+
+  engine.setTiles3dFocus(id, Float64Array.from(focus));
+};
+
+/** @internal Whether the tiles of the focus box are all loaded (the engine's count of those left), undefined while not */
+export const focusLoaded = (pending: number | undefined): true | undefined => (pending === 0 ? true : undefined);
+
+/** @internal The engine's box of a tileset's root (west, south, east, north, bottom, top) as `fitBounds` takes it */
+export const boxOf = (box: Float64Array | undefined): FitBox | undefined => {
+  if (!box) return undefined;
+
+  const [west = 0, south = 0, east = 0, north = 0, bottom = 0, top = 0] = box;
+
+  return { bounds: [west, south, east, north], bottom, top };
+};
+
+/** @internal A feature of a 3D Tiles tile as the engine gives it (its properties, its index in its tile) */
+export const featureOf = (
+  hit: [properties: Record<string, unknown> | undefined, feature: number] | undefined,
+): Feature<Record<string, unknown>> | undefined => {
+  if (!hit) return undefined;
+
+  const [properties, feature] = hit;
+
+  return { type: 'Feature', id: feature, properties: properties ?? {}, geometry: null };
+};

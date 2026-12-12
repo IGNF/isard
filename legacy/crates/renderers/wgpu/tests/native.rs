@@ -1247,7 +1247,7 @@ fn tileset_picture(name: &str, clip: bool) {
     serve(Rc::new(Server));
     engine.set_tiles3d_tasks(Box::new(tiles3d_threads()));
     engine
-        .add_tiles3d(TILESET_URL.to_owned(), 16.0, None)
+        .add_tiles3d(TILESET_URL.to_owned(), 16.0, None, None)
         .expect("a 3D Tiles layer");
     if clip {
         engine.set_clip_volume(&TILESET_CLIP, &[], &TILESET_SECTION);
@@ -1284,7 +1284,7 @@ fn tiles3d_follow_a_pan() {
     engine.set_tiles3d_tasks(Box::new(tiles3d_threads()));
 
     let id = engine
-        .add_tiles3d(TILESET_URL.to_owned(), 16.0, None)
+        .add_tiles3d(TILESET_URL.to_owned(), 16.0, None, None)
         .expect("a 3D Tiles layer");
     let drawn = |engine: &Engine| engine.tiles3d_stats(id).expect("its counters").drawn;
 
@@ -1322,7 +1322,7 @@ fn tiles3d_ktx2() {
     serve(Rc::new(Server));
     engine.set_tiles3d_tasks(Box::new(tiles3d_threads()));
     engine
-        .add_tiles3d(KTX2_TILESET_URL.to_owned(), 16.0, None)
+        .add_tiles3d(KTX2_TILESET_URL.to_owned(), 16.0, None, None)
         .expect("a 3D Tiles layer");
     set_camera(&mut engine, lon, lat, KTX2_ZOOM, 55.0, 0.0);
     draw_loaded(&mut engine);
@@ -1356,7 +1356,7 @@ fn tiles3d_features() {
     engine.set_tiles3d_tasks(Box::new(tiles3d_threads()));
 
     let layer = engine
-        .add_tiles3d(FEATURES_TILESET_URL.to_owned(), 16.0, None)
+        .add_tiles3d(FEATURES_TILESET_URL.to_owned(), 16.0, None, None)
         .expect("a 3D Tiles layer");
 
     engine.set_tiles3d_feature_colors(
@@ -1408,7 +1408,7 @@ fn splats_picture(name: &str, clip: Option<&[f64]>) {
     serve(Rc::new(Server));
     engine.set_tiles3d_tasks(Box::new(tiles3d_threads()));
     engine
-        .add_tiles3d(SPLATS_TILESET_URL.to_owned(), 16.0, None)
+        .add_tiles3d(SPLATS_TILESET_URL.to_owned(), 16.0, None, None)
         .expect("a 3D Tiles layer");
     if let Some(clip) = clip {
         engine.set_clip_volume(clip, &[], &[]);

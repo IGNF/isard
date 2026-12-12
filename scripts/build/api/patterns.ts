@@ -16,8 +16,11 @@
  *   marked `option` (`engine_add`) or from what the converter `creation` makes of them once (a model's `blob:` URL,
  *   let go by its `release` once the layer is removed), its settings (as a layer's: `relink` sends one again once the
  *   layers of a new engine are all there; `merge`: the setter takes some of its fields, the others kept; `companion`: a
- *   method of the layer's base called with the new value), its queries (a method `query = "<engine call>"` whose answer
- *   the function `convert` reads) and the module of its converters; a hand-written class of that module it extends
+ *   method of the layer's base called with the new value; `send`: the base's method sending it, with what the layer
+ *   knows besides), its queries (a method `query = "<engine call>"` whose answer the function `convert` reads, or
+ *   returned as it is), its waits (a method `wait = "<engine call>"`, asynchronous: the engine asked again until the
+ *   converter `ready` reads its answer as a value, past a timeout rejected; with `setting`, once the value is sent: a
+ *   3D Tiles layer's box refined) and the module of its converters; a hand-written class of that module it extends
  *   (`base`, the raster layer's), whose method `values` makes the values of its creation each time it is created, its
  *   option of credits (`credits`), the types its options name from the SDK's modules (`types`)
  * - setting: a field of a struct with `settings` (the camera's limits, the background): a setter, a getter where the
@@ -90,9 +93,13 @@ export interface LayerSetting {
   type: string;
   /** Its value before any change, a TypeScript literal (`default`), else the option of that name as given */
   default: string | undefined;
-  /** The engine call taking `(id, value)`, or the function taking `(engine, id, value)` (`convert`) */
+  /** The engine call taking `(id, value)`, the function taking `(engine, id, value)` (`convert`), or the method of the
+   * layer's base taking them (`send`: a value sent with what the layer knows besides, the map's quality) */
   engine: string | undefined;
   convert: string | undefined;
+  send: string | undefined;
+  /** What its setter waits for once the value is sent (`wait`): its setter is then asynchronous, and has no getter */
+  wait: LayerWait | undefined;
   /** The companions' method told of the new value */
   companion: string | undefined;
   /** Merged into the value kept (`merge`): the setter takes some of its fields, the others kept */
@@ -112,13 +119,25 @@ export interface LayerKeyed {
   companion: string | undefined;
 }
 
-/** A question to the engine about a layer (`query`): its answer read by a converter */
+/** A question to the engine about a layer (`query`): its answer as it is, or read by a converter */
 export interface LayerQuery {
   doc: string;
   name: string;
   params: { name: string; type: string }[];
   engine: string;
-  convert: string;
+  convert: string | undefined;
+  returns: string;
+}
+
+/** A state of the engine a layer's method waits for (`wait = "<engine call>"`): the engine asked again until the
+ * converter `ready` reads its answer as a value (undefined: not yet), the method resolved with that value */
+export interface LayerWait {
+  doc: string;
+  name: string;
+  /** The method as an error past its timeout names it (`Tiles3dLayer.bounds()`) */
+  called: string;
+  engine: string;
+  ready: string;
   returns: string;
 }
 
@@ -149,6 +168,8 @@ export interface MapLayer {
   types: { module: string; names: string[] }[];
   settings: (LayerSetting & { relink: boolean })[];
   queries: LayerQuery[];
+  /** Its methods waiting for a state of the engine, besides its settings' (`wait` without `setting`) */
+  waits: LayerWait[];
 }
 
 export interface LayerClass {
@@ -295,8 +316,25 @@ const layerSetting = (api: Api, layer: string, method: Signature): LayerSetting 
     default: text(method.api.default),
     engine: text(method.api.engine),
     convert: text(method.api.convert),
+    send: text(method.api.send),
+    wait: method.api.wait ? layerWait(layer, method) : undefined,
     companion: text(method.api.companion),
     merge: method.api.merge === true,
+  };
+};
+
+const layerWait = (layer: string, method: Signature): LayerWait => {
+  const ready = text(method.api.ready);
+
+  if (!ready) throw new Error(`api: ${layer}.${method.name} (wait) needs its converter \`ready\``);
+
+  return {
+    doc: method.doc,
+    name: camel(method.name),
+    called: `${layer}.${camel(method.name)}()`,
+    engine: String(method.api.wait),
+    ready,
+    returns: text(method.api.returns) ?? 'void',
   };
 };
 
@@ -340,8 +378,7 @@ const layerQuery = (api: Api, layer: string, method: Signature): LayerQuery => {
   const convert = text(method.api.convert);
   const returns = text(method.api.returns);
 
-  if (!convert || !returns)
-    throw new Error(`api: ${layer}.${method.name} (query) needs its convert and what it returns`);
+  if (!returns) throw new Error(`api: ${layer}.${method.name} (query) needs what it returns`);
 
   return {
     doc: method.doc,
@@ -395,6 +432,7 @@ const mapLayers = (api: Api): MapLayer[] =>
           .filter((m) => m.api.setting)
           .map((m) => ({ ...layerSetting(api, declared.name, m), relink: m.api.relink === true })),
         queries: methods.filter((m) => m.api.query).map((m) => layerQuery(api, declared.name, m)),
+        waits: methods.filter((m) => m.api.wait && !m.api.setting).map((m) => layerWait(declared.name, m)),
       };
     });
 

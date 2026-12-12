@@ -30,6 +30,7 @@ import {
   type LayerClass,
   type LayerKeyed,
   type LayerSetting,
+  type LayerWait,
   type MapLayer,
   type MapMethod,
   type Model,
@@ -343,9 +344,29 @@ const companionsClass = (api: Api, layer: LayerClass): string[] => [
 const told = (companion: string | undefined, args: string, on = 'this.host'): string[] =>
   companion ? [`    ${on}.${companion}(${args});`] : [];
 
-/** A setting's value sent to engine `engine`'s layer `id`: by its engine call, or by its function (`convert`) */
-const sent = (s: LayerSetting, engine: string, id: string, value: string): string =>
-  s.convert ? `${s.convert}(${engine}, ${id}, ${value})` : `${engine}.${s.engine}(${id}, ${value})`;
+/** A setting's value sent to engine `engine`'s layer `id`: by its engine call, its function (`convert`) or its
+ * layer's base's method (`send`) */
+const sent = (s: LayerSetting, engine: string, id: string, value: string): string => {
+  if (s.send) return `this.${s.send}(${engine}, ${id}, ${value})`;
+
+  return s.convert ? `${s.convert}(${engine}, ${id}, ${value})` : `${engine}.${s.engine}(${id}, ${value})`;
+};
+
+/** How long a wait lasts before it is rejected, by default (ms), as its method's `timeout` option says */
+const WAIT_TIMEOUT = '30_000';
+
+/** The answer a wait reads: the engine's, read by its converter, undefined while the layer has no id */
+const waited = (w: LayerWait): string =>
+  `() => (this.id < 0 ? undefined : ${w.ready}(this.map.engine.${w.engine}(this.id)))`;
+
+/** A method waiting for a state of the engine (`wait`): resolved with the value read, rejected past `timeout` */
+const waitMembers = (w: LayerWait): string[] => [
+  tsDoc(w.doc, '  '),
+  `  ${w.name}({ timeout = ${WAIT_TIMEOUT} } = {}): Promise<${w.returns}> {`,
+  `    return this.until(${waited(w)}, timeout, '${w.called}');`,
+  '  }',
+  '',
+];
 
 /** A setting's value sent to a new layer `id` of `engine`; one that may be undefined only once it has a value (the
  * engine's layer starts without it) */
@@ -355,8 +376,23 @@ const sentOnCreation = (s: LayerSetting, engine: string, id: string): string => 
   return s.type.endsWith('| undefined') ? `if (this.${s.name} !== undefined) ${line}` : line;
 };
 
+/** A waiting setting's setter (`wait`): the value kept and sent, then the state of the engine waited for */
+const waitingSetter = (s: LayerSetting, wait: LayerWait): string[] => [
+  tsDoc(s.doc, '  '),
+  `  async ${s.setter}(${s.param}: ${s.type}, { timeout = ${WAIT_TIMEOUT} } = {}): Promise<${wait.returns}> {`,
+  `    this.${s.name} = ${s.param};`,
+  `    if (this.id >= 0) ${sent(s, 'this.map.engine', 'this.id', `this.${s.name}`)};`,
+  '    this.map.requestRender();',
+  `    ${wait.returns === 'void' ? 'await' : 'return'} this.until(${waited(wait)}, timeout, '${wait.called}');`,
+  '  }',
+  '',
+];
+
 /** A setting's setter and getter; a merged setting (`merge`) takes some of its fields, the others kept */
-const settingMembers = (s: LayerSetting, on = 'this.host'): string[] => [
+const settingMembers = (s: LayerSetting, on = 'this.host'): string[] =>
+  s.wait ? waitingSetter(s, s.wait) : plainSettingMembers(s, on);
+
+const plainSettingMembers = (s: LayerSetting, on: string): string[] => [
   tsDoc(s.doc, '  '),
   `  ${s.setter}(${s.param}: ${s.merge ? `Partial<${s.type}>` : s.type}): void {`,
   `    this.${s.name} = ${s.merge ? `{ ...this.${s.name}, ...${s.param} }` : s.param};`,
@@ -446,11 +482,11 @@ const vectorsFile = (api: Api, layers: LayerClass[], imports: Record<string, str
     ' * over its hand-written base (`vectors.ts`) */',
     '',
     "import type { RoofMode } from '../city/roofs.ts';",
-    "import type { Tiles3dLayer } from '../city/tiles3d.ts';",
+    "import type { Tiles3dLayer, Tiles3dOptions } from '../city/tiles3d.api.ts';",
     ...dependencyImports(imports, VECTORS, layers),
     "import { sendDrape } from '../layers/layers.ts';",
     "import type { Json, StyleLayer } from '../style/vectorstyle.ts';",
-    "import type { Drape, Placement, Tiles3dOptions } from '../types.ts';",
+    "import type { Drape, Placement } from '../types.ts';",
     "import type { Engine } from '../wasm/isard_webgpu.js';",
     `import { ${layers.map((l) => `${l.name}Base`).join(', ')} } from './vectors.ts';`,
     '',
@@ -494,13 +530,19 @@ const mapLayerFile = (api: Api, layer: MapLayer, imports: Record<string, string>
     return relativePath.startsWith('.') ? relativePath : `./${relativePath}`;
   };
   const converters = [
-    ...new Set([layer.prepare, ...layer.settings.map((s) => s.convert), ...layer.queries.map((q) => q.convert)]),
+    ...new Set([
+      layer.prepare,
+      ...layer.settings.flatMap((s) => [s.convert, s.wait?.ready]),
+      ...layer.queries.map((q) => q.convert),
+      ...layer.waits.map((w) => w.ready),
+    ]),
   ].filter((c): c is string => c !== undefined && c !== 'sendDrape');
   const fromConverters = [...(layer.base ? [layer.base] : []), ...converters];
   const typesUsed = [
     ...(layer.options.fields ?? []).map((f) => fieldType(api, f)),
     ...layer.settings.map((s) => s.type),
     ...layer.queries.map((q) => q.returns),
+    ...layer.waits.map((w) => w.returns),
   ].join(' ');
   const declaredTypes = api.items
     .filter((item) => item.kind === 'struct' && item.api.interface && new RegExp(`\\b${item.name}\\b`).test(typesUsed))
@@ -567,13 +609,18 @@ const mapLayerFile = (api: Api, layer: MapLayer, imports: Record<string, string>
     '  }',
     '',
     ...layer.settings.flatMap((setting) => settingMembers(setting, 'this')),
-    ...layer.queries.flatMap((q) => [
-      tsDoc(q.doc, '  '),
-      `  ${q.name}(${q.params.map((p) => `${p.name}: ${p.type}`).join(', ')}): ${q.returns} {`,
-      `    return this.id < 0 ? undefined : ${q.convert}(this.map.engine.${q.engine}(${['this.id', ...q.params.map((p) => p.name)].join(', ')}));`,
-      '  }',
-      '',
-    ]),
+    ...layer.waits.flatMap(waitMembers),
+    ...layer.queries.flatMap((q) => {
+      const answer = `this.map.engine.${q.engine}(${['this.id', ...q.params.map((p) => p.name)].join(', ')})`;
+
+      return [
+        tsDoc(q.doc, '  '),
+        `  ${q.name}(${q.params.map((p) => `${p.name}: ${p.type}`).join(', ')}): ${q.returns} {`,
+        `    return this.id < 0 ? undefined : ${q.convert ? `${q.convert}(${answer})` : answer};`,
+        '  }',
+        '',
+      ];
+    }),
     '  /** @internal Added to the engine with the values of its creation, then its settings */',
     '  protected create(engine: Engine): number {',
     ...(layer.values ? [`    const values = this.${layer.values}();`] : []),

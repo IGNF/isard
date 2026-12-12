@@ -215,6 +215,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   The engine reads the whole value `setTerrain` takes, its exaggeration included (`isard_engine::map::Map::set_terrain`,
   one function for the page and the native application). `TerrainOptions` now extends `TerrainSource`;
   `setTerrain(undefined)` turns the relief off, as `false` does.
+- The 3D Tiles layer is declared in Rust (`isard-layers::city::tiles3d::api`) and generated (`city/tiles3d.api.ts`):
+  `addTiles3d` and `Tiles3dOptions`, `setStyle`, `setFacades`, `setDrape`, `find`, `stats`, and its waits on the engine
+  `refine` and `bounds` (a new wasm-facade pattern of isard's: a method asking the engine again until a state is
+  reached, past its timeout rejected with the method's name). `Tiles3dStyle` is in `types.api.ts`. Its compressed
+  textures are an argument of the engine's `addTiles3d` (`setTiles3dCompressTextures` removed). A box set again by
+  `refine` before the first is loaded resolves the first once the new box's tiles are there.
 
 ### Added
 

@@ -345,7 +345,7 @@ import type { GeoMap } from '../map.ts';
 import { Layer } from '../layers/layers.ts';
 import type { Placement } from '../types.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
-import { sendSize, sendIcons, pinOf } from './pin-numbers.ts';
+import { sendSize, sendIcons, sendBox, allStand, pinOf, extentOf } from './pin-numbers.ts';
 
 /** What `addPins` takes */
 export interface PinOptions extends Placement {
@@ -363,6 +363,10 @@ export class PinLayer extends Layer {
   private size: number;
   /** @internal The images its pins are drawn with, set by its base */
   private icons: PinIcons | undefined;
+  /** Its glow, sent with the map's quality */
+  private glow: number;
+  /** Its pins in this box, resolved once they all stand */
+  private box: number[] | undefined;
 
   /** @internal Made and placed by `map.addPins` */
   constructor(owner: GeoMap, options: PinOptions) {
@@ -370,6 +374,8 @@ export class PinLayer extends Layer {
     this.creation = { url: options.url };
     this.size = options.size;
     this.icons = undefined;
+    this.glow = undefined;
+    this.box = undefined;
   }
 
   /** Its pins' size, in pixels */
@@ -396,9 +402,39 @@ export class PinLayer extends Layer {
     return this.icons;
   }
 
+  /** Its glow, sent with the map's quality */
+  setGlow(glow: number): void {
+    this.glow = glow;
+    if (this.id >= 0) this.sendGlow(this.map.engine, this.id, this.glow);
+    this.map.requestRender();
+  }
+
+  /** Its glow, sent with the map's quality */
+  getGlow(): number {
+    return this.glow;
+  }
+
+  /** Its pins in this box, resolved once they all stand */
+  async settle(box: number[] | undefined, { timeout = 30_000 } = {}): Promise<void> {
+    this.box = box;
+    if (this.id >= 0) sendBox(this.map.engine, this.id, this.box);
+    this.map.requestRender();
+    await this.until(() => (this.id < 0 ? undefined : allStand(this.map.engine.pinsPending(this.id))), timeout, 'PinLayer.settle()');
+  }
+
+  /** Where its pins stand, once known */
+  extent({ timeout = 30_000 } = {}): Promise<number[]> {
+    return this.until(() => (this.id < 0 ? undefined : extentOf(this.map.engine.pinsExtent(this.id))), timeout, 'PinLayer.extent()');
+  }
+
   /** Where pin `index` stands; undefined for none */
   getPin(index: number): number | undefined {
     return this.id < 0 ? undefined : pinOf(this.map.engine.pinAt(this.id, index));
+  }
+
+  /** How many pins it has */
+  count(): number | undefined {
+    return this.id < 0 ? undefined : this.map.engine.pinCount(this.id);
   }
 
   /** @internal Added to the engine with the values of its creation, then its settings */
@@ -407,6 +443,8 @@ export class PinLayer extends Layer {
 
     sendSize(engine, id, this.size);
     if (this.icons !== undefined) sendIcons(engine, id, this.icons);
+    this.sendGlow(engine, id, this.glow);
+    if (this.box !== undefined) sendBox(engine, id, this.box);
 
     return id;
   }
@@ -418,12 +456,12 @@ export class PinLayer extends Layer {
  * over its hand-written base (`vectors.ts`) */
 
 import type { RoofMode } from '../city/roofs.ts';
-import type { Tiles3dLayer } from '../city/tiles3d.ts';
+import type { Tiles3dLayer, Tiles3dOptions } from '../city/tiles3d.api.ts';
 import type { GeoMap } from '../map.ts';
 import type { VectorTiles } from './vectortiles.ts';
 import { sendDrape } from '../layers/layers.ts';
 import type { Json, StyleLayer } from '../style/vectorstyle.ts';
-import type { Drape, Placement, Tiles3dOptions } from '../types.ts';
+import type { Drape, Placement } from '../types.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 import { VectorLayerBase } from './vectors.ts';
 

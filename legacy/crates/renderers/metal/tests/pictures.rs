@@ -1403,7 +1403,7 @@ fn tileset_picture(name: &str, clip: bool) {
     let bytes = std::fs::read(path).expect("wgpu's model");
     let mesh =
         isard_layers::city::tiles3d::content::decode(&bytes, &node.transform, node.y_up, &[], &[]).expect("a tile");
-    // Made as the layer makes them: compressed where opaque (`setTiles3dCompressTextures`, on by default)
+    // Made as the layer makes them: compressed where opaque (`compressTextures` of `addTiles3d`, on by default)
     let images = mesh
         .images
         .iter()
