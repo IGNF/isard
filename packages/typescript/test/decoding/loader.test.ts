@@ -1,7 +1,6 @@
 import { afterAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { TileLoader } from '../../src/decoding/loader.ts';
 import type { WorkerReply, WorkerRequest } from '../../src/decoding/protocol.ts';
-import type { DecodedTile } from '../../src/wasm/isard_tiles3d.js';
 import { setGlobals } from '../shared/fakes.ts';
 
 /** A worker stand-in that keeps the messages it gets */
@@ -42,7 +41,7 @@ class FakeWorker {
   }
   /** The ids of the tiles it was asked for */
   loads(): number[] {
-    return this.messages.flatMap((m) => (m.type === 'load' ? [m.id] : []));
+    return this.messages.flatMap((m) => (m.type === 'load' || m.type === 'tiles3d' ? [m.id] : []));
   }
 }
 
@@ -52,8 +51,10 @@ afterAll(restore);
 const tiles3d = 'tiles3d.wasm';
 const decoders = { draco: 'draco.wasm', ktx2: 'ktx2.wasm', collada: 'collada.wasm', ifc: 'ifc.wasm' };
 const formats = { astc: true, bptc: false, etc: false, s3tc: true };
-const transform = Float64Array.of(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
-const tile = { anchor: [1, 2, 3], primitives: [] } as unknown as DecodedTile;
+/** A task's words and images, as a worker answers them */
+const tile = { words: BigUint64Array.of(1n), images: [] };
+/** A task's input, as the engine writes it (opaque here) */
+const input = new Uint8Array([1]);
 
 const loader = (size = 2) => new TileLoader(tiles3d, 'decoder.js', size, decoders, formats, 'points.wasm');
 /** Keeps a request whose outcome the test ignores from failing it as unhandled */
@@ -69,7 +70,7 @@ describe('workers', () => {
     const l = loader(3);
 
     expect(FakeWorker.all.length).toBe(0);
-    quiet(l.load(1, 'a.glb', transform, true, false));
+    quiet(l.loadTiles3d(1, input));
     expect(FakeWorker.all.length).toBe(3);
     FakeWorker.all.forEach((w) => {
       expect(w.url).toBe('decoder.js');
@@ -84,49 +85,16 @@ describe('workers', () => {
         potree: '',
       });
     });
-    quiet(l.load(2, 'b.glb', transform, true, false));
+    quiet(l.loadTiles3d(2, input));
     expect(FakeWorker.all.length).toBe(3);
     l.destroy();
   });
 
-  test('a load message carries the request; the priority only when given', () => {
+  test("a 3D Tiles task's message carries its request and its input", () => {
     const l = loader(1);
 
-    quiet(l.load(7, 'a.glb', transform, false, true, 'high'));
-    quiet(l.load(8, 'b.glb', transform, true, false, 'low'));
-    quiet(l.load(9, 'c.glb', transform, true, false));
-    quiet(l.load(10, 'd.glb', transform, true, false, undefined, true));
-    quiet(l.load(11, 'e.glb', transform, true, false, undefined, true, true));
-
-    const [, high, low, none, quantized, compressed] = worker(0).messages;
-
-    expect(high).toEqual({
-      type: 'load',
-      id: 7,
-      url: 'a.glb',
-      transform,
-      yUp: false,
-      reload: true,
-      quantized: false,
-      compressed: false,
-      priority: 'high',
-    });
-    expect(low).toMatchObject({ id: 8, priority: 'low', reload: false, yUp: true });
-    expect(none).toEqual({
-      type: 'load',
-      id: 9,
-      url: 'c.glb',
-      transform,
-      yUp: true,
-      reload: false,
-      quantized: false,
-      compressed: false,
-    });
-    // A 3D Tiles layer's tile: its vertices quantized
-    expect(quantized).toMatchObject({ id: 10, quantized: true, compressed: false });
-    // Its opaque images compressed for the GPU
-    expect(compressed).toMatchObject({ id: 11, quantized: true, compressed: true });
-    expect(none && 'priority' in none).toBe(false);
+    quiet(l.loadTiles3d(7, input));
+    expect(worker(0).messages[1]).toEqual({ type: 'tiles3d', id: 7, input });
     l.destroy();
   });
 
@@ -134,14 +102,14 @@ describe('workers', () => {
     const l = loader(2);
 
     [1, 2, 3].forEach((id) => {
-      quiet(l.load(id, `${id}.glb`, transform, true, false));
+      quiet(l.loadTiles3d(id, input));
     });
     expect(worker(0).loads()).toEqual([1, 3]);
     expect(worker(1).loads()).toEqual([2]);
     // Worker 0 answers both: it is now the least busy
-    worker(0).reply({ type: 'tile', id: 1, tile });
-    worker(0).reply({ type: 'tile', id: 3, tile });
-    quiet(l.load(4, '4.glb', transform, true, false));
+    worker(0).reply({ type: 'tiles3d', id: 1, ...tile });
+    worker(0).reply({ type: 'tiles3d', id: 3, ...tile });
+    quiet(l.loadTiles3d(4, input));
     expect(worker(0).loads()).toEqual([1, 3, 4]);
     l.destroy();
   });
@@ -150,19 +118,19 @@ describe('workers', () => {
 describe('answers', () => {
   test('a tile resolves its request, an error rejects it', async () => {
     const l = loader(1);
-    const a = l.load(1, 'a.glb', transform, true, false);
-    const b = l.load(2, 'b.glb', transform, true, false);
+    const a = l.loadTiles3d(1, input);
+    const b = l.loadTiles3d(2, input);
 
     worker(0).reply({ type: 'error', id: 2, error: 'HTTP 404', aborted: false });
-    worker(0).reply({ type: 'tile', id: 1, tile });
-    expect(await a).toBe(tile);
+    worker(0).reply({ type: 'tiles3d', id: 1, ...tile });
+    expect(await a).toMatchObject(tile);
     await expect(b).rejects.toThrow('HTTP 404');
     l.destroy();
   });
 
   test('an aborted tile rejects with an AbortError', async () => {
     const l = loader(1);
-    const a = l.load(5, 'a.glb', transform, true, false);
+    const a = l.loadTiles3d(5, input);
 
     worker(0).reply({ type: 'error', id: 5, error: 'AbortError', aborted: true });
 
@@ -175,12 +143,12 @@ describe('answers', () => {
 
   test('answers to unknown or settled requests are ignored', async () => {
     const l = loader(1);
-    const a = l.load(1, 'a.glb', transform, true, false);
+    const a = l.loadTiles3d(1, input);
 
-    worker(0).reply({ type: 'tile', id: 99, tile });
-    worker(0).reply({ type: 'tile', id: 1, tile });
+    worker(0).reply({ type: 'tiles3d', id: 99, ...tile });
+    worker(0).reply({ type: 'tiles3d', id: 1, ...tile });
     worker(0).reply({ type: 'error', id: 1, error: 'late', aborted: false });
-    expect(await a).toBe(tile);
+    expect(await a).toMatchObject(tile);
     l.destroy();
   });
 });
@@ -189,13 +157,13 @@ describe('abort', () => {
   test('goes to the worker loading the tile, only while it is pending', () => {
     const l = loader(2);
 
-    quiet(l.load(1, 'a.glb', transform, true, false));
-    quiet(l.load(2, 'b.glb', transform, true, false));
+    quiet(l.loadTiles3d(1, input));
+    quiet(l.loadTiles3d(2, input));
     l.abort(2);
     expect(worker(1).messages.at(-1)).toEqual({ type: 'abort', id: 2 });
     expect(worker(0).messages.some((m) => m.type === 'abort')).toBe(false);
     // Done or never asked: nothing sent
-    worker(0).reply({ type: 'tile', id: 1, tile });
+    worker(0).reply({ type: 'tiles3d', id: 1, ...tile });
 
     const before = worker(0).messages.length;
 
@@ -209,8 +177,8 @@ describe('abort', () => {
 describe('failures', () => {
   test('a worker that fails rejects its requests only, with a hint, and leaves the pool', async () => {
     const l = loader(2);
-    const a = l.load(1, 'a.glb', transform, true, false);
-    const b = l.load(2, 'b.glb', transform, true, false);
+    const a = l.loadTiles3d(1, input);
+    const b = l.loadTiles3d(2, input);
 
     expect(worker(0).crash('404')).toBe(true);
 
@@ -220,9 +188,9 @@ describe('failures', () => {
     expect(error.message).toContain('workerUrl');
     expect(worker(0).terminated).toBe(true);
     // The other one goes on, and takes the next requests
-    worker(1).reply({ type: 'tile', id: 2, tile });
-    expect(await b).toBe(tile);
-    quiet(l.load(3, 'c.glb', transform, true, false));
+    worker(1).reply({ type: 'tiles3d', id: 2, ...tile });
+    expect(await b).toMatchObject(tile);
+    quiet(l.loadTiles3d(3, input));
     expect(worker(1).loads()).toEqual([2, 3]);
     expect(worker(0).loads()).toEqual([1]);
     l.destroy();
@@ -230,7 +198,7 @@ describe('failures', () => {
 
   test('an unreadable message fails the worker too', async () => {
     const l = loader(1);
-    const a = l.load(1, 'a.glb', transform, true, false);
+    const a = l.loadTiles3d(1, input);
 
     worker(0).onmessageerror?.();
     await expect(a).rejects.toThrow('sent an unreadable message');
@@ -239,7 +207,7 @@ describe('failures', () => {
 
   test('with every worker failed, requests fail at once and no worker restarts', async () => {
     const l = loader(1);
-    const a = l.load(1, 'a.glb', transform, true, false);
+    const a = l.loadTiles3d(1, input);
 
     worker(0).crash('');
 
@@ -247,7 +215,7 @@ describe('failures', () => {
 
     expect(first.message).toContain('the decoding worker decoder.js failed.');
 
-    const again = await l.load(2, 'b.glb', transform, true, false).catch((e: unknown) => e);
+    const again = await l.loadTiles3d(2, input).catch((e: unknown) => e);
 
     expect(again).toBe(first);
     expect(FakeWorker.all.length).toBe(1);
@@ -286,15 +254,15 @@ describe('point clouds', () => {
 describe('destroy', () => {
   test('terminates the workers and rejects the pending requests', async () => {
     const l = loader(2);
-    const a = l.load(1, 'a.glb', transform, true, false);
-    const b = l.load(2, 'b.glb', transform, true, false);
+    const a = l.loadTiles3d(1, input);
+    const b = l.loadTiles3d(2, input);
 
     l.destroy();
     await expect(a).rejects.toThrow('the decoding workers are destroyed');
     await expect(b).rejects.toThrow('the decoding workers are destroyed');
     expect(FakeWorker.all.every((w) => w.terminated)).toBe(true);
     // An answer arriving after is ignored
-    worker(0).reply({ type: 'tile', id: 1, tile });
+    worker(0).reply({ type: 'tiles3d', id: 1, ...tile });
   });
 });
 
@@ -352,7 +320,7 @@ describe("raster tiles' images", () => {
     const l = loader(1);
     const warn = spyOn(console, 'warn').mockImplementation(() => {});
 
-    quiet(l.load(1, 'a.glb', transform, true, false));
+    quiet(l.loadTiles3d(1, input));
     worker(0).crash('404');
     expect(await l.decodeImage(blob, 256, new AbortController().signal)).toBeNull();
     expect(await l.decodeImage(blob, 256, new AbortController().signal)).toBeNull();

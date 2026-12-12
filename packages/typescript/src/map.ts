@@ -518,7 +518,6 @@ export class GeoMap extends GeoMapApi {
   private lighten(): void {
     this.#losses += 1;
     this.settings.memory = Math.max(MIN_MEMORY, this.settings.memory / 2);
-    this.settings.tilesCache /= 2;
     this.qualityWatch = undefined;
     this.applyQuality('low');
   }

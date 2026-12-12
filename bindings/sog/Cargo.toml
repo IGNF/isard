@@ -1,0 +1,20 @@
+[package]
+name = "isard-bindings-sog"
+version.workspace = true
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "The SOG module (isard_sog_bg.wasm): the 3D Tiles module with SOG files of Gaussian splats read, loaded by the decoding workers with the first SOG file only"
+
+[lib]
+crate-type = ["cdylib"]
+path = "src/sog.rs"
+
+[dependencies]
+isard-bindings-tiles3d = { path = "../tiles3d", features = ["sog"] }
+
+[lints]
+workspace = true

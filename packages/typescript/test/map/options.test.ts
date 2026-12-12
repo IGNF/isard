@@ -4,7 +4,7 @@ import { FakeElement, type FakeEngine, setGlobals, TERRAIN_CREDITS } from '../sh
 import { mapHarness } from '../shared/map-harness.ts';
 
 const { GeoMap, create, canvasOf, maps } = await mapHarness();
-const { memoryBudget, tilesCacheBudget } = await import('../../src/map/engine-settings.ts');
+const { memoryBudget } = await import('../../src/map/engine-settings.ts');
 const { geoplateformeWms, geoplateformeWmts } = await import('../../src/cartography/geoplateforme.ts');
 const { IGN_ATTRIBUTION, OPENFREEMAP_ATTRIBUTION } = await import('../../src/cartography/basemaps.ts');
 
@@ -68,10 +68,6 @@ describe('options', () => {
     expect(map.memory().layers.some(({ layer }) => layer === lines)).toBe(false);
     // 'auto': 1024 MB elsewhere
     expect((await create()).engine.last('setMemoryBudget')).toEqual([1024 * 2 ** 20]);
-    // The tiles kept on the CPU: 256 MB elsewhere, as given, none with 0
-    expect((await create()).engine.last('setTilesCacheBudget')).toEqual([256 * 2 ** 20]);
-    expect((await create({ tilesCache: 100 })).engine.last('setTilesCacheBudget')).toEqual([100 * 2 ** 20]);
-    expect((await create({ tilesCache: 0 })).engine.last('setTilesCacheBudget')).toEqual([0]);
 
     // 256 on a touch screen
     const media = globalThis.matchMedia;
@@ -80,7 +76,6 @@ describe('options', () => {
     try {
       expect(memoryBudget('auto')).toBe(256 * 2 ** 20);
       expect(memoryBudget(512)).toBe(512 * 2 ** 20);
-      expect(tilesCacheBudget('auto')).toBe(64 * 2 ** 20);
     } finally {
       globalThis.matchMedia = media;
     }

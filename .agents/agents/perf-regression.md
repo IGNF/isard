@@ -42,6 +42,7 @@ each command.
   unused functions to the reference module and by swapping the order the two modules are loaded (the second loaded
   loses on small calls); it is noise, not a regression.
 - **Sorted structure**: a `BTreeMap` walked every frame versus a sorted `Vec` (~0.1 ms on vector-night, #525).
+- **A view of the wasm memory posted to a worker**: a `&[u8]` passed to an imported JS function arrives as a view of the module's memory; `postMessage` clones its whole `ArrayBuffer`, so the whole memory, each time (+225 ms on `splats-paris`, 20.5). `.slice()` it before keeping or posting it.
 - **Uploads**: a `queue.write_buffer` of several MB holds the main thread; `create_buffer_init`.
 - **Allocation per frame**: a `Vec` recreated instead of being cleared and reused.
 - **CPU clock on Apple Silicon**: a branch that removes background work can read more main-thread ms/frame for identical code; `perf:main` holds the clock with a constant one-core load; check with the same load on both sides or by comparing the compiled wasm.

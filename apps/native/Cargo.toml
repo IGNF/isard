@@ -25,8 +25,9 @@ glam.workspace = true
 # Web Mercator for the profile's moves and the views (`isard_geodesy::crs`)
 isard-geodesy = { path = "../../crates/domain/geodesy" }
 isard-core = { path = "../../legacy/crates/core" }
-# The vector tiles read: the buildings and the place labels
-isard-layers = { path = "../../crates/domain/layers" }
+# The vector tiles read: the buildings and the place labels; the 3D Tiles' contents decoded on its threads, their
+# Draco geometry and SOG splats included
+isard-layers = { path = "../../crates/domain/layers", features = ["draco", "sog"] }
 # The sun where it stands at a date over the map (`isard_map::time::sun`)
 isard-map = { path = "../../crates/domain/map" }
 # A vector tile's features' styles (`isard_data::style::TileStyles`), as `isard-layers` evaluates them

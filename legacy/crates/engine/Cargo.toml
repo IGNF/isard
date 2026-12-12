@@ -34,8 +34,6 @@ tiles3d = { package = "isard-tiles3d", path = "../tiles3d", default-features = f
 # The page's request rules (`setRequestHeaders`, `setAllowedOrigins`), shared with the vector tiles module
 isard-system = { path = "../../../crates/systems/system", features = ["web"] }
 js-sys.workspace = true
-# The page's decoding workers' tiles read (`tiles3d::fetch`)
-tiles3d = { package = "isard-tiles3d", path = "../tiles3d", default-features = false, features = ["js"] }
 wasm-bindgen-futures = "0.4"
 web-sys = { version = "0.3.106", features = [
   "AbortController",

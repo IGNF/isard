@@ -388,36 +388,6 @@ fn feature_properties(gltf: &Gltf, batch: Option<&(serde_json::Value, usize)>) -
     }
 }
 
-/// A tile decoded entirely here, as the page's decoding workers decode it: its Draco geometry by `draco::decode`, its
-/// SPZ streams inflated (gzip), then `decode`
-///
-/// # Errors
-///
-/// As `decode`, and a Draco or SPZ stream that cannot be decoded
-#[cfg(feature = "draco")]
-pub fn decode_here(bytes: &[u8], transform: &DMat4, y_up: bool) -> Result<Mesh, String> {
-    let geometry = draco_requests(bytes)?
-        .iter()
-        .map(draco::decode)
-        .collect::<Result<Vec<_>, _>>()?;
-    let spz = spz_requests(bytes)?
-        .into_iter()
-        .map(|stream| {
-            let mut bytes = Vec::new();
-
-            std::io::Read::read_to_end(&mut flate2::read::GzDecoder::new(stream.bytes.as_slice()), &mut bytes)
-                .map_err(|e| format!("SPZ: {e}"))?;
-
-            Ok(Inflated {
-                view: stream.view,
-                bytes,
-            })
-        })
-        .collect::<Result<Vec<_>, String>>()?;
-
-    decode(bytes, transform, y_up, &geometry, &spz)
-}
-
 #[cfg(test)]
 pub(super) mod tests {
     use super::*;

@@ -45,8 +45,6 @@ export interface Settings {
   loading: LoadingMode;
   /** The GPU memory budget (bytes) */
   memory: number;
-  /** The budget of the 3D Tiles' tiles kept on the CPU as decoded (bytes) */
-  tilesCache: number;
   background: [r: number, g: number, b: number];
   globeColor: [r: number, g: number, b: number];
 }

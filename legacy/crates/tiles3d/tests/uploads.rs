@@ -189,7 +189,7 @@ fn decoded(file: &str) -> isard_layers::city::tiles3d::content::Mesh {
         None => format!("{}/crates/domain/layers/data/tiles3d/{file}", root()),
     };
 
-    isard_layers::city::tiles3d::content::decode_here(&std::fs::read(path).expect("a file"), &DMat4::IDENTITY, true)
+    isard_layers::city::tiles3d::task::decode(&std::fs::read(path).expect("a file"), &DMat4::IDENTITY, true)
         .expect("decoded")
 }
 

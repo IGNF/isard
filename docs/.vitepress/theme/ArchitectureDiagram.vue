@@ -148,8 +148,8 @@ const PARTS: Part[] = [
     y: 276,
     w: 170,
     h: 60,
-    info: 'Decodes 3D Tiles with the 3D Tiles module (Draco, KTX2, meshopt) and COPC chunks with the point cloud module (LAZ); transfers GPU-ready arrays back.',
-    files: ['packages/typescript/src/workers/decoder.worker.ts', 'legacy/crates/tiles3d/src/module.rs'],
+    info: "Runs the 3D Tiles contents' tasks with the 3D Tiles module (Draco, KTX2, meshopt) and COPC chunks with the point cloud module (LAZ); transfers GPU-ready arrays back.",
+    files: ['packages/typescript/src/workers/decoder.worker.ts', 'bindings/tiles3d/src/tiles3d.rs'],
   },
   {
     id: 'engine',

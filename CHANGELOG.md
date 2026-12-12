@@ -165,6 +165,28 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   The engine reads the whole value `setTerrain` takes, its exaggeration included (`isard_engine::map::Map::set_terrain`,
   one function for the page and the native application). `TerrainOptions` now extends `TerrainSource`;
   `setTerrain(undefined)` turns the relief off, as `false` does.
+- Natively, a 3D Tiles layer's contents (its tiles, its external tilesets and implicit subtrees) are downloaded and
+  decoded as tasks on the application's threads (`isard-layers::city::tiles3d::task`, through the `Fetch` and `Tasks`
+  ports) instead of on the frame's thread; the task tells a tileset from a tile by its bytes, and inflates a tile's SPZ
+  streams with `flate2`. The application gives the threads (`Engine::set_tiles3d_tasks`, the Metal map's
+  `tiles3d_tasks`): without them a 3D Tiles layer stays empty, said once. A SOG file of splats now loads natively too.
+  A tile asked again after a failure is no longer fetched past the cache natively (the application's cache keeps no
+  failure). `content::decode_here` is now `tiles3d::task::decode`; a model's and a tile's words
+  (`gltf::Mesh::to_words`) carry their points and splats.
+- In a browser, a 3D Tiles layer's contents are loaded by the same tasks on the decoding workers (or in the page with
+  `workers: false`): the 3D Tiles module is now `bindings/tiles3d` (and the SOG module `bindings/sog`), which
+  downloads a content through the `Fetch` port with the page's request rules (`downloadTiles3dContent`), runs its task
+  (`runTiles3dTask`, the SPZ streams inflated by `flate2` instead of the browser's `DecompressionStream`) and hands
+  the engine its words and the tile's images prepared apart (decoded, compressed in BC1 or ETC1, or KTX2 transcoded,
+  in the worker as before) through `Engine.setTiles3dTasks`, `tiles3dArrived` and `tiles3dFailed`. The tile's vertices
+  are quantized, its points and splats laid out, as it is uploaded on the page (`tile_content`, as natively) rather than
+  in the worker; its features' properties become JavaScript objects only when asked (`tiles3dFeature`, `tiles3dFind`,
+  `setTiles3dFeatureColors`). The workers' `load` job of 3D Tiles, `TileLoader.load`, `decodeTile`, `spzRequests`, the
+  page's own decoding of a tile without workers and the JS reading of a decoded tile (`gpu/web.rs`) are gone. The
+  `Fetch` port's `Request` gains `reload` (the browser's `cache: 'reload'`, ignored natively): a tile asked again after
+  a failure still bypasses the HTTP cache in a browser. A model layer's glTF binary is read by `decodeModel` into a
+  mesh in words with its images prepared (`modelArrived(id, words, images)`); a COLLADA document's images are decoded
+  through the `ImageDecode` port. COPC's, EPT's and VPC's files are downloaded in a browser through the `Fetch` port.
 
 ### Added
 
@@ -851,6 +873,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - The `move` events and a custom layer's `frame.camera` give the camera drawn in the frame, a flight's step included,
   instead of the one of the frame before: the moves are told once the frame is drawn, from the navigation's key of the
   camera (`cameraMoved`), and the engine hands the custom layers their camera with their targets.
+- A vector style sent to the workers copied the engine's whole memory to each of them; only the style is sent now.
+- With `workers: false`, the downloads of the jobs run in the page (a 3D Tiles content, a model layer's file) follow
+  the page's request rules (`setRequestHeaders`, `setAllowedOrigins`), as in the workers: the page's decoder gives
+  them to its bundle before a job when they changed. A point cloud node's request the workers cannot stop is said
+  instead of ignored.
 
 ### Removed
 
@@ -880,6 +907,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `overzoomed`, `simplifyLine`, `roofOf`), the module's `tessellateVectorTile` and `VectorStyle.raised`, and the
   former base's cut of the native application (`isard_core::cartography::vector_tiles::cut`).
 - `TERRAIN_TILES_ATTRIBUTION`: the relief's credits come from the engine with the relief (`isard_layers::relief::presets`).
+- The 3D Tiles' cache of decoded tiles on the CPU (#448): the map option `tilesCache`, the engine's
+  `setTilesCacheBudget` and the `cachedMb` of a 3D Tiles layer's `stats()`. A tile unloaded from the GPU past
+  `memory` and seen again is downloaded (from the browser's HTTP cache when its server allows it) and decoded again,
+  as CesiumJS, 3DTilesRendererJS and loaders.gl do (decision D2 of slice 20).
 
 ### Fixed
 

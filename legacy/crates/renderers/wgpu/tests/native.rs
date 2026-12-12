@@ -74,20 +74,7 @@ impl Network for Server {
         let answer = match tile.as_deref() {
             Some(&[z, x, y]) => (200, encode_png(&tile_pixels(z, x, y), (256, 256))),
             _ if url == MODEL_URL || url == TILESET_MODEL => (200, model_glb()),
-            _ if url == TILESET_URL => (200, tileset_json().into_bytes()),
-            _ if url == KTX2_TILESET_URL => (200, ktx2_tileset_json().into_bytes()),
-            _ if url == FEATURES_TILESET_URL => (200, features_tileset_json().into_bytes()),
-            _ if url == SPLATS_TILESET_URL => (200, splats_tileset_json().into_bytes()),
-            _ if url == SPLATS_TILE => (200, splats_glb()),
-            _ if url == FEATURES_TILE => (
-                200,
-                include_bytes!("../../../../../crates/domain/layers/data/tiles3d/instancedWithBatchTable.i3dm")
-                    .to_vec(),
-            ),
-            _ if url == KTX2_TILE => (
-                200,
-                include_bytes!("../../../../../crates/technique/graphic-engine/data/lille_ktx2.glb").to_vec(),
-            ),
+            _ if let Some(file) = tiles3d_file(url) => (200, file),
             _ if url == FILES_VPC => (200, files_vpc().into_bytes()),
             _ if let Some(path) = url.strip_prefix(EPT_URL.trim_end_matches("ept.json")) => {
                 served(ept_files(), path, range)
@@ -1148,6 +1135,57 @@ fn models_follow_a_pan() {
     compare("models", &frame);
 }
 
+/// The 3D Tiles tests' files, by URL: their tilesets and tiles
+fn tiles3d_file(url: &str) -> Option<Vec<u8>> {
+    match url {
+        TILESET_MODEL => Some(model_glb()),
+        TILESET_URL => Some(tileset_json().into_bytes()),
+        KTX2_TILESET_URL => Some(ktx2_tileset_json().into_bytes()),
+        FEATURES_TILESET_URL => Some(features_tileset_json().into_bytes()),
+        SPLATS_TILESET_URL => Some(splats_tileset_json().into_bytes()),
+        SPLATS_TILE => Some(splats_glb()),
+        FEATURES_TILE => Some(
+            include_bytes!("../../../../../crates/domain/layers/data/tiles3d/instancedWithBatchTable.i3dm").to_vec(),
+        ),
+        KTX2_TILE => {
+            Some(include_bytes!("../../../../../crates/technique/graphic-engine/data/lille_ktx2.glb").to_vec())
+        }
+        _ => None,
+    }
+}
+
+/// The 3D Tiles layers' contents loaded on a thread as the application loads them
+/// (`city::tiles3d::task::download_and_decode`), from the test's files (`tiles3d_file`)
+fn tiles3d_threads() -> isard_system::native::threads::Threads<()> {
+    isard_system::native::threads::Threads::new(
+        1,
+        "isard 3d tiles",
+        |_| Ok(()),
+        |input, ()| {
+            isard_system::native::block_on(isard_layers::city::tiles3d::task::download_and_decode(
+                &Tiles3dServer,
+                input,
+            ))
+        },
+        &(std::sync::Arc::new(|| {}) as isard_system::native::threads::Wake),
+    )
+    .expect("a thread")
+}
+
+/// The test's server of the 3D Tiles files, through the `Fetch` port
+struct Tiles3dServer;
+
+impl isard_system::Fetch for Tiles3dServer {
+    type Body = Vec<u8>;
+
+    fn fetch(
+        &self,
+        request: &isard_system::Request,
+    ) -> impl Future<Output = Result<Option<Vec<u8>>, isard_system::FetchError>> {
+        std::future::ready(Ok(tiles3d_file(&request.url)))
+    }
+}
+
 /// The model files loaded on a thread as the application loads them (`city::models::file::download_and_decode`), from
 /// the test's server
 fn model_threads() -> isard_system::native::threads::Threads<()> {
@@ -1207,6 +1245,7 @@ fn tileset_picture(name: &str, clip: bool) {
     };
 
     serve(Rc::new(Server));
+    engine.set_tiles3d_tasks(Box::new(tiles3d_threads()));
     engine
         .add_tiles3d(TILESET_URL.to_owned(), 16.0, None)
         .expect("a 3D Tiles layer");
@@ -1242,6 +1281,7 @@ fn tiles3d_follow_a_pan() {
     };
 
     serve(Rc::new(Server));
+    engine.set_tiles3d_tasks(Box::new(tiles3d_threads()));
 
     let id = engine
         .add_tiles3d(TILESET_URL.to_owned(), 16.0, None)
@@ -1280,6 +1320,7 @@ fn tiles3d_ktx2() {
     let (lon, lat) = ktx2_view();
 
     serve(Rc::new(Server));
+    engine.set_tiles3d_tasks(Box::new(tiles3d_threads()));
     engine
         .add_tiles3d(KTX2_TILESET_URL.to_owned(), 16.0, None)
         .expect("a 3D Tiles layer");
@@ -1312,6 +1353,7 @@ fn tiles3d_features() {
     let (lon, lat) = features_view();
 
     serve(Rc::new(Server));
+    engine.set_tiles3d_tasks(Box::new(tiles3d_threads()));
 
     let layer = engine
         .add_tiles3d(FEATURES_TILESET_URL.to_owned(), 16.0, None)
@@ -1364,6 +1406,7 @@ fn splats_picture(name: &str, clip: Option<&[f64]>) {
     };
 
     serve(Rc::new(Server));
+    engine.set_tiles3d_tasks(Box::new(tiles3d_threads()));
     engine
         .add_tiles3d(SPLATS_TILESET_URL.to_owned(), 16.0, None)
         .expect("a 3D Tiles layer");

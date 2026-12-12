@@ -1,16 +1,18 @@
 /**
  * The decoding jobs run in the page, for a map without decoding workers (`workers: false`): the same jobs as the
  * workers' (`decoding/decoder.ts`, loaded when the first one is asked for), their replies taken here instead of
- * posted. What the page decodes this way holds the page's thread while it runs.
+ * posted. What the page decodes this way holds the page's thread while it runs. The jobs' bundle keeps its own copy of
+ * the page's request rules (headers, allowed origins), given to it as to a worker before a job when they changed.
  */
 
-import type { DecodedTile } from '../wasm/isard_tiles3d.js';
+import { type RequestRules, requestRules } from '../util/requests.ts';
 import {
   type DecodedModel,
   type IfcStoreyPart,
   type ModelFormat,
   type ModelGiven,
   modelLoad,
+  type TaskWords,
   type WorkerReply,
   type WorkerRequest,
 } from './protocol.ts';
@@ -37,6 +39,8 @@ export class PageDecoder {
   /** The job whose IFC file is kept open, by its model's request (for its elements' properties) */
   private readonly ifcFiles = new Map<number, number>();
   private jobs: Promise<Jobs> | undefined;
+  /** The request rules the jobs' bundle was last given */
+  private rules: RequestRules | undefined;
 
   /** `module`: the URL of the jobs' bundle (`decoder.page.js`, next to the workers) */
   constructor(
@@ -44,28 +48,9 @@ export class PageDecoder {
     private readonly init: DecoderInit,
   ) {}
 
-  /** Fetches and decodes a 3D Tiles content at `url` (`TileLoader.load`'s arguments) */
-  load(
-    id: number,
-    url: string,
-    transform: Float64Array,
-    yUp: boolean,
-    reload: boolean,
-    priority?: 'high' | 'low',
-    quantized = false,
-    compressed = false,
-  ): Promise<DecodedTile> {
-    return this.job<DecodedTile>(id, (job) => ({
-      type: 'load',
-      id: job,
-      url,
-      transform,
-      yUp,
-      reload,
-      quantized,
-      compressed,
-      ...(priority ? { priority } : {}),
-    }));
+  /** @internal Runs a 3D Tiles content's task (`TileLoader.loadTiles3d`'s arguments) */
+  loadTiles3d(id: number, input: Uint8Array<ArrayBuffer>): Promise<Required<TaskWords>> {
+    return this.job<Required<TaskWords>>(id, (job) => ({ type: 'tiles3d', id: job, input }));
   }
 
   /** @internal Fetches and decodes a model layer's file at `url` (`TileLoader.loadModel`'s arguments) */
@@ -114,7 +99,7 @@ export class PageDecoder {
    * (an IFC file's storeys before its last to `storey`) */
   private job<T extends DecodedModel>(
     id: number,
-    message: (job: number) => Extract<WorkerRequest, { type: 'load' }>,
+    message: (job: number) => Extract<WorkerRequest, { type: 'load' | 'tiles3d' }>,
     storey?: (part: IfcStoreyPart) => void,
   ): Promise<T> {
     const job = nextJob++;
@@ -125,12 +110,24 @@ export class PageDecoder {
       const pending = { resolve: resolve as Pending['resolve'], reject, storey };
 
       this.run().then(
-        ({ handleMessage }) => handleMessage(message(job), (reply) => settle(pending, reply)),
+        ({ handleMessage }) => {
+          this.giveRules(handleMessage);
+          handleMessage(message(job), (reply) => settle(pending, reply));
+        },
         (error: unknown) => reject(error instanceof Error ? error : new Error(String(error))),
       );
     }).finally(() => {
       if (this.jobOf.get(id) === job) this.jobOf.delete(id);
     });
+  }
+
+  /** The page's request rules given to the jobs' bundle when they changed since it was last given them */
+  private giveRules(handleMessage: Jobs['handleMessage']): void {
+    const rules = requestRules();
+
+    if (rules === this.rules) return;
+    this.rules = rules;
+    handleMessage({ type: 'requests', rules }, () => undefined);
   }
 
   /** Stops a request's job; its reply, an abort, rejects the request */
@@ -162,8 +159,7 @@ export class PageDecoder {
 
 /** A load's reply, settling its promise */
 const settle = (pending: Pending, reply: WorkerReply): void => {
-  if (reply.type === 'tile') pending.resolve(reply.tile);
-  else if (reply.type === 'model') pending.resolve(reply.words);
+  if (reply.type === 'tiles3d' || reply.type === 'model') pending.resolve(reply);
   else if (reply.type === 'ifcStorey' && !reply.last) pending.storey?.(reply);
   else if (reply.type === 'ifcStorey') pending.resolve(reply);
   else if (reply.type === 'error') {

@@ -35,7 +35,6 @@ export const mapSettings = (options: GeoMapOptions, earth: boolean, loaders: Ter
     terrain: terrainSettings(options.terrain, loaders),
     loading: options.loading ?? 'immediate',
     memory: memoryBudget(options.memory),
-    tilesCache: tilesCacheBudget(options.tilesCache),
     background: rgb(options.background ?? (earth ? '#f2f2f0' : '#000000')),
     globeColor: earth ? SEA['osm-positron'] : rgb(body.color),
   };
@@ -61,14 +60,6 @@ export const memoryBudget = (memory: number | 'auto' | undefined): number => {
   return (touchScreen() ? 256 : 1024) * 2 ** 20;
 };
 
-/** The budget of the 3D Tiles' tiles kept on the CPU as decoded, in bytes (`GeoMapOptions.tilesCache`): `'auto'` lower
- * on a touch screen, whose CPU's memory is its GPU's */
-export const tilesCacheBudget = (cache: number | 'auto' | undefined): number => {
-  if (typeof cache === 'number' && cache >= 0) return cache * 2 ** 20;
-
-  return (touchScreen() ? 64 : 256) * 2 ** 20;
-};
-
 /** Gives a new engine the settings and the page's request rules */
 export const applySettings = (engine: Engine, settings: Settings): void => {
   // The body first: the layers' shaders may take its size
@@ -89,14 +80,12 @@ export const applySettings = (engine: Engine, settings: Settings): void => {
     terrain,
     loading,
     memory,
-    tilesCache,
     background,
     globeColor,
   } = settings;
 
   // Before the layers: a raster's pool takes the budget as it is when the raster is made
   engine.setMemoryBudget(memory);
-  engine.setTilesCacheBudget(tilesCache);
   engine.setZoomRange(...zoomRange);
   engine.setMaxPitch(maxPitch);
   engine.setGlobe(globe);

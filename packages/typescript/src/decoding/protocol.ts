@@ -3,8 +3,7 @@
 import type { GeometryKind } from '../data/columns.ts';
 import type { FeatureFileRead, FeatureFileSource } from '../data/files.ts';
 import type { RequestRules } from '../util/requests.ts';
-import type { TextureFormats } from '../wasm/isard_ktx2.js';
-import type { DecodedTile } from '../wasm/isard_tiles3d.js';
+import type { CompressedTexture, TextureFormats } from '../wasm/isard_ktx2.js';
 
 /** web-ifc's build used by default (`ModelOptions.webIfc`): its module (`web-ifc-api.js`) and its WebAssembly
  * (`web-ifc.wasm`), which `isard-assets` copies to self-host them */
@@ -22,9 +21,20 @@ export interface IfcStoreyPart {
   last: boolean;
 }
 
-/** A model layer's file decoded: a glTF binary as a 3D Tiles content, a COLLADA document as a mesh in words, an IFC
- * file's last storey (those before it handed over as each arrives) */
-export type DecodedModel = DecodedTile | BigUint64Array<ArrayBuffer> | IfcStoreyPart;
+/** An image a worker prepared for the GPU, by its index in a mesh's images: decoded (a bitmap), compressed in BC1 or
+ * ETC1 or KTX2 transcoded (a texture), or null where it could not be read */
+export type PreparedImage = ImageBitmap | CompressedTexture | null;
+
+/** What a task gave as words (`Loaded::to_words`, a model's `Mesh::to_words`), with its images prepared for the GPU
+ * apart (none for a COLLADA document: the page decodes them) */
+export interface TaskWords {
+  words: BigUint64Array<ArrayBuffer>;
+  images?: PreparedImage[];
+}
+
+/** A model layer's file decoded: a glTF binary or a COLLADA document as a mesh in words, an IFC file's last storey
+ * (those before it handed over as each arrives) */
+export type DecodedModel = TaskWords | IfcStoreyPart;
 
 /** What the page gives with a model layer's file (`ModelOptions`): a COLLADA document's textures, the URL of each by
  * its path; the folder web-ifc is loaded from for an IFC file */
@@ -33,8 +43,7 @@ export interface ModelGiven {
   webIfc?: string;
 }
 
-/** @internal The load of a model layer's file (`ModelTaskHost.start`): at rest, y-up, urgent, its vertices in f32 and its images
- * not compressed */
+/** @internal The load of a model layer's file (`ModelTaskHost.start`): at rest, urgent */
 export const modelLoad = (
   id: number,
   url: string,
@@ -45,10 +54,6 @@ export const modelLoad = (
   id,
   url,
   transform: new Float64Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]),
-  yUp: true,
-  reload: false,
-  quantized: false,
-  compressed: false,
   priority: 'high',
   format,
   ...(images ? { images } : {}),
@@ -93,20 +98,21 @@ export type WorkerRequest =
       potree: string;
     }
   | {
+      /** A 3D Tiles content's task (`Tiles3dTaskHost.start`: `Tiles3dTask::to_bytes`) */
+      type: 'tiles3d';
+      id: number;
+      input: Uint8Array<ArrayBuffer>;
+    }
+  | {
+      /** A model layer's file */
       type: 'load';
       id: number;
       url: string;
+      /** A COLLADA document's place */
       transform: Float64Array;
-      yUp: boolean;
-      reload: boolean;
-      /** Its vertices quantized (a 3D Tiles layer's tile; a model's keep f32) */
-      quantized: boolean;
-      /** Its opaque images compressed for the GPU, BC1 or ETC1 (a 3D Tiles layer's, unless `compressTextures: false`) */
-      compressed: boolean;
       priority?: 'high' | 'low';
-      /** A model layer's file format (`addModels`'s `format`); none for a 3D Tiles content. A COLLADA document's
-       * textures are fetched next to it */
-      format?: ModelFormat;
+      /** Its format (`addModels`'s `format`). A COLLADA document's textures are fetched next to it */
+      format: ModelFormat;
       /** A COLLADA document's textures the page gives (`addModels`'s `images`): the URL of each by its path */
       images?: Record<string, string>;
       /** The folder of web-ifc's module and WebAssembly for an IFC file (`addModels`'s `webIfc`; `WEB_IFC` without) */
@@ -183,9 +189,11 @@ export type WorkerRequest =
   | { type: 'ifcProperties'; id: number; model: number; element: number };
 
 export type WorkerReply =
-  | { type: 'tile'; id: number; tile: DecodedTile }
-  /** A COLLADA file decoded into a mesh in words (`Mesh::to_words`), as the threads hand a model over natively */
-  | { type: 'model'; id: number; words: BigUint64Array<ArrayBuffer> }
+  /** A 3D Tiles content's task done: its words (`Loaded::to_words`), its tile's images prepared for the GPU */
+  | ({ type: 'tiles3d'; id: number } & Required<TaskWords>)
+  /** A model's file decoded into a mesh in words (`Mesh::to_words`), as the threads hand a model over natively; a glTF
+   * binary's images prepared for the GPU */
+  | ({ type: 'model'; id: number } & TaskWords)
   /** One storey of an IFC file, as soon as it is meshed (the job goes on until its `last`) */
   | ({ type: 'ifcStorey'; id: number } & IfcStoreyPart)
   /** An element's properties (`IfcFile.properties`' JSON: its sets by name, `{}` for a file not kept) */

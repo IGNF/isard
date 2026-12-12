@@ -69,10 +69,14 @@ describe('loading the engine', () => {
       start: (layer: number, request: number, url: string) => void;
     };
 
-    tiles3dWasm.decodeTile.mockImplementationOnce(() => ({ anchor: [1, 2, 3], primitives: [] }));
+    tiles3dWasm.decodeModel.mockImplementationOnce(() => ({
+      words: BigUint64Array.of(3n),
+      images: [],
+      compress: false,
+    }));
     host.start(7, 41, 'https://example.org/model.glb');
     for (let i = 0; i < 100 && !engine.last('modelArrived'); i += 1) await new Promise((r) => setTimeout(r, 0));
-    expect(engine.last('modelArrived')).toEqual([7, { anchor: [1, 2, 3], primitives: [] }]);
+    expect(engine.last('modelArrived')).toEqual([7, BigUint64Array.of(3n), []]);
     expect(engine.args('modelFailed')).toEqual([]);
   });
 
@@ -82,9 +86,9 @@ describe('loading the engine', () => {
       ({ engine }) => engine.last('setModelTasks')?.[0] as { start: (l: number, r: number, u: string) => void },
     );
 
-    tiles3dWasm.decodeTile
-      .mockImplementationOnce(() => ({ anchor: [1, 1, 1], primitives: [] }))
-      .mockImplementationOnce(() => ({ anchor: [2, 2, 2], primitives: [] }));
+    tiles3dWasm.decodeModel
+      .mockImplementationOnce(() => ({ words: BigUint64Array.of(1n), images: [], compress: false }))
+      .mockImplementationOnce(() => ({ words: BigUint64Array.of(2n), images: [], compress: false }));
     hosts.forEach((host, i) => {
       host.start(i, 5, `https://example.org/${i}.glb`);
     });
@@ -103,11 +107,11 @@ describe('loading the engine', () => {
     let decoded = false;
 
     // Cancelled while its file is decoded: the decoded model arrives all the same
-    tiles3dWasm.decodeTile.mockImplementationOnce(() => {
+    tiles3dWasm.decodeModel.mockImplementationOnce(() => {
       host.cancel(9);
       decoded = true;
 
-      return { anchor: [0, 0, 0], primitives: [] };
+      return { words: BigUint64Array.of(0n), images: [], compress: false };
     });
     host.start(3, 9, 'https://example.org/gone.glb');
     for (let i = 0; i < 100 && !decoded; i += 1) await new Promise((r) => setTimeout(r, 0));

@@ -91,7 +91,8 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
   /** The page's side of the layer's tasks, which the engine starts after each frame */
   private readonly tasks: VectorTileTaskHost = {
     broadcast: (version, style) => {
-      this.context.broadcast({ type: 'vectorStyle', key: this.key, version, style });
+      // `style` is a view of the engine's memory: posted as is, the whole memory would be copied to each worker
+      this.context.broadcast({ type: 'vectorStyle', key: this.key, version, style: style.slice() });
     },
     start: (id, input, [, , , sz = 0, sx = 0, sy = 0], urgent) => {
       // A task of the same id replaces the one in flight (a tile restyled again); the input is a view of the engine's

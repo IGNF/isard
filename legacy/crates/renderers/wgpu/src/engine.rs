@@ -292,16 +292,6 @@ impl Engine {
         }
     }
 
-    /// Sets the memory the 3D Tiles layers' tiles kept on the CPU as decoded may hold all together (bytes): a tile
-    /// unloaded from the GPU and seen again is uploaded from there, neither downloaded nor decoded again; 0, none kept
-    #[wasm_bindgen(js_name = setTilesCacheBudget)]
-    pub fn set_tiles_cache_budget(&mut self, bytes: f64) {
-        if bytes.is_finite() && bytes >= 0.0 {
-            self.map.cache_budget = bytes as usize;
-            (self.redraw)();
-        }
-    }
-
     /// The GPU memory the layers' tiles (3D Tiles, point clouds) and the rasters' pools may hold all together (bytes):
     /// past it the tiles drawn least recently are unloaded, whichever their layer. A raster's pool takes its memory
     /// when it is made: one made later takes the budget as it is then

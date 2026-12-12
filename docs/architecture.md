@@ -85,12 +85,14 @@ and `legacy/crates/core` for the vector tiles module), typed in the generated de
   some layers still keep their own wgpu pipelines behind the `Layer` trait (`legacy/crates/renderers/wgpu/src/layer.rs`), a
   part of the frame the scene places but does not describe yet ([#501](https://github.com/IGNF/isard/issues/501)).
 
-One port is injected: the 3D Tiles and point cloud loader the page hands the engine, `setTileLoader`
-(`render/layers/tiles3d/bindings.rs`). The engine knows it as a `TileLoaderLike` (`legacy/crates/tiles3d/src/module.rs`:
-`load(…) → Promise`, `abort(id)`, `loadPoints`…); the SDK's implementation is a pool of decoding workers
-(`src/decoding/loader.ts`); without one, the engine decodes the tiles on the main thread, and the page runs the
-workers' own jobs for the model layers' files (`src/decoding/page-decoder.ts`, which loads `decoder.page.js`, a file beside the workers, with the first model). Natively there is no
-loader: the engine fetches the tiles through its host's network and decodes them itself. Its other needs of its host
+Two ports are injected by the page. The 3D Tiles contents are loaded as tasks (`isard_system::Tasks`), given by
+`setTiles3dTasks` (`render/layers/tiles3d/bindings.rs`): each task (`crates/domain/layers/src/city/tiles3d/task.rs`)
+runs on the SDK's decoding workers through the 3D Tiles module (`bindings/tiles3d`), or on the page without them
+(`src/decoding/page-decoder.ts`, which loads `decoder.page.js`, a file beside the workers, with the first content or
+model), and comes back by `tiles3dArrived`. The point clouds and the raster tiles whose edges are read go through the
+loader the page hands the engine, `setTileLoader`, which the engine knows as a `TileLoaderLike` (`loadPoints`,
+`decodeImage`, `abort`; the SDK's implementation is the pool of decoding workers, `src/decoding/loader.ts`). Natively
+the same tasks run on the application's threads, which fetch the contents through its host's network. Its other needs of its host
 are behind ports of the same kind ([the engine's host](#the-engine-s-host)).
 
 ### Layers and trades
@@ -147,8 +149,8 @@ It ships as thirteen WebAssembly modules, each loaded only when needed (sizes ne
 | `isard_webgpu_bg.wasm`  | ~1006 KB    | by every map: the engine, 3D Tiles included                                                                                                                                                                                                                                       |
 | `isard_points_bg.wasm`  | ~68 KB      | in the decoding workers, with the first point cloud node: the LAZ decoder (COPC, EPT), Potree's DEFAULT nodes                                                                                                                                                                     |
 | `isard_potree_bg.wasm`  | ~155 KB     | in the decoding workers, with the first BROTLI Potree node: the same with Brotli and its dictionary                                                                                                                                                                               |
-| `isard_tiles3d_bg.wasm` | ~99 KB      | in the decoding workers, with the first tile of a 3D Tiles layer or a glTF model: its content decoded for the GPU (b3dm, glb, pnts, meshopt), the engine then only uploading it                                                                                                        |
-| `isard_sog_bg.wasm`     | ~164 KB     | in the decoding workers, with the first SOG file of splats (`addSplats`): the 3D Tiles module with a lossless WebP decoder                                                                                                                                                        |
+| `isard_tiles3d_bg.wasm` | ~144 KB     | in the decoding workers, with the first tile of a 3D Tiles layer or a glTF model: its content's task run (downloaded, decoded: b3dm, glb, pnts, meshopt, SPZ; its images compressed), the engine then only uploading it                                                                  |
+| `isard_sog_bg.wasm`     | ~214 KB     | in the decoding workers, with the first SOG file of splats (`addSplats`): the 3D Tiles module with a lossless WebP decoder                                                                                                                                                        |
 | `isard_draco_bg.wasm`   | ~104 KB     | in the decoding workers, with the first tile of Draco geometry: the Draco geometry alone, by `draco-core` (`bindings/draco`), the 3D Tiles module reading the tile with it; the native engine's decoder too                                                                       |
 | `isard_ktx2_bg.wasm`    | ~315 KB     | in the decoding workers, with the first KTX2 image: `basisu` (Basis Universal's transcoder ported, `bindings/ktx2`), the native engine's too                                                                                                                                      |
 | `isard_collada_bg.wasm` | ~67 KB      | in the decoding workers, with the first COLLADA model (`addModels({ format: 'collada' })`): the document read by `quick-xml` and `isard-graphic-engine::formats::collada` (`bindings/collada`), the native engine's too                                                           |
@@ -330,17 +332,19 @@ buffer, mapped asynchronously (`map_async`) and read a frame or two later, so th
 **A 3D Tiles tile through all of them.**
 
 1. The application adds the layer: `map.addTiles3d({ url })` makes a handle, which calls `engine.addTiles3d(url, …)`
-   and keeps the id it returns. The map gave the engine its loader once, when it made it: `engine.setTileLoader(loader)`
-   (`src/map/engines.ts`).
+   and keeps the id it returns. The map gave the engine where its contents' tasks run once, when it made it:
+   `engine.setTiles3dTasks(host)` (`src/map/engines.ts`).
 2. On a frame, the engine's streaming traverses the tree (`crates/technique/graphic-engine/src/streaming.rs`, over the
    tiles read by `crates/domain/layers/src/city/tiles3d/source.rs`, measured by `crates/domain/map/src/camera/volumes.rs`)
-   and, for a tile it asks for, calls the loader: `loader.load(id, url, transform, …)`, a promise (`legacy/crates/engine/src/tiles3d/fetch.rs`).
-3. The loader posts a `load` message to its least busy decoding worker and keeps the promise by the id. The worker
-   fetches the content, decodes it with the 3D Tiles module and posts the decoded tile back, its buffers transferred.
-   A tile that falls out of view while it loads is given up: the engine calls `loader.abort(id)`, the worker aborts its
-   download.
-4. The promise resolves; the engine queues the tile and asks for a frame (`redraw`).
-5. On the next frames the engine uploads the queued tiles within the frame's budget (`legacy/crates/engine/src/tiles3d/load.rs`,
+   and, for a tile it asks for, starts a task: its URL and placement (`Tiles3dTask`, `crates/domain/layers/src/city/tiles3d/task.rs`),
+   handed to the page by `host.start(request, input)`.
+3. The page posts a `tiles3d` message to its least busy decoding worker (`src/decoding/loader.ts`). The worker
+   downloads the content and runs the task with the 3D Tiles module (`downloadTiles3dContent`, `runTiles3dTask`), its
+   Draco geometry decoded by the Draco module, its images prepared for the GPU, and posts its words and images back,
+   transferred. A tile that falls out of view while it loads is given up: the engine cancels its task, the worker
+   aborts its download.
+4. The page hands them to the engine (`engine.tiles3dArrived(request, words, images)`), which asks for a frame (`redraw`).
+5. On the next frames the engine uploads the arrived tiles within the frame's budget (`legacy/crates/engine/src/tiles3d/load.rs`,
    raising them by the geoid if the layer's heights are altitudes), then draws them; `render()` returns true while
    tiles are still loading, and once none is, the map sends `idle`.
 
