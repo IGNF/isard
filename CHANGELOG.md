@@ -10,6 +10,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - A raster's `{time}` is filled by the engine: `Engine.addRaster` and `setRasterSource` take the template and the time
   shown (`time`), replaced by `isard-layers::xyz::template::at_time`; the page fills the template of the tiles it
   draws itself (COGs, grids, data masks) with the same function, by the map module's internal `urlAtTime`.
+- A raster layer's source (template, time, loader, polar caps) is an internal setting of the generated class
+  (`setSource`, sent by `sendSource`), as its style and mask; the base's hand-written sending is gone. isard's
+  generator marks a map layer's setting declared `internal` as `@internal`.
 
 - A raster layer's PMTiles or MBTiles tiles are read by the engine, like its other tiles (its retries, blank tiles,
   decoding at `size`): in a browser through the page's archives module (`Engine.setArchiveReader`), natively by

@@ -2668,7 +2668,7 @@
         "map_layer": true,
         "method": "addRaster",
         "options": "RasterOptions",
-        "types": "types.ts: RasterGrid, RasterMask; util/color.ts: Ramp; geodesy/geodesy.api.ts: CrsLike",
+        "types": "types.ts: RasterGrid, RasterMask; util/color.ts: Ramp; geodesy/geodesy.api.ts: CrsLike; cartography/raster.ts: EngineSource",
         "values": "engineValues"
       },
       "deps": [
@@ -2717,6 +2717,28 @@
                 "ts": "RasterMask | undefined"
               },
               "name": "mask",
+              "type": "Option<Page>"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "convert": "sendSource",
+            "internal": true,
+            "setting": "source"
+          },
+          "async": false,
+          "doc": "Where its tiles come from, set by its base (another time shown, a mask of data, drawn for another key): its\ntiles shown kept until replaced",
+          "export": "set_source",
+          "flags": [],
+          "name": "set_source",
+          "params": [
+            {
+              "api": {
+                "ts": "EngineSource | undefined"
+              },
+              "name": "source",
               "type": "Option<Page>"
             }
           ],

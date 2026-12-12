@@ -37,6 +37,16 @@ interface RasterSource {
   maxZoom: number;
 }
 
+/** @internal Where a raster's tiles come from, as the engine takes it (`addRaster`, `setRasterSource`): its URL's
+ * template, the time it shows (`{time}`, filled by the engine), what draws its tiles (none: the engine fetches them)
+ * and its polar caps */
+export interface EngineSource {
+  url: string;
+  time: string | undefined;
+  loader: TileDraw | undefined;
+  caps: CapDraw | undefined;
+}
+
 /** Where the tiles of a raster at `url` come from; `remote` reprojects in the workers */
 const sourceOf = (options: RasterOptions, url: string, remote: RemoteReprojection): RasterSource => {
   const { grid = 'mercator', size = 256, minZoom = 0, maxZoom = 19 } = options;
@@ -81,8 +91,8 @@ export abstract class RasterLayerBase extends Layer {
   #drawnFor = '';
   /** Whether its mask is data on the map, cutting its tiles as they load (a change of it loads them again) */
   #dataMasked: boolean;
-  /** Its source, for the URL it was made for */
-  #source: { url: string; source: RasterSource } | undefined;
+  /** Where the tiles at a URL come from, for the last URL asked */
+  #sourceAtUrl: { url: string; source: RasterSource } | undefined;
   readonly #remote: RemoteReprojection;
 
   /** @internal */
@@ -100,18 +110,21 @@ export abstract class RasterLayerBase extends Layer {
 
   abstract getMask(): RasterMask | undefined;
 
+  /** @internal */
+  abstract setSource(source: EngineSource | undefined): void;
+
   /** @internal Its tiles loaded again for `key` (a vector basemap's style zoom), those shown kept until replaced */
   redraw(key: string): void {
     if (key === this.#drawnFor) return;
     this.#drawnFor = key;
-    this.sendSource();
+    this.setSource(this.engineSource());
   }
 
   /** @internal The image of its tile `z`/`x`/`y` as it is served, without its mask (another raster's mask): past its
    * deepest level, its ancestor's part */
   tileImage(z: number, x: number, y: number, signal: AbortSignal): Promise<ImageBitmap | null> {
     const url = this.url();
-    const { loader, maxZoom } = this.source(url);
+    const { loader, maxZoom } = this.sourceAt(url);
 
     return ancestorTiles(loader ?? urlTiles(url), maxZoom)(z, x, y, signal);
   }
@@ -121,7 +134,7 @@ export abstract class RasterLayerBase extends Layer {
     const reload = this.#dataMasked || isDataMask(mask);
 
     this.#dataMasked = isDataMask(mask);
-    if (reload) this.sendSource();
+    if (reload) this.setSource(this.engineSource());
   }
 
   /** @internal What the engine's `addRaster` takes, at the time shown */
@@ -131,8 +144,7 @@ export abstract class RasterLayerBase extends Layer {
 
     this.#shown = this.timeKey();
 
-    const url = this.url();
-    const { minZoom, maxZoom, caps } = this.source(url);
+    const { minZoom, maxZoom } = this.sourceAt(this.url());
     // Three numbers each: byte length, then the high and low words of the FNV-1a 64
     const blank = blankTiles?.flatMap(({ bytes, fnv1a }) => {
       const hash = BigInt(`0x${fnv1a}`);
@@ -141,16 +153,13 @@ export abstract class RasterLayerBase extends Layer {
     });
 
     return {
-      url: this.engineUrl(this.options.url),
-      time: this.#shown,
+      ...this.engineSource(),
       minZ: minZoom,
       maxZ: maxZoom,
       opacity,
       saturation,
       size,
-      loader: this.drawn(url),
       ground,
-      caps,
       blank: blank && Uint32Array.from(blank),
     };
   }
@@ -168,24 +177,16 @@ export abstract class RasterLayerBase extends Layer {
 
     if (key === this.#shown) return;
     this.#shown = key;
-    this.sendSource();
+    this.setSource(this.engineSource());
   }
 
-  /** Its source sent again to the engine (another time, a mask of data, drawn for another key): the tiles shown kept
-   * until replaced */
-  private sendSource(): void {
-    if (this.id < 0) return;
-
+  /** Where its tiles come from at the time shown, as the engine takes it: the template it knows them by (with what
+   * they are drawn for), which it fills with the time */
+  private engineSource(): EngineSource {
     const url = this.url();
+    const template = this.#drawnFor ? `${this.options.url}#${this.#drawnFor}` : this.options.url;
 
-    this.map.engine.setRasterSource(
-      this.id,
-      this.engineUrl(this.options.url),
-      this.#shown,
-      this.drawn(url),
-      this.source(url).caps,
-    );
-    this.map.requestRender();
+    return { url: template, time: this.#shown, loader: this.drawn(url), caps: this.sourceAt(url).caps };
   }
 
   /** The URL of the tiles at the time shown, for those the page draws (COGs, grids, masks) */
@@ -195,22 +196,16 @@ export abstract class RasterLayerBase extends Layer {
     return time === undefined ? this.options.url : urlAtTime(this.options.url, time);
   }
 
-  /** The template the engine knows its tiles by, which it fills with the time shown: their template, and what they
-   * are drawn for */
-  private engineUrl(template: string): string {
-    return this.#drawnFor ? `${template}#${this.#drawnFor}` : template;
-  }
-
   /** The source of the tiles at `url`, made once per URL */
-  private source(url: string): RasterSource {
-    if (this.#source?.url !== url) this.#source = { url, source: sourceOf(this.options, url, this.#remote) };
+  private sourceAt(url: string): RasterSource {
+    if (this.#sourceAtUrl?.url !== url) this.#sourceAtUrl = { url, source: sourceOf(this.options, url, this.#remote) };
 
-    return this.#source.source;
+    return this.#sourceAtUrl.source;
   }
 
   /** What draws its tiles at `url` (none: the engine fetches them), within its mask when the mask is data on the map */
   private drawn(url: string): TileDraw | undefined {
-    const { loader } = this.source(url);
+    const { loader } = this.sourceAt(url);
     const mask = this.getMask();
     const { size = 256 } = this.options;
 
@@ -235,6 +230,11 @@ export const formatTime = (time: RasterTime, now: number): string => {
 
   sortedTimes.set(time, sorted);
   return format(new Date(sorted[stepAtOrBefore(sorted, now)] ?? now));
+};
+
+/** @internal A raster layer's source sent to the engine (`RasterLayerBase` always gives one) */
+export const sendSource = (engine: Engine, id: number, source: EngineSource | undefined): void => {
+  if (source) engine.setRasterSource(id, source.url, source.time, source.loader, source.caps);
 };
 
 /** @internal A raster layer's style sent to the engine */
