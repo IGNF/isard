@@ -21,10 +21,10 @@ change.
 2. **The export, thin**, in the trade's `bindings.rs` under `legacy/crates/renderers/wgpu/src/` (for example
    `render/layers/vectors/bindings.rs`), in a `#[wasm_bindgen] impl Engine` block:
    ```rust
-   /// The vector tiles from `min_z` to `max_z` the view wants … (the doc says what, units, order)
-   #[wasm_bindgen(js_name = vectorTilesInView)]
-   pub fn vector_tiles_in_view(&self, min_z: u8, max_z: u8, reach: f64, previous: &[u32]) -> Vec<u32> {
-       self.map.vector_tiles_in_view((min_z, max_z), reach, previous)
+   /// Follow `id`'s tiles the view shows, loaded (their nodes) … (the doc says what, units, order)
+   #[wasm_bindgen(js_name = followShown)]
+   pub fn follow_shown(&self, id: u32) -> Vec<u32> {
+       self.map.follow_shown(id).to_vec()
    }
    ```
    The body delegates: a few lines, no computation. The `js_name` is the Rust name in camelCase, the same words.

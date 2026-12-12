@@ -4,7 +4,9 @@
  * Each service makes the module ready (`servicesModule`, at once when it is), has it write its requests (`ask`),
  * downloads them with the page's `fetch` and request rules (`answer`, `answers`), has it read each answer, and gives
  * the result: rebuilt by wasm-facade's flat decoders (`flat`), read from JSON (a record that nests), or numbers (the
- * answers' joined). A service of several requests in a row (`follows`) asks and reads step by step until its result. The records, the unions, the options and the decoders are wasm-facade's.
+ * answers' joined). A service of several requests in a row (`follows`) asks and reads step by step until its result;
+ * one of GeoJSON features page by page (`pages`) asks its next pages together, and the pages' features are gathered
+ * on the page (`featureCollection`). The records, the unions, the options and the decoders are wasm-facade's.
  */
 
 import { flatDecoderCode, type Output, records, type Target, unions } from 'wasm-facade';
@@ -85,6 +87,26 @@ const functionCode = (api: Api, f: ModuleFunction): string[] => {
   ].join(', ');
   const body = (() => {
     if (!f.ask) return [`  return ${decoded(f, passed, "''")};`];
+    if (f.pages) {
+      return [
+        `  let step = JSON.parse(services.${f.ask}(${passed})) as Pages;`,
+        '  const pages: Uint8Array[] = [];',
+        '',
+        "  while (!('done' in step)) {",
+        '    const { ask, carry } = step;',
+        '    const bodies = await answers(ask, options.signal);',
+        '',
+        '    for (const [i, body] of bodies.entries()) {',
+        // biome-ignore lint/suspicious/noTemplateCurlyInString: the generated code's template
+        "      if (body === undefined) throw new Error(`isard: ${ask[i] ?? ''}: nothing there (HTTP 404 or 410)`);",
+        '      pages.push(body);',
+        `      step = JSON.parse(services.${f.read}(body, ask[i] ?? '', carry)) as Pages;`,
+        '    }',
+        '  }',
+        '',
+        '  return featureCollection<P>(pages, step.done);',
+      ];
+    }
     if (f.follows) {
       return [
         `  let step = JSON.parse(services.${f.ask}(${passed})) as Step<${f.returns}>;`,
@@ -134,7 +156,8 @@ const functionCode = (api: Api, f: ModuleFunction): string[] => {
 
   return [
     tsDoc(f.declared.doc.replace(/\n\n# Errors\n\n/, '\n\nRejects: ')),
-    `export const ${f.name} = async (${declared.join(', ')}): Promise<${f.returns}> => {`,
+    // A collection of features takes the type of their properties (`geoplateformeWfs<Building>`)
+    `export const ${f.name} = async ${f.pages ? '<P = Properties>' : ''}(${declared.join(', ')}): Promise<${f.returns}> => {`,
     '  const services = servicesReady() ?? (await servicesModule());',
     '',
     ...body,
@@ -156,7 +179,9 @@ const servicesFile = (api: Api): string => {
     `// ${HEADER}`,
     '/** The services over the services module (`bindings/services`, `isard-services`), and what they return */',
     '',
-    "import { answer, answers, servicesModule, servicesReady } from './module.ts';",
+    moduleFunctions.some((f) => f.pages)
+      ? "import { answer, answers, type FeatureCollection, featureCollection, type Pages, type Properties, servicesModule, servicesReady } from './module.ts';"
+      : "import { answer, answers, servicesModule, servicesReady } from './module.ts';",
     '',
     ...unionsCode(services, listed),
     ...recordsCode(services),

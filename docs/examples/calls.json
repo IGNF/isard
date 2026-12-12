@@ -45,7 +45,7 @@
   },
   "buildings": {
     "api": ["GeoMap.create", "addExtrusions"],
-    "page": ["isard_webgpu"],
+    "page": ["isard_services", "isard_webgpu"],
     "workers": {
       "basemap": []
     },
@@ -144,7 +144,7 @@
   },
   "geojson": {
     "api": ["GeoMap.create", "addFills", "addLines", "addSymbols"],
-    "page": ["isard_webgpu"],
+    "page": ["isard_services", "isard_webgpu"],
     "workers": {
       "basemap": ["isard_vector_tiles"]
     },
@@ -169,7 +169,7 @@
   },
   "globe-ign": {
     "api": ["GeoMap.create", "vectorTiles", "vectors"],
-    "page": ["isard_webgpu"],
+    "page": ["isard_services", "isard_webgpu"],
     "workers": {
       "basemap": ["isard_vector_tiles"]
     },
@@ -208,7 +208,7 @@
   },
   "lambert93": {
     "api": ["GeoMap.create", "addRaster", "addCrsGrid", "addLines", "addCircles", "addSymbols"],
-    "page": ["isard_coordinate_grids", "isard_webgpu"],
+    "page": ["isard_coordinate_grids", "isard_services", "isard_webgpu"],
     "workers": {
       "basemap": ["isard_vector_tiles"],
       "decoding": []
@@ -271,7 +271,7 @@
   },
   "mgrs": {
     "api": ["GeoMap.create", "addMgrsGrid", "addCircles", "addSymbols"],
-    "page": ["isard_webgpu"],
+    "page": ["isard_services", "isard_webgpu"],
     "workers": {},
     "services": ["Géoplateforme (IGN)", "OpenFreeMap"],
     "libraries": []
@@ -319,7 +319,7 @@
   },
   "network": {
     "api": ["GeoMap.create", "addNetwork"],
-    "page": ["isard_webgpu"],
+    "page": ["isard_services", "isard_webgpu"],
     "workers": {
       "basemap": []
     },
@@ -337,7 +337,7 @@
   },
   "ogc-features": {
     "api": ["GeoMap.create", "addFills", "addLines"],
-    "page": ["isard_webgpu"],
+    "page": ["isard_services", "isard_webgpu"],
     "workers": {
       "basemap": []
     },
@@ -346,7 +346,7 @@
   },
   "ogc-grid": {
     "api": ["GeoMap.create", "vectorTiles", "vectors"],
-    "page": ["isard_webgpu"],
+    "page": ["isard_services", "isard_webgpu"],
     "workers": {
       "basemap": ["isard_vector_tiles"]
     },
@@ -355,7 +355,7 @@
   },
   "ogc-tiles": {
     "api": ["GeoMap.create", "addRaster", "vectors"],
-    "page": ["isard_webgpu"],
+    "page": ["isard_services", "isard_webgpu"],
     "workers": {
       "basemap": ["isard_vector_tiles"]
     },
@@ -398,7 +398,7 @@
   },
   "panoramas": {
     "api": ["GeoMap.create", "addExtrusions", "addPanoramas"],
-    "page": ["isard_webgpu"],
+    "page": ["isard_services", "isard_webgpu"],
     "workers": {
       "basemap": []
     },
@@ -488,14 +488,14 @@
   },
   "projected-image": {
     "api": ["GeoMap.create", "addExtrusions", "addProjectedImage"],
-    "page": ["isard_webgpu"],
+    "page": ["isard_services", "isard_webgpu"],
     "workers": {},
     "services": ["Géoplateforme (IGN)", "Panoramax (OpenStreetMap France)"],
     "libraries": []
   },
   "raster-mask": {
     "api": ["GeoMap.create", "vectorTiles", "addRaster"],
-    "page": ["isard_webgpu"],
+    "page": ["isard_services", "isard_webgpu"],
     "workers": {
       "basemap": []
     },
@@ -602,7 +602,7 @@
   },
   "threejs": {
     "api": ["GeoMap.create", "addExtrusions", "addThreeLayer"],
-    "page": ["isard_webgpu"],
+    "page": ["isard_services", "isard_webgpu"],
     "workers": {
       "basemap": []
     },
@@ -687,14 +687,14 @@
   },
   "video": {
     "api": ["GeoMap.create", "addExtrusions", "addVideo"],
-    "page": ["isard_webgpu"],
+    "page": ["isard_services", "isard_webgpu"],
     "workers": {},
     "services": ["Géoplateforme (IGN)", "interactive-examples.mdn.mozilla.net"],
     "libraries": []
   },
   "viewshed": {
     "api": ["GeoMap.create", "addExtrusions"],
-    "page": ["isard_webgpu"],
+    "page": ["isard_services", "isard_webgpu"],
     "workers": {
       "basemap": []
     },

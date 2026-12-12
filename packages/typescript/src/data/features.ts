@@ -129,9 +129,8 @@ const noFeatures = <P>(kind: GeometryKind): FeatureColumns<P> => {
 
 /** The CRS of a file's positions: the one given, else its `.prj`'s (its axes honoured: the IGN's ADMIN EXPRESS in
  * EPSG:4326 writes its shapes latitude first), else the one it names; undefined for longitudes and latitudes */
-const fileCrs = (file: FeatureFile, read: FeatureFileRead): Crs | ApplicationCrs | undefined => {
-  if (file.crs !== undefined)
-    return typeof file.crs === 'string' && isGeographic(file.crs) ? undefined : getCrs(file.crs);
+const fileCrs = (given: CrsLike | undefined, read: FeatureFileRead): Crs | ApplicationCrs | undefined => {
+  if (given !== undefined) return typeof given === 'string' && isGeographic(given) ? undefined : getCrs(given);
   if (read.prj !== undefined) {
     const crs = crsOfWkt(read.prj, { axisOrder: true });
 
@@ -145,11 +144,13 @@ const fileCrs = (file: FeatureFile, read: FeatureFileRead): Crs | ApplicationCrs
   return read.crs === undefined || isGeographic(read.crs) ? undefined : getCrs(read.crs);
 };
 
-/** A file read, as a layer of its kind keeps it: its positions into Mercator, from its CRS */
-const fileColumns = <P>(file: FeatureFile, read: FeatureFileRead, kind: GeometryKind): FeatureColumns<P> => {
+/** Features read by the features module, as a layer of their kind keeps them: their positions into Mercator, from
+ * the CRS given (a file's `crs`), else the one they name. A WFS followed's tiles too (`map.followWfs`), the geodesy
+ * module ready */
+export const readColumns = <P>(read: FeatureFileRead, kind: GeometryKind, crs?: CrsLike): FeatureColumns<P> => {
   const { positions, heights, offsets } = read;
 
-  toMercator(positions, fileCrs(file, read));
+  toMercator(positions, fileCrs(crs, read));
 
   return new FeatureColumns<P>({ kind, positions, heights, offsets }, new Map(read.attributes));
 };
@@ -174,6 +175,9 @@ export const polygonGeometry = (features: readonly Feature<unknown>[], crs?: Crs
   fillArrays(geoJsonGeometry((i) => features[i]?.geometry ?? null, features.length, 'polygons', crs));
 
 // ── Layers ──
+
+/** The geometry each kind of feature layer draws */
+const GEOMETRY_KINDS = { circles: 'points', fills: 'polygons', lines: 'lines', volumes: 'polygons' } as const;
 
 /** What every feature layer shares: its data (`D`, read into its rows `R`), its style in the engine, values, filter */
 export abstract class FeatureLayer<
@@ -234,7 +238,7 @@ export abstract class FeatureLayer<
 
         const byKind = filesRead.get(data) ?? new Map();
 
-        byKind.set(kind, fileColumns(data, features, kind));
+        byKind.set(kind, readColumns(features, kind, data.crs));
         filesRead.set(data, byKind);
         this.setData(data);
       }),
@@ -280,10 +284,28 @@ export abstract class FeatureLayer<
 
   /** Replaces the features; the style is evaluated again for them */
   setData(data: D): void {
+    this.replaceRows(this.read(data));
+    this.readFile(data);
+  }
+
+  /** @internal Replaces the features by features already in columns, in Mercator (a WFS followed, `map.followWfs`) */
+  setColumns(
+    this: FeatureLayer<P, FeatureLayerStyle<P>, FeatureLayerData<P>, FeatureLayerRows<P>>,
+    columns: FeatureColumns<P>,
+  ): void {
+    this.replaceRows(columns);
+  }
+
+  /** @internal The geometry its features are read in (a WFS followed's tiles) */
+  get geometryKind(): GeometryKind {
+    return GEOMETRY_KINDS[this.kind];
+  }
+
+  /** New rows drawn: the style evaluated again for them */
+  private replaceRows(rows: R): void {
     const before = this.rows.length;
 
-    this.rows = this.read(data);
-    this.readFile(data);
+    this.rows = rows;
     if (this.rows.length !== before) this.values = undefined;
     // A new feature count needs new textures: the layer is created again at its place
     if (this.rows.length !== before) this.recreate();

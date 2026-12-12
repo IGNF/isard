@@ -3,7 +3,7 @@
  * tile around the view, as iTowns' `WFSSource` does, raised to their height. Moving the map asks for the tiles it comes
  * to and cancels those it leaves; never the whole city at once.
  */
-import type { FollowedWfs } from 'isard';
+import type { ExtrusionLayer } from 'isard';
 import { IsardMap, useMap, useMapEvent } from 'isard/react';
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -14,20 +14,21 @@ type Building = { hauteur: number | null };
 /** The buildings followed while mounted; their count once the view settles */
 const Buildings = ({ onCount }: { onCount: (count: number) => void }) => {
   const map = useMap();
-  const followed = useRef<FollowedWfs<Building>>(undefined);
+  const buildings = useRef<ExtrusionLayer<Building>>(undefined);
 
   useEffect(() => {
     if (!map) return undefined;
 
     const layer = map.addExtrusions<Building>({ data: [], height: (p) => p.hauteur ?? 6, color: '#d9d6cc' });
 
-    followed.current = map.followWfs(layer, { typeName: 'BDTOPO_V3:batiment', zoom: 16 });
+    buildings.current = layer;
+    map.followWfs(layer, { typeName: 'BDTOPO_V3:batiment', zoom: 16 });
 
     // Removed with the layer, its following stopped
     return () => layer.remove();
   }, [map]);
   useMapEvent('idle', () => {
-    if (followed.current) onCount(followed.current.data.features.length);
+    if (buildings.current) onCount(buildings.current.properties().length);
   });
 
   return null;

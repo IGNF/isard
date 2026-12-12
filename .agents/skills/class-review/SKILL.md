@@ -36,7 +36,7 @@ module that holds state.
 | 8 | **No domain rule in the display class** | `isStreet`, `dashes`, `lineCap` evaluated in the layer; they are pure functions of the style | `place-the-code` |
 | 9 | **The name says the content** | `context`, `state`, `utils`, `Renderer` (a style key on the worker side, not a renderer) | `architecture-review` |
 | 9 bis | **Generated rather than written** | a public SDK class written by hand while its options, its settings and its events can be declared in Rust | `generated-api` |
-| 10 | **Same shape as its siblings** | two tile layers that follow the view through two mechanisms (`vectorTilesInView` and `tilesAround`) | — |
+| 10 | **Same shape as its siblings** | two tile layers that follow the view through two mechanisms (the streaming's traversal and `tilesAround`) | — |
 
 Check 3 has no "internal" exception: an `@internal` set from outside is a hidden dependency like any other.
 

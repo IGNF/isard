@@ -43,7 +43,6 @@ export {
   batiments3d,
   bdtopoBuildings,
   bdtopoRoofs,
-  geoplateformeWfs,
   geoplateformeWms,
   geoplateformeWmts,
   IGN_ATTRIBUTION,
@@ -68,13 +67,7 @@ export {
   type RpfFrame,
 } from './cartography/nitf.ts';
 export { type NitfOptions, nitfGrid } from './cartography/nitflayer.ts';
-export {
-  type OgcFeaturesOptions,
-  type OgcSource,
-  type OgcSourceOptions,
-  ogcFeatures,
-  ogcSource,
-} from './cartography/ogcapi.ts';
+export { type OgcSource, type OgcSourceOptions, ogcSource } from './cartography/ogcapi.ts';
 export { RasterLayer, type RasterOptions } from './cartography/raster.api.ts';
 export type { Overlap, SymbolOptions, SymbolStyle } from './cartography/symbols.ts';
 export { SymbolLayer } from './cartography/symbols.ts';
@@ -149,7 +142,6 @@ export type {
 } from './data/features.ts';
 export { FeatureLayer, parseColor } from './data/features.ts';
 export type { FeatureFileFormat, ShapefileParts } from './data/files.ts';
-export type { FeatureDataLayer, FollowedWfs, FollowWfsOptions } from './data/follow-wfs.ts';
 export type { GeoArrowTable } from './data/geoarrow.ts';
 export { reproject } from './data/reproject.ts';
 export { type ReadBytes, type SchemaEntry, SqliteFile, type SqlRow, type SqlValue } from './data/sqlite.ts';
@@ -225,6 +217,7 @@ export type {
 export { CLASSIFICATIONS, ELEVATION_RAMP, PointCloudLayer, vpcFiles } from './lidar/pointclouds.ts';
 export type { SplatsOptions } from './lidar/splats.ts';
 export type { Effect, EffectOptions } from './map/effect.ts';
+export type { FollowedLayer, FollowedWfs, FollowWfsOptions } from './map/follow.ts';
 export type { HoverPicking } from './map/hover-pick.ts';
 export type { InScene, SceneHost } from './map/in-scene.ts';
 export type {
@@ -248,6 +241,7 @@ export {
   geoplateformeIsochrone,
   geoplateformeReverseGeocode,
   geoplateformeRoute,
+  geoplateformeWfs,
   type Isochrone,
   type IsochroneCost,
   type IsochroneDirection,
@@ -256,6 +250,7 @@ export {
   type OgcMapTiles,
   type OgcTiles,
   ogcCollections,
+  ogcFeatures,
   ogcMapTiles,
   ogcTiles,
   type PlaceKind,

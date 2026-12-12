@@ -159,12 +159,17 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `ign-plan-grey`, `ign-ortho` and the hillshade theirs (`rasterBasemapTemplate`, `rasterBasemapLook`); the same URLs as
   before. The native app's basemap (wgpu and Metal) is the same preset, its own WMTS template gone. `BASEMAPS` and
   `HILLSHADE` are gone from `basemaps.ts`; the map module grows by the templates (`bindings/map` on `isard-layers`).
-- `setTerrain`, `elevationAt` and the relief's options (`TerrainOptions`, `TerrainSource`, `TerrainModel`,
-  `TerrainEncoding`, `TerrainFormat`, `TerrainMode`) are declared in Rust (`isard-layers::relief::api`,
-  `relief::presets`) and generated into the TypeScript facade, Python (`set_terrain`, `elevation_at`) and React Native.
-  The engine reads the whole value `setTerrain` takes, its exaggeration included (`isard_engine::map::Map::set_terrain`,
-  one function for the page and the native application). `TerrainOptions` now extends `TerrainSource`;
-  `setTerrain(undefined)` turns the relief off, as `false` does.
+- `map.followWfs` follows its WFS in Rust: the engine chooses the view's tiles at the level followed, the nearest
+  first, keeps, cancels and lets go of them (`isard-layers::feature_layers::follow`, on the graphic engine's
+  streaming), the page downloads them with its request rules and the features module reads each tile's GeoJSON and
+  gathers the tiles shown into the layer's columns, one feature once by its id (`FollowedTiles`). A request left
+  behind is cancelled after 250 ms, as the rasters' and vector tiles'. API changes: the follow's `data` getter is
+  removed, the features drawn are the layer's (`layer.features`, an extrusion layer's `properties()`);
+  `FollowedWfs` is no longer generic; `followWfs` takes a fill, line, circle or extrusion layer (`FollowedLayer`,
+  in place of `FeatureDataLayer`); the engine's `vectorTilesInView` is removed.
+- `geoplateformeWfs` and `ogcFeatures` are built in Rust (`isard-layers::feature_layers::sources::{wfs,
+  ogc_features}`, by the services module): their requests and paging written there, the pages gathered by the page;
+  the same GeoJSON result. `OgcFeaturesOptions` is removed (the options written inline).
 - Natively, a 3D Tiles layer's contents (its tiles, its external tilesets and implicit subtrees) are downloaded and
   decoded as tasks on the application's threads (`isard-layers::city::tiles3d::task`, through the `Fetch` and `Tasks`
   ports) instead of on the frame's thread; the task tells a tileset from a tile by its bytes, and inflates a tile's SPZ
@@ -187,6 +192,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   a failure still bypasses the HTTP cache in a browser. A model layer's glTF binary is read by `decodeModel` into a
   mesh in words with its images prepared (`modelArrived(id, words, images)`); a COLLADA document's images are decoded
   through the `ImageDecode` port. COPC's, EPT's and VPC's files are downloaded in a browser through the `Fetch` port.
+- `setTerrain`, `elevationAt` and the relief's options (`TerrainOptions`, `TerrainSource`, `TerrainModel`,
+  `TerrainEncoding`, `TerrainFormat`, `TerrainMode`) are declared in Rust (`isard-layers::relief::api`,
+  `relief::presets`) and generated into the TypeScript facade, Python (`set_terrain`, `elevation_at`) and React Native.
+  The engine reads the whole value `setTerrain` takes, its exaggeration included (`isard_engine::map::Map::set_terrain`,
+  one function for the page and the native application). `TerrainOptions` now extends `TerrainSource`;
+  `setTerrain(undefined)` turns the relief off, as `false` does.
 
 ### Added
 

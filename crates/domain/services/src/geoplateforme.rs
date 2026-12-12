@@ -9,8 +9,9 @@
 use crate::elevation::Elevation;
 use crate::geocoding::{GeocodedPlace, Geocoder, PlaceKind, ReverseGeocoder};
 use crate::routing::{Isochrone, IsochroneQuery, Named, Route, RouteQuery, Router};
-use crate::{ServiceError, get, query_value, unreadable};
+use crate::{ServiceError, get, unreadable};
 use isard_system::Fetch;
+use isard_system::url::component as query_value;
 use serde::de::{self, IgnoredAny, IntoDeserializer, MapAccess, SeqAccess, Visitor, value};
 use serde::{Deserialize, Deserializer};
 use std::marker::PhantomData;

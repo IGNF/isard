@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { ogcFeatures, ogcSource } from '../../src/cartography/ogcapi.ts';
+import { ogcSource } from '../../src/cartography/ogcapi.ts';
+import { ogcFeatures } from '../../src/services/services.api.ts';
 import { loadServices } from '../shared/services.ts';
 
 await loadServices();

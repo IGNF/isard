@@ -7,9 +7,9 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import type { OgcFeaturesOptions } from '../cartography/ogcapi.ts';
 import type { FeatureCollection, FeatureFile, Properties } from '../data/features.ts';
 import type { GeoMap } from '../map.ts';
+import type { ogcFeatures as ogcFeaturesOf } from '../services/services.api.ts';
 import { request } from '../util/fetch.ts';
 import type { TimedField } from '../weather/flow.ts';
 import type * as Grids from '../weather/grids.ts';
@@ -55,7 +55,7 @@ export const wfs = <P = Properties>(
   options: { count?: number; srsName?: string } = {},
 ): Source<FeatureCollection<P>> =>
   source(`wfs:${JSON.stringify([typeName, box, options])}`, async (signal) => {
-    const { geoplateformeWfs } = await import('../cartography/geoplateforme.ts');
+    const { geoplateformeWfs } = await import('../services/services.api.ts');
 
     return geoplateformeWfs<P>(typeName, box, { ...options, signal });
   });
@@ -64,10 +64,10 @@ export const wfs = <P = Properties>(
 export const ogcFeatures = <P = Properties>(
   url: string,
   collection: string,
-  options: Omit<OgcFeaturesOptions, 'signal'> = {},
+  options: Omit<NonNullable<Parameters<typeof ogcFeaturesOf>[2]>, 'signal'> = {},
 ): Source<FeatureCollection<P>> =>
   source(`ogcFeatures:${JSON.stringify([url, collection, options])}`, async (signal) => {
-    const { ogcFeatures: load } = await import('../cartography/ogcapi.ts');
+    const { ogcFeatures: load } = await import('../services/services.api.ts');
 
     return load<P>(url, collection, { ...options, signal });
   });

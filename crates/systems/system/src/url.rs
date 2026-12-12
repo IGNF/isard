@@ -1,5 +1,6 @@
 //! URLs: a reference resolved against the URL of the document holding it (a tileset's content, a Virtual Point
-//! Cloud's files, an OGC API's links), every format's and service's alike
+//! Cloud's files, an OGC API's links), every format's and service's alike; a value written into a URL's query as the
+//! browser writes it (`component`, `form_value`), so that the requests are the SDK's byte for byte
 
 /// `uri` resolved against `base`, the URL of the document holding it: as it is when absolute (a scheme, or `data:`),
 /// against `base`'s origin when it starts with `/`, else against its directory; `base`'s query left out
@@ -38,9 +39,58 @@ pub fn resolve_signed(base: &str, uri: &str) -> String {
     }
 }
 
+/// `text` as a value of a URL's query, encoded as JavaScript's `encodeURIComponent` encodes it: everything but letters,
+/// digits and `-_.!~*'()` as `%XX` of its UTF-8 bytes
+#[must_use]
+pub fn component(text: &str) -> String {
+    escaped(text, b"-_.!~*'()", false)
+}
+
+/// `text` as a value of a URL's query, encoded as the browser's `URLSearchParams` encodes it: everything but letters,
+/// digits and `*-._` as `%XX` of its UTF-8 bytes, a space as `+`
+#[must_use]
+pub fn form_value(text: &str) -> String {
+    escaped(text, b"*-._", true)
+}
+
+/// Each byte of `text` kept when a letter, a digit or one of `kept`, else written `%XX` (a space `+` if `space_plus`)
+fn escaped(text: &str, kept: &[u8], space_plus: bool) -> String {
+    use std::fmt::Write;
+
+    text.bytes().fold(String::with_capacity(text.len()), |mut out, b| {
+        if b.is_ascii_alphanumeric() || kept.contains(&b) {
+            out.push(char::from(b));
+        } else if b == b' ' && space_plus {
+            out.push('+');
+        } else {
+            let _ = write!(out, "%{b:02X}");
+        }
+
+        out
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_component_is_encoded_as_encode_uri_component() {
+        assert_eq!(component("rue de rivoli"), "rue%20de%20rivoli");
+        assert_eq!(component("cathédrale"), "cath%C3%A9drale");
+        assert_eq!(component("a-b_c.d!e~f*g'h(i)"), "a-b_c.d!e~f*g'h(i)");
+        assert_eq!(component("a&b=c/d?e#f+g"), "a%26b%3Dc%2Fd%3Fe%23f%2Bg");
+    }
+
+    #[test]
+    fn a_form_value_is_encoded_as_url_search_params() {
+        assert_eq!(form_value("a b"), "a+b");
+        assert_eq!(
+            form_value("48.84,2.41,urn:ogc:def:crs:EPSG::4326"),
+            "48.84%2C2.41%2Curn%3Aogc%3Adef%3Acrs%3AEPSG%3A%3A4326"
+        );
+        assert_eq!(form_value("a*b-c.d_e~f'g!"), "a*b-c.d_e%7Ef%27g%21");
+    }
 
     #[test]
     fn against_the_origin_the_directory_or_as_it_is() {

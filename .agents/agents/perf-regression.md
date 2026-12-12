@@ -46,6 +46,10 @@ each command.
 - **Uploads**: a `queue.write_buffer` of several MB holds the main thread; `create_buffer_init`.
 - **Allocation per frame**: a `Vec` recreated instead of being cleared and reused.
 - **CPU clock on Apple Silicon**: a branch that removes background work can read more main-thread ms/frame for identical code; `perf:main` holds the clock with a constant one-core load; check with the same load on both sides or by comparing the compiled wasm.
+- **A selection moved onto `streaming` takes every tile in reach**: `StreamedTiles { first_level: 0, refine_pixels:
+  f64::MIN_POSITIVE }` splits every tile within the reach, where the old `select_lifted` left out those small on
+  screen. More draws per frame, same frame time; count the tiles or features handed to the layer, and keep the old
+  selection's `first_level` and `refine_pixels`.
 
 ## Report
 

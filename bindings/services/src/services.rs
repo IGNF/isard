@@ -9,7 +9,9 @@
 //! a `read…` function declared `api(function, module = "services", name = …, ask = …, returns = …)` (`flat` where it returns numbers rebuilt into records, wasm-facade's) is the SDK's function
 //! `name`, taking the parameters of its `ask` function (those marked `option` in its options, at their `default`).
 //! A service of several requests in a row (`follows`: a list of tilesets, the one taken, its tile matrix set) asks with a
-//! `Step` and reads each answer into the next `Step`, the state between two requests carried as text.
+//! `Step` and reads each answer into the next `Step`, the state between two requests carried as text. A service of
+//! features asked page by page (`pages`: a WFS, OGC API - Features, in `features`) asks its next pages together and
+//! reads from each only what chooses the next ones; the page gathers the features of the pages.
 
 use isard_layers::xyz::tile_matrix_set::{TileMatrix, TileMatrixSet};
 use isard_services::catalog::ogc_api::{OgcDataType, OgcTileset, TilesetAnswer};
@@ -19,6 +21,8 @@ use isard_services::geoplateforme as gp;
 use isard_services::routing::{IsochroneQuery, Named, RouteQuery};
 use std::cell::RefCell;
 use wasm_bindgen::prelude::*;
+
+mod features;
 
 /// What separates the texts of a read in `readTexts`: the ASCII unit separator, never in a label
 const TEXT_SEPARATOR: char = '\u{1f}';
@@ -75,7 +79,7 @@ fn places(places: Vec<GeocodedPlace>) -> Vec<f64> {
 }
 
 /// A record written as JSON, for those that nest (an isochrone, a catalog)
-fn json(value: &impl serde::Serialize) -> String {
+pub(crate) fn json(value: &impl serde::Serialize) -> String {
     serde_json::to_string(value).unwrap_or_default()
 }
 

@@ -1,0 +1,268 @@
+//! A WFS followed as the camera moves (`followWfs`): the features of the tiles in view, at one level, each tile a box
+//! asked for (`sources::wfs`), as `OpenLayers`' `loadingstrategy.tile` and iTowns' `WFSSource` do; a box asked for at
+//! each move (`bbox`) would ask everything again.
+//!
+//! The tiles are a quadtree streamed by the engine (`isard_graphic_engine::streaming`) whose only level with content is
+//! the one followed: the streaming says which tiles to ask for (the nearest first), which requests to cancel (tiles
+//! left behind) and which tiles to let go (its least recently seen past `kept`: the cache). What a tile holds (its
+//! features in columns) is the page's: it is read where the page downloads it, and the tiles shown gathered there into
+//! the layer's data, one feature once by its id where it crosses tiles (`isard_data::features::gather`).
+
+use super::sources::wfs::GetFeature;
+use crate::xyz::source::{RASTER_PIXELS, XyzSource, key_tile};
+use glam::DVec3;
+use isard_graphic_engine::streaming::Streaming;
+use isard_map::camera::View;
+use isard_map::camera::tiles::{ReliefTops, StreamedTiles, TileMeasure};
+use std::f64::consts::PI;
+
+/// How far the tiles are asked for, in distances from the camera to the view's center: the same whatever the map's
+/// quality (a box asked for far off fills the server and the layer for little seen)
+pub const FOLLOW_REACH: f64 = 3.0;
+/// Tiles held at most, those asked for counted: a view to the horizon has hundreds, the nearest are asked
+pub const MAX_TILES: usize = 48;
+/// The size on screen a tile of the level followed must come near to be asked (CSS pixels): a tile far down a tilted
+/// view, which would show under half of it, is left out (`TileMeasure::reaches_first_level`), as the SDK's selection
+/// of the followed tiles did (`select_lifted` at twice `RASTER_PIXELS`)
+const FOLLOW_PIXELS: f64 = 2.0 * RASTER_PIXELS;
+
+/// A WFS followed: its requests, the tiles' tree as the view streams it
+pub struct Follow {
+    /// The request of a tile's box (its `bounds` each tile's)
+    request: GetFeature,
+    source: XyzSource,
+    streaming: Streaming<()>,
+}
+
+/// What the page is asked to do after an update
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct FollowWork {
+    /// Tiles to download, the nearest first: their node and their URL
+    pub load: Vec<(u32, String)>,
+    /// The requests to cancel (by node): tiles left behind
+    pub cancel: Vec<u32>,
+    /// The tiles let go (by node): their features dropped
+    pub unload: Vec<u32>,
+    /// When to update again though the view does not move (ms, the clock of `now`): a request waiting its turn, a
+    /// retry
+    pub wake: Option<f64>,
+}
+
+impl Follow {
+    /// Follows the features `request` asks for, by tiles of level `zoom`, keeping `kept` tiles out of view
+    #[must_use]
+    pub fn new(request: GetFeature, zoom: u8, kept: usize) -> Self {
+        // Every tile weighs 1: the streaming's budget of bytes kept counts tiles
+        let mut streaming = Streaming::new(DVec3::ZERO, 1.0, kept);
+
+        streaming.max_requests = MAX_TILES;
+        streaming.policy.max_contents = kept.max(MAX_TILES);
+
+        Self {
+            request,
+            source: XyzSource {
+                first_level: zoom,
+                deepest: zoom,
+                refine_pixels: f64::MIN_POSITIVE,
+            },
+            streaming,
+        }
+    }
+
+    /// Brings the tiles to `view` (its tiles lifted to the relief's `tops`) at `now` (ms): what to download, cancel
+    /// and drop
+    pub fn update(&mut self, view: &View, tops: &ReliefTops, now: f64) -> FollowWork {
+        let tiles = StreamedTiles {
+            measure: TileMeasure::new(view, tops, FOLLOW_REACH),
+            key_tile,
+            // Above the level followed, a tile is refined only where that level shows large enough: the far tiles of
+            // a tilted view, small on screen, are not asked
+            refine_pixels: FOLLOW_PIXELS,
+            first_level: self.source.first_level,
+        };
+        let wake = self.streaming.update(&self.source, &tiles, (true, false), now);
+        let work = self.streaming.take_work();
+
+        FollowWork {
+            load: work
+                .load
+                .iter()
+                .map(|load| (load.node, self.tile_url(key_tile(load.key))))
+                .collect(),
+            cancel: work.cancel,
+            unload: work.unload,
+            wake,
+        }
+    }
+
+    /// The features of tile `node` arrived: false when it is no longer wanted (cancelled meanwhile), for the page to
+    /// drop them
+    pub fn loaded(&mut self, node: u32) -> bool {
+        self.streaming.loaded(node, (), 1).is_ok()
+    }
+
+    /// The request of tile `node` failed at `now` (ms): asked again after a pause
+    pub fn failed(&mut self, node: u32, now: f64) {
+        self.streaming.failed(node, now);
+    }
+
+    /// The tiles the view shows, loaded: those whose features the layer draws
+    #[must_use]
+    pub fn shown(&self) -> &[u32] {
+        self.streaming.drawn()
+    }
+
+    /// The URL of tile `z/x/y`'s box
+    fn tile_url(&self, (z, x, y): (u8, u32, u32)) -> String {
+        let n = f64::from(1u32 << z);
+        let longitude = |x: f64| x * 360.0 - 180.0;
+        // As the SDK computed it, to the last bit: the same requests (the visual tests answer them from recordings)
+        let latitude = |y: f64| (PI * (1.0 - 2.0 * y)).sinh().atan() * 180.0 / PI;
+        let (x, y) = (f64::from(x), f64::from(y));
+
+        GetFeature {
+            bounds: [
+                longitude(x / n),
+                latitude((y + 1.0) / n),
+                longitude((x + 1.0) / n),
+                latitude(y / n),
+            ],
+            ..self.request.clone()
+        }
+        .url()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::feature_layers::sources::wfs::GEOPLATEFORME;
+    use isard_map::camera::Camera;
+
+    fn buildings(zoom: u8, kept: usize) -> Follow {
+        let request = GetFeature {
+            url: GEOPLATEFORME.to_owned(),
+            type_name: "BDTOPO_V3:batiment".to_owned(),
+            bounds: [0.0; 4],
+            srs_name: None,
+            count: 5000,
+            start: 0,
+            params: Vec::new(),
+        };
+
+        Follow::new(request, zoom, kept)
+    }
+
+    fn paris(lon: f64) -> View {
+        let mut camera = Camera::new(lon, 48.8606, 15.6);
+
+        camera.width = 1280.0;
+        camera.height = 800.0;
+        camera.pitch = 55.0;
+
+        camera.view()
+    }
+
+    fn tiles(follow: &Follow, nodes: &[u32]) -> Vec<(u8, u32, u32)> {
+        nodes
+            .iter()
+            .map(|&node| key_tile(follow.streaming.tree().key(node)))
+            .collect()
+    }
+
+    #[test]
+    fn the_tiles_asked_are_the_view_s_at_the_level_followed_the_nearest_first() {
+        let mut follow = buildings(16, 64);
+        let work = follow.update(&paris(2.3376), &ReliefTops::default(), 0.0);
+        let asked: Vec<u32> = work.load.iter().map(|(node, _)| *node).collect();
+        let tiles = tiles(&follow, &asked);
+
+        assert!(!tiles.is_empty() && tiles.len() <= MAX_TILES);
+        assert!(tiles.iter().all(|&(z, _, _)| z == 16));
+        // Only those that show large enough (13 here), not every tile within the reach (35): far down the tilted view
+        // a tile is too small to be worth its box
+        assert!(tiles.len() < 20, "{}", tiles.len());
+        // The view's center (2.3376, 48.8606) lies in tile 16/33193/22545
+        assert!(tiles[..4].contains(&(16, 33193, 22545)));
+        assert!(work.load[0].1.starts_with(GEOPLATEFORME));
+        assert!(work.load[0].1.contains("&COUNT=5000"));
+    }
+
+    #[test]
+    fn a_tile_s_box_is_asked_latitude_first_as_the_sdk_asked_it() {
+        let follow = buildings(16, 64);
+        let url = follow.tile_url((16, 33193, 22548));
+        let bbox = url
+            .split("&BBOX=")
+            .nth(1)
+            .and_then(|rest| rest.split('&').next())
+            .unwrap();
+        let (numbers, crs) = bbox.rsplit_once("%2C").unwrap();
+        let numbers: Vec<f64> = numbers.split("%2C").map(|n| n.parse().unwrap()).collect();
+
+        assert_eq!(crs, "urn%3Aogc%3Adef%3Acrs%3AEPSG%3A%3A4326");
+        // The latitudes come from the platform's `sinh` and `atan`: equal to the last digits only
+        let expected = [
+            48.846_643_406_835_84,
+            2.334_594_726_562_5,
+            48.850_258_199_721_495,
+            2.340_087_890_625,
+        ];
+        assert!(
+            numbers.iter().zip(expected).all(|(n, e)| (n - e).abs() < 1e-9),
+            "{numbers:?}"
+        );
+    }
+
+    #[test]
+    fn the_tiles_shown_are_those_loaded_and_the_requests_left_behind_are_cancelled() {
+        let mut follow = buildings(16, 64);
+        let tops = ReliefTops::default();
+        let first = follow.update(&paris(2.3376), &tops, 0.0);
+        let (node, _) = first.load[0];
+
+        assert!(follow.loaded(node));
+        follow.update(&paris(2.3376), &tops, 10.0);
+        assert_eq!(follow.shown(), [node]);
+
+        // Far to the east: the requests still in flight are cancelled once left behind a moment (the streaming's
+        // `CANCEL_AFTER_MS`), the tile loaded kept out of view
+        follow.update(&paris(4.0), &tops, 1000.0);
+        let moved = follow.update(&paris(4.0), &tops, 1500.0);
+
+        assert!(moved.cancel.len() >= first.load.len() - 1);
+        assert!(!moved.cancel.contains(&node));
+        assert!(!moved.unload.contains(&node));
+        assert_eq!(follow.shown(), [0u32; 0]);
+    }
+
+    #[test]
+    fn past_the_tiles_kept_the_least_recently_seen_are_dropped() {
+        let mut follow = buildings(16, 0);
+        let tops = ReliefTops::default();
+        let first = follow.update(&paris(2.3376), &tops, 0.0);
+
+        for (node, _) in &first.load {
+            assert!(follow.loaded(*node));
+        }
+
+        let moved = follow.update(&paris(4.0), &tops, 1000.0);
+        let mut dropped = moved.unload.clone();
+        let mut loaded: Vec<u32> = first.load.iter().map(|(node, _)| *node).collect();
+
+        dropped.sort_unstable();
+        loaded.sort_unstable();
+        assert_eq!(dropped, loaded);
+    }
+
+    #[test]
+    fn a_tile_cancelled_before_its_answer_is_not_kept() {
+        let mut follow = buildings(16, 64);
+        let tops = ReliefTops::default();
+        let first = follow.update(&paris(2.3376), &tops, 0.0);
+
+        follow.update(&paris(4.0), &tops, 1000.0);
+        follow.update(&paris(4.0), &tops, 1500.0);
+        assert!(!follow.loaded(first.load[0].0));
+    }
+}

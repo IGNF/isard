@@ -62,6 +62,8 @@ pub struct Map<L: ?Sized, C> {
     pub vector_tasks: std::collections::BTreeMap<u32, isard_layers::vector_tiles::layer::VectorTileTasks>,
     /// Where its model layers' files are loaded (the page's decoding workers, native threads), by layer id
     pub model_files: isard_layers::city::models::file::ModelFiles,
+    /// The WFS followed as the camera moves (`followWfs`), by id (`add_follow`)
+    pub follows: std::collections::BTreeMap<u32, isard_layers::feature_layers::follow::Follow>,
     /// Where its 3D Tiles layers' contents are downloaded and decoded (`set_tiles3d_tasks`), shared by those layers
     pub tiles3d_tasks: std::rc::Rc<std::cell::RefCell<isard_layers::city::tiles3d::task::ContentTasks>>,
 }
@@ -134,6 +136,7 @@ impl<L: ?Sized, C> Default for Map<L, C> {
             arrived_vector_tiles: std::collections::VecDeque::new(),
             vector_tasks: std::collections::BTreeMap::new(),
             model_files: isard_layers::city::models::file::ModelFiles::default(),
+            follows: std::collections::BTreeMap::new(),
             tiles3d_tasks: std::rc::Rc::default(),
         }
     }

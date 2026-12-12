@@ -16,6 +16,7 @@ pub enum PropertyValue {
 
 pub mod attributes;
 pub mod formats;
+pub mod gather;
 pub mod geometry;
 pub mod writer;
 

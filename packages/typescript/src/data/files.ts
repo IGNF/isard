@@ -108,7 +108,8 @@ export const featuresModule = (module: WebAssembly.Module = compiledFeaturesModu
 
 // ── Reading ──
 
-const KIND_NUMBERS: Record<GeometryKind, number> = { points: 0, lines: 1, polygons: 2 };
+/** The geometry kinds as the features module numbers them */
+export const KIND_NUMBERS: Record<GeometryKind, number> = { points: 0, lines: 1, polygons: 2 };
 
 const utf8 = new TextDecoder();
 
@@ -227,8 +228,8 @@ const columnOf = (features: FileFeatures, index: number): AttributeColumn => {
   return { type: 'values', values: JSON.parse(features.values(index)) as unknown[] };
 };
 
-/** What the module read, taken out of it (then freed) */
-const takenOut = (features: FileFeatures, prj: string | undefined): FeatureFileRead => {
+/** What the module read, taken out of it (then freed): a file, or a WFS followed's tiles */
+export const takenOut = (features: FileFeatures, prj: string | undefined): FeatureFileRead => {
   try {
     return {
       positions: features.positions(),

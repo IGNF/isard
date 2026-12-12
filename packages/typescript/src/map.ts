@@ -36,7 +36,6 @@ import { type NitfOptions, nitfLayers } from './cartography/nitflayer.ts';
 import type { RasterLayer } from './cartography/raster.api.ts';
 import { SymbolAtlases } from './cartography/symbol-atlases.ts';
 import { SymbolLayer, type SymbolOptions, symbolStyle } from './cartography/symbols.ts';
-import { tileTriples } from './cartography/vectortiles/tiles.ts';
 import { VectorTiles, type VectorTilesOptions } from './cartography/vectortiles.ts';
 import { ExtrusionLayer, type ExtrusionOptions, extrusionStyle } from './city/extrusions.ts';
 import { ModelLayer } from './city/models.api.ts';
@@ -46,13 +45,6 @@ import { VolumeLayer, type VolumeOptions, volumeStyle } from './city/volumes.ts'
 import type { GeometryKind } from './data/columns.ts';
 import type { Feature, Properties } from './data/features.ts';
 import type { FeatureFileRead, FeatureFileSource } from './data/files.ts';
-import {
-  type FeatureDataLayer,
-  FOLLOW_REACH,
-  type FollowedWfs,
-  type FollowWfsOptions,
-  followWfs,
-} from './data/follow-wfs.ts';
 import { vectorTilesModule } from './decoding/basemap/module.ts';
 import {
   coordinateGridsUrl,
@@ -73,7 +65,7 @@ import { addPhoto, type PhotoOptions } from './imagery/photos.ts';
 import { ProjectedImage, type ProjectedImageOptions, readPhoto } from './imagery/projected-image.ts';
 import { Video, type VideoOptions } from './imagery/video.ts';
 import { CustomLayer, type CustomLayerInterface } from './layers/custom.ts';
-import { Layer } from './layers/layers.ts';
+import type { Layer } from './layers/layers.ts';
 import { ShaderLayer, type ShaderLayerOptions } from './layers/shader.ts';
 import { PointCloudLayer, type PointCloudOptions } from './lidar/pointclouds.ts';
 import { type SplatsOptions, splatsTileset } from './lidar/splats.ts';
@@ -86,6 +78,7 @@ import { Effect, type EffectOptions } from './map/effect.ts';
 import { collisionSettings, mapSettings, planeCode } from './map/engine-settings.ts';
 import { MapEngines } from './map/engines.ts';
 import { MapListeners } from './map/events.ts';
+import { type FollowedLayer, type FollowedWfs, type FollowWfsOptions, WfsFollow } from './map/follow.ts';
 import { FrameLoop, type Step } from './map/frame-loop.ts';
 import { HoverPick, type HoverPicking, pickOnce } from './map/hover-pick.ts';
 import type { InScene, SceneHost } from './map/in-scene.ts';
@@ -1717,30 +1710,30 @@ export class GeoMap extends GeoMapApi {
 
   /**
    * Follows a WFS as the camera moves, as iTowns' `WFSSource`: the features of the tiles in view at one level (`zoom`,
-   * default 15), each a box asked for, cached and handed to `layer` (`setData`: a fill, line, circle or extrusion
-   * layer) as they arrive; the requests of tiles left behind cancelled. The Géoplateforme's by default (`url` for
-   * another WFS 2.0 with GeoJSON output). Stops with the layer, or with `stop()`.
+   * default 15), each a box asked for, cached and handed to `layer` (a fill, line, circle or extrusion layer) as they
+   * arrive; the requests of tiles left behind cancelled. The features drawn are the layer's (`layer.features`, an
+   * extrusion layer's `properties()`). The Géoplateforme's by default (`url` for another WFS 2.0 with GeoJSON output).
+   * Stops with the layer, or with `stop()`.
    * `map.followWfs(map.addExtrusions({ data: [], height: (p) => p.hauteur ?? 6 }), { typeName: 'BDTOPO_V3:batiment' })`
    */
-  followWfs<P = Properties>(layer: FeatureDataLayer<P>, options: FollowWfsOptions): FollowedWfs<P> {
-    const followed = followWfs<P>(
-      {
-        tilesInView: (zoom) => tileTriples(this.engine.vectorTilesInView(zoom, zoom, FOLLOW_REACH, new Uint32Array())),
-        onViewChange: (listener) => {
-          const offs = [this.on('moveend', listener), this.on('resize', listener), this.on('idle', listener)];
+  followWfs<P = Properties>(layer: FollowedLayer<P>, options: FollowWfsOptions): FollowedWfs {
+    const host = {
+      onViewChange: (listener: () => void) => {
+        const offs = [this.on('moveend', listener), this.on('resize', listener), this.on('idle', listener)];
 
-          return () => {
-            offs.forEach((off) => {
-              off();
-            });
-          };
-        },
+        return () => {
+          offs.forEach((off) => {
+            off();
+          });
+        };
       },
-      layer,
-      options,
-    );
+      forget: (item: InScene) => this.inScene.delete(item),
+    };
+    const followed = new WfsFollow<P>(host, layer, options);
 
-    if (layer instanceof Layer) layer.whenRemoved.push(() => followed.stop());
+    this.inScene.add(followed);
+    followed.attach(this.engine);
+    layer.whenRemoved.push(() => followed.stop());
 
     return followed;
   }
