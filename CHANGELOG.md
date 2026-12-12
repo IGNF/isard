@@ -14,6 +14,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   textures are an argument of the engine's `addTiles3d` (`setTiles3dCompressTextures` removed). A box set again by
   `refine` before the first is loaded resolves the first once the new box's tiles are there.
 
+- The former 3D Tiles crate `isard-tiles3d` (`legacy/crates/tiles3d`) is gone: its last test, the characterization of
+  the uploads, is `crates/domain/layers/tests/tiles3d_uploads.rs` (features `draco` and `sog`); the engine, the wgpu
+  renderer and the tools take the native decoders from `isard-layers` (features `draco` and `sog`) directly.
+
+- The map module's size budget follows its growth with the basemaps' sea and former names (#700): 49.9 KB gzipped.
+
 - `addLines`, `addCircles` and `addFills` read files themselves: `data: { url | bytes | parts, format }`, `format` one
   of `geojson`, `kml`, `gpx`, `csv`, `topojson`, `shapefile` (`FeatureFile`; a CSV's `lon`, `lat`, `wkt`, `delimiter`,
   a TopoJSON's object or a zip's Shapefile by `name`, `crs` over the file's own). The readers are Rust's

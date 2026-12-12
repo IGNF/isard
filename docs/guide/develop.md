@@ -13,7 +13,6 @@ crates/domain/geodesy/                 the domain computations: the bodies' elli
 legacy/crates/core/             the base (camera and its flat views, tile selection, draw list, polygons, styles) and the trades'
                                 folders (cartography, city, networks, analysis, imagery); the vector tiles module of the basemap
                                 workers (its `module` feature)
-legacy/crates/tiles3d/          3D Tiles tree, traversal and decoding (meshopt, quantization, b3dm, pnts, glb)
 legacy/crates/lidar/            point clouds: COPC (LAS header, octree hierarchy, LAZ chunks), the octree traversal; the LAZ
                                 decoder is built apart, the point cloud module of the workers
 legacy/crates/scene/            the scene without a GPU: each layer's state and draw lists (a folder per trade), the frame's graph
@@ -96,7 +95,7 @@ packages/typescript/test/ the same folders, a test per module mostly; shared/: t
 packages/typescript/vite.js the Vite plugin (isard/vite)
 ```
 
-`crates/domain/geodesy`, `legacy/crates/core`, `legacy/crates/scene`, `legacy/crates/tiles3d`, `legacy/crates/lidar` and `legacy/crates/weather` have no GPU and no I/O: tested natively (the raster cache,
+`crates/domain/geodesy`, `legacy/crates/core`, `legacy/crates/scene`, `legacy/crates/lidar` and `legacy/crates/weather` have no GPU and no I/O: tested natively (the raster cache,
 the 3D Tiles state, the styles, the labels' placement are there); `legacy/crates/engine` has no GPU (its host behind ports, a
 browser's or a native app's); `legacy/crates/renderers/wgpu` is built for WebAssembly and natively, `legacy/crates/renderers/metal`
 natively on Apple's systems. The package's pure

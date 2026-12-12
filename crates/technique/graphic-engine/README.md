@@ -12,8 +12,8 @@ cargo test -p isard-graphic-engine --all-features   # tests/shaders.rs: every WG
                                                     # former reader (data/collada.json and data/collada/,
                                                     # recorded by the script of commit 26a5f05c)
                                                     # `renderer::meshes` and `images` are characterized by
-                                                    # legacy/crates/tiles3d/tests/uploads.rs (reading the contents
-                                                    # of isard-layers) against tests/fixtures/mesh-uploads.json
+                                                    # crates/domain/layers/tests/tiles3d_uploads.rs (the contents
+                                                    # isard-layers reads) against tests/fixtures/mesh-uploads.json
 cargo bench -p isard-graphic-engine --all-features  # benches/formats.rs: glTF (meshopt, Draco, KTX2), meshopt streams
 ```
 

@@ -29,8 +29,6 @@ isard-map = { path = "../../../crates/domain/map" }
 isard-weather = { path = "../weather" }
 # The point clouds' style (`lidar::stream::ColorBy`), drawn by `isard_scene::lidar::points`
 isard-lidar = { path = "../lidar" }
-# The 3D Tiles layer's state (`city/tiles3d.rs`)
-tiles3d = { package = "isard-tiles3d", path = "../tiles3d", default-features = false }
 
 [dev-dependencies]
 # The tiles the visual tests recorded (tests/visual/fixtures/*.gz), read by the draw list's characterization, ungzipped

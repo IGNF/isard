@@ -211,13 +211,17 @@ const PARTS: Part[] = [
   {
     id: 'tiles3d',
     label: '3D Tiles & points',
-    sub: 'legacy/crates/tiles3d, lidar',
+    sub: 'layers::city::tiles3d, lidar',
     x: 800,
     y: 396,
     w: 170,
     h: 64,
     info: 'The 3D Tiles tree and the COPC octree traversed each frame: what is drawn, what is wanted by priority, what is dropped over the budgets.',
-    files: ['legacy/crates/tiles3d/src/', 'legacy/crates/lidar/src/', 'legacy/crates/engine/src/tiles3d.rs'],
+    files: [
+      'crates/domain/layers/src/city/tiles3d/',
+      'legacy/crates/lidar/src/',
+      'legacy/crates/engine/src/tiles3d.rs',
+    ],
   },
   {
     id: 'labels',

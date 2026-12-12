@@ -21,17 +21,16 @@ isard-map = { path = "../../../crates/domain/map" }
 # `isard tiles`: the camera and the tiles it chooses; `isard draws`: the draw lists, the frame's graph, the GPU's port
 isard-core = { path = "../core" }
 # The geometry made ready for the GPU (`scene`) and the vector tiles' mesh and buildings (`isard-layers`)
-isard-graphic-engine = { path = "../../../crates/technique/graphic-engine" }
+isard-graphic-engine = { path = "../../../crates/technique/graphic-engine", features = ["animation"] }
 # The GPU's memory port, its ledger for `isard draws`
 isard-rhi = { path = "../../../crates/systems/rhi" }
-isard-layers = { path = "../../../crates/domain/layers", features = ["tiles3d"] }
+# `isard splat-tiles`: the SOG files read and the splats' tiles checked; `isard inspect`: a tile decoded entirely here,
+# its Draco geometry and SPZ streams too, as the native engine decodes it, a model's rig with it
+isard-layers = { path = "../../../crates/domain/layers", features = ["draco", "sog"] }
 # `isard inspect`: LAS, LAZ and COPC files read and their points decompressed (the LAZ decoder, feature `laz`)
 isard-lidar = { path = "../lidar", features = ["laz"] }
 # `isard draws`: a layer of the scene prepared without a GPU, the frame walked from its graph
 isard-scene = { path = "../scene" }
-# `isard splat-tiles`: the SOG files read and the splats' tiles checked by its decoders; `isard inspect`: a tile decoded
-# entirely here, its Draco geometry and SPZ streams too, as the native engine decodes it (feature `native`)
-isard-tiles3d = { path = "../tiles3d", features = ["native"] }
 # `isard inspect`: GRIB2 and classic NetCDF files read into grids
 isard-weather = { path = "../weather" }
 # The SPZ streams `isard splat-tiles` writes

@@ -1013,7 +1013,6 @@ dependencies = [
  "isard-rhi",
  "isard-scene",
  "isard-system",
- "isard-tiles3d",
  "js-sys",
  "serde_json",
  "wasm-bindgen",
@@ -1176,7 +1175,6 @@ dependencies = [
  "isard-map",
  "isard-rhi",
  "isard-test-scenes",
- "isard-tiles3d",
  "isard-weather",
  "serde_json",
 ]
@@ -1220,17 +1218,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "isard-tiles3d"
-version = "2.38.1"
-dependencies = [
- "glam",
- "isard-graphic-engine",
- "isard-layers",
- "isard-rhi",
- "serde_json",
-]
-
-[[package]]
 name = "isard-tools"
 version = "2.38.1"
 dependencies = [
@@ -1244,7 +1231,6 @@ dependencies = [
  "isard-map",
  "isard-rhi",
  "isard-scene",
- "isard-tiles3d",
  "isard-weather",
  "serde_json",
  "tiff",
@@ -1280,7 +1266,6 @@ dependencies = [
  "isard-scene",
  "isard-system",
  "isard-test-scenes",
- "isard-tiles3d",
  "isard-weather",
  "js-sys",
  "naga",

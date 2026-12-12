@@ -56,7 +56,7 @@ declares (`scripts/lint/trades.json`), never in a cycle.
 
 The relief's tiles share the pool with the imagery's: the pool is the base's (`raster`), the altitudes the relief's.
 The weather's particles (`flow`) are in [`isard-weather`](../weather/), the 3D Tiles in
-[`isard-tiles3d`](../tiles3d/), the point clouds in [`isard-lidar`](../lidar/): crates of their own because each is a
+[`isard-layers`](../../../crates/domain/layers/) (`city::tiles3d`), the point clouds in [`isard-lidar`](../lidar/): crates of their own because each is a
 WebAssembly module loaded only by the maps that use it.
 
 ## Its layout, and why

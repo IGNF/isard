@@ -25,7 +25,7 @@ description: "How a value crosses isard's Rust ↔ JavaScript boundary (wasm-bin
 - **The exports live in a binding crate**: in the target, `isard-bindings`, one crate per module in `bindings/`
   (`bindings/geodesy` for the geodesy module); in the former base, `isard-wgpu` for the engine. A crate of `crates/`
   (geodesy and the rest) never imports `wasm_bindgen`, `js_sys` or `web_sys`. The former base's `module` features
-  (`isard-lidar`'s, `isard-tiles3d`'s, `isard-weather`'s) keep their pattern until their notion is ported.
+  (`isard-lidar`'s, `isard-weather`'s) keep their pattern until their notion is ported.
 - **The public API is declared in Rust** (`legacy/crates/engine/src/public`, wasm-facade). Do not write by hand in the SDK a
   signature that already exists in Rust.
 - **Too many positional arguments** (more than 6) is the sign of a missing struct: group the arrays of the same

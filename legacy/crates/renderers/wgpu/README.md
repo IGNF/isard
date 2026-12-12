@@ -108,7 +108,7 @@ flowchart TB
   in the view's group, `pick_color`; a batch's or tile's first handle in its anchor, `pick_base`) and copies its
   pixels into a buffer; `pollPick(id)` answers once it is mapped. `map.pick` and `pickFeature` are Promises. Fills on
   the CPU (`Layer::pick_ground`). Pure parts in `isard_core::pick`.
-- The decoding workers run the 3D Tiles module (`isard_tiles3d_bg.wasm`, `legacy/crates/tiles3d` with `module`), not the
+- The decoding workers run the 3D Tiles module (`isard_tiles3d_bg.wasm`, `bindings/tiles3d` over `isard-layers`' `city::tiles3d::task`), not the
   engine: the engine takes what they decode. The tiles' loading state (`isard_core::loading`) and vertices
   (`isard_graphic_engine::renderer::meshes::vertices::points`) are shared there too.
 - In `legacy/crates/core`, shared with the workers' modules and tested natively, the base: the line layers' pieces
@@ -161,7 +161,7 @@ flowchart TB
   order of the passes), so it is not cut into crates by trade; its `render/layers/*` already follow the trades, and
   will be grouped under their names once the draw lists cover them (#501).
 - **What it uses.** Every pure crate: `isard-core`, `isard-geodesy`, `isard-weather` (the flow layers' particles), and
-  `isard-tiles3d` and `isard-lidar` (natively with their decoders: Draco, KTX2, LAZ, Brotli). No pure crate depends on it (`scripts/lint/dependency-rule.ts`).
+  `isard-layers` and `isard-lidar` (natively with their decoders: Draco, KTX2, LAZ, Brotli). No pure crate depends on it (`scripts/lint/dependency-rule.ts`).
 - **Cargo's layout.** `src/`: the code, its WGSL beside it, each module's unit tests inline at its end;
   `tests/native.rs`: a frame drawn natively, headless, compared with its pictures in `data/native/`.
 

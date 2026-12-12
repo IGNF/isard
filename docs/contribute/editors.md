@@ -20,7 +20,7 @@ The repository holds two Cargo workspaces: the root `Cargo.toml` (the crates) an
 a workspace of their own, on nightly through `fuzz/rust-toolchain.toml`). An editor that does not find the first one
 on its own is pointed at it; the second only matters to work on the fuzz targets.
 
-Tests run from the terminal: `cargo test -p isard-core`, `cargo test -p isard-tiles3d`. An editor's "run test" buttons
+Tests run from the terminal: `cargo test -p isard-core`, `cargo test -p isard-layers --all-features`. An editor's "run test" buttons
 would build them for the analysis target, `wasm32` with the repository's settings.
 
 ## VS Code

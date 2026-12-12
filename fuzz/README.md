@@ -9,7 +9,7 @@ flowchart LR
   seeds["seeds/&lt;target&gt;<br/>+ crates' test data"] --> fuzzer
   corpus["corpus/&lt;target&gt;<br/>(grows, cached in CI)"] <--> fuzzer
   fuzzer["cargo fuzz run &lt;target&gt;<br/>libFuzzer + sanitizer"] -->|mutated input| target["fuzz_targets/&lt;target&gt;.rs"]
-  target --> crate["isard-tiles3d · isard-lidar<br/>isard-weather · isard-core"]
+  target --> crate["isard-layers · isard-lidar<br/>isard-weather · isard-core"]
   fuzzer -->|panic, hang, OOM| artifacts["artifacts/&lt;target&gt;/crash-…"]
 ```
 

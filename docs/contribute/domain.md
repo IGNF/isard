@@ -128,8 +128,8 @@ the trades can be read, built and tested from the bottom up.
 undeclared one or a cycle, naming the file; in the core, the same of its `crate::<trade>` paths (the base never uses
 a trade); between the trades' crates, the same of their `Cargo.toml` dependencies (a crate is a trade's when it is
 among the trade's Rust places, the core is the base). Two edges come from Rust: imagery uses analysis (a projector's
-image is thrown with a viewshed's cone, `imagery/projector.rs`), city uses lidar (the 3D Tiles' pnts tiles are
-points, `isard-tiles3d` on `isard-lidar`). The engine's `render/<trade>/` will be checked the same way once its layers
+image is thrown with a viewshed's cone, `imagery/projector.rs`), city uses lidar (the point clouds' `'3dtiles'`
+format is a 3D Tiles layer, `lidar/pointclouds.ts`). The engine's `render/<trade>/` will be checked the same way once its layers
 are grouped. A helper or fixture of the tests' `shared/` used by one folder only fails too: its place is there.
 
 ### 6. Each crate in Cargo's layout, the tests beside their trade
@@ -200,7 +200,7 @@ the trade when it has one there.
 | **relief** | Elevation models, DTED, the relief composed of several sources, ground shaders | `src/relief/` | `crates/domain/layers/src/relief` | data |
 | **weather** | A model's grids (GRIB2, NetCDF), the wind, the particles carried by a flow | `src/weather/` | `legacy/crates/weather`, `legacy/crates/scene/src/weather` | geodesy |
 | **lidar** | Point clouds (COPC, LAZ, EPT, Potree) and Gaussian splats | `src/lidar/` | `legacy/crates/lidar`, `legacy/crates/scene/src/lidar` | data, geodesy |
-| **city** | Buildings and the 3D city: extrusions and roofs, 3D Tiles, IFC, glTF and COLLADA models, trees, volumes | `src/city/` | `crates/domain/layers/src/city`, `legacy/crates/scene/src/city`, `legacy/crates/tiles3d` | data, geodesy, lidar, networks |
+| **city** | Buildings and the 3D city: extrusions and roofs, 3D Tiles, IFC, glTF and COLLADA models, trees, volumes | `src/city/` | `crates/domain/layers/src/city`, `legacy/crates/scene/src/city` | data, geodesy, lidar, networks |
 | **cartography** | Basemaps: raster sources (WMTS, TMS, COG, NITF, PMTiles, MBTiles, GeoPackage, OGC API tiles), rasters in another grid, vector tiles, labels, the Géoplateforme, the grids drawn on the map | `src/cartography/` | `crates/domain/layers/src/xyz`, `legacy/crates/core/src/cartography`, `legacy/crates/scene/src/cartography` | city, data, geodesy, lidar, relief, services, weather |
 | **imagery** | Panoramas, photos, Panoramax, videos and their KLV, images thrown from where they were taken | `src/imagery/` | `legacy/crates/core/src/imagery` | analysis, city, geodesy |
 | **defense** | Military symbols and tactical graphics (isard/military) | `src/defense/` | — | cartography, data |
