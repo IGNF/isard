@@ -35,6 +35,7 @@ use isard_graphic_engine::renderer::tiles3d::{
 };
 use isard_graphic_engine::spatial::HAS_CONTENT;
 use isard_graphic_engine::streaming::{Policy, SIBLINGS, Streaming};
+use isard_layers::city::splats::{self, Placement};
 use isard_layers::city::tiles3d::content::Mesh;
 use isard_layers::city::tiles3d::source::Tiles3dSource;
 use isard_layers::city::tiles3d::task::ContentTasks;
@@ -363,6 +364,14 @@ impl<B: TileBackend> Tiles3dLayer<B> {
             wake: None,
             redraw: redraw.clone(),
         }
+    }
+
+    /// Its URL read as a file of Gaussian splats placed by `placement` (`map.addSplats`), not as a tileset: its tileset
+    /// is then one tile holding that file, made in memory (`city::splats`). Called before its first frame
+    pub fn place_splats(&mut self, placement: &Placement) {
+        let tileset = splats::tileset(&self.url, placement);
+
+        self.source = Tiles3dSource::in_memory(&self.url, tileset.into_bytes());
     }
 
     /// The drape's page table of each tile drawn (and of its stand-ins) over its bounding sphere's square, updated as

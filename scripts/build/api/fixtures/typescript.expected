@@ -158,7 +158,8 @@ import {
   type DotOptions,
 } from './data/features.api.ts';
 import type { Layer } from './layers/layers.ts';
-import { PinLayer, type PinOptions } from './city/pins.api.ts';
+import { PinLayer, type PinOptions, type FlagOptions } from './city/pins.api.ts';
+import { flagOptions } from './city/pin-numbers.ts';
 import type { GeoMap } from './map.ts';
 import { rgb, type Settings } from './settings.ts';
 import type { Camera, FlyToOptions } from './types.api.ts';
@@ -192,6 +193,11 @@ export abstract class GeoMapApi {
   /** Pins at places, a layer the map adds */
   addPins(options: PinOptions): PinLayer {
     return this.place(new PinLayer(this.host, options), options.before);
+  }
+
+  /** A pin of one flag */
+  addFlag(options: FlagOptions): PinLayer {
+    return this.place(new PinLayer(this.host, flagOptions(options)), options.before);
   }
 
   /** Highest tilt (default 60) */
@@ -353,6 +359,12 @@ export interface PinOptions extends Placement {
   url?: string | undefined;
   /** Pixels (`setSize`) */
   size: number;
+}
+
+/** What `addFlag` takes */
+export interface FlagOptions extends Placement {
+  /** Its flag's color */
+  color: string;
 }
 
 /** Pins at places, a layer the map adds */

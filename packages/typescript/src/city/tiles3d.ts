@@ -12,7 +12,7 @@ import type { FeatureColor, FeatureTime, FitBox, LayerHost } from '../types.ts';
 import { parseColor } from '../util/color.ts';
 import { spansOf, standsAt } from '../util/feature-time.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
-import type { Tiles3dOptions } from './tiles3d.api.ts';
+import type { SplatsOptions, Tiles3dOptions } from './tiles3d.api.ts';
 
 /** The color of a feature hidden, not standing at the map's time (its alpha 1/255, as the engine reads it) */
 const HIDDEN = [0, 0, 0, 1];
@@ -73,6 +73,18 @@ interface Colored {
   time: FeatureTime | undefined;
 }
 
+/** For `map.addSplats`: the layer's URL is a file of splats placed so, not a tileset */
+interface PlacedSplats {
+  splats?: SplatsOptions;
+}
+
+/** @internal `map.addSplats`' options as a 3D Tiles layer's: the file's URL and opacity, its placement */
+export const splatsOptions = (options: SplatsOptions): Tiles3dOptions & PlacedSplats => ({
+  url: options.url,
+  opacity: options.opacity,
+  splats: options,
+});
+
 /** The 3D Tiles layer's base: what its generated class sends with what the layer knows besides its settings */
 export abstract class Tiles3dLayerBase extends Layer {
   /** The dates the features seen so far start or end at (`style.time`), and the time the colors were made at */
@@ -83,7 +95,7 @@ export abstract class Tiles3dLayerBase extends Layer {
   /** @internal */
   constructor(
     map: LayerHost,
-    private readonly options: Tiles3dOptions,
+    private readonly options: Tiles3dOptions & PlacedSplats,
   ) {
     super(map);
     this.whenRemoved.push(map.clock.watch((now) => this.timeChanged(now)));
@@ -92,16 +104,25 @@ export abstract class Tiles3dLayerBase extends Layer {
   abstract getStyle(): Tiles3dStyle;
 
   /** @internal What the engine's `addTiles3d` takes: its URL absolute against the page (the decoding workers resolve
-   * its tiles' URIs against it, elsewhere than the page), its error scaled by the map's quality */
+   * its tiles' URIs against it, elsewhere than the page), its error scaled by the map's quality, and for a file of
+   * splats its placement as JSON (the engine makes its tileset of one tile) */
   protected engineValues() {
-    const { url, geoid, compressTextures } = this.options;
+    const { url, geoid, compressTextures, splats } = this.options;
     const base = typeof document === 'undefined' ? undefined : document.baseURI;
+    const placement = splats && {
+      position: splats.position,
+      heading: splats.heading,
+      scale: splats.scale,
+      up: splats.up,
+      radius: splats.radius,
+    };
 
     return {
       url: URL.canParse(url, base) ? new URL(url, base).href : url,
       maxError: this.getStyle().maxScreenSpaceError * this.map.quality.errorScale,
       geoid,
       compressTextures,
+      splats: placement && JSON.stringify(placement),
     };
   }
 

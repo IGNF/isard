@@ -34,6 +34,12 @@ impl Tiles3dLayer {
     #[api(setting = "facades", engine = "setTiles3dFacades", default = "false")]
     fn set_facades(facades: bool) {}
 
+    /// Gaussian splats of one file (a SOG), placed by hand (see `SplatsOptions`): a scene captured in its own axes set
+    /// at a position on the globe, turned and scaled; drawn as the splats of 3D Tiles are, blended over the scene; under
+    /// `before` if given. A layer of one tile, the file its content and the placement its transform (`city::splats`)
+    #[api(adds, options = "SplatsOptions", convert = "splatsOptions")]
+    fn add_splats(options: SplatsOptions) {}
+
     /// A raster layer draped on its meshes, its roofs by default (see `Drape`); undefined: none
     #[api(setting = "drape", convert = "sendDrape", relink)]
     fn set_drape(#[api(ts = "Drape | undefined")] drape: Option<Drape>) {}

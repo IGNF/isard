@@ -14,6 +14,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   textures are an argument of the engine's `addTiles3d` (`setTiles3dCompressTextures` removed). A box set again by
   `refine` before the first is loaded resolves the first once the new box's tiles are there.
 
+- `addSplats` and `SplatsOptions` are declared in Rust (`isard-layers::city::splats::api`) and generated with the 3D
+  Tiles layer they make (a new wasm-facade pattern of isard's: another map method adding a map layer's class from other
+  options, `adds`). The engine places the file: the engine's `addTiles3d` takes the placement as JSON (`splats`), makes
+  the tileset of one tile (`city::splats`) and reads it from memory, no `data:` URL. `lidar/splats.ts` is gone.
+
 - The former 3D Tiles crate `isard-tiles3d` (`legacy/crates/tiles3d`) is gone: its last test, the characterization of
   the uploads, is `crates/domain/layers/tests/tiles3d_uploads.rs` (features `draco` and `sog`); the engine, the wgpu
   renderer and the tools take the native decoders from `isard-layers` (features `draco` and `sog`) directly.
