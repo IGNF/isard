@@ -7,9 +7,11 @@
 //! - `basemaps`: the sea's color under each basemap and the basemaps' former names (`isard_layers::xyz::basemaps`)
 //! - `geoplateforme`: the Géoplateforme's WMTS and WMS layers as tile templates, its raster basemaps
 //!   (`isard_layers::xyz::geoplateforme`)
+//! - `template`: a raster's tile template at one of its times (`isard_layers::xyz::template`)
 //! - `time`: a series of steps (`stepsAround`), the sun's position (`sunPosition`, the SDK's own) and the night under it
 
 mod basemaps;
 mod geoplateforme;
 mod map;
+mod template;
 mod time;

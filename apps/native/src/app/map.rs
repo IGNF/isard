@@ -132,6 +132,7 @@ impl Map {
             .unwrap_or_else(|e| unreachable!("the IGN relief's options: {e}"));
         engine.add_raster(
             basemap.template(),
+            None,
             basemap.min_zoom,
             basemap.max_zoom,
             1.0,

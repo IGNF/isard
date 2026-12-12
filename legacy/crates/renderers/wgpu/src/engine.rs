@@ -596,7 +596,8 @@ impl Engine {
 /// the application's natively, where the methods are plain Rust
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
 impl Engine {
-    /// Raster tiles in Web Mercator; `url` holds {z}, {x} and {y}. `size`: side of the tiles' textures (256 by
+    /// Raster tiles in Web Mercator; `url` holds {z}, {x} and {y}, and `{time}` for a series, replaced by `time` (the
+    /// time shown, as the server takes it: `isard_layers::xyz::template::at_time`). `size`: side of the tiles' textures (256 by
     /// default); `loader`: draws each tile instead of fetching `url`, `(z, x, y, signal) => Promise<ImageBitmap |
     /// null>`, an image of `size` × `size` (null: nothing there); `ground: false`: draped on 3D layers only; `caps`:
     /// draws its polar caps, past Web Mercator's tiles, `(pole, size, signal) => Promise<ImageBitmap | null>` (`pole` 0
@@ -610,6 +611,7 @@ impl Engine {
     pub fn add_raster(
         &mut self,
         url: String,
+        time: Option<String>,
         min_z: u8,
         max_z: u8,
         opacity: f32,
@@ -623,7 +625,7 @@ impl Engine {
         let mut layer = RasterSource::new(
             &self.shared.memory,
             RasterOptions {
-                url,
+                url: url_at_time(url, time),
                 min_z,
                 max_z,
                 ground: ground.unwrap_or(true),
@@ -655,21 +657,31 @@ impl Engine {
         self.push(Slot::Raster(Box::new(layer)))
     }
 
-    /// Another URL or loader for a raster layer, and of its polar caps, its tiles and caps kept until replaced
+    /// Another URL (its `{time}` replaced by `time`, as `addRaster`'s) or loader for a raster layer, and of its polar
+    /// caps, its tiles and caps kept until replaced
     #[cfg_attr(target_arch = "wasm32", wasm_bindgen(js_name = setRasterSource))]
     pub fn set_raster_source(
         &mut self,
         id: u32,
         url: String,
+        time: Option<String>,
         loader: Option<crate::host::TileLoader>,
         caps: Option<crate::host::CapLoader>,
     ) {
         let device = self.gpu.device.clone();
 
         if let Some(layer) = self.raster_mut(id) {
-            layer.set_source(url, loader);
+            layer.set_source(url_at_time(url, time), loader);
             layer.set_caps(&device, caps);
         }
+    }
+}
+
+/// A raster's URL at the time it shows: its template as it is when it does not follow the map's time
+fn url_at_time(template: String, time: Option<String>) -> String {
+    match time {
+        Some(time) => isard_layers::xyz::template::at_time(&template, &time),
+        None => template,
     }
 }
 

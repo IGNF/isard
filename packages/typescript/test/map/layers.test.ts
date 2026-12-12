@@ -110,7 +110,7 @@ describe('layers', () => {
     expect(engine.calls.filter(([name]) => name === 'setRasterSource')).toEqual([]);
     raster.setMask({ raster: other, outside: true });
 
-    const [id, url, loader] = engine.last('setRasterSource') ?? [];
+    const [id, url, , loader] = engine.last('setRasterSource') ?? [];
 
     expect(id).toBe(raster.id);
     expect(url).toBe('https://tiles.example/{z}/{x}/{y}.png');
@@ -119,14 +119,14 @@ describe('layers', () => {
     expect(engine.last('setRasterMask')?.[2]).toEqual(new Uint32Array());
     // Back to no mask: the engine fetches them again
     raster.setMask(undefined);
-    expect(engine.last('setRasterSource')?.[2]).toBeUndefined();
+    expect(engine.last('setRasterSource')?.[3]).toBeUndefined();
   });
 
   test('a raster draped on 3D Tiles: its id, faces and opacity sent, none once taken away; a raster off the ground', async () => {
     const { map, engine } = await create();
     const raster = map.addRaster({ url: 'https://tiles.example/{z}/{x}/{y}.png', ground: false });
 
-    expect(engine.last('addRaster')?.[7]).toBe(false);
+    expect(engine.last('addRaster')?.[8]).toBe(false);
 
     const tiles = map.addTiles3d({ url: 't.json', drape: { raster, opacity: 0.5 } });
 

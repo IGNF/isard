@@ -380,6 +380,12 @@
           "params": [{ "name": "size", "type": "f64", "api": {} }]
         },
         {
+          "name": "set_icons",
+          "doc": "The images its pins are drawn with, set by its base",
+          "api": { "setting": "icons", "convert": "sendIcons", "internal": true },
+          "params": [{ "name": "icons", "type": "Option<Page>", "api": { "ts": "PinIcons | undefined" } }]
+        },
+        {
           "name": "get_pin",
           "doc": "Where pin `index` stands; undefined for none",
           "api": { "query": "pinAt", "convert": "pinOf", "returns": "number | undefined" },

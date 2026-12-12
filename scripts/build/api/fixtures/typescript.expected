@@ -345,7 +345,7 @@ import type { GeoMap } from '../map.ts';
 import { Layer } from '../layers/layers.ts';
 import type { Placement } from '../types.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
-import { sendSize, sendBox, allStand, pinOf, extentOf } from './pin-numbers.ts';
+import { sendSize, sendIcons, sendBox, allStand, pinOf, extentOf } from './pin-numbers.ts';
 
 /** What `addPins` takes */
 export interface PinOptions extends Placement {
@@ -361,6 +361,8 @@ export class PinLayer extends Layer {
   private readonly creation: { url: PinOptions['url'] };
   /** Its pins' size, in pixels */
   private size: number;
+  /** @internal The images its pins are drawn with, set by its base */
+  private icons: PinIcons | undefined;
   /** Its glow, sent with the map's quality */
   private glow: number;
   /** Its pins in this box, resolved once they all stand */
@@ -371,6 +373,7 @@ export class PinLayer extends Layer {
     super(owner);
     this.creation = { url: options.url };
     this.size = options.size;
+    this.icons = undefined;
     this.glow = undefined;
     this.box = undefined;
   }
@@ -385,6 +388,18 @@ export class PinLayer extends Layer {
   /** Its pins' size, in pixels */
   getSize(): number {
     return this.size;
+  }
+
+  /** @internal The images its pins are drawn with, set by its base */
+  setIcons(icons: PinIcons | undefined): void {
+    this.icons = icons;
+    if (this.id >= 0) sendIcons(this.map.engine, this.id, this.icons);
+    this.map.requestRender();
+  }
+
+  /** @internal The images its pins are drawn with, set by its base */
+  getIcons(): PinIcons | undefined {
+    return this.icons;
   }
 
   /** Its glow, sent with the map's quality */
@@ -427,6 +442,7 @@ export class PinLayer extends Layer {
     const id = engine.addPins(this.creation.url);
 
     sendSize(engine, id, this.size);
+    if (this.icons !== undefined) sendIcons(engine, id, this.icons);
     this.sendGlow(engine, id, this.glow);
     if (this.box !== undefined) sendBox(engine, id, this.box);
 

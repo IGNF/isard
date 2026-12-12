@@ -90,11 +90,15 @@
       ]
     },
     "addRaster": {
-      "doc": "Raster tiles in Web Mercator; `url` holds {z}, {x} and {y}. `size`: side of the tiles' textures (256 by\ndefault); `loader`: draws each tile instead of fetching `url`, `(z, x, y, signal) => Promise<ImageBitmap |\nnull>`, an image of `size` × `size` (null: nothing there); `ground: false`: draped on 3D layers only; `caps`:\ndraws its polar caps, past Web Mercator's tiles, `(pole, size, signal) => Promise<ImageBitmap | null>` (`pole` 0\nthe north, 1 the south: an azimuthal view of it to 85.05°, `size` pixels a side); `blank`: the server's blank\ntiles, counted as no tile (three numbers each: byte length, high and low words of the FNV-1a 64 of the bytes)",
+      "doc": "Raster tiles in Web Mercator; `url` holds {z}, {x} and {y}, and `{time}` for a series, replaced by `time` (the\ntime shown, as the server takes it: `isard_layers::xyz::template::at_time`). `size`: side of the tiles' textures (256 by\ndefault); `loader`: draws each tile instead of fetching `url`, `(z, x, y, signal) => Promise<ImageBitmap |\nnull>`, an image of `size` × `size` (null: nothing there); `ground: false`: draped on 3D layers only; `caps`:\ndraws its polar caps, past Web Mercator's tiles, `(pole, size, signal) => Promise<ImageBitmap | null>` (`pole` 0\nthe north, 1 the south: an azimuthal view of it to 85.05°, `size` pixels a side); `blank`: the server's blank\ntiles, counted as no tile (three numbers each: byte length, high and low words of the FNV-1a 64 of the bytes)",
       "params": [
         {
           "name": "url",
           "type": "String"
+        },
+        {
+          "name": "time",
+          "type": "Option<String>"
         },
         {
           "name": "min_z",
@@ -2685,7 +2689,7 @@
         "map_layer": true,
         "method": "addRaster",
         "options": "RasterOptions",
-        "types": "types.ts: RasterGrid, RasterMask; util/color.ts: Ramp; geodesy/geodesy.api.ts: CrsLike",
+        "types": "types.ts: RasterGrid, RasterMask; util/color.ts: Ramp; geodesy/geodesy.api.ts: CrsLike; cartography/raster.ts: EngineSource",
         "values": "engineValues"
       },
       "deps": [
@@ -2734,6 +2738,28 @@
                 "ts": "RasterMask | undefined"
               },
               "name": "mask",
+              "type": "Option<Page>"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "convert": "sendSource",
+            "internal": true,
+            "setting": "source"
+          },
+          "async": false,
+          "doc": "Where its tiles come from, set by its base (another time shown, a mask of data, drawn for another key): its\ntiles shown kept until replaced",
+          "export": "set_source",
+          "flags": [],
+          "name": "set_source",
+          "params": [
+            {
+              "api": {
+                "ts": "EngineSource | undefined"
+              },
+              "name": "source",
               "type": "Option<Page>"
             }
           ],
@@ -6124,6 +6150,30 @@
         }
       ],
       "returns": "Crs"
+    },
+    {
+      "api": {
+        "function": true,
+        "internal": true,
+        "module": "map"
+      },
+      "async": false,
+      "doc": "The template of a series at one of its times: `{time}` (or `%7Btime%7D`, in any case) replaced by `time`, as the\nserver takes it",
+      "export": "urlAtTime",
+      "flags": [],
+      "kind": "function",
+      "name": "url_at_time",
+      "params": [
+        {
+          "name": "template",
+          "type": "&str"
+        },
+        {
+          "name": "time",
+          "type": "&str"
+        }
+      ],
+      "returns": "String"
     },
     {
       "api": {

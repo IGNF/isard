@@ -306,7 +306,8 @@ const layerSetting = (api: Api, layer: string, method: Signature): LayerSetting 
   if (!param || method.params?.length !== 1) throw new Error(`api: ${layer}.${method.name} (setting) takes one value`);
 
   return {
-    doc: method.doc,
+    // `internal`: the SDK's own setting, its setter and getter out of its declarations
+    doc: method.api.internal === true ? `@internal ${method.doc}` : method.doc,
     name,
     setter: camel(method.name),
     getter: `get${upperFirst(name)}`,
