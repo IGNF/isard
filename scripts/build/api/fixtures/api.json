@@ -430,6 +430,21 @@
     },
     {
       "kind": "struct",
+      "name": "BigPins",
+      "doc": "Big pins",
+      "api": { "preset": "bigPins", "options": "PinOptions" },
+      "fields": [
+        {
+          "name": "url",
+          "type": "String",
+          "doc": "The big pin's icon",
+          "api": { "value": "'big.png'", "constant": "BIG_PIN" }
+        },
+        { "name": "size", "type": "f64", "doc": "", "api": { "value": "64" } }
+      ]
+    },
+    {
+      "kind": "struct",
       "name": "FlagOptions",
       "doc": "What `addFlag` takes",
       "api": { "options": true },

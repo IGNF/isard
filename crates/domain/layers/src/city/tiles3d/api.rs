@@ -1,7 +1,8 @@
 //! The 3D Tiles layer of the public API (`map.addTiles3d`), declared once for every binding: its options, its settings,
-//! its questions to the engine and the waits on it. Never compiled: wasm-facade reads it (`wasm-facade.toml`), isard's
-//! TypeScript target writes the class from it (`city/tiles3d.api.ts`) over its hand-written base (`city/tiles3d.ts`:
-//! the error scaled by the map's quality, the features' colors at the map's time), which also holds its converters.
+//! its questions to the engine and the waits on it, `addSplats`, and the IGN's Bâtiments 3D ready-made (`Batiments3d`).
+//! Never compiled: wasm-facade reads it (`wasm-facade.toml`), isard's TypeScript target writes the class from it
+//! (`city/tiles3d.api.ts`) over its hand-written base (`city/tiles3d.ts`: the error scaled by the map's quality, the
+//! features' colors at the map's time), which also holds its converters.
 
 /// Textured meshes in 3D Tiles (photogrammetry, buildings), drawn with depth over the basemap
 #[api(
@@ -145,4 +146,25 @@ pub struct Tiles3dStyle {
     /// the buildings of a city as it grew
     #[api(ts = "FeatureTime | undefined")]
     pub time: Option<Page>,
+}
+
+/// The IGN's Bâtiments 3D as a 3D Tiles layer, ready for `map.addTiles3d`: their heights are altitudes (NGF-IGN69),
+/// raised by the geoid onto the IGN relief (`terrain: { model: 'ign' }`: on a flat map, they stand some 40 metres over
+/// it); untextured, colored and shaded; picked with their BD TOPO attributes (`cleabs`, `hauteur`, `nature`,
+/// `usage_1`…). A beta: its server answers the pages of a few origins only (the IGN's sites, isard's documentation);
+/// from another, through a proxy (`url`)
+#[api(preset = "batiments3d", options = "Tiles3dOptions")]
+pub struct Batiments3d {
+    /// The IGN's Bâtiments 3D (France, 3D Tiles 1.1): its tileset
+    #[api(
+        value = "'https://prd-ign-mut-bat3.s3.sbg.io.cloud.ovh.net/tileset.json'",
+        constant = "BATIMENTS_3D_URL"
+    )]
+    pub url: String,
+    #[api(value = "true")]
+    pub geoid: bool,
+    #[api(value = "'#e4e1d8'")]
+    pub color: String,
+    #[api(value = "16")]
+    pub max_screen_space_error: f64,
 }

@@ -471,6 +471,50 @@
     },
     {
       "api": {
+        "options": "Tiles3dOptions",
+        "preset": "batiments3d"
+      },
+      "doc": "The IGN's Bâtiments 3D as a 3D Tiles layer, ready for `map.addTiles3d`: their heights are altitudes (NGF-IGN69),\nraised by the geoid onto the IGN relief (`terrain: { model: 'ign' }`: on a flat map, they stand some 40 metres over\nit); untextured, colored and shaded; picked with their BD TOPO attributes (`cleabs`, `hauteur`, `nature`,\n`usage_1`…). A beta: its server answers the pages of a few origins only (the IGN's sites, isard's documentation);\nfrom another, through a proxy (`url`)",
+      "fields": [
+        {
+          "api": {
+            "constant": "BATIMENTS_3D_URL",
+            "value": "'https://prd-ign-mut-bat3.s3.sbg.io.cloud.ovh.net/tileset.json'"
+          },
+          "doc": "The IGN's Bâtiments 3D (France, 3D Tiles 1.1): its tileset",
+          "name": "url",
+          "type": "String"
+        },
+        {
+          "api": {
+            "value": "true"
+          },
+          "doc": "",
+          "name": "geoid",
+          "type": "bool"
+        },
+        {
+          "api": {
+            "value": "'#e4e1d8'"
+          },
+          "doc": "",
+          "name": "color",
+          "type": "String"
+        },
+        {
+          "api": {
+            "value": "16"
+          },
+          "doc": "",
+          "name": "max_screen_space_error",
+          "type": "f64"
+        }
+      ],
+      "kind": "struct",
+      "name": "Batiments3d"
+    },
+    {
+      "api": {
         "interface": true
       },
       "doc": "A blank tile of a server (`RasterOptions.blankTiles`)",

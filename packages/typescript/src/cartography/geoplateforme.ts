@@ -6,7 +6,6 @@
  */
 
 import type { ExtrusionOptions } from '../city/extrusions.ts';
-import type { Tiles3dOptions } from '../city/tiles3d.api.ts';
 import type { PointCloudFilesSource, PointCloudOptions } from '../lidar/pointclouds.ts';
 import { geoplateformeMatrixSet, geoplateformeWmsTemplate, geoplateformeWmtsTemplate } from '../map/module.api.ts';
 import { geoplateformeWfs } from '../services/services.api.ts';
@@ -177,20 +176,6 @@ export const IGN_PRESETS = {
 
 /** A preset of `IGN_PRESETS` by name */
 export type IgnPreset = keyof typeof IGN_PRESETS;
-
-/** The IGN's Bâtiments 3D (France, 3D Tiles 1.1): its tileset */
-export const BATIMENTS_3D_URL = 'https://prd-ign-mut-bat3.s3.sbg.io.cloud.ovh.net/tileset.json';
-
-/**
- * The IGN's Bâtiments 3D as a 3D Tiles layer, ready for `map.addTiles3d`: their heights are altitudes (NGF-IGN69),
- * raised by the geoid onto the IGN relief (`terrain: { model: 'ign' }`: on a flat map, they stand some 40 metres over
- * it); untextured, colored and shaded; picked with their BD TOPO attributes
- * (`cleabs`, `hauteur`, `nature`, `usage_1`…). A beta: its server answers the pages of a few origins only (the IGN's
- * sites, isard's documentation); from another, through a proxy (`url`)
- */
-export const batiments3d = (options: Partial<Tiles3dOptions> = {}): Tiles3dOptions => {
-  return { url: BATIMENTS_3D_URL, geoid: true, color: '#e4e1d8', maxScreenSpaceError: 16, ...options };
-};
 
 /** What a building of the BD TOPO gives its extrusion: its height to the eaves (`hauteur`), the altitudes of its foot,
  * its eaves and its ridge (metres; the ridge's known in some places only) */

@@ -152,6 +152,15 @@ export interface MapLayerAdd {
   convert: string;
 }
 
+/** A ready-made set of a map layer's options (a struct with `preset = "<function>"`, `options = "<its options>"`: the
+ * IGN's Bâtiments 3D): the function giving them, the options it is given over them. Each field's `value` is a TypeScript
+ * literal; one with `constant = "<NAME>"` is exported as that constant too, its doc the field's */
+export interface MapLayerPreset {
+  doc: string;
+  name: string;
+  values: { name: string; value: string; constant: { name: string; doc: string } | undefined }[];
+}
+
 /** A layer the map adds that is not a feature layer (the models): its class written whole from its declaration */
 export interface MapLayer {
   name: string;
@@ -183,6 +192,8 @@ export interface MapLayer {
   waits: LayerWait[];
   /** The map's other methods adding it (`adds`) */
   adds: MapLayerAdd[];
+  /** Its options ready-made (`preset`) */
+  presets: MapLayerPreset[];
 }
 
 export interface LayerClass {
@@ -415,6 +426,24 @@ const mapLayerAdd = (api: Api, layer: string, method: Signature): MapLayerAdd =>
   };
 };
 
+const presetsOf = (api: Api, options: Declared): MapLayerPreset[] =>
+  api.items
+    .filter((item) => item.kind === 'struct' && item.api.preset && item.api.options === options.name)
+    .map((preset) => ({
+      doc: preset.doc,
+      name: String(preset.api.preset),
+      values: (preset.fields ?? []).map((field) => {
+        const value = text(field.api.value);
+        const constant = text(field.api.constant);
+
+        if (!value) throw new Error(`api: the preset ${preset.name}'s ${field.name} needs its \`value\``);
+        if (!options.fields?.some((f) => f.name === field.name))
+          throw new Error(`api: the preset ${preset.name}'s ${field.name} is not an option of ${options.name}`);
+
+        return { name: camel(field.name), value, constant: constant ? { name: constant, doc: field.doc } : undefined };
+      }),
+    }));
+
 const mapLayers = (api: Api): MapLayer[] =>
   api.items
     .filter((item) => item.kind === 'class' && item.api.map_layer)
@@ -459,6 +488,7 @@ const mapLayers = (api: Api): MapLayer[] =>
         queries: methods.filter((m) => m.api.query).map((m) => layerQuery(api, declared.name, m)),
         waits: methods.filter((m) => m.api.wait && !m.api.setting).map((m) => layerWait(declared.name, m)),
         adds: methods.filter((m) => m.api.adds).map((m) => mapLayerAdd(api, declared.name, m)),
+        presets: presetsOf(api, options),
       };
     });
 

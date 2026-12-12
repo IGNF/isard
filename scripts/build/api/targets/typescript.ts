@@ -32,6 +32,7 @@ import {
   type LayerSetting,
   type LayerWait,
   type MapLayer,
+  type MapLayerPreset,
   type MapMethod,
   type Model,
   modelOf,
@@ -521,6 +522,23 @@ const creationField = (layer: MapLayer): string[] => {
   ];
 };
 
+/** A map layer's options ready-made: its constants, then the function giving them, the options given over them */
+const presetOf = (preset: MapLayerPreset, options: string): string[] => {
+  const constants = preset.values.flatMap(({ value, constant }) =>
+    constant ? [tsDoc(constant.doc), `export const ${constant.name} = ${value};`, ''] : [],
+  );
+  const values = preset.values.map(({ name, value, constant }) => `${name}: ${constant?.name ?? value}`);
+
+  return [
+    ...constants,
+    tsDoc(preset.doc),
+    `export const ${preset.name} = (options: Partial<${options}> = {}): ${options} => ({`,
+    `  ${[...values, '...options'].join(', ')},`,
+    '});',
+    '',
+  ];
+};
+
 /** A map layer's file: its options, its class over the map's `Layer`, its settings sent by its converters */
 const mapLayerFile = (api: Api, layer: MapLayer, imports: Record<string, string>): string => {
   const path = `${T}/${layer.file}`;
@@ -592,6 +610,7 @@ const mapLayerFile = (api: Api, layer: MapLayer, imports: Record<string, string>
       '}',
       '',
     ]),
+    ...layer.presets.flatMap((preset) => presetOf(preset, layer.options.name)),
     tsDoc(layer.doc),
     `export class ${layer.name} extends ${layer.base ?? 'Layer'} {`,
     ...creationField(layer),

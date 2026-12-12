@@ -367,6 +367,14 @@ export interface FlagOptions extends Placement {
   color: string;
 }
 
+/** The big pin's icon */
+export const BIG_PIN = 'big.png';
+
+/** Big pins */
+export const bigPins = (options: Partial<PinOptions> = {}): PinOptions => ({
+  url: BIG_PIN, size: 64, ...options,
+});
+
 /** Pins at places, a layer the map adds */
 export class PinLayer extends Layer {
   /** The options of its creation */

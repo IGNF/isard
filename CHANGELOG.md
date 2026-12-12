@@ -19,6 +19,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   options, `adds`). The engine places the file: the engine's `addTiles3d` takes the placement as JSON (`splats`), makes
   the tileset of one tile (`city::splats`) and reads it from memory, no `data:` URL. `lidar/splats.ts` is gone.
 
+- The IGN's Bâtiments 3D ready-made, `batiments3d()` and `BATIMENTS_3D_URL`, are declared in Rust
+  (`isard-layers::city::tiles3d::api`, `Batiments3d`) and generated into `city/tiles3d.api.ts` (a new wasm-facade
+  pattern of isard's: a map layer's options ready-made, `preset`); `isard` and `isard/geoplateforme` export them as
+  before.
+
 - The former 3D Tiles crate `isard-tiles3d` (`legacy/crates/tiles3d`) is gone: its last test, the characterization of
   the uploads, is `crates/domain/layers/tests/tiles3d_uploads.rs` (features `draco` and `sog`); the engine, the wgpu
   renderer and the tools take the native decoders from `isard-layers` (features `draco` and `sog`) directly.
