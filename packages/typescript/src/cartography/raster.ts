@@ -9,7 +9,7 @@
 
 import type { Geometry, Position } from '../data/features.ts';
 import { Layer } from '../layers/layers.ts';
-import { stepAtOrBefore } from '../map/module.api.ts';
+import { stepAtOrBefore, urlAtTime } from '../map/module.api.ts';
 import type { GeoMap } from '../map.ts';
 import type { RasterStyle, RasterTime } from '../types.api.ts';
 import type { RasterMask } from '../types.ts';
@@ -141,7 +141,8 @@ export abstract class RasterLayerBase extends Layer {
     });
 
     return {
-      url: this.engineUrl(url),
+      url: this.engineUrl(this.options.url),
+      time: this.#shown,
       minZ: minZoom,
       maxZ: maxZoom,
       opacity,
@@ -177,20 +178,27 @@ export abstract class RasterLayerBase extends Layer {
 
     const url = this.url();
 
-    this.map.engine.setRasterSource(this.id, this.engineUrl(url), this.drawn(url), this.source(url).caps);
+    this.map.engine.setRasterSource(
+      this.id,
+      this.engineUrl(this.options.url),
+      this.#shown,
+      this.drawn(url),
+      this.source(url).caps,
+    );
     this.map.requestRender();
   }
 
-  /** The URL of the tiles at the time shown */
+  /** The URL of the tiles at the time shown, for those the page draws (COGs, grids, masks) */
   private url(): string {
-    const key = this.#shown;
+    const time = this.#shown;
 
-    return key === undefined ? this.options.url : this.options.url.replaceAll(/\{time\}|%7Btime%7D/gi, key);
+    return time === undefined ? this.options.url : urlAtTime(this.options.url, time);
   }
 
-  /** The URL the engine knows its tiles by: their URL, and what they are drawn for */
-  private engineUrl(url: string): string {
-    return this.#drawnFor ? `${url}#${this.#drawnFor}` : url;
+  /** The template the engine knows its tiles by, which it fills with the time shown: their template, and what they
+   * are drawn for */
+  private engineUrl(template: string): string {
+    return this.#drawnFor ? `${template}#${this.#drawnFor}` : template;
   }
 
   /** The source of the tiles at `url`, made once per URL */

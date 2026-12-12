@@ -1,6 +1,6 @@
 //! The URL of a tile from its source's template: `{z}`, `{x}`, `{y}` (WMTS, XYZ) or `{bbox}` (a WMS `GetMap` in
-//! EPSG:3857, an `ArcGIS` `exportImage`), a file of tiles' URL (`pmtiles://`, `mbtiles://`), and a value put in it as
-//! JavaScript's `encodeURIComponent` puts it
+//! EPSG:3857, an `ArcGIS` `exportImage`), a file of tiles' URL (`pmtiles://`, `mbtiles://`), the template of a series
+//! at one of its times (`{time}`), and a value put in it as JavaScript's `encodeURIComponent` puts it
 
 use super::archive::Kind;
 use isard_geodesy::body::Body;
@@ -23,6 +23,34 @@ pub fn tile_url(template: &str, (z, x, y): (u8, u32, u32), body: &Body) -> Strin
     } else {
         url
     }
+}
+
+/// The template of a series at one of its times: `{time}` (or `%7Btime%7D`, the template passed through a URL
+/// encoder; either in any case) replaced by `time`, as the server takes it (`2024-06-01`, a year, a layer's name)
+#[must_use]
+pub fn at_time(template: &str, time: &str) -> String {
+    const MARKS: [&[u8]; 2] = [b"{time}", b"%7btime%7d"];
+    // Scanned as bytes, without `str::find` nor string slices: the map module's WebAssembly 4 KB smaller (gzipped)
+    let mut rest = template.as_bytes();
+    let mut url = Vec::with_capacity(template.len() + time.len());
+
+    while let Some(&byte) = rest.first() {
+        let mark = MARKS.iter().find(|mark| {
+            rest.get(..mark.len())
+                .is_some_and(|start| start.eq_ignore_ascii_case(mark))
+        });
+
+        if let Some(mark) = mark {
+            url.extend_from_slice(time.as_bytes());
+            rest = rest.get(mark.len()..).unwrap_or_default();
+        } else {
+            url.push(byte);
+            rest = rest.get(1..).unwrap_or_default();
+        }
+    }
+
+    // Both strings are UTF-8 and the marks ASCII: the bytes are cut between characters only
+    String::from_utf8(url).unwrap_or_default()
 }
 
 /// Box of a tile in the Mercator metres of the body (EPSG:3857 on the Earth), `west,south,east,north`, for a WMS
@@ -67,6 +95,19 @@ mod tests {
         assert_eq!(
             tile_url("mbtiles://f.mbtiles/{z}/{x}/{y}", (3, 4, 2), &Body::EARTH),
             "mbtiles://f.mbtiles/3/4/2"
+        );
+    }
+
+    #[test]
+    fn a_series_template_takes_its_time_wherever_it_is_marked() {
+        assert_eq!(
+            at_time("https://t/{time}/{z}/{x}/{y}.png?t=%7BTime%7D", "2024-06-01"),
+            "https://t/2024-06-01/{z}/{x}/{y}.png?t=2024-06-01"
+        );
+        assert_eq!(at_time("https://t/{TIME}/a", "2020"), "https://t/2020/a");
+        assert_eq!(
+            at_time("https://t/{z}/{x}/{y}.png", "2020"),
+            "https://t/{z}/{x}/{y}.png"
         );
     }
 
