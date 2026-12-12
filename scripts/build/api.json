@@ -4746,6 +4746,7 @@
     {
       "api": {
         "function": true,
+        "internal": true,
         "module": "map",
         "returns": "MatrixSetLevels"
       },
@@ -5044,6 +5045,7 @@
     {
       "api": {
         "function": true,
+        "internal": true,
         "module": "map",
         "returns": "RasterBasemapLook"
       },
@@ -5064,6 +5066,7 @@
     {
       "api": {
         "function": true,
+        "internal": true,
         "module": "map"
       },
       "async": false,
@@ -5524,6 +5527,7 @@
     {
       "api": {
         "function": true,
+        "internal": true,
         "module": "map"
       },
       "async": false,
@@ -5547,6 +5551,7 @@
     {
       "api": {
         "function": true,
+        "internal": true,
         "module": "map"
       },
       "async": false,
@@ -5570,6 +5575,7 @@
     {
       "api": {
         "function": true,
+        "internal": true,
         "module": "map"
       },
       "async": false,
@@ -5737,6 +5743,7 @@
     {
       "api": {
         "function": true,
+        "internal": true,
         "module": "map"
       },
       "async": false,
@@ -5817,6 +5824,7 @@
     {
       "api": {
         "function": true,
+        "internal": true,
         "module": "map"
       },
       "async": false,

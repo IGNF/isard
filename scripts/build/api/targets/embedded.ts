@@ -16,6 +16,8 @@
  * - `returns = "Utm"`: the TypeScript type of the result; a record crosses as the numbers of its fields in their order
  *   (`fieldsOf`), made the object here; a record marked `input` is only taken, its `Option` fields optional, their
  *   `default` (else NaN) given here;
+ * - `internal`: a function the SDK calls for itself, marked `@internal` (out of its declarations, its reference and
+ *   React Native's names);
  * - a class (`api(class, module = "geodesy")` on a `#[wasm_bindgen] impl` block) is a TypeScript class holding the
  *   module's object; a function returning it gives the class. Its methods marked `out = 2` take a pair and give the
  *   pair the call left in the module's memory (`lastPoint`, no allocation); those marked `many = "forward"` convert an
@@ -244,7 +246,8 @@ const functionFile = (api: Api, fn: Declared): string[] => {
   };
 
   return [
-    tsDoc(docOf(fn.doc)),
+    // `internal`: the SDK's own use, out of its declarations (and so of React Native's names)
+    tsDoc(`${fn.api.internal ? '@internal ' : ''}${docOf(fn.doc)}`),
     `export const ${exported} = (${params.join(', ')}): ${returns} => {`,
     `  ${ready}();`,
     '',
