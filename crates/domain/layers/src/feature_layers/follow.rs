@@ -9,7 +9,7 @@
 //! the layer's data, one feature once by its id where it crosses tiles (`isard_data::features::gather`).
 
 use super::sources::wfs::GetFeature;
-use crate::xyz::source::{XyzSource, key_tile};
+use crate::xyz::source::{RASTER_PIXELS, XyzSource, key_tile};
 use glam::DVec3;
 use isard_graphic_engine::streaming::Streaming;
 use isard_map::camera::View;
@@ -21,6 +21,10 @@ use std::f64::consts::PI;
 pub const FOLLOW_REACH: f64 = 3.0;
 /// Tiles held at most, those asked for counted: a view to the horizon has hundreds, the nearest are asked
 pub const MAX_TILES: usize = 48;
+/// The size on screen a tile of the level followed must come near to be asked (CSS pixels): a tile far down a tilted
+/// view, which would show under half of it, is left out (`TileMeasure::reaches_first_level`), as the SDK's selection
+/// of the followed tiles did (`select_lifted` at twice `RASTER_PIXELS`)
+const FOLLOW_PIXELS: f64 = 2.0 * RASTER_PIXELS;
 
 /// A WFS followed: its requests, the tiles' tree as the view streams it
 pub struct Follow {
@@ -71,9 +75,10 @@ impl Follow {
         let tiles = StreamedTiles {
             measure: TileMeasure::new(view, tops, FOLLOW_REACH),
             key_tile,
-            // Every tile above the level followed is refined, wherever it is: its tiles are the view's at that level
-            refine_pixels: f64::MIN_POSITIVE,
-            first_level: 0,
+            // Above the level followed, a tile is refined only where that level shows large enough: the far tiles of
+            // a tilted view, small on screen, are not asked
+            refine_pixels: FOLLOW_PIXELS,
+            first_level: self.source.first_level,
         };
         let wake = self.streaming.update(&self.source, &tiles, (true, false), now);
         let work = self.streaming.take_work();
@@ -174,6 +179,9 @@ mod tests {
 
         assert!(!tiles.is_empty() && tiles.len() <= MAX_TILES);
         assert!(tiles.iter().all(|&(z, _, _)| z == 16));
+        // Only those that show large enough (13 here), not every tile within the reach (35): far down the tilted view
+        // a tile is too small to be worth its box
+        assert!(tiles.len() < 20, "{}", tiles.len());
         // The view's center (2.3376, 48.8606) lies in tile 16/33193/22545
         assert!(tiles[..4].contains(&(16, 33193, 22545)));
         assert!(work.load[0].1.starts_with(GEOPLATEFORME));
