@@ -27,8 +27,6 @@ isard-map = { path = "../../../crates/domain/map" }
 isard-system = { path = "../../../crates/systems/system" }
 glam.workspace = true
 wasm-bindgen.workspace = true
-# A 3D Tiles layer's tree, its tiles decoded (`tiles3d`)
-tiles3d = { package = "isard-tiles3d", path = "../tiles3d", default-features = false }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 # The page's request rules (`setRequestHeaders`, `setAllowedOrigins`), shared with the vector tiles module
@@ -60,8 +58,8 @@ workspace = true
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 # The images decoded on isard's threads (`isard_system::native::images`, the `ImageDecode` port)
 isard-system = { path = "../../../crates/systems/system", features = ["native"] }
-tiles3d = { package = "isard-tiles3d", path = "../tiles3d", default-features = false, features = ["native"] }
-# A tile's KTX2 images transcoded here (`isard_graphic_engine::renderer::images::ktx2`, `tiles3d::content::tile_image`)
+isard-layers = { path = "../../../crates/domain/layers", features = ["draco", "sog"] }
+# A tile's KTX2 images transcoded here (`isard_graphic_engine::renderer::images::ktx2`, `content::tile_image`)
 isard-graphic-engine = { path = "../../../crates/technique/graphic-engine", features = ["ktx2"] }
 
 

@@ -47,8 +47,7 @@ Fuzzed in [`fuzz/`](../../../fuzz/README.md): `copc`.
   workers with the first point cloud only: a map without one never loads it. It was `isard-pointcloud` until #526,
   named now as the trade that owns it (the IGN's LiDAR HD among others); its modules keep their names
   (`isard_points_bg.wasm`, `isard_potree_bg.wasm`).
-- **What it uses.** `isard-core` (the camera, the tiles' loading state) and `isard-geodesy` (a file's CRS to ECEF);
-  [`isard-tiles3d`](../tiles3d/) uses its vertices for the pnts tiles.
+- **What it uses.** `isard-core` (the camera, the tiles' loading state) and `isard-geodesy` (a file's CRS to ECEF).
 - **Pure: no GPU, no browser, no I/O.** wasm-bindgen only behind the `module` feature (`scripts/lint/dependency-rule.ts`).
 - **Cargo's layout.** `src/`: the code, each module's unit tests inline at its end; `data/`: the files they read
   (COPC headers and chunks of Paris and Autzen, EPT and Potree hierarchies), the fuzzer's seeds too.

@@ -28,7 +28,6 @@ const PURE = [
   'isard-graphic-engine',
   'isard-core',
   'isard-scene',
-  'isard-tiles3d',
   'isard-lidar',
   'isard-weather',
 ];

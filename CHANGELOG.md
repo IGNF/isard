@@ -14,6 +14,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   textures are an argument of the engine's `addTiles3d` (`setTiles3dCompressTextures` removed). A box set again by
   `refine` before the first is loaded resolves the first once the new box's tiles are there.
 
+- The former 3D Tiles crate `isard-tiles3d` (`legacy/crates/tiles3d`) is gone: its last test, the characterization of
+  the uploads, is `crates/domain/layers/tests/tiles3d_uploads.rs` (features `draco` and `sog`); the engine, the wgpu
+  renderer and the tools take the native decoders from `isard-layers` (features `draco` and `sog`) directly.
+
+- The map module's size budget follows its growth with the basemaps' sea and former names (#700): 49.9 KB gzipped.
+
 - `addLines`, `addCircles` and `addFills` read files themselves: `data: { url | bytes | parts, format }`, `format` one
   of `geojson`, `kml`, `gpx`, `csv`, `topojson`, `shapefile` (`FeatureFile`; a CSV's `lon`, `lat`, `wkt`, `delimiter`,
   a TopoJSON's object or a zip's Shapefile by `name`, `crs` over the file's own). The readers are Rust's
@@ -215,6 +221,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   internal: out of the SDK's declarations and React Native's method names.
 
 ### Added
+
+- `isard-layers::city::splats` places a scene of Gaussian splats on the globe as a tileset of one tile (`Placement`,
+  `tileset`), the same matrices as the SDK's `addSplats` (`tests/fixtures/splats-placement.json`, recorded on
+  `lidar/splats.ts`); a 3D Tiles source reads a root tileset made in memory without a download
+  (`Tiles3dSource::in_memory`). `addSplats` moves onto them in a next step.
 
 - `registerCrs(name, '+proj=…')`: a proj4 definition on WGS 84's datum, in metres, read by isard itself and named for
   every place that takes a CRS; the basemap workers are sent its parameters (read on the page, by the texts module

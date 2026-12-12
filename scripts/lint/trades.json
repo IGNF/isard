@@ -53,7 +53,7 @@
     "city": {
       "about": "Buildings and the 3D city: extrusions and roofs, 3D Tiles, IFC, glTF and COLLADA models, trees, volumes",
       "ts": "city",
-      "rust": ["crates/domain/layers/src/city", "legacy/crates/scene/src/city", "legacy/crates/tiles3d"],
+      "rust": ["crates/domain/layers/src/city", "legacy/crates/scene/src/city"],
       "uses": ["data", "geodesy", "lidar", "networks"]
     },
     "cartography": {

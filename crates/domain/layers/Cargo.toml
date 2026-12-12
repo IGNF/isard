@@ -52,8 +52,11 @@ criterion.workspace = true
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 # A small SOG file written for the 3D Tiles contents' test and benchmark (lossless WebP images)
 image-webp = "0.2"
-# The pools the ground's characterization names (`tests/ground_draws.rs`)
-isard-rhi = { path = "../../systems/rhi" }
+# The pools the ground's characterization names (`tests/ground_draws.rs`); a memory without a GPU that records the
+# uploads (`tests/tiles3d_uploads.rs`)
+isard-rhi = { path = "../../systems/rhi", features = ["testing"] }
+# The uploads' characterization (`tests/tiles3d_uploads.rs`): KTX2 images transcoded, models' rigs decoded
+isard-graphic-engine = { path = "../../technique/graphic-engine", features = ["ktx2", "animation"] }
 
 [[bench]]
 name = "mvt"
@@ -71,6 +74,14 @@ required-features = ["draco", "sog"]
 [[test]]
 name = "tiles3d_tileset"
 required-features = ["tiles3d"]
+
+[[test]]
+name = "splats_placement"
+required-features = ["tiles3d"]
+
+[[test]]
+name = "tiles3d_uploads"
+required-features = ["draco", "sog"]
 
 [[test]]
 name = "tiles3d_selection"

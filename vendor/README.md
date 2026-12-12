@@ -12,7 +12,7 @@ kilobytes can make allocate gigabytes (RUSTSEC-2026-0344, a decompression bomb: 
 The fix is in `ruzstd` 0.9.1, which `basisu` 0.1 cannot take.
 
 **What.** `ruzstd` 0.9.1, its decoder at its new path (`ruzstd::decoding::StreamingDecoder`). And three features, on
-by default (the crate as it was), isard leaving them off (`isard-tiles3d`: `std`, `zstd`): `hdr` (the UASTC HDR 4x4,
+by default (the crate as it was), isard leaving them off (`isard-graphic-engine`: `std`, `zstd`): `hdr` (the UASTC HDR 4x4,
 ASTC HDR 6x6 and UASTC HDR 6x6 sources), `xuastc` (the XUASTC LDR sources), `legacy-targets` (the PVRTC1, PVRTC2,
 ATC and FXT1 targets); without them these paths answer None, as an unsupported format does. `KHR_texture_basisu`
 holds ETC1S and UASTC LDR only, and isard reads seven targets: the KTX2 module 603 to 412 KB gzip.
