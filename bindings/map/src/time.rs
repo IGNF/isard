@@ -28,7 +28,7 @@ pub fn sun_position(time: f64, lon: f64, lat: f64) -> Vec<f64> {
 
 /// How dark the night is under a sun at `altitude` (degrees): 0 by day, 1 at night, the twilight from 6° above the
 /// horizon to 6° under it
-#[cfg_attr(isard_api, api(function, module = "map"))]
+#[cfg_attr(isard_api, api(function, module = "map", internal))]
 #[wasm_bindgen(js_name = sunNight)]
 #[must_use]
 pub fn sun_night(altitude: f64) -> f64 {
@@ -37,7 +37,7 @@ pub fn sun_night(altitude: f64) -> f64 {
 
 /// The step of a series (`steps`, sorted from the earliest) shown at `time`: the index of the last one at or before it,
 /// of the first before them all; -1 for no steps
-#[cfg_attr(isard_api, api(function, module = "map"))]
+#[cfg_attr(isard_api, api(function, module = "map", internal))]
 #[wasm_bindgen(js_name = stepAtOrBefore)]
 #[must_use]
 pub fn step_at_or_before(steps: &[f64], time: f64) -> i32 {
@@ -46,7 +46,7 @@ pub fn step_at_or_before(steps: &[f64], time: f64) -> i32 {
 
 /// The steps of a series (`steps`, sorted from the earliest) around `time`: the index of the one at or before it (the
 /// first before them all) and of the one after it (-1 for none: after the last, before the first, or no steps)
-#[cfg_attr(isard_api, api(function, module = "map"))]
+#[cfg_attr(isard_api, api(function, module = "map", internal))]
 #[wasm_bindgen(js_name = stepsAround)]
 #[must_use]
 pub fn steps_around(steps: &[f64], time: f64) -> Vec<i32> {

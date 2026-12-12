@@ -7,6 +7,7 @@
 
 use super::{Aborts, DecodedImage, DrawsCaps, DrawsTiles, Fetch, Host, TileRequest};
 use isard_layers::relief::SIDE;
+use isard_layers::xyz::archive::{self, ArchivedTile};
 pub use isard_map::camera::tiles::TileId;
 pub use isard_system::native::images::{Image, Images};
 use isard_system::{Answer, DecodeSize, Decoded, ImageDecode};
@@ -314,6 +315,48 @@ pub async fn decode_file_image(bytes: Vec<u8>) -> Option<Image> {
     Some(decoded.image)
 }
 
+/// The application's network as the `Fetch` port, its requests given up with `abort`: what reads a tile of a file
+/// (`isard_layers::xyz::archive`) asks the ranges of the file through it
+struct NetworkFetch<'a> {
+    network: Rc<dyn Network>,
+    abort: &'a Abort,
+}
+
+impl isard_system::Fetch for NetworkFetch<'_> {
+    type Body = Vec<u8>;
+
+    async fn fetch(&self, request: &isard_system::Request) -> Result<Option<Vec<u8>>, isard_system::FetchError> {
+        let Answer { status, body, .. } = self
+            .network
+            .get(&request.url, request.range.clone(), request.reload, self.abort)
+            .await
+            .ok_or_else(|| isard_system::FetchError::Network("no answer".to_owned()))?;
+
+        Ok(isard_system::ports::fetch::has_body(status)?.then_some(body))
+    }
+}
+
+/// The bytes of a tile of a file (`pmtiles://<file>/{z}/{x}/{y}`, `mbtiles://…`), read in place through the network;
+/// none there is no tile, a file that could not be read an error, retried as a network's
+async fn archived(request: &TileRequest<'_>, tile: &ArchivedTile<'_>) -> Result<Vec<u8>, Fetch> {
+    let network = NETWORK.with(|n| n.borrow().clone()).ok_or(Fetch::Missing)?;
+    let fetch = NetworkFetch {
+        network,
+        abort: request.abort,
+    };
+    let priority = if request.urgent {
+        isard_system::Priority::High
+    } else {
+        isard_system::Priority::Low
+    };
+    let bytes = archive::tile(&fetch, tile, priority)
+        .await
+        .map_err(|_| Fetch::Transient)?;
+
+    request.responded.set(true);
+    bytes.ok_or(Fetch::Missing)
+}
+
 /// The answer to a GET of a tile's URL through the application's network, its status sorted
 async fn get(request: &TileRequest<'_>) -> Result<Vec<u8>, Fetch> {
     let Some(network) = NETWORK.with(|n| n.borrow().clone()) else {
@@ -371,7 +414,10 @@ impl Host for Native {
     }
 
     async fn fetch_encoded_image(request: &TileRequest<'_>, blank: &[(u32, u64)]) -> Result<Vec<u8>, Fetch> {
-        let body = get(request).await?;
+        let body = match ArchivedTile::of_url(request.url) {
+            Some(tile) => archived(request, &tile).await?,
+            None => get(request).await?,
+        };
 
         if super::is_blank(&body, blank) {
             return Err(Fetch::Missing);

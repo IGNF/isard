@@ -7,6 +7,16 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- A raster layer's PMTiles or MBTiles tiles are read by the engine, like its other tiles (its retries, blank tiles,
+  decoding at `size`): in a browser through the page's archives module (`Engine.setArchiveReader`), natively by
+  `isard-layers::xyz::archive` itself; the page's loader of archive tiles is gone.
+
+- The basemaps' sea colors under their tiles and the Géoplateforme basemaps' former names read in Rust
+  (`isard-layers::xyz::basemaps`), by the map module; the native app's globe takes its basemap's sea as the SDK's
+  `setBasemap` does (the orthophotos' dark blue, no longer the light grey of `osm-positron`).
+- The map module's functions the SDK calls for itself (the Géoplateforme's templates, the series' steps) are marked
+  internal: out of the SDK's declarations and React Native's method names.
+
 - `addLines`, `addCircles` and `addFills` read files themselves: `data: { url | bytes | parts, format }`, `format` one
   of `geojson`, `kml`, `gpx`, `csv`, `topojson`, `shapefile` (`FeatureFile`; a CSV's `lon`, `lat`, `wkt`, `delimiter`,
   a TopoJSON's object or a zip's Shapefile by `name`, `crs` over the file's own). The readers are Rust's

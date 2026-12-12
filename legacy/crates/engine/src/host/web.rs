@@ -5,10 +5,12 @@
 
 use super::{Aborts, DecodedImage, DrawsCaps, DrawsTiles, Fetch, Host, TileRequest};
 use isard_layers::relief::SIDE;
+use isard_layers::xyz::archive::ArchivedTile;
 use isard_map::camera::tiles::TileId;
 use isard_system::web::images::{Images, bitmap_options};
 use isard_system::web::rules::{self, allowed_url, fetch_priority};
 use isard_system::{DecodeSize, Decoded, ImageDecode, Priority};
+use std::cell::RefCell;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
@@ -70,8 +72,11 @@ impl Host for Browser {
     }
 
     async fn fetch_encoded_image(request: &TileRequest<'_>, blank: &[(u32, u64)]) -> Result<web_sys::Blob, Fetch> {
-        let response = fetched(request).await?;
-        let blob = body(&response).await.map_err(|_| Fetch::Transient)?;
+        let blob = if ArchivedTile::of_url(request.url).is_some() {
+            archived(request).await?
+        } else {
+            body(&fetched(request).await?).await.map_err(|_| Fetch::Transient)?
+        };
 
         if super::may_be_blank(blob.size() as usize, blank) {
             let buffer = JsFuture::from(blob.array_buffer())
@@ -129,6 +134,40 @@ impl Host for Browser {
 thread_local! {
     /// The page's high-resolution clock, looked up once
     static PERFORMANCE: Option<web_sys::Performance> = web_sys::window().and_then(|w| w.performance());
+    /// What reads a tile of a file on the page (`set_archive_reader`)
+    static ARCHIVE_READER: RefCell<Option<js_sys::Function>> = const { RefCell::new(None) };
+}
+
+/// `reader(url, priority, signal)`: the bytes of the tile of a file at `url` (`pmtiles://<file>/{z}/{x}/{y}`,
+/// `mbtiles://…`), a promise of a `Uint8Array`, undefined where the file has none. The page's archives module, loaded
+/// apart with the first file (`cartography/archives.ts`), so that the engine's own module never holds the readers;
+/// natively the engine reads the files itself (`isard_layers::xyz::archive`)
+pub fn set_archive_reader(reader: Option<js_sys::Function>) {
+    ARCHIVE_READER.with(|r| *r.borrow_mut() = reader);
+}
+
+/// The bytes of a tile of a file, read by the page (`set_archive_reader`); none there, or no reader, is no tile. A file
+/// that could not be read is an error, retried as a network's
+async fn archived(request: &TileRequest<'_>) -> Result<web_sys::Blob, Fetch> {
+    let reader = ARCHIVE_READER.with(|r| r.borrow().clone()).ok_or(Fetch::Missing)?;
+    let priority = JsValue::from_str(if request.urgent { "high" } else { "low" });
+    let read = reader
+        .call3(
+            &JsValue::NULL,
+            &JsValue::from_str(request.url),
+            &priority,
+            &request.abort.signal(),
+        )
+        .and_then(JsCast::dyn_into::<js_sys::Promise>)
+        .map_err(|_| Fetch::Transient)?;
+    let bytes = JsFuture::from(read).await.map_err(|_| Fetch::Transient)?;
+
+    request.responded.set(true);
+    if bytes.is_undefined() {
+        return Err(Fetch::Missing);
+    }
+
+    web_sys::Blob::new_with_u8_array_sequence(&js_sys::Array::of1(&bytes)).map_err(|_| Fetch::Transient)
 }
 
 impl DecodedImage for web_sys::ImageBitmap {

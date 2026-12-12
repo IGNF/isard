@@ -3,9 +3,10 @@
  * arrays), and how it reports an error it does not throw.
  */
 
-import { RENAMED_BASEMAPS, rasterBasemap } from '../cartography/basemaps.ts';
+import { rasterBasemap } from '../cartography/basemaps.ts';
 import { VECTOR_BASEMAPS } from '../cartography/vectortiles.ts';
 import type { Basemap, BasemapName } from '../types.ts';
+import { renamedBasemap } from './module.api.ts';
 
 /** Reports an error without throwing it here: the console shows it, as an uncaught one */
 export const report = (error: unknown): void => {
@@ -32,7 +33,7 @@ export const validateNetwork = (nodes: Float64Array, edges: Uint32Array): void =
 
 /** The name of a basemap, checked: an unknown one throws */
 export const checkBasemap = (basemap: Basemap): BasemapName => {
-  const renamed = RENAMED_BASEMAPS[basemap];
+  const renamed = renamedBasemap(basemap);
 
   if (renamed) throw new Error(`isard: the basemap '${basemap}' is now named '${renamed}'`);
   if (basemap !== 'none' && !(basemap in VECTOR_BASEMAPS) && rasterBasemap(basemap) === undefined) {

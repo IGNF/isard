@@ -95,6 +95,8 @@ pub struct Basemap {
     pub min_zoom: u8,
     /// Its deepest level
     pub max_zoom: u8,
+    /// The color of the globe under its tiles (the sea, seen past them: the polar caps), RGB 0-1; none for an overlay
+    pub sea: Option<[f64; 3]>,
 }
 
 impl Basemap {
@@ -112,6 +114,7 @@ const PLAN: Basemap = Basemap {
     saturation: 1.0,
     min_zoom: 0,
     max_zoom: 19,
+    sea: Some([0.667, 0.835, 0.914]),
 };
 
 /// The IGN's hillshade, grey on transparent, zooms 6 to 17 (the map's `hillshade`)
@@ -119,6 +122,7 @@ pub const HILLSHADE: Basemap = Basemap {
     layer: "IGNF_ELEVATION.ELEVATIONGRIDCOVERAGE.SHADOW",
     min_zoom: 6,
     max_zoom: 17,
+    sea: None,
     ..PLAN
 };
 
@@ -129,11 +133,13 @@ pub fn basemap(name: &str) -> Option<Basemap> {
         "ign-plan" => Some(PLAN),
         "ign-plan-grey" => Some(Basemap {
             saturation: 0.0,
+            sea: Some([0.792, 0.792, 0.792]),
             ..PLAN
         }),
         "ign-ortho" => Some(Basemap {
             layer: "ORTHOIMAGERY.ORTHOPHOTOS",
             format: "image/jpeg",
+            sea: Some([0.039, 0.231, 0.349]),
             ..PLAN
         }),
         _ => None,

@@ -8,11 +8,13 @@
 //! - `source`: a source's tiles as the quadtree the engine streams (`XyzSource`), a tile's key in it
 //! - `template`: a tile's URL from its source's template
 //! - `geoplateforme`: the Géoplateforme's WMTS and WMS layers as templates, its raster basemaps by name
+//! - `basemaps`: every basemap's sea color under its tiles and the basemaps' former names
 //! - `api`: the raster layer of the public API (`map.addRaster`), declared for wasm-facade and never compiled
 
 #[cfg(isard_api)]
 pub mod api;
 pub mod archive;
+pub mod basemaps;
 pub mod download;
 pub mod geoplateforme;
 pub mod ground;

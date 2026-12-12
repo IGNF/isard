@@ -2941,6 +2941,35 @@
     },
     {
       "api": {
+        "module": "map",
+        "record": true
+      },
+      "doc": "A color, its red, green and blue 0-1 (`basemapSea`)",
+      "fields": [
+        {
+          "api": {},
+          "doc": "",
+          "name": "r",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "",
+          "name": "g",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "",
+          "name": "b",
+          "type": "f64"
+        }
+      ],
+      "kind": "struct",
+      "name": "Rgb"
+    },
+    {
+      "api": {
         "module": "services",
         "record": true
       },
@@ -4260,6 +4289,27 @@
     {
       "api": {
         "function": true,
+        "internal": true,
+        "module": "map",
+        "returns": "Rgb"
+      },
+      "async": false,
+      "doc": "The color of the globe under the basemap `name`'s tiles (its sea), RGB 0-1; NaN for a name that is not a basemap's",
+      "export": "basemapSea",
+      "flags": [],
+      "kind": "function",
+      "name": "basemap_sea",
+      "params": [
+        {
+          "name": "name",
+          "type": "&str"
+        }
+      ],
+      "returns": "Vec<f64>"
+    },
+    {
+      "api": {
+        "function": true,
         "module": "geodesy"
       },
       "async": false,
@@ -4746,6 +4796,7 @@
     {
       "api": {
         "function": true,
+        "internal": true,
         "module": "map",
         "returns": "MatrixSetLevels"
       },
@@ -5044,6 +5095,7 @@
     {
       "api": {
         "function": true,
+        "internal": true,
         "module": "map",
         "returns": "RasterBasemapLook"
       },
@@ -5064,6 +5116,7 @@
     {
       "api": {
         "function": true,
+        "internal": true,
         "module": "map"
       },
       "async": false,
@@ -5496,6 +5549,26 @@
     {
       "api": {
         "function": true,
+        "internal": true,
+        "module": "map"
+      },
+      "async": false,
+      "doc": "The name now of a Géoplateforme basemap named as before isard 0.5 (`plan` is `ign-plan`); none for another name",
+      "export": "renamedBasemap",
+      "flags": [],
+      "kind": "function",
+      "name": "renamed_basemap",
+      "params": [
+        {
+          "name": "name",
+          "type": "&str"
+        }
+      ],
+      "returns": "Option<String>"
+    },
+    {
+      "api": {
+        "function": true,
         "module": "geodesy-texts",
         "takes": "Utm"
       },
@@ -5524,6 +5597,7 @@
     {
       "api": {
         "function": true,
+        "internal": true,
         "module": "map"
       },
       "async": false,
@@ -5547,6 +5621,7 @@
     {
       "api": {
         "function": true,
+        "internal": true,
         "module": "map"
       },
       "async": false,
@@ -5570,6 +5645,7 @@
     {
       "api": {
         "function": true,
+        "internal": true,
         "module": "map"
       },
       "async": false,
@@ -5737,6 +5813,7 @@
     {
       "api": {
         "function": true,
+        "internal": true,
         "module": "map"
       },
       "async": false,
@@ -5817,6 +5894,7 @@
     {
       "api": {
         "function": true,
+        "internal": true,
         "module": "map"
       },
       "async": false,
