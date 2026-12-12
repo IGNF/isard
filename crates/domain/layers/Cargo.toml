@@ -76,6 +76,10 @@ name = "tiles3d_tileset"
 required-features = ["tiles3d"]
 
 [[test]]
+name = "splats_placement"
+required-features = ["tiles3d"]
+
+[[test]]
 name = "tiles3d_uploads"
 required-features = ["draco", "sog"]
 

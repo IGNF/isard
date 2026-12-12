@@ -222,6 +222,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- `isard-layers::city::splats` places a scene of Gaussian splats on the globe as a tileset of one tile (`Placement`,
+  `tileset`), the same matrices as the SDK's `addSplats` (`tests/fixtures/splats-placement.json`, recorded on
+  `lidar/splats.ts`); a 3D Tiles source reads a root tileset made in memory without a download
+  (`Tiles3dSource::in_memory`). `addSplats` moves onto them in a next step.
+
 - `registerCrs(name, '+proj=…')`: a proj4 definition on WGS 84's datum, in metres, read by isard itself and named for
   every place that takes a CRS; the basemap workers are sent its parameters (read on the page, by the texts module
   compiled at the first definition), so vector tiles in such a grid (`ogcVectorTiles`) work too.

@@ -59,6 +59,8 @@ pub struct Tiles3dSource {
     tilesets: Vec<(String, Option<usize>)>,
     /// `MAX_TILES` (fewer in the tests)
     max_tiles: usize,
+    /// The root tileset's file when it is made in memory (`in_memory`), until read
+    root_file: Option<Vec<u8>>,
 }
 
 impl Tiles3dSource {
@@ -66,6 +68,16 @@ impl Tiles3dSource {
     #[must_use]
     pub fn new(url: &str) -> Self {
         Self::limited(url, MAX_TILES)
+    }
+
+    /// The source of a tileset made in memory (`city::splats`), standing at `url` for the URIs it holds: read without a
+    /// download (`expandable`)
+    #[must_use]
+    pub fn in_memory(url: &str, file: Vec<u8>) -> Self {
+        Self {
+            root_file: Some(file),
+            ..Self::new(url)
+        }
     }
 
     /// `new`, refusing tilesets past `max_tiles`
@@ -88,6 +100,7 @@ impl Tiles3dSource {
             tiles: vec![root],
             tilesets: Vec::new(),
             max_tiles,
+            root_file: None,
         }
     }
 
@@ -135,14 +148,13 @@ impl Tiles3dSource {
         self.tiles[ROOT as usize].children.first().copied()
     }
 
-    /// Whether tile `key` is the placeholder of a subtree already in memory: `read(key, &[], "")` reads it without a
-    /// download
+    /// Whether tile `key`'s file is in memory already, the placeholder of a subtree or a root tileset made in memory:
+    /// `read(key, &[], "")` reads it without a download
     #[must_use]
     pub fn expandable(&self, key: u64) -> bool {
-        self.tiles[key as usize]
-            .implicit
-            .as_ref()
-            .is_some_and(Placeholder::in_memory)
+        let tile = &self.tiles[key as usize];
+
+        (key == ROOT && self.root_file.is_some()) || tile.implicit.as_ref().is_some_and(Placeholder::in_memory)
     }
 
     /// The node of tile `key` in the tree
@@ -191,7 +203,15 @@ impl Tiles3dSource {
         }
 
         let tileset = self.tiles[at].tileset;
-        let child = if let Some(placeholder) = self.tiles[at].implicit.take() {
+        let root_file = if key == ROOT { self.root_file.take() } else { None };
+        let child = if let Some(file) = root_file {
+            let url = match self.content(ROOT) {
+                Some(Content::Tileset(url)) => url.clone(),
+                _ => String::new(),
+            };
+
+            Some(self.read_tileset(at, &file, &url)?)
+        } else if let Some(placeholder) = self.tiles[at].implicit.take() {
             // A subtree that does not parse leaves its placeholder an empty tile
             self.tiles[at].read = true;
 
@@ -367,6 +387,22 @@ mod tests {
     }
 
     const URL: &str = "https://example.org/mesh/tileset.json?key=1";
+
+    #[test]
+    fn a_root_tileset_made_in_memory_is_read_without_a_download() {
+        let mut source = Tiles3dSource::in_memory(URL, tileset().into_bytes());
+
+        assert!(source.expandable(ROOT));
+
+        let children = source.read(ROOT, &[], "").unwrap();
+
+        assert_eq!(children.len(), 1);
+        assert!(!source.expandable(ROOT));
+        // The same root tile as the file downloaded
+        let downloaded = Tiles3dSource::new(URL).read(ROOT, tileset().as_bytes(), URL).unwrap();
+
+        assert_eq!(children[0].bounds, downloaded[0].bounds);
+    }
 
     #[test]
     fn the_root_tileset_is_the_content_of_a_node_standing_for_it() {
