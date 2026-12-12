@@ -8,7 +8,6 @@ use super::dted;
 use super::encodings::Encoding;
 use super::source::{Altitudes, ReliefSource, Source};
 use crate::vector_tiles::known_styles;
-use crate::xyz::template::encode_component;
 use glam::DVec2;
 use isard_geodesy::body::Body;
 use serde::Deserialize;
