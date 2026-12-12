@@ -7,6 +7,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- A raster layer's PMTiles or MBTiles tiles are read by the engine, like its other tiles (its retries, blank tiles,
+  decoding at `size`): in a browser through the page's archives module (`Engine.setArchiveReader`), natively by
+  `isard-layers::xyz::archive` itself; the page's loader of archive tiles is gone.
+
 - The basemaps' sea colors under their tiles and the Géoplateforme basemaps' former names read in Rust
   (`isard-layers::xyz::basemaps`), by the map module; the native app's globe takes its basemap's sea as the SDK's
   `setBasemap` does (the orthophotos' dark blue, no longer the light grey of `osm-positron`).

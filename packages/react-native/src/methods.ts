@@ -624,6 +624,7 @@ export const METHODS = [
   'setAnchor',
   'setAnchors',
   'setAnimation',
+  'setArchiveReader',
   'setAtmosphere',
   'setAttribute',
   'setBackground',

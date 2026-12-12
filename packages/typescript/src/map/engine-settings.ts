@@ -3,6 +3,7 @@
  * device loss), with the page's request rules.
  */
 
+import { tileBytes } from '../cartography/archives.ts';
 import { seaOf } from '../cartography/basemaps.ts';
 import {
   atmosphereSettings,
@@ -67,6 +68,8 @@ export const applySettings = (engine: Engine, settings: Settings): void => {
 
   engine.setBody(radius, flattening, haloSettings(air), ...relief);
   sendRules(engine, requestRules());
+  // The raster tiles of a PMTiles or MBTiles file, read by the archives module loaded with the first one
+  engine.setArchiveReader(tileBytes);
 
   const {
     zoomRange,
