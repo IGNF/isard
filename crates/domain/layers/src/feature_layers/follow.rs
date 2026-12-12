@@ -192,14 +192,26 @@ mod tests {
     fn a_tile_s_box_is_asked_latitude_first_as_the_sdk_asked_it() {
         let follow = buildings(16, 64);
         let url = follow.tile_url((16, 33193, 22548));
-        let bbox = url.split("&BBOX=").nth(1).and_then(|rest| rest.split('&').next()).unwrap();
+        let bbox = url
+            .split("&BBOX=")
+            .nth(1)
+            .and_then(|rest| rest.split('&').next())
+            .unwrap();
         let (numbers, crs) = bbox.rsplit_once("%2C").unwrap();
         let numbers: Vec<f64> = numbers.split("%2C").map(|n| n.parse().unwrap()).collect();
 
         assert_eq!(crs, "urn%3Aogc%3Adef%3Acrs%3AEPSG%3A%3A4326");
         // The latitudes come from the platform's `sinh` and `atan`: equal to the last digits only
-        let expected = [48.84664340683584, 2.3345947265625, 48.850258199721495, 2.340087890625];
-        assert!(numbers.iter().zip(expected).all(|(n, e)| (n - e).abs() < 1e-9), "{numbers:?}");
+        let expected = [
+            48.846_643_406_835_84,
+            2.334_594_726_562_5,
+            48.850_258_199_721_495,
+            2.340_087_890_625,
+        ];
+        assert!(
+            numbers.iter().zip(expected).all(|(n, e)| (n - e).abs() < 1e-9),
+            "{numbers:?}"
+        );
     }
 
     #[test]
