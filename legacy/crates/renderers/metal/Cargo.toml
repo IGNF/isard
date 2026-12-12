@@ -24,7 +24,7 @@ isard-engine = { path = "../../engine" }
 # The backend on Metal: the device, the memory port, the WGSL translated, the pipelines' states
 isard-rhi = { path = "../../../../crates/systems/rhi", features = ["metal"] }
 # The version wgpu uses: the same parsing and validation of the WGSL as isard-wgpu's
-naga = { version = "=30.0.2", features = ["wgsl-in", "msl-out"] }
+naga = { version = "=31.0.1", features = ["wgsl-in", "msl-out"] }
 
 # The versions wgpu-hal's Metal backend brings already
 [target.'cfg(target_vendor = "apple")'.dependencies]
