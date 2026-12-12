@@ -1,12 +1,12 @@
 //! A mesh in one buffer of 8-byte words, for a thread or a worker to hand over in one piece (`Mesh::to_words`), read
 //! back by the engine (`Mesh::from_words`): its anchor, its primitives (positions, texture coordinates, triangles,
-//! image, color, features, skins, morph targets), its encoded images and their media types, its rig, the features its
-//! property table lists. Its points and
-//! splats are left out: a model layer draws its triangles. The numbers are in the machine's own byte order: the words
-//! are read on the machine that wrote them.
+//! image, color, features, skins, morph targets), its encoded images and their media types, its points, its Gaussian
+//! splats, its rig, the features its property table lists. A model layer draws its triangles only; a 3D tile draws its
+//! points and splats too. The numbers are in the machine's own byte order: the words are read on the machine that wrote
+//! them.
 
 use super::animation::Rig;
-use super::{Mesh, MorphTargets, Primitive};
+use super::{Mesh, MorphTargets, Points, Primitive, Splats};
 use glam::DVec3;
 
 impl Mesh {
@@ -43,6 +43,18 @@ impl Mesh {
         for (bytes, mime) in &self.images {
             out.numbers(mime.as_bytes());
             out.numbers(bytes);
+        }
+        out.count(self.points.len());
+        for points in &self.points {
+            out.numbers(&points.positions);
+            out.numbers(&points.colors);
+            out.numbers(&points.normals);
+        }
+        out.count(self.splats.len());
+        for splats in &self.splats {
+            out.numbers(&splats.positions);
+            out.numbers(&splats.covariances);
+            out.numbers(&splats.colors);
         }
         out.optional(self.rig.as_ref().map(Rig::to_bytes).as_deref(), Writer::numbers);
         out.count(self.listed_features);
@@ -101,6 +113,24 @@ impl Mesh {
                 Ok((r.numbers::<u8>()?.into(), mime))
             })
             .collect::<Result<_, String>>()?;
+        let points = (0..r.u32()?)
+            .map(|_| {
+                Ok(Points {
+                    positions: r.numbers()?,
+                    colors: r.numbers()?,
+                    normals: r.numbers()?,
+                })
+            })
+            .collect::<Result<_, String>>()?;
+        let splats = (0..r.u32()?)
+            .map(|_| {
+                Ok(Splats {
+                    positions: r.numbers()?,
+                    covariances: r.numbers()?,
+                    colors: r.numbers()?,
+                })
+            })
+            .collect::<Result<_, String>>()?;
         let rig = r.optional(|r| Rig::from_bytes(&r.numbers::<u8>()?))?;
         let listed_features = r.u32()? as usize;
 
@@ -108,8 +138,8 @@ impl Mesh {
             anchor,
             primitives,
             images,
-            points: Vec::new(),
-            splats: Vec::new(),
+            points,
+            splats,
             rig,
             listed_features,
         })

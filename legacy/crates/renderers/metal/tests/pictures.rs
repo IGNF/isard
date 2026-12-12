@@ -1528,7 +1528,7 @@ fn tiles3d_features() {
     let gpu = renderer.memory();
     let node = root_tile(features_tileset_json().as_bytes(), FEATURES_TILESET_URL);
     let bytes = include_bytes!("../../../../../crates/domain/layers/data/tiles3d/instancedWithBatchTable.i3dm");
-    let mesh = isard_layers::city::tiles3d::content::decode_here(bytes, &node.transform, node.y_up).expect("a tile");
+    let mesh = isard_layers::city::tiles3d::task::decode(bytes, &node.transform, node.y_up).expect("a tile");
     let images = mesh
         .images
         .iter()
@@ -1604,8 +1604,7 @@ fn splats_picture(name: &str, clip: Option<&[f64]>) {
     };
     let gpu = renderer.memory();
     let node = root_tile(splats_tileset_json().as_bytes(), SPLATS_TILESET_URL);
-    let mesh =
-        isard_layers::city::tiles3d::content::decode_here(&splats_glb(), &node.transform, node.y_up).expect("a tile");
+    let mesh = isard_layers::city::tiles3d::task::decode(&splats_glb(), &node.transform, node.y_up).expect("a tile");
     let mut tile = Tile::new(tile_mesh(gpu, &mesh, Vec::new()));
 
     for splats in &mesh.splats {

@@ -18,8 +18,6 @@ pub const MIN_TILES_BUDGET: usize = 64 << 20;
 
 /// The GPU memory budget of a map until the page sets it (`setMemoryBudget`, bytes)
 pub const MEMORY_BUDGET: usize = 1 << 30;
-/// The budget of the tiles kept on the CPU as decoded until the page sets it (`setTilesCacheBudget`, bytes)
-pub const CACHE_BUDGET: usize = 256 << 20;
 
 /// A map without a GPU: its camera, its layers and its relief, its frames counted, how its tiles load and what they
 /// may hold. A backend's engine holds one and draws it
@@ -46,8 +44,6 @@ pub struct Map<L: ?Sized, C> {
     pub time: f64,
     /// The GPU memory its tiles and pools may hold (bytes, `setMemoryBudget`)
     pub memory_budget: usize,
-    /// What its tiles may keep on the CPU as decoded (bytes, `setTilesCacheBudget`)
-    pub cache_budget: usize,
     /// What its layers' tiles held on the GPU after the last frame (bytes)
     pub tiles_held: usize,
     /// Tiles were still loading at the last frame
@@ -65,6 +61,8 @@ pub struct Map<L: ?Sized, C> {
     pub vector_tasks: std::collections::BTreeMap<u32, isard_layers::vector_tiles::layer::VectorTileTasks>,
     /// Where its model layers' files are loaded (the page's decoding workers, native threads), by layer id
     pub model_files: isard_layers::city::models::file::ModelFiles,
+    /// Where its 3D Tiles layers' contents are downloaded and decoded (`set_tiles3d_tasks`), shared by those layers
+    pub tiles3d_tasks: std::rc::Rc<std::cell::RefCell<isard_layers::city::tiles3d::task::ContentTasks>>,
 }
 
 /// The relief's altitude under a point as the camera reads it (`isard_map::ground::Ground`), from a map's `terrain`:
@@ -127,7 +125,6 @@ impl<L: ?Sized, C> Default for Map<L, C> {
             uploads_until: 0.0,
             time: 0.0,
             memory_budget: MEMORY_BUDGET,
-            cache_budget: CACHE_BUDGET,
             tiles_held: 0,
             tiles_loading: false,
             glyphs: None,
@@ -136,6 +133,7 @@ impl<L: ?Sized, C> Default for Map<L, C> {
             arrived_vector_tiles: std::collections::VecDeque::new(),
             vector_tasks: std::collections::BTreeMap::new(),
             model_files: isard_layers::city::models::file::ModelFiles::default(),
+            tiles3d_tasks: std::rc::Rc::default(),
         }
     }
 }
@@ -154,7 +152,6 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
                 held: self.tiles_held,
                 budget: self.tiles_budget(),
             },
-            tiles_cache: self.cache_budget,
             uploads_until: self.uploads_until,
         }
     }
@@ -172,13 +169,11 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
             .tiles_budget(self.memory_budget, self.terrain.as_ref().map(|(source, _)| source))
     }
 
-    /// Past their budget, unloads the tiles drawn least recently (`Layers::keep_to_budget`), then gives back those kept
-    /// on the CPU past theirs (`Layers::keep_cache_to_budget`)
+    /// Past their budget, unloads the tiles drawn least recently (`Layers::keep_to_budget`)
     pub fn keep_to_budgets(&mut self) {
         let budget = self.tiles_budget();
 
         self.tiles_held = self.layers.keep_to_budget(self.frame, budget);
-        self.layers.keep_cache_to_budget(self.cache_budget);
     }
 }
 
@@ -230,10 +225,6 @@ pub trait LayerSlots<L: ?Sized, C> {
     /// Past their `budget` (bytes), unloads the tiles drawn least recently (never those of `frame`), whichever their
     /// layer: the 3D Tiles' meshes, the point clouds' nodes, the vector tiles parked. What they hold after
     fn keep_to_budget(&mut self, frame: u64, budget: usize) -> usize;
-
-    /// Past the cache `budget` (bytes), gives back the tiles kept on the CPU drawn least recently, whichever their
-    /// layer (after `keep_to_budget`: a tile it unloaded counts its last frame on the GPU)
-    fn keep_cache_to_budget(&mut self, budget: usize);
 }
 
 impl<L: LayerState + ?Sized, C> LayerSlots<L, C> for Layers<L, C> {
@@ -313,25 +304,6 @@ impl<L: LayerState + ?Sized, C> LayerSlots<L, C> for Layers<L, C> {
         }
 
         held
-    }
-
-    fn keep_cache_to_budget(&mut self, budget: usize) {
-        let held = self.layers().map(LayerState::cached).sum();
-        let memory = Memory { held, budget };
-        let mut candidates = Vec::new();
-
-        if held > memory.budget {
-            for (index, (_, slot)) in self.iter().enumerate() {
-                if let Slot::Layer(layer) = slot {
-                    layer.cache_candidates(index, &mut candidates);
-                }
-            }
-        }
-        for (_, _, (index, tile)) in over_budget(memory, candidates) {
-            if let Some(Slot::Layer(layer)) = self.get_mut(index) {
-                layer.uncache(tile);
-            }
-        }
     }
 }
 

@@ -1,8 +1,9 @@
 /**
- * The decoding jobs: fetches 3D Tiles content, decodes it with the 3D Tiles module (loaded with the first tile), its
- * Draco geometry and KTX2 textures with isard's Draco and KTX2 modules (loaded on first use), its
- * other images with createImageBitmap (an opaque one then compressed for the GPU, BC1 or ETC1, where it has the
- * format), then transfers GPU-ready arrays back. The chunks of COPC point clouds are
+ * The decoding jobs: a 3D Tiles content's task run by the 3D Tiles module (loaded with the first tile: the content
+ * downloaded through its `Fetch` port, then decoded into the words the engine reads back), its Draco geometry and KTX2
+ * textures by isard's Draco and KTX2 modules (loaded on first use), its other images by createImageBitmap (an opaque
+ * one then compressed for the GPU, BC1 or ETC1, where it has the format), the words and the images transferred back. A
+ * model's glTF binary is decoded the same way. The chunks of COPC point clouds are
  * fetched by range requests and decoded by the point cloud module (the LAZ decoder), loaded with the first one. The
  * raster tiles whose edges the engine reads (the orthophotos padded with white) are decoded here with those edges. An
  * IFC model is read by the IFC module and meshed by web-ifc (loaded from its folder with the first one) storey by
@@ -12,17 +13,33 @@
 import { readFeatureFile, transfersOf } from '../data/files.ts';
 import { fetchOk, httpError, request } from '../util/fetch.ts';
 import { readAtMost } from '../util/read.ts';
-import { checkUrl, setRequestRules } from '../util/requests.ts';
+import { checkUrl, requestRules, sendRules, setRequestRules } from '../util/requests.ts';
 import initCollada, { colladaImages, decodeCollada } from '../wasm/isard_collada.js';
 import initDraco, { decodeDraco } from '../wasm/isard_draco.js';
 import initIfc, { IfcFile } from '../wasm/isard_ifc.js';
-import initKtx2, { type TextureFormats, transcodeKtx2 } from '../wasm/isard_ktx2.js';
+import initKtx2, { type CompressedTexture, type TextureFormats, transcodeKtx2 } from '../wasm/isard_ktx2.js';
 import initPoints, { decodeCopc, decodeLazFile, decodePotree, readLidarHdTile } from '../wasm/isard_points.js';
 import initPotree, { decodePotree as decodeBrotliPotree } from '../wasm/isard_potree.js';
-import initSog, { decodeTile as decodeSog } from '../wasm/isard_sog.js';
-import type { DecodedPrimitive } from '../wasm/isard_tiles3d.js';
-import initTiles3d, { compressImage, decodeTile, dracoRequests, spzRequests } from '../wasm/isard_tiles3d.js';
-import { type DecoderModules, type IfcStoreyPart, WEB_IFC, type WorkerReply, type WorkerRequest } from './protocol.ts';
+import initSog, { runTiles3dTask as runSogTask } from '../wasm/isard_sog.js';
+import initTiles3d, {
+  compressImage,
+  decodeModel,
+  downloadTiles3dContent,
+  dracoRequests,
+  type EncodedImage,
+  isSogFile,
+  runTiles3dTask,
+  setRequestHeaders,
+  setUrlCheck,
+} from '../wasm/isard_tiles3d.js';
+import {
+  type DecoderModules,
+  type IfcStoreyPart,
+  type PreparedImage,
+  WEB_IFC,
+  type WorkerReply,
+  type WorkerRequest,
+} from './protocol.ts';
 
 /** The 3D Tiles module: its URL, and its instance once loaded */
 let tiles3dUrl = '';
@@ -47,7 +64,7 @@ let pointsUrl = '';
  * the memory of RGBA8. Undefined where the GPU has neither, or for an image with transparent pixels or sides that are
  * not multiples of 4 (kept as a bitmap); the bitmap closed otherwise
  */
-const compressed = (bitmap: ImageBitmap): Pick<DecodedPrimitive, 'bitmap' | 'texture'> | undefined => {
+const compressed = (bitmap: ImageBitmap): CompressedTexture | undefined => {
   const format = [formats.s3tc && 0x83f0, formats.etc && 0x9274].find((f) => typeof f === 'number');
   const { width, height } = bitmap;
 
@@ -66,7 +83,7 @@ const compressed = (bitmap: ImageBitmap): Pick<DecodedPrimitive, 'bitmap' | 'tex
 
   bitmap.close();
 
-  return { bitmap: null, texture };
+  return texture;
 };
 
 /** A KTX2 image transcoded for the GPU by the KTX2 module, loaded with the first KTX2 image */
@@ -90,6 +107,8 @@ export const handleMessage = (message: WorkerRequest, reply: Reply): void => {
   switch (message.type) {
     case 'requests':
       setRequestRules(message.rules);
+      // The 3D Tiles module's downloads follow them too, once it is loaded
+      void ready?.then(() => sendRules({ setRequestHeaders, setUrlCheck }, message.rules));
       break;
     case 'init':
       tiles3dUrl = message.tiles3d;
@@ -134,33 +153,22 @@ export const handleMessage = (message: WorkerRequest, reply: Reply): void => {
         properties: ifcFiles.get(message.model)?.properties(message.element) ?? '{}',
       });
       break;
+    case 'tiles3d':
+      void loadTiles3d(message, reply);
+      break;
     case 'load':
-      if (message.format === 'collada') {
-        void loadCollada(message, reply);
-        break;
-      }
-      if (message.format === 'ifc') {
-        void loadIfc(message, reply);
-        break;
-      }
-      void load(
-        message.id,
-        message.url,
-        message.transform,
-        message.yUp,
-        message.reload,
-        message.quantized,
-        message.compressed,
-        message.priority,
-        reply,
-      );
+      if (message.format === 'collada') void loadCollada(message, reply);
+      else if (message.format === 'ifc') void loadIfc(message, reply);
+      else void loadGlb(message, reply);
       break;
   }
 };
 
-/** The 3D Tiles and glTF decoder's module, compiled once */
+/** The 3D Tiles and glTF decoder's module, compiled once, given the page's request rules for its downloads */
 const tiles3dReady = (): Promise<unknown> => {
-  ready ??= initTiles3d({ module_or_path: request(tiles3dUrl) });
+  ready ??= initTiles3d({ module_or_path: request(tiles3dUrl) }).then(() =>
+    sendRules({ setRequestHeaders, setUrlCheck }, requestRules()),
+  );
 
   return ready;
 };
@@ -459,133 +467,101 @@ const meshStoreys = async (
   }
 };
 
-const load = async (
-  id: number,
-  url: string,
-  transform: Float64Array,
-  yUp: boolean,
-  reload: boolean,
-  quantized: boolean,
-  compress: boolean,
-  priority: 'high' | 'low' | undefined,
-  reply: Reply,
-): Promise<void> => {
+/** A tile's or a model's images prepared for the GPU, one per index of its mesh's images: KTX2 transcoded, the others
+ * decoded by the browser (an opaque one then compressed when `compress`, `compressed`); an image shared by primitives
+ * is prepared once, the engine sharing its texture */
+const prepareImages = (images: EncodedImage[], compress: boolean): Promise<PreparedImage[]> =>
+  Promise.all(
+    images.map(
+      async ({ data, mime }): Promise<PreparedImage> =>
+        mime === 'image/ktx2'
+          ? transcoded(data)
+          : createImageBitmap(new Blob([data], { type: mime }), { premultiplyAlpha: 'none' }).then(
+              (bitmap) => (compress && compressed(bitmap)) || bitmap,
+            ),
+    ),
+  );
+
+/** What a reply of prepared images transfers: each bitmap, each texture level's bytes */
+const imageTransfers = (images: PreparedImage[]): Transferable[] =>
+  images.flatMap((image): Transferable[] => {
+    if (!image) return [];
+
+    return 'levels' in image ? image.levels.map((level) => level.data.buffer) : [image];
+  });
+
+/** The geometry of a content's Draco primitives, by the Draco module (loaded with the first content that has some);
+ * none without */
+const dracoGeometries = async (bytes: Uint8Array) => {
+  const requests = dracoRequests(bytes);
+
+  if (requests.length === 0) return undefined;
+  draco ??= initDraco({ module_or_path: request(decoders.draco) });
+  await draco;
+
+  return requests.map(decodeDraco);
+};
+
+/**
+ * A 3D Tiles content's task (`Tiles3dTask`): its content downloaded by the 3D Tiles module (its `Fetch` port, the
+ * page's request rules, aborted with the job), its Draco geometry decoded, the task run (a SOG file by the SOG module,
+ * loaded with the first one), its tile's images prepared for the GPU; the words and the images transferred back
+ */
+const loadTiles3d = async ({ id, input }: Extract<WorkerRequest, { type: 'tiles3d' }>, reply: Reply): Promise<void> => {
   const controller = new AbortController();
 
   controllers.set(id, controller);
   try {
     await tiles3dReady();
 
-    // A retried tile bypasses the HTTP cache: it may hold the error
-    // Fetch priority (tiles in view first): not yet in TypeScript's lib
-    const init: RequestInit & { priority?: 'high' | 'low' } = {
-      signal: controller.signal,
-      cache: reload ? 'reload' : 'default',
-      ...(priority ? { priority } : {}),
-    };
-    const response = await fetchOk(url, init);
+    const content = await downloadTiles3dContent(input, controller.signal);
 
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    // A zip: a SOG file of splats (`addSplats`), by its own module
-    const zip = bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 3 && bytes[3] === 4;
-
-    sog ??= zip ? initSog({ module_or_path: request(sogUrl) }) : undefined;
-    // The SPZ streams of splats inflated and the Draco geometry decoded by the Draco module (loaded with the first
-    // tile that has some), then the tile itself by the 3D Tiles module
-    const requests = zip ? [] : dracoRequests(bytes);
-    const streams = zip ? [] : spzRequests(bytes);
-    const spz = streams.length > 0 ? await Promise.all(streams.map(gunzip)) : undefined;
-    if (zip) await sog;
-    if (requests.length > 0) {
-      draco ??= initDraco({ module_or_path: request(decoders.draco) });
-      await draco;
+    // Nothing at its URL, or a URL refused: the words already
+    if (content instanceof BigUint64Array) {
+      reply({ type: 'tiles3d', id, words: content, images: [] }, [content.buffer]);
+      return;
     }
 
-    const geometries = requests.length > 0 ? requests.map(decodeDraco) : undefined;
-    const tile = zip
-      ? decodeSog(bytes, transform, yUp, undefined, undefined, false)
-      : decodeTile(bytes, transform, yUp, geometries, spz, quantized);
+    const sogFile = isSogFile(content);
 
-    // An image shared by primitives (instanced meshes) is decoded once: the engine then shares its texture
-    type Image = NonNullable<(typeof tile.primitives)[number]['image']>;
+    sog ??= sogFile ? initSog({ module_or_path: request(sogUrl) }) : undefined;
 
-    const decoded = new Map<Image, Promise<Pick<DecodedPrimitive, 'bitmap' | 'texture'>>>();
-    const decode = (image: Image, mime: string | undefined) => {
-      const cached = decoded.get(image);
+    const geometries = sogFile ? undefined : await dracoGeometries(content);
 
-      if (cached) return cached;
+    if (sogFile) await sog;
 
-      const pending =
-        mime === 'image/ktx2'
-          ? transcoded(image).then((texture) => ({ bitmap: null, texture }))
-          : createImageBitmap(new Blob([image], { type: mime ?? '' }), { premultiplyAlpha: 'none' }).then(
-              (bitmap) => (compress && compressed(bitmap)) || { bitmap },
-            );
+    const { words, images, compress } = (sogFile ? runSogTask : runTiles3dTask)(input, content, geometries);
+    const prepared = await prepareImages(images, compress);
 
-      decoded.set(image, pending);
+    reply({ type: 'tiles3d', id, words, images: prepared }, [words.buffer, ...imageTransfers(prepared)]);
+  } catch (error) {
+    reply({ type: 'error', id, error: String(error), aborted: controller.signal.aborted });
+  } finally {
+    controllers.delete(id);
+  }
+};
 
-      return pending;
+/** A model layer's glTF binary: fetched while the 3D Tiles module loads, its Draco geometry decoded, read at rest by
+ * the 3D Tiles module (`decodeModel`) into a mesh in words, its images prepared for the GPU */
+const loadGlb = async (
+  { id, url, priority }: Extract<WorkerRequest, { type: 'load' }>,
+  reply: Reply,
+): Promise<void> => {
+  const controller = new AbortController();
+
+  controllers.set(id, controller);
+  try {
+    // Fetch priority: not yet in TypeScript's lib
+    const init: RequestInit & { priority?: 'high' | 'low' } = {
+      signal: controller.signal,
+      ...(priority ? { priority } : {}),
     };
-    const vertices = tile.points ?? [];
-    const splats = tile.splats ?? [];
-    const primitives = await Promise.all(
-      tile.primitives.map(
-        async ({
-          vertices,
-          indices,
-          image,
-          mime,
-          color,
-          features,
-          skin,
-          morph,
-          morphSet,
-        }): Promise<DecodedPrimitive> => ({
-          vertices,
-          indices,
-          ...(color ? { color } : {}),
-          ...(features ? { features } : {}),
-          ...(skin ? { skin } : {}),
-          ...(morph && morphSet !== undefined ? { morph, morphSet } : {}),
-          ...(image ? await decode(image, mime) : { bitmap: null }),
-        }),
-      ),
-    );
-    // Each object once: a buffer or bitmap listed twice makes the transfer throw
-    const transfer = new Set<Transferable>();
+    const [response] = await Promise.all([fetchOk(url, init), tiles3dReady()]);
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    const { words, images } = decodeModel(bytes, await dracoGeometries(bytes));
+    const prepared = await prepareImages(images, false);
 
-    primitives.forEach((p) => {
-      transfer.add(p.vertices.buffer);
-      transfer.add(p.indices.buffer);
-      if (p.color) transfer.add(p.color.buffer);
-      if (p.features) transfer.add(p.features.buffer);
-      if (p.skin) transfer.add(p.skin.buffer);
-      if (p.morph) transfer.add(p.morph.buffer);
-      if (p.bitmap) transfer.add(p.bitmap);
-      p.texture?.levels.forEach((level) => {
-        transfer.add(level.data.buffer);
-      });
-    });
-    vertices.forEach((v) => {
-      transfer.add(v.buffer);
-    });
-    splats.forEach((v) => {
-      transfer.add(v.buffer);
-    });
-
-    const decodedTile = {
-      anchor: tile.anchor,
-      ...(tile.quantization ? { quantization: tile.quantization } : {}),
-      primitives,
-      ...(vertices.length > 0 ? { points: vertices } : {}),
-      ...(splats.length > 0 ? { splats } : {}),
-      ...(tile.properties ? { properties: tile.properties } : {}),
-      ...(tile.rig ? { rig: tile.rig } : {}),
-    };
-
-    if (tile.rig) transfer.add(tile.rig.buffer);
-    if (tile.quantization) transfer.add(tile.quantization.buffer);
-    reply({ type: 'tile', id, tile: decodedTile }, [...transfer]);
+    reply({ type: 'model', id, words, images: prepared }, [words.buffer, ...imageTransfers(prepared)]);
   } catch (error) {
     reply({ type: 'error', id, error: String(error), aborted: controller.signal.aborted });
   } finally {
@@ -713,13 +689,6 @@ const readFeatures = async (message: Extract<WorkerRequest, { type: 'features' }
   } finally {
     controllers.delete(id);
   }
-};
-
-/** An SPZ stream inflated (gzip, by the browser) */
-const gunzip = async ({ view, data }: { view: number; data: Uint8Array<ArrayBuffer> }) => {
-  const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'));
-
-  return { view, data: new Uint8Array(await new Response(stream).arrayBuffer()) };
 };
 
 /** Attempts at a chunk the server turned away for too many requests (HTTP 429), and the first pause (ms, doubled) */

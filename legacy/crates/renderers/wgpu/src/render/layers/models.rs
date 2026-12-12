@@ -22,16 +22,14 @@ mod web;
 
 /// What arrives once the file is loaded
 enum Arrival {
-    /// Decoded into a mesh, by a thread natively, by a worker in a browser for a COLLADA document (its words read back,
-    /// `Mesh::from_words`), with its images decoded (one per `Mesh::images`, none where they could not be read): by
-    /// the application's decoder natively, by the browser in a page
+    /// Decoded into a mesh, by a thread natively, by a worker in a browser (its words read back, `Mesh::from_words`),
+    /// with its images (one per `Mesh::images`, none where they could not be read): decoded by the application's
+    /// decoder natively; in a page prepared by the worker (a glTF binary's) or decoded by the browser (a COLLADA
+    /// document's)
     Decoded(
         Box<isard_graphic_engine::formats::gltf::Mesh>,
         Vec<Option<DecodedImage>>,
     ),
-    /// Decoded by a worker as a 3D Tiles content (a glTF binary): `{ anchor, primitives, rig }`
-    #[cfg(target_arch = "wasm32")]
-    Worker(JsValue),
 }
 
 /// What arrives, and how it joins what arrived before
@@ -48,9 +46,9 @@ struct Arriving {
 #[cfg(not(target_arch = "wasm32"))]
 type DecodedImage = crate::render::layers::tiles3d::gpu::TileImage;
 
-/// An image of a model decoded in a page by the browser
+/// An image of a model in a page: an `ImageBitmap`, or a texture a worker compressed or transcoded
 #[cfg(target_arch = "wasm32")]
-type DecodedImage = web_sys::ImageBitmap;
+type DecodedImage = JsValue;
 
 /// The scene's model layer (which it derefs to), its file once arrived
 pub struct ModelFileLayer {
@@ -126,9 +124,7 @@ impl ModelFileLayer {
                 Ok(uploaded(memory, *mesh, images))
             }
             #[cfg(target_arch = "wasm32")]
-            Arrival::Decoded(mesh, bitmaps) => Ok(web::upload_mesh(frame, *mesh, bitmaps)),
-            #[cfg(target_arch = "wasm32")]
-            Arrival::Worker(tile) => web::upload_model(frame, &tile),
+            Arrival::Decoded(mesh, images) => Ok(web::upload_mesh(frame, *mesh, images)),
         };
 
         match (ready, storey) {
@@ -175,10 +171,9 @@ impl Drop for ModelFileLayer {
     /// Frees the decoded images still waiting
     fn drop(&mut self) {
         for Arriving { arrival, .. } in self.inbox.borrow_mut().drain(..) {
-            match arrival {
-                Arrival::Worker(tile) => crate::render::layers::tiles3d::fetch::close_decoded(&tile),
-                Arrival::Decoded(_, bitmaps) => bitmaps.into_iter().flatten().for_each(|b| b.close()),
-            }
+            let Arrival::Decoded(_, images) = arrival;
+
+            isard_engine::tiles3d::close(&images.into_iter().flatten().collect());
         }
     }
 }
@@ -442,28 +437,42 @@ impl Engine {
         }));
     }
 
-    /// The model of layer `id` a worker decoded (`ModelTaskHost::start`), put in the GPU's memory by the next frame: a
-    /// glTF binary as a 3D Tiles content, `{ anchor, primitives, rig }` (its bitmaps closed if the layer is gone), or
-    /// a COLLADA document as the threads hand a model over natively, its mesh in words (`Mesh::to_words`), whose
-    /// images are then decoded by the browser
+    /// The model of layer `id` a worker decoded (`ModelTaskHost::start`), as the threads hand a model over natively:
+    /// its mesh in words (`Mesh::to_words`), put in the GPU's memory by the next frame. `images`: those of a glTF
+    /// binary, prepared by the worker (one per index of the mesh's images: an `ImageBitmap`, a `CompressedTexture`,
+    /// or null), closed if the layer is gone; none for a COLLADA document, whose images the browser then decodes
     #[wasm_bindgen(js_name = modelArrived)]
-    pub fn model_arrived(&mut self, id: u32, decoded: JsValue) {
+    pub fn model_arrived(
+        &mut self,
+        id: u32,
+        words: &[u64],
+        #[wasm_bindgen(
+            unchecked_param_type = "(ImageBitmap | import('./isard_ktx2.js').CompressedTexture | null)[] | undefined"
+        )]
+        images: Option<js_sys::Array>,
+    ) {
         self.map.model_files.arrived(id);
-        let Some(layer) = self.layer_mut::<ModelFileLayer>(id) else {
-            return crate::render::layers::tiles3d::fetch::close_decoded(&decoded);
+        let Some(images) = images else {
+            return self.words_arrived(id, words, None, true);
         };
-        let Some(words) =
-            wasm_bindgen::JsCast::dyn_ref::<js_sys::BigUint64Array>(&decoded).map(js_sys::BigUint64Array::to_vec)
-        else {
-            layer.inbox.borrow_mut().push(Arriving {
-                arrival: Arrival::Worker(decoded),
-                storey: None,
-                last: true,
-            });
-            return (self.redraw)();
+        let mesh = isard_graphic_engine::formats::gltf::Mesh::from_words(words);
+        let (Some(layer), Ok(mesh)) = (self.layer_mut::<ModelFileLayer>(id), mesh) else {
+            isard_engine::tiles3d::close(&images);
+            if let Err(e) = isard_graphic_engine::formats::gltf::Mesh::from_words(words) {
+                self.model_failed(id, &e);
+            }
+            return;
         };
 
-        self.words_arrived(id, &words, None, true);
+        layer.inbox.borrow_mut().push(Arriving {
+            arrival: Arrival::Decoded(
+                Box::new(mesh),
+                images.iter().map(|image| image.is_object().then_some(image)).collect(),
+            ),
+            storey: None,
+            last: true,
+        });
+        (self.redraw)();
     }
 
     /// One storey of the IFC model of layer `id` the worker meshed (`ModelTaskHost::start`), its primitives in words
@@ -505,17 +514,13 @@ impl Engine {
         let (inbox, redraw) = (layer.inbox.clone(), self.redraw.clone());
 
         crate::host::spawn(async move {
-            let mut bitmaps = Vec::with_capacity(mesh.images.len());
+            let mut images = Vec::with_capacity(mesh.images.len());
 
             for (bytes, mime) in &mesh.images {
-                bitmaps.push(
-                    crate::render::layers::tiles3d::fetch::decode_image(bytes, mime)
-                        .await
-                        .ok(),
-                );
+                images.push(web::decode_image(bytes, mime).await);
             }
             inbox.borrow_mut().push(Arriving {
-                arrival: Arrival::Decoded(Box::new(mesh), bitmaps),
+                arrival: Arrival::Decoded(Box::new(mesh), images),
                 storey,
                 last,
             });

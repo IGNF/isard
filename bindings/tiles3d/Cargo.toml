@@ -1,0 +1,36 @@
+[package]
+name = "isard-bindings-tiles3d"
+version.workspace = true
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "The 3D Tiles module (isard_tiles3d_bg.wasm): a 3D tile's content task run in the decoding workers, a model's glTF binary decoded, the computations isard-layers'"
+
+# One WebAssembly file, built by scripts/build/build.ts and loaded by the decoding workers with their first tile; the SOG
+# module (`bindings/sog`) is this one with SOG files read, its rlib
+[lib]
+crate-type = ["cdylib", "rlib"]
+path = "src/tiles3d.rs"
+
+[dependencies]
+# The glTF read (`formats::gltf`, its animations: a model's rig), its images compressed (`formats::texture`)
+isard-graphic-engine = { path = "../../crates/technique/graphic-engine", features = ["animation"] }
+isard-layers = { path = "../../crates/domain/layers", features = ["tiles3d", "instanced"] }
+# The contents downloaded by the worker's `fetch`, with the page's request rules
+isard-system = { path = "../../crates/systems/system", features = ["web"] }
+js-sys.workspace = true
+wasm-bindgen.workspace = true
+# The downloads' promises
+wasm-bindgen-futures = "0.4"
+# The downloads' abort, the page's
+web-sys = { version = "0.3.106", features = ["AbortSignal"] }
+
+[features]
+# SOG files of Gaussian splats read (their WebP images decoded): the SOG module's only
+sog = ["isard-layers/sog"]
+
+[lints]
+workspace = true

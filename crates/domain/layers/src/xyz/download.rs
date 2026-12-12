@@ -83,6 +83,7 @@ fn request(url: &str, priority: Priority) -> Request {
             body: BODY_TIMEOUT,
         }),
         range: None,
+        reload: false,
     }
 }
 

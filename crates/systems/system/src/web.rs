@@ -110,6 +110,9 @@ impl Fetch for Browser {
 
         init.set_signal(Some(&signal));
         rules::fetch_priority(&init, request.priority);
+        if request.reload {
+            init.set_cache(web_sys::RequestCache::Reload);
+        }
         let headers = match (rules::headers(&request.url).map_err(no_answer)?, &request.range) {
             (headers, None) => headers,
             (headers, Some(range)) => {

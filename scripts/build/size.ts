@@ -205,7 +205,9 @@ export const BUDGETS = {
   // 98.5 lowered: the WebGL2 fallback's splats no longer sorted in the workers (`SplatCenters` gone, 98.0 KB
   //      measured)                                                                                        -1.0
   // 107  its glTF, meshopt, Draco and KTX2 reading moved to isard-graphic-engine::formats (102.0 KB measured)      +8.5
-  'isard_tiles3d_bg.wasm': 107,
+  // 151  bindings/tiles3d: the content's task run here (slice 20.5): its download through the Fetch port (web-sys),
+  //      the SPZ streams inflated by flate2, the words written, a model's glTF read (143.8 KB measured)          +44
+  'isard_tiles3d_bg.wasm': 151,
   /** The SOG module (the 3D Tiles module with SOG splats' lossless WebP decoded: `addSplats`), loaded by the decoding
    * workers with the first SOG file only */
   // 136 set with SOG files (`addSplats`): the 3D Tiles module, image-webp (60 KB of it), the pieces cut
@@ -219,7 +221,8 @@ export const BUDGETS = {
   // 163.8 the 3D Tiles module's opaque images compressed (`texture`, #427)                                            +4.6
   // 162.9 lowered: the 3D Tiles module's `SplatCenters` gone with the WebGL2 fallback (162.4 KB measured)        -0.9
   // 175.8 the 3D Tiles module's glTF reading moved to isard-graphic-engine::formats (167.4 KB measured)       +12.9
-  'isard_sog_bg.wasm': 175.8,
+  // 224.3 bindings/sog: the 3D Tiles module's task with SOG read, as above (213.6 KB measured)                   +48.5
+  'isard_sog_bg.wasm': 224.3,
   /** The Draco module (bindings/draco: Draco geometry decoded by draco-core), loaded by the decoding workers with the
    * first tile of Draco geometry, in place of Google's decoder (gstatic.com) */
   // 199.1 set with the module: 189.6 KB measured, the 3D Tiles module's 99.4 and draco-core's
@@ -400,7 +403,9 @@ export const BUDGETS = {
   // 39.5 the COLLADA module's (`isard_collada.js`: `colladaImages`, `decodeCollada`; 37.6 KB measured)        +2.0
   // 45   the archives module's (`isard_archives.js`: `readArchiveTile`, `describeArchive`, its promises and its
   //      instance made again after a trap; 42.9 KB measured)                                                 +5.5
-  'other bindings': 45,
+  // 51.8 the 3D Tiles and SOG modules' glue (bindings/tiles3d: the task's exports, the Fetch port's) (49.3 KB
+  //      measured)                                                                                         +6.8
+  'other bindings': 51.8,
   /** The decoding worker (3D Tiles, glTF, COPC), with the bindings of the modules it runs */
   // 13  COPC chunks (their range requests, the point cloud module's bindings)                     +1.4
   // 15  bindings of the vector tiles drawn as geometry                                            +0.2
@@ -422,7 +427,9 @@ export const BUDGETS = {
   //       measured)                                                                                         +1.6
   // 14.7 a feature layer's file read here (`data/files.ts`, the features module's bindings, the zip's parts inflated by
   //       `DecompressionStream`; 14.0 KB measured)                                                          +3.5
-  'decoder.worker.js': 14.7,
+  // 16.2 the 3D Tiles task job, a model's glTF job, the images prepared apart, the module given the request
+  //      rules (15.4 KB measured)                                                                            +1.5
+  'decoder.worker.js': 16.2,
   /** The basemap worker (vector tiles rasterized, cut and styled; labels, trees, relief) */
   // 8.6   raster layers of a style, flat extrusions, line gaps, zoom expressions of text sizes
   // 9.2   PNG relief decoded, equirectangular rasters reprojected                                 +1.3
@@ -460,7 +467,8 @@ export const BUDGETS = {
   // 9.3  the COLLADA module loaded, as in `decoder.worker.js` (8.9 KB measured)                     +1.2
   // 11   the IFC job, as in `decoder.worker.js` (10.5 KB measured)                                       +1.7
   // 14.4 a feature layer's file read, as in `decoder.worker.js` (13.7 KB measured)                         +3.4
-  'decoder.page.js': 14.4,
+  // 16   as decoder.worker.js (15.2 KB measured)                                                               +1.6
+  'decoder.page.js': 16,
 } as const;
 
 const root = join(import.meta.dir, '../..');

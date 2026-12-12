@@ -66,8 +66,6 @@ pub struct Frame<'a> {
     pub loading: Loading,
     /// What the layers' tiles hold on the GPU, and their budget (`Engine::keep_to_budget`)
     pub memory: Memory,
-    /// The budget of the tiles kept on the CPU as decoded (bytes, `Engine::keep_cache_to_budget`): 0, none kept
-    pub tiles_cache: usize,
     /// When the frame's uploads to the GPU stop (ms, `host::now`'s clock; `Map::uploads_until`)
     pub uploads_until: f64,
     /// The raster layer draped on this layer (`Layer::drape`), when it is on the map

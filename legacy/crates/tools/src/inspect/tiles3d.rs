@@ -1,11 +1,12 @@
 //! A 3D tile's content (glb, b3dm, i3dm, pnts, cmpt) or a SOG file's splats as `isard-tiles3d` decodes it, entirely
-//! here as the native engine does (`decode::decode_here`: its Draco geometry by `isard_graphic_engine::formats::draco`, its SPZ streams
+//! here as the native engine does (`tiles3d::task::decode`: its Draco geometry by `isard_graphic_engine::formats::draco`, its SPZ streams
 //! inflated, then `decode::decode`): its triangle meshes, points and splats relative to one ECEF anchor, their images
 //! still encoded, its features' properties (a batch table, `EXT_structural_metadata`) and its animations.
 
 use super::size;
 use glam::{DMat4, DVec3};
-use isard_layers::city::tiles3d::content::{Mesh, decode, decode_here};
+use isard_layers::city::tiles3d::content::Mesh;
+use isard_layers::city::tiles3d::task::decode;
 use std::fmt::Write;
 
 /// Property names listed at most
@@ -126,22 +127,9 @@ fn mesh(out: &mut String, mesh: &Mesh) {
 
 /// The report of a 3D tile's content or a SOG file
 pub(crate) fn report(bytes: &[u8]) -> Result<String, String> {
-    // Decoded as a tileset of 3D Tiles 1.0 holds it (glTF's y up), at no transform of its own. A SOG file straight
-    // through `decode`: it has neither Draco geometry nor SPZ streams, and `decode_here` looks for them in a glb
-    let decoded = if bytes.starts_with(b"PK\x03\x04") {
-        decode(bytes, &DMat4::IDENTITY, true, &[], &[])?
-    } else {
-        decode_here(bytes, &DMat4::IDENTITY, true)?
-    };
-    let mut out = format!(
-        "{} (isard_layers::city::tiles3d::content::{})\n",
-        container(bytes),
-        if bytes.starts_with(b"PK\x03\x04") {
-            "decode"
-        } else {
-            "decode_here"
-        }
-    );
+    // Decoded as a tileset of 3D Tiles 1.0 holds it (glTF's y up), at no transform of its own
+    let decoded = decode(bytes, &DMat4::IDENTITY, true)?;
+    let mut out = format!("{} (isard_layers::city::tiles3d::task::decode)\n", container(bytes));
 
     mesh(&mut out, &decoded);
 

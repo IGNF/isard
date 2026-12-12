@@ -5,7 +5,7 @@
 use super::source::{Cloud, Format, HeadState, Source, fail};
 use super::{Arrival, PointCloudLayer};
 #[cfg(target_arch = "wasm32")]
-use crate::render::layers::tiles3d::fetch::js_get;
+use crate::js::get as js_get;
 use isard_engine::loading::{COOLDOWN_MS, State, root_retry_delay};
 use lidar::copc::{Content, Copc, Head, Hierarchy, Info, MAX_PAGE, parse_page};
 use lidar::points::Layout;
@@ -66,9 +66,11 @@ impl PointCloudCrs {
 /// A file whole: a Potree's or an EPT's metadata, a node's own file
 async fn fetch_file(url: &str) -> Result<Vec<u8>, String> {
     #[cfg(target_arch = "wasm32")]
-    return crate::render::layers::tiles3d::fetch::fetch_bytes(url, None, false, "high")
-        .await
-        .map_err(|e| format!("{e:?}"));
+    return browser_fetch(isard_system::Request {
+        priority: isard_system::Priority::High,
+        ..isard_system::Request::new(url)
+    })
+    .await;
     #[cfg(not(target_arch = "wasm32"))]
     return crate::host::native::fetch_bytes(url, false, &crate::host::Abort::default()).await;
 }
@@ -76,9 +78,41 @@ async fn fetch_file(url: &str) -> Result<Vec<u8>, String> {
 /// `length` bytes of a file from `start` (a range request): a COPC file's head, a hierarchy page
 async fn fetch_range(url: &str, start: u64, length: u64) -> Result<Vec<u8>, String> {
     #[cfg(target_arch = "wasm32")]
-    return crate::render::layers::tiles3d::fetch::fetch_range(url, start, length, "high").await;
+    {
+        let body = browser_fetch(isard_system::Request {
+            priority: isard_system::Priority::High,
+            range: Some(start..start + length.max(1)),
+            ..isard_system::Request::new(url)
+        })
+        .await?;
+        let length = usize::try_from(length).map_err(|e| e.to_string())?;
+
+        // A server that ignores ranges answers with the whole file: cut when it holds the range (a small file)
+        if body.len() <= length {
+            return Ok(body);
+        }
+
+        let start = usize::try_from(start).map_err(|e| e.to_string())?;
+
+        body.get(start..start + length)
+            .map(<[u8]>::to_vec)
+            .ok_or_else(|| format!("{url}: the server ignores range requests (HTTP 206 expected)"))
+    }
     #[cfg(not(target_arch = "wasm32"))]
     return crate::host::native::fetch_range(url, start, length, (&crate::host::Abort::default(), 1)).await;
+}
+
+/// A request through the browser's `Fetch` port (`isard_system::web::Browser`, the page's request rules): its body,
+/// nothing there an error
+#[cfg(target_arch = "wasm32")]
+pub(super) async fn browser_fetch(request: isard_system::Request) -> Result<Vec<u8>, String> {
+    use isard_system::Fetch as _;
+
+    match isard_system::web::Browser::new(None).fetch(&request).await {
+        Ok(Some(body)) => Ok(body.to_vec()),
+        Ok(None) => Err(format!("{}: nothing there", request.url)),
+        Err(e) => Err(format!("{}: {e}", request.url)),
+    }
 }
 
 /// Bytes asked for first: the header and the VLRs of a COPC file (1.5 KB with a WKT), its info VLR at 375

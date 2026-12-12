@@ -25,6 +25,110 @@ pub struct Properties {
     pub features: Vec<Vec<PropertyValue>>,
 }
 
+impl Properties {
+    /// The properties in bytes, for a task to hand over with its tile (`task`), `from_bytes` reading them back: the
+    /// names, then each feature's values, a tag before each (null, false, true, a number, a text); lengths and numbers
+    /// little-endian
+    #[must_use]
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut out = Vec::new();
+        let text = |out: &mut Vec<u8>, text: &str| {
+            out.extend_from_slice(&(text.len() as u32).to_le_bytes());
+            out.extend_from_slice(text.as_bytes());
+        };
+
+        out.extend_from_slice(&(self.names.len() as u32).to_le_bytes());
+        for name in &self.names {
+            text(&mut out, name);
+        }
+        out.extend_from_slice(&(self.features.len() as u32).to_le_bytes());
+        for value in self.features.iter().flatten() {
+            match value {
+                PropertyValue::Null => out.push(0),
+                PropertyValue::Bool(false) => out.push(1),
+                PropertyValue::Bool(true) => out.push(2),
+                PropertyValue::Number(number) => {
+                    out.push(3);
+                    out.extend_from_slice(&number.to_le_bytes());
+                }
+                PropertyValue::Text(value) => {
+                    out.push(4);
+                    text(&mut out, value);
+                }
+            }
+        }
+
+        out
+    }
+
+    /// Properties read back from their bytes (`to_bytes`)
+    ///
+    /// # Errors
+    ///
+    /// Bytes cut short, a tag not known, or a text that is not UTF-8
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, String> {
+        let mut read = PropertyBytes { bytes, at: 0 };
+        let names = (0..read.count()?).map(|_| read.text()).collect::<Result<Vec<_>, _>>()?;
+        let mut features = Vec::new();
+
+        for _ in 0..read.count()? {
+            let mut row = Vec::with_capacity(names.len());
+
+            for _ in 0..names.len() {
+                row.push(match read.take(1)?[0] {
+                    0 => PropertyValue::Null,
+                    1 => PropertyValue::Bool(false),
+                    2 => PropertyValue::Bool(true),
+                    3 => PropertyValue::Number(f64::from_le_bytes(read.array()?)),
+                    4 => PropertyValue::Text(read.text()?),
+                    tag => return Err(format!("a tile's property: tag {tag} not known")),
+                });
+            }
+            features.push(row);
+        }
+
+        Ok(Self { names, features })
+    }
+}
+
+/// Properties' bytes being read (`Properties::from_bytes`)
+struct PropertyBytes<'a> {
+    bytes: &'a [u8],
+    at: usize,
+}
+
+impl<'a> PropertyBytes<'a> {
+    fn take(&mut self, length: usize) -> Result<&'a [u8], String> {
+        let taken = self
+            .at
+            .checked_add(length)
+            .and_then(|end| self.bytes.get(self.at..end))
+            .ok_or("a tile's properties cut short")?;
+
+        self.at += length;
+
+        Ok(taken)
+    }
+
+    fn array<const N: usize>(&mut self) -> Result<[u8; N], String> {
+        let mut out = [0; N];
+
+        out.copy_from_slice(self.take(N)?);
+
+        Ok(out)
+    }
+
+    fn count(&mut self) -> Result<usize, String> {
+        Ok(u32::from_le_bytes(self.array()?) as usize)
+    }
+
+    fn text(&mut self) -> Result<String, String> {
+        let length = self.count()?;
+
+        String::from_utf8(self.take(length)?.to_vec()).map_err(|e| format!("a tile's property: {e}"))
+    }
+}
+
 /// The properties of property table `table` of the glTF's `EXT_structural_metadata`, None if there is none
 pub(super) fn property_table(gltf: &Gltf, table: usize) -> Result<Option<Properties>, String> {
     let metadata = &gltf.json["extensions"]["EXT_structural_metadata"];

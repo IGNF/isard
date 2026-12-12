@@ -16,8 +16,6 @@ use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
 pub(crate) use isard_engine::tiles3d::Images;
-#[cfg(target_arch = "wasm32")]
-pub use isard_engine::tiles3d::fetch;
 pub use isard_engine::tiles3d::next_request;
 #[cfg(not(target_arch = "wasm32"))]
 pub use isard_engine::tiles3d::{FeatureColors, Tiles3dStats};
@@ -45,26 +43,18 @@ impl std::ops::DerefMut for Tiles3dLayer {
 }
 
 impl Tiles3dLayer {
-    /// Starts fetching the root tileset `url`; `loader` decodes in workers if any, `redraw` is called when something
-    /// arrives
+    /// Starts loading the root tileset `url` through `tasks`; `redraw` is called when something arrives
     pub fn new(
         (device, queue, shared): (&wgpu::Device, &wgpu::Queue, &crate::render::Shared),
         url: String,
         max_error: f64,
-        #[cfg(target_arch = "wasm32")] loader: Option<JsValue>,
+        tasks: Rc<std::cell::RefCell<isard_layers::city::tiles3d::task::ContentTasks>>,
         redraw: &Rc<dyn Fn()>,
     ) -> Self {
         let backend = WgpuTiles::new(device, queue, shared);
 
         Self {
-            tiles: Tiles::new(
-                backend,
-                url,
-                max_error,
-                #[cfg(target_arch = "wasm32")]
-                loader,
-                redraw,
-            ),
+            tiles: Tiles::new(backend, url, max_error, tasks, redraw),
         }
     }
 }
@@ -82,7 +72,6 @@ impl Layer for Tiles3dLayer {
             flight: frame.flight,
             loading: frame.loading,
             memory: frame.memory,
-            tiles_cache: frame.tiles_cache,
             uploads_until: frame.uploads_until,
         };
 
@@ -133,9 +122,6 @@ export interface Tiles3dStats {
   prefetching: number;
   /** GPU memory of the meshes, MB */
   gpuMb: number;
-  /** Memory of the tiles kept on the CPU as decoded, uploaded again from there once unloaded from the GPU
-   * (`GeoMapOptions.tilesCache`), MB */
-  cachedMb: number;
   /** Tiles known in the tree (external tilesets included once loaded) */
   tiles: number;
   /** Gaussian splats drawn in the last frame */
