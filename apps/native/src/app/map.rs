@@ -7,7 +7,7 @@
 use super::labels::Labels;
 use super::network::{Shared, Wake};
 use super::vectors::{BUILDINGS, VectorLayer};
-use isard_layers::xyz::geoplateforme;
+use isard_layers::xyz::{basemaps, geoplateforme};
 use isard_system::native::Network;
 use isard_wgpu::Engine;
 use std::sync::Arc;
@@ -36,9 +36,8 @@ pub(super) fn sun() -> (f64, f64, f32, f32) {
 pub(super) const EARTH: (f64, f64) = (6_378_137.0, 1.0 / 298.257_223_563);
 pub(super) const HALO: [f32; 4] = [0.42, 0.66, 1.0, 1.0];
 pub(super) const RELIEF: (f64, f64) = (-450.0, 8900.0);
-/// The page's background and the globe's color under the tiles (the SDK's defaults)
+/// The page's background (the SDK's default)
 pub(super) const BACKGROUND: [f32; 3] = [0.949, 0.949, 0.941];
-pub(super) const GLOBE: [f32; 3] = [0.761, 0.784, 0.792];
 
 /// Where the camera looks first
 #[derive(Clone, Copy, Debug)]
@@ -73,15 +72,30 @@ pub enum Basemap {
 }
 
 impl Basemap {
-    /// The Géoplateforme's basemap it is, as the SDK's `basemap` names it (`isard_layers::xyz::geoplateforme`)
-    #[must_use]
-    pub fn preset(self) -> geoplateforme::Basemap {
-        let name = match self {
+    /// Its name, as the SDK's `basemap` gives it
+    const fn name(self) -> &'static str {
+        match self {
             Self::Ortho => "ign-ortho",
             Self::Plan => "ign-plan",
-        };
+        }
+    }
+
+    /// The Géoplateforme's basemap it is (`isard_layers::xyz::geoplateforme`)
+    #[must_use]
+    pub fn preset(self) -> geoplateforme::Basemap {
+        let name = self.name();
 
         geoplateforme::basemap(name).unwrap_or_else(|| unreachable!("{name} is a basemap of the Géoplateforme"))
+    }
+
+    /// The globe's color under its tiles, as the SDK's `setBasemap` sets it (`isard_layers::xyz::basemaps`)
+    #[must_use]
+    pub fn sea(self) -> [f32; 3] {
+        let name = self.name();
+
+        basemaps::sea(name)
+            .unwrap_or_else(|| unreachable!("{name} is a basemap"))
+            .map(|channel| channel as f32)
     }
 }
 
@@ -102,6 +116,7 @@ impl Map {
         http: Network,
         wake: &Wake,
     ) -> Result<Self, String> {
+        let sea = basemap.sea();
         let basemap = basemap.preset();
 
         engine.set_body(EARTH.0, EARTH.1, Some(Box::new(HALO)), RELIEF.0, RELIEF.1);
@@ -111,7 +126,7 @@ impl Map {
         engine.set_sky(true);
         engine.set_immediate_loading(true);
         engine.set_background(BACKGROUND[0], BACKGROUND[1], BACKGROUND[2]);
-        engine.set_globe_color(GLOBE[0], GLOBE[1], GLOBE[2]);
+        engine.set_globe_color(sea[0], sea[1], sea[2]);
         engine
             .set_terrain(Some(TERRAIN.to_owned()), Vec::new())
             .unwrap_or_else(|e| unreachable!("the IGN relief's options: {e}"));

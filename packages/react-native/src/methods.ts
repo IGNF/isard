@@ -611,6 +611,7 @@ export const METHODS = [
   'rowsGeometry',
   'sameJson',
   'schema',
+  'seaOf',
   'selfHost',
   'sendRulesToArchives',
   'sendRulesToModule',

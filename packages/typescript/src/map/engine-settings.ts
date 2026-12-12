@@ -3,7 +3,7 @@
  * device loss), with the page's request rules.
  */
 
-import { SEA } from '../cartography/basemaps.ts';
+import { seaOf } from '../cartography/basemaps.ts';
 import {
   atmosphereSettings,
   bodySettings,
@@ -36,7 +36,7 @@ export const mapSettings = (options: GeoMapOptions, earth: boolean, loaders: Ter
     loading: options.loading ?? 'immediate',
     memory: memoryBudget(options.memory),
     background: rgb(options.background ?? (earth ? '#f2f2f0' : '#000000')),
-    globeColor: earth ? SEA['osm-positron'] : rgb(body.color),
+    globeColor: earth ? seaOf('osm-positron') : rgb(body.color),
   };
 };
 
