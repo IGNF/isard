@@ -1356,7 +1356,7 @@ fn tiles3d_features() {
     engine.set_tiles3d_tasks(Box::new(tiles3d_threads()));
 
     let layer = engine
-        .add_tiles3d(FEATURES_TILESET_URL.to_owned(), 16.0, None)
+        .add_tiles3d(FEATURES_TILESET_URL.to_owned(), 16.0, None, None)
         .expect("a 3D Tiles layer");
 
     engine.set_tiles3d_feature_colors(
@@ -1408,7 +1408,7 @@ fn splats_picture(name: &str, clip: Option<&[f64]>) {
     serve(Rc::new(Server));
     engine.set_tiles3d_tasks(Box::new(tiles3d_threads()));
     engine
-        .add_tiles3d(SPLATS_TILESET_URL.to_owned(), 16.0, None)
+        .add_tiles3d(SPLATS_TILESET_URL.to_owned(), 16.0, None, None)
         .expect("a 3D Tiles layer");
     if let Some(clip) = clip {
         engine.set_clip_volume(clip, &[], &[]);
