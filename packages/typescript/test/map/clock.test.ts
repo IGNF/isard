@@ -162,11 +162,18 @@ describe('layers following the time', () => {
     const { map, engine } = await create({ time: Date.UTC(2005, 0, 1) });
 
     map.addRaster({ url: 'https://tiles.example/ortho{time}/{z}/{x}/{y}.png', time: { times, format: year } });
-    expect(engine.last('addRaster')?.[0]).toBe('https://tiles.example/ortho2000/{z}/{x}/{y}.png');
+    // The template and the time shown: the engine fills {time}
+    expect(engine.last('addRaster')?.slice(0, 2)).toEqual([
+      'https://tiles.example/ortho{time}/{z}/{x}/{y}.png',
+      '2000',
+    ]);
     map.setTime(Date.UTC(2006, 0, 1));
     expect(engine.args('setRasterSource')).toEqual([]);
     map.setTime(Date.UTC(2011, 0, 1));
-    expect(engine.last('setRasterSource')?.[1]).toBe('https://tiles.example/ortho2010/{z}/{x}/{y}.png');
+    expect(engine.last('setRasterSource')?.slice(1, 3)).toEqual([
+      'https://tiles.example/ortho{time}/{z}/{x}/{y}.png',
+      '2010',
+    ]);
   });
 
   test("3D Tiles: their features' colors made again when the time crosses one of their dates", async () => {
