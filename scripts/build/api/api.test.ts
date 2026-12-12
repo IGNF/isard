@@ -106,8 +106,10 @@ test("Python's handle method of a map method that returns a value takes its valu
 
   const [written] = python.outputs({ api: returning, config, options: {} });
 
-  expect(written?.text).toContain('def get_camera(self: _Map, at: Any) -> JsObject:');
-  expect(written?.text).toContain('return self._invoke("map", "getCamera", (at,), {})');
+  expect(written?.text).toContain(
+    'def get_camera(self: _Map, at: Any, *, then: Callable[[Any], None] | None = None) -> JsObject:',
+  );
+  expect(written?.text).toContain('return self._invoke("map", "getCamera", (at,), {"then": then})');
 });
 
 /** A target's outputs as one text: each path (and region) before its text */

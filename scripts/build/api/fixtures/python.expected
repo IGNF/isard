@@ -5,7 +5,7 @@ its camera's methods (`Map` inherits them)"""
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any, Literal, Protocol
 
 from ._data import camel
@@ -69,18 +69,18 @@ class MapApi:
         """Highest tilt (default 60)"""
         self._call("setMaxTilt", max_tilt)
 
-    def get_max_tilt(self: _Map) -> JsObject:
+    def get_max_tilt(self: _Map, *, then: Callable[[Any], None] | None = None) -> JsObject:
         """Highest tilt (default 60): the map's, as a handle (`then=` gives it as plain data)"""
-        return self._invoke("map", "getMaxTilt", (), {})
+        return self._invoke("map", "getMaxTilt", (), {"then": then})
 
     def set_ink(self: _Map, ink: str) -> None:
         """The ink"""
         self._call("setInk", ink)
 
-    def get_camera(self: _Map) -> JsObject:
+    def get_camera(self: _Map, *, then: Callable[[Any], None] | None = None) -> JsObject:
         """The camera as set or moved: center (degrees), zoom, pitch and bearing (degrees); while the collisions hold
         it off what is in the way, the pitch and zoom asked for: as a handle (`then=` gives it as plain data)"""
-        return self._invoke("map", "getCamera", (), {})
+        return self._invoke("map", "getCamera", (), {"then": then})
 
     def fly_to(
         self: _Map,
@@ -115,7 +115,7 @@ class MapApi:
         event"""
         self._call("setTime", time)
 
-    def get_time(self: _Map) -> JsObject:
+    def get_time(self: _Map, *, then: Callable[[Any], None] | None = None) -> JsObject:
         """The map's time: as a handle (`then=` gives it as plain data)"""
-        return self._invoke("map", "getTime", (), {})
+        return self._invoke("map", "getTime", (), {"then": then})
 
