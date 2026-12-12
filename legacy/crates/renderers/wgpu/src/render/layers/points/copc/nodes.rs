@@ -5,9 +5,9 @@
 
 use super::source::{Cloud, Format, fail};
 use super::{Arrival, PointCloudLayer};
-use crate::layer::Frame;
 #[cfg(target_arch = "wasm32")]
-use crate::render::layers::tiles3d::fetch::{abort_in_worker, js_get};
+use crate::js::get as js_get;
+use crate::layer::Frame;
 use crate::render::layers::tiles3d::next_request;
 use isard_engine::loading::{COOLDOWN_MS, Loading, State};
 use lidar::copc::Content;
@@ -24,11 +24,14 @@ use wasm_bindgen_futures::JsFuture;
 const URGENT_REQUESTS: usize = 4;
 
 impl PointCloudLayer {
-    /// Stops a node's request in the decoding workers
+    /// Stops a node's request in the decoding workers; a pool that cannot stop it said
     #[cfg(target_arch = "wasm32")]
     pub(super) fn abort(&self, loading: &Loading) {
-        if let Some(loader) = &self.loader {
-            abort_in_worker(loader, loading.id);
+        if let Some(loader) = &self.loader
+            && let Ok(abort) = js_get(loader, "abort").dyn_into::<js_sys::Function>()
+            && let Err(e) = abort.call1(loader, &loading.id.into())
+        {
+            crate::host::warn(&format!("isard: a point cloud node's request not stopped: {e:?}"));
         }
     }
 

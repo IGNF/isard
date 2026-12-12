@@ -11,7 +11,8 @@ mod sog_file;
 
 use glam::{DMat4, DVec3};
 use isard_graphic_engine::formats::draco;
-use isard_layers::city::tiles3d::content::{Mesh, decode, decode_here, draco_requests};
+use isard_layers::city::tiles3d::content::{Mesh, decode, draco_requests};
+use isard_layers::city::tiles3d::task;
 use serde_json::{Value as Json, json};
 
 /// The samples decoded, by file name in `data/tiles3d` (the glb in the graphic engine's `data/`)
@@ -181,7 +182,7 @@ fn cases() -> Json {
         .iter()
         .map(|&file| {
             // A sample refused (an i3dm whose glTF is by URL) is recorded with its error
-            let decoded = decode_here(&sample(file), &DMat4::IDENTITY, true)
+            let decoded = task::decode(&sample(file), &DMat4::IDENTITY, true)
                 .map_or_else(|error| json!({ "error": error }), |mesh| described(&mesh));
 
             (file.to_owned(), decoded)
@@ -363,7 +364,7 @@ fn basisu_textures_prefer_the_ktx2_image() {
 #[test]
 fn a_draco_tile_decodes_like_the_original() {
     let original = lille();
-    let mesh = decode_here(&sample("lille_draco.glb"), &lille_rtc(), true).unwrap();
+    let mesh = task::decode(&sample("lille_draco.glb"), &lille_rtc(), true).unwrap();
     let (p, o) = (&mesh.primitives[0], &original.primitives[0]);
 
     assert_eq!(p.indices.len(), o.indices.len());

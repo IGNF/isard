@@ -1,14 +1,15 @@
 /**
- * Pool of decoding workers for 3D Tiles content and point clouds, and the raster tiles whose edges are read. The engine
- * calls `load`, `loadPoints`, `loadPointsFile`, `loadPotree`, `decodeImage` and `abort` (`TileLoaderLike`); the main
- * thread then only uploads the decoded arrays to the GPU.
+ * Pool of decoding workers for 3D Tiles content and point clouds, and the raster tiles whose edges are read. The 3D
+ * Tiles contents' tasks come through `loadTiles3d` (`Tiles3dTaskHost`); the engine calls `loadPoints`,
+ * `loadPointsFile`, `loadPotree`, `decodeImage` and `abort` (`TileLoaderLike`); the main thread then only uploads
+ * what they decoded to the GPU.
  */
 
 import type { GeometryKind } from '../data/columns.ts';
 import type { FeatureFileRead, FeatureFileSource } from '../data/files.ts';
 import { hasRules, onRequestRules, requestRules } from '../util/requests.ts';
 import type { TextureFormats } from '../wasm/isard_ktx2.js';
-import type { DecodedTile, TileLoaderLike } from '../wasm/isard_tiles3d.js';
+import type { TileLoaderLike } from '../wasm/isard_webgpu.js';
 import {
   type DecodedImage,
   type DecodedModel,
@@ -17,6 +18,7 @@ import {
   type ModelFormat,
   type ModelGiven,
   modelLoad,
+  type TaskWords,
   type WorkerReply,
   type WorkerRequest,
 } from './protocol.ts';
@@ -66,28 +68,10 @@ export class TileLoader implements TileLoaderLike {
     private readonly potree: string = '',
   ) {}
 
-  /** Called by the engine: fetch and decode off the main thread, on the least busy worker */
-  load(
-    id: number,
-    url: string,
-    transform: Float64Array,
-    yUp: boolean,
-    reload: boolean,
-    priority?: 'high' | 'low',
-    quantized = false,
-    compressed = false,
-  ): Promise<DecodedTile> {
-    return this.job<DecodedTile>(id, {
-      type: 'load',
-      id,
-      url,
-      transform,
-      yUp,
-      reload,
-      quantized,
-      compressed,
-      ...(priority ? { priority } : {}),
-    });
+  /** @internal A 3D Tiles content's task (`Tiles3dTaskHost.start`), run on the least busy worker: its words and its
+   * tile's images prepared for the GPU */
+  loadTiles3d(id: number, input: Uint8Array<ArrayBuffer>): Promise<Required<TaskWords>> {
+    return this.job<Required<TaskWords>>(id, { type: 'tiles3d', id, input });
   }
 
   /** @internal A model layer's file (`ModelTaskHost.start`), fetched and decoded on the least busy worker (`modelLoad`);
@@ -131,7 +115,7 @@ export class TileLoader implements TileLoaderLike {
    * `storey`) */
   private job<T extends DecodedModel>(
     id: number,
-    message: Extract<WorkerRequest, { type: 'load' }>,
+    message: Extract<WorkerRequest, { type: 'load' | 'tiles3d' }>,
     storey?: (part: IfcStoreyPart) => void,
   ): Promise<T> {
     if (this.failed) return Promise.reject(this.failed);
@@ -368,8 +352,7 @@ export class TileLoader implements TileLoaderLike {
     if (reply.type !== 'ifcProperties') this.busy.set(worker, Math.max(0, (this.busy.get(worker) ?? 1) - 1));
     if (!pending) return;
     this.pending.delete(reply.id);
-    if (reply.type === 'tile') pending.resolve(reply.tile);
-    else if (reply.type === 'model') pending.resolve(reply.words);
+    if (reply.type === 'tiles3d' || reply.type === 'model') pending.resolve(reply);
     else if (reply.type === 'ifcStorey') {
       this.ifcFiles.set(reply.id, worker);
       pending.resolve(reply);

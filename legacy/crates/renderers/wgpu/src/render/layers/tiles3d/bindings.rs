@@ -1,5 +1,6 @@
-//! The JavaScript API of the 3D Tiles layers: the pool of decoding workers, the GPU's texture formats, the layer
-//! added and styled, a picked feature and the layer's counters. Natively, the layer added and styled (the workers,
+//! The JavaScript API of the 3D Tiles layers: the pool of decoding workers, the page's host of the contents' tasks
+//! (`Tiles3dTaskHost`) and their arrivals, the GPU's texture formats, the layer added and styled, a picked feature and
+//! the layer's counters. Natively, the layer added and styled (the workers,
 //! the features' properties and colors are the page's).
 
 use super::Tiles3dLayer;
@@ -10,18 +11,153 @@ use crate::js;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen(typescript_custom_section)]
+const TYPES: &str = r#"
+/** The page's side of the 3D Tiles contents' tasks (`setTiles3dTasks`): its decoding workers */
+export interface Tiles3dTaskHost {
+  /** Runs task `request` (`input`: `Tiles3dTask::to_bytes`, a view of the engine's memory valid during the call only:
+   * copied to be kept or posted): its words and the images prepared for the GPU given back by `tiles3dArrived`, a
+   * failure by `tiles3dFailed` */
+  start(request: number, input: Uint8Array<ArrayBuffer>): void;
+  /** Task `request` is no longer wanted: aborted, nothing given back */
+  cancel(request: number): void;
+}
+
+/** What the engine expects from a pool of decoding workers (`Engine.setTileLoader`) */
+export interface TileLoaderLike {
+  abort(id: number): void;
+  /**
+   * The points of a COPC node: its LAZ chunk (`size` bytes at `offset` of the file at `url`, a range request), the
+   * data of the file's LAZ VLR, its layout (format, record length, scale, offset), the grid positioning its points
+   * and its point count; resolves with its vertices (20 bytes each: x, y, z (f32) about the grid's anchor, RGB, a
+   * normal)
+   */
+  loadPoints?(
+    id: number,
+    url: string,
+    offset: number,
+    size: number,
+    laz: Uint8Array,
+    layout: Float64Array,
+    grid: Float64Array,
+    count: number,
+    priority?: 'high' | 'low',
+  ): Promise<Uint8Array<ArrayBuffer>>;
+  /**
+   * A raster tile's image decoded at `size` × `size`, with its four edges' pixels (`size` RGBA8 pixels each: the top
+   * and bottom rows from the left, the left and right columns from the top), which the engine reads for the
+   * orthophotos padded with white (`raster::blank`); null when the pool cannot (no worker left): the engine decodes it
+   * then. Rejects when decoding fails or `signal` aborts
+   */
+  decodeImage?(
+    blob: Blob,
+    size: number,
+    signal: AbortSignal,
+  ): Promise<{ bitmap: ImageBitmap; edges: Uint8Array<ArrayBuffer> } | null>;
+}
+"#;
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+extern "C" {
+    /// The page's side of the 3D Tiles contents' tasks (`setTiles3dTasks`): its decoding workers
+    pub type Tiles3dTaskHost;
+
+    /// Runs task `request` on a decoding worker
+    #[wasm_bindgen(method)]
+    fn start(this: &Tiles3dTaskHost, request: u32, input: &[u8]);
+
+    /// Task `request` is no longer wanted: aborted
+    #[wasm_bindgen(method)]
+    fn cancel(this: &Tiles3dTaskHost, request: u32);
+}
+
+/// `Tasks` on the page's decoding workers: each task numbered as one request of the worker pool (`next_request`, which
+/// the models share), its result given back through the page's own call (`tiles3dArrived`, `tiles3dFailed`)
+#[cfg(target_arch = "wasm32")]
+struct PageTiles3dTasks(Tiles3dTaskHost);
+
+#[cfg(target_arch = "wasm32")]
+impl isard_system::Tasks for PageTiles3dTasks {
+    fn broadcast(&mut self, _version: u32, _state: &[u8]) {}
+
+    fn start(&mut self, task: isard_system::Task) {
+        self.0.start(task.id, &task.input);
+    }
+
+    fn cancel(&mut self, id: u32) {
+        self.0.cancel(id);
+    }
+
+    fn forget(&mut self, _id: u32) {}
+
+    fn finished(&mut self) -> Vec<(u32, isard_system::Output)> {
+        Vec::new()
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
 impl Engine {
-    /// Pool of workers that fetch and decode 3D Tiles content off the main thread: an object with
-    /// `load(id, url, transform, yUp, reload, priority) → Promise<{ anchor, primitives }>` and `abort(id)`. Without
-    /// it, tiles are decoded on the main thread. Set it before adding 3D Tiles layers. Its `decodeImage` also decodes
-    /// the raster tiles whose edges are read (the orthophotos padded with white, `raster::blank`)
+    /// Where the 3D Tiles layers' contents are downloaded and decoded: the page's decoding workers (or the page itself
+    /// without them), through `host`. Without it a 3D Tiles layer stays empty, said once
+    #[wasm_bindgen(js_name = setTiles3dTasks)]
+    pub fn set_tiles3d_tasks(&mut self, host: Tiles3dTaskHost) {
+        self.map
+            .tiles3d_tasks
+            .borrow_mut()
+            .set_host(Box::new(PageTiles3dTasks(host)));
+    }
+
+    /// Task `request` of a 3D Tiles content finished (`Tiles3dTaskHost.start`): its words (`Loaded::to_words`) and the
+    /// images the worker prepared for its tile, one per index of its mesh's images (an `ImageBitmap`, a
+    /// `CompressedTexture`, or null for one that could not be read), taken in by the next frame; the images closed when
+    /// no layer waits for it any more
+    #[wasm_bindgen(js_name = tiles3dArrived)]
+    pub fn tiles3d_arrived(
+        &mut self,
+        request: u32,
+        words: Box<[u64]>,
+        #[wasm_bindgen(unchecked_param_type = "(ImageBitmap | import('./isard_ktx2.js').CompressedTexture | null)[]")]
+        images: js_sys::Array,
+    ) {
+        let mut images = Some(images);
+
+        for (_, slot) in self.map.layers.iter_mut() {
+            let isard_engine::map::Slot::Layer(layer) = slot else {
+                continue;
+            };
+            let layer: &mut dyn std::any::Any = layer.as_mut();
+
+            if let Some(tiles) = layer.downcast_mut::<Tiles3dLayer>()
+                && let Some(given) = images.take()
+            {
+                images = tiles.images_prepared(request, given).err();
+            }
+        }
+        if let Some(images) = images {
+            isard_engine::tiles3d::close(&images);
+        }
+        self.map.tiles3d_tasks.borrow_mut().arrived(request, Ok(words));
+        (self.redraw)();
+    }
+
+    /// Task `request` of a 3D Tiles content failed (`Tiles3dTaskHost.start`): asked again after a pause
+    #[wasm_bindgen(js_name = tiles3dFailed)]
+    pub fn tiles3d_failed(&mut self, request: u32, error: String) {
+        self.map.tiles3d_tasks.borrow_mut().arrived(request, Err(error));
+        (self.redraw)();
+    }
+}
+
+#[wasm_bindgen]
+impl Engine {
+    /// Pool of the decoding workers: their `loadPoints`, `decodeImage` and `abort` (`TileLoaderLike`), for the point
+    /// clouds and the raster tiles whose edges are read (the orthophotos padded with white, `raster::blank`)
     #[cfg(target_arch = "wasm32")]
     #[wasm_bindgen(js_name = setTileLoader)]
-    pub fn set_tile_loader(
-        &mut self,
-        #[wasm_bindgen(unchecked_param_type = "import('./isard_tiles3d.js').TileLoaderLike | null")] loader: JsValue,
-    ) {
+    pub fn set_tile_loader(&mut self, #[wasm_bindgen(unchecked_param_type = "TileLoaderLike | null")] loader: JsValue) {
         self.loader = (!loader.is_null() && !loader.is_undefined()).then_some(loader);
 
         // The raster layers already added: their orthophotos' edges read by these workers
@@ -65,14 +201,7 @@ impl Engine {
     pub fn add_tiles3d(&mut self, url: String, max_error: f64, geoid: Option<bool>) -> Result<u32, crate::host::Error> {
         let gpu = (&self.gpu.device, &self.gpu.queue, self.shared.as_ref());
         let mut layer = crate::render::catching(|| {
-            Tiles3dLayer::new(
-                gpu,
-                url,
-                max_error,
-                #[cfg(target_arch = "wasm32")]
-                self.loader.clone(),
-                &self.redraw,
-            )
+            Tiles3dLayer::new(gpu, url, max_error, self.map.tiles3d_tasks.clone(), &self.redraw)
         })?;
 
         layer.geoid = geoid.unwrap_or(false);
@@ -216,8 +345,8 @@ impl Engine {
         else {
             return JsValue::UNDEFINED;
         };
-        let properties = mesh.properties.as_ref().map_or(JsValue::UNDEFINED, |list| {
-            js_sys::Reflect::get_u32(list, feature).unwrap_or(JsValue::UNDEFINED)
+        let properties = mesh.properties.as_deref().map_or(JsValue::UNDEFINED, |properties| {
+            isard_engine::tiles3d::feature_js(properties, feature as usize)
         });
 
         js_sys::Array::of2(&properties, &JsValue::from(feature)).into()
@@ -255,7 +384,6 @@ impl Engine {
                 ("inFlight", stats.in_flight.into()),
                 ("prefetching", stats.prefetching.into()),
                 ("gpuMb", (stats.gpu_bytes as f64 / 1_048_576.0).into()),
-                ("cachedMb", (stats.cached_bytes as f64 / 1_048_576.0).into()),
                 ("tiles", stats.tiles.into()),
                 ("splats", stats.splats.into()),
             ])
@@ -266,6 +394,13 @@ impl Engine {
 /// The 3D Tiles' features natively: the application's colors, a picked feature, a search, the counters
 #[cfg(not(target_arch = "wasm32"))]
 impl Engine {
+    /// Where the 3D Tiles layers' contents are downloaded and decoded from now on: threads running
+    /// `isard_layers::city::tiles3d::task::download_and_decode` (the application's network). Without them a 3D Tiles
+    /// layer stays empty, said once
+    pub fn set_tiles3d_tasks(&mut self, host: Box<dyn isard_system::Tasks>) {
+        self.map.tiles3d_tasks.borrow_mut().set_host(host);
+    }
+
     /// The colors of a 3D Tiles layer's features (`setTiles3dFeatureColors`): from a tile's features' properties and
     /// their count, RGBA for each feature (alpha 0: the layer's color, 1/255: hidden); asked again for every tile when
     /// set again; None: the layer's color for all

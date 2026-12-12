@@ -1,14 +1,6 @@
-//! 3D Tiles: the tiles' fades and the decoding module the workers run (the tileset read by
-//! `isard_layers::city::tiles3d::source` and streamed by `isard_graphic_engine::streaming`, the contents read by
-//! `isard_layers::city::tiles3d::content`, slice 20). No GPU, no I/O: tested natively.
-//!
-//! - `js` (feature `js`): the features' properties as JavaScript, for the engines
-//! - `module` (feature `module`): the entry points of the 3D Tiles module (`isard_tiles3d_bg.wasm`), run by the
-//!   decoding workers: the engines do not hold them
+//! 3D Tiles' former crate, left with the characterization of the uploads (`tests/uploads.rs`) until slice 20.6 deletes
+//! it: the tileset is read by `isard_layers::city::tiles3d::source` and streamed by `isard_graphic_engine::streaming`,
+//! the contents loaded as tasks by `isard_layers::city::tiles3d::task` (in a browser through the 3D Tiles module,
+//! `bindings/tiles3d`), drawn by `isard_graphic_engine::renderer::tiles3d`.
 
 #![forbid(unsafe_code)]
-
-#[cfg(feature = "js")]
-pub mod js;
-#[cfg(feature = "module")]
-mod module;

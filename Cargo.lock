@@ -939,6 +939,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "isard-bindings-sog"
+version = "2.38.1"
+dependencies = [
+ "isard-bindings-tiles3d",
+]
+
+[[package]]
+name = "isard-bindings-tiles3d"
+version = "2.38.1"
+dependencies = [
+ "isard-graphic-engine",
+ "isard-layers",
+ "isard-system",
+ "js-sys",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
 name = "isard-bindings-vector-tiles"
 version = "2.38.1"
 dependencies = [
@@ -1204,13 +1224,10 @@ name = "isard-tiles3d"
 version = "2.38.1"
 dependencies = [
  "glam",
- "isard-data",
  "isard-graphic-engine",
  "isard-layers",
  "isard-rhi",
- "js-sys",
  "serde_json",
- "wasm-bindgen",
 ]
 
 [[package]]

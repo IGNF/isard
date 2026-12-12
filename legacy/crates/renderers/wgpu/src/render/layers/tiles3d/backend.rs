@@ -9,8 +9,6 @@ use isard_rhi::wgpu::memory::Memory;
 use isard_rhi::wgpu::mips::Mips;
 #[cfg(target_arch = "wasm32")]
 use std::rc::Rc;
-#[cfg(target_arch = "wasm32")]
-use wasm_bindgen::JsValue;
 
 /// wgpu's part in a 3D Tiles layer: its device and queue, in a browser the bitmaps' mipmaps, the frame's uploads'
 /// encoder and what they copy through
@@ -22,11 +20,9 @@ pub struct WgpuTiles {
     /// The bitmaps' mipmaps, the engine's
     #[cfg(target_arch = "wasm32")]
     mips: Rc<Mips>,
-    /// The frame's uploads' encoder (the bitmaps' mipmaps), the typed arrays copied through, the bitmaps copied
+    /// The frame's uploads' encoder (the bitmaps' mipmaps), the bitmaps copied
     #[cfg(target_arch = "wasm32")]
     encoder: Option<wgpu::CommandEncoder>,
-    #[cfg(target_arch = "wasm32")]
-    bytes: Vec<u8>,
     #[cfg(target_arch = "wasm32")]
     copied: Vec<web_sys::ImageBitmap>,
 }
@@ -45,8 +41,6 @@ impl WgpuTiles {
             #[cfg(target_arch = "wasm32")]
             encoder: None,
             #[cfg(target_arch = "wasm32")]
-            bytes: Vec::new(),
-            #[cfg(target_arch = "wasm32")]
             copied: Vec::new(),
         }
     }
@@ -60,7 +54,6 @@ impl WgpuTiles {
             queue: &self.queue,
             mips: &self.mips,
             encoder: self.encoder.as_mut()?,
-            scratch: &mut self.bytes,
             copied: &mut self.copied,
         })
     }
@@ -77,7 +70,7 @@ impl isard_engine::tiles3d::TileBackend for WgpuTiles {
         }));
     }
 
-    /// Natively the engine's; in a browser its bitmaps copied here (the workers compress, not this thread)
+    /// Natively the engine's; in a browser the images its workers prepared made here (they compress, not this thread)
     fn upload(
         &mut self,
         memory: &Memory,
@@ -99,15 +92,7 @@ impl isard_engine::tiles3d::TileBackend for WgpuTiles {
         }
     }
 
-    #[cfg(target_arch = "wasm32")]
-    fn upload_decoded(&mut self, memory: &Memory, decoded: &JsValue, frame: u64) -> Result<GpuMesh, String> {
-        let mut up = self.upload(memory).ok_or("no encoder for the uploads")?;
-
-        super::gpu::upload_decoded(&mut up, decoded, frame).map_err(|e| format!("{e:?}"))
-    }
-
-    /// The uploads submitted, their mipmaps after them; the bitmaps closed; the scratch buffer kept for the next
-    /// tiles, not a city's largest one
+    /// The uploads submitted, their mipmaps after them; the bitmaps closed
     #[cfg(target_arch = "wasm32")]
     fn end(&mut self, _: &Memory) {
         if let Some(encoder) = self.encoder.take() {
@@ -115,9 +100,6 @@ impl isard_engine::tiles3d::TileBackend for WgpuTiles {
         }
         for bitmap in self.copied.drain(..) {
             bitmap.close();
-        }
-        if self.bytes.capacity() > 16 << 20 {
-            self.bytes = Vec::new();
         }
     }
 }

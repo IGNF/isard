@@ -56,14 +56,14 @@ const MODULES: { name: string; crate: string; cargo: string[]; bindgen?: string[
   },
   {
     name: 'isard_tiles3d',
-    crate: 'isard_tiles3d',
-    cargo: ['-p', 'isard-tiles3d', '--features', 'module'],
+    crate: 'isard_bindings_tiles3d',
+    cargo: ['-p', 'isard-bindings-tiles3d'],
     why: "a 3D tile's content decoded for the GPU in the decoding workers, loaded with the first tile",
   },
   {
     name: 'isard_sog',
-    crate: 'isard_tiles3d',
-    cargo: ['-p', 'isard-tiles3d', '--features', 'module,sog'],
+    crate: 'isard_bindings_sog',
+    cargo: ['-p', 'isard-bindings-sog'],
     // Its WebP decoder left out of the 3D Tiles module
     why: "the 3D Tiles module with SOG splats' WebP images decoded (`addSplats`), loaded with the first SOG file",
   },

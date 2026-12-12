@@ -50,6 +50,9 @@ pub struct Request {
     /// Those bytes of the body only (an HTTP range request: a tile archive read in place); none: the whole body. A
     /// server that ignores ranges answers with the whole body, which the caller cuts
     pub range: Option<Range<u64>>,
+    /// Past the HTTP cache, which may hold the error of an earlier attempt (the browser's `cache: 'reload'`; natively
+    /// the application's network keeps no failure, and ignores it)
+    pub reload: bool,
 }
 
 impl Request {
@@ -61,6 +64,7 @@ impl Request {
             priority: Priority::Auto,
             timeout: None,
             range: None,
+            reload: false,
         }
     }
 }

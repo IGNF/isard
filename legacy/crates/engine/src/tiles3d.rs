@@ -11,26 +11,20 @@
 //! left the view a while. Each mesh is drawn with a matrix computed in f64, its vertices in f32 around the tile's
 //! center: exact at any zoom, on the plane and on the globe.
 //!
-//! - `load`: the tiles' and tilesets' requests, their arrivals received and uploaded; `fetch`: the browser's downloads
-//!   and its decoding workers; `cache`: the tiles kept on the CPU as decoded; `content`: a tile's content in the GPU's
-//!   memory
+//! - `load`: the tiles' and tilesets' tasks, their arrivals received and uploaded; `content`: a tile's content in the
+//!   GPU's memory
 //!
 //! The root tileset is the content of the streaming's first node: one that cannot be loaded is asked again after a
 //! growing pause, with an error in the console each time; meanwhile the layer does not count as loading (the map can
 //! go idle).
 
-mod cache;
 pub mod content;
-#[cfg(target_arch = "wasm32")]
-pub mod fetch;
 mod load;
 
-use crate::loading::{Loading, LoadingProfile, Memory, Resident as _, Unloadable};
+use crate::loading::{LoadingProfile, Memory, Resident as _, Unloadable};
 #[cfg(not(target_arch = "wasm32"))]
 pub use content::{MemoryBackend, TileImage, tile_image, upload_mesh};
-pub use content::{TileBackend, TileContent, tile_mesh};
-#[cfg(target_arch = "wasm32")]
-use fetch::{close, close_decoded};
+pub use content::{TileBackend, TileContent, tile_content, tile_mesh};
 use glam::{DMat4, DVec2};
 use isard_geodesy::body as geodesy;
 use isard_graphic_engine::renderer::fades::Fades;
@@ -43,8 +37,11 @@ use isard_graphic_engine::spatial::HAS_CONTENT;
 use isard_graphic_engine::streaming::{Policy, SIBLINGS, Streaming};
 use isard_layers::city::tiles3d::content::Mesh;
 use isard_layers::city::tiles3d::source::Tiles3dSource;
+use isard_layers::city::tiles3d::task::ContentTasks;
 use isard_map::camera::View;
 use isard_map::camera::volumes::{Focus, StreamedVolumes, Volume};
+#[cfg(target_arch = "wasm32")]
+pub use load::close;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
@@ -52,8 +49,7 @@ use std::rc::Rc;
 use wasm_bindgen::{JsCast, JsValue};
 
 /// What a 3D Tiles layer's frame needs: the scene's frame (the GPU's memory, the camera, the view, the drape, the
-/// scene's depth), its number, the camera's motion and flight, how tiles load and the budgets of the GPU's memory and
-/// of the tiles kept on the CPU
+/// scene's depth), its number, the camera's motion and flight, how tiles load and the budget of the GPU's memory
 pub struct Tiles3dFrame<'a> {
     /// The scene's frame
     pub scene: &'a isard_scene::Frame<'a>,
@@ -67,8 +63,6 @@ pub struct Tiles3dFrame<'a> {
     pub loading: LoadingProfile,
     /// What the layers' tiles hold on the GPU, and their budget
     pub memory: Memory,
-    /// The budget of the tiles kept on the CPU as decoded (bytes): 0, none kept
-    pub tiles_cache: usize,
     /// When the frame's uploads to the GPU stop (ms, `host::now`'s clock; `Map::uploads_until`)
     pub uploads_until: f64,
 }
@@ -82,54 +76,23 @@ pub struct Draws {
     pub splatted: Vec<usize>,
 }
 
-/// A tile's images decoded by the host (one per `Mesh::images`, none where one could not be read)
+/// A tile's images as the page's decoding workers prepared them (one per `Mesh::images`, none where one could not be
+/// read): an `ImageBitmap`, or a texture compressed or transcoded (`CompressedTexture`)
 #[cfg(target_arch = "wasm32")]
-pub type Images = Vec<Option<crate::host::Image>>;
+pub type Images = Vec<Option<JsValue>>;
 /// A tile's images natively (one per `Mesh::images`, none where one could not be read): decoded by the application's
 /// decoder, or a KTX2 image's bytes, transcoded for the GPU as they are uploaded
 #[cfg(not(target_arch = "wasm32"))]
 pub type Images = Vec<Option<Rc<TileImage>>>;
 
 enum Arrival {
-    /// Decoded on this thread (no loader)
+    /// A tile decoded by its task, with its images
     Mesh(Rc<Mesh>, Images),
-    /// Decoded by a worker: `{ anchor, primitives: [{ vertices, indices, bitmap }] }`
-    #[cfg(target_arch = "wasm32")]
-    Decoded(JsValue),
+    /// A tileset or an implicit subtree, and its URL
     Tileset(Vec<u8>, String),
-    /// A worker found a JSON document rather than a mesh (an external tileset behind an extension-less URI): asked
-    /// again as a tileset
-    #[cfg_attr(not(target_arch = "wasm32"), expect(dead_code, reason = "a worker's answer"))]
-    NotMesh,
     Failed,
     /// Outside the allowed origins (`setAllowedOrigins`): never asked again
-    #[cfg_attr(
-        not(target_arch = "wasm32"),
-        expect(dead_code, reason = "the page's allowed origins")
-    )]
     Refused,
-}
-
-/// What the download of a tile needs, worked out by `Tiles3dLayer::request`
-struct TileRequest {
-    /// Its node in the streaming's tree
-    node: u32,
-    /// The request number (`next_request`)
-    id: u32,
-    url: String,
-    /// A tileset rather than a mesh (by its node, or a JSON document found before)
-    is_tileset: bool,
-    /// The tile's transform and up axis, for its decoding
-    transform: glam::DMat4,
-    y_up: bool,
-    /// Past the HTTP cache: the tile failed before (the cache may hold the error)
-    reload: bool,
-    /// The Fetch Priority, `"high"` or `"low"`
-    #[cfg_attr(
-        not(target_arch = "wasm32"),
-        expect(dead_code, reason = "the browser's Fetch Priority")
-    )]
-    priority: &'static str,
 }
 
 /// Tiles whose features' colors are asked for again and uploaded in a frame (`color_features`): a city's colors changed
@@ -179,8 +142,6 @@ pub struct Tiles3dStats {
     pub prefetching: usize,
     /// GPU memory of the meshes, bytes
     pub gpu_bytes: usize,
-    /// Memory of the tiles kept on the CPU as decoded, bytes
-    pub cached_bytes: usize,
     /// Tiles read (external tilesets and implicit subtrees included once loaded)
     pub tiles: usize,
     /// Gaussian splats drawn
@@ -199,16 +160,17 @@ pub struct Tiles3dLayer<B: TileBackend> {
     source: Tiles3dSource,
     /// Which tiles the view wants, draws and asks for; each one's content on the GPU, held by its node
     streaming: Streaming<TileContent>,
-    /// The downloads in flight, by node
-    requests: HashMap<u32, Loading>,
+    /// The tasks in flight (`next_request`), by node
+    requests: HashMap<u32, u32>,
     inbox: Inbox,
     /// Arrived, waiting for their upload, by node
     queue: VecDeque<(u32, Arrival)>,
-    /// Tiles (by key) whose content turned out to be a tileset (by its first bytes, the URI not telling)
-    json: HashSet<u64>,
-    /// Pool of decoding workers (`load(id, url, transform, yUp) → Promise`, `abort(id)`); None: decoding here
+    /// Where its contents are downloaded and decoded (the application's threads, the page's decoding workers), shared
+    /// by the map's layers
+    tasks: Rc<RefCell<ContentTasks>>,
+    /// The images the page's decoding workers prepared for its tasks, by task, until their words are taken
     #[cfg(target_arch = "wasm32")]
-    loader: Option<JsValue>,
+    prepared: HashMap<u32, js_sys::Array>,
     /// The frame's draws: the scene's list, the tiles with splats
     pub draws: Draws,
     /// What makes its tiles' content in the GPU's memory, and sorts the splats it sorts itself
@@ -245,8 +207,6 @@ pub struct Tiles3dLayer<B: TileBackend> {
     pub point_size: f64,
     /// Counters of the last frame
     pub stats: Tiles3dStats,
-    /// Its tiles kept on the CPU as decoded, uploaded again from there (`cache`)
-    cache: cache::Cache,
     /// The tiles of the last frame: those drawn (wanted and loaded), and those standing in for tiles still loading,
     /// the deepest first (by node)
     draw: Vec<usize>,
@@ -269,8 +229,7 @@ impl<B: TileBackend> Tiles3dLayer<B> {
     #[cfg(target_arch = "wasm32")]
     pub fn find(&self, matches: &js_sys::Function) -> Option<(JsValue, u32)> {
         self.draw.iter().chain(&self.backfill).find_map(|&tile| {
-            let mesh = self.content(tile)?;
-            let list = mesh.properties.as_ref()?.dyn_ref::<js_sys::Array>()?;
+            let list = features_js(self.content(tile)?.properties.as_deref()?);
             // A function that throws matches nothing
             let index = list.find_index(&mut |properties, _, _| {
                 matches
@@ -341,13 +300,13 @@ impl<B: TileBackend> Tiles3dLayer<B> {
         self.source.root_tile().map(|key| self.source.volume(key))
     }
 
-    /// The layer of the tileset at `url`, fetched at its first frame; `loader` decodes in workers if any, `redraw` is
-    /// called when something arrives
+    /// The layer of the tileset at `url`, loaded from its first frame through `tasks`; `redraw` is called when
+    /// something arrives
     pub fn new(
         backend: B,
         url: String,
         max_error: f64,
-        #[cfg(target_arch = "wasm32")] loader: Option<JsValue>,
+        tasks: Rc<RefCell<ContentTasks>>,
         redraw: &Rc<dyn Fn()>,
     ) -> Self {
         let mut streaming = Streaming::new(glam::DVec3::ZERO, max_error, usize::MAX);
@@ -372,9 +331,9 @@ impl<B: TileBackend> Tiles3dLayer<B> {
             requests: HashMap::new(),
             inbox: Rc::default(),
             queue: VecDeque::new(),
-            json: HashSet::new(),
+            tasks,
             #[cfg(target_arch = "wasm32")]
-            loader,
+            prepared: HashMap::new(),
             draws: Draws::default(),
             backend,
             facades: false,
@@ -392,7 +351,6 @@ impl<B: TileBackend> Tiles3dLayer<B> {
             geoid: false,
             point_size: 2.0,
             stats: Tiles3dStats::default(),
-            cache: cache::Cache::default(),
             draw: Vec::new(),
             backfill: Vec::new(),
             seen: None,
@@ -529,8 +487,8 @@ impl<B: TileBackend> Tiles3dLayer<B> {
         let work = streaming.take_work();
 
         for node in work.cancel {
-            if let Some(loading) = self.requests.remove(&node) {
-                self.abort(&loading);
+            if let Some(id) = self.requests.remove(&node) {
+                self.abort(id);
             }
         }
         self.released.extend(work.released);
@@ -595,7 +553,6 @@ impl<B: TileBackend> Tiles3dLayer<B> {
             in_flight: in_flight.saturating_sub(prefetching),
             prefetching,
             gpu_bytes: streaming.held_bytes(),
-            cached_bytes: self.cache.bytes(),
             tiles: self.source.len() - 1,
             splats: self.splats_drawn(),
         };
@@ -856,31 +813,7 @@ impl<B: TileBackend + 'static> crate::layer::LayerState for Tiles3dLayer<B> {
             return;
         };
 
-        if let Some(mesh) = self.streaming.content(node) {
-            self.cache.touch(self.streaming.tree().key(node) as usize, mesh.used());
-        }
         self.streaming.unload(node);
-    }
-
-    fn cached(&self) -> usize {
-        self.cache.bytes()
-    }
-
-    fn cache_candidates(&self, layer: usize, out: &mut Vec<Unloadable<(usize, usize)>>) {
-        // The cache's tiles are by key: the frame each one held on the GPU was drawn last
-        let tree = self.streaming.tree();
-        let held: HashMap<usize, u64> = self
-            .streaming
-            .contents()
-            .map(|(node, mesh)| (tree.key(node) as usize, mesh.used()))
-            .collect();
-        let drawn = |tile| held.get(&tile).copied();
-
-        self.cache.candidates(layer, drawn, out);
-    }
-
-    fn uncache(&mut self, tile: usize) {
-        self.cache.remove(tile);
     }
 
     fn solid(&self) -> bool {
@@ -938,7 +871,10 @@ pub type FeatureColors = Rc<dyn Fn(Option<&isard_layers::city::tiles3d::metadata
 /// The colors of a tile's features, asked of the page's function
 #[cfg(target_arch = "wasm32")]
 fn ask_colors(colors: &FeatureColors, mesh: &TileContent) -> Option<Vec<u8>> {
-    let properties = mesh.properties.clone().unwrap_or(JsValue::UNDEFINED);
+    let properties = mesh
+        .properties
+        .as_deref()
+        .map_or(JsValue::UNDEFINED, |p| features_js(p).into());
 
     colors
         .call2(
@@ -957,14 +893,46 @@ fn ask_colors(colors: &FeatureColors, mesh: &TileContent) -> Option<Vec<u8>> {
     colors(mesh.properties.as_deref(), mesh.tile.mesh.feature_count)
 }
 
-/// Frees what an arrival holds outside the wasm heap (decoded images)
+/// Frees what an arrival holds outside the wasm heap (the bitmaps a worker prepared)
 #[cfg(target_arch = "wasm32")]
 fn discard(arrival: Arrival) {
-    match arrival {
-        Arrival::Mesh(_, images) => close(images),
-        Arrival::Decoded(tile) => close_decoded(&tile),
-        Arrival::Tileset(..) | Arrival::NotMesh | Arrival::Failed | Arrival::Refused => {}
+    if let Arrival::Mesh(_, images) = arrival {
+        close(&images.into_iter().flatten().collect());
     }
+}
+
+/// The properties of a tile's features as JavaScript: an array of one object per feature (`feature_js`)
+#[cfg(target_arch = "wasm32")]
+#[must_use]
+pub fn features_js(properties: &isard_layers::city::tiles3d::metadata::Properties) -> js_sys::Array {
+    (0..properties.features.len())
+        .map(|row| feature_js(properties, row))
+        .collect()
+}
+
+/// The properties of a tile's feature `row` as a JavaScript object, by their names (undefined past its features)
+#[cfg(target_arch = "wasm32")]
+#[must_use]
+pub fn feature_js(properties: &isard_layers::city::tiles3d::metadata::Properties, row: usize) -> JsValue {
+    use isard_data::features::PropertyValue;
+
+    let Some(feature) = properties.features.get(row) else {
+        return JsValue::UNDEFINED;
+    };
+    let object = js_sys::Object::new();
+
+    for (name, value) in properties.names.iter().zip(feature) {
+        let value = match value {
+            PropertyValue::Null => JsValue::NULL,
+            PropertyValue::Bool(b) => JsValue::from_bool(*b),
+            PropertyValue::Number(n) => JsValue::from_f64(*n),
+            PropertyValue::Text(s) => JsValue::from_str(s),
+        };
+        // Setting a property on a fresh plain object cannot fail
+        let _ = js_sys::Reflect::set(&object, &JsValue::from_str(name), &value);
+    }
+
+    object.into()
 }
 
 /// Frees what an arrival holds: natively, all of it dropped with it
@@ -974,8 +942,8 @@ fn discard(_arrival: Arrival) {}
 impl<B: TileBackend> Drop for Tiles3dLayer<B> {
     /// Stops the downloads and frees the decoded images still waiting
     fn drop(&mut self) {
-        for loading in self.requests.values() {
-            self.abort(loading);
+        for id in self.requests.values().copied().collect::<Vec<_>>() {
+            self.abort(id);
         }
         for (_, arrival) in self.queue.drain(..) {
             discard(arrival);
@@ -997,7 +965,6 @@ impl Tiles3dFrame<'_> {
             flight: loading.flight,
             loading: loading.loading,
             memory: loading.memory,
-            tiles_cache: loading.tiles_cache,
             uploads_until: loading.uploads_until,
         }
     }
@@ -1058,7 +1025,6 @@ impl crate::layer::SceneLayer for Tiles3dLayer<MemoryBackend> {
                 held: 0,
                 budget: usize::MAX,
             },
-            tiles_cache: 0,
             uploads_until: crate::host::now() + LoadingProfile::IMMEDIATE.upload_budget_ms,
         };
 

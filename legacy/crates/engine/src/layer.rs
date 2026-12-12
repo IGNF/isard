@@ -60,18 +60,6 @@ macro_rules! delegate_state {
                 self.$field.unload(tile);
             }
 
-            fn cached(&self) -> usize {
-                self.$field.cached()
-            }
-
-            fn cache_candidates(&self, layer: usize, out: &mut Vec<isard_core::loading::Unloadable<(usize, usize)>>) {
-                self.$field.cache_candidates(layer, out);
-            }
-
-            fn uncache(&mut self, tile: usize) {
-                self.$field.uncache(tile);
-            }
-
             fn has_ids(&self) -> bool {
                 self.$field.has_ids()
             }
@@ -171,18 +159,6 @@ pub trait LayerState: isard_map::map::layers::Layer {
 
     /// Unloads one of its tiles (`unloadable`'s)
     fn unload(&mut self, _tile: usize) {}
-
-    /// Memory of its tiles kept on the CPU (bytes): what the map's cache budget counts (`Engine::keep_cache_to_budget`)
-    fn cached(&self) -> usize {
-        0
-    }
-
-    /// Its tiles kept on the CPU, into `out` with its index among the layers (`layer`) and the last frame each was
-    /// drawn: what the map gives back past its cache budget
-    fn cache_candidates(&self, _layer: usize, _out: &mut Vec<Unloadable<(usize, usize)>>) {}
-
-    /// Gives back one of its tiles kept on the CPU (`cache_candidates`')
-    fn uncache(&mut self, _tile: usize) {}
 
     /// Whether it draws into the features' ids the effects read (`render::effects`, `encode_ids`)
     fn has_ids(&self) -> bool {
@@ -383,8 +359,6 @@ pub struct FrameLoading<'a> {
     pub loading: crate::loading::LoadingProfile,
     /// What the layers' tiles hold on the GPU, and their budget
     pub memory: crate::loading::Memory,
-    /// The budget of the tiles kept on the CPU as decoded (bytes): 0, none kept
-    pub tiles_cache: usize,
     /// When the frame's uploads to the GPU stop (ms, `host::now`'s clock; `Map::uploads_until`)
     pub uploads_until: f64,
 }
