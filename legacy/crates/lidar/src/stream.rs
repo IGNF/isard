@@ -1,13 +1,10 @@
 //! What the engines' point cloud layers share apart from the GPU: the style the page sets, the rate of the requests
-//! (a token bucket), the grids that position a node's points and the nodes placed by the page's CRS (its inverse
-//! projection given), the GPU memory budget, the range of the intensities
+//! (a token bucket), and the octree's nodes placed and given their grids by the page's CRS (its inverse projection
+//! given), through `isard_layers::lidar::frame`
 
 use crate::copc::Hierarchy;
-use crate::frame::Grid;
 use glam::DVec3;
-use isard_geodesy::body as geodesy;
-use isard_geodesy::geoid;
-use isard_graphic_engine::renderer::meshes::vertices::points::{INTENSITY, STRIDE};
+use isard_layers::lidar::frame::{self, PositionGrid, Units};
 
 /// What a point cloud is colored by
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -139,39 +136,8 @@ impl Bucket {
     }
 }
 
-/// Nodes along a side of the grid of a square of `side` metres: a node every 125 m at most (the interpolation then
-/// within a millimetre), 2 to 9
-#[must_use]
-pub fn grid_side(side: f64) -> usize {
-    ((side / 125.0).ceil() as usize + 1).clamp(2, 9)
-}
-
-/// What a CRS gives of its units: the ground of its altitudes, the metres of a unit of z, and of x and y (measured on
-/// the projection at the cloud's center); and the metres the page raises the cloud by
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Units {
-    /// Altitudes above the geoid (IGN69): raised by the RAF20 geoid height to ellipsoidal heights
-    pub geoid: bool,
-    /// Metres of a unit of z
-    pub vertical: f64,
-    /// Metres of a unit of x and y
-    pub metres: f64,
-    /// Metres added to every altitude once in metres (`verticalOffset`): a scan not georeferenced set on the ground
-    pub offset: f64,
-}
-
-impl Units {
-    /// The ground of the altitudes (the geoid, or the ellipsoid) under a longitude and latitude, raised by `offset`
-    #[must_use]
-    pub fn ground(&self, lon: f64, lat: f64) -> f64 {
-        let geoid = if self.geoid { geoid::height(lon, lat) } else { 0.0 };
-
-        geoid + self.offset
-    }
-}
-
 /// The grid positioning a node's points, its anchor (the center of its cube), the vertical there and the altitude of
-/// the anchor; `inverse` the CRS's x, y pairs to longitudes, latitudes (degrees)
+/// the anchor (`frame::node_grid` over the node's cube); `inverse` the CRS's x, y pairs to longitudes, latitudes
 ///
 /// # Errors
 ///
@@ -181,34 +147,8 @@ pub fn node_grid(
     node: usize,
     units: &Units,
     inverse: impl Fn(&[f64]) -> Result<Vec<f64>, String>,
-) -> Result<(Grid, DVec3, DVec3, f64), String> {
-    let (min, side) = hierarchy.nodes[node].key.cube(&hierarchy.info);
-    let nodes_per_side = grid_side(side * units.metres);
-    let (lo, hi) = ([min[0], min[1]], [min[0] + side, min[1] + side]);
-    let nodes = Grid::nodes(lo, hi, nodes_per_side);
-    let mut xy: Vec<f64> = nodes.iter().flatten().copied().collect();
-
-    xy.extend([min[0] + side / 2.0, min[1] + side / 2.0]);
-
-    let lonlat = inverse(&xy)?;
-    let (pairs, center) = lonlat.as_chunks::<2>().0.split_at(nodes_per_side * nodes_per_side);
-    let [lon, lat] = center[0];
-    let base = (min[2] + side / 2.0) * units.vertical;
-    let anchor = geodesy::to_ecef(lon, lat, units.ground(lon, lat) + base);
-    let up = geodesy::enu(lon, lat)[2];
-    let grid = Grid {
-        min: lo,
-        max: hi,
-        side: nodes_per_side,
-        vertical_scale: units.vertical,
-        base: pairs
-            .iter()
-            .map(|&[lon, lat]| geodesy::to_ecef(lon, lat, units.ground(lon, lat)) - anchor)
-            .collect(),
-        up: pairs.iter().map(|&[lon, lat]| geodesy::enu(lon, lat)[2]).collect(),
-    };
-
-    Ok((grid, anchor, up, base))
+) -> Result<(PositionGrid, DVec3, DVec3, f64), String> {
+    frame::node_grid(hierarchy.nodes[node].key.cube(&hierarchy.info), units, inverse)
 }
 
 /// Places nodes: the longitude, latitude and ellipsoidal height of their centers, from the CRS (`inverse`, as
@@ -223,76 +163,14 @@ pub fn place(
     units: &Units,
     inverse: impl Fn(&[f64]) -> Result<Vec<f64>, String>,
 ) -> Result<(), String> {
-    if nodes.is_empty() {
-        return Ok(());
-    }
-
     let centers: Vec<[f64; 3]> = nodes.iter().map(|&i| hierarchy.center(i)).collect();
-    let xy: Vec<f64> = centers.iter().flat_map(|c| [c[0], c[1]]).collect();
-    let lonlat = inverse(&xy)?;
+    let geodetic = frame::geodetic(&centers, units, inverse)?;
 
-    for ((&node, center), &[lon, lat]) in nodes.iter().zip(&centers).zip(lonlat.as_chunks::<2>().0) {
-        let height = units.ground(lon, lat) + center[2] * units.vertical;
-
-        hierarchy.place(node, DVec3::new(lon, lat, height), units.metres, units.vertical);
+    for (&node, position) in nodes.iter().zip(geodetic) {
+        hierarchy.place(node, position, units.metres, units.vertical);
     }
 
     Ok(())
-}
-
-/// The 2nd and 98th percentiles of the intensities of vertices (to 16 units): the range the intensities are mapped on
-#[must_use]
-pub fn intensity_range(vertices: &[u8]) -> Option<[f64; 2]> {
-    let mut histogram = vec![0u32; 4096];
-    let mut count = 0u32;
-
-    for v in vertices.as_chunks::<STRIDE>().0 {
-        histogram[usize::from(u16::from_le_bytes([v[INTENSITY], v[INTENSITY + 1]]) >> 4)] += 1;
-        count += 1;
-    }
-    if count == 0 {
-        return None;
-    }
-
-    let at = |q: f64| {
-        let target = (f64::from(count - 1) * q).round() as u32;
-        let mut seen = 0;
-        let bin = histogram.iter().position(|&n| {
-            seen += n;
-
-            seen > target
-        });
-
-        f64::from(bin.unwrap_or(0) as u32 * 16)
-    };
-    let (lo, hi) = (at(0.02), at(0.98));
-
-    Some([lo, if hi > lo { hi } else { lo + 16.0 }])
-}
-
-/// The metres of a unit of a cloud's CRS: the distance between the octree's center and a point a half side east of it
-/// (`inverse`: x, y pairs of the CRS to longitudes and latitudes), divided by the half side
-///
-/// # Errors
-///
-/// The inverse's, or a CRS that does not place the points (a distance that is not a positive number)
-pub fn unit_metres(
-    info: &crate::copc::Info,
-    inverse: impl Fn(&[f64]) -> Result<Vec<f64>, String>,
-) -> Result<f64, String> {
-    let [cx, cy, _] = info.center;
-    let lonlat = inverse(&[cx, cy, cx + info.halfsize, cy])?;
-    let [lon0, lat0, lon1, lat1] = lonlat[..] else {
-        return Err("the CRS's inverse gave no positions".into());
-    };
-    let metres = isard_geodesy::body::to_ecef(lon0, lat0, 0.0).distance(isard_geodesy::body::to_ecef(lon1, lat1, 0.0))
-        / info.halfsize;
-
-    if metres.is_finite() && metres > 0.0 {
-        Ok(metres)
-    } else {
-        Err("the CRS does not place the points".into())
-    }
 }
 
 #[cfg(test)]
@@ -363,50 +241,5 @@ mod tests {
         assert!(!b.take(8.0, 1130.0));
         // No limit
         assert!((0..100).all(|_| b.take(0.0, 0.0)));
-    }
-
-    #[test]
-    fn an_offset_raises_the_ground_of_the_altitudes() {
-        let units = |geoid, offset| Units {
-            geoid,
-            vertical: 1.0,
-            metres: 1.0,
-            offset,
-        };
-        let (lon, lat) = (2.329, 48.8634);
-
-        assert_eq!(units(false, 0.0).ground(lon, lat), 0.0);
-        assert_eq!(units(false, -2.5).ground(lon, lat), -2.5);
-        // Over the geoid: its height, then the offset
-        let geoid = units(true, 0.0).ground(lon, lat);
-
-        assert!(geoid > 40.0 && geoid < 50.0, "{geoid}");
-        assert!((units(true, -2.5).ground(lon, lat) - (geoid - 2.5)).abs() < 1e-9);
-    }
-
-    #[test]
-    fn grids_get_a_node_every_125_metres() {
-        assert_eq!(grid_side(10.0), 2);
-        assert_eq!(grid_side(250.0), 3);
-        assert_eq!(grid_side(1000.0), 9);
-        assert_eq!(grid_side(50_000.0), 9);
-    }
-
-    #[test]
-    fn intensities_range_over_their_bulk() {
-        let mut v = Vec::new();
-
-        for i in 0..1000u16 {
-            let mut vertex = [0u8; STRIDE];
-
-            vertex[INTENSITY..INTENSITY + 2].copy_from_slice(&(if i == 999 { 60_000 } else { i }).to_le_bytes());
-            v.extend(vertex);
-        }
-
-        let [lo, hi] = intensity_range(&v).unwrap();
-
-        assert!((lo - 16.0).abs() < 1.0 && (hi - 976.0).abs() < 1.0, "{lo} {hi}");
-        assert_eq!(intensity_range(&[]), None);
-        assert_eq!(intensity_range(&[0; STRIDE]), Some([0.0, 16.0]));
     }
 }

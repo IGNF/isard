@@ -27,7 +27,7 @@ isard-map = { path = "../../../../crates/domain/map" }
 # A vector tile's features' styles packed into texels, from the floats the vector tiles module gives
 isard-graphic-engine = { path = "../../../../crates/technique/graphic-engine" }
 # The vector tiles' line pieces (`vector_tiles::mesh::TilePiece`) and the buildings' extrusion (`city::extrusion`)
-isard-layers = { path = "../../../../crates/domain/layers", features = ["tiles3d"] }
+isard-layers = { path = "../../../../crates/domain/layers", features = ["tiles3d", "lidar"] }
 isard-data = { path = "../../../../crates/technique/data" }
 # The `Tasks` port the vector tiles are prepared through (the page's workers, the native application's threads)
 isard-system = { path = "../../../../crates/systems/system" }
@@ -71,10 +71,11 @@ web-sys = { version = "0.3.106", features = [
 # Natively: Vulkan, Metal or DirectX 12 (`host::native`)
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 wgpu = { version = "=30.0.2", default-features = false, features = ["dx12", "metal", "std", "vulkan", "wgsl"] }
-# The tiles decoded here, as the page's workers decode them in a browser: Draco, SPZ, instanced, composite, SOG
-isard-layers = { path = "../../../../crates/domain/layers", features = ["draco", "sog"] }
-# The point clouds' nodes decoded here, as the page's workers decode them: LAZ, Potree's BROTLI
-lidar = { package = "isard-lidar", path = "../../lidar", features = ["brotli", "laz"] }
+# The tiles decoded here, as the page's workers decode them in a browser: Draco, SPZ, instanced, composite, SOG; the
+# point clouds' nodes, LAZ and Potree's BROTLI
+isard-layers = { path = "../../../../crates/domain/layers", features = ["draco", "sog", "laz", "brotli"] }
+# The point clouds' former traversal
+lidar = { package = "isard-lidar", path = "../../lidar" }
 
 [dev-dependencies]
 # The scenes both renderers' tests draw (`legacy/crates/renderers/scenes`)

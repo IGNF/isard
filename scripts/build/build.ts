@@ -43,14 +43,14 @@ const MODULES: { name: string; crate: string; cargo: string[]; bindgen?: string[
   { name: 'isard_webgpu', crate: 'isard_wgpu', cargo: ['-p', 'isard-wgpu'], why: 'the engine through WebGPU' },
   {
     name: 'isard_points',
-    crate: 'isard_lidar',
-    cargo: ['-p', 'isard-lidar', '--features', 'module'],
+    crate: 'isard_bindings_points',
+    cargo: ['-p', 'isard-bindings-points'],
     why: 'the LAZ decoder of COPC chunks, loaded by the decoding workers with the first point cloud',
   },
   {
     name: 'isard_potree',
-    crate: 'isard_lidar',
-    cargo: ['-p', 'isard-lidar', '--features', 'module,brotli'],
+    crate: 'isard_bindings_potree',
+    cargo: ['-p', 'isard-bindings-potree'],
     // Brotli's dictionary would weigh on every point cloud
     why: "the point cloud module with Brotli, for Potree 2.0's BROTLI nodes, loaded with the first of them only",
   },

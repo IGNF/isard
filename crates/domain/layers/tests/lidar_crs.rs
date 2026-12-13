@@ -14,7 +14,7 @@ fn wkt(header: &[u8], start: &str) -> String {
 
 #[test]
 fn lidar_hd_is_lambert_93_in_metres_on_the_geoid() {
-    let paris = wkt(include_bytes!("../data/paris_header.bin"), "PROJCS");
+    let paris = wkt(include_bytes!("../data/lidar/paris_header.bin"), "PROJCS");
     let crs = read(&paris);
 
     assert_eq!(
@@ -29,7 +29,7 @@ fn lidar_hd_is_lambert_93_in_metres_on_the_geoid() {
 
 #[test]
 fn a_compound_crs_in_feet_its_code_projected() {
-    let autzen = wkt(include_bytes!("../data/autzen_header.bin"), "COMPD_CS");
+    let autzen = wkt(include_bytes!("../data/lidar/autzen_header.bin"), "COMPD_CS");
     let crs = read(&autzen);
 
     assert_eq!(crs.code, Some(2992));

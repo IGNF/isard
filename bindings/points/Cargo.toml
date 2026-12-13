@@ -1,0 +1,27 @@
+[package]
+name = "isard-bindings-points"
+version.workspace = true
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "The point cloud module (isard_points_bg.wasm): a point cloud's nodes decoded into vertices in the decoding workers (COPC chunks, LAS and LAZ files, Potree nodes), LiDAR HD's index tiles read; isard-layers' lidar"
+
+# One WebAssembly file, built by scripts/build/build.ts and loaded by the decoding workers with the first point cloud;
+# the Potree module (`bindings/potree`) is this one with Brotli, its rlib
+[lib]
+crate-type = ["cdylib", "rlib"]
+path = "src/points.rs"
+
+[dependencies]
+isard-layers = { path = "../../crates/domain/layers", features = ["laz"] }
+wasm-bindgen.workspace = true
+
+[features]
+# Potree 2.0's BROTLI nodes decoded: the Potree module's only
+brotli = ["isard-layers/brotli"]
+
+[lints]
+workspace = true

@@ -223,13 +223,13 @@ impl Engine {
     }
 
     /// The style of a point cloud (`setPointCloudStyle`, typed): its classes over the defaults
-    /// (`isard_lidar::style::CLASSIFICATIONS`), its ramp of the altitudes
+    /// (`isard_isard_layers::lidar::style::CLASSIFICATIONS`), its ramp of the altitudes
     pub fn set_point_cloud_style(&mut self, id: u32, style: &PointCloudStyle) {
         let shared = self.shared.clone();
 
         if let Some(layer) = self.layer_mut::<PointCloudLayer>(id) {
-            let palette = lidar::style::palette(&style.classes);
-            let ramp = lidar::style::ramp_texels(&style.elevation_ramp);
+            let palette = isard_layers::lidar::style::palette(&style.classes);
+            let ramp = isard_layers::lidar::style::ramp_texels(&style.elevation_ramp);
 
             layer.set_style(&shared.memory, (style.style, &palette, &ramp));
             (self.redraw)();
@@ -245,7 +245,7 @@ pub struct PointCloudStyle {
     /// Colors, sizes, EDL, ranges, budget, rate (`isard_lidar::stream::Style`)
     pub style: Style,
     /// The classes changed (code, color and visibility), over `CLASSIFICATIONS`
-    pub classes: Vec<(u8, lidar::style::ClassStyle)>,
+    pub classes: Vec<(u8, isard_layers::lidar::style::ClassStyle)>,
     /// The ramp of the altitudes, low to high (value, RGBA): `ELEVATION_RAMP` by default
     pub elevation_ramp: Vec<(f64, [u8; 4])>,
 }
@@ -256,7 +256,7 @@ impl Default for PointCloudStyle {
         Self {
             style: Style::default(),
             classes: Vec::new(),
-            elevation_ramp: lidar::style::ELEVATION_RAMP.to_vec(),
+            elevation_ramp: isard_layers::lidar::style::ELEVATION_RAMP.to_vec(),
         }
     }
 }

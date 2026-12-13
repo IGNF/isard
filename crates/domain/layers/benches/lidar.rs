@@ -1,17 +1,18 @@
 //! What decoding a point cloud's node into the GPU's vertices costs, in points a second: COPC chunks of Paris (`LiDAR
 //! HD`, point format 6) and Autzen (format 7, colors), an EPT node's whole LAZ file, a Potree 2.0 node stored `DEFAULT`
-//! (the lion's attributes, 50,000 points written here) and the lion's `BROTLI` node 46. The reference of slice 21.1,
-//! measured on the former decoding before it moves to `isard-layers`. `cargo bench -p isard-lidar --features laz,brotli
-//! --bench decode`.
+//! (the lion's attributes, 50,000 points written here) and the lion's `BROTLI` node 46: `points::copc_vertices`,
+//! `laz_file_vertices`, `potree_vertices`. Its names are those the former decoding was measured under before it moved
+//! here (slice 21.1), so that criterion compares them. `cargo bench -p isard-layers --features laz,brotli --bench
+//! lidar`.
 
 use criterion::{Criterion, Throughput, criterion_group, criterion_main};
 use glam::DVec3;
 use isard_geodesy::body;
 use isard_graphic_engine::renderer::meshes::vertices::points::STRIDE;
-use isard_lidar::copc::{Copc, Head, Info, Key, parse_page};
-use isard_lidar::frame::Grid;
-use isard_lidar::points::Layout;
-use isard_lidar::{decode, ept, potree};
+use isard_layers::lidar::copc::{Copc, Head, Info, Key, parse_page};
+use isard_layers::lidar::frame::PositionGrid;
+use isard_layers::lidar::points::{self, Layout};
+use isard_layers::lidar::{ept, potree};
 use std::hint::black_box;
 
 /// Degrees of longitude and latitude a CRS unit moves by, the cube's center placed at `AT` (as the decoding's
@@ -23,7 +24,7 @@ const AT: [f64; 2] = [2.35, 48.853];
 const DEFAULT_POINTS: usize = 50_000;
 
 /// A grid of 9 nodes a side over a cube (minimum corner, side) of a cloud of `info`, placed by the linear projection
-fn grid(info: &Info, (min, side): ([f64; 3], f64)) -> Grid {
+fn grid(info: &Info, (min, side): ([f64; 3], f64)) -> PositionGrid {
     let (lo, hi) = ([min[0], min[1]], [min[0] + side, min[1] + side]);
     let lonlat = |[x, y]: [f64; 2]| {
         [
@@ -33,9 +34,9 @@ fn grid(info: &Info, (min, side): ([f64; 3], f64)) -> Grid {
     };
     let [lon, lat] = lonlat([lo[0] + side / 2.0, lo[1] + side / 2.0]);
     let anchor = body::to_ecef(lon, lat, 0.0);
-    let nodes = Grid::nodes(lo, hi, 9);
+    let nodes = PositionGrid::nodes(lo, hi, 9);
 
-    Grid {
+    PositionGrid {
         min: lo,
         max: hi,
         side: 9,
@@ -86,8 +87,8 @@ fn default_node(layout: &potree::Layout, count: usize) -> Vec<u8> {
 
 fn decoding(c: &mut Criterion) {
     let mut group = c.benchmark_group("lidar::decode");
-    let paris = copc_head(include_bytes!("../data/paris_header.bin"));
-    let page = parse_page(include_bytes!("../data/paris_page.bin")).expect("a page");
+    let paris = copc_head(include_bytes!("../data/lidar/paris_header.bin"));
+    let page = parse_page(include_bytes!("../data/lidar/paris_page.bin")).expect("a page");
     let chunks: [(&str, Key, &[u8]); 2] = [
         (
             "copc paris 4-4-10-1",
@@ -97,7 +98,7 @@ fn decoding(c: &mut Criterion) {
                 y: 10,
                 z: 1,
             },
-            include_bytes!("../data/paris_4-4-10-1.laz"),
+            include_bytes!("../data/lidar/paris_4-4-10-1.laz"),
         ),
         (
             "copc paris 5-23-24-1",
@@ -107,7 +108,7 @@ fn decoding(c: &mut Criterion) {
                 y: 24,
                 z: 1,
             },
-            include_bytes!("../data/paris_5-23-24-1.laz"),
+            include_bytes!("../data/lidar/paris_5-23-24-1.laz"),
         ),
     ];
 
@@ -122,33 +123,34 @@ fn decoding(c: &mut Criterion) {
 
         group.throughput(Throughput::Elements(u64::from(count)));
         group.bench_function(name, |b| {
-            b.iter(|| decode::copc(black_box(chunk), &paris.laz, &layout, &grid, count).expect("a chunk"));
+            b.iter(|| points::copc_vertices(black_box(chunk), &paris.laz, &layout, &grid, count).expect("a chunk"));
         });
     }
 
-    let autzen = copc_head(include_bytes!("../data/autzen_header.bin"));
+    let autzen = copc_head(include_bytes!("../data/lidar/autzen_header.bin"));
     let autzen_grid = grid(&autzen.info, Key::ROOT.cube(&autzen.info));
     let autzen_layout = layout(&autzen);
-    let autzen_chunk: &[u8] = include_bytes!("../data/autzen_5-16-2-1.laz");
+    let autzen_chunk: &[u8] = include_bytes!("../data/lidar/autzen_5-16-2-1.laz");
 
     group.throughput(Throughput::Elements(121));
     group.bench_function("copc autzen 5-16-2-1", |b| {
         b.iter(|| {
-            decode::copc(black_box(autzen_chunk), &autzen.laz, &autzen_layout, &autzen_grid, 121).expect("a chunk")
+            points::copc_vertices(black_box(autzen_chunk), &autzen.laz, &autzen_layout, &autzen_grid, 121)
+                .expect("a chunk")
         });
     });
 
-    let usgs = ept::parse(include_bytes!("../data/ept_usgs.json")).expect("an EPT");
+    let usgs = ept::parse(include_bytes!("../data/lidar/ept_usgs.json")).expect("an EPT");
     let usgs_grid = grid(&usgs.info, Key::ROOT.cube(&usgs.info));
-    let file: &[u8] = include_bytes!("../data/ept_usgs_2-0-2-2.laz");
-    let file_points = decode::laz_file(file, &usgs_grid).expect("a LAZ file").len() / STRIDE;
+    let file: &[u8] = include_bytes!("../data/lidar/ept_usgs_2-0-2-2.laz");
+    let file_points = points::laz_file_vertices(file, &usgs_grid).expect("a LAZ file").len() / STRIDE;
 
     group.throughput(Throughput::Elements(file_points as u64));
     group.bench_function("laz file ept 2-0-2-2", |b| {
-        b.iter(|| decode::laz_file(black_box(file), &usgs_grid).expect("a LAZ file"));
+        b.iter(|| points::laz_file_vertices(black_box(file), &usgs_grid).expect("a LAZ file"));
     });
 
-    let lion = potree::parse(include_bytes!("../data/potree_lion_metadata.json")).expect("a Potree 2.0");
+    let lion = potree::parse(include_bytes!("../data/lidar/potree_lion_metadata.json")).expect("a Potree 2.0");
     let lion_grid = grid(&lion.info, Key::ROOT.cube(&lion.info));
     let default_layout = potree::Layout {
         brotli: false,
@@ -159,7 +161,7 @@ fn decoding(c: &mut Criterion) {
     group.throughput(Throughput::Elements(DEFAULT_POINTS as u64));
     group.bench_function("potree default 50000", |b| {
         b.iter(|| {
-            decode::potree(
+            points::potree_vertices(
                 black_box(&default_bytes),
                 &default_layout,
                 &lion_grid,
@@ -169,11 +171,11 @@ fn decoding(c: &mut Criterion) {
         });
     });
 
-    let node46: &[u8] = include_bytes!("../data/potree_lion_node46.bin");
+    let node46: &[u8] = include_bytes!("../data/lidar/potree_lion_node46.bin");
 
     group.throughput(Throughput::Elements(9));
     group.bench_function("potree brotli lion 46", |b| {
-        b.iter(|| decode::potree(black_box(node46), &lion.layout, &lion_grid, 9).expect("a node"));
+        b.iter(|| points::potree_vertices(black_box(node46), &lion.layout, &lion_grid, 9).expect("a node"));
     });
     group.finish();
 }

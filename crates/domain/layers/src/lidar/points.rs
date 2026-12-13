@@ -1,8 +1,11 @@
-//! A point file's records (their `Layout`) made into the vertices of the points on the GPU, in the graphic engine's
-//! layout (`isard_graphic_engine::renderer::meshes::vertices::points`), ECEF metres from the node's anchor.
+//! Domain · lidar — a node's points made into the vertices of the GPU, whatever the format stored them in; does not
+//! know how they are fetched or drawn. A point file's records (their `Layout`) in the graphic engine's layout
+//! (`isard_graphic_engine::renderer::meshes::vertices::points`), ECEF metres from the node's anchor; a COPC chunk, a
+//! whole LAS or LAZ file (feature `laz`) and a Potree node decoded into them, as the decoding workers and the native
+//! engine's threads decode them: one implementation for both.
 
-use crate::frame::Grid;
-use crate::las::{i32_at, u16_at};
+use crate::lidar::frame::PositionGrid;
+use crate::lidar::las::{i32_at, u16_at};
 use isard_graphic_engine::renderer::meshes::vertices::points::{Attributes, STRIDE, push};
 
 /// How the records of a file are laid out (its header)
@@ -109,7 +112,7 @@ impl Layout {
 ///
 /// Errors when the layout's record length is below its format's minimum or `records` is not a whole number
 /// of records
-pub fn vertices(records: &[u8], layout: &Layout, grid: &Grid) -> Result<Vec<u8>, String> {
+pub fn vertices(records: &[u8], layout: &Layout, grid: &PositionGrid) -> Result<Vec<u8>, String> {
     let length = layout.record_length;
 
     if length < layout.minimum() || !records.len().is_multiple_of(length) {
@@ -154,6 +157,59 @@ pub fn vertices(records: &[u8], layout: &Layout, grid: &Grid) -> Result<Vec<u8>,
     Ok(out)
 }
 
+/// The vertices of a COPC chunk of `count` points. `laz`: the data of the LAZ VLR; `layout`: format, record length,
+/// scale and offset of the header; `grid`: the positions of the node's square
+///
+/// # Errors
+///
+/// A chunk the LAZ decoder cannot read, or of records shorter than the layout
+#[cfg(any(feature = "laz", test))]
+pub fn copc_vertices(
+    chunk: &[u8],
+    laz: &[u8],
+    layout: &Layout,
+    grid: &PositionGrid,
+    count: u32,
+) -> Result<Vec<u8>, String> {
+    let records = crate::lidar::laz::decompress(chunk, laz, layout.record_length, count as usize)?;
+
+    vertices(&records, layout, grid)
+}
+
+/// The vertices of a whole LAS or LAZ file (an EPT node, a Potree 1.x node), its layout read from its header
+///
+/// # Errors
+///
+/// A file that is neither, or that the LAZ decoder cannot read
+#[cfg(any(feature = "laz", test))]
+pub fn laz_file_vertices(file: &[u8], grid: &PositionGrid) -> Result<Vec<u8>, String> {
+    let (layout, records) = crate::lidar::laz::decompress_file(file)?;
+
+    vertices(&records, &layout, grid)
+}
+
+/// The vertices of a Potree node's `count` points, as its layout stores them, decompressed first when `BROTLI` (with
+/// the feature `brotli`)
+///
+/// # Errors
+///
+/// A node shorter than its points, or BROTLI without the feature
+pub fn potree_vertices(
+    bytes: &[u8],
+    layout: &crate::lidar::potree::Layout,
+    grid: &PositionGrid,
+    count: u32,
+) -> Result<Vec<u8>, String> {
+    let points = crate::lidar::potree::decode(bytes, layout, count as usize)?;
+    let mut out = Vec::with_capacity(points.len() * STRIDE);
+
+    for ([x, y, z], attributes) in &points {
+        push(&mut out, grid.point(*x, *y, *z).as_vec3().to_array(), attributes);
+    }
+
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -161,10 +217,10 @@ mod tests {
     use isard_graphic_engine::renderer::meshes::vertices::points::{COLOR, INTENSITY, RETURNS};
 
     /// A grid where the CRS is ECEF itself around the origin: base = (x, y, 0), up = z
-    fn identity() -> Grid {
-        let nodes = Grid::nodes([0.0, 0.0], [100.0, 100.0], 2);
+    fn identity() -> PositionGrid {
+        let nodes = PositionGrid::nodes([0.0, 0.0], [100.0, 100.0], 2);
 
-        Grid {
+        PositionGrid {
             min: [0.0, 0.0],
             max: [100.0, 100.0],
             side: 2,

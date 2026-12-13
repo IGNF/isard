@@ -12,8 +12,11 @@
 //!   view
 //! - `feature_layers`: lines, circles and fills of the application's features (GeoJSON, GeoArrow): their data read
 //!   and placed, their draws listed each frame
+//! - `lidar` (feature `lidar`): point clouds, their formats read (COPC, EPT, Potree, LAS and LAZ), their points placed
+//!   and made into vertices, their colors, the files of a cloud cut in tiles
 //!
-//! The other modules (`labels`, `lidar`, `fields`, `imagery`, `backdrop`), the rest of `feature_layers`, of `relief`
+//! The other modules (`labels`, `fields`, `imagery`, `backdrop`), the rest of `lidar` (its traversal, tasks and
+//! layer), of `feature_layers`, of `relief`
 //! (its source and loading), of `xyz` (the raster layer) and of `city` come here as they are ported: see
 //! `docs/contribute/target.md`.
 
@@ -22,6 +25,8 @@
 pub mod city;
 pub mod coordinate_grids;
 pub mod feature_layers;
+#[cfg(feature = "lidar")]
+pub mod lidar;
 pub mod maplibre_style;
 pub mod relief;
 pub mod vector_tiles;

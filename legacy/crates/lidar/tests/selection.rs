@@ -3,10 +3,12 @@
 //! writes the fixture again; otherwise the traversal must give what it holds.
 
 use isard_core::loading::Readiness;
-use isard_lidar::copc::{Copc, Head, Hierarchy, Info, Key, parse_page};
-use isard_lidar::stream::{Units, place, unit_metres};
+use isard_layers::lidar::copc::{Copc, Head, Info, Key, parse_page};
+use isard_layers::lidar::frame::{Units, unit_metres};
+use isard_layers::lidar::{potree, potree1};
+use isard_lidar::copc::Hierarchy;
+use isard_lidar::stream::place;
 use isard_lidar::traversal::{NodeId, Selection, select};
-use isard_lidar::{potree, potree1};
 use isard_map::camera::Camera;
 use serde_json::{Value, json};
 
@@ -43,7 +45,7 @@ fn linear(center: [f64; 3], at: [f64; 2]) -> impl Fn(&[f64]) -> Result<Vec<f64>,
 }
 
 /// A hierarchy of `info` with its first page of `entries`, every node placed (no geoid, metres from the projection)
-fn placed(name: &'static str, info: Info, entries: Vec<isard_lidar::copc::Entry>, at: [f64; 2]) -> File {
+fn placed(name: &'static str, info: Info, entries: Vec<isard_layers::lidar::copc::Entry>, at: [f64; 2]) -> File {
     let mut tree = Hierarchy::new(info);
     let added = tree.add_page(0, entries).expect("the first page");
     let inverse = linear(info.center, at);
@@ -61,30 +63,49 @@ fn placed(name: &'static str, info: Info, entries: Vec<isard_lidar::copc::Entry>
 }
 
 fn paris(at: [f64; 2]) -> File {
-    let Head::Ready(copc) = Copc::parse(include_bytes!("../data/paris_header.bin")).expect("a COPC head") else {
+    let Head::Ready(copc) = Copc::parse(include_bytes!(
+        "../../../../crates/domain/layers/data/lidar/paris_header.bin"
+    ))
+    .expect("a COPC head") else {
         panic!("the whole head is there");
     };
 
     placed(
         "paris",
         copc.info,
-        parse_page(include_bytes!("../data/paris_page.bin")).expect("a page"),
+        parse_page(include_bytes!(
+            "../../../../crates/domain/layers/data/lidar/paris_page.bin"
+        ))
+        .expect("a page"),
         at,
     )
 }
 
 fn lion() -> File {
-    let metadata = potree::parse(include_bytes!("../data/potree_lion_metadata.json")).expect("a Potree 2.0");
-    let entries =
-        potree::parse_hierarchy(include_bytes!("../data/potree_lion_hierarchy.bin"), Key::ROOT).expect("a chunk");
+    let metadata = potree::parse(include_bytes!(
+        "../../../../crates/domain/layers/data/lidar/potree_lion_metadata.json"
+    ))
+    .expect("a Potree 2.0");
+    let entries = potree::parse_hierarchy(
+        include_bytes!("../../../../crates/domain/layers/data/lidar/potree_lion_hierarchy.bin"),
+        Key::ROOT,
+    )
+    .expect("a chunk");
 
     placed("lion", metadata.info, entries, [2.35, 48.853])
 }
 
 fn melbourne() -> File {
-    let cloud = potree1::parse(include_bytes!("../data/potree1_melbourne_cloud.json")).expect("a Potree 1.x");
-    let entries = potree1::parse_hierarchy(include_bytes!("../data/potree1_melbourne_r.hrc"), Key::ROOT, cloud.step)
-        .expect("a hierarchy file");
+    let cloud = potree1::parse(include_bytes!(
+        "../../../../crates/domain/layers/data/lidar/potree1_melbourne_cloud.json"
+    ))
+    .expect("a Potree 1.x");
+    let entries = potree1::parse_hierarchy(
+        include_bytes!("../../../../crates/domain/layers/data/lidar/potree1_melbourne_r.hrc"),
+        Key::ROOT,
+        cloud.step,
+    )
+    .expect("a hierarchy file");
 
     placed("melbourne", cloud.info, entries, [2.35, 48.853])
 }

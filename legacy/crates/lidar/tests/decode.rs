@@ -3,15 +3,18 @@
 //! (slice 21.1): `tests/fixtures/pointcloud-decode.json` and `tests/fixtures/pointcloud-files.json`.
 //! `ISARD_RECORD_POINTCLOUD=1` writes the fixtures again; otherwise the former code must give what they hold.
 
-#![cfg(all(feature = "laz", feature = "brotli"))]
-
 use isard_graphic_engine::renderer::meshes::vertices::points::STRIDE;
-use isard_lidar::copc::{Content, Copc, Head, Hierarchy, Info, Key, parse_page};
-use isard_lidar::files::{PointCloudFile, lidar_hd_tile, nearest, vpc};
-use isard_lidar::frame::Grid;
-use isard_lidar::points::Layout;
-use isard_lidar::stream::{Units, intensity_range, node_grid, unit_metres};
-use isard_lidar::{decode, ept, potree};
+use isard_layers::lidar::copc::{Copc, Head, Info, Key, parse_page};
+use isard_layers::lidar::files::PointCloudFile;
+use isard_layers::lidar::files::lidar_hd::read_index_tile;
+use isard_layers::lidar::files::vpc;
+use isard_layers::lidar::frame::{PositionGrid, Units, unit_metres};
+use isard_layers::lidar::points::{self, Layout};
+use isard_layers::lidar::style::intensity_range;
+use isard_layers::lidar::{ept, potree};
+use isard_lidar::copc::{Content, Hierarchy};
+use isard_lidar::stream::node_grid;
+use isard_lidar::traversal::nearest;
 use serde_json::{Value, json};
 
 const DECODE: &str = concat!(
@@ -38,7 +41,11 @@ fn fnv1a(bytes: &[u8]) -> String {
 
 /// The grid positioning the points of node `key` of a hierarchy of `info` (its root page `entries`), by the linear
 /// projection, no geoid; the root's when `key` is None
-fn node_grid_of(info: Info, entries: Vec<isard_lidar::copc::Entry>, key: Option<Key>) -> (Grid, [f64; 3], u32) {
+fn node_grid_of(
+    info: Info,
+    entries: Vec<isard_layers::lidar::copc::Entry>,
+    key: Option<Key>,
+) -> (PositionGrid, [f64; 3], u32) {
     let mut tree = Hierarchy::new(info);
 
     if !entries.is_empty() {
@@ -106,8 +113,13 @@ fn node(name: &str, vertices: &[u8], anchor: [f64; 3]) -> Value {
 
 fn decoded() -> Value {
     let mut nodes = Vec::new();
-    let paris = copc_head(include_bytes!("../data/paris_header.bin"));
-    let page = parse_page(include_bytes!("../data/paris_page.bin")).expect("a page");
+    let paris = copc_head(include_bytes!(
+        "../../../../crates/domain/layers/data/lidar/paris_header.bin"
+    ));
+    let page = parse_page(include_bytes!(
+        "../../../../crates/domain/layers/data/lidar/paris_page.bin"
+    ))
+    .expect("a page");
     let chunks: [(&str, Key, &[u8]); 3] = [
         (
             "paris 4-4-10-1",
@@ -117,7 +129,7 @@ fn decoded() -> Value {
                 y: 10,
                 z: 1,
             },
-            include_bytes!("../data/paris_4-4-10-1.laz"),
+            include_bytes!("../../../../crates/domain/layers/data/lidar/paris_4-4-10-1.laz"),
         ),
         (
             "paris 4-12-5-0",
@@ -127,7 +139,7 @@ fn decoded() -> Value {
                 y: 5,
                 z: 0,
             },
-            include_bytes!("../data/paris_4-12-5-0.laz"),
+            include_bytes!("../../../../crates/domain/layers/data/lidar/paris_4-12-5-0.laz"),
         ),
         (
             "paris 5-23-24-1",
@@ -137,22 +149,24 @@ fn decoded() -> Value {
                 y: 24,
                 z: 1,
             },
-            include_bytes!("../data/paris_5-23-24-1.laz"),
+            include_bytes!("../../../../crates/domain/layers/data/lidar/paris_5-23-24-1.laz"),
         ),
     ];
 
     for (name, key, chunk) in chunks {
         let (grid, anchor, count) = node_grid_of(paris.info, page.clone(), Some(key));
-        let vertices = decode::copc(chunk, &paris.laz, &layout(&paris), &grid, count).expect("a chunk");
+        let vertices = points::copc_vertices(chunk, &paris.laz, &layout(&paris), &grid, count).expect("a chunk");
 
         nodes.push(node(name, &vertices, anchor));
     }
 
     // Autzen without its page: its chunk positioned by the root's grid, its count from the COPC sample
-    let autzen = copc_head(include_bytes!("../data/autzen_header.bin"));
+    let autzen = copc_head(include_bytes!(
+        "../../../../crates/domain/layers/data/lidar/autzen_header.bin"
+    ));
     let (grid, anchor, _) = node_grid_of(autzen.info, Vec::new(), None);
-    let vertices = decode::copc(
-        include_bytes!("../data/autzen_5-16-2-1.laz"),
+    let vertices = points::copc_vertices(
+        include_bytes!("../../../../crates/domain/layers/data/lidar/autzen_5-16-2-1.laz"),
         &autzen.laz,
         &layout(&autzen),
         &grid,
@@ -163,17 +177,32 @@ fn decoded() -> Value {
     nodes.push(node("autzen 5-16-2-1", &vertices, anchor));
 
     // The USGS's EPT: a node's whole LAZ file, by the root's grid
-    let usgs = ept::parse(include_bytes!("../data/ept_usgs.json")).expect("an EPT");
+    let usgs = ept::parse(include_bytes!(
+        "../../../../crates/domain/layers/data/lidar/ept_usgs.json"
+    ))
+    .expect("an EPT");
     let (grid, anchor, _) = node_grid_of(usgs.info, Vec::new(), None);
-    let vertices = decode::laz_file(include_bytes!("../data/ept_usgs_2-0-2-2.laz"), &grid).expect("a LAZ file");
+    let vertices = points::laz_file_vertices(
+        include_bytes!("../../../../crates/domain/layers/data/lidar/ept_usgs_2-0-2-2.laz"),
+        &grid,
+    )
+    .expect("a LAZ file");
 
     nodes.push(node("ept 2-0-2-2", &vertices, anchor));
 
     // The lion: its BROTLI node 46 of the first hierarchy chunk, by the root's grid
-    let lion = potree::parse(include_bytes!("../data/potree_lion_metadata.json")).expect("a Potree 2.0");
+    let lion = potree::parse(include_bytes!(
+        "../../../../crates/domain/layers/data/lidar/potree_lion_metadata.json"
+    ))
+    .expect("a Potree 2.0");
     let (grid, anchor, _) = node_grid_of(lion.info, Vec::new(), None);
-    let vertices =
-        decode::potree(include_bytes!("../data/potree_lion_node46.bin"), &lion.layout, &grid, 9).expect("a node");
+    let vertices = points::potree_vertices(
+        include_bytes!("../../../../crates/domain/layers/data/lidar/potree_lion_node46.bin"),
+        &lion.layout,
+        &grid,
+        9,
+    )
+    .expect("a node");
 
     nodes.push(node("lion 46", &vertices, anchor));
 
@@ -191,13 +220,17 @@ fn files_json(files: &[PointCloudFile]) -> Vec<Value> {
 
 fn files() -> Value {
     let tile = (12, 2074, 1409);
-    let lidar_hd = lidar_hd_tile(include_bytes!("../data/lidar_hd_12_2074_1409.pbf"), tile).expect("a tile");
+    let lidar_hd = read_index_tile(
+        include_bytes!("../../../../crates/domain/layers/data/lidar/lidar_hd_12_2074_1409.pbf"),
+        tile,
+    )
+    .expect("a tile");
     let vpc_json = br#"{"type":"FeatureCollection","features":[
         {"bbox":[2.3,48.8,0,2.31,48.81,40],"assets":{"data":{"href":"tiles/a.copc.laz"}}},
         {"bbox":[2.31,48.8,2.32,48.81],"assets":{"other":{"href":"https://o.org/b.copc.laz"}}},
         {"assets":{"data":{"href":"c.copc.laz"}}}
     ]}"#;
-    let vpc_files = vpc(vpc_json, Some("https://h.org/survey/all.vpc")).expect("a VPC");
+    let vpc_files = vpc::files(vpc_json, Some("https://h.org/survey/all.vpc")).expect("a VPC");
     let open: Vec<String> = lidar_hd.iter().take(3).map(|f| f.url.clone()).collect();
     let near = [[2.35, 48.853], [2.3, 48.87], [2.4, 48.84]]
         .into_iter()

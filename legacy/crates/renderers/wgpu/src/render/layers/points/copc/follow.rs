@@ -1,8 +1,10 @@
 //! A cloud cut in files following the camera: the files over the view asked each time the camera stops (a VPC's,
-//! `LiDAR HD`'s tiles', or the page's or the application's own), the nearest its center kept (`isard_lidar::files`),
-//! none under its zoom. The browser's engine and the native one alike
+//! `LiDAR HD`'s tiles', or the page's or the application's own, read by `isard_layers::lidar::files`), the nearest its
+//! center kept (`isard_lidar::traversal::nearest`), none under its zoom. The browser's engine and the native one alike
 
-use lidar::files::{self, PointCloudFile, Tile};
+use isard_layers::lidar::files::lidar_hd::{self, Tile};
+use isard_layers::lidar::files::{self, PointCloudFile, vpc};
+use lidar::traversal::nearest;
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
@@ -34,6 +36,9 @@ type Found = std::pin::Pin<Box<dyn Future<Output = Result<Vec<PointCloudFile>, S
 /// The files found over the view of the last request, and its center
 type Arrived = Rc<RefCell<Option<(Vec<PointCloudFile>, [f64; 2])>>>;
 
+/// Vector tiles of `LiDAR HD`'s index kept read, the most recent
+const KEPT_INDEX_TILES: usize = 32;
+
 /// Vector tiles read and their files, the most recent last
 type KeptTiles = Rc<RefCell<VecDeque<(Tile, Vec<PointCloudFile>)>>>;
 
@@ -62,9 +67,9 @@ pub struct Follow {
     reader: Reader,
 }
 
-/// Reads a cloud's files: a VPC by the engine (JSON, `isard_lidar::files::vpc`); a vector tile of `LiDAR HD`'s tiles in
-/// a browser by the decoding workers (`loadLidarHdTile`, the point cloud module's `isard_lidar::files`: the engine
-/// carries no vector tile decoder), natively by the same code
+/// Reads a cloud's files: a VPC by the engine (JSON, `isard_layers::lidar::files::vpc`); a vector tile of `LiDAR HD`'s
+/// tiles in a browser by the decoding workers (`loadLidarHdTile`, the point cloud module's
+/// `isard_layers::lidar::files::lidar_hd`: the engine carries no vector tile decoder), natively by the same code
 #[derive(Clone)]
 struct Reader {
     #[cfg(target_arch = "wasm32")]
@@ -83,7 +88,7 @@ impl Reader {
         #[cfg(not(target_arch = "wasm32"))]
         let bytes = crate::host::native::fetch_bytes(url, false, &crate::host::Abort::default()).await?;
 
-        files::vpc(&bytes, (!url.starts_with("data:")).then_some(url))
+        vpc::files(&bytes, (!url.starts_with("data:")).then_some(url))
     }
 
     /// The files of `LiDAR HD`'s vector tile `tile` (none where there is none: a 404)
@@ -92,7 +97,7 @@ impl Reader {
         use crate::{js::get as js_get, render::layers::tiles3d::next_request};
         use wasm_bindgen::JsCast;
 
-        let url = files::lidar_hd_tile_url(tile);
+        let url = lidar_hd::index_tile_url(tile);
         let loader = self
             .loader
             .as_ref()
@@ -121,10 +126,10 @@ impl Reader {
     /// The files of `LiDAR HD`'s vector tile `tile` (none where there is none: a 404)
     #[cfg(not(target_arch = "wasm32"))]
     async fn lidar_hd_tile(&self, tile: Tile) -> Result<Vec<PointCloudFile>, String> {
-        let url = files::lidar_hd_tile_url(tile);
+        let url = lidar_hd::index_tile_url(tile);
 
         match crate::host::native::fetch_bytes(&url, false, &crate::host::Abort::default()).await {
-            Ok(bytes) => files::lidar_hd_tile(&bytes, tile),
+            Ok(bytes) => lidar_hd::read_index_tile(&bytes, tile),
             Err(e) if e.ends_with("status 404") => Ok(Vec::new()),
             Err(e) => Err(e),
         }
@@ -162,7 +167,7 @@ impl Follow {
     pub fn take(&mut self) -> Option<Vec<String>> {
         let (found, center) = self.arrived.borrow_mut().take()?;
 
-        self.open = files::nearest(&found, center, &self.open, self.max_files);
+        self.open = nearest(&found, center, &self.open, self.max_files);
 
         Some(self.open.clone())
     }
@@ -231,7 +236,7 @@ impl Follow {
                 let (tiles, reader) = (self.tiles.clone(), self.reader.clone());
 
                 Box::pin(async move {
-                    let Some((near, wanted)) = files::lidar_hd_near(view, center) else {
+                    let Some((near, wanted)) = lidar_hd::near_center(view, center) else {
                         return Ok(Vec::new());
                     };
                     let mut parts = Vec::new();
@@ -240,7 +245,7 @@ impl Follow {
                         parts.extend(lidar_hd_tile(&tiles, &reader, tile).await?);
                     }
 
-                    Ok(files::lidar_hd_files(parts, near))
+                    Ok(lidar_hd::files_near(parts, near))
                 })
             }
             FilesSource::Own(own) => {
@@ -327,7 +332,7 @@ async fn lidar_hd_tile(kept: &KeptTiles, reader: &Reader, tile: Tile) -> Result<
     let mut kept = kept.borrow_mut();
 
     kept.push_back((tile, files.clone()));
-    while kept.len() > files::LIDAR_HD_TILES_KEPT {
+    while kept.len() > KEPT_INDEX_TILES {
         kept.pop_front();
     }
 

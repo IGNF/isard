@@ -1873,7 +1873,7 @@
     },
     {
       "name": "LiDAR HD's index z12, IGN",
-      "file": "legacy/crates/lidar/data/lidar_hd_12_2074_1409.pbf",
+      "file": "crates/domain/layers/data/lidar/lidar_hd_12_2074_1409.pbf",
       "url": "https://data.geopf.fr/tms/1.0.0/IGNF_NUAGES-DE-POINTS-LIDAR-HD-produit/12/2074/1409.pbf",
       "layers": [
         {

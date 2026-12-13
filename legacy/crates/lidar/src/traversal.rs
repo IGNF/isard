@@ -3,12 +3,13 @@
 //! screen), whatever their file, each refined while the spacing of its points covers more than `max_error` pixels,
 //! until the point budget is spent (as Potree does). Points refine additively: a node's points stay drawn under its
 //! children's. What is visible and not loaded is requested in the same order, the pages of the hierarchy first
-//! reached.
+//! reached. A cloud cut in files opens those nearest the view's center (`nearest`).
 
 use crate::copc::{Content, Hierarchy};
 use glam::DVec3;
 use isard_core::loading::Readiness;
 use isard_graphic_engine::streaming::Frustum;
+use isard_layers::lidar::files::PointCloudFile;
 use isard_map::camera::View;
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap};
@@ -236,21 +237,59 @@ fn measure(tree: &Hierarchy, i: usize, view: &View, frustum: &Frustum) -> Option
     Some((error, error / (1.0 + 2.0 * angle)))
 }
 
+/// The squared distance of a file open is divided by this: twice as far, it still goes before a file not open (closed,
+/// then opened and its hierarchy fetched again, as the camera goes to and fro)
+pub const OPEN_BOOST: f64 = 4.0;
+
+/// The squared distance from `center` (longitude, latitude) to the middle of a box, in degrees of latitude
+fn distance2([lon, lat]: [f64; 2], [west, south, east, north]: [f64; 4]) -> f64 {
+    let dx = (f64::midpoint(west, east) - lon) * lat.to_radians().cos();
+    let dy = f64::midpoint(south, north) - lat;
+
+    dx * dx + dy * dy
+}
+
+/// The URLs of the files of a cloud cut in tiles to open among `found` (those over the view): the `max` nearest
+/// `center`, those in `open` nearer by `OPEN_BOOST`, the nearest first
+#[must_use]
+pub fn nearest(found: &[PointCloudFile], center: [f64; 2], open: &[String], max: usize) -> Vec<String> {
+    let mut ranked: Vec<(f64, &str)> = found
+        .iter()
+        .map(|file| {
+            let boost = if open.contains(&file.url) { OPEN_BOOST } else { 1.0 };
+
+            (distance2(center, file.bbox) / boost, file.url.as_str())
+        })
+        .collect();
+
+    ranked.sort_by(|a, b| a.0.total_cmp(&b.0));
+    ranked.into_iter().take(max).map(|(_, url)| url.to_owned()).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::copc::{Copc, Head, parse_page};
+    use isard_layers::lidar::copc::{Copc, Head, parse_page};
     use isard_map::camera::Camera;
 
     /// The hierarchy of the Paris tile placed on the plate carrée: x, y of Lambert-93 mapped linearly onto the tile's
     /// longitudes and latitudes (enough for the traversal)
     fn paris() -> Hierarchy {
-        let Head::Ready(copc) = Copc::parse(include_bytes!("../data/paris_header.bin")).unwrap() else {
+        let Head::Ready(copc) = Copc::parse(include_bytes!(
+            "../../../../crates/domain/layers/data/lidar/paris_header.bin"
+        ))
+        .unwrap() else {
             panic!("the whole head is there");
         };
         let mut h = Hierarchy::new(copc.info);
         let added = h
-            .add_page(0, parse_page(include_bytes!("../data/paris_page.bin")).unwrap())
+            .add_page(
+                0,
+                parse_page(include_bytes!(
+                    "../../../../crates/domain/layers/data/lidar/paris_page.bin"
+                ))
+                .unwrap(),
+            )
             .unwrap();
 
         for i in std::iter::once(0).chain(added) {
@@ -408,7 +447,10 @@ mod tests {
 
     #[test]
     fn pages_not_loaded_are_asked_for() {
-        let Head::Ready(copc) = Copc::parse(include_bytes!("../data/paris_header.bin")).unwrap() else {
+        let Head::Ready(copc) = Copc::parse(include_bytes!(
+            "../../../../crates/domain/layers/data/lidar/paris_header.bin"
+        ))
+        .unwrap() else {
             panic!("the whole head is there");
         };
         let mut tree = Hierarchy::new(copc.info);
@@ -508,5 +550,27 @@ mod tests {
         let mut draw = vec![((0, 0), 0)];
 
         assert!(!held.apply(&mut draw, 950.0, 500.0, &ready));
+    }
+
+    /// A file at `bbox`
+    fn file(url: &str, bbox: [f64; 4]) -> PointCloudFile {
+        PointCloudFile {
+            url: url.to_owned(),
+            bbox,
+        }
+    }
+
+    #[test]
+    fn the_nearest_files_first_those_open_kept() {
+        let found = [
+            file("far", [2.0, 48.0, 2.01, 48.01]),
+            file("near", [2.3, 48.8, 2.31, 48.81]),
+            file("nearer", [2.33, 48.84, 2.34, 48.85]),
+        ];
+        let center = [2.35, 48.85];
+
+        assert_eq!(nearest(&found, center, &[], 2), ["nearer", "near"]);
+        // "near" open, twice as far as "nearer" at most: it goes first
+        assert_eq!(nearest(&found, [2.325, 48.83], &["near".to_owned()], 1), ["near"]);
     }
 }

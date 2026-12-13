@@ -1,7 +1,7 @@
 //! The page's tables of a point cloud's classes and ramp (`packages/typescript/src/lidar/pointclouds.ts`) are the
-//! engine's (`isard_lidar::style`)
+//! engine's (`isard_layers::lidar::style`)
 
-use isard_lidar::style::{CLASSIFICATIONS, ELEVATION_RAMP};
+use isard_layers::lidar::style::{CLASSIFICATIONS, ELEVATION_RAMP};
 
 /// The page's source of the tables (`packages/typescript/src/lidar/pointclouds.ts`)
 const PAGE: &str = include_str!(concat!(
