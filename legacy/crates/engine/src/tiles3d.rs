@@ -149,6 +149,47 @@ pub struct Tiles3dStats {
     pub splats: usize,
 }
 
+/// What a 3D Tiles layer is made from (`Map::add_tiles3d`): the page's `addTiles3d` and `addSplats`, the native
+/// application's `--tiles3d`
+pub struct Tiles3dOptions {
+    /// Its tileset's URL; with `splats`, a file of Gaussian splats' URL
+    pub url: String,
+    /// Screen-space error (CSS pixels) above which a tile is refined
+    pub max_error: f64,
+    /// Its heights are altitudes (NGF-IGN69): each tile raised by the French geoid onto the relief
+    pub geoid: bool,
+    /// Its tiles' opaque images compressed for the GPU in the workers, BC1 or ETC1
+    pub compress_textures: bool,
+    /// `url` is a file of Gaussian splats placed so (`map.addSplats`), not a tileset
+    pub splats: Option<Placement>,
+}
+
+impl<L: crate::layer::LayerState + ?Sized, C> crate::map::Map<L, C> {
+    /// Adds a 3D Tiles layer made from `options` over the map's other layers, its tiles' content made by `backend` and
+    /// loaded by the map's 3D Tiles tasks from its first frame (`redraw` called when something arrives); returns its id.
+    /// Every backend adds its layers so: wgpu's (`addTiles3d`), Metal's
+    pub fn add_tiles3d<B: TileBackend>(&mut self, backend: B, options: Tiles3dOptions, redraw: &Rc<dyn Fn()>) -> u32
+    where
+        Box<L>: From<Tiles3dLayer<B>>,
+    {
+        let mut layer = Tiles3dLayer::new(
+            backend,
+            options.url,
+            options.max_error,
+            self.tiles3d_tasks.clone(),
+            redraw,
+        );
+
+        if let Some(placement) = &options.splats {
+            layer.place_splats(placement);
+        }
+        layer.geoid = options.geoid;
+        layer.compress_textures = options.compress_textures;
+
+        self.layers.add(crate::map::Slot::Layer(Box::from(layer)))
+    }
+}
+
 /// A 3D Tiles layer: the tiles read from its tileset, their streaming (which the view wants, each one's content), its
 /// requests and uploads, and the frame's draws
 #[expect(
@@ -305,15 +346,67 @@ impl<B: TileBackend> Tiles3dLayer<B> {
         self.source.root_tile().map(|key| self.source.volume(key))
     }
 
+    /// The box of its root tile, about its bounding sphere: west, south, east, north (degrees), bottom and top (metres
+    /// above the ellipsoid, the geoid's height added for a layer of altitudes); None before its root tileset
+    #[must_use]
+    pub fn bounds(&self) -> Option<[f64; 6]> {
+        let root = self.root_volume()?;
+        let [west, south, east, north, bottom, top] = root.degrees_box();
+        let geoid = self.geoid_height(root.center.x, root.center.y);
+
+        Some([west, south, east, north, bottom + geoid, top + geoid])
+    }
+
+    /// How its tiles are refined and drawn: the screen-space error (CSS pixels) above which a tile is refined, its
+    /// opacity, the size of its points (CSS pixels, 2 if not given, 64 at most) and a color (RGB 0-1) tinting its
+    /// textures and coloring its untextured meshes
+    pub fn set_style(&mut self, max_error: f64, opacity: f32, point_size: Option<f64>, color: Option<[f32; 3]>) {
+        self.max_error = max_error;
+        self.opacity = opacity;
+        self.color = color.map(|rgb| rgb.map(|c| c.clamp(0.0, 1.0)));
+        self.point_size = point_size
+            .filter(|s| s.is_finite() && *s > 0.0)
+            .unwrap_or(2.0)
+            .min(64.0);
+    }
+
+    /// Each feature's color from now on (none: the layer's): every tile asks for its colors again
+    pub fn set_feature_colors(&mut self, colors: Option<FeatureColors>) {
+        self.feature_colors = colors;
+        self.colors_version = self.colors_version.wrapping_add(1).max(1);
+    }
+
+    /// A box loaded to its finest tiles, first, in view or not: west, south, east, north (degrees), bottom and top
+    /// (metres above the ellipsoid); None for none. A layer of altitudes has its tiles stand at them: the box lowered
+    /// by the geoid
+    pub fn set_focus(&mut self, focus: Option<[f64; 6]>) {
+        self.focus = focus.map(|[west, south, east, north, bottom, top]| {
+            let geoid = self.geoid_height(f64::midpoint(west, east), f64::midpoint(south, north));
+
+            Focus {
+                west,
+                south,
+                east,
+                north,
+                bottom: bottom - geoid,
+                top: top - geoid,
+            }
+        });
+        self.focus_selected = false;
+    }
+
+    /// The geoid's height at a longitude and latitude for a layer of altitudes (metres), 0 for the others
+    fn geoid_height(&self, lon: f64, lat: f64) -> f64 {
+        if self.geoid {
+            isard_geodesy::geoid::height(lon, lat)
+        } else {
+            0.0
+        }
+    }
+
     /// The layer of the tileset at `url`, loaded from its first frame through `tasks`; `redraw` is called when
     /// something arrives
-    pub fn new(
-        backend: B,
-        url: String,
-        max_error: f64,
-        tasks: Rc<RefCell<ContentTasks>>,
-        redraw: &Rc<dyn Fn()>,
-    ) -> Self {
+    fn new(backend: B, url: String, max_error: f64, tasks: Rc<RefCell<ContentTasks>>, redraw: &Rc<dyn Fn()>) -> Self {
         let mut streaming = Streaming::new(glam::DVec3::ZERO, max_error, usize::MAX);
 
         // No hysteresis, as the former traversal, Cesium and 3DTilesRendererJS: the error doubles while splats move
@@ -368,7 +461,7 @@ impl<B: TileBackend> Tiles3dLayer<B> {
 
     /// Its URL read as a file of Gaussian splats placed by `placement` (`map.addSplats`), not as a tileset: its tileset
     /// is then one tile holding that file, made in memory (`city::splats`). Called before its first frame
-    pub fn place_splats(&mut self, placement: &Placement) {
+    fn place_splats(&mut self, placement: &Placement) {
         let tileset = splats::tileset(&self.url, placement);
 
         self.source = Tiles3dSource::in_memory(&self.url, tileset.into_bytes());
@@ -1020,6 +1113,14 @@ impl<B: TileBackend> isard_graphic_engine::renderer::compute::Dispatched for Til
         let scene = &self.draws.scene;
 
         scene.dispatch_groups(dispatch, &self.content(scene.dispatch_tile(dispatch)?)?.tile)
+    }
+}
+
+/// A 3D Tiles layer as a host drawing through the GPU's memory alone holds it (`Map::add_tiles3d`)
+#[cfg(not(target_arch = "wasm32"))]
+impl From<Tiles3dLayer<MemoryBackend>> for Box<dyn crate::layer::SceneLayer> {
+    fn from(layer: Tiles3dLayer<MemoryBackend>) -> Self {
+        Box::new(layer)
     }
 }
 

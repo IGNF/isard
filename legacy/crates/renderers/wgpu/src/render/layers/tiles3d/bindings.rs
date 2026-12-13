@@ -214,18 +214,17 @@ impl Engine {
             .map(|json| isard_layers::city::splats::Placement::from_json(&json))
             .transpose()
             .map_err(|e| crate::host::Error::from(format!("isard: addSplats: {e}")))?;
-        let gpu = (&self.gpu.device, &self.gpu.queue, self.shared.as_ref());
-        let mut layer = crate::render::catching(|| {
-            Tiles3dLayer::new(gpu, url, max_error, self.map.tiles3d_tasks.clone(), &self.redraw)
-        })?;
+        let backend =
+            crate::render::catching(|| super::WgpuTiles::new(&self.gpu.device, &self.gpu.queue, self.shared.as_ref()))?;
+        let options = isard_engine::tiles3d::Tiles3dOptions {
+            url,
+            max_error,
+            geoid: geoid.unwrap_or(false),
+            compress_textures: compress_textures.unwrap_or(true),
+            splats: placement,
+        };
 
-        if let Some(placement) = placement {
-            layer.place_splats(&placement);
-        }
-        layer.geoid = geoid.unwrap_or(false);
-        layer.compress_textures = compress_textures.unwrap_or(true);
-
-        Ok(self.add_layer(Box::new(layer)))
+        Ok(self.map.add_tiles3d(backend, options, &self.redraw))
     }
 
     /// Screen-space error threshold, opacity, size of the points (CSS pixels, 2 if not given) and color (RGB 0-1, empty
@@ -233,16 +232,12 @@ impl Engine {
     #[wasm_bindgen(js_name = setTiles3dStyle)]
     pub fn set_tiles3d_style(&mut self, id: u32, max_error: f64, opacity: f32, point_size: Option<f64>, color: &[f32]) {
         if let Some(layer) = self.layer_mut::<Tiles3dLayer>(id) {
-            layer.max_error = max_error;
-            layer.opacity = opacity;
-            layer.color = match *color {
-                [r, g, b, ..] => Some([r, g, b].map(|c| c.clamp(0.0, 1.0))),
+            let color = match *color {
+                [r, g, b, ..] => Some([r, g, b]),
                 _ => None,
             };
-            layer.point_size = point_size
-                .filter(|s| s.is_finite() && *s > 0.0)
-                .unwrap_or(2.0)
-                .min(64.0);
+
+            layer.set_style(max_error, opacity, point_size, color);
         }
     }
 
@@ -262,8 +257,7 @@ impl Engine {
         colors: JsValue,
     ) {
         if let Some(layer) = self.layer_mut::<Tiles3dLayer>(id) {
-            layer.feature_colors = colors.dyn_into::<js_sys::Function>().ok();
-            layer.colors_version = layer.colors_version.wrapping_add(1).max(1);
+            layer.set_feature_colors(colors.dyn_into::<js_sys::Function>().ok());
         }
     }
 
@@ -272,27 +266,7 @@ impl Engine {
     #[wasm_bindgen(js_name = setTiles3dFocus)]
     pub fn set_tiles3d_focus(&mut self, id: u32, focus: &[f64]) {
         if let Some(layer) = self.layer_mut::<Tiles3dLayer>(id) {
-            layer.focus = match *focus {
-                [west, south, east, north, bottom, top] => {
-                    // A layer of altitudes: its tiles stand at them, lowered by the geoid from the box's heights
-                    let geoid = if layer.geoid {
-                        isard_geodesy::geoid::height(f64::midpoint(west, east), f64::midpoint(south, north))
-                    } else {
-                        0.0
-                    };
-
-                    Some(isard_map::camera::volumes::Focus {
-                        west,
-                        south,
-                        east,
-                        north,
-                        bottom: bottom - geoid,
-                        top: top - geoid,
-                    })
-                }
-                _ => None,
-            };
-            layer.focus_selected = false;
+            layer.set_focus(<[f64; 6]>::try_from(focus).ok());
         }
         (self.redraw)();
     }
@@ -312,27 +286,7 @@ impl Engine {
     #[must_use]
     #[wasm_bindgen(js_name = tiles3dBounds)]
     pub fn tiles3d_bounds(&self, id: u32) -> Option<Vec<f64>> {
-        let layer = self.layer::<Tiles3dLayer>(id)?;
-        let root = layer.root_volume()?;
-        let [lon, lat, height] = root.center.to_array();
-        let geoid = if layer.geoid {
-            isard_geodesy::geoid::height(lon, lat)
-        } else {
-            0.0
-        };
-        let radius = root.radius;
-        let metres_per_degree = 111_320.0;
-        let dlon = radius / (metres_per_degree * lat.to_radians().cos().max(0.01));
-        let dlat = radius / metres_per_degree;
-
-        Some(vec![
-            lon - dlon,
-            (lat - dlat).max(-90.0),
-            lon + dlon,
-            (lat + dlat).min(90.0),
-            height + geoid - radius,
-            height + geoid + radius,
-        ])
+        self.layer::<Tiles3dLayer>(id)?.bounds().map(Vec::from)
     }
 
     /// Whether the walls of a 3D Tiles layer's untextured meshes show their windows: glass by day, some lit at night
@@ -417,8 +371,7 @@ impl Engine {
     /// set again; None: the layer's color for all
     pub fn set_tiles3d_feature_colors(&mut self, id: u32, colors: Option<super::FeatureColors>) {
         if let Some(layer) = self.layer_mut::<Tiles3dLayer>(id) {
-            layer.feature_colors = colors;
-            layer.colors_version = layer.colors_version.wrapping_add(1).max(1);
+            layer.set_feature_colors(colors);
         }
     }
 
