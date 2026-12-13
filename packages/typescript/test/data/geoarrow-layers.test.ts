@@ -68,7 +68,7 @@ describe('GeoArrow tables on the map', () => {
     expect(fills.featureAt(1)?.properties).toEqual({ kind: 'road' });
     expect(fills.featureAt(1)?.geometry?.type).toBe('Polygon');
     expect(fills.toGeoJson().features.map((f) => f.properties.kind)).toEqual(KINDS);
-    expect(fills.features.length).toBe(3);
+    expect(fills.features()).toHaveLength(3);
   });
 
   test('a layer given GeoJSON then a table, the same features: drawn again in place', async () => {

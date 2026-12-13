@@ -34,7 +34,7 @@ export const readFeatures = async (map: GeoMap, file: FeatureFile): Promise<GeoJ
   try {
     await reader.whenLoaded();
 
-    return { type: 'FeatureCollection', features: [...reader.features] } as unknown as GeoJsonCollection;
+    return { type: 'FeatureCollection', features: reader.features() } as unknown as GeoJsonCollection;
   } finally {
     reader.remove();
   }

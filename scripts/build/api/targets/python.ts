@@ -143,8 +143,9 @@ const mapMethod = (api: Api, method: MapMethod): string => {
 
 const mapMethods = (api: Api, model: Model): string =>
   model.mapMethods
-    // A method over a function of the SDK (an archive added) stays the page's: its result is a layer object
-    .filter((method) => method.on !== 'function')
+    // A method over a function of the SDK (an archive added) stays the page's: its result is a layer object; so does
+    // one taking a layer object (`python = false`: a WFS followed into a layer)
+    .filter((method) => method.on !== 'function' && method.python)
     .map((method) => mapMethod(api, method))
     .join('\n\n');
 

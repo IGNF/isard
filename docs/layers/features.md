@@ -149,7 +149,7 @@ tiles in view as the camera moves, a box a tile at one level, and hands them to 
 ```ts
 const buildings = map.addExtrusions({ data: [], height: (p) => p.hauteur ?? 6 });
 const followed = map.followWfs(buildings, { typeName: 'BDTOPO_V3:batiment', zoom: 16 });
-// buildings.properties(): the buildings drawn (a fill, line or circle layer: layer.features);
+// buildings.properties(): the buildings drawn (a fill, line or circle layer: layer.features());
 // followed.pending: tiles still asked for; followed.stop()
 ```
 
@@ -182,7 +182,7 @@ map.addFills({ data: { url: 'batiments.zip', format: 'shapefile' } }); // a zip,
 const stations = map.addCircles({ data: { url: 'stations.csv', format: 'csv' } });
 
 await stations.whenLoaded(); // read and drawn
-stations.features; // its features in longitudes and latitudes, with their properties
+stations.features(); // its features in longitudes and latitudes, with their properties
 ```
 
 ```python [Python]
@@ -203,8 +203,8 @@ A collection whose legacy `crs` member names another CRS is reprojected by the l
 for data without one ([projections](../guide/projections#geojson-in-another-crs)). The lines, circles and fills also
 take a file as `data`, and read it themselves, in a worker, off the page (their own XML reader: no `DOMParser`
 needed). The layer starts empty and draws once the file is read; `layer.whenLoaded()` resolves then (and rejects if the
-file cannot be read), and `layer.features` gives the features, in longitudes and latitudes with their properties, for
-`setValues` or for `addSymbols({ data: layer.features })` (the symbols take GeoJSON only). Two layers of different
+file cannot be read), and `layer.features()` gives the features, in longitudes and latitudes with their properties, for
+`setValues` or for `addSymbols({ data: layer.features() })` (the symbols take GeoJSON only). Two layers of different
 kinds on one file read it twice.
 
 | `data` | |

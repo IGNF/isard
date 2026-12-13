@@ -79,7 +79,7 @@ const App = () => {
               ramp={RAMP}
               {...(populations ? { values: populations } : {})}
               onLayer={(layer) =>
-                void layer.whenLoaded().then(() => setFeatures([...(layer.features as Feature<Commune>[])]))
+                void layer.whenLoaded().then(() => setFeatures(layer.features() as Feature<Commune>[]))
               }
             />
             <Layer type="lines" data={communes} color="#fff" width={OUTLINE} />
@@ -108,10 +108,10 @@ const App = () => {
             opacity={0.35}
             onLayer={(layer) =>
               void layer.whenLoaded().then(() => {
-                const bounds = boundsOf(layer.features);
+                const bounds = boundsOf(layer.features());
 
                 if (bounds) map.current?.fitBounds(bounds, { padding: 40 });
-                setStatus(`${layer.features.length} features added`);
+                setStatus(`${layer.features().length} features added`);
               })
             }
           />

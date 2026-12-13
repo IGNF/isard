@@ -1,17 +1,18 @@
 ── packages/typescript/src/data/features.api.ts
 // Made by `bun run api` from the Rust declarations (scripts/build/api.json): not to edit
-/** The feature layers declared in Rust: their styles and options, their defaults, their layers */
+/** The feature layers declared in Rust: their styles and options, their defaults, what they all do, their layers */
 
 import type { GeoMap } from '../map.ts';
+import type { FeatureLayerData } from '../types.api.ts';
 import type { FeatureTime, Placement } from '../types.ts';
 import type { Ramp } from '../util/color.ts';
-import type { Properties } from '../util/geojson.ts';
+import type { Feature, FeatureCollection, Properties } from '../util/geojson.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
+import type { FeatureRows } from './columns.ts';
 import {
   convertValue,
   engineArrays,
-  FeatureLayer,
-  type FeatureLayerData,
+  FeatureLayerBase,
   type FeatureLayerRows,
   type Filter,
   rowsOf,
@@ -57,6 +58,32 @@ export const dotStyle = <P>(options: DotOptions<P>): DotStyle<P> => {
 
   return { ...BASE_DEFAULTS, color: '#000', radius: 5, facing: 'screen', ...rest };
 };
+
+/** What every feature layer does once added */
+export abstract class FeatureLayer<P, S extends FeatureLayerStyle<P>, D = FeatureLayerData<P>, R extends FeatureRows<P> = FeatureLayerRows<P>> extends FeatureLayerBase<P, S, D, R> {
+  /** Its style; a change gives some of it */
+  setStyle(style: Partial<S>): void {
+    this.style = { ...this.style, ...style };
+    if (this.id >= 0) this.sendStyle(this.map.engine, this.id, this.style);
+    this.map.requestRender();
+  }
+
+  /** Its style; a change gives some of it */
+  getStyle(): S {
+    return this.style;
+  }
+
+  /** Shows or hides the layer */
+  setVisible(visible: boolean): void {
+    this.setStyle({ visible } as Partial<S>);
+  }
+
+  /** The feature of a picked index */
+  featureAt(index: number): Feature<P> | undefined {
+    return this.featureOf(index);
+  }
+
+}
 
 /** Dots from GeoJSON points */
 export class DotLayer<P = Properties> extends FeatureLayer<P, DotStyle<P>> {
@@ -285,9 +312,9 @@ export type MapDescription = { $schema?: string } & Pick<GeoMapOptions, 'zoom' |
 /** Animation of a camera move */
 export interface AnimationOptions {
   /** Milliseconds */
-  duration?: number;
+  duration?: number | undefined;
   /** Progress over time, both 0 to 1: a page's function, not Python's (sampled at once by the engine) */
-  easing?: (t: number) => number;
+  easing?: ((t: number) => number) | undefined;
 }
 
 /** A camera as the methods take it, its TypeScript type `Camera` (`Partial<Camera>`: what is left out stays). Its
@@ -296,19 +323,19 @@ export interface Camera {
   /** Longitude and latitude (degrees) */
   center: [number, number];
   /** Zoom level */
-  zoom?: number;
+  zoom?: number | undefined;
   /** Degrees from straight down */
-  pitch?: number;
+  pitch?: number | undefined;
   /** Degrees clockwise from north */
-  bearing?: number;
+  bearing?: number | undefined;
 }
 
 /** How a flight goes, its TypeScript type `FlyToOptions` */
 export interface FlyToOptions extends AnimationOptions {
   /** How far the flight zooms out on its way, as `MapLibre`'s `curve` (default 1.42) */
-  curve?: number;
+  curve?: number | undefined;
   /** Average speed in screens per second when `duration` is not given (default 1.2) */
-  speed?: number;
+  speed?: number | undefined;
 }
 
 /** The map's events of its time */

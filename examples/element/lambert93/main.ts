@@ -65,7 +65,7 @@ const bridges = map.addCircles({ data: trip, color: '#fff', radius: 5, strokeCol
 // The labels take the waypoints, once the discs' layer has read the file
 await bridges.whenLoaded();
 map.addSymbols({
-  data: [...bridges.features],
+  data: bridges.features(),
   text: (p) => String(p.name ?? ''),
   filter: (p) => p.time !== undefined,
   size: 12,

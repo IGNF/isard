@@ -67,7 +67,7 @@ const communes = async (count: number): Promise<Feature[]> => {
 
   await layer.whenLoaded();
 
-  return layer.features.slice(0, count) as Feature[];
+  return layer.features().slice(0, count) as Feature[];
 };
 
 /**

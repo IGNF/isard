@@ -76,7 +76,7 @@ import { Effect, type EffectOptions } from './map/effect.ts';
 import { collisionSettings, mapSettings, planeCode } from './map/engine-settings.ts';
 import { MapEngines } from './map/engines.ts';
 import { MapListeners } from './map/events.ts';
-import { type FollowedLayer, type FollowedWfs, type FollowWfsOptions, WfsFollow } from './map/follow.ts';
+import { type FollowedLayer, type FollowedWfs, WfsFollow } from './map/follow.ts';
 import { FrameLoop, type Step } from './map/frame-loop.ts';
 import { HoverPick, type HoverPicking, pickOnce } from './map/hover-pick.ts';
 import type { InScene, SceneHost } from './map/in-scene.ts';
@@ -93,7 +93,7 @@ import { NetworkLayer } from './networks/network.ts';
 import { GroundLayer, type GroundOptions } from './relief/ground.ts';
 import { setServicesUrl } from './services/module.ts';
 import { atmosphereSettings, type Settings, terrainSettings } from './settings.ts';
-import type { MapDescription } from './types.api.ts';
+import type { FollowWfsOptions, MapDescription } from './types.api.ts';
 import type {
   AtmosphereOptions,
   Basemap,
@@ -1651,15 +1651,8 @@ export class GeoMap extends GeoMapApi {
     return gridNorth(crs, lonLat ?? this.getCamera().center);
   }
 
-  /**
-   * Follows a WFS as the camera moves, as iTowns' `WFSSource`: the features of the tiles in view at one level (`zoom`,
-   * default 15), each a box asked for, cached and handed to `layer` (a fill, line, circle or extrusion layer) as they
-   * arrive; the requests of tiles left behind cancelled. The features drawn are the layer's (`layer.features`, an
-   * extrusion layer's `properties()`). The Géoplateforme's by default (`url` for another WFS 2.0 with GeoJSON output).
-   * Stops with the layer, or with `stop()`.
-   * `map.followWfs(map.addExtrusions({ data: [], height: (p) => p.hauteur ?? 6 }), { typeName: 'BDTOPO_V3:batiment' })`
-   */
-  followWfs<P = Properties>(layer: FollowedLayer<P>, options: FollowWfsOptions): FollowedWfs {
+  /** @internal A WFS followed into a layer (`followWfs`), given again to a new engine, stopped with the layer */
+  protected startFollow<P = Properties>(layer: FollowedLayer<P>, options: FollowWfsOptions): FollowedWfs {
     const host = {
       onViewChange: (listener: () => void) => {
         const offs = [this.on('moveend', listener), this.on('resize', listener), this.on('idle', listener)];

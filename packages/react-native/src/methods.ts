@@ -299,6 +299,7 @@ export const METHODS = [
   'getStyle',
   'getTileKeys',
   'getTime',
+  'getValues',
   'glb',
   'glbOf',
   'glyphAdvances',

@@ -54,8 +54,9 @@ packages/typescript/src/
                                                            their URLs are next to it in dist and in bundles
   geodesy/      the CRSs, UTM and MGRS (geodesy.api.ts, generated from bindings/geodesy by `bun run api`: the class Crs,
                 getCrs, registerCrs, gridNorth over the geodesy module, module.ts), a WKT's CRS (wkt.ts, crsOfWkt)
-  data/         the features and their layers (features.ts: fills, lines, circles), GeoJSON in columns and GeoArrow,
-                the formats: Shapefile, KML, GPX, CSV, TopoJSON, WKB, MVT, XML, zip, SQLite; a WFS followed
+  data/         the features and their layers (features.ts: fills, lines, circles, under features.api.ts generated from
+                isard_layers::feature_layers::api; files.api.ts, a file's options, read by the workers too), GeoJSON
+                in columns and GeoArrow, the formats: Shapefile, KML, GPX, CSV, TopoJSON, WKB, MVT, XML, zip, SQLite; a WFS followed
   networks/     the network layers
   relief/       the relief's tiles (terrain.ts), several reliefs composed, DTED, ground shaders
   weather/      a model's GRIB2 and NetCDF files read into grids (the grid module, loaded by the basemap workers),

@@ -113,6 +113,7 @@ export {
   CircleLayer,
   type CircleOptions,
   type CircleStyle,
+  FeatureLayer,
   type FeatureLayerSpec,
   type FeatureLayerStyle,
   FillLayer,
@@ -127,8 +128,6 @@ export type {
   Feature,
   FeatureCollection,
   FeatureData,
-  FeatureFile,
-  FeatureLayerData,
   FeatureLayerRows,
   Filter,
   Geometry,
@@ -139,8 +138,9 @@ export type {
   Stops,
   Styled,
 } from './data/features.ts';
-export { FeatureLayer, parseColor } from './data/features.ts';
-export type { FeatureFileFormat, ShapefileParts } from './data/files.ts';
+export { parseColor } from './data/features.ts';
+export type { FeatureFile, FeatureFileFormat } from './data/files.api.ts';
+export type { ShapefileParts } from './data/files.ts';
 export type { GeoArrowTable } from './data/geoarrow.ts';
 export { reproject } from './data/reproject.ts';
 export { type ReadBytes, type SchemaEntry, SqliteFile, type SqlRow, type SqlValue } from './data/sqlite.ts';
@@ -215,7 +215,7 @@ export type {
 } from './lidar/pointclouds.ts';
 export { CLASSIFICATIONS, ELEVATION_RAMP, PointCloudLayer, vpcFiles } from './lidar/pointclouds.ts';
 export type { Effect, EffectOptions } from './map/effect.ts';
-export type { FollowedLayer, FollowedWfs, FollowWfsOptions } from './map/follow.ts';
+export type { FollowedLayer, FollowedWfs } from './map/follow.ts';
 export type { HoverPicking } from './map/hover-pick.ts';
 export type { InScene, SceneHost } from './map/in-scene.ts';
 export type {
@@ -282,6 +282,8 @@ export type {
 export type {
   ArchiveOptions,
   BlankTile,
+  FeatureLayerData,
+  FollowWfsOptions,
   IfcElement,
   IfcPlace,
   IfcStorey,
