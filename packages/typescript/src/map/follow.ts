@@ -11,32 +11,14 @@ import type { CircleLayer, FillLayer, LineLayer } from '../data/features.api.ts'
 import { type Properties, readColumns } from '../data/features.ts';
 import { featuresModule, KIND_NUMBERS, takenOut } from '../data/files.ts';
 import { prepareGeodesy } from '../geodesy/module.ts';
+import type { FollowWfsOptions } from '../types.api.ts';
 import { fetchOk } from '../util/fetch.ts';
 import { FollowedTiles } from '../wasm/isard_features.js';
 import type { Engine } from '../wasm/isard_webgpu.js';
 import { report } from './checks.ts';
 import type { InScene } from './in-scene.ts';
 
-/** A WFS followed (`GeoMap.followWfs`) */
-export interface FollowWfsOptions {
-  /** The feature type (`BDTOPO_V3:batiment`) */
-  typeName: string;
-  /** The service (WFS 2.0, GeoJSON output); default the Géoplateforme's */
-  url?: string;
-  /** The level of the tiles asked for, each a box (default 15: some 1.2 km at the latitude of Paris). The tiles of the
-   * view at that level within three times the distance from the camera to the view's center */
-  zoom?: number;
-  /** Features a tile at most (default 5000) */
-  count?: number;
-  /** The CRS of the features asked for (default EPSG:4326; another is reprojected by the layer) */
-  srsName?: string;
-  /** Other parameters of the request (`CQL_FILTER`, `PROPERTYNAME`…) */
-  params?: Record<string, string>;
-  /** Tiles kept loaded out of view, the least recently seen dropped first (default 64) */
-  kept?: number;
-}
-
-/** A WFS followed. Its features are the layer's (`layer.features`, an extrusion layer's `properties()`); `stop` lets
+/** A WFS followed. Its features are the layer's (`layer.features()`, an extrusion layer's `properties()`); `stop` lets
  * the layer be (its features stay) */
 export interface FollowedWfs {
   /** Tiles requested and not answered yet */
@@ -64,7 +46,15 @@ const sameTiles = (a: Uint32Array, b: Uint32Array): boolean => a.length === b.le
 
 /** A WFS followed into a layer, given again to a new engine (`InScene`) */
 export class WfsFollow<P = Properties> implements InScene, FollowedWfs {
-  readonly #options: Required<Omit<FollowWfsOptions, 'srsName'>> & { srsName: string | undefined };
+  readonly #options: {
+    typeName: string;
+    url: string;
+    zoom: number;
+    count: number;
+    srsName: string | undefined;
+    params: Record<string, string>;
+    kept: number;
+  };
   readonly #kind: GeometryKind;
   /** The engine followed in and the follow's id there; undefined before an engine, after it is lost or stopped */
   #engine: Engine | undefined;

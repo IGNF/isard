@@ -6,7 +6,7 @@
  */
 import { describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
-import type { FeatureFile } from '../../src/data/features.ts';
+import type { FeatureFile } from '../../src/data/files.api.ts';
 import { getCrs } from '../../src/geodesy/geodesy.api.ts';
 import { crsOfWkt } from '../../src/geodesy/wkt.ts';
 import type { Position } from '../../src/util/geojson.ts';
@@ -31,10 +31,10 @@ const read = async (data: FeatureFile, kind: 'fills' | 'circles' = 'fills') => {
   const { map } = await create();
   const layer = kind === 'fills' ? map.addFills({ data }) : map.addCircles({ data });
 
-  expect(layer.features).toHaveLength(0);
+  expect(layer.features()).toHaveLength(0);
   await layer.whenLoaded();
 
-  return layer.features;
+  return layer.features();
 };
 
 /** A `.shp` of polygons from rings (x, y), each ring one part: its header and one record */

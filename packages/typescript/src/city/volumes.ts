@@ -6,11 +6,10 @@
  */
 
 import { type GeoJsonRows, geoJsonRows, geometries } from '../data/columns.ts';
-import { FEATURE_DEFAULTS, type FeatureLayerStyle } from '../data/features.api.ts';
+import { FEATURE_DEFAULTS, FeatureLayer, type FeatureLayerStyle } from '../data/features.api.ts';
 import {
   type Feature,
   type FeatureData,
-  FeatureLayer,
   featuresOf,
   type Position,
   type Properties,

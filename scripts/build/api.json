@@ -1215,6 +1215,321 @@
     },
     {
       "api": {
+        "file": "data/files.api.ts",
+        "interface": true,
+        "types": "data/files.ts: ShapefileParts"
+      },
+      "doc": "A file of features a layer reads off the page: at a URL, its bytes, or a Shapefile's parts. The layer starts empty\nand draws its features once read. Written in a module of its own (`file`): the decoding workers read it",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Its URL; a Shapefile's: its zip archive, or its `.shp`, the `.dbf`, `.prj` and `.cpg` beside it fetched too",
+          "name": "url",
+          "type": "Option<String>"
+        },
+        {
+          "api": {
+            "ts": "Uint8Array | ArrayBuffer"
+          },
+          "doc": "Its bytes (a `File` dropped, read); a Shapefile's: its zip archive",
+          "name": "bytes",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {
+            "ts": "ShapefileParts"
+          },
+          "doc": "A Shapefile's parts, given one by one",
+          "name": "parts",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {},
+          "doc": "",
+          "name": "format",
+          "type": "FeatureFileFormat"
+        },
+        {
+          "api": {
+            "ts": "CrsLike"
+          },
+          "doc": "The CRS of its coordinates, over the one the file names (a GeoJSON's `crs`, a Shapefile's `.prj`); a CSV's and a\nKML's default longitudes and latitudes. One isard cannot place: `registerCrs` names it, then its name",
+          "name": "crs",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {},
+          "doc": "A CSV's column of longitudes (or x), default the first named lon, lng, long, longitude or x",
+          "name": "lon",
+          "type": "Option<String>"
+        },
+        {
+          "api": {},
+          "doc": "A CSV's column of latitudes (or y), default the first named lat, latitude or y",
+          "name": "lat",
+          "type": "Option<String>"
+        },
+        {
+          "api": {},
+          "doc": "A CSV's column of WKT geometries (`POINT (2.35 48.85)`), over `lon` and `lat`; default the first named wkt,\ngeometry, geom or the_geom",
+          "name": "wkt",
+          "type": "Option<String>"
+        },
+        {
+          "api": {},
+          "doc": "A CSV's separator, default the one of `,`, `;` and tab its first line has most of",
+          "name": "delimiter",
+          "type": "Option<String>"
+        },
+        {
+          "api": {},
+          "doc": "A TopoJSON's object (default its first), or the Shapefile of that base name in a zip archive holding several\n(default the first)",
+          "name": "name",
+          "type": "Option<String>"
+        }
+      ],
+      "kind": "struct",
+      "name": "FeatureFile"
+    },
+    {
+      "api": {
+        "file": "data/files.api.ts",
+        "rename_all": "lowercase",
+        "union": true
+      },
+      "doc": "The formats of the files the feature layers read (`isard_data::features::formats`)",
+      "kind": "enum",
+      "name": "FeatureFileFormat",
+      "variants": [
+        {
+          "doc": "",
+          "name": "Geojson"
+        },
+        {
+          "doc": "",
+          "name": "Kml"
+        },
+        {
+          "doc": "",
+          "name": "Gpx"
+        },
+        {
+          "doc": "",
+          "name": "Csv"
+        },
+        {
+          "doc": "",
+          "name": "Topojson"
+        },
+        {
+          "doc": "",
+          "name": "Shapefile"
+        }
+      ]
+    },
+    {
+      "api": {
+        "base": "FeatureLayerBase",
+        "class": true,
+        "feature_layers": true
+      },
+      "doc": "What every feature layer does once added: its features replaced, its style changed, colored by values, filtered,\nread back as GeoJSON. Its features are numbered in the order of the data: the index `featureAt` and the picking take",
+      "kind": "class",
+      "methods": [
+        {
+          "api": {
+            "returns": "Promise<void>",
+            "send": "fileRead"
+          },
+          "async": false,
+          "doc": "Resolves once the file given as data (`{ url | bytes | parts, format }`) is read and its features drawn; rejects\nwhen it cannot be read (the console says so too). At once for other data",
+          "export": "when_loaded",
+          "flags": [],
+          "name": "when_loaded",
+          "params": [],
+          "returns": null
+        },
+        {
+          "api": {
+            "send": "replaceData"
+          },
+          "async": false,
+          "doc": "Replaces the features; the style is evaluated again for them. A file is read first, the layer empty until then\n(`whenLoaded`)",
+          "export": "set_data",
+          "flags": [],
+          "name": "set_data",
+          "params": [
+            {
+              "api": {
+                "ts": "D"
+              },
+              "name": "data",
+              "type": "Page"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "merge": true,
+            "send": "sendStyle",
+            "setting": "style"
+          },
+          "async": false,
+          "doc": "Its style; a change gives some of it, the rest kept. Evaluated again feature by feature: restyling never\ntouches the geometry",
+          "export": "set_style",
+          "flags": [],
+          "name": "set_style",
+          "params": [
+            {
+              "api": {
+                "ts": "S"
+              },
+              "name": "style",
+              "type": "Page"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "send": "sendValues",
+            "setting": "values"
+          },
+          "async": false,
+          "doc": "One value per feature (in data order), colored through the style's `ramp`; NaN keeps a feature's color;\nundefined: none",
+          "export": "set_values",
+          "flags": [],
+          "name": "set_values",
+          "params": [
+            {
+              "api": {
+                "ts": "Float32Array | undefined"
+              },
+              "name": "values",
+              "type": "Page"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "part": "style"
+          },
+          "async": false,
+          "doc": "Shows only the features the filter keeps (`setStyle({ filter })`); undefined shows them all",
+          "export": "set_filter",
+          "flags": [],
+          "name": "set_filter",
+          "params": [
+            {
+              "api": {
+                "ts": "Filter<P> | undefined"
+              },
+              "name": "filter",
+              "type": "Page"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "part": "style"
+          },
+          "async": false,
+          "doc": "Shows or hides the layer (`setStyle({ visible })`)",
+          "export": "set_visible",
+          "flags": [],
+          "name": "set_visible",
+          "params": [
+            {
+              "name": "visible",
+              "type": "bool"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "returns": "Feature<P> | undefined",
+            "send": "featureOf"
+          },
+          "async": false,
+          "doc": "The feature of a picked index, in longitudes and latitudes: the one given, or made from a table's or a file's\ncolumns; undefined past the last",
+          "export": "feature_at",
+          "flags": [],
+          "name": "feature_at",
+          "params": [
+            {
+              "name": "index",
+              "type": "u32"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "returns": "Feature<P>[]",
+            "send": "featureList"
+          },
+          "async": false,
+          "doc": "The features, in the order of the data (their index is what the picking returns), in longitudes and latitudes:\nthose given, or made from a table's or a file's columns",
+          "export": "features",
+          "flags": [],
+          "name": "features",
+          "params": [],
+          "returns": null
+        },
+        {
+          "api": {
+            "returns": "FeatureCollection<P>",
+            "send": "featureCollection"
+          },
+          "async": false,
+          "doc": "The features as a GeoJSON collection in longitudes and latitudes (its export): those given, or made from a\ntable's or a file's columns",
+          "export": "to_geo_json",
+          "flags": [],
+          "name": "to_geo_json",
+          "params": [],
+          "returns": null
+        }
+      ],
+      "name": "FeatureLayer"
+    },
+    {
+      "api": {
+        "generics": "P = Properties",
+        "union": true
+      },
+      "doc": "What the lines, circles and fills take as data",
+      "kind": "enum",
+      "name": "FeatureLayerData",
+      "variants": [
+        {
+          "api": {
+            "ts": "FeatureData<P>"
+          },
+          "doc": "GeoJSON: a collection, its features, or one feature; in longitudes and latitudes, or in the CRS its `crs`\nmember names (a WFS's output in Lambert-93)",
+          "name": "GeoJson"
+        },
+        {
+          "api": {
+            "ts": "GeoArrowTable"
+          },
+          "doc": "A GeoArrow table (apache-arrow's `Table`, of a GeoParquet file too), its geometry column read where it is",
+          "name": "GeoArrow"
+        },
+        {
+          "api": {
+            "ts": "FeatureFile"
+          },
+          "doc": "A file the layer reads itself, off the page (`whenLoaded`)",
+          "name": "File"
+        }
+      ]
+    },
+    {
+      "api": {
         "defaults": "FEATURE_DEFAULTS"
       },
       "doc": "What every feature layer's style starts from",
@@ -1503,6 +1818,98 @@
       ],
       "kind": "struct",
       "name": "FlyToOptions"
+    },
+    {
+      "api": {
+        "class": true,
+        "map_methods": true
+      },
+      "doc": "The WFS the map follows into a feature layer",
+      "kind": "class",
+      "methods": [
+        {
+          "api": {
+            "generics": "P = Properties",
+            "python": false,
+            "returns": "FollowedWfs",
+            "send": "startFollow"
+          },
+          "async": false,
+          "doc": "Follows a WFS as the camera moves, as iTowns' `WFSSource`: the features of the tiles in view at one level\n(`zoom`, default 15), each a box asked for, cached and handed to `layer` (a fill, line, circle or extrusion\nlayer) as they arrive; the requests of tiles left behind cancelled (`follow`). The features drawn are the\nlayer's (`layer.features()`, an extrusion layer's `properties()`). The Géoplateforme's by default (`url` for\nanother WFS 2.0 with GeoJSON output). Stops with the layer, or with `stop()`.\n`map.followWfs(map.addExtrusions({ data: [], height: (p) => p.hauteur ?? 6 }), { typeName: 'BDTOPO_V3:batiment' })`",
+          "export": "follow_wfs",
+          "flags": [],
+          "name": "follow_wfs",
+          "params": [
+            {
+              "api": {
+                "ts": "FollowedLayer<P>"
+              },
+              "name": "layer",
+              "type": "Page"
+            },
+            {
+              "name": "options",
+              "type": "FollowWfsOptions"
+            }
+          ],
+          "returns": null
+        }
+      ],
+      "name": "FollowMethods"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "What `map.followWfs` takes: the WFS, the level of its tiles, what is kept",
+      "fields": [
+        {
+          "api": {},
+          "doc": "The feature type (`BDTOPO_V3:batiment`)",
+          "name": "type_name",
+          "type": "String"
+        },
+        {
+          "api": {},
+          "doc": "The service (WFS 2.0, GeoJSON output); default the Géoplateforme's",
+          "name": "url",
+          "type": "Option<String>"
+        },
+        {
+          "api": {},
+          "doc": "The level of the tiles asked for, each a box (default 15: some 1.2 km at the latitude of Paris). The tiles of the\nview at that level within three times the distance from the camera to the view's center",
+          "name": "zoom",
+          "type": "Option<u32>"
+        },
+        {
+          "api": {},
+          "doc": "Features a tile at most (default 5000)",
+          "name": "count",
+          "type": "Option<u32>"
+        },
+        {
+          "api": {},
+          "doc": "The CRS of the features asked for (default EPSG:4326; another is reprojected by the layer)",
+          "name": "srs_name",
+          "type": "Option<String>"
+        },
+        {
+          "api": {
+            "ts": "Record<string, string>"
+          },
+          "doc": "Other parameters of the request (`CQL_FILTER`, `PROPERTYNAME`…)",
+          "name": "params",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {},
+          "doc": "Tiles kept loaded out of view, the least recently seen dropped first (default 64)",
+          "name": "kept",
+          "type": "Option<u32>"
+        }
+      ],
+      "kind": "struct",
+      "name": "FollowWfsOptions"
     },
     {
       "api": {

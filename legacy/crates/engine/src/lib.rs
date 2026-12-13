@@ -12,7 +12,6 @@ pub mod loading;
 pub mod map;
 pub mod models;
 pub mod probe;
-pub mod public;
 pub mod raster;
 pub mod symbols;
 pub mod tiles3d;

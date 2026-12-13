@@ -5,6 +5,10 @@
  * - feature layer: a class with `method` (lines, circles, fills): what its constructor takes first (`deps`), its
  *   options and style, its creation's options, the engine's calls adding and replacing its geometry, the engine calls
  *   of its fields
+ * - feature layers' methods: a class with `feature_layers`, what every feature layer does once added, over its
+ *   hand-written base (`base`): its settings (as a map layer's, sent by the base's method `send`), its methods setting
+ *   one field of a setting (`part = "<setting>"`: `setFilter`), and its other methods, each one call of the base's
+ *   method `send` with its values, returning what it returns (`returns`: `featureAt`, `toGeoJson`)
  * - layer: a class with `layer` (the vector layer), made by another object than the map and reading no data: what its
  *   constructor takes first (`deps`), its options, its settings (a method `setting = "<name>"`: the value kept, its
  *   getter, the engine call `engine` or the function `convert` sending it), its properties by key (a method
@@ -82,6 +86,35 @@ export interface FeatureLayer {
   rows: string;
   add: Call & { name: string };
   set: Call & { name: string };
+}
+
+/** A method of every feature layer setting one field of a setting alone (`part`: `setFilter` is `setStyle({ filter })`) */
+export interface FeatureLayerPart {
+  doc: string;
+  name: string;
+  param: string;
+  type: string;
+  /** The setting's setter it calls */
+  setter: string;
+}
+
+/** A method of every feature layer that is one call of its base's method (`send`), its values passed on */
+export interface FeatureLayerCall {
+  doc: string;
+  name: string;
+  params: { name: string; type: string }[];
+  send: string;
+  returns: string;
+}
+
+/** What every feature layer does once added (`feature_layers`): its abstract class over the hand-written base */
+export interface FeatureLayerMethods {
+  name: string;
+  doc: string;
+  base: string;
+  settings: LayerSetting[];
+  parts: FeatureLayerPart[];
+  calls: FeatureLayerCall[];
 }
 
 /** A setting of a layer: a value kept, its setter and getter, how it reaches the engine */
@@ -226,6 +259,10 @@ export interface MapMethod {
   args: string | undefined;
   /** The map's option the bindings take again through it (`time`), if any */
   option: string | undefined;
+  /** Whether Python has it (`python = false`: a method taking a layer object, the page's) */
+  python: boolean;
+  /** Its type parameters (`generics = "P = Properties"`: a layer of any features' properties), if any */
+  generics: string | undefined;
 }
 
 /** A struct the methods take or return as an object (`keywords`: Python's keywords too; `interface`), its
@@ -277,6 +314,7 @@ export interface ModuleFunction {
 export interface Model {
   api: Api;
   featureLayers: FeatureLayer[];
+  featureLayerMethods: FeatureLayerMethods | undefined;
   layers: LayerClass[];
   mapLayers: MapLayer[];
   settings: Setting[];
@@ -322,6 +360,53 @@ const featureLayers = (api: Api): FeatureLayer[] =>
       };
     })
     .sort((a, b) => a.method.localeCompare(b.method));
+
+const featureLayerMethods = (api: Api): FeatureLayerMethods | undefined => {
+  const declared = api.items.find((item) => item.kind === 'class' && item.api.feature_layers);
+
+  if (!declared) return undefined;
+
+  const base = text(declared.api.base);
+  const methods = declared.methods ?? [];
+  const settings = methods.filter((m) => m.api.setting).map((m) => layerSetting(api, declared.name, m));
+  const paramsOf = (method: Signature) =>
+    (method.params ?? []).map((p) => ({ name: camel(p.name), type: text(p.api?.ts) ?? tsType(api, p.type) }));
+
+  if (!base) throw new Error(`api: ${declared.name} (feature_layers) needs its hand-written base`);
+
+  return {
+    name: declared.name,
+    doc: declared.doc,
+    base,
+    settings,
+    parts: methods
+      .filter((m) => m.api.part)
+      .map((m) => {
+        const setting = settings.find((s) => s.name === m.api.part);
+        const [param] = paramsOf(m);
+
+        if (!setting || !param || m.params?.length !== 1)
+          throw new Error(`api: ${declared.name}.${m.name} (part) takes one field of a setting declared before`);
+
+        return { doc: m.doc, name: camel(m.name), param: param.name, type: param.type, setter: setting.setter };
+      }),
+    calls: methods
+      .filter((m) => !m.api.setting && !m.api.part)
+      .map((m) => {
+        const send = text(m.api.send);
+
+        if (!send) throw new Error(`api: ${declared.name}.${m.name} needs the base's method doing it (\`send\`)`);
+
+        return {
+          doc: m.doc,
+          name: camel(m.name),
+          params: paramsOf(m),
+          send,
+          returns: text(m.api.returns) ?? 'void',
+        };
+      }),
+  };
+};
 
 const layerSetting = (api: Api, layer: string, method: Signature): LayerSetting => {
   const name = String(method.api.setting);
@@ -558,6 +643,8 @@ const mapMethod = (api: Api, block: string, method: Signature): MapMethod => {
     from: text(method.api.from),
     args: text(method.api.args),
     option: text(method.api.option),
+    python: method.api.python !== false,
+    generics: text(method.api.generics),
   };
 };
 
@@ -603,6 +690,7 @@ export const modelOf = (api: Api): Model => {
   return {
     api,
     featureLayers: featureLayers(api),
+    featureLayerMethods: featureLayerMethods(api),
     layers: layers(api),
     mapLayers: mapLayers(api),
     settings: settings(api),

@@ -1,5 +1,5 @@
 {
-  "$comment": "A small API for the generator's tests: one feature layer (its class taking the map first) with a shared style, one layer made by another object (a setting, properties by key, its companions), one setting with a getter, one without, two map methods of the map module's object (one taken again as an option), one event, one layer the map adds that is not a feature layer (a setting, a query, its creation's option)",
+  "$comment": "A small API for the generator's tests: one feature layer (its class taking the map first) with a shared style and what every feature layer does (a merged setting, a field of it, a method of its base), one layer made by another object (a setting, properties by key, its companions), one setting with a getter, one without, two map methods of the map module's object (one taken again as an option), one event, one layer the map adds that is not a feature layer (a setting, a query, its creation's option)",
   "schema": 1,
   "items": [
     {
@@ -112,6 +112,32 @@
           "returns": null,
           "params": [{ "name": "facades", "type": "bool" }],
           "api": {}
+        }
+      ]
+    },
+    {
+      "kind": "class",
+      "name": "FeatureLayer",
+      "doc": "What every feature layer does once added",
+      "api": { "class": true, "feature_layers": true, "base": "FeatureLayerBase" },
+      "methods": [
+        {
+          "name": "set_style",
+          "doc": "Its style; a change gives some of it",
+          "api": { "setting": "style", "merge": true, "send": "sendStyle" },
+          "params": [{ "name": "style", "type": "Page", "api": { "ts": "S" } }]
+        },
+        {
+          "name": "set_visible",
+          "doc": "Shows or hides the layer",
+          "api": { "part": "style" },
+          "params": [{ "name": "visible", "type": "bool", "api": {} }]
+        },
+        {
+          "name": "feature_at",
+          "doc": "The feature of a picked index",
+          "api": { "send": "featureOf", "returns": "Feature<P> | undefined" },
+          "params": [{ "name": "index", "type": "u32", "api": {} }]
         }
       ]
     },

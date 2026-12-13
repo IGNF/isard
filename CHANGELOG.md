@@ -7,6 +7,16 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The feature layers' API is declared in Rust (`isard_layers::feature_layers::api`, moved from the engine's
+  `public/features.rs`, now deleted) and generated: what every feature layer does (`setData`, `setStyle`, `setValues`,
+  `setFilter`, `setVisible`, `whenLoaded`, `featureAt`, `features`, `toGeoJson`) is the generated abstract
+  `FeatureLayer`, over the hand-written `FeatureLayerBase` (the data as the page keeps it, the style sent to the
+  engine). New getters `getStyle()` and `getValues()`. `layer.features` is now a method, `layer.features()`.
+- The data a feature layer takes (`FeatureLayerData`: GeoJSON, a GeoArrow table or a file) and a file's options
+  (`FeatureFile`, `FeatureFileFormat`, in `data/files.api.ts`, which the decoding workers read) are declared in Rust
+  and generated; `map.followWfs` and its `FollowWfsOptions` too. isard's generator writes a union of types (its
+  variants' `ts`, `generics`), a declared type in a module of its own (`file`), a map method's type parameters, and an
+  optional field of a generated object as possibly undefined, as the hand-written ones.
 - A raster's `{time}` is filled by the engine: `Engine.addRaster` and `setRasterSource` take the template and the time
   shown (`time`), replaced by `isard-layers::xyz::template::at_time`; the page fills the template of the tiles it
   draws itself (COGs, grids, data masks) with the same function, by the map module's internal `urlAtTime`.

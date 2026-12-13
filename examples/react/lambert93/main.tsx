@@ -97,7 +97,7 @@ const App = () => {
               strokeColor="#1764c4"
               strokeWidth={2.5}
               order={2}
-              onLayer={(layer) => void layer.whenLoaded().then(() => setWaypoints([...layer.features]))}
+              onLayer={(layer) => void layer.whenLoaded().then(() => setWaypoints(layer.features()))}
             />
             {waypoints && (
               <Layer
