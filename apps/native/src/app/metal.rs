@@ -775,15 +775,17 @@ impl Drawing {
             drawing.map.tiles3d_tasks.borrow_mut().set_host(Box::new(threads));
         }
         for url in &options.tiles3d {
-            let layer = isard_engine::tiles3d::Tiles3dLayer::new(
-                isard_engine::tiles3d::MemoryBackend,
-                url.clone(),
-                TILES3D_ERROR,
-                drawing.map.tiles3d_tasks.clone(),
-                &drawing.redraw,
-            );
+            let layer = isard_engine::tiles3d::Tiles3dOptions {
+                url: url.clone(),
+                max_error: TILES3D_ERROR,
+                geoid: false,
+                compress_textures: true,
+                splats: None,
+            };
 
-            drawing.map.layers.add(Slot::Layer(Box::new(layer)));
+            drawing
+                .map
+                .add_tiles3d(isard_engine::tiles3d::MemoryBackend, layer, &drawing.redraw);
         }
 
         drawing

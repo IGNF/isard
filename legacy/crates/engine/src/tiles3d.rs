@@ -149,6 +149,47 @@ pub struct Tiles3dStats {
     pub splats: usize,
 }
 
+/// What a 3D Tiles layer is made from (`Map::add_tiles3d`): the page's `addTiles3d` and `addSplats`, the native
+/// application's `--tiles3d`
+pub struct Tiles3dOptions {
+    /// Its tileset's URL; with `splats`, a file of Gaussian splats' URL
+    pub url: String,
+    /// Screen-space error (CSS pixels) above which a tile is refined
+    pub max_error: f64,
+    /// Its heights are altitudes (NGF-IGN69): each tile raised by the French geoid onto the relief
+    pub geoid: bool,
+    /// Its tiles' opaque images compressed for the GPU in the workers, BC1 or ETC1
+    pub compress_textures: bool,
+    /// `url` is a file of Gaussian splats placed so (`map.addSplats`), not a tileset
+    pub splats: Option<Placement>,
+}
+
+impl<L: crate::layer::LayerState + ?Sized, C> crate::map::Map<L, C> {
+    /// Adds a 3D Tiles layer made from `options` over the map's other layers, its tiles' content made by `backend` and
+    /// loaded by the map's 3D Tiles tasks from its first frame (`redraw` called when something arrives); returns its id.
+    /// Every backend adds its layers so: wgpu's (`addTiles3d`), Metal's
+    pub fn add_tiles3d<B: TileBackend>(&mut self, backend: B, options: Tiles3dOptions, redraw: &Rc<dyn Fn()>) -> u32
+    where
+        Box<L>: From<Tiles3dLayer<B>>,
+    {
+        let mut layer = Tiles3dLayer::new(
+            backend,
+            options.url,
+            options.max_error,
+            self.tiles3d_tasks.clone(),
+            redraw,
+        );
+
+        if let Some(placement) = &options.splats {
+            layer.place_splats(placement);
+        }
+        layer.geoid = options.geoid;
+        layer.compress_textures = options.compress_textures;
+
+        self.layers.add(crate::map::Slot::Layer(Box::from(layer)))
+    }
+}
+
 /// A 3D Tiles layer: the tiles read from its tileset, their streaming (which the view wants, each one's content), its
 /// requests and uploads, and the frame's draws
 #[expect(
@@ -307,13 +348,7 @@ impl<B: TileBackend> Tiles3dLayer<B> {
 
     /// The layer of the tileset at `url`, loaded from its first frame through `tasks`; `redraw` is called when
     /// something arrives
-    pub fn new(
-        backend: B,
-        url: String,
-        max_error: f64,
-        tasks: Rc<RefCell<ContentTasks>>,
-        redraw: &Rc<dyn Fn()>,
-    ) -> Self {
+    fn new(backend: B, url: String, max_error: f64, tasks: Rc<RefCell<ContentTasks>>, redraw: &Rc<dyn Fn()>) -> Self {
         let mut streaming = Streaming::new(glam::DVec3::ZERO, max_error, usize::MAX);
 
         // No hysteresis, as the former traversal, Cesium and 3DTilesRendererJS: the error doubles while splats move
@@ -368,7 +403,7 @@ impl<B: TileBackend> Tiles3dLayer<B> {
 
     /// Its URL read as a file of Gaussian splats placed by `placement` (`map.addSplats`), not as a tileset: its tileset
     /// is then one tile holding that file, made in memory (`city::splats`). Called before its first frame
-    pub fn place_splats(&mut self, placement: &Placement) {
+    fn place_splats(&mut self, placement: &Placement) {
         let tileset = splats::tileset(&self.url, placement);
 
         self.source = Tiles3dSource::in_memory(&self.url, tileset.into_bytes());
@@ -1020,6 +1055,14 @@ impl<B: TileBackend> isard_graphic_engine::renderer::compute::Dispatched for Til
         let scene = &self.draws.scene;
 
         scene.dispatch_groups(dispatch, &self.content(scene.dispatch_tile(dispatch)?)?.tile)
+    }
+}
+
+/// A 3D Tiles layer as a host drawing through the GPU's memory alone holds it (`Map::add_tiles3d`)
+#[cfg(not(target_arch = "wasm32"))]
+impl From<Tiles3dLayer<MemoryBackend>> for Box<dyn crate::layer::SceneLayer> {
+    fn from(layer: Tiles3dLayer<MemoryBackend>) -> Self {
+        Box::new(layer)
     }
 }
 

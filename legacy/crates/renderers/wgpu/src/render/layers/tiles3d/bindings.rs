@@ -214,18 +214,17 @@ impl Engine {
             .map(|json| isard_layers::city::splats::Placement::from_json(&json))
             .transpose()
             .map_err(|e| crate::host::Error::from(format!("isard: addSplats: {e}")))?;
-        let gpu = (&self.gpu.device, &self.gpu.queue, self.shared.as_ref());
-        let mut layer = crate::render::catching(|| {
-            Tiles3dLayer::new(gpu, url, max_error, self.map.tiles3d_tasks.clone(), &self.redraw)
-        })?;
+        let backend =
+            crate::render::catching(|| super::WgpuTiles::new(&self.gpu.device, &self.gpu.queue, self.shared.as_ref()))?;
+        let options = isard_engine::tiles3d::Tiles3dOptions {
+            url,
+            max_error,
+            geoid: geoid.unwrap_or(false),
+            compress_textures: compress_textures.unwrap_or(true),
+            splats: placement,
+        };
 
-        if let Some(placement) = placement {
-            layer.place_splats(&placement);
-        }
-        layer.geoid = geoid.unwrap_or(false);
-        layer.compress_textures = compress_textures.unwrap_or(true);
-
-        Ok(self.add_layer(Box::new(layer)))
+        Ok(self.map.add_tiles3d(backend, options, &self.redraw))
     }
 
     /// Screen-space error threshold, opacity, size of the points (CSS pixels, 2 if not given) and color (RGB 0-1, empty
