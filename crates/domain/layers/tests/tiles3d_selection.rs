@@ -14,7 +14,7 @@
 
 use isard_graphic_engine::spatial::{HAS_CONTENT, NO_NODE};
 use isard_graphic_engine::streaming::{Policy, SIBLINGS, Streaming};
-use isard_layers::city::tiles3d::source::{ROOT, Tiles3dSource};
+use isard_layers::city::tiles3d::source::{COVERAGE_LEVELS, ROOT, Tiles3dSource};
 use isard_layers::city::tiles3d::tileset::Content;
 use isard_map::camera::volumes::{Focus, StreamedVolumes};
 use isard_map::camera::{Camera, View};
@@ -379,4 +379,61 @@ fn a_coarser_error_draws_what_it_draws_from_the_start() {
         settle(&mut coarse, &mut source, &files_of, (&view, None), ("all", 0));
         assert_eq!(drawn(&refined), drawn(&coarse), "camera {c}");
     }
+}
+
+/// A coverage far from the camera (Bâtiments 3D seen from Paris, the box in the Ardèche, some 500 km away): the view
+/// alone never reads the département's tileset; explored as the 3D Tiles layer does (`Tiles3dLayer::coverage`), it is
+/// read and the coverage is its cities' boxes meeting the box
+#[test]
+fn a_box_far_from_the_camera_gets_its_coverage() {
+    let url = "https://prd-ign-mut-bat3.s3.sbg.io.cloud.ovh.net/tileset.json";
+    let mut files_by_url = HashMap::new();
+
+    files("batiments-3d", url, &mut files_by_url);
+
+    let view = camera(&json!([2.35, 48.85, 15.0, 0.0, 0.0, 1200.0, 800.0]));
+    let mut source = Tiles3dSource::new(url);
+    let mut streaming = streaming(16.0);
+    let area = [4.539, 44.807, 4.543, 44.811];
+    let run = |source: &mut Tiles3dSource, streaming: &mut Streaming<()>, explore: bool| {
+        for now in 0..8 {
+            let asked = [area];
+
+            if explore {
+                streaming.explore(&*source, |key| source.meets_any(key, &asked), COVERAGE_LEVELS);
+            }
+            streaming.update(
+                &*source,
+                &StreamedVolumes::new(&view, None, |key| source.volume(key)),
+                (now == 0, false),
+                f64::from(now),
+            );
+            for load in streaming.take_work().load {
+                if let Some(Content::Tileset(url)) = source.content(load.key)
+                    && let Some(bytes) = files_by_url.get(url)
+                {
+                    let url = url.clone();
+                    let children = source.read(load.key, bytes, &url).expect("a tileset");
+
+                    streaming.children_loaded(load.node, &children);
+                }
+            }
+        }
+    };
+
+    // The view alone: the root tileset read, not the Ardèche's
+    run(&mut source, &mut streaming, false);
+    assert_eq!(source.coverage(&streaming, area), None);
+
+    run(&mut source, &mut streaming, true);
+
+    let coverage = source.coverage(&streaming, area).expect("its tilesets read");
+    // One city of the Ardèche's tileset, by its box's corners (`3dtiles_global/tileset.json`, its 83rd child)
+    let expected = [4.489_575, 44.775_271, 4.592_421, 44.842_820];
+
+    assert_eq!(coverage.len(), 4, "{coverage:?}");
+    assert!(
+        coverage.iter().zip(expected).all(|(a, b)| (a - b).abs() < 1e-5),
+        "{coverage:?}"
+    );
 }

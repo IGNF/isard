@@ -10,13 +10,17 @@
 //! their tileset: `Source::children` gives them.
 //!
 //! A tileset grafting itself (directly or through others) is refused, and so is anything past `MAX_TILES`.
+//!
+//! Where a tileset's tiles stand inside a box (`coverage`, the vector tiles' buildings left out there) is read from the
+//! tree: the streaming reads the tilesets meeting the box whatever the view (`Streaming::explore`), `COVERAGE_LEVELS`
+//! deep, and the coverage is the ground of the tiles where that walk ends (`Streaming::region_ends`).
 
 use super::implicit::Placeholder;
 use super::tileset::{self, Content, Inherited, Tile, Tiles};
 use glam::{DMat4, DVec3};
 use isard_geodesy::body as geodesy;
 use isard_graphic_engine::spatial::{CHILDREN_IN_CONTENT, HAS_CONTENT, Node, REFINE_ADD};
-use isard_graphic_engine::streaming::Source;
+use isard_graphic_engine::streaming::{Source, Streaming};
 use isard_map::camera::volumes::Volume;
 
 /// Most tiles of a tree: an external tileset read past it is refused. Each one adds a whole tileset, and a tileset may
@@ -26,10 +30,17 @@ pub const MAX_TILES: usize = 1 << 20;
 /// The key of the node standing for the root tileset's file
 pub const ROOT: u64 = 0;
 
+/// Tilesets read on the way down to a coverage (`Tiles3dSource::coverage`): the root one and those under it, the
+/// départements of the IGN's Bâtiments 3D (one box would otherwise spill over their borders: Brussels in the Nord's);
+/// the cities' tilesets under them are not read, their boxes are the coverage
+pub const COVERAGE_LEVELS: u32 = 2;
+
 /// A tile read
 struct Entry {
     /// Its bounding volume, as the view measures it
     volume: Volume,
+    /// The ground under it: west, south, east, north (degrees), its coverage
+    ground: [f64; 4],
     /// Its bounding sphere's center (ECEF), the tree's column
     center: DVec3,
     /// REPLACE refinement (its children replace it), else ADD
@@ -84,6 +95,7 @@ impl Tiles3dSource {
     fn limited(url: &str, max_tiles: usize) -> Self {
         let root = Entry {
             volume: Volume::EVERYWHERE,
+            ground: [-180.0, -90.0, 180.0, 90.0],
             center: DVec3::ZERO,
             replace: true,
             contents: vec![Content::Tileset(url.to_owned())],
@@ -274,6 +286,40 @@ impl Tiles3dSource {
     }
 }
 
+impl Tiles3dSource {
+    /// Whether the ground of tile `key` meets one of `areas` (west, south, east, north, degrees each)
+    #[must_use]
+    pub fn meets_any(&self, key: u64, areas: &[[f64; 4]]) -> bool {
+        let ground = self.tiles[key as usize].ground;
+
+        areas.iter().any(|&area| overlap(ground, area))
+    }
+
+    /// Where its tiles stand inside `area` (west, south, east, north, degrees): the ground boxes of the tiles meeting it
+    /// where the walk of `streaming` down `COVERAGE_LEVELS` tilesets ends (`Streaming::region_ends`: a city's tileset
+    /// of the IGN's Bâtiments 3D, a tile with a content of its own, a tileset that could not be read), one after the
+    /// other. None while a tileset on the way is still to read
+    #[must_use]
+    pub fn coverage<C>(&self, streaming: &Streaming<C>, area: [f64; 4]) -> Option<Vec<f64>> {
+        let ends = streaming.region_ends(|key| self.meets_any(key, &[area]), COVERAGE_LEVELS)?;
+        let tree = streaming.tree();
+
+        Some(
+            ends.iter()
+                .map(|&node| tree.key(node))
+                // The root tileset could not be read: nothing known
+                .filter(|&key| key != ROOT)
+                .flat_map(|key| self.tiles[key as usize].ground)
+                .collect(),
+        )
+    }
+}
+
+/// Whether two boxes (west, south, east, north) overlap
+fn overlap([west, south, east, north]: [f64; 4], [w, s, e, n]: [f64; 4]) -> bool {
+    west <= e && w <= east && south <= n && s <= north
+}
+
 impl Source for Tiles3dSource {
     fn roots(&self, out: &mut Vec<Node>) {
         out.push(self.node(ROOT));
@@ -306,6 +352,7 @@ impl Tiles for Graft<'_> {
             center,
             radius,
             bounds,
+            ground,
             error,
             replace,
             contents,
@@ -324,6 +371,7 @@ impl Tiles for Graft<'_> {
                 error,
                 oriented: bounds,
             },
+            ground,
             center,
             replace,
             contents,

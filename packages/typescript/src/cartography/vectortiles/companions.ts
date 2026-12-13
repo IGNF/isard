@@ -8,7 +8,6 @@
  */
 
 import type { Tiles3dLayer } from '../../city/tiles3d.api.ts';
-import { tilesetCoverage } from '../../city/tileset.ts';
 import type { BasemapWork } from '../../decoding/basemap/protocol.ts';
 import { loadedEngine } from '../../engine-loader.ts';
 import { type StyleLayer, vectorKind } from '../../style/vectorstyle.ts';
@@ -64,9 +63,8 @@ const PATTERNS = ['fill-pattern', 'background-pattern', 'line-pattern', 'fill-ex
 export class VectorLayerCompanions extends VectorLayerCompanionsApi {
   private readonly context: VectorTilesContext;
   private readonly vector: VectorLayerBase;
-  /** The 3D buildings over the layer's ground (`buildings3d`), and where they stand */
+  /** The 3D buildings over the layer's ground (`buildings3d`) */
   private readonly buildings: Tiles3dLayer | undefined;
-  private readonly coverage: ReturnType<typeof tilesetCoverage> | undefined;
   /** The style layers drawn, and the source they are cut from */
   private readonly base: Promise<{ tiles: string; maxzoom: number; layers: StyleLayer[] }>;
   /** The style's sprites among the map's icons, if a layer drawn has a pattern: waited for before the first tiles */
@@ -115,7 +113,6 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
     this.buildings =
       options.buildings3d &&
       context.map.addTiles3d({ ...options.buildings3d, ...(options.before && { before: options.before }) });
-    this.coverage = options.buildings3d && tilesetCoverage(options.buildings3d.url);
     if (this.buildings) {
       vector.companions.push(this.buildings);
       this.buildings.setFacades(options.facades ?? false);
@@ -208,8 +205,8 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
   /** Where 3D buildings stand over source tile `source` (none known: the style's buildings kept) */
   private async coveredOver([z, x, y]: Tile): Promise<{ covered?: number[] }> {
     const n = 2 ** z;
-    const covered = await this.coverage
-      ?.within([longitude(x / n), latitude((y + 1) / n), longitude((x + 1) / n), latitude(y / n)])
+    const covered = await this.buildings
+      ?.coverage([longitude(x / n), latitude((y + 1) / n), longitude((x + 1) / n), latitude(y / n)])
       .catch(() => undefined);
 
     return covered?.length ? { covered } : {};

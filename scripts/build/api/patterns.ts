@@ -136,6 +136,9 @@ export interface LayerQuery {
 export interface LayerWait {
   doc: string;
   name: string;
+  /** What the method takes, sent to the engine at each asking after the layer's id (a box whose coverage is waited
+   * for); none for a setting's wait */
+  params: { name: string; type: string }[];
   /** The method as an error past its timeout names it (`Tiles3dLayer.bounds()`) */
   called: string;
   engine: string;
@@ -347,7 +350,7 @@ const layerSetting = (api: Api, layer: string, method: Signature): LayerSetting 
   };
 };
 
-const layerWait = (layer: string, method: Signature): LayerWait => {
+const layerWait = (layer: string, method: Signature, params: LayerWait['params'] = []): LayerWait => {
   const ready = text(method.api.ready);
 
   if (!ready) throw new Error(`api: ${layer}.${method.name} (wait) needs its converter \`ready\``);
@@ -355,6 +358,7 @@ const layerWait = (layer: string, method: Signature): LayerWait => {
   return {
     doc: method.doc,
     name: camel(method.name),
+    params,
     called: `${layer}.${camel(method.name)}()`,
     engine: String(method.api.wait),
     ready,
@@ -398,6 +402,10 @@ const layers = (api: Api): LayerClass[] =>
       };
     });
 
+/** A layer's method's parameters, their TypeScript types */
+const methodParams = (api: Api, method: Signature): { name: string; type: string }[] =>
+  (method.params ?? []).map((p) => ({ name: camel(p.name), type: text(p.api?.ts) ?? tsType(api, p.type) }));
+
 const layerQuery = (api: Api, layer: string, method: Signature): LayerQuery => {
   const convert = text(method.api.convert);
   const returns = text(method.api.returns);
@@ -407,7 +415,7 @@ const layerQuery = (api: Api, layer: string, method: Signature): LayerQuery => {
   return {
     doc: method.doc,
     name: camel(method.name),
-    params: (method.params ?? []).map((p) => ({ name: camel(p.name), type: text(p.api?.ts) ?? tsType(api, p.type) })),
+    params: methodParams(api, method),
     engine: String(method.api.query),
     convert,
     returns,
@@ -487,7 +495,9 @@ const mapLayers = (api: Api): MapLayer[] =>
           .filter((m) => m.api.setting)
           .map((m) => ({ ...layerSetting(api, declared.name, m), relink: m.api.relink === true })),
         queries: methods.filter((m) => m.api.query).map((m) => layerQuery(api, declared.name, m)),
-        waits: methods.filter((m) => m.api.wait && !m.api.setting).map((m) => layerWait(declared.name, m)),
+        waits: methods
+          .filter((m) => m.api.wait && !m.api.setting)
+          .map((m) => layerWait(declared.name, m, methodParams(api, m))),
         adds: methods.filter((m) => m.api.adds).map((m) => mapLayerAdd(api, declared.name, m)),
         presets: presetsOf(api, options),
       };

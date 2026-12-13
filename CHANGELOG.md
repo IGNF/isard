@@ -5,6 +5,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Added
+
+- `Tiles3dLayer.coverage(area)`: where the layer's tiles stand inside a box, read from the tree the layer streams (down
+  to its external tilesets' children: the cities of the IGN's Bâtiments 3D), its tilesets there read whether in view or
+  not. The vector tiles' `buildings3d` takes it, in place of a second download of the `tileset.json` by the page
+  (`city/tileset.ts` is gone). `isard-graphic-engine`'s streaming reads the tree where a caller looks besides the view
+  (`Streaming::explore`, `region_ends`: several regions at once, a given number of tilesets deep). isard's generator
+  sends a wait's parameters to the engine at each asking.
+
 ### Changed
 
 - `addPointCloud` no longer reads 3D Tiles: a `tileset.json` URL, or `format: '3dtiles'`, throws an error naming

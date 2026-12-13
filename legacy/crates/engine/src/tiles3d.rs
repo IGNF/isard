@@ -37,7 +37,7 @@ use isard_graphic_engine::spatial::HAS_CONTENT;
 use isard_graphic_engine::streaming::{Policy, SIBLINGS, Streaming};
 use isard_layers::city::splats::{self, Placement};
 use isard_layers::city::tiles3d::content::Mesh;
-use isard_layers::city::tiles3d::source::Tiles3dSource;
+use isard_layers::city::tiles3d::source::{COVERAGE_LEVELS, Tiles3dSource};
 use isard_layers::city::tiles3d::task::ContentTasks;
 use isard_map::camera::View;
 use isard_map::camera::volumes::{Focus, StreamedVolumes, Volume};
@@ -234,6 +234,9 @@ pub struct Tiles3dLayer<B: TileBackend> {
     pub focus: Option<Focus>,
     /// The tiles were selected with `focus` since it was set: `focus_pending` counts its tiles
     pub focus_selected: bool,
+    /// The boxes whose coverage was asked and is not known yet (`coverage`): west, south, east, north (degrees). The
+    /// tilesets meeting them are read whatever the view, each box dropped once they are
+    coverage_asked: Vec<[f64; 4]>,
     /// 0 to 1
     pub opacity: f32,
     /// A color tinting the textures, and of the untextured meshes (RGB 0-1)
@@ -340,6 +343,19 @@ impl<B: TileBackend> Tiles3dLayer<B> {
         Some(pending)
     }
 
+    /// Where its tiles stand inside `area` (west, south, east, north, degrees), one box after the other
+    /// (`Tiles3dSource::coverage`). None while a tileset on the way is still to read: `area` is then asked of the
+    /// streaming, read at the next frames whether in view or not
+    pub fn coverage(&mut self, area: [f64; 4]) -> Option<Vec<f64>> {
+        let coverage = self.source.coverage(&self.streaming, area);
+
+        if coverage.is_none() && !self.coverage_asked.contains(&area) {
+            self.coverage_asked.push(area);
+        }
+
+        coverage
+    }
+
     /// The bounding volume of its root tile, once the root tileset is read
     #[must_use]
     pub fn root_volume(&self) -> Option<&Volume> {
@@ -442,6 +458,7 @@ impl<B: TileBackend> Tiles3dLayer<B> {
             max_error,
             focus: None,
             focus_selected: false,
+            coverage_asked: Vec::new(),
             opacity: 1.0,
             color: None,
             feature_colors: None,
@@ -587,8 +604,15 @@ impl<B: TileBackend> Tiles3dLayer<B> {
         let view = StreamedVolumes::new(view, focus, volume);
 
         self.seen = Some(seen);
+
+        // The tilesets under the coverages asked, read after the view's tiles
+        let asked = &self.coverage_asked;
+
+        streaming.explore(source, |key| source.meets_any(key, asked), COVERAGE_LEVELS);
         self.wake = streaming.update(source, &view, (changed, frame.moving), now);
         self.focus_selected = true;
+        self.coverage_asked
+            .retain(|&area| source.coverage(streaming, area).is_none());
 
         let work = streaming.take_work();
 

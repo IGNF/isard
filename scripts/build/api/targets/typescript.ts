@@ -356,14 +356,15 @@ const sent = (s: LayerSetting, engine: string, id: string, value: string): strin
 /** How long a wait lasts before it is rejected, by default (ms), as its method's `timeout` option says */
 const WAIT_TIMEOUT = '30_000';
 
-/** The answer a wait reads: the engine's, read by its converter, undefined while the layer has no id */
+/** The answer a wait reads: the engine's, given the layer's id and the method's parameters, read by its converter,
+ * undefined while the layer has no id */
 const waited = (w: LayerWait): string =>
-  `() => (this.id < 0 ? undefined : ${w.ready}(this.map.engine.${w.engine}(this.id)))`;
+  `() => (this.id < 0 ? undefined : ${w.ready}(this.map.engine.${w.engine}(${['this.id', ...w.params.map((p) => p.name)].join(', ')})))`;
 
 /** A method waiting for a state of the engine (`wait`): resolved with the value read, rejected past `timeout` */
 const waitMembers = (w: LayerWait): string[] => [
   tsDoc(w.doc, '  '),
-  `  ${w.name}({ timeout = ${WAIT_TIMEOUT} } = {}): Promise<${w.returns}> {`,
+  `  ${w.name}(${[...w.params.map((p) => `${p.name}: ${p.type}`), `{ timeout = ${WAIT_TIMEOUT} } = {}`].join(', ')}): Promise<${w.returns}> {`,
   `    return this.until(${waited(w)}, timeout, '${w.called}');`,
   '  }',
   '',

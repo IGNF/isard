@@ -130,6 +130,18 @@ describe('3D layers on the engine on wgpu: one module, 3D Tiles from the start (
     await expect(tiles.bounds({ timeout: 0 })).rejects.toThrow('Tiles3dLayer.bounds() not done in 0 ms');
   });
 
+  test('coverage: the box sent at each asking, resolved with the ground boxes once its tilesets are read', async () => {
+    const map = await create();
+    const tiles = map.addTiles3d({ url: 'b3d/tileset.json' });
+    const engine = engineOf(map);
+    const covered = tiles.coverage([3.05, 50.6, 3.1, 50.65]);
+
+    await settle();
+    expect(engine.last('tiles3dCoverage')).toEqual([tiles.id, [3.05, 50.6, 3.1, 50.65]]);
+    engine.tilesetCoverage = Float64Array.of(3, 50.5, 3.2, 50.7);
+    expect(await covered).toEqual([3, 50.5, 3.2, 50.7]);
+  });
+
   test('a device lost and given back: the 3D Tiles layer is created again with the others, in order', async () => {
     const map = await create();
 

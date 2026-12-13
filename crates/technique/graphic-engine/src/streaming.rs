@@ -51,6 +51,15 @@
 //! (`children_loaded`), then it is gone through whenever reached, as cesium-native loads an external tileset as the
 //! content of its tile. Those children are never pruned: they would be downloaded again.
 //!
+//! A caller may also read the tree where it looks besides the view (`explore`: the ground a 3D Tiles tileset covers
+//! under a vector tile, whatever the camera sees). It gives a region as a test on node keys, and how many nodes with
+//! their children in their content may be read on the way down from a root. The walk goes from the roots through the
+//! nodes meeting the region that have nothing to draw of their own (a tileset's file, a tile grouping others), their
+//! children asked of the source or read: each node still to read is asked after the view's and the kept ones, never
+//! drawn, never cancelled while explored. It ends at the first nodes with a content to draw, at the leaves and past the
+//! levels read; `region_ends` gives those nodes once nothing on the way is left to read. Several regions at once are
+//! one test meeting any of them.
+//!
 //! What a source changed and a tree let go forget: `invalidate` (another source) forgets what the source said of each
 //! node (missing, its failures and their pause) and asks every content again; `release_all` (the same source read
 //! again from nothing after a mask changed, or a tree about to be replaced) lets go of every content and request but
@@ -331,6 +340,8 @@ struct NodeState {
     absent: bool,
     /// Kept besides the view (`keep`): held, never pruned
     kept: bool,
+    /// Its children read for a region besides the view (`explore`): asked, never pruned
+    explored: bool,
     /// Since when the view wants it (ms), None when the last traversal did not
     wanted_since: Option<f64>,
     /// Since when it is unwanted while asked for (ms)
@@ -366,6 +377,7 @@ impl Default for NodeState {
             retry_at: f64::NEG_INFINITY,
             absent: false,
             kept: false,
+            explored: false,
             wanted_since: None,
             unwanted_since: None,
             split: false,
@@ -383,9 +395,9 @@ impl Default for NodeState {
 }
 
 impl NodeState {
-    /// Whether traversal `traversal` wanted it (selected, or its content asked besides), or it is kept
+    /// Whether traversal `traversal` wanted it (selected, or its content asked besides), or it is kept or explored
     fn wanted_by(&self, traversal: u64) -> bool {
-        self.selected == traversal || self.asked_besides == traversal || self.kept
+        self.selected == traversal || self.asked_besides == traversal || self.kept || self.explored
     }
 }
 
@@ -421,6 +433,8 @@ pub struct Streaming<C> {
     /// node's ancestor), wanted while they are
     kept: Vec<u32>,
     covers: Vec<u32>,
+    /// The nodes whose children `explore` reads, wanted while they are
+    explored: Vec<u32>,
     /// The view flies to the nodes kept (`fly`)
     flying: bool,
     /// Some node was found missing since the last `invalidate`: the covers are searched for it
@@ -470,6 +484,7 @@ impl<C> Streaming<C> {
             bytes: 0,
             kept: Vec::new(),
             covers: Vec::new(),
+            explored: Vec::new(),
             flying: false,
             some_absent: false,
             throttle: (usize::MAX, f64::NEG_INFINITY),
@@ -782,6 +797,121 @@ impl<C> Streaming<C> {
     #[must_use]
     pub fn kept(&self) -> &[u32] {
         &self.kept
+    }
+
+    /// Reads the tree where the caller looks besides the view (the module's doc): from the roots, through the nodes
+    /// whose key `meets` takes and that have nothing to draw of their own, their children asked of `source`, and each
+    /// node whose children come with its content asked for after the view's and the kept ones; `levels` such nodes
+    /// read at most on the way down from a root, the root's own included. Called at each update while the caller
+    /// looks (the tree grows as the contents read arrive), with a test meeting nothing once it no longer does
+    pub fn explore<S: Source>(&mut self, source: &S, meets: impl Fn(u64) -> bool, levels: u32) {
+        for &node in &self.explored {
+            let state = &mut self.nodes[node as usize];
+
+            state.explored = false;
+            if !state.wanted_by(self.traversals) {
+                state.wanted_since = None;
+            }
+        }
+        self.explored.clear();
+        self.plant(source);
+
+        let mut next: Vec<(u32, u32)> = self.tree.roots().map(|root| (root, 0)).collect();
+        let mut children = Vec::new();
+
+        while let Some((node, read)) = next.pop() {
+            if !meets(self.tree.key(node)) {
+                continue;
+            }
+
+            let mut step = self.region_step(node, read, levels);
+
+            // Children computed by the source: asked now, then gone through
+            if step == RegionStep::ToRead && !self.tree.has(node, CHILDREN_IN_CONTENT) {
+                children.clear();
+                source.children(self.tree.key(node), &mut children);
+                self.tree.add_children(node, &children);
+                self.nodes.resize(self.tree.len(), NodeState::default());
+                step = self.region_step(node, read, levels);
+            }
+
+            match step {
+                RegionStep::Ends => {}
+                RegionStep::ToRead => {
+                    let state = &mut self.nodes[node as usize];
+
+                    state.explored = true;
+                    state.wanted_since.get_or_insert(f64::NEG_INFINITY);
+                    self.explored.push(node);
+                }
+                RegionStep::Through => {
+                    let read = read + u32::from(self.tree.has(node, CHILDREN_IN_CONTENT));
+
+                    next.extend(self.tree.children(node).map(|child| (child, read)));
+                }
+            }
+        }
+    }
+
+    /// The nodes where the walk of `explore` with `meets` and `levels` ends: the first nodes with a content to draw,
+    /// the leaves, the nodes past the levels read, and a node whose content could not be read (missing, or failed
+    /// last time); None while a node on the way is still to read
+    #[must_use]
+    pub fn region_ends(&self, meets: impl Fn(u64) -> bool, levels: u32) -> Option<Vec<u32>> {
+        let mut ends = Vec::new();
+        let mut next: Vec<(u32, u32)> = self.tree.roots().map(|root| (root, 0)).collect();
+
+        while let Some((node, read)) = next.pop() {
+            if !meets(self.tree.key(node)) {
+                continue;
+            }
+
+            match self.region_step(node, read, levels) {
+                RegionStep::Ends => ends.push(node),
+                RegionStep::ToRead => {
+                    let state = &self.nodes[node as usize];
+                    let unreadable = self.tree.has(node, CHILDREN_IN_CONTENT) && (state.absent || state.failures > 0);
+
+                    if !unreadable {
+                        return None;
+                    }
+                    ends.push(node);
+                }
+                RegionStep::Through => {
+                    let read = read + u32::from(self.tree.has(node, CHILDREN_IN_CONTENT));
+
+                    next.extend(self.tree.children(node).map(|child| (child, read)));
+                }
+            }
+        }
+
+        Some(ends)
+    }
+
+    /// What the walk of a region does at `node`, under `read` nodes whose children came with their content, `levels` at
+    /// most (`explore`)
+    fn region_step(&self, node: u32, read: u32, levels: u32) -> RegionStep {
+        let unknown = self.tree.has(node, CHILDREN_UNKNOWN);
+
+        if self.tree.has(node, CHILDREN_IN_CONTENT) {
+            if read >= levels {
+                RegionStep::Ends
+            } else if unknown {
+                RegionStep::ToRead
+            } else if self.tree.children(node).is_empty() {
+                RegionStep::Ends
+            } else {
+                RegionStep::Through
+            }
+        } else if self.tree.has(node, HAS_CONTENT) {
+            RegionStep::Ends
+        } else if unknown {
+            RegionStep::ToRead
+        } else if self.tree.children(node).is_empty() {
+            RegionStep::Ends
+        } else {
+            RegionStep::Through
+        }
     }
 
     /// Counts of the tree's nodes at `now` (ms), for diagnostics: one pass over them
@@ -1332,7 +1462,8 @@ impl<C> Streaming<C> {
     /// Asks for the nodes that need their content while fewer than `max_requests` are in flight (fewer while the
     /// server throttles), and while the contents held and asked stay within `max_contents` (the least recently drawn
     /// let go to make room): first the coarse nodes standing in (`covers`), then the wanted ones in the view's order,
-    /// once wanted for `REQUEST_AFTER_MS` while the view moves, then those kept (`keep`); none before its pause is over
+    /// once wanted for `REQUEST_AFTER_MS` while the view moves, then those kept (`keep`), then those explored
+    /// (`explore`); none before its pause is over
     /// after a failure. In a flight (`fly`, `Policy::skip_flown_levels`), of the wanted ones only those too coarse to
     /// have a cover. The time the next one waiting is due
     fn plan_requests(&mut self, moving: bool, now: f64) -> Option<f64> {
@@ -1387,6 +1518,11 @@ impl<C> Streaming<C> {
             }
             for i in 0..self.kept.len() {
                 if !self.ask(self.kept[i], (false, false), now, &mut plan) {
+                    break 'asking;
+                }
+            }
+            for i in 0..self.explored.len() {
+                if !self.ask(self.explored[i], (false, false), now, &mut plan) {
                     break 'asking;
                 }
             }
@@ -1681,6 +1817,7 @@ impl<C> Streaming<C> {
                         && self.tree.content(child).is_none()
                         && state.requested.is_none()
                         && !state.kept
+                        && !state.explored
                         && !self.covers.contains(&child)
                 });
 
@@ -1702,6 +1839,17 @@ struct Traversal {
     refined: Vec<(u32, f64)>,
     /// The siblings out of view of the nodes refined, their content to load (`Policy::siblings`)
     siblings: Vec<u32>,
+}
+
+/// What the walk of a region does at a node (`Streaming::explore`)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RegionStep {
+    /// The walk ends there: a content to draw, a leaf, past the levels read
+    Ends,
+    /// Its children are still to read: from its source, or from its content
+    ToRead,
+    /// Its children are walked through
+    Through,
 }
 
 /// The nodes a traversal is yet to visit, each with its measure (None: out of view): a stack, depth first, or the most
@@ -2702,6 +2850,116 @@ mod tests {
         s.update(&Tileset, &view, (false, false), 1.0);
         assert_eq!(tiles(&s, s.wanted()), [(1, 0, 0)]);
         assert_eq!(asked(&mut s), [(1, 0, 0)]);
+    }
+
+    /// A country's buildings as the IGN's Bâtiments 3D has them: the root tileset's file (0) gives its root tile (1),
+    /// whose children are two départements (10, 11), each an external tileset giving its own root tile (100 + its
+    /// key), whose children are its cities (each an external tileset again: 1000 + 10 times the département's key)
+    struct Country;
+
+    fn node(key: u64, flags: u32) -> Node {
+        Node {
+            key,
+            bounds: [0.0; 4],
+            error: 1.0,
+            flags,
+        }
+    }
+
+    impl Source for Country {
+        fn roots(&self, out: &mut Vec<Node>) {
+            out.push(node(0, HAS_CONTENT | CHILDREN_IN_CONTENT));
+        }
+
+        fn children(&self, key: u64, out: &mut Vec<Node>) {
+            let tileset = HAS_CONTENT | CHILDREN_IN_CONTENT;
+
+            match key {
+                1 => out.extend([node(10, tileset), node(11, tileset)]),
+                110 | 111 => out.extend([
+                    node(1000 + 10 * (key - 100), tileset),
+                    node(1001 + 10 * (key - 100), tileset),
+                ]),
+                _ => {}
+            }
+        }
+    }
+
+    fn node_with_key(streaming: &Streaming<()>, key: u64) -> u32 {
+        (0..streaming.tree().len() as u32)
+            .find(|&n| streaming.tree().is_live(n) && streaming.tree().key(n) == key)
+            .expect("the node is in the tree")
+    }
+
+    fn keys(streaming: &Streaming<()>, nodes: &[u32]) -> Vec<u64> {
+        let mut keys: Vec<u64> = nodes.iter().map(|&n| streaming.tree().key(n)).collect();
+
+        keys.sort_unstable();
+        keys
+    }
+
+    #[test]
+    fn a_region_out_of_view_has_its_tilesets_read_down_to_the_levels_asked() {
+        let mut s = streaming();
+        let nothing_in_view = Wants(Vec::new());
+        // The region meets the first département and its cities, the second one's box but none of its cities
+        let meets = |key: u64| matches!(key, 0 | 1 | 10 | 11 | 110 | 1100 | 1101);
+        let explore = |s: &mut Streaming<()>| s.explore(&Country, meets, 2);
+
+        // The root tileset first: nothing to say before it is read
+        explore(&mut s);
+        s.update(&Country, &nothing_in_view, (true, false), 0.0);
+        assert_eq!(s.take_work().load.iter().map(|l| l.key).collect::<Vec<_>>(), [0]);
+        assert_eq!(s.region_ends(meets, 2), None);
+        s.children_loaded(node_with_key(&s, 0), &[node(1, 0)]);
+
+        // The root tile's children asked of the source, the départements met read
+        explore(&mut s);
+        s.update(&Country, &nothing_in_view, (false, false), 1.0);
+
+        let mut load: Vec<u64> = s.take_work().load.iter().map(|l| l.key).collect();
+
+        load.sort_unstable();
+        assert_eq!(load, [10, 11]);
+        assert_eq!(s.region_ends(meets, 2), None);
+        s.children_loaded(node_with_key(&s, 10), &[node(110, 0)]);
+        s.children_loaded(node_with_key(&s, 11), &[node(111, 0)]);
+
+        // The cities are past the levels: not read, the region ends at them; nothing more asked
+        explore(&mut s);
+        s.update(&Country, &nothing_in_view, (false, false), 2.0);
+        assert_eq!(s.take_work().load, []);
+
+        let ends = s.region_ends(meets, 2).expect("everything on the way is read");
+
+        assert_eq!(keys(&s, &ends), [1100, 1101]);
+
+        // Looking no longer: nothing explored, nothing wanted
+        s.explore(&Country, |_| false, 2);
+        assert_eq!(s.explored, [0u32; 0]);
+    }
+
+    #[test]
+    fn a_region_ends_at_a_tileset_that_could_not_be_read() {
+        let mut s = streaming();
+        let nothing_in_view = Wants(Vec::new());
+        let meets = |key: u64| key < 100;
+
+        s.explore(&Country, meets, 2);
+        s.update(&Country, &nothing_in_view, (true, false), 0.0);
+        s.take_work();
+        s.children_loaded(node_with_key(&s, 0), &[node(1, 0)]);
+        s.explore(&Country, meets, 2);
+        s.update(&Country, &nothing_in_view, (false, false), 1.0);
+        s.take_work();
+        s.missing(node_with_key(&s, 10));
+        assert_eq!(s.region_ends(meets, 2), None);
+        s.failed(node_with_key(&s, 11), 1.0);
+
+        // Neither asked again meanwhile: the region ends at both, each standing for its own ground
+        let ends = s.region_ends(meets, 2).expect("nothing left to read");
+
+        assert_eq!(keys(&s, &ends), [10, 11]);
     }
 
     #[test]
