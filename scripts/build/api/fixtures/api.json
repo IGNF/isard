@@ -414,6 +414,12 @@
           "doc": "How many pins it has",
           "api": { "query": "pinCount", "returns": "number | undefined" },
           "params": []
+        },
+        {
+          "name": "add_flag",
+          "doc": "A pin of one flag",
+          "api": { "adds": true, "options": "FlagOptions", "convert": "flagOptions" },
+          "params": [{ "name": "options", "type": "FlagOptions", "api": {} }]
         }
       ],
       "deps": [{ "name": "owner", "type": "GeoMap" }]
@@ -427,6 +433,28 @@
         { "name": "url", "type": "Option<String>", "doc": "Its icon", "api": { "option": true } },
         { "name": "size", "type": "f64", "doc": "Pixels (`setSize`)", "api": { "required": true } }
       ]
+    },
+    {
+      "kind": "struct",
+      "name": "BigPins",
+      "doc": "Big pins",
+      "api": { "preset": "bigPins", "options": "PinOptions" },
+      "fields": [
+        {
+          "name": "url",
+          "type": "String",
+          "doc": "The big pin's icon",
+          "api": { "value": "'big.png'", "constant": "BIG_PIN" }
+        },
+        { "name": "size", "type": "f64", "doc": "", "api": { "value": "64" } }
+      ]
+    },
+    {
+      "kind": "struct",
+      "name": "FlagOptions",
+      "doc": "What `addFlag` takes",
+      "api": { "options": true },
+      "fields": [{ "name": "color", "type": "String", "doc": "Its flag's color", "api": { "required": true } }]
     }
   ],
   "calls": {

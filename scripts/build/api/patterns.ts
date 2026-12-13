@@ -20,9 +20,11 @@
  *   knows besides), its queries (a method `query = "<engine call>"` whose answer the function `convert` reads, or
  *   returned as it is), its waits (a method `wait = "<engine call>"`, asynchronous: the engine asked again until the
  *   converter `ready` reads its answer as a value, past a timeout rejected; with `setting`, once the value is sent: a
- *   3D Tiles layer's box refined) and the module of its converters; a hand-written class of that module it extends
- *   (`base`, the raster layer's), whose method `values` makes the values of its creation each time it is created, its
- *   option of credits (`credits`), the types its options name from the SDK's modules (`types`)
+ *   3D Tiles layer's box refined), the map's other methods adding it from other options (a method `adds`, its
+ *   `options` made the class's by the converter `convert`: `addSplats`) and the module of its converters; a
+ *   hand-written class of that module it extends (`base`, the raster layer's), whose method `values` makes the values
+ *   of its creation each time it is created, its option of credits (`credits`), the types its options name from the
+ *   SDK's modules (`types`)
  * - setting: a field of a struct with `settings` (the camera's limits, the background): a setter, a getter where the
  *   map keeps the value as given, the engine's call, the option the bindings take again
  * - map method: a method of a class with `map_methods` (the camera's, the time's, the relief's): one engine call
@@ -141,6 +143,24 @@ export interface LayerWait {
   returns: string;
 }
 
+/** Another method of the map adding the same class from other options (`adds`: `addSplats`, a 3D Tiles layer of one
+ * file): the converter `convert` makes the class's options from them */
+export interface MapLayerAdd {
+  doc: string;
+  method: string;
+  options: Declared;
+  convert: string;
+}
+
+/** A ready-made set of a map layer's options (a struct with `preset = "<function>"`, `options = "<its options>"`: the
+ * IGN's Bâtiments 3D): the function giving them, the options it is given over them. Each field's `value` is a TypeScript
+ * literal; one with `constant = "<NAME>"` is exported as that constant too, its doc the field's */
+export interface MapLayerPreset {
+  doc: string;
+  name: string;
+  values: { name: string; value: string; constant: { name: string; doc: string } | undefined }[];
+}
+
 /** A layer the map adds that is not a feature layer (the models): its class written whole from its declaration */
 export interface MapLayer {
   name: string;
@@ -170,6 +190,10 @@ export interface MapLayer {
   queries: LayerQuery[];
   /** Its methods waiting for a state of the engine, besides its settings' (`wait` without `setting`) */
   waits: LayerWait[];
+  /** The map's other methods adding it (`adds`) */
+  adds: MapLayerAdd[];
+  /** Its options ready-made (`preset`) */
+  presets: MapLayerPreset[];
 }
 
 export interface LayerClass {
@@ -390,6 +414,37 @@ const layerQuery = (api: Api, layer: string, method: Signature): LayerQuery => {
   };
 };
 
+const mapLayerAdd = (api: Api, layer: string, method: Signature): MapLayerAdd => {
+  const convert = text(method.api.convert);
+
+  if (!convert) throw new Error(`api: ${layer}.${method.name} (adds) needs the converter of its options`);
+
+  return {
+    doc: method.doc,
+    method: camel(method.name),
+    options: structOf(api, String(method.api.options)),
+    convert,
+  };
+};
+
+const presetsOf = (api: Api, options: Declared): MapLayerPreset[] =>
+  api.items
+    .filter((item) => item.kind === 'struct' && item.api.preset && item.api.options === options.name)
+    .map((preset) => ({
+      doc: preset.doc,
+      name: String(preset.api.preset),
+      values: (preset.fields ?? []).map((field) => {
+        const value = text(field.api.value);
+        const constant = text(field.api.constant);
+
+        if (!value) throw new Error(`api: the preset ${preset.name}'s ${field.name} needs its \`value\``);
+        if (!options.fields?.some((f) => f.name === field.name))
+          throw new Error(`api: the preset ${preset.name}'s ${field.name} is not an option of ${options.name}`);
+
+        return { name: camel(field.name), value, constant: constant ? { name: constant, doc: field.doc } : undefined };
+      }),
+    }));
+
 const mapLayers = (api: Api): MapLayer[] =>
   api.items
     .filter((item) => item.kind === 'class' && item.api.map_layer)
@@ -433,6 +488,8 @@ const mapLayers = (api: Api): MapLayer[] =>
           .map((m) => ({ ...layerSetting(api, declared.name, m), relink: m.api.relink === true })),
         queries: methods.filter((m) => m.api.query).map((m) => layerQuery(api, declared.name, m)),
         waits: methods.filter((m) => m.api.wait && !m.api.setting).map((m) => layerWait(declared.name, m)),
+        adds: methods.filter((m) => m.api.adds).map((m) => mapLayerAdd(api, declared.name, m)),
+        presets: presetsOf(api, options),
       };
     });
 

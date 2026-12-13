@@ -2,7 +2,11 @@
 //! `PlayCanvas`'s compressed splats) set on the globe at a position, turned and scaled. It is drawn as a 3D Tiles layer
 //! of one tile: the file is the tile's content and the placement its transform, so the splats load, decode and draw
 //! as those of a tileset do. The tileset of that tile is made here (`tileset`) and read from memory by the layer's
-//! source (`tiles3d::source::Tiles3dSource::in_memory`).
+//! source (`tiles3d::source::Tiles3dSource::in_memory`). What `map.addSplats` takes is declared for wasm-facade
+//! (`api`).
+
+#[cfg(isard_api)]
+pub mod api;
 
 use glam::{DMat4, DVec3, DVec4};
 use isard_geodesy::body;
@@ -53,6 +57,15 @@ impl Default for Placement {
 }
 
 impl Placement {
+    /// The placement as the SDK sends it: the JSON of `SplatsOptions`' placing fields, those left out at their defaults
+    ///
+    /// # Errors
+    ///
+    /// The text is not such a JSON object
+    pub fn from_json(json: &str) -> Result<Self, serde_json::Error> {
+        serde_json::from_str(json)
+    }
+
     /// The matrix from the scene's axes (z up, x turned by `heading` from the east, `scale` metres a unit) to ECEF at
     /// its position: east, north and up there. A y-up scene is turned to z up by the decoder (`gltfUpAxis`); a y-down
     /// one is turned over after it (a half turn about x)
@@ -103,7 +116,7 @@ mod tests {
 
     #[test]
     fn the_options_left_out_take_their_defaults() {
-        let placement: Placement = serde_json::from_str(r#"{ "position": [2, 48] }"#).expect("placement");
+        let placement = Placement::from_json(r#"{ "position": [2, 48] }"#).expect("placement");
 
         assert_eq!(placement.heading, 0.0);
         assert_eq!(placement.scale, 1.0);

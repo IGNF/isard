@@ -39,7 +39,6 @@ import { SymbolLayer, type SymbolOptions, symbolStyle } from './cartography/symb
 import { VectorTiles, type VectorTilesOptions } from './cartography/vectortiles.ts';
 import { ExtrusionLayer, type ExtrusionOptions, extrusionStyle } from './city/extrusions.ts';
 import { ModelLayer } from './city/models.api.ts';
-import type { Tiles3dLayer } from './city/tiles3d.api.ts';
 import { addTrees, type TreeOptions } from './city/trees.ts';
 import { VolumeLayer, type VolumeOptions, volumeStyle } from './city/volumes.ts';
 import type { GeometryKind } from './data/columns.ts';
@@ -68,7 +67,6 @@ import { CustomLayer, type CustomLayerInterface } from './layers/custom.ts';
 import type { Layer } from './layers/layers.ts';
 import { ShaderLayer, type ShaderLayerOptions } from './layers/shader.ts';
 import { PointCloudLayer, type PointCloudOptions } from './lidar/pointclouds.ts';
-import { type SplatsOptions, splatsTileset } from './lidar/splats.ts';
 import { createCanvas, labelCanvas, watchPixelRatio } from './map/canvas.ts';
 import { checkBasemap, report, validateNetwork } from './map/checks.ts';
 import { Clock } from './map/clock.ts';
@@ -1593,19 +1591,6 @@ export class GeoMap extends GeoMapApi {
     if (before) this.moveLayer(layer, before);
 
     return layer;
-  }
-
-  /**
-   * Gaussian splats of one file (a SOG), placed by hand (see `SplatsOptions`): a scene captured in its own axes set at a
-   * position on the globe, turned and scaled; drawn as the splats of 3D Tiles are, blended over the scene; under `before`
-   * if given
-   */
-  addSplats(options: SplatsOptions): Tiles3dLayer {
-    return this.addTiles3d({
-      url: splatsTileset(options),
-      ...(options.opacity !== undefined && { opacity: options.opacity }),
-      ...(options.before && { before: options.before }),
-    });
   }
 
   /**

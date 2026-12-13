@@ -226,6 +226,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `refine` and `bounds` (a new wasm-facade pattern of isard's: a method asking the engine again until a state is
   reached, past its timeout rejected with the method's name). `Tiles3dStyle` is in `types.api.ts`. Its compressed
   textures are an argument of the engine's `addTiles3d` (`setTiles3dCompressTextures` removed).
+- `addSplats` and `SplatsOptions` are declared in Rust (`isard-layers::city::splats::api`) and generated with the 3D
+  Tiles layer they make (a new wasm-facade pattern of isard's: another map method adding a map layer's class from other
+  options, `adds`). The engine places the file: the engine's `addTiles3d` takes the placement as JSON (`splats`), makes
+  the tileset of one tile (`city::splats`) and reads it from memory, no `data:` URL. `lidar/splats.ts` is gone.
+- The IGN's Bâtiments 3D ready-made, `batiments3d()` and `BATIMENTS_3D_URL`, are declared in Rust
+  (`isard-layers::city::tiles3d::api`, `Batiments3d`) and generated into `city/tiles3d.api.ts` (a new wasm-facade
+  pattern of isard's: a map layer's options ready-made, `preset`); `isard` and `isard/geoplateforme` export them as
+  before.
 
 ### Added
 

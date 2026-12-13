@@ -32,6 +32,7 @@ import {
   type LayerSetting,
   type LayerWait,
   type MapLayer,
+  type MapLayerPreset,
   type MapMethod,
   type Model,
   modelOf,
@@ -529,6 +530,23 @@ const creationField = (layer: MapLayer): string[] => {
   ];
 };
 
+/** A map layer's options ready-made: its constants, then the function giving them, the options given over them */
+const presetOf = (preset: MapLayerPreset, options: string): string[] => {
+  const constants = preset.values.flatMap(({ value, constant }) =>
+    constant ? [tsDoc(constant.doc), `export const ${constant.name} = ${value};`, ''] : [],
+  );
+  const values = preset.values.map(({ name, value, constant }) => `${name}: ${constant?.name ?? value}`);
+
+  return [
+    ...constants,
+    tsDoc(preset.doc),
+    `export const ${preset.name} = (options: Partial<${options}> = {}): ${options} => ({`,
+    `  ${[...values, '...options'].join(', ')},`,
+    '});',
+    '',
+  ];
+};
+
 /** A map layer's file: its options, its class over the map's `Layer`, its settings sent by its converters */
 const mapLayerFile = (api: Api, layer: MapLayer, imports: Record<string, string>): string => {
   const path = `${T}/${layer.file}`;
@@ -546,8 +564,9 @@ const mapLayerFile = (api: Api, layer: MapLayer, imports: Record<string, string>
     ]),
   ].filter((c): c is string => c !== undefined && c !== 'sendDrape');
   const fromConverters = [...(layer.base ? [layer.base] : []), ...converters];
+  const optionsInterfaces = [layer.options, ...layer.adds.map((a) => a.options)];
   const typesUsed = [
-    ...(layer.options.fields ?? []).map((f) => fieldType(api, f)),
+    ...optionsInterfaces.flatMap((o) => o.fields ?? []).map((f) => fieldType(api, f)),
     ...layer.settings.map((s) => s.type),
     ...layer.queries.map((q) => q.returns),
     ...layer.waits.map((w) => w.returns),
@@ -589,14 +608,17 @@ const mapLayerFile = (api: Api, layer: MapLayer, imports: Record<string, string>
     `import type { Engine } from '${fromHere('wasm/isard_webgpu.js')}';`,
     `import { ${fromConverters.join(', ')} } from '${layer.converters}';`,
     '',
-    tsDoc(layer.options.doc),
-    `export interface ${layer.options.name} extends Placement {`,
-    ...(layer.options.fields ?? []).flatMap((f) => [
-      tsDoc(f.doc, '  '),
-      `  ${camel(f.name)}${f.api.required ? '' : '?'}: ${fieldType(api, f)};`,
+    ...optionsInterfaces.flatMap((options) => [
+      tsDoc(options.doc),
+      `export interface ${options.name} extends Placement {`,
+      ...(options.fields ?? []).flatMap((f) => [
+        tsDoc(f.doc, '  '),
+        `  ${camel(f.name)}${f.api.required ? '' : '?'}: ${fieldType(api, f)};`,
+      ]),
+      '}',
+      '',
     ]),
-    '}',
-    '',
+    ...layer.presets.flatMap((preset) => presetOf(preset, layer.options.name)),
     tsDoc(layer.doc),
     `export class ${layer.name} extends ${layer.base ?? 'Layer'} {`,
     ...creationField(layer),
@@ -665,12 +687,21 @@ const addMapLayers = (layers: MapLayer[]): string[] =>
         ]
       : [`    return this.place(${made}, options.before);`];
 
+    const others = layer.adds.flatMap((add) => [
+      tsDoc(add.doc, '  '),
+      `  ${add.method}(options: ${add.options.name}): ${layer.name} {`,
+      `    return this.place(new ${layer.name}(this.host, ${add.convert}(options)), options.before);`,
+      '  }',
+      '',
+    ]);
+
     return [
       tsDoc(layer.doc, '  '),
       `  ${layer.method}(options: ${layer.options.name}): ${layer.name} {`,
       ...body,
       '  }',
       '',
+      ...others,
     ];
   });
 
@@ -765,7 +796,17 @@ const mapFile = (model: Model, imports: Record<string, string>): string => {
     ...layers.flatMap((l) => [`  ${l.layer},`, `  type ${l.options.name},`]).sort(),
     "} from './data/features.api.ts';",
     "import type { Layer } from './layers/layers.ts';",
-    ...model.mapLayers.map((l) => `import { ${l.name}, type ${l.options.name} } from './${l.file}';`),
+    // Each map layer's class and options, and the converters of its other methods' options (`adds`)
+    ...model.mapLayers.flatMap((l) => {
+      const types = [l.options, ...l.adds.map((a) => a.options)].map((o) => `type ${o.name}`);
+      const converters = l.adds.map((a) => a.convert);
+      const fromConverters = `./${join(dirname(l.file), l.converters)}`;
+
+      return [
+        `import { ${[l.name, ...types].join(', ')} } from './${l.file}';`,
+        ...(converters.length ? [`import { ${converters.join(', ')} } from '${fromConverters}';`] : []),
+      ];
+    }),
     ...new Set(
       model.mapMethods.filter((m) => m.on === 'function').map((m) => `import { ${m.call} } from './${m.from}';`),
     ),
