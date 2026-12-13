@@ -143,13 +143,13 @@ pub enum Material {
     /// A point cloud's node's points (`meshes::vertices::points` instances), facing the screen, opaque: sized in pixels or by
     /// their level's spacing, square or round, colored by their RGB, class, altitude or intensity; drawn in the frame,
     /// or `lit` into the layer's targets (`Pass::Offscreen`: their colors and depth, which `Edl` lays over the frame),
-    /// and the picking pass (each point its handle)
+    /// and the picking pass (each point its handle; `points`)
     Points {
         /// Lit by Eye-Dome Lighting: drawn off the frame
         lit: bool,
     },
-    /// A point cloud's points laid over the frame from its targets (`Pass::Offscreen`'s), shaded by Eye-Dome Lighting
-    /// (each pixel by the depths of its neighbours), their depth written: over the screen, its group from 0
+    /// A layer's lit draws laid over the frame from its targets (`Pass::Offscreen`'s), shaded by Eye-Dome Lighting
+    /// (each pixel by the depths of its neighbours; `edl`), their depth written: over the screen, its group from 0
     Edl,
     /// A 3D tile's Gaussian splats, projected by compute (`compute::Kernel::SplatsProject`) back to front: a quad an
     /// instance, blended over the finest level
@@ -625,8 +625,8 @@ pub enum Bindings<'a> {
         /// Its primitive's image (binding 1, `Group::tables`; the backend's white texel without)
         image: Group<'a>,
     },
-    /// A point cloud's points laid over the frame (`Material::Edl`, its group 0): its uniforms (the view's near and far,
-    /// the strength and radius), the points' colors at 1, their depth packed at 2
+    /// A layer's lit draws laid over the frame (`Material::Edl`, its group 0): its uniforms (the view's near and far,
+    /// the strength and radius), the lit colors at 1, their depth packed at 2
     Edl {
         /// Its uniforms and the layer's targets
         edl: Group<'a>,
