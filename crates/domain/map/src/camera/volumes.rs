@@ -1,16 +1,18 @@
-//! How a view sees the bounding volumes of a tree that is not one of Web Mercator tiles (a 3D Tiles tileset): each
-//! node's sphere, and its oriented box where it has one, kept inside the frustum and in front of the globe's horizon;
-//! its distance to the eye, its geometric error on screen, the order it loads in. A box on the ground (`Focus`) has
-//! its nodes refined to the finest whatever their error, first, in view or not.
+//! How a view sees the bounding volumes of a tree that is not one of Web Mercator tiles (a 3D Tiles tileset, a point
+//! cloud's octrees): each node's sphere, and its oriented box where it has one, kept inside the frustum and in front of
+//! the globe's horizon; its distance to the eye, its geometric error on screen, the order it loads in. A box on the
+//! ground (`Focus`) has its nodes refined to the finest whatever their error, first, in view or not.
 //!
 //! `StreamedVolumes` is what the streaming of such a tree traverses with (`isard_graphic_engine::streaming::View`),
 //! each node's volume read by its key from the source that knows it, in f64 (`map::camera::tiles` is its twin for the
-//! Web Mercator tiles).
+//! Web Mercator tiles). Its nodes load the largest error first; `foveal` puts those near the middle of the screen
+//! before the others, as Potree orders a point cloud's nodes.
 
 use super::View;
 use glam::{DVec3, DVec4};
 use isard_graphic_engine::spatial::SpatialTree;
 use isard_graphic_engine::streaming::{self, Frustum, Measure};
+use std::borrow::Borrow;
 
 /// A node's bounding volume, as its source read it
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -111,6 +113,8 @@ pub struct Seen {
     pub error: f64,
     /// Its distance to the eye (pixels of the view's local frame): to the nearer of its sphere and its box
     pub distance: f64,
+    /// Its sphere's center in the view's local frame (pixels)
+    pub center: DVec3,
 }
 
 impl View {
@@ -138,7 +142,20 @@ impl View {
         Some(Seen {
             error: volume.error * scale * self.center_distance / distance,
             distance,
+            center,
         })
+    }
+
+    /// The angle (radians) between the line of sight (the eye to the view's center) and the eye to `center`, a point of
+    /// the view's local frame (`Seen::center`): 0 in the middle of the screen
+    #[must_use]
+    pub fn off_axis(&self, center: DVec3) -> f64 {
+        let sight = (DVec3::new(0.0, 0.0, self.lift) - self.eye).normalize_or_zero();
+
+        sight
+            .dot((center - self.eye).normalize_or_zero())
+            .clamp(-1.0, 1.0)
+            .acos()
     }
 }
 
@@ -191,34 +208,48 @@ impl ViewBox {
 const FOCUS_FIRST: f64 = 1e12;
 
 /// A view as the streaming of a tree of bounding volumes traverses with it: each node measured by its volume, read by
-/// its key (`volume`); the nodes of a focus box refined to the finest, first, in view or not
+/// its key (`volume`: a volume the source holds, or one it computes); the nodes of a focus box refined to the finest,
+/// first, in view or not
 pub struct StreamedVolumes<'a, F> {
     view: &'a View,
     /// The view's frustum, computed once a traversal
     frustum: Frustum,
     focus: Option<Focus>,
+    /// The nodes near the middle of the screen wanted first (`foveal`)
+    foveal: bool,
     /// The volume of a node, by its source's key
     volume: F,
 }
 
-impl<'a, F: Fn(u64) -> &'a Volume> StreamedVolumes<'a, F> {
+impl<'a, F: Fn(u64) -> V, V: Borrow<Volume>> StreamedVolumes<'a, F> {
     /// The measure of `view`, its nodes' volumes read by `volume`, the nodes meeting `focus` refined to the finest
     pub fn new(view: &'a View, focus: Option<Focus>, volume: F) -> Self {
         Self {
             frustum: view.frustum(),
             view,
             focus,
+            foveal: false,
             volume,
         }
     }
+
+    /// The nodes near the middle of the screen wanted first: a node's error divided by one plus twice its angle from
+    /// the line of sight (radians), as Potree orders a point cloud's nodes (its `priority`), a node at the edge of the
+    /// screen asked after a finer one in the middle
+    #[must_use]
+    pub fn foveal(self) -> Self {
+        Self { foveal: true, ..self }
+    }
 }
 
-impl<'a, F: Fn(u64) -> &'a Volume> streaming::View for StreamedVolumes<'a, F> {
+impl<F: Fn(u64) -> V, V: Borrow<Volume>> streaming::View for StreamedVolumes<'_, F> {
     /// The node's volume as the view sees it: its error on screen, the largest wanted first (the coarse tiles and the
-    /// near ones: the most visible gaps, as Cesium orders its requests). A node meeting the focus box is refined
-    /// whatever its error and comes first, the nearest first; out of view, it is measured all the same
+    /// near ones: the most visible gaps, as Cesium orders its requests), those near the middle of the screen first
+    /// when `foveal`. A node meeting the focus box is refined whatever its error and comes first, the nearest first;
+    /// out of view, it is measured all the same
     fn measure<C>(&self, tree: &SpatialTree<C>, node: u32) -> Option<Measure> {
         let volume = (self.volume)(tree.key(node));
+        let volume = volume.borrow();
         let seen = self.view.measure_volume(&self.frustum, volume);
 
         if self.focus.is_some_and(|focus| focus.meets(volume)) {
@@ -230,9 +261,17 @@ impl<'a, F: Fn(u64) -> &'a Volume> streaming::View for StreamedVolumes<'a, F> {
             });
         }
 
-        seen.map(|seen| Measure {
-            error: seen.error,
-            priority: -seen.error,
+        seen.map(|seen| {
+            let priority = if self.foveal {
+                -seen.error / (1.0 + 2.0 * self.view.off_axis(seen.center))
+            } else {
+                -seen.error
+            };
+
+            Measure {
+                error: seen.error,
+                priority,
+            }
         })
     }
 }
@@ -347,5 +386,31 @@ mod tests {
 
         assert!(focused.error.is_infinite() && focused.priority < in_view.priority);
         assert!(in_view.priority < 0.0 && (in_view.priority + in_view.error).abs() < 1e-9);
+    }
+
+    #[test]
+    fn foveal_nodes_in_the_middle_of_the_screen_come_before_those_at_its_edge() {
+        // Two nodes of the same size seen at about the same distance, one in the middle of a view looking down, the
+        // other near its edge
+        let view = view(15.0, 0.0);
+        let volumes = [sphere(3.06, 50.63, 10.0), sphere(3.064, 50.63, 10.0)];
+        let mut tree = SpatialTree::<()>::new(DVec3::ZERO);
+        let node = |key| isard_graphic_engine::spatial::Node {
+            key,
+            bounds: [0.0; 4],
+            error: 8.0,
+            flags: 0,
+        };
+
+        tree.set_roots(&[node(0), node(1)]);
+
+        // The volumes computed by value, as a source of volumes not held does
+        let measured = StreamedVolumes::new(&view, None, |key| volumes[key as usize]).foveal();
+        let middle = streaming::View::measure(&measured, &tree, 0).unwrap();
+        let edge = streaming::View::measure(&measured, &tree, 1).unwrap();
+
+        assert!(middle.priority < edge.priority, "{middle:?} {edge:?}");
+        assert!((middle.priority + middle.error).abs() < 1e-6 * middle.error);
+        assert!(edge.priority > -edge.error);
     }
 }

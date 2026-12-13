@@ -44,7 +44,10 @@
 //! - a budget of weight (`max_weight`: the splats of the 3D Tiles, the points of a point cloud): the nodes taken by
 //!   priority, the most wanted first, each refined only while the weight of those selected before it and its own
 //!   stay within it (Potree's `pointBudget`); past it, a node replacing its children is drawn as it is, one adding to
-//!   its parent left out. A node's weight is its content's, told once loaded (`weigh`).
+//!   its parent left out. A node's weight is its content's: told by its source when the node joins the tree
+//!   (`Source::weight`: a point cloud's entry says its points), or once its content is loaded (`weigh`);
+//! - requests a second at most (`requests_per_second`: a server that allows only so many, the Géoplateforme's ten), a
+//!   second's worth at once, the others asked as the time comes.
 //!
 //! A node's children may come with its content rather than from its source (`spatial::CHILDREN_IN_CONTENT`: a 3D
 //! Tiles' external tileset, a subtree of implicit tiling): the node is asked as any other, its load giving its children
@@ -130,6 +133,12 @@ pub trait Source {
 
     /// The children of node `key`, into `out`; none for a leaf
     fn children(&self, key: u64, out: &mut Vec<Node>);
+
+    /// The weight of node `key`'s content (`Policy::max_weight`) when its source knows it before the content loads (a
+    /// point cloud's entry says its points); 0 when it is told once loaded (`Streaming::weigh`)
+    fn weight(&self, _key: u64) -> usize {
+        0
+    }
 }
 
 /// How a view sees the nodes of a tree
@@ -269,7 +278,7 @@ pub struct Load {
 
 /// What a source asks of its streaming besides the defaults (the module's doc), each part off in `Policy::default()`:
 /// the vector tiles keep it so, the rasters set it all
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 #[expect(
     clippy::struct_excessive_bools,
     reason = "independent parts of a source's policy, not a state machine"
@@ -300,6 +309,9 @@ pub struct Policy {
     /// The weight of the nodes selected at most (`weigh`), taken by priority; `usize::MAX`: no budget (the traversal
     /// goes depth first)
     pub max_weight: usize,
+    /// Requests a second at most, a second's worth at once (a token bucket: the point clouds of the Géoplateforme,
+    /// which allows ten); infinite: no limit
+    pub requests_per_second: f64,
 }
 
 impl Default for Policy {
@@ -314,6 +326,7 @@ impl Default for Policy {
             ask_refined: false,
             siblings: 0,
             max_weight: usize::MAX,
+            requests_per_second: f64::INFINITY,
         }
     }
 }
@@ -442,6 +455,8 @@ pub struct Streaming<C> {
     /// Requests in flight the server takes (halved at each `throttled`, one more at each content loaded), and until
     /// when it takes none (ms)
     throttle: (usize, f64),
+    /// The requests the rate allows now (`Policy::requests_per_second`), counted at a time (ms)
+    tokens: (f64, f64),
     /// The nodes the last traversal selected, the most wanted first
     wanted: Vec<u32>,
     /// The nodes it refined whose content is asked (`Policy::ask_refined`), the most wanted first; with them, the
@@ -488,6 +503,7 @@ impl<C> Streaming<C> {
             flying: false,
             some_absent: false,
             throttle: (usize::MAX, f64::NEG_INFINITY),
+            tokens: (f64::INFINITY, f64::NEG_INFINITY),
             wanted: Vec::new(),
             refined: Vec::new(),
             asks: Vec::new(),
@@ -830,8 +846,7 @@ impl<C> Streaming<C> {
             if step == RegionStep::ToRead && !self.tree.has(node, CHILDREN_IN_CONTENT) {
                 children.clear();
                 source.children(self.tree.key(node), &mut children);
-                self.tree.add_children(node, &children);
-                self.nodes.resize(self.tree.len(), NodeState::default());
+                self.add_children(source, node, &children);
                 step = self.region_step(node, read, levels);
             }
 
@@ -1035,6 +1050,18 @@ impl<C> Streaming<C> {
             source.roots(&mut roots);
             self.tree.set_roots(&roots);
             self.nodes.resize(self.tree.len(), NodeState::default());
+            for root in self.tree.roots() {
+                self.nodes[root as usize].weight = source.weight(self.tree.key(root));
+            }
+        }
+    }
+
+    /// Adds the children of `node` its source computed, each weighed by it (`Source::weight`)
+    fn add_children<S: Source>(&mut self, source: &S, node: u32, children: &[Node]) {
+        self.tree.add_children(node, children);
+        self.nodes.resize(self.tree.len(), NodeState::default());
+        for child in self.tree.children(node) {
+            self.nodes[child as usize].weight = source.weight(self.tree.key(child));
         }
     }
 
@@ -1164,8 +1191,7 @@ impl<C> Streaming<C> {
             if coarse && !through && self.tree.has(node, CHILDREN_UNKNOWN) {
                 children.clear();
                 source.children(self.tree.key(node), &mut children);
-                self.tree.add_children(node, &children);
-                self.nodes.resize(self.tree.len(), NodeState::default());
+                self.add_children(source, node, &children);
             }
 
             let node_weight = self.nodes[node as usize].weight;
@@ -1581,6 +1607,11 @@ impl<C> Streaming<C> {
             return true;
         }
 
+        if let Err(next) = self.take_token(now) {
+            plan.wake = earliest(plan.wake, Some(next));
+            return false;
+        }
+
         // A refresh of an out of date content takes its place: it needs no room
         if self.tree.content(node).is_some() {
             if let Some(refreshing) = plan.refreshing.as_mut() {
@@ -1600,6 +1631,28 @@ impl<C> Streaming<C> {
         });
 
         true
+    }
+
+    /// Takes a request's token at `now` (ms) when the rate allows one (`Policy::requests_per_second`, a second's worth
+    /// at most); else when the next one is there (ms)
+    fn take_token(&mut self, now: f64) -> Result<(), f64> {
+        let rate = self.policy.requests_per_second;
+
+        if !rate.is_finite() {
+            return Ok(());
+        }
+
+        let (tokens, at) = self.tokens;
+        let elapsed = (now - at).max(0.0) / 1000.0;
+        let tokens = (tokens + elapsed * rate).min(rate.max(1.0));
+
+        if tokens >= 1.0 {
+            self.tokens = (tokens - 1.0, now);
+            Ok(())
+        } else {
+            self.tokens = (tokens, now);
+            Err(now + (1.0 - tokens) / rate * 1000.0)
+        }
     }
 
     /// Whether the contents held and asked for, the refreshes aside, are at `max_contents`. The refreshes in flight
@@ -3013,5 +3066,60 @@ mod tests {
         s.weigh(node_of(&s, (0, 0, 0)), 11);
         s.update(&source, &view, (true, false), 1.0);
         assert_eq!(tiles(&s, s.wanted()), [(0, 0, 0)]);
+    }
+
+    /// A quadtree whose source knows each tile's weight before it loads: `weight` for every tile of level 1
+    struct Weighed {
+        weight: usize,
+    }
+
+    impl Source for Weighed {
+        fn roots(&self, out: &mut Vec<Node>) {
+            Quadtree { deepest: 2 }.roots(out);
+        }
+
+        fn children(&self, key: u64, out: &mut Vec<Node>) {
+            Quadtree { deepest: 2 }.children(key, out);
+        }
+
+        fn weight(&self, key: u64) -> usize {
+            if tile(key).0 == 1 { self.weight } else { 0 }
+        }
+    }
+
+    #[test]
+    fn a_weight_the_source_knows_counts_before_the_content_loads() {
+        let mut s = streaming();
+        let view = Wants(vec![(2, 0, 0), (2, 2, 0)]);
+
+        s.policy.max_weight = 10;
+        // Each tile of level 1 weighs more than the budget: drawn as they are, not refined, though none is loaded
+        s.update(&Weighed { weight: 11 }, &view, (true, false), 0.0);
+        assert_eq!(tiles(&s, s.wanted()), [(1, 0, 0), (1, 1, 0)]);
+    }
+
+    #[test]
+    fn requests_are_held_to_their_rate_a_seconds_worth_at_once() {
+        let mut s = streaming();
+        let source = Quadtree { deepest: 4 };
+        let view = Wants((0..16).map(|i| (4, i, 0)).collect());
+
+        s.policy.requests_per_second = 4.0;
+
+        // Four at once; the next due once a token is back, a quarter of a second later
+        let wake = s.update(&source, &view, (true, false), 1000.0);
+
+        assert_eq!(asked(&mut s).len(), 4);
+        assert_eq!(wake, Some(1250.0));
+        s.update(&source, &view, (false, false), 1100.0);
+        assert_eq!(asked(&mut s), []);
+        s.update(&source, &view, (false, false), 1250.0);
+        assert_eq!(asked(&mut s), [(4, 4, 0)]);
+
+        // No limit by default
+        let mut s = streaming();
+
+        s.update(&source, &view, (true, false), 0.0);
+        assert_eq!(asked(&mut s).len(), 16);
     }
 }
