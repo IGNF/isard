@@ -454,19 +454,15 @@ describe('point clouds', () => {
     expect(reported).toEqual([]);
   });
 
-  test('the Géoplateforme is asked 8 times a second at most; a tileset.json is 3D Tiles', async () => {
+  test('the Géoplateforme is asked 8 times a second at most; a tileset.json goes to addTiles3d', async () => {
     const map = await create();
     const lidar = map.addPointCloud({ url: 'https://data.geopf.fr/telechargement/download/x.copc.laz' });
 
     expect(engineOf(map).last('setPointCloudStyle')?.[1]).toSatisfy((n) => (n as Float64Array)[13] === 8);
-
-    const tiles = map.addPointCloud({ url: 'points/tileset.json', pointSize: 4 });
-
-    expect(tiles.format).toBe('3dtiles');
-    expect(engineOf(map).last('setTiles3dStyle')).toEqual([tiles.id, 16, 1, 4, new Float32Array()]);
-    tiles.setStyle({ pointSize: 5 });
-    expect(engineOf(map).last('setTiles3dStyle')).toEqual([tiles.id, 16, 1, 5, new Float32Array()]);
-    expect(tiles.info()).toBeUndefined();
+    expect(() => map.addPointCloud({ url: 'points/tileset.json', pointSize: 4 })).toThrow(/addTiles3d/);
+    // @ts-expect-error: the format a script may still pass
+    expect(() => map.addPointCloud({ url: 'a.copc.laz', format: '3dtiles' })).toThrow(/addTiles3d/);
+    expect(engineOf(map).last('addTiles3d')).toBeUndefined();
     expect(lidar.id).toBeGreaterThanOrEqual(0);
   });
 

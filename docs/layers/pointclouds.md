@@ -32,18 +32,16 @@ m.pick_feature(point, {"layers": [lidar]}, then=print)
 
 :::
 
-COPC and 3D Tiles points here; [EPT](#ept) and [Potree](#potree) below:
+COPC here; [EPT](#ept) and [Potree](#potree) below:
 
 - **COPC** (Cloud Optimized Point Cloud: a LAZ 1.4 file whose points are grouped in the nodes of an octree, each node a
   compressed chunk read by an HTTP range request): the IGN distributes [LiDAR HD](../guide/geoplateforme#lidar-hd) so,
   and PDAL, Entwine and untwine write it. Point formats 6, 7 and 8 (7 and 8 with colors), its hierarchy read page by
   page as the view reaches it. The server must answer range requests (`206`) and allow the `Range` header across
   origins (CORS).
-- **3D Tiles point clouds**: `.pnts` (positions plain or quantized, RGB, RGBA, RGB565 or one color, normals plain or
-  oct-encoded, Draco-compressed with `3DTILES_draco_point_compression`) and glTF points (mode 0, meshopt, quantized or
-  Draco), in a `tileset.json` (`format: '3dtiles'`, the default for a `.json` URL). They are drawn by the
-  [3D Tiles](./tiles3d) traversal, in their colors, lit by their normals; `pointSize` and `maxScreenSpaceError` apply.
-  `addTiles3d` draws them too, with meshes in the same tileset.
+
+A 3D Tiles point cloud (`.pnts`, glTF points in a `tileset.json`) is drawn by the [3D Tiles](./tiles3d) layer:
+`addTiles3d({ url, pointSize, maxScreenSpaceError })`. `addPointCloud` refuses a `tileset.json`.
 
 ## Loading
 

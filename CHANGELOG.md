@@ -7,6 +7,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- `addPointCloud` no longer reads 3D Tiles: a `tileset.json` URL, or `format: '3dtiles'`, throws an error naming
+  `addTiles3d`, which draws 3D Tiles points with the same `pointSize` and `maxScreenSpaceError` (as Cesium, deck.gl and
+  iTowns draw them through their 3D Tiles layer). `PointCloudLayer.stats()` gives only `PointCloudStats`.
+
 - A 3D Tiles layer is added the same way on every backend: `isard-engine`'s `Map::add_tiles3d` (with
   `tiles3d::Tiles3dOptions`) makes it and adds it, wgpu's `addTiles3d` and the native app's Metal map call it; the
   layer's style, features' colors, focus box and root box are its own methods (`set_style`, `set_feature_colors`,

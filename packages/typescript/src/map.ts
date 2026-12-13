@@ -1594,8 +1594,8 @@ export class GeoMap extends GeoMapApi {
   }
 
   /**
-   * A point cloud (see `PointCloudOptions`): a COPC file read by range requests (IGN's LiDAR HD…), or 3D Tiles
-   * points; with depth; under `before` if given
+   * A point cloud (see `PointCloudOptions`): a COPC file read by range requests (IGN's LiDAR HD…), an EPT or a Potree;
+   * with depth; under `before` if given. 3D Tiles points are drawn by `addTiles3d`
    */
   addPointCloud(options: PointCloudOptions): PointCloudLayer {
     return this.place(new PointCloudLayer(this, options), options.before);
