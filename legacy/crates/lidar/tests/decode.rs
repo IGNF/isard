@@ -266,7 +266,27 @@ fn check(path: &str, recorded: &Value) {
     let recorded: Value = serde_json::from_str(&recorded.to_string()).expect("JSON");
     let fixture: Value = serde_json::from_str(&std::fs::read_to_string(path).expect("the fixture")).expect("JSON");
 
-    assert_eq!(recorded, fixture);
+    assert!(
+        alike(&recorded, &fixture),
+        "{path} differs: record it again with ISARD_RECORD_POINTCLOUD=1 if the change is meant\n{recorded}"
+    );
+}
+
+/// The same JSON, numbers within 1e-9 of each other relatively: a file's bounds go through sines and arctangents,
+/// whose last digits differ between platforms' math libraries
+fn alike(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Number(x), Value::Number(y)) => {
+            let (x, y) = (x.as_f64().unwrap_or(f64::NAN), y.as_f64().unwrap_or(f64::NAN));
+
+            (x - y).abs() <= 1e-9 * x.abs().max(y.abs()).max(1.0)
+        }
+        (Value::Array(x), Value::Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(x, y)| alike(x, y)),
+        (Value::Object(x), Value::Object(y)) => {
+            x.len() == y.len() && x.iter().all(|(k, v)| y.get(k).is_some_and(|w| alike(v, w)))
+        }
+        _ => a == b,
+    }
 }
 
 #[test]
