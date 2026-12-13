@@ -722,10 +722,10 @@ impl<C> Streaming<C> {
         }
     }
 
-    /// The content of `node` gave its children (`CHILDREN_IN_CONTENT`: an external tileset, a subtree), none if it has
-    /// none: they join the tree, the node has nothing to draw of its own and is gone through from now on. Ignored when
-    /// no request waits for it (cancelled meanwhile)
-    pub fn children_loaded(&mut self, node: u32, children: &[Node]) {
+    /// The content of `node` gave its children (`CHILDREN_IN_CONTENT`: an external tileset, a subtree, a hierarchy
+    /// page), none if it has none: they join the tree, each weighed by `source` (`Source::weight`), the node has nothing
+    /// to draw of its own and is gone through from now on. Ignored when no request waits for it (cancelled meanwhile)
+    pub fn children_loaded<S: Source>(&mut self, node: u32, source: &S, children: &[Node]) {
         let Some(state) = self.nodes.get_mut(node as usize) else {
             return;
         };
@@ -740,6 +740,9 @@ impl<C> Streaming<C> {
         self.changed = true;
         self.tree.add_children_from_content(node, children);
         self.nodes.resize(self.tree.len(), NodeState::default());
+        for child in self.tree.children(node) {
+            self.nodes[child as usize].weight = source.weight(self.tree.key(child));
+        }
     }
 
     /// The weight of `node`'s content (its splats, its points), counted against `Policy::max_weight` from the next
@@ -2896,7 +2899,7 @@ mod tests {
         let load = s.take_work().load;
 
         assert_eq!(load.iter().map(|l| tile(l.key)).collect::<Vec<_>>(), [(0, 0, 0)]);
-        s.children_loaded(load[0].node, &[quad(1, 0, 0), quad(1, 1, 0)]);
+        s.children_loaded(load[0].node, &Tileset, &[quad(1, 0, 0), quad(1, 1, 0)]);
         assert_eq!(s.in_flight(), 0);
 
         // Gone through from now on, its children asked as any node
@@ -2964,7 +2967,7 @@ mod tests {
         s.update(&Country, &nothing_in_view, (true, false), 0.0);
         assert_eq!(s.take_work().load.iter().map(|l| l.key).collect::<Vec<_>>(), [0]);
         assert_eq!(s.region_ends(meets, 2), None);
-        s.children_loaded(node_with_key(&s, 0), &[node(1, 0)]);
+        s.children_loaded(node_with_key(&s, 0), &Country, &[node(1, 0)]);
 
         // The root tile's children asked of the source, the départements met read
         explore(&mut s);
@@ -2975,8 +2978,8 @@ mod tests {
         load.sort_unstable();
         assert_eq!(load, [10, 11]);
         assert_eq!(s.region_ends(meets, 2), None);
-        s.children_loaded(node_with_key(&s, 10), &[node(110, 0)]);
-        s.children_loaded(node_with_key(&s, 11), &[node(111, 0)]);
+        s.children_loaded(node_with_key(&s, 10), &Country, &[node(110, 0)]);
+        s.children_loaded(node_with_key(&s, 11), &Country, &[node(111, 0)]);
 
         // The cities are past the levels: not read, the region ends at them; nothing more asked
         explore(&mut s);
@@ -3001,7 +3004,7 @@ mod tests {
         s.explore(&Country, meets, 2);
         s.update(&Country, &nothing_in_view, (true, false), 0.0);
         s.take_work();
-        s.children_loaded(node_with_key(&s, 0), &[node(1, 0)]);
+        s.children_loaded(node_with_key(&s, 0), &Country, &[node(1, 0)]);
         s.explore(&Country, meets, 2);
         s.update(&Country, &nothing_in_view, (false, false), 1.0);
         s.take_work();

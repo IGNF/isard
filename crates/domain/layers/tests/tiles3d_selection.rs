@@ -143,7 +143,7 @@ fn settle(
                 Some(Answer::Tileset(bytes, url)) => {
                     let children = source.read(load.key, &bytes, &url).expect("a tileset read");
 
-                    streaming.children_loaded(load.node, &children);
+                    streaming.children_loaded(load.node, &*source, &children);
                 }
                 Some(Answer::Content) => streaming.loaded(load.node, (), 1).expect("asked"),
                 None => continue,
@@ -415,7 +415,7 @@ fn a_box_far_from_the_camera_gets_its_coverage() {
                     let url = url.clone();
                     let children = source.read(load.key, bytes, &url).expect("a tileset");
 
-                    streaming.children_loaded(load.node, &children);
+                    streaming.children_loaded(load.node, &*source, &children);
                 }
             }
         }

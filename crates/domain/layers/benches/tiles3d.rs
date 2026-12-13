@@ -184,7 +184,7 @@ fn settled(source: &Tiles3dSource, view: &View) -> Streaming<()> {
                 let mut children = Vec::new();
 
                 isard_graphic_engine::streaming::Source::children(source, load.key, &mut children);
-                streaming.children_loaded(load.node, &children);
+                streaming.children_loaded(load.node, &*source, &children);
             } else {
                 let _ = streaming.loaded(load.node, (), 1);
             }
