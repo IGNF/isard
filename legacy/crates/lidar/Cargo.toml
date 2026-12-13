@@ -45,6 +45,13 @@ module = ["laz", "dep:wasm-bindgen"]
 workspace = true
 
 [dev-dependencies]
+# The decoding's benchmark (`benches/decode.rs`)
+criterion.workspace = true
 # LAZ chunks compressed in the tests (point formats 7 and 8, malformed chunks)
 laz = { version = "0.14", default-features = false }
 brotli-decompressor = "6"
+
+[[bench]]
+name = "decode"
+harness = false
+required-features = ["laz", "brotli"]

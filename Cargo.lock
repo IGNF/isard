@@ -1074,6 +1074,7 @@ name = "isard-lidar"
 version = "2.38.1"
 dependencies = [
  "brotli-decompressor",
+ "criterion",
  "glam",
  "isard-core",
  "isard-geodesy",
