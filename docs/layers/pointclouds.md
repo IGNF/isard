@@ -67,8 +67,9 @@ decoded off the frame's thread by decoding threads standing for the workers, wit
 (`add_point_cloud(urls, (resolve, crs))`: `resolve` the application's own when it is not built in, its inverse and
 code; `crs`, a `PointCloudCrs`, the geoid, the vertical scale and offset over the file's); its style typed
 (`set_point_cloud_style`, a `PointCloudStyle`: the classes over `CLASSIFICATIONS`, the ramp); its counters, description and points picked as the page's
-(`point_cloud_stats`, `point_cloud_info`, `point_cloud_point`). Its points and their Eye-Dome Lighting are drawn from the
-scene (`isard_scene::lidar::points`), by wgpu and Metal alike.
+(`point_cloud_stats`, `point_cloud_info`, `point_cloud_point`: the hit's node and index). Its points and their Eye-Dome
+Lighting are drawn by the graphic engine's renderer (`isard_graphic_engine::renderer::{points, edl}`), by wgpu and Metal
+alike.
 
 ## A survey cut in tiles
 

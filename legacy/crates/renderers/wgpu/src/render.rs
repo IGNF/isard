@@ -248,8 +248,6 @@ pub fn stencil_clear(device: &wgpu::Device, (format, samples): (wgpu::TextureFor
     })
 }
 
-pub use isard_graphic_engine::renderer::draw::PICK_ID_MAX;
-
 /// The format of the picking pass's target (`engine::pick`): a feature's number and the layer's ordinal
 pub const PICK_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 

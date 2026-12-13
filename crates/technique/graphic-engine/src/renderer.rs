@@ -4,7 +4,8 @@
 //! passes as a graph (`graph`) and walked into their targets (`frame`), a vector tile's buffers uploaded (`tiles`), the
 //! feature layers' tables of each feature's style, value and visibility (`feature_tables`), a
 //! decoded mesh's (`meshes`: a model's, a 3D tile's) and its images (`images`), Gaussian splats sorted and projected
-//! (`splats`), a model drawn at many instances (`models`), a 3D Tiles layer's draws (`tiles3d`) and its tiles' fades
+//! (`splats`), a model drawn at many instances (`models`), a point cloud's draws (`points`) and the Eye-Dome Lighting a
+//! layer asks for (`edl`), a 3D Tiles layer's draws (`tiles3d`) and its tiles' fades
 //! (`fades`), a tiled source's pages in a texture array and their Mercator page table (`pages`), the parts each piece
 //! of lines is drawn in over the relief, drawn and read back (`parts`), the anchor of a layer
 //! drawn over the ground and its page tables over the relief and a draped raster (`overlay`), its lists and
@@ -19,6 +20,7 @@
 pub mod compute;
 pub mod custom;
 pub mod draw;
+pub mod edl;
 pub mod encode;
 pub mod fades;
 pub mod feature_tables;
@@ -33,6 +35,7 @@ pub mod overlay;
 pub mod pages;
 pub mod parts;
 pub mod picking;
+pub mod points;
 pub mod splats;
 pub mod tiles;
 pub mod tiles3d;

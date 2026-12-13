@@ -3,8 +3,8 @@
 
 use super::{Arrival, NodePoints, PointCloudLayer};
 use crate::layer::Frame;
-use crate::render::layers::points::GpuPoints;
 use isard_engine::loading::{COOLDOWN_MS, State};
+use isard_graphic_engine::renderer::meshes::UploadedPoints;
 use isard_rhi::memory::{BufferUse, Gpu as _};
 use lidar::stream::intensity_range;
 use lidar::traversal::NodeId;
@@ -110,7 +110,7 @@ impl PointCloudLayer {
         source.states.replace(
             node,
             State::Ready(NodePoints {
-                points: GpuPoints { buffer, count },
+                points: UploadedPoints { buffer, count },
                 anchor,
                 up,
                 base,

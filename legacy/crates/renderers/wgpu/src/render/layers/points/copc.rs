@@ -17,7 +17,8 @@
 //! - `nodes`: the nodes' requests to the decoding workers, their grids, the rate of the requests
 //! - `upload`: what arrived taken in, the nodes' vertices put on the GPU
 //! - `selection`: the nodes selected for the view and drawn, the counters of a frame
-//! - `draw`: the look and the draws, Eye-Dome Lighting (the picking pass goes with the engine's passes)
+//! - `draw`: the look and the nodes drawn, as the graphic engine's `renderer::points` takes them (their draw list, their
+//!   numbering in the picking pass, Eye-Dome Lighting there), the point picked
 //!
 //! The style, the requests' rate and the nodes' grids are `lidar::stream`'s, shared with the engine on wgpu
 
@@ -31,11 +32,12 @@ mod source;
 mod upload;
 
 use crate::layer::{Frame, Layer};
-use crate::render::layers::points::GpuPoints;
 use glam::DVec3;
 use isard_engine::loading::{Resident, State, Unloadable};
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Mesh, Resources};
-use isard_scene::lidar::points::{EDL, PointDraws};
+use isard_graphic_engine::renderer::meshes::UploadedPoints;
+use isard_graphic_engine::renderer::picking::{Hit, Nodes};
+use isard_graphic_engine::renderer::points::PointDraws;
 use lidar::stream::{Bucket, Style};
 use lidar::traversal::{Held, NodeId, Selection};
 use source::Source;
@@ -64,21 +66,26 @@ type Vertices = JsValue;
 #[cfg(not(target_arch = "wasm32"))]
 type Vertices = Vec<u8>;
 
-/// Bits of a node's index in the key the map unloads it by (`Layer::unload`), its file's slot above them
+/// Bits of a node's index in its key (the map unloads it by it, a point picked names it), its file's slot above them
 const NODE_BITS: u32 = 20;
 
-/// Files of a cloud at most: their slots and a node's index fit in a `usize` of 32 bits (WebAssembly)
+/// Files of a cloud at most: their slots and a node's index fit in 31 bits (a `usize` of WebAssembly, a picked node)
 pub const MAX_FILES: usize = 1 << (32 - NODE_BITS - 1);
 
-/// The key of a node for the map's budget (`Layer::unloadable`)
-const fn unload_key((slot, node): NodeId) -> usize {
+/// The key of a node: for the map's budget (`Layer::unloadable`), and its number in the picking pass
+const fn node_key((slot, node): NodeId) -> usize {
     (slot << NODE_BITS) | node
+}
+
+/// The node of a key (`node_key`)
+const fn key_node(key: usize) -> NodeId {
+    (key >> NODE_BITS, key & ((1 << NODE_BITS) - 1))
 }
 
 /// The points of a node on the GPU, and where they are: the anchor of their positions, the vertical there, the
 /// altitude of the anchor (CRS z, metres)
 pub struct NodePoints {
-    points: GpuPoints,
+    points: UploadedPoints,
     anchor: DVec3,
     up: DVec3,
     base: f64,
@@ -146,7 +153,7 @@ pub struct PointCloudLayer {
     /// The decoding workers (natively, the decoding threads)
     #[cfg(target_arch = "wasm32")]
     loader: Option<JsValue>,
-    /// The points' look, uniforms and EDL: the scene's draws
+    /// The points' look, uniforms, picking numbers and EDL: the graphic engine's draws
     draws: PointDraws,
     /// Current style, set by `setPointCloudStyle`
     pub style: Style,
@@ -161,8 +168,6 @@ pub struct PointCloudLayer {
     /// Statistics of the last frame
     pub stats: PointCloudStats,
     redraw: Rc<dyn Fn()>,
-    /// The nodes of the last frame, in the order drawn, and the handle of their first point in the picking pass
-    picked: Vec<(NodeId, u32)>,
     /// Its files following the camera, a cloud cut in files (`follow_files`)
     follow: Option<follow::Follow>,
 }
@@ -187,7 +192,12 @@ impl PointCloudLayer {
             queue: VecDeque::new(),
             #[cfg(target_arch = "wasm32")]
             loader,
-            draws: PointDraws::new(&shared.memory).expect("a palette of 256 texels"),
+            draws: PointDraws::new(
+                &shared.memory,
+                &lidar::style::palette(&[]),
+                &lidar::style::ramp_texels(&lidar::style::ELEVATION_RAMP),
+            )
+            .expect("a palette of 256 texels"),
             style: Style::default(),
             auto_intensity: None,
             bucket: Bucket::default(),
@@ -196,7 +206,6 @@ impl PointCloudLayer {
             held: Held::default(),
             stats: PointCloudStats::default(),
             redraw: redraw.clone(),
-            picked: Vec::new(),
             follow: None,
         };
 
@@ -396,16 +405,20 @@ impl isard_engine::layer::LayerState for PointCloudLayer {
 
     fn unloadable(&self, frame: u64, layer: usize, out: &mut Vec<Unloadable<(usize, usize)>>) {
         for (slot, source) in self.open_sources() {
-            source.states.unloadable(frame, |i| (layer, unload_key((slot, i))), out);
+            source.states.unloadable(frame, |i| (layer, node_key((slot, i))), out);
         }
     }
 
     fn unload(&mut self, key: usize) {
-        let node = key & ((1 << NODE_BITS) - 1);
+        let (slot, node) = key_node(key);
 
-        if let Some(source) = self.source_mut(key >> NODE_BITS) {
+        if let Some(source) = self.source_mut(slot) {
             source.states.replace(node, State::Unloaded);
         }
+    }
+
+    fn pick_nodes(&self) -> Option<Nodes> {
+        Some(self.draws.pick_nodes().clone())
     }
 }
 
@@ -422,19 +435,21 @@ impl Layer for PointCloudLayer {
         Some((self.draws.list(), self))
     }
 
-    fn pick_bytes(&self, index: u32, shared: &crate::render::Shared) -> Option<(wgpu::Buffer, u64, u64)> {
-        let ((slot, node), rank) = self.picked_point(index)?;
-        let Some(State::Ready(node_points)) = self.source(slot)?.states.get(node) else {
+    fn pick_bytes(&self, hit: &Hit, shared: &crate::render::Shared) -> Option<(wgpu::Buffer, u64, u64)> {
+        let node_points = self.picked_node(hit)?;
+
+        if hit.index >= node_points.points.count {
             return None;
-        };
+        }
+
         let stride = isard_graphic_engine::renderer::meshes::vertices::points::STRIDE as u64;
         let buffer = shared.memory.objects().buffer(&node_points.points.buffer).clone();
 
-        Some((buffer, u64::from(rank) * stride, stride))
+        Some((buffer, u64::from(hit.index) * stride, stride))
     }
 
-    fn describe_pick(&self, index: u32, bytes: &[u8]) -> Option<crate::layer::PickDetail> {
-        let point = self.point(index, bytes)?;
+    fn describe_pick(&self, hit: &Hit, bytes: &[u8]) -> Option<crate::layer::PickDetail> {
+        let point = self.point(hit, bytes)?;
 
         #[cfg(target_arch = "wasm32")]
         return Some(point.to_js());
@@ -443,44 +458,21 @@ impl Layer for PointCloudLayer {
     }
 }
 
-/// Its draws: the `k`-th node drawn's points and group (`isard_scene::lidar::points`)
+/// Its draws: the `k`-th node drawn's points and group (`isard_graphic_engine::renderer::points`)
 impl Resources for PointCloudLayer {
     fn mesh(&self, draw: &Draw) -> Option<Mesh<'_>> {
-        // The EDL over the screen: no vertices
-        if draw.bindings == EDL {
-            return Some(Mesh {
-                vertices: None,
-                indices: None,
-                instances: None,
-                more: None,
-                short: false,
-            });
-        }
+        self.draws.mesh(draw, |key| {
+            let (slot, node) = key_node(key as usize);
+            let Some(State::Ready(node)) = self.source(slot)?.states.get(node) else {
+                return None;
+            };
 
-        let &((slot, node), _) = self.picked.get(draw.bindings.0 as usize)?;
-        let Some(State::Ready(node)) = self.source(slot)?.states.get(node) else {
-            return None;
-        };
-
-        Some(Mesh {
-            vertices: Some(&node.points.buffer),
-            indices: None,
-            instances: None,
-            more: None,
-            short: false,
+            Some(&node.points.buffer)
         })
     }
 
     fn bindings(&self, draw: &Draw) -> Option<Bindings<'_>> {
-        if draw.bindings == EDL {
-            return Some(Bindings::Edl {
-                edl: self.draws.edl_group()?,
-            });
-        }
-
-        Some(Bindings::Points {
-            points: self.draws.group(draw.bindings.0 as usize)?,
-        })
+        self.draws.bindings(draw)
     }
 
     fn offscreen(

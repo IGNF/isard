@@ -235,14 +235,18 @@ pub trait Layer: Any + LayerState {
         self.encode_pick(pass, encode);
     }
 
-    /// Where the data of its feature `index` picked lies on the GPU, to read back once picked (a point cloud's point:
+    /// Where the data of its feature picked (`hit`) lies on the GPU, to read back once picked (a point cloud's point:
     /// its vertex in its node's buffer): the buffer, the offset and the size (bytes, multiples of 4)
-    fn pick_bytes(&self, _index: u32, _shared: &crate::render::Shared) -> Option<(wgpu::Buffer, u64, u64)> {
+    fn pick_bytes(
+        &self,
+        _hit: &isard_graphic_engine::renderer::picking::Hit,
+        _shared: &crate::render::Shared,
+    ) -> Option<(wgpu::Buffer, u64, u64)> {
         None
     }
 
-    /// What those bytes say of its feature `index` (a point cloud's point: `pointCloudPoint`)
-    fn describe_pick(&self, _index: u32, _bytes: &[u8]) -> Option<PickDetail> {
+    /// What those bytes say of its feature picked (a point cloud's point: `pointCloudPoint`)
+    fn describe_pick(&self, _hit: &isard_graphic_engine::renderer::picking::Hit, _bytes: &[u8]) -> Option<PickDetail> {
         None
     }
 }
