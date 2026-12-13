@@ -132,7 +132,7 @@ export type WorkerRequest =
     }
   | {
       /** The files of a vector tile of LiDAR HD's tiles (`tile`: zoom, column, row) at `url`, as bytes
-       * (`isard_lidar::files::to_bytes`) */
+       * (`isard_layers::lidar::files::to_bytes`) */
       type: 'lidarHdTile';
       id: number;
       url: string;

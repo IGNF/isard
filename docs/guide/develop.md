@@ -13,8 +13,8 @@ crates/domain/geodesy/                 the domain computations: the bodies' elli
 legacy/crates/core/             the base (camera and its flat views, tile selection, draw list, polygons, styles) and the trades'
                                 folders (cartography, city, networks, analysis, imagery); the vector tiles module of the basemap
                                 workers (its `module` feature)
-legacy/crates/lidar/            point clouds: COPC (LAS header, octree hierarchy, LAZ chunks), the octree traversal; the LAZ
-                                decoder is built apart, the point cloud module of the workers
+legacy/crates/lidar/            point clouds: the former octree hierarchy and its traversal (their formats in
+                                isard-layers::lidar, the workers' module in bindings/points)
 legacy/crates/scene/            the scene without a GPU: each layer's state and draw lists (a folder per trade), the frame's graph
 legacy/crates/engine/           the map without a GPU: its camera's moves, its layers and their loading within budgets, its host
                                 behind ports (a browser's, a native app's)
@@ -139,7 +139,7 @@ It plays each crate on its own too, without the map nor a GPU, on the repository
 cargo run -q -p isard-tools -- inspect examples/wind/gfs-wind-10m.grib2       # isard-weather: each grid
 cargo run -q -p isard-tools -- inspect crates/domain/layers/data/tiles3d/lille_L11_00.b3dm  # isard-layers: the tile decoded
 cargo run -q -p isard-tools -- inspect crates/domain/layers/data/lidar/paris_header.bin \
-  --page crates/domain/layers/data/lidar/paris_page.bin --chunk crates/domain/layers/data/lidar/paris_4-4-10-1.laz  # isard-lidar: COPC
+  --page crates/domain/layers/data/lidar/paris_page.bin --chunk crates/domain/layers/data/lidar/paris_4-4-10-1.laz  # isard-layers: COPC
 cargo run -q -p isard-tools -- tiles --zoom 15 --pitch 60     # isard-core: the tiles the camera chooses
 cargo run -q -p isard-tools -- draws                          # isard-scene: the draw lists, the frame's passes
 ```

@@ -16,6 +16,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- A point cloud's formats are read in `isard-layers::lidar` (feature `lidar`, with `laz` and `brotli`): the LAS header,
+  the LAZ chunks, the COPC, EPT and Potree hierarchies, a node's vertices, the file's CRS to ECEF, a VPC's and LiDAR HD's
+  files, the default classes and altitude ramp, moved from `legacy/crates/lidar`, which keeps its traversal until it
+  moves onto the streaming. The workers' point cloud modules (`isard_points_bg.wasm`, `isard_potree_bg.wasm`) are built
+  by `bindings/points` and `bindings/potree`, their exports unchanged. One ramp of colors in texels,
+  `isard_data::style::ramp_texels`, for the feature layers and the points.
 - `addPointCloud` no longer reads 3D Tiles: a `tileset.json` URL, or `format: '3dtiles'`, throws an error naming
   `addTiles3d`, which draws 3D Tiles points with the same `pointSize` and `maxScreenSpaceError` (as Cesium, deck.gl and
   iTowns draw them through their 3D Tiles layer). `PointCloudLayer.stats()` gives only `PointCloudStats`.

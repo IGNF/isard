@@ -63,7 +63,7 @@ a cloud is read the same way, COPC, EPT and Potree (2.0, 1.x) alike: its head, i
 range requests through the application's
 network (`host::native::Network`, which answers a range with `206` and gives a `429`'s `Retry-After`), its nodes
 decoded off the frame's thread by decoding threads standing for the workers, with the workers' code
-(`isard_lidar::decode`). Its CRS is read from the file as in a browser, the one built in
+(`isard_layers::lidar::points`). Its CRS is read from the file as in a browser, the one built in
 (`add_point_cloud(urls, (resolve, crs))`: `resolve` the application's own when it is not built in, its inverse and
 code; `crs`, a `PointCloudCrs`, the geoid, the vertical scale and offset over the file's); its style typed
 (`set_point_cloud_style`, a `PointCloudStyle`: the classes over `CLASSIFICATIONS`, the ramp); its counters, description and points picked as the page's
@@ -76,7 +76,7 @@ A survey of a whole country comes in many COPC files, each a tile (the IGN's LiD
 square kilometre over France, with no file above them). One layer takes them all: `files` gives the files over a box,
 the engine asks it again each time the camera stops, and opens those nearest the center (`maxFiles`, 36; a file open
 kept rather than given up for another hardly nearer), none under `minZoom` (14). The engine chooses them
-(`isard_lidar::files`), the browser's and the native one alike (`follow_point_cloud_files`, its `FilesSource`). The files open are traversed as one, by the same priorities: one `pointBudget`, one rate of requests;
+(`isard_layers::lidar::files`), the browser's and the native one alike (`follow_point_cloud_files`, its `FilesSource`). The files open are traversed as one, by the same priorities: one `pointBudget`, one rate of requests;
 their heads are asked a few at a time, the nearest first, then their pages and nodes. A file that leaves the view is
 closed, its downloads aborted and its nodes off the GPU.
 
