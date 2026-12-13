@@ -244,6 +244,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   (`isard-layers::city::tiles3d::api`, `Batiments3d`) and generated into `city/tiles3d.api.ts` (a new wasm-facade
   pattern of isard's: a map layer's options ready-made, `preset`); `isard` and `isard/geoplateforme` export them as
   before.
+- A 3D Tiles layer is added the same way on every backend: `isard-engine`'s `Map::add_tiles3d` (with
+  `tiles3d::Tiles3dOptions`) makes it and adds it, wgpu's `addTiles3d` and the native app's Metal map call it; the
+  layer's style, features' colors, focus box and root box are its own methods (`set_style`, `set_feature_colors`,
+  `set_focus`, `bounds`, the box about a sphere `isard-map`'s `Volume::degrees_box`), the wgpu bindings only call them.
 
 ### Added
 

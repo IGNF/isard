@@ -35,6 +35,27 @@ impl Volume {
         error: f64::INFINITY,
         oriented: None,
     };
+
+    /// The box about its bounding sphere: west, south, east, north (degrees, the latitudes within the poles), bottom
+    /// and top (metres); a tileset of any URL framed by `fitBounds`
+    #[must_use]
+    pub fn degrees_box(&self) -> [f64; 6] {
+        /// Metres of a degree of latitude, and of longitude at the equator
+        const METRES_PER_DEGREE: f64 = 111_320.0;
+
+        let [lon, lat, height] = self.center.to_array();
+        let dlon = self.radius / (METRES_PER_DEGREE * lat.to_radians().cos().max(0.01));
+        let dlat = self.radius / METRES_PER_DEGREE;
+
+        [
+            lon - dlon,
+            (lat - dlat).max(-90.0),
+            lon + dlon,
+            (lat + dlat).min(90.0),
+            height - self.radius,
+            height + self.radius,
+        ]
+    }
 }
 
 /// An oriented box bounding a node, in the east-north-up frame at its center
@@ -227,6 +248,20 @@ mod tests {
         (camera.width, camera.height) = (1200.0, 800.0);
         camera.set_view(3.06, 50.63, zoom, pitch, 0.0);
         camera.view()
+    }
+
+    #[test]
+    fn a_spheres_box_spans_its_radius_in_degrees_and_metres() {
+        let volume = Volume {
+            center: DVec3::new(2.35, 60.0, 100.0),
+            ..sphere(0.0, 0.0, 1113.2)
+        };
+        let [west, south, east, north, bottom, top] = volume.degrees_box();
+
+        // A hundredth of a degree of latitude; twice that of longitude at 60°, where a degree is half as long
+        assert!((north - south - 0.02).abs() < 1e-9);
+        assert!((east - west - 0.04).abs() < 1e-9);
+        assert!((bottom + 1013.2).abs() < 1e-9 && (top - 1213.2).abs() < 1e-9);
     }
 
     fn sphere(lon: f64, lat: f64, radius: f64) -> Volume {

@@ -11,8 +11,7 @@ mod bindings;
 pub(crate) mod gpu;
 
 use crate::layer::{Frame, Layer};
-use backend::WgpuTiles;
-use std::rc::Rc;
+pub(crate) use backend::WgpuTiles;
 use wasm_bindgen::prelude::*;
 
 pub(crate) use isard_engine::tiles3d::Images;
@@ -42,20 +41,10 @@ impl std::ops::DerefMut for Tiles3dLayer {
     }
 }
 
-impl Tiles3dLayer {
-    /// Starts loading the root tileset `url` through `tasks`; `redraw` is called when something arrives
-    pub fn new(
-        (device, queue, shared): (&wgpu::Device, &wgpu::Queue, &crate::render::Shared),
-        url: String,
-        max_error: f64,
-        tasks: Rc<std::cell::RefCell<isard_layers::city::tiles3d::task::ContentTasks>>,
-        redraw: &Rc<dyn Fn()>,
-    ) -> Self {
-        let backend = WgpuTiles::new(device, queue, shared);
-
-        Self {
-            tiles: Tiles::new(backend, url, max_error, tasks, redraw),
-        }
+/// The engine's layer drawn by wgpu, as the engine's map holds it (`Map::add_tiles3d`)
+impl From<Tiles> for Box<dyn Layer> {
+    fn from(tiles: Tiles) -> Self {
+        Box::new(Tiles3dLayer { tiles })
     }
 }
 
