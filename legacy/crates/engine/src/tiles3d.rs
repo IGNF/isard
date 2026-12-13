@@ -346,6 +346,64 @@ impl<B: TileBackend> Tiles3dLayer<B> {
         self.source.root_tile().map(|key| self.source.volume(key))
     }
 
+    /// The box of its root tile, about its bounding sphere: west, south, east, north (degrees), bottom and top (metres
+    /// above the ellipsoid, the geoid's height added for a layer of altitudes); None before its root tileset
+    #[must_use]
+    pub fn bounds(&self) -> Option<[f64; 6]> {
+        let root = self.root_volume()?;
+        let [west, south, east, north, bottom, top] = root.degrees_box();
+        let geoid = self.geoid_height(root.center.x, root.center.y);
+
+        Some([west, south, east, north, bottom + geoid, top + geoid])
+    }
+
+    /// How its tiles are refined and drawn: the screen-space error (CSS pixels) above which a tile is refined, its
+    /// opacity, the size of its points (CSS pixels, 2 if not given, 64 at most) and a color (RGB 0-1) tinting its
+    /// textures and coloring its untextured meshes
+    pub fn set_style(&mut self, max_error: f64, opacity: f32, point_size: Option<f64>, color: Option<[f32; 3]>) {
+        self.max_error = max_error;
+        self.opacity = opacity;
+        self.color = color.map(|rgb| rgb.map(|c| c.clamp(0.0, 1.0)));
+        self.point_size = point_size
+            .filter(|s| s.is_finite() && *s > 0.0)
+            .unwrap_or(2.0)
+            .min(64.0);
+    }
+
+    /// Each feature's color from now on (none: the layer's): every tile asks for its colors again
+    pub fn set_feature_colors(&mut self, colors: Option<FeatureColors>) {
+        self.feature_colors = colors;
+        self.colors_version = self.colors_version.wrapping_add(1).max(1);
+    }
+
+    /// A box loaded to its finest tiles, first, in view or not: west, south, east, north (degrees), bottom and top
+    /// (metres above the ellipsoid); None for none. A layer of altitudes has its tiles stand at them: the box lowered
+    /// by the geoid
+    pub fn set_focus(&mut self, focus: Option<[f64; 6]>) {
+        self.focus = focus.map(|[west, south, east, north, bottom, top]| {
+            let geoid = self.geoid_height(f64::midpoint(west, east), f64::midpoint(south, north));
+
+            Focus {
+                west,
+                south,
+                east,
+                north,
+                bottom: bottom - geoid,
+                top: top - geoid,
+            }
+        });
+        self.focus_selected = false;
+    }
+
+    /// The geoid's height at a longitude and latitude for a layer of altitudes (metres), 0 for the others
+    fn geoid_height(&self, lon: f64, lat: f64) -> f64 {
+        if self.geoid {
+            isard_geodesy::geoid::height(lon, lat)
+        } else {
+            0.0
+        }
+    }
+
     /// The layer of the tileset at `url`, loaded from its first frame through `tasks`; `redraw` is called when
     /// something arrives
     fn new(backend: B, url: String, max_error: f64, tasks: Rc<RefCell<ContentTasks>>, redraw: &Rc<dyn Fn()>) -> Self {

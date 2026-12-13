@@ -7,6 +7,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- A 3D Tiles layer is added the same way on every backend: `isard-engine`'s `Map::add_tiles3d` (with
+  `tiles3d::Tiles3dOptions`) makes it and adds it, wgpu's `addTiles3d` and the native app's Metal map call it; the
+  layer's style, features' colors, focus box and root box are its own methods (`set_style`, `set_feature_colors`,
+  `set_focus`, `bounds`, the box about a sphere `isard-map`'s `Volume::degrees_box`), the wgpu bindings only call them.
+
 - A raster's `{time}` is filled by the engine: `Engine.addRaster` and `setRasterSource` take the template and the time
   shown (`time`), replaced by `isard-layers::xyz::template::at_time`; the page fills the template of the tiles it
   draws itself (COGs, grids, data masks) with the same function, by the map module's internal `urlAtTime`.
