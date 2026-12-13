@@ -31,9 +31,9 @@ map.addLines({
 await fills.whenLoaded();
 
 // One value per feature, colored by the ramp: one texture upload
-fills.setValues(Float32Array.from(fills.features, (f) => f.properties.population));
+fills.setValues(Float32Array.from(fills.features(), (f) => f.properties.population));
 map.addSymbols({
-  data: [...fills.features],
+  data: fills.features(),
   text: (p) => p.nom_offici,
   size: [
     [10, 10],
@@ -56,10 +56,10 @@ const add = (files: Iterable<File>) => {
       map.addLines({ data, color: '#174f80', width: 1.5 });
       await added.whenLoaded();
 
-      const bounds = boundsOf(added.features);
+      const bounds = boundsOf(added.features());
 
       if (bounds) map.fitBounds(bounds, { padding: 40 });
-      status.textContent = `${added.features.length} features added`;
+      status.textContent = `${added.features().length} features added`;
     } catch (error) {
       status.textContent = error instanceof Error ? error.message : String(error);
     }

@@ -46,7 +46,7 @@ This layer stays thin and stable. A domain rule or a computation never goes ther
 2. If a wasm-facade pattern is missing (the getter of a layer's style, for example), **extend the pattern**:
    `scripts/build/api/patterns.ts` and the target (`scripts/build/api/targets/typescript.ts`, `layerClass()`) for
    isard, or wasm-facade itself if it is a generic case. A hand-written base class that generated classes extend
-   (`FeatureLayer` in `packages/typescript/src/data/features.ts`) counts as generated territory: a new public member
+   (`FeatureLayerBase` in `packages/typescript/src/data/features.ts`) counts as generated territory: a new public member
    goes to the generator, not to that base. If its neighbour (`setStyle`) is still hand-written there, move the pair
    to the generator, or stop and say so in the report; never add the member by hand next to it.
 3. `bun run api` (or `bun run build`), then `bun run lint`, which runs `wasm-facade check`.
@@ -57,7 +57,7 @@ This layer stays thin and stable. A domain rule or a computation never goes ther
 - A public SDK class written entirely by hand, while its options and its settings exist in Rust.
 - Docs written in TS for a member declared in Rust.
 - A `*.api.ts` file modified by hand (it will be overwritten at the next build).
-- A public member added to a hand-written base class of generated classes (`FeatureLayer`).
+- A public member added to a hand-written base class of generated classes (`FeatureLayerBase`).
 - A getter named other than `getX()`: getters are methods everywhere, as wasm-facade generates them (`getMaxPitch`;
   `accessors = "methods"` in `wasm-facade.toml`) and as MapLibre names them (`getStyle`, `getPaintProperty`); no
   read-only property.

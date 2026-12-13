@@ -1,6 +1,8 @@
 /**
  * Feature layers: lines, circles and fills from GeoJSON or a GeoArrow table, kept in columns (`data/columns.ts`),
- * styled per feature. A style value is a constant, zoom stops (`[[zoom, value], …]`, linear in between, as MapLibre's
+ * styled per feature. Their public methods are declared in Rust (`isard_layers::feature_layers::api`) and written in
+ * `features.api.ts` over the base here (`FeatureLayerBase`): the data as the page keeps it, the style sent to the
+ * engine. A style value is a constant, zoom stops (`[[zoom, value], …]`, linear in between, as MapLibre's
  * `interpolate linear zoom`), or a function of the feature returning either, evaluated once per feature when the data
  * or the style change (once for all when it is the same for all): the engine keeps the result in textures, and
  * restyling, recoloring by values or filtering never touches the geometry.
@@ -12,6 +14,7 @@ import { crsOfWkt } from '../geodesy/wkt.ts';
 import { Layer } from '../layers/layers.ts';
 import { report } from '../map/checks.ts';
 import type { Json } from '../style/vectorstyle.ts';
+import type { FeatureLayerData } from '../types.api.ts';
 import type { LayerHost } from '../types.ts';
 import { parseColor, type Ramp, rampTexels } from '../util/color.ts';
 import type { Feature, FeatureCollection, FeatureData, Geometry, Position, Properties } from '../util/geojson.ts';
@@ -32,7 +35,8 @@ import {
   toMercator,
 } from './columns.ts';
 import type { FeatureLayerStyle } from './features.api.ts';
-import type { FeatureFileRead, FeatureFileSource } from './files.ts';
+import type { FeatureFile } from './files.api.ts';
+import type { FeatureFileRead } from './files.ts';
 import { type GeoArrowTable, geoArrowColumns, isGeoArrowTable } from './geoarrow.ts';
 import { crsOf, reproject } from './reproject.ts';
 
@@ -93,17 +97,6 @@ export const sourceOf = <P>(
 
   return { features: data.features, crs: name === undefined || isGeographic(name) ? undefined : getCrs(name) };
 };
-
-/** A file of features a layer reads off the page (GeoJSON, KML, GPX, CSV, TopoJSON, Shapefile): at a URL, its bytes,
- * or a Shapefile's parts. The layer starts empty and draws its features once read */
-export interface FeatureFile extends FeatureFileSource {
-  /** The CRS of its coordinates, over the one the file names (a GeoJSON's `crs`, a Shapefile's `.prj`); a CSV's and a
-   * KML's default longitudes and latitudes. One isard cannot place: `registerCrs` names it, then its name */
-  crs?: CrsLike | undefined;
-}
-
-/** What the lines, circles and fills take: GeoJSON, a GeoArrow table, or a file */
-export type FeatureLayerData<P = Properties> = FeatureData<P> | GeoArrowTable | FeatureFile;
 
 /** Whether data is a file to read (`{ url | bytes | parts, format }`) */
 export const isFeatureFile = (data: unknown): data is FeatureFile =>
@@ -179,14 +172,16 @@ export const polygonGeometry = (features: readonly Feature<unknown>[], crs?: Crs
 /** The geometry each kind of feature layer draws */
 const GEOMETRY_KINDS = { circles: 'points', fills: 'polygons', lines: 'lines', volumes: 'polygons' } as const;
 
-/** What every feature layer shares: its data (`D`, read into its rows `R`), its style in the engine, values, filter */
-export abstract class FeatureLayer<
+/** What every feature layer keeps and sends to the engine: its data (`D`, read into its rows `R`), its style, its
+ * values; its public methods are the generated `FeatureLayer`'s (`features.api.ts`) */
+export abstract class FeatureLayerBase<
   P,
   S extends FeatureLayerStyle<P>,
   D = FeatureLayerData<P>,
   R extends FeatureRows<P> = FeatureLayerRows<P>,
 > extends Layer {
   protected rows: R;
+  /** @internal One value per feature, colored through the style's ramp (`setValues`) */
   protected values: Float32Array | undefined;
 
   /** @internal */
@@ -209,9 +204,8 @@ export abstract class FeatureLayer<
   /** The reading of the file last given, resolved for other data */
   #reading: Promise<void> = Promise.resolve();
 
-  /** Resolves once the file given as data (`{ url | bytes | parts, format }`) is read and its features drawn; rejects
-   * when it cannot be read (the console says so too). At once for other data */
-  whenLoaded(): Promise<void> {
+  /** @internal The reading of the file given as data (`whenLoaded`) */
+  protected fileRead(): Promise<void> {
     return this.#reading;
   }
 
@@ -226,7 +220,8 @@ export abstract class FeatureLayer<
 
     if (filesRead.get(data)?.has(kind)) return;
 
-    const { crs: _, ...source } = data;
+    const given: FeatureFile = data;
+    const { crs: _, ...source } = given;
     const read = this.map.readFeatures(source, kind);
 
     // Its CRS read by the geodesy module: compiled while the file is read
@@ -240,7 +235,7 @@ export abstract class FeatureLayer<
 
         byKind.set(kind, readColumns(features, kind, data.crs));
         filesRead.set(data, byKind);
-        this.setData(data);
+        this.replaceData(data);
       }),
     );
     this.#reading.catch(report);
@@ -258,39 +253,35 @@ export abstract class FeatureLayer<
       this.map.requestRender();
   }
 
-  /** The features, in the order of the data (their index is what `pick` returns): those given, or made from a table's
-   * columns */
-  get features(): readonly Feature<P>[] {
-    return this.toGeoJson().features;
-  }
-
-  /** The feature of a picked index: the one given, or made from a table's columns */
-  featureAt(index: number): Feature<P> | undefined {
+  /** @internal The feature of an index (`featureAt`): the one given, or made from a table's columns */
+  protected featureOf(index: number): Feature<P> | undefined {
     return this.rows.feature(index);
   }
 
-  /** The features as GeoJSON in longitudes and latitudes: those given, or made from a table's columns (its export) */
-  toGeoJson(): FeatureCollection<P> {
+  /** @internal The features in longitudes and latitudes (`features`): those given, or made from a table's columns */
+  protected featureList(): Feature<P>[] {
     const { rows } = this;
 
     // GeoJSON given in another CRS: reprojected in one call
-    if (isGeoJsonRows(rows)) return { type: 'FeatureCollection', features: [...rows.lonLat()] };
+    if (isGeoJsonRows(rows)) return [...rows.lonLat()];
 
-    return {
-      type: 'FeatureCollection',
-      features: Array.from({ length: rows.length }, (_, i) => rows.feature(i)).filter((f) => f !== undefined),
-    };
+    return Array.from({ length: rows.length }, (_, i) => rows.feature(i)).filter((f) => f !== undefined);
   }
 
-  /** Replaces the features; the style is evaluated again for them */
-  setData(data: D): void {
+  /** @internal The features as a GeoJSON collection (`toGeoJson`) */
+  protected featureCollection(): FeatureCollection<P> {
+    return { type: 'FeatureCollection', features: this.featureList() };
+  }
+
+  /** @internal New data (`setData`): read, the style evaluated again for it */
+  protected replaceData(data: D): void {
     this.replaceRows(this.read(data));
     this.readFile(data);
   }
 
   /** @internal Replaces the features by features already in columns, in Mercator (a WFS followed, `map.followWfs`) */
   setColumns(
-    this: FeatureLayer<P, FeatureLayerStyle<P>, FeatureLayerData<P>, FeatureLayerRows<P>>,
+    this: FeatureLayerBase<P, FeatureLayerStyle<P>, FeatureLayerData<P>, FeatureLayerRows<P>>,
     columns: FeatureColumns<P>,
   ): void {
     this.replaceRows(columns);
@@ -311,31 +302,14 @@ export abstract class FeatureLayer<
     if (this.rows.length !== before) this.recreate();
     else {
       this.upload(this.map.engine, this.id);
-      this.applyStyle(this.map.engine, this.id);
+      this.sendStyle(this.map.engine, this.id, this.style);
     }
     this.map.requestRender();
   }
 
-  setStyle(style: Partial<S>): void {
-    this.style = { ...this.style, ...style };
-    this.applyStyle(this.map.engine, this.id);
-    this.map.requestRender();
-  }
-
-  /** One value per feature (in data order), colored through the style's `ramp`; NaN keeps a feature's color */
-  setValues(values: Float32Array | undefined): void {
-    this.values = values;
-    this.map.engine.setFeatureValues(this.id, values ?? new Float32Array(this.rows.length).fill(Number.NaN));
-    this.map.requestRender();
-  }
-
-  /** Shows only the features the predicate keeps; undefined shows them all */
-  setFilter(filter: Filter<P> | undefined): void {
-    this.setStyle({ filter } as Partial<S>);
-  }
-
-  setVisible(visible: boolean): void {
-    this.setStyle({ visible } as Partial<S>);
+  /** @internal The values sent (`setValues`); none: NaN for each feature, its color kept */
+  protected sendValues(engine: Engine, id: number, values: Float32Array | undefined): void {
+    engine.setFeatureValues(id, values ?? new Float32Array(this.rows.length).fill(Number.NaN));
   }
 
   /** Recreated in the engine at the same place (a new feature count) */
@@ -352,8 +326,8 @@ export abstract class FeatureLayer<
     const id = this.add(engine);
 
     this.#propertiesSent = undefined;
-    this.applyStyle(engine, id);
-    if (this.values) engine.setFeatureValues(id, this.values);
+    this.sendStyle(engine, id, this.style);
+    if (this.values) this.sendValues(engine, id, this.values);
 
     return id;
   }
@@ -367,10 +341,10 @@ export abstract class FeatureLayer<
   /** @internal Layer-specific settings (dashes, alignment) */
   protected abstract applyExtra(engine: Engine, id: number): void;
 
-  /** @internal The style sent to the engine, evaluated there feature by feature; the properties first when it reads
-   * them and the engine does not have these rows' */
-  protected applyStyle(engine: Engine, id: number): void {
-    const { rows, style } = this;
+  /** @internal The style sent to the engine (`setStyle`), evaluated there feature by feature; the properties first when
+   * it reads them and the engine does not have these rows' */
+  protected sendStyle(engine: Engine, id: number, style: S): void {
+    const { rows } = this;
     const properties = (index: number) => rows.properties(index);
 
     if (readsProperties(style) && this.#propertiesSent !== rows) {

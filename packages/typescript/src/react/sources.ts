@@ -7,7 +7,8 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import type { FeatureCollection, FeatureFile, Properties } from '../data/features.ts';
+import type { FeatureCollection, Properties } from '../data/features.ts';
+import type { FeatureFile } from '../data/files.api.ts';
 import type { GeoMap } from '../map.ts';
 import type { ogcFeatures as ogcFeaturesOf } from '../services/services.api.ts';
 import { request } from '../util/fetch.ts';

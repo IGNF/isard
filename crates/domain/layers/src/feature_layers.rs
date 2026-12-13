@@ -10,7 +10,10 @@
 //!   (`isard_graphic_engine::renderer::feature_tables`) and the draw it lists each frame for the squares in view
 //! - `sources`: the services their features come from (a WFS, OGC API - Features): the requests and the paging
 //! - `follow`: a WFS followed as the camera moves, tile by tile at one level, streamed as the view's tiles are
+//! - `api`: the layers of the public API, declared for wasm-facade (never compiled)
 
+#[cfg(isard_api)]
+pub mod api;
 pub mod circles;
 pub mod fills;
 pub mod follow;

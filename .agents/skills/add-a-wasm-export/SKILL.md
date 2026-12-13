@@ -1,6 +1,6 @@
 ---
 name: add-a-wasm-export
-description: The steps to add or change an engine call exposed to JavaScript (a js_name method of Engine, wasm-bindgen) in isard — where to write it, what the export method contains, the doc, the build, the checks, the generated files to redo. Use when the TypeScript needs a new map.engine.* call (« ajouter un export wasm »), when changing an export's signature, and when declaring an engine = "…" call in legacy/crates/engine/src/public.
+description: The steps to add or change an engine call exposed to JavaScript (a js_name method of Engine, wasm-bindgen) in isard — where to write it, what the export method contains, the doc, the build, the checks, the generated files to redo. Use when the TypeScript needs a new map.engine.* call (« ajouter un export wasm »), when changing an export's signature, and when declaring an engine = "…" call in the api module of its trade.
 ---
 
 # Add a wasm export
@@ -30,7 +30,7 @@ change.
    The body delegates: a few lines, no computation. The `js_name` is the Rust name in camelCase, the same words.
 3. **The doc**: every export documented (the lint enforces it), with `# Errors` if it returns a `Result`.
 4. **Build**: `bun run build` rebuilds the wasm and its declaration `packages/typescript/src/wasm/isard_webgpu.d.ts`.
-5. **If it carries the public API**: declare it in `legacy/crates/engine/src/public/` with `engine = "<jsName>"`, then
+5. **If it carries the public API**: declare it in the `api` module of its trade (`crates/domain/layers/src/feature_layers/api.rs`) with `engine = "<jsName>"`, then
    `bun run api`. `wasm-facade check`, in the lint, rejects a declared call that is not exported or is exported twice.
 6. **Call it from the TS side** from the class that needs it, once per tile or per batch, never per feature.
 8. **React Native**: if the public API changes, rebuild `packages/react-native`, then a full `bun run test` before

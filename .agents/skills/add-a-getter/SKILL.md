@@ -27,7 +27,7 @@ hand-written base class `FeatureLayer`, is not generated yet. The steps also say
 3. **Name it after its setter, as a `getX()` method**, never a read-only property: `getStyle()` for `setStyle`
    (as `PointCloudLayer` has it), `getMaxPitch()` for `setMaxPitch` (wasm-facade generates the pair), MapLibre's
    pairs when imitating MapLibre (`getPaintProperty(layer, name)` for `setPaintProperty`).
-4. **If it is declared in Rust**, add `getter` to the field's `api(...)` attribute in `legacy/crates/engine/src/public/`,
+4. **If it is declared in Rust**, add `getter` to the field's `api(...)` attribute in the `api` module of its trade (`crates/domain/layers/src/feature_layers/api.rs`),
    then `bun run api`. It is not written by hand.
 5. **Test it**: set, then get returns the given value; changing the returned object throws (frozen) and changes
    nothing.

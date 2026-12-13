@@ -36,9 +36,9 @@ map.addLines({
 
 await fills.whenLoaded();
 
-fills.setValues(Float32Array.from(fills.features, (f) => f.properties.population));
+fills.setValues(Float32Array.from(fills.features(), (f) => f.properties.population));
 map.addSymbols({
-  data: [...fills.features],
+  data: fills.features(),
   text: (p) => p.nom_offici,
   size: [
     [10, 10],
@@ -58,7 +58,7 @@ window.addEventListener('drop', (event) => {
 
     await added.whenLoaded();
 
-    const bounds = boundsOf(added.features);
+    const bounds = boundsOf(added.features());
 
     if (bounds) map.fitBounds(bounds, { padding: 40 });
   });

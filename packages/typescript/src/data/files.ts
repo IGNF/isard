@@ -18,9 +18,7 @@ import {
 } from '../wasm/isard_features.js';
 import embedded from '../wasm/isard_features_wasm.js';
 import type { AttributeColumn, GeometryKind } from './columns.ts';
-
-/** The formats a feature layer reads from a file */
-export type FeatureFileFormat = 'geojson' | 'kml' | 'gpx' | 'csv' | 'topojson' | 'shapefile';
+import type { FeatureFile } from './files.api.ts';
 
 /** A Shapefile's parts given one by one (files dropped together): its `.shp`, and as far as given its attributes
  * (`.dbf`), CRS (`.prj`'s WKT) and encoding (`.cpg`: `UTF-8`, `1252`, any label the browser decodes) */
@@ -33,27 +31,7 @@ export interface ShapefileParts {
 
 /** A file of features as the worker reads it: where its bytes are and how to read them (what the page keeps of
  * `FeatureFile`, the CRS, stays on the page) */
-export interface FeatureFileSource {
-  /** Its URL; a Shapefile's: its zip archive, or its `.shp`, the `.dbf`, `.prj` and `.cpg` beside it fetched too */
-  url?: string | undefined;
-  /** Its bytes (a `File` dropped, read); a Shapefile's: its zip archive */
-  bytes?: Uint8Array | ArrayBuffer | undefined;
-  /** A Shapefile's parts, given one by one */
-  parts?: ShapefileParts | undefined;
-  format: FeatureFileFormat;
-  /** A CSV's column of longitudes (or x), default the first named lon, lng, long, longitude or x */
-  lon?: string | undefined;
-  /** A CSV's column of latitudes (or y), default the first named lat, latitude or y */
-  lat?: string | undefined;
-  /** A CSV's column of WKT geometries (`POINT (2.35 48.85)`), over `lon` and `lat`; default the first named wkt,
-   * geometry, geom or the_geom */
-  wkt?: string | undefined;
-  /** A CSV's separator, default the one of `,`, `;` and tab its first line has most of */
-  delimiter?: string | undefined;
-  /** A TopoJSON's object (default its first), or the Shapefile of that base name in a zip archive holding several
-   * (default the first) */
-  name?: string | undefined;
-}
+export type FeatureFileSource = Omit<FeatureFile, 'crs'>;
 
 /** A file's features as the worker read them: their geometry in the file's CRS (Mercator is the page's), the CRS the
  * file names (a GeoJSON's `crs` member, a Shapefile's `.prj`), their attributes a column each */
