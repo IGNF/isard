@@ -1,8 +1,8 @@
 /**
  * Point clouds: a COPC file (Cloud Optimized Point Cloud: LAZ 1.4 with an octree, read by HTTP range requests, as the
  * IGN distributes LiDAR HD), many of them (a survey cut in tiles, opened as the camera moves: `files`, or a Virtual
- * Point Cloud listing them, `.vpc`) or a 3D Tiles point cloud (`.pnts`, glTF points). The
- * COPC file's CRS comes from its WKT (built-in CRSs, or registered ones: `registerCrs`) or the `crs` option; altitudes
+ * Point Cloud listing them, `.vpc`), an EPT or a Potree. A 3D Tiles point cloud (`.pnts`, glTF points) is a 3D Tiles
+ * layer: `addTiles3d`. The COPC file's CRS comes from its WKT (built-in CRSs, or registered ones: `registerCrs`) or the `crs` option; altitudes
  * in NGF-IGN69 (Lambert-93, the CC zones) are raised by the RAF20 geoid height onto the ellipsoid of the relief and
  * the 3D Tiles.
  */
@@ -26,7 +26,6 @@ import type {
   PointCloudOwnCrs,
   PointCloudPoint,
   PointCloudStats,
-  Tiles3dStats,
 } from '../wasm/isard_webgpu.js';
 
 /** What the points are colored by */
@@ -66,7 +65,7 @@ export interface PointCloudStyle {
   /** Intensities mapped from black to white; default the bulk of the first node's (2nd to 98th percentile) */
   intensityRange?: [min: number, max: number];
   /** CSS pixels: a node is refined while the spacing of its points covers more on screen (default 1.5; lower is finer
-   * and heavier). For 3D Tiles, their screen-space error (default 16) */
+   * and heavier) */
   maxScreenSpaceError: number;
   /** Points drawn at most, the nearest and the coarsest first (default 3 000 000) */
   pointBudget: number;
@@ -102,8 +101,8 @@ export interface VirtualPointCloud {
 export interface PointCloudOptions extends Partial<PointCloudStyle>, Placement {
   /** A COPC file (`.copc.laz`), an EPT (its `ept.json`: its nodes' LAZ files beside it), a Potree 2.0 (its
    * `metadata.json`, `hierarchy.bin` and `octree.bin` beside it), a Potree 1.x (its `cloud.js`), a Virtual Point Cloud of
-   * COPC files (`.vpc`: its files over the view opened as with `files`, from zoom 0 unless `minZoom`) or a 3D Tiles
-   * `tileset.json` of points; or `files` */
+   * COPC files (`.vpc`: its files over the view opened as with `files`, from zoom 0 unless `minZoom`); or `files`.
+   * A 3D Tiles `tileset.json` is refused: `addTiles3d` draws its points */
   url?: string;
   /** A COPC point cloud cut in tiles (the IGN's LiDAR HD: `lidarHd()`, a VPC: `vpcFiles`, or the page's own): its files
    * over the view, asked again each
@@ -113,9 +112,8 @@ export interface PointCloudOptions extends Partial<PointCloudStyle>, Placement {
   minZoom?: number;
   /** With `files`: files open at most, the nearest the center (default 36) */
   maxFiles?: number;
-  /** Default: `'ept'` for an `ept.json`, `'potree'` for a `metadata.json` or a `cloud.js`, `'3dtiles'` for another `.json` URL, else
-   * `'copc'` */
-  format?: 'copc' | 'ept' | 'potree' | '3dtiles';
+  /** Default: `'ept'` for an `ept.json`, `'potree'` for a `metadata.json` or a `cloud.js`, else `'copc'` */
+  format?: 'copc' | 'ept' | 'potree';
   /** The CRS of a COPC file without a WKT, or whose CRS is not built in (`proj4('EPSG:2992')`) */
   crs?: CrsLike;
   /** Its altitudes are above the geoid (NGF-IGN69), raised by the RAF20 geoid height; default for Lambert-93 and the
@@ -265,21 +263,27 @@ const absolute = (url: string): string => {
   return base ? new URL(url, base).href : url;
 };
 
-/** The format of a point cloud's URL: an EPT's `ept.json`, a Potree's `metadata.json` (2.0) or `cloud.js` (1.x), a 3D Tiles `tileset.json`
- * (any other JSON), else COPC */
-const formatOf = (url: string): 'copc' | 'ept' | 'potree' | '3dtiles' => {
+/** The error for a 3D Tiles point cloud, which the 3D Tiles layer draws */
+const notTiles3d = (url: string): Error =>
+  new Error(
+    `isard: addPointCloud does not read 3D Tiles (${url}): use addTiles3d({ url, pointSize, maxScreenSpaceError })`,
+  );
+
+/** The format of a point cloud's URL: an EPT's `ept.json`, a Potree's `metadata.json` (2.0) or `cloud.js` (1.x), else
+ * COPC. Any other JSON is a 3D Tiles `tileset.json`, refused */
+const formatOf = (url: string): 'copc' | 'ept' | 'potree' => {
   if (/(?:^|\/)ept\.json(?:[?#]|$)/i.test(url)) return 'ept';
   if (/(?:^|\/)(?:metadata\.json|cloud\.js)(?:[?#]|$)/i.test(url)) return 'potree';
+  if (/\.json(?:[?#]|$)/i.test(url)) throw notTiles3d(url);
 
-  return /\.json(?:[?#]|$)/i.test(url) ? '3dtiles' : 'copc';
+  return 'copc';
 };
 
-/** A point cloud (`GeoMap.addPointCloud`): COPC, EPT, Potree (1.x, 2.0) or 3D Tiles points; `pickFeature` gives a COPC, EPT
- * or Potree point's attributes */
+/** A point cloud (`GeoMap.addPointCloud`): COPC, EPT or Potree (1.x, 2.0); `pickFeature` gives a point's attributes */
 export class PointCloudLayer extends Layer {
   /** Its file; undefined for a cloud cut in tiles (`files`) */
   readonly url: string | undefined;
-  readonly format: 'copc' | 'ept' | 'potree' | '3dtiles';
+  readonly format: 'copc' | 'ept' | 'potree';
   private style: PointCloudStyle;
   /** @internal Its options, the `files` of a VPC read from its URL */
   readonly options: PointCloudOptions;
@@ -291,15 +295,17 @@ export class PointCloudLayer extends Layer {
     super(map);
     if (options.url === undefined && !options.files) throw new Error('isard: a point cloud wants `url` or `files`');
 
+    // Typed out, but a script may still pass the format this layer read before 3D Tiles went to `addTiles3d`
+    const format: string | undefined = options.format;
+
+    if (format === '3dtiles') throw notTiles3d(options.url ?? '');
+
     const vpc = /\.vpc(?:[?#]|$)/i.test(options.url ?? '');
 
     this.url = options.url === undefined ? undefined : absolute(options.url);
     this.files = this.url === undefined || vpc ? [] : [this.url];
     this.format = options.format ?? formatOf(options.url ?? '');
     this.options = this.url !== undefined && vpc ? { minZoom: 0, ...options, files: vpcFiles(this.url) } : options;
-
-    const tiles = this.format === '3dtiles';
-
     this.style = {
       ...(options.colorBy ? { colorBy: options.colorBy } : {}),
       pointSize: options.pointSize ?? 2,
@@ -311,7 +317,7 @@ export class PointCloudLayer extends Layer {
       ...(options.elevationRange ? { elevationRange: options.elevationRange } : {}),
       elevationRamp: options.elevationRamp ?? ELEVATION_RAMP,
       ...(options.intensityRange ? { intensityRange: options.intensityRange } : {}),
-      maxScreenSpaceError: options.maxScreenSpaceError ?? (tiles ? 16 : 1.5),
+      maxScreenSpaceError: options.maxScreenSpaceError ?? 1.5,
       pointBudget: options.pointBudget ?? 3_000_000,
     };
   }
@@ -330,21 +336,21 @@ export class PointCloudLayer extends Layer {
   }
 
   /** Loading counters; undefined once removed, and while the map waits for a new engine (the GPU lost) */
-  stats(): PointCloudStats | Tiles3dStats | undefined {
+  stats(): PointCloudStats | undefined {
     if (this.id < 0) return undefined;
 
-    return this.format === '3dtiles' ? this.map.engine.tiles3dStats(this.id) : this.map.engine.pointCloudStats(this.id);
+    return this.map.engine.pointCloudStats(this.id);
   }
 
   /** What a COPC file says of itself (points, format, CRS, center, altitudes), once its head is read */
   info(): PointCloudInfo | undefined {
-    return this.id < 0 || this.format === '3dtiles' ? undefined : this.map.engine.pointCloudInfo(this.id);
+    return this.id < 0 ? undefined : this.map.engine.pointCloudInfo(this.id);
   }
 
   /** @internal The point picked (`pickFeature`, 'hoverfeature'): a Point at its longitude, latitude and height, its
    * attributes as properties */
   featureAt(index: number): Feature<PointCloudPoint> | undefined {
-    if (this.id < 0 || this.format === '3dtiles') return undefined;
+    if (this.id < 0) return undefined;
 
     const point = this.map.engine.pointCloudPoint(this.id, index);
 
@@ -359,13 +365,6 @@ export class PointCloudLayer extends Layer {
 
   private apply(engine: Engine, id: number): void {
     const s = this.style;
-
-    if (this.format === '3dtiles') {
-      engine.setTiles3dStyle(id, s.maxScreenSpaceError, 1, s.pointSize, new Float32Array());
-
-      return;
-    }
-
     const geoplateforme = /^https?:\/\/data\.geopf\.fr\//;
     const rate =
       this.options.requestsPerSecond ??
@@ -381,14 +380,11 @@ export class PointCloudLayer extends Layer {
 
   /** @internal */
   protected create(engine: Engine): number {
-    const id =
-      this.format === '3dtiles'
-        ? engine.addTiles3d(this.url ?? '', this.style.maxScreenSpaceError)
-        : engine.addPointCloud(this.files, ownCrs(this.options), crsNumbers(this.options));
+    const id = engine.addPointCloud(this.files, ownCrs(this.options), crsNumbers(this.options));
     const { files, minZoom, maxFiles = 36 } = this.options;
 
     // A cloud cut in tiles: its files over the view chosen by the engine each time the camera stops
-    if (files && this.format !== '3dtiles') {
+    if (files) {
       const own = typeof files === 'function' ? files : undefined;
       const source = typeof files === 'function' ? undefined : files;
 

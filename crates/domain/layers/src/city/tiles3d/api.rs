@@ -64,6 +64,13 @@ impl Tiles3dLayer {
     #[api(wait = "tiles3dBounds", ready = "boxOf", returns = "FitBox")]
     fn bounds() {}
 
+    /// Where its tiles stand inside `area` (west, south, east, north, degrees): the ground boxes of its tiles meeting
+    /// it, one after the other (west, south, east, north each), down to its external tilesets' children (for the
+    /// IGN's Bâtiments 3D, its cities: the vector tiles' buildings left out there, `buildings3d`). Its tilesets meeting
+    /// `area` are read whether it is in view or not; rejected after `timeout` milliseconds
+    #[api(wait = "tiles3dCoverage", ready = "boxesOf", returns = "number[]")]
+    fn coverage(#[api(ts = "[west: number, south: number, east: number, north: number]")] area: Page) {}
+
     /// The first feature of the tiles drawn whose properties `matches` takes (its ID, its attributes), the finest tiles
     /// first: a feature framed and loaded (`fitBounds`, `refine`) found in them, to show or color (`featureColor`);
     /// undefined if none drawn has it

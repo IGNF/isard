@@ -19,7 +19,9 @@ mesh.stats(then=print)  # { drawn, loaded, inFlight, prefetching, gpuMb, tiles, 
 :::
 
 3D Tiles 1.0 (b3dm; i3dm, a model repeated at its instances, east-north-up or by their normals, scaled, each picked
-as its feature; cmpt, its tiles drawn together; and pnts point clouds) and 1.1 (glb, triangles, points and [Gaussian splats](#gaussian-splats)), external tilesets, implicit tiling (quadtree and octree, binary or JSON subtrees,
+as its feature; cmpt, its tiles drawn together; and pnts point clouds: positions plain or quantized, RGB, RGBA, RGB565
+or one color, normals plain or oct-encoded, Draco-compressed with `3DTILES_draco_point_compression`, drawn in their
+colors, lit by their normals, `pointSize` wide) and 1.1 (glb, triangles, points and [Gaussian splats](#gaussian-splats)), external tilesets, implicit tiling (quadtree and octree, binary or JSON subtrees,
 box or region volumes), several contents per tile, compressed or not: meshopt and mesh quantization decoded in Rust,
 Draco geometry and KTX2 (Basis Universal) textures decoded in workers by isard's own modules (the same Rust decoders
 natively: `draco-core`, `basisu`), loaded on first use;

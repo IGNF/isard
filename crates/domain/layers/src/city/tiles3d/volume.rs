@@ -122,6 +122,48 @@ impl Volume {
         }
     }
 
+    /// The ground under it: west, south, east, north (degrees) about a box's eight corners or a region's own bounds,
+    /// about its sphere for a sphere (`center`, ECEF, and `radius`: its radius as degrees at its latitude). A tileset's
+    /// coverage (`Tiles3dSource::coverage`): a département's box of the IGN's Bâtiments 3D, too large for `oriented`,
+    /// is kept tight (its sphere's box would spill over its neighbours)
+    pub(super) fn ground(&self, transform: &DMat4, center: DVec3, radius: f64) -> [f64; 4] {
+        /// Metres of a degree of latitude
+        const METRES_PER_DEGREE: f64 = 111_320.0;
+
+        match *self {
+            Self::Region([west, south, east, north, ..]) => [west, south, east, north].map(f64::to_degrees),
+            Self::Box(b) => {
+                let axis = |k: usize| DVec3::new(b[k], b[k + 1], b[k + 2]);
+                let mut ground = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
+
+                for i in [-1.0, 1.0] {
+                    for j in [-1.0, 1.0] {
+                        for k in [-1.0, 1.0] {
+                            let corner = axis(0) + axis(3) * i + axis(6) * j + axis(9) * k;
+                            let at = geodesy::from_ecef(transform.transform_point3(corner));
+
+                            ground = [
+                                ground[0].min(at.x),
+                                ground[1].min(at.y),
+                                ground[2].max(at.x),
+                                ground[3].max(at.y),
+                            ];
+                        }
+                    }
+                }
+
+                ground
+            }
+            Self::Sphere(_) => {
+                let at = geodesy::from_ecef(center);
+                let dlat = radius / METRES_PER_DEGREE;
+                let dlon = dlat / at.y.to_radians().cos().max(1e-6);
+
+                [at.x - dlon, at.y - dlat, at.x + dlon, at.y + dlat]
+            }
+        }
+    }
+
     /// Volume of the implicit tile `t` of a root volume (box or region), halved along x and y (and z for an octree)
     /// at each level
     pub(super) fn subdivide(&self, t: Coord, octree: bool) -> Self {

@@ -37,6 +37,8 @@ pub struct Tile {
     pub radius: f64,
     /// Oriented bounding box, for a box or a region small enough
     pub bounds: Option<OrientedBox>,
+    /// The ground under it: west, south, east, north (degrees)
+    pub ground: [f64; 4],
     /// Geometric error, metres
     pub error: f64,
     /// REPLACE refinement (children replace it), else ADD (children are drawn with it)
@@ -202,6 +204,7 @@ fn read_tile<T: Tiles>(
         center,
         radius,
         bounds: volume.oriented(&transform),
+        ground: volume.ground(&transform, center, radius),
         error: tile.geometric_error,
         replace,
         contents: uris.iter().map(|uri| classify(url, uri)).collect(),

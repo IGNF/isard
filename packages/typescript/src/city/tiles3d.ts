@@ -196,6 +196,9 @@ export const boxOf = (box: Float64Array | undefined): FitBox | undefined => {
   return { bounds: [west, south, east, north], bottom, top };
 };
 
+/** @internal The engine's ground boxes of a coverage (west, south, east, north each) as an array */
+export const boxesOf = (boxes: Float64Array | undefined): number[] | undefined => boxes && [...boxes];
+
 /** @internal A feature of a 3D Tiles tile as the engine gives it (its properties, its index in its tile) */
 export const featureOf = (
   hit: [properties: Record<string, unknown> | undefined, feature: number] | undefined,

@@ -54,7 +54,7 @@
       "about": "Buildings and the 3D city: extrusions and roofs, 3D Tiles, IFC, glTF and COLLADA models, trees, volumes",
       "ts": "city",
       "rust": ["crates/domain/layers/src/city", "legacy/crates/scene/src/city"],
-      "uses": ["data", "geodesy", "lidar", "networks"]
+      "uses": ["data", "geodesy", "networks"]
     },
     "cartography": {
       "about": "Basemaps: raster sources (WMTS, TMS, COG, NITF, PMTiles, MBTiles, GeoPackage, OGC API tiles), rasters in another grid, vector tiles, labels, the Géoplateforme, the grids drawn on the map",

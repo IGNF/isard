@@ -4114,6 +4114,28 @@
         },
         {
           "api": {
+            "ready": "boxesOf",
+            "returns": "number[]",
+            "wait": "tiles3dCoverage"
+          },
+          "async": false,
+          "doc": "Where its tiles stand inside `area` (west, south, east, north, degrees): the ground boxes of its tiles meeting\nit, one after the other (west, south, east, north each), down to its external tilesets' children (for the\nIGN's Bâtiments 3D, its cities: the vector tiles' buildings left out there, `buildings3d`). Its tilesets meeting\n`area` are read whether it is in view or not; rejected after `timeout` milliseconds",
+          "export": "coverage",
+          "flags": [],
+          "name": "coverage",
+          "params": [
+            {
+              "api": {
+                "ts": "[west: number, south: number, east: number, north: number]"
+              },
+              "name": "area",
+              "type": "Page"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
             "convert": "featureOf",
             "query": "tiles3dFind",
             "returns": "Feature<Record<string, unknown>> | undefined"

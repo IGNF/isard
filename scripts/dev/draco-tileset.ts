@@ -18,12 +18,12 @@ import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { draco } from '@gltf-transform/functions';
 import draco3d from 'draco3dgltf';
-import { ecefLonLat } from '../../packages/typescript/src/city/tileset.ts';
 
 /** The source: the photomesh the `tiles3d` example streams */
 const SOURCE = 'https://webimaging.lillemetropole.fr/externe/maillage/2020_mel_5cm/';
-/** The middle of the piece kept (longitude, latitude: the Grand Place) and its radius (metres) */
-const CENTER = [3.0635, 50.6366] as const;
+/** The middle of the piece kept (the Grand Place, 3.0635° E, 50.6366° N, on the WGS 84 ellipsoid) in ECEF metres, as
+ * the tiles' bounding spheres are, and its radius (metres) */
+const CENTER = [4_047_574.4, 216_622.8, 4_908_004.0] as const;
 const RADIUS = 400;
 /** The finest tiles kept: their geometric error (metres); the tiles under them are left out */
 const MIN_ERROR = 0.25;
@@ -50,15 +50,12 @@ const fetchOk = async (url: string) => {
   return response;
 };
 
-/** Whether a tile's bounding sphere comes within `RADIUS` of `CENTER` (horizontally) */
+/** Whether a tile's bounding sphere comes within `RADIUS` of `CENTER` (the city's heights, tens of metres, change
+ * little against `RADIUS`) */
 const near = (tile: Tile) => {
   const [x = 0, y = 0, z = 0, radius = 0] = tile.boundingVolume.sphere ?? [];
-  const [lon, lat] = ecefLonLat([x, y, z]);
-  const metresPerDegree = (6_371_000 * Math.PI) / 180;
-  const east = (lon - CENTER[0]) * metresPerDegree * Math.cos((CENTER[1] * Math.PI) / 180);
-  const north = (lat - CENTER[1]) * metresPerDegree;
 
-  return Math.hypot(east, north) <= RADIUS + radius;
+  return Math.hypot(x - CENTER[0], y - CENTER[1], z - CENTER[2]) <= RADIUS + radius;
 };
 
 /** The b3dm files to compress (their path in the source), filled while the tree is read */
@@ -147,7 +144,7 @@ writeFileSync(
   `# The Lille photomesh, Draco
 
 A piece of the 3D model of the Métropole Européenne de Lille (2020, 5 cm, photogrammetry), its geometry compressed with
-Draco: the ${files.length} tiles within ${RADIUS} m of the Grand Place (${CENTER.join(', ')}) down to a geometric error
+Draco: the ${files.length} tiles within ${RADIUS} m of the Grand Place (3.0635° E, 50.6366° N) down to a geometric error
 of ${MIN_ERROR} m, ${(after / 1e6).toFixed(1)} MB (${(before / 1e6).toFixed(1)} MB in the source). Made by isard's
 \`scripts/dev/draco-tileset.ts\` from ${SOURCE}tileset.json; textures, bounding volumes and geometric errors unchanged.
 

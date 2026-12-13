@@ -289,6 +289,21 @@ impl Engine {
         self.layer::<Tiles3dLayer>(id)?.bounds().map(Vec::from)
     }
 
+    /// Where a 3D Tiles layer's tiles stand inside a box (west, south, east, north, degrees): the ground boxes of its
+    /// tiles meeting it, one after the other; undefined while a tileset on the way is still to read, the box then read
+    /// at the next frames whether in view or not
+    #[must_use]
+    #[wasm_bindgen(js_name = tiles3dCoverage)]
+    pub fn tiles3d_coverage(
+        &mut self,
+        id: u32,
+        #[wasm_bindgen(unchecked_param_type = "number[]")] area: &[f64],
+    ) -> Option<Vec<f64>> {
+        let area = <[f64; 4]>::try_from(area).ok()?;
+
+        self.layer_mut::<Tiles3dLayer>(id)?.coverage(area)
+    }
+
     /// Whether the walls of a 3D Tiles layer's untextured meshes show their windows: glass by day, some lit at night
     #[wasm_bindgen(js_name = setTiles3dFacades)]
     pub fn set_tiles3d_facades(&mut self, id: u32, facades: bool) {
