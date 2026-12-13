@@ -60,7 +60,7 @@ const App = () => {
     // The labels take the waypoints, once the discs' layer has read the file (the calls run in order)
     bridges.whenLoaded();
     api.addSymbols({
-      data: view.get(bridges, 'features'),
+      data: bridges.features(),
       text: js("(p) => String(p.name ?? '')"),
       // The waypoints: those with a time of their own
       filter: js('(p) => p.time !== undefined'),
