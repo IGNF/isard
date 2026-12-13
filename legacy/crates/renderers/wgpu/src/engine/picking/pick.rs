@@ -69,8 +69,8 @@ pub(in crate::engine) struct Picking {
     target: Option<picking::Target>,
     views: Vec<crate::render::shared::view::ViewGroup>,
     requests: Requests<Pending>,
-    /// What the data read back says of the features picked, by layer and feature (`Layer::describe_pick`)
-    details: Vec<((u32, u32), PickDetail)>,
+    /// What the data read back says of the features picked, by hit (`Layer::describe_pick`)
+    details: Vec<(Hit, PickDetail)>,
 }
 
 /// The answer to a picking request (`requestPick`)
@@ -162,35 +162,33 @@ impl Engine {
         })
     }
 
-    /// The point of a point cloud picked by `pollPick` (its index there): read back with the answer; undefined for
-    /// another
+    /// The point of point cloud `id` picked by `pollPick` (its index in its node, and its node): read back with the
+    /// answer; undefined for another
     #[wasm_bindgen(js_name = pointCloudPoint, unchecked_return_type = "PointCloudPoint | undefined")]
     #[must_use]
-    pub fn point_cloud_point(&self, id: u32, index: u32) -> JsValue {
+    pub fn point_cloud_point(&self, id: u32, index: u32, node: Option<u32>) -> JsValue {
+        let hit = Hit { layer: id, node, index };
+
         self.picking
             .details
             .iter()
             .rev()
-            .find(|(key, _)| *key == (id, index))
+            .find(|(key, _)| *key == hit)
             .map_or(JsValue::UNDEFINED, |(_, value)| value.clone())
     }
 }
 
 impl Engine {
-    /// The point of a point cloud picked (its index there, `take_pick`'s answer): read back with the answer; none for
-    /// another (`pointCloudPoint`)
+    /// The point of a point cloud picked (`hit`, `take_pick`'s answer): read back with the answer; none for another
+    /// (`pointCloudPoint`)
     #[cfg(not(target_arch = "wasm32"))]
     #[must_use]
-    pub fn point_cloud_point(
-        &self,
-        id: u32,
-        index: u32,
-    ) -> Option<crate::render::layers::points::copc::PointCloudPoint> {
+    pub fn point_cloud_point(&self, hit: &Hit) -> Option<crate::render::layers::points::copc::PointCloudPoint> {
         self.picking
             .details
             .iter()
             .rev()
-            .find(|(key, _)| *key == (id, index))
+            .find(|(key, _)| key == hit)
             .map(|(_, crate::layer::PickDetail::Point(point))| point.clone())
     }
 
@@ -238,14 +236,11 @@ impl Engine {
     /// Reads back the data of the feature hit when its layer keeps it on the GPU (`Layer::pick_bytes`), its details
     /// kept once there (`Layer::describe_pick`); whether the request can be answered now
     fn detail_read(&mut self, pending: &mut Pending, hit: Option<Hit>) -> bool {
-        let Some(Hit {
-            layer: layer_id, index, ..
-        }) = hit
-        else {
+        let Some(hit) = hit else {
             return true;
         };
         let Some(layer) = self.map.layers.iter().find_map(|(i, slot)| match slot {
-            Slot::Layer(layer) if *i == layer_id => Some(layer),
+            Slot::Layer(layer) if *i == hit.layer => Some(layer),
             _ => None,
         }) else {
             return true;
@@ -253,7 +248,7 @@ impl Engine {
 
         match &pending.detail {
             None => {
-                let Some((source, offset, size)) = layer.pick_bytes(index, &self.shared) else {
+                let Some((source, offset, size)) = layer.pick_bytes(&hit, &self.shared) else {
                     return true;
                 };
                 let device = &self.gpu.device;
@@ -282,14 +277,14 @@ impl Engine {
                 let described = (mapped.get() == Some(true))
                     .then(|| buffer.slice(..).get_mapped_range().ok().map(|range| range.to_vec()))
                     .flatten()
-                    .and_then(|bytes| layer.describe_pick(index, &bytes));
+                    .and_then(|bytes| layer.describe_pick(&hit, &bytes));
                 let details = &mut self.picking.details;
 
                 if let Some(value) = described {
                     if details.len() >= DETAILS {
                         details.remove(0);
                     }
-                    details.push(((layer_id, index), value));
+                    details.push((hit, value));
                 }
 
                 true

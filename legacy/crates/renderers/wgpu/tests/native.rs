@@ -1594,9 +1594,9 @@ fn cloud_point(engine: &mut Engine, id: u32) -> Option<isard_wgpu::PointCloudPoi
                     engine.take_pick(pick)
                 })
                 .expect("the pick answered");
-            let Hit { layer, index, .. } = answer.hit?;
+            let hit = answer.hit?;
 
-            (layer == id).then(|| engine.point_cloud_point(id, index)).flatten()
+            (hit.layer == id).then(|| engine.point_cloud_point(&hit)).flatten()
         })
 }
 

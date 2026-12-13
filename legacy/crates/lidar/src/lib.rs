@@ -8,11 +8,9 @@
 //!   cloud cut in tiles opened, the nearest the view's center first
 //! - `stream`: what the engines' layers share apart from the GPU: the style, the requests' rate, the nodes placed and
 //!   their grids
-//! - `style`: `isard_layers::lidar::style`'s palette and ramp, for `isard_scene::lidar::points` until slice 21.3
 
 #![forbid(unsafe_code)]
 
 pub mod copc;
 pub mod stream;
-pub mod style;
 pub mod traversal;

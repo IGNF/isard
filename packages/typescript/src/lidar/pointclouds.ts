@@ -347,12 +347,12 @@ export class PointCloudLayer extends Layer {
     return this.id < 0 ? undefined : this.map.engine.pointCloudInfo(this.id);
   }
 
-  /** @internal The point picked (`pickFeature`, 'hoverfeature'): a Point at its longitude, latitude and height, its
-   * attributes as properties */
-  featureAt(index: number): Feature<PointCloudPoint> | undefined {
+  /** @internal The point picked (`pickFeature`, 'hoverfeature'), its index in its node: a Point at its longitude,
+   * latitude and height, its attributes as properties */
+  featureAt(index: number, node?: number): Feature<PointCloudPoint> | undefined {
     if (this.id < 0) return undefined;
 
-    const point = this.map.engine.pointCloudPoint(this.id, index);
+    const point = this.map.engine.pointCloudPoint(this.id, index, node);
 
     if (!point) return undefined;
 

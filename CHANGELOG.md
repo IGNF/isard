@@ -268,6 +268,7 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   and generated; `map.followWfs` and its `FollowWfsOptions` too. isard's generator writes a union of types (its
   variants' `ts`, `generics`), a declared type in a module of its own (`file`), a map method's type parameters, and an
   optional field of a generated object as possibly undefined, as the hand-written ones.
+- A point cloud's points and their Eye-Dome Lighting drawn by the graphic engine's renderer (`renderer::points`, `renderer::edl`: one EDL per layer that asks for it); a point picked is numbered by `renderer::picking` as the frame drew it, its hit naming its node and its index there (`pointCloudPoint(id, index, node)`), so that a node loaded or dropped before the answer no longer names another point.
 
 ### Added
 

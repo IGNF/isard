@@ -27,8 +27,6 @@ isard-data = { path = "../../../crates/technique/data" }
 isard-map = { path = "../../../crates/domain/map" }
 # The flow layers' particles (`isard_weather::flow`)
 isard-weather = { path = "../weather" }
-# The point clouds' style (`lidar::stream::ColorBy`), drawn by `isard_scene::lidar::points`
-isard-lidar = { path = "../lidar" }
 
 [dev-dependencies]
 # The tiles the visual tests recorded (tests/visual/fixtures/*.gz), read by the draw list's characterization, ungzipped

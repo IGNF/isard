@@ -17,7 +17,6 @@ cargo test -p isard-lidar     # the unit tests, and the characterization of the 
 | `copc` | the octree a COPC, EPT or Potree hierarchy describes, loaded page by page (`isard_layers::lidar::copc` reads the pages) |
 | `traversal` | the nodes to draw and to load for a view, by screen-space error within a point budget; one octree per file, for a cloud of many files |
 | `stream` | what the engines' point cloud layers share apart from the GPU: the style, the rate of the requests, the nodes' grids |
-| `style` | `isard_layers::lidar::style`'s classes and ramp, re-exported for the scene's point layer until it moves to the graphic engine |
 
 `tests/`: the traversal and the hierarchy on the Paris COPC's pages (`traversal.rs`, `hierarchy.rs`), and the
 characterization recorded before slice 21 (`selection.rs`, `decode.rs`, their fixtures in `tests/fixtures/`), all

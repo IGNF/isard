@@ -223,7 +223,7 @@ impl Engine {
     }
 
     /// The style of a point cloud (`setPointCloudStyle`, typed): its classes over the defaults
-    /// (`isard_isard_layers::lidar::style::CLASSIFICATIONS`), its ramp of the altitudes
+    /// (`isard_layers::lidar::style::CLASSIFICATIONS`), its ramp of the altitudes
     pub fn set_point_cloud_style(&mut self, id: u32, style: &PointCloudStyle) {
         let shared = self.shared.clone();
 

@@ -1702,9 +1702,10 @@ fn splats_picture(name: &str, clip: Option<&[f64]>) {
     compare_nodes(&renderer, &walk(&scene, &targets), name);
 }
 
-/// A point cloud's draws (`isard_scene::lidar::points`) and its nodes' points, as the renderer reads them
+/// A point cloud's draws (`isard_graphic_engine::renderer::points`) and its nodes' points by number, as the renderer
+/// reads them
 struct Cloud<'a> {
-    draws: &'a isard_scene::lidar::points::PointDraws,
+    draws: &'a isard_graphic_engine::renderer::points::PointDraws,
     nodes: &'a [(isard_rhi::memory::Buffer, u32)],
 }
 
@@ -1713,35 +1714,15 @@ impl Resources for Cloud<'_> {
         &self,
         draw: &isard_graphic_engine::renderer::draw::Draw,
     ) -> Option<isard_graphic_engine::renderer::draw::Mesh<'_>> {
-        // The EDL over the screen: no vertices
-        let vertices = if draw.bindings == isard_scene::lidar::points::EDL {
-            None
-        } else {
-            Some(&self.nodes.get(draw.bindings.0 as usize)?.0)
-        };
-
-        Some(isard_graphic_engine::renderer::draw::Mesh {
-            vertices,
-            indices: None,
-            instances: None,
-            more: None,
-            short: false,
-        })
+        self.draws
+            .mesh(draw, |node| self.nodes.get(node as usize).map(|(buffer, _)| buffer))
     }
 
     fn bindings(
         &self,
         draw: &isard_graphic_engine::renderer::draw::Draw,
     ) -> Option<isard_graphic_engine::renderer::draw::Bindings<'_>> {
-        if draw.bindings == isard_scene::lidar::points::EDL {
-            return Some(isard_graphic_engine::renderer::draw::Bindings::Edl {
-                edl: self.draws.edl_group()?,
-            });
-        }
-
-        Some(isard_graphic_engine::renderer::draw::Bindings::Points {
-            points: self.draws.group(draw.bindings.0 as usize)?,
-        })
+        self.draws.bindings(draw)
     }
 
     fn offscreen(
@@ -1754,7 +1735,7 @@ impl Resources for Cloud<'_> {
 
 /// `isard-wgpu`'s `copc`: the COPC file of the shared scenes read as the native layer reads it (its head, its
 /// hierarchy's page, its root's chunk decoded by `lidar::decode`, placed by the same CRS), its root's points drawn by
-/// Metal from the scene's list (`Material::Points`), colored by their RGB
+/// Metal from the graphic engine's list (`Material::Points`), colored by their RGB
 #[test]
 fn copc() {
     copc_picture("copc", None, None);
@@ -1793,10 +1774,37 @@ fn copc_edl() {
     );
 }
 
+/// The look of `copc_file`'s cloud as the layer looks it (`copc::draw`'s `look_of`): its points have colors, the range
+/// of its ramp the style's, else the file's `altitudes`
+fn cloud_look(parsed: &lidar::stream::Style, altitudes: [f64; 2]) -> isard_graphic_engine::renderer::points::PointLook {
+    use isard_graphic_engine::renderer::points::{PointColor, PointLook};
+
+    let color = match parsed.color_by.unwrap_or(lidar::stream::ColorBy::Rgb) {
+        lidar::stream::ColorBy::Rgb => PointColor::Rgb,
+        lidar::stream::ColorBy::Classification => PointColor::Classification,
+        lidar::stream::ColorBy::Elevation => PointColor::Elevation,
+        lidar::stream::ColorBy::Intensity => PointColor::Intensity,
+    };
+    let range = match color {
+        PointColor::Elevation if parsed.elevation.iter().all(|v| v.is_finite()) => parsed.elevation,
+        PointColor::Elevation => altitudes,
+        _ => [0.0, 1.0],
+    };
+    PointLook {
+        color,
+        size: parsed.size,
+        max_size: parsed.max_size,
+        adaptive: parsed.adaptive,
+        round: parsed.round,
+        range,
+    }
+}
+
 /// `copc_file`'s root drawn by Metal from the scene's list, styled by the page's numbers (`style`, its classes and ramp
 /// grey) if any, as the layer looks it (`copc::draw`'s `look`), cut by `clip` (`setClipVolume`'s numbers, above the
 /// ellipsoid) if any, compared with wgpu's picture `name`
 fn copc_picture(name: &str, style: Option<&[f64]>, clip: Option<&[f64]>) {
+    use isard_graphic_engine::renderer::points::{PointDraws, PointNode, PointsFrame};
     use isard_layers::lidar::copc::{Copc, Head, parse_page};
     use isard_layers::lidar::frame::Units;
     use lidar::copc::Hierarchy;
@@ -1851,18 +1859,37 @@ fn copc_picture(name: &str, style: Option<&[f64]>, clip: Option<&[f64]>) {
 
     let view = camera.view();
     let frame = frame(gpu, (&camera, &view));
-    // As the layer looks and draws them (`Look::of`, `Draw::of`): the file has colors, its altitudes its header's
+    // As the layer looks and places them (`copc::draw`'s `look_of`, `place_node`): the file has colors, its altitudes
+    // its header's
     let parsed = style.map_or_else(Style::default, Style::parse);
-    let look = isard_scene::lidar::points::Look::of(&parsed, true, Some([header.min[2], header.max[2]]), None);
+    let look = cloud_look(&parsed, [header.min[2], header.max[2]]);
     let (strength, radius) = parsed.edl;
-    let edl = (strength > 0.0).then_some((strength, radius));
-    let draw = isard_scene::lidar::points::Draw::of(
-        &view,
-        (anchor, up, base),
-        (hierarchy.info.spacing * units.metres, 0, hierarchy.nodes[0].geodetic.y),
-        (0, count),
-    );
-    let mut draws = isard_scene::lidar::points::PointDraws::new(gpu).expect("the points' tables");
+    let shading = (strength > 0.0).then_some(isard_graphic_engine::renderer::edl::Shading {
+        strength,
+        radius_px: radius,
+    });
+    let local = view.ecef_matrix(anchor);
+    let node = PointNode {
+        to_clip: view.view_proj * local,
+        local,
+        up,
+        base,
+        spacing: hierarchy.info.spacing
+            * units.metres
+            * view.pixels_per_metre(hierarchy.nodes[0].geodetic.y)
+            * view.center_distance,
+        node: 0,
+        count,
+    };
+    let points_frame = PointsFrame {
+        size: frame.camera.size,
+        pixel_ratio: frame.pixel_ratio,
+        canvas: frame.canvas,
+        near_far: (view.near, view.far),
+    };
+    let default_ramp = isard_layers::lidar::style::ramp_texels(&isard_layers::lidar::style::ELEVATION_RAMP);
+    let mut draws =
+        PointDraws::new(gpu, &isard_layers::lidar::style::palette(&[]), &default_ramp).expect("the points' tables");
 
     if style.is_some() {
         let grey: Vec<u8> = (0..=255u8).flat_map(|v| [v, v, v, 255]).collect();
@@ -1870,7 +1897,7 @@ fn copc_picture(name: &str, style: Option<&[f64]>, clip: Option<&[f64]>) {
         draws.set_palette(gpu, &grey);
         draws.set_ramp(gpu, &grey);
     }
-    draws.prepare(&frame, &look, &[draw], edl);
+    draws.prepare((gpu, &points_frame), &look, &[node], shading);
 
     let cut = clip
         .and_then(|numbers| isard_core::analysis::clip::ClipVolume::from_page(numbers, &[], &[]))

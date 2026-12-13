@@ -483,13 +483,15 @@ describe('point clouds', () => {
     const cloud = map.addPointCloud({ url: 'a.copc.laz' });
     const engine = engineOf(map) as unknown as Record<string, unknown>;
 
-    engine.pointCloudPoint = (_id: number, index: number) =>
-      index === 3 ? { lonLat: [2.35, 48.85], height: 80, altitude: 36, classification: 6, intensity: 9 } : undefined;
-    expect(cloud.featureAt(3)).toMatchObject({
+    engine.pointCloudPoint = (_id: number, index: number, node?: number) =>
+      index === 3 && node === 7
+        ? { lonLat: [2.35, 48.85], height: 80, altitude: 36, classification: 6, intensity: 9 }
+        : undefined;
+    expect(cloud.featureAt(3, 7)).toMatchObject({
       geometry: { type: 'Point', coordinates: [2.35, 48.85, 80] },
       properties: { classification: 6 },
     });
-    expect(cloud.featureAt(4)).toBeUndefined();
+    expect(cloud.featureAt(3, 8)).toBeUndefined();
     await loseDevice(map);
     await restoreDevice();
     expect(created(engineOf(map))).toEqual(['addPointCloud']);
