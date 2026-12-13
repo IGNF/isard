@@ -1171,7 +1171,6 @@ dependencies = [
  "isard-geodesy",
  "isard-graphic-engine",
  "isard-layers",
- "isard-lidar",
  "isard-map",
  "isard-rhi",
  "isard-test-scenes",
