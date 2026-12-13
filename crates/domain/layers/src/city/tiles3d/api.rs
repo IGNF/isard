@@ -1,7 +1,8 @@
 //! The 3D Tiles layer of the public API (`map.addTiles3d`), declared once for every binding: its options, its settings,
-//! its questions to the engine and the waits on it. Never compiled: wasm-facade reads it (`wasm-facade.toml`), isard's
-//! TypeScript target writes the class from it (`city/tiles3d.api.ts`) over its hand-written base (`city/tiles3d.ts`:
-//! the error scaled by the map's quality, the features' colors at the map's time), which also holds its converters.
+//! its questions to the engine and the waits on it, `addSplats`, and the IGN's Bâtiments 3D ready-made (`Batiments3d`).
+//! Never compiled: wasm-facade reads it (`wasm-facade.toml`), isard's TypeScript target writes the class from it
+//! (`city/tiles3d.api.ts`) over its hand-written base (`city/tiles3d.ts`: the error scaled by the map's quality, the
+//! features' colors at the map's time), which also holds its converters.
 
 /// Textured meshes in 3D Tiles (photogrammetry, buildings), drawn with depth over the basemap
 #[api(
@@ -33,6 +34,12 @@ impl Tiles3dLayer {
     /// bays of 3 metres along them and floors of 3.2 metres from the ellipsoid (a mesh tells neither foot nor top)
     #[api(setting = "facades", engine = "setTiles3dFacades", default = "false")]
     fn set_facades(facades: bool) {}
+
+    /// Gaussian splats of one file (a SOG), placed by hand (see `SplatsOptions`): a scene captured in its own axes set
+    /// at a position on the globe, turned and scaled; drawn as the splats of 3D Tiles are, blended over the scene; under
+    /// `before` if given. A layer of one tile, the file its content and the placement its transform (`city::splats`)
+    #[api(adds, options = "SplatsOptions", convert = "splatsOptions")]
+    fn add_splats(options: SplatsOptions) {}
 
     /// A raster layer draped on its meshes, its roofs by default (see `Drape`); undefined: none
     #[api(setting = "drape", convert = "sendDrape", relink)]
@@ -139,4 +146,25 @@ pub struct Tiles3dStyle {
     /// the buildings of a city as it grew
     #[api(ts = "FeatureTime | undefined")]
     pub time: Option<Page>,
+}
+
+/// The IGN's Bâtiments 3D as a 3D Tiles layer, ready for `map.addTiles3d`: their heights are altitudes (NGF-IGN69),
+/// raised by the geoid onto the IGN relief (`terrain: { model: 'ign' }`: on a flat map, they stand some 40 metres over
+/// it); untextured, colored and shaded; picked with their BD TOPO attributes (`cleabs`, `hauteur`, `nature`,
+/// `usage_1`…). A beta: its server answers the pages of a few origins only (the IGN's sites, isard's documentation);
+/// from another, through a proxy (`url`)
+#[api(preset = "batiments3d", options = "Tiles3dOptions")]
+pub struct Batiments3d {
+    /// The IGN's Bâtiments 3D (France, 3D Tiles 1.1): its tileset
+    #[api(
+        value = "'https://prd-ign-mut-bat3.s3.sbg.io.cloud.ovh.net/tileset.json'",
+        constant = "BATIMENTS_3D_URL"
+    )]
+    pub url: String,
+    #[api(value = "true")]
+    pub geoid: bool,
+    #[api(value = "'#e4e1d8'")]
+    pub color: String,
+    #[api(value = "16")]
+    pub max_screen_space_error: f64,
 }

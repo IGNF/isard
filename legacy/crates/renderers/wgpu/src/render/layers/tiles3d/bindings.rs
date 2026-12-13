@@ -192,13 +192,15 @@ impl Engine {
     /// screen-space error (CSS pixels) above which a tile is refined; 16 is the usual value, lower is finer.
     /// `geoid`: its heights are altitudes (NGF-IGN69), each tile raised by the French geoid onto the relief.
     /// `compress_textures` (default true): its opaque images compressed for the GPU in the workers (BC1 or ETC1, an
-    /// eighth of RGBA8's memory).
+    /// eighth of RGBA8's memory). `splats` (`map.addSplats`): the URL is a file of Gaussian splats, not a tileset, placed
+    /// by this JSON of `SplatsOptions`' placing fields (`city::splats::Placement`).
     ///
     /// The tileset is read later: a bad one leaves the layer empty
     ///
     /// # Errors
     ///
-    /// The browser refused to create the 3D Tiles' pipelines, made with the first layer (`gpu::catching`)
+    /// The browser refused to create the 3D Tiles' pipelines, made with the first layer (`gpu::catching`); `splats` is
+    /// not a placement
     #[wasm_bindgen(js_name = addTiles3d)]
     pub fn add_tiles3d(
         &mut self,
@@ -206,12 +208,20 @@ impl Engine {
         max_error: f64,
         geoid: Option<bool>,
         compress_textures: Option<bool>,
+        splats: Option<String>,
     ) -> Result<u32, crate::host::Error> {
+        let placement = splats
+            .map(|json| isard_layers::city::splats::Placement::from_json(&json))
+            .transpose()
+            .map_err(|e| crate::host::Error::from(format!("isard: addSplats: {e}")))?;
         let gpu = (&self.gpu.device, &self.gpu.queue, self.shared.as_ref());
         let mut layer = crate::render::catching(|| {
             Tiles3dLayer::new(gpu, url, max_error, self.map.tiles3d_tasks.clone(), &self.redraw)
         })?;
 
+        if let Some(placement) = placement {
+            layer.place_splats(&placement);
+        }
         layer.geoid = geoid.unwrap_or(false);
         layer.compress_textures = compress_textures.unwrap_or(true);
 

@@ -1,8 +1,6 @@
 /** `isard/geoplateforme`: the Géoplateforme's data (IGN, France), from the cartography trade, and its services */
 export {
-  BATIMENTS_3D_URL,
   type BdTopoBuilding,
-  batiments3d,
   bdtopoBuildings,
   bdtopoRoofs,
   geoplateformeWms,
@@ -15,6 +13,7 @@ export {
   lidarHd,
   lidarHdFiles,
 } from './cartography/geoplateforme.ts';
+export { BATIMENTS_3D_URL, batiments3d } from './city/tiles3d.api.ts';
 export {
   type GeocodedPlace,
   geoplateformeElevations,

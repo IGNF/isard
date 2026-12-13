@@ -7,22 +7,22 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
-- A raster's `{time}` is filled by the engine: `Engine.addRaster` and `setRasterSource` take the template and the time
-  shown (`time`), replaced by `isard-layers::xyz::template::at_time`; the page fills the template of the tiles it
-  draws itself (COGs, grids, data masks) with the same function, by the map module's internal `urlAtTime`.
-- A raster layer's source (template, time, loader, polar caps) is an internal setting of the generated class
-  (`setSource`, sent by `sendSource`), as its style and mask; the base's hand-written sending is gone. isard's
-  generator marks a map layer's setting declared `internal` as `@internal`.
+- The 3D Tiles layer is declared in Rust (`isard-layers::city::tiles3d::api`) and generated (`city/tiles3d.api.ts`):
+  `addTiles3d` and `Tiles3dOptions`, `setStyle`, `setFacades`, `setDrape`, `find`, `stats`, and its waits on the engine
+  `refine` and `bounds` (a new wasm-facade pattern of isard's: a method asking the engine again until a state is
+  reached, past its timeout rejected with the method's name). `Tiles3dStyle` is in `types.api.ts`. Its compressed
+  textures are an argument of the engine's `addTiles3d` (`setTiles3dCompressTextures` removed). A box set again by
+  `refine` before the first is loaded resolves the first once the new box's tiles are there.
 
-- A raster layer's PMTiles or MBTiles tiles are read by the engine, like its other tiles (its retries, blank tiles,
-  decoding at `size`): in a browser through the page's archives module (`Engine.setArchiveReader`), natively by
-  `isard-layers::xyz::archive` itself; the page's loader of archive tiles is gone.
+- `addSplats` and `SplatsOptions` are declared in Rust (`isard-layers::city::splats::api`) and generated with the 3D
+  Tiles layer they make (a new wasm-facade pattern of isard's: another map method adding a map layer's class from other
+  options, `adds`). The engine places the file: the engine's `addTiles3d` takes the placement as JSON (`splats`), makes
+  the tileset of one tile (`city::splats`) and reads it from memory, no `data:` URL. `lidar/splats.ts` is gone.
 
-- The basemaps' sea colors under their tiles and the Géoplateforme basemaps' former names read in Rust
-  (`isard-layers::xyz::basemaps`), by the map module; the native app's globe takes its basemap's sea as the SDK's
-  `setBasemap` does (the orthophotos' dark blue, no longer the light grey of `osm-positron`).
-- The map module's functions the SDK calls for itself (the Géoplateforme's templates, the series' steps) are marked
-  internal: out of the SDK's declarations and React Native's method names.
+- The IGN's Bâtiments 3D ready-made, `batiments3d()` and `BATIMENTS_3D_URL`, are declared in Rust
+  (`isard-layers::city::tiles3d::api`, `Batiments3d`) and generated into `city/tiles3d.api.ts` (a new wasm-facade
+  pattern of isard's: a map layer's options ready-made, `preset`); `isard` and `isard/geoplateforme` export them as
+  before.
 
 - The former 3D Tiles crate `isard-tiles3d` (`legacy/crates/tiles3d`) is gone: its last test, the characterization of
   the uploads, is `crates/domain/layers/tests/tiles3d_uploads.rs` (features `draco` and `sog`); the engine, the wgpu
@@ -221,12 +221,20 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   The engine reads the whole value `setTerrain` takes, its exaggeration included (`isard_engine::map::Map::set_terrain`,
   one function for the page and the native application). `TerrainOptions` now extends `TerrainSource`;
   `setTerrain(undefined)` turns the relief off, as `false` does.
-- The 3D Tiles layer is declared in Rust (`isard-layers::city::tiles3d::api`) and generated (`city/tiles3d.api.ts`):
-  `addTiles3d` and `Tiles3dOptions`, `setStyle`, `setFacades`, `setDrape`, `find`, `stats`, and its waits on the engine
-  `refine` and `bounds` (a new wasm-facade pattern of isard's: a method asking the engine again until a state is
-  reached, past its timeout rejected with the method's name). `Tiles3dStyle` is in `types.api.ts`. Its compressed
-  textures are an argument of the engine's `addTiles3d` (`setTiles3dCompressTextures` removed). A box set again by
-  `refine` before the first is loaded resolves the first once the new box's tiles are there.
+- A raster layer's PMTiles or MBTiles tiles are read by the engine, like its other tiles (its retries, blank tiles,
+  decoding at `size`): in a browser through the page's archives module (`Engine.setArchiveReader`), natively by
+  `isard-layers::xyz::archive` itself; the page's loader of archive tiles is gone.
+- The basemaps' sea colors under their tiles and the Géoplateforme basemaps' former names read in Rust
+  (`isard-layers::xyz::basemaps`), by the map module; the native app's globe takes its basemap's sea as the SDK's
+  `setBasemap` does (the orthophotos' dark blue, no longer the light grey of `osm-positron`).
+- The map module's functions the SDK calls for itself (the Géoplateforme's templates, the series' steps) are marked
+  internal: out of the SDK's declarations and React Native's method names.
+- A raster's `{time}` is filled by the engine: `Engine.addRaster` and `setRasterSource` take the template and the time
+  shown (`time`), replaced by `isard-layers::xyz::template::at_time`; the page fills the template of the tiles it
+  draws itself (COGs, grids, data masks) with the same function, by the map module's internal `urlAtTime`.
+- A raster layer's source (template, time, loader, polar caps) is an internal setting of the generated class
+  (`setSource`, sent by `sendSource`), as its style and mask; the base's hand-written sending is gone. isard's
+  generator marks a map layer's setting declared `internal` as `@internal`.
 
 ### Added
 

@@ -38,9 +38,7 @@ export {
   openGeoPackage,
 } from './cartography/geopackage.ts';
 export {
-  BATIMENTS_3D_URL,
   type BdTopoBuilding,
-  batiments3d,
   bdtopoBuildings,
   bdtopoRoofs,
   geoplateformeWms,
@@ -89,8 +87,8 @@ export { coniferModel, type TreeColors, treeModel } from './city/meshes/trees.ts
 export type { ModelOptions } from './city/models.api.ts';
 export { ModelLayer } from './city/models.api.ts';
 export type { RoofMode } from './city/roofs.ts';
-export type { Tiles3dOptions } from './city/tiles3d.api.ts';
-export { Tiles3dLayer } from './city/tiles3d.api.ts';
+export type { SplatsOptions, Tiles3dOptions } from './city/tiles3d.api.ts';
+export { BATIMENTS_3D_URL, batiments3d, Tiles3dLayer } from './city/tiles3d.api.ts';
 export { type TreeKind, type TreeOptions, treeKind } from './city/trees.ts';
 export {
   type AltitudeReference,
@@ -216,7 +214,6 @@ export type {
   VirtualPointCloud,
 } from './lidar/pointclouds.ts';
 export { CLASSIFICATIONS, ELEVATION_RAMP, PointCloudLayer, vpcFiles } from './lidar/pointclouds.ts';
-export type { SplatsOptions } from './lidar/splats.ts';
 export type { Effect, EffectOptions } from './map/effect.ts';
 export type { FollowedLayer, FollowedWfs, FollowWfsOptions } from './map/follow.ts';
 export type { HoverPicking } from './map/hover-pick.ts';

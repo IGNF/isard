@@ -784,7 +784,6 @@ export const METHODS = [
   'sourceOf',
   'sourceUrl',
   'spansOf',
-  'splatsTileset',
   'spriteFile',
   'spriteIcon',
   'spriteName',
