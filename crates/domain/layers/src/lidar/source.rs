@@ -1,0 +1,1079 @@
+//! Domain · lidar — the source of a point cloud's tree (`graphic-engine::streaming::Source`): every node read so far,
+//! by its key, with what the tree does not hold of it: its sphere in longitude, latitude and height (what the view
+//! measures it by, `map::camera::volumes`), its file, its place in the file's octree, its chunk. Does not know how a
+//! node's bytes are fetched or decoded, nor how its points are drawn.
+//!
+//! A cloud of one file has its head for root. A cloud cut in files has them as nodes of the tree (decision D1 of slice
+//! 21), as a tileset has its external tilesets:
+//! - `LiDAR HD`'s: a quadtree of Web Mercator tiles down to the cells of its index (`lidar_hd::INDEX_ZOOM`), each cell's
+//!   content the vector tile listing its files;
+//! - the page's own (`Files::Asked`): the same quadtree down to the cells of the zoom it names, each cell's content
+//!   the files the page gives for its box;
+//! - a Virtual Point Cloud's: its files read at once, the root's content.
+//!
+//! Each file is a footprint opened once its error counts on screen (its root's spacing, guessed from its side before
+//! its head is read: `ROOT_CELLS`), its one child its head. The head's content gives the root's hierarchy page, a page's
+//! content the node it stands for with the nodes under it that the page lists (`spatial::CHILDREN_IN_CONTENT`), the
+//! deeper pages as nodes of their own. A node's weight is its points, known as soon as its entry is read
+//! (`Source::weight`). A file cut by the index's cells is one node, under the cell that read it first: the cells that
+//! read it after grow its footprint, and the box of the cell holding it, so that it is reached wherever it shows.
+
+use super::copc::{Entry as PageEntry, Info, Key, MAX_PAGE, Page};
+use super::files::PointCloudFile;
+use super::files::lidar_hd::INDEX_ZOOM;
+use super::frame::{self, Units};
+use glam::DVec3;
+use isard_geodesy::body as geodesy;
+use isard_geodesy::crs::lon_lat;
+use isard_graphic_engine::spatial::{CHILDREN_IN_CONTENT, HAS_CONTENT, Node, REFINE_ADD};
+use isard_graphic_engine::streaming::Source;
+use isard_map::camera::volumes::{OrientedBox, Volume};
+use std::collections::{BTreeMap, HashMap};
+
+/// Most nodes of a file's octree: a page past it is refused
+pub const MAX_NODES: usize = 1 << 20;
+
+/// The cells across an octree's root, which the spacing of its points is its side over: a file's error before its head
+/// is read (Potree's 128; `LiDAR HD`'s COPC files have 147, an EPT 256: a file is opened a little early rather than late)
+pub const ROOT_CELLS: f64 = 128.0;
+
+/// The side of `LiDAR HD`'s files (metres): a square kilometre each
+pub const LIDAR_HD_FILE_SIDE: f64 = 1000.0;
+
+/// Metres of a degree of latitude, and of longitude at the equator
+const METRES_PER_DEGREE: f64 = 111_320.0;
+
+/// Tiles of the quadtree up to this side (metres) are measured by their box on the ground besides their sphere: larger
+/// ones are too curved to be one
+const LARGEST_BOX: f64 = 200_000.0;
+
+/// The bit telling a tile of the quadtree's key from a node read (whose key is its index)
+const TILE: u64 = 1 << 63;
+
+/// Where a point cloud's files come from
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Files {
+    /// One file: a COPC file, an EPT's `ept.json`, a Potree's `metadata.json` or `cloud.js`
+    One(String),
+    /// The files of a Virtual Point Cloud at a URL (a `data:` URL holds one)
+    Vpc(String),
+    /// The IGN's `LiDAR HD` over France, its files listed by the cells of its index
+    LidarHd,
+    /// The page's (or the application's) own, asked for each cell of the quadtree at `zoom`
+    Asked {
+        /// The zoom of the cells
+        zoom: u32,
+    },
+}
+
+/// What is loaded for a node, as the layer fetches it
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Content<'a> {
+    /// The files of a cell (a tile at the cells' zoom, and its box: west, south, east, north, degrees): `LiDAR HD`'s index
+    /// tile, or the page's own files there
+    Cell {
+        /// Zoom, column and row
+        tile: (u32, u32, u32),
+        /// West, south, east, north (degrees)
+        bbox: [f64; 4],
+    },
+    /// The Virtual Point Cloud at a URL
+    Vpc(&'a str),
+    /// The head of file `file` (`url`): a COPC file's header and VLRs, an EPT's or a Potree's metadata
+    Head {
+        /// The file's number in the source
+        file: usize,
+        /// Its URL
+        url: &'a str,
+    },
+    /// The hierarchy page `page` of file `file`, which node `key` and those under it are in
+    Page {
+        /// The file's number in the source
+        file: usize,
+        /// The node it stands for
+        key: Key,
+        /// Where it is
+        page: Page,
+    },
+    /// The points of node `key` of file `file`: `count` of them, in `size` bytes at `offset`
+    Points {
+        /// The file's number in the source
+        file: usize,
+        /// The node
+        key: Key,
+        /// Where its chunk is
+        offset: u64,
+        /// Bytes of its chunk
+        size: u32,
+        /// Points of its chunk
+        count: u32,
+    },
+}
+
+/// What a node read is
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum What {
+    /// The Virtual Point Cloud listing the files: its content
+    Vpc,
+    /// A file's footprint: opened once its error counts on screen, its one child its head
+    Footprint { file: usize },
+    /// A file's head: its content, its child the root's hierarchy page
+    Head { file: usize },
+    /// A hierarchy page standing for node `key` of the file's octree
+    Page { file: usize, key: Key, page: Page },
+    /// A node of the file's octree, its points (none when `count` is 0)
+    Points {
+        file: usize,
+        key: Key,
+        offset: u64,
+        size: u32,
+        count: u32,
+    },
+}
+
+/// A node read
+struct Entry {
+    what: What,
+    /// Longitude, latitude (degrees) and height (metres) of its sphere's center
+    center: DVec3,
+    /// Its sphere's radius (metres); infinite for a node everywhere (a file's head before it is read)
+    radius: f64,
+    /// Its geometric error (metres)
+    error: f64,
+    /// Its footprint on the ground (west, south, east, north, degrees), measured as a box besides its sphere: a file
+    /// before its head is read
+    ground: Option<[f64; 4]>,
+    /// Its children, by key
+    children: Vec<u64>,
+    /// Its content read into its children (a page, a head, the cell's or the VPC's files): read again, it gives the
+    /// same ones
+    read: bool,
+}
+
+/// A file of the cloud
+struct File {
+    url: String,
+    /// Its octree's cube and spacing, once its head is read
+    info: Option<Info>,
+    /// What its CRS gives of its units, once its head is read
+    units: Option<Units>,
+    /// Nodes of its octree read
+    nodes: usize,
+    /// Its footprint's node, for a cloud cut in files
+    footprint: Option<u64>,
+    /// The cell of the quadtree that read it first, holding its footprint
+    cell: Option<u64>,
+}
+
+/// The nodes of a point cloud's tree read so far
+pub struct PointCloudSource {
+    files_from: Files,
+    entries: Vec<Entry>,
+    files: Vec<File>,
+    /// The files by URL: a file listed by several cells is one
+    by_url: HashMap<String, usize>,
+    /// The footprints each cell of the quadtree read, by its key: read again, it gives the same ones
+    cells: HashMap<u64, Vec<u64>>,
+    /// The boxes of the quadtree's tiles grown past their own to hold the files their cells read (west, south, east,
+    /// north, degrees), by key
+    grown: HashMap<u64, [f64; 4]>,
+    /// `MAX_NODES` (fewer in the tests)
+    max_nodes: usize,
+}
+
+impl PointCloudSource {
+    /// The source of a cloud's files from `files`, nothing read yet
+    #[must_use]
+    pub fn new(files: Files) -> Self {
+        let mut source = Self {
+            files_from: files,
+            entries: Vec::new(),
+            files: Vec::new(),
+            by_url: HashMap::new(),
+            cells: HashMap::new(),
+            grown: HashMap::new(),
+            max_nodes: MAX_NODES,
+        };
+
+        match &source.files_from {
+            Files::One(url) => {
+                let file = source.add_file(url.clone());
+
+                source.push(What::Head { file }, Volume::EVERYWHERE, None);
+            }
+            Files::Vpc(_) => {
+                source.push(What::Vpc, Volume::EVERYWHERE, None);
+            }
+            Files::LidarHd | Files::Asked { .. } => {}
+        }
+
+        source
+    }
+
+    /// Where its files come from
+    #[must_use]
+    pub fn files_from(&self) -> &Files {
+        &self.files_from
+    }
+
+    /// What is loaded for node `key`; None for a node with nothing to load
+    #[must_use]
+    pub fn content(&self, key: u64) -> Option<Content<'_>> {
+        if key & TILE != 0 {
+            let tile = tile_of(key);
+
+            return (tile.0 == self.cell_zoom()?).then(|| Content::Cell {
+                tile,
+                bbox: tile_box(tile),
+            });
+        }
+
+        match self.entries.get(key as usize)?.what {
+            What::Vpc => match &self.files_from {
+                Files::Vpc(url) => Some(Content::Vpc(url)),
+                _ => None,
+            },
+            What::Footprint { .. } | What::Points { count: 0, .. } => None,
+            What::Head { file } => Some(Content::Head {
+                file,
+                url: &self.files[file].url,
+            }),
+            What::Page { file, key, page } => Some(Content::Page { file, key, page }),
+            What::Points {
+                file,
+                key,
+                offset,
+                size,
+                count,
+            } => Some(Content::Points {
+                file,
+                key,
+                offset,
+                size,
+                count,
+            }),
+        }
+    }
+
+    /// The volume of node `key`, as the view measures it
+    #[must_use]
+    pub fn volume(&self, key: u64) -> Volume {
+        if key & TILE != 0 {
+            let tile = tile_of(key);
+            let bbox = self.grown.get(&key).copied().unwrap_or_else(|| tile_box(tile));
+
+            return ground_volume(bbox, self.cell_error(bbox));
+        }
+
+        let entry = &self.entries[key as usize];
+
+        Volume {
+            center: entry.center,
+            radius: entry.radius,
+            error: entry.error,
+            oriented: entry.ground.and_then(|bbox| ground_volume(bbox, 0.0).oriented),
+        }
+    }
+
+    /// The URL of file `file`
+    #[must_use]
+    pub fn url(&self, file: usize) -> &str {
+        &self.files[file].url
+    }
+
+    /// The URLs of the files whose head is read, the first read first
+    pub fn files_open(&self) -> impl Iterator<Item = &str> {
+        self.files
+            .iter()
+            .filter(|file| file.info.is_some())
+            .map(|file| file.url.as_str())
+    }
+
+    /// The nodes of the octrees read so far
+    #[must_use]
+    pub fn known(&self) -> usize {
+        self.files.iter().map(|file| file.nodes).sum()
+    }
+
+    /// The cube of node `key` of a file's octree (minimum corner and side, CRS units) and the units of its file's CRS,
+    /// to position its points (`frame::node_grid`); None for a node of no octree
+    #[must_use]
+    pub fn cube(&self, key: u64) -> Option<(([f64; 3], f64), Units)> {
+        let (What::Points { file, key, .. } | What::Page { file, key, .. }) = self.entries.get(key as usize)?.what
+        else {
+            return None;
+        };
+        let file = &self.files[file];
+
+        Some((key.cube(file.info.as_ref()?), file.units?))
+    }
+
+    /// The spacing of the points of node `key` (metres) `levels` below it (`renderer::points::size_level`), and the
+    /// latitude of its center; None for a node of no octree
+    #[must_use]
+    pub fn spacing(&self, key: u64, levels: u32) -> Option<(f64, f64)> {
+        let entry = self.entries.get(key as usize)?;
+        let What::Points { key: node, .. } = entry.what else {
+            return None;
+        };
+        let deeper = levels.min(31 - node.depth.min(31));
+
+        Some((entry.error / f64::from(1u32 << deeper), entry.center.y))
+    }
+
+    /// Reads the files of node `key`'s content (a cell's, the VPC's) into its children: a footprint each, but those
+    /// another cell read first (their footprint grown by this one's, with the cells holding it)
+    pub fn read_files(&mut self, key: u64, files: Vec<PointCloudFile>) -> Vec<Node> {
+        let cell = key & TILE != 0;
+        let read = if cell {
+            self.cells.get(&key)
+        } else {
+            let entry = &self.entries[key as usize];
+
+            entry.read.then_some(&entry.children)
+        };
+
+        if let Some(children) = read {
+            return self.nodes(&children.clone());
+        }
+
+        let mut children = Vec::new();
+
+        for PointCloudFile { url, bbox } in files {
+            if let Some(&file) = self.by_url.get(&url) {
+                self.grow_footprint(file, bbox);
+                continue;
+            }
+
+            let file = self.add_file(url);
+            let side = side_metres(bbox);
+            let volume = ground_volume(bbox, side / ROOT_CELLS);
+            let footprint = self.push(What::Footprint { file }, volume, Some(bbox));
+            let head = self.push(What::Head { file }, volume, Some(bbox));
+
+            self.entries[footprint as usize].children.push(head);
+            self.files[file].footprint = Some(footprint);
+            self.files[file].cell = cell.then_some(key);
+            children.push(footprint);
+        }
+
+        if cell {
+            self.cells.insert(key, children.clone());
+        } else {
+            let entry = &mut self.entries[key as usize];
+
+            entry.children.clone_from(&children);
+            entry.read = true;
+        }
+
+        self.nodes(&children)
+    }
+
+    /// Reads the head of node `key`'s file: its octree's cube and spacing (`info`), what its CRS gives of its units
+    /// (`units`), its x, y pairs to longitudes and latitudes (`inverse`). Its child, the root's hierarchy page; its
+    /// footprint's sphere and error become the root's
+    ///
+    /// # Errors
+    ///
+    /// `inverse`'s, or a node that is no file's head
+    pub fn read_head(
+        &mut self,
+        key: u64,
+        info: Info,
+        units: Units,
+        inverse: impl Fn(&[f64]) -> Result<Vec<f64>, String>,
+    ) -> Result<Vec<Node>, String> {
+        let at = key as usize;
+        let What::Head { file } = self.entries.get(at).ok_or("no such node")?.what else {
+            return Err("not a file's head".into());
+        };
+
+        if self.entries[at].read {
+            return Ok(self.nodes(&self.entries[at].children.clone()));
+        }
+
+        let (cube, side) = Key::ROOT.cube(&info);
+        let center = [0, 1, 2].map(|i| cube[i] + side / 2.0);
+        let geodetic = frame::geodetic(&[center], &units, inverse)?[0];
+        let (radius, error) = sphere(&info, &units, Key::ROOT);
+        let root = Volume {
+            center: geodetic,
+            radius,
+            error,
+            oriented: None,
+        };
+        let page = self.push(
+            What::Page {
+                file,
+                key: Key::ROOT,
+                page: info.root_page,
+            },
+            root,
+            None,
+        );
+
+        self.files[file].info = Some(info);
+        self.files[file].units = Some(units);
+        self.files[file].nodes = 0;
+        // The head and its footprint now measured as the root they hold
+        for node in std::iter::once(at).chain(self.files[file].footprint.map(|f| f as usize)) {
+            let entry = &mut self.entries[node];
+
+            (entry.center, entry.radius, entry.error, entry.ground) = (geodetic, radius, error, None);
+        }
+        self.entries[at].children = vec![page];
+        self.entries[at].read = true;
+
+        Ok(self.nodes(&[page]))
+    }
+
+    /// Reads node `key`'s hierarchy page, its `entries` (`copc::parse_page`, `ept::parse_hierarchy`, …): its child,
+    /// the node it stands for, with the nodes under it the page lists (those of another subtree left out, those
+    /// missing between an entry and its node added empty), each placed by the file's CRS (`inverse`, once for all);
+    /// a deeper page a node of its own
+    ///
+    /// # Errors
+    ///
+    /// `inverse`'s, a node that is no page, or a page that would take the file's octree past `MAX_NODES`: nothing is
+    /// read, the page has no child
+    pub fn read_page(
+        &mut self,
+        key: u64,
+        entries: &[PageEntry],
+        inverse: impl Fn(&[f64]) -> Result<Vec<f64>, String>,
+    ) -> Result<Vec<Node>, String> {
+        let at = key as usize;
+        let What::Page { file, key: top, .. } = self.entries.get(at).ok_or("no such node")?.what else {
+            return Err("not a hierarchy page".into());
+        };
+
+        if self.entries[at].read {
+            return Ok(self.nodes(&self.entries[at].children.clone()));
+        }
+        // Read once, whatever happens: the page gives what it says, or nothing
+        self.entries[at].read = true;
+
+        let (Some(info), Some(units)) = (self.files[file].info, self.files[file].units) else {
+            return Err("a page of a file whose head is not read".into());
+        };
+        let listed = page_nodes(file, top, entries);
+
+        if self.files[file].nodes.saturating_add(listed.len()) > self.max_nodes {
+            return Err(format!("point cloud: more than {} nodes", self.max_nodes));
+        }
+
+        let centers: Vec<[f64; 3]> = listed
+            .keys()
+            .map(|node| {
+                let (min, side) = node.cube(&info);
+
+                [0, 1, 2].map(|i| min[i] + side / 2.0)
+            })
+            .collect();
+        let placed = frame::geodetic(&centers, &units, inverse)?;
+        let mut index: HashMap<Key, u64> = HashMap::new();
+
+        // Parents first (the keys by depth): each node under the one above it
+        for ((&node, &what), center) in listed.iter().zip(placed) {
+            let (radius, error) = sphere(&info, &units, node);
+            let volume = Volume {
+                center,
+                radius,
+                error,
+                oriented: None,
+            };
+            let child = self.push(what, volume, None);
+
+            if let Some(parent) = node.parent().and_then(|p| index.get(&p)) {
+                self.entries[*parent as usize].children.push(child);
+            }
+            index.insert(node, child);
+        }
+
+        self.files[file].nodes += listed.len();
+
+        let children: Vec<u64> = index.get(&top).copied().into_iter().collect();
+
+        self.entries[at].children.clone_from(&children);
+
+        Ok(self.nodes(&children))
+    }
+
+    /// The zoom of the cells of the quadtree, for a cloud cut by them
+    fn cell_zoom(&self) -> Option<u32> {
+        match self.files_from {
+            Files::LidarHd => Some(INDEX_ZOOM),
+            Files::Asked { zoom } => Some(zoom),
+            Files::One(_) | Files::Vpc(_) => None,
+        }
+    }
+
+    /// The error of a tile of the quadtree over `bbox`: a file's under it (`LiDAR HD`'s square kilometre, a cell's side
+    /// for the page's own files), so that a cell is read once its files are about to count on screen
+    fn cell_error(&self, bbox: [f64; 4]) -> f64 {
+        match self.files_from {
+            Files::Asked { zoom } => {
+                let lat = f64::midpoint(bbox[1], bbox[3]);
+                let cell = 360.0 / f64::from(1u32 << zoom.min(31)) * METRES_PER_DEGREE * lat.to_radians().cos();
+
+                cell / ROOT_CELLS
+            }
+            _ => LIDAR_HD_FILE_SIDE / ROOT_CELLS,
+        }
+    }
+
+    /// A file of `url`, numbered
+    fn add_file(&mut self, url: String) -> usize {
+        self.by_url.insert(url.clone(), self.files.len());
+        self.files.push(File {
+            url,
+            info: None,
+            units: None,
+            nodes: 0,
+            footprint: None,
+            cell: None,
+        });
+
+        self.files.len() - 1
+    }
+
+    /// The footprint of file `file` grown by `bbox`, another cell's part of it, and the boxes of the cell holding it
+    /// and the tiles above it grown to hold it
+    fn grow_footprint(&mut self, file: usize, bbox: [f64; 4]) {
+        let File {
+            footprint, cell, info, ..
+        } = self.files[file];
+
+        if let Some(footprint) = footprint
+            && info.is_none()
+        {
+            let at = footprint as usize;
+            let grown = union(self.entries[at].ground.unwrap_or(bbox), bbox);
+            let volume = ground_volume(grown, side_metres(grown) / ROOT_CELLS);
+
+            let nodes: Vec<usize> = std::iter::once(at)
+                .chain(self.entries[at].children.iter().map(|&c| c as usize))
+                .collect();
+
+            for node in nodes {
+                let entry = &mut self.entries[node];
+
+                (entry.center, entry.radius, entry.error, entry.ground) =
+                    (volume.center, volume.radius, volume.error, Some(grown));
+            }
+        }
+
+        let Some(mut tile) = cell.map(tile_of) else {
+            return;
+        };
+
+        loop {
+            let key = tile_key(tile);
+            let own = self.grown.get(&key).copied().unwrap_or_else(|| tile_box(tile));
+
+            self.grown.insert(key, union(own, bbox));
+            if tile.0 == 0 {
+                break;
+            }
+            tile = (tile.0 - 1, tile.1 / 2, tile.2 / 2);
+        }
+    }
+
+    /// A node read, its key
+    fn push(&mut self, what: What, volume: Volume, ground: Option<[f64; 4]>) -> u64 {
+        self.entries.push(Entry {
+            what,
+            center: volume.center,
+            radius: volume.radius,
+            error: volume.error,
+            ground,
+            children: Vec::new(),
+            read: false,
+        });
+
+        (self.entries.len() - 1) as u64
+    }
+
+    /// The tree's nodes of `keys`
+    fn nodes(&self, keys: &[u64]) -> Vec<Node> {
+        keys.iter().map(|&key| self.node(key)).collect()
+    }
+
+    /// The tree's node of `key`: its sphere about the Earth's center, its error, what it holds
+    fn node(&self, key: u64) -> Node {
+        let volume = self.volume(key);
+        let flags = match self.content(key) {
+            Some(Content::Points { .. }) => HAS_CONTENT,
+            Some(_) => HAS_CONTENT | CHILDREN_IN_CONTENT,
+            None => 0,
+        };
+        let center = if volume.radius.is_finite() {
+            geodesy::to_ecef(volume.center.x, volume.center.y, volume.center.z)
+        } else {
+            DVec3::ZERO
+        };
+
+        Node {
+            key,
+            bounds: [center.x as f32, center.y as f32, center.z as f32, volume.radius as f32],
+            error: volume.error as f32,
+            // A point cloud refines by adding: a node's points stay drawn under its children's
+            flags: REFINE_ADD | flags,
+        }
+    }
+}
+
+impl Source for PointCloudSource {
+    fn roots(&self, out: &mut Vec<Node>) {
+        if self.cell_zoom().is_some() {
+            out.push(self.node(tile_key((0, 0, 0))));
+        } else {
+            out.push(self.node(0));
+        }
+    }
+
+    fn children(&self, key: u64, out: &mut Vec<Node>) {
+        if key & TILE != 0 {
+            let (z, x, y) = tile_of(key);
+
+            if self.cell_zoom().is_some_and(|cells| z < cells) {
+                for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                    out.push(self.node(tile_key((z + 1, 2 * x + dx, 2 * y + dy))));
+                }
+            }
+            return;
+        }
+
+        out.extend(
+            self.entries[key as usize]
+                .children
+                .iter()
+                .map(|&child| self.node(child)),
+        );
+    }
+
+    fn weight(&self, key: u64) -> usize {
+        match self.content(key) {
+            Some(Content::Points { count, .. }) => count as usize,
+            _ => 0,
+        }
+    }
+}
+
+/// The nodes a page of node `top` of file `file` lists, parents first (by depth), each made into what it is: its entry's
+/// points, a page of its own (but `top`'s), or nothing (a node missing between an entry and `top`, an entry of no
+/// points). Entries outside `top`'s subtree, and under a deeper page (in that page), are left out; of a node listed
+/// twice, the first entry holding something counts
+fn page_nodes(file: usize, top: Key, entries: &[PageEntry]) -> BTreeMap<Key, What> {
+    let empty = |key: Key| What::Points {
+        file,
+        key,
+        offset: 0,
+        size: 0,
+        count: 0,
+    };
+    let pages: Vec<Key> = entries
+        .iter()
+        .filter(|e| e.count == -1 && e.key != top && e.key.within(&top))
+        .map(|e| e.key)
+        .collect();
+    let under_page = |key: &Key| pages.iter().any(|page| key != page && key.within(page));
+    // Ordered as keys are, by depth first: a parent before its children
+    let mut nodes: BTreeMap<Key, What> = BTreeMap::new();
+
+    nodes.insert(top, empty(top));
+    for e in entries.iter().filter(|e| e.key.within(&top) && !under_page(&e.key)) {
+        let what = match e.count {
+            -1 if e.key != top && e.size > 0 && u64::from(e.size) <= MAX_PAGE => What::Page {
+                file,
+                key: e.key,
+                page: Page {
+                    offset: e.offset,
+                    size: u64::from(e.size),
+                },
+            },
+            1.. if e.size > 0 => What::Points {
+                file,
+                key: e.key,
+                offset: e.offset,
+                size: e.size,
+                count: e.count.unsigned_abs(),
+            },
+            _ => empty(e.key),
+        };
+        let listed = nodes.entry(e.key).or_insert(what);
+
+        if *listed == empty(e.key) {
+            *listed = what;
+        }
+
+        // The nodes between it and `top`, empty where not listed
+        let mut above = e.key.parent().filter(|_| e.key != top);
+
+        while let Some(key) = above {
+            nodes.entry(key).or_insert_with(|| empty(key));
+            above = key.parent().filter(|_| key != top);
+        }
+    }
+
+    nodes
+}
+
+/// The radius of the sphere of node `key`'s cube in the octree of `info` and the spacing of its points (metres), with
+/// the units of its CRS
+fn sphere(info: &Info, units: &Units, key: Key) -> (f64, f64) {
+    let half = info.halfsize / f64::from(1u32 << key.depth.min(31));
+    let radius = (2.0 * (half * units.metres).powi(2) + (half * units.vertical).powi(2)).sqrt();
+    let spacing = info.spacing * units.metres / f64::from(1u32 << key.depth.min(31));
+
+    (radius, spacing)
+}
+
+/// The volume of a footprint on the ground (`bbox`: west, south, east, north, degrees) of geometric error `error`: its
+/// sphere at height 0, and its box where it is small enough to be one (the former files' test of their boxes against
+/// the view's, on the ground)
+fn ground_volume([west, south, east, north]: [f64; 4], error: f64) -> Volume {
+    let (lon, lat) = (f64::midpoint(west, east), f64::midpoint(south, north));
+    let half_east = (east - west) / 2.0 * METRES_PER_DEGREE * lat.to_radians().cos();
+    let half_north = (north - south) / 2.0 * METRES_PER_DEGREE;
+    let center = DVec3::new(lon, lat, 0.0);
+
+    Volume {
+        center,
+        radius: half_east.hypot(half_north),
+        error,
+        oriented: (half_east.max(half_north) * 2.0 <= LARGEST_BOX).then_some(OrientedBox {
+            center,
+            axes: [DVec3::X * half_east, DVec3::Y * half_north, DVec3::ZERO],
+        }),
+    }
+}
+
+/// The larger side of a footprint (metres)
+fn side_metres([west, south, east, north]: [f64; 4]) -> f64 {
+    let lat = f64::midpoint(south, north);
+
+    ((east - west) * lat.to_radians().cos()).max(north - south) * METRES_PER_DEGREE
+}
+
+/// The box holding two boxes (west, south, east, north)
+fn union(a: [f64; 4], b: [f64; 4]) -> [f64; 4] {
+    [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]
+}
+
+/// The key of a tile of the quadtree
+fn tile_key((z, x, y): (u32, u32, u32)) -> u64 {
+    TILE | (u64::from(z) << 58) | (u64::from(x) << 29) | u64::from(y)
+}
+
+/// The tile of a key (`tile_key`)
+fn tile_of(key: u64) -> (u32, u32, u32) {
+    (
+        ((key >> 58) & 0x1f) as u32,
+        ((key >> 29) & 0x1fff_ffff) as u32,
+        (key & 0x1fff_ffff) as u32,
+    )
+}
+
+/// The box of a Web Mercator tile: west, south, east, north (degrees)
+fn tile_box((z, x, y): (u32, u32, u32)) -> [f64; 4] {
+    let n = f64::from(1u32 << z.min(31));
+    let north_west = lon_lat(glam::DVec2::new(f64::from(x) / n, f64::from(y) / n));
+    let south_east = lon_lat(glam::DVec2::new(f64::from(x + 1) / n, f64::from(y + 1) / n));
+
+    [north_west.x, south_east.y, south_east.x, north_west.y]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::lidar::copc::{Copc, Head, parse_page};
+
+    const PARIS: &[u8] = include_bytes!("../../data/lidar/paris_header.bin");
+    const PARIS_PAGE: &[u8] = include_bytes!("../../data/lidar/paris_page.bin");
+
+    /// Lambert-93 about Paris to longitudes and latitudes, near enough for the tests
+    #[expect(clippy::unnecessary_wraps, reason = "a CRS's inverse, which may fail")]
+    fn inverse(xy: &[f64]) -> Result<Vec<f64>, String> {
+        Ok(xy
+            .chunks(2)
+            .flat_map(|p| {
+                [
+                    2.35 + (p[0] - 652_500.0) / 73_000.0,
+                    48.85 + (p[1] - 6_861_500.0) / 111_000.0,
+                ]
+            })
+            .collect())
+    }
+
+    const METRES: Units = Units {
+        geoid: false,
+        vertical: 1.0,
+        metres: 1.0,
+        offset: 0.0,
+    };
+
+    fn paris() -> Info {
+        match Copc::parse(PARIS).unwrap() {
+            Head::Ready(copc) => copc.info,
+            Head::More(_) => panic!("the whole head is there"),
+        }
+    }
+
+    fn roots(source: &PointCloudSource) -> Vec<Node> {
+        let mut out = Vec::new();
+
+        source.roots(&mut out);
+        out
+    }
+
+    fn children(source: &PointCloudSource, key: u64) -> Vec<Node> {
+        let mut out = Vec::new();
+
+        source.children(key, &mut out);
+        out
+    }
+
+    /// The Paris COPC file read down to its root page's nodes: its root node's key
+    fn paris_read(source: &mut PointCloudSource, head: u64) -> u64 {
+        let page = source.read_head(head, paris(), METRES, inverse).unwrap();
+
+        source
+            .read_page(page[0].key, &parse_page(PARIS_PAGE).unwrap(), inverse)
+            .unwrap()[0]
+            .key
+    }
+
+    #[test]
+    fn a_file_is_its_head_then_its_root_page_then_the_nodes_the_page_lists() {
+        let mut source = PointCloudSource::new(Files::One("paris.copc.laz".into()));
+        let head = roots(&source)[0];
+
+        assert_eq!(head.flags, REFINE_ADD | HAS_CONTENT | CHILDREN_IN_CONTENT);
+        assert_eq!(
+            source.content(head.key),
+            Some(Content::Head {
+                file: 0,
+                url: "paris.copc.laz"
+            })
+        );
+
+        let page = source.read_head(head.key, paris(), METRES, inverse).unwrap();
+
+        assert!(matches!(
+            source.content(page[0].key),
+            Some(Content::Page { key: Key::ROOT, .. })
+        ));
+        assert_eq!(source.files_open().collect::<Vec<_>>(), ["paris.copc.laz"]);
+
+        let root = source
+            .read_page(page[0].key, &parse_page(PARIS_PAGE).unwrap(), inverse)
+            .unwrap();
+
+        assert_eq!(root.len(), 1);
+        assert_eq!(
+            source.content(root[0].key),
+            Some(Content::Points {
+                file: 0,
+                key: Key::ROOT,
+                offset: 101_315_967,
+                size: 697_096,
+                count: 62_403
+            })
+        );
+        // The weight of a node: its points, known as soon as its entry is read
+        assert_eq!(source.weight(root[0].key), 62_403);
+        assert_eq!(source.known(), 401);
+
+        // Every node one level under its parent; all the file's points in its nodes
+        let mut stack = vec![root[0].key];
+        let mut points = 0;
+
+        while let Some(key) = stack.pop() {
+            points += source.weight(key) as u64;
+            for child in children(&source, key) {
+                let (Some(Content::Points { key: parent, .. }), Some(Content::Points { key: node, .. })) =
+                    (source.content(key), source.content(child.key))
+                else {
+                    stack.push(child.key);
+                    continue;
+                };
+
+                assert_eq!(node.parent(), Some(parent));
+                stack.push(child.key);
+            }
+        }
+        assert_eq!(points, 15_511_179);
+
+        // Read again: the same nodes
+        assert_eq!(source.read_head(head.key, paris(), METRES, inverse).unwrap(), page);
+    }
+
+    #[test]
+    fn a_node_is_measured_by_its_cube_in_metres() {
+        let mut source = PointCloudSource::new(Files::One("paris.copc.laz".into()));
+        let root = paris_read(&mut source, 0);
+        let volume = source.volume(root);
+
+        assert!((volume.radius - 500.0 * 3f64.sqrt()).abs() < 1e-9);
+        assert!((volume.error - 6.802_721).abs() < 1e-6);
+        assert!((volume.center.x - 2.35).abs() < 1e-9 && (volume.center.y - 48.85).abs() < 1e-9);
+        // Its points sized two levels finer: a quarter of its spacing
+        assert!((source.spacing(root, 2).unwrap().0 - 6.802_721 / 4.0).abs() < 1e-6);
+
+        // In feet, a node's sphere and spacing in metres
+        let feet = Units {
+            metres: 0.3048,
+            vertical: 0.3048,
+            ..METRES
+        };
+        let (radius, spacing) = sphere(
+            &paris(),
+            &feet,
+            Key {
+                depth: 3,
+                x: 0,
+                y: 0,
+                z: 0,
+            },
+        );
+
+        assert!((radius - 500.0 / 8.0 * 3f64.sqrt() * 0.3048).abs() < 1e-9);
+        assert!((spacing - 6.802_721 * 0.3048 / 8.0).abs() < 1e-6);
+    }
+
+    /// A key of depth `depth` at `x`, 0, 0
+    fn key(depth: u32, x: u32) -> Key {
+        Key { depth, x, y: 0, z: 0 }
+    }
+
+    fn entry(key: Key, count: i32) -> PageEntry {
+        PageEntry {
+            key,
+            offset: 1000,
+            size: 100,
+            count,
+        }
+    }
+
+    #[test]
+    fn a_page_gives_its_subtree_with_the_nodes_missing_between_and_its_deeper_pages() {
+        let mut source = PointCloudSource::new(Files::One("paris.copc.laz".into()));
+        let page = source.read_head(0, paris(), METRES, inverse).unwrap()[0].key;
+        let entries = [
+            entry(key(0, 0), 10),
+            // Its parent (depth 1) not listed: added empty
+            entry(key(2, 0), 20),
+            // A deeper page, and an entry under it that belongs to it
+            entry(key(1, 1), -1),
+            entry(key(2, 2), 30),
+            // An entry of no points
+            entry(key(1, 1), 0),
+        ];
+        let root = source.read_page(page, &entries, inverse).unwrap()[0].key;
+        let level_1 = children(&source, root);
+
+        assert_eq!(level_1.len(), 2);
+        assert_eq!(source.content(level_1[0].key), None);
+        assert_eq!(level_1[0].flags, REFINE_ADD);
+        assert!(matches!(source.content(level_1[1].key), Some(Content::Page { key: page, .. }) if page == key(1, 1)));
+        assert_eq!(level_1[1].flags, REFINE_ADD | HAS_CONTENT | CHILDREN_IN_CONTENT);
+        assert_eq!(source.weight(children(&source, level_1[0].key)[0].key), 20);
+        assert_eq!(source.known(), 4);
+    }
+
+    #[test]
+    fn a_page_past_the_most_nodes_of_a_file_is_refused() {
+        let mut source = PointCloudSource::new(Files::One("paris.copc.laz".into()));
+        let page = source.read_head(0, paris(), METRES, inverse).unwrap()[0].key;
+
+        source.max_nodes = 100;
+        assert!(
+            source
+                .read_page(page, &parse_page(PARIS_PAGE).unwrap(), inverse)
+                .is_err()
+        );
+        assert_eq!(source.known(), 0);
+    }
+
+    #[test]
+    fn lidar_hd_is_a_quadtree_down_to_the_cells_of_its_index() {
+        let source = PointCloudSource::new(Files::LidarHd);
+        let world = roots(&source)[0];
+
+        assert_eq!(source.content(world.key), None);
+        assert_eq!(children(&source, world.key).len(), 4);
+
+        let cell = tile_key((INDEX_ZOOM, 2074, 1409));
+        let Some(Content::Cell { tile, bbox }) = source.content(cell) else {
+            panic!("a cell of the index");
+        };
+
+        assert_eq!(tile, (12, 2074, 1409));
+        assert!(
+            bbox[0] < 2.35 && 2.35 < bbox[2] && bbox[1] < 48.85 && 48.85 < bbox[3],
+            "{bbox:?}"
+        );
+        assert_eq!(children(&source, cell), []);
+        assert_eq!(source.node(cell).flags, REFINE_ADD | HAS_CONTENT | CHILDREN_IN_CONTENT);
+        // A file's error before it is read: its side over Potree's root cells
+        assert!((source.volume(cell).error - 1000.0 / 128.0).abs() < 1e-9);
+    }
+
+    fn file(url: &str, bbox: [f64; 4]) -> PointCloudFile {
+        PointCloudFile { url: url.into(), bbox }
+    }
+
+    #[test]
+    fn a_file_two_cells_list_is_one_node_under_the_first_its_footprint_grown_by_the_second() {
+        let mut source = PointCloudSource::new(Files::LidarHd);
+        let (west, east) = (tile_key((12, 2074, 1409)), tile_key((12, 2075, 1409)));
+        let edge = tile_box((12, 2075, 1409))[0];
+        let first = source.read_files(west, vec![file("a.laz", [edge - 0.01, 48.8, edge, 48.81])]);
+
+        assert_eq!(first.len(), 1);
+        assert_eq!(first[0].flags, REFINE_ADD);
+        assert_eq!(
+            source.content(children(&source, first[0].key)[0].key),
+            Some(Content::Head { file: 0, url: "a.laz" })
+        );
+
+        let second = source.read_files(
+            east,
+            vec![
+                file("a.laz", [edge, 48.8, edge + 0.004, 48.81]),
+                file("b.laz", [edge, 48.81, edge + 0.01, 48.82]),
+            ],
+        );
+
+        assert_eq!(second.len(), 1);
+        assert_eq!(source.url(1), "b.laz");
+        // a.laz's footprint, and the cell holding it, reach into the second cell
+        let footprint = source.volume(first[0].key).oriented.unwrap();
+        let cell = source.volume(west);
+
+        assert!(footprint.center.x > edge - 0.005);
+        assert!(cell.center.x > f64::midpoint(tile_box((12, 2074, 1409))[0], edge));
+        // Read again: the same footprints
+        assert_eq!(source.read_files(west, Vec::new())[0].key, first[0].key);
+    }
+
+    #[test]
+    fn a_vpc_reads_its_files_at_once_and_opens_each_by_its_footprint() {
+        let mut source = PointCloudSource::new(Files::Vpc("tiles.vpc".into()));
+        let vpc = roots(&source)[0];
+
+        assert_eq!(source.content(vpc.key), Some(Content::Vpc("tiles.vpc")));
+
+        let footprints = source.read_files(vpc.key, vec![file("a.laz", [2.3, 48.8, 2.31, 48.81])]);
+
+        assert_eq!(children(&source, vpc.key), footprints);
+
+        let head = children(&source, footprints[0].key)[0].key;
+
+        paris_read(&mut source, head);
+        // Once its head is read, a file's footprint measures as its root
+        assert!((source.volume(footprints[0].key).error - 6.802_721).abs() < 1e-6);
+        assert!(source.volume(footprints[0].key).oriented.is_none());
+    }
+}
