@@ -16,6 +16,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- A point cloud's points and their Eye-Dome Lighting drawn by the graphic engine's renderer (`renderer::points`, `renderer::edl`: one EDL per layer that asks for it); a point picked is numbered by `renderer::picking` as the frame drew it, its hit naming its node and its index there (`pointCloudPoint(id, index, node)`), so that a node loaded or dropped before the answer no longer names another point.
+
 - `addPointCloud` no longer reads 3D Tiles: a `tileset.json` URL, or `format: '3dtiles'`, throws an error naming
   `addTiles3d`, which draws 3D Tiles points with the same `pointSize` and `maxScreenSpaceError` (as Cesium, deck.gl and
   iTowns draw them through their 3D Tiles layer). `PointCloudLayer.stats()` gives only `PointCloudStats`.
