@@ -7,16 +7,21 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- A 3D Tiles layer is added the same way on every backend: `isard-engine`'s `Map::add_tiles3d` (with
+  `tiles3d::Tiles3dOptions`) makes it and adds it, wgpu's `addTiles3d` and the native app's Metal map call it; the
+  layer's style, features' colors, focus box and root box are its own methods (`set_style`, `set_feature_colors`,
+  `set_focus`, `bounds`, the box about a sphere `isard-map`'s `Volume::degrees_box`), the wgpu bindings only call them.
 - The feature layers' API is declared in Rust (`isard_layers::feature_layers::api`, moved from the engine's
   `public/features.rs`, now deleted) and generated: what every feature layer does (`setData`, `setStyle`, `setValues`,
   `setFilter`, `setVisible`, `whenLoaded`, `featureAt`, `features`, `toGeoJson`) is the generated abstract
   `FeatureLayer`, over the hand-written `FeatureLayerBase` (the data as the page keeps it, the style sent to the
-  engine). New getters `getStyle()` and `getValues()`. `layer.features` is now a method, `layer.features()`.
+  engine). New getters `getStyle()` and `getValues()`. `layer.features` is now a method, `layer.features()`, and its array is no longer read-only.
 - The data a feature layer takes (`FeatureLayerData`: GeoJSON, a GeoArrow table or a file) and a file's options
   (`FeatureFile`, `FeatureFileFormat`, in `data/files.api.ts`, which the decoding workers read) are declared in Rust
   and generated; `map.followWfs` and its `FollowWfsOptions` too. isard's generator writes a union of types (its
   variants' `ts`, `generics`), a declared type in a module of its own (`file`), a map method's type parameters, and an
   optional field of a generated object as possibly undefined, as the hand-written ones.
+
 - A raster's `{time}` is filled by the engine: `Engine.addRaster` and `setRasterSource` take the template and the time
   shown (`time`), replaced by `isard-layers::xyz::template::at_time`; the page fills the template of the tiles it
   draws itself (COGs, grids, data masks) with the same function, by the map module's internal `urlAtTime`.
@@ -244,10 +249,6 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   (`isard-layers::city::tiles3d::api`, `Batiments3d`) and generated into `city/tiles3d.api.ts` (a new wasm-facade
   pattern of isard's: a map layer's options ready-made, `preset`); `isard` and `isard/geoplateforme` export them as
   before.
-- A 3D Tiles layer is added the same way on every backend: `isard-engine`'s `Map::add_tiles3d` (with
-  `tiles3d::Tiles3dOptions`) makes it and adds it, wgpu's `addTiles3d` and the native app's Metal map call it; the
-  layer's style, features' colors, focus box and root box are its own methods (`set_style`, `set_feature_colors`,
-  `set_focus`, `bounds`, the box about a sphere `isard-map`'s `Volume::degrees_box`), the wgpu bindings only call them.
 
 ### Added
 
