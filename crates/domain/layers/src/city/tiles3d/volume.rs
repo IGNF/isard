@@ -5,6 +5,7 @@ use super::implicit::Coord;
 use super::tileset::VolumeJson;
 use glam::{DMat4, DVec3};
 use isard_geodesy::body as geodesy;
+use isard_map::camera::METRES_PER_DEGREE;
 use isard_map::camera::volumes::OrientedBox;
 use std::f64::consts::TAU;
 
@@ -127,9 +128,6 @@ impl Volume {
     /// coverage (`Tiles3dSource::coverage`): a département's box of the IGN's Bâtiments 3D, too large for `oriented`,
     /// is kept tight (its sphere's box would spill over its neighbours)
     pub(super) fn ground(&self, transform: &DMat4, center: DVec3, radius: f64) -> [f64; 4] {
-        /// Metres of a degree of latitude
-        const METRES_PER_DEGREE: f64 = 111_320.0;
-
         match *self {
             Self::Region([west, south, east, north, ..]) => [west, south, east, north].map(f64::to_degrees),
             Self::Box(b) => {

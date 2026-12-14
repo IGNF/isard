@@ -52,7 +52,7 @@ pub mod volumes;
 pub use conic::ConicFrame;
 pub use first_person::FirstPerson;
 pub use fit::{FitBox, Padding};
-pub use frames::View;
+pub use frames::{METRES_PER_DEGREE, View};
 pub use globe::Globe;
 pub use plane::{PlaneFrame, reaches};
 pub use pose::Pose;

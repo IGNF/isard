@@ -8,7 +8,7 @@
 //! Web Mercator tiles). Its nodes load the largest error first; `foveal` puts those near the middle of the screen
 //! before the others, as Potree orders a point cloud's nodes.
 
-use super::View;
+use super::{METRES_PER_DEGREE, View};
 use glam::{DVec3, DVec4};
 use isard_graphic_engine::spatial::SpatialTree;
 use isard_graphic_engine::streaming::{self, Frustum, Measure};
@@ -42,9 +42,6 @@ impl Volume {
     /// and top (metres); a tileset of any URL framed by `fitBounds`
     #[must_use]
     pub fn degrees_box(&self) -> [f64; 6] {
-        /// Metres of a degree of latitude, and of longitude at the equator
-        const METRES_PER_DEGREE: f64 = 111_320.0;
-
         let [lon, lat, height] = self.center.to_array();
         let dlon = self.radius / (METRES_PER_DEGREE * lat.to_radians().cos().max(0.01));
         let dlat = self.radius / METRES_PER_DEGREE;
@@ -92,7 +89,6 @@ impl Focus {
     /// Whether a volume's bounding sphere meets the box (the sphere's radius taken in degrees at its latitude)
     #[must_use]
     pub fn meets(&self, volume: &Volume) -> bool {
-        const METRES_PER_DEGREE: f64 = 111_320.0;
         let [lon, lat, height] = volume.center.to_array();
         let dlat = volume.radius / METRES_PER_DEGREE;
         let dlon = dlat / lat.to_radians().cos().max(1e-6);

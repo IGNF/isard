@@ -27,6 +27,7 @@ use isard_geodesy::body as geodesy;
 use isard_geodesy::crs::lon_lat;
 use isard_graphic_engine::spatial::{CHILDREN_IN_CONTENT, HAS_CONTENT, Node, REFINE_ADD};
 use isard_graphic_engine::streaming::Source;
+use isard_map::camera::METRES_PER_DEGREE;
 use isard_map::camera::volumes::{OrientedBox, Volume};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -39,9 +40,6 @@ pub const ROOT_CELLS: f64 = 128.0;
 
 /// The side of `LiDAR HD`'s files (metres): a square kilometre each
 pub const LIDAR_HD_FILE_SIDE: f64 = 1000.0;
-
-/// Metres of a degree of latitude, and of longitude at the equator
-const METRES_PER_DEGREE: f64 = 111_320.0;
 
 /// Tiles of the quadtree up to this side (metres) are measured by their box on the ground besides their sphere: larger
 /// ones are too curved to be one

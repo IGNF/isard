@@ -7,6 +7,10 @@ use isard_geodesy::body::{self as geodesy, Body};
 use isard_geodesy::crs::{mercator, unit};
 use std::f64::consts::PI;
 
+/// Metres of a degree of latitude, and of longitude at the equator (the sphere's mean, 111.32 km): the one conversion
+/// from degrees on the ground to metres, for a few metres or a few kilometres where the Earth's flattening is no matter
+pub const METRES_PER_DEGREE: f64 = 111_320.0;
+
 /// Matrices of one frame, derived from the camera
 #[derive(Clone, Debug)]
 pub struct View {
