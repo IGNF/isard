@@ -401,7 +401,7 @@ impl isard_system::Tasks for PageModelTasks {
             Ok(read) => read,
             Err(e) => return crate::host::error(&e),
         };
-        let request = crate::render::layers::tiles3d::next_request();
+        let request = isard_system::next_task_id();
 
         self.requests.insert(task.id, request);
         self.host.start(task.id, request, url, format.name());

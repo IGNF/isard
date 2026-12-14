@@ -12,18 +12,16 @@ mod layer;
 mod render;
 
 pub use engine::{Engine, PickAnswer};
+/// The point clouds' natively: the CRS the application resolves (`own_or_built_in`), its style, what a cloud says of
+/// itself, its counters, a point picked (the page's `PointCloudCrs`, `PointCloudStyle`, `PointCloudInfo`,
+/// `PointCloudStats`, `PointCloudPoint`); the default classes and ramp (`isard_layers::lidar::style`)
 #[cfg(not(target_arch = "wasm32"))]
 pub use isard_layers::lidar::{
     files::PointCloudFile,
-    style::{CLASSIFICATIONS, ClassStyle, ELEVATION_RAMP},
-};
-#[cfg(not(target_arch = "wasm32"))]
-pub use lidar::stream::{ColorBy, Style as PointStyle};
-/// The point clouds' natively: the CRS the application resolves, its style, what a cloud says of itself, its
-/// counters, a point picked (the page's `PointCloudCrs`, `PointCloudStyle`, `PointCloudInfo`, `PointCloudStats`,
-/// `PointCloudPoint`); the default classes and ramp, and the style's parts (`isard_layers::lidar::style`, `isard_lidar::stream`)
-#[cfg(not(target_arch = "wasm32"))]
-pub use render::layers::points::copc::{
-    FilesSource, Inverse, OwnFiles, PointCloudCrs, PointCloudInfo, PointCloudPoint, PointCloudStats, PointCloudStyle,
-    Resolve,
+    layer::{
+        FilesGiven, FilesSource, Inverse, OwnFiles, PointCloudCrs, PointCloudInfo, PointCloudStats, Resolve,
+        own_or_built_in,
+    },
+    pick::PointCloudPoint,
+    style::{CLASSIFICATIONS, ClassStyle, ELEVATION_RAMP, PointCloudStyle, PointStyle},
 };

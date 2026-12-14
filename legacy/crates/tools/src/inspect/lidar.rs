@@ -1,4 +1,4 @@
-//! A LAS, LAZ or COPC file as `isard-lidar` reads it: its header (`las::Header::parse`), its variable length records
+//! A LAS, LAZ or COPC file as `isard-layers` (`lidar`) reads it: its header (`las::Header::parse`), its variable length records
 //! (`las::Header::vlrs`), its CRS from its WKT (`isard_geodesy::file_crs::read`); a COPC file's info and the octree of its
 //! hierarchy pages (`copc::Copc::parse`, `copc::parse_page`); and points decoded to the GPU's vertices as the map's
 //! decoding workers decode them (`decode::copc` for a COPC chunk, `decode::laz_file` for a whole file).

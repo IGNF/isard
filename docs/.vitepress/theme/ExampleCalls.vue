@@ -128,11 +128,15 @@ const STEPS: Record<string, [Who, string, string?][]> = {
     ['gpu', 'sorts the splats back to front and blends them'],
   ],
   addPointCloud: [
-    ['engine', 'reads the index of the file and picks the parts the view needs', 'isard-lidar in isard_webgpu_bg.wasm'],
+    [
+      'engine',
+      'reads the index of the file and picks the parts the view needs',
+      'isard-layers (lidar) in isard_webgpu_bg.wasm',
+    ],
     [
       'decoding',
       'downloads each part and decompresses its points (LAZ)',
-      'decoder.worker.js · isard-lidar · isard_points_bg.wasm',
+      'decoder.worker.js · isard-layers (lidar) · isard_points_bg.wasm',
     ],
     ['gpu', 'draws the points with their colors'],
   ],

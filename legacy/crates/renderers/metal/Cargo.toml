@@ -40,12 +40,11 @@ isard-test-scenes = { path = "../scenes" }
 # animations as the native application's threads decode it
 isard-graphic-engine = { path = "../../../../crates/technique/graphic-engine", features = ["animation", "draco", "ktx2"] }
 # A vector tile made ready for the GPU (`vector_tiles::mesh`) and the buildings' roofs, as the workers make them; the
-# models' file decoded as the native application's threads decode it (`city::models::file`)
+# models' file decoded as the native application's threads decode it (`city::models::file`); the point cloud's file
+# read, its root decoded and styled as the point cloud layer does (`copc`)
 isard-layers = { path = "../../../../crates/domain/layers", features = ["laz"] }
 isard-data = { path = "../../../../crates/technique/data" }
 glam = { workspace = true }
 isard-scene = { path = "../../scene" }
 isard-weather = { path = "../../weather" }
-# The point cloud's file read and its root decoded as the native layer does (`copc`)
-lidar = { package = "isard-lidar", path = "../../lidar" }
 png = "0.18"

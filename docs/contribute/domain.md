@@ -63,7 +63,7 @@ without point clouds or weather never downloads their code, and a crate owned by
 tested against PROJ and released by them without knowing the engine ([Changing the geodesy](./geodesy)).
 
 A crate renamed for its trade keeps its WebAssembly modules' names: `isard_points_bg.wasm` and `isard_potree_bg.wasm`, once
-built by `isard-lidar`, are built by `bindings/points` and `bindings/potree`, `isard-weather` (`legacy/crates/weather`) `isard_grid_bg.wasm`. A module's
+built by `isard-layers` (`lidar`), are built by `bindings/points` and `bindings/potree`, `isard-weather` (`legacy/crates/weather`) `isard_grid_bg.wasm`. A module's
 name is its URL: an application serves the files, points the map at them (`assetsUrl`, `gridWasmUrl`…) and caches
 them, and a renamed module would break those deployments for nothing the reader of the code gains.
 
@@ -198,7 +198,7 @@ the trade when it has one there.
 | **networks** | Networks and their flows of traffic | `src/networks/` | `legacy/crates/core/src/networks.rs`, `legacy/crates/scene/src/networks` | data |
 | **relief** | Elevation models, DTED, the relief composed of several sources, ground shaders | `src/relief/` | `crates/domain/layers/src/relief` | data |
 | **weather** | A model's grids (GRIB2, NetCDF), the wind, the particles carried by a flow | `src/weather/` | `legacy/crates/weather`, `legacy/crates/scene/src/weather` | geodesy |
-| **lidar** | Point clouds (COPC, LAZ, EPT, Potree) and Gaussian splats | `src/lidar/` | `crates/domain/layers/src/lidar`, `legacy/crates/lidar` | data, geodesy |
+| **lidar** | Point clouds (COPC, LAZ, EPT, Potree): their formats, their layer, a point picked | `src/lidar/` | `crates/domain/layers/src/lidar` | data, geodesy |
 | **city** | Buildings and the 3D city: extrusions and roofs, 3D Tiles, IFC, glTF and COLLADA models, trees, volumes | `src/city/` | `crates/domain/layers/src/city`, `legacy/crates/scene/src/city` | data, geodesy, networks |
 | **cartography** | Basemaps: raster sources (WMTS, TMS, COG, NITF, PMTiles, MBTiles, GeoPackage, OGC API tiles), rasters in another grid, vector tiles, labels, the Géoplateforme, the grids drawn on the map | `src/cartography/` | `crates/domain/layers/src/xyz`, `legacy/crates/core/src/cartography`, `legacy/crates/scene/src/cartography` | city, data, geodesy, lidar, relief, services, weather |
 | **imagery** | Panoramas, photos, Panoramax, videos and their KLV, images thrown from where they were taken | `src/imagery/` | `legacy/crates/core/src/imagery` | analysis, city, geodesy |

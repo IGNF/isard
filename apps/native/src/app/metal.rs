@@ -85,6 +85,8 @@ pub struct Options {
     pub screenshot: Option<(String, f64)>,
     /// 3D Tiles layers over the map, by their tilesets' URLs (`--tiles3d`)
     pub tiles3d: Vec<String>,
+    /// Point clouds over the map, by their files' URLs (`--pointcloud`)
+    pub point_clouds: Vec<String>,
 }
 
 /// Runs the map on Metal in a window until it is closed
@@ -747,19 +749,15 @@ impl Drawing {
             unpicked: Vec::new(),
         };
         // The 3D Tiles layers' contents loaded on threads, as with wgpu
-        let tiles3d = if options.tiles3d.is_empty() {
-            None
-        } else {
-            match super::tiles3d_threads(http.clone(), wake) {
-                Ok(threads) => Some(threads),
-                Err(error) => {
-                    eprintln!("isard-native: the 3D Tiles' threads: {error}");
-                    None
-                }
-            }
-        };
+        let tiles3d = (!options.tiles3d.is_empty())
+            .then(|| super::tiles3d_threads(http.clone(), wake))
+            .and_then(|threads| {
+                threads
+                    .map_err(|error| eprintln!("isard-native: the 3D Tiles' threads: {error}"))
+                    .ok()
+            });
+        add_point_clouds(&mut drawing, &options.point_clouds, http.clone(), wake);
         let shared = Arc::new(Shared::new(http, SOURCE_TILES));
-
         let style = SharedStyle::default();
 
         match VectorLayer::new(&mut drawing, BUILDINGS, (&shared, &style), wake) {
@@ -787,7 +785,6 @@ impl Drawing {
                 .map
                 .add_tiles3d(isard_engine::tiles3d::MemoryBackend, layer, &drawing.redraw);
         }
-
         drawing
     }
 
@@ -1529,6 +1526,32 @@ impl MapTarget for Drawing {
         let drawn = drawn.as_ref().map(|drawn| (drawn, pixels.as_slice()));
 
         Picked::Answered(self.map.picked(drawn, *ground, None))
+    }
+}
+
+/// The point clouds of `urls` over the map (`isard_engine::point_clouds`), through the GPU's memory, their contents
+/// loaded on threads through `http` as with wgpu
+fn add_point_clouds(drawing: &mut Drawing, urls: &[String], http: isard_system::native::Network, wake: &Wake) {
+    if urls.is_empty() {
+        return;
+    }
+    match super::point_cloud_threads(http, wake) {
+        Ok(threads) => drawing.map.point_cloud_tasks.borrow_mut().set_host(Box::new(threads)),
+        Err(error) => eprintln!("isard-native: the point clouds' threads: {error}"),
+    }
+    for url in urls {
+        let crs = (
+            isard_layers::lidar::layer::own_or_built_in(None),
+            isard_layers::lidar::layer::PointCloudCrs::default(),
+        );
+        let gpu = drawing.renderer.memory();
+
+        if let Err(error) = drawing
+            .map
+            .add_point_cloud(gpu, Some(url.clone()), crs, &drawing.redraw)
+        {
+            eprintln!("isard-native: the point cloud {url}: {error}");
+        }
     }
 }
 

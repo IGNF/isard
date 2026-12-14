@@ -11,6 +11,7 @@ pub mod layer;
 pub mod loading;
 pub mod map;
 pub mod models;
+pub mod point_clouds;
 pub mod probe;
 pub mod raster;
 pub mod symbols;
