@@ -1,9 +1,7 @@
 //! What the decoding gives (a COPC chunk, a whole LAS or LAZ file, a Potree node) and what the files of a cloud cut in
-//! tiles are, as recorded on the former code before they moved to `isard-layers` (slice 21.0):
-//! `tests/fixtures/pointcloud-decode.json` and `tests/fixtures/pointcloud-files.json`. The files' `nearest` entries are
-//! what the former rule opened (deleted in slice 21.2), kept as the reference of decision D1: `lidar_selection.rs`
-//! records what the streaming opens instead. `ISARD_RECORD_POINTCLOUD=1` writes the fixtures again; otherwise the code
-//! must give what they hold.
+//! tiles are, recorded in `tests/fixtures/pointcloud-decode.json` and `tests/fixtures/pointcloud-files.json`.
+//! `lidar_selection.rs` records which files and nodes the streaming opens. `ISARD_RECORD_POINTCLOUD=1` writes the
+//! fixtures again; otherwise the code must give what they hold.
 
 use isard_graphic_engine::renderer::meshes::vertices::points::STRIDE;
 use isard_layers::lidar::copc::{Copc, Head, Info, Key, parse_page};
@@ -26,7 +24,7 @@ const FILES: &str = concat!(
     "/../../../tests/fixtures/pointcloud-files.json"
 );
 
-/// Degrees of longitude and latitude a CRS unit moves by, the cube's center placed at `AT` (as `selection.rs`)
+/// Degrees of longitude and latitude a CRS unit moves by, the cube's center placed at `AT` (as `lidar_selection.rs`)
 const DEGREES_PER_UNIT: [f64; 2] = [0.0137e-3, 0.009e-3];
 const AT: [f64; 2] = [2.35, 48.853];
 
@@ -181,7 +179,7 @@ fn decoded() -> Value {
     nodes.push(node("lion 46", &vertices, anchor));
 
     json!({
-        "about": "What the former decoding gives, recorded on isard_lidar::decode (legacy/crates/lidar/tests/decode.rs) before it moves to isard-layers (slice 21.1): chunks and files of legacy/crates/lidar/data decoded into the GPU's vertices (graphic-engine::renderer::meshes::vertices::points, STRIDE bytes each), positioned by stream::node_grid on the linear projection of selection.rs (degreesPerUnit from the cube's center placed at `at`, no geoid): the Paris COPC chunks by their node's grid and the count of the root page, Autzen's (121 points), the EPT node's whole LAZ file and the lion's BROTLI node 46 (9 points) by their root's grid. points, fnv1a (64 bits, hexadecimal) of the vertices' bytes, the grid's anchor (ECEF metres), intensityRange (stream::intensity_range).",
+        "about": "What the decoding gives (isard_layers::lidar::points, copc, ept and potree), recorded by crates/domain/layers/tests/lidar_decode.rs: chunks and files of crates/domain/layers/data/lidar decoded into the GPU's vertices (graphic-engine::renderer::meshes::vertices::points, STRIDE bytes each), positioned by lidar::frame::node_grid on the linear projection of lidar_selection.rs (degreesPerUnit from the cube's center placed at `at`, no geoid): the Paris COPC chunks by their node's grid and the count of the root page, Autzen's (121 points), the EPT node's whole LAZ file and the lion's BROTLI node 46 (9 points) by their root's grid. points, fnv1a (64 bits, hexadecimal) of the vertices' bytes, the grid's anchor (ECEF metres), intensityRange (lidar::style::intensity_range).",
         "degreesPerUnit": DEGREES_PER_UNIT,
         "at": AT,
         "nodes": nodes,
@@ -201,15 +199,11 @@ fn files() -> Value {
         {"assets":{"data":{"href":"c.copc.laz"}}}
     ]}"#;
     let vpc_files = vpc::files(vpc_json, Some("https://h.org/survey/all.vpc")).expect("a VPC");
-    // What the former rule opened, recorded in slice 21.0: the reference of decision D1, kept as it is
-    let fixture: Value = serde_json::from_str(&std::fs::read_to_string(FILES).expect("the fixture")).expect("JSON");
-    let near = fixture["nearest"].clone();
 
     json!({
-        "about": "The files of a cloud cut in tiles, recorded on isard_lidar::files (legacy/crates/lidar/tests/decode.rs) before they move to isard-layers (slice 21.1): lidarHd, the files (URL, west, south, east, north) of the vector tile of LiDAR HD's tiles over Paris (legacy/crates/lidar/data/lidar_hd_12_2074_1409.pbf, tile 12/2074/1409); vpc, those of a Virtual Point Cloud at https://h.org/survey/all.vpc; nearest, the files the former rule opens (files::nearest: the nearest the center, those open kept) for centers, files open and a maximum, the reference of decision D1 of slice 21, whose difference is stated in slice 21.2.",
+        "about": "The files of a cloud cut in tiles (isard_layers::lidar::files), recorded by crates/domain/layers/tests/lidar_decode.rs: lidarHd, the files (URL, west, south, east, north) of the vector tile of LiDAR HD's tiles over Paris (crates/domain/layers/data/lidar/lidar_hd_12_2074_1409.pbf, tile 12/2074/1409); vpc, those of a Virtual Point Cloud at https://h.org/survey/all.vpc.",
         "lidarHd": { "tile": [tile.0, tile.1, tile.2], "files": files_json(&lidar_hd) },
         "vpc": { "json": String::from_utf8_lossy(vpc_json), "url": "https://h.org/survey/all.vpc", "files": files_json(&vpc_files) },
-        "nearest": near,
     })
 }
 
