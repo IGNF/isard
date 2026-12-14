@@ -1089,15 +1089,6 @@ dependencies = [
 [[package]]
 name = "isard-lidar"
 version = "2.38.1"
-dependencies = [
- "glam",
- "isard-core",
- "isard-geodesy",
- "isard-graphic-engine",
- "isard-layers",
- "isard-map",
- "serde_json",
-]
 
 [[package]]
 name = "isard-map"

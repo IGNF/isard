@@ -16,12 +16,6 @@ pub struct PointCloudFile {
     pub bbox: [f64; 4],
 }
 
-/// Two boxes (west, south, east, north) overlap
-#[must_use]
-pub fn overlaps(a: [f64; 4], b: [f64; 4]) -> bool {
-    a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]
-}
-
 /// Files as bytes, as the decoding workers give them to the engine (`readLidarHdTile`): each its box (4 f64,
 /// little-endian), its URL's length (u32) and its URL (UTF-8). The engine reads them without a float parser
 #[must_use]

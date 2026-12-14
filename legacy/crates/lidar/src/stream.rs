@@ -1,10 +1,4 @@
-//! What the engines' point cloud layers share apart from the GPU: the style the page sets, the rate of the requests
-//! (a token bucket), and the octree's nodes placed and given their grids by the page's CRS (its inverse projection
-//! given), through `isard_layers::lidar::frame`
-
-use crate::copc::Hierarchy;
-use glam::DVec3;
-use isard_layers::lidar::frame::{self, PositionGrid, Units};
+//! The style the page sets on a point cloud (`setPointCloudStyle`), as the engines' point cloud layers read it
 
 /// What a point cloud is colored by
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -106,73 +100,6 @@ impl Style {
     }
 }
 
-/// A token bucket: `rate` requests a second at most, a second's worth at once
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Bucket {
-    tokens: f64,
-    /// When the tokens were last counted (ms)
-    at: f64,
-}
-
-impl Bucket {
-    /// Takes a token at `now` (ms), false if there is none left; no limit when `rate` is 0
-    pub fn take(&mut self, rate: f64, now: f64) -> bool {
-        if rate <= 0.0 {
-            return true;
-        }
-
-        let elapsed = (now - self.at).max(0.0) / 1000.0;
-
-        self.tokens = (self.tokens + elapsed * rate).min(rate.max(1.0));
-        self.at = now;
-
-        if self.tokens >= 1.0 {
-            self.tokens -= 1.0;
-
-            true
-        } else {
-            false
-        }
-    }
-}
-
-/// The grid positioning a node's points, its anchor (the center of its cube), the vertical there and the altitude of
-/// the anchor (`frame::node_grid` over the node's cube); `inverse` the CRS's x, y pairs to longitudes, latitudes
-///
-/// # Errors
-///
-/// When `inverse` fails
-pub fn node_grid(
-    hierarchy: &Hierarchy,
-    node: usize,
-    units: &Units,
-    inverse: impl Fn(&[f64]) -> Result<Vec<f64>, String>,
-) -> Result<(PositionGrid, DVec3, DVec3, f64), String> {
-    frame::node_grid(hierarchy.nodes[node].key.cube(&hierarchy.info), units, inverse)
-}
-
-/// Places nodes: the longitude, latitude and ellipsoidal height of their centers, from the CRS (`inverse`, as
-/// `node_grid`'s)
-///
-/// # Errors
-///
-/// When `inverse` fails
-pub fn place(
-    hierarchy: &mut Hierarchy,
-    nodes: &[usize],
-    units: &Units,
-    inverse: impl Fn(&[f64]) -> Result<Vec<f64>, String>,
-) -> Result<(), String> {
-    let centers: Vec<[f64; 3]> = nodes.iter().map(|&i| hierarchy.center(i)).collect();
-    let geodetic = frame::geodetic(&centers, units, inverse)?;
-
-    for (&node, position) in nodes.iter().zip(geodetic) {
-        hierarchy.place(node, position, units.metres, units.vertical);
-    }
-
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -227,19 +154,5 @@ mod tests {
             (2.0, 4.0, (0.0, 1.4), 1.5, 3_000_000, 0.0)
         );
         assert_eq!(Style::parse(&[]).budget, 3_000_000);
-    }
-
-    #[test]
-    fn the_bucket_holds_requests_to_their_rate() {
-        let mut b = Bucket::default();
-        // A second's worth at once, then one every 125 ms at 8 a second
-        let first: usize = (0..20).filter(|_| b.take(8.0, 1000.0)).count();
-
-        assert_eq!(first, 8);
-        assert!(!b.take(8.0, 1100.0));
-        assert!(b.take(8.0, 1130.0));
-        assert!(!b.take(8.0, 1130.0));
-        // No limit
-        assert!((0..100).all(|_| b.take(0.0, 0.0)));
     }
 }
