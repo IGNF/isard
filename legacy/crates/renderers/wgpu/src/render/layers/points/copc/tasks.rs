@@ -56,7 +56,12 @@ impl PointCloudLayer {
     }
 
     /// The task loading `content` (node `key` in the tree), and where a node's points are anchored
-    fn task_of(&self, key: u64, content: Content<'_>, urgent: bool) -> Result<(PointCloudTask, Option<Anchor>), String> {
+    fn task_of(
+        &self,
+        key: u64,
+        content: Content<'_>,
+        urgent: bool,
+    ) -> Result<(PointCloudTask, Option<Anchor>), String> {
         let task = match content {
             Content::Cell { tile, .. } => PointCloudTask::IndexTile(tile),
             Content::Vpc(url) => PointCloudTask::Vpc { url: url.to_owned() },
@@ -192,7 +197,11 @@ impl PointCloudLayer {
     fn url_of(&self, node: u32) -> &str {
         let key = self.streaming.tree().key(node);
 
-        match self.source.as_ref().and_then(|source| Some((source, source.content(key)?))) {
+        match self
+            .source
+            .as_ref()
+            .and_then(|source| Some((source, source.content(key)?)))
+        {
             Some((_, Content::Head { url, .. } | Content::Vpc(url))) => url,
             Some((source, Content::Page { file, .. } | Content::Points { file, .. })) => source.url(file),
             _ => "",
@@ -251,7 +260,13 @@ impl PointCloudLayer {
 
     /// Puts a node's vertices on the GPU, where its request anchored it: the content of its node. A node without
     /// points is asked again after a pause
-    fn upload_node(&mut self, gpu: &dyn Gpu, frame: u64, node: u32, (vertices, (anchor, up, base)): (&Vertices, Anchor)) {
+    fn upload_node(
+        &mut self,
+        gpu: &dyn Gpu,
+        frame: u64,
+        node: u32,
+        (vertices, (anchor, up, base)): (&Vertices, Anchor),
+    ) {
         let vertices = vertices.bytes();
 
         if self.auto_intensity.is_none() {
@@ -308,7 +323,11 @@ fn page_task(cloud: &Cloud, key: Key, page: Page) -> Result<PointCloudTask, Stri
 /// Where a node's points are and how they are stored: a COPC chunk by its range and LAZ VLR, a Potree 2.0 node by its
 /// range, a Potree 1.x binary node's whole file positioned from its corner; an EPT or Potree 1.x node's whole LAS or
 /// LAZ file
-fn node_points(cloud: &Cloud, key: &Key, (offset, size, count): (u64, u32, u32)) -> (String, Option<std::ops::Range<u64>>, Stored) {
+fn node_points(
+    cloud: &Cloud,
+    key: &Key,
+    (offset, size, count): (u64, u32, u32),
+) -> (String, Option<std::ops::Range<u64>>, Stored) {
     let range = Some(offset..offset + u64::from(size).max(1));
     let file = || cloud.node_url(key, false).unwrap_or_default();
 

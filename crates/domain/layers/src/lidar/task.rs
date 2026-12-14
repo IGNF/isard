@@ -691,7 +691,9 @@ impl PointCloudTasks {
             self.finished.extend(host.finished());
         }
 
-        self.finished.remove(&id).map(|output| output.and_then(Loaded::from_words))
+        self.finished
+            .remove(&id)
+            .map(|output| output.and_then(Loaded::from_words))
     }
 }
 

@@ -52,10 +52,11 @@ node's points stay under its children's. The nodes in view are requested in that
 they leave the selection; past the map's GPU memory budget ([`memory`](../guide/devices#gpu-memory)), shared with the
 other layers' tiles, the nodes least recently drawn are unloaded.
 
-The chunks are fetched and decoded in the decoding workers, by the point cloud module: the LAZ decoder (the `laz`
-crate, Apache-2.0), some 65 KB gzipped, downloaded with the first COPC chunk; the engines do not hold it. `workers: false`
-leaves COPC point clouds out. A server that turns requests away for their number (`429`) is asked again after a
-pause; the Géoplateforme, which allows 10 requests a second, is asked 8 times a second at most
+The heads, the hierarchy pages and the chunks are fetched and decoded in the decoding workers, by the point cloud
+module (its downloads and the LAZ decoder, the `laz` crate, Apache-2.0), some 84 KB gzipped, downloaded with the first
+point cloud; the engines do not hold it. With `workers: false` the page runs the same tasks itself. A server that
+turns requests away for their number (`429`, `503`) slows the cloud's requests down: none for a second, then fewer at
+once; the Géoplateforme, which allows 10 requests a second, is asked 8 times a second at most
 (`requestsPerSecond`).
 
 Natively (the Rust engine, `isard-wgpu` without a browser: the [native application](https://github.com/IGNF/isard/tree/main/apps/native)),

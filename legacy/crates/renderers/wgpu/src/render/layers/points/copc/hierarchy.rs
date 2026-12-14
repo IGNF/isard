@@ -403,8 +403,12 @@ impl PointCloudLayer {
             return;
         };
         let url = url.to_owned();
-        let read = read_head(bytes, &url, (&self.resolve, &self.crs_options))
-            .and_then(|cloud| Ok((source.read_head(key, cloud.info, cloud.crs.units, |xy| cloud.crs.inverse(xy))?, cloud)));
+        let read = read_head(bytes, &url, (&self.resolve, &self.crs_options)).and_then(|cloud| {
+            Ok((
+                source.read_head(key, cloud.info, cloud.crs.units, |xy| cloud.crs.inverse(xy))?,
+                cloud,
+            ))
+        });
 
         match read {
             Ok((children, cloud)) => {

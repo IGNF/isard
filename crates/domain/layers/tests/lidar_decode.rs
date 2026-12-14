@@ -12,8 +12,8 @@ use isard_layers::lidar::files::vpc;
 use isard_layers::lidar::frame::node_grid;
 use isard_layers::lidar::frame::{PositionGrid, Units, unit_metres};
 use isard_layers::lidar::points::Layout;
-use isard_layers::lidar::task::{self, Loaded, NodePoints, NodeTask, PointCloudTask};
 use isard_layers::lidar::style::intensity_range;
+use isard_layers::lidar::task::{self, Loaded, NodePoints, NodeTask, PointCloudTask};
 use isard_layers::lidar::{ept, potree};
 use serde_json::{Value, json};
 

@@ -1486,9 +1486,7 @@ fn point_cloud_threads(server: PointsServer) -> isard_system::native::threads::T
         2,
         "isard point clouds",
         |_| Ok(()),
-        move |input, ()| {
-            isard_system::native::block_on(isard_layers::lidar::task::download_and_decode(&server, input))
-        },
+        move |input, ()| isard_system::native::block_on(isard_layers::lidar::task::download_and_decode(&server, input)),
         &(std::sync::Arc::new(|| {}) as isard_system::native::threads::Wake),
     )
     .expect("a thread")
@@ -1590,7 +1588,8 @@ fn copc_lambert93() {
         geoid: Some(false),
         ..isard_wgpu::PointCloudCrs::default()
     };
-    let Some((engine, id)) = copc_engine_of(PointsServer::default(), (COPC_LAMBERT93_URL, None, crs), (None, None)) else {
+    let Some((engine, id)) = copc_engine_of(PointsServer::default(), (COPC_LAMBERT93_URL, None, crs), (None, None))
+    else {
         return;
     };
     let info = engine.point_cloud_info(id).expect("its head read");
@@ -1723,7 +1722,10 @@ fn copc_busy() {
     let waited = asked[1].duration_since(asked[0]).as_secs_f64();
     let pause = isard_graphic_engine::streaming::THROTTLE_PAUSE_MS / 1000.0;
 
-    assert!(waited >= pause, "asked again after {waited:.2} s: the streaming's pause is {pause} s");
+    assert!(
+        waited >= pause,
+        "asked again after {waited:.2} s: the streaming's pause is {pause} s"
+    );
 
     let frame = engine.read_frame().expect("a headless frame read back");
 
