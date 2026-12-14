@@ -19,8 +19,7 @@ use super::points::Layout;
 use super::potree;
 #[cfg(any(feature = "laz", test))]
 use isard_system::{Fetch, FetchError, IntoBytes, Request};
-use isard_system::{Output, Priority, Task, Tasks};
-use std::collections::HashMap;
+use isard_system::{Output, Priority, Task};
 use std::ops::Range;
 
 /// Bytes asked for first of a COPC file: its header and VLRs (1.5 KB with a WKT), its info VLR at 375
@@ -128,6 +127,22 @@ impl PointCloudTask {
                 ..
             }) if layout.brotli
         )
+    }
+
+    /// The task numbered `id` that loads it (`isard_system::HostedTasks::start`): a head, a page and the view's first
+    /// nodes before the others
+    #[must_use]
+    pub fn task(&self, id: u32) -> Task {
+        Task {
+            id,
+            input: self.to_bytes(),
+            affinity: None,
+            priority: if self.priority() == Priority::High {
+                Priority::High
+            } else {
+                Priority::Low
+            },
+        }
     }
 
     /// The task in bytes, for the `Tasks` port: its kind, then its fields (`Writer`)
@@ -432,6 +447,15 @@ impl Loaded {
         }
     }
 
+    /// What a task gave (`isard_system::HostedTasks::take`), or why it could not be loaded
+    ///
+    /// # Errors
+    ///
+    /// The task failed, or its words do not read back
+    pub fn from_output(output: Output) -> Result<Self, String> {
+        output.and_then(Self::from_words)
+    }
+
     /// What a task gave, read back from its words (`to_words`): a node's vertices read where they are
     ///
     /// # Errors
@@ -624,76 +648,6 @@ pub fn decode(points: &NodePoints, bytes: &[u8], grid: &PositionGrid) -> Result<
         NodePoints::Copc { laz, layout, count } => super::points::copc_vertices(bytes, laz, layout, grid, *count),
         NodePoints::Potree { layout, count } => super::points::potree_vertices(bytes, layout, grid, *count),
         NodePoints::LasFile => super::points::laz_file_vertices(bytes, grid),
-    }
-}
-
-/// The tasks of a map's point clouds: the host they run on (native threads, the page's decoding workers), and the
-/// results the host gave that their layer has not taken yet, by task. Each layer numbers its tasks with numbers no other
-/// layer uses, and takes its results by those numbers (`take`)
-#[derive(Default)]
-pub struct PointCloudTasks {
-    host: Option<Box<dyn Tasks>>,
-    finished: HashMap<u32, Output>,
-}
-
-impl PointCloudTasks {
-    /// Where the point clouds are loaded from now on; the tasks share no state: an empty one broadcast, which a host
-    /// waits for before running any
-    pub fn set_host(&mut self, mut host: Box<dyn Tasks>) {
-        host.broadcast(0, &[]);
-        self.host = Some(host);
-    }
-
-    /// Starts loading `task` as task `id`
-    ///
-    /// # Errors
-    ///
-    /// No host to load it on
-    pub fn start(&mut self, id: u32, task: &PointCloudTask) -> Result<(), String> {
-        let host = self.host.as_mut().ok_or_else(|| {
-            format!(
-                "{}: no host to load point clouds on (the page's decoding workers, the application's threads)",
-                task.url()
-            )
-        })?;
-
-        host.start(Task {
-            id,
-            input: task.to_bytes(),
-            affinity: None,
-            priority: if task.priority() == Priority::High {
-                Priority::High
-            } else {
-                Priority::Low
-            },
-        });
-
-        Ok(())
-    }
-
-    /// Task `id` is no longer wanted: not run if not yet, its result dropped
-    pub fn cancel(&mut self, id: u32) {
-        if let Some(host) = &mut self.host {
-            host.cancel(id);
-        }
-        self.finished.remove(&id);
-    }
-
-    /// Task `id` finished through the host's own call (on the web)
-    pub fn arrived(&mut self, id: u32, output: Output) {
-        self.finished.insert(id, output);
-    }
-
-    /// What task `id` gave, once it finished: the bytes of a head, a page or a VPC, files, a node's vertices, or why it
-    /// could not be loaded
-    pub fn take(&mut self, id: u32) -> Option<Result<Loaded, String>> {
-        if let Some(host) = &mut self.host {
-            self.finished.extend(host.finished());
-        }
-
-        self.finished
-            .remove(&id)
-            .map(|output| output.and_then(Loaded::from_words))
     }
 }
 

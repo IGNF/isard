@@ -177,7 +177,7 @@ impl<B: TileBackend> Tiles3dLayer<B> {
             compress: self.compress_textures,
         };
 
-        match self.tasks.borrow_mut().start(id, &task) {
+        match self.tasks.borrow_mut().start(task.task(id)) {
             Ok(()) => {
                 self.requests.insert(node, id);
             }
@@ -197,7 +197,7 @@ impl<B: TileBackend> Tiles3dLayer<B> {
         let finished: Vec<_> = self
             .requests
             .iter()
-            .filter_map(|(&node, &id)| Some((node, id, tasks.take(id)?)))
+            .filter_map(|(&node, &id)| Some((node, id, Loaded::from_output(tasks.take(id)?))))
             .collect();
 
         drop(tasks);

@@ -32,7 +32,10 @@ impl PointCloudLayer {
                 self.ask_own_files((node, id), bbox)
             }
             Some(content) => self.task_of(key, content, urgent).and_then(|(task, anchor)| {
-                self.tasks.borrow_mut().start(id, &task)?;
+                self.tasks
+                    .borrow_mut()
+                    .start(task.task(id))
+                    .map_err(|e| format!("{}: {e}", task.url()))?;
 
                 Ok(Request {
                     id,
@@ -162,7 +165,7 @@ impl PointCloudLayer {
             self.requests
                 .iter()
                 .filter(|(_, request)| matches!(request.stop, Stop::Task))
-                .filter_map(|(&node, request)| Some((node, tasks.take(request.id)?)))
+                .filter_map(|(&node, request)| Some((node, Loaded::from_output(tasks.take(request.id)?))))
                 .collect()
         };
 

@@ -6,6 +6,7 @@
 //! is ignored. Request limits, priorities and cancellation are decided by the caller (`streaming`), not here.
 
 use crate::Priority;
+use std::collections::HashMap;
 
 /// A task handed to `Tasks::start`
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -43,4 +44,117 @@ pub trait Tasks {
 
     /// The tasks finished since the last call, by id (none on the web, whose host hands each result over itself)
     fn finished(&mut self) -> Vec<(u32, Output)>;
+}
+
+/// The tasks of one kind of a map's layers (all its 3D Tiles contents, all its point clouds): the host they run on
+/// (native threads, the page's decoding workers), and the results the host gave that their layer has not taken yet,
+/// by task. Each layer numbers its tasks with numbers no other layer uses, and takes its results by those numbers
+/// (`take`)
+#[derive(Default)]
+pub struct HostedTasks {
+    host: Option<Box<dyn Tasks>>,
+    finished: HashMap<u32, Output>,
+}
+
+impl HostedTasks {
+    /// Where the tasks run from now on; they share no state: an empty one broadcast, which a host waits for before
+    /// running any
+    pub fn set_host(&mut self, mut host: Box<dyn Tasks>) {
+        host.broadcast(0, &[]);
+        self.host = Some(host);
+    }
+
+    /// Starts `task`
+    ///
+    /// # Errors
+    ///
+    /// No host to run it on yet
+    pub fn start(&mut self, task: Task) -> Result<(), String> {
+        let host = self.host.as_mut().ok_or_else(|| {
+            "no host to run it on (the page's decoding workers, the application's threads)".to_owned()
+        })?;
+
+        host.start(task);
+
+        Ok(())
+    }
+
+    /// Task `id` is no longer wanted: not run if not yet, its result dropped
+    pub fn cancel(&mut self, id: u32) {
+        if let Some(host) = &mut self.host {
+            host.cancel(id);
+        }
+        self.finished.remove(&id);
+    }
+
+    /// Task `id` finished through the host's own call (on the web)
+    pub fn arrived(&mut self, id: u32, output: Output) {
+        self.finished.insert(id, output);
+    }
+
+    /// What task `id` gave, once it finished
+    pub fn take(&mut self, id: u32) -> Option<Output> {
+        if let Some(host) = &mut self.host {
+            self.finished.extend(host.finished());
+        }
+
+        self.finished.remove(&id)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    /// A host that runs nothing: the tasks it was given, and those cancelled
+    #[derive(Clone, Default)]
+    struct Held(Rc<RefCell<(Vec<u32>, Vec<u32>)>>);
+
+    impl Tasks for Held {
+        fn broadcast(&mut self, _: u32, _: &[u8]) {}
+
+        fn start(&mut self, task: Task) {
+            self.0.borrow_mut().0.push(task.id);
+        }
+
+        fn cancel(&mut self, id: u32) {
+            self.0.borrow_mut().1.push(id);
+        }
+
+        fn forget(&mut self, _: u32) {}
+
+        fn finished(&mut self) -> Vec<(u32, Output)> {
+            Vec::new()
+        }
+    }
+
+    fn task(id: u32) -> Task {
+        Task {
+            id,
+            input: Box::new([]),
+            affinity: None,
+            priority: Priority::High,
+        }
+    }
+
+    #[test]
+    fn a_task_result_is_taken_once_by_its_number_unless_cancelled() {
+        let held = Held::default();
+        let mut tasks = HostedTasks::default();
+
+        assert!(tasks.start(task(1)).is_err(), "no host yet");
+        tasks.set_host(Box::new(held.clone()));
+        tasks.start(task(1)).unwrap();
+        tasks.start(task(2)).unwrap();
+        tasks.arrived(1, Ok(Box::new([7])));
+        tasks.arrived(2, Err("HTTP 500".to_owned()));
+        tasks.cancel(2);
+
+        assert_eq!(tasks.take(1), Some(Ok(Box::from([7]))));
+        assert!(tasks.take(1).is_none(), "taken once");
+        assert!(tasks.take(2).is_none(), "cancelled");
+        assert_eq!(*held.0.borrow(), (vec![1, 2], vec![2]));
+    }
 }

@@ -15,8 +15,7 @@ use isard_graphic_engine::formats::draco;
 use isard_graphic_engine::formats::gltf::{self, Inflated};
 #[cfg(feature = "draco")]
 use isard_system::IntoBytes;
-use isard_system::{Fetch, FetchError, Output, Priority, Request, Task, Tasks};
-use std::collections::HashMap;
+use isard_system::{Fetch, FetchError, Output, Priority, Request, Task};
 
 /// A 3D tile's content to load: where it is, how it is placed, and whether the view waits for it
 #[derive(Clone, Debug, PartialEq)]
@@ -41,6 +40,17 @@ pub struct Tiles3dTask {
 }
 
 impl Tiles3dTask {
+    /// The task numbered `id` that loads it (`isard_system::HostedTasks::start`), urgent ones first
+    #[must_use]
+    pub fn task(&self, id: u32) -> Task {
+        Task {
+            id,
+            input: self.to_bytes(),
+            affinity: None,
+            priority: if self.urgent { Priority::High } else { Priority::Low },
+        }
+    }
+
     /// The task in bytes, for the `Tasks` port: the transform's 16 numbers (f64, little-endian, column-major), the up
     /// axis, the urgency, the reload, the compression, then the URL
     #[must_use]
@@ -152,6 +162,15 @@ impl Loaded {
             Self::Missing => Box::new([MISSING]),
             Self::Refused => Box::new([REFUSED]),
         }
+    }
+
+    /// What a task gave (`isard_system::HostedTasks::take`), or why it could not be loaded
+    ///
+    /// # Errors
+    ///
+    /// The task failed, or its words do not read back
+    pub fn from_output(output: Output) -> Result<Self, String> {
+        output.and_then(|words| Self::from_words(&words))
     }
 
     /// What a task gave, read back from its words (`to_words`)
@@ -337,71 +356,6 @@ pub async fn download_and_decode<F: Fetch<Body: IntoBytes>>(fetch: &F, input: &[
     Ok(run(&task, &bytes, &geometry)?.to_words())
 }
 
-/// The content tasks of a map's 3D Tiles layers: the host they run on (native threads, the page's decoding workers),
-/// and the results the host gave that their layer has not taken yet, by task. Each layer numbers its tasks with numbers
-/// no other layer uses, and takes its results by those numbers (`take`)
-#[derive(Default)]
-pub struct ContentTasks {
-    host: Option<Box<dyn Tasks>>,
-    finished: HashMap<u32, Output>,
-}
-
-impl ContentTasks {
-    /// Where the contents are loaded from now on; the tasks share no state: an empty one broadcast, which a host waits
-    /// for before running any
-    pub fn set_host(&mut self, mut host: Box<dyn Tasks>) {
-        host.broadcast(0, &[]);
-        self.host = Some(host);
-    }
-
-    /// Starts loading `task` as task `id`
-    ///
-    /// # Errors
-    ///
-    /// No host to load it on
-    pub fn start(&mut self, id: u32, task: &Tiles3dTask) -> Result<(), String> {
-        let host = self.host.as_mut().ok_or_else(|| {
-            format!(
-                "{}: no host to load 3D Tiles on (the page's decoding workers, the application's threads)",
-                task.url
-            )
-        })?;
-
-        host.start(Task {
-            id,
-            input: task.to_bytes(),
-            affinity: None,
-            priority: if task.urgent { Priority::High } else { Priority::Low },
-        });
-
-        Ok(())
-    }
-
-    /// Task `id` is no longer wanted: not run if not yet, its result dropped
-    pub fn cancel(&mut self, id: u32) {
-        if let Some(host) = &mut self.host {
-            host.cancel(id);
-        }
-        self.finished.remove(&id);
-    }
-
-    /// Task `id` finished through the host's own call (on the web)
-    pub fn arrived(&mut self, id: u32, output: Output) {
-        self.finished.insert(id, output);
-    }
-
-    /// What task `id` gave, once it finished: its content's children, its tile, or why it could not be loaded
-    pub fn take(&mut self, id: u32) -> Option<Result<Loaded, String>> {
-        if let Some(host) = &mut self.host {
-            self.finished.extend(host.finished());
-        }
-
-        self.finished
-            .remove(&id)
-            .map(|output| output.and_then(|words| Loaded::from_words(&words)))
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -482,54 +436,5 @@ mod tests {
             Ok(Loaded::Missing)
         ));
         assert!(Loaded::from_words(&[TILE, 9]).is_err(), "cut short");
-    }
-
-    /// A host that runs nothing: the tasks it was given, and those cancelled
-    #[derive(Clone, Default)]
-    struct Held(std::rc::Rc<std::cell::RefCell<(Vec<u32>, Vec<u32>)>>);
-
-    impl Tasks for Held {
-        fn broadcast(&mut self, _: u32, _: &[u8]) {}
-
-        fn start(&mut self, task: Task) {
-            self.0.borrow_mut().0.push(task.id);
-        }
-
-        fn cancel(&mut self, id: u32) {
-            self.0.borrow_mut().1.push(id);
-        }
-
-        fn forget(&mut self, _: u32) {}
-
-        fn finished(&mut self) -> Vec<(u32, Output)> {
-            Vec::new()
-        }
-    }
-
-    #[test]
-    fn a_task_result_is_taken_once_by_its_number_unless_cancelled() {
-        let held = Held::default();
-        let mut tasks = ContentTasks::default();
-        let task = Tiles3dTask {
-            url: "t.b3dm".to_owned(),
-            transform: DMat4::IDENTITY,
-            y_up: true,
-            urgent: true,
-            reload: false,
-            compress: false,
-        };
-
-        assert!(tasks.start(1, &task).is_err(), "no host yet");
-        tasks.set_host(Box::new(held.clone()));
-        tasks.start(1, &task).unwrap();
-        tasks.start(2, &task).unwrap();
-        tasks.arrived(1, Ok(Loaded::Missing.to_words()));
-        tasks.arrived(2, Err("HTTP 500".to_owned()));
-        tasks.cancel(2);
-
-        assert!(matches!(tasks.take(1), Some(Ok(Loaded::Missing))));
-        assert!(tasks.take(1).is_none(), "taken once");
-        assert!(tasks.take(2).is_none(), "cancelled");
-        assert_eq!(*held.0.borrow(), (vec![1, 2], vec![2]));
     }
 }

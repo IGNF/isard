@@ -102,7 +102,7 @@ pub struct Engine {
     pub(crate) loader: Option<JsValue>,
     /// Where the point clouds' tasks run (the page's decoding workers, the application's threads) and their results,
     /// shared by the point cloud layers
-    pub(crate) point_cloud_tasks: Rc<std::cell::RefCell<isard_layers::lidar::task::PointCloudTasks>>,
+    pub(crate) point_cloud_tasks: Rc<std::cell::RefCell<isard_system::HostedTasks>>,
     /// When the frame the vector tiles' streaming asked for is due (ms, the host's clock; infinite: none asked)
     pub(crate) vector_wake: Rc<std::cell::Cell<f64>>,
     /// The picking pass's target, its requests (`pick`)

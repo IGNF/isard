@@ -39,8 +39,9 @@ use isard_graphic_engine::spatial::HAS_CONTENT;
 use isard_graphic_engine::streaming::Streaming;
 use isard_layers::lidar::files::PointCloudFile;
 use isard_layers::lidar::source::{Content, Files, PointCloudSource};
-use isard_layers::lidar::task::{PointCloudTasks, Vertices};
+use isard_layers::lidar::task::Vertices;
 use isard_map::camera::volumes::StreamedVolumes;
+use isard_system::HostedTasks;
 use lidar::stream::Style;
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
@@ -145,7 +146,7 @@ pub struct PointCloudLayer {
     /// The requests in flight, by node
     requests: HashMap<u32, Request>,
     /// Where its tasks run, and their results (the map's point clouds share them)
-    tasks: Rc<RefCell<PointCloudTasks>>,
+    tasks: Rc<RefCell<HostedTasks>>,
     inbox: Inbox,
     /// Arrived, waiting for their upload: the node, its vertices and where they are anchored
     queue: VecDeque<(u32, Vertices, Anchor)>,
@@ -183,7 +184,7 @@ impl PointCloudLayer {
         (_, _, shared): (&wgpu::Device, &wgpu::Queue, &crate::render::Shared),
         url: Option<String>,
         (resolve, crs_options): (Resolve, PointCloudCrs),
-        tasks: Rc<RefCell<PointCloudTasks>>,
+        tasks: Rc<RefCell<HostedTasks>>,
         redraw: &Rc<dyn Fn()>,
     ) -> Self {
         let mut layer = Self {

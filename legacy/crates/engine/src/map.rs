@@ -65,7 +65,7 @@ pub struct Map<L: ?Sized, C> {
     /// The WFS followed as the camera moves (`followWfs`), by id (`add_follow`)
     pub follows: std::collections::BTreeMap<u32, isard_layers::feature_layers::follow::Follow>,
     /// Where its 3D Tiles layers' contents are downloaded and decoded (`set_tiles3d_tasks`), shared by those layers
-    pub tiles3d_tasks: std::rc::Rc<std::cell::RefCell<isard_layers::city::tiles3d::task::ContentTasks>>,
+    pub tiles3d_tasks: std::rc::Rc<std::cell::RefCell<isard_system::HostedTasks>>,
 }
 
 /// The relief's altitude under a point as the camera reads it (`isard_map::ground::Ground`), from a map's `terrain`:
