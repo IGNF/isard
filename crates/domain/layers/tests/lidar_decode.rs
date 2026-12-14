@@ -1,5 +1,5 @@
 //! What the decoding gives (a COPC chunk, a whole LAS or LAZ file, a Potree node) and what the files of a cloud cut in
-//! tiles are, recorded in `tests/fixtures/pointcloud-decode.json` and `tests/fixtures/pointcloud-files.json`.
+//! tiles are, recorded in `data/lidar/pointcloud-decode.json` and `data/lidar/pointcloud-files.json`.
 //! `lidar_selection.rs` records which files and nodes the streaming opens. `ISARD_RECORD_POINTCLOUD=1` writes the
 //! fixtures again; otherwise the code must give what they hold.
 
@@ -15,14 +15,8 @@ use isard_layers::lidar::style::intensity_range;
 use isard_layers::lidar::{ept, potree};
 use serde_json::{Value, json};
 
-const DECODE: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/../../../tests/fixtures/pointcloud-decode.json"
-);
-const FILES: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/../../../tests/fixtures/pointcloud-files.json"
-);
+const DECODE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/data/lidar/pointcloud-decode.json");
+const FILES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/data/lidar/pointcloud-files.json");
 
 /// Degrees of longitude and latitude a CRS unit moves by, the cube's center placed at `AT` (as `lidar_selection.rs`)
 const DEGREES_PER_UNIT: [f64; 2] = [0.0137e-3, 0.009e-3];

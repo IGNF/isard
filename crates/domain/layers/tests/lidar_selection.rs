@@ -1,5 +1,5 @@
 //! What the streaming selects of a point cloud's tree (`isard_layers::lidar::source` on `graphic-engine::streaming`,
-//! measured by `map::camera::volumes`, the screen's middle first), recorded in `tests/fixtures/pointcloud-selection.json`.
+//! measured by `map::camera::volumes`, the screen's middle first), recorded in `data/lidar/pointcloud-selection.json`.
 //! Each case is a cloud's files, a placement, a view, an error and a point budget; the test also records the `LiDAR HD`
 //! files whose head the streaming asks from cameras over Paris. `ISARD_RECORD_SELECTION=1` writes the fixture again;
 //! otherwise the streaming must give what it holds.
@@ -18,10 +18,7 @@ use isard_map::camera::{Camera, View};
 use serde_json::{Value, json};
 
 /// The fixture
-const FIXTURE: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/../../../tests/fixtures/pointcloud-selection.json"
-);
+const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/data/lidar/pointcloud-selection.json");
 
 /// Degrees of longitude and latitude a CRS unit (a metre) moves by: those of Paris
 const DEGREES_PER_UNIT: [f64; 2] = [0.0137e-3, 0.009e-3];
