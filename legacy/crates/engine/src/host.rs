@@ -220,6 +220,15 @@ pub fn is_blank(bytes: &[u8], blank: &[(u32, u64)]) -> bool {
     may_be_blank(bytes.len(), blank) && blank.contains(&(bytes.len() as u32, isard_system::fnv1a(bytes)))
 }
 
+/// Whether a failure's text says the server asked for fewer requests (429, 503): the page's loaders write `HTTP
+/// <status>`, the native fetch `status <status>`
+#[must_use]
+pub fn is_throttled(error: &str) -> bool {
+    ["HTTP 429", "HTTP 503", "status 429", "status 503"]
+        .iter()
+        .any(|said| error.contains(said))
+}
+
 /// A tile's response status sorted: missing (204, 404, 410: no tile there), throttled (429, 503), failed (another
 /// status that is not a success)
 ///
@@ -232,5 +241,18 @@ pub fn status(code: u16) -> Result<(), Fetch> {
         429 | 503 => Err(Fetch::Throttled),
         200..=299 => Ok(()),
         _ => Err(Fetch::Transient),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_server_asking_for_fewer_requests_is_told_from_the_failures_text() {
+        assert!(is_throttled("isard: https://data.geopf.fr/a.copc.laz: HTTP 429"));
+        assert!(is_throttled("https://data.geopf.fr/a.copc.laz: status 503"));
+        assert!(!is_throttled("isard: https://data.geopf.fr/a.copc.laz: HTTP 404"));
+        assert!(!is_throttled("isard: outside the allowed origins"));
     }
 }

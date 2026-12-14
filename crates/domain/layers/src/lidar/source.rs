@@ -28,7 +28,7 @@ use isard_geodesy::crs::lon_lat;
 use isard_graphic_engine::spatial::{CHILDREN_IN_CONTENT, HAS_CONTENT, Node, REFINE_ADD};
 use isard_graphic_engine::streaming::Source;
 use isard_map::camera::volumes::{OrientedBox, Volume};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// Most nodes of a file's octree: a page past it is refused
 pub const MAX_NODES: usize = 1 << 20;
@@ -672,12 +672,18 @@ fn page_nodes(file: usize, top: Key, entries: &[PageEntry]) -> BTreeMap<Key, Wha
         size: 0,
         count: 0,
     };
-    let pages: Vec<Key> = entries
+    let pages: HashSet<Key> = entries
         .iter()
         .filter(|e| e.count == -1 && e.key != top && e.key.within(&top))
         .map(|e| e.key)
         .collect();
-    let under_page = |key: &Key| pages.iter().any(|page| key != page && key.within(page));
+    // A key's ancestors up to `top` looked up, not every page tested: an EPT page lists tens of thousands of entries and
+    // as many pages below it, which a test of each entry against each page took seconds to go through
+    let under_page = |key: &Key| {
+        std::iter::successors(key.parent(), Key::parent)
+            .take_while(|ancestor| ancestor.depth > top.depth)
+            .any(|ancestor| pages.contains(&ancestor))
+    };
     // Ordered as keys are, by depth first: a parent before its children
     let mut nodes: BTreeMap<Key, What> = BTreeMap::new();
 

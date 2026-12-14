@@ -314,6 +314,8 @@ impl PointCloudLayer {
         streaming.max_error = style.max_error;
         streaming.policy.max_weight = usize::try_from(style.budget).unwrap_or(usize::MAX);
         streaming.policy.requests_per_second = if style.rate > 0.0 { style.rate } else { f64::INFINITY };
+        // A 429 or 503 halves the requests in flight for a while, as the rasters' (`retry`)
+        streaming.policy.throttle = true;
         // Nothing asked past the map's budget: the nodes of the view are kept (`touch`), as the 3D Tiles'
         streaming.max_requests = if memory.held >= memory.budget {
             0

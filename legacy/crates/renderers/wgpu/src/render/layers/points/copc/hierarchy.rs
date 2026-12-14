@@ -577,7 +577,7 @@ impl PointCloudLayer {
             }
             Err((true, e)) => {
                 fail(&url, &format!("{e}; retried"));
-                self.streaming.failed(node, now);
+                self.retry(node, &e, now);
             }
             Err((false, e)) => {
                 fail(&url, &e);
@@ -615,7 +615,7 @@ impl PointCloudLayer {
             }
             Err(e) if network(&e) => {
                 fail(&cloud.url, &format!("hierarchy page: {e}; retried"));
-                self.streaming.failed(node, now);
+                self.retry(node, &e, now);
             }
             Err(e) => {
                 fail(&cloud.url, &format!("hierarchy page: {e}"));

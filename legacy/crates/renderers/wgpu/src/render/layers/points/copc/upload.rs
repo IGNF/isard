@@ -72,9 +72,17 @@ impl PointCloudLayer {
             return;
         }
 
-        let _ = error;
+        self.retry(node, error, now);
+    }
 
-        self.streaming.failed(node, now);
+    /// A request of node `node` failed on the network: asked again after a pause, the requests slowed down when the
+    /// server asked for fewer (429, 503)
+    pub(super) fn retry(&mut self, node: u32, error: &str, now: f64) {
+        if crate::host::is_throttled(error) {
+            self.streaming.throttled(node, now);
+        } else {
+            self.streaming.failed(node, now);
+        }
     }
 
     /// Uploads the queued nodes in arrival order for the frame's budget at most (at least one): those no longer waited

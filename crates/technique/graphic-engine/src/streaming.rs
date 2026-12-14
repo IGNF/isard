@@ -46,8 +46,9 @@
 //!   stay within it (Potree's `pointBudget`); past it, a node replacing its children is drawn as it is, one adding to
 //!   its parent left out. A node's weight is its content's: told by its source when the node joins the tree
 //!   (`Source::weight`: a point cloud's entry says its points), or once its content is loaded (`weigh`);
-//! - requests a second at most (`requests_per_second`: a server that allows only so many, the Géoplateforme's ten), a
-//!   second's worth at once, the others asked as the time comes.
+//! - requests a second at most (`requests_per_second`: a server that allows only so many, the Géoplateforme's ten),
+//!   one at a time, evenly spaced: a second's worth at once and the next second's on top went past the server's limit
+//!   (answered 429).
 //!
 //! A node's children may come with its content rather than from its source (`spatial::CHILDREN_IN_CONTENT`: a 3D
 //! Tiles' external tileset, a subtree of implicit tiling): the node is asked as any other, its load giving its children
@@ -309,8 +310,8 @@ pub struct Policy {
     /// The weight of the nodes selected at most (`weigh`), taken by priority; `usize::MAX`: no budget (the traversal
     /// goes depth first)
     pub max_weight: usize,
-    /// Requests a second at most, a second's worth at once (a token bucket: the point clouds of the Géoplateforme,
-    /// which allows ten); infinite: no limit
+    /// Requests a second at most, evenly spaced (the point clouds of the Géoplateforme, which allows ten); infinite: no
+    /// limit
     pub requests_per_second: f64,
 }
 
@@ -1636,8 +1637,8 @@ impl<C> Streaming<C> {
         true
     }
 
-    /// Takes a request's token at `now` (ms) when the rate allows one (`Policy::requests_per_second`, a second's worth
-    /// at most); else when the next one is there (ms)
+    /// Takes a request's token at `now` (ms) when the rate allows one (`Policy::requests_per_second`, one token held at
+    /// most, so that no second holds more than the rate and one); else when the next one is there (ms)
     fn take_token(&mut self, now: f64) -> Result<(), f64> {
         let rate = self.policy.requests_per_second;
 
@@ -1647,7 +1648,7 @@ impl<C> Streaming<C> {
 
         let (tokens, at) = self.tokens;
         let elapsed = (now - at).max(0.0) / 1000.0;
-        let tokens = (tokens + elapsed * rate).min(rate.max(1.0));
+        let tokens = (tokens + elapsed * rate).min(1.0);
 
         if tokens >= 1.0 {
             self.tokens = (tokens - 1.0, now);
@@ -3102,22 +3103,26 @@ mod tests {
     }
 
     #[test]
-    fn requests_are_held_to_their_rate_a_seconds_worth_at_once() {
+    fn requests_are_held_to_their_rate_one_at_a_time() {
         let mut s = streaming();
         let source = Quadtree { deepest: 4 };
         let view = Wants((0..16).map(|i| (4, i, 0)).collect());
 
         s.policy.requests_per_second = 4.0;
 
-        // Four at once; the next due once a token is back, a quarter of a second later
+        // One at once; the next due once its token is back, a quarter of a second later
         let wake = s.update(&source, &view, (true, false), 1000.0);
 
-        assert_eq!(asked(&mut s).len(), 4);
+        assert_eq!(asked(&mut s), [(4, 0, 0)]);
         assert_eq!(wake, Some(1250.0));
         s.update(&source, &view, (false, false), 1100.0);
         assert_eq!(asked(&mut s), []);
         s.update(&source, &view, (false, false), 1250.0);
-        assert_eq!(asked(&mut s), [(4, 4, 0)]);
+        assert_eq!(asked(&mut s), [(4, 1, 0)]);
+
+        // Idle a while, still one at once: no burst past the rate
+        s.update(&source, &view, (false, false), 9000.0);
+        assert_eq!(asked(&mut s).len(), 1);
 
         // No limit by default
         let mut s = streaming();
