@@ -18,7 +18,7 @@ import {
   isKnownCrs,
 } from '../geodesy/geodesy.api.ts';
 import { Layer } from '../layers/layers.ts';
-import type { LayerHost, LonLat, Placement } from '../types.ts';
+import type { LayerHost, Placement } from '../types.ts';
 import { parseColor, type Ramp, rampTexels } from '../util/color.ts';
 import type {
   Engine,
@@ -77,11 +77,11 @@ export interface PointCloudFile {
   bbox: [west: number, south: number, east: number, north: number];
 }
 
-/** The page's own files of a point cloud cut in tiles over a box (the view's; `center` the camera's):
- * `PointCloudOptions.files` */
+/** The page's own files of a point cloud cut in tiles over a cell's box (west, south, east, north): asked for each cell
+ * of zoom `minZoom` the view reaches, `signal` aborted once the cell leaves it (`PointCloudOptions.files`) */
 export type PointCloudFiles = (
   bbox: [west: number, south: number, east: number, north: number],
-  options: { center: LonLat; signal: AbortSignal },
+  options: { signal: AbortSignal },
 ) => Promise<PointCloudFile[]>;
 
 /** Files the engine reads itself (`isard_layers::lidar::files`): a Virtual Point Cloud's (`vpcFiles`), LiDAR HD's
@@ -101,17 +101,15 @@ export interface VirtualPointCloud {
 export interface PointCloudOptions extends Partial<PointCloudStyle>, Placement {
   /** A COPC file (`.copc.laz`), an EPT (its `ept.json`: its nodes' LAZ files beside it), a Potree 2.0 (its
    * `metadata.json`, `hierarchy.bin` and `octree.bin` beside it), a Potree 1.x (its `cloud.js`), a Virtual Point Cloud of
-   * COPC files (`.vpc`: its files over the view opened as with `files`, from zoom 0 unless `minZoom`); or `files`.
+   * COPC files (`.vpc`: its files in view opened as with `files`); or `files`.
    * A 3D Tiles `tileset.json` is refused: `addTiles3d` draws its points */
   url?: string;
-  /** A COPC point cloud cut in tiles (the IGN's LiDAR HD: `lidarHd()`, a VPC: `vpcFiles`, or the page's own): its files
-   * over the view, asked again each
-   * time the camera stops; those nearest the center open (`maxFiles` at most), traversed as one, the others closed */
+  /** A COPC point cloud cut in tiles (the IGN's LiDAR HD: `lidarHd()`, a VPC: `vpcFiles`, or the page's own): each file
+   * in view opened once its footprint counts on screen, as a node of the cloud's tree, all traversed as one (one point
+   * budget, one rate of requests) */
   files?: PointCloudFiles | PointCloudFilesSource;
-  /** With `files`: no file open under this zoom (default 14; 0 for a VPC) */
+  /** With a `files` function: the zoom of the cells it is asked for (default 14) */
   minZoom?: number;
-  /** With `files`: files open at most, the nearest the center (default 36) */
-  maxFiles?: number;
   /** Default: `'ept'` for an `ept.json`, `'potree'` for a `metadata.json` or a `cloud.js`, else `'copc'` */
   format?: 'copc' | 'ept' | 'potree';
   /** The CRS of a COPC file without a WKT, or whose CRS is not built in (`proj4('EPSG:2992')`) */
@@ -288,7 +286,7 @@ export class PointCloudLayer extends Layer {
   /** @internal Its options, the `files` of a VPC read from its URL */
   readonly options: PointCloudOptions;
   /** Its file, none for a cloud cut in tiles (the engine opens their files) */
-  private readonly files: string[];
+  private readonly file: string | undefined;
 
   /** @internal */
   constructor(map: LayerHost, options: PointCloudOptions) {
@@ -303,9 +301,9 @@ export class PointCloudLayer extends Layer {
     const vpc = /\.vpc(?:[?#]|$)/i.test(options.url ?? '');
 
     this.url = options.url === undefined ? undefined : absolute(options.url);
-    this.files = this.url === undefined || vpc ? [] : [this.url];
+    this.file = vpc ? undefined : this.url;
     this.format = options.format ?? formatOf(options.url ?? '');
-    this.options = this.url !== undefined && vpc ? { minZoom: 0, ...options, files: vpcFiles(this.url) } : options;
+    this.options = this.url !== undefined && vpc ? { ...options, files: vpcFiles(this.url) } : options;
     this.style = {
       ...(options.colorBy ? { colorBy: options.colorBy } : {}),
       pointSize: options.pointSize ?? 2,
@@ -380,21 +378,15 @@ export class PointCloudLayer extends Layer {
 
   /** @internal */
   protected create(engine: Engine): number {
-    const id = engine.addPointCloud(this.files, ownCrs(this.options), crsNumbers(this.options));
-    const { files, minZoom, maxFiles = 36 } = this.options;
+    const id = engine.addPointCloud(this.file, ownCrs(this.options), crsNumbers(this.options));
+    const { files, minZoom = 14 } = this.options;
 
-    // A cloud cut in tiles: its files over the view chosen by the engine each time the camera stops
+    // A cloud cut in tiles: its files nodes of its tree, opened by the engine as the view reaches them
     if (files) {
       const own = typeof files === 'function' ? files : undefined;
-      const source = typeof files === 'function' ? undefined : files;
+      const vpc = typeof files !== 'function' && 'vpc' in files ? files.vpc : undefined;
 
-      engine.followPointCloudFiles(
-        id,
-        source && 'vpc' in source ? source.vpc : undefined,
-        own,
-        minZoom ?? (source && 'vpc' in source ? 0 : 14),
-        maxFiles,
-      );
+      engine.setPointCloudFiles(id, vpc, own, minZoom);
     }
     this.apply(engine, id);
 

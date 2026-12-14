@@ -144,21 +144,20 @@ export const LIDAR_HD_FOOTPRINTS: { blocks: Style; tiles: Style } = {
 };
 
 /**
- * The IGN's LiDAR HD over France, its files those near the view's center: read by the engine (`isard_layers::lidar::files`,
- * the browser's and the native engine's) from the vector tiles of its tiles' polygons cartes.gouv.fr shows, each time
- * the camera stops. The `files` of `lidarHd()`
+ * The IGN's LiDAR HD over France, its files listed by the cells of its index the view reaches: read by the engine
+ * (`isard_layers::lidar::files`, the browser's and the native engine's) from the vector tiles of its tiles' polygons
+ * cartes.gouv.fr shows. The `files` of `lidarHd()`
  */
 export const lidarHdFiles: PointCloudFilesSource = { lidarHd: true };
 
 /**
  * The IGN's LiDAR HD over France as one point cloud (`addPointCloud(lidarHd())`): its COPC tiles of a square
- * kilometre over the view (`lidarHdFiles`) opened as the camera moves, the nearest the center first, traversed as one
- * (one point budget, the Géoplateforme's rate of requests); from zoom 14, colored by class, shaded by Eye-Dome
- * Lighting. The options given win (`minZoom`, `maxFiles`, the style). Licence Ouverte (Etalab 2.0): credit the IGN
+ * kilometre in view (`lidarHdFiles`) opened once their footprint counts on screen (about zoom 14), traversed as one
+ * (one point budget, the Géoplateforme's rate of requests); colored by class, shaded by Eye-Dome Lighting. The options
+ * given win. Licence Ouverte (Etalab 2.0): credit the IGN
  */
 export const lidarHd = (options: Omit<PointCloudOptions, 'url' | 'files'> = {}): PointCloudOptions => ({
   files: lidarHdFiles,
-  minZoom: 14,
   colorBy: 'classification',
   edl: true,
   ...options,

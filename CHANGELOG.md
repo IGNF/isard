@@ -16,6 +16,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- **A point cloud cut in files has its files as nodes of its tree** (slice 21.2, decision D1): the cells of a fixed
+  zoom under its root (LiDAR HD's index tiles at zoom 12, the page's `files` for each cell of zoom `minZoom`, a VPC's
+  files at once), each file opened once its footprint counts on screen, then its head, pages and nodes, all traversed
+  by the graphic engine's streaming (one point budget, the screen's middle first, `requestsPerSecond` its request
+  limit). `maxFiles` is removed; `files(bbox, { signal })` is called for each cell, no more with the view's `center`;
+  `minZoom` is the zoom of those cells (default 14) and no longer gates LiDAR HD or a VPC. The engine's
+  `followPointCloudFiles` and `setPointCloudFiles(id, urls)` are one `setPointCloudFiles(id, vpc, files, minZoom)`,
+  `addPointCloud` takes one URL or none. The nodes drawn are no longer held 500 ms (D2): the streaming's hysteresis
+  keeps them.
 - A point cloud's formats are read in `isard-layers::lidar` (feature `lidar`, with `laz` and `brotli`): the LAS header,
   the LAZ chunks, the COPC, EPT and Potree hierarchies, a node's vertices, the file's CRS to ECEF, a VPC's and LiDAR HD's
   files, the default classes and altitude ramp, moved from `legacy/crates/lidar`, which keeps its traversal until it

@@ -64,8 +64,8 @@ struct SpatialTree<C> {
   content) *(29 November 2026)*.
 - One generic traversal, monomorphized (no `dyn` call per node), modelled on cesium-native's `Tileset::updateView`
   and on 3DTilesRendererJS. It replaces the three traversals of before (`legacy/crates/core/src/view/tiles.rs`, the 3D
-  Tiles' `tileset/traversal.rs`, replaced in slice 20.3, and `legacy/crates/lidar/src/traversal.rs`, replaced in slice
-  21.2) and is measured
+  Tiles' `tileset/traversal.rs`, replaced in slice 20.3, and the point clouds' traversal of `isard-lidar`, replaced in
+  slice 21.2) and is measured
   against them.
 - Selection on the GPU (frustum and screen-space error in a compute pass over the columns, a visible list and
   indirect draws, load requests read back one or two frames late) is to be evaluated: it does not exist today, and it

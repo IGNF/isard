@@ -384,4 +384,3 @@ fn the_streaming_selects_what_the_fixture_holds() {
 
     assert_eq!(recorded, fixture);
 }
-
