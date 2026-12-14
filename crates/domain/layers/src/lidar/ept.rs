@@ -1,10 +1,11 @@
+//! Domain · lidar — EPT read: its metadata and its hierarchy files; does not know how the octree is traversed or drawn.
 //! EPT (Entwine Point Tile): an octree of point files beside its `ept.json`, as COPC's in one file. Its metadata (the
-//! octree's cube, its span, the format of its nodes, its CRS) gives the same `Info` as a COPC file's, and its
-//! hierarchy files (`ept-hierarchy/{d-x-y-z}.json`: the point count of each node, -1 for a hierarchy file of its own)
-//! the same entries as COPC's pages: the octree (`copc::Hierarchy`) and its traversal are shared. A node's points are
-//! the whole LAZ file `ept-data/{d-x-y-z}.laz`, decoded in the workers (`laz::decompress_file`).
+//! octree's cube, its span, the format of its nodes, its CRS) gives the same `Info` as a COPC file's, and its hierarchy
+//! files (`ept-hierarchy/{d-x-y-z}.json`: the point count of each node, -1 for a hierarchy file of its own) the same
+//! entries as COPC's pages: the octree and its traversal are shared. A node's points are the whole LAZ file
+//! `ept-data/{d-x-y-z}.laz`, decoded in the workers (`laz::decompress_file`).
 
-use crate::copc::{Entry, Info, Key, Page};
+use crate::lidar::copc::{Entry, Info, Key, Page};
 use serde_json::Value;
 
 /// What the reader keeps of an `ept.json`
@@ -154,7 +155,7 @@ mod tests {
     use super::*;
 
     /// The USGS's EPT of Los Angeles (2016): Web Mercator, 75 billion points
-    const USGS: &[u8] = include_bytes!("../data/ept_usgs.json");
+    const USGS: &[u8] = include_bytes!("../../data/lidar/ept_usgs.json");
 
     #[test]
     fn reads_the_metadata_of_an_ept() {
@@ -187,19 +188,6 @@ mod tests {
         assert_eq!(entries.len(), 3);
         assert_eq!(find("0-0-0-0"), Some(36_873));
         assert_eq!(find("4-3-2-9"), Some(-1));
-        // A content each, as the hierarchy reads its entries
-        let mut tree = crate::copc::Hierarchy::new(parse(USGS).unwrap().info);
-        let added = tree.add_page(0, entries).unwrap();
-
-        assert!(
-            added
-                .iter()
-                .any(|&i| matches!(tree.nodes[i].content, crate::copc::Content::Points { count: 8473, .. }))
-        );
-        assert!(matches!(
-            tree.nodes[0].content,
-            crate::copc::Content::Points { count: 36_873, .. }
-        ));
         assert!(parse_hierarchy(br#"{"0-0-0": 1}"#).is_err());
         assert!(parse_hierarchy(br#"{"0-0-0-0": -2}"#).is_err());
         assert!(parse_hierarchy(b"[1, 2]").is_err());

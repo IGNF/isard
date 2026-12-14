@@ -1,7 +1,11 @@
-//! A point cloud's colors apart from its points: the default class of each ASPRS and `LiDAR HD` code, the default ramp
-//! of the altitudes, and the textures the engines draw them from (256 RGBA texels each). The native engine's defaults,
-//! and the browser's before the page sets its style; the page's `CLASSIFICATIONS` and `ELEVATION_RAMP` say the same
-//! (a test reads them)
+//! Domain · lidar — a point cloud's colors apart from its points; does not know how they are drawn. The default class
+//! of each ASPRS and `LiDAR HD` code, the default ramp of the altitudes, the textures the engines draw them from (256
+//! RGBA texels each), and the range of the intensities read from the first points. The native engine's defaults, and
+//! the browser's before the page sets its style; the page's `CLASSIFICATIONS` and `ELEVATION_RAMP` say the same (a test
+//! reads them)
+
+use isard_graphic_engine::renderer::feature_tables::RAMP_TEXELS;
+use isard_graphic_engine::renderer::meshes::vertices::points::{INTENSITY, STRIDE};
 
 /// How a class is drawn: its color, and whether it is
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -100,36 +104,46 @@ pub fn palette(overrides: &[(u8, ClassStyle)]) -> Vec<u8> {
         .collect()
 }
 
-/// A ramp as 256 RGBA texels from its lowest value to its highest, each stop's color reached at its value and
-/// interpolated between (the page's `rampTexels`)
+/// A ramp of byte colors as 256 RGBA texels from its lowest value to its highest, each stop's color reached at its
+/// value and interpolated between (`isard_data::style::ramp_texels`, the page's `rampTexels`)
 #[must_use]
 pub fn ramp_texels(ramp: &[(f64, [u8; 4])]) -> Vec<u8> {
-    let mut stops = ramp.to_vec();
+    let stops: Vec<(f64, [f64; 4])> = ramp
+        .iter()
+        .map(|&(value, rgba)| (value, rgba.map(|c| f64::from(c) / 255.0)))
+        .collect();
 
-    stops.sort_by(|a, b| a.0.total_cmp(&b.0));
+    isard_data::style::ramp_texels(&stops, RAMP_TEXELS)
+}
 
-    let min = stops.first().map_or(0.0, |s| s.0);
-    let max = stops.last().map_or(1.0, |s| s.0);
+/// The 2nd and 98th percentiles of the intensities of vertices (to 16 units): the range the intensities are mapped on
+#[must_use]
+pub fn intensity_range(vertices: &[u8]) -> Option<[f64; 2]> {
+    let mut histogram = vec![0u32; 4096];
+    let mut count = 0u32;
 
-    (0..256)
-        .flat_map(|i| {
-            let v = min + (max - min) * f64::from(i) / 255.0;
-            let k = stops.iter().skip(1).take_while(|s| s.0 < v).count();
-            let (v0, c0) = stops.get(k).copied().unwrap_or((min, [0, 0, 0, 255]));
-            let (v1, c1) = stops.get(k + 1).copied().unwrap_or((v0, c0));
-            let t = if v1 > v0 {
-                ((v - v0) / (v1 - v0)).clamp(0.0, 1.0)
-            } else {
-                0.0
-            };
+    for v in vertices.as_chunks::<STRIDE>().0 {
+        histogram[usize::from(u16::from_le_bytes([v[INTENSITY], v[INTENSITY + 1]]) >> 4)] += 1;
+        count += 1;
+    }
+    if count == 0 {
+        return None;
+    }
 
-            std::array::from_fn::<u8, 4, _>(|j| {
-                let (a, b) = (f64::from(c0[j]) / 255.0, f64::from(c1[j]) / 255.0);
+    let at = |q: f64| {
+        let target = (f64::from(count - 1) * q).round() as u32;
+        let mut seen = 0;
+        let bin = histogram.iter().position(|&n| {
+            seen += n;
 
-                ((a + (b - a) * t) * 255.0).round() as u8
-            })
-        })
-        .collect()
+            seen > target
+        });
+
+        f64::from(bin.unwrap_or(0) as u32 * 16)
+    };
+    let (lo, hi) = (at(0.02), at(0.98));
+
+    Some([lo, if hi > lo { hi } else { lo + 16.0 }])
 }
 
 #[cfg(test)]
@@ -169,5 +183,23 @@ mod tests {
         assert_eq!(&texels[..4], &[0x2b, 0x83, 0xba, 0xff]);
         assert_eq!(&texels[1020..], &[0xd7, 0x19, 0x1c, 0xff]);
         assert_eq!(ramp_texels(&[(5.0, [10, 20, 30, 255])])[..4], [10, 20, 30, 255]);
+    }
+
+    #[test]
+    fn intensities_range_over_their_bulk() {
+        let mut v = Vec::new();
+
+        for i in 0..1000u16 {
+            let mut vertex = [0u8; STRIDE];
+
+            vertex[INTENSITY..INTENSITY + 2].copy_from_slice(&(if i == 999 { 60_000 } else { i }).to_le_bytes());
+            v.extend(vertex);
+        }
+
+        let [lo, hi] = intensity_range(&v).unwrap();
+
+        assert!((lo - 16.0).abs() < 1.0 && (hi - 976.0).abs() < 1.0, "{lo} {hi}");
+        assert_eq!(intensity_range(&[]), None);
+        assert_eq!(intensity_range(&[0; STRIDE]), Some([0.0, 16.0]));
     }
 }

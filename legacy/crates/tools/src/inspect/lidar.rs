@@ -3,7 +3,7 @@
 //! hierarchy pages (`copc::Copc::parse`, `copc::parse_page`); and points decoded to the GPU's vertices as the map's
 //! decoding workers decode them (`decode::copc` for a COPC chunk, `decode::laz_file` for a whole file).
 //!
-//! The vertices are placed here on a grid of the file's own CRS (`frame::Grid`, the header's minimum its origin, z up),
+//! The vertices are placed here on a grid of the file's own CRS (`frame::PositionGrid`, the header's minimum its origin, z up),
 //! where the map places them in ECEF: their bounds and classes read back from them are the file's.
 
 use super::{read, size};
@@ -11,11 +11,10 @@ use crate::Args;
 use glam::DVec3;
 use isard_geodesy::file_crs;
 use isard_graphic_engine::renderer::meshes::vertices::points::{COLOR, STRIDE};
-use isard_lidar::copc::{Copc, Entry, Head, parse_page};
-use isard_lidar::decode;
-use isard_lidar::frame::Grid;
-use isard_lidar::las::Header;
-use isard_lidar::points::Layout;
+use isard_layers::lidar::copc::{Copc, Entry, Head, parse_page};
+use isard_layers::lidar::frame::PositionGrid;
+use isard_layers::lidar::las::Header;
+use isard_layers::lidar::points::{self, Layout};
 use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::path::Path;
@@ -40,13 +39,13 @@ const CLASSES: [(u8, &str); 15] = [
 ];
 
 /// The grid placing points in the file's own CRS about `origin`: x, y and z as they are, less the origin
-fn own_frame(origin: [f64; 3], min: [f64; 2], max: [f64; 2]) -> Grid {
+fn own_frame(origin: [f64; 3], min: [f64; 2], max: [f64; 2]) -> PositionGrid {
     let [ox, oy, oz] = origin;
     // A square of some extent, the grid interpolating its two nodes a side linearly
     let max = [max[0].max(min[0] + 1.0), max[1].max(min[1] + 1.0)];
-    let nodes = Grid::nodes(min, max, 2);
+    let nodes = PositionGrid::nodes(min, max, 2);
 
-    Grid {
+    PositionGrid {
         min,
         max,
         side: 2,
@@ -148,7 +147,7 @@ fn copc(out: &mut String, bytes: &[u8], args: &Args) -> Result<(), String> {
 
     let _ = writeln!(
         out,
-        "COPC (isard_lidar::copc::Copc::parse): an octree's cube centered {cx:.2}, {cy:.2}, {cz:.2}, {:.1} a side, \
+        "COPC (isard_layers::lidar::copc::Copc::parse): an octree's cube centered {cx:.2}, {cy:.2}, {cz:.2}, {:.1} a side, \
          root spacing {:.3}, LAZ items {}",
         2.0 * info.halfsize,
         info.spacing,
@@ -177,7 +176,7 @@ fn copc(out: &mut String, bytes: &[u8], args: &Args) -> Result<(), String> {
 
     let _ = writeln!(
         out,
-        "hierarchy (isard_lidar::copc::parse_page): {} nodes down to depth {deepest}, {points} points, {pages} pages \
+        "hierarchy (isard_layers::lidar::copc::parse_page): {} nodes down to depth {deepest}, {points} points, {pages} pages \
          more",
         entries.len()
     );
@@ -216,11 +215,11 @@ fn copc(out: &mut String, bytes: &[u8], args: &Args) -> Result<(), String> {
         offset: header.offset,
     };
     let grid = own_frame(min, [min[0], min[1]], [min[0] + side, min[1] + side]);
-    let decoded = decode::copc(chunk, &copc.laz, &layout, &grid, entry.count as u32)?;
+    let decoded = points::copc_vertices(chunk, &copc.laz, &layout, &grid, entry.count as u32)?;
 
     let _ = writeln!(
         out,
-        "node {}-{}-{}-{} (isard_lidar::decode::copc): {} chunk, {} points",
+        "node {}-{}-{}-{} (isard_layers::lidar::points::copc_vertices): {} chunk, {} points",
         key.depth,
         key.x,
         key.y,
@@ -243,7 +242,7 @@ pub(crate) fn report(bytes: &[u8], args: &Args) -> Result<String, String> {
 
     let _ = writeln!(
         out,
-        "{} {}.{} (isard_lidar::las::Header::parse): point format {}, {} bytes a record, {} points",
+        "{} {}.{} (isard_layers::lidar::las::Header::parse): point format {}, {} bytes a record, {} points",
         if is_copc {
             "COPC, LAZ of LAS"
         } else if compressed {
@@ -265,7 +264,7 @@ pub(crate) fn report(bytes: &[u8], args: &Args) -> Result<String, String> {
     let _ = writeln!(out, "  scale {:?}, offset {:?}", header.scale, header.offset);
     let _ = writeln!(
         out,
-        "VLRs (isard_lidar::las::Header::vlrs): {}",
+        "VLRs (isard_layers::lidar::las::Header::vlrs): {}",
         vlrs.iter()
             .map(|v| format!("{} {} ({})", v.user, v.record, size(v.data.len())))
             .collect::<Vec<_>>()
@@ -286,9 +285,9 @@ pub(crate) fn report(bytes: &[u8], args: &Args) -> Result<String, String> {
     } else {
         let origin = header.min;
         let grid = own_frame(origin, [header.min[0], header.min[1]], [header.max[0], header.max[1]]);
-        let decoded = decode::laz_file(bytes, &grid)?;
+        let decoded = points::laz_file_vertices(bytes, &grid)?;
 
-        let _ = writeln!(out, "points (isard_lidar::decode::laz_file):");
+        let _ = writeln!(out, "points (isard_layers::lidar::points::laz_file_vertices):");
         vertices(&mut out, &decoded, origin);
     }
 

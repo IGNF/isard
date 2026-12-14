@@ -194,8 +194,8 @@ impl PointCloudLayer {
             loader,
             draws: PointDraws::new(
                 &shared.memory,
-                &lidar::style::palette(&[]),
-                &lidar::style::ramp_texels(&lidar::style::ELEVATION_RAMP),
+                &isard_layers::lidar::style::palette(&[]),
+                &isard_layers::lidar::style::ramp_texels(&isard_layers::lidar::style::ELEVATION_RAMP),
             )
             .expect("a palette of 256 texels"),
             style: Style::default(),

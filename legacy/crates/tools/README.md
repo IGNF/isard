@@ -49,8 +49,8 @@ turns them into one that is. The output is Deflate-compressed, its no-data value
 - **Tested** by `cargo test -p isard-tools`, and built and run on a GeoTIFF in the checks (`bun run test:tools`).
 
 ```sh
-cargo run -q -p isard-tools -- inspect legacy/crates/lidar/data/paris_header.bin \
-  --page legacy/crates/lidar/data/paris_page.bin --chunk legacy/crates/lidar/data/paris_4-4-10-1.laz
+cargo run -q -p isard-tools -- inspect crates/domain/layers/data/lidar/paris_header.bin \
+  --page crates/domain/layers/data/lidar/paris_page.bin --chunk crates/domain/layers/data/lidar/paris_4-4-10-1.laz
 cargo run -q -p isard-tools -- inspect examples/wind/gfs-wind-10m.grib2
 cargo run -q -p isard-tools -- inspect crates/domain/layers/data/tiles3d/lille_L11_00.b3dm
 cargo run -q -p isard-tools -- tiles --center 2.35,48.85 --zoom 15 --pitch 60

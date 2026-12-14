@@ -162,13 +162,13 @@ enum NodeLoad {
     Copc {
         range: (u64, u64),
         laz: Vec<u8>,
-        layout: lidar::points::Layout,
+        layout: isard_layers::lidar::points::Layout,
         count: u32,
     },
     /// A Potree node by its range of `octree.bin` (2.0), or its whole file (1.x, a length of 0: `loadPotree`)
     Potree {
         range: (u64, u64),
-        layout: lidar::potree::Layout,
+        layout: isard_layers::lidar::potree::Layout,
         count: u32,
     },
     /// An EPT or Potree 1.x node's whole LAS or LAZ file (`loadPointsFile`)
@@ -243,13 +243,17 @@ fn node_load(cloud: &Cloud, url: &str, node: usize, (offset, size, count): (u64,
             },
         ),
         Format::Potree1 {
-            nodes: lidar::potree1::Nodes::Binary(layout),
+            nodes: isard_layers::lidar::potree1::Nodes::Binary(layout),
             ..
         } => (
             cloud.node_url(node, false).unwrap_or_default(),
             NodeLoad::Potree {
                 range: (0, 0),
-                layout: lidar::potree1::node_layout(layout, &cloud.hierarchy.info, &cloud.hierarchy.nodes[node].key),
+                layout: isard_layers::lidar::potree1::node_layout(
+                    layout,
+                    &cloud.hierarchy.info,
+                    &cloud.hierarchy.nodes[node].key,
+                ),
                 count,
             },
         ),
@@ -265,7 +269,7 @@ fn node_load(cloud: &Cloud, url: &str, node: usize, (offset, size, count): (u64,
 async fn load_here(
     url: &str,
     load: NodeLoad,
-    grid: lidar::frame::Grid,
+    grid: isard_layers::lidar::frame::PositionGrid,
     abort: &crate::host::Abort,
 ) -> Result<Vec<u8>, String> {
     use crate::host::native::{BUSY_ATTEMPTS, fetch_bytes, fetch_range, off_thread};
@@ -280,7 +284,7 @@ async fn load_here(
         } => {
             let chunk = ranged(range).await?;
 
-            off_thread(move || lidar::decode::copc(&chunk, &laz, &layout, &grid, count)).await
+            off_thread(move || isard_layers::lidar::points::copc_vertices(&chunk, &laz, &layout, &grid, count)).await
         }
         NodeLoad::Potree { range, layout, count } => {
             let bytes = if range.1 > 0 {
@@ -289,12 +293,12 @@ async fn load_here(
                 fetch_bytes(url, false, abort).await?
             };
 
-            off_thread(move || lidar::decode::potree(&bytes, &layout, &grid, count)).await
+            off_thread(move || isard_layers::lidar::points::potree_vertices(&bytes, &layout, &grid, count)).await
         }
         NodeLoad::File => {
             let file = fetch_bytes(url, false, abort).await?;
 
-            off_thread(move || lidar::decode::laz_file(&file, &grid)).await
+            off_thread(move || isard_layers::lidar::points::laz_file_vertices(&file, &grid)).await
         }
     };
 

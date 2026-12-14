@@ -1,10 +1,11 @@
-//! The LAZ chunk of a COPC node decompressed into its point records: LAS 1.4 layered compression (point formats 6 to
-//! 8, their colors, near infrared and extra bytes), by the `laz` crate. A chunk is decompressed alone: its point count
-//! is known from the hierarchy, its layers from its first bytes. And a whole LAS or LAZ file (an EPT node: LAS 1.0 to
-//! 1.4, point formats 0 to 3 or 6 to 8), its header read for its records' layout.
+//! Domain · lidar — LAZ decompressed into LAS point records (feature `laz`); does not know where the bytes come from or
+//! how the points are drawn. The LAZ chunk of a COPC node decompressed into its point records: LAS 1.4 layered
+//! compression (point formats 6 to 8, their colors, near infrared and extra bytes), by the `laz` crate. A chunk is
+//! decompressed alone: its point count is known from the hierarchy, its layers from its first bytes. And a whole LAS or
+//! LAZ file (an EPT node: LAS 1.0 to 1.4, point formats 0 to 3 or 6 to 8), its header read for its records' layout.
 
-use crate::las::Header;
-use crate::points::Layout;
+use crate::lidar::las::Header;
+use crate::lidar::points::Layout;
 use laz::record::{LayeredPointRecordDecompressor, RecordDecompressor};
 use laz::{LasZipDecompressor, LazItemType, LazVlr};
 use std::io::Cursor;
@@ -126,13 +127,13 @@ pub fn decompress_file(bytes: &[u8]) -> Result<(Layout, Vec<u8>), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::copc::{Copc, Head};
-    use crate::las::i32_at;
+    use crate::lidar::copc::{Copc, Head};
+    use crate::lidar::las::i32_at;
     use laz::LazItemRecordBuilder;
     use laz::record::{LayeredPointRecordCompressor, RecordCompressor};
 
     /// A node of the USGS's EPT of Los Angeles (2016): LAZ of LAS 1.2, point format 1 with 5 extra bytes, 13 points
-    const EPT_NODE: &[u8] = include_bytes!("../data/ept_usgs_2-0-2-2.laz");
+    const EPT_NODE: &[u8] = include_bytes!("../../data/lidar/ept_usgs_2-0-2-2.laz");
 
     #[test]
     fn decompresses_a_whole_laz_file_of_las_1_2() {
@@ -178,7 +179,7 @@ mod tests {
         assert_eq!(records.len(), count * length);
 
         let [depth, x, y, z] = key;
-        let (min, side) = crate::copc::Key { depth, x, y, z }.cube(&copc.info);
+        let (min, side) = crate::lidar::copc::Key { depth, x, y, z }.cube(&copc.info);
 
         for r in records.chunks(length) {
             let p = xyz(r, &copc);
@@ -197,10 +198,10 @@ mod tests {
     #[test]
     fn decodes_lidar_hd_chunks() {
         // Notre-Dame de Paris, IGN LiDAR HD (Licence Ouverte), point format 6 with its classes
-        let header = include_bytes!("../data/paris_header.bin");
+        let header = include_bytes!("../../data/lidar/paris_header.bin");
         let (_, records) = decode_within(
             header,
-            include_bytes!("../data/paris_4-4-10-1.laz"),
+            include_bytes!("../../data/lidar/paris_4-4-10-1.laz"),
             [4, 4, 10, 1],
             1543,
         );
@@ -210,10 +211,15 @@ mod tests {
         // 64 and up)
         assert_eq!(classes.into_iter().collect::<Vec<_>>(), [6]);
         assert!(records.chunks(30).any(|r| u16::from_le_bytes([r[12], r[13]]) > 0));
-        decode_within(header, include_bytes!("../data/paris_4-12-5-0.laz"), [4, 12, 5, 0], 76);
         decode_within(
             header,
-            include_bytes!("../data/paris_5-23-24-1.laz"),
+            include_bytes!("../../data/lidar/paris_4-12-5-0.laz"),
+            [4, 12, 5, 0],
+            76,
+        );
+        decode_within(
+            header,
+            include_bytes!("../../data/lidar/paris_5-23-24-1.laz"),
             [5, 23, 24, 1],
             104,
         );
@@ -223,8 +229,8 @@ mod tests {
     fn decodes_colors_of_format_7() {
         // Autzen (the COPC sample), point format 7: 16-bit colors
         let (_, records) = decode_within(
-            include_bytes!("../data/autzen_header.bin"),
-            include_bytes!("../data/autzen_5-16-2-1.laz"),
+            include_bytes!("../../data/lidar/autzen_header.bin"),
+            include_bytes!("../../data/lidar/autzen_5-16-2-1.laz"),
             [5, 16, 2, 1],
             121,
         );

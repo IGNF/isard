@@ -84,7 +84,7 @@ export type PointCloudFiles = (
   options: { center: LonLat; signal: AbortSignal },
 ) => Promise<PointCloudFile[]>;
 
-/** Files the engine reads itself (`isard_lidar::files`): a Virtual Point Cloud's (`vpcFiles`), LiDAR HD's
+/** Files the engine reads itself (`isard_layers::lidar::files`): a Virtual Point Cloud's (`vpcFiles`), LiDAR HD's
  * (`lidarHdFiles`) */
 export type PointCloudFilesSource = { vpc: string } | { lidarHd: true };
 
@@ -404,7 +404,7 @@ export class PointCloudLayer extends Layer {
 
 /**
  * A Virtual Point Cloud's files over the view: `PointCloudOptions.files` (`url: '….vpc'` reads it so). From its URL,
- * or itself; read once by the engine (`isard_lidar::files`), the browser's and the native engine's
+ * or itself; read once by the engine (`isard_layers::lidar::files`), the browser's and the native engine's
  */
 export const vpcFiles = (vpc: string | VirtualPointCloud): PointCloudFilesSource => ({
   vpc: typeof vpc === 'string' ? absolute(vpc) : `data:application/json,${encodeURIComponent(JSON.stringify(vpc))}`,

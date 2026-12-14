@@ -1805,8 +1805,10 @@ fn cloud_look(parsed: &lidar::stream::Style, altitudes: [f64; 2]) -> isard_graph
 /// ellipsoid) if any, compared with wgpu's picture `name`
 fn copc_picture(name: &str, style: Option<&[f64]>, clip: Option<&[f64]>) {
     use isard_graphic_engine::renderer::points::{PointDraws, PointNode, PointsFrame};
-    use lidar::copc::{Copc, Head, Hierarchy, parse_page};
-    use lidar::stream::{Style, Units, node_grid, place};
+    use isard_layers::lidar::copc::{Copc, Head, parse_page};
+    use isard_layers::lidar::frame::Units;
+    use lidar::copc::Hierarchy;
+    use lidar::stream::{Style, node_grid, place};
 
     let Some(renderer) = Renderer::new() else {
         let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
@@ -1824,7 +1826,7 @@ fn copc_picture(name: &str, style: Option<&[f64]>, clip: Option<&[f64]>) {
     let units = Units {
         geoid: false,
         vertical: 1.0,
-        metres: lidar::stream::unit_metres(&copc.info, inverse).expect("the CRS places the points"),
+        metres: isard_layers::lidar::frame::unit_metres(&copc.info, inverse).expect("the CRS places the points"),
         offset: 0.0,
     };
 
@@ -1840,14 +1842,15 @@ fn copc_picture(name: &str, style: Option<&[f64]>, clip: Option<&[f64]>) {
     };
     let (grid, anchor, up, base) = node_grid(&hierarchy, 0, &units, inverse).expect("the root's grid");
     let header = &copc.header;
-    let layout = lidar::points::Layout {
+    let layout = isard_layers::lidar::points::Layout {
         format: header.point_format,
         record_length: usize::from(header.record_length),
         scale: header.scale,
         offset: header.offset,
     };
     let chunk = copc_range(&file, offset..offset + u64::from(size));
-    let vertices = lidar::decode::copc(&chunk, &copc.laz, &layout, &grid, count).expect("the root decoded");
+    let vertices =
+        isard_layers::lidar::points::copc_vertices(&chunk, &copc.laz, &layout, &grid, count).expect("the root decoded");
     let nodes = [(gpu.buffer(isard_rhi::memory::BufferUse::Instances, &vertices), count)];
     let (lon, lat, zoom, pitch, bearing) = COPC_VIEW;
     let mut camera = camera();
@@ -1884,8 +1887,9 @@ fn copc_picture(name: &str, style: Option<&[f64]>, clip: Option<&[f64]>) {
         canvas: frame.canvas,
         near_far: (view.near, view.far),
     };
-    let default_ramp = lidar::style::ramp_texels(&lidar::style::ELEVATION_RAMP);
-    let mut draws = PointDraws::new(gpu, &lidar::style::palette(&[]), &default_ramp).expect("the points' tables");
+    let default_ramp = isard_layers::lidar::style::ramp_texels(&isard_layers::lidar::style::ELEVATION_RAMP);
+    let mut draws =
+        PointDraws::new(gpu, &isard_layers::lidar::style::palette(&[]), &default_ramp).expect("the points' tables");
 
     if style.is_some() {
         let grey: Vec<u8> = (0..=255u8).flat_map(|v| [v, v, v, 255]).collect();

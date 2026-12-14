@@ -6,7 +6,8 @@
 use isard_map::camera::Camera;
 use glam::DVec3;
 use libfuzzer_sys::fuzz_target;
-use lidar::copc::{Copc, Head, Hierarchy, Info, Page, parse_page};
+use isard_layers::lidar::copc::{Copc, Head, Info, Page, parse_page};
+use lidar::copc::Hierarchy;
 use isard_core::loading::Readiness;
 use lidar::traversal::{Selection, select};
 

@@ -1,0 +1,49 @@
+{
+  "about": "What the former decoding gives, recorded on isard_lidar::decode (legacy/crates/lidar/tests/decode.rs) before it moves to isard-layers (slice 21.1): chunks and files of legacy/crates/lidar/data decoded into the GPU's vertices (graphic-engine::renderer::meshes::vertices::points, STRIDE bytes each), positioned by stream::node_grid on the linear projection of selection.rs (degreesPerUnit from the cube's center placed at `at`, no geoid): the Paris COPC chunks by their node's grid and the count of the root page, Autzen's (121 points), the EPT node's whole LAZ file and the lion's BROTLI node 46 (9 points) by their root's grid. points, fnv1a (64 bits, hexadecimal) of the vertices' bytes, the grid's anchor (ECEF metres), intensityRange (stream::intensity_range).",
+  "at": [2.35, 48.853],
+  "degreesPerUnit": [0.0000137, 9e-6],
+  "nodes": [
+    {
+      "anchor": [4201190.225501305, 172189.3897352532, 4780008.148356904],
+      "fnv1a": "ae86d7af33f9034f",
+      "intensityRange": [96.0, 2592.0],
+      "node": "paris 4-4-10-1",
+      "points": 1543
+    },
+    {
+      "anchor": [4201363.846705097, 172699.64627213558, 4779755.281513076],
+      "fnv1a": "e2170dd5be91f086",
+      "intensityRange": [64.0, 880.0],
+      "node": "paris 4-12-5-0",
+      "points": 76
+    },
+    {
+      "anchor": [4201058.361351808, 172639.922904597, 4780044.877718561],
+      "fnv1a": "6a6ae825fb00d4ea",
+      "intensityRange": [64.0, 528.0],
+      "node": "paris 5-23-24-1",
+      "points": 104
+    },
+    {
+      "anchor": [4203020.013776911, 172484.59532250563, 4781876.615458993],
+      "fnv1a": "83d8609a4cbc0ec1",
+      "intensityRange": [256.0, 16896.0],
+      "node": "autzen 5-16-2-1",
+      "points": 121
+    },
+    {
+      "anchor": [4201938.594338158, 172440.21575884527, 4780637.970226152],
+      "fnv1a": "0590e20bba513bb5",
+      "intensityRange": [16.0, 64.0],
+      "node": "ept 2-0-2-2",
+      "points": 13
+    },
+    {
+      "anchor": [4201225.845289506, 172410.96578363216, 4779821.595765248],
+      "fnv1a": "92bd1b3871e932af",
+      "intensityRange": [0.0, 16.0],
+      "node": "lion 46",
+      "points": 9
+    }
+  ]
+}

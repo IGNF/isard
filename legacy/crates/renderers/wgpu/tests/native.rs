@@ -87,7 +87,7 @@ impl Network for Server {
             }
             _ if url == LIDAR_HD_PARIS => (
                 200,
-                include_bytes!("../../../lidar/data/lidar_hd_12_2074_1409.pbf").to_vec(),
+                include_bytes!("../../../../../crates/domain/layers/data/lidar/lidar_hd_12_2074_1409.pbf").to_vec(),
             ),
             _ => (404, Vec::new()),
         };
@@ -1533,7 +1533,7 @@ fn copc_engine_of(
 
 /// A COPC point cloud natively, as in a browser: its head, its hierarchy's page and its root's chunk asked by range
 /// requests through the application's network, the chunk decompressed and positioned by a decoding thread (the
-/// workers' `lidar::decode`), the CRS the application's (`copc_inverse`); a square of ground points and a dome, by their
+/// workers' `isard_layers::lidar::points`), the CRS the application's (`copc_inverse`); a square of ground points and a dome, by their
 /// colors
 #[test]
 fn copc() {
@@ -2801,7 +2801,7 @@ fn files_vpc() -> String {
     )
 }
 
-/// The vector tile of `LiDAR HD`'s tiles over Paris (`legacy/crates/lidar/data/lidar_hd_12_2074_1409.pbf`), where it is served
+/// The vector tile of `LiDAR HD`'s tiles over Paris (`crates/domain/layers/data/lidar/lidar_hd_12_2074_1409.pbf`), where it is served
 const LIDAR_HD_PARIS: &str = "https://data.geopf.fr/tms/1.0.0/IGNF_NUAGES-DE-POINTS-LIDAR-HD-produit/12/2074/1409.pbf";
 
 /// A headless engine on `Server`, a point cloud of no file in it following the camera's files from `source` (none
@@ -2861,15 +2861,15 @@ fn lidar_hd_files_near_the_center() {
         return;
     };
     let files = engine.point_cloud_files(id);
-    let parts = lidar::files::lidar_hd_tile(
-        include_bytes!("../../../lidar/data/lidar_hd_12_2074_1409.pbf"),
+    let parts = isard_layers::lidar::files::lidar_hd::read_index_tile(
+        include_bytes!("../../../../../crates/domain/layers/data/lidar/lidar_hd_12_2074_1409.pbf"),
         (12, 2074, 1409),
     )
     .expect("the tile");
     let nearest = parts
         .iter()
         .min_by(|a, b| {
-            let d = |f: &&lidar::files::PointCloudFile| {
+            let d = |f: &&isard_layers::lidar::files::PointCloudFile| {
                 let [w, s, e, n] = f.bbox;
 
                 (f64::midpoint(w, e) - notre_dame.0).hypot(f64::midpoint(s, n) - notre_dame.1)
@@ -2897,7 +2897,7 @@ fn lidar_hd_files_near_the_center() {
 }
 
 /// `copc_file`'s points as an EPT, natively as in a browser: its `ept.json` read, its hierarchy file then its node's
-/// whole file fetched (`isard_lidar::decode::laz_file`, the decoding threads), the CRS the application's
+/// whole file fetched (`isard_layers::lidar::points::laz_file_vertices`, the decoding threads), the CRS the application's
 /// (`copc_inverse`, the EPT naming none): the cloud as the COPC file's, its frame `copc`'s
 #[test]
 fn ept() {
@@ -2924,7 +2924,7 @@ fn ept() {
 }
 
 /// `copc_file`'s points as a Potree 2.0, natively as in a browser: its `metadata.json` read, its hierarchy's chunk and
-/// its node by ranges of `hierarchy.bin` and `octree.bin` (`isard_lidar::decode::potree`, the decoding threads), the
+/// its node by ranges of `hierarchy.bin` and `octree.bin` (`isard_layers::lidar::points::potree_vertices`, the decoding threads), the
 /// CRS the application's (`copc_inverse`): the cloud as the COPC file's, its frame `copc`'s
 #[test]
 fn potree() {
@@ -2953,7 +2953,7 @@ fn potree() {
 }
 
 /// `copc_file`'s points as a Potree 1.8, natively as in a browser: its `cloud.js` read, its root's `.hrc` then its
-/// `.bin` fetched whole (`isard_lidar::decode::potree`, positions from the node's corner), the CRS the application's
+/// `.bin` fetched whole (`isard_layers::lidar::points::potree_vertices`, positions from the node's corner), the CRS the application's
 /// (`copc_inverse`): the cloud as the COPC file's, its frame `copc`'s
 #[test]
 fn potree1() {

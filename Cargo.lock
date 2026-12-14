@@ -928,6 +928,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "isard-bindings-points"
+version = "2.38.1"
+dependencies = [
+ "isard-layers",
+ "wasm-bindgen",
+]
+
+[[package]]
+name = "isard-bindings-potree"
+version = "2.38.1"
+dependencies = [
+ "isard-bindings-points",
+]
+
+[[package]]
 name = "isard-bindings-services"
 version = "2.38.1"
 dependencies = [
@@ -1053,6 +1068,7 @@ dependencies = [
 name = "isard-layers"
 version = "2.38.1"
 dependencies = [
+ "brotli-decompressor",
  "bytemuck",
  "criterion",
  "earcut",
@@ -1065,6 +1081,7 @@ dependencies = [
  "isard-map",
  "isard-rhi",
  "isard-system",
+ "laz",
  "serde",
  "serde_json",
 ]
@@ -1073,16 +1090,13 @@ dependencies = [
 name = "isard-lidar"
 version = "2.38.1"
 dependencies = [
- "brotli-decompressor",
  "glam",
  "isard-core",
  "isard-geodesy",
  "isard-graphic-engine",
  "isard-layers",
  "isard-map",
- "laz",
  "serde_json",
- "wasm-bindgen",
 ]
 
 [[package]]
@@ -1226,7 +1240,6 @@ dependencies = [
  "isard-geodesy",
  "isard-graphic-engine",
  "isard-layers",
- "isard-lidar",
  "isard-map",
  "isard-rhi",
  "isard-scene",

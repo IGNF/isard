@@ -1,12 +1,12 @@
-//! Potree 2.0: an octree in three files, `metadata.json`, `hierarchy.bin` and `octree.bin`, as COPC's in one. Its
-//! metadata (the cube, the spacing, the attributes, the encoding) gives the same `Info` as a COPC file's; the chunks of
-//! its hierarchy (22 bytes a node, breadth first from the chunk's root, a proxy node pointing to a chunk of its own)
-//! the same entries as COPC's pages, read by ranges of `hierarchy.bin`; each node's points a range of `octree.bin`,
-//! decoded in the workers (`decode`): interleaved records (`DEFAULT`), or attribute after attribute, the positions and
-//! colors as Morton codes, compressed by Brotli (`BROTLI`).
+//! Domain · lidar — Potree 2.0 read: its metadata, its hierarchy chunks and its nodes' points; does not know how the
+//! octree is traversed or drawn. An octree in three files, `metadata.json`, `hierarchy.bin` and `octree.bin`, as COPC's
+//! in one. Its metadata (the cube, the spacing, the attributes, the encoding) gives the same `Info` as a COPC file's;
+//! the chunks of its hierarchy (22 bytes a node, breadth first from the chunk's root, a proxy node pointing to a chunk
+//! of its own) the same entries as COPC's pages, read by ranges of `hierarchy.bin`; each node's points a range of
+//! `octree.bin`, decoded in the workers (`decode`): interleaved records (`DEFAULT`), or attribute after attribute, the
+//! positions and colors as Morton codes, compressed by Brotli (`BROTLI`).
 
-use crate::copc::{Entry, Info, Key, Page};
-#[cfg(any(feature = "laz", test))]
+use crate::lidar::copc::{Entry, Info, Key, Page};
 use isard_graphic_engine::renderer::meshes::vertices::points::Attributes;
 use serde_json::Value;
 
@@ -129,7 +129,6 @@ impl Layout {
     }
 
     /// Bytes of a point as `DEFAULT` stores it
-    #[cfg(any(feature = "laz", test))]
     fn record(&self) -> usize {
         self.attributes.iter().map(|&(_, size)| size).sum()
     }
@@ -305,7 +304,6 @@ pub fn parse_hierarchy(bytes: &[u8], root: Key) -> Result<Vec<Entry>, String> {
 pub const MAX_POINTS: usize = 1 << 22;
 
 /// The bits of one axis of a Morton code (every third bit from `axis`), on 16 bits
-#[cfg(any(feature = "laz", test))]
 fn morton_axis(code: u64, axis: u32) -> u32 {
     (0..16).fold(0, |out, k| out | ((((code >> (3 * k + axis)) & 1) as u32) << k))
 }
@@ -316,7 +314,6 @@ fn morton_axis(code: u64, axis: u32) -> u32 {
 /// # Errors
 ///
 /// Errors when `count` is past `MAX_POINTS`, the bytes do not decompress, or are shorter than `count` points
-#[cfg(any(feature = "laz", test))]
 pub fn decode(bytes: &[u8], layout: &Layout, count: usize) -> Result<Vec<([f64; 3], Attributes)>, String> {
     if count > MAX_POINTS {
         return Err(format!("a Potree node of {count} points: more than {MAX_POINTS}"));
@@ -445,7 +442,7 @@ fn inflate(bytes: &[u8], held: usize) -> Result<Vec<u8>, String> {
 }
 
 /// Without Brotli (the point cloud module): a BROTLI node is the Potree module's
-#[cfg(all(feature = "laz", not(any(feature = "brotli", test))))]
+#[cfg(not(any(feature = "brotli", test)))]
 fn inflate(_bytes: &[u8], _held: usize) -> Result<Vec<u8>, String> {
     Err("a BROTLI Potree node needs the Potree module".into())
 }
@@ -479,9 +476,9 @@ mod tests {
 
     /// iTowns' sample lion (Potree 2.0, BROTLI, 3,954,696 points): its metadata, its hierarchy's first chunk, a node
     /// of 9 points
-    const METADATA: &[u8] = include_bytes!("../data/potree_lion_metadata.json");
-    const HIERARCHY: &[u8] = include_bytes!("../data/potree_lion_hierarchy.bin");
-    const NODE_46: &[u8] = include_bytes!("../data/potree_lion_node46.bin");
+    const METADATA: &[u8] = include_bytes!("../../data/lidar/potree_lion_metadata.json");
+    const HIERARCHY: &[u8] = include_bytes!("../../data/lidar/potree_lion_hierarchy.bin");
+    const NODE_46: &[u8] = include_bytes!("../../data/lidar/potree_lion_node46.bin");
 
     #[test]
     fn reads_the_metadata_and_a_hierarchy_chunk() {

@@ -265,6 +265,40 @@ impl<'a> EncodedStyles<'a> {
     }
 }
 
+/// A ramp's colors at `texels` values evenly spaced from its lowest stop to its highest (at least 2), as RGBA bytes:
+/// each stop's color (red, green, blue and alpha from 0 to 1) reached at its value, linear between two stops. The stops
+/// in any order; without any, black. A feature layer's ramp of values and a point cloud's ramp of altitudes are both
+/// sampled here
+#[must_use]
+pub fn ramp_texels(stops: &[(f64, [f64; 4])], texels: usize) -> Vec<u8> {
+    let mut stops = stops.to_vec();
+
+    stops.sort_by(|a, b| a.0.total_cmp(&b.0));
+
+    let Some(&(min, _)) = stops.first() else {
+        return [0, 0, 0, 255].repeat(texels);
+    };
+    let max = stops[stops.len() - 1].0;
+    let mut rgba = Vec::with_capacity(texels * 4);
+
+    for i in 0..texels {
+        let value = min + (max - min) * i as f64 / (texels - 1) as f64;
+        // The stop at or below the value, the next one above it
+        let below = stops.iter().skip(1).take_while(|stop| stop.0 < value).count();
+        let (v0, c0) = stops[below];
+        let (v1, c1) = stops.get(below + 1).copied().unwrap_or((v0, c0));
+        let t = if v1 > v0 {
+            ((value - v0) / (v1 - v0)).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+
+        rgba.extend((0..4).map(|j| ((c0[j] + (c1[j] - c0[j]) * t) * 255.0).round() as u8));
+    }
+
+    rgba
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -342,5 +376,26 @@ mod tests {
             EncodedStyles::of(&[1.0, 2.0, 3.0, 4.0]).map(|s| s.zooms),
             Some([1.0, 2.0, 3.0, 4.0])
         );
+    }
+
+    #[test]
+    fn a_ramp_runs_from_its_lowest_stop_to_its_highest() {
+        // Blue at 10, red at 30, given high first: blue at the first texel, red at the last, purple halfway
+        let texels = ramp_texels(&[(30.0, [1.0, 0.0, 0.0, 1.0]), (10.0, [0.0, 0.0, 1.0, 1.0])], 256);
+
+        assert_eq!(texels.len(), 256 * 4);
+        assert_eq!(&texels[..4], &[0, 0, 255, 255]);
+        assert_eq!(&texels[texels.len() - 4..], &[255, 0, 0, 255]);
+        // Texel 128 at 10 + 20 × 128 / 255: 50.2 % of the way
+        assert_eq!(&texels[128 * 4..128 * 4 + 4], &[128, 0, 127, 255]);
+    }
+
+    #[test]
+    fn a_ramp_of_one_stop_is_its_color_and_of_none_black() {
+        assert_eq!(
+            &ramp_texels(&[(5.0, [0.2, 0.4, 0.6, 1.0])], 256)[..4],
+            &[51, 102, 153, 255]
+        );
+        assert_eq!(ramp_texels(&[], 256), [0, 0, 0, 255].repeat(256));
     }
 }

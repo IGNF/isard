@@ -389,7 +389,9 @@ export const BUDGETS = {
   // 42.2 `addTiles3d` throwing the browser's exception, its closure called through `Function.call`        +0.2
   // 44.4 `setVectorTileStyles` (42.3 KB measured)                                                      +2.2
   // 46.7 `addModels`' format (`'glb' | 'collada'`) passed to the engine (44.5 KB measured)                  +2.3
-  bindings: 46.7,
+  // 49.1 the point cloud module's glue built from bindings/points, its exports' errors documented (46.8 KB
+  //      measured, budget +5 %)                                                                           +2.4
+  bindings: 49.1,
   /** The other modules' bindings in dist/wasm (wasm-bindgen): the grid module's, and those the workers bundle a copy of
    * (3D Tiles, SOG, Potree, vector tiles, Draco, KTX2) */
   // 56   set when the package's modules were all counted (#510): 53.3 KB measured, 35.9 of it the fallback's

@@ -6,8 +6,8 @@
 //! - `glTF`, `b3dm`, `i3dm`, `pnts`, `cmpt`, a zip (SOG splats): `isard-tiles3d` (`inspect::tiles3d`)
 //!
 //! ```sh
-//! isard inspect legacy/crates/lidar/data/paris_header.bin --page legacy/crates/lidar/data/paris_page.bin \
-//!   --chunk legacy/crates/lidar/data/paris_4-4-10-1.laz
+//! isard inspect crates/domain/layers/data/lidar/paris_header.bin --page crates/domain/layers/data/lidar/paris_page.bin \
+//!   --chunk crates/domain/layers/data/lidar/paris_4-4-10-1.laz
 //! isard inspect examples/wind/gfs-wind-10m.grib2
 //! isard inspect crates/domain/layers/data/tiles3d/lille_L11_00.b3dm
 //! ```

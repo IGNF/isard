@@ -32,7 +32,7 @@ fn isard(words: &[&str]) -> String {
 
 #[test]
 fn a_copc_head_its_page_and_a_chunk() {
-    let head = path("legacy/crates/lidar/data/paris_header.bin");
+    let head = path("crates/domain/layers/data/lidar/paris_header.bin");
     let alone = isard(&["inspect", &head]);
 
     assert!(
@@ -42,8 +42,8 @@ fn a_copc_head_its_page_and_a_chunk() {
     assert!(alone.contains("EPSG:2154, \"RGF93 v1 / Lambert-93\""), "{alone}");
     assert!(alone.contains("give it with --page"), "{alone}");
 
-    let page = path("legacy/crates/lidar/data/paris_page.bin");
-    let chunk = path("legacy/crates/lidar/data/paris_4-4-10-1.laz");
+    let page = path("crates/domain/layers/data/lidar/paris_page.bin");
+    let chunk = path("crates/domain/layers/data/lidar/paris_4-4-10-1.laz");
     let decoded = isard(&["inspect", &head, "--page", &page, "--chunk", &chunk]);
 
     assert!(
@@ -51,7 +51,7 @@ fn a_copc_head_its_page_and_a_chunk() {
         "{decoded}"
     );
     assert!(
-        decoded.contains("node 4-4-10-1 (isard_lidar::decode::copc)"),
+        decoded.contains("node 4-4-10-1 (isard_layers::lidar::points::copc_vertices)"),
         "{decoded}"
     );
     // A roof of Notre-Dame: buildings only
@@ -61,7 +61,7 @@ fn a_copc_head_its_page_and_a_chunk() {
 
 #[test]
 fn a_whole_laz_file_decoded() {
-    let report = isard(&["inspect", &path("legacy/crates/lidar/data/ept_usgs_2-0-2-2.laz")]);
+    let report = isard(&["inspect", &path("crates/domain/layers/data/lidar/ept_usgs_2-0-2-2.laz")]);
 
     assert!(report.contains("LAZ of LAS 1.2"), "{report}");
     assert!(report.contains("13 vertices"), "{report}");

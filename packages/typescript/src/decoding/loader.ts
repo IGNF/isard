@@ -158,7 +158,7 @@ export class TileLoader implements TileLoaderLike {
   }
 
   /** Called by the engine: the files of a vector tile of LiDAR HD's tiles (`tile`: zoom, column, row) at `url`, fetched
-   * and read off the main thread, as bytes (`isard_lidar::files::to_bytes`) */
+   * and read off the main thread, as bytes (`isard_layers::lidar::files::to_bytes`) */
   loadLidarHdTile(id: number, url: string, tile: Uint32Array): Promise<Uint8Array<ArrayBuffer>> {
     if (this.failed) return Promise.reject(this.failed);
 

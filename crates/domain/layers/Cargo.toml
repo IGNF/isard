@@ -29,6 +29,11 @@ isard-system = { path = "../../systems/system" }
 # A tile matrix set read from OGC's JSON (`xyz::tile_matrix_set`)
 serde = { version = "1", features = ["derive"] }
 serde_json.workspace = true
+# Potree 2.0's BROTLI nodes (`lidar::potree`), only in the decoding workers' Potree module and the native engine
+brotli-decompressor = { version = "6", optional = true }
+# LAZ decompression (`lidar::laz`: COPC chunks, whole LAS and LAZ files), only in the decoding workers' point cloud
+# module and the native engine
+laz = { version = "0.14", default-features = false, optional = true }
 
 [features]
 # 3D Tiles (`city::tiles3d`): their contents read (b3dm, i3dm, cmpt, pnts, glb) and their features' properties
@@ -42,6 +47,13 @@ draco = ["instanced", "isard-graphic-engine/draco"]
 # SOG splats as a 3D tile's content (`addSplats`, `graphic-engine::formats::sog`): the SOG module's and the native
 # engine's
 sog = ["tiles3d", "isard-graphic-engine/sog"]
+# Point clouds (`lidar`): COPC, EPT, Potree and LAS read, their points placed and made into vertices, their colors
+lidar = []
+# The LAZ decoder (`lidar::laz`): the point cloud module's (`bindings/points`) and the native engine's
+laz = ["lidar", "dep:laz"]
+# Potree 2.0's BROTLI nodes (`lidar::potree`): the Potree module's (`bindings/potree`, the point cloud module with
+# Brotli and its dictionary, loaded with the first BROTLI node only) and the native engine's
+brotli = ["lidar", "dep:brotli-decompressor"]
 
 [lints]
 workspace = true
@@ -57,6 +69,9 @@ image-webp = "0.2"
 isard-rhi = { path = "../../systems/rhi", features = ["testing"] }
 # The uploads' characterization (`tests/tiles3d_uploads.rs`): KTX2 images transcoded, models' rigs decoded
 isard-graphic-engine = { path = "../../technique/graphic-engine", features = ["ktx2", "animation"] }
+# The point clouds' unit tests: LAZ chunks compressed (point formats 7 and 8, malformed chunks), BROTLI nodes decoded
+laz = { version = "0.14", default-features = false }
+brotli-decompressor = "6"
 
 [[bench]]
 name = "mvt"
@@ -94,3 +109,12 @@ harness = false
 [[bench]]
 name = "relief"
 harness = false
+
+[[bench]]
+name = "lidar"
+harness = false
+required-features = ["laz", "brotli"]
+
+[[test]]
+name = "lidar_style"
+required-features = ["lidar"]

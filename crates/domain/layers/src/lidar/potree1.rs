@@ -1,13 +1,14 @@
-//! Potree 1.x (`PotreeConverter` 1.x): an octree of files beside its `cloud.js`, as EPT's. Its metadata (the cube, the
-//! spacing, the attributes, the scale) gives the same `Info` as a COPC file's; its hierarchy files (`r….hrc`, every
-//! `hierarchyStepSize` levels: 5 bytes a node, breadth first from the file's node) the same entries as COPC's pages;
-//! each node's points the whole file `r….bin` (interleaved records, decoded as a Potree 2.0's `DEFAULT` node, its
-//! positions from the node's corner) or `r….laz` (`laz::decompress_file`), decoded in the workers. A node is named
-//! by the path of its children from the root, `r` then a digit a level (x the bit 4, y 2, z 1), its files in folders
-//! of `hierarchyStepSize` digits.
+//! Domain · lidar — Potree 1.x read: its metadata, its hierarchy files, its nodes' names; does not know how the octree
+//! is traversed or drawn. Potree 1.x (`PotreeConverter` 1.x): an octree of files beside its `cloud.js`, as EPT's. Its
+//! metadata (the cube, the spacing, the attributes, the scale) gives the same `Info` as a COPC file's; its hierarchy
+//! files (`r….hrc`, every `hierarchyStepSize` levels: 5 bytes a node, breadth first from the file's node) the same
+//! entries as COPC's pages; each node's points the whole file `r….bin` (interleaved records, decoded as a Potree 2.0's
+//! `DEFAULT` node, its positions from the node's corner) or `r….laz` (`laz::decompress_file`), decoded in the workers.
+//! A node is named by the path of its children from the root, `r` then a digit a level (x the bit 4, y 2, z 1), its
+//! files in folders of `hierarchyStepSize` digits.
 
-use crate::copc::{Entry, Info, Key, Page};
-use crate::potree::{Kind, Layout};
+use crate::lidar::copc::{Entry, Info, Key, Page};
+use crate::lidar::potree::{Kind, Layout};
 use serde_json::Value;
 
 /// How the nodes' points are stored
@@ -262,12 +263,11 @@ pub fn node_layout(layout: &Layout, info: &Info, key: &Key) -> Layout {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::copc::{Content, Hierarchy};
 
     /// The City of Melbourne (`PotreeConverter` 1.7, UTM 55 S, 254,009,097 points, iTowns' example): its metadata and
     /// the root's hierarchy file
-    const CLOUD: &[u8] = include_bytes!("../data/potree1_melbourne_cloud.json");
-    const ROOT: &[u8] = include_bytes!("../data/potree1_melbourne_r.hrc");
+    const CLOUD: &[u8] = include_bytes!("../../data/lidar/potree1_melbourne_cloud.json");
+    const ROOT: &[u8] = include_bytes!("../../data/lidar/potree1_melbourne_r.hrc");
 
     /// The key of a node's name
     fn key(name: &str) -> Key {
@@ -355,16 +355,6 @@ mod tests {
         assert_eq!(own[0].count, 2203);
         assert_eq!(own[1].key, key("r000044"));
 
-        // As the octree reads them: the root's points, a page for each file below
-        let mut tree = Hierarchy::new(parse(CLOUD).unwrap().info);
-
-        tree.add_page(0, entries).unwrap();
-        assert!(matches!(tree.nodes[0].content, Content::Points { count: 5037, .. }));
-        assert!(
-            tree.nodes
-                .iter()
-                .any(|n| n.key == key("r00004") && matches!(n.content, Content::Page(_)))
-        );
         assert!(parse_hierarchy(&ROOT[..7], Key::ROOT, 5).is_err());
     }
 
@@ -382,7 +372,7 @@ mod tests {
         }
         record.extend([10, 20, 30, 255]);
 
-        let points = crate::potree::decode(&record, &node, 1).unwrap();
+        let points = crate::lidar::potree::decode(&record, &node, 1).unwrap();
         let (corner, _) = key("r40").cube(&cloud.info);
 
         assert_eq!(points[0].0, [corner[0] + 1.5, corner[1] + 0.25, corner[2] + 10.0]);

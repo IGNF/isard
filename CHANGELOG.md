@@ -16,8 +16,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
-- A point cloud's points and their Eye-Dome Lighting drawn by the graphic engine's renderer (`renderer::points`, `renderer::edl`: one EDL per layer that asks for it); a point picked is numbered by `renderer::picking` as the frame drew it, its hit naming its node and its index there (`pointCloudPoint(id, index, node)`), so that a node loaded or dropped before the answer no longer names another point.
-
+- A point cloud's formats are read in `isard-layers::lidar` (feature `lidar`, with `laz` and `brotli`): the LAS header,
+  the LAZ chunks, the COPC, EPT and Potree hierarchies, a node's vertices, the file's CRS to ECEF, a VPC's and LiDAR HD's
+  files, the default classes and altitude ramp, moved from `legacy/crates/lidar`, which keeps its traversal until it
+  moves onto the streaming. The workers' point cloud modules (`isard_points_bg.wasm`, `isard_potree_bg.wasm`) are built
+  by `bindings/points` and `bindings/potree`, their exports unchanged. One ramp of colors in texels,
+  `isard_data::style::ramp_texels`, for the feature layers and the points.
 - `addPointCloud` no longer reads 3D Tiles: a `tileset.json` URL, or `format: '3dtiles'`, throws an error naming
   `addTiles3d`, which draws 3D Tiles points with the same `pointSize` and `maxScreenSpaceError` (as Cesium, deck.gl and
   iTowns draw them through their 3D Tiles layer). `PointCloudLayer.stats()` gives only `PointCloudStats`.
@@ -264,6 +268,7 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   and generated; `map.followWfs` and its `FollowWfsOptions` too. isard's generator writes a union of types (its
   variants' `ts`, `generics`), a declared type in a module of its own (`file`), a map method's type parameters, and an
   optional field of a generated object as possibly undefined, as the hand-written ones.
+- A point cloud's points and their Eye-Dome Lighting drawn by the graphic engine's renderer (`renderer::points`, `renderer::edl`: one EDL per layer that asks for it); a point picked is numbered by `renderer::picking` as the frame drew it, its hit naming its node and its index there (`pointCloudPoint(id, index, node)`), so that a node loaded or dropped before the answer no longer names another point.
 
 ### Added
 

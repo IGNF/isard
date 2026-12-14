@@ -16,8 +16,8 @@ use crate::maplibre_style::filter::Filter;
 use crate::maplibre_style::json::Json;
 use crate::maplibre_style::value::Value;
 use crate::vector_tiles::mvt::GeometryType;
-use isard_data::style::Rgba;
 use isard_data::style::layer::LayerStyle;
+use isard_data::style::{Rgba, ramp_texels};
 use isard_graphic_engine::renderer::feature_tables::{COLOR, FLOATS, RAMP_TEXELS, SECOND_COLOR, SIZE, SIZE2};
 use isard_map::time::dates;
 
@@ -402,7 +402,7 @@ pub struct Ramp {
 impl Ramp {
     /// From its stops (`[[value, color], …]`, in any order, linear between them); None without any
     fn of(json: &Json) -> Option<Self> {
-        let mut stops: Vec<(f64, [f64; 4])> = json
+        let stops: Vec<(f64, [f64; 4])> = json
             .as_array()?
             .iter()
             .filter_map(|stop| match stop.as_array()?.as_slice() {
@@ -416,25 +416,10 @@ impl Ramp {
                 _ => None,
             })
             .collect();
-
-        stops.sort_by(|a, b| a.0.total_cmp(&b.0));
-
-        let (min, max) = (stops.first()?.0, stops[stops.len() - 1].0);
-        let mut rgba = Vec::with_capacity(RAMP_TEXELS * 4);
-
-        for i in 0..RAMP_TEXELS {
-            let value = min + (max - min) * i as f64 / (RAMP_TEXELS - 1) as f64;
-            let k = stops.iter().skip(1).take_while(|s| s.0 < value).count();
-            let (v0, c0) = stops[k];
-            let (v1, c1) = stops.get(k + 1).copied().unwrap_or((v0, c0));
-            let t = if v1 > v0 {
-                ((value - v0) / (v1 - v0)).clamp(0.0, 1.0)
-            } else {
-                0.0
-            };
-
-            rgba.extend((0..4).map(|j| ((c0[j] + (c1[j] - c0[j]) * t) * 255.0).round() as u8));
-        }
+        let values = stops.iter().map(|stop| stop.0);
+        let min = values.clone().reduce(f64::min)?;
+        let max = values.reduce(f64::max)?;
+        let rgba = ramp_texels(&stops, RAMP_TEXELS);
 
         Some(Self {
             rgba,

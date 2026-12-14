@@ -77,7 +77,7 @@ describe('classes', () => {
   });
 });
 
-describe('a cloud cut in tiles: files the engine reads (`isard_lidar::files`)', () => {
+describe('a cloud cut in tiles: files the engine reads (`isard_layers::lidar::files`)', () => {
   test("a VPC's URL against the page; a VPC itself in a data: URL, read as written", () => {
     const vpc = {
       type: 'FeatureCollection' as const,

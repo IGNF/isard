@@ -9,7 +9,7 @@
  * (`crates/domain/layers/tests/mvt.rs`):
  *
  * - `tiles`: tiles recorded by the visual tests (`tests/visual/fixtures/`, read where they are) and the LiDAR HD
- *   index (`legacy/crates/lidar/data/`), per layer the summary of `mvt-fingerprint.ts`;
+ *   index (`crates/domain/layers/data/lidar/`), per layer the summary of `mvt-fingerprint.ts`;
  * - `cases`: small tiles written here, for the edges real tiles seldom have (every kind of value, a 10-byte varint,
  *   holes, several points, no geometry, no type, an empty tile);
  * - `malformed`: tiles the reference reads wrongly or not at all. They are isard's rule, not the reference's: an error
@@ -73,7 +73,7 @@ const TILES = [
   ],
   [
     "LiDAR HD's index z12, IGN",
-    'legacy/crates/lidar/data/lidar_hd_12_2074_1409.pbf',
+    'crates/domain/layers/data/lidar/lidar_hd_12_2074_1409.pbf',
     'https://data.geopf.fr/tms/1.0.0/IGNF_NUAGES-DE-POINTS-LIDAR-HD-produit/12/2074/1409.pbf',
   ],
 ] as const;

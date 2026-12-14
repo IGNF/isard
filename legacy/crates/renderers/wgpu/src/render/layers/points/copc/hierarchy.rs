@@ -7,9 +7,11 @@ use super::{Arrival, PointCloudLayer};
 #[cfg(target_arch = "wasm32")]
 use crate::js::get as js_get;
 use isard_engine::loading::{COOLDOWN_MS, State, root_retry_delay};
-use lidar::copc::{Content, Copc, Head, Hierarchy, Info, MAX_PAGE, parse_page};
-use lidar::points::Layout;
-use lidar::stream::{Units, place};
+use isard_layers::lidar::copc::{Copc, Head, Info, MAX_PAGE, parse_page};
+use isard_layers::lidar::frame::Units;
+use isard_layers::lidar::points::Layout;
+use lidar::copc::{Content, Hierarchy};
+use lidar::stream::place;
 #[cfg(not(target_arch = "wasm32"))]
 use std::rc::Rc;
 #[cfg(target_arch = "wasm32")]
@@ -261,7 +263,7 @@ fn resolve_crs(wkt: Option<&str>, info: &Info, (resolve, options): (&Resolve, &P
     };
 
     // Metres of a unit of the CRS, as every platform measures it
-    crs.units.metres = lidar::stream::unit_metres(info, |xy| crs.inverse(xy))?;
+    crs.units.metres = isard_layers::lidar::frame::unit_metres(info, |xy| crs.inverse(xy))?;
 
     Ok(crs)
 }
@@ -299,7 +301,7 @@ fn read_head(bytes: &[u8], url: &str, crs: (&Resolve, &PointCloudCrs)) -> Result
     };
 
     if is_potree(url) {
-        let p = lidar::potree::parse(bytes)?;
+        let p = isard_layers::lidar::potree::parse(bytes)?;
         let format = Format::Potree {
             base: folder(url),
             layout: p.layout,
@@ -308,7 +310,7 @@ fn read_head(bytes: &[u8], url: &str, crs: (&Resolve, &PointCloudCrs)) -> Result
         return files(format, p.info, p.crs, p.points, p.altitudes, p.colors);
     }
     if is_potree1(url) {
-        let p = lidar::potree1::parse(bytes)?;
+        let p = isard_layers::lidar::potree1::parse(bytes)?;
         let format = Format::Potree1 {
             base: format!("{}{}/", folder(url), p.octree_dir),
             step: p.step,
@@ -318,7 +320,7 @@ fn read_head(bytes: &[u8], url: &str, crs: (&Resolve, &PointCloudCrs)) -> Result
         return files(format, p.info, p.crs, p.points, p.altitudes, p.colors);
     }
     if is_ept(url) {
-        let e = lidar::ept::parse(bytes)?;
+        let e = isard_layers::lidar::ept::parse(bytes)?;
 
         return files(
             Format::Ept { base: folder(url) },
@@ -392,10 +394,12 @@ impl Source {
             return Ok(());
         };
         let entries = match &cloud.format {
-            Format::Ept { .. } => lidar::ept::parse_hierarchy(bytes)?,
-            Format::Potree { .. } => lidar::potree::parse_hierarchy(bytes, cloud.hierarchy.nodes[node].key)?,
+            Format::Ept { .. } => isard_layers::lidar::ept::parse_hierarchy(bytes)?,
+            Format::Potree { .. } => {
+                isard_layers::lidar::potree::parse_hierarchy(bytes, cloud.hierarchy.nodes[node].key)?
+            }
             Format::Potree1 { step, .. } => {
-                lidar::potree1::parse_hierarchy(bytes, cloud.hierarchy.nodes[node].key, *step)?
+                isard_layers::lidar::potree1::parse_hierarchy(bytes, cloud.hierarchy.nodes[node].key, *step)?
             }
             Format::Copc { .. } => parse_page(bytes)?,
         };

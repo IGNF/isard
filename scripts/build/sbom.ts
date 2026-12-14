@@ -21,8 +21,8 @@ $.cwd(root);
 /** The WebAssembly modules and the crate each is built from, with its features (`scripts/build/build.ts`) */
 const MODULES: [module: string, crate: string, features: string][] = [
   ['isard_webgpu_bg.wasm', 'isard-wgpu', ''],
-  ['isard_points_bg.wasm', 'isard-lidar', 'module'],
-  ['isard_potree_bg.wasm', 'isard-lidar', 'module,brotli'],
+  ['isard_points_bg.wasm', 'isard-bindings-points', ''],
+  ['isard_potree_bg.wasm', 'isard-bindings-potree', ''],
   ['isard_tiles3d_bg.wasm', 'isard-bindings-tiles3d', ''],
   ['isard_sog_bg.wasm', 'isard-bindings-sog', ''],
   ['isard_draco_bg.wasm', 'isard-bindings-draco', ''],

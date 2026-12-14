@@ -144,7 +144,7 @@ export const LIDAR_HD_FOOTPRINTS: { blocks: Style; tiles: Style } = {
 };
 
 /**
- * The IGN's LiDAR HD over France, its files those near the view's center: read by the engine (`isard_lidar::files`,
+ * The IGN's LiDAR HD over France, its files those near the view's center: read by the engine (`isard_layers::lidar::files`,
  * the browser's and the native engine's) from the vector tiles of its tiles' polygons cartes.gouv.fr shows, each time
  * the camera stops. The `files` of `lidarHd()`
  */

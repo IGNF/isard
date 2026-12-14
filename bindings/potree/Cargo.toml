@@ -1,0 +1,20 @@
+[package]
+name = "isard-bindings-potree"
+version.workspace = true
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "The Potree module (isard_potree_bg.wasm): the point cloud module with Potree 2.0's BROTLI nodes decoded, loaded by the decoding workers with the first BROTLI node only"
+
+[lib]
+crate-type = ["cdylib"]
+path = "src/potree.rs"
+
+[dependencies]
+isard-bindings-points = { path = "../points", features = ["brotli"] }
+
+[lints]
+workspace = true

@@ -1,6 +1,7 @@
-//! The LAS header of a file (1.0 to 1.4) and its variable length records (VLR): what a COPC reader (LAS 1.4) and an
-//! EPT one (each node a LAS or LAZ file, often 1.2) need of them. Every field
-//! is read at its offset after the length is checked.
+//! Domain · lidar — the LAS header of a file and its records' descriptions; does not know the points' meaning or how
+//! they are drawn. The LAS header of a file (1.0 to 1.4) and its variable length records (VLR): what a COPC reader (LAS
+//! 1.4) and an EPT one (each node a LAS or LAZ file, often 1.2) need of them. Every field is read at its offset after
+//! the length is checked.
 
 /// Size of the LAS 1.4 header
 pub const HEADER_SIZE: usize = 375;
@@ -194,7 +195,7 @@ pub(crate) fn text(bytes: &[u8]) -> String {
 mod tests {
     use super::*;
 
-    const PARIS: &[u8] = include_bytes!("../data/paris_header.bin");
+    const PARIS: &[u8] = include_bytes!("../../data/lidar/paris_header.bin");
 
     #[test]
     fn reads_the_header_of_lidar_hd() {
