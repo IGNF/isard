@@ -1,48 +1,51 @@
-//! The COPC layer: a point cloud read from one file or many (the IGN's tiles of a square kilometre, opened as the
-//! camera moves) by HTTP range requests. Each file's head (header, VLRs) first, then the pages of its hierarchy as the
-//! traversal reaches them, both fetched here and parsed by `lidar::copc`; the chunks of the nodes in view go to
-//! the decoding workers, which decompress them with the point cloud module and position their points through the grid
-//! made here (`lidar::frame`), and come back as vertices, uploaded a few per frame. Natively the same: the requests
-//! through the application's network (`host::native::Network`, its ranges), the nodes decoded by the decoding threads
-//! standing for the workers (`host::native::off_thread`, `lidar::decode`, the same code), the CRS the application's
-//! (`PointCloudCrs`). The files are traversed as one
-//! (`lidar::traversal`): one queue by priority, one point budget, one rate of requests. The CRS is the page's
+//! The COPC layer: a point cloud read from one file or many (a Virtual Point Cloud's, the IGN's `LiDAR HD` tiles of a
+//! square kilometre, the page's own) by HTTP range requests. Its tree is `isard_layers::lidar::source`'s (the cells of
+//! a cloud cut in files, its files, their heads, hierarchy pages and nodes); which of its nodes the view wants, draws
+//! and loads, `isard_graphic_engine::streaming`'s (each node's points on the GPU the content of its node), measured by
+//! `isard_map::camera::volumes` (the screen's middle first), within the style's point budget and requests a second.
+//! This module fetches what the streaming asks: a cell's files, a file's head (header, VLRs) and its hierarchy pages,
+//! parsed here by `isard_layers::lidar`; the chunks of the nodes in view go to the decoding workers, which decompress
+//! them with the point cloud module and position their points through the grid made here (`lidar::frame`), and come
+//! back as vertices, uploaded a few per frame. Natively the same: the requests through the application's network
+//! (`host::native::Network`, its ranges), the nodes decoded by the decoding threads standing for the workers
+//! (`host::native::off_thread`, the same code), the CRS the application's (`PointCloudCrs`). The CRS is the page's
 //! (`resolve`: the WKT of a file to the inverse projection, from proj4 or built in), the altitudes raised by the RAF20
 //! geoid where they are above it (IGN69). Nodes are kept within the map's GPU memory budget (least recently drawn
-//! unloaded first), their downloads aborted when they leave the selection; requests are held to a rate when the server
-//! limits it (the Géoplateforme: 10 a second).
+//! unloaded first), their downloads stopped when the streaming no longer wants them.
 //!
-//! - `source`: a file of the cloud, its slot among the files
-//! - `hierarchy`: the heads and the hierarchy pages, the CRS of a file and the nodes placed by it
-//! - `nodes`: the nodes' requests to the decoding workers, their grids, the rate of the requests
+//! - `files`: the files of a cell or of a Virtual Point Cloud, read
+//! - `hierarchy`: the heads and the hierarchy pages, the CRS of a file
+//! - `nodes`: the nodes' requests to the decoding workers, their grids
 //! - `upload`: what arrived taken in, the nodes' vertices put on the GPU
-//! - `selection`: the nodes selected for the view and drawn, the counters of a frame
 //! - `draw`: the look and the nodes drawn, as the graphic engine's `renderer::points` takes them (their draw list, their
 //!   numbering in the picking pass, Eye-Dome Lighting there), the point picked
 //!
-//! The style, the requests' rate and the nodes' grids are `lidar::stream`'s, shared with the engine on wgpu
+//! The style is `lidar::stream`'s
 
 mod bindings;
 mod draw;
-mod follow;
+mod files;
 mod hierarchy;
 mod nodes;
-mod selection;
-mod source;
 mod upload;
 
 use crate::layer::{Frame, Layer};
-use glam::DVec3;
-use isard_engine::loading::{Resident, State, Unloadable};
+use crate::render::layers::tiles3d::next_request;
+use glam::{DMat4, DVec2, DVec3};
+use hierarchy::Cloud;
+use isard_engine::loading::{Resident, Unloadable};
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Mesh, Resources};
 use isard_graphic_engine::renderer::meshes::UploadedPoints;
 use isard_graphic_engine::renderer::picking::{Hit, Nodes};
 use isard_graphic_engine::renderer::points::PointDraws;
-use lidar::stream::{Bucket, Style};
-use lidar::traversal::{Held, NodeId, Selection};
-use source::Source;
+use isard_graphic_engine::spatial::HAS_CONTENT;
+use isard_graphic_engine::streaming::Streaming;
+use isard_layers::lidar::files::PointCloudFile;
+use isard_layers::lidar::source::{Content, Files, PointCloudSource};
+use isard_map::camera::volumes::StreamedVolumes;
+use lidar::stream::Style;
 use std::cell::RefCell;
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::*;
@@ -51,9 +54,7 @@ use wasm_bindgen::prelude::*;
 pub use bindings::{PointCloudInfo, PointCloudStyle};
 #[cfg(not(target_arch = "wasm32"))]
 pub use draw::PointCloudPoint;
-pub use follow::FilesSource;
-#[cfg(not(target_arch = "wasm32"))]
-pub use follow::OwnFiles;
+pub use files::{FilesSource, OwnFiles};
 pub use hierarchy::PointCloudCrs;
 #[cfg(target_arch = "wasm32")]
 pub use hierarchy::Resolve;
@@ -66,24 +67,11 @@ type Vertices = JsValue;
 #[cfg(not(target_arch = "wasm32"))]
 type Vertices = Vec<u8>;
 
-/// Bits of a node's index in its key (the map unloads it by it, a point picked names it), its file's slot above them
-const NODE_BITS: u32 = 20;
+/// Where a node's points are: the anchor of their positions (ECEF), the vertical there, the altitude of the anchor
+/// (CRS z, metres)
+type Anchor = (DVec3, DVec3, f64);
 
-/// Files of a cloud at most: their slots and a node's index fit in 31 bits (a `usize` of WebAssembly, a picked node)
-pub const MAX_FILES: usize = 1 << (32 - NODE_BITS - 1);
-
-/// The key of a node: for the map's budget (`Layer::unloadable`), and its number in the picking pass
-const fn node_key((slot, node): NodeId) -> usize {
-    (slot << NODE_BITS) | node
-}
-
-/// The node of a key (`node_key`)
-const fn key_node(key: usize) -> NodeId {
-    (key >> NODE_BITS, key & ((1 << NODE_BITS) - 1))
-}
-
-/// The points of a node on the GPU, and where they are: the anchor of their positions, the vertical there, the
-/// altitude of the anchor (CRS z, metres)
+/// The points of a node on the GPU, and where they are
 pub struct NodePoints {
     points: UploadedPoints,
     anchor: DVec3,
@@ -106,13 +94,40 @@ impl Resident for NodePoints {
     }
 }
 
-/// What arrives for a file, told by its slot and its number (a file removed since, its slot taken by another, is not
-/// this one)
+/// What arrives for a node's request
 enum Arrival {
-    Head(usize, u32, Result<Vec<u8>, String>),
-    Page(usize, u32, usize, Result<Vec<u8>, String>),
-    /// A node's vertices by its request number
-    Points(NodeId, u32, Result<Vertices, String>),
+    /// The files of a cell (`LiDAR HD`'s index tile, the page's own) or of the Virtual Point Cloud
+    Files(Result<Vec<PointCloudFile>, String>),
+    /// A file's head: a COPC file's first bytes, an EPT's or a Potree's metadata
+    Head(Result<Vec<u8>, String>),
+    /// A hierarchy page
+    Page(Result<Vec<u8>, String>),
+    /// A node's vertices, and where they are anchored
+    Points(Result<Vertices, String>, Anchor),
+}
+
+/// (node, request number, arrival)
+type Inbox = Rc<RefCell<Vec<(u32, u32, Arrival)>>>;
+
+/// A request in flight: its number (only the answer to the current request of a node counts), how it is stopped
+struct Request {
+    id: u32,
+    stop: Stop,
+}
+
+/// How a request is stopped once the streaming no longer wants it
+enum Stop {
+    /// It is not: a cell's files, a head or a page, small and soon there
+    Never,
+    /// A node's points in the decoding workers, by the request's number
+    #[cfg(target_arch = "wasm32")]
+    Worker,
+    /// The page's files of a cell, by their signal
+    #[cfg(target_arch = "wasm32")]
+    Signal(web_sys::AbortController),
+    /// Natively, its download
+    #[cfg(not(target_arch = "wasm32"))]
+    Abort(crate::host::Abort),
 }
 
 /// What the last frame of a point cloud did, for the page's statistics (`gpu_bytes`: the page's `gpuMb` in bytes)
@@ -124,7 +139,7 @@ pub struct PointCloudStats {
     pub nodes: usize,
     /// Nodes on the GPU
     pub loaded: usize,
-    /// Nodes requested, not arrived yet
+    /// Requests in flight
     pub in_flight: usize,
     /// Bytes of the nodes on the GPU
     pub gpu_bytes: usize,
@@ -134,22 +149,26 @@ pub struct PointCloudStats {
     pub files: usize,
 }
 
-/// A COPC point cloud of one file or many, streamed by node: the files' heads and hierarchy pages, their nodes'
-/// states, the requests throttled by a token bucket, and the program that draws them
+/// A point cloud of one file or many, streamed by node: its tree's source, its streaming, the requests in flight and
+/// what arrived, and the program that draws them
 pub struct PointCloudLayer {
     /// The page's (the application's) own CRS, when a file's is not built in
     resolve: Resolve,
     /// What the page (the application) says of the clouds' altitudes over what the files say
     crs_options: PointCloudCrs,
-    /// The files by slot (None: a slot free)
-    sources: Vec<Option<Source>>,
-    /// The slots of the files, the first opened first
-    order: Vec<usize>,
-    /// The number of the next file
-    next_number: u32,
-    inbox: Rc<RefCell<Vec<Arrival>>>,
-    /// Arrived, waiting for their upload
-    queue: VecDeque<(NodeId, Vertices)>,
+    /// The nodes of its tree read so far; none before its files are set
+    source: Option<PointCloudSource>,
+    /// The page's (the application's) own files, asked for each cell (`Files::Asked`)
+    own: Option<OwnFiles>,
+    /// Which nodes the view wants, draws and asks for; each one's points on the GPU, held by its node
+    streaming: Streaming<NodePoints>,
+    /// Its files once their head is read, by their number in the source
+    clouds: Vec<Option<Cloud>>,
+    /// The requests in flight, by node
+    requests: HashMap<u32, Request>,
+    inbox: Inbox,
+    /// Arrived, waiting for their upload: the node, its vertices and where they are anchored
+    queue: VecDeque<(u32, Vertices, Anchor)>,
     /// The decoding workers (natively, the decoding threads)
     #[cfg(target_arch = "wasm32")]
     loader: Option<JsValue>,
@@ -159,25 +178,33 @@ pub struct PointCloudLayer {
     pub style: Style,
     /// The intensities of the first node, when the page gives no range
     auto_intensity: Option<[f64; 2]>,
-    bucket: Bucket,
-    /// A frame is asked for once the bucket has a token again (requests held back)
-    waking: Rc<std::cell::Cell<bool>>,
-    selection: Selection,
-    /// The nodes drawn lately, drawn a while still once out of the selection (`HOLD_MS`)
-    held: Held,
+    /// The nodes the frame draws, their points on the GPU
+    drawn: Vec<u32>,
+    /// What the last traversal saw (the view's matrix, its center and scale, the error, the budget): the next one runs
+    /// only if one changed
+    seen: Option<(DMat4, DVec2, f64, f64, u64)>,
+    /// Contents let go, freed at the next frame (the last one may still list them)
+    released: Vec<NodePoints>,
+    /// When a frame is due though nothing moves (a request waiting for its turn or for the rate, a retry), ms
+    wake: Option<f64>,
     /// Statistics of the last frame
     pub stats: PointCloudStats,
     redraw: Rc<dyn Fn()>,
-    /// Its files following the camera, a cloud cut in files (`follow_files`)
-    follow: Option<follow::Follow>,
+}
+
+/// A streaming without a tree yet; the nodes kept besides the view's left to the map's GPU memory budget
+/// (`LayerState::unloadable`), as the 3D Tiles'
+fn new_streaming() -> Streaming<NodePoints> {
+    Streaming::new(DVec3::ZERO, Style::default().max_error, usize::MAX)
 }
 
 impl PointCloudLayer {
-    /// The files of `urls`, the first opened first; `resolve` gives the page's CRS for a file's WKT, `loader` the
-    /// decoding workers if any (natively, the decoding threads), `redraw` is called when something arrives
+    /// The cloud of the file at `url` (none: its files set later, `set_files`); `resolve` gives the page's CRS for a
+    /// file's WKT, `loader` the decoding workers if any (natively, the decoding threads), `redraw` is called when
+    /// something arrives
     pub fn new(
         (_, _, shared): (&wgpu::Device, &wgpu::Queue, &crate::render::Shared),
-        urls: Vec<String>,
+        url: Option<String>,
         (resolve, crs_options): (Resolve, PointCloudCrs),
         #[cfg(target_arch = "wasm32")] loader: Option<JsValue>,
         redraw: &Rc<dyn Fn()>,
@@ -185,9 +212,11 @@ impl PointCloudLayer {
         let mut layer = Self {
             resolve,
             crs_options,
-            sources: Vec::new(),
-            order: Vec::new(),
-            next_number: 0,
+            source: None,
+            own: None,
+            streaming: new_streaming(),
+            clouds: Vec::new(),
+            requests: HashMap::new(),
             inbox: Rc::default(),
             queue: VecDeque::new(),
             #[cfg(target_arch = "wasm32")]
@@ -200,191 +229,222 @@ impl PointCloudLayer {
             .expect("a palette of 256 texels"),
             style: Style::default(),
             auto_intensity: None,
-            bucket: Bucket::default(),
-            waking: Rc::default(),
-            selection: Selection::default(),
-            held: Held::default(),
+            drawn: Vec::new(),
+            seen: None,
+            released: Vec::new(),
+            wake: None,
             stats: PointCloudStats::default(),
             redraw: redraw.clone(),
-            follow: None,
         };
 
-        #[cfg(target_arch = "wasm32")]
-        if layer.loader.is_none() {
-            source::fail(
-                &urls.join(", "),
-                "point clouds are decoded by the decoding workers: `workers: false` leaves them out",
-            );
-
-            return layer;
+        if let Some(url) = url {
+            layer.set_files(Files::One(url), None);
         }
-        layer.set_files(urls);
 
         layer
     }
 
-    /// The files of the cloud now, the first opened first: those kept stay as they are, the others are closed (their
-    /// downloads aborted, their nodes off the GPU), the new ones opened as the rate allows
-    pub fn set_files(&mut self, urls: Vec<String>) {
+    /// Its files from now on (`own`: the page's or the application's, for `Files::Asked`): the former ones closed (their
+    /// requests stopped, their nodes off the GPU), the new ones read from nothing as the view reaches them
+    pub fn set_files(&mut self, files: Files, own: Option<OwnFiles>) {
         #[cfg(target_arch = "wasm32")]
         if self.loader.is_none() {
+            hierarchy::fail(
+                "",
+                "point clouds are decoded by the decoding workers: `workers: false` leaves them out",
+            );
+
             return;
         }
 
-        let urls: Vec<String> = urls.into_iter().take(MAX_FILES).collect();
-        let kept: std::collections::HashSet<&str> = urls.iter().map(String::as_str).collect();
-        let closed: Vec<Source> = self
-            .sources
-            .iter_mut()
-            .enumerate()
-            .filter(|(_, open)| open.as_ref().is_some_and(|source| !kept.contains(source.url.as_str())))
-            .filter_map(|(slot, open)| {
-                self.held.forget(slot);
-                open.take()
-            })
-            .collect();
+        self.close();
+        self.source = Some(PointCloudSource::new(files));
+        self.own = own;
+        (self.redraw)();
+    }
 
-        for source in closed {
-            self.close(source);
+    /// Its requests stopped, its nodes let go (freed at the next frame), its files forgotten
+    fn close(&mut self) {
+        let requests: Vec<Request> = self.requests.drain().map(|(_, request)| request).collect();
+
+        for request in &requests {
+            self.stop(request);
         }
 
-        self.order = urls
-            .into_iter()
-            .map(|url| {
-                self.sources
-                    .iter()
-                    .position(|open| open.as_ref().is_some_and(|source| source.url == url))
-                    .unwrap_or_else(|| self.open(url))
-            })
-            .collect();
-        (self.redraw)();
+        let mut former = std::mem::replace(&mut self.streaming, new_streaming());
+
+        former.release_all();
+        self.released.extend(former.take_work().released);
+        self.queue.clear();
+        self.clouds.clear();
+        self.drawn.clear();
+        self.seen = None;
     }
 
-    /// Its files from `source` following the camera (asked each time it stops), none open under `min_zoom`,
-    /// `max_files` at most, the nearest its center: those it has now kept until the next answer
-    pub fn follow_files(&mut self, source: follow::FilesSource, (min_zoom, max_files): (f64, usize)) {
-        self.follow = Some(follow::Follow::new(
-            source,
-            (min_zoom, max_files.min(MAX_FILES)),
-            #[cfg(target_arch = "wasm32")]
-            self.loader.clone(),
-        ));
-        (self.redraw)();
-    }
-
-    /// The URLs of its files open, the first opened first
+    /// The URLs of its files open, the first read first
     pub fn files(&self) -> Vec<String> {
-        self.order
+        self.source
             .iter()
-            .filter_map(|&slot| self.source(slot).map(|source| source.url.clone()))
+            .flat_map(PointCloudSource::files_open)
+            .map(str::to_owned)
             .collect()
     }
 
-    /// Its files following the camera: those that arrived opened; the files over the view asked once the camera
-    /// stopped on another view. Whether frames are needed until then (the camera still moving)
-    fn follow_camera(&mut self, frame: &Frame) -> bool {
-        let Some(follow) = &mut self.follow else {
-            return false;
+    /// The file a node of the tree is in, once its head is read
+    fn cloud_of(&self, node: u32) -> Option<&Cloud> {
+        let key = self.streaming.tree().key(node);
+        let (Content::Points { file, .. } | Content::Page { file, .. }) = self.source.as_ref()?.content(key)? else {
+            return None;
         };
-        let arrived = follow.take();
 
-        if !frame.moving {
-            let camera = frame.camera;
-            let center = isard_geodesy::crs::lon_lat(camera.center);
-
-            follow.ask((camera.view_bounds(), [center.x, center.y], camera.zoom), &self.redraw);
-        }
-        if let Some(urls) = arrived {
-            self.set_files(urls);
-        }
-
-        frame.moving
+        self.clouds.get(file)?.as_ref()
     }
 
-    /// A file in a free slot (or a new one); its slot
-    fn open(&mut self, url: String) -> usize {
-        let source = Source::new(url, self.next_number);
+    /// Brings the streaming to the frame's view (`isard_graphic_engine::streaming`): the nodes it wants, those drawn,
+    /// the requests to make and to stop, the contents let go (freed at the next frame)
+    fn stream(&mut self, frame: &Frame) {
+        let Some(source) = &self.source else {
+            return;
+        };
+        let now = crate::host::now();
+        let memory = frame.memory;
+        let style = &self.style;
+        let streaming = &mut self.streaming;
 
-        self.next_number = self.next_number.wrapping_add(1);
-        if let Some(slot) = self.sources.iter().position(Option::is_none) {
-            self.sources[slot] = Some(source);
-
-            slot
+        streaming.max_error = style.max_error;
+        streaming.policy.max_weight = usize::try_from(style.budget).unwrap_or(usize::MAX);
+        streaming.policy.requests_per_second = if style.rate > 0.0 { style.rate } else { f64::INFINITY };
+        // Nothing asked past the map's budget: the nodes of the view are kept (`touch`), as the 3D Tiles'
+        streaming.max_requests = if memory.held >= memory.budget {
+            0
         } else {
-            self.sources.push(Some(source));
+            (frame.loading.mesh_requests / 2).max(2)
+        };
 
-            self.sources.len() - 1
+        let view = frame.view;
+        let seen = (
+            view.view_proj,
+            view.center,
+            view.world_size,
+            style.max_error,
+            style.budget,
+        );
+        let changed = self.seen != Some(seen);
+        let volumes = StreamedVolumes::new(view, None, |key| source.volume(key)).foveal();
+
+        self.wake = streaming.update(source, &volumes, (changed, frame.moving), now);
+        self.seen = Some(seen);
+
+        let work = self.streaming.take_work();
+
+        for node in work.cancel {
+            if let Some(request) = self.requests.remove(&node) {
+                self.stop(&request);
+            }
+        }
+        self.released.extend(work.released);
+        for load in work.load {
+            self.request(load.node, load.key, load.urgent);
         }
     }
 
-    /// A file closed: its downloads aborted (its nodes leave the GPU with it)
-    fn close(&self, mut source: Source) {
-        for state in source.states.drain() {
-            if let State::Loading(loading) = state {
-                self.abort(&loading);
+    /// Marks drawn in `frame` the contents the frame wants: unloaded past the budget (`Engine::keep_to_budget`), they
+    /// would be asked again, and so on
+    fn touch(&mut self, frame: u64) {
+        let streaming = &mut self.streaming;
+        let wanted: Vec<u32> = [streaming.wanted(), streaming.drawn()].concat();
+
+        for node in wanted {
+            if let Some(points) = streaming.content_mut(node) {
+                points.touch(frame);
             }
         }
     }
 
-    /// The file in a slot, if any
-    fn source(&self, slot: usize) -> Option<&Source> {
-        self.sources.get(slot).and_then(Option::as_ref)
+    /// A frame asked for at `wake` (ms), when the streaming needs one though nothing moves (a request waiting for its
+    /// turn or for the rate, a retry after a failure)
+    fn wake_up(&self) {
+        let Some(wake) = self.wake else {
+            return;
+        };
+        let redraw = self.redraw.clone();
+        let delay = wake - crate::host::now();
+
+        crate::host::spawn(async move {
+            if delay > 0.0 {
+                crate::host::sleep(delay).await;
+            }
+            redraw();
+        });
     }
 
-    fn source_mut(&mut self, slot: usize) -> Option<&mut Source> {
-        self.sources.get_mut(slot).and_then(Option::as_mut)
+    /// Whether nodes the view wants wait for their request (wanted for too short a while as the camera moves, or held
+    /// back by the rate): still loading. Not past the budget (nothing is asked then), nor after a failure (asked again
+    /// after a pause, the layer does not hold the map back meanwhile)
+    fn waiting(&self) -> bool {
+        let streaming = &self.streaming;
+        let tree = streaming.tree();
+
+        streaming.max_requests > 0
+            && streaming.wanted().iter().any(|&node| {
+                tree.has(node, HAS_CONTENT)
+                    && !streaming.holds(node)
+                    && !streaming.awaits(node)
+                    && !streaming.failed_before(node)
+            })
     }
 
-    /// The first file open, in the order given
-    fn first_cloud(&self) -> Option<&source::Cloud> {
-        self.order.iter().find_map(|&slot| self.source(slot)?.cloud.as_ref())
+    /// The counters of this frame (`stats`)
+    fn update_stats(&mut self) {
+        let streaming = &self.streaming;
+
+        self.stats = PointCloudStats {
+            points: self
+                .drawn
+                .iter()
+                .filter_map(|&node| streaming.content(node))
+                .map(|points| u64::from(points.points.count))
+                .sum(),
+            nodes: self.drawn.len(),
+            loaded: streaming.contents().count(),
+            in_flight: streaming.in_flight(),
+            gpu_bytes: streaming.held_bytes(),
+            known: self.source.as_ref().map_or(0, PointCloudSource::known),
+            files: self.source.as_ref().map_or(0, |source| source.files_open().count()),
+        };
     }
 
-    /// The files open, by slot
-    fn open_sources(&self) -> impl Iterator<Item = (usize, &Source)> {
-        self.sources
-            .iter()
-            .enumerate()
-            .filter_map(|(slot, s)| s.as_ref().map(|s| (slot, s)))
-    }
-
-    /// A frame of the cloud: what arrived taken in, the nodes selected, heads, pages then nodes requested (within the
-    /// rate), the nodes drawn marked (the map keeps its GPU memory within its budget). Whether more frames are needed
-    /// (loading, held back)
+    /// A frame of the cloud: what arrived taken in, the streaming brought to the view (requests made and stopped), the
+    /// nodes drawn marked (the map keeps its GPU memory within its budget) and their draws written. Whether more frames
+    /// are needed (loading)
     fn prepare_cloud(&mut self, frame: &Frame) -> bool {
-        let following = self.follow_camera(frame);
-
+        // The last frame's draws are done with them
+        self.released.clear();
         self.receive(frame);
 
-        let now = crate::host::now();
-        let holding = self.select_nodes(frame.view, now);
+        let wake = self.wake;
 
-        // Heads first, a few at once: the files nearest first come one after the other; then the pages, which the
-        // nodes under them wait for
-        let rate = self.style.rate;
-        let heads_held = self.request_heads(rate);
-        let pages_held = self.request_pages(rate, now);
-        let nodes_held = self.request_nodes(frame, rate, now);
-        let held = heads_held || pages_held || nodes_held;
+        self.stream(frame);
+        // While the camera moves, the next frames come anyway
+        if !frame.moving && self.wake.is_some() && self.wake != wake {
+            self.wake_up();
+        }
 
-        self.touch_drawn(frame);
+        let streaming = &self.streaming;
+
+        self.drawn.clear();
+        self.drawn
+            .extend(streaming.drawn().iter().copied().filter(|&node| streaming.holds(node)));
+        self.touch(frame.number);
         self.prepare_nodes(frame);
-
-        let in_flight = self.update_stats();
-
+        self.update_stats();
         if !self.queue.is_empty() {
             (self.redraw)();
         }
-        if held {
-            self.wake(rate);
-        }
 
-        following
-            || holding
-            || held
-            || in_flight > 0
+        self.streaming.in_flight() > 0
             || !self.queue.is_empty()
-            || self.open_sources().any(|(_, s)| s.reading())
+            || ((frame.moving || self.wake.is_some()) && self.waiting())
     }
 }
 
@@ -400,20 +460,22 @@ impl isard_engine::layer::LayerState for PointCloudLayer {
     }
 
     fn held(&self) -> usize {
-        self.open_sources().map(|(_, s)| s.states.counts().2).sum()
+        self.streaming.held_bytes()
     }
 
     fn unloadable(&self, frame: u64, layer: usize, out: &mut Vec<Unloadable<(usize, usize)>>) {
-        for (slot, source) in self.open_sources() {
-            source.states.unloadable(frame, |i| (layer, node_key((slot, i))), out);
-        }
+        out.extend(
+            self.streaming
+                .contents()
+                .filter(|(_, points)| points.used() < frame)
+                .map(|(node, points)| (points.used(), points.bytes(), (layer, node as usize))),
+        );
     }
 
-    fn unload(&mut self, key: usize) {
-        let (slot, node) = key_node(key);
-
-        if let Some(source) = self.source_mut(slot) {
-            source.states.replace(node, State::Unloaded);
+    /// Lets go of a node's points (by its node): freed at the next frame
+    fn unload(&mut self, node: usize) {
+        if let Ok(node) = u32::try_from(node) {
+            self.streaming.unload(node);
         }
     }
 
@@ -461,13 +523,8 @@ impl Layer for PointCloudLayer {
 /// Its draws: the `k`-th node drawn's points and group (`isard_graphic_engine::renderer::points`)
 impl Resources for PointCloudLayer {
     fn mesh(&self, draw: &Draw) -> Option<Mesh<'_>> {
-        self.draws.mesh(draw, |key| {
-            let (slot, node) = key_node(key as usize);
-            let Some(State::Ready(node)) = self.source(slot)?.states.get(node) else {
-                return None;
-            };
-
-            Some(&node.points.buffer)
+        self.draws.mesh(draw, |node| {
+            self.streaming.content(node).map(|points| &points.points.buffer)
         })
     }
 
@@ -486,10 +543,8 @@ impl Resources for PointCloudLayer {
 impl Drop for PointCloudLayer {
     /// Stops the downloads
     fn drop(&mut self) {
-        let sources: Vec<Source> = self.sources.iter_mut().filter_map(Option::take).collect();
-
-        for source in sources {
-            self.close(source);
+        for request in self.requests.values() {
+            self.stop(request);
         }
     }
 }

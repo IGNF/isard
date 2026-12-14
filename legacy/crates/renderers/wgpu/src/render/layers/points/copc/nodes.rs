@@ -1,18 +1,17 @@
-//! The nodes' requests: their chunks sent to the decoding workers with the grid that positions their points (made
-//! here from the page's CRS), the nearest first, held to the server's rate by a token bucket; aborted when they leave
-//! the selection. Natively the same: each fetched through the application's network as a worker fetches it, then
-//! decoded by a decoding thread (`host::native::off_thread`) as a worker decodes it (`lidar::decode`)
+//! The requests of the streaming: a cell's or a VPC's files, a head, a hierarchy page, a node's points by what the
+//! node's content is (`isard_layers::lidar::source::Content`). A node's chunk is sent to the decoding workers with the
+//! grid that positions its points (made here from the page's CRS), stopped when the streaming no longer wants it.
+//! Natively the same: each fetched through the application's network as a worker fetches it, then decoded by a
+//! decoding thread (`host::native::off_thread`) as a worker decodes it
 
-use super::source::{Cloud, Format, fail};
-use super::{Arrival, PointCloudLayer};
+use super::hierarchy::{Cloud, Format, HEAD_BYTES, fail};
+use super::{Arrival, PointCloudLayer, Request, Stop};
 #[cfg(target_arch = "wasm32")]
 use crate::js::get as js_get;
-use crate::layer::Frame;
 use crate::render::layers::tiles3d::next_request;
-use isard_engine::loading::{COOLDOWN_MS, Loading, State};
-use lidar::copc::Content;
-use lidar::stream::node_grid;
-use lidar::traversal::NodeId;
+use isard_layers::lidar::copc::Key;
+use isard_layers::lidar::frame::node_grid;
+use isard_layers::lidar::source::{Content, Files};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::JsCast;
 #[cfg(target_arch = "wasm32")]
@@ -20,52 +19,197 @@ use wasm_bindgen::prelude::*;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_futures::JsFuture;
 
-/// Requests of a frame fetched with a high priority
-const URGENT_REQUESTS: usize = 4;
+/// A node's points to fetch: its file, its key in the file's octree, where its chunk is (offset, bytes, points)
+type PointsAt = (usize, Key, (u64, u32, u32));
 
 impl PointCloudLayer {
-    /// Stops a node's request in the decoding workers; a pool that cannot stop it said
+    /// Runs `task` for request `id` of node `node`: what it gives put in the inbox, a frame asked for
+    pub(super) fn spawn(&self, (node, id): (u32, u32), task: impl Future<Output = Arrival> + 'static) {
+        let (inbox, redraw) = (self.inbox.clone(), self.redraw.clone());
+
+        crate::host::spawn(async move {
+            let arrival = task.await;
+
+            inbox.borrow_mut().push((node, id, arrival));
+            redraw();
+        });
+    }
+
+    /// Stops a request the streaming no longer wants: a node's points in the decoding workers (a pool that cannot stop
+    /// it said), the page's files of a cell by their signal
     #[cfg(target_arch = "wasm32")]
-    pub(super) fn abort(&self, loading: &Loading) {
-        if let Some(loader) = &self.loader
-            && let Ok(abort) = js_get(loader, "abort").dyn_into::<js_sys::Function>()
-            && let Err(e) = abort.call1(loader, &loading.id.into())
-        {
-            crate::host::warn(&format!("isard: a point cloud node's request not stopped: {e:?}"));
+    pub(super) fn stop(&self, request: &Request) {
+        match &request.stop {
+            Stop::Never => {}
+            Stop::Worker => {
+                if let Some(loader) = &self.loader
+                    && let Ok(abort) = js_get(loader, "abort").dyn_into::<js_sys::Function>()
+                    && let Err(e) = abort.call1(loader, &request.id.into())
+                {
+                    crate::host::warn(&format!("isard: a point cloud node's request not stopped: {e:?}"));
+                }
+            }
+            Stop::Signal(controller) => controller.abort(),
         }
     }
 
-    /// Stops a node's request: its download, its decoding not started
+    /// Stops a request the streaming no longer wants: its download, its decoding not started
     #[cfg(not(target_arch = "wasm32"))]
     #[expect(clippy::unused_self, reason = "the same call as the browser's")]
-    pub(super) fn abort(&self, loading: &Loading) {
+    pub(super) fn stop(&self, request: &Request) {
         use crate::host::Aborts as _;
 
-        if let Some(abort) = &loading.controller {
-            abort.abort();
+        match &request.stop {
+            Stop::Never => {}
+            Stop::Abort(abort) => abort.abort(),
         }
+    }
+
+    /// Starts the request of node `node` (`key` in the tree) as its content says (`urgent`: one of the view's first,
+    /// asked with a high priority); one that cannot start leaves the node without content for good
+    pub(super) fn request(&mut self, node: u32, key: u64, urgent: bool) {
+        let Some(source) = &self.source else {
+            return;
+        };
+        let id = next_request();
+        let at = (node, id);
+        let started = match source.content(key) {
+            Some(Content::Cell { tile, bbox }) => self.fetch_cell(at, (tile, bbox), source.files_from()),
+            Some(Content::Vpc(url)) => {
+                let url = url.to_owned();
+
+                self.spawn(at, async move { Arrival::Files(super::files::vpc(url).await) });
+
+                Ok(Request { id, stop: Stop::Never })
+            }
+            Some(Content::Head { url, .. }) => Ok(self.fetch_head(at, url, HEAD_BYTES)),
+            Some(Content::Page { file, key, page }) => self
+                .clouds
+                .get(file)
+                .and_then(Option::as_ref)
+                .and_then(|cloud| self.fetch_page(at, cloud, (key, page)))
+                .ok_or_else(|| "a hierarchy page too large".to_owned()),
+            Some(Content::Points {
+                file,
+                key: node_key,
+                offset,
+                size,
+                count,
+            }) => self.fetch_points(at, key, (file, node_key, (offset, size, count)), urgent),
+            // Never asked: the streaming asks only for the nodes with a content
+            None => return,
+        };
+
+        match started {
+            Ok(request) => {
+                self.requests.insert(node, request);
+            }
+            Err(e) => {
+                fail(self.source.as_ref().map_or("", |s| s.url(0)), &e);
+                self.streaming.missing(node);
+            }
+        }
+    }
+
+    /// Starts reading a cell's files (`tile` and its box): `LiDAR HD`'s index tile, or the page's own
+    fn fetch_cell(
+        &self,
+        at: (u32, u32),
+        (tile, bbox): ((u32, u32, u32), [f64; 4]),
+        files: &Files,
+    ) -> Result<Request, String> {
+        let id = at.1;
+
+        if matches!(files, Files::Asked { .. }) {
+            let own = self.own.as_ref().ok_or("no function giving the files")?;
+
+            #[cfg(target_arch = "wasm32")]
+            {
+                let (controller, found) = super::files::own(own, bbox);
+
+                self.spawn(at, async move { Arrival::Files(found.await) });
+
+                return Ok(Request {
+                    id,
+                    stop: controller.map_or(Stop::Never, Stop::Signal),
+                });
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                let found = own(bbox);
+
+                self.spawn(at, async move { Arrival::Files(found.await) });
+
+                return Ok(Request { id, stop: Stop::Never });
+            }
+        }
+
+        #[cfg(target_arch = "wasm32")]
+        {
+            let loader = self
+                .loader
+                .as_ref()
+                .ok_or("LiDAR HD's tiles are read by the decoding workers")?;
+            let found = super::files::lidar_hd_tile(loader, tile)?;
+
+            self.spawn(at, async move { Arrival::Files(found.await) });
+
+            Ok(Request { id, stop: Stop::Never })
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let abort = <crate::host::Abort as crate::host::Aborts>::start().ok_or("no network")?;
+
+            self.spawn(at, {
+                let abort = abort.clone();
+
+                async move { Arrival::Files(super::files::lidar_hd_tile(tile, abort).await) }
+            });
+
+            Ok(Request {
+                id,
+                stop: Stop::Abort(abort),
+            })
+        }
+    }
+
+    /// The grid positioning the points of node `key` (in the tree) of `cloud`, its anchor, the vertical there and the
+    /// anchor's altitude
+    fn grid(
+        &self,
+        cloud: &Cloud,
+        key: u64,
+    ) -> Result<(isard_layers::lidar::frame::PositionGrid, super::Anchor), String> {
+        let (cube, units) = self
+            .source
+            .as_ref()
+            .and_then(|source| source.cube(key))
+            .ok_or("a node of no octree")?;
+        let (grid, anchor, up, base) = node_grid(cube, &units, |xy| cloud.crs.inverse(xy))?;
+
+        Ok((grid, (anchor, up, base)))
     }
 
     /// Asks the workers for a node's points: its chunk, how to decompress it, and the grid that positions them
     #[cfg(target_arch = "wasm32")]
-    fn request(&mut self, (slot, node): NodeId, urgent: bool) -> Result<(), String> {
-        let Some(loader) = &self.loader else {
-            return Ok(());
-        };
-        let Some(source) = self.sources.get_mut(slot).and_then(Option::as_mut) else {
-            return Ok(());
-        };
-        let Some(cloud) = &source.cloud else {
-            return Ok(());
-        };
-        let Content::Points { offset, size, count } = cloud.hierarchy.nodes[node].content else {
-            return Ok(());
-        };
-        let (grid, anchor, up, base) = node_grid(&cloud.hierarchy, node, &cloud.crs.units, |xy| cloud.crs.inverse(xy))?;
-        let id = next_request();
+    fn fetch_points(
+        &self,
+        at: (u32, u32),
+        key: u64,
+        (file, node, chunk): PointsAt,
+        urgent: bool,
+    ) -> Result<Request, String> {
+        let loader = self.loader.as_ref().ok_or("no decoding workers")?;
+        let cloud = self
+            .clouds
+            .get(file)
+            .and_then(Option::as_ref)
+            .ok_or("a file not open")?;
+        let (grid, anchor) = self.grid(cloud, key)?;
+        let id = at.1;
         let priority = JsValue::from_str(if urgent { "high" } else { "low" });
         let grid = js_sys::Float64Array::from(&grid.numbers()[..]).into();
-        let (url, load) = node_load(cloud, &source.url, node, (offset, size, count));
+        let (url, load) = node_load(cloud, &node, chunk);
         let (method, values) = load_call(&url, &load, id, grid, priority);
         let load: js_sys::Function = js_get(loader, method)
             .dyn_into()
@@ -82,76 +226,42 @@ impl PointCloudLayer {
             .dyn_into()
             .map_err(|_| "loadPoints gave no promise")?;
 
-        source.anchors.insert(node, (anchor, up, base));
-        source
-            .states
-            .replace(node, State::Loading(Loading { id, controller: None }));
-
-        let (inbox, redraw) = (self.inbox.clone(), self.redraw.clone());
-
-        wasm_bindgen_futures::spawn_local(async move {
-            let result = JsFuture::from(promise).await.map_err(|e| format!("{e:?}"));
-
-            inbox.borrow_mut().push(Arrival::Points((slot, node), id, result));
-            redraw();
+        self.spawn(at, async move {
+            Arrival::Points(JsFuture::from(promise).await.map_err(|e| format!("{e:?}")), anchor)
         });
 
-        Ok(())
+        Ok(Request { id, stop: Stop::Worker })
     }
 
-    /// Requests held back by the rate: a frame once the next token is there
-    pub(super) fn wake(&self, rate: f64) {
-        if self.waking.replace(true) {
-            return;
-        }
+    /// A node's points fetched through the application's network, then decoded by a decoding thread, as the workers
+    /// do in a browser: its chunk, how to decompress it, and the grid that positions them
+    #[cfg(not(target_arch = "wasm32"))]
+    fn fetch_points(
+        &self,
+        at: (u32, u32),
+        key: u64,
+        (file, node, chunk): PointsAt,
+        _urgent: bool,
+    ) -> Result<Request, String> {
+        let abort = <crate::host::Abort as crate::host::Aborts>::start().ok_or("no network")?;
+        let cloud = self
+            .clouds
+            .get(file)
+            .and_then(Option::as_ref)
+            .ok_or("a file not open")?;
+        let (grid, anchor) = self.grid(cloud, key)?;
+        let (url, load) = node_load(cloud, &node, chunk);
 
-        let (waking, redraw) = (self.waking.clone(), self.redraw.clone());
-        let ms = (1000.0 / rate.max(0.1)).ceil() as i32;
+        self.spawn(at, {
+            let abort = abort.clone();
 
-        crate::host::spawn(async move {
-            crate::host::sleep(f64::from(ms)).await;
-            waking.set(false);
-            redraw();
+            async move { Arrival::Points(load_here(&url, load, grid, &abort).await, anchor) }
         });
-    }
 
-    /// Requests the nodes selected, whatever their file, the nearest first and as many as the frame allows while
-    /// the map's GPU memory is under its budget (past it, the nodes of the view are kept, as `States::plan_requests`
-    /// does); whether some were held back by the rate
-    pub(super) fn request_nodes(&mut self, frame: &Frame, rate: f64, now: f64) -> bool {
-        if frame.memory.held >= frame.memory.budget {
-            return false;
-        }
-
-        let max_requests = (frame.loading.mesh_requests / 2).max(2);
-        let mut in_flight: usize = self.open_sources().map(|(_, s)| s.states.counts().0).sum();
-        let requests: Vec<NodeId> = self
-            .selection
-            .request
-            .iter()
-            .copied()
-            .filter(|&(slot, node)| self.source(slot).is_some_and(|s| s.states.requestable(node)))
-            .take_while(|_| {
-                in_flight += 1;
-
-                in_flight <= max_requests
-            })
-            .collect();
-
-        for (rank, &id) in requests.iter().enumerate() {
-            if !self.bucket.take(rate, now) {
-                return true;
-            }
-
-            if let Err(e) = self.request(id, rank < URGENT_REQUESTS)
-                && let Some(source) = self.source_mut(id.0)
-            {
-                fail(&source.url, &e);
-                source.states.replace(id.1, State::Failed(now + COOLDOWN_MS));
-            }
-        }
-
-        false
+        Ok(Request {
+            id: at.1,
+            stop: Stop::Abort(abort),
+        })
     }
 }
 
@@ -175,58 +285,15 @@ enum NodeLoad {
     File,
 }
 
-#[cfg(not(target_arch = "wasm32"))]
-impl PointCloudLayer {
-    /// A node's points fetched through the application's network, then decoded by a decoding thread, as the workers
-    /// do in a browser: its chunk, how to decompress it, and the grid that positions them
-    fn request(&mut self, (slot, node): NodeId, _urgent: bool) -> Result<(), String> {
-        let Some(abort) = <crate::host::Abort as crate::host::Aborts>::start() else {
-            return Ok(());
-        };
-        let Some(source) = self.sources.get_mut(slot).and_then(Option::as_mut) else {
-            return Ok(());
-        };
-        let Some(cloud) = &source.cloud else {
-            return Ok(());
-        };
-        let Content::Points { offset, size, count } = cloud.hierarchy.nodes[node].content else {
-            return Ok(());
-        };
-        let (grid, anchor, up, base) = node_grid(&cloud.hierarchy, node, &cloud.crs.units, |xy| cloud.crs.inverse(xy))?;
-        let id = next_request();
-        let (url, load) = node_load(cloud, &source.url, node, (offset, size, count));
-
-        source.anchors.insert(node, (anchor, up, base));
-        source.states.replace(
-            node,
-            State::Loading(Loading {
-                id,
-                controller: Some(abort.clone()),
-            }),
-        );
-
-        let (inbox, redraw) = (self.inbox.clone(), self.redraw.clone());
-
-        crate::host::spawn(async move {
-            let result = load_here(&url, load, grid, &abort).await;
-
-            inbox.borrow_mut().push(Arrival::Points((slot, node), id, result));
-            redraw();
-        });
-
-        Ok(())
-    }
-}
-
 /// The URL a node's points are fetched from and how they are decoded: a COPC chunk by its range and LAZ VLR, a Potree
 /// 2.0 node by its range, a Potree 1.x binary node's whole file positioned from its corner; an EPT or Potree 1.x node's
 /// whole LAS or LAZ file
-fn node_load(cloud: &Cloud, url: &str, node: usize, (offset, size, count): (u64, u32, u32)) -> (String, NodeLoad) {
+fn node_load(cloud: &Cloud, key: &Key, (offset, size, count): (u64, u32, u32)) -> (String, NodeLoad) {
     let range = (offset, u64::from(size));
 
     match &cloud.format {
         Format::Copc { laz } => (
-            url.to_owned(),
+            cloud.url.clone(),
             NodeLoad::Copc {
                 range,
                 laz: laz.clone(),
@@ -246,20 +313,14 @@ fn node_load(cloud: &Cloud, url: &str, node: usize, (offset, size, count): (u64,
             nodes: isard_layers::lidar::potree1::Nodes::Binary(layout),
             ..
         } => (
-            cloud.node_url(node, false).unwrap_or_default(),
+            cloud.node_url(key, false).unwrap_or_default(),
             NodeLoad::Potree {
                 range: (0, 0),
-                layout: isard_layers::lidar::potree1::node_layout(
-                    layout,
-                    &cloud.hierarchy.info,
-                    &cloud.hierarchy.nodes[node].key,
-                ),
+                layout: isard_layers::lidar::potree1::node_layout(layout, &cloud.info, key),
                 count,
             },
         ),
-        Format::Ept { .. } | Format::Potree1 { .. } => {
-            (cloud.node_url(node, false).unwrap_or_default(), NodeLoad::File)
-        }
+        Format::Ept { .. } | Format::Potree1 { .. } => (cloud.node_url(key, false).unwrap_or_default(), NodeLoad::File),
     }
 }
 

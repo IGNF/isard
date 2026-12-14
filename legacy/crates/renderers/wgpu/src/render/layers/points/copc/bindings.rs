@@ -4,6 +4,7 @@
 use super::PointCloudLayer;
 use crate::engine::Engine;
 use lidar::stream::Style;
+#[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::*;
 
 /// What a point cloud says of itself once its head is read (its first file's, for a cloud of many: `PointCloudInfo`)
@@ -24,16 +25,15 @@ pub struct PointCloudInfo {
 impl PointCloudLayer {
     /// What its first file open says of itself, none before a head is read
     fn info(&self) -> Option<PointCloudInfo> {
-        let cloud = self.first_cloud()?;
+        let cloud = self.clouds.iter().flatten().next()?;
         let vertical = cloud.crs.units.vertical;
-        let root = &cloud.hierarchy.nodes[0].geodetic;
         let [low, high] = cloud.altitudes;
 
         Some(PointCloudInfo {
             points: cloud.points,
             format: cloud.point_format,
             wkt: cloud.wkt.clone(),
-            center: [root.x, root.y],
+            center: cloud.center,
             altitudes: [low * vertical, high * vertical],
         })
     }
@@ -47,45 +47,34 @@ impl PointCloudLayer {
     }
 }
 
-#[wasm_bindgen]
-impl Engine {
-    /// The files of a point cloud now, the first opened first: those kept stay loaded, the others are closed
-    #[wasm_bindgen(js_name = setPointCloudFiles)]
-    pub fn set_point_cloud_files(&mut self, id: u32, urls: Vec<String>) {
-        if let Some(layer) = self.layer_mut::<PointCloudLayer>(id) {
-            layer.set_files(urls);
-        }
-    }
-}
-
 /// The page's: the CRS a JavaScript function, the style its numbers, the counters and description JavaScript objects
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
 impl Engine {
-    /// A cloud cut in files following the camera: its files over the view asked each time the camera stops, from the
-    /// VPC at `vpc` (a `data:` URL holds one), the page's `files` (`(bbox, { center, signal }) => Promise<{ url, bbox
-    /// }[]>`), else the IGN's `LiDAR HD`; none open under `min_zoom`, the `max_files` nearest the center
-    #[wasm_bindgen(js_name = followPointCloudFiles)]
-    pub fn follow_point_cloud_files(
+    /// A point cloud cut in files, its files from now on: those of the VPC at `vpc` (a `data:` URL holds one), the
+    /// page's `files` (`(bbox, { signal }) => Promise<{ url, bbox }[]>`, asked for each cell of zoom `min_zoom` the view
+    /// reaches), else the IGN's `LiDAR HD`. Each file opened once its footprint counts on screen; the former files closed
+    #[wasm_bindgen(js_name = setPointCloudFiles)]
+    pub fn set_point_cloud_files(
         &mut self,
         id: u32,
         vpc: Option<String>,
         files: Option<js_sys::Function>,
         min_zoom: f64,
-        max_files: u32,
     ) {
         let source = match (vpc, files) {
             (Some(url), _) => super::FilesSource::Vpc(url),
             (None, Some(files)) => super::FilesSource::Own(files),
             (None, None) => super::FilesSource::LidarHd,
         };
+        let (files, own) = source.split(min_zoom.clamp(0.0, 24.0) as u32);
 
         if let Some(layer) = self.layer_mut::<PointCloudLayer>(id) {
-            layer.follow_files(source, (min_zoom, max_files as usize));
+            layer.set_files(files, own);
         }
     }
 
-    /// The URLs of a point cloud's files open, the first opened first
+    /// The URLs of a point cloud's files open, the first read first
     #[wasm_bindgen(js_name = pointCloudFiles)]
     pub fn point_cloud_files(&self, id: u32) -> Vec<String> {
         self.layer::<PointCloudLayer>(id)
@@ -105,13 +94,14 @@ impl Engine {
         }
     }
 
-    /// A COPC point cloud from its files' URLs (range requests), the first opened first; `resolve(wkt, code)` gives the
-    /// CRS of a file's EPSG code (`{ inverse, code? }`, undefined if unknown), `crs` the geoid (1, 0), the vertical
-    /// scale and offset (NaN: as the file says). A bad file, or a CRS unknown, stays out
+    /// A point cloud from its file's URL (a COPC file by range requests, an EPT, a Potree; none: its files set by
+    /// `setPointCloudFiles`); `resolve(wkt, code)` gives the CRS of a file's EPSG code (`{ inverse, code? }`, undefined
+    /// if unknown), `crs` the geoid (1, 0), the vertical scale and offset (NaN: as the file says). A bad file, or a CRS
+    /// unknown, stays out
     #[wasm_bindgen(js_name = addPointCloud)]
     pub fn add_point_cloud(
         &mut self,
-        urls: Vec<String>,
+        url: Option<String>,
         #[wasm_bindgen(
             unchecked_param_type = "(wkt: string | undefined, code: number | undefined) => PointCloudOwnCrs | undefined"
         )]
@@ -120,7 +110,7 @@ impl Engine {
     ) -> u32 {
         let gpu = (&self.gpu.device, &self.gpu.queue, self.shared.as_ref());
         let crs = (resolve, super::PointCloudCrs::from_page(crs));
-        let layer = PointCloudLayer::new(gpu, urls, crs, self.loader.clone(), &self.redraw);
+        let layer = PointCloudLayer::new(gpu, url, crs, self.loader.clone(), &self.redraw);
 
         self.add_layer(Box::new(layer))
     }
@@ -173,18 +163,18 @@ impl Engine {
 /// The application's, natively: as the page's
 #[cfg(not(target_arch = "wasm32"))]
 impl Engine {
-    /// A COPC point cloud from the URLs of its files (HTTP range requests through the application's network), the
-    /// first opened first. A file's CRS is the one its WKT names, built in, unless the application gives its own
+    /// A point cloud from its file's URL (HTTP range requests through the application's network; none: its files set by
+    /// `set_point_cloud_files`). A file's CRS is the one its WKT names, built in, unless the application gives its own
     /// (`resolve`: its inverse and the EPSG code it is, if one), as the page's `crs`; `crs` what it says of the
     /// altitudes over what the files say (the geoid, the vertical scale and offset). The files are read later: a bad
     /// file, or a CRS neither built in nor the application's, leaves it out
     pub fn add_point_cloud(
         &mut self,
-        urls: Vec<String>,
+        url: Option<String>,
         (resolve, crs): (super::Resolve, super::PointCloudCrs),
     ) -> u32 {
         let gpu = (&self.gpu.device, &self.gpu.queue, self.shared.as_ref());
-        let layer = PointCloudLayer::new(gpu, urls, (resolve, crs), &self.redraw);
+        let layer = PointCloudLayer::new(gpu, url, (resolve, crs), &self.redraw);
 
         self.add_layer(Box::new(layer))
     }
@@ -201,20 +191,17 @@ impl Engine {
         self.layer::<PointCloudLayer>(id).and_then(PointCloudLayer::info)
     }
 
-    /// A cloud cut in files following the camera (`followPointCloudFiles`): its files from `source` over the view,
-    /// asked each time the camera stops; none open under `min_zoom`, the `max_files` nearest the center
-    pub fn follow_point_cloud_files(
-        &mut self,
-        id: u32,
-        source: super::FilesSource,
-        (min_zoom, max_files): (f64, usize),
-    ) {
+    /// A point cloud cut in files, its files from now on (`setPointCloudFiles`): from `source`, the application's own
+    /// asked for each cell of zoom `min_zoom` the view reaches; each file opened once its footprint counts on screen
+    pub fn set_point_cloud_files(&mut self, id: u32, source: super::FilesSource, min_zoom: u32) {
+        let (files, own) = source.split(min_zoom);
+
         if let Some(layer) = self.layer_mut::<PointCloudLayer>(id) {
-            layer.follow_files(source, (min_zoom, max_files));
+            layer.set_files(files, own);
         }
     }
 
-    /// The URLs of a point cloud's files open, the first opened first (`pointCloudFiles`)
+    /// The URLs of a point cloud's files open, the first read first (`pointCloudFiles`)
     #[must_use]
     pub fn point_cloud_files(&self, id: u32) -> Vec<String> {
         self.layer::<PointCloudLayer>(id)
