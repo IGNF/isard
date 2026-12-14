@@ -222,6 +222,9 @@ pub fn is_blank(bytes: &[u8], blank: &[(u32, u64)]) -> bool {
 
 /// Whether a failure's text says the server asked for fewer requests (429, 503): the page's loaders write `HTTP
 /// <status>`, the native fetch `status <status>`
+///
+/// Slice 21.4 replaces it: the point clouds' requests then go through the `Fetch` port, whose `Fetch::Throttled` the
+/// rasters already use, and this function goes
 #[must_use]
 pub fn is_throttled(error: &str) -> bool {
     ["HTTP 429", "HTTP 503", "status 429", "status 503"]
