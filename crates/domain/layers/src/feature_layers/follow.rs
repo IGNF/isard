@@ -9,10 +9,11 @@
 //! the layer's data, one feature once by its id where it crosses tiles (`isard_data::features::gather`).
 
 use super::sources::wfs::GetFeature;
-use crate::xyz::source::{RASTER_PIXELS, XyzSource, key_tile};
+use crate::xyz::source::{RASTER_PIXELS, XyzSource};
 use glam::DVec3;
 use isard_graphic_engine::streaming::Streaming;
 use isard_map::camera::View;
+use isard_map::camera::tiles::key_tile;
 use isard_map::camera::tiles::{ReliefTops, StreamedTiles, TileMeasure};
 use std::f64::consts::PI;
 

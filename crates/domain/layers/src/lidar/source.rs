@@ -28,6 +28,7 @@ use isard_geodesy::crs::lon_lat;
 use isard_graphic_engine::spatial::{CHILDREN_IN_CONTENT, HAS_CONTENT, Node, REFINE_ADD};
 use isard_graphic_engine::streaming::Source;
 use isard_map::camera::METRES_PER_DEGREE;
+use isard_map::camera::tiles::{self, TileId};
 use isard_map::camera::volumes::{OrientedBox, Volume};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -765,27 +766,30 @@ fn union(a: [f64; 4], b: [f64; 4]) -> [f64; 4] {
     [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]
 }
 
-/// The key of a tile of the quadtree
+/// The key of a tile of the quadtree: the shared packing of its level, column and row, with the `TILE` bit
 fn tile_key((z, x, y): (u32, u32, u32)) -> u64 {
-    TILE | (u64::from(z) << 58) | (u64::from(x) << 29) | u64::from(y)
+    TILE | tiles::tile_key(level(z), x, y)
 }
 
 /// The tile of a key (`tile_key`)
 fn tile_of(key: u64) -> (u32, u32, u32) {
-    (
-        ((key >> 58) & 0x1f) as u32,
-        ((key >> 29) & 0x1fff_ffff) as u32,
-        (key & 0x1fff_ffff) as u32,
-    )
+    let (z, x, y) = tiles::key_tile(key & !TILE);
+
+    (u32::from(z), x, y)
 }
 
 /// The box of a Web Mercator tile: west, south, east, north (degrees)
 fn tile_box((z, x, y): (u32, u32, u32)) -> [f64; 4] {
-    let n = f64::from(1u32 << z.min(31));
-    let north_west = lon_lat(glam::DVec2::new(f64::from(x) / n, f64::from(y) / n));
-    let south_east = lon_lat(glam::DVec2::new(f64::from(x + 1) / n, f64::from(y + 1) / n));
+    let (north_west, south_east) = TileId::new(level(z), x, y).bounds();
+    let (north_west, south_east) = (lon_lat(north_west), lon_lat(south_east));
 
     [north_west.x, south_east.y, south_east.x, north_west.y]
+}
+
+/// A tile's level as the shared tile type holds it (31 at most: past it a tile's size is no longer a power of two in
+/// 32 bits)
+fn level(z: u32) -> u8 {
+    u8::try_from(z.min(31)).unwrap_or(31)
 }
 
 #[cfg(test)]

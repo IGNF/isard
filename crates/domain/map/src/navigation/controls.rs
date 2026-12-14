@@ -6,8 +6,8 @@
 use super::flight::Easing;
 use super::requests::CameraRequest;
 use super::{Movement, Navigation, Surfaces};
-use crate::camera::{FirstPerson, METRES_PER_DEGREE};
 use crate::camera::Pose;
+use crate::camera::{FirstPerson, METRES_PER_DEGREE};
 use glam::{DVec2, DVec3};
 use isard_geodesy::crs::{lon_lat, mercator};
 

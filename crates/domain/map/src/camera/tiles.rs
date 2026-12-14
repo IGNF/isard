@@ -56,6 +56,20 @@ impl ReliefTops {
     }
 }
 
+/// The key of tile `z/x/y` in the tree: its level, column and row packed (`MAX_LEVEL` at most)
+#[must_use]
+pub fn tile_key(z: u8, x: u32, y: u32) -> u64 {
+    (u64::from(z) << 58) | (u64::from(x) << 29) | u64::from(y)
+}
+
+/// The tile `z/x/y` of a key (`tile_key`)
+#[must_use]
+pub fn key_tile(key: u64) -> (u8, u32, u32) {
+    let mask = (1 << 29) - 1;
+
+    ((key >> 58) as u8, ((key >> 29) & mask) as u32, (key & mask) as u32)
+}
+
 /// A Web Mercator tile (XYZ scheme): level `z`, column `x` from the west, row `y` from the north
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct TileId {
@@ -435,7 +449,7 @@ fn nearest_on_plane(view: &View, min: DVec2, max: DVec2, shift: f64) -> f64 {
 pub struct StreamedTiles<'a> {
     /// How the view sees each tile
     pub measure: TileMeasure<'a>,
-    /// A key of the tree back to its tile, as the source packs it (`isard_layers::xyz::source::key_tile`)
+    /// A key of the tree back to its tile, as the source packs it (`camera::tiles::key_tile`)
     pub key_tile: fn(u64) -> (u8, u32, u32),
     /// The size on screen past which the source's tiles are refined (CSS pixels): a tile's error is its size over it
     pub refine_pixels: f64,
@@ -477,6 +491,14 @@ impl streaming::View for StreamedTiles<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tile_key_holds_its_level_column_and_row() {
+        let deepest = (1u32 << 29) - 1;
+
+        assert_eq!(key_tile(tile_key(18, 132_000, 90_000)), (18, 132_000, 90_000));
+        assert_eq!(key_tile(tile_key(29, deepest, deepest)), (29, deepest, deepest));
+    }
 
     #[test]
     fn through_parallel_rays_far_tiles_measure_as_near_ones() {
