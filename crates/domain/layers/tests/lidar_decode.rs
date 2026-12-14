@@ -43,7 +43,7 @@ fn fnv1a(bytes: &[u8]) -> String {
 /// projection, no geoid; the root's when `key` is None
 fn node_grid_of(
     info: Info,
-    entries: Vec<isard_layers::lidar::copc::Entry>,
+    entries: &[isard_layers::lidar::copc::Entry],
     key: Option<Key>,
 ) -> (PositionGrid, [f64; 3], u32) {
     let center = info.center;
@@ -139,7 +139,7 @@ fn decoded() -> Value {
     ];
 
     for (name, key, chunk) in chunks {
-        let (grid, anchor, count) = node_grid_of(paris.info, page.clone(), Some(key));
+        let (grid, anchor, count) = node_grid_of(paris.info, &page, Some(key));
         let vertices = points::copc_vertices(chunk, &paris.laz, &layout(&paris), &grid, count).expect("a chunk");
 
         nodes.push(node(name, &vertices, anchor));
@@ -147,7 +147,7 @@ fn decoded() -> Value {
 
     // Autzen without its page: its chunk positioned by the root's grid, its count from the COPC sample
     let autzen = copc_head(include_bytes!("../data/lidar/autzen_header.bin"));
-    let (grid, anchor, _) = node_grid_of(autzen.info, Vec::new(), None);
+    let (grid, anchor, _) = node_grid_of(autzen.info, &[], None);
     let vertices = points::copc_vertices(
         include_bytes!("../data/lidar/autzen_5-16-2-1.laz"),
         &autzen.laz,
@@ -161,7 +161,7 @@ fn decoded() -> Value {
 
     // The USGS's EPT: a node's whole LAZ file, by the root's grid
     let usgs = ept::parse(include_bytes!("../data/lidar/ept_usgs.json")).expect("an EPT");
-    let (grid, anchor, _) = node_grid_of(usgs.info, Vec::new(), None);
+    let (grid, anchor, _) = node_grid_of(usgs.info, &[], None);
     let vertices =
         points::laz_file_vertices(include_bytes!("../data/lidar/ept_usgs_2-0-2-2.laz"), &grid).expect("a LAZ file");
 
@@ -169,7 +169,7 @@ fn decoded() -> Value {
 
     // The lion: its BROTLI node 46 of the first hierarchy chunk, by the root's grid
     let lion = potree::parse(include_bytes!("../data/lidar/potree_lion_metadata.json")).expect("a Potree 2.0");
-    let (grid, anchor, _) = node_grid_of(lion.info, Vec::new(), None);
+    let (grid, anchor, _) = node_grid_of(lion.info, &[], None);
     let vertices = points::potree_vertices(
         include_bytes!("../data/lidar/potree_lion_node46.bin"),
         &lion.layout,
