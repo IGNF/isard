@@ -5,8 +5,9 @@
 //! view before, not the measure alone).
 
 use isard_graphic_engine::streaming::Streaming;
-use isard_layers::xyz::source::{RASTER_PIXELS, XyzSource, key_tile};
+use isard_layers::xyz::source::{RASTER_PIXELS, XyzSource};
 use isard_map::camera::Camera;
+use isard_map::camera::tiles::key_tile;
 use isard_map::camera::tiles::{ReliefTops, StreamedTiles, TileId, TileMeasure};
 use serde_json::Value as Json;
 use std::collections::HashMap;

@@ -50,6 +50,11 @@ each command.
   f64::MIN_POSITIVE }` splits every tile within the reach, where the old `select_lifted` left out those small on
   screen. More draws per frame, same frame time; count the tiles or features handed to the layer, and keep the old
   selection's `first_level` and `refine_pixels`.
+- **A page's entries tested against every other page**: a lookup written `pages.iter().any(...)` per entry is
+  O(entries × pages); an EPT hierarchy page lists ~40,000 of each and froze the page 1.9 s (slice 21.2). Look the
+  key's ancestors up in a `HashSet` instead (depth ≤ ~20).
+- **A token bucket that starts full**: a second's worth of requests at once plus the next second's refill goes past
+  a server's rate (the Géoplateforme answered 429, slice 21.2); hold one token at most.
 
 ## Report
 

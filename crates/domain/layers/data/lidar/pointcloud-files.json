@@ -1,0 +1,278 @@
+{
+  "about": "The files of a cloud cut in tiles (isard_layers::lidar::files), recorded by crates/domain/layers/tests/lidar_decode.rs: lidarHd, the files (URL, west, south, east, north) of the vector tile of LiDAR HD's tiles over Paris (crates/domain/layers/data/lidar/lidar_hd_12_2074_1409.pbf, tile 12/2074/1409); vpc, those of a Virtual Point Cloud at https://h.org/survey/all.vpc.",
+  "lidarHd": {
+    "files": [
+      {
+        "bbox": [2.2834396362304688, 48.86489826553805, 2.2911643981933594, 48.86584400488786],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0647_6864_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.2834396362304688, 48.85590579119614, 2.291293144226074, 48.864940612458334],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0647_6863_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.2834396362304688, 48.84691170121043, 2.29140043258667, 48.85594814572525],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0647_6862_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.2834396362304688, 48.83791599551229, 2.2915291786193848, 48.84695406334869],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0647_6861_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.2834396362304688, 48.82891867403328, 2.2916579246520996, 48.83795836526004],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0647_6860_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.2834396362304688, 48.819919736705074, 2.2917866706848145, 48.828961051390834],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0647_6859_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.2834396362304688, 48.81093331432287, 2.29189395904541, 48.81997624998735],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0647_6858_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.2911429405212402, 48.864940612458334, 2.3047900199890137, 48.86584400488786],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0648_6864_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.3047900199890137, 48.86501119057916, 2.318437099456787, 48.86584400488786],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0649_6864_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.318415641784668, 48.86509588419276, 2.3320627212524414, 48.86584400488786],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0650_6864_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.3320412635803223, 48.865166462094614, 2.3456883430480957, 48.86584400488786],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0651_6864_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.3456668853759766, 48.865251155445435, 2.35931396484375, 48.86584400488786],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0652_6864_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.35931396484375, 48.865321733128305, 2.3729395866394043, 48.86584400488786],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0653_6864_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.2911643981933594, 48.85594814572525, 2.3049187660217285, 48.86501119057916],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0648_6863_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.291293144226074, 48.84695406334869, 2.305026054382324, 48.85601873652747],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0648_6862_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.29140043258667, 48.83795836526004, 2.305154800415039, 48.847038787517725],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0648_6861_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.3047900199890137, 48.85601873652747, 2.318544387817383, 48.86509588419276],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0649_6863_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.3049187660217285, 48.847038787517725, 2.3186516761779785, 48.856103445358734],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0649_6862_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.318437099456787, 48.856103445358734, 2.332170009613037, 48.865166462094614],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0650_6863_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.318544387817383, 48.84710939088241, 2.332298755645752, 48.85617403594196],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0650_6862_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.305026054382324, 48.83804310464803, 2.3187804222106934, 48.84710939088241],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0649_6861_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.3186516761779785, 48.838113720695176, 2.3324060440063477, 48.84717999414755],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0650_6861_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.2915291786193848, 48.828961051390834, 2.305283546447754, 48.83804310464803],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0648_6860_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.2916579246520996, 48.81997624998735, 2.3053908348083496, 48.82904580599842],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0648_6859_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.2917866706848145, 48.81097570688905, 2.3055195808410645, 48.820046891500596],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0648_6858_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.305154800415039, 48.82904580599842, 2.318887710571289, 48.838113720695176],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0649_6860_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.305283546447754, 48.820046891500596, 2.319016456604004, 48.82913056046265],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0649_6859_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.3187804222106934, 48.82913056046265, 2.3325133323669434, 48.83819845982035],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0650_6860_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.318887710571289, 48.82013166118506, 2.332642078399658, 48.82920118907333],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0650_6859_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.3053908348083496, 48.81106049191388, 2.3191237449645996, 48.82013166118506],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0649_6858_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.319016456604004, 48.81113114599171, 2.332749366760254, 48.82020230247927],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0650_6858_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.3320627212524414, 48.85617403594196, 2.3457956314086914, 48.865251155445435],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0651_6863_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.332170009613037, 48.84717999414755, 2.3459243774414062, 48.856258744510434],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0651_6862_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.332298755645752, 48.83819845982035, 2.346031665802002, 48.84726471793433],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0651_6861_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.3456883430480957, 48.856258744510434, 2.3594212532043457, 48.865321733128305],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0652_6863_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.3457956314086914, 48.84726471793433, 2.3595499992370605, 48.85632933487467],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0652_6862_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.35931396484375, 48.85632933487467, 2.373046875, 48.86539231071163],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0653_6863_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.3594212532043457, 48.84733532098047, 2.373175621032715, 48.856399925139364],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0653_6862_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.3459243774414062, 48.83826907564849, 2.3596572875976562, 48.84733532098047],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0652_6861_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.3595499992370605, 48.83833969137708, 2.3732829093933105, 48.84740592392706],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0653_6861_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.3324060440063477, 48.82920118907333, 2.3461389541625977, 48.83826907564849],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0651_6860_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.3325133323669434, 48.82020230247927, 2.3462462425231934, 48.829271817584456],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0651_6859_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.332642078399658, 48.81121593075368, 2.346374988555908, 48.8202870719009],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0651_6858_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.346031665802002, 48.829271817584456, 2.359764575958252, 48.83833969137708],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0652_6860_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.3461389541625977, 48.8202870719009, 2.3598718643188477, 48.8293565716664],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0652_6859_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.3596572875976562, 48.8293565716664, 2.3733901977539062, 48.838410307006114],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0653_6860_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.359764575958252, 48.820357712976076, 2.373497486114502, 48.8294271999585],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0653_6859_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.3462462425231934, 48.81128658461248, 2.3599791526794434, 48.820357712976076],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0652_6858_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.3598718643188477, 48.81135723837171, 2.3736047744750977, 48.820428353951705],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0653_6858_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.3599791526794434, 48.80573288767331, 2.373669147491455, 48.81144202275137],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0653_6857_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.3729395866394043, 48.86539231071163, 2.3747634887695312, 48.86584400488786],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0654_6864_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.3729395866394043, 48.856399925139364, 2.3747634887695312, 48.865406426216346],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0654_6863_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.373068332672119, 48.84740592392706, 2.3747634887695312, 48.85641404318036],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0654_6862_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.373175621032715, 48.838410307006114, 2.3747634887695312, 48.84742004450444],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0654_6861_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.3732829093933105, 48.8294271999585, 2.3747634887695312, 48.83842443011997],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0654_6860_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.3733901977539062, 48.820428353951705, 2.3747634887695312, 48.8294271999585],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0654_6859_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.373497486114502, 48.81144202275137, 2.3747634887695312, 48.82044248213488],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0654_6858_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.3736047744750977, 48.80573288767331, 2.3747634887695312, 48.81144202275137],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0654_6857_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.2834396362304688, 48.80573288767331, 2.2919583320617676, 48.81097570688905],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0647_6857_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.29189395904541, 48.80573288767331, 2.305583953857422, 48.81106049191388],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0648_6857_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.3055195808410645, 48.80573288767331, 2.319188117980957, 48.81113114599171],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0649_6857_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.3191237449645996, 48.80573288767331, 2.3328137397766113, 48.81121593075368],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0650_6857_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.332749366760254, 48.80573288767331, 2.3464393615722656, 48.81128658461248],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0651_6857_PTS_LAMB93_IGN69.copc.laz"
+      },
+      {
+        "bbox": [2.346374988555908, 48.80573288767331, 2.360043525695801, 48.81135723837171],
+        "url": "https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0652_6857_PTS_LAMB93_IGN69.copc.laz"
+      }
+    ],
+    "tile": [12, 2074, 1409]
+  },
+  "vpc": {
+    "files": [
+      {
+        "bbox": [2.3, 48.8, 2.31, 48.81],
+        "url": "https://h.org/survey/tiles/a.copc.laz"
+      },
+      {
+        "bbox": [2.31, 48.8, 2.32, 48.81],
+        "url": "https://o.org/b.copc.laz"
+      }
+    ],
+    "json": "{\"type\":\"FeatureCollection\",\"features\":[\n        {\"bbox\":[2.3,48.8,0,2.31,48.81,40],\"assets\":{\"data\":{\"href\":\"tiles/a.copc.laz\"}}},\n        {\"bbox\":[2.31,48.8,2.32,48.81],\"assets\":{\"other\":{\"href\":\"https://o.org/b.copc.laz\"}}},\n        {\"assets\":{\"data\":{\"href\":\"c.copc.laz\"}}}\n    ]}",
+    "url": "https://h.org/survey/all.vpc"
+  }
+}

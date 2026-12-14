@@ -1,17 +1,16 @@
 //! What a point cloud gives the graphic engine to draw (`renderer::points`): its look (the colors and sizes of its
-//! style, the ranges of its files), its nodes selected and ready placed from the view, Eye-Dome Lighting when the
-//! style asks for it; and the point picked, read from its vertex
+//! style, the ranges of its files), the nodes the streaming draws placed from the view, their points sized by the
+//! level of the nodes drawn under them (`renderer::points::size_level`), Eye-Dome Lighting when the style asks for it;
+//! and the point picked, read from its vertex
 
-use super::source::Cloud;
-use super::{NodePoints, PointCloudLayer, key_node, node_key};
+use super::{NodePoints, PointCloudLayer};
 use crate::layer::Frame;
 use glam::DVec3;
-use isard_engine::loading::State;
 use isard_geodesy::body as geodesy;
 use isard_graphic_engine::renderer::edl::Shading;
 use isard_graphic_engine::renderer::meshes::vertices::points::{COLOR, INTENSITY, RETURNS};
 use isard_graphic_engine::renderer::picking::Hit;
-use isard_graphic_engine::renderer::points::{PointColor, PointLook, PointNode, PointsFrame};
+use isard_graphic_engine::renderer::points::{PointColor, PointLook, PointNode, PointsFrame, size_level};
 use isard_map::camera::View;
 use lidar::stream::{ColorBy, Style};
 
@@ -63,7 +62,7 @@ impl PointCloudLayer {
     /// The look of the style (`look_of`): by RGB when the files have colors, the range of its ramp the altitudes of
     /// the files open, lowest to highest, or the first node's intensities
     fn look(&self) -> PointLook {
-        let clouds = || self.open_sources().filter_map(|(_, source)| source.cloud.as_ref());
+        let clouds = || self.clouds.iter().flatten();
         let altitudes = clouds()
             .map(|cloud| {
                 let vertical = cloud.crs.units.vertical;
@@ -74,54 +73,44 @@ impl PointCloudLayer {
 
         look_of(
             &self.style,
-            clouds().next().is_some_and(Cloud::has_colors),
+            clouds().next().is_some_and(|cloud| cloud.colors),
             altitudes,
             self.auto_intensity,
         )
     }
 
-    /// The nodes selected and ready, placed from `view` (`place_node`), by priority
+    /// The nodes drawn, placed from `view` (`place_node`), their points sized by the level of the nodes drawn under
+    /// them
     fn nodes(&self, view: &View) -> Vec<PointNode> {
-        self.selection
-            .draw
-            .iter()
-            .filter_map(|&((slot, index), level)| {
-                let source = self.source(slot)?;
-                let cloud = source.cloud.as_ref()?;
-                let Some(State::Ready(node)) = source.states.get(index) else {
-                    return None;
-                };
+        let Some(source) = &self.source else {
+            return Vec::new();
+        };
+        let tree = self.streaming.tree();
+        let drawn: std::collections::HashSet<u32> = self.drawn.iter().copied().collect();
+        let is_drawn = |node: u32| drawn.contains(&node);
 
-                Some(place_node(
-                    view,
-                    node,
-                    (
-                        cloud.hierarchy.info.spacing * cloud.crs.units.metres,
-                        level,
-                        cloud.hierarchy.nodes[index].geodetic.y,
-                    ),
-                    node_key((slot, index)) as u32,
-                ))
+        self.drawn
+            .iter()
+            .filter_map(|&node| {
+                let points = self.streaming.content(node)?;
+                let level = size_level(tree, node, &is_drawn);
+                let spacing = source.spacing(tree.key(node), level)?;
+
+                Some(place_node(view, points, spacing, node))
             })
             .collect()
     }
 
     /// The points of the node a point picked names, while it is still on the GPU
     pub(super) fn picked_node(&self, hit: &Hit) -> Option<&NodePoints> {
-        let (slot, node) = key_node(hit.node? as usize);
-        let Some(State::Ready(node_points)) = self.source(slot)?.states.get(node) else {
-            return None;
-        };
-
-        Some(node_points)
+        self.streaming.content(hit.node?)
     }
 
     /// The point picked from its vertex's `bytes` (read back from its node): where it is, its class, intensity and
     /// returns, its color
     pub(super) fn point(&self, hit: &Hit, vertex: &[u8]) -> Option<PointCloudPoint> {
         let node_points = self.picked_node(hit)?;
-        let (slot, _) = key_node(hit.node? as usize);
-        let cloud = self.source(slot)?.cloud.as_ref()?;
+        let cloud = self.cloud_of(hit.node?)?;
 
         if vertex.len() < isard_graphic_engine::renderer::meshes::vertices::points::STRIDE {
             return None;
@@ -147,7 +136,7 @@ impl PointCloudLayer {
             return_number: vertex[RETURNS],
             number_of_returns: vertex[RETURNS + 1],
             rgb: cloud
-                .has_colors()
+                .colors
                 .then(|| [vertex[COLOR], vertex[COLOR + 1], vertex[COLOR + 2]]),
         })
     }
@@ -208,12 +197,10 @@ fn look_of(style: &Style, rgb: bool, altitudes: Option<[f64; 2]>, intensities: O
     }
 }
 
-/// A node drawn from `view`: its points' anchor (ECEF), the vertical there and the anchor's altitude; the spacing of
-/// its cloud's root (metres), its level in the octree (the spacing halved at each level) and the latitude of its
-/// center; its key (`node_key`)
-fn place_node(view: &View, node: &NodePoints, (root_spacing, level, lat): (f64, u32, f64), key: u32) -> PointNode {
+/// A node drawn from `view`: its points' anchor (ECEF), the vertical there and the anchor's altitude; the spacing of its
+/// points (metres) at the level they are sized at and the latitude of its center; its node in the tree
+fn place_node(view: &View, node: &NodePoints, (spacing, lat): (f64, f64), key: u32) -> PointNode {
     let local = view.ecef_matrix(node.anchor);
-    let spacing = root_spacing / f64::from(1u32 << level.min(31));
 
     PointNode {
         to_clip: view.view_proj * local,

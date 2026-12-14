@@ -13,7 +13,7 @@ use crate::city::RoofMode;
 use crate::maplibre_style::json::Json;
 use crate::maplibre_style::{self, Style};
 use crate::xyz::download::download_or_read;
-use crate::xyz::source::key_tile;
+use isard_map::camera::tiles::key_tile;
 use isard_system::{Clock, Fetch, IntoBytes, Priority};
 
 /// What every task of a vector tile layer reads: its style's layers drawn (compiled), its source's tile URL and deepest
@@ -87,7 +87,7 @@ impl TaskStyle {
 pub struct VectorTileTask {
     /// The version of the style it is cut under (`isard_system::Tasks::broadcast`)
     pub version: u32,
-    /// Its key in the source's tree (`xyz::source::tile_key`)
+    /// Its key in the source's tree (`camera::tiles::tile_key`)
     pub key: u64,
     /// The deepest level tiles are cut at (past the source's, cut again from its tiles)
     pub deepest: u8,
@@ -258,7 +258,7 @@ fn tile_at<'a>(
 mod tests {
     use super::*;
     use crate::vector_tiles::packed::Packed;
-    use crate::xyz::source::tile_key;
+    use isard_map::camera::tiles::tile_key;
 
     #[test]
     fn a_task_reads_back_from_its_bytes() {

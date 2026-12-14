@@ -74,25 +74,26 @@ alike.
 ## A survey cut in tiles
 
 A survey of a whole country comes in many COPC files, each a tile (the IGN's LiDAR HD: some 550 000 tiles of a
-square kilometre over France, with no file above them). One layer takes them all: `files` gives the files over a box,
-the engine asks it again each time the camera stops, and opens those nearest the center (`maxFiles`, 36; a file open
-kept rather than given up for another hardly nearer), none under `minZoom` (14). The engine chooses them
-(`isard_layers::lidar::files`), the browser's and the native one alike (`follow_point_cloud_files`, its `FilesSource`). The files open are traversed as one, by the same priorities: one `pointBudget`, one rate of requests;
-their heads are asked a few at a time, the nearest first, then their pages and nodes. A file that leaves the view is
-closed, its downloads aborted and its nodes off the GPU.
+square kilometre over France, with no file above them). One layer takes them all, as nodes of one tree
+(`isard_layers::lidar::source`), as a 3D Tiles tileset holds its external tilesets: under its root, the cells of a
+fixed zoom, each cell's content its files (`files` called with the cell's box, for each cell of zoom `minZoom`, 14 by
+default, the view reaches), each file a footprint opened once it counts on screen (its error the spacing its side
+gives), its head then its hierarchy pages and nodes. The browser's engine and the native one alike
+(`set_point_cloud_files`, its `FilesSource`). Every file open is traversed as one by the graphic engine's streaming:
+one `pointBudget`, one rate of requests, the screen's middle first. A file that leaves the view has its requests
+stopped, its nodes off the GPU as the memory budget asks.
 
 ```ts
-map.addPointCloud(lidarHd()); // LiDAR HD over France, from zoom 14
+map.addPointCloud(lidarHd()); // LiDAR HD over France: its files open from about zoom 14
 map.addPointCloud({
-  files: async (bbox, { center, signal }) => myIndex(bbox, signal), // [{ url, bbox }]
+  files: async (bbox, { signal }) => myIndex(bbox, signal), // [{ url, bbox }], for each cell of zoom 15
   minZoom: 15,
-  maxFiles: 16,
 });
 ```
 
 `lidarHd(options)` finds the tiles of LiDAR HD in the vector tiles of their footprints, those cartes.gouv.fr shows
-(`lidarHdFiles`: `IGNF_NUAGES-DE-POINTS-LIDAR-HD-produit` at zoom 12, within 4 km of the center, kept decoded; read
-by the decoding workers' point cloud module, natively by the same code),
+(`lidarHdFiles`: `IGNF_NUAGES-DE-POINTS-LIDAR-HD-produit` at zoom 12, its cells; read by the decoding workers' point
+cloud module, natively by the same code),
 colored by class, Eye-Dome Lighting on; the options given win. Over the whole country from higher up, its
 surface model shaded (a WMTS of the Géoplateforme, made from the same survey) stands in for the points: see the
 example [LiDAR HD over France](../examples/lidar-hd).
@@ -109,8 +110,9 @@ map.vectorTiles({ style: LIDAR_HD_FOOTPRINTS.tiles, attribution: IGN_ATTRIBUTION
 
 A Virtual Point Cloud (`.vpc`, as PDAL wrench and QGIS write it) lists the COPC files of a survey: a STAC
 ItemCollection, a feature for each file with its box (degrees) and its file (the asset `data`, its URL relative to the
-VPC's). Its URL as the layer's: the engine reads it once and opens its files in view as `files` does, from zoom 0
-unless `minZoom`; `vpcFiles` gives those `files` from its URL or from the VPC itself (read elsewhere, made in the page):
+VPC's). Its URL as the layer's: the engine reads it once, its files the children of the tree's root, and opens those in
+view as `files` does; `vpcFiles` gives those `files` from its URL or from the VPC itself (read elsewhere, made in the
+page):
 
 ```ts
 map.addPointCloud({ url: 'survey.vpc', colorBy: 'classification', edl: true });

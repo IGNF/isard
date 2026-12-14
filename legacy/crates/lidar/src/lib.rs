@@ -1,16 +1,10 @@
-//! Point clouds' former traversal: the octree known page by page, the nodes to draw and to load for a view, the style
-//! the page sets and the requests' rate. Their formats, their points made into vertices, their colors and the files of
-//! a cloud cut in tiles are `isard_layers::lidar`'s; this crate calls them until the traversal moves to
-//! `isard-graphic-engine::streaming` (slice 21.2) and the layer to `isard-layers::lidar` (slice 21.5).
+//! The style the page sets on a point cloud, as the engines' point cloud layers read it, until the layer moves to
+//! `isard-layers::lidar` (slice 21.5). The formats, their points made into vertices, their colors, the files of a cloud
+//! cut in tiles and its tree are `isard_layers::lidar`'s; which of its nodes are drawn and loaded,
+//! `isard_graphic_engine::streaming`'s.
 //!
-//! - `copc`: the octree a cloud's hierarchy pages describe (`Hierarchy`), loaded page by page
-//! - `traversal`: the nodes to draw and to load for a view, by screen-space error within a point budget; the files of a
-//!   cloud cut in tiles opened, the nearest the view's center first
-//! - `stream`: what the engines' layers share apart from the GPU: the style, the requests' rate, the nodes placed and
-//!   their grids
+//! - `stream`: the style the page sets, its numbers read
 
 #![forbid(unsafe_code)]
 
-pub mod copc;
 pub mod stream;
-pub mod traversal;

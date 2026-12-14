@@ -6,8 +6,8 @@
 use super::flight::Easing;
 use super::requests::CameraRequest;
 use super::{Movement, Navigation, Surfaces};
-use crate::camera::FirstPerson;
 use crate::camera::Pose;
+use crate::camera::{FirstPerson, METRES_PER_DEGREE};
 use glam::{DVec2, DVec3};
 use isard_geodesy::crs::{lon_lat, mercator};
 
@@ -51,8 +51,6 @@ pub const LINE_PIXELS: f64 = 33.0;
 pub const NOTCH_LINES: f64 = 3.0;
 /// The street-level eye's field of view grows by `exp(pixels * EYE_ZOOM_RATE)` per wheel pixel
 pub const EYE_ZOOM_RATE: f64 = 0.001;
-/// Metres of the ground per degree of latitude (the flight's steps, a few metres each)
-const METRES_PER_DEGREE: f64 = 111_320.0;
 /// A frame's time for a motion's first step (ms, 60 Hz), and the most one step covers (a stall jumps no further)
 const FIRST_STEP_MS: f64 = 1000.0 / 60.0;
 const LONGEST_STEP_MS: f64 = 64.0;

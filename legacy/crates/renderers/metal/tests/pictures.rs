@@ -1734,8 +1734,8 @@ impl Resources for Cloud<'_> {
 }
 
 /// `isard-wgpu`'s `copc`: the COPC file of the shared scenes read as the native layer reads it (its head, its
-/// hierarchy's page, its root's chunk decoded by `lidar::decode`, placed by the same CRS), its root's points drawn by
-/// Metal from the graphic engine's list (`Material::Points`), colored by their RGB
+/// hierarchy's page, its root's chunk decoded by `isard_layers::lidar::points`, placed by the same CRS), its root's
+/// points drawn by Metal from the graphic engine's list (`Material::Points`), colored by their RGB
 #[test]
 fn copc() {
     copc_picture("copc", None, None);
@@ -1805,10 +1805,9 @@ fn cloud_look(parsed: &lidar::stream::Style, altitudes: [f64; 2]) -> isard_graph
 /// ellipsoid) if any, compared with wgpu's picture `name`
 fn copc_picture(name: &str, style: Option<&[f64]>, clip: Option<&[f64]>) {
     use isard_graphic_engine::renderer::points::{PointDraws, PointNode, PointsFrame};
-    use isard_layers::lidar::copc::{Copc, Head, parse_page};
-    use isard_layers::lidar::frame::Units;
-    use lidar::copc::Hierarchy;
-    use lidar::stream::{Style, node_grid, place};
+    use isard_layers::lidar::copc::{Copc, Head, Key, parse_page};
+    use isard_layers::lidar::frame::{Units, geodetic, node_grid};
+    use lidar::stream::Style;
 
     let Some(renderer) = Renderer::new() else {
         let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
@@ -1821,7 +1820,6 @@ fn copc_picture(name: &str, style: Option<&[f64]>, clip: Option<&[f64]>) {
         panic!("the COPC head");
     };
     let page = copc.info.root_page;
-    let mut hierarchy = Hierarchy::new(copc.info);
     let inverse = |xy: &[f64]| Ok(copc_inverse(xy));
     let units = Units {
         geoid: false,
@@ -1829,18 +1827,14 @@ fn copc_picture(name: &str, style: Option<&[f64]>, clip: Option<&[f64]>) {
         metres: isard_layers::lidar::frame::unit_metres(&copc.info, inverse).expect("the CRS places the points"),
         offset: 0.0,
     };
-
-    place(&mut hierarchy, &[0], &units, inverse).expect("the root placed");
-
     let entries = parse_page(&copc_range(&file, page.offset..page.offset + page.size)).expect("the page");
-    let added = hierarchy.add_page(0, entries).expect("the page added");
-
-    place(&mut hierarchy, &added, &units, inverse).expect("the page placed");
-
-    let lidar::copc::Content::Points { offset, size, count } = hierarchy.nodes[0].content else {
-        panic!("the root holds points");
-    };
-    let (grid, anchor, up, base) = node_grid(&hierarchy, 0, &units, inverse).expect("the root's grid");
+    let root = entries
+        .iter()
+        .find(|entry| entry.key == Key::ROOT && entry.count > 0)
+        .expect("the root holds points");
+    let (offset, size, count) = (root.offset, root.size, root.count.unsigned_abs());
+    let (grid, anchor, up, base) = node_grid(Key::ROOT.cube(&copc.info), &units, inverse).expect("the root's grid");
+    let root_lat = geodetic(&[copc.info.center], &units, inverse).expect("the root placed")[0].y;
     let header = &copc.header;
     let layout = isard_layers::lidar::points::Layout {
         format: header.point_format,
@@ -1874,10 +1868,7 @@ fn copc_picture(name: &str, style: Option<&[f64]>, clip: Option<&[f64]>) {
         local,
         up,
         base,
-        spacing: hierarchy.info.spacing
-            * units.metres
-            * view.pixels_per_metre(hierarchy.nodes[0].geodetic.y)
-            * view.center_distance,
+        spacing: copc.info.spacing * units.metres * view.pixels_per_metre(root_lat) * view.center_distance,
         node: 0,
         count,
     };

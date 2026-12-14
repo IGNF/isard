@@ -7,10 +7,11 @@
 //!   level, its features' points scaled into its units. The one place of that arithmetic: the styles of a tile
 //!   (`styles`), and the former base's cut of the native application (`isard_core::cartography::vector_tiles::cut`).
 
-use crate::xyz::source::{MAX_LEVEL, key_tile, tile_node};
+use crate::xyz::source::{MAX_LEVEL, tile_node};
 use glam::DVec2;
 use isard_graphic_engine::spatial::Node;
 use isard_graphic_engine::streaming::Source;
+use isard_map::camera::tiles::key_tile;
 
 /// A tile is refined once it covers more than this on screen (CSS pixels): twice the 362 pixels of the ground's
 /// tiles, as the vector tiles always were. The geometric error of a level is its tiles' size over this, so that the
@@ -115,9 +116,9 @@ impl Deeper {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::xyz::source::tile_key;
     use isard_geodesy::body::Body;
     use isard_graphic_engine::spatial::HAS_CONTENT;
+    use isard_map::camera::tiles::tile_key;
 
     #[test]
     fn the_tree_goes_four_children_per_tile_down_to_the_deepest_level_with_content_from_the_first() {

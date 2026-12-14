@@ -10,9 +10,9 @@ use super::task::{TaskStyle, VectorTileTask};
 use crate::city::RoofMode;
 use crate::maplibre_style::json::Json;
 use crate::maplibre_style::load::LoadedStyle;
-use crate::xyz::source::tile_key;
 use isard_data::style::layer::LayerRule;
 use isard_graphic_engine::streaming::Work;
+use isard_map::camera::tiles::tile_key;
 use isard_system::{Output, Priority, Task, Tasks};
 use std::collections::HashMap;
 
@@ -554,7 +554,7 @@ mod tests {
     fn a_tile_cut_under_an_older_style_is_restyled_at_the_next_dispatch() {
         let started = Started::default();
         let mut tasks = VectorTileTasks::default();
-        let key = crate::xyz::source::tile_key(16, 33_200, 22_550);
+        let key = isard_map::camera::tiles::tile_key(16, 33_200, 22_550);
         let load = |node| isard_graphic_engine::streaming::Load {
             node,
             key,

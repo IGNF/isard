@@ -1,20 +1,20 @@
-//! The bytes of a COPC file as downloaded: its head (header and VLRs) read by `Copc::parse`, and as a hierarchy page
-//! added under the root of the Paris tile's octree, its nodes placed, then the octree traversed. Any input must give
-//! a head, nodes or an error, never a panic, a hang or a huge allocation.
+//! The bytes of a COPC file as downloaded: its head (header and VLRs) read by `Copc::parse`, and as hierarchy pages of
+//! the Paris tile's octree read into a point cloud's tree (`isard_layers::lidar::source`), then the tree streamed for a
+//! view (`graphic-engine::streaming`). Any input must give a head, nodes or an error, never a panic, a hang or a huge
+//! allocation.
 #![no_main]
 
-use isard_map::camera::Camera;
 use glam::DVec3;
-use libfuzzer_sys::fuzz_target;
+use isard_graphic_engine::streaming::Streaming;
 use isard_layers::lidar::copc::{Copc, Head, Info, Page, parse_page};
-use lidar::copc::Hierarchy;
-use isard_core::loading::Readiness;
-use lidar::traversal::{Selection, select};
+use isard_layers::lidar::frame::Units;
+use isard_layers::lidar::source::{Content, Files, PointCloudSource};
+use isard_map::camera::Camera;
+use isard_map::camera::volumes::StreamedVolumes;
+use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {
-    if let Ok(Head::Ready(copc)) = Copc::parse(data) {
-        let _ = Hierarchy::new(copc.info);
-    }
+    let _ = Copc::parse(data).map(|head| matches!(head, Head::Ready(_)));
     let Ok(entries) = parse_page(data) else {
         return;
     };
@@ -24,26 +24,57 @@ fuzz_target!(|data: &[u8]| {
         spacing: 6.8,
         root_page: Page { offset: 0, size: 32 },
     };
-    let mut tree = Hierarchy::new(info);
-    let Ok(added) = tree.add_page(0, entries.clone()) else {
-        return;
+    let units = Units {
+        geoid: false,
+        vertical: 1.0,
+        metres: 1.0,
+        offset: 44.0,
     };
-    // Its pages again under the nodes that have one
-    if let Some(&node) = added.iter().find(|&&i| tree.page(i).is_some()) {
-        let _ = tree.add_page(node, entries);
-    }
-    for i in 0..tree.nodes.len() {
-        let [x, y, z] = tree.center(i);
-        let lon = 2.3434 + (x - 652_000.0) / 1000.0 * 0.0137;
-        let lat = 48.8487 + (y - 6_861_000.0) / 1000.0 * 0.009;
-        tree.place(i, DVec3::new(lon, lat, z + 44.0), 1.0, 1.0);
-    }
+    // Paris: a kilometre some 0.0137° of longitude and 0.009° of latitude
+    let inverse = |xy: &[f64]| -> Result<Vec<f64>, String> {
+        Ok(xy
+            .chunks(2)
+            .flat_map(|p| [2.3434 + (p[0] - 652_000.0) / 1000.0 * 0.0137, 48.8487 + (p[1] - 6_861_000.0) / 1000.0 * 0.009])
+            .collect())
+    };
     let mut camera = Camera::new(2.35, 48.853, 18.0);
+
     camera.width = 640.0;
     camera.height = 400.0;
     camera.pitch = 50.0;
-    let mut out = Selection::default();
-    select(&[(0, &tree)], &camera.view(), 1.5, 3_000_000, &|(_, i)| {
-        [Readiness::Ready, Readiness::Pending, Readiness::Unavailable][i % 3]
-    }, &mut out);
+
+    let view = camera.view();
+    let mut source = PointCloudSource::new(Files::One("paris.copc.laz".to_owned()));
+    let mut streaming: Streaming<()> = Streaming::new(DVec3::ZERO, 1.5, usize::MAX);
+
+    streaming.policy.max_weight = 3_000_000;
+    for update in 0..8u32 {
+        let volumes = StreamedVolumes::new(&view, None, |key| source.volume(key)).foveal();
+
+        streaming.update(&source, &volumes, (update == 0, false), f64::from(update) * 1000.0);
+        for (k, load) in streaming.take_work().load.into_iter().enumerate() {
+            let children = match source.content(load.key) {
+                Some(Content::Head { .. }) => source.read_head(load.key, info, units, inverse),
+                // Every page given the same entries: the root's, and those under the nodes that have one
+                Some(Content::Page { .. }) => source.read_page(load.key, &entries, inverse),
+                // A node's points loaded, failed or missing in turn
+                Some(Content::Points { .. }) => {
+                    match k % 3 {
+                        0 => {
+                            let _ = streaming.loaded(load.node, (), 0);
+                        }
+                        1 => streaming.failed(load.node, 0.0),
+                        _ => streaming.missing(load.node),
+                    }
+                    continue;
+                }
+                _ => continue,
+            };
+
+            match children {
+                Ok(children) => streaming.children_loaded(load.node, &source, &children),
+                Err(_) => streaming.missing(load.node),
+            }
+        }
+    }
 });

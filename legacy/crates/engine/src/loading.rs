@@ -1,15 +1,7 @@
-//! The loading state of the tiles of the layers loaded by tree (3D Tiles, point clouds: `isard_core::loading`), their
-//! downloads on this thread cancelled by the host's abort (`host::Abort`)
+//! The GPU memory budget of the layers loaded by tree (3D Tiles, point clouds: `isard_core::loading`), and how their
+//! tiles load and show
 
-pub use isard_core::loading::{COOLDOWN_MS, Resident, root_retry_delay};
-pub use isard_core::loading::{Memory, Unloadable, over_budget};
-
-/// A tile's loading state
-pub type State<M> = isard_core::loading::State<M, crate::host::Abort>;
-/// The loading states of a tree's tiles
-pub type States<M> = isard_core::loading::States<M, crate::host::Abort>;
-/// A request in flight
-pub type Loading = isard_core::loading::Loading<crate::host::Abort>;
+pub use isard_core::loading::{Memory, Resident, Unloadable, over_budget};
 
 /// How tiles load and show: the engine's two profiles
 #[derive(Clone, Copy, Debug)]

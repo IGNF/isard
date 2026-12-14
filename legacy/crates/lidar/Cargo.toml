@@ -7,24 +7,7 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "The point clouds' former traversal: the octree known page by page, the nodes to draw and to load for a view; their formats are isard-layers' (lidar)"
-
-[dependencies]
-isard-core = { path = "../core" }
-isard-geodesy = { path = "../../../crates/domain/geodesy" }
-# The camera and its view (`isard_map::camera`)
-isard-map = { path = "../../../crates/domain/map" }
-# The view's frustum the traversal tests the nodes against (`streaming::Frustum`)
-isard-graphic-engine = { path = "../../../crates/technique/graphic-engine" }
-# The point clouds' formats, points, colors and files (`isard_layers::lidar`)
-isard-layers = { path = "../../../crates/domain/layers", features = ["lidar"] }
-glam.workspace = true
+description = "The style the page sets on a point cloud, as the engines' point cloud layers read it; the formats, the tree and its traversal are isard-layers' (lidar) and isard-graphic-engine's (streaming)"
 
 [lints]
 workspace = true
-
-[dev-dependencies]
-# The decoding's characterization (`tests/decode.rs`): COPC and LAZ chunks, BROTLI nodes
-isard-layers = { path = "../../../crates/domain/layers", features = ["laz", "brotli"] }
-# The characterization tests' fixtures (`tests/decode.rs`, `tests/selection.rs`)
-serde_json = "1"

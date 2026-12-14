@@ -223,7 +223,6 @@ export const METHODS = [
   'flying',
   'follow',
   'followAnswered',
-  'followPointCloudFiles',
   'followShown',
   'followView',
   'followWfs',

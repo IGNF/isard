@@ -77,7 +77,7 @@ impl<B: TileBackend> Tiles3dLayer<B> {
             Vec::new()
         });
 
-        self.streaming.children_loaded(node, &children);
+        self.streaming.children_loaded(node, &self.source, &children);
     }
 
     /// Uploads the queued meshes in arrival order for the frame's budget at most (at least one), through the backend

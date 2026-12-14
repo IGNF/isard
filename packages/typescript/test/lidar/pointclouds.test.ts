@@ -92,9 +92,9 @@ describe('a cloud cut in tiles: files the engine reads (`isard_layers::lidar::fi
     );
   });
 
-  test("LiDAR HD's: the engine's own source, from zoom 14 by classes with EDL", () => {
+  test("LiDAR HD's: the engine's own source, by classes with EDL", () => {
     expect(lidarHdFiles).toEqual({ lidarHd: true });
-    expect(lidarHd()).toMatchObject({ files: lidarHdFiles, minZoom: 14, colorBy: 'classification', edl: true });
+    expect(lidarHd()).toMatchObject({ files: lidarHdFiles, colorBy: 'classification', edl: true });
   });
 });
 

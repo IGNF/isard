@@ -1,7 +1,7 @@
 //! A point cloud's draws, without a GPU: its nodes' points (`meshes::vertices::points`, `STRIDE` bytes each, on the
 //! GPU as `meshes::UploadedPoints`) drawn as quads, an instance each (`Material::Points`, `points.wgsl`). They are
 //! colored by their RGB, their class (a palette, which also hides classes), their altitude or their intensity (a
-//! ramp), sized in pixels or by the spacing of their level, square or round. A slot of uniforms per
+//! ramp), sized in pixels or by the spacing of their level (`size_level`), square or round. A slot of uniforms per
 //! node drawn (its matrix, its vertical, its spacing, its first picking handle), the look's uniforms, the palette and
 //! the ramp are held in the GPU's memory. Each point is numbered in the picking pass, node after node
 //! (`picking::Nodes`), so that a point picked is named by its node and its index there.
@@ -18,6 +18,7 @@ use super::feature_tables::RAMP_TEXELS;
 use super::graph::Target;
 use super::picking::Nodes;
 use super::view::clip_matrix;
+use crate::spatial::{CHILDREN_IN_CONTENT, CHILDREN_UNKNOWN, HAS_CONTENT, SpatialTree};
 use glam::{DMat4, DVec3};
 use isard_rhi::memory::{Buffer, Gpu, Group, Handle, Table, TableFormat};
 
@@ -353,9 +354,51 @@ impl PointDraws {
     }
 }
 
+/// How many levels below `node` its points are sized at: the deepest level drawn below it that covers its whole cube
+/// (0: its own, when a child holding points is not drawn, or its children are not known). Points refine additively
+/// (`REFINE_ADD`): where finer nodes are drawn all over a node, its points are drawn as small as theirs, as Potree's
+/// adaptive size does. A node whose children came with its content (a hierarchy page, read) stands for them and is
+/// not a level. `drawn` tells the nodes drawn this frame.
+#[must_use]
+pub fn size_level<C>(tree: &SpatialTree<C>, node: u32, drawn: &impl Fn(u32) -> bool) -> u32 {
+    let mut deepest = u32::MAX;
+
+    for child in tree.children(node) {
+        match covered_below(tree, child, drawn) {
+            Some(levels) => deepest = deepest.min(levels),
+            None => return 0,
+        }
+    }
+
+    if deepest == u32::MAX { 0 } else { deepest }
+}
+
+/// How many levels below its parent `node`'s cube is drawn down to: None if points there are not drawn (or not known
+/// yet), `u32::MAX` if it holds none
+fn covered_below<C>(tree: &SpatialTree<C>, node: u32, drawn: &impl Fn(u32) -> bool) -> Option<u32> {
+    if tree.has(node, HAS_CONTENT) {
+        return drawn(node).then(|| size_level(tree, node, drawn).saturating_add(1));
+    }
+    if tree.has(node, CHILDREN_UNKNOWN) {
+        return None;
+    }
+
+    let below = tree.children(node).try_fold(u32::MAX, |deepest, child| {
+        covered_below(tree, child, drawn).map(|levels| deepest.min(levels))
+    })?;
+
+    // An empty node is a level; a page read stands for the node it gave, at its own level
+    if tree.has(node, CHILDREN_IN_CONTENT) {
+        Some(below)
+    } else {
+        Some(below.saturating_add(1))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::spatial::{Node, REFINE_ADD};
     use isard_rhi::memory::Numbers;
 
     /// A node of `count` points numbered `node`, at the origin
@@ -452,5 +495,86 @@ mod tests {
 
         assert_eq!(draws.list().passes, Passes::NONE);
         assert!(draws.target().is_none());
+    }
+
+    /// A node holding points or not, its children known or not
+    fn tree_node(flags: u32) -> Node {
+        Node {
+            key: 0,
+            bounds: [0.0; 4],
+            error: 1.0,
+            flags: REFINE_ADD | flags,
+        }
+    }
+
+    /// A root holding points; its two children holding points (1, 2), the first with a child holding points (3), the
+    /// second with an empty child (4) whose child holds points (5); the leaves' children known (none)
+    fn octree() -> SpatialTree<()> {
+        let mut tree = SpatialTree::new(DVec3::ZERO);
+
+        tree.set_roots(&[tree_node(HAS_CONTENT)]);
+        tree.add_children(0, &[tree_node(HAS_CONTENT), tree_node(HAS_CONTENT)]);
+        tree.add_children(1, &[tree_node(HAS_CONTENT)]);
+        tree.add_children(2, &[tree_node(0)]);
+        tree.add_children(4, &[tree_node(HAS_CONTENT)]);
+        tree.add_children(3, &[]);
+        tree.add_children(5, &[]);
+
+        tree
+    }
+
+    #[test]
+    fn a_node_covered_by_finer_nodes_drawn_is_sized_at_their_level() {
+        let tree = octree();
+        let all = |_: u32| true;
+
+        // Under the root: 1 then 3 on one side, 2 then (through the empty 4) 5 on the other: two levels down
+        assert_eq!(size_level(&tree, 0, &all), 2);
+        assert_eq!(size_level(&tree, 1, &all), 1);
+        assert_eq!(size_level(&tree, 2, &all), 2);
+        assert_eq!(size_level(&tree, 3, &all), 0);
+    }
+
+    #[test]
+    fn a_child_not_drawn_keeps_its_parent_at_its_own_level() {
+        let tree = octree();
+
+        assert_eq!(size_level(&tree, 0, &|n| n != 2), 0);
+        assert_eq!(size_level(&tree, 0, &|n| n != 3), 1);
+        assert_eq!(size_level(&tree, 2, &|n| n != 5), 0);
+    }
+
+    #[test]
+    fn children_not_known_yet_cover_nothing() {
+        let mut tree = SpatialTree::<()>::new(DVec3::ZERO);
+
+        tree.set_roots(&[tree_node(HAS_CONTENT)]);
+        tree.add_children(
+            0,
+            &[
+                tree_node(HAS_CONTENT),
+                tree_node(0),
+                tree_node(HAS_CONTENT | CHILDREN_IN_CONTENT),
+            ],
+        );
+        tree.add_children(1, &[]);
+
+        // The empty child 2's children not asked yet, the page 3 not drawn: the root at its own level
+        assert_eq!(size_level(&tree, 0, &|n| n != 3), 0);
+        assert_eq!(size_level(&tree, 1, &|_| true), 0);
+    }
+
+    #[test]
+    fn a_page_read_stands_for_its_node_and_is_not_a_level() {
+        let mut tree = SpatialTree::<()>::new(DVec3::ZERO);
+
+        // A root holding points, its one child a hierarchy page that gave the node it stands for (2), holding points
+        tree.set_roots(&[tree_node(HAS_CONTENT)]);
+        tree.add_children(0, &[tree_node(HAS_CONTENT | CHILDREN_IN_CONTENT)]);
+        tree.add_children_from_content(1, &[tree_node(HAS_CONTENT)]);
+        tree.add_children(2, &[]);
+
+        assert_eq!(size_level(&tree, 0, &|_| true), 1);
+        assert_eq!(size_level(&tree, 0, &|n| n != 2), 0);
     }
 }

@@ -16,8 +16,9 @@ use isard_graphic_engine::streaming::{
     COVER_LEVELS, Counts, Load, Measure, Policy, REPLACING_LEVELS, Streaming, View as StreamView,
 };
 use isard_layers::relief::kept::{KeptAltitudes, kept_tile};
-use isard_layers::xyz::source::{RASTER_PIXELS, XyzSource, key_tile};
+use isard_layers::xyz::source::{RASTER_PIXELS, XyzSource};
 use isard_map::camera::View;
+use isard_map::camera::tiles::key_tile;
 use isard_map::camera::tiles::{ReliefTops, StreamedTiles, TileId, TileMeasure};
 use isard_rhi::memory::{ArrayFormat, Gpu, Image};
 use std::collections::HashSet;
