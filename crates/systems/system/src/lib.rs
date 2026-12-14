@@ -23,7 +23,7 @@ pub mod web;
 pub use ports::clock::Clock;
 pub use ports::fetch::{Answer, Fetch, FetchError, IntoBytes, Priority, Request, Timeout};
 pub use ports::image_decode::{DecodeError, DecodeSize, Decoded, ImageDecode, edges};
-pub use ports::tasks::{HostedTasks, Output, Task, Tasks};
+pub use ports::tasks::{HostedTasks, Output, Task, Tasks, next_task_id};
 
 /// FNV-1a, 64 bits: the name of a cached answer's file natively, the fingerprint of a source's blank tiles
 #[must_use]
