@@ -182,14 +182,17 @@ export const BUDGETS = {
   //      tile decoder                                                                                         +3.7
   // 72   that vector tile read by isard's one MVT reader (`isard-layers`): its columns, its errors named (68.6 KB
   //      measured)                                                                                            +0.4
-  'isard_points_bg.wasm': 72,
+  // 88   the point clouds' tasks run here (`runPointCloudTask`, slice 21.4): the Fetch port's downloads (wasm-bindgen's
+  //      promises, the abort, the page's request rules), a COPC file's head read for its VLRs (84.0 KB measured)  +16
+  'isard_points_bg.wasm': 88,
   /** The Potree module (the point cloud module with Brotli and its dictionary: Potree 2.0's BROTLI nodes), loaded by the
    * decoding workers with the first BROTLI node only */
   // 141  set with Potree 2.0's BROTLI nodes: the point cloud module and Brotli (its dictionary 120 KB raw)
   // 146.1 brotli-decompressor 6: Potree 2.0's BROTLI nodes decoded twice as fast (the iTowns lion, wasm: 277 ms, not 575) +5.1
   // 155.3 laz 0.14, the point cloud module's (147.9 KB measured)                                          +9.2
   // 163.9 the system crate's web ports, `createImageBitmap` (156.1 KB measured, budget +5 %)              +8.6
-  'isard_potree_bg.wasm': 163.9,
+  // 185.2 the point clouds' tasks, as the point cloud module (slice 21.4; 176.4 KB measured)                  +21.3
+  'isard_potree_bg.wasm': 185.2,
   /** The 3D Tiles module (a tile's content decoded for the GPU: b3dm, i3dm, cmpt, glb, pnts, meshopt), loaded by the decoding
    * workers with the first tile */
   // 72.5 Gaussian splats (KHR_gaussian_splatting, its SPZ streams): their covariances for the GPU            +5.9
@@ -391,7 +394,9 @@ export const BUDGETS = {
   // 46.7 `addModels`' format (`'glb' | 'collada'`) passed to the engine (44.5 KB measured)                  +2.3
   // 49.1 the point cloud module's glue built from bindings/points, its exports' errors documented (46.8 KB
   //      measured, budget +5 %)                                                                           +2.4
-  bindings: 49.1,
+  // 52.2 the point clouds' tasks: `setPointCloudTasks`, `pointCloudArrived`, `pointCloudFailed`, the point cloud
+  //      module's `runPointCloudTask` and request rules in place of its decoders (49.7 KB measured)          +3.1
+  bindings: 52.2,
   /** The other modules' bindings in dist/wasm (wasm-bindgen): the grid module's, and those the workers bundle a copy of
    * (3D Tiles, SOG, Potree, vector tiles, Draco, KTX2) */
   // 56   set when the package's modules were all counted (#510): 53.3 KB measured, 35.9 of it the fallback's
@@ -413,7 +418,8 @@ export const BUDGETS = {
   //      measured)                                                                                         +6.8
   // 53.6 `geoplateformeWfs` and `ogcFeatures` in the services module (their pages asked and gathered, slice 17.5;
   //      51.0 KB measured)                                                                                   +1.8
-  'other bindings': 53.6,
+  // 56.7 the Potree module's glue: the point clouds' tasks (slice 21.4; 54.0 KB measured)                       +3.1
+  'other bindings': 56.7,
   /** The decoding worker (3D Tiles, glTF, COPC), with the bindings of the modules it runs */
   // 13  COPC chunks (their range requests, the point cloud module's bindings)                     +1.4
   // 15  bindings of the vector tiles drawn as geometry                                            +0.2

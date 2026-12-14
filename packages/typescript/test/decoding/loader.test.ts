@@ -223,30 +223,17 @@ describe('failures', () => {
 });
 
 describe('point clouds', () => {
-  test('a COPC chunk goes to a worker with what decodes it, and resolves with its vertices', async () => {
+  test("a point cloud's task goes to a worker, and resolves with its words", async () => {
     const l = loader(1);
-    const laz = new Uint8Array([1]);
-    const layout = new Float64Array(8);
-    const grid = new Float64Array(30);
-    const done = l.loadPoints(5, 'c.copc.laz', 100, 20, laz, layout, grid, 7, 'low');
+    const task = Uint8Array.of(4, 1, 2);
+    const done = l.loadPointCloud(5, task);
 
-    expect(worker(0).messages[1]).toEqual({
-      type: 'points',
-      id: 5,
-      url: 'c.copc.laz',
-      offset: 100,
-      size: 20,
-      laz,
-      layout,
-      grid,
-      count: 7,
-      priority: 'low',
-    });
+    expect(worker(0).messages[1]).toEqual({ type: 'pointCloud', id: 5, input: task });
 
-    const vertices = new Uint8Array(140);
+    const words = BigUint64Array.of(2n, 3n);
 
-    worker(0).reply({ type: 'points', id: 5, vertices });
-    expect(await done).toBe(vertices);
+    worker(0).reply({ type: 'pointCloud', id: 5, words });
+    expect((await done).words).toBe(words);
     l.destroy();
   });
 });

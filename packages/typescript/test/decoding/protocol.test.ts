@@ -507,159 +507,62 @@ describe('IFC models', () => {
   });
 });
 
-describe('COPC chunks', () => {
-  const laz = new Uint8Array([1, 2]);
-  const layout = Float64Array.of(6, 30, 0.01, 0.01, 0.01, 0, 0, 0);
-  const grid = new Float64Array(30);
-  const points = (id: number, extra: Partial<Extract<WorkerRequest, { type: 'points' }>> = {}) =>
-    send({ type: 'points', id, url: 'cloud.copc.laz', offset: 1000, size: 50, laz, layout, grid, count: 4, ...extra });
-  const partial = (bytes = 50) => new Response(new Uint8Array(bytes), { status: 206 });
+describe("a point cloud's task", () => {
+  const input = Uint8Array.of(4, 1, 2);
 
   beforeEach(() => {
-    pointsWasm.init.mockClear();
-    pointsWasm.decodeCopc.mockClear();
+    pointsWasm.runPointCloudTask.mockClear();
+    potreeWasm.runPointCloudTask.mockClear();
   });
 
-  test('a chunk is fetched by its range, decoded by the point cloud module, its vertices transferred', async () => {
-    respond = async () => partial();
-    points(1, { priority: 'high' });
+  test('run by the point cloud module, loaded once with the request rules, its words transferred', async () => {
+    send({ type: 'pointCloud', id: 1, input });
 
     const [answer] = await answered(1);
 
-    expect(fetches[0]?.url).toBe('cloud.copc.laz');
-    expect(fetches[0]?.init.headers).toEqual({ Range: 'bytes=1000-1049' });
-    expect(fetches[0]?.init.priority).toBe('high');
     expect(pointsWasm.init).toHaveBeenCalledWith({ module_or_path: expect.any(Promise) });
     expect(fetches.map(({ url }) => url)).toContain('https://example.org/isard_points_bg.wasm');
+    expect(pointsWasm.setRequestHeaders).toHaveBeenCalled();
+    expect(pointsWasm.runPointCloudTask.mock.calls[0]?.[0]).toEqual(input);
 
-    const [chunk, givenLaz, givenLayout, givenGrid, count] = pointsWasm.decodeCopc.mock.calls[0] ?? [];
+    const words = (answer?.message as { words: BigUint64Array } | undefined)?.words ?? new BigUint64Array();
 
-    expect([chunk?.length, givenLaz, givenLayout, givenGrid, count]).toEqual([50, laz, layout, grid, 4]);
-    expect(answer?.message.type).toBe('points');
-
-    const vertices = (answer?.message as { vertices: Uint8Array } | undefined)?.vertices ?? new Uint8Array();
-
-    expect(vertices.length).toBe(80);
-    expect(answer?.transfer).toEqual([vertices.buffer]);
-    // Loaded once for every chunk
-    points(2);
+    expect(answer?.message.type).toBe('pointCloud');
+    expect([...words]).toEqual([5n]);
+    expect(answer?.transfer).toEqual([words.buffer]);
+    send({ type: 'pointCloud', id: 2, input });
     await answered(2);
     expect(pointsWasm.init).toHaveBeenCalledTimes(1);
-  });
-
-  test('a server turning requests away (429) is asked again after a pause', async () => {
-    let calls = 0;
-
-    respond = async () => {
-      calls += 1;
-
-      return calls === 1 ? new Response('', { status: 429, headers: { 'Retry-After': '0.01' } }) : partial();
-    };
-    points(3);
-
-    const [answer] = await answered(1);
-
-    expect(calls).toBe(2);
-    expect(answer?.message.type).toBe('points');
-  });
-
-  test('a server ignoring the range is an error, its body not read; a decoding failure too', async () => {
-    respond = async () => new Response(new Uint8Array(10), { status: 200, headers: { 'Content-Length': '99999' } });
-    points(4);
-
-    const [answer] = await answered(1);
-
-    expect(answer?.message).toMatchObject({ type: 'error', id: 4, aborted: false });
-    expect(String((answer?.message as { error: string } | undefined)?.error)).toContain('range');
-    expect(pointsWasm.decodeCopc).not.toHaveBeenCalled();
-    respond = async () => partial();
-    pointsWasm.decodeCopc.mockImplementationOnce(() => {
-      throw new Error('LAZ chunk: failed to fill whole buffer');
-    });
-    points(5);
-    expect((await answered(2))[1]?.message).toMatchObject({ type: 'error', id: 5 });
-  });
-
-  test('an aborted chunk is answered as aborted', async () => {
-    respond = ({ init }) =>
-      new Promise((_, reject) =>
-        init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))),
-      );
-    points(6);
-    await new Promise((r) => setTimeout(r, 0));
-    send({ type: 'abort', id: 6 });
-    expect((await answered(1))[0]?.message).toMatchObject({ type: 'error', id: 6, aborted: true });
-  });
-});
-
-describe('EPT nodes', () => {
-  test("a node's whole file fetched (no range), decoded by the point cloud module, its vertices transferred", async () => {
-    const grid = new Float64Array(30);
-
-    respond = async () => new Response(new Uint8Array(70), { status: 200 });
-    send({ type: 'pointsFile', id: 40, url: 'ept-data/2-0-2-2.laz', grid, priority: 'low' });
-
-    const [answer] = await answered(1);
-
-    expect(fetches.at(-1)?.url).toBe('ept-data/2-0-2-2.laz');
-    expect(fetches.at(-1)?.init.headers).toBeUndefined();
-    expect(pointsWasm.decodeLazFile.mock.calls.at(-1)?.[0]?.length).toBe(70);
-    expect(pointsWasm.decodeLazFile.mock.calls.at(-1)?.[1]).toBe(grid);
-    expect((answer?.message as { vertices: Uint8Array } | undefined)?.vertices.length).toBe(60);
-
-    // A node the server does not have: an error, not points
-    respond = async () => new Response('', { status: 404 });
-    send({ type: 'pointsFile', id: 41, url: 'ept-data/9-9-9-9.laz', grid });
-
-    const missing = (await answered(2))[1];
-
-    expect(missing?.message.type).toBe('error');
-  });
-});
-
-describe("LiDAR HD's tiles", () => {
-  test('a vector tile of their footprints read by the point cloud module; none where there is no tile', async () => {
-    respond = async () => new Response(new Uint8Array(30), { status: 200 });
-    send({ type: 'lidarHdTile', id: 60, url: 'lidar/12/2074/1409.pbf', tile: [12, 2074, 1409] });
-
-    const [answer] = await answered(1);
-
-    expect(pointsWasm.readLidarHdTile.mock.calls.at(-1)?.[0]?.length).toBe(30);
-    expect([...(pointsWasm.readLidarHdTile.mock.calls.at(-1)?.[1] ?? [])]).toEqual([12, 2074, 1409]);
-    expect((answer?.message as { vertices: Uint8Array } | undefined)?.vertices.length).toBe(44);
-
-    // No tile here (404): no file, not an error
-    respond = async () => new Response('', { status: 404 });
-    send({ type: 'lidarHdTile', id: 61, url: 'lidar/12/0/0.pbf', tile: [12, 0, 0] });
-
-    const none = (await answered(2))[1];
-
-    expect((none?.message as { vertices: Uint8Array } | undefined)?.vertices.length).toBe(0);
-  });
-});
-
-describe('Potree nodes', () => {
-  test('a node fetched by its range of octree.bin, decoded by the point cloud module as its layout says', async () => {
-    const [layout, grid] = [Float64Array.of(0, 0.01, 0.01, 0.01, 0, 0, 0, 0, 12), new Float64Array(30)];
-
-    respond = async () => new Response(new Uint8Array(40), { status: 206 });
-    send({ type: 'potree', id: 50, url: 'lion/octree.bin', offset: 100, size: 40, layout, grid, count: 2 });
-
-    const [answer] = await answered(1);
-
-    expect(fetches.at(-1)?.init.headers).toEqual({ Range: 'bytes=100-139' });
-    expect(pointsWasm.decodePotree.mock.calls.at(-1)?.slice(1)).toEqual([layout, grid, 2]);
-    expect((answer?.message as { vertices: Uint8Array } | undefined)?.vertices.length).toBe(40);
-    // DEFAULT: the point cloud module; BROTLI: the Potree module, loaded then
+    // A DEFAULT node, not BROTLI: the Potree module not loaded
     expect(potreeWasm.init).not.toHaveBeenCalled();
+  });
 
-    const brotli = Float64Array.of(1, 0.01, 0.01, 0.01, 0, 0, 0, 0, 12);
-
-    send({ type: 'potree', id: 51, url: 'lion/octree.bin', offset: 100, size: 40, layout: brotli, grid, count: 3 });
-    await answered(2);
+  test("a Potree BROTLI node's by the Potree module, loaded then", async () => {
+    send({ type: 'pointCloud', id: 3, input: Uint8Array.of(9) });
+    await answered(1);
     expect(potreeWasm.init).toHaveBeenCalledWith({ module_or_path: expect.any(Promise) });
     expect(fetches.map(({ url }) => url)).toContain('https://example.org/isard_potree_bg.wasm');
-    expect(potreeWasm.decodePotree.mock.calls.at(-1)?.[3]).toBe(3);
+    expect(potreeWasm.runPointCloudTask).toHaveBeenCalledTimes(1);
+    expect(pointsWasm.runPointCloudTask).not.toHaveBeenCalled();
+  });
+
+  test('a failure is an error; an aborted task is answered as aborted', async () => {
+    pointsWasm.runPointCloudTask.mockImplementationOnce(async () => {
+      throw new Error('isard: cloud.copc.laz: HTTP 500');
+    });
+    send({ type: 'pointCloud', id: 4, input });
+    expect((await answered(1))[0]?.message).toMatchObject({ type: 'error', id: 4, aborted: false });
+
+    pointsWasm.runPointCloudTask.mockImplementationOnce(
+      (_input, signal) =>
+        new Promise((_, reject) =>
+          signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))),
+        ),
+    );
+    send({ type: 'pointCloud', id: 5, input });
+    await new Promise((r) => setTimeout(r, 0));
+    send({ type: 'abort', id: 5 });
+    expect((await answered(2))[1]?.message).toMatchObject({ type: 'error', id: 5, aborted: true });
   });
 });
 

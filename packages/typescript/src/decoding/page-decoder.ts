@@ -53,6 +53,11 @@ export class PageDecoder {
     return this.job<Required<TaskWords>>(id, (job) => ({ type: 'tiles3d', id: job, input }));
   }
 
+  /** @internal Runs a point cloud's task (`TileLoader.loadPointCloud`'s arguments) */
+  loadPointCloud(id: number, input: Uint8Array<ArrayBuffer>): Promise<TaskWords> {
+    return this.job<TaskWords>(id, (job) => ({ type: 'pointCloud', id: job, input }));
+  }
+
   /** @internal Fetches and decodes a model layer's file at `url` (`TileLoader.loadModel`'s arguments) */
   async loadModel(
     id: number,
@@ -99,7 +104,7 @@ export class PageDecoder {
    * (an IFC file's storeys before its last to `storey`) */
   private job<T extends DecodedModel>(
     id: number,
-    message: (job: number) => Extract<WorkerRequest, { type: 'load' | 'tiles3d' }>,
+    message: (job: number) => Extract<WorkerRequest, { type: 'load' | 'tiles3d' | 'pointCloud' }>,
     storey?: (part: IfcStoreyPart) => void,
   ): Promise<T> {
     const job = nextJob++;
@@ -159,7 +164,7 @@ export class PageDecoder {
 
 /** A load's reply, settling its promise */
 const settle = (pending: Pending, reply: WorkerReply): void => {
-  if (reply.type === 'tiles3d' || reply.type === 'model') pending.resolve(reply);
+  if (reply.type === 'tiles3d' || reply.type === 'model' || reply.type === 'pointCloud') pending.resolve(reply);
   else if (reply.type === 'ifcStorey' && !reply.last) pending.storey?.(reply);
   else if (reply.type === 'ifcStorey') pending.resolve(reply);
   else if (reply.type === 'error') {

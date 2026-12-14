@@ -167,7 +167,7 @@ impl PointCloudLayer {
             };
 
             match loaded {
-                Ok(Loaded::Children(bytes)) => self.receive_children(node, &bytes),
+                Ok(Loaded::Children(bytes)) => self.receive_children(node, &bytes, now),
                 Ok(Loaded::Files(files)) => self.receive_files(node, Ok(files), now),
                 Ok(Loaded::Vertices(vertices)) => {
                     if let Some(anchor) = request.anchor {
@@ -199,13 +199,20 @@ impl PointCloudLayer {
         }
     }
 
-    /// A head's or a hierarchy page's bytes arrived for node `node`, read as its content says
-    fn receive_children(&mut self, node: u32, bytes: &[u8]) {
+    /// The bytes of a head, a hierarchy page or a VPC arrived for node `node`, read as its content says
+    fn receive_children(&mut self, node: u32, bytes: &[u8], now: f64) {
         let key = self.streaming.tree().key(node);
 
         match self.source.as_ref().and_then(|source| source.content(key)) {
             Some(Content::Head { .. }) => self.receive_head((node, key), bytes),
             Some(Content::Page { .. }) => self.receive_page((node, key), bytes),
+            // The others' URLs against its own (a `data:` URL holds one)
+            Some(Content::Vpc(url)) => {
+                let base = (!url.starts_with("data:")).then_some(url);
+                let files = isard_layers::lidar::files::vpc::files(bytes, base);
+
+                self.receive_files(node, files, now);
+            }
             _ => {}
         }
     }

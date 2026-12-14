@@ -2,9 +2,10 @@
 //! input is what the streaming asked for (`PointCloudTask`): a file's head, a hierarchy page, a cell of `LiDAR HD`'s
 //! index or a Virtual Point Cloud (its files), or a node (its points, with the grid that places them). Its function
 //! downloads it through the `Fetch` port (HTTP range requests for a COPC file's head, pages and chunks, as the server
-//! answers them) and gives, in one buffer of words (`Loaded`), the head's or the page's bytes (read by the layer, which
-//! knows the file's CRS: the D1 decision of slice 20, the loading of a node gives a content or its children), the
-//! files, or the node's vertices decoded here (`points`).
+//! answers them) and gives, in one buffer of words (`Loaded`), the bytes of a head, a page or a VPC (read by the layer,
+//! which knows the file's CRS: the D1 decision of slice 20, the loading of a node gives a content or its children),
+//! the files of an index tile (read here: the engine carries no vector tile decoder), or the node's vertices decoded
+//! here (`points`).
 //!
 //! The same function runs on both hosts: natively on the application's threads (`download_and_decode`), in a browser
 //! on the page's decoding workers through the point cloud module (`bindings/points`, the Potree module for a `BROTLI`
@@ -377,9 +378,10 @@ impl Vertices {
 /// What a point cloud's task gave, read back from its words (`Loaded::from_words`)
 #[derive(Debug, PartialEq)]
 pub enum Loaded {
-    /// A head's or a hierarchy page's bytes, read by the layer with the file's CRS
+    /// The bytes of a head or a hierarchy page (read by the layer with the file's CRS), or of a Virtual Point Cloud (its
+    /// files read by the layer, as a tileset's)
     Children(Vec<u8>),
-    /// The files of a cell or of a Virtual Point Cloud
+    /// The files of a cell of `LiDAR HD`'s index
     Files(Vec<PointCloudFile>),
     /// A node's vertices
     Vertices(Vertices),
@@ -544,16 +546,7 @@ async fn load<F: Fetch<Body: IntoBytes>>(fetch: &F, task: &PointCloudTask) -> Re
 
             Some(Loaded::Files(files))
         }
-        PointCloudTask::Vpc { url } => match download(fetch, url, None, priority).await? {
-            Some(bytes) => {
-                let base = (!url.starts_with("data:")).then_some(url.as_str());
-
-                Some(Loaded::Files(
-                    super::files::vpc::files(&bytes, base).map_err(Failed::Decode)?,
-                ))
-            }
-            None => None,
-        },
+        PointCloudTask::Vpc { url } => download(fetch, url, None, priority).await?.map(Loaded::Children),
         PointCloudTask::Node(node) => match download(fetch, &node.url, node.range.clone(), priority).await? {
             Some(bytes) => Some(Loaded::Vertices(Vertices::new(
                 &decode(&node.points, &bytes, &node.grid).map_err(Failed::Decode)?,
@@ -691,8 +684,8 @@ impl PointCloudTasks {
         self.finished.insert(id, output);
     }
 
-    /// What task `id` gave, once it finished: a head's or a page's bytes, files, a node's vertices, or why it could not
-    /// be loaded
+    /// What task `id` gave, once it finished: the bytes of a head, a page or a VPC, files, a node's vertices, or why it
+    /// could not be loaded
     pub fn take(&mut self, id: u32) -> Option<Result<Loaded, String>> {
         if let Some(host) = &mut self.host {
             self.finished.extend(host.finished());
