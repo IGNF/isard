@@ -183,7 +183,7 @@ impl Engine {
     /// (`pointCloudPoint`)
     #[cfg(not(target_arch = "wasm32"))]
     #[must_use]
-    pub fn point_cloud_point(&self, hit: &Hit) -> Option<crate::render::layers::points::copc::PointCloudPoint> {
+    pub fn point_cloud_point(&self, hit: &Hit) -> Option<isard_layers::lidar::pick::PointCloudPoint> {
         self.picking
             .details
             .iter()

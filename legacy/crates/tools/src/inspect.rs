@@ -1,7 +1,7 @@
 //! `isard inspect`: a file read by the crate that owns its format, as the map reads it, and what that crate understands
 //! of it said in a short report, naming the function that read each part. The format is found by the file's first bytes:
 //!
-//! - `LASF` (LAS, LAZ, the head of a COPC file): `isard-lidar` (`inspect::lidar`)
+//! - `LASF` (LAS, LAZ, the head of a COPC file): `isard-layers`' `lidar` (`inspect::lidar`)
 //! - `GRIB`, `CDF` (GRIB2, classic NetCDF): `isard-weather` (`inspect::weather`)
 //! - `glTF`, `b3dm`, `i3dm`, `pnts`, `cmpt`, a zip (SOG splats): `isard-tiles3d` (`inspect::tiles3d`)
 //!
@@ -22,7 +22,7 @@ use std::path::Path;
 /// The formats told apart by their first bytes, and the crate reading each
 #[derive(Debug)]
 enum Format {
-    /// LAS 1.0 to 1.4, LAZ, COPC: `isard-lidar`
+    /// LAS 1.0 to 1.4, LAZ, COPC: `isard-layers`' `lidar`
     Las,
     /// GRIB2, classic NetCDF: `isard-weather`
     Grid,

@@ -1774,40 +1774,14 @@ fn copc_edl() {
     );
 }
 
-/// The look of `copc_file`'s cloud as the layer looks it (`copc::draw`'s `look_of`): its points have colors, the range
-/// of its ramp the style's, else the file's `altitudes`
-fn cloud_look(parsed: &lidar::stream::Style, altitudes: [f64; 2]) -> isard_graphic_engine::renderer::points::PointLook {
-    use isard_graphic_engine::renderer::points::{PointColor, PointLook};
-
-    let color = match parsed.color_by.unwrap_or(lidar::stream::ColorBy::Rgb) {
-        lidar::stream::ColorBy::Rgb => PointColor::Rgb,
-        lidar::stream::ColorBy::Classification => PointColor::Classification,
-        lidar::stream::ColorBy::Elevation => PointColor::Elevation,
-        lidar::stream::ColorBy::Intensity => PointColor::Intensity,
-    };
-    let range = match color {
-        PointColor::Elevation if parsed.elevation.iter().all(|v| v.is_finite()) => parsed.elevation,
-        PointColor::Elevation => altitudes,
-        _ => [0.0, 1.0],
-    };
-    PointLook {
-        color,
-        size: parsed.size,
-        max_size: parsed.max_size,
-        adaptive: parsed.adaptive,
-        round: parsed.round,
-        range,
-    }
-}
-
 /// `copc_file`'s root drawn by Metal from the scene's list, styled by the page's numbers (`style`, its classes and ramp
-/// grey) if any, as the layer looks it (`copc::draw`'s `look`), cut by `clip` (`setClipVolume`'s numbers, above the
+/// grey) if any, as the layer looks it (`PointStyle::look`), cut by `clip` (`setClipVolume`'s numbers, above the
 /// ellipsoid) if any, compared with wgpu's picture `name`
 fn copc_picture(name: &str, style: Option<&[f64]>, clip: Option<&[f64]>) {
     use isard_graphic_engine::renderer::points::{PointDraws, PointNode, PointsFrame};
     use isard_layers::lidar::copc::{Copc, Head, Key, parse_page};
     use isard_layers::lidar::frame::{Units, geodetic, node_grid};
-    use lidar::stream::Style;
+    use isard_layers::lidar::style::PointStyle;
 
     let Some(renderer) = Renderer::new() else {
         let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
@@ -1853,10 +1827,10 @@ fn copc_picture(name: &str, style: Option<&[f64]>, clip: Option<&[f64]>) {
 
     let view = camera.view();
     let frame = frame(gpu, (&camera, &view));
-    // As the layer looks and places them (`copc::draw`'s `look_of`, `place_node`): the file has colors, its altitudes
-    // its header's
-    let parsed = style.map_or_else(Style::default, Style::parse);
-    let look = cloud_look(&parsed, [header.min[2], header.max[2]]);
+    // As the layer looks and places them (`PointStyle::look`, `lidar::layer`'s `place_node`): the file has colors, its
+    // altitudes its header's
+    let parsed = style.map_or_else(PointStyle::default, PointStyle::parse);
+    let look = parsed.look(true, Some([header.min[2], header.max[2]]), None);
     let (strength, radius) = parsed.edl;
     let shading = (strength > 0.0).then_some(isard_graphic_engine::renderer::edl::Shading {
         strength,

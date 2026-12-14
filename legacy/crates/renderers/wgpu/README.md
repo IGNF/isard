@@ -161,7 +161,7 @@ flowchart TB
   order of the passes), so it is not cut into crates by trade; its `render/layers/*` already follow the trades, and
   will be grouped under their names once the draw lists cover them (#501).
 - **What it uses.** Every pure crate: `isard-core`, `isard-geodesy`, `isard-weather` (the flow layers' particles), and
-  `isard-layers` and `isard-lidar` (natively with their decoders: Draco, KTX2, LAZ, Brotli). No pure crate depends on it (`scripts/lint/dependency-rule.ts`).
+  `isard-layers` (natively with their decoders: Draco, KTX2, LAZ, Brotli). No pure crate depends on it (`scripts/lint/dependency-rule.ts`).
 - **Cargo's layout.** `src/`: the code, its WGSL beside it, each module's unit tests inline at its end;
   `tests/native.rs`: a frame drawn natively, headless, compared with its pictures in `data/native/`.
 

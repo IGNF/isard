@@ -56,7 +56,7 @@ extern "C" {
     fn cancel(this: &Tiles3dTaskHost, request: u32);
 }
 
-/// `Tasks` on the page's decoding workers: each task numbered as one request of the worker pool (`next_request`, which
+/// `Tasks` on the page's decoding workers: each task numbered as one request of the worker pool (`isard_system::next_task_id`, which
 /// the models share), its result given back through the page's own call (`tiles3dArrived`, `tiles3dFailed`)
 #[cfg(target_arch = "wasm32")]
 struct PageTiles3dTasks(Tiles3dTaskHost);
