@@ -13,6 +13,9 @@ pub const INDEX_LAYER: &str = "nuage_dalle";
 /// Read at this zoom: tiles of 4 to 5 km over France, some 50 KB each
 pub const INDEX_ZOOM: u32 = 12;
 
+/// The side of `LiDAR HD`'s files (metres): a square kilometre each
+pub const LIDAR_HD_FILE_SIDE: f64 = 1000.0;
+
 /// A vector tile: its zoom, column and row
 pub type Tile = (u32, u32, u32);
 

@@ -20,7 +20,7 @@
 
 use super::copc::{Entry as PageEntry, Info, Key, MAX_PAGE, Page};
 use super::files::PointCloudFile;
-use super::files::lidar_hd::INDEX_ZOOM;
+use super::files::lidar_hd::{INDEX_ZOOM, LIDAR_HD_FILE_SIDE};
 use super::frame::{self, Units};
 use glam::DVec3;
 use isard_geodesy::body as geodesy;
@@ -33,14 +33,11 @@ use isard_map::camera::volumes::{OrientedBox, Volume};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// Most nodes of a file's octree: a page past it is refused
-pub const MAX_NODES: usize = 1 << 20;
+const MAX_NODES: usize = 1 << 20;
 
 /// The cells across an octree's root, which the spacing of its points is its side over: a file's error before its head
 /// is read (Potree's 128; `LiDAR HD`'s COPC files have 147, an EPT 256: a file is opened a little early rather than late)
-pub const ROOT_CELLS: f64 = 128.0;
-
-/// The side of `LiDAR HD`'s files (metres): a square kilometre each
-pub const LIDAR_HD_FILE_SIDE: f64 = 1000.0;
+const ROOT_CELLS: f64 = 128.0;
 
 /// Tiles of the quadtree up to this side (metres) are measured by their box on the ground besides their sphere: larger
 /// ones are too curved to be one
