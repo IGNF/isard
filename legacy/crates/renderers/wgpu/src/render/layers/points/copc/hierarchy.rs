@@ -1,11 +1,12 @@
-//! The heads and the hierarchy pages of the files: fetched by range requests as the streaming asks, parsed by
-//! `isard_layers::lidar` (COPC, EPT, Potree), the CRS asked of the page (`resolve`), read into the tree's source
+//! The heads and the hierarchy pages of the files, as their tasks gave them (`tasks`): parsed by `isard_layers::lidar`
+//! (COPC, EPT, Potree), the CRS asked of the page (`resolve`), read into the tree's source
 //! (`PointCloudSource::read_head`, `read_page`)
 
-use super::{Arrival, PointCloudLayer, Request, Stop};
+use super::PointCloudLayer;
 #[cfg(target_arch = "wasm32")]
 use crate::js::get as js_get;
-use isard_layers::lidar::copc::{Copc, Entry, Head, Info, Key, MAX_PAGE, Page, parse_page};
+use isard_layers::lidar::copc::{Copc, Entry, Head, Info, Key, parse_page};
+use isard_layers::lidar::files::{folder, is_ept, is_potree, is_potree1};
 use isard_layers::lidar::frame::Units;
 use isard_layers::lidar::points::Layout;
 use isard_layers::lidar::source::Content;
@@ -61,63 +62,6 @@ impl PointCloudCrs {
         }
     }
 }
-
-/// A file whole: a Potree's or an EPT's metadata, a node's own file
-async fn fetch_file(url: &str) -> Result<Vec<u8>, String> {
-    #[cfg(target_arch = "wasm32")]
-    return browser_fetch(isard_system::Request {
-        priority: isard_system::Priority::High,
-        ..isard_system::Request::new(url)
-    })
-    .await;
-    #[cfg(not(target_arch = "wasm32"))]
-    return crate::host::native::fetch_bytes(url, false, &crate::host::Abort::default()).await;
-}
-
-/// `length` bytes of a file from `start` (a range request): a COPC file's head, a hierarchy page
-async fn fetch_range(url: &str, start: u64, length: u64) -> Result<Vec<u8>, String> {
-    #[cfg(target_arch = "wasm32")]
-    {
-        let body = browser_fetch(isard_system::Request {
-            priority: isard_system::Priority::High,
-            range: Some(start..start + length.max(1)),
-            ..isard_system::Request::new(url)
-        })
-        .await?;
-        let length = usize::try_from(length).map_err(|e| e.to_string())?;
-
-        // A server that ignores ranges answers with the whole file: cut when it holds the range (a small file)
-        if body.len() <= length {
-            return Ok(body);
-        }
-
-        let start = usize::try_from(start).map_err(|e| e.to_string())?;
-
-        body.get(start..start + length)
-            .map(<[u8]>::to_vec)
-            .ok_or_else(|| format!("{url}: the server ignores range requests (HTTP 206 expected)"))
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    return crate::host::native::fetch_range(url, start, length, (&crate::host::Abort::default(), 1)).await;
-}
-
-/// A request through the browser's `Fetch` port (`isard_system::web::Browser`, the page's request rules): its body,
-/// nothing there an error
-#[cfg(target_arch = "wasm32")]
-pub(super) async fn browser_fetch(request: isard_system::Request) -> Result<Vec<u8>, String> {
-    use isard_system::Fetch as _;
-
-    match isard_system::web::Browser::new(None).fetch(&request).await {
-        Ok(Some(body)) => Ok(body.to_vec()),
-        Ok(None) => Err(format!("{}: nothing there", request.url)),
-        Err(e) => Err(format!("{}: {e}", request.url)),
-    }
-}
-
-/// Bytes asked for first: the header and the VLRs of a COPC file (1.5 KB with a WKT), its info VLR at 375
-pub(super) const HEAD_BYTES: u64 = 65_536;
-/// The most the VLRs may hold
-const MAX_HEAD: usize = 16 << 20;
 
 /// How x, y pairs of a file's CRS go to longitudes and latitudes
 enum Inversion {
@@ -261,12 +205,6 @@ impl Cloud {
     }
 }
 
-/// What a head says: the file open, or more bytes to ask for (its VLRs past the first)
-enum Read {
-    Open(Box<Cloud>),
-    More(u64),
-}
-
 /// The page's own CRS for a file (`resolve`, of its WKT and the EPSG code it names): its inverse and the code it is,
 /// none to take the CRS built in
 #[cfg(target_arch = "wasm32")]
@@ -353,18 +291,18 @@ fn resolve_crs(wkt: Option<&str>, info: &Info, (resolve, options): (&Resolve, &P
 }
 
 /// A cloud open: the center of its cube placed by its CRS
-fn open(mut cloud: Cloud) -> Result<Read, String> {
+fn open(mut cloud: Cloud) -> Result<Cloud, String> {
     let [x, y, z] = cloud.info.center;
     let center = isard_layers::lidar::frame::geodetic(&[[x, y, z]], &cloud.crs.units, |xy| cloud.crs.inverse(xy))?[0];
 
     cloud.center = [center.x, center.y];
 
-    Ok(Read::Open(Box::new(cloud)))
+    Ok(cloud)
 }
 
 /// A file's head read: a Potree's `metadata.json` or `cloud.js`, an EPT's `ept.json` (`url` its address), else a COPC
 /// file's header and VLRs; the CRS from the page (`resolve`)
-fn read_head(bytes: &[u8], url: &str, crs: (&Resolve, &PointCloudCrs)) -> Result<Read, String> {
+fn read_head(bytes: &[u8], url: &str, crs: (&Resolve, &PointCloudCrs)) -> Result<Cloud, String> {
     // A cloud of files beside its metadata: its layout each node's own, this one a placeholder, its colors those of
     // the metadata
     let files = |format: Format, info: Info, wkt: Option<String>, points: u64, altitudes: [f64; 2], colors: bool| {
@@ -422,7 +360,7 @@ fn read_head(bytes: &[u8], url: &str, crs: (&Resolve, &PointCloudCrs)) -> Result
 
     let copc = match Copc::parse(bytes)? {
         Head::Ready(copc) => *copc,
-        Head::More(n) if n <= MAX_HEAD && bytes.len() < n => return Ok(Read::More(n as u64)),
+        // Its task asked for the VLRs whole, unless they were too large
         Head::More(_) => return Err("VLRs too large".into()),
     };
     let crs = resolve_crs(copc.wkt.as_deref(), &copc.info, crs)?;
@@ -449,100 +387,15 @@ fn read_head(bytes: &[u8], url: &str, crs: (&Resolve, &PointCloudCrs)) -> Result
     })
 }
 
-/// Whether a URL is an EPT's `ept.json`
-pub(super) fn is_ept(url: &str) -> bool {
-    url.split(['?', '#'])
-        .next()
-        .is_some_and(|path| path.ends_with("ept.json"))
-}
-
-/// Whether a URL is a Potree 2.0's `metadata.json`
-pub(super) fn is_potree(url: &str) -> bool {
-    url.split(['?', '#'])
-        .next()
-        .is_some_and(|path| path.ends_with("metadata.json"))
-}
-
-/// Whether a URL is a Potree 1.x's `cloud.js`
-pub(super) fn is_potree1(url: &str) -> bool {
-    url.split(['?', '#'])
-        .next()
-        .is_some_and(|path| path.ends_with("cloud.js"))
-}
-
-/// The folder of a URL, its trailing `/` included: where a cloud's other files are
-pub(super) fn folder(url: &str) -> String {
-    let path = url.split(['?', '#']).next().unwrap_or(url);
-
-    path[..path.rfind('/').map_or(0, |i| i + 1)].to_owned()
-}
-
 /// An error of a file, in the console
 pub(super) fn fail(url: &str, error: &str) {
     crate::host::error(&format!("Point cloud {url}: {error}"));
 }
 
-/// Whether a failed request is the network's (asked again after a pause), not a refusal (`setAllowedOrigins`, final)
-fn network(error: &str) -> bool {
-    #[cfg(target_arch = "wasm32")]
-    return !crate::host::web::is_refused(error);
-    #[cfg(not(target_arch = "wasm32"))]
-    return {
-        let _ = error;
-
-        true
-    };
-}
-
 impl PointCloudLayer {
-    /// Fetches the head of the file at `url` (its first `length` bytes for a COPC file) for node `node`
-    pub(super) fn fetch_head(&self, (node, id): (u32, u32), url: &str, length: u64) -> Request {
-        let url = url.to_owned();
-
-        self.spawn((node, id), async move {
-            // A Potree's or an EPT's metadata whole (a few kilobytes), a COPC file's head by a range
-            Arrival::Head(if is_ept(&url) || is_potree(&url) || is_potree1(&url) {
-                fetch_file(&url).await
-            } else {
-                fetch_range(&url, 0, length).await
-            })
-        });
-
-        Request { id, stop: Stop::Never }
-    }
-
-    /// Fetches hierarchy page `page` of node `key` of `cloud` for node `node`: the node's hierarchy file (EPT, Potree
-    /// 1.x), else the page's range, in a Potree's `hierarchy.bin` or the COPC file. None for a page too large
-    pub(super) fn fetch_page(
-        &self,
-        (node, id): (u32, u32),
-        cloud: &Cloud,
-        (key, page): (Key, Page),
-    ) -> Option<Request> {
-        if page.size > MAX_PAGE {
-            return None;
-        }
-
-        let file = cloud.node_url(&key, true);
-        let ranged = match &cloud.format {
-            Format::Potree { base, .. } => format!("{base}hierarchy.bin"),
-            _ => cloud.url.clone(),
-        };
-
-        self.spawn((node, id), async move {
-            Arrival::Page(match file {
-                Some(file) => fetch_file(&file).await,
-                None => fetch_range(&ranged, page.offset, page.size).await,
-            })
-        });
-
-        Some(Request { id, stop: Stop::Never })
-    }
-
-    /// A head arrived for node `node` (`key` in the tree): read into the tree (the file open), or its VLRs asked whole,
-    /// or given up (not a cloud, a CRS the page does not know: never asked again), or asked again after a pause (the
-    /// network)
-    pub(super) fn receive_head(&mut self, (node, key): (u32, u64), bytes: Result<Vec<u8>, String>, now: f64) {
+    /// A head arrived for node `node` (`key` in the tree): read into the tree (the file open), or given up (not a
+    /// cloud, a CRS the page does not know: never asked again)
+    pub(super) fn receive_head(&mut self, (node, key): (u32, u64), bytes: &[u8]) {
         let Some(source) = &mut self.source else {
             return;
         };
@@ -550,45 +403,27 @@ impl PointCloudLayer {
             return;
         };
         let url = url.to_owned();
-        let read = bytes
-            .map_err(|e| (network(&e), e))
-            .and_then(|b| read_head(&b, &url, (&self.resolve, &self.crs_options)).map_err(|e| (false, e)));
+        let read = read_head(bytes, &url, (&self.resolve, &self.crs_options))
+            .and_then(|cloud| Ok((source.read_head(key, cloud.info, cloud.crs.units, |xy| cloud.crs.inverse(xy))?, cloud)));
 
         match read {
-            Ok(Read::Open(cloud)) => {
-                match source.read_head(key, cloud.info, cloud.crs.units, |xy| cloud.crs.inverse(xy)) {
-                    Ok(children) => {
-                        if self.clouds.len() <= file {
-                            self.clouds.resize_with(file + 1, || None);
-                        }
-                        self.clouds[file] = Some(*cloud);
-                        self.streaming.children_loaded(node, &*source, &children);
-                    }
-                    Err(e) => {
-                        fail(&url, &e);
-                        self.streaming.missing(node);
-                    }
+            Ok((children, cloud)) => {
+                if self.clouds.len() <= file {
+                    self.clouds.resize_with(file + 1, || None);
                 }
+                self.clouds[file] = Some(cloud);
+                self.streaming.children_loaded(node, &*source, &children);
             }
-            Ok(Read::More(length)) => {
-                let request = self.fetch_head((node, super::next_request()), &url, length);
-
-                self.requests.insert(node, request);
-            }
-            Err((true, e)) => {
-                fail(&url, &format!("{e}; retried"));
-                self.retry(node, &e, now);
-            }
-            Err((false, e)) => {
+            Err(e) => {
                 fail(&url, &e);
                 self.streaming.missing(node);
             }
         }
     }
 
-    /// A hierarchy page arrived for node `node` (`key` in the tree): read into the tree, or asked again after a pause
-    /// (the network), or given up (a page that cannot be read)
-    pub(super) fn receive_page(&mut self, (node, key): (u32, u64), bytes: Result<Vec<u8>, String>, now: f64) {
+    /// A hierarchy page arrived for node `node` (`key` in the tree): read into the tree, or given up (a page that
+    /// cannot be read)
+    pub(super) fn receive_page(&mut self, (node, key): (u32, u64), bytes: &[u8]) {
         let Some(source) = &mut self.source else {
             return;
         };
@@ -598,25 +433,12 @@ impl PointCloudLayer {
         let Some(cloud) = self.clouds.get(file).and_then(Option::as_ref) else {
             return;
         };
+        let read = cloud
+            .parse_page(bytes, page)
+            .and_then(|entries| source.read_page(key, &entries, |xy| cloud.crs.inverse(xy)));
 
-        match bytes {
-            Ok(bytes) => {
-                let read = cloud
-                    .parse_page(&bytes, page)
-                    .and_then(|entries| source.read_page(key, &entries, |xy| cloud.crs.inverse(xy)));
-
-                match read {
-                    Ok(children) => self.streaming.children_loaded(node, &*source, &children),
-                    Err(e) => {
-                        fail(&cloud.url, &format!("hierarchy page: {e}"));
-                        self.streaming.missing(node);
-                    }
-                }
-            }
-            Err(e) if network(&e) => {
-                fail(&cloud.url, &format!("hierarchy page: {e}; retried"));
-                self.retry(node, &e, now);
-            }
+        match read {
+            Ok(children) => self.streaming.children_loaded(node, &*source, &children),
             Err(e) => {
                 fail(&cloud.url, &format!("hierarchy page: {e}"));
                 self.streaming.missing(node);

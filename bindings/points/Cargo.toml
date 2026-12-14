@@ -7,7 +7,7 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "The point cloud module (isard_points_bg.wasm): a point cloud's nodes decoded into vertices in the decoding workers (COPC chunks, LAS and LAZ files, Potree nodes), LiDAR HD's index tiles read; isard-layers' lidar"
+description = "The point cloud module (isard_points_bg.wasm): a point cloud's tasks run in the decoding workers (heads, hierarchy pages, LiDAR HD's index tiles, a VPC, nodes decoded into vertices); isard-layers' lidar::task"
 
 # One WebAssembly file, built by scripts/build/build.ts and loaded by the decoding workers with the first point cloud;
 # the Potree module (`bindings/potree`) is this one with Brotli, its rlib
@@ -17,7 +17,14 @@ path = "src/points.rs"
 
 [dependencies]
 isard-layers = { path = "../../crates/domain/layers", features = ["laz"] }
+# The tasks' downloads by the worker's `fetch`, with the page's request rules
+isard-system = { path = "../../crates/systems/system", features = ["web"] }
+js-sys.workspace = true
 wasm-bindgen.workspace = true
+# The downloads' promises
+wasm-bindgen-futures = "0.4"
+# The downloads' abort, the page's
+web-sys = { version = "0.3.106", features = ["AbortSignal"] }
 
 [features]
 # Potree 2.0's BROTLI nodes decoded: the Potree module's only

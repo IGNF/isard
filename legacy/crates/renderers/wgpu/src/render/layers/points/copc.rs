@@ -3,20 +3,19 @@
 //! a cloud cut in files, its files, their heads, hierarchy pages and nodes); which of its nodes the view wants, draws
 //! and loads, `isard_graphic_engine::streaming`'s (each node's points on the GPU the content of its node), measured by
 //! `isard_map::camera::volumes` (the screen's middle first), within the style's point budget and requests a second.
-//! This module fetches what the streaming asks: a cell's files, a file's head (header, VLRs) and its hierarchy pages,
-//! parsed here by `isard_layers::lidar`; the chunks of the nodes in view go to the decoding workers, which decompress
-//! them with the point cloud module and position their points through the grid made here (`lidar::frame`), and come
-//! back as vertices, uploaded a few per frame. Natively the same: the requests through the application's network
-//! (`host::native::Network`, its ranges), the nodes decoded by the decoding threads standing for the workers
-//! (`host::native::off_thread`, the same code), the CRS the application's (`PointCloudCrs`). The CRS is the page's
+//! This module asks for what the streaming wants as tasks (`isard_layers::lidar::task`, through the `Tasks` port: the
+//! page's decoding workers, natively the application's threads, the same function): a cell's files, a file's head
+//! (header, VLRs) and its hierarchy pages, parsed here with the file's CRS; a node's points decompressed and positioned
+//! there through the grid made here (`lidar::frame`), back as vertices, uploaded at the frame's upload step. The
+//! requests go through the `Fetch` port (range requests), a server asking for fewer slowing the streaming down. The CRS
+//! is the page's (natively the application's, `PointCloudCrs`)
 //! (`resolve`: the WKT of a file to the inverse projection, from proj4 or built in), the altitudes raised by the RAF20
 //! geoid where they are above it (IGN69). Nodes are kept within the map's GPU memory budget (least recently drawn
 //! unloaded first), their downloads stopped when the streaming no longer wants them.
 //!
 //! - `files`: the files of a cell or of a Virtual Point Cloud, read
-//! - `hierarchy`: the heads and the hierarchy pages, the CRS of a file
-//! - `nodes`: the nodes' requests to the decoding workers, their grids
-//! - `upload`: what arrived taken in, the nodes' vertices put on the GPU
+//! - `hierarchy`: the heads and the hierarchy pages read, the CRS of a file
+//! - `tasks`: the requests as tasks, their grids, what they gave taken in, the nodes' vertices put on the GPU
 //! - `draw`: the look and the nodes drawn, as the graphic engine's `renderer::points` takes them (their draw list, their
 //!   numbering in the picking pass, Eye-Dome Lighting there), the point picked
 //!
@@ -26,11 +25,9 @@ mod bindings;
 mod draw;
 mod files;
 mod hierarchy;
-mod nodes;
-mod upload;
+mod tasks;
 
 use crate::layer::{Frame, Layer};
-use crate::render::layers::tiles3d::next_request;
 use glam::{DMat4, DVec2, DVec3};
 use hierarchy::Cloud;
 use isard_engine::loading::{Resident, Unloadable};
@@ -42,6 +39,7 @@ use isard_graphic_engine::spatial::HAS_CONTENT;
 use isard_graphic_engine::streaming::Streaming;
 use isard_layers::lidar::files::PointCloudFile;
 use isard_layers::lidar::source::{Content, Files, PointCloudSource};
+use isard_layers::lidar::task::{PointCloudTasks, Vertices};
 use isard_map::camera::volumes::StreamedVolumes;
 use lidar::stream::Style;
 use std::cell::RefCell;
@@ -60,12 +58,6 @@ pub use hierarchy::PointCloudCrs;
 pub use hierarchy::Resolve;
 #[cfg(not(target_arch = "wasm32"))]
 pub use hierarchy::{Inverse, Resolve};
-
-/// A node's vertices as they arrive: from the decoding workers (a `Uint8Array`), or the decoding threads natively
-#[cfg(target_arch = "wasm32")]
-type Vertices = JsValue;
-#[cfg(not(target_arch = "wasm32"))]
-type Vertices = Vec<u8>;
 
 /// Where a node's points are: the anchor of their positions (ECEF), the vertical there, the altitude of the anchor
 /// (CRS z, metres)
@@ -94,40 +86,26 @@ impl Resident for NodePoints {
     }
 }
 
-/// What arrives for a node's request
-enum Arrival {
-    /// The files of a cell (`LiDAR HD`'s index tile, the page's own) or of the Virtual Point Cloud
-    Files(Result<Vec<PointCloudFile>, String>),
-    /// A file's head: a COPC file's first bytes, an EPT's or a Potree's metadata
-    Head(Result<Vec<u8>, String>),
-    /// A hierarchy page
-    Page(Result<Vec<u8>, String>),
-    /// A node's vertices, and where they are anchored
-    Points(Result<Vertices, String>, Anchor),
-}
+/// The page's (the application's) own files of a cell as they arrive: (node, request number, files)
+type Inbox = Rc<RefCell<Vec<(u32, u32, Result<Vec<PointCloudFile>, String>)>>>;
 
-/// (node, request number, arrival)
-type Inbox = Rc<RefCell<Vec<(u32, u32, Arrival)>>>;
-
-/// A request in flight: its number (only the answer to the current request of a node counts), how it is stopped
+/// A request in flight: its number (only the answer to the current request of a node counts), how it is stopped,
+/// where a node's points are anchored
 struct Request {
     id: u32,
     stop: Stop,
+    anchor: Option<Anchor>,
 }
 
 /// How a request is stopped once the streaming no longer wants it
 enum Stop {
-    /// It is not: a cell's files, a head or a page, small and soon there
+    /// Its task, by its number
+    Task,
+    /// It is not: the application's own files of a cell
     Never,
-    /// A node's points in the decoding workers, by the request's number
-    #[cfg(target_arch = "wasm32")]
-    Worker,
     /// The page's files of a cell, by their signal
     #[cfg(target_arch = "wasm32")]
     Signal(web_sys::AbortController),
-    /// Natively, its download
-    #[cfg(not(target_arch = "wasm32"))]
-    Abort(crate::host::Abort),
 }
 
 /// What the last frame of a point cloud did, for the page's statistics (`gpu_bytes`: the page's `gpuMb` in bytes)
@@ -166,12 +144,11 @@ pub struct PointCloudLayer {
     clouds: Vec<Option<Cloud>>,
     /// The requests in flight, by node
     requests: HashMap<u32, Request>,
+    /// Where its tasks run, and their results (the map's point clouds share them)
+    tasks: Rc<RefCell<PointCloudTasks>>,
     inbox: Inbox,
     /// Arrived, waiting for their upload: the node, its vertices and where they are anchored
     queue: VecDeque<(u32, Vertices, Anchor)>,
-    /// The decoding workers (natively, the decoding threads)
-    #[cfg(target_arch = "wasm32")]
-    loader: Option<JsValue>,
     /// The points' look, uniforms, picking numbers and EDL: the graphic engine's draws
     draws: PointDraws,
     /// Current style, set by `setPointCloudStyle`
@@ -200,13 +177,13 @@ fn new_streaming() -> Streaming<NodePoints> {
 
 impl PointCloudLayer {
     /// The cloud of the file at `url` (none: its files set later, `set_files`); `resolve` gives the page's CRS for a
-    /// file's WKT, `loader` the decoding workers if any (natively, the decoding threads), `redraw` is called when
-    /// something arrives
+    /// file's WKT, `tasks` where its contents are loaded (the page's decoding workers, natively the application's
+    /// threads), `redraw` is called when the page's own files arrive
     pub fn new(
         (_, _, shared): (&wgpu::Device, &wgpu::Queue, &crate::render::Shared),
         url: Option<String>,
         (resolve, crs_options): (Resolve, PointCloudCrs),
-        #[cfg(target_arch = "wasm32")] loader: Option<JsValue>,
+        tasks: Rc<RefCell<PointCloudTasks>>,
         redraw: &Rc<dyn Fn()>,
     ) -> Self {
         let mut layer = Self {
@@ -217,10 +194,9 @@ impl PointCloudLayer {
             streaming: new_streaming(),
             clouds: Vec::new(),
             requests: HashMap::new(),
+            tasks,
             inbox: Rc::default(),
             queue: VecDeque::new(),
-            #[cfg(target_arch = "wasm32")]
-            loader,
             draws: PointDraws::new(
                 &shared.memory,
                 &isard_layers::lidar::style::palette(&[]),
@@ -247,16 +223,6 @@ impl PointCloudLayer {
     /// Its files from now on (`own`: the page's or the application's, for `Files::Asked`): the former ones closed (their
     /// requests stopped, their nodes off the GPU), the new ones read from nothing as the view reaches them
     pub fn set_files(&mut self, files: Files, own: Option<OwnFiles>) {
-        #[cfg(target_arch = "wasm32")]
-        if self.loader.is_none() {
-            hierarchy::fail(
-                "",
-                "point clouds are decoded by the decoding workers: `workers: false` leaves them out",
-            );
-
-            return;
-        }
-
         self.close();
         self.source = Some(PointCloudSource::new(files));
         self.own = own;
@@ -416,13 +382,12 @@ impl PointCloudLayer {
         };
     }
 
-    /// A frame of the cloud: what arrived taken in, the streaming brought to the view (requests made and stopped), the
-    /// nodes drawn marked (the map keeps its GPU memory within its budget) and their draws written. Whether more frames
-    /// are needed (loading)
+    /// A frame of the cloud (what arrived taken in and uploaded before, at the frame's first and upload steps): the
+    /// streaming brought to the view (requests made and stopped), the nodes drawn marked (the map keeps its GPU memory
+    /// within its budget) and their draws written. Whether more frames are needed (loading)
     fn prepare_cloud(&mut self, frame: &Frame) -> bool {
         // The last frame's draws are done with them
         self.released.clear();
-        self.receive(frame);
 
         let wake = self.wake;
 

@@ -100,6 +100,9 @@ pub struct Engine {
     /// Pool of decoding workers for 3D Tiles (`load`, `abort`), set by the JavaScript side
     #[cfg(target_arch = "wasm32")]
     pub(crate) loader: Option<JsValue>,
+    /// Where the point clouds' tasks run (the page's decoding workers, the application's threads) and their results,
+    /// shared by the point cloud layers
+    pub(crate) point_cloud_tasks: Rc<std::cell::RefCell<isard_layers::lidar::task::PointCloudTasks>>,
     /// When the frame the vector tiles' streaming asked for is due (ms, the host's clock; infinite: none asked)
     pub(crate) vector_wake: Rc<std::cell::Cell<f64>>,
     /// The picking pass's target, its requests (`pick`)
@@ -247,6 +250,7 @@ impl Engine {
             redraw,
             #[cfg(target_arch = "wasm32")]
             loader: None,
+            point_cloud_tasks: Rc::default(),
             vector_wake: Rc::new(std::cell::Cell::new(f64::INFINITY)),
             picking: picking::pick::Picking::default(),
             scene: None,

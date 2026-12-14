@@ -169,18 +169,6 @@ pub trait DrawsCaps<I, A>: Clone + 'static {
     fn cap(&self, pole: u32, size: u32, abort: &A) -> impl Future<Output = Result<I, Fetch>>;
 }
 
-/// The part of a whole file a server gave for a range request it ignored (200, the file no longer than asked: a small
-/// file), as the range asked would have given it: `length` bytes from `start`, within the file's `len`. The browser's
-/// range requests and the native ones alike
-#[must_use]
-pub fn whole_file_part(start: u64, length: u64, len: usize) -> std::ops::Range<usize> {
-    let from = usize::try_from(start).unwrap_or(usize::MAX).min(len);
-
-    from..from
-        .saturating_add(usize::try_from(length).unwrap_or(usize::MAX))
-        .min(len)
-}
-
 /// Milliseconds on the host's monotonic clock (`Host::now`)
 #[must_use]
 pub fn now() -> f64 {
@@ -220,18 +208,6 @@ pub fn is_blank(bytes: &[u8], blank: &[(u32, u64)]) -> bool {
     may_be_blank(bytes.len(), blank) && blank.contains(&(bytes.len() as u32, isard_system::fnv1a(bytes)))
 }
 
-/// Whether a failure's text says the server asked for fewer requests (429, 503): the page's loaders write `HTTP
-/// <status>`, the native fetch `status <status>`
-///
-/// Slice 21.4 replaces it: the point clouds' requests then go through the `Fetch` port, whose `Fetch::Throttled` the
-/// rasters already use, and this function goes
-#[must_use]
-pub fn is_throttled(error: &str) -> bool {
-    ["HTTP 429", "HTTP 503", "status 429", "status 503"]
-        .iter()
-        .any(|said| error.contains(said))
-}
-
 /// A tile's response status sorted: missing (204, 404, 410: no tile there), throttled (429, 503), failed (another
 /// status that is not a success)
 ///
@@ -244,18 +220,5 @@ pub fn status(code: u16) -> Result<(), Fetch> {
         429 | 503 => Err(Fetch::Throttled),
         200..=299 => Ok(()),
         _ => Err(Fetch::Transient),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_server_asking_for_fewer_requests_is_told_from_the_failures_text() {
-        assert!(is_throttled("isard: https://data.geopf.fr/a.copc.laz: HTTP 429"));
-        assert!(is_throttled("https://data.geopf.fr/a.copc.laz: status 503"));
-        assert!(!is_throttled("isard: https://data.geopf.fr/a.copc.laz: HTTP 404"));
-        assert!(!is_throttled("isard: outside the allowed origins"));
     }
 }
