@@ -122,6 +122,15 @@ pub enum FetchError {
     Unreadable(String),
 }
 
+impl FetchError {
+    /// Whether the server asked for fewer requests (429 Too Many Requests, 503 Service Unavailable): asked again
+    /// later, the requests slowed down
+    #[must_use]
+    pub const fn is_throttled(&self) -> bool {
+        matches!(self, Self::Status(429 | 503))
+    }
+}
+
 impl fmt::Display for FetchError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -188,5 +197,7 @@ mod tests {
         assert_eq!(has_body(410), Ok(false));
         assert_eq!(has_body(500), Err(FetchError::Status(500)));
         assert_eq!(has_body(429), Err(FetchError::Status(429)));
+        assert!(FetchError::Status(429).is_throttled() && FetchError::Status(503).is_throttled());
+        assert!(!FetchError::Status(500).is_throttled());
     }
 }

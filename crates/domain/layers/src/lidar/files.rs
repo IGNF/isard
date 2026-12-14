@@ -16,67 +16,48 @@ pub struct PointCloudFile {
     pub bbox: [f64; 4],
 }
 
-/// Files as bytes, as the decoding workers give them to the engine (`readLidarHdTile`): each its box (4 f64,
-/// little-endian), its URL's length (u32) and its URL (UTF-8). The engine reads them without a float parser
+/// Whether a URL is an EPT's `ept.json`
 #[must_use]
-pub fn to_bytes(files: &[PointCloudFile]) -> Vec<u8> {
-    let mut out = Vec::new();
-
-    for file in files {
-        file.bbox.iter().for_each(|v| out.extend_from_slice(&v.to_le_bytes()));
-        out.extend_from_slice(&(file.url.len() as u32).to_le_bytes());
-        out.extend_from_slice(file.url.as_bytes());
-    }
-
-    out
+pub fn is_ept(url: &str) -> bool {
+    path_of(url).ends_with("ept.json")
 }
 
-/// Files from their bytes (`to_bytes`); those after a malformed one left out
+/// Whether a URL is a Potree 2.0's `metadata.json`
 #[must_use]
-pub fn from_bytes(bytes: &[u8]) -> Vec<PointCloudFile> {
-    let mut files = Vec::new();
-    let mut at = 0;
+pub fn is_potree(url: &str) -> bool {
+    path_of(url).ends_with("metadata.json")
+}
 
-    while let Some(head) = bytes.get(at..at + 36) {
-        let f = |i: usize| f64::from_le_bytes(head[i * 8..i * 8 + 8].try_into().unwrap_or_default());
-        let length = u32::from_le_bytes(head[32..36].try_into().unwrap_or_default()) as usize;
-        let Some(url) = bytes
-            .get(at + 36..at + 36 + length)
-            .and_then(|b| std::str::from_utf8(b).ok())
-        else {
-            break;
-        };
+/// Whether a URL is a Potree 1.x's `cloud.js`
+#[must_use]
+pub fn is_potree1(url: &str) -> bool {
+    path_of(url).ends_with("cloud.js")
+}
 
-        files.push(PointCloudFile {
-            url: url.to_owned(),
-            bbox: [f(0), f(1), f(2), f(3)],
-        });
-        at += 36 + length;
-    }
+/// The folder of a URL, its trailing `/` included: where a cloud's other files are
+#[must_use]
+pub fn folder(url: &str) -> String {
+    let path = path_of(url);
 
-    files
+    path[..path.rfind('/').map_or(0, |i| i + 1)].to_owned()
+}
+
+/// A URL without its query and fragment
+fn path_of(url: &str) -> &str {
+    url.split(['?', '#']).next().unwrap_or(url)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// A file at `bbox`
-    fn file(url: &str, bbox: [f64; 4]) -> PointCloudFile {
-        PointCloudFile {
-            url: url.to_owned(),
-            bbox,
-        }
-    }
-
     #[test]
-    fn files_through_bytes() {
-        let files = [
-            file("https://h.org/a.copc.laz", [2.3, 48.8, 2.31, 48.81]),
-            file("é.copc.laz", [-1.5, 0.0, 1e-9, 90.0]),
-        ];
-
-        assert_eq!(from_bytes(&to_bytes(&files)), files);
-        assert_eq!(from_bytes(&to_bytes(&files)[..40]), []);
+    fn a_cloud_is_told_by_its_url_and_its_files_are_beside_it() {
+        assert!(is_ept("https://h.org/a/ept.json?key=1"));
+        assert!(is_potree("https://h.org/a/metadata.json"));
+        assert!(is_potree1("https://h.org/a/cloud.js#v"));
+        assert!(!is_ept("https://h.org/a/b.copc.laz"));
+        assert_eq!(folder("https://h.org/a/ept.json?key=1"), "https://h.org/a/");
+        assert_eq!(folder("ept.json"), "");
     }
 }
