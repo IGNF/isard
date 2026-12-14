@@ -1,7 +1,9 @@
-//! What the former decoding gives (`isard_lidar::decode`: a COPC chunk, a whole LAS or LAZ file, a Potree node) and
-//! what the files of a cloud cut in tiles are (`isard_lidar::files`), recorded before they move to `isard-layers`
-//! (slice 21.1): `tests/fixtures/pointcloud-decode.json` and `tests/fixtures/pointcloud-files.json`.
-//! `ISARD_RECORD_POINTCLOUD=1` writes the fixtures again; otherwise the former code must give what they hold.
+//! What the decoding gives (a COPC chunk, a whole LAS or LAZ file, a Potree node) and what the files of a cloud cut in
+//! tiles are, as recorded on the former code before they moved to `isard-layers` (slice 21.0):
+//! `tests/fixtures/pointcloud-decode.json` and `tests/fixtures/pointcloud-files.json`. The files' `nearest` entries are
+//! what the former rule opened (deleted in slice 21.2), kept as the reference of decision D1: `lidar_selection.rs`
+//! records what the streaming opens instead. `ISARD_RECORD_POINTCLOUD=1` writes the fixtures again; otherwise the code
+//! must give what they hold.
 
 use isard_graphic_engine::renderer::meshes::vertices::points::STRIDE;
 use isard_layers::lidar::copc::{Copc, Head, Info, Key, parse_page};
@@ -12,9 +14,7 @@ use isard_layers::lidar::frame::{PositionGrid, Units, unit_metres};
 use isard_layers::lidar::points::{self, Layout};
 use isard_layers::lidar::style::intensity_range;
 use isard_layers::lidar::{ept, potree};
-use isard_lidar::copc::{Content, Hierarchy};
-use isard_lidar::stream::node_grid;
-use isard_lidar::traversal::nearest;
+use isard_layers::lidar::frame::node_grid;
 use serde_json::{Value, json};
 
 const DECODE: &str = concat!(
@@ -46,12 +46,6 @@ fn node_grid_of(
     entries: Vec<isard_layers::lidar::copc::Entry>,
     key: Option<Key>,
 ) -> (PositionGrid, [f64; 3], u32) {
-    let mut tree = Hierarchy::new(info);
-
-    if !entries.is_empty() {
-        tree.add_page(0, entries).expect("the root page");
-    }
-
     let center = info.center;
     let inverse = move |xy: &[f64]| -> Result<Vec<f64>, String> {
         Ok(xy
@@ -70,17 +64,13 @@ fn node_grid_of(
         metres: unit_metres(&info, inverse).expect("metres of a unit"),
         offset: 0.0,
     };
-    let node = key.map_or(0, |key| {
-        tree.nodes
-            .iter()
-            .position(|n| n.key == key)
-            .expect("the node in the page")
-    });
-    let count = match tree.nodes[node].content {
-        Content::Points { count, .. } => count,
-        _ => 0,
-    };
-    let (grid, anchor, _, _) = node_grid(&tree, node, &units, inverse).expect("a grid");
+    let key = key.unwrap_or(Key::ROOT);
+    // The node's points as its page lists them (none without the page)
+    let count = entries
+        .iter()
+        .find(|entry| entry.key == key && entry.count > 0)
+        .map_or(0, |entry| entry.count.unsigned_abs());
+    let (grid, anchor, _, _) = node_grid(key.cube(&info), &units, inverse).expect("a grid");
 
     (grid, anchor.to_array(), count)
 }
@@ -114,10 +104,10 @@ fn node(name: &str, vertices: &[u8], anchor: [f64; 3]) -> Value {
 fn decoded() -> Value {
     let mut nodes = Vec::new();
     let paris = copc_head(include_bytes!(
-        "../../../../crates/domain/layers/data/lidar/paris_header.bin"
+        "../data/lidar/paris_header.bin"
     ));
     let page = parse_page(include_bytes!(
-        "../../../../crates/domain/layers/data/lidar/paris_page.bin"
+        "../data/lidar/paris_page.bin"
     ))
     .expect("a page");
     let chunks: [(&str, Key, &[u8]); 3] = [
@@ -129,7 +119,7 @@ fn decoded() -> Value {
                 y: 10,
                 z: 1,
             },
-            include_bytes!("../../../../crates/domain/layers/data/lidar/paris_4-4-10-1.laz"),
+            include_bytes!("../data/lidar/paris_4-4-10-1.laz"),
         ),
         (
             "paris 4-12-5-0",
@@ -139,7 +129,7 @@ fn decoded() -> Value {
                 y: 5,
                 z: 0,
             },
-            include_bytes!("../../../../crates/domain/layers/data/lidar/paris_4-12-5-0.laz"),
+            include_bytes!("../data/lidar/paris_4-12-5-0.laz"),
         ),
         (
             "paris 5-23-24-1",
@@ -149,7 +139,7 @@ fn decoded() -> Value {
                 y: 24,
                 z: 1,
             },
-            include_bytes!("../../../../crates/domain/layers/data/lidar/paris_5-23-24-1.laz"),
+            include_bytes!("../data/lidar/paris_5-23-24-1.laz"),
         ),
     ];
 
@@ -162,11 +152,11 @@ fn decoded() -> Value {
 
     // Autzen without its page: its chunk positioned by the root's grid, its count from the COPC sample
     let autzen = copc_head(include_bytes!(
-        "../../../../crates/domain/layers/data/lidar/autzen_header.bin"
+        "../data/lidar/autzen_header.bin"
     ));
     let (grid, anchor, _) = node_grid_of(autzen.info, Vec::new(), None);
     let vertices = points::copc_vertices(
-        include_bytes!("../../../../crates/domain/layers/data/lidar/autzen_5-16-2-1.laz"),
+        include_bytes!("../data/lidar/autzen_5-16-2-1.laz"),
         &autzen.laz,
         &layout(&autzen),
         &grid,
@@ -178,12 +168,12 @@ fn decoded() -> Value {
 
     // The USGS's EPT: a node's whole LAZ file, by the root's grid
     let usgs = ept::parse(include_bytes!(
-        "../../../../crates/domain/layers/data/lidar/ept_usgs.json"
+        "../data/lidar/ept_usgs.json"
     ))
     .expect("an EPT");
     let (grid, anchor, _) = node_grid_of(usgs.info, Vec::new(), None);
     let vertices = points::laz_file_vertices(
-        include_bytes!("../../../../crates/domain/layers/data/lidar/ept_usgs_2-0-2-2.laz"),
+        include_bytes!("../data/lidar/ept_usgs_2-0-2-2.laz"),
         &grid,
     )
     .expect("a LAZ file");
@@ -192,12 +182,12 @@ fn decoded() -> Value {
 
     // The lion: its BROTLI node 46 of the first hierarchy chunk, by the root's grid
     let lion = potree::parse(include_bytes!(
-        "../../../../crates/domain/layers/data/lidar/potree_lion_metadata.json"
+        "../data/lidar/potree_lion_metadata.json"
     ))
     .expect("a Potree 2.0");
     let (grid, anchor, _) = node_grid_of(lion.info, Vec::new(), None);
     let vertices = points::potree_vertices(
-        include_bytes!("../../../../crates/domain/layers/data/lidar/potree_lion_node46.bin"),
+        include_bytes!("../data/lidar/potree_lion_node46.bin"),
         &lion.layout,
         &grid,
         9,
@@ -221,7 +211,7 @@ fn files_json(files: &[PointCloudFile]) -> Vec<Value> {
 fn files() -> Value {
     let tile = (12, 2074, 1409);
     let lidar_hd = read_index_tile(
-        include_bytes!("../../../../crates/domain/layers/data/lidar/lidar_hd_12_2074_1409.pbf"),
+        include_bytes!("../data/lidar/lidar_hd_12_2074_1409.pbf"),
         tile,
     )
     .expect("a tile");
@@ -231,20 +221,9 @@ fn files() -> Value {
         {"assets":{"data":{"href":"c.copc.laz"}}}
     ]}"#;
     let vpc_files = vpc::files(vpc_json, Some("https://h.org/survey/all.vpc")).expect("a VPC");
-    let open: Vec<String> = lidar_hd.iter().take(3).map(|f| f.url.clone()).collect();
-    let near = [[2.35, 48.853], [2.3, 48.87], [2.4, 48.84]]
-        .into_iter()
-        .flat_map(|center| {
-            [(Vec::new(), 36), (Vec::new(), 4), (open.clone(), 4)].map(|(open, max)| {
-                json!({
-                    "center": center,
-                    "open": open,
-                    "maxFiles": max,
-                    "files": nearest(&lidar_hd, center, &open, max),
-                })
-            })
-        })
-        .collect::<Vec<_>>();
+    // What the former rule opened, recorded in slice 21.0: the reference of decision D1, kept as it is
+    let fixture: Value = serde_json::from_str(&std::fs::read_to_string(FILES).expect("the fixture")).expect("JSON");
+    let near = fixture["nearest"].clone();
 
     json!({
         "about": "The files of a cloud cut in tiles, recorded on isard_lidar::files (legacy/crates/lidar/tests/decode.rs) before they move to isard-layers (slice 21.1): lidarHd, the files (URL, west, south, east, north) of the vector tile of LiDAR HD's tiles over Paris (legacy/crates/lidar/data/lidar_hd_12_2074_1409.pbf, tile 12/2074/1409); vpc, those of a Virtual Point Cloud at https://h.org/survey/all.vpc; nearest, the files the former rule opens (files::nearest: the nearest the center, those open kept) for centers, files open and a maximum, the reference of decision D1 of slice 21, whose difference is stated in slice 21.2.",
