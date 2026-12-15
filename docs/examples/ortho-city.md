@@ -6,7 +6,7 @@ tiles load as the ground's would, drawn on the buildings only), laid on the buil
 face takes the photo's color where it stands, whatever its height. **Roofs** lays it on the faces looking up, **All
 faces** on the walls too (the photos stretched down them), **None** takes it away (`setDrape`).
 
-The same `drape` lays a raster on extrusions (`addExtrusions`, `vectorTiles().extrusions()`: the BD TOPO's buildings)
+The same `drape` lays a raster on extrusions (`addExtrusions`)
 and on 3D Tiles ([An ortho on the roofs](./ortho-roofs)). The BD ORTHO is not a true ortho: away from the centre of
 its photos, the tall buildings lean, and the edges of their roofs catch some of their walls and the street. See
 [Buildings](../layers/buildings#rasters-draped-on-the-roofs).

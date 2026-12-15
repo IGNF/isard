@@ -196,7 +196,6 @@ export const METHODS = [
   'evaluate',
   'exit',
   'extrusionStyle',
-  'extrusions',
   'feature',
   'featureAt',
   'featureCollection',

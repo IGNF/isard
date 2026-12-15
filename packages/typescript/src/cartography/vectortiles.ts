@@ -12,7 +12,6 @@
  * instance (`VectorTilesContext`); the style's loading is in `vectortiles/style.ts`.
  */
 
-import type { ExtrusionLayer } from '../city/extrusions.ts';
 import type { ModelLayer } from '../city/models.api.ts';
 import type { BasemapWork, Sprite } from '../decoding/basemap/protocol.ts';
 import type { Layer } from '../layers/layers.ts';
@@ -29,7 +28,6 @@ import { VectorLayer, type VectorsOptions } from './vectors.api.ts';
 import type { VectorLayerBase } from './vectors.ts';
 import { VectorLayerCompanions } from './vectortiles/companions.ts';
 import type { Renderer, VectorTilesContext } from './vectortiles/context.ts';
-import { extrusions, type VectorExtrusionOptions } from './vectortiles/extrusions.ts';
 import { type FurnitureOptions, furniture } from './vectortiles/furniture.ts';
 import { type LabelsOptions, labels, size, tileLabels } from './vectortiles/labels.ts';
 import { type LampsOptions, lamps } from './vectortiles/lamps.ts';
@@ -315,17 +313,6 @@ export class VectorTiles {
     );
 
     return layer;
-  }
-
-  /**
-   * An extrusion layer of the polygons of the style's fill layers that `layers` keeps (by default its buildings: the
-   * fill or fill-extrusion layers of PLAN IGN's `bati_surf` or OpenMapTiles' `building`), raised by the style
-   * given (`height`, `base`, `color`, `ramp`…; the properties of the tiles' features). Its tiles follow the view: at
-   * the source's deepest level, the `maxTiles` nearest to the center, from `minZoom` on (15 by default); the tiles
-   * leaving the view are dropped.
-   */
-  extrusions<P = Record<string, unknown>>(options: VectorExtrusionOptions<P> = {}): ExtrusionLayer<P> {
-    return extrusions<P>(this.context, options);
   }
 
   /**

@@ -1,11 +1,23 @@
-/** The polygons of a vector tile's features for the extrusions of `VectorTiles` (the job `polygons`): their style's
- * filters still read in TypeScript (`style/vectorstyle.ts`) until the city's slice */
+/** The polygons of a vector tile's features, the buildings the wind of the streets goes round (`VectorTiles.streetWind`,
+ * `weather/worker/street.ts`): their style's filters still read in TypeScript (`style/vectorstyle.ts`) until the
+ * weather's slice */
 
 import type { TileFeature, Value } from '../../data/mvt.ts';
 import { context, filter } from '../../style/vectorstyle.ts';
 import { tileUrl } from '../../util/geo.ts';
-import type { TileAt, TilePolygons } from './protocol.ts';
+import type { TileAt } from './protocol.ts';
 import { aborted, type Renderer, tile } from './tiles.ts';
+
+/** The polygons of a tile in Mercator [0, 1] (each a first ring, its outline, then its holes) and their properties */
+export interface TilePolygons {
+  arrays: {
+    points: Float64Array;
+    ringStart: Uint32Array;
+    polygonStart: Uint32Array;
+    feature: Uint32Array;
+  };
+  properties: Record<string, Value>[];
+}
 
 /**
  * The polygons of a tile's features in the renderer's fill layers (each feature once, whichever layers keep it), in

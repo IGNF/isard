@@ -38,10 +38,12 @@ module, from the application.
 
 Where the internet is reachable, `isard assets` gathers web-ifc, the fonts and the styles into a folder,
 to copy to the network's server; it prints what to give the map. It is a command of isard's command line
-([preparing data](./prepare)), installed from a clone of the repository with `cargo install --path apps/tools`:
+([preparing data](./prepare)), which the npm package `isard` runs without Rust (its binary for macOS, Linux with glibc
+or Windows, installed with it); from a clone of the repository, `cargo install --path apps/tools` puts it on the PATH
+as `isard`:
 
 ```sh
-isard assets isard-assets/ --base https://maps.example.mil/isard-assets/
+npx isard assets isard-assets/ --base https://maps.example.mil/isard-assets/
 #   --only ifc,fonts,styles            a part of them (default all)
 #   --last-code 0x24f                  the fonts' first ranges only (Latin); default all of Unicode
 ```

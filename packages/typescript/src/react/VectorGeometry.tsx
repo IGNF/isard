@@ -26,6 +26,9 @@ export interface GeometryProps {
   /** The line layers that glow at night (default those whose id names a road); another function makes the layer anew,
    * as `layers` */
   streets?: (layer: StyleLayer) => boolean;
+  /** Style layers of the style's source drawn after them (as `vectors({ extraLayers })`: a `fill-extrusion` raising
+   * buildings the style draws flat); compared by value, others make the layer anew */
+  extraLayers?: StyleLayer[];
   /** The buildings' roofs (as `vectors({ roofs })`: `'data'` by default); another one makes the layer anew */
   roofs?: RoofMode;
   /** 3D buildings in place of the style's raised ones where they have some (as `vectors({ buildings3d })`:
@@ -66,7 +69,19 @@ const changed = (sent: Paint | undefined, next: Paint | undefined): [layer: stri
   );
 
 const GeometryComponent = forwardRef<VectorLayer | undefined, Omit<GeometryProps, 'ref'>>(function Geometry(
-  { layers, streets, roofs, buildings3d, facades = false, drape, paint, visible = true, order = 0, onLayer },
+  {
+    layers,
+    streets,
+    extraLayers,
+    roofs,
+    buildings3d,
+    facades = false,
+    drape,
+    paint,
+    visible = true,
+    order = 0,
+    onLayer,
+  },
   ref,
 ) {
   const binding = useContext(MapContext);
@@ -77,8 +92,8 @@ const GeometryComponent = forwardRef<VectorLayer | undefined, Omit<GeometryProps
   const sent = useRef<Paint>(undefined);
   const [layer, setLayer] = useState<VectorLayer>();
   const rank = useRank();
-  // The tileset by value: an object written inline keeps the layer
-  const tileset = useStableOptions({ buildings3d });
+  // The tileset and the extra layers by value: objects written inline keep the layer
+  const tileset = useStableOptions({ buildings3d, extraLayers });
 
   latest.current = { order, onLayer };
   useImperativeHandle(ref, () => layer, [layer]);
@@ -91,6 +106,7 @@ const GeometryComponent = forwardRef<VectorLayer | undefined, Omit<GeometryProps
     const created = tiles.vectors({
       ...(layers && { layers }),
       ...(streets && { streets }),
+      ...(tileset.extraLayers && { extraLayers: tileset.extraLayers }),
       ...(roofs && { roofs }),
       ...(tileset.buildings3d && { buildings3d: tileset.buildings3d }),
     });

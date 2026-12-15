@@ -9,7 +9,9 @@
 cargo run --release -p isard-tools -- reproject parcels.geojson parcels-wgs84.geojson
 ```
 
-`cargo install --path apps/tools` puts the `isard` binary on the PATH; `isard help` lists the commands:
+`cargo install --path apps/tools` puts the `isard` binary on the PATH; `isard help` lists the commands. Without Rust,
+`npx isard …` runs the same binary from the npm package `isard` (one package per platform, its optional dependencies:
+`scripts/release/cli-packages.ts`):
 
 | Command | What it does |
 |---|---|
@@ -20,7 +22,7 @@ cargo run --release -p isard-tools -- reproject parcels.geojson parcels-wgs84.ge
 | `isard assets <folder> --base <url> [--only ifc,fonts,styles] [--last-code <n>]` | the files isard loads from third-party hosts by default gathered into a folder for a [closed network](../../docs/guide/closed-network.md): web-ifc, the labels' fonts, the known vector styles (`isard_layers::vector_tiles::known_styles`) with their sprites and fonts, the styles rewritten to take them from the folder; fetched by the native host's network (`isard_system::native::Network`). Prints what to give the map |
 | `isard inspect <file> [--page <file>] [--chunk <file>]` | a file read by the crate that owns its format, found by its first bytes, each part named by the function that read it: LAS, LAZ and COPC by [`isard-lidar`](../lidar/) (header, VLRs, the CRS of its WKT, the COPC octree, points decoded to the GPU's vertices, their bounds and classes; a COPC file's head alone takes its hierarchy page and a chunk apart), GRIB2 and classic NetCDF by [`isard-weather`](../weather/) (each grid's name, level, time, size, corners, least, mean and largest values), a 3D tile (glb, b3dm, i3dm, pnts, cmpt) by [`isard-tiles3d`](../tiles3d/) as the native engine decodes it (meshes, points, splats, images, features' properties, animations) |
 | `isard tiles [--center <lon,lat>] [--zoom <z>] [--pitch <deg>] [--bearing <deg>] [--size <w>x<h>] [--globe]` | the tiles the camera chooses, by [`isard-map`](../../crates/domain/map/)'s camera and the tiles the ground drawn alone streams at 362 pixels, levels 0 to 20 (`isard_layers::xyz::ground::GroundTiles`): how many at each level, the most wanted first, on the globe its blend with the plane |
-| `isard draws [--center <lon,lat>] [--zoom <z>] [--pitch <deg>] [--bearing <deg>] [--size <w>x<h>] [--blocks <n>]` | the renderer's contract as text: a grid of buildings and circles prepared by [`isard-scene`](../scene/) for the camera's frame into a GPU memory that only numbers its objects, then their draw lists (each draw's material, passes, spans, mesh and bindings) and the frame's passes walked from its graph (`isard_graphic_engine::renderer::frame::walk`): what wgpu or Metal draws from |
+| `isard draws [--center <lon,lat>] [--zoom <z>] [--pitch <deg>] [--bearing <deg>] [--size <w>x<h>] [--blocks <n>]` | the renderer's contract as text: a grid of buildings and circles prepared by [`isard-layers`](../../crates/domain/layers/) for the camera's frame into a GPU memory that only numbers its objects, then their draw lists (each draw's material, passes, spans, mesh and bindings) and the frame's passes walked from its graph (`isard_graphic_engine::renderer::frame::walk`): what wgpu or Metal draws from |
 | `isard proj-check [--fixture <file>] [--geoid-fixture <file>] [--write]` | the reference points of the projections (`tests/fixtures/crs.json`) and of the geoid (`tests/fixtures/geoid.json`) made again with PROJ (`projinfo`, `proj` and `cct` on the PATH) and compared with the files and with isard: the acceptance test of [changing the geodesy](../../docs/contribute/geodesy.md) |
 
 The CRSs are those built in (`isard_geodesy::crs`): EPSG:4326, EPSG:3857, Lambert-93, the CC zones, the UTM zones,
@@ -41,7 +43,7 @@ turns them into one that is. The output is Deflate-compressed, its no-data value
   [`isard-layers`](../../crates/domain/layers/) for `splat-tiles`, which writes tiles its decoders read back (the command
   was a binary of the former `isard-tiles3d`, behind a feature, until #526: the tools of every trade in one command line). And to play each crate
   on its own (`inspect`, `tiles`, `draws`): `isard-weather`, `isard-layers` (as
-  the native engine decodes, features `draco` and `sog`), `isard-map`, `isard-scene`. Rather than an `examples/` folder per
+  the native engine decodes, features `draco` and `sog`), `isard-map`. Rather than an `examples/` folder per
   crate (Cargo's layout here holds none): one command line a newcomer runs on the repository's fixtures. Nothing depends
   on it.
 - **Cargo's layout.** `src/`: one module per command, its unit tests inline at its end (on sample points written
