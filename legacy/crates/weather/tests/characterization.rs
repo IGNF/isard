@@ -71,7 +71,7 @@ fn streets(lines: &mut String) {
     writeln!(
         lines,
         "street mask: {} solid",
-        solid.iter().filter(|&&m| m == 1).count()
+        solid.iter().map(|&m| usize::from(m)).sum::<usize>()
     )
     .unwrap();
     for east in [true, false] {
