@@ -414,7 +414,7 @@ impl StreetWindLayer {
                     self.wait = RETRY_FIRST_MS;
                     changed = true;
                 }
-                Err(error) => return Err(self.failed(error, now)),
+                Err(error) => return Err(self.failed(&error, now)),
             }
         }
 
@@ -435,8 +435,8 @@ impl StreetWindLayer {
         let half = self.streets.size / 2.0 / (EARTH_METRES * latitude(y).to_radians().cos());
 
         if let Some(Square { bounds: [west, north, east, south], .. }) = self.square
-            && (x - (west + east) / 2.0).abs() < half / 3.0
-            && (y - (north + south) / 2.0).abs() < half / 3.0
+            && (x - f64::midpoint(west, east)).abs() < half / 3.0
+            && (y - f64::midpoint(north, south)).abs() < half / 3.0
         {
             return Ok(changed);
         }
@@ -460,7 +460,7 @@ impl StreetWindLayer {
 
         self.cancel(tasks);
         if let Err(error) = tasks.start(task.task(id)) {
-            return Err(self.failed(error, now));
+            return Err(self.failed(&error, now));
         }
         self.asked = Some(id);
         self.square = Some(square);
@@ -493,7 +493,7 @@ impl StreetWindLayer {
     }
 
     /// A square failed: asked for again after a pause, doubled for the next failure; the error said
-    fn failed(&mut self, error: String, now: f64) -> String {
+    fn failed(&mut self, error: &str, now: f64) -> String {
         self.square = None;
         self.retry_at = now + self.wait;
         self.wait = (self.wait * 2.0).min(RETRY_MAX_MS);

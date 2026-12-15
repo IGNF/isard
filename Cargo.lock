@@ -1096,6 +1096,7 @@ dependencies = [
  "flate2",
  "glam",
  "image-webp",
+ "isard-analysis",
  "isard-data",
  "isard-geodesy",
  "isard-graphic-engine",
