@@ -16,6 +16,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- Point clouds loaded as tasks, natively on the application's threads and in a browser on the decoding workers
+  (`isard-layers::lidar::task`, the point cloud module's `runPointCloudTask`): a file's head, a hierarchy page, a
+  cloud's files and a node's points downloaded through the `Fetch` port (range requests) and decoded in one place;
+  their nodes uploaded at the frame's upload step, within its budget shared with the vector tiles. A `429` or `503`
+  slows the cloud's requests down (the streaming's pause) instead of being asked again by the worker after the
+  server's `Retry-After`; a node the server does not have (`404`) is no longer asked again. With `workers: false` the
+  page loads point clouds itself. Natively the application sets where they load (`set_point_cloud_tasks`). The point
+  cloud module grows to 84 KB gzipped (its downloads), the Potree module to 176 KB.
+
 - **A point cloud cut in files has its files as nodes of its tree** (slice 21.2, decision D1): the cells of a fixed
   zoom under its root (LiDAR HD's index tiles at zoom 12, the page's `files` for each cell of zoom `minZoom`, a VPC's
   files at once), each file opened once its footprint counts on screen, then its head, pages and nodes, all traversed

@@ -13,6 +13,8 @@
 //! - `frame`: the file's coordinates to ECEF, through a grid of positions computed exactly by the CRS
 //! - `points`: a node's points, in any of these formats, made into the GPU's vertices
 //! - `files`: a cloud cut in files, those of a VPC and of `LiDAR HD`'s index
+//! - `task`: what the streaming asks for (a head, a page, a cell's files, a node's points) downloaded through the
+//!   `Fetch` port and decoded, on the application's threads or the page's decoding workers alike
 //! - `style`: the default classes and ramp of the altitudes, the textures drawn from them, the range of the intensities
 //!
 //! The LAZ decompression and Brotli are features: only the decoding workers' modules (`bindings/points`,
@@ -31,3 +33,4 @@ pub mod potree;
 pub mod potree1;
 pub mod source;
 pub mod style;
+pub mod task;

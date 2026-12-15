@@ -26,7 +26,7 @@ The package is ES modules with their types (your bundler keeps what you use), th
 (`isard_webgpu_bg.wasm`, some 830 KB gzipped, through WebGPU, 3D Tiles included), modules each loaded with the first
 data that needs it (`isard_tiles3d_bg.wasm`, 99 KB, a 3D tile's content decoded for the GPU, with `isard_draco_bg.wasm` and
 `isard_ktx2_bg.wasm` decoding Draco geometry and transcoding KTX2 images, loaded with the first of them;
-`isard_points_bg.wasm`, 68 KB, the LAZ decoder of point clouds, and `isard_potree_bg.wasm` for Potree's Brotli nodes;
+`isard_points_bg.wasm`, 84 KB, the LAZ decoder of point clouds, and `isard_potree_bg.wasm` for Potree's Brotli nodes;
 `isard_sog_bg.wasm` for SOG splats; `isard_collada_bg.wasm` for COLLADA models; `isard_vector_tiles_bg.wasm`, 56 KB, the vector tiles read and those drawn as geometry; `isard_archives_bg.wasm`
 for the tiles of PMTiles archives and MBTiles files;
 `isard_grid_bg.wasm`, 70 KB, GRIB2 and NetCDF files, with the first file `map.readGrids` reads or the first streets'

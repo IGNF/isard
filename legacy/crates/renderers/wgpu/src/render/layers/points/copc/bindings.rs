@@ -47,10 +47,87 @@ impl PointCloudLayer {
     }
 }
 
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen(typescript_custom_section)]
+const TYPES: &str = r"
+/** The page's side of the point clouds' tasks (`setPointCloudTasks`): its decoding workers, or the page itself */
+export interface PointCloudTaskHost {
+  /** Runs task `request` (`input`: `PointCloudTask::to_bytes`, a view of the engine's memory valid during the call
+   * only: copied to be kept or posted): its words given back by `pointCloudArrived`, a failure by `pointCloudFailed` */
+  start(request: number, input: Uint8Array<ArrayBuffer>): void;
+  /** Task `request` is no longer wanted: aborted, nothing given back */
+  cancel(request: number): void;
+}
+";
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+extern "C" {
+    /// The page's side of the point clouds' tasks (`setPointCloudTasks`): its decoding workers
+    pub type PointCloudTaskHost;
+
+    /// Runs task `request` on a decoding worker
+    #[wasm_bindgen(method)]
+    fn start(this: &PointCloudTaskHost, request: u32, input: &[u8]);
+
+    /// Task `request` is no longer wanted: aborted
+    #[wasm_bindgen(method)]
+    fn cancel(this: &PointCloudTaskHost, request: u32);
+}
+
+/// `Tasks` on the page's decoding workers: each task numbered as one request of the worker pool (`next_request`, which
+/// the 3D Tiles and the models share), its result given back through the page's own call (`pointCloudArrived`,
+/// `pointCloudFailed`)
+#[cfg(target_arch = "wasm32")]
+struct PagePointCloudTasks(PointCloudTaskHost);
+
+#[cfg(target_arch = "wasm32")]
+impl isard_system::Tasks for PagePointCloudTasks {
+    fn broadcast(&mut self, _version: u32, _state: &[u8]) {}
+
+    fn start(&mut self, task: isard_system::Task) {
+        self.0.start(task.id, &task.input);
+    }
+
+    fn cancel(&mut self, id: u32) {
+        self.0.cancel(id);
+    }
+
+    fn forget(&mut self, _id: u32) {}
+
+    fn finished(&mut self) -> Vec<(u32, isard_system::Output)> {
+        Vec::new()
+    }
+}
+
 /// The page's: the CRS a JavaScript function, the style its numbers, the counters and description JavaScript objects
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
 impl Engine {
+    /// Where the point clouds' contents are downloaded and decoded: the page's decoding workers (or the page itself
+    /// without them), through `host`. Without it a point cloud stays empty, said once
+    #[wasm_bindgen(js_name = setPointCloudTasks)]
+    pub fn set_point_cloud_tasks(&mut self, host: PointCloudTaskHost) {
+        self.point_cloud_tasks
+            .borrow_mut()
+            .set_host(Box::new(PagePointCloudTasks(host)));
+    }
+
+    /// Task `request` of a point cloud finished (`PointCloudTaskHost.start`): its words (`Loaded::to_words`), taken in
+    /// by the next frame
+    #[wasm_bindgen(js_name = pointCloudArrived)]
+    pub fn point_cloud_arrived(&mut self, request: u32, words: Box<[u64]>) {
+        self.point_cloud_tasks.borrow_mut().arrived(request, Ok(words));
+        (self.redraw)();
+    }
+
+    /// Task `request` of a point cloud failed (`PointCloudTaskHost.start`): asked again after a pause
+    #[wasm_bindgen(js_name = pointCloudFailed)]
+    pub fn point_cloud_failed(&mut self, request: u32, error: String) {
+        self.point_cloud_tasks.borrow_mut().arrived(request, Err(error));
+        (self.redraw)();
+    }
+
     /// A point cloud cut in files, its files from now on: those of the VPC at `vpc` (a `data:` URL holds one), the
     /// page's `files` (`(bbox, { signal }) => Promise<{ url, bbox }[]>`, asked for each cell of zoom `min_zoom` the view
     /// reaches), else the IGN's `LiDAR HD`. Each file opened once its footprint counts on screen; the former files closed
@@ -110,7 +187,7 @@ impl Engine {
     ) -> u32 {
         let gpu = (&self.gpu.device, &self.gpu.queue, self.shared.as_ref());
         let crs = (resolve, super::PointCloudCrs::from_page(crs));
-        let layer = PointCloudLayer::new(gpu, url, crs, self.loader.clone(), &self.redraw);
+        let layer = PointCloudLayer::new(gpu, url, crs, self.point_cloud_tasks.clone(), &self.redraw);
 
         self.add_layer(Box::new(layer))
     }
@@ -174,9 +251,16 @@ impl Engine {
         (resolve, crs): (super::Resolve, super::PointCloudCrs),
     ) -> u32 {
         let gpu = (&self.gpu.device, &self.gpu.queue, self.shared.as_ref());
-        let layer = PointCloudLayer::new(gpu, url, (resolve, crs), &self.redraw);
+        let layer = PointCloudLayer::new(gpu, url, (resolve, crs), self.point_cloud_tasks.clone(), &self.redraw);
 
         self.add_layer(Box::new(layer))
+    }
+
+    /// Where the point clouds' contents are downloaded and decoded from now on: threads running
+    /// `isard_layers::lidar::task::download_and_decode` (the application's network). Without them a point cloud stays
+    /// empty, said once
+    pub fn set_point_cloud_tasks(&mut self, host: Box<dyn isard_system::Tasks>) {
+        self.point_cloud_tasks.borrow_mut().set_host(host);
     }
 
     /// Counters of a point cloud layer, none if there is none with this id (`pointCloudStats`)

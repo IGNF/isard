@@ -28,23 +28,6 @@ export interface Tiles3dTaskHost {
 export interface TileLoaderLike {
   abort(id: number): void;
   /**
-   * The points of a COPC node: its LAZ chunk (`size` bytes at `offset` of the file at `url`, a range request), the
-   * data of the file's LAZ VLR, its layout (format, record length, scale, offset), the grid positioning its points
-   * and its point count; resolves with its vertices (20 bytes each: x, y, z (f32) about the grid's anchor, RGB, a
-   * normal)
-   */
-  loadPoints?(
-    id: number,
-    url: string,
-    offset: number,
-    size: number,
-    laz: Uint8Array,
-    layout: Float64Array,
-    grid: Float64Array,
-    count: number,
-    priority?: 'high' | 'low',
-  ): Promise<Uint8Array<ArrayBuffer>>;
-  /**
    * A raster tile's image decoded at `size` × `size`, with its four edges' pixels (`size` RGBA8 pixels each: the top
    * and bottom rows from the left, the left and right columns from the top), which the engine reads for the
    * orthophotos padded with white (`raster::blank`); null when the pool cannot (no worker left): the engine decodes it
@@ -153,8 +136,8 @@ impl Engine {
 
 #[wasm_bindgen]
 impl Engine {
-    /// Pool of the decoding workers: their `loadPoints`, `decodeImage` and `abort` (`TileLoaderLike`), for the point
-    /// clouds and the raster tiles whose edges are read (the orthophotos padded with white, `raster::blank`)
+    /// Pool of the decoding workers: their `decodeImage` and `abort` (`TileLoaderLike`), for the raster tiles whose
+    /// edges are read (the orthophotos padded with white, `raster::blank`)
     #[cfg(target_arch = "wasm32")]
     #[wasm_bindgen(js_name = setTileLoader)]
     pub fn set_tile_loader(&mut self, #[wasm_bindgen(unchecked_param_type = "TileLoaderLike | null")] loader: JsValue) {

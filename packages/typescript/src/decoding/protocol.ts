@@ -90,11 +90,11 @@ export type WorkerRequest =
       /** URLs of the Draco, KTX2 and COLLADA modules, loaded on first use */
       decoders: DecoderModules;
       formats: TextureFormats;
-      /** URL of the point cloud module (`isard_points_bg.wasm`), loaded with the first COPC chunk */
+      /** URL of the point cloud module (`isard_points_bg.wasm`), loaded with the first point cloud's task */
       points: string;
       /** URL of the SOG module (`isard_sog_bg.wasm`), loaded with the first SOG file */
       sog: string;
-      /** URL of the Potree module (`isard_potree_bg.wasm`), loaded with the first BROTLI Potree node */
+      /** URL of the Potree module (`isard_potree_bg.wasm`), loaded with the first BROTLI Potree node's task */
       potree: string;
     }
   | {
@@ -119,44 +119,10 @@ export type WorkerRequest =
       webIfc?: string;
     }
   | {
-      type: 'points';
+      /** A point cloud's task (`PointCloudTaskHost.start`: `PointCloudTask::to_bytes`) */
+      type: 'pointCloud';
       id: number;
-      url: string;
-      offset: number;
-      size: number;
-      laz: Uint8Array;
-      layout: Float64Array;
-      grid: Float64Array;
-      count: number;
-      priority?: 'high' | 'low';
-    }
-  | {
-      /** The files of a vector tile of LiDAR HD's tiles (`tile`: zoom, column, row) at `url`, as bytes
-       * (`isard_layers::lidar::files::to_bytes`) */
-      type: 'lidarHdTile';
-      id: number;
-      url: string;
-      tile: number[];
-    }
-  | {
-      /** An EPT node: its whole LAS or LAZ file, positioned by `grid` */
-      type: 'pointsFile';
-      id: number;
-      url: string;
-      grid: Float64Array;
-      priority?: 'high' | 'low';
-    }
-  | {
-      /** A Potree node: its range of `octree.bin` (2.0) or its whole file (1.x, `size` 0), stored as `layout` says (`potree::Layout::numbers`) */
-      type: 'potree';
-      id: number;
-      url: string;
-      offset: number;
-      size: number;
-      layout: Float64Array;
-      grid: Float64Array;
-      count: number;
-      priority?: 'high' | 'low';
+      input: Uint8Array<ArrayBuffer>;
     }
   | {
       /** A raster tile's image decoded at `size` × `size`, its four edges' pixels read (`TileLoaderLike.decodeImage`) */
@@ -198,7 +164,8 @@ export type WorkerReply =
   | ({ type: 'ifcStorey'; id: number } & IfcStoreyPart)
   /** An element's properties (`IfcFile.properties`' JSON: its sets by name, `{}` for a file not kept) */
   | { type: 'ifcProperties'; id: number; properties: string }
-  | { type: 'points'; id: number; vertices: Uint8Array<ArrayBuffer> }
+  /** A point cloud's task done: its words (`Loaded::to_words`) */
+  | { type: 'pointCloud'; id: number; words: BigUint64Array<ArrayBuffer> }
   | { type: 'image'; id: number; image: DecodedImage }
   | { type: 'pixels'; id: number; pixels: Uint8Array<ArrayBuffer> }
   | { type: 'features'; id: number; features: FeatureFileRead }

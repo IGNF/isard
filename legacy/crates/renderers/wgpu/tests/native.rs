@@ -1428,58 +1428,84 @@ fn splats_picture(name: &str, clip: Option<&[f64]>) {
     compare(name, &frame);
 }
 
-/// The seconds `Busy` asks to wait before asking again (`Retry-After`): apart from the workers' own pause (a second)
-/// and from a node's cooldown after a failure, so that a request after it is told from them
-const BUSY_WAIT: f64 = 0.3;
+/// The test's server as the `Fetch` port of the point clouds' tasks: `Server`'s answers, on the tasks' threads. When
+/// `busy`, the point cloud's root chunk is answered 429 the first time it is asked, as the Géoplateforme answers past
+/// its rate, and the times it was asked are kept there
+#[derive(Clone, Default)]
+struct PointsServer {
+    busy: Option<std::sync::Arc<std::sync::Mutex<Vec<std::time::Instant>>>>,
+}
 
-/// `Server`, but the point cloud's node is answered 429 the first time it is asked, the server asking to wait
-/// `BUSY_WAIT` (`Retry-After`), as the Géoplateforme answers past its rate; when the node was asked, each time
-#[derive(Default)]
-struct Busy(std::cell::RefCell<Vec<std::time::Instant>>);
+impl PointsServer {
+    /// The answer to `request`: the busy root chunk's 429 the first time, else `Server`'s
+    fn answer(&self, request: &isard_system::Request) -> Option<Answer> {
+        if let Some(asked) = &self.busy {
+            let file = copc_file();
+            // The root's chunk: past the point data's start and the chunk table's offset (8 bytes)
+            let chunk = u64::from(u32::from_le_bytes([file[96], file[97], file[98], file[99]])) + 8;
 
-impl Network for Busy {
-    fn get(
-        &self,
-        url: &str,
-        range: Option<std::ops::Range<u64>>,
-        reload: bool,
-        abort: &Abort,
-    ) -> LocalFuture<Option<Answer>> {
-        let file = copc_file();
-        // The root's chunk: past the point data's start and the chunk table's offset (8 bytes)
-        let chunk = u64::from(u32::from_le_bytes([file[96], file[97], file[98], file[99]])) + 8;
+            if request.url == COPC_URL && request.range.as_ref().is_some_and(|r| r.start == chunk) {
+                let mut asked = asked.lock().expect("the times asked");
 
-        if url == COPC_URL && range.as_ref().is_some_and(|r| r.start == chunk) {
-            let mut asked = self.0.borrow_mut();
-
-            asked.push(std::time::Instant::now());
-            if asked.len() == 1 {
-                return Box::pin(std::future::ready(Some(Answer {
-                    status: 429,
-                    body: Vec::new(),
-                    retry_after: Some(BUSY_WAIT),
-                })));
+                asked.push(std::time::Instant::now());
+                if asked.len() == 1 {
+                    return Some(Answer::new(429, Vec::new()));
+                }
             }
         }
 
-        Server.get(url, range, reload, abort)
+        isard_system::native::block_on(Server.get(
+            &request.url,
+            request.range.clone(),
+            request.reload,
+            &Abort::default(),
+        ))
     }
+}
+
+impl isard_system::Fetch for PointsServer {
+    type Body = Vec<u8>;
+
+    fn fetch(
+        &self,
+        request: &isard_system::Request,
+    ) -> impl Future<Output = Result<Option<Vec<u8>>, isard_system::FetchError>> {
+        let fetched = match self.answer(request) {
+            Some(answer) => isard_system::ports::fetch::has_body(answer.status).map(|body| body.then_some(answer.body)),
+            None => Err(isard_system::FetchError::Network("not answered".to_owned())),
+        };
+
+        std::future::ready(fetched)
+    }
+}
+
+/// The point clouds' contents loaded on threads as the application loads them (`lidar::task::download_and_decode`),
+/// from `server`
+fn point_cloud_threads(server: PointsServer) -> isard_system::native::threads::Threads<()> {
+    isard_system::native::threads::Threads::new(
+        2,
+        "isard point clouds",
+        |_| Ok(()),
+        move |input, ()| isard_system::native::block_on(isard_layers::lidar::task::download_and_decode(&server, input)),
+        &(std::sync::Arc::new(|| {}) as isard_system::native::threads::Wake),
+    )
+    .expect("a thread")
 }
 
 /// `copc_file`'s point cloud in a headless engine, as `copc`'s camera sees it once loaded, its style `style` (the
 /// page's 14 numbers, its classes and ramp grey) if any, cut by `clip` (`setClipVolume`'s numbers) if any; None
 /// without an adapter
 fn copc_engine(style: Option<&[f64]>, clip: Option<&[f64]>) -> Option<(Engine, u32)> {
-    copc_engine_on(Rc::new(Server), (style, clip))
+    copc_engine_on(PointsServer::default(), (style, clip))
 }
 
-/// The same through `network`
-fn copc_engine_on(network: Rc<dyn Network>, (style, clip): (Option<&[f64]>, Option<&[f64]>)) -> Option<(Engine, u32)> {
+/// The same from `server`
+fn copc_engine_on(server: PointsServer, (style, clip): (Option<&[f64]>, Option<&[f64]>)) -> Option<(Engine, u32)> {
     // The file names no CRS: the application's own, as the page's `crs`
     let resolve: isard_wgpu::Resolve = Some((Rc::new(copc_inverse), None));
 
     copc_engine_of(
-        network,
+        server,
         (COPC_URL, resolve, isard_wgpu::PointCloudCrs::default()),
         (style, clip),
     )
@@ -1487,7 +1513,7 @@ fn copc_engine_on(network: Rc<dyn Network>, (style, clip): (Option<&[f64]>, Opti
 
 /// `copc_engine_on` for the cloud at `url`, its CRS as `resolve` and `crs` say
 fn copc_engine_of(
-    network: Rc<dyn Network>,
+    server: PointsServer,
     (url, resolve, crs): (&str, isard_wgpu::Resolve, isard_wgpu::PointCloudCrs),
     (style, clip): (Option<&[f64]>, Option<&[f64]>),
 ) -> Option<(Engine, u32)> {
@@ -1499,7 +1525,8 @@ fn copc_engine_of(
             return None;
         }
     };
-    set_network(Some(network));
+    set_network(Some(Rc::new(Server)));
+    engine.set_point_cloud_tasks(Box::new(point_cloud_threads(server)));
 
     let id = engine.add_point_cloud(Some(url.to_owned()), (resolve, crs));
     let (lon, lat, zoom, pitch, bearing) = COPC_VIEW;
@@ -1552,8 +1579,6 @@ fn copc() {
     compare("copc", &frame);
 }
 
-/// `copc` from a server busy at first (`Busy`): its node asked again after the server's `Retry-After`, as the decoding
-/// workers do, the cloud drawn as `copc`
 /// The same points in Lambert-93, the file's WKT saying so: the engine reads EPSG:2154 from it and takes the CRS built
 /// in (`crates/domain/geodesy`), the application giving none, as an IGN `LiDAR HD` file; its heights left as they are (the geoid,
 /// Lambert-93's default, turned off) the frame is `copc`'s
@@ -1563,7 +1588,8 @@ fn copc_lambert93() {
         geoid: Some(false),
         ..isard_wgpu::PointCloudCrs::default()
     };
-    let Some((engine, id)) = copc_engine_of(Rc::new(Server), (COPC_LAMBERT93_URL, None, crs), (None, None)) else {
+    let Some((engine, id)) = copc_engine_of(PointsServer::default(), (COPC_LAMBERT93_URL, None, crs), (None, None))
+    else {
         return;
     };
     let info = engine.point_cloud_info(id).expect("its head read");
@@ -1616,7 +1642,7 @@ fn copc_ellipsoid_and_geoid() {
     let raised = |url: &str, crs: isard_wgpu::PointCloudCrs| {
         let resolve: isard_wgpu::Resolve =
             (url == COPC_URL).then(|| (Rc::new(copc_inverse) as isard_wgpu::Inverse, None));
-        let (mut engine, id) = copc_engine_of(Rc::new(Server), (url, resolve, crs), (None, None))?;
+        let (mut engine, id) = copc_engine_of(PointsServer::default(), (url, resolve, crs), (None, None))?;
         let (lon, lat, zoom, pitch, bearing) = COPC_GEOID_VIEW;
 
         set_camera(&mut engine, lon, lat, zoom, pitch, bearing);
@@ -1667,23 +1693,38 @@ fn copc_ellipsoid_and_geoid() {
     compare("copc_lambert93_geoid", &frame.expect("a headless frame read back"));
 }
 
+/// `copc` from a server busy at first (`PointsServer::busy`): its node asked again once the streaming's pause after a
+/// 429 is over, the cloud drawn as `copc`
 #[test]
 fn copc_busy() {
-    let busy = Rc::new(Busy::default());
-    let Some((engine, _)) = copc_engine_on(busy.clone(), (None, None)) else {
+    let asked = std::sync::Arc::default();
+    let busy = PointsServer {
+        busy: Some(std::sync::Arc::clone(&asked)),
+    };
+    let Some((mut engine, _)) = copc_engine_on(busy, (None, None)) else {
         return;
     };
-    let asked = busy.0.borrow();
+    // The map is not held back while the node waits for its next attempt: frames drawn until it is asked again
+    let start = std::time::Instant::now();
 
-    // Asked twice: the second after the wait the server asked for, not after the workers' own pause (a second) nor
-    // at the node's next attempt after a failure (its cooldown)
+    while asked.lock().expect("the times asked").len() < 2 && start.elapsed().as_secs_f64() < 10.0 {
+        run_tasks();
+        engine.render();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    draw_loaded_within(&mut engine, 10.0);
+
+    let asked = asked.lock().expect("the times asked");
+
+    // Asked twice: the second once the streaming's pause after a server asking for fewer requests is over
     assert_eq!(asked.len(), 2, "the node asked again once");
 
     let waited = asked[1].duration_since(asked[0]).as_secs_f64();
+    let pause = isard_graphic_engine::streaming::THROTTLE_PAUSE_MS / 1000.0;
 
     assert!(
-        (BUSY_WAIT..1.0).contains(&waited),
-        "asked again after {waited:.2} s: the server's {BUSY_WAIT} s"
+        waited >= pause,
+        "asked again after {waited:.2} s: the streaming's pause is {pause} s"
     );
 
     let frame = engine.read_frame().expect("a headless frame read back");
@@ -2825,6 +2866,7 @@ fn cut_in_files(
     };
 
     serve(Rc::new(Server));
+    engine.set_point_cloud_tasks(Box::new(point_cloud_threads(PointsServer::default())));
 
     let id = engine.add_point_cloud(None, (None, isard_wgpu::PointCloudCrs::default()));
 
@@ -2903,7 +2945,7 @@ fn lidar_hd_files_in_view() {
 fn ept() {
     let resolve: isard_wgpu::Resolve = Some((Rc::new(copc_inverse), None));
     let Some((engine, id)) = copc_engine_of(
-        Rc::new(Server),
+        PointsServer::default(),
         (EPT_URL, resolve, isard_wgpu::PointCloudCrs::default()),
         (None, None),
     ) else {
@@ -2930,7 +2972,7 @@ fn ept() {
 fn potree() {
     let resolve: isard_wgpu::Resolve = Some((Rc::new(copc_inverse), None));
     let Some((engine, id)) = copc_engine_of(
-        Rc::new(Server),
+        PointsServer::default(),
         (POTREE_URL, resolve, isard_wgpu::PointCloudCrs::default()),
         (None, None),
     ) else {
@@ -2959,7 +3001,7 @@ fn potree() {
 fn potree1() {
     let resolve: isard_wgpu::Resolve = Some((Rc::new(copc_inverse), None));
     let Some((engine, id)) = copc_engine_of(
-        Rc::new(Server),
+        PointsServer::default(),
         (POTREE1_URL, resolve, isard_wgpu::PointCloudCrs::default()),
         (None, None),
     ) else {

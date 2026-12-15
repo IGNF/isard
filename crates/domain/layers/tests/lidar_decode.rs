@@ -1,4 +1,5 @@
-//! What the decoding gives (a COPC chunk, a whole LAS or LAZ file, a Potree node) and what the files of a cloud cut in
+//! What the decoding gives (a COPC chunk, a whole LAS or LAZ file, a Potree node, each through its task: `lidar::task`)
+//! and what the files of a cloud cut in
 //! tiles are, recorded in `data/lidar/pointcloud-decode.json` and `data/lidar/pointcloud-files.json`.
 //! `lidar_selection.rs` records which files and nodes the streaming opens. `ISARD_RECORD_POINTCLOUD=1` writes the
 //! fixtures again; otherwise the code must give what they hold.
@@ -10,8 +11,9 @@ use isard_layers::lidar::files::lidar_hd::read_index_tile;
 use isard_layers::lidar::files::vpc;
 use isard_layers::lidar::frame::node_grid;
 use isard_layers::lidar::frame::{PositionGrid, Units, unit_metres};
-use isard_layers::lidar::points::{self, Layout};
+use isard_layers::lidar::points::Layout;
 use isard_layers::lidar::style::intensity_range;
+use isard_layers::lidar::task::{self, Loaded, NodePoints, NodeTask, PointCloudTask};
 use isard_layers::lidar::{ept, potree};
 use serde_json::{Value, json};
 
@@ -21,6 +23,42 @@ const FILES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/data/lidar/pointcloud-
 /// Degrees of longitude and latitude a CRS unit moves by, the cube's center placed at `AT` (as `lidar_selection.rs`)
 const DEGREES_PER_UNIT: [f64; 2] = [0.0137e-3, 0.009e-3];
 const AT: [f64; 2] = [2.35, 48.853];
+
+/// The node's file, served whole through the `Fetch` port
+struct Served(&'static [u8]);
+
+impl isard_system::Fetch for Served {
+    type Body = Vec<u8>;
+
+    fn fetch(
+        &self,
+        _: &isard_system::Request,
+    ) -> impl Future<Output = Result<Option<Vec<u8>>, isard_system::FetchError>> {
+        std::future::ready(Ok(Some(self.0.to_vec())))
+    }
+}
+
+/// A node's vertices as its task gives them: `bytes` downloaded, decoded as `points` says, placed by `grid`, read back
+/// from the task's words
+fn through_task(points: NodePoints, bytes: &'static [u8], grid: PositionGrid) -> Vec<u8> {
+    let node = PointCloudTask::Node(NodeTask {
+        url: "https://points.test/node".to_owned(),
+        range: None,
+        points,
+        grid,
+        urgent: true,
+    });
+    let (served, input) = (Served(bytes), node.to_bytes());
+    let run = std::pin::pin!(task::download_and_decode(&served, &input));
+    let std::task::Poll::Ready(words) = run.poll(&mut std::task::Context::from_waker(std::task::Waker::noop())) else {
+        panic!("served at once");
+    };
+    let Ok(Loaded::Vertices(vertices)) = Loaded::from_words(words.expect("a node")) else {
+        panic!("a node's vertices");
+    };
+
+    vertices.bytes().to_vec()
+}
 
 /// FNV-1a (64 bits) of `bytes`, in hexadecimal
 fn fnv1a(bytes: &[u8]) -> String {
@@ -132,7 +170,12 @@ fn decoded() -> Value {
 
     for (name, key, chunk) in chunks {
         let (grid, anchor, count) = node_grid_of(paris.info, &page, Some(key));
-        let vertices = points::copc_vertices(chunk, &paris.laz, &layout(&paris), &grid, count).expect("a chunk");
+        let points = NodePoints::Copc {
+            laz: paris.laz.clone(),
+            layout: layout(&paris),
+            count,
+        };
+        let vertices = through_task(points, chunk, grid);
 
         nodes.push(node(name, &vertices, anchor));
     }
@@ -140,35 +183,34 @@ fn decoded() -> Value {
     // Autzen without its page: its chunk positioned by the root's grid, its count from the COPC sample
     let autzen = copc_head(include_bytes!("../data/lidar/autzen_header.bin"));
     let (grid, anchor, _) = node_grid_of(autzen.info, &[], None);
-    let vertices = points::copc_vertices(
-        include_bytes!("../data/lidar/autzen_5-16-2-1.laz"),
-        &autzen.laz,
-        &layout(&autzen),
-        &grid,
-        121,
-    )
-    .expect("a chunk");
+    let points = NodePoints::Copc {
+        laz: autzen.laz.clone(),
+        layout: layout(&autzen),
+        count: 121,
+    };
+    let vertices = through_task(points, include_bytes!("../data/lidar/autzen_5-16-2-1.laz"), grid);
 
     nodes.push(node("autzen 5-16-2-1", &vertices, anchor));
 
     // The USGS's EPT: a node's whole LAZ file, by the root's grid
     let usgs = ept::parse(include_bytes!("../data/lidar/ept_usgs.json")).expect("an EPT");
     let (grid, anchor, _) = node_grid_of(usgs.info, &[], None);
-    let vertices =
-        points::laz_file_vertices(include_bytes!("../data/lidar/ept_usgs_2-0-2-2.laz"), &grid).expect("a LAZ file");
+    let vertices = through_task(
+        NodePoints::LasFile,
+        include_bytes!("../data/lidar/ept_usgs_2-0-2-2.laz"),
+        grid,
+    );
 
     nodes.push(node("ept 2-0-2-2", &vertices, anchor));
 
     // The lion: its BROTLI node 46 of the first hierarchy chunk, by the root's grid
     let lion = potree::parse(include_bytes!("../data/lidar/potree_lion_metadata.json")).expect("a Potree 2.0");
     let (grid, anchor, _) = node_grid_of(lion.info, &[], None);
-    let vertices = points::potree_vertices(
-        include_bytes!("../data/lidar/potree_lion_node46.bin"),
-        &lion.layout,
-        &grid,
-        9,
-    )
-    .expect("a node");
+    let points = NodePoints::Potree {
+        layout: lion.layout.clone(),
+        count: 9,
+    };
+    let vertices = through_task(points, include_bytes!("../data/lidar/potree_lion_node46.bin"), grid);
 
     nodes.push(node("lion 46", &vertices, anchor));
 

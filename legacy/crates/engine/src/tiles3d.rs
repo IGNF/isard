@@ -38,9 +38,9 @@ use isard_graphic_engine::streaming::{Policy, SIBLINGS, Streaming};
 use isard_layers::city::splats::{self, Placement};
 use isard_layers::city::tiles3d::content::Mesh;
 use isard_layers::city::tiles3d::source::{COVERAGE_LEVELS, Tiles3dSource};
-use isard_layers::city::tiles3d::task::ContentTasks;
 use isard_map::camera::View;
 use isard_map::camera::volumes::{Focus, StreamedVolumes, Volume};
+use isard_system::HostedTasks;
 #[cfg(target_arch = "wasm32")]
 pub use load::close;
 use std::cell::RefCell;
@@ -209,7 +209,7 @@ pub struct Tiles3dLayer<B: TileBackend> {
     queue: VecDeque<(u32, Arrival)>,
     /// Where its contents are downloaded and decoded (the application's threads, the page's decoding workers), shared
     /// by the map's layers
-    tasks: Rc<RefCell<ContentTasks>>,
+    tasks: Rc<RefCell<HostedTasks>>,
     /// The images the page's decoding workers prepared for its tasks, by task, until their words are taken
     #[cfg(target_arch = "wasm32")]
     prepared: HashMap<u32, js_sys::Array>,
@@ -422,7 +422,7 @@ impl<B: TileBackend> Tiles3dLayer<B> {
 
     /// The layer of the tileset at `url`, loaded from its first frame through `tasks`; `redraw` is called when
     /// something arrives
-    fn new(backend: B, url: String, max_error: f64, tasks: Rc<RefCell<ContentTasks>>, redraw: &Rc<dyn Fn()>) -> Self {
+    fn new(backend: B, url: String, max_error: f64, tasks: Rc<RefCell<HostedTasks>>, redraw: &Rc<dyn Fn()>) -> Self {
         let mut streaming = Streaming::new(glam::DVec3::ZERO, max_error, usize::MAX);
 
         // No hysteresis, as the former traversal, Cesium and 3DTilesRendererJS: the error doubles while splats move

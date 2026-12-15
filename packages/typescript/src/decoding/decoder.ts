@@ -3,23 +3,23 @@
  * downloaded through its `Fetch` port, then decoded into the words the engine reads back), its Draco geometry and KTX2
  * textures by isard's Draco and KTX2 modules (loaded on first use), its other images by createImageBitmap (an opaque
  * one then compressed for the GPU, BC1 or ETC1, where it has the format), the words and the images transferred back. A
- * model's glTF binary is decoded the same way. The chunks of COPC point clouds are
- * fetched by range requests and decoded by the point cloud module (the LAZ decoder), loaded with the first one. The
+ * model's glTF binary is decoded the same way. A point cloud's task (a head, a hierarchy page, a cloud's files, a node's
+ * points) is run by the point cloud module (loaded with the first one: downloaded through its `Fetch` port, by range
+ * requests, and decoded there), a Potree `BROTLI` node's by the Potree module. The
  * raster tiles whose edges the engine reads (the orthophotos padded with white) are decoded here with those edges. An
  * IFC model is read by the IFC module and meshed by web-ifc (loaded from its folder with the first one) storey by
  * storey, its file kept open for its elements' properties until its layer goes.
  */
 
 import { readFeatureFile, transfersOf } from '../data/files.ts';
-import { fetchOk, httpError, request } from '../util/fetch.ts';
-import { readAtMost } from '../util/read.ts';
+import { fetchOk, request } from '../util/fetch.ts';
 import { checkUrl, requestRules, sendRules, setRequestRules } from '../util/requests.ts';
 import initCollada, { colladaImages, decodeCollada } from '../wasm/isard_collada.js';
 import initDraco, { decodeDraco } from '../wasm/isard_draco.js';
 import initIfc, { IfcFile } from '../wasm/isard_ifc.js';
 import initKtx2, { type CompressedTexture, type TextureFormats, transcodeKtx2 } from '../wasm/isard_ktx2.js';
-import initPoints, { decodeCopc, decodeLazFile, decodePotree, readLidarHdTile } from '../wasm/isard_points.js';
-import initPotree, { decodePotree as decodeBrotliPotree } from '../wasm/isard_potree.js';
+import initPoints, * as pointsModule from '../wasm/isard_points.js';
+import initPotree, * as potreeModule from '../wasm/isard_potree.js';
 import initSog, { runTiles3dTask as runSogTask } from '../wasm/isard_sog.js';
 import initTiles3d, {
   compressImage,
@@ -107,8 +107,10 @@ export const handleMessage = (message: WorkerRequest, reply: Reply): void => {
   switch (message.type) {
     case 'requests':
       setRequestRules(message.rules);
-      // The 3D Tiles module's downloads follow them too, once it is loaded
+      // The 3D Tiles, point cloud and Potree modules' downloads follow them too, once they are loaded
       void ready?.then(() => sendRules({ setRequestHeaders, setUrlCheck }, message.rules));
+      void points?.then(() => sendRules(pointsModule, message.rules));
+      void potree?.then(() => sendRules(potreeModule, message.rules));
       break;
     case 'init':
       tiles3dUrl = message.tiles3d;
@@ -118,17 +120,8 @@ export const handleMessage = (message: WorkerRequest, reply: Reply): void => {
       sogUrl = message.sog;
       potreeUrl = message.potree;
       break;
-    case 'points':
-      void loadPoints(message, reply);
-      break;
-    case 'lidarHdTile':
-      void loadLidarHdTile(message, reply);
-      break;
-    case 'pointsFile':
-      void loadPointsFile(message, reply);
-      break;
-    case 'potree':
-      void loadPotree(message, reply);
+    case 'pointCloud':
+      void loadPointCloud(message, reply);
       break;
     case 'image':
       void decodeImage(message.id, message.blob, message.size, reply);
@@ -691,175 +684,53 @@ const readFeatures = async (message: Extract<WorkerRequest, { type: 'features' }
   }
 };
 
-/** Attempts at a chunk the server turned away for too many requests (HTTP 429), and the first pause (ms, doubled) */
-const BUSY_ATTEMPTS = 4;
-const BUSY_PAUSE_MS = 1000;
-
-const sleep = (ms: number, signal: AbortSignal) =>
-  new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(resolve, ms);
-
-    signal.addEventListener('abort', () => {
-      clearTimeout(timer);
-      reject(new DOMException('aborted', 'AbortError'));
+/** The point cloud module, loaded once and given the page's request rules for its downloads (a failure tried again by
+ * the next task) */
+const pointsReady = (): Promise<unknown> => {
+  points ??= initPoints({ module_or_path: request(pointsUrl) })
+    .then(() => sendRules(pointsModule, requestRules()))
+    .catch((error: unknown) => {
+      points = undefined;
+      throw error;
     });
-  });
-
-/** A range of a file; a server that ignores the range (200 for more than asked) is an error, its body not read */
-const fetchRange = async (
-  url: string,
-  offset: number,
-  size: number,
-  signal: AbortSignal,
-  priority: 'high' | 'low' | undefined,
-): Promise<Uint8Array> => {
-  for (let attempt = 1; ; attempt += 1) {
-    const init: RequestInit & { priority?: 'high' | 'low' } = {
-      signal,
-      headers: { Range: `bytes=${offset}-${offset + Math.max(size, 1) - 1}` },
-      ...(priority ? { priority } : {}),
-    };
-    const response = await request(url, init);
-
-    if (response.status === 429 && attempt < BUSY_ATTEMPTS) {
-      const after = Number(response.headers.get('Retry-After'));
-
-      await sleep(after > 0 ? after * 1000 : BUSY_PAUSE_MS * 2 ** (attempt - 1), signal);
-      continue;
-    }
-    if (!response.ok) throw httpError(url, response.status);
-    if (response.status !== 206) {
-      // The whole file: taken only if it is no bigger than the range asked for (a small file), its length told or,
-      // without one, read no further than that; a bigger one means the server ignores ranges (each node would read
-      // the whole file)
-      const told = response.headers.get('Content-Length');
-      const tooBig = told !== null && !(Number(told) <= size);
-      const whole = tooBig ? undefined : await readAtMost(response, size);
-
-      if (!whole) {
-        if (tooBig) await response.body?.cancel();
-        throw new Error('the server ignores range requests (HTTP 206 expected)');
-      }
-
-      return whole.subarray(offset, offset + size);
-    }
-
-    return new Uint8Array(await response.arrayBuffer());
-  }
-};
-
-/** The bytes of a response, an error status thrown */
-const okBytes = async (response: Response, url: string): Promise<Uint8Array> => {
-  if (!response.ok) throw httpError(url, response.status);
-
-  return new Uint8Array(await response.arrayBuffer());
-};
-
-/** A whole file */
-const fetchFile = async (
-  url: string,
-  signal: AbortSignal,
-  priority: 'high' | 'low' | undefined,
-): Promise<Uint8Array> => {
-  return okBytes(await request(url, { signal, ...(priority ? { priority } : {}) }), url);
-};
-
-/** The point cloud module, loaded once (a failure tried again by the next node) */
-const pointsModule = (): Promise<unknown> => {
-  points ??= initPoints({ module_or_path: request(pointsUrl) }).catch((error: unknown) => {
-    points = undefined;
-    throw error;
-  });
 
   return points;
 };
 
-/** The files of a vector tile of LiDAR HD's tiles, fetched and read by the point cloud module; none where there is no
- * tile (404) */
-const loadLidarHdTile = async (
-  message: Extract<WorkerRequest, { type: 'lidarHdTile' }>,
+/** The Potree module, the same, loaded with the first `BROTLI` node */
+const potreeReady = (): Promise<unknown> => {
+  potree ??= initPotree({ module_or_path: request(potreeUrl) })
+    .then(() => sendRules(potreeModule, requestRules()))
+    .catch((error: unknown) => {
+      potree = undefined;
+      throw error;
+    });
+
+  return potree;
+};
+
+/**
+ * A point cloud's task (`PointCloudTask`): run by the point cloud module (its `Fetch` port, the page's request rules,
+ * aborted with the job), a Potree `BROTLI` node's by the Potree module; its words transferred back
+ */
+const loadPointCloud = async (
+  { id, input }: Extract<WorkerRequest, { type: 'pointCloud' }>,
   reply: Reply,
 ): Promise<void> => {
-  const { id, url, tile } = message;
-
-  try {
-    const [response] = await Promise.all([request(url), pointsModule()]);
-    const files =
-      response.status === 404
-        ? new Uint8Array()
-        : (readLidarHdTile(await okBytes(response, url), Uint32Array.from(tile)) as Uint8Array<ArrayBuffer>);
-
-    reply({ type: 'points', id, vertices: files }, [files.buffer]);
-  } catch (error) {
-    reply({ type: 'error', id, error: String(error), aborted: false });
-  }
-};
-
-/** The points of an EPT or Potree 1.x node: its whole LAS or LAZ file fetched, decompressed and positioned by the point cloud
- * module */
-const loadPointsFile = async (message: Extract<WorkerRequest, { type: 'pointsFile' }>, reply: Reply): Promise<void> => {
-  const { id, url, grid, priority } = message;
   const controller = new AbortController();
 
   controllers.set(id, controller);
   try {
-    const [bytes] = await Promise.all([fetchFile(url, controller.signal, priority), pointsModule()]);
-    const vertices = decodeLazFile(bytes, grid) as Uint8Array<ArrayBuffer>;
+    await pointsReady();
 
-    reply({ type: 'points', id, vertices }, [vertices.buffer]);
-  } catch (error) {
-    reply({ type: 'error', id, error: String(error), aborted: controller.signal.aborted });
-  } finally {
-    controllers.delete(id);
-  }
-};
+    const brotli = pointsModule.pointCloudTaskNeedsBrotli(input);
 
-/** The points of a Potree node: its range of `octree.bin` (2.0) or its whole file (1.x, `size` 0) fetched, decoded
- * (decompressed first when BROTLI) and positioned by the point cloud module */
-const loadPotree = async (message: Extract<WorkerRequest, { type: 'potree' }>, reply: Reply): Promise<void> => {
-  const { id, url, offset, size, layout, grid, count, priority } = message;
-  const controller = new AbortController();
+    if (brotli) await potreeReady();
 
-  controllers.set(id, controller);
-  try {
-    // BROTLI (the layout's first number): the Potree module, loaded with the first such node
-    const brotli = layout[0] !== 0;
+    const run = brotli ? potreeModule.runPointCloudTask : pointsModule.runPointCloudTask;
+    const words = await run(input, controller.signal);
 
-    potree ??= brotli
-      ? initPotree({ module_or_path: request(potreeUrl) }).catch((error: unknown) => {
-          potree = undefined;
-          throw error;
-        })
-      : undefined;
-
-    const [bytes] = await Promise.all([
-      size > 0
-        ? fetchRange(url, offset, size, controller.signal, priority)
-        : fetchFile(url, controller.signal, priority),
-      brotli ? potree : pointsModule(),
-    ]);
-    const decode = brotli ? decodeBrotliPotree : decodePotree;
-    const vertices = decode(bytes, layout, grid, count) as Uint8Array<ArrayBuffer>;
-
-    reply({ type: 'points', id, vertices }, [vertices.buffer]);
-  } catch (error) {
-    reply({ type: 'error', id, error: String(error), aborted: controller.signal.aborted });
-  } finally {
-    controllers.delete(id);
-  }
-};
-
-/** The points of a COPC node: its chunk fetched, decompressed and positioned by the point cloud module */
-const loadPoints = async (message: Extract<WorkerRequest, { type: 'points' }>, reply: Reply): Promise<void> => {
-  const { id, url, offset, size, laz, layout, grid, count, priority } = message;
-  const controller = new AbortController();
-
-  controllers.set(id, controller);
-  try {
-    const [bytes] = await Promise.all([fetchRange(url, offset, size, controller.signal, priority), pointsModule()]);
-    const vertices = decodeCopc(bytes, laz, layout, grid, count) as Uint8Array<ArrayBuffer>;
-
-    reply({ type: 'points', id, vertices }, [vertices.buffer]);
+    reply({ type: 'pointCloud', id, words }, [words.buffer]);
   } catch (error) {
     reply({ type: 'error', id, error: String(error), aborted: controller.signal.aborted });
   } finally {
