@@ -28,8 +28,10 @@ use isard_graphic_engine::renderer::tiles3d::{
 };
 use isard_graphic_engine::scene::polylines::Polylines;
 use isard_graphic_engine::scene::shapes::Polygons;
+use isard_layers::city::extrusion::ExtrusionLayer;
 use isard_layers::city::extrusion::Roofs;
 use isard_layers::city::models::{Instance, ModelLayer};
+use isard_layers::city::volumes::VolumeLayer;
 use isard_layers::feature_layers::circles::CircleLayer;
 use isard_layers::feature_layers::fills::FillLayer;
 use isard_layers::feature_layers::lines::LineLayer;
@@ -50,8 +52,6 @@ use isard_scene::backdrop::{Backdrop, depth};
 use isard_scene::cartography::symbols::SymbolLayer;
 use isard_scene::cartography::vectors::VectorLayer;
 use isard_scene::cartography::vectors::tile::Tile as VectorTile;
-use isard_scene::city::extrusions::ExtrusionLayer;
-use isard_scene::city::volumes::VolumeLayer;
 use isard_scene::effects::Effects;
 use isard_scene::networks::network::NetworkLayer;
 use isard_scene::raster::{Kind, RasterTiles};
@@ -867,7 +867,7 @@ fn fills_over_relief() {
 }
 
 /// `isard-wgpu`'s `feature_volumes`: a volume layer (a square with a hole from the ground, a triangle in the air over
-/// it), drawn from the scene's volume layer (`isard_scene::city::volumes`)
+/// it), drawn from the scene's volume layer (`isard_layers::city::volumes`)
 #[test]
 fn feature_volumes() {
     let Some(renderer) = Renderer::new() else {
