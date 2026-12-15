@@ -308,7 +308,7 @@ format added now follows [the transition rule](./target#the-transition-rule).
 |              | Files                                                                                                                                                                                            |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Computation  | `crates/domain/layers/src/imagery/` (`klv`: a video's KLV metadata and its cameras; `panorama`: the cameras, their intrinsics and distortion, their matrices; `projector`: an image thrown from where it was taken), `crates/domain/map/src/camera/observer.rs` (where a projector or a viewshed looks from) |
-| Drawing      | `legacy/crates/renderers/wgpu/src/engine/media/panorama.rs` and `crates/technique/graphic-engine/src/shaders/media/panorama.wgsl`, `engine/media/projectors.rs`, `engine/media/images.rs`                              |
+| Drawing      | `crates/technique/graphic-engine/src/renderer/projections/` (`panorama`, `projectors`, `quads`: the passes over the frame, the images copied through `isard_rhi::memory`) and `crates/technique/graphic-engine/src/shaders/media/*.wgsl`; `legacy/crates/renderers/wgpu/src/engine/imagery.rs` (the page's numbers, the projectors' depths of the scene) |
 | API and data | `imagery/panoramas.ts`, `imagery/photos.ts`, `imagery/panorama-host.ts`, `imagery/projected-image.ts`, `imagery/video.ts`, `imagery/panoramax.ts`; the guide: [street view](../guide/streetview) |
 
 ### Weather

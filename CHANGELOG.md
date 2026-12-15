@@ -16,6 +16,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The images projected onto the scene drawn by `isard-graphic-engine::renderer::projections` (slice 24.2): a panorama's
+  images, a projector's, an image on four corners, each a list of one draw (`Material::Panorama`, `Projector`, `Quad`)
+  encoded by the backend like any other, its images copied through the GPU's memory (`Gpu::picture`, `copy_image`
+  taking a video's frame or a canvas). `legacy/crates/renderers/wgpu/src/engine/media` is gone. The web API is
+  unchanged.
 - The imagery's computations in `isard-layers::imagery` (slice 24.1): a video's KLV metadata (MISB ST 0601) read in
   Rust (`klv`: checked against MISB ST 0601.8's example Local Set and the SDK's reading, `tests/fixtures/klv.json`),
   a panorama's cameras (`panorama`) and a projector (`projector`); where a projector or a viewshed looks from in

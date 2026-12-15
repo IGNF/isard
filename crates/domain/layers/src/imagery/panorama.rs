@@ -6,7 +6,7 @@
 use glam::{DMat3, DMat4, DVec3};
 
 /// Cameras of a panorama at most
-pub const CAMERAS: usize = 8;
+pub use isard_graphic_engine::renderer::projections::panorama::CAMERAS;
 /// Metres around the panorama its images color, seen from above (the street it was taken in)
 pub const REACH_FROM_ABOVE: f64 = 40.0;
 /// Numbers per camera given to `setPanorama`: rotation (9, row-major), position (3), focal x and y, center x and y,

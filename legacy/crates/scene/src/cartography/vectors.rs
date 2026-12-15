@@ -804,6 +804,9 @@ impl Resources for VectorLayer {
             | Material::HeatBlur
             | Material::HeatLay
             | Material::DepthCopy
+            | Material::Panorama
+            | Material::Projector
+            | Material::Quad
             | Material::VectorGround
             | Material::VectorPixels { .. }
             | Material::RasterMask { .. } => None,

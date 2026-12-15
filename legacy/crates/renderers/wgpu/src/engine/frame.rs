@@ -177,8 +177,7 @@ impl Engine {
         let wants_depth = self.scene.is_some()
             || self.effects.wants_depth()
             || self.wants_viewshed()
-            || self.wants_panorama()
-            || self.wants_projectors()
+            || self.imagery.wants_scene_depth()
             || self
                 .map
                 .layers
@@ -238,18 +237,12 @@ impl Engine {
             );
         }
         // What reads the camera's depth of the solid scene
-        if let Some(depth) = self.scene_depth.as_ref().map(|d| d.color.clone()) {
-            if self.wants_viewshed() {
-                self.prepare_viewshed(view, (w, h), &depth);
-            }
-            if self.wants_panorama() {
-                self.prepare_panorama(view, (w, h), &depth);
-            }
-            if self.wants_projectors() {
-                self.prepare_projectors(view, (w, h), &depth);
-            }
+        if let Some(depth) = self.scene_depth.as_ref().map(|d| d.color.clone())
+            && self.wants_viewshed()
+        {
+            self.prepare_viewshed(view, (w, h), &depth);
         }
-        self.prepare_quads(view);
+        self.prepare_imagery(view, (w, h), self.scene_depth.as_ref().map(|d| d.image));
         self.prepare_sights(view, (w, h));
         self.prepare_effects(view);
         self.encode(view, &steps, now, into);
@@ -832,21 +825,29 @@ impl Engine {
                 // The quads' images, behind what stands before them; a panorama's images over the scene, the
                 // projectors' images, then what can be seen from the viewshed's observers, over everything
                 Id::Overlays => {
-                    if self.wants_quads() {
+                    let quads: Vec<_> = self.imagery.quads().collect();
+
+                    if !quads.is_empty() {
                         pass.part(Part::Projectors);
-                        self.draw_quads(pass.render());
+                    }
+                    for quad in quads {
+                        crate::layer::encode_list(&mut pass, (quad.list, quad.resources), &encode);
                     }
                     if self.wants_sights() {
                         pass.part(Part::Viewshed);
                         self.draw_sights(pass.render());
                     }
-                    if self.wants_panorama() {
+                    if let Some(panorama) = self.imagery.panorama() {
                         pass.part(Part::Panorama);
-                        self.draw_panorama(pass.render());
+                        crate::layer::encode_list(&mut pass, (panorama.list, panorama.resources), &encode);
                     }
-                    if self.wants_projectors() {
+                    let projectors: Vec<_> = self.imagery.projectors().collect();
+
+                    if !projectors.is_empty() {
                         pass.part(Part::Projectors);
-                        self.draw_projectors(pass.render());
+                    }
+                    for projector in projectors {
+                        crate::layer::encode_list(&mut pass, (projector.list, projector.resources), &encode);
                     }
                     if self.wants_viewshed() {
                         pass.part(Part::Viewshed);
