@@ -111,7 +111,7 @@ grid ([MGRS and UTM](./mgrs)); volumes between a floor and a ceiling over the gr
 points and tracks ([Volumes](../layers/volumes)); units as their APP-6 / MIL-STD-2525 symbols and the graphics
 of a plan ([Military symbols](../layers/military)); DTED, MBTiles, GeoPackage and NITF with CADRG and CIB
 read as carried, as files ([DTED](./basemaps#relief), [rasters](../layers/rasters#mbtiles)). On a closed network
-(2.31, #262): `setAllowedOrigins` keeps every request on the allowed origins, `npx isard-assets` gathers web-ifc,
+(2.31, #262): `setAllowedOrigins` keeps every request on the allowed origins, `npx isard assets` gathers web-ifc,
 fonts and styles, a strict CSP is checked in CI and each release has its bill of materials ([On a closed network](./closed-network)).
 
 **Next:**
@@ -160,8 +160,7 @@ for heavy styles and small devices.
 ## A 3D vector map to walk through <Badge type="info" text="P4" />
 
 **Today.** The vector tiles' fills and lines stay vectors on the globe and the relief (`vectors()`), their buildings
-rise to their height (in `vectors()` from the style's `fill-extrusion` layers, or on a layer of their own with
-`extrusions()`) under their roofs (hipped, gabled, pyramidal or mansard, from OpenStreetMap's `roof:shape` when the
+rise to their height (in `vectors()` from the style's `fill-extrusion` layers) under their roofs (hipped, gabled, pyramidal or mansard, from OpenStreetMap's `roof:shape` when the
 data has it, else generated from their outline) and their windows on their walls (`facades`), and their woods and grass grow 3D trees, broadleaved or conifers by the forest's type, or stand at the
 trees of a source that has them (`trees()`, `addTrees`, see
 [Trees](./basemaps#trees)): scattered by the workers, one instanced draw, dense near the view. The sun casts their shadows

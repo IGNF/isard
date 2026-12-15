@@ -136,10 +136,6 @@ name = "fields_street_wind"
 required-features = ["fields"]
 
 [[test]]
-name = "lidar_style"
-required-features = ["lidar"]
-
-[[test]]
 name = "lidar_decode"
 required-features = ["laz", "brotli"]
 

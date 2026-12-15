@@ -66,7 +66,7 @@ map.on('render', () => {
 
 map.hoverPicking = { layers: [cloud], radius: 3 };
 map.on('hoverfeature', ({ hit }) => {
-  const p = hit && cloud.featureAt(hit.index)?.properties;
+  const p = hit && cloud.featureAt(hit.index, hit.node)?.properties;
 
   element('info').textContent = p
     ? `${names[p.classification] ?? `class ${p.classification}`}, ${p.altitude.toFixed(1)} m (IGN69)`

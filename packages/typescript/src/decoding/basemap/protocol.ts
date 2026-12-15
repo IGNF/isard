@@ -4,7 +4,6 @@
  */
 
 import type { Job } from '../../cartography/resample.ts';
-import type { Value } from '../../data/mvt.ts';
 import type { LabelCandidate, RasterSource, StyleLayer } from '../../style/vectorstyle.ts';
 import type { RequestRules } from '../../util/requests.ts';
 import type { Sprite } from './tiles.ts';
@@ -31,8 +30,6 @@ export type BasemapWork =
       roofs?: boolean;
       priority?: Priority;
     }
-  /** The polygons of the renderer's layers (buildings), for extrusions */
-  | { type: 'polygons'; key: string; z: number; x: number; y: number; priority?: Priority }
   /** Trees scattered over the polygons of the renderer's layers, `spacing[s]` metres apart in layer `s` (0: none), at
    * most `maxTrees` */
   | {
@@ -127,23 +124,11 @@ export type BasemapResponse =
   /** A real error; `malformed`: a vector tile the reader refused (the page reports the first one) */
   | { id: number; error: string; malformed?: true }
   | { id: number; labels: LabelCandidate[] }
-  | { id: number; polygons: TilePolygons }
   | { id: number; trees: Float64Array }
   | { id: number; lamps: Float64Array }
   | { id: number; furniture: Float64Array }
   | { id: number; vectors: TileVectors }
   | { id: number; heights: Float32Array };
-
-/** The polygons of a tile in Mercator [0, 1], as the extrusions take them (`PolygonArrays`), and their properties */
-export interface TilePolygons {
-  arrays: {
-    points: Float64Array;
-    ringStart: Uint32Array;
-    polygonStart: Uint32Array;
-    feature: Uint32Array;
-  };
-  properties: Record<string, Value>[];
-}
 
 /**
  * A vector tile prepared for the engine by the vector tiles module, packed into one buffer

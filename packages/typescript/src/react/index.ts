@@ -50,7 +50,6 @@ export {
 } from './sources.ts';
 export { Geometry, type GeometryProps, VectorGeometry, type VectorGeometryProps } from './VectorGeometry.tsx';
 export {
-  Extrusions,
   Furniture,
   Labels,
   Lamps,

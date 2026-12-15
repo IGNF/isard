@@ -48,6 +48,10 @@ pub struct VectorsOptions {
     /// The style layers drawn, of those it can draw (fills, lines, circles, buildings, background; default all)
     #[api(ts = "(layer: StyleLayer) => boolean", option)]
     pub layers: Page,
+    /// Style layers of the style's source drawn after them, as MapLibre's `addLayer`: a `fill-extrusion` raising
+    /// buildings the style draws flat (PLAN IGN's `bati_surf`), a source layer the style leaves out
+    #[api(ts = "StyleLayer[]", option)]
+    pub extra_layers: Page,
     /// The line layers whose lines glow at night (default: the streets, `isStreet`, said by the engine)
     #[api(ts = "(layer: StyleLayer) => boolean", option)]
     pub streets: Page,

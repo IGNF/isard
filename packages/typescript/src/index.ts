@@ -48,8 +48,6 @@ export {
   type IgnPreset,
   LIDAR_HD_FOOTPRINTS,
   lambert93Grid,
-  lidarHd,
-  lidarHdFiles,
 } from './cartography/geoplateforme.ts';
 export type { TextPart } from './cartography/glyphs.ts';
 export { DEFAULT_FONT, GLYPHS_URL } from './cartography/glyphs.ts';
@@ -72,7 +70,6 @@ export { SymbolLayer } from './cartography/symbols.ts';
 export { VectorLayer, type VectorsOptions } from './cartography/vectors.api.ts';
 export type { VectorFeature, VectorLayerStyle } from './cartography/vectors.ts';
 export { isStreet } from './cartography/vectortiles/companions.ts';
-export type { VectorExtrusionOptions } from './cartography/vectortiles/extrusions.ts';
 export type { FurnitureOptions } from './cartography/vectortiles/furniture.ts';
 export type { LabelsOptions } from './cartography/vectortiles/labels.ts';
 export type { LampsOptions } from './cartography/vectortiles/lamps.ts';
@@ -202,17 +199,13 @@ export { CustomLayer } from './layers/custom.ts';
 export { Layer } from './layers/layers.ts';
 export type { ShaderAttribute, ShaderLayerOptions } from './layers/shader.ts';
 export { ShaderLayer } from './layers/shader.ts';
-export type {
-  ClassStyle,
-  PointCloudFile,
-  PointCloudFiles,
-  PointCloudFilesSource,
-  PointCloudOptions,
-  PointCloudStyle,
-  PointColor,
-  VirtualPointCloud,
-} from './lidar/pointclouds.ts';
-export { CLASSIFICATIONS, ELEVATION_RAMP, PointCloudLayer, vpcFiles } from './lidar/pointclouds.ts';
+export {
+  lidarHd,
+  lidarHdFiles,
+  PointCloudLayer,
+  type PointCloudOptions,
+  vpcFiles,
+} from './lidar/pointclouds.api.ts';
 export type { Effect, EffectOptions } from './map/effect.ts';
 export type { FollowedLayer, FollowedWfs } from './map/follow.ts';
 export type { HoverPicking } from './map/hover-pick.ts';
@@ -281,6 +274,9 @@ export type {
 export type {
   ArchiveOptions,
   BlankTile,
+  ClassStyle,
+  Edl,
+  EdlStyle,
   FeatureLayerData,
   FlowField,
   FlowStyle,
@@ -298,10 +294,16 @@ export type {
   ModelInstance,
   ModelPath,
   ModelPosition,
+  PointCloudFile,
+  PointCloudFiles,
+  PointCloudFilesSource,
+  PointCloudStyle,
+  PointColor,
   RasterStyle,
   RasterTime,
   Tiles3dStyle,
   TimedField,
+  VirtualPointCloud,
   WindComponents,
 } from './types.api.ts';
 export type {

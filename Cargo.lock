@@ -1247,7 +1247,6 @@ dependencies = [
  "isard-layers",
  "isard-map",
  "isard-rhi",
- "isard-scene",
  "isard-system",
  "serde_json",
  "tiff",

@@ -27,7 +27,7 @@ import type { VolumeLayer } from '../city/volumes.ts';
 import type { FeatureLayerHandles } from '../data/features.api.ts';
 import type { Layer as LayerHandle } from '../layers/layers.ts';
 import type { ShaderLayer } from '../layers/shader.ts';
-import type { PointCloudLayer } from '../lidar/pointclouds.ts';
+import type { PointCloudLayer } from '../lidar/pointclouds.api.ts';
 import type { LayerSpec } from '../map.ts';
 import type { NetworkLayer } from '../networks/network.ts';
 import type { GroundLayer } from '../relief/ground.ts';

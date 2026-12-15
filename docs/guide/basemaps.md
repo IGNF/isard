@@ -47,7 +47,7 @@ interest, road shields with their numbers, one-way arrows along the roads, an ic
 (`icon-text-fit`); their size, anchor, offset, rotation, overlaps and optional parts follow the style. Symbols along
 lines are placed at the middle of the line for a text (kept straight), every `symbol-spacing` for an icon alone; and
 past the source's deepest level, a style's layers of the deeper zooms show (points of interest at 17). Once the same
-`vectorTiles()` raises its buildings (`vectors()` with a `fill-extrusion` layer, or `extrusions()`), the labels hide
+`vectorTiles()` raises its buildings (`vectors()` with a `fill-extrusion` layer), the labels hide
 behind them, and a label in a building (a shop, a museum) stands on its roof (the style's `fill-extrusion-height`);
 `labels({ occluded: true })` for buildings raised by another `vectorTiles()` of the same style. A layer of the tiles
 removed (`layer.remove()`) stops following the view, the others go on.
@@ -68,24 +68,25 @@ tiles.raster({
 });
 ```
 
-The buildings of the tiles in 3D, wherever the map goes: `extrusions()` raises the polygons of the style's building
-layers (PLAN IGN's `bati_surf`, OpenMapTiles' `building`; `layers` to choose others) with the options of
-`addExtrusions`, read from their properties. Its tiles follow the view (the source's deepest level, the nearest to
-the center, from `minZoom`, 15 by default), decoded in the basemap workers:
+The buildings of the tiles in 3D, wherever the map goes, are a `fill-extrusion` layer of `vectors()`, as in MapLibre.
+A style that draws them flat (PLAN IGN's `bati_surf`) takes one of its own in `extraLayers`, style layers of the same
+source drawn after the style's:
 
 ```ts
 const plan = map.vectorTiles({ style: PLAN_STYLES.standard });
 
-plan.extrusions<{ hauteur?: number }>({
-  height: (p) => p.hauteur ?? 0,
-  filter: (p) => (p.hauteur ?? 0) > 0, // the flat surfaces (cemeteries, sports grounds) left out
-  color: '#e4e1d8',
+plan.vectors({
+  extraLayers: [
+    {
+      id: 'buildings',
+      type: 'fill-extrusion',
+      'source-layer': 'bati_surf',
+      filter: ['>', ['coalesce', ['get', 'hauteur'], 0], 0], // the flat surfaces (cemeteries, sports grounds) left out
+      paint: { 'fill-extrusion-color': '#e4e1d8', 'fill-extrusion-height': ['get', 'hauteur'] },
+    },
+  ],
 });
 ```
-
-Their roofs (`roofs`) are made as `vectors()` makes them: flat by default, from the tiles' `roof:shape` and
-`roof:height` (`'data'`), or generated from each outline where the tiles have none (`'generated'`); `roof` and
-`roofHeight` (see [Buildings](../layers/buildings#roofs)) give them any other way.
 
 See [Globe IGN](../examples/globe-ign).
 
@@ -360,8 +361,7 @@ As the sun sets, the night falls (from 6° above the horizon to 6° under it; `n
 scene, the sky included, is tinted in the blue of the night, the shadows fade, the ground darker where the buildings
 around hide the sky (the streets and courtyards under the roofs, the foot of the walls), and the lights come on over
 the tint:
-the windows of the buildings, floor by floor (the same ones from frame to frame; those of `vectors()` and of
-`extrusions()`), and the streets of `vectors()`, glowing (the line layers whose id names a road, not its casing, a
+the windows of the buildings, floor by floor (the same ones from frame to frame; those of `vectors()`), and the streets of `vectors()`, glowing (the line layers whose id names a road, not its casing, a
 railway, a path or a tunnel; `streets` chooses them for another style). The landmarks of `vectors()` (a building
 holding a theatre, a museum, a church, a castle, a monument or a town hall among the tiles' points of interest) have no
 office windows: at night they are floodlit, a warm light from the foot of their walls fading up them. The labels stay

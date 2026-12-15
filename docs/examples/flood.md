@@ -4,7 +4,7 @@ The Seine rising through Paris: a ground shader (`map.addGround`) paints the wat
 stands over it, coloured by its depth, from the IGN's terrain model (RGE ALTI), read once from the Géoplateforme's WMS
 as a grid of raw floats (`image/x-bil;bits=32`, about 1400 × 790 points 7 m apart) and handed to the shader as an
 `r32f` texture, sampled linearly between its points. The BD TOPO buildings of PLAN IGN's vector tiles stand in the
-water (`vectorTiles().extrusions()`). A slider sets the level on the Austerlitz scale, as Paris reads the Seine (its
+water (`vectors({ extraLayers })`: a `fill-extrusion` layer on `bati_surf`, which the style draws flat). A slider sets the level on the Austerlitz scale, as Paris reads the Seine (its
 zero 25.92 m above the IGN's sea level); buttons take the usual level and the floods of June 2016 (6.10 m) and January
 1910 (8.62 m). Only the level's uniform changes as it moves; the flooded area and the depth under the cursor are worked
 out from the same grid in the page.

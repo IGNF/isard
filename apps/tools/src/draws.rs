@@ -1,5 +1,5 @@
-//! `isard draws`: the renderer's contract as text. Two layers of the scene (`isard-scene`: a grid of buildings,
-//! `city::extrusions::ExtrusionLayer`, and points beside them, `isard_layers::feature_layers::circles::CircleLayer`) made and prepared for a
+//! `isard draws`: the renderer's contract as text. Two layers (a grid of buildings,
+//! `isard_layers::city::extrusion::ExtrusionLayer`, and points beside them, `isard_layers::feature_layers::circles::CircleLayer`) made and prepared for a
 //! camera's frame as any backend has them prepared, into a GPU's memory that is only a ledger here (`Ledger`, the port
 //! `isard_rhi::memory::Gpu`: each object a number); then what a backend gets of them: each layer's draw list
 //! (`isard_graphic_engine::renderer::draw::DrawList`: each draw's material, the passes it takes part in, its spans, its mesh and bindings
@@ -18,7 +18,8 @@ use isard_graphic_engine::renderer::frame::FrameImages;
 use isard_graphic_engine::renderer::frame::{Scene, Targets, walk};
 use isard_graphic_engine::renderer::graph::Drawn;
 use isard_graphic_engine::scene::shapes::Polygons;
-use isard_layers::city::extrusion::Roofs;
+use isard_layers::Frame;
+use isard_layers::city::extrusion::{ExtrusionLayer, Roofs};
 use isard_layers::feature_layers::circles::CircleLayer;
 use isard_map::camera::{Camera, View};
 use isard_rhi::memory::Group;
@@ -26,8 +27,6 @@ use isard_rhi::memory::{
     ArrayFormat, BlockFormat, BlockFormats, Buffer, BufferUse, Gpu, Image, ImageLevel, Object, Read, Released, Table,
     TableFormat, TargetFormat, table_size,
 };
-use isard_scene::Frame;
-use isard_scene::city::extrusions::ExtrusionLayer;
 use std::cell::RefCell;
 use std::fmt::Write;
 
@@ -468,7 +467,7 @@ pub(crate) fn run(args: &Args) -> Result<String, String> {
     let center = lon_lat(camera.center);
     let mut out = format!(
         "{n} × {n} blocks and {} circles at {:.4}, {:.4}, zoom {:.1}, pitch {:.0}°, prepared for a frame of {} × {} \
-         (isard_scene: ExtrusionLayer::prepare, CircleLayer::prepare)\n",
+         (isard_layers: ExtrusionLayer::prepare, CircleLayer::prepare)\n",
         n * n,
         center.x,
         center.y,

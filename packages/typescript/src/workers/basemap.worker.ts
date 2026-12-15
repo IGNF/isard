@@ -28,7 +28,6 @@ import { postRequestTimings } from '../util/request-timing.ts';
 import { setRequestRules } from '../util/requests.ts';
 import { furniture } from '../city/worker/furniture.ts';
 import { dropTaskStyle, setTaskStyle, tileVectors } from '../decoding/basemap/geometry.ts';
-import { polygons } from '../decoding/basemap/polygons.ts';
 import { sendRulesToArchives } from '../cartography/archives.ts';
 import { loadVectorTilesModule, sendRulesToModule, vectorTilesModule } from '../decoding/basemap/module.ts';
 import { labels } from '../cartography/worker/labels.ts';
@@ -81,15 +80,6 @@ const jobs: { [T in TileWork]: (r: Renderer, work: WorkOf<T>) => Promise<Answer>
     return image ? [{ image }, [image]] : undefined;
   },
   labels: async (r, work) => [{ labels: await labels(r, work) }, []],
-  polygons: async (r, work) => {
-    const tile = await polygons(r, work);
-
-    if (!tile) return undefined;
-
-    const { points, ringStart, polygonStart, feature } = tile.arrays;
-
-    return [{ polygons: tile }, [points.buffer, ringStart.buffer, polygonStart.buffer, feature.buffer]];
-  },
   trees: async (r, work) => {
     const found = await trees(r, work);
 

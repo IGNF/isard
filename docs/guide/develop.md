@@ -240,8 +240,15 @@ as its trusted publisher; until then the workflow leaves it out.
 
 ```sh
 npm login
-bun scripts/release/release.ts --first   # isard-react-native's first version, published as the workflow publishes the next ones
+bun scripts/release/release.ts --first   # the first version of each package npm does not have, as the workflow publishes the next ones
 ```
+
+`npx isard …` runs isard's command line (`apps/tools`, in Rust) from the binary of the machine, the way Biome ships
+its own: the Release workflow builds it for five platforms (job `binaries`) and publishes each in its own package,
+`isard-cli-darwin-arm64`, `isard-cli-darwin-x64`, `isard-cli-linux-x64`, `isard-cli-linux-arm64`, `isard-cli-win32-x64`
+(`scripts/release/cli-packages.ts`), at isard's version and before it; isard is packed with them as optional
+dependencies, npm installing the machine's only, and `packages/typescript/bin/isard.js` runs it. Their first versions
+are the placeholders 0.0.0 `--first` publishes; until they are on npm, the workflow does not publish isard.
 
 `isard-map`, the Python package, takes isard's version too (`packages/python/pyproject.toml`): raised and pushed,
 the Release workflow builds it (`uv build`) and publishes it on PyPI through PyPI's trusted publishing (a pending

@@ -63,7 +63,7 @@ const App = () => {
           }
         }}
         onHoverFeature={({ hit }) => {
-          const p = hit && cloud?.featureAt(hit.index)?.properties;
+          const p = hit && cloud?.featureAt(hit.index, hit.node)?.properties;
 
           setInfo(
             p ? `${names[p.classification] ?? `class ${p.classification}`}, ${p.altitude.toFixed(1)} m (IGN69)` : ' ',

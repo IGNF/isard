@@ -102,6 +102,43 @@
         }
       ]
     },
+    "addPointCloud": {
+      "doc": "A point cloud from the page's options (`PointCloudOptions`): its file's URL or its files (`page_files_source`),\nboth against the page; with a files function, the zoom of the cells it is asked for (default `CELL_ZOOM`);\n`crs(wkt, code)` the page's CRS of a file (`{ inverse, code? }`, undefined if unknown: `pageCrs`), each inverse\ncalled once per batch of points; what the page says of its altitudes over its files (the geoid, the vertical\nscale and offset); its requests a second at most (default `Opened::requests_per_second`). A bad file, or a CRS\nunknown, stays out\n\n# Errors\n\nA 3D Tiles tileset, neither a URL nor files, files of no known kind, or the layer's palette and ramp not made on\nthe GPU",
+      "params": [
+        {
+          "name": "url",
+          "type": "Option<String>"
+        },
+        {
+          "name": "files",
+          "type": "&JsValue"
+        },
+        {
+          "name": "min_zoom",
+          "type": "Option<f64>"
+        },
+        {
+          "name": "crs",
+          "type": "js_sys::Function"
+        },
+        {
+          "name": "geoid",
+          "type": "Option<bool>"
+        },
+        {
+          "name": "vertical_scale",
+          "type": "Option<f64>"
+        },
+        {
+          "name": "vertical_offset",
+          "type": "Option<f64>"
+        },
+        {
+          "name": "requests_per_second",
+          "type": "Option<f64>"
+        }
+      ]
+    },
     "addRaster": {
       "doc": "Raster tiles in Web Mercator; `url` holds {z}, {x} and {y}, and `{time}` for a series, replaced by `time` (the\ntime shown, as the server takes it: `isard_layers::xyz::template::at_time`). `size`: side of the tiles' textures (256 by\ndefault); `loader`: draws each tile instead of fetching `url`, `(z, x, y, signal) => Promise<ImageBitmap |\nnull>`, an image of `size` × `size` (null: nothing there); `ground: false`: draped on 3D layers only; `caps`:\ndraws its polar caps, past Web Mercator's tiles, `(pole, size, signal) => Promise<ImageBitmap | null>` (`pole` 0\nthe north, 1 the south: an azimuthal view of it to 85.05°, `size` pixels a side); `blank`: the server's blank\ntiles, counted as no tile (three numbers each: byte length, high and low words of the FNV-1a 64 of the bytes)",
       "params": [
@@ -956,6 +993,28 @@
     },
     {
       "api": {
+        "interface": true
+      },
+      "doc": "The look of a class of points",
+      "fields": [
+        {
+          "api": {},
+          "doc": "CSS color",
+          "name": "color",
+          "type": "Option<String>"
+        },
+        {
+          "api": {},
+          "doc": "false hides the class",
+          "name": "visible",
+          "type": "Option<bool>"
+        }
+      ],
+      "kind": "struct",
+      "name": "ClassStyle"
+    },
+    {
+      "api": {
         "keywords": true
       },
       "doc": "How the map's clock runs (`GeoMap.play`)",
@@ -1238,6 +1297,62 @@
           "name": "Controls"
         }
       ]
+    },
+    {
+      "api": {
+        "union": true
+      },
+      "doc": "Eye-Dome Lighting: on or off, or tuned",
+      "kind": "enum",
+      "name": "Edl",
+      "variants": [
+        {
+          "doc": "On (strength 1, radius 1.4 CSS pixels) or off",
+          "fields": [
+            {
+              "api": {},
+              "doc": "",
+              "name": "0",
+              "type": "bool"
+            }
+          ],
+          "name": "Enabled"
+        },
+        {
+          "doc": "On, tuned",
+          "fields": [
+            {
+              "api": {},
+              "doc": "",
+              "name": "0",
+              "type": "EdlStyle"
+            }
+          ],
+          "name": "Tuned"
+        }
+      ]
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "How Eye-Dome Lighting is tuned",
+      "fields": [
+        {
+          "api": {},
+          "doc": "How dark the edges are (default 1)",
+          "name": "strength",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "CSS pixels: how far the neighbours are read (default 1.4)",
+          "name": "radius",
+          "type": "Option<f64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "EdlStyle"
     },
     {
       "api": {
@@ -2816,6 +2931,42 @@
     },
     {
       "api": {
+        "options": "PointCloudOptions",
+        "preset": "lidarHd"
+      },
+      "doc": "The IGN's `LiDAR HD` (France, COPC tiles on the Géoplateforme), ready for `map.addPointCloud`: its tiles in view\nopened as the camera moves, colored by class, shaded by Eye-Dome Lighting",
+      "fields": [
+        {
+          "api": {
+            "constant": "lidarHdFiles",
+            "value": "{ lidarHd: true } as const"
+          },
+          "doc": "The IGN's `LiDAR HD` as the files of a point cloud cut in tiles (`PointCloudOptions.files`)",
+          "name": "files",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "value": "'classification'"
+          },
+          "doc": "",
+          "name": "color_by",
+          "type": "PointColor"
+        },
+        {
+          "api": {
+            "value": "true"
+          },
+          "doc": "",
+          "name": "edl",
+          "type": "Edl"
+        }
+      ],
+      "kind": "struct",
+      "name": "LidarHd"
+    },
+    {
+      "api": {
         "class": true,
         "deps": "map: GeoMap",
         "engine_add": "addLines",
@@ -3670,6 +3821,349 @@
     },
     {
       "api": {
+        "interface": true
+      },
+      "doc": "A file of a point cloud cut in tiles: its URL (COPC) and its box (west, south, east, north, degrees)",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Its URL",
+          "name": "url",
+          "type": "String"
+        },
+        {
+          "api": {
+            "ts": "[west: number, south: number, east: number, north: number]"
+          },
+          "doc": "West, south, east, north (degrees)",
+          "name": "bbox",
+          "type": "[f64;4]"
+        }
+      ],
+      "kind": "struct",
+      "name": "PointCloudFile"
+    },
+    {
+      "api": {
+        "union": true
+      },
+      "doc": "Where a point cloud cut in tiles takes its files, read by the engine: a Virtual Point Cloud (`vpcFiles`), or the\nIGN's `LiDAR HD` (`lidarHd`)",
+      "kind": "enum",
+      "name": "PointCloudFilesSource",
+      "variants": [
+        {
+          "api": {
+            "ts": "{ vpc: string | VirtualPointCloud }"
+          },
+          "doc": "A Virtual Point Cloud: its URL (relative to the page), or itself",
+          "name": "Vpc"
+        },
+        {
+          "api": {
+            "ts": "{ lidarHd: true }"
+          },
+          "doc": "The IGN's `LiDAR HD` over France, its tiles listed by its index's vector tiles",
+          "name": "LidarHd"
+        }
+      ]
+    },
+    {
+      "api": {
+        "class": true,
+        "converters": "../geodesy/page-crs.ts",
+        "deps": "map: GeoMap",
+        "engine_add": "addPointCloud",
+        "file": "lidar/pointclouds.api.ts",
+        "map_layer": true,
+        "method": "addPointCloud",
+        "options": "PointCloudOptions",
+        "types": "geodesy/geodesy.api.ts: CrsLike; wasm/isard_webgpu.js: PointCloudStats, PointCloudInfo, PointCloudPoint"
+      },
+      "deps": [
+        {
+          "name": "map",
+          "type": "GeoMap"
+        }
+      ],
+      "doc": "A point cloud: a COPC file (LAZ 1.4 with an octree, read by HTTP range requests, as the IGN distributes `LiDAR HD`),\nmany of them (a survey cut in tiles, opened as the camera moves: `files`, or a Virtual Point Cloud listing them,\n`.vpc`), an EPT or a Potree (1.x, 2.0). `pickFeature` gives a point's attributes. A 3D Tiles point cloud (`.pnts`,\nglTF points) is a 3D Tiles layer: `addTiles3d`",
+      "kind": "class",
+      "methods": [
+        {
+          "api": {
+            "default": "{ colorBy: options.colorBy, pointSize: options.pointSize ?? 2, maxPointSize: options.maxPointSize ?? 4, sizeMode: options.sizeMode ?? 'adaptive', shape: options.shape ?? 'circle', edl: options.edl ?? false, classifications: options.classifications ?? {}, elevationRange: options.elevationRange, elevationRamp: options.elevationRamp, intensityRange: options.intensityRange, maxScreenSpaceError: options.maxScreenSpaceError ?? 1.5, pointBudget: options.pointBudget ?? 3_000_000 }",
+            "engine": "setPointCloudStyle",
+            "merge": true,
+            "setting": "style"
+          },
+          "async": false,
+          "doc": "How its points are drawn and loaded; a change gives some of it, the rest kept. Its classes' colors and its ramp\ngo to the GPU's tables, its nodes stay as they are",
+          "export": "set_style",
+          "flags": [],
+          "name": "set_style",
+          "params": [
+            {
+              "name": "style",
+              "type": "PointCloudStyle"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "query": "pointCloudStats",
+            "returns": "PointCloudStats | undefined"
+          },
+          "async": false,
+          "doc": "Loading counters; undefined once the layer is removed, and while the map waits for a new engine (the GPU lost)",
+          "export": "stats",
+          "flags": [],
+          "name": "stats",
+          "params": [],
+          "returns": null
+        },
+        {
+          "api": {
+            "query": "pointCloudInfo",
+            "returns": "PointCloudInfo | undefined"
+          },
+          "async": false,
+          "doc": "What its first file open says of itself (points, format, CRS, center, altitudes), once its head is read",
+          "export": "info",
+          "flags": [],
+          "name": "info",
+          "params": [],
+          "returns": null
+        },
+        {
+          "api": {
+            "query": "pointCloudFeature",
+            "returns": "Feature<PointCloudPoint> | undefined"
+          },
+          "async": false,
+          "doc": "@internal The point picked (`pickFeature`, 'hoverfeature'), its index in its node: a Point at its longitude,\nlatitude and height, its attributes as properties",
+          "export": "feature_at",
+          "flags": [],
+          "name": "feature_at",
+          "params": [
+            {
+              "name": "index",
+              "type": "u32"
+            },
+            {
+              "api": {
+                "ts": "number | undefined"
+              },
+              "name": "node",
+              "type": "Option<u32>"
+            }
+          ],
+          "returns": null
+        }
+      ],
+      "name": "PointCloudLayer"
+    },
+    {
+      "api": {
+        "options": true
+      },
+      "doc": "What `map.addPointCloud` takes: its file or its files, what it says of its CRS, its style",
+      "fields": [
+        {
+          "api": {
+            "option": true
+          },
+          "doc": "A COPC file (`.copc.laz`), an EPT (its `ept.json`: its nodes' LAZ files beside it), a Potree 2.0 (its\n`metadata.json`, `hierarchy.bin` and `octree.bin` beside it), a Potree 1.x (its `cloud.js`), a Virtual Point Cloud\nof COPC files (`.vpc`: its files in view opened as with `files`); relative to the page; or `files`. A 3D Tiles\n`tileset.json` is refused: `addTiles3d` draws its points",
+          "name": "url",
+          "type": "Option<String>"
+        },
+        {
+          "api": {
+            "option": true,
+            "ts": "PointCloudFiles | PointCloudFilesSource | undefined"
+          },
+          "doc": "A COPC point cloud cut in tiles (the IGN's `LiDAR HD`: `lidarHd()`, a VPC: `vpcFiles`, or the page's own): each\nfile in view opened once its footprint counts on screen, as a node of the cloud's tree, all traversed as one (one\npoint budget, one rate of requests)",
+          "name": "files",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {
+            "option": true
+          },
+          "doc": "With a `files` function: the zoom of the cells it is asked for (default 14)",
+          "name": "min_zoom",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {
+            "convert": "pageCrs",
+            "option": true,
+            "ts": "CrsLike | undefined"
+          },
+          "doc": "The CRS of a COPC file without a WKT, or whose CRS is not built in (`proj4('EPSG:2992')`); else the one its WKT's\nEPSG code names, registered (`registerCrs`) or built in",
+          "name": "crs",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {
+            "option": true
+          },
+          "doc": "Its altitudes are above the geoid (NGF-IGN69), raised by the RAF20 geoid height; default for Lambert-93 and the\nCC zones",
+          "name": "geoid",
+          "type": "Option<bool>"
+        },
+        {
+          "api": {
+            "option": true
+          },
+          "doc": "Metres of a unit of z; default the vertical unit of the WKT (a US survey foot…), else that of x and y",
+          "name": "vertical_scale",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {
+            "option": true
+          },
+          "doc": "Metres added to its altitudes where it stands (after `verticalScale` and the geoid; default 0): a scan not\ngeoreferenced set on the ground, its floor's altitude taken away (`-2.5` for a floor at 2.5 m). Its colors by\naltitude (`elevationRange`) and `info()`'s altitudes stay the file's",
+          "name": "vertical_offset",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {
+            "option": true
+          },
+          "doc": "Requests a second at most: 8 by default for the Géoplateforme (data.geopf.fr allows 10) and a cloud cut in tiles,\nno limit elsewhere",
+          "name": "requests_per_second",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {
+            "flatten": true
+          },
+          "doc": "How its points are drawn and loaded (`setStyle`), each field an option",
+          "name": "style",
+          "type": "PointCloudStyle"
+        }
+      ],
+      "kind": "struct",
+      "name": "PointCloudOptions"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "How a point cloud's points are drawn and loaded: `addPointCloud`'s options, `setStyle`'s (some of it, the rest\nkept). Read by the engine from the page's object (`from_json`), given as it is by an application",
+      "fields": [
+        {
+          "api": {},
+          "doc": "By RGB (files with colors), class (the ASPRS palette, `classifications`), altitude (`elevationRamp` over\n`elevationRange`) or intensity (grey over `intensityRange`). Default: RGB when the file has colors, else class",
+          "name": "color_by",
+          "type": "Option<PointColor>"
+        },
+        {
+          "api": {},
+          "doc": "CSS pixels: the size of the points, or the smallest with `sizeMode: 'adaptive'` (default 2)",
+          "name": "point_size",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "CSS pixels: the largest adaptive size (default 4)",
+          "name": "max_point_size",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "`'adaptive'` (default): the spacing of the points of the finest level drawn there, at their distance (the\nnearer, the larger, no gap); `'fixed'`: `pointSize` everywhere",
+          "name": "size_mode",
+          "type": "SizeMode"
+        },
+        {
+          "api": {},
+          "doc": "`'circle'` (default) or `'square'`",
+          "name": "shape",
+          "type": "Shape"
+        },
+        {
+          "api": {},
+          "doc": "Eye-Dome Lighting: points shaded by the depth of their neighbours on screen, their relief read without normals\nnor colors (default false; `strength` 1, `radius` 1.4 CSS pixels)",
+          "name": "edl",
+          "type": "Edl"
+        },
+        {
+          "api": {},
+          "doc": "Colors and visibility by class code, over the defaults (ASPRS, and IGN's `LiDAR HD` classes 64 to 67; the noise\n7 and 18 and the artefacts 65 hidden): `{ 2: { color: '#a0522d' }, 66: { visible: false } }`",
+          "name": "classifications",
+          "type": "BTreeMap<u8, ClassStyle>"
+        },
+        {
+          "api": {
+            "ts": "[min: number, max: number]"
+          },
+          "doc": "Altitudes (metres, the file's vertical datum) mapped onto the ramp; default the file's lowest and highest",
+          "name": "elevation_range",
+          "type": "Option<[f64;2]>"
+        },
+        {
+          "api": {
+            "ts": "Ramp"
+          },
+          "doc": "Colors from the lowest altitude to the highest: blue, green, yellow, orange, red by default",
+          "name": "elevation_ramp",
+          "type": "Option<Vec<(f64, String)>>"
+        },
+        {
+          "api": {
+            "ts": "[min: number, max: number]"
+          },
+          "doc": "Intensities mapped from black to white; default the bulk of the first node's (2nd to 98th percentile)",
+          "name": "intensity_range",
+          "type": "Option<[f64;2]>"
+        },
+        {
+          "api": {},
+          "doc": "CSS pixels: a node is refined while the spacing of its points covers more on screen (default 1.5; lower is finer\nand heavier)",
+          "name": "max_screen_space_error",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "Points drawn at most, the nearest and the coarsest first (default 3 000 000)",
+          "name": "point_budget",
+          "type": "f64"
+        }
+      ],
+      "kind": "struct",
+      "name": "PointCloudStyle"
+    },
+    {
+      "api": {
+        "rename_all": "lowercase",
+        "union": true
+      },
+      "doc": "What the points are colored by",
+      "kind": "enum",
+      "name": "PointColor",
+      "variants": [
+        {
+          "doc": "Their own colors (files with colors)",
+          "name": "Rgb"
+        },
+        {
+          "doc": "Their class (`classifications`)",
+          "name": "Classification"
+        },
+        {
+          "doc": "Their altitude, on `elevationRamp` over `elevationRange`",
+          "name": "Elevation"
+        },
+        {
+          "doc": "Their intensity, grey over `intensityRange`",
+          "name": "Intensity"
+        }
+      ]
+    },
+    {
+      "api": {
         "input": true,
         "module": "geodesy",
         "record": true
@@ -4151,6 +4645,42 @@
         {
           "doc": "The distance",
           "name": "Shortest"
+        }
+      ]
+    },
+    {
+      "api": {
+        "rename_all": "lowercase"
+      },
+      "doc": "The shape of a point",
+      "kind": "enum",
+      "name": "Shape",
+      "variants": [
+        {
+          "doc": "A disc",
+          "name": "Circle"
+        },
+        {
+          "doc": "A square",
+          "name": "Square"
+        }
+      ]
+    },
+    {
+      "api": {
+        "rename_all": "lowercase"
+      },
+      "doc": "How the points are sized",
+      "kind": "enum",
+      "name": "SizeMode",
+      "variants": [
+        {
+          "doc": "The spacing of the points of the finest level drawn there, at their distance: the nearer, the larger, no gap",
+          "name": "Adaptive"
+        },
+        {
+          "doc": "`pointSize` everywhere",
+          "name": "Fixed"
         }
       ]
     },
@@ -5731,6 +6261,15 @@
         {
           "api": {
             "option": true,
+            "ts": "StyleLayer[]"
+          },
+          "doc": "Style layers of the style's source drawn after them, as MapLibre's `addLayer`: a `fill-extrusion` raising\nbuildings the style draws flat (PLAN IGN's `bati_surf`), a source layer the style leaves out",
+          "name": "extra_layers",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "option": true,
             "ts": "(layer: StyleLayer) => boolean"
           },
           "doc": "The line layers whose lines glow at night (default: the streets, `isStreet`, said by the engine)",
@@ -5775,6 +6314,63 @@
       ],
       "kind": "struct",
       "name": "VectorsOptions"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "A Virtual Point Cloud (VPC, as PDAL wrench and QGIS write it): a STAC `ItemCollection` of COPC files, each with its\nbox (degrees: west, south, east, north, or west, south, bottom, east, north, top) and its file (the asset `data`,\nelse the first; relative to the VPC)",
+      "fields": [
+        {
+          "api": {
+            "name": "type",
+            "required": true,
+            "ts": "'FeatureCollection'"
+          },
+          "doc": "",
+          "name": "kind",
+          "type": "Option<String>"
+        },
+        {
+          "api": {
+            "required": true,
+            "ts": "{ bbox?: number[]; assets: Record<string, { href: string }> }[]"
+          },
+          "doc": "",
+          "name": "features",
+          "type": "Vec<Page>"
+        }
+      ],
+      "kind": "struct",
+      "name": "VirtualPointCloud"
+    },
+    {
+      "api": {
+        "options": "PointCloudOptions",
+        "preset": "vpcFiles"
+      },
+      "doc": "A Virtual Point Cloud's files, ready for `map.addPointCloud`: from its URL (relative to the page), or itself; read\nonce by the engine (`isard_layers::lidar::files::vpc`)",
+      "fields": [
+        {
+          "api": {
+            "param": true,
+            "ts": "string | VirtualPointCloud"
+          },
+          "doc": "",
+          "name": "vpc",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "value": "{ vpc }"
+          },
+          "doc": "",
+          "name": "files",
+          "type": "Page"
+        }
+      ],
+      "kind": "struct",
+      "name": "VpcFiles"
     },
     {
       "api": {
@@ -6886,6 +7482,34 @@
         }
       ],
       "returns": "Result<String, JsError>"
+    },
+    {
+      "api": {
+        "callback": "PointCloudFiles"
+      },
+      "async": true,
+      "doc": "The page's own files of a point cloud cut in tiles over a cell's box (west, south, east, north): asked for each cell\nof zoom `minZoom` the view reaches, `signal` aborted once the cell leaves it (`PointCloudOptions.files`)",
+      "export": "point_cloud_files",
+      "flags": [],
+      "kind": "function",
+      "name": "point_cloud_files",
+      "params": [
+        {
+          "api": {
+            "ts": "[west: number, south: number, east: number, north: number]"
+          },
+          "name": "bbox",
+          "type": "[f64;4]"
+        },
+        {
+          "api": {
+            "ts": "{ signal: AbortSignal }"
+          },
+          "name": "options",
+          "type": "Page"
+        }
+      ],
+      "returns": "Vec<PointCloudFile>"
     },
     {
       "api": {

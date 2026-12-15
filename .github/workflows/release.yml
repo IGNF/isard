@@ -1,9 +1,16 @@
 # Publishes the packages on npm once the checks pass on a push to main, each one whose version is not on npm yet:
 # isard (raising packages/typescript/package.json, the crates and a changelog section is its release; its commit is then
-# tagged v<version> with a GitHub release of that section) and isard-react-native (packages/react-native, at isard's
-# version). With provenance: npm's trusted publishing authenticates this workflow (configured once on npmjs.com, in
-# the settings of each package: publisher GitHub Actions, the repository that publishes, workflow release.yml), no
-# token is stored anywhere. A package's first version is published by hand: npm has no settings for it before
+# tagged v<version> with a GitHub release of that section and of the command line's binaries), the binaries of its
+# command line (isard-cli-darwin-arm64, isard-cli-darwin-x64, isard-cli-linux-x64, isard-cli-linux-arm64,
+# isard-cli-win32-x64, at isard's version, its optional dependencies: `npx isard`) and isard-react-native
+# (packages/react-native, at isard's version). With provenance: npm's trusted publishing authenticates this workflow
+# (configured once on npmjs.com, in the settings of each package: publisher GitHub Actions, the repository that
+# publishes, workflow release.yml), no token is stored anywhere. A package's first version is published by hand: npm
+# has no settings for it before. Once, from a machine logged in to npm (`npm login`), `bun scripts/release/release.ts
+# --first` publishes the first version of each package npm does not have (a placeholder 0.0.0 for the binaries'
+# packages); then, on npmjs.com, each one's Settings, Trusted publishing: GitHub Actions, the repository, release.yml.
+# Until the binaries' packages are on npm, the publish job refuses to publish isard (its optional dependencies would not
+# install).
 name: Release
 
 on:
@@ -55,8 +62,42 @@ jobs:
           done
           echo "new=$new" >> "$GITHUB_OUTPUT"
 
-  publish:
+  # The command line (apps/tools, the binary isard) built in release for each platform of its npm packages
+  # (scripts/release/cli-packages.ts), on a runner of that platform but for macOS on Intel, cross-built on Apple
+  # silicon; Linux's on Ubuntu 22.04, the glibc it needs being the oldest these runners have (2.35)
+  binaries:
     needs: version
+    if: needs.version.outputs.new == 'true'
+    strategy:
+      matrix:
+        include:
+          - { package: isard-cli-darwin-arm64, runner: macos-14, target: aarch64-apple-darwin }
+          - { package: isard-cli-darwin-x64, runner: macos-14, target: x86_64-apple-darwin }
+          - { package: isard-cli-linux-x64, runner: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
+          - { package: isard-cli-linux-arm64, runner: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu }
+          - { package: isard-cli-win32-x64, runner: windows-latest, target: x86_64-pc-windows-msvc }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - run: rustup toolchain install
+      - run: rustup target add ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - run: cargo build --release --locked -p isard-tools --target ${{ matrix.target }}
+      # One artifact per package, downloaded by the publish job into target/cli/<package>/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.package }}
+          path: target/${{ matrix.target }}/release/${{ runner.os == 'Windows' && 'isard.exe' || 'isard' }}
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: [version, binaries]
     if: needs.version.outputs.new == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -65,6 +106,10 @@ jobs:
         with:
           # The commit the checks passed on, not the head of main at this time
           ref: ${{ github.event.workflow_run.head_sha }}
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: isard-cli-*
+          path: target/cli
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - id: versions

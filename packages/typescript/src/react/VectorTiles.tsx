@@ -14,7 +14,6 @@ import {
 } from 'react';
 import type { RasterLayer } from '../cartography/raster.api.ts';
 import type { SymbolLayer } from '../cartography/symbols.ts';
-import type { VectorExtrusionOptions } from '../cartography/vectortiles/extrusions.ts';
 import type { FurnitureOptions } from '../cartography/vectortiles/furniture.ts';
 import type { LabelsOptions } from '../cartography/vectortiles/labels.ts';
 import type { LampsOptions } from '../cartography/vectortiles/lamps.ts';
@@ -24,7 +23,6 @@ import type {
   VectorTiles as VectorTilesHandle,
   VectorTilesOptions,
 } from '../cartography/vectortiles.ts';
-import type { ExtrusionLayer } from '../city/extrusions.ts';
 import type { ModelLayer } from '../city/models.api.ts';
 import type { LabelCandidate } from '../decoding/basemap/protocol.ts';
 import type { Layer as LayerHandle } from '../layers/layers.ts';
@@ -138,8 +136,6 @@ const makeLamps = (tiles: VectorTilesHandle, options: LampsOptions) => tiles.lam
 const makeFurniture = (tiles: VectorTilesHandle, options: FurnitureOptions) => tiles.furniture(options);
 const makeLabels = (tiles: VectorTilesHandle, options: LabelsOptions) => tiles.labels(options);
 const makeRaster = (tiles: VectorTilesHandle, options: VectorRasterOptions) => tiles.raster(options);
-const makeExtrusions = (tiles: VectorTilesHandle, options: VectorExtrusionOptions<Record<string, unknown>>) =>
-  tiles.extrusions(options);
 
 const TreesComponent = forwardRef<ModelLayer | undefined, TreesOptions & PartHandle<ModelLayer>>(
   function Trees(props, ref) {
@@ -174,15 +170,6 @@ const LabelsComponent = forwardRef<
   return null;
 });
 
-const ExtrusionsComponent = forwardRef<
-  ExtrusionLayer<Record<string, unknown>> | undefined,
-  VectorExtrusionOptions<Record<string, unknown>> & PartHandle<ExtrusionLayer<Record<string, unknown>>>
->(function Extrusions(props, ref) {
-  usePart(makeExtrusions, props, ref);
-
-  return null;
-});
-
 const RasterComponent = forwardRef<RasterLayer | undefined, VectorRasterOptions & PartHandle<RasterLayer>>(
   function Raster(props, ref) {
     usePart(makeRaster, props, ref);
@@ -205,13 +192,6 @@ export const Furniture = FurnitureComponent as (props: PartProps<FurnitureOption
 /** The labels of the vector tiles around (`VectorTiles.labels`): hidden by the buildings of a `<Geometry>` beside
  * them */
 export const Labels = LabelsComponent as (props: PartProps<LabelsOptions, SymbolLayer<LabelCandidate>>) => ReactNode;
-
-/** The buildings of the vector tiles around as an extrusion layer, its style per feature (`VectorTiles.extrusions`:
- * its options as props; functions compared by identity, so at the module's level or in a memo). The properties of
- * its features named by `<Extrusions<Building> …>` */
-export const Extrusions = ExtrusionsComponent as <P = Record<string, unknown>>(
-  props: PartProps<VectorExtrusionOptions<P>, ExtrusionLayer<P>>,
-) => ReactNode;
 
 /** The fills, lines and circles of the vector tiles around drawn into images over the ground (`VectorTiles.raster`): the
  * light way over the relief, under 3D buildings (their own drawn as geometry by a `<Geometry>`, or none) */
