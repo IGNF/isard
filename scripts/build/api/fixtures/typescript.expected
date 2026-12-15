@@ -347,6 +347,12 @@ export interface FlyToOptions extends AnimationOptions {
   speed?: number | undefined;
 }
 
+/** How its pins look, each an option too */
+export interface PinLook {
+  /** A CSS color over its icon */
+  tint?: string | undefined;
+}
+
 /** A file of pins and its box */
 export interface PinFile {
   /** Its URL */
@@ -410,12 +416,12 @@ export const styleAttribution = (style: string | Style): string | undefined => {
 import type { GeoMap } from '../map.ts';
 import { Layer } from '../layers/layers.ts';
 import type { Placement } from '../types.ts';
-import type { Halo, PinFiles, PinInverse, PinClass } from '../types.api.ts';
+import type { Halo, PinFiles, PinInverse, PinLook, PinClass } from '../types.api.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
-import { sendSize, sendIcons, sendBox, allStand, pinOf, extentOf, filesOfIndex } from './pin-numbers.ts';
+import { sendSize, sendIcons, sendBox, allStand, pinOf, extentOf, filesOfIndex, pageInverse } from './pin-numbers.ts';
 
 /** What `addPins` takes */
-export interface PinOptions extends Placement {
+export interface PinOptions extends Partial<PinLook>, Placement {
   /** Its icon */
   url?: string | undefined;
   /** Pixels (`setSize`) */
@@ -441,7 +447,7 @@ export const BIG_PIN = 'big.png';
 
 /** Big pins */
 export const bigPins = (options: Partial<PinOptions> = {}): PinOptions => ({
-  url: BIG_PIN, size: 64, ...options,
+  url: BIG_PIN, size: 64, tint: 'red', ...options,
 });
 
 /** Pins listed by an index */
@@ -535,7 +541,7 @@ export class PinLayer extends Layer {
 
   /** @internal Added to the engine with the values of its creation, then its settings */
   protected create(engine: Engine): number {
-    const id = engine.addPins(this.creation.url, this.creation.inverse);
+    const id = engine.addPins(this.creation.url, pageInverse(this.creation.inverse));
 
     sendSize(engine, id, this.size);
     if (this.icons !== undefined) sendIcons(engine, id, this.icons);

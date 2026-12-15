@@ -40,6 +40,7 @@ import {
   type MapMethod,
   type Model,
   modelOf,
+  optionFields,
   type Setting,
 } from '../patterns.ts';
 
@@ -578,7 +579,7 @@ const creationField = (layer: MapLayer): string[] => {
 
   return [
     '  /** The options of its creation */',
-    `  private readonly creation: { ${layer.creation.map((c) => `${c}: ${layer.options.name}['${c}']`).join('; ')} };`,
+    `  private readonly creation: { ${layer.creation.map(({ name }) => `${name}: ${layer.options.name}['${name}']`).join('; ')} };`,
   ];
 };
 
@@ -605,6 +606,9 @@ const presetOf = (preset: MapLayerPreset, options: string): string[] => {
   ];
 };
 
+/** The fields of a map layer's options that flatten a struct into them (a point cloud's style) */
+const flattened = (options: Declared): Field[] => (options.fields ?? []).filter((f) => f.api.flatten);
+
 /** A map layer's file: its options, its class over the map's `Layer`, its settings sent by its converters */
 const mapLayerFile = (api: Api, model: Model, layer: MapLayer, imports: Record<string, string>): string => {
   const path = `${T}/${layer.file}`;
@@ -620,6 +624,7 @@ const mapLayerFile = (api: Api, model: Model, layer: MapLayer, imports: Record<s
       ...layer.queries.map((q) => q.convert),
       ...layer.waits.map((w) => w.ready),
       ...layer.presets.flatMap((p) => p.converters),
+      ...layer.creation.map((c) => c.convert),
     ]),
   ].filter((c): c is string => c !== undefined && c !== 'sendDrape');
   const fromConverters = [...(layer.base ? [layer.base] : []), ...converters];
@@ -638,7 +643,7 @@ const mapLayerFile = (api: Api, model: Model, layer: MapLayer, imports: Record<s
   if (!first) throw new Error(`api: ${layer.name} takes the map first (\`deps\`)`);
 
   const params = [...layer.deps.map((d) => `${camel(d.name)}: ${d.type}`), `options: ${layer.options.name}`];
-  const optionNames = new Set((layer.options.fields ?? []).map((f) => camel(f.name)));
+  const optionNames = new Set(optionFields(api, layer.options).map((f) => camel(f.name)));
   // A setting's value before any change: its option, else its default; a default alone where no option has its name
   const initial = (s: LayerSetting): string => {
     if (!optionNames.has(s.name)) return s.default ?? 'undefined';
@@ -660,15 +665,15 @@ const mapLayerFile = (api: Api, model: Model, layer: MapLayer, imports: Record<s
     ...otherFileImports(path, declaredTypes(api, model), typesUsed),
     ...layer.types.map(({ module, names }) => `import type { ${names.join(', ')} } from '${fromHere(module)}';`),
     `import type { Engine } from '${fromHere('wasm/isard_webgpu.js')}';`,
-    `import { ${fromConverters.join(', ')} } from '${layer.converters}';`,
+    ...(fromConverters.length ? [`import { ${fromConverters.join(', ')} } from '${layer.converters}';`] : []),
     '',
     ...optionsInterfaces.flatMap((options) => [
       tsDoc(options.doc),
-      `export interface ${options.name} extends Placement {`,
-      ...(options.fields ?? []).flatMap((f) => [
-        tsDoc(f.doc, '  '),
-        `  ${camel(f.name)}${f.api.required ? '' : '?'}: ${fieldType(api, f)};`,
-      ]),
+      // A flattened struct's fields are options too, each optional (a point cloud's style)
+      `export interface ${options.name} extends ${[...flattened(options).map((f) => `Partial<${f.type}>`), 'Placement'].join(', ')} {`,
+      ...(options.fields ?? [])
+        .filter((f) => !f.api.flatten)
+        .flatMap((f) => [tsDoc(f.doc, '  '), `  ${camel(f.name)}${f.api.required ? '' : '?'}: ${fieldType(api, f)};`]),
       '}',
       '',
     ]),
@@ -686,7 +691,7 @@ const mapLayerFile = (api: Api, model: Model, layer: MapLayer, imports: Record<s
       : [
           layer.prepare
             ? `    this.creation = ${layer.prepare}(options);`
-            : `    this.creation = { ${creation.map((c) => `${c}: options.${c}`).join(', ')} };`,
+            : `    this.creation = { ${creation.map(({ name }) => `${name}: options.${name}`).join(', ')} };`,
         ]),
     ...layer.settings.map((s) => `    this.${s.name} = ${initial(s)};`),
     ...(layer.prepare ? ['    this.whenRemoved.push(this.creation.release);'] : []),
@@ -708,7 +713,7 @@ const mapLayerFile = (api: Api, model: Model, layer: MapLayer, imports: Record<s
     '  /** @internal Added to the engine with the values of its creation, then its settings */',
     '  protected create(engine: Engine): number {',
     ...(layer.values ? [`    const values = this.${layer.values}();`] : []),
-    `    const id = engine.${layer.add.name}(${creation.map((c) => `${creationOf}.${c}`).join(', ')});`,
+    `    const id = engine.${layer.add.name}(${creation.map(({ name, convert }) => (convert ? `${convert}(${creationOf}.${name})` : `${creationOf}.${name}`)).join(', ')});`,
     '',
     ...layer.settings.map((s) => `    ${sentOnCreation(s, 'engine', 'id')}`),
     '',

@@ -91,6 +91,39 @@ describe('patterns', () => {
     expect(indexed?.converters).toEqual(['filesOfIndex']);
   });
 
+  test("a flattened struct's fields: options its presets name, the struct extended partly", () => {
+    const pins = model.mapLayers[0];
+    const big = pins?.presets.find((p) => p.name === 'bigPins');
+    const written = typescript.outputs({ api, config, options: {} }).find((o) => o.path.endsWith('pins.api.ts'));
+
+    expect(big?.values.map((v) => [v.name, v.value])).toContainEqual(['tint', "'red'"]);
+    expect(written?.text).toContain('export interface PinOptions extends Partial<PinLook>, Placement {');
+    expect(written?.text).not.toContain('look?:');
+  });
+
+  test('an option of the creation with a converter: passed to the engine as it makes it', () => {
+    expect(model.mapLayers[0]?.creation).toEqual([
+      { name: 'url', convert: undefined },
+      { name: 'inverse', convert: 'pageInverse' },
+    ]);
+  });
+
+  test('a map layer without a base or a converter: no import of its converters', () => {
+    const bare = structuredClone(api);
+    const pins = bare.items.find((item) => item.name === 'PinLayer');
+    const options = bare.items.find((item) => item.name === 'PinOptions');
+
+    if (pins) pins.methods = (pins.methods ?? []).filter((m) => m.api.adds);
+    options?.fields?.forEach((f) => {
+      delete f.api.convert;
+    });
+    bare.items = bare.items.filter((item) => !item.api.preset);
+
+    const written = typescript.outputs({ api: bare, config, options: {} }).find((o) => o.path.endsWith('pins.api.ts'));
+
+    expect(written?.text).not.toContain("from './pin-numbers.ts'");
+  });
+
   test('a union whose variant carries two values: not a type', () => {
     const broken = structuredClone(api);
     const halo = broken.items.find((item) => item.name === 'Halo');
