@@ -15,10 +15,13 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import type { BasemapRequest, BasemapResponse } from '../../packages/typescript/src/decoding/basemap/protocol.ts';
-import type { StyleLayer } from '../../packages/typescript/src/style/vectorstyle.ts';
 
 const root = join(import.meta.dir, '../..');
+
+/** The worker's messages as this script sends and reads them (the worker's own types are checked with the browser's) */
+type BasemapRequest = Record<string, unknown>;
+type BasemapResponse = { id?: number; labels?: unknown[] };
+type StyleLayer = Record<string, unknown>;
 const TILES = 'https://tiles.openfreemap.org/planet/20261011_080001_pt/{z}/{x}/{y}.pbf';
 
 /** The tiles listed: their style, address, the zoom the style is evaluated at and whether labels stand on roofs */
@@ -62,7 +65,10 @@ Object.assign(globalThis, {
   postMessage: (message: BasemapResponse) => posted.push(message),
 });
 
-await import('../../packages/typescript/src/workers/basemap.worker.ts');
+// Imported by a path the type checker does not follow: the worker's own types are the worker configuration's
+const worker = '../../packages/typescript/src/workers/basemap.worker.ts';
+
+await import(worker);
 
 const onmessage = (globalThis as unknown as { onmessage: (e: { data: BasemapRequest }) => Promise<void> }).onmessage;
 
@@ -79,7 +85,7 @@ for (const { example, style, tile, zoom, roofs } of CASES) {
 
   await onmessage({
     data: { type: 'init', key, tiles: TILES, maxzoom: 14, layers: json.layers, glyphs: json.glyphs, workers: 1 },
-  } as BasemapRequest);
+  });
 
   const id = ++ids;
 
@@ -87,7 +93,7 @@ for (const { example, style, tile, zoom, roofs } of CASES) {
 
   const answer = posted.find((m) => m.id === id);
 
-  if (!answer || !('labels' in answer)) throw new Error(`${style} ${tile.join('/')}: no labels`);
+  if (!answer?.labels) throw new Error(`${style} ${tile.join('/')}: no labels`);
 
   out.push({ example, style: styleUrl, tile, zoom, roofs, labels: answer.labels });
 }

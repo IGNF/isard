@@ -14,10 +14,51 @@
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { type Glyph, shape, type TextPart } from '../../packages/typescript/src/cartography/glyphs.ts';
-import type { Anchor } from '../../packages/typescript/src/ui/overlay.ts';
 
 const root = join(import.meta.dir, '../..');
+
+/** The page's types, written here: the shaping is imported by a path the type checker does not follow (the page's
+ * modules are checked with the browser's types, the scripts without) */
+type Anchor =
+  | 'center'
+  | 'top'
+  | 'bottom'
+  | 'left'
+  | 'right'
+  | 'top-left'
+  | 'top-right'
+  | 'bottom-left'
+  | 'bottom-right';
+interface TextPart {
+  text: string;
+  scale?: number;
+  font?: string;
+}
+interface Glyph {
+  width: number;
+  height: number;
+  left: number;
+  top: number;
+  advance: number;
+  x?: number;
+  y?: number;
+  page?: number;
+}
+type Shape = (
+  parts: readonly TextPart[],
+  glyphsOf: (font: string) => Map<number, Glyph> | undefined,
+  options: {
+    font: string;
+    size: number;
+    maxWidth: number;
+    lineHeight: number;
+    anchor: Anchor;
+    offset: [number, number];
+  },
+) => { quads: number[][]; box: number[]; layout: number[] };
+
+const glyphsModule = '../../packages/typescript/src/cartography/glyphs.ts';
+const { shape } = (await import(glyphsModule)) as { shape: Shape };
 
 /** Glyphs in a row of the made-up atlas, and the texels from one to the next */
 const ATLAS_ROW = 32;
