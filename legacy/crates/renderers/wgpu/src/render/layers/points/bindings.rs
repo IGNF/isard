@@ -349,7 +349,10 @@ impl Engine {
     /// A 3D Tiles tileset, neither a URL nor files, files of no known kind, or the layer's palette and ramp not made on
     /// the GPU
     #[wasm_bindgen(js_name = addPointCloud)]
-    #[expect(clippy::too_many_arguments, reason = "the page's options, one value each, as wasm-facade passes them")]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the page's options, one value each, as wasm-facade passes them"
+    )]
     pub fn add_point_cloud(
         &mut self,
         url: Option<String>,
