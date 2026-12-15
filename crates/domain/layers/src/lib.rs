@@ -25,6 +25,7 @@
 pub mod city;
 pub mod coordinate_grids;
 pub mod feature_layers;
+pub mod imagery;
 #[cfg(feature = "lidar")]
 pub mod lidar;
 pub mod maplibre_style;

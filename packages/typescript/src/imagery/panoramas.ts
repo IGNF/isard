@@ -472,14 +472,17 @@ export const loadPanoramas = async (host: PanoramaHost, options: PanoramaOptions
       return typeof value === 'number' ? value : 0;
     };
 
+    const north = gridNorth(crs, [lon, lat]);
+
     attitudes.push({ heading: number('heading'), pitch: number('pitch'), roll: number('roll') });
-    norths.push(gridNorth(crs, [lon, lat]));
+    norths.push(north);
     list.push({
       index: list.length,
       id: typeof p.id === 'number' || typeof p.id === 'string' ? p.id : list.length,
       lonLat: [lon, lat],
       height: z + (geoid ? host.geoidHeight(lon, lat) : 0),
-      heading: number('heading'),
+      // The file's heading counts from the grid's north: from true north, the grid's north added (as its frame)
+      heading: number('heading') + north,
     });
   });
 

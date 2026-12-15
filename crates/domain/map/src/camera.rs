@@ -41,6 +41,7 @@ mod frames;
 mod globe;
 mod ground;
 mod interactions;
+pub mod observer;
 mod plane;
 mod pose;
 pub mod tiles;
