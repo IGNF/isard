@@ -28,15 +28,20 @@ import { VectorLayer, type VectorsOptions } from './vectors.api.ts';
 import type { VectorLayerBase } from './vectors.ts';
 import { VectorLayerCompanions } from './vectortiles/companions.ts';
 import type { Renderer, VectorTilesContext } from './vectortiles/context.ts';
-import { type FurnitureOptions, furniture } from './vectortiles/furniture.ts';
 import { type LabelsOptions, labels, size, tileLabels } from './vectortiles/labels.ts';
-import { type LampsOptions, lamps } from './vectortiles/lamps.ts';
+import {
+  type FurnitureOptions,
+  furniture,
+  type LampsOptions,
+  lamps,
+  type TreesOptions,
+  trees,
+} from './vectortiles/models.ts';
 import type { TileRequests } from './vectortiles/requests.ts';
 import { type StreetWindLayer, type StreetWindOptions, streetWind } from './vectortiles/street-wind.ts';
 import { type LoadedStyle, loadVectorStyle } from './vectortiles/style.ts';
 import { OPENFREEMAP_STYLES, PLAN_STYLES, styleAttribution, VECTOR_BASEMAPS } from './vectortiles/styles.api.ts';
 import { VECTOR_MOVE_REFRESH_MS } from './vectortiles/tiles.ts';
-import { type TreesOptions, trees } from './vectortiles/trees.ts';
 
 // The names the package and its tests import from here, now made in `vectortiles/`
 export { OPENFREEMAP_STYLES, PLAN_STYLES, size, styleAttribution, tileLabels, VECTOR_BASEMAPS };
@@ -332,7 +337,7 @@ export class VectorTiles {
 
   /**
    * Trees on the style's woods, forests and grass (or the fill layers `layers` keeps) as 3D models, from street level
-   * (`minZoom`, default 15): the workers scatter them over the polygons of the vector tiles around the view, `spacing`
+   * (`minZoom`, default 15): the basemap workers scatter them over the polygons of the vector tiles around the view, `spacing`
    * metres apart (by style layer: 9 in woods, 25 on grass, by default) on a jittered grid, the same trees whenever a
    * tile comes back; the engine draws them all in one instanced draw, on the relief. A low-poly tree by default (its
    * `colors`), or your own glTF (`url`, `data`, about 10 metres high, standing on its origin). Dense around the

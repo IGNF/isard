@@ -4,7 +4,6 @@ import { clipLine, clipRing } from '../../src/cartography/clip.ts';
 import { equirectangularGrid } from '../../src/cartography/grid.ts';
 import { regridTiles } from '../../src/cartography/regrid.ts';
 import { roofsOf } from '../../src/cartography/worker/labels.ts';
-import { FURNITURE, PLACED_NUMBERS } from '../../src/city/placed.ts';
 import type { RoofMode } from '../../src/city/roofs.ts';
 import { besideLine, lineAnchors, lineBetween, mergeLines } from '../../src/decoding/basemap/lines.ts';
 import { recoverFromTrap } from '../../src/decoding/basemap/module.ts';
@@ -246,6 +245,42 @@ const ask = async (work: BasemapWork): Promise<BasemapResponse> => {
 /** The values a canvas property was given, in order */
 const sets = (canvas: FakeCanvas | undefined, name: string) =>
   (canvas?.ops ?? []).filter(([n]) => n === `=${name}`).map(([, [v]]) => v);
+
+/** The kinds of street furniture in the order of their numbers (`isard_layers::city::placed::furniture::Kind`) */
+const FURNITURE = ['shelter', 'bin', 'postbox', 'fountain', 'rack', 'bench'];
+
+/** The numbers of a thing placed: longitude, latitude, scale, heading, rank, kind */
+const PLACED_NUMBERS = 6;
+
+/** A `place` work: a placing task's input as the engine writes it (`isard_layers::city::placed::layer::PlacingTask`:
+ * what, level, column, row, the most in a tile, the spacings) */
+const place = (
+  key: string,
+  what: 'trees' | 'lamps' | 'furniture',
+  [z, x, y]: number[],
+  max: number,
+  spacing: number[] = [],
+) => {
+  const input = new Uint8Array(18 + 8 * spacing.length);
+  const view = new DataView(input.buffer);
+
+  view.setUint8(0, ['trees', 'lamps', 'furniture'].indexOf(what));
+  view.setUint8(1, z ?? 0);
+  [x ?? 0, y ?? 0, max, spacing.length].forEach((n, i) => {
+    view.setUint32(2 + 4 * i, n, true);
+  });
+  spacing.forEach((metres, i) => {
+    view.setFloat64(18 + 8 * i, metres, true);
+  });
+
+  return { type: 'place' as const, key, z: z ?? 0, x: x ?? 0, y: y ?? 0, input };
+};
+
+/** The things a `place` answer placed, six numbers each */
+const placedOf = (answer: object): Float64Array =>
+  'placed' in answer && answer.placed instanceof BigUint64Array
+    ? new Float64Array(answer.placed.buffer)
+    : new Float64Array();
 
 describe('render', () => {
   test('a line with a gap is one wide line (casing); a tile without background is read back unpremultiplied', async () => {
@@ -1354,9 +1389,9 @@ describe('trees', () => {
     tiles.set('https://t/14/8300/5600.pbf', Uint8Array.from([...polygonLayer('landcover', [wood], 0)]));
 
     const key = await renderer([{ id: 'landcover_wood', type: 'fill', source: 'planet', 'source-layer': 'landcover' }]);
-    const answer = await ask({ type: 'trees', key, z: 14, x: 8300, y: 5600, spacing: [20], maxTrees: 100000 });
-    const all = 'trees' in answer ? answer.trees : new Float64Array();
-    const few = await ask({ type: 'trees', key, z: 14, x: 8300, y: 5600, spacing: [20], maxTrees: 500 });
+    const answer = await ask(place(key, 'trees', [14, 8300, 5600], 100000, [20]));
+    const all = placedOf(answer);
+    const few = await ask(place(key, 'trees', [14, 8300, 5600], 500, [20]));
 
     // A quarter of a tile of level 14 at 49° north (some 800 m across): about 40² trees 20 m apart
     expect(all.length / PLACED_NUMBERS).toBeGreaterThan(1400);
@@ -1372,7 +1407,7 @@ describe('trees', () => {
     expect(all[4]).toBeLessThan(1);
     expect(all[5]).toBe(0);
     // Thinned evenly to about the maximum
-    const count = 'trees' in few ? few.trees.length / PLACED_NUMBERS : 0;
+    const count = placedOf(few).length / PLACED_NUMBERS;
 
     expect(count).toBeGreaterThan(350);
     expect(count).toBeLessThan(650);
@@ -1406,8 +1441,8 @@ describe('trees', () => {
     });
 
     // Mercator tile 1/1/0, the north-east quarter of the world, trees 1000 km apart
-    const answer = await ask({ type: 'trees', key, z: 1, x: 1, y: 0, spacing: [1e6], maxTrees: 1000 });
-    const found = 'trees' in answer ? answer.trees : new Float64Array();
+    const answer = await ask(place(key, 'trees', [1, 1, 0], 1000, [1e6]));
+    const found = placedOf(answer);
 
     expect(found.length / PLACED_NUMBERS).toBeGreaterThan(10);
     expect(found[0]).toBeGreaterThanOrEqual(0);
@@ -1723,8 +1758,8 @@ describe('lamps', () => {
     const key = await renderer([
       { id: 'road_minor', type: 'line', source: 'planet', 'source-layer': 'transportation' },
     ]);
-    const answer = await ask({ type: 'lamps', key, z: 14, x: 8301, y: 5600, spacing: 30, maxLamps: 100000 });
-    const lamps = 'lamps' in answer ? answer.lamps : new Float64Array();
+    const answer = await ask(place(key, 'lamps', [14, 8301, 5600], 100000, [30]));
+    const lamps = placedOf(answer);
 
     const lat = (i: number) => lamps[i * PLACED_NUMBERS + 1] ?? 0;
     // A street across most of a tile of level 14 at 49° north (some 1.5 km): about 50 lamps 30 m apart
@@ -1735,9 +1770,9 @@ describe('lamps', () => {
     // On both sides of the street, a lamp north of it then south
     expect(Math.sign(lat(0) - lat(1))).toBe(-Math.sign(lat(1) - lat(2)));
 
-    const few = await ask({ type: 'lamps', key, z: 14, x: 8301, y: 5600, spacing: 30, maxLamps: 20 });
+    const few = await ask(place(key, 'lamps', [14, 8301, 5600], 20, [30]));
 
-    expect('lamps' in few ? few.lamps.length / PLACED_NUMBERS : 0).toBeLessThan(40);
+    expect(placedOf(few).length / PLACED_NUMBERS).toBeLessThan(40);
   });
 });
 
@@ -1817,12 +1852,12 @@ describe('street furniture', () => {
     );
 
     const key = await renderer([{ id: 'road', type: 'line', source: 'planet', 'source-layer': 'transportation' }]);
-    const answer = await ask({ type: 'furniture', key, z: 14, x: 8302, y: 5600, maxObjects: 100000 });
-    const found = 'furniture' in answer ? answer.furniture : new Float64Array();
+    const answer = await ask(place(key, 'furniture', [14, 8302, 5600], 100000));
+    const found = placedOf(answer);
 
     const of = (kind: string) =>
       Array.from({ length: found.length / PLACED_NUMBERS }, (_, i) => found.subarray(i * 6, i * 6 + 6)).filter(
-        (t) => t[5] === FURNITURE.indexOf(kind as (typeof FURNITURE)[number]),
+        (t) => t[5] === FURNITURE.indexOf(kind),
       );
     const [shelter] = of('shelter');
     const [bin] = of('bin');

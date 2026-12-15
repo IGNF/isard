@@ -6,8 +6,10 @@
 
 use crate::engine::Engine;
 use crate::render::layers::models::ModelFileLayer;
+use isard_layers::city::models::Instance;
 use isard_layers::city::placed::layer::{PlacedLayer, PlacedOptions};
-#[cfg(target_arch = "wasm32")]
+use isard_layers::city::placed::models::LAMP_HEAD;
+use isard_layers::city::placed::trees;
 use wasm_bindgen::prelude::*;
 
 #[cfg(target_arch = "wasm32")]
@@ -15,9 +17,10 @@ use wasm_bindgen::prelude::*;
 const TYPES: &str = r#"
 /** The page's side of a layer of placed things' tasks (`addPlaced`): the basemap worker of the tile */
 export interface PlacedTaskHost {
-  /** Runs task `request` (`input`: `PlacingTask::to_bytes`, a view of the engine's memory valid during the call only:
-   * copied to be posted): its words given back by `placedArrived`, a failure by `placedFailed` */
-  start(request: number, input: Uint8Array<ArrayBuffer>): void;
+  /** Runs task `request` on the worker of tile `tile` (level, column, row; `input`: `PlacingTask::to_bytes`, a view of
+   * the engine's memory valid during the call only: copied to be posted), `urgent` among the first the view wants: its
+   * words given back by `placedArrived`, a failure by `placedFailed` */
+  start(request: number, input: Uint8Array<ArrayBuffer>, tile: Uint32Array<ArrayBuffer>, urgent: boolean): void;
   /** Task `request` is no longer wanted: aborted, nothing given back */
   cancel(request: number): void;
 }
@@ -31,7 +34,7 @@ extern "C" {
 
     /// Runs task `request` on the basemap worker of its tile
     #[wasm_bindgen(method)]
-    fn start(this: &PlacedTaskHost, request: u32, input: &[u8]);
+    fn start(this: &PlacedTaskHost, request: u32, input: &[u8], tile: &[u32], urgent: bool);
 
     /// Task `request` is no longer wanted: aborted
     #[wasm_bindgen(method)]
@@ -47,7 +50,14 @@ impl isard_system::Tasks for PagePlacedTasks {
     fn broadcast(&mut self, _version: u32, _state: &[u8]) {}
 
     fn start(&mut self, task: isard_system::Task) {
-        self.0.start(task.id, &task.input);
+        // The tasks' input is the layer's own: always one
+        if let Ok(placing) = isard_layers::city::placed::layer::PlacingTask::from_bytes(&task.input) {
+            let tile = placing.tile;
+            let urgent = task.priority == isard_system::Priority::High;
+
+            self.0
+                .start(task.id, &task.input, &[u32::from(tile.z), tile.x, tile.y], urgent);
+        }
     }
 
     fn cancel(&mut self, id: u32) {
@@ -59,6 +69,40 @@ impl isard_system::Tasks for PagePlacedTasks {
     fn finished(&mut self) -> Vec<(u32, isard_system::Output)> {
         Vec::new()
     }
+}
+
+/// Whether trees grow on a style layer by default (`VectorTiles.trees`): its woods and forests, the grass of its parks
+/// (`placed::trees::is_woodland`)
+#[wasm_bindgen(js_name = isWoodland)]
+#[must_use]
+pub fn woodland(kind: &str, source_layer: &str, id: &str) -> bool {
+    trees::is_woodland(kind, source_layer, id)
+}
+
+/// Metres between the trees of a style layer by default: 9 in woods and forests, 25 on grass
+#[wasm_bindgen(js_name = treeSpacing)]
+#[must_use]
+pub fn tree_spacing(source_layer: &str, id: &str) -> f64 {
+    trees::default_spacing(source_layer, id)
+}
+
+/// Metres from a built-in street lamp's foot to its head, the part lit at night (`placed::models::LAMP_HEAD`)
+#[wasm_bindgen(js_name = lampHead)]
+#[must_use]
+pub fn lamp_head() -> f64 {
+    LAMP_HEAD
+}
+
+/// The instances of trees standing at `points` (longitude, latitude pairs), each of the feature `features[i]` and
+/// `heights[i]` metres high, all broadleaved or all `conifer`s (`placed::trees::standing`), as `setModelInstances`
+/// takes them
+#[wasm_bindgen(js_name = treeInstances)]
+#[must_use]
+pub fn tree_instances(points: &[f64], features: &[u32], heights: &[f64], conifer: bool) -> Vec<f64> {
+    trees::standing(points.as_chunks::<2>().0, features, heights, conifer)
+        .iter()
+        .flat_map(Instance::numbers)
+        .collect()
 }
 
 impl Engine {

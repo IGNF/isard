@@ -13,7 +13,7 @@
  *
  * This module answers the page's messages (typed in `../decoding/basemap/protocol.ts`), each work run by its job (`jobs`); the
  * jobs are in their trades' `worker/` folders: the images and the labels (`cartography/worker/`), the trees, lamps and
- * furniture (`city/worker/`), the streets' wind (`weather/worker/`); what they share in `decoding/basemap/`: their
+ * furniture placed (`city/worker/`), the streets' wind (`weather/worker/`); what they share in `decoding/basemap/`: their
  * messages (`protocol.ts`), their state (`tiles.ts`), a tile prepared for the engine (`geometry.ts`), points along lines
  * (`lines.ts`).
  */
@@ -28,7 +28,7 @@ import { fetchOk } from '../util/fetch.ts';
 import { postRequestTimings } from '../util/request-timing.ts';
 import { setRequestRules } from '../util/requests.ts';
 import { decodeGrids } from '../weather/grid-module.ts';
-import { furniture, lamps, trees } from '../city/worker/placed.ts';
+import { place } from '../city/worker/placed.ts';
 import { dropTaskStyle, setTaskStyle, tileVectors } from '../decoding/basemap/geometry.ts';
 import { sendRulesToArchives } from '../cartography/archives.ts';
 import { loadVectorTilesModule, sendRulesToModule, vectorTilesModule } from '../decoding/basemap/module.ts';
@@ -81,20 +81,10 @@ const jobs: { [T in TileWork]: (r: Renderer, work: WorkOf<T>) => Promise<Answer>
     return image ? [{ image }, [image]] : undefined;
   },
   labels: async (r, work) => [{ labels: await labels(r, work) }, []],
-  trees: async (r, work) => {
-    const found = await trees(r, work);
+  place: async (r, work) => {
+    const placed = await place(r, work);
 
-    return found && [{ trees: found }, [found.buffer]];
-  },
-  furniture: async (r, work) => {
-    const found = await furniture(r, work);
-
-    return found && [{ furniture: found }, [found.buffer]];
-  },
-  lamps: async (r, work) => {
-    const found = await lamps(r, work);
-
-    return found && [{ lamps: found }, [found.buffer]];
+    return placed && [{ placed }, [placed.buffer]];
   },
   street: async (r, work) => {
     const street = await streetFlowOf(r, work);
