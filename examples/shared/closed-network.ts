@@ -1,9 +1,9 @@
 /** On a closed network: the map's requests kept on the network's servers (`setAllowedOrigins`), its style, sprite and
- * fonts gathered by `npx isard-assets` into a folder of its own. Here that folder is served from isard-data (jsDelivr),
+ * fonts gathered by `isard assets` into a folder of its own. Here that folder is served from isard-data (jsDelivr),
  * standing for the network's file server, and the Géoplateforme stands for its tile server; OpenStreetMap's tiles,
  * off the network, are refused */
 
-/** The folder of `isard-assets`: PLAN IGN's style, its sprite and its fonts, the style taking them from there */
+/** The folder of `isard assets`: PLAN IGN's style, its sprite and its fonts, the style taking them from there */
 export const ASSETS = 'https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v7/closed-network/';
 
 /** The network's servers: its files' and its tiles' (the page's own is always allowed) */

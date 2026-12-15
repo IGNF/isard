@@ -22,7 +22,7 @@ legacy/crates/renderers/metal/  the second renderer: the scene's lists on Metal 
 legacy/crates/renderers/scenes/ the scenes both renderers' tests draw, written once: their data and how two pictures compare
 legacy/crates/weather/          GRIB2 and classic NetCDF files read into grids (a model's wind): the grid module of the basemap
                                 workers; the flow layers' particles
-legacy/crates/tools/            the native command line `isard`: data prepared before the map (GeoJSON and GeoTIFF reprojected,
+apps/tools/                     the native command line `isard`: data prepared before the map (GeoJSON and GeoTIFF reprojected,
                                 heights, panorama attitudes), the projections checked against PROJ; each crate played on its own
                                 (a file inspected, the tiles a camera chooses, a layer's draw list)
 packages/typescript/            the npm package isard: GeoMap, layer handles, overlays, workers, isard/react
@@ -111,7 +111,7 @@ bun install
 bun run dev          # builds, then serves the demo on :5180, the benchmark on /bench/, the examples on /examples/
 bun run build        # the engine, the package, the demo and the examples; build:bench adds the benchmark
 bun run test         # Rust tests, then the package's (bun test)
-bun run test:tools     # the command line built natively and run on a GeoTIFF (legacy/crates/tools)
+bun run test:tools     # the command line built natively and run on a GeoTIFF (apps/tools)
 bun run lint         # Biome, rustfmt, clippy pedantic (native and wasm, every feature), warnings as errors; the
                      # crates' layout, the docs' paths and sizes
 bun run typecheck    # strict TypeScript

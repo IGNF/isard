@@ -1,5 +1,5 @@
 """A closed network: the map's requests kept on the network's servers (isard's `setAllowedOrigins`, called in the
-page), PLAN IGN's style, sprite and fonts from a folder gathered by `npx isard-assets` (`glyphs`, the style's URL),
+page), PLAN IGN's style, sprite and fonts from a folder gathered by `isard assets` (`glyphs`, the style's URL),
 its tiles from the Géoplateforme. A raster of OpenStreetMap's tiles, off the network: its requests refused before they
 go out (a warning in the page's console)."""
 

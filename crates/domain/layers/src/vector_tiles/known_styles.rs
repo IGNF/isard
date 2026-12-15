@@ -27,6 +27,26 @@ pub fn basemap_style(name: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// Every style of the data file by name (`"liberty"`, `"standard"`…) and its URL, group after group as the file
+/// writes them: the styles `isard assets` gathers for a closed network
+#[must_use]
+pub fn style_urls() -> Vec<(String, String)> {
+    let known = known();
+    let Some(Json::Object(groups)) = known.get("styles") else {
+        return Vec::new();
+    };
+
+    groups
+        .iter()
+        .filter_map(|(_, group)| match group.get("urls") {
+            Some(Json::Object(urls)) => Some(urls),
+            _ => None,
+        })
+        .flatten()
+        .filter_map(|(name, url)| Some((name.clone(), url.as_str()?.to_owned())))
+        .collect()
+}
+
 /// Credits written in the data file by name (`"IGN_ATTRIBUTION"`): their HTML, none for an unknown name. The relief's
 /// models are credited from it too
 pub fn credits(name: &str) -> Option<String> {
@@ -50,5 +70,17 @@ mod tests {
         );
         assert!(basemap_style("ign-plan-grey-vector").is_some_and(|url| url.ends_with("PLAN.IGN/gris.json")));
         assert_eq!(basemap_style("nowhere"), None);
+    }
+
+    #[test]
+    fn every_style_is_named_with_its_url() {
+        let styles = style_urls();
+
+        assert!(styles.contains(&("liberty".into(), "https://tiles.openfreemap.org/styles/liberty".into())));
+        assert!(
+            styles
+                .iter()
+                .any(|(name, url)| name == "standard" && url.ends_with("PLAN.IGN/standard.json"))
+        );
     }
 }

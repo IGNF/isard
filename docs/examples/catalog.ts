@@ -289,7 +289,7 @@ export const EXAMPLES: Example[] = [
     category: 'Services and access',
     since: '2.31.0',
     description:
-      "The map's requests kept on the network's servers (`setAllowedOrigins`), PLAN IGN from a folder gathered by `isard-assets`, OpenStreetMap's tiles refused",
+      "The map's requests kept on the network's servers (`setAllowedOrigins`), PLAN IGN from a folder gathered by `isard assets`, OpenStreetMap's tiles refused",
   },
   {
     slug: 'vector-3d',

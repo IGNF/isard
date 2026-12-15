@@ -68,7 +68,7 @@ Native for Web); and as a web component in [`element/`](element/) (`<isard-map>`
 | [OGC API - Tiles](ogc-tiles/main.ts) | A mosaic of images and its roads from OGC API - Tiles map and vector tilesets, read from their metadata |
 | [Vector tiles in another grid](ogc-grid/main.ts) | Cologne's land use from an OGC API - Tiles tileset in UTM zone 32N, redrawn as Web Mercator tiles |
 | [Private sources](private-sources/main.ts) | A private stream of the Géoplateforme read with an account: its header on every request to the private streams (`setRequestHeaders`), the communes of the Métropole Nice Côte d’Azur colored by their forest |
-| [A closed network](closed-network/main.ts) | The map's requests kept on the network's servers (`setAllowedOrigins`), PLAN IGN from a folder gathered by `isard-assets`, OpenStreetMap's tiles refused |
+| [A closed network](closed-network/main.ts) | The map's requests kept on the network's servers (`setAllowedOrigins`), PLAN IGN from a folder gathered by `isard assets`, OpenStreetMap's tiles refused |
 
 ## 3D city
 
