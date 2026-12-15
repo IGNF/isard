@@ -6,13 +6,19 @@
 use flate2::read::GzDecoder;
 use isard_layers::labels::candidates::{Candidate, LabelStyle, LabelTile, Overlap, Size, candidates};
 use isard_layers::labels::glyphs;
+use isard_layers::labels::placement::{LABEL_FLOATS, QUAD_FLOATS};
+use isard_layers::labels::tile::{GlyphRanges, label_with_glyphs};
 use isard_layers::maplibre_style::color::parse_css_color;
 use isard_layers::maplibre_style::expression::{Compiler, Context, NoProperties};
 use isard_layers::maplibre_style::json::Json;
 use isard_layers::vector_tiles::mvt::{self, GeometryType};
 use serde_json::Value;
 use std::collections::HashMap;
+use isard_system::{Clock, Fetch, FetchError, Request};
 use std::io::Read;
+use std::pin::pin;
+use std::task::{Poll, Waker};
+use std::time::Duration;
 
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../..");
 /// Degrees two places may differ by (f64 both sides: the same operations)
@@ -50,6 +56,28 @@ impl Recorded {
         GzDecoder::new(file).read_to_end(&mut bytes).unwrap();
 
         Some(bytes)
+    }
+}
+
+impl Fetch for Recorded {
+    type Body = Vec<u8>;
+
+    #[expect(clippy::unused_async_trait_impl, reason = "answered at once")]
+    async fn fetch(&self, request: &Request) -> Result<Option<Vec<u8>>, FetchError> {
+        Ok(self.bytes(&request.url))
+    }
+}
+
+impl Clock for Recorded {
+    #[expect(clippy::unused_async_trait_impl, reason = "a recording never waits")]
+    async fn sleep(&self, _: Duration) {}
+}
+
+/// A future whose every wait ends at once (the recordings are read on the spot), polled to its end
+fn block_on<F: Future>(future: F) -> F::Output {
+    match pin!(future).poll(&mut std::task::Context::from_waker(Waker::noop())) {
+        Poll::Ready(output) => output,
+        Poll::Pending => panic!("a recording never waits"),
     }
 }
 
@@ -276,4 +304,55 @@ fn tiles_are_labelled_as_the_workers_labelled_them() {
             same_label(&format!("{what} label {i} {:?}", g.text), g, e, tile.zoom);
         }
     }
+}
+
+#[test]
+fn a_tile_task_labels_its_tile_with_the_glyph_ranges_it_fetches() {
+    let fixture: Value =
+        serde_json::from_str(&std::fs::read_to_string(format!("{ROOT}/tests/fixtures/label-candidates.json")).unwrap())
+            .unwrap();
+    let recorded = Recorded::new();
+    let case = &fixture["cases"][0];
+    let style = Json::parse(&String::from_utf8(recorded.bytes(case["style"].as_str().unwrap()).unwrap()).unwrap())
+        .unwrap();
+    let labels = LabelStyle::from_json(&style);
+    let ranges = GlyphRanges::new(style.get("glyphs").and_then(Json::as_str).unwrap());
+    let t = numbers(&case["tile"]);
+    let (z, x, y) = (t[0] as u32, t[1] as u32, t[2] as u32);
+    let url = fixture["tiles"]
+        .as_str()
+        .unwrap()
+        .replace("{z}", &z.to_string())
+        .replace("{x}", &x.to_string())
+        .replace("{y}", &y.to_string());
+    let layers = mvt::decode(&recorded.bytes(&url).unwrap(), |name| labels.reads(name)).unwrap();
+    let tile = LabelTile {
+        z,
+        x,
+        y,
+        zoom: case["zoom"].as_f64().unwrap(),
+        roofs: case["roofs"].as_bool().unwrap(),
+    };
+
+    // Before any range is read, the texts along lines are not measured: the labels lack them
+    let (first, missing) = ranges.label(&labels, &layers, &tile);
+
+    assert!(!missing.is_empty() && first.quads.is_empty());
+
+    let got = block_on(label_with_glyphs((&recorded, &recorded), &ranges, &labels, &layers, &tile));
+    let count = got.layers.len();
+    let texts = case["labels"].as_array().unwrap().iter().filter(|l| l["text"] != "").count();
+
+    // Every text with ink shaped: as many labels as the candidates with a text, give or take the texts of no glyph
+    assert!(count > texts * 9 / 10 && count <= texts, "{count} labels of {texts} texts");
+    assert_eq!(got.anchors.len(), count * 2);
+    assert_eq!(got.boxes.len(), count * 4);
+    assert_eq!(got.styles.len(), count * LABEL_FLOATS);
+    // Each glyph named by its code point and its font's number
+    for quad in got.quads.chunks(QUAD_FLOATS) {
+        assert!((quad[0] as usize) < count && (quad[6] as usize) < got.fonts.len());
+        assert!(char::from_u32(quad[5] as u32).is_some_and(|c| !c.is_whitespace()));
+    }
+    // The ranges read are kept: the same tile labels at once the second time
+    assert!(ranges.label(&labels, &layers, &tile).1.is_empty());
 }
