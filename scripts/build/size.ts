@@ -290,7 +290,8 @@ export const BUDGETS = {
   // 68.5 NetCDF's records and GRIB2's packings bounded by their data, NetCDF's longitudes going west    +1.5
   // 74.4 `readGrids` as a task (slice 22.4): the file downloaded by the `Fetch` port, the page's request rules,
   //      wasm-bindgen's futures; the grids handed back as words (70.9 KB measured)                          +3.9
-  'isard_grid_bg.wasm': 74.4,
+  // 89.9 the street wind's task (slice 22.5): the style loaded, the vector tiles read by `mvt` (85.6 KB measured) +15.5
+  'isard_grid_bg.wasm': 89.9,
   /** The coordinate grids module (bindings/coordinate-grids on `isard_layers::coordinate_grids`: the MGRS grid's and a
    * CRS grid's lines and labels, `addMgrsGrid`, `addCrsGrid`), fetched by the page with the first grid */
   // 36.3 set with the coordinate grids moved out of the geodesy module (slice 10): 34.6 KB measured, the built-in
@@ -480,7 +481,8 @@ export const BUDGETS = {
   //       the module made again after a trap (37.3 KB measured)                                               +0.1
   // 42.5 the grid module's glue grown by the grids' task (its futures), imported for the street wind until slice 22.5
   //      moves it (40.5 KB measured)                                                                      +3.3
-  'basemap.worker.js': 42.5,
+  // 37.9 the street wind out of the basemap workers (slice 22.5), the grid module's glue with it (36.1 KB measured) -4.6
+  'basemap.worker.js': 37.9,
   /** The decoding jobs as a file for a page without decoding workers (`workers: false`), loaded by URL when its first
    * job is asked for; the same code as `decoder.worker.js`, plus the module that hands the jobs to the page */
   // 8.1  set when the page's decoding jobs became a file of their own, out of the viewer's and the demo's bundles
