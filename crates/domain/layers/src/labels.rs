@@ -4,5 +4,8 @@
 //! collisions on screen the renderer's).
 //!
 //! - `glyphs`: `MapLibre`'s glyph ranges read, each glyph's metrics and signed distances
+//! - `placement`: a symbol layer's labels, where each lands on screen and which fit in the collision grid the symbol
+//!   layers share (`isard-graphic-engine::renderer::collisions`), their fading
 
 pub mod glyphs;
+pub mod placement;

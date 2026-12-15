@@ -1216,6 +1216,7 @@ dependencies = [
  "isard-data",
  "isard-geodesy",
  "isard-graphic-engine",
+ "isard-layers",
  "isard-rhi",
  "laz",
 ]

@@ -6,8 +6,8 @@
 //! `ISARD_RECORD_LABELS=1` writes the fixture again.
 
 use glam::DVec2;
-use isard_core::cartography::symbols::collision::Grid;
-use isard_core::cartography::symbols::{LABEL_FLOATS, Labels, QUAD_FLOATS, Scene, build, flag, text_style};
+use isard_graphic_engine::renderer::collisions::BoxGrid;
+use isard_layers::labels::placement::{LABEL_FLOATS, Labels, QUAD_FLOATS, Scene, build, flag, text_style};
 use isard_map::camera::Camera;
 use serde_json::{Value, json};
 
@@ -176,11 +176,11 @@ fn labels_place_as_recorded() {
         };
         let mut whole = labels();
 
-        whole.place(&scene, &mut Grid::new(camera.width, camera.height), true);
+        whole.place(&scene, &mut BoxGrid::new(camera.width, camera.height), true);
 
         // The same placement over several frames, 25 labels a step
         let mut stepped = labels();
-        let mut grid = Grid::new(camera.width, camera.height);
+        let mut grid = BoxGrid::new(camera.width, camera.height);
         let mut steps = 0;
 
         loop {

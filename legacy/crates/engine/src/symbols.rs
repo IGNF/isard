@@ -7,9 +7,10 @@ use crate::layer::LayerState;
 use crate::map::LayerSlots;
 use crate::map::{Map, Slot};
 use glam::DVec2;
-use isard_core::cartography::symbols::{Relief, Scene, collision};
 use isard_data::style::layer::stops_of;
+use isard_graphic_engine::renderer::collisions;
 use isard_graphic_engine::renderer::frame::Relief as ReliefPages;
+use isard_layers::labels::placement::{Relief, Scene};
 use isard_layers::relief::kept::KeptAltitudes;
 use isard_map::camera::{Camera, View};
 use isard_rhi::memory::{ArrayFormat, Gpu, Image, Object};
@@ -264,7 +265,7 @@ pub enum Placing {
 /// camera meanwhile; at once when it stops, at most every `FADE_MS` otherwise
 pub struct Placement {
     /// The grid of the labels shown, kept from frame to frame
-    grid: Option<collision::Grid>,
+    grid: Option<collisions::BoxGrid>,
     /// When the last placement in full began (ms)
     placed_at: f64,
     /// The placement under way over several frames, if any
@@ -276,7 +277,7 @@ pub struct Placement {
 struct Stepping {
     camera: Camera,
     view: View,
-    grid: collision::Grid,
+    grid: collisions::BoxGrid,
     layers: Vec<u32>,
     whole: usize,
 }
@@ -303,7 +304,7 @@ impl Placement {
         (now, moving): (f64, bool),
         placing: Placing,
     ) -> bool {
-        let due = now - self.placed_at >= isard_core::cartography::symbols::FADE_MS;
+        let due = now - self.placed_at >= isard_graphic_engine::renderer::frame::FADE_MS;
         let full = match placing {
             Placing::Camera => !moving || due,
             Placing::Eye => due,
@@ -324,7 +325,7 @@ impl Placement {
         let mut grid = self
             .grid
             .take()
-            .unwrap_or_else(|| collision::Grid::new(camera.width, camera.height));
+            .unwrap_or_else(|| collisions::BoxGrid::new(camera.width, camera.height));
 
         grid.reset(camera.width, camera.height);
         with_scene((camera, view), relief, |scene| {
@@ -368,7 +369,7 @@ impl Placement {
                 Stepping {
                     camera: camera.clone(),
                     view: view.clone(),
-                    grid: collision::Grid::new(camera.width, camera.height),
+                    grid: collisions::BoxGrid::new(camera.width, camera.height),
                     layers: ids,
                     whole: 0,
                 }

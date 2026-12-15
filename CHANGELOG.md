@@ -16,6 +16,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The labels' placement is in `isard-layers::labels::placement` (slice 16.2: where each label lands on screen, along
+  its line or curved, which of its parts fit, its fading), their boxes tested in one grid by
+  `isard-graphic-engine::renderer::collisions::BoxGrid`, `FADE_MS` beside `PLACE_STEP_MS` in `renderer::frame`;
+  characterized first on recorded views (`tests/fixtures/label-placement.json`). The benchmarks `collision 5k labels`
+  and `label placement 5k` are `isard-layers`' (`--bench labels`). `isard-core`'s `cartography::symbols` is gone.
 - The labels' glyph ranges are read in `isard-layers::labels::glyphs` (slice 16.1), tested against MapLibre's reading
   (`tests/glyphs.rs`), and a text is shaped by `isard-graphic-engine::scene::text`; the native application's labels
   call them. `isard-core`'s `cartography::glyphs` is gone.

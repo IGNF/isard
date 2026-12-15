@@ -103,6 +103,10 @@ name = "tiles3d_selection"
 required-features = ["tiles3d"]
 
 [[bench]]
+name = "labels"
+harness = false
+
+[[bench]]
 name = "styles"
 harness = false
 
