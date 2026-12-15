@@ -16,6 +16,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The wind through a city's streets is a layer of the map, generated from Rust (`isard_layers::fields::street_wind`,
+  `weather/street-wind.api.ts`): `map.addStreetWind({ style, layers, wind, size, cell, iterations, minZoom, ... })`
+  in place of `vectorTiles().streetWind(...)`. It takes the URL of the basemap's style (its first vector source holds
+  the buildings) and the tiles' layers by name (default `building` and `bati_surf`) instead of a filter of style
+  layers; `computed` gives way to the layer's `ready`; `<StreetWind>` in React is `<Layer type="streetWind">` and no
+  longer sits under a `<VectorTiles>`. Its square follows the view in the engine and is solved on a decoding worker
+  through the `Tasks` port (the style and tiles downloaded and read there by `vector_tiles::mvt`); the basemap
+  workers' `street` job and `weather/worker/street.ts`, `cartography/vectortiles/street-wind.ts` are gone.
 - The flow layer is generated from Rust (`isard_layers::fields::api`, `weather/flow.api.ts`) and its fields are read at
   its time in the engine (`fields::layer`): the two hours around the time, their mix, a field sent to the GPU only once.
   The map steps a layer that plays in each frame it draws, in place of the page's own animation loop. API changes:

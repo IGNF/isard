@@ -76,7 +76,6 @@ export type { VectorExtrusionOptions } from './cartography/vectortiles/extrusion
 export type { FurnitureOptions } from './cartography/vectortiles/furniture.ts';
 export type { LabelsOptions } from './cartography/vectortiles/labels.ts';
 export type { LampsOptions } from './cartography/vectortiles/lamps.ts';
-export type { StreetWindLayer, StreetWindOptions } from './cartography/vectortiles/street-wind.ts';
 export type { LoadedStyle } from './cartography/vectortiles/style.ts';
 export type { TreesOptions } from './cartography/vectortiles/trees.ts';
 export type { VectorRasterOptions, VectorTilesOptions } from './cartography/vectortiles.ts';
@@ -406,3 +405,5 @@ export type {
 } from './wasm/isard_webgpu.js';
 export type { FlowOptions } from './weather/flow.api.ts';
 export { FlowLayer } from './weather/flow.api.ts';
+export type { StreetWindOptions } from './weather/street-wind.api.ts';
+export { StreetWindLayer } from './weather/street-wind.api.ts';

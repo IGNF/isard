@@ -294,7 +294,7 @@ pub fn flows_from_words(words: &[u64]) -> Result<StreetFlows, String> {
 pub struct Streets {
     /// The URL of the basemap's MapLibre style: its first vector source holds the buildings
     pub style: String,
-    /// The tiles' layers holding the buildings (default `building`, OpenMapTiles')
+    /// The tiles' layers holding the buildings (default `building`, OpenMapTiles', and `bati_surf`, the IGN's)
     pub layers: Vec<String>,
     /// Side of the square solved around the view, metres (default 1200)
     pub size: f64,
@@ -310,7 +310,7 @@ impl Default for Streets {
     fn default() -> Self {
         Self {
             style: String::new(),
-            layers: vec!["building".to_owned()],
+            layers: vec!["building".to_owned(), "bati_surf".to_owned()],
             size: 1200.0,
             cell: 4.0,
             iterations: 300,

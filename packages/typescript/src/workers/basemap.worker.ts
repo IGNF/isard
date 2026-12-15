@@ -41,7 +41,6 @@ import type {
   WorkOf,
 } from '../decoding/basemap/protocol.ts';
 import { render } from '../cartography/worker/raster.ts';
-import { streetFlowOf } from '../weather/worker/street.ts';
 import {
   abortDownloads,
   aborted,
@@ -105,11 +104,6 @@ const jobs: { [T in TileWork]: (r: Renderer, work: WorkOf<T>) => Promise<Answer>
     const found = await lamps(r, work);
 
     return found && [{ lamps: found }, [found.buffer]];
-  },
-  street: async (r, work) => {
-    const street = await streetFlowOf(r, work);
-
-    return [{ street }, [street.eastU, street.eastV, street.northU, street.northV].map((a) => a.buffer)];
   },
 };
 

@@ -1,6 +1,6 @@
 /**
  * Wind in the streets in a React Native app: the wind through the streets of Paris around the Louvre, as particles at
- * street level between the buildings of OpenFreeMap's Liberty style (`vectorTiles().streetWind`): the air goes round
+ * street level between the buildings of OpenFreeMap's Liberty style (`addStreetWind`): the air goes round
  * the blocks and faster through the narrow streets (a potential flow round the buildings' footprints, computed in a
  * worker), through isard's API from the app (the view's `api`). The wind far away is NOAA's GFS model's at the map's
  * center (`windAt` over its GRIB2 file, read by `readGrids`) at noon UTC on 22 October 2026, told in a sheet of React
@@ -43,7 +43,8 @@ const App = () => {
     tiles.labels();
 
     const fields = view.api.windFields(view.api.readGrids(GRIB));
-    const streets = tiles.streetWind({
+    const streets = view.api.addStreetWind({
+      style: ref('OPENFREEMAP_STYLES.liberty'),
       colors: [
         [0, '#1d4e89'],
         [2, '#2a9d8f'],

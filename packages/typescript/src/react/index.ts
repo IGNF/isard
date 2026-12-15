@@ -29,6 +29,7 @@ export { Circles, Fills, Lines } from './features.api.tsx';
 export { useFrame } from './frame.ts';
 export { IsardMap, type IsardMapProps, type MapEventProps } from './IsardMap.tsx';
 export { Layer, type LayerHandles, type LayerProps, type LayerType } from './Layer.tsx';
+export { StreetWind, type StreetWindProps } from './StreetWind.tsx';
 export { Marker, type MarkerProps } from './Marker.tsx';
 export { Panel, type PanelProps } from './Panel.tsx';
 export { Popup, type PopupProps } from './Popup.tsx';
@@ -54,7 +55,6 @@ export {
   Labels,
   Lamps,
   Raster,
-  StreetWind,
   Trees,
   useVectorTiles,
   VectorTiles,

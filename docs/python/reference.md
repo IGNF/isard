@@ -241,7 +241,7 @@ data)
 
 The wind at a place and a time (east and north, m/s) from a model's fields (`wind_fields`): between two of
 its hours, the mix of the two; undefined outside the fields or where they have none. The wind far away
-of a city's streets (`vectorTiles().streetWind`), as a clock runs: as a handle (`then=` gives it as
+of a city's streets (`StreetWindLayer.setWind`), as a clock runs: as a handle (`then=` gives it as
 plain data)
 
 ### `set_terrain(terrain)`

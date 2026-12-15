@@ -1,6 +1,6 @@
 /**
  * Wind in the streets: the wind through the streets of Paris around the Louvre, as particles at street level between
- * the buildings of OpenFreeMap's Liberty style (`vectorTiles().streetWind`): the air goes round the blocks and faster
+ * the buildings of OpenFreeMap's Liberty style (`addStreetWind`): the air goes round the blocks and faster
  * through the narrow streets (a potential flow round the buildings' footprints, computed in a worker). The wind far
  * away is NOAA's GFS model's at the map's center (`windAt` over its GRIB2 file, read by `map.readGrids`), at the hour a
  * clock sets: as it turns, the streets' flow turns with it at once (`setWind`).
@@ -28,7 +28,8 @@ tiles.labels();
 const RUN = Date.UTC(2026, 9, 22);
 const HOUR = 3_600_000;
 const fields = map.windFields(await map.readGrids('../../wind/gfs-wind-10m.grib2'));
-const streets = tiles.streetWind({
+const streets = map.addStreetWind({
+  style: OPENFREEMAP_STYLES.liberty,
   colors: [
     [0, '#1d4e89'],
     [2, '#2a9d8f'],
@@ -57,6 +58,6 @@ const start = 12;
 setHour(start);
 clock(element('clock'), { hour: start, label: '22 October (UTC)', onChange: setHour });
 if (still) {
-  await streets.computed;
+  await streets.ready;
   for (let i = 0; i < 120; i++) streets.step(1 / 60);
 }

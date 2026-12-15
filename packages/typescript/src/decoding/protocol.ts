@@ -127,8 +127,9 @@ export type WorkerRequest =
       input: Uint8Array<ArrayBuffer>;
     }
   | {
-      /** A file of grids' task (`GridTaskHost.start`: `GridsTask::to_bytes`) */
-      type: 'grids';
+      /** A task of the grid module (`FieldTaskHost.start`): a file of grids' (`GridsTask::to_bytes`) or a street wind
+       * layer's square (`StreetWindTask::to_bytes`) */
+      type: 'grids' | 'streetWind';
       id: number;
       input: Uint8Array<ArrayBuffer>;
     }
@@ -174,8 +175,9 @@ export type WorkerReply =
   | { type: 'ifcProperties'; id: number; properties: string }
   /** A point cloud's task done: its words (`Loaded::to_words`) */
   | { type: 'pointCloud'; id: number; words: BigUint64Array<ArrayBuffer> }
-  /** A file of grids read: its grids in words (`fields::task::to_words`) */
-  | { type: 'grids'; id: number; words: BigUint64Array<ArrayBuffer> }
+  /** A file of grids read, its grids in words (`fields::task::to_words`), or a street wind layer's square solved, its
+   * flows in words (`fields::street_wind::to_words`) */
+  | { type: 'grids' | 'streetWind'; id: number; words: BigUint64Array<ArrayBuffer> }
   | { type: 'image'; id: number; image: DecodedImage }
   | { type: 'pixels'; id: number; pixels: Uint8Array<ArrayBuffer> }
   | { type: 'features'; id: number; features: FeatureFileRead }

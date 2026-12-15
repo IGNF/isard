@@ -63,6 +63,11 @@ export class PageDecoder {
     return this.job<TaskWords>(id, (job) => ({ type: 'grids', id: job, input }));
   }
 
+  /** @internal Solves a street wind layer's square (`TileLoader.loadStreetWind`'s arguments) */
+  loadStreetWind(id: number, input: Uint8Array<ArrayBuffer>): Promise<TaskWords> {
+    return this.job<TaskWords>(id, (job) => ({ type: 'streetWind', id: job, input }));
+  }
+
   /** @internal Fetches and decodes a model layer's file at `url` (`TileLoader.loadModel`'s arguments) */
   async loadModel(
     id: number,
@@ -109,7 +114,7 @@ export class PageDecoder {
    * (an IFC file's storeys before its last to `storey`) */
   private job<T extends DecodedModel>(
     id: number,
-    message: (job: number) => Extract<WorkerRequest, { type: 'load' | 'tiles3d' | 'pointCloud' | 'grids' }>,
+    message: (job: number) => Extract<WorkerRequest, { type: 'load' | 'tiles3d' | 'pointCloud' | 'grids' | 'streetWind' }>,
     storey?: (part: IfcStoreyPart) => void,
   ): Promise<T> {
     const job = nextJob++;
@@ -169,7 +174,7 @@ export class PageDecoder {
 
 /** A load's reply, settling its promise */
 const settle = (pending: Pending, reply: WorkerReply): void => {
-  if (reply.type === 'tiles3d' || reply.type === 'model' || reply.type === 'pointCloud' || reply.type === 'grids')
+  if (reply.type === 'tiles3d' || reply.type === 'model' || reply.type === 'pointCloud' || reply.type === 'grids' || reply.type === 'streetWind')
     pending.resolve(reply);
   else if (reply.type === 'ifcStorey' && !reply.last) pending.storey?.(reply);
   else if (reply.type === 'ifcStorey') pending.resolve(reply);

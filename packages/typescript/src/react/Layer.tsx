@@ -32,6 +32,7 @@ import type { LayerSpec } from '../map.ts';
 import type { NetworkLayer } from '../networks/network.ts';
 import type { GroundLayer } from '../relief/ground.ts';
 import type { FlowLayer } from '../weather/flow.api.ts';
+import type { StreetWindLayer } from '../weather/street-wind.api.ts';
 import { MapContext, SwipeContext, useRank } from './context.ts';
 
 /** The handle of a layer by its type */
@@ -48,6 +49,7 @@ export interface LayerHandles<P = Record<string, unknown>> extends FeatureLayerH
   models: ModelLayer;
   trees: ModelLayer;
   flow: FlowLayer;
+  streetWind: StreetWindLayer;
   splats: Tiles3dLayer;
 }
 

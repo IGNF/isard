@@ -107,7 +107,7 @@ GRIB2 packed in JPEG 2000 or PNG and NetCDF-4 (HDF5) files are not read: convert
 const tiles = map.vectorTiles({ style: OPENFREEMAP_STYLES.liberty });
 
 tiles.vectors(); // the city, its buildings raised
-const streets = tiles.streetWind({ wind: [4, 2], height: 3, speed: 120 });
+const streets = map.addStreetWind({ style: OPENFREEMAP_STYLES.liberty, wind: [4, 2], speed: 120 });
 // The model's wind at the map's center at an hour: the streets' flow turns with it at once
 const fields = map.windFields(await map.readGrids('gfs-wind-10m.grib2'));
 
@@ -121,7 +121,7 @@ isard = m.module("isard")
 tiles = m.vector_tiles(style=ref("OPENFREEMAP_STYLES.liberty"))
 
 tiles.vectors()  # the city, its buildings raised
-streets = tiles.street_wind(wind=[4, 2], height=3, speed=120)
+streets = m.add_street_wind(style=ref("OPENFREEMAP_STYLES.liberty"), wind=[4, 2], speed=120)
 # The model's wind at the map's center at an hour: the streets' flow turns with it at once
 fields = isard.wind_fields(m.read_grids("gfs-wind-10m.grib2"))
 noon = datetime.datetime(2026, 10, 22, 12, tzinfo=datetime.timezone.utc)
@@ -131,19 +131,20 @@ streets.set_wind(isard.wind_at(fields, noon, m.get_camera().get("center")))
 
 :::
 
-`vectorTiles().streetWind` draws the wind through the streets around the view, its particles at street level
-(`height`, 3 metres by default) hidden by the buildings in front of them. The style's buildings (`layers`, its
-`building` and `bati_surf` layers by default) are laid on a grid of `cell` metres (4) over a square of `size` metres
+`map.addStreetWind` draws the wind through the streets around the view, its particles at street level
+(`height`, 3 metres by default) hidden by the buildings in front of them. The buildings of the style's vector tiles
+(`style`; `layers`, their `building` and `bati_surf` layers by default) are laid on a grid of `cell` metres (4) over a square of `size` metres
 (1200) around the view's center, and the flow of the air round them is a potential flow: it goes round the blocks,
 faster through the narrow streets, slowed in front of a wall, still in a closed courtyard. There is no wake behind the
 buildings, nor eddies: a potential flow has none, it shows where the air can go rather than a simulation's gusts. It is
-computed in a worker by the grid module (some 300 sweeps over 300 × 300 cells, a fraction of a second), from street
+solved on a decoding worker by the grid module (`isard_layers::fields::street_wind`: the style and its tiles
+downloaded there, some 300 sweeps over 300 × 300 cells, a fraction of a second), from street
 level (`minZoom`, 15) and again when the view leaves the square's middle; below street level, the particles go.
 
 The flow is linear in the wind far away: the flows of a wind towards the east and of one towards the north make any
 other one, so `setWind` turns or strengthens it at once, nothing computed again: the two flows are on the engine,
 a new wind is two numbers it mixes them by. `map.windAt` gives a model's wind at a
-place and a time, between two of its hours their mix. `computed` resolves once the first square's flow is there.
+place and a time, between two of its hours their mix. `ready` resolves once the first square's flow is there.
 
 A field can also come from an image (`map.flowFieldsFromImage`, `count` of them one under the other): the
 east component in red, the north one in green, each scaled to its range, as wind maps often ship them.

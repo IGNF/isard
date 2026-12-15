@@ -147,7 +147,7 @@ as functions ([expressions](./layers/features#styles-as-expressions)). `toSpec()
 | `map.windFields(grids, { u, v, level })`                                              | the wind's east and north components paired by time, a flow layer's `fields`                                                                                           |
 | `map.windAt(fields, time, lonLat)`                                                    | the wind `[u, v]` (m/s) at a place and time, between two hours their mix                                                                                               |
 | `map.flowFieldsFromImage(url, { bounds, u, v, count })`                               | a field (or several, one under the other) from an image, the components in red and green                                                                               |
-| `vectorTiles().streetWind({ wind, size, cell, height, minZoom })`                     | a flow layer at street level round the style's buildings, its flow computed in a worker; `setWind([u, v])` turns it at once, `computed` resolves with the first square |
+| `addStreetWind({ style, wind, size, cell, height, minZoom })`                         | a flow layer at street level round the buildings of a style's vector tiles, solved on a worker; `setWind([u, v])` turns it at once, `ready` resolves with the first square |
 
 ## Events and picking
 

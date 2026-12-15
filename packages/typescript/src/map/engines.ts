@@ -18,7 +18,7 @@ import { type EngineClass, startPageDecoder, startTileLoader } from '../engine-l
 import type { Settings } from '../settings.ts';
 import type { IfcSummary } from '../types.api.ts';
 import type { GeoMapOptions } from '../types.ts';
-import type { Engine, GridTaskHost, ModelTaskHost, PointCloudTaskHost, Tiles3dTaskHost } from '../wasm/isard_webgpu.js';
+import type { Engine, FieldTaskHost, ModelTaskHost, PointCloudTaskHost, Tiles3dTaskHost } from '../wasm/isard_webgpu.js';
 import { applySettings } from './engine-settings.ts';
 import { withXrAdapters } from './xr.ts';
 
@@ -78,14 +78,14 @@ const tiles3dTasks = (
 /**
  * Tasks of `engine` whose result is words on the decoding workers, or in the page without them (`load`): each task's
  * words handed to the engine (`arrived`), its failure said (`failed`); a task the engine cancelled hands nothing back.
- * The point clouds' (`PointCloudTaskHost`) and the files of grids' (`GridTaskHost`)
+ * The point clouds' (`PointCloudTaskHost`), the files of grids' and the street wind's (`FieldTaskHost`)
  */
 const wordTasks = (
   load: (request: number, input: Uint8Array<ArrayBuffer>) => Promise<{ words: BigUint64Array<ArrayBuffer> }>,
   abort: (request: number) => void,
   arrived: (request: number, words: BigUint64Array<ArrayBuffer>) => void,
   failed: (request: number, error: string) => void,
-): PointCloudTaskHost & GridTaskHost => {
+): PointCloudTaskHost & FieldTaskHost => {
   // The tasks running, and those among them the engine cancelled (one that already finished is not kept)
   const running = new Set<number>();
   const cancelled = new Set<number>();
@@ -220,6 +220,14 @@ export class MapEngines {
         (request) => decoding.abort(request),
         (request, words) => engine.gridsArrived(request, words),
         (request, error) => engine.gridsFailed(request, error),
+      ),
+    );
+    engine.setStreetWindTasks(
+      wordTasks(
+        (request, input) => decoding.loadStreetWind(request, input),
+        (request) => decoding.abort(request),
+        (request, words) => engine.streetWindArrived(request, words),
+        (request, error) => engine.streetWindFailed(request, error),
       ),
     );
 

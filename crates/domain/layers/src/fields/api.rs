@@ -158,7 +158,7 @@ pub struct StreetWindOptions {
     /// buildings, read at its deepest level
     #[api(required)]
     pub style: String,
-    /// The tiles' layers holding the buildings (default `['building']`, OpenMapTiles')
+    /// The tiles' layers holding the buildings (default `['building', 'bati_surf']`: OpenMapTiles', the IGN's)
     #[api(ts = "readonly string[]")]
     pub layers: Option<Vec<String>>,
     /// The wind far away, `[u, v]`: m/s towards the east and towards the north (default `[3, 2]`)

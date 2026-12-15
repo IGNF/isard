@@ -7,7 +7,6 @@ import type { Job } from '../../cartography/resample.ts';
 import type { Value } from '../../data/mvt.ts';
 import type { LabelCandidate, RasterSource, StyleLayer } from '../../style/vectorstyle.ts';
 import type { RequestRules } from '../../util/requests.ts';
-import type { StreetFlows, StreetWork } from '../../weather/worker/street.ts';
 import type { Sprite } from './tiles.ts';
 
 export type { LabelCandidate, RasterSource, Sprite };
@@ -81,8 +80,6 @@ export type BasemapWork =
       covered?: number[];
       priority?: Priority;
     }
-  /** The wind of a city's streets round the buildings of the renderer's layers (see `StreetWork`) */
-  | ({ type: 'street'; key: string } & StreetWork)
   | { type: 'reproject'; job: Job; cached: number }
   /** The values of a Mercator tile of a COG (its first sample: the relief), from the tiles of its plan */
   | { type: 'values'; job: Job; cached: number };
@@ -135,8 +132,7 @@ export type BasemapResponse =
   | { id: number; lamps: Float64Array }
   | { id: number; furniture: Float64Array }
   | { id: number; vectors: TileVectors }
-  | { id: number; heights: Float32Array }
-  | { id: number; street: StreetFlows };
+  | { id: number; heights: Float32Array };
 
 /** The polygons of a tile in Mercator [0, 1], as the extrusions take them (`PolygonArrays`), and their properties */
 export interface TilePolygons {

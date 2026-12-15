@@ -130,7 +130,8 @@ export const handleMessage = (message: WorkerRequest, reply: Reply): void => {
       void loadPointCloud(message, reply);
       break;
     case 'grids':
-      void loadGrids(message, reply);
+    case 'streetWind':
+      void runFieldTask(message, reply);
       break;
     case 'image':
       void decodeImage(message.id, message.blob, message.size, reply);
@@ -760,18 +761,22 @@ const gridReady = (): Promise<unknown> => {
   return grid;
 };
 
-/** A file of grids' task (`GridsTask`): run by the grid module (its `Fetch` port, the page's request rules, aborted with
- * the job); its words transferred back */
-const loadGrids = async ({ id, input }: Extract<WorkerRequest, { type: 'grids' }>, reply: Reply): Promise<void> => {
+/** A task of the grid module, a file of grids' (`GridsTask`) or a street wind layer's square (`StreetWindTask`): run
+ * by the grid module (its `Fetch` port, the page's request rules, aborted with the job); its words transferred back */
+const runFieldTask = async (
+  { type, id, input }: Extract<WorkerRequest, { type: 'grids' | 'streetWind' }>,
+  reply: Reply,
+): Promise<void> => {
   const controller = new AbortController();
 
   controllers.set(id, controller);
   try {
     await gridReady();
 
-    const words = await gridModule.runGridsTask(input, controller.signal);
+    const run = type === 'grids' ? gridModule.runGridsTask : gridModule.runStreetWindTask;
+    const words = await run(input, controller.signal);
 
-    reply({ type: 'grids', id, words }, [words.buffer]);
+    reply({ type, id, words }, [words.buffer]);
   } catch (error) {
     reply({ type: 'error', id, error: String(error), aborted: controller.signal.aborted });
   } finally {
