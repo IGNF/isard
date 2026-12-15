@@ -8,7 +8,7 @@ use std::process::Command;
 /// A path from the repository's root
 fn path(relative: &str) -> String {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../..")
+        .join("../..")
         .join(relative)
         .display()
         .to_string()

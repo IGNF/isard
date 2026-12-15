@@ -21,7 +21,7 @@ touched. If this file and the repo diverge, the repo wins: report the gap.
 2. **Crates follow layers.** `isard-core`: pure computation. `isard-scene` (`legacy/crates/scene`): the scene without GPU, by trade like the core. `isard-wgpu`
    (`legacy/crates/renderers/wgpu`) and `isard-metal` (`legacy/crates/renderers/metal`): the only ones that know the GPU, `isard-test-scenes`
    (`legacy/crates/renderers/scenes`) their shared test scenes; `isard-wgpu` is also the engine exported to the web.
-   `isard-tools` (`legacy/crates/tools`): the `isard` command line. A trade has its own crate only if it is **loaded
+   `isard-tools` (`apps/tools`): the `isard` command line. A trade has its own crate only if it is **loaded
    separately** (its wasm module downloaded only if the map uses it: `lidar`, `weather`, `tiles3d`) or **owned
    separately** (`geodesy`, pure, tested against PROJ). Otherwise it is a folder of its layer's crate: no small crate.
 3. **Folders follow trades**, same English names everywhere: `legacy/crates/core/src/<trade>/`,
