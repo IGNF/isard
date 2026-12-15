@@ -18,6 +18,9 @@ crate-type = ["cdylib"]
 isard-layers = { path = "../../crates/domain/layers" }
 isard-map = { path = "../../crates/domain/map" }
 js-sys.workspace = true
+# A drone video's packets and cameras cross as JSON (`klv`)
+serde = "1"
+serde_json.workspace = true
 wasm-bindgen.workspace = true
 
 [lints]

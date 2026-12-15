@@ -169,7 +169,6 @@ export {
   utmZone,
 } from './geodesy/geodesy.api.ts';
 export { crsOfWkt } from './geodesy/wkt.ts';
-export { type KlvFrame, klvCamera, klvCameraAt, parseKlv } from './imagery/klv.ts';
 export {
   type CalibratedPanoramaOptions,
   type Panorama,
@@ -190,9 +189,7 @@ export {
 } from './imagery/panoramax.ts';
 export { type PhotoOptions, photoModel } from './imagery/photos.ts';
 export type { ProjectedImage, ProjectedImageOptions } from './imagery/projected-image.ts';
-export type {
-  ProjectorCamera,
-  QuadCorner,
+export type { QuadCorner,
   QuadCorners,
   Video,
   VideoOptions,
@@ -226,7 +223,18 @@ export type {
   LoadedLayerSpec,
   WithDataUrl,
 } from './map/layer-spec.ts';
-export { type SunPosition, sunPosition } from './map/module.api.ts';
+export {
+  type KlvFrame,
+  type KlvFrameCenter,
+  type KlvPlatform,
+  type KlvSensor,
+  klvCamera,
+  klvCameraAt,
+  type ProjectorCamera,
+  parseKlv,
+  type SunPosition,
+  sunPosition,
+} from './map/module.api.ts';
 export type { MapXRSession, XROptions, XRPlacement, XRSelectEvent } from './map/xr.ts';
 export { GeoMap, type LayerSpec } from './map.ts';
 export { NetworkLayer } from './networks/network.ts';

@@ -72,6 +72,11 @@ video.klv; // the packets, once read: their time, the platform's attitude, the s
 - **Between packets** (`klvCameraAt`), the camera is interpolated at the video's time; the packets are often a few a
   second, sometimes seconds apart.
 
+The three functions are isard's Rust (`isard-layers::imagery::klv`), the same reading natively and on the web: they
+compile the map module the first time (as `sunPosition`), the packets and cameras crossing as JSON. A video given its
+metadata hands the packets to the engine once, which takes each frame's camera from them at the video's time, aimed at
+the relief it has loaded: nothing crosses per frame but the time.
+
 Browsers do not play MPEG-TS: the video plays as an MP4 (or an HLS stream) of the same frames, the metadata read from
 the original stream or a file of its packets. [Example](../examples/drone-video).
 

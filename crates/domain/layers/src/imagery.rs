@@ -6,8 +6,10 @@
 //!   each packet, as a projector throws the video's frame
 //! - `panorama`: a panorama's place, its frame and its cameras (intrinsics, radial distortion), each camera's matrix
 //!   from the local frame of a view
+//! - `panoramas`: the walk from panorama to panorama (the nearest to a point, the nearest ahead of the eye)
 //! - `projector`: a camera an image is thrown from, as the page gives it and as the view sees from it
 
 pub mod klv;
 pub mod panorama;
+pub mod panoramas;
 pub mod projector;

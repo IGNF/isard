@@ -3,66 +3,94 @@
 //! (timed by their Precision Time Stamp), each the platform's attitude, the sensor's place, angles and fields of view;
 //! the camera a frame was taken from, as a projector throws it (`ProjectorCamera`).
 
-use super::projector::ProjectorCamera;
+use super::projector::{AltitudeReference, ProjectorCamera};
 use glam::{DMat3, DVec3};
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 /// One packet of a video's metadata: when, the platform and its sensor (degrees and metres; `None` where the packet
 /// does not say)
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(isard_api, api(record, module = "map", json))]
 pub struct KlvFrame {
     /// Seconds from the video's start (its first frame's time stamp), or from the first packet's without the video's
     pub time: f64,
     /// Microseconds since 1970 (the Precision Time Stamp), where given
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timestamp: Option<f64>,
     /// The platform's heading (degrees clockwise from north), pitch (above the horizon) and roll (right wing down)
+    #[cfg_attr(isard_api, api(ts = "KlvPlatform"))]
     pub platform: Platform,
     /// Where the sensor is and where it looks
+    #[cfg_attr(isard_api, api(ts = "KlvSensor"))]
     pub sensor: Sensor,
     /// The point at the middle of the frame, on the ground
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(isard_api, api(ts = "KlvFrameCenter"))]
     pub frame_center: Option<FrameCenter>,
 }
 
 /// The platform's attitude (degrees)
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(isard_api, api(record, module = "map", json, name = "KlvPlatform"))]
 pub struct Platform {
     /// Clockwise from north
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heading: Option<f64>,
     /// Above the horizon
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pitch: Option<f64>,
     /// Right wing down
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub roll: Option<f64>,
 }
 
 /// The sensor: where it is (its altitude above sea level, metres), where it looks relative to the platform (azimuth
 /// clockwise, elevation above the platform's plane, roll), its fields of view across and up, its slant range to the
 /// frame's center (metres)
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(isard_api, api(record, module = "map", json, name = "KlvSensor"))]
 pub struct Sensor {
     /// Longitude, latitude (degrees)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(isard_api, api(ts = "LonLat"))]
     pub position: Option<[f64; 2]>,
     /// Metres above sea level
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub altitude: Option<f64>,
     /// Degrees clockwise from the platform's heading
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub azimuth: Option<f64>,
     /// Degrees above the platform's plane
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub elevation: Option<f64>,
     /// Degrees about its axis
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub roll: Option<f64>,
     /// Field of view across (degrees)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub horizontal_fov: Option<f64>,
     /// Field of view up and down (degrees)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vertical_fov: Option<f64>,
     /// Metres to the frame's center
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub slant_range: Option<f64>,
 }
 
 /// The point at the middle of the frame, on the ground
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(isard_api, api(record, module = "map", json, name = "KlvFrameCenter"))]
 pub struct FrameCenter {
     /// Longitude, latitude (degrees)
+    #[cfg_attr(isard_api, api(ts = "LonLat"))]
     pub position: [f64; 2],
     /// Metres above sea level
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub altitude: Option<f64>,
 }
 
@@ -481,7 +509,7 @@ pub fn camera(frame: &KlvFrame, ground_at: Option<&dyn Fn([f64; 2]) -> Option<f6
     Some(ProjectorCamera {
         position,
         height: Some(altitude),
-        above_sea: true,
+        altitude_reference: Some(AltitudeReference::Sea),
         range: Some((1.5 * reach).max(1000.0)),
         direction: Some(direction),
         tilt: Some(tilt),

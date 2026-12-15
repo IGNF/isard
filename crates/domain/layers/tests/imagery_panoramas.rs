@@ -5,7 +5,7 @@
 
 use isard_geodesy::orientation::Attitude;
 use isard_layers::imagery::panorama::Settings;
-use isard_layers::imagery::projector::Projector;
+use isard_layers::imagery::projector::{Projector, ProjectorCamera};
 use serde_json::Value;
 use std::sync::LazyLock;
 
@@ -85,19 +85,34 @@ fn a_panorama_shown_takes_its_cameras_as_the_page_gives_them() {
 }
 
 #[test]
-fn a_projector_reads_the_numbers_of_the_page_with_their_defaults() {
+fn a_projector_takes_the_camera_of_the_page_with_its_defaults() {
     for projector in fixture()["projectors"].as_array().unwrap() {
-        let camera = &projector["camera"];
-        let p = Projector::new(&numbers(&projector["numbers"]));
-        let given = |name: &str, default: f64| camera[name].as_f64().unwrap_or(default);
+        let camera: ProjectorCamera = serde_json::from_value(projector["camera"].clone()).unwrap();
+        let size = |name: &str| {
+            projector[name]
+                .as_u64()
+                .and_then(|v| u32::try_from(v).ok())
+                .unwrap_or(0)
+        };
+        let p = Projector::from_camera(&camera, Some((size("width"), size("height"))));
+        // What the SDK sent before the port: longitude, latitude, height, range, heading, tilt, roll, angles of view
+        // across and up, 1 for a height above sea level
+        let sent = numbers(&projector["numbers"]);
+        let read = [
+            p.observer.position.x,
+            p.observer.position.y,
+            p.observer.height,
+            p.observer.range,
+            p.cone.heading,
+            p.cone.tilt,
+            p.roll,
+            p.cone.across,
+            p.cone.up,
+            f64::from(u8::from(p.above_sea)),
+        ];
 
-        assert!((p.observer.position.x - camera["position"][0].as_f64().unwrap()).abs() < 1e-12);
-        assert!((p.observer.height - given("height", 10.0)).abs() < 1e-12);
-        assert!((p.observer.range - given("range", 500.0)).abs() < 1e-12);
-        assert!((p.cone.heading - given("direction", 0.0)).abs() < 1e-12);
-        assert!((p.cone.tilt - given("tilt", 0.0)).abs() < 1e-12);
-        assert!((p.roll - given("roll", 0.0)).abs() < 1e-12);
-        assert!((p.cone.across - given("fov", 60.0)).abs() < 1e-12);
-        assert_eq!(p.above_sea, camera["altitudeReference"] == "sea");
+        for (i, (read, sent)) in read.iter().zip(&sent).enumerate() {
+            assert!((read - sent).abs() < 1e-9, "number {i}: {read}, the SDK sent {sent}");
+        }
     }
 }

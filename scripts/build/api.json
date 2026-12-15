@@ -1913,6 +1913,33 @@
     },
     {
       "api": {
+        "json": true,
+        "module": "map",
+        "name": "KlvFrameCenter",
+        "record": true
+      },
+      "doc": "The point at the middle of the frame, on the ground",
+      "fields": [
+        {
+          "api": {
+            "ts": "LonLat"
+          },
+          "doc": "Longitude, latitude (degrees)",
+          "name": "position",
+          "type": "[f64;2]"
+        },
+        {
+          "api": {},
+          "doc": "Metres above sea level",
+          "name": "altitude",
+          "type": "Option<f64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "FrameCenter"
+    },
+    {
+      "api": {
         "module": "services",
         "record": true
       },
@@ -2128,6 +2155,54 @@
           "name": "Arrival"
         }
       ]
+    },
+    {
+      "api": {
+        "json": true,
+        "module": "map",
+        "record": true
+      },
+      "doc": "One packet of a video's metadata: when, the platform and its sensor (degrees and metres; `None` where the packet\ndoes not say)",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Seconds from the video's start (its first frame's time stamp), or from the first packet's without the video's",
+          "name": "time",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "Microseconds since 1970 (the Precision Time Stamp), where given",
+          "name": "timestamp",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {
+            "ts": "KlvPlatform"
+          },
+          "doc": "The platform's heading (degrees clockwise from north), pitch (above the horizon) and roll (right wing down)",
+          "name": "platform",
+          "type": "Platform"
+        },
+        {
+          "api": {
+            "ts": "KlvSensor"
+          },
+          "doc": "Where the sensor is and where it looks",
+          "name": "sensor",
+          "type": "Sensor"
+        },
+        {
+          "api": {
+            "ts": "KlvFrameCenter"
+          },
+          "doc": "The point at the middle of the frame, on the ground",
+          "name": "frame_center",
+          "type": "Option<FrameCenter>"
+        }
+      ],
+      "kind": "struct",
+      "name": "KlvFrame"
     },
     {
       "api": {
@@ -3045,6 +3120,37 @@
     },
     {
       "api": {
+        "json": true,
+        "module": "map",
+        "name": "KlvPlatform",
+        "record": true
+      },
+      "doc": "The platform's attitude (degrees)",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Clockwise from north",
+          "name": "heading",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Above the horizon",
+          "name": "pitch",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Right wing down",
+          "name": "roll",
+          "type": "Option<f64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "Platform"
+    },
+    {
+      "api": {
         "input": true,
         "module": "geodesy",
         "record": true
@@ -3102,6 +3208,76 @@
       ],
       "kind": "struct",
       "name": "PolarStereographicParameters"
+    },
+    {
+      "api": {
+        "json": true,
+        "module": "map",
+        "record": true
+      },
+      "doc": "A camera an image is thrown from, as it saw the scene: what it leaves out takes the projector's defaults. The page\ngives it as JSON (`addProjectedImage`, `addVideo`), `klvCamera` makes it from a drone video's metadata",
+      "fields": [
+        {
+          "api": {
+            "ts": "LonLat"
+          },
+          "doc": "Where it stands",
+          "name": "position",
+          "type": "[f64;2]"
+        },
+        {
+          "api": {},
+          "doc": "Metres above the ground (default 10), or above sea level",
+          "name": "height",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {
+            "ts": "'ground' | 'sea'"
+          },
+          "doc": "What `height` is above: `'ground'`, the relief under it (the default), or `'sea'` (an aircraft's altitude)",
+          "name": "altitude_reference",
+          "type": "Option<AltitudeReference>"
+        },
+        {
+          "api": {},
+          "doc": "Metres it throws the image to (default 500)",
+          "name": "range",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Degrees clockwise from north it looks (default 0)",
+          "name": "direction",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Degrees above the horizon it looks, negative below (default 0)",
+          "name": "tilt",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Degrees about its axis, its right side down (default 0)",
+          "name": "roll",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Angle of view across, degrees (default 60)",
+          "name": "fov",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Angle of view up and down, degrees (default: from `fov` and the image's width and height)",
+          "name": "vertical_fov",
+          "type": "Option<f64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "ProjectorCamera"
     },
     {
       "api": {
@@ -3528,6 +3704,69 @@
           "name": "Shortest"
         }
       ]
+    },
+    {
+      "api": {
+        "json": true,
+        "module": "map",
+        "name": "KlvSensor",
+        "record": true
+      },
+      "doc": "The sensor: where it is (its altitude above sea level, metres), where it looks relative to the platform (azimuth\nclockwise, elevation above the platform's plane, roll), its fields of view across and up, its slant range to the\nframe's center (metres)",
+      "fields": [
+        {
+          "api": {
+            "ts": "LonLat"
+          },
+          "doc": "Longitude, latitude (degrees)",
+          "name": "position",
+          "type": "Option<[f64;2]>"
+        },
+        {
+          "api": {},
+          "doc": "Metres above sea level",
+          "name": "altitude",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Degrees clockwise from the platform's heading",
+          "name": "azimuth",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Degrees above the platform's plane",
+          "name": "elevation",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Degrees about its axis",
+          "name": "roll",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Field of view across (degrees)",
+          "name": "horizontal_fov",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Field of view up and down (degrees)",
+          "name": "vertical_fov",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Metres to the frame's center",
+          "name": "slant_range",
+          "type": "Option<f64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "Sensor"
     },
     {
       "api": {
@@ -5646,6 +5885,74 @@
     },
     {
       "api": {
+        "function": true,
+        "json": true,
+        "module": "map",
+        "returns": "ProjectorCamera | undefined"
+      },
+      "async": false,
+      "doc": "The camera a packet was taken from, as `addVideo` throws it (undefined without the sensor's place, altitude and\nfield of view): aimed at the frame's center, at the altitude `groundAt` gives there (the map's relief:\n`map.elevationAt`), else the packet's; else by the platform's and the sensor's angles\n\n# Errors\n\nThrows when `frame` is not a packet",
+      "export": "klvCamera",
+      "flags": [],
+      "kind": "function",
+      "name": "klv_camera",
+      "params": [
+        {
+          "api": {
+            "json": true,
+            "ts": "KlvFrame"
+          },
+          "name": "frame",
+          "type": "&str"
+        },
+        {
+          "api": {
+            "ts": "(lonLat: LonLat) => number | undefined"
+          },
+          "name": "ground_at",
+          "type": "Option<js_sys::Function>"
+        }
+      ],
+      "returns": "Result<String, JsError>"
+    },
+    {
+      "api": {
+        "function": true,
+        "json": true,
+        "module": "map",
+        "returns": "ProjectorCamera | undefined"
+      },
+      "async": false,
+      "doc": "The camera at `seconds` of the video of `frames` (`parseKlv`): between the two packets round it,\ninterpolated; before the first and after the last, theirs; undefined without one (as `klvCamera`)\n\n# Errors\n\nThrows when `frames` are not packets",
+      "export": "klvCameraAt",
+      "flags": [],
+      "kind": "function",
+      "name": "klv_camera_at",
+      "params": [
+        {
+          "api": {
+            "json": true,
+            "ts": "readonly KlvFrame[]"
+          },
+          "name": "frames",
+          "type": "&str"
+        },
+        {
+          "name": "seconds",
+          "type": "f64"
+        },
+        {
+          "api": {
+            "ts": "(lonLat: LonLat) => number | undefined"
+          },
+          "name": "ground_at",
+          "type": "Option<js_sys::Function>"
+        }
+      ],
+      "returns": "Result<String, JsError>"
+    },
+    {
+      "api": {
         "default": "a = 6378137, f = 1 / 298.257222101",
         "function": true,
         "module": "geodesy",
@@ -5884,6 +6191,114 @@
           },
           "name": "tile_matrix_set",
           "type": "Option<String>"
+        }
+      ],
+      "returns": "String"
+    },
+    {
+      "api": {
+        "function": true,
+        "internal": true,
+        "module": "map"
+      },
+      "async": false,
+      "doc": "The index of the nearest panorama of `positions` ahead of the eye on panorama `here` looking at `bearing` (degrees\nclockwise from north), or behind it when not `forward`; -1 for none",
+      "export": "panoramaAhead",
+      "flags": [],
+      "kind": "function",
+      "name": "panorama_ahead",
+      "params": [
+        {
+          "name": "positions",
+          "type": "&[f64]"
+        },
+        {
+          "name": "here",
+          "type": "u32"
+        },
+        {
+          "name": "bearing",
+          "type": "f64"
+        },
+        {
+          "name": "forward",
+          "type": "bool"
+        }
+      ],
+      "returns": "i32"
+    },
+    {
+      "api": {
+        "function": true,
+        "internal": true,
+        "module": "map"
+      },
+      "async": false,
+      "doc": "The eye's height above the ground on a panorama standing `height` metres above the ellipsoid, the relief at\n`ground` there (undefined where not known)",
+      "export": "panoramaEyeHeight",
+      "flags": [],
+      "kind": "function",
+      "name": "panorama_eye_height",
+      "params": [
+        {
+          "name": "height",
+          "type": "f64"
+        },
+        {
+          "name": "ground",
+          "type": "Option<f64>"
+        }
+      ],
+      "returns": "f64"
+    },
+    {
+      "api": {
+        "function": true,
+        "internal": true,
+        "module": "map"
+      },
+      "async": false,
+      "doc": "The index of the panorama nearest to `lon`, `lat` among `positions` (longitude, latitude each); -1 for none",
+      "export": "panoramaNearest",
+      "flags": [],
+      "kind": "function",
+      "name": "panorama_nearest",
+      "params": [
+        {
+          "name": "positions",
+          "type": "&[f64]"
+        },
+        {
+          "name": "lon",
+          "type": "f64"
+        },
+        {
+          "name": "lat",
+          "type": "f64"
+        }
+      ],
+      "returns": "i32"
+    },
+    {
+      "api": {
+        "function": true,
+        "json": true,
+        "module": "map",
+        "returns": "KlvFrame[]"
+      },
+      "async": false,
+      "doc": "The KLV packets (MISB ST 0601) of a drone video's metadata: the video's own MPEG-TS file (its metadata's stream,\ntimed from its first frame) or a stream of packets alone (timed by their Precision Time Stamp from the first), in\nthe order of their times",
+      "export": "parseKlv",
+      "flags": [],
+      "kind": "function",
+      "name": "parse_klv",
+      "params": [
+        {
+          "api": {
+            "ts": "ArrayBuffer | Uint8Array"
+          },
+          "name": "data",
+          "type": "&JsValue"
         }
       ],
       "returns": "String"

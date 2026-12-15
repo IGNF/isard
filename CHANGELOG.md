@@ -16,6 +16,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- A drone video's KLV metadata read by isard's Rust (slice 24.3): `parseKlv`, `klvCamera` and `klvCameraAt` are
+  generated from `isard-layers::imagery::klv` into the map module (`map/module.api.ts`, the packets and cameras crossing
+  as JSON; `imagery/klv.ts` is gone), with `KlvFrame` and its `KlvPlatform`, `KlvSensor`, `KlvFrameCenter`, and
+  `ProjectorCamera` declared once in Rust. `klvCameraAt`'s second parameter is named `seconds`. A video given its
+  metadata hands its packets to the engine once (`setProjectorKlv`), which takes each frame's camera from them at the
+  video's time (`setProjectorTime`), aimed at the relief it has loaded: the page no longer computes a camera per frame.
+  The engine takes a projector's camera and a quad's corners as JSON (`addProjector`, `setProjector`, `addQuad`,
+  `setQuad`), its angle of view up made from the image copied; the ten numbers of a camera (`cameraNumbers`) are gone.
+  The generator: an embedded module's function, parameter or record marked `json` crosses as JSON.
 - The images projected onto the scene drawn by `isard-graphic-engine::renderer::projections` (slice 24.2): a panorama's
   images, a projector's, an image on four corners, each a list of one draw (`Material::Panorama`, `Projector`, `Quad`)
   encoded by the backend like any other, its images copied through the GPU's memory (`Gpu::picture`, `copy_image`

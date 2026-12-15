@@ -16,6 +16,9 @@
  * - `returns = "Utm"`: the TypeScript type of the result; a record crosses as the numbers of its fields in their order
  *   (`fieldsOf`), made the object here; a record marked `input` is only taken, its `Option` fields optional, their
  *   `default` (else NaN) given here;
+ * - `json` on a function: its result crosses as JSON, read back here (a record of records, a list of them: a drone
+ *   video's packets); on a parameter, the value given crosses as JSON; on a record, it crosses so, its `Option` fields
+ *   then optional (left out of the JSON), its TypeScript name `name` where given;
  * - `internal`: a function the SDK calls for itself, marked `@internal` (out of its declarations, its reference and
  *   React Native's names);
  * - a class (`api(class, module = "geodesy")` on a `#[wasm_bindgen] impl` block) is a TypeScript class holding the
@@ -96,12 +99,12 @@ const tsOf = (rust: string, classes: ReadonlyMap<string, Declared> = new Map()):
 /** A doc comment without its Rust sections (`# Errors`) */
 const docOf = (doc: string): string => doc.split(/\n#+ /)[0]?.trim() ?? '';
 
-/** A record's interface: an `Option` field of a record only taken (`input`) may be left out */
+/** A record's interface: an `Option` field of a record only taken (`input`) or crossing as JSON may be left out */
 const recordFile = (record: Declared): string[] => [
   tsDoc(docOf(record.doc)),
-  `export interface ${record.name} {`,
+  `export interface ${text(record.api.name) ?? record.name} {`,
   ...(record.fields ?? []).flatMap((field) => {
-    const optional = record.api.input === true && /^Option</.test(field.type);
+    const optional = (record.api.input === true || record.api.json === true) && /^Option</.test(field.type);
     const type = text(field.api.ts) ?? tsOf(optional ? field.type.slice(7, -1) : field.type);
 
     return [...(field.doc ? [tsDoc(field.doc, '  ')] : []), `  ${camel(field.name)}${optional ? '?' : ''}: ${type};`];
@@ -172,7 +175,8 @@ const signatureOf = (api: Api, fn: Declared): { params: string[]; args: string[]
     const read = text(param.api?.read);
 
     params.push(given === undefined ? `${name}${optional ? '?' : ''}: ${type}` : `${name} = ${given}`);
-    args.push(read ? `typeof ${name} === 'string' ? ${read}(${[...args, name].join(', ')}) : ${name}` : name);
+    if (param.api?.json) args.push(`JSON.stringify(${name})`);
+    else args.push(read ? `typeof ${name} === 'string' ? ${read}(${[...args, name].join(', ')}) : ${name}` : name);
   });
 
   return { params, args };
@@ -239,6 +243,12 @@ const functionFile = (api: Api, fn: Declared): string[] => {
   if (fn.api.lookup && like) return lookupFile(fn, like, call);
 
   const body = (): string[] => {
+    // Crossing as JSON: `null` for none
+    if (fn.api.json) {
+      return returns.endsWith(' | undefined')
+        ? [`  return (JSON.parse(${call}) as ${returns.slice(0, -12)} | null) ?? undefined;`]
+        : [`  return JSON.parse(${call}) as ${returns};`];
+    }
     if (record) return [`  const result = ${call};`, '', `  return { ${fields} };`];
     if (fn.api.registers && like) return [`  ${call};`, `  ${namesOf(like)}.clear();`];
 

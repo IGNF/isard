@@ -3,16 +3,19 @@
  * (packages/typescript/test/imagery/) and by isard-layers' (crates/domain/layers/tests/imagery_*.rs): what the SDK's
  * TypeScript read and computed before its port to Rust, a characterization. The KLV fixture also holds MISB ST 0601.8's
  * example Local Set with the values the standard gives for it, an external reference. It runs the TypeScript of the
- * checkout it is given (the current one by default, while `packages/typescript/src/imagery` is still there):
+ * checkout it is given: one before the port (`imagery/klv.ts` and `cameraNumbers` went to Rust in slice 24.3, e.g.
+ * `git worktree add <dir> 48f86c93`, then `bun run build` there):
  *
- *   bun scripts/test/imagery-fixture.ts [<a checkout before the port, built>]
+ *   bun scripts/test/imagery-fixture.ts <a checkout before the port, built>
  */
 
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const root = join(import.meta.dir, '../..');
-const before = process.argv[2] ?? root;
+const before = process.argv[2];
+
+if (!before) throw new Error('imagery-fixture: give a checkout before the port (see above)');
 const src = join(before, 'packages/typescript/src');
 
 const { klvCamera, klvCameraAt, parseKlv } = await import(join(src, 'imagery/klv.ts'));

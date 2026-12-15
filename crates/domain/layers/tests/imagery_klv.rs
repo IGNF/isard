@@ -3,7 +3,7 @@
 //! cameras at times as the SDK's TypeScript computed them before the port.
 
 use isard_layers::imagery::klv::{self, KlvFrame};
-use isard_layers::imagery::projector::ProjectorCamera;
+use isard_layers::imagery::projector::{AltitudeReference, ProjectorCamera};
 use serde_json::Value;
 use std::sync::LazyLock;
 
@@ -101,7 +101,7 @@ fn check_camera(what: &str, camera: Option<ProjectorCamera>, expected: &Value) {
     assert!(expected.is_object(), "{what}: a camera, expected none");
     check_position(what, Some(camera.position), &expected["position"]);
     assert_eq!(
-        camera.above_sea,
+        camera.altitude_reference == Some(AltitudeReference::Sea),
         expected["altitudeReference"] == "sea",
         "{what}: altitude reference"
     );

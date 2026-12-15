@@ -348,7 +348,10 @@ export const BUDGETS = {
   //      (slice 12.5): 39.2 KB measured, +5.0 KB (the templates written and escaped, five functions and their strings)
   // 43.3 raised from 41.2 when a raster's `{time}` moved there from the SDK's TypeScript (`urlAtTime`, slice 12.5): 41.2 KB
   //      measured, the basemaps' seas and former names (#700) and the template at a time
-  isard_map: 43.3,
+  // 112.6 raised from 43.3 when a drone video's KLV metadata (`parseKlv`, `klvCamera`, `klvCameraAt`) and the panoramas'
+  //      walk moved there from the SDK's TypeScript (slice 24.3): 107.2 KB measured, +66 KB, most of it serde_json and
+  //      the serde readers of the packets and cameras crossing as JSON (crossing them as numbers would not need it)
+  isard_map: 112.6,
   /** The package's modules (every .js under dist, its folders included, but the workers and the bindings in dist/wasm,
    * budgets of their own), all together; each gzipped on its own here, smaller minified in an application's bundle, and many in it
    * only when imported */

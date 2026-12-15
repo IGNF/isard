@@ -1,5 +1,5 @@
-//! The images in the scene the page sets through the engine until the imagery layers are generated (slice 24.3): a
-//! panorama (`setPanorama`), projectors (`addProjector`), quads (`addQuad`). What they are and where they stand is
+//! The images in the scene the page sets through the engine: a panorama (`setPanorama`), projectors (`addProjector`,
+//! their camera given as JSON or taken from a drone video's metadata at its time), quads (`addQuad`). What they are and where they stand is
 //! `isard_layers::imagery` (a panorama's settings and cameras, a projector's eye and view); their drawing is
 //! `isard_graphic_engine::renderer::projections`, its lists encoded in the frame's overlays like any other list. Here
 //! only the page's numbers read, each frame's numbers handed over, and the projectors' depths of the solid scene drawn
@@ -15,8 +15,9 @@ use isard_graphic_engine::renderer::graph::Listed;
 use isard_graphic_engine::renderer::projections::panorama::{CameraFrame, PanoramaFrame, PanoramaImages};
 use isard_graphic_engine::renderer::projections::projectors::{ProjectorFrame, ProjectorImage, SIDE};
 use isard_graphic_engine::renderer::projections::quads::QuadImage;
+use isard_layers::imagery::klv::{self, KlvFrame};
 use isard_layers::imagery::panorama::{REACH_FROM_ABOVE, Settings};
-use isard_layers::imagery::projector::Projector;
+use isard_layers::imagery::projector::{Projector, ProjectorCamera};
 use isard_map::camera::View;
 use isard_map::camera::observer::Observer;
 use isard_rhi::encode::Commands as _;
@@ -24,10 +25,17 @@ use isard_rhi::memory::{Gpu as _, Image, Object, TargetFormat};
 use isard_rhi::wgpu::encode::WgpuCommands;
 use wasm_bindgen::prelude::*;
 
-/// A projector set by the page: where it stands and looks, its image on the GPU, the view its depth is drawn with and,
-/// this frame, that view
+/// A projector set by the page: its camera (given, or at the video's time from its metadata), where it stands and looks
+/// then, its image on the GPU, the view its depth is drawn with and, this frame, that view
 struct ProjectorSlot {
     id: u32,
+    /// None: thrown from nowhere, nothing drawn (a drone video's before its metadata is read)
+    camera: Option<ProjectorCamera>,
+    /// A drone video's metadata (`setProjectorKlv`): the camera at `time` (seconds of the video) taken from it
+    klv: Vec<KlvFrame>,
+    time: f64,
+    /// The image's width and height (pixels), once copied: the angle of view up where the camera does not give it
+    size: Option<(u32, u32)>,
     projector: Projector,
     opacity: f32,
     image: ProjectorImage,
@@ -91,15 +99,43 @@ impl Imagery {
     }
 }
 
-/// The page's quad corners: from the image's top left, clockwise, three numbers each (longitude, latitude, metres above
-/// the ground; 0 where not finite)
-fn corners(numbers: &[f64]) -> [DVec3; 4] {
-    let at = |i: usize| numbers.get(i).copied().filter(|v| v.is_finite()).unwrap_or(0.0);
+/// The page's quad corners (`QuadCorners` as JSON): from the image's top left, clockwise, each its longitude, latitude
+/// and metres above the ground (0 where left out)
+fn corners(corners: &str) -> Result<[DVec3; 4], crate::host::Error> {
+    let corners: Vec<Vec<f64>> =
+        serde_json::from_str(corners).map_err(|e| crate::host::Error::from(format!("quad corners: {e}").as_str()))?;
+    let at = |k: usize, i: usize| corners.get(k).and_then(|c| c.get(i)).copied().unwrap_or(0.0);
 
-    std::array::from_fn(|k| DVec3::new(at(k * 3), at(k * 3 + 1).clamp(-85.0, 85.0), at(k * 3 + 2)))
+    Ok(std::array::from_fn(|k| {
+        DVec3::new(at(k, 0), at(k, 1).clamp(-85.0, 85.0), at(k, 2))
+    }))
 }
 
 impl Engine {
+    /// Where projector `id` stands and looks, from its camera or, for a drone video, its metadata at its time (aimed at
+    /// the relief the map has loaded); drawn again
+    fn place_projector(&mut self, id: u32, change: impl FnOnce(&mut ProjectorSlot)) {
+        let Some(i) = self.imagery.projectors.iter().position(|p| p.id == id) else {
+            return;
+        };
+        let slot = &mut self.imagery.projectors[i];
+
+        change(slot);
+
+        let slot = &self.imagery.projectors[i];
+        let camera = if slot.klv.is_empty() {
+            slot.camera.unwrap_or(ProjectorCamera::NOWHERE)
+        } else {
+            let ground = |[lon, lat]: [f64; 2]| self.map.elevation_at(lon, lat);
+
+            klv::camera_at(&slot.klv, slot.time, Some(&ground)).unwrap_or(ProjectorCamera::NOWHERE)
+        };
+        let projector = Projector::from_camera(&camera, slot.size);
+
+        self.imagery.projectors[i].projector = projector;
+        (self.redraw)();
+    }
+
     /// The images' frame seen from `view` on a canvas of `size` (device pixels): the quads' corners in its local frame;
     /// with the camera's depth of the solid scene (`camera_depth`), the panorama's and the projectors' uniforms, the
     /// projectors' eyes and views
@@ -279,21 +315,25 @@ impl Engine {
         }
     }
 
-    /// A projector throwing an image onto the scene (`setProjectorImage`), from `projector` (`isard_layers::imagery::projector::NUMBERS`
-    /// numbers: longitude, latitude, metres above the ground, range in metres, heading, tilt, roll, angles of view
-    /// across and up in degrees, 1 for metres above sea level) at `opacity`; its id
+    /// A projector throwing an image onto the scene (`setProjectorImage`) from `camera` (a `ProjectorCamera` as JSON;
+    /// `null` for none yet, a drone video's taken from its metadata: `setProjectorKlv`) at `opacity`; its id
     ///
     /// # Errors
     ///
-    /// Throws (to JavaScript) when its depth passes the GPU's largest texture
+    /// Throws (to JavaScript) when `camera` is not a camera, or when its depth passes the GPU's largest texture
     #[wasm_bindgen(js_name = addProjector)]
-    pub fn add_projector(&mut self, projector: &[f64], opacity: f32) -> Result<u32, crate::host::Error> {
+    pub fn add_projector(&mut self, camera: &str, opacity: f32) -> Result<u32, crate::host::Error> {
+        let camera = page_camera(camera)?;
         let id = self.imagery.next;
 
         self.imagery.next += 1;
         self.imagery.projectors.push(ProjectorSlot {
             id,
-            projector: Projector::new(projector),
+            camera,
+            klv: Vec::new(),
+            time: 0.0,
+            size: None,
+            projector: Projector::from_camera(&camera.unwrap_or(ProjectorCamera::NOWHERE), None),
             opacity: opacity.clamp(0.0, 1.0),
             image: ProjectorImage::new(&self.shared.memory).map_err(|e| crate::host::Error::from(e.as_str()))?,
             view: self.view_binding.separate_group(&self.shared.memory),
@@ -304,13 +344,42 @@ impl Engine {
     }
 
     /// Moves a projector, or changes its angles or opacity (as `addProjector`)
+    ///
+    /// # Errors
+    ///
+    /// Throws (to JavaScript) when `camera` is not a camera
     #[wasm_bindgen(js_name = setProjector)]
-    pub fn set_projector(&mut self, id: u32, projector: &[f64], opacity: f32) {
-        if let Some(slot) = self.imagery.projectors.iter_mut().find(|p| p.id == id) {
-            slot.projector = Projector::new(projector);
+    pub fn set_projector(&mut self, id: u32, camera: &str, opacity: f32) -> Result<(), crate::host::Error> {
+        let camera = page_camera(camera)?;
+
+        self.place_projector(id, |slot| {
+            slot.camera = camera;
             slot.opacity = opacity.clamp(0.0, 1.0);
-            (self.redraw)();
-        }
+        });
+
+        Ok(())
+    }
+
+    /// A drone video's metadata (`parseKlv`'s packets as JSON) a projector takes its camera from at each time of the
+    /// video (`setProjectorTime`); none: its own camera again
+    ///
+    /// # Errors
+    ///
+    /// Throws (to JavaScript) when `frames` are not packets
+    #[wasm_bindgen(js_name = setProjectorKlv)]
+    pub fn set_projector_klv(&mut self, id: u32, frames: &str) -> Result<(), crate::host::Error> {
+        let frames: Vec<KlvFrame> =
+            serde_json::from_str(frames).map_err(|e| crate::host::Error::from(e.to_string().as_str()))?;
+
+        self.place_projector(id, |slot| slot.klv = frames);
+
+        Ok(())
+    }
+
+    /// The time of a projector's video shown (seconds), its camera then taken from its metadata (`setProjectorKlv`)
+    #[wasm_bindgen(js_name = setProjectorTime)]
+    pub fn set_projector_time(&mut self, id: u32, time: f64) {
+        self.place_projector(id, |slot| slot.time = time);
     }
 
     /// Removes a projector
@@ -320,32 +389,45 @@ impl Engine {
         (self.redraw)();
     }
 
-    /// A quad showing an image (`setQuadImage`) on `corners` (twelve numbers: longitude, latitude in degrees and metres
-    /// above the ground under its middle of each corner, from the image's top left, clockwise) at `opacity`;
+    /// A quad showing an image (`setQuadImage`) on `corners` (`QuadCorners` as JSON: longitude, latitude in degrees and
+    /// metres above the ground under its middle of each corner, from the image's top left, clockwise) at `opacity`;
     /// its id
+    ///
+    /// # Errors
+    ///
+    /// Throws (to JavaScript) when `corners` are not corners
     #[wasm_bindgen(js_name = addQuad)]
-    pub fn add_quad(&mut self, corners: &[f64], opacity: f32) -> u32 {
+    pub fn add_quad(&mut self, corners: &str, opacity: f32) -> Result<u32, crate::host::Error> {
+        let corners = self::corners(corners)?;
         let id = self.imagery.next;
 
         self.imagery.next += 1;
         self.imagery.quads.push(QuadSlot {
             id,
-            corners: self::corners(corners),
+            corners,
             opacity: opacity.clamp(0.0, 1.0),
             image: QuadImage::new(&self.shared.memory),
         });
 
-        id
+        Ok(id)
     }
 
     /// Moves a quad's corners, or changes its opacity (as `addQuad`)
+    ///
+    /// # Errors
+    ///
+    /// Throws (to JavaScript) when `corners` are not corners
     #[wasm_bindgen(js_name = setQuad)]
-    pub fn set_quad(&mut self, id: u32, corners: &[f64], opacity: f32) {
+    pub fn set_quad(&mut self, id: u32, corners: &str, opacity: f32) -> Result<(), crate::host::Error> {
+        let corners = self::corners(corners)?;
+
         if let Some(slot) = self.imagery.quads.iter_mut().find(|q| q.id == id) {
-            slot.corners = self::corners(corners);
+            slot.corners = corners;
             slot.opacity = opacity.clamp(0.0, 1.0);
             (self.redraw)();
         }
+
+        Ok(())
     }
 
     /// Removes a quad
@@ -394,12 +476,20 @@ impl Engine {
         id: u32,
         #[wasm_bindgen(unchecked_param_type = "HTMLVideoElement | HTMLCanvasElement | ImageBitmap")] image: &JsValue,
     ) {
-        if let Some(slot) = self.imagery.projectors.iter_mut().find(|p| p.id == id)
-            && copy_page_image(&self.shared.memory, image, |gpu, source, size| {
-                slot.image.set_image(gpu, source, size)
-            })
-        {
+        let Some(slot) = self.imagery.projectors.iter_mut().find(|p| p.id == id) else {
+            return;
+        };
+        let Some(size) = copy_page_image(&self.shared.memory, image, |gpu, source, size| {
+            slot.image.set_image(gpu, source, size)
+        }) else {
+            return;
+        };
+
+        // Its angle of view up, where the camera does not give it, from the image's width and height
+        if slot.size == Some(size) {
             (self.redraw)();
+        } else {
+            self.place_projector(id, |slot| slot.size = Some(size));
         }
     }
 
@@ -414,20 +504,21 @@ impl Engine {
             && copy_page_image(&self.shared.memory, image, |gpu, source, size| {
                 slot.image.set_image(gpu, source, size)
             })
+            .is_some()
         {
             (self.redraw)();
         }
     }
 }
 
-/// The page's image (a video, a canvas holding its frame, an image bitmap) copied by `copy`; whether it was (none
+/// The page's image (a video, a canvas holding its frame, an image bitmap) copied by `copy`; its size if it was (none
 /// before a video's first frame)
 #[cfg(target_arch = "wasm32")]
 fn copy_page_image(
     gpu: &dyn isard_rhi::memory::Gpu,
     image: &JsValue,
     copy: impl FnOnce(&dyn isard_rhi::memory::Gpu, isard_rhi::memory::ImageSource<'_>, (u32, u32)) -> Result<(), String>,
-) -> bool {
+) -> Option<(u32, u32)> {
     use isard_rhi::memory::ImageSource;
     use wasm_bindgen::JsCast;
 
@@ -438,17 +529,20 @@ fn copy_page_image(
     } else if let Some(bitmap) = image.dyn_ref::<web_sys::ImageBitmap>() {
         ImageSource::Bitmap(bitmap)
     } else {
-        return false;
+        return None;
     };
-    let Some(size) = source.size().filter(|&(w, h)| w > 0 && h > 0) else {
-        return false;
-    };
+    let size = source.size().filter(|&(w, h)| w > 0 && h > 0)?;
 
     match copy(gpu, source, size) {
-        Ok(()) => true,
+        Ok(()) => Some(size),
         Err(message) => {
             crate::host::warn(&format!("projected image: {message}"));
-            false
+            None
         }
     }
+}
+
+/// The page's camera (`ProjectorCamera` as JSON, `null` for none)
+fn page_camera(camera: &str) -> Result<Option<ProjectorCamera>, crate::host::Error> {
+    serde_json::from_str(camera).map_err(|e| crate::host::Error::from(format!("projector camera: {e}").as_str()))
 }

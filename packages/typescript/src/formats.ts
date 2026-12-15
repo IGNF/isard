@@ -5,4 +5,4 @@
  */
 
 export { crsOfWkt } from './geodesy/wkt.ts';
-export { type KlvFrame, klvCamera, klvCameraAt, parseKlv } from './imagery/klv.ts';
+export { type KlvFrame, klvCamera, klvCameraAt, parseKlv } from './map/module.api.ts';

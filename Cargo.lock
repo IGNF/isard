@@ -924,6 +924,8 @@ dependencies = [
  "isard-layers",
  "isard-map",
  "js-sys",
+ "serde",
+ "serde_json",
  "wasm-bindgen",
 ]
 
@@ -1271,6 +1273,7 @@ dependencies = [
  "js-sys",
  "naga",
  "png",
+ "serde_json",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",

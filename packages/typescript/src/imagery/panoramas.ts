@@ -12,11 +12,11 @@
  * ```
  */
 import { getCrs, gridNorth } from '../geodesy/geodesy.api.ts';
+import { panoramaAhead, panoramaEyeHeight, panoramaNearest } from '../map/module.api.ts';
 import type { FirstPersonView, LonLat } from '../types.ts';
 import { fetchOk } from '../util/fetch.ts';
 import { RAD } from '../util/geo.ts';
 import { isNumbers, isRecord } from '../util/guards.ts';
-import { clamp } from '../util/math.ts';
 
 /** What the panoramas of either kind take */
 interface PanoramaLook {
@@ -226,26 +226,22 @@ export class Panoramas {
   /** @internal What forgets it once it is removed (the map's sets of panoramas) */
   readonly whenRemoved: (() => void)[] = [];
 
+  /** The panoramas' positions, longitude and latitude each, as the walk's functions take them */
+  private readonly positions: Float64Array;
+
   /** @internal */
   constructor(
     private readonly host: PanoramaHost,
     private readonly look: Required<PanoramaLook>,
     readonly list: readonly Panorama[],
     private readonly source: PanoramaSource,
-  ) {}
+  ) {
+    this.positions = Float64Array.from(list.flatMap((p) => p.lonLat));
+  }
 
   /** The panorama nearest to a position */
   nearest(lonLat: LonLat): Panorama | undefined {
-    const cos = Math.cos(lonLat[1] * RAD);
-
-    return this.list.reduce<{ best?: Panorama; distance: number }>(
-      (nearest, p) => {
-        const d = ((p.lonLat[0] - lonLat[0]) * cos) ** 2 + (p.lonLat[1] - lonLat[1]) ** 2;
-
-        return d < nearest.distance ? { best: p, distance: d } : nearest;
-      },
-      { distance: Number.POSITIVE_INFINITY },
-    ).best;
+    return this.list[panoramaNearest(this.positions, lonLat)];
   }
 
   /** Shows a panorama (its index in `list`): projected as soon as its first image arrives, the others after */
@@ -361,21 +357,7 @@ export class Panoramas {
 
     if (!eye || !here) return undefined;
 
-    const cos = Math.cos(here.lonLat[1] * RAD);
-    const look = (eye.bearing + (forward ? 0 : 180)) * RAD;
-
-    return this.list.reduce<{ best?: Panorama; distance: number }>(
-      (nearest, p) => {
-        if (p === here) return nearest;
-
-        const [east, north] = [(p.lonLat[0] - here.lonLat[0]) * cos, p.lonLat[1] - here.lonLat[1]];
-        const d = Math.hypot(east, north);
-        const off = Math.acos(clamp((east * Math.sin(look) + north * Math.cos(look)) / (d || 1), -1, 1));
-
-        return off < 60 * RAD && d < nearest.distance ? { best: p, distance: d } : nearest;
-      },
-      { distance: Number.POSITIVE_INFINITY },
-    ).best;
+    return this.list[panoramaAhead(this.positions, here.index, eye.bearing, forward)];
   }
 
   /** Goes to a panorama during the walk, the eye looking the same way (or `bearing`) */
@@ -385,12 +367,11 @@ export class Panoramas {
     if (!pano) return;
 
     const eye = this.host.firstPerson();
-    // The eye at the panorama's cameras, above the ground there
-    const ground = this.host.elevationAt(pano.lonLat);
 
     this.host.setFirstPerson({
       lonLat: pano.lonLat,
-      height: ground === undefined ? 2.5 : Math.max(0.5, pano.height - ground),
+      // The eye at the panorama's cameras, above the ground there
+      height: panoramaEyeHeight(pano.height, this.host.elevationAt(pano.lonLat)),
       bearing: bearing ?? eye?.bearing ?? pano.heading,
       ...(eye ? { pitch: eye.pitch, fov: eye.fov } : {}),
     });
