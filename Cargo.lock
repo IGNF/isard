@@ -982,6 +982,7 @@ name = "isard-bindings-vector-tiles"
 version = "2.38.1"
 dependencies = [
  "isard-layers",
+ "isard-map",
  "isard-system",
  "js-sys",
  "wasm-bindgen",

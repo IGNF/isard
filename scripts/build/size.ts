@@ -275,7 +275,10 @@ export const BUDGETS = {
   //       (bytes accepted, Kevin 2026-12-05; its compile time measured in the slice's report)               +72.4
   // 180.3 the tile archives moved to a module of their own (`isard_archives_bg.wasm`), loaded with the first file: a
   //       vector map never loads their reader, its downloads HTTP alone: 172.0 KB measured                  -72.4
-  'isard_vector_tiles_bg.wasm': 180.3,
+  // 202.0 the trees, street lamps and furniture placed there (`isard-layers::city::placed`: `placeTrees`,
+  //       `placeLamps`, `placeFurniture`), the worker's TypeScript jobs gone (worker -2.1 KB): 192.4 KB measured
+  //       (bytes accepted, Kevin 2026-12-05)                                                                 +21.7
+  'isard_vector_tiles_bg.wasm': 202.0,
   /** The archives module (bindings/archives: the tiles of PMTiles archives and MBTiles files read in place by
    * `isard-layers::xyz::archive`), loaded by the page or a basemap worker with the first of them */
   // 97.3 set with the module: 92.6 KB measured (the PMTiles directories, `graphic-engine`'s SQLite reader, gzip

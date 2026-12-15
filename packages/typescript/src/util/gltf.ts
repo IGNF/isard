@@ -1,4 +1,4 @@
-/** glTF binaries made by the page (the basemap's trees and furniture, the photos): their bounds, their chunks */
+/** glTF binaries made by the page (the photos): their bounds, their chunks */
 
 /** Lowest and highest of interleaved x, y, z (glTF needs them on positions) */
 export const bounds = (xyz: readonly number[]): { min: number[]; max: number[] } => {

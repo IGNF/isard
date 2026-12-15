@@ -16,6 +16,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   (`city/tileset.ts` is gone). `isard-graphic-engine`'s streaming reads the tree where a caller looks besides the view
   (`Streaming::explore`, `region_ends`: several regions at once, a given number of tilesets deep). isard's generator
   sends a wait's parameters to the engine at each asking.
+- `addModels({ builtIn })`: a model isard makes in place of a file, the basemap's own: a broadleaved tree or a conifer
+  (`'broadleaved'`, `'conifer'`, simplified for far away `'broadleaved-far'`, `'conifer-far'`), a street lamp, a bus
+  shelter, a waste basket, a post box, a Wallace fountain, bicycle racks, a bench; a tree's `colors` (`trunk`,
+  `crown`). Their meshes are made in Rust (`isard-graphic-engine::scene::solids`,
+  `isard-layers::city::placed::models`) straight into the model layer, no glTF made by the page and read back.
+  `VectorTiles.trees`, `lamps`, `furniture` and `addTrees` draw them.
 
 ### Changed
 
@@ -1009,6 +1015,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Removed
 
+- `treeModel` and `coniferModel` (the trees' glTF binaries the page made): `addModels({ builtIn: 'broadleaved' })`
+  and `'conifer'` draw the same trees; `TreeColors` is still exported, for `addTrees` and `VectorTiles.trees`.
 - `VectorTiles.extrusions()`, its options `VectorExtrusionOptions` and React's `<Extrusions>`: the buildings of
   vector tiles are a `fill-extrusion` layer of `vectors()`, as in MapLibre (the style's, or one given in
   `extraLayers`); the basemap workers' `polygons` job with them.

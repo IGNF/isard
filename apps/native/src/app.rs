@@ -501,7 +501,7 @@ fn open(engine: &mut Engine, options: &Options, wake: &Wake) -> Result<Map, Stri
     }
     for url in &options.models {
         let format = url.to_ascii_lowercase().ends_with(".dae").then(|| "collada".to_owned());
-        let id = engine.add_models(url.clone(), None, format);
+        let id = engine.add_models(url.clone(), None, format, None, None);
         let [lon, lat] = options.view.center;
 
         engine.set_model_instances(id, Some(vec![lon, lat, 0.0, 0.0, 0.0, 0.0, 1.0]));

@@ -82,13 +82,12 @@ export type { VectorRasterOptions, VectorTilesOptions } from './cartography/vect
 export { OPENFREEMAP_STYLES, PLAN_STYLES, VectorTiles } from './cartography/vectortiles.ts';
 export type { ExtrusionOptions, ExtrusionStyle, PolygonArrays, TileKey } from './city/extrusions.ts';
 export { ExtrusionLayer } from './city/extrusions.ts';
-export { coniferModel, type TreeColors, treeModel } from './city/meshes/trees.ts';
 export type { ModelOptions } from './city/models.api.ts';
 export { ModelLayer } from './city/models.api.ts';
 export type { RoofMode } from './city/roofs.ts';
 export type { SplatsOptions, Tiles3dOptions } from './city/tiles3d.api.ts';
 export { BATIMENTS_3D_URL, batiments3d, Tiles3dLayer } from './city/tiles3d.api.ts';
-export { type TreeKind, type TreeOptions, treeKind } from './city/trees.ts';
+export { type TreeColors, type TreeKind, type TreeOptions, treeKind } from './city/trees.ts';
 export {
   type AltitudeReference,
   circleRing,

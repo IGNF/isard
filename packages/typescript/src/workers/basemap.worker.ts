@@ -28,12 +28,11 @@ import { fetchOk } from '../util/fetch.ts';
 import { postRequestTimings } from '../util/request-timing.ts';
 import { setRequestRules } from '../util/requests.ts';
 import { decodeGrids } from '../weather/grid-module.ts';
-import { furniture } from '../city/worker/furniture.ts';
+import { furniture, lamps, trees } from '../city/worker/placed.ts';
 import { dropTaskStyle, setTaskStyle, tileVectors } from '../decoding/basemap/geometry.ts';
 import { sendRulesToArchives } from '../cartography/archives.ts';
 import { loadVectorTilesModule, sendRulesToModule, vectorTilesModule } from '../decoding/basemap/module.ts';
 import { labels } from '../cartography/worker/labels.ts';
-import { lamps } from '../city/worker/lamps.ts';
 import type {
   BasemapReply,
   BasemapRequest,
@@ -53,7 +52,6 @@ import {
   type Renderer,
   renderers,
 } from '../decoding/basemap/tiles.ts';
-import { trees } from '../city/worker/trees.ts';
 
 /** The signals of the relief and reprojection requests in progress, aborted with them */
 const controllers = new Map<number, AbortController>();

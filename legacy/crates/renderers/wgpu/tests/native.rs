@@ -1088,7 +1088,7 @@ fn models() {
         std::fs::write(path, model_glb()).expect("the model written");
     }
     engine.set_model_tasks(Box::new(model_threads()));
-    let id = engine.add_models(MODEL_URL.to_owned(), Some("sea".to_owned()), None);
+    let id = engine.add_models(MODEL_URL.to_owned(), Some("sea".to_owned()), None, None, None);
 
     engine.set_model_instances(id, Some(model_instances()));
     set_camera(&mut engine, CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
@@ -1122,7 +1122,7 @@ fn models_follow_a_pan() {
 
     serve(Rc::new(Server));
     engine.set_model_tasks(Box::new(model_threads()));
-    let id = engine.add_models(MODEL_URL.to_owned(), Some("sea".to_owned()), None);
+    let id = engine.add_models(MODEL_URL.to_owned(), Some("sea".to_owned()), None, None, None);
 
     engine.set_model_instances(id, Some(model_instances()));
     // Several screens east of the instances, none in view

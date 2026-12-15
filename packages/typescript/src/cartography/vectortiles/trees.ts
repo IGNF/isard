@@ -1,7 +1,7 @@
 /** The trees of a vector basemap (`VectorTiles.trees`): 3D models scattered by the workers over its woods and grass */
 
-import { coniferModel, type TreeColors, treeModel } from '../../city/meshes/trees.ts';
 import type { ModelLayer } from '../../city/models.api.ts';
+import { type TreeColors, treeModel } from '../../city/trees.ts';
 import { isWoodland, treeSpacing } from '../../city/woods.ts';
 import type { StyleLayer } from '../../style/vectorstyle.ts';
 import type { Placement } from '../../types.ts';
@@ -10,7 +10,7 @@ import { placed } from './placed.ts';
 import { STREET_ZOOM } from './tiles.ts';
 
 /** Metres around the view's center where every tree is drawn in full at zoom 16 (twice as far a zoom level out);
- * past them, simplified (`treeModel(…, true)`) */
+ * past them, simplified (`broadleaved-far`, `conifer-far`) */
 const TREES_NEAR_METRES = 350;
 
 /** How much denser the simplified trees far away stay than the full ones would (four times fewer triangles each): a
@@ -47,10 +47,10 @@ export const trees = (context: VectorTilesContext, options: TreesOptions = {}): 
   } = options;
   const own = options.url !== undefined ? { url: options.url } : options.data && { data: options.data };
   const [layer] = placed(context, {
-    models: own ? [own] : [{ data: treeModel(colors) }, { data: coniferModel(colors) }],
+    models: own ? [own] : [treeModel(false, false, colors), treeModel(true, false, colors)],
     ...(!own && {
       far: {
-        models: [{ data: treeModel(colors, true) }, { data: coniferModel(colors, true) }],
+        models: [treeModel(false, true, colors), treeModel(true, true, colors)],
         density: FAR_DENSITY,
         instances: FAR_INSTANCES,
       },

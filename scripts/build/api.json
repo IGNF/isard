@@ -73,7 +73,7 @@
       ]
     },
     "addModels": {
-      "doc": "A layer of a model file at `url` (resolved against the page, or a `blob:` URL of the page's bytes): a glTF\nbinary, or a COLLADA document (`format` `\"collada\"`, its textures next to it), loaded by the map's model tasks\n(`setModelTasks`), its instances to come (`setModelInstances`), placed at the map's time (`setMapTime`);\n`altitude_reference` `\"sea\"`: their altitudes above the ellipsoid, else above the relief. A model that fails to\nload or decode, or a format not known, leaves the layer empty. This export and `ModelTaskHost.start`, with their\n`format` as a string, leave the legacy engine with slice 8 (the engine and the map, `docs/contribute/target.md`)",
+      "doc": "A layer of a model file at `url` (resolved against the page, or a `blob:` URL of the page's bytes): a glTF\nbinary, or a COLLADA document (`format` `\"collada\"`, its textures next to it), loaded by the map's model tasks\n(`setModelTasks`), its instances to come (`setModelInstances`), placed at the map's time (`setMapTime`);\n`altitude_reference` `\"sea\"`: their altitudes above the ellipsoid, else above the relief. `built_in`: a model\nisard makes in place of a file (`placed::models::BuiltInModel::of`: a tree, a street lamp, street furniture), a\ntree's `colors` its trunk's then its crown's (linear RGBA; not numbers: its own). A model that fails to load or decode, or a format or\na built-in model not known, leaves the layer empty. This export and `ModelTaskHost.start`, with their\n`format` as a string, leave the legacy engine with slice 8 (the engine and the map, `docs/contribute/target.md`)",
       "params": [
         {
           "name": "url",
@@ -86,6 +86,14 @@
         {
           "name": "format",
           "type": "Option<String>"
+        },
+        {
+          "name": "built_in",
+          "type": "Option<String>"
+        },
+        {
+          "name": "colors",
+          "type": "Option<Vec<f32>>"
         }
       ]
     },
@@ -538,6 +546,32 @@
       ],
       "kind": "struct",
       "name": "BlankTile"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "A built-in tree's colors in place of its own: linear RGBA, as glTF's `baseColorFactor`",
+      "fields": [
+        {
+          "api": {
+            "ts": "[number, number, number, number]"
+          },
+          "doc": "Its trunk's",
+          "name": "trunk",
+          "type": "Option<[f64;4]>"
+        },
+        {
+          "api": {
+            "ts": "[number, number, number, number]"
+          },
+          "doc": "Its crown's",
+          "name": "crown",
+          "type": "Option<[f64;4]>"
+        }
+      ],
+      "kind": "struct",
+      "name": "BuiltInColors"
     },
     {
       "api": {
@@ -2699,6 +2733,24 @@
           "doc": "URL of the model's file: a glTF binary (`.glb`: meshes, textures, Draco, meshopt, KTX2, as in 3D Tiles), a\nCOLLADA document (`.dae`, `format: 'collada'`) with its textures next to it, or an IFC file (`.ifc`, `format:\n'ifc'`); or its bytes (`data`)",
           "name": "url",
           "type": "Option<String>"
+        },
+        {
+          "api": {
+            "option": true,
+            "ts": "'broadleaved' | 'conifer' | 'broadleaved-far' | 'conifer-far' | 'lamp' | 'shelter' | 'bin' | 'postbox' | 'fountain' | 'rack' | 'bench'"
+          },
+          "doc": "A model isard makes, in place of a file: a broadleaved tree or a conifer, about 10 and 11 metres high\n(`'broadleaved'`, `'conifer'`; `'broadleaved-far'`, `'conifer-far'` simplified, for thousands far away), a street\nlamp (`'lamp'`, its head from 4.6 metres up), a bus shelter, a waste basket, a post box, a Wallace fountain,\nbicycle racks, a bench (`'shelter'`, `'bin'`, `'postbox'`, `'fountain'`, `'rack'`, `'bench'`); low-poly and\nflat-shaded, as the basemap's trees, lamps and furniture",
+          "name": "built_in",
+          "type": "Option<String>"
+        },
+        {
+          "api": {
+            "option": true,
+            "ts": "BuiltInColors | undefined"
+          },
+          "doc": "A built-in tree's colors in place of its own (linear RGBA): its trunk's, its crown's",
+          "name": "colors",
+          "type": "Option<BuiltInColors>"
         },
         {
           "api": {

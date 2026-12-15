@@ -9,6 +9,7 @@
 //! - `polylines`: polylines made into pieces and the table of their lines
 //! - `sorted_points`: points sorted by square of a grid, a circle layer's
 //! - `rig`: a model's rig posed at a clip's time
+//! - `solids`: small flat-shaded solids made in code (revolved, boxes), the models drawn without a file
 //!
 //! The rest of the scene (text, particles) comes here as it is ported: see `docs/contribute/target.md`.
 
@@ -19,6 +20,7 @@ pub mod prisms;
 pub mod rig;
 pub mod shapes;
 pub mod simplify;
+pub mod solids;
 pub mod sorted_points;
 pub mod tile_grid;
 

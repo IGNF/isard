@@ -22,8 +22,8 @@ const FOV = 0.6435011087932844;
  * zoomed as much): going through the tiles' things at every frame of a drag would hold the main thread */
 const RESEND_SHARE = 0.05;
 
-/** A model: a glTF binary's URL or bytes */
-type Model = Pick<ModelOptions, 'url' | 'data'>;
+/** A model: a glTF binary's URL or bytes, or one isard makes */
+type Model = Pick<ModelOptions, 'url' | 'data' | 'builtIn' | 'colors'>;
 
 interface PlacedOptions {
   /** A model per kind (`PLACED_KIND`); a kind past them drawn with the first */

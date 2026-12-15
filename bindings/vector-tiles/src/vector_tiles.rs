@@ -4,12 +4,16 @@
 //! (`vector_tiles::mvt`, the one MVT reader of isard: `readVectorTile`, for the workers' jobs not ported yet), and
 //! prepares those of `vectorTiles().vectors()` for the engine in one call (`vector_tiles::task`: styled under the style
 //! the engine broadcast, `VectorTileTaskStyle`, cut to the tile and made ready for the GPU: `runVectorTileTask`; or
-//! their styles alone when the task restyles a tile, the style's paint changed). Its results stay in the module's memory until
+//! their styles alone when the task restyles a tile, the style's paint changed). It places the trees, street lamps and
+//! street furniture of a tile (`city::placed`: `placeTrees`, `placeLamps`, `placeFurniture`). Its results stay in the module's memory until
 //! freed: `columns` and `layout` say where, and JavaScript copies them out at once. The
 //! page tells the workers where it is when a `VectorTiles` starts; a worker loads it with its first tile.
 
+use isard_layers::city::placed::{Placed, furniture, lamps, trees};
+use isard_layers::maplibre_style::Style;
 use isard_layers::vector_tiles::{mvt, task};
 use isard_layers::xyz::download;
+use isard_map::camera::tiles::TileId;
 use isard_system::FetchError;
 use isard_system::web::{Browser, FetchPriority, rules};
 use wasm_bindgen::prelude::*;
@@ -257,4 +261,117 @@ pub fn run_vector_tile_task(
         .map_err(|e| JsError::new(&e))?;
 
     Ok(PreparedVectorTile { packed, patterns })
+}
+
+/// The style layers things are placed on (`placeTrees`, `placeLamps`): a renderer's, compiled once
+#[wasm_bindgen]
+pub struct PlacingStyle {
+    style: Style,
+}
+
+#[wasm_bindgen]
+impl PlacingStyle {
+    /// The style layers `layers` (their JSON array) compiled
+    ///
+    /// # Errors
+    ///
+    /// `layers` is not an array of style layers
+    #[wasm_bindgen(constructor)]
+    pub fn new(layers: &str) -> Result<PlacingStyle, JsError> {
+        let style = Style::parse(layers).map_err(|e| JsError::new(&e.to_string()))?;
+
+        Ok(Self { style })
+    }
+}
+
+/// The layers of vector tile `bytes` the style's layers read
+fn read_for(style: &Style, bytes: &[u8]) -> Result<Vec<mvt::TileLayer>, JsError> {
+    let wanted = |name: &str| style.layers.iter().any(|layer| layer.source_layer == name);
+
+    mvt::decode(bytes, wanted).map_err(|e| JsError::new(&e.to_string()))
+}
+
+/// The things placed as the page takes them: per thing its longitude, latitude, scale, heading (degrees), rank and
+/// kind
+fn numbers(placed: &[Placed]) -> Vec<f64> {
+    placed
+        .iter()
+        .flat_map(|p| [p.lon, p.lat, p.scale, p.heading, p.rank, f64::from(p.kind)])
+        .collect()
+}
+
+/// The trees of vector tile `bytes` (tile `z`/`x`/`y`) over the features of `style`'s layers, `spacing` metres apart on
+/// each layer, at most about `max_trees` (`placed::trees::trees`), six numbers each (`numbers`)
+///
+/// # Errors
+///
+/// The tile is malformed
+#[wasm_bindgen(js_name = placeTrees)]
+pub fn place_trees(
+    style: &PlacingStyle,
+    bytes: &[u8],
+    tile: &[u32],
+    spacing: &[f64],
+    max_trees: u32,
+) -> Result<Vec<f64>, JsError> {
+    let layers = read_for(&style.style, bytes)?;
+
+    Ok(numbers(&trees::trees(
+        &layers,
+        &style.style,
+        tile_id(tile)?,
+        spacing,
+        max_trees as usize,
+    )))
+}
+
+/// The street lamps of vector tile `bytes` along the lines of `style`'s layers, `spacing` metres apart, at most
+/// `max_lamps` (`placed::lamps::lamps`), six numbers each (`numbers`)
+///
+/// # Errors
+///
+/// The tile is malformed
+#[wasm_bindgen(js_name = placeLamps)]
+pub fn place_lamps(
+    style: &PlacingStyle,
+    bytes: &[u8],
+    tile: &[u32],
+    spacing: f64,
+    max_lamps: u32,
+) -> Result<Vec<f64>, JsError> {
+    let layers = read_for(&style.style, bytes)?;
+
+    Ok(numbers(&lamps::lamps(
+        &layers,
+        &style.style,
+        tile_id(tile)?,
+        spacing,
+        max_lamps as usize,
+    )))
+}
+
+/// The street furniture of vector tile `bytes` (OpenMapTiles' layers), at most `max_objects`
+/// (`placed::furniture::furniture`), six numbers each (`numbers`)
+///
+/// # Errors
+///
+/// The tile is malformed
+#[wasm_bindgen(js_name = placeFurniture)]
+pub fn place_furniture(bytes: &[u8], tile: &[u32], max_objects: u32) -> Result<Vec<f64>, JsError> {
+    let layers = mvt::decode(bytes, |_| true).map_err(|e| JsError::new(&e.to_string()))?;
+
+    Ok(numbers(&furniture::furniture(
+        &layers,
+        tile_id(tile)?,
+        max_objects as usize,
+    )))
+}
+
+/// A tile of its level, column and row
+fn tile_id(tile: &[u32]) -> Result<TileId, JsError> {
+    let &[z, x, y] = tile else {
+        return Err(JsError::new("a tile is its level, column and row"));
+    };
+
+    Ok(TileId::new(z as u8, x, y))
 }

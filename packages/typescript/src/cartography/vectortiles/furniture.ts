@@ -2,7 +2,6 @@
  * points of interest of the street (bus shelters, waste baskets, post boxes, drinking fountains, bicycle racks), each
  * facing its street, and benches along the pedestrian streets and the parks' paths */
 
-import { FURNITURE_MODELS } from '../../city/meshes/furniture.ts';
 import type { ModelLayer } from '../../city/models.api.ts';
 import { FURNITURE } from '../../city/placed.ts';
 import type { Placement } from '../../types.ts';
@@ -28,7 +27,7 @@ export interface FurnitureOptions extends Placement {
  * benches): the first holds the others (`Layer.companions`) */
 export const furniture = (context: VectorTilesContext, options: FurnitureOptions = {}): ModelLayer => {
   const { minZoom = 16.5, maxTiles = 9, maxObjects = 20000, maxInstances = 12000 } = options;
-  const model = (kind: (typeof FURNITURE)[number]) => ({ data: FURNITURE_MODELS[kind]() });
+  const model = (kind: (typeof FURNITURE)[number]) => ({ builtIn: kind });
   const [layer] = placed(context, {
     // A model per kind, in the workers' order
     models: [model(FURNITURE[0]), ...FURNITURE.slice(1).map(model)],

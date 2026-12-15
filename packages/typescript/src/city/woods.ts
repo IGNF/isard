@@ -1,12 +1,12 @@
 /**
- * Where the trees of a vector map grow and how (the page's layers and the workers alike): the style layers they grow
- * on by default and how far apart, the share of conifers in a wood from its data, the height of their models.
+ * Where the trees of a vector map grow and how: the style layers they grow on by default and how far apart, the
+ * height of their models (the share of conifers in a wood: `isard_layers::city::placed::trees::conifer_share`).
  */
 
-import type { Value } from '../data/mvt.ts';
 import type { StyleLayer } from '../style/vectorstyle.ts';
 
-/** The models' heights (metres): a tree's height from its data scales them by it */
+/** The models' heights (metres), the built-in ones' (`BROADLEAVED_METRES`, `CONIFER_METRES`): a tree's height from its
+ * data scales them by it */
 export const TREE_METRES = { broadleaved: 10.2, conifer: 11 } as const;
 
 /** Whether a style layer is OpenMapTiles' grass (the lawns of parks and gardens among it) */
@@ -25,20 +25,3 @@ export const isWoodland = (layer: StyleLayer): boolean =>
 
 /** Default spacing of the trees of a layer (metres): close in woods and forests, apart on grass */
 export const treeSpacing = (layer: StyleLayer): number => (isGrass(layer) ? 25 : 9);
-
-/**
- * The share of conifers in a wood from its properties: OpenStreetMap's `leaf_type` (needleleaved, broadleaved,
- * mixed), PLAN IGN's `nature` (« conifères », « feuillus », « mixte »); without them, OpenMapTiles' forests a third
- * conifers and its other woods some, the grass of parks none
- */
-export const coniferShare = (properties: Record<string, Value>): number => {
-  const leaf = properties.leaf_type;
-  const nature = typeof properties.nature === 'string' ? properties.nature : '';
-
-  if (leaf === 'needleleaved' || /conif/i.test(nature)) return 1;
-  if (leaf === 'broadleaved' || /feuillu/i.test(nature)) return 0;
-  if (leaf === 'mixed' || /mixte/i.test(nature)) return 0.5;
-  if (properties.class === 'wood') return properties.subclass === 'forest' ? 0.35 : 0.15;
-
-  return 0;
-};

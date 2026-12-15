@@ -5,6 +5,7 @@
 
 pub mod furniture;
 pub mod lamps;
+pub mod models;
 pub mod trees;
 
 use crate::maplibre_style::Style;

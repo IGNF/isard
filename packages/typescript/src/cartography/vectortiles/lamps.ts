@@ -1,13 +1,16 @@
 /** The street lamps of a vector basemap (`VectorTiles.lamps`): 3D models placed by the workers along its streets, lit at
  * night */
 
-import { LAMP_HEAD, lampModel } from '../../city/meshes/furniture.ts';
 import type { ModelLayer } from '../../city/models.api.ts';
 import type { StyleLayer } from '../../style/vectorstyle.ts';
 import type { Placement } from '../../types.ts';
 import { isStreet } from './companions.ts';
 import type { VectorTilesContext } from './context.ts';
 import { placed } from './placed.ts';
+
+/** Metres from a lamp's foot to its head, the part lit at night (the built-in `lamp`'s,
+ * `isard_layers::city::placed::models::LAMP_HEAD`) */
+const LAMP_HEAD = 4.6;
 
 /** Metres around the ground under the camera where every lamp is drawn at zoom 17 (twice as far a zoom level out);
  * past them, fewer and fewer */
@@ -41,7 +44,7 @@ export const lamps = (context: VectorTilesContext, options: LampsOptions = {}): 
     light = '#ffd9a0',
   } = options;
   const [layer] = placed(context, {
-    models: [{ data: lampModel() }],
+    models: [{ builtIn: 'lamp' }],
     layers: (l) => l.type === 'line' && layers(l),
     work: (key, z, x, y, priority) => ({ type: 'lamps', key, z, x, y, spacing, maxLamps, priority }),
     read: (r) => ('lamps' in r ? r.lamps : undefined),

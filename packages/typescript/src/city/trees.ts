@@ -8,10 +8,30 @@ import { type FeatureData, featuresOf, type Geometry, type Position, type Proper
 import type { ModelInstance } from '../types.api.ts';
 import type { Placement } from '../types.ts';
 import { isRecord } from '../util/guards.ts';
-import { coniferModel, type TreeColors, treeModel } from './meshes/trees.ts';
 import type { ModelLayer, ModelOptions } from './models.api.ts';
 import { turned } from './placed.ts';
 import { TREE_METRES } from './woods.ts';
+
+/** Colors of the trees' trunk, of the broadleaved crown and of the conifers' (linear RGBA, as glTF's
+ * `baseColorFactor`); each one not given the model's own */
+export interface TreeColors {
+  trunk: [number, number, number, number];
+  crown: [number, number, number, number];
+  conifer: [number, number, number, number];
+}
+
+/** A tree's built-in model and its colors (`ModelOptions.builtIn`, `colors`): of `colors`, its trunk's and its crown's */
+export const treeModel = (
+  conifer: boolean,
+  far: boolean,
+  colors: Partial<TreeColors> = {},
+): Pick<ModelOptions, 'builtIn' | 'colors'> => {
+  const crown = conifer ? colors.conifer : colors.crown;
+  const own = { ...(colors.trunk && { trunk: colors.trunk }), ...(crown && { crown }) };
+  const name = conifer ? 'conifer' : 'broadleaved';
+
+  return { builtIn: far ? `${name}-far` : name, ...(Object.keys(own).length > 0 && { colors: own }) };
+};
 
 /** The kind of a tree */
 export type TreeKind = 'broadleaved' | 'conifer';
@@ -77,9 +97,11 @@ export const addTrees = <P = Properties>(
   });
 
   const before = options.before ? { before: options.before } : {};
-  const layer = addModels({ data: treeModel(options.colors), instances: instances.broadleaved, ...before });
+  const layer = addModels({ ...treeModel(false, false, options.colors), instances: instances.broadleaved, ...before });
 
-  layer.companions.push(addModels({ data: coniferModel(options.colors), instances: instances.conifer, ...before }));
+  layer.companions.push(
+    addModels({ ...treeModel(true, false, options.colors), instances: instances.conifer, ...before }),
+  );
 
   return layer;
 };
