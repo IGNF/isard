@@ -358,7 +358,10 @@ export const BUDGETS = {
   //      the serde readers of the packets and cameras crossing as JSON), out of the map module compiled with the first map
   // 131.3 (slice 24.3, the panoramas' files read in Rust): 125.0 KB measured, isard-geodesy's projections linked for the
   //      orientations' positions and grid north; paid at the first panorama set or drone video only
-  isard_imagery: 131.3,
+  // 152.5 (slice 24.3, a placed photo's glTF binary made in Rust): 145.2 KB measured (126.6 before), the photo's surface
+  //      and its glTF JSON written through serde_json's Value; paid at the first photo, panorama set or drone video
+  // 144  (slice 24.3): 137.0 KB measured, the glTF JSON's varying part a typed struct, its shared part a text (-8.2 KB)
+  isard_imagery: 144,
   /** The package's modules (every .js under dist, its folders included, but the workers and the bindings in dist/wasm,
    * budgets of their own), all together; each gzipped on its own here, smaller minified in an application's bundle, and many in it
    * only when imported */

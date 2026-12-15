@@ -176,8 +176,10 @@ export {
   type KlvSensor,
   klvCamera,
   klvCameraAt,
+  type PhotoShape,
   type ProjectorCamera,
   parseKlv,
+  photoModel,
 } from './imagery/module.api.ts';
 export {
   type CalibratedPanoramaOptions,
@@ -197,7 +199,6 @@ export {
   panoramaxSequence,
   panoramaxStyle,
 } from './imagery/panoramax.ts';
-export { type PhotoOptions, photoModel } from './imagery/photos.ts';
 export type { ProjectedImage, ProjectedImageOptions } from './imagery/projected-image.ts';
 export type { QuadCorner, QuadCorners, Video, VideoOptions, VideoPlace } from './imagery/video.ts';
 export type { CanvasFrame, CustomFrame, CustomLayerInterface } from './layers/custom.ts';
@@ -342,6 +343,7 @@ export type {
   MapReportSpread,
   NetworkOptions,
   NetworkStyle,
+  PhotoOptions,
   PickOptions,
   Placement,
   PngEncoding,

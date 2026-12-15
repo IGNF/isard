@@ -3251,6 +3251,51 @@
     },
     {
       "api": {
+        "input": true,
+        "json": true,
+        "module": "imagery",
+        "record": true
+      },
+      "doc": "The surface a photo is drawn on: how it was taken, how wide it is shown, where its camera stands",
+      "fields": [
+        {
+          "api": {
+            "ts": "'flat' | 'equirectangular'"
+          },
+          "doc": "`'flat'` (the default) or `'equirectangular'`: a 360° photo, its middle at its heading",
+          "name": "projection",
+          "type": "Projection"
+        },
+        {
+          "api": {},
+          "doc": "A flat photo's field of view across, degrees (70 by default)",
+          "name": "fov",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "Degrees of a 360° photo shown round its heading (120 by default)",
+          "name": "span",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "Metres of its camera above the ground (2 by default)",
+          "name": "height",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "Metres from its camera to the photo drawn (15 by default)",
+          "name": "distance",
+          "type": "f64"
+        }
+      ],
+      "kind": "struct",
+      "name": "PhotoShape"
+    },
+    {
+      "api": {
         "module": "services",
         "rename_all": "lowercase",
         "union": true
@@ -6553,6 +6598,33 @@
         }
       ],
       "returns": "Result<String, JsError>"
+    },
+    {
+      "api": {
+        "function": true,
+        "module": "imagery"
+      },
+      "async": false,
+      "doc": "A photo (its JPEG or PNG bytes) as a glTF binary: a flat photo on a frame across its field of view, a 360° photo on\na band round its camera, textured by its image, unlit, both sides drawn; its foot at the origin, facing +z (glTF's\nahead), as a model stands at its place and heading\n\n# Errors\n\nThrows when `shape` is not a photo's shape",
+      "export": "photoModel",
+      "flags": [],
+      "kind": "function",
+      "name": "photo_model",
+      "params": [
+        {
+          "name": "image",
+          "type": "&[u8]"
+        },
+        {
+          "api": {
+            "json": true,
+            "ts": "Partial<PhotoShape>"
+          },
+          "name": "shape",
+          "type": "&str"
+        }
+      ],
+      "returns": "Result<Vec<u8>, JsError>"
     },
     {
       "api": {

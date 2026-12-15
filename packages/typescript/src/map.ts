@@ -58,9 +58,9 @@ import {
   vectorTilesUrl,
 } from './engine-loader.ts';
 import { type CrsLike, getCrs, gridNorth } from './geodesy/geodesy.api.ts';
+import { photoModel } from './imagery/module.api.ts';
 import { panoramaHost } from './imagery/panorama-host.ts';
 import { loadPanoramas, type PanoramaOptions, type Panoramas } from './imagery/panoramas.ts';
-import { addPhoto, type PhotoOptions } from './imagery/photos.ts';
 import { ProjectedImage, type ProjectedImageOptions, readPhoto } from './imagery/projected-image.ts';
 import { Video, type VideoOptions } from './imagery/video.ts';
 import { CustomLayer, type CustomLayerInterface } from './layers/custom.ts';
@@ -111,6 +111,7 @@ import type {
   MapReport,
   MapReportOptions,
   NetworkOptions,
+  PhotoOptions,
   PickOptions,
   Point,
   Projection,
@@ -124,6 +125,7 @@ import { controlOf } from './ui/control-spec.ts';
 import { AttributionControl, type Control, type ControlPosition } from './ui/controls.ts';
 import { DEFAULT_GESTURES, Interaction, NO_GESTURES } from './ui/interaction.ts';
 import type { Positioned } from './ui/overlay.ts';
+import { fetchOk } from './util/fetch.ts';
 import { RAD } from './util/geo.ts';
 import { onRequestRules, sendRules } from './util/requests.ts';
 import { LayerRank, MapChange, MapModel } from './wasm/isard_map.js';
@@ -1625,8 +1627,21 @@ export class GeoMap extends GeoMapApi {
 
   /** A photo standing where it was taken, facing its way (see `PhotoOptions`): flat on a frame across its field of
    * view, a 360° one on a band round its camera; resolves once its image is read */
-  addPhoto(options: PhotoOptions): Promise<ModelLayer> {
-    return addPhoto((o) => this.addModels(o), options);
+  async addPhoto(options: PhotoOptions): Promise<ModelLayer> {
+    const { url, data, lonLat, heading = 0, before, ...shape } = options;
+    const bytes = async (): Promise<Uint8Array> => {
+      if (ArrayBuffer.isView(data)) return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+      if (data) return new Uint8Array(data);
+      if (!url) throw new Error('isard: a photo needs a url or data');
+
+      return new Uint8Array(await (await fetchOk(url)).arrayBuffer());
+    };
+
+    return this.addModels({
+      data: photoModel(await bytes(), shape),
+      instances: [{ lonLat, heading }],
+      ...(before && { before }),
+    });
   }
 
   /**

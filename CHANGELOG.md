@@ -39,6 +39,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   the cameras as JSON, as their calibration file gives them, in place of 25 numbers each; a 360° photo's camera is a
   calibration too. A panorama's `heading` is its attitude's once turned to true north (pitch and roll counted: within
   0.1° of the file's heading plus grid north).
+- A photo standing where it was taken made by isard's Rust (slice 24.3): its surface (a flat frame, a 360° band), its
+  image's size and its glTF binary in `isard-layers::imagery::photo`, the binary written by
+  `isard-graphic-engine::formats::gltf::write_glb`. `photoModel(image, shape)` is generated into the imagery module, its
+  second parameter (`PhotoShape`: `projection`, `fov`, `span`, `height`, `distance`) now required (`{}` for the
+  defaults); `PhotoOptions` comes from `types.ts`. `imagery/photos.ts` (`photoMesh`, `imageSize`) is gone.
 - The images projected onto the scene drawn by `isard-graphic-engine::renderer::projections` (slice 24.2): a panorama's
   images, a projector's, an image on four corners, each a list of one draw (`Material::Panorama`, `Projector`, `Quad`)
   encoded by the backend like any other, its images copied through the GPU's memory (`Gpu::picture`, `copy_image`

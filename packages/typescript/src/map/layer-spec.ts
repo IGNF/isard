@@ -11,14 +11,13 @@ import type { SplatsOptions, Tiles3dOptions } from '../city/tiles3d.api.ts';
 import type { TreeOptions } from '../city/trees.ts';
 import type { VolumeOptions } from '../city/volumes.ts';
 import { addFeatureLayer, type FeatureLayerSpec, isFeatureLayerSpec } from '../data/features.api.ts';
-import type { PhotoOptions } from '../imagery/photos.ts';
 import type { Layer } from '../layers/layers.ts';
 import type { ShaderLayerOptions } from '../layers/shader.ts';
 import type { PointCloudOptions } from '../lidar/pointclouds.ts';
 import type { GeoMap } from '../map.ts';
 import type { GroundOptions } from '../relief/ground.ts';
 import type { ArchiveOptions } from '../types.api.ts';
-import type { NetworkOptions } from '../types.ts';
+import type { NetworkOptions, PhotoOptions } from '../types.ts';
 import { type FeatureData, isFeatureData } from '../util/geojson.ts';
 import type { FlowOptions } from '../weather/flow.ts';
 

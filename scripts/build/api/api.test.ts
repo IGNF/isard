@@ -207,6 +207,33 @@ test("a module's function crossing as JSON: its records' optional fields, a valu
   );
 });
 
+test("a module's function taking and returning bytes: a Uint8Array in, a Uint8Array of its own buffer out", () => {
+  const bytes: Api = checkedApi({
+    schema: 1,
+    calls: {},
+    items: [
+      {
+        kind: 'function',
+        name: 'photo_model',
+        export: 'photoModel',
+        doc: 'A photo as a glTF binary',
+        async: false,
+        flags: [],
+        api: { function: true, module: 'map' },
+        params: [{ name: 'image', type: '&[u8]', api: {} }],
+        returns: 'Vec<u8>',
+      },
+    ],
+  });
+  const written = embeddedModules
+    .outputs({ api: bytes, config, options: {} })
+    .map((o) => o.text)
+    .join('\n');
+
+  expect(written).toContain('export const photoModel = (image: Uint8Array): Uint8Array<ArrayBuffer> => {');
+  expect(written).toContain('  return mapWasm.photoModel(image) as Uint8Array<ArrayBuffer>;');
+});
+
 describe.each([typescript, react, element, python])('target', (target) => {
   test(`${target.name} writes what it wrote`, () => {
     const path = join(fixtures, `${target.name}.expected`);

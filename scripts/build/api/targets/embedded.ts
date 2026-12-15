@@ -102,6 +102,8 @@ const tsOf = (rust: string, classes: ReadonlyMap<string, Declared> = new Map()):
   if (['f64', 'f32', 'u32', 'u8', 'i32', 'usize'].includes(rust)) return 'number';
   if (rust === '&[f64]' || rust === '&mut [f64]' || rust === 'Vec<f64>') return 'Float64Array';
   if (rust === 'Vec<i32>') return 'Int32Array';
+  if (rust === '&[u8]') return 'Uint8Array';
+  if (rust === 'Vec<u8>') return 'Uint8Array<ArrayBuffer>';
   if (rust === 'bool') return 'boolean';
   const array = /^\[(.+);\s*(\d+)\]$/.exec(rust);
 
@@ -227,6 +229,8 @@ const fieldsOf = (record: Declared | undefined): string => {
 const madeOf = (returns: string, classes: ReadonlyMap<string, Declared>, call: string): string[] => {
   const option = /^(?:Option<)?(\w+)>?$/.exec(returns)?.[1] ?? '';
 
+  // Bytes wasm-bindgen copies out of the module's memory into a buffer of their own, never a shared one
+  if (returns === 'Vec<u8>') return [`  return ${call} as Uint8Array<ArrayBuffer>;`];
   if (!classes.has(option)) return [`  return ${call};`];
 
   return returns.startsWith('Option<')
