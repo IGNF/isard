@@ -17,7 +17,7 @@ import {
 const PERF = `$ bun scripts/perf/perf.ts vector-3d wind-streets
 vector-3d              58 fps p95  20.1 ms max   48 ms long tasks   2 (130 ms) heap 85 MB draws/frame 0 main thread 6.2 ms/frame
                      left alone 3 s: frames drawn 0
-wind-streets           60 fps p95  17.4 ms max   33 ms long tasks   0 (0 ms) heap 61 MB draws/frame 0 main thread 4.8 ms/frame
+wind-streets           60 fps p95  17.4 ms max   33 ms long tasks   0 (0 ms) heap 23 MB buffers 64 MB draws/frame 0 main thread 4.8 ms/frame
                      left alone 3 s: frames drawn 180, zoomed out 0
 `;
 
@@ -57,9 +57,12 @@ describe('parsePerf', () => {
     expect(value(samples, 'vector-3d', 'main thread')).toBe(6.2);
     expect(value(samples, 'vector-3d', 'frames left alone')).toBe(0);
     expect(value(samples, 'vector-3d', 'frames zoomed out')).toBeUndefined();
+    expect(value(samples, 'vector-3d', 'buffers')).toBeUndefined();
+    expect(value(samples, 'wind-streets', 'heap')).toBe(23);
+    expect(value(samples, 'wind-streets', 'buffers')).toBe(64);
     expect(value(samples, 'wind-streets', 'frames left alone')).toBe(180);
     expect(value(samples, 'wind-streets', 'frames zoomed out')).toBe(0);
-    expect(samples).toHaveLength(9 + 10);
+    expect(samples).toHaveLength(9 + 11);
   });
 
   test('a label with a space, a report line before the idle one', () => {
