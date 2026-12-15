@@ -54,7 +54,7 @@ declares (`scripts/lint/trades.json`), never in a cycle.
 | `data/`        | URLs resolved against their document's (`url`); the Mapbox Vector Tiles are read by `isard-layers` (`crates/domain/layers`), for the workers and a native host alike | |
 
 The relief's tiles share the pool with the imagery's: the pool is the base's (`raster`), the altitudes the relief's.
-The weather's particles (`flow`) are in [`isard-weather`](../weather/), the 3D Tiles in
+The weather's particles are in [`isard-graphic-engine`](../../../crates/technique/graphic-engine/) (`scene::flow`), the 3D Tiles in
 [`isard-layers`](../../../crates/domain/layers/) (`city::tiles3d`), the point clouds in [`isard-layers`](../../../crates/domain/layers/) (`lidar`): crates of their own because each is a
 WebAssembly module loaded only by the maps that use it.
 

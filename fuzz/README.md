@@ -9,7 +9,7 @@ flowchart LR
   seeds["seeds/&lt;target&gt;<br/>+ crates' test data"] --> fuzzer
   corpus["corpus/&lt;target&gt;<br/>(grows, cached in CI)"] <--> fuzzer
   fuzzer["cargo fuzz run &lt;target&gt;<br/>libFuzzer + sanitizer"] -->|mutated input| target["fuzz_targets/&lt;target&gt;.rs"]
-  target --> crate["isard-layers<br/>isard-weather · isard-core"]
+  target --> crate["isard-layers<br/>isard-core"]
   fuzzer -->|panic, hang, OOM| artifacts["artifacts/&lt;target&gt;/crash-…"]
 ```
 
@@ -23,7 +23,7 @@ flowchart LR
 | `tileset` | `isard-layers` | a tileset JSON | `Tiles3dSource::read` as the root and under its tiles (external tilesets), implicit tiling expanded, the streaming's traversal over Lille |
 | `subtree` | `isard-layers` | the scheme byte, then a subtree file (binary `subt` or JSON) | `Tiles3dSource::read` under a quadtree or octree placeholder, expanded, traversed by the streaming |
 | `copc` | `lidar` | the bytes of a COPC file | its head (`Copc::parse`), then a hierarchy page under the root of an octree, its nodes placed and traversed |
-| `grid` | `weather` | a GRIB2 or NetCDF file | `weather::read` |
+| `grid` | `isard-layers` | a GRIB2 or NetCDF file | `isard_layers::fields::read` |
 | `sog` | `tiles3d` (feature `sog`) | a SOG file of splats: a zip of a `meta.json` and lossless WebP images | `read_sog` |
 | `shapes` | `core` | polygons as `addFills` and `addExtrusions` get them: points on a grid, ring and polygon offsets unchecked | `shapes::triangulate`, `extrusion::extrude` |
 | `mvt` | `layers` | a vector tile or a glyph range, as the workers and the native application read them | `vector_tiles::mvt::decode` (every property and point read back), `labels::glyphs::read` |
@@ -38,7 +38,7 @@ cargo install cargo-fuzz                     # once
 cd fuzz
 cargo fuzz list                              # the targets
 cargo fuzz run decode corpus/decode seeds/decode ../crates/domain/layers/data/tiles3d -- -max_total_time=300
-cargo fuzz run grid corpus/grid ../legacy/crates/weather/data -- -max_total_time=300
+cargo fuzz run grid corpus/grid ../crates/domain/layers/data/fields -- -max_total_time=300
 cargo fuzz run copc corpus/copc seeds/copc   # the others: their own seeds
 cargo fuzz run sog corpus/sog seeds/sog
 ```

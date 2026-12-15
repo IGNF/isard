@@ -14,6 +14,17 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   (`Streaming::explore`, `region_ends`: several regions at once, a given number of tilesets deep). isard's generator
   sends a wait's parameters to the engine at each asking.
 
+- `vectors({ extraLayers })`: style layers of the style's source drawn after the style's own, as `raster()` takes
+  them (and `<Geometry extraLayers>` in React): a `fill-extrusion` layer raises the buildings a style draws flat (PLAN
+  IGN's `bati_surf`). The `flood` and `globe-ign` examples raise theirs so.
+
+- `npx isard …` runs isard's command line (the Rust tool of `apps/tools`: `npx isard assets` for a closed network)
+  from the npm package `isard`, without Rust, the way Biome ships its own: its binary for each platform in its own
+  package (`isard-cli-darwin-arm64`, `isard-cli-darwin-x64`, `isard-cli-linux-x64`, `isard-cli-linux-arm64`,
+  `isard-cli-win32-x64`), at isard's version, which `isard` lists as optional dependencies so that npm installs the
+  machine's only; `bin/isard.js` runs it (`ISARD_BINARY` for another binary). The Release workflow builds the five
+  binaries, publishes their packages before `isard` and attaches them to the GitHub release.
+
 ### Changed
 
 - A vector basemap's labels (`VectorTiles.labels()`) are made by the workers' vector tiles module
@@ -317,6 +328,43 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `bin`. The command line itself moved from `legacy/crates/tools` to `apps/tools`, an application beside
   `isard-native`; `isard tiles` shows the tiles the ground streams (`GroundTiles`), as the map draws them, the most
   wanted first, in place of the former selection and its priorities.
+- The wind through a city's streets is a layer of the map, generated from Rust (`isard_layers::fields::street_wind`,
+  `weather/street-wind.api.ts`): `map.addStreetWind({ styleUrl, layers, wind, size, cell, iterations, minZoom, ... })`
+  in place of `vectorTiles().streetWind(...)`. It takes the URL of the basemap's style (`styleUrl`: its first vector source holds
+  the buildings) and the tiles' layers by name (default `building` and `bati_surf`) instead of a filter of style
+  layers; `computed` gives way to the layer's `ready`; `<StreetWind>` in React is `<Layer type="streetWind">` and no
+  longer sits under a `<VectorTiles>`. Its square follows the view in the engine and is solved on a decoding worker
+  through the `Tasks` port (the style and tiles downloaded and read there by `vector_tiles::mvt`); the basemap
+  workers' `street` job and `weather/worker/street.ts`, `cartography/vectortiles/street-wind.ts` are gone.
+- The flow layer is generated from Rust (`isard_layers::fields::api`, `weather/flow.api.ts`) and its fields are read at
+  its time in the engine (`fields::layer`): the two hours around the time, their mix, a field sent to the GPU only once.
+  The map steps a layer that plays in each frame it draws, in place of the page's own animation loop. API changes:
+  `play()`, `pause()` and the `playing` property give way to `setPlaying(playing)` and `getPlaying()`; `field` and
+  `setField` to `fields` and `setFields`, which take a field alone too; `windFields` and `windAt` are the map's
+  (`map.windFields(grids, which)`, `map.windAt(fields, time, lonLat)`, computed by `fields::wind`);
+  `flowFieldFromImage` and `flowFieldsFromImage` are `map.flowFieldsFromImage(url, { bounds, u, v, count })` (its
+  pixels read by `fields::image`). `Grid`, `FlowField`, `TimedField`, `FlowStyle`, `WindComponents` and `ImageFields`
+  are generated from their Rust declarations. `clock`, `setClock` follow the map's time as before.
+- The weather's readers moved to the target: GRIB2, CCSDS and classic NetCDF in `isard-layers`' `fields` (feature
+  `fields`), the grid in `isard-data`'s `grids`, the wind through a city's streets in the new crate `isard-analysis`
+  (`street_wind`); the grid module `isard_grid_bg.wasm` is built by `bindings/fields`, its file and functions
+  unchanged. `isard inspect` and the `grid` fuzz target read with them. The flows' particles are
+  `isard-graphic-engine`'s `scene::flow`, their trails `renderer::flow`, their layer `isard-layers`' `fields::flow`
+  (what the camera sees given to the particles as values): `legacy/crates/weather` is gone.
+- `map.readGrids` is generated from Rust and its file read as a task (`isard-layers::fields::task`), on the decoding
+  workers through the `Tasks` and `Fetch` ports (the grid module's `runGridsTask`, the page's request rules), its grids
+  given back as words; the basemap workers' `grids` job is gone. Its API is unchanged. The native application shows
+  the wind on Metal too (`isard-native --backend metal --wind <file>`).
+- **The point cloud layer's API is declared in Rust and generated** (slice 21.5b): `addPointCloud`'s options, its style
+  (`isard-layers::lidar::style::PointCloudStyle`, read by the engine: a malformed style, a color that is not a CSS
+  color, throws at `addPointCloud` or `setStyle`), `lidarHd` and `vpcFiles` (`lidar/pointclouds.api.ts`). Direct API
+  changes: `vpcFiles(vpc, options)` returns the layer's options, `addPointCloud(vpcFiles(x))` (it gave `files`); the
+  `format` option is removed (the engine tells the format by the URL) and so are the layer's `url`, `format` and
+  `options` properties; `featureAt(index, node)` returns a GeoJSON Feature (a Point, the point's attributes as
+  properties), `node` the hit's (`FeatureHit.node`, given for vector tiles and point clouds); `CLASSIFICATIONS` and
+  `ELEVATION_RAMP` are no longer exported (the default classes and ramp are the engine's). The engine reads the files
+  itself (`addPointCloud(url, files, minZoom, crs, …)`; `setPointCloudFiles` and `pointCloudFiles` are gone), the
+  page's CRS through `pageCrs`.
 
 ### Added
 
@@ -1053,6 +1101,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `setTilesCacheBudget` and the `cachedMb` of a 3D Tiles layer's `stats()`. A tile unloaded from the GPU past
   `memory` and seen again is downloaded (from the browser's HTTP cache when its server allows it) and decoded again,
   as CesiumJS, 3DTilesRendererJS and loaders.gl do (decision D2 of slice 20).
+- `VectorTiles.extrusions()`, its options `VectorExtrusionOptions` and React's `<Extrusions>`: the buildings of
+  vector tiles are a `fill-extrusion` layer of `vectors()`, as in MapLibre (the style's, or one given in
+  `extraLayers`); the basemap workers' `polygons` job with them.
 
 ### Fixed
 

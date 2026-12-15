@@ -22,8 +22,8 @@ architecture in the same repository:
 
   A level depends only on its own and on those below it, domain → technique → systems (`bun run lint`). Each notion
   arrives in its level's folder as it is ported.
-- **[`legacy/crates/`](../legacy/crates/README.md)**: the former base (`core`, `scene`, `engine`, `renderers/*`,
-  `weather`), which the npm package and the native app still build on. Frozen: fixes
+- **[`legacy/crates/`](../legacy/crates/README.md)**: the former base (`core`, `scene`, `engine`, `renderers/*`),
+  which the npm package and the native app still build on. Frozen: fixes
   only. Its rules are those of [where the domain code lives](../docs/contribute/domain.md).
 
 A crate of `crates/` never depends on one of `legacy/` (`bun run lint`, `scripts/lint/dependency-rule.ts`): the

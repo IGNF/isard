@@ -370,73 +370,7 @@ describe('render', () => {
   });
 });
 
-describe('polygons', () => {
-  test('a building and its courtyard: one polygon and its hole, in Mercator, with its properties, once', async () => {
-    // Clockwise on screen (y down): the outline; counterclockwise: the courtyard
-    const outline: [number, number][] = [
-      [0, 0],
-      [2048, 0],
-      [2048, 2048],
-      [0, 2048],
-    ];
-    const courtyard: [number, number][] = [
-      [512, 512],
-      [512, 1536],
-      [1536, 1536],
-      [1536, 512],
-    ];
-
-    tiles.set('https://t/1/1/1.pbf', Uint8Array.from(polygonLayer('bati_surf', [outline, courtyard], 12)));
-
-    // Two style layers keeping the same feature
-    const key = await renderer([
-      { id: 'a', type: 'fill', source: 'plan', 'source-layer': 'bati_surf' },
-      { id: 'b', type: 'fill', source: 'plan', 'source-layer': 'bati_surf' },
-    ]);
-    const answer = await ask({ type: 'polygons', key, z: 1, x: 1, y: 1 });
-    const tile = 'polygons' in answer ? answer.polygons : undefined;
-
-    expect(tile?.properties).toEqual([{ hauteur: 12 }]);
-    expect([...(tile?.arrays.polygonStart ?? [])]).toEqual([0, 2]);
-    // Each ring closed by its first point again (the decoder's), which the engine drops
-    expect([...(tile?.arrays.ringStart ?? [])]).toEqual([0, 5, 10]);
-    expect([...(tile?.arrays.feature ?? [])]).toEqual([0]);
-    // Tile (1, 1) of level 1: the south-east quarter of the world, its first point at its corner
-    expect([...(tile?.arrays.points ?? []).slice(0, 4)]).toEqual([0.5, 0.5, 0.75, 0.5]);
-  });
-
-  test('a malformed tile: an error, marked malformed, and asked for again the next time', async () => {
-    // A property past its layer's keys (none)
-    const malformed = Uint8Array.from(bytes(3, [...string(1, 'bati_surf'), ...bytes(2, bytes(2, [3, 0]))]));
-
-    tiles.set('https://t/2/3/1.pbf', malformed);
-
-    const key = await renderer([{ id: 'a', type: 'fill', source: 'plan', 'source-layer': 'bati_surf' }]);
-    const answer = await ask({ type: 'polygons', key, z: 2, x: 3, y: 1 });
-
-    expect(answer).toMatchObject({
-      malformed: true,
-      error: expect.stringContaining('https://t/2/3/1.pbf is malformed'),
-    });
-    tiles.set(
-      'https://t/2/3/1.pbf',
-      Uint8Array.from(
-        polygonLayer(
-          'bati_surf',
-          [
-            [
-              [0, 0],
-              [8, 0],
-              [8, 8],
-            ],
-          ],
-          1,
-        ),
-      ),
-    );
-    expect(await ask({ type: 'polygons', key, z: 2, x: 3, y: 1 })).toHaveProperty('polygons');
-  });
-
+describe('module traps', () => {
   test('a trap of the module: its instance made again, the next tiles read', async () => {
     tiles.set(
       'https://t/2/3/2.pbf',
@@ -455,7 +389,7 @@ describe('polygons', () => {
       ),
     );
 
-    const key = await renderer([{ id: 'a', type: 'fill', source: 'plan', 'source-layer': 'bati_surf' }]);
+    const key = await vectorLayer([{ id: 'a', type: 'fill', source: 'plan', 'source-layer': 'bati_surf' }]);
 
     const memory = vectorTilesMemory();
     const warn = spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -481,9 +415,7 @@ describe('polygons', () => {
     // A malformed tile is not a trap: the caller's
     expect(recoverFromTrap(new Error('mvt: a field cut short'))).toBe(false);
     // The next tile read by the new instance, through the worker
-    const answer = await ask({ type: 'polygons', key, z: 2, x: 3, y: 2 });
-
-    expect('polygons' in answer ? answer.polygons.properties : undefined).toEqual([{ hauteur: 1 }]);
+    expect(await ask(vectorWork(key, [2, 3, 2]))).toHaveProperty('vectors');
   });
 
   test('a trap while a tile is prepared: an error of that tile, prepared again by the new instance when asked again', async () => {
@@ -859,103 +791,6 @@ describe('vectors', () => {
     );
   });
 
-  test('a GRIB2 file read into grids by the grid module, as ecCodes reads it; a file it cannot read, its error', async () => {
-    const file = async (path: string) => new Uint8Array(await Bun.file(new URL(path, import.meta.url)).arrayBuffer());
-
-    // The module the build made, and NOAA's GFS over western Europe (10 m wind, spatial differences of order 2)
-    tiles.set('https://t/isard_grid_bg.wasm', await file('../../src/wasm/isard_grid_bg.wasm'));
-    tiles.set('https://t/gfs.grib2', await file('../../../../legacy/crates/weather/data/gfs_europe_spatial.grib2'));
-
-    const answer = await ask({ type: 'grids', module: 'https://t/isard_grid_bg.wasm', url: 'https://t/gfs.grib2' });
-    const grids = 'grids' in answer ? answer.grids : [];
-    const values = 'values' in answer ? answer.values : [];
-
-    expect(grids.map((g) => g.name)).toEqual(['UGRD', 'VGRD']);
-    expect(grids[0]).toMatchObject({
-      standardName: 'eastward_wind',
-      level: { kind: 'height above ground', value: 10 },
-      time: Date.UTC(2026, 9, 22, 3),
-      width: 81,
-      height: 61,
-      bounds: [-10, 40, 10, 55],
-    });
-    // The first value of the file (its southwest corner) in the last row
-    expect(values[0]?.[60 * 81]).toBeCloseTo(-0.4804, 3);
-
-    // Its bytes given rather than its URL; a file of neither kind: its error
-    const bytes = (await file('../../../../legacy/crates/weather/data/wind_cf.nc')).buffer;
-    const cf = await ask({ type: 'grids', module: 'https://t/isard_grid_bg.wasm', bytes });
-
-    expect('grids' in cf ? cf.grids.map((g) => g.name) : []).toEqual(['u10', 'u10', 'v10', 'v10']);
-
-    const nope = await ask({ type: 'grids', module: 'https://t/isard_grid_bg.wasm', bytes: new ArrayBuffer(8) });
-
-    expect('error' in nope ? nope.error : '').toContain('neither a GRIB2 nor a classic NetCDF file');
-  });
-
-  test("a city's streets: the flow round the buildings of the tiles, nothing in them", async () => {
-    const file = async (path: string) => new Uint8Array(await Bun.file(new URL(path, import.meta.url)).arrayBuffer());
-    // A building in the middle of a tile of level 14, a quarter of it across
-    const block: [number, number][] = [
-      [1536, 1536],
-      [2560, 1536],
-      [2560, 2560],
-      [1536, 2560],
-    ];
-
-    tiles.set('https://t/isard_grid_bg.wasm', await file('../../src/wasm/isard_grid_bg.wasm'));
-    tiles.set('https://t/14/8400/5600.pbf', Uint8Array.from([...polygonLayer('building', [block], 0)]));
-
-    const key = await renderer([{ id: 'building', type: 'fill', source: 'planet', 'source-layer': 'building' }]);
-    const n = 2 ** 14;
-    const answer = await ask({
-      type: 'street',
-      key,
-      module: 'https://t/isard_grid_bg.wasm',
-      z: 14,
-      tiles: [8400, 5600],
-      bounds: [8400 / n, 5600 / n, 8401 / n, 5601 / n],
-      width: 40,
-      height: 40,
-      iterations: 200,
-    });
-    const street = 'street' in answer ? answer.street : undefined;
-    const at = (a: Float32Array | undefined, x: number, y: number) => a?.[y * 40 + x] ?? Number.NaN;
-
-    // Nothing in the building (cells 15 to 24 of 40); the wind as it is far from it, slowed in front of it
-    expect(at(street?.eastU, 20, 20)).toBeNaN();
-    expect(at(street?.eastU, 2, 2)).toBeCloseTo(1, 1);
-    expect(at(street?.northV, 2, 2)).toBeCloseTo(1, 1);
-    expect(at(street?.eastU, 13, 20)).toBeLessThan(0.5);
-    // Faster round its sides
-    expect(at(street?.eastU, 20, 13)).toBeGreaterThan(1.1);
-  });
-
-  test("a streets' square aborted is not solved", async () => {
-    tiles.set('https://t/14/8402/5600.pbf', Uint8Array.from([]));
-
-    const key = await renderer([{ id: 'building', type: 'fill', source: 'planet', 'source-layer': 'building' }]);
-    const n = 2 ** 14;
-    const id = ++ids;
-    const work: BasemapWork = {
-      type: 'street',
-      key,
-      module: 'https://t/missing_grid.wasm',
-      z: 14,
-      tiles: [8402, 5600],
-      bounds: [8402 / n, 5600 / n, 8403 / n, 5601 / n],
-      width: 40,
-      height: 40,
-      iterations: 200,
-    };
-    const running = onmessage({ data: { ...work, id } as BasemapRequest });
-
-    await onmessage({ data: { type: 'abort', id } });
-    await running;
-    // Stopped before the module was even needed: an error, not a flow
-    expect(posted.find((m) => m.id === id)).toEqual({ id, error: 'Error: aborted' });
-  });
-
   test('rings and lines cut to the tile', () => {
     // A square across the west edge: its part inside, along the edge
     expect(clipRing([-10, 0, 10, 0, 10, 10, -10, 10], 100)).toEqual([0, 0, 10, 0, 10, 10, 0, 10]);
@@ -1085,9 +920,11 @@ describe('downloads', () => {
     tiles.set('https://t/3/1/1.pbf', square());
     await rules([['https://t/', { Authorization: 'Bearer token' }]]);
 
-    const key = await renderer(fill);
+    const key = await vectorLayer(fill);
 
-    expect(await ask({ type: 'polygons', key, z: 3, x: 1, y: 1, priority: 'high' })).toHaveProperty('polygons');
+    expect(await ask({ type: 'vectors', key, input: taskInput(1, [3, 1, 1]), priority: 'high' })).toHaveProperty(
+      'vectors',
+    );
 
     const [init] = requestsOf('https://t/3/1/1.pbf');
 
@@ -1101,8 +938,8 @@ describe('downloads', () => {
     jest.useFakeTimers();
     tiles.set('https://t/3/1/2.pbf', 503);
 
-    const key = await renderer(fill);
-    const { id, run } = start({ type: 'polygons', key, z: 3, x: 1, y: 2 });
+    const key = await vectorLayer(fill);
+    const { id, run } = start(vectorWork(key, [3, 1, 2]));
 
     await settle();
     expect(requestsOf('https://t/3/1/2.pbf')).toHaveLength(1);
@@ -1116,15 +953,15 @@ describe('downloads', () => {
     jest.advanceTimersByTime(800);
     await run;
     expect(requestsOf('https://t/3/1/2.pbf')).toHaveLength(3);
-    expect(answerOf(id)).toHaveProperty('polygons');
+    expect(answerOf(id)).toHaveProperty('vectors');
   });
 
   test('an error status three times: the tile fails with it, and is asked again the next time', async () => {
     jest.useFakeTimers();
     tiles.set('https://t/3/2/2.pbf', 500);
 
-    const key = await renderer(fill);
-    const { id, run } = start({ type: 'polygons', key, z: 3, x: 2, y: 2 });
+    const key = await vectorLayer(fill);
+    const { id, run } = start(vectorWork(key, [3, 2, 2]));
 
     await settle();
     jest.advanceTimersByTime(400);
@@ -1134,15 +971,16 @@ describe('downloads', () => {
     expect(answerOf(id)).toEqual({ id, error: expect.stringContaining('https://t/3/2/2.pbf: HTTP 500') });
     expect(requestsOf('https://t/3/2/2.pbf')).toHaveLength(3);
     tiles.set('https://t/3/2/2.pbf', square());
-    expect(await ask({ type: 'polygons', key, z: 3, x: 2, y: 2 })).toHaveProperty('polygons');
+    expect(await ask(vectorWork(key, [3, 2, 2]))).toHaveProperty('vectors');
   });
 
   test('a 410 is no tile there, as a 404, never asked again', async () => {
     tiles.set('https://t/3/2/3.pbf', 410);
 
-    const key = await renderer(fill);
+    const key = await vectorLayer(fill);
 
-    expect(await ask({ type: 'polygons', key, z: 3, x: 2, y: 3 })).toMatchObject({ missing: true });
+    // No tile there: the layer's tile prepared without features, not an error
+    expect(await ask(vectorWork(key, [3, 2, 3]))).toHaveProperty('vectors');
     expect(requestsOf('https://t/3/2/3.pbf')).toHaveLength(1);
   });
 
@@ -1150,8 +988,8 @@ describe('downloads', () => {
     jest.useFakeTimers();
     tiles.set('https://t/3/3/2.pbf', 'hang');
 
-    const key = await renderer(fill);
-    const { id, run } = start({ type: 'polygons', key, z: 3, x: 3, y: 2 });
+    const key = await vectorLayer(fill);
+    const { id, run } = start(vectorWork(key, [3, 3, 2]));
 
     await settle();
     jest.advanceTimersByTime(9_999);
@@ -1167,10 +1005,10 @@ describe('downloads', () => {
     tiles.set('https://t/9/1/1.pbf', 'hang');
     tiles.set('https://t/9/1/2.pbf', 'hang');
 
-    const key = await renderer(fill);
-    const alone = start({ type: 'polygons', key, z: 9, x: 1, y: 1 });
-    const first = start({ type: 'polygons', key, z: 9, x: 1, y: 2 });
-    const second = start({ type: 'polygons', key, z: 9, x: 1, y: 2 });
+    const key = await vectorLayer(fill);
+    const alone = start(vectorWork(key, [9, 1, 1]));
+    const first = start(vectorWork(key, [9, 1, 2]));
+    const second = start(vectorWork(key, [9, 1, 2]));
 
     await settle();
     await onmessage({ data: { type: 'abort', id: alone.id } });
@@ -1190,11 +1028,11 @@ describe('downloads', () => {
     tiles.set('https://t/9/2/2.pbf', square());
     tiles.set('https://t/9/2/3.pbf', square());
 
-    const key = await renderer(fill);
+    const key = await vectorLayer(fill);
 
-    expect(await ask({ type: 'polygons', key, z: 9, x: 2, y: 3 })).toHaveProperty('polygons');
+    expect(await ask(vectorWork(key, [9, 2, 3]))).toHaveProperty('vectors');
 
-    const pending = start({ type: 'polygons', key, z: 9, x: 2, y: 1 });
+    const pending = start(vectorWork(key, [9, 2, 1]));
 
     await settle();
 
@@ -1215,9 +1053,9 @@ describe('downloads', () => {
     });
     // Its request aborted
     expect(requestsOf('https://t/9/2/1.pbf')[0]?.signal?.aborted).toBe(true);
-    expect(await ask({ type: 'polygons', key, z: 9, x: 2, y: 2 })).toHaveProperty('polygons');
+    expect(await ask(vectorWork(key, [9, 2, 2]))).toHaveProperty('vectors');
     tiles.set('https://t/9/2/1.pbf', square());
-    expect(await ask({ type: 'polygons', key, z: 9, x: 2, y: 1 })).toHaveProperty('polygons');
+    expect(await ask(vectorWork(key, [9, 2, 1]))).toHaveProperty('vectors');
     expect(requestsOf('https://t/9/2/1.pbf')).toHaveLength(2);
   });
 
@@ -1240,13 +1078,14 @@ describe('downloads', () => {
 
     // The refusal reported by the rules, once
     const warn = spyOn(console, 'warn').mockImplementation(() => undefined);
-    const key = await renderer(fill);
-    const answer = await ask({ type: 'polygons', key, z: 3, x: 3, y: 3 });
+    const key = await vectorLayer(fill);
+    const answer = await ask(vectorWork(key, [3, 3, 3]));
     const reported = warn.mock.calls.length;
 
     await rules([]);
     warn.mockRestore();
-    expect(answer).toMatchObject({ missing: true });
+    // No tile there: the layer's tile prepared without features, not an error
+    expect(answer).toHaveProperty('vectors');
     expect(requestsOf('https://t/3/3/3.pbf')).toHaveLength(0);
     expect(reported).toBe(1);
   });

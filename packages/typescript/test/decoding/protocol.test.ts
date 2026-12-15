@@ -127,6 +127,7 @@ describe('decoding worker', () => {
       points: 'https://example.org/isard_points_bg.wasm',
       potree: 'https://example.org/isard_potree_bg.wasm',
       sog: 'https://example.org/isard_sog_bg.wasm',
+      grid: 'https://example.org/isard_grid_bg.wasm',
     });
     expect(tiles3dWasm.init).toHaveBeenCalledTimes(compiled);
     task(1);

@@ -43,7 +43,7 @@ const ACTIONS: Record<string, string> = {
   play: "Runs the map's clock",
   report: 'Measures where the time goes',
   setTerrain: 'Adds the relief',
-  streetWind: 'Computes the wind in the streets',
+  addStreetWind: 'Computes the wind in the streets',
   vectorTiles: 'Adds a vector map',
   vectors: 'Draws the map as shapes (not images)',
   vpcFiles: 'Reads a virtual point cloud',
@@ -171,16 +171,28 @@ const STEPS: Record<string, [Who, string, string?][]> = {
     ['gpu', 'projects it onto the scene'],
   ],
   addCustomLayer: [['three.js', "draws its own scene with the map's graphics card and camera"]],
-  streetWind: [
+  addStreetWind: [
     [
-      'basemap',
+      'decoding',
       'lays the streets and buildings on a grid and works out the wind between them',
-      'basemap.worker.js · street-wind.ts',
+      'decoder.worker.js · fields/street_wind.rs',
     ],
     ['gpu', 'animates it along the streets'],
   ],
-  lidarHdFiles: [['page', "asks the IGN's catalogue which LiDAR HD files cover the view", 'geoplateforme.ts']],
-  vpcFiles: [['page', 'reads the virtual point cloud (VPC) and lists the files it gathers', 'lidar/pointclouds.ts']],
+  lidarHdFiles: [
+    [
+      'decoding',
+      'finds the LiDAR HD files over the view in the vector tiles of their footprints',
+      'isard-layers · lidar/files',
+    ],
+  ],
+  vpcFiles: [
+    [
+      'engine',
+      'reads the virtual point cloud (VPC) and opens the files it gathers in view',
+      'isard-layers · lidar/files',
+    ],
+  ],
   play: [
     ['page', 'moves the time on each frame, and tells the layers that follow it', 'map/clock.ts'],
     [

@@ -1,0 +1,183 @@
+//! The trees of a tile: points scattered over the woods and lawns of its polygons on a jittered grid, broadleaved or
+//! conifers as the wood's data says, the same each time the tile is cut
+
+use super::{Placed, hash, in_tile, is, kept, layer_named, lon_lat, positive, tile_metres, turned};
+use crate::city::in_rings;
+use crate::maplibre_style::Style;
+use crate::vector_tiles::mvt::{GeometryType, TileFeature, TileLayer, Value};
+use isard_map::camera::tiles::TileId;
+
+/// The share of conifers in a wood from its properties: OpenStreetMap's `leaf_type` (needleleaved, broadleaved,
+/// mixed), PLAN IGN's `nature` (« conifères », « feuillus », « mixte »); without them, OpenMapTiles' forests a third
+/// conifers and its other woods some, the grass of parks none
+#[must_use]
+pub fn conifer_share(feature: TileFeature<'_>) -> f64 {
+    let text = |key| feature.property(key).and_then(Value::string);
+    let leaf = text("leaf_type");
+    let nature = text("nature").unwrap_or_default().to_lowercase();
+
+    if leaf == Some("needleleaved") || nature.contains("conif") {
+        1.0
+    } else if leaf == Some("broadleaved") || nature.contains("feuillu") {
+        0.0
+    } else if leaf == Some("mixed") || nature.contains("mixte") {
+        0.5
+    } else if text("class") == Some("wood") {
+        if text("subclass") == Some("forest") { 0.35 } else { 0.15 }
+    } else {
+        0.0
+    }
+}
+
+/// Twice a ring's signed area: positive for a ring turning clockwise on screen (y down), an outline
+fn twice_area(ring: &[[i32; 2]]) -> f64 {
+    let n = ring.len();
+
+    (0..n)
+        .map(|i| {
+            let ([xi, yi], [xj, yj]) = (ring[i].map(f64::from), ring[(i + 1) % n].map(f64::from));
+
+            xi * yj - xj * yi
+        })
+        .sum()
+}
+
+/// A feature's polygons: each an outline and the holes after it
+fn polygons_of(feature: TileFeature<'_>) -> Vec<Vec<&[[i32; 2]]>> {
+    let mut polygons: Vec<Vec<&[[i32; 2]]>> = Vec::new();
+
+    for ring in feature.geometry() {
+        let area = twice_area(ring);
+
+        if area > 0.0 {
+            polygons.push(vec![ring]);
+        } else if area < 0.0
+            && let Some(last) = polygons.last_mut()
+        {
+            last.push(ring);
+        }
+    }
+
+    polygons
+}
+
+/// A point scattered over a polygon: where (tile units), and a number in [0, 1) for its size and heading
+type Scattered = ([f64; 2], f64);
+
+/// Points scattered over a polygon (its rings, tile units) on a jittered grid of `spacing` tile units, the grid and the
+/// jitter fixed by the tile: the same trees whenever the tile is cut again, none twice across tiles (the points past
+/// the tile's edge left to its neighbour). Past `max_cells` cells over the polygon (a tile of a coarse level), the
+/// cells grow until they are no more
+#[must_use]
+pub fn scatter(rings: &[&[[i32; 2]]], extent: f64, spacing: f64, tile: TileId, max_cells: f64) -> Vec<Scattered> {
+    let outer = rings.first().copied().unwrap_or_default();
+    let [mut x0, mut y0, mut x1, mut y1] = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
+
+    for &[x, y] in outer {
+        let (x, y) = (f64::from(x), f64::from(y));
+
+        (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
+    }
+    (x0, y0, x1, y1) = (x0.max(0.0), y0.max(0.0), x1.min(extent), y1.min(extent));
+
+    if !positive(spacing) || x0 >= x1 || y0 >= y1 {
+        return Vec::new();
+    }
+
+    let cells = ((x1 - x0) / spacing) * ((y1 - y0) / spacing);
+    let cell = if cells > max_cells {
+        spacing * (cells / max_cells).sqrt()
+    } else {
+        spacing
+    };
+    let (cx0, cx1) = ((x0 / cell).floor() as i64, (x1 / cell).ceil() as i64);
+    let (cy0, cy1) = ((y0 / cell).floor() as i64, (y1 / cell).ceil() as i64);
+    let seed = i64::from(
+        (u32::from(tile.z) + 1).wrapping_mul(0x0100_0193)
+            ^ tile.x.wrapping_mul(0x5bd1_e995)
+            ^ tile.y.wrapping_mul(0x1b87_3593),
+    );
+    let mut out = Vec::new();
+
+    for cy in cy0..cy1 {
+        for cx in cx0..cx1 {
+            let px = (cx as f64 + hash(seed, cx, cy, 1)) * cell;
+            let py = (cy as f64 + hash(seed, cx, cy, 2)) * cell;
+
+            if in_tile([px, py], extent) && in_rings(rings.iter().copied(), [px, py]) {
+                out.push(([px, py], hash(seed, cx, cy, 3)));
+            }
+        }
+    }
+
+    out
+}
+
+/// The integer a tree's number in [0, 1) hashes to
+fn number_of(k: f64) -> i64 {
+    (k * 2f64.powi(31)).floor() as i64
+}
+
+/// The trees over the polygons kept by the style's layers in a tile (`spacing[s]` metres apart in style layer `s`, 0:
+/// none), scale 0.75 to 1.25, kind 1 a conifer (as many as its wood's `conifer_share`), else 0; past `max_trees`,
+/// thinned evenly
+#[must_use]
+pub fn trees(layers: &[TileLayer], style: &Style, tile: TileId, spacing: &[f64], max_trees: usize) -> Vec<Placed> {
+    // Metres across the tile at its middle: the cells in tile units
+    let across = tile_metres(tile);
+    let mut found: Vec<(Scattered, f64, f64)> = Vec::new();
+
+    for (s, layer) in style.layers.iter().enumerate() {
+        let metres = spacing.get(s).copied().unwrap_or_default();
+        let Some(data) = layer_named(layers, &layer.source_layer) else {
+            continue;
+        };
+
+        if !positive(metres) {
+            continue;
+        }
+
+        let extent = f64::from(data.extent);
+        let cell = metres / across * extent;
+
+        for feature in data.features() {
+            if !is(feature, GeometryType::Polygon) || !kept(style, s, feature, tile.z) {
+                continue;
+            }
+
+            let conifers = conifer_share(feature);
+
+            for rings in polygons_of(feature) {
+                for point in scatter(&rings, extent, cell, tile, max_trees as f64 * 4.0) {
+                    found.push((point, extent, conifers));
+                }
+            }
+        }
+    }
+
+    // Too many: one in so many kept, the same ones each time
+    let keep = if found.len() > max_trees {
+        max_trees as f64 / found.len() as f64
+    } else {
+        1.0
+    };
+    let (z, x, y) = (i64::from(tile.z), i64::from(tile.x), i64::from(tile.y));
+
+    found
+        .into_iter()
+        .filter(|((_, k), _, _)| keep >= 1.0 || hash(number_of(*k), z, x, y) < keep)
+        .map(|((at, k), extent, conifers)| {
+            let [lon, lat] = lon_lat(tile, extent, at);
+            let conifer = hash(number_of(k), 3, 5, 17) < conifers;
+
+            Placed {
+                lon,
+                lat,
+                scale: 0.75 + 0.5 * k,
+                heading: turned(k),
+                rank: hash(number_of(k), 7, 11, 13),
+                kind: u8::from(conifer),
+            }
+        })
+        .collect()
+}

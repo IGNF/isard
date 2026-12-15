@@ -13,9 +13,9 @@
  *
  * This module answers the page's messages (typed in `../decoding/basemap/protocol.ts`), each work run by its job (`jobs`); the
  * jobs are in their trades' `worker/` folders: the images (`cartography/worker/`), the trees, lamps and furniture
- * (`city/worker/`), the streets' wind (`weather/worker/`); what they share in `decoding/basemap/`: their messages
- * (`protocol.ts`), their state (`tiles.ts`), a tile prepared for the engine and a tile's labels (`geometry.ts`, by the
- * vector tiles module), points along lines (`lines.ts`).
+ * (`city/worker/`); what they share in `decoding/basemap/`: their messages (`protocol.ts`), their state (`tiles.ts`), a
+ * tile prepared for the engine and a tile's labels (`geometry.ts`, by the vector tiles module), points along lines
+ * (`lines.ts`).
  */
 
 // The jobs last, in this order: the bundle lays its modules out as they are imported, the worker 0.4 KB smaller gzipped
@@ -24,13 +24,10 @@ import { valuesResampler } from '../cartography/cog.ts';
 import { resampler } from '../cartography/resample.ts';
 import { registerCrsDefinitions } from '../geodesy/geodesy.api.ts';
 import { loadGeodesy } from '../geodesy/module.ts';
-import { fetchOk } from '../util/fetch.ts';
 import { postRequestTimings } from '../util/request-timing.ts';
 import { setRequestRules } from '../util/requests.ts';
-import { decodeGrids } from '../weather/grid-module.ts';
 import { furniture } from '../city/worker/furniture.ts';
 import { dropTaskStyle, setTaskStyle, tileLabels, tileVectors } from '../decoding/basemap/geometry.ts';
-import { polygons } from '../decoding/basemap/polygons.ts';
 import { sendRulesToArchives } from '../cartography/archives.ts';
 import { loadVectorTilesModule, sendRulesToModule, vectorTilesModule } from '../decoding/basemap/module.ts';
 import { lamps } from '../city/worker/lamps.ts';
@@ -42,7 +39,6 @@ import type {
   WorkOf,
 } from '../decoding/basemap/protocol.ts';
 import { render } from '../cartography/worker/raster.ts';
-import { streetFlowOf } from '../weather/worker/street.ts';
 import {
   abortDownloads,
   aborted,
@@ -73,7 +69,7 @@ type Answer = [reply: BasemapReply, transfer: Transferable[]] | undefined;
 
 /** The works of a renderer's tiles (the others decode a file or a tile of another layer, `decodeTile`, or are a
  * vector layer's tasks, `vectorTask`) */
-type TileWork = Exclude<BasemapWork, { type: 'reproject' | 'values' | 'grids' | 'vectors' | 'labels' }>['type'];
+type TileWork = Exclude<BasemapWork, { type: 'reproject' | 'values' | 'vectors' | 'labels' }>['type'];
 
 /** The job of each work on a renderer's tiles: its answer */
 const jobs: { [T in TileWork]: (r: Renderer, work: WorkOf<T>) => Promise<Answer> } = {
@@ -81,15 +77,6 @@ const jobs: { [T in TileWork]: (r: Renderer, work: WorkOf<T>) => Promise<Answer>
     const image = await render(r, work);
 
     return image ? [{ image }, [image]] : undefined;
-  },
-  polygons: async (r, work) => {
-    const tile = await polygons(r, work);
-
-    if (!tile) return undefined;
-
-    const { points, ringStart, polygonStart, feature } = tile.arrays;
-
-    return [{ polygons: tile }, [points.buffer, ringStart.buffer, polygonStart.buffer, feature.buffer]];
   },
   trees: async (r, work) => {
     const found = await trees(r, work);
@@ -105,11 +92,6 @@ const jobs: { [T in TileWork]: (r: Renderer, work: WorkOf<T>) => Promise<Answer>
     const found = await lamps(r, work);
 
     return found && [{ lamps: found }, [found.buffer]];
-  },
-  street: async (r, work) => {
-    const street = await streetFlowOf(r, work);
-
-    return [{ street }, [street.eastU, street.eastV, street.northU, street.northV].map((a) => a.buffer)];
   },
 };
 
@@ -222,7 +204,7 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
 
     return;
   }
-  if (data.type === 'reproject' || data.type === 'values' || data.type === 'grids') {
+  if (data.type === 'reproject' || data.type === 'values') {
     await decodeTile(data);
 
     return;
@@ -242,29 +224,13 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
   }
 };
 
-/** A file's bytes, with the page's request rules */
-const fetchBytes = async (url: string, signal: AbortSignal): Promise<ArrayBuffer> => {
-  const response = await fetchOk(url, { signal });
-
-  return response.arrayBuffer();
-};
-
-/** A tile of another layer: the altitudes of a relief tile, or a reprojected raster tile; or a file's grids */
-const decodeTile = async (data: Extract<BasemapWork, { type: 'reproject' | 'values' | 'grids' }> & { id: number }) => {
+/** A tile of another layer: the altitudes of a relief tile, or a reprojected raster tile */
+const decodeTile = async (data: Extract<BasemapWork, { type: 'reproject' | 'values' }> & { id: number }) => {
   const controller = new AbortController();
 
   controllers.set(data.id, controller);
   try {
-    if (data.type === 'grids') {
-      const { module, url, bytes } = data;
-      const file = bytes ?? (url ? await fetchBytes(url, controller.signal) : new ArrayBuffer(0));
-      const { grids, values } = await decodeGrids(new Uint8Array(file), module);
-
-      post(
-        { id: data.id, grids, values },
-        values.map((v) => v.buffer),
-      );
-    } else if (data.type === 'values') {
+    if (data.type === 'values') {
       values.cache.capacity = data.cached;
 
       const heights = await values.draw(data.job, controller.signal);

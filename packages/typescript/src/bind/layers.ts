@@ -45,6 +45,7 @@ const STYLE_KEYS: Record<LayerSpec['type'], 'all' | ReadonlySet<string>> = {
   ground: new Set(),
   shader: new Set(),
   flow: new Set(['colors', 'width', 'opacity', 'height', 'speed', 'density']),
+  streetWind: new Set(['colors', 'width', 'opacity', 'height', 'speed', 'density']),
 };
 
 /** Keys a layer takes at its creation only, by layer type: a change makes it anew (whatever its style keys say) */
@@ -62,6 +63,7 @@ const OWN_SETTERS: Partial<Record<LayerSpec['type'], ReadonlySet<string>>> = {
   ground: new Set(['uniforms', 'textures']),
   shader: new Set(['uniforms', 'textures', 'attributes', 'indices', 'vertices', 'instances', 'anchor', 'altitude']),
   flow: new Set(['field', 'fields', 'time', 'playing']),
+  streetWind: new Set(['wind', 'playing']),
 };
 
 /** The keys of a description and their values */
@@ -136,7 +138,8 @@ type Setter =
   | 'setField'
   | 'setFields'
   | 'setTime'
-  | 'setPlaying';
+  | 'setPlaying'
+  | 'setWind';
 
 /** Calls a setter of the layer, if its type has it */
 const set = (layer: Layer, setter: Setter, ...args: unknown[]): void => {
@@ -161,6 +164,7 @@ export const applyLayerChange = (
   if ('fields' in own) set(layer, 'setFields', own.fields, spec.get('time'));
   else if ('time' in own) set(layer, 'setTime', own.time);
   if ('playing' in own) set(layer, 'setPlaying', own.playing ?? true);
+  if ('wind' in own) set(layer, 'setWind', own.wind ?? [3, 2]);
   if ('costs' in own) set(layer, 'setCosts', own.costs);
   if ('edgeWidths' in own) set(layer, 'setEdgeWidths', own.edgeWidths);
   if ('instances' in own || 'altitudeReference' in own) {

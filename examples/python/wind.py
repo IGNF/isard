@@ -15,8 +15,8 @@ RUN = datetime.datetime(2026, 10, 22, tzinfo=datetime.UTC)
 
 m = Map(center=(-30, 45), zoom=2.4, basemap="osm-dark")
 # Its 10 m wind's east and north components at 0, 6, 12, 18 and 24 hours, paired by time
-fields = m.module("isard").wind_fields(m.read_grids(GRIB.read_bytes()))
+fields = m.wind_fields(m.read_grids(GRIB.read_bytes()))
 wind = m.add_flow(fields=fields, time=RUN + datetime.timedelta(hours=6), playing=True)
 
-# Another hour: wind.set_time(RUN + datetime.timedelta(hours=15)); wind.pause(), wind.play()
+# Another hour: wind.set_time(RUN + datetime.timedelta(hours=15)); wind.set_playing(False)
 m

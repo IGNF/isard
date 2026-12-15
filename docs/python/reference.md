@@ -221,6 +221,29 @@ bearing: Degrees clockwise from north it looks to
 pitch: Degrees from straight down: 90 level (the default), 180 straight up; 1 to 179
 fov: Vertical field of view, degrees (default 75; 10 to 140)
 
+### `read_grids(source, options=None, then=None)`
+
+The grids of a GRIB2 or classic NetCDF file (its URL, or its bytes): a weather or ocean model's fields on
+grids of longitudes and latitudes, read on a decoding worker by the grid module (loaded with the first
+file). GRIB2 on a regular latitude/longitude grid, packed simply, in groups or in groups of spatial
+differences (NOAA's GFS); NetCDF-3 with the CF conventions. `wind_fields` pairs a wind's components
+into the fields of `add_flow`; `options.signal` aborts the reading: as a handle (`then=` gives it as
+plain data)
+
+### `wind_fields(grids, which=None, then=None)`
+
+The fields of a flow layer from grids: their east and north components (by their standard names
+`eastward_wind`… or names `UGRD`, `u10`…; `which` names them) paired by time and level, at a level (by
+default the first found: a model's 10 m wind), sorted by time: as a handle (`then=` gives it as plain
+data)
+
+### `wind_at(fields, time, lon_lat, then=None)`
+
+The wind at a place and a time (east and north, m/s) from a model's fields (`wind_fields`): between two of
+its hours, the mix of the two; undefined outside the fields or where they have none. The wind far away
+of a city's streets (`StreetWindLayer.setWind`), as a clock runs: as a handle (`then=` gives it as
+plain data)
+
 ### `set_terrain(terrain)`
 
 Relief under the basemap: true for the body's terrain model (on the Earth the worldwide Terrain Tiles,

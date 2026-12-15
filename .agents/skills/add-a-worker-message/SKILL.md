@@ -17,7 +17,7 @@ TypeScript any more.
 1. **The request type**: a variant of `BasemapWork`, and the reply type: a variant of `BasemapReply`, in
    `packages/typescript/src/decoding/basemap/protocol.ts`. The doc says what the request contains and the unit of each
    number.
-2. **The computation**, in the `worker/` folder of its trade: `cartography/worker/`, `city/worker/`, `weather/worker/`.
+2. **The computation**, in the `worker/` folder of its trade: `cartography/worker/`, `city/worker/`.
    It is a function `(r: Renderer, work: WorkOf<'myType'>) => Promise<…>`. If the computation exists in Rust in a pure
    crate, call it through its wasm module instead of rewriting it in TS (#536).
 3. **The job**: an entry in the `jobs` table of `packages/typescript/src/workers/basemap.worker.ts`. It returns

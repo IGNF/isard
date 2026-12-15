@@ -5,7 +5,7 @@
  * view's `api`). The level is set on the Austerlitz scale, as Paris reads the Seine: the flood of June 2016. A tap
  * tells the water's depth there in a sheet of React Native views. The level is flat (a "bathtub" model).
  */
-import { IsardMapView, type IsardMapViewHandle, js, prop, ref } from 'isard-react-native';
+import { IsardMapView, type IsardMapViewHandle, js, ref } from 'isard-react-native';
 import { useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { BOUNDS, depthText, LEVELS, SCALE_ZERO, WATER_SHADER } from '../../shared/flood.ts';
@@ -45,7 +45,18 @@ const App = () => {
 
   // The buildings and the water drawn by isard's API once the map is there
   const ready = ({ api }: IsardMapViewHandle) => {
-    api.vectorTiles({ style: ref('PLAN_STYLES.grey') }).extrusions({ height: prop('hauteur', 8), color: '#e4e1d8' });
+    // The BD TOPO buildings (bati_surf, which the style draws flat) raised to their height, 8 metres without
+    api.vectorTiles({ style: ref('PLAN_STYLES.grey') }).vectors({
+      layers: js('() => false'),
+      extraLayers: [
+        {
+          id: 'buildings',
+          type: 'fill-extrusion',
+          'source-layer': 'bati_surf',
+          paint: { 'fill-extrusion-color': '#e4e1d8', 'fill-extrusion-height': ['coalesce', ['get', 'hauteur'], 8] },
+        },
+      ],
+    });
     // The terrain read in the page (raw floats, row after row from the north) as the shader's texture; the uniforms'
     // names as WGSL reads them (`u.level`)
     api.addGround({

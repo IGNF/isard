@@ -23,5 +23,5 @@ pub use isard_layers::lidar::{
         own_or_built_in,
     },
     pick::PointCloudPoint,
-    style::{CLASSIFICATIONS, ClassStyle, ELEVATION_RAMP, PointCloudStyle, PointStyle},
+    style::{CLASSIFICATIONS, ClassStyle, ELEVATION_RAMP, Edl, PointCloudStyle, PointColor, PointStyle, SizeMode},
 };

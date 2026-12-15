@@ -6,7 +6,7 @@
  * tiles); a scale, a minimap, the navigation buttons and a search of the Géoplateforme's places, through isard's API
  * from the app (the view's `api`, `make`).
  */
-import { IsardMapView, type IsardMapViewHandle, js, prop, ref } from 'isard-react-native';
+import { IsardMapView, type IsardMapViewHandle, js, ref } from 'isard-react-native';
 import { StyleSheet, View } from 'react-native';
 import { mount } from '../shared/mount.ts';
 
@@ -24,13 +24,19 @@ const App = () => {
     const { api } = view;
     const plan = api.vectorTiles({ style: ref('PLAN_STYLES.standard') });
 
-    plan.vectors({ layers: OVER_ORTHO });
-    // The buildings of the same tiles (bati_surf), at their height, under the labels
-    plan.extrusions({
-      height: prop('hauteur', 0),
-      // The buildings: their surfaces without a height (cemeteries, sports grounds) left out
-      filter: js('(p) => (p.hauteur ?? 0) > 0'),
-      color: '#e4e1d8',
+    // The buildings of the same tiles (bati_surf, which the style draws flat) raised to their height, under the
+    // labels; their surfaces without a height (cemeteries, sports grounds) left out
+    plan.vectors({
+      layers: OVER_ORTHO,
+      extraLayers: [
+        {
+          id: 'buildings',
+          type: 'fill-extrusion',
+          'source-layer': 'bati_surf',
+          filter: ['>', ['coalesce', ['get', 'hauteur'], 0], 0],
+          paint: { 'fill-extrusion-color': '#e4e1d8', 'fill-extrusion-height': ['get', 'hauteur'] },
+        },
+      ],
     });
     plan.labels({ layers: OVER_ORTHO });
 

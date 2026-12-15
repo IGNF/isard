@@ -25,6 +25,7 @@ pub mod edl;
 pub mod encode;
 pub mod fades;
 pub mod feature_tables;
+pub mod flow;
 pub mod frame;
 pub mod graph;
 pub mod ground;

@@ -17,4 +17,4 @@ function Coordinates() {
 files, panoramas) has its hooks and components too: [loading data](./loading).
 
 Under a `<VectorTiles>`, `useVectorTiles()` gives its tiles (undefined until the map is there), for a part of your own
-drawn from them that has no component (`<Trees>`, `<Labels>`, `<StreetWind>`… have theirs).
+drawn from them that has no component (`<Trees>`, `<Labels>`… have theirs).

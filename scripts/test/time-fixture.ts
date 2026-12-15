@@ -1,9 +1,9 @@
 /**
  * Writes the map's time contracts, read by isard-map's tests (crates/domain/map/tests/), the weather crate's
- * (legacy/crates/weather/tests/cf_dates.rs) and the SDK's (packages/typescript/test/map/time-contracts.test.ts), from
+ * (crates/domain/layers/tests/fields_cf_dates.rs) and the SDK's (packages/typescript/test/map/time-contracts.test.ts), from
  * references outside isard:
  *
- * - `tests/fixtures/cf-dates.json`: each GRIB2 message's validity time of `legacy/crates/weather/data/` as ecCodes
+ * - `tests/fixtures/cf-dates.json`: each GRIB2 message's validity time of `crates/domain/layers/data/fields/` as ecCodes
  *   reads it (`validityDate`, `validityTime`), the NetCDF file's times and CF units as cftime reads them
  *   (`num2date`, the proleptic Gregorian calendar), and civil dates as Python's `datetime` counts them;
  * - `tests/fixtures/sun.json`: the sun's azimuth and elevation (topocentric, without refraction) at 200 dates and places
@@ -22,7 +22,7 @@ import { readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const root = join(import.meta.dir, '../..');
-const weather = join(root, 'legacy/crates/weather/data');
+const weather = join(root, 'crates/domain/layers/data/fields');
 
 /** CF units read by cftime: each at a few values */
 const UNITS = [

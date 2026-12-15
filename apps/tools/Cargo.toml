@@ -24,12 +24,11 @@ isard-graphic-engine = { path = "../../crates/technique/graphic-engine", feature
 isard-rhi = { path = "../../crates/systems/rhi" }
 # `isard splat-tiles`: the SOG files read and the splats' tiles checked; `isard inspect`: a tile decoded entirely here,
 # its Draco geometry and SPZ streams too, as the native engine decodes it, a model's rig with it
-isard-layers = { path = "../../crates/domain/layers", features = ["draco", "sog", "laz"] }
+isard-layers = { path = "../../crates/domain/layers", features = ["draco", "sog", "laz", "fields"] }
 # `isard inspect`: LAS, LAZ and COPC files read and their points decompressed (the LAZ decoder, feature `laz`)
 # `isard draws`: a layer of the scene prepared without a GPU, the frame walked from its graph
-isard-scene = { path = "../../legacy/crates/scene" }
-# `isard inspect`: GRIB2 and classic NetCDF files read into grids
-isard-weather = { path = "../../legacy/crates/weather" }
+# `isard inspect`: the grids GRIB2 and classic NetCDF files are read into (`isard-layers`' `fields`)
+isard-data = { path = "../../crates/technique/data" }
 # The SPZ streams `isard splat-tiles` writes
 flate2 = "1"
 # GeoJSON read and written, its members in alphabetical order (`preserve_order` would reach the other crates'

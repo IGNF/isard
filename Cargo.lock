@@ -826,6 +826,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "isard-analysis"
+version = "2.38.1"
+
+[[package]]
 name = "isard-bindings-archives"
 version = "2.38.1"
 dependencies = [
@@ -875,6 +879,18 @@ dependencies = [
  "isard-data",
  "serde_json",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "isard-bindings-fields"
+version = "2.38.1"
+dependencies = [
+ "isard-layers",
+ "isard-system",
+ "js-sys",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
 ]
 
 [[package]]
@@ -1079,6 +1095,7 @@ dependencies = [
  "flate2",
  "glam",
  "image-webp",
+ "isard-analysis",
  "isard-data",
  "isard-geodesy",
  "isard-graphic-engine",
@@ -1116,7 +1133,6 @@ dependencies = [
  "isard-rhi",
  "isard-scene",
  "isard-test-scenes",
- "isard-weather",
  "naga",
  "objc2 0.6.5",
  "objc2-foundation 0.3.2",
@@ -1178,7 +1194,6 @@ dependencies = [
  "isard-map",
  "isard-rhi",
  "isard-test-scenes",
- "isard-weather",
  "serde_json",
 ]
 
@@ -1227,28 +1242,15 @@ version = "2.38.1"
 dependencies = [
  "flate2",
  "glam",
+ "isard-data",
  "isard-geodesy",
  "isard-graphic-engine",
  "isard-layers",
  "isard-map",
  "isard-rhi",
- "isard-scene",
  "isard-system",
- "isard-weather",
  "serde_json",
  "tiff",
-]
-
-[[package]]
-name = "isard-weather"
-version = "2.38.1"
-dependencies = [
- "glam",
- "isard-geodesy",
- "isard-map",
- "js-sys",
- "serde_json",
- "wasm-bindgen",
 ]
 
 [[package]]
@@ -1268,7 +1270,6 @@ dependencies = [
  "isard-scene",
  "isard-system",
  "isard-test-scenes",
- "isard-weather",
  "js-sys",
  "naga",
  "png",

@@ -51,7 +51,7 @@ jobs:
           # The tile decoder also starts from the test tiles
           if [ "$TARGET" = decode ]; then seeds="$seeds ../crates/domain/layers/data/tiles3d"; fi
           # The grids from the test files (GRIB2 packed four ways, a CF NetCDF file)
-          if [ "$TARGET" = grid ]; then seeds="$seeds ../legacy/crates/weather/data"; fi
+          if [ "$TARGET" = grid ]; then seeds="$seeds ../crates/domain/layers/data/fields"; fi
           # The target named: the cargo-fuzz binary installed is a musl build, whose own target it would take, and the
           # sanitizer refuses a statically linked libc
           cargo fuzz run --target x86_64-unknown-linux-gnu "$TARGET" "corpus/$TARGET" $seeds -- -max_total_time="$SECONDS_PER_TARGET" -timeout=10 -rss_limit_mb=2048
