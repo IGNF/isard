@@ -1,7 +1,7 @@
 //! A square of Paris around the Louvre solved through its task (`fields::street_wind::download_and_solve`): the style
 //! read for its vector tiles, the buildings read from a real tile, the flow solved round them.
 //! `data/fields/openfreemap_buildings_14_8298_5636.pbf` is OpenFreeMap's tile 14/8298/5636 (© OpenStreetMap
-//! contributors, ODbL), recorded on 15 December 2026 with only its `building` layer kept.
+//! contributors, Open Database License), recorded on 15 December 2026 with only its `building` layer kept.
 
 use isard_layers::fields::street_wind::{StreetWindTask, download_and_solve, flows_from_words};
 use isard_system::{Fetch, FetchError, Request};
