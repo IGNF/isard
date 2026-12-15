@@ -1201,7 +1201,7 @@ export class GeoMap extends GeoMapApi {
 
     const feature = hasFeatures(layer) ? layer.featureAt(hit.index, hit.node) : undefined;
 
-    return { layer, index: hit.index, feature };
+    return { layer, index: hit.index, ...(hit.node !== undefined && { node: hit.node }), feature };
   }
 
   /** Screen point (CSS pixels) of a position on the ground (the relief), or `height` metres above it, undefined

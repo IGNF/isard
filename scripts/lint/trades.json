@@ -64,7 +64,7 @@
         "legacy/crates/core/src/cartography",
         "legacy/crates/scene/src/cartography"
       ],
-      "uses": ["city", "data", "geodesy", "lidar", "relief", "services", "weather"]
+      "uses": ["city", "data", "geodesy", "relief", "services", "weather"]
     },
     "imagery": {
       "about": "Panoramas, photos, Panoramax, videos and their KLV, images thrown from where they were taken",

@@ -179,8 +179,10 @@ const STEPS: Record<string, [Who, string, string?][]> = {
     ],
     ['gpu', 'animates it along the streets'],
   ],
-  lidarHdFiles: [['page', "asks the IGN's catalogue which LiDAR HD files cover the view", 'geoplateforme.ts']],
-  vpcFiles: [['page', 'reads the virtual point cloud (VPC) and lists the files it gathers', 'lidar/pointclouds.ts']],
+  lidarHdFiles: [
+    ['decoding', 'finds the LiDAR HD files over the view in the vector tiles of their footprints', 'isard-layers · lidar/files'],
+  ],
+  vpcFiles: [['engine', 'reads the virtual point cloud (VPC) and opens the files it gathers in view', 'isard-layers · lidar/files']],
   play: [
     ['page', 'moves the time on each frame, and tells the layers that follow it', 'map/clock.ts'],
     [

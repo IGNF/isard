@@ -208,7 +208,6 @@ export {
   type PointCloudOptions,
   vpcFiles,
 } from './lidar/pointclouds.api.ts';
-export { CLASSIFICATIONS, ELEVATION_RAMP } from './lidar/pointclouds.ts';
 export type { Effect, EffectOptions } from './map/effect.ts';
 export type { FollowedLayer, FollowedWfs } from './map/follow.ts';
 export type { HoverPicking } from './map/hover-pick.ts';
