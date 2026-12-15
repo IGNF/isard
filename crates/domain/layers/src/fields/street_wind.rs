@@ -368,6 +368,8 @@ pub struct StreetWindLayer {
     /// Its particles and trails, their basis the square's two flows
     pub flow: FlowLayer,
     streets: Streets,
+    /// The wind far away (m/s towards the east and the north): the weights of each square's two flows
+    wind: (f64, f64),
     /// The square shown or asked for; none below street level
     square: Option<Square>,
     /// The task solving it, until its flows arrive
@@ -385,6 +387,7 @@ impl StreetWindLayer {
         Self {
             flow,
             streets: Streets::default(),
+            wind: (0.0, 0.0),
             square: None,
             asked: None,
             retry_at: f64::NEG_INFINITY,
@@ -400,8 +403,10 @@ impl StreetWindLayer {
         self.streets = streets;
     }
 
-    /// The wind far away, `u` m/s towards the east and `v` towards the north: the two flows mixed at once
+    /// The wind far away, `u` m/s towards the east and `v` towards the north: the two flows mixed at once, and those
+    /// of each square solved later
     pub fn set_wind(&mut self, u: f64, v: f64) {
+        self.wind = (u, v);
         self.flow.set_weights(u, v);
     }
 
@@ -512,7 +517,9 @@ impl StreetWindLayer {
             bounds,
         };
 
+        // A basis on a new grid starts from the weights of a field alone: the wind far away mixed in again
         self.flow.set_basis(field(flows.east), field(flows.north));
+        self.flow.set_weights(self.wind.0, self.wind.1);
     }
 
     /// The task in flight no longer wanted
