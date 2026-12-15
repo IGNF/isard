@@ -71,7 +71,7 @@ jobs:
       # legacy/crates/renderers/wgpu; skipped where no adapter exists)
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers
       - run: bun run test
-      # The command line (legacy/crates/tools), built for the runner and run on a GeoTIFF of the tests
+      # The command line (apps/tools), built for the runner and run on a GeoTIFF of the tests
       - run: bun run test:tools
       # The QGIS plugin's server and conversions (the runner's python3, no QGIS)
       - run: bun run test:qgis
