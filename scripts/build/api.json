@@ -930,6 +930,28 @@
     },
     {
       "api": {
+        "interface": true
+      },
+      "doc": "The look of a class of points",
+      "fields": [
+        {
+          "api": {},
+          "doc": "CSS color",
+          "name": "color",
+          "type": "Option<String>"
+        },
+        {
+          "api": {},
+          "doc": "false hides the class",
+          "name": "visible",
+          "type": "Option<bool>"
+        }
+      ],
+      "kind": "struct",
+      "name": "ClassStyle"
+    },
+    {
+      "api": {
         "keywords": true
       },
       "doc": "How the map's clock runs (`GeoMap.play`)",
@@ -1212,6 +1234,62 @@
           "name": "Controls"
         }
       ]
+    },
+    {
+      "api": {
+        "union": true
+      },
+      "doc": "Eye-Dome Lighting: on or off, or tuned",
+      "kind": "enum",
+      "name": "Edl",
+      "variants": [
+        {
+          "doc": "On (strength 1, radius 1.4 CSS pixels) or off",
+          "fields": [
+            {
+              "api": {},
+              "doc": "",
+              "name": "0",
+              "type": "bool"
+            }
+          ],
+          "name": "Enabled"
+        },
+        {
+          "doc": "On, tuned",
+          "fields": [
+            {
+              "api": {},
+              "doc": "",
+              "name": "0",
+              "type": "EdlStyle"
+            }
+          ],
+          "name": "Tuned"
+        }
+      ]
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "How Eye-Dome Lighting is tuned",
+      "fields": [
+        {
+          "api": {},
+          "doc": "How dark the edges are (default 1)",
+          "name": "strength",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "CSS pixels: how far the neighbours are read (default 1.4)",
+          "name": "radius",
+          "type": "Option<f64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "EdlStyle"
     },
     {
       "api": {
@@ -3045,6 +3123,121 @@
     },
     {
       "api": {
+        "interface": true
+      },
+      "doc": "How a point cloud's points are drawn and loaded: `addPointCloud`'s options, `setStyle`'s (some of it, the rest\nkept). Read by the engine from the page's object (`from_json`), given as it is by an application",
+      "fields": [
+        {
+          "api": {},
+          "doc": "By RGB (files with colors), class (the ASPRS palette, `classifications`), altitude (`elevationRamp` over\n`elevationRange`) or intensity (grey over `intensityRange`). Default: RGB when the file has colors, else class",
+          "name": "color_by",
+          "type": "Option<PointColor>"
+        },
+        {
+          "api": {},
+          "doc": "CSS pixels: the size of the points, or the smallest with `sizeMode: 'adaptive'` (default 2)",
+          "name": "point_size",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "CSS pixels: the largest adaptive size (default 4)",
+          "name": "max_point_size",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "`'adaptive'` (default): the spacing of the points of the finest level drawn there, at their distance (the\nnearer, the larger, no gap); `'fixed'`: `pointSize` everywhere",
+          "name": "size_mode",
+          "type": "SizeMode"
+        },
+        {
+          "api": {},
+          "doc": "`'circle'` (default) or `'square'`",
+          "name": "shape",
+          "type": "Shape"
+        },
+        {
+          "api": {},
+          "doc": "Eye-Dome Lighting: points shaded by the depth of their neighbours on screen, their relief read without normals\nnor colors (default false; `strength` 1, `radius` 1.4 CSS pixels)",
+          "name": "edl",
+          "type": "Edl"
+        },
+        {
+          "api": {},
+          "doc": "Colors and visibility by class code, over the defaults (ASPRS, and IGN's `LiDAR HD` classes 64 to 67; the noise\n7 and 18 and the artefacts 65 hidden): `{ 2: { color: '#a0522d' }, 66: { visible: false } }`",
+          "name": "classifications",
+          "type": "BTreeMap<u8, ClassStyle>"
+        },
+        {
+          "api": {
+            "ts": "[min: number, max: number]"
+          },
+          "doc": "Altitudes (metres, the file's vertical datum) mapped onto the ramp; default the file's lowest and highest",
+          "name": "elevation_range",
+          "type": "Option<[f64;2]>"
+        },
+        {
+          "api": {
+            "ts": "Ramp"
+          },
+          "doc": "Colors from the lowest altitude to the highest: blue, green, yellow, orange, red by default",
+          "name": "elevation_ramp",
+          "type": "Option<Vec<(f64, String)>>"
+        },
+        {
+          "api": {
+            "ts": "[min: number, max: number]"
+          },
+          "doc": "Intensities mapped from black to white; default the bulk of the first node's (2nd to 98th percentile)",
+          "name": "intensity_range",
+          "type": "Option<[f64;2]>"
+        },
+        {
+          "api": {},
+          "doc": "CSS pixels: a node is refined while the spacing of its points covers more on screen (default 1.5; lower is finer\nand heavier)",
+          "name": "max_screen_space_error",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "Points drawn at most, the nearest and the coarsest first (default 3 000 000)",
+          "name": "point_budget",
+          "type": "f64"
+        }
+      ],
+      "kind": "struct",
+      "name": "PointCloudStyle"
+    },
+    {
+      "api": {
+        "rename_all": "lowercase",
+        "union": true
+      },
+      "doc": "What the points are colored by",
+      "kind": "enum",
+      "name": "PointColor",
+      "variants": [
+        {
+          "doc": "Their own colors (files with colors)",
+          "name": "Rgb"
+        },
+        {
+          "doc": "Their class (`classifications`)",
+          "name": "Classification"
+        },
+        {
+          "doc": "Their altitude, on `elevationRamp` over `elevationRange`",
+          "name": "Elevation"
+        },
+        {
+          "doc": "Their intensity, grey over `intensityRange`",
+          "name": "Intensity"
+        }
+      ]
+    },
+    {
+      "api": {
         "input": true,
         "module": "geodesy",
         "record": true
@@ -3526,6 +3719,42 @@
         {
           "doc": "The distance",
           "name": "Shortest"
+        }
+      ]
+    },
+    {
+      "api": {
+        "rename_all": "lowercase"
+      },
+      "doc": "The shape of a point",
+      "kind": "enum",
+      "name": "Shape",
+      "variants": [
+        {
+          "doc": "A disc",
+          "name": "Circle"
+        },
+        {
+          "doc": "A square",
+          "name": "Square"
+        }
+      ]
+    },
+    {
+      "api": {
+        "rename_all": "lowercase"
+      },
+      "doc": "How the points are sized",
+      "kind": "enum",
+      "name": "SizeMode",
+      "variants": [
+        {
+          "doc": "The spacing of the points of the finest level drawn there, at their distance: the nearer, the larger, no gap",
+          "name": "Adaptive"
+        },
+        {
+          "doc": "`pointSize` everywhere",
+          "name": "Fixed"
         }
       ]
     },

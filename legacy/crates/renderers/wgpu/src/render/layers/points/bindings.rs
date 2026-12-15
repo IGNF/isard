@@ -286,23 +286,29 @@ impl Engine {
         self.map.point_cloud(id).map(Cloud::files).unwrap_or_default()
     }
 
-    /// The style of a point cloud: 14 numbers (see `PointStyle::parse`), the colors of the 256 classes (RGBA, alpha 0
-    /// hides a class) and the ramp of the altitudes (256 RGBA texels)
+    /// The style of a point cloud: the page's `PointCloudStyle` (`isard_layers::lidar::style::PointCloudStyle`, read as
+    /// JSON: its fields left out at their defaults); its classes' colors and its ramp to the GPU, its nodes as they are
+    ///
+    /// # Errors
+    ///
+    /// The object is not a point cloud's style
     #[wasm_bindgen(js_name = setPointCloudStyle)]
-    pub fn set_point_cloud_style(&mut self, id: u32, style: &[f64], palette: &[u8], ramp: &[u8]) {
+    pub fn set_point_cloud_style(&mut self, id: u32, style: &JsValue) -> Result<(), crate::host::Error> {
+        let json = js_sys::JSON::stringify(style).map_or_else(|_| "{}".to_owned(), String::from);
+        let style = isard_layers::lidar::style::PointCloudStyle::from_json(&json)?;
         let shared = self.shared.clone();
 
         if let Some(layer) = self.map.point_cloud_mut(id) {
-            let style = isard_layers::lidar::style::PointStyle::parse(style);
-
-            layer.set_style(&shared.memory, style, (palette, ramp));
+            layer.set_style(&shared.memory, &style);
         }
+
+        Ok(())
     }
 
     /// A point cloud from its file's URL (a COPC file by range requests, an EPT, a Potree; none: its files set by
     /// `setPointCloudFiles`); `resolve(wkt, code)` gives the CRS of a file's EPSG code (`{ inverse, code? }`, undefined
-    /// if unknown), `crs` the geoid (1, 0), the vertical scale and offset (NaN: as the file says). A bad file, or a CRS
-    /// unknown, stays out
+    /// if unknown), `crs` the geoid (1, 0), the vertical scale and offset (NaN: as the file says), `requests_per_second`
+    /// its requests a second at most (0: no limit). A bad file, or a CRS unknown, stays out
     ///
     /// # Errors
     ///
@@ -316,14 +322,20 @@ impl Engine {
         )]
         resolve: js_sys::Function,
         crs: &[f64],
+        requests_per_second: f64,
     ) -> Result<u32, crate::host::Error> {
         let crs = (
             page_resolve(resolve),
             isard_layers::lidar::layer::PointCloudCrs::from_page(crs),
         );
         let shared = self.shared.clone();
+        let id = self.map.add_point_cloud(&shared.memory, url, crs, &self.redraw)?;
 
-        Ok(self.map.add_point_cloud(&shared.memory, url, crs, &self.redraw)?)
+        if let Some(layer) = self.map.point_cloud_mut(id) {
+            layer.set_requests_per_second(requests_per_second);
+        }
+
+        Ok(id)
     }
 
     /// Counters of a point cloud layer, undefined if there is none with this id
@@ -422,16 +434,13 @@ impl Engine {
         self.map.point_cloud(id).map(Cloud::files).unwrap_or_default()
     }
 
-    /// The style of a point cloud (`setPointCloudStyle`, typed): its classes over the defaults
+    /// The style of a point cloud (`setPointCloudStyle`): the page's `PointCloudStyle`, its classes over the defaults
     /// (`isard_layers::lidar::style::CLASSIFICATIONS`), its ramp of the altitudes
     pub fn set_point_cloud_style(&mut self, id: u32, style: &isard_layers::lidar::style::PointCloudStyle) {
         let shared = self.shared.clone();
 
         if let Some(layer) = self.map.point_cloud_mut(id) {
-            let palette = isard_layers::lidar::style::palette(&style.classes);
-            let ramp = isard_layers::lidar::style::ramp_texels(&style.elevation_ramp);
-
-            layer.set_style(&shared.memory, style.style, (&palette, &ramp));
+            layer.set_style(&shared.memory, style);
         }
     }
 }

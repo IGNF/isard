@@ -116,10 +116,6 @@ harness = false
 required-features = ["laz", "brotli"]
 
 [[test]]
-name = "lidar_style"
-required-features = ["lidar"]
-
-[[test]]
 name = "lidar_decode"
 required-features = ["laz", "brotli"]
 

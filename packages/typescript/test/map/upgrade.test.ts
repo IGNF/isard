@@ -453,16 +453,18 @@ describe('point clouds', () => {
     // Nothing said of its altitudes: the file's
     expect([...(crs as Float64Array)].every(Number.isNaN)).toBe(true);
 
-    const [id, numbers, palette, ramp] = full.last('setPointCloudStyle') ?? [];
+    const [id, style] = full.last('setPointCloudStyle') ?? [];
 
     expect(id).toBe(cloud.id);
-
-    // Elevation, 3 px, adaptive, round, EDL of strength 1, no rate limit
-    const n = [...(numbers as Float64Array)];
-
-    expect([n[0], n[1], n[3], n[4], n[5], n[13]]).toEqual([2, 3, 1, 1, 1, 0]);
-    expect((palette as Uint8Array)[2 * 4 + 3]).toBe(0);
-    expect((ramp as Uint8Array).length).toBe(1024);
+    // Its whole style, read by the engine (`isard_layers::lidar::style::PointCloudStyle`); no rate limit
+    expect(style).toMatchObject({
+      colorBy: 'elevation',
+      pointSize: 3,
+      sizeMode: 'adaptive',
+      shape: 'circle',
+      edl: true,
+    });
+    expect(full.last('addPointCloud')?.[3]).toBe(0);
     expect(reported).toEqual([]);
   });
 
@@ -470,7 +472,7 @@ describe('point clouds', () => {
     const map = await create();
     const lidar = map.addPointCloud({ url: 'https://data.geopf.fr/telechargement/download/x.copc.laz' });
 
-    expect(engineOf(map).last('setPointCloudStyle')?.[1]).toSatisfy((n) => (n as Float64Array)[13] === 8);
+    expect(engineOf(map).last('addPointCloud')?.[3]).toBe(8);
     expect(() => map.addPointCloud({ url: 'points/tileset.json', pointSize: 4 })).toThrow(/addTiles3d/);
     // @ts-expect-error: the format a script may still pass
     expect(() => map.addPointCloud({ url: 'a.copc.laz', format: '3dtiles' })).toThrow(/addTiles3d/);

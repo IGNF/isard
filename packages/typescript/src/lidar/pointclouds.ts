@@ -19,7 +19,7 @@ import {
 } from '../geodesy/geodesy.api.ts';
 import { Layer } from '../layers/layers.ts';
 import type { LayerHost, Placement } from '../types.ts';
-import { parseColor, type Ramp, rampTexels } from '../util/color.ts';
+import { parseColor, type Ramp } from '../util/color.ts';
 import type {
   Engine,
   PointCloudInfo,
@@ -229,31 +229,6 @@ const crsNumbers = (options: Pick<PointCloudOptions, 'geoid' | 'verticalScale' |
     options.verticalOffset ?? Number.NaN,
   );
 
-/** The style numbers of the engine (`setPointCloudStyle`) */
-const styleNumbers = (s: PointCloudStyle, rate: number): Float64Array => {
-  const colors: PointColor[] = ['rgb', 'classification', 'elevation', 'intensity'];
-  const edl: { strength?: number; radius?: number } | undefined = s.edl === true ? {} : s.edl || undefined;
-  const [emin = Number.NaN, emax = Number.NaN] = s.elevationRange ?? [];
-  const [imin = Number.NaN, imax = Number.NaN] = s.intensityRange ?? [];
-
-  return Float64Array.of(
-    s.colorBy ? colors.indexOf(s.colorBy) : -1,
-    s.pointSize,
-    s.maxPointSize,
-    s.sizeMode === 'fixed' ? 0 : 1,
-    s.shape === 'square' ? 0 : 1,
-    edl ? (edl.strength ?? 1) : 0,
-    edl?.radius ?? 1.4,
-    emin,
-    emax,
-    imin,
-    imax,
-    s.maxScreenSpaceError,
-    s.pointBudget,
-    rate,
-  );
-};
-
 /** A URL against the page: the decoding workers fetch it, and a relative URL would be theirs */
 const absolute = (url: string): string => {
   const base = typeof document === 'undefined' ? undefined : document.baseURI;
@@ -361,24 +336,25 @@ export class PointCloudLayer extends Layer {
     };
   }
 
+  /** Its style to the engine (`isard_layers::lidar::style::PointCloudStyle`, read there) */
   private apply(engine: Engine, id: number): void {
-    const s = this.style;
-    const geoplateforme = /^https?:\/\/data\.geopf\.fr\//;
-    const rate =
-      this.options.requestsPerSecond ??
-      (this.options.files || geoplateforme.test(this.url ?? '') ? GEOPLATEFORME_RATE : 0);
+    engine.setPointCloudStyle(id, this.style);
+  }
 
-    engine.setPointCloudStyle(
-      id,
-      styleNumbers(s, rate),
-      classPalette(s.classifications),
-      rampTexels(s.elevationRamp).rgba,
+  /** Requests a second at most: the option, else the Géoplateforme's for a cloud there or cut in tiles, no limit
+   * elsewhere (0) */
+  private rate(): number {
+    const geoplateforme = /^https?:\/\/data\.geopf\.fr\//;
+
+    return (
+      this.options.requestsPerSecond ??
+      (this.options.files || geoplateforme.test(this.url ?? '') ? GEOPLATEFORME_RATE : 0)
     );
   }
 
   /** @internal */
   protected create(engine: Engine): number {
-    const id = engine.addPointCloud(this.file, ownCrs(this.options), crsNumbers(this.options));
+    const id = engine.addPointCloud(this.file, ownCrs(this.options), crsNumbers(this.options), this.rate());
     const { files, minZoom = 14 } = this.options;
 
     // A cloud cut in tiles: its files nodes of its tree, opened by the engine as the view reaches them
