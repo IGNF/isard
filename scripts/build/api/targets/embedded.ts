@@ -103,8 +103,10 @@ const tsOf = (rust: string, classes: ReadonlyMap<string, Declared> = new Map()):
   if (rust === '&[f64]' || rust === '&mut [f64]' || rust === 'Vec<f64>') return 'Float64Array';
   if (rust === 'Vec<i32>') return 'Int32Array';
   if (rust === 'bool') return 'boolean';
-  if (rust === '[f64;2]') return '[number, number]';
-  throw new Error(`api: no TypeScript for the geodesy module's type ${rust}`);
+  const array = /^\[(.+);\s*(\d+)\]$/.exec(rust);
+
+  if (array?.[1]) return `[${Array(Number(array[2])).fill(tsOf(array[1], classes)).join(', ')}]`;
+  throw new Error(`api: no TypeScript for the embedded modules' type ${rust}`);
 };
 
 /** A doc comment without its Rust sections (`# Errors`) */

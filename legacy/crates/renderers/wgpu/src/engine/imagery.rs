@@ -18,6 +18,7 @@ use isard_graphic_engine::renderer::projections::quads::QuadImage;
 use isard_layers::imagery::klv::{self, KlvFrame};
 use isard_layers::imagery::panorama::{REACH_FROM_ABOVE, Settings};
 use isard_layers::imagery::projector::{Projector, ProjectorCamera};
+use isard_layers::imagery::read::CameraCalibration;
 use isard_map::camera::View;
 use isard_map::camera::observer::Observer;
 use isard_rhi::encode::Commands as _;
@@ -275,14 +276,13 @@ fn panorama_frame<'a>(
 #[wasm_bindgen]
 impl Engine {
     /// Shows a panorama: at `lon`, `lat` (degrees) and `height` (metres above the ellipsoid), turned by `rotation`
-    /// (9 numbers, row-major: its frame to east, north, up), its `cameras` (25 numbers each: rotation from the panorama
-    /// frame, row-major, 9; position in it, 3; focal x, y; center x, y; skew; image width, height; principal point of
-    /// the distortion x, y; its coefficients r³, r⁵, r⁷; its limit, pixels), a backdrop sphere of `radius` metres, at
-    /// `opacity`. Its images come after (`setPanoramaImage`)
+    /// (9 numbers, row-major: its frame to east, north, up), its `cameras` (JSON: the `CameraCalibration`s, as
+    /// `readPanoramaCalibrations` reads them), a backdrop sphere of `radius` metres, at `opacity`. Its images come
+    /// after (`setPanoramaImage`)
     ///
     /// # Errors
     ///
-    /// Throws (to JavaScript) when `rotation` holds fewer than 9 numbers
+    /// Throws (to JavaScript) when `rotation` holds fewer than 9 numbers or `cameras` are not calibrations
     #[wasm_bindgen(js_name = setPanorama)]
     #[expect(
         clippy::too_many_arguments,
@@ -294,11 +294,13 @@ impl Engine {
         lat: f64,
         height: f64,
         rotation: &[f64],
-        cameras: &[f64],
+        cameras: &str,
         radius: f64,
         opacity: f32,
     ) -> Result<(), crate::host::Error> {
-        let settings = Settings::new((lon, lat, height), rotation, cameras, radius, opacity)?;
+        let cameras: Vec<CameraCalibration> = serde_json::from_str(cameras)
+            .map_err(|e| crate::host::Error::from(format!("panorama cameras: {e}").as_str()))?;
+        let settings = Settings::new((lon, lat, height), rotation, &cameras, radius, opacity)?;
         let images = PanoramaImages::new(&self.shared.memory, settings.cameras.len());
 
         self.imagery.panorama = Some((settings, images));

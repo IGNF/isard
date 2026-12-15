@@ -356,7 +356,9 @@ export const BUDGETS = {
    * its bindings */
   // 91.4 set with the module (slice 24.3): 87.0 KB measured (its WebAssembly 199 KB raw: the KLV reader, serde_json and
   //      the serde readers of the packets and cameras crossing as JSON), out of the map module compiled with the first map
-  isard_imagery: 91.4,
+  // 131.3 (slice 24.3, the panoramas' files read in Rust): 125.0 KB measured, isard-geodesy's projections linked for the
+  //      orientations' positions and grid north; paid at the first panorama set or drone video only
+  isard_imagery: 131.3,
   /** The package's modules (every .js under dist, its folders included, but the workers and the bindings in dist/wasm,
    * budgets of their own), all together; each gzipped on its own here, smaller minified in an application's bundle, and many in it
    * only when imported */

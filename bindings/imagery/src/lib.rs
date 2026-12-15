@@ -5,7 +5,9 @@
 //!
 //! - `klv`: a drone video's metadata read, its cameras (`parseKlv`, `klvCamera`, `klvCameraAt`:
 //!   `isard_layers::imagery::klv`)
+//! - `read`: a calibrated panorama set's files read, a 360° photo's camera (`isard_layers::imagery::read`)
 //! - `panoramas`: the walk from panorama to panorama (`isard_layers::imagery::panoramas`)
 
 mod klv;
 mod panoramas;
+mod read;

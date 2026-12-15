@@ -1,11 +1,13 @@
 //! Panoramas and projectors against `tests/fixtures/panoramas.json`, which the SDK's tests read too: a calibrated
-//! panorama's frame is its attitude in the grid turned to true north by `isard-geodesy` (the one implementation, the
-//! SDK's `panoramaRotation` recorded before its port), its cameras read as the engine takes them; a projector's
+//! panorama's frame is its attitude in the grid turned to true north by `isard-geodesy` (the one implementation, read
+//! by `imagery::read` and checked against the SDK's frames recorded before its port), its cameras read as the engine
+//! takes them; a projector's
 //! numbers read with their defaults.
 
 use isard_geodesy::orientation::Attitude;
 use isard_layers::imagery::panorama::Settings;
 use isard_layers::imagery::projector::{Projector, ProjectorCamera};
+use isard_layers::imagery::read::{self, CameraCalibration};
 use serde_json::Value;
 use std::sync::LazyLock;
 
@@ -49,38 +51,92 @@ fn a_calibrated_panorama_is_turned_to_true_north_by_the_geodesy() {
     }
 }
 
-#[test]
-fn a_panorama_shown_takes_its_cameras_as_the_page_gives_them() {
-    let calibrated = &fixture()["calibrated"];
+/// The cameras of the SDK's 25 numbers each (recorded before the port): rotation (row-major), position, focal x and
+/// y, center x and y, skew, width, height, the distortion's principal point, its r³, r⁵, r⁷ coefficients, its limit
+fn recorded_cameras(numbers: &[f64]) -> Vec<CameraCalibration> {
+    numbers
+        .as_chunks::<25>()
+        .0
+        .iter()
+        .map(|c| CameraCalibration {
+            id: read::Id::Number(0.0),
+            rotation: c[..9].try_into().unwrap(),
+            position: [c[9], c[10], c[11]],
+            projection: [c[12], c[16], c[14], 0.0, c[13], c[15], 0.0, 0.0, 1.0],
+            size: [c[17], c[18]],
+            distortion: Some(read::Distortion {
+                pps: [c[19], c[20]],
+                poly357: [c[21], c[22], c[23]],
+                limit: Some(c[24]),
+            }),
+        })
+        .collect()
+}
 
-    for panorama in calibrated["panoramas"].as_array().unwrap() {
+#[test]
+fn a_calibrated_set_is_read_as_the_sdk_placed_it() {
+    let calibrated = &fixture()["calibrated"];
+    let places = read::orientations(&calibrated["orientations"].to_string(), None, &[]).unwrap();
+    let cameras = read::calibrations(&calibrated["calibrations"].to_string()).unwrap();
+    let geoid = calibrated["geoidHeight"].as_f64().unwrap();
+
+    assert_eq!(places.crs, "EPSG:2154");
+    for (place, panorama) in places.panoramas.iter().zip(calibrated["panoramas"].as_array().unwrap()) {
         let shown = &panorama["shown"];
+
+        assert!((place.lon_lat[0] - shown["lon"].as_f64().unwrap()).abs() < 1e-9);
+        assert!((place.lon_lat[1] - shown["lat"].as_f64().unwrap()).abs() < 1e-9);
+        assert!((place.altitude + geoid - shown["height"].as_f64().unwrap()).abs() < 1e-6);
+        // The heading from true north: the file's, the grid's north added (#508; pitch and roll move it a little)
+        let heading = panorama["heading"].as_f64().unwrap() + panorama["gridNorth"].as_f64().unwrap();
+
+        let apart = (place.heading - heading).rem_euclid(360.0);
+
+        assert!(apart.min(360.0 - apart) < 0.1, "{} {heading}", place.heading);
+        for (read, expected) in place.rotation.iter().zip(numbers(&shown["rotation"])) {
+            assert!((read - expected).abs() < 1e-9);
+        }
+
         let settings = Settings::new(
-            (
-                shown["lon"].as_f64().unwrap(),
-                shown["lat"].as_f64().unwrap(),
-                shown["height"].as_f64().unwrap(),
-            ),
-            &numbers(&shown["rotation"]),
-            &numbers(&shown["cameras"]),
-            shown["radius"].as_f64().unwrap(),
-            shown["opacity"].as_f64().unwrap() as f32,
+            (place.lon_lat[0], place.lon_lat[1], place.altitude + geoid),
+            &place.rotation,
+            &cameras,
+            calibrated["backgroundDistance"].as_f64().unwrap(),
+            1.0,
+        )
+        .unwrap();
+        let recorded = Settings::new(
+            (0.0, 0.0, 0.0),
+            &place.rotation,
+            &recorded_cameras(&numbers(&shown["cameras"])),
+            1.0,
+            1.0,
         )
         .unwrap();
 
-        assert_eq!(
-            settings.cameras.len(),
-            calibrated["calibrations"].as_array().unwrap().len()
-        );
-        assert!((settings.radius - calibrated["backgroundDistance"].as_f64().unwrap()).abs() < 1e-12);
+        assert_eq!(settings.cameras.len(), recorded.cameras.len());
+        for (read, sent) in settings.cameras.iter().zip(&recorded.cameras) {
+            assert!(read.rotation.abs_diff_eq(sent.rotation, 1e-12));
+            assert!((read.position - sent.position).length() < 1e-12);
+            assert_eq!(
+                (read.intrinsics, read.size, read.distortion),
+                (sent.intrinsics, sent.size, sent.distortion)
+            );
+        }
         // The first camera's distortion has a limit (its square kept), the second none
         assert!((settings.cameras[0].limits[1] - 1450.0 * 1450.0).abs() < 1.0);
         assert_eq!(settings.cameras[1].limits[1], f32::MAX);
-        // The panorama's height: the file's altitude raised by the geoid's (Lambert-93: NGF-IGN69)
-        assert!(
-            (shown["height"].as_f64().unwrap() - panorama["height"].as_f64().unwrap()).abs() < 1e-9,
-            "the height shown is the panorama's"
-        );
+    }
+}
+
+#[test]
+fn a_photo_camera_is_the_one_the_sdk_made() {
+    for photo in fixture()["photoCameras"].as_array().unwrap() {
+        let read = CameraCalibration::photo(photo["heading"].as_f64().unwrap()).camera();
+        let sent = recorded_cameras(&numbers(&photo["numbers"]))[0].camera();
+
+        assert!(read.rotation.abs_diff_eq(sent.rotation, 1e-12));
+        assert_eq!(read.intrinsics, [0.0; 4]);
     }
 }
 

@@ -491,7 +491,6 @@ export const METHODS = [
   'patterns',
   'pause',
   'perFeature',
-  'photoCamera',
   'photoMesh',
   'photoModel',
   'pick',

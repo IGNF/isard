@@ -911,6 +911,7 @@ dependencies = [
 name = "isard-bindings-imagery"
 version = "2.38.1"
 dependencies = [
+ "isard-geodesy",
  "isard-layers",
  "js-sys",
  "serde",

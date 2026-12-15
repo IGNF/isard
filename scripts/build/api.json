@@ -584,6 +584,58 @@
     },
     {
       "api": {
+        "json": true,
+        "module": "imagery",
+        "record": true
+      },
+      "doc": "A camera of the vehicle, as its calibration file gives it (pixels and metres)",
+      "fields": [
+        {
+          "api": {
+            "ts": "number | string"
+          },
+          "doc": "Its id in the images' URLs (`{cameraId}`)",
+          "name": "id",
+          "type": "Id"
+        },
+        {
+          "api": {},
+          "doc": "Panorama frame to camera (x right, y down, z forward), row-major",
+          "name": "rotation",
+          "type": "[f64;9]"
+        },
+        {
+          "api": {},
+          "doc": "In the panorama frame, metres",
+          "name": "position",
+          "type": "[f64;3]"
+        },
+        {
+          "api": {},
+          "doc": "The intrinsic matrix, row-major: focal x, skew, center x; 0, focal y, center y; 0, 0, 1. A focal of 0: a 360°\ncamera, its image equirectangular",
+          "name": "projection",
+          "type": "[f64;9]"
+        },
+        {
+          "api": {},
+          "doc": "The image's width and height",
+          "name": "size",
+          "type": "[f64;2]"
+        },
+        {
+          "api": {
+            "ts": "CameraDistortion"
+          },
+          "doc": "`MicMac`'s radial distortion, if any",
+          "name": "distortion",
+          "type": "Option<Distortion>"
+        }
+      ],
+      "kind": "struct",
+      "name": "CameraCalibration"
+    },
+    {
+      "api": {
         "settings": true
       },
       "doc": "The camera's limits, as the map keeps them (its `settings`)",
@@ -1212,6 +1264,37 @@
           "name": "Controls"
         }
       ]
+    },
+    {
+      "api": {
+        "json": true,
+        "module": "imagery",
+        "name": "CameraDistortion",
+        "record": true
+      },
+      "doc": "`MicMac`'s radial distortion: its principal point, its r³, r⁵, r⁷ coefficients, the radius it holds to (pixels)",
+      "fields": [
+        {
+          "api": {},
+          "doc": "The principal point of the distortion (pixels)",
+          "name": "pps",
+          "type": "[f64;2]"
+        },
+        {
+          "api": {},
+          "doc": "The r³, r⁵, r⁷ coefficients",
+          "name": "poly357",
+          "type": "[f64;3]"
+        },
+        {
+          "api": {},
+          "doc": "The radius past which the distortion no longer holds (pixels)",
+          "name": "limit",
+          "type": "Option<f64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "Distortion"
     },
     {
       "api": {
@@ -3093,6 +3176,78 @@
       ],
       "kind": "struct",
       "name": "OgcTiles"
+    },
+    {
+      "api": {
+        "json": true,
+        "module": "imagery",
+        "record": true
+      },
+      "doc": "A panorama of the orientations file: where it is, which way it faces, its frame",
+      "fields": [
+        {
+          "api": {
+            "ts": "number | string"
+          },
+          "doc": "Its id in the images' URLs (`{panoId}`), its order in the file without one",
+          "name": "id",
+          "type": "Id"
+        },
+        {
+          "api": {
+            "ts": "LonLat"
+          },
+          "doc": "Longitude, latitude (degrees)",
+          "name": "lon_lat",
+          "type": "[f64;2]"
+        },
+        {
+          "api": {},
+          "doc": "Metres, as the file gives it (above the geoid in Lambert-93)",
+          "name": "altitude",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "The vehicle's heading, degrees clockwise from true north",
+          "name": "heading",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "The panorama frame to east, north, up, row-major: the vehicle's attitude turned to true north",
+          "name": "rotation",
+          "type": "[f64;9]"
+        }
+      ],
+      "kind": "struct",
+      "name": "PanoramaPlace"
+    },
+    {
+      "api": {
+        "json": true,
+        "module": "imagery",
+        "record": true
+      },
+      "doc": "The panoramas of an orientations file, and the CRS their positions were read in",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Its name: the page's, else the GeoJSON's `crs` member, else `EPSG:2154`",
+          "name": "crs",
+          "type": "String"
+        },
+        {
+          "api": {
+            "ts": "PanoramaPlace[]"
+          },
+          "doc": "In the file's order",
+          "name": "panoramas",
+          "type": "Vec<PanoramaPlace>"
+        }
+      ],
+      "kind": "struct",
+      "name": "PanoramaPlaces"
     },
     {
       "api": {
@@ -6282,6 +6437,28 @@
     {
       "api": {
         "function": true,
+        "internal": true,
+        "json": true,
+        "module": "imagery",
+        "returns": "CameraCalibration"
+      },
+      "async": false,
+      "doc": "The camera of a 360° photo whose middle faces `heading` (degrees clockwise from north)\n\n# Errors\n\nNever in practice: a camera always makes its JSON",
+      "export": "panoramaPhotoCamera",
+      "flags": [],
+      "kind": "function",
+      "name": "panorama_photo_camera",
+      "params": [
+        {
+          "name": "heading",
+          "type": "f64"
+        }
+      ],
+      "returns": "Result<String, JsError>"
+    },
+    {
+      "api": {
+        "function": true,
         "json": true,
         "module": "imagery",
         "returns": "KlvFrame[]"
@@ -6681,6 +6858,62 @@
         {
           "name": "carry",
           "type": "&str"
+        }
+      ],
+      "returns": "Result<String, JsError>"
+    },
+    {
+      "api": {
+        "function": true,
+        "internal": true,
+        "json": true,
+        "module": "imagery",
+        "returns": "CameraCalibration[]"
+      },
+      "async": false,
+      "doc": "The cameras of a calibration file (a JSON array: `id`, `rotation`, `position`, `projection`, `size`,\n`distortion`), checked\n\n# Errors\n\nThrows when the text is not such an array",
+      "export": "readPanoramaCalibrations",
+      "flags": [],
+      "kind": "function",
+      "name": "read_panorama_calibrations",
+      "params": [
+        {
+          "name": "text",
+          "type": "&str"
+        }
+      ],
+      "returns": "Result<String, JsError>"
+    },
+    {
+      "api": {
+        "function": true,
+        "internal": true,
+        "json": true,
+        "module": "imagery",
+        "returns": "PanoramaPlaces"
+      },
+      "async": false,
+      "doc": "The panoramas of an orientations file (GeoJSON points: each one's position, `id`, `heading`, `pitch`, `roll` in\nthe CRS's grid), their positions in `crs` (else the file's `crs` member, else Lambert-93), each turned to true north.\nThe CRSs the page registered by a proj4 definition come with it (`crsDefinitionsAfter`: their names, and their\nparameters one after the other), this module not holding the geodesy module's names\n\n# Errors\n\nThrows when the text is not such a GeoJSON or its CRS is not known",
+      "export": "readPanoramaOrientations",
+      "flags": [],
+      "kind": "function",
+      "name": "read_panorama_orientations",
+      "params": [
+        {
+          "name": "text",
+          "type": "&str"
+        },
+        {
+          "name": "crs",
+          "type": "Option<String>"
+        },
+        {
+          "name": "registered_names",
+          "type": "Vec<String>"
+        },
+        {
+          "name": "registered_parameters",
+          "type": "&[f64]"
         }
       ],
       "returns": "Result<String, JsError>"
