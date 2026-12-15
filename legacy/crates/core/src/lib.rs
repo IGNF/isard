@@ -19,7 +19,6 @@
 //! - `data`: URLs resolved against their document's (the Mapbox Vector Tiles are read by `isard-layers`)
 //! - `networks`: the network layers' style, costs and levels of detail
 //! - `analysis`: what can be seen from points (`viewshed`), lines of sight (`sight`)
-//! - `imagery`: images thrown onto the scene: a camera's (`projector`), a street-level panorama's (`panorama`)
 
 #![forbid(unsafe_code)]
 
@@ -27,7 +26,6 @@ pub mod analysis;
 pub mod cartography;
 pub mod data;
 pub mod draw;
-pub mod imagery;
 pub mod loading;
 pub mod mesh;
 pub mod networks;

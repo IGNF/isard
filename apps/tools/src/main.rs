@@ -17,12 +17,16 @@
 //! - `splat-tiles`: a file of Gaussian splats cut into 3D Tiles with levels of detail (`isard-tiles3d`'s decoders)
 //! - `inspect`: a file read by the crate that owns its format, found by its first bytes (`isard-layers`' LAS, LAZ and
 //!   COPC, `isard-weather`'s GRIB2 and NetCDF, `isard-tiles3d`'s tiles), and what it understands of it
-//! - `tiles`: the tiles a camera chooses (`isard-core`'s camera and tile selection), on the plane or the globe
+//! - `tiles`: the tiles a camera chooses (`isard-map`'s camera, the tiles `isard-layers`' ground streams), on the plane or the globe
+//! - `assets`: the files isard loads from third-party hosts by default (web-ifc, fonts, styles and sprites) gathered
+//!   into a folder for a closed network
 //! - `draws`: a scene's layers prepared without a GPU (`isard-scene`), their draw lists and the frame's passes as a
 //!   backend gets them
 
 #![forbid(unsafe_code)]
 
+#[cfg(not(target_arch = "wasm32"))]
+mod assets;
 mod draws;
 mod geoid_check;
 mod geojson;
@@ -61,6 +65,11 @@ usage:
       A file of Gaussian splats (SOG) cut into 3D Tiles 1.1 with levels of detail, each tile a glb of
       KHR_gaussian_splatting in SPZ, the scene placed at --position, turned by --heading, scaled by --scale (default
       1), its up axis --up (default y); a node of more than --leaf splats (default 65536) holds a level of detail
+  isard assets <folder> --base <url> [--only ifc,fonts,styles] [--last-code <n>]
+      The files isard loads from third-party hosts by default gathered into <folder>, for a closed network where it
+      is served at --base: web-ifc, the labels' fonts, the known vector styles with their sprites and fonts, the
+      styles rewritten to take them from the folder (their sources left as they are); --only a part of them,
+      --last-code the fonts' last character (0x24f: Latin only; default all of Unicode). Prints what to give the map
 
 Each crate on its own, without the map nor a GPU:
   isard inspect <file> [--page <file>] [--chunk <file>]
@@ -69,8 +78,8 @@ Each crate on its own, without the map nor a GPU:
       glb, b3dm, i3dm, pnts or cmpt (isard-tiles3d: meshes, points, images, features). A COPC file's head alone takes
       its hierarchy page (--page) and a chunk of it (--chunk) apart
   isard tiles [--center <lon,lat>] [--zoom <z>] [--pitch <deg>] [--bearing <deg>] [--size <w>x<h>] [--globe]
-      The tiles the camera chooses (isard-core): how many at each level, the first by loading priority, on the globe
-      its blend with the plane (defaults: Paris, zoom 15, straight down, 1920x1080)
+      The tiles the camera chooses (isard-layers' ground, streamed): how many at each level, the most wanted first,
+      on the globe its blend with the plane (defaults: Paris, zoom 15, straight down, 1920x1080)
   isard draws [--center <lon,lat>] [--zoom <z>] [--pitch <deg>] [--bearing <deg>] [--size <w>x<h>] [--blocks <n>]
       A grid of --blocks × --blocks buildings (default 3) and circles prepared by the scene (isard-scene) for the
       camera's frame (defaults: Paris, zoom 17, pitch 55): their draw lists, the frame's passes walked from its graph,
@@ -79,7 +88,7 @@ Each crate on its own, without the map nor a GPU:
 CRSs: EPSG:4326, EPSG:3857, Lambert-93 (EPSG:2154), CC42 to CC50 (3942 to 3950), the UTM zones (326xx, 327xx,
 258xx), the overseas grids (5490, 2972, 2975, 4471, 4467), the polar grids (3413, 3995, 3031, 32661, 32761)";
 
-/// A command's words: its positional arguments and its options (`--name value`, `--flag`)
+/// A command's words: its positional arguments and its options (`--name value` or `--name=value`, `--flag`)
 pub(crate) struct Args {
     positional: Vec<String>,
     options: Vec<(String, Option<String>)>,
@@ -97,7 +106,11 @@ impl Args {
         let mut words = words.peekable();
 
         while let Some(word) = words.next() {
-            if !word.starts_with("--") {
+            if word.starts_with("--")
+                && let Some((name, value)) = word.split_once('=')
+            {
+                args.options.push((name.to_owned(), Some(value.to_owned())));
+            } else if !word.starts_with("--") {
                 args.positional.push(word);
             } else if FLAGS.contains(&word.as_str()) {
                 args.options.push((word, None));
@@ -298,6 +311,7 @@ fn run(command: &str, args: &Args) -> Result<String, String> {
         "attitudes" => &["--crs", "--geoid"],
         "proj-check" => &["--fixture", "--geoid-fixture", "--write"],
         "splat-tiles" => &["--position", "--heading", "--scale", "--up", "--leaf"],
+        "assets" => &["--base", "--only", "--last-code"],
         "inspect" => &["--page", "--chunk"],
         "draws" => &["--center", "--zoom", "--pitch", "--bearing", "--size", "--blocks"],
         "tiles" => &["--center", "--zoom", "--pitch", "--bearing", "--size", "--globe"],
@@ -313,6 +327,8 @@ fn run(command: &str, args: &Args) -> Result<String, String> {
         "heights" => heights(args),
         "attitudes" => attitudes(args),
         "splat-tiles" => splat_tiles::run(args),
+        #[cfg(not(target_arch = "wasm32"))]
+        "assets" => assets::run(args),
         "inspect" => inspect::run(args),
         "draws" => draws::run(args),
         "tiles" => tiles::run(args),

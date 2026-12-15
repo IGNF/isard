@@ -52,7 +52,7 @@ A **functional core in an imperative shell**, close to a hexagonal architecture 
   same frame (the native scenes compared image by image).
 - **The browser's and the developer's side**: `packages/typescript`. The API an application calls, the canvas and its
   events, the network, the workers, the formats read.
-- **A machine's side**: `legacy/crates/tools`, the native command line `isard`. Files read and written around
+- **A machine's side**: `apps/tools`, the native command line `isard`. Files read and written around
   `crates/domain/geodesy`: data prepared before the map by the computations the map runs
   ([data prepared before the map](./guide/prepare)).
 - **A native window's side**: `apps/native`, the application `isard-native`. The engine driven without a browser
@@ -140,7 +140,7 @@ the base every trade uses. A trade has a crate of its own only when its WebAssem
 | `legacy/crates/renderers/metal` | the second renderer (#529), Metal without wgpu: the WGSL modules translated to MSL by naga, each material's pipelines made from its description; the scene's whole frame drawn from its lists (the ground, the vector tiles, the layers, 3D Tiles, point clouds, splats, picking, probes) and compared with wgpu's pictures of the same scenes; the native app's `--backend metal` |
 | `legacy/crates/renderers/scenes` | the scenes both renderers' tests draw alike (their data, how two pictures are compared): a dev-dependency of the renderers, named `isard-test-scenes`, beside them since only they draw it |
 | `legacy/crates/weather`         | GRIB2 and classic NetCDF files read into grids of longitudes and latitudes (a model's wind), the wind through a city's streets, the flow layers' particles                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `legacy/crates/tools`           | the command line `isard`, native: GeoJSON and GeoTIFF reprojected, altitudes to ellipsoidal heights and back, panorama attitudes to true north, the projections checked against PROJ; each crate played on its own (`inspect`, `tiles`, `draws`); built and run in the checks (`bun run test:tools`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `apps/tools`           | the command line `isard`, native: GeoJSON and GeoTIFF reprojected, altitudes to ellipsoidal heights and back, panorama attitudes to true north, the projections checked against PROJ; each crate played on its own (`inspect`, `tiles`, `draws`); built and run in the checks (`bun run test:tools`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 
 It ships as thirteen WebAssembly modules, each loaded only when needed (sizes near their budgets in `scripts/build/size.ts`, which `bun run lint` holds them to; `bun run build` prints today's):
 
@@ -448,7 +448,7 @@ it is today, where it goes, and why.
   convergence and the scale factor, the ECEF and east-north-up frames, attitudes to true north), moved out of
   `legacy/crates/core`: the engine runs them in the map, the SDK's built-in CRSs through its WebAssembly module (embedded in
   the package, compiled the first time a CRS needs it, its calls synchronous, the bulk paths one call for all their points), the
-  native command line `legacy/crates/tools` before the map. The geoid's grids are described by a manifest read when the crate is
+  native command line `apps/tools` before the map. The geoid's grids are described by a manifest read when the crate is
   built. _Why_: one source of truth per domain, kept by people who need not know the engine
   ([changing the geodesy](./contribute/geodesy)); the map and the data prepared for it give the same numbers, checked
   against PROJ (`isard proj-check`, [#497](https://github.com/IGNF/isard/issues/497)).
