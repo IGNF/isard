@@ -23,7 +23,7 @@ pub enum AltitudeReference {
 /// gives it as JSON (`addProjectedImage`, `addVideo`), `klvCamera` makes it from a drone video's metadata
 #[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(isard_api, api(record, module = "map", json))]
+#[cfg_attr(isard_api, api(record, module = "imagery", json))]
 pub struct ProjectorCamera {
     /// Where it stands
     #[cfg_attr(isard_api, api(ts = "LonLat"))]

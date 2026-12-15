@@ -1,6 +1,6 @@
 //! A drone video's metadata (`isard_layers::imagery::klv`, MISB ST 0601) for the SDK: its packets read, a packet's
 //! camera, the camera at a time of the video. The packets and the cameras cross as JSON, the facade reading them back
-//! (`map/module.api.ts`)
+//! (`imagery/module.api.ts`)
 
 use isard_layers::imagery::klv::{self, KlvFrame};
 use isard_layers::imagery::projector::ProjectorCamera;
@@ -27,7 +27,7 @@ fn ground(at: Option<&js_sys::Function>) -> Option<impl Fn([f64; 2]) -> Option<f
 /// The KLV packets (MISB ST 0601) of a drone video's metadata: the video's own MPEG-TS file (its metadata's stream,
 /// timed from its first frame) or a stream of packets alone (timed by their Precision Time Stamp from the first), in
 /// the order of their times
-#[cfg_attr(isard_api, api(function, module = "map", json, returns = "KlvFrame[]"))]
+#[cfg_attr(isard_api, api(function, module = "imagery", json, returns = "KlvFrame[]"))]
 #[wasm_bindgen(js_name = parseKlv)]
 #[must_use]
 pub fn parse_klv(#[cfg_attr(isard_api, api(ts = "ArrayBuffer | Uint8Array"))] data: &JsValue) -> String {
@@ -43,7 +43,7 @@ pub fn parse_klv(#[cfg_attr(isard_api, api(ts = "ArrayBuffer | Uint8Array"))] da
 /// Throws when `frame` is not a packet
 #[cfg_attr(
     isard_api,
-    api(function, module = "map", json, returns = "ProjectorCamera | undefined")
+    api(function, module = "imagery", json, returns = "ProjectorCamera | undefined")
 )]
 #[wasm_bindgen(js_name = klvCamera)]
 #[expect(
@@ -71,7 +71,7 @@ pub fn klv_camera(
 /// Throws when `frames` are not packets
 #[cfg_attr(
     isard_api,
-    api(function, module = "map", json, returns = "ProjectorCamera | undefined")
+    api(function, module = "imagery", json, returns = "ProjectorCamera | undefined")
 )]
 #[wasm_bindgen(js_name = klvCameraAt)]
 #[expect(

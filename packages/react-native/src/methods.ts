@@ -330,6 +330,7 @@ export const METHODS = [
   'ifcStoreyArrived',
   'image',
   'imageSize',
+  'imageryModule',
   'inChunks',
   'index',
   'info',

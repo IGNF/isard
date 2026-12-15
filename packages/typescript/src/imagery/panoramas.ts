@@ -12,11 +12,11 @@
  * ```
  */
 import { getCrs, gridNorth } from '../geodesy/geodesy.api.ts';
-import { panoramaAhead, panoramaEyeHeight, panoramaNearest } from '../map/module.api.ts';
 import type { FirstPersonView, LonLat } from '../types.ts';
 import { fetchOk } from '../util/fetch.ts';
 import { RAD } from '../util/geo.ts';
 import { isNumbers, isRecord } from '../util/guards.ts';
+import { panoramaAhead, panoramaEyeHeight, panoramaNearest } from './module.api.ts';
 
 /** What the panoramas of either kind take */
 interface PanoramaLook {

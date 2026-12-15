@@ -3,9 +3,9 @@
  * engine. */
 
 import { type InScene, type SceneHost, type SceneTarget, sceneTarget } from '../map/in-scene.ts';
-import type { ProjectorCamera } from '../map/module.api.ts';
 import { request } from '../util/fetch.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
+import type { ProjectorCamera } from './module.api.ts';
 
 export interface ProjectedImageOptions {
   /** The photo: a URL (from another origin, it must allow it: CORS), an image of the page, a file or an image bitmap */

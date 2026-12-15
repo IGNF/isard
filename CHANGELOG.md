@@ -17,8 +17,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 ### Changed
 
 - A drone video's KLV metadata read by isard's Rust (slice 24.3): `parseKlv`, `klvCamera` and `klvCameraAt` are
-  generated from `isard-layers::imagery::klv` into the map module (`map/module.api.ts`, the packets and cameras crossing
-  as JSON; `imagery/klv.ts` is gone), with `KlvFrame` and its `KlvPlatform`, `KlvSensor`, `KlvFrameCenter`, and
+  generated from `isard-layers::imagery::klv` into a module of their own, compiled at their first call
+  (`bindings/imagery`, `imagery/module.api.ts`, the packets and cameras crossing as JSON: the map module compiled with
+  the first map stays as it was; `imagery/klv.ts` is gone), with `KlvFrame` and its `KlvPlatform`, `KlvSensor`, `KlvFrameCenter`, and
   `ProjectorCamera` declared once in Rust. `klvCameraAt`'s second parameter is named `seconds`. A video given its
   metadata hands its packets to the engine once (`setProjectorKlv`), which takes each frame's camera from them at the
   video's time (`setProjectorTime`), aimed at the relief it has loaded: the page no longer computes a camera per frame.

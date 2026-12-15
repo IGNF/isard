@@ -3,7 +3,8 @@
  * `api(function, module = "geodesy")`, written in `geodesy/geodesy.api.ts` as a function that makes the module ready
  * (`geodesy()`, compiled the first time) then calls it; those of `bindings/geodesy-texts` (`module = "geodesy-texts"`)
  * the same way on their own module (`geodesyTexts()`); those of `bindings/map` (`module = "map"`) in `map/module.api.ts`
- * on the map module (`mapModule()`); and the records they take and give (`api(record)`).
+ * on the map module (`mapModule()`), those of `bindings/imagery` (`module = "imagery"`) in `imagery/module.api.ts` on
+ * the imagery module (`imageryModule()`); and the records they take and give (`api(record)`).
  *
  * isard's conventions, read from the declaration:
  * - two parameters `lon`, `lat` one after the other are one `lonLat: LonLat`;
@@ -41,6 +42,7 @@ const MODULES: Record<string, { glue: string; as: string; ready: string; file: s
   geodesy: { glue: '../wasm/isard_geodesy.js', as: 'projections', ready: 'geodesy', file: 'geodesy' },
   'geodesy-texts': { glue: '../wasm/isard_geodesy_texts.js', as: 'texts', ready: 'geodesyTexts', file: 'geodesy' },
   map: { glue: '../wasm/isard_map.js', as: 'mapWasm', ready: 'mapModule', file: 'map' },
+  imagery: { glue: '../wasm/isard_imagery.js', as: 'imageryWasm', ready: 'imageryModule', file: 'imagery' },
 };
 
 /** The files written: where, what their header says, where `LonLat` comes from */
@@ -59,6 +61,15 @@ const FILES: Record<string, { path: string; about: string[]; lonLat: string }> =
     about: [
       "The functions of the map module (bindings/map on crates/domain/map): the map's time, each making the module ready,",
       'compiled from the package the first time (`map/module.ts`), then calling it',
+    ],
+    lonLat: '../types.ts',
+  },
+  imagery: {
+    path: 'packages/typescript/src/imagery/module.api.ts',
+    about: [
+      "The functions of the imagery module (bindings/imagery on crates/domain/layers' imagery): a drone video's metadata",
+      "and the panoramas' walk, each making the module ready, compiled from the package the first time",
+      '(`imagery/module.ts`), then calling it',
     ],
     lonLat: '../types.ts',
   },

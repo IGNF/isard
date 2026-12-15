@@ -1914,7 +1914,7 @@
     {
       "api": {
         "json": true,
-        "module": "map",
+        "module": "imagery",
         "name": "KlvFrameCenter",
         "record": true
       },
@@ -2159,7 +2159,7 @@
     {
       "api": {
         "json": true,
-        "module": "map",
+        "module": "imagery",
         "record": true
       },
       "doc": "One packet of a video's metadata: when, the platform and its sensor (degrees and metres; `None` where the packet\ndoes not say)",
@@ -3121,7 +3121,7 @@
     {
       "api": {
         "json": true,
-        "module": "map",
+        "module": "imagery",
         "name": "KlvPlatform",
         "record": true
       },
@@ -3212,7 +3212,7 @@
     {
       "api": {
         "json": true,
-        "module": "map",
+        "module": "imagery",
         "record": true
       },
       "doc": "A camera an image is thrown from, as it saw the scene: what it leaves out takes the projector's defaults. The page\ngives it as JSON (`addProjectedImage`, `addVideo`), `klvCamera` makes it from a drone video's metadata",
@@ -3708,7 +3708,7 @@
     {
       "api": {
         "json": true,
-        "module": "map",
+        "module": "imagery",
         "name": "KlvSensor",
         "record": true
       },
@@ -5887,7 +5887,7 @@
       "api": {
         "function": true,
         "json": true,
-        "module": "map",
+        "module": "imagery",
         "returns": "ProjectorCamera | undefined"
       },
       "async": false,
@@ -5919,7 +5919,7 @@
       "api": {
         "function": true,
         "json": true,
-        "module": "map",
+        "module": "imagery",
         "returns": "ProjectorCamera | undefined"
       },
       "async": false,
@@ -6199,7 +6199,7 @@
       "api": {
         "function": true,
         "internal": true,
-        "module": "map"
+        "module": "imagery"
       },
       "async": false,
       "doc": "The index of the nearest panorama of `positions` ahead of the eye on panorama `here` looking at `bearing` (degrees\nclockwise from north), or behind it when not `forward`; -1 for none",
@@ -6231,7 +6231,7 @@
       "api": {
         "function": true,
         "internal": true,
-        "module": "map"
+        "module": "imagery"
       },
       "async": false,
       "doc": "The eye's height above the ground on a panorama standing `height` metres above the ellipsoid, the relief at\n`ground` there (undefined where not known)",
@@ -6255,7 +6255,7 @@
       "api": {
         "function": true,
         "internal": true,
-        "module": "map"
+        "module": "imagery"
       },
       "async": false,
       "doc": "The index of the panorama nearest to `lon`, `lat` among `positions` (longitude, latitude each); -1 for none",
@@ -6283,7 +6283,7 @@
       "api": {
         "function": true,
         "json": true,
-        "module": "map",
+        "module": "imagery",
         "returns": "KlvFrame[]"
       },
       "async": false,

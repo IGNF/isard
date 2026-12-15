@@ -3,10 +3,10 @@
  * camera from it at the video's time), set again in a new engine. */
 
 import { type InScene, type SceneHost, type SceneTarget, sceneTarget } from '../map/in-scene.ts';
-import { type KlvFrame, type ProjectorCamera, parseKlv } from '../map/module.api.ts';
 import { request } from '../util/fetch.ts';
 import { checkUrl } from '../util/requests.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
+import { type KlvFrame, type ProjectorCamera, parseKlv } from './module.api.ts';
 
 /** A corner of a quad in space: where it stands, and metres above the ground under the quad's middle (default 0) */
 export type QuadCorner = [lon: number, lat: number, height?: number];

@@ -12,7 +12,7 @@ use std::collections::HashMap;
 /// does not say)
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(isard_api, api(record, module = "map", json))]
+#[cfg_attr(isard_api, api(record, module = "imagery", json))]
 pub struct KlvFrame {
     /// Seconds from the video's start (its first frame's time stamp), or from the first packet's without the video's
     pub time: f64,
@@ -34,7 +34,7 @@ pub struct KlvFrame {
 /// The platform's attitude (degrees)
 #[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(isard_api, api(record, module = "map", json, name = "KlvPlatform"))]
+#[cfg_attr(isard_api, api(record, module = "imagery", json, name = "KlvPlatform"))]
 pub struct Platform {
     /// Clockwise from north
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -52,7 +52,7 @@ pub struct Platform {
 /// frame's center (metres)
 #[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(isard_api, api(record, module = "map", json, name = "KlvSensor"))]
+#[cfg_attr(isard_api, api(record, module = "imagery", json, name = "KlvSensor"))]
 pub struct Sensor {
     /// Longitude, latitude (degrees)
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -84,7 +84,7 @@ pub struct Sensor {
 /// The point at the middle of the frame, on the ground
 #[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(isard_api, api(record, module = "map", json, name = "KlvFrameCenter"))]
+#[cfg_attr(isard_api, api(record, module = "imagery", json, name = "KlvFrameCenter"))]
 pub struct FrameCenter {
     /// Longitude, latitude (degrees)
     #[cfg_attr(isard_api, api(ts = "LonLat"))]

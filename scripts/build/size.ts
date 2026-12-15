@@ -348,10 +348,15 @@ export const BUDGETS = {
   //      (slice 12.5): 39.2 KB measured, +5.0 KB (the templates written and escaped, five functions and their strings)
   // 43.3 raised from 41.2 when a raster's `{time}` moved there from the SDK's TypeScript (`urlAtTime`, slice 12.5): 41.2 KB
   //      measured, the basemaps' seas and former names (#700) and the template at a time
-  // 112.6 raised from 43.3 when a drone video's KLV metadata (`parseKlv`, `klvCamera`, `klvCameraAt`) and the panoramas'
-  //      walk moved there from the SDK's TypeScript (slice 24.3): 107.2 KB measured, +66 KB, most of it serde_json and
-  //      the serde readers of the packets and cameras crossing as JSON (crossing them as numbers would not need it)
-  isard_map: 112.6,
+  // 43.3 kept when a drone video's KLV metadata and the panoramas' walk moved into Rust (slice 24.3): in the imagery
+  //      module, not here (107.2 KB with them and serde_json), so that the first map compiles no more than before
+  isard_map: 43.3,
+  /** The imagery module (bindings/imagery on crates/domain/layers' imagery: a drone video's KLV metadata read and its
+   * cameras, the panoramas' walk), embedded in base64 in a module of the package and compiled at its first call, with
+   * its bindings */
+  // 91.4 set with the module (slice 24.3): 87.0 KB measured (its WebAssembly 199 KB raw: the KLV reader, serde_json and
+  //      the serde readers of the packets and cameras crossing as JSON), out of the map module compiled with the first map
+  isard_imagery: 91.4,
   /** The package's modules (every .js under dist, its folders included, but the workers and the bindings in dist/wasm,
    * budgets of their own), all together; each gzipped on its own here, smaller minified in an application's bundle, and many in it
    * only when imported */
@@ -551,6 +556,7 @@ export const checkSizes = (): boolean => {
     isard_geodesy_texts: ['wasm/isard_geodesy_texts_wasm.js', 'wasm/isard_geodesy_texts.js'],
     isard_features: ['wasm/isard_features_wasm.js', 'wasm/isard_features.js'],
     isard_map: ['wasm/isard_map_wasm.js', 'wasm/isard_map.js'],
+    isard_imagery: ['wasm/isard_imagery_wasm.js', 'wasm/isard_imagery.js'],
     modules,
     bindings: ['wasm/isard_webgpu.js', 'wasm/isard_points.js'],
     'other bindings': [
