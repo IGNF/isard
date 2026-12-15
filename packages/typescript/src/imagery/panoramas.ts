@@ -91,6 +91,8 @@ export interface PanoramaHost {
   firstPerson(): Readonly<Required<FirstPersonView>> | undefined;
   setFirstPerson(view: FirstPersonView | undefined): void;
   elevationAt(lonLat: LonLat): number | undefined;
+  /** Resolves once the map has loaded and drawn everything in view */
+  whenIdle(): Promise<void>;
   /** Follows the clicks on the map (with the ground clicked), the keys typed on it and its wheel (taken from the
    * map's own); returns what stops */
   listen(
@@ -99,6 +101,10 @@ export interface PanoramaHost {
     wheel: (e: WheelEvent) => void,
   ): () => void;
 }
+
+/** The longest wait for the relief under a panorama's eye to load (`followRelief`): IGN's relief tiles at the view's
+ * center arrive within a second or two */
+const RELIEF_WAIT_MS = 5000;
 
 interface Calibration {
   id: number | string;
@@ -375,7 +381,25 @@ export class Panoramas {
       bearing: bearing ?? eye?.bearing ?? pano.heading,
       ...(eye ? { pitch: eye.pitch, fov: eye.fov } : {}),
     });
+    this.followRelief(pano).catch(report);
     await this.show(index);
+  }
+
+  /**
+   * Keeps the eye at the panorama's cameras while the relief under it refines: the eye's height counts from the ground
+   * the map has loaded, of which a walk entered right after the map was made, or a street first seen from afar, gets
+   * the finer tiles only later. Once the map has loaded what it shows (`RELIEF_WAIT_MS` at most: a map drawing a video
+   * never goes idle), the height is set again from the ground then, if the eye is still on that panorama.
+   */
+  private async followRelief(pano: Panorama): Promise<void> {
+    await Promise.race([this.host.whenIdle(), new Promise((resolve) => setTimeout(resolve, RELIEF_WAIT_MS))]);
+
+    const eye = this.host.firstPerson();
+    const height = panoramaEyeHeight(pano.height, this.host.elevationAt(pano.lonLat));
+    // The eye's place comes back through the map's projection: equal to about a millimetre
+    const there = eye && Math.hypot(eye.lonLat[0] - pano.lonLat[0], eye.lonLat[1] - pano.lonLat[1]) < 1e-8;
+
+    if (eye && there && eye.height !== height) this.host.setFirstPerson({ ...eye, height });
   }
 
   /** Ends the walk: the panorama hidden, the camera turning around a point again, above where the eye stood */

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { getCrs, gridNorth } from '../../src/geodesy/geodesy.api.ts';
 import { loadPanoramas, type PanoramaHost, photoCamera } from '../../src/imagery/panoramas.ts';
 import { panoramaxPanoramas, panoramaxSequence } from '../../src/imagery/panoramax.ts';
-import type { LonLat } from '../../src/types.ts';
+import type { FirstPersonView, LonLat } from '../../src/types.ts';
 
 const original = { fetch: globalThis.fetch, createImageBitmap: globalThis.createImageBitmap };
 
@@ -29,6 +29,7 @@ const host = () => {
     firstPerson: () => undefined,
     setFirstPerson: () => {},
     elevationAt: () => 30,
+    whenIdle: () => Promise.resolve(),
     listen: () => () => {},
   };
 
@@ -94,6 +95,37 @@ describe('360° photos as panoramas', () => {
     // Once only
     panoramas.remove();
     expect(forgotten).toEqual(['set']);
+  });
+
+  test('walked in before the relief is fine: the eye kept at the cameras once the map has loaded it', async () => {
+    const { h } = host();
+    let ground = 30;
+    let eye: FirstPersonView | undefined;
+    let idle = () => {};
+
+    globalThis.fetch = (async () => new Response(new Blob([new Uint8Array(4)]))) as unknown as typeof fetch;
+    globalThis.createImageBitmap = (async () => ({ close: () => {} })) as unknown as typeof createImageBitmap;
+
+    const panoramas = await loadPanoramas(
+      {
+        ...h,
+        elevationAt: () => ground,
+        firstPerson: () => (eye ? { height: 1.7, pitch: 90, fov: 75, ...eye } : undefined),
+        setFirstPerson: (view) => {
+          eye = view;
+        },
+        whenIdle: () => new Promise<void>((resolve) => (idle = resolve)),
+      },
+      { photos: [{ url: 'a.jpg', lonLat: [2.33, 48.87] }] },
+    );
+
+    await panoramas.enter({ index: 0 });
+    expect(eye?.height).toBe(2.5);
+    // Finer relief tiles: the ground 1 m lower there
+    ground = 29;
+    idle();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(eye?.height).toBe(3.5);
   });
 });
 

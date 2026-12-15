@@ -1066,6 +1066,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   it were not drawn. The center and the world's size count in the comparison, as the rasters' do (tests
   `vector_tiles_follow_a_pan`, `models_follow_a_pan`).
 
+### Fixed
+
+- A walk among panoramas entered before the street's relief tiles are loaded (`panoramas.enter` right after the map
+  is made) keeps the eye at the cameras: once the map has loaded what it shows, the eye's height is set again from the
+  finer ground. The eye stood higher or lower by the difference of the coarse and the fine relief, depending on when
+  the tiles arrived.
+
 ## [2.38.1] - 2026-11-23
 
 With `isard-react-native` and `isard-map` (Python) 2.38.1.
