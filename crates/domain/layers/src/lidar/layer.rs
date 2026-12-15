@@ -24,7 +24,7 @@ mod requests;
 use super::files::PointCloudFile;
 use super::pick::{Anchor, PointCloudPoint};
 use super::source::{Content, Files, PointCloudSource};
-use super::style::PointStyle;
+use super::style::{PointCloudStyle, PointStyle};
 use super::task::Vertices;
 use glam::{DMat4, DVec2, DVec3};
 use heads::Cloud;
@@ -90,6 +90,67 @@ pub enum FilesSource {
     Own(OwnFiles),
 }
 
+/// The zoom of the cells the application's own files are asked for, unless it says (`addPointCloud`'s `minZoom`):
+/// about a square kilometre, `LiDAR HD`'s tiles
+pub const CELL_ZOOM: u32 = 14;
+
+/// Requests a second to the Géoplateforme (data.geopf.fr allows 10)
+pub const GEOPLATEFORME_RATE: f64 = 8.0;
+
+/// What a point cloud reads: one file, or the files of a cloud cut in tiles
+#[derive(Clone)]
+pub enum Opened {
+    /// A COPC file, an EPT's `ept.json`, a Potree's `metadata.json` or `cloud.js`
+    File(String),
+    /// Files opened as the view reaches them
+    Files(FilesSource),
+}
+
+impl Opened {
+    /// What a cloud reads from its URL and its files (`addPointCloud`'s `url`, `files`): its files when it has some
+    /// (a URL ending in `.vpc` its VPC's), else its file
+    ///
+    /// # Errors
+    ///
+    /// A 3D Tiles tileset (any JSON but an EPT's or a Potree's: the 3D Tiles layer draws its points), or neither a URL
+    /// nor files
+    pub fn of(url: Option<String>, files: Option<FilesSource>) -> Result<Self, String> {
+        if let Some(url) = &url {
+            let path = url.split(['?', '#']).next().unwrap_or(url).to_ascii_lowercase();
+            let extension = std::path::Path::new(&path).extension().and_then(|e| e.to_str());
+            let tileset = extension == Some("json") && !super::files::is_ept(&path) && !super::files::is_potree(&path);
+
+            if tileset {
+                return Err(format!(
+                    "addPointCloud does not read 3D Tiles ({url}): use addTiles3d({{ url, pointSize, maxScreenSpaceError }})"
+                ));
+            }
+            if extension == Some("vpc") {
+                return Ok(Self::Files(FilesSource::Vpc(url.clone())));
+            }
+        }
+
+        match (url, files) {
+            (_, Some(files)) => Ok(Self::Files(files)),
+            (Some(url), None) => Ok(Self::File(url)),
+            (None, None) => Err("a point cloud wants `url` or `files`".into()),
+        }
+    }
+
+    /// Requests a second at most, unless the application says: the Géoplateforme's for a cloud on data.geopf.fr or cut
+    /// in files (`LiDAR HD`'s tiles are there), no limit elsewhere (infinite)
+    #[must_use]
+    pub fn requests_per_second(&self) -> f64 {
+        let on_geoplateforme =
+            |url: &str| url.starts_with("https://data.geopf.fr/") || url.starts_with("http://data.geopf.fr/");
+
+        match self {
+            Self::File(url) if !on_geoplateforme(url) => f64::INFINITY,
+            Self::File(_) | Self::Files(_) => GEOPLATEFORME_RATE,
+        }
+    }
+}
+
 /// What the application says of a cloud's CRS beyond its files (`addPointCloud`'s `geoid`, `verticalScale`,
 /// `verticalOffset`): each, when said, over what a file says
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -101,26 +162,6 @@ pub struct PointCloudCrs {
     pub vertical_scale: Option<f64>,
     /// Metres added to its altitudes where it stands (after the scale and the geoid); else 0
     pub vertical_offset: Option<f64>,
-}
-
-impl PointCloudCrs {
-    /// From the page's three numbers: the geoid (1 yes, 0 no, else unsaid), the vertical scale and offset (not a
-    /// number: unsaid)
-    #[must_use]
-    pub fn from_page(numbers: &[f64]) -> Self {
-        let at = |i: usize| numbers.get(i).copied().filter(|v| v.is_finite());
-
-        Self {
-            // 1 or 0 exactly, the page's flag: anything else unsaid
-            geoid: at(0).and_then(|v| match v.to_bits() {
-                b if b == 1f64.to_bits() => Some(true),
-                b if b == 0f64.to_bits() => Some(false),
-                _ => None,
-            }),
-            vertical_scale: at(1).filter(|v| *v > 0.0),
-            vertical_offset: at(2),
-        }
-    }
 }
 
 /// What the last frame of a point cloud did (the page's `PointCloudStats`; `gpu_bytes`: its `gpuMb` in bytes), the
@@ -233,6 +274,8 @@ pub struct PointCloudLayer {
     draws: PointDraws,
     /// How its points are drawn and loaded (`set_style`)
     style: PointStyle,
+    /// Requests a second at most (`set_requests_per_second`): no limit by default
+    requests_per_second: f64,
     /// The intensities of the first node, when the style gives no range
     auto_intensity: Option<[f64; 2]>,
     /// The nodes the frame draws, their points on the GPU
@@ -269,11 +312,8 @@ impl PointCloudLayer {
         tasks: Rc<RefCell<HostedTasks>>,
         host: Rc<dyn Host>,
     ) -> Result<Self, String> {
-        let draws = PointDraws::new(
-            gpu,
-            &super::style::palette(&[]),
-            &super::style::ramp_texels(&super::style::ELEVATION_RAMP),
-        )?;
+        let style = PointCloudStyle::default();
+        let draws = PointDraws::new(gpu, &style.palette(), &style.ramp())?;
         let mut layer = Self {
             resolve,
             crs_options: crs,
@@ -287,6 +327,7 @@ impl PointCloudLayer {
             queue: VecDeque::new(),
             draws,
             style: PointStyle::default(),
+            requests_per_second: f64::INFINITY,
             auto_intensity: None,
             drawn: Vec::new(),
             seen: None,
@@ -372,13 +413,19 @@ impl PointCloudLayer {
         self.stats
     }
 
-    /// How its points are drawn and loaded from now on, the colors of the 256 classes (RGBA, alpha 0 hides a class)
-    /// and the ramp of the altitudes (256 RGBA texels)
-    pub fn set_style(&mut self, gpu: &dyn Gpu, style: PointStyle, (palette, ramp): (&[u8], &[u8])) {
-        self.style = style;
-        self.draws.set_palette(gpu, palette);
-        self.draws.set_ramp(gpu, ramp);
+    /// How its points are drawn and loaded from now on: their look, its classes' colors and its ramp of the altitudes
+    /// sent to the GPU's tables (the nodes' points stay as they are)
+    pub fn set_style(&mut self, gpu: &dyn Gpu, style: &PointCloudStyle) {
+        self.style = style.points();
+        self.draws.set_palette(gpu, &style.palette());
+        self.draws.set_ramp(gpu, &style.ramp());
         self.host.redraw();
+    }
+
+    /// Requests a second at most from now on (a server limiting them: `lidar::files::requests_per_second`); infinite
+    /// for none
+    pub fn set_requests_per_second(&mut self, per_second: f64) {
+        self.requests_per_second = if per_second > 0.0 { per_second } else { f64::INFINITY };
     }
 
     /// The file a node of the tree is in, once its head is read
@@ -402,7 +449,7 @@ impl PointCloudLayer {
 
         streaming.max_error = style.max_error;
         streaming.policy.max_weight = usize::try_from(style.budget).unwrap_or(usize::MAX);
-        streaming.policy.requests_per_second = if style.rate > 0.0 { style.rate } else { f64::INFINITY };
+        streaming.policy.requests_per_second = self.requests_per_second;
         // A 429 or 503 halves the requests in flight for a while, as the rasters'
         streaming.policy.throttle = true;
         // Nothing asked past the map's budget: the nodes of the view are kept (`touch`), as the 3D Tiles'
@@ -611,5 +658,51 @@ impl Drop for PointCloudLayer {
         for request in requests {
             self.stop(request);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_cloud_reads_its_file_its_vpc_or_its_files_never_a_tileset() {
+        let opened = |url: Option<&str>, files| Opened::of(url.map(str::to_owned), files);
+
+        assert!(matches!(
+            opened(Some("https://h.org/a.copc.laz"), None),
+            Ok(Opened::File(_))
+        ));
+        assert!(matches!(
+            opened(Some("https://h.org/e/ept.json"), None),
+            Ok(Opened::File(_))
+        ));
+        assert!(matches!(
+            opened(Some("lion/metadata.json?v=2"), None),
+            Ok(Opened::File(_))
+        ));
+        assert!(matches!(
+            opened(Some("paris.vpc"), Some(FilesSource::LidarHd)),
+            Ok(Opened::Files(FilesSource::Vpc(url))) if url == "paris.vpc"
+        ));
+        assert!(matches!(
+            opened(None, Some(FilesSource::LidarHd)),
+            Ok(Opened::Files(FilesSource::LidarHd))
+        ));
+        assert!(opened(Some("https://h.org/tileset.json"), None).is_err_and(|e| e.contains("addTiles3d")));
+        assert!(opened(None, None).is_err_and(|e| e.contains("`url` or `files`")));
+    }
+
+    #[test]
+    fn the_geoplateforme_s_clouds_and_those_cut_in_files_at_its_rate() {
+        let rate = |url: Option<&str>, files| Opened::of(url.map(str::to_owned), files).unwrap().requests_per_second();
+
+        assert_eq!(
+            rate(Some("https://data.geopf.fr/chunk/a.copc.laz"), None),
+            GEOPLATEFORME_RATE
+        );
+        assert_eq!(rate(None, Some(FilesSource::LidarHd)), GEOPLATEFORME_RATE);
+        assert_eq!(rate(Some("survey.vpc"), None), GEOPLATEFORME_RATE);
+        assert!(rate(Some("https://h.org/a.copc.laz"), None).is_infinite());
     }
 }

@@ -17,8 +17,10 @@
  *   the host `companions` names, written by hand in TypeScript
  * - map layer: a class with `map_layer` (the models), a layer the map adds (`method`) that is not a feature layer: its
  *   file (`file`), what its constructor takes first (`deps`), its options, the engine call adding it from its options
- *   marked `option` (`engine_add`) or from what the converter `creation` makes of them once (a model's `blob:` URL,
- *   let go by its `release` once the layer is removed), its settings (as a layer's: `relink` sends one again once the
+ *   marked `option` (`engine_add`; one with `convert = "<converter>"` passed as that converter makes it: a point
+ *   cloud's CRS as the page's function) or from what the converter `creation` makes of them once (a model's `blob:`
+ *   URL, let go by its `release` once the layer is removed), its options extending a flattened struct's (`flatten`: a
+ *   point cloud's style, each of its fields an option, which its presets name too), its settings (as a layer's: `relink` sends one again once the
  *   layers of a new engine are all there; `merge`: the setter takes some of its fields, the others kept; `companion`: a
  *   method of the layer's base called with the new value; `send`: the base's method sending it, with what the layer
  *   knows besides), its queries (a method `query = "<engine call>"` whose answer the function `convert` reads, or
@@ -219,8 +221,9 @@ export interface MapLayer {
   /** The map's method adding it, the engine call doing so from the values of its creation, in its order */
   method: string;
   add: Call & { name: string };
-  /** The values of its creation (camel case): its options marked `option`, or the fields of what `creation` makes */
-  creation: string[];
+  /** The values of its creation (camel case): its options marked `option`, or the fields of what `creation` makes;
+   * each passed as the converter `convert` makes it, if it has one */
+  creation: { name: string; convert: string | undefined }[];
   /** The converter making the values of its creation once from its options, with their `release`, if any */
   prepare: string | undefined;
   /** The hand-written class it extends rather than the map's `Layer` (`base`, in its converters' module), and that
@@ -530,13 +533,17 @@ const mapLayerAdd = (api: Api, layer: string, method: Signature): MapLayerAdd =>
   };
 };
 
+/** A map layer's options, those of the structs it flattens (`flatten`: a point cloud's style) in place of their field */
+export const optionFields = (api: Api, options: Declared): Field[] =>
+  (options.fields ?? []).flatMap((f) => (f.api.flatten ? optionFields(api, structOf(api, f.type)) : [f]));
+
 const presetsOf = (api: Api, options: Declared): MapLayerPreset[] =>
   api.items
     .filter((item) => item.kind === 'struct' && item.api.preset && item.api.options === options.name)
     .map((preset) => {
       const fields = preset.fields ?? [];
       const params = fields.filter((f) => f.api.param === true);
-      const isOption = (field: Field): boolean => options.fields?.some((f) => f.name === field.name) === true;
+      const isOption = (field: Field): boolean => optionFields(api, options).some((f) => f.name === field.name);
       const presetValue = (field: Field): MapLayerPreset['values'][number] => {
         const convert = text(field.api.convert);
         const value = convert ? `${convert}(${params.map((p) => camel(p.name)).join(', ')})` : text(field.api.value);
@@ -572,10 +579,12 @@ const mapLayers = (api: Api): MapLayer[] =>
       const prepare = text(declared.api.creation);
       const values = text(declared.api.values);
       const creation = add.params.map((p) => {
-        if (!prepare && !values && !options.fields?.some((f) => f.name === p.name && f.api.option))
+        const option = options.fields?.find((f) => f.name === p.name && f.api.option);
+
+        if (!prepare && !values && !option)
           throw new Error(`api: ${declared.name}'s ${add.name} takes ${p.name}, not an option of its creation`);
 
-        return camel(p.name);
+        return { name: camel(p.name), convert: text(option?.api.convert) };
       });
       const methods = declared.methods ?? [];
 

@@ -14,7 +14,7 @@ import { addFeatureLayer, type FeatureLayerSpec, isFeatureLayerSpec } from '../d
 import type { PhotoOptions } from '../imagery/photos.ts';
 import type { Layer } from '../layers/layers.ts';
 import type { ShaderLayerOptions } from '../layers/shader.ts';
-import type { PointCloudOptions } from '../lidar/pointclouds.ts';
+import type { PointCloudOptions } from '../lidar/pointclouds.api.ts';
 import type { GeoMap } from '../map.ts';
 import type { GroundOptions } from '../relief/ground.ts';
 import type { ArchiveOptions } from '../types.api.ts';

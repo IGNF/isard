@@ -48,8 +48,6 @@ export {
   type IgnPreset,
   LIDAR_HD_FOOTPRINTS,
   lambert93Grid,
-  lidarHd,
-  lidarHdFiles,
 } from './cartography/geoplateforme.ts';
 export type { TextPart } from './cartography/glyphs.ts';
 export { DEFAULT_FONT, GLYPHS_URL } from './cartography/glyphs.ts';
@@ -202,17 +200,13 @@ export { CustomLayer } from './layers/custom.ts';
 export { Layer } from './layers/layers.ts';
 export type { ShaderAttribute, ShaderLayerOptions } from './layers/shader.ts';
 export { ShaderLayer } from './layers/shader.ts';
-export type {
-  ClassStyle,
-  PointCloudFile,
-  PointCloudFiles,
-  PointCloudFilesSource,
-  PointCloudOptions,
-  PointCloudStyle,
-  PointColor,
-  VirtualPointCloud,
-} from './lidar/pointclouds.ts';
-export { CLASSIFICATIONS, ELEVATION_RAMP, PointCloudLayer, vpcFiles } from './lidar/pointclouds.ts';
+export {
+  lidarHd,
+  lidarHdFiles,
+  PointCloudLayer,
+  type PointCloudOptions,
+  vpcFiles,
+} from './lidar/pointclouds.api.ts';
 export type { Effect, EffectOptions } from './map/effect.ts';
 export type { FollowedLayer, FollowedWfs } from './map/follow.ts';
 export type { HoverPicking } from './map/hover-pick.ts';
@@ -281,6 +275,9 @@ export type {
 export type {
   ArchiveOptions,
   BlankTile,
+  ClassStyle,
+  Edl,
+  EdlStyle,
   FeatureLayerData,
   FollowWfsOptions,
   IfcElement,
@@ -294,9 +291,15 @@ export type {
   ModelInstance,
   ModelPath,
   ModelPosition,
+  PointCloudFile,
+  PointCloudFiles,
+  PointCloudFilesSource,
+  PointCloudStyle,
+  PointColor,
   RasterStyle,
   RasterTime,
   Tiles3dStyle,
+  VirtualPointCloud,
 } from './types.api.ts';
 export type {
   AnimationOptions,

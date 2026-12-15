@@ -1751,11 +1751,11 @@ fn copc_clipped() {
 /// `isard-wgpu`'s `copc_edl_clipped`: `copc_edl` cut by `COPC_CLIP`, the lit points cut as the frame's are
 #[test]
 fn copc_edl_clipped() {
-    let nan = f64::NAN;
-
     copc_picture(
         "copc_edl_clipped",
-        Some(&[2.0, 4.0, 4.0, 0.0, 1.0, 1.0, 1.4, 0.0, 18.0, nan, nan, nan, nan, nan]),
+        Some(
+            r#"{"colorBy":"elevation","pointSize":4,"maxPointSize":4,"sizeMode":"fixed","edl":true,"elevationRange":[0,18]}"#,
+        ),
         Some(&COPC_CLIP),
     );
 }
@@ -1765,11 +1765,11 @@ fn copc_edl_clipped() {
 /// the scene's "offscreen" node), then laid over the frame (`Material::Edl`)
 #[test]
 fn copc_edl() {
-    let nan = f64::NAN;
-
     copc_picture(
         "copc_edl",
-        Some(&[2.0, 4.0, 4.0, 0.0, 1.0, 1.0, 1.4, 0.0, 18.0, nan, nan, nan, nan, nan]),
+        Some(
+            r#"{"colorBy":"elevation","pointSize":4,"maxPointSize":4,"sizeMode":"fixed","edl":true,"elevationRange":[0,18]}"#,
+        ),
         None,
     );
 }
@@ -1777,11 +1777,11 @@ fn copc_edl() {
 /// `copc_file`'s root drawn by Metal from the scene's list, styled by the page's numbers (`style`, its classes and ramp
 /// grey) if any, as the layer looks it (`PointStyle::look`), cut by `clip` (`setClipVolume`'s numbers, above the
 /// ellipsoid) if any, compared with wgpu's picture `name`
-fn copc_picture(name: &str, style: Option<&[f64]>, clip: Option<&[f64]>) {
+fn copc_picture(name: &str, style: Option<&str>, clip: Option<&[f64]>) {
     use isard_graphic_engine::renderer::points::{PointDraws, PointNode, PointsFrame};
     use isard_layers::lidar::copc::{Copc, Head, Key, parse_page};
     use isard_layers::lidar::frame::{Units, geodetic, node_grid};
-    use isard_layers::lidar::style::PointStyle;
+    use isard_layers::lidar::style::PointCloudStyle;
 
     let Some(renderer) = Renderer::new() else {
         let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
@@ -1829,7 +1829,10 @@ fn copc_picture(name: &str, style: Option<&[f64]>, clip: Option<&[f64]>) {
     let frame = frame(gpu, (&camera, &view));
     // As the layer looks and places them (`PointStyle::look`, `lidar::layer`'s `place_node`): the file has colors, its
     // altitudes its header's
-    let parsed = style.map_or_else(PointStyle::default, PointStyle::parse);
+    let parsed = style
+        .map_or_else(|| Ok(PointCloudStyle::default()), PointCloudStyle::from_json)
+        .expect("the page's style")
+        .points();
     let look = parsed.look(true, Some([header.min[2], header.max[2]]), None);
     let (strength, radius) = parsed.edl;
     let shading = (strength > 0.0).then_some(isard_graphic_engine::renderer::edl::Shading {
@@ -1852,9 +1855,8 @@ fn copc_picture(name: &str, style: Option<&[f64]>, clip: Option<&[f64]>) {
         canvas: frame.canvas,
         near_far: (view.near, view.far),
     };
-    let default_ramp = isard_layers::lidar::style::ramp_texels(&isard_layers::lidar::style::ELEVATION_RAMP);
-    let mut draws =
-        PointDraws::new(gpu, &isard_layers::lidar::style::palette(&[]), &default_ramp).expect("the points' tables");
+    let defaults = PointCloudStyle::default();
+    let mut draws = PointDraws::new(gpu, &defaults.palette(), &defaults.ramp()).expect("the points' tables");
 
     if style.is_some() {
         let grey: Vec<u8> = (0..=255u8).flat_map(|v| [v, v, v, 255]).collect();
