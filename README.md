@@ -177,7 +177,7 @@ legacy/crates/engine/           the map without a GPU: camera moves, layers, bud
 legacy/crates/renderers/wgpu/   the engine exported to JavaScript, on wgpu (WebGPU); natively too
 legacy/crates/renderers/metal/  the second renderer: the scene's lists on Metal without wgpu, compared with wgpu's pictures
 legacy/crates/renderers/scenes/ the scenes both renderers' tests draw alike
-legacy/crates/tools/            the command line isard: data reprojected, heights, panoramas prepared before the map  tested natively
+apps/tools/                     the command line isard: data reprojected, heights, panoramas prepared before the map  tested natively
 packages/typescript/            the npm package isard: GeoMap, layer handles, overlays, workers
 packages/react-native/          the npm package isard-react-native: the map in a React Native app's WebView
 packages/python/                the Python package isard-map: the map as a Jupyter widget (anywidget)

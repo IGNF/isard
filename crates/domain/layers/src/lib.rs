@@ -28,6 +28,7 @@ pub mod coordinate_grids;
 pub mod feature_layers;
 #[cfg(feature = "fields")]
 pub mod fields;
+pub mod imagery;
 #[cfg(feature = "lidar")]
 pub mod lidar;
 pub mod maplibre_style;

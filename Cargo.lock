@@ -1239,7 +1239,6 @@ version = "2.38.1"
 dependencies = [
  "flate2",
  "glam",
- "isard-core",
  "isard-data",
  "isard-geodesy",
  "isard-graphic-engine",
@@ -1247,6 +1246,7 @@ dependencies = [
  "isard-map",
  "isard-rhi",
  "isard-scene",
+ "isard-system",
  "serde_json",
  "tiff",
 ]

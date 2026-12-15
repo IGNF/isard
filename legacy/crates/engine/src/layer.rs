@@ -204,7 +204,7 @@ pub trait LayerState: isard_map::map::layers::Layer {
 }
 
 /// An extrusion layer of the scene's: its links to the networks, its drape, picked, solid
-impl LayerState for isard_scene::city::extrusions::ExtrusionLayer {
+impl LayerState for isard_layers::city::extrusion::ExtrusionLayer {
     fn solid(&self) -> bool {
         true
     }
@@ -230,7 +230,7 @@ impl LayerState for isard_layers::feature_layers::circles::CircleLayer {
 }
 
 /// A volume layer of the scene's: picked when its list takes part in picking
-impl LayerState for isard_scene::city::volumes::VolumeLayer {
+impl LayerState for isard_layers::city::volumes::VolumeLayer {
     fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
         Some(self)
     }
@@ -414,7 +414,7 @@ macro_rules! scene_layer {
 }
 
 scene_layer!(
-    isard_scene::city::extrusions::ExtrusionLayer,
+    isard_layers::city::extrusion::ExtrusionLayer,
     isard_layers::feature_layers::fills::FillLayer,
 );
 
@@ -437,7 +437,7 @@ macro_rules! drawing_layer {
 
 drawing_layer!(
     isard_layers::feature_layers::circles::CircleLayer,
-    isard_scene::city::volumes::VolumeLayer,
+    isard_layers::city::volumes::VolumeLayer,
 );
 
 /// A flow layer: its trails listed (`Flow::step`, asked by the page each frame, moves its particles)

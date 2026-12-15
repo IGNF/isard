@@ -1,0 +1,13 @@
+//! Domain · imagery — images of the world placed where they were taken: street-level panoramas, drone and aircraft
+//! videos with their KLV metadata, images thrown onto the scene from the camera that took them. The drawing is the
+//! graphic engine's (`renderer::projections`, the shaders of `shaders/media/`).
+//!
+//! - `klv`: a video's KLV metadata (MISB ST 0601) read from an MPEG-TS stream or from packets alone, and the camera of
+//!   each packet, as a projector throws the video's frame
+//! - `panorama`: a panorama's place, its frame and its cameras (intrinsics, radial distortion), each camera's matrix
+//!   from the local frame of a view
+//! - `projector`: a camera an image is thrown from, as the page gives it and as the view sees from it
+
+pub mod klv;
+pub mod panorama;
+pub mod projector;

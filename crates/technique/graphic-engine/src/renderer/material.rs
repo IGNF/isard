@@ -1359,7 +1359,7 @@ impl Material {
         match self {
             Self::Custom(id) => super::custom::get(id).vertices,
             Self::Blocks { .. } => one(&BLOCK_BUFFER, Topology::Triangles),
-            // A volume's vertex as a fill's (`mesh::volumes::VolumeVertex`): seen from inside as from outside
+            // A volume's vertex as a fill's (the city volumes' `VolumeVertex`): seen from inside as from outside
             Self::TileFills { .. } | Self::Fills { .. } | Self::Volumes => one(&FILL_BUFFER, Topology::Triangles),
             Self::TileLines { .. } | Self::TileGlow => one(&PIECE_BUFFER, Topology::Strip),
             // A small triangle over each piece's texel

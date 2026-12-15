@@ -1,6 +1,8 @@
 /** KLV metadata (MISB ST 0601): packets read alone and from an MPEG-TS stream, timed; the camera of a packet, aimed at
  * its frame's center or by its angles, interpolated at a video's time */
 import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { type KlvFrame, klvCamera, klvCameraAt, parseKlv } from '../../src/imagery/klv.ts';
 
 const KEY = [0x06, 0x0e, 0x2b, 0x34, 0x02, 0x0b, 0x01, 0x01, 0x0e, 0x01, 0x03, 0x01, 0x01, 0x00, 0x00, 0x00];
@@ -178,5 +180,57 @@ describe('KLV metadata', () => {
     expect(klvCameraAt(frames, -1)?.height).toBeCloseTo(1000);
     expect(klvCameraAt(frames, 20)?.height).toBeCloseTo(1100);
     expect(klvCameraAt([], 1)).toBeUndefined();
+  });
+});
+
+describe('KLV metadata against tests/fixtures/klv.json (read by isard-layers too)', () => {
+  const fixture = JSON.parse(readFileSync(join(import.meta.dir, '../../../../tests/fixtures/klv.json'), 'utf8'));
+  const bytes = (hex: string) => Uint8Array.from(hex.match(/../g) ?? [], (pair) => Number.parseInt(pair, 16));
+  /** Every number of `read` within the fixture's tolerance of `expected`'s, the same keys present */
+  const near = (read: unknown, expected: unknown, path: string): void => {
+    if (typeof expected === 'number') {
+      expect(typeof read, path).toBe('number');
+      expect(Math.abs((read as number) - expected), path).toBeLessThanOrEqual(
+        fixture.tolerance * Math.max(1, Math.abs(expected)),
+      );
+    } else if (expected && typeof expected === 'object') {
+      const keys = (value: object) =>
+        Object.keys(value).filter((k) => (value as Record<string, unknown>)[k] !== undefined);
+
+      expect(keys(read as object).sort(), path).toEqual(keys(expected).sort());
+      Object.entries(expected).forEach(([k, v]) => {
+        near((read as Record<string, unknown>)[k], v, `${path}.${k}`);
+      });
+    } else expect(read ?? null, path).toEqual(expected as object | null);
+  };
+
+  test("MISB ST 0601.8's example Local Set: the values the standard gives", () => {
+    const [frame] = parseKlv(bytes(fixture.misb.packet));
+
+    expect(frame?.timestamp).toBe(fixture.misb.items[0].value);
+    expect(frame?.platform.heading).toBeCloseTo(159.974365, 5);
+    expect(frame?.sensor.position?.[1]).toBeCloseTo(60.17682297, 7);
+    expect(frame?.frameCenter?.position[0]).toBeCloseTo(29.15789012, 7);
+  });
+
+  test('packets alone and from an MPEG-TS stream, their cameras, the cameras at times', () => {
+    fixture.streams.forEach((stream: Record<string, unknown> & { name: string; bytes: string }) => {
+      const frames = parseKlv(bytes(stream.bytes));
+
+      near(frames, stream.frames, stream.name);
+      near(
+        frames.map((f) => klvCamera(f) ?? null),
+        stream.cameras,
+        `${stream.name} cameras`,
+      );
+      near(
+        frames.map((f) => klvCamera(f, () => 500) ?? null),
+        stream.camerasOnRelief,
+        `${stream.name} on the relief`,
+      );
+      (stream.camerasAt as { time: number; camera: unknown }[]).forEach(({ time, camera }) => {
+        near(klvCameraAt(frames, time) ?? null, camera, `${stream.name} at ${time}`);
+      });
+    });
   });
 });

@@ -1,6 +1,6 @@
 /**
  * A closed network in React: the map's requests kept on the network's servers (`setAllowedOrigins`, for the whole page,
- * before the map), PLAN IGN's style, sprite and fonts from a folder gathered by `npx isard-assets` (`glyphs`, the
+ * before the map), PLAN IGN's style, sprite and fonts from a folder gathered by `isard assets` (`glyphs`, the
  * style's URL), its tiles from the Géoplateforme, a `<VectorTiles>` with its `<Raster>` and `<Labels>`. A raster of
  * OpenStreetMap's tiles, off the network: its requests refused before they go out, counted in a state.
  */
@@ -51,7 +51,7 @@ const App = () => {
         <h1>A closed network</h1>
         <p>
           The map's requests kept on the network's servers: PLAN IGN's style, sprite and fonts from a folder gathered by
-          <code> isard-assets</code>, its tiles from the Géoplateforme. OpenStreetMap's tiles, off the network, are
+          <code> isard assets</code>, its tiles from the Géoplateforme. OpenStreetMap's tiles, off the network, are
           refused before they go out.
         </p>
         <p>{refusals}</p>

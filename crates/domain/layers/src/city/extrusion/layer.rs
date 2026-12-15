@@ -8,8 +8,8 @@
 //! over the ground at the block's centroid. A translucent layer is drawn in two passes, depth then color, so that each
 //! pixel shows its nearest face only.
 //!
-//! The blocks of a batch are sorted by square of a grid over their centroids (`isard_core::city::extrusion::chunk_blocks`), each
-//! one's triangles together: only the squares in view are drawn, a batch of a whole city as a tile's.
+//! The blocks of a batch are sorted by square of a grid over their centroids (`extrusion::chunk_blocks`), each one's
+//! triangles together: only the squares in view are drawn, a batch of a whole city as a tile's.
 //!
 //! Linked to a network layer (`linkExtrusionNetwork`), each block takes the travel time to it from the network's node
 //! values (two nodes and the cost from each, per block: `setExtrusionAnchors`), so that the buildings recolor with the
@@ -19,6 +19,7 @@
 //! through its overlay (`Overlay::prepare_draped`).
 
 use crate::Frame;
+use crate::city::extrusion;
 use glam::DVec2;
 use isard_data::style::layer::LayerStyle;
 use isard_graphic_engine::renderer::draw::{Bindings, Blocks, Draw, DrawList, Material, Mesh, Pass, Passes, Resources};
@@ -27,7 +28,6 @@ use isard_graphic_engine::renderer::overlay::{DRAPE_MARGIN, DrapeStyle, Overlay}
 use isard_graphic_engine::scene::pieces::Grid;
 use isard_graphic_engine::scene::shapes::Polygons;
 use isard_graphic_engine::scene::world_shift;
-use isard_layers::city::extrusion;
 use isard_map::camera::visible;
 use isard_map::camera::visible::{Look, Visible};
 use isard_rhi::memory::{Buffer, BufferUse, Gpu, Table, TableFormat};
@@ -74,7 +74,7 @@ struct Batch {
 }
 
 /// An extrusion layer: its batches (by key) of blocks, with their own feature tables, and the ramp and style they
-/// share. What it draws in a frame is a draw list (`isard_core::draw`), a draw per batch in view, which the backend
+/// share. What it draws in a frame is a draw list (`isard_graphic_engine::renderer::draw`), a draw per batch in view, which the backend
 /// encodes (`render::draw`): the draw's mesh and bindings its batch's handle
 pub struct ExtrusionLayer {
     /// The batches, and their handles by key (the keys' order the drawing's)

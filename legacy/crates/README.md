@@ -8,13 +8,13 @@ they are. `geodesy` already belongs to the target and stays in `crates/`.
 isard's core is a Rust workspace (`Cargo.toml` at the root) compiled to WebAssembly. The TypeScript package
 (`packages/typescript`) loads the modules it builds and drives them; the [architecture](../../docs/architecture.md) shows how
 the two sides work together. The same domain computations also run natively, before the map, in a command line
-(`tools`).
+([`apps/tools`](../../apps/tools/), outside `legacy/`).
 
 **Crates follow the layers, folders follow the trades.** Cargo enforces dependencies only between crates, so the
 boundaries that must hold for years are crate boundaries: the pure computation (`core`), the scene without a GPU (`scene`: the layers' state and draw lists),
 the map without a GPU (`engine`: its camera's moves, its layers and their loading within budgets, its host behind ports),
 the renderers gathered in `renderers/` (`renderers/wgpu`, `renderers/metal`: the only crates that know the GPU, each
-drawing the scene's lists), the command line (`tools`). Within a crate, each trade has a folder named as it
+drawing the scene's lists). Within a crate, each trade has a folder named as it
 is in the engine and in the SDK (`core/src/cartography/`, `core/src/city/`…). A trade gets a crate of its own only
 when it is loaded apart, for performance (`lidar`, `weather`, `tiles3d`: a WebAssembly module fetched only by the maps
 that use it), or owned by another team and kept self-contained (`geodesy`). The trades, the base and the rules:
@@ -29,7 +29,6 @@ flowchart TB
     core["<b>core</b><br/>the base: camera, views, tiles in view,<br/>raster pool, draw list, geometry, styles<br/>the trades: cartography, relief, city,<br/>networks, analysis, imagery"]
   end
   geodesy["<b>geodesy</b><br/>ellipsoids, geoid, projections,<br/>convergence, ECEF and ENU"]
-  tools["<b>tools</b><br/>the command line: data<br/>prepared before the map<br/><i>native</i>"]
   subgraph addons["Loaded apart: a module each, decoded in workers, with its first layer"]
     tiles3d["<b>tiles3d</b><br/>3D Tiles: tree, traversal, decoding"]
     lidar["<b>lidar</b><br/>COPC, EPT, Potree: octree, traversal, LAZ"]
@@ -49,7 +48,6 @@ flowchart TB
   lidar --> core
   weather --> core
   core --> geodesy
-  tools --> geodesy
 ```
 
 | Crate                                   | Package             | In one line                                                                                                                                                                                                                                                                           | Browser            |
@@ -61,11 +59,10 @@ flowchart TB
 | [`scene`](scene/)                       | `isard-scene`       | the scene without a GPU (#529): the layers' state and what they prepare each frame, their draw lists, the frame walked from its graph                                                                                                                                                 | no                 |
 | [`renderers/metal`](renderers/metal/)   | `isard-metal`       | the second renderer, Metal without wgpu (#529): the frame's graph walked on `isard-rhi`'s Metal backend, the scene's lists drawn from the same WGSL and material descriptions, compared with wgpu's pictures | no (native, Apple) |
 | [`renderers/scenes`](renderers/scenes/) | `isard-test-scenes` | the scenes the renderers' tests draw alike (their data, how two pictures are compared): a dev-dependency of the renderers                                                                                                                                                             | no (tests)         |
-| [`tools`](tools/)                       | `isard-tools`       | the command line `isard`: GeoJSON and GeoTIFF reprojected, altitudes to ellipsoidal heights and back, panorama attitudes to true north, the projections checked against PROJ                                                                                                          | no (native)        |
 
 `geodesy` depends on nothing of the others; the others on it for the domain; `weather`, `tiles3d` and `lidar` on
 `core`; `scene` on them; `engine` on `scene`; the renderers on `scene` (and `renderers/wgpu` on `engine`). Nothing
-depends on a renderer or on `tools` but the native application (`apps/native`, outside `legacy/crates/`: an application, not
+depends on a renderer but the native application (`apps/native`, outside `legacy/crates/`: an application, not
 a layer), which opens the map in a window. Three classes, checked by `bun run lint` (`scripts/lint/dependency-rule.ts`):
 
 - **pure**: `geodesy`, `core`, `scene`, `tiles3d`, `lidar`, `weather`: no GPU, no browser, no I/O (but behind the
@@ -76,8 +73,6 @@ a layer), which opens the map in a window. Three classes, checked by `bun run li
   the scene needs nothing of it. Their GPU memory, pipelines and devices are the target's `isard-rhi` backends
   (`crates/systems/rhi`), their materials, draw lists and WGSL `isard-graphic-engine`'s; what stays here walks a
   frame's graph on each API.
-
-`tools` is the pure crates' I/O for a machine, files in and out.
 
 ## The base and the crates loaded apart
 
@@ -151,7 +146,7 @@ loads, not where it is built from.
 
 | I want to…                                        | Look in                                                                                                                                                                                                                                                                            |
 | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| draw a new layer over the ground                  | its state and draw lists in `scene/src/<trade>/` (as `scene/src/city/volumes.rs`; the target's in `crates/domain/layers`, as `feature_layers/circles.rs`), its material described in `graphic-engine/src/renderer/material.rs` and its WGSL in `graphic-engine/src/shaders/`, both renderers drawing it from them; its page API in `renderers/wgpu/src/render/layers/` (the `#[wasm_bindgen]` methods); its pure geometry in `core` (as `isard_graphic_engine::scene::shapes` for fills, `isard_graphic_engine::scene::pieces` for lines) |
+| draw a new layer over the ground                  | its state and draw lists in `scene/src/<trade>/` (the target's in `crates/domain/layers`, as `feature_layers/circles.rs` or `city/volumes.rs`), its material described in `graphic-engine/src/renderer/material.rs` and its WGSL in `graphic-engine/src/shaders/`, both renderers drawing it from them; its page API in `renderers/wgpu/src/render/layers/` (the `#[wasm_bindgen]` methods); its pure geometry in `core` (as `isard_graphic_engine::scene::shapes` for fills, `isard_graphic_engine::scene::pieces` for lines) |
 | change a projection, the geoid, the convergence   | `../../crates/domain/geodesy/src/projection/`, `../../crates/domain/geodesy/src/geoid.rs`; checked against PROJ by `tests/fixtures/crs.json` (`cargo run -p isard-tools -- proj-check`)                                                                                                                                    |
 | change the camera, a flat view, the tiles in view | `../../crates/domain/map/src/camera.rs`, `camera/plane.rs`, `camera/tiles.rs`, `core/src/view/tiles.rs`                                                                                                                                                                                               |
 | work on one trade                                 | its folder in `core/src/<trade>/`, its layer in `renderers/wgpu/src/render/layers/`, its folder in the SDK: [the trades](../../docs/contribute/domain.md)                                                                                                                             |
@@ -189,7 +184,6 @@ loads, not where it is built from.
 ```sh
 cargo test                                   # every crate, natively
 cargo test -p isard-core                      # one crate
-cargo run --release -p isard-tools -- help      # the command line
 cargo bench -p isard-core                     # benchmarks: core, tiles3d
 cargo clippy --all-targets -- -D warnings    # as the CI runs it (bun run lint runs the wasm targets too)
 cargo clippy -p isard-wgpu --target wasm32-unknown-unknown -- -D warnings   # the engine
