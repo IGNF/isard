@@ -103,9 +103,8 @@ pub struct Engine {
     /// The files being read into grids for the page (`readGrids`), shared with their signals' abort
     #[cfg(target_arch = "wasm32")]
     pub(crate) grid_reads: Rc<RefCell<crate::render::layers::grids::GridReads>>,
-    /// The street wind layers' squares being solved, on the host `setStreetWindTasks` gives
-    pub(crate) street_wind_tasks: isard_system::HostedTasks,
-    /// When the frame the vector tiles' streaming asked for is due (ms, the host's clock; infinite: none asked)
+    /// When the frame asked for later is due (ms, the host's clock; infinite: none asked): the vector tiles'
+    /// streaming's, a street wind square's retry (`wake_at`)
     pub(crate) vector_wake: Rc<std::cell::Cell<f64>>,
     /// The picking pass's target, its requests (`pick`)
     picking: picking::pick::Picking,
@@ -254,7 +253,6 @@ impl Engine {
             loader: None,
             #[cfg(target_arch = "wasm32")]
             grid_reads: Rc::default(),
-            street_wind_tasks: isard_system::HostedTasks::default(),
             vector_wake: Rc::new(std::cell::Cell::new(f64::INFINITY)),
             picking: picking::pick::Picking::default(),
             scene: None,

@@ -11,9 +11,9 @@ use isard_graphic_engine::renderer::draw::{DrawList, Resources};
 #[cfg(target_arch = "wasm32")]
 use isard_layers::fields::image::{self, ImageFields};
 use isard_layers::fields::layer::FlowLayer;
-use isard_layers::fields::street_wind::StreetWindLayer;
 #[cfg(target_arch = "wasm32")]
 use isard_layers::fields::layer::FlowStyle;
+use isard_layers::fields::street_wind::StreetWindLayer;
 #[cfg(target_arch = "wasm32")]
 use isard_layers::fields::wind::{self, FlowField, TimedField, WindComponents};
 #[cfg(target_arch = "wasm32")]
@@ -39,36 +39,17 @@ impl Layer for FlowLayer {
 }
 
 impl Engine {
-    /// The flow layers' step in this frame at `now` (ms, the host's clock), those that play, the street wind layers'
-    /// squares following the view first; another frame asked while one plays or a square changed
+    /// The flow layers' step in this frame at `now` (ms, the host's clock), the street wind layers' squares following
+    /// the view first (`isard_engine::flows`): another frame asked while one plays or a square changed, one at the time
+    /// a square that failed is asked for again
     pub(crate) fn advance_flows(&mut self, now: f64) {
-        let camera = &self.map.nav.camera;
-        let mut again = false;
+        let step = self.map.advance_flows(&self.shared.memory, now);
 
-        for (_, slot) in self.map.layers.iter_mut() {
-            let isard_engine::map::Slot::Layer(layer) = slot else {
-                continue;
-            };
-            let layer: &mut dyn std::any::Any = layer.as_mut();
-            let flow = if layer.is::<StreetWindLayer>() {
-                let Some(street) = layer.downcast_mut::<StreetWindLayer>() else {
-                    continue;
-                };
-
-                match street.follow(&mut self.street_wind_tasks, camera, now) {
-                    Ok(changed) => again |= changed,
-                    Err(error) => crate::host::warn(&format!("isard: {error}")),
-                }
-                &mut street.flow
-            } else if let Some(flow) = layer.downcast_mut::<FlowLayer>() {
-                flow
-            } else {
-                continue;
-            };
-
-            again |= flow.advance(&self.shared.memory, now, camera);
+        for error in &step.errors {
+            crate::host::warn(&format!("isard: {error}"));
         }
-        if again {
+        self.wake_at(step.wake_at);
+        if step.again {
             (self.redraw)();
         }
     }

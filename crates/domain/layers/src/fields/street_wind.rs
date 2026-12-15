@@ -411,6 +411,13 @@ impl StreetWindLayer {
         self.asked.is_some()
     }
 
+    /// When the square that failed is asked for again (ms, the host's clock): a frame is due then though nothing
+    /// moves. Minus infinity when none failed
+    #[must_use]
+    pub const fn retry_at(&self) -> f64 {
+        self.retry_at
+    }
+
     /// Its step for the view of `camera` at `now` (ms, the host's clock): the flows of the square solved shown once
     /// they arrived, a new square asked for when the view left the middle of the last one, none below street level.
     /// Whether what it shows changed

@@ -278,7 +278,7 @@ impl Engine {
 impl Engine {
     /// Asks for a frame at `wake` (ms, the host's clock) unless one is asked for by then: a request of the vector
     /// tiles waiting for its turn, a retry, a cancel, due though nothing moves
-    fn wake_at(&self, wake: Option<f64>) {
+    pub(crate) fn wake_at(&self, wake: Option<f64>) {
         let Some(at) = wake else {
             return;
         };

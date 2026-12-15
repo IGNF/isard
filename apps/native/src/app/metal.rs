@@ -809,9 +809,7 @@ impl Drawing {
 
         // A frame asked for when a request of the vector tiles is due
         if let Some(due) = next.wake_at {
-            let at = Instant::now() + std::time::Duration::from_secs_f64((due - self.now).max(0.0) / 1000.0);
-
-            self.wake_at = Some(self.wake_at.map_or(at, |w| w.min(at)));
+            self.wake_later(due);
         }
 
         Ok(next.again)
@@ -1557,23 +1555,26 @@ fn add_wind(drawing: &mut Drawing, path: Option<&str>) {
 }
 
 impl Drawing {
-    /// The flow layers' step at the frame's time; whether one plays
+    /// The flow layers' step at the frame's time (`isard_engine::flows`); whether one plays or a street wind layer's
+    /// square changed. A frame asked for when a square that failed is asked for again
     fn advance_flows(&mut self) -> bool {
-        let memory = self.renderer.memory();
-        let camera = &self.map.nav.camera;
-        let mut playing = false;
+        let step = self.map.advance_flows(self.renderer.memory(), self.now);
 
-        for (_, slot) in self.map.layers.iter_mut() {
-            let Slot::Layer(layer) = slot else {
-                continue;
-            };
-
-            if let Some(flow) = layer.scene_mut().and_then(|layer| layer.downcast_mut::<FlowLayer>()) {
-                playing |= flow.advance(memory, self.now, camera);
-            }
+        for error in &step.errors {
+            eprintln!("isard-native: {error}");
+        }
+        if let Some(due) = step.wake_at {
+            self.wake_later(due);
         }
 
-        playing
+        step.again
+    }
+
+    /// A frame asked for at `due` (ms, the frame's clock) unless one is asked for sooner
+    fn wake_later(&mut self, due: f64) {
+        let at = Instant::now() + std::time::Duration::from_secs_f64((due - self.now).max(0.0) / 1000.0);
+
+        self.wake_at = Some(self.wake_at.map_or(at, |w| w.min(at)));
     }
 }
 

@@ -286,14 +286,14 @@ impl LayerState for isard_layers::fields::layer::FlowLayer {
     }
 }
 
-/// A street wind layer: its flow layer's state
+/// A street wind layer (its flow layer inside, `crate::flows`)
 impl LayerState for isard_layers::fields::street_wind::StreetWindLayer {
     fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
-        Some(&mut self.flow)
+        Some(self)
     }
 
     fn scene(&self) -> Option<&dyn std::any::Any> {
-        Some(&self.flow)
+        Some(self)
     }
 }
 

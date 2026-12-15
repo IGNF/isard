@@ -8,9 +8,9 @@ use crate::layer::{Frame, Layer};
 use isard_engine::layer::SceneLayer;
 use isard_graphic_engine::renderer::draw::{DrawList, Resources};
 use isard_layers::fields::layer::FlowLayer;
+use isard_layers::fields::street_wind::StreetWindLayer;
 #[cfg(target_arch = "wasm32")]
 use isard_layers::fields::street_wind::Streets;
-use isard_layers::fields::street_wind::StreetWindLayer;
 use wasm_bindgen::prelude::*;
 
 impl Layer for StreetWindLayer {
@@ -40,7 +40,11 @@ impl Engine {
     ///
     /// Throws (to JavaScript) when the trails need a table past the GPU's largest texture
     #[wasm_bindgen(js_name = addStreetWind)]
-    pub fn add_street_wind(&mut self, particles: Option<usize>, trail: Option<usize>) -> Result<u32, crate::host::Error> {
+    pub fn add_street_wind(
+        &mut self,
+        particles: Option<usize>,
+        trail: Option<usize>,
+    ) -> Result<u32, crate::host::Error> {
         let flow = FlowLayer::new(&self.shared.memory, particles.unwrap_or(16384), trail.unwrap_or(24))?;
 
         Ok(self.add_layer(Box::new(StreetWindLayer::new(flow))))
@@ -50,7 +54,12 @@ impl Engine {
     #[cfg(target_arch = "wasm32")]
     #[wasm_bindgen(js_name = setStreetWind)]
     pub fn set_street_wind(&mut self, id: u32, wind: &JsValue) {
-        let component = |i: u32| js_sys::Reflect::get_u32(wind, i).ok().and_then(|x| x.as_f64()).unwrap_or(0.0);
+        let component = |i: u32| {
+            js_sys::Reflect::get_u32(wind, i)
+                .ok()
+                .and_then(|x| x.as_f64())
+                .unwrap_or(0.0)
+        };
 
         if let Some(layer) = self.layer_mut::<StreetWindLayer>(id) {
             layer.set_wind(component(0), component(1));
@@ -76,7 +85,7 @@ impl Engine {
         let layer: &mut dyn std::any::Any = layer.as_mut();
 
         if let Some(layer) = layer.downcast_mut::<StreetWindLayer>() {
-            layer.set_streets(streets, &mut self.street_wind_tasks);
+            layer.set_streets(streets, &mut self.map.street_wind_tasks);
             (self.redraw)();
         }
 
@@ -88,7 +97,8 @@ impl Engine {
     #[cfg(target_arch = "wasm32")]
     #[wasm_bindgen(js_name = setStreetWindTasks)]
     pub fn set_street_wind_tasks(&mut self, host: crate::render::layers::grids::FieldTaskHost) {
-        self.street_wind_tasks
+        self.map
+            .street_wind_tasks
             .set_host(Box::new(crate::render::layers::grids::PageFieldTasks(host)));
     }
 
@@ -96,14 +106,14 @@ impl Engine {
     /// (`fields::street_wind::to_words`), taken by its layer in the next frame
     #[wasm_bindgen(js_name = streetWindArrived)]
     pub fn street_wind_arrived(&mut self, request: u32, words: Box<[u64]>) {
-        self.street_wind_tasks.arrived(request, Ok(words));
+        self.map.street_wind_tasks.arrived(request, Ok(words));
         (self.redraw)();
     }
 
     /// Task `request` of a street wind layer failed (`FieldTaskHost.start`): its square asked for again later
     #[wasm_bindgen(js_name = streetWindFailed)]
     pub fn street_wind_failed(&mut self, request: u32, error: String) {
-        self.street_wind_tasks.arrived(request, Err(error));
+        self.map.street_wind_tasks.arrived(request, Err(error));
         (self.redraw)();
     }
 }
