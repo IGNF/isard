@@ -1,20 +1,21 @@
 //! `isard tiles`: the tiles a camera chooses, without a GPU. The camera of `isard-map` (`camera::Camera`) set
-//! as the page sets it, its frame's view made (`Camera::view`), then the visible tiles selected by the former walk of
-//! the quadtree at 362 pixels, levels 0 to 20 (`select_lifted`: the tiles the ground drawn alone has in a fresh view,
-//! `isard_layers::xyz::ground`, which streams them; it keeps the loading priority and the foveated cone this reports):
-//! the count at each level, the first tiles by loading priority, and on the globe its blend with the plane.
+//! as the page sets it, its frame's view made (`Camera::view`), then the tiles the ground drawn alone streams in a
+//! fresh view (`isard_layers::xyz::ground::GroundTiles`: the graphic engine's streaming over the quadtree at 362
+//! pixels, levels 0 to 20, as the map draws them): the count at each level, the most wanted first, and on the globe
+//! its blend with the plane.
 //!
 //!   isard tiles --center 2.35,48.85 --zoom 15 --pitch 60 --bearing 30 [--size 1920x1080] [--globe]
 
 use crate::Args;
-use isard_core::view::tiles::{Previous, Selected, select_lifted};
 use isard_geodesy::crs::lon_lat;
+use isard_graphic_engine::renderer::pages::Tile;
+use isard_layers::xyz::ground::GroundTiles;
 use isard_map::camera::tiles::ReliefTops;
 use isard_map::camera::{Camera, GLOBE_FULL, GLOBE_NONE, View};
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
-/// Tiles listed by priority after the counts
+/// Tiles listed, the most wanted first, after the counts
 const LISTED: usize = 8;
 
 /// A number option, its default if not given
@@ -60,15 +61,10 @@ pub(crate) fn camera(args: &Args, (zoom, pitch): (f64, f64)) -> Result<Camera, S
     Ok(camera)
 }
 
-/// The tiles the ground of `view` draws, as the scene's ground selects them: no relief, no previous selection
-pub(crate) fn select(view: &View) -> Vec<Selected> {
-    select_lifted(
-        view,
-        (0, isard_layers::xyz::ground::GROUND_MAX_LEVEL),
-        isard_layers::xyz::source::RASTER_PIXELS,
-        f64::INFINITY,
-        (&ReliefTops::default(), &Previous::default()),
-    )
+/// The tiles the ground of `view` draws, as the map streams them in a fresh view (no relief, no frame before), the
+/// most wanted (the nearest to the eye) first
+pub(crate) fn select(view: &View) -> Vec<Tile> {
+    GroundTiles::default().update(view, &ReliefTops::default()).to_vec()
 }
 
 /// The report of `isard tiles`
@@ -83,8 +79,8 @@ pub(crate) fn run(args: &Args) -> Result<String, String> {
     let mut levels = BTreeMap::<u8, usize>::new();
     let mut out = String::new();
 
-    for s in &selected {
-        *levels.entry(s.tile.z).or_default() += 1;
+    for &(z, _, _) in &selected {
+        *levels.entry(z).or_default() += 1;
     }
 
     let center = lon_lat(camera.center);
@@ -120,27 +116,15 @@ pub(crate) fn run(args: &Args) -> Result<String, String> {
     }
     let _ = writeln!(
         out,
-        "{} tiles (the former walk of the quadtree, `select_lifted`), {} in the foveated cone",
-        selected.len(),
-        selected.iter().filter(|s| s.central).count()
+        "{} tiles (isard_layers::xyz::ground::GroundTiles::update)",
+        selected.len()
     );
     for (z, count) in &levels {
         let _ = writeln!(out, "  z{z:<2} {count:>4}");
     }
-    let _ = writeln!(
-        out,
-        "first by priority (distance, raised away from the screen's center):"
-    );
-    for s in selected.iter().take(LISTED) {
-        let _ = writeln!(
-            out,
-            "  {}/{}/{}  priority {:.0}{}",
-            s.tile.z,
-            s.tile.x,
-            s.tile.y,
-            s.priority,
-            if s.central { "  central" } else { "" }
-        );
+    let _ = writeln!(out, "the most wanted first (the nearest to the eye):");
+    for (z, x, y) in selected.iter().take(LISTED) {
+        let _ = writeln!(out, "  {z}/{x}/{y}");
     }
 
     Ok(out.trim_end().to_owned())
@@ -161,7 +145,7 @@ mod tests {
 
         assert!(levels >= 3, "{report}");
         // The tile under the camera first, at level 16 (Notre-Dame and the Île de la Cité)
-        assert!(report.contains("  16/33195/22548  priority"), "{report}");
+        assert!(report.contains("eye):\n  16/33195/22548\n"), "{report}");
     }
 
     #[test]

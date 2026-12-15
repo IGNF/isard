@@ -17,7 +17,7 @@
 //! - `splat-tiles`: a file of Gaussian splats cut into 3D Tiles with levels of detail (`isard-tiles3d`'s decoders)
 //! - `inspect`: a file read by the crate that owns its format, found by its first bytes (`isard-layers`' LAS, LAZ and
 //!   COPC, `isard-weather`'s GRIB2 and NetCDF, `isard-tiles3d`'s tiles), and what it understands of it
-//! - `tiles`: the tiles a camera chooses (`isard-core`'s camera and tile selection), on the plane or the globe
+//! - `tiles`: the tiles a camera chooses (`isard-map`'s camera, the tiles `isard-layers`' ground streams), on the plane or the globe
 //! - `draws`: a scene's layers prepared without a GPU (`isard-scene`), their draw lists and the frame's passes as a
 //!   backend gets them
 
@@ -69,8 +69,8 @@ Each crate on its own, without the map nor a GPU:
       glb, b3dm, i3dm, pnts or cmpt (isard-tiles3d: meshes, points, images, features). A COPC file's head alone takes
       its hierarchy page (--page) and a chunk of it (--chunk) apart
   isard tiles [--center <lon,lat>] [--zoom <z>] [--pitch <deg>] [--bearing <deg>] [--size <w>x<h>] [--globe]
-      The tiles the camera chooses (isard-core): how many at each level, the first by loading priority, on the globe
-      its blend with the plane (defaults: Paris, zoom 15, straight down, 1920x1080)
+      The tiles the camera chooses (isard-layers' ground, streamed): how many at each level, the most wanted first,
+      on the globe its blend with the plane (defaults: Paris, zoom 15, straight down, 1920x1080)
   isard draws [--center <lon,lat>] [--zoom <z>] [--pitch <deg>] [--bearing <deg>] [--size <w>x<h>] [--blocks <n>]
       A grid of --blocks × --blocks buildings (default 3) and circles prepared by the scene (isard-scene) for the
       camera's frame (defaults: Paris, zoom 17, pitch 55): their draw lists, the frame's passes walked from its graph,
