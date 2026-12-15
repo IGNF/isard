@@ -1488,7 +1488,9 @@ describe('downloads', () => {
 
     const key = await vectorLayer(fill);
 
-    expect(await ask({ type: 'vectors', key, input: taskInput(1, [3, 1, 1]), priority: 'high' })).toHaveProperty('vectors');
+    expect(await ask({ type: 'vectors', key, input: taskInput(1, [3, 1, 1]), priority: 'high' })).toHaveProperty(
+      'vectors',
+    );
 
     const [init] = requestsOf('https://t/3/1/1.pbf');
 
