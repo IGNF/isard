@@ -8,7 +8,6 @@ import type { VectorTiles } from '../cartography/vectortiles.ts';
 import type { ModelOptions } from '../city/models.api.ts';
 import type { SplatsOptions, Tiles3dOptions } from '../city/tiles3d.api.ts';
 import type { TreeOptions } from '../city/trees.ts';
-import { addFeatureLayer, type FeatureLayerSpec, isFeatureLayerSpec } from '../data/features.api.ts';
 import type { PhotoOptions } from '../imagery/photos.ts';
 import type { Layer } from '../layers/layers.ts';
 import type { ShaderLayerOptions } from '../layers/shader.ts';
@@ -20,6 +19,7 @@ import type { NetworkOptions } from '../types.ts';
 import { type FeatureData, isFeatureData } from '../util/geojson.ts';
 import type { FlowOptions } from '../weather/flow.api.ts';
 import type { StreetWindOptions } from '../weather/street-wind.api.ts';
+import { addFeatureLayer, type FeatureLayerSpec, isFeatureLayerSpec } from './feature-layers.api.ts';
 
 /** A layer by its type and the options of its `add…` method (`GeoMap.add`) */
 export type LayerSpec<P = Record<string, unknown>> =

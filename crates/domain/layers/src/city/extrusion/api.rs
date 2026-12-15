@@ -86,7 +86,7 @@ impl ExtrusionLayer {
 
     /// The properties of the features of a tile (or of the data)
     #[api(send = "propertiesOf", returns = "readonly P[]")]
-    fn properties(#[api(ts = "TileKey | undefined")] key: Page) {}
+    fn properties(#[api(ts = "TileKey")] key: Option<Page>) {}
 
     /// The feature of a picked index (its geometry if given as GeoJSON): tiles are numbered one after the other, in the
     /// order they were added
@@ -101,7 +101,7 @@ impl ExtrusionLayer {
     #[api(send = "putValues")]
     fn set_values(
         #[api(ts = "Float32Array | undefined")] values: Page,
-        #[api(ts = "TileKey | undefined")] key: Page,
+        #[api(ts = "TileKey")] key: Option<Page>,
     ) {
     }
 
@@ -111,7 +111,7 @@ impl ExtrusionLayer {
     #[api(send = "link")]
     fn link_network(
         #[api(ts = "NetworkLayer | undefined")] network: Page,
-        #[api(ts = "number | undefined")] max: Option<f64>,
+        max: Option<f64>,
     ) {
     }
 
@@ -119,7 +119,7 @@ impl ExtrusionLayer {
     #[api(send = "putAnchors")]
     fn set_anchors(
         #[api(ts = "Float32Array")] anchors: Page,
-        #[api(ts = "TileKey | undefined")] key: Page,
+        #[api(ts = "TileKey")] key: Option<Page>,
     ) {
     }
 }

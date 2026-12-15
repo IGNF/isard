@@ -99,7 +99,6 @@ export {
   type CircleOptions,
   type CircleStyle,
   FeatureLayer,
-  type FeatureLayerSpec,
   type FeatureLayerStyle,
   FillLayer,
   type FillOptions,
@@ -196,6 +195,7 @@ export {
   vpcFiles,
 } from './lidar/pointclouds.api.ts';
 export type { Effect, EffectOptions } from './map/effect.ts';
+export type { FeatureLayerSpec } from './map/feature-layers.api.ts';
 export type { FollowedLayer, FollowedWfs } from './map/follow.ts';
 export type { HoverPicking } from './map/hover-pick.ts';
 export type { InScene, SceneHost } from './map/in-scene.ts';

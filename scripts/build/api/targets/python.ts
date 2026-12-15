@@ -32,7 +32,9 @@ const docstring = (summary: string, options: Field[]): string[] => {
 const featureLayers = (api: Api, model: Model): string =>
   model.featureLayers
     .map((layer) => {
-      const fields = [...layer.own, ...(layer.base?.fields ?? []), ...layer.creation];
+      // A shared style's field the layer declares again (the volumes' `opacity`, of their own default) is its own
+      const inherited = (layer.base?.fields ?? []).filter((f) => !layer.own.some((o) => o.name === f.name));
+      const fields = [...layer.own, ...inherited, ...layer.creation];
 
       return [
         `    def add_${snake(layer.kind)}(`,

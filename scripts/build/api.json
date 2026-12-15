@@ -1580,10 +1580,10 @@
           "params": [
             {
               "api": {
-                "ts": "TileKey | undefined"
+                "ts": "TileKey"
               },
               "name": "key",
-              "type": "Page"
+              "type": "Option<Page>"
             }
           ],
           "returns": null
@@ -1643,10 +1643,10 @@
             },
             {
               "api": {
-                "ts": "TileKey | undefined"
+                "ts": "TileKey"
               },
               "name": "key",
-              "type": "Page"
+              "type": "Option<Page>"
             }
           ],
           "returns": null
@@ -1669,9 +1669,6 @@
               "type": "Page"
             },
             {
-              "api": {
-                "ts": "number | undefined"
-              },
               "name": "max",
               "type": "Option<f64>"
             }
@@ -1697,10 +1694,10 @@
             },
             {
               "api": {
-                "ts": "TileKey | undefined"
+                "ts": "TileKey"
               },
               "name": "key",
-              "type": "Page"
+              "type": "Option<Page>"
             }
           ],
           "returns": null
@@ -6920,7 +6917,6 @@
     },
     {
       "api": {
-        "over": "opacity: 0.35",
         "style": true
       },
       "doc": "A volume's style: its color, its floor and ceiling, a point's circle and a line's corridor, the edges' outline",
@@ -6935,9 +6931,17 @@
         },
         {
           "api": {
+            "default": "0.35"
+          },
+          "doc": "Layer opacity, 0 to 1, or zoom stops (a layer fading in past a zoom) (default 0.35: translucent)",
+          "name": "opacity",
+          "type": "Size"
+        },
+        {
+          "api": {
             "default": "'#1c7ed6'"
           },
-          "doc": "CSS color of its walls and caps (default `#1c7ed6`), translucent through `opacity` (default 0.35)",
+          "doc": "CSS color of its walls and caps (default `#1c7ed6`), translucent through `opacity`",
           "name": "color",
           "type": "Styled<Color>"
         },

@@ -21,10 +21,6 @@ The `isard-map` package (2.38.1): what it defines itself. Every other method of 
 Adds a layer of a kind of `map.add` (`'circles'`, `'lines'`, `'fills'`, `'extrusions'`, `'tiles3d'`,
 `'models'`…) with its options; its id, given or made, is returned. A layer of the same id is replaced.
 
-### `add_extrusions(data, **style)`
-
-Polygons raised: `height` (metres, or `prop("hauteur", 6)` from each feature), `base`, `color`, `roof`
-
 ### `add_tiles3d(url, **style)`
 
 A 3D Tiles tileset (`tileset.json`): `max_screen_space_error`, `opacity`
@@ -141,7 +137,7 @@ altitude_reference: Lines in space: each point at its third coordinate, metres a
     a roof to the street, a flight path, a cable). Without it, the lines lie on the ground (their third
     coordinates left out)
 
-### `add_volumes(data, color=unset, floor=unset, ceiling=unset, floor_reference=unset, ceiling_reference=unset, radius=unset, width=unset, outline_color=unset, outline_width=unset, opacity=unset, min_zoom=unset, max_zoom=unset, visible=unset, filter=unset, time=unset, ramp=unset, **more)`
+### `add_volumes(data, opacity=unset, color=unset, floor=unset, ceiling=unset, floor_reference=unset, ceiling_reference=unset, radius=unset, width=unset, outline_color=unset, outline_width=unset, min_zoom=unset, max_zoom=unset, visible=unset, filter=unset, time=unset, ramp=unset, **more)`
 
 Volumes between a floor and a ceiling (airspace and safety areas, corridors, range rings): polygons as they
 are, points as circles of a `radius`, lines as corridors of a `width`, each between its feature's
@@ -149,7 +145,8 @@ floor and ceiling (metres above the ground or the sea; flight levels through `fl
 translucent, hidden by the relief where it stands before them, picked; a point or a track tested
 against them (`at`, `along`)
 
-color: CSS color of its walls and caps (default `#1c7ed6`), translucent through `opacity` (default 0.35)
+opacity: Layer opacity, 0 to 1, or zoom stops (a layer fading in past a zoom) (default 0.35: translucent)
+color: CSS color of its walls and caps (default `#1c7ed6`), translucent through `opacity`
 floor: Metres of its floor above `floor_reference` (default 0)
 ceiling: Metres of its ceiling above `ceiling_reference` (default 1000)
 floor_reference: What its floor is measured from (default `'ground'`: a floor at 0 stands on the relief, SFC)
@@ -158,7 +155,6 @@ radius: A point's circle, metres (default 1000)
 width: A line's corridor, metres across (default 1000)
 outline_color: CSS color of the floor's and ceiling's edges along the walls (default the feature's color)
 outline_width: CSS pixels (default 1.5; 0: none)
-opacity: Layer opacity, 0 to 1, or zoom stops (a layer fading in past a zoom) (default 1)
 min_zoom: Zooms the layer shows in: from `min_zoom` (included) to `max_zoom` (excluded)
 max_zoom: The zoom the layer stops showing at (excluded)
 visible: Whether the layer shows at all

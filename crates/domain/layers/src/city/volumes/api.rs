@@ -4,11 +4,14 @@
 //! to the engine in longitudes and latitudes, their floors and ceilings, a track's points with the relief under them).
 
 /// A volume's style: its color, its floor and ceiling, a point's circle and a line's corridor, the edges' outline
-#[api(style, over = "opacity: 0.35")]
+#[api(style)]
 pub struct VolumeStyle {
     #[api(flatten)]
     pub layer: FeatureLayerStyle,
-    /// CSS color of its walls and caps (default `#1c7ed6`), translucent through `opacity` (default 0.35)
+    /// Layer opacity, 0 to 1, or zoom stops (a layer fading in past a zoom) (default 0.35: translucent)
+    #[api(default = "0.35")]
+    pub opacity: Size,
+    /// CSS color of its walls and caps (default `#1c7ed6`), translucent through `opacity`
     #[api(default = "'#1c7ed6'")]
     pub color: Styled<Color>,
     /// Metres of its floor above `floorReference` (default 0)

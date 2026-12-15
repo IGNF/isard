@@ -98,8 +98,6 @@ export interface FeatureLayer {
   file: string | undefined;
   classBase: string | undefined;
   converters: string | undefined;
-  /** Its style's defaults over the shared ones (`over`: the volumes' `opacity: 0.35`), a TypeScript object's members */
-  over: string | undefined;
   /** Its methods, each one call of its base's method (`send`) */
   calls: FeatureLayerCall[];
   /** The types its own file names from the SDK's modules (`types`) */
@@ -120,7 +118,8 @@ export interface FeatureLayerPart {
 export interface FeatureLayerCall {
   doc: string;
   name: string;
-  params: { name: string; type: string }[];
+  /** Its parameters; `optional` one the caller may leave out (`Option<…>` in Rust: a tile's `key`) */
+  params: { name: string; type: string; optional: boolean }[];
   send: string;
   returns: string;
 }
@@ -393,7 +392,6 @@ const featureLayers = (api: Api): FeatureLayer[] =>
         file: text(declared.api.file),
         classBase,
         converters: text(declared.api.converters),
-        over: text(style.api.over),
         calls: (declared.methods ?? []).map((m) => baseCall(api, declared.name, m)),
         types: typesOf(declared),
       };
@@ -411,9 +409,13 @@ const typesOf = (declared: Declared): { module: string; names: string[] }[] =>
       return { module: module.trim(), names: names.split(',').map((n) => n.trim()) };
     });
 
-/** The parameters of a declared method, as TypeScript names and types */
+/** The parameters of a declared method, as TypeScript names and types; `optional` when its Rust type is an `Option` */
 const paramsOf = (api: Api, method: Signature) =>
-  (method.params ?? []).map((p) => ({ name: camel(p.name), type: text(p.api?.ts) ?? tsType(api, p.type) }));
+  (method.params ?? []).map((p) => ({
+    name: camel(p.name),
+    type: text(p.api?.ts) ?? tsType(api, p.type),
+    optional: p.type.startsWith('Option<'),
+  }));
 
 /** A method that is one call of the layer's base's method (`send`), its values passed on */
 const baseCall = (api: Api, layer: string, m: Signature): FeatureLayerCall => {
