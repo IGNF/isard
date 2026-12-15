@@ -25,6 +25,16 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The volumes' shapes are made and tested in Rust (`isard-layers::city::volumes::shapes`): a point's circle, a
+  line's corridor, which volumes hold a point (`VolumeLayer.at`) and the stretches of a track in them (`along`); the
+  page hands the engine its features in longitudes and latitudes with each one's radius and width. `circleRing` reads
+  the engine's circle. `volumeShapes` is no longer exported.
+- An extrusion layer's roofs (`roof`, `roofHeight`) are read by the engine from the style's names
+  (`isard-layers::city::roof_of_style`), and the metres per Mercator unit of a batch computed there: `city/roofs.ts`
+  is gone. `RoofMode` is declared in Rust (`isard-layers::city::RoofMode`) and generated.
+- The defaults of the trees, street lamps and furniture of a vector basemap (near radius, most per tile and drawn,
+  smallest zoom, the lamps' spacing and light) are written once in Rust (`isard-layers::city::placed::layer::
+  PlacedDefaults`, `LAMP_SPACING`, `models::LAMP_LIGHT`), read by the page and the native application.
 - The trees, street lamps and furniture of a vector basemap (`VectorTiles.trees`, `lamps`, `furniture`) are a layer of
   the engine (`isard-layers::city::placed::layer`): the engine follows the tiles around the view and starts a task per
   tile (the `Tasks` port: in a browser the basemap worker of the tile, through one `place` job in place of the

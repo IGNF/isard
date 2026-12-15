@@ -82,7 +82,6 @@ export type { ExtrusionOptions, ExtrusionStyle, PolygonArrays, TileKey } from '.
 export { ExtrusionLayer } from './city/extrusions.ts';
 export type { ModelOptions } from './city/models.api.ts';
 export { ModelLayer } from './city/models.api.ts';
-export type { RoofMode } from './city/roofs.ts';
 export type { SplatsOptions, Tiles3dOptions } from './city/tiles3d.api.ts';
 export { BATIMENTS_3D_URL, batiments3d, Tiles3dLayer } from './city/tiles3d.api.ts';
 export { type TreeColors, type TreeKind, type TreeOptions, treeKind } from './city/trees.ts';
@@ -95,7 +94,6 @@ export {
   type VolumeOptions,
   type VolumeStretch,
   type VolumeStyle,
-  volumeShapes,
 } from './city/volumes.ts';
 export type {
   AttributeColumn,
@@ -293,6 +291,7 @@ export type {
   ModelPosition,
   RasterStyle,
   RasterTime,
+  RoofMode,
   Tiles3dStyle,
 } from './types.api.ts';
 export type {

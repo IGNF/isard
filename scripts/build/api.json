@@ -3524,6 +3524,29 @@
     },
     {
       "api": {
+        "rename_all": "lowercase",
+        "union": true
+      },
+      "doc": "How the buildings' roofs are made: from their data (`roof:shape`, `roof:height`; flat without), generated where\nthey have none, or all flat (the SDK's `RoofMode`)",
+      "kind": "enum",
+      "name": "RoofMode",
+      "variants": [
+        {
+          "doc": "From their data, flat without",
+          "name": "Data"
+        },
+        {
+          "doc": "From their data, generated from their outline without",
+          "name": "Generated"
+        },
+        {
+          "doc": "All flat",
+          "name": "Flat"
+        }
+      ]
+    },
+    {
+      "api": {
         "module": "services",
         "record": true
       },

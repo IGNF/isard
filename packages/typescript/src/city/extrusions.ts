@@ -23,9 +23,7 @@ import { Layer, sendDrape } from '../layers/layers.ts';
 import type { NetworkLayer } from '../networks/network.ts';
 import { evaluate } from '../style/feature-values.ts';
 import type { Drape, LayerHost, Placement } from '../types.ts';
-import { metresAt } from '../util/geo.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
-import { roofNumber } from './roofs.ts';
 
 export interface ExtrusionStyle<P = Properties> extends FeatureLayerStyle<P> {
   /** CSS color (default `#e4e1dc`) */
@@ -290,14 +288,13 @@ export class ExtrusionLayer<P = Properties> extends Layer {
 
   private sendTile(engine: Engine, id: number, tile: Tile<P>): void {
     const g = tile.arrays ?? polygonGeometry(tile.features ?? []);
-    const n = tile.properties.length;
-    const { roofs, heights } = this.roofs(tile, g.feature);
-    // The metres per Mercator unit at the middle of the batch (a batch spanning a country errs by a few hundredths)
-    const [north, south] = g.points.reduce(
-      ([lo, hi], v, i) => (i % 2 === 1 ? [Math.min(lo, v), Math.max(hi, v)] : [lo, hi]),
-      [1, 0],
-    );
-    const metres = north <= south ? metresAt((north + south) / 2) : 0;
+    const { roof, roofHeight } = this.style;
+    // Each feature's roof as the style names it, and its height; none: all flat
+    const flat = roof === 'flat';
+    const roofs = flat ? [] : tile.properties.map((p, i) => evaluate(roof, p, i));
+    const heights = flat
+      ? new Float32Array()
+      : Float32Array.from(tile.properties, (p, i) => evaluate(roofHeight, p, i));
 
     // A batch sent anew: the engine forgets its properties
     tile.propertiesSent = false;
@@ -309,29 +306,13 @@ export class ExtrusionLayer<P = Properties> extends Layer {
       g.ringStart,
       g.polygonStart,
       g.feature,
-      n,
+      tile.properties.length,
       roofs,
       heights,
-      metres,
     );
     this.sendStyle(engine, id, tile);
     if (tile.values) engine.setFeatureValues(id, tile.values, tile.batch);
     if (tile.anchors) engine.setExtrusionAnchors(id, tile.batch, tile.anchors);
-  }
-
-  /** Each polygon's roof (`roofNumber`: none if all flat) and height, from its feature's style */
-  private roofs(tile: Tile<P>, feature: Uint32Array): { roofs: Uint8Array; heights: Float32Array } {
-    const { roof, roofHeight } = this.style;
-
-    if (roof === 'flat') return { roofs: new Uint8Array(), heights: new Float32Array() };
-
-    const shapes = tile.properties.map((p, i) => roofNumber(evaluate(roof, p, i)) ?? 0);
-    const heights = tile.properties.map((p, i) => evaluate(roofHeight, p, i));
-
-    return {
-      roofs: Uint8Array.from(feature, (f) => shapes[f] ?? 0),
-      heights: Float32Array.from(feature, (f) => heights[f] ?? Number.NaN),
-    };
   }
 
   /** The buildings' style sent to the engine, evaluated there for each one (`isard_layers::feature_layers::style`):

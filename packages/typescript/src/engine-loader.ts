@@ -11,6 +11,7 @@ import type { GeoMapOptions } from './types.ts';
 import { request } from './util/fetch.ts';
 import type {
   Camera,
+  circleRing,
   Engine,
   isStreet,
   isWoodland,
@@ -38,6 +39,7 @@ export interface Bindings {
   treeInstances: typeof treeInstances;
   lampHead: typeof lampHead;
   lampLight: typeof lampLight;
+  circleRing: typeof circleRing;
 }
 
 /**
@@ -215,6 +217,7 @@ export const loadEngine = (url: string | URL): Promise<Bindings> => {
       treeInstances: bindings.treeInstances,
       lampHead: bindings.lampHead,
       lampLight: bindings.lampLight,
+      circleRing: bindings.circleRing,
     };
 
     return loaded;
