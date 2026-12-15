@@ -162,7 +162,7 @@ pub struct Rings {
 }
 
 impl Rings {
-    /// The buildings of tile (`z`, `column`, `row`) (its `bytes`) near the square: one building per feature, its rings
+    /// The buildings of tile (`z`, `column`, `row`) (its `bytes`) near the square: each exterior ring and its holes,
     /// filled even-odd; the buildings away from the square left out
     ///
     /// # Errors
@@ -181,12 +181,12 @@ impl Rings {
         let (width, height) = (f64::from(task.size.0), f64::from(task.size.1));
 
         for layer in &layers {
-            let scale = 1.0 / (n * f64::from(layer.extent.max(1)));
+            let extent = f64::from(layer.extent.max(1));
             // A point of the tile in Mercator
             let mercator = |[x, y]: [i32; 2]| {
                 (
-                    column as f64 / n + f64::from(x) * scale,
-                    f64::from(row) / n + f64::from(y) * scale,
+                    (column as f64 + f64::from(x) / extent) / n,
+                    (f64::from(row) + f64::from(y) / extent) / n,
                 )
             };
             let (types, lists, features) = (
@@ -201,25 +201,42 @@ impl Rings {
                 }
 
                 let (first, end) = (features[feature] as usize, features[feature + 1] as usize);
-                let points = &layer.points()[lists[first] as usize..lists[end] as usize];
-                let (mut min, mut max) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+                let ring = |list: usize| &layer.points()[lists[list] as usize..lists[list + 1] as usize];
+                let mut list = first;
 
-                for &point in points {
-                    let (x, y) = mercator(point);
+                // A ring turning clockwise on screen starts a polygon, the others are its holes (the vector tile
+                // specification); a ring of no area is left out
+                while list < end {
+                    let polygon = list;
 
-                    (min, max) = ([min[0].min(x), min[1].min(y)], [max[0].max(x), max[1].max(y)]);
-                }
-                if max[0] < x0 || min[0] > x1 || max[1] < y0 || min[1] > y1 {
-                    continue;
-                }
-                self.polygon_start.push(self.ring_start.len() as u32);
-                for list in first..end {
-                    self.ring_start.push((self.points.len() / 2) as u32);
-                    for &point in &layer.points()[lists[list] as usize..lists[list + 1] as usize] {
+                    list += 1;
+                    while list < end && signed_area(ring(list)) <= 0 {
+                        list += 1;
+                    }
+
+                    let rings: Vec<&[[i32; 2]]> = (polygon..list)
+                        .map(ring)
+                        .filter(|points| signed_area(points) != 0)
+                        .collect();
+                    let (mut min, mut max) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+
+                    for &point in rings.iter().flat_map(|points| points.iter()) {
                         let (x, y) = mercator(point);
 
-                        self.points.push((x - x0) / (x1 - x0) * width);
-                        self.points.push((y - y0) / (y1 - y0) * height);
+                        (min, max) = ([min[0].min(x), min[1].min(y)], [max[0].max(x), max[1].max(y)]);
+                    }
+                    if rings.is_empty() || max[0] < x0 || min[0] > x1 || max[1] < y0 || min[1] > y1 {
+                        continue;
+                    }
+                    self.polygon_start.push(self.ring_start.len() as u32);
+                    for points in rings {
+                        self.ring_start.push((self.points.len() / 2) as u32);
+                        for &point in points {
+                            let (x, y) = mercator(point);
+
+                            self.points.push((x - x0) / (x1 - x0) * width);
+                            self.points.push((y - y0) / (y1 - y0) * height);
+                        }
                     }
                 }
             }
@@ -227,6 +244,19 @@ impl Rings {
 
         Ok(())
     }
+}
+
+/// Twice a ring's signed area in tile units: positive when it turns clockwise on screen (y down), an exterior ring
+fn signed_area(points: &[[i32; 2]]) -> i64 {
+    let n = points.len();
+
+    (0..n)
+        .map(|i| {
+            let ([x0, y0], [x1, y1]) = (points[i], points[(i + 1) % n]);
+
+            i64::from(x0) * i64::from(y1) - i64::from(x1) * i64::from(y0)
+        })
+        .sum()
 }
 
 /// The flows of a square's streets round its buildings
