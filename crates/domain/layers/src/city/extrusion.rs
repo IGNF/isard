@@ -1,8 +1,11 @@
 //! Extruded polygons (buildings): a roof per polygon (flat, or of a shape: `roofs`) and a shaded wall along every
-//! edge, then the blocks sorted by square of their centroids (`chunk_blocks`).
+//! edge, then the blocks sorted by square of their centroids (`chunk_blocks`); the layer holding
+//! them (`layer`), drawn by any backend from its draw list.
 
+mod layer;
 mod roofs;
 
+pub use layer::{BlockUniforms, ExtrusionLayer};
 pub use roofs::RoofShape;
 
 use glam::{DVec2, DVec3};

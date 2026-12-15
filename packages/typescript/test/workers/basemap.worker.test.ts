@@ -1,5 +1,6 @@
 /** The vector basemap worker, driven through its messages: a recording Canvas 2D, vector tiles written by hand */
 import { afterAll, afterEach, beforeEach, describe, expect, jest, mock, spyOn, test } from 'bun:test';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { clipLine, clipRing } from '../../src/cartography/clip.ts';
 import { roofsOf } from '../../src/cartography/worker/labels.ts';
 import { FURNITURE, PLACED_NUMBERS } from '../../src/city/placed.ts';
@@ -241,6 +242,34 @@ const ask = async (work: BasemapWork): Promise<BasemapResponse> => {
 
   return answer;
 };
+
+/**
+ * The placed objects' characterization (slice 18), recorded on the TypeScript jobs before their Rust port reads the
+ * same file: per case, its tile's bytes, its style layers, its work and the numbers found (`PLACED_NUMBERS` each).
+ * `UPDATE=1` writes it again.
+ */
+const PLACED_FIXTURE = new URL('../../../../tests/fixtures/placed.json', import.meta.url);
+const placedRecorded: Record<string, unknown> = existsSync(PLACED_FIXTURE)
+  ? JSON.parse(readFileSync(PLACED_FIXTURE, 'utf8'))
+  : {};
+const placedFound: Record<string, unknown> = {};
+
+const characterize = (name: string, url: string, layers: StyleLayer[], work: object, numbers: Float64Array) => {
+  const tile = tiles.get(url);
+  const found = {
+    tile: tile instanceof Uint8Array ? Buffer.from(tile).toString('base64') : null,
+    layers,
+    work,
+    numbers: Array.from(numbers, (n) => Number(n.toPrecision(12))),
+  };
+
+  placedFound[name] = found;
+  if (!process.env.UPDATE) expect(found).toEqual(placedRecorded[name] as typeof found);
+};
+
+afterAll(() => {
+  if (process.env.UPDATE) writeFileSync(PLACED_FIXTURE, `${JSON.stringify(placedFound)}\n`);
+});
 
 /** The values a canvas property was given, in order */
 const sets = (canvas: FakeCanvas | undefined, name: string) =>
@@ -1358,6 +1387,14 @@ describe('trees', () => {
     const all = 'trees' in answer ? answer.trees : new Float64Array();
     const few = await ask({ type: 'trees', key, z: 14, x: 8300, y: 5600, spacing: [20], maxTrees: 500 });
 
+    characterize(
+      'trees',
+      'https://t/14/8300/5600.pbf',
+      [{ id: 'landcover_wood', type: 'fill', source: 'planet', 'source-layer': 'landcover' }],
+      { type: 'trees', z: 14, x: 8300, y: 5600, spacing: [20], maxTrees: 500 },
+      'trees' in few ? few.trees : new Float64Array(),
+    );
+
     // A quarter of a tile of level 14 at 49° north (some 800 m across): about 40² trees 20 m apart
     expect(all.length / PLACED_NUMBERS).toBeGreaterThan(1400);
     expect(all.length / PLACED_NUMBERS).toBeLessThan(1800);
@@ -1686,6 +1723,14 @@ describe('lamps', () => {
     ]);
     const answer = await ask({ type: 'lamps', key, z: 14, x: 8301, y: 5600, spacing: 30, maxLamps: 100000 });
     const lamps = 'lamps' in answer ? answer.lamps : new Float64Array();
+
+    characterize(
+      'lamps',
+      'https://t/14/8301/5600.pbf',
+      [{ id: 'road_minor', type: 'line', source: 'planet', 'source-layer': 'transportation' }],
+      { type: 'lamps', z: 14, x: 8301, y: 5600, spacing: 30, maxLamps: 100000 },
+      lamps,
+    );
     const lat = (i: number) => lamps[i * PLACED_NUMBERS + 1] ?? 0;
     // A street across most of a tile of level 14 at 49° north (some 1.5 km): about 50 lamps 30 m apart
     const count = lamps.length / PLACED_NUMBERS;
@@ -1779,6 +1824,14 @@ describe('street furniture', () => {
     const key = await renderer([{ id: 'road', type: 'line', source: 'planet', 'source-layer': 'transportation' }]);
     const answer = await ask({ type: 'furniture', key, z: 14, x: 8302, y: 5600, maxObjects: 100000 });
     const found = 'furniture' in answer ? answer.furniture : new Float64Array();
+
+    characterize(
+      'furniture',
+      'https://t/14/8302/5600.pbf',
+      [{ id: 'road', type: 'line', source: 'planet', 'source-layer': 'transportation' }],
+      { type: 'furniture', z: 14, x: 8302, y: 5600, maxObjects: 100000 },
+      found,
+    );
     const of = (kind: string) =>
       Array.from({ length: found.length / PLACED_NUMBERS }, (_, i) => found.subarray(i * 6, i * 6 + 6)).filter(
         (t) => t[5] === FURNITURE.indexOf(kind as (typeof FURNITURE)[number]),

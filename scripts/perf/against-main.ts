@@ -74,8 +74,9 @@ export interface Metric {
  * at 60 Hz), a tile arriving late for the frames drawn left alone. Set from main against itself (2026-11-20, four runs
  * a side, WebGPU, Apple M5): p95 within 0.1 ms, draws within 6 a frame, frames left alone 0 (180 a playing flow),
  * the main thread within 0.4 ms (measured before perf:main held the CPU clock with a constant one-core load), the
- * heap alive after a collection within 26 MB (vector-night; vector-3d's the same). Raise one when the same build's
- * runs keep differing more.
+ * heap alive after a collection within 26 MB (vector-night; vector-3d's the same). Since 2026-12-15 the heap is V8's
+ * objects alone (pointcloud-potree's runs within 0.2 MB) and the ArrayBuffers' memory a metric of its own, which jumps
+ * by 33 MB between runs of one build (86, 91, 119 MB). Raise one when the same build's runs keep differing more.
  */
 export const METRICS: Metric[] = [
   { name: 'fps', unit: '', better: 'higher', floor: 3, digits: 0 },
@@ -83,7 +84,8 @@ export const METRICS: Metric[] = [
   { name: 'worst frame', unit: 'ms', better: 'lower', floor: 17, digits: 0 },
   { name: 'long tasks', unit: '', better: 'lower', floor: 2, digits: 0 },
   { name: 'long tasks time', unit: 'ms', better: 'lower', floor: 100, digits: 0 },
-  { name: 'heap', unit: 'MB', better: 'lower', floor: 30, digits: 0 },
+  { name: 'heap', unit: 'MB', better: 'lower', floor: 10, digits: 0 },
+  { name: 'buffers', unit: 'MB', better: 'lower', floor: 40, digits: 0 },
   { name: 'draws/frame', unit: '', better: 'lower', floor: 10, digits: 0 },
   { name: 'main thread', unit: 'ms/frame', better: 'lower', floor: 0.5, digits: 1 },
   { name: 'frames left alone', unit: '', better: 'lower', floor: 5, digits: 0 },
@@ -105,7 +107,7 @@ export interface Sample {
 /** `perf.ts`'s drag line: `<label> 58 fps p95 20.1 ms max 48 ms long tasks 2 (130 ms) heap 85 MB draws/frame 40
  * main thread 6.2 ms/frame` (the label may hold a space: a features' page) */
 const DRAG_LINE =
-  /^(\S.*?)\s+(\d+) fps\s+p95\s+([\d.]+) ms\s+max\s+(\d+) ms\s+long tasks\s+(\d+) \((\d+) ms\)\s+heap (\d+) MB\s+draws\/frame (\d+)\s+main thread ([\d.]+) ms\/frame/;
+  /^(\S.*?)\s+(\d+) fps\s+p95\s+([\d.]+) ms\s+max\s+(\d+) ms\s+long tasks\s+(\d+) \((\d+) ms\)\s+heap (\d+) MB(?:\s+buffers (\d+) MB)?\s+draws\/frame (\d+)\s+main thread ([\d.]+) ms\/frame/;
 /** Its next line: `left alone 3 s: frames drawn 0`, `, zoomed out 0` for the streets' wind */
 const IDLE_LINE = /^\s+left alone [\d.]+ s: frames drawn (-?\d+)(?:, zoomed out (-?\d+))?/;
 
@@ -119,7 +121,8 @@ export const parsePerf = (output: string): Sample[] => {
     if (!drag) return [];
 
     const [, example = '', ...values] = drag;
-    const names = METRICS.slice(0, 8).map((m) => m.name);
+    // The drag line's numbers in METRICS' order, `buffers` absent from an output older than it
+    const names = METRICS.slice(0, 9).map((m) => m.name);
     // The idle line follows, a `--report` line possibly between
     const idle = lines
       .slice(i + 1, i + 3)
@@ -130,7 +133,11 @@ export const parsePerf = (output: string): Sample[] => {
       ['frames zoomed out', idle?.[2]],
     ].flatMap(([metric = '', value]) => (value === undefined ? [] : [{ example, metric, value: Number(value) }]));
 
-    return [...names.map((metric, j) => ({ example, metric, value: Number(values[j]) })), ...idleSamples];
+    const dragSamples = names.flatMap((metric, j) =>
+      values[j] === undefined ? [] : [{ example, metric, value: Number(values[j]) }],
+    );
+
+    return [...dragSamples, ...idleSamples];
   });
 };
 

@@ -1,0 +1,663 @@
+{
+  "about": "KLV metadata (MISB ST 0601): MISB ST 0601.8 example Local Set (each item as the standard prints it, the value it gives, `tolerance` relative; the platform pitch and roll by the mapping of the standard over 2^16 - 2, its example table printing them over 2^16 - 1); then packets alone, packets from an MPEG-TS stream, as the SDK TypeScript read them (`frames`), their cameras (`klvCamera`, without relief and with the relief at 500 m) and the cameras at times (`klvCameraAt`). Written by scripts/test/imagery-fixture.ts",
+  "tolerance": 0.000001,
+  "misb": {
+    "packet": "060e2b34020b01010e010301010000005a0208000459f4a6aa4aa8050271c20602fd3d070208b80d045595b66d0e045b5360c40f02c2211002cd9c1102d9171204724a0a20130487f84b861404000000001504038309261704f101a229180414bc082b190234f301026670",
+    "items": [
+      {
+        "tag": 2,
+        "hex": "000459F4A6AA4AA8",
+        "name": "timestamp",
+        "value": 1224807209913000
+      },
+      {
+        "tag": 5,
+        "hex": "71C2",
+        "name": "platform.heading",
+        "value": 159.974365224689
+      },
+      {
+        "tag": 6,
+        "hex": "FD3D",
+        "name": "platform.pitch",
+        "value": -0.4315317239906003
+      },
+      {
+        "tag": 7,
+        "hex": "08B8",
+        "name": "platform.roll",
+        "value": 3.4058656575212867
+      },
+      {
+        "tag": 13,
+        "hex": "5595B66D",
+        "name": "sensor.latitude",
+        "value": 60.176822966978
+      },
+      {
+        "tag": 14,
+        "hex": "5B5360C4",
+        "name": "sensor.longitude",
+        "value": 128.426759042045
+      },
+      {
+        "tag": 15,
+        "hex": "C221",
+        "name": "sensor.altitude",
+        "value": 14190.7194628824
+      },
+      {
+        "tag": 16,
+        "hex": "CD9C",
+        "name": "sensor.horizontalFov",
+        "value": 144.571298088045
+      },
+      {
+        "tag": 17,
+        "hex": "D917",
+        "name": "sensor.verticalFov",
+        "value": 152.643626916918
+      },
+      {
+        "tag": 18,
+        "hex": "724A0A20",
+        "name": "sensor.azimuth",
+        "value": 160.719211474396
+      },
+      {
+        "tag": 19,
+        "hex": "87F84B86",
+        "name": "sensor.elevation",
+        "value": -168.792324833941
+      },
+      {
+        "tag": 20,
+        "hex": "00000000",
+        "name": "sensor.roll",
+        "value": 0
+      },
+      {
+        "tag": 21,
+        "hex": "03830926",
+        "name": "sensor.slantRange",
+        "value": 68590.9832987442
+      },
+      {
+        "tag": 23,
+        "hex": "F101A229",
+        "name": "frameCenter.latitude",
+        "value": -10.5423886331463
+      },
+      {
+        "tag": 24,
+        "hex": "14BC082B",
+        "name": "frameCenter.longitude",
+        "value": 29.1578901229236
+      },
+      {
+        "tag": 25,
+        "hex": "34F3",
+        "name": "frameCenter.altitude",
+        "value": 3216.03719844358
+      }
+    ]
+  },
+  "streams": [
+    {
+      "name": "packets",
+      "bytes": "060e2b34020b01010e010301010000004002080000000000989680050200000d04400000000e04044444440f02187110022aab11021c721304e000000017044003463a18040444444419020b9401023933060e2b34020b01010e010301010000004002080000000000bebc2005020e390d044003a4110e04044444440f02187110022aab11021c721304e000000017044006ea4b18040444444419020b94010261af",
+      "frames": [
+        {
+          "timestamp": 10000000,
+          "platform": {
+            "heading": 0
+          },
+          "sensor": {
+            "position": [5.999999980442226, 45.00000002095476],
+            "altitude": 999.9664301518274,
+            "elevation": -45.00000002095476,
+            "horizontalFov": 30.001373311970703,
+            "verticalFov": 20.000915541313802
+          },
+          "frameCenter": {
+            "position": [5.999999980442226, 45.00899321632878],
+            "altitude": 0.032043945983105004
+          },
+          "time": 0
+        },
+        {
+          "timestamp": 12500000,
+          "platform": {
+            "heading": 20.000915541313802
+          },
+          "sensor": {
+            "position": [5.999999980442226, 45.0100000086287],
+            "altitude": 999.9664301518274,
+            "elevation": -45.00000002095476,
+            "horizontalFov": 30.001373311970703,
+            "verticalFov": 20.000915541313802
+          },
+          "frameCenter": {
+            "position": [5.999999980442226, 45.01899320400273],
+            "altitude": 0.032043945983105004
+          },
+          "time": 2.5
+        }
+      ],
+      "cameras": [
+        {
+          "position": [5.999999980442226, 45.00000002095476],
+          "height": 999.9664301518274,
+          "altitudeReference": "sea",
+          "range": 2121.2483110757553,
+          "direction": 0,
+          "tilt": -44.998186134251064,
+          "roll": 0,
+          "fov": 30.001373311970703,
+          "verticalFov": 20.000915541313802
+        },
+        {
+          "position": [5.999999980442226, 45.0100000086287],
+          "height": 999.9664301518274,
+          "altitudeReference": "sea",
+          "range": 2121.2483110765934,
+          "direction": 0,
+          "tilt": -44.998186134228426,
+          "roll": 0,
+          "fov": 30.001373311970703,
+          "verticalFov": 20.000915541313802
+        }
+      ],
+      "camerasOnRelief": [
+        {
+          "position": [5.999999980442226, 45.00000002095476],
+          "height": 999.9664301518274,
+          "altitudeReference": "sea",
+          "range": 1677.0253784621234,
+          "direction": 0,
+          "tilt": -26.56356513996236,
+          "roll": 0,
+          "fov": 30.001373311970703,
+          "verticalFov": 20.000915541313802
+        },
+        {
+          "position": [5.999999980442226, 45.0100000086287],
+          "height": 999.9664301518274,
+          "altitudeReference": "sea",
+          "range": 1677.0253784631832,
+          "direction": 0,
+          "tilt": -26.56356513994426,
+          "roll": 0,
+          "fov": 30.001373311970703,
+          "verticalFov": 20.000915541313802
+        }
+      ],
+      "camerasAt": [
+        {
+          "time": -1,
+          "camera": {
+            "position": [5.999999980442226, 45.00000002095476],
+            "height": 999.9664301518274,
+            "altitudeReference": "sea",
+            "range": 2121.2483110757553,
+            "direction": 0,
+            "tilt": -44.998186134251064,
+            "roll": 0,
+            "fov": 30.001373311970703,
+            "verticalFov": 20.000915541313802
+          }
+        },
+        {
+          "time": 0,
+          "camera": {
+            "position": [5.999999980442226, 45.00000002095476],
+            "height": 999.9664301518274,
+            "altitudeReference": "sea",
+            "range": 2121.2483110757553,
+            "direction": 0,
+            "tilt": -44.998186134251064,
+            "roll": 0,
+            "fov": 30.001373311970703,
+            "verticalFov": 20.000915541313802
+          }
+        },
+        {
+          "time": 0.8333333333333334,
+          "camera": {
+            "position": [5.999999980442226, 45.0033333501794],
+            "height": 999.9664301518274,
+            "altitudeReference": "sea",
+            "range": 2121.2483110760345,
+            "direction": 0,
+            "tilt": -44.99818613424352,
+            "roll": 0,
+            "fov": 30.001373311970703,
+            "verticalFov": 20.000915541313802
+          }
+        },
+        {
+          "time": 1.25,
+          "camera": {
+            "position": [5.999999980442226, 45.00500001479173],
+            "height": 999.9664301518274,
+            "altitudeReference": "sea",
+            "range": 2121.248311076174,
+            "direction": 0,
+            "tilt": -44.998186134239745,
+            "roll": 0,
+            "fov": 30.001373311970703,
+            "verticalFov": 20.000915541313802
+          }
+        },
+        {
+          "time": 2.5,
+          "camera": {
+            "position": [5.999999980442226, 45.0100000086287],
+            "height": 999.9664301518274,
+            "altitudeReference": "sea",
+            "range": 2121.2483110765934,
+            "direction": 0,
+            "tilt": -44.998186134228426,
+            "roll": 0,
+            "fov": 30.001373311970703,
+            "verticalFov": 20.000915541313802
+          }
+        },
+        {
+          "time": 3.5,
+          "camera": {
+            "position": [5.999999980442226, 45.0100000086287],
+            "height": 999.9664301518274,
+            "altitudeReference": "sea",
+            "range": 2121.2483110765934,
+            "direction": 0,
+            "tilt": -44.998186134228426,
+            "roll": 0,
+            "fov": 30.001373311970703,
+            "verticalFov": 20.000915541313802
+          }
+        }
+      ]
+    },
+    {
+      "name": "angles",
+      "bytes": "060e2b34020b01010e0103010100000046020800000000000000000502155506020ccd0702f8520d044579be020e0401abcdf00f022bbd1002111112040aaaaaab1304d5555556140400000000150400370cdd010229fd060e2b34020b01010e0103010100000046020800000000000f424005021c720602e000070219990d044579be020e0401abcdf00f022bbd100211111204f8e38e381304c0000001140400000000150400370cdd01022ca3060e2b34020b01010e0103010100000046020800000000001e84800502f8e306020000070200000d044579be020e0401abcdf00f022bbd1002111112040e38e38e1304f1c71c721404038e38e4150400370cdd0102a8bb",
+      "frames": [
+        {
+          "timestamp": 0,
+          "platform": {
+            "heading": 29.998626688029297,
+            "pitch": 2.000183111056856,
+            "roll": -2.999969481490524
+          },
+          "sensor": {
+            "position": [2.3499999951338397, 48.85000001119916],
+            "altitude": 2500.0198367284656,
+            "azimuth": 15.000000031432137,
+            "elevation": -59.99999997206032,
+            "roll": 0,
+            "horizontalFov": 12,
+            "slantRange": 4200.00054971315
+          },
+          "time": 0
+        },
+        {
+          "timestamp": 1000000,
+          "platform": {
+            "heading": 40.001831082627604,
+            "pitch": -5.00015259254738,
+            "roll": 9.99938962981048
+          },
+          "sensor": {
+            "position": [2.3499999951338397, 48.85000001119916],
+            "altitude": 2500.0198367284656,
+            "azimuth": 350.0000000069849,
+            "elevation": -89.99999995809048,
+            "roll": 0,
+            "horizontalFov": 12,
+            "slantRange": 4200.00054971315
+          },
+          "time": 1
+        },
+        {
+          "timestamp": 2000000,
+          "platform": {
+            "heading": 350.0022888532845,
+            "pitch": 0,
+            "roll": 0
+          },
+          "sensor": {
+            "position": [2.3499999951338397, 48.85000001119916],
+            "altitude": 2500.0198367284656,
+            "azimuth": 19.99999998603016,
+            "elevation": -19.999999990686774,
+            "roll": 5.000000038417056,
+            "horizontalFov": 12,
+            "slantRange": 4200.00054971315
+          },
+          "time": 2
+        }
+      ],
+      "cameras": [
+        {
+          "position": [2.3499999951338397, 48.85000001119916],
+          "height": 2500.0198367284656,
+          "altitudeReference": "sea",
+          "range": 6300.0008245697245,
+          "direction": 48.803310630823546,
+          "tilt": -57.21266826855587,
+          "roll": -4.393928838530123,
+          "fov": 12
+        },
+        {
+          "position": [2.3499999951338397, 48.85000001119916],
+          "height": 2500.0198367284656,
+          "altitudeReference": "sea",
+          "range": 6300.0008245697245,
+          "direction": 283.697234213911,
+          "tilt": -78.83152467155712,
+          "roll": 106.7423024116474,
+          "fov": 12
+        },
+        {
+          "position": [2.3499999951338397, 48.85000001119916],
+          "height": 2500.0198367284656,
+          "altitudeReference": "sea",
+          "range": 6300.0008245697245,
+          "direction": 10.002288839314645,
+          "tilt": -19.999999990686774,
+          "roll": 5.000000038417054,
+          "fov": 12
+        }
+      ],
+      "camerasOnRelief": [
+        {
+          "position": [2.3499999951338397, 48.85000001119916],
+          "height": 2500.0198367284656,
+          "altitudeReference": "sea",
+          "range": 6300.0008245697245,
+          "direction": 48.803310630823546,
+          "tilt": -57.21266826855587,
+          "roll": -4.393928838530123,
+          "fov": 12
+        },
+        {
+          "position": [2.3499999951338397, 48.85000001119916],
+          "height": 2500.0198367284656,
+          "altitudeReference": "sea",
+          "range": 6300.0008245697245,
+          "direction": 283.697234213911,
+          "tilt": -78.83152467155712,
+          "roll": 106.7423024116474,
+          "fov": 12
+        },
+        {
+          "position": [2.3499999951338397, 48.85000001119916],
+          "height": 2500.0198367284656,
+          "altitudeReference": "sea",
+          "range": 6300.0008245697245,
+          "direction": 10.002288839314645,
+          "tilt": -19.999999990686774,
+          "roll": 5.000000038417054,
+          "fov": 12
+        }
+      ],
+      "camerasAt": [
+        {
+          "time": -1,
+          "camera": {
+            "position": [2.3499999951338397, 48.85000001119916],
+            "height": 2500.0198367284656,
+            "altitudeReference": "sea",
+            "range": 6300.0008245697245,
+            "direction": 48.803310630823546,
+            "tilt": -57.21266826855587,
+            "roll": -4.393928838530123,
+            "fov": 12
+          }
+        },
+        {
+          "time": 0,
+          "camera": {
+            "position": [2.3499999951338397, 48.85000001119916],
+            "height": 2500.0198367284656,
+            "altitudeReference": "sea",
+            "range": 6300.0008245697245,
+            "direction": 48.803310630823546,
+            "tilt": -57.21266826855587,
+            "roll": -4.393928838530201,
+            "fov": 12
+          }
+        },
+        {
+          "time": 0.6666666666666666,
+          "camera": {
+            "position": [2.3499999951338397, 48.85000001119916],
+            "height": 2500.0198367284656,
+            "altitudeReference": "sea",
+            "range": 6300.0008245697245,
+            "direction": 325.39925968621515,
+            "tilt": -71.62523920389003,
+            "roll": 69.69689199492154,
+            "fov": 12
+          }
+        },
+        {
+          "time": 1,
+          "camera": {
+            "position": [2.3499999951338397, 48.85000001119916],
+            "height": 2500.0198367284656,
+            "altitudeReference": "sea",
+            "range": 6300.0008245697245,
+            "direction": 283.697234213911,
+            "tilt": -78.83152467155712,
+            "roll": 106.74230241164742,
+            "fov": 12
+          }
+        },
+        {
+          "time": 2,
+          "camera": {
+            "position": [2.3499999951338397, 48.85000001119916],
+            "height": 2500.0198367284656,
+            "altitudeReference": "sea",
+            "range": 6300.0008245697245,
+            "direction": 10.002288839314645,
+            "tilt": -19.999999990686774,
+            "roll": 5.000000038417054,
+            "fov": 12
+          }
+        },
+        {
+          "time": 3,
+          "camera": {
+            "position": [2.3499999951338397, 48.85000001119916],
+            "height": 2500.0198367284656,
+            "altitudeReference": "sea",
+            "range": 6300.0008245697245,
+            "direction": 10.002288839314645,
+            "tilt": -19.999999990686774,
+            "roll": 5.000000038417054,
+            "fov": 12
+          }
+        }
+      ]
+    },
+    {
+      "name": "transportStream",
+      "bytes": "47400030a600ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0000b00d0001c100000001f00000000000475000309c00ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0002b0170001c10000e100f0001be100f00006e101f0000000000047410030a500ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff000001e0000084800521003777410000000147410030a500ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff000001e0000084800521003d366100000001474101305d00ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff000001bd0000840000060e2b34020b01010e010301010000004002080000000005f5e100050200000d04400000000e04044444440f02187110022aab11021c721304e000000017044003463a18040444444419020b940102168347410030a500ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff000001e00000848005210041f58100000001474101305d00ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff000001bd0000840000060e2b34020b01010e010301010000004002080000000005f8ee40050200000d044000ba690e04044444440f02187110022aab11021c721304e00000001704400400a418040444444419020b9401022e04",
+      "frames": [
+        {
+          "timestamp": 100000000,
+          "platform": {
+            "heading": 0
+          },
+          "sensor": {
+            "position": [5.999999980442226, 45.00000002095476],
+            "altitude": 999.9664301518274,
+            "elevation": -45.00000002095476,
+            "horizontalFov": 30.001373311970703,
+            "verticalFov": 20.000915541313802
+          },
+          "frameCenter": {
+            "position": [5.999999980442226, 45.00899321632878],
+            "altitude": 0.032043945983105004
+          },
+          "time": 1
+        },
+        {
+          "timestamp": 100200000,
+          "platform": {
+            "heading": 0
+          },
+          "sensor": {
+            "position": [5.999999980442226, 45.001999984961934],
+            "altitude": 999.9664301518274,
+            "elevation": -45.00000002095476,
+            "horizontalFov": 30.001373311970703,
+            "verticalFov": 20.000915541313802
+          },
+          "frameCenter": {
+            "position": [5.999999980442226, 45.010993222245474],
+            "altitude": 0.032043945983105004
+          },
+          "time": 2
+        }
+      ],
+      "cameras": [
+        {
+          "position": [5.999999980442226, 45.00000002095476],
+          "height": 999.9664301518274,
+          "altitudeReference": "sea",
+          "range": 2121.2483110757553,
+          "direction": 0,
+          "tilt": -44.998186134251064,
+          "roll": 0,
+          "fov": 30.001373311970703,
+          "verticalFov": 20.000915541313802
+        },
+        {
+          "position": [5.999999980442226, 45.001999984961934],
+          "height": 999.9664301518274,
+          "altitudeReference": "sea",
+          "range": 2121.2532540475477,
+          "direction": 0,
+          "tilt": -44.99805263149259,
+          "roll": 0,
+          "fov": 30.001373311970703,
+          "verticalFov": 20.000915541313802
+        }
+      ],
+      "camerasOnRelief": [
+        {
+          "position": [5.999999980442226, 45.00000002095476],
+          "height": 999.9664301518274,
+          "altitudeReference": "sea",
+          "range": 1677.0253784621234,
+          "direction": 0,
+          "tilt": -26.56356513996236,
+          "roll": 0,
+          "fov": 30.001373311970703,
+          "verticalFov": 20.000915541313802
+        },
+        {
+          "position": [5.999999980442226, 45.001999984961934],
+          "height": 999.9664301518274,
+          "altitudeReference": "sea",
+          "range": 1677.0316307606106,
+          "direction": 0,
+          "tilt": -26.563458342059885,
+          "roll": 0,
+          "fov": 30.001373311970703,
+          "verticalFov": 20.000915541313802
+        }
+      ],
+      "camerasAt": [
+        {
+          "time": -1,
+          "camera": {
+            "position": [5.999999980442226, 45.00000002095476],
+            "height": 999.9664301518274,
+            "altitudeReference": "sea",
+            "range": 2121.2483110757553,
+            "direction": 0,
+            "tilt": -44.998186134251064,
+            "roll": 0,
+            "fov": 30.001373311970703,
+            "verticalFov": 20.000915541313802
+          }
+        },
+        {
+          "time": 0,
+          "camera": {
+            "position": [5.999999980442226, 45.00000002095476],
+            "height": 999.9664301518274,
+            "altitudeReference": "sea",
+            "range": 2121.2483110757553,
+            "direction": 0,
+            "tilt": -44.998186134251064,
+            "roll": 0,
+            "fov": 30.001373311970703,
+            "verticalFov": 20.000915541313802
+          }
+        },
+        {
+          "time": 0.6666666666666666,
+          "camera": {
+            "position": [5.999999980442226, 45.00000002095476],
+            "height": 999.9664301518274,
+            "altitudeReference": "sea",
+            "range": 2121.2483110757553,
+            "direction": 0,
+            "tilt": -44.998186134251064,
+            "roll": 0,
+            "fov": 30.001373311970703,
+            "verticalFov": 20.000915541313802
+          }
+        },
+        {
+          "time": 1,
+          "camera": {
+            "position": [5.999999980442226, 45.00000002095476],
+            "height": 999.9664301518274,
+            "altitudeReference": "sea",
+            "range": 2121.2483110757553,
+            "direction": 0,
+            "tilt": -44.998186134251064,
+            "roll": 0,
+            "fov": 30.001373311970703,
+            "verticalFov": 20.000915541313802
+          }
+        },
+        {
+          "time": 2,
+          "camera": {
+            "position": [5.999999980442226, 45.001999984961934],
+            "height": 999.9664301518274,
+            "altitudeReference": "sea",
+            "range": 2121.2532540475477,
+            "direction": 0,
+            "tilt": -44.99805263149259,
+            "roll": 0,
+            "fov": 30.001373311970703,
+            "verticalFov": 20.000915541313802
+          }
+        },
+        {
+          "time": 3,
+          "camera": {
+            "position": [5.999999980442226, 45.001999984961934],
+            "height": 999.9664301518274,
+            "altitudeReference": "sea",
+            "range": 2121.2532540475477,
+            "direction": 0,
+            "tilt": -44.99805263149259,
+            "roll": 0,
+            "fov": 30.001373311970703,
+            "verticalFov": 20.000915541313802
+          }
+        }
+      ]
+    }
+  ]
+}

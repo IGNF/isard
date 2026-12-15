@@ -319,6 +319,17 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   variants' `ts`, `generics`), a declared type in a module of its own (`file`), a map method's type parameters, and an
   optional field of a generated object as possibly undefined, as the hand-written ones.
 - A point cloud's points and their Eye-Dome Lighting drawn by the graphic engine's renderer (`renderer::points`, `renderer::edl`: one EDL per layer that asks for it); a point picked is numbered by `renderer::picking` as the frame drew it, its hit naming its node and its index there (`pointCloudPoint(id, index, node)`), so that a node loaded or dropped before the answer no longer names another point.
+- The imagery's computations in `isard-layers::imagery` (slice 24.1): a video's KLV metadata (MISB ST 0601) read in
+  Rust (`klv`: checked against MISB ST 0601.8's example Local Set and the SDK's reading, `tests/fixtures/klv.json`),
+  a panorama's cameras (`panorama`) and a projector (`projector`); where a projector or a viewshed looks from in
+  `isard-map::camera::observer`; a quad's projective texture coordinates in `isard-graphic-engine::renderer::projections`.
+  `legacy/crates/core/src/imagery` is gone. The web API is unchanged.
+- `npx isard-assets` is now `isard assets`, a command of isard's command line (`cargo install --path apps/tools`):
+  the same folder (web-ifc, the fonts, the known styles and their sprites) and the same options (`--base`, `--only`,
+  `--last-code`), the styles' list read from the one data file of the known styles. The npm package no longer has a
+  `bin`. The command line itself moved from `legacy/crates/tools` to `apps/tools`, an application beside
+  `isard-native`; `isard tiles` shows the tiles the ground streams (`GroundTiles`), as the map draws them, the most
+  wanted first, in place of the former selection and its priorities.
 
 ### Added
 
@@ -1015,6 +1026,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   the page's request rules (`setRequestHeaders`, `setAllowedOrigins`), as in the workers: the page's decoder gives
   them to its bundle before a job when they changed. A point cloud node's request the workers cannot stop is said
   instead of ignored.
+- A calibrated panorama's `heading` counts from true north, as documented: the file's heading in the CRS's grid plus
+  the grid's north there (`gridNorth`), as its images already were (#508). The starting view of `enter()` turns by that
+  convergence (some 0.5° in Paris, 5.4° at Brest in Lambert-93).
 
 ### Removed
 
