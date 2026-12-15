@@ -58,62 +58,6 @@ export interface RasterSource {
   tileSize: number;
 }
 
-/** How a label's text or icon meets the others (`*-allow-overlap` and `*-ignore-placement`, see `Overlap`) */
-export type CandidateOverlap = boolean | 'allow' | 'ignore';
-
-/** The icon of a label, in style terms evaluated at the tile's zoom */
-export interface CandidateIcon {
-  /** Its image in the style's sprite */
-  image: string;
-  /** A number, or zoom stops */
-  size: Json;
-  anchor: string;
-  offset: [number, number];
-  rotate: number;
-  /** `map` or `viewport` (`auto` resolved) */
-  alignment: 'map' | 'viewport';
-  overlap: CandidateOverlap;
-  optional: boolean;
-  fit: 'none' | 'width' | 'height' | 'both';
-  padding: [number, number, number, number];
-  color: string;
-  opacity: number;
-}
-
-/** A label to shape and place, in style terms evaluated at the tile's zoom */
-export interface LabelCandidate {
-  /** Index of its style layer: higher ones are placed first */
-  layer: number;
-  /** Its text, empty for an icon alone */
-  text: string;
-  lon: number;
-  lat: number;
-  /** On a line: the direction there (degrees of longitude and latitude) */
-  along?: [number, number];
-  /** A text along a line: the line around it (longitudes and latitudes interleaved), as long before it as after it,
-   * for the text to follow its bends */
-  path?: number[];
-  /** Its text runs along the line (`symbol-placement: line`, `text-rotation-alignment` not `viewport`) */
-  textAlong?: boolean;
-  textOptional?: boolean;
-  /** A text along a line: CSS pixels within which it is not shown where the same text shows (half its
-   * `symbol-spacing`, as MapLibre's) */
-  repeat?: number;
-  icon?: CandidateIcon;
-  /** Metres over the ground: a point in a building of the style's, on its roof */
-  height?: number;
-  font: string;
-  size: Json;
-  color: string;
-  haloColor: string;
-  haloWidth: number;
-  anchor: string;
-  offset: [number, number];
-  maxWidth: number;
-  lineHeight: number;
-  overlap: CandidateOverlap;
-}
-
 /** What expressions see of a feature */
 export interface Context {
   zoom: number;

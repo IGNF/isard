@@ -3,9 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import type { Glyph } from '../../src/cartography/glyphs.ts';
 import { Icons } from '../../src/cartography/icons.ts';
 import { SymbolLayer, type SymbolOptions, symbolStyle } from '../../src/cartography/symbols.ts';
-import { tileLabels } from '../../src/cartography/vectortiles.ts';
 import type { Feature } from '../../src/data/features.ts';
-import type { LabelCandidate } from '../../src/style/vectorstyle.ts';
 
 /** Glyphs of every code point but those of `missing`, as a font file would give them */
 function fakeGlyphs(missing = new Set<number>()) {
@@ -347,55 +345,5 @@ describe('icons', () => {
     expect(styles[9]).toBe(128 | 512);
     expect([styles[10], styles[11]]).toEqual([1, 0]);
     expect(quads[10]).toBeCloseTo(Math.PI / 2, 6);
-  });
-});
-
-describe('tileLabels', () => {
-  const candidate = (layer: number, text: string, along?: [number, number]): LabelCandidate => ({
-    layer,
-    text,
-    font: 'Noto Sans Regular',
-    size: 12,
-    color: '#000',
-    haloColor: '#fff',
-    haloWidth: 0,
-    anchor: 'center',
-    offset: [0, 0],
-    maxWidth: 10,
-    lineHeight: 1.2,
-    overlap: false,
-    lon: 2,
-    lat: 48,
-    ...(along ? { along } : {}),
-  });
-
-  test('a text along a line is labelled on the line around it', () => {
-    const groups = tileLabels([{ ...candidate(1, 'a', [0.2, 0]), path: [1.9, 48, 2, 48, 2.1, 48.1] }]);
-
-    expect(groups[0]?.[1][0]?.geometry).toEqual({
-      type: 'LineString',
-      coordinates: [
-        [1.9, 48],
-        [2, 48],
-        [2.1, 48.1],
-      ],
-    });
-  });
-
-  test('features by style layer, the higher first, each in the order of the tile', () => {
-    const groups = tileLabels([candidate(1, 'a'), candidate(3, 'b', [0.2, 0.1]), candidate(1, 'c')]);
-
-    expect(groups.map(([layer, features]) => [layer, features.map((f) => f.properties.text)])).toEqual([
-      [3, ['b']],
-      [1, ['a', 'c']],
-    ]);
-    expect(groups[0]?.[1][0]?.geometry).toEqual({
-      type: 'LineString',
-      coordinates: [
-        [1.9, 47.95],
-        [2.1, 48.05],
-      ],
-    });
-    expect(groups[1]?.[1][0]?.geometry).toEqual({ type: 'Point', coordinates: [2, 48] });
   });
 });

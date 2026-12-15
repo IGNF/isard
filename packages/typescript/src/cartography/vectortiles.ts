@@ -18,7 +18,7 @@ import type { BasemapWork, Sprite } from '../decoding/basemap/protocol.ts';
 import type { Layer } from '../layers/layers.ts';
 import { type BasemapWorkers, rendererKey, tilePriority } from '../map/workerpool.ts';
 import type { GeoMap } from '../map.ts';
-import type { LabelCandidate, Style, StyleLayer } from '../style/vectorstyle.ts';
+import type { Style, StyleLayer } from '../style/vectorstyle.ts';
 import type { Placement } from '../types.ts';
 import { clamp } from '../util/math.ts';
 import { GLYPHS_URL } from './glyphs.ts';
@@ -31,7 +31,7 @@ import { VectorLayerCompanions } from './vectortiles/companions.ts';
 import type { Renderer, VectorTilesContext } from './vectortiles/context.ts';
 import { extrusions, type VectorExtrusionOptions } from './vectortiles/extrusions.ts';
 import { type FurnitureOptions, furniture } from './vectortiles/furniture.ts';
-import { type LabelsOptions, labels, size, tileLabels } from './vectortiles/labels.ts';
+import { type LabelsOptions, labels } from './vectortiles/labels.ts';
 import { type LampsOptions, lamps } from './vectortiles/lamps.ts';
 import type { TileRequests } from './vectortiles/requests.ts';
 import { type StreetWindLayer, type StreetWindOptions, streetWind } from './vectortiles/street-wind.ts';
@@ -41,7 +41,7 @@ import { VECTOR_MOVE_REFRESH_MS } from './vectortiles/tiles.ts';
 import { type TreesOptions, trees } from './vectortiles/trees.ts';
 
 // The names the package and its tests import from here, now made in `vectortiles/`
-export { OPENFREEMAP_STYLES, PLAN_STYLES, size, styleAttribution, tileLabels, VECTOR_BASEMAPS };
+export { OPENFREEMAP_STYLES, PLAN_STYLES, styleAttribution, VECTOR_BASEMAPS };
 
 /** The options of `VectorTiles.raster` */
 export interface VectorRasterOptions extends Placement {
@@ -415,7 +415,7 @@ export class VectorTiles {
    * away, with the few labels of a lower zoom, as near the camera it takes the fine ones. Without, the tiles around
    * the center at the zoom of the view. It stays above the layers added after it unless one is moved over it.
    */
-  labels(options: LabelsOptions = {}): SymbolLayer<LabelCandidate> {
+  labels(options: LabelsOptions = {}): SymbolLayer {
     return labels(this.context, options);
   }
 

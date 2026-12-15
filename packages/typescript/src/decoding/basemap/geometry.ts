@@ -4,12 +4,13 @@
  * and packed into one buffer handed over to the page; or its styles alone packed, the task restyling the tile) */
 
 import {
+  labelVectorTile,
   runVectorTileTask,
   VectorTileTaskStyle as TaskStyle,
   type VectorTileTaskStyle,
 } from '../../wasm/isard_vector_tiles.js';
 import { loadVectorTilesModule, recoverFromTrap, vectorTilesModule } from './module.ts';
-import type { TileVectors, WorkOf } from './protocol.ts';
+import type { TileLabelArrays, TileVectors, WorkOf } from './protocol.ts';
 import { aborted, tile, tileBytes } from './tiles.ts';
 
 /** The style a vector layer's engine broadcast (`setVectorTileStyle`), by the layer's key: its bytes and version, and
@@ -98,4 +99,39 @@ export const tileVectors = async (work: WorkOf<'vectors'>): Promise<TileVectors 
 
     return read;
   });
+};
+
+/** The labels of the source's tile a `labels` work names, evaluated at its zoom, under the labels' style the page
+ * broadcast (`key`): their texts shaped and their icons laid out by the vector tiles module, which fetches the glyph
+ * ranges they lack; undefined if the request was aborted */
+export const tileLabels = async (work: WorkOf<'labels'>): Promise<TileLabelArrays | undefined> => {
+  if (!(await loadVectorTilesModule())) throw new Error('isard: no vector tiles module to label a vector tile');
+
+  const url = moduleCall(() => compiledStyle(work.key).tileUrl(work.z, work.x, work.y));
+  const layers = await tile(url, work.priority, work.id);
+
+  if (aborted.has(work.id)) return undefined;
+
+  const bytes = (layers && tileBytes.get(layers)) ?? new Uint8Array();
+  const style = compiledStyle(work.key);
+  const labelled = await moduleCall(() =>
+    labelVectorTile(style, work.z, work.x, work.y, work.zoom ?? work.z, work.roofs === true, bytes),
+  );
+  const read: TileLabelArrays = {
+    layers: labelled.layers(),
+    anchors: labelled.anchors(),
+    boxes: labelled.boxes(),
+    styles: labelled.styles(),
+    quads: labelled.quads(),
+    paths: labelled.paths(),
+    fonts: labelled.fonts(),
+    glyphs: labelled.glyphs(),
+    bitmaps: labelled.bitmaps(),
+    labelIcons: labelled.labelIcons(),
+    icons: labelled.icons(),
+  };
+
+  labelled.free();
+
+  return read;
 };

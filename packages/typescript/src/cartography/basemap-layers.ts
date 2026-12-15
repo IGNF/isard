@@ -2,7 +2,6 @@
  * other layers. */
 
 import type { GeoMap } from '../map.ts';
-import type { LabelCandidate } from '../style/vectorstyle.ts';
 import type { BasemapName } from '../types.ts';
 import { rasterBasemap } from './basemaps.ts';
 import type { RasterLayer } from './raster.api.ts';
@@ -21,7 +20,7 @@ export class BasemapLayers {
   private basemap: RasterLayer | undefined;
   private hillshade: RasterLayer | undefined;
   /** The vector basemap, if any: its tiles' workers and its labels */
-  private vector: { tiles: VectorTiles; labels: SymbolLayer<LabelCandidate> } | undefined;
+  private vector: { tiles: VectorTiles; labels: SymbolLayer } | undefined;
 
   constructor(map: GeoMap, workerUrl: string | URL, tileSize: number | undefined) {
     this.map = map;

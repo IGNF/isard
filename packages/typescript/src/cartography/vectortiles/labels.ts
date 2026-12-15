@@ -1,21 +1,20 @@
 /**
- * The labels of a vector basemap (`VectorTiles.labels`): the label candidates the workers list for each vector tile in
- * view, shaped in the page once per tile, placed by the engine in a symbol layer of their own.
+ * The labels of a vector basemap (`VectorTiles.labels`): the labels of each vector tile in view, made by the workers'
+ * vector tiles module (their texts shaped, their icons laid out, `isard_layers::labels::tile`), their glyphs and icons
+ * placed in the map's atlases here, placed by the engine in a symbol layer of their own.
  */
 
 import { ExtrusionLayer } from '../../city/extrusions.ts';
-import type { Feature, Size } from '../../data/features.ts';
-import type { BasemapWork } from '../../decoding/basemap/protocol.ts';
+import type { BasemapWork, TileLabelArrays } from '../../decoding/basemap/protocol.ts';
 import type { Layer } from '../../layers/layers.ts';
-import type { Json, LabelCandidate, StyleLayer } from '../../style/vectorstyle.ts';
-import type { Anchor } from '../../ui/overlay.ts';
-import { isRecord } from '../../util/guards.ts';
+import type { StyleLayer } from '../../style/vectorstyle.ts';
 import { Lru } from '../../util/lru.ts';
 import { clamp } from '../../util/math.ts';
-import type { SymbolLayer } from '../symbols.ts';
+import { GLYPHS_URL, type Glyphs } from '../glyphs.ts';
+import type { Icons } from '../icons.ts';
+import type { Labels, SymbolLayer } from '../symbols.ts';
 import { VectorLayerBase } from '../vectors.ts';
 import type { VectorTilesContext } from './context.ts';
-import { styleFonts } from './style.ts';
 import { MAX_TILES, nearPriority, parseTileKey, tileKey, tilesAround, tileTriples } from './tiles.ts';
 
 /** Pause before the labels of tiles that failed are asked for again, when no move brings an update (ms) */
@@ -24,88 +23,132 @@ const RETRY_LABELS_MS = 3000;
 /** Milliseconds between two updates of the labels while the camera moves */
 const LABELS_MOVE_REFRESH_MS = 250;
 
-/** Vector tiles' labels kept, shaped, the least recently used dropped past it */
+/** Vector tiles' labels kept, the least recently used dropped past it */
 const CACHED_TILES = 256;
 
-/** Text or icon size of a style (a number, legacy stops, or the stops of a zoom expression made by the worker) as a
- * size for the symbol layer */
-export const size = (value: Json, fallback = 16): Size => {
-  const stop = (s: Json): [number, number] => {
-    const [z, v] = Array.isArray(s) ? s : [];
+/** Numbers per quad of a label (`QUAD_FLOATS`): its label's index, its place (4), its atlas coordinates (u0, v0, u1,
+ * v1), its scale (negative: an icon's), its turn */
+const QUAD = 11;
 
-    return [Number(z), Number(v)];
-  };
+/** Numbers per label style (`LABEL_FLOATS`) */
+const STYLE = 39;
 
-  if (typeof value === 'number') return value;
-  if (Array.isArray(value) && value.length > 0 && value.every(Array.isArray)) return value.map(stop);
-  if (isRecord(value) && Array.isArray(value.stops)) return value.stops.map(stop);
+/** A tile's labels with their quads at their places in the map's atlases, and where each label's path starts */
+interface PlacedTile extends TileLabelArrays {
+  pathStarts: number[];
+}
 
-  return fallback;
+/** A tile's quads moved to the atlases: a glyph's from its name to its place in the glyph atlas (its bitmap placed
+ * there first), an icon's by its image's place in the icon atlas; a glyph or an image not there keeps no area */
+const placed = (tile: TileLabelArrays, glyphs: Glyphs, icons: Icons, iconPrefix: string): PlacedTile => {
+  glyphs.placeBitmaps(tile.fonts, tile.glyphs, tile.bitmaps);
+
+  const images = tile.icons.map((name) => icons.get(iconPrefix + name));
+  const { quads } = tile;
+
+  for (let q = 0; q < quads.length; q += QUAD) {
+    const icon = (quads[q + 9] ?? 0) < 0;
+    const at = icon
+      ? images[tile.labelIcons[quads[q] ?? 0] ?? -1]
+      : glyphs.bitmapPlace(tile.fonts[quads[q + 6] ?? 0] ?? '', quads[q + 5] ?? 0);
+
+    if (!at) {
+      quads[q + 3] = 0;
+      quads[q + 4] = 0;
+      continue;
+    }
+
+    // An icon's texels from its image's corner; a glyph's from its code point and font number to its place
+    const [dx, dy] = icon ? [at.x, at.y] : [at.x - (quads[q + 5] ?? 0), at.y - (quads[q + 6] ?? 0)];
+
+    quads[q + 5] = (quads[q + 5] ?? 0) + dx;
+    quads[q + 6] = (quads[q + 6] ?? 0) + dy;
+    quads[q + 7] = (quads[q + 7] ?? 0) + dx;
+    quads[q + 8] = (quads[q + 8] ?? 0) + dy;
+  }
+  icons.flush();
+
+  const pathStarts: number[] = [];
+
+  for (let p = 0; pathStarts.length < tile.layers.length; p += 2 + 2 * (tile.paths[p] ?? 0)) pathStarts.push(p);
+
+  return { ...tile, pathStarts };
 };
 
-/** The anchors of the symbol layer */
-const ANCHORS: ReadonlySet<string> = new Set<Anchor>([
-  'center',
-  'top',
-  'bottom',
-  'left',
-  'right',
-  'top-left',
-  'top-right',
-  'bottom-left',
-  'bottom-right',
-]);
+/**
+ * The labels of the tiles in one list for the symbol layer: the higher style layers first (they win the collisions),
+ * and for each style layer the tiles nearest the center first (`tiles` in that order; each tile's labels already
+ * by style layer, the higher first); the icons' quads under the glyphs'
+ */
+const joined = (tiles: readonly PlacedTile[]): Labels => {
+  // Each label's new index, in the order they are placed
+  const order: [tile: number, label: number][] = [];
+  const layers = [...new Set(tiles.flatMap((t) => [...t.layers]))].sort((a, b) => b - a);
 
-const isAnchor = (value: string | undefined): value is Anchor => value !== undefined && ANCHORS.has(value);
-
-/** A style's anchor (`text-anchor`, `icon-anchor`) for the symbol layer: `center` if it is none */
-const anchor = (value: string | undefined): Anchor => (isAnchor(value) ? value : 'center');
-
-/** The labels of a vector tile: features by style layer (its index in the style), the higher layers first */
-type TileLabels = [layer: number, features: Feature<LabelCandidate>[]][];
-
-/** Where a candidate is labelled: the line around a text that follows it, a short line along a line's direction (its
- * middle the anchor), or its point */
-const geometryOf = (p: LabelCandidate): Feature<LabelCandidate>['geometry'] => {
-  const { path, along } = p;
-
-  if (path) {
-    return {
-      type: 'LineString',
-      coordinates: Array.from({ length: path.length / 2 }, (_, i) => [path[i * 2] ?? 0, path[i * 2 + 1] ?? 0]),
-    };
-  }
-  if (along) {
-    return {
-      type: 'LineString',
-      coordinates: [
-        [p.lon - along[0] / 2, p.lat - along[1] / 2],
-        [p.lon + along[0] / 2, p.lat + along[1] / 2],
-      ],
-    };
-  }
-
-  return { type: 'Point', coordinates: [p.lon, p.lat] };
-};
-
-/** A tile's label candidates as features, by style layer */
-export const tileLabels = (candidates: readonly LabelCandidate[]): TileLabels => {
-  const byLayer = new Map<number, Feature<LabelCandidate>[]>();
-
-  candidates.forEach((p) => {
-    const feature: Feature<LabelCandidate> = {
-      type: 'Feature',
-      properties: p,
-      geometry: geometryOf(p),
-    };
-    const list = byLayer.get(p.layer);
-
-    if (list) list.push(feature);
-    else byLayer.set(p.layer, [feature]);
+  layers.forEach((layer) => {
+    tiles.forEach((t, k) => {
+      t.layers.forEach((l, label) => {
+        if (l === layer) order.push([k, label]);
+      });
+    });
   });
 
-  return [...byLayer].sort((a, b) => b[0] - a[0]);
+  const index = tiles.map((t) => new Int32Array(t.layers.length));
+
+  order.forEach(([k, label], i) => {
+    const list = index[k];
+
+    if (list) list[label] = i;
+  });
+
+  const anchors = new Float64Array(order.length * 2);
+  const boxes = new Float32Array(order.length * 4);
+  const styles = new Float32Array(order.length * STYLE);
+  const paths: number[] = [];
+
+  order.forEach(([k, label], i) => {
+    const t = tiles[k];
+
+    if (!t) return;
+    anchors.set(t.anchors.subarray(label * 2, label * 2 + 2), i * 2);
+    boxes.set(t.boxes.subarray(label * 4, label * 4 + 4), i * 4);
+    styles.set(t.styles.subarray(label * STYLE, label * STYLE + STYLE), i * STYLE);
+
+    const start = t.pathStarts[label] ?? 0;
+
+    paths.push(...t.paths.subarray(start, start + 2 + 2 * (t.paths[start] ?? 0)));
+  });
+
+  const quads = new Float32Array(tiles.reduce((n, t) => n + t.quads.length, 0));
+  let at = 0;
+
+  // The icons first, then the glyphs, each quad numbered as its label now is
+  [true, false].forEach((icons) => {
+    tiles.forEach((t, k) => {
+      for (let q = 0; q < t.quads.length; q += QUAD) {
+        if ((t.quads[q + 9] ?? 0) < 0 !== icons) continue;
+        quads.set(t.quads.subarray(q, q + QUAD), at);
+        quads[at] = index[k]?.[t.quads[q] ?? 0] ?? 0;
+        at += QUAD;
+      }
+    });
+  });
+
+  return { anchors, boxes, styles, quads, paths: Float64Array.from(paths) };
 };
+
+/** The labels' style as broadcast to the workers (`isard_layers::vector_tiles::task::TaskStyle`): no layer drawn, the
+ * style's `symbol` layers shown and its `fill-extrusion` ones, its glyphs and its sprites' index */
+const labelsStyle = (
+  tiles: string,
+  maxzoom: number,
+  glyphs: string,
+  layers: readonly StyleLayer[],
+  sprite: Record<string, unknown>,
+): Uint8Array =>
+  new TextEncoder().encode(
+    JSON.stringify({ tiles, maxzoom, roofs: 'flat', layers: [], labels: { glyphs, roofs: false, layers, sprite } }),
+  );
 
 /** The key of a vector tile's labels: `z/x/y`, then `@zoom` when they are those of a deeper zoom than the tile's */
 const labelsKey = (z: number, x: number, y: number, zoom: number): string =>
@@ -127,60 +170,40 @@ export interface LabelsOptions {
   occluded?: boolean;
 }
 
-export const labels = (context: VectorTilesContext, options: LabelsOptions = {}): SymbolLayer<LabelCandidate> => {
+export const labels = (context: VectorTilesContext, options: LabelsOptions = {}): SymbolLayer => {
   const { map } = context;
   const { layers = () => true, maxTiles = MAX_TILES } = options;
-  const symbol = map.addSymbols<LabelCandidate>({
-    data: [],
-    text: (p) => p.text,
-    font: (p) => p.font,
-    size: (p) => size(p.size),
-    color: (p) => p.color,
-    haloColor: (p) => p.haloColor,
-    haloWidth: (p) => p.haloWidth,
-    anchor: (p) => anchor(p.anchor),
-    offset: (p) => p.offset,
-    maxWidth: (p) => p.maxWidth,
-    lineHeight: (p) => p.lineHeight,
-    overlap: (p) => p.overlap,
-    placement: (p) => (p.textAlong ? 'line' : 'point'),
-    textOptional: (p) => p.textOptional === true,
-    icon: (p) => (p.icon ? context.iconPrefix + p.icon.image : ''),
-    iconSize: (p) => size(p.icon?.size ?? 1, 1),
-    iconAnchor: (p) => anchor(p.icon?.anchor),
-    iconOffset: (p) => p.icon?.offset ?? [0, 0],
-    iconRotate: (p) => p.icon?.rotate ?? 0,
-    iconRotationAlignment: (p) => p.icon?.alignment ?? 'viewport',
-    iconOverlap: (p) => p.icon?.overlap ?? false,
-    iconOptional: (p) => p.icon?.optional ?? false,
-    iconTextFit: (p) => p.icon?.fit ?? 'none',
-    iconTextFitPadding: (p) => p.icon?.padding ?? [0, 0, 0, 0],
-    iconColor: (p) => p.icon?.color ?? '#000',
-    iconOpacity: (p) => p.icon?.opacity ?? 1,
-  });
+  const symbol = map.addSymbols({ data: [] });
 
-  symbol.repeatTexts((p) => p.repeat ?? 0);
   map.keepOnTop(symbol);
   context.layers.push(symbol);
 
-  const renderer = context.ready.then(async ({ style }) => {
-    // The style's fonts from its own glyphs
-    if (style.glyphs) map.glyphs.register(style.glyphs, styleFonts(style));
-
-    // Its icons from its sprites, before the first labels
+  const key = context.taskKey();
+  const ready = context.ready.then(async ({ style, tiles, maxzoom }) => {
+    // Its icons from its sprites, before the first labels: in the map's icon atlas, their index for the workers
     const icons = style.layers.some((l) => l.type === 'symbol' && l.layout?.['icon-image'] !== undefined);
+    const sprites = icons ? await context.loadSprites(style.sprite) : [];
 
     if (icons) await context.addSprites();
 
     // With the buildings: a label in one stands on its roof
-    return context.renderer((l) => (l.type === 'symbol' && layers(l)) || l.type === 'fill-extrusion', []);
+    const shown = style.layers.filter((l) => (l.type === 'symbol' && layers(l)) || l.type === 'fill-extrusion');
+    const index = Object.assign({}, ...sprites.map((s) => s.icons));
+
+    context.broadcast({
+      type: 'vectorStyle',
+      key,
+      version: 0,
+      style: labelsStyle(tiles, maxzoom, style.glyphs ?? GLYPHS_URL, shown, index),
+    });
+
+    return { maxzoom };
   });
 
-  renderer.catch(() => undefined);
+  ready.catch(() => undefined);
 
-  /** The labels of the tiles, as features by style layer, the higher layers first: each list is given to the symbol
-   * layer as a group, shaped once while the tile is kept */
-  const tiles = new Lru<string, Promise<TileLabels>>(CACHED_TILES);
+  /** The labels of the tiles, by style layer, the higher layers first, at their places in the atlases */
+  const tiles = new Lru<string, Promise<PlacedTile | undefined>>(CACHED_TILES);
   let generation = 0;
   /** The tiles whose labels are shown */
   let shown = '';
@@ -191,7 +214,7 @@ export const labels = (context: VectorTilesContext, options: LabelsOptions = {})
   const update = async () => {
     if (context.destroyed()) return;
 
-    const { key, maxzoom } = await renderer;
+    const { maxzoom } = await ready;
     const others = context.layers.filter((l) => l !== symbol);
 
     // Its vectors' style layers known first
@@ -201,7 +224,7 @@ export const labels = (context: VectorTilesContext, options: LabelsOptions = {})
 
     if (raised !== occluded) {
       occluded = raised;
-      symbol.setStyle({ occluded, height: occluded ? (p) => p.height ?? 0 : 0 });
+      symbol.setStyle({ occluded });
       // The labels asked again, with their heights or without
       tiles.clear();
       shown = '';
@@ -262,12 +285,12 @@ export const labels = (context: VectorTilesContext, options: LabelsOptions = {})
           ...(occluded ? { roofs: true } : {}),
         };
         const p = context.request(tz, x, y, work).then(
-          (r) => tileLabels('labels' in r ? r.labels : []),
+          (r) => ('labels' in r ? placed(r.labels, map.glyphs, map.icons, context.iconPrefix) : undefined),
           () => {
             // A network error is not kept: the tile is asked for again on the next update
             tiles.delete(k);
 
-            return [];
+            return undefined;
           },
         );
 
@@ -288,14 +311,7 @@ export const labels = (context: VectorTilesContext, options: LabelsOptions = {})
       }, RETRY_LABELS_MS);
     }
 
-    // The labels of the higher style layers first: they win the collisions; for each style layer, the tiles nearest
-    // to the center first
-    const layerIds = [...new Set(lists.flatMap((list) => list.map(([layer]) => layer)))].sort((a, b) => b - a);
-    const groups = layerIds.flatMap((layer) =>
-      lists.map((list) => list.find(([l]) => l === layer)?.[1]).filter((group) => group !== undefined),
-    );
-
-    symbol.setGroups(groups);
+    symbol.setLabels(joined(lists.filter((list) => list !== undefined)));
   };
   // The style failed to load: reported by `ready`
   const refresh = () => {

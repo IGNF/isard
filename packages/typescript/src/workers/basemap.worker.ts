@@ -12,10 +12,10 @@
  * the vector tile of level z - 1 (or the deepest one the source has), with the style at that zoom.
  *
  * This module answers the page's messages (typed in `../decoding/basemap/protocol.ts`), each work run by its job (`jobs`); the
- * jobs are in their trades' `worker/` folders: the images and the labels (`cartography/worker/`), the trees, lamps and
- * furniture (`city/worker/`), the streets' wind (`weather/worker/`); what they share in `decoding/basemap/`: their
- * messages (`protocol.ts`), their state (`tiles.ts`), a tile prepared for the engine (`geometry.ts`), points along lines
- * (`lines.ts`).
+ * jobs are in their trades' `worker/` folders: the images (`cartography/worker/`), the trees, lamps and furniture
+ * (`city/worker/`), the streets' wind (`weather/worker/`); what they share in `decoding/basemap/`: their messages
+ * (`protocol.ts`), their state (`tiles.ts`), a tile prepared for the engine and a tile's labels (`geometry.ts`, by the
+ * vector tiles module), points along lines (`lines.ts`).
  */
 
 // The jobs last, in this order: the bundle lays its modules out as they are imported, the worker 0.4 KB smaller gzipped
@@ -29,11 +29,10 @@ import { postRequestTimings } from '../util/request-timing.ts';
 import { setRequestRules } from '../util/requests.ts';
 import { decodeGrids } from '../weather/grid-module.ts';
 import { furniture } from '../city/worker/furniture.ts';
-import { dropTaskStyle, setTaskStyle, tileVectors } from '../decoding/basemap/geometry.ts';
+import { dropTaskStyle, setTaskStyle, tileLabels, tileVectors } from '../decoding/basemap/geometry.ts';
 import { polygons } from '../decoding/basemap/polygons.ts';
 import { sendRulesToArchives } from '../cartography/archives.ts';
 import { loadVectorTilesModule, sendRulesToModule, vectorTilesModule } from '../decoding/basemap/module.ts';
-import { labels } from '../cartography/worker/labels.ts';
 import { lamps } from '../city/worker/lamps.ts';
 import type {
   BasemapReply,
@@ -74,7 +73,7 @@ type Answer = [reply: BasemapReply, transfer: Transferable[]] | undefined;
 
 /** The works of a renderer's tiles (the others decode a file or a tile of another layer, `decodeTile`, or are a
  * vector layer's tasks, `vectorTask`) */
-type TileWork = Exclude<BasemapWork, { type: 'reproject' | 'values' | 'grids' | 'vectors' }>['type'];
+type TileWork = Exclude<BasemapWork, { type: 'reproject' | 'values' | 'grids' | 'vectors' | 'labels' }>['type'];
 
 /** The job of each work on a renderer's tiles: its answer */
 const jobs: { [T in TileWork]: (r: Renderer, work: WorkOf<T>) => Promise<Answer> } = {
@@ -83,7 +82,6 @@ const jobs: { [T in TileWork]: (r: Renderer, work: WorkOf<T>) => Promise<Answer>
 
     return image ? [{ image }, [image]] : undefined;
   },
-  labels: async (r, work) => [{ labels: await labels(r, work) }, []],
   polygons: async (r, work) => {
     const tile = await polygons(r, work);
 
@@ -120,6 +118,19 @@ const vectorTask = async (work: WorkOf<'vectors'>): Promise<Answer> => {
   const vectors = await tileVectors(work);
 
   return vectors && [{ vectors }, [vectors.packed.buffer]];
+};
+
+/** A vector basemap's labels of a tile (`geometry.ts`), their buffers handed over */
+const labelsTask = async (work: WorkOf<'labels'>): Promise<Answer> => {
+  const labels = await tileLabels(work);
+  const { layers, anchors, boxes, styles, quads, paths, glyphs, bitmaps, labelIcons } = labels ?? {};
+
+  return (
+    labels && [
+      { labels },
+      [layers, anchors, boxes, styles, quads, paths, glyphs, bitmaps, labelIcons].flatMap((a) => (a ? [a.buffer] : [])),
+    ]
+  );
 };
 
 /** Runs the job of a work of type `type` */
@@ -209,7 +220,12 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
   active.add(data.id);
 
   try {
-    const answer = data.type === 'vectors' ? await vectorTask(data) : await run(renderer(data.key), data.type, data);
+    const answer =
+      data.type === 'vectors'
+        ? await vectorTask(data)
+        : data.type === 'labels'
+          ? await labelsTask(data)
+          : await run(renderer(data.key), data.type, data);
 
     if (answer) post({ id: data.id, ...answer[0] }, answer[1]);
     else post({ id: data.id, missing: true });

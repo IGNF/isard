@@ -1,5 +1,5 @@
-//! The label candidates against the basemap workers' job they replace (`tests/fixtures/label-candidates.json`, written
-//! by `bun scripts/test/label-candidates-fixture.ts` from the legacy `worker/labels.ts`): the same tiles of the
+//! The label candidates against the basemap workers' job they replaced (`tests/fixtures/label-candidates.json`, written
+//! from that job, `worker/labels.ts`, by a script deleted with it): the same tiles of the
 //! `vector-3d` and `vector` examples with their styles, the glyph ranges the visual tests recorded measuring the texts
 //! along lines, and every label's text, place and style values.
 
@@ -368,6 +368,74 @@ fn a_tile_task_labels_its_tile_with_the_glyph_ranges_it_fetches() {
     }
     // The ranges read are kept: the same tile labels at once the second time
     assert_eq!(ranges.label(&labels, &layers, &tile, None).1, Vec::new());
+}
+
+#[test]
+fn a_tile_s_labels_carry_their_glyphs_bitmaps_and_their_icons_laid_out_from_the_sprite() {
+    let fixture: Value =
+        serde_json::from_str(&std::fs::read_to_string(format!("{ROOT}/tests/fixtures/label-candidates.json")).unwrap())
+            .unwrap();
+    let recorded = Recorded::new();
+    let case = &fixture["cases"][0];
+    let style =
+        Json::parse(&String::from_utf8(recorded.bytes(case["style"].as_str().unwrap()).unwrap()).unwrap()).unwrap();
+    let t = numbers(&case["tile"]);
+    let (z, x, y) = (t[0] as u32, t[1] as u32, t[2] as u32);
+    let url = fixture["tiles"]
+        .as_str()
+        .unwrap()
+        .replace("{z}", &z.to_string())
+        .replace("{x}", &x.to_string())
+        .replace("{y}", &y.to_string());
+    let plain = LabelStyle::from_json(&style);
+    let layers = mvt::decode(&recorded.bytes(&url).unwrap(), |name| plain.reads(name)).unwrap();
+    let tile = LabelTile {
+        z,
+        x,
+        y,
+        zoom: case["zoom"].as_f64().unwrap(),
+        roofs: false,
+    };
+    // A sprite of 20-pixel images, one for each icon the tile's labels show
+    let names: std::collections::BTreeSet<String> = candidates(&plain, &layers, &tile, |_, _| Some(10.0))
+        .into_iter()
+        .filter_map(|c| c.icon.map(|i| i.image))
+        .collect();
+    let index: Vec<String> = names
+        .iter()
+        .map(|n| format!(r#""{n}":{{"x":0,"y":0,"width":20,"height":20,"pixelRatio":1}}"#))
+        .collect();
+    let labels = LabelStyle::from_json(&style).with_sprite(&Json::parse(&format!("{{{}}}", index.join(","))).unwrap());
+    let ranges = GlyphRanges::new(style.get("glyphs").and_then(Json::as_str).unwrap());
+    let got = block_on(label_with_glyphs(
+        (&recorded, &recorded),
+        &ranges,
+        &labels,
+        &layers,
+        &tile,
+    ));
+    let count = got.layers.len();
+
+    assert!(!names.is_empty());
+    assert_eq!(got.label_icons.len(), count);
+    assert!(got.label_icons.iter().any(|&i| i >= 0));
+    // The higher style layers first
+    assert!(got.layers.windows(2).all(|w| w[0] >= w[1]));
+
+    let glyphs: std::collections::HashSet<(u32, u32)> = got.glyphs.chunks(4).map(|g| (g[0], g[1])).collect();
+    let texels: u32 = got.glyphs.chunks(4).map(|g| g[2] * g[3]).sum();
+
+    assert_eq!(texels as usize, got.bitmaps.len());
+    for quad in got.quads.chunks(QUAD_FLOATS) {
+        let label = quad[0] as usize;
+
+        if quad[9] < 0.0 {
+            // An icon's quad, at its image's own texels
+            assert!(got.label_icons[label] >= 0 && quad[7] <= 20.0 && quad[8] <= 20.0);
+        } else {
+            assert!(glyphs.contains(&(quad[6] as u32, quad[5] as u32)));
+        }
+    }
 }
 
 #[test]

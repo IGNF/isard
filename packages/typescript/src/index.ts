@@ -271,10 +271,7 @@ export {
 } from './services/services.api.ts';
 export { interpolate } from './style/feature-values.ts';
 export type {
-  CandidateIcon,
-  CandidateOverlap,
   Json,
-  LabelCandidate,
   RasterSource,
   Style,
   StyleLayer,

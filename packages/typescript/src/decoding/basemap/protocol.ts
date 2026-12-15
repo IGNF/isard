@@ -5,13 +5,13 @@
 
 import type { Job } from '../../cartography/resample.ts';
 import type { Value } from '../../data/mvt.ts';
-import type { LabelCandidate, RasterSource, StyleLayer } from '../../style/vectorstyle.ts';
+import type { RasterSource, StyleLayer } from '../../style/vectorstyle.ts';
 import type { RequestRules } from '../../util/requests.ts';
 import type { GridDescription, StreetFlows } from '../../weather/grid-module.ts';
 import type { StreetWork } from '../../weather/worker/street.ts';
 import type { Sprite } from './tiles.ts';
 
-export type { LabelCandidate, RasterSource, Sprite };
+export type { RasterSource, Sprite };
 
 /** Fetch priority of a request (`fetch`'s `priority`, a hint to the browser) */
 export type Priority = 'high' | 'low' | 'auto';
@@ -21,7 +21,8 @@ export type Priority = 'high' | 'low' | 'auto';
 export type BasemapWork =
   /** `zoom`: the zoom the style is evaluated at, the widths scaled to the tile's own (`z - 1` by default) */
   | { type: 'render'; key: string; z: number; x: number; y: number; size: number; zoom?: number; priority?: Priority }
-  /** `zoom`: the zoom the style is evaluated at, past the source's deepest level (`z` by default) */
+  /** The labels of the source's tile `z`, `x`, `y` under the labels' style broadcast as `key` (`vectorStyle`); `zoom`:
+   * the zoom the style is evaluated at, past the source's deepest level (`z` by default) */
   | {
       type: 'labels';
       key: string;
@@ -132,7 +133,7 @@ export type BasemapResponse =
   | { id: number; missing: true }
   /** A real error; `malformed`: a vector tile the reader refused (the page reports the first one) */
   | { id: number; error: string; malformed?: true }
-  | { id: number; labels: LabelCandidate[] }
+  | { id: number; labels: TileLabelArrays }
   | { id: number; polygons: TilePolygons }
   | { id: number; trees: Float64Array }
   | { id: number; lamps: Float64Array }
@@ -141,6 +142,27 @@ export type BasemapResponse =
   | { id: number; heights: Float32Array }
   | { id: number; grids: GridDescription[]; values: Float32Array[] }
   | { id: number; street: StreetFlows };
+
+/**
+ * A tile's labels as the vector tiles module gives them (`isard_layers::labels::tile::TileLabels`), the higher style
+ * layers' first: per label its style layer, its anchor (Mercator), its text's box, its style; the quads of its icon and
+ * of its glyphs, a glyph's naming its code point (u0) and its font's number in `fonts` (v0), an icon's at its image's
+ * own texels (its image `labelIcons[label]` in `icons`); the bitmaps of the glyphs named (`glyphs`: font number, code
+ * point, width, height each), which the page places in the glyph atlas
+ */
+export interface TileLabelArrays {
+  layers: Uint32Array;
+  anchors: Float64Array;
+  boxes: Float32Array;
+  styles: Float32Array;
+  quads: Float32Array;
+  paths: Float64Array;
+  fonts: string[];
+  glyphs: Uint32Array;
+  bitmaps: Uint8Array;
+  labelIcons: Int32Array;
+  icons: string[];
+}
 
 /** The polygons of a tile in Mercator [0, 1], as the extrusions take them (`PolygonArrays`), and their properties */
 export interface TilePolygons {

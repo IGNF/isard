@@ -16,6 +16,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- A vector basemap's labels (`VectorTiles.labels()`) are made by the workers' vector tiles module
+  (`isard-layers::labels::tile`, `labelVectorTile`): their texts shaped and their icons laid out from the sprite's
+  index in Rust, the glyph ranges they lack fetched by the module, each tile's glyph bitmaps sent with its labels and
+  placed in the map's glyph atlas by the page. The page no longer shapes them: the TypeScript `labels` job
+  (`cartography/worker/labels.ts`) is gone. `VectorTiles.labels()` returns a `SymbolLayer` without features; the types
+  `LabelCandidate`, `CandidateIcon` and `CandidateOverlap` are no longer exported.
 - The labels' placement is in `isard-layers::labels::placement` (slice 16.2: where each label lands on screen, along
   its line or curved, which of its parts fit, its fading), their boxes tested in one grid by
   `isard-graphic-engine::renderer::collisions::BoxGrid`, `FADE_MS` beside `PLACE_STEP_MS` in `renderer::frame`;
