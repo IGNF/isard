@@ -66,7 +66,6 @@ import { Video, type VideoOptions } from './imagery/video.ts';
 import { CustomLayer, type CustomLayerInterface } from './layers/custom.ts';
 import type { Layer } from './layers/layers.ts';
 import { ShaderLayer, type ShaderLayerOptions } from './layers/shader.ts';
-import { PointCloudLayer, type PointCloudOptions } from './lidar/pointclouds.ts';
 import { createCanvas, labelCanvas, watchPixelRatio } from './map/canvas.ts';
 import { checkBasemap, report, validateNetwork } from './map/checks.ts';
 import { Clock } from './map/clock.ts';
@@ -1591,14 +1590,6 @@ export class GeoMap extends GeoMapApi {
     if (before) this.moveLayer(layer, before);
 
     return layer;
-  }
-
-  /**
-   * A point cloud (see `PointCloudOptions`): a COPC file read by range requests (IGN's LiDAR HD…), an EPT or a Potree;
-   * with depth; under `before` if given. 3D Tiles points are drawn by `addTiles3d`
-   */
-  addPointCloud(options: PointCloudOptions): PointCloudLayer {
-    return this.place(new PointCloudLayer(this, options), options.before);
   }
 
   /**

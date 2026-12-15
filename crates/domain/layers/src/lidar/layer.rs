@@ -164,26 +164,6 @@ pub struct PointCloudCrs {
     pub vertical_offset: Option<f64>,
 }
 
-impl PointCloudCrs {
-    /// From the page's three numbers: the geoid (1 yes, 0 no, else unsaid), the vertical scale and offset (not a
-    /// number: unsaid)
-    #[must_use]
-    pub fn from_page(numbers: &[f64]) -> Self {
-        let at = |i: usize| numbers.get(i).copied().filter(|v| v.is_finite());
-
-        Self {
-            // 1 or 0 exactly, the page's flag: anything else unsaid
-            geoid: at(0).and_then(|v| match v.to_bits() {
-                b if b == 1f64.to_bits() => Some(true),
-                b if b == 0f64.to_bits() => Some(false),
-                _ => None,
-            }),
-            vertical_scale: at(1).filter(|v| *v > 0.0),
-            vertical_offset: at(2),
-        }
-    }
-}
-
 /// What the last frame of a point cloud did (the page's `PointCloudStats`; `gpu_bytes`: its `gpuMb` in bytes), the
 /// streaming's counters
 #[derive(Default, Clone, Copy, Debug)]

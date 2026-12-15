@@ -1,23 +1,25 @@
 /** Point clouds: the page's own CRS for a file (the engine reads its WKT), the palette of its classes, the handle's style and format, the
  * files of a cloud cut in tiles (their sources: the engine reads them) */
 import { describe, expect, test } from 'bun:test';
-import { LIDAR_HD_FOOTPRINTS, lidarHd, lidarHdFiles } from '../../src/cartography/geoplateforme.ts';
+import { LIDAR_HD_FOOTPRINTS } from '../../src/cartography/geoplateforme.ts';
 import { lambertConformalConic, registerCrs } from '../../src/geodesy/geodesy.api.ts';
-import { CLASSIFICATIONS, classPalette, ownCrs, vpcFiles } from '../../src/lidar/pointclouds.ts';
+import { pageCrs } from '../../src/geodesy/page-crs.ts';
+import { lidarHd, lidarHdFiles, vpcFiles } from '../../src/lidar/pointclouds.api.ts';
+import { CLASSIFICATIONS, classPalette } from '../../src/lidar/pointclouds.ts';
 import { isStyle } from '../../src/style/vectorstyle.ts';
 
 describe("the page's CRS for a file", () => {
   // The engine reads each file's WKT (`isard_geodesy::file_crs`); the page gives the CRS its EPSG code names
 
   test('a CRS built in by its code (the geodesy module); none for an unknown one', () => {
-    expect(ownCrs({})(undefined, 2154)?.code).toBe(2154);
-    expect(ownCrs({})(undefined, undefined)).toBeUndefined();
+    expect(pageCrs()(undefined, 2154)?.code).toBe(2154);
+    expect(pageCrs()(undefined, undefined)).toBeUndefined();
     // Neither built in nor registered: the engine says so (`give it as crs`)
-    expect(ownCrs({})(undefined, 2992)).toBeUndefined();
+    expect(pageCrs()(undefined, 2992)).toBeUndefined();
   });
 
   test('the `crs` option, its code when it names one', () => {
-    const named = ownCrs({ crs: 'EPSG:2154' })(undefined, undefined);
+    const named = pageCrs('EPSG:2154')(undefined, undefined);
 
     expect(named?.code).toBe(2154);
 
@@ -32,7 +34,7 @@ describe("the page's CRS for a file", () => {
       forward: ([lon, lat]: [number, number]) => metres.forward([lon, lat]).map((v) => v / 0.3048),
       inverse: ([x, y]: [number, number]) => metres.inverse([x * 0.3048, y * 0.3048]),
     };
-    const own = ownCrs({ crs: feet })(undefined, 2992);
+    const own = pageCrs(feet)(undefined, 2992);
 
     expect(own?.code).toBeUndefined();
 
@@ -49,7 +51,7 @@ describe("the page's CRS for a file", () => {
       lambertConformalConic({ lat0: 41.75, lon0: -120.5, lat1: 43, lat2: 45.5, x0: 400000, y0: 0 }),
     );
 
-    expect(ownCrs({})(undefined, 2992)?.code).toBe(2992);
+    expect(pageCrs()(undefined, 2992)?.code).toBe(2992);
   });
 });
 
@@ -78,18 +80,14 @@ describe('classes', () => {
 });
 
 describe('a cloud cut in tiles: files the engine reads (`isard_layers::lidar::files`)', () => {
-  test("a VPC's URL against the page; a VPC itself in a data: URL, read as written", () => {
+  test("a VPC's options: its URL or itself as the files, read by the engine", () => {
     const vpc = {
       type: 'FeatureCollection' as const,
       features: [{ bbox: [2.3, 48.8, 2.31, 48.81], assets: { data: { href: 'https://h.org/a.copc.laz' } } }],
     };
-    const given = vpcFiles(vpc);
 
-    expect(vpcFiles('https://h.org/survey/all.vpc')).toEqual({ vpc: 'https://h.org/survey/all.vpc' });
-    expect('vpc' in given && given.vpc.startsWith('data:application/json,')).toBe(true);
-    expect('vpc' in given && JSON.parse(decodeURIComponent(given.vpc.slice('data:application/json,'.length)))).toEqual(
-      vpc,
-    );
+    expect(vpcFiles('survey/all.vpc')).toEqual({ files: { vpc: 'survey/all.vpc' } });
+    expect(vpcFiles(vpc, { minZoom: 12 })).toEqual({ files: { vpc }, minZoom: 12 });
   });
 
   test("LiDAR HD's: the engine's own source, by classes with EDL", () => {

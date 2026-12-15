@@ -53,7 +53,7 @@ export interface PointCloudInfo {
   altitudes: [min: number, max: number];
 }
 
-/** A point picked in a point cloud */
+/** A point picked in a point cloud: the properties of its feature (`PointCloudFeature`) */
 export interface PointCloudPoint {
   lonLat: [lon: number, lat: number];
   /** Metres above the ellipsoid */
@@ -68,7 +68,16 @@ export interface PointCloudPoint {
   rgb?: [r: number, g: number, b: number];
 }
 
-/** The page's own CRS for a point cloud's file (`addPointCloud`'s `resolve`): its `crs`, or one registered */
+/** A point picked in a point cloud as a GeoJSON feature: a Point at its longitude, latitude and height, its
+ * attributes as properties */
+export interface PointCloudFeature {
+  type: 'Feature';
+  geometry: { type: 'Point'; coordinates: [lon: number, lat: number, height: number] };
+  properties: PointCloudPoint;
+}
+
+/** The page's CRS for a point cloud's file (`addPointCloud`'s `crs`, made by `pageCrs`): its `crs` option, or one
+ * registered or built in */
 export interface PointCloudOwnCrs {
   /** x, y pairs of the CRS to longitudes, latitudes (degrees) */
   inverse(xy: Float64Array): Float64Array;
@@ -117,7 +126,8 @@ impl isard_system::Tasks for PagePointCloudTasks {
     }
 }
 
-/// A point picked as the page reads it (`PointCloudPoint`)
+/// A point picked as the page reads it, a GeoJSON feature (`PointCloudFeature`): a Point at its longitude, latitude and
+/// height, its attributes as properties (`PointCloudPoint`)
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn point_js(point: &isard_layers::lidar::pick::PointCloudPoint) -> JsValue {
     let [lon, lat] = point.lon_lat;
@@ -135,7 +145,59 @@ pub(crate) fn point_js(point: &isard_layers::lidar::pick::PointCloudPoint) -> Js
         entries.push(("rgb", js_sys::Array::of3(&r.into(), &g.into(), &b.into()).into()));
     }
 
-    crate::js::object(&entries)
+    let coordinates = js_sys::Array::of3(&lon.into(), &lat.into(), &point.height.into());
+    let geometry = crate::js::object(&[("type", "Point".into()), ("coordinates", coordinates.into())]);
+
+    crate::js::object(&[
+        ("type", "Feature".into()),
+        ("geometry", geometry),
+        ("properties", crate::js::object(&entries)),
+    ])
+}
+
+/// A point cloud's files as the page gives them (`PointCloudOptions.files`): its function over a cell's box, a Virtual
+/// Point Cloud (`{ vpc }`: its URL against the page, or itself as a `data:` URL), the IGN's `LiDAR HD`
+/// (`{ lidarHd: true }`); none for undefined
+#[cfg(target_arch = "wasm32")]
+fn page_files_source(files: &JsValue, base: &str) -> Result<Option<isard_layers::lidar::layer::FilesSource>, String> {
+    use isard_layers::lidar::layer::FilesSource;
+    use wasm_bindgen::JsCast;
+
+    if files.is_undefined() || files.is_null() {
+        return Ok(None);
+    }
+    if let Some(own) = files.dyn_ref::<js_sys::Function>() {
+        return Ok(Some(FilesSource::Own(page_files(own.clone()))));
+    }
+
+    let vpc = crate::js::get(files, "vpc");
+
+    if let Some(url) = vpc.as_string() {
+        return Ok(Some(FilesSource::Vpc(isard_system::url::resolve(base, &url))));
+    }
+    if vpc.is_object() {
+        let json = js_sys::JSON::stringify(&vpc).map_err(|_| "a VPC that is not JSON")?;
+        let json = String::from(js_sys::encode_uri_component(&String::from(json)));
+
+        return Ok(Some(FilesSource::Vpc(format!("data:application/json,{json}"))));
+    }
+    if crate::js::get(files, "lidarHd").as_bool() == Some(true) {
+        return Ok(Some(FilesSource::LidarHd));
+    }
+
+    Err("a point cloud's `files`: a function, `{ vpc }` or `{ lidarHd: true }`".into())
+}
+
+/// The page's address, the base of its relative URLs (`document.baseURI`); none off a document
+#[cfg(target_arch = "wasm32")]
+fn page_base() -> Option<String> {
+    let document = crate::js::get(&js_sys::global(), "document");
+
+    if document.is_undefined() {
+        return None;
+    }
+
+    crate::js::get(&document, "baseURI").as_string()
 }
 
 /// The page's CRS of a file: its function `resolve(wkt, code)` gives `{ inverse, code? }` (its `crs` option, else the
@@ -226,8 +288,8 @@ fn page_files(files: js_sys::Function) -> isard_layers::lidar::layer::OwnFiles {
     })
 }
 
-/// The page's: the CRS and the files JavaScript functions, the style its numbers, the counters and description
-/// JavaScript objects
+/// The page's: the options and the style its objects, the CRS and the files JavaScript functions, the counters and
+/// description JavaScript objects
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
 impl Engine {
@@ -256,36 +318,6 @@ impl Engine {
         (self.redraw)();
     }
 
-    /// A point cloud cut in files, its files from now on: those of the VPC at `vpc` (a `data:` URL holds one), the
-    /// page's `files` (`(bbox, { signal }) => Promise<{ url, bbox }[]>`, asked for each cell of zoom `min_zoom` the view
-    /// reaches), else the IGN's `LiDAR HD`. Each file opened once its footprint counts on screen; the former files closed
-    #[wasm_bindgen(js_name = setPointCloudFiles)]
-    pub fn set_point_cloud_files(
-        &mut self,
-        id: u32,
-        vpc: Option<String>,
-        files: Option<js_sys::Function>,
-        min_zoom: f64,
-    ) {
-        use isard_layers::lidar::layer::FilesSource;
-
-        let source = match (vpc, files) {
-            (Some(url), _) => FilesSource::Vpc(url),
-            (None, Some(files)) => FilesSource::Own(page_files(files)),
-            (None, None) => FilesSource::LidarHd,
-        };
-
-        if let Some(layer) = self.map.point_cloud_mut(id) {
-            layer.set_files(source, min_zoom.clamp(0.0, 24.0) as u32);
-        }
-    }
-
-    /// The URLs of a point cloud's files open, the first read first
-    #[wasm_bindgen(js_name = pointCloudFiles)]
-    pub fn point_cloud_files(&self, id: u32) -> Vec<String> {
-        self.map.point_cloud(id).map(Cloud::files).unwrap_or_default()
-    }
-
     /// The style of a point cloud: the page's `PointCloudStyle` (`isard_layers::lidar::style::PointCloudStyle`, read as
     /// JSON: its fields left out at their defaults); its classes' colors and its ramp to the GPU, its nodes as they are
     ///
@@ -305,34 +337,59 @@ impl Engine {
         Ok(())
     }
 
-    /// A point cloud from its file's URL (a COPC file by range requests, an EPT, a Potree; none: its files set by
-    /// `setPointCloudFiles`); `resolve(wkt, code)` gives the CRS of a file's EPSG code (`{ inverse, code? }`, undefined
-    /// if unknown), `crs` the geoid (1, 0), the vertical scale and offset (NaN: as the file says), `requests_per_second`
-    /// its requests a second at most (0: no limit). A bad file, or a CRS unknown, stays out
+    /// A point cloud from the page's options (`PointCloudOptions`): its file's URL or its files (`page_files_source`),
+    /// both against the page; with a files function, the zoom of the cells it is asked for (default `CELL_ZOOM`);
+    /// `crs(wkt, code)` the page's CRS of a file (`{ inverse, code? }`, undefined if unknown: `pageCrs`), each inverse
+    /// called once per batch of points; what the page says of its altitudes over its files (the geoid, the vertical
+    /// scale and offset); its requests a second at most (default `Opened::requests_per_second`). A bad file, or a CRS
+    /// unknown, stays out
     ///
     /// # Errors
     ///
-    /// The layer's palette and ramp could not be made on the GPU
+    /// A 3D Tiles tileset, neither a URL nor files, files of no known kind, or the layer's palette and ramp not made on
+    /// the GPU
     #[wasm_bindgen(js_name = addPointCloud)]
+    #[expect(clippy::too_many_arguments, reason = "the page's options, one value each, as wasm-facade passes them")]
     pub fn add_point_cloud(
         &mut self,
         url: Option<String>,
+        #[wasm_bindgen(unchecked_param_type = "PointCloudFiles | PointCloudFilesSource | undefined")] files: &JsValue,
+        min_zoom: Option<f64>,
         #[wasm_bindgen(
             unchecked_param_type = "(wkt: string | undefined, code: number | undefined) => PointCloudOwnCrs | undefined"
         )]
-        resolve: js_sys::Function,
-        crs: &[f64],
-        requests_per_second: f64,
+        crs: js_sys::Function,
+        geoid: Option<bool>,
+        vertical_scale: Option<f64>,
+        vertical_offset: Option<f64>,
+        requests_per_second: Option<f64>,
     ) -> Result<u32, crate::host::Error> {
-        let crs = (
-            page_resolve(resolve),
-            isard_layers::lidar::layer::PointCloudCrs::from_page(crs),
-        );
+        use isard_layers::lidar::layer::{CELL_ZOOM, Opened, PointCloudCrs};
+
+        let base = page_base().unwrap_or_default();
+        let url = url.map(|url| isard_system::url::resolve(&base, &url));
+        let opened = Opened::of(url, page_files_source(files, &base)?)?;
+        let rate = requests_per_second.unwrap_or_else(|| opened.requests_per_second());
+        let altitudes = PointCloudCrs {
+            geoid,
+            vertical_scale: vertical_scale.filter(|v| v.is_finite() && *v > 0.0),
+            vertical_offset: vertical_offset.filter(|v| v.is_finite()),
+        };
+        let zoom = min_zoom.map_or(CELL_ZOOM, |zoom| zoom.clamp(0.0, 24.0) as u32);
         let shared = self.shared.clone();
-        let id = self.map.add_point_cloud(&shared.memory, url, crs, &self.redraw)?;
+        let file = match &opened {
+            Opened::File(url) => Some(url.clone()),
+            Opened::Files(_) => None,
+        };
+        let id = self
+            .map
+            .add_point_cloud(&shared.memory, file, (page_resolve(crs), altitudes), &self.redraw)?;
 
         if let Some(layer) = self.map.point_cloud_mut(id) {
-            layer.set_requests_per_second(requests_per_second);
+            if let Opened::Files(source) = opened {
+                layer.set_files(source, zoom);
+            }
+            layer.set_requests_per_second(rate);
         }
 
         Ok(id)
