@@ -6,6 +6,7 @@
 
 use super::labels::Labels;
 use super::network::{Shared, Wake};
+use super::placed::{PlacedThings, Things};
 use super::vectors::{BUILDINGS, VectorLayer};
 use isard_layers::xyz::{basemaps, geoplateforme};
 use isard_system::native::Network;
@@ -103,6 +104,7 @@ impl Basemap {
 pub struct Map {
     buildings: VectorLayer,
     labels: Labels,
+    placed: PlacedThings,
     night: bool,
 }
 
@@ -110,9 +112,8 @@ impl Map {
     /// The map opened on `engine` at `view`, its tiles fetched through `http`
     pub fn open(
         engine: &mut Engine,
-        view: &View,
-        basemap: Basemap,
-        night: bool,
+        (view, basemap, night): (&View, Basemap, bool),
+        placed: &[Things],
         http: Network,
         wake: &Wake,
     ) -> Result<Self, String> {
@@ -159,9 +160,11 @@ impl Map {
         let style = Arc::default();
         let buildings = VectorLayer::new(engine, BUILDINGS, (&http, &style), wake)?;
         let labels = Labels::new(engine, &http, &style, wake)?;
+        let placed = PlacedThings::new(placed, &http, &style, wake);
         let map = Self {
             buildings,
             labels,
+            placed,
             night,
         };
 
@@ -174,6 +177,7 @@ impl Map {
     pub fn update(&mut self, engine: &mut Engine, now: f64) {
         self.buildings.update(engine);
         self.labels.update(engine, now);
+        self.placed.update(engine);
     }
 
     /// Whether tiles are on their way: one that comes in is uploaded at the next frame

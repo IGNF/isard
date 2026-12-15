@@ -30,9 +30,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   tile (the `Tasks` port: in a browser the basemap worker of the tile, through one `place` job in place of the
   `trees`, `lamps` and `furniture` jobs), then chooses the instances drawn (all of them near the ground under the
   camera, fewer and fewer by rank past it) in Rust instead of the page. The tiles asked are the nearest to the view's
-  center, no longer cut to the map's bounds. `addTrees` scales and turns its trees in Rust
-  (`placed::trees::standing`); the trees' default layers and spacing (`isWoodland`, `treeSpacing`) and a lamp's head
-  are read from the engine. The options and the layers returned are unchanged.
+  center within the view's bounds. `addTrees` scales and turns its trees in Rust (`placed::trees::standing`); the
+  trees' default layers and spacing (`isWoodland`, `treeSpacing`) and a lamp's head are read from the engine. The
+  options and the layers returned are unchanged. The native application places them too (`isard-native --trees
+  --lamps --furniture`, on wgpu and on Metal), its threads running the same task (`placed::layer::run`).
 - `npx isard-assets` is now `isard assets`, a command of isard's command line (`cargo install --path apps/tools`):
   the same folder (web-ifc, the fonts, the known styles and their sprites) and the same options (`--base`, `--only`,
   `--last-code`), the styles' list read from the one data file of the known styles. The npm package no longer has a

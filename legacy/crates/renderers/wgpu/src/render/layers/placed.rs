@@ -7,7 +7,6 @@
 use crate::engine::Engine;
 use crate::render::layers::models::ModelFileLayer;
 use isard_layers::city::models::Instance;
-use isard_layers::city::placed::layer::{PlacedLayer, PlacedOptions};
 use isard_layers::city::placed::models::LAMP_HEAD;
 use isard_layers::city::placed::trees;
 use wasm_bindgen::prelude::*;
@@ -118,48 +117,16 @@ impl Engine {
         options: &str,
         host: Box<dyn isard_system::Tasks>,
     ) -> Result<(), String> {
-        let options = PlacedOptions::parse(options)?;
-
-        if models.len() != options.model_layers() {
-            return Err(format!(
-                "{} model layers for placed things that fill {}",
-                models.len(),
-                options.model_layers()
-            ));
-        }
-        let first = models[0];
-
-        self.map.placed.insert(first, (models, PlacedLayer::new(options, host)));
+        self.map.add_placed(models, options, host)?;
         (self.redraw)();
         Ok(())
     }
 
-    /// The frame's part of the placed things: each layer's tiles followed, its instances chosen again into its model
-    /// layers when they change; a layer whose first model layer was removed removed with it
+    /// The frame's part of the placed things (`Map::choose_placed`): the instances chosen set on their model layers
     pub(crate) fn place_things(&mut self) {
-        let camera = self.map.nav.camera.clone();
-        let bounds = self.view_bounds();
-        let mut chosen = Vec::new();
-
-        self.map.placed.retain(|_, (models, layer)| {
-            let kept = self.map.layers.iter().any(|(id, _)| *id == models[0]);
-
-            if kept {
-                chosen.extend(
-                    layer
-                        .frame(&camera, bounds)
-                        .map(|instances| (models.clone(), instances)),
-                );
-            } else {
-                layer.cancel_all();
-            }
-            kept
-        });
-        for (models, instances) in chosen {
-            for (id, instances) in models.into_iter().zip(instances) {
-                if let Some(layer) = self.layer_mut::<ModelFileLayer>(id) {
-                    layer.set_placed_instances(instances);
-                }
+        for (id, instances) in self.map.choose_placed() {
+            if let Some(layer) = self.layer_mut::<ModelFileLayer>(id) {
+                layer.set_placed_instances(instances);
             }
         }
     }
