@@ -1,12 +1,12 @@
 //! The volume layer on wgpu: its page API. The layer itself, without a GPU, is the scene's
-//! (`isard_scene::city::volumes`), drawn from its list by `render::draw` through the renderer's `encode`.
+//! (`isard_layers::city::volumes`), drawn from its list by `render::draw` through the renderer's `encode`.
 
 use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
 use isard_engine::layer::SceneLayer;
 use isard_graphic_engine::renderer::draw::DrawList;
 use isard_graphic_engine::scene::shapes::Polygons;
-pub use isard_scene::city::volumes::VolumeLayer as SceneVolumes;
+pub use isard_layers::city::volumes::VolumeLayer as SceneVolumes;
 use wasm_bindgen::prelude::*;
 
 /// The scene's volume layer, drawn from its list
