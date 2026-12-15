@@ -8,7 +8,6 @@ import { crsDefinitionsAfter, onGeodesy } from '../geodesy/module.ts';
 import { mercatorX, mercatorY } from '../util/geo.ts';
 import { hasRules, onRequestRules, requestRules } from '../util/requests.ts';
 import type { Camera } from '../wasm/isard_webgpu.js';
-import type { GridDescription } from '../weather/grid-module.ts';
 
 /** Default size of a basemap worker pool: cores - 1, 1 to `most` (4 by default, fewer at a lower quality) */
 export const defaultWorkerCount = (most = 4): number => {
@@ -73,8 +72,6 @@ export class BasemapWorkers {
   /** Whether a malformed vector tile was reported: the first one only, whichever worker and layer met it (the others
    * fail as it does, asked for again later) */
   private malformedReported = false;
-  /** The worker the next file of grids goes to, in turn */
-  private turn = 0;
   private namespaces = 0;
   /** How many of the CRSs the page registered by a proj4 definition the workers were sent (`crsDefinitionsAfter`) */
   private crsDefinitionsSent = 0;
@@ -274,23 +271,6 @@ export class BasemapWorkers {
     const work: BasemapWork = { type: 'values', job, cached };
 
     return this.request(worker, work, owner, signal).then((r) => ('heights' in r ? r.heights : null));
-  }
-
-  /** A GRIB2 or NetCDF file (its URL, fetched by the worker, or its bytes, transferred) read into grids by the grid
-   * module (`module`), in the next worker */
-  grids(
-    source: { url: string } | { bytes: ArrayBuffer },
-    module: string,
-    signal: AbortSignal | undefined,
-    owner: object,
-  ): Promise<{ grids: GridDescription[]; values: Float32Array[] }> {
-    const work: BasemapWork = { type: 'grids', module, ...source };
-
-    this.turn = (this.turn + 1) % this.workers.length;
-
-    return this.request(this.living(this.turn), work, owner, signal).then((r) =>
-      'grids' in r ? { grids: r.grids, values: r.values } : { grids: [], values: [] },
-    );
   }
 
   /** Cancels the requests of an owner (the workers stop them) */

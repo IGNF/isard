@@ -7,6 +7,8 @@
 //! are shaded by how they face up, and the floor's and ceiling's edges drawn along the walls in the outline's color and
 //! width (the features' second color and first size).
 
+#[cfg(isard_api)]
+pub mod api;
 mod mesh;
 pub mod shapes;
 

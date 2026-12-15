@@ -16,7 +16,7 @@
 //!   (`tests/fixtures/geoid.json`) made again with PROJ and compared
 //! - `splat-tiles`: a file of Gaussian splats cut into 3D Tiles with levels of detail (`isard-tiles3d`'s decoders)
 //! - `inspect`: a file read by the crate that owns its format, found by its first bytes (`isard-layers`' LAS, LAZ and
-//!   COPC, `isard-weather`'s GRIB2 and NetCDF, `isard-tiles3d`'s tiles), and what it understands of it
+//!   COPC, `isard-layers`' GRIB2 and NetCDF, `isard-tiles3d`'s tiles), and what it understands of it
 //! - `tiles`: the tiles a camera chooses (`isard-map`'s camera, the tiles `isard-layers`' ground streams), on the plane or the globe
 //! - `assets`: the files isard loads from third-party hosts by default (web-ifc, fonts, styles and sprites) gathered
 //!   into a folder for a closed network
@@ -74,7 +74,7 @@ usage:
 Each crate on its own, without the map nor a GPU:
   isard inspect <file> [--page <file>] [--chunk <file>]
       A file read by the crate that owns its format, found by its first bytes: LAS, LAZ and COPC (isard-layers' lidar: the
-      header, the CRS, the octree, points decoded), GRIB2 and classic NetCDF (isard-weather: each grid), a 3D tile's
+      header, the CRS, the octree, points decoded), GRIB2 and classic NetCDF (isard-layers' fields: each grid), a 3D tile's
       glb, b3dm, i3dm, pnts or cmpt (isard-tiles3d: meshes, points, images, features). A COPC file's head alone takes
       its hierarchy page (--page) and a chunk of it (--chunk) apart
   isard tiles [--center <lon,lat>] [--zoom <z>] [--pitch <deg>] [--bearing <deg>] [--size <w>x<h>] [--globe]
@@ -353,13 +353,20 @@ fn run(command: &str, args: &Args) -> Result<String, String> {
 }
 
 fn main() -> ExitCode {
-    let mut words = std::env::args().skip(1);
-    let Some(command) = words.next().filter(|c| !matches!(c.as_str(), "help" | "-h" | "--help")) else {
+    let is_help = |word: &String| matches!(word.as_str(), "help" | "-h" | "--help");
+    let words: Vec<String> = std::env::args().skip(1).collect();
+    // `isard`, `isard help` and `isard <command> --help` all print the usage
+    let Some(command) = words.first().filter(|command| !is_help(command)).cloned() else {
         println!("{USAGE}");
 
         return ExitCode::SUCCESS;
     };
-    let result = Args::parse(words).and_then(|args| run(&command, &args));
+    if words[1..].iter().any(|word| word == "-h" || word == "--help") {
+        println!("{USAGE}");
+
+        return ExitCode::SUCCESS;
+    }
+    let result = Args::parse(words.into_iter().skip(1)).and_then(|args| run(&command, &args));
 
     match result {
         Ok(report) => {

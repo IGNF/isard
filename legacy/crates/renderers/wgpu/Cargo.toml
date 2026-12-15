@@ -27,12 +27,10 @@ isard-map = { path = "../../../../crates/domain/map" }
 # A vector tile's features' styles packed into texels, from the floats the vector tiles module gives
 isard-graphic-engine = { path = "../../../../crates/technique/graphic-engine" }
 # The vector tiles' line pieces (`vector_tiles::mesh::TilePiece`) and the buildings' extrusion (`city::extrusion`)
-isard-layers = { path = "../../../../crates/domain/layers", features = ["tiles3d", "lidar"] }
+isard-layers = { path = "../../../../crates/domain/layers", features = ["tiles3d", "lidar", "fields"] }
 isard-data = { path = "../../../../crates/technique/data" }
 # The `Tasks` port the vector tiles are prepared through (the page's workers, the native application's threads)
 isard-system = { path = "../../../../crates/systems/system" }
-# The flow layers' particles (`isard_weather::flow`)
-isard-weather = { path = "../../weather" }
 glam = { workspace = true, features = ["bytemuck"] }
 wasm-bindgen.workspace = true
 wgpu = { version = "=30.0.2", default-features = false, features = ["wgsl"] }
@@ -49,6 +47,7 @@ wasm-bindgen-futures = "0.4"
 web-sys = { version = "0.3.106", features = [
   "AbortController",
   "AbortSignal",
+  "EventTarget",
   "Blob",
   "BlobPropertyBag",
   "ColorSpaceConversion",

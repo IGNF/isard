@@ -275,8 +275,19 @@ impl LayerState for isard_layers::feature_layers::fills::FillLayer {
     }
 }
 
-/// A flow layer of the scene's (the winds' particles)
-impl LayerState for isard_scene::weather::flow::FlowLayer {
+/// A flow layer (the winds' particles)
+impl LayerState for isard_layers::fields::layer::FlowLayer {
+    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
+    }
+
+    fn scene(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
+    }
+}
+
+/// A street wind layer (its flow layer inside, `crate::flows`)
+impl LayerState for isard_layers::fields::street_wind::StreetWindLayer {
     fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
         Some(self)
     }
@@ -438,8 +449,33 @@ macro_rules! drawing_layer {
 drawing_layer!(
     isard_layers::feature_layers::circles::CircleLayer,
     isard_layers::city::volumes::VolumeLayer,
-    isard_scene::weather::flow::FlowLayer,
 );
+
+/// A flow layer: its trails listed (`Flow::step`, asked by the page each frame, moves its particles)
+impl SceneLayer for isard_layers::fields::layer::FlowLayer {
+    fn prepare(&mut self, frame: &isard_scene::Frame<'_>) -> bool {
+        self.trails.prepare(frame);
+
+        false
+    }
+
+    fn list(&self) -> (&DrawList, &dyn Resources) {
+        (self.trails.list(), &self.trails)
+    }
+}
+
+/// A street wind layer: its flow's trails, and a square being solved keeps the map from idling
+impl SceneLayer for isard_layers::fields::street_wind::StreetWindLayer {
+    fn prepare(&mut self, frame: &isard_scene::Frame<'_>) -> bool {
+        self.flow.trails.prepare(frame);
+
+        self.solving()
+    }
+
+    fn list(&self) -> (&DrawList, &dyn Resources) {
+        (self.flow.trails.list(), &self.flow.trails)
+    }
+}
 
 /// A model layer: another frame asked for while its clip plays on the frames' time
 impl SceneLayer for crate::models::HeldModels {

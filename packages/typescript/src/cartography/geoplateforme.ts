@@ -5,8 +5,7 @@
  * routes, altitudes) are those of the services module, declared in `bindings/services`.
  */
 
-import type { ExtrusionOptions } from '../city/extrusions.ts';
-import type { PointCloudFilesSource, PointCloudOptions } from '../lidar/pointclouds.ts';
+import type { ExtrusionOptions } from '../city/extrusions.api.ts';
 import { geoplateformeMatrixSet, geoplateformeWmsTemplate, geoplateformeWmtsTemplate } from '../map/module.api.ts';
 import { geoplateformeWfs } from '../services/services.api.ts';
 import type { Style } from '../style/vectorstyle.ts';
@@ -142,26 +141,6 @@ export const LIDAR_HD_FOOTPRINTS: { blocks: Style; tiles: Style } = {
     ],
   },
 };
-
-/**
- * The IGN's LiDAR HD over France, its files listed by the cells of its index the view reaches: read by the engine
- * (`isard_layers::lidar::files`, the browser's and the native engine's) from the vector tiles of its tiles' polygons
- * cartes.gouv.fr shows. The `files` of `lidarHd()`
- */
-export const lidarHdFiles: PointCloudFilesSource = { lidarHd: true };
-
-/**
- * The IGN's LiDAR HD over France as one point cloud (`addPointCloud(lidarHd())`): its COPC tiles of a square
- * kilometre in view (`lidarHdFiles`) opened once their footprint counts on screen (about zoom 14), traversed as one
- * (one point budget, the Géoplateforme's rate of requests); colored by class, shaded by Eye-Dome Lighting. The options
- * given win. Licence Ouverte (Etalab 2.0): credit the IGN
- */
-export const lidarHd = (options: Omit<PointCloudOptions, 'url' | 'files'> = {}): PointCloudOptions => ({
-  files: lidarHdFiles,
-  colorBy: 'classification',
-  edl: true,
-  ...options,
-});
 
 /** Map presets over France, the IGN's data in a word: spread into `GeoMap.create`'s options or named by `preset` */
 export const IGN_PRESETS = {

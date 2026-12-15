@@ -19,9 +19,7 @@ export type BoundLayerSpec<P = Record<string, unknown>> = LayerSpec<P> & { value
 /** The keys `setStyle` takes, by layer type; `'all'`: every key but the data (the feature layers) */
 const STYLE_KEYS: Record<LayerSpec['type'], 'all' | ReadonlySet<string>> = {
   ...FEATURE_LAYER_STYLE_KEYS,
-  volumes: 'all',
   symbols: 'all',
-  extrusions: 'all',
   raster: new Set(['opacity', 'saturation']),
   network: new Set(['width', 'max', 'contour', 'opacity', 'halo', 'haloOpacity', 'ramp', 'unreachedColor', 'fade']),
   tiles3d: new Set(['maxScreenSpaceError', 'opacity', 'pointSize', 'color', 'featureColor', 'time']),
@@ -45,6 +43,7 @@ const STYLE_KEYS: Record<LayerSpec['type'], 'all' | ReadonlySet<string>> = {
   ground: new Set(),
   shader: new Set(),
   flow: new Set(['colors', 'width', 'opacity', 'height', 'speed', 'density']),
+  streetWind: new Set(['colors', 'width', 'opacity', 'height', 'speed', 'density']),
 };
 
 /** Keys a layer takes at its creation only, by layer type: a change makes it anew (whatever its style keys say) */
@@ -54,7 +53,6 @@ const CREATION_KEYS: Partial<Record<LayerSpec['type'], ReadonlySet<string>>> = {
 const OWN_SETTERS: Partial<Record<LayerSpec['type'], ReadonlySet<string>>> = {
   ...FEATURE_LAYER_OWN_SETTERS,
   symbols: new Set(['data', 'filter']),
-  extrusions: new Set(['data', 'filter', 'values', 'drape']),
   raster: new Set(['mask']),
   network: new Set(['costs', 'edgeWidths', 'values']),
   tiles3d: new Set(['facades', 'drape']),
@@ -62,6 +60,7 @@ const OWN_SETTERS: Partial<Record<LayerSpec['type'], ReadonlySet<string>>> = {
   ground: new Set(['uniforms', 'textures']),
   shader: new Set(['uniforms', 'textures', 'attributes', 'indices', 'vertices', 'instances', 'anchor', 'altitude']),
   flow: new Set(['field', 'fields', 'time', 'playing']),
+  streetWind: new Set(['wind', 'playing']),
 };
 
 /** The keys of a description and their values */
@@ -136,7 +135,8 @@ type Setter =
   | 'setField'
   | 'setFields'
   | 'setTime'
-  | 'setPlaying';
+  | 'setPlaying'
+  | 'setWind';
 
 /** Calls a setter of the layer, if its type has it */
 const set = (layer: Layer, setter: Setter, ...args: unknown[]): void => {
@@ -161,6 +161,7 @@ export const applyLayerChange = (
   if ('fields' in own) set(layer, 'setFields', own.fields, spec.get('time'));
   else if ('time' in own) set(layer, 'setTime', own.time);
   if ('playing' in own) set(layer, 'setPlaying', own.playing ?? true);
+  if ('wind' in own) set(layer, 'setWind', own.wind ?? [3, 2]);
   if ('costs' in own) set(layer, 'setCosts', own.costs);
   if ('edgeWidths' in own) set(layer, 'setEdgeWidths', own.edgeWidths);
   if ('instances' in own || 'altitudeReference' in own) {

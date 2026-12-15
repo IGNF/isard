@@ -3,7 +3,7 @@
  * view, shaped in the page once per tile, placed by the engine in a symbol layer of their own.
  */
 
-import { ExtrusionLayer } from '../../city/extrusions.ts';
+import { ExtrusionLayer } from '../../city/extrusions.api.ts';
 import type { Feature, Size } from '../../data/features.ts';
 import type { BasemapWork } from '../../decoding/basemap/protocol.ts';
 import type { Layer } from '../../layers/layers.ts';

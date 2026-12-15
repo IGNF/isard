@@ -38,7 +38,6 @@ import {
   trees,
 } from './vectortiles/models.ts';
 import type { TileRequests } from './vectortiles/requests.ts';
-import { type StreetWindLayer, type StreetWindOptions, streetWind } from './vectortiles/street-wind.ts';
 import { type LoadedStyle, loadVectorStyle } from './vectortiles/style.ts';
 import { OPENFREEMAP_STYLES, PLAN_STYLES, styleAttribution, VECTOR_BASEMAPS } from './vectortiles/styles.api.ts';
 import { VECTOR_MOVE_REFRESH_MS } from './vectortiles/tiles.ts';
@@ -318,21 +317,6 @@ export class VectorTiles {
     );
 
     return layer;
-  }
-
-  /**
-   * The wind through the streets around the view, as particles at street level (`height`, default 3 metres) between
-   * the style's buildings (`layers`, default its `building` and `bati_surf` layers): their footprints laid on a grid of
-   * `cell` metres (default 4) over a square of `size` metres (default 1200) around the view's center, the flow of the
-   * air round them a potential flow (it goes round the blocks and faster through the narrow streets; no wake behind
-   * them), computed in a worker by the grid module from street level (`minZoom`, default 15) and again when the view
-   * leaves the square's middle. `wind` is the wind far away (east and north, m/s, default a light breeze from the
-   * south-west); `setWind` changes it at once (the flow is linear in it: nothing computed again), from a model's hour
-   * (`windAt`) for instance; `computed` resolves once the first square's flow is there. The other options are the flow
-   * layer's (`addFlow`)
-   */
-  streetWind(options: StreetWindOptions = {}): StreetWindLayer {
-    return streetWind(this.context, options);
   }
 
   /**

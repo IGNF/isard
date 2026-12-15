@@ -71,6 +71,8 @@ pub struct Map<L: ?Sized, C> {
     pub tiles3d_tasks: std::rc::Rc<std::cell::RefCell<isard_system::HostedTasks>>,
     /// Where its point clouds' contents are downloaded and decoded (`set_point_cloud_tasks`), shared by those layers
     pub point_cloud_tasks: std::rc::Rc<std::cell::RefCell<isard_system::HostedTasks>>,
+    /// Where its street wind layers' squares are solved (`flows`), shared by those layers
+    pub street_wind_tasks: isard_system::HostedTasks,
 }
 
 /// The relief's altitude under a point as the camera reads it (`isard_map::ground::Ground`), from a map's `terrain`:
@@ -145,6 +147,7 @@ impl<L: ?Sized, C> Default for Map<L, C> {
             follows: std::collections::BTreeMap::new(),
             tiles3d_tasks: std::rc::Rc::default(),
             point_cloud_tasks: std::rc::Rc::default(),
+            street_wind_tasks: isard_system::HostedTasks::default(),
         }
     }
 }

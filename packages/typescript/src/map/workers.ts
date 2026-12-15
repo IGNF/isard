@@ -8,9 +8,6 @@ import type { RemoteReprojection } from '../cartography/grid.ts';
 import type { CrsLike } from '../geodesy/geodesy.api.ts';
 import type { TerrainLoader } from '../settings.ts';
 import type { GeoMapOptions } from '../types.ts';
-import { fetchOk } from '../util/fetch.ts';
-import { decodeGrids } from '../weather/grid-module.ts';
-import { type Grid, gridOf } from '../weather/grids.ts';
 import { BasemapWorkers, defaultWorkerCount } from './workerpool.ts';
 
 /** The workers of a map, created on first use */
@@ -93,43 +90,6 @@ export class MapWorkers {
 
   private readonly remoteValues: RemoteValues = (job, tile, signal) =>
     this.decodingPool()?.values(job, tile, signal, this.owner);
-
-  /** A GRIB2 or NetCDF file read into grids by the grid module (`module`), in a worker (in the page without them, or if
-   * the worker fails) */
-  async readGrids(
-    source: string | URL | ArrayBuffer | Uint8Array,
-    module: string,
-    signal?: AbortSignal,
-  ): Promise<Grid[]> {
-    const pool = this.decodingPool();
-    const url = typeof source === 'string' || source instanceof URL ? String(source) : undefined;
-    const copy = source instanceof Uint8Array ? source.slice().buffer : undefined;
-    const bytes = copy ?? (source instanceof ArrayBuffer ? source : undefined);
-    // Against the page: the workers fetch it, and a relative URL would be theirs
-    const absolute = url && typeof document !== 'undefined' ? new URL(url, document.baseURI).href : url;
-    const fetchFile = async (at: string) => {
-      const response = await fetchOk(at, signal ? { signal } : {});
-
-      return response.arrayBuffer();
-    };
-    const inPage = async () => decodeGrids(new Uint8Array(bytes ?? (await fetchFile(absolute ?? ''))), module);
-    const read = async () => {
-      if (!pool) return inPage();
-
-      return pool
-        .grids(absolute ? { url: absolute } : { bytes: bytes ?? new ArrayBuffer(0) }, module, signal, this.owner)
-        .catch((error: unknown) => {
-          // A worker's failure (the module not fetched, a worker of an older build): read again in the page, unless
-          // cancelled or its bytes handed over
-          if (signal?.aborted || bytes?.byteLength === 0) throw error;
-
-          return inPage();
-        });
-    };
-    const { grids, values } = await read();
-
-    return grids.map((g, i) => gridOf(g, values[i] ?? new Float32Array()));
-  }
 
   /**
    * The workers decoding the relief and reprojecting rasters: the shared pool, unless the map has no workers

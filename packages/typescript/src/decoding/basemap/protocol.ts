@@ -6,8 +6,6 @@
 import type { Job } from '../../cartography/resample.ts';
 import type { LabelCandidate, RasterSource, StyleLayer } from '../../style/vectorstyle.ts';
 import type { RequestRules } from '../../util/requests.ts';
-import type { GridDescription, StreetFlows } from '../../weather/grid-module.ts';
-import type { StreetWork } from '../../weather/worker/street.ts';
 import type { Sprite } from './tiles.ts';
 
 export type { LabelCandidate, RasterSource, Sprite };
@@ -55,10 +53,6 @@ export type BasemapWork =
       covered?: number[];
       priority?: Priority;
     }
-  /** The wind of a city's streets round the buildings of the renderer's layers (see `StreetWork`) */
-  | ({ type: 'street'; key: string } & StreetWork)
-  /** A GRIB2 or NetCDF file (fetched from `url`, or its `bytes`) read into grids by the grid module (`module`) */
-  | { type: 'grids'; module: string; url?: string; bytes?: ArrayBuffer }
   | { type: 'reproject'; job: Job; cached: number }
   /** The values of a Mercator tile of a COG (its first sample: the relief), from the tiles of its plan */
   | { type: 'values'; job: Job; cached: number };
@@ -109,9 +103,7 @@ export type BasemapResponse =
   /** What a `place` work placed, as the engine takes it (`placedArrived`) */
   | { id: number; placed: BigUint64Array<ArrayBuffer> }
   | { id: number; vectors: TileVectors }
-  | { id: number; heights: Float32Array }
-  | { id: number; grids: GridDescription[]; values: Float32Array[] }
-  | { id: number; street: StreetFlows };
+  | { id: number; heights: Float32Array };
 
 /**
  * A vector tile prepared for the engine by the vector tiles module, packed into one buffer

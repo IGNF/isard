@@ -9,7 +9,6 @@
  * `options`, the map awaited from it (`ready`).
  */
 
-import { windFields } from 'isard';
 import { defineIsardMap } from 'isard/element';
 import { clock } from '../../shared/clock.ts';
 import { element, mapElement } from '../../shared/page.ts';
@@ -28,7 +27,7 @@ const map = await view.ready;
 const DAY = Date.UTC(2026, 9, 24);
 const HOUR = 3_600_000;
 // Its 10 m wind's east and north components at 15:00, 18:00 and 21:00, paired by time
-const fields = windFields(await map.readGrids('../../wind-france/arome-wind-10m.grib2'));
+const fields = map.windFields(await map.readGrids('../../wind-france/arome-wind-10m.grib2'));
 const start = 18;
 const wind = map.addFlow({
   fields,
@@ -51,12 +50,11 @@ clock(element('clock'), {
 
 const button = element('play', HTMLButtonElement);
 const show = () => {
-  button.textContent = wind.playing ? '❚❚ Pause the wind' : '▶ Play the wind';
+  button.textContent = wind.getPlaying() ? '❚❚ Pause the wind' : '▶ Play the wind';
 };
 
 button.onclick = () => {
-  if (wind.playing) wind.pause();
-  else wind.play();
+  wind.setPlaying(!wind.getPlaying());
   show();
 };
 show();

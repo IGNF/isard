@@ -78,6 +78,33 @@ time: The features shown at the map's time only, by the dates of their propertie
 ramp: Colors of the values given by `set_values`: a feature with a value takes its color here, the others keep
     theirs
 
+### `add_extrusions(data, color=unset, height=unset, base=unset, roof=unset, roof_height=unset, facades=unset, opacity=unset, min_zoom=unset, max_zoom=unset, visible=unset, filter=unset, time=unset, ramp=unset, drape=unset, **more)`
+
+Extruded polygons (buildings), styled per feature like the other feature layers, coming in tiles (or one
+set): an application loading a tiled source (BD TOPO vector tiles…) hands each tile's buildings to
+`set_tile` and drops them with `remove_tile`. Colored by their color, by a value per building through
+the ramp (water at a building), or by the node values of a network layer (`link_network`: the travel
+time to each building, recolored with the network)
+
+color: CSS color (default `#e4e1dc`)
+height: Height of the roof over the ground, metres (default 6)
+base: Height of the foot of the walls, metres (default 0)
+roof: Its roof's shape (default `flat`): one of OpenStreetMap's `roof:shape` (hipped, gabled, pyramidal,
+    mansard; the others drawn as the nearest of them), or `generated` from its outline (hipped or gabled under
+    450 m², a mansard under 3000 m², flat past that). Fitted into the building's height, at most half of it
+roof_height: Its roof's height over the walls' top, metres (default: as its slopes make it)
+facades: The walls show their windows: glass by day, some lit at night (default false: only the lit ones)
+opacity: Layer opacity, 0 to 1, or zoom stops (a layer fading in past a zoom) (default 1)
+min_zoom: Zooms the layer shows in: from `min_zoom` (included) to `max_zoom` (excluded)
+max_zoom: The zoom the layer stops showing at (excluded)
+visible: Whether the layer shows at all
+filter: Features drawn; the others hidden (default all)
+time: The features shown at the map's time only, by the dates of their properties (default all, whatever the
+    time)
+ramp: Colors of the values given by `set_values`: a feature with a value takes its color here, the others keep
+    theirs
+drape: A raster layer draped on the roofs (`set_drape`): an ortho or a solar potential
+
 ### `add_fills(data, color=unset, opacity=unset, min_zoom=unset, max_zoom=unset, visible=unset, filter=unset, time=unset, ramp=unset, **more)`
 
 Filled polygons from GeoJSON (holes included), styled per feature; over the relief they lie on the ground
@@ -113,6 +140,33 @@ altitude_reference: Lines in space: each point at its third coordinate, metres a
     or above the sea (`'sea'`; a point without one at 0), hidden by what stands in front of it (a measure from
     a roof to the street, a flight path, a cable). Without it, the lines lie on the ground (their third
     coordinates left out)
+
+### `add_volumes(data, color=unset, floor=unset, ceiling=unset, floor_reference=unset, ceiling_reference=unset, radius=unset, width=unset, outline_color=unset, outline_width=unset, opacity=unset, min_zoom=unset, max_zoom=unset, visible=unset, filter=unset, time=unset, ramp=unset, **more)`
+
+Volumes between a floor and a ceiling (airspace and safety areas, corridors, range rings): polygons as they
+are, points as circles of a `radius`, lines as corridors of a `width`, each between its feature's
+floor and ceiling (metres above the ground or the sea; flight levels through `flight_level`), drawn
+translucent, hidden by the relief where it stands before them, picked; a point or a track tested
+against them (`at`, `along`)
+
+color: CSS color of its walls and caps (default `#1c7ed6`), translucent through `opacity` (default 0.35)
+floor: Metres of its floor above `floor_reference` (default 0)
+ceiling: Metres of its ceiling above `ceiling_reference` (default 1000)
+floor_reference: What its floor is measured from (default `'ground'`: a floor at 0 stands on the relief, SFC)
+ceiling_reference: What its ceiling is measured from (default `'sea'`; a flight level: `flight_level`)
+radius: A point's circle, metres (default 1000)
+width: A line's corridor, metres across (default 1000)
+outline_color: CSS color of the floor's and ceiling's edges along the walls (default the feature's color)
+outline_width: CSS pixels (default 1.5; 0: none)
+opacity: Layer opacity, 0 to 1, or zoom stops (a layer fading in past a zoom) (default 1)
+min_zoom: Zooms the layer shows in: from `min_zoom` (included) to `max_zoom` (excluded)
+max_zoom: The zoom the layer stops showing at (excluded)
+visible: Whether the layer shows at all
+filter: Features drawn; the others hidden (default all)
+time: The features shown at the map's time only, by the dates of their properties (default all, whatever the
+    time)
+ramp: Colors of the values given by `set_values`: a feature with a value takes its color here, the others keep
+    theirs
 
 ### `set_min_zoom(min_zoom)`
 
@@ -220,6 +274,29 @@ height: Metres above the ground (default 1.7)
 bearing: Degrees clockwise from north it looks to
 pitch: Degrees from straight down: 90 level (the default), 180 straight up; 1 to 179
 fov: Vertical field of view, degrees (default 75; 10 to 140)
+
+### `read_grids(source, options=None, then=None)`
+
+The grids of a GRIB2 or classic NetCDF file (its URL, or its bytes): a weather or ocean model's fields on
+grids of longitudes and latitudes, read on a decoding worker by the grid module (loaded with the first
+file). GRIB2 on a regular latitude/longitude grid, packed simply, in groups or in groups of spatial
+differences (NOAA's GFS); NetCDF-3 with the CF conventions. `wind_fields` pairs a wind's components
+into the fields of `add_flow`; `options.signal` aborts the reading: as a handle (`then=` gives it as
+plain data)
+
+### `wind_fields(grids, which=None, then=None)`
+
+The fields of a flow layer from grids: their east and north components (by their standard names
+`eastward_wind`… or names `UGRD`, `u10`…; `which` names them) paired by time and level, at a level (by
+default the first found: a model's 10 m wind), sorted by time: as a handle (`then=` gives it as plain
+data)
+
+### `wind_at(fields, time, lon_lat, then=None)`
+
+The wind at a place and a time (east and north, m/s) from a model's fields (`wind_fields`): between two of
+its hours, the mix of the two; undefined outside the fields or where they have none. The wind far away
+of a city's streets (`StreetWindLayer.setWind`), as a clock runs: as a handle (`then=` gives it as
+plain data)
 
 ### `set_terrain(terrain)`
 

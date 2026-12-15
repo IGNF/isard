@@ -2,6 +2,8 @@
 //! edge, then the blocks sorted by square of their centroids (`chunk_blocks`); the layer holding
 //! them (`layer`), drawn by any backend from its draw list.
 
+#[cfg(isard_api)]
+pub mod api;
 mod layer;
 mod roofs;
 

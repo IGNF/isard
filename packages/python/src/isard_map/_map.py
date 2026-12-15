@@ -76,10 +76,6 @@ class Map(MapApi, anywidget.AnyWidget):
         self.layers = [*(layer for layer in self.layers if layer["id"] != key), spec]
         return key
 
-    def add_extrusions(self, data: Any, **style: Any) -> str:
-        """Polygons raised: `height` (metres, or `prop("hauteur", 6)` from each feature), `base`, `color`, `roof`"""
-        return self.add("extrusions", data, **style)
-
     def add_tiles3d(self, url: str, **style: Any) -> str:
         """A 3D Tiles tileset (`tileset.json`): `max_screen_space_error`, `opacity`"""
         return self.add("tiles3d", url=url, **style)

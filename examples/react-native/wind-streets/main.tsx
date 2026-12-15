@@ -1,6 +1,6 @@
 /**
  * Wind in the streets in a React Native app: the wind through the streets of Paris around the Louvre, as particles at
- * street level between the buildings of OpenFreeMap's Liberty style (`vectorTiles().streetWind`): the air goes round
+ * street level between the buildings of OpenFreeMap's Liberty style (`addStreetWind`): the air goes round
  * the blocks and faster through the narrow streets (a potential flow round the buildings' footprints, computed in a
  * worker), through isard's API from the app (the view's `api`). The wind far away is NOAA's GFS model's at the map's
  * center (`windAt` over its GRIB2 file, read by `readGrids`) at noon UTC on 22 October 2026, told in a sheet of React
@@ -42,9 +42,9 @@ const App = () => {
     tiles.vectors();
     tiles.labels();
 
-    const isard = view.module('isard');
-    const fields = isard.windFields(view.api.readGrids(GRIB));
-    const streets = tiles.streetWind({
+    const fields = view.api.windFields(view.api.readGrids(GRIB));
+    const streets = view.api.addStreetWind({
+      styleUrl: ref('OPENFREEMAP_STYLES.liberty'),
       colors: [
         [0, '#1d4e89'],
         [2, '#2a9d8f'],
@@ -60,7 +60,7 @@ const App = () => {
 
     /** The model's wind at the map's center at `hour` (UTC) for the streets, and in words */
     const setHour = async (hour: number) => {
-      const at = isard.windAt(fields, new Date(RUN + hour * HOUR), CENTER);
+      const at = view.api.windAt(fields, new Date(RUN + hour * HOUR), CENTER);
 
       streets.setWind(at);
 

@@ -48,8 +48,6 @@ export {
   type IgnPreset,
   LIDAR_HD_FOOTPRINTS,
   lambert93Grid,
-  lidarHd,
-  lidarHdFiles,
 } from './cartography/geoplateforme.ts';
 export type { TextPart } from './cartography/glyphs.ts';
 export { DEFAULT_FONT, GLYPHS_URL } from './cartography/glyphs.ts';
@@ -74,27 +72,20 @@ export type { VectorFeature, VectorLayerStyle } from './cartography/vectors.ts';
 export { isStreet } from './cartography/vectortiles/companions.ts';
 export type { LabelsOptions } from './cartography/vectortiles/labels.ts';
 export type { FurnitureOptions, LampsOptions, TreesOptions } from './cartography/vectortiles/models.ts';
-export type { StreetWindLayer, StreetWindOptions } from './cartography/vectortiles/street-wind.ts';
 export type { LoadedStyle } from './cartography/vectortiles/style.ts';
 export type { VectorRasterOptions, VectorTilesOptions } from './cartography/vectortiles.ts';
 export { OPENFREEMAP_STYLES, PLAN_STYLES, VectorTiles } from './cartography/vectortiles.ts';
-export type { ExtrusionOptions, ExtrusionStyle, PolygonArrays, TileKey } from './city/extrusions.ts';
-export { ExtrusionLayer } from './city/extrusions.ts';
+export type { ExtrusionOptions, ExtrusionStyle } from './city/extrusions.api.ts';
+export { ExtrusionLayer } from './city/extrusions.api.ts';
+export type { PolygonArrays, TileKey } from './city/extrusions.ts';
 export type { ModelOptions } from './city/models.api.ts';
 export { ModelLayer } from './city/models.api.ts';
 export type { SplatsOptions, Tiles3dOptions } from './city/tiles3d.api.ts';
 export { BATIMENTS_3D_URL, batiments3d, Tiles3dLayer } from './city/tiles3d.api.ts';
 export { type TreeColors, type TreeKind, type TreeOptions, treeKind } from './city/trees.ts';
-export {
-  type AltitudeReference,
-  circleRing,
-  flightLevel,
-  rangeRings,
-  VolumeLayer,
-  type VolumeOptions,
-  type VolumeStretch,
-  type VolumeStyle,
-} from './city/volumes.ts';
+export type { VolumeOptions, VolumeStyle } from './city/volumes.api.ts';
+export { VolumeLayer } from './city/volumes.api.ts';
+export { circleRing, flightLevel, rangeRings, type VolumeStretch } from './city/volumes.ts';
 export type {
   AttributeColumn,
   FeatureRows,
@@ -197,17 +188,13 @@ export { CustomLayer } from './layers/custom.ts';
 export { Layer } from './layers/layers.ts';
 export type { ShaderAttribute, ShaderLayerOptions } from './layers/shader.ts';
 export { ShaderLayer } from './layers/shader.ts';
-export type {
-  ClassStyle,
-  PointCloudFile,
-  PointCloudFiles,
-  PointCloudFilesSource,
-  PointCloudOptions,
-  PointCloudStyle,
-  PointColor,
-  VirtualPointCloud,
-} from './lidar/pointclouds.ts';
-export { CLASSIFICATIONS, ELEVATION_RAMP, PointCloudLayer, vpcFiles } from './lidar/pointclouds.ts';
+export {
+  lidarHd,
+  lidarHdFiles,
+  PointCloudLayer,
+  type PointCloudOptions,
+  vpcFiles,
+} from './lidar/pointclouds.api.ts';
 export type { Effect, EffectOptions } from './map/effect.ts';
 export type { FollowedLayer, FollowedWfs } from './map/follow.ts';
 export type { HoverPicking } from './map/hover-pick.ts';
@@ -276,12 +263,19 @@ export type {
 export type {
   ArchiveOptions,
   BlankTile,
+  ClassStyle,
+  Edl,
+  EdlStyle,
   FeatureLayerData,
+  FlowField,
+  FlowStyle,
   FollowWfsOptions,
+  Grid,
   IfcElement,
   IfcPlace,
   IfcStorey,
   IfcSummary,
+  ImageFields,
   MapDescription,
   ModelAnimation,
   ModelGlow,
@@ -289,10 +283,18 @@ export type {
   ModelInstance,
   ModelPath,
   ModelPosition,
+  PointCloudFile,
+  PointCloudFiles,
+  PointCloudFilesSource,
+  PointCloudStyle,
+  PointColor,
   RasterStyle,
   RasterTime,
   RoofMode,
   Tiles3dStyle,
+  TimedField,
+  VirtualPointCloud,
+  WindComponents,
 } from './types.api.ts';
 export type {
   AnimationOptions,
@@ -393,6 +395,7 @@ export type {
   RasterLayerStats,
   Tiles3dStats,
 } from './wasm/isard_webgpu.js';
-export type { FlowField, FlowOptions, FlowStyle, TimedField } from './weather/flow.ts';
-export { FlowLayer, flowFieldFromImage, flowFieldsFromImage } from './weather/flow.ts';
-export { type Grid, windAt, windFields } from './weather/grids.ts';
+export type { FlowOptions } from './weather/flow.api.ts';
+export { FlowLayer } from './weather/flow.api.ts';
+export type { StreetWindOptions } from './weather/street-wind.api.ts';
+export { StreetWindLayer } from './weather/street-wind.api.ts';

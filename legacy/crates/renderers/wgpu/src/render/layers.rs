@@ -7,6 +7,8 @@ pub mod custom;
 pub mod extrusions;
 pub mod features;
 pub mod flow;
+#[cfg(target_arch = "wasm32")]
+pub mod grids;
 pub mod ground;
 pub mod models;
 pub mod network;
@@ -14,6 +16,7 @@ pub mod placed;
 pub mod points;
 pub mod raster;
 pub mod shader;
+pub mod street_wind;
 pub mod symbols;
 pub mod tiles3d;
 pub mod vectors;

@@ -111,7 +111,7 @@ grid ([MGRS and UTM](./mgrs)); volumes between a floor and a ceiling over the gr
 points and tracks ([Volumes](../layers/volumes)); units as their APP-6 / MIL-STD-2525 symbols and the graphics
 of a plan ([Military symbols](../layers/military)); DTED, MBTiles, GeoPackage and NITF with CADRG and CIB
 read as carried, as files ([DTED](./basemaps#relief), [rasters](../layers/rasters#mbtiles)). On a closed network
-(2.31, #262): `setAllowedOrigins` keeps every request on the allowed origins, `npx isard-assets` gathers web-ifc,
+(2.31, #262): `setAllowedOrigins` keeps every request on the allowed origins, `npx isard assets` gathers web-ifc,
 fonts and styles, a strict CSP is checked in CI and each release has its bill of materials ([On a closed network](./closed-network)).
 
 **Next:**
@@ -209,7 +209,7 @@ example, NOAA's GFS over the world through a day). A model's hours are mixed at 
 running through them. The model's files are read in the workers (`map.readGrids`): GRIB2 on a latitude/longitude grid
 (simple, complex, spatially differenced and CCSDS packing: NOAA's GFS, Météo-France's AROME, ECMWF's open data) and
 classic NetCDF with the CF conventions. In a city, the wind blows through
-the streets round the buildings of the vector tiles (`vectorTiles().streetWind`: a potential flow, computed in a worker,
+the streets round the buildings of the vector tiles (`map.addStreetWind`: a potential flow, solved on a worker,
 its particles at street level).
 
 **Next** ([#260](https://github.com/IGNF/isard/issues/260)). Wakes and eddies in the streets, and more of the models' files:

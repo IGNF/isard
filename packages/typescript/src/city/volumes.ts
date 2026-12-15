@@ -6,49 +6,14 @@
  */
 
 import { type GeoJsonRows, geoJsonRows, geometries } from '../data/columns.ts';
-import { FEATURE_DEFAULTS, FeatureLayer, type FeatureLayerStyle } from '../data/features.api.ts';
-import {
-  type Feature,
-  type FeatureData,
-  featuresOf,
-  type Position,
-  type Properties,
-  type Styled,
-} from '../data/features.ts';
+import { FeatureLayer } from '../data/features.api.ts';
+import { type Feature, type FeatureData, featuresOf, type Position, type Properties } from '../data/features.ts';
 import { loadedEngine } from '../engine-loader.ts';
+import type { GeoMap } from '../map.ts';
 import { evaluate, passes } from '../style/feature-values.ts';
-import type { LayerHost, LonLat, Placement } from '../types.ts';
+import type { LonLat } from '../types.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
-
-/** What a height is measured from: the ground under it (the relief), or the sea (the ellipsoid; a flight level) */
-export type AltitudeReference = 'ground' | 'sea';
-
-export interface VolumeStyle<P = Properties> extends FeatureLayerStyle<P> {
-  /** CSS color of its walls and caps (default `#1c7ed6`), translucent through `opacity` */
-  color: Styled<string, P>;
-  /** Metres of its floor above `floorReference` (default 0) */
-  floor: Styled<number, P>;
-  /** Metres of its ceiling above `ceilingReference` (default 1000) */
-  ceiling: Styled<number, P>;
-  /** Default `'ground'`: a floor at 0 stands on the relief (SFC) */
-  floorReference: Styled<AltitudeReference, P>;
-  /** Default `'sea'` */
-  ceilingReference: Styled<AltitudeReference, P>;
-  /** A point's circle, metres (default 1000) */
-  radius: Styled<number, P>;
-  /** A line's corridor, metres across (default 1000) */
-  width: Styled<number, P>;
-  /** CSS color of the floor's and ceiling's edges along the walls (default the feature's color) */
-  outlineColor: Styled<string, P> | undefined;
-  /** CSS pixels (default 1.5; 0: none) */
-  outlineWidth: Styled<number, P>;
-}
-
-export interface VolumeOptions<P = Properties> extends Partial<VolumeStyle<P>>, Placement {
-  /** Polygon and MultiPolygon features as they are, Point and MultiPoint ones as circles of `radius`, LineString and
-   * MultiLineString ones as corridors of `width` */
-  data: FeatureData<P>;
-}
+import type { VolumeStyle } from './volumes.api.ts';
 
 /** A stretch of a track inside a volume (`VolumeLayer.along`): the feature, the track's first and last points in it */
 export interface VolumeStretch {
@@ -165,16 +130,25 @@ export const rangeRings = (
   },
 });
 
-/** Volumes between a floor and a ceiling (see `VolumeOptions`): their shapes made and tested by the engine */
-export class VolumeLayer<P = Properties> extends FeatureLayer<P, VolumeStyle<P>, FeatureData<P>, GeoJsonRows<P>> {
-  /** @internal `ground`: the relief's altitude at a point, which heights above the ground stand on */
-  constructor(
-    map: LayerHost,
-    data: FeatureData<P>,
-    style: VolumeStyle<P>,
-    private readonly ground: (lonLat: LonLat) => number | undefined,
-  ) {
+/** What the volume layer keeps and sends to the engine: its features in longitudes and latitudes, their floors and
+ * ceilings, a track's points with the relief under them; its public methods are the generated `VolumeLayer`'s
+ * (`volumes.api.ts`) */
+export abstract class VolumeLayerBase<P = Properties> extends FeatureLayer<
+  P,
+  VolumeStyle<P>,
+  FeatureData<P>,
+  GeoJsonRows<P>
+> {
+  /** The relief's altitude at a point, which heights above the ground stand on */
+  readonly #ground: (lonLat: LonLat) => number | undefined;
+  /** The circles' radius and the corridors' width the engine's shapes were made with */
+  #shaped: Pick<VolumeStyle<P>, 'radius' | 'width'>;
+
+  /** @internal */
+  constructor(map: GeoMap, data: FeatureData<P>, style: VolumeStyle<P>) {
     super(map, data, style);
+    this.#ground = (lonLat) => map.elevationAt(lonLat);
+    this.#shaped = { radius: style.radius, width: style.width };
   }
 
   /** @internal */
@@ -192,14 +166,13 @@ export class VolumeLayer<P = Properties> extends FeatureLayer<P, VolumeStyle<P>,
     engine.setVolumes(id, ...volumeArrays(this.rows.features, this.style));
   }
 
-  setStyle(style: Partial<VolumeStyle<P>>): void {
-    const reshaped = 'radius' in style || 'width' in style;
+  /** @internal Its style sent; a point's circle or a line's corridor changed: the shapes made again */
+  protected override sendStyle(engine: Engine, id: number, style: VolumeStyle<P>): void {
+    const { radius, width } = this.#shaped;
 
-    super.setStyle(style);
-    if (reshaped) {
-      this.upload(this.map.engine, this.id);
-      this.map.requestRender();
-    }
+    this.#shaped = { radius: style.radius, width: style.width };
+    if (style.radius !== radius || style.width !== width) this.upload(engine, id);
+    super.sendStyle(engine, id, style);
   }
 
   /** @internal */
@@ -231,25 +204,22 @@ export class VolumeLayer<P = Properties> extends FeatureLayer<P, VolumeStyle<P>,
 
     return [
       Float64Array.from(points.flatMap(([lon = 0, lat = 0, altitude = 0]) => [lon, lat, altitude])),
-      Float64Array.from(points, ([lon = 0, lat = 0]) => this.ground([lon, lat]) ?? 0),
+      Float64Array.from(points, ([lon = 0, lat = 0]) => this.#ground([lon, lat]) ?? 0),
       filter
         ? Uint8Array.from(this.rows.features, (f, i) => (passes(filter, f.properties, i) ? 1 : 0))
         : new Uint8Array(),
     ];
   }
 
-  /** The features whose volumes hold a point `[lon, lat, altitude]` (metres above the sea), shown by the filter; a
-   * height above the ground is measured from the relief as the map has it there (0 where it has none) */
-  at(point: Position): number[] {
+  /** @internal `at`: the engine's answer, the number of features holding the point, then them */
+  protected holding(point: Position): number[] {
     if (this.id < 0) return [];
 
-    // The engine's answer: the number of features holding the point, then them
     return [...this.map.engine.volumesAt(this.id, ...this.track([point]))].slice(1);
   }
 
-  /** The stretches of a track (`[lon, lat, altitude]` points, metres above the sea) inside each volume, in the order
-   * they start: its points tested one by one (`at`) */
-  along(track: readonly Position[]): VolumeStretch[] {
+  /** @internal `along`: the engine's stretches, three numbers each */
+  protected stretches(track: readonly Position[]): VolumeStretch[] {
     if (this.id < 0) return [];
 
     const found = this.map.engine.volumeStretches(this.id, ...this.track(track));
@@ -261,22 +231,3 @@ export class VolumeLayer<P = Properties> extends FeatureLayer<P, VolumeStyle<P>,
     }));
   }
 }
-
-export const volumeStyle = <P>(options: VolumeOptions<P>): VolumeStyle<P> => {
-  const { data: _, before: __, ...rest } = options;
-
-  return {
-    ...FEATURE_DEFAULTS,
-    opacity: 0.35,
-    color: '#1c7ed6',
-    floor: 0,
-    ceiling: 1000,
-    floorReference: 'ground',
-    ceilingReference: 'sea',
-    radius: 1000,
-    width: 1000,
-    outlineColor: undefined,
-    outlineWidth: 1.5,
-    ...rest,
-  };
-};

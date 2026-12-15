@@ -39,12 +39,12 @@ use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
 // The camera and what its methods take are declared once in `isard_map::navigation::api` (an IFC model's summary in
-// `isard_layers::city::models::api`), written by `bun run api`
+// `isard_layers::city::models::api`, a point cloud's files in `isard_layers::lidar::api`), written by `bun run api`
 // into the SDK's `types.api.ts` next to this module's folder (`src/wasm/`, `dist/wasm/`), exported again from here
 #[wasm_bindgen(typescript_custom_section)]
 const TYPES: &str = r#"
-import type { AnimationOptions, Camera, FirstPersonView, FitBoundsOptions, FitBox, FlyToOptions, IfcElement, IfcSummary } from '../types.api.js';
-export type { AnimationOptions, Camera, FirstPersonView, FitBoundsOptions, FitBox, FlyToOptions, IfcElement, IfcSummary };
+import type { AnimationOptions, Camera, FirstPersonView, FitBoundsOptions, FitBox, FlyToOptions, IfcElement, IfcSummary, PointCloudFiles, PointCloudFilesSource } from '../types.api.js';
+export type { AnimationOptions, Camera, FirstPersonView, FitBoundsOptions, FitBox, FlyToOptions, IfcElement, IfcSummary, PointCloudFiles, PointCloudFilesSource };
 
 /** Tile counters of a raster layer */
 export interface RasterLayerStats {
@@ -100,7 +100,11 @@ pub struct Engine {
     /// Pool of decoding workers for 3D Tiles (`load`, `abort`), set by the JavaScript side
     #[cfg(target_arch = "wasm32")]
     pub(crate) loader: Option<JsValue>,
-    /// When the frame the vector tiles' streaming asked for is due (ms, the host's clock; infinite: none asked)
+    /// The files being read into grids for the page (`readGrids`), shared with their signals' abort
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) grid_reads: Rc<RefCell<crate::render::layers::grids::GridReads>>,
+    /// When the frame asked for later is due (ms, the host's clock; infinite: none asked): the vector tiles'
+    /// streaming's, a street wind square's retry (`wake_at`)
     pub(crate) vector_wake: Rc<std::cell::Cell<f64>>,
     /// The picking pass's target, its requests (`pick`)
     picking: picking::pick::Picking,
@@ -247,6 +251,8 @@ impl Engine {
             redraw,
             #[cfg(target_arch = "wasm32")]
             loader: None,
+            #[cfg(target_arch = "wasm32")]
+            grid_reads: Rc::default(),
             vector_wake: Rc::new(std::cell::Cell::new(f64::INFINITY)),
             picking: picking::pick::Picking::default(),
             scene: None,

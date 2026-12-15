@@ -4,6 +4,7 @@
  */
 import { beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import type { Feature } from '../../src/data/features.ts';
+import { lidarHd, vpcFiles } from '../../src/lidar/pointclouds.api.ts';
 import type { GeoMapOptions, MapEvents } from '../../src/types.ts';
 import { FakeEngine, GpuFakeEngine } from '../shared/fakes.ts';
 import { mapHarness } from '../shared/map-harness.ts';
@@ -185,7 +186,7 @@ describe('device loss', () => {
 
   test('buildings linked to a network above them get its new id', async () => {
     const map = await create();
-    const buildings = map.addExtrusions();
+    const buildings = map.addExtrusions({});
     const network = map.addNetwork({ nodes: Float64Array.of(0, 0, 1, 1), edges: Uint32Array.of(0, 1) });
 
     buildings.linkNetwork(network, 600);
@@ -201,7 +202,7 @@ describe('device loss', () => {
 
   test('buildings and models draped with a raster above them get its new id', async () => {
     const map = await create();
-    const buildings = map.addExtrusions();
+    const buildings = map.addExtrusions({});
     const models = map.addModels({ url: 'm.glb', instances: [] });
     const ortho = map.addRaster({ url: 'https://tiles.example/{z}/{x}/{y}.png', ground: false });
 
@@ -428,9 +429,8 @@ describe('point clouds', () => {
   test("a point cloud is created at once with its style; the engine asks the page for its code's CRS", async () => {
     const map = await create();
     const below = map.addLines({ data: point });
-    const cloud = map.addPointCloud({ url: 'https://example.org/lidar.copc.laz', pointSize: 3 });
+    const cloud = map.addPointCloud({ url: 'lidar.copc.laz', pointSize: 3 });
 
-    expect(cloud.format).toBe('copc');
     cloud.setStyle({ colorBy: 'elevation', edl: true, classifications: { 2: { visible: false } } });
 
     const full = engineOf(map);
@@ -439,10 +439,18 @@ describe('point clouds', () => {
     expect(cloud.id).toBeGreaterThanOrEqual(0);
     expect(below.id).toBeGreaterThanOrEqual(0);
 
-    const [url, resolve, crs] = full.last('addPointCloud') ?? [];
+    const [url, files, minZoom, resolve, geoid, verticalScale, verticalOffset, rate] = full.last('addPointCloud') ?? [];
 
-    // Its file
-    expect(url).toBe('https://example.org/lidar.copc.laz');
+    // Its URL as given: the engine resolves it against the page, tells its format and its rate
+    expect([url, files, minZoom, geoid, verticalScale, verticalOffset, rate]).toEqual([
+      'lidar.copc.laz',
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ]);
 
     // The engine reads the WKT itself and asks the page for the CRS its code names: Lambert-93, built in
     const lambert = (resolve as (wkt?: string, code?: number) => { code?: number } | undefined)(undefined, 2154);
@@ -450,78 +458,59 @@ describe('point clouds', () => {
     expect(lambert?.code).toBe(2154);
     expect((resolve as (wkt?: string, code?: number) => unknown)(undefined, undefined)).toBeUndefined();
 
-    // Nothing said of its altitudes: the file's
-    expect([...(crs as Float64Array)].every(Number.isNaN)).toBe(true);
-
-    const [id, numbers, palette, ramp] = full.last('setPointCloudStyle') ?? [];
+    const [id, style] = full.last('setPointCloudStyle') ?? [];
 
     expect(id).toBe(cloud.id);
-
-    // Elevation, 3 px, adaptive, round, EDL of strength 1, no rate limit
-    const n = [...(numbers as Float64Array)];
-
-    expect([n[0], n[1], n[3], n[4], n[5], n[13]]).toEqual([2, 3, 1, 1, 1, 0]);
-    expect((palette as Uint8Array)[2 * 4 + 3]).toBe(0);
-    expect((ramp as Uint8Array).length).toBe(1024);
+    // Its whole style, read by the engine (`isard_layers::lidar::style::PointCloudStyle`)
+    expect(style).toMatchObject({
+      colorBy: 'elevation',
+      pointSize: 3,
+      sizeMode: 'adaptive',
+      shape: 'circle',
+      edl: true,
+    });
     expect(reported).toEqual([]);
   });
 
-  test('the Géoplateforme is asked 8 times a second at most; a tileset.json goes to addTiles3d', async () => {
+  test('its files, what it says of its altitudes and its rate go to the engine as given', async () => {
     const map = await create();
-    const lidar = map.addPointCloud({ url: 'https://data.geopf.fr/telechargement/download/x.copc.laz' });
+    const engine = engineOf(map);
+    const own = async () => [];
 
-    expect(engineOf(map).last('setPointCloudStyle')?.[1]).toSatisfy((n) => (n as Float64Array)[13] === 8);
-    expect(() => map.addPointCloud({ url: 'points/tileset.json', pointSize: 4 })).toThrow(/addTiles3d/);
-    // @ts-expect-error: the format a script may still pass
-    expect(() => map.addPointCloud({ url: 'a.copc.laz', format: '3dtiles' })).toThrow(/addTiles3d/);
-    expect(engineOf(map).last('addTiles3d')).toBeUndefined();
-    expect(lidar.id).toBeGreaterThanOrEqual(0);
+    map.addPointCloud(vpcFiles('survey.vpc', { geoid: true, verticalScale: 0.3048, requestsPerSecond: 4 }));
+    expect(engine.last('addPointCloud')?.filter((_, i) => i !== 3)).toEqual([
+      undefined,
+      { vpc: 'survey.vpc' },
+      undefined,
+      true,
+      0.3048,
+      undefined,
+      4,
+    ]);
+    map.addPointCloud(lidarHd());
+    expect(engine.last('addPointCloud')?.[1]).toEqual({ lidarHd: true });
+    map.addPointCloud({ files: own, minZoom: 12 });
+    expect(engine.last('addPointCloud')?.slice(1, 3)).toEqual([own, 12]);
   });
 
-  test('a picked point becomes a feature: its position and attributes; a device loss creates the layer again', async () => {
+  test('a picked point is the feature the engine makes; a device loss creates the layer again', async () => {
     const map = await create();
     const cloud = map.addPointCloud({ url: 'a.copc.laz' });
     const engine = engineOf(map) as unknown as Record<string, unknown>;
-
-    engine.pointCloudPoint = (_id: number, index: number, node?: number) =>
-      index === 3 && node === 7
-        ? { lonLat: [2.35, 48.85], height: 80, altitude: 36, classification: 6, intensity: 9 }
-        : undefined;
-    expect(cloud.featureAt(3, 7)).toMatchObject({
+    const feature = {
+      type: 'Feature',
       geometry: { type: 'Point', coordinates: [2.35, 48.85, 80] },
-      properties: { classification: 6 },
-    });
+      properties: { lonLat: [2.35, 48.85], height: 80, altitude: 36, classification: 6, intensity: 9 },
+    };
+
+    engine.pointCloudFeature = (_id: number, index: number, node?: number) =>
+      index === 3 && node === 7 ? feature : undefined;
+    expect(cloud.featureAt(3, 7) as unknown).toBe(feature);
     expect(cloud.featureAt(3, 8)).toBeUndefined();
     await loseDevice(map);
     await restoreDevice();
     expect(created(engineOf(map))).toEqual(['addPointCloud']);
     expect(engineOf(map).last('setPointCloudStyle')?.[0]).toBe(cloud.id);
-  });
-
-  test('a cloud cut in tiles: its files given to the engine, from their source', async () => {
-    const map = await create();
-    const engine = engineOf(map);
-    const vpc = map.addPointCloud({ url: 'https://example.org/survey.vpc' });
-
-    // A VPC: read by the engine
-    expect(engine.last('setPointCloudFiles')).toEqual([vpc.id, 'https://example.org/survey.vpc', undefined, 14]);
-
-    const hd = map.addPointCloud({ files: { lidarHd: true } });
-
-    // LiDAR HD: neither a VPC nor the page's own
-    expect(engine.last('setPointCloudFiles')).toEqual([hd.id, undefined, undefined, 14]);
-
-    const own = async () => [];
-    const page = map.addPointCloud({ files: own, minZoom: 12 });
-
-    // The page's own, asked for each cell of zoom 12
-    expect(engine.last('setPointCloudFiles')).toEqual([page.id, undefined, own, 12]);
-
-    // A single file is no cloud cut in tiles
-    const calls = engine.calls.filter(([name]) => name === 'setPointCloudFiles').length;
-
-    map.addPointCloud({ url: 'https://example.org/lidar.copc.laz' });
-    expect(engine.calls.filter(([name]) => name === 'setPointCloudFiles')).toHaveLength(calls);
   });
 });
 

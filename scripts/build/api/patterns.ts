@@ -17,8 +17,10 @@
  *   the host `companions` names, written by hand in TypeScript
  * - map layer: a class with `map_layer` (the models), a layer the map adds (`method`) that is not a feature layer: its
  *   file (`file`), what its constructor takes first (`deps`), its options, the engine call adding it from its options
- *   marked `option` (`engine_add`) or from what the converter `creation` makes of them once (a model's `blob:` URL,
- *   let go by its `release` once the layer is removed), its settings (as a layer's: `relink` sends one again once the
+ *   marked `option` (`engine_add`; one with `convert = "<converter>"` passed as that converter makes it: a point
+ *   cloud's CRS as the page's function) or from what the converter `creation` makes of them once (a model's `blob:`
+ *   URL, let go by its `release` once the layer is removed), its options extending a flattened struct's (`flatten`: a
+ *   point cloud's style, each of its fields an option, which its presets name too), its settings (as a layer's: `relink` sends one again once the
  *   layers of a new engine are all there; `merge`: the setter takes some of its fields, the others kept; `companion`: a
  *   method of the layer's base called with the new value; `send`: the base's method sending it, with what the layer
  *   knows besides), its queries (a method `query = "<engine call>"` whose answer the function `convert` reads, or
@@ -90,6 +92,18 @@ export interface FeatureLayer {
   rows: string;
   add: Call & { name: string };
   set: Call & { name: string };
+  /** Its own module (`file`, the volumes': `city/volumes.api.ts`) over its hand-written base there (`base`, in its
+   * converters' module `converters`), which reads its data and sends it; otherwise written in `data/features.api.ts`
+   * over the generated `FeatureLayer` */
+  file: string | undefined;
+  classBase: string | undefined;
+  converters: string | undefined;
+  /** Its style's defaults over the shared ones (`over`: the volumes' `opacity: 0.35`), a TypeScript object's members */
+  over: string | undefined;
+  /** Its methods, each one call of its base's method (`send`) */
+  calls: FeatureLayerCall[];
+  /** The types its own file names from the SDK's modules (`types`) */
+  types: { module: string; names: string[] }[];
 }
 
 /** A method of every feature layer setting one field of a setting alone (`part`: `setFilter` is `setStyle({ filter })`) */
@@ -219,8 +233,9 @@ export interface MapLayer {
   /** The map's method adding it, the engine call doing so from the values of its creation, in its order */
   method: string;
   add: Call & { name: string };
-  /** The values of its creation (camel case): its options marked `option`, or the fields of what `creation` makes */
-  creation: string[];
+  /** The values of its creation (camel case): its options marked `option`, or the fields of what `creation` makes;
+   * each passed as the converter `convert` makes it, if it has one */
+  creation: { name: string; convert: string | undefined }[];
   /** The converter making the values of its creation once from its options, with their `release`, if any */
   prepare: string | undefined;
   /** The hand-written class it extends rather than the map's `Layer` (`base`, in its converters' module), and that
@@ -355,6 +370,10 @@ const featureLayers = (api: Api): FeatureLayer[] =>
       const options = structOf(api, String(declared.api.options));
       const style = structOf(api, String(declared.api.style));
       const flat = style.fields?.find((f) => f.api.flatten);
+      const classBase = text(declared.api.base);
+
+      if (classBase && (!declared.api.file || !declared.api.converters))
+        throw new Error(`api: ${declared.name} over its base needs its own file and its base's module`);
 
       return {
         doc: declared.doc,
@@ -368,11 +387,42 @@ const featureLayers = (api: Api): FeatureLayer[] =>
         method,
         kind: lowerFirst(method.replace(/^add/, '')),
         rows: String(declared.api.rows),
-        add: call(api, declared, 'engine_add'),
-        set: call(api, declared, 'engine_set'),
+        // A layer over its own base reads and sends its data there: no engine calls of its own
+        add: classBase ? { name: '', doc: '', params: [] } : call(api, declared, 'engine_add'),
+        set: classBase ? { name: '', doc: '', params: [] } : call(api, declared, 'engine_set'),
+        file: text(declared.api.file),
+        classBase,
+        converters: text(declared.api.converters),
+        over: text(style.api.over),
+        calls: (declared.methods ?? []).map((m) => baseCall(api, declared.name, m)),
+        types: typesOf(declared),
       };
     })
     .sort((a, b) => a.method.localeCompare(b.method));
+
+/** The TypeScript types a class names from the SDK's modules (`types = "types.ts: A, B; util/color.ts: C"`) */
+const typesOf = (declared: Declared): { module: string; names: string[] }[] =>
+  (text(declared.api.types) ?? '')
+    .split(';')
+    .filter((group) => group.trim())
+    .map((group) => {
+      const [module = '', names = ''] = group.split(':');
+
+      return { module: module.trim(), names: names.split(',').map((n) => n.trim()) };
+    });
+
+/** The parameters of a declared method, as TypeScript names and types */
+const paramsOf = (api: Api, method: Signature) =>
+  (method.params ?? []).map((p) => ({ name: camel(p.name), type: text(p.api?.ts) ?? tsType(api, p.type) }));
+
+/** A method that is one call of the layer's base's method (`send`), its values passed on */
+const baseCall = (api: Api, layer: string, m: Signature): FeatureLayerCall => {
+  const send = text(m.api.send);
+
+  if (!send) throw new Error(`api: ${layer}.${m.name} needs the base's method doing it (\`send\`)`);
+
+  return { doc: m.doc, name: camel(m.name), params: paramsOf(api, m), send, returns: text(m.api.returns) ?? 'void' };
+};
 
 const featureLayerMethods = (api: Api): FeatureLayerMethods | undefined => {
   const declared = api.items.find((item) => item.kind === 'class' && item.api.feature_layers);
@@ -382,8 +432,6 @@ const featureLayerMethods = (api: Api): FeatureLayerMethods | undefined => {
   const base = text(declared.api.base);
   const methods = declared.methods ?? [];
   const settings = methods.filter((m) => m.api.setting).map((m) => layerSetting(api, declared.name, m));
-  const paramsOf = (method: Signature) =>
-    (method.params ?? []).map((p) => ({ name: camel(p.name), type: text(p.api?.ts) ?? tsType(api, p.type) }));
 
   if (!base) throw new Error(`api: ${declared.name} (feature_layers) needs its hand-written base`);
 
@@ -396,28 +444,14 @@ const featureLayerMethods = (api: Api): FeatureLayerMethods | undefined => {
       .filter((m) => m.api.part)
       .map((m) => {
         const setting = settings.find((s) => s.name === m.api.part);
-        const [param] = paramsOf(m);
+        const [param] = paramsOf(api, m);
 
         if (!setting || !param || m.params?.length !== 1)
           throw new Error(`api: ${declared.name}.${m.name} (part) takes one field of a setting declared before`);
 
         return { doc: m.doc, name: camel(m.name), param: param.name, type: param.type, setter: setting.setter };
       }),
-    calls: methods
-      .filter((m) => !m.api.setting && !m.api.part)
-      .map((m) => {
-        const send = text(m.api.send);
-
-        if (!send) throw new Error(`api: ${declared.name}.${m.name} needs the base's method doing it (\`send\`)`);
-
-        return {
-          doc: m.doc,
-          name: camel(m.name),
-          params: paramsOf(m),
-          send,
-          returns: text(m.api.returns) ?? 'void',
-        };
-      }),
+    calls: methods.filter((m) => !m.api.setting && !m.api.part).map((m) => baseCall(api, declared.name, m)),
   };
 };
 
@@ -530,13 +564,17 @@ const mapLayerAdd = (api: Api, layer: string, method: Signature): MapLayerAdd =>
   };
 };
 
+/** A map layer's options, those of the structs it flattens (`flatten`: a point cloud's style) in place of their field */
+export const optionFields = (api: Api, options: Declared): Field[] =>
+  (options.fields ?? []).flatMap((f) => (f.api.flatten ? optionFields(api, structOf(api, f.type)) : [f]));
+
 const presetsOf = (api: Api, options: Declared): MapLayerPreset[] =>
   api.items
     .filter((item) => item.kind === 'struct' && item.api.preset && item.api.options === options.name)
     .map((preset) => {
       const fields = preset.fields ?? [];
       const params = fields.filter((f) => f.api.param === true);
-      const isOption = (field: Field): boolean => options.fields?.some((f) => f.name === field.name) === true;
+      const isOption = (field: Field): boolean => optionFields(api, options).some((f) => f.name === field.name);
       const presetValue = (field: Field): MapLayerPreset['values'][number] => {
         const convert = text(field.api.convert);
         const value = convert ? `${convert}(${params.map((p) => camel(p.name)).join(', ')})` : text(field.api.value);
@@ -572,10 +610,12 @@ const mapLayers = (api: Api): MapLayer[] =>
       const prepare = text(declared.api.creation);
       const values = text(declared.api.values);
       const creation = add.params.map((p) => {
-        if (!prepare && !values && !options.fields?.some((f) => f.name === p.name && f.api.option))
+        const option = options.fields?.find((f) => f.name === p.name && f.api.option);
+
+        if (!prepare && !values && !option)
           throw new Error(`api: ${declared.name}'s ${add.name} takes ${p.name}, not an option of its creation`);
 
-        return camel(p.name);
+        return { name: camel(p.name), convert: text(option?.api.convert) };
       });
       const methods = declared.methods ?? [];
 
@@ -593,14 +633,7 @@ const mapLayers = (api: Api): MapLayer[] =>
         base: text(declared.api.base),
         values,
         credits: text(declared.api.credits),
-        types: (text(declared.api.types) ?? '')
-          .split(';')
-          .filter((group) => group.trim())
-          .map((group) => {
-            const [module = '', names = ''] = group.split(':');
-
-            return { module: module.trim(), names: names.split(',').map((n) => n.trim()) };
-          }),
+        types: typesOf(declared),
         settings: methods
           .filter((m) => m.api.setting)
           .map((m) => ({ ...layerSetting(api, declared.name, m), relink: m.api.relink === true })),

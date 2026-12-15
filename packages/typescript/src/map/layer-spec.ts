@@ -5,29 +5,26 @@ import type { NitfOptions } from '../cartography/nitflayer.ts';
 import type { RasterLayer, RasterOptions } from '../cartography/raster.api.ts';
 import type { SymbolOptions } from '../cartography/symbols.ts';
 import type { VectorTiles } from '../cartography/vectortiles.ts';
-import type { ExtrusionOptions } from '../city/extrusions.ts';
 import type { ModelOptions } from '../city/models.api.ts';
 import type { SplatsOptions, Tiles3dOptions } from '../city/tiles3d.api.ts';
 import type { TreeOptions } from '../city/trees.ts';
-import type { VolumeOptions } from '../city/volumes.ts';
 import { addFeatureLayer, type FeatureLayerSpec, isFeatureLayerSpec } from '../data/features.api.ts';
 import type { PhotoOptions } from '../imagery/photos.ts';
 import type { Layer } from '../layers/layers.ts';
 import type { ShaderLayerOptions } from '../layers/shader.ts';
-import type { PointCloudOptions } from '../lidar/pointclouds.ts';
+import type { PointCloudOptions } from '../lidar/pointclouds.api.ts';
 import type { GeoMap } from '../map.ts';
 import type { GroundOptions } from '../relief/ground.ts';
 import type { ArchiveOptions } from '../types.api.ts';
 import type { NetworkOptions } from '../types.ts';
 import { type FeatureData, isFeatureData } from '../util/geojson.ts';
-import type { FlowOptions } from '../weather/flow.ts';
+import type { FlowOptions } from '../weather/flow.api.ts';
+import type { StreetWindOptions } from '../weather/street-wind.api.ts';
 
 /** A layer by its type and the options of its `add…` method (`GeoMap.add`) */
 export type LayerSpec<P = Record<string, unknown>> =
   | FeatureLayerSpec<P>
-  | ({ type: 'volumes' } & VolumeOptions<P>)
   | ({ type: 'symbols' } & SymbolOptions<P>)
-  | ({ type: 'extrusions' } & ExtrusionOptions<P>)
   | ({ type: 'raster' } & RasterOptions)
   | ({ type: 'ground' } & GroundOptions)
   | ({ type: 'shader' } & ShaderLayerOptions)
@@ -37,6 +34,7 @@ export type LayerSpec<P = Record<string, unknown>> =
   | ({ type: 'models' } & ModelOptions)
   | ({ type: 'trees' } & TreeOptions<P>)
   | ({ type: 'flow' } & FlowOptions)
+  | ({ type: 'streetWind' } & StreetWindOptions)
   | ({ type: 'splats' } & SplatsOptions);
 
 /** The layers read from a file or a server before they are added: `map.load` waits for them (`addPmtiles`,
@@ -73,12 +71,8 @@ export type Loaded = Layer | RasterLayer | VectorTiles | RasterLayer[];
 export const addSpec = <P = Record<string, unknown>>(map: GeoMap, spec: LayerSpec<P>): Layer => {
   if (isFeatureLayerSpec<P>(spec)) return addFeatureLayer<P>(map, spec);
   switch (spec.type) {
-    case 'volumes':
-      return map.addVolumes<P>(spec);
     case 'symbols':
       return map.addSymbols<P>(spec);
-    case 'extrusions':
-      return map.addExtrusions<P>(spec);
     case 'raster':
       return map.addRaster(spec);
     case 'ground':
@@ -97,6 +91,8 @@ export const addSpec = <P = Record<string, unknown>>(map: GeoMap, spec: LayerSpe
       return map.addTrees<P>(spec);
     case 'flow':
       return map.addFlow(spec);
+    case 'streetWind':
+      return map.addStreetWind(spec);
     case 'splats':
       return map.addSplats(spec);
     default: {
