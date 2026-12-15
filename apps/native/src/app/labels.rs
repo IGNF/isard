@@ -2,7 +2,7 @@
 //! `label_other`: their fonts, sizes past their last zoom stop, colors and white halos), drawn by the engine's symbol
 //! layer, which places them (the collision grid, the fades) as it places a page's. Threads fetch the place layer of
 //! OpenFreeMap's tiles around the view (the SDK's `MAX_TILES` nearest the center, at the camera's level up to the
-//! source's deepest) and the glyph ranges their names need (OpenFreeMap's fonts, `cartography::glyphs`); the frame's
+//! source's deepest) and the glyph ranges their names need (OpenFreeMap's fonts, `isard_layers::labels::glyphs`); the frame's
 //! thread packs the glyphs into the atlas and shapes the names (their lines wrapped at the style's `text-max-width`,
 //! as the SDK's `shape`), then gives the engine every label at once when one comes or goes.
 
@@ -10,9 +10,10 @@ use super::network::{Shared, Wake};
 use super::target::MapTarget;
 use super::vectors::{SharedStyle, loaded_style};
 use glam::DVec2;
-use isard_core::cartography::glyphs::{self, BUFFER, Glyph, Placed, TextLayout};
 use isard_core::cartography::symbols::text_style;
 use isard_core::cartography::vector_tiles::tiles_around;
+use isard_graphic_engine::scene::text::{self, BUFFER, Placed, TextLayout};
+use isard_layers::labels::glyphs::{self, Glyph};
 use isard_layers::vector_tiles::mvt::{self, GeometryType, Value};
 use isard_layers::xyz::download::download;
 use isard_system::Priority;
@@ -160,7 +161,7 @@ impl Atlas {
         if let Some((x, y)) = at {
             engine.update_glyph_page(0, x as i32, y as i32, w as i32, h as i32, &glyph.bitmap);
         }
-        self.glyphs.insert((font, glyph.id), Placed::of(glyph, at));
+        self.glyphs.insert((font, glyph.id), glyph.placed(at));
     }
 }
 
@@ -345,7 +346,7 @@ impl Labels {
 
             let font = place.kind.font;
             let glyph = |c: char| self.atlas.glyphs.get(&(font, u32::from(c))).copied();
-            let Some(shaped) = glyphs::shape(&place.name, glyph, &place.kind.layout()) else {
+            let Some(shaped) = text::shape(&place.name, glyph, &place.kind.layout()) else {
                 continue;
             };
             let label = (anchors.len() / 2) as f32;

@@ -21,10 +21,7 @@ use glam::DVec2;
 use isard_map::camera::{Camera, View};
 use placement::{Curve, PlaceKey, Room, ShownTexts};
 
-/// Floats per quad from the page: label, rect (x, y, w, h, CSS pixels from the anchor at the shaped size), atlas rect
-/// (u0, v0, u1, v1, texels; for a glyph, v counts the rows of the pages before the glyph's), font scale (shaped size /
-/// 24; an icon: -1, or -2 for a signed distance field), turn about the anchor (radians, clockwise; icons)
-pub const QUAD_FLOATS: usize = 11;
+pub use isard_graphic_engine::scene::text::QUAD_FLOATS;
 /// Floats per label from the page: fill RGBA, halo RGBA, halo width (CSS pixels), flags (`flag`), direction (Mercator;
 /// 0, 0: none), the text's scale as zoom stops (four zooms, four values: displayed size over shaped size), the icon's
 /// box (CSS pixels from the anchor at its shaped size), its color (RGBA, its opacity in alpha) and scale as zoom stops,

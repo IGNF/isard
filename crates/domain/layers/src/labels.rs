@@ -1,0 +1,8 @@
+//! The labels: what a map labels and with what glyphs. Today the glyph ranges read (`glyphs`); what to label, the
+//! texts of the features' attributes, the rules along lines and the priorities come with the labels' slice
+//! (`docs/contribute/target.md`, "Text": the shaping is `isard-graphic-engine::scene::text`'s, the atlas and the
+//! collisions on screen the renderer's).
+//!
+//! - `glyphs`: `MapLibre`'s glyph ranges read, each glyph's metrics and signed distances
+
+pub mod glyphs;
