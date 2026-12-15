@@ -134,12 +134,14 @@ struct Orientations {
 
 #[derive(Deserialize)]
 struct NamedCrs {
+    #[serde(default)]
     properties: CrsName,
 }
 
-#[derive(Deserialize)]
+/// Its name, none in another kind of `crs` member (iTowns' samples give an EPSG `code`, read as Lambert-93 as before)
+#[derive(Default, Deserialize)]
 struct CrsName {
-    name: String,
+    name: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -188,7 +190,8 @@ pub fn orientations(text: &str) -> Result<PanoramaOrientations, String> {
         .collect();
     let crs = file
         .crs
-        .map_or_else(|| DEFAULT_CRS.to_owned(), |crs| crs.properties.name);
+        .and_then(|crs| crs.properties.name)
+        .unwrap_or_else(|| DEFAULT_CRS.to_owned());
 
     Ok(PanoramaOrientations { crs, panoramas })
 }
@@ -243,6 +246,10 @@ mod tests {
         let named = r#"{"crs":{"properties":{"name":"EPSG:4326"}},"features":[]}"#;
 
         assert_eq!(orientations(named).unwrap().crs, "EPSG:4326");
+        // iTowns' Paris sample: an EPSG code, no name
+        let coded = r#"{"crs":{"type":"EPSG","properties":{"code":2154}},"features":[]}"#;
+
+        assert_eq!(orientations(coded).unwrap().crs, DEFAULT_CRS);
     }
 
     #[test]
