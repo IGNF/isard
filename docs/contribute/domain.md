@@ -127,8 +127,7 @@ the trades can be read, built and tested from the bottom up.
 **What keeps it true.** `scripts/lint/trades.ts` reads every import between the trades' folders of `src/` and fails on an
 undeclared one or a cycle, naming the file; in the core, the same of its `crate::<trade>` paths (the base never uses
 a trade); between the trades' crates, the same of their `Cargo.toml` dependencies (a crate is a trade's when it is
-among the trade's Rust places, the core is the base). One edge comes from Rust: imagery uses analysis (a projector's
-image is thrown with a viewshed's cone, `imagery/projector.rs`). The engine's `render/<trade>/` will be checked the same way once its layers
+among the trade's Rust places, the core is the base). The engine's `render/<trade>/` will be checked the same way once its layers
 are grouped. A helper or fixture of the tests' `shared/` used by one folder only fails too: its place is there.
 
 ### 6. Each crate in Cargo's layout, the tests beside their trade
@@ -201,7 +200,7 @@ the trade when it has one there.
 | **lidar** | Point clouds (COPC, LAZ, EPT, Potree): their formats, their layer, a point picked | `src/lidar/` | `crates/domain/layers/src/lidar` | data, geodesy |
 | **city** | Buildings and the 3D city: extrusions and roofs, 3D Tiles, IFC, glTF and COLLADA models, trees, volumes | `src/city/` | `crates/domain/layers/src/city`, `legacy/crates/scene/src/city` | data, geodesy, networks |
 | **cartography** | Basemaps: raster sources (WMTS, TMS, COG, NITF, PMTiles, MBTiles, GeoPackage, OGC API tiles), rasters in another grid, vector tiles, labels, the Géoplateforme, the grids drawn on the map | `src/cartography/` | `crates/domain/layers/src/xyz`, `legacy/crates/core/src/cartography`, `legacy/crates/scene/src/cartography` | city, data, geodesy, lidar, relief, services, weather |
-| **imagery** | Panoramas, photos, Panoramax, videos and their KLV, images thrown from where they were taken | `src/imagery/` | `legacy/crates/core/src/imagery` | analysis, city, geodesy |
+| **imagery** | Panoramas, photos, Panoramax, videos and their KLV, images thrown from where they were taken | `src/imagery/` | `crates/domain/layers/src/imagery` | city, geodesy |
 | **defense** | Military symbols and tactical graphics (isard/military) | `src/defense/` | — | cartography, data |
 | **analysis** | Lines of sight, viewsheds, clipping volumes | `src/analysis/` | `legacy/crates/core/src/analysis` | — |
 | *base* | What every trade uses: the map's shell, the layers' base, the overlays and controls, the bindings, the workers, the style expressions, the decoding plumbing, the helpers | `src/bind/`, `src/decoding/`, `src/layers/`, `src/map/`, `src/react/`, `src/style/`, `src/ui/`, `src/util/`, `src/wasm/`, `src/workers/`, the files at the root of `src/` | `legacy/crates/core/src/draw`, `legacy/crates/core/src/loading.rs`, `legacy/crates/core/src/mesh`, `legacy/crates/core/src/raster`, `legacy/crates/core/src/view`, `legacy/crates/scene/src/backdrop.rs`, `legacy/crates/scene/src/custom.rs`, `legacy/crates/scene/src/depth_copy.rs`, `legacy/crates/scene/src/effects.rs`, `legacy/crates/scene/src/raster`, `legacy/crates/scene/src/shadows.rs` | |
@@ -308,7 +307,7 @@ format added now follows [the transition rule](./target#the-transition-rule).
 
 |              | Files                                                                                                                                                                                            |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Computation  | `legacy/crates/core/src/imagery/panorama.rs` (the cameras, their intrinsics and distortion, their matrices), `legacy/crates/core/src/imagery/projector.rs` (an image thrown from where it was taken)           |
+| Computation  | `crates/domain/layers/src/imagery/` (`klv`: a video's KLV metadata and its cameras; `panorama`: the cameras, their intrinsics and distortion, their matrices; `projector`: an image thrown from where it was taken), `crates/domain/map/src/camera/observer.rs` (where a projector or a viewshed looks from) |
 | Drawing      | `legacy/crates/renderers/wgpu/src/engine/media/panorama.rs` and `crates/technique/graphic-engine/src/shaders/media/panorama.wgsl`, `engine/media/projectors.rs`, `engine/media/images.rs`                              |
 | API and data | `imagery/panoramas.ts`, `imagery/photos.ts`, `imagery/panorama-host.ts`, `imagery/projected-image.ts`, `imagery/video.ts`, `imagery/panoramax.ts`; the guide: [street view](../guide/streetview) |
 

@@ -36,6 +36,9 @@ cargo bench -p isard-layers --features instanced,sog --bench tiles3d   # what re
 | `vector_tiles::style_layers` | a layer's style layers in its tiles: their translation on the ground (`*-translate`), their patterns' origin, their features' and parts' ranges |
 | `vector_tiles::known_styles` | the vector styles isard knows by name and the basemaps by name, read from `data/vector-styles.json` (also their credits; the SDK's `styles.api.ts` is generated from it) |
 | `vector_tiles::api` | the vector layer of the public API, declared for wasm-facade (never compiled; generates `cartography/vectors.api.ts`) |
+| `imagery::klv` | a drone or aircraft video's KLV metadata (MISB ST 0601) read from an MPEG-TS stream or packets alone, and each packet's camera as a projector throws the frame; checked against MISB ST 0601.8's example and `tests/fixtures/klv.json` |
+| `imagery::panorama` | a street-level panorama's place, frame and cameras (intrinsics, radial distortion), each camera's matrix from a view's local frame; its frame turned to true north by `isard-geodesy::orientation` (`tests/fixtures/panoramas.json`) |
+| `imagery::projector` | a camera an image is thrown from (`ProjectorCamera`, as the page gives it), its axes and its view, on `isard-map::camera::observer` |
 | `relief` | the relief, what it is: the levels it shows at on each body (`terrain_levels`), the geoid asked on the Earth only (`terrain_geoid`), the altitude under a point the camera reads, exaggerated (`Exaggerated`, `isard_map::ground::Ground`) |
 | `relief::api` | the relief of the public API (`setTerrain`, `elevationAt`, the terrain options), declared for wasm-facade (never compiled; generates `map.api.ts` and `types.api.ts`) |
 | `relief::altitudes` | an elevation tile's altitudes made ready: an image service's mask, the server's no-data marked and filled (nearest altitude served, else the nearest ancestor kept), raised to the ellipsoid by the geoid (`to_ellipsoid`, bench `relief`); checked against `tests/fixtures/geoid.json` and `relief-altitudes.json` |
@@ -69,7 +72,7 @@ cargo bench -p isard-layers --features instanced,sog --bench tiles3d   # what re
 | `city::tiles3d::metadata` | the properties of a tile's features (`EXT_mesh_features`, `EXT_structural_metadata`, a b3dm's batch table), as `isard_data::features::PropertyValue` |
 | `coordinate_grids` | the MGRS grid (`mgrs`) and a projected CRS's grid (`crs`): a view's lines and labels, made with `isard-geodesy`'s projections and squares; the SDK's `addMgrsGrid` and `addCrsGrid` through the geodesy module (`bindings/geodesy`), checked against `tests/fixtures/coordinate-grids.json` |
 
-The other modules of the target (`labels`, the rest of `lidar` (its tasks, slice 21.4, and its layer, slice 21.5), `fields`, `imagery`, `backdrop`, the rest of `feature_layers` (their drawing), the rest of `relief` (its source and loading, the ground's API),
+The other modules of the target (`labels`, the rest of `lidar` (its tasks, slice 21.4, and its layer, slice 21.5), `fields`, the rest of `imagery` (its drawing, slice 24.2, and its layers, slice 24.3), `backdrop`, the rest of `feature_layers` (their drawing), the rest of `relief` (its source and loading, the ground's API),
 the rest of `xyz` (the raster layer), the rest of `city`) come here as they are ported: see [the target architecture](../../../docs/contribute/target.md).
 
 ## Features
