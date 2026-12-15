@@ -33,9 +33,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   The engine takes a projector's camera and a quad's corners as JSON (`addProjector`, `setProjector`, `addQuad`,
   `setQuad`), its angle of view up made from the image copied; the ten numbers of a camera (`cameraNumbers`) are gone.
   The generator: an embedded module's function, parameter or record marked `json` crosses as JSON.
-- A calibrated panorama set's files read by isard's Rust (slice 24.3): the orientations (positions in their CRS, the
-  page's `registerCrs` ones included, each attitude turned to true north by `isard-geodesy`) and the cameras'
-  calibration in `isard-layers::imagery::read`, called through the imagery module. The engine's `setPanorama` takes
+- A calibrated panorama set's files read by isard's Rust (slice 24.3): the orientations (each attitude turned to true
+  north by `isard-geodesy`'s `Attitude`) and the cameras' calibration in `isard-layers::imagery::read`, called through
+  the imagery module. The positions are converted, and the grid's north taken, through the geodesy module (`getCrs`'s
+  CRSs: built in, registered by a proj4 definition, or an application's object, which now works for panoramas too),
+  the imagery module carrying no projection of its own. The engine's `setPanorama` takes
   the cameras as JSON, as their calibration file gives them, in place of 25 numbers each; a 360° photo's camera is a
   calibration too. A panorama's `heading` is its attitude's once turned to true north (pitch and roll counted: within
   0.1° of the file's heading plus grid north).

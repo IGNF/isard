@@ -195,7 +195,7 @@ describe("a vehicle's panoramas, its attitudes in a CRS's grid", () => {
     expect(panoramas.list[0]?.heading).toBeCloseTo(30 + gridNorth('EPSG:2154', [-4.49, 48.39]), 9);
   });
 
-  test('positions in a CRS the page registered by a proj4 definition, unknown to the imagery module', async () => {
+  test('positions in a CRS the page registered by a proj4 definition', async () => {
     const { h } = host();
     // Lambert-93's definition under a name of the page's own
     registerCrs(
@@ -221,6 +221,37 @@ describe("a vehicle's panoramas, its attitudes in a CRS's grid", () => {
     expect(panoramas.list[0]?.lonLat[0]).toBeCloseTo(-4.49, 9);
     expect(panoramas.list[0]?.lonLat[1]).toBeCloseTo(48.39, 9);
     expect(panoramas.list[0]?.heading).toBeCloseTo(30 + gridNorth('EPSG:2154', [-4.49, 48.39]), 9);
+  });
+
+  test("positions in a CRS the application computes (proj4js's object), through the geodesy module", async () => {
+    const { h } = host();
+    const lambert93 = getCrs('EPSG:2154');
+
+    // The application's own conversion, Lambert-93's here
+    registerCrs('APP:93', {
+      forward: (lonLat) => lambert93.forward(lonLat),
+      inverse: (xy) => lambert93.inverse(xy),
+    });
+    const [x, y] = lambert93.forward([-4.49, 48.39]);
+
+    globalThis.fetch = (async (url: string) =>
+      Response.json(
+        url === 'orientations'
+          ? { features: [{ geometry: { coordinates: [x, y, 40] }, properties: { heading: 30 } }] }
+          : [],
+      )) as unknown as typeof fetch;
+
+    const panoramas = await loadPanoramas(h, {
+      url: '{panoId}.jpg',
+      orientationsUrl: 'orientations',
+      calibrationUrl: 'c',
+      crs: 'APP:93',
+    });
+
+    expect(panoramas.list[0]?.lonLat[0]).toBeCloseTo(-4.49, 9);
+    expect(panoramas.list[0]?.lonLat[1]).toBeCloseTo(48.39, 9);
+    // The grid north measured from its conversion, within some 1e-5 degree of the exact one
+    expect(panoramas.list[0]?.heading).toBeCloseTo(30 + gridNorth('EPSG:2154', [-4.49, 48.39]), 4);
   });
 
   test('against tests/fixtures/panoramas.json (read by isard-layers too): frames and cameras as recorded', async () => {

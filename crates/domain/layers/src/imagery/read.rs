@@ -1,14 +1,12 @@
 //! A calibrated panorama set's files read (Stereopolis, the iTowns immersive examples): the orientations, GeoJSON
 //! points in a projected CRS (each panorama's place, its id and the vehicle's heading, pitch and roll in the CRS's grid),
 //! and the calibration of the vehicle's cameras (rotation and position in the panorama frame, intrinsics, `MicMac`'s
-//! radial distortion). Each panorama's attitude is turned to true north by `isard-geodesy`. A 360° photo's camera is a
-//! calibration too, its focal 0 (an equirectangular image).
+//! radial distortion). The page converts the positions and gives each panorama's grid north (the geodesy module), and its
+//! attitude is turned to true north here (`isard-geodesy`'s `Attitude`). A 360° photo's camera is a calibration too, its focal 0 (an equirectangular image).
 
 use super::panorama::Camera;
-use glam::{DMat3, DVec2, DVec3};
-use isard_geodesy::crs::Crs;
+use glam::{DMat3, DVec3};
 use isard_geodesy::orientation::Attitude;
-use isard_geodesy::proj4;
 use serde::{Deserialize, Serialize};
 
 /// The CRS of the positions when neither the page nor the GeoJSON names one: Lambert-93
@@ -102,34 +100,30 @@ impl CameraCalibration {
     }
 }
 
-/// A panorama of the orientations file: where it is, which way it faces, its frame
+/// A panorama of the orientations file as the file gives it: its position and the vehicle's attitude in the CRS's grid
 #[derive(Clone, Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
 #[cfg_attr(isard_api, api(record, module = "imagery", json))]
-pub struct PanoramaPlace {
+pub struct GridPanorama {
     /// Its id in the images' URLs (`{panoId}`), its order in the file without one
     #[cfg_attr(isard_api, api(ts = "number | string"))]
     pub id: Id,
-    /// Longitude, latitude (degrees)
-    #[cfg_attr(isard_api, api(ts = "LonLat"))]
-    pub lon_lat: [f64; 2],
-    /// Metres, as the file gives it (above the geoid in Lambert-93)
-    pub altitude: f64,
-    /// The vehicle's heading, degrees clockwise from true north
-    pub heading: f64,
-    /// The panorama frame to east, north, up, row-major: the vehicle's attitude turned to true north
-    pub rotation: [f64; 9],
+    /// x, y and altitude in the file's CRS (the altitude above the geoid in Lambert-93), metres
+    #[cfg_attr(isard_api, api(ts = "[x: number, y: number, altitude: number]"))]
+    pub position: [f64; 3],
+    /// The vehicle's heading (clockwise from the grid's north), pitch and roll, degrees
+    #[cfg_attr(isard_api, api(ts = "[heading: number, pitch: number, roll: number]"))]
+    pub attitude: [f64; 3],
 }
 
-/// The panoramas of an orientations file, and the CRS their positions were read in
+/// The panoramas of an orientations file, and the CRS it names
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[cfg_attr(isard_api, api(record, module = "imagery", json))]
-pub struct PanoramaPlaces {
-    /// Its name: the page's, else the GeoJSON's `crs` member, else `EPSG:2154`
+pub struct PanoramaOrientations {
+    /// The GeoJSON's `crs` member, else `EPSG:2154`
     pub crs: String,
     /// In the file's order
-    #[cfg_attr(isard_api, api(ts = "PanoramaPlace[]"))]
-    pub panoramas: Vec<PanoramaPlace>,
+    #[cfg_attr(isard_api, api(ts = "GridPanorama[]"))]
+    pub panoramas: Vec<GridPanorama>,
 }
 
 #[derive(Deserialize)]
@@ -171,53 +165,46 @@ struct Properties {
     roll: f64,
 }
 
-/// The panoramas of an orientations file (GeoJSON points), their positions in `crs` (else the file's, else
-/// Lambert-93): a CRS the page registered (`registered`, by name, over a built-in one of that name), a CRS name built
-/// into `isard-geodesy` or a proj4 definition
+/// The panoramas of an orientations file (GeoJSON points), as it gives them
 ///
 /// # Errors
 ///
-/// When the text is not such a GeoJSON or its CRS is not known
-pub fn orientations(text: &str, crs: Option<&str>, registered: &[(String, Crs)]) -> Result<PanoramaPlaces, String> {
+/// When the text is not such a GeoJSON
+pub fn orientations(text: &str) -> Result<PanoramaOrientations, String> {
     let file: Orientations = serde_json::from_str(text).map_err(|e| format!("orientations: {e}"))?;
-    let name = crs
-        .map(str::to_owned)
-        .or_else(|| file.crs.map(|crs| crs.properties.name))
-        .unwrap_or_else(|| DEFAULT_CRS.to_owned());
-    let projection = registered
-        .iter()
-        .find(|(registered, _)| *registered == name)
-        .map(|(_, crs)| *crs)
-        .or_else(|| Crs::from_name(&name))
-        .or_else(|| proj4::parse(&name).ok())
-        .ok_or_else(|| format!("orientations: unknown CRS {name}"))?;
     let panoramas = file
         .features
         .into_iter()
         .enumerate()
         .map(|(index, feature)| {
-            let [x, y, altitude] = [0, 1, 2].map(|k| feature.geometry.coordinates.get(k).copied().unwrap_or(0.0));
-            let lon_lat = projection.inverse(DVec2::new(x, y));
             let p = feature.properties;
-            let in_grid = Attitude {
-                heading: p.heading,
-                pitch: p.pitch,
-                roll: p.roll,
-            };
-            // The file's attitude counts from the grid's north
-            let true_north = in_grid.true_north(projection.convergence(lon_lat.x, lon_lat.y));
 
-            PanoramaPlace {
+            GridPanorama {
                 id: p.id.unwrap_or(Id::Number(index as f64)),
-                lon_lat: lon_lat.to_array(),
-                altitude,
-                heading: true_north.heading.rem_euclid(360.0),
-                rotation: true_north.rotation().transpose().to_cols_array(),
+                position: [0, 1, 2].map(|k| feature.geometry.coordinates.get(k).copied().unwrap_or(0.0)),
+                attitude: [p.heading, p.pitch, p.roll],
             }
         })
         .collect();
+    let crs = file
+        .crs
+        .map_or_else(|| DEFAULT_CRS.to_owned(), |crs| crs.properties.name);
 
-    Ok(PanoramaPlaces { crs: name, panoramas })
+    Ok(PanoramaOrientations { crs, panoramas })
+}
+
+/// A panorama's heading from true north (0 to 360 degrees) and its frame to east, north, up (row-major), from the
+/// vehicle's heading, pitch and roll in the grid (`attitude`, degrees) and the bearing of the grid's north where it
+/// stands (`grid_north`, degrees clockwise from true north)
+#[must_use]
+pub fn to_true_north(attitude: [f64; 3], grid_north: f64) -> (f64, [f64; 9]) {
+    let [heading, pitch, roll] = attitude;
+    let true_north = Attitude { heading, pitch, roll }.true_north(grid_north.to_radians());
+
+    (
+        true_north.heading.rem_euclid(360.0),
+        true_north.rotation().transpose().to_cols_array(),
+    )
 }
 
 /// The cameras of a calibration file (a JSON array)
@@ -245,25 +232,24 @@ mod tests {
     }
 
     #[test]
-    fn positions_read_in_the_files_crs_by_default() {
+    fn the_files_panoramas_and_its_crs_lambert_93_by_default() {
         let text = r#"{"features":[{"geometry":{"coordinates":[2.0,48.0,30.0]},"properties":{"heading":10}}]}"#;
-        let places = orientations(text, Some("EPSG:4326"), &[]).unwrap();
+        let read = orientations(text).unwrap();
 
-        assert_eq!(places.panoramas[0].lon_lat, [2.0, 48.0]);
-        assert_eq!(places.panoramas[0].id, Id::Number(0.0));
-        assert!((places.panoramas[0].heading - 10.0).abs() < 1e-9);
-        assert!(orientations(text, Some("EPSG:1"), &[]).is_err());
-        assert_eq!(orientations(text, None, &[]).unwrap().crs, DEFAULT_CRS);
+        assert_eq!(read.crs, DEFAULT_CRS);
+        assert_eq!(read.panoramas[0].position, [2.0, 48.0, 30.0]);
+        assert_eq!(read.panoramas[0].attitude, [10.0, 0.0, 0.0]);
+        assert_eq!(read.panoramas[0].id, Id::Number(0.0));
+        let named = r#"{"crs":{"properties":{"name":"EPSG:4326"}},"features":[]}"#;
+
+        assert_eq!(orientations(named).unwrap().crs, "EPSG:4326");
     }
 
     #[test]
-    fn a_crs_the_page_registered_reads_the_positions() {
-        let text =
-            r#"{"crs":{"properties":{"name":"EPSG:1"}},"features":[{"geometry":{"coordinates":[2.0,48.0,30.0]}}]}"#;
-        let registered = [("EPSG:1".to_owned(), Crs::from_name("EPSG:4326").unwrap())];
-        let places = orientations(text, None, &registered).unwrap();
+    fn a_heading_in_the_grid_turned_to_true_north_by_the_grid_north() {
+        let (heading, rotation) = to_true_north([350.0, 0.0, 0.0], 15.0);
 
-        assert_eq!(places.crs, "EPSG:1");
-        assert_eq!(places.panoramas[0].lon_lat, [2.0, 48.0]);
+        assert!((heading - 5.0).abs() < 1e-9);
+        assert_eq!(rotation.len(), 9);
     }
 }

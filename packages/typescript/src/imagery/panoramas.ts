@@ -11,7 +11,7 @@
  * await panoramas.show(panoramas.nearest([2.3345, 48.8505]).index);
  * ```
  */
-import { crsDefinitionsAfter } from '../geodesy/module.ts';
+import { gridNorth, inverseMany } from '../geodesy/geodesy.api.ts';
 import type { FirstPersonView, LonLat } from '../types.ts';
 import { fetchOk } from '../util/fetch.ts';
 import {
@@ -19,6 +19,7 @@ import {
   panoramaEyeHeight,
   panoramaNearest,
   panoramaPhotoCamera,
+  panoramasToTrueNorth,
   readPanoramaCalibrations,
   readPanoramaOrientations,
 } from './module.api.ts';
@@ -344,28 +345,35 @@ export const loadPanoramas = async (host: PanoramaHost, options: PanoramaOptions
 
   const text = async (src: string) => (await fetchOk(src)).text();
   const [orientations, calibrations] = await Promise.all([text(options.orientationsUrl), text(options.calibrationUrl)]);
-  // The CRSs the page registered by a proj4 definition (`registerCrs`), which the imagery module does not hold
-  const registered = crsDefinitionsAfter(0);
-  const places = readPanoramaOrientations(
-    orientations,
-    options.crs,
-    registered?.names ?? [],
-    registered?.parameters ?? new Float64Array(),
-  );
+  const read = readPanoramaOrientations(orientations);
+  // Any CRS the geodesy module knows: built in, registered by a proj4 definition or computed by the application
+  const crs = options.crs ?? read.crs;
+  // Their positions back to longitudes and latitudes, and their grid's north there, by the geodesy module
+  const lonLats = new Float64Array(read.panoramas.flatMap(({ position: [x, y] }) => [x, y]));
+
+  inverseMany(crs, lonLats);
+  const lonLatOf = (i: number): LonLat => [lonLats[2 * i] ?? 0, lonLats[2 * i + 1] ?? 0];
+  const gridNorths = Float64Array.from(read.panoramas, (_, i) => gridNorth(crs, lonLatOf(i)));
+  // Ten numbers each: the heading from true north, then the frame to east, north, up
+  const frames = panoramasToTrueNorth(new Float64Array(read.panoramas.flatMap((p) => p.attitude)), gridNorths);
   const cameras = readPanoramaCalibrations(calibrations);
   const camerasJson = JSON.stringify(cameras);
   // Altitudes above the geoid in Lambert-93 (NGF-IGN69)
-  const geoid = options.geoid ?? /2154/.test(places.crs);
-  const list: Panorama[] = places.panoramas.map((place, index) => ({
-    index,
-    id: place.id,
-    lonLat: place.lonLat,
-    height: place.altitude + (geoid ? host.geoidHeight(...place.lonLat) : 0),
-    heading: place.heading,
-  }));
+  const geoid = options.geoid ?? /2154/.test(crs);
+  const list: Panorama[] = read.panoramas.map(({ id, position: [, , altitude] }, index) => {
+    const lonLat = lonLatOf(index);
+
+    return {
+      index,
+      id,
+      lonLat,
+      height: altitude + (geoid ? host.geoidHeight(...lonLat) : 0),
+      heading: frames[10 * index] ?? 0,
+    };
+  });
 
   return new Panoramas(host, look, list, {
-    rotation: (i) => places.panoramas[i]?.rotation ?? identity,
+    rotation: (i) => (i < list.length ? Array.from(frames.subarray(10 * i + 1, 10 * i + 10)) : identity),
     cameras: () => camerasJson,
     images: (i) =>
       cameras.map((camera) =>

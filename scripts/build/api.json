@@ -2054,6 +2054,42 @@
     },
     {
       "api": {
+        "json": true,
+        "module": "imagery",
+        "record": true
+      },
+      "doc": "A panorama of the orientations file as the file gives it: its position and the vehicle's attitude in the CRS's grid",
+      "fields": [
+        {
+          "api": {
+            "ts": "number | string"
+          },
+          "doc": "Its id in the images' URLs (`{panoId}`), its order in the file without one",
+          "name": "id",
+          "type": "Id"
+        },
+        {
+          "api": {
+            "ts": "[x: number, y: number, altitude: number]"
+          },
+          "doc": "x, y and altitude in the file's CRS (the altitude above the geoid in Lambert-93), metres",
+          "name": "position",
+          "type": "[f64;3]"
+        },
+        {
+          "api": {
+            "ts": "[heading: number, pitch: number, roll: number]"
+          },
+          "doc": "The vehicle's heading (clockwise from the grid's north), pitch and roll, degrees",
+          "name": "attitude",
+          "type": "[f64;3]"
+        }
+      ],
+      "kind": "struct",
+      "name": "GridPanorama"
+    },
+    {
+      "api": {
         "interface": true
       },
       "doc": "An element of an IFC model (a wall, a slab, a window, a stair…)",
@@ -3183,71 +3219,25 @@
         "module": "imagery",
         "record": true
       },
-      "doc": "A panorama of the orientations file: where it is, which way it faces, its frame",
-      "fields": [
-        {
-          "api": {
-            "ts": "number | string"
-          },
-          "doc": "Its id in the images' URLs (`{panoId}`), its order in the file without one",
-          "name": "id",
-          "type": "Id"
-        },
-        {
-          "api": {
-            "ts": "LonLat"
-          },
-          "doc": "Longitude, latitude (degrees)",
-          "name": "lon_lat",
-          "type": "[f64;2]"
-        },
-        {
-          "api": {},
-          "doc": "Metres, as the file gives it (above the geoid in Lambert-93)",
-          "name": "altitude",
-          "type": "f64"
-        },
-        {
-          "api": {},
-          "doc": "The vehicle's heading, degrees clockwise from true north",
-          "name": "heading",
-          "type": "f64"
-        },
-        {
-          "api": {},
-          "doc": "The panorama frame to east, north, up, row-major: the vehicle's attitude turned to true north",
-          "name": "rotation",
-          "type": "[f64;9]"
-        }
-      ],
-      "kind": "struct",
-      "name": "PanoramaPlace"
-    },
-    {
-      "api": {
-        "json": true,
-        "module": "imagery",
-        "record": true
-      },
-      "doc": "The panoramas of an orientations file, and the CRS their positions were read in",
+      "doc": "The panoramas of an orientations file, and the CRS it names",
       "fields": [
         {
           "api": {},
-          "doc": "Its name: the page's, else the GeoJSON's `crs` member, else `EPSG:2154`",
+          "doc": "The GeoJSON's `crs` member, else `EPSG:2154`",
           "name": "crs",
           "type": "String"
         },
         {
           "api": {
-            "ts": "PanoramaPlace[]"
+            "ts": "GridPanorama[]"
           },
           "doc": "In the file's order",
           "name": "panoramas",
-          "type": "Vec<PanoramaPlace>"
+          "type": "Vec<GridPanorama>"
         }
       ],
       "kind": "struct",
-      "name": "PanoramaPlaces"
+      "name": "PanoramaOrientations"
     },
     {
       "api": {
@@ -6504,6 +6494,30 @@
     {
       "api": {
         "function": true,
+        "internal": true,
+        "module": "imagery"
+      },
+      "async": false,
+      "doc": "Panoramas turned to true north: given each one's heading, pitch and roll in the grid (`attitudes`, three numbers\neach, degrees) and the bearing of the grid's north where it stands (`grid_norths`, degrees, the geodesy module's\n`gridNorth`), each one's heading from true north then its frame to east, north, up, row-major (ten numbers each)",
+      "export": "panoramasToTrueNorth",
+      "flags": [],
+      "kind": "function",
+      "name": "panoramas_to_true_north",
+      "params": [
+        {
+          "name": "attitudes",
+          "type": "&[f64]"
+        },
+        {
+          "name": "grid_norths",
+          "type": "&[f64]"
+        }
+      ],
+      "returns": "Vec<f64>"
+    },
+    {
+      "api": {
+        "function": true,
         "json": true,
         "module": "imagery",
         "returns": "KlvFrame[]"
@@ -6962,10 +6976,10 @@
         "internal": true,
         "json": true,
         "module": "imagery",
-        "returns": "PanoramaPlaces"
+        "returns": "PanoramaOrientations"
       },
       "async": false,
-      "doc": "The panoramas of an orientations file (GeoJSON points: each one's position, `id`, `heading`, `pitch`, `roll` in\nthe CRS's grid), their positions in `crs` (else the file's `crs` member, else Lambert-93), each turned to true north.\nThe CRSs the page registered by a proj4 definition come with it (`crsDefinitionsAfter`: their names, and their\nparameters one after the other), this module not holding the geodesy module's names\n\n# Errors\n\nThrows when the text is not such a GeoJSON or its CRS is not known",
+      "doc": "The panoramas of an orientations file (GeoJSON points: each one's position, `id`, `heading`, `pitch`, `roll` in\nthe CRS's grid), as it gives them, and its `crs` member (else Lambert-93). The page converts their positions with the\ngeodesy module, which knows its CRSs, and turns them to true north with `panoramasToTrueNorth`\n\n# Errors\n\nThrows when the text is not such a GeoJSON",
       "export": "readPanoramaOrientations",
       "flags": [],
       "kind": "function",
@@ -6974,18 +6988,6 @@
         {
           "name": "text",
           "type": "&str"
-        },
-        {
-          "name": "crs",
-          "type": "Option<String>"
-        },
-        {
-          "name": "registered_names",
-          "type": "Vec<String>"
-        },
-        {
-          "name": "registered_parameters",
-          "type": "&[f64]"
         }
       ],
       "returns": "Result<String, JsError>"

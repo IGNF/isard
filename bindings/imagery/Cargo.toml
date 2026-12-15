@@ -14,7 +14,6 @@ description = "The imagery module (isard_imagery_bg.wasm): a drone video's KLV m
 crate-type = ["cdylib"]
 
 [dependencies]
-isard-geodesy = { path = "../../crates/domain/geodesy" }
 isard-layers = { path = "../../crates/domain/layers" }
 js-sys.workspace = true
 # A drone video's packets and cameras cross as JSON (`klv`)

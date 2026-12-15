@@ -4,6 +4,8 @@
 //! takes them; a projector's
 //! numbers read with their defaults.
 
+use glam::DVec2;
+use isard_geodesy::crs::Crs;
 use isard_geodesy::orientation::Attitude;
 use isard_layers::imagery::panorama::Settings;
 use isard_layers::imagery::projector::{Projector, ProjectorCamera};
@@ -76,30 +78,35 @@ fn recorded_cameras(numbers: &[f64]) -> Vec<CameraCalibration> {
 #[test]
 fn a_calibrated_set_is_read_as_the_sdk_placed_it() {
     let calibrated = &fixture()["calibrated"];
-    let places = read::orientations(&calibrated["orientations"].to_string(), None, &[]).unwrap();
+    let read = read::orientations(&calibrated["orientations"].to_string()).unwrap();
+    // The page's part, through the geodesy module: the positions to longitudes and latitudes, the grid's north there
+    let crs = Crs::from_name(&read.crs).unwrap();
     let cameras = read::calibrations(&calibrated["calibrations"].to_string()).unwrap();
     let geoid = calibrated["geoidHeight"].as_f64().unwrap();
 
-    assert_eq!(places.crs, "EPSG:2154");
-    for (place, panorama) in places.panoramas.iter().zip(calibrated["panoramas"].as_array().unwrap()) {
+    assert_eq!(read.crs, "EPSG:2154");
+    for (place, panorama) in read.panoramas.iter().zip(calibrated["panoramas"].as_array().unwrap()) {
         let shown = &panorama["shown"];
+        let [x, y, altitude] = place.position;
+        let lon_lat = crs.inverse(DVec2::new(x, y)).to_array();
+        let (heading, rotation) =
+            read::to_true_north(place.attitude, crs.convergence(lon_lat[0], lon_lat[1]).to_degrees());
 
-        assert!((place.lon_lat[0] - shown["lon"].as_f64().unwrap()).abs() < 1e-9);
-        assert!((place.lon_lat[1] - shown["lat"].as_f64().unwrap()).abs() < 1e-9);
-        assert!((place.altitude + geoid - shown["height"].as_f64().unwrap()).abs() < 1e-6);
+        assert!((lon_lat[0] - shown["lon"].as_f64().unwrap()).abs() < 1e-9);
+        assert!((lon_lat[1] - shown["lat"].as_f64().unwrap()).abs() < 1e-9);
+        assert!((altitude + geoid - shown["height"].as_f64().unwrap()).abs() < 1e-6);
         // The heading from true north: the file's, the grid's north added (#508; pitch and roll move it a little)
-        let heading = panorama["heading"].as_f64().unwrap() + panorama["gridNorth"].as_f64().unwrap();
+        let expected = panorama["heading"].as_f64().unwrap() + panorama["gridNorth"].as_f64().unwrap();
+        let apart = (heading - expected).rem_euclid(360.0);
 
-        let apart = (place.heading - heading).rem_euclid(360.0);
-
-        assert!(apart.min(360.0 - apart) < 0.1, "{} {heading}", place.heading);
-        for (read, expected) in place.rotation.iter().zip(numbers(&shown["rotation"])) {
+        assert!(apart.min(360.0 - apart) < 0.1, "{heading} {expected}");
+        for (read, expected) in rotation.iter().zip(numbers(&shown["rotation"])) {
             assert!((read - expected).abs() < 1e-9);
         }
 
         let settings = Settings::new(
-            (place.lon_lat[0], place.lon_lat[1], place.altitude + geoid),
-            &place.rotation,
+            (lon_lat[0], lon_lat[1], altitude + geoid),
+            &rotation,
             &cameras,
             calibrated["backgroundDistance"].as_f64().unwrap(),
             1.0,
@@ -107,7 +114,7 @@ fn a_calibrated_set_is_read_as_the_sdk_placed_it() {
         .unwrap();
         let recorded = Settings::new(
             (0.0, 0.0, 0.0),
-            &place.rotation,
+            &rotation,
             &recorded_cameras(&numbers(&shown["cameras"])),
             1.0,
             1.0,
