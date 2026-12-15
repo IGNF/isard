@@ -34,7 +34,30 @@ describe('names and types', () => {
     expect(tsType(api, 'Option<Facing>')).toBe("'screen' | 'ground' | undefined");
     expect(pyType(api, 'Facing')).toBe('Literal["screen", "ground"]');
     expect(pyType(api, 'Styled<Size>')).toBe('float | list[tuple[float, float]] | dict[str, Any] | list[Any]');
-    expect(() => tsType(api, 'HashMap<u8, u8>')).toThrow('no TypeScript');
+    expect(() => tsType(api, 'Rc<u8>')).toThrow('no TypeScript');
+  });
+
+  test('a list of numbers crosses as a typed array, a list of records as an array', () => {
+    expect(tsType(api, '&[f64]')).toBe('Float64Array');
+    expect(tsType(api, 'Vec<u32>')).toBe('Uint32Array');
+    expect(tsType(api, 'Vec<PinFile>')).toBe('PinFile[]');
+    expect(pyType(api, 'Vec<f64>')).toBe('list[float]');
+  });
+
+  test('a dictionary by integer keys: a Record of numbers, a dict of ints', () => {
+    expect(tsType(api, 'BTreeMap<u8, PinClass>')).toBe('Record<number, PinClass>');
+    expect(tsType(api, 'HashMap<String, f64>')).toBe('Record<string, number>');
+    expect(pyType(api, 'BTreeMap<u8, PinClass>')).toBe('dict[int, dict[str, Any]]');
+  });
+
+  test("a union of a boolean and a record: its name, each variant's value in Python", () => {
+    expect(tsType(api, 'Option<Halo>')).toBe('Halo | undefined');
+    expect(pyType(api, 'Halo')).toBe('bool | dict[str, Any]');
+  });
+
+  test('a callback the page gives: its type by name, an abort signal as the page has it', () => {
+    expect(tsType(api, 'Option<PinFiles>')).toBe('PinFiles | undefined');
+    expect(tsType(api, 'AbortSignal')).toBe('AbortSignal');
   });
 });
 
@@ -54,6 +77,29 @@ describe('patterns', () => {
       ['setMaxTilt', 'getMaxTilt'],
       ['setInk', undefined],
     ]);
+  });
+
+  test('a preset taking a value: its parameter, an option of its name passed on, a converter making another', () => {
+    const indexed = model.mapLayers[0]?.presets.find((p) => p.name === 'indexedPins');
+
+    expect(indexed?.params).toEqual([{ name: 'url', type: 'string' }]);
+    expect(indexed?.values.map((v) => [v.name, v.value])).toEqual([
+      ['url', 'url'],
+      ['files', 'filesOfIndex(url)'],
+      ['size', '32'],
+    ]);
+    expect(indexed?.converters).toEqual(['filesOfIndex']);
+  });
+
+  test('a union whose variant carries two values: not a type', () => {
+    const broken = structuredClone(api);
+    const halo = broken.items.find((item) => item.name === 'Halo');
+
+    halo?.variants?.[1]?.fields?.push({ name: '1', type: 'f64', doc: '', api: {} });
+
+    expect(() => typescript.outputs({ api: broken, config, options: {} })).toThrow(
+      'needs its type (`ts`) or one value',
+    );
   });
 
   test('an engine call the declarations name and the engine does not have', () => {

@@ -309,6 +309,15 @@ export interface GeoMapSettings {
  * the schema an editor checks it with (`https://unpkg.com/isard/dist/map.schema.json`), unread by the map */
 export type MapDescription = { $schema?: string } & Pick<GeoMapOptions, 'zoom' | 'layers' | 'maxZoom'>;
 
+/** A halo: on or off, or tuned */
+export type Halo = boolean | HaloStyle;
+
+/** The files of the pins meeting a box, `signal` aborted once they are not needed */
+export type PinFiles = (bbox: [west: number, south: number, east: number, north: number], signal: AbortSignal) => Promise<PinFile[]>;
+
+/** Positions back to longitudes and latitudes, a batch at a time */
+export type PinInverse = (xyz: Float64Array) => Float64Array;
+
 /** Animation of a camera move */
 export interface AnimationOptions {
   /** Milliseconds */
@@ -336,6 +345,30 @@ export interface FlyToOptions extends AnimationOptions {
   curve?: number | undefined;
   /** Average speed in screens per second when `duration` is not given (default 1.2) */
   speed?: number | undefined;
+}
+
+/** A file of pins and its box */
+export interface PinFile {
+  /** Its URL */
+  url: string;
+  /** West, south, east, north */
+  bbox: [number, number, number, number];
+}
+
+/** How a halo is tuned */
+export interface HaloStyle {
+  /** 1 by default */
+  strength?: number | undefined;
+  /** Pixels */
+  radius?: number | undefined;
+}
+
+/** The look of a class of pins */
+export interface PinClass {
+  /** CSS color */
+  color?: string | undefined;
+  /** false hides it */
+  visible?: boolean | undefined;
 }
 
 /** The map's events of its time */
@@ -377,8 +410,9 @@ export const styleAttribution = (style: string | Style): string | undefined => {
 import type { GeoMap } from '../map.ts';
 import { Layer } from '../layers/layers.ts';
 import type { Placement } from '../types.ts';
+import type { Halo, PinFiles, PinInverse, PinClass } from '../types.api.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
-import { sendSize, sendIcons, sendBox, allStand, pinOf, extentOf } from './pin-numbers.ts';
+import { sendSize, sendIcons, sendBox, allStand, pinOf, extentOf, filesOfIndex } from './pin-numbers.ts';
 
 /** What `addPins` takes */
 export interface PinOptions extends Placement {
@@ -386,6 +420,14 @@ export interface PinOptions extends Placement {
   url?: string | undefined;
   /** Pixels (`setSize`) */
   size: number;
+  /** Its pins' files over a box, asked by the page */
+  files?: PinFiles | undefined;
+  /** Its CRS's inverse, given to the engine */
+  inverse?: PinInverse | undefined;
+  /** Its halo: on, off, or tuned */
+  halo?: Halo | undefined;
+  /** Its classes' looks by code */
+  classes?: Record<number, PinClass> | undefined;
 }
 
 /** What `addFlag` takes */
@@ -402,10 +444,15 @@ export const bigPins = (options: Partial<PinOptions> = {}): PinOptions => ({
   url: BIG_PIN, size: 64, ...options,
 });
 
+/** Pins listed by an index */
+export const indexedPins = (url: string, options: Partial<PinOptions> = {}): PinOptions => ({
+  url, files: filesOfIndex(url), size: 32, ...options,
+});
+
 /** Pins at places, a layer the map adds */
 export class PinLayer extends Layer {
   /** The options of its creation */
-  private readonly creation: { url: PinOptions['url'] };
+  private readonly creation: { url: PinOptions['url']; inverse: PinOptions['inverse'] };
   /** Its pins' size, in pixels */
   private size: number;
   /** @internal The images its pins are drawn with, set by its base */
@@ -418,7 +465,7 @@ export class PinLayer extends Layer {
   /** @internal Made and placed by `map.addPins` */
   constructor(owner: GeoMap, options: PinOptions) {
     super(owner);
-    this.creation = { url: options.url };
+    this.creation = { url: options.url, inverse: options.inverse };
     this.size = options.size;
     this.icons = undefined;
     this.glow = undefined;
@@ -488,7 +535,7 @@ export class PinLayer extends Layer {
 
   /** @internal Added to the engine with the values of its creation, then its settings */
   protected create(engine: Engine): number {
-    const id = engine.addPins(this.creation.url);
+    const id = engine.addPins(this.creation.url, this.creation.inverse);
 
     sendSize(engine, id, this.size);
     if (this.icons !== undefined) sendIcons(engine, id, this.icons);

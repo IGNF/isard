@@ -457,7 +457,90 @@
       "api": { "options": true },
       "fields": [
         { "name": "url", "type": "Option<String>", "doc": "Its icon", "api": { "option": true } },
-        { "name": "size", "type": "f64", "doc": "Pixels (`setSize`)", "api": { "required": true } }
+        { "name": "size", "type": "f64", "doc": "Pixels (`setSize`)", "api": { "required": true } },
+        {
+          "name": "files",
+          "type": "Option<PinFiles>",
+          "doc": "Its pins' files over a box, asked by the page",
+          "api": {}
+        },
+        {
+          "name": "inverse",
+          "type": "Option<PinInverse>",
+          "doc": "Its CRS's inverse, given to the engine",
+          "api": { "option": true }
+        },
+        { "name": "halo", "type": "Option<Halo>", "doc": "Its halo: on, off, or tuned", "api": {} },
+        { "name": "classes", "type": "Option<BTreeMap<u8, PinClass>>", "doc": "Its classes' looks by code", "api": {} }
+      ]
+    },
+    {
+      "kind": "function",
+      "name": "pin_files",
+      "doc": "The files of the pins meeting a box, `signal` aborted once they are not needed",
+      "api": { "callback": "PinFiles" },
+      "export": "pin_files",
+      "async": true,
+      "flags": [],
+      "params": [
+        {
+          "name": "bbox",
+          "type": "[f64;4]",
+          "api": { "ts": "[west: number, south: number, east: number, north: number]" }
+        },
+        { "name": "signal", "type": "AbortSignal" }
+      ],
+      "returns": "Vec<PinFile>"
+    },
+    {
+      "kind": "function",
+      "name": "pin_inverse",
+      "doc": "Positions back to longitudes and latitudes, a batch at a time",
+      "api": { "callback": "PinInverse" },
+      "export": "pin_inverse",
+      "async": false,
+      "flags": [],
+      "params": [{ "name": "xyz", "type": "&[f64]" }],
+      "returns": "Vec<f64>"
+    },
+    {
+      "kind": "struct",
+      "name": "PinFile",
+      "doc": "A file of pins and its box",
+      "api": { "interface": true },
+      "fields": [
+        { "name": "url", "type": "String", "doc": "Its URL", "api": {} },
+        { "name": "bbox", "type": "[f64;4]", "doc": "West, south, east, north", "api": {} }
+      ]
+    },
+    {
+      "kind": "enum",
+      "name": "Halo",
+      "doc": "A halo: on or off, or tuned",
+      "api": { "union": true },
+      "variants": [
+        { "name": "Enabled", "doc": "On or off", "fields": [{ "name": "0", "type": "bool", "doc": "", "api": {} }] },
+        { "name": "Tuned", "doc": "On, tuned", "fields": [{ "name": "0", "type": "HaloStyle", "doc": "", "api": {} }] }
+      ]
+    },
+    {
+      "kind": "struct",
+      "name": "HaloStyle",
+      "doc": "How a halo is tuned",
+      "api": { "interface": true },
+      "fields": [
+        { "name": "strength", "type": "Option<f32>", "doc": "1 by default", "api": {} },
+        { "name": "radius", "type": "Option<f32>", "doc": "Pixels", "api": {} }
+      ]
+    },
+    {
+      "kind": "struct",
+      "name": "PinClass",
+      "doc": "The look of a class of pins",
+      "api": { "interface": true },
+      "fields": [
+        { "name": "color", "type": "Option<String>", "doc": "CSS color", "api": {} },
+        { "name": "visible", "type": "Option<bool>", "doc": "false hides it", "api": {} }
       ]
     },
     {
@@ -477,6 +560,17 @@
     },
     {
       "kind": "struct",
+      "name": "IndexedPins",
+      "doc": "Pins listed by an index",
+      "api": { "preset": "indexedPins", "options": "PinOptions" },
+      "fields": [
+        { "name": "url", "type": "String", "doc": "The index's URL", "api": { "param": true } },
+        { "name": "files", "type": "PinFiles", "doc": "", "api": { "convert": "filesOfIndex" } },
+        { "name": "size", "type": "f64", "doc": "", "api": { "value": "32" } }
+      ]
+    },
+    {
+      "kind": "struct",
       "name": "FlagOptions",
       "doc": "What `addFlag` takes",
       "api": { "options": true },
@@ -484,7 +578,10 @@
     }
   ],
   "calls": {
-    "addPins": { "doc": "", "params": [{ "name": "url", "type": "Option<String>" }] },
+    "addPins": {
+      "doc": "",
+      "params": [{ "name": "url", "type": "Option<String>" }, { "name": "inverse", "type": "Option<js_sys::Function>" }]
+    },
     "addDots": {
       "doc": "",
       "params": [

@@ -39,6 +39,10 @@
  *   type, the map's option the bindings take again through it (`option`)
  * - interface: a struct with `keywords` (Python's keywords too) or `interface`, an object the map's methods take or
  *   return: its TypeScript interface, a flattened struct extended, an `Option` field optional unless `required`
+ * - the types an option or a value takes besides (model.ts's `tsType`): a function the page gives (a free `fn` with
+ *   `callback = "<its type>"`, `async` for a promise: a point cloud's files over a box, a CRS's inverse called on a
+ *   batch, its lists of numbers typed arrays), a union of values (an enum with `union` whose variants carry one value
+ *   each: `Enabled(bool)`, `Tuned(EdlStyle)`), a dictionary (`BTreeMap<u8, ClassStyle>`: `Record<number, ClassStyle>`)
  * - service: a `function` of the services module (`module = "services"`) reading an answer, the SDK's function `name`:
  *   the module's function writing its requests (`ask`) and its parameters (those marked `option` in its options at
  *   their `default`), how the answer crosses (`encoding`), the record it returns, whether it takes several requests in
@@ -189,12 +193,18 @@ export interface MapLayerAdd {
 }
 
 /** A ready-made set of a map layer's options (a struct with `preset = "<function>"`, `options = "<its options>"`: the
- * IGN's Bâtiments 3D): the function giving them, the options it is given over them. Each field's `value` is a TypeScript
- * literal; one with `constant = "<NAME>"` is exported as that constant too, its doc the field's */
+ * IGN's Bâtiments 3D): the function giving them, what it takes first, the options it is given over them. A field
+ * `param` is a value the function takes (a virtual point cloud's URL), kept as the option of its name if there is one;
+ * another field's `value` is a TypeScript literal, or an expression of those values; one with `constant = "<NAME>"` is
+ * exported as that constant too, its doc the field's; one with `convert = "<function>"` is what that function of the
+ * layer's converters makes of the values (a VPC's files over a box) */
 export interface MapLayerPreset {
   doc: string;
   name: string;
+  params: { name: string; type: string }[];
   values: { name: string; value: string; constant: { name: string; doc: string } | undefined }[];
+  /** The layer's converters its values call */
+  converters: string[];
 }
 
 /** A layer the map adds that is not a feature layer (the models): its class written whole from its declaration */
@@ -523,20 +533,35 @@ const mapLayerAdd = (api: Api, layer: string, method: Signature): MapLayerAdd =>
 const presetsOf = (api: Api, options: Declared): MapLayerPreset[] =>
   api.items
     .filter((item) => item.kind === 'struct' && item.api.preset && item.api.options === options.name)
-    .map((preset) => ({
-      doc: preset.doc,
-      name: String(preset.api.preset),
-      values: (preset.fields ?? []).map((field) => {
-        const value = text(field.api.value);
+    .map((preset) => {
+      const fields = preset.fields ?? [];
+      const params = fields.filter((f) => f.api.param === true);
+      const isOption = (field: Field): boolean => options.fields?.some((f) => f.name === field.name) === true;
+      const presetValue = (field: Field): MapLayerPreset['values'][number] => {
+        const convert = text(field.api.convert);
+        const value = convert ? `${convert}(${params.map((p) => camel(p.name)).join(', ')})` : text(field.api.value);
         const constant = text(field.api.constant);
 
-        if (!value) throw new Error(`api: the preset ${preset.name}'s ${field.name} needs its \`value\``);
-        if (!options.fields?.some((f) => f.name === field.name))
+        if (!value)
+          throw new Error(`api: the preset ${preset.name}'s ${field.name} needs its \`value\` or \`convert\``);
+        if (!isOption(field))
           throw new Error(`api: the preset ${preset.name}'s ${field.name} is not an option of ${options.name}`);
 
         return { name: camel(field.name), value, constant: constant ? { name: constant, doc: field.doc } : undefined };
-      }),
-    }));
+      };
+
+      return {
+        doc: preset.doc,
+        name: String(preset.api.preset),
+        params: params.map((p) => ({ name: camel(p.name), type: text(p.api.ts) ?? tsType(api, p.type) })),
+        values: [
+          // A value it takes that is an option too is passed on as it is
+          ...params.filter(isOption).map((p) => ({ name: camel(p.name), value: camel(p.name), constant: undefined })),
+          ...fields.filter((f) => f.api.param !== true).map(presetValue),
+        ],
+        converters: fields.flatMap((f) => text(f.api.convert) ?? []),
+      };
+    });
 
 const mapLayers = (api: Api): MapLayer[] =>
   api.items
