@@ -2,9 +2,11 @@
 //! field of 24 px with a buffer of 3 px around its ink): its parts (each its scale and font, `MapLibre`'s `format`),
 //! its lines cut at `\n` and wrapped at their spaces past `text-max-width`, each line centered, the block placed around
 //! the anchor by `text-anchor` and moved by `text-offset`; one quad per glyph, as the labels' layer uploads them, its ink
-//! box and its layout box (what an icon fitted to the text frames). The glyphs' metrics are the caller's (`isard-layers`'
+//! box and its layout box (what an icon fitted to the text frames); an icon laid out around the same anchor, or stretched
+//! to its text (`layout_icon`, `MapLibre`'s `icon-text-fit`). The glyphs' metrics are the caller's (`isard-layers`'
 //! `labels::glyphs` reads them from their ranges); this knows no file. Checked against the page's shaping it replaces
-//! (`tests/fixtures/text-shaping.json`, `tests/text_shaping.rs`).
+//! (`tests/fixtures/text-shaping.json`, `tests/text_shaping.rs`) and its icon layout
+//! (`tests/fixtures/icon-layout.json`, `tests/icon_layout.rs`).
 
 use glam::DVec2;
 
@@ -302,6 +304,239 @@ pub fn shape<Font: Copy>(
             ((shift.x + widest / 2.0) * k) as f32,
             ((middle + height / 2.0) * k) as f32,
         ],
+    })
+}
+
+/// An image of a sprite as an icon is laid out with it: its place in the icon atlas (texels), its size (image pixels),
+/// its pixels per CSS pixel, whether it is a distance field (tinted by the style), and how it stretches around a text
+/// (`MapLibre`'s `stretchX`, `stretchY`, `content`)
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct IconImage {
+    /// Its top left corner in the atlas
+    pub at: [f64; 2],
+    /// Its width (image pixels)
+    pub width: f64,
+    /// Its height (image pixels)
+    pub height: f64,
+    /// Its image pixels per CSS pixel
+    pub pixel_ratio: f64,
+    /// Whether it is a signed distance field
+    pub sdf: bool,
+    /// The spans of its width that stretch (image pixels); none: all of it
+    pub stretch_x: Vec<[f64; 2]>,
+    /// The spans of its height that stretch (image pixels); none: all of it
+    pub stretch_y: Vec<[f64; 2]>,
+    /// The box its text goes in (left, top, right, bottom, image pixels); none: all of it
+    pub content: Option<[f64; 4]>,
+}
+
+/// Which sides of its text an icon is stretched to (`MapLibre`'s `icon-text-fit`)
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum IconFit {
+    /// Not stretched: placed by its anchor and offset
+    #[default]
+    None,
+    /// Across the text, its height its own
+    Width,
+    /// Down the text, its width its own
+    Height,
+    /// Around the text
+    Both,
+}
+
+impl IconFit {
+    /// The fit a style names (`"width"`, `"height"`, `"both"`), none for any other name
+    #[must_use]
+    pub fn from_name(name: &str) -> Self {
+        match name {
+            "width" => Self::Width,
+            "height" => Self::Height,
+            "both" => Self::Both,
+            _ => Self::None,
+        }
+    }
+}
+
+/// How an icon is laid out (`MapLibre`'s `icon-size`, `icon-anchor`, `icon-offset`, `icon-rotate`, `icon-text-fit`,
+/// `icon-text-fit-padding`)
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct IconLayout {
+    /// The image's scale
+    pub size: f64,
+    /// Where it stands around its anchor
+    pub anchor: Anchor,
+    /// How far it is moved from there (CSS pixels at size 1)
+    pub offset: [f64; 2],
+    /// Its turn (degrees, clockwise)
+    pub rotate: f64,
+    /// Which sides of its text it is stretched to
+    pub fit: IconFit,
+    /// Room round its text when stretched: top, right, bottom, left (CSS pixels)
+    pub padding: [f64; 4],
+    /// Its text's layout box (`Shaped::layout`), if the label has a text
+    pub text: Option<[f32; 4]>,
+}
+
+/// An icon laid out: its quads (`QUAD_FLOATS` each: the label 0, to be set, its box, its place in the atlas, -1 for an
+/// image or -2 for a distance field, its turn in radians) and the box of its turned corners, CSS pixels from the anchor
+#[derive(Clone, Debug, PartialEq)]
+pub struct LaidIcon {
+    /// One quad per piece of the image
+    pub quads: Vec<[f32; QUAD_FLOATS]>,
+    /// The box of its turned corners: left, top, right, bottom
+    pub bounds: [f32; 4],
+}
+
+/// The pieces of an image along one axis: its start and end in the image, then laid out (CSS pixels)
+type Pieces = Vec<[f64; 4]>;
+
+/// An axis of an icon stretched to `lo`…`hi` (CSS pixels): its content (the whole image if none) spans them, its
+/// stretchable zones (the whole image if none) taking the room its fixed parts (at `scale` CSS pixels per image pixel)
+/// leave
+fn stretch(length: f64, zones: &[[f64; 2]], content: Option<[f64; 2]>, lo: f64, hi: f64, scale: f64) -> Pieces {
+    let within = |v: f64| v.clamp(0.0, length);
+    let whole = [[0.0, length]];
+    let spans: Vec<[f64; 2]> = (if zones.is_empty() { &whole[..] } else { zones })
+        .iter()
+        .map(|&[a, b]| [within(a.min(b)), within(a.max(b))])
+        .filter(|[a, b]| b > a)
+        .collect();
+    let mut cuts: Vec<f64> = [0.0, length]
+        .into_iter()
+        .chain(spans.iter().flatten().copied())
+        .collect();
+
+    cuts.sort_by(f64::total_cmp);
+    cuts.dedup();
+
+    // Each piece between two cuts, stretchable if a zone holds it
+    let pieces: Vec<(f64, f64, bool)> = cuts
+        .windows(2)
+        .map(|w| (w[0], w[1], spans.iter().any(|&[s, e]| s <= w[0] && w[1] <= e)))
+        .collect();
+    let [c0, c1] = content.map_or([0.0, length], |[a, b]| [within(a), within(b)]);
+    let overlap = |a: f64, b: f64| (b.min(c1) - a.max(c0)).max(0.0);
+    let stretchable: f64 = pieces.iter().filter(|p| p.2).map(|&(a, b, _)| overlap(a, b)).sum();
+    let fixed = c1 - c0 - stretchable;
+    // CSS pixels per stretchable image pixel: what the content's fixed parts leave of the room
+    let k = if stretchable > 0.0 {
+        ((hi - lo - fixed * scale) / stretchable).max(0.0)
+    } else {
+        scale
+    };
+    // Where an image coordinate is laid out
+    let at = |x: f64| -> f64 {
+        pieces
+            .iter()
+            .map(|&(a, b, s)| (x.min(b) - a).max(0.0) * if s { k } else { scale })
+            .sum()
+    };
+    let origin = lo - at(c0);
+
+    pieces
+        .iter()
+        .map(|&(a, b, _)| [a, b, origin + at(a), origin + at(b)])
+        .collect()
+}
+
+/// Where an anchor's side lies along an axis of the icon: at its start 0, at its end 1, else the middle
+fn align((start, end): (bool, bool)) -> f64 {
+    if start {
+        0.0
+    } else if end {
+        1.0
+    } else {
+        0.5
+    }
+}
+
+/// An icon laid out around its anchor: placed by its anchor and offset, or stretched to its text. None if no piece has
+/// an area
+#[must_use]
+pub fn layout_icon(icon: &IconImage, layout: &IconLayout) -> Option<LaidIcon> {
+    let (w, h) = (icon.width, icon.height);
+    let (xs, ys): (Pieces, Pieces) = match layout.text {
+        Some(text) if layout.fit != IconFit::None => {
+            let [top, right, bottom, left] = layout.padding;
+            let [x0, y0, x1, y1] = [
+                f64::from(text[0]) - left,
+                f64::from(text[1]) - top,
+                f64::from(text[2]) + right,
+                f64::from(text[3]) + bottom,
+            ];
+            // The fixed parts at the image's own size; an axis not stretched at the icon's size, centered on the text
+            let own = 1.0 / icon.pixel_ratio;
+            let scaled = layout.size / icon.pixel_ratio;
+            let centered = |length: f64, lo: f64, hi: f64| {
+                let middle = f64::midpoint(lo, hi);
+
+                vec![[
+                    0.0,
+                    length,
+                    middle - length * scaled / 2.0,
+                    middle + length * scaled / 2.0,
+                ]]
+            };
+            let content = icon.content;
+            let across = if layout.fit == IconFit::Height {
+                centered(w, x0, x1)
+            } else {
+                stretch(w, &icon.stretch_x, content.map(|c| [c[0], c[2]]), x0, x1, own)
+            };
+            let down = if layout.fit == IconFit::Width {
+                centered(h, y0, y1)
+            } else {
+                stretch(h, &icon.stretch_y, content.map(|c| [c[1], c[3]]), y0, y1, own)
+            };
+
+            (across, down)
+        }
+        _ => {
+            let (dw, dh) = (w / icon.pixel_ratio * layout.size, h / icon.pixel_ratio * layout.size);
+            let left = layout.offset[0] * layout.size - dw * align(layout.anchor.left_or_right());
+            let top = layout.offset[1] * layout.size - dh * align(layout.anchor.top_or_bottom());
+
+            (vec![[0.0, w, left, left + dw]], vec![[0.0, h, top, top + dh]])
+        }
+    };
+    let angle = layout.rotate.to_radians();
+    let (sin, cos) = angle.sin_cos();
+    let kind = if icon.sdf { -2.0 } else { -1.0 };
+    let [u, v] = icon.at;
+    let mut quads = Vec::new();
+    let (mut lo, mut hi) = (DVec2::INFINITY, DVec2::NEG_INFINITY);
+
+    for &[v0, v1, top, bottom] in &ys {
+        for &[u0, u1, left, right] in &xs {
+            if right <= left || bottom <= top {
+                continue;
+            }
+            quads.push([
+                0.0,
+                left as f32,
+                top as f32,
+                (right - left) as f32,
+                (bottom - top) as f32,
+                (u + u0) as f32,
+                (v + v0) as f32,
+                (u + u1) as f32,
+                (v + v1) as f32,
+                kind,
+                angle as f32,
+            ]);
+            // The box of the turned corners
+            for (x, y) in [(left, top), (right, top), (left, bottom), (right, bottom)] {
+                let turned = DVec2::new(x * cos - y * sin, x * sin + y * cos);
+
+                lo = lo.min(turned);
+                hi = hi.max(turned);
+            }
+        }
+    }
+
+    (!quads.is_empty()).then_some(LaidIcon {
+        quads,
+        bounds: [lo.x as f32, lo.y as f32, hi.x as f32, hi.y as f32],
     })
 }
 
