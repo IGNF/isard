@@ -415,7 +415,10 @@
           "name": "get_pin",
           "doc": "Where pin `index` stands; undefined for none",
           "api": { "query": "pinAt", "convert": "pinOf", "returns": "number | undefined" },
-          "params": [{ "name": "index", "type": "u32", "api": {} }]
+          "params": [
+            { "name": "index", "type": "u32", "api": {} },
+            { "name": "part", "type": "Option<u32>", "api": {} }
+          ]
         },
         {
           "name": "set_glow",

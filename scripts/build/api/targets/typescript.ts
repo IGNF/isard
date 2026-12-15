@@ -606,6 +606,15 @@ const presetOf = (preset: MapLayerPreset, options: string): string[] => {
   ];
 };
 
+/** A query's parameters: those that may be undefined at its end left out too (`featureAt(index, node?)`) */
+const queryParams = (params: { name: string; type: string }[]): string => {
+  const required = params.reduce((count, p, i) => (p.type.endsWith(' | undefined') ? count : i + 1), 0);
+
+  return params
+    .map((p, i) => (i < required ? `${p.name}: ${p.type}` : `${p.name}?: ${p.type.replace(/ \| undefined$/, '')}`))
+    .join(', ');
+};
+
 /** The fields of a map layer's options that flatten a struct into them (a point cloud's style) */
 const flattened = (options: Declared): Field[] => (options.fields ?? []).filter((f) => f.api.flatten);
 
@@ -634,6 +643,7 @@ const mapLayerFile = (api: Api, model: Model, layer: MapLayer, imports: Record<s
     ...layer.settings.map((s) => s.type),
     ...layer.queries.map((q) => q.returns),
     ...layer.waits.map((w) => w.returns),
+    ...layer.presets.flatMap((p) => p.params.map((param) => param.type)),
   ].join(' ');
   const creation = layer.creation;
   // `sendDrape` is the map's layers' own converter (`layers/layers.ts`), not one of the converters' module
@@ -704,7 +714,7 @@ const mapLayerFile = (api: Api, model: Model, layer: MapLayer, imports: Record<s
 
       return [
         tsDoc(q.doc, '  '),
-        `  ${q.name}(${q.params.map((p) => `${p.name}: ${p.type}`).join(', ')}): ${q.returns} {`,
+        `  ${q.name}(${queryParams(q.params)}): ${q.returns} {`,
         `    return this.id < 0 ? undefined : ${q.convert ? `${q.convert}(${answer})` : answer};`,
         '  }',
         '',

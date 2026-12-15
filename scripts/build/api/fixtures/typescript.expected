@@ -530,8 +530,8 @@ export class PinLayer extends Layer {
   }
 
   /** Where pin `index` stands; undefined for none */
-  getPin(index: number): number | undefined {
-    return this.id < 0 ? undefined : pinOf(this.map.engine.pinAt(this.id, index));
+  getPin(index: number, part?: number): number | undefined {
+    return this.id < 0 ? undefined : pinOf(this.map.engine.pinAt(this.id, index, part));
   }
 
   /** How many pins it has */
