@@ -16,6 +16,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- `npx isard-assets` is now `isard assets`, a command of isard's command line (`cargo install --path apps/tools`):
+  the same folder (web-ifc, the fonts, the known styles and their sprites) and the same options (`--base`, `--only`,
+  `--last-code`), the styles' list read from the one data file of the known styles. The npm package no longer has a
+  `bin`. The command line itself moved from `legacy/crates/tools` to `apps/tools`, an application beside
+  `isard-native`; `isard tiles` shows the tiles the ground streams (`GroundTiles`), as the map draws them, the most
+  wanted first, in place of the former selection and its priorities.
+
 - The point cloud layer is in `isard-layers::lidar::layer` (slice 21.5), drawn the same way by wgpu and Metal: its files
   streamed, its tasks, its nodes on the GPU, its draws and counters; a point picked placed by `lidar::pick`.
   `legacy/crates/lidar` is gone. The native application shows a point cloud (`isard-native --pointcloud <url>`), decoded
