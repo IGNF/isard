@@ -63,7 +63,7 @@ without point clouds or weather never downloads their code, and a crate owned by
 tested against PROJ and released by them without knowing the engine ([Changing the geodesy](./geodesy)).
 
 A crate renamed for its trade keeps its WebAssembly modules' names: `isard_points_bg.wasm` and `isard_potree_bg.wasm`, once
-built by `isard-layers` (`lidar`), are built by `bindings/points` and `bindings/potree`, `isard-weather` (`legacy/crates/weather`) `isard_grid_bg.wasm`, built by `bindings/fields`. A module's
+built by `isard-layers` (`lidar`), are built by `bindings/points` and `bindings/potree`, `isard-weather`'s `isard_grid_bg.wasm` by `bindings/fields`. A module's
 name is its URL: an application serves the files, points the map at them (`assetsUrl`, `gridWasmUrl`…) and caches
 them, and a renamed module would break those deployments for nothing the reader of the code gains.
 
@@ -197,7 +197,7 @@ the trade when it has one there.
 | **data** | Features and the exchange formats: GeoJSON, GeoArrow and columns, Shapefile, KML, GPX, CSV, TopoJSON, WKB, MVT, WFS; the feature layers | `src/data/` | `crates/domain/layers/src/feature_layers`, `legacy/crates/core/src/data.rs` | geodesy |
 | **networks** | Networks and their flows of traffic | `src/networks/` | `legacy/crates/core/src/networks.rs`, `legacy/crates/scene/src/networks` | data |
 | **relief** | Elevation models, DTED, the relief composed of several sources, ground shaders | `src/relief/` | `crates/domain/layers/src/relief` | data |
-| **weather** | A model's grids (GRIB2, NetCDF), the wind, the particles carried by a flow | `src/weather/` | `crates/domain/layers/src/fields`, `legacy/crates/weather`, `legacy/crates/scene/src/weather` | geodesy |
+| **weather** | A model's grids (GRIB2, NetCDF), the wind, the particles carried by a flow | `src/weather/` | `crates/domain/layers/src/fields` | geodesy |
 | **lidar** | Point clouds (COPC, LAZ, EPT, Potree): their formats, their layer, a point picked | `src/lidar/` | `crates/domain/layers/src/lidar` | data, geodesy |
 | **city** | Buildings and the 3D city: extrusions and roofs, 3D Tiles, IFC, glTF and COLLADA models, trees, volumes | `src/city/` | `crates/domain/layers/src/city`, `legacy/crates/scene/src/city` | data, geodesy, networks |
 | **cartography** | Basemaps: raster sources (WMTS, TMS, COG, NITF, PMTiles, MBTiles, GeoPackage, OGC API tiles), rasters in another grid, vector tiles, labels, the Géoplateforme, the grids drawn on the map | `src/cartography/` | `crates/domain/layers/src/xyz`, `legacy/crates/core/src/cartography`, `legacy/crates/scene/src/cartography` | city, data, geodesy, lidar, relief, services, weather |
@@ -316,8 +316,8 @@ format added now follows [the transition rule](./target#the-transition-rule).
 
 |              | Files                                                                                                                                                                                                                    |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Computation  | `crates/domain/layers/src/fields` (`grib.rs`, `netcdf.rs`, `ccsds.rs`: a model's files read into grids, `crates/technique/data/src/grids.rs`, their CF times by `isard_map::time::dates`), `crates/domain/analysis/src/street_wind.rs` (the wind round a city's buildings), `legacy/crates/weather/src/flow.rs` (the particles carried by the field) |
-| Drawing      | `legacy/crates/scene/src/weather/flow.rs` (the trails without a GPU, the ring written a slot at a time), `legacy/crates/renderers/wgpu/src/render/layers/flow.rs` (the page API) and `crates/technique/graphic-engine/src/shaders/layers/flow.wgsl`   |
+| Computation  | `crates/domain/layers/src/fields` (`grib.rs`, `netcdf.rs`, `ccsds.rs`: a model's files read into grids, `crates/technique/data/src/grids.rs`, their CF times by `isard_map::time::dates`), `crates/domain/analysis/src/street_wind.rs` (the wind round a city's buildings), `crates/technique/graphic-engine/src/scene/flow.rs` (the particles carried by the field) |
+| Drawing      | `crates/technique/graphic-engine/src/renderer/flow.rs` (the trails, the ring written a slot at a time), `crates/domain/layers/src/fields/flow.rs` (the layer, what the camera sees), `legacy/crates/renderers/wgpu/src/render/layers/flow.rs` (the page API) and `crates/technique/graphic-engine/src/shaders/layers/flow.wgsl`   |
 | API and data | `weather/grids.ts` (`map.readGrids`), `weather/grid-module.ts` (`bindings/fields`), `weather/flow.ts`, `weather/worker/street.ts`, `cartography/vectortiles/street-wind.ts`; the page: [flows](../layers/flows)                              |
 | From the CLI | `legacy/crates/tools/src/inspect/weather.rs` (`isard inspect`: a GRIB2 or NetCDF file's grids) |
 

@@ -29,7 +29,6 @@ const PURE = [
   'isard-graphic-engine',
   'isard-core',
   'isard-scene',
-  'isard-weather',
 ];
 /** What they never depend on, but through the features below */
 const FORBIDDEN =

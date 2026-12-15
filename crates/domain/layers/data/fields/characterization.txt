@@ -20,3 +20,4 @@ grid gfs-wind-10m.grib2 UGRD Some("eastward_wind") Some("m s-1") Some(("height a
 grid gfs-wind-10m.grib2 VGRD Some("northward_wind") Some("m s-1") Some(("height above ground", 10.0)) 360x181 [0.0, -90.0, 359.0, 90.0] Some(1792692000000.0): 0 missing, sum 1.63511e4
 grid gfs-wind-10m.grib2 UGRD Some("eastward_wind") Some("m s-1") Some(("height above ground", 10.0)) 360x181 [0.0, -90.0, 359.0, 90.0] Some(1792713600000.0): 0 missing, sum 2.03416e4
 grid gfs-wind-10m.grib2 VGRD Some("northward_wind") Some("m s-1") Some(("height above ground", 10.0)) 360x181 [0.0, -90.0, 359.0, 90.0] Some(1792713600000.0): 0 missing, sum 1.29587e4
+particles: 8192 in 2 rows, ring (16, 14, 16), 1920 drawn, origin [0.514, 0.334], uploaded 491550 floats: 0 missing, sum 3.39060e5

@@ -1,1 +1,0 @@
-particles: 8192 in 2 rows, ring (16, 14, 16), 1920 drawn, origin [0.514, 0.334], uploaded 491550 floats: 0 missing, sum 3.39060e5

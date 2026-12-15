@@ -19,7 +19,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - The weather's readers moved to the target: GRIB2, CCSDS and classic NetCDF in `isard-layers`' `fields` (feature
   `fields`), the grid in `isard-data`'s `grids`, the wind through a city's streets in the new crate `isard-analysis`
   (`street_wind`); the grid module `isard_grid_bg.wasm` is built by `bindings/fields`, its file and functions
-  unchanged. `isard inspect` and the `grid` fuzz target read with them.
+  unchanged. `isard inspect` and the `grid` fuzz target read with them. The flows' particles are
+  `isard-graphic-engine`'s `scene::flow`, their trails `renderer::flow`, their layer `isard-layers`' `fields::flow`
+  (what the camera sees given to the particles as values): `legacy/crates/weather` is gone.
 - The point cloud layer is in `isard-layers::lidar::layer` (slice 21.5), drawn the same way by wgpu and Metal: its files
   streamed, its tasks, its nodes on the GPU, its draws and counters; a point picked placed by `lidar::pick`.
   `legacy/crates/lidar` is gone. The native application shows a point cloud (`isard-native --pointcloud <url>`), decoded

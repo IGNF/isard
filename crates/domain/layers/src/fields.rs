@@ -4,6 +4,7 @@
 //! - `grib`: GRIB2 messages (edition 2) on a regular latitude/longitude grid (template 3.0), their values packed simply
 //!   (5.0), in groups (5.2), in groups of spatial differences (5.3, NOAA's GFS) or with CCSDS (5.42, Météo-France's
 //!   AROME, ECMWF's open data), with or without a bitmap
+//! - `flow`: the flow layer, the particles of a field stepped in the map's view and their trails drawn
 //! - `ccsds`: the CCSDS lossless decompression of GRIB2's data template 5.42 (libaec's algorithm)
 //! - `netcdf`: classic NetCDF files (CDF-1, CDF-2, CDF-5), their variables over latitude and longitude read with the CF
 //!   conventions (scale, offset, fill values, times "since" a date)
@@ -13,6 +14,7 @@
 //! an error, never a panic. JPEG 2000 and PNG packed GRIB2 and NetCDF-4 (HDF5) files are not read.
 
 pub mod ccsds;
+pub mod flow;
 pub mod grib;
 pub mod netcdf;
 

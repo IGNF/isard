@@ -13,6 +13,7 @@
 //! The rest of the scene (text, particles) comes here as it is ported: see `docs/contribute/target.md`.
 
 pub mod clip;
+pub mod flow;
 pub mod pieces;
 pub mod polylines;
 pub mod prisms;

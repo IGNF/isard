@@ -1,15 +1,14 @@
-//! The flow layer on wgpu: its page API. The layer itself, without a GPU, is the scene's
-//! (`isard_scene::weather::flow`), drawn from its list by `render::draw` through the renderer's `encode`.
+//! The flow layer on wgpu: its page API. The layer itself is `isard_layers::fields::flow` (its particles and trails in
+//! `isard_graphic_engine`), drawn from its list by `render::draw` through the renderer's `encode`.
 
 use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
 use isard_engine::layer::SceneLayer;
 use isard_graphic_engine::renderer::draw::DrawList;
-pub use isard_scene::weather::flow::FlowLayer as SceneFlow;
-use isard_weather::flow::Spawn;
+pub use isard_layers::fields::flow::FlowLayer as SceneFlow;
 use wasm_bindgen::prelude::*;
 
-/// The scene's flow layer, drawn from its list
+/// The flow layer, drawn from its list
 pub struct FlowLayer(SceneFlow);
 
 impl std::ops::Deref for FlowLayer {
@@ -34,7 +33,7 @@ impl Layer for FlowLayer {
     }
 
     fn draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        Some((SceneLayer::list(&self.0).0, &self.0))
+        Some(SceneLayer::list(&self.0))
     }
 
     fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
@@ -68,7 +67,7 @@ impl Engine {
     #[wasm_bindgen(js_name = setFlowField)]
     pub fn set_flow_field(&mut self, id: u32, width: usize, height: usize, u: Vec<f32>, v: Vec<f32>, bounds: &[f64]) {
         if let Some(layer) = self.layer_mut::<FlowLayer>(id) {
-            layer.set_field((width, height), (u, v), bounds);
+            layer.trails.set_field((width, height), (u, v), bounds);
         }
     }
 
@@ -77,7 +76,7 @@ impl Engine {
     #[wasm_bindgen(js_name = setFlowNext)]
     pub fn set_flow_next(&mut self, id: u32, u: Vec<f32>, v: Vec<f32>) {
         if let Some(layer) = self.layer_mut::<FlowLayer>(id) {
-            layer.flow.set_next(u, v);
+            layer.trails.flow.set_next(u, v);
         }
     }
 
@@ -85,7 +84,7 @@ impl Engine {
     #[wasm_bindgen(js_name = setFlowBlend)]
     pub fn set_flow_blend(&mut self, id: u32, blend: f64) {
         if let Some(layer) = self.layer_mut::<FlowLayer>(id) {
-            layer.flow.set_blend(blend);
+            layer.trails.flow.set_blend(blend);
         }
     }
 
@@ -94,7 +93,7 @@ impl Engine {
     #[wasm_bindgen(js_name = setFlowWeights)]
     pub fn set_flow_weights(&mut self, id: u32, a: f64, b: f64) {
         if let Some(layer) = self.layer_mut::<FlowLayer>(id) {
-            layer.flow.set_weights(a, b);
+            layer.trails.flow.set_weights(a, b);
         }
     }
 
@@ -103,7 +102,7 @@ impl Engine {
     #[wasm_bindgen(js_name = promoteFlowNext)]
     pub fn promote_flow_next(&mut self, id: u32) {
         if let Some(layer) = self.layer_mut::<FlowLayer>(id) {
-            layer.flow.promote_next();
+            layer.trails.flow.promote_next();
         }
     }
 
@@ -128,6 +127,7 @@ impl Engine {
     ) {
         if let Some(layer) = self.layer_mut::<FlowLayer>(id) {
             layer
+                .trails
                 .flow
                 .set_style(speeds, colors, [width, opacity, height], speed, density);
         }
@@ -137,10 +137,10 @@ impl Engine {
     /// whether they moved (none in view, or no field: the map need not be drawn again)
     #[wasm_bindgen(js_name = stepFlow)]
     pub fn step_flow(&mut self, id: u32, seconds: f64) -> bool {
-        let spawn = Spawn::new(&self.map.nav.camera, self.view_bounds());
+        let spawn = isard_layers::fields::flow::spawn(&self.map.nav.camera, self.view_bounds());
         let shared = self.shared.clone();
 
         self.layer_mut::<FlowLayer>(id)
-            .is_some_and(|layer| layer.step(&shared.memory, seconds, &spawn))
+            .is_some_and(|layer| layer.trails.step(&shared.memory, seconds, &spawn))
     }
 }

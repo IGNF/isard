@@ -20,7 +20,6 @@ legacy/crates/renderers/wgpu/   the engine exported to JavaScript, on wgpu: the 
                                 the passes; built for the web through WebGPU, and natively
 legacy/crates/renderers/metal/  the second renderer: the scene's lists on Metal without wgpu, compared with wgpu's pictures
 legacy/crates/renderers/scenes/ the scenes both renderers' tests draw, written once: their data and how two pictures compare
-legacy/crates/weather/          the flow layers' particles (GRIB2 and NetCDF read by crates/domain/layers' fields)
 legacy/crates/tools/            the native command line `isard`: data prepared before the map (GeoJSON and GeoTIFF reprojected,
                                 heights, panorama attitudes), the projections checked against PROJ; each crate played on its own
                                 (a file inspected, the tiles a camera chooses, a layer's draw list)
@@ -93,7 +92,7 @@ packages/typescript/test/ the same folders, a test per module mostly; shared/: t
 packages/typescript/vite.js the Vite plugin (isard/vite)
 ```
 
-`crates/domain/geodesy`, `legacy/crates/core`, `legacy/crates/scene` and `legacy/crates/weather` have no GPU and no I/O: tested natively (the raster cache,
+`crates/domain/geodesy`, `legacy/crates/core`, `legacy/crates/scene` and `crates/domain/analysis` have no GPU and no I/O: tested natively (the raster cache,
 the 3D Tiles state, the styles, the labels' placement are there); `legacy/crates/engine` has no GPU (its host behind ports, a
 browser's or a native app's); `legacy/crates/renderers/wgpu` is built for WebAssembly and natively, `legacy/crates/renderers/metal`
 natively on Apple's systems. The package's pure
@@ -133,7 +132,7 @@ cargo run --release -p isard-tools -- proj-check       # the projections' refere
 It plays each crate on its own too, without the map nor a GPU, on the repository's fixtures:
 
 ```sh
-cargo run -q -p isard-tools -- inspect examples/wind/gfs-wind-10m.grib2       # isard-weather: each grid
+cargo run -q -p isard-tools -- inspect examples/wind/gfs-wind-10m.grib2       # isard-layers' fields: each grid
 cargo run -q -p isard-tools -- inspect crates/domain/layers/data/tiles3d/lille_L11_00.b3dm  # isard-layers: the tile decoded
 cargo run -q -p isard-tools -- inspect crates/domain/layers/data/lidar/paris_header.bin \
   --page crates/domain/layers/data/lidar/paris_page.bin --chunk crates/domain/layers/data/lidar/paris_4-4-10-1.laz  # isard-layers: COPC

@@ -39,7 +39,7 @@ turns them into one that is. The output is Deflate-compressed, its no-data value
 - **What it uses.** [`isard-geodesy`](../../../crates/domain/geodesy/): the numbers it writes are those the map computes; and
   [`isard-layers`](../../../crates/domain/layers/) for `splat-tiles`, which writes tiles its decoders read back (the command
   was a binary of the former `isard-tiles3d`, behind a feature, until #526: the tools of every trade in one command line). And to play each crate
-  on its own (`inspect`, `tiles`, `draws`): `isard-weather`, `isard-layers` (as
+  on its own (`inspect`, `tiles`, `draws`): `isard-layers` (its GRIB2 and NetCDF readers, `fields`; as
   the native engine decodes, features `draco` and `sog`), `isard-core`, `isard-scene`. Rather than an `examples/` folder per
   crate (Cargo's layout here holds none): one command line a newcomer runs on the repository's fixtures. Nothing depends
   on it.
