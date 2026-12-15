@@ -117,8 +117,8 @@ flowchart TB
   `isard_graphic_engine::renderer::pages`, the relief's altitudes `isard_layers::relief`; and each trade's folder: the labels, their placement and fading (`cartography::symbols::Labels`:
   the engine uploads what it holds), the vector tiles' sublayers' translation and patterns' origin
   (`isard_graphic_engine::scene::sublayers`), the extruded blocks (`city::extrusion`), the
-  network's style, costs, default ramp and levels of detail (`networks`). The flows' field and particles are
-  `isard_weather::flow`'s.
+  network's style, costs, default ramp and levels of detail (`networks`). The flows' field, particles and trails are
+  `isard_graphic_engine`'s (`scene::flow`, `renderer::flow`), their layer `isard_layers::fields::layer`.
 - What is under a point (`engine/picking/surface.rs`): the camera's depth of the solid scene copied every frame and read back
   a frame or two later (`surface`, the camera's pivot and grab), a probe looking down for `surfaceAt` and the floor a
   camera without relief settles on. The viewshed (`engine/analysis/viewshed.rs`), the panoramas (`engine/media/panorama.rs`), the
@@ -160,7 +160,7 @@ flowchart TB
   rewriting this crate alone. One frame encodes every layer together on one device (shared shadows, picking, the
   order of the passes), so it is not cut into crates by trade; its `render/layers/*` already follow the trades, and
   will be grouped under their names once the draw lists cover them (#501).
-- **What it uses.** Every pure crate: `isard-core`, `isard-geodesy`, `isard-weather` (the flow layers' particles), and
+- **What it uses.** Every pure crate: `isard-core`, `isard-geodesy`, and
   `isard-layers` (natively with their decoders: Draco, KTX2, LAZ, Brotli). No pure crate depends on it (`scripts/lint/dependency-rule.ts`).
 - **Cargo's layout.** `src/`: the code, its WGSL beside it, each module's unit tests inline at its end;
   `tests/native.rs`: a frame drawn natively, headless, compared with its pictures in `data/native/`.

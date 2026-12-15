@@ -33,6 +33,7 @@ export { Marker, type MarkerProps } from './Marker.tsx';
 export { Panel, type PanelProps } from './Panel.tsx';
 export { Popup, type PopupProps } from './Popup.tsx';
 export { FirstPerson, Panoramas, type PanoramasProps, Photo, type PhotoProps } from './Street.tsx';
+export { StreetWind, type StreetWindProps } from './StreetWind.tsx';
 export { Swipe, SwipeOther, type SwipeProps } from './Swipe.tsx';
 export {
   geojson,
@@ -53,7 +54,6 @@ export {
   Labels,
   Lamps,
   Raster,
-  StreetWind,
   Trees,
   useVectorTiles,
   VectorTiles,

@@ -92,7 +92,7 @@ import { NetworkLayer } from './networks/network.ts';
 import { GroundLayer, type GroundOptions } from './relief/ground.ts';
 import { setServicesUrl } from './services/module.ts';
 import { atmosphereSettings, type Settings, terrainSettings } from './settings.ts';
-import type { FollowWfsOptions, MapDescription } from './types.api.ts';
+import type { FlowField, FollowWfsOptions, ImageFields, MapDescription } from './types.api.ts';
 import type {
   AtmosphereOptions,
   Basemap,
@@ -124,11 +124,10 @@ import { AttributionControl, type Control, type ControlPosition } from './ui/con
 import { DEFAULT_GESTURES, Interaction, NO_GESTURES } from './ui/interaction.ts';
 import type { Positioned } from './ui/overlay.ts';
 import { RAD } from './util/geo.ts';
+import { imagePixels } from './util/image-pixels.ts';
 import { onRequestRules, sendRules } from './util/requests.ts';
 import { LayerRank, MapChange, MapModel } from './wasm/isard_map.js';
 import type { Camera, Engine, PickHit, RasterLayerStats } from './wasm/isard_webgpu.js';
-import { FlowLayer, type FlowOptions } from './weather/flow.ts';
-import type { Grid } from './weather/grids.ts';
 
 export type { LayerSpec } from './map/layer-spec.ts';
 
@@ -1593,19 +1592,14 @@ export class GeoMap extends GeoMapApi {
   }
 
   /**
-   * The grids of a GRIB2 or classic NetCDF file (its URL, or its bytes): a weather or ocean model's fields on grids of
-   * longitudes and latitudes, read in a worker by the grid module (loaded with the first file). GRIB2 on a regular
-   * latitude/longitude grid, packed simply, in groups or in groups of spatial differences (NOAA's GFS); NetCDF-3 with
-   * the CF conventions. `windFields` pairs a wind's components into the fields of `addFlow`
+   * The fields of an image (PNG, as wind maps ship them), a flow layer's `fields`: the east component in red, the north
+   * in green, each scaled from 0-255 to its range (`u`, `v`, m/s), none where the image is transparent, its pixels the
+   * grid's points over `bounds`; `count` fields one under the other (a model's hours, the first at the top; default 1)
    */
-  readGrids(source: string | URL | ArrayBuffer | Uint8Array, options: { signal?: AbortSignal } = {}): Promise<Grid[]> {
-    return this.workers.readGrids(source, this.gridUrl, options.signal);
-  }
+  async flowFieldsFromImage(url: string | URL, fields: ImageFields, init?: RequestInit): Promise<FlowField[]> {
+    const { data, width } = await imagePixels(url, init);
 
-  /** Particles carried by a field of velocities (a wind, a current), their trails animated and colored by speed on
-   * the globe and the relief (see `FlowOptions`) */
-  addFlow(options: FlowOptions): FlowLayer {
-    return this.place(new FlowLayer(this, options), options.before);
+    return this.engine.flowFieldsFromPixels(new Uint8Array(data.buffer), width, fields);
   }
 
   /** Trees at the points of a source that has them (a city's street trees), broadleaved or conifers by their data,

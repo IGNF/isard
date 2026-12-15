@@ -20,7 +20,8 @@ import type { GroundOptions } from '../relief/ground.ts';
 import type { ArchiveOptions } from '../types.api.ts';
 import type { NetworkOptions } from '../types.ts';
 import { type FeatureData, isFeatureData } from '../util/geojson.ts';
-import type { FlowOptions } from '../weather/flow.ts';
+import type { FlowOptions } from '../weather/flow.api.ts';
+import type { StreetWindOptions } from '../weather/street-wind.api.ts';
 
 /** A layer by its type and the options of its `add…` method (`GeoMap.add`) */
 export type LayerSpec<P = Record<string, unknown>> =
@@ -37,6 +38,7 @@ export type LayerSpec<P = Record<string, unknown>> =
   | ({ type: 'models' } & ModelOptions)
   | ({ type: 'trees' } & TreeOptions<P>)
   | ({ type: 'flow' } & FlowOptions)
+  | ({ type: 'streetWind' } & StreetWindOptions)
   | ({ type: 'splats' } & SplatsOptions);
 
 /** The layers read from a file or a server before they are added: `map.load` waits for them (`addPmtiles`,
@@ -97,6 +99,8 @@ export const addSpec = <P = Record<string, unknown>>(map: GeoMap, spec: LayerSpe
       return map.addTrees<P>(spec);
     case 'flow':
       return map.addFlow(spec);
+    case 'streetWind':
+      return map.addStreetWind(spec);
     case 'splats':
       return map.addSplats(spec);
     default: {

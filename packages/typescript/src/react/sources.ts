@@ -11,9 +11,8 @@ import type { FeatureCollection, Properties } from '../data/features.ts';
 import type { FeatureFile } from '../data/files.api.ts';
 import type { GeoMap } from '../map.ts';
 import type { ogcFeatures as ogcFeaturesOf } from '../services/services.api.ts';
+import type { TimedField, WindComponents } from '../types.api.ts';
 import { request } from '../util/fetch.ts';
-import type { TimedField } from '../weather/flow.ts';
-import type * as Grids from '../weather/grids.ts';
 import { useMap } from './context.ts';
 
 /** Something a component loads: `$source` tells two sources apart (the same key, the same thing loaded), `load` loads
@@ -75,15 +74,13 @@ export const ogcFeatures = <P = Properties>(
 
 /** The wind of a GRIB2 or NetCDF file (`map.readGrids`, `windFields`): a flow layer's `fields`, read by the map's
  * workers (inside an `<IsardMap>`) */
-export const windGrids = (url: string, options: Parameters<typeof Grids.windFields>[1] = {}): Source<TimedField[]> => ({
+export const windGrids = (url: string, options: WindComponents = {}): Source<TimedField[]> => ({
   $source: `wind:${url}:${JSON.stringify(options)}`,
   map: true,
   load: async (_, map) => {
     if (!map) throw new Error('windGrids: no map');
 
-    const { windFields } = await import('../weather/grids.ts');
-
-    return windFields(await map.readGrids(url), options);
+    return map.windFields(await map.readGrids(url), options);
   },
 });
 

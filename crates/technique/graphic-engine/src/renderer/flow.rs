@@ -1,15 +1,14 @@
-//! A flow layer without a GPU: particles carried by a field of velocities (`isard_weather::flow`: the field, the
-//! particles, the ring of their trails), their trails drawn on the globe and the relief, animated: wind maps,
-//! currents. The ring is a table (one slot of rows written per step), drawn as segments from the oldest to the newest,
+//! The trails of a flow's particles in the GPU's memory (`scene::flow`: the field, the particles, the ring of their
+//! trails), drawn on the globe and the relief, animated: wind maps, currents. The ring is a table (one slot of rows written per step), drawn as segments from the oldest to the newest,
 //! fading with their age, colored by the speed (`Material::Flow`, `flow.wgsl`). Drawn in 3D, the trails stay where they
 //! are as the camera moves.
 
-use crate::Frame;
-use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Passes, Resources, Span};
-use isard_graphic_engine::renderer::overlay::Overlay;
+use super::draw::{Bindings, Draw, DrawList, Material, Mesh, Passes, Resources, Span};
+use super::frame::LayerFrame;
+use super::overlay::Overlay;
+use crate::scene::flow::{Flow, Mercator, Spawn};
 use isard_rhi::memory::{Buffer, Gpu, Table, TableFormat};
 use isard_rhi::memory::{Group, Handle};
-use isard_weather::flow::{Flow, Spawn};
 
 /// Most speeds (and their colors) a style holds: as many as `flow.wgsl` reads
 const MAX_SPEEDS: usize = 8;
@@ -25,8 +24,8 @@ struct FlowUniforms {
     colors: [[f32; 4]; MAX_SPEEDS],
 }
 
-/// A flow layer: its particles, the ring of their positions in the GPU's memory
-pub struct FlowLayer {
+/// A flow's particles and the ring of their positions in the GPU's memory
+pub struct Trails {
     /// Its field, particles and style
     pub flow: Flow,
     overlay: Overlay,
@@ -36,15 +35,15 @@ pub struct FlowLayer {
     list: DrawList,
 }
 
-impl FlowLayer {
-    /// A layer of `particles` particles (rounded up to whole rows of the table) with trails of `slots` positions, in
-    /// `gpu`'s memory
+impl Trails {
+    /// `particles` particles (rounded up to whole rows of the table) with trails of `slots` positions, in `gpu`'s
+    /// memory, placed by `mercator` (the map's projection)
     ///
     /// # Errors
     ///
     /// When the trails need a table past the GPU's largest texture
-    pub fn new(gpu: &dyn Gpu, particles: usize, slots: usize) -> Result<Self, String> {
-        let flow = Flow::new(particles, slots);
+    pub fn new(gpu: &dyn Gpu, particles: usize, slots: usize, mercator: Mercator) -> Result<Self, String> {
+        let flow = Flow::new(particles, slots, mercator);
         let ring = gpu.table(TableFormat::Rgba32Float, flow.particles() * flow.ring().0)?;
 
         Ok(Self {
@@ -75,7 +74,7 @@ impl FlowLayer {
 
     /// Lists this frame's draw (the segments of the trails of the particles that moved, from the oldest to the newest)
     /// and writes what it reads; whether it draws
-    pub fn prepare(&mut self, frame: &Frame) -> bool {
+    pub fn prepare<View, Altitudes: ?Sized>(&mut self, frame: &LayerFrame<View, Altitudes>) -> bool {
         // The trails of the particles that moved in any slot of the ring: the others have none
         let drawn = self.flow.drawn();
         let (slots, head, filled) = self.flow.ring();
@@ -121,10 +120,8 @@ impl FlowLayer {
     }
 }
 
-impl isard_map::map::layers::Layer for FlowLayer {}
-
 /// Its one draw: no vertices, its overlay, its uniforms and ring
-impl Resources for FlowLayer {
+impl Resources for Trails {
     fn mesh(&self, _: &Draw) -> Option<Mesh<'_>> {
         Some(Mesh {
             vertices: None,

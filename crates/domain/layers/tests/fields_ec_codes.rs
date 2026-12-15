@@ -1,8 +1,8 @@
 //! The Wind example's file read through the crate's public API, as the page reads it: NOAA's GFS every degree, as
 //! ecCodes reads it.
 
-use isard_weather::Grid;
-use isard_weather::grib::read;
+use isard_data::grids::Grid;
+use isard_layers::fields::grib::read;
 
 #[test]
 fn a_global_model_s_file_is_read_as_ec_codes_reads_it() {

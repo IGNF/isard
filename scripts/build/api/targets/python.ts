@@ -101,7 +101,9 @@ const mapMethod = (api: Api, method: MapMethod): string => {
 
   if (method.returns) {
     // A question: its values by position, as the page takes them (`elevation_at((2.35, 48.85))`)
-    const params = method.params.map((p) => `, ${snake(p.name)}: ${p.py ?? 'Any'}`).join('');
+    const params = method.params
+      .map((p) => `, ${snake(p.name)}: ${p.py ?? 'Any'}${p.optional ? ' = None' : ''}`)
+      .join('');
     const values = method.params.map((p) => `${snake(p.name)},`).join(' ');
 
     return [

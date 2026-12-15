@@ -16,6 +16,7 @@ import { fetchOk, request } from '../util/fetch.ts';
 import { checkUrl, requestRules, sendRules, setRequestRules } from '../util/requests.ts';
 import initCollada, { colladaImages, decodeCollada } from '../wasm/isard_collada.js';
 import initDraco, { decodeDraco } from '../wasm/isard_draco.js';
+import initGrid, * as gridModule from '../wasm/isard_grid.js';
 import initIfc, { IfcFile } from '../wasm/isard_ifc.js';
 import initKtx2, { type CompressedTexture, type TextureFormats, transcodeKtx2 } from '../wasm/isard_ktx2.js';
 import initPoints, * as pointsModule from '../wasm/isard_points.js';
@@ -58,6 +59,9 @@ let potree: Promise<unknown> | undefined;
 let sog: Promise<unknown> | undefined;
 /** The point cloud module: its URL, and its instance once loaded */
 let pointsUrl = '';
+/** The grid module: its URL, and its instance once loaded */
+let gridUrl = '';
+let grid: Promise<unknown> | undefined;
 
 /**
  * A decoded image compressed for the GPU with its mip levels, in BC1 or else ETC1 (read as ETC2 RGB): an eighth of
@@ -111,6 +115,7 @@ export const handleMessage = (message: WorkerRequest, reply: Reply): void => {
       void ready?.then(() => sendRules({ setRequestHeaders, setUrlCheck }, message.rules));
       void points?.then(() => sendRules(pointsModule, message.rules));
       void potree?.then(() => sendRules(potreeModule, message.rules));
+      void grid?.then(() => sendRules(gridModule, message.rules));
       break;
     case 'init':
       tiles3dUrl = message.tiles3d;
@@ -119,9 +124,14 @@ export const handleMessage = (message: WorkerRequest, reply: Reply): void => {
       pointsUrl = message.points;
       sogUrl = message.sog;
       potreeUrl = message.potree;
+      gridUrl = message.grid;
       break;
     case 'pointCloud':
       void loadPointCloud(message, reply);
+      break;
+    case 'grids':
+    case 'streetWind':
+      void runFieldTask(message, reply);
       break;
     case 'image':
       void decodeImage(message.id, message.blob, message.size, reply);
@@ -731,6 +741,42 @@ const loadPointCloud = async (
     const words = await run(input, controller.signal);
 
     reply({ type: 'pointCloud', id, words }, [words.buffer]);
+  } catch (error) {
+    reply({ type: 'error', id, error: String(error), aborted: controller.signal.aborted });
+  } finally {
+    controllers.delete(id);
+  }
+};
+
+/** The grid module, loaded once and given the page's request rules for its downloads (a failure tried again by the next
+ * file) */
+const gridReady = (): Promise<unknown> => {
+  grid ??= initGrid({ module_or_path: request(gridUrl) })
+    .then(() => sendRules(gridModule, requestRules()))
+    .catch((error: unknown) => {
+      grid = undefined;
+      throw error;
+    });
+
+  return grid;
+};
+
+/** A task of the grid module, a file of grids' (`GridsTask`) or a street wind layer's square (`StreetWindTask`): run
+ * by the grid module (its `Fetch` port, the page's request rules, aborted with the job); its words transferred back */
+const runFieldTask = async (
+  { type, id, input }: Extract<WorkerRequest, { type: 'grids' | 'streetWind' }>,
+  reply: Reply,
+): Promise<void> => {
+  const controller = new AbortController();
+
+  controllers.set(id, controller);
+  try {
+    await gridReady();
+
+    const run = type === 'grids' ? gridModule.runGridsTask : gridModule.runStreetWindTask;
+    const words = await run(input, controller.signal);
+
+    reply(type === 'grids' ? { type, id, words } : { type, id, words }, [words.buffer]);
   } catch (error) {
     reply({ type: 'error', id, error: String(error), aborted: controller.signal.aborted });
   } finally {

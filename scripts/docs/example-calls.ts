@@ -72,7 +72,7 @@ const IMPLIED: [RegExp, string][] = [
   [/^(addTiles3d|addModels)$/, 'isard_tiles3d'],
   [/^addSplats$/, 'isard_sog'],
   [/^vectors$/, 'isard_vector_tiles'],
-  [/^(readGrids|streetWind)$/, 'isard_grid'],
+  [/^(readGrids|addStreetWind)$/, 'isard_grid'],
 ];
 
 /** Where each module runs */
@@ -91,7 +91,7 @@ const WORKER: Record<string, string> = {
 /** The functions that load something: a layer, a source, a file, a module; and the report, what its example shows (the
  * others left out of the diagram) */
 const LOADING =
-  /^(GeoMap\.create|add(?!Control$|EventListener$)[A-Z]\w*|vectorTiles|vectors|setTerrain|followWfs|readGrids|streetWind|lidarHdFiles|vpcFiles|report|play)$/;
+  /^(GeoMap\.create|add(?!Control$|EventListener$)[A-Z]\w*|vectorTiles|vectors|setTerrain|followWfs|readGrids|lidarHdFiles|vpcFiles|report|play)$/;
 
 /** The isard functions a script calls that load something: the map's methods, `vectors()`, and what it imports from
  * isard */

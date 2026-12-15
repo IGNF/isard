@@ -11,7 +11,6 @@
     "src/decoding/basemap",
     "src/cartography/worker",
     "src/city/worker",
-    "src/weather/worker",
     "src/cartography/resample.ts",
     "src/util/geo.ts",
     "src/util/lru.ts",

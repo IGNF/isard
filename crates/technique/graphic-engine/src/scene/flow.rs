@@ -1,6 +1,8 @@
 //! The particles of the flow layers, carried by a field of velocities (the wind's east and north components on a grid
-//! of longitudes and latitudes, metres a second): wind maps, currents. What both engines share: the field, the
-//! particles and their trails' ring, which each engine uploads (`Flow::step` hands it the rows of a slot).
+//! of longitudes and latitudes, metres a second): wind maps, currents. The field, the particles and their trails'
+//! ring, which the renderer uploads (`Flow::step` hands it the rows of a slot, `renderer::flow` draws them). What it
+//! needs of the map comes as values: the projection to Mercator, and each step's `Spawn` (the view's numbers and
+//! whether a place is on screen), made by the layer from its camera.
 //!
 //! Each step (`step`, as many as the page asks, one per animation frame) moves the particles by the field at their
 //! position (bilinear), at a speed on screen that does not depend on the zoom (`speed` pixels a second for 10 m/s), and
@@ -9,7 +11,10 @@
 //! segments from the oldest to the newest, fading with their age, colored by the speed.
 
 use glam::DVec2;
-use isard_map::camera::{self, Camera};
+
+/// Longitude and latitude (degrees) to Mercator coordinates in [0, 1], y towards the south, latitudes past Web
+/// Mercator's clamped: the map's projection (`isard_geodesy::crs::mercator`), given by the layer
+pub type Mercator = fn(f64, f64) -> DVec2;
 
 /// Particles a row of the table of the trails (the engines' tables' width)
 pub const ROW: usize = 4096;
@@ -49,14 +54,11 @@ struct Field {
 }
 
 impl Field {
-    /// Its north-west and south-east corners in Mercator, its latitudes within Web Mercator's
-    fn mercator_bounds(&self) -> (DVec2, DVec2) {
+    /// Its north-west and south-east corners in Mercator (`mercator` clamps the latitudes to Web Mercator's)
+    fn mercator_bounds(&self, mercator: Mercator) -> (DVec2, DVec2) {
         let [west, south, east, north] = self.bounds;
 
-        (
-            isard_geodesy::crs::mercator(west, north.min(camera::MAX_LAT)),
-            isard_geodesy::crs::mercator(east, south.max(-camera::MAX_LAT)),
-        )
+        (mercator(west, north), mercator(east, south))
     }
 
     /// The field of `width` × `height` points over `bounds`, or None if the arrays do not hold them
@@ -163,47 +165,18 @@ struct Particle {
     life: u32,
 }
 
-/// What a step needs of the view and the body: where particles are born (west, south, east, north, degrees), metres a
-/// CSS pixel at the view's center, the view's area (CSS pixels²), the body's radius (metres), the view and its
-/// center's Mercator x (whether a place is on screen)
+/// What a step needs of the view and the body, made by the layer from its camera each step
 pub struct Spawn {
-    bounds: [f64; 4],
-    metres_per_pixel: f64,
-    area: f64,
-    radius: f64,
-    view: camera::View,
-    center_x: f64,
-}
-
-impl Spawn {
-    /// What a step needs of `camera` (its view now), particles born within `bounds` (the view's, on the ground)
-    #[must_use]
-    pub fn new(camera: &Camera, bounds: [f64; 4]) -> Self {
-        let lat = isard_geodesy::crs::lon_lat(camera.center).y;
-
-        Self {
-            bounds,
-            metres_per_pixel: camera.body.circumference() * lat.to_radians().cos() / camera.world_size(),
-            area: camera.width * camera.height,
-            radius: camera.body.radius,
-            view: camera.view(),
-            center_x: camera.center.x,
-        }
-    }
-
+    /// Where particles are born: west, south, east, north (degrees), the view's on the ground
+    pub bounds: [f64; 4],
+    /// Metres a CSS pixel at the view's center
+    pub metres_per_pixel: f64,
+    /// The view's area (CSS pixels²)
+    pub area: f64,
+    /// The body's radius (metres)
+    pub radius: f64,
     /// Whether a place (degrees) is on screen: in front of the camera, within the viewport, this side of the globe
-    fn sees(&self, lon: f64, lat: f64) -> bool {
-        let m = isard_geodesy::crs::mercator(lon, lat);
-        let p = self.view.position(m, -(m.x - self.center_x).round());
-
-        if self.view.globe.factor > 0.0 && !self.view.faces_camera(p) {
-            return false;
-        }
-
-        let clip = self.view.view_proj * glam::DVec4::new(p.x, p.y, p.z, 1.0);
-
-        clip.w > 0.0 && (clip.x / clip.w).abs() <= 1.05 && (clip.y / clip.w).abs() <= 1.05
-    }
+    pub sees: Box<dyn Fn(f64, f64) -> bool>,
 }
 
 /// The look of the trails: the colors of the speeds (m/s, RGBA), width (CSS pixels), opacity, height over the ground
@@ -244,18 +217,23 @@ pub struct Flow {
     /// One slot, ready to upload: Mercator offset, speed, whether it goes on (four floats a particle)
     staging: Vec<f32>,
     origin: DVec2,
+    /// The map's projection the positions are uploaded in
+    mercator: Mercator,
     /// The look of the trails (`set_style`)
     pub style: Style,
     /// The random numbers of the births (xorshift), the same from one run to the next
     seed: u64,
     /// Seconds of the page's time not stepped yet (less than `SLOT_SECONDS`)
     pending: f64,
+    /// The field carried particles in the last slot stepped, or will at the next (`advance`)
+    carried: bool,
 }
 
 impl Flow {
-    /// `particles` particles (rounded up to whole rows of the table) with trails of `slots` positions
+    /// `particles` particles (rounded up to whole rows of the table) with trails of `slots` positions, uploaded in
+    /// `mercator`'s coordinates
     #[must_use]
-    pub fn new(particles: usize, slots: usize) -> Self {
+    pub fn new(particles: usize, slots: usize, mercator: Mercator) -> Self {
         let particles = particles.clamp(1, MAX_PARTICLES).div_ceil(ROW) * ROW;
         let slots = slots.clamp(2, MAX_SLOTS);
 
@@ -270,6 +248,7 @@ impl Flow {
             staged: 0,
             staging: vec![0.0; particles * 4],
             origin: DVec2::splat(0.5),
+            mercator,
             style: Style {
                 speeds: vec![0.0, 25.0],
                 colors: vec![0.6, 0.8, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0],
@@ -281,6 +260,7 @@ impl Flow {
             },
             seed: 0x9e37_79b9_7f4a_7c15,
             pending: 0.0,
+            carried: false,
         }
     }
 
@@ -308,6 +288,13 @@ impl Flow {
         self.moving.iter().copied().max().unwrap_or(0)
     }
 
+    /// Whether the field carried particles in the last slot stepped, or will at the next: none (no field, none of its
+    /// values in view, or no step yet), nothing moves until the view or the field changes, the map idles
+    #[must_use]
+    pub fn carried(&self) -> bool {
+        self.carried
+    }
+
     /// The Mercator origin of the positions uploaded
     #[must_use]
     pub fn origin(&self) -> DVec2 {
@@ -317,7 +304,7 @@ impl Flow {
     /// The field's north-west and south-east corners in Mercator (the extent the relief is read over)
     #[must_use]
     pub fn extent(&self) -> (DVec2, DVec2) {
-        self.field.mercator_bounds()
+        self.field.mercator_bounds(self.mercator)
     }
 
     /// A new field (`width` × `height` points over `bounds`, west, south, east, north); on the grid of the field
@@ -340,7 +327,7 @@ impl Flow {
         self.filled = 0;
         self.moving.fill(0);
 
-        let (a, b) = self.field.mercator_bounds();
+        let (a, b) = self.field.mercator_bounds(self.mercator);
 
         self.origin = if self.field.wraps || self.field.width == 0 {
             DVec2::splat(0.5)
@@ -424,7 +411,7 @@ impl Flow {
             let lon = west + self.random() * (east - west);
             let place = (lon, (s0 + self.random() * (s1 - s0)).asin().to_degrees());
 
-            if spawn.sees(place.0, place.1) && self.field.at(place.0, place.1).is_some() {
+            if (spawn.sees)(place.0, place.1) && self.field.at(place.0, place.1).is_some() {
                 at = Some(place);
 
                 break;
@@ -458,13 +445,15 @@ impl Flow {
         }
         while self.pending >= SLOT_SECONDS - 1e-9 {
             self.pending -= SLOT_SECONDS;
-            moved |= self.advance(spawn, &mut upload);
+            self.carried = self.advance(spawn, &mut upload);
+            moved |= self.carried;
         }
 
         moved
     }
 
-    /// One step of the particles (`SLOT_SECONDS`), their new slot uploaded; whether the field carried any
+    /// One step of the particles (`SLOT_SECONDS`), their new slot uploaded; whether the field carried any or one was
+    /// born where it carries it at the next step
     fn advance(&mut self, spawn: &Spawn, upload: &mut impl FnMut(usize, &[f32])) -> bool {
         if self.field.width == 0 {
             return false;
@@ -513,8 +502,10 @@ impl Flow {
         }
         self.staged = active;
 
-        // Those carried by the field this step (none: a field with no value in view, nothing to draw again)
+        // Those carried by the field this step, and whether one was born where the field has a value (it moves at the
+        // next step): neither, a field with no value in view, nothing to draw again
         let mut carried = 0;
+        let mut born_carried = false;
 
         for i in 0..active {
             let mut p = self.particles[i];
@@ -535,10 +526,11 @@ impl Flow {
                 (true, u.hypot(v))
             } else {
                 p = self.born(bounds, spawn);
+                born_carried = born_carried || self.field.at(p.lon, p.lat).is_some();
 
                 (false, 0.0)
             };
-            let m = isard_geodesy::crs::mercator(p.lon, p.lat) - self.origin;
+            let m = (self.mercator)(p.lon, p.lat) - self.origin;
             // Across the antimeridian: no segment between the two copies of the world
             let jumps = (f64::from(self.staging[i * 4]) - m.x).abs() > 0.25;
 
@@ -564,7 +556,7 @@ impl Flow {
             upload(self.head * rows, &self.staging[..upload_rows * ROW * 4]);
         }
 
-        carried > 0
+        carried > 0 || born_carried
     }
 }
 

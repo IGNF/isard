@@ -209,7 +209,7 @@ example, NOAA's GFS over the world through a day). A model's hours are mixed at 
 running through them. The model's files are read in the workers (`map.readGrids`): GRIB2 on a latitude/longitude grid
 (simple, complex, spatially differenced and CCSDS packing: NOAA's GFS, Météo-France's AROME, ECMWF's open data) and
 classic NetCDF with the CF conventions. In a city, the wind blows through
-the streets round the buildings of the vector tiles (`vectorTiles().streetWind`: a potential flow, computed in a worker,
+the streets round the buildings of the vector tiles (`map.addStreetWind`: a potential flow, solved on a worker,
 its particles at street level).
 
 **Next** ([#260](https://github.com/IGNF/isard/issues/260)). Wakes and eddies in the streets, and more of the models' files:

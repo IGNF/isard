@@ -43,6 +43,19 @@
         }
       ]
     },
+    "addFlow": {
+      "doc": "A flow layer of `particles` particles (default 16384, rounded up to a multiple of 4096) with trails of `trail`\npositions (default 24), still and without fields (`setFlowFields`)\n\n# Errors\n\nThrows (to JavaScript) when the trails need a table past the GPU's largest texture",
+      "params": [
+        {
+          "name": "particles",
+          "type": "Option<usize>"
+        },
+        {
+          "name": "trail",
+          "type": "Option<usize>"
+        }
+      ]
+    },
     "addLines": {
       "doc": "Line layer of `feature_count` features: polylines given by their points (Mercator [0, 1], interleaved), the\nfirst point of each (`start`, one more entry than lines) and the feature each one belongs to\n\n# Errors\n\nThrows (to JavaScript) when the features or the lines need a table past the GPU's largest texture",
       "params": [
@@ -172,6 +185,19 @@
         {
           "name": "blank",
           "type": "Option<Box<[u32]>>"
+        }
+      ]
+    },
+    "addStreetWind": {
+      "doc": "A street wind layer of `particles` particles (default 16384) with trails of `trail` positions (default 24),\nwithout streets yet (`setStreetWindStreets`)\n\n# Errors\n\nThrows (to JavaScript) when the trails need a table past the GPU's largest texture",
+      "params": [
+        {
+          "name": "particles",
+          "type": "Option<usize>"
+        },
+        {
+          "name": "trail",
+          "type": "Option<usize>"
         }
       ]
     },
@@ -1715,6 +1741,110 @@
     {
       "api": {
         "class": true,
+        "map_methods": true
+      },
+      "doc": "The fields of a flow layer made from a model's grids (`readGrids`)",
+      "kind": "class",
+      "methods": [
+        {
+          "api": {
+            "engine": "readGrids",
+            "returns": "Promise<Grid[]>"
+          },
+          "async": false,
+          "doc": "The grids of a GRIB2 or classic NetCDF file (its URL, or its bytes): a weather or ocean model's fields on grids\nof longitudes and latitudes, read on a decoding worker by the grid module (loaded with the first file). GRIB2 on\na regular latitude/longitude grid, packed simply, in groups or in groups of spatial differences (NOAA's GFS);\nNetCDF-3 with the CF conventions. `windFields` pairs a wind's components into the fields of `addFlow`;\n`options.signal` aborts the reading",
+          "export": "read_grids",
+          "flags": [],
+          "name": "read_grids",
+          "params": [
+            {
+              "api": {
+                "ts": "string | URL | ArrayBuffer | Uint8Array"
+              },
+              "name": "source",
+              "type": "Page"
+            },
+            {
+              "api": {
+                "optional": true,
+                "ts": "{ signal?: AbortSignal }"
+              },
+              "name": "options",
+              "type": "Option<Page>"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "engine": "windFields",
+            "returns": "TimedField[]"
+          },
+          "async": false,
+          "doc": "The fields of a flow layer from grids: their east and north components (by their standard names\n`eastward_wind`… or names `UGRD`, `u10`…; `which` names them) paired by time and level, at a level (by default\nthe first found: a model's 10 m wind), sorted by time",
+          "export": "wind_fields",
+          "flags": [],
+          "name": "wind_fields",
+          "params": [
+            {
+              "api": {
+                "ts": "readonly Grid[]"
+              },
+              "name": "grids",
+              "type": "Page"
+            },
+            {
+              "api": {
+                "optional": true,
+                "ts": "WindComponents"
+              },
+              "name": "which",
+              "type": "Option<Page>"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "engine": "windAt",
+            "returns": "[u: number, v: number] | undefined"
+          },
+          "async": false,
+          "doc": "The wind at a place and a time (east and north, m/s) from a model's fields (`windFields`): between two of its\nhours, the mix of the two; undefined outside the fields or where they have none. The wind far away of a city's\nstreets (`StreetWindLayer.setWind`), as a clock runs",
+          "export": "wind_at",
+          "flags": [],
+          "name": "wind_at",
+          "params": [
+            {
+              "api": {
+                "ts": "readonly TimedField[]"
+              },
+              "name": "fields",
+              "type": "Page"
+            },
+            {
+              "api": {
+                "ts": "Date | number"
+              },
+              "name": "time",
+              "type": "Page"
+            },
+            {
+              "api": {
+                "ts": "LonLat"
+              },
+              "name": "lon_lat",
+              "type": "Page"
+            }
+          ],
+          "returns": null
+        }
+      ],
+      "name": "FieldsMethods"
+    },
+    {
+      "api": {
+        "class": true,
         "deps": "map: GeoMap",
         "engine_add": "addFills",
         "engine_set": "setFills",
@@ -1906,6 +2036,385 @@
     },
     {
       "api": {
+        "interface": true
+      },
+      "doc": "A field of velocities: `width` × `height` points, from west to east and from north to south (row after row), the\neast (`u`) and north (`v`) components at each (m/s; not a number: none there), the corner points at `bounds` (west,\nsouth, east, north, degrees). A last column one step short of 360° goes round the world (a global model's grid)",
+      "fields": [
+        {
+          "api": {
+            "ts": "number"
+          },
+          "doc": "Points from west to east",
+          "name": "width",
+          "type": "usize"
+        },
+        {
+          "api": {
+            "ts": "number"
+          },
+          "doc": "Points from north to south",
+          "name": "height",
+          "type": "usize"
+        },
+        {
+          "api": {
+            "ts": "Float32Array | readonly number[]"
+          },
+          "doc": "East components (m/s), row after row",
+          "name": "u",
+          "type": "Vec<f32>"
+        },
+        {
+          "api": {
+            "ts": "Float32Array | readonly number[]"
+          },
+          "doc": "North components (m/s), row after row",
+          "name": "v",
+          "type": "Vec<f32>"
+        },
+        {
+          "api": {
+            "ts": "[west: number, south: number, east: number, north: number]"
+          },
+          "doc": "The longitudes and latitudes of the corner points: west, south, east, north (degrees)",
+          "name": "bounds",
+          "type": "[f64;4]"
+        }
+      ],
+      "kind": "struct",
+      "name": "FlowField"
+    },
+    {
+      "api": {
+        "class": true,
+        "deps": "map: GeoMap",
+        "engine_add": "addFlow",
+        "file": "weather/flow.api.ts",
+        "map_layer": true,
+        "method": "addFlow",
+        "options": "FlowOptions",
+        "types": "util/color.ts: Ramp"
+      },
+      "deps": [
+        {
+          "name": "map",
+          "type": "GeoMap"
+        }
+      ],
+      "doc": "Particles carried by a field of velocities (a wind's, a current's east and north components on a grid of longitudes\nand latitudes, m/s), their trails drawn on the globe and the relief, animated and colored by speed: wind maps,\ncurrents. Its fields are a model's hours, the one shown at its time the mix of the two around it",
+      "kind": "class",
+      "methods": [
+        {
+          "api": {
+            "engine": "setFlowFields",
+            "setting": "fields"
+          },
+          "async": false,
+          "doc": "Its fields at their times (a model's hours), or a field alone: on another grid, the trails start again",
+          "export": "set_fields",
+          "flags": [],
+          "name": "set_fields",
+          "params": [
+            {
+              "api": {
+                "ts": "readonly TimedField[] | FlowField"
+              },
+              "name": "fields",
+              "type": "Page"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "engine": "setFlowTime",
+            "setting": "time"
+          },
+          "async": false,
+          "doc": "The time its fields are mixed at: between two of the model's hours, the field goes linearly from one to the\nother (before the first and after the last, theirs); the particles go on. Undefined: its first field's",
+          "export": "set_time",
+          "flags": [],
+          "name": "set_time",
+          "params": [
+            {
+              "api": {
+                "ts": "Date | number | undefined"
+              },
+              "name": "time",
+              "type": "Option<f64>"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "default": "options.clock ?? false",
+            "engine": "setFlowClock",
+            "setting": "clock"
+          },
+          "async": false,
+          "doc": "Its fields mixed at the map's time (`GeoMap.setTime`, `play`), following it, rather than at its own",
+          "export": "set_clock",
+          "flags": [],
+          "name": "set_clock",
+          "params": [
+            {
+              "name": "clock",
+              "type": "bool"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "default": "options.playing ?? true",
+            "engine": "setFlowPlaying",
+            "setting": "playing"
+          },
+          "async": false,
+          "doc": "Its particles move, a step each frame the map draws; false: they stop where they are",
+          "export": "set_playing",
+          "flags": [],
+          "name": "set_playing",
+          "params": [
+            {
+              "name": "playing",
+              "type": "bool"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "default": "{ colors: options.colors, width: options.width, opacity: options.opacity, height: options.height, speed: options.speed, density: options.density }",
+            "engine": "setFlowStyle",
+            "merge": true,
+            "setting": "style"
+          },
+          "async": false,
+          "doc": "The look of its trails; a change gives some of it, the rest kept (those never given at their defaults)",
+          "export": "set_style",
+          "flags": [],
+          "name": "set_style",
+          "params": [
+            {
+              "api": {
+                "ts": "{ [K in keyof FlowStyle]?: FlowStyle[K] | undefined }"
+              },
+              "name": "style",
+              "type": "Page"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "engine": "setFlowBasis",
+            "internal": true,
+            "setting": "basis"
+          },
+          "async": false,
+          "doc": "@internal Two fields on one grid (`{ east, north }`: the flows of a wind of 1 m/s towards the east and the\nnorth) mixed by `weights`, in place of its fields at times",
+          "export": "set_basis",
+          "flags": [],
+          "name": "set_basis",
+          "params": [
+            {
+              "api": {
+                "ts": "{ east: FlowField; north: FlowField } | undefined"
+              },
+              "name": "basis",
+              "type": "Option<Page>"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "engine": "setFlowWeights",
+            "internal": true,
+            "setting": "weights"
+          },
+          "async": false,
+          "doc": "@internal A basis' weights: a wind of `weights[0]` m/s towards the east and `weights[1]` towards the north",
+          "export": "set_weights",
+          "flags": [],
+          "name": "set_weights",
+          "params": [
+            {
+              "api": {
+                "ts": "[u: number, v: number] | undefined"
+              },
+              "name": "weights",
+              "type": "Option<Vec<f64>>"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "query": "stepFlow",
+            "returns": "boolean | undefined"
+          },
+          "async": false,
+          "doc": "Moves the particles by `seconds` at once (a still image after so many steps, paused); whether they moved (none\nin view, or no field: the map stays idle)",
+          "export": "step",
+          "flags": [],
+          "name": "step",
+          "params": [
+            {
+              "name": "seconds",
+              "type": "f64"
+            }
+          ],
+          "returns": null
+        }
+      ],
+      "name": "FlowLayer"
+    },
+    {
+      "api": {
+        "options": true
+      },
+      "doc": "What `map.addFlow` takes: its fields, its time, its particles, the look of their trails",
+      "fields": [
+        {
+          "api": {
+            "required": true,
+            "ts": "readonly TimedField[] | FlowField"
+          },
+          "doc": "Its fields at their times, on one grid (a model's hours: `windFields`), or a field alone",
+          "name": "fields",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "ts": "Date | number"
+          },
+          "doc": "The time the fields are mixed at (default the first one's)",
+          "name": "time",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "The fields mixed at the map's time (`GeoMap.setTime`, `play`), following it, rather than at `time`",
+          "name": "clock",
+          "type": "Option<bool>"
+        },
+        {
+          "api": {
+            "option": true
+          },
+          "doc": "Particles moving, rounded up to a multiple of 4096 (default 16384)",
+          "name": "particles",
+          "type": "Option<u32>"
+        },
+        {
+          "api": {
+            "option": true
+          },
+          "doc": "Positions of a trail, one each 60th of a second (default 24): longer trails, more to draw",
+          "name": "trail",
+          "type": "Option<u32>"
+        },
+        {
+          "api": {},
+          "doc": "Moving from the start (default true); `setPlaying` and `step` after",
+          "name": "playing",
+          "type": "Option<bool>"
+        },
+        {
+          "api": {
+            "ts": "Ramp"
+          },
+          "doc": "The colors of the speeds (m/s), linear between them, up to 8 (default from calm blue to storm red)",
+          "name": "colors",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {},
+          "doc": "Width of a trail, CSS pixels (default 1.5)",
+          "name": "width",
+          "type": "Option<f32>"
+        },
+        {
+          "api": {},
+          "doc": "0 to 1 (default 0.9)",
+          "name": "opacity",
+          "type": "Option<f32>"
+        },
+        {
+          "api": {},
+          "doc": "Metres over the ground (default 0)",
+          "name": "height",
+          "type": "Option<f32>"
+        },
+        {
+          "api": {},
+          "doc": "Speed on screen: pixels a second for 10 m/s, whatever the zoom (default 60)",
+          "name": "speed",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Particles moving for each 100 × 100 CSS pixels of the view, the screen as dense at any zoom (default 60; at most\n`particles`)",
+          "name": "density",
+          "type": "Option<f64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "FlowOptions"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "The look of the trails",
+      "fields": [
+        {
+          "api": {
+            "ts": "Ramp"
+          },
+          "doc": "The colors of the speeds (m/s), linear between them, up to 8 (default from calm blue to storm red)",
+          "name": "colors",
+          "type": "Vec<(f64, String)>"
+        },
+        {
+          "api": {},
+          "doc": "Width of a trail, CSS pixels (default 1.5)",
+          "name": "width",
+          "type": "f32"
+        },
+        {
+          "api": {},
+          "doc": "0 to 1 (default 0.9)",
+          "name": "opacity",
+          "type": "f32"
+        },
+        {
+          "api": {},
+          "doc": "Metres over the ground (default 0)",
+          "name": "height",
+          "type": "f32"
+        },
+        {
+          "api": {},
+          "doc": "Speed on screen: pixels a second for 10 m/s, whatever the zoom (default 60)",
+          "name": "speed",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "Particles moving for each 100 × 100 CSS pixels of the view, the screen as dense at any zoom (default 60; at most\n`particles`)",
+          "name": "density",
+          "type": "f64"
+        }
+      ],
+      "kind": "struct",
+      "name": "FlowStyle"
+    },
+    {
+      "api": {
         "keywords": true
       },
       "doc": "How a flight goes",
@@ -2061,6 +2570,80 @@
       "api": {
         "interface": true
       },
+      "doc": "A field on a grid of longitudes and latitudes: `width` × `height` values, row after row from north to south, each\nfrom west to east; not a number where there is none",
+      "fields": [
+        {
+          "api": {},
+          "doc": "What it is: a GRIB2 parameter's short name (`UGRD`, `VGRD`, `TMP`…), a NetCDF variable's name",
+          "name": "name",
+          "type": "String"
+        },
+        {
+          "api": {},
+          "doc": "The CF standard name (`eastward_wind`…), when the file gives one or the parameter is known",
+          "name": "standard_name",
+          "type": "Option<String>"
+        },
+        {
+          "api": {},
+          "doc": "Its units (`m s-1`, `K`…), when known",
+          "name": "units",
+          "type": "Option<String>"
+        },
+        {
+          "api": {
+            "ts": "{ kind: string; value: number }"
+          },
+          "doc": "The level: its kind (`height above ground`, `isobaric`…) and value (metres, pascals…), when the file gives one",
+          "name": "level",
+          "type": "Option<(String, f64)>"
+        },
+        {
+          "api": {},
+          "doc": "When it is valid (milliseconds since 1970, UTC), when the file gives it",
+          "name": "time",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {
+            "ts": "number"
+          },
+          "doc": "Columns, from west to east",
+          "name": "width",
+          "type": "usize"
+        },
+        {
+          "api": {
+            "ts": "number"
+          },
+          "doc": "Rows, from north to south",
+          "name": "height",
+          "type": "usize"
+        },
+        {
+          "api": {
+            "ts": "[west: number, south: number, east: number, north: number]"
+          },
+          "doc": "The longitudes and latitudes of the corner points: west, south, east, north (degrees; west in [-180, 180))",
+          "name": "bounds",
+          "type": "[f64;4]"
+        },
+        {
+          "api": {
+            "ts": "Float32Array"
+          },
+          "doc": "`width` × `height` values, row after row",
+          "name": "values",
+          "type": "Vec<f32>"
+        }
+      ],
+      "kind": "struct",
+      "name": "Grid"
+    },
+    {
+      "api": {
+        "interface": true
+      },
       "doc": "An element of an IFC model (a wall, a slab, a window, a stair…)",
       "fields": [
         {
@@ -2184,6 +2767,48 @@
       ],
       "kind": "struct",
       "name": "IfcSummary"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "How an image holds its fields: where its pixels are, the range of each component, how many fields one under the\nother (the first at the top)",
+      "fields": [
+        {
+          "api": {
+            "ts": "[west: number, south: number, east: number, north: number]"
+          },
+          "doc": "The longitudes and latitudes of the corner pixels: west, south, east, north (degrees)",
+          "name": "bounds",
+          "type": "[f64;4]"
+        },
+        {
+          "api": {
+            "ts": "[min: number, max: number]"
+          },
+          "doc": "The east component's range (m/s), red 0 to 255",
+          "name": "u",
+          "type": "[f64;2]"
+        },
+        {
+          "api": {
+            "ts": "[min: number, max: number]"
+          },
+          "doc": "The north component's range (m/s), green 0 to 255",
+          "name": "v",
+          "type": "[f64;2]"
+        },
+        {
+          "api": {
+            "ts": "number"
+          },
+          "doc": "Fields one under the other (1 by default)",
+          "name": "count",
+          "type": "Option<usize>"
+        }
+      ],
+      "kind": "struct",
+      "name": "ImageFields"
     },
     {
       "api": {
@@ -4120,6 +4745,252 @@
     },
     {
       "api": {
+        "class": true,
+        "deps": "map: GeoMap",
+        "engine_add": "addStreetWind",
+        "file": "weather/street-wind.api.ts",
+        "map_layer": true,
+        "method": "addStreetWind",
+        "options": "StreetWindOptions",
+        "types": "util/color.ts: Ramp"
+      },
+      "deps": [
+        {
+          "name": "map",
+          "type": "GeoMap"
+        }
+      ],
+      "doc": "The wind through a city's streets around the view, as particles at street level between the buildings of a vector\nbasemap: the air goes round the blocks and faster through the narrow streets (a potential flow round the buildings'\nfootprints, without wake). The square of streets around the view is solved on a decoding worker from street level\n(`minZoom`) and again once the view leaves its middle; a new wind far away (`setWind`) turns the flow at once,\nnothing solved again. `ready` resolves once the first square is shown",
+      "kind": "class",
+      "methods": [
+        {
+          "api": {
+            "default": "options.wind ?? [3, 2]",
+            "engine": "setStreetWind",
+            "setting": "wind"
+          },
+          "async": false,
+          "doc": "The wind far away, `[u, v]`: m/s towards the east and towards the north",
+          "export": "set_wind",
+          "flags": [],
+          "name": "set_wind",
+          "params": [
+            {
+              "api": {
+                "ts": "[u: number, v: number]"
+              },
+              "name": "wind",
+              "type": "Vec<f64>"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "default": "{ style: options.styleUrl, layers: options.layers, size: options.size, cell: options.cell, iterations: options.iterations, minZoom: options.minZoom }",
+            "engine": "setStreetWindStreets",
+            "internal": true,
+            "setting": "streets"
+          },
+          "async": false,
+          "doc": "@internal Where it reads its buildings and how finely it solves them (its options)",
+          "export": "set_streets",
+          "flags": [],
+          "name": "set_streets",
+          "params": [
+            {
+              "api": {
+                "ts": "{ style: string; layers?: readonly string[] | undefined; size?: number | undefined; cell?: number | undefined; iterations?: number | undefined; minZoom?: number | undefined }"
+              },
+              "name": "streets",
+              "type": "Page"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "default": "options.playing ?? true",
+            "engine": "setFlowPlaying",
+            "setting": "playing"
+          },
+          "async": false,
+          "doc": "Its particles move, a step each frame the map draws; false: they stop where they are",
+          "export": "set_playing",
+          "flags": [],
+          "name": "set_playing",
+          "params": [
+            {
+              "name": "playing",
+              "type": "bool"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "default": "{ colors: options.colors, width: options.width, opacity: options.opacity, height: options.height ?? 3, speed: options.speed, density: options.density }",
+            "engine": "setFlowStyle",
+            "merge": true,
+            "setting": "style"
+          },
+          "async": false,
+          "doc": "The look of its trails; a change gives some of it, the rest kept (those never given at their defaults)",
+          "export": "set_style",
+          "flags": [],
+          "name": "set_style",
+          "params": [
+            {
+              "api": {
+                "ts": "{ [K in keyof FlowStyle]?: FlowStyle[K] | undefined }"
+              },
+              "name": "style",
+              "type": "Page"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "query": "stepFlow",
+            "returns": "boolean | undefined"
+          },
+          "async": false,
+          "doc": "Moves the particles by `seconds` at once (a still image after so many steps, paused); whether they moved (none\nin view, or no square solved yet: the map stays idle)",
+          "export": "step",
+          "flags": [],
+          "name": "step",
+          "params": [
+            {
+              "name": "seconds",
+              "type": "f64"
+            }
+          ],
+          "returns": null
+        }
+      ],
+      "name": "StreetWindLayer"
+    },
+    {
+      "api": {
+        "options": true
+      },
+      "doc": "What `map.addStreetWind` takes: the basemap whose buildings it goes round, its square, the wind, the look of its\ntrails",
+      "fields": [
+        {
+          "api": {
+            "required": true
+          },
+          "doc": "The URL of the basemap's MapLibre style (`OPENFREEMAP_STYLES.liberty`): its first vector source holds the\nbuildings, read at its deepest level",
+          "name": "style_url",
+          "type": "String"
+        },
+        {
+          "api": {
+            "ts": "readonly string[]"
+          },
+          "doc": "The tiles' layers holding the buildings (default `['building', 'bati_surf']`: OpenMapTiles', the IGN's)",
+          "name": "layers",
+          "type": "Option<Vec<String>>"
+        },
+        {
+          "api": {
+            "ts": "[u: number, v: number]"
+          },
+          "doc": "The wind far away, `[u, v]`: m/s towards the east and towards the north (default `[3, 2]`)",
+          "name": "wind",
+          "type": "Option<Vec<f64>>"
+        },
+        {
+          "api": {},
+          "doc": "Side of the square solved around the view, metres (default 1200)",
+          "name": "size",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Side of a cell of its grid, metres (default 4): smaller, the narrow streets better seen, longer to solve",
+          "name": "cell",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "The solver's sweeps (default 300)",
+          "name": "iterations",
+          "type": "Option<u32>"
+        },
+        {
+          "api": {},
+          "doc": "No wind below this zoom (default 15, street level)",
+          "name": "min_zoom",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {
+            "option": true
+          },
+          "doc": "Particles moving, rounded up to a multiple of 4096 (default 16384)",
+          "name": "particles",
+          "type": "Option<u32>"
+        },
+        {
+          "api": {
+            "option": true
+          },
+          "doc": "Positions of a trail, one each 60th of a second (default 24): longer trails, more to draw",
+          "name": "trail",
+          "type": "Option<u32>"
+        },
+        {
+          "api": {},
+          "doc": "Moving from the start (default true); `setPlaying` and `step` after",
+          "name": "playing",
+          "type": "Option<bool>"
+        },
+        {
+          "api": {
+            "ts": "Ramp"
+          },
+          "doc": "The colors of the speeds (m/s), linear between them, up to 8 (default from calm blue to storm red)",
+          "name": "colors",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {},
+          "doc": "Width of a trail, CSS pixels (default 1.5)",
+          "name": "width",
+          "type": "Option<f32>"
+        },
+        {
+          "api": {},
+          "doc": "0 to 1 (default 0.9)",
+          "name": "opacity",
+          "type": "Option<f32>"
+        },
+        {
+          "api": {},
+          "doc": "Metres over the ground (default 3)",
+          "name": "height",
+          "type": "Option<f32>"
+        },
+        {
+          "api": {},
+          "doc": "Speed on screen: pixels a second for 10 m/s, whatever the zoom (default 60)",
+          "name": "speed",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Particles moving for each 100 × 100 CSS pixels of the view, the screen as dense at any zoom (default 60; at most\n`particles`)",
+          "name": "density",
+          "type": "Option<f64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "StreetWindOptions"
+    },
+    {
+      "api": {
         "keywords": true
       },
       "doc": "The sun of the map (`setSun`)",
@@ -5034,6 +5905,30 @@
     },
     {
       "api": {
+        "interface": true
+      },
+      "doc": "A field at a time: one of a model's hours (milliseconds since 1970; 0 for a field alone)",
+      "fields": [
+        {
+          "api": {
+            "ts": "Date | number"
+          },
+          "doc": "When it is valid (milliseconds since 1970)",
+          "name": "time",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "The field then",
+          "name": "field",
+          "type": "FlowField"
+        }
+      ],
+      "kind": "struct",
+      "name": "TimedField"
+    },
+    {
+      "api": {
         "input": true,
         "module": "geodesy",
         "record": true
@@ -5476,6 +6371,36 @@
       ],
       "kind": "struct",
       "name": "VpcFiles"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "Which grids `wind_fields` pairs: the east and north components by name (else by their standard names, or the\nnames models give them), at a level (else the first found)",
+      "fields": [
+        {
+          "api": {},
+          "doc": "The east component's name (`UGRD`, `u10`…)",
+          "name": "u",
+          "type": "Option<String>"
+        },
+        {
+          "api": {},
+          "doc": "The north component's name (`VGRD`, `v10`…)",
+          "name": "v",
+          "type": "Option<String>"
+        },
+        {
+          "api": {
+            "ts": "{ kind: string; value: number }"
+          },
+          "doc": "The level: its kind (`height above ground`, `isobaric`…) and value (metres, pascals…)",
+          "name": "level",
+          "type": "Option<(String, f64)>"
+        }
+      ],
+      "kind": "struct",
+      "name": "WindComponents"
     },
     {
       "api": {
