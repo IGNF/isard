@@ -297,6 +297,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   variants' `ts`, `generics`), a declared type in a module of its own (`file`), a map method's type parameters, and an
   optional field of a generated object as possibly undefined, as the hand-written ones.
 - A point cloud's points and their Eye-Dome Lighting drawn by the graphic engine's renderer (`renderer::points`, `renderer::edl`: one EDL per layer that asks for it); a point picked is numbered by `renderer::picking` as the frame drew it, its hit naming its node and its index there (`pointCloudPoint(id, index, node)`), so that a node loaded or dropped before the answer no longer names another point.
+- `npx isard-assets` is now `isard assets`, a command of isard's command line (`cargo install --path apps/tools`):
+  the same folder (web-ifc, the fonts, the known styles and their sprites) and the same options (`--base`, `--only`,
+  `--last-code`), the styles' list read from the one data file of the known styles. The npm package no longer has a
+  `bin`. The command line itself moved from `legacy/crates/tools` to `apps/tools`, an application beside
+  `isard-native`; `isard tiles` shows the tiles the ground streams (`GroundTiles`), as the map draws them, the most
+  wanted first, in place of the former selection and its priorities.
 
 ### Added
 

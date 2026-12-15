@@ -6,7 +6,7 @@ import type { RequestRules } from '../util/requests.ts';
 import type { CompressedTexture, TextureFormats } from '../wasm/isard_ktx2.js';
 
 /** web-ifc's build used by default (`ModelOptions.webIfc`): its module (`web-ifc-api.js`) and its WebAssembly
- * (`web-ifc.wasm`), which `isard-assets` copies to self-host them */
+ * (`web-ifc.wasm`), which `isard assets` copies to self-host them */
 export const WEB_IFC = 'https://cdn.jsdelivr.net/npm/web-ifc@0.0.78/';
 
 /** A model layer's file format (`ModelOptions.format`) */

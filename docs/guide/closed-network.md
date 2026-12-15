@@ -34,13 +34,14 @@ from the network:
 isard's own files (its engines, modules and workers, the Draco and KTX2 decoders among them) are served next to its
 module, from the application.
 
-## The files gathered: `isard-assets`
+## The files gathered: `isard assets`
 
-Where the internet is reachable, `isard-assets` gathers web-ifc, the fonts and the styles into a folder,
-to copy to the network's server; it prints what to give the map:
+Where the internet is reachable, `isard assets` gathers web-ifc, the fonts and the styles into a folder,
+to copy to the network's server; it prints what to give the map. It is a command of isard's command line
+([preparing data](./prepare)), installed from a clone of the repository with `cargo install --path apps/tools`:
 
 ```sh
-npx isard-assets isard-assets/ --base https://maps.example.mil/isard-assets/
+isard assets isard-assets/ --base https://maps.example.mil/isard-assets/
 #   --only ifc,fonts,styles            a part of them (default all)
 #   --last-code 0x24f                  the fonts' first ranges only (Latin); default all of Unicode
 ```
