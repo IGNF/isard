@@ -193,7 +193,8 @@ impl FlowLayer {
     }
 
     /// Its step in a frame at `now` (ms, the host's clock) while it plays, by the time since its last one (a 60th of a
-    /// second the first time); whether it asks for another frame (it plays)
+    /// second the first time); whether it asks for another frame: it plays and its field carries particles in view
+    /// (none: nothing moves until the view or the field changes, the map idles)
     pub fn advance(&mut self, gpu: &dyn Gpu, now: f64, camera: &Camera) -> bool {
         if !self.playing {
             return false;
@@ -204,7 +205,7 @@ impl FlowLayer {
         self.last_step = Some(now);
         self.step(gpu, seconds, camera);
 
-        true
+        self.trails.flow.carried()
     }
 
     /// The two fields around the time on the GPU and how far between them, a field sent only when it is not there

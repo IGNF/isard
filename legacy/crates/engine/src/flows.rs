@@ -32,7 +32,7 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
             }) else {
                 continue;
             };
-            let flow = if layer.is::<StreetWindLayer>() {
+            if layer.is::<StreetWindLayer>() {
                 let Some(street) = layer.downcast_mut::<StreetWindLayer>() else {
                     continue;
                 };
@@ -44,14 +44,10 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
                         step.wake_at = Some(step.wake_at.map_or(street.retry_at(), |at| at.min(street.retry_at())));
                     }
                 }
-                &mut street.flow
+                step.again |= street.advance(gpu, now, camera);
             } else if let Some(flow) = layer.downcast_mut::<FlowLayer>() {
-                flow
-            } else {
-                continue;
-            };
-
-            step.again |= flow.advance(gpu, now, camera);
+                step.again |= flow.advance(gpu, now, camera);
+            }
         }
 
         step

@@ -14,6 +14,7 @@ use super::wind::FlowField;
 use crate::maplibre_style::load::{NoArchives, StyleInput, load_style};
 use crate::vector_tiles::mvt::{self, GeometryType};
 use isard_map::camera::Camera;
+use isard_rhi::memory::Gpu;
 use isard_system::{Fetch, HostedTasks, IntoBytes, Output, Priority, Request, Task, next_task_id};
 use serde::Deserialize;
 
@@ -478,7 +479,7 @@ impl StreetWindLayer {
 
         let (x, y) = (camera.center.x, camera.center.y);
 
-        if camera.zoom < self.streets.min_zoom || self.streets.style.is_empty() {
+        if !self.at_street_level(camera) {
             if self.square.take().is_some() {
                 self.cancel(tasks);
                 let none = no_field(x, y);
@@ -527,6 +528,17 @@ impl StreetWindLayer {
         self.square = Some(square);
 
         Ok(changed)
+    }
+
+    /// Its particles' step in a frame at `now` (ms, the host's clock) for the view of `camera`, after `follow`: none
+    /// below street level, where it shows nothing (the map idles); whether it asks for another frame
+    pub fn advance(&mut self, gpu: &dyn Gpu, now: f64, camera: &Camera) -> bool {
+        self.at_street_level(camera) && self.flow.advance(gpu, now, camera)
+    }
+
+    /// The view of `camera` is close enough to the streets for them to be solved and shown
+    fn at_street_level(&self, camera: &Camera) -> bool {
+        camera.zoom >= self.streets.min_zoom && !self.streets.style.is_empty()
     }
 
     /// The square's flows as the flow layer's basis, on the square's grid of longitudes and latitudes
@@ -816,5 +828,55 @@ mod tests {
         assert!(layer.follow(&mut tasks, &street, 0.0).is_err());
         assert_eq!(layer.follow(&mut tasks, &street, 500.0), Ok(false));
         assert!(layer.follow(&mut tasks, &street, 1000.0).is_err());
+    }
+
+    #[test]
+    fn below_street_level_the_particles_neither_move_nor_ask_for_a_frame() {
+        let gpu = isard_rhi::memory::Numbers::default();
+        let mut tasks = HostedTasks::default();
+        let mut layer = layer(&mut tasks);
+        let mut camera = Camera::new(2.3376, 48.8606, 16.0);
+        // A wind of 1 m/s towards the east over the view and well past it
+        let field = |u: f32, v: f32| FlowField {
+            width: 2,
+            height: 2,
+            u: vec![u; 4],
+            v: vec![v; 4],
+            bounds: [2.3, 48.8, 2.4, 48.9],
+        };
+
+        camera.width = 800.0;
+        camera.height = 600.0;
+        layer.flow.set_basis(field(1.0, 0.0), field(0.0, 1.0));
+        layer.flow.set_weights(1.0, 0.0);
+        layer.flow.set_playing(true);
+        assert!(layer.advance(&gpu, 0.0, &camera));
+        assert!(layer.advance(&gpu, 20.0, &camera));
+
+        let ring = layer.flow.trails.flow.ring();
+
+        camera.zoom = 12.0;
+        assert!(!layer.advance(&gpu, 40.0, &camera));
+        assert!(!layer.advance(&gpu, 60.0, &camera));
+        assert_eq!(layer.flow.trails.flow.ring(), ring);
+
+        // Back at street level, they move again
+        camera.zoom = 16.0;
+        assert!(layer.advance(&gpu, 80.0, &camera));
+    }
+
+    #[test]
+    fn a_flow_with_no_value_in_view_asks_for_no_frame() {
+        let gpu = isard_rhi::memory::Numbers::default();
+        let mut tasks = HostedTasks::default();
+        let mut layer = layer(&mut tasks);
+        let mut camera = Camera::new(2.3376, 48.8606, 16.0);
+
+        camera.width = 800.0;
+        camera.height = 600.0;
+        layer.flow.set_basis(no_field(0.5, 0.5), no_field(0.5, 0.5));
+        layer.flow.set_playing(true);
+        assert!(!layer.flow.advance(&gpu, 0.0, &camera));
+        assert!(!layer.flow.advance(&gpu, 20.0, &camera));
     }
 }

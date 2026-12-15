@@ -225,6 +225,8 @@ pub struct Flow {
     seed: u64,
     /// Seconds of the page's time not stepped yet (less than `SLOT_SECONDS`)
     pending: f64,
+    /// The field carried particles in the last slot stepped, or will at the next (`advance`)
+    carried: bool,
 }
 
 impl Flow {
@@ -258,6 +260,7 @@ impl Flow {
             },
             seed: 0x9e37_79b9_7f4a_7c15,
             pending: 0.0,
+            carried: false,
         }
     }
 
@@ -283,6 +286,13 @@ impl Flow {
     #[must_use]
     pub fn drawn(&self) -> usize {
         self.moving.iter().copied().max().unwrap_or(0)
+    }
+
+    /// Whether the field carried particles in the last slot stepped, or will at the next: none (no field, none of its
+    /// values in view, or no step yet), nothing moves until the view or the field changes, the map idles
+    #[must_use]
+    pub fn carried(&self) -> bool {
+        self.carried
     }
 
     /// The Mercator origin of the positions uploaded
@@ -435,13 +445,15 @@ impl Flow {
         }
         while self.pending >= SLOT_SECONDS - 1e-9 {
             self.pending -= SLOT_SECONDS;
-            moved |= self.advance(spawn, &mut upload);
+            self.carried = self.advance(spawn, &mut upload);
+            moved |= self.carried;
         }
 
         moved
     }
 
-    /// One step of the particles (`SLOT_SECONDS`), their new slot uploaded; whether the field carried any
+    /// One step of the particles (`SLOT_SECONDS`), their new slot uploaded; whether the field carried any or one was
+    /// born where it carries it at the next step
     fn advance(&mut self, spawn: &Spawn, upload: &mut impl FnMut(usize, &[f32])) -> bool {
         if self.field.width == 0 {
             return false;
@@ -490,8 +502,10 @@ impl Flow {
         }
         self.staged = active;
 
-        // Those carried by the field this step (none: a field with no value in view, nothing to draw again)
+        // Those carried by the field this step, and whether one was born where the field has a value (it moves at the
+        // next step): neither, a field with no value in view, nothing to draw again
         let mut carried = 0;
+        let mut born_carried = false;
 
         for i in 0..active {
             let mut p = self.particles[i];
@@ -512,6 +526,7 @@ impl Flow {
                 (true, u.hypot(v))
             } else {
                 p = self.born(bounds, spawn);
+                born_carried = born_carried || self.field.at(p.lon, p.lat).is_some();
 
                 (false, 0.0)
             };
@@ -541,7 +556,7 @@ impl Flow {
             upload(self.head * rows, &self.staging[..upload_rows * ROW * 4]);
         }
 
-        carried > 0
+        carried > 0 || born_carried
     }
 }
 
