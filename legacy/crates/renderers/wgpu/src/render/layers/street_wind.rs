@@ -9,7 +9,6 @@ use isard_engine::layer::SceneLayer;
 use isard_graphic_engine::renderer::draw::{DrawList, Resources};
 use isard_layers::fields::layer::FlowLayer;
 use isard_layers::fields::street_wind::StreetWindLayer;
-#[cfg(target_arch = "wasm32")]
 use isard_layers::fields::street_wind::Streets;
 use wasm_bindgen::prelude::*;
 
@@ -77,17 +76,8 @@ impl Engine {
     #[wasm_bindgen(js_name = setStreetWindStreets)]
     pub fn set_street_wind_streets(&mut self, id: u32, streets: &JsValue) -> Result<(), crate::host::Error> {
         let json = js_sys::JSON::stringify(streets).map_or_else(|_| "{}".into(), String::from);
-        let streets = Streets::from_json(&json)?;
-        let Some((_, isard_engine::map::Slot::Layer(layer))) = self.map.layers.iter_mut().find(|(i, _)| *i == id)
-        else {
-            return Ok(());
-        };
-        let layer: &mut dyn std::any::Any = layer.as_mut();
 
-        if let Some(layer) = layer.downcast_mut::<StreetWindLayer>() {
-            layer.set_streets(streets, &mut self.map.street_wind_tasks);
-            (self.redraw)();
-        }
+        self.street_wind_streets(id, Streets::from_json(&json)?);
 
         Ok(())
     }
@@ -115,5 +105,45 @@ impl Engine {
     pub fn street_wind_failed(&mut self, request: u32, error: String) {
         self.map.street_wind_tasks.arrived(request, Err(error));
         (self.redraw)();
+    }
+}
+
+/// The street wind natively: its streets, its wind far away and the threads solving its squares, given by the
+/// application
+#[cfg(not(target_arch = "wasm32"))]
+impl Engine {
+    /// A street wind layer's streets (`Streets`): its square solved again
+    pub fn set_street_wind_streets(&mut self, id: u32, streets: Streets) {
+        self.street_wind_streets(id, streets);
+    }
+
+    /// A street wind layer's wind far away, `u` m/s towards the east and `v` towards the north: its flows mixed at once
+    pub fn set_street_wind(&mut self, id: u32, [u, v]: [f64; 2]) {
+        if let Some(layer) = self.layer_mut::<StreetWindLayer>(id) {
+            layer.set_wind(u, v);
+            (self.redraw)();
+        }
+    }
+
+    /// Where the street wind layers' squares are solved from now on: threads running
+    /// `isard_layers::fields::street_wind::download_and_solve` (the application's network)
+    pub fn set_street_wind_tasks(&mut self, host: Box<dyn isard_system::Tasks>) {
+        self.map.street_wind_tasks.set_host(host);
+    }
+}
+
+impl Engine {
+    /// Street wind layer `id`'s streets, its square solved again at the next frame
+    fn street_wind_streets(&mut self, id: u32, streets: Streets) {
+        let Some((_, isard_engine::map::Slot::Layer(layer))) = self.map.layers.iter_mut().find(|(i, _)| *i == id)
+        else {
+            return;
+        };
+        let layer: &mut dyn std::any::Any = layer.as_mut();
+
+        if let Some(layer) = layer.downcast_mut::<StreetWindLayer>() {
+            layer.set_streets(streets, &mut self.map.street_wind_tasks);
+            (self.redraw)();
+        }
     }
 }

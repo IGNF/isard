@@ -68,6 +68,7 @@ const SOURCE_TILES: usize = 64;
 
 /// The map's engine on Metal: its layers the scene's (`SceneLayer`), nothing of the backend's beside a raster's tiles
 use isard_layers::fields::layer::FlowLayer;
+use isard_layers::fields::street_wind::StreetWindLayer;
 
 type MetalMap = Map<dyn SceneLayer, ()>;
 
@@ -91,6 +92,8 @@ pub struct Options {
     pub point_clouds: Vec<String>,
     /// The wind of a model's file over the map (`--wind`)
     pub wind: Option<String>,
+    /// The wind through the streets for a wind far away towards the east and the north, m/s (`--street-wind`)
+    pub street_wind: Option<[f64; 2]>,
 }
 
 /// Runs the map on Metal in a window until it is closed
@@ -766,6 +769,7 @@ impl Drawing {
             });
         add_point_clouds(&mut drawing, &options.point_clouds, http.clone(), wake);
         add_wind(&mut drawing, options.wind.as_deref());
+        add_street_wind(&mut drawing, options.street_wind, http.clone(), wake);
         let shared = Arc::new(Shared::new(http, SOURCE_TILES));
         let style = SharedStyle::default();
 
@@ -1552,6 +1556,29 @@ fn add_wind(drawing: &mut Drawing, path: Option<&str>) {
         Ok(layer) => _ = drawing.map.layers.add(Slot::Layer(Box::new(layer))),
         Err(error) => eprintln!("isard-native: the wind: {error}"),
     }
+}
+
+/// The wind through the streets around the view (`--street-wind`), as with wgpu: a street wind layer, its particles
+/// moving, its squares solved on threads through `http`
+fn add_street_wind(drawing: &mut Drawing, wind: Option<[f64; 2]>, http: isard_system::native::Network, wake: &Wake) {
+    let Some([u, v]) = wind else {
+        return;
+    };
+    let threads = match super::street_wind_threads(http, wake) {
+        Ok(threads) => threads,
+        Err(error) => return eprintln!("isard-native: the street wind's threads: {error}"),
+    };
+    let flow = match FlowLayer::new(drawing.renderer.memory(), 16384, 24) {
+        Ok(flow) => flow,
+        Err(error) => return eprintln!("isard-native: the street wind: {error}"),
+    };
+    let mut layer = StreetWindLayer::new(flow);
+
+    drawing.map.street_wind_tasks.set_host(Box::new(threads));
+    layer.set_streets(super::street_wind_streets(), &mut drawing.map.street_wind_tasks);
+    layer.set_wind(u, v);
+    layer.flow.set_playing(true);
+    _ = drawing.map.layers.add(Slot::Layer(Box::new(layer)));
 }
 
 impl Drawing {
