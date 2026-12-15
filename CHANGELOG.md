@@ -927,6 +927,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- The trees, street lamps and furniture of a vector basemap held the main thread while the map moved (`trees`: 44 ms
+  of main thread a frame, 66 long tasks over a drag): every frame each model layer worked out again, for a hundred
+  thousand instances, their Mercator positions and their latitudes' cosines to pick those in view, twice with a sun.
+  Their spheres are now kept while the instances and the relief under them stay the same
+  (`isard_layers::city::models::InstanceSpheres`), the camera's picked once a frame, the sun's merged with it, and the
+  instances' matrices built in three by three: 18 ms a frame and half the long tasks' time, measured under load.
+
 - `pickFeature` and the hover on a vector tile layer named another feature when a tile was loaded or let go between
   the picking pass and its answer: the page numbered the features again at the answer. The answer now keeps the
   numbering of the frame the pass was drawn with.

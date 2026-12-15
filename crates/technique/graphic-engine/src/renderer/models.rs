@@ -60,12 +60,6 @@ pub fn pack_instance(out: &mut Vec<f32>, place: Option<&InstancePlace>) {
     out.extend([cos_lat, sin_lat, cos_lon, sin_lon].map(|t| t as f32));
 }
 
-/// The altitude instance `i` was packed at (`pack_instance`) in `floats`; none past them
-#[must_use]
-pub fn packed_altitude(floats: &[f32], i: usize) -> Option<f32> {
-    floats.get(i * INSTANCE_FLOATS + 2).copied()
-}
-
 /// A primitive's uniforms (`models.wgsl`'s `Primitive`)
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -408,8 +402,6 @@ mod tests {
         assert_eq!(&floats[..3], &[0.25, -0.5, 12.0]);
         assert_eq!(&floats[12..15], &[1.0, 2.0, 3.0]);
         assert_eq!(&floats[17..21], &[1.0, 0.0, 1.0, 0.0]);
-        assert_eq!(packed_altitude(&floats, 0), Some(12.0));
         assert!(floats[INSTANCE_FLOATS..].iter().all(|&f| f == 0.0));
-        assert_eq!(packed_altitude(&floats, 2), None);
     }
 }
