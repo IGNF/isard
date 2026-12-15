@@ -110,7 +110,6 @@ export const METHODS = [
   'circleRing',
   'circleStyle',
   'clamp',
-  'classPalette',
   'clear',
   'clearClipVolume',
   'clearPanorama',

@@ -21,6 +21,16 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `legacy/crates/lidar` is gone. The native application shows a point cloud (`isard-native --pointcloud <url>`), decoded
   on the application's threads. Natively `add_point_cloud` returns a `Result`, takes its CRS through
   `own_or_built_in`, and a style's color is a `PointColor`. The web API is unchanged.
+- **The point cloud layer's API is declared in Rust and generated** (slice 21.5b): `addPointCloud`'s options, its style
+  (`isard-layers::lidar::style::PointCloudStyle`, read by the engine: a malformed style, a color that is not a CSS
+  color, throws at `addPointCloud` or `setStyle`), `lidarHd` and `vpcFiles` (`lidar/pointclouds.api.ts`). Direct API
+  changes: `vpcFiles(vpc, options)` returns the layer's options, `addPointCloud(vpcFiles(x))` (it gave `files`); the
+  `format` option is removed (the engine tells the format by the URL) and so are the layer's `url`, `format` and
+  `options` properties; `featureAt(index, node)` returns a GeoJSON Feature (a Point, the point's attributes as
+  properties), `node` the hit's (`FeatureHit.node`, given for vector tiles and point clouds); `CLASSIFICATIONS` and
+  `ELEVATION_RAMP` are no longer exported (the default classes and ramp are the engine's). The engine reads the files
+  itself (`addPointCloud(url, files, minZoom, crs, …)`; `setPointCloudFiles` and `pointCloudFiles` are gone), the
+  page's CRS through `pageCrs`.
 - Point clouds loaded as tasks, natively on the application's threads and in a browser on the decoding workers
   (`isard-layers::lidar::task`, the point cloud module's `runPointCloudTask`): a file's head, a hierarchy page, a
   cloud's files and a node's points downloaded through the `Fetch` port (range requests) and decoded in one place;
