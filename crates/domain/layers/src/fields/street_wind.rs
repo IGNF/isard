@@ -168,7 +168,13 @@ impl Rings {
     /// # Errors
     ///
     /// The tile does not decode
-    pub fn add_tile(&mut self, task: &StreetWindTask, z: u32, (column, row): (i64, u32), bytes: &[u8]) -> Result<(), String> {
+    pub fn add_tile(
+        &mut self,
+        task: &StreetWindTask,
+        z: u32,
+        (column, row): (i64, u32),
+        bytes: &[u8],
+    ) -> Result<(), String> {
         let layers = mvt::decode(bytes, |name| task.layers.iter().any(|l| l == name)).map_err(|e| e.to_string())?;
         let n = f64::from(1_u32 << z.min(31));
         let [x0, y0, x1, y1] = task.bounds;
@@ -227,8 +233,18 @@ impl Rings {
 #[must_use]
 pub fn solve(task: &StreetWindTask, rings: &Rings) -> StreetFlows {
     let (width, height) = (task.size.0 as usize, task.size.1 as usize);
-    let ring_start: Vec<u32> = rings.ring_start.iter().copied().chain([(rings.points.len() / 2) as u32]).collect();
-    let polygon_start: Vec<u32> = rings.polygon_start.iter().copied().chain([rings.ring_start.len() as u32]).collect();
+    let ring_start: Vec<u32> = rings
+        .ring_start
+        .iter()
+        .copied()
+        .chain([(rings.points.len() / 2) as u32])
+        .collect();
+    let polygon_start: Vec<u32> = rings
+        .polygon_start
+        .iter()
+        .copied()
+        .chain([rings.ring_start.len() as u32])
+        .collect();
     let solid = isard_analysis::street_wind::mask(&rings.points, &ring_start, &polygon_start, width, height);
     let iterations = task.iterations as usize;
 
@@ -434,7 +450,10 @@ impl StreetWindLayer {
         // Half the square in Mercator, at the view's latitude
         let half = self.streets.size / 2.0 / (EARTH_METRES * latitude(y).to_radians().cos());
 
-        if let Some(Square { bounds: [west, north, east, south], .. }) = self.square
+        if let Some(Square {
+            bounds: [west, north, east, south],
+            ..
+        }) = self.square
             && (x - f64::midpoint(west, east)).abs() < half / 3.0
             && (y - f64::midpoint(north, south)).abs() < half / 3.0
         {
@@ -470,7 +489,11 @@ impl StreetWindLayer {
 
     /// The square's flows as the flow layer's basis, on the square's grid of longitudes and latitudes
     fn show(&mut self, flows: StreetFlows) {
-        let Some(Square { bounds: [west, north, east, south], size: (width, height) }) = self.square else {
+        let Some(Square {
+            bounds: [west, north, east, south],
+            size: (width, height),
+        }) = self.square
+        else {
             return;
         };
         let bounds = [longitude(west), latitude(south), longitude(east), latitude(north)];

@@ -132,6 +132,10 @@ name = "fields_characterization"
 required-features = ["fields"]
 
 [[test]]
+name = "fields_street_wind"
+required-features = ["fields"]
+
+[[test]]
 name = "lidar_style"
 required-features = ["lidar"]
 
