@@ -16,6 +16,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   (`city/tileset.ts` is gone). `isard-graphic-engine`'s streaming reads the tree where a caller looks besides the view
   (`Streaming::explore`, `region_ends`: several regions at once, a given number of tilesets deep). isard's generator
   sends a wait's parameters to the engine at each asking.
+- `npx isard …` runs isard's command line (the Rust tool of `apps/tools`: `npx isard assets` for a closed network)
+  from the npm package `isard`, without Rust, the way Biome ships its own: its binary for each platform in its own
+  package (`isard-cli-darwin-arm64`, `isard-cli-darwin-x64`, `isard-cli-linux-x64`, `isard-cli-linux-arm64`,
+  `isard-cli-win32-x64`), at isard's version, which `isard` lists as optional dependencies so that npm installs the
+  machine's only; `bin/isard.js` runs it (`ISARD_BINARY` for another binary). The Release workflow builds the five
+  binaries, publishes their packages before `isard` and attaches them to the GitHub release.
 
 ### Changed
 

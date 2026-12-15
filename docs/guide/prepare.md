@@ -10,8 +10,9 @@ needs no CRS, no geoid and no turn, and gives the numbers the map would have giv
 cargo run --release -p isard-tools -- reproject parcels.geojson parcels-wgs84.geojson
 ```
 
-`cargo install --path apps/tools` puts the `isard` binary on the PATH (from a clone of the repository: Rust's toolchain,
-nothing else); `isard help` lists the commands.
+`npx isard help` runs it from the npm package `isard`, without Rust (its binary for macOS, Linux with glibc or Windows,
+installed with it), and lists the commands. From a clone of the repository, `cargo install --path apps/tools` puts the
+`isard` binary on the PATH (Rust's toolchain, nothing else).
 
 ## Prepared, or on the fly
 
