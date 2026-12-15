@@ -13,7 +13,8 @@ const made = (fill: (db: Database) => void, pageSize = 1024) => {
   const db = new Database(path);
 
   db.run(`PRAGMA page_size = ${pageSize}`);
-  fill(db);
+  // One transaction: each insert in its own would wait for the disk, seconds on a CI runner
+  db.transaction(() => fill(db))();
   db.close();
 
   const bytes = readFileSync(path);
