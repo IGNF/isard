@@ -5,7 +5,7 @@
 
 use super::cut::{CutTile, cut_tile};
 use super::mesh::{TileFills, TileLines, TileMesh, tessellate, tile_corners};
-use super::mvt;
+use super::mvt::{self, TileLayer};
 use super::styles::{self, StyledTile, TileAt};
 use crate::city::RoofMode;
 use crate::city::extrusion::Roofs;
@@ -46,16 +46,30 @@ pub fn prepare(
     prism: bool,
 ) -> Result<PreparedTile, mvt::Error> {
     let layers = mvt::decode(bytes, styles::source_layers(style))?;
+
+    Ok(prepare_decoded(style, layers, at, roofs, prism))
+}
+
+/// The tile `at` prepared from its decoded `layers` (`prepare`), which may hold more layers than `style` reads (those
+/// its labels read)
+#[must_use]
+pub fn prepare_decoded(
+    style: &Style,
+    layers: Vec<TileLayer>,
+    at: TileAt,
+    roofs: RoofMode,
+    prism: bool,
+) -> PreparedTile {
     let styled = styles::style_tile(style, &layers, at);
     let cut = cut_tile(&styled.features, &layers, &at, roofs, style.layers.len());
     let mesh = mesh_of(&cut, &raised(style), prism);
 
-    Ok(PreparedTile {
+    PreparedTile {
         styled,
         layer_names: layers.into_iter().map(|l| l.name).collect(),
         cut,
         mesh,
-    })
+    }
 }
 
 /// A cut tile made ready for the GPU (`mesh::tessellate`): the polygons of the `raised` sublayers extruded

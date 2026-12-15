@@ -1,7 +1,8 @@
 //! The labels: the candidates of a dense tile (`labels::candidates`: the 1,397 labels of Liberty on a tile of Paris'
 //! middle at zoom 16.2, as the characterization records them), the collision grid of the boxes taken on screen
 //! (`isard-graphic-engine::renderer::collisions`) and a symbol layer's labels placed along their lines
-//! (`labels::placement`). `cargo bench -p isard-layers --bench labels`.
+//! (`labels::placement`); the task of that tile, without and with its labels shaped (`vector_tiles::task`, the glyph
+//! ranges read before). `cargo bench -p isard-layers --bench labels`.
 
 use criterion::{Criterion, criterion_group, criterion_main};
 use flate2::read::GzDecoder;
@@ -11,9 +12,15 @@ use isard_layers::labels::candidates::{LabelStyle, LabelTile, candidates};
 use isard_layers::labels::placement::{Labels, Scene, build, text_style};
 use isard_layers::maplibre_style::json::Json;
 use isard_layers::vector_tiles::mvt;
+use isard_layers::vector_tiles::task::{self, TaskStyle, VectorTileTask};
 use isard_map::camera::Camera;
+use isard_map::camera::tiles::tile_key;
+use isard_system::{Clock, Fetch, FetchError, Request};
 use std::hint::black_box;
 use std::io::Read;
+use std::pin::pin;
+use std::task::{Context, Poll, Waker};
+use std::time::Duration;
 
 fn camera(zoom: f64) -> Camera {
     let mut c = Camera::new(2.35, 48.85, zoom);
@@ -112,6 +119,11 @@ fn label_placement(c: &mut Criterion) {
 
 /// A file the visual tests recorded, by its URL
 fn recorded(url: &str) -> Vec<u8> {
+    try_recorded(url).expect("recorded")
+}
+
+/// A file the visual tests recorded, by its URL, None if they did not
+fn try_recorded(url: &str) -> Option<Vec<u8>> {
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../..");
     let manifest = std::fs::read_to_string(format!("{root}/tests/visual/fixtures/manifest.json")).expect("manifest");
     let manifest = Json::parse(&manifest).expect("JSON");
@@ -120,15 +132,73 @@ fn recorded(url: &str) -> Vec<u8> {
     };
     let (key, _) = entries
         .iter()
-        .find(|(_, e)| e.get("url").and_then(Json::as_str) == Some(url) && e.get("range").is_none())
-        .expect("recorded");
+        .find(|(_, e)| e.get("url").and_then(Json::as_str) == Some(url) && e.get("range").is_none())?;
     let mut bytes = Vec::new();
 
     GzDecoder::new(std::fs::File::open(format!("{root}/tests/visual/fixtures/{key}.gz")).expect("file"))
         .read_to_end(&mut bytes)
         .expect("gzip");
 
-    bytes
+    Some(bytes)
+}
+
+/// The recordings as a network that answers at once
+struct Recordings;
+
+impl Fetch for Recordings {
+    type Body = Vec<u8>;
+
+    #[expect(clippy::unused_async_trait_impl, reason = "answered at once")]
+    async fn fetch(&self, request: &Request) -> Result<Option<Vec<u8>>, FetchError> {
+        Ok(try_recorded(&request.url))
+    }
+}
+
+impl Clock for Recordings {
+    async fn sleep(&self, _: Duration) {}
+}
+
+/// A future whose every wait ends at once, polled to its end
+fn block_on<F: Future>(future: F) -> F::Output {
+    match pin!(future).poll(&mut Context::from_waker(Waker::noop())) {
+        Poll::Ready(output) => output,
+        Poll::Pending => panic!("a recording never waits"),
+    }
+}
+
+fn tile_task(c: &mut Criterion) {
+    let json = String::from_utf8(recorded("https://tiles.openfreemap.org/styles/liberty")).expect("UTF-8");
+    let style = Json::parse(&json).expect("JSON");
+    let layers = style.get("layers").expect("layers").to_string();
+    let glyphs = style.get("glyphs").and_then(Json::as_str).expect("glyphs");
+    let tiles = "https://tiles.openfreemap.org/planet/20261011_080001_pt/{z}/{x}/{y}.pbf";
+    let plain = TaskStyle::to_json(&layers, tiles, 14, isard_layers::city::RoofMode::Data);
+    let labelled = TaskStyle::with_labels(&plain, &layers, glyphs, true);
+    let task = VectorTileTask {
+        version: 0,
+        key: tile_key(14, 8297, 5634),
+        deepest: 14,
+        prism: false,
+        with_source: false,
+        restyle: false,
+    };
+    let source = recorded("https://tiles.openfreemap.org/planet/20261011_080001_pt/14/8297/5634.pbf");
+
+    for (name, json) in [("a tile's task", &plain), ("a tile's task with its labels", &labelled)] {
+        let style = TaskStyle::read(json.as_bytes()).expect("a style");
+
+        // Its glyph ranges read first, as a worker has them after its first tiles
+        block_on(task::download_and_run(
+            &Recordings,
+            &Recordings,
+            &style,
+            &task.to_bytes(),
+        ))
+        .expect("a tile");
+        c.bench_function(name, |b| {
+            b.iter(|| black_box(task::run((&style, 0), &task, &source, &[]).expect("a tile")));
+        });
+    }
 }
 
 fn tile_candidates(c: &mut Criterion) {
@@ -152,5 +222,11 @@ fn tile_candidates(c: &mut Criterion) {
     });
 }
 
-criterion_group!(benches, tile_candidates, collision_placement, label_placement);
+criterion_group!(
+    benches,
+    tile_task,
+    tile_candidates,
+    collision_placement,
+    label_placement
+);
 criterion_main!(benches);

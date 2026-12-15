@@ -8,13 +8,14 @@ use super::mesh::TilePiece;
 use super::prepare::PreparedTile;
 use super::style_layers::{clamp_range, ranges};
 use crate::city::extrusion::Block;
+use crate::labels::tile::TileLabels;
 use bytemuck::Pod;
 use glam::DVec2;
 use isard_graphic_engine::renderer::tiles::ReadyTile;
 use isard_graphic_engine::scene::shapes::Vertex;
 
 /// How many arrays a packed tile holds
-const ARRAYS: usize = 24;
+const ARRAYS: usize = 31;
 
 /// A prepared tile read from its buffer: the arrays the engine installs it from, borrowed from the buffer
 #[derive(Debug, PartialEq)]
@@ -70,6 +71,20 @@ pub struct Packed<'a> {
     pub layer_names: &'a [u8],
     /// The byte length of each layer name
     pub layer_name_lengths: &'a [u32],
+    /// Its labels (`labels::tile::TileLabels`, the style asking for them): each label's style layer
+    pub label_layers: &'a [u32],
+    /// Their anchors (Mercator x, y)
+    pub label_anchors: &'a [f64],
+    /// Their texts' collision boxes
+    pub label_boxes: &'a [f32],
+    /// Their styles
+    pub label_styles: &'a [f32],
+    /// Their glyphs' quads, each naming its glyph by its code point and its font's number
+    pub label_quads: &'a [f32],
+    /// The lines their texts follow
+    pub label_paths: &'a [f64],
+    /// The fonts the quads name, each ended by a new line (UTF-8)
+    pub label_fonts: &'a [u8],
     /// The MVT bytes of the source tile it was cut from (empty: the source has no tile there), which the picking reads
     /// a feature's properties from; None when the task was not asked for them (the engine keeps them from another tile
     /// of the same source tile)
@@ -84,9 +99,9 @@ fn push(words: &mut Vec<u64>, bytes: &[u8]) {
     bytemuck::cast_slice_mut::<u64, u8>(&mut words[start..])[..bytes.len()].copy_from_slice(bytes);
 }
 
-/// `tile` packed into one buffer, with `source`, its source tile's bytes if given
+/// `tile` packed into one buffer with its `labels`, and `source`, its source tile's bytes if given
 #[must_use]
-pub fn pack(tile: &PreparedTile, source: Option<&[u8]>) -> Vec<u64> {
+pub fn pack(tile: &PreparedTile, labels: &TileLabels, source: Option<&[u8]>) -> Vec<u64> {
     let mesh = &tile.mesh;
     let (fills, circles) = (&tile.cut.fills, &tile.cut.circles);
     let pairs = |ranges: &[(u32, u32)]| -> Vec<u32> { ranges.iter().flat_map(|&(a, b)| [a, b]).collect() };
@@ -97,6 +112,7 @@ pub fn pack(tile: &PreparedTile, source: Option<&[u8]>) -> Vec<u64> {
         .collect();
     let names = tile.layer_names.concat();
     let name_lengths: Vec<u32> = tile.layer_names.iter().map(|n| n.len() as u32).collect();
+    let fonts: String = labels.fonts.iter().flat_map(|f| [f.as_str(), "\n"]).collect();
 
     Packed {
         prism: mesh.prism,
@@ -124,6 +140,13 @@ pub fn pack(tile: &PreparedTile, source: Option<&[u8]>) -> Vec<u64> {
         bounds: &[mesh.min.x, mesh.min.y, mesh.max.x, mesh.max.y],
         layer_names: names.as_bytes(),
         layer_name_lengths: &name_lengths,
+        label_layers: &labels.layers,
+        label_anchors: &labels.anchors,
+        label_boxes: &labels.boxes,
+        label_styles: &labels.styles,
+        label_quads: &labels.quads,
+        label_paths: &labels.paths,
+        label_fonts: fonts.as_bytes(),
         source,
     }
     .write()
@@ -170,6 +193,13 @@ impl<'a> Packed<'a> {
             bounds: &[],
             layer_names: &[],
             layer_name_lengths: &[],
+            label_layers: &[],
+            label_anchors: &[],
+            label_boxes: &[],
+            label_styles: &[],
+            label_quads: &[],
+            label_paths: &[],
+            label_fonts: &[],
             source: None,
         }
     }
@@ -207,6 +237,13 @@ impl<'a> Packed<'a> {
         add(bytemuck::cast_slice(self.bounds));
         add(self.layer_names);
         add(bytemuck::cast_slice(self.layer_name_lengths));
+        add(bytemuck::cast_slice(self.label_layers));
+        add(bytemuck::cast_slice(self.label_anchors));
+        add(bytemuck::cast_slice(self.label_boxes));
+        add(bytemuck::cast_slice(self.label_styles));
+        add(bytemuck::cast_slice(self.label_quads));
+        add(bytemuck::cast_slice(self.label_paths));
+        add(self.label_fonts);
         add(self.source.unwrap_or_default());
 
         let flags = u64::from(self.prism) | (u64::from(self.source.is_some()) << 1) | (u64::from(self.restyled) << 2);
@@ -263,6 +300,13 @@ impl<'a> Packed<'a> {
             bounds: numbers(next()?)?,
             layer_names: next()?,
             layer_name_lengths: numbers(next()?)?,
+            label_layers: numbers(next()?)?,
+            label_anchors: numbers(next()?)?,
+            label_boxes: numbers(next()?)?,
+            label_styles: numbers(next()?)?,
+            label_quads: numbers(next()?)?,
+            label_paths: numbers(next()?)?,
+            label_fonts: next()?,
             source: (header[0] & 2 != 0).then_some(next()?),
         })
     }
@@ -384,7 +428,7 @@ mod tests {
     #[test]
     fn a_packed_tile_reads_back_as_it_was_prepared() {
         let tile = prepared();
-        let words = pack(&tile, Some(b"mvt"));
+        let words = pack(&tile, &TileLabels::default(), Some(b"mvt"));
         let packed = Packed::read(&words).expect("read");
 
         assert!(packed.prism);
@@ -401,12 +445,15 @@ mod tests {
         );
         assert_eq!(packed.layer_names(), Ok(tile.layer_names.clone()));
         assert_eq!(packed.source, Some(&b"mvt"[..]));
-        assert_eq!(Packed::read(&pack(&tile, None)).map(|p| p.source), Ok(None));
+        assert_eq!(
+            Packed::read(&pack(&tile, &TileLabels::default(), None)).map(|p| p.source),
+            Ok(None)
+        );
     }
 
     #[test]
     fn a_buffer_cut_short_is_an_error() {
-        let mut words = pack(&prepared(), None);
+        let mut words = pack(&prepared(), &TileLabels::default(), None);
 
         assert!(Packed::read(&words[..ARRAYS]).is_err());
         // Its vertices said longer than the buffer

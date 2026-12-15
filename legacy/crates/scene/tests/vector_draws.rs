@@ -74,7 +74,7 @@ fn tile(
         covered: &[],
     };
     let prepared = prepare(style, &gunzipped(file), at, RoofMode::Data, prism).expect("a tile");
-    let words = pack(&prepared, None);
+    let words = pack(&prepared, &isard_layers::labels::tile::TileLabels::default(), None);
     let packed = Packed::read(&words).expect("packed");
     let ready = packed.ready().expect("ready");
     let points = isard_graphic_engine::scene::points(packed.fill_points);

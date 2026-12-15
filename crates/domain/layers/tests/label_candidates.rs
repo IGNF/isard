@@ -12,9 +12,9 @@ use isard_layers::maplibre_style::color::parse_css_color;
 use isard_layers::maplibre_style::expression::{Compiler, Context, NoProperties};
 use isard_layers::maplibre_style::json::Json;
 use isard_layers::vector_tiles::mvt::{self, GeometryType};
+use isard_system::{Clock, Fetch, FetchError, Request};
 use serde_json::Value;
 use std::collections::HashMap;
-use isard_system::{Clock, Fetch, FetchError, Request};
 use std::io::Read;
 use std::pin::pin;
 use std::task::{Poll, Waker};
@@ -69,7 +69,6 @@ impl Fetch for Recorded {
 }
 
 impl Clock for Recorded {
-    #[expect(clippy::unused_async_trait_impl, reason = "a recording never waits")]
     async fn sleep(&self, _: Duration) {}
 }
 
@@ -313,8 +312,8 @@ fn a_tile_task_labels_its_tile_with_the_glyph_ranges_it_fetches() {
             .unwrap();
     let recorded = Recorded::new();
     let case = &fixture["cases"][0];
-    let style = Json::parse(&String::from_utf8(recorded.bytes(case["style"].as_str().unwrap()).unwrap()).unwrap())
-        .unwrap();
+    let style =
+        Json::parse(&String::from_utf8(recorded.bytes(case["style"].as_str().unwrap()).unwrap()).unwrap()).unwrap();
     let labels = LabelStyle::from_json(&style);
     let ranges = GlyphRanges::new(style.get("glyphs").and_then(Json::as_str).unwrap());
     let t = numbers(&case["tile"]);
@@ -335,16 +334,30 @@ fn a_tile_task_labels_its_tile_with_the_glyph_ranges_it_fetches() {
     };
 
     // Before any range is read, the texts along lines are not measured: the labels lack them
-    let (first, missing) = ranges.label(&labels, &layers, &tile);
+    let (first, missing) = ranges.label(&labels, &layers, &tile, None);
 
     assert!(!missing.is_empty() && first.quads.is_empty());
 
-    let got = block_on(label_with_glyphs((&recorded, &recorded), &ranges, &labels, &layers, &tile));
+    let got = block_on(label_with_glyphs(
+        (&recorded, &recorded),
+        &ranges,
+        &labels,
+        &layers,
+        &tile,
+    ));
     let count = got.layers.len();
-    let texts = case["labels"].as_array().unwrap().iter().filter(|l| l["text"] != "").count();
+    let texts = case["labels"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|l| l["text"] != "")
+        .count();
 
     // Every text with ink shaped: as many labels as the candidates with a text, give or take the texts of no glyph
-    assert!(count > texts * 9 / 10 && count <= texts, "{count} labels of {texts} texts");
+    assert!(
+        count > texts * 9 / 10 && count <= texts,
+        "{count} labels of {texts} texts"
+    );
     assert_eq!(got.anchors.len(), count * 2);
     assert_eq!(got.boxes.len(), count * 4);
     assert_eq!(got.styles.len(), count * LABEL_FLOATS);
@@ -354,5 +367,48 @@ fn a_tile_task_labels_its_tile_with_the_glyph_ranges_it_fetches() {
         assert!(char::from_u32(quad[5] as u32).is_some_and(|c| !c.is_whitespace()));
     }
     // The ranges read are kept: the same tile labels at once the second time
-    assert!(ranges.label(&labels, &layers, &tile).1.is_empty());
+    assert_eq!(ranges.label(&labels, &layers, &tile, None).1, Vec::new());
+}
+
+#[test]
+fn a_tile_task_packs_its_labels_with_the_tile() {
+    use isard_layers::city::RoofMode;
+    use isard_layers::vector_tiles::packed::Packed;
+    use isard_layers::vector_tiles::task::{TaskStyle, VectorTileTask, download_and_run};
+    use isard_map::camera::tiles::tile_key;
+
+    let fixture: Value =
+        serde_json::from_str(&std::fs::read_to_string(format!("{ROOT}/tests/fixtures/label-candidates.json")).unwrap())
+            .unwrap();
+    let recorded = Recorded::new();
+    let style = Json::parse(
+        &String::from_utf8(recorded.bytes(fixture["cases"][0]["style"].as_str().unwrap()).unwrap()).unwrap(),
+    )
+    .unwrap();
+    let layers = style.get("layers").unwrap().to_string();
+    let glyphs = style.get("glyphs").and_then(Json::as_str).unwrap();
+    let plain = TaskStyle::to_json(&layers, fixture["tiles"].as_str().unwrap(), 14, RoofMode::Data);
+    let style = TaskStyle::read(TaskStyle::with_labels(&plain, &layers, glyphs, false).as_bytes()).unwrap();
+    // A tile of the source's deepest level, and one of its quarters two levels deeper: the labels placed in it alone
+    let packed = |z: u8, x: u32, y: u32| {
+        let task = VectorTileTask {
+            version: 0,
+            key: tile_key(z, x, y),
+            deepest: 16,
+            prism: false,
+            with_source: false,
+            restyle: false,
+        };
+
+        block_on(download_and_run(&recorded, &recorded, &style, &task.to_bytes())).unwrap()
+    };
+    let (whole, quarter) = (packed(14, 8297, 5634), packed(16, 8297 * 4 + 1, 5634 * 4 + 2));
+    let (whole, quarter) = (Packed::read(&whole).unwrap(), Packed::read(&quarter).unwrap());
+
+    assert!(whole.label_layers.len() > 100, "{} labels", whole.label_layers.len());
+    assert!(!quarter.label_layers.is_empty() && quarter.label_layers.len() < whole.label_layers.len());
+    assert_eq!(whole.label_styles.len(), whole.label_layers.len() * LABEL_FLOATS);
+    assert!(std::str::from_utf8(whole.label_fonts).unwrap().contains("Noto Sans"));
+    // The fills drawn as before, from the same decoded tile
+    assert_ne!(whole.fill_points.len(), 0);
 }

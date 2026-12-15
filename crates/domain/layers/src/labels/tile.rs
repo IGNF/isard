@@ -4,7 +4,7 @@
 //! arrays the symbol layers take (`placement::build`: anchors, boxes, styles, quads, paths).
 //!
 //! The glyph ranges are fetched through `Fetch` once per font and range and kept for every tile of the worker
-//! (`GlyphRanges`); a task finds which ones its texts lack while it labels (`Fonts::advance`, `Fonts::glyph` noting
+//! (`GlyphRanges`); a task finds which ones its texts lack while it labels (`Lookup::advance`, `Lookup::glyph` noting
 //! them), its host fetches them and runs it again: a worker's first tiles only.
 //!
 //! A worker has no glyph atlas: a glyph's quad names its glyph instead of its place there, its u0 the glyph's code point
@@ -36,20 +36,24 @@ pub type GlyphRange = (String, u32);
 pub struct Fonts {
     glyphs: HashMap<String, HashMap<u32, Placed>>,
     asked: HashSet<GlyphRange>,
-    /// The ranges a labelling needed and that were not asked for yet
+}
+
+/// The glyphs read, as a labelling looks them up: the ranges it needs and that were not asked for yet noted
+struct Lookup<'a> {
+    fonts: &'a Fonts,
     missing: RefCell<HashSet<GlyphRange>>,
 }
 
-impl Fonts {
+impl Lookup<'_> {
     /// A character's glyph in a font (its place in no atlas), None if the font lacks it; a range not asked for yet is
     /// noted as missing
     fn glyph(&self, font: &str, c: char) -> Option<Placed> {
-        let found = self.glyphs.get(font).and_then(|g| g.get(&u32::from(c))).copied();
+        let found = self.fonts.glyphs.get(font).and_then(|g| g.get(&u32::from(c))).copied();
 
         if found.is_none() {
             let range = (font.to_owned(), u32::from(c) / RANGE * RANGE);
 
-            if !self.asked.contains(&range) {
+            if !self.fonts.asked.contains(&range) {
                 self.missing.borrow_mut().insert(range);
             }
         }
@@ -111,13 +115,33 @@ impl GlyphRanges {
     }
 
     /// The labels of a tile's decoded `layers` with the glyphs read so far, and the ranges they lacked (empty: the
-    /// labels are complete)
+    /// labels are complete). `within`: the Mercator box (min, max) of a tile past the source's deepest level, cut from
+    /// `tile`, which keeps the labels placed in it alone (its neighbours have the others)
     #[must_use]
-    pub fn label(&self, style: &LabelStyle, layers: &[TileLayer], tile: &LabelTile) -> (TileLabels, Vec<GlyphRange>) {
-        let Ok(fonts) = self.fonts.read() else {
+    pub fn label(
+        &self,
+        style: &LabelStyle,
+        layers: &[TileLayer],
+        tile: &LabelTile,
+        within: Option<[DVec2; 2]>,
+    ) -> (TileLabels, Vec<GlyphRange>) {
+        let Ok(read) = self.fonts.read() else {
             return (TileLabels::default(), Vec::new());
         };
-        let found = candidates(style, layers, tile, |font, c| fonts.advance(font, c));
+        let fonts = Lookup {
+            fonts: &read,
+            missing: RefCell::default(),
+        };
+        let mut found = candidates(style, layers, tile, |font, c| fonts.advance(font, c));
+
+        if let Some([lo, hi]) = within {
+            found.retain(|c| {
+                let at = mercator(c.at.x, c.at.y);
+
+                at.cmpge(lo).all() && at.cmplt(hi).all()
+            });
+        }
+
         let labels = shaped(&found, &fonts);
         let missing = fonts.missing.take().into_iter().collect();
 
@@ -248,7 +272,18 @@ fn size_at(stops: &[[f64; 2]], zoom: f64) -> f64 {
 /// range, a number the same at every zoom
 fn four_stops(size: &Size, over: f64) -> [f32; 8] {
     let stops: Vec<[f64; 2]> = match size {
-        Size::Fixed(v) => return [0.0, 0.0, 0.0, 0.0, (v / over) as f32, (v / over) as f32, (v / over) as f32, (v / over) as f32],
+        Size::Fixed(v) => {
+            return [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                (v / over) as f32,
+                (v / over) as f32,
+                (v / over) as f32,
+                (v / over) as f32,
+            ];
+        }
         Size::Stops(s) if s.len() > 4 => {
             let (z0, z1) = (s[0][0], s[s.len() - 1][0]);
 
@@ -262,7 +297,12 @@ fn four_stops(size: &Size, over: f64) -> [f32; 8] {
         }
         Size::Stops(s) => s.clone(),
     };
-    let at = |k: usize| stops.get(k.min(stops.len().saturating_sub(1))).copied().unwrap_or_default();
+    let at = |k: usize| {
+        stops
+            .get(k.min(stops.len().saturating_sub(1)))
+            .copied()
+            .unwrap_or_default()
+    };
 
     [
         at(0)[0] as f32,
@@ -295,7 +335,7 @@ fn text_number(text: &str) -> f32 {
 }
 
 /// The candidates' texts shaped and laid out as the symbol layers take them
-fn shaped(found: &[Candidate], fonts: &Fonts) -> TileLabels {
+fn shaped(found: &[Candidate], fonts: &Lookup) -> TileLabels {
     let mut out = TileLabels::default();
     let mut font_numbers: HashMap<&str, u32> = HashMap::new();
     let unit = four_stops(&Size::Fixed(1.0), 1.0);
@@ -353,7 +393,8 @@ fn shaped(found: &[Candidate], fonts: &Fonts) -> TileLabels {
         }
         if curved {
             out.paths.extend([place.path.len() as f64, place.path_anchor as f64]);
-            out.paths.extend(place.path.iter().flat_map(|p| mercator(p.x, p.y).to_array()));
+            out.paths
+                .extend(place.path.iter().flat_map(|p| mercator(p.x, p.y).to_array()));
         } else {
             out.paths.extend([0.0, 0.0]);
         }
@@ -403,14 +444,14 @@ pub async fn label_with_glyphs<F: Fetch<Body: AsRef<[u8]>>>(
     layers: &[TileLayer],
     tile: &LabelTile,
 ) -> TileLabels {
-    let (labels, missing) = glyphs.label(style, layers, tile);
+    let (labels, missing) = glyphs.label(style, layers, tile, None);
 
     if missing.is_empty() {
         return labels;
     }
     glyphs.load(fetch, clock, &missing).await;
 
-    glyphs.label(style, layers, tile).0
+    glyphs.label(style, layers, tile, None).0
 }
 
 #[cfg(test)]
@@ -430,9 +471,18 @@ mod tests {
 
     #[test]
     fn sizes_keep_four_stops_their_values_over_the_shaped_size() {
-        assert_eq!(four_stops(&Size::Fixed(16.0), 16.0), [0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0]);
+        assert_eq!(
+            four_stops(&Size::Fixed(16.0), 16.0),
+            [0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0]
+        );
 
-        let stops = Size::Stops(vec![[10.0, 8.0], [12.0, 10.0], [14.0, 12.0], [16.0, 14.0], [19.0, 16.0]]);
+        let stops = Size::Stops(vec![
+            [10.0, 8.0],
+            [12.0, 10.0],
+            [14.0, 12.0],
+            [16.0, 14.0],
+            [19.0, 16.0],
+        ]);
 
         assert_eq!(shaped_size(&stops), 16.0);
         assert_eq!(four_stops(&stops, 16.0)[..4], [10.0, 13.0, 16.0, 19.0]);
@@ -441,7 +491,10 @@ mod tests {
 
     #[test]
     fn a_font_name_is_escaped_as_in_a_url() {
-        assert_eq!(percent_encoded("Noto Sans Regular,Arial"), "Noto%20Sans%20Regular%2CArial");
+        assert_eq!(
+            percent_encoded("Noto Sans Regular,Arial"),
+            "Noto%20Sans%20Regular%2CArial"
+        );
         assert_eq!(text_number("Rue de Rivoli"), text_number("Rue de Rivoli"));
         assert_ne!(text_number("Rue de Rivoli"), text_number("Rue du Bac"));
     }
