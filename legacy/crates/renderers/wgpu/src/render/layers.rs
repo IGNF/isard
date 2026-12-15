@@ -10,6 +10,7 @@ pub mod flow;
 pub mod ground;
 pub mod models;
 pub mod network;
+pub mod placed;
 pub mod points;
 pub mod raster;
 pub mod shader;

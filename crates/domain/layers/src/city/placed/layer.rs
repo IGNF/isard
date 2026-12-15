@@ -1,0 +1,628 @@
+//! The layer of the things placed in a vector basemap's tiles around the view (trees, street lamps, street furniture).
+//! It follows the camera: the tiles of the source's deepest level around the view, a task each (`run`, on the page's
+//! basemap workers or the application's threads, through the `Tasks` port), and from what they placed the instances of
+//! each of its model layers: all of them near the ground under the camera, past it fewer and fewer by rank (a
+//! simplified model there when the kind has one), at most so many.
+
+use super::{Placed, furniture, lamps, trees};
+use crate::city::models::Instance;
+use crate::maplibre_style::Style;
+use crate::maplibre_style::json::Json;
+use crate::vector_tiles::mvt::TileLayer;
+use glam::DVec2;
+use isard_graphic_engine::renderer::view::FOV;
+use isard_map::camera::Camera;
+use isard_map::camera::tiles::TileId;
+use isard_system::{HostedTasks, Output, Priority, Task, Tasks, next_task_id};
+use std::collections::HashMap;
+
+/// The Earth's circumference at the equator (metres), as Web Mercator's sphere has it
+const EARTH_METRES: f64 = 40_075_016.686;
+
+/// Metres in a degree of latitude
+const METRES_PER_DEGREE: f64 = EARTH_METRES / 360.0;
+
+/// While the camera moves, the instances chosen again once it has gone this share of the near radius (or turned or
+/// zoomed as much): going through the tiles' things at every frame of a drag would hold the frame
+const CHOOSE_AGAIN_SHARE: f64 = 0.05;
+
+/// What is placed in a tile, and how
+#[derive(Clone, Debug, PartialEq)]
+pub enum Placing {
+    /// Trees over the polygons of the style's layers, `spacing[s]` metres apart on its layer `s` (0: none), at most
+    /// about `max` in a tile (`trees::trees`)
+    Trees {
+        /// Metres between trees, per style layer
+        spacing: Vec<f64>,
+        /// Trees in a tile at most, about
+        max: u32,
+    },
+    /// Street lamps along the lines of the style's layers, `spacing` metres apart, at most `max` in a tile
+    /// (`lamps::lamps`)
+    Lamps {
+        /// Metres between lamps along a street
+        spacing: f64,
+        /// Lamps in a tile at most
+        max: u32,
+    },
+    /// The street furniture of OpenMapTiles' layers (`furniture::LAYERS`), at most `max` in a tile
+    /// (`furniture::furniture`)
+    Furniture {
+        /// Pieces in a tile at most
+        max: u32,
+    },
+}
+
+/// A task of the layer: what to place in which tile. Its bytes (`to_bytes`): what (0 trees, 1 lamps, 2 furniture), the
+/// tile's level, column and row, the most in a tile, then the spacings (a number of them and each, little-endian)
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlacingTask {
+    /// What is placed
+    pub placing: Placing,
+    /// The tile it is placed in
+    pub tile: TileId,
+}
+
+impl PlacingTask {
+    /// The task as its host hands it over
+    #[must_use]
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let (what, max, spacing): (u8, u32, &[f64]) = match &self.placing {
+            Placing::Trees { spacing, max } => (0, *max, spacing),
+            Placing::Lamps { spacing, max } => (1, *max, std::slice::from_ref(spacing)),
+            Placing::Furniture { max } => (2, *max, &[]),
+        };
+        let mut bytes = vec![what, self.tile.z];
+
+        for number in [self.tile.x, self.tile.y, max, spacing.len() as u32] {
+            bytes.extend(number.to_le_bytes());
+        }
+        for metres in spacing {
+            bytes.extend(metres.to_le_bytes());
+        }
+        bytes
+    }
+
+    /// The task its bytes (`to_bytes`) hand over
+    ///
+    /// # Errors
+    ///
+    /// The bytes are not a task's
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, String> {
+        let malformed = || "not a placing task".to_owned();
+        let (&[what, z], rest) = bytes.split_first_chunk::<2>().ok_or_else(malformed)?;
+        let (words, rest) = rest.split_first_chunk::<16>().ok_or_else(malformed)?;
+        let [x, y, max, count] = std::array::from_fn(|i| {
+            u32::from_le_bytes([words[4 * i], words[4 * i + 1], words[4 * i + 2], words[4 * i + 3]])
+        });
+        let (spacing, []) = rest.as_chunks::<8>() else {
+            return Err(malformed());
+        };
+        let spacing: Vec<f64> = spacing.iter().map(|b| f64::from_le_bytes(*b)).collect();
+
+        if spacing.len() != count as usize {
+            return Err(malformed());
+        }
+        let placing = match (what, spacing.as_slice()) {
+            (0, _) => Placing::Trees { spacing, max },
+            (1, &[spacing]) => Placing::Lamps { spacing, max },
+            (2, []) => Placing::Furniture { max },
+            _ => return Err(malformed()),
+        };
+
+        Ok(Self {
+            placing,
+            tile: TileId::new(z, x, y),
+        })
+    }
+
+    /// The source layers of a tile it reads: the style's (`None`), or the furniture's own
+    #[must_use]
+    pub fn source_layers(&self) -> Option<&'static [&'static str]> {
+        matches!(self.placing, Placing::Furniture { .. }).then_some(&furniture::LAYERS[..])
+    }
+}
+
+/// What a task places in its tile, read in `layers` (its source layers: `PlacingTask::source_layers`), the trees and
+/// lamps over the features of `style`
+///
+/// # Errors
+///
+/// Trees or lamps without a style
+pub fn run(task: &PlacingTask, layers: &[TileLayer], style: Option<&Style>) -> Result<Vec<Placed>, String> {
+    let style = || style.ok_or_else(|| "trees and lamps are placed on a style's layers".to_owned());
+
+    Ok(match &task.placing {
+        Placing::Trees { spacing, max } => trees::trees(layers, style()?, task.tile, spacing, *max as usize),
+        Placing::Lamps { spacing, max } => lamps::lamps(layers, style()?, task.tile, *spacing, *max as usize),
+        Placing::Furniture { max } => furniture::furniture(layers, task.tile, *max as usize),
+    })
+}
+
+/// The numbers of a thing placed in a task's output: longitude, latitude, scale, heading, rank, kind
+const NUMBERS: usize = 6;
+
+/// Things placed as a task's output (`Output`'s words: each number's bits)
+#[must_use]
+pub fn to_words(placed: &[Placed]) -> Box<[u64]> {
+    placed
+        .iter()
+        .flat_map(|p| [p.lon, p.lat, p.scale, p.heading, p.rank, f64::from(p.kind)])
+        .map(f64::to_bits)
+        .collect()
+}
+
+/// The things a task's output holds (`to_words`)
+#[must_use]
+pub fn from_words(words: &[u64]) -> Vec<Placed> {
+    words
+        .as_chunks::<NUMBERS>()
+        .0
+        .iter()
+        .map(|w| {
+            let [lon, lat, scale, heading, rank, kind] = w.map(f64::from_bits);
+
+            Placed {
+                lon,
+                lat,
+                scale,
+                heading,
+                rank,
+                kind: kind as u8,
+            }
+        })
+        .collect()
+}
+
+/// Past the near radius, the kinds' simplified models
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Far {
+    /// How much more densely they are drawn than the full models would be (a thing twice as far kept as often)
+    pub density: f64,
+    /// They are drawn at most this many times `max_instances`
+    pub instances: f64,
+}
+
+/// How a layer places its things and chooses those drawn
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlacedOptions {
+    /// What is placed in each tile
+    pub placing: Placing,
+    /// The full models, one per kind; a kind past them drawn with the first
+    pub models: usize,
+    /// The simplified models far away (as many as `models`); none: every thing in full
+    pub far: Option<Far>,
+    /// Metres around the ground under the camera where every thing is drawn, at zoom `near_zoom` (twice as far a zoom
+    /// level out)
+    pub near_metres: f64,
+    /// The zoom `near_metres` is at
+    pub near_zoom: f64,
+    /// Nothing below this zoom
+    pub min_zoom: f64,
+    /// The tiles around the view at most
+    pub max_tiles: usize,
+    /// Things drawn at most, all kinds together (and `far.instances` times as many simplified)
+    pub max_instances: f64,
+    /// The level of the tiles things are placed in: the source's deepest
+    pub level: u8,
+}
+
+impl PlacedOptions {
+    /// The options as the page writes them, a JSON object: `trees` (`{ spacing: [..], max }`), `lamps`
+    /// (`{ spacing, max }`) or `furniture` (`{ max }`), `models`, `far` (`{ density, instances }`, optional), `near`
+    /// (`[metres, zoom]`), `minZoom`, `maxTiles`, `maxInstances`, `level`
+    ///
+    /// # Errors
+    ///
+    /// Not such an object
+    pub fn parse(text: &str) -> Result<Self, String> {
+        let json = Json::parse(text).map_err(|e| format!("the placed things' options are not JSON (byte {})", e.at))?;
+        let number = |of: &Json, key: &str| {
+            of.get(key)
+                .and_then(Json::as_f64)
+                .ok_or_else(|| format!("the placed things' options have no number {key}"))
+        };
+        let max = |of: &Json| number(of, "max").map(|m| m as u32);
+        let placing = match (json.get("trees"), json.get("lamps"), json.get("furniture")) {
+            (Some(trees), None, None) => Placing::Trees {
+                spacing: trees
+                    .get("spacing")
+                    .and_then(Json::as_array)
+                    .ok_or("the trees' options have no spacing per style layer")?
+                    .iter()
+                    .map(|s| s.as_f64().unwrap_or(0.0))
+                    .collect(),
+                max: max(trees)?,
+            },
+            (None, Some(lamps), None) => Placing::Lamps {
+                spacing: number(lamps, "spacing")?,
+                max: max(lamps)?,
+            },
+            (None, None, Some(furniture)) => Placing::Furniture { max: max(furniture)? },
+            _ => return Err("the placed things are trees, lamps or furniture".to_owned()),
+        };
+        let near: Vec<Option<f64>> = json
+            .get("near")
+            .and_then(Json::as_array)
+            .map(|n| n.iter().map(Json::as_f64).collect())
+            .unwrap_or_default();
+        let &[Some(near_metres), Some(near_zoom)] = near.as_slice() else {
+            return Err("the placed things' options have no near [metres, zoom]".to_owned());
+        };
+        let far = match json.get("far") {
+            Some(far) => Some(Far {
+                density: number(far, "density")?,
+                instances: number(far, "instances")?,
+            }),
+            None => None,
+        };
+
+        Ok(Self {
+            placing,
+            models: number(&json, "models")?.max(1.0) as usize,
+            far,
+            near_metres,
+            near_zoom,
+            min_zoom: number(&json, "minZoom")?,
+            max_tiles: number(&json, "maxTiles")? as usize,
+            max_instances: number(&json, "maxInstances")?,
+            level: number(&json, "level")? as u8,
+        })
+    }
+
+    /// Metres around the ground under the camera where every thing is drawn, at `zoom`
+    fn near_radius(&self, zoom: f64) -> f64 {
+        self.near_metres * (self.near_zoom - zoom).exp2()
+    }
+
+    /// The model layers: the full models, then the simplified ones
+    #[must_use]
+    pub fn model_layers(&self) -> usize {
+        self.models * if self.far.is_some() { 2 } else { 1 }
+    }
+}
+
+/// A tile of the layer: its task, and what it placed once arrived
+struct PlacedTile {
+    task: u32,
+    found: Option<Vec<Placed>>,
+}
+
+/// The layer of things placed around the view
+pub struct PlacedLayer {
+    options: PlacedOptions,
+    tasks: HostedTasks,
+    tiles: HashMap<TileId, PlacedTile>,
+    /// The view the instances were last chosen for: center (metres east and north), zoom, bearing, pitch
+    chosen_for: Option<[f64; 5]>,
+}
+
+impl PlacedLayer {
+    /// A layer placing its things as `options` says, its tasks run by `host`
+    #[must_use]
+    pub fn new(options: PlacedOptions, host: Box<dyn Tasks>) -> Self {
+        let mut tasks = HostedTasks::default();
+
+        tasks.set_host(host);
+        Self {
+            options,
+            tasks,
+            tiles: HashMap::new(),
+            chosen_for: None,
+        }
+    }
+
+    /// Whether task `id` is one of its tiles'
+    #[must_use]
+    pub fn has_task(&self, id: u32) -> bool {
+        self.tiles.values().any(|t| t.task == id)
+    }
+
+    /// Task `id` gave `output` (on the web, the page's call): taken in by the next frame
+    pub fn arrived(&mut self, id: u32, output: Output) {
+        self.tasks.arrived(id, output);
+    }
+
+    /// Its tiles' tasks no longer wanted: it is removed
+    pub fn cancel_all(&mut self) {
+        for tile in self.tiles.drain().map(|(_, t)| t) {
+            self.tasks.cancel(tile.task);
+        }
+    }
+
+    /// The frame's part of the layer at `camera`: the tiles around the view asked for, those out of it let go, what
+    /// arrived taken in; the instances of each model layer (`PlacedOptions::model_layers`) when chosen again (a tile
+    /// arrived or left, the camera gone far enough)
+    pub fn frame(&mut self, camera: &Camera) -> Option<Vec<Vec<Instance>>> {
+        let wanted = if camera.zoom < self.options.min_zoom {
+            Vec::new()
+        } else {
+            tiles_around(camera, self.options.level, self.options.max_tiles)
+        };
+        let before = self.tiles.len();
+
+        self.tiles.retain(|tile, placed| {
+            let keep = wanted.contains(tile);
+
+            if !keep {
+                self.tasks.cancel(placed.task);
+            }
+            keep
+        });
+        let mut changed = self.tiles.len() != before;
+
+        for (index, &tile) in wanted.iter().enumerate() {
+            if self.tiles.contains_key(&tile) {
+                continue;
+            }
+            let id = next_task_id();
+            let task = PlacingTask {
+                placing: self.options.placing.clone(),
+                tile,
+            };
+            let started = self.tasks.start(Task {
+                id,
+                input: task.to_bytes().into(),
+                affinity: None,
+                priority: if index < 4 { Priority::High } else { Priority::Low },
+            });
+
+            if started.is_ok() {
+                self.tiles.insert(tile, PlacedTile { task: id, found: None });
+            }
+        }
+        for placed in self.tiles.values_mut().filter(|t| t.found.is_none()) {
+            match self.tasks.take(placed.task) {
+                Some(Ok(words)) => placed.found = Some(from_words(&words)),
+                // A tile not placed (a download failed): nothing in it
+                Some(Err(_)) => placed.found = Some(Vec::new()),
+                None => continue,
+            }
+            changed = true;
+        }
+
+        let view = view_of(camera);
+
+        if !changed && self.chosen_for.is_some_and(|chosen| !self.moved_enough(chosen, view)) {
+            return None;
+        }
+        self.chosen_for = Some(view);
+
+        Some(self.choose(camera))
+    }
+
+    /// Whether the camera went far enough from view `chosen` to choose the instances again: a share of the near radius,
+    /// or turned or zoomed as much
+    fn moved_enough(&self, chosen: [f64; 5], [x, y, zoom, bearing, pitch]: [f64; 5]) -> bool {
+        (x - chosen[0]).hypot(y - chosen[1]) >= CHOOSE_AGAIN_SHARE * self.options.near_radius(zoom)
+            || (zoom - chosen[2]).abs() >= CHOOSE_AGAIN_SHARE
+            || (bearing - chosen[3]).abs() >= 45.0 * CHOOSE_AGAIN_SHARE
+            || (pitch - chosen[4]).abs() >= 45.0 * CHOOSE_AGAIN_SHARE
+    }
+
+    /// The instances drawn, per model layer: all of them near the ground under the camera; past it those of a rank
+    /// under `density` × (near / distance)², simplified; at most `max_instances` near, `far.instances` times as many
+    /// past (beyond, the rank kept lowered in proportion: no sort)
+    fn choose(&self, camera: &Camera) -> Vec<Vec<Instance>> {
+        let options = &self.options;
+        let [lon, lat] = isard_geodesy::crs::lon_lat(camera.center).to_array();
+        let cos = lat.to_radians().cos();
+        let (east, north, back) = ground_under_camera(camera, lat);
+        let near = options.near_radius(camera.zoom) + back;
+        let density = options.far.map_or(1.0, |f| f.density);
+        // Each thing that may be drawn: in full or simplified, and its score (the lowest kept first)
+        let candidates = self
+            .tiles
+            .values()
+            .filter_map(|t| t.found.as_deref())
+            .flatten()
+            .filter_map(|p| {
+                let dx = (p.lon - lon) * METRES_PER_DEGREE * cos - east;
+                let dy = (p.lat - lat) * METRES_PER_DEGREE - north;
+                let distance = (dx * dx + dy * dy) / (near * near);
+
+                if distance <= 1.0 {
+                    Some((p, true, p.rank))
+                } else {
+                    let score = p.rank * (distance / density);
+
+                    (score < 1.0).then_some((p, options.far.is_none(), score))
+                }
+            });
+        let (full, far) = candidates.clone().fold(
+            (0usize, 0usize),
+            |(f, n), (_, full, _)| if full { (f + 1, n) } else { (f, n + 1) },
+        );
+        let far_instances = options.far.map_or(1.0, |f| f.instances);
+        let limits = [
+            (options.max_instances / full.max(1) as f64).min(1.0),
+            (options.max_instances * far_instances / far.max(1) as f64).min(1.0),
+        ];
+        let mut layers = vec![Vec::new(); options.model_layers()];
+
+        for (p, full, score) in candidates {
+            if score >= limits[usize::from(!full)] {
+                continue;
+            }
+            let kind = usize::from(p.kind);
+            let layer = if full { 0 } else { options.models } + if kind < options.models { kind } else { 0 };
+
+            if let Some(instances) = layers.get_mut(layer) {
+                instances.push(Instance {
+                    lon: p.lon,
+                    lat: p.lat,
+                    altitude: 0.0,
+                    heading: p.heading,
+                    pitch: 0.0,
+                    roll: 0.0,
+                    scale: p.scale,
+                });
+            }
+        }
+        layers
+    }
+}
+
+/// The camera's center (metres east and north), zoom, bearing and pitch
+fn view_of(camera: &Camera) -> [f64; 5] {
+    let [lon, lat] = isard_geodesy::crs::lon_lat(camera.center).to_array();
+
+    [
+        lon * METRES_PER_DEGREE * lat.to_radians().cos(),
+        lat * METRES_PER_DEGREE,
+        camera.zoom,
+        camera.bearing,
+        camera.pitch,
+    ]
+}
+
+/// The ground under the camera at latitude `lat`: east and north metres from the view's center, and its distance from
+/// it (the camera stands behind the center of a tilted view). The camera's own scale at the center (512 pixels a
+/// tile), not the ground's under it: the things chosen the same before and after the relief there has come
+fn ground_under_camera(camera: &Camera, lat: f64) -> (f64, f64, f64) {
+    let metres_per_pixel = EARTH_METRES * lat.to_radians().cos() / (512.0 * camera.zoom.exp2());
+    let back = (0.5 * camera.height / (FOV / 2.0).tan()) * camera.pitch.to_radians().sin() * metres_per_pixel;
+    let bearing = camera.bearing.to_radians();
+
+    (-back * bearing.sin(), -back * bearing.cos(), back)
+}
+
+/// The tiles of level `z` around the camera's center, the nearest first, at most `max_tiles`, each once (at a low
+/// level the square around it can go round the whole world)
+#[must_use]
+pub fn tiles_around(camera: &Camera, z: u8, max_tiles: usize) -> Vec<TileId> {
+    let n = f64::from(z).exp2();
+    let center: DVec2 = camera.center * n;
+    let reach = (max_tiles as f64).sqrt().ceil() as i64 + 2;
+    let (cx, cy) = (center.x.floor() as i64, center.y.floor() as i64);
+    let rows = (cy - reach).max(0)..=(cy + reach).min(n as i64 - 1);
+    let mut wanted: Vec<(i64, i64)> = rows
+        .flat_map(|y| (cx - reach..=cx + reach).map(move |x| (x, y)))
+        .collect();
+
+    wanted.sort_by(|a, b| {
+        let distance = |(x, y): (i64, i64)| (x as f64 + 0.5 - center.x).hypot(y as f64 + 0.5 - center.y);
+
+        distance(*a).total_cmp(&distance(*b))
+    });
+    let mut tiles: Vec<TileId> = Vec::new();
+
+    for (x, y) in wanted {
+        let tile = TileId::new(z, x.rem_euclid(n as i64) as u32, y as u32);
+
+        if tiles.len() == max_tiles {
+            break;
+        }
+        if !tiles.contains(&tile) {
+            tiles.push(tile);
+        }
+    }
+    tiles
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_task_reads_back_as_written() {
+        for placing in [
+            Placing::Trees {
+                spacing: vec![9.0, 25.0],
+                max: 30_000,
+            },
+            Placing::Lamps {
+                spacing: 30.0,
+                max: 20_000,
+            },
+            Placing::Furniture { max: 12 },
+        ] {
+            let task = PlacingTask {
+                placing,
+                tile: TileId::new(14, 8298, 5636),
+            };
+
+            assert_eq!(PlacingTask::from_bytes(&task.to_bytes()), Ok(task));
+        }
+        assert!(PlacingTask::from_bytes(&[1, 2, 3]).is_err());
+    }
+
+    #[test]
+    fn options_read_from_the_page_json() {
+        let options = PlacedOptions::parse(
+            r#"{"trees":{"spacing":[9,25],"max":30000},"models":2,"far":{"density":4,"instances":3},
+            "near":[350,16],"minZoom":16,"maxTiles":9,"maxInstances":25000,"level":14}"#,
+        )
+        .unwrap();
+
+        assert_eq!(options.model_layers(), 4);
+        assert_eq!(options.near_radius(15.0), 700.0);
+        assert!(PlacedOptions::parse(r#"{"lamps":{"max":1},"models":1}"#).is_err());
+    }
+
+    #[test]
+    fn the_tiles_around_the_center_come_nearest_first_each_once() {
+        let mut camera = Camera::new(0.0, 0.0, 14.0);
+
+        camera.center = DVec2::new((8298.0 + 0.5) / 16384.0, (5636.0 + 0.5) / 16384.0);
+        let tiles = tiles_around(&camera, 14, 9);
+
+        assert_eq!(tiles.len(), 9);
+        assert_eq!(tiles[0], TileId::new(14, 8298, 5636));
+        assert_eq!(
+            tiles_around(&camera, 1, 9).len(),
+            4,
+            "the world at level 1 has four tiles"
+        );
+    }
+
+    #[test]
+    fn near_things_are_all_drawn_far_ones_simplified_by_rank() {
+        let options = PlacedOptions::parse(
+            r#"{"furniture":{"max":100},"models":2,"far":{"density":1,"instances":1},
+            "near":[100,16],"minZoom":0,"maxTiles":1,"maxInstances":1000,"level":16}"#,
+        )
+        .unwrap();
+        let mut camera = Camera::new(0.0, 0.0, 16.0);
+
+        camera.pitch = 0.0;
+        let placed = |lon: f64, rank: f64, kind: u8| Placed {
+            lon,
+            lat: 0.0,
+            scale: 1.0,
+            heading: 0.0,
+            rank,
+            kind,
+        };
+        let mut layer = PlacedLayer::new(options, Box::new(Nowhere));
+
+        layer.tiles.insert(
+            TileId::new(16, 0, 0),
+            PlacedTile {
+                task: 1,
+                found: Some(vec![
+                    placed(0.0, 0.9, 1),
+                    // 200 metres away: twice the radius, kept below a rank of a quarter
+                    placed(200.0 / METRES_PER_DEGREE, 0.2, 0),
+                    placed(200.0 / METRES_PER_DEGREE, 0.3, 0),
+                ]),
+            },
+        );
+        let layers = layer.choose(&camera);
+
+        assert_eq!(layers.iter().map(Vec::len).collect::<Vec<_>>(), [0, 1, 1, 0]);
+    }
+
+    /// A host that runs nothing
+    struct Nowhere;
+
+    impl Tasks for Nowhere {
+        fn broadcast(&mut self, _: u32, _: &[u8]) {}
+        fn start(&mut self, _: Task) {}
+        fn cancel(&mut self, _: u32) {}
+        fn forget(&mut self, _: u32) {}
+        fn finished(&mut self) -> Vec<(u32, Output)> {
+            Vec::new()
+        }
+    }
+}

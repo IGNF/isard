@@ -83,6 +83,14 @@ impl ModelFileLayer {
     }
 }
 
+impl ModelFileLayer {
+    /// The instances a layer of placed things chose (`render::layers::placed`)
+    pub(crate) fn set_placed_instances(&mut self, instances: Vec<Instance>) {
+        self.instances_given = true;
+        self.scene.models.set_instances(instances);
+    }
+}
+
 impl std::ops::Deref for ModelFileLayer {
     type Target = HeldModels;
 

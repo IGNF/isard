@@ -9,11 +9,10 @@
 //! freed: `columns` and `layout` say where, and JavaScript copies them out at once. The
 //! page tells the workers where it is when a `VectorTiles` starts; a worker loads it with its first tile.
 
-use isard_layers::city::placed::{Placed, furniture, lamps, trees};
+use isard_layers::city::placed::layer;
 use isard_layers::maplibre_style::Style;
 use isard_layers::vector_tiles::{mvt, task};
 use isard_layers::xyz::download;
-use isard_map::camera::tiles::TileId;
 use isard_system::FetchError;
 use isard_system::web::{Browser, FetchPriority, rules};
 use wasm_bindgen::prelude::*;
@@ -284,7 +283,7 @@ pub fn run_vector_tile_task(
     Ok(PreparedVectorTile { packed, patterns })
 }
 
-/// The style layers things are placed on (`placeTrees`, `placeLamps`): a renderer's, compiled once
+/// The style layers things are placed on (`PlacingTask.place`: the trees', the lamps'): a renderer's, compiled once
 #[wasm_bindgen]
 pub struct PlacingStyle {
     style: Style,
@@ -305,88 +304,54 @@ impl PlacingStyle {
     }
 }
 
-/// The things placed as the page takes them: per thing its longitude, latitude, scale, heading (degrees), rank and
-/// kind
-fn numbers(placed: &[Placed]) -> Vec<f64> {
-    placed
-        .iter()
-        .flat_map(|p| [p.lon, p.lat, p.scale, p.heading, p.rank, f64::from(p.kind)])
-        .collect()
+/// A task of a layer of placed things (`isard_layers::city::placed::layer::PlacingTask`, its input as the engine
+/// started it): what to place in which tile
+#[wasm_bindgen]
+pub struct PlacingTask {
+    task: layer::PlacingTask,
 }
 
-/// The trees of vector tile `read` (tile `z`/`x`/`y`) over the features of `style`'s layers, `spacing` metres apart on
-/// each layer, at most about `max_trees` (`placed::trees::trees`), six numbers each (`numbers`)
-///
-/// # Errors
-///
-/// `tile` is not a level, a column and a row
-#[wasm_bindgen(js_name = placeTrees)]
-pub fn place_trees(
-    style: &PlacingStyle,
-    read: &VectorTile,
-    tile: &[u32],
-    spacing: &[f64],
-    max_trees: u32,
-) -> Result<Vec<f64>, JsError> {
-    Ok(numbers(&trees::trees(
-        &read.layers,
-        &style.style,
-        tile_id(tile)?,
-        spacing,
-        max_trees as usize,
-    )))
-}
+#[wasm_bindgen]
+impl PlacingTask {
+    /// The task of input `input`
+    ///
+    /// # Errors
+    ///
+    /// `input` is not a placing task's
+    #[wasm_bindgen(constructor)]
+    pub fn new(input: &[u8]) -> Result<PlacingTask, JsError> {
+        let task = layer::PlacingTask::from_bytes(input).map_err(|e| JsError::new(&e))?;
 
-/// The street lamps of vector tile `read` along the lines of `style`'s layers, `spacing` metres apart, at most
-/// `max_lamps` (`placed::lamps::lamps`), six numbers each (`numbers`)
-///
-/// # Errors
-///
-/// `tile` is not a level, a column and a row
-#[wasm_bindgen(js_name = placeLamps)]
-pub fn place_lamps(
-    style: &PlacingStyle,
-    read: &VectorTile,
-    tile: &[u32],
-    spacing: f64,
-    max_lamps: u32,
-) -> Result<Vec<f64>, JsError> {
-    Ok(numbers(&lamps::lamps(
-        &read.layers,
-        &style.style,
-        tile_id(tile)?,
-        spacing,
-        max_lamps as usize,
-    )))
-}
+        Ok(Self { task })
+    }
 
-/// The street furniture of vector tile `read` (OpenMapTiles' layers: `furnitureLayers`), at most `max_objects`
-/// (`placed::furniture::furniture`), six numbers each (`numbers`)
-///
-/// # Errors
-///
-/// `tile` is not a level, a column and a row
-#[wasm_bindgen(js_name = placeFurniture)]
-pub fn place_furniture(read: &VectorTile, tile: &[u32], max_objects: u32) -> Result<Vec<f64>, JsError> {
-    Ok(numbers(&furniture::furniture(
-        &read.layers,
-        tile_id(tile)?,
-        max_objects as usize,
-    )))
-}
+    /// Its tile's level, column and row
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn tile(&self) -> Vec<u32> {
+        let tile = self.task.tile;
 
-/// The layers of a tile the street furniture is placed from (`placed::furniture::LAYERS`)
-#[wasm_bindgen(js_name = furnitureLayers)]
-#[must_use]
-pub fn furniture_layers() -> Vec<String> {
-    furniture::LAYERS.map(String::from).to_vec()
-}
+        vec![u32::from(tile.z), tile.x, tile.y]
+    }
 
-/// A tile of its level, column and row
-fn tile_id(tile: &[u32]) -> Result<TileId, JsError> {
-    let &[z, x, y] = tile else {
-        return Err(JsError::new("a tile is its level, column and row"));
-    };
+    /// The source layers of the tile it reads; undefined: the style's
+    #[wasm_bindgen(getter, js_name = sourceLayers)]
+    #[must_use]
+    pub fn source_layers(&self) -> Option<Vec<String>> {
+        self.task
+            .source_layers()
+            .map(|layers| layers.iter().copied().map(String::from).collect())
+    }
 
-    Ok(TileId::new(z as u8, x, y))
+    /// What it places in vector tile `read` (its source layers kept), the trees and lamps over the features of
+    /// `style`'s layers: its output, as the engine takes it (`layer::to_words`)
+    ///
+    /// # Errors
+    ///
+    /// Never: the style is given
+    pub fn place(&self, read: &VectorTile, style: &PlacingStyle) -> Result<Box<[u64]>, JsError> {
+        let placed = layer::run(&self.task, &read.layers, Some(&style.style)).map_err(|e| JsError::new(&e))?;
+
+        Ok(layer::to_words(&placed))
+    }
 }
