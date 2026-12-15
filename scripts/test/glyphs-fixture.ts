@@ -51,10 +51,13 @@ const fnv = (bytes: Uint8Array): number => {
   return hash;
 };
 
+/** A glyph as the reference reads it, its bitmap whole */
+type ReadGlyph = Omit<ReferenceGlyph, 'bitmap' | 'hash'> & { pixels: Uint8Array };
+
 /** A range's glyphs as MapLibre reads them */
 const readGlyphs = (bytes: Uint8Array): ReferenceGlyph[] => {
   const glyphs: ReferenceGlyph[] = [];
-  const readGlyph = (tag: number, glyph: ReferenceGlyph & { pixels?: Uint8Array }, pbf: PbfReader) => {
+  const readGlyph = (tag: number, glyph: ReadGlyph, pbf: PbfReader) => {
     if (tag === 1) glyph.id = pbf.readVarint();
     else if (tag === 2) glyph.pixels = pbf.readBytes();
     else if (tag === 3) glyph.width = pbf.readVarint();
@@ -66,11 +69,10 @@ const readGlyphs = (bytes: Uint8Array): ReferenceGlyph[] => {
   const readStack = (tag: number, _: unknown, pbf: PbfReader) => {
     if (tag !== 3) return;
 
-    const empty = { id: 0, width: 0, height: 0, left: 0, top: 0, advance: 0, bitmap: 0, hash: 0 };
-    const glyph = pbf.readMessage(readGlyph, { ...empty, pixels: undefined as Uint8Array | undefined });
-    const pixels = glyph.pixels ?? new Uint8Array();
+    const empty: ReadGlyph = { id: 0, width: 0, height: 0, left: 0, top: 0, advance: 0, pixels: new Uint8Array() };
+    const { pixels, ...glyph } = pbf.readMessage(readGlyph, empty);
 
-    glyphs.push({ ...empty, ...glyph, pixels: undefined, bitmap: pixels.length, hash: fnv(pixels) });
+    glyphs.push({ ...glyph, bitmap: pixels.length, hash: fnv(pixels) });
   };
 
   new PbfReader(bytes).readFields((tag, _, pbf) => {
