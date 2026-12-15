@@ -95,9 +95,9 @@ into a tree of their own, as a mirror of an older layout would.
 Besides the trades, the SDK has a base: the map's shell (`map.ts`, `map/`: the frame loop, the events, the engines, the
 canvas, the layer stack, the workers' pool), the layers' base (`layers/`), the overlays and controls (`ui/`), the
 bindings (`react/`, `bind/`, `element.ts`), the workers' entry points (`workers/`: each job of the basemap workers
-lives in its trade's `worker/` folder, `cartography/worker/`, `city/worker/`, `weather/worker/`), the decoding
+lives in its trade's `worker/` folder, `cartography/worker/`, `city/worker/`), the decoding
 plumbing (`decoding/`, with what the basemap workers' jobs share in `decoding/basemap/`: their messages, their state,
-a tile's geometry, which cartography, the city and the weather all cut), the style expressions every layer evaluates
+a tile's geometry, which cartography and the city cut), the style expressions every layer evaluates
 (`style/`), the helpers (`util/`), the entry points at the root of `src/`. One more folder is the base because it
 belongs to no trade:
 `wasm/`, the bindings the build generates for every module. A file used by several trades goes to the base, or to

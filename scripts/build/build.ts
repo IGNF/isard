@@ -336,7 +336,7 @@ const buildPackage = async (): Promise<void> => {
   await bundle([], `${pkg}/dist`, { empty: false });
 
   // The basemap workers' jobs, each in its trade's `worker/` folder, and what they share
-  ['decoding/basemap', 'cartography/worker', 'city/worker', 'weather/worker'].forEach((folder) => {
+  ['decoding/basemap', 'cartography/worker', 'city/worker'].forEach((folder) => {
     const workerModules = join(dist, folder);
 
     if (!existsSync(workerModules)) return;

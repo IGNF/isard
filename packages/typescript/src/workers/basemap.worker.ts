@@ -13,7 +13,7 @@
  *
  * This module answers the page's messages (typed in `../decoding/basemap/protocol.ts`), each work run by its job (`jobs`); the
  * jobs are in their trades' `worker/` folders: the images and the labels (`cartography/worker/`), the trees, lamps and
- * furniture (`city/worker/`), the streets' wind (`weather/worker/`); what they share in `decoding/basemap/`: their
+ * furniture (`city/worker/`); what they share in `decoding/basemap/`: their
  * messages (`protocol.ts`), their state (`tiles.ts`), a tile prepared for the engine (`geometry.ts`), points along lines
  * (`lines.ts`).
  */

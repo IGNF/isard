@@ -640,6 +640,69 @@ mod tests {
         }
     }
 
+    /// A tile of one layer `building`, 4096 units across, holding one polygon feature of `rings` (MVT's commands:
+    /// `MoveTo`, `LineTo`, `ClosePath`, each coordinate a zigzag delta)
+    fn building_tile(rings: &[&[[i32; 2]]]) -> Vec<u8> {
+        let varint = |mut v: u64| {
+            let mut out = Vec::new();
+
+            while v >= 0x80 {
+                out.push((v & 0x7f) as u8 | 0x80);
+                v >>= 7;
+            }
+            out.push(v as u8);
+
+            out
+        };
+        let field =
+            |number: u64, bytes: &[u8]| [varint(number << 3 | 2), varint(bytes.len() as u64), bytes.to_vec()].concat();
+        let zigzag = |n: i32| u64::from(((n << 1) ^ (n >> 31)) as u32);
+        let mut geometry = Vec::new();
+        let mut cursor = [0, 0];
+
+        for ring in rings {
+            for (i, &[x, y]) in ring.iter().enumerate() {
+                if i == 0 {
+                    geometry.extend(varint(1 | 1 << 3));
+                } else if i == 1 {
+                    geometry.extend(varint(2 | ((ring.len() - 1) as u64) << 3));
+                }
+                geometry.extend(varint(zigzag(x - cursor[0])));
+                geometry.extend(varint(zigzag(y - cursor[1])));
+                cursor = [x, y];
+            }
+            geometry.extend(varint(7 | 1 << 3));
+        }
+
+        let feature = [varint(3 << 3), varint(3), field(4, &geometry)].concat();
+        let layer = [field(1, b"building"), field(2, &feature), varint(5 << 3), varint(4096)].concat();
+
+        field(3, &layer)
+    }
+
+    #[test]
+    fn each_exterior_ring_starts_a_building_and_rings_of_no_area_are_left_out() {
+        // Clockwise on screen (y down): an exterior ring; the other way round: a hole of the ring before it
+        let outer: &[[i32; 2]] = &[[0, 0], [2048, 0], [2048, 2048], [0, 2048]];
+        let hole: &[[i32; 2]] = &[[512, 512], [512, 1024], [1024, 1024], [1024, 512]];
+        let flat: &[[i32; 2]] = &[[0, 3000], [100, 3000], [200, 3000]];
+        let second: &[[i32; 2]] = &[[2500, 2500], [3500, 2500], [3500, 3500], [2500, 3500]];
+        let whole_world = StreetWindTask {
+            bounds: [0.0, 0.0, 1.0, 1.0],
+            ..task()
+        };
+        let mut rings = Rings::default();
+
+        rings
+            .add_tile(&whole_world, 0, (0, 0), &building_tile(&[outer, hole, flat, second]))
+            .expect("a tile");
+
+        assert_eq!(rings.polygon_start, [0, 2]);
+        assert_eq!(rings.ring_start, [0, 5, 10]);
+        // Each ring closed by its first point again; the second building's first corner in cells of the 8 × 8 square
+        assert_eq!(rings.points[20..22], [2500.0 / 512.0, 2500.0 / 512.0]);
+    }
+
     #[test]
     fn a_task_reads_back_from_its_bytes() {
         assert_eq!(StreetWindTask::from_bytes(&task().to_bytes()), Ok(task()));
