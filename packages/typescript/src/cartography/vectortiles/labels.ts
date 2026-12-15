@@ -81,30 +81,38 @@ const placed = (tile: TileLabelArrays, glyphs: Glyphs, icons: Icons, iconPrefix:
  * by style layer, the higher first); the icons' quads under the glyphs'
  */
 const joined = (tiles: readonly PlacedTile[]): Labels => {
-  // Each label's new index, in the order they are placed
+  // Each label's new index, in the order they are placed: each tile's labels of a style layer follow each other (a
+  // tile's labels are by style layer, the higher first), so one cursor a tile walks them once
   const order: [tile: number, label: number][] = [];
   const layers = [...new Set(tiles.flatMap((t) => [...t.layers]))].sort((a, b) => b - a);
+  const cursors = tiles.map(() => 0);
 
   layers.forEach((layer) => {
     tiles.forEach((t, k) => {
-      t.layers.forEach((l, label) => {
-        if (l === layer) order.push([k, label]);
-      });
+      let label = cursors[k] ?? 0;
+
+      for (; label < t.layers.length && t.layers[label] === layer; label++) order.push([k, label]);
+      cursors[k] = label;
     });
   });
 
   const index = tiles.map((t) => new Int32Array(t.layers.length));
+  let pathLength = 0;
 
   order.forEach(([k, label], i) => {
+    const t = tiles[k];
     const list = index[k];
 
-    if (list) list[label] = i;
+    if (!t || !list) return;
+    list[label] = i;
+    pathLength += 2 + 2 * (t.paths[t.pathStarts[label] ?? 0] ?? 0);
   });
 
   const anchors = new Float64Array(order.length * 2);
   const boxes = new Float32Array(order.length * 4);
   const styles = new Float32Array(order.length * STYLE);
-  const paths: number[] = [];
+  const paths = new Float64Array(pathLength);
+  let pathAt = 0;
 
   order.forEach(([k, label], i) => {
     const t = tiles[k];
@@ -115,8 +123,10 @@ const joined = (tiles: readonly PlacedTile[]): Labels => {
     styles.set(t.styles.subarray(label * STYLE, label * STYLE + STYLE), i * STYLE);
 
     const start = t.pathStarts[label] ?? 0;
+    const path = t.paths.subarray(start, start + 2 + 2 * (t.paths[start] ?? 0));
 
-    paths.push(...t.paths.subarray(start, start + 2 + 2 * (t.paths[start] ?? 0)));
+    paths.set(path, pathAt);
+    pathAt += path.length;
   });
 
   const quads = new Float32Array(tiles.reduce((n, t) => n + t.quads.length, 0));
@@ -134,7 +144,7 @@ const joined = (tiles: readonly PlacedTile[]): Labels => {
     });
   });
 
-  return { anchors, boxes, styles, quads, paths: Float64Array.from(paths) };
+  return { anchors, boxes, styles, quads, paths };
 };
 
 /** The labels' style as broadcast to the workers (`isard_layers::vector_tiles::task::TaskStyle`): no layer drawn, the
