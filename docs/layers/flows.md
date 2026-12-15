@@ -3,12 +3,11 @@
 ::: code-group
 
 ```ts [TypeScript]
-import { windFields } from 'isard';
 
 // A model's GRIB2 file (or a classic NetCDF one) read in a worker: its grids, then its wind's components by time
 const grids = await map.readGrids('gfs-wind-10m.grib2'); // a URL, or the file's bytes
 const wind = map.addFlow({
-  fields: windFields(grids), // or field: { width, height, u, v, bounds }, the components as arrays (m/s)
+  fields: map.windFields(grids), // or a field alone: { width, height, u, v, bounds }, the components as arrays (m/s)
   time: Date.UTC(2026, 9, 22, 6),
   colors: [[0, '#3a6fb0'], [10, '#d6e27a'], [25, '#d2374a']], // by speed (m/s), up to 8
   width: 1.5,                // CSS pixels
@@ -18,7 +17,7 @@ const wind = map.addFlow({
 });
 
 wind.setTime(Date.UTC(2026, 9, 22, 9)); // between two of the model's hours: the field goes from one to the other
-wind.pause();                // the particles stop where they are; wind.play() again
+wind.setPlaying(false);      // the particles stop where they are; setPlaying(true) again
 wind.step(1 / 60);           // a step at once (a still image after so many)
 ```
 
@@ -30,7 +29,7 @@ UTC = datetime.timezone.utc
 # A model's GRIB2 file (or a classic NetCDF one) read in a worker: its grids, then its wind's components by time
 grids = m.read_grids("gfs-wind-10m.grib2")  # a URL, or the file's bytes
 wind = m.add_flow(
-    fields=m.module("isard").wind_fields(grids),  # or field={"width", "height", "u", "v", "bounds"}, as lists (m/s)
+    fields=m.wind_fields(grids),  # or a field alone {"width", "height", "u", "v", "bounds"}, as lists (m/s)
     time=datetime.datetime(2026, 10, 22, 6, tzinfo=UTC),
     colors=[[0, "#3a6fb0"], [10, "#d6e27a"], [25, "#d2374a"]],  # by speed (m/s), up to 8
     width=1.5,                 # CSS pixels
@@ -41,7 +40,7 @@ wind = m.add_flow(
 
 # Between two of the model's hours: the field goes from one to the other
 wind.set_time(datetime.datetime(2026, 10, 22, 9, tzinfo=UTC))
-wind.pause()                   # the particles stop where they are; wind.play() again
+wind.set_playing(False)        # the particles stop where they are; set_playing(True) again
 wind.step(1 / 60)              # a step at once (a still image after so many)
 ```
 
@@ -75,11 +74,13 @@ with trails of 24 positions keep 60 frames a second.
 `fields` are fields at their times (`{ time, field }`, on one grid: a model's hours), `time` the time shown. Between
 two of them, the layer's field is their linear mix at the time; before the first and after the last, theirs. Only the
 two around the time are on the engine, sent when the time passes one; the particles go on as the time changes
-(`setTime`), and on a new field of the same grid (`setField`, `setFields`). With `clock: true` the fields follow the
+(`setTime`), and on a new field of the same grid (`setFields`). With `clock: true` the fields follow the
 map's time instead (`map.setTime`, `play`): the wind of the hour the map shows.
 
 `setStyle` changes `colors`, `width`, `opacity` (0.9), `height` (metres over the ground, 0), `speed` and `density`;
-`playing: false` makes the layer still from the start (`play`, `pause`, `setPlaying` after).
+`playing: false` makes the layer still from the start (`setPlaying` after). The map steps a layer that plays in each
+frame it draws, by the time since the frame before: the layer's fields are read at its time (or the map's) by the
+engine, nothing of it runs on the page.
 
 ## From the model's files
 
@@ -94,7 +95,7 @@ loaded with the first file):
   time and level.
 
 GRIB2 packed in JPEG 2000 or PNG and NetCDF-4 (HDF5) files are not read: convert them first (`cdo -f grb2 copy`,
-`nccopy -k classic`). `windFields` pairs the east and north components by time at one level (by their standard names,
+`nccopy -k classic`). `map.windFields` pairs the east and north components by time at one level (by their standard names,
 `eastward_wind`…, or names, `UGRD`, `u10`…; `u` and `v` to name others: an ocean's currents).
 
 ## In a city's streets
@@ -102,16 +103,15 @@ GRIB2 packed in JPEG 2000 or PNG and NetCDF-4 (HDF5) files are not read: convert
 ::: code-group
 
 ```ts [TypeScript]
-import { windAt, windFields } from 'isard';
 
 const tiles = map.vectorTiles({ style: OPENFREEMAP_STYLES.liberty });
 
 tiles.vectors(); // the city, its buildings raised
 const streets = tiles.streetWind({ wind: [4, 2], height: 3, speed: 120 });
 // The model's wind at the map's center at an hour: the streets' flow turns with it at once
-const fields = windFields(await map.readGrids('gfs-wind-10m.grib2'));
+const fields = map.windFields(await map.readGrids('gfs-wind-10m.grib2'));
 
-streets.setWind(windAt(fields, Date.UTC(2026, 9, 22, 12), map.getCamera().center) ?? [0, 0]);
+streets.setWind(map.windAt(fields, Date.UTC(2026, 9, 22, 12), map.getCamera().center) ?? [0, 0]);
 ```
 
 ```python [Python]
@@ -142,10 +142,10 @@ level (`minZoom`, 15) and again when the view leaves the square's middle; below 
 
 The flow is linear in the wind far away: the flows of a wind towards the east and of one towards the north make any
 other one, so `setWind` turns or strengthens it at once, nothing computed again: the two flows are on the engine,
-a new wind is two numbers it mixes them by. `windAt` gives a model's wind at a
+a new wind is two numbers it mixes them by. `map.windAt` gives a model's wind at a
 place and a time, between two of its hours their mix. `computed` resolves once the first square's flow is there.
 
-A field can also come from an image (`flowFieldFromImage`, `flowFieldsFromImage` for several one under the other): the
+A field can also come from an image (`map.flowFieldsFromImage`, `count` of them one under the other): the
 east component in red, the north one in green, each scaled to its range, as wind maps often ship them.
 
 The [Wind](../examples/wind) example reads NOAA's GFS from its GRIB2 file, [Wind over France](../examples/wind-france)

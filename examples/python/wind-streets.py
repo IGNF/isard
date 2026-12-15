@@ -21,8 +21,7 @@ tiles = m.vector_tiles(style=ref("OPENFREEMAP_STYLES.liberty"))
 tiles.vectors()
 tiles.labels()
 
-isard = m.module("isard")
-fields = isard.wind_fields(m.read_grids(GRIB.read_bytes()))
+fields = m.wind_fields(m.read_grids(GRIB.read_bytes()))
 streets = tiles.street_wind(
     colors=[[0, "#1d4e89"], [2, "#2a9d8f"], [4, "#e9c46a"], [7, "#e76f51"], [10, "#9b2226"]],
     width=2.5,
@@ -42,7 +41,7 @@ def told(wind):
 
 def set_hour(hour):
     """The model's wind at the map's center at `hour` (UTC) for the streets"""
-    wind = isard.wind_at(fields, RUN + datetime.timedelta(hours=hour), list(CENTER), then=told)
+    wind = m.wind_at(fields, RUN + datetime.timedelta(hours=hour), list(CENTER), then=told)
     streets.set_wind(wind)
 
 

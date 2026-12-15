@@ -93,7 +93,7 @@ import { NetworkLayer } from './networks/network.ts';
 import { GroundLayer, type GroundOptions } from './relief/ground.ts';
 import { setServicesUrl } from './services/module.ts';
 import { atmosphereSettings, type Settings, terrainSettings } from './settings.ts';
-import type { FollowWfsOptions, MapDescription } from './types.api.ts';
+import type { FlowField, FollowWfsOptions, Grid, ImageFields, MapDescription } from './types.api.ts';
 import type {
   AtmosphereOptions,
   Basemap,
@@ -125,11 +125,10 @@ import { AttributionControl, type Control, type ControlPosition } from './ui/con
 import { DEFAULT_GESTURES, Interaction, NO_GESTURES } from './ui/interaction.ts';
 import type { Positioned } from './ui/overlay.ts';
 import { RAD } from './util/geo.ts';
+import { imagePixels } from './util/image-pixels.ts';
 import { onRequestRules, sendRules } from './util/requests.ts';
 import { LayerRank, MapChange, MapModel } from './wasm/isard_map.js';
 import type { Camera, Engine, PickHit, RasterLayerStats } from './wasm/isard_webgpu.js';
-import { FlowLayer, type FlowOptions } from './weather/flow.ts';
-import type { Grid } from './weather/grids.ts';
 
 export type { LayerSpec } from './map/layer-spec.ts';
 
@@ -1611,10 +1610,15 @@ export class GeoMap extends GeoMapApi {
     return this.workers.readGrids(source, this.gridUrl, options.signal);
   }
 
-  /** Particles carried by a field of velocities (a wind, a current), their trails animated and colored by speed on
-   * the globe and the relief (see `FlowOptions`) */
-  addFlow(options: FlowOptions): FlowLayer {
-    return this.place(new FlowLayer(this, options), options.before);
+  /**
+   * The fields of an image (PNG, as wind maps ship them), a flow layer's `fields`: the east component in red, the north
+   * in green, each scaled from 0-255 to its range (`u`, `v`, m/s), none where the image is transparent, its pixels the
+   * grid's points over `bounds`; `count` fields one under the other (a model's hours, the first at the top; default 1)
+   */
+  async flowFieldsFromImage(url: string | URL, fields: ImageFields, init?: RequestInit): Promise<FlowField[]> {
+    const { data, width } = await imagePixels(url, init);
+
+    return this.engine.flowFieldsFromPixels(new Uint8Array(data.buffer), width, fields);
   }
 
   /** Trees at the points of a source that has them (a city's street trees), broadleaved or conifers by their data,

@@ -33,7 +33,7 @@ use isard_layers::city::models::{Instance, ModelLayer};
 use isard_layers::feature_layers::circles::CircleLayer;
 use isard_layers::feature_layers::fills::FillLayer;
 use isard_layers::feature_layers::lines::LineLayer;
-use isard_layers::fields::flow::{FlowLayer, spawn};
+use isard_layers::fields::layer::{FlowLayer, spawn};
 use isard_layers::relief::kept::KeptAltitudes;
 use isard_layers::relief::terrain_levels;
 use isard_layers::vector_tiles::mesh as vector_tiles;

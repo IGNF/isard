@@ -122,6 +122,8 @@ impl Engine {
     /// Draws a frame: the backdrop, the ground; returns true while tiles are still loading (a new frame will be asked
     /// through `redraw`)
     pub fn render(&mut self) -> bool {
+        self.advance_flows(crate::host::now());
+
         let next = isard_graphic_engine::renderer::frame::frame(self, ())
             .unwrap_or_else(|e| unreachable!("wgpu reports its errors itself: {e}"));
 

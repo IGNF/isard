@@ -283,11 +283,15 @@ export type {
   ArchiveOptions,
   BlankTile,
   FeatureLayerData,
+  FlowField,
+  FlowStyle,
   FollowWfsOptions,
+  Grid,
   IfcElement,
   IfcPlace,
   IfcStorey,
   IfcSummary,
+  ImageFields,
   MapDescription,
   ModelAnimation,
   ModelGlow,
@@ -298,6 +302,8 @@ export type {
   RasterStyle,
   RasterTime,
   Tiles3dStyle,
+  TimedField,
+  WindComponents,
 } from './types.api.ts';
 export type {
   AnimationOptions,
@@ -398,6 +404,5 @@ export type {
   RasterLayerStats,
   Tiles3dStats,
 } from './wasm/isard_webgpu.js';
-export type { FlowField, FlowOptions, FlowStyle, TimedField } from './weather/flow.ts';
-export { FlowLayer, flowFieldFromImage, flowFieldsFromImage } from './weather/flow.ts';
-export { type Grid, windAt, windFields } from './weather/grids.ts';
+export type { FlowOptions } from './weather/flow.api.ts';
+export { FlowLayer } from './weather/flow.api.ts';

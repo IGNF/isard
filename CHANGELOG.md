@@ -16,6 +16,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The flow layer is generated from Rust (`isard_layers::fields::api`, `weather/flow.api.ts`) and its fields are read at
+  its time in the engine (`fields::layer`): the two hours around the time, their mix, a field sent to the GPU only once.
+  The map steps a layer that plays in each frame it draws, in place of the page's own animation loop. API changes:
+  `play()`, `pause()` and the `playing` property give way to `setPlaying(playing)` and `getPlaying()`; `field` and
+  `setField` to `fields` and `setFields`, which take a field alone too; `windFields` and `windAt` are the map's
+  (`map.windFields(grids, which)`, `map.windAt(fields, time, lonLat)`, computed by `fields::wind`);
+  `flowFieldFromImage` and `flowFieldsFromImage` are `map.flowFieldsFromImage(url, { bounds, u, v, count })` (its
+  pixels read by `fields::image`). `Grid`, `FlowField`, `TimedField`, `FlowStyle`, `WindComponents` and `ImageFields`
+  are generated from their Rust declarations. `clock`, `setClock` follow the map's time as before.
 - The weather's readers moved to the target: GRIB2, CCSDS and classic NetCDF in `isard-layers`' `fields` (feature
   `fields`), the grid in `isard-data`'s `grids`, the wind through a city's streets in the new crate `isard-analysis`
   (`street_wind`); the grid module `isard_grid_bg.wasm` is built by `bindings/fields`, its file and functions

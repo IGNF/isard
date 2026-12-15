@@ -739,11 +739,22 @@ fn flow() {
 
     set_camera(&mut engine, CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
 
-    let flow = engine.add_flow(4096, 16).expect("a flow");
+    let flow = engine.add_flow(Some(4096), Some(16)).expect("a flow");
     let (u, v, bounds) = flow_field();
+    let layer = engine.flow_mut(flow).expect("the flow layer");
+    let field = isard_layers::fields::wind::FlowField {
+        width: 4,
+        height: 4,
+        u,
+        v,
+        bounds: [bounds[0], bounds[1], bounds[2], bounds[3]],
+    };
 
-    engine.set_flow_field(flow, 4, 4, u, v, &bounds);
-    engine.set_flow_style(flow, &FLOW_SPEEDS, &FLOW_COLORS, 2.0, 1.0, 0.0, 80.0, 40.0);
+    layer.set_fields(vec![isard_layers::fields::wind::TimedField { time: 0.0, field }]);
+    layer
+        .trails
+        .flow
+        .set_style(&FLOW_SPEEDS, &FLOW_COLORS, [2.0, 1.0, 0.0], 80.0, 40.0);
     for _ in 0..FLOW_STEPS {
         engine.step_flow(flow, 1.0 / 30.0);
     }

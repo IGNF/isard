@@ -2,8 +2,9 @@
 
 import type { BasemapWork } from '../../decoding/basemap/protocol.ts';
 import type { StyleLayer } from '../../style/vectorstyle.ts';
+import type { FlowField } from '../../types.api.ts';
 import { EARTH_METRES, latitude, longitude, mercatorX, mercatorY, RAD } from '../../util/geo.ts';
-import type { FlowField, FlowLayer, FlowOptions } from '../../weather/flow.ts';
+import type { FlowLayer, FlowOptions } from '../../weather/flow.api.ts';
 import type { StreetFlows } from '../../weather/grid-module.ts';
 import type { VectorTilesContext } from './context.ts';
 import { TileRequests } from './requests.ts';
@@ -17,7 +18,7 @@ const RETRY_FIRST_MS = 1000;
 const RETRY_MAX_MS = 30_000;
 
 /** The options of `VectorTiles.streetWind` */
-export type StreetWindOptions = Omit<FlowOptions, 'field' | 'fields' | 'time'> & {
+export type StreetWindOptions = Omit<FlowOptions, 'fields' | 'time' | 'clock'> & {
   wind?: [u: number, v: number];
   size?: number;
   cell?: number;
@@ -45,7 +46,7 @@ export const streetWind = (context: VectorTilesContext, options: StreetWindOptio
       bounds: [lon, lat, lon + 1e-4, lat + 1e-4],
     };
   };
-  const layer = map.addFlow({ height: 3, ...flow, field: empty() });
+  const layer = map.addFlow({ height: 3, ...flow, fields: empty() });
   const state: {
     wind: [number, number];
     /** The square solved (Mercator: west, north, east, south), its grid, the flows of its basis */
@@ -64,7 +65,11 @@ export const streetWind = (context: VectorTilesContext, options: StreetWindOptio
     const { flows, grid, wind } = state;
 
     if (!flows || !grid) return;
-    layer.setBasis({ ...grid, u: flows.eastU, v: flows.eastV }, { ...grid, u: flows.northU, v: flows.northV }, wind);
+    layer.setBasis({
+      east: { ...grid, u: flows.eastU, v: flows.eastV },
+      north: { ...grid, u: flows.northU, v: flows.northV },
+    });
+    layer.setWeights(wind);
   };
   /** The square asked for, its only request (under `square`) */
   const requests = new TileRequests();
@@ -88,7 +93,8 @@ export const streetWind = (context: VectorTilesContext, options: StreetWindOptio
         state.square = undefined;
         state.flows = undefined;
         requests.abortAll();
-        layer.setField(empty());
+        layer.setBasis(undefined);
+        layer.setFields(empty());
       }
 
       return;

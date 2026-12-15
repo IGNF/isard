@@ -276,7 +276,7 @@ impl LayerState for isard_layers::feature_layers::fills::FillLayer {
 }
 
 /// A flow layer (the winds' particles)
-impl LayerState for isard_layers::fields::flow::FlowLayer {
+impl LayerState for isard_layers::fields::layer::FlowLayer {
     fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
         Some(self)
     }
@@ -441,7 +441,7 @@ drawing_layer!(
 );
 
 /// A flow layer: its trails listed (`Flow::step`, asked by the page each frame, moves its particles)
-impl SceneLayer for isard_layers::fields::flow::FlowLayer {
+impl SceneLayer for isard_layers::fields::layer::FlowLayer {
     fn prepare(&mut self, frame: &isard_scene::Frame<'_>) -> bool {
         self.trails.prepare(frame);
 

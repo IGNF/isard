@@ -221,6 +221,20 @@ bearing: Degrees clockwise from north it looks to
 pitch: Degrees from straight down: 90 level (the default), 180 straight up; 1 to 179
 fov: Vertical field of view, degrees (default 75; 10 to 140)
 
+### `wind_fields(grids, which, then=None)`
+
+The fields of a flow layer from grids: their east and north components (by their standard names
+`eastward_wind`… or names `UGRD`, `u10`…; `which` names them) paired by time and level, at a level (by
+default the first found: a model's 10 m wind), sorted by time: as a handle (`then=` gives it as plain
+data)
+
+### `wind_at(fields, time, lon_lat, then=None)`
+
+The wind at a place and a time (east and north, m/s) from a model's fields (`wind_fields`): between two of
+its hours, the mix of the two; undefined outside the fields or where they have none. The wind far away
+of a city's streets (`vectorTiles().streetWind`), as a clock runs: as a handle (`then=` gives it as
+plain data)
+
 ### `set_terrain(terrain)`
 
 Relief under the basemap: true for the body's terrain model (on the Earth the worldwide Terrain Tiles,

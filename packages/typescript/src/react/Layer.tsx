@@ -31,7 +31,7 @@ import type { PointCloudLayer } from '../lidar/pointclouds.ts';
 import type { LayerSpec } from '../map.ts';
 import type { NetworkLayer } from '../networks/network.ts';
 import type { GroundLayer } from '../relief/ground.ts';
-import type { FlowLayer } from '../weather/flow.ts';
+import type { FlowLayer } from '../weather/flow.api.ts';
 import { MapContext, SwipeContext, useRank } from './context.ts';
 
 /** The handle of a layer by its type */

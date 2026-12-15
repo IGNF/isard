@@ -20,7 +20,7 @@ import type { GroundOptions } from '../relief/ground.ts';
 import type { ArchiveOptions } from '../types.api.ts';
 import type { NetworkOptions } from '../types.ts';
 import { type FeatureData, isFeatureData } from '../util/geojson.ts';
-import type { FlowOptions } from '../weather/flow.ts';
+import type { FlowOptions } from '../weather/flow.api.ts';
 
 /** A layer by its type and the options of its `add…` method (`GeoMap.add`) */
 export type LayerSpec<P = Record<string, unknown>> =

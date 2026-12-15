@@ -4,7 +4,7 @@
 //! trails drawn, the rows written). With `ISARD_RECORD=1`, the file is written again.
 
 use isard_graphic_engine::scene::flow::Flow;
-use isard_layers::fields::flow::spawn;
+use isard_layers::fields::layer::spawn;
 use isard_layers::fields::read;
 use isard_map::camera::Camera;
 use std::fmt::Write;

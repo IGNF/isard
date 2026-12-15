@@ -118,7 +118,7 @@ flowchart TB
   the engine uploads what it holds), the vector tiles' sublayers' translation and patterns' origin
   (`isard_graphic_engine::scene::sublayers`), the extruded blocks (`city::extrusion`), the
   network's style, costs, default ramp and levels of detail (`networks`). The flows' field, particles and trails are
-  `isard_graphic_engine`'s (`scene::flow`, `renderer::flow`), their layer `isard_layers::fields::flow`.
+  `isard_graphic_engine`'s (`scene::flow`, `renderer::flow`), their layer `isard_layers::fields::layer`.
 - What is under a point (`engine/picking/surface.rs`): the camera's depth of the solid scene copied every frame and read back
   a frame or two later (`surface`, the camera's pivot and grab), a probe looking down for `surfaceAt` and the floor a
   camera without relief settles on. The viewshed (`engine/analysis/viewshed.rs`), the panoramas (`engine/media/panorama.rs`), the

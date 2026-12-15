@@ -63,6 +63,8 @@ Usage: isard-native [options]
   --tiles3d URL            a 3D Tiles layer over the map (a tileset.json; again for more), on either backend
   --pointcloud URL         a point cloud over the map (a COPC file, an EPT's ept.json, a Potree's metadata.json or
                            cloud.js; again for more), its CRS the one its file names, on either backend
+  --wind PATH              the wind of a GRIB2 or classic NetCDF file (a model's east and north components) as
+                           particles over the map, at its first hour, through wgpu
   --model URL|PATH         a glTF binary model (.glb) standing at the view's center on the relief (again for more),
                            through wgpu
 
@@ -98,6 +100,8 @@ struct Options {
     tiles3d: Vec<String>,
     /// Point clouds over the map, by their files' URLs (`--pointcloud`)
     point_clouds: Vec<String>,
+    /// The wind of a model's file over the map (`--wind`)
+    wind: Option<String>,
     /// Model layers, by their files' URLs (`--model`, a path made a `file://` URL)
     models: Vec<String>,
 }
@@ -118,6 +122,7 @@ impl Options {
             fly: false,
             tiles3d: Vec::new(),
             point_clouds: Vec::new(),
+            wind: None,
             models: Vec::new(),
         };
         let number = |value: Option<String>, name: &str| {
@@ -180,6 +185,7 @@ impl Options {
                 "--pointcloud" => options
                     .point_clouds
                     .push(args.next().ok_or("--pointcloud: a point cloud's URL")?),
+                "--wind" => options.wind = Some(args.next().ok_or("--wind: a GRIB2 or NetCDF file's path")?),
                 "--model" => options
                     .models
                     .push(model_url(args.next().ok_or("--model: a model's URL or path")?)?),
@@ -493,6 +499,19 @@ fn open(engine: &mut Engine, options: &Options, wake: &Wake) -> Result<Map, Stri
         let crs = (isard_wgpu::own_or_built_in(None), isard_wgpu::PointCloudCrs::default());
 
         engine.add_point_cloud(Some(url.clone()), crs)?;
+    }
+    // The wind asked for: its file read into grids, its components paired by time, its particles moving
+    if let Some(path) = &options.wind {
+        let bytes = std::fs::read(path).map_err(|e| format!("--wind {path}: {e}"))?;
+        let grids = isard_layers::fields::read(&bytes)?;
+        let fields =
+            isard_layers::fields::wind::wind_fields(&grids, &isard_layers::fields::wind::WindComponents::default());
+        let id = engine.add_flow(None, None)?;
+
+        if let Some(flow) = engine.flow_mut(id) {
+            flow.set_fields(fields);
+            flow.set_playing(true);
+        }
     }
     // The model layers asked for, their files loaded on threads as the page's decoding workers load them, each model
     // standing at the view's center on the relief; a `.dae` read as COLLADA

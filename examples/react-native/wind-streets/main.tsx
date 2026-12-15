@@ -42,8 +42,7 @@ const App = () => {
     tiles.vectors();
     tiles.labels();
 
-    const isard = view.module('isard');
-    const fields = isard.windFields(view.api.readGrids(GRIB));
+    const fields = view.api.windFields(view.api.readGrids(GRIB));
     const streets = tiles.streetWind({
       colors: [
         [0, '#1d4e89'],
@@ -60,7 +59,7 @@ const App = () => {
 
     /** The model's wind at the map's center at `hour` (UTC) for the streets, and in words */
     const setHour = async (hour: number) => {
-      const at = isard.windAt(fields, new Date(RUN + hour * HOUR), CENTER);
+      const at = view.api.windAt(fields, new Date(RUN + hour * HOUR), CENTER);
 
       streets.setWind(at);
 

@@ -660,7 +660,8 @@ const mapLayerFile = (api: Api, model: Model, layer: MapLayer, imports: Record<s
     ...otherFileImports(path, declaredTypes(api, model), typesUsed),
     ...layer.types.map(({ module, names }) => `import type { ${names.join(', ')} } from '${fromHere(module)}';`),
     `import type { Engine } from '${fromHere('wasm/isard_webgpu.js')}';`,
-    `import { ${fromConverters.join(', ')} } from '${layer.converters}';`,
+    // The converters' module, when the layer has a base or a converter
+    ...(fromConverters.length ? [`import { ${fromConverters.join(', ')} } from '${layer.converters}';`] : []),
     '',
     ...optionsInterfaces.flatMap((options) => [
       tsDoc(options.doc),
@@ -1047,6 +1048,7 @@ const HAND_WRITTEN_TYPES: Record<string, string> = {
   FeatureData: './util/geojson.ts',
   Properties: './util/geojson.ts',
   GeoArrowTable: './data/geoarrow.ts',
+  Ramp: './util/color.ts',
 };
 
 /** A path under the SDK's sources (`./data/files.ts`) as a module at `from` (a generated file's path) imports it */

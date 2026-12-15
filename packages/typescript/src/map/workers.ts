@@ -7,10 +7,10 @@ import { cogTerrainLoader, type RemoteValues } from '../cartography/cogloader.ts
 import type { RemoteReprojection } from '../cartography/grid.ts';
 import type { CrsLike } from '../geodesy/geodesy.api.ts';
 import type { TerrainLoader } from '../settings.ts';
+import type { Grid } from '../types.api.ts';
 import type { GeoMapOptions } from '../types.ts';
 import { fetchOk } from '../util/fetch.ts';
-import { decodeGrids } from '../weather/grid-module.ts';
-import { type Grid, gridOf } from '../weather/grids.ts';
+import { decodeGrids, type GridDescription } from '../weather/grid-module.ts';
 import { BasemapWorkers, defaultWorkerCount } from './workerpool.ts';
 
 /** The workers of a map, created on first use */
@@ -144,3 +144,20 @@ export class MapWorkers {
     return this.pool().pool;
   }
 }
+
+/** A grid from its description and values */
+export const gridOf = (d: GridDescription, values: Float32Array): Grid => {
+  const [west = 0, south = 0, east = 0, north = 0] = d.bounds.map((b) => b ?? 0);
+
+  return {
+    name: d.name,
+    ...(d.standardName ? { standardName: d.standardName } : {}),
+    ...(d.units ? { units: d.units } : {}),
+    ...(d.level && d.level.value !== null ? { level: { kind: d.level.kind, value: d.level.value } } : {}),
+    ...(d.time !== null ? { time: d.time } : {}),
+    width: d.width,
+    height: d.height,
+    bounds: [west, south, east, north],
+    values,
+  };
+};
