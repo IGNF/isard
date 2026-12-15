@@ -430,6 +430,29 @@ fn laid_icon(
     })
 }
 
+/// A label's line, as the symbol layers take it: its number of points, its anchor's index, its points (Mercator);
+/// 0, 0 for a text that does not follow its bends
+fn push_path(paths: &mut Vec<f64>, place: &Place, curved: bool) {
+    if curved {
+        paths.extend([place.path.len() as f64, place.path_anchor as f64]);
+        paths.extend(place.path.iter().flat_map(|p| mercator(p.x, p.y).to_array()));
+    } else {
+        paths.extend([0.0, 0.0]);
+    }
+}
+
+/// A name's number in a tile's list (its fonts, its icons' images), the name added the first time
+fn numbered<'a>(icons: &mut Vec<String>, numbers: &mut HashMap<&'a str, i32>, image: &'a str) -> i32 {
+    let next = numbers.len() as i32;
+    let number = *numbers.entry(image).or_insert(next);
+
+    if number == next {
+        icons.push(image.to_owned());
+    }
+
+    number
+}
+
 /// The bitmap of the glyph a quad names, once per tile, a glyph with ink only
 fn add_bitmap(out: &mut TileLabels, added: &mut HashSet<(u32, u32)>, fonts: &Lookup, quad: &[f32; QUAD_FLOATS]) {
     let (code, number) = (quad[5] as u32, quad[6] as u32);
@@ -481,18 +504,13 @@ fn label_style(
 /// name
 fn shaped(found: &[Candidate], fonts: &Lookup, sprite: &HashMap<String, IconImage>) -> TileLabels {
     let mut out = TileLabels::default();
-    let mut font_numbers: HashMap<&str, u32> = HashMap::new();
+    let mut font_numbers: HashMap<&str, i32> = HashMap::new();
     let mut icon_numbers: HashMap<&str, i32> = HashMap::new();
     let mut glyphs_named: HashSet<(u32, u32)> = HashSet::new();
     let mut text_quads: Vec<f32> = Vec::new();
 
     for c in found {
-        let next = font_numbers.len() as u32;
-        let font = *font_numbers.entry(c.font.as_str()).or_insert(next);
-
-        if font == next {
-            out.fonts.push(c.font.clone());
-        }
+        let font = numbered(&mut out.fonts, &mut font_numbers, c.font.as_str()) as u32;
 
         let size = shaped_size(&c.size);
         let layout = TextLayout {
@@ -553,13 +571,7 @@ fn shaped(found: &[Candidate], fonts: &Lookup, sprite: &HashMap<String, IconImag
                 | if icon_along { flag::ICON_ALONG } else { 0 }
                 | if curved { flag::TEXT_CURVED } else { 0 };
         }
-        if curved {
-            out.paths.extend([place.path.len() as f64, place.path_anchor as f64]);
-            out.paths
-                .extend(place.path.iter().flat_map(|p| mercator(p.x, p.y).to_array()));
-        } else {
-            out.paths.extend([0.0, 0.0]);
-        }
+        push_path(&mut out.paths, &place, curved);
 
         // The collision box: the ink, with the halo and a little room (no halo without a text)
         let halo = if text.is_some() { c.halo_width } else { 0.0 };
@@ -589,15 +601,11 @@ fn shaped(found: &[Candidate], fonts: &Lookup, sprite: &HashMap<String, IconImag
                 out.quads.extend(quad);
             }
 
-            let image = c.icon.as_ref().map_or("", |i| i.image.as_str());
-            let next = icon_numbers.len() as i32;
-            let number = *icon_numbers.entry(image).or_insert(next);
-
-            if number == next {
-                out.icons.push(image.to_owned());
-            }
-
-            number
+            numbered(
+                &mut out.icons,
+                &mut icon_numbers,
+                c.icon.as_ref().map_or("", |i| i.image.as_str()),
+            )
         });
 
         out.label_icons.push(icon_number);
