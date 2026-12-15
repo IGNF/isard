@@ -353,13 +353,20 @@ fn run(command: &str, args: &Args) -> Result<String, String> {
 }
 
 fn main() -> ExitCode {
-    let mut words = std::env::args().skip(1);
-    let Some(command) = words.next().filter(|c| !matches!(c.as_str(), "help" | "-h" | "--help")) else {
+    let is_help = |word: &String| matches!(word.as_str(), "help" | "-h" | "--help");
+    let words: Vec<String> = std::env::args().skip(1).collect();
+    // `isard`, `isard help` and `isard <command> --help` all print the usage
+    let Some(command) = words.first().filter(|command| !is_help(command)).cloned() else {
         println!("{USAGE}");
 
         return ExitCode::SUCCESS;
     };
-    let result = Args::parse(words).and_then(|args| run(&command, &args));
+    if words[1..].iter().any(|word| word == "-h" || word == "--help") {
+        println!("{USAGE}");
+
+        return ExitCode::SUCCESS;
+    }
+    let result = Args::parse(words.into_iter().skip(1)).and_then(|args| run(&command, &args));
 
     match result {
         Ok(report) => {

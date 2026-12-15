@@ -233,7 +233,7 @@ pub enum Material {
         /// Its halo
         halo: bool,
     },
-    /// A volume layer's prisms (`mesh::volumes::VolumeVertex`, indexed): stood between their features' floors and
+    /// A volume layer's prisms (the city volumes' `VolumeVertex`, indexed): stood between their features' floors and
     /// ceilings, translucent, hidden by what stands before them
     Volumes,
     /// A fill layer's triangles (`scene::shapes::Vertex`, indexed): on flat ground as they are; over the relief

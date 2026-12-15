@@ -1,6 +1,7 @@
-//! The city's layers in the scene: the extrusions (`extrusions`), their blocks raised from polygons; the volumes
-//! (`volumes`), polygons between a floor and a ceiling (airspace). The 3D Tiles' draws are the graphic engine's
-//! (`isard_graphic_engine::renderer::tiles3d`).
+//! The extrusion layer, now the target's (`isard_layers::city::extrusion`), named here only for `isard draws` until
+//! the tools import it from there
 
-pub mod extrusions;
-pub mod volumes;
+/// Where the tools import it from today
+pub mod extrusions {
+    pub use isard_layers::city::extrusion::ExtrusionLayer;
+}

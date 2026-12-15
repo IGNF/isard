@@ -9,7 +9,9 @@
 cargo run --release -p isard-tools -- reproject parcels.geojson parcels-wgs84.geojson
 ```
 
-`cargo install --path apps/tools` puts the `isard` binary on the PATH; `isard help` lists the commands:
+`cargo install --path apps/tools` puts the `isard` binary on the PATH; `isard help` lists the commands. Without Rust,
+`npx isard …` runs the same binary from the npm package `isard` (one package per platform, its optional dependencies:
+`scripts/release/cli-packages.ts`):
 
 | Command | What it does |
 |---|---|

@@ -21,7 +21,6 @@ pub mod pixels;
 pub mod tile;
 
 use crate::Frame;
-use crate::city::extrusions::BlockUniforms;
 use glam::DVec2;
 use isard_data::style::layer::LayerStyle;
 use isard_data::style::layer::{Kind, LayerAtZoom, LayerRule};
@@ -35,6 +34,7 @@ use isard_graphic_engine::scene::pieces::Grid;
 use isard_graphic_engine::scene::prisms::prism_heights;
 use isard_graphic_engine::scene::{split, world_shift};
 use isard_graphic_engine::streaming::Streaming;
+use isard_layers::city::extrusion::BlockUniforms;
 use isard_layers::vector_tiles::mesh::{TilePiece, sorted_by_parts};
 use isard_layers::vector_tiles::style_layers::{feature_ranges, ground_translation, pattern_origin, untranslated};
 use isard_map::camera::visible;
