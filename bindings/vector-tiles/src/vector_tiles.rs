@@ -39,6 +39,27 @@ const LAYER_WORDS: usize = 25;
 
 #[wasm_bindgen]
 impl VectorTile {
+    /// Keeps only its layers named in `names`, the others dropped: what the worker keeps of a tile it read for the
+    /// things it places in it (`placeTrees`, `placeLamps`, `placeFurniture`), placed from this one reading
+    #[wasm_bindgen(js_name = keepLayers)]
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "a wasm-bindgen export: its list of names is handed over as owned strings"
+    )]
+    pub fn keep_layers(&mut self, names: Vec<String>) {
+        let layers = std::mem::take(&mut self.layers);
+        let key_text = std::mem::take(&mut self.key_text);
+        let value_text = std::mem::take(&mut self.value_text);
+
+        for ((layer, keys), values) in layers.into_iter().zip(key_text).zip(value_text) {
+            if names.contains(&layer.name) {
+                self.layers.push(layer);
+                self.key_text.push(keys);
+                self.value_text.push(values);
+            }
+        }
+    }
+
     /// Where the columns are in the module's memory (`vectorTilesMemory`), as 32-bit words: the number of layers, then
     /// per layer (`LAYER_WORDS` words) its extent and, as a pointer and a length each, in this order:
     ///
@@ -284,13 +305,6 @@ impl PlacingStyle {
     }
 }
 
-/// The layers of vector tile `bytes` the style's layers read
-fn read_for(style: &Style, bytes: &[u8]) -> Result<Vec<mvt::TileLayer>, JsError> {
-    let wanted = |name: &str| style.layers.iter().any(|layer| layer.source_layer == name);
-
-    mvt::decode(bytes, wanted).map_err(|e| JsError::new(&e.to_string()))
-}
-
 /// The things placed as the page takes them: per thing its longitude, latitude, scale, heading (degrees), rank and
 /// kind
 fn numbers(placed: &[Placed]) -> Vec<f64> {
@@ -300,24 +314,22 @@ fn numbers(placed: &[Placed]) -> Vec<f64> {
         .collect()
 }
 
-/// The trees of vector tile `bytes` (tile `z`/`x`/`y`) over the features of `style`'s layers, `spacing` metres apart on
+/// The trees of vector tile `read` (tile `z`/`x`/`y`) over the features of `style`'s layers, `spacing` metres apart on
 /// each layer, at most about `max_trees` (`placed::trees::trees`), six numbers each (`numbers`)
 ///
 /// # Errors
 ///
-/// The tile is malformed
+/// `tile` is not a level, a column and a row
 #[wasm_bindgen(js_name = placeTrees)]
 pub fn place_trees(
     style: &PlacingStyle,
-    bytes: &[u8],
+    read: &VectorTile,
     tile: &[u32],
     spacing: &[f64],
     max_trees: u32,
 ) -> Result<Vec<f64>, JsError> {
-    let layers = read_for(&style.style, bytes)?;
-
     Ok(numbers(&trees::trees(
-        &layers,
+        &read.layers,
         &style.style,
         tile_id(tile)?,
         spacing,
@@ -325,24 +337,22 @@ pub fn place_trees(
     )))
 }
 
-/// The street lamps of vector tile `bytes` along the lines of `style`'s layers, `spacing` metres apart, at most
+/// The street lamps of vector tile `read` along the lines of `style`'s layers, `spacing` metres apart, at most
 /// `max_lamps` (`placed::lamps::lamps`), six numbers each (`numbers`)
 ///
 /// # Errors
 ///
-/// The tile is malformed
+/// `tile` is not a level, a column and a row
 #[wasm_bindgen(js_name = placeLamps)]
 pub fn place_lamps(
     style: &PlacingStyle,
-    bytes: &[u8],
+    read: &VectorTile,
     tile: &[u32],
     spacing: f64,
     max_lamps: u32,
 ) -> Result<Vec<f64>, JsError> {
-    let layers = read_for(&style.style, bytes)?;
-
     Ok(numbers(&lamps::lamps(
-        &layers,
+        &read.layers,
         &style.style,
         tile_id(tile)?,
         spacing,
@@ -350,21 +360,26 @@ pub fn place_lamps(
     )))
 }
 
-/// The street furniture of vector tile `bytes` (OpenMapTiles' layers), at most `max_objects`
+/// The street furniture of vector tile `read` (OpenMapTiles' layers: `furnitureLayers`), at most `max_objects`
 /// (`placed::furniture::furniture`), six numbers each (`numbers`)
 ///
 /// # Errors
 ///
-/// The tile is malformed
+/// `tile` is not a level, a column and a row
 #[wasm_bindgen(js_name = placeFurniture)]
-pub fn place_furniture(bytes: &[u8], tile: &[u32], max_objects: u32) -> Result<Vec<f64>, JsError> {
-    let layers = mvt::decode(bytes, |_| true).map_err(|e| JsError::new(&e.to_string()))?;
-
+pub fn place_furniture(read: &VectorTile, tile: &[u32], max_objects: u32) -> Result<Vec<f64>, JsError> {
     Ok(numbers(&furniture::furniture(
-        &layers,
+        &read.layers,
         tile_id(tile)?,
         max_objects as usize,
     )))
+}
+
+/// The layers of a tile the street furniture is placed from (`placed::furniture::LAYERS`)
+#[wasm_bindgen(js_name = furnitureLayers)]
+#[must_use]
+pub fn furniture_layers() -> Vec<String> {
+    furniture::LAYERS.map(String::from).to_vec()
 }
 
 /// A tile of its level, column and row

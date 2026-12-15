@@ -1,6 +1,8 @@
 /** The vector basemap worker, driven through its messages: a recording Canvas 2D, vector tiles written by hand */
 import { afterAll, afterEach, beforeEach, describe, expect, jest, mock, spyOn, test } from 'bun:test';
 import { clipLine, clipRing } from '../../src/cartography/clip.ts';
+import { equirectangularGrid } from '../../src/cartography/grid.ts';
+import { regridTiles } from '../../src/cartography/regrid.ts';
 import { roofsOf } from '../../src/cartography/worker/labels.ts';
 import { FURNITURE, PLACED_NUMBERS } from '../../src/city/placed.ts';
 import type { RoofMode } from '../../src/city/roofs.ts';
@@ -1374,6 +1376,41 @@ describe('trees', () => {
 
     expect(count).toBeGreaterThan(350);
     expect(count).toBeLessThan(650);
+  });
+
+  test('the trees of a tile of a source in another grid, placed from the tile made of its tiles', async () => {
+    const whole: [number, number][] = [
+      [0, 0],
+      [4096, 0],
+      [4096, 4096],
+      [0, 4096],
+    ];
+    const wood = Uint8Array.from(polygonLayer('landcover', [whole], 0));
+
+    // Longitudes and latitudes, level 0 alone: its two tiles, west and east, all wood
+    tiles.set('https://s/0/0/0.pbf', wood);
+    tiles.set('https://s/0/0/1.pbf', wood);
+
+    const key = 'regridded';
+
+    await onmessage({
+      data: {
+        type: 'init',
+        key,
+        tiles: regridTiles('https://s/{z}/{y}/{x}.pbf', equirectangularGrid(0, 0)),
+        maxzoom: 0,
+        layers: [{ id: 'wood', type: 'fill', source: 'planet', 'source-layer': 'landcover' }],
+        rasters: {},
+        workers: 2,
+      },
+    });
+
+    // Mercator tile 1/1/0, the north-east quarter of the world, trees 1000 km apart
+    const answer = await ask({ type: 'trees', key, z: 1, x: 1, y: 0, spacing: [1e6], maxTrees: 1000 });
+    const found = 'trees' in answer ? answer.trees : new Float64Array();
+
+    expect(found.length / PLACED_NUMBERS).toBeGreaterThan(10);
+    expect(found[0]).toBeGreaterThanOrEqual(0);
   });
 });
 

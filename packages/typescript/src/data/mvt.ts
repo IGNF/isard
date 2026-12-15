@@ -9,7 +9,7 @@
  * its first point again at its end), as `@mapbox/vector-tile` reads them (`tests/fixtures/mvt.json`).
  */
 
-import { readVectorTile, vectorTilesMemory } from '../wasm/isard_vector_tiles.js';
+import { readVectorTile, type VectorTile, vectorTilesMemory } from '../wasm/isard_vector_tiles.js';
 
 export type Value = string | number | boolean;
 
@@ -130,14 +130,20 @@ const FEATURE_BYTES = 70;
 const VALUE_BYTES = 40;
 
 /**
- * Reads a tile, every layer of it. The vector tiles module must be loaded (`loadVectorTilesModule`)
+ * Reads a tile, every layer of it. The vector tiles module must be loaded (`loadVectorTilesModule`). `keep`: the
+ * layers `names` whose reading stays in the module, given to `take` (to free; not given if the tile has none of
+ * them): things are placed in the tile from it without reading it again (`city/worker/placed.ts`)
  *
  * @throws Error the tile is malformed (a field cut short, a property past its layer's keys, a geometry's command past
  * its coordinates): none of it is read
  */
-export const decode = (bytes: Uint8Array): Map<string, TileLayer> => {
+export const decode = (
+  bytes: Uint8Array,
+  keep?: { names: readonly string[]; take: (read: VectorTile) => void },
+): Map<string, TileLayer> => {
   const tile = readVectorTile(bytes);
   const layers = new Map<string, TileLayer>();
+  let kept: VectorTile | undefined;
 
   try {
     // Where the columns are in the module's memory (`VectorTile::columns`), read in their order: the number of layers,
@@ -195,9 +201,16 @@ export const decode = (bytes: Uint8Array): Map<string, TileLayer> => {
 
       layers.set(name, { extent, features, bytes });
     }
+
+    if (keep?.names.some((name) => layers.has(name))) {
+      tile.keepLayers([...keep.names]);
+      kept = tile;
+    }
   } finally {
-    tile.free();
+    if (!kept) tile.free();
   }
+
+  if (kept) keep?.take(kept);
 
   return layers;
 };
