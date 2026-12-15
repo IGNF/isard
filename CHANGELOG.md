@@ -895,6 +895,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- A vector basemap's labels in a font whose glyph ranges name their font stack (the Géoplateforme's Source Sans Pro)
+  lost the first glyph of each range: the page's reader skipped a named field one byte short, so the space took a
+  quarter of an em instead of its own advance. Tested against MapLibre's reading of two recorded ranges
+  (`tests/fixtures/glyphs.json`, `bun scripts/test/glyphs-fixture.ts`).
 - `pickFeature` and the hover on a vector tile layer named another feature when a tile was loaded or let go between
   the picking pass and its answer: the page numbered the features again at the answer. The answer now keeps the
   numbering of the frame the pass was drawn with.
