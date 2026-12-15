@@ -9,18 +9,21 @@
 //!
 //! A worker has no glyph atlas: a glyph's quad names its glyph instead of its place there, its u0 the glyph's code point
 //! and its v0 the number of its font in `TileLabels::fonts` (u1 and v1 its bitmap's size past them, as in the atlas);
-//! the glyph atlas puts its place there. Icons are not laid out here yet (their sprite's index is not read): a label
-//! of an icon alone is left out, a label with both keeps its text.
+//! the glyph atlas puts its place there. The bitmaps of the glyphs the quads name come with the labels (`MapLibre`'s
+//! worker gives each tile its glyphs too). An icon is laid out with its image's size from the sprite's index
+//! (`LabelStyle::sprite`), at the image's own texels: the icon atlas adds the image's place.
 
 use super::candidates::{Candidate, LabelStyle, LabelTile, Overlap, Size, candidates};
-use super::glyphs;
+use super::glyphs::{self, Glyph};
 use super::placement::{LABEL_FLOATS, QUAD_FLOATS, flag};
 use crate::vector_tiles::mvt::TileLayer;
 use crate::xyz::download::download;
 use glam::DVec2;
 use isard_geodesy::crs::mercator;
-use isard_graphic_engine::scene::text::{Anchor, Placed, TextLayout, TextPart, shape};
-use isard_system::{Clock, Fetch, Priority};
+use isard_graphic_engine::scene::text::{
+    Anchor, IconFit, IconImage, IconLayout, Placed, Shaped, TextLayout, TextPart, layout_icon, shape,
+};
+use isard_system::{Clock, Fetch, IntoBytes, Priority};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::sync::RwLock;
@@ -34,7 +37,7 @@ pub type GlyphRange = (String, u32);
 /// The glyphs a worker has read, by font and code point, and the ranges it has asked for (read or not there)
 #[derive(Debug, Default)]
 pub struct Fonts {
-    glyphs: HashMap<String, HashMap<u32, Placed>>,
+    glyphs: HashMap<String, HashMap<u32, Glyph>>,
     asked: HashSet<GlyphRange>,
 }
 
@@ -48,7 +51,7 @@ impl Lookup<'_> {
     /// A character's glyph in a font (its place in no atlas), None if the font lacks it; a range not asked for yet is
     /// noted as missing
     fn glyph(&self, font: &str, c: char) -> Option<Placed> {
-        let found = self.fonts.glyphs.get(font).and_then(|g| g.get(&u32::from(c))).copied();
+        let found = self.fonts.glyphs.get(font).and_then(|g| g.get(&u32::from(c))).map(|g| g.placed(None));
 
         if found.is_none() {
             let range = (font.to_owned(), u32::from(c) / RANGE * RANGE);
@@ -59,6 +62,11 @@ impl Lookup<'_> {
         }
 
         found
+    }
+
+    /// A glyph's bitmap (its ink and its buffer, a byte a texel), None if the font lacks it
+    fn bitmap(&self, font: &str, code: u32) -> Option<&[u8]> {
+        self.fonts.glyphs.get(font).and_then(|g| g.get(&code)).map(|g| g.bitmap.as_slice())
     }
 
     /// How far a character moves the pen in a font (pixels at 24 px a em), None if the font lacks it
@@ -95,11 +103,11 @@ impl GlyphRanges {
 
     /// Fetches `ranges` and keeps their glyphs; a range missing or malformed stays without glyphs (its characters
     /// blank), not asked for again
-    pub async fn load<F: Fetch<Body: AsRef<[u8]>>>(&self, fetch: &F, clock: &impl Clock, ranges: &[GlyphRange]) {
+    pub async fn load<F: Fetch<Body: IntoBytes>>(&self, fetch: &F, clock: &impl Clock, ranges: &[GlyphRange]) {
         for range in ranges {
             let url = self.range_url(range);
             let read = match download(fetch, clock, &url, Priority::Auto).await {
-                Ok(Some(body)) => glyphs::read(body.as_ref()).unwrap_or_default(),
+                Ok(Some(body)) => glyphs::read(&body.into_bytes()).unwrap_or_default(),
                 _ => Vec::new(),
             };
             let Ok(mut fonts) = self.fonts.write() else {
@@ -108,7 +116,7 @@ impl GlyphRanges {
             let font = fonts.glyphs.entry(range.0.clone()).or_default();
 
             for g in read {
-                font.insert(g.id, g.placed(None));
+                font.insert(g.id, g);
             }
             fonts.asked.insert(range.clone());
         }
@@ -134,6 +142,9 @@ impl GlyphRanges {
         };
         let mut found = candidates(style, layers, tile, |font, c| fonts.advance(font, c));
 
+        // The higher style layers first, each in the order it lists them: a tile's labels of a layer follow each other
+        found.sort_by_key(|c| std::cmp::Reverse(c.layer));
+
         if let Some([lo, hi]) = within {
             found.retain(|c| {
                 let at = mercator(c.at.x, c.at.y);
@@ -142,7 +153,7 @@ impl GlyphRanges {
             });
         }
 
-        let labels = shaped(&found, &fonts);
+        let labels = shaped(&found, &fonts, &style.sprite);
         let missing = fonts.missing.take().into_iter().collect();
 
         (labels, missing)
@@ -180,6 +191,15 @@ pub struct TileLabels {
     pub paths: Vec<f64>,
     /// The fonts the quads name
     pub fonts: Vec<String>,
+    /// The glyphs the quads name, each once: its font's number, its code point, its bitmap's width and height
+    pub glyphs: Vec<u32>,
+    /// Their bitmaps one after the other (a byte a texel)
+    pub bitmaps: Vec<u8>,
+    /// Each label's icon, its number in `icons` (-1: none); its quads are those of a negative scale, at the image's
+    /// own texels
+    pub label_icons: Vec<i32>,
+    /// The sprite's images the icons show
+    pub icons: Vec<String>,
 }
 
 /// Where a candidate is labelled: its point, or the middle of its line (`line_middle`)
@@ -334,17 +354,115 @@ fn text_number(text: &str) -> f32 {
     ((hash & 0x00ff_ffff) + 1) as f32
 }
 
-/// The candidates' texts shaped and laid out as the symbol layers take them
-fn shaped(found: &[Candidate], fonts: &Lookup) -> TileLabels {
+/// Room round an icon's box, CSS pixels (`MapLibre`'s default `icon-padding`)
+const ICON_PADDING: f32 = 2.0;
+
+/// An icon laid out for a label: its quads, its box, its color, its scale's stops, its flags, whether it turns with the
+/// map and whether it is stretched round its text
+struct LabelIcon {
+    quads: Vec<[f32; QUAD_FLOATS]>,
+    bounds: [f32; 4],
+    color: [f32; 4],
+    scale: [f32; 8],
+    flags: u32,
+    turns: bool,
+    fitted: bool,
+}
+
+/// A candidate's icon laid out with its sprite's image (at the image's own place: the icon atlas adds its place
+/// there), beside its text or stretched round it; None without an icon or with an image the sprite lacks
+fn laid_icon(c: &Candidate, sprite: &HashMap<String, IconImage>, text: Option<&Shaped>, text_scale: [f32; 8]) -> Option<LabelIcon> {
+    let icon = c.icon.as_ref()?;
+    let image = sprite.get(&icon.image)?;
+    let fit = IconFit::from_name(&icon.fit);
+    let fitted = fit != IconFit::None && text.is_some();
+    let size = if fitted { 1.0 } else { shaped_size(&icon.size) };
+    let laid = layout_icon(
+        image,
+        &IconLayout {
+            size,
+            anchor: Anchor::from_name(&icon.anchor),
+            offset: icon.offset,
+            rotate: icon.rotate,
+            fit,
+            padding: icon.padding,
+            text: text.map(|t| t.layout),
+        },
+    )?;
+    let flags = flag::ICON
+        | overlap_flags(icon.overlap, flag::ICON_ALLOW_OVERLAP, flag::ICON_IGNORE_PLACEMENT)
+        | if icon.optional { flag::ICON_OPTIONAL } else { 0 }
+        | if fitted { flag::ICON_UPRIGHT } else { 0 };
+    let [r, g, b, a] = icon.color.0.map(|v| v as f32);
+    let [x0, y0, x1, y1] = laid.bounds;
+
+    Some(LabelIcon {
+        quads: laid.quads,
+        bounds: [x0 - ICON_PADDING, y0 - ICON_PADDING, x1 + ICON_PADDING, y1 + ICON_PADDING],
+        color: [r, g, b, a * icon.opacity.clamp(0.0, 1.0) as f32],
+        scale: if fitted { text_scale } else { four_stops(&icon.size, size) },
+        flags,
+        turns: icon.with_map,
+        fitted,
+    })
+}
+
+/// The bitmap of the glyph a quad names, once per tile, a glyph with ink only
+fn add_bitmap(out: &mut TileLabels, added: &mut HashSet<(u32, u32)>, fonts: &Lookup, quad: &[f32; QUAD_FLOATS]) {
+    let (code, number) = (quad[5] as u32, quad[6] as u32);
+
+    if quad[7] > quad[5]
+        && added.insert((number, code))
+        && let Some(bitmap) = fonts.bitmap(&out.fonts[number as usize], code)
+    {
+        out.glyphs.extend([number, code, (quad[7] - quad[5]) as u32, (quad[8] - quad[6]) as u32]);
+        out.bitmaps.extend_from_slice(bitmap);
+    }
+}
+
+/// A label's style as the symbol layers take it (`LABEL_FLOATS`): its colors, its halo, its flags and direction, its
+/// text's and its icon's sizes, its box and color, its height, its text's number and repeat distance
+fn label_style(
+    c: &Candidate,
+    (halo, repeat): (f64, f64),
+    (flags, direction): (u32, DVec2),
+    text_scale: [f32; 8],
+    icon: Option<&LabelIcon>,
+) -> [f32; LABEL_FLOATS] {
+    let mut style = [0f32; LABEL_FLOATS];
+    let rgba = |color: [f64; 4]| color.map(|v| v as f32);
+
+    style[..4].copy_from_slice(&rgba(c.color.0));
+    style[4..8].copy_from_slice(&rgba(c.halo_color.0));
+    style[8] = halo as f32;
+    style[9] = flags as f32;
+    style[10..12].copy_from_slice(&[direction.x as f32, direction.y as f32]);
+    style[12..20].copy_from_slice(&text_scale);
+    match icon {
+        Some(i) => {
+            style[20..24].copy_from_slice(&i.bounds);
+            style[24..28].copy_from_slice(&i.color);
+            style[28..36].copy_from_slice(&i.scale);
+        }
+        None => style[28..36].copy_from_slice(&four_stops(&Size::Fixed(1.0), 1.0)),
+    }
+    style[36] = c.height.unwrap_or(0.0).max(0.0) as f32;
+    style[37] = if repeat > 0.0 { text_number(&c.text) } else { 0.0 };
+    style[38] = repeat as f32;
+
+    style
+}
+
+/// The candidates' texts shaped and their icons laid out as the symbol layers take them, with the glyphs their quads
+/// name
+fn shaped(found: &[Candidate], fonts: &Lookup, sprite: &HashMap<String, IconImage>) -> TileLabels {
     let mut out = TileLabels::default();
     let mut font_numbers: HashMap<&str, u32> = HashMap::new();
-    let unit = four_stops(&Size::Fixed(1.0), 1.0);
+    let mut icon_numbers: HashMap<&str, i32> = HashMap::new();
+    let mut glyphs_named: HashSet<(u32, u32)> = HashSet::new();
+    let mut text_quads: Vec<f32> = Vec::new();
 
     for c in found {
-        if c.text.is_empty() {
-            continue;
-        }
-
         let next = font_numbers.len() as u32;
         let font = *font_numbers.entry(c.font.as_str()).or_insert(next);
 
@@ -373,23 +491,41 @@ fn shaped(found: &[Candidate], fonts: &Lookup) -> TileLabels {
                 ..g
             })
         };
-        let (Some(text), Some(place)) = (shape(&part, glyph, &layout), place_of(c)) else {
+        let Some(place) = place_of(c) else {
             continue;
         };
-        let label = (out.layers.len()) as f32;
-        let at = mercator(place.at.x, place.at.y);
-        // The text along its line, kept upright, following its bends (an icon would keep it straight)
-        let direction = match place.along {
-            Some(along) if c.text_along => mercator(place.at.x + along.x, place.at.y + along.y) - at,
-            _ => DVec2::ZERO,
+        let text = if c.text.is_empty() {
+            None
+        } else {
+            shape(&part, glyph, &layout).filter(|t| !t.quads.is_empty())
         };
-        let curved = c.text_along && place.path.len() >= 2;
-        let mut flags = overlap_flags(c.overlap, flag::TEXT_ALLOW_OVERLAP, flag::TEXT_IGNORE_PLACEMENT)
-            | if c.text_optional { flag::TEXT_OPTIONAL } else { 0 }
-            | flag::TEXT;
+        let text_scale = four_stops(&c.size, size);
+        let icon = laid_icon(c, sprite, text.as_ref(), text_scale);
 
-        if direction != DVec2::ZERO && c.text_along {
-            flags |= flag::TEXT_ALONG | if curved { flag::TEXT_CURVED } else { 0 };
+        if text.is_none() && icon.is_none() {
+            continue;
+        }
+
+        let (label, at) = (out.layers.len() as f32, mercator(place.at.x, place.at.y));
+        // The text along its line, kept upright; the icon turning with the map (along its line, or with the east at
+        // a point), or with its text when stretched round it
+        let text_along = c.text_along && place.along.is_some() && text.is_some();
+        let icon_along = icon.as_ref().is_some_and(|i| if i.fitted { text_along } else { i.turns });
+        let direction = match place.along {
+            Some(along) if text_along || icon_along => mercator(place.at.x + along.x, place.at.y + along.y) - at,
+            _ => DVec2::new(if icon_along { 1.0 } else { 0.0 }, 0.0),
+        };
+        // A text alone along its line follows its bends (with an icon, both stay straight)
+        let curved = text_along && icon.is_none() && place.path.len() >= 2;
+        let text_flags = overlap_flags(c.overlap, flag::TEXT_ALLOW_OVERLAP, flag::TEXT_IGNORE_PLACEMENT)
+            | if c.text_optional { flag::TEXT_OPTIONAL } else { 0 }
+            | if text.is_some() { flag::TEXT } else { 0 };
+        let mut flags = text_flags | icon.as_ref().map_or(0, |i| i.flags);
+
+        if direction != DVec2::ZERO {
+            flags |= if text_along { flag::TEXT_ALONG } else { 0 }
+                | if icon_along { flag::ICON_ALONG } else { 0 }
+                | if curved { flag::TEXT_CURVED } else { 0 };
         }
         if curved {
             out.paths.extend([place.path.len() as f64, place.path_anchor as f64]);
@@ -399,37 +535,45 @@ fn shaped(found: &[Candidate], fonts: &Lookup) -> TileLabels {
             out.paths.extend([0.0, 0.0]);
         }
 
-        // The collision box: the ink, with the halo and a little room
-        let pad = (c.halo_width + 1.0) as f32;
-        let repeat = c.repeat.unwrap_or(0.0).max(0.0);
-        let mut style = [0f32; LABEL_FLOATS];
-        let rgba = |color: [f64; 4]| color.map(|v| v as f32);
-
-        style[..4].copy_from_slice(&rgba(c.color.0));
-        style[4..8].copy_from_slice(&rgba(c.halo_color.0));
-        style[8] = c.halo_width as f32;
-        style[9] = flags as f32;
-        style[10..12].copy_from_slice(&[direction.x as f32, direction.y as f32]);
-        style[12..20].copy_from_slice(&four_stops(&c.size, size));
-        style[28..36].copy_from_slice(&unit);
-        style[36] = c.height.unwrap_or(0.0).max(0.0) as f32;
-        style[37] = if repeat > 0.0 { text_number(&c.text) } else { 0.0 };
-        style[38] = repeat as f32;
+        // The collision box: the ink, with the halo and a little room (no halo without a text)
+        let halo = if text.is_some() { c.halo_width } else { 0.0 };
+        let pad = (halo + 1.0) as f32;
+        let repeat = if text.is_some() { c.repeat.unwrap_or(0.0).max(0.0) } else { 0.0 };
+        let style = label_style(c, (halo, repeat), (flags, direction), text_scale, icon.as_ref());
 
         out.layers.push(c.layer as u32);
         out.anchors.extend([at.x, at.y]);
-        out.boxes.extend([
-            text.bounds[0] - pad,
-            text.bounds[1] - pad,
-            text.bounds[2] + pad,
-            text.bounds[3] + pad,
-        ]);
+        out.boxes.extend(text.as_ref().map_or([0.0; 4], |t| {
+            [t.bounds[0] - pad, t.bounds[1] - pad, t.bounds[2] + pad, t.bounds[3] + pad]
+        }));
+
+        let icon_number = icon.map_or(-1, |i| {
+            // The icons under the texts
+            for mut quad in i.quads {
+                quad[0] = label;
+                out.quads.extend(quad);
+            }
+
+            let image = c.icon.as_ref().map_or("", |i| i.image.as_str());
+            let next = icon_numbers.len() as i32;
+            let number = *icon_numbers.entry(image).or_insert(next);
+
+            if number == next {
+                out.icons.push(image.to_owned());
+            }
+
+            number
+        });
+
+        out.label_icons.push(icon_number);
         out.styles.extend(style);
-        for mut quad in text.quads {
+        for mut quad in text.map(|t| t.quads).unwrap_or_default() {
             quad[0] = label;
-            out.quads.extend(quad);
+            add_bitmap(&mut out, &mut glyphs_named, fonts, &quad);
+            text_quads.extend(quad);
         }
     }
+    out.quads.extend(text_quads);
     debug_assert_eq!(out.quads.len() % QUAD_FLOATS, 0);
 
     out
@@ -437,7 +581,7 @@ fn shaped(found: &[Candidate], fonts: &Lookup) -> TileLabels {
 
 /// A tile's labels, their glyph ranges fetched first when its texts lack some: the worker's first tiles of a font
 /// label twice
-pub async fn label_with_glyphs<F: Fetch<Body: AsRef<[u8]>>>(
+pub async fn label_with_glyphs<F: Fetch<Body: IntoBytes>>(
     (fetch, clock): (&F, &impl Clock),
     glyphs: &GlyphRanges,
     style: &LabelStyle,

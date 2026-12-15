@@ -11,7 +11,7 @@ use super::source::source_tile;
 use super::styles::{self, StyledTile, TileAt};
 use crate::city::RoofMode;
 use crate::labels::candidates::{LabelStyle, LabelTile};
-use crate::labels::tile::{GlyphRange, GlyphRanges};
+use crate::labels::tile::{GlyphRange, GlyphRanges, TileLabels};
 use crate::maplibre_style::json::Json;
 use crate::maplibre_style::{self, Style};
 use crate::xyz::download::download_or_read;
@@ -95,7 +95,7 @@ impl TaskStyle {
             max_zoom: field("maxzoom")?.as_f64().unwrap_or(0.0) as u8,
             roofs,
             labels: json.get("labels").map(|labels| TaskLabels {
-                style: LabelStyle::from_json(labels),
+                style: LabelStyle::from_json(labels).with_sprite(labels.get("sprite").unwrap_or(&Json::Null)),
                 glyphs: GlyphRanges::new(labels.get("glyphs").and_then(Json::as_str).unwrap_or_default()),
                 roofs: matches!(labels.get("roofs"), Some(Json::Bool(true))),
             }),
@@ -107,6 +107,12 @@ impl TaskStyle {
     pub fn source_url(&self, task: &VectorTileTask) -> String {
         let [z, x, y] = task.source_tile(self.max_zoom);
 
+        self.tile_url(z, x, y)
+    }
+
+    /// The URL of the source's tile `z`, `x`, `y`
+    #[must_use]
+    pub fn tile_url(&self, z: u32, x: u32, y: u32) -> String {
         self.tiles
             .replace("{z}", &z.to_string())
             .replace("{x}", &x.to_string())
@@ -282,6 +288,22 @@ pub fn run_labelled(
         tile.styled.styles.patterns,
         missing,
     ))
+}
+
+/// The labels of a tile alone (a basemap's labels over a ground it does not draw): `tile` read from `source` (the MVT
+/// bytes of the source's tile `tile` names), its labels' layers alone decoded, and the glyph ranges they lacked (then
+/// `GlyphRanges::load` and label it again). None without labels in the style
+///
+/// # Errors
+///
+/// The tile is malformed
+pub fn labels_alone(style: &TaskStyle, tile: &LabelTile, source: &[u8]) -> Result<(TileLabels, Vec<GlyphRange>), String> {
+    let Some(labels) = &style.labels else {
+        return Ok(Default::default());
+    };
+    let layers = mvt::decode(source, |name| labels.style.reads(name)).map_err(|e| e.to_string())?;
+
+    Ok(labels.glyphs.label(&labels.style, &layers, tile, None))
 }
 
 /// The tile `task`'s labels are listed on, its source tile evaluated at the task's level, and past the source's
