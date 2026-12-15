@@ -107,7 +107,7 @@ GRIB2 packed in JPEG 2000 or PNG and NetCDF-4 (HDF5) files are not read: convert
 const tiles = map.vectorTiles({ style: OPENFREEMAP_STYLES.liberty });
 
 tiles.vectors(); // the city, its buildings raised
-const streets = map.addStreetWind({ style: OPENFREEMAP_STYLES.liberty, wind: [4, 2], speed: 120 });
+const streets = map.addStreetWind({ styleUrl: OPENFREEMAP_STYLES.liberty, wind: [4, 2], speed: 120 });
 // The model's wind at the map's center at an hour: the streets' flow turns with it at once
 const fields = map.windFields(await map.readGrids('gfs-wind-10m.grib2'));
 
@@ -121,7 +121,7 @@ isard = m.module("isard")
 tiles = m.vector_tiles(style=ref("OPENFREEMAP_STYLES.liberty"))
 
 tiles.vectors()  # the city, its buildings raised
-streets = m.add_street_wind(style=ref("OPENFREEMAP_STYLES.liberty"), wind=[4, 2], speed=120)
+streets = m.add_street_wind(style_url=ref("OPENFREEMAP_STYLES.liberty"), wind=[4, 2], speed=120)
 # The model's wind at the map's center at an hour: the streets' flow turns with it at once
 fields = isard.wind_fields(m.read_grids("gfs-wind-10m.grib2"))
 noon = datetime.datetime(2026, 10, 22, 12, tzinfo=datetime.timezone.utc)
@@ -133,7 +133,7 @@ streets.set_wind(isard.wind_at(fields, noon, m.get_camera().get("center")))
 
 `map.addStreetWind` draws the wind through the streets around the view, its particles at street level
 (`height`, 3 metres by default) hidden by the buildings in front of them. The buildings of the style's vector tiles
-(`style`; `layers`, their `building` and `bati_surf` layers by default) are laid on a grid of `cell` metres (4) over a square of `size` metres
+(`styleUrl`; `layers`, their `building` and `bati_surf` layers by default) are laid on a grid of `cell` metres (4) over a square of `size` metres
 (1200) around the view's center, and the flow of the air round them is a potential flow: it goes round the blocks,
 faster through the narrow streets, slowed in front of a wall, still in a closed courtyard. There is no wake behind the
 buildings, nor eddies: a potential flow has none, it shows where the air can go rather than a simulation's gusts. It is

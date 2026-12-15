@@ -121,7 +121,7 @@ impl StreetWindLayer {
         setting = "streets",
         engine = "setStreetWindStreets",
         internal,
-        default = "{ style: options.style, layers: options.layers, size: options.size, cell: options.cell, iterations: options.iterations, minZoom: options.minZoom }"
+        default = "{ style: options.styleUrl, layers: options.layers, size: options.size, cell: options.cell, iterations: options.iterations, minZoom: options.minZoom }"
     )]
     fn set_streets(
         #[api(
@@ -157,7 +157,7 @@ pub struct StreetWindOptions {
     /// The URL of the basemap's MapLibre style (`OPENFREEMAP_STYLES.liberty`): its first vector source holds the
     /// buildings, read at its deepest level
     #[api(required)]
-    pub style: String,
+    pub style_url: String,
     /// The tiles' layers holding the buildings (default `['building', 'bati_surf']`: OpenMapTiles', the IGN's)
     #[api(ts = "readonly string[]")]
     pub layers: Option<Vec<String>>,

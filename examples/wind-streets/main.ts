@@ -28,7 +28,7 @@ const RUN = Date.UTC(2026, 9, 22);
 const HOUR = 3_600_000;
 const fields = map.windFields(await map.readGrids('../wind/gfs-wind-10m.grib2'));
 const streets = map.addStreetWind({
-  style: OPENFREEMAP_STYLES.liberty,
+  styleUrl: OPENFREEMAP_STYLES.liberty,
   colors: [
     [0, '#1d4e89'],
     [2, '#2a9d8f'],

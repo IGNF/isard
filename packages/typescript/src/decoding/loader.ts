@@ -282,7 +282,13 @@ export class TileLoader implements TileLoaderLike {
     if (reply.type !== 'ifcProperties') this.busy.set(worker, Math.max(0, (this.busy.get(worker) ?? 1) - 1));
     if (!pending) return;
     this.pending.delete(reply.id);
-    if (reply.type === 'tiles3d' || reply.type === 'model' || reply.type === 'pointCloud' || reply.type === 'grids' || reply.type === 'streetWind')
+    if (
+      reply.type === 'tiles3d' ||
+      reply.type === 'model' ||
+      reply.type === 'pointCloud' ||
+      reply.type === 'grids' ||
+      reply.type === 'streetWind'
+    )
       pending.resolve(reply);
     else if (reply.type === 'ifcStorey') {
       this.ifcFiles.set(reply.id, worker);

@@ -51,7 +51,7 @@ const App = () => {
         </VectorTiles>
         {wind && (
           <StreetWind
-            style={OPENFREEMAP_STYLES.liberty}
+            styleUrl={OPENFREEMAP_STYLES.liberty}
             colors={COLORS}
             width={2.5}
             density={90}

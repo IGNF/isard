@@ -776,7 +776,7 @@ const runFieldTask = async (
     const run = type === 'grids' ? gridModule.runGridsTask : gridModule.runStreetWindTask;
     const words = await run(input, controller.signal);
 
-    reply({ type, id, words }, [words.buffer]);
+    reply(type === 'grids' ? { type, id, words } : { type, id, words }, [words.buffer]);
   } catch (error) {
     reply({ type: 'error', id, error: String(error), aborted: controller.signal.aborted });
   } finally {

@@ -151,6 +151,19 @@
         }
       ]
     },
+    "addStreetWind": {
+      "doc": "A street wind layer of `particles` particles (default 16384) with trails of `trail` positions (default 24),\nwithout streets yet (`setStreetWindStreets`)\n\n# Errors\n\nThrows (to JavaScript) when the trails need a table past the GPU's largest texture",
+      "params": [
+        {
+          "name": "particles",
+          "type": "Option<usize>"
+        },
+        {
+          "name": "trail",
+          "type": "Option<usize>"
+        }
+      ]
+    },
     "addTiles3d": {
       "doc": "3D Tiles (b3dm / glb textured meshes, external tilesets) from the URL of a `tileset.json`. `max_error`:\nscreen-space error (CSS pixels) above which a tile is refined; 16 is the usual value, lower is finer.\n`geoid`: its heights are altitudes (NGF-IGN69), each tile raised by the French geoid onto the relief.\n`compress_textures` (default true): its opaque images compressed for the GPU in the workers (BC1 or ETC1, an\neighth of RGBA8's memory). `splats` (`map.addSplats`): the URL is a file of Gaussian splats, not a tileset, placed\nby this JSON of `SplatsOptions`' placing fields (`city::splats::Placement`).\n\nThe tileset is read later: a bad one leaves the layer empty\n\n# Errors\n\nThe browser refused to create the 3D Tiles' pipelines, made with the first layer (`gpu::catching`); `splats` is\nnot a placement",
       "params": [
@@ -1682,7 +1695,7 @@
             "returns": "[u: number, v: number] | undefined"
           },
           "async": false,
-          "doc": "The wind at a place and a time (east and north, m/s) from a model's fields (`windFields`): between two of its\nhours, the mix of the two; undefined outside the fields or where they have none. The wind far away of a city's\nstreets (`vectorTiles().streetWind`), as a clock runs",
+          "doc": "The wind at a place and a time (east and north, m/s) from a model's fields (`windFields`): between two of its\nhours, the mix of the two; undefined outside the fields or where they have none. The wind far away of a city's\nstreets (`StreetWindLayer.setWind`), as a clock runs",
           "export": "wind_at",
           "flags": [],
           "name": "wind_at",
@@ -2086,7 +2099,7 @@
             "setting": "basis"
           },
           "async": false,
-          "doc": "@internal Two fields on one grid (`{ east, north }`: the flows of a wind of 1 m/s towards the east and the\nnorth) mixed by `weights`, in place of its fields at times (a city's streets, `streetWind`)",
+          "doc": "@internal Two fields on one grid (`{ east, north }`: the flows of a wind of 1 m/s towards the east and the\nnorth) mixed by `weights`, in place of its fields at times",
           "export": "set_basis",
           "flags": [],
           "name": "set_basis",
@@ -4199,6 +4212,252 @@
       ],
       "kind": "struct",
       "name": "SplatsOptions"
+    },
+    {
+      "api": {
+        "class": true,
+        "deps": "map: GeoMap",
+        "engine_add": "addStreetWind",
+        "file": "weather/street-wind.api.ts",
+        "map_layer": true,
+        "method": "addStreetWind",
+        "options": "StreetWindOptions",
+        "types": "util/color.ts: Ramp"
+      },
+      "deps": [
+        {
+          "name": "map",
+          "type": "GeoMap"
+        }
+      ],
+      "doc": "The wind through a city's streets around the view, as particles at street level between the buildings of a vector\nbasemap: the air goes round the blocks and faster through the narrow streets (a potential flow round the buildings'\nfootprints, without wake). The square of streets around the view is solved on a decoding worker from street level\n(`minZoom`) and again once the view leaves its middle; a new wind far away (`setWind`) turns the flow at once,\nnothing solved again. `ready` resolves once the first square is shown",
+      "kind": "class",
+      "methods": [
+        {
+          "api": {
+            "default": "options.wind ?? [3, 2]",
+            "engine": "setStreetWind",
+            "setting": "wind"
+          },
+          "async": false,
+          "doc": "The wind far away, `[u, v]`: m/s towards the east and towards the north",
+          "export": "set_wind",
+          "flags": [],
+          "name": "set_wind",
+          "params": [
+            {
+              "api": {
+                "ts": "[u: number, v: number]"
+              },
+              "name": "wind",
+              "type": "Vec<f64>"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "default": "{ style: options.styleUrl, layers: options.layers, size: options.size, cell: options.cell, iterations: options.iterations, minZoom: options.minZoom }",
+            "engine": "setStreetWindStreets",
+            "internal": true,
+            "setting": "streets"
+          },
+          "async": false,
+          "doc": "@internal Where it reads its buildings and how finely it solves them (its options)",
+          "export": "set_streets",
+          "flags": [],
+          "name": "set_streets",
+          "params": [
+            {
+              "api": {
+                "ts": "{ style: string; layers?: readonly string[] | undefined; size?: number | undefined; cell?: number | undefined; iterations?: number | undefined; minZoom?: number | undefined }"
+              },
+              "name": "streets",
+              "type": "Page"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "default": "options.playing ?? true",
+            "engine": "setFlowPlaying",
+            "setting": "playing"
+          },
+          "async": false,
+          "doc": "Its particles move, a step each frame the map draws; false: they stop where they are",
+          "export": "set_playing",
+          "flags": [],
+          "name": "set_playing",
+          "params": [
+            {
+              "name": "playing",
+              "type": "bool"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "default": "{ colors: options.colors, width: options.width, opacity: options.opacity, height: options.height ?? 3, speed: options.speed, density: options.density }",
+            "engine": "setFlowStyle",
+            "merge": true,
+            "setting": "style"
+          },
+          "async": false,
+          "doc": "The look of its trails; a change gives some of it, the rest kept (those never given at their defaults)",
+          "export": "set_style",
+          "flags": [],
+          "name": "set_style",
+          "params": [
+            {
+              "api": {
+                "ts": "{ [K in keyof FlowStyle]?: FlowStyle[K] | undefined }"
+              },
+              "name": "style",
+              "type": "Page"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "query": "stepFlow",
+            "returns": "boolean | undefined"
+          },
+          "async": false,
+          "doc": "Moves the particles by `seconds` at once (a still image after so many steps, paused); whether they moved (none\nin view, or no square solved yet: the map stays idle)",
+          "export": "step",
+          "flags": [],
+          "name": "step",
+          "params": [
+            {
+              "name": "seconds",
+              "type": "f64"
+            }
+          ],
+          "returns": null
+        }
+      ],
+      "name": "StreetWindLayer"
+    },
+    {
+      "api": {
+        "options": true
+      },
+      "doc": "What `map.addStreetWind` takes: the basemap whose buildings it goes round, its square, the wind, the look of its\ntrails",
+      "fields": [
+        {
+          "api": {
+            "required": true
+          },
+          "doc": "The URL of the basemap's MapLibre style (`OPENFREEMAP_STYLES.liberty`): its first vector source holds the\nbuildings, read at its deepest level",
+          "name": "style_url",
+          "type": "String"
+        },
+        {
+          "api": {
+            "ts": "readonly string[]"
+          },
+          "doc": "The tiles' layers holding the buildings (default `['building', 'bati_surf']`: OpenMapTiles', the IGN's)",
+          "name": "layers",
+          "type": "Option<Vec<String>>"
+        },
+        {
+          "api": {
+            "ts": "[u: number, v: number]"
+          },
+          "doc": "The wind far away, `[u, v]`: m/s towards the east and towards the north (default `[3, 2]`)",
+          "name": "wind",
+          "type": "Option<Vec<f64>>"
+        },
+        {
+          "api": {},
+          "doc": "Side of the square solved around the view, metres (default 1200)",
+          "name": "size",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Side of a cell of its grid, metres (default 4): smaller, the narrow streets better seen, longer to solve",
+          "name": "cell",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "The solver's sweeps (default 300)",
+          "name": "iterations",
+          "type": "Option<u32>"
+        },
+        {
+          "api": {},
+          "doc": "No wind below this zoom (default 15, street level)",
+          "name": "min_zoom",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {
+            "option": true
+          },
+          "doc": "Particles moving, rounded up to a multiple of 4096 (default 16384)",
+          "name": "particles",
+          "type": "Option<u32>"
+        },
+        {
+          "api": {
+            "option": true
+          },
+          "doc": "Positions of a trail, one each 60th of a second (default 24): longer trails, more to draw",
+          "name": "trail",
+          "type": "Option<u32>"
+        },
+        {
+          "api": {},
+          "doc": "Moving from the start (default true); `setPlaying` and `step` after",
+          "name": "playing",
+          "type": "Option<bool>"
+        },
+        {
+          "api": {
+            "ts": "Ramp"
+          },
+          "doc": "The colors of the speeds (m/s), linear between them, up to 8 (default from calm blue to storm red)",
+          "name": "colors",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {},
+          "doc": "Width of a trail, CSS pixels (default 1.5)",
+          "name": "width",
+          "type": "Option<f32>"
+        },
+        {
+          "api": {},
+          "doc": "0 to 1 (default 0.9)",
+          "name": "opacity",
+          "type": "Option<f32>"
+        },
+        {
+          "api": {},
+          "doc": "Metres over the ground (default 3)",
+          "name": "height",
+          "type": "Option<f32>"
+        },
+        {
+          "api": {},
+          "doc": "Speed on screen: pixels a second for 10 m/s, whatever the zoom (default 60)",
+          "name": "speed",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Particles moving for each 100 × 100 CSS pixels of the view, the screen as dense at any zoom (default 60; at most\n`particles`)",
+          "name": "density",
+          "type": "Option<f64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "StreetWindOptions"
     },
     {
       "api": {

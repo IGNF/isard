@@ -18,7 +18,13 @@ import { type EngineClass, startPageDecoder, startTileLoader } from '../engine-l
 import type { Settings } from '../settings.ts';
 import type { IfcSummary } from '../types.api.ts';
 import type { GeoMapOptions } from '../types.ts';
-import type { Engine, FieldTaskHost, ModelTaskHost, PointCloudTaskHost, Tiles3dTaskHost } from '../wasm/isard_webgpu.js';
+import type {
+  Engine,
+  FieldTaskHost,
+  ModelTaskHost,
+  PointCloudTaskHost,
+  Tiles3dTaskHost,
+} from '../wasm/isard_webgpu.js';
 import { applySettings } from './engine-settings.ts';
 import { withXrAdapters } from './xr.ts';
 

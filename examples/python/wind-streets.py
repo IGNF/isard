@@ -23,7 +23,7 @@ tiles.labels()
 
 fields = m.wind_fields(m.read_grids(GRIB.read_bytes()))
 streets = m.add_street_wind(
-    style=ref("OPENFREEMAP_STYLES.liberty"),
+    style_url=ref("OPENFREEMAP_STYLES.liberty"),
     colors=[[0, "#1d4e89"], [2, "#2a9d8f"], [4, "#e9c46a"], [7, "#e76f51"], [10, "#9b2226"]],
     width=2.5,
     density=90,

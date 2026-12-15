@@ -114,7 +114,9 @@ export class PageDecoder {
    * (an IFC file's storeys before its last to `storey`) */
   private job<T extends DecodedModel>(
     id: number,
-    message: (job: number) => Extract<WorkerRequest, { type: 'load' | 'tiles3d' | 'pointCloud' | 'grids' | 'streetWind' }>,
+    message: (
+      job: number,
+    ) => Extract<WorkerRequest, { type: 'load' | 'tiles3d' | 'pointCloud' | 'grids' | 'streetWind' }>,
     storey?: (part: IfcStoreyPart) => void,
   ): Promise<T> {
     const job = nextJob++;
@@ -174,7 +176,13 @@ export class PageDecoder {
 
 /** A load's reply, settling its promise */
 const settle = (pending: Pending, reply: WorkerReply): void => {
-  if (reply.type === 'tiles3d' || reply.type === 'model' || reply.type === 'pointCloud' || reply.type === 'grids' || reply.type === 'streetWind')
+  if (
+    reply.type === 'tiles3d' ||
+    reply.type === 'model' ||
+    reply.type === 'pointCloud' ||
+    reply.type === 'grids' ||
+    reply.type === 'streetWind'
+  )
     pending.resolve(reply);
   else if (reply.type === 'ifcStorey' && !reply.last) pending.storey?.(reply);
   else if (reply.type === 'ifcStorey') pending.resolve(reply);

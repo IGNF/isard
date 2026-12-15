@@ -49,9 +49,11 @@ impl Engine {
     /// A street wind layer's wind far away, `[u, v]` (m/s towards the east and the north): its flows mixed at once
     #[cfg(target_arch = "wasm32")]
     #[wasm_bindgen(js_name = setStreetWind)]
-    pub fn set_street_wind(&mut self, id: u32, wind: &[f64]) {
+    pub fn set_street_wind(&mut self, id: u32, wind: &JsValue) {
+        let component = |i: u32| js_sys::Reflect::get_u32(wind, i).ok().and_then(|x| x.as_f64()).unwrap_or(0.0);
+
         if let Some(layer) = self.layer_mut::<StreetWindLayer>(id) {
-            layer.set_wind(wind.first().copied().unwrap_or(0.0), wind.get(1).copied().unwrap_or(0.0));
+            layer.set_wind(component(0), component(1));
             (self.redraw)();
         }
     }

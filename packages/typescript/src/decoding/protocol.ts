@@ -177,7 +177,8 @@ export type WorkerReply =
   | { type: 'pointCloud'; id: number; words: BigUint64Array<ArrayBuffer> }
   /** A file of grids read, its grids in words (`fields::task::to_words`), or a street wind layer's square solved, its
    * flows in words (`fields::street_wind::to_words`) */
-  | { type: 'grids' | 'streetWind'; id: number; words: BigUint64Array<ArrayBuffer> }
+  | { type: 'grids'; id: number; words: BigUint64Array<ArrayBuffer> }
+  | { type: 'streetWind'; id: number; words: BigUint64Array<ArrayBuffer> }
   | { type: 'image'; id: number; image: DecodedImage }
   | { type: 'pixels'; id: number; pixels: Uint8Array<ArrayBuffer> }
   | { type: 'features'; id: number; features: FeatureFileRead }

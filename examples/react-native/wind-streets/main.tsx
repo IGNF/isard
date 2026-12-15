@@ -44,7 +44,7 @@ const App = () => {
 
     const fields = view.api.windFields(view.api.readGrids(GRIB));
     const streets = view.api.addStreetWind({
-      style: ref('OPENFREEMAP_STYLES.liberty'),
+      styleUrl: ref('OPENFREEMAP_STYLES.liberty'),
       colors: [
         [0, '#1d4e89'],
         [2, '#2a9d8f'],
