@@ -47,7 +47,7 @@ const SHADER_VERTEX: &str = "struct Vertex {
 }
 ";
 
-/// The cameras of a panorama at most (`legacy/crates/core/src/imagery/panorama.rs`'s `CAMERAS`)
+/// The cameras of a panorama at most (`isard-layers::imagery::panorama::CAMERAS`)
 const CAMERAS: usize = 8;
 
 /// The number of a module (`Shader`'s variants, in their order): a new variant fails this match until it is given
