@@ -329,7 +329,10 @@ export const preparePageDecoder = (
 /** The decoding workers of 3D Tiles and point clouds, unless turned off (`workers: false` or 0, or no workers in this
  * environment); without a count, as many as the map's starting quality allows */
 export const startTileLoader = (
-  options: Pick<GeoMapOptions, 'workers' | 'workerUrl' | 'pointsWasmUrl' | 'tiles3dWasmUrl' | 'assetsUrl' | 'quality'>,
+  options: Pick<
+    GeoMapOptions,
+    'workers' | 'workerUrl' | 'pointsWasmUrl' | 'tiles3dWasmUrl' | 'gridWasmUrl' | 'assetsUrl' | 'quality'
+  >,
   engine: Engine,
 ): TileLoader | undefined => {
   const workers = decodingWorkers(options);
@@ -350,12 +353,13 @@ export const startTileLoader = (
     pointsUrl(options),
     decoderModuleUrl('isard_sog_bg.wasm', options),
     potreeUrl(options),
+    gridUrl(options),
   );
 };
 
 /** The decoding jobs run in the page, for the map that has no decoding workers (`startTileLoader` gave none) */
 export const startPageDecoder = (
-  options: Pick<GeoMapOptions, 'pointsWasmUrl' | 'tiles3dWasmUrl' | 'assetsUrl'>,
+  options: Pick<GeoMapOptions, 'pointsWasmUrl' | 'tiles3dWasmUrl' | 'gridWasmUrl' | 'assetsUrl'>,
   engine: Engine,
 ): PageDecoder =>
   new PageDecoder(String(assetUrl('decoder.page.js', undefined, options.assetsUrl)), {
@@ -370,6 +374,7 @@ export const startPageDecoder = (
     points: pointsUrl(options),
     sog: decoderModuleUrl('isard_sog_bg.wasm', options),
     potree: potreeUrl(options),
+    grid: gridUrl(options),
   });
 
 /** The engine of a map that has none, destroyed or while its device is lost: every method a no-op returning

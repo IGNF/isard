@@ -1620,6 +1620,35 @@
       "methods": [
         {
           "api": {
+            "engine": "readGrids",
+            "returns": "Promise<Grid[]>"
+          },
+          "async": false,
+          "doc": "The grids of a GRIB2 or classic NetCDF file (its URL, or its bytes): a weather or ocean model's fields on grids\nof longitudes and latitudes, read on a decoding worker by the grid module (loaded with the first file). GRIB2 on\na regular latitude/longitude grid, packed simply, in groups or in groups of spatial differences (NOAA's GFS);\nNetCDF-3 with the CF conventions. `windFields` pairs a wind's components into the fields of `addFlow`;\n`options.signal` aborts the reading",
+          "export": "read_grids",
+          "flags": [],
+          "name": "read_grids",
+          "params": [
+            {
+              "api": {
+                "ts": "string | URL | ArrayBuffer | Uint8Array"
+              },
+              "name": "source",
+              "type": "Page"
+            },
+            {
+              "api": {
+                "optional": true,
+                "ts": "{ signal?: AbortSignal }"
+              },
+              "name": "options",
+              "type": "Option<Page>"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
             "engine": "windFields",
             "returns": "TimedField[]"
           },

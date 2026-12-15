@@ -18,7 +18,7 @@ import { type EngineClass, startPageDecoder, startTileLoader } from '../engine-l
 import type { Settings } from '../settings.ts';
 import type { IfcSummary } from '../types.api.ts';
 import type { GeoMapOptions } from '../types.ts';
-import type { Engine, ModelTaskHost, PointCloudTaskHost, Tiles3dTaskHost } from '../wasm/isard_webgpu.js';
+import type { Engine, GridTaskHost, ModelTaskHost, PointCloudTaskHost, Tiles3dTaskHost } from '../wasm/isard_webgpu.js';
 import { applySettings } from './engine-settings.ts';
 import { withXrAdapters } from './xr.ts';
 
@@ -76,14 +76,16 @@ const tiles3dTasks = (
 };
 
 /**
- * The point clouds' tasks of `engine` on the decoding workers, or in the page without them (`PointCloudTaskHost`): each
- * task's words handed to the engine (`pointCloudArrived`), its failure said (`pointCloudFailed`); a task the engine
- * cancelled hands nothing back
+ * Tasks of `engine` whose result is words on the decoding workers, or in the page without them (`load`): each task's
+ * words handed to the engine (`arrived`), its failure said (`failed`); a task the engine cancelled hands nothing back.
+ * The point clouds' (`PointCloudTaskHost`) and the files of grids' (`GridTaskHost`)
  */
-const pointCloudTasks = (
-  loader: Pick<TileLoader | PageDecoder, 'loadPointCloud' | 'abort'>,
-  engine: Engine,
-): PointCloudTaskHost => {
+const wordTasks = (
+  load: (request: number, input: Uint8Array<ArrayBuffer>) => Promise<{ words: BigUint64Array<ArrayBuffer> }>,
+  abort: (request: number) => void,
+  arrived: (request: number, words: BigUint64Array<ArrayBuffer>) => void,
+  failed: (request: number, error: string) => void,
+): PointCloudTaskHost & GridTaskHost => {
   // The tasks running, and those among them the engine cancelled (one that already finished is not kept)
   const running = new Set<number>();
   const cancelled = new Set<number>();
@@ -97,19 +99,19 @@ const pointCloudTasks = (
     start: (request, input) => {
       running.add(request);
       // The input is a view of the engine's memory: copied, else posting it to a worker copies the whole memory
-      loader.loadPointCloud(request, input.slice()).then(
+      load(request, input.slice()).then(
         ({ words }) => {
-          if (!settled(request)) engine.pointCloudArrived(request, words);
+          if (!settled(request)) arrived(request, words);
         },
         (error: unknown) => {
-          if (!settled(request)) engine.pointCloudFailed(request, String(error));
+          if (!settled(request)) failed(request, String(error));
         },
       );
     },
     cancel: (request) => {
       if (!running.has(request)) return;
       cancelled.add(request);
-      loader.abort(request);
+      abort(request);
     },
   };
 };
@@ -204,7 +206,22 @@ export class MapEngines {
 
     engine.setModelTasks(modelTasks(decoding, engine, this.modelRequests));
     engine.setTiles3dTasks(tiles3dTasks(decoding, engine));
-    engine.setPointCloudTasks(pointCloudTasks(decoding, engine));
+    engine.setPointCloudTasks(
+      wordTasks(
+        (request, input) => decoding.loadPointCloud(request, input),
+        (request) => decoding.abort(request),
+        (request, words) => engine.pointCloudArrived(request, words),
+        (request, error) => engine.pointCloudFailed(request, error),
+      ),
+    );
+    engine.setGridTasks(
+      wordTasks(
+        (request, input) => decoding.loadGrids(request, input),
+        (request) => decoding.abort(request),
+        (request, words) => engine.gridsArrived(request, words),
+        (request, error) => engine.gridsFailed(request, error),
+      ),
+    );
 
     return engine;
   }

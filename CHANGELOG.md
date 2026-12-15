@@ -31,6 +31,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   unchanged. `isard inspect` and the `grid` fuzz target read with them. The flows' particles are
   `isard-graphic-engine`'s `scene::flow`, their trails `renderer::flow`, their layer `isard-layers`' `fields::flow`
   (what the camera sees given to the particles as values): `legacy/crates/weather` is gone.
+- `map.readGrids` is generated from Rust and its file read as a task (`isard-layers::fields::task`), on the decoding
+  workers through the `Tasks` and `Fetch` ports (the grid module's `runGridsTask`, the page's request rules), its grids
+  given back as words; the basemap workers' `grids` job is gone. Its API is unchanged. The native application shows
+  the wind on Metal too (`isard-native --backend metal --wind <file>`).
 - The point cloud layer is in `isard-layers::lidar::layer` (slice 21.5), drawn the same way by wgpu and Metal: its files
   streamed, its tasks, its nodes on the GPU, its draws and counters; a point picked placed by `lidar::pick`.
   `legacy/crates/lidar` is gone. The native application shows a point cloud (`isard-native --pointcloud <url>`), decoded

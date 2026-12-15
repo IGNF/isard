@@ -5,7 +5,7 @@ import type { StyleLayer } from '../../style/vectorstyle.ts';
 import type { FlowField } from '../../types.api.ts';
 import { EARTH_METRES, latitude, longitude, mercatorX, mercatorY, RAD } from '../../util/geo.ts';
 import type { FlowLayer, FlowOptions } from '../../weather/flow.api.ts';
-import type { StreetFlows } from '../../weather/grid-module.ts';
+import type { StreetFlows } from '../../weather/worker/street.ts';
 import type { VectorTilesContext } from './context.ts';
 import { TileRequests } from './requests.ts';
 import { isBuildings, isPolygonLayer } from './style.ts';

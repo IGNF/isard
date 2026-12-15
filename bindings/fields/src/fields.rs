@@ -1,76 +1,40 @@
 //! The grid module (`isard_grid_bg.wasm`): what the decoding workers run on a GRIB2 or NetCDF file
-//! (`isard_layers::fields`) and on a city's buildings (`isard_analysis::street_wind`), loaded with the first one. The
-//! grids go to JavaScript as their description (JSON) and their values (a typed array copied once).
+//! (`isard_layers::fields::task`: downloaded through the `Fetch` port of `isard-system::web`, the page's request rules,
+//! read into grids given back as words) and on a city's buildings (`isard_analysis::street_wind`), loaded with the
+//! first one.
 
-use isard_data::grids::Grid;
+use isard_layers::fields::task;
+use isard_system::web::{Browser, rules};
+use js_sys::BigUint64Array;
 use wasm_bindgen::prelude::*;
 
-/// The grids of a file
-#[wasm_bindgen]
-pub struct GridSet(Vec<Grid>);
-
-#[wasm_bindgen]
-impl GridSet {
-    /// How many grids
-    #[must_use]
-    pub fn count(&self) -> usize {
-        self.0.len()
-    }
-
-    /// Grid `i`'s description: name, standard name, units, level, time, width, height, bounds (JSON)
-    #[must_use]
-    pub fn meta(&self, i: usize) -> String {
-        self.0.get(i).map_or_else(|| "null".into(), describe)
-    }
-
-    /// Grid `i`'s values, row after row from the north
-    #[must_use]
-    pub fn values(&self, i: usize) -> js_sys::Float32Array {
-        js_sys::Float32Array::from(self.0.get(i).map_or(&[][..], |g| &g.values[..]))
-    }
-}
-
-/// The grids of a GRIB2 or classic NetCDF file
+/// A file of grids' task (`input`: `GridsTask::to_bytes`) run: downloaded, aborted by `signal`, and read; the words the
+/// engine reads back (`fields::task::to_words`)
 ///
 /// # Errors
 ///
-/// Throws (to JavaScript) when the file is of neither kind, malformed, or packed in a way not read
-#[wasm_bindgen(js_name = readGrids)]
-pub fn read_grids(bytes: &[u8]) -> Result<GridSet, JsValue> {
-    isard_layers::fields::read(bytes)
-        .map(GridSet)
-        .map_err(|e| JsValue::from_str(&e))
+/// `input` is not a task's, the download failed (`isard: <url>: HTTP <status>`, no answer, aborted), or the file is
+/// neither GRIB2 nor classic NetCDF
+#[wasm_bindgen(js_name = runGridsTask, unchecked_return_type = "BigUint64Array<ArrayBuffer>")]
+pub async fn run_grids_task(input: Vec<u8>, signal: web_sys::AbortSignal) -> Result<JsValue, JsError> {
+    let words = task::download_and_read(&Browser::new(Some(signal)), &input)
+        .await
+        .map_err(|e| JsError::new(&format!("isard: {e}")))?;
+
+    Ok(BigUint64Array::from(&words[..]).into())
 }
 
-/// A grid's description as JSON (no values), written by hand: a few flat fields, not worth serde and its share of the
-/// module's size; its strings escaped (backslashes, quotes, control characters)
-fn describe(g: &Grid) -> String {
-    let text = |s: &str| {
-        format!(
-            "\"{}\"",
-            s.replace('\\', "\\\\")
-                .replace('"', "\\\"")
-                .replace(|c: char| c.is_control(), " ")
-        )
-    };
-    let optional = |s: Option<&String>| s.map_or_else(|| "null".into(), |s| text(s));
-    let number = |x: f64| if x.is_finite() { format!("{x}") } else { "null".into() };
-    let level = g.level.as_ref().map_or_else(
-        || "null".into(),
-        |(kind, value)| format!("{{\"kind\":{},\"value\":{}}}", text(kind), number(*value)),
-    );
+/// The headers the page adds to its requests by URL prefix (`setRequestHeaders`): `prefixes[i]` with `counts[i]` name
+/// and value pairs, in order, flattened into `pairs`
+#[wasm_bindgen(js_name = setRequestHeaders)]
+pub fn set_request_headers(prefixes: Vec<String>, counts: Vec<u32>, pairs: Vec<String>) {
+    rules::set_request_headers(prefixes, counts, pairs);
+}
 
-    format!(
-        "{{\"name\":{},\"standardName\":{},\"units\":{},\"level\":{},\"time\":{},\"width\":{},\"height\":{},\"bounds\":[{}]}}",
-        text(&g.name),
-        optional(g.standard_name.as_ref()),
-        optional(g.units.as_ref()),
-        level,
-        g.time.map_or_else(|| "null".into(), number),
-        g.width,
-        g.height,
-        g.bounds.iter().map(|&b| number(b)).collect::<Vec<_>>().join(","),
-    )
+/// `check(url)`: false where a request may not go (`setAllowedOrigins`, reported by it); none for any
+#[wasm_bindgen(js_name = setUrlCheck)]
+pub fn set_url_check(check: Option<js_sys::Function>) {
+    rules::set_url_check(check);
 }
 
 /// The flows of a city's streets for a wind of 1 m/s from the west and one from the south (see `street`): the east and

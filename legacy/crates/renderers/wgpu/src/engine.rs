@@ -100,6 +100,9 @@ pub struct Engine {
     /// Pool of decoding workers for 3D Tiles (`load`, `abort`), set by the JavaScript side
     #[cfg(target_arch = "wasm32")]
     pub(crate) loader: Option<JsValue>,
+    /// The files being read into grids for the page (`readGrids`), shared with their signals' abort
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) grid_reads: Rc<RefCell<crate::render::layers::grids::GridReads>>,
     /// When the frame the vector tiles' streaming asked for is due (ms, the host's clock; infinite: none asked)
     pub(crate) vector_wake: Rc<std::cell::Cell<f64>>,
     /// The picking pass's target, its requests (`pick`)
@@ -247,6 +250,8 @@ impl Engine {
             redraw,
             #[cfg(target_arch = "wasm32")]
             loader: None,
+            #[cfg(target_arch = "wasm32")]
+            grid_reads: Rc::default(),
             vector_wake: Rc::new(std::cell::Cell::new(f64::INFINITY)),
             picking: picking::pick::Picking::default(),
             scene: None,

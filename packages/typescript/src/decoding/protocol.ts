@@ -96,6 +96,8 @@ export type WorkerRequest =
       sog: string;
       /** URL of the Potree module (`isard_potree_bg.wasm`), loaded with the first BROTLI Potree node's task */
       potree: string;
+      /** URL of the grid module (`isard_grid_bg.wasm`), loaded with the first file of grids */
+      grid: string;
     }
   | {
       /** A 3D Tiles content's task (`Tiles3dTaskHost.start`: `Tiles3dTask::to_bytes`) */
@@ -121,6 +123,12 @@ export type WorkerRequest =
   | {
       /** A point cloud's task (`PointCloudTaskHost.start`: `PointCloudTask::to_bytes`) */
       type: 'pointCloud';
+      id: number;
+      input: Uint8Array<ArrayBuffer>;
+    }
+  | {
+      /** A file of grids' task (`GridTaskHost.start`: `GridsTask::to_bytes`) */
+      type: 'grids';
       id: number;
       input: Uint8Array<ArrayBuffer>;
     }
@@ -166,6 +174,8 @@ export type WorkerReply =
   | { type: 'ifcProperties'; id: number; properties: string }
   /** A point cloud's task done: its words (`Loaded::to_words`) */
   | { type: 'pointCloud'; id: number; words: BigUint64Array<ArrayBuffer> }
+  /** A file of grids read: its grids in words (`fields::task::to_words`) */
+  | { type: 'grids'; id: number; words: BigUint64Array<ArrayBuffer> }
   | { type: 'image'; id: number; image: DecodedImage }
   | { type: 'pixels'; id: number; pixels: Uint8Array<ArrayBuffer> }
   | { type: 'features'; id: number; features: FeatureFileRead }

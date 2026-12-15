@@ -4,7 +4,54 @@
 import { polygons } from '../../decoding/basemap/polygons.ts';
 import type { Priority } from '../../decoding/basemap/protocol.ts';
 import { aborted, type Renderer } from '../../decoding/basemap/tiles.ts';
-import { type StreetFlows, streetFlows } from '../grid-module.ts';
+import { request } from '../../util/fetch.ts';
+import initGrid, { streetFlow } from '../../wasm/isard_grid.js';
+
+/** The grid module, loaded once (from `module`), again after a failure */
+const grid: { ready?: Promise<unknown> | undefined } = {};
+
+/** The grid module loaded from `module`, once (again after a failure) */
+const gridModule = async (module: string | URL): Promise<void> => {
+  const ready = grid.ready ?? initGrid({ module_or_path: request(module) });
+
+  grid.ready = ready;
+  await ready.catch((error: unknown) => {
+    grid.ready = undefined;
+    throw error;
+  });
+};
+
+/** The flows of a city's streets for a wind of 1 m/s towards the east and one towards the north, their east and north
+ * velocities in each of `width` × `height` cells */
+export interface StreetFlows {
+  eastU: Float32Array;
+  eastV: Float32Array;
+  northU: Float32Array;
+  northV: Float32Array;
+}
+
+/**
+ * The streets' flows round buildings (their rings in cells from the north-west corner: `points` interleaved, the
+ * first point of each ring, the first ring of each polygon, each with its end), by the grid module (`module`), after
+ * `iterations` sweeps
+ */
+export const streetFlows = async (
+  buildings: { points: Float64Array; ringStart: Uint32Array; polygonStart: Uint32Array },
+  width: number,
+  height: number,
+  iterations: number,
+  module: string | URL,
+): Promise<StreetFlows> => {
+  await gridModule(module);
+
+  const flow = streetFlow(buildings.points, buildings.ringStart, buildings.polygonStart, width, height, iterations);
+
+  try {
+    return { eastU: flow.eastU(), eastV: flow.eastV(), northU: flow.northU(), northV: flow.northV() };
+  } finally {
+    flow.free();
+  }
+};
 
 /** What a street flow is asked with: its square (Mercator: west, north, east, south) and grid, the tiles of level `z`
  * over it (x, y pairs), the sweeps, the grid module's URL */

@@ -21,6 +21,7 @@ pub mod grib;
 pub mod image;
 pub mod layer;
 pub mod netcdf;
+pub mod task;
 pub mod wind;
 
 #[cfg(isard_api)]

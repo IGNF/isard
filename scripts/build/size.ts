@@ -288,7 +288,9 @@ export const BUDGETS = {
   // 59  wind of a city's streets (the buildings on a grid, the potential flow round them)         +7
   // 66  GRIB2's CCSDS packing (AROME's, ECMWF's open data)                                        +2.4
   // 68.5 NetCDF's records and GRIB2's packings bounded by their data, NetCDF's longitudes going west    +1.5
-  'isard_grid_bg.wasm': 70.5,
+  // 74.4 `readGrids` as a task (slice 22.4): the file downloaded by the `Fetch` port, the page's request rules,
+  //      wasm-bindgen's futures; the grids handed back as words (70.9 KB measured)                          +3.9
+  'isard_grid_bg.wasm': 74.4,
   /** The coordinate grids module (bindings/coordinate-grids on `isard_layers::coordinate_grids`: the MGRS grid's and a
    * CRS grid's lines and labels, `addMgrsGrid`, `addCrsGrid`), fetched by the page with the first grid */
   // 36.3 set with the coordinate grids moved out of the geodesy module (slice 10): 34.6 KB measured, the built-in
@@ -419,7 +421,8 @@ export const BUDGETS = {
   // 53.6 `geoplateformeWfs` and `ogcFeatures` in the services module (their pages asked and gathered, slice 17.5;
   //      51.0 KB measured)                                                                                   +1.8
   // 56.7 the Potree module's glue: the point clouds' tasks (slice 21.4; 54.0 KB measured)                       +3.1
-  'other bindings': 56.7,
+  // 59.9 the grid module's glue: the grids' task, its download's futures (slice 22.4; 57.0 KB measured)         +3.2
+  'other bindings': 59.9,
   /** The decoding worker (3D Tiles, glTF, COPC), with the bindings of the modules it runs */
   // 13  COPC chunks (their range requests, the point cloud module's bindings)                     +1.4
   // 15  bindings of the vector tiles drawn as geometry                                            +0.2
@@ -443,7 +446,9 @@ export const BUDGETS = {
   //       `DecompressionStream`; 14.0 KB measured)                                                          +3.5
   // 16.2 the 3D Tiles task job, a model's glTF job, the images prepared apart, the module given the request
   //      rules (15.4 KB measured)                                                                            +1.5
-  'decoder.worker.js': 16.2,
+  // 17.8 the grids' task job, the grid module loaded and given the request rules (slice 22.4; 16.9 KB
+  //      measured)                                                                                         +1.6
+  'decoder.worker.js': 17.8,
   /** The basemap worker (vector tiles rasterized, cut and styled; labels, trees, relief) */
   // 8.6   raster layers of a style, flat extrusions, line gaps, zoom expressions of text sizes
   // 9.2   PNG relief decoded, equirectangular rasters reprojected                                 +1.3
@@ -473,7 +478,9 @@ export const BUDGETS = {
   // 37.2  vector tiles in another grid redrawn as Web Mercator ones: the built-in CRSs (LCC, TM, polar) and the cut   +4
   // 39.4  the vector tiles read by the module's MVT reader: the TypeScript reader gone, the columns shown to the jobs,
   //       the module made again after a trap (37.3 KB measured)                                               +0.1
-  'basemap.worker.js': 39.2,
+  // 42.5 the grid module's glue grown by the grids' task (its futures), imported for the street wind until slice 22.5
+  //      moves it (40.5 KB measured)                                                                      +3.3
+  'basemap.worker.js': 42.5,
   /** The decoding jobs as a file for a page without decoding workers (`workers: false`), loaded by URL when its first
    * job is asked for; the same code as `decoder.worker.js`, plus the module that hands the jobs to the page */
   // 8.1  set when the page's decoding jobs became a file of their own, out of the viewer's and the demo's bundles
@@ -482,7 +489,8 @@ export const BUDGETS = {
   // 11   the IFC job, as in `decoder.worker.js` (10.5 KB measured)                                       +1.7
   // 14.4 a feature layer's file read, as in `decoder.worker.js` (13.7 KB measured)                         +3.4
   // 16   as decoder.worker.js (15.2 KB measured)                                                               +1.6
-  'decoder.page.js': 16,
+  // 17.4 as decoder.worker.js (16.6 KB measured)                                                              +1.4
+  'decoder.page.js': 17.4,
 } as const;
 
 const root = join(import.meta.dir, '../..');

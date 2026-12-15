@@ -66,6 +66,8 @@ export class TileLoader implements TileLoaderLike {
     private readonly sog: string = '',
     /** URL of the Potree module, for the workers */
     private readonly potree: string = '',
+    /** URL of the grid module, for the workers */
+    private readonly grid: string = '',
   ) {}
 
   /** @internal A 3D Tiles content's task (`Tiles3dTaskHost.start`), run on the least busy worker: its words and its
@@ -77,6 +79,11 @@ export class TileLoader implements TileLoaderLike {
   /** @internal A point cloud's task (`PointCloudTaskHost.start`), run on the least busy worker: its words */
   loadPointCloud(id: number, input: Uint8Array<ArrayBuffer>): Promise<TaskWords> {
     return this.job<TaskWords>(id, { type: 'pointCloud', id, input });
+  }
+
+  /** @internal A file of grids' task (`GridTaskHost.start`), run on the least busy worker: its words */
+  loadGrids(id: number, input: Uint8Array<ArrayBuffer>): Promise<TaskWords> {
+    return this.job<TaskWords>(id, { type: 'grids', id, input });
   }
 
   /** @internal A model layer's file (`ModelTaskHost.start`), fetched and decoded on the least busy worker (`modelLoad`);
@@ -120,7 +127,7 @@ export class TileLoader implements TileLoaderLike {
    * `storey`) */
   private job<T extends DecodedModel>(
     id: number,
-    message: Extract<WorkerRequest, { type: 'load' | 'tiles3d' | 'pointCloud' }>,
+    message: Extract<WorkerRequest, { type: 'load' | 'tiles3d' | 'pointCloud' | 'grids' }>,
     storey?: (part: IfcStoreyPart) => void,
   ): Promise<T> {
     if (this.failed) return Promise.reject(this.failed);
@@ -236,9 +243,9 @@ export class TileLoader implements TileLoaderLike {
         worker.onmessageerror = () =>
           this.fail(worker, `the decoding worker ${this.workerUrl} sent an unreadable message`);
 
-        const { tiles3d, decoders, formats, points, sog, potree } = this;
+        const { tiles3d, decoders, formats, points, sog, potree, grid } = this;
 
-        this.send(worker, { type: 'init', tiles3d, decoders, formats, points, sog, potree });
+        this.send(worker, { type: 'init', tiles3d, decoders, formats, points, sog, potree, grid });
 
         const rules = requestRules();
 
@@ -270,7 +277,8 @@ export class TileLoader implements TileLoaderLike {
     if (reply.type !== 'ifcProperties') this.busy.set(worker, Math.max(0, (this.busy.get(worker) ?? 1) - 1));
     if (!pending) return;
     this.pending.delete(reply.id);
-    if (reply.type === 'tiles3d' || reply.type === 'model' || reply.type === 'pointCloud') pending.resolve(reply);
+    if (reply.type === 'tiles3d' || reply.type === 'model' || reply.type === 'pointCloud' || reply.type === 'grids')
+      pending.resolve(reply);
     else if (reply.type === 'ifcStorey') {
       this.ifcFiles.set(reply.id, worker);
       pending.resolve(reply);

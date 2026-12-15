@@ -886,10 +886,12 @@ name = "isard-bindings-fields"
 version = "2.38.1"
 dependencies = [
  "isard-analysis",
- "isard-data",
  "isard-layers",
+ "isard-system",
  "js-sys",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
 ]
 
 [[package]]

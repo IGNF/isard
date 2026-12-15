@@ -93,7 +93,7 @@ import { NetworkLayer } from './networks/network.ts';
 import { GroundLayer, type GroundOptions } from './relief/ground.ts';
 import { setServicesUrl } from './services/module.ts';
 import { atmosphereSettings, type Settings, terrainSettings } from './settings.ts';
-import type { FlowField, FollowWfsOptions, Grid, ImageFields, MapDescription } from './types.api.ts';
+import type { FlowField, FollowWfsOptions, ImageFields, MapDescription } from './types.api.ts';
 import type {
   AtmosphereOptions,
   Basemap,
@@ -1598,16 +1598,6 @@ export class GeoMap extends GeoMapApi {
    */
   addPointCloud(options: PointCloudOptions): PointCloudLayer {
     return this.place(new PointCloudLayer(this, options), options.before);
-  }
-
-  /**
-   * The grids of a GRIB2 or classic NetCDF file (its URL, or its bytes): a weather or ocean model's fields on grids of
-   * longitudes and latitudes, read in a worker by the grid module (loaded with the first file). GRIB2 on a regular
-   * latitude/longitude grid, packed simply, in groups or in groups of spatial differences (NOAA's GFS); NetCDF-3 with
-   * the CF conventions. `windFields` pairs a wind's components into the fields of `addFlow`
-   */
-  readGrids(source: string | URL | ArrayBuffer | Uint8Array, options: { signal?: AbortSignal } = {}): Promise<Grid[]> {
-    return this.workers.readGrids(source, this.gridUrl, options.signal);
   }
 
   /**

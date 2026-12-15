@@ -64,7 +64,7 @@ Usage: isard-native [options]
   --pointcloud URL         a point cloud over the map (a COPC file, an EPT's ept.json, a Potree's metadata.json or
                            cloud.js; again for more), its CRS the one its file names, on either backend
   --wind PATH              the wind of a GRIB2 or classic NetCDF file (a model's east and north components) as
-                           particles over the map, at its first hour, through wgpu
+                           particles over the map, at its first hour, on either backend
   --model URL|PATH         a glTF binary model (.glb) standing at the view's center on the relief (again for more),
                            through wgpu
 
@@ -500,12 +500,9 @@ fn open(engine: &mut Engine, options: &Options, wake: &Wake) -> Result<Map, Stri
 
         engine.add_point_cloud(Some(url.clone()), crs)?;
     }
-    // The wind asked for: its file read into grids, its components paired by time, its particles moving
+    // The wind asked for, its particles moving
     if let Some(path) = &options.wind {
-        let bytes = std::fs::read(path).map_err(|e| format!("--wind {path}: {e}"))?;
-        let grids = isard_layers::fields::read(&bytes)?;
-        let fields =
-            isard_layers::fields::wind::wind_fields(&grids, &isard_layers::fields::wind::WindComponents::default());
+        let fields = wind_fields(path)?;
         let id = engine.add_flow(None, None)?;
 
         if let Some(flow) = engine.flow_mut(id) {
@@ -690,6 +687,7 @@ pub fn main() {
                 .map(|path| (path, options.pixel_ratio.unwrap_or(1.0))),
             tiles3d: options.tiles3d.clone(),
             point_clouds: options.point_clouds.clone(),
+            wind: options.wind.clone(),
         };
 
         if let Err(error) = metal::run(metal) {
@@ -727,6 +725,21 @@ pub fn main() {
         eprintln!("isard-native: {error}");
         std::process::exit(1);
     }
+}
+
+/// The wind of a model's file (`--wind`): read into grids, its east and north components paired by time
+///
+/// # Errors
+///
+/// The file cannot be read, or is neither GRIB2 nor classic NetCDF
+fn wind_fields(path: &str) -> Result<Vec<isard_layers::fields::wind::TimedField>, String> {
+    let bytes = std::fs::read(path).map_err(|e| format!("--wind {path}: {e}"))?;
+    let grids = isard_layers::fields::read(&bytes)?;
+
+    Ok(isard_layers::fields::wind::wind_fields(
+        &grids,
+        &isard_layers::fields::wind::WindComponents::default(),
+    ))
 }
 
 #[cfg(test)]

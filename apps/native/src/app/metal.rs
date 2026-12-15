@@ -67,6 +67,8 @@ const CLEAR: [f64; 4] = {
 const SOURCE_TILES: usize = 64;
 
 /// The map's engine on Metal: its layers the scene's (`SceneLayer`), nothing of the backend's beside a raster's tiles
+use isard_layers::fields::layer::FlowLayer;
+
 type MetalMap = Map<dyn SceneLayer, ()>;
 
 /// The map's view, basemap and cache, as the command line asks
@@ -87,6 +89,8 @@ pub struct Options {
     pub tiles3d: Vec<String>,
     /// Point clouds over the map, by their files' URLs (`--pointcloud`)
     pub point_clouds: Vec<String>,
+    /// The wind of a model's file over the map (`--wind`)
+    pub wind: Option<String>,
 }
 
 /// Runs the map on Metal in a window until it is closed
@@ -547,6 +551,10 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Drawing {
         if self.map.nav.advance_flight(self.now) {
             (self.redraw)();
         }
+        // The flow layers' particles stepped at the frame's time, another frame asked for while one plays
+        if self.advance_flows() {
+            (self.redraw)();
+        }
         // The user's controls that go on by themselves: the wheel's eased zoom, the inertia, the street-level flight
         let now = self.now;
 
@@ -757,6 +765,7 @@ impl Drawing {
                     .ok()
             });
         add_point_clouds(&mut drawing, &options.point_clouds, http.clone(), wake);
+        add_wind(&mut drawing, options.wind.as_deref());
         let shared = Arc::new(Shared::new(http, SOURCE_TILES));
         let style = SharedStyle::default();
 
@@ -1526,6 +1535,45 @@ impl MapTarget for Drawing {
         let drawn = drawn.as_ref().map(|drawn| (drawn, pixels.as_slice()));
 
         Picked::Answered(self.map.picked(drawn, *ground, None))
+    }
+}
+
+/// The wind of a model's file over the map (`--wind`), as with wgpu: a flow layer, its particles moving
+fn add_wind(drawing: &mut Drawing, path: Option<&str>) {
+    let Some(path) = path else {
+        return;
+    };
+    let layer = FlowLayer::new(drawing.renderer.memory(), 16384, 24).and_then(|mut layer| {
+        layer.set_fields(super::wind_fields(path)?);
+        layer.set_playing(true);
+
+        Ok(layer)
+    });
+
+    match layer {
+        Ok(layer) => _ = drawing.map.layers.add(Slot::Layer(Box::new(layer))),
+        Err(error) => eprintln!("isard-native: the wind: {error}"),
+    }
+}
+
+impl Drawing {
+    /// The flow layers' step at the frame's time; whether one plays
+    fn advance_flows(&mut self) -> bool {
+        let memory = self.renderer.memory();
+        let camera = &self.map.nav.camera;
+        let mut playing = false;
+
+        for (_, slot) in self.map.layers.iter_mut() {
+            let Slot::Layer(layer) = slot else {
+                continue;
+            };
+
+            if let Some(flow) = layer.scene_mut().and_then(|layer| layer.downcast_mut::<FlowLayer>()) {
+                playing |= flow.advance(memory, self.now, camera);
+            }
+        }
+
+        playing
     }
 }
 
