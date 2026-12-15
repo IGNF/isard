@@ -20,7 +20,7 @@
 //! - `tiles`: the tiles a camera chooses (`isard-map`'s camera, the tiles `isard-layers`' ground streams), on the plane or the globe
 //! - `assets`: the files isard loads from third-party hosts by default (web-ifc, fonts, styles and sprites) gathered
 //!   into a folder for a closed network
-//! - `draws`: a scene's layers prepared without a GPU (`isard-scene`), their draw lists and the frame's passes as a
+//! - `draws`: a scene's layers prepared without a GPU (`isard-layers`), their draw lists and the frame's passes as a
 //!   backend gets them
 
 #![forbid(unsafe_code)]
@@ -81,7 +81,7 @@ Each crate on its own, without the map nor a GPU:
       The tiles the camera chooses (isard-layers' ground, streamed): how many at each level, the most wanted first,
       on the globe its blend with the plane (defaults: Paris, zoom 15, straight down, 1920x1080)
   isard draws [--center <lon,lat>] [--zoom <z>] [--pitch <deg>] [--bearing <deg>] [--size <w>x<h>] [--blocks <n>]
-      A grid of --blocks × --blocks buildings (default 3) and circles prepared by the scene (isard-scene) for the
+      A grid of --blocks × --blocks buildings (default 3) and circles prepared by isard-layers for the
       camera's frame (defaults: Paris, zoom 17, pitch 55): their draw lists, the frame's passes walked from its graph,
       the GPU's objects they name: what a renderer draws from
 
