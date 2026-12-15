@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { getCrs, gridNorth } from '../../src/geodesy/geodesy.api.ts';
 import { loadPanoramas, type PanoramaHost, photoCamera } from '../../src/imagery/panoramas.ts';
 import { panoramaxPanoramas, panoramaxSequence } from '../../src/imagery/panoramax.ts';
@@ -139,6 +141,69 @@ describe("a vehicle's panoramas, its attitudes in a CRS's grid", () => {
     const frame = await headed('EPSG:2154', [-4.49, 48.39]);
 
     expect(frame).toBeCloseTo(30 - Math.sin((46.5 * Math.PI) / 180) * (3 + 4.49), 1);
+  });
+
+  test('a panorama at Brest in Lambert-93: its heading from true north, the grid north added (#508)', async () => {
+    const { h } = host();
+    const [x, y] = getCrs('EPSG:2154').forward([-4.49, 48.39]);
+
+    globalThis.fetch = (async (url: string) =>
+      Response.json(
+        url === 'orientations'
+          ? { features: [{ geometry: { coordinates: [x, y, 40] }, properties: { heading: 30, pitch: 0, roll: 0 } }] }
+          : [],
+      )) as unknown as typeof fetch;
+
+    const panoramas = await loadPanoramas(h, {
+      url: '{panoId}.jpg',
+      orientationsUrl: 'orientations',
+      calibrationUrl: 'c',
+    });
+
+    expect(panoramas.list[0]?.heading).toBeCloseTo(30 + gridNorth('EPSG:2154', [-4.49, 48.39]), 9);
+  });
+
+  test('against tests/fixtures/panoramas.json (read by isard-layers too): frames and cameras as recorded', async () => {
+    const fixture = JSON.parse(
+      readFileSync(join(import.meta.dir, '../../../../tests/fixtures/panoramas.json'), 'utf8'),
+    );
+    const { calibrated } = fixture;
+    const { h, set } = host();
+
+    h.geoidHeight = () => calibrated.geoidHeight;
+    globalThis.fetch = (async (url: string) =>
+      Response.json(
+        url === 'orientations' ? calibrated.orientations : calibrated.calibrations,
+      )) as unknown as typeof fetch;
+
+    const panoramas = await loadPanoramas(h, {
+      url: 'images/{panoId}-{cameraId}.jpg',
+      orientationsUrl: 'orientations',
+      calibrationUrl: 'calibrations',
+      backgroundDistance: calibrated.backgroundDistance,
+      opacity: calibrated.opacity,
+    });
+
+    for (const [i, recorded] of calibrated.panoramas.entries()) {
+      const pano = panoramas.list[i];
+
+      await panoramas.show(i).catch(() => undefined);
+      expect(pano?.lonLat[0]).toBeCloseTo(recorded.lonLat[0], 9);
+      expect(pano?.height).toBeCloseTo(recorded.height, 9);
+      // #508: the file's heading, recorded before, plus the grid north there
+      expect(pano?.heading).toBeCloseTo(recorded.heading + recorded.gridNorth, 9);
+
+      const [, , , rotation, cameras] = set[i] ?? [];
+
+      expect([...(rotation as Float64Array)]).toEqual(recorded.shown.rotation);
+      expect([...(cameras as Float64Array)]).toEqual(recorded.shown.cameras);
+    }
+
+    fixture.photoCameras.forEach(({ heading, numbers }: { heading: number; numbers: number[] }) => {
+      photoCamera(heading).forEach((n, k) => {
+        expect(n).toBeCloseTo(numbers[k] ?? Number.NaN, 12);
+      });
+    });
   });
 });
 

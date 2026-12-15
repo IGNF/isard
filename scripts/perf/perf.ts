@@ -199,18 +199,22 @@ const idleFrames = async (page: Page): Promise<number> => {
 };
 
 /**
- * The JS heap still alive (bytes): read after a collection, once the drag's frames are read (its pause not among
- * them). Without it, the heap is wherever the collector last ran: the same build's runs differed by 80 MB
+ * What the page still holds after a collection (bytes), once the drag's frames are read (its pause not among them):
+ * its JS objects (V8's heap), and apart the memory of its ArrayBuffers (the engine's wasm memory, typed arrays). Without
+ * the collection the heap is wherever the collector last ran: the same build's runs differed by 80 MB. Apart, because
+ * the buffers alive at the collection jump between a few values from one run of the same build to the next (86, 91
+ * or 119 MB in all on pointcloud-potree, 2026-12-15) while the objects stay within 0.2 MB
  */
-const liveHeap = async (page: Page): Promise<number> => {
+const liveHeap = async (page: Page): Promise<{ objects: number; buffers: number }> => {
   const cdp = await page.createCDPSession();
 
   await cdp.send('HeapProfiler.collectGarbage');
+
+  const usage: { usedSize: number; backingStorageSize?: number } = await cdp.send('Runtime.getHeapUsage');
+
   await cdp.detach();
 
-  const heap: unknown = await page.evaluate('performance.memory?.usedJSHeapSize ?? 0');
-
-  return typeof heap === 'number' ? heap : 0;
+  return { objects: usage.usedSize, buffers: usage.backingStorageSize ?? 0 };
 };
 
 /** The main thread's busy time so far (ms), from Chrome's own counters */
@@ -323,7 +327,8 @@ const measureTarget = async (browser: Browser, origin: string, { label, path, fe
     `p95 ${(percentile(intervals, 0.95) ?? 0).toFixed(1).padStart(5)} ms`,
     `max ${(intervals.at(-1) ?? 0).toFixed(0).padStart(4)} ms`,
     `long tasks ${String(long.length).padStart(3)} (${sum(long).toFixed(0)} ms)`,
-    `heap ${(heap / 1e6).toFixed(0)} MB`,
+    `heap ${(heap.objects / 1e6).toFixed(0)} MB`,
+    `buffers ${(heap.buffers / 1e6).toFixed(0)} MB`,
     `draws/frame ${(draws / perFrame).toFixed(0)}`,
     `main thread ${(busyMs / perFrame).toFixed(1)} ms/frame`,
   );
