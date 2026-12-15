@@ -1577,6 +1577,7 @@ fn add_street_wind(drawing: &mut Drawing, wind: Option<[f64; 2]>, http: isard_sy
     drawing.map.street_wind_tasks.set_host(Box::new(threads));
     layer.set_streets(super::street_wind_streets(), &mut drawing.map.street_wind_tasks);
     layer.set_wind(u, v);
+    layer.flow.set_style(&super::street_wind_style());
     layer.flow.set_playing(true);
     _ = drawing.map.layers.add(Slot::Layer(Box::new(layer)));
 }

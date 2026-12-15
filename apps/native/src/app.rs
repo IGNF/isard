@@ -533,6 +533,7 @@ fn open(engine: &mut Engine, options: &Options, wake: &Wake) -> Result<Map, Stri
         engine.set_street_wind_streets(id, street_wind_streets());
         engine.set_street_wind(id, wind);
         if let Some(flow) = engine.flow_mut(id) {
+            flow.set_style(&street_wind_style());
             flow.set_playing(true);
         }
     }
@@ -629,6 +630,28 @@ pub(crate) fn street_wind_threads(
 pub(crate) fn street_wind_streets() -> isard_layers::fields::street_wind::Streets {
     isard_layers::fields::street_wind::Streets {
         style: "https://tiles.openfreemap.org/styles/liberty".to_owned(),
+        ..Default::default()
+    }
+}
+
+/// The look of `--street-wind`'s trails, the web example's (`examples/wind-streets`): colored from calm to a gale at
+/// street level, wide, many and fast enough to read the streets' flow at a glance, 3 m over the ground. The flow
+/// layers' default (speeds up to 40 m/s, thin, slow) leaves a city's few m/s as short dark dots
+pub(crate) fn street_wind_style() -> isard_layers::fields::layer::FlowStyle {
+    let colors = [
+        (0.0, "#1d4e89"),
+        (2.0, "#2a9d8f"),
+        (4.0, "#e9c46a"),
+        (7.0, "#e76f51"),
+        (10.0, "#9b2226"),
+    ];
+
+    isard_layers::fields::layer::FlowStyle {
+        colors: colors.iter().map(|&(speed, color)| (speed, color.to_owned())).collect(),
+        width: 2.5,
+        height: 3.0,
+        speed: 120.0,
+        density: 90.0,
         ..Default::default()
     }
 }
