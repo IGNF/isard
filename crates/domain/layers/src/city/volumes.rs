@@ -1,21 +1,23 @@
 //! A volume layer without a GPU: polygons between a floor and a ceiling (airspace, corridors, range rings),
 //! translucent, hidden by what stands before them, picked per feature.
 //!
-//! Each polygon is its prism (`isard_core::mesh::volumes`): ceiling, floor and walls, its rings cut short so that a
+//! Each polygon is its prism (`mesh`): ceiling, floor and walls, its rings cut short so that a
 //! wall on the relief follows it. The floor's and the ceiling's heights are the features' (`set_heights`, a table read
 //! by the vertex shader), each above the ground or the sea, so that a new floor costs no new mesh. The walls and caps
 //! are shaded by how they face up, and the floor's and ceiling's edges drawn along the walls in the outline's color and
 //! width (the features' second color and first size).
 
+mod mesh;
+
 use crate::Frame;
 use glam::DVec2;
-use isard_core::mesh::volumes::{VolumeMesh, VolumeVertex, volume_mesh};
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources};
 use isard_graphic_engine::renderer::feature_tables::{FeatureTables, Layout};
 use isard_graphic_engine::renderer::overlay::Overlay;
 use isard_graphic_engine::scene::shapes::Polygons;
 use isard_rhi::memory::{Buffer, BufferUse, Gpu, Table, TableFormat};
 use isard_rhi::memory::{Group, Handle};
+use mesh::{VolumeMesh, VolumeVertex, volume_mesh};
 
 const _: () = assert!(size_of::<VolumeVertex>() == 24);
 

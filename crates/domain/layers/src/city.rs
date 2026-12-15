@@ -1,6 +1,6 @@
 //! The city: which buildings are landmarks, drawn as monuments (no office windows, floodlit at night), the roofs a
-//! building's data says (OpenStreetMap's `roof:shape`), the buildings extruded with their roofs (`extrusion`) and a glTF
-//! model drawn at many positions (`models`), the contents of 3D Tiles (`tiles3d`, feature `tiles3d`) and a file of
+//! building's data says (OpenStreetMap's `roof:shape`), the buildings extruded with their roofs and their layer (`extrusion`), the
+//! volumes between a floor and a ceiling (`volumes`: airspace, corridors, range rings) and a glTF model drawn at many positions (`models`), the contents of 3D Tiles (`tiles3d`, feature `tiles3d`) and a file of
 //! Gaussian splats placed by hand as a tileset of one tile (`splats`). The rest of 3D Tiles comes here as it is ported
 //! (`docs/contribute/target.md`).
 
@@ -11,6 +11,7 @@ pub mod models;
 pub mod splats;
 #[cfg(feature = "tiles3d")]
 pub mod tiles3d;
+pub mod volumes;
 
 use extrusion::{GENERATED_ROOF, RoofShape};
 
