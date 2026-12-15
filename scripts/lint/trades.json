@@ -69,8 +69,8 @@
     "imagery": {
       "about": "Panoramas, photos, Panoramax, videos and their KLV, images thrown from where they were taken",
       "ts": "imagery",
-      "rust": ["legacy/crates/core/src/imagery"],
-      "uses": ["analysis", "city", "geodesy"]
+      "rust": ["crates/domain/layers/src/imagery"],
+      "uses": ["city", "geodesy"]
     },
     "defense": {
       "about": "Military symbols and tactical graphics (isard/military)",
