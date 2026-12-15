@@ -114,5 +114,5 @@ const fixture = {
 };
 const out = join(root, 'tests/fixtures/glyphs.json');
 
-writeFileSync(out, `${JSON.stringify(fixture)}\n`);
+writeFileSync(out, `${JSON.stringify(fixture, null, 2)}\n`);
 console.log(`${out}: ${fixture.ranges.map((r) => `${r.glyphs.length} glyphs`).join(', ')}`);

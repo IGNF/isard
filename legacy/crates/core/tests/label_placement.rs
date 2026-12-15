@@ -199,12 +199,12 @@ fn labels_place_as_recorded() {
         recorded.push(json!({ "view": name, "placed": placed(&whole) }));
     }
 
-    let recorded = serde_json::to_string(&json!({ "labels": LABELS, "views": recorded })).unwrap() + "\n";
+    let recorded = json!({ "labels": LABELS, "views": recorded });
 
     if std::env::var_os("ISARD_RECORD_LABELS").is_some() {
-        std::fs::write(PATH, &recorded).unwrap();
+        std::fs::write(PATH, serde_json::to_string_pretty(&recorded).unwrap() + "\n").unwrap();
     }
-    let fixture = std::fs::read_to_string(PATH).unwrap_or_default();
+    let fixture: Value = serde_json::from_str(&std::fs::read_to_string(PATH).unwrap_or_default()).unwrap_or_default();
 
     assert!(
         fixture == recorded,
