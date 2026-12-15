@@ -135,7 +135,11 @@ enum Field {
 
 /// A style layer's values, compiled: by key, layout and paint together (a symbol layer's names do not repeat)
 #[derive(Debug)]
-struct Values(Vec<(String, Expression, Json)>);
+struct Values {
+    by_key: Vec<(String, Expression, Json)>,
+    /// Whether one of them reads the feature (else they are the same for every feature at a zoom)
+    read_feature: bool,
+}
 
 /// A `symbol` or `fill-extrusion` layer of the style, compiled once
 #[derive(Debug)]
@@ -164,6 +168,8 @@ impl CompiledLayer {
 pub struct LabelStyle {
     labels: Vec<CompiledLayer>,
     buildings: Vec<CompiledLayer>,
+    /// The property names its expressions read, numbered as they find them
+    names: Vec<String>,
 }
 
 impl LabelStyle {
@@ -184,7 +190,11 @@ impl LabelStyle {
             }
         }
 
-        Self { labels, buildings }
+        Self {
+            labels,
+            buildings,
+            names: compiler.names().to_vec(),
+        }
     }
 
     /// Whether a source layer holds features it labels or stands labels on
@@ -240,14 +250,19 @@ impl CompiledLayer {
             max_zoom: number("maxzoom", 24.0),
             text,
             icon,
-            values: Values(values),
+            values: Values {
+                read_feature: values
+                    .iter()
+                    .any(|(key, e, _)| key != "text-field" && key != "icon-image" && e.reads_feature()),
+                by_key: values,
+            },
         }
     }
 }
 
 impl Values {
     fn get(&self, key: &str) -> Option<&(String, Expression, Json)> {
-        self.0.iter().find(|(k, _, _)| k == key)
+        self.by_key.iter().find(|(k, _, _)| k == key)
     }
 
     /// Its value of `key` for a feature, None where it has none or it evaluates to null
@@ -343,15 +358,29 @@ impl Values {
     }
 }
 
-/// A feature's properties as its layer holds them, found by their names
+/// A feature's properties as its layer holds them, found by the numbers of the style's names
 struct FeatureProperties<'a> {
     layer: &'a TileLayer,
     tags: &'a [[u32; 2]],
+    /// Per name of the style, its key's index in the layer
+    keys: &'a [Option<u32>],
+}
+
+/// Per name of the style, its key's index in a tile's layer: the features' properties found without comparing texts
+fn keys_of(style: &LabelStyle, layer: &TileLayer) -> Vec<Option<u32>> {
+    style
+        .names
+        .iter()
+        .map(|name| layer.keys().position(|k| k == name).map(|k| k as u32))
+        .collect()
 }
 
 impl Properties for FeatureProperties<'_> {
     fn get(&self, name: &Name) -> Option<Value<'_>> {
-        self.get_text(&name.text)
+        let key = (*self.keys.get(name.id as usize)?)?;
+        let &[_, value] = self.tags.iter().find(|[k, _]| *k == key)?;
+
+        self.layer.value(value as usize).map(value_of)
     }
 
     fn get_text(&self, name: &str) -> Option<Value<'_>> {
@@ -438,7 +467,8 @@ impl LabelTile {
 /// `fill-extrusion` layers shown at the zoom, at their `fill-extrusion-height`; None outside them. Found through a
 /// grid of the tile's squares
 struct Roofs<'a> {
-    buildings: Vec<(Vec<&'a [[i32; 2]]>, f64)>,
+    /// Each building's rings with their boxes, its height and its box (lowest and highest corners)
+    buildings: Vec<(Vec<Ring<'a>>, f64, [DVec2; 2])>,
     cells: Vec<Vec<usize>>,
     extent: f64,
 }
@@ -446,7 +476,6 @@ struct Roofs<'a> {
 impl<'a> Roofs<'a> {
     fn new(style: &'a LabelStyle, layers: &'a [TileLayer], zoom: f64) -> Self {
         let mut buildings = Vec::new();
-        let mut boxes = Vec::new();
         let mut extent = 4096.0;
 
         for layer in style.buildings.iter().filter(|l| l.shown(zoom)) {
@@ -454,11 +483,14 @@ impl<'a> Roofs<'a> {
                 continue;
             };
 
+            let keys = keys_of(style, data);
+
             extent = f64::from(data.extent);
             for feature in data.features() {
                 let properties = FeatureProperties {
                     layer: data,
                     tags: feature.tags(),
+                    keys: &keys,
                 };
                 let ctx = Context {
                     zoom,
@@ -477,18 +509,11 @@ impl<'a> Roofs<'a> {
                     continue;
                 }
 
-                let rings: Vec<&[[i32; 2]]> = feature.geometry().collect();
-                let (lo, hi) = rings.iter().flat_map(|r| r.iter()).fold(
-                    (DVec2::INFINITY, DVec2::NEG_INFINITY),
-                    |(lo, hi), &[x, y]| {
-                        let p = DVec2::new(f64::from(x), f64::from(y));
+                let rings: Vec<Ring<'_>> = feature.geometry().map(|points| (points, box_of(points))).collect();
+                let lo = rings.iter().fold(DVec2::INFINITY, |lo, (_, b)| lo.min(b[0]));
+                let hi = rings.iter().fold(DVec2::NEG_INFINITY, |hi, (_, b)| hi.max(b[1]));
 
-                        (lo.min(p), hi.max(p))
-                    },
-                );
-
-                boxes.push((lo, hi));
-                buildings.push((rings, height));
+                buildings.push((rings, height, [lo, hi]));
             }
         }
 
@@ -498,7 +523,9 @@ impl<'a> Roofs<'a> {
             extent,
         };
 
-        for (b, (lo, hi)) in boxes.into_iter().enumerate() {
+        let boxes: Vec<[DVec2; 2]> = roofs.buildings.iter().map(|b| b.2).collect();
+
+        for (b, [lo, hi]) in boxes.into_iter().enumerate() {
             for cy in roofs.cell(lo.y)..=roofs.cell(hi.y) {
                 for cx in roofs.cell(lo.x)..=roofs.cell(hi.x) {
                     roofs.cells[cy * ROOF_GRID + cx].push(b);
@@ -516,17 +543,36 @@ impl<'a> Roofs<'a> {
     fn at(&self, p: DVec2) -> Option<f64> {
         self.cells[self.cell(p.y) * ROOF_GRID + self.cell(p.x)]
             .iter()
-            .filter(|&&b| inside(&self.buildings[b].0, p))
-            .map(|&b| self.buildings[b].1)
+            .map(|&b| &self.buildings[b])
+            .filter(|(rings, _, [lo, hi])| p.cmpge(*lo).all() && p.cmple(*hi).all() && inside(rings, p))
+            .map(|b| b.1)
             .reduce(f64::max)
     }
 }
 
-/// Whether a point is inside rings (even-odd: the holes left out)
-fn inside(rings: &[&[[i32; 2]]], p: DVec2) -> bool {
-    let mut odd = false;
+/// A ring's points and its box
+type Ring<'a> = (&'a [[i32; 2]], [DVec2; 2]);
 
-    for ring in rings {
+/// The lowest and highest corners of points
+fn box_of(points: &[[i32; 2]]) -> [DVec2; 2] {
+    points
+        .iter()
+        .fold([DVec2::INFINITY, DVec2::NEG_INFINITY], |[lo, hi], &p| {
+            [lo.min(as_point(p)), hi.max(as_point(p))]
+        })
+}
+
+/// Whether a point is inside rings (even-odd: the holes left out). A ring whose box does not hold the point is crossed
+/// an even number of times, if at all: left out (`OpenMapTiles` merges a block's buildings into one feature of
+/// hundreds of rings)
+fn inside(rings: &[Ring<'_>], p: DVec2) -> bool {
+    let mut odd = false;
+    let holding = rings
+        .iter()
+        .filter(|(_, [lo, hi])| p.cmpge(*lo).all() && p.cmple(*hi).all())
+        .map(|(points, _)| points);
+
+    for ring in holding {
         for i in 0..ring.len() {
             let j = if i == 0 { ring.len() - 1 } else { i - 1 };
             let (a, b) = (as_point(ring[i]), as_point(ring[j]));
@@ -588,11 +634,14 @@ pub fn candidates(
         // Tile units per CSS pixel: a tile is 512 across at its level, twice as many at each zoom past it
         let pixels = extent / (512.0 * (zoom - f64::from(tile.z)).exp2());
         let mut pieces = Vec::new();
+        let mut template = None;
+        let keys = keys_of(style, data);
 
         for feature in data.features() {
             let properties = FeatureProperties {
                 layer: data,
                 tags: feature.tags(),
+                keys: &keys,
             };
             let ctx = Context {
                 zoom,
@@ -605,9 +654,18 @@ pub fn candidates(
                 continue;
             }
 
-            let Some(base) = base(layer, &ctx, on_line, text_along) else {
+            let Some(texts) = texts_of(layer, &ctx) else {
                 continue;
             };
+            // The same style for every feature where the layer's values read none
+            let style = if layer.values.read_feature {
+                style_of(layer, &ctx, on_line, text_along)
+            } else {
+                template
+                    .get_or_insert_with(|| style_of(layer, &ctx, on_line, text_along))
+                    .clone()
+            };
+            let base = with_texts(style, texts);
             let in_tile = |p: DVec2| p.x >= 0.0 && p.y >= 0.0 && p.x < extent && p.y < extent;
 
             if feature.geometry_type() == GeometryType::Point {
@@ -628,35 +686,11 @@ pub fn candidates(
                 let spacing = values.number("symbol-spacing", &ctx, 250.0) * pixels;
 
                 for line in feature.geometry() {
-                    let line: Vec<DVec2> = line.iter().map(|&p| as_point(p)).collect();
-
-                    for anchor in lines::every(&line, spacing.max(1.0), None)
-                        .into_iter()
-                        .filter(|a| in_tile(a.at))
-                    {
-                        out.push(Candidate {
-                            at: tile.lon_lat(extent, anchor.at),
-                            along: Some(direction(tile, extent, anchor.segment)),
-                            ..base.clone()
-                        });
-                    }
+                    out.extend(icons_along(tile, extent, line, spacing, &base));
                 }
             } else if on_line {
-                // Placed after the loop, once the layer's lines of the same text are joined; the engine shows the same
-                // text once within half a spacing, as MapLibre's `anchorIsTooClose`
-                let spacing = values.number("symbol-spacing", &ctx, 250.0);
-                // As MapLibre's places along the line: the text at its size at zoom 18 (`textMaxSize`)
-                let label = AlongLine {
-                    base: Candidate {
-                        repeat: Some(spacing / 2.0),
-                        ..base
-                    },
-                    spacing: spacing * pixels,
-                    size: values.number("text-size", &Context { zoom: 18.0, ..ctx }, 16.0) * pixels,
-                    letter_spacing: Some(values.number("text-letter-spacing", &ctx, 0.0))
-                        .filter(|s| !s.is_nan())
-                        .unwrap_or(0.0),
-                };
+                // Placed after the loop, once the layer's lines of the same text are joined
+                let label = AlongLine::new(values, &ctx, base, pixels);
 
                 for line in feature.geometry() {
                     pieces.push(Piece {
@@ -676,20 +710,16 @@ pub fn candidates(
         // The tile's data drawn at a deeper zoom: MapLibre's overscaling
         let overscaling = (zoom - f64::from(tile.z)).exp2();
 
+        let along = Along {
+            tile,
+            extent,
+            pixels,
+            overscaling,
+            curved: text_along,
+        };
+
         for Piece { line, label, .. } in lines::merge(pieces) {
-            let ems: f64 = label
-                .base
-                .text
-                .chars()
-                .map(|c| advance(&label.base.font, c).map_or(GLYPH_EM, |a| a / 24.0) + label.letter_spacing)
-                .sum();
-            let along = Along {
-                tile,
-                extent,
-                pixels,
-                overscaling,
-                curved: text_along,
-            };
+            let ems = label.ems(&advance);
 
             out.extend(along.texts(&line, &label, ems * label.size / 2.0));
         }
@@ -698,9 +728,8 @@ pub fn candidates(
     out
 }
 
-/// A feature's label but its place: its text and icon, in its layer's style terms; None if it has neither
-fn base(layer: &CompiledLayer, ctx: &Context<'_>, on_line: bool, text_along: bool) -> Option<Candidate> {
-    let values = &layer.values;
+/// A feature's text (in its layer's `text-transform` case) and icon image; None if it has neither
+fn texts_of(layer: &CompiledLayer, ctx: &Context<'_>) -> Option<(String, String)> {
     let field = field_text(layer.text.as_ref(), ctx).trim().to_owned();
     let image = field_text(layer.icon.as_ref(), ctx).trim().to_owned();
 
@@ -708,11 +737,18 @@ fn base(layer: &CompiledLayer, ctx: &Context<'_>, on_line: bool, text_along: boo
         return None;
     }
 
-    let text = match values.text("text-transform", ctx, "none").as_str() {
+    let text = match layer.values.text("text-transform", ctx, "none").as_str() {
         "uppercase" => field.to_uppercase(),
         "lowercase" => field.to_lowercase(),
         _ => field,
     };
+
+    Some((text, image))
+}
+
+/// A feature's label in its layer's style terms, without its text, its icon's image or its place
+fn style_of(layer: &CompiledLayer, ctx: &Context<'_>, on_line: bool, text_along: bool) -> Candidate {
+    let values = &layer.values;
     let font = match values.value("text-font", ctx) {
         Some(Value::Array(fonts)) => match fonts.first() {
             Some(Value::String(f)) => label_font(f),
@@ -720,38 +756,36 @@ fn base(layer: &CompiledLayer, ctx: &Context<'_>, on_line: bool, text_along: boo
         },
         _ => DEFAULT_FONT.to_owned(),
     };
-    let icon = (!image.is_empty()).then(|| {
-        let alignment = values.text("icon-rotation-alignment", ctx, "auto");
+    let alignment = values.text("icon-rotation-alignment", ctx, "auto");
+    let icon = CandidateIcon {
+        image: String::new(),
+        size: values.size("icon-size", ctx, 1.0),
+        anchor: values.text("icon-anchor", ctx, "center"),
+        offset: values.pair("icon-offset", ctx),
+        rotate: Some(values.number("icon-rotate", ctx, 0.0))
+            .filter(|r| !r.is_nan())
+            .unwrap_or(0.0),
+        with_map: alignment == "map" || (alignment == "auto" && on_line),
+        overlap: values.overlap("icon", ctx),
+        optional: values.truthy("icon-optional", ctx),
+        fit: Some(values.text("icon-text-fit", ctx, "none"))
+            .filter(|f| ["width", "height", "both"].contains(&f.as_str()))
+            .unwrap_or_else(|| "none".to_owned()),
+        padding: values.sides("icon-text-fit-padding", ctx),
+        color: values.color("icon-color", ctx, "#000"),
+        opacity: values.number("icon-opacity", ctx, 1.0),
+    };
 
-        CandidateIcon {
-            image,
-            size: values.size("icon-size", ctx, 1.0),
-            anchor: values.text("icon-anchor", ctx, "center"),
-            offset: values.pair("icon-offset", ctx),
-            rotate: Some(values.number("icon-rotate", ctx, 0.0))
-                .filter(|r| !r.is_nan())
-                .unwrap_or(0.0),
-            with_map: alignment == "map" || (alignment == "auto" && on_line),
-            overlap: values.overlap("icon", ctx),
-            optional: values.truthy("icon-optional", ctx),
-            fit: Some(values.text("icon-text-fit", ctx, "none"))
-                .filter(|f| ["width", "height", "both"].contains(&f.as_str()))
-                .unwrap_or_else(|| "none".to_owned()),
-            padding: values.sides("icon-text-fit-padding", ctx),
-            color: values.color("icon-color", ctx, "#000"),
-            opacity: values.number("icon-opacity", ctx, 1.0),
-        }
-    });
-    Some(Candidate {
+    Candidate {
         layer: layer.index,
-        text,
+        text: String::new(),
         at: DVec2::ZERO,
         along: None,
         path: None,
         text_along,
         text_optional: values.truthy("text-optional", ctx),
         repeat: None,
-        icon,
+        icon: Some(icon),
         height: None,
         font,
         size: values.size("text-size", ctx, 16.0),
@@ -763,7 +797,32 @@ fn base(layer: &CompiledLayer, ctx: &Context<'_>, on_line: bool, text_along: boo
         max_width: values.number("text-max-width", ctx, 10.0),
         line_height: values.number("text-line-height", ctx, 1.2),
         overlap: values.overlap("text", ctx),
-    })
+    }
+}
+
+/// A style (`style_of`) with a feature's text and icon image: its icon only if it has an image
+fn with_texts(style: Candidate, (text, image): (String, String)) -> Candidate {
+    let icon = style
+        .icon
+        .filter(|_| !image.is_empty())
+        .map(|icon| CandidateIcon { image, ..icon });
+
+    Candidate { text, icon, ..style }
+}
+
+/// An icon alone every `spacing` along a line (tile units), at the places in the tile
+fn icons_along(tile: &LabelTile, extent: f64, line: &[[i32; 2]], spacing: f64, base: &Candidate) -> Vec<Candidate> {
+    let line: Vec<DVec2> = line.iter().map(|&p| as_point(p)).collect();
+
+    lines::every(&line, spacing.max(1.0), None)
+        .into_iter()
+        .filter(|a| a.at.x >= 0.0 && a.at.y >= 0.0 && a.at.x < extent && a.at.y < extent)
+        .map(|anchor| Candidate {
+            at: tile.lon_lat(extent, anchor.at),
+            along: Some(direction(tile, extent, anchor.segment)),
+            ..base.clone()
+        })
+        .collect()
 }
 
 /// A segment's direction (degrees of longitude and latitude)
@@ -797,6 +856,37 @@ struct Along<'a> {
     overscaling: f64,
     /// Each text carries the line around it, to follow its bends
     curved: bool,
+}
+
+impl AlongLine {
+    /// Its text's length in ems as `MapLibre` shapes it on one line: each glyph's advance and the letter spacing after
+    /// it, `GLYPH_EM` for a glyph not known. `MapLibre` places a line's first text by it (`getAnchors`)
+    fn ems(&self, advance: impl Fn(&str, char) -> Option<f64>) -> f64 {
+        self.base
+            .text
+            .chars()
+            .map(|c| advance(&self.base.font, c).map_or(GLYPH_EM, |a| a / 24.0) + self.letter_spacing)
+            .sum()
+    }
+
+    /// A text along a line in its layer's terms. The engine shows the same text once within half a spacing, as
+    /// `MapLibre`'s `anchorIsTooClose`; its places along the line are found for its size at zoom 18, as `MapLibre`'s
+    /// (`textMaxSize`)
+    fn new(values: &Values, ctx: &Context<'_>, base: Candidate, pixels: f64) -> Self {
+        let spacing = values.number("symbol-spacing", ctx, 250.0);
+
+        Self {
+            base: Candidate {
+                repeat: Some(spacing / 2.0),
+                ..base
+            },
+            spacing: spacing * pixels,
+            size: values.number("text-size", &Context { zoom: 18.0, ..*ctx }, 16.0) * pixels,
+            letter_spacing: Some(values.number("text-letter-spacing", ctx, 0.0))
+                .filter(|s| !s.is_nan())
+                .unwrap_or(0.0),
+        }
+    }
 }
 
 impl Along<'_> {

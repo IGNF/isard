@@ -1,13 +1,19 @@
-//! The labels' placement: the collision grid of the boxes taken on screen (`isard-graphic-engine::renderer::collisions`)
-//! and a symbol layer's labels placed along their lines (`labels::placement`). `cargo bench -p isard-layers --bench
-//! labels`.
+//! The labels: the candidates of a dense tile (`labels::candidates`: the 1,397 labels of Liberty on a tile of Paris'
+//! middle at zoom 16.2, as the characterization records them), the collision grid of the boxes taken on screen
+//! (`isard-graphic-engine::renderer::collisions`) and a symbol layer's labels placed along their lines
+//! (`labels::placement`). `cargo bench -p isard-layers --bench labels`.
 
 use criterion::{Criterion, criterion_group, criterion_main};
+use flate2::read::GzDecoder;
 use glam::DVec2;
 use isard_graphic_engine::renderer::collisions::BoxGrid;
+use isard_layers::labels::candidates::{LabelStyle, LabelTile, candidates};
 use isard_layers::labels::placement::{Labels, Scene, build, text_style};
+use isard_layers::maplibre_style::json::Json;
+use isard_layers::vector_tiles::mvt;
 use isard_map::camera::Camera;
 use std::hint::black_box;
+use std::io::Read;
 
 fn camera(zoom: f64) -> Camera {
     let mut c = Camera::new(2.35, 48.85, zoom);
@@ -104,5 +110,47 @@ fn label_placement(c: &mut Criterion) {
     });
 }
 
-criterion_group!(benches, collision_placement, label_placement);
+/// A file the visual tests recorded, by its URL
+fn recorded(url: &str) -> Vec<u8> {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../..");
+    let manifest = std::fs::read_to_string(format!("{root}/tests/visual/fixtures/manifest.json")).expect("manifest");
+    let manifest = Json::parse(&manifest).expect("JSON");
+    let Some(Json::Object(entries)) = Some(&manifest) else {
+        panic!("a manifest is an object");
+    };
+    let (key, _) = entries
+        .iter()
+        .find(|(_, e)| e.get("url").and_then(Json::as_str) == Some(url) && e.get("range").is_none())
+        .expect("recorded");
+    let mut bytes = Vec::new();
+
+    GzDecoder::new(std::fs::File::open(format!("{root}/tests/visual/fixtures/{key}.gz")).expect("file"))
+        .read_to_end(&mut bytes)
+        .expect("gzip");
+
+    bytes
+}
+
+fn tile_candidates(c: &mut Criterion) {
+    let style =
+        Json::parse(&String::from_utf8(recorded("https://tiles.openfreemap.org/styles/liberty")).expect("UTF-8"))
+            .expect("JSON");
+    let style = LabelStyle::from_json(&style);
+    let bytes = recorded("https://tiles.openfreemap.org/planet/20261011_080001_pt/14/8297/5634.pbf");
+    let layers = mvt::decode(&bytes, |name| style.reads(name)).expect("a tile");
+    let tile = LabelTile {
+        z: 14,
+        x: 8297,
+        y: 5634,
+        zoom: 16.2,
+        roofs: true,
+    };
+
+    // The glyphs not known: every character measured at the average width, as a range not loaded yet
+    c.bench_function("label candidates of a tile", |b| {
+        b.iter(|| black_box(candidates(&style, &layers, &tile, |_, _| None)));
+    });
+}
+
+criterion_group!(benches, tile_candidates, collision_placement, label_placement);
 criterion_main!(benches);
