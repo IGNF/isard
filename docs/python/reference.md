@@ -221,7 +221,7 @@ bearing: Degrees clockwise from north it looks to
 pitch: Degrees from straight down: 90 level (the default), 180 straight up; 1 to 179
 fov: Vertical field of view, degrees (default 75; 10 to 140)
 
-### `read_grids(source, options, then=None)`
+### `read_grids(source, options=None, then=None)`
 
 The grids of a GRIB2 or classic NetCDF file (its URL, or its bytes): a weather or ocean model's fields on
 grids of longitudes and latitudes, read on a decoding worker by the grid module (loaded with the first
@@ -230,7 +230,7 @@ differences (NOAA's GFS); NetCDF-3 with the CF conventions. `wind_fields` pairs 
 into the fields of `add_flow`; `options.signal` aborts the reading: as a handle (`then=` gives it as
 plain data)
 
-### `wind_fields(grids, which, then=None)`
+### `wind_fields(grids, which=None, then=None)`
 
 The fields of a flow layer from grids: their east and north components (by their standard names
 `eastward_wind`… or names `UGRD`, `u10`…; `which` names them) paired by time and level, at a level (by
