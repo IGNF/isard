@@ -11,6 +11,7 @@ use isard_graphic_engine::renderer::draw::{DrawList, Resources};
 #[cfg(target_arch = "wasm32")]
 use isard_layers::fields::image::{self, ImageFields};
 use isard_layers::fields::layer::FlowLayer;
+use isard_layers::fields::street_wind::StreetWindLayer;
 #[cfg(target_arch = "wasm32")]
 use isard_layers::fields::layer::FlowStyle;
 #[cfg(target_arch = "wasm32")]
@@ -38,23 +39,36 @@ impl Layer for FlowLayer {
 }
 
 impl Engine {
-    /// The flow layers' step in this frame at `now` (ms, the host's clock), those that play; another frame asked while
-    /// one plays
+    /// The flow layers' step in this frame at `now` (ms, the host's clock), those that play, the street wind layers'
+    /// squares following the view first; another frame asked while one plays or a square changed
     pub(crate) fn advance_flows(&mut self, now: f64) {
         let camera = &self.map.nav.camera;
-        let mut playing = false;
+        let mut again = false;
 
         for (_, slot) in self.map.layers.iter_mut() {
             let isard_engine::map::Slot::Layer(layer) = slot else {
                 continue;
             };
             let layer: &mut dyn std::any::Any = layer.as_mut();
+            let flow = if layer.is::<StreetWindLayer>() {
+                let Some(street) = layer.downcast_mut::<StreetWindLayer>() else {
+                    continue;
+                };
 
-            if let Some(flow) = layer.downcast_mut::<FlowLayer>() {
-                playing |= flow.advance(&self.shared.memory, now, camera);
-            }
+                match street.follow(&mut self.street_wind_tasks, camera, now) {
+                    Ok(changed) => again |= changed,
+                    Err(error) => crate::host::warn(&format!("isard: {error}")),
+                }
+                &mut street.flow
+            } else if let Some(flow) = layer.downcast_mut::<FlowLayer>() {
+                flow
+            } else {
+                continue;
+            };
+
+            again |= flow.advance(&self.shared.memory, now, camera);
         }
-        if playing {
+        if again {
             (self.redraw)();
         }
     }
@@ -73,14 +87,23 @@ impl Engine {
         }
     }
 
-    /// The flow layer `id` (the native application's)
+    /// The flow layer `id`, or the street wind layer `id`'s (the native application's)
     pub fn flow_mut(&mut self, id: u32) -> Option<&mut FlowLayer> {
-        self.layer_mut::<FlowLayer>(id)
+        let Some((_, isard_engine::map::Slot::Layer(layer))) = self.map.layers.iter_mut().find(|(i, _)| *i == id)
+        else {
+            return None;
+        };
+        let layer: &mut dyn std::any::Any = layer.as_mut();
+
+        if layer.is::<StreetWindLayer>() {
+            return layer.downcast_mut::<StreetWindLayer>().map(|street| &mut street.flow);
+        }
+        layer.downcast_mut::<FlowLayer>()
     }
 
     /// The flow layer `id`, redrawn after `change`
     fn change_flow(&mut self, id: u32, change: impl FnOnce(&mut FlowLayer)) {
-        if let Some(layer) = self.layer_mut::<FlowLayer>(id) {
+        if let Some(layer) = self.flow_mut(id) {
             change(layer);
             (self.redraw)();
         }
@@ -169,7 +192,7 @@ impl Engine {
     pub fn step_flow(&mut self, id: u32, seconds: f64) -> bool {
         let (camera, shared) = (self.map.nav.camera.clone(), self.shared.clone());
         let moved = self
-            .layer_mut::<FlowLayer>(id)
+            .flow_mut(id)
             .is_some_and(|layer| layer.step(&shared.memory, seconds, &camera));
 
         if moved {

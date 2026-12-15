@@ -502,6 +502,8 @@ impl StreetWindLayer {
     }
 }
 
+impl isard_map::map::layers::Layer for StreetWindLayer {}
+
 /// A field of no value at Mercator (`x`, `y`): no particle is born there nor moves (the map idles)
 fn no_field(x: f64, y: f64) -> FlowField {
     let (lon, lat) = (longitude(x), latitude(y));

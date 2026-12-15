@@ -286,6 +286,17 @@ impl LayerState for isard_layers::fields::layer::FlowLayer {
     }
 }
 
+/// A street wind layer: its flow layer's state
+impl LayerState for isard_layers::fields::street_wind::StreetWindLayer {
+    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(&mut self.flow)
+    }
+
+    fn scene(&self) -> Option<&dyn std::any::Any> {
+        Some(&self.flow)
+    }
+}
+
 /// A network layer of the scene's: drawn once (its halo laid over the frame as a heat map), picked
 impl LayerState for isard_scene::networks::network::NetworkLayer {
     fn repeats(&self) -> bool {
@@ -450,6 +461,19 @@ impl SceneLayer for isard_layers::fields::layer::FlowLayer {
 
     fn list(&self) -> (&DrawList, &dyn Resources) {
         (self.trails.list(), &self.trails)
+    }
+}
+
+/// A street wind layer: its flow's trails, and a square being solved keeps the map from idling
+impl SceneLayer for isard_layers::fields::street_wind::StreetWindLayer {
+    fn prepare(&mut self, frame: &isard_scene::Frame<'_>) -> bool {
+        self.flow.trails.prepare(frame);
+
+        self.solving()
+    }
+
+    fn list(&self) -> (&DrawList, &dyn Resources) {
+        (self.flow.trails.list(), &self.flow.trails)
     }
 }
 

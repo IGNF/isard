@@ -15,6 +15,7 @@ pub mod network;
 pub mod points;
 pub mod raster;
 pub mod shader;
+pub mod street_wind;
 pub mod symbols;
 pub mod tiles3d;
 pub mod vectors;

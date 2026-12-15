@@ -16,7 +16,6 @@ crate-type = ["cdylib", "rlib"]
 path = "src/fields.rs"
 
 [dependencies]
-isard-analysis = { path = "../../crates/domain/analysis" }
 isard-layers = { path = "../../crates/domain/layers", features = ["fields"] }
 # The files' downloads by the worker's `fetch`, with the page's request rules
 isard-system = { path = "../../crates/systems/system", features = ["web"] }
