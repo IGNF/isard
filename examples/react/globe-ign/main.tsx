@@ -1,11 +1,11 @@
 /**
  * Globe IGN in React: the IGN's data on the globe. The orthophotos over the relief (RGE ALTI), PLAN IGN's vector tiles
  * drawn over them as geometry (`<Geometry>`, sharp at any zoom and pitch) without their land fills, their buildings
- * raised to their height wherever the map goes (`<Extrusions>`) and their labels, from one `<VectorTiles>`; the
+ * raised to their height wherever the map goes (a `fill-extrusion` layer, `extraLayers`) and their labels, from one `<VectorTiles>`; the
  * scale, minimap, navigation and search as `<Control>`.
  */
 import { MinimapControl, NavigationControl, PLAN_STYLES, ScaleControl, SearchControl, type StyleLayer } from 'isard';
-import { Control, Extrusions, Geometry, IsardMap, Labels, VectorTiles } from 'isard/react';
+import { Control, Geometry, IsardMap, Labels, VectorTiles } from 'isard/react';
 import { useMemo } from 'react';
 import { createRoot } from 'react-dom/client';
 import { element } from '../../shared/page.ts';
@@ -19,8 +19,15 @@ const overOrtho = (layer: StyleLayer) =>
 
 /** PLAN IGN's buildings (bati_surf) at their height, under the labels; their surfaces without a height (cemeteries,
  * sports grounds) left out */
-const buildingHeight = (p: { hauteur?: number }) => p.hauteur ?? 0;
-const raised = (p: { hauteur?: number }) => (p.hauteur ?? 0) > 0;
+const BUILDINGS: StyleLayer[] = [
+  {
+    id: 'buildings',
+    type: 'fill-extrusion',
+    'source-layer': 'bati_surf',
+    filter: ['>', ['coalesce', ['get', 'hauteur'], 0], 0],
+    paint: { 'fill-extrusion-color': '#e4e1d8', 'fill-extrusion-height': ['get', 'hauteur'] },
+  },
+];
 
 const App = () => {
   const controls = useMemo(
@@ -38,8 +45,7 @@ const App = () => {
       <IsardMap id="map" center={[2.351323, 48.856712]} zoom={15.5} pitch={45} preset="ign-ortho-3d" projection="globe">
         {/* PLAN IGN over the orthophotos: its roads and water, its buildings and its labels */}
         <VectorTiles style={PLAN_STYLES.standard}>
-          <Geometry layers={overOrtho} />
-          <Extrusions height={buildingHeight} filter={raised} color="#e4e1d8" />
+          <Geometry layers={overOrtho} extraLayers={BUILDINGS} />
           <Labels layers={overOrtho} />
         </VectorTiles>
         <Control control={controls.search} position="top-right" />

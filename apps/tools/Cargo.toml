@@ -27,7 +27,6 @@ isard-rhi = { path = "../../crates/systems/rhi" }
 isard-layers = { path = "../../crates/domain/layers", features = ["draco", "sog", "laz"] }
 # `isard inspect`: LAS, LAZ and COPC files read and their points decompressed (the LAZ decoder, feature `laz`)
 # `isard draws`: a layer of the scene prepared without a GPU, the frame walked from its graph
-isard-scene = { path = "../../legacy/crates/scene" }
 # `isard inspect`: GRIB2 and classic NetCDF files read into grids
 isard-weather = { path = "../../legacy/crates/weather" }
 # The SPZ streams `isard splat-tiles` writes

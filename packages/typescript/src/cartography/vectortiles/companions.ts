@@ -105,7 +105,7 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
   constructor(context: VectorTilesContext, vector: VectorLayerBase, options: VectorsOptions) {
     super();
 
-    const { layers = () => true, streets, roofs = 'data' } = options;
+    const { layers = () => true, extraLayers = [], streets, roofs = 'data' } = options;
 
     this.context = context;
     this.vector = vector;
@@ -121,13 +121,14 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
     this.base = context.ready.then(({ style, tiles, maxzoom }) => ({
       tiles,
       maxzoom,
-      layers: style.layers.filter((l) => vectorKind(l) !== undefined && layers(l)),
+      // The style's layers kept, then the application's own of the same source
+      layers: [...style.layers.filter(layers), ...extraLayers].filter((l) => vectorKind(l) !== undefined),
     }));
     // Reported by the style's `ready`
     this.base.catch(() => undefined);
     this.sprites = context.ready
       .then(({ style }) =>
-        style.layers.some((l) => layers(l) && PATTERNS.some((k) => l.paint?.[k] !== undefined))
+        [...style.layers.filter(layers), ...extraLayers].some((l) => PATTERNS.some((k) => l.paint?.[k] !== undefined))
           ? context.addSprites()
           : undefined,
       )

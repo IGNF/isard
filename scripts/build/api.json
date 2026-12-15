@@ -4836,6 +4836,15 @@
         {
           "api": {
             "option": true,
+            "ts": "StyleLayer[]"
+          },
+          "doc": "Style layers of the style's source drawn after them, as MapLibre's `addLayer`: a `fill-extrusion` raising\nbuildings the style draws flat (PLAN IGN's `bati_surf`), a source layer the style leaves out",
+          "name": "extra_layers",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "option": true,
             "ts": "(layer: StyleLayer) => boolean"
           },
           "doc": "The line layers whose lines glow at night (default: the streets, `isStreet`, said by the engine)",
