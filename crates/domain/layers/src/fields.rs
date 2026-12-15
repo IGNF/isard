@@ -8,6 +8,8 @@
 //!   read at its time (a model's hours)
 //! - `wind`: a velocity's fields paired from grids (`wind_fields`), the velocity at a place and a time (`wind_at`)
 //! - `image`: fields from an image's pixels (the components in red and green)
+//! - `street_wind`: the wind through a city's streets, a square of buildings read from vector tiles and solved
+//!   (`isard_analysis::street_wind`) away from the page's thread
 //! - `ccsds`: the CCSDS lossless decompression of GRIB2's data template 5.42 (libaec's algorithm)
 //! - `netcdf`: classic NetCDF files (CDF-1, CDF-2, CDF-5), their variables over latitude and longitude read with the CF
 //!   conventions (scale, offset, fill values, times "since" a date)
@@ -21,6 +23,7 @@ pub mod grib;
 pub mod image;
 pub mod layer;
 pub mod netcdf;
+pub mod street_wind;
 pub mod task;
 pub mod wind;
 

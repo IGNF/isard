@@ -42,7 +42,7 @@
       "about": "A model's grids (GRIB2, NetCDF), the wind, the particles carried by a flow",
       "ts": "weather",
       "rust": ["crates/domain/layers/src/fields"],
-      "uses": ["geodesy"]
+      "uses": ["analysis", "geodesy"]
     },
     "lidar": {
       "about": "Point clouds (COPC, LAZ, EPT, Potree): their formats, their layer, a point picked",
