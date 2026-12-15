@@ -1,7 +1,10 @@
 //! A label's text shaped with signed distance field glyphs (`MapLibre`'s glyph format: each glyph a signed distance
-//! field of 24 px with a buffer of 3 px around its ink): its lines wrapped at their spaces, its glyphs placed around the
-//! anchor, one quad each, as the labels' layer uploads them. The glyphs' metrics are the caller's (`isard-layers`'
-//! `labels::glyphs` reads them from their ranges); this knows no file and no font.
+//! field of 24 px with a buffer of 3 px around its ink): its parts (each its scale and font, `MapLibre`'s `format`),
+//! its lines cut at `\n` and wrapped at their spaces past `text-max-width`, each line centered, the block placed around
+//! the anchor by `text-anchor` and moved by `text-offset`; one quad per glyph, as the labels' layer uploads them, its ink
+//! box and its layout box (what an icon fitted to the text frames). The glyphs' metrics are the caller's (`isard-layers`'
+//! `labels::glyphs` reads them from their ranges); this knows no file. Checked against the page's shaping it replaces
+//! (`tests/fixtures/text-shaping.json`, `tests/text_shaping.rs`).
 
 use glam::DVec2;
 
@@ -31,7 +34,66 @@ pub struct Placed {
     pub at: Option<(u32, u32)>,
 }
 
-/// How a label's text is laid out (`MapLibre`'s `text-size`, `text-max-width`, `text-line-height`, `text-anchor`)
+/// Where a text stands around its anchor (`MapLibre`'s `text-anchor`): the side or corner of its ink box at the anchor
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Anchor {
+    /// The box's middle
+    #[default]
+    Center,
+    /// The middle of its top side
+    Top,
+    /// The middle of its bottom side
+    Bottom,
+    /// The middle of its left side
+    Left,
+    /// The middle of its right side
+    Right,
+    /// Its top left corner
+    TopLeft,
+    /// Its top right corner
+    TopRight,
+    /// Its bottom left corner
+    BottomLeft,
+    /// Its bottom right corner
+    BottomRight,
+}
+
+impl Anchor {
+    /// The anchor a style names (`"top-left"`…), the center for any other name
+    #[must_use]
+    pub fn from_name(name: &str) -> Self {
+        match name {
+            "top" => Self::Top,
+            "bottom" => Self::Bottom,
+            "left" => Self::Left,
+            "right" => Self::Right,
+            "top-left" => Self::TopLeft,
+            "top-right" => Self::TopRight,
+            "bottom-left" => Self::BottomLeft,
+            "bottom-right" => Self::BottomRight,
+            _ => Self::Center,
+        }
+    }
+
+    /// Whether the box's left side, or its right side, is at the anchor
+    fn left_or_right(self) -> (bool, bool) {
+        (
+            matches!(self, Self::Left | Self::TopLeft | Self::BottomLeft),
+            matches!(self, Self::Right | Self::TopRight | Self::BottomRight),
+        )
+    }
+
+    /// Whether the box's top side, or its bottom side, is at the anchor
+    fn top_or_bottom(self) -> (bool, bool) {
+        (
+            matches!(self, Self::Top | Self::TopLeft | Self::TopRight),
+            matches!(self, Self::Bottom | Self::BottomLeft | Self::BottomRight),
+        )
+    }
+}
+
+/// How a label's text is laid out (`MapLibre`'s `text-size`, `text-max-width`, `text-line-height`, `text-anchor`,
+/// `text-offset`)
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TextLayout {
     /// The text's size (CSS pixels)
@@ -40,93 +102,183 @@ pub struct TextLayout {
     pub max_width: f64,
     /// From one baseline to the next (ems)
     pub line_height: f64,
-    /// The text above its anchor (`bottom`), else centered on it
-    pub above: bool,
+    /// Where the text stands around its anchor
+    pub anchor: Anchor,
+    /// How far it is moved from there (ems, right and down)
+    pub offset: [f64; 2],
 }
 
-/// A text shaped: its glyphs' quads (`QUAD_FLOATS` each: the label 0, to be set, and no turn) and its ink's box, CSS
-/// pixels from the anchor
+/// A run of a text with its own scale and font (`MapLibre`'s `format` with `font-scale` and `text-font`)
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TextPart<'a, Font> {
+    /// Its characters
+    pub text: &'a str,
+    /// Its size against the text's
+    pub scale: f64,
+    /// Its font, as the caller names fonts
+    pub font: Font,
+}
+
+/// A text shaped: its glyphs' quads (`QUAD_FLOATS` each: the label 0, to be set, and no turn), its ink's box and its
+/// layout box, CSS pixels from the anchor
 #[derive(Clone, Debug, PartialEq)]
 pub struct Shaped {
     /// One quad per glyph with ink
     pub quads: Vec<[f32; QUAD_FLOATS]>,
     /// Its ink's box: left, top, right, bottom
     pub bounds: [f32; 4],
+    /// Its layout box: its widest line's advances across, its lines' height (`line_height` each) down, centered on its
+    /// ink (what an icon fitted to the text frames)
+    pub layout: [f32; 4],
 }
 
-/// A text's glyphs on their lines (wrapped greedily at spaces past `max_width`, each line centered), placed around the
-/// anchor by their ink's box: above it or centered on it. `glyph` gives a character's glyph, None for one without (a
-/// space then moves the pen by a quarter of an em). None if no glyph has ink
-#[must_use]
-pub fn shape(text: &str, glyph: impl Fn(char) -> Option<Placed>, layout: &TextLayout) -> Option<Shaped> {
-    let k = layout.size / EM;
-    let advance = |&(c, g): &(char, Option<Placed>)| {
-        g.map_or(if c.is_whitespace() { EM / 4.0 } else { 0.0 }, |g| f64::from(g.advance))
-    };
-    let limit = layout.max_width * EM;
-    let mut lines: Vec<Vec<(char, Option<Placed>)>> = Vec::new();
-    let mut line = Vec::new();
-    let (mut width, mut last_space) = (0.0, None);
+/// A character of a text as it is shaped: its glyph, its part's scale, whether it is a space
+#[derive(Clone, Copy)]
+struct Char {
+    glyph: Option<Placed>,
+    scale: f64,
+    space: bool,
+}
 
-    for c in text.chars().map(|c| (c, glyph(c))) {
-        width += advance(&c);
-        if c.0.is_whitespace() {
-            last_space = Some(line.len());
+impl Char {
+    /// How far the pen moves past it (pixels at `EM`): its glyph's advance, a quarter of an em for a space without one
+    fn advance(&self) -> f64 {
+        let advance = self
+            .glyph
+            .map_or(if self.space { EM / 4.0 } else { 0.0 }, |g| f64::from(g.advance));
+
+        advance * self.scale
+    }
+}
+
+/// A line's characters cut into the lines that fit `limit` (pixels at `EM`), greedily at their last space before it;
+/// a word longer than the limit stays whole
+fn wrap(line: Vec<Char>, limit: f64, wrapped: &mut Vec<Vec<Char>>) {
+    let mut current = Vec::new();
+    let mut width = 0.0;
+    let mut last_space = None;
+
+    for c in line {
+        current.push(c);
+        width += c.advance();
+        if c.space {
+            last_space = Some(current.len() - 1);
         }
-        line.push(c);
         if width > limit
             && let Some(space) = last_space.filter(|&s| s > 0)
         {
-            let rest = line.split_off(space + 1);
+            let rest = current.split_off(space + 1);
 
-            line.pop();
-            lines.push(std::mem::replace(&mut line, rest));
-            width = line.iter().map(advance).sum();
+            current.pop();
+            wrapped.push(std::mem::replace(&mut current, rest));
+            width = current.iter().map(Char::advance).sum();
             last_space = None;
         }
     }
-    lines.push(line);
+    wrapped.push(current);
+}
 
+/// A text's glyphs on their lines, placed around the anchor by their ink's box. `glyph` gives a character's glyph in a
+/// font, None for one the font lacks (a space then moves the pen by a quarter of an em, another character not at
+/// all). None if no glyph has ink
+#[must_use]
+pub fn shape<Font: Copy>(
+    parts: &[TextPart<'_, Font>],
+    glyph: impl Fn(Font, char) -> Option<Placed>,
+    layout: &TextLayout,
+) -> Option<Shaped> {
+    let k = layout.size / EM;
     let buffer = f64::from(BUFFER);
-    let mut quads = Vec::new();
-    let (mut lo, mut hi) = (DVec2::INFINITY, DVec2::NEG_INFINITY);
 
-    for (i, line) in lines.iter().enumerate() {
-        let baseline = i as f64 * layout.line_height * EM;
-        let mut pen = -line.iter().map(advance).sum::<f64>() / 2.0;
+    // The characters with their glyphs, cut at the new lines, then wrapped
+    let mut lines: Vec<Vec<Char>> = vec![Vec::new()];
 
-        for c in line {
-            if let Some(g) = c.1
-                && let Some((u, v)) = g.at
-            {
-                let size = DVec2::new(f64::from(g.width), f64::from(g.height)) + 2.0 * buffer;
-                let corner = DVec2::new(pen + f64::from(g.left) - buffer, baseline - f64::from(g.top) - buffer);
-                let uv = DVec2::new(f64::from(u), f64::from(v));
-
-                quads.push((corner, size, uv));
-                lo = lo.min(corner + buffer);
-                hi = hi.max(corner + size - buffer);
+    for part in parts {
+        for c in part.text.chars() {
+            if c == '\n' {
+                lines.push(Vec::new());
+                continue;
             }
-            pen += advance(c);
+            if let Some(line) = lines.last_mut() {
+                line.push(Char {
+                    glyph: glyph(part.font, c),
+                    scale: part.scale,
+                    space: c.is_whitespace(),
+                });
+            }
+        }
+    }
+
+    let mut wrapped = Vec::new();
+
+    for line in lines {
+        wrap(line, layout.max_width * EM, &mut wrapped);
+    }
+
+    // The glyphs on their lines, each line centered on x = 0, in pixels at `EM`: each quad's corner, size, place in
+    // the page (its bitmap's texels and their corner) and its scale
+    let mut quads: Vec<(DVec2, DVec2, DVec2, f64)> = Vec::new();
+    let (mut lo, mut hi) = (DVec2::INFINITY, DVec2::NEG_INFINITY);
+    let (mut baseline, mut widest, mut height) = (0.0, 0.0_f64, 0.0);
+
+    for (i, line) in wrapped.iter().enumerate() {
+        let scale = line.iter().map(|c| c.scale).fold(1.0, f64::max);
+
+        if i > 0 {
+            baseline += layout.line_height * EM * scale;
+        }
+        height += layout.line_height * EM * scale;
+
+        let width: f64 = line.iter().map(Char::advance).sum();
+        let mut pen = -width / 2.0;
+
+        widest = widest.max(width);
+        for c in line {
+            if let Some(g) = c.glyph
+                && let Some((u, v)) = g.at
+                && g.width > 0
+            {
+                let corner = DVec2::new(
+                    pen + (f64::from(g.left) - buffer) * c.scale,
+                    baseline - (f64::from(g.top) + buffer) * c.scale,
+                );
+                let texels = DVec2::new(f64::from(g.width), f64::from(g.height)) + 2.0 * buffer;
+
+                quads.push((corner, texels, DVec2::new(f64::from(u), f64::from(v)), c.scale));
+                lo = lo.min(corner + buffer * c.scale);
+                hi = hi.max(corner + texels * c.scale - buffer * c.scale);
+            }
+            pen += c.advance();
         }
     }
     if quads.is_empty() {
         return None;
     }
 
-    // Above the anchor, or centered on it
+    // The side of the ink box at the anchor: its start, its end or its middle
+    let offset_to = |(at_start, at_end): (bool, bool), lo: f64, hi: f64| {
+        if at_start {
+            -lo
+        } else if at_end {
+            -hi
+        } else {
+            -(lo + hi) / 2.0
+        }
+    };
     let shift = DVec2::new(
-        -(lo.x + hi.x) / 2.0,
-        if layout.above { -hi.y } else { -(lo.y + hi.y) / 2.0 },
-    );
-    let (lo, hi) = ((lo + shift) * k, (hi + shift) * k);
+        offset_to(layout.anchor.left_or_right(), lo.x, hi.x),
+        offset_to(layout.anchor.top_or_bottom(), lo.y, hi.y),
+    ) + DVec2::from(layout.offset) * EM;
+    let middle = f64::midpoint(lo.y, hi.y) + shift.y;
+    let height = height.max(hi.y - lo.y);
+    let (ink_lo, ink_hi) = ((lo + shift) * k, (hi + shift) * k);
 
     Some(Shaped {
         quads: quads
             .into_iter()
-            .map(|(corner, texels, uv)| {
+            .map(|(corner, texels, uv, scale)| {
                 // The box at the text's size, its place in the page in texels at `EM`
-                let (at, size, end) = ((corner + shift) * k, texels * k, uv + texels);
+                let (at, size, end) = ((corner + shift) * k, texels * scale * k, uv + texels);
 
                 [
                     0.0,
@@ -138,12 +290,18 @@ pub fn shape(text: &str, glyph: impl Fn(char) -> Option<Placed>, layout: &TextLa
                     uv.y as f32,
                     end.x as f32,
                     end.y as f32,
-                    k as f32,
+                    (scale * k) as f32,
                     0.0,
                 ]
             })
             .collect(),
-        bounds: [lo.x as f32, lo.y as f32, hi.x as f32, hi.y as f32],
+        bounds: [ink_lo.x as f32, ink_lo.y as f32, ink_hi.x as f32, ink_hi.y as f32],
+        layout: [
+            ((shift.x - widest / 2.0) * k) as f32,
+            ((middle - height / 2.0) * k) as f32,
+            ((shift.x + widest / 2.0) * k) as f32,
+            ((middle + height / 2.0) * k) as f32,
+        ],
     })
 }
 
@@ -167,26 +325,49 @@ mod tests {
         size: EM,
         max_width: 1.0,
         line_height: 1.2,
-        above: false,
+        anchor: Anchor::Center,
+        offset: [0.0, 0.0],
     };
+
+    /// A text of one part
+    fn one(text: &str) -> [TextPart<'_, ()>; 1] {
+        [TextPart {
+            text,
+            scale: 1.0,
+            font: (),
+        }]
+    }
+
+    /// The test glyph in any font
+    fn any(_: (), c: char) -> Option<Placed> {
+        letter(c)
+    }
 
     #[test]
     fn a_text_wraps_at_its_spaces_past_its_width() {
         // "ab cd" is 54 px across, over an em of 24: two lines of two glyphs, one line height apart
-        let shaped = shape("ab cd", letter, &LAYOUT).expect("ink");
+        let shaped = shape(&one("ab cd"), any, &LAYOUT).expect("ink");
         let tops: Vec<f32> = shaped.quads.iter().map(|q| q[2]).collect();
 
         assert_eq!(shaped.quads.len(), 4);
         assert_eq!(tops[0], tops[1]);
         assert!((tops[2] - tops[0] - (1.2 * EM) as f32).abs() < 1e-4, "{tops:?}");
         // One word never wraps
-        assert_eq!(shape("abcd", letter, &LAYOUT).map(|s| s.quads.len()), Some(4));
+        assert_eq!(shape(&one("abcd"), any, &LAYOUT).map(|s| s.quads.len()), Some(4));
     }
 
     #[test]
     fn a_text_is_centered_on_its_anchor_or_above_it() {
-        let centered = shape("a", letter, &LAYOUT).expect("ink");
-        let above = shape("a", letter, &TextLayout { above: true, ..LAYOUT }).expect("ink");
+        let centered = shape(&one("a"), any, &LAYOUT).expect("ink");
+        let above = shape(
+            &one("a"),
+            any,
+            &TextLayout {
+                anchor: Anchor::Bottom,
+                ..LAYOUT
+            },
+        )
+        .expect("ink");
 
         assert_eq!(centered.bounds, [-5.0, -5.0, 5.0, 5.0]);
         assert_eq!(above.bounds, [-5.0, -10.0, 5.0, 0.0]);
@@ -197,8 +378,8 @@ mod tests {
         );
         // Twice the size: twice the box, the same texels
         let double = shape(
-            "a",
-            letter,
+            &one("a"),
+            any,
             &TextLayout {
                 size: 2.0 * EM,
                 ..LAYOUT
@@ -212,7 +393,7 @@ mod tests {
 
     #[test]
     fn a_text_without_ink_is_not_shaped() {
-        assert_eq!(shape("  ", letter, &LAYOUT), None);
-        assert_eq!(shape("a", |_| None, &LAYOUT), None);
+        assert_eq!(shape(&one("  "), any, &LAYOUT), None);
+        assert_eq!(shape(&one("a"), |(), _| None, &LAYOUT), None);
     }
 }

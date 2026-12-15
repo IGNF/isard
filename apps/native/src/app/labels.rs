@@ -11,7 +11,7 @@ use super::target::MapTarget;
 use super::vectors::{SharedStyle, loaded_style};
 use glam::DVec2;
 use isard_core::cartography::vector_tiles::tiles_around;
-use isard_graphic_engine::scene::text::{self, BUFFER, Placed, TextLayout};
+use isard_graphic_engine::scene::text::{self, Anchor, BUFFER, Placed, TextLayout, TextPart};
 use isard_layers::labels::glyphs::{self, Glyph};
 use isard_layers::labels::placement::text_style;
 use isard_layers::vector_tiles::mvt::{self, GeometryType, Value};
@@ -78,7 +78,8 @@ impl Naming {
             size: self.size,
             max_width: self.max_width,
             line_height: LINE_HEIGHT,
-            above: self.bottom,
+            anchor: if self.bottom { Anchor::Bottom } else { Anchor::Center },
+            offset: [0.0, 0.0],
         }
     }
 }
@@ -345,8 +346,13 @@ impl Labels {
             }
 
             let font = place.kind.font;
-            let glyph = |c: char| self.atlas.glyphs.get(&(font, u32::from(c))).copied();
-            let Some(shaped) = text::shape(&place.name, glyph, &place.kind.layout()) else {
+            let glyph = |font, c: char| self.atlas.glyphs.get(&(font, u32::from(c))).copied();
+            let name = [TextPart {
+                text: &place.name,
+                scale: 1.0,
+                font,
+            }];
+            let Some(shaped) = text::shape(&name, glyph, &place.kind.layout()) else {
                 continue;
             };
             let label = (anchors.len() / 2) as f32;
@@ -479,7 +485,8 @@ mod tests {
                 size: 14.0,
                 max_width: 8.0,
                 line_height: LINE_HEIGHT,
-                above: true,
+                anchor: Anchor::Bottom,
+                offset: [0.0, 0.0],
             }
         );
     }

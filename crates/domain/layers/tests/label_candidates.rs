@@ -1,0 +1,279 @@
+//! The label candidates against the basemap workers' job they replace (`tests/fixtures/label-candidates.json`, written
+//! by `bun scripts/test/label-candidates-fixture.ts` from the legacy `worker/labels.ts`): the same tiles of the
+//! `vector-3d` and `vector` examples with their styles, the glyph ranges the visual tests recorded measuring the texts
+//! along lines, and every label's text, place and style values.
+
+use flate2::read::GzDecoder;
+use isard_layers::labels::candidates::{Candidate, LabelStyle, LabelTile, Overlap, Size, candidates};
+use isard_layers::labels::glyphs;
+use isard_layers::maplibre_style::color::parse_css_color;
+use isard_layers::maplibre_style::expression::{Compiler, Context, NoProperties};
+use isard_layers::maplibre_style::json::Json;
+use isard_layers::vector_tiles::mvt::{self, GeometryType};
+use serde_json::Value;
+use std::collections::HashMap;
+use std::io::Read;
+
+const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../..");
+/// Degrees two places may differ by (f64 both sides: the same operations)
+const DEGREES: f64 = 1e-9;
+
+/// The visual tests' recordings, by URL
+struct Recorded(HashMap<String, String>);
+
+impl Recorded {
+    fn new() -> Self {
+        let manifest: Value = serde_json::from_str(
+            &std::fs::read_to_string(format!("{ROOT}/tests/visual/fixtures/manifest.json")).unwrap(),
+        )
+        .unwrap();
+        let files = manifest
+            .as_object()
+            .unwrap()
+            .iter()
+            .filter(|(_, entry)| entry.get("range").is_none())
+            .map(|(key, entry)| {
+                (
+                    entry["url"].as_str().unwrap().to_owned(),
+                    format!("{ROOT}/tests/visual/fixtures/{key}.gz"),
+                )
+            })
+            .collect();
+
+        Self(files)
+    }
+
+    fn bytes(&self, url: &str) -> Option<Vec<u8>> {
+        let file = std::fs::File::open(self.0.get(url)?).unwrap();
+        let mut bytes = Vec::new();
+
+        GzDecoder::new(file).read_to_end(&mut bytes).unwrap();
+
+        Some(bytes)
+    }
+}
+
+fn close(a: f64, b: f64, tolerance: f64) -> bool {
+    (a - b).abs() <= tolerance * (1.0 + b.abs())
+}
+
+/// The fixture's size (a number, zoom stops, or a legacy function) at a zoom
+fn size_at(size: &Value, zoom: f64) -> f64 {
+    if let Some(n) = size.as_f64() {
+        return n;
+    }
+
+    let json = Json::parse(&size.to_string()).unwrap();
+    let mut compiler = Compiler::default();
+
+    if let Some(stops) = size.as_array() {
+        // Stops as the engine reads them: linear between them, the ends held
+        let stops: Vec<[f64; 2]> = stops
+            .iter()
+            .map(|s| [s[0].as_f64().unwrap(), s[1].as_f64().unwrap()])
+            .collect();
+        let i = stops.iter().position(|s| s[0] > zoom).unwrap_or(stops.len());
+
+        return match i {
+            0 => stops[0][1],
+            i if i == stops.len() => stops[i - 1][1],
+            i => {
+                let ([z0, v0], [z1, v1]) = (stops[i - 1], stops[i]);
+
+                v0 + (v1 - v0) * (zoom - z0) / (z1 - z0)
+            }
+        };
+    }
+
+    let ctx = Context {
+        zoom,
+        geometry_type: GeometryType::Unknown,
+        id: None,
+        properties: &NoProperties,
+    };
+
+    compiler.value(&json).evaluate(&ctx).number()
+}
+
+fn same_size(what: &str, got: &Size, expected: &Value, zoom: f64) {
+    let values = match got {
+        Size::Fixed(n) => vec![[zoom, *n]],
+        Size::Stops(stops) => stops.clone(),
+    };
+
+    for [z, value] in values {
+        assert!(
+            close(value, size_at(expected, z), 1e-9),
+            "{what}: {got:?} against {expected} at {z}"
+        );
+    }
+}
+
+fn same_color(what: &str, got: [f64; 4], expected: &Value) {
+    let expected = parse_css_color(expected.as_str().unwrap()).unwrap().0;
+
+    assert!(
+        got.iter().zip(expected).all(|(g, e)| (g - e).abs() < 2e-3),
+        "{what}: {got:?} against {expected:?}"
+    );
+}
+
+fn overlap(v: &Value) -> Overlap {
+    match v {
+        Value::Bool(true) => Overlap::Always,
+        Value::String(s) if s == "allow" => Overlap::Allow,
+        Value::String(s) if s == "ignore" => Overlap::Ignore,
+        _ => Overlap::Never,
+    }
+}
+
+fn numbers(v: &Value) -> Vec<f64> {
+    v.as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect()
+}
+
+fn same_label(what: &str, got: &Candidate, e: &Value, zoom: f64) {
+    let number = |key: &str| e[key].as_f64().unwrap();
+
+    assert_eq!(got.text, e["text"].as_str().unwrap(), "{what}");
+    assert_eq!(got.layer as u64, e["layer"].as_u64().unwrap(), "{what}");
+    assert!(
+        close(got.at.x, number("lon"), DEGREES) && close(got.at.y, number("lat"), DEGREES),
+        "{what}: {:?}",
+        got.at
+    );
+    assert_eq!(got.along.is_some(), e.get("along").is_some(), "{what}: along");
+    if let Some(along) = got.along {
+        let expected = numbers(&e["along"]);
+
+        assert!(
+            close(along.x, expected[0], 1e-6) && close(along.y, expected[1], 1e-6),
+            "{what}: along {along:?}"
+        );
+    }
+    assert_eq!(got.path.is_some(), e.get("path").is_some(), "{what}: path");
+    if let Some(path) = &got.path {
+        let expected = numbers(&e["path"]);
+        let flat: Vec<f64> = path.iter().flat_map(|p| [p.x, p.y]).collect();
+
+        assert_eq!(flat.len(), expected.len(), "{what}: path");
+        assert!(
+            flat.iter().zip(&expected).all(|(a, b)| close(*a, *b, DEGREES)),
+            "{what}: path"
+        );
+    }
+    assert_eq!(got.text_along, e.get("textAlong").is_some(), "{what}: textAlong");
+    assert_eq!(
+        got.text_optional,
+        e.get("textOptional").is_some(),
+        "{what}: textOptional"
+    );
+    assert_eq!(got.repeat, e.get("repeat").and_then(Value::as_f64), "{what}: repeat");
+    assert_eq!(got.height, e.get("height").and_then(Value::as_f64), "{what}: height");
+    assert_eq!(got.font, e["font"].as_str().unwrap(), "{what}: font");
+    same_size(&format!("{what}: size"), &got.size, &e["size"], zoom);
+    same_color(&format!("{what}: color"), got.color.0, &e["color"]);
+    same_color(&format!("{what}: halo color"), got.halo_color.0, &e["haloColor"]);
+    assert_eq!(got.halo_width, number("haloWidth"), "{what}: halo width");
+    assert_eq!(got.anchor, e["anchor"].as_str().unwrap(), "{what}: anchor");
+    assert_eq!(got.offset.to_vec(), numbers(&e["offset"]), "{what}: offset");
+    assert_eq!(
+        (got.max_width, got.line_height),
+        (number("maxWidth"), number("lineHeight")),
+        "{what}"
+    );
+    assert_eq!(got.overlap, overlap(&e["overlap"]), "{what}: overlap");
+    assert_eq!(got.icon.is_some(), e.get("icon").is_some(), "{what}: icon");
+    if let Some(icon) = &got.icon {
+        let i = &e["icon"];
+
+        assert_eq!(icon.image, i["image"].as_str().unwrap(), "{what}: icon");
+        same_size(&format!("{what}: icon size"), &icon.size, &i["size"], zoom);
+        assert_eq!(icon.anchor, i["anchor"].as_str().unwrap(), "{what}: icon anchor");
+        assert_eq!(icon.offset.to_vec(), numbers(&i["offset"]), "{what}: icon offset");
+        assert_eq!(icon.rotate, i["rotate"].as_f64().unwrap(), "{what}: icon rotate");
+        assert_eq!(icon.with_map, i["alignment"] == "map", "{what}: icon alignment");
+        assert_eq!(icon.overlap, overlap(&i["overlap"]), "{what}: icon overlap");
+        assert_eq!(icon.optional, i["optional"].as_bool().unwrap(), "{what}: icon optional");
+        assert_eq!(icon.fit, i["fit"].as_str().unwrap(), "{what}: icon fit");
+        assert_eq!(icon.padding.to_vec(), numbers(&i["padding"]), "{what}: icon padding");
+        same_color(&format!("{what}: icon color"), icon.color.0, &i["color"]);
+        assert_eq!(icon.opacity, i["opacity"].as_f64().unwrap(), "{what}: icon opacity");
+    }
+}
+
+#[test]
+fn tiles_are_labelled_as_the_workers_labelled_them() {
+    let fixture: Value =
+        serde_json::from_str(&std::fs::read_to_string(format!("{ROOT}/tests/fixtures/label-candidates.json")).unwrap())
+            .unwrap();
+    let recorded = Recorded::new();
+    let template = fixture["tiles"].as_str().unwrap();
+
+    for case in fixture["cases"].as_array().unwrap() {
+        let style_json = String::from_utf8(recorded.bytes(case["style"].as_str().unwrap()).unwrap()).unwrap();
+        let style = Json::parse(&style_json).unwrap();
+        let glyphs_url = style.get("glyphs").and_then(Json::as_str).unwrap().to_owned();
+        let labels = LabelStyle::from_json(&style);
+        let t = numbers(&case["tile"]);
+        let (z, x, y) = (t[0] as u32, t[1] as u32, t[2] as u32);
+        let url = template
+            .replace("{z}", &z.to_string())
+            .replace("{x}", &x.to_string())
+            .replace("{y}", &y.to_string());
+        let layers = mvt::decode(&recorded.bytes(&url).unwrap(), |name| labels.reads(name)).unwrap();
+        let tile = LabelTile {
+            z,
+            x,
+            y,
+            zoom: case["zoom"].as_f64().unwrap(),
+            roofs: case["roofs"].as_bool().unwrap(),
+        };
+        // Each range of each font read once, as the job's measures read them: none for a range not recorded
+        let mut ranges: HashMap<String, HashMap<u32, f64>> = HashMap::new();
+        let mut advance_of = |font: &str, c: char| {
+            let start = u32::from(c) / 256 * 256;
+            let url = glyphs_url
+                .replace("{fontstack}", &font.replace(' ', "%20"))
+                .replace("{range}", &format!("{start}-{}", start + 255));
+            let range = ranges.entry(url.clone()).or_insert_with(|| {
+                recorded.bytes(&url).map_or_else(HashMap::new, |bytes| {
+                    glyphs::read(&bytes)
+                        .unwrap()
+                        .into_iter()
+                        .map(|g| (g.id, f64::from(g.advance)))
+                        .collect()
+                })
+            });
+
+            range.get(&u32::from(c)).copied()
+        };
+        // The ranges read before, the closure given to `candidates` borrowing them alone
+        for label in case["labels"].as_array().unwrap() {
+            for c in label["text"].as_str().unwrap().chars() {
+                advance_of(label["font"].as_str().unwrap(), c);
+            }
+        }
+
+        let advance = |font: &str, c: char| {
+            let start = u32::from(c) / 256 * 256;
+            let url = glyphs_url
+                .replace("{fontstack}", &font.replace(' ', "%20"))
+                .replace("{range}", &format!("{start}-{}", start + 255));
+
+            ranges.get(&url).and_then(|r| r.get(&u32::from(c))).copied()
+        };
+        let got = candidates(&labels, &layers, &tile, advance);
+        let expected = case["labels"].as_array().unwrap();
+        let what = format!("{} {url} at {}", case["style"], tile.zoom);
+
+        assert_eq!(
+            got.len(),
+            expected.len(),
+            "{what}: {:?}",
+            got.iter().map(|l| &l.text).collect::<Vec<_>>()
+        );
+        for (i, (g, e)) in got.iter().zip(expected).enumerate() {
+            same_label(&format!("{what} label {i} {:?}", g.text), g, e, tile.zoom);
+        }
+    }
+}
