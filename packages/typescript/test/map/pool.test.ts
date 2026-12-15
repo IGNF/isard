@@ -85,9 +85,9 @@ describe('pool requests', () => {
     const idb = lastId(w);
 
     expect(ida).not.toBe(idb);
-    w.reply({ id: idb, labels: [] });
+    w.reply({ id: idb, missing: true });
     w.reply({ id: ida, error: 'nope' });
-    expect(await b).toEqual({ id: idb, labels: [] });
+    expect(await b).toEqual({ id: idb, missing: true });
     await expect(a).rejects.toThrow('nope');
     expect(p.size).toBe(0);
   });
@@ -133,7 +133,7 @@ describe('pool requests', () => {
     await expect(a).rejects.toThrow('aborted');
     expect(w.messages).toContainEqual({ type: 'abort', id });
     // A late answer is ignored
-    w.reply({ id, labels: [] });
+    w.reply({ id, missing: true });
     expect(p.size).toBe(0);
   });
 
@@ -146,8 +146,8 @@ describe('pool requests', () => {
 
     w0.crash();
     await expect(a).rejects.toThrow('basemapWorkerUrl');
-    w1.reply({ id: idb, labels: [] });
-    expect(await b).toEqual({ id: idb, labels: [] });
+    w1.reply({ id: idb, missing: true });
+    expect(await b).toEqual({ id: idb, missing: true });
   });
 
   test('a worker that died before answering hands its tiles to the others; with none left, requests fail at once', async () => {
@@ -174,14 +174,14 @@ describe('pool requests', () => {
     const w = workers[0] as FakeWorker;
     const a = p.request(w as unknown as PoolWorker, work, {});
 
-    w.reply({ id: lastId(w), labels: [] });
+    w.reply({ id: lastId(w), missing: true });
     await a;
     w.crash();
 
     const b = p.request(w as unknown as PoolWorker, work, {});
 
-    w.reply({ id: lastId(w), labels: [] });
-    expect(await b).toEqual({ id: lastId(w), labels: [] });
+    w.reply({ id: lastId(w), missing: true });
+    expect(await b).toEqual({ id: lastId(w), missing: true });
   });
 
   test('broadcast reaches every worker; terminate stops them and fails what is pending', async () => {

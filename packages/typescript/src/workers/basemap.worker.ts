@@ -133,6 +133,16 @@ const labelsTask = async (work: WorkOf<'labels'>): Promise<Answer> => {
   );
 };
 
+/** The answer to a work: a vector layer's task, a basemap's labels, or a renderer's job */
+const answerOf = (
+  work: Extract<BasemapWork, { type: TileWork | 'vectors' | 'labels' }> & { id: number },
+): Promise<Answer> => {
+  if (work.type === 'vectors') return vectorTask(work);
+  if (work.type === 'labels') return labelsTask(work);
+
+  return run(renderer(work.key), work.type, work);
+};
+
 /** Runs the job of a work of type `type` */
 const run = <T extends TileWork>(r: Renderer, type: T, work: WorkOf<T>): Promise<Answer> => jobs[type](r, work);
 
@@ -220,12 +230,7 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
   active.add(data.id);
 
   try {
-    const answer =
-      data.type === 'vectors'
-        ? await vectorTask(data)
-        : data.type === 'labels'
-          ? await labelsTask(data)
-          : await run(renderer(data.key), data.type, data);
+    const answer = await answerOf(data);
 
     if (answer) post({ id: data.id, ...answer[0] }, answer[1]);
     else post({ id: data.id, missing: true });

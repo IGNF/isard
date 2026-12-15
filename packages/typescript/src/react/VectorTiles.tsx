@@ -27,7 +27,6 @@ import type {
 } from '../cartography/vectortiles.ts';
 import type { ExtrusionLayer } from '../city/extrusions.ts';
 import type { ModelLayer } from '../city/models.api.ts';
-import type { LabelCandidate } from '../decoding/basemap/protocol.ts';
 import type { Layer as LayerHandle } from '../layers/layers.ts';
 import { MapContext, useStableOptions, VectorTilesContext } from './context.ts';
 
@@ -167,14 +166,13 @@ const FurnitureComponent = forwardRef<ModelLayer | undefined, FurnitureOptions &
   },
 );
 
-const LabelsComponent = forwardRef<
-  SymbolLayer<LabelCandidate> | undefined,
-  LabelsOptions & PartHandle<SymbolLayer<LabelCandidate>>
->(function Labels(props, ref) {
-  usePart(makeLabels, props, ref);
+const LabelsComponent = forwardRef<SymbolLayer | undefined, LabelsOptions & PartHandle<SymbolLayer>>(
+  function Labels(props, ref) {
+    usePart(makeLabels, props, ref);
 
-  return null;
-});
+    return null;
+  },
+);
 
 const ExtrusionsComponent = forwardRef<
   ExtrusionLayer<Record<string, unknown>> | undefined,
@@ -221,7 +219,7 @@ export const Furniture = FurnitureComponent as (props: PartProps<FurnitureOption
 
 /** The labels of the vector tiles around (`VectorTiles.labels`): hidden by the buildings of a `<Geometry>` beside
  * them */
-export const Labels = LabelsComponent as (props: PartProps<LabelsOptions, SymbolLayer<LabelCandidate>>) => ReactNode;
+export const Labels = LabelsComponent as (props: PartProps<LabelsOptions, SymbolLayer>) => ReactNode;
 
 /** The buildings of the vector tiles around as an extrusion layer, its style per feature (`VectorTiles.extrusions`:
  * its options as props; functions compared by identity, so at the module's level or in a memo). The properties of

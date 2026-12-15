@@ -5,7 +5,6 @@ import { clipLine, clipRing } from '../../src/cartography/clip.ts';
 import { FURNITURE, PLACED_NUMBERS } from '../../src/city/placed.ts';
 import type { RoofMode } from '../../src/city/roofs.ts';
 import { scatter } from '../../src/city/worker/trees.ts';
-import { besideLine, lineAnchors, lineBetween, mergeLines } from '../../src/decoding/basemap/lines.ts';
 import { recoverFromTrap } from '../../src/decoding/basemap/module.ts';
 import type { BasemapRequest, BasemapResponse, BasemapWork, TileVectors } from '../../src/decoding/basemap/protocol.ts';
 import { cacheShare, image } from '../../src/decoding/basemap/tiles.ts';
