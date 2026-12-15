@@ -21,7 +21,7 @@ pub type PickDetail = wasm_bindgen::JsValue;
 #[derive(Clone, Debug)]
 pub enum PickDetail {
     /// A point of a point cloud (`pointCloudPoint`)
-    Point(crate::render::layers::points::copc::PointCloudPoint),
+    Point(isard_layers::lidar::pick::PointCloudPoint),
 }
 
 /// How tiles load and show: the engine's (`isard_engine::loading::LoadingProfile`)

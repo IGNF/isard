@@ -66,6 +66,8 @@ pub struct Map<L: ?Sized, C> {
     pub follows: std::collections::BTreeMap<u32, isard_layers::feature_layers::follow::Follow>,
     /// Where its 3D Tiles layers' contents are downloaded and decoded (`set_tiles3d_tasks`), shared by those layers
     pub tiles3d_tasks: std::rc::Rc<std::cell::RefCell<isard_system::HostedTasks>>,
+    /// Where its point clouds' contents are downloaded and decoded (`set_point_cloud_tasks`), shared by those layers
+    pub point_cloud_tasks: std::rc::Rc<std::cell::RefCell<isard_system::HostedTasks>>,
 }
 
 /// The relief's altitude under a point as the camera reads it (`isard_map::ground::Ground`), from a map's `terrain`:
@@ -138,6 +140,7 @@ impl<L: ?Sized, C> Default for Map<L, C> {
             model_files: isard_layers::city::models::file::ModelFiles::default(),
             follows: std::collections::BTreeMap::new(),
             tiles3d_tasks: std::rc::Rc::default(),
+            point_cloud_tasks: std::rc::Rc::default(),
         }
     }
 }

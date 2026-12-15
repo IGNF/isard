@@ -48,7 +48,7 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Engine {
         // The vector tiles and model files the native threads finished (the page hands its workers' over itself)
         self.map.take_vector_tile_results(crate::host::now());
         // What the point clouds' tasks gave, taken in by their layers (the page hands its workers' over itself)
-        self.receive_point_clouds();
+        self.map.receive_point_clouds();
         #[cfg(not(target_arch = "wasm32"))]
         self.take_model_files();
     }
@@ -84,10 +84,11 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Engine {
 
     fn upload_next(&mut self) -> bool {
         if self.map.vector_tiles_waiting() {
-            return self.map.upload_next_vector_tile(&self.shared.memory) || self.upload_next_point_node();
+            return self.map.upload_next_vector_tile(&self.shared.memory)
+                || self.map.upload_next_point_node(&self.shared.memory);
         }
 
-        self.upload_next_point_node()
+        self.map.upload_next_point_node(&self.shared.memory)
     }
 
     fn draw(&mut self, (): ()) -> Result<bool, String> {

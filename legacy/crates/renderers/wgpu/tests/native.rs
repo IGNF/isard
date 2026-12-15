@@ -1502,13 +1502,20 @@ fn copc_engine(style: Option<&[f64]>, clip: Option<&[f64]>) -> Option<(Engine, u
 /// The same from `server`
 fn copc_engine_on(server: PointsServer, (style, clip): (Option<&[f64]>, Option<&[f64]>)) -> Option<(Engine, u32)> {
     // The file names no CRS: the application's own, as the page's `crs`
-    let resolve: isard_wgpu::Resolve = Some((Rc::new(copc_inverse), None));
+    let resolve = copc_own_crs();
 
     copc_engine_of(
         server,
         (COPC_URL, resolve, isard_wgpu::PointCloudCrs::default()),
         (style, clip),
     )
+}
+
+/// The CRS of `copc_file`, which names none: the application's own (`copc_inverse`), as the page's `crs`
+fn copc_own_crs() -> isard_wgpu::Resolve {
+    let inverse: isard_wgpu::Inverse = Rc::new(|xy: &[f64]| Ok(copc_inverse(xy)));
+
+    isard_wgpu::own_or_built_in(Some((inverse, None)))
 }
 
 /// `copc_engine_on` for the cloud at `url`, its CRS as `resolve` and `crs` say
@@ -1528,7 +1535,9 @@ fn copc_engine_of(
     set_network(Some(Rc::new(Server)));
     engine.set_point_cloud_tasks(Box::new(point_cloud_threads(server)));
 
-    let id = engine.add_point_cloud(Some(url.to_owned()), (resolve, crs));
+    let id = engine
+        .add_point_cloud(Some(url.to_owned()), (resolve, crs))
+        .expect("the point cloud's palette and ramp");
     let (lon, lat, zoom, pitch, bearing) = COPC_VIEW;
 
     if let Some(style) = style {
@@ -1588,8 +1597,11 @@ fn copc_lambert93() {
         geoid: Some(false),
         ..isard_wgpu::PointCloudCrs::default()
     };
-    let Some((engine, id)) = copc_engine_of(PointsServer::default(), (COPC_LAMBERT93_URL, None, crs), (None, None))
-    else {
+    let Some((engine, id)) = copc_engine_of(
+        PointsServer::default(),
+        (COPC_LAMBERT93_URL, isard_wgpu::own_or_built_in(None), crs),
+        (None, None),
+    ) else {
         return;
     };
     let info = engine.point_cloud_info(id).expect("its head read");
@@ -1640,8 +1652,11 @@ const COPC_GEOID_VIEW: (f64, f64, f64, f64, f64) = (CENTER.0, CENTER.1, 17.0, 40
 fn copc_ellipsoid_and_geoid() {
     // What the cloud at `url` is raised by over its file's altitudes (a point of it picked), and the geoid there
     let raised = |url: &str, crs: isard_wgpu::PointCloudCrs| {
-        let resolve: isard_wgpu::Resolve =
-            (url == COPC_URL).then(|| (Rc::new(copc_inverse) as isard_wgpu::Inverse, None));
+        let resolve = if url == COPC_URL {
+            copc_own_crs()
+        } else {
+            isard_wgpu::own_or_built_in(None)
+        };
         let (mut engine, id) = copc_engine_of(PointsServer::default(), (url, resolve, crs), (None, None))?;
         let (lon, lat, zoom, pitch, bearing) = COPC_GEOID_VIEW;
 
@@ -2868,7 +2883,12 @@ fn cut_in_files(
     serve(Rc::new(Server));
     engine.set_point_cloud_tasks(Box::new(point_cloud_threads(PointsServer::default())));
 
-    let id = engine.add_point_cloud(None, (None, isard_wgpu::PointCloudCrs::default()));
+    let id = engine
+        .add_point_cloud(
+            None,
+            (isard_wgpu::own_or_built_in(None), isard_wgpu::PointCloudCrs::default()),
+        )
+        .expect("the point cloud's palette and ramp");
 
     engine.set_point_cloud_files(id, source, min_zoom);
     set_camera(&mut engine, lon, lat, zoom, pitch, bearing);
@@ -2943,7 +2963,7 @@ fn lidar_hd_files_in_view() {
 /// (`copc_inverse`, the EPT naming none): the cloud as the COPC file's, its frame `copc`'s
 #[test]
 fn ept() {
-    let resolve: isard_wgpu::Resolve = Some((Rc::new(copc_inverse), None));
+    let resolve = copc_own_crs();
     let Some((engine, id)) = copc_engine_of(
         PointsServer::default(),
         (EPT_URL, resolve, isard_wgpu::PointCloudCrs::default()),
@@ -2970,7 +2990,7 @@ fn ept() {
 /// CRS the application's (`copc_inverse`): the cloud as the COPC file's, its frame `copc`'s
 #[test]
 fn potree() {
-    let resolve: isard_wgpu::Resolve = Some((Rc::new(copc_inverse), None));
+    let resolve = copc_own_crs();
     let Some((engine, id)) = copc_engine_of(
         PointsServer::default(),
         (POTREE_URL, resolve, isard_wgpu::PointCloudCrs::default()),
@@ -2999,7 +3019,7 @@ fn potree() {
 /// (`copc_inverse`): the cloud as the COPC file's, its frame `copc`'s
 #[test]
 fn potree1() {
-    let resolve: isard_wgpu::Resolve = Some((Rc::new(copc_inverse), None));
+    let resolve = copc_own_crs();
     let Some((engine, id)) = copc_engine_of(
         PointsServer::default(),
         (POTREE1_URL, resolve, isard_wgpu::PointCloudCrs::default()),

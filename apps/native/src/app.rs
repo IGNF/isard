@@ -61,6 +61,8 @@ Usage: isard-native [options]
                            has all loaded (the network's and the uploads' pace)
   --backend wgpu|metal     drawn through wgpu (default) or on Metal without it (macOS)
   --tiles3d URL            a 3D Tiles layer over the map (a tileset.json; again for more), on either backend
+  --pointcloud URL         a point cloud over the map (a COPC file, an EPT's ept.json, a Potree's metadata.json or
+                           cloud.js; again for more), its CRS the one its file names, on either backend
   --model URL|PATH         a glTF binary model (.glb) standing at the view's center on the relief (again for more),
                            through wgpu
 
@@ -94,6 +96,8 @@ struct Options {
     fly: bool,
     /// 3D Tiles layers over the map, by their tilesets' URLs (`--tiles3d`)
     tiles3d: Vec<String>,
+    /// Point clouds over the map, by their files' URLs (`--pointcloud`)
+    point_clouds: Vec<String>,
     /// Model layers, by their files' URLs (`--model`, a path made a `file://` URL)
     models: Vec<String>,
 }
@@ -113,6 +117,7 @@ impl Options {
             pick: None,
             fly: false,
             tiles3d: Vec::new(),
+            point_clouds: Vec::new(),
             models: Vec::new(),
         };
         let number = |value: Option<String>, name: &str| {
@@ -172,6 +177,9 @@ impl Options {
                 }
                 "--fly" => options.fly = true,
                 "--tiles3d" => options.tiles3d.push(args.next().ok_or("--tiles3d: a tileset's URL")?),
+                "--pointcloud" => options
+                    .point_clouds
+                    .push(args.next().ok_or("--pointcloud: a point cloud's URL")?),
                 "--model" => options
                     .models
                     .push(model_url(args.next().ok_or("--model: a model's URL or path")?)?),
@@ -477,6 +485,15 @@ fn open(engine: &mut Engine, options: &Options, wake: &Wake) -> Result<Map, Stri
     for url in &options.tiles3d {
         engine.add_tiles3d(url.clone(), 16.0, None, None, None)?;
     }
+    // The point clouds asked for, their contents loaded on threads as the page's decoding workers load them
+    if !options.point_clouds.is_empty() {
+        engine.set_point_cloud_tasks(Box::new(point_cloud_threads(models.clone(), wake)?));
+    }
+    for url in &options.point_clouds {
+        let crs = (isard_wgpu::own_or_built_in(None), isard_wgpu::PointCloudCrs::default());
+
+        engine.add_point_cloud(Some(url.clone()), crs)?;
+    }
     // The model layers asked for, their files loaded on threads as the page's decoding workers load them, each model
     // standing at the view's center on the relief; a `.dae` read as COLLADA
     if !options.models.is_empty() {
@@ -525,6 +542,24 @@ pub(crate) fn tiles3d_threads(
         move |input, ()| {
             isard_system::native::block_on(isard_layers::city::tiles3d::task::download_and_decode(&files, input))
         },
+        wake,
+    )
+    .map_err(|e| e.to_string())
+}
+
+/// The threads loading the point clouds' contents (`isard_layers::lidar::task`: heads, hierarchy pages, nodes decoded
+/// into vertices) through `http`, or from the disk for a `file://` URL: a quarter of the machine's threads, at least two
+pub(crate) fn point_cloud_threads(
+    http: Network,
+    wake: &Wake,
+) -> Result<isard_system::native::threads::Threads<()>, String> {
+    let files = DiskOrNetwork(http);
+
+    isard_system::native::threads::Threads::new(
+        (available_threads() / 4).max(2),
+        "isard point clouds",
+        |_| Ok(()),
+        move |input, ()| isard_system::native::block_on(isard_layers::lidar::task::download_and_decode(&files, input)),
         wake,
     )
     .map_err(|e| e.to_string())
@@ -635,6 +670,7 @@ pub fn main() {
                 .clone()
                 .map(|path| (path, options.pixel_ratio.unwrap_or(1.0))),
             tiles3d: options.tiles3d.clone(),
+            point_clouds: options.point_clouds.clone(),
         };
 
         if let Err(error) = metal::run(metal) {

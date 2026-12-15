@@ -46,6 +46,24 @@ pub trait Tasks {
     fn finished(&mut self) -> Vec<(u32, Output)>;
 }
 
+thread_local! {
+    /// The tasks' numbers, unique across the layers of every kind (they share the page's decoding workers)
+    static NEXT_TASK: std::cell::Cell<u32> = const { std::cell::Cell::new(1) };
+}
+
+/// A task number no other layer uses on this thread (never 0, wrapping): the layers of every kind number their tasks
+/// with it, as the page's decoding workers run them all
+#[must_use]
+pub fn next_task_id() -> u32 {
+    NEXT_TASK.with(|next| {
+        let id = next.get();
+
+        next.set(id.wrapping_add(1).max(1));
+
+        id
+    })
+}
+
 /// The tasks of one kind of a map's layers (all its 3D Tiles contents, all its point clouds): the host they run on
 /// (native threads, the page's decoding workers), and the results the host gave that their layer has not taken yet,
 /// by task. Each layer numbers its tasks with numbers no other layer uses, and takes its results by those numbers

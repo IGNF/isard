@@ -45,7 +45,6 @@ isard-system = { path = "../../../../crates/systems/system", features = ["web"] 
 js-sys.workspace = true
 # The browser's WebGPU
 wgpu = { version = "=30.0.2", default-features = false, features = ["webgpu", "wgsl"] }
-lidar = { package = "isard-lidar", path = "../../lidar" }
 wasm-bindgen-futures = "0.4"
 web-sys = { version = "0.3.106", features = [
   "AbortController",
@@ -74,8 +73,6 @@ wgpu = { version = "=30.0.2", default-features = false, features = ["dx12", "met
 # The tiles decoded here, as the page's workers decode them in a browser: Draco, SPZ, instanced, composite, SOG; the
 # point clouds' nodes, LAZ and Potree's BROTLI
 isard-layers = { path = "../../../../crates/domain/layers", features = ["draco", "sog", "laz", "brotli"] }
-# The point clouds' former traversal
-lidar = { package = "isard-lidar", path = "../../lidar" }
 
 [dev-dependencies]
 # The scenes both renderers' tests draw (`legacy/crates/renderers/scenes`)

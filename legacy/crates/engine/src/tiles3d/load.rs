@@ -3,7 +3,7 @@
 //! application's decoder; in a browser on the page's decoding workers, their images prepared there), their arrivals
 //! received and uploaded a few per frame, the tilesets read into their tiles' children
 
-use super::{Arrival, SPLAT_BUDGET, TileBackend, TileContent, Tiles3dFrame, Tiles3dLayer, discard, next_request};
+use super::{Arrival, SPLAT_BUDGET, TileBackend, TileContent, Tiles3dFrame, Tiles3dLayer, discard};
 use crate::loading::Resident as _;
 use isard_layers::city::tiles3d::content;
 use isard_layers::city::tiles3d::source::ROOT;
@@ -166,7 +166,7 @@ impl<B: TileBackend> Tiles3dLayer<B> {
             Some(Content::Unsupported) | None => return,
         };
         let (transform, y_up) = self.source.placement(key);
-        let id = next_request();
+        let id = isard_system::next_task_id();
         let task = Tiles3dTask {
             url,
             transform,

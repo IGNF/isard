@@ -113,23 +113,6 @@ const SIBLINGS_TENTHS: usize = 8;
 /// (node, request number, arrival)
 type Inbox = Rc<RefCell<Vec<(u32, u32, Arrival)>>>;
 
-thread_local! {
-    /// Request numbers, unique across layers (they share the worker pool)
-    static NEXT_REQUEST: std::cell::Cell<u32> = const { std::cell::Cell::new(1) };
-}
-
-/// The next request number, never 0 (wrapping): shared by the layers sharing the worker pool
-#[must_use]
-pub fn next_request() -> u32 {
-    NEXT_REQUEST.with(|n| {
-        let id = n.get();
-
-        n.set(id.wrapping_add(1).max(1));
-
-        id
-    })
-}
-
 /// Counters of a 3D Tiles layer's last frame (the page's `Tiles3dStats`)
 #[derive(Default, Clone, Copy, Debug)]
 pub struct Tiles3dStats {
@@ -202,7 +185,7 @@ pub struct Tiles3dLayer<B: TileBackend> {
     source: Tiles3dSource,
     /// Which tiles the view wants, draws and asks for; each one's content on the GPU, held by its node
     streaming: Streaming<TileContent>,
-    /// The tasks in flight (`next_request`), by node
+    /// The tasks in flight (`isard_system::next_task_id`), by node
     requests: HashMap<u32, u32>,
     inbox: Inbox,
     /// Arrived, waiting for their upload, by node

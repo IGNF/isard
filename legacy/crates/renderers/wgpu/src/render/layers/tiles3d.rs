@@ -15,7 +15,6 @@ pub(crate) use backend::WgpuTiles;
 use wasm_bindgen::prelude::*;
 
 pub(crate) use isard_engine::tiles3d::Images;
-pub use isard_engine::tiles3d::next_request;
 #[cfg(not(target_arch = "wasm32"))]
 pub use isard_engine::tiles3d::{FeatureColors, Tiles3dStats};
 

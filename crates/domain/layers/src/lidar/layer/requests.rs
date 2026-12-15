@@ -1,22 +1,20 @@
-//! The streaming's requests as tasks (`isard_layers::lidar::task`, on the application's threads or the page's
-//! decoding workers through the `Tasks` port): a cell's or a VPC's files, a head, a hierarchy page, a node's points
-//! with the grid that places them (made here from the file's CRS); a cell's files the page's or the application's own
-//! asked of its function. What they gave is taken in at the frame's first step (`receive`), the nodes' vertices
-//! uploaded at its upload step within the frame's budget (`upload_next`, `UPLOAD_MS`).
+//! The streaming's requests as tasks (`lidar::task`, on the application's threads or the page's decoding workers
+//! through the `Tasks` port): a cell's or a VPC's files, a head, a hierarchy page, a node's points with the grid that
+//! places them (made here from the file's CRS); a cell's files the application's own asked of its function. What they
+//! gave is taken in at the frame's first step (`receive`), the nodes' vertices uploaded at its upload step within the
+//! frame's budget (`upload_next`).
 
-use super::hierarchy::{Cloud, Format, fail};
-use super::{Anchor, NodePoints, PointCloudLayer, Request, Stop};
-use crate::engine::Engine;
-use crate::render::layers::tiles3d::next_request;
-use isard_engine::loading::Resident as _;
+use super::heads::{Cloud, Format};
+use super::{NodePoints, PointCloudLayer, Request, Stop};
+use crate::lidar::copc::{Key, MAX_PAGE, Page};
+use crate::lidar::files::PointCloudFile;
+use crate::lidar::frame::node_grid;
+use crate::lidar::pick::Anchor;
+use crate::lidar::source::{Content, Files};
+use crate::lidar::style::intensity_range;
+use crate::lidar::task::{Loaded, NodePoints as Stored, NodeTask, PointCloudTask, Vertices};
 use isard_graphic_engine::renderer::meshes::UploadedPoints;
 use isard_graphic_engine::renderer::meshes::vertices::points::STRIDE;
-use isard_layers::lidar::copc::{Key, MAX_PAGE, Page};
-use isard_layers::lidar::files::PointCloudFile;
-use isard_layers::lidar::frame::node_grid;
-use isard_layers::lidar::source::{Content, Files};
-use isard_layers::lidar::style::intensity_range;
-use isard_layers::lidar::task::{Loaded, NodePoints as Stored, NodeTask, PointCloudTask, Vertices};
 use isard_rhi::memory::{BufferUse, Gpu};
 
 impl PointCloudLayer {
@@ -26,7 +24,7 @@ impl PointCloudLayer {
         let Some(source) = &self.source else {
             return;
         };
-        let id = next_request();
+        let id = isard_system::next_task_id();
         let started = match source.content(key) {
             Some(Content::Cell { bbox, .. }) if matches!(source.files_from(), Files::Asked { .. }) => {
                 self.ask_own_files((node, id), bbox)
@@ -52,7 +50,7 @@ impl PointCloudLayer {
                 self.requests.insert(node, request);
             }
             Err(e) => {
-                fail(self.source.as_ref().map_or("", |s| s.url(0)), &e);
+                self.fail(self.source.as_ref().map_or("", |s| s.url(0)), &e);
                 self.streaming.missing(node);
             }
         }
@@ -83,7 +81,7 @@ impl PointCloudLayer {
                     .as_ref()
                     .and_then(|source| source.cube(key))
                     .ok_or("a node of no octree")?;
-                let (grid, anchor, up, base) = node_grid(cube, &units, |xy| cloud.crs.inverse(xy))?;
+                let (grid, position, up, base) = node_grid(cube, &units, |xy| cloud.crs.inverse(xy))?;
                 let (url, range, points) = node_points(cloud, &node, (offset, size, count));
                 let task = NodeTask {
                     url,
@@ -93,7 +91,7 @@ impl PointCloudLayer {
                     urgent,
                 };
 
-                return Ok((PointCloudTask::Node(task), Some((anchor, up, base))));
+                return Ok((PointCloudTask::Node(task), Some(Anchor { position, up, base })));
             }
         };
 
@@ -108,48 +106,40 @@ impl PointCloudLayer {
             .ok_or_else(|| "a file not open".to_owned())
     }
 
-    /// Asks the page's (the application's) function for its files over a cell's box (`bbox`: west, south, east,
-    /// north), what it gives put in the inbox
+    /// Asks the application's function for its files over a cell's box (`bbox`: west, south, east, north), what it
+    /// gives put in the inbox
     fn ask_own_files(&self, (node, id): (u32, u32), bbox: [f64; 4]) -> Result<Request, String> {
         let own = self.own.as_ref().ok_or("no function giving the files")?;
-        let (inbox, redraw) = (self.inbox.clone(), self.redraw.clone());
-        #[cfg(target_arch = "wasm32")]
-        let (controller, found) = super::files::own(own, bbox);
-        #[cfg(not(target_arch = "wasm32"))]
-        let found = own(bbox);
-
-        crate::host::spawn(async move {
-            let files = found.await;
-
-            inbox.borrow_mut().push((node, id, files));
-            redraw();
-        });
+        let (inbox, host) = (self.inbox.clone(), self.host.clone());
+        let stop = own(
+            bbox,
+            Box::new(move |files| {
+                inbox.borrow_mut().push((node, id, files));
+                host.redraw();
+            }),
+        );
 
         Ok(Request {
             id,
-            #[cfg(target_arch = "wasm32")]
-            stop: controller.map_or(Stop::Never, Stop::Signal),
-            #[cfg(not(target_arch = "wasm32"))]
-            stop: Stop::Never,
+            stop: Stop::Own(stop),
             anchor: None,
         })
     }
 
-    /// Stops a request the streaming no longer wants: its task (not run if not yet, its result dropped), the page's
-    /// files of a cell by their signal
-    pub(super) fn stop(&self, request: &Request) {
-        match &request.stop {
-            Stop::Never => {}
+    /// Stops a request the streaming no longer wants: its task (not run if not yet, its result dropped), the
+    /// application's files of a cell as its function said
+    pub(super) fn stop(&self, request: Request) {
+        match request.stop {
             Stop::Task => self.tasks.borrow_mut().cancel(request.id),
-            #[cfg(target_arch = "wasm32")]
-            Stop::Signal(controller) => controller.abort(),
+            Stop::Own(Some(stop)) => stop(),
+            Stop::Own(None) => {}
         }
     }
 
     /// Takes in what the current requests gave (the files of a cell read into its children, heads, pages, nodes'
     /// vertices queued for their upload); the answer to a request stopped, then asked again, does not count
-    pub(in crate::render::layers::points) fn receive(&mut self) {
-        let now = crate::host::now();
+    pub fn receive(&mut self) {
+        let now = self.host.now();
         let own: Vec<_> = self.inbox.borrow_mut().drain(..).collect();
 
         for (node, id, files) in own {
@@ -183,13 +173,13 @@ impl PointCloudLayer {
                     }
                 }
                 Ok(Loaded::Missing) => {
-                    fail(self.url_of(node), "nothing there");
+                    self.fail(self.url_of(node), "nothing there");
                     self.streaming.missing(node);
                 }
                 Ok(Loaded::Refused) => self.streaming.missing(node),
                 Ok(Loaded::Throttled) => self.streaming.throttled(node, now),
                 Err(e) => {
-                    fail(self.url_of(node), &format!("{e}; retried"));
+                    self.fail(self.url_of(node), &format!("{e}; retried"));
                     self.streaming.failed(node, now);
                 }
             }
@@ -221,7 +211,7 @@ impl PointCloudLayer {
             // The others' URLs against its own (a `data:` URL holds one)
             Some(Content::Vpc(url)) => {
                 let base = (!url.starts_with("data:")).then_some(url);
-                let files = isard_layers::lidar::files::vpc::files(bytes, base);
+                let files = crate::lidar::files::vpc::files(bytes, base);
 
                 self.receive_files(node, files, now);
             }
@@ -243,15 +233,21 @@ impl PointCloudLayer {
                 self.streaming.children_loaded(node, &*source, &children);
             }
             Err(e) => {
-                crate::host::warn(&format!("isard: a point cloud's files: {e}"));
+                self.host.warn(&format!("isard: a point cloud's files: {e}"));
                 self.streaming.failed(node, now);
             }
         }
     }
 
-    /// Uploads the first node come from its task, where its request anchored it (one no longer waited for, stopped
-    /// meanwhile, dropped); whether others still wait
-    pub(in crate::render::layers::points) fn upload_next(&mut self, gpu: &dyn Gpu, frame: u64) -> bool {
+    /// Whether nodes came from their tasks and wait for their upload (`upload_next`)
+    #[must_use]
+    pub fn uploads_waiting(&self) -> bool {
+        !self.queue.is_empty()
+    }
+
+    /// Uploads the first node come from its task through `gpu` in frame `frame`, where its request anchored it (one no
+    /// longer waited for, stopped meanwhile, dropped); whether others still wait
+    pub fn upload_next(&mut self, gpu: &dyn Gpu, frame: u64) -> bool {
         if let Some((node, vertices, anchor)) = self.queue.pop_front()
             && self.streaming.awaits(node)
         {
@@ -263,13 +259,7 @@ impl PointCloudLayer {
 
     /// Puts a node's vertices on the GPU, where its request anchored it: the content of its node. A node without
     /// points is asked again after a pause
-    fn upload_node(
-        &mut self,
-        gpu: &dyn Gpu,
-        frame: u64,
-        node: u32,
-        (vertices, (anchor, up, base)): (&Vertices, Anchor),
-    ) {
+    fn upload_node(&mut self, gpu: &dyn Gpu, frame: u64, node: u32, (vertices, anchor): (&Vertices, Anchor)) {
         let vertices = vertices.bytes();
 
         if self.auto_intensity.is_none() {
@@ -279,19 +269,17 @@ impl PointCloudLayer {
         let count = (vertices.len() / STRIDE) as u32;
 
         if count == 0 {
-            crate::host::warn("Point cloud upload: a node without points");
-            self.streaming.failed(node, crate::host::now());
+            self.host.warn("Point cloud upload: a node without points");
+            self.streaming.failed(node, self.host.now());
 
             return;
         }
 
-        // Instances, which a point picked is copied out of (`pointCloudPoint`)
+        // Instances, which a point picked is copied out of (`picked_vertex`)
         let buffer = gpu.buffer(BufferUse::Instances, vertices);
         let points = NodePoints {
             points: UploadedPoints { buffer, count },
             anchor,
-            up,
-            base,
             used: frame,
         };
         let bytes = points.bytes();
@@ -353,58 +341,16 @@ fn node_points(
             },
         ),
         Format::Potree1 {
-            nodes: isard_layers::lidar::potree1::Nodes::Binary(layout),
+            nodes: crate::lidar::potree1::Nodes::Binary(layout),
             ..
         } => (
             file(),
             None,
             Stored::Potree {
-                layout: isard_layers::lidar::potree1::node_layout(layout, &cloud.info, key),
+                layout: crate::lidar::potree1::node_layout(layout, &cloud.info, key),
                 count,
             },
         ),
         Format::Ept { .. } | Format::Potree1 { .. } => (file(), None, Stored::LasFile),
-    }
-}
-
-/// The point clouds' side of the frame (`isard_graphic_engine::renderer::frame`): what their tasks gave taken in at its
-/// first step, their nodes uploaded at its upload step
-impl Engine {
-    /// What the point clouds' tasks gave, taken in by their layers
-    pub(crate) fn receive_point_clouds(&mut self) {
-        for (_, slot) in self.map.layers.iter_mut() {
-            if let isard_engine::map::Slot::Layer(layer) = slot {
-                let layer: &mut dyn std::any::Any = layer.as_mut();
-
-                if let Some(cloud) = layer.downcast_mut::<PointCloudLayer>() {
-                    cloud.receive();
-                }
-            }
-        }
-    }
-
-    /// Uploads the first point cloud node come from its task; whether others still wait
-    pub(crate) fn upload_next_point_node(&mut self) -> bool {
-        let shared = self.shared.clone();
-        let (gpu, frame) = (&shared.memory, self.map.frame);
-        let mut uploaded = false;
-
-        for (_, slot) in self.map.layers.iter_mut() {
-            if let isard_engine::map::Slot::Layer(layer) = slot {
-                let layer: &mut dyn std::any::Any = layer.as_mut();
-
-                if let Some(cloud) = layer.downcast_mut::<PointCloudLayer>() {
-                    if !uploaded && !cloud.queue.is_empty() {
-                        cloud.upload_next(gpu, frame);
-                        uploaded = true;
-                    }
-                    if uploaded && !cloud.queue.is_empty() {
-                        return true;
-                    }
-                }
-            }
-        }
-
-        false
     }
 }
