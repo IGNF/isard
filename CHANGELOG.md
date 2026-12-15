@@ -7,6 +7,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- `vectors({ extraLayers })`: style layers of the style's source drawn after the style's own, as `raster()` takes
+  them (and `<Geometry extraLayers>` in React): a `fill-extrusion` layer raises the buildings a style draws flat (PLAN
+  IGN's `bati_surf`). The `flood` and `globe-ign` examples raise theirs so.
 - `Tiles3dLayer.coverage(area)`: where the layer's tiles stand inside a box, read from the tree the layer streams (down
   to its external tilesets' children: the cities of the IGN's Bâtiments 3D), its tilesets there read whether in view or
   not. The vector tiles' `buildings3d` takes it, in place of a second download of the `tileset.json` by the page
@@ -998,6 +1001,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Removed
 
+- `VectorTiles.extrusions()`, its options `VectorExtrusionOptions` and React's `<Extrusions>`: the buildings of
+  vector tiles are a `fill-extrusion` layer of `vectors()`, as in MapLibre (the style's, or one given in
+  `extraLayers`); the basemap workers' `polygons` job with them.
 - `parseCsv`, `parseWktGeometry`, `parseGpx`, `parseKml`, `parseTopoJson`, `parseShapefile`, `loadShapefile` and
   their types (`CsvOptions`, `ShapefileOptions`, `TopoGeometry`, `Topology`), from `isard` and `isard/formats`: the
   feature layers read these files (`data: { url, format }`). `isard/formats` keeps `crsOfWkt` and `parseKlv`.

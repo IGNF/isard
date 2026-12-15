@@ -14,7 +14,6 @@ import {
 } from 'react';
 import type { RasterLayer } from '../cartography/raster.api.ts';
 import type { SymbolLayer } from '../cartography/symbols.ts';
-import type { VectorExtrusionOptions } from '../cartography/vectortiles/extrusions.ts';
 import type { FurnitureOptions } from '../cartography/vectortiles/furniture.ts';
 import type { LabelsOptions } from '../cartography/vectortiles/labels.ts';
 import type { LampsOptions } from '../cartography/vectortiles/lamps.ts';
@@ -25,7 +24,6 @@ import type {
   VectorTiles as VectorTilesHandle,
   VectorTilesOptions,
 } from '../cartography/vectortiles.ts';
-import type { ExtrusionLayer } from '../city/extrusions.ts';
 import type { ModelLayer } from '../city/models.api.ts';
 import type { LabelCandidate } from '../decoding/basemap/protocol.ts';
 import type { Layer as LayerHandle } from '../layers/layers.ts';
@@ -139,8 +137,6 @@ const makeLamps = (tiles: VectorTilesHandle, options: LampsOptions) => tiles.lam
 const makeFurniture = (tiles: VectorTilesHandle, options: FurnitureOptions) => tiles.furniture(options);
 const makeLabels = (tiles: VectorTilesHandle, options: LabelsOptions) => tiles.labels(options);
 const makeRaster = (tiles: VectorTilesHandle, options: VectorRasterOptions) => tiles.raster(options);
-const makeExtrusions = (tiles: VectorTilesHandle, options: VectorExtrusionOptions<Record<string, unknown>>) =>
-  tiles.extrusions(options);
 const makeStreetWind = (tiles: VectorTilesHandle, options: StreetWindOptions) => tiles.streetWind(options);
 
 const TreesComponent = forwardRef<ModelLayer | undefined, TreesOptions & PartHandle<ModelLayer>>(
@@ -172,15 +168,6 @@ const LabelsComponent = forwardRef<
   LabelsOptions & PartHandle<SymbolLayer<LabelCandidate>>
 >(function Labels(props, ref) {
   usePart(makeLabels, props, ref);
-
-  return null;
-});
-
-const ExtrusionsComponent = forwardRef<
-  ExtrusionLayer<Record<string, unknown>> | undefined,
-  VectorExtrusionOptions<Record<string, unknown>> & PartHandle<ExtrusionLayer<Record<string, unknown>>>
->(function Extrusions(props, ref) {
-  usePart(makeExtrusions, props, ref);
 
   return null;
 });
@@ -222,13 +209,6 @@ export const Furniture = FurnitureComponent as (props: PartProps<FurnitureOption
 /** The labels of the vector tiles around (`VectorTiles.labels`): hidden by the buildings of a `<Geometry>` beside
  * them */
 export const Labels = LabelsComponent as (props: PartProps<LabelsOptions, SymbolLayer<LabelCandidate>>) => ReactNode;
-
-/** The buildings of the vector tiles around as an extrusion layer, its style per feature (`VectorTiles.extrusions`:
- * its options as props; functions compared by identity, so at the module's level or in a memo). The properties of
- * its features named by `<Extrusions<Building> …>` */
-export const Extrusions = ExtrusionsComponent as <P = Record<string, unknown>>(
-  props: PartProps<VectorExtrusionOptions<P>, ExtrusionLayer<P>>,
-) => ReactNode;
 
 /** The wind in the streets of the vector tiles around, round their buildings (`VectorTiles.streetWind`: its options as
  * props); `wind` the wind above the town, `[u, v]` m/s, the flow turned to it as it changes */

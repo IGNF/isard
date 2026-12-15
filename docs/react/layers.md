@@ -93,9 +93,9 @@ useMapEvent('hover', (e) => network.current?.setValues(times(e.lonLat)));
 `<VectorTiles>` holds the vector tiles of a MapLibre style (`map.vectorTiles`, see
 [Basemaps and relief](../guide/basemaps)); its children draw from them, one set of tiles and workers for all:
 
-- `<Geometry>`: the fills, lines and buildings as geometry (`vectors()`);
+- `<Geometry>`: the fills, lines and buildings as geometry (`vectors()`; `extraLayers` adds style layers, a
+  `fill-extrusion` raising buildings the style draws flat);
 - `<Trees>`, `<Lamps>`, `<Furniture>`: the trees of its woods and parks, the street lamps, the street furniture;
-- `<Extrusions>`: its buildings as an extrusion layer, styled by feature (`extrusions()`);
 - `<Raster>`: its fills, lines and circles drawn into images over the ground (`raster()`), the light way over the relief;
 - `<Labels>`: its labels, hidden by the buildings of a `<Geometry>` beside them.
 

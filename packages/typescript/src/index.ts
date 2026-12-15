@@ -72,7 +72,6 @@ export { SymbolLayer } from './cartography/symbols.ts';
 export { VectorLayer, type VectorsOptions } from './cartography/vectors.api.ts';
 export type { VectorFeature, VectorLayerStyle } from './cartography/vectors.ts';
 export { isStreet } from './cartography/vectortiles/companions.ts';
-export type { VectorExtrusionOptions } from './cartography/vectortiles/extrusions.ts';
 export type { FurnitureOptions } from './cartography/vectortiles/furniture.ts';
 export type { LabelsOptions } from './cartography/vectortiles/labels.ts';
 export type { LampsOptions } from './cartography/vectortiles/lamps.ts';

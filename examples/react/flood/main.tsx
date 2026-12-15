@@ -1,10 +1,10 @@
 /**
  * Rising water in React: the Seine rising through Paris over the IGN's terrain model, a ground layer
  * (`<Layer type="ground">`) whose level is a state the slider and the buttons set (only its uniform sent again), the
- * BD TOPO buildings standing in the water (`<Extrusions>` of PLAN IGN's vector tiles). The flooded area and the depth under the cursor come from the same grid (`shared/flood.ts`).
+ * BD TOPO buildings standing in the water (a `fill-extrusion` layer of PLAN IGN's vector tiles, `<Geometry extraLayers>`). The flooded area and the depth under the cursor come from the same grid (`shared/flood.ts`).
  */
-import { PLAN_STYLES } from 'isard';
-import { Extrusions, IsardMap, Layer, useLoaded, useMapEvent, VectorTiles } from 'isard/react';
+import { PLAN_STYLES, type StyleLayer } from 'isard';
+import { Geometry, IsardMap, Layer, useLoaded, useMapEvent, VectorTiles } from 'isard/react';
 import { useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
@@ -19,8 +19,17 @@ import {
 } from '../../shared/flood.ts';
 import { element } from '../../shared/page.ts';
 
-/** PLAN IGN's buildings at their height (BD TOPO's `hauteur`), 8 metres without */
-const buildingHeight = (p: { hauteur?: number }) => p.hauteur ?? 8;
+/** PLAN IGN's buildings (bati_surf, which the style draws flat) at their height (BD TOPO's `hauteur`), 8 metres
+ * without; the style's own layers left out */
+const BUILDINGS: StyleLayer[] = [
+  {
+    id: 'buildings',
+    type: 'fill-extrusion',
+    'source-layer': 'bati_surf',
+    paint: { 'fill-extrusion-color': '#e4e1d8', 'fill-extrusion-height': ['coalesce', ['get', 'hauteur'], 8] },
+  },
+];
+const NONE = () => false;
 
 /** The water at `level` (metres above sea level), and the depth under the cursor told to `onDepth` */
 const Water = ({ terrain, level, onDepth }: { terrain: Terrain; level: number; onDepth: (text: string) => void }) => {
@@ -57,7 +66,7 @@ const App = () => {
         terrain={{ model: 'ign' }}
       >
         <VectorTiles style={PLAN_STYLES.grey}>
-          <Extrusions height={buildingHeight} color="#e4e1d8" />
+          <Geometry layers={NONE} extraLayers={BUILDINGS} />
         </VectorTiles>
         {terrain && <Water terrain={terrain} level={level} onDepth={setDepth} />}
       </IsardMap>
