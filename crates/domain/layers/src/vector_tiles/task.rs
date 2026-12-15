@@ -297,7 +297,11 @@ pub fn run_labelled(
 /// # Errors
 ///
 /// The tile is malformed
-pub fn labels_alone(style: &TaskStyle, tile: &LabelTile, source: &[u8]) -> Result<(TileLabels, Vec<GlyphRange>), String> {
+pub fn labels_alone(
+    style: &TaskStyle,
+    tile: &LabelTile,
+    source: &[u8],
+) -> Result<(TileLabels, Vec<GlyphRange>), String> {
     let Some(labels) = &style.labels else {
         return Ok(Default::default());
     };

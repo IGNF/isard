@@ -11,10 +11,10 @@
 use isard_layers::labels::candidates::LabelTile;
 use isard_layers::labels::tile::TileLabels;
 use isard_layers::vector_tiles::{mvt, task};
-use std::rc::Rc;
 use isard_layers::xyz::download;
 use isard_system::FetchError;
 use isard_system::web::{Browser, FetchPriority, rules};
+use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
 /// A slice's pointer and its length in its own elements
@@ -383,8 +383,13 @@ pub fn run_vector_tile_task(
     covered: &[f64],
 ) -> Result<PreparedVectorTile, JsError> {
     let task = task::VectorTileTask::from_bytes(input).map_err(|e| JsError::new(&e))?;
-    let (packed, patterns) = task::run((&*style.style, style.version), &task, source, covered.as_chunks::<4>().0)
-        .map_err(|e| JsError::new(&e))?;
+    let (packed, patterns) = task::run(
+        (&*style.style, style.version),
+        &task,
+        source,
+        covered.as_chunks::<4>().0,
+    )
+    .map_err(|e| JsError::new(&e))?;
 
     Ok(PreparedVectorTile { packed, patterns })
 }

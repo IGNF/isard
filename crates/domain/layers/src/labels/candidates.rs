@@ -15,9 +15,9 @@ use crate::vector_tiles::styles::value_of;
 use glam::DVec2;
 use isard_geodesy::crs::lon_lat;
 use isard_graphic_engine::scene::clip::clip_line;
+use isard_graphic_engine::scene::lines::{self, Piece};
 use isard_graphic_engine::scene::text::IconImage;
 use std::collections::HashMap;
-use isard_graphic_engine::scene::lines::{self, Piece};
 
 /// The line kept on each side of a text along it (CSS pixels): half the longest text that follows a line's bends
 const PATH_PIXELS: f64 = 300.0;

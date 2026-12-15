@@ -51,7 +51,12 @@ impl Lookup<'_> {
     /// A character's glyph in a font (its place in no atlas), None if the font lacks it; a range not asked for yet is
     /// noted as missing
     fn glyph(&self, font: &str, c: char) -> Option<Placed> {
-        let found = self.fonts.glyphs.get(font).and_then(|g| g.get(&u32::from(c))).map(|g| g.placed(None));
+        let found = self
+            .fonts
+            .glyphs
+            .get(font)
+            .and_then(|g| g.get(&u32::from(c)))
+            .map(|g| g.placed(None));
 
         if found.is_none() {
             let range = (font.to_owned(), u32::from(c) / RANGE * RANGE);
@@ -66,7 +71,11 @@ impl Lookup<'_> {
 
     /// A glyph's bitmap (its ink and its buffer, a byte a texel), None if the font lacks it
     fn bitmap(&self, font: &str, code: u32) -> Option<&[u8]> {
-        self.fonts.glyphs.get(font).and_then(|g| g.get(&code)).map(|g| g.bitmap.as_slice())
+        self.fonts
+            .glyphs
+            .get(font)
+            .and_then(|g| g.get(&code))
+            .map(|g| g.bitmap.as_slice())
     }
 
     /// How far a character moves the pen in a font (pixels at 24 px a em), None if the font lacks it
@@ -371,7 +380,12 @@ struct LabelIcon {
 
 /// A candidate's icon laid out with its sprite's image (at the image's own place: the icon atlas adds its place
 /// there), beside its text or stretched round it; None without an icon or with an image the sprite lacks
-fn laid_icon(c: &Candidate, sprite: &HashMap<String, IconImage>, text: Option<&Shaped>, text_scale: [f32; 8]) -> Option<LabelIcon> {
+fn laid_icon(
+    c: &Candidate,
+    sprite: &HashMap<String, IconImage>,
+    text: Option<&Shaped>,
+    text_scale: [f32; 8],
+) -> Option<LabelIcon> {
     let icon = c.icon.as_ref()?;
     let image = sprite.get(&icon.image)?;
     let fit = IconFit::from_name(&icon.fit);
@@ -398,9 +412,18 @@ fn laid_icon(c: &Candidate, sprite: &HashMap<String, IconImage>, text: Option<&S
 
     Some(LabelIcon {
         quads: laid.quads,
-        bounds: [x0 - ICON_PADDING, y0 - ICON_PADDING, x1 + ICON_PADDING, y1 + ICON_PADDING],
+        bounds: [
+            x0 - ICON_PADDING,
+            y0 - ICON_PADDING,
+            x1 + ICON_PADDING,
+            y1 + ICON_PADDING,
+        ],
         color: [r, g, b, a * icon.opacity.clamp(0.0, 1.0) as f32],
-        scale: if fitted { text_scale } else { four_stops(&icon.size, size) },
+        scale: if fitted {
+            text_scale
+        } else {
+            four_stops(&icon.size, size)
+        },
         flags,
         turns: icon.with_map,
         fitted,
@@ -415,7 +438,8 @@ fn add_bitmap(out: &mut TileLabels, added: &mut HashSet<(u32, u32)>, fonts: &Loo
         && added.insert((number, code))
         && let Some(bitmap) = fonts.bitmap(&out.fonts[number as usize], code)
     {
-        out.glyphs.extend([number, code, (quad[7] - quad[5]) as u32, (quad[8] - quad[6]) as u32]);
+        out.glyphs
+            .extend([number, code, (quad[7] - quad[5]) as u32, (quad[8] - quad[6]) as u32]);
         out.bitmaps.extend_from_slice(bitmap);
     }
 }
@@ -510,7 +534,9 @@ fn shaped(found: &[Candidate], fonts: &Lookup, sprite: &HashMap<String, IconImag
         // The text along its line, kept upright; the icon turning with the map (along its line, or with the east at
         // a point), or with its text when stretched round it
         let text_along = c.text_along && place.along.is_some() && text.is_some();
-        let icon_along = icon.as_ref().is_some_and(|i| if i.fitted { text_along } else { i.turns });
+        let icon_along = icon
+            .as_ref()
+            .is_some_and(|i| if i.fitted { text_along } else { i.turns });
         let direction = match place.along {
             Some(along) if text_along || icon_along => mercator(place.at.x + along.x, place.at.y + along.y) - at,
             _ => DVec2::new(if icon_along { 1.0 } else { 0.0 }, 0.0),
@@ -538,13 +564,22 @@ fn shaped(found: &[Candidate], fonts: &Lookup, sprite: &HashMap<String, IconImag
         // The collision box: the ink, with the halo and a little room (no halo without a text)
         let halo = if text.is_some() { c.halo_width } else { 0.0 };
         let pad = (halo + 1.0) as f32;
-        let repeat = if text.is_some() { c.repeat.unwrap_or(0.0).max(0.0) } else { 0.0 };
+        let repeat = if text.is_some() {
+            c.repeat.unwrap_or(0.0).max(0.0)
+        } else {
+            0.0
+        };
         let style = label_style(c, (halo, repeat), (flags, direction), text_scale, icon.as_ref());
 
         out.layers.push(c.layer as u32);
         out.anchors.extend([at.x, at.y]);
         out.boxes.extend(text.as_ref().map_or([0.0; 4], |t| {
-            [t.bounds[0] - pad, t.bounds[1] - pad, t.bounds[2] + pad, t.bounds[3] + pad]
+            [
+                t.bounds[0] - pad,
+                t.bounds[1] - pad,
+                t.bounds[2] + pad,
+                t.bounds[3] + pad,
+            ]
         }));
 
         let icon_number = icon.map_or(-1, |i| {
