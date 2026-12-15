@@ -38,5 +38,10 @@ serde_json = "1"
 # GeoTIFF read and written, in pure Rust: uncompressed, LZW and Deflate
 tiff = { version = "0.11", default-features = false, features = ["deflate", "lzw"] }
 
+# `isard assets`: the files fetched by the native host's network (ureq); a command line is never run in a browser
+# (the workspace's wasm32 checks build it without that command)
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+isard-system = { path = "../../crates/systems/system", features = ["native"] }
+
 [lints]
 workspace = true

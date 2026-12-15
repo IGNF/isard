@@ -2,8 +2,8 @@
   "$comment": "The trades of isard and the dependencies allowed between them, checked by scripts/lint/trades.ts (bun run lint); the table of docs/contribute/domain.md is made from it (bun scripts/lint/trades.ts --write). `ts`: the trade's folder under packages/typescript/src and packages/typescript/test; `rust`: where it lives in Rust (a folder of legacy/crates/core/src named after the trade, or its file <trade>.rs when it is one module, is checked as the SDK's are); `uses`: the trades it may import.",
   "base": {
     "about": "What every trade uses: the map's shell, the layers' base, the overlays and controls, the bindings, the workers, the style expressions, the decoding plumbing, the helpers",
-    "src": ["bind", "cli", "decoding", "layers", "map", "react", "style", "ui", "util", "wasm", "workers"],
-    "test": ["bind", "cli", "decoding", "layers", "map", "react", "shared", "style", "ui", "util", "workers"],
+    "src": ["bind", "decoding", "layers", "map", "react", "style", "ui", "util", "wasm", "workers"],
+    "test": ["bind", "decoding", "layers", "map", "react", "shared", "style", "ui", "util", "workers"],
     "rust": ["draw", "loading", "mesh", "raster", "view"],
     "scene": ["backdrop", "custom", "depth_copy", "effects", "raster", "shadows"]
   },
