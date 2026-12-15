@@ -138,13 +138,18 @@ impl Engine {
     /// layers when they change; a layer whose first model layer was removed removed with it
     pub(crate) fn place_things(&mut self) {
         let camera = self.map.nav.camera.clone();
+        let bounds = self.view_bounds();
         let mut chosen = Vec::new();
 
         self.map.placed.retain(|_, (models, layer)| {
             let kept = self.map.layers.iter().any(|(id, _)| *id == models[0]);
 
             if kept {
-                chosen.extend(layer.frame(&camera).map(|instances| (models.clone(), instances)));
+                chosen.extend(
+                    layer
+                        .frame(&camera, bounds)
+                        .map(|instances| (models.clone(), instances)),
+                );
             } else {
                 layer.cancel_all();
             }

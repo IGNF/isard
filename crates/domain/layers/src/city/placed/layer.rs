@@ -330,14 +330,15 @@ impl PlacedLayer {
         }
     }
 
-    /// The frame's part of the layer at `camera`: the tiles around the view asked for, those out of it let go, what
+    /// The frame's part of the layer at `camera`, whose view covers `bounds` (`[west, south, east, north]`, degrees):
+    /// the tiles around the view asked for, those out of it let go, what
     /// arrived taken in; the instances of each model layer (`PlacedOptions::model_layers`) when chosen again (a tile
     /// arrived or left, the camera gone far enough)
-    pub fn frame(&mut self, camera: &Camera) -> Option<Vec<Vec<Instance>>> {
+    pub fn frame(&mut self, camera: &Camera, bounds: [f64; 4]) -> Option<Vec<Vec<Instance>>> {
         let wanted = if camera.zoom < self.options.min_zoom {
             Vec::new()
         } else {
-            tiles_around(camera, self.options.level, self.options.max_tiles)
+            tiles_around(camera, self.options.level, self.options.max_tiles, bounds)
         };
         let before = self.tiles.len();
 
@@ -487,18 +488,30 @@ fn ground_under_camera(camera: &Camera, lat: f64) -> (f64, f64, f64) {
     (-back * bearing.sin(), -back * bearing.cos(), back)
 }
 
-/// The tiles of level `z` around the camera's center, the nearest first, at most `max_tiles`, each once (at a low
-/// level the square around it can go round the whole world)
+/// The tiles of level `z` around the camera's center in the view's `bounds` (`[west, south, east, north]`, degrees),
+/// the nearest first, at most `max_tiles`, each once (at a low level the square around it can go round the whole
+/// world, its columns then not cut to the bounds)
 #[must_use]
-pub fn tiles_around(camera: &Camera, z: u8, max_tiles: usize) -> Vec<TileId> {
+pub fn tiles_around(camera: &Camera, z: u8, max_tiles: usize, [west, south, east, north]: [f64; 4]) -> Vec<TileId> {
     let n = f64::from(z).exp2();
     let center: DVec2 = camera.center * n;
     let reach = (max_tiles as f64).sqrt().ceil() as i64 + 2;
     let (cx, cy) = (center.x.floor() as i64, center.y.floor() as i64);
-    let rows = (cy - reach).max(0)..=(cy + reach).min(n as i64 - 1);
-    let mut wanted: Vec<(i64, i64)> = rows
-        .flat_map(|y| (cx - reach..=cx + reach).map(move |x| (x, y)))
-        .collect();
+    let column = |lon: f64| ((lon + 180.0) / 360.0 * n).floor() as i64;
+    let row = |lat: f64| {
+        let lat = lat.clamp(-85.05, 85.05).to_radians();
+
+        ((1.0 - (lat.tan() + 1.0 / lat.cos()).ln() / std::f64::consts::PI) / 2.0 * n).floor() as i64
+    };
+    let (left, right) = (cx - reach, cx + reach);
+    let across = left < 0 || right > n as i64 - 1;
+    let columns = if across {
+        left..=right
+    } else {
+        left.max(column(west))..=right.min(column(east))
+    };
+    let rows = (cy - reach).max(0).max(row(north))..=(cy + reach).min(n as i64 - 1).min(row(south));
+    let mut wanted: Vec<(i64, i64)> = rows.flat_map(|y| columns.clone().map(move |x| (x, y))).collect();
 
     wanted.sort_by(|a, b| {
         let distance = |(x, y): (i64, i64)| (x as f64 + 0.5 - center.x).hypot(y as f64 + 0.5 - center.y);
@@ -560,17 +573,20 @@ mod tests {
         assert!(PlacedOptions::parse(r#"{"lamps":{"max":1},"models":1}"#).is_err());
     }
 
+    /// The bounds of a view of the whole world
+    const WORLD: [f64; 4] = [-180.0, -85.0, 180.0, 85.0];
+
     #[test]
     fn the_tiles_around_the_center_come_nearest_first_each_once() {
         let mut camera = Camera::new(0.0, 0.0, 14.0);
 
         camera.center = DVec2::new((8298.0 + 0.5) / 16384.0, (5636.0 + 0.5) / 16384.0);
-        let tiles = tiles_around(&camera, 14, 9);
+        let tiles = tiles_around(&camera, 14, 9, WORLD);
 
         assert_eq!(tiles.len(), 9);
         assert_eq!(tiles[0], TileId::new(14, 8298, 5636));
         assert_eq!(
-            tiles_around(&camera, 1, 9).len(),
+            tiles_around(&camera, 1, 9, WORLD).len(),
             4,
             "the world at level 1 has four tiles"
         );
