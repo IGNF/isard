@@ -1,10 +1,10 @@
 /**
  * Wind in the streets in React: the wind through the streets of Paris around the Louvre, as particles at street level
- * between the buildings of OpenFreeMap's Liberty style (a `<StreetWind>` in the `<VectorTiles>`), the wind far away
+ * between the buildings of OpenFreeMap's Liberty style (a `<StreetWind>` on that style), the wind far away
  * NOAA's GFS model's at the map's center (`windAt` over its GRIB2 file, read by the map's workers: `useSource` of
  * `windGrids`, given the map its `onLoad` gave) at the clock's hour, the streets' flow turned to it (its `wind` prop).
  */
-import { type GeoMap, OPENFREEMAP_STYLES, windAt } from 'isard';
+import { type GeoMap, OPENFREEMAP_STYLES } from 'isard';
 import { Geometry, IsardMap, Labels, StreetWind, useSource, VectorTiles, windGrids } from 'isard/react';
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -40,7 +40,7 @@ const App = () => {
   // The model's file read by the map's workers once the map is there
   const fields = useSource(windGrids('../../wind/gfs-wind-10m.grib2'), { map });
   // Its wind at the center at the hour: the streets' flow turned to it
-  const wind = fields && (windAt(fields, RUN + hour * HOUR, CENTER) ?? [0, 0]);
+  const wind = fields && map && (map.windAt(fields, RUN + hour * HOUR, CENTER) ?? [0, 0]);
 
   return (
     <>
@@ -48,8 +48,17 @@ const App = () => {
         <VectorTiles style={OPENFREEMAP_STYLES.liberty}>
           <Geometry />
           <Labels />
-          {wind && <StreetWind colors={COLORS} width={2.5} density={90} speed={120} wind={wind} />}
         </VectorTiles>
+        {wind && (
+          <StreetWind
+            styleUrl={OPENFREEMAP_STYLES.liberty}
+            colors={COLORS}
+            width={2.5}
+            density={90}
+            speed={120}
+            wind={wind}
+          />
+        )}
       </IsardMap>
       <div className="panel">
         <h1>Wind in the streets</h1>

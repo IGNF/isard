@@ -146,7 +146,8 @@ const Wind = ({ time }: { time: number }) => {
 };
 ```
 
-The wind through a city's streets belongs to its vector tiles: a `<StreetWind>` under a `<VectorTiles>`, `wind` the
+The wind through a city's streets is a layer of the map on a basemap's style: a `<StreetWind styleUrl={…}>` (or
+`<Layer type="streetWind">`), `wind` the
 wind above the town (`[u, v]` m/s, `windAt` of the model's fields), the flow turned to it as it changes (the example
 [Wind in the streets](../examples/wind-streets)).
 

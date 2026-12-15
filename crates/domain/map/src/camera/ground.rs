@@ -182,7 +182,7 @@ impl Camera {
     /// The longitudes and latitudes the view covers (west, south, east, north, degrees): its edges' ground points at
     /// the camera's altitude, or where they go off it, on the copy of the world of the camera's center, past ±180°
     /// across the antimeridian (a view of more than the world: the whole world, -180° to 180°). Where a flow's
-    /// particles are born (`isard_weather::flow::Spawn`)
+    /// particles are born (`isard_graphic_engine::scene::flow::Spawn`)
     #[must_use]
     pub fn view_bounds(&self) -> [f64; 4] {
         const STEPS: u32 = 8;

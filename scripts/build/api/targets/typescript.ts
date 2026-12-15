@@ -675,6 +675,7 @@ const mapLayerFile = (api: Api, model: Model, layer: MapLayer, imports: Record<s
     ...otherFileImports(path, declaredTypes(api, model), typesUsed),
     ...layer.types.map(({ module, names }) => `import type { ${names.join(', ')} } from '${fromHere(module)}';`),
     `import type { Engine } from '${fromHere('wasm/isard_webgpu.js')}';`,
+    // The converters' module, when the layer has a base or a converter
     ...(fromConverters.length ? [`import { ${fromConverters.join(', ')} } from '${layer.converters}';`] : []),
     '',
     ...optionsInterfaces.flatMap((options) => [

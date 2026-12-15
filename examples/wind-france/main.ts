@@ -5,7 +5,7 @@
  * colored by its speed. A clock sets the time: between two of the model's hours, the field goes from one to the
  * other. The model covers a box around France; out of it (the bitmap's missing points), no particle is born.
  */
-import { GeoMap, windFields } from 'isard';
+import { GeoMap } from 'isard';
 import { clock } from '../shared/clock.ts';
 import { element } from '../shared/page.ts';
 
@@ -20,7 +20,7 @@ const map = await GeoMap.create(element('map'), {
 const DAY = Date.UTC(2026, 9, 24);
 const HOUR = 3_600_000;
 // Its 10 m wind's east and north components at 15:00, 18:00 and 21:00, paired by time
-const fields = windFields(await map.readGrids('arome-wind-10m.grib2'));
+const fields = map.windFields(await map.readGrids('arome-wind-10m.grib2'));
 const start = 18;
 const wind = map.addFlow({
   fields,
@@ -43,12 +43,11 @@ clock(element('clock'), {
 
 const button = element('play', HTMLButtonElement);
 const show = () => {
-  button.textContent = wind.playing ? '❚❚ Pause the wind' : '▶ Play the wind';
+  button.textContent = wind.getPlaying() ? '❚❚ Pause the wind' : '▶ Play the wind';
 };
 
 button.onclick = () => {
-  if (wind.playing) wind.pause();
-  else wind.play();
+  wind.setPlaying(!wind.getPlaying());
   show();
 };
 show();

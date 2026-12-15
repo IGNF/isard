@@ -41,8 +41,8 @@
     "weather": {
       "about": "A model's grids (GRIB2, NetCDF), the wind, the particles carried by a flow",
       "ts": "weather",
-      "rust": ["legacy/crates/weather", "legacy/crates/scene/src/weather"],
-      "uses": ["geodesy"]
+      "rust": ["crates/domain/layers/src/fields"],
+      "uses": ["analysis", "geodesy"]
     },
     "lidar": {
       "about": "Point clouds (COPC, LAZ, EPT, Potree): their formats, their layer, a point picked",
@@ -79,9 +79,9 @@
       "uses": ["cartography", "data"]
     },
     "analysis": {
-      "about": "Lines of sight, viewsheds, clipping volumes",
+      "about": "Lines of sight, viewsheds, clipping volumes, the wind through a city's streets",
       "ts": "analysis",
-      "rust": ["legacy/crates/core/src/analysis"],
+      "rust": ["crates/domain/analysis", "legacy/crates/core/src/analysis"],
       "uses": []
     }
   }

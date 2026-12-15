@@ -3,7 +3,8 @@
 //! `add_offset`, `_FillValue` and `missing_value`, a time coordinate in units "since" a date), one grid for each of the
 //! other dimensions' indexes (a time, a level)
 
-use crate::{Grid, west_east};
+use super::west_east;
+use isard_data::grids::Grid;
 use isard_map::time::dates;
 
 /// An attribute's values: text, or numbers
@@ -515,7 +516,7 @@ mod tests {
 
     #[test]
     fn a_cf_file_is_read_with_its_scale_fill_values_and_times() {
-        let grids = read(include_bytes!("../data/wind_cf.nc")).unwrap();
+        let grids = read(include_bytes!("../../data/fields/wind_cf.nc")).unwrap();
 
         // u10 and v10, at two times each
         assert_eq!(grids.len(), 4);
@@ -540,7 +541,7 @@ mod tests {
 
     #[test]
     fn malformed_files_are_errors() {
-        let file = include_bytes!("../data/wind_cf.nc");
+        let file = include_bytes!("../../data/fields/wind_cf.nc");
 
         for cut in 0..file.len() {
             let _ = read(&file[..cut]);
@@ -555,7 +556,7 @@ mod tests {
 
     #[test]
     fn records_are_those_the_file_holds() {
-        let file = include_bytes!("../data/wind_cf.nc");
+        let file = include_bytes!("../../data/fields/wind_cf.nc");
         // Its count of records (2) after the magic number
         let with = |records: [u8; 4]| {
             let mut bytes = file.to_vec();

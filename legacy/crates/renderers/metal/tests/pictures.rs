@@ -35,6 +35,7 @@ use isard_layers::city::volumes::VolumeLayer;
 use isard_layers::feature_layers::circles::CircleLayer;
 use isard_layers::feature_layers::fills::FillLayer;
 use isard_layers::feature_layers::lines::LineLayer;
+use isard_layers::fields::layer::{FlowLayer, spawn};
 use isard_layers::relief::kept::KeptAltitudes;
 use isard_layers::relief::terrain_levels;
 use isard_layers::vector_tiles::mesh as vector_tiles;
@@ -55,9 +56,7 @@ use isard_scene::effects::Effects;
 use isard_scene::networks::network::NetworkLayer;
 use isard_scene::raster::{Kind, RasterTiles};
 use isard_scene::shadows::{Shadows, Sun};
-use isard_scene::weather::flow::FlowLayer;
 use isard_test_scenes::*;
-use isard_weather::flow::Spawn;
 use std::io::Write;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -985,7 +984,7 @@ fn network_over_relief() {
 }
 
 /// `isard-wgpu`'s `flow`: wind particles moved for a second on flat ground, their trails drawn from the scene's flow
-/// (`isard_scene::weather::flow`)
+/// (`isard_graphic_engine::renderer::flow`)
 #[test]
 fn flow() {
     let Some(renderer) = Renderer::new() else {
@@ -997,21 +996,22 @@ fn flow() {
     let camera = camera();
     let mut flow = FlowLayer::new(gpu, 4096, 16).expect("a flow");
     let (u, v, bounds) = flow_field();
-    let spawn = Spawn::new(&camera, camera.view_bounds());
+    let spawn = spawn(&camera, camera.view_bounds());
 
-    flow.set_field((4, 4), (u, v), &bounds);
-    flow.flow
+    flow.trails.set_field((4, 4), (u, v), &bounds);
+    flow.trails
+        .flow
         .set_style(&FLOW_SPEEDS, &FLOW_COLORS, [2.0, 1.0, 0.0], 80.0, 40.0);
     for _ in 0..FLOW_STEPS {
-        flow.step(gpu, 1.0 / 30.0, &spawn);
+        flow.trails.step(gpu, 1.0 / 30.0, &spawn);
     }
 
     let view = camera.view();
     let frame = frame(gpu, (&camera, &view));
 
     gpu.release();
-    flow.prepare(&frame);
-    compare(&renderer, &view, &[(flow.list(), &flow)], "flow");
+    flow.trails.prepare(&frame);
+    compare(&renderer, &view, &[(flow.trails.list(), &flow.trails)], "flow");
 }
 
 /// `isard-wgpu`'s `symbols`: four words of distance field glyphs placed and faded in, drawn from the scene's symbol

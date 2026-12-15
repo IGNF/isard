@@ -73,7 +73,6 @@ export { isStreet } from './cartography/vectortiles/companions.ts';
 export type { FurnitureOptions } from './cartography/vectortiles/furniture.ts';
 export type { LabelsOptions } from './cartography/vectortiles/labels.ts';
 export type { LampsOptions } from './cartography/vectortiles/lamps.ts';
-export type { StreetWindLayer, StreetWindOptions } from './cartography/vectortiles/street-wind.ts';
 export type { LoadedStyle } from './cartography/vectortiles/style.ts';
 export type { TreesOptions } from './cartography/vectortiles/trees.ts';
 export type { VectorRasterOptions, VectorTilesOptions } from './cartography/vectortiles.ts';
@@ -279,11 +278,15 @@ export type {
   Edl,
   EdlStyle,
   FeatureLayerData,
+  FlowField,
+  FlowStyle,
   FollowWfsOptions,
+  Grid,
   IfcElement,
   IfcPlace,
   IfcStorey,
   IfcSummary,
+  ImageFields,
   MapDescription,
   ModelAnimation,
   ModelGlow,
@@ -299,7 +302,9 @@ export type {
   RasterStyle,
   RasterTime,
   Tiles3dStyle,
+  TimedField,
   VirtualPointCloud,
+  WindComponents,
 } from './types.api.ts';
 export type {
   AnimationOptions,
@@ -400,6 +405,7 @@ export type {
   RasterLayerStats,
   Tiles3dStats,
 } from './wasm/isard_webgpu.js';
-export type { FlowField, FlowOptions, FlowStyle, TimedField } from './weather/flow.ts';
-export { FlowLayer, flowFieldFromImage, flowFieldsFromImage } from './weather/flow.ts';
-export { type Grid, windAt, windFields } from './weather/grids.ts';
+export type { FlowOptions } from './weather/flow.api.ts';
+export { FlowLayer } from './weather/flow.api.ts';
+export type { StreetWindOptions } from './weather/street-wind.api.ts';
+export { StreetWindLayer } from './weather/street-wind.api.ts';

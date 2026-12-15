@@ -6,6 +6,7 @@
 //! layer's domain layer beside its model on the GPU and its drape (`models`).
 
 pub mod api;
+pub mod flows;
 pub mod host;
 pub mod layer;
 pub mod loading;
