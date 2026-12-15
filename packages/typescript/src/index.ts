@@ -189,12 +189,7 @@ export {
 } from './imagery/panoramax.ts';
 export { type PhotoOptions, photoModel } from './imagery/photos.ts';
 export type { ProjectedImage, ProjectedImageOptions } from './imagery/projected-image.ts';
-export type { QuadCorner,
-  QuadCorners,
-  Video,
-  VideoOptions,
-  VideoPlace,
-} from './imagery/video.ts';
+export type { QuadCorner, QuadCorners, Video, VideoOptions, VideoPlace } from './imagery/video.ts';
 export type { CanvasFrame, CustomFrame, CustomLayerInterface } from './layers/custom.ts';
 export { CustomLayer } from './layers/custom.ts';
 export { Layer } from './layers/layers.ts';

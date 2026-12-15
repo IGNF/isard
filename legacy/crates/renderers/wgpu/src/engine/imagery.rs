@@ -526,10 +526,8 @@ fn copy_page_image(
         ImageSource::Video(video)
     } else if let Some(canvas) = image.dyn_ref::<web_sys::HtmlCanvasElement>() {
         ImageSource::Canvas(canvas)
-    } else if let Some(bitmap) = image.dyn_ref::<web_sys::ImageBitmap>() {
-        ImageSource::Bitmap(bitmap)
     } else {
-        return None;
+        ImageSource::Bitmap(image.dyn_ref::<web_sys::ImageBitmap>()?)
     };
     let size = source.size().filter(|&(w, h)| w > 0 && h > 0)?;
 
