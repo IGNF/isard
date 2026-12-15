@@ -1,8 +1,8 @@
 /**
  * A packed vector tile (`TileVectors.packed`, `isard_layers::vector_tiles::packed`) read back into its arrays by name,
  * for the tests to look inside what a worker hands to the engine. The engine reads it with `Packed::read`; this reader
- * follows the same layout and order (a word of flags, prisms 1, source given 2 and styles alone 4, the 24 arrays' byte lengths, then the
- * arrays, each a whole number of 8-byte words) and breaks with it if the layout changes.
+ * follows the same layout and order (a word of flags, prisms 1, source given 2 and styles alone 4, the `ARRAYS` arrays'
+ * byte lengths, then the arrays, each a whole number of 8-byte words) and breaks with it if the layout changes.
  */
 
 /** The tile's arrays as the former worker answer named them */
@@ -34,10 +34,13 @@ export interface Unpacked {
   };
 }
 
+/** How many arrays a packed tile holds (`ARRAYS` in `packed.rs`) */
+const ARRAYS = 31;
+
 export const unpacked = (packed: BigUint64Array): Unpacked => {
   const bytes = new Uint8Array(packed.buffer, packed.byteOffset, packed.byteLength);
   let index = 1;
-  let at = 25 * 8;
+  let at = (ARRAYS + 1) * 8;
   /** The next array, copied out (its start in the buffer aligned for its numbers, the copy's too) */
   const next = <T>(make: (buffer: ArrayBuffer) => T): T => {
     const length = Number(packed[index]);
