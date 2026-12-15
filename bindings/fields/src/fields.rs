@@ -1,7 +1,8 @@
-//! The grid module (`isard_grid_bg.wasm`): what the decoding workers run on a GRIB2 or NetCDF file, loaded with the
-//! first one. The grids go to JavaScript as their description (JSON) and their values (a typed array copied once).
+//! The grid module (`isard_grid_bg.wasm`): what the decoding workers run on a GRIB2 or NetCDF file
+//! (`isard_layers::fields`) and on a city's buildings (`isard_analysis::street_wind`), loaded with the first one. The
+//! grids go to JavaScript as their description (JSON) and their values (a typed array copied once).
 
-use crate::Grid;
+use isard_data::grids::Grid;
 use wasm_bindgen::prelude::*;
 
 /// The grids of a file
@@ -36,7 +37,9 @@ impl GridSet {
 /// Throws (to JavaScript) when the file is of neither kind, malformed, or packed in a way not read
 #[wasm_bindgen(js_name = readGrids)]
 pub fn read_grids(bytes: &[u8]) -> Result<GridSet, JsValue> {
-    crate::read(bytes).map(GridSet).map_err(|e| JsValue::from_str(&e))
+    isard_layers::fields::read(bytes)
+        .map(GridSet)
+        .map_err(|e| JsValue::from_str(&e))
 }
 
 /// A grid's description as JSON (no values), written by hand: a few flat fields, not worth serde and its share of the
@@ -80,26 +83,28 @@ pub struct StreetFlow {
 
 #[wasm_bindgen]
 impl StreetFlow {
-    /// The flow of a wind towards the east: its east velocities, then its north ones
+    /// The flow of a wind towards the east: its east velocities
     #[wasm_bindgen(js_name = eastU)]
     #[must_use]
     pub fn east_u(&self) -> js_sys::Float32Array {
         js_sys::Float32Array::from(&self.east.0[..])
     }
 
+    /// The flow of a wind towards the east: its north velocities
     #[wasm_bindgen(js_name = eastV)]
     #[must_use]
     pub fn east_v(&self) -> js_sys::Float32Array {
         js_sys::Float32Array::from(&self.east.1[..])
     }
 
-    /// The flow of a wind towards the north: its east velocities, then its north ones
+    /// The flow of a wind towards the north: its east velocities
     #[wasm_bindgen(js_name = northU)]
     #[must_use]
     pub fn north_u(&self) -> js_sys::Float32Array {
         js_sys::Float32Array::from(&self.north.0[..])
     }
 
+    /// The flow of a wind towards the north: its north velocities
     #[wasm_bindgen(js_name = northV)]
     #[must_use]
     pub fn north_v(&self) -> js_sys::Float32Array {
@@ -120,10 +125,10 @@ pub fn street_flow(
     height: usize,
     iterations: usize,
 ) -> StreetFlow {
-    let solid = crate::street::mask(points, ring_start, polygon_start, width, height);
+    let solid = isard_analysis::street_wind::mask(points, ring_start, polygon_start, width, height);
 
     StreetFlow {
-        east: crate::street::flow(&solid, width, height, true, iterations),
-        north: crate::street::flow(&solid, width, height, false, iterations),
+        east: isard_analysis::street_wind::flow(&solid, width, height, true, iterations),
+        north: isard_analysis::street_wind::flow(&solid, width, height, false, iterations),
     }
 }

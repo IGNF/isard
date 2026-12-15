@@ -63,7 +63,7 @@ without point clouds or weather never downloads their code, and a crate owned by
 tested against PROJ and released by them without knowing the engine ([Changing the geodesy](./geodesy)).
 
 A crate renamed for its trade keeps its WebAssembly modules' names: `isard_points_bg.wasm` and `isard_potree_bg.wasm`, once
-built by `isard-layers` (`lidar`), are built by `bindings/points` and `bindings/potree`, `isard-weather` (`legacy/crates/weather`) `isard_grid_bg.wasm`. A module's
+built by `isard-layers` (`lidar`), are built by `bindings/points` and `bindings/potree`, `isard-weather` (`legacy/crates/weather`) `isard_grid_bg.wasm`, built by `bindings/fields`. A module's
 name is its URL: an application serves the files, points the map at them (`assetsUrl`, `gridWasmUrl`…) and caches
 them, and a renamed module would break those deployments for nothing the reader of the code gains.
 
@@ -197,13 +197,13 @@ the trade when it has one there.
 | **data** | Features and the exchange formats: GeoJSON, GeoArrow and columns, Shapefile, KML, GPX, CSV, TopoJSON, WKB, MVT, WFS; the feature layers | `src/data/` | `crates/domain/layers/src/feature_layers`, `legacy/crates/core/src/data.rs` | geodesy |
 | **networks** | Networks and their flows of traffic | `src/networks/` | `legacy/crates/core/src/networks.rs`, `legacy/crates/scene/src/networks` | data |
 | **relief** | Elevation models, DTED, the relief composed of several sources, ground shaders | `src/relief/` | `crates/domain/layers/src/relief` | data |
-| **weather** | A model's grids (GRIB2, NetCDF), the wind, the particles carried by a flow | `src/weather/` | `legacy/crates/weather`, `legacy/crates/scene/src/weather` | geodesy |
+| **weather** | A model's grids (GRIB2, NetCDF), the wind, the particles carried by a flow | `src/weather/` | `crates/domain/layers/src/fields`, `legacy/crates/weather`, `legacy/crates/scene/src/weather` | geodesy |
 | **lidar** | Point clouds (COPC, LAZ, EPT, Potree): their formats, their layer, a point picked | `src/lidar/` | `crates/domain/layers/src/lidar` | data, geodesy |
 | **city** | Buildings and the 3D city: extrusions and roofs, 3D Tiles, IFC, glTF and COLLADA models, trees, volumes | `src/city/` | `crates/domain/layers/src/city`, `legacy/crates/scene/src/city` | data, geodesy, networks |
 | **cartography** | Basemaps: raster sources (WMTS, TMS, COG, NITF, PMTiles, MBTiles, GeoPackage, OGC API tiles), rasters in another grid, vector tiles, labels, the Géoplateforme, the grids drawn on the map | `src/cartography/` | `crates/domain/layers/src/xyz`, `legacy/crates/core/src/cartography`, `legacy/crates/scene/src/cartography` | city, data, geodesy, lidar, relief, services, weather |
 | **imagery** | Panoramas, photos, Panoramax, videos and their KLV, images thrown from where they were taken | `src/imagery/` | `legacy/crates/core/src/imagery` | analysis, city, geodesy |
 | **defense** | Military symbols and tactical graphics (isard/military) | `src/defense/` | — | cartography, data |
-| **analysis** | Lines of sight, viewsheds, clipping volumes | `src/analysis/` | `legacy/crates/core/src/analysis` | — |
+| **analysis** | Lines of sight, viewsheds, clipping volumes, the wind through a city's streets | `src/analysis/` | `crates/domain/analysis`, `legacy/crates/core/src/analysis` | — |
 | *base* | What every trade uses: the map's shell, the layers' base, the overlays and controls, the bindings, the workers, the style expressions, the decoding plumbing, the helpers | `src/bind/`, `src/cli/`, `src/decoding/`, `src/layers/`, `src/map/`, `src/react/`, `src/style/`, `src/ui/`, `src/util/`, `src/wasm/`, `src/workers/`, the files at the root of `src/` | `legacy/crates/core/src/draw`, `legacy/crates/core/src/loading.rs`, `legacy/crates/core/src/mesh`, `legacy/crates/core/src/raster`, `legacy/crates/core/src/view`, `legacy/crates/scene/src/backdrop.rs`, `legacy/crates/scene/src/custom.rs`, `legacy/crates/scene/src/depth_copy.rs`, `legacy/crates/scene/src/effects.rs`, `legacy/crates/scene/src/raster`, `legacy/crates/scene/src/shadows.rs` | |
 
 <!-- trades: end -->
@@ -316,9 +316,9 @@ format added now follows [the transition rule](./target#the-transition-rule).
 
 |              | Files                                                                                                                                                                                                                    |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Computation  | `legacy/crates/weather/src` (`grib.rs`, `netcdf.rs`, `ccsds.rs`: a model's files read into grids, their CF times by `isard_map::time::dates`; `street.rs`: the wind round a city's buildings), `legacy/crates/weather/src/flow.rs` (the particles carried by the field) |
+| Computation  | `crates/domain/layers/src/fields` (`grib.rs`, `netcdf.rs`, `ccsds.rs`: a model's files read into grids, `crates/technique/data/src/grids.rs`, their CF times by `isard_map::time::dates`), `crates/domain/analysis/src/street_wind.rs` (the wind round a city's buildings), `legacy/crates/weather/src/flow.rs` (the particles carried by the field) |
 | Drawing      | `legacy/crates/scene/src/weather/flow.rs` (the trails without a GPU, the ring written a slot at a time), `legacy/crates/renderers/wgpu/src/render/layers/flow.rs` (the page API) and `crates/technique/graphic-engine/src/shaders/layers/flow.wgsl`   |
-| API and data | `weather/grids.ts` (`map.readGrids`), `weather/grid-module.ts`, `weather/flow.ts`, `weather/worker/street.ts`, `cartography/vectortiles/street-wind.ts`; the page: [flows](../layers/flows)                              |
+| API and data | `weather/grids.ts` (`map.readGrids`), `weather/grid-module.ts` (`bindings/fields`), `weather/flow.ts`, `weather/worker/street.ts`, `cartography/vectortiles/street-wind.ts`; the page: [flows](../layers/flows)                              |
 | From the CLI | `legacy/crates/tools/src/inspect/weather.rs` (`isard inspect`: a GRIB2 or NetCDF file's grids) |
 
 ## Choices, and why

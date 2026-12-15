@@ -1,8 +1,8 @@
-//! A GRIB2 or classic NetCDF file as `isard-weather` reads it (`isard_weather::read`, by its first bytes:
+//! A GRIB2 or classic NetCDF file as `isard-layers` reads it (`isard_layers::fields::read`, by its first bytes:
 //! `grib::read`, `netcdf::read`): its grids of longitudes and latitudes, each one's name, level, time, size, corners and
 //! values, as the map's grid module hands them to a flow or a raster layer.
 
-use isard_weather::Grid;
+use isard_data::grids::Grid;
 use std::fmt::Write;
 
 /// Grids listed at most; the others counted
@@ -58,11 +58,11 @@ fn line(grid: &Grid) -> String {
 
 /// The report of a GRIB2 or classic NetCDF file
 pub(crate) fn report(bytes: &[u8]) -> Result<String, String> {
-    let grids = isard_weather::read(bytes)?;
+    let grids = isard_layers::fields::read(bytes)?;
     let reader = if bytes.starts_with(b"GRIB") {
-        "GRIB2 (isard_weather::grib::read)"
+        "GRIB2 (isard_layers::fields::grib::read)"
     } else {
-        "classic NetCDF (isard_weather::netcdf::read)"
+        "classic NetCDF (isard_layers::fields::netcdf::read)"
     };
     let mut out = format!(
         "{reader}: {} grids, rows north to south, columns west to east\n",

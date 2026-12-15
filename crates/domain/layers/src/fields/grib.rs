@@ -7,7 +7,8 @@
 //! `(R + X × 2^E) / 10^D`, `X` the packed integer, `R` the reference value, `E` and `D` the binary and decimal scale
 //! factors.
 
-use crate::{Grid, ccsds, west_east};
+use super::{ccsds, west_east};
+use isard_data::grids::Grid;
 use isard_map::time::dates;
 
 /// Most points of a grid read (a global grid every 0.03°): a file asking for more is an error, not a huge allocation
@@ -693,7 +694,7 @@ mod tests {
     #[test]
     fn simple_packing_is_read_as_ec_codes_reads_it() {
         check(
-            include_bytes!("../data/gfs_europe_simple.grib2"),
+            include_bytes!("../../data/fields/gfs_europe_simple.grib2"),
             ([-0.4829, -1.0129, -1.3029], [0.3871, -0.1329, 1.7471], 3.7871, 5.44611),
             ([-4.8452, -4.7952, -5.0552], 6.4948, 1.56165),
         );
@@ -702,7 +703,7 @@ mod tests {
     #[test]
     fn complex_packing_is_read_as_ec_codes_reads_it() {
         check(
-            include_bytes!("../data/gfs_europe_complex.grib2"),
+            include_bytes!("../../data/fields/gfs_europe_complex.grib2"),
             ([-0.4804, -1.0117, -1.3007], [0.3868, -0.1367, 1.7462], 3.7852, 5.44613),
             ([-4.842, -4.7952, -5.053], 6.4939, 1.56167),
         );
@@ -711,7 +712,7 @@ mod tests {
     #[test]
     fn spatial_differences_of_order_2_are_undone_as_ec_codes_does() {
         check(
-            include_bytes!("../data/gfs_europe_spatial.grib2"),
+            include_bytes!("../../data/fields/gfs_europe_spatial.grib2"),
             ([-0.4804, -1.0117, -1.3007], [0.3868, -0.1367, 1.7462], 3.7852, 5.44613),
             ([-4.842, -4.7952, -5.0608], 6.5017, 1.56161),
         );
@@ -722,7 +723,7 @@ mod tests {
         // Météo-France's AROME, 10 m wind at 18:00 UTC on 24 October 2026 over Brittany (81 × 61 points 0.025°
         // apart), packed by ecCodes with CCSDS as the model packs it (12 bits, preprocessed, blocks of 32, 128 a
         // reference), six points missing in its bitmap
-        let grids = read(include_bytes!("../data/arome_ccsds.grib2")).unwrap();
+        let grids = read(include_bytes!("../../data/fields/arome_ccsds.grib2")).unwrap();
         let [u, v] = &grids[..] else {
             panic!("{} grids", grids.len())
         };
@@ -760,7 +761,7 @@ mod tests {
 
     #[test]
     fn malformed_messages_are_errors() {
-        let file = include_bytes!("../data/gfs_europe_spatial.grib2");
+        let file = include_bytes!("../../data/fields/gfs_europe_spatial.grib2");
 
         // Cut short anywhere: an error or fewer fields, never a panic
         for cut in (0..file.len()).step_by(97) {
@@ -771,10 +772,10 @@ mod tests {
 
         edition[7] = 1;
         assert!(read(&edition).is_err());
-        assert!(crate::read(b"GRIB").unwrap().is_empty());
+        assert!(super::super::read(b"GRIB").unwrap().is_empty());
         // A message shorter than its own first section (found by fuzzing)
         assert!(read(b"GRIB\0\0\0\x02\0\0\0\0\0\0\0\x05").is_err());
-        assert!(crate::read(b"nope").is_err());
+        assert!(super::super::read(b"nope").is_err());
     }
 
     #[test]

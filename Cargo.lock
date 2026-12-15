@@ -826,6 +826,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "isard-analysis"
+version = "2.38.1"
+
+[[package]]
 name = "isard-bindings-archives"
 version = "2.38.1"
 dependencies = [
@@ -874,6 +878,17 @@ version = "2.38.1"
 dependencies = [
  "isard-data",
  "serde_json",
+ "wasm-bindgen",
+]
+
+[[package]]
+name = "isard-bindings-fields"
+version = "2.38.1"
+dependencies = [
+ "isard-analysis",
+ "isard-data",
+ "isard-layers",
+ "js-sys",
  "wasm-bindgen",
 ]
 
@@ -1227,13 +1242,13 @@ dependencies = [
  "flate2",
  "glam",
  "isard-core",
+ "isard-data",
  "isard-geodesy",
  "isard-graphic-engine",
  "isard-layers",
  "isard-map",
  "isard-rhi",
  "isard-scene",
- "isard-weather",
  "serde_json",
  "tiff",
 ]
@@ -1245,9 +1260,6 @@ dependencies = [
  "glam",
  "isard-geodesy",
  "isard-map",
- "js-sys",
- "serde_json",
- "wasm-bindgen",
 ]
 
 [[package]]

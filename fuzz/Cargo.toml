@@ -1,6 +1,6 @@
 # Fuzz targets (cargo-fuzz, nightly: see rust-toolchain.toml here). Outside the main workspace: `cargo fuzz run <target>`
 # from this folder, `cargo fuzz list` for the targets. Seeds in seeds/<target>, plus crates/domain/layers/data/tiles3d for the
-# tile decoder and legacy/crates/weather/data for the grids (given to them by .github/workflows/fuzz.yml).
+# tile decoder and crates/domain/layers/data/fields for the grids (given to them by .github/workflows/fuzz.yml).
 [package]
 name = "isard-fuzz"
 version = "0.0.0"
@@ -17,8 +17,7 @@ glam = "0.34"
 isard-core = { path = "../legacy/crates/core" }
 isard-map = { path = "../crates/domain/map" }
 isard-graphic-engine = { path = "../crates/technique/graphic-engine", features = ["sog"] }
-isard-layers = { path = "../crates/domain/layers", features = ["sog", "instanced", "lidar"] }
-weather = { package = "isard-weather", path = "../legacy/crates/weather" }
+isard-layers = { path = "../crates/domain/layers", features = ["sog", "instanced", "lidar", "fields"] }
 
 # Its own workspace: the main one excludes this folder
 [workspace]

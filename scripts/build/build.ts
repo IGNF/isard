@@ -115,9 +115,9 @@ const MODULES: { name: string; crate: string; cargo: string[]; bindgen?: string[
   },
   {
     name: 'isard_grid',
-    crate: 'isard_weather',
-    cargo: ['-p', 'isard-weather', '--features', 'module'],
-    why: "GRIB2 and NetCDF files read into grids (a model's wind) by the decoding workers, with the first one",
+    crate: 'isard_bindings_fields',
+    cargo: ['-p', 'isard-bindings-fields'],
+    why: "GRIB2 and NetCDF files read into grids (a model's wind: isard-layers' fields) and the wind through a city's streets (isard-analysis), through bindings/fields, by the decoding workers, with the first one",
   },
   {
     name: 'isard_coordinate_grids',

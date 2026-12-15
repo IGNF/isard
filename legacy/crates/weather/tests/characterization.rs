@@ -1,11 +1,10 @@
-//! What the weather crate gives before slice 22 moves it to the target, recorded in `data/characterization.txt`: every
-//! grid of the crate's files (size, bounds, time, how many values are missing, their sum), the streets' flows round two
-//! blocks, and a flow's particles stepped for half a second in a view. The new code must give the same lines. With
-//! `ISARD_RECORD=1`, the file is written again.
+//! What the weather crate gives before slice 22 moves its particles to the target, recorded in
+//! `data/characterization.txt`: a flow's particles stepped for half a second in a view (the grids and the street wind
+//! moved first, with their part). The new code must give the same line. With `ISARD_RECORD=1`, the file is written
+//! again.
 
 use isard_map::camera::Camera;
 use isard_weather::flow::{Flow, Spawn};
-use isard_weather::{read, street};
 use std::fmt::Write;
 
 /// How many values are not numbers, and the sum of the others, rounded to what any platform's arithmetic agrees on
@@ -16,69 +15,6 @@ fn digest(values: &[f32]) -> String {
     let sum = if sum.abs() < 1e-6 { 0.0 } else { sum };
 
     format!("{missing} missing, sum {sum:.5e}")
-}
-
-fn grids(lines: &mut String) {
-    let data = format!("{}/data", env!("CARGO_MANIFEST_DIR"));
-    let wind = format!(
-        "{}/../../../examples/wind/gfs-wind-10m.grib2",
-        env!("CARGO_MANIFEST_DIR")
-    );
-    let files = [
-        "arome_ccsds.grib2",
-        "gfs_europe_complex.grib2",
-        "gfs_europe_simple.grib2",
-        "gfs_europe_spatial.grib2",
-        "wind_cf.nc",
-    ]
-    .map(|file| format!("{data}/{file}"));
-
-    for path in files.iter().chain([&wind]) {
-        let name = path.rsplit('/').next().unwrap();
-
-        for g in read(&std::fs::read(path).unwrap()).unwrap() {
-            writeln!(
-                lines,
-                "grid {name} {} {:?} {:?} {:?} {}x{} {:?} {:?}: {}",
-                g.name,
-                g.standard_name,
-                g.units,
-                g.level,
-                g.width,
-                g.height,
-                g.bounds,
-                g.time,
-                digest(&g.values)
-            )
-            .unwrap();
-        }
-    }
-}
-
-fn streets(lines: &mut String) {
-    // Two blocks with a narrow street between them (the crate's unit test's)
-    let (w, h) = (40, 30);
-    let mut points = Vec::new();
-    let block = |points: &mut Vec<f64>, (x0, y0, x1, y1): (f64, f64, f64, f64)| {
-        points.extend([x0, y0, x1, y0, x1, y1, x0, y1]);
-    };
-
-    block(&mut points, (18.0, 5.0, 22.0, 14.0));
-    block(&mut points, (18.0, 16.0, 22.0, 25.0));
-
-    let solid = street::mask(&points, &[0, 4, 8], &[0, 1, 2], w, h);
-
-    writeln!(
-        lines,
-        "street mask: {} solid",
-        solid.iter().map(|&m| usize::from(m)).sum::<usize>()
-    )
-    .unwrap();
-    for east in [true, false] {
-        let (u, v) = street::flow(&solid, w, h, east, 400);
-
-        writeln!(lines, "street flow east {east}: u {}, v {}", digest(&u), digest(&v)).unwrap();
-    }
 }
 
 fn particles(lines: &mut String) {
@@ -135,11 +71,9 @@ fn particles(lines: &mut String) {
 }
 
 #[test]
-fn the_weather_crate_gives_what_it_gave_before_slice_22() {
+fn the_particles_step_as_they_did_before_slice_22() {
     let mut lines = String::new();
 
-    grids(&mut lines);
-    streets(&mut lines);
     particles(&mut lines);
 
     let path = format!("{}/data/characterization.txt", env!("CARGO_MANIFEST_DIR"));

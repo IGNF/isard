@@ -20,8 +20,7 @@ legacy/crates/renderers/wgpu/   the engine exported to JavaScript, on wgpu: the 
                                 the passes; built for the web through WebGPU, and natively
 legacy/crates/renderers/metal/  the second renderer: the scene's lists on Metal without wgpu, compared with wgpu's pictures
 legacy/crates/renderers/scenes/ the scenes both renderers' tests draw, written once: their data and how two pictures compare
-legacy/crates/weather/          GRIB2 and classic NetCDF files read into grids (a model's wind): the grid module of the basemap
-                                workers; the flow layers' particles
+legacy/crates/weather/          the flow layers' particles (GRIB2 and NetCDF read by crates/domain/layers' fields)
 legacy/crates/tools/            the native command line `isard`: data prepared before the map (GeoJSON and GeoTIFF reprojected,
                                 heights, panorama attitudes), the projections checked against PROJ; each crate played on its own
                                 (a file inspected, the tiles a camera chooses, a layer's draw list)
