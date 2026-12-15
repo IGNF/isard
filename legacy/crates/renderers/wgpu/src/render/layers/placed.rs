@@ -7,7 +7,7 @@
 use crate::engine::Engine;
 use crate::render::layers::models::ModelFileLayer;
 use isard_layers::city::models::Instance;
-use isard_layers::city::placed::models::LAMP_HEAD;
+use isard_layers::city::placed::models::{LAMP_HEAD, LAMP_LIGHT};
 use isard_layers::city::placed::trees;
 use wasm_bindgen::prelude::*;
 
@@ -90,6 +90,13 @@ pub fn tree_spacing(source_layer: &str, id: &str) -> f64 {
 #[must_use]
 pub fn lamp_head() -> f64 {
     LAMP_HEAD
+}
+
+/// The color of a street lamp's light at night by default, CSS (`placed::models::LAMP_LIGHT`)
+#[wasm_bindgen(js_name = lampLight)]
+#[must_use]
+pub fn lamp_light() -> String {
+    LAMP_LIGHT.to_owned()
 }
 
 /// The instances of trees standing at `points` (longitude, latitude pairs), each of the feature `features[i]` and

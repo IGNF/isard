@@ -15,6 +15,7 @@ import type {
   isStreet,
   isWoodland,
   lampHead,
+  lampLight,
   loadVectorStyle,
   treeInstances,
   treeSpacing,
@@ -36,6 +37,7 @@ export interface Bindings {
   treeSpacing: typeof treeSpacing;
   treeInstances: typeof treeInstances;
   lampHead: typeof lampHead;
+  lampLight: typeof lampLight;
 }
 
 /**
@@ -212,6 +214,7 @@ export const loadEngine = (url: string | URL): Promise<Bindings> => {
       treeSpacing: bindings.treeSpacing,
       treeInstances: bindings.treeInstances,
       lampHead: bindings.lampHead,
+      lampLight: bindings.lampLight,
     };
 
     return loaded;

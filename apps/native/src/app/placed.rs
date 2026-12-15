@@ -9,7 +9,7 @@ use super::target::MapTarget;
 use super::vectors::SharedStyle;
 use isard_layers::city::models::Glow;
 use isard_layers::city::placed::layer::{self, PlacingTask};
-use isard_layers::city::placed::models::LAMP_HEAD;
+use isard_layers::city::placed::models::{LAMP_HEAD, LAMP_LIGHT};
 use isard_layers::city::placed::trees;
 use isard_layers::maplibre_style::Style;
 use isard_layers::maplibre_style::color::parse_css_color;
@@ -25,9 +25,6 @@ use std::sync::Arc;
 
 /// Tiles placed on at the same time, per kind of things
 const THREADS: usize = 2;
-
-/// The street lamps' light at night, as the SDK's `lamps()` lights them (a warm white)
-const LAMP_LIGHT: &str = "#ffd9a0";
 
 /// A kind of things placed (`--trees`, `--lamps`, `--furniture`)
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -70,8 +67,8 @@ impl Things {
         }
     }
 
-    /// The options of the engine's layer (`PlacedOptions::parse`) over the style layers `placed_on`, the SDK's
-    /// defaults (`cartography/vectortiles/models.ts`), its tiles of level `level`
+    /// The options of the engine's layer (`PlacedOptions::parse`) over the style layers `placed_on`, its tiles of level
+    /// `level`; the rest the kind's defaults (`PlacedDefaults`), as the SDK's
     fn options(self, placed_on: &[&Json], level: u8) -> String {
         match self {
             Self::Trees => {
@@ -85,16 +82,12 @@ impl Things {
                     .collect();
 
                 format!(
-                    r#"{{"trees":{{"spacing":[{}],"max":30000}},"far":{{"density":4,"instances":3}},"near":[350,16],"minZoom":15,"maxTiles":9,"maxInstances":25000,"models":2,"level":{level}}}"#,
+                    r#"{{"trees":{{"spacing":[{}]}},"models":2,"level":{level}}}"#,
                     spacing.join(",")
                 )
             }
-            Self::Lamps => format!(
-                r#"{{"lamps":{{"spacing":30,"max":20000}},"near":[250,17],"minZoom":16,"maxTiles":9,"maxInstances":15000,"models":1,"level":{level}}}"#
-            ),
-            Self::Furniture => format!(
-                r#"{{"furniture":{{"max":20000}},"near":[160,17],"minZoom":16.5,"maxTiles":9,"maxInstances":12000,"models":6,"level":{level}}}"#
-            ),
+            Self::Lamps => format!(r#"{{"lamps":{{}},"models":1,"level":{level}}}"#),
+            Self::Furniture => format!(r#"{{"furniture":{{}},"models":6,"level":{level}}}"#),
         }
     }
 }

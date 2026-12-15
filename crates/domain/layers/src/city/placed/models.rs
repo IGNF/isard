@@ -14,6 +14,9 @@ pub type Color = [f32; 4];
 /// Metres from a street lamp's foot to its head: the part lit at night (`ModelLayer.setGlow`)
 pub const LAMP_HEAD: f64 = 4.6;
 
+/// The color of a street lamp's light at night by default (CSS): a warm white
+pub const LAMP_LIGHT: &str = "#ffd9a0";
+
 /// A broadleaved tree's height (metres): a tree's height from its data scales its model by it (`addTrees`)
 pub const BROADLEAVED_METRES: f64 = 10.2;
 /// A conifer's height (metres)

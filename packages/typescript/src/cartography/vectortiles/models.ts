@@ -15,25 +15,10 @@ import type { Placement } from '../../types.ts';
 import type { PlacedTaskHost } from '../../wasm/isard_webgpu.js';
 import { isStreet } from './companions.ts';
 import type { VectorTilesContext } from './context.ts';
-import { STREET_ZOOM } from './tiles.ts';
 
 /** The kinds of street furniture, a model each, in the order of their numbers
  * (`isard_layers::city::placed::furniture::Kind`) */
 const FURNITURE = ['shelter', 'bin', 'postbox', 'fountain', 'rack', 'bench'] as const;
-
-/** Metres around the ground under the camera where every tree is drawn in full at zoom 16 (twice as far a zoom level
- * out); past them, simplified (`broadleaved-far`, `conifer-far`) */
-const TREES_NEAR: [metres: number, zoom: number] = [350, 16];
-
-/** The simplified trees far away: kept four times as densely as the full ones would be (four times fewer triangles
- * each: a tree twice as far kept as often), three times as many drawn at most */
-const FAR_TREES = { density: 4, instances: 3 };
-
-/** Metres around the ground under the camera where every lamp is drawn at zoom 17; past them, fewer and fewer */
-const LAMPS_NEAR: [metres: number, zoom: number] = [250, 17];
-
-/** Metres around the ground under the camera where every piece of furniture is drawn at zoom 17 */
-const FURNITURE_NEAR: [metres: number, zoom: number] = [160, 17];
 
 /** The options of `VectorTiles.trees` */
 export interface TreesOptions extends Placement {
@@ -87,7 +72,8 @@ interface Placing {
   far?: Model[];
   /** The style layers the worker places on (the tiles' source and its levels) */
   layers: (layer: StyleLayer) => boolean;
-  /** The engine's options given the worker's style layers (`PlacedOptions::parse`), but for `models` and `level` */
+  /** The engine's options given the worker's style layers (`PlacedOptions::parse`), but for `models` and `level`;
+   * those left undefined are the kind's defaults (`PlacedDefaults`) */
   options: (layers: StyleLayer[]) => Record<string, unknown>;
   before?: Layer | undefined;
 }
@@ -186,10 +172,10 @@ export const trees = (context: VectorTilesContext, options: TreesOptions = {}): 
   const {
     layers = (l: StyleLayer) => engine.isWoodland(l.type, l['source-layer'] ?? '', l.id),
     spacing = (l: StyleLayer) => engine.treeSpacing(l['source-layer'] ?? '', l.id),
-    minZoom = STREET_ZOOM,
-    maxTiles = 9,
-    maxTrees = 30000,
-    maxInstances = 25000,
+    minZoom,
+    maxTiles,
+    maxTrees,
+    maxInstances,
     colors,
   } = options;
   const own = options.url !== undefined ? { url: options.url } : options.data && { data: options.data };
@@ -200,8 +186,8 @@ export const trees = (context: VectorTilesContext, options: TreesOptions = {}): 
     layers: (l) => l.type === 'fill' && layers(l),
     options: (list) => ({
       trees: { spacing: list.map((l) => (typeof spacing === 'number' ? spacing : spacing(l))), max: maxTrees },
-      ...(!own && { far: FAR_TREES }),
-      near: TREES_NEAR,
+      // The page's model has no simplified one
+      ...(own && { far: false }),
       minZoom,
       maxTiles,
       maxInstances,
@@ -212,37 +198,30 @@ export const trees = (context: VectorTilesContext, options: TreesOptions = {}): 
 
 /** The street lamps' layer, their heads lit at night */
 export const lamps = (context: VectorTilesContext, options: LampsOptions = {}): ModelLayer => {
-  const {
-    layers = isStreet,
-    spacing = 30,
-    minZoom = 16,
-    maxTiles = 9,
-    maxLamps = 20000,
-    maxInstances = 15000,
-    light = '#ffd9a0',
-  } = options;
+  const { layers = isStreet, spacing, minZoom, maxTiles, maxLamps, maxInstances, light } = options;
+  const engine = loadedEngine();
   const layer = placed(context, {
     models: [{ builtIn: 'lamp' }],
     layers: (l) => l.type === 'line' && layers(l),
-    options: () => ({ lamps: { spacing, max: maxLamps }, near: LAMPS_NEAR, minZoom, maxTiles, maxInstances }),
+    options: () => ({ lamps: { spacing, max: maxLamps }, minZoom, maxTiles, maxInstances }),
     before: options.before,
   });
 
-  layer.setGlow({ from: loadedEngine().lampHead(), color: light });
+  layer.setGlow({ from: engine.lampHead(), color: light ?? engine.lampLight() });
 
   return layer;
 };
 
 /** The layers of the street furniture, a kind each (`FURNITURE`'s order): the first holds the others */
 export const furniture = (context: VectorTilesContext, options: FurnitureOptions = {}): ModelLayer => {
-  const { minZoom = 16.5, maxTiles = 9, maxObjects = 20000, maxInstances = 12000 } = options;
+  const { minZoom, maxTiles, maxObjects, maxInstances } = options;
   const [shelter, ...others] = FURNITURE.map((kind) => ({ builtIn: kind }));
 
   return placed(context, {
     models: [shelter ?? { builtIn: 'shelter' }, ...others],
     // The source of the style's buildings and streets: OpenMapTiles' layers read from its tiles
     layers: (l) => l.type === 'line' || l.type === 'fill',
-    options: () => ({ furniture: { max: maxObjects }, near: FURNITURE_NEAR, minZoom, maxTiles, maxInstances }),
+    options: () => ({ furniture: { max: maxObjects }, minZoom, maxTiles, maxInstances }),
     before: options.before,
   });
 };

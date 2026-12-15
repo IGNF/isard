@@ -207,10 +207,74 @@ pub struct PlacedOptions {
     pub level: u8,
 }
 
+/// What a kind of things is placed with when the page (`VectorTiles.trees`, `lamps`, `furniture`) or the application
+/// does not say: the one place these numbers are written
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PlacedDefaults {
+    /// Metres around the ground under the camera where every thing is drawn, at zoom `near_zoom`
+    pub near_metres: f64,
+    /// The zoom `near_metres` is at
+    pub near_zoom: f64,
+    /// Nothing below this zoom
+    pub min_zoom: f64,
+    /// The tiles around the view at most
+    pub max_tiles: usize,
+    /// Things in a tile at most
+    pub max_per_tile: u32,
+    /// Things drawn at most
+    pub max_instances: f64,
+    /// The simplified models far away, for the built-in models that have them
+    pub far: Option<Far>,
+}
+
+impl PlacedDefaults {
+    /// Trees: every one in full within 350 m at zoom 16; past them simplified, kept four times as densely as the full
+    /// ones would be (four times fewer triangles each: a tree twice as far kept as often), three times as many drawn at
+    /// most; from the streets' zoom (15) on
+    pub const TREES: Self = Self {
+        near_metres: 350.0,
+        near_zoom: 16.0,
+        min_zoom: 15.0,
+        max_tiles: 9,
+        max_per_tile: 30_000,
+        max_instances: 25_000.0,
+        far: Some(Far {
+            density: 4.0,
+            instances: 3.0,
+        }),
+    };
+
+    /// Street lamps: every one within 250 m at zoom 17, past them fewer and fewer; from zoom 16 on
+    pub const LAMPS: Self = Self {
+        near_metres: 250.0,
+        near_zoom: 17.0,
+        min_zoom: 16.0,
+        max_tiles: 9,
+        max_per_tile: 20_000,
+        max_instances: 15_000.0,
+        far: None,
+    };
+
+    /// Street furniture: every piece within 160 m at zoom 17; from zoom 16.5 on
+    pub const FURNITURE: Self = Self {
+        near_metres: 160.0,
+        near_zoom: 17.0,
+        min_zoom: 16.5,
+        max_tiles: 9,
+        max_per_tile: 20_000,
+        max_instances: 12_000.0,
+        far: None,
+    };
+}
+
+/// Metres between two street lamps along a street by default (every other one on its other side)
+pub const LAMP_SPACING: f64 = 30.0;
+
 impl PlacedOptions {
     /// The options as the page writes them, a JSON object: `trees` (`{ spacing: [..], max }`), `lamps`
-    /// (`{ spacing, max }`) or `furniture` (`{ max }`), `models`, `far` (`{ density, instances }`, optional), `near`
-    /// (`[metres, zoom]`), `minZoom`, `maxTiles`, `maxInstances`, `level`
+    /// (`{ spacing, max }`) or `furniture` (`{ max }`), `models`, `level`; and, each left out for the kind's
+    /// `PlacedDefaults`: `far` (`{ density, instances }`, or `false` for none), `near` (`[metres, zoom]`), `minZoom`,
+    /// `maxTiles`, `maxInstances`, the kind's `max` and the lamps' `spacing`
     ///
     /// # Errors
     ///
@@ -222,39 +286,51 @@ impl PlacedOptions {
                 .and_then(Json::as_f64)
                 .ok_or_else(|| format!("the placed things' options have no number {key}"))
         };
-        let max = |of: &Json| number(of, "max").map(|m| m as u32);
-        let placing = match (json.get("trees"), json.get("lamps"), json.get("furniture")) {
-            (Some(trees), None, None) => Placing::Trees {
-                spacing: trees
+        let given = |of: &Json, key: &str, default: f64| of.get(key).and_then(Json::as_f64).unwrap_or(default);
+        let (placing, defaults) = match (json.get("trees"), json.get("lamps"), json.get("furniture")) {
+            (Some(trees), None, None) => {
+                let spacing = trees
                     .get("spacing")
                     .and_then(Json::as_array)
                     .ok_or("the trees' options have no spacing per style layer")?
                     .iter()
                     .map(|s| s.as_f64().unwrap_or(0.0))
-                    .collect(),
-                max: max(trees)?,
-            },
-            (None, Some(lamps), None) => Placing::Lamps {
-                spacing: number(lamps, "spacing")?,
-                max: max(lamps)?,
-            },
-            (None, None, Some(furniture)) => Placing::Furniture { max: max(furniture)? },
+                    .collect();
+                let max = given(trees, "max", f64::from(PlacedDefaults::TREES.max_per_tile)) as u32;
+
+                (Placing::Trees { spacing, max }, PlacedDefaults::TREES)
+            }
+            (None, Some(lamps), None) => {
+                let spacing = given(lamps, "spacing", LAMP_SPACING);
+                let max = given(lamps, "max", f64::from(PlacedDefaults::LAMPS.max_per_tile)) as u32;
+
+                (Placing::Lamps { spacing, max }, PlacedDefaults::LAMPS)
+            }
+            (None, None, Some(furniture)) => {
+                let max = given(furniture, "max", f64::from(PlacedDefaults::FURNITURE.max_per_tile)) as u32;
+
+                (Placing::Furniture { max }, PlacedDefaults::FURNITURE)
+            }
             _ => return Err("the placed things are trees, lamps or furniture".to_owned()),
         };
-        let near: Vec<Option<f64>> = json
-            .get("near")
-            .and_then(Json::as_array)
-            .map(|n| n.iter().map(Json::as_f64).collect())
-            .unwrap_or_default();
-        let &[Some(near_metres), Some(near_zoom)] = near.as_slice() else {
-            return Err("the placed things' options have no near [metres, zoom]".to_owned());
+        let (near_metres, near_zoom) = match json.get("near").and_then(Json::as_array) {
+            Some(near) => {
+                let near: Vec<Option<f64>> = near.iter().map(Json::as_f64).collect();
+                let &[Some(metres), Some(zoom)] = near.as_slice() else {
+                    return Err("the placed things' near is not [metres, zoom]".to_owned());
+                };
+
+                (metres, zoom)
+            }
+            None => (defaults.near_metres, defaults.near_zoom),
         };
         let far = match json.get("far") {
+            None => defaults.far,
+            Some(Json::Bool(false)) => None,
             Some(far) => Some(Far {
                 density: number(far, "density")?,
                 instances: number(far, "instances")?,
             }),
-            None => None,
         };
 
         Ok(Self {
@@ -263,9 +339,9 @@ impl PlacedOptions {
             far,
             near_metres,
             near_zoom,
-            min_zoom: number(&json, "minZoom")?,
-            max_tiles: number(&json, "maxTiles")? as usize,
-            max_instances: number(&json, "maxInstances")?,
+            min_zoom: given(&json, "minZoom", defaults.min_zoom),
+            max_tiles: given(&json, "maxTiles", defaults.max_tiles as f64) as usize,
+            max_instances: given(&json, "maxInstances", defaults.max_instances),
             level: number(&json, "level")? as u8,
         })
     }
@@ -571,6 +647,28 @@ mod tests {
         assert_eq!(options.model_layers(), 4);
         assert_eq!(options.near_radius(15.0), 700.0);
         assert!(PlacedOptions::parse(r#"{"lamps":{"max":1},"models":1}"#).is_err());
+    }
+
+    #[test]
+    fn options_left_out_are_the_kinds_defaults() {
+        let lamps = PlacedOptions::parse(r#"{"lamps":{},"models":1,"level":14}"#).unwrap();
+        let trees = PlacedOptions::parse(r#"{"trees":{"spacing":[9]},"far":false,"models":1,"level":14}"#).unwrap();
+
+        assert_eq!(
+            lamps.placing,
+            Placing::Lamps {
+                spacing: LAMP_SPACING,
+                max: PlacedDefaults::LAMPS.max_per_tile
+            }
+        );
+        assert_eq!(lamps.min_zoom, PlacedDefaults::LAMPS.min_zoom);
+        assert_eq!(
+            PlacedOptions::parse(r#"{"trees":{"spacing":[9]},"models":2,"level":14}"#)
+                .unwrap()
+                .far,
+            PlacedDefaults::TREES.far
+        );
+        assert_eq!(trees.far, None);
     }
 
     /// The bounds of a view of the whole world
