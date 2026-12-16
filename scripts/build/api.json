@@ -196,6 +196,10 @@
         }
       ]
     },
+    "addSceneImage": {
+      "doc": "An image in the scene, a layer of the map: thrown from no camera yet (nothing drawn) until its place is set\n(`setSceneImagePlace`), opaque, its image copied after (`setSceneImageFrame`); its id, removed by `removeLayer`\n\n# Errors\n\nThrows (to JavaScript) when a projector's depth passes the GPU's largest texture",
+      "params": []
+    },
     "addStreetWind": {
       "doc": "A street wind layer of `particles` particles (default 16384) with trails of `trail` positions (default 24),\nwithout streets yet (`setStreetWindStreets`)\n\n# Errors\n\nThrows (to JavaScript) when the trails need a table past the GPU's largest texture",
       "params": [
@@ -5070,6 +5074,127 @@
     },
     {
       "api": {
+        "base": "ProjectedImageBase",
+        "class": true,
+        "converters": "./scene-images.ts",
+        "deps": "map: GeoMap",
+        "engine_add": "addSceneImage",
+        "file": "imagery/projected-image.api.ts",
+        "map_layer": true,
+        "method": "addProjectedImage",
+        "options": "ProjectedImageOptions",
+        "types": "imagery/module.api.ts: ProjectorCamera"
+      },
+      "deps": [
+        {
+          "name": "map",
+          "type": "GeoMap"
+        }
+      ],
+      "doc": "Throws a photo onto the scene from the camera that took it, as it saw it (an oblique aerial photo, a terrestrial\none, a historical survey over today's model): on the relief, the 3D Tiles, the extrusions and the models within its\nangles of view and its range, hidden where it does not see, as a video from a camera (`addVideo`). Several are laid\nin the order added, the last over the others. Shown once the photo is read (shrunk to 8192 pixels a side at most)",
+      "kind": "class",
+      "methods": [
+        {
+          "api": {
+            "convert": "sendCamera",
+            "setting": "camera"
+          },
+          "async": false,
+          "doc": "The camera that took it: moved, or turned",
+          "export": "set_camera",
+          "flags": [],
+          "name": "set_camera",
+          "params": [
+            {
+              "api": {
+                "ts": "ProjectorCamera"
+              },
+              "name": "camera",
+              "type": "Page"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "default": "1",
+            "engine": "setSceneImageOpacity",
+            "setting": "opacity"
+          },
+          "async": false,
+          "doc": "0 to 1",
+          "export": "set_opacity",
+          "flags": [],
+          "name": "set_opacity",
+          "params": [
+            {
+              "name": "opacity",
+              "type": "f32"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "convert": "sendFrame",
+            "internal": true,
+            "setting": "bitmap"
+          },
+          "async": false,
+          "doc": "The photo as read, once it is (an image bitmap, closed once the photo is removed)",
+          "export": "set_bitmap",
+          "flags": [],
+          "name": "set_bitmap",
+          "params": [
+            {
+              "api": {
+                "ts": "ImageBitmap | undefined"
+              },
+              "name": "bitmap",
+              "type": "Option<Page>"
+            }
+          ],
+          "returns": null
+        }
+      ],
+      "name": "ProjectedImage"
+    },
+    {
+      "api": {
+        "options": true
+      },
+      "doc": "What `map.addProjectedImage` takes",
+      "fields": [
+        {
+          "api": {
+            "required": true,
+            "ts": "string | HTMLImageElement | Blob | ImageBitmap"
+          },
+          "doc": "The photo: a URL (from another origin, it must allow it: CORS), an image of the page, a file or an image bitmap",
+          "name": "image",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {
+            "required": true,
+            "ts": "ProjectorCamera"
+          },
+          "doc": "The camera that took it: on the relief, the 3D Tiles, the extrusions and the models it sees, hidden where it\ndoes not see",
+          "name": "camera",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {},
+          "doc": "0 to 1 (default 1)",
+          "name": "opacity",
+          "type": "Option<f32>"
+        }
+      ],
+      "kind": "struct",
+      "name": "ProjectedImageOptions"
+    },
+    {
+      "api": {
         "json": true,
         "module": "imagery",
         "record": true
@@ -7744,6 +7869,166 @@
       ],
       "kind": "struct",
       "name": "VectorsOptions"
+    },
+    {
+      "api": {
+        "base": "VideoBase",
+        "class": true,
+        "converters": "./scene-images.ts",
+        "deps": "map: GeoMap",
+        "engine_add": "addSceneImage",
+        "file": "imagery/video.api.ts",
+        "map_layer": true,
+        "method": "addVideo",
+        "options": "VideoOptions",
+        "types": "imagery/module.api.ts: ProjectorCamera, KlvFrame; imagery/scene-images.ts: QuadCorners"
+      },
+      "deps": [
+        {
+          "name": "map",
+          "type": "GeoMap"
+        }
+      ],
+      "doc": "A video in the scene. From a `camera`, thrown onto the scene as it saw it (a street camera's stream on the buildings\nit sees, a drone's video on the relief, each frame from its camera of the video's KLV metadata: `klv`): on the\nrelief, the 3D Tiles, the extrusions and the models within its angles of view and its range, hidden where it does\nnot see: the relief within its range is loaded for it, wherever the view is (a camera off screen); the extrusions,\n3D Tiles and models hide only as the map loaded them for its view. On `corners`, laid on a quad in space (a screen,\na façade), hidden behind what stands before it. Its frames are copied as they come; its `element` is played,\npaused and sought as any video",
+      "kind": "class",
+      "methods": [
+        {
+          "api": {
+            "companion": "packetsChanged",
+            "convert": "sendPackets",
+            "default": "Array.isArray(options.klv) ? options.klv : undefined",
+            "setting": "packets"
+          },
+          "async": false,
+          "doc": "The packets of its metadata (MISB ST 0601), as soon as they are read: each frame thrown from the camera of the\nvideo's time. Undefined: none",
+          "export": "set_packets",
+          "flags": [],
+          "name": "set_packets",
+          "params": [
+            {
+              "api": {
+                "ts": "readonly KlvFrame[] | undefined"
+              },
+              "name": "packets",
+              "type": "Option<Page>"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "companion": "cameraChanged",
+            "convert": "sendCamera",
+            "setting": "camera"
+          },
+          "async": false,
+          "doc": "The camera it is thrown from, moved or turned (a video on a quad then thrown from it); undefined: on its quad,\nor from its metadata's cameras",
+          "export": "set_camera",
+          "flags": [],
+          "name": "set_camera",
+          "params": [
+            {
+              "api": {
+                "ts": "ProjectorCamera | undefined"
+              },
+              "name": "camera",
+              "type": "Option<Page>"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "companion": "cornersChanged",
+            "convert": "sendCorners",
+            "setting": "corners"
+          },
+          "async": false,
+          "doc": "The quad it is laid on, its corners moved (a video thrown from a camera then laid on it); undefined: thrown\nfrom its camera",
+          "export": "set_corners",
+          "flags": [],
+          "name": "set_corners",
+          "params": [
+            {
+              "api": {
+                "ts": "QuadCorners | undefined"
+              },
+              "name": "corners",
+              "type": "Option<Page>"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "default": "1",
+            "engine": "setSceneImageOpacity",
+            "setting": "opacity"
+          },
+          "async": false,
+          "doc": "0 to 1",
+          "export": "set_opacity",
+          "flags": [],
+          "name": "set_opacity",
+          "params": [
+            {
+              "name": "opacity",
+              "type": "f32"
+            }
+          ],
+          "returns": null
+        }
+      ],
+      "name": "Video"
+    },
+    {
+      "api": {
+        "options": true
+      },
+      "doc": "What `map.addVideo` takes: the video, and one of `camera`, `corners` or `klv`",
+      "fields": [
+        {
+          "api": {
+            "required": true,
+            "ts": "HTMLVideoElement | string"
+          },
+          "doc": "The video: an element of the page (its source a file, an HLS or WebRTC stream), or a URL played muted and\nlooping. From another origin, it must allow it (CORS)",
+          "name": "video",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {
+            "ts": "ProjectorCamera"
+          },
+          "doc": "The camera it is thrown from: on the relief, the 3D Tiles, the extrusions and the models it sees, hidden where\nit does not see",
+          "name": "camera",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {
+            "ts": "QuadCorners"
+          },
+          "doc": "The quad it is laid on, hidden behind what stands before it",
+          "name": "corners",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {
+            "ts": "string | ArrayBuffer | Uint8Array | readonly KlvFrame[]"
+          },
+          "doc": "Its metadata (MISB ST 0601), each frame thrown from the camera it was taken from as the video plays: the\nvideo's own MPEG-TS file or a stream of KLV packets (a URL, its bytes), or the packets read (`parseKlv`)",
+          "name": "klv",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {},
+          "doc": "0 to 1 (default 1)",
+          "name": "opacity",
+          "type": "Option<f32>"
+        }
+      ],
+      "kind": "struct",
+      "name": "VideoOptions"
     },
     {
       "api": {

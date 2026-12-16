@@ -183,8 +183,9 @@ export {
   panoramaxSequence,
   panoramaxStyle,
 } from './imagery/panoramax.ts';
-export type { ProjectedImage, ProjectedImageOptions } from './imagery/projected-image.ts';
-export type { QuadCorner, QuadCorners, Video, VideoOptions, VideoPlace } from './imagery/video.ts';
+export type { ProjectedImage, ProjectedImageOptions } from './imagery/projected-image.api.ts';
+export type { QuadCorner, QuadCorners } from './imagery/scene-images.ts';
+export type { Video, VideoOptions } from './imagery/video.api.ts';
 export type { CanvasFrame, CustomFrame, CustomLayerInterface } from './layers/custom.ts';
 export { CustomLayer } from './layers/custom.ts';
 export { Layer } from './layers/layers.ts';

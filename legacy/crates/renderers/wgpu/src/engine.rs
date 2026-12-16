@@ -129,8 +129,8 @@ pub struct Engine {
     viewshed: Option<analysis::viewshed::Viewshed>,
     /// The volume cutting the 3D layers (`setClipVolume`)
     clip_volume: Option<isard_core::analysis::clip::ClipVolume>,
-    /// A panorama's images, cameras' images and images on quads in the scene (`setPanorama`, `addProjector`,
-    /// `addQuad`)
+    /// The panorama the page set and the projectors' depth (`setPanorama`); the videos and photos in the scene are
+    /// layers (`addSceneImage`)
     imagery: imagery::Imagery,
     /// Lines of sight drawn (`setSightLines`)
     sights: Option<analysis::sights::Sights>,

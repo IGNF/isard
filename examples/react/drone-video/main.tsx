@@ -33,7 +33,7 @@ const App = () => {
 
     let request = 0;
     const track = () => {
-      const view = flight.video.klv && chase(flight.video.klv, flight.video.element.currentTime);
+      const view = chase(flight.video.getPackets() ?? [], flight.video.element.currentTime);
 
       if (view) flight.map.setCamera(view);
       request = requestAnimationFrame(track);

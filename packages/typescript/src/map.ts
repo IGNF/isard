@@ -58,8 +58,6 @@ import { type CrsLike, getCrs, gridNorth } from './geodesy/geodesy.api.ts';
 import { photoModel } from './imagery/module.api.ts';
 import { panoramaHost } from './imagery/panorama-host.ts';
 import { loadPanoramas, type PanoramaOptions, type Panoramas } from './imagery/panoramas.ts';
-import { ProjectedImage, type ProjectedImageOptions, readPhoto } from './imagery/projected-image.ts';
-import { Video, type VideoOptions } from './imagery/video.ts';
 import { CustomLayer, type CustomLayerInterface } from './layers/custom.ts';
 import type { Layer } from './layers/layers.ts';
 import { ShaderLayer, type ShaderLayerOptions } from './layers/shader.ts';
@@ -879,14 +877,13 @@ export class GeoMap extends GeoMapApi {
 
   /** The viewshed set, set again in a new engine */
   private viewshed: ViewshedOptions | readonly ViewshedOptions[] | undefined;
-  /** The videos and the photos in the scene, given again to a new engine */
+  /** The effects and the followed WFS, given again to a new engine */
   private readonly inScene = new Set<InScene>();
   /** The lines of sight drawn, given again to a new engine */
   private readonly sightLines = new Set<LineOfSight>();
-  /** What the videos and the photos need of the map */
+  /** What the effects and the followed WFS need of the map */
   private readonly sceneHost: SceneHost = {
     requestRender: () => this.requestRender(),
-    elevationAt: (lonLat) => this.elevationAt(lonLat),
     forget: (item) => this.inScene.delete(item),
   };
 
@@ -935,23 +932,6 @@ export class GeoMap extends GeoMapApi {
     return effect;
   }
 
-  /** A video in the scene. From a `camera`, thrown onto the scene as it saw it (a street camera's stream on the
-   * buildings it sees, a drone's video on the relief): on the relief, the 3D Tiles, the extrusions and the models within
-   * its angles of view and its range, hidden where it does not see: the relief within its range is loaded for it,
-   * wherever the view is (a camera off screen); the extrusions, 3D Tiles and models hide only as the map loaded them for
-   * its view.
-   * On `corners`, laid on a quad in space (a screen, a façade), hidden behind what stands before it. Its frames are
-   * copied as they come; `remove()` takes it off */
-  addVideo(options: VideoOptions): Video {
-    const video = new Video(this.sceneHost, options);
-
-    this.inScene.add(video);
-    video.attach(this.engine);
-    this.requestRender();
-
-    return video;
-  }
-
   /** Whether a point sees another: the solid scene's depth drawn from the one looking at the other (the relief, the 3D
    * Tiles, the extrusions, the models; what the map has loaded for its view only: `addLineOfSight` loads the relief
    * along its line), the first surface in the way placed along the line, the relief's profile under it. Resolves once
@@ -981,26 +961,6 @@ export class GeoMap extends GeoMapApi {
     drawSights: () => drawSights(this.engine, [...this.sightLines]),
     forget: (line) => this.sightLines.delete(line),
   };
-
-  /** Throws a photo onto the scene from the camera that took it, as it saw it (an oblique aerial photo, a terrestrial
-   * one, a historical survey over today's model): on the relief, the 3D Tiles, the extrusions and the models within its
-   * angles of view and its range, hidden where it does not see, as a video from a camera (`addVideo`). Several are
-   * laid in the order added, the last over the others. Resolves once the photo is read (shrunk to 8192 pixels a side
-   * at most); `remove()` takes it off */
-  async addProjectedImage(options: ProjectedImageOptions): Promise<ProjectedImage> {
-    const bitmap = await readPhoto(options.image);
-    const photo = new ProjectedImage(this.sceneHost, bitmap, options);
-
-    if (this.gone) {
-      bitmap.close();
-      throw new Error('isard: the map was destroyed before the photo was read');
-    }
-    this.inScene.add(photo);
-    photo.attach(this.engine);
-    this.requestRender();
-
-    return photo;
-  }
 
   private clipVolume: ClipVolume | undefined;
   /** The clipping volume's handles over the map, while it has them */

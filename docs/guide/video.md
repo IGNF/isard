@@ -58,7 +58,7 @@ const video = map.addVideo({
   klv: 'https://example.org/flight.ts', // its MPEG-TS file, a stream of KLV packets alone, their bytes, or parseKlv's
 });
 
-video.klv; // the packets, once read: their time, the platform's attitude, the sensor's place, angles and fields of view
+video.getPackets(); // the packets, once read: their time, the platform's attitude, the sensor's place, angles and fields of view
 ```
 
 - **The packets**: `parseKlv` reads an MPEG-TS stream (the video's own file: its metadata's elementary stream, each
@@ -89,7 +89,7 @@ historical survey laid over today's model.
 ::: code-group
 
 ```ts [TypeScript]
-const photo = await map.addProjectedImage({
+const photo = map.addProjectedImage({
   image: 'https://example.org/front.jpg', // or an <img>, a file (Blob), an ImageBitmap
   camera: { position: [2.351269, 48.856956], height: 1.6, direction: 119, tilt: 26.5, fov: 43, range: 300 },
 });
