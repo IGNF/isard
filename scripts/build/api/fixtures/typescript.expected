@@ -124,6 +124,15 @@ export class DotLayer<P = Properties> extends FeatureLayer<P, DotStyle<P>> {
   }
 }
 
+
+── packages/typescript/src/map/feature-layers.api.ts
+// Made by `bun run api` from the Rust declarations (scripts/build/api.json): not to edit
+/** The declared feature layers of every trade, as the map adds them: `map.add`'s descriptions and dispatch, the
+ * bindings' keys */
+
+import type { DotLayer, DotOptions } from '../data/features.api.ts';
+import type { Properties } from '../util/geojson.ts';
+
 /** The declared feature layers' types */
 export type FeatureLayerType = 'dots';
 

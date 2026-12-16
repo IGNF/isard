@@ -263,6 +263,7 @@ export type {
 export type {
   ArchiveOptions,
   BlankTile,
+  BuiltInColors,
   ClassStyle,
   Edl,
   EdlStyle,
