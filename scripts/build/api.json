@@ -86,7 +86,7 @@
       ]
     },
     "addModels": {
-      "doc": "A layer of a model file at `url` (resolved against the page, or a `blob:` URL of the page's bytes): a glTF\nbinary, or a COLLADA document (`format` `\"collada\"`, its textures next to it), loaded by the map's model tasks\n(`setModelTasks`), its instances to come (`setModelInstances`), placed at the map's time (`setMapTime`);\n`altitude_reference` `\"sea\"`: their altitudes above the ellipsoid, else above the relief. A model that fails to\nload or decode, or a format not known, leaves the layer empty. This export and `ModelTaskHost.start`, with their\n`format` as a string, leave the legacy engine with slice 8 (the engine and the map, `docs/contribute/target.md`)",
+      "doc": "A layer of a model file at `url` (resolved against the page, or a `blob:` URL of the page's bytes): a glTF\nbinary, or a COLLADA document (`format` `\"collada\"`, its textures next to it), loaded by the map's model tasks\n(`setModelTasks`), its instances to come (`setModelInstances`), placed at the map's time (`setMapTime`);\n`altitude_reference` `\"sea\"`: their altitudes above the ellipsoid, else above the relief. `built_in`: a model\nisard makes in place of a file (`placed::models::BuiltInModel::of`: a tree, a street lamp, street furniture), a\ntree's `colors` its trunk's then its crown's (linear RGBA; not numbers: its own). A model that fails to load or decode, or a format or\na built-in model not known, leaves the layer empty. This export and `ModelTaskHost.start`, with their\n`format` as a string, leave the legacy engine with slice 8 (the engine and the map, `docs/contribute/target.md`)",
       "params": [
         {
           "name": "url",
@@ -99,6 +99,14 @@
         {
           "name": "format",
           "type": "Option<String>"
+        },
+        {
+          "name": "built_in",
+          "type": "Option<String>"
+        },
+        {
+          "name": "colors",
+          "type": "Option<Vec<f32>>"
         }
       ]
     },
@@ -601,6 +609,32 @@
       ],
       "kind": "struct",
       "name": "BlankTile"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "A built-in tree's colors in place of its own: linear RGBA, as glTF's `baseColorFactor`",
+      "fields": [
+        {
+          "api": {
+            "ts": "[number, number, number, number]"
+          },
+          "doc": "Its trunk's",
+          "name": "trunk",
+          "type": "Option<[f64;4]>"
+        },
+        {
+          "api": {
+            "ts": "[number, number, number, number]"
+          },
+          "doc": "Its crown's",
+          "name": "crown",
+          "type": "Option<[f64;4]>"
+        }
+      ],
+      "kind": "struct",
+      "name": "BuiltInColors"
     },
     {
       "api": {
@@ -1353,6 +1387,417 @@
       ],
       "kind": "struct",
       "name": "EdlStyle"
+    },
+    {
+      "api": {
+        "base": "ExtrusionLayerBase",
+        "class": true,
+        "converters": "./extrusions.ts",
+        "deps": "map: GeoMap",
+        "file": "city/extrusions.api.ts",
+        "method": "addExtrusions",
+        "options": "ExtrusionOptions",
+        "rows": "polygons",
+        "style": "ExtrusionStyle",
+        "types": "city/extrusions.ts: PolygonArrays, TileKey; networks/network.ts: NetworkLayer"
+      },
+      "deps": [
+        {
+          "name": "map",
+          "type": "GeoMap"
+        }
+      ],
+      "doc": "Extruded polygons (buildings), styled per feature like the other feature layers, coming in tiles (or one set): an\napplication loading a tiled source (BD TOPO vector tiles…) hands each tile's buildings to `setTile` and drops them\nwith `removeTile`. Colored by their color, by a value per building through the ramp (water at a building), or by\nthe node values of a network layer (`linkNetwork`: the travel time to each building, recolored with the network)",
+      "kind": "class",
+      "methods": [
+        {
+          "api": {
+            "send": "restyle"
+          },
+          "async": false,
+          "doc": "Its style; a change gives some of it, the rest kept. A new roof builds its blocks again; the rest is evaluated\nagain building by building",
+          "export": "set_style",
+          "flags": [],
+          "name": "set_style",
+          "params": [
+            {
+              "api": {
+                "ts": "Partial<ExtrusionStyle<P>>"
+              },
+              "name": "style",
+              "type": "Page"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "send": "showing"
+          },
+          "async": false,
+          "doc": "Shows or hides the layer (`setStyle({ visible })`)",
+          "export": "set_visible",
+          "flags": [],
+          "name": "set_visible",
+          "params": [
+            {
+              "name": "visible",
+              "type": "bool"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "send": "filtering"
+          },
+          "async": false,
+          "doc": "Shows only the buildings the filter keeps (`setStyle({ filter })`); undefined shows them all",
+          "export": "set_filter",
+          "flags": [],
+          "name": "set_filter",
+          "params": [
+            {
+              "api": {
+                "ts": "Filter<P> | undefined"
+              },
+              "name": "filter",
+              "type": "Page"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "send": "drapeWith"
+          },
+          "async": false,
+          "doc": "A raster layer draped on its roofs by default (see `Drape`); undefined: none",
+          "export": "set_drape",
+          "flags": [],
+          "name": "set_drape",
+          "params": [
+            {
+              "api": {
+                "ts": "Drape | undefined"
+              },
+              "name": "drape",
+              "type": "Page"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "send": "replaceData"
+          },
+          "async": false,
+          "doc": "Replaces the set given as `data`",
+          "export": "set_data",
+          "flags": [],
+          "name": "set_data",
+          "params": [
+            {
+              "api": {
+                "ts": "FeatureData<P>"
+              },
+              "name": "data",
+              "type": "Page"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "send": "putTile"
+          },
+          "async": false,
+          "doc": "Adds or replaces the buildings of a tile: GeoJSON, or typed arrays with the properties of each feature",
+          "export": "set_tile",
+          "flags": [],
+          "name": "set_tile",
+          "params": [
+            {
+              "api": {
+                "ts": "TileKey"
+              },
+              "name": "key",
+              "type": "Page"
+            },
+            {
+              "api": {
+                "ts": "FeatureData<P> | { arrays: PolygonArrays; properties: P[] }"
+              },
+              "name": "data",
+              "type": "Page"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "send": "dropTile"
+          },
+          "async": false,
+          "doc": "Drops the buildings of a tile",
+          "export": "remove_tile",
+          "flags": [],
+          "name": "remove_tile",
+          "params": [
+            {
+              "api": {
+                "ts": "TileKey"
+              },
+              "name": "key",
+              "type": "Page"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "returns": "TileKey[]",
+            "send": "keysOfTiles"
+          },
+          "async": false,
+          "doc": "The keys of the tiles held",
+          "export": "tile_keys",
+          "flags": [],
+          "name": "tile_keys",
+          "params": [],
+          "returns": null
+        },
+        {
+          "api": {
+            "returns": "readonly P[]",
+            "send": "propertiesOf"
+          },
+          "async": false,
+          "doc": "The properties of the features of a tile (or of the data)",
+          "export": "properties",
+          "flags": [],
+          "name": "properties",
+          "params": [
+            {
+              "api": {
+                "ts": "TileKey"
+              },
+              "name": "key",
+              "type": "Option<Page>"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "returns": "Feature<P> | undefined",
+            "send": "featureOf"
+          },
+          "async": false,
+          "doc": "The feature of a picked index (its geometry if given as GeoJSON): tiles are numbered one after the other, in the\norder they were added",
+          "export": "feature_at",
+          "flags": [],
+          "name": "feature_at",
+          "params": [
+            {
+              "name": "index",
+              "type": "u32"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "returns": "{ key: TileKey | undefined; index: number } | undefined",
+            "send": "tileOf"
+          },
+          "async": false,
+          "doc": "The tile and the index in it of a picked index",
+          "export": "tile_at",
+          "flags": [],
+          "name": "tile_at",
+          "params": [
+            {
+              "name": "index",
+              "type": "u32"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "send": "putValues"
+          },
+          "async": false,
+          "doc": "One value per building of a tile (or of the data), colored through the ramp; NaN keeps a building's color",
+          "export": "set_values",
+          "flags": [],
+          "name": "set_values",
+          "params": [
+            {
+              "api": {
+                "ts": "Float32Array | undefined"
+              },
+              "name": "values",
+              "type": "Page"
+            },
+            {
+              "api": {
+                "ts": "TileKey"
+              },
+              "name": "key",
+              "type": "Option<Page>"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "send": "link"
+          },
+          "async": false,
+          "doc": "Colors the buildings by the node values of a network layer, recolored with it: each building takes min(value(A)\n+ cost from A, value(B) + cost from B) from its anchors (`setAnchors`), through the ramp, up to `max` (default\nnone; above, or unreached: its own color). Undefined: back to the buildings' own values",
+          "export": "link_network",
+          "flags": [],
+          "name": "link_network",
+          "params": [
+            {
+              "api": {
+                "ts": "NetworkLayer | undefined"
+              },
+              "name": "network",
+              "type": "Page"
+            },
+            {
+              "name": "max",
+              "type": "Option<f64>"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "send": "putAnchors"
+          },
+          "async": false,
+          "doc": "Per building of a tile (or of the data): node A, node B, cost from A, cost from B (4 floats each)",
+          "export": "set_anchors",
+          "flags": [],
+          "name": "set_anchors",
+          "params": [
+            {
+              "api": {
+                "ts": "Float32Array"
+              },
+              "name": "anchors",
+              "type": "Page"
+            },
+            {
+              "api": {
+                "ts": "TileKey"
+              },
+              "name": "key",
+              "type": "Option<Page>"
+            }
+          ],
+          "returns": null
+        }
+      ],
+      "name": "ExtrusionLayer"
+    },
+    {
+      "api": {
+        "options": true
+      },
+      "doc": "What `map.addExtrusions` takes",
+      "fields": [
+        {
+          "api": {
+            "optional": true,
+            "ts": "FeatureData<P>"
+          },
+          "doc": "Polygon and MultiPolygon features, as one set (tiles come with `setTile`)",
+          "name": "data",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "option": true,
+            "ts": "Drape | undefined"
+          },
+          "doc": "A raster layer draped on the roofs (`setDrape`): an ortho or a solar potential",
+          "name": "drape",
+          "type": "Page"
+        }
+      ],
+      "kind": "struct",
+      "name": "ExtrusionOptions"
+    },
+    {
+      "api": {
+        "style": true
+      },
+      "doc": "An extruded building's style: its color, its heights, its roof, its facades",
+      "fields": [
+        {
+          "api": {
+            "flatten": true
+          },
+          "doc": "",
+          "name": "layer",
+          "type": "FeatureLayerStyle"
+        },
+        {
+          "api": {
+            "default": "'#e4e1dc'"
+          },
+          "doc": "CSS color (default `#e4e1dc`)",
+          "name": "color",
+          "type": "Styled<Color>"
+        },
+        {
+          "api": {
+            "default": "6"
+          },
+          "doc": "Height of the roof over the ground, metres (default 6)",
+          "name": "height",
+          "type": "Styled<f64>"
+        },
+        {
+          "api": {
+            "default": "0"
+          },
+          "doc": "Height of the foot of the walls, metres (default 0)",
+          "name": "base",
+          "type": "Styled<f64>"
+        },
+        {
+          "api": {
+            "default": "'flat'"
+          },
+          "doc": "Its roof's shape (default `flat`): one of OpenStreetMap's `roof:shape` (hipped, gabled, pyramidal, mansard; the\nothers drawn as the nearest of them), or `generated` from its outline (hipped or gabled under 450 m², a mansard\nunder 3000 m², flat past that). Fitted into the building's height, at most half of it",
+          "name": "roof",
+          "type": "Styled<String>"
+        },
+        {
+          "api": {
+            "default": "Number.NaN"
+          },
+          "doc": "Its roof's height over the walls' top, metres (default: as its slopes make it)",
+          "name": "roof_height",
+          "type": "Styled<f64>"
+        },
+        {
+          "api": {
+            "default": "false"
+          },
+          "doc": "The walls show their windows: glass by day, some lit at night (default false: only the lit ones)",
+          "name": "facades",
+          "type": "bool"
+        }
+      ],
+      "kind": "struct",
+      "name": "ExtrusionStyle"
     },
     {
       "api": {
@@ -3479,6 +3924,24 @@
         {
           "api": {
             "option": true,
+            "ts": "'broadleaved' | 'conifer' | 'broadleaved-far' | 'conifer-far' | 'lamp' | 'shelter' | 'bin' | 'postbox' | 'fountain' | 'rack' | 'bench'"
+          },
+          "doc": "A model isard makes, in place of a file: a broadleaved tree or a conifer, about 10 and 11 metres high\n(`'broadleaved'`, `'conifer'`; `'broadleaved-far'`, `'conifer-far'` simplified, for thousands far away), a street\nlamp (`'lamp'`, its head from 4.6 metres up), a bus shelter, a waste basket, a post box, a Wallace fountain,\nbicycle racks, a bench (`'shelter'`, `'bin'`, `'postbox'`, `'fountain'`, `'rack'`, `'bench'`); low-poly and\nflat-shaded, as the basemap's trees, lamps and furniture",
+          "name": "built_in",
+          "type": "Option<String>"
+        },
+        {
+          "api": {
+            "option": true,
+            "ts": "BuiltInColors | undefined"
+          },
+          "doc": "A built-in tree's colors in place of its own (linear RGBA): its trunk's, its crown's",
+          "name": "colors",
+          "type": "Option<BuiltInColors>"
+        },
+        {
+          "api": {
+            "option": true,
             "ts": "ArrayBuffer | ArrayBufferView<ArrayBuffer>"
           },
           "doc": "The bytes of the file, in place of a URL (a COLLADA document's textures then given by `images`)",
@@ -4588,6 +5051,29 @@
       ],
       "kind": "struct",
       "name": "Rgb"
+    },
+    {
+      "api": {
+        "rename_all": "lowercase",
+        "union": true
+      },
+      "doc": "How the buildings' roofs are made: from their data (`roof:shape`, `roof:height`; flat without), generated where\nthey have none, or all flat (the SDK's `RoofMode`)",
+      "kind": "enum",
+      "name": "RoofMode",
+      "variants": [
+        {
+          "doc": "From their data, flat without",
+          "name": "Data"
+        },
+        {
+          "doc": "From their data, generated from their outline without",
+          "name": "Generated"
+        },
+        {
+          "doc": "All flat",
+          "name": "Flat"
+        }
+      ]
     },
     {
       "api": {
@@ -6343,6 +6829,190 @@
       ],
       "kind": "struct",
       "name": "VirtualPointCloud"
+    },
+    {
+      "api": {
+        "base": "VolumeLayerBase",
+        "class": true,
+        "converters": "./volumes.ts",
+        "deps": "map: GeoMap",
+        "file": "city/volumes.api.ts",
+        "method": "addVolumes",
+        "options": "VolumeOptions",
+        "rows": "polygons",
+        "style": "VolumeStyle",
+        "types": "city/volumes.ts: VolumeStretch"
+      },
+      "deps": [
+        {
+          "name": "map",
+          "type": "GeoMap"
+        }
+      ],
+      "doc": "Volumes between a floor and a ceiling (airspace and safety areas, corridors, range rings): polygons as they are,\npoints as circles of a `radius`, lines as corridors of a `width`, each between its feature's floor and ceiling\n(metres above the ground or the sea; flight levels through `flightLevel`), drawn translucent, hidden by the relief\nwhere it stands before them, picked; a point or a track tested against them (`at`, `along`)",
+      "kind": "class",
+      "methods": [
+        {
+          "api": {
+            "returns": "number[]",
+            "send": "holding"
+          },
+          "async": false,
+          "doc": "The features whose volumes hold a point `[lon, lat, altitude]` (metres above the sea), shown by the filter; a\nheight above the ground is measured from the relief as the map has it there (0 where it has none)",
+          "export": "at",
+          "flags": [],
+          "name": "at",
+          "params": [
+            {
+              "api": {
+                "ts": "Position"
+              },
+              "name": "point",
+              "type": "Page"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "returns": "VolumeStretch[]",
+            "send": "stretches"
+          },
+          "async": false,
+          "doc": "The stretches of a track (`[lon, lat, altitude]` points, metres above the sea) inside each volume, in the order\nthey start: its points tested one by one (`at`)",
+          "export": "along",
+          "flags": [],
+          "name": "along",
+          "params": [
+            {
+              "api": {
+                "ts": "readonly Position[]"
+              },
+              "name": "track",
+              "type": "Page"
+            }
+          ],
+          "returns": null
+        }
+      ],
+      "name": "VolumeLayer"
+    },
+    {
+      "api": {
+        "options": true
+      },
+      "doc": "What `map.addVolumes` takes",
+      "fields": [
+        {
+          "api": {
+            "ts": "FeatureData<P>"
+          },
+          "doc": "Polygon and MultiPolygon features as they are, Point and MultiPoint ones as circles of `radius`, LineString and\nMultiLineString ones as corridors of `width`",
+          "name": "data",
+          "type": "Page"
+        }
+      ],
+      "kind": "struct",
+      "name": "VolumeOptions"
+    },
+    {
+      "api": {
+        "style": true
+      },
+      "doc": "A volume's style: its color, its floor and ceiling, a point's circle and a line's corridor, the edges' outline",
+      "fields": [
+        {
+          "api": {
+            "flatten": true
+          },
+          "doc": "",
+          "name": "layer",
+          "type": "FeatureLayerStyle"
+        },
+        {
+          "api": {
+            "default": "0.35"
+          },
+          "doc": "Layer opacity, 0 to 1, or zoom stops (a layer fading in past a zoom) (default 0.35: translucent)",
+          "name": "opacity",
+          "type": "Size"
+        },
+        {
+          "api": {
+            "default": "'#1c7ed6'"
+          },
+          "doc": "CSS color of its walls and caps (default `#1c7ed6`), translucent through `opacity`",
+          "name": "color",
+          "type": "Styled<Color>"
+        },
+        {
+          "api": {
+            "default": "0"
+          },
+          "doc": "Metres of its floor above `floorReference` (default 0)",
+          "name": "floor",
+          "type": "Styled<f64>"
+        },
+        {
+          "api": {
+            "default": "1000"
+          },
+          "doc": "Metres of its ceiling above `ceilingReference` (default 1000)",
+          "name": "ceiling",
+          "type": "Styled<f64>"
+        },
+        {
+          "api": {
+            "default": "'ground'"
+          },
+          "doc": "What its floor is measured from (default `'ground'`: a floor at 0 stands on the relief, SFC)",
+          "name": "floor_reference",
+          "type": "Styled<AltitudeReference>"
+        },
+        {
+          "api": {
+            "default": "'sea'"
+          },
+          "doc": "What its ceiling is measured from (default `'sea'`; a flight level: `flightLevel`)",
+          "name": "ceiling_reference",
+          "type": "Styled<AltitudeReference>"
+        },
+        {
+          "api": {
+            "default": "1000"
+          },
+          "doc": "A point's circle, metres (default 1000)",
+          "name": "radius",
+          "type": "Styled<f64>"
+        },
+        {
+          "api": {
+            "default": "1000"
+          },
+          "doc": "A line's corridor, metres across (default 1000)",
+          "name": "width",
+          "type": "Styled<f64>"
+        },
+        {
+          "api": {
+            "default": "undefined",
+            "ts": "Styled<string, P> | undefined"
+          },
+          "doc": "CSS color of the floor's and ceiling's edges along the walls (default the feature's color)",
+          "name": "outline_color",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "default": "1.5"
+          },
+          "doc": "CSS pixels (default 1.5; 0: none)",
+          "name": "outline_width",
+          "type": "Styled<f64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "VolumeStyle"
     },
     {
       "api": {

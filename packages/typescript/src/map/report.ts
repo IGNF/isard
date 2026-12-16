@@ -7,10 +7,10 @@
 import { RasterLayer } from '../cartography/raster.api.ts';
 import { SymbolLayer } from '../cartography/symbols.ts';
 import { VectorLayer } from '../cartography/vectors.api.ts';
-import { ExtrusionLayer } from '../city/extrusions.ts';
+import { ExtrusionLayer } from '../city/extrusions.api.ts';
 import { ModelLayer } from '../city/models.api.ts';
 import { Tiles3dLayer } from '../city/tiles3d.api.ts';
-import { VolumeLayer } from '../city/volumes.ts';
+import { VolumeLayer } from '../city/volumes.api.ts';
 import { CircleLayer, FillLayer, LineLayer } from '../data/features.api.ts';
 import type { Layer } from '../layers/layers.ts';
 import { PointCloudLayer } from '../lidar/pointclouds.api.ts';

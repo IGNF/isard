@@ -1,8 +1,9 @@
-//! The roof shapes of OpenStreetMap's `roof:shape` against `tests/fixtures/roof-shapes.json`, the table the SDK's
-//! TypeScript copy (`packages/typescript/src/city/roofs.ts`, until the city and feature layers slices) is held to too.
+//! The roof shapes of OpenStreetMap's `roof:shape` against `tests/fixtures/roof-shapes.json`, and as an extrusion
+//! layer's style names them.
 
+use isard_layers::city::extrusion::GENERATED_ROOF;
 use isard_layers::city::extrusion::RoofShape;
-use isard_layers::city::roof_shape;
+use isard_layers::city::{roof_of_style, roof_shape};
 use serde_json::Value as Json;
 
 #[test]
@@ -20,4 +21,11 @@ fn the_roof_shapes_are_the_shared_table_s() {
             "{shape}"
         );
     }
+}
+
+#[test]
+fn the_style_names_a_known_shape_generated_or_else_flat() {
+    assert_eq!(roof_of_style("gambrel"), RoofShape::Mansard.number());
+    assert_eq!(roof_of_style("generated"), GENERATED_ROOF);
+    assert_eq!(roof_of_style("wave"), 0);
 }

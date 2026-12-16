@@ -186,7 +186,7 @@ describe('device loss', () => {
 
   test('buildings linked to a network above them get its new id', async () => {
     const map = await create();
-    const buildings = map.addExtrusions();
+    const buildings = map.addExtrusions({});
     const network = map.addNetwork({ nodes: Float64Array.of(0, 0, 1, 1), edges: Uint32Array.of(0, 1) });
 
     buildings.linkNetwork(network, 600);
@@ -202,7 +202,7 @@ describe('device loss', () => {
 
   test('buildings and models draped with a raster above them get its new id', async () => {
     const map = await create();
-    const buildings = map.addExtrusions();
+    const buildings = map.addExtrusions({});
     const models = map.addModels({ url: 'm.glb', instances: [] });
     const ortho = map.addRaster({ url: 'https://tiles.example/{z}/{x}/{y}.png', ground: false });
 

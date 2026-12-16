@@ -4,10 +4,13 @@
 //! (`vector_tiles::mvt`, the one MVT reader of isard: `readVectorTile`, for the workers' jobs not ported yet), and
 //! prepares those of `vectorTiles().vectors()` for the engine in one call (`vector_tiles::task`: styled under the style
 //! the engine broadcast, `VectorTileTaskStyle`, cut to the tile and made ready for the GPU: `runVectorTileTask`; or
-//! their styles alone when the task restyles a tile, the style's paint changed). Its results stay in the module's memory until
+//! their styles alone when the task restyles a tile, the style's paint changed). It places the trees, street lamps and
+//! street furniture of a tile (`city::placed`: `placeTrees`, `placeLamps`, `placeFurniture`). Its results stay in the module's memory until
 //! freed: `columns` and `layout` say where, and JavaScript copies them out at once. The
 //! page tells the workers where it is when a `VectorTiles` starts; a worker loads it with its first tile.
 
+use isard_layers::city::placed::layer;
+use isard_layers::maplibre_style::Style;
 use isard_layers::vector_tiles::{mvt, task};
 use isard_layers::xyz::download;
 use isard_system::FetchError;
@@ -35,6 +38,27 @@ const LAYER_WORDS: usize = 25;
 
 #[wasm_bindgen]
 impl VectorTile {
+    /// Keeps only its layers named in `names`, the others dropped: what the worker keeps of a tile it read for the
+    /// things it places in it (`placeTrees`, `placeLamps`, `placeFurniture`), placed from this one reading
+    #[wasm_bindgen(js_name = keepLayers)]
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "a wasm-bindgen export: its list of names is handed over as owned strings"
+    )]
+    pub fn keep_layers(&mut self, names: Vec<String>) {
+        let layers = std::mem::take(&mut self.layers);
+        let key_text = std::mem::take(&mut self.key_text);
+        let value_text = std::mem::take(&mut self.value_text);
+
+        for ((layer, keys), values) in layers.into_iter().zip(key_text).zip(value_text) {
+            if names.contains(&layer.name) {
+                self.layers.push(layer);
+                self.key_text.push(keys);
+                self.value_text.push(values);
+            }
+        }
+    }
+
     /// Where the columns are in the module's memory (`vectorTilesMemory`), as 32-bit words: the number of layers, then
     /// per layer (`LAYER_WORDS` words) its extent and, as a pointer and a length each, in this order:
     ///
@@ -257,4 +281,77 @@ pub fn run_vector_tile_task(
         .map_err(|e| JsError::new(&e))?;
 
     Ok(PreparedVectorTile { packed, patterns })
+}
+
+/// The style layers things are placed on (`PlacingTask.place`: the trees', the lamps'): a renderer's, compiled once
+#[wasm_bindgen]
+pub struct PlacingStyle {
+    style: Style,
+}
+
+#[wasm_bindgen]
+impl PlacingStyle {
+    /// The style layers `layers` (their JSON array) compiled
+    ///
+    /// # Errors
+    ///
+    /// `layers` is not an array of style layers
+    #[wasm_bindgen(constructor)]
+    pub fn new(layers: &str) -> Result<PlacingStyle, JsError> {
+        let style = Style::parse(layers).map_err(|e| JsError::new(&e.to_string()))?;
+
+        Ok(Self { style })
+    }
+}
+
+/// A task of a layer of placed things (`isard_layers::city::placed::layer::PlacingTask`, its input as the engine
+/// started it): what to place in which tile
+#[wasm_bindgen]
+pub struct PlacingTask {
+    task: layer::PlacingTask,
+}
+
+#[wasm_bindgen]
+impl PlacingTask {
+    /// The task of input `input`
+    ///
+    /// # Errors
+    ///
+    /// `input` is not a placing task's
+    #[wasm_bindgen(constructor)]
+    pub fn new(input: &[u8]) -> Result<PlacingTask, JsError> {
+        let task = layer::PlacingTask::from_bytes(input).map_err(|e| JsError::new(&e))?;
+
+        Ok(Self { task })
+    }
+
+    /// Its tile's level, column and row
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn tile(&self) -> Vec<u32> {
+        let tile = self.task.tile;
+
+        vec![u32::from(tile.z), tile.x, tile.y]
+    }
+
+    /// The source layers of the tile it reads; undefined: the style's
+    #[wasm_bindgen(getter, js_name = sourceLayers)]
+    #[must_use]
+    pub fn source_layers(&self) -> Option<Vec<String>> {
+        self.task
+            .source_layers()
+            .map(|layers| layers.iter().copied().map(String::from).collect())
+    }
+
+    /// What it places in vector tile `read` (its source layers kept), the trees and lamps over the features of
+    /// `style`'s layers: its output, as the engine takes it (`layer::to_words`)
+    ///
+    /// # Errors
+    ///
+    /// Never: the style is given
+    pub fn place(&self, read: &VectorTile, style: &PlacingStyle) -> Result<Box<[u64]>, JsError> {
+        let placed = layer::run(&self.task, &read.layers, Some(&style.style)).map_err(|e| JsError::new(&e))?;
+
+        Ok(layer::to_words(&placed))
+    }
 }

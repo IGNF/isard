@@ -20,8 +20,9 @@ import { latitude, longitude, tileUrl } from '../../util/geo.ts';
 import { Lru } from '../../util/lru.ts';
 import { clamp } from '../../util/math.ts';
 import { allowedUrl, ruleHeaders } from '../../util/requests.ts';
+import type { VectorTile } from '../../wasm/isard_vector_tiles.js';
 import { downloadTile } from '../../wasm/isard_vector_tiles.js';
-import { loadVectorTilesModule, moduleDownload, recoverFromTrap } from './module.ts';
+import { loadVectorTilesModule, moduleDownload, recoverFromTrap, vectorTilesModule } from './module.ts';
 import type { Priority } from './protocol.ts';
 
 export interface Renderer {
@@ -59,7 +60,12 @@ const CACHE_MB = 192;
 const MIN_SHARE_MB = 16;
 /** Decoded tiles by URL, each weighed once decoded by the heap it takes (`decodedBytes`) and the bytes it was read from
  * (`tileBytes`); this worker's share of them (bytes), set by the renderers */
-export const cache = new Lru<string, Promise<Map<string, TileLayer> | undefined>>(CACHE_MB << 20);
+export const cache = new Lru<string, Promise<Map<string, TileLayer> | undefined>>(CACHE_MB << 20, (evicted) => {
+  void evicted.then(
+    (layers) => layers && freePlacingRead(layers),
+    () => undefined,
+  );
+});
 
 /** The bytes of decoded tiles one worker of `workers` keeps, of the pool's `cached` megabytes */
 export const cacheShare = (workers: number, cached = CACHE_MB): number =>
@@ -159,10 +165,36 @@ export const image = (url: string, priority: Priority = 'auto'): Promise<ImageBi
 /** The bytes each decoded tile was read from: the vector tiles module prepares a tile from them (`geometry.ts`) */
 export const tileBytes = new WeakMap<Map<string, TileLayer>, Uint8Array>();
 
-/** A decoded tile and its bytes, its weight in the cache both */
-const weighed = (url: string, layers: Map<string, TileLayer>, bytes: Uint8Array): Map<string, TileLayer> => {
+/** The layers of a tile this worker places things from (`city/worker/placed.ts`, added by its first job of them): the
+ * module's reading of them kept with each tile read (`placingReads`) */
+export const placingLayers = new Set<string>();
+
+/** The module's reading of a decoded tile's layers in `placingLayers` (`VectorTile`, its layers `names`), by the
+ * module's instance it lives in; freed when the tile leaves the cache */
+export const placingReads = new WeakMap<
+  Map<string, TileLayer>,
+  { read: VectorTile; names: readonly string[]; instance: number }
+>();
+
+/** Frees the module's reading kept with a decoded tile, if its instance still runs (a trap took the others) */
+export const freePlacingRead = (layers: Map<string, TileLayer>): void => {
+  const kept = placingReads.get(layers);
+
+  if (kept?.instance === vectorTilesModule.instance) kept.read.free();
+  placingReads.delete(layers);
+};
+
+/** A tile's bytes decoded, its weight in the cache the decoded tile and its bytes both, the module's reading of its
+ * placing layers kept with it */
+const weighed = (url: string, bytes: Uint8Array): Map<string, TileLayer> => {
+  const names = [...placingLayers];
+  let kept: VectorTile | undefined;
+  const layers = decode(bytes, { names, take: (read) => (kept = read) });
+  const keptBytes = names.reduce((sum, name) => sum + (layers.get(name)?.bytes ?? 0), 0);
+
   tileBytes.set(layers, bytes);
-  cache.weigh(url, decodedBytes(layers) + bytes.byteLength);
+  if (kept) placingReads.set(layers, { read: kept, names, instance: vectorTilesModule.instance });
+  cache.weigh(url, decodedBytes(layers) + bytes.byteLength + keptBytes);
 
   return layers;
 };
@@ -177,7 +209,7 @@ const read = async (url: string, bytes: Uint8Array): Promise<Map<string, TileLay
   if (!(await loadVectorTilesModule())) throw new Error(`isard: ${url}: no vector tiles module to read it`);
 
   try {
-    return weighed(url, decode(bytes), bytes);
+    return weighed(url, bytes);
   } catch (error) {
     if (recoverFromTrap(error))
       throw new Error(`isard: the vector tiles module trapped reading ${url}`, { cause: error });

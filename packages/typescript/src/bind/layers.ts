@@ -4,12 +4,12 @@
  * (its URL, its grid, its nodes). Free of any framework.
  */
 
+import type { Layer } from '../layers/layers.ts';
 import {
   FEATURE_LAYER_CREATION_KEYS,
   FEATURE_LAYER_OWN_SETTERS,
   FEATURE_LAYER_STYLE_KEYS,
-} from '../data/features.api.ts';
-import type { Layer } from '../layers/layers.ts';
+} from '../map/feature-layers.api.ts';
 import type { GeoMap, LayerSpec } from '../map.ts';
 
 /** A layer as a binding describes it: the options of `map.add`, and the values of its features or nodes
@@ -19,9 +19,7 @@ export type BoundLayerSpec<P = Record<string, unknown>> = LayerSpec<P> & { value
 /** The keys `setStyle` takes, by layer type; `'all'`: every key but the data (the feature layers) */
 const STYLE_KEYS: Record<LayerSpec['type'], 'all' | ReadonlySet<string>> = {
   ...FEATURE_LAYER_STYLE_KEYS,
-  volumes: 'all',
   symbols: 'all',
-  extrusions: 'all',
   raster: new Set(['opacity', 'saturation']),
   network: new Set(['width', 'max', 'contour', 'opacity', 'halo', 'haloOpacity', 'ramp', 'unreachedColor', 'fade']),
   tiles3d: new Set(['maxScreenSpaceError', 'opacity', 'pointSize', 'color', 'featureColor', 'time']),
@@ -55,7 +53,6 @@ const CREATION_KEYS: Partial<Record<LayerSpec['type'], ReadonlySet<string>>> = {
 const OWN_SETTERS: Partial<Record<LayerSpec['type'], ReadonlySet<string>>> = {
   ...FEATURE_LAYER_OWN_SETTERS,
   symbols: new Set(['data', 'filter']),
-  extrusions: new Set(['data', 'filter', 'values', 'drape']),
   raster: new Set(['mask']),
   network: new Set(['costs', 'edgeWidths', 'values']),
   tiles3d: new Set(['facades', 'drape']),

@@ -70,6 +70,8 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Engine {
         let view = self.map.nav.view.clone();
         let (now, moving) = self.camera_motion();
 
+        self.place_things();
+
         self.map.stream_vector_tiles(&view, moving, now)
     }
 

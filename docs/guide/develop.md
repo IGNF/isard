@@ -59,7 +59,7 @@ packages/typescript/src/
                 the flow layers
   lidar/        point clouds (COPC, EPT, Potree, VPC), splats
   city/         extrusions and roofs, 3D Tiles, models (glTF, COLLADA, IFC), trees (where they grow: woods.ts; what
-                the workers place: placed.ts; meshes/: the trees' and the street furniture's meshes made in the page),
+                the workers place: placed.ts; their models are made in Rust, `builtIn`),
                 volumes, a tileset's coverage
   cartography/  basemaps, raster layers and their sources (WMTS, TMS, COG and TIFF, NITF, PMTiles, MBTiles,
                 GeoPackage, OGC API), rasters reprojected (grid.ts, resample.ts) and vector tiles regridded, vector

@@ -2,6 +2,8 @@
 //! edge, then the blocks sorted by square of their centroids (`chunk_blocks`); the layer holding
 //! them (`layer`), drawn by any backend from its draw list.
 
+#[cfg(isard_api)]
+pub mod api;
 mod layer;
 mod roofs;
 
@@ -83,6 +85,23 @@ impl Roofs<'_> {
 
 /// A polygon's roof generated from its outline (`Roofs::shapes`)
 pub const GENERATED_ROOF: u8 = 255;
+
+/// Metres per Mercator unit at the middle of the points' latitudes (a batch spanning a country errs by a few
+/// hundredths); 0 for none
+#[must_use]
+pub fn metres_per_unit(points: &[DVec2]) -> f64 {
+    let (north, south) = points
+        .iter()
+        .fold((f64::MAX, f64::MIN), |(n, s), p| (n.min(p.y), s.max(p.y)));
+
+    if north > south {
+        return 0.0;
+    }
+
+    let latitude = (std::f64::consts::PI * (1.0 - (north + south))).sinh().atan();
+
+    WEB_MERCATOR_WORLD * latitude.cos()
+}
 
 /// The steps the distances along the walls are counted from (Mercator, some 10 km at the equator): small numbers,
 /// exact in 32 bits, the same for a wall in any tile (but one cut across a step, rarely)

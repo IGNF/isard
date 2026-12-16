@@ -37,10 +37,8 @@ import type { RasterLayer } from './cartography/raster.api.ts';
 import { SymbolAtlases } from './cartography/symbol-atlases.ts';
 import { SymbolLayer, type SymbolOptions, symbolStyle } from './cartography/symbols.ts';
 import { VectorTiles, type VectorTilesOptions } from './cartography/vectortiles.ts';
-import { ExtrusionLayer, type ExtrusionOptions, extrusionStyle } from './city/extrusions.ts';
 import { ModelLayer } from './city/models.api.ts';
 import { addTrees, type TreeOptions } from './city/trees.ts';
-import { VolumeLayer, type VolumeOptions, volumeStyle } from './city/volumes.ts';
 import type { GeometryKind } from './data/columns.ts';
 import type { Feature, Properties } from './data/features.ts';
 import type { FeatureFileRead, FeatureFileSource } from './data/files.ts';
@@ -1476,17 +1474,6 @@ export class GeoMap extends GeoMapApi {
     });
   }
 
-  /** Volumes between a floor and a ceiling from GeoJSON (#265): polygons as they are, points as circles of a `radius`,
-   * lines as corridors of a `width`, each between its floor and ceiling above the ground or the sea (airspace, safety
-   * areas, range rings), translucent, hidden by the relief before them, picked; `at` and `along` test a point or a
-   * track against them */
-  addVolumes<P = Record<string, unknown>>(options: VolumeOptions<P>): VolumeLayer<P> {
-    return this.place(
-      new VolumeLayer<P>(this, options.data, volumeStyle(options), (lonLat) => this.elevationAt(lonLat)),
-      options.before,
-    );
-  }
-
   /** The application's fragment shader over the ground (see `GroundOptions`); under `before` if given */
   addGround(options: GroundOptions): GroundLayer {
     return this.place(new GroundLayer(this, options), options.before);
@@ -1496,14 +1483,6 @@ export class GeoMap extends GeoMapApi {
    * given */
   addShaderLayer(options: ShaderLayerOptions): ShaderLayer {
     return this.place(new ShaderLayer(this, options), options.before);
-  }
-
-  /** Polygons raised into blocks with depth (buildings), styled per feature; tiles of them come with `setTile` */
-  addExtrusions<P = Record<string, unknown>>(options: ExtrusionOptions<P> = {}): ExtrusionLayer<P> {
-    return this.place(
-      new ExtrusionLayer<P>(this, options.data, extrusionStyle(options), options.drape),
-      options.before,
-    );
   }
 
   /** Text labels from GeoJSON (points, the middle of lines, the center of polygons), placed without overlaps */
