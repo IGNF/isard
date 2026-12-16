@@ -356,7 +356,22 @@ export const BUDGETS = {
   //      (slice 12.5): 39.2 KB measured, +5.0 KB (the templates written and escaped, five functions and their strings)
   // 43.3 raised from 41.2 when a raster's `{time}` moved there from the SDK's TypeScript (`urlAtTime`, slice 12.5): 41.2 KB
   //      measured, the basemaps' seas and former names (#700) and the template at a time
+  // 43.3 kept when a drone video's KLV metadata and the panoramas' walk moved into Rust (slice 24.3): in the imagery
+  //      module, not here (107.2 KB with them and serde_json), so that the first map compiles no more than before
   isard_map: 43.3,
+  /** The imagery module (bindings/imagery on crates/domain/layers' imagery: a drone video's KLV metadata read and its
+   * cameras, the panoramas' walk), embedded in base64 in a module of the package and compiled at its first call, with
+   * its bindings */
+  // 91.4 set with the module (slice 24.3): 87.0 KB measured (its WebAssembly 199 KB raw: the KLV reader, serde_json and
+  //      the serde readers of the packets and cameras crossing as JSON), out of the map module compiled with the first map
+  // 131.3 (slice 24.3, the panoramas' files read in Rust): 125.0 KB measured, isard-geodesy's projections linked for the
+  //      orientations' positions and grid north; paid at the first panorama set or drone video only
+  // 152.5 (slice 24.3, a placed photo's glTF binary made in Rust): 145.2 KB measured (126.6 before), the photo's surface
+  //      and its glTF JSON written through serde_json's Value; paid at the first photo, panorama set or drone video
+  // 144  (slice 24.3): 137.0 KB measured, the glTF JSON's varying part a typed struct, its shared part a text (-8.2 KB)
+  // 125  (slice 24.3): 118.8 KB measured, the panoramas' positions converted and their grid north taken through the
+  //      geodesy module, no projection or proj4 reading of its own (-18.2 KB)
+  isard_imagery: 125,
   /** The package's modules (every .js under dist, its folders included, but the workers and the bindings in dist/wasm,
    * budgets of their own), all together; each gzipped on its own here, smaller minified in an application's bundle, and many in it
    * only when imported */
@@ -404,7 +419,9 @@ export const BUDGETS = {
   //      measured, budget +5 %)                                                                           +2.4
   // 52.2 the point clouds' tasks: `setPointCloudTasks`, `pointCloudArrived`, `pointCloudFailed`, the point cloud
   //      module's `runPointCloudTask` and request rules in place of its decoders (49.7 KB measured)          +3.1
-  bindings: 52.2,
+  // 54.9 the imagery's panoramas, videos and projected images in the engine (slice 24), with main's city: their
+  //      exports' glue (52.3 KB measured)                                                                     +2.7
+  bindings: 54.9,
   /** The other modules' bindings in dist/wasm (wasm-bindgen): the grid module's, and those the workers bundle a copy of
    * (3D Tiles, SOG, Potree, vector tiles, Draco, KTX2) */
   // 56   set when the package's modules were all counted (#510): 53.3 KB measured, 35.9 of it the fallback's
@@ -563,6 +580,7 @@ export const checkSizes = (): boolean => {
     isard_geodesy_texts: ['wasm/isard_geodesy_texts_wasm.js', 'wasm/isard_geodesy_texts.js'],
     isard_features: ['wasm/isard_features_wasm.js', 'wasm/isard_features.js'],
     isard_map: ['wasm/isard_map_wasm.js', 'wasm/isard_map.js'],
+    isard_imagery: ['wasm/isard_imagery_wasm.js', 'wasm/isard_imagery.js'],
     modules,
     bindings: ['wasm/isard_webgpu.js', 'wasm/isard_points.js'],
     'other bindings': [

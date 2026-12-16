@@ -526,7 +526,8 @@ pub fn rows_of((width, height): (u32, u32), texel: usize, bytes: &[u8]) -> [Opti
     [whole, part]
 }
 
-/// A decoded image of the platform, copied into a layer of an array (`Gpu::copy_image`): a raster tile
+/// A decoded image of the platform, copied into a layer of an array (`Gpu::copy_image`): a raster tile, a panorama's
+/// image, a video's frame thrown onto the scene
 #[derive(Clone, Copy)]
 pub enum ImageSource<'a> {
     /// RGBA8 pixels, straight alpha, its rows from the north (a native decoder's)
@@ -534,6 +535,40 @@ pub enum ImageSource<'a> {
     /// The browser's decoded image (`createImageBitmap`), outside the module's memory
     #[cfg(all(target_arch = "wasm32", feature = "wgpu"))]
     Bitmap(&'a web_sys::ImageBitmap),
+    /// A video's current frame in the browser
+    #[cfg(all(target_arch = "wasm32", feature = "wgpu"))]
+    Video(&'a web_sys::HtmlVideoElement),
+    /// A canvas of the browser holding a video's frame, where the GPU copies no video (Firefox's WebGPU)
+    #[cfg(all(target_arch = "wasm32", feature = "wgpu"))]
+    Canvas(&'a web_sys::HtmlCanvasElement),
+}
+
+impl ImageSource<'_> {
+    /// The size of the browser's image (width, height); None for pixels, whose size their caller knows
+    #[must_use]
+    pub fn size(&self) -> Option<(u32, u32)> {
+        match self {
+            Self::Rgba(_) => None,
+            #[cfg(all(target_arch = "wasm32", feature = "wgpu"))]
+            Self::Bitmap(bitmap) => Some((bitmap.width(), bitmap.height())),
+            #[cfg(all(target_arch = "wasm32", feature = "wgpu"))]
+            Self::Video(video) => Some((video.video_width(), video.video_height())),
+            #[cfg(all(target_arch = "wasm32", feature = "wgpu"))]
+            Self::Canvas(canvas) => Some((canvas.width(), canvas.height())),
+        }
+    }
+
+    /// Whether it is a video's frame (copied again at each new one), not a still image
+    #[must_use]
+    pub fn is_video_frame(&self) -> bool {
+        match self {
+            Self::Rgba(_) => false,
+            #[cfg(all(target_arch = "wasm32", feature = "wgpu"))]
+            Self::Bitmap(_) => false,
+            #[cfg(all(target_arch = "wasm32", feature = "wgpu"))]
+            Self::Video(_) | Self::Canvas(_) => true,
+        }
+    }
 }
 
 /// The port of the GPU's memory a backend implements: buffers and tables made, written, and freed once given back.
@@ -631,8 +666,22 @@ pub trait Gpu {
                 Ok(())
             }
             #[cfg(all(target_arch = "wasm32", feature = "wgpu"))]
-            ImageSource::Bitmap(_) => Err("this GPU backend copies no browser image (ImageBitmap)".to_owned()),
+            ImageSource::Bitmap(_) | ImageSource::Video(_) | ImageSource::Canvas(_) => {
+                Err("this GPU backend copies no browser image".to_owned())
+            }
         }
+    }
+    /// An image of `size` texels of RGBA8, read filtered, that the page's pictures are copied into (`copy_image`, its
+    /// layer 0): a video's frames, a photo thrown onto the scene. When `mipmapped` (a still photo, seen from afar
+    /// without shimmering), the backend makes its mipmaps again at each copy where it can; by default, none
+    ///
+    /// # Errors
+    ///
+    /// When it passes the device's largest texture
+    fn picture(&self, size: (u32, u32), mipmapped: bool) -> Result<Image, String> {
+        let _ = mipmapped;
+
+        self.atlas(ArrayFormat::Rgba8, size, None)
     }
 
     /// A target a pass draws into and a later one reads, `size` texels, single sampled (`TargetFormat`)

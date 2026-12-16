@@ -4,8 +4,7 @@
 import { type ReactNode, useContext, useEffect } from 'react';
 import type { ModelLayer } from '../city/models.api.ts';
 import type { PanoramaOptions, Panoramas as PanoramasHandle } from '../imagery/panoramas.ts';
-import type { PhotoOptions } from '../imagery/photos.ts';
-import type { FirstPersonView, LonLat } from '../types.ts';
+import type { FirstPersonView, LonLat, PhotoOptions } from '../types.ts';
 import { SwipeContext, useMap, useStableOptions } from './context.ts';
 import { useLoaded, useLoadedEvent } from './sources.ts';
 

@@ -6,32 +6,68 @@
 use glam::{DQuat, DVec2, DVec3};
 use isard_map::camera::View;
 use isard_map::camera::observer::{Cone, Eye, Observer};
+use serde::{Deserialize, Serialize};
 
-/// Numbers a projector takes from the page
-pub const NUMBERS: usize = 10;
+/// What a camera's height is above
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AltitudeReference {
+    /// The relief under it
+    #[default]
+    Ground,
+    /// The sea level (an aircraft's altitude)
+    Sea,
+}
 
-/// A camera an image is thrown from, as the page gives it (the SDK's `ProjectorCamera`): what it leaves out takes the
-/// projector's defaults
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+/// A camera an image is thrown from, as it saw the scene: what it leaves out takes the projector's defaults. The page
+/// gives it as JSON (`addProjectedImage`, `addVideo`), `klvCamera` makes it from a drone video's metadata
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(isard_api, api(record, module = "imagery", json))]
 pub struct ProjectorCamera {
-    /// Longitude, latitude (degrees)
+    /// Where it stands
+    #[cfg_attr(isard_api, api(ts = "LonLat"))]
     pub position: [f64; 2],
     /// Metres above the ground (default 10), or above sea level
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub height: Option<f64>,
-    /// Whether `height` is above sea level (an aircraft's altitude), not above the ground under it
-    pub above_sea: bool,
+    /// What `height` is above: `'ground'`, the relief under it (the default), or `'sea'` (an aircraft's altitude)
+    #[cfg_attr(isard_api, api(ts = "'ground' | 'sea'"))]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub altitude_reference: Option<AltitudeReference>,
     /// Metres it throws the image to (default 500)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub range: Option<f64>,
     /// Degrees clockwise from north it looks (default 0)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub direction: Option<f64>,
     /// Degrees above the horizon it looks, negative below (default 0)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tilt: Option<f64>,
     /// Degrees about its axis, its right side down (default 0)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub roll: Option<f64>,
     /// Angle of view across, degrees (default 60)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fov: Option<f64>,
     /// Angle of view up and down, degrees (default: from `fov` and the image's width and height)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vertical_fov: Option<f64>,
+}
+
+impl ProjectorCamera {
+    /// A camera thrown from nowhere, nothing drawn (a drone video's before its metadata is read)
+    pub const NOWHERE: Self = Self {
+        position: [0.0, 0.0],
+        height: None,
+        altitude_reference: None,
+        range: Some(1.0),
+        direction: None,
+        tilt: None,
+        roll: None,
+        fov: Some(1.0),
+        vertical_fov: None,
+    };
 }
 
 /// A camera an image is thrown from
@@ -48,28 +84,37 @@ pub struct Projector {
 }
 
 impl Projector {
-    /// From the page's `NUMBERS` numbers: longitude, latitude (degrees), metres above the ground, range (metres),
-    /// heading (degrees clockwise from north), tilt (degrees above the horizon), roll (degrees, the right side down),
-    /// angles of view across and up (degrees), 1 for a height above sea level
+    /// The projector of `camera`, its defaults filled and its values held within reach; its angle of view up, where
+    /// not given, from the one across and the image's `size` (width, height in pixels; 16:9 before it is known)
     #[must_use]
-    pub fn new(numbers: &[f64]) -> Self {
-        let at = |i: usize, default: f64| numbers.get(i).copied().filter(|v| v.is_finite()).unwrap_or(default);
+    pub fn from_camera(camera: &ProjectorCamera, size: Option<(u32, u32)>) -> Self {
+        let or = |value: Option<f64>, default: f64| value.filter(|v| v.is_finite()).unwrap_or(default);
+        let aspect = size
+            .filter(|&(width, height)| width > 0 && height > 0)
+            .map_or(9.0 / 16.0, |(width, height)| f64::from(height) / f64::from(width));
+        let across = camera.fov.unwrap_or(60.0);
+        let up = camera
+            .vertical_fov
+            .unwrap_or_else(|| 2.0 * ((across / 2.0).to_radians().tan() * aspect).atan().to_degrees());
 
         Self {
             observer: Observer {
-                position: DVec2::new(at(0, 0.0), at(1, 0.0).clamp(-85.0, 85.0)),
-                height: at(2, 10.0).clamp(0.0, 100_000.0),
-                range: at(3, 500.0).clamp(1.0, 100_000.0),
+                position: DVec2::new(
+                    or(Some(camera.position[0]), 0.0),
+                    or(Some(camera.position[1]), 0.0).clamp(-85.0, 85.0),
+                ),
+                height: or(camera.height, 10.0).clamp(0.0, 100_000.0),
+                range: or(camera.range, 500.0).clamp(1.0, 100_000.0),
                 cone: None,
             },
             cone: Cone {
-                heading: at(4, 0.0),
-                tilt: at(5, 0.0).clamp(-90.0, 90.0),
-                across: at(7, 60.0).clamp(1.0, 170.0),
-                up: at(8, 40.0).clamp(1.0, 170.0),
+                heading: or(camera.direction, 0.0),
+                tilt: or(camera.tilt, 0.0).clamp(-90.0, 90.0),
+                across: or(Some(across), 60.0).clamp(1.0, 170.0),
+                up: or(Some(up), 40.0).clamp(1.0, 170.0),
             },
-            roll: at(6, 0.0),
-            above_sea: at(9, 0.0) > 0.5,
+            roll: or(camera.roll, 0.0),
+            above_sea: camera.altitude_reference == Some(AltitudeReference::Sea),
         }
     }
 
@@ -106,13 +151,41 @@ impl Projector {
 mod tests {
     use super::*;
 
+    /// A camera at `position` and `height`, looking `direction`, `tilt`, its angles of view `fov`, `up`
+    fn camera(
+        position: [f64; 2],
+        (height, range): (f64, f64),
+        (direction, tilt): (f64, f64),
+        (fov, up): (f64, f64),
+    ) -> ProjectorCamera {
+        ProjectorCamera {
+            position,
+            height: Some(height),
+            range: Some(range),
+            direction: Some(direction),
+            tilt: Some(tilt),
+            fov: Some(fov),
+            vertical_fov: Some(up),
+            ..ProjectorCamera::default()
+        }
+    }
+
     #[test]
-    fn numbers_and_their_defaults() {
-        let p = Projector::new(&[2.0, 48.0, f64::NAN, 300.0, 90.0, -30.0]);
+    fn a_camera_and_its_defaults() {
+        let given = ProjectorCamera {
+            position: [2.0, 48.0],
+            height: Some(f64::NAN),
+            range: Some(300.0),
+            direction: Some(90.0),
+            tilt: Some(-30.0),
+            ..ProjectorCamera::default()
+        };
+        let p = Projector::from_camera(&given, None);
 
         assert!((p.observer.height - 10.0).abs() < 1e-12);
         assert!((p.observer.range - 300.0).abs() < 1e-12);
-        assert!((p.cone.across - 60.0).abs() < 1e-12 && (p.cone.up - 40.0).abs() < 1e-12);
+        // Its angle up from the one across on a 16:9 image
+        assert!((p.cone.across - 60.0).abs() < 1e-12 && (p.cone.up - 35.983_397_771_357_62).abs() < 1e-9);
         assert!(p.roll.abs() < 1e-12);
         assert!(!p.above_sea);
     }
@@ -120,18 +193,22 @@ mod tests {
     #[test]
     fn a_height_above_sea_level_leaves_the_ground_out() {
         let view = isard_map::camera::Camera::new(0.0, 0.0, 12.0).view();
-        let numbers = [0.0, 0.0, 1000.0, 5000.0, 0.0, -30.0, 0.0, 20.0, 10.0];
-        let ground = Projector::new(&numbers).eye(&view, 400.0).eye;
-        let sea = Projector::new(&[&numbers[..], &[1.0]].concat()).eye(&view, 400.0).eye;
+        let above_ground = camera([0.0, 0.0], (1000.0, 5000.0), (0.0, -30.0), (20.0, 10.0));
+        let above_sea = ProjectorCamera {
+            altitude_reference: Some(AltitudeReference::Sea),
+            ..above_ground
+        };
+        let ground = Projector::from_camera(&above_ground, None).eye(&view, 400.0).eye;
+        let sea = Projector::from_camera(&above_sea, None).eye(&view, 400.0).eye;
 
         // Above the ground, 400 m higher than above sea level
         assert!(ground.z > sea.z);
-        assert!(Projector::new(&[&numbers[..], &[1.0]].concat()).above_sea);
+        assert!(Projector::from_camera(&above_sea, None).above_sea);
     }
 
     #[test]
     fn a_roll_turns_the_image_about_the_axis() {
-        let mut p = Projector::new(&[0.0, 0.0, 10.0, 100.0, 90.0, 0.0, 0.0, 60.0, 40.0]);
+        let mut p = Projector::from_camera(&camera([0.0, 0.0], (10.0, 100.0), (90.0, 0.0), (60.0, 40.0)), None);
         let [right, up, forward] = p.axes();
 
         // Looking east: the right south, the up up
@@ -149,7 +226,7 @@ mod tests {
     #[test]
     fn its_view_sees_along_its_axis_within_its_angles() {
         let view = isard_map::camera::Camera::new(0.0, 0.0, 17.0).view();
-        let p = Projector::new(&[0.0, 0.0, 10.0, 100.0, 90.0, 0.0, 0.0, 90.0, 60.0]);
+        let p = Projector::from_camera(&camera([0.0, 0.0], (10.0, 100.0), (90.0, 0.0), (90.0, 60.0)), None);
         let eye = Eye {
             eye: DVec3::ZERO,
             per_metre: 1.0,

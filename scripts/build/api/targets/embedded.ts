@@ -3,7 +3,8 @@
  * `api(function, module = "geodesy")`, written in `geodesy/geodesy.api.ts` as a function that makes the module ready
  * (`geodesy()`, compiled the first time) then calls it; those of `bindings/geodesy-texts` (`module = "geodesy-texts"`)
  * the same way on their own module (`geodesyTexts()`); those of `bindings/map` (`module = "map"`) in `map/module.api.ts`
- * on the map module (`mapModule()`); and the records they take and give (`api(record)`).
+ * on the map module (`mapModule()`), those of `bindings/imagery` (`module = "imagery"`) in `imagery/module.api.ts` on
+ * the imagery module (`imageryModule()`); and the records they take and give (`api(record)`).
  *
  * isard's conventions, read from the declaration:
  * - two parameters `lon`, `lat` one after the other are one `lonLat: LonLat`;
@@ -16,6 +17,9 @@
  * - `returns = "Utm"`: the TypeScript type of the result; a record crosses as the numbers of its fields in their order
  *   (`fieldsOf`), made the object here; a record marked `input` is only taken, its `Option` fields optional, their
  *   `default` (else NaN) given here;
+ * - `json` on a function: its result crosses as JSON, read back here (a record of records, a list of them: a drone
+ *   video's packets); on a parameter, the value given crosses as JSON; on a record, it crosses so, its `Option` fields
+ *   then optional (left out of the JSON), its TypeScript name `name` where given;
  * - `internal`: a function the SDK calls for itself, marked `@internal` (out of its declarations, its reference and
  *   React Native's names);
  * - a class (`api(class, module = "geodesy")` on a `#[wasm_bindgen] impl` block) is a TypeScript class holding the
@@ -38,6 +42,7 @@ const MODULES: Record<string, { glue: string; as: string; ready: string; file: s
   geodesy: { glue: '../wasm/isard_geodesy.js', as: 'projections', ready: 'geodesy', file: 'geodesy' },
   'geodesy-texts': { glue: '../wasm/isard_geodesy_texts.js', as: 'texts', ready: 'geodesyTexts', file: 'geodesy' },
   map: { glue: '../wasm/isard_map.js', as: 'mapWasm', ready: 'mapModule', file: 'map' },
+  imagery: { glue: '../wasm/isard_imagery.js', as: 'imageryWasm', ready: 'imageryModule', file: 'imagery' },
 };
 
 /** The files written: where, what their header says, where `LonLat` comes from */
@@ -56,6 +61,15 @@ const FILES: Record<string, { path: string; about: string[]; lonLat: string }> =
     about: [
       "The functions of the map module (bindings/map on crates/domain/map): the map's time, each making the module ready,",
       'compiled from the package the first time (`map/module.ts`), then calling it',
+    ],
+    lonLat: '../types.ts',
+  },
+  imagery: {
+    path: 'packages/typescript/src/imagery/module.api.ts',
+    about: [
+      "The functions of the imagery module (bindings/imagery on crates/domain/layers' imagery): a drone video's metadata",
+      "and the panoramas' walk, each making the module ready, compiled from the package the first time",
+      '(`imagery/module.ts`), then calling it',
     ],
     lonLat: '../types.ts',
   },
@@ -88,20 +102,24 @@ const tsOf = (rust: string, classes: ReadonlyMap<string, Declared> = new Map()):
   if (['f64', 'f32', 'u32', 'u8', 'i32', 'usize'].includes(rust)) return 'number';
   if (rust === '&[f64]' || rust === '&mut [f64]' || rust === 'Vec<f64>') return 'Float64Array';
   if (rust === 'Vec<i32>') return 'Int32Array';
+  if (rust === '&[u8]') return 'Uint8Array';
+  if (rust === 'Vec<u8>') return 'Uint8Array<ArrayBuffer>';
   if (rust === 'bool') return 'boolean';
-  if (rust === '[f64;2]') return '[number, number]';
-  throw new Error(`api: no TypeScript for the geodesy module's type ${rust}`);
+  const array = /^\[(.+);\s*(\d+)\]$/.exec(rust);
+
+  if (array?.[1]) return `[${Array(Number(array[2])).fill(tsOf(array[1], classes)).join(', ')}]`;
+  throw new Error(`api: no TypeScript for the embedded modules' type ${rust}`);
 };
 
 /** A doc comment without its Rust sections (`# Errors`) */
 const docOf = (doc: string): string => doc.split(/\n#+ /)[0]?.trim() ?? '';
 
-/** A record's interface: an `Option` field of a record only taken (`input`) may be left out */
+/** A record's interface: an `Option` field of a record only taken (`input`) or crossing as JSON may be left out */
 const recordFile = (record: Declared): string[] => [
   tsDoc(docOf(record.doc)),
-  `export interface ${record.name} {`,
+  `export interface ${text(record.api.name) ?? record.name} {`,
   ...(record.fields ?? []).flatMap((field) => {
-    const optional = record.api.input === true && /^Option</.test(field.type);
+    const optional = (record.api.input === true || record.api.json === true) && /^Option</.test(field.type);
     const type = text(field.api.ts) ?? tsOf(optional ? field.type.slice(7, -1) : field.type);
 
     return [...(field.doc ? [tsDoc(field.doc, '  ')] : []), `  ${camel(field.name)}${optional ? '?' : ''}: ${type};`];
@@ -172,7 +190,8 @@ const signatureOf = (api: Api, fn: Declared): { params: string[]; args: string[]
     const read = text(param.api?.read);
 
     params.push(given === undefined ? `${name}${optional ? '?' : ''}: ${type}` : `${name} = ${given}`);
-    args.push(read ? `typeof ${name} === 'string' ? ${read}(${[...args, name].join(', ')}) : ${name}` : name);
+    if (param.api?.json) args.push(`JSON.stringify(${name})`);
+    else args.push(read ? `typeof ${name} === 'string' ? ${read}(${[...args, name].join(', ')}) : ${name}` : name);
   });
 
   return { params, args };
@@ -210,6 +229,8 @@ const fieldsOf = (record: Declared | undefined): string => {
 const madeOf = (returns: string, classes: ReadonlyMap<string, Declared>, call: string): string[] => {
   const option = /^(?:Option<)?(\w+)>?$/.exec(returns)?.[1] ?? '';
 
+  // Bytes wasm-bindgen copies out of the module's memory into a buffer of their own, never a shared one
+  if (returns === 'Vec<u8>') return [`  return ${call} as Uint8Array<ArrayBuffer>;`];
   if (!classes.has(option)) return [`  return ${call};`];
 
   return returns.startsWith('Option<')
@@ -239,6 +260,12 @@ const functionFile = (api: Api, fn: Declared): string[] => {
   if (fn.api.lookup && like) return lookupFile(fn, like, call);
 
   const body = (): string[] => {
+    // Crossing as JSON: `null` for none
+    if (fn.api.json) {
+      return returns.endsWith(' | undefined')
+        ? [`  return (JSON.parse(${call}) as ${returns.slice(0, -12)} | null) ?? undefined;`]
+        : [`  return JSON.parse(${call}) as ${returns};`];
+    }
     if (record) return [`  const result = ${call};`, '', `  return { ${fields} };`];
     if (fn.api.registers && like) return [`  ${call};`, `  ${namesOf(like)}.clear();`];
 

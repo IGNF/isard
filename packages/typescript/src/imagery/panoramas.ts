@@ -11,12 +11,18 @@
  * await panoramas.show(panoramas.nearest([2.3345, 48.8505]).index);
  * ```
  */
-import { getCrs, gridNorth } from '../geodesy/geodesy.api.ts';
+import { gridNorth, inverseMany } from '../geodesy/geodesy.api.ts';
 import type { FirstPersonView, LonLat } from '../types.ts';
 import { fetchOk } from '../util/fetch.ts';
-import { RAD } from '../util/geo.ts';
-import { isNumbers, isRecord } from '../util/guards.ts';
-import { clamp } from '../util/math.ts';
+import {
+  panoramaAhead,
+  panoramaEyeHeight,
+  panoramaNearest,
+  panoramaPhotoCamera,
+  panoramasToTrueNorth,
+  readPanoramaCalibrations,
+  readPanoramaOrientations,
+} from './module.api.ts';
 
 /** What the panoramas of either kind take */
 interface PanoramaLook {
@@ -79,7 +85,8 @@ export interface PanoramaHost {
     lat: number,
     height: number,
     rotation: Float64Array,
-    cameras: Float64Array,
+    /** JSON: the `CameraCalibration`s */
+    cameras: string,
     radius: number,
     opacity: number,
   ): void;
@@ -91,6 +98,8 @@ export interface PanoramaHost {
   firstPerson(): Readonly<Required<FirstPersonView>> | undefined;
   setFirstPerson(view: FirstPersonView | undefined): void;
   elevationAt(lonLat: LonLat): number | undefined;
+  /** Resolves once the map has loaded and drawn everything in view */
+  whenIdle(): Promise<void>;
   /** Follows the clicks on the map (with the ground clicked), the keys typed on it and its wheel (taken from the
    * map's own); returns what stops */
   listen(
@@ -100,123 +109,20 @@ export interface PanoramaHost {
   ): () => void;
 }
 
-interface Calibration {
-  id: number | string;
-  rotation: number[];
-  position: number[];
-  projection: number[];
-  size: number[];
-  distortion?: { pps: number[]; poly357: number[]; limit?: number };
-}
+/** A frame that is east, north, up */
+const identity = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 
-interface Orientations {
-  crs?: { properties?: { name?: string } };
-  features: { geometry: { coordinates: number[] }; properties: Record<string, unknown> }[];
-}
+/** The longest wait for the relief under a panorama's eye to load (`followRelief`): IGN's relief tiles at the view's
+ * center arrive within a second or two */
+const RELIEF_WAIT_MS = 5000;
 
-const isOrientation = (value: unknown): value is Orientations['features'][number] =>
-  isRecord(value) && isRecord(value.geometry) && isNumbers(value.geometry.coordinates) && isRecord(value.properties);
-
-const isCrs = (value: unknown): value is Orientations['crs'] =>
-  isRecord(value) &&
-  (value.properties === undefined ||
-    (isRecord(value.properties) && (value.properties.name === undefined || typeof value.properties.name === 'string')));
-
-const isOrientations = (value: unknown): value is Orientations =>
-  isRecord(value) &&
-  (value.crs === undefined || isCrs(value.crs)) &&
-  Array.isArray(value.features) &&
-  value.features.every(isOrientation);
-
-const isCalibration = (value: unknown): value is Calibration =>
-  isRecord(value) &&
-  (typeof value.id === 'number' || typeof value.id === 'string') &&
-  isNumbers(value.rotation) &&
-  isNumbers(value.position) &&
-  isNumbers(value.projection) &&
-  isNumbers(value.size) &&
-  (value.distortion === undefined ||
-    (isRecord(value.distortion) &&
-      isNumbers(value.distortion.pps) &&
-      isNumbers(value.distortion.poly357) &&
-      (value.distortion.limit === undefined || typeof value.distortion.limit === 'number')));
-
-const isCalibrations = (value: unknown): value is Calibration[] => Array.isArray(value) && value.every(isCalibration);
-
-interface Attitude {
-  heading: number;
-  pitch: number;
-  roll: number;
-}
-
-/** 3 × 3 product, row-major */
-const times = (a: number[], b: number[]): number[] =>
-  Array.from({ length: 9 }, (_, i) => {
-    const [r, c] = [Math.floor(i / 3), i % 3];
-
-    return [0, 1, 2].reduce((sum, k) => sum + (a[r * 3 + k] ?? 0) * (b[k * 3 + c] ?? 0), 0);
-  });
-
-const rotX = (t: number) => [1, 0, 0, 0, Math.cos(t), -Math.sin(t), 0, Math.sin(t), Math.cos(t)];
-const rotY = (t: number) => [Math.cos(t), 0, Math.sin(t), 0, 1, 0, -Math.sin(t), 0, Math.cos(t)];
-const rotZ = (t: number) => [Math.cos(t), -Math.sin(t), 0, Math.sin(t), Math.cos(t), 0, 0, 0, 1];
-
-/**
- * The panorama frame to east, north, up (row-major): the vehicle's attitude in the CRS's grid (iTowns'
- * `quaternionFromRollPitchHeading`: Ry(-roll) · Rx(-pitch) · Rz(-heading)), turned by the grid's north there
- * (`gridNorth`, degrees clockwise from true north: the meridian convergence of the CRS)
- */
-const panoramaRotation = (attitude: Attitude, north: number): number[] => {
-  const vehicle = times(times(rotY(-attitude.roll * RAD), rotX(-attitude.pitch * RAD)), rotZ(-attitude.heading * RAD));
-
-  return times(rotZ(-north * RAD), vehicle);
-};
-
-/** The 25 numbers of a camera for `setPanorama` */
-const cameraNumbers = (c: Calibration): number[] => {
-  const p = c.projection;
-  const d = c.distortion;
-
-  return [
-    ...c.rotation.slice(0, 9),
-    ...c.position.slice(0, 3),
-    p[0] ?? 1,
-    p[4] ?? 1,
-    p[2] ?? 0,
-    p[5] ?? 0,
-    p[1] ?? 0,
-    c.size[0] ?? 1,
-    c.size[1] ?? 1,
-    d?.pps[0] ?? 0,
-    d?.pps[1] ?? 0,
-    d?.poly357[0] ?? 0,
-    d?.poly357[1] ?? 0,
-    d?.poly357[2] ?? 0,
-    d?.limit ?? 0,
-  ];
-};
-
-/** What shows a panorama of a set (its index): its frame to east, north, up (row-major), its cameras' numbers
- * (`cameraNumbers`, 25 each), their images' URLs */
+/** What shows a panorama of a set (its index): its frame to east, north, up (row-major), its cameras (a JSON array of
+ * `CameraCalibration`s, as the engine takes them), their images' URLs */
 interface PanoramaSource {
-  rotation(index: number): number[];
-  cameras(index: number): number[];
+  rotation(index: number): readonly number[];
+  cameras(index: number): string;
   images(index: number): string[];
 }
-
-/** The numbers of a 360° photo's camera facing `heading` (its frame east, north, up): x right, y down, z ahead; no
- * focal (the engine's sign of an equirectangular image) */
-export const photoCamera = (heading: number): number[] => {
-  const h = heading * RAD;
-
-  return [
-    ...[Math.cos(h), -Math.sin(h), 0],
-    ...[0, 0, -1],
-    ...[Math.sin(h), Math.cos(h), 0],
-    ...[0, 0, 0],
-    ...[0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0],
-  ];
-};
 
 /** The panoramas of a set, one shown at a time */
 export class Panoramas {
@@ -226,26 +132,22 @@ export class Panoramas {
   /** @internal What forgets it once it is removed (the map's sets of panoramas) */
   readonly whenRemoved: (() => void)[] = [];
 
+  /** The panoramas' positions, longitude and latitude each, as the walk's functions take them */
+  private readonly positions: Float64Array;
+
   /** @internal */
   constructor(
     private readonly host: PanoramaHost,
     private readonly look: Required<PanoramaLook>,
     readonly list: readonly Panorama[],
     private readonly source: PanoramaSource,
-  ) {}
+  ) {
+    this.positions = Float64Array.from(list.flatMap((p) => p.lonLat));
+  }
 
   /** The panorama nearest to a position */
   nearest(lonLat: LonLat): Panorama | undefined {
-    const cos = Math.cos(lonLat[1] * RAD);
-
-    return this.list.reduce<{ best?: Panorama; distance: number }>(
-      (nearest, p) => {
-        const d = ((p.lonLat[0] - lonLat[0]) * cos) ** 2 + (p.lonLat[1] - lonLat[1]) ** 2;
-
-        return d < nearest.distance ? { best: p, distance: d } : nearest;
-      },
-      { distance: Number.POSITIVE_INFINITY },
-    ).best;
+    return this.list[panoramaNearest(this.positions, lonLat)];
   }
 
   /** Shows a panorama (its index in `list`): projected as soon as its first image arrives, the others after */
@@ -269,7 +171,7 @@ export class Panoramas {
       pano.lonLat[1],
       pano.height,
       Float64Array.from(this.source.rotation(index)),
-      Float64Array.from(this.source.cameras(index)),
+      this.source.cameras(index),
       backgroundDistance,
       opacity,
     );
@@ -361,21 +263,7 @@ export class Panoramas {
 
     if (!eye || !here) return undefined;
 
-    const cos = Math.cos(here.lonLat[1] * RAD);
-    const look = (eye.bearing + (forward ? 0 : 180)) * RAD;
-
-    return this.list.reduce<{ best?: Panorama; distance: number }>(
-      (nearest, p) => {
-        if (p === here) return nearest;
-
-        const [east, north] = [(p.lonLat[0] - here.lonLat[0]) * cos, p.lonLat[1] - here.lonLat[1]];
-        const d = Math.hypot(east, north);
-        const off = Math.acos(clamp((east * Math.sin(look) + north * Math.cos(look)) / (d || 1), -1, 1));
-
-        return off < 60 * RAD && d < nearest.distance ? { best: p, distance: d } : nearest;
-      },
-      { distance: Number.POSITIVE_INFINITY },
-    ).best;
+    return this.list[panoramaAhead(this.positions, here.index, eye.bearing, forward)];
   }
 
   /** Goes to a panorama during the walk, the eye looking the same way (or `bearing`) */
@@ -385,16 +273,33 @@ export class Panoramas {
     if (!pano) return;
 
     const eye = this.host.firstPerson();
-    // The eye at the panorama's cameras, above the ground there
-    const ground = this.host.elevationAt(pano.lonLat);
 
     this.host.setFirstPerson({
       lonLat: pano.lonLat,
-      height: ground === undefined ? 2.5 : Math.max(0.5, pano.height - ground),
+      // The eye at the panorama's cameras, above the ground there
+      height: panoramaEyeHeight(pano.height, this.host.elevationAt(pano.lonLat)),
       bearing: bearing ?? eye?.bearing ?? pano.heading,
       ...(eye ? { pitch: eye.pitch, fov: eye.fov } : {}),
     });
+    this.followRelief(pano).catch(report);
     await this.show(index);
+  }
+
+  /**
+   * Keeps the eye at the panorama's cameras while the relief under it refines: the eye's height counts from the ground
+   * the map has loaded, of which a walk entered right after the map was made, or a street first seen from afar, gets
+   * the finer tiles only later. Once the map has loaded what it shows (`RELIEF_WAIT_MS` at most: a map drawing a video
+   * never goes idle), the height is set again from the ground then, if the eye is still on that panorama.
+   */
+  private async followRelief(pano: Panorama): Promise<void> {
+    await Promise.race([this.host.whenIdle(), new Promise((resolve) => setTimeout(resolve, RELIEF_WAIT_MS))]);
+
+    const eye = this.host.firstPerson();
+    const height = panoramaEyeHeight(pano.height, this.host.elevationAt(pano.lonLat));
+    // The eye's place comes back through the map's projection: equal to about a millimetre
+    const there = eye && Math.hypot(eye.lonLat[0] - pano.lonLat[0], eye.lonLat[1] - pano.lonLat[1]) < 1e-8;
+
+    if (eye && there && eye.height !== height) this.host.setFirstPerson({ ...eye, height });
   }
 
   /** Ends the walk: the panorama hidden, the camera turning around a point again, above where the eye stood */
@@ -431,66 +336,45 @@ export const loadPanoramas = async (host: PanoramaHost, options: PanoramaOptions
       heading: photo.heading ?? 0,
     }));
     // Their frame east, north, up: the camera turned to the photo's heading
-    const identity = [1, 0, 0, 0, 1, 0, 0, 0, 1];
-
     return new Panoramas(host, look, list, {
       rotation: () => identity,
-      cameras: (i) => photoCamera(photos[i]?.heading ?? 0),
+      cameras: (i) => JSON.stringify([panoramaPhotoCamera(photos[i]?.heading ?? 0)]),
       images: (i) => [photos[i]?.url ?? ''],
     });
   }
 
-  const json = async <T>(src: string, is: (value: unknown) => value is T): Promise<T> => {
-    const response = await fetchOk(src);
+  const text = async (src: string) => (await fetchOk(src)).text();
+  const [orientations, calibrations] = await Promise.all([text(options.orientationsUrl), text(options.calibrationUrl)]);
+  const read = readPanoramaOrientations(orientations);
+  // Any CRS the geodesy module knows: built in, registered by a proj4 definition or computed by the application
+  const crs = options.crs ?? read.crs;
+  // Their positions back to longitudes and latitudes, and their grid's north there, by the geodesy module
+  const lonLats = new Float64Array(read.panoramas.flatMap(({ position: [x, y] }) => [x, y]));
 
-    const value: unknown = await response.json();
+  inverseMany(crs, lonLats);
+  const lonLatOf = (i: number): LonLat => [lonLats[2 * i] ?? 0, lonLats[2 * i + 1] ?? 0];
+  const gridNorths = Float64Array.from(read.panoramas, (_, i) => gridNorth(crs, lonLatOf(i)));
+  // Ten numbers each: the heading from true north, then the frame to east, north, up
+  const frames = panoramasToTrueNorth(new Float64Array(read.panoramas.flatMap((p) => p.attitude)), gridNorths);
+  const cameras = readPanoramaCalibrations(calibrations);
+  const camerasJson = JSON.stringify(cameras);
+  // Altitudes above the geoid in Lambert-93 (NGF-IGN69)
+  const geoid = options.geoid ?? /2154/.test(crs);
+  const list: Panorama[] = read.panoramas.map(({ id, position: [, , altitude] }, index) => {
+    const lonLat = lonLatOf(index);
 
-    if (!is(value)) throw new Error(`isard: ${src}: unexpected content`);
-
-    return value;
-  };
-  const [orientations, cameras] = await Promise.all([
-    json(options.orientationsUrl, isOrientations),
-    json(options.calibrationUrl, isCalibrations),
-  ]);
-  const crsName = options.crs ?? orientations.crs?.properties?.name ?? 'EPSG:2154';
-  const lambert93 = /2154/.test(crsName);
-  const crs = getCrs(crsName);
-  const geoid = options.geoid ?? lambert93;
-  const list: Panorama[] = [];
-  const attitudes: Attitude[] = [];
-  /** Each panorama's grid north (its attitude given in the CRS's grid) */
-  const norths: number[] = [];
-
-  orientations.features.forEach((feature) => {
-    const [x = 0, y = 0, z = 0] = feature.geometry.coordinates;
-    const [lon = 0, lat = 0] = crs.inverse([x, y]);
-    const p = feature.properties;
-    const number = (key: string) => {
-      const value = p[key];
-
-      return typeof value === 'number' ? value : 0;
+    return {
+      index,
+      id,
+      lonLat,
+      height: altitude + (geoid ? host.geoidHeight(...lonLat) : 0),
+      heading: frames[10 * index] ?? 0,
     };
-
-    const north = gridNorth(crs, [lon, lat]);
-
-    attitudes.push({ heading: number('heading'), pitch: number('pitch'), roll: number('roll') });
-    norths.push(north);
-    list.push({
-      index: list.length,
-      id: typeof p.id === 'number' || typeof p.id === 'string' ? p.id : list.length,
-      lonLat: [lon, lat],
-      height: z + (geoid ? host.geoidHeight(lon, lat) : 0),
-      // The file's heading counts from the grid's north: from true north, the grid's north added (as its frame)
-      heading: number('heading') + north,
-    });
   });
 
-  const numbers = cameras.flatMap(cameraNumbers);
-
   return new Panoramas(host, look, list, {
-    rotation: (i) => panoramaRotation(attitudes[i] ?? { heading: 0, pitch: 0, roll: 0 }, norths[i] ?? 0),
-    cameras: () => numbers,
+    rotation: (i) => (i < list.length ? Array.from(frames.subarray(10 * i + 1, 10 * i + 10)) : identity),
+    cameras: () => camerasJson,
     images: (i) =>
       cameras.map((camera) =>
         options.url.replaceAll('{cameraId}', String(camera.id)).replaceAll('{panoId}', String(list[i]?.id ?? i)),

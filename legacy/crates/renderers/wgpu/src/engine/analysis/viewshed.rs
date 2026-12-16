@@ -11,7 +11,6 @@
 
 use crate::engine::Engine;
 use crate::engine::analysis::sights::Sights;
-use crate::engine::media::projectors::Projectors;
 use crate::engine::timing::{FrameParts, Part};
 use crate::layer::Encode;
 use crate::render::shaders;
@@ -661,7 +660,7 @@ impl Engine {
             return (Vec::new(), Vec::new());
         };
         let viewshed = self.viewshed.iter().flat_map(|v| &v.settings.observers);
-        let projectors = self.projectors.iter().flat_map(Projectors::observers);
+        let projectors = self.imagery.observers();
         let sights = self.sights.iter().flat_map(Sights::reaches);
 
         // Without observers nor lines, none

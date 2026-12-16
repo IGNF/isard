@@ -149,6 +149,34 @@ pub const JSON_CHUNK: usize = 0x4E4F_534A;
 /// Chunk type of the binary chunk of a glTF binary (`BIN\0` in ASCII)
 pub const BIN_CHUNK: usize = 0x004E_4942;
 
+/// A glTF binary of its JSON text and its binary chunk, each padded to 4 bytes (the JSON with spaces, the binary with
+/// zeros)
+#[must_use]
+pub fn write_glb(json: &str, bin: &[u8]) -> Vec<u8> {
+    let mut text = json.as_bytes().to_vec();
+
+    text.resize(text.len().next_multiple_of(4), b' ');
+    let mut bin = bin.to_vec();
+
+    bin.resize(bin.len().next_multiple_of(4), 0);
+    let length = 12 + 8 + text.len() + 8 + bin.len();
+    let mut glb = Vec::with_capacity(length);
+
+    // The header: magic, version, whole length
+    glb.extend_from_slice(b"glTF");
+    glb.extend_from_slice(&2u32.to_le_bytes());
+    glb.extend_from_slice(&(length as u32).to_le_bytes());
+    // Each chunk: its length, its type, its bytes
+    glb.extend_from_slice(&(text.len() as u32).to_le_bytes());
+    glb.extend_from_slice(&(JSON_CHUNK as u32).to_le_bytes());
+    glb.extend_from_slice(&text);
+    glb.extend_from_slice(&(bin.len() as u32).to_le_bytes());
+    glb.extend_from_slice(&(BIN_CHUNK as u32).to_le_bytes());
+    glb.extend_from_slice(&bin);
+
+    glb
+}
+
 /// The JSON and the binary chunk of a glTF binary (the binary empty without one)
 ///
 /// # Errors

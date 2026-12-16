@@ -15,6 +15,7 @@ export const panoramaHost = (map: GeoMap, geoidHeight: (lon: number, lat: number
   firstPerson: () => map.getFirstPerson(),
   setFirstPerson: (view) => map.setFirstPerson(view),
   elevationAt: (lonLat) => map.elevationAt(lonLat),
+  whenIdle: () => map.whenIdle(),
   listen: (click, key, wheel) => {
     const off = map.on('click', ({ lonLat }) => click(lonLat));
     const container = map.getContainer();

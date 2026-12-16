@@ -1,7 +1,7 @@
 //! A vehicle's attitude (a mobile mapping system's: Stereopolis), as iTowns reads it: heading, pitch and roll in
 //! degrees, the frame Ry(−roll) · Rx(−pitch) · Rz(−heading) to east, north, up (`quaternionFromRollPitchHeading`).
 //! Given in a projected CRS's grid, its heading counts from the grid's north; `true_north` turns it by the meridians'
-//! convergence, as the SDK's panoramas do on the fly (`panoramaRotation`).
+//! convergence, as a panorama set's orientations are read (`isard_layers::imagery::read`).
 
 use glam::DMat3;
 

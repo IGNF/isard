@@ -14,16 +14,16 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   (`Streaming::explore`, `region_ends`: several regions at once, a given number of tilesets deep). isard's generator
   sends a wait's parameters to the engine at each asking.
 
-- `vectors({ extraLayers })`: style layers of the style's source drawn after the style's own, as `raster()` takes
-  them (and `<Geometry extraLayers>` in React): a `fill-extrusion` layer raises the buildings a style draws flat (PLAN
-  IGN's `bati_surf`). The `flood` and `globe-ign` examples raise theirs so.
-
 - `npx isard …` runs isard's command line (the Rust tool of `apps/tools`: `npx isard assets` for a closed network)
   from the npm package `isard`, without Rust, the way Biome ships its own: its binary for each platform in its own
   package (`isard-cli-darwin-arm64`, `isard-cli-darwin-x64`, `isard-cli-linux-x64`, `isard-cli-linux-arm64`,
   `isard-cli-win32-x64`), at isard's version, which `isard` lists as optional dependencies so that npm installs the
   machine's only; `bin/isard.js` runs it (`ISARD_BINARY` for another binary). The Release workflow builds the five
   binaries, publishes their packages before `isard` and attaches them to the GitHub release.
+
+- `vectors({ extraLayers })`: style layers of the style's source drawn after the style's own, as `raster()` takes
+  them (and `<Geometry extraLayers>` in React): a `fill-extrusion` layer raises the buildings a style draws flat (PLAN
+  IGN's `bati_surf`). The `flood` and `globe-ign` examples raise theirs so.
 
 - `addModels({ builtIn })`: a model isard makes in place of a file, the basemap's own: a broadleaved tree or a conifer
   (`'broadleaved'`, `'conifer'`, simplified for far away `'broadleaved-far'`, `'conifer-far'`), a street lamp, a bus
@@ -34,21 +34,44 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- A drone video's KLV metadata read by isard's Rust (slice 24.3): `parseKlv`, `klvCamera` and `klvCameraAt` are
+  generated from `isard-layers::imagery::klv` into a module of their own, compiled at their first call
+  (`bindings/imagery`, `imagery/module.api.ts`, the packets and cameras crossing as JSON: the map module compiled with
+  the first map stays as it was; `imagery/klv.ts` is gone), with `KlvFrame` and its `KlvPlatform`, `KlvSensor`, `KlvFrameCenter`, and
+  `ProjectorCamera` declared once in Rust. `klvCameraAt`'s second parameter is named `seconds`. A video given its
+  metadata hands its packets to the engine once (`setProjectorKlv`), which takes each frame's camera from them at the
+  video's time (`setProjectorTime`), aimed at the relief it has loaded: the page no longer computes a camera per frame.
+  The engine takes a projector's camera and a quad's corners as JSON (`addProjector`, `setProjector`, `addQuad`,
+  `setQuad`), its angle of view up made from the image copied; the ten numbers of a camera (`cameraNumbers`) are gone.
+  The generator: an embedded module's function, parameter or record marked `json` crosses as JSON.
+- A calibrated panorama set's files read by isard's Rust (slice 24.3): the orientations (each attitude turned to true
+  north by `isard-geodesy`'s `Attitude`) and the cameras' calibration in `isard-layers::imagery::read`, called through
+  the imagery module. The positions are converted, and the grid's north taken, through the geodesy module (`getCrs`'s
+  CRSs: built in, registered by a proj4 definition, or an application's object, which now works for panoramas too),
+  the imagery module carrying no projection of its own. The engine's `setPanorama` takes
+  the cameras as JSON, as their calibration file gives them, in place of 25 numbers each; a 360° photo's camera is a
+  calibration too. A panorama's `heading` is its attitude's once turned to true north (pitch and roll counted: within
+  0.1° of the file's heading plus grid north).
+- A photo standing where it was taken made by isard's Rust (slice 24.3): its surface (a flat frame, a 360° band), its
+  image's size and its glTF binary in `isard-layers::imagery::photo`, the binary written by
+  `isard-graphic-engine::formats::gltf::write_glb`. `photoModel(image, shape)` is generated into the imagery module, its
+  second parameter (`PhotoShape`: `projection`, `fov`, `span`, `height`, `distance`) now required (`{}` for the
+  defaults); `PhotoOptions` comes from `types.ts`. `imagery/photos.ts` (`photoMesh`, `imageSize`) is gone.
+- The images projected onto the scene drawn by `isard-graphic-engine::renderer::projections` (slice 24.2): a panorama's
+  images, a projector's, an image on four corners, each a list of one draw (`Material::Panorama`, `Projector`, `Quad`)
+  encoded by the backend like any other, its images copied through the GPU's memory (`Gpu::picture`, `copy_image`
+  taking a video's frame or a canvas). `legacy/crates/renderers/wgpu/src/engine/media` is gone. The web API is
+  unchanged.
+- The imagery's computations in `isard-layers::imagery` (slice 24.1): a video's KLV metadata (MISB ST 0601) read in
+  Rust (`klv`: checked against MISB ST 0601.8's example Local Set and the SDK's reading, `tests/fixtures/klv.json`),
+  a panorama's cameras (`panorama`) and a projector (`projector`); where a projector or a viewshed looks from in
+  `isard-map::camera::observer`; a quad's projective texture coordinates in `isard-graphic-engine::renderer::projections`.
+  `legacy/crates/core/src/imagery` is gone. The web API is unchanged.
 - The point cloud layer is in `isard-layers::lidar::layer` (slice 21.5), drawn the same way by wgpu and Metal: its files
   streamed, its tasks, its nodes on the GPU, its draws and counters; a point picked placed by `lidar::pick`.
   `legacy/crates/lidar` is gone. The native application shows a point cloud (`isard-native --pointcloud <url>`), decoded
   on the application's threads. Natively `add_point_cloud` returns a `Result`, takes its CRS through
   `own_or_built_in`, and a style's color is a `PointColor`. The web API is unchanged.
-- **The point cloud layer's API is declared in Rust and generated** (slice 21.5b): `addPointCloud`'s options, its style
-  (`isard-layers::lidar::style::PointCloudStyle`, read by the engine: a malformed style, a color that is not a CSS
-  color, throws at `addPointCloud` or `setStyle`), `lidarHd` and `vpcFiles` (`lidar/pointclouds.api.ts`). Direct API
-  changes: `vpcFiles(vpc, options)` returns the layer's options, `addPointCloud(vpcFiles(x))` (it gave `files`); the
-  `format` option is removed (the engine tells the format by the URL) and so are the layer's `url`, `format` and
-  `options` properties; `featureAt(index, node)` returns a GeoJSON Feature (a Point, the point's attributes as
-  properties), `node` the hit's (`FeatureHit.node`, given for vector tiles and point clouds); `CLASSIFICATIONS` and
-  `ELEVATION_RAMP` are no longer exported (the default classes and ramp are the engine's). The engine reads the files
-  itself (`addPointCloud(url, files, minZoom, crs, …)`; `setPointCloudFiles` and `pointCloudFiles` are gone), the
-  page's CRS through `pageCrs`.
 - Point clouds loaded as tasks, natively on the application's threads and in a browser on the decoding workers
   (`isard-layers::lidar::task`, the point cloud module's `runPointCloudTask`): a file's head, a hierarchy page, a
   cloud's files and a node's points downloaded through the `Fetch` port (range requests) and decoded in one place;
@@ -320,17 +343,30 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   variants' `ts`, `generics`), a declared type in a module of its own (`file`), a map method's type parameters, and an
   optional field of a generated object as possibly undefined, as the hand-written ones.
 - A point cloud's points and their Eye-Dome Lighting drawn by the graphic engine's renderer (`renderer::points`, `renderer::edl`: one EDL per layer that asks for it); a point picked is numbered by `renderer::picking` as the frame drew it, its hit naming its node and its index there (`pointCloudPoint(id, index, node)`), so that a node loaded or dropped before the answer no longer names another point.
-- The imagery's computations in `isard-layers::imagery` (slice 24.1): a video's KLV metadata (MISB ST 0601) read in
-  Rust (`klv`: checked against MISB ST 0601.8's example Local Set and the SDK's reading, `tests/fixtures/klv.json`),
-  a panorama's cameras (`panorama`) and a projector (`projector`); where a projector or a viewshed looks from in
-  `isard-map::camera::observer`; a quad's projective texture coordinates in `isard-graphic-engine::renderer::projections`.
-  `legacy/crates/core/src/imagery` is gone. The web API is unchanged.
 - `npx isard-assets` is now `isard assets`, a command of isard's command line (`cargo install --path apps/tools`):
   the same folder (web-ifc, the fonts, the known styles and their sprites) and the same options (`--base`, `--only`,
   `--last-code`), the styles' list read from the one data file of the known styles. The npm package no longer has a
   `bin`. The command line itself moved from `legacy/crates/tools` to `apps/tools`, an application beside
   `isard-native`; `isard tiles` shows the tiles the ground streams (`GroundTiles`), as the map draws them, the most
   wanted first, in place of the former selection and its priorities.
+- The labels' placement is in `isard-layers::labels::placement` (slice 16.2: where each label lands on screen, along
+  its line or curved, which of its parts fit, its fading), their boxes tested in one grid by
+  `isard-graphic-engine::renderer::collisions::BoxGrid`, `FADE_MS` beside `PLACE_STEP_MS` in `renderer::frame`;
+  characterized first on recorded views (`tests/fixtures/label-placement.json`). The benchmarks `collision 5k labels`
+  and `label placement 5k` are `isard-layers`' (`--bench labels`). `isard-core`'s `cartography::symbols` is gone.
+- The labels' glyph ranges are read in `isard-layers::labels::glyphs` (slice 16.1), tested against MapLibre's reading
+  (`tests/glyphs.rs`), and a text is shaped by `isard-graphic-engine::scene::text`; the native application's labels
+  call them. `isard-core`'s `cartography::glyphs` is gone.
+- **The point cloud layer's API is declared in Rust and generated** (slice 21.5b): `addPointCloud`'s options, its style
+  (`isard-layers::lidar::style::PointCloudStyle`, read by the engine: a malformed style, a color that is not a CSS
+  color, throws at `addPointCloud` or `setStyle`), `lidarHd` and `vpcFiles` (`lidar/pointclouds.api.ts`). Direct API
+  changes: `vpcFiles(vpc, options)` returns the layer's options, `addPointCloud(vpcFiles(x))` (it gave `files`); the
+  `format` option is removed (the engine tells the format by the URL) and so are the layer's `url`, `format` and
+  `options` properties; `featureAt(index, node)` returns a GeoJSON Feature (a Point, the point's attributes as
+  properties), `node` the hit's (`FeatureHit.node`, given for vector tiles and point clouds); `CLASSIFICATIONS` and
+  `ELEVATION_RAMP` are no longer exported (the default classes and ramp are the engine's). The engine reads the files
+  itself (`addPointCloud(url, files, minZoom, crs, …)`; `setPointCloudFiles` and `pointCloudFiles` are gone), the
+  page's CRS through `pageCrs`.
 - The wind through a city's streets is a layer of the map, generated from Rust (`isard_layers::fields::street_wind`,
   `weather/street-wind.api.ts`): `map.addStreetWind({ styleUrl, layers, wind, size, cell, iterations, minZoom, ... })`
   in place of `vectorTiles().streetWind(...)`. It takes the URL of the basemap's style (`styleUrl`: its first vector source holds
@@ -382,14 +418,6 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   trees' default layers and spacing (`isWoodland`, `treeSpacing`) and a lamp's head are read from the engine. The
   options and the layers returned are unchanged. The native application places them too (`isard-native --trees
   --lamps --furniture`, on wgpu and on Metal), its threads running the same task (`placed::layer::run`).
-- The labels' placement is in `isard-layers::labels::placement` (slice 16.2: where each label lands on screen, along
-  its line or curved, which of its parts fit, its fading), their boxes tested in one grid by
-  `isard-graphic-engine::renderer::collisions::BoxGrid`, `FADE_MS` beside `PLACE_STEP_MS` in `renderer::frame`;
-  characterized first on recorded views (`tests/fixtures/label-placement.json`). The benchmarks `collision 5k labels`
-  and `label placement 5k` are `isard-layers`' (`--bench labels`). `isard-core`'s `cartography::symbols` is gone.
-- The labels' glyph ranges are read in `isard-layers::labels::glyphs` (slice 16.1), tested against MapLibre's reading
-  (`tests/glyphs.rs`), and a text is shaped by `isard-graphic-engine::scene::text`; the native application's labels
-  call them. `isard-core`'s `cartography::glyphs` is gone.
 
 ### Added
 
@@ -993,13 +1021,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
-- The trees, street lamps and furniture of a vector basemap held the main thread while the map moved (`trees`: 44 ms
-  of main thread a frame, 66 long tasks over a drag): every frame each model layer worked out again, for a hundred
-  thousand instances, their Mercator positions and their latitudes' cosines to pick those in view, twice with a sun.
-  Their spheres are now kept while the instances and the relief under them stay the same
-  (`isard_layers::city::models::InstanceSpheres`), the camera's picked once a frame, the sun's merged with it, and the
-  instances' matrices built in three by three: 18 ms a frame and half the long tasks' time, measured under load.
-
+- A calibrated panorama's `heading` counts from true north, as documented: the file's heading in the CRS's grid plus
+  the grid's north there (`gridNorth`), as its images already were (#508). The starting view of `enter()` turns by that
+  convergence (some 0.5° in Paris, 5.4° at Brest in Lambert-93).
 - `pickFeature` and the hover on a vector tile layer named another feature when a tile was loaded or let go between
   the picking pass and its answer: the page numbered the features again at the answer. The answer now keeps the
   numbering of the frame the pass was drawn with.
@@ -1093,13 +1117,16 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   the page's request rules (`setRequestHeaders`, `setAllowedOrigins`), as in the workers: the page's decoder gives
   them to its bundle before a job when they changed. A point cloud node's request the workers cannot stop is said
   instead of ignored.
-- A calibrated panorama's `heading` counts from true north, as documented: the file's heading in the CRS's grid plus
-  the grid's north there (`gridNorth`), as its images already were (#508). The starting view of `enter()` turns by that
-  convergence (some 0.5° in Paris, 5.4° at Brest in Lambert-93).
 - A vector basemap's labels in a font whose glyph ranges name their font stack (the Géoplateforme's Source Sans Pro)
   lost the first glyph of each range: the page's reader skipped a named field one byte short, so the space took a
   quarter of an em instead of its own advance. Tested against MapLibre's reading of two recorded ranges
   (`tests/fixtures/glyphs.json`, `bun scripts/test/glyphs-fixture.ts`).
+- The trees, street lamps and furniture of a vector basemap held the main thread while the map moved (`trees`: 44 ms
+  of main thread a frame, 66 long tasks over a drag): every frame each model layer worked out again, for a hundred
+  thousand instances, their Mercator positions and their latitudes' cosines to pick those in view, twice with a sun.
+  Their spheres are now kept while the instances and the relief under them stay the same
+  (`isard_layers::city::models::InstanceSpheres`), the camera's picked once a frame, the sun's merged with it, and the
+  instances' matrices built in three by three: 18 ms a frame and half the long tasks' time, measured under load.
 
 ### Removed
 
@@ -1146,6 +1173,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   when the center moves, so without relief the tiles entering the view were not asked for and the instances entering
   it were not drawn. The center and the world's size count in the comparison, as the rasters' do (tests
   `vector_tiles_follow_a_pan`, `models_follow_a_pan`).
+
+### Fixed
+
+- A walk among panoramas entered before the street's relief tiles are loaded (`panoramas.enter` right after the map
+  is made) keeps the eye at the cameras: once the map has loaded what it shows, the eye's height is set again from the
+  finer ground. The eye stood higher or lower by the difference of the coarse and the fine relief, depending on when
+  the tiles arrived.
 
 ## [2.38.1] - 2026-11-23
 

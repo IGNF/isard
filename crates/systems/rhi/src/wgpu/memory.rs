@@ -48,36 +48,51 @@ pub fn copy_image(
         depth_or_array_layers: 1,
     };
 
-    match image {
-        ImageSource::Rgba(pixels) => queue.write_texture(
-            destination,
-            pixels,
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(width * 4),
-                rows_per_image: Some(height),
-            },
-            extent,
-        ),
+    // The browser's image to copy; pixels written at once
+    #[cfg_attr(
+        not(target_arch = "wasm32"),
+        expect(unused_variables, reason = "the browser's images are WebAssembly's alone")
+    )]
+    let external = match image {
+        ImageSource::Rgba(pixels) => {
+            queue.write_texture(
+                destination,
+                pixels,
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(width * 4),
+                    rows_per_image: Some(height),
+                },
+                extent,
+            );
+            return;
+        }
         #[cfg(target_arch = "wasm32")]
-        ImageSource::Bitmap(bitmap) => queue.copy_external_image_to_texture(
-            &wgpu::CopyExternalImageSourceInfo {
-                source: wgpu::ExternalImageSource::ImageBitmap(bitmap.clone()),
-                origin: wgpu::Origin2d::ZERO,
-                flip_y: false,
-            },
-            wgpu::CopyExternalImageDestInfo {
-                texture: destination.texture,
-                mip_level: destination.mip_level,
-                origin: destination.origin,
-                aspect: destination.aspect,
-                color_space: wgpu::PredefinedColorSpace::Srgb,
-                // Straight alpha, as decoded: the shaders blend it
-                premultiplied_alpha: false,
-            },
-            extent,
-        ),
-    }
+        ImageSource::Bitmap(bitmap) => wgpu::ExternalImageSource::ImageBitmap(bitmap.clone()),
+        #[cfg(target_arch = "wasm32")]
+        ImageSource::Video(video) => wgpu::ExternalImageSource::HTMLVideoElement(video.clone()),
+        #[cfg(target_arch = "wasm32")]
+        ImageSource::Canvas(canvas) => wgpu::ExternalImageSource::HTMLCanvasElement(canvas.clone()),
+    };
+
+    #[cfg(target_arch = "wasm32")]
+    queue.copy_external_image_to_texture(
+        &wgpu::CopyExternalImageSourceInfo {
+            source: external,
+            origin: wgpu::Origin2d::ZERO,
+            flip_y: false,
+        },
+        wgpu::CopyExternalImageDestInfo {
+            texture: destination.texture,
+            mip_level: destination.mip_level,
+            origin: destination.origin,
+            aspect: destination.aspect,
+            color_space: wgpu::PredefinedColorSpace::Srgb,
+            // Straight alpha, as decoded: the shaders blend it
+            premultiplied_alpha: false,
+        },
+        extent,
+    );
 }
 
 /// The texture format of a target of `format` drawn into off the frame
@@ -852,12 +867,55 @@ impl Gpu for Memory {
         let objects = self.objects();
 
         if let Some(texture) = objects.array(array) {
-            let side = texture.width();
+            let size = image.size().unwrap_or((texture.width(), texture.height()));
 
-            copy_image(&self.queue, image, (side, side), texture, layer);
+            copy_image(&self.queue, image, size, texture, layer);
+            // A picture's mipmaps (`picture`), each level from the one above it
+            if texture.mip_level_count() > 1 {
+                let mips = self.mips.get_or_init(|| Mips::new(&self.device));
+                let mut encoder = self
+                    .device
+                    .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("mips") });
+
+                mips.generate(&self.device, &mut encoder, texture);
+                self.queue.submit([encoder.finish()]);
+            }
         }
 
         Ok(())
+    }
+
+    fn picture(&self, (width, height): (u32, u32), mipmapped: bool) -> Result<Image, String> {
+        if width.max(height) > self.device.limits().max_texture_dimension_2d || width == 0 || height == 0 {
+            return Err(format!("a picture of {width} × {height}, past the GPU's"));
+        }
+
+        let size = wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        };
+        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("picture"),
+            size,
+            mip_level_count: if mipmapped {
+                size.max_mips(wgpu::TextureDimension::D2)
+            } else {
+                1
+            },
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: Mips::FORMAT,
+            // Copied into from the browser's images (a render attachment, as their copies ask), its mipmaps drawn
+            usage: wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_DST
+                | wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        });
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let Handle(id) = self.objects.borrow_mut().images.insert((Some(texture), view));
+
+        Ok(Image::new(id, self.released.clone()))
     }
 
     fn release(&self) {

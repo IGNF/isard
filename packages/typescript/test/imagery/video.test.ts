@@ -24,7 +24,7 @@ const fakeVideo = () => {
 };
 
 describe('videos in the scene', () => {
-  test("from its KLV metadata: each frame's camera, above sea level, at the video's time", async () => {
+  test("from its KLV metadata: given to the engine, which takes each frame's camera from it at the video's time", async () => {
     const { map, engine } = await create();
     const { video, callbacks } = fakeVideo();
     const klv = [0, 10].map((time, i) => ({
@@ -35,27 +35,19 @@ describe('videos in the scene', () => {
 
     map.addVideo({ video: video as unknown as HTMLVideoElement, klv });
 
-    const [numbers] = engine.last('addProjector') ?? [];
+    // No camera of its own: the packets' (isard-layers' `klv::camera_at`, tested there)
+    expect(engine.last('addProjector')?.[0]).toBe('null');
+    expect(JSON.parse(String(engine.last('setProjectorKlv')?.[1]))).toEqual(klv);
 
-    if (!(numbers instanceof Float64Array)) throw new Error('no projector');
-    // The first packet's camera: 1000 m above sea level, looking east level
-    expect(Array.from(numbers).slice(0, 3)).toEqual([6, 45, 1000]);
-    expect(numbers[4]).toBeCloseTo(90);
-    expect(numbers[7]).toBeCloseTo(20);
-    expect(numbers[8]).toBeCloseTo(10);
-    expect(numbers[9]).toBe(1);
-
-    // Halfway through, a frame: the camera between the two
+    // Halfway through, a frame: the video's time given
     video.readyState = 2;
     video.currentTime = 5;
     callbacks.shift()?.();
-
-    const [, moved] = engine.last('setProjector') ?? [];
-
-    expect(moved instanceof Float64Array && moved[0]).toBeCloseTo(6.005);
+    expect(engine.last('setProjectorTime')?.[1]).toBe(5);
+    expect(engine.args('setProjectorImage').length).toBeGreaterThan(0);
   });
 
-  test('the camera as numbers, its angle up from the video once its size is known; frames as they come', async () => {
+  test('the camera as the page gave it (its angle up from the image copied: the engine); frames as they come', async () => {
     const { map, engine } = await create();
     const { video, listeners, callbacks } = fakeVideo();
     const shown = map.addVideo({
@@ -63,19 +55,13 @@ describe('videos in the scene', () => {
       camera: { position: [2.35, 48.85], direction: 100, tilt: 5, fov: 90 },
       opacity: 0.8,
     });
-    const [numbers, opacity] = engine.last('addProjector') ?? [];
+    const [camera, opacity] = engine.last('addProjector') ?? [];
 
-    if (!(numbers instanceof Float64Array)) throw new Error('no projector');
-    // Before its size, 16:9; then its own
-    expect(Array.from(numbers).slice(0, 8)).toEqual([2.35, 48.85, 10, 500, 100, 5, 0, 90]);
-    expect(numbers[8]).toBeCloseTo((2 * Math.atan(9 / 16) * 180) / Math.PI);
+    expect(JSON.parse(String(camera))).toEqual({ position: [2.35, 48.85], direction: 100, tilt: 5, fov: 90 });
     expect(opacity).toBeCloseTo(0.8);
-    video.videoWidth = 400;
-    video.videoHeight = 400;
+    shown.setCamera({ position: [2.35, 48.85], fov: 40 });
     listeners.get('loadedmetadata')?.();
-    const [, moved] = engine.last('setProjector') ?? [];
-
-    expect(moved instanceof Float64Array && moved[8]).toBeCloseTo(90);
+    expect(JSON.parse(String(engine.last('setProjector')?.[1]))).toEqual({ position: [2.35, 48.85], fov: 40 });
 
     // A frame copied once the video has one, at each of its frames
     const copies = () => engine.args('setProjectorImage').length;
@@ -91,7 +77,7 @@ describe('videos in the scene', () => {
     expect(copies()).toBe(before + 1);
   });
 
-  test('a quad: its corners as numbers, its frames copied to it; moved to a camera and back', async () => {
+  test('a quad: its corners given, its frames copied to it; moved to a camera and back', async () => {
     const { map, engine } = await create();
     const { video, callbacks } = fakeVideo();
     const shown = map.addVideo({
@@ -103,10 +89,13 @@ describe('videos in the scene', () => {
         [2.35, 48.85],
       ],
     });
-    const [numbers, opacity] = engine.last('addQuad') ?? [];
+    const [corners, opacity] = engine.last('addQuad') ?? [];
 
-    expect(numbers instanceof Float64Array && Array.from(numbers)).toEqual([
-      2.35, 48.86, 10, 2.36, 48.86, 10, 2.36, 48.85, 0, 2.35, 48.85, 0,
+    expect(JSON.parse(String(corners))).toEqual([
+      [2.35, 48.86, 10],
+      [2.36, 48.86, 10],
+      [2.36, 48.85],
+      [2.35, 48.85],
     ]);
     expect(opacity).toBe(1);
     video.readyState = 2;
@@ -153,18 +142,16 @@ describe('videos in the scene', () => {
         image: 'https://example.org/front.jpg',
         camera: { position: [2.35, 48.85], fov: 60 },
       });
-      const [numbers] = engine.last('addProjector') ?? [];
+      const [camera] = engine.last('addProjector') ?? [];
       const [, image] = engine.last('setProjectorImage') ?? [];
 
-      // The first read closed, the photo at 8192 × 6144; its angle up from its shape
+      // The first read closed, the photo at 8192 × 6144 (its angle up from its shape: the engine, once copied)
       expect(made.map(({ width, height, closed }) => [width, height, closed])).toEqual([
         [12000, 9000, true],
         [8192, 6144, false],
       ]);
       expect(image).toBe(made[1]);
-      expect(numbers instanceof Float64Array && numbers[8]).toBeCloseTo(
-        (2 * Math.atan(Math.tan(Math.PI / 6) * 0.75) * 180) / Math.PI,
-      );
+      expect(JSON.parse(String(camera))).toEqual({ position: [2.35, 48.85], fov: 60 });
       photo.setOpacity(0.5);
       expect(engine.last('setProjector')?.[2]).toBe(0.5);
       photo.remove();
