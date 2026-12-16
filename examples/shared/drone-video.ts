@@ -21,9 +21,6 @@ export const IMAGERY: RasterOptions = {
 
 /** The highway where the video starts, from the drone's side: the view the map follows from */
 export const CAMERA = { center: [-104.851, 41.1068] as LonLat, zoom: 18, pitch: 50, bearing: 55 };
-/** The whole stretch of highway the video follows (3.8 km, north to south), from the south: where the map cannot follow
- * the video */
-export const STRETCH = { center: [-104.8525, 41.0898] as LonLat, zoom: 14.6, pitch: 35, bearing: 0 };
 
 /** Degrees clockwise from north from `a` to `b` */
 const bearing = ([lon1, lat1]: LonLat, [lon2, lat2]: LonLat) => {
