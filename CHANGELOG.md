@@ -25,6 +25,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   them (and `<Geometry extraLayers>` in React): a `fill-extrusion` layer raises the buildings a style draws flat (PLAN
   IGN's `bati_surf`). The `flood` and `globe-ign` examples raise theirs so.
 
+- `addModels({ builtIn })`: a model isard makes in place of a file, the basemap's own: a broadleaved tree or a conifer
+  (`'broadleaved'`, `'conifer'`, simplified for far away `'broadleaved-far'`, `'conifer-far'`), a street lamp, a bus
+  shelter, a waste basket, a post box, a Wallace fountain, bicycle racks, a bench; a tree's `colors` (`trunk`,
+  `crown`). Their meshes are made in Rust (`isard-graphic-engine::scene::solids`,
+  `isard-layers::city::placed::models`) straight into the model layer, no glTF made by the page and read back.
+  `VectorTiles.trees`, `lamps`, `furniture` and `addTrees` draw them.
+
 ### Changed
 
 - A drone video's KLV metadata read by isard's Rust (slice 24.3): `parseKlv`, `klvCamera` and `klvCameraAt` are
@@ -387,6 +394,30 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   workers through the `Tasks` and `Fetch` ports (the grid module's `runGridsTask`, the page's request rules), its grids
   given back as words; the basemap workers' `grids` job is gone. Its API is unchanged. The native application shows
   the wind on Metal too (`isard-native --backend metal --wind <file>`).
+- The extrusion and volume layers declared in Rust (`isard_layers::city::{extrusion,volumes}::api`) and generated:
+  `ExtrusionLayer`, `VolumeLayer`, their styles and options, `map.addExtrusions`/`addVolumes`, React's `<Extrusions>`
+  and `<Volumes>`, Python's `add_extrusions`/`add_volumes`; their hand-written bases keep the tiles and the volumes'
+  shapes. `addExtrusions` takes its options object (`addExtrusions({})`), `ExtrusionLayer.tileKeys` is a method
+  (`tileKeys()`), the `AltitudeReference` type is gone (`'ground' | 'sea'`).
+- The volumes' shapes are made and tested in Rust (`isard-layers::city::volumes::shapes`): a point's circle, a
+  line's corridor, which volumes hold a point (`VolumeLayer.at`) and the stretches of a track in them (`along`); the
+  page hands the engine its features in longitudes and latitudes with each one's radius and width. `circleRing` reads
+  the engine's circle. `volumeShapes` is no longer exported.
+- An extrusion layer's roofs (`roof`, `roofHeight`) are read by the engine from the style's names
+  (`isard-layers::city::roof_of_style`), and the metres per Mercator unit of a batch computed there: `city/roofs.ts`
+  is gone. `RoofMode` is declared in Rust (`isard-layers::city::RoofMode`) and generated.
+- The defaults of the trees, street lamps and furniture of a vector basemap (near radius, most per tile and drawn,
+  smallest zoom, the lamps' spacing and light) are written once in Rust (`isard-layers::city::placed::layer::
+  PlacedDefaults`, `LAMP_SPACING`, `models::LAMP_LIGHT`), read by the page and the native application.
+- The trees, street lamps and furniture of a vector basemap (`VectorTiles.trees`, `lamps`, `furniture`) are a layer of
+  the engine (`isard-layers::city::placed::layer`): the engine follows the tiles around the view and starts a task per
+  tile (the `Tasks` port: in a browser the basemap worker of the tile, through one `place` job in place of the
+  `trees`, `lamps` and `furniture` jobs), then chooses the instances drawn (all of them near the ground under the
+  camera, fewer and fewer by rank past it) in Rust instead of the page. The tiles asked are the nearest to the view's
+  center within the view's bounds. `addTrees` scales and turns its trees in Rust (`placed::trees::standing`); the
+  trees' default layers and spacing (`isWoodland`, `treeSpacing`) and a lamp's head are read from the engine. The
+  options and the layers returned are unchanged. The native application places them too (`isard-native --trees
+  --lamps --furniture`, on wgpu and on Metal), its threads running the same task (`placed::layer::run`).
 
 ### Added
 
@@ -1132,6 +1163,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - `VectorTiles.extrusions()`, its options `VectorExtrusionOptions` and React's `<Extrusions>`: the buildings of
   vector tiles are a `fill-extrusion` layer of `vectors()`, as in MapLibre (the style's, or one given in
   `extraLayers`); the basemap workers' `polygons` job with them.
+- `treeModel` and `coniferModel` (the trees' glTF binaries the page made): `addModels({ builtIn: 'broadleaved' })`
+  and `'conifer'` draw the same trees; `TreeColors` is still exported, for `addTrees` and `VectorTiles.trees`.
 
 ### Fixed
 

@@ -16,6 +16,7 @@ path = "src/vector_tiles.rs"
 
 [dependencies]
 isard-layers = { path = "../../crates/domain/layers" }
+# The tile a thing is placed in
 # The tiles downloaded by the worker's `fetch`, with the page's request rules
 isard-system = { path = "../../crates/systems/system", features = ["web"] }
 js-sys.workspace = true

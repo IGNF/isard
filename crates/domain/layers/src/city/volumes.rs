@@ -7,7 +7,10 @@
 //! are shaded by how they face up, and the floor's and ceiling's edges drawn along the walls in the outline's color and
 //! width (the features' second color and first size).
 
+#[cfg(isard_api)]
+pub mod api;
 mod mesh;
+pub mod shapes;
 
 use crate::Frame;
 use glam::DVec2;
@@ -18,6 +21,7 @@ use isard_graphic_engine::scene::shapes::Polygons;
 use isard_rhi::memory::{Buffer, BufferUse, Gpu, Table, TableFormat};
 use isard_rhi::memory::{Group, Handle};
 use mesh::{VolumeMesh, VolumeVertex, volume_mesh};
+use shapes::Shapes;
 
 const _: () = assert!(size_of::<VolumeVertex>() == 24);
 
@@ -37,6 +41,10 @@ pub struct VolumeLayer {
     origin: DVec2,
     extent: (DVec2, DVec2),
     list: DrawList,
+    /// The polygons in longitudes and latitudes the page's features made (`set_shapes`), tested by `at`
+    shapes: Shapes,
+    /// The heights last set, four numbers a feature (`set_heights`), tested by `at`
+    floors_and_ceilings: Vec<f32>,
 }
 
 impl VolumeLayer {
@@ -57,6 +65,8 @@ impl VolumeLayer {
             origin: DVec2::ZERO,
             extent: (DVec2::ZERO, DVec2::ZERO),
             list: DrawList::default(),
+            shapes: Shapes::default(),
+            floors_and_ceilings: Vec::new(),
         };
 
         layer.set_geometry(gpu, polygons, feature);
@@ -83,10 +93,34 @@ impl VolumeLayer {
         self.overlay.invalidate();
     }
 
+    /// Replaces the volumes by the polygons of the page's features (`Shapes::of`), kept to test points against
+    pub fn set_shapes(&mut self, gpu: &dyn Gpu, shapes: Shapes) {
+        let (points, ring_start, polygon_start) = shapes.mercator();
+        let polygons = Polygons {
+            points: &points,
+            ring_start: &ring_start,
+            polygon_start: &polygon_start,
+        };
+
+        self.set_geometry(gpu, &polygons, &shapes.feature);
+        self.shapes = shapes;
+    }
+
     /// The features' floors and ceilings: four numbers each, the floor and the ceiling (metres), 1 where each is
     /// above the sea (else above the ground)
-    pub fn set_heights(&self, gpu: &dyn Gpu, heights: &[f32]) {
+    pub fn set_heights(&mut self, gpu: &dyn Gpu, heights: &[f32]) {
         gpu.write_table(&self.heights, bytemuck::cast_slice(heights));
+        self.floors_and_ceilings = heights.to_vec();
+    }
+
+    /// The features whose volumes hold a point (longitude, latitude) at `altitude` metres above the sea, `ground` the
+    /// relief's altitude there (what heights above the ground stand on), each once in their order
+    #[must_use]
+    pub fn at(&self, lon_lat: DVec2, altitude: f64, ground: f64) -> Vec<u32> {
+        let mut found = self.shapes.holding(lon_lat);
+
+        found.retain(|&feature| between(&self.floors_and_ceilings, feature, altitude, ground));
+        found
     }
 
     /// Lists this frame's draw (its prisms, drawn in the frame and picked) and writes what it reads; whether it draws
@@ -117,6 +151,18 @@ impl VolumeLayer {
     }
 }
 
+/// Whether `altitude` (metres above the sea) is between a feature's floor and ceiling (`heights`: four numbers a feature,
+/// as `set_heights` takes them), `ground` the relief's altitude there
+fn between(heights: &[f32], feature: u32, altitude: f64, ground: f64) -> bool {
+    let at = feature as usize * 4;
+    let Some(&[floor, ceiling, floor_sea, ceiling_sea]) = heights.get(at..at + 4) else {
+        return false;
+    };
+    let above_sea = |height: f32, sea: f32| f64::from(height) + if sea > 0.0 { 0.0 } else { ground };
+
+    (above_sea(floor, floor_sea)..=above_sea(ceiling, ceiling_sea)).contains(&altitude)
+}
+
 impl isard_map::map::layers::Layer for VolumeLayer {
     fn pickable(&self) -> bool {
         self.list().passes.has(Pass::Pick)
@@ -141,5 +187,23 @@ impl Resources for VolumeLayer {
             features: self.features.bindings(),
             heights: Group::tables(&[Some(self.heights.object())]),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_point_is_between_floor_and_ceiling_above_the_ground_or_the_sea() {
+        // Feature 0 from 500 m above the sea to 3000; feature 1 from 100 m above the ground to 3000 above the sea
+        let heights = [500.0, 3000.0, 1.0, 1.0, 100.0, 3000.0, 0.0, 1.0];
+
+        assert!(between(&heights, 0, 1000.0, 2000.0));
+        assert!(!between(&heights, 0, 400.0, 2000.0));
+        assert!(!between(&heights, 0, 3100.0, 2000.0));
+        assert!(!between(&heights, 1, 2050.0, 2000.0));
+        assert!(between(&heights, 1, 2150.0, 2000.0));
+        assert!(!between(&heights, 2, 1000.0, 0.0), "no such feature");
     }
 }

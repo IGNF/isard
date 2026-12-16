@@ -70,33 +70,22 @@ export { SymbolLayer } from './cartography/symbols.ts';
 export { VectorLayer, type VectorsOptions } from './cartography/vectors.api.ts';
 export type { VectorFeature, VectorLayerStyle } from './cartography/vectors.ts';
 export { isStreet } from './cartography/vectortiles/companions.ts';
-export type { FurnitureOptions } from './cartography/vectortiles/furniture.ts';
 export type { LabelsOptions } from './cartography/vectortiles/labels.ts';
-export type { LampsOptions } from './cartography/vectortiles/lamps.ts';
+export type { FurnitureOptions, LampsOptions, TreesOptions } from './cartography/vectortiles/models.ts';
 export type { LoadedStyle } from './cartography/vectortiles/style.ts';
-export type { TreesOptions } from './cartography/vectortiles/trees.ts';
 export type { VectorRasterOptions, VectorTilesOptions } from './cartography/vectortiles.ts';
 export { OPENFREEMAP_STYLES, PLAN_STYLES, VectorTiles } from './cartography/vectortiles.ts';
-export type { ExtrusionOptions, ExtrusionStyle, PolygonArrays, TileKey } from './city/extrusions.ts';
-export { ExtrusionLayer } from './city/extrusions.ts';
-export { coniferModel, type TreeColors, treeModel } from './city/meshes/trees.ts';
+export type { ExtrusionOptions, ExtrusionStyle } from './city/extrusions.api.ts';
+export { ExtrusionLayer } from './city/extrusions.api.ts';
+export type { PolygonArrays, TileKey } from './city/extrusions.ts';
 export type { ModelOptions } from './city/models.api.ts';
 export { ModelLayer } from './city/models.api.ts';
-export type { RoofMode } from './city/roofs.ts';
 export type { SplatsOptions, Tiles3dOptions } from './city/tiles3d.api.ts';
 export { BATIMENTS_3D_URL, batiments3d, Tiles3dLayer } from './city/tiles3d.api.ts';
-export { type TreeKind, type TreeOptions, treeKind } from './city/trees.ts';
-export {
-  type AltitudeReference,
-  circleRing,
-  flightLevel,
-  rangeRings,
-  VolumeLayer,
-  type VolumeOptions,
-  type VolumeStretch,
-  type VolumeStyle,
-  volumeShapes,
-} from './city/volumes.ts';
+export { type TreeColors, type TreeKind, type TreeOptions, treeKind } from './city/trees.ts';
+export type { VolumeOptions, VolumeStyle } from './city/volumes.api.ts';
+export { VolumeLayer } from './city/volumes.api.ts';
+export { circleRing, flightLevel, rangeRings, type VolumeStretch } from './city/volumes.ts';
 export type {
   AttributeColumn,
   FeatureRows,
@@ -110,7 +99,6 @@ export {
   type CircleOptions,
   type CircleStyle,
   FeatureLayer,
-  type FeatureLayerSpec,
   type FeatureLayerStyle,
   FillLayer,
   type FillOptions,
@@ -210,6 +198,7 @@ export {
   vpcFiles,
 } from './lidar/pointclouds.api.ts';
 export type { Effect, EffectOptions } from './map/effect.ts';
+export type { FeatureLayerSpec } from './map/feature-layers.api.ts';
 export type { FollowedLayer, FollowedWfs } from './map/follow.ts';
 export type { HoverPicking } from './map/hover-pick.ts';
 export type { InScene, SceneHost } from './map/in-scene.ts';
@@ -277,6 +266,7 @@ export type {
 export type {
   ArchiveOptions,
   BlankTile,
+  BuiltInColors,
   ClassStyle,
   Edl,
   EdlStyle,
@@ -304,6 +294,7 @@ export type {
   PointColor,
   RasterStyle,
   RasterTime,
+  RoofMode,
   Tiles3dStyle,
   TimedField,
   VirtualPointCloud,

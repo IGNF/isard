@@ -14,10 +14,8 @@ import {
 } from 'react';
 import type { RasterLayer } from '../cartography/raster.api.ts';
 import type { SymbolLayer } from '../cartography/symbols.ts';
-import type { FurnitureOptions } from '../cartography/vectortiles/furniture.ts';
 import type { LabelsOptions } from '../cartography/vectortiles/labels.ts';
-import type { LampsOptions } from '../cartography/vectortiles/lamps.ts';
-import type { TreesOptions } from '../cartography/vectortiles/trees.ts';
+import type { FurnitureOptions, LampsOptions, TreesOptions } from '../cartography/vectortiles/models.ts';
 import type {
   VectorRasterOptions,
   VectorTiles as VectorTilesHandle,

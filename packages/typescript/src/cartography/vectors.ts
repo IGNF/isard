@@ -5,13 +5,13 @@
  * draws the style's layers in their order, each over its zoom range.
  */
 
-import type { RoofMode } from '../city/roofs.ts';
 import type { Tiles3dLayer } from '../city/tiles3d.api.ts';
 import type { Feature } from '../data/features.ts';
 import type { TileVectors } from '../decoding/basemap/protocol.ts';
 import { Layer } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
 import type { Json, StyleLayer } from '../style/vectorstyle.ts';
+import type { RoofMode } from '../types.api.ts';
 import type { Engine, VectorTileTaskHost } from '../wasm/isard_webgpu.js';
 import type { RasterLayer } from './raster.api.ts';
 import type { VectorLayerCompanionsApi, VectorsOptions } from './vectors.api.ts';

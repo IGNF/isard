@@ -9,7 +9,18 @@ import { qualitySettings, startLevel } from './map/quality.ts';
 import { defaultWorkerCount } from './map/workerpool.ts';
 import type { GeoMapOptions } from './types.ts';
 import { request } from './util/fetch.ts';
-import type { Camera, Engine, isStreet, loadVectorStyle } from './wasm/isard_webgpu.js';
+import type {
+  Camera,
+  circleRing,
+  Engine,
+  isStreet,
+  isWoodland,
+  lampHead,
+  lampLight,
+  loadVectorStyle,
+  treeInstances,
+  treeSpacing,
+} from './wasm/isard_webgpu.js';
 
 /** The class of the engine: made asynchronously, its device asked for (it has no constructor); its statics */
 export type EngineClass = Pick<typeof Engine, 'customMatrix' | 'geoidHeight'> & {
@@ -23,6 +34,12 @@ export interface Bindings {
   /** The module's calls that need no engine (a map's device may be lost meanwhile) */
   loadVectorStyle: typeof loadVectorStyle;
   isStreet: typeof isStreet;
+  isWoodland: typeof isWoodland;
+  treeSpacing: typeof treeSpacing;
+  treeInstances: typeof treeInstances;
+  lampHead: typeof lampHead;
+  lampLight: typeof lampLight;
+  circleRing: typeof circleRing;
 }
 
 /**
@@ -195,6 +212,12 @@ export const loadEngine = (url: string | URL): Promise<Bindings> => {
       Engine: bindings.Engine as unknown as EngineClass,
       loadVectorStyle: bindings.loadVectorStyle,
       isStreet: bindings.isStreet,
+      isWoodland: bindings.isWoodland,
+      treeSpacing: bindings.treeSpacing,
+      treeInstances: bindings.treeInstances,
+      lampHead: bindings.lampHead,
+      lampLight: bindings.lampLight,
+      circleRing: bindings.circleRing,
     };
 
     return loaded;

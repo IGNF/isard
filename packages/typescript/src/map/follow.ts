@@ -5,7 +5,7 @@
  * into the layer's columns (`FollowedTiles`, one feature once by its id).
  */
 
-import { ExtrusionLayer } from '../city/extrusions.ts';
+import { ExtrusionLayer } from '../city/extrusions.api.ts';
 import { FeatureColumns, type GeometryKind } from '../data/columns.ts';
 import type { CircleLayer, FillLayer, LineLayer } from '../data/features.api.ts';
 import { type Properties, readColumns } from '../data/features.ts';

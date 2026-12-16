@@ -5,13 +5,31 @@
  */
 
 import { type FeatureData, featuresOf, type Geometry, type Position, type Properties } from '../data/features.ts';
-import type { ModelInstance } from '../types.api.ts';
+import { loadedEngine } from '../engine-loader.ts';
 import type { Placement } from '../types.ts';
 import { isRecord } from '../util/guards.ts';
-import { coniferModel, type TreeColors, treeModel } from './meshes/trees.ts';
 import type { ModelLayer, ModelOptions } from './models.api.ts';
-import { turned } from './placed.ts';
-import { TREE_METRES } from './woods.ts';
+
+/** Colors of the trees' trunk, of the broadleaved crown and of the conifers' (linear RGBA, as glTF's
+ * `baseColorFactor`); each one not given the model's own */
+export interface TreeColors {
+  trunk: [number, number, number, number];
+  crown: [number, number, number, number];
+  conifer: [number, number, number, number];
+}
+
+/** A tree's built-in model and its colors (`ModelOptions.builtIn`, `colors`): of `colors`, its trunk's and its crown's */
+export const treeModel = (
+  conifer: boolean,
+  far: boolean,
+  colors: Partial<TreeColors> = {},
+): Pick<ModelOptions, 'builtIn' | 'colors'> => {
+  const crown = conifer ? colors.conifer : colors.crown;
+  const own = { ...(colors.trunk && { trunk: colors.trunk }), ...(crown && { crown }) };
+  const name = conifer ? 'conifer' : 'broadleaved';
+
+  return { builtIn: far ? `${name}-far` : name, ...(Object.keys(own).length > 0 && { colors: own }) };
+};
 
 /** The kind of a tree */
 export type TreeKind = 'broadleaved' | 'conifer';
@@ -63,23 +81,41 @@ export const addTrees = <P = Properties>(
 ): ModelLayer => {
   const kindOf = options.kind ?? ((p: P) => treeKind(isRecord(p) ? p : {}));
   const heightOf = options.height ?? ((p: P) => treeHeight(isRecord(p) ? p : {}));
-  const instances: Record<TreeKind, ModelInstance[]> = { broadleaved: [], conifer: [] };
+  /** Per kind, the trees' points (longitude, latitude), features and heights */
+  const kinds: Record<TreeKind, { points: number[]; features: number[]; heights: number[] }> = {
+    broadleaved: { points: [], features: [], heights: [] },
+    conifer: { points: [], features: [], heights: [] },
+  };
 
   featuresOf(options.data).forEach((f, i) => {
-    const points = pointsOf(f.geometry);
-    const kind = kindOf(f.properties);
-    const scale = heightOf(f.properties) / TREE_METRES[kind];
+    const trees = kinds[kindOf(f.properties)];
+    const height = heightOf(f.properties);
 
-    points.forEach(([lon = 0, lat = 0]) => {
-      // Each turned its own way, the same each time
-      instances[kind].push({ lonLat: [lon, lat], heading: turned(i), scale });
+    pointsOf(f.geometry).forEach(([lon = 0, lat = 0]) => {
+      trees.points.push(lon, lat);
+      trees.features.push(i);
+      trees.heights.push(height);
     });
   });
 
-  const before = options.before ? { before: options.before } : {};
-  const layer = addModels({ data: treeModel(options.colors), instances: instances.broadleaved, ...before });
+  // Each scaled to its height and turned its own way, the same each time (`isard_layers::city::placed::trees::standing`)
+  const instances = (kind: TreeKind) => {
+    const { points, features, heights } = kinds[kind];
 
-  layer.companions.push(addModels({ data: coniferModel(options.colors), instances: instances.conifer, ...before }));
+    return loadedEngine().treeInstances(
+      Float64Array.from(points),
+      Uint32Array.from(features),
+      Float64Array.from(heights),
+      kind === 'conifer',
+    );
+  };
+  const before = options.before ? { before: options.before } : {};
+  const layer = addModels({ ...treeModel(false, false, options.colors), instances: [], ...before });
+  const conifers = addModels({ ...treeModel(true, false, options.colors), instances: [], ...before });
+
+  layer.setInstances(instances('broadleaved'));
+  conifers.setInstances(instances('conifer'));
+  layer.companions.push(conifers);
 
   return layer;
 };

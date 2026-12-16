@@ -76,6 +76,19 @@ pub struct ModelOptions {
     /// 'ifc'`); or its bytes (`data`)
     #[api(option)]
     pub url: Option<String>,
+    /// A model isard makes, in place of a file: a broadleaved tree or a conifer, about 10 and 11 metres high
+    /// (`'broadleaved'`, `'conifer'`; `'broadleaved-far'`, `'conifer-far'` simplified, for thousands far away), a street
+    /// lamp (`'lamp'`, its head from 4.6 metres up), a bus shelter, a waste basket, a post box, a Wallace fountain,
+    /// bicycle racks, a bench (`'shelter'`, `'bin'`, `'postbox'`, `'fountain'`, `'rack'`, `'bench'`); low-poly and
+    /// flat-shaded, as the basemap's trees, lamps and furniture
+    #[api(
+        ts = "'broadleaved' | 'conifer' | 'broadleaved-far' | 'conifer-far' | 'lamp' | 'shelter' | 'bin' | 'postbox' | 'fountain' | 'rack' | 'bench'",
+        option
+    )]
+    pub built_in: Option<String>,
+    /// A built-in tree's colors in place of its own (linear RGBA): its trunk's, its crown's
+    #[api(ts = "BuiltInColors | undefined", option)]
+    pub colors: Option<BuiltInColors>,
     /// The bytes of the file, in place of a URL (a COLLADA document's textures then given by `images`)
     #[api(ts = "ArrayBuffer | ArrayBufferView<ArrayBuffer>", option)]
     pub data: Option<Page>,
@@ -164,6 +177,17 @@ pub struct ModelAnimation {
     /// second of the map, the clip where the map's time puts it, whenever the layer was made) rather than the frames',
     /// played from the moment it was set (default false)
     pub clock: Option<bool>,
+}
+
+/// A built-in tree's colors in place of its own: linear RGBA, as glTF's `baseColorFactor`
+#[api(interface)]
+pub struct BuiltInColors {
+    /// Its trunk's
+    #[api(ts = "[number, number, number, number]")]
+    pub trunk: Option<[f64; 4]>,
+    /// Its crown's
+    #[api(ts = "[number, number, number, number]")]
+    pub crown: Option<[f64; 4]>,
 }
 
 /// A model's glow at night: the part of it from `from` metres above its foot, lit in `color`

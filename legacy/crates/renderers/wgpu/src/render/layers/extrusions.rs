@@ -9,6 +9,7 @@ use isard_graphic_engine::renderer::draw::DrawList;
 use isard_graphic_engine::scene::shapes::Polygons;
 use isard_layers::city::extrusion;
 pub use isard_layers::city::extrusion::ExtrusionLayer;
+use isard_layers::city::roof_of_style;
 use wasm_bindgen::prelude::*;
 
 impl Layer for ExtrusionLayer {
@@ -40,7 +41,8 @@ impl Engine {
     }
 
     /// Adds or replaces batch `key` of an extrusion layer: polygons as for `addFills`, `feature_count` features (the
-    /// feature style gives each its height and base height as its two sizes, metres), each polygon's roof (`Roofs`)
+    /// feature style gives each its height and base height as its two sizes, metres), each feature's roof as the style
+    /// names it (`roof_of_style`; none: all flat) and its height over the walls (NaN: as its slopes make it)
     ///
     /// # Errors
     ///
@@ -48,7 +50,8 @@ impl Engine {
     #[wasm_bindgen(js_name = setExtrusionBatch)]
     #[expect(
         clippy::too_many_arguments,
-        reason = "a wasm-bindgen export: its arguments are the JavaScript API"
+        clippy::needless_pass_by_value,
+        reason = "a wasm-bindgen export: its arguments are the JavaScript API, a list of texts taken owned"
     )]
     pub fn set_extrusion_batch(
         &mut self,
@@ -59,9 +62,8 @@ impl Engine {
         polygon_start: &[u32],
         feature: &[u32],
         feature_count: usize,
-        roofs: &[u8],
+        roofs: Vec<String>,
         roof_heights: &[f32],
-        metres: f64,
     ) -> Result<(), crate::host::Error> {
         // Other buildings: their style evaluated again for them (`styleFeatures`)
         self.feature_styles.remove(&(id, Some(key)));
@@ -72,10 +74,28 @@ impl Engine {
             ring_start,
             polygon_start,
         };
+        // Each polygon's roof, from its feature's
+        let (shapes, heights): (Vec<u8>, Vec<f32>) = if roofs.is_empty() {
+            (Vec::new(), Vec::new())
+        } else {
+            let of_feature: Vec<u8> = roofs.iter().map(|r| roof_of_style(r)).collect();
+
+            feature
+                .iter()
+                .map(|&f| {
+                    let f = f as usize;
+
+                    (
+                        of_feature.get(f).copied().unwrap_or(0),
+                        roof_heights.get(f).copied().unwrap_or(f32::NAN),
+                    )
+                })
+                .unzip()
+        };
         let roofs = extrusion::Roofs {
-            shapes: roofs,
-            heights: roof_heights,
-            metres,
+            shapes: &shapes,
+            heights: &heights,
+            metres: extrusion::metres_per_unit(&points),
             ..extrusion::Roofs::default()
         };
         let shared = self.shared.clone();

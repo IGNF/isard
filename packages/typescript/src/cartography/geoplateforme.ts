@@ -5,7 +5,7 @@
  * routes, altitudes) are those of the services module, declared in `bindings/services`.
  */
 
-import type { ExtrusionOptions } from '../city/extrusions.ts';
+import type { ExtrusionOptions } from '../city/extrusions.api.ts';
 import { geoplateformeMatrixSet, geoplateformeWmsTemplate, geoplateformeWmtsTemplate } from '../map/module.api.ts';
 import { geoplateformeWfs } from '../services/services.api.ts';
 import type { Style } from '../style/vectorstyle.ts';
