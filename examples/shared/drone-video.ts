@@ -19,8 +19,9 @@ export const IMAGERY: RasterOptions = {
   maxZoom: 19,
 };
 
-/** The highway where the video starts, from the drone's side: the view the map follows from */
-export const CAMERA = { center: [-104.851, 41.1068] as LonLat, zoom: 18, pitch: 50, bearing: 55 };
+/** The highway where the video starts, from the drone's side: the view the map follows from, `chase` at 0 s (the
+ * versions that cannot follow the video open on it too) */
+export const CAMERA = { center: [-104.851006, 41.106802] as LonLat, zoom: 18, pitch: 50, bearing: 52.61 };
 
 /** Degrees clockwise from north from `a` to `b` */
 const bearing = ([lon1, lat1]: LonLat, [lon2, lat2]: LonLat) => {

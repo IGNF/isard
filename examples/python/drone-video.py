@@ -10,8 +10,8 @@ from isard_map import Map
 # Esri's sample (ArcGIS Online), served from isard-data by jsDelivr: the video (1280 x 720, 148 s) and its KLV packets
 DATA = "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v5/drone"
 
-# Where the video starts, from the drone's side
-m = Map(center=(-104.851, 41.1068), zoom=18, pitch=50, bearing=55, terrain={}, projection="mercator")
+# Where the video starts, from the drone's side (the TypeScript version's camera at 0 s)
+m = Map(center=(-104.851006, 41.106802), zoom=18, pitch=50, bearing=52.61, terrain={}, projection="mercator")
 # The USDA's aerial photography (NAIP, public domain) from the USGS National Map, an image service's box for each tile
 m.add_raster(
     url="https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage"
