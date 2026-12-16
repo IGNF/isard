@@ -35,7 +35,7 @@ export interface Unpacked {
 }
 
 /** How many arrays a packed tile holds (`ARRAYS` in `packed.rs`) */
-const ARRAYS = 31;
+const ARRAYS = 36;
 
 export const unpacked = (packed: BigUint64Array): Unpacked => {
   const bytes = new Uint8Array(packed.buffer, packed.byteOffset, packed.byteLength);
