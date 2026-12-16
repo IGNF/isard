@@ -13,24 +13,11 @@ export type { RasterSource, Sprite };
 /** Fetch priority of a request (`fetch`'s `priority`, a hint to the browser) */
 export type Priority = 'high' | 'low' | 'auto';
 
-/** A tile's image or labels, asked of a worker; or a tile of another layer decoded: the altitudes of a PNG relief
+/** A tile's image or vectors, asked of a worker; or a tile of another layer decoded: the altitudes of a PNG relief
  * tile, a Mercator tile reprojected from the source images of its plan (keeping `cached` of them) */
 export type BasemapWork =
   /** `zoom`: the zoom the style is evaluated at, the widths scaled to the tile's own (`z - 1` by default) */
   | { type: 'render'; key: string; z: number; x: number; y: number; size: number; zoom?: number; priority?: Priority }
-  /** The labels of the source's tile `z`, `x`, `y` under the labels' style broadcast as `key` (`vectorStyle`); `zoom`:
-   * the zoom the style is evaluated at, past the source's deepest level (`z` by default) */
-  | {
-      type: 'labels';
-      key: string;
-      z: number;
-      x: number;
-      y: number;
-      zoom?: number;
-      /** The labels in a building given its height (they stand on its roof) */
-      roofs?: boolean;
-      priority?: Priority;
-    }
   /** Trees scattered over the polygons of the renderer's layers, `spacing[s]` metres apart in layer `s` (0: none), at
    * most `maxTrees` */
   | {
@@ -67,12 +54,15 @@ export type BasemapWork =
       priority?: Priority;
     }
   /** A vector tile of `vectors()` as the engine's task names it (`input`, read by the vector tiles module), prepared
-   * for the engine to draw as geometry under the style its layer broadcast (`vectorStyle`, `key`), or its styles alone
-   * if the task restyles it (the style's paint changed: the same features, in the same order) */
+   * for the engine to draw as geometry under the style its layer broadcast (`vectorStyle`, `key`), with its labels if
+   * that style has some, or its styles alone if the task restyles it (the style's paint changed: the same features, in
+   * the same order). `tile` in place of `input`: the plain tile `z`, `x`, `y` under the style's version, which the
+   * labels of a source whose layers are not drawn ask for */
   | {
       type: 'vectors';
       key: string;
-      input: Uint8Array;
+      input?: Uint8Array;
+      tile?: { z: number; x: number; y: number; version: number };
       /** Where 3D buildings stand in place of the raised ones (`vectors({ buildings3d })`): boxes meeting the tile,
        * west, south, east and north (degrees) one after the other; a raised building standing in one is left out */
       covered?: number[];
@@ -124,7 +114,6 @@ export type BasemapResponse =
   | { id: number; missing: true }
   /** A real error; `malformed`: a vector tile the reader refused (the page reports the first one) */
   | { id: number; error: string; malformed?: true }
-  | { id: number; labels: TileLabelArrays }
   | { id: number; trees: Float64Array }
   | { id: number; lamps: Float64Array }
   | { id: number; furniture: Float64Array }
@@ -163,6 +152,8 @@ export interface TileVectors {
   packed: BigUint64Array;
   /** The names of the patterns its styles point at, by their index */
   patterns: string[];
+  /** Its labels, if its style has some (none when the task restyles it) */
+  labels?: TileLabelArrays;
 }
 
 /** Where a job's tile is (`z`, `x`, `y`), and its request: its id (aborted by the page), its priority */

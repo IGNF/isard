@@ -8,7 +8,6 @@
 //! freed: `columns` and `layout` say where, and JavaScript copies them out at once. The
 //! page tells the workers where it is when a `VectorTiles` starts; a worker loads it with its first tile.
 
-use isard_layers::labels::candidates::LabelTile;
 use isard_layers::labels::tile::TileLabels;
 use isard_layers::vector_tiles::{mvt, task};
 use isard_layers::xyz::download;
@@ -176,12 +175,13 @@ pub fn read_vector_tile(bytes: &[u8]) -> Result<VectorTile, JsError> {
 }
 
 /// A vector tile prepared for the engine (`prepare::PreparedTile`), packed into one buffer (`packed::pack`) that the
-/// page hands to the engine as it is (`decoding/basemap/geometry.ts`), and the names of the patterns its styles point
-/// at, whose places in the icon atlas the page gives with it
+/// page hands to the engine as it is (`decoding/basemap/geometry.ts`), the names of the patterns its styles point
+/// at, whose places in the icon atlas the page gives with it, and its labels, which the page gives its labels layer
 #[wasm_bindgen]
 pub struct PreparedVectorTile {
     packed: Vec<u64>,
     patterns: Vec<String>,
+    labels: TileLabels,
 }
 
 #[wasm_bindgen]
@@ -203,7 +203,7 @@ impl PreparedVectorTile {
 /// source's tile URL and deepest level, its roofs), under its version
 #[wasm_bindgen]
 pub struct VectorTileTaskStyle {
-    /// Shared with the labelling of a tile waiting for its glyph ranges (`labelVectorTile`)
+    /// Shared with a task waiting for its glyph ranges (`runVectorTileTask`)
     style: Rc<task::TaskStyle>,
     version: u32,
 }
@@ -240,23 +240,11 @@ impl VectorTileTaskStyle {
 
         Ok(self.style.source_url(&task))
     }
-
-    /// The URL of the source's tile `z`, `x`, `y`
-    #[wasm_bindgen(js_name = tileUrl)]
-    #[must_use]
-    pub fn tile_url(&self, z: u32, x: u32, y: u32) -> String {
-        self.style.tile_url(z, x, y)
-    }
 }
 
-/// A tile's labels (`labels::tile::TileLabels`), copied out of the module's memory by each getter
+/// Its labels (`labels::tile::TileLabels`), copied out of the module's memory by each getter
 #[wasm_bindgen]
-pub struct LabelledVectorTile {
-    labels: TileLabels,
-}
-
-#[wasm_bindgen]
-impl LabelledVectorTile {
+impl PreparedVectorTile {
     /// Each label's style layer
     #[must_use]
     pub fn layers(&self) -> Vec<u32> {
@@ -325,71 +313,64 @@ impl LabelledVectorTile {
     }
 }
 
-/// The labels of the source's tile `z`, `x`, `y` evaluated at `zoom` (`task::labels_alone`), read from `source`, its
-/// MVT bytes, under `style`'s labels; `roofs`: a label in a building stands on its roof. The glyph ranges its texts
-/// lack are fetched first (the worker's first tiles of a font), through the worker's `fetch`
-///
-/// # Errors
-///
-/// The tile is malformed
-#[wasm_bindgen(js_name = labelVectorTile, unchecked_return_type = "Promise<LabelledVectorTile>")]
-pub fn label_vector_tile(
-    style: &VectorTileTaskStyle,
-    z: u32,
-    x: u32,
-    y: u32,
-    zoom: f64,
-    roofs: bool,
-    source: &[u8],
-) -> js_sys::Promise {
-    let tile = LabelTile { z, x, y, zoom, roofs };
-    let first = task::labels_alone(&style.style, &tile, source);
-    let style = Rc::clone(&style.style);
-    let source = match &first {
-        Ok((_, missing)) if !missing.is_empty() => source.to_vec(),
-        _ => Vec::new(),
-    };
-
-    wasm_bindgen_futures::future_to_promise(async move {
-        let (labels, missing) = first.map_err(|e| JsError::new(&e))?;
-
-        if missing.is_empty() {
-            return Ok(LabelledVectorTile { labels }.into());
-        }
-        if let Some(l) = &style.labels {
-            let browser = Browser::new(None);
-
-            l.glyphs.load(&browser, &browser, &missing).await;
-        }
-
-        let (labels, _) = task::labels_alone(&style, &tile, &source).map_err(|e| JsError::new(&e))?;
-
-        Ok(LabelledVectorTile { labels }.into())
-    })
-}
-
-/// The task of a vector tile (`task::run`, the one the native threads run too): the tile `input` names, read from
-/// `source` (its source tile's bytes; empty: its backgrounds alone) under `style`, cut, made ready for the GPU and
-/// packed, or its features' styles alone packed when the task restyles it; `covered`: where 3D buildings take the place of raised ones (west, south, east, north each, degrees)
+/// The task of a vector tile (`task::run_labelled`, the one the native threads run too): the tile `input` names, read
+/// from `source` (its source tile's bytes; empty: its backgrounds alone) under `style`, cut, made ready for the GPU and
+/// packed, with its labels; or its features' styles alone packed when the task restyles it. `covered`: where 3D
+/// buildings take the place of raised ones (west, south, east, north each, degrees). The glyph ranges its labels lack
+/// are fetched first (the worker's first tiles of a font), through the worker's `fetch`, and the tile run again
 ///
 /// # Errors
 ///
 /// `input` is not a vector tile task's, the tile is malformed, or it names a newer style than `style`
-#[wasm_bindgen(js_name = runVectorTileTask)]
+#[wasm_bindgen(js_name = runVectorTileTask, unchecked_return_type = "Promise<PreparedVectorTile>")]
 pub fn run_vector_tile_task(
     style: &VectorTileTaskStyle,
     input: &[u8],
     source: &[u8],
     covered: &[f64],
-) -> Result<PreparedVectorTile, JsError> {
-    let task = task::VectorTileTask::from_bytes(input).map_err(|e| JsError::new(&e))?;
-    let (packed, patterns) = task::run(
-        (&*style.style, style.version),
-        &task,
-        source,
-        covered.as_chunks::<4>().0,
-    )
-    .map_err(|e| JsError::new(&e))?;
+) -> js_sys::Promise {
+    let first = task::VectorTileTask::from_bytes(input).and_then(|task| {
+        let covered = covered.as_chunks::<4>().0;
 
-    Ok(PreparedVectorTile { packed, patterns })
+        task::run_labelled((&*style.style, style.version), &task, source, covered).map(|done| (task, done))
+    });
+    let (style, version) = (Rc::clone(&style.style), style.version);
+    let again = match &first {
+        Ok((_, (.., missing))) if !missing.is_empty() => Some((source.to_vec(), covered.to_vec())),
+        _ => None,
+    };
+
+    wasm_bindgen_futures::future_to_promise(async move {
+        let (task, (packed, patterns, labels, missing)) = first.map_err(|e| JsError::new(&e))?;
+        let (Some(l), Some((source, covered))) = (&style.labels, again) else {
+            return Ok(PreparedVectorTile {
+                packed,
+                patterns,
+                labels,
+            }
+            .into());
+        };
+        let browser = Browser::new(None);
+
+        l.glyphs.load(&browser, &browser, &missing).await;
+
+        let (packed, patterns, labels, _) =
+            task::run_labelled((&style, version), &task, &source, covered.as_chunks::<4>().0)
+                .map_err(|e| JsError::new(&e))?;
+
+        Ok(PreparedVectorTile {
+            packed,
+            patterns,
+            labels,
+        }
+        .into())
+    })
+}
+
+/// The input of the task of the plain tile `z`, `x`, `y` under the style's `version` (`task::VectorTileTask::of_tile`):
+/// the labels of a source whose layers are not drawn, asked by the page for the tiles it shows
+#[wasm_bindgen(js_name = vectorTileTaskInput)]
+#[must_use]
+pub fn vector_tile_task_input(version: u32, z: u8, x: u32, y: u32) -> Vec<u8> {
+    task::VectorTileTask::of_tile(version, (z, x, y)).to_bytes().into_vec()
 }

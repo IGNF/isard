@@ -148,21 +148,19 @@ const joined = (tiles: readonly PlacedTile[]): Labels => {
 };
 
 /** The labels' style as broadcast to the workers (`isard_layers::vector_tiles::task::TaskStyle`): no layer drawn, the
- * style's `symbol` layers shown and its `fill-extrusion` ones, its glyphs and its sprites' index */
+ * style's `symbol` layers shown and its `fill-extrusion` ones, its glyphs and its sprites' index; `roofs`: a label in
+ * a building stands on its roof */
 const labelsStyle = (
   tiles: string,
   maxzoom: number,
   glyphs: string,
   layers: readonly StyleLayer[],
   sprite: Record<string, unknown>,
+  roofs: boolean,
 ): Uint8Array =>
   new TextEncoder().encode(
-    JSON.stringify({ tiles, maxzoom, roofs: 'flat', layers: [], labels: { glyphs, roofs: false, layers, sprite } }),
+    JSON.stringify({ tiles, maxzoom, roofs: 'flat', layers: [], labels: { glyphs, roofs, layers, sprite } }),
   );
-
-/** The key of a vector tile's labels: `z/x/y`, then `@zoom` when they are those of a deeper zoom than the tile's */
-const labelsKey = (z: number, x: number, y: number, zoom: number): string =>
-  `${tileKey(z, x, y)}${zoom > z ? `@${zoom}` : ''}`;
 
 /** Whether a layer of the basemap raises its buildings: its extrusions, or a style layer `fill-extrusion` of its
  * vectors shown */
@@ -199,15 +197,18 @@ export const labels = (context: VectorTilesContext, options: LabelsOptions = {})
     // With the buildings: a label in one stands on its roof
     const shown = style.layers.filter((l) => (l.type === 'symbol' && layers(l)) || l.type === 'fill-extrusion');
     const index = Object.assign({}, ...sprites.map((s) => s.icons));
+    /** Broadcast again, under the next version, when the labels stand on the roofs or no longer */
+    const broadcast = (version: number, roofs: boolean) =>
+      context.broadcast({
+        type: 'vectorStyle',
+        key,
+        version,
+        style: labelsStyle(tiles, maxzoom, style.glyphs ?? GLYPHS_URL, shown, index, roofs),
+      });
 
-    context.broadcast({
-      type: 'vectorStyle',
-      key,
-      version: 0,
-      style: labelsStyle(tiles, maxzoom, style.glyphs ?? GLYPHS_URL, shown, index),
-    });
+    broadcast(0, false);
 
-    return { maxzoom };
+    return { maxzoom, broadcast };
   });
 
   ready.catch(() => undefined);
@@ -221,10 +222,12 @@ export const labels = (context: VectorTilesContext, options: LabelsOptions = {})
   let retry = 0;
   /** The labels hidden by the buildings the basemap raises, those in one standing on its roof */
   let occluded = false;
+  /** The version of the labels' style the workers have */
+  let version = 0;
   const update = async () => {
     if (context.destroyed()) return;
 
-    const { maxzoom } = await ready;
+    const { maxzoom, broadcast } = await ready;
     const others = context.layers.filter((l) => l !== symbol);
 
     // Its vectors' style layers known first
@@ -234,6 +237,8 @@ export const labels = (context: VectorTilesContext, options: LabelsOptions = {})
 
     if (raised !== occluded) {
       occluded = raised;
+      version += 1;
+      broadcast(version, occluded);
       symbol.setStyle({ occluded });
       // The labels asked again, with their heights or without
       tiles.clear();
@@ -248,26 +253,22 @@ export const labels = (context: VectorTilesContext, options: LabelsOptions = {})
     const keys: string[] = [];
 
     if (groundTiles.length > 0) {
-      // The ground's tiles, the nearest first: a tile so many levels coarser than the finest in view has its
-      // labels of a zoom as many under the view's, past the source's deepest level those of that level at the zoom
+      // The ground's tiles, the nearest first: a tile so many levels coarser than the finest in view has the labels of
+      // a zoom as many under the view's, those of its tile at that level (cut from the source's deepest level past it)
       const top = groundTiles.reduce((t, [z]) => Math.max(t, z), 0);
 
       groundTiles.forEach(([z, x, y]) => {
         if (keys.length >= maxTiles) return;
 
-        const at = Math.max(0, zoom - (top - z));
-        const tz = Math.min(at, maxzoom, z);
-        const shift = 2 ** (z - tz);
-        const key = labelsKey(tz, Math.floor(x / shift), Math.floor(y / shift), at);
+        const at = Math.min(z, Math.max(0, zoom - (top - z)));
+        const shift = 2 ** (z - at);
+        const key = tileKey(at, Math.floor(x / shift), Math.floor(y / shift));
 
         if (!keys.includes(key)) keys.push(key);
       });
     } else {
-      const z = Math.min(zoom, maxzoom);
-      const wanted = tilesAround(map, camera, z, maxTiles);
-
-      // Past the source's deepest level, its tiles' labels at the zoom of the view (the layers of the deeper zooms)
-      keys.push(...wanted.map(([x, y]) => labelsKey(z, x, y, zoom)));
+      // The tiles of the view's zoom (past the source's deepest level, cut from its tiles there)
+      keys.push(...tilesAround(map, camera, zoom, maxTiles).map(([x, y]) => tileKey(zoom, x, y)));
     }
 
     // The same tiles as the labels shown: nothing to do
@@ -281,21 +282,17 @@ export const labels = (context: VectorTilesContext, options: LabelsOptions = {})
 
         if (cached) return cached;
 
-        const [tile = '', deeper] = k.split('@');
-        const [tz, x, y] = parseTileKey(tile);
+        const [z, x, y] = parseTileKey(k);
+        // The worker of its source tile, which keeps it decoded
+        const sz = Math.min(z, maxzoom);
+        const shift = 2 ** (z - sz);
         // The nearest tiles first: the others wait for the raster tiles
-        const work: BasemapWork = {
-          type: 'labels',
-          key,
-          z: tz,
-          x,
-          y,
-          priority: nearPriority(index),
-          ...(deeper === undefined ? {} : { zoom: Number(deeper) }),
-          ...(occluded ? { roofs: true } : {}),
-        };
-        const p = context.request(tz, x, y, work).then(
-          (r) => ('labels' in r ? placed(r.labels, map.glyphs, map.icons, context.iconPrefix) : undefined),
+        const work: BasemapWork = { type: 'vectors', key, tile: { z, x, y, version }, priority: nearPriority(index) };
+        const p = context.request(sz, Math.floor(x / shift), Math.floor(y / shift), work).then(
+          (r) =>
+            'vectors' in r && r.vectors.labels
+              ? placed(r.vectors.labels, map.glyphs, map.icons, context.iconPrefix)
+              : undefined,
           () => {
             // A network error is not kept: the tile is asked for again on the next update
             tiles.delete(k);

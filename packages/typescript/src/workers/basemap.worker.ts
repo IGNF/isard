@@ -27,7 +27,7 @@ import { loadGeodesy } from '../geodesy/module.ts';
 import { postRequestTimings } from '../util/request-timing.ts';
 import { setRequestRules } from '../util/requests.ts';
 import { furniture } from '../city/worker/furniture.ts';
-import { dropTaskStyle, setTaskStyle, tileLabels, tileVectors } from '../decoding/basemap/geometry.ts';
+import { dropTaskStyle, setTaskStyle, tileVectors } from '../decoding/basemap/geometry.ts';
 import { sendRulesToArchives } from '../cartography/archives.ts';
 import { loadVectorTilesModule, sendRulesToModule, vectorTilesModule } from '../decoding/basemap/module.ts';
 import { lamps } from '../city/worker/lamps.ts';
@@ -69,7 +69,7 @@ type Answer = [reply: BasemapReply, transfer: Transferable[]] | undefined;
 
 /** The works of a renderer's tiles (the others decode a file or a tile of another layer, `decodeTile`, or are a
  * vector layer's tasks, `vectorTask`) */
-type TileWork = Exclude<BasemapWork, { type: 'reproject' | 'values' | 'vectors' | 'labels' }>['type'];
+type TileWork = Exclude<BasemapWork, { type: 'reproject' | 'values' | 'vectors' }>['type'];
 
 /** The job of each work on a renderer's tiles: its answer */
 const jobs: { [T in TileWork]: (r: Renderer, work: WorkOf<T>) => Promise<Answer> } = {
@@ -95,32 +95,19 @@ const jobs: { [T in TileWork]: (r: Renderer, work: WorkOf<T>) => Promise<Answer>
   },
 };
 
-/** A vector layer's task (`geometry.ts`): its tile prepared (or its styles alone, restyled), its buffer handed over */
+/** A vector layer's task (`geometry.ts`): its tile prepared with its labels (or its styles alone, restyled), its
+ * buffers handed over */
 const vectorTask = async (work: WorkOf<'vectors'>): Promise<Answer> => {
   const vectors = await tileVectors(work);
+  const { layers, anchors, boxes, styles, quads, paths, glyphs, bitmaps, labelIcons } = vectors?.labels ?? {};
+  const labels = [layers, anchors, boxes, styles, quads, paths, glyphs, bitmaps, labelIcons];
 
-  return vectors && [{ vectors }, [vectors.packed.buffer]];
+  return vectors && [{ vectors }, [vectors.packed.buffer, ...labels.flatMap((a) => (a ? [a.buffer] : []))]];
 };
 
-/** A vector basemap's labels of a tile (`geometry.ts`), their buffers handed over */
-const labelsTask = async (work: WorkOf<'labels'>): Promise<Answer> => {
-  const labels = await tileLabels(work);
-  const { layers, anchors, boxes, styles, quads, paths, glyphs, bitmaps, labelIcons } = labels ?? {};
-
-  return (
-    labels && [
-      { labels },
-      [layers, anchors, boxes, styles, quads, paths, glyphs, bitmaps, labelIcons].flatMap((a) => (a ? [a.buffer] : [])),
-    ]
-  );
-};
-
-/** The answer to a work: a vector layer's task, a basemap's labels, or a renderer's job */
-const answerOf = (
-  work: Extract<BasemapWork, { type: TileWork | 'vectors' | 'labels' }> & { id: number },
-): Promise<Answer> => {
+/** The answer to a work: a vector layer's task, or a renderer's job */
+const answerOf = (work: Extract<BasemapWork, { type: TileWork | 'vectors' }> & { id: number }): Promise<Answer> => {
   if (work.type === 'vectors') return vectorTask(work);
-  if (work.type === 'labels') return labelsTask(work);
 
   return run(renderer(work.key), work.type, work);
 };

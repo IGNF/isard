@@ -107,12 +107,6 @@ impl TaskStyle {
     pub fn source_url(&self, task: &VectorTileTask) -> String {
         let [z, x, y] = task.source_tile(self.max_zoom);
 
-        self.tile_url(z, x, y)
-    }
-
-    /// The URL of the source's tile `z`, `x`, `y`
-    #[must_use]
-    pub fn tile_url(&self, z: u32, x: u32, y: u32) -> String {
         self.tiles
             .replace("{z}", &z.to_string())
             .replace("{x}", &x.to_string())
@@ -141,6 +135,20 @@ pub struct VectorTileTask {
 const INPUT_BYTES: usize = 14;
 
 impl VectorTileTask {
+    /// The task of the plain tile `z`, `x`, `y` under the style's `version`: no prisms, no source bytes back, cut
+    /// (the labels of a source whose layers are not drawn ask their tiles so)
+    #[must_use]
+    pub fn of_tile(version: u32, (z, x, y): (u8, u32, u32)) -> Self {
+        Self {
+            version,
+            key: isard_map::camera::tiles::tile_key(z, x, y),
+            deepest: z,
+            prism: false,
+            with_source: false,
+            restyle: false,
+        }
+    }
+
     /// Its level, column and row
     #[must_use]
     pub fn tile(&self) -> (u8, u32, u32) {
@@ -212,7 +220,7 @@ pub async fn download_and_run<F: Fetch<Body: AsRef<[u8]> + IntoBytes + for<'a> F
         .await
         .map_err(|e| format!("{url}: {e}"))?;
     let source = body.as_ref().map_or(&[][..], AsRef::as_ref);
-    let (packed, _, missing) = run_labelled((style, task.version), &task, source, &[])?;
+    let (packed, _, _, missing) = run_labelled((style, task.version), &task, source, &[])?;
 
     // Glyph ranges its labels lacked: read, then the tile labelled again (a thread's first tiles of a font)
     if let Some(labels) = &style.labels
@@ -241,14 +249,16 @@ pub fn run(
     source: &[u8],
     covered: &[[f64; 4]],
 ) -> Result<(Vec<u64>, Vec<String>), String> {
-    run_labelled((style, version), task, source, covered).map(|(packed, patterns, _)| (packed, patterns))
+    run_labelled((style, version), task, source, covered).map(|(packed, patterns, _, _)| (packed, patterns))
 }
 
-/// A tile packed, its patterns' names and the glyph ranges its labels lacked (`run_labelled`)
-pub type Labelled = (Vec<u64>, Vec<String>, Vec<GlyphRange>);
+/// A tile packed, its patterns' names, its labels and the glyph ranges they lacked (`run_labelled`)
+pub type Labelled = (Vec<u64>, Vec<String>, TileLabels, Vec<GlyphRange>);
 
-/// `run`, and the glyph ranges its labels lacked, not read yet by this worker (`GlyphRanges::load`; then run again):
-/// the tile decoded once for its drawing and its labels
+/// `run`, with the tile's labels (also in the buffer, for the native engine) and the glyph ranges they lacked, not
+/// read yet by this worker (`GlyphRanges::load`; then run again): the tile decoded once for its drawing and its labels,
+/// as `MapLibre` builds all the style layers of a source's tile in one pass. A style without drawn layers (`layers:
+/// []`, labels over a ground the source does not draw) gives its labels alone
 ///
 /// # Errors
 ///
@@ -265,6 +275,7 @@ pub fn run_labelled(
         return Ok((
             pack_styles(&styled.styles.to_floats()),
             styled.styles.patterns,
+            TileLabels::default(),
             Vec::new(),
         ));
     }
@@ -286,28 +297,9 @@ pub fn run_labelled(
     Ok((
         pack(&tile, &tile_labels, task.with_source.then_some(source)),
         tile.styled.styles.patterns,
+        tile_labels,
         missing,
     ))
-}
-
-/// The labels of a tile alone (a basemap's labels over a ground it does not draw): `tile` read from `source` (the MVT
-/// bytes of the source's tile `tile` names), its labels' layers alone decoded, and the glyph ranges they lacked (then
-/// `GlyphRanges::load` and label it again). None without labels in the style
-///
-/// # Errors
-///
-/// The tile is malformed
-pub fn labels_alone(
-    style: &TaskStyle,
-    tile: &LabelTile,
-    source: &[u8],
-) -> Result<(TileLabels, Vec<GlyphRange>), String> {
-    let Some(labels) = &style.labels else {
-        return Ok(Default::default());
-    };
-    let layers = mvt::decode(source, |name| labels.style.reads(name)).map_err(|e| e.to_string())?;
-
-    Ok(labels.glyphs.label(&labels.style, &layers, tile, None))
 }
 
 /// The tile `task`'s labels are listed on, its source tile evaluated at the task's level, and past the source's

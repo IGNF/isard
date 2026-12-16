@@ -4,10 +4,10 @@
  * and packed into one buffer handed over to the page; or its styles alone packed, the task restyling the tile) */
 
 import {
-  labelVectorTile,
   runVectorTileTask,
   VectorTileTaskStyle as TaskStyle,
   type VectorTileTaskStyle,
+  vectorTileTaskInput,
 } from '../../wasm/isard_vector_tiles.js';
 import { loadVectorTilesModule, recoverFromTrap, vectorTilesModule } from './module.ts';
 import type { TileLabelArrays, TileVectors, WorkOf } from './protocol.ts';
@@ -71,12 +71,19 @@ const moduleCall = <T>(call: () => T): T => {
   }
 };
 
+/** The input of task `work`: the engine's, or that of the plain tile it names (a source's labels alone) */
+const inputOf = (work: WorkOf<'vectors'>): Uint8Array => {
+  if (work.input) return work.input;
+
+  const { z, x, y, version } = work.tile ?? { z: 0, x: 0, y: 0, version: 0 };
+
+  return vectorTileTaskInput(version, z, x, y);
+};
+
 /** The bytes of a task's source tile (empty: no tile there), through the worker's cache; undefined if the request was
  * aborted */
-const sourceBytes = async (work: WorkOf<'vectors'>): Promise<Uint8Array | undefined> => {
-  if (!(await loadVectorTilesModule())) throw new Error('isard: no vector tiles module to prepare a vector tile');
-
-  const url = moduleCall(() => compiledStyle(work.key).sourceUrl(work.input));
+const sourceBytes = async (work: WorkOf<'vectors'>, input: Uint8Array): Promise<Uint8Array | undefined> => {
+  const url = moduleCall(() => compiledStyle(work.key).sourceUrl(input));
   const layers = await tile(url, work.priority, work.id);
 
   if (aborted.has(work.id)) return undefined;
@@ -84,54 +91,39 @@ const sourceBytes = async (work: WorkOf<'vectors'>): Promise<Uint8Array | undefi
   return (layers && tileBytes.get(layers)) ?? new Uint8Array();
 };
 
-/** The tile of task `work` prepared and packed, with its source tile's bytes if the task asks for them, or its styles
- * alone if the task restyles it; undefined if the request was aborted */
+/** The tile of task `work` prepared and packed, with its labels if its style has some and its source tile's bytes if
+ * the task asks for them, or its styles alone if the task restyles it: the tile decoded once for all (the vector tiles
+ * module fetches the glyph ranges its labels lack first); undefined if the request was aborted */
 export const tileVectors = async (work: WorkOf<'vectors'>): Promise<TileVectors | undefined> => {
-  const bytes = await sourceBytes(work);
+  if (!(await loadVectorTilesModule())) throw new Error('isard: no vector tiles module to prepare a vector tile');
+
+  const input = moduleCall(() => inputOf(work));
+  const bytes = await sourceBytes(work, input);
 
   if (!bytes) return undefined;
 
-  return moduleCall(() => {
-    const t = runVectorTileTask(compiledStyle(work.key), work.input, bytes, Float64Array.from(work.covered ?? []));
-    const read = { packed: t.packed(), patterns: t.patterns() };
-
-    t.free();
-
-    return read;
-  });
-};
-
-/** The labels of the source's tile a `labels` work names, evaluated at its zoom, under the labels' style the page
- * broadcast (`key`): their texts shaped and their icons laid out by the vector tiles module, which fetches the glyph
- * ranges they lack; undefined if the request was aborted */
-export const tileLabels = async (work: WorkOf<'labels'>): Promise<TileLabelArrays | undefined> => {
-  if (!(await loadVectorTilesModule())) throw new Error('isard: no vector tiles module to label a vector tile');
-
-  const url = moduleCall(() => compiledStyle(work.key).tileUrl(work.z, work.x, work.y));
-  const layers = await tile(url, work.priority, work.id);
-
-  if (aborted.has(work.id)) return undefined;
-
-  const bytes = (layers && tileBytes.get(layers)) ?? new Uint8Array();
-  const style = compiledStyle(work.key);
-  const labelled = await moduleCall(() =>
-    labelVectorTile(style, work.z, work.x, work.y, work.zoom ?? work.z, work.roofs === true, bytes),
+  const t = await moduleCall(() =>
+    runVectorTileTask(compiledStyle(work.key), input, bytes, Float64Array.from(work.covered ?? [])),
   );
-  const read: TileLabelArrays = {
-    layers: labelled.layers(),
-    anchors: labelled.anchors(),
-    boxes: labelled.boxes(),
-    styles: labelled.styles(),
-    quads: labelled.quads(),
-    paths: labelled.paths(),
-    fonts: labelled.fonts(),
-    glyphs: labelled.glyphs(),
-    bitmaps: labelled.bitmaps(),
-    labelIcons: labelled.labelIcons(),
-    icons: labelled.icons(),
-  };
+  const labels: TileLabelArrays | undefined =
+    t.anchors().length > 0
+      ? {
+          layers: t.layers(),
+          anchors: t.anchors(),
+          boxes: t.boxes(),
+          styles: t.styles(),
+          quads: t.quads(),
+          paths: t.paths(),
+          fonts: t.fonts(),
+          glyphs: t.glyphs(),
+          bitmaps: t.bitmaps(),
+          labelIcons: t.labelIcons(),
+          icons: t.icons(),
+        }
+      : undefined;
+  const read = { packed: t.packed(), patterns: t.patterns(), ...(labels ? { labels } : {}) };
 
-  labelled.free();
+  t.free();
 
   return read;
 };
