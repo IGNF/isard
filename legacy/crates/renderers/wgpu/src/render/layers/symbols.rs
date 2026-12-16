@@ -137,6 +137,36 @@ impl Engine {
         self.map.add_glyphs(&fonts, glyphs, bitmaps).into_boxed_slice()
     }
 
+    /// A vector tile's labels' quads moved to their places in the map's atlases
+    /// (`isard_layers::labels::tile::in_atlases`): the tile's glyphs (`fonts`, `glyphs`: font number, code point,
+    /// width, height each; `bitmaps`) packed into the glyph atlas, the quads naming them moved to their places, those
+    /// of its icons to their images' (`icons`: x, y of each of the tile's images in the icon atlas, -1, -1 for one not
+    /// there; `labelIcons`: each label's image among them). Always true (the stand-in engine after a GPU loss answers
+    /// undefined)
+    #[wasm_bindgen(js_name = placeTileLabels)]
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "wasm-bindgen gives a list of strings by value"
+    )]
+    pub fn place_tile_labels(
+        &mut self,
+        quads: &mut [f32],
+        fonts: Vec<String>,
+        glyphs: &[u32],
+        bitmaps: &[u8],
+        label_icons: &[i32],
+        icons: &[i32],
+    ) -> bool {
+        isard_layers::labels::tile::in_atlases(
+            quads,
+            (&fonts, glyphs, bitmaps),
+            (label_icons, icons),
+            &mut self.map.atlases.glyphs,
+        );
+
+        true
+    }
+
     /// An icon of `width` × `height` RGBA pixels (not premultiplied), packed into the map's icon atlas
     /// (`Map::add_icon`); its place, x then y, empty for an empty icon or once the atlas is full. The next frame
     /// writes it to the GPU's memory

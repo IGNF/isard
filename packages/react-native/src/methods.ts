@@ -503,6 +503,7 @@ export const METHODS = [
   'pickSurface',
   'pictureOf',
   'place',
+  'placeTileLabels',
   'placedArrived',
   'placedFailed',
   'placingLayers',

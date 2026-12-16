@@ -9,10 +9,10 @@ use crate::map::{Map, Slot};
 use glam::DVec2;
 use isard_graphic_engine::renderer::collisions;
 use isard_graphic_engine::renderer::frame::Relief as ReliefPages;
+use isard_layers::labels::layer::SymbolLayer;
 use isard_layers::labels::placement::{Relief, Scene};
 use isard_layers::relief::kept::KeptAltitudes;
 use isard_map::camera::{Camera, View};
-use isard_layers::labels::layer::SymbolLayer;
 
 /// Runs `place` on the placement's scene of `camera` and `view` over `relief` (its tiles and exaggeration, if any)
 pub fn with_scene<T>(
@@ -43,25 +43,12 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
     /// each (x, y of its texels' top left corner, `y` counting the rows of the pages before its own), -1, -1 for a
     /// glyph without ink or past the atlas's last page
     pub fn add_glyphs(&mut self, fonts: &[String], glyphs: &[u32], bitmaps: &[u8]) -> Vec<i32> {
-        let mut places = Vec::with_capacity(glyphs.len() / 2);
-        let mut offset = 0;
-
-        let (glyphs, _) = glyphs.as_chunks::<4>();
-
-        for &[font, code, width, height] in glyphs {
-            let end = (offset + (width * height) as usize).min(bitmaps.len());
-            let font = fonts.get(font as usize).map_or("", String::as_str);
-            let place = self
-                .atlases
-                .glyphs
-                .add(font, code, (width, height), &bitmaps[offset..end]);
-            let (x, y) = place.map_or((-1, -1), |(x, y)| (x as i32, y as i32));
-
-            places.extend([x, y]);
-            offset = end;
-        }
-
-        places
+        self.atlases
+            .glyphs
+            .add_list(fonts, glyphs, bitmaps)
+            .into_iter()
+            .flat_map(|(_, place)| place.map_or([-1, -1], |(x, y)| [x as i32, y as i32]))
+            .collect()
     }
 
     /// An icon of `size` RGBA pixels (not premultiplied), packed into the map's icon atlas (written to the GPU's memory
