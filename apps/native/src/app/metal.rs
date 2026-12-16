@@ -706,6 +706,22 @@ impl Gestures for Drawing {
     }
 }
 
+/// The application's network (its files kept with `cache`) given to the engine's host, and its image decoder's threads
+fn open_network(cache: bool, wake: &Wake) -> Network {
+    let http = Network::new(
+        network::USER_AGENT,
+        if cache { cache_folder("isard-native") } else { None },
+    );
+
+    set_network(Some(Rc::new(network::Requests::new(&http, wake))));
+    // Without threads of its own, the host makes its own at the first image
+    if let Ok(images) = Images::new(super::available_threads() / 2, wake) {
+        set_images(images);
+    }
+
+    http
+}
+
 impl Drawing {
     /// The map of `options` on `renderer`: the network and the image decoder of the application, the relief and the
     /// basemap, the camera where it is asked
@@ -719,20 +735,7 @@ impl Drawing {
         let mut backdrop = Backdrop::new(gpu, grid);
         let shadows = Shadows::new(gpu, sun(options.night));
         let view = &options.view;
-        let http = Network::new(
-            network::USER_AGENT,
-            if options.cache {
-                cache_folder("isard-native")
-            } else {
-                None
-            },
-        );
-
-        set_network(Some(Rc::new(network::Requests::new(&http, wake))));
-        // Without threads of its own, the host makes its own at the first image
-        if let Ok(images) = Images::new(super::available_threads() / 2, wake) {
-            set_images(images);
-        }
+        let http = open_network(options.cache, wake);
 
         // The application's Earth, globe, sky and colors, as on wgpu (`map::Map::open`)
         let (radius, flattening) = super::map::EARTH;

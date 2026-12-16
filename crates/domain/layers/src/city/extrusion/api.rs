@@ -99,29 +99,17 @@ impl ExtrusionLayer {
 
     /// One value per building of a tile (or of the data), colored through the ramp; NaN keeps a building's color
     #[api(send = "putValues")]
-    fn set_values(
-        #[api(ts = "Float32Array | undefined")] values: Page,
-        #[api(ts = "TileKey")] key: Option<Page>,
-    ) {
-    }
+    fn set_values(#[api(ts = "Float32Array | undefined")] values: Page, #[api(ts = "TileKey")] key: Option<Page>) {}
 
     /// Colors the buildings by the node values of a network layer, recolored with it: each building takes min(value(A)
     /// + cost from A, value(B) + cost from B) from its anchors (`setAnchors`), through the ramp, up to `max` (default
     /// none; above, or unreached: its own color). Undefined: back to the buildings' own values
     #[api(send = "link")]
-    fn link_network(
-        #[api(ts = "NetworkLayer | undefined")] network: Page,
-        max: Option<f64>,
-    ) {
-    }
+    fn link_network(#[api(ts = "NetworkLayer | undefined")] network: Page, max: Option<f64>) {}
 
     /// Per building of a tile (or of the data): node A, node B, cost from A, cost from B (4 floats each)
     #[api(send = "putAnchors")]
-    fn set_anchors(
-        #[api(ts = "Float32Array")] anchors: Page,
-        #[api(ts = "TileKey")] key: Option<Page>,
-    ) {
-    }
+    fn set_anchors(#[api(ts = "Float32Array")] anchors: Page, #[api(ts = "TileKey")] key: Option<Page>) {}
 }
 
 /// What `map.addExtrusions` takes
