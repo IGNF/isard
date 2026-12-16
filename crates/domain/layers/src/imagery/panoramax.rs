@@ -1,22 +1,24 @@
 //! Panoramax (<https://panoramax.fr>), the open street-level photos of the IGN and OpenStreetMap France, through its
 //! STAC API read by the `Fetch` port: a photo by its id, the photos of a sequence page after page (all of them from
 //! its first, or around one photo), and a photo as a photo standing where it was taken or as a 360° panorama. Its
-//! sequences and photos on the map are its own vector tiles and their style (`style`). Its API answers any page
-//! (CORS), no key.
+//! sequences and photos on the map are its own vector tiles and their style (the SDK's `panoramaxStyle`). Its API
+//! answers any page (CORS), no key.
 
 use isard_system::url::component;
 use isard_system::{Fetch, IntoBytes, Request};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// The IGN's Panoramax instance
+/// The IGN's Panoramax instance. The SDK's `panoramaxStyle` defaults to it too (`PANORAMAX_API`,
+/// `packages/typescript/src/imagery/panoramax.ts`, a plain constant so that a style asks no module): a TypeScript test
+/// (`packages/typescript/test/imagery/photos.test.ts`) keeps the two the same
 pub const API: &str = "https://panoramax.ign.fr/api";
 
 /// Photos of a sequence read at most when the page does not say (`SequenceOptions::max`)
 const MAX_PICTURES: usize = 2000;
 
 /// A Panoramax photo: where and when it was taken, the way it looked, its images, who took it and its licence
-#[cfg_attr(isard_api, api(record, module = "imagery", json, name = "PanoramaxPicture"))]
+#[cfg_attr(isard_api, api(record, module = "panoramax", json, name = "PanoramaxPicture"))]
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Picture {
@@ -65,7 +67,10 @@ pub struct Images {
 }
 
 /// Where `sequence` reads a sequence
-#[cfg_attr(isard_api, api(record, module = "imagery", json, name = "PanoramaxSequenceOptions"))]
+#[cfg_attr(
+    isard_api,
+    api(record, module = "panoramax", json, name = "PanoramaxSequenceOptions")
+)]
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
 pub struct SequenceOptions {
     /// The instance's STAC API (default the IGN's)
@@ -78,7 +83,7 @@ pub struct SequenceOptions {
 }
 
 /// A photo as `map.addPhoto` takes it: its image of 2048 pixels across, where it was taken, facing its way
-#[cfg_attr(isard_api, api(record, module = "imagery", json, name = "PanoramaxPhoto"))]
+#[cfg_attr(isard_api, api(record, module = "panoramax", json, name = "PanoramaxPhoto"))]
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Photo {
@@ -117,13 +122,6 @@ pub struct PanoramaPhoto {
     #[cfg_attr(isard_api, api(ts = "number | string"))]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<super::read::Id>,
-}
-
-/// Panoramax's style of an instance (`api`, default the IGN's): its sequences (lines), its photos (circles, from zoom
-/// 15: their `id`, `heading`, `type`: `flat` or `equirectangular`, `ts`) and their density far away
-#[must_use]
-pub fn style(api: Option<&str>) -> String {
-    format!("{}/map/style.json", api.unwrap_or(API))
 }
 
 /// A photo by its id (a picture's `id` in its tiles), from the instance's STAC API (`api`, default the IGN's)

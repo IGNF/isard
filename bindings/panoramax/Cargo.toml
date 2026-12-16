@@ -1,0 +1,27 @@
+[package]
+name = "isard-bindings-panoramax"
+version.workspace = true
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "The Panoramax module (isard_panoramax_bg.wasm): Panoramax's photos and sequences read from its STAC API through the page's fetch, isard-layers' imagery::panoramax exposed to JavaScript, compiled at the first Panoramax call"
+
+# One WebAssembly file, built by scripts/build/build.ts and embedded in the package
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+isard-layers = { path = "../../crates/domain/layers" }
+# Panoramax's STAC API read through the page's `fetch`, with the page's request rules
+isard-system = { path = "../../crates/systems/system", features = ["web"] }
+js-sys.workspace = true
+serde_json.workspace = true
+wasm-bindgen.workspace = true
+# The reads' promises
+wasm-bindgen-futures = "0.4"
+
+[lints]
+workspace = true

@@ -497,7 +497,11 @@ impl Engine {
     /// Hides the panorama set `id` shows
     #[wasm_bindgen(js_name = clearPanorama)]
     pub fn clear_panorama(&mut self, id: u32) {
-        if self.layer_mut::<PanoramaSet>(id).and_then(|set| set.shown.take()).is_some() {
+        if self
+            .layer_mut::<PanoramaSet>(id)
+            .and_then(|set| set.shown.take())
+            .is_some()
+        {
             (self.redraw)();
         }
     }

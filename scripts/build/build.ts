@@ -161,6 +161,13 @@ const MODULES: { name: string; crate: string; cargo: string[]; bindgen?: string[
     why: "a drone video's KLV metadata and its cameras, the panoramas' walk (`imagery/module.api.ts`) on crates/domain/layers, through bindings/imagery, compiled at their first call",
   },
   {
+    name: 'isard_panoramax',
+    crate: 'isard_bindings_panoramax',
+    cargo: ['-p', 'isard-bindings-panoramax'],
+    // Embedded in the package as base64 (below), not a file next to the bundles
+    why: "Panoramax's photos and sequences read from its STAC API through the page's fetch (`imagery/panoramax.api.ts`) on crates/domain/layers, through bindings/panoramax, compiled at the first Panoramax call",
+  },
+  {
     name: 'isard_services',
     crate: 'isard_bindings_services',
     cargo: ['-p', 'isard-bindings-services'],
@@ -168,7 +175,14 @@ const MODULES: { name: string; crate: string; cargo: string[]; bindgen?: string[
   },
 ];
 /** The modules embedded in the package, never fetched: not copied next to the bundles */
-const EMBEDDED = new Set(['isard_geodesy', 'isard_geodesy_texts', 'isard_features', 'isard_map', 'isard_imagery']);
+const EMBEDDED = new Set([
+  'isard_geodesy',
+  'isard_geodesy_texts',
+  'isard_features',
+  'isard_map',
+  'isard_imagery',
+  'isard_panoramax',
+]);
 const wasmOf = (name: string) => `${bindings}/${name}_bg.wasm`;
 
 // The bindings generator must be the version of the wasm-bindgen crate (Cargo.lock), or the module does not load

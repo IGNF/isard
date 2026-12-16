@@ -928,12 +928,10 @@ name = "isard-bindings-imagery"
 version = "2.38.1"
 dependencies = [
  "isard-layers",
- "isard-system",
  "js-sys",
  "serde",
  "serde_json",
  "wasm-bindgen",
- "wasm-bindgen-futures",
 ]
 
 [[package]]
@@ -954,6 +952,18 @@ dependencies = [
  "isard-map",
  "js-sys",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "isard-bindings-panoramax"
+version = "2.38.1"
+dependencies = [
+ "isard-layers",
+ "isard-system",
+ "js-sys",
+ "serde_json",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
 ]
 
 [[package]]

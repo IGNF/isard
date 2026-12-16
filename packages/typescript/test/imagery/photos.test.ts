@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { panoramaxPhoto, panoramaxPicture, photoModel } from '../../src/imagery/module.api.ts';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { photoModel } from '../../src/imagery/module.api.ts';
+import { panoramaxPhoto, panoramaxPicture } from '../../src/imagery/panoramax.api.ts';
+import { PANORAMAX_API, panoramaxStyle } from '../../src/imagery/panoramax.ts';
 
 const originalFetch = globalThis.fetch;
 
@@ -98,5 +102,18 @@ describe('Panoramax', () => {
       projection: 'flat',
       fov: 95,
     });
+  });
+});
+
+describe('panoramaxStyle', () => {
+  test("defaults to the instance the Rust reads default to, the IGN's", () => {
+    const rust = readFileSync(
+      join(import.meta.dir, '../../../../crates/domain/layers/src/imagery/panoramax.rs'),
+      'utf8',
+    );
+
+    expect(rust).toContain(`pub const API: &str = "${PANORAMAX_API}";`);
+    expect(panoramaxStyle()).toBe('https://panoramax.ign.fr/api/map/style.json');
+    expect(panoramaxStyle('https://p/api')).toBe('https://p/api/map/style.json');
   });
 });

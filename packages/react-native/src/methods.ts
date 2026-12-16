@@ -469,6 +469,7 @@ export const METHODS = [
   'pageCrs',
   'paint',
   'pan',
+  'panoramaxModule',
   'panoramaxPanoramas',
   'panoramaxPhoto',
   'panoramaxPicture',

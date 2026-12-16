@@ -7,7 +7,7 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "The imagery module (isard_imagery_bg.wasm): a drone video's KLV metadata, the panoramas' walk and Panoramax's STAC API, isard-layers' imagery exposed to JavaScript, compiled at their first call"
+description = "The imagery module (isard_imagery_bg.wasm): a drone video's KLV metadata and the panoramas' walk, isard-layers' imagery exposed to JavaScript, compiled at their first call"
 
 # One WebAssembly file, built by scripts/build/build.ts and embedded in the package
 [lib]
@@ -15,15 +15,11 @@ crate-type = ["cdylib"]
 
 [dependencies]
 isard-layers = { path = "../../crates/domain/layers" }
-# Panoramax's STAC API read through the page's `fetch`, with the page's request rules
-isard-system = { path = "../../crates/systems/system", features = ["web"] }
 js-sys.workspace = true
 # A drone video's packets and cameras cross as JSON (`klv`)
 serde = "1"
 serde_json.workspace = true
 wasm-bindgen.workspace = true
-# Panoramax's reads' promises
-wasm-bindgen-futures = "0.4"
 
 [lints]
 workspace = true

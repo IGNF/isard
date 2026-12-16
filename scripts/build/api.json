@@ -4639,7 +4639,7 @@
     {
       "api": {
         "json": true,
-        "module": "imagery",
+        "module": "panoramax",
         "name": "PanoramaxPhoto",
         "record": true
       },
@@ -4731,7 +4731,7 @@
     {
       "api": {
         "json": true,
-        "module": "imagery",
+        "module": "panoramax",
         "name": "PanoramaxPicture",
         "record": true
       },
@@ -5989,7 +5989,7 @@
     {
       "api": {
         "json": true,
-        "module": "imagery",
+        "module": "panoramax",
         "name": "PanoramaxSequenceOptions",
         "record": true
       },
@@ -9324,7 +9324,7 @@
       "api": {
         "function": true,
         "json": true,
-        "module": "imagery",
+        "module": "panoramax",
         "returns": "PanoramaPhoto[]"
       },
       "async": false,
@@ -9349,7 +9349,7 @@
       "api": {
         "function": true,
         "json": true,
-        "module": "imagery",
+        "module": "panoramax",
         "returns": "PanoramaxPhoto"
       },
       "async": false,
@@ -9374,7 +9374,7 @@
       "api": {
         "function": true,
         "json": true,
-        "module": "imagery",
+        "module": "panoramax",
         "returns": "PanoramaxPicture"
       },
       "async": true,
@@ -9399,7 +9399,7 @@
       "api": {
         "function": true,
         "json": true,
-        "module": "imagery",
+        "module": "panoramax",
         "returns": "PanoramaxPicture[]"
       },
       "async": true,
@@ -9423,25 +9423,6 @@
         }
       ],
       "returns": "Result<String, JsError>"
-    },
-    {
-      "api": {
-        "function": true,
-        "module": "imagery"
-      },
-      "async": false,
-      "doc": "Panoramax's style of an instance (`api`, default the IGN's): its sequences (lines), its photos (circles, from zoom\n15: their `id`, `heading`, `type`: `flat` or `equirectangular`, `ts`) and their density far away, for\n`map.vectorTiles({ style })`",
-      "export": "panoramaxStyle",
-      "flags": [],
-      "kind": "function",
-      "name": "panoramax_style",
-      "params": [
-        {
-          "name": "api",
-          "type": "Option<String>"
-        }
-      ],
-      "returns": "String"
     },
     {
       "api": {
