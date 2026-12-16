@@ -173,7 +173,9 @@ export const BUDGETS = {
   //       composed sources resolved and read there), the TypeScript's loaders gone: 1006.1 KB measured       +83
   // 1133 the city in the engine (slice 18: the placed trees, lamps and furniture chosen there, the volumes' shapes
   //       and the roofs' kinds made there) with main's weather and point clouds: 1079.2 KB measured          +77
-  'isard_webgpu_bg.wasm': 1133,
+  // 1191 a basemap's labels streamed with its tiles and joined by the engine (slice 16.4d: the labels' tiles at one
+  //       level per source tile, the tasks of labels alone): 1133.9 KB measured                              +58
+  'isard_webgpu_bg.wasm': 1191,
   // isard_webgl2_bg.wasm's budget gone with the WebGL2 fallback: on the web, isard is WebGPU only (decided
   // 26/11/2026); the browsers without WebGPU get a clear error, no second engine
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */

@@ -293,14 +293,16 @@ impl TiledLabels {
         }
     }
 
-    /// The labels come alone let go when no tile of `drawn` (their keys) lies in their tile any more: they stay while
-    /// the map's zoom crosses a level back and forth over the same tiles drawn
+    /// The labels come alone let go when no tile of `drawn` (their keys) lies in their tile, nor their tile in one,
+    /// any more: they stay while the map's zoom crosses a level back and forth over the same tiles drawn
     pub fn let_go_alone(&mut self, drawn: &[u64]) {
         let tiles = &mut self.tiles;
 
         self.alone.retain(|&tile, _| {
             let (z, _, _) = key_tile(tile);
-            let kept = drawn.iter().any(|&d| d == tile || ancestor(d, z) == Some(tile));
+            let kept = drawn
+                .iter()
+                .any(|&d| d == tile || ancestor(d, z) == Some(tile) || ancestor(tile, key_tile(d).0) == Some(d));
 
             if !kept {
                 tiles.remove(&tile);
@@ -319,22 +321,57 @@ impl TiledLabels {
             .filter(|tile| !self.tiles.contains_key(tile) || self.alone.get(tile) == Some(&true))
     }
 
-    /// The tiles whose labels show for the tiles `drawn` (their keys): each tile drawn deeper than `level` (the map's
-    /// zoom, floored) gives way to its tile at that level, each tile once, as `MapLibre`'s `coveringTiles` never takes a
-    /// source's tiles deeper than the map's zoom (the drawn tiles go deeper near the camera, `REFINE_PIXELS`). In
-    /// `MapLibre`'s placement order: the deepest level first (the tiles near the camera in a tilted view win the
-    /// collisions over the coarser ones far away), then by column and row
+    /// The tiles whose labels show for the tiles `drawn` (their keys), the source's tiles going down to
+    /// `source_level`: each tile drawn deeper than `level` (the map's zoom, floored) gives way to its tile at that
+    /// level, as `MapLibre`'s `coveringTiles` never takes a source's tiles deeper than the map's zoom (the drawn tiles go
+    /// deeper near the camera, `REFINE_PIXELS`). The tiles cut from one source tile all at one level, its deepest
+    /// there (a shallower one gives way to its tiles at that level): `MapLibre` places an overscaled tile's symbols as
+    /// one tile evaluated at one zoom, and the labels of one source tile are placed in its order (`join`), which only
+    /// holds for lists cut at the same zoom. In `MapLibre`'s placement order: the deepest level first (the tiles near
+    /// the camera in a tilted view win the collisions over the coarser ones far away), then by the source tile's
+    /// column and row, then by the tile's
     #[must_use]
-    pub fn label_tiles(drawn: &[u64], level: u8) -> Vec<u64> {
-        let mut tiles: Vec<u64> = drawn
+    pub fn label_tiles(drawn: &[u64], level: u8, source_level: u8) -> Vec<u64> {
+        let capped: Vec<u64> = drawn
             .iter()
             .map(|&tile| ancestor(tile, level).unwrap_or(tile))
             .collect();
+        let source = |tile: u64| ancestor(tile, source_level).unwrap_or(tile);
+        // Each source tile's level: its deepest tile's (a few dozen tiles: a list is enough)
+        let mut levels: Vec<(u64, u8)> = Vec::new();
+
+        for &tile in &capped {
+            let (z, at) = (key_tile(tile).0, source(tile));
+
+            match levels.iter_mut().find(|(s, _)| *s == at) {
+                Some((_, deepest)) => *deepest = (*deepest).max(z),
+                None => levels.push((at, z)),
+            }
+        }
+
+        let mut tiles: Vec<u64> = Vec::with_capacity(capped.len());
+
+        for &tile in &capped {
+            let (z, x, y) = key_tile(tile);
+            let at = source(tile);
+            let down = levels
+                .iter()
+                .find(|(s, _)| *s == at)
+                .map_or(0, |&(_, deepest)| deepest - z);
+            let side = 1_u32 << down;
+
+            for row in 0..side {
+                for column in 0..side {
+                    tiles.push(tile_key(z + down, (x << down) + column, (y << down) + row));
+                }
+            }
+        }
 
         tiles.sort_unstable_by_key(|&tile| {
             let (z, x, y) = key_tile(tile);
+            let (_, sx, sy) = key_tile(source(tile));
 
-            (Reverse(z), x, y)
+            (Reverse(z), sx, sy, x, y)
         });
         tiles.dedup();
 
@@ -625,11 +662,50 @@ mod tests {
         tiled.insert(near_east, near_east, tile(&[0], &[0], 10.0));
         tiled.insert(near_west, near_west, tile(&[0], &[0], 20.0));
 
-        let label_tiles = TiledLabels::label_tiles(&[far, near_east, near_west], 16);
+        let label_tiles = TiledLabels::label_tiles(&[far, near_east, near_west], 16, 16);
         let joined = tiled.joined(&label_tiles, 16.0).unwrap_or_default();
         let xs: Vec<f64> = joined.anchors.iter().step_by(2).copied().collect();
 
         assert_eq!(xs, [20.0, 10.0, 0.0]);
+    }
+
+    #[test]
+    fn the_cells_of_one_source_tile_are_placed_in_its_order_not_by_column() {
+        // Two z16 cells of source tile 14/1/0: the east cell's label comes first in the source, the west one's after
+        let source = tile_key(14, 1, 0);
+        let (west, east) = (tile_key(16, 4, 1), tile_key(16, 5, 1));
+        let mut tiled = TiledLabels::default();
+
+        tiled.insert(west, source, tile(&[0], &[5], 0.0));
+        tiled.insert_alone(east, source, tile(&[0], &[2], 10.0));
+
+        let label_tiles = TiledLabels::label_tiles(&[west, east], 16, 14);
+        let joined = tiled.joined(&label_tiles, 16.4).unwrap_or_default();
+        let xs: Vec<f64> = joined.anchors.iter().step_by(2).copied().collect();
+
+        assert_eq!(xs, [10.0, 0.0]);
+    }
+
+    #[test]
+    fn the_tiles_of_one_source_tile_are_at_one_level_and_the_source_tiles_in_maplibre_s_order() {
+        // Source tile 14/1/1: a z17 tile drawn near the camera (its z16 tile) and a z15 one further: the z15 tile gives
+        // way to its four z16 tiles, so that all its labels are cut at one zoom and numbered alike
+        let (near, further) = (tile_key(17, 8, 8), tile_key(15, 3, 2));
+        // Source tile 14/1/0 drawn at z16: after 14/1/1's tiles by its column, before them by its row
+        let other = tile_key(16, 5, 0);
+        let label_tiles = TiledLabels::label_tiles(&[near, further, other], 16, 14);
+        let at = |tiles: &[u64]| tiles.iter().map(|&t| key_tile(t)).collect::<Vec<_>>();
+
+        assert_eq!(
+            at(&label_tiles),
+            [(16, 5, 0), (16, 4, 4), (16, 6, 4), (16, 6, 5), (16, 7, 4), (16, 7, 5),]
+        );
+        // A z16 tile come alone stays while the z15 tile it lies in is drawn
+        let mut tiled = TiledLabels::default();
+
+        tiled.insert_alone(tile_key(16, 6, 4), tile_key(14, 1, 1), tile(&[0], &[0], 0.0));
+        tiled.let_go_alone(&[further]);
+        assert_eq!(tiled.missing(&[tile_key(16, 6, 4)]).count(), 0);
     }
 
     #[test]
@@ -678,7 +754,7 @@ mod tests {
             tile_key(17, 12, 20),
             tile_key(15, 2, 5),
         );
-        let label_tiles = TiledLabels::label_tiles(&[far, near_a, near_b, near_c], 16);
+        let label_tiles = TiledLabels::label_tiles(&[far, near_a, near_b, near_c], 16, 16);
 
         assert_eq!(label_tiles, [tile_key(16, 5, 10), tile_key(16, 6, 10), far]);
 

@@ -716,7 +716,8 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
                 reason = "clamped to a level"
             )]
             let level = zoom.floor().clamp(0.0, f64::from(stream.source.deepest)) as u8;
-            let label_tiles = TiledLabels::label_tiles(&drawn, level.max(stream.source.first_level));
+            let source_level = tasks.max_zoom().unwrap_or(u8::MAX);
+            let label_tiles = TiledLabels::label_tiles(&drawn, level.max(stream.source.first_level), source_level);
 
             labels.ask((&label_tiles, &drawn), tasks, stream.source.deepest, now);
             if let Some(list) = labels.tiles.joined(&label_tiles, zoom) {
