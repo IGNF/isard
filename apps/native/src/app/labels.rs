@@ -3,7 +3,7 @@
 //! layer, which places them (the collision grid, the fades) as it places a page's. Threads fetch the place layer of
 //! OpenFreeMap's tiles around the view (the SDK's `MAX_TILES` nearest the center, at the camera's level up to the
 //! source's deepest) and the glyph ranges their names need (OpenFreeMap's fonts, `isard_layers::labels::glyphs`); the frame's
-//! thread gives the glyphs to the map's atlas and shapes the names (their lines wrapped at the style's `text-max-width`,
+//! thread packs the glyphs into the atlas and shapes the names (their lines wrapped at the style's `text-max-width`,
 //! as the SDK's `shape`), then gives the engine every label at once when one comes or goes.
 
 use super::network::{Shared, Wake};
@@ -29,6 +29,8 @@ const SOURCE_MAX_ZOOM: f64 = 14.0;
 const MAX_TILES: usize = 36;
 /// Milliseconds between two updates of the tiles while the camera moves
 const MOVE_REFRESH_MS: f64 = 250.0;
+/// The glyph atlas: one page this size, glyphs packed in rows
+const ATLAS: u32 = 1024;
 /// Its halo's width and the line height (ems)
 const HALO: f32 = 1.0;
 const LINE_HEIGHT: f64 = 1.2;
@@ -130,37 +132,37 @@ enum Done {
     Glyphs(Font, Vec<Glyph>),
 }
 
-/// The glyphs given to the map's glyph atlas, with their places there, and the ranges asked for
+/// The glyphs packed in rows into the atlas's page
 #[derive(Default)]
 struct Atlas {
     glyphs: HashMap<(Font, u32), Placed>,
     ranges: HashSet<(Font, u32)>,
+    /// The row being filled: its top, height, and where the next glyph goes
+    row: (u32, u32, u32),
 }
 
 impl Atlas {
-    /// A range's glyphs given to the map's glyph atlas, which packs them (`Map::add_glyphs`)
-    fn add(&mut self, engine: &mut impl MapTarget, font: Font, glyphs: &[Glyph]) {
-        let inked: Vec<&Glyph> = glyphs.iter().filter(|glyph| !glyph.bitmap.is_empty()).collect();
-        let sizes: Vec<u32> = inked
-            .iter()
-            .flat_map(|glyph| [0, glyph.id, glyph.width + 2 * BUFFER, glyph.height + 2 * BUFFER])
-            .collect();
-        let bitmaps: Vec<u8> = inked.iter().flat_map(|glyph| glyph.bitmap.iter().copied()).collect();
-        let places = engine
-            .add_glyphs(&[font.stack().to_owned()], &sizes, &bitmaps)
-            .unwrap_or_default();
-        let place = |id: u32| {
-            let at = inked.iter().position(|glyph| glyph.id == id)?;
+    /// A glyph put into the atlas (uploaded to the engine's page)
+    fn add(&mut self, engine: &mut impl MapTarget, font: Font, glyph: &Glyph) {
+        let (w, h) = (glyph.width + 2 * BUFFER, glyph.height + 2 * BUFFER);
+        let at = (!glyph.bitmap.is_empty()).then(|| {
+            let (top, height, x) = self.row;
+            let (top, height, x) = if x + w > ATLAS {
+                (top + height + 1, 0, 0)
+            } else {
+                (top, height, x)
+            };
 
-            match places.get(at * 2..at * 2 + 2) {
-                Some(&[x, y]) if x >= 0 => Some((x as u32, y as u32)),
-                _ => None,
-            }
-        };
+            self.row = (top, height.max(h), x + w + 1);
 
-        for glyph in glyphs {
-            self.glyphs.insert((font, glyph.id), glyph.placed(place(glyph.id)));
+            (x, top)
+        });
+        let at = at.filter(|&(_, y)| y + h <= ATLAS);
+
+        if let Some((x, y)) = at {
+            engine.update_glyph_page(0, x as i32, y as i32, w as i32, h as i32, &glyph.bitmap);
         }
+        self.glyphs.insert((font, glyph.id), glyph.placed(at));
     }
 }
 
@@ -196,6 +198,7 @@ impl Labels {
         let (finished, done) = channel();
         let queue = Arc::new(Mutex::new(queue));
 
+        engine.set_glyph_pages(ATLAS as i32, ATLAS as i32, 1)?;
         // The sizes are per label: the layer's own scale and opacity 1, at every zoom, in front of the buildings
         engine.set_symbol_layer(
             id,
@@ -263,7 +266,9 @@ impl Labels {
                 }
                 Done::Glyphs(font, glyphs) => {
                     self.ranges_asked -= 1;
-                    self.atlas.add(engine, font, &glyphs);
+                    for glyph in &glyphs {
+                        self.atlas.add(engine, font, glyph);
+                    }
                 }
             }
             self.changed = true;

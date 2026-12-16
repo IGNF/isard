@@ -5,7 +5,6 @@
  */
 import { mock } from 'bun:test';
 import type { Camera, FirstPersonView, PickResult } from '../../src/wasm/isard_webgpu.js';
-import { fakeAtlases } from '../cartography/fake-atlases.ts';
 
 type Call = [name: string, args: unknown[]];
 
@@ -152,8 +151,6 @@ export class FakeEngine {
 
         if (at >= 0) this.order.splice(at, 1);
       },
-      ...fakeAtlases(),
-      takeAtlases: () => ({ atlases: true }),
       free: () => {
         this.freed = true;
         this.loseDevice('destroyed');

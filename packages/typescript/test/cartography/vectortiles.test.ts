@@ -13,7 +13,6 @@ import type { Style } from '../../src/style/vectorstyle.ts';
 import type { VectorTileTaskHost } from '../../src/wasm/isard_webgpu.js';
 import { setGlobals } from '../shared/fakes.ts';
 import { inputTile, taskInput } from '../shared/vector-tile-task.ts';
-import { fakeAtlases } from './fake-atlases.ts';
 
 class FakeWorker {
   messages: BasemapRequest[] = [];
@@ -540,7 +539,7 @@ describe('vectors', () => {
 });
 
 test("patternPlaces: each of a tile's patterns placed in the icon atlas, zeros for one it does not have", () => {
-  const icons = new Icons(() => fakeAtlases() as never);
+  const icons = new Icons();
 
   icons.add('p/dots', { width: 4, height: 2, data: new Uint8Array(4 * 2 * 4).fill(255) }, { pixelRatio: 2 });
 

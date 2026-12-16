@@ -955,6 +955,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "isard-bindings-panoramax"
+version = "2.38.1"
+dependencies = [
+ "isard-layers",
+ "isard-system",
+ "js-sys",
+ "serde_json",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+]
+
+[[package]]
 name = "isard-bindings-points"
 version = "2.38.1"
 dependencies = [

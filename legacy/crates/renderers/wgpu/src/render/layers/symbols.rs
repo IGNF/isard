@@ -1,17 +1,18 @@
-//! The symbol layer on wgpu: its page API and the glyphs and icons it adds to the map's atlases (packed by the
-//! renderer, `isard_graphic_engine::renderer::glyph_atlas`); its labels placed by the engine's
-//! `isard_engine::symbols::Placement`. The layer itself, without a GPU, is the target's (`isard_layers::labels::layer`),
-//! drawn from its list by `render::draw` through the renderer's `encode`.
+//! The symbol layer on wgpu: its page API and the engine's glyph and icon atlases (images of the GPU's memory, written
+//! by regions); its labels placed by the engine's `isard_engine::symbols::Placement`. The layer itself, without a GPU, is the scene's
+//! (`isard_scene::cartography::symbols`), drawn from its list by `render::draw` through the renderer's
+//! `encode`.
 
 use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
 use isard_engine::layer::SceneLayer;
+pub use isard_engine::symbols::{GlyphAtlas, IconAtlas};
 use isard_graphic_engine::renderer::draw::DrawList;
-pub use isard_layers::labels::layer::SymbolLayer as SceneSymbols;
+pub use isard_scene::cartography::symbols::SymbolLayer as SceneSymbols;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
-/// The target's symbol layer (which it derefs to), its fading asking for frames
+/// The scene's symbol layer (which it derefs to), its fading asking for frames
 pub struct SymbolLayer {
     scene: SceneSymbols,
     redraw: Rc<dyn Fn()>,
@@ -94,11 +95,8 @@ impl Engine {
     ) -> Result<(), crate::host::Error> {
         let shared = self.shared.clone();
 
-        if let Some(layer) = self.layer_mut::<SymbolLayer>(id) {
-            layer.set_labels(&shared.memory, (anchors, boxes, styles), quads, paths)?;
-        }
-
-        Ok(())
+        self.map
+            .set_symbols(&shared.memory, id, (anchors, boxes, styles), (quads, paths))
     }
 
     /// Layer-wide style of a symbol layer: size scale and opacity as zoom stops (four zooms then four values each),
@@ -118,80 +116,78 @@ impl Engine {
         visible: bool,
         occluded: bool,
     ) {
-        if let Some(layer) = self.layer_mut::<SymbolLayer>(id) {
-            layer.set_style((size, opacity), (min_zoom, max_zoom), (visible, occluded));
-        }
+        self.map
+            .set_symbol_layer(id, (size, opacity), (min_zoom, max_zoom), (visible, occluded));
     }
 
-    /// Glyph bitmaps for the labels, packed into the map's glyph atlas (`Map::add_glyphs`): `glyphs` gives for each
-    /// its font's number in `fonts`, its code point, its bitmap's width and height (its buffer included), `bitmaps`
-    /// them one after the other. The place of each in the atlas, x then y (-1, -1 for a glyph without ink or once the
-    /// atlas is full); a glyph's place stays valid as the atlas grows, and on an engine that took this one's atlases.
-    /// The next frame writes them to the GPU's memory
-    #[wasm_bindgen(js_name = addGlyphs)]
-    #[expect(
-        clippy::needless_pass_by_value,
-        reason = "wasm-bindgen gives a list of strings by value"
-    )]
-    pub fn add_glyphs(&mut self, fonts: Vec<String>, glyphs: &[u32], bitmaps: &[u8]) -> Box<[i32]> {
-        self.map.add_glyphs(&fonts, glyphs, bitmaps).into_boxed_slice()
-    }
-
-    /// A vector tile's labels' quads moved to their places in the map's atlases
-    /// (`isard_layers::labels::tile::in_atlases`): the tile's glyphs (`fonts`, `glyphs`: font number, code point,
-    /// width, height each; `bitmaps`) packed into the glyph atlas, the quads naming them moved to their places, those
-    /// of its icons to their images' (`icons`: x, y of each of the tile's images in the icon atlas, -1, -1 for one not
-    /// there; `labelIcons`: each label's image among them). Always true (the stand-in engine after a GPU loss answers
-    /// undefined)
-    #[wasm_bindgen(js_name = placeTileLabels)]
-    #[expect(
-        clippy::needless_pass_by_value,
-        reason = "wasm-bindgen gives a list of strings by value"
-    )]
-    pub fn place_tile_labels(
+    /// The glyph atlas shared by the symbol layers, one page: `width` × `height` bytes of signed distances
+    /// (allocated again, filled with `data` if given)
+    ///
+    /// # Errors
+    ///
+    /// Throws (to JavaScript) as `setGlyphPages` does
+    #[wasm_bindgen(js_name = setGlyphAtlas)]
+    pub fn set_glyph_atlas(
         &mut self,
-        quads: &mut [f32],
-        fonts: Vec<String>,
-        glyphs: &[u32],
-        bitmaps: &[u8],
-        label_icons: &[i32],
-        icons: &[i32],
-    ) -> bool {
-        isard_layers::labels::tile::in_atlases(
-            quads,
-            (&fonts, glyphs, bitmaps),
-            (label_icons, icons),
-            &mut self.map.atlases.glyphs,
-        );
+        width: i32,
+        height: i32,
+        data: Option<Box<[u8]>>,
+    ) -> Result<(), crate::host::Error> {
+        self.set_glyph_pages(width, height, 1)?;
+        if let Some(data) = data {
+            self.update_glyph_page(0, 0, 0, width, height, &data);
+        }
 
-        true
+        Ok(())
     }
 
-    /// An icon of `width` × `height` RGBA pixels (not premultiplied), packed into the map's icon atlas
-    /// (`Map::add_icon`); its place, x then y, empty for an empty icon or once the atlas is full. The next frame
-    /// writes it to the GPU's memory
-    #[wasm_bindgen(js_name = addIcon)]
-    pub fn add_icon(&mut self, width: u32, height: u32, rgba: &[u8]) -> Box<[u32]> {
-        let place = self.map.add_icon((width, height), rgba);
+    /// The glyph atlas shared by the symbol layers, `pages` pages of `width` × `height` bytes of signed distances,
+    /// allocated again and empty (`updateGlyphPage` fills them). A glyph on page `p` at row `v` has the atlas
+    /// coordinate `v + p × height`
+    ///
+    /// # Errors
+    ///
+    /// Throws (to JavaScript) when `width` or `height` is not positive or past the GPU's largest texture, or `pages`
+    /// is not 1 to 256
+    #[wasm_bindgen(js_name = setGlyphPages)]
+    pub fn set_glyph_pages(&mut self, width: i32, height: i32, pages: i32) -> Result<(), crate::host::Error> {
+        let most = self.gpu.device.limits().max_texture_dimension_2d;
+        let shared = self.shared.clone();
 
-        place.map_or_else(Box::default, |(x, y)| Box::from([x, y]))
+        self.map.set_glyph_pages(&shared.memory, (width, height, pages), most)
     }
 
-    /// The map's glyph and icon atlases, taken for the engine made in this one's place (after a GPU loss): the places
-    /// given so far stay valid there (`adoptAtlases`); this engine's atlases start again empty
-    #[wasm_bindgen(js_name = takeAtlases)]
-    pub fn take_atlases(&mut self) -> LabelAtlases {
-        LabelAtlases(std::mem::take(&mut self.map.atlases))
+    /// The icon atlas shared by the symbol layers: `width` × `height` RGBA texels, premultiplied, allocated again
+    /// and empty (`updateIconAtlas` fills it)
+    ///
+    /// # Errors
+    ///
+    /// Throws (to JavaScript) when `width` or `height` is not positive or past the GPU's largest texture
+    #[wasm_bindgen(js_name = setIconAtlas)]
+    pub fn set_icon_atlas(&mut self, width: i32, height: i32) -> Result<(), crate::host::Error> {
+        let most = self.gpu.device.limits().max_texture_dimension_2d;
+        let shared = self.shared.clone();
+
+        self.map.set_icon_atlas(&shared.memory, (width, height), most)
     }
 
-    /// The atlases of the engine this one replaces (`takeAtlases`), written to this engine's GPU memory by the next
-    /// frame
-    #[wasm_bindgen(js_name = adoptAtlases)]
-    pub fn adopt_atlases(&mut self, atlases: LabelAtlases) {
-        self.map.atlases = atlases.0.for_new_device();
+    /// A region of the icon atlas: `width` × `height` RGBA texels (premultiplied) at (`x`, `y`)
+    #[wasm_bindgen(js_name = updateIconAtlas)]
+    pub fn update_icon_atlas(&mut self, x: i32, y: i32, width: i32, height: i32, data: &[u8]) {
+        self.map
+            .update_icon_atlas(&self.shared.memory, (x, y, width, height), data);
+    }
+
+    /// A region of the first page of the glyph atlas: `width` × `height` bytes at (`x`, `y`)
+    #[wasm_bindgen(js_name = updateGlyphAtlas)]
+    pub fn update_glyph_atlas(&mut self, x: i32, y: i32, width: i32, height: i32, data: &[u8]) {
+        self.update_glyph_page(0, x, y, width, height, data);
+    }
+
+    /// A region of a page of the glyph atlas: `width` × `height` bytes at (`x`, `y`) of the page
+    #[wasm_bindgen(js_name = updateGlyphPage)]
+    pub fn update_glyph_page(&mut self, page: i32, x: i32, y: i32, width: i32, height: i32, data: &[u8]) {
+        self.map
+            .update_glyph_page(&self.shared.memory, page, (x, y, width, height), data);
     }
 }
-
-/// A map's glyph and icon atlases moving from one engine to the next (`takeAtlases`, `adoptAtlases`)
-#[wasm_bindgen]
-pub struct LabelAtlases(isard_graphic_engine::renderer::glyph_atlas::Atlases);

@@ -1,12 +1,17 @@
 /**
  * Glyphs for the symbol layers: signed distance fields in MapLibre's glyph format (ranges of 256 code points per
  * protobuf file, 24 px glyphs with a 3 px buffer), loaded on first use (from OpenFreeMap's fonts by default, a vector
- * basemap's labels from the glyphs of its style), their bitmaps packed by the engine into the map's glyph atlas; and
- * the shaping of a label: its lines (explicit and wrapped), their glyphs placed around the anchor.
+ * basemap's labels from the glyphs of its style), packed into an atlas the engine samples; and the shaping of a label:
+ * its lines (explicit and wrapped), their glyphs placed around the anchor.
+ *
+ * The atlas has pages of one size: the first one grows up to the page size limit, then pages are added, so it never
+ * runs out. A glyph's atlas row counts the rows of the pages before its own (`y + page × size`, the pages stacked):
+ * the coordinates of the glyphs placed so far stay valid as the atlas grows.
  */
 
 import type { Anchor } from '../ui/overlay.ts';
 import { httpError, request } from '../util/fetch.ts';
+import { clamp } from '../util/math.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 import { type GlyphMetrics, parseGlyphs } from './glyph-ranges.ts';
 
@@ -22,28 +27,105 @@ const BUFFER = 3;
 
 export interface Glyph extends GlyphMetrics {
   /**
-   * Place of its bitmap ((width + 6) × (height + 6)) in the map's glyph atlas, `y` counting the rows of the pages
-   * before its own; undefined for an empty one (a space) or once the atlas is full
+   * Place of its bitmap ((width + 6) × (height + 6)) in the atlas, `y` counting the rows of the pages before its
+   * own; undefined for an empty one (a space)
    */
   x?: number;
   y?: number;
+  /** Its page of the atlas */
+  page?: number;
 }
 
-/** The glyphs of a map: loaded by range, their bitmaps given to the engine, which packs them into its glyph atlas
- * (`isard_graphic_engine::renderer::glyph_atlas`) and says where */
+/** Largest side of a page of the atlas, and most pages (WebGL2 guarantees 256 layers of a texture array) */
+const PAGE_MAX = 2048;
+const MAX_PAGES = 256;
+
+/** A shelf of the packer: its page, y, height, and the x of the next free place */
+interface Shelf {
+  page: number;
+  y: number;
+  height: number;
+  x: number;
+}
+
+/** The glyphs of a map and their atlas */
 export class Glyphs {
+  /** Side of the pages */
+  private size = 512;
+  private pages: Uint8Array[] = [new Uint8Array(512 * 512)];
+  /** Pages allocated in the engine (doubled when more are needed: fewer reallocations) */
+  private capacity = 1;
+  private shelves: Shelf[] = [];
+  /** Rows of each page holding glyphs (from its top): the rest is blank, never sent */
+  private readonly used: number[] = [0];
   private readonly fonts = new Map<string, Map<number, Glyph>>();
+  /** The places of the glyphs made elsewhere (`placeBitmaps`), by font and code point */
+  private readonly bitmaps = new Map<string, { x: number; y: number } | undefined>();
   private readonly ranges = new Map<string, Promise<void>>();
   /** Glyph URLs of fonts other than the map's (those of a vector basemap's style) */
   private readonly sources = new Map<string, string>();
-  /** The atlas said once that it is full */
+  private engine: Engine | undefined;
+  /** Rows of each page changed since the last upload: first, end */
+  private readonly dirty = new Map<number, [number, number]>();
+  /** The atlas has its most pages: new glyphs stay blank */
   private full = false;
+  /** Largest side of a page */
+  private readonly maxSize: number;
+  /** Bumped each time glyphs are added: labels shaped while some of theirs were missing are shaped again */
+  version = 0;
 
-  /** `engine`: the map's engine of the moment */
+  /** `maxSize`: the GPU's texture size limit if known (the pages are at most 2048 × 2048) */
   constructor(
-    private readonly engine: () => Engine,
     private readonly url = GLYPHS_URL,
-  ) {}
+    maxSize = 4096,
+  ) {
+    this.maxSize = clamp(maxSize, 512, PAGE_MAX);
+  }
+
+  /** Sends the whole atlas to an engine (a new one after a device loss) */
+  attach(engine: Engine): void {
+    this.engine = engine;
+    this.dirty.clear();
+    this.upload();
+  }
+
+  /**
+   * Places the bitmaps of glyphs made elsewhere (a vector tile's labels, `TileLabelArrays`): `glyphs` gives for each
+   * its font's number in `fonts`, its code point, its bitmap's width and height (its buffer included), `bitmaps` them
+   * one after the other; a glyph placed before is not placed again
+   */
+  placeBitmaps(fonts: readonly string[], glyphs: Uint32Array, bitmaps: Uint8Array): void {
+    let offset = 0;
+
+    for (let g = 0; g < glyphs.length; g += 4) {
+      const [font = 0, code = 0, width = 0, height = 0] = glyphs.subarray(g, g + 4);
+      const name = `${fonts[font] ?? ''}\n${code}`;
+      const size = width * height;
+
+      if (!this.bitmaps.has(name)) {
+        const glyph: Glyph = { width: width - 2 * BUFFER, height: height - 2 * BUFFER, left: 0, top: 0, advance: 0 };
+
+        this.pack(glyph, bitmaps.subarray(offset, offset + size));
+        this.bitmaps.set(name, glyph.x === undefined ? undefined : { x: glyph.x, y: glyph.y ?? 0 });
+      }
+      offset += size;
+    }
+    this.flush();
+  }
+
+  /** The place in the atlas of a glyph `placeBitmaps` placed (its texels' top left corner), undefined if none */
+  bitmapPlace(font: string, code: number): { x: number; y: number } | undefined {
+    return this.bitmaps.get(`${font}\n${code}`);
+  }
+
+  /** Side of the pages of the atlas */
+  get atlasSize(): number {
+    return this.size;
+  }
+
+  get pageCount(): number {
+    return this.pages.length;
+  }
 
   /** Loads these fonts from another glyph URL (a style's `glyphs`); a font keeps the first URL given for it */
   register(url: string, fonts: Iterable<string>): void {
@@ -77,7 +159,15 @@ export class Glyphs {
     const pending = request(url)
       .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(httpError(url, r.status))))
       .then((buffer) => {
-        if (!this.place(font, parseGlyphs(buffer), glyphs)) this.ranges.delete(key);
+        parseGlyphs(buffer).forEach(({ glyph, bitmap }, id) => {
+          if (glyph.width > 0 && bitmap.length >= (glyph.width + 2 * BUFFER) * (glyph.height + 2 * BUFFER)) {
+            this.pack(glyph, bitmap);
+          }
+          glyphs.set(id, glyph);
+        });
+        this.version += 1;
+        // One upload for the range
+        this.flush();
       })
       .catch((error: unknown) => {
         // A missing range is not retried this session; its characters stay blank
@@ -90,48 +180,110 @@ export class Glyphs {
   }
 
   /**
-   * Gives a range's bitmaps to the engine, in one call, and keeps its glyphs with their places; false when the map has
-   * no engine at the moment (after a GPU loss): the range is loaded again on its next use
+   * Allocates the pages in the engine and sends what they hold (their rows with glyphs). The engine allocates its
+   * pages again empty: everything is sent each time, the pages doubled to make it rare
    */
-  private place(
-    font: string,
-    parsed: Map<number, { glyph: GlyphMetrics; bitmap: Uint8Array }>,
-    glyphs: Map<number, Glyph>,
-  ): boolean {
-    const inked = [...parsed].flatMap(([code, { glyph, bitmap }]) =>
-      glyph.width > 0 && bitmap.length >= (glyph.width + 2 * BUFFER) * (glyph.height + 2 * BUFFER)
-        ? [{ code, glyph, bitmap }]
-        : [],
-    );
-    const sizes = Uint32Array.from(
-      inked.flatMap(({ code, glyph }) => [0, code, glyph.width + 2 * BUFFER, glyph.height + 2 * BUFFER]),
-    );
-    const bitmaps = new Uint8Array(inked.reduce((n, { bitmap }) => n + bitmap.length, 0));
+  private upload(): void {
+    const engine = this.engine;
 
-    inked.reduce((at, { bitmap }) => {
-      bitmaps.set(bitmap, at);
+    if (!engine) return;
+    engine.setGlyphPages(this.size, this.size, this.capacity);
+    this.pages.forEach((page, i) => {
+      const rows = this.used[i] ?? 0;
 
-      return at + bitmap.length;
-    }, 0);
+      if (rows > 0) engine.updateGlyphPage(i, 0, 0, this.size, rows, page.subarray(0, rows * this.size));
+    });
+  }
 
-    // Undefined from the stand-in engine between a GPU loss and the next
-    const places: Int32Array | undefined = this.engine().addGlyphs([font], sizes, bitmaps);
+  /** Sends the rows changed since the last upload to the engine */
+  private flush(): void {
+    this.dirty.forEach(([y0, y1], page) => {
+      const data = this.pages[page];
 
-    if (!places) return false;
-    inked.forEach(({ glyph }, i) => {
-      const [x = -1, y = -1] = places.subarray(i * 2, i * 2 + 2);
+      if (data)
+        this.engine?.updateGlyphPage(page, 0, y0, this.size, y1 - y0, data.subarray(y0 * this.size, y1 * this.size));
+    });
+    this.dirty.clear();
+  }
 
-      if (x >= 0) Object.assign(glyph, { x, y });
-      else if (!this.full) {
-        this.full = true;
-        console.warn('isard: the glyph atlas is full');
+  /**
+   * Places a bitmap in the atlas (growing the first page, then adding pages when full); `flush` sends it to the
+   * engine
+   */
+  private pack(glyph: Glyph, bitmap: Uint8Array): void {
+    const w = glyph.width + 2 * BUFFER;
+    const h = glyph.height + 2 * BUFFER;
+    // One texel of padding between bitmaps and along the page's top and left edges: linear filtering never reads a
+    // neighbour, nor (clamped at an edge) a glyph's own border instead of the blank around it
+    let shelf = this.shelves.find((s) => s.height >= h && s.height <= h + 4 && s.x + w + 1 <= this.size);
+
+    if (!shelf) {
+      const page = this.pages.length - 1;
+      // New shelves go on the last page only: the last shelf is on it, unless the page is new
+      const last = this.shelves.at(-1);
+      const y = last && last.page === page ? last.y + last.height + 1 : 1;
+
+      if (y + h > this.size) {
+        if (this.pages.length === 1 && this.size * 2 <= this.maxSize) this.grow();
+        else if (this.pages.length < MAX_PAGES) this.addPage();
+        else {
+          // Full: the glyph takes its room in the text but is not drawn
+          if (!this.full) console.warn(`isard: the glyph atlas is full (${MAX_PAGES} pages)`);
+          this.full = true;
+
+          return;
+        }
+        this.pack(glyph, bitmap);
+
+        return;
       }
-    });
-    parsed.forEach(({ glyph }, id) => {
-      glyphs.set(id, glyph);
-    });
+      shelf = { page, y, height: h, x: 1 };
+      this.shelves.push(shelf);
+    }
 
-    return true;
+    const data = this.pages[shelf.page];
+
+    if (!data) return;
+    glyph.x = shelf.x;
+    glyph.y = shelf.page * this.size + shelf.y;
+    glyph.page = shelf.page;
+    shelf.x += w + 1;
+    for (let row = 0; row < h; row += 1) {
+      data.set(bitmap.subarray(row * w, row * w + w), (shelf.y + row) * this.size + glyph.x);
+    }
+    this.used[shelf.page] = Math.max(this.used[shelf.page] ?? 0, shelf.y + h);
+
+    const dirty = this.dirty.get(shelf.page);
+
+    this.dirty.set(shelf.page, [Math.min(dirty?.[0] ?? shelf.y, shelf.y), Math.max(dirty?.[1] ?? 0, shelf.y + h)]);
+  }
+
+  /** Doubles the only page; the glyphs keep their places (texel coordinates) */
+  private grow(): void {
+    const size = this.size * 2;
+    const old = this.pages[0] ?? new Uint8Array(this.size * this.size);
+    const page = new Uint8Array(size * size);
+
+    for (let row = 0; row < this.size; row += 1) {
+      page.set(old.subarray(row * this.size, (row + 1) * this.size), row * size);
+    }
+    this.size = size;
+    this.pages = [page];
+    // The whole atlas is sent with what it holds so far
+    this.dirty.clear();
+    this.upload();
+  }
+
+  /** A new empty page, after the others; the engine's pages are allocated again only past its capacity */
+  private addPage(): void {
+    this.pages.push(new Uint8Array(this.size * this.size));
+    this.used.push(0);
+    if (this.pages.length > this.capacity) {
+      this.capacity = Math.min(MAX_PAGES, this.capacity * 2);
+      // The pages are allocated again: everything is sent, pending changes included
+      this.dirty.clear();
+      this.upload();
+    }
   }
 }
 

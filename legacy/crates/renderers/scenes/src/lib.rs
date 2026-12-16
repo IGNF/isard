@@ -371,43 +371,6 @@ pub fn glyph_page() -> Vec<u8> {
         .collect()
 }
 
-/// `glyph_page`'s 16 glyphs as a map's glyph atlas takes them (`Map::add_glyphs`): for each its font's number (0),
-/// its code point (its number), its width and height, then their bitmaps one after the other
-#[must_use]
-pub fn glyph_bitmaps() -> (Vec<u32>, Vec<u8>) {
-    let page = glyph_page();
-    let glyphs = (0..16u32).flat_map(|glyph| [0, glyph, 16, 16]).collect();
-    let bitmaps = (0..16usize)
-        .flat_map(|glyph| {
-            let (left, top) = ((glyph % 4) * 16, (glyph / 4) * 16);
-
-            (0..16).flat_map(move |row| (0..16).map(move |column| (top + row) * 64 + left + column))
-        })
-        .map(|texel| page[texel])
-        .collect();
-
-    (glyphs, bitmaps)
-}
-
-/// `symbol_labels`' quads moved from `glyph_page` to the places `Map::add_glyphs` gave its glyphs (x, y each)
-#[must_use]
-pub fn quads_at(quads: &[f32], places: &[i32]) -> Vec<f32> {
-    let (quads, _) = quads.as_chunks::<11>();
-
-    quads
-        .iter()
-        .flat_map(|&quad| {
-            let (u, v) = (quad[5], quad[6]);
-            let glyph = (v / 16.0) as usize * 4 + (u / 16.0) as usize;
-            let (x, y) = (places[glyph * 2] as f32, places[glyph * 2 + 1] as f32);
-            let mut moved = quad;
-
-            moved[5..9].copy_from_slice(&[x, y, x + 16.0, y + 16.0]);
-            moved
-        })
-        .collect()
-}
-
 /// A line layer's points (Mercator, interleaved), its lines' first points and their features, from `lines` (metres round
 /// `center`, `unit` Mercator units a metre)
 #[must_use]

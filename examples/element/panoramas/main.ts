@@ -20,7 +20,7 @@ defineIsardMap();
 const map = await mapElement().ready;
 map.addExtrusions(await bdtopoBuildings([2.331, 48.847, 2.338, 48.853], { defaultHeight: 10 }));
 
-const panoramas = await map.addPanoramas({
+const panoramas = map.addPanoramas({
   url: 'https://www.itowns-project.org/itowns-sample-data-small/images/140616/Paris-140616_0740-{cameraId}-00001_0000{panoId}.jpg',
   orientationsUrl: `${SAMPLE}/panoramicsMetaDataParis.geojson`,
   calibrationUrl: `${SAMPLE}/cameraCalibration.json`,

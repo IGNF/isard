@@ -234,7 +234,7 @@ const PARTS: Part[] = [
     info: 'Text and icons at points and along lines, placed without overlap (greedy, by priority), drawn from signed distance field glyphs.',
     files: [
       'legacy/crates/engine/src/symbols.rs',
-      'crates/domain/layers/src/labels/layer.rs',
+      'legacy/crates/scene/src/cartography/symbols.rs',
       'crates/technique/graphic-engine/src/renderer/collisions.rs',
     ],
   },

@@ -3,7 +3,7 @@
 
 import { type ReactNode, useContext, useEffect } from 'react';
 import type { ModelLayer } from '../city/models.api.ts';
-import type { PanoramaOptions, Panoramas as PanoramasHandle } from '../imagery/panoramas.ts';
+import type { PanoramaOptions, Panoramas as PanoramasHandle } from '../imagery/panoramas.api.ts';
 import type { FirstPersonView, LonLat, PhotoOptions } from '../types.ts';
 import { SwipeContext, useMap, useStableOptions } from './context.ts';
 import { useLoaded, useLoadedEvent } from './sources.ts';
@@ -52,8 +52,9 @@ export const Panoramas = ({ enter, onLoad, ...options }: PanoramasProps): ReactN
     async () => {
       if (!map) throw new Error('no map');
 
-      const added = await map.addPanoramas(stable);
+      const added = map.addPanoramas(stable);
 
+      await added.ready;
       if (enter) await added.enter(enter);
 
       return added;

@@ -5,26 +5,96 @@
  * basemap's sprite), beside their text or stretched around it.
  */
 
+import type { FeatureLayerStyle } from '../data/features.api.ts';
 import {
   type Feature,
   type FeatureData,
+  type Filter,
   featuresOf,
   type Geometry,
   type Position,
   type Properties,
   parseColor,
   type Size,
+  type Styled,
 } from '../data/features.ts';
 import { Layer } from '../layers/layers.ts';
 import { evaluate, passes, stops } from '../style/feature-values.ts';
-import type { Overlap } from '../types.api.ts';
-import type { LayerHost } from '../types.ts';
+import type { LayerHost, Placement } from '../types.ts';
+import type { Anchor } from '../ui/overlay.ts';
 import { toMercator } from '../util/geo.ts';
 import { clamp } from '../util/math.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 import { codes, DEFAULT_FONT, type Glyph, type Glyphs, type Shaping, shape, type TextPart } from './glyphs.ts';
 import { type Icons, layoutIcon } from './icons.ts';
-import type { SymbolStyle } from './symbols.api.ts';
+
+export interface SymbolStyle<P = Properties> extends Omit<FeatureLayerStyle<P>, 'ramp' | 'time'> {
+  /** Metres over the ground the label stands at (default 0): on a floor of a building, over a roof */
+  height: Styled<number, P>;
+  /** The labels hidden by what stands before them on a flat map too: the buildings, trees and models (default false:
+   * drawn over them; in relief, the hills hide them either way). A label in a building then needs its `height` on
+   * its roof */
+  occluded: boolean;
+  /** The text: a string (`\n` breaks lines) or runs with their own scale and font; empty: no label */
+  text: Styled<string | TextPart[], P>;
+  /** A font of the map's glyphs (default `Noto Sans Regular`; also Bold and Italic with the default glyphs) */
+  font: Styled<string, P>;
+  /** CSS pixels, or zoom stops (default 12) */
+  size: Styled<Size, P>;
+  /** `'point'` (default): horizontal text; `'line'`: along the line at its middle, kept upright */
+  placement: Styled<'point' | 'line', P>;
+  color: Styled<string, P>;
+  haloColor: Styled<string, P>;
+  /** CSS pixels (default 0) */
+  haloWidth: Styled<number, P>;
+  /** Side of the text at the anchor (default `'center'`) */
+  anchor: Styled<Anchor, P>;
+  /** Shift, ems (default [0, 0]) */
+  offset: Styled<[x: number, y: number], P>;
+  /** Wrapping width, ems (default 10) */
+  maxWidth: Styled<number, P>;
+  /** Ems (default 1.2) */
+  lineHeight: Styled<number, P>;
+  /** Shown even where it overlaps other labels, and hiding none (MapLibre's allow-overlap and ignore-placement);
+   * `'allow'`: shown even where it overlaps, still hiding the labels after it; `'ignore'`: shown only where it fits,
+   * hiding none (default false) */
+  overlap: Styled<Overlap, P>;
+  /** Shown without its icon where the icon does not fit (default false) */
+  textOptional: Styled<boolean, P>;
+  /** An image of the map (`map.addImage`); empty: none (default) */
+  icon: Styled<string, P>;
+  /** Scale of the image, or zoom stops (default 1) */
+  iconSize: Styled<Size, P>;
+  /** Side of the icon at the anchor (default `'center'`) */
+  iconAnchor: Styled<Anchor, P>;
+  /** Shift, CSS pixels at size 1 (default [0, 0]) */
+  iconOffset: Styled<[x: number, y: number], P>;
+  /** Degrees, clockwise (default 0) */
+  iconRotate: Styled<number, P>;
+  /** `'viewport'`: facing the screen; `'map'`: turning with the map, along its line when placed on one; `'auto'`
+   * (default): `'map'` with the `'line'` placement */
+  iconRotationAlignment: Styled<'map' | 'viewport' | 'auto', P>;
+  /** As `overlap`, for the icon (default false) */
+  iconOverlap: Styled<Overlap, P>;
+  /** Shown without its text where the text does not fit (default false) */
+  iconOptional: Styled<boolean, P>;
+  /** Stretched around its text: its width, its height, both (a road shield; `'none'` by default) */
+  iconTextFit: Styled<'none' | 'width' | 'height' | 'both', P>;
+  /** Room around the text of a fitted icon: top, right, bottom, left (CSS pixels, default 0) */
+  iconTextFitPadding: Styled<[top: number, right: number, bottom: number, left: number], P>;
+  /** Color of a signed distance field image (default black) */
+  iconColor: Styled<string, P>;
+  /** 0 to 1 (default 1) */
+  iconOpacity: Styled<number, P>;
+}
+
+/** How a label's text or icon meets the others: `true` shown wherever and hiding none, `'allow'` shown wherever,
+ * `'ignore'` hiding none, `false` neither (MapLibre's allow-overlap and ignore-placement) */
+export type Overlap = boolean | 'allow' | 'ignore';
+
+export interface SymbolOptions<P = Properties> extends Partial<SymbolStyle<P>>, Placement {
+  data: FeatureData<P>;
+}
 
 /** Where a geometry is labelled: its points, the middle of its longest line (with the direction of the line there,
  * and the line with that middle as one of its points, for a text that follows it), the centroid of its largest
@@ -189,13 +259,29 @@ export interface Labels {
  * its turn */
 const QUAD = 11;
 
-/** Labels of the features `from` to `to` (excluded) of a list */
-interface Piece extends Labels {
+/** The labels of a group of features, kept while they stay valid: same style, the same index of the group's first
+ * feature (unless the style reads no index), and their glyphs and icons complete or none added since */
+interface Chunk extends Labels {
   count: number;
+  style: number;
+  base: number;
+  glyphs: number;
+  icons: number;
+  complete: boolean;
 }
 
-/** The main thread's time a shaping takes before it lets a frame be drawn (ms): thousands of features are shaped over
- * several frames instead of holding one */
+/** Every character of a run has its glyph */
+const present = (part: TextPart, loaded: Map<string, Map<number, Glyph>>): boolean => {
+  const glyphs = loaded.get(part.font ?? DEFAULT_FONT);
+
+  if (!glyphs) return false;
+  for (const ch of part.text) if (ch !== '\n' && !glyphs.has(ch.codePointAt(0) ?? 32)) return false;
+
+  return true;
+};
+
+/** The main thread's time a shaping takes before it lets a frame be drawn (ms): the labels of new tiles, thousands of
+ * features at the deeper zooms, are shaped over several frames instead of holding one */
 const SLICE_MS = 6;
 /** Features shaped between two looks at the time */
 const SLICE_FEATURES = 128;
@@ -203,11 +289,11 @@ const SLICE_FEATURES = 128;
 /** Lets the browser draw a frame and handle the events waiting */
 const pause = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
-/** The labels of pieces one after the other, the quads' label indices moved past those of the pieces before */
-const concat = (pieces: readonly Piece[]): Labels => {
-  if (pieces.length === 1 && pieces[0]) return pieces[0];
+/** The labels of chunks one after the other, the quads' label indices moved past those of the chunks before */
+const concat = (chunks: readonly Chunk[]): Labels => {
+  if (chunks.length === 1 && chunks[0]) return chunks[0];
 
-  const length = (key: keyof Labels) => pieces.reduce((n, c) => n + c[key].length, 0);
+  const length = (key: keyof Labels) => chunks.reduce((n, c) => n + c[key].length, 0);
   const out: Labels = {
     anchors: new Float64Array(length('anchors')),
     boxes: new Float32Array(length('boxes')),
@@ -218,7 +304,7 @@ const concat = (pieces: readonly Piece[]): Labels => {
   const at = { anchors: 0, boxes: 0, styles: 0, quads: 0, paths: 0 };
   let labels = 0;
 
-  for (const c of pieces) {
+  for (const c of chunks) {
     out.anchors.set(c.anchors, at.anchors);
     out.boxes.set(c.boxes, at.boxes);
     out.styles.set(c.styles, at.styles);
@@ -237,28 +323,31 @@ const concat = (pieces: readonly Piece[]): Labels => {
   return out;
 };
 
-/** The fields of a symbol layer's style the engine reads for the whole layer: a change of these alone sends them
- * without making the labels again */
-const LAYER_FIELDS: ReadonlySet<string> = new Set(['opacity', 'minZoom', 'maxZoom', 'visible', 'occluded']);
+/** The pieces of a group's labels as one chunk, valid as long as its first piece (the glyphs and icons it saw) */
+const joined = (first: Chunk, rest: readonly Chunk[]): Chunk => {
+  if (rest.length === 0) return first;
 
-/** Whether a change of style makes the labels again: one of its fields read per label changed */
-const relabels = <P>(before: SymbolStyle<P>, after: SymbolStyle<P>): boolean =>
-  Object.keys(after).some(
-    (key) => !LAYER_FIELDS.has(key) && before[key as keyof SymbolStyle<P>] !== after[key as keyof SymbolStyle<P>],
-  );
+  const pieces = [first, ...rest];
 
-/**
- * What the symbol layer (`SymbolLayer`, declared in Rust, `symbols.api.ts`) does on the page: its features' texts
- * shaped with the map's glyphs, their icons laid out, the labels handed to the engine, which places them every frame.
- * A vector basemap's labels are made by the workers instead (`setLabels`)
- */
-export abstract class SymbolLayerBase<P = Properties> extends Layer {
-  protected style: SymbolStyle<P>;
+  return {
+    ...first,
+    ...concat(pieces),
+    count: pieces.reduce((n, c) => n + c.count, 0),
+    complete: pieces.every((c) => c.complete),
+  };
+};
+
+export class SymbolLayer<P = Properties> extends Layer {
   private list: Feature<P>[];
+  /** The features in groups that do not change (`setGroups`): each group's labels kept between updates */
+  private groups: readonly (readonly Feature<P>[])[] | undefined;
+  private readonly chunks = new WeakMap<readonly Feature<P>[], Chunk>();
   /** Bumped by each change: a shaping that finished after a newer one began is dropped */
   private generation = 0;
-  /** The style the labels were last made with */
-  private shapedStyle: SymbolStyle<P> | undefined;
+  /** Bumped by each change of style: the labels kept are shaped again */
+  private styleGeneration = 0;
+  /** No style function takes the index of a feature: a group's labels do not depend on its place */
+  private indexFree = true;
   private labels: Labels | undefined;
   /** Its labels made elsewhere (`setLabels`): its features and its style's functions not read */
   private prepared = false;
@@ -269,14 +358,35 @@ export abstract class SymbolLayerBase<P = Properties> extends Layer {
    * to the next, and a text repeated) */
   private readonly textNumbers = new Map<string, number>();
 
+  /** @internal */
   constructor(
     private readonly host: GlyphHost,
     data: FeatureData<P>,
-    style: SymbolStyle<P>,
+    private style: SymbolStyle<P>,
   ) {
     super(host);
     this.list = featuresOf(data);
-    this.style = style;
+    this.styled();
+  }
+
+  get features(): readonly Feature<P>[] {
+    return this.list;
+  }
+
+  setData(data: FeatureData<P>): void {
+    this.list = featuresOf(data);
+    this.groups = undefined;
+    void this.update();
+  }
+
+  /**
+   * @internal The features as groups that are never changed once given (the labels of a vector tile and style layer),
+   * in order: the labels of a group seen before are not shaped again
+   */
+  setGroups(groups: readonly (readonly Feature<P>[])[]): void {
+    this.groups = groups;
+    this.list = groups.flat();
+    void this.update();
   }
 
   /**
@@ -300,28 +410,36 @@ export abstract class SymbolLayerBase<P = Properties> extends Layer {
     this.repeatDistance = distance;
   }
 
-  /** @internal `setData` */
-  protected replaceData(data: FeatureData<P>): void {
-    this.list = featuresOf(data);
+  setStyle(style: Partial<SymbolStyle<P>>): void {
+    this.style = { ...this.style, ...style };
+    this.styled();
+    if (this.prepared && this.id >= 0) this.sendLayer(this.map.engine, this.id);
     void this.update();
   }
 
-  /** @internal `features()` */
-  protected featureList(): Feature<P>[] {
-    return [...this.list];
+  setFilter(filter: Filter<P> | undefined): void {
+    this.setStyle({ filter });
   }
 
-  /** @internal `setStyle`: the layer's fields sent, the labels made again if a field read per label changed */
-  protected sendStyle(engine: Engine, id: number, style: SymbolStyle<P>): void {
-    this.sendLayer(engine, id);
-    if (!this.prepared && (!this.shapedStyle || relabels(this.shapedStyle, style))) void this.update();
+  setVisible(visible: boolean): void {
+    this.style = { ...this.style, visible };
+    this.sendLayer(this.map.engine, this.id);
+    this.map.requestRender();
   }
 
-  /** The runs of text of each feature (none for a feature filtered out) */
-  private parts(features: readonly Feature<P>[]): TextPart[][] {
+  private styled(): void {
+    this.styleGeneration += 1;
+    // A function of one parameter reads the properties only
+    this.indexFree = Object.values(this.style).every((v) => typeof v !== 'function' || v.length < 2);
+  }
+
+  /** The runs of text of each feature of a group (none for a feature filtered out) */
+  private parts(group: readonly Feature<P>[], base: number): TextPart[][] {
     const { text, font, filter } = this.style;
 
-    return features.map((f, i): TextPart[] => {
+    return group.map((f, k): TextPart[] => {
+      const i = base + k;
+
       if (filter && !passes(filter, f.properties, i)) return [];
 
       const t = evaluate(text, f.properties, i);
@@ -332,62 +450,94 @@ export abstract class SymbolLayerBase<P = Properties> extends Layer {
     });
   }
 
-  /** Shapes the labels (loading their glyphs first) and sends them */
+  /** Shapes the labels (loading their glyphs first) and sends them; the groups' labels still valid are kept */
   private async update(): Promise<void> {
     if (this.prepared) return;
 
     const generation = ++this.generation;
-    const features = this.list;
+    const groups = this.groups ?? [this.list];
+    const keep = this.groups !== undefined;
+    const glyphs = this.host.glyphs;
+    const todo: { group: readonly Feature<P>[]; base: number; parts: TextPart[][] }[] = [];
 
-    this.shapedStyle = this.style;
+    groups.reduce((base, group) => {
+      const c = keep ? this.chunks.get(group) : undefined;
+      const valid =
+        c !== undefined &&
+        c.style === this.styleGeneration &&
+        (c.base === base || this.indexFree) &&
+        (c.complete || (c.glyphs === glyphs.version && c.icons === this.host.icons.version));
 
-    const parts = this.parts(features);
+      if (!valid) todo.push({ group, base, parts: this.parts(group, base) });
+
+      return base + group.length;
+    }, 0);
+
     const byFont = new Map<string, Set<number>>();
 
-    parts.flat().forEach((p) => {
-      const key = p.font ?? DEFAULT_FONT;
-      const set = byFont.get(key) ?? new Set<number>();
+    todo.forEach(({ parts }) => {
+      parts.flat().forEach((p) => {
+        const key = p.font ?? DEFAULT_FONT;
+        const set = byFont.get(key) ?? new Set<number>();
 
-      codes([p]).forEach((code) => {
-        set.add(code);
+        codes([p]).forEach((code) => {
+          set.add(code);
+        });
+        byFont.set(key, set);
       });
-      byFont.set(key, set);
     });
 
     const loaded = new Map<string, Map<number, Glyph>>();
 
     await Promise.all(
       [...byFont].map(async ([f, set]) => {
-        loaded.set(f, await this.host.glyphs.load(f, set));
+        loaded.set(f, await glyphs.load(f, set));
       }),
     );
     if (generation !== this.generation) return;
 
-    // A slice of features at a time, a frame let through past `SLICE_MS`
-    const pieces = [this.build(features, parts, loaded, 0, SLICE_FEATURES)];
+    const built = new Map<readonly Feature<P>[], Chunk>();
     let since = performance.now();
 
-    for (let from = SLICE_FEATURES; from < features.length; from += SLICE_FEATURES) {
-      if (performance.now() - since > SLICE_MS) {
-        await pause();
-        if (generation !== this.generation) return;
-        since = performance.now();
+    // A slice of features at a time, a frame let through past `SLICE_MS`; a group shaped is kept even if a newer
+    // update began meanwhile (that one reuses it), the rest dropped
+    for (const { group, base: b, parts } of todo) {
+      const slice = (from: number) => this.build(group, b, parts, loaded, from, from + SLICE_FEATURES);
+      const first = slice(0);
+      const rest: Chunk[] = [];
+
+      for (let from = SLICE_FEATURES; from < group.length; from += SLICE_FEATURES) {
+        if (performance.now() - since > SLICE_MS) {
+          await pause();
+          since = performance.now();
+        }
+        rest.push(slice(from));
       }
-      pieces.push(this.build(features, parts, loaded, from, from + SLICE_FEATURES));
+
+      const chunk = joined(first, rest);
+
+      built.set(group, chunk);
+      if (keep) this.chunks.set(group, chunk);
+      if (generation !== this.generation) return;
     }
-    this.labels = concat(pieces);
-    if (this.id >= 0) this.send(this.map.engine, this.id);
+    this.labels = concat(
+      groups.map((g) => built.get(g) ?? this.chunks.get(g)).filter((c): c is Chunk => c !== undefined),
+    );
+    // The icons packed for them
+    this.host.icons.flush();
+    this.send(this.map.engine, this.id);
     this.map.requestRender();
   }
 
-  /** The labels of the features `from` to `to` (excluded) */
+  /** The labels of a group's features `from` to `to` (excluded), `base` the index of the group's first feature */
   private build(
-    features: readonly Feature<P>[],
+    group: readonly Feature<P>[],
+    base: number,
     parts: TextPart[][],
     loaded: Map<string, Map<number, Glyph>>,
     from: number,
     to: number,
-  ): Piece {
+  ): Chunk {
     const { font, size, anchor, offset, maxWidth, lineHeight, color, haloColor, haloWidth, overlap, placement } =
       this.style;
     const st = this.style;
@@ -399,17 +549,23 @@ export abstract class SymbolLayerBase<P = Properties> extends Layer {
     const textQuads: number[] = [];
     const paths: number[] = [];
     let count = 0;
+    let complete = true;
 
-    features.slice(from, to).forEach((f, j) => {
-      const i = from + j;
+    group.slice(from, to).forEach((f, j) => {
+      const k = from + j;
+      const i = base + k;
       const p = f.properties;
-      const text = parts[i];
+      const text = parts[k];
       const filtered = st.filter !== undefined && !passes(st.filter, p, i);
       const hasText = !!text?.length && text.some((t) => t.text);
       const iconName = filtered ? '' : evaluate(st.icon, p, i);
       const icon = iconName ? icons.get(iconName) : undefined;
 
+      // An image not added yet: laid out again once more are
+      if (iconName && !icon) complete = false;
       if (!hasText && !icon) return;
+      // Glyphs still missing: shaped again once more glyphs are loaded
+      if (complete && text && !text.every((t) => present(t, loaded))) complete = false;
 
       // Shaped at its largest size; the engine scales by the zoom stops
       const shapedAt = (v: Size) => (typeof v === 'number' ? v : Math.max(...v.map(([, x]) => x), 1e-6));
@@ -558,6 +714,11 @@ export abstract class SymbolLayerBase<P = Properties> extends Layer {
       quads: Float32Array.from([...iconQuads, ...textQuads]),
       paths: Float64Array.from(paths),
       count,
+      style: this.styleGeneration,
+      base,
+      glyphs: this.host.glyphs.version,
+      icons: icons.version,
+      complete,
     };
   }
 
@@ -610,3 +771,43 @@ export abstract class SymbolLayerBase<P = Properties> extends Layer {
     return id;
   }
 }
+
+export const symbolStyle = <P>(options: SymbolOptions<P>): SymbolStyle<P> => {
+  const { data: _, before: __, ...rest } = options;
+
+  return {
+    opacity: 1,
+    minZoom: 0,
+    maxZoom: 24,
+    visible: true,
+    filter: undefined,
+    height: 0,
+    occluded: false,
+    text: '',
+    font: DEFAULT_FONT,
+    size: 12,
+    color: '#000',
+    haloColor: '#fff',
+    haloWidth: 0,
+    anchor: 'center',
+    placement: 'point',
+    offset: [0, 0],
+    maxWidth: 10,
+    lineHeight: 1.2,
+    overlap: false,
+    textOptional: false,
+    icon: '',
+    iconSize: 1,
+    iconAnchor: 'center',
+    iconOffset: [0, 0],
+    iconRotate: 0,
+    iconRotationAlignment: 'auto',
+    iconOverlap: false,
+    iconOptional: false,
+    iconTextFit: 'none',
+    iconTextFitPadding: [0, 0, 0, 0],
+    iconColor: '#000',
+    iconOpacity: 1,
+    ...rest,
+  };
+};

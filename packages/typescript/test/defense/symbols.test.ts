@@ -1,6 +1,6 @@
 /** Military symbols: each code drawn once into the map's icons by the milsymbol handed over, placed by its anchor */
 import { describe, expect, test } from 'bun:test';
-import type { SymbolOptions } from '../../src/cartography/symbols.api.ts';
+import type { SymbolOptions } from '../../src/cartography/symbols.ts';
 import type { Feature } from '../../src/data/features.ts';
 import { addMilitarySymbols, type MilitaryHost, type Milsymbol } from '../../src/defense/symbols.ts';
 

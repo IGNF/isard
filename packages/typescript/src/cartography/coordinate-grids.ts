@@ -29,7 +29,7 @@ import {
   mgrsGridZones,
   ProjectedGrid,
 } from '../wasm/isard_coordinate_grids.js';
-import type { SymbolLayer } from './symbols.api.ts';
+import type { SymbolLayer } from './symbols.ts';
 
 export interface MgrsGridOptions {
   /** Default `'#7a2f2f'` */

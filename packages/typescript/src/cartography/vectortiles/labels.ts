@@ -10,11 +10,9 @@ import type { Layer } from '../../layers/layers.ts';
 import type { StyleLayer } from '../../style/vectorstyle.ts';
 import { Lru } from '../../util/lru.ts';
 import { clamp } from '../../util/math.ts';
-import type { Engine } from '../../wasm/isard_webgpu.js';
-import { GLYPHS_URL } from '../glyphs.ts';
+import { GLYPHS_URL, type Glyphs } from '../glyphs.ts';
 import type { Icons } from '../icons.ts';
-import type { SymbolLayer } from '../symbols.api.ts';
-import type { Labels } from '../symbols.ts';
+import type { Labels, SymbolLayer } from '../symbols.ts';
 import { VectorLayerBase } from '../vectors.ts';
 import type { VectorTilesContext } from './context.ts';
 import { MAX_TILES, nearPriority, parseTileKey, tileKey, tilesAround, tileTriples } from './tiles.ts';
@@ -40,29 +38,35 @@ interface PlacedTile extends TileLabelArrays {
   pathStarts: number[];
 }
 
-/** A tile's quads moved to their places in the map's atlases by the engine (`placeTileLabels`, which packs the tile's
- * glyphs): an icon's by its image's place in the icon atlas, none for an image not there. Undefined when the map has no
- * engine at the moment (after a GPU loss): the tile is asked for again */
-const placed = (tile: TileLabelArrays, engine: Engine, icons: Icons, iconPrefix: string): PlacedTile | undefined => {
-  const images = new Int32Array(tile.icons.length * 2).fill(-1);
+/** A tile's quads moved to the atlases: a glyph's from its name to its place in the glyph atlas (its bitmap placed
+ * there first), an icon's by its image's place in the icon atlas; a glyph or an image not there keeps no area */
+const placed = (tile: TileLabelArrays, glyphs: Glyphs, icons: Icons, iconPrefix: string): PlacedTile => {
+  glyphs.placeBitmaps(tile.fonts, tile.glyphs, tile.bitmaps);
 
-  tile.icons.forEach((name, i) => {
-    const at = icons.get(iconPrefix + name);
+  const images = tile.icons.map((name) => icons.get(iconPrefix + name));
+  const { quads } = tile;
 
-    if (at) images.set([at.x, at.y], i * 2);
-  });
+  for (let q = 0; q < quads.length; q += QUAD) {
+    const icon = (quads[q + 9] ?? 0) < 0;
+    const at = icon
+      ? images[tile.labelIcons[quads[q] ?? 0] ?? -1]
+      : glyphs.bitmapPlace(tile.fonts[quads[q + 6] ?? 0] ?? '', quads[q + 5] ?? 0);
 
-  // Undefined from the stand-in engine between a GPU loss and the next
-  const done: boolean | undefined = engine.placeTileLabels(
-    tile.quads,
-    tile.fonts,
-    tile.glyphs,
-    tile.bitmaps,
-    tile.labelIcons,
-    images,
-  );
+    if (!at) {
+      quads[q + 3] = 0;
+      quads[q + 4] = 0;
+      continue;
+    }
 
-  if (!done) return undefined;
+    // An icon's texels from its image's corner; a glyph's from its code point and font number to its place
+    const [dx, dy] = icon ? [at.x, at.y] : [at.x - (quads[q + 5] ?? 0), at.y - (quads[q + 6] ?? 0)];
+
+    quads[q + 5] = (quads[q + 5] ?? 0) + dx;
+    quads[q + 6] = (quads[q + 6] ?? 0) + dy;
+    quads[q + 7] = (quads[q + 7] ?? 0) + dx;
+    quads[q + 8] = (quads[q + 8] ?? 0) + dy;
+  }
+  icons.flush();
 
   const pathStarts: number[] = [];
 
@@ -310,16 +314,10 @@ export const labels = (context: VectorTilesContext, options: LabelsOptions = {})
         // The nearest tiles first: the others wait for the raster tiles
         const work: BasemapWork = { type: 'vectors', key, tile: { z, x, y, version }, priority: nearPriority(index) };
         const p = context.request(sz, Math.floor(x / shift), Math.floor(y / shift), work).then(
-          (r) => {
-            if (!('vectors' in r && r.vectors.labels)) return undefined;
-
-            const tile = placed(r.vectors.labels, map.engine, map.icons, context.iconPrefix);
-
-            // No engine at the moment (after a GPU loss): the tile is asked for again on the next update
-            if (!tile) tiles.delete(k);
-
-            return tile;
-          },
+          (r) =>
+            'vectors' in r && r.vectors.labels
+              ? placed(r.vectors.labels, map.glyphs, map.icons, context.iconPrefix)
+              : undefined,
           () => {
             // A network error is not kept: the tile is asked for again on the next update
             tiles.delete(k);

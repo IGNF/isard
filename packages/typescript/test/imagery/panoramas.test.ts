@@ -3,9 +3,11 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { getCrs, gridNorth, registerCrs } from '../../src/geodesy/geodesy.api.ts';
 import { panoramaPhotoCamera } from '../../src/imagery/module.api.ts';
-import { loadPanoramas, type PanoramaHost } from '../../src/imagery/panoramas.ts';
-import { panoramaxPanoramas, panoramaxSequence } from '../../src/imagery/panoramax.ts';
+import { type PanoramaOptions, Panoramas } from '../../src/imagery/panoramas.api.ts';
+import { panoramaxPanoramas, panoramaxSequence } from '../../src/imagery/panoramax.api.ts';
+import type { GeoMap } from '../../src/map.ts';
 import type { FirstPersonView, LonLat } from '../../src/types.ts';
+import type { Engine } from '../../src/wasm/isard_webgpu.js';
 
 const original = { fetch: globalThis.fetch, createImageBitmap: globalThis.createImageBitmap };
 
@@ -14,27 +16,56 @@ afterEach(() => {
   globalThis.createImageBitmap = original.createImageBitmap;
 });
 
-/** A map's side of the panoramas: what they set, the ground at 30 m */
+/** A map's side of the panoramas: its engine, what they set there (each panorama shown without the layer's id), the
+ * ground at 30 m */
 const host = () => {
   const set: unknown[][] = [];
   const images: number[] = [];
-  const h: PanoramaHost = {
-    setPanorama: (...args) => {
-      set.push(args);
+  const engine = {
+    addPanoramas: () => 1,
+    setPanoramaOpacity: () => {},
+    setPanorama: (...args: unknown[]) => {
+      set.push(args.slice(1));
     },
-    setPanoramaImage: (index) => {
+    setPanoramaImage: (_id: number, index: number) => {
       images.push(index);
     },
     clearPanorama: () => {},
+    removeLayer: () => {},
+  };
+  const h = {
+    engine,
+    requestRender: () => {},
+    detach: () => {},
+    track: <T>(work: Promise<T>) => work,
     geoidHeight: () => 0,
-    firstPerson: () => undefined,
-    setFirstPerson: () => {},
-    elevationAt: () => 30,
+    getFirstPerson: (): Readonly<Required<FirstPersonView>> | undefined => undefined,
+    setFirstPerson: (_view: FirstPersonView | undefined) => {},
+    elevationAt: (_lonLat: LonLat): number | undefined => 30,
     whenIdle: () => Promise.resolve(),
-    listen: () => () => {},
+    on: () => () => {},
+    getContainer: () => ({ addEventListener: () => {}, removeEventListener: () => {} }),
   };
 
   return { h, set, images };
+};
+
+/** Panoramas added to the map `h` */
+const add = (h: ReturnType<typeof host>['h'], options: PanoramaOptions) => {
+  const panoramas = new Panoramas(h as unknown as GeoMap, options);
+
+  panoramas.attach(h.engine as unknown as Engine);
+
+  return panoramas;
+};
+
+/** Panoramas added to the map `h`, once read */
+const loadPanoramas = async (h: ReturnType<typeof host>['h'], options: PanoramaOptions) => {
+  const panoramas = add(h, options);
+
+  await panoramas.ready;
+
+  return panoramas;
 };
 
 const round = (values: ArrayLike<number>) => Array.from(values, (v) => Math.round(v * 1000) / 1000 + 0);
@@ -72,7 +103,7 @@ describe('360° photos as panoramas', () => {
     expect(images).toEqual([0]);
   });
 
-  test('removed: the panorama shown hidden, the eye back above the map if it walked in, forgotten by the map', async () => {
+  test("removed: the engine's layer gone, the eye back above the map if it walked in, forgotten by the map", async () => {
     const { h } = host();
     const cleared: string[] = [];
     const forgotten: string[] = [];
@@ -81,7 +112,11 @@ describe('360° photos as panoramas', () => {
     globalThis.createImageBitmap = (async () => ({ close: () => {} })) as unknown as typeof createImageBitmap;
 
     const panoramas = await loadPanoramas(
-      { ...h, clearPanorama: () => cleared.push('clear'), setFirstPerson: (v) => cleared.push(v ? 'eye' : 'above') },
+      {
+        ...h,
+        engine: { ...h.engine, removeLayer: () => cleared.push('removed') },
+        setFirstPerson: (v) => cleared.push(v ? 'eye' : 'above'),
+      },
       { photos: [{ url: 'a.jpg', lonLat: [2.33, 48.87] }] },
     );
 
@@ -90,7 +125,7 @@ describe('360° photos as panoramas', () => {
     panoramas.remove();
     expect(panoramas.current).toBeUndefined();
     expect(cleared.at(-1)).toBe('above');
-    expect(cleared).toContain('clear');
+    expect(cleared).toContain('removed');
     expect(forgotten).toEqual(['set']);
     // Once only
     panoramas.remove();
@@ -106,11 +141,11 @@ describe('360° photos as panoramas', () => {
     globalThis.fetch = (async () => new Response(new Blob([new Uint8Array(4)]))) as unknown as typeof fetch;
     globalThis.createImageBitmap = (async () => ({ close: () => {} })) as unknown as typeof createImageBitmap;
 
-    const panoramas = await loadPanoramas(
+    const panoramas = add(
       {
         ...h,
         elevationAt: () => ground,
-        firstPerson: () => (eye ? { height: 1.7, pitch: 90, fov: 75, ...eye } : undefined),
+        getFirstPerson: () => (eye ? { height: 1.7, pitch: 90, fov: 75, ...eye } : undefined),
         setFirstPerson: (view) => {
           eye = view;
         },
@@ -329,7 +364,7 @@ describe('Panoramax sequences', () => {
       );
     }) as unknown as typeof fetch;
 
-    const pictures = await panoramaxSequence('s', 'https://p/api');
+    const pictures = await panoramaxSequence('s', { api: 'https://p/api' });
 
     expect(pictures.map((p) => p.id)).toEqual(['a', 'b', 'c']);
     expect(asked.length).toBe(2);

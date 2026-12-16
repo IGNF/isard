@@ -10,7 +10,6 @@ import {
   stretch,
 } from '../../src/cartography/icons.ts';
 import type { Engine } from '../../src/wasm/isard_webgpu.js';
-import { fakeAtlases } from './fake-atlases.ts';
 
 /** An image of `w` × `h` pixels, each of one color */
 const pixels = (w: number, h: number, rgba: [number, number, number, number]): Pixels => {
@@ -21,19 +20,16 @@ const pixels = (w: number, h: number, rgba: [number, number, number, number]): P
   return { width: w, height: h, data };
 };
 
-/** Icons on an engine recording the icons given to its atlas (their width, height and bytes) */
-const recorder = (width?: number) => {
-  const calls: number[][] = [];
-  const atlases = fakeAtlases(width);
+/** An engine recording the atlas calls */
+const recorder = () => {
+  const calls: [string, number[]][] = [];
   const engine = {
-    addIcon: (w: number, h: number, rgba: Uint8Array) => {
-      calls.push([w, h, rgba.length]);
-
-      return atlases.addIcon(w);
-    },
+    setIconAtlas: (w: number, h: number) => calls.push(['set', [w, h]]),
+    updateIconAtlas: (x: number, y: number, w: number, h: number, data: Uint8Array) =>
+      calls.push(['update', [x, y, w, h, data.length]]),
   } as unknown as Engine;
 
-  return { icons: new Icons(() => engine), calls };
+  return { engine, calls };
 };
 
 const icon = (over: Partial<Icon> = {}): Icon => ({
@@ -84,31 +80,38 @@ describe('sprites', () => {
 });
 
 describe('icon atlas', () => {
-  test('an icon given to the engine on first use, its place kept', () => {
-    const { icons, calls } = recorder();
+  test('icons packed on first use, premultiplied, only their rows uploaded', () => {
+    const icons = new Icons();
+    const { engine, calls } = recorder();
 
+    icons.attach(engine);
+    expect(calls).toEqual([['set', [256, 256]]]);
     icons.add('half', pixels(4, 2, [200, 100, 50, 128]), { pixelRatio: 2, sdf: true });
     expect(icons.has('half')).toBe(true);
-    expect(calls).toEqual([]);
 
     const half = icons.get('half');
 
-    expect(half).toMatchObject({ x: 1, y: 1, width: 4, height: 2, pixelRatio: 2, sdf: true });
-    expect(calls).toEqual([[4, 2, 4 * 2 * 4]]);
-    // The same icon again: not given again
+    expect(half).toMatchObject({ width: 4, height: 2, pixelRatio: 2, sdf: true });
+    // A texel of room around it
+    expect([half?.x, half?.y]).toEqual([1, 1]);
+    icons.flush();
+    // Its rows (with the room around it), the whole width
+    expect(calls[1]).toEqual(['update', [0, 0, 256, 4, 256 * 4 * 4]]);
+    // The same icon again: nothing new to upload
     expect(icons.get('half')).toBe(half as Icon);
-    expect(calls.length).toBe(1);
+    icons.flush();
+    expect(calls.length).toBe(2);
     expect(icons.get('none')).toBeUndefined();
   });
 
-  test("a sprite's images read from the sheet once, on first use, each its own pixels", () => {
-    const { icons, calls } = recorder();
+  test("a sprite's images read from the sheet once, on first use", () => {
+    const icons = new Icons();
     let reads = 0;
     const sheet = pixels(8, 8, [255, 0, 0, 255]);
 
     icons.addSprite(
       'v0/',
-      { a: { x: 0, y: 0, width: 4, height: 4 }, b: { x: 4, y: 4, width: 4, height: 2, pixelRatio: 2 } },
+      { a: { x: 0, y: 0, width: 4, height: 4 }, b: { x: 4, y: 4, width: 4, height: 4, pixelRatio: 2 } },
       () => {
         reads += 1;
 
@@ -122,10 +125,6 @@ describe('icon atlas', () => {
     expect(icons.get('v0/a')).toMatchObject({ width: 4, pixelRatio: 1 });
     expect(icons.get('v0/b')).toMatchObject({ width: 4, pixelRatio: 2 });
     expect(reads).toBe(1);
-    expect(calls).toEqual([
-      [4, 4, 64],
-      [4, 2, 32],
-    ]);
     // Off the sheet: none
     icons.addSprite('v1/', { c: { x: 6, y: 6, width: 4, height: 4 } }, () => sheet);
     expect(icons.get('v1/c')).toBeUndefined();
@@ -135,28 +134,37 @@ describe('icon atlas', () => {
     expect(icons.version).toBeGreaterThan(version);
   });
 
-  test('an icon the atlas has no place for: none, said once', () => {
-    const { icons } = recorder(100);
+  test('the atlas doubles when full, the icons keeping their places', () => {
+    const icons = new Icons(1024);
+    const { engine, calls } = recorder();
+
+    icons.attach(engine);
+    icons.add('a', pixels(200, 200, [0, 0, 0, 255]));
+
+    const first = icons.get('a');
+
+    expect(icons.atlasSize).toBe(256);
+    icons.add('b', pixels(200, 200, [0, 0, 0, 255]));
+
+    const second = icons.get('b');
+
+    expect(icons.atlasSize).toBe(512);
+    expect(icons.get('a')).toEqual(first as Icon);
+    // Beside the first, on the wider shelf
+    expect([second?.x, second?.y]).toEqual([203, 1]);
+    // Allocated again, what it held sent again
+    expect(calls.filter(([n]) => n === 'set').map(([, a]) => a)).toEqual([
+      [256, 256],
+      [512, 512],
+    ]);
+
+    // Past the texture limit: none, with a warning
     const warn = console.warn;
-    const warnings: unknown[] = [];
 
-    console.warn = (...args: unknown[]) => warnings.push(args);
-    icons.add('huge', pixels(200, 10, [0, 0, 0, 255]));
-    icons.add('wide', pixels(300, 10, [0, 0, 0, 255]));
+    console.warn = () => {};
+    icons.add('huge', pixels(2000, 10, [0, 0, 0, 255]));
     expect(icons.get('huge')).toBeUndefined();
-    expect(icons.get('wide')).toBeUndefined();
     console.warn = warn;
-    expect(warnings.length).toBe(1);
-  });
-
-  test('without an engine (after a GPU loss): the icon given on its next use', () => {
-    let engine: Engine | undefined;
-    const icons = new Icons(() => engine ?? ({ addIcon: () => undefined } as unknown as Engine));
-
-    icons.add('a', pixels(2, 2, [0, 0, 0, 255]));
-    expect(icons.get('a')).toBeUndefined();
-    engine = { addIcon: () => Uint32Array.of(5, 6) } as unknown as Engine;
-    expect(icons.get('a')).toMatchObject({ x: 5, y: 6 });
   });
 });
 

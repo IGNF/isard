@@ -65,23 +65,6 @@ class MapApi:
         options = {key: value for key, value in given.items() if value is not UNSET}
         return self.add("dots", data, **options, **more)
 
-    def add_marks(
-        self: _Map,
-        data: Any,
-        *,
-        visible: bool | None = UNSET,
-        text: str | dict[str, Any] | list[Any] | None = UNSET,
-        **more: Any,
-    ) -> str:
-        """Marks from GeoJSON points, over a base of their own
-
-        visible: Whether the layer shows
-        text: The text of each mark
-        """
-        given = {"visible": visible, "text": text}
-        options = {key: value for key, value in given.items() if value is not UNSET}
-        return self.add("marks", data, **options, **more)
-
     def set_max_tilt(self: _Map, max_tilt: float) -> None:
         """Highest tilt (default 60)"""
         self._call("setMaxTilt", max_tilt)

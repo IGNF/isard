@@ -65,8 +65,8 @@ export {
 export { type NitfOptions, nitfGrid } from './cartography/nitflayer.ts';
 export { type OgcSource, type OgcSourceOptions, ogcSource } from './cartography/ogcapi.ts';
 export { RasterLayer, type RasterOptions } from './cartography/raster.api.ts';
-export type { SymbolOptions, SymbolStyle } from './cartography/symbols.api.ts';
-export { SymbolLayer } from './cartography/symbols.api.ts';
+export type { Overlap, SymbolOptions, SymbolStyle } from './cartography/symbols.ts';
+export { SymbolLayer } from './cartography/symbols.ts';
 export { VectorLayer, type VectorsOptions } from './cartography/vectors.api.ts';
 export type { VectorFeature, VectorLayerStyle } from './cartography/vectors.ts';
 export { isStreet } from './cartography/vectortiles/companions.ts';
@@ -160,29 +160,24 @@ export {
   type KlvSensor,
   klvCamera,
   klvCameraAt,
+  type PanoramaPhoto,
   type PhotoShape,
   type ProjectorCamera,
   parseKlv,
   photoModel,
 } from './imagery/module.api.ts';
+export type { PanoramaOptions, Panoramas } from './imagery/panoramas.api.ts';
+export type { Panorama } from './imagery/panoramas.ts';
 export {
-  type CalibratedPanoramaOptions,
-  type Panorama,
-  type PanoramaOptions,
-  type PanoramaPhoto,
-  Panoramas,
-  type PhotoPanoramaOptions,
-} from './imagery/panoramas.ts';
-export {
-  PANORAMAX_API,
+  type PanoramaxPhoto,
   type PanoramaxPicture,
   type PanoramaxSequenceOptions,
   panoramaxPanoramas,
   panoramaxPhoto,
   panoramaxPicture,
   panoramaxSequence,
-  panoramaxStyle,
-} from './imagery/panoramax.ts';
+} from './imagery/panoramax.api.ts';
+export { panoramaxStyle } from './imagery/panoramax.ts';
 export type { ProjectedImage, ProjectedImageOptions } from './imagery/projected-image.api.ts';
 export type { QuadCorner, QuadCorners } from './imagery/scene-images.ts';
 export type { Video, VideoOptions } from './imagery/video.api.ts';
@@ -285,7 +280,6 @@ export type {
   ModelInstance,
   ModelPath,
   ModelPosition,
-  Overlap,
   PointCloudFile,
   PointCloudFiles,
   PointCloudFilesSource,

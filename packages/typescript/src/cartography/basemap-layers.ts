@@ -5,7 +5,7 @@ import type { GeoMap } from '../map.ts';
 import type { BasemapName } from '../types.ts';
 import { rasterBasemap } from './basemaps.ts';
 import type { RasterLayer } from './raster.api.ts';
-import type { SymbolLayer } from './symbols.api.ts';
+import type { SymbolLayer } from './symbols.ts';
 import { VECTOR_BASEMAPS, VectorTiles } from './vectortiles.ts';
 
 const isVector = (name: BasemapName): name is keyof typeof VECTOR_BASEMAPS => Object.hasOwn(VECTOR_BASEMAPS, name);
