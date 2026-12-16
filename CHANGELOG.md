@@ -34,6 +34,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The symbol layer without a GPU (its labels' quads, the tables its shader reads, its style) is the target's
+  (`isard-layers::labels::layer`), the same on the web and natively; `isard-scene`'s `cartography::symbols` and the
+  map's `set_symbols`, `set_symbol_layer` are gone (the engines call the layer). The placement of the symbol layers in
+  each frame stays the engine's (`isard_engine::symbols::Placement`) until the map's layers move.
+
 - The labels' glyph and icon atlases are packed by the renderer (`isard_graphic_engine::renderer::glyph_atlas`), the
   same on the web and natively: the page gives a range's glyph bitmaps or an icon's pixels to the engine
   (`addGlyphs`, `addIcon`), which packs them, writes the rows changed to the GPU and says where; after a GPU loss the

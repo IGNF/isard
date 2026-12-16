@@ -1,8 +1,8 @@
 //! A symbol layer without a GPU: text labels at points, drawn from signed distance field glyphs (in the format of
-//! `MapLibre`'s glyph ranges), with a halo, and their icons (a style's sprite, the application's images). The page
-//! shapes the text and lays the icons out, and the backend fills both atlases (`Images::glyphs`, `Images::icons`); the
-//! labels, their placement against the collision grid the symbol layers share (from the top layer down) and their fading
-//! are `isard_layers::labels::placement`'s; this draws each glyph and icon as an instanced quad facing the screen
+//! `MapLibre`'s glyph ranges), with a halo, and their icons (a style's sprite, the application's images). Their glyphs
+//! and icons are packed in the map's atlases by the renderer (`isard_graphic_engine::renderer::glyph_atlas`); the
+//! labels, their placement against the collision grid the symbol layers share (from the top layer down) and their
+//! fading are `placement`'s; this draws each glyph and icon as an instanced quad facing the screen
 //! (`Material::Symbols`, `symbols.wgsl`). In relief a label stands on the ground, and the hills hide it; on the globe,
 //! a label past its horizon is not placed.
 //!
@@ -10,12 +10,12 @@
 //! glyph count its page's rows first (`v + page × height`, as if the pages were stacked), and the shader takes the page
 //! back from them.
 
+use super::placement::{Built, Labels, Quad, TEXELS, build};
 use crate::Frame;
 use glam::DVec2;
-use isard_data::style::layer::stops;
+use isard_data::style::layer::{stops, stops_of};
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Passes, Resources, Span};
 use isard_graphic_engine::renderer::overlay::{DRAPE_MARGIN, Overlay};
-use isard_layers::labels::placement::{Built, Labels, Quad, TEXELS, build};
 use isard_rhi::memory::{Buffer, BufferUse, Gpu, Object, TABLE_WIDTH, Table, TableFormat};
 use isard_rhi::memory::{Group, Handle};
 
@@ -30,9 +30,9 @@ struct SymbolUniforms {
     depths: [f32; 4],
 }
 
-/// A symbol layer: its labels (`isard_layers::labels::placement::Labels`), their quads and the tables the shader reads
+/// A symbol layer: its labels (`placement::Labels`), their quads and the tables the shader reads
 pub struct SymbolLayer {
-    /// The labels, their placement and fading (`style` set by `setSymbolLayer`)
+    /// The labels, their placement and fading (`style` set by `set_style`)
     pub labels: Labels,
     overlay: Overlay,
     uniforms: Buffer,
@@ -76,7 +76,7 @@ impl SymbolLayer {
 
     /// Replaces the labels: anchors (Mercator, interleaved), their boxes (4 floats each), styles (`LABEL_FLOATS` each),
     /// glyph quads (`QUAD_FLOATS` each) and the lines of their curved texts (`paths`, see
-    /// `isard_layers::labels::placement::build`)
+    /// `placement::build`)
     ///
     /// # Errors
     ///
@@ -120,6 +120,28 @@ impl SymbolLayer {
         self.overlay.invalidate();
 
         Ok(())
+    }
+
+    /// Its style: its labels' size and opacity as zoom stops (four zooms then four values; left as they are when not
+    /// given so), its zoom range, whether it shows, whether what stands hides its labels
+    pub fn set_style(
+        &mut self,
+        (size, opacity): (&[f32], &[f32]),
+        (min_zoom, max_zoom): (f64, f64),
+        (visible, occluded): (bool, bool),
+    ) {
+        let style = &mut self.labels.style;
+
+        if let Some(size) = stops_of(size) {
+            style.size = size;
+        }
+        if let Some(opacity) = stops_of(opacity) {
+            style.opacity = opacity;
+        }
+        style.min_zoom = min_zoom;
+        style.max_zoom = max_zoom;
+        style.visible = visible;
+        style.occluded = occluded;
     }
 
     /// Lists this frame's draw (its quads, over everything or tested against the depth) and writes what it reads, its
