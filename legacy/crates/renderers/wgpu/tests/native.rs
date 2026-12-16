@@ -808,10 +808,9 @@ fn symbols() {
     let center = mercator_center();
     let unit = squares(center, &[]).unit;
     let (anchors, boxes, styles, quads) = symbol_labels(center, unit);
-
-    engine
-        .set_glyph_atlas(64, 64, Some(glyph_page().into_boxed_slice()))
-        .expect("a glyph atlas");
+    let (glyphs, bitmaps) = glyph_bitmaps();
+    let places = engine.add_glyphs(vec!["Test".into()], &glyphs, &bitmaps);
+    let quads = quads_at(&quads, &places);
 
     let symbols = engine.add_symbols().expect("a symbol layer");
 

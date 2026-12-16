@@ -29,12 +29,11 @@ import {
 } from './cartography/coordinate-grids.ts';
 import { type GeoPackageOptions, geoPackageLayers } from './cartography/geopackage.ts';
 import { IGN_PRESETS } from './cartography/geoplateforme.ts';
-import type { Glyphs } from './cartography/glyphs.ts';
+import { Glyphs } from './cartography/glyphs.ts';
 import type { RemoteReprojection } from './cartography/grid.ts';
-import type { Icons, ImageOptions, Pixels } from './cartography/icons.ts';
+import { Icons, type ImageOptions, type Pixels, readPixels } from './cartography/icons.ts';
 import { type NitfOptions, nitfLayers } from './cartography/nitflayer.ts';
 import type { RasterLayer } from './cartography/raster.api.ts';
-import { SymbolAtlases } from './cartography/symbol-atlases.ts';
 import { SymbolLayer } from './cartography/symbols.api.ts';
 import { VectorTiles, type VectorTilesOptions } from './cartography/vectortiles.ts';
 import { ModelLayer } from './city/models.api.ts';
@@ -127,7 +126,7 @@ import { RAD } from './util/geo.ts';
 import { imagePixels } from './util/image-pixels.ts';
 import { onRequestRules, sendRules } from './util/requests.ts';
 import { LayerRank, MapChange, MapModel } from './wasm/isard_map.js';
-import type { Camera, Engine, PickHit, RasterLayerStats } from './wasm/isard_webgpu.js';
+import type { Camera, Engine, LabelAtlases, PickHit, RasterLayerStats } from './wasm/isard_webgpu.js';
 
 export type { LayerSpec } from './map/layer-spec.ts';
 
@@ -177,9 +176,15 @@ export class GeoMap extends GeoMapApi {
   /** The basemap and the hillshade */
   private readonly basemaps: BasemapLayers;
   /** The glyphs and icons of the symbol layers */
-  private readonly atlases: SymbolAtlases;
+  /** The glyphs and icons of the symbol layers, made on first use */
+  #glyphs: Glyphs | undefined;
+  #icons: Icons | undefined;
+  /** The glyph and icon atlases of the engine lost, for the next one (`takeAtlases`) */
+  private lostAtlases: LabelAtlases | undefined;
   /** The workers of the vector tiles, the relief and the reprojected rasters */
   private readonly workers: MapWorkers;
+  /** The map's option `glyphs` */
+  private readonly glyphsUrl: string | undefined;
   private readonly container: HTMLElement;
   /** The canvas in the container, the markers and popups over it, the controls in its corners */
   private readonly overlays: OverlayHost;
@@ -294,12 +299,7 @@ export class GeoMap extends GeoMapApi {
     this.basemaps = new BasemapLayers(this, workerUrl, options.basemapTileSize);
     this.container = container;
     this.canvas = createCanvas();
-    // The engine takes the canvas for itself: it says how large a texture its device takes
-    this.atlases = new SymbolAtlases(
-      () => this.#engine.maxTextureSize(),
-      options.glyphs,
-      () => this.#engine,
-    );
+    this.glyphsUrl = options.glyphs;
     this.overlays = new OverlayHost(container, this.canvas, this);
     this.earth = (options.body ?? 'earth') === 'earth';
     this.settings = mapSettings(options, this.earth, this.workers);
@@ -523,10 +523,10 @@ export class GeoMap extends GeoMapApi {
     this.inScene.forEach((item) => {
       item.drop();
     });
+    // Its atlases go to the next engine: the places of the glyphs and icons given so far stay valid there
+    this.lostAtlases = this.#engine.takeAtlases();
     this.#engine.free();
     this.#engine = destroyedEngine(camera);
-    // Glyph ranges and icons arriving meanwhile upload to it, not to the freed engine
-    this.atlases.attach(this.#engine);
   }
 
   /**
@@ -566,14 +566,18 @@ export class GeoMap extends GeoMapApi {
 
     const camera = this.getCamera();
     const eye = this.getFirstPerson();
+    // The atlases of the engine before (none for the first one, a stand-in)
+    const atlases = this.lostAtlases ?? this.#engine.takeAtlases();
+
+    this.lostAtlases = undefined;
     this.#engine.free();
     this.#engine = engine;
+    if (atlases) engine.adoptAtlases(atlases);
     this.lost = false;
     this.watchDevice(engine);
     // Still timed (profiling)
     if (this.gpuTiming) engine.setGpuTiming(true);
     this.setCamera(camera);
-    this.atlases.attach(this.#engine);
     engine.setMapTime(this.clock.time);
     // The relief's credits, read by the new engine from the settings
     this.credits.changed();
@@ -1489,12 +1493,16 @@ export class GeoMap extends GeoMapApi {
 
   /** @internal The glyphs of the symbol layers, loaded on first use */
   get glyphs(): Glyphs {
-    return this.atlases.glyphs;
+    this.#glyphs ??= new Glyphs(() => this.#engine, this.glyphsUrl);
+
+    return this.#glyphs;
   }
 
   /** @internal The icons of the symbol layers: the application's images and the vector basemaps' sprites */
   get icons(): Icons {
-    return this.atlases.icons;
+    this.#icons ??= new Icons(() => this.#engine);
+
+    return this.#icons;
   }
 
   /**
@@ -1508,15 +1516,18 @@ export class GeoMap extends GeoMapApi {
     image: Pixels | (CanvasImageSource & { width: number; height: number }),
     options: ImageOptions = {},
   ): void {
-    this.atlases.addImage(name, image, options);
+    const pixels = 'data' in image ? image : readPixels(image);
+
+    if (!pixels) throw new Error(`isard: the image ${name} has no pixels`);
+    this.icons.add(name, pixels, options);
   }
 
   hasImage(name: string): boolean {
-    return this.atlases.hasImage(name);
+    return this.#icons?.has(name) ?? false;
   }
 
   removeImage(name: string): void {
-    this.atlases.removeImage(name);
+    this.#icons?.remove(name);
   }
 
   /**
@@ -1740,8 +1751,6 @@ export class GeoMap extends GeoMapApi {
     // Work still under way (labels being shaped, tiles arriving, timers) may call the engine after this: it finds one
     // that does nothing, and nothing is drawn again
     this.#engine = destroyedEngine(camera);
-    // Glyph ranges still arriving upload to it, not to the freed engine
-    this.atlases.attach(this.#engine);
     this.lost = true;
     this.overlays.destroy();
     this.listeners.clear();
