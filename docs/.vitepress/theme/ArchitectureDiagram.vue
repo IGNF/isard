@@ -235,7 +235,7 @@ const PARTS: Part[] = [
     files: [
       'legacy/crates/engine/src/symbols.rs',
       'legacy/crates/scene/src/cartography/symbols.rs',
-      'legacy/crates/core/src/cartography/symbols/collision.rs',
+      'crates/technique/graphic-engine/src/renderer/collisions.rs',
     ],
   },
   {

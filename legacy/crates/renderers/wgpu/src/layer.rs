@@ -20,7 +20,7 @@ pub type PickDetail = wasm_bindgen::JsValue;
 #[cfg(not(target_arch = "wasm32"))]
 #[derive(Clone, Debug)]
 pub enum PickDetail {
-    /// A point of a point cloud (`pointCloudPoint`)
+    /// A point of a point cloud (`pointCloudFeature`)
     Point(isard_layers::lidar::pick::PointCloudPoint),
 }
 
@@ -245,7 +245,7 @@ pub trait Layer: Any + LayerState {
         None
     }
 
-    /// What those bytes say of its feature picked (a point cloud's point: `pointCloudPoint`)
+    /// What those bytes say of its feature picked (a point cloud's point: `pointCloudFeature`)
     fn describe_pick(&self, _hit: &isard_graphic_engine::renderer::picking::Hit, _bytes: &[u8]) -> Option<PickDetail> {
         None
     }

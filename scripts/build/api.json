@@ -43,6 +43,19 @@
         }
       ]
     },
+    "addFlow": {
+      "doc": "A flow layer of `particles` particles (default 16384, rounded up to a multiple of 4096) with trails of `trail`\npositions (default 24), still and without fields (`setFlowFields`)\n\n# Errors\n\nThrows (to JavaScript) when the trails need a table past the GPU's largest texture",
+      "params": [
+        {
+          "name": "particles",
+          "type": "Option<usize>"
+        },
+        {
+          "name": "trail",
+          "type": "Option<usize>"
+        }
+      ]
+    },
     "addLines": {
       "doc": "Line layer of `feature_count` features: polylines given by their points (Mercator [0, 1], interleaved), the\nfirst point of each (`start`, one more entry than lines) and the feature each one belongs to\n\n# Errors\n\nThrows (to JavaScript) when the features or the lines need a table past the GPU's largest texture",
       "params": [
@@ -86,6 +99,43 @@
         {
           "name": "format",
           "type": "Option<String>"
+        }
+      ]
+    },
+    "addPointCloud": {
+      "doc": "A point cloud from the page's options (`PointCloudOptions`): its file's URL or its files (`page_files_source`),\nboth against the page; with a files function, the zoom of the cells it is asked for (default `CELL_ZOOM`);\n`crs(wkt, code)` the page's CRS of a file (`{ inverse, code? }`, undefined if unknown: `pageCrs`), each inverse\ncalled once per batch of points; what the page says of its altitudes over its files (the geoid, the vertical\nscale and offset); its requests a second at most (default `Opened::requests_per_second`). A bad file, or a CRS\nunknown, stays out\n\n# Errors\n\nA 3D Tiles tileset, neither a URL nor files, files of no known kind, or the layer's palette and ramp not made on\nthe GPU",
+      "params": [
+        {
+          "name": "url",
+          "type": "Option<String>"
+        },
+        {
+          "name": "files",
+          "type": "&JsValue"
+        },
+        {
+          "name": "min_zoom",
+          "type": "Option<f64>"
+        },
+        {
+          "name": "crs",
+          "type": "js_sys::Function"
+        },
+        {
+          "name": "geoid",
+          "type": "Option<bool>"
+        },
+        {
+          "name": "vertical_scale",
+          "type": "Option<f64>"
+        },
+        {
+          "name": "vertical_offset",
+          "type": "Option<f64>"
+        },
+        {
+          "name": "requests_per_second",
+          "type": "Option<f64>"
         }
       ]
     },
@@ -135,6 +185,19 @@
         {
           "name": "blank",
           "type": "Option<Box<[u32]>>"
+        }
+      ]
+    },
+    "addStreetWind": {
+      "doc": "A street wind layer of `particles` particles (default 16384) with trails of `trail` positions (default 24),\nwithout streets yet (`setStreetWindStreets`)\n\n# Errors\n\nThrows (to JavaScript) when the trails need a table past the GPU's largest texture",
+      "params": [
+        {
+          "name": "particles",
+          "type": "Option<usize>"
+        },
+        {
+          "name": "trail",
+          "type": "Option<usize>"
         }
       ]
     },
@@ -584,58 +647,6 @@
     },
     {
       "api": {
-        "json": true,
-        "module": "imagery",
-        "record": true
-      },
-      "doc": "A camera of the vehicle, as its calibration file gives it (pixels and metres)",
-      "fields": [
-        {
-          "api": {
-            "ts": "number | string"
-          },
-          "doc": "Its id in the images' URLs (`{cameraId}`)",
-          "name": "id",
-          "type": "Id"
-        },
-        {
-          "api": {},
-          "doc": "Panorama frame to camera (x right, y down, z forward), row-major",
-          "name": "rotation",
-          "type": "[f64;9]"
-        },
-        {
-          "api": {},
-          "doc": "In the panorama frame, metres",
-          "name": "position",
-          "type": "[f64;3]"
-        },
-        {
-          "api": {},
-          "doc": "The intrinsic matrix, row-major: focal x, skew, center x; 0, focal y, center y; 0, 0, 1. A focal of 0: a 360°\ncamera, its image equirectangular",
-          "name": "projection",
-          "type": "[f64;9]"
-        },
-        {
-          "api": {},
-          "doc": "The image's width and height",
-          "name": "size",
-          "type": "[f64;2]"
-        },
-        {
-          "api": {
-            "ts": "CameraDistortion"
-          },
-          "doc": "`MicMac`'s radial distortion, if any",
-          "name": "distortion",
-          "type": "Option<Distortion>"
-        }
-      ],
-      "kind": "struct",
-      "name": "CameraCalibration"
-    },
-    {
-      "api": {
         "settings": true
       },
       "doc": "The camera's limits, as the map keeps them (its `settings`)",
@@ -982,6 +993,28 @@
     },
     {
       "api": {
+        "interface": true
+      },
+      "doc": "The look of a class of points",
+      "fields": [
+        {
+          "api": {},
+          "doc": "CSS color",
+          "name": "color",
+          "type": "Option<String>"
+        },
+        {
+          "api": {},
+          "doc": "false hides the class",
+          "name": "visible",
+          "type": "Option<bool>"
+        }
+      ],
+      "kind": "struct",
+      "name": "ClassStyle"
+    },
+    {
+      "api": {
         "keywords": true
       },
       "doc": "How the map's clock runs (`GeoMap.play`)",
@@ -1267,34 +1300,59 @@
     },
     {
       "api": {
-        "json": true,
-        "module": "imagery",
-        "name": "CameraDistortion",
-        "record": true
+        "union": true
       },
-      "doc": "`MicMac`'s radial distortion: its principal point, its r³, r⁵, r⁷ coefficients, the radius it holds to (pixels)",
+      "doc": "Eye-Dome Lighting: on or off, or tuned",
+      "kind": "enum",
+      "name": "Edl",
+      "variants": [
+        {
+          "doc": "On (strength 1, radius 1.4 CSS pixels) or off",
+          "fields": [
+            {
+              "api": {},
+              "doc": "",
+              "name": "0",
+              "type": "bool"
+            }
+          ],
+          "name": "Enabled"
+        },
+        {
+          "doc": "On, tuned",
+          "fields": [
+            {
+              "api": {},
+              "doc": "",
+              "name": "0",
+              "type": "EdlStyle"
+            }
+          ],
+          "name": "Tuned"
+        }
+      ]
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "How Eye-Dome Lighting is tuned",
       "fields": [
         {
           "api": {},
-          "doc": "The principal point of the distortion (pixels)",
-          "name": "pps",
-          "type": "[f64;2]"
+          "doc": "How dark the edges are (default 1)",
+          "name": "strength",
+          "type": "Option<f64>"
         },
         {
           "api": {},
-          "doc": "The r³, r⁵, r⁷ coefficients",
-          "name": "poly357",
-          "type": "[f64;3]"
-        },
-        {
-          "api": {},
-          "doc": "The radius past which the distortion no longer holds (pixels)",
-          "name": "limit",
+          "doc": "CSS pixels: how far the neighbours are read (default 1.4)",
+          "name": "radius",
           "type": "Option<f64>"
         }
       ],
       "kind": "struct",
-      "name": "Distortion"
+      "name": "EdlStyle"
     },
     {
       "api": {
@@ -1683,6 +1741,110 @@
     {
       "api": {
         "class": true,
+        "map_methods": true
+      },
+      "doc": "The fields of a flow layer made from a model's grids (`readGrids`)",
+      "kind": "class",
+      "methods": [
+        {
+          "api": {
+            "engine": "readGrids",
+            "returns": "Promise<Grid[]>"
+          },
+          "async": false,
+          "doc": "The grids of a GRIB2 or classic NetCDF file (its URL, or its bytes): a weather or ocean model's fields on grids\nof longitudes and latitudes, read on a decoding worker by the grid module (loaded with the first file). GRIB2 on\na regular latitude/longitude grid, packed simply, in groups or in groups of spatial differences (NOAA's GFS);\nNetCDF-3 with the CF conventions. `windFields` pairs a wind's components into the fields of `addFlow`;\n`options.signal` aborts the reading",
+          "export": "read_grids",
+          "flags": [],
+          "name": "read_grids",
+          "params": [
+            {
+              "api": {
+                "ts": "string | URL | ArrayBuffer | Uint8Array"
+              },
+              "name": "source",
+              "type": "Page"
+            },
+            {
+              "api": {
+                "optional": true,
+                "ts": "{ signal?: AbortSignal }"
+              },
+              "name": "options",
+              "type": "Option<Page>"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "engine": "windFields",
+            "returns": "TimedField[]"
+          },
+          "async": false,
+          "doc": "The fields of a flow layer from grids: their east and north components (by their standard names\n`eastward_wind`… or names `UGRD`, `u10`…; `which` names them) paired by time and level, at a level (by default\nthe first found: a model's 10 m wind), sorted by time",
+          "export": "wind_fields",
+          "flags": [],
+          "name": "wind_fields",
+          "params": [
+            {
+              "api": {
+                "ts": "readonly Grid[]"
+              },
+              "name": "grids",
+              "type": "Page"
+            },
+            {
+              "api": {
+                "optional": true,
+                "ts": "WindComponents"
+              },
+              "name": "which",
+              "type": "Option<Page>"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "engine": "windAt",
+            "returns": "[u: number, v: number] | undefined"
+          },
+          "async": false,
+          "doc": "The wind at a place and a time (east and north, m/s) from a model's fields (`windFields`): between two of its\nhours, the mix of the two; undefined outside the fields or where they have none. The wind far away of a city's\nstreets (`StreetWindLayer.setWind`), as a clock runs",
+          "export": "wind_at",
+          "flags": [],
+          "name": "wind_at",
+          "params": [
+            {
+              "api": {
+                "ts": "readonly TimedField[]"
+              },
+              "name": "fields",
+              "type": "Page"
+            },
+            {
+              "api": {
+                "ts": "Date | number"
+              },
+              "name": "time",
+              "type": "Page"
+            },
+            {
+              "api": {
+                "ts": "LonLat"
+              },
+              "name": "lon_lat",
+              "type": "Page"
+            }
+          ],
+          "returns": null
+        }
+      ],
+      "name": "FieldsMethods"
+    },
+    {
+      "api": {
+        "class": true,
         "deps": "map: GeoMap",
         "engine_add": "addFills",
         "engine_set": "setFills",
@@ -1874,6 +2036,385 @@
     },
     {
       "api": {
+        "interface": true
+      },
+      "doc": "A field of velocities: `width` × `height` points, from west to east and from north to south (row after row), the\neast (`u`) and north (`v`) components at each (m/s; not a number: none there), the corner points at `bounds` (west,\nsouth, east, north, degrees). A last column one step short of 360° goes round the world (a global model's grid)",
+      "fields": [
+        {
+          "api": {
+            "ts": "number"
+          },
+          "doc": "Points from west to east",
+          "name": "width",
+          "type": "usize"
+        },
+        {
+          "api": {
+            "ts": "number"
+          },
+          "doc": "Points from north to south",
+          "name": "height",
+          "type": "usize"
+        },
+        {
+          "api": {
+            "ts": "Float32Array | readonly number[]"
+          },
+          "doc": "East components (m/s), row after row",
+          "name": "u",
+          "type": "Vec<f32>"
+        },
+        {
+          "api": {
+            "ts": "Float32Array | readonly number[]"
+          },
+          "doc": "North components (m/s), row after row",
+          "name": "v",
+          "type": "Vec<f32>"
+        },
+        {
+          "api": {
+            "ts": "[west: number, south: number, east: number, north: number]"
+          },
+          "doc": "The longitudes and latitudes of the corner points: west, south, east, north (degrees)",
+          "name": "bounds",
+          "type": "[f64;4]"
+        }
+      ],
+      "kind": "struct",
+      "name": "FlowField"
+    },
+    {
+      "api": {
+        "class": true,
+        "deps": "map: GeoMap",
+        "engine_add": "addFlow",
+        "file": "weather/flow.api.ts",
+        "map_layer": true,
+        "method": "addFlow",
+        "options": "FlowOptions",
+        "types": "util/color.ts: Ramp"
+      },
+      "deps": [
+        {
+          "name": "map",
+          "type": "GeoMap"
+        }
+      ],
+      "doc": "Particles carried by a field of velocities (a wind's, a current's east and north components on a grid of longitudes\nand latitudes, m/s), their trails drawn on the globe and the relief, animated and colored by speed: wind maps,\ncurrents. Its fields are a model's hours, the one shown at its time the mix of the two around it",
+      "kind": "class",
+      "methods": [
+        {
+          "api": {
+            "engine": "setFlowFields",
+            "setting": "fields"
+          },
+          "async": false,
+          "doc": "Its fields at their times (a model's hours), or a field alone: on another grid, the trails start again",
+          "export": "set_fields",
+          "flags": [],
+          "name": "set_fields",
+          "params": [
+            {
+              "api": {
+                "ts": "readonly TimedField[] | FlowField"
+              },
+              "name": "fields",
+              "type": "Page"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "engine": "setFlowTime",
+            "setting": "time"
+          },
+          "async": false,
+          "doc": "The time its fields are mixed at: between two of the model's hours, the field goes linearly from one to the\nother (before the first and after the last, theirs); the particles go on. Undefined: its first field's",
+          "export": "set_time",
+          "flags": [],
+          "name": "set_time",
+          "params": [
+            {
+              "api": {
+                "ts": "Date | number | undefined"
+              },
+              "name": "time",
+              "type": "Option<f64>"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "default": "options.clock ?? false",
+            "engine": "setFlowClock",
+            "setting": "clock"
+          },
+          "async": false,
+          "doc": "Its fields mixed at the map's time (`GeoMap.setTime`, `play`), following it, rather than at its own",
+          "export": "set_clock",
+          "flags": [],
+          "name": "set_clock",
+          "params": [
+            {
+              "name": "clock",
+              "type": "bool"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "default": "options.playing ?? true",
+            "engine": "setFlowPlaying",
+            "setting": "playing"
+          },
+          "async": false,
+          "doc": "Its particles move, a step each frame the map draws; false: they stop where they are",
+          "export": "set_playing",
+          "flags": [],
+          "name": "set_playing",
+          "params": [
+            {
+              "name": "playing",
+              "type": "bool"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "default": "{ colors: options.colors, width: options.width, opacity: options.opacity, height: options.height, speed: options.speed, density: options.density }",
+            "engine": "setFlowStyle",
+            "merge": true,
+            "setting": "style"
+          },
+          "async": false,
+          "doc": "The look of its trails; a change gives some of it, the rest kept (those never given at their defaults)",
+          "export": "set_style",
+          "flags": [],
+          "name": "set_style",
+          "params": [
+            {
+              "api": {
+                "ts": "{ [K in keyof FlowStyle]?: FlowStyle[K] | undefined }"
+              },
+              "name": "style",
+              "type": "Page"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "engine": "setFlowBasis",
+            "internal": true,
+            "setting": "basis"
+          },
+          "async": false,
+          "doc": "@internal Two fields on one grid (`{ east, north }`: the flows of a wind of 1 m/s towards the east and the\nnorth) mixed by `weights`, in place of its fields at times",
+          "export": "set_basis",
+          "flags": [],
+          "name": "set_basis",
+          "params": [
+            {
+              "api": {
+                "ts": "{ east: FlowField; north: FlowField } | undefined"
+              },
+              "name": "basis",
+              "type": "Option<Page>"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "engine": "setFlowWeights",
+            "internal": true,
+            "setting": "weights"
+          },
+          "async": false,
+          "doc": "@internal A basis' weights: a wind of `weights[0]` m/s towards the east and `weights[1]` towards the north",
+          "export": "set_weights",
+          "flags": [],
+          "name": "set_weights",
+          "params": [
+            {
+              "api": {
+                "ts": "[u: number, v: number] | undefined"
+              },
+              "name": "weights",
+              "type": "Option<Vec<f64>>"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "query": "stepFlow",
+            "returns": "boolean | undefined"
+          },
+          "async": false,
+          "doc": "Moves the particles by `seconds` at once (a still image after so many steps, paused); whether they moved (none\nin view, or no field: the map stays idle)",
+          "export": "step",
+          "flags": [],
+          "name": "step",
+          "params": [
+            {
+              "name": "seconds",
+              "type": "f64"
+            }
+          ],
+          "returns": null
+        }
+      ],
+      "name": "FlowLayer"
+    },
+    {
+      "api": {
+        "options": true
+      },
+      "doc": "What `map.addFlow` takes: its fields, its time, its particles, the look of their trails",
+      "fields": [
+        {
+          "api": {
+            "required": true,
+            "ts": "readonly TimedField[] | FlowField"
+          },
+          "doc": "Its fields at their times, on one grid (a model's hours: `windFields`), or a field alone",
+          "name": "fields",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "ts": "Date | number"
+          },
+          "doc": "The time the fields are mixed at (default the first one's)",
+          "name": "time",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "The fields mixed at the map's time (`GeoMap.setTime`, `play`), following it, rather than at `time`",
+          "name": "clock",
+          "type": "Option<bool>"
+        },
+        {
+          "api": {
+            "option": true
+          },
+          "doc": "Particles moving, rounded up to a multiple of 4096 (default 16384)",
+          "name": "particles",
+          "type": "Option<u32>"
+        },
+        {
+          "api": {
+            "option": true
+          },
+          "doc": "Positions of a trail, one each 60th of a second (default 24): longer trails, more to draw",
+          "name": "trail",
+          "type": "Option<u32>"
+        },
+        {
+          "api": {},
+          "doc": "Moving from the start (default true); `setPlaying` and `step` after",
+          "name": "playing",
+          "type": "Option<bool>"
+        },
+        {
+          "api": {
+            "ts": "Ramp"
+          },
+          "doc": "The colors of the speeds (m/s), linear between them, up to 8 (default from calm blue to storm red)",
+          "name": "colors",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {},
+          "doc": "Width of a trail, CSS pixels (default 1.5)",
+          "name": "width",
+          "type": "Option<f32>"
+        },
+        {
+          "api": {},
+          "doc": "0 to 1 (default 0.9)",
+          "name": "opacity",
+          "type": "Option<f32>"
+        },
+        {
+          "api": {},
+          "doc": "Metres over the ground (default 0)",
+          "name": "height",
+          "type": "Option<f32>"
+        },
+        {
+          "api": {},
+          "doc": "Speed on screen: pixels a second for 10 m/s, whatever the zoom (default 60)",
+          "name": "speed",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Particles moving for each 100 × 100 CSS pixels of the view, the screen as dense at any zoom (default 60; at most\n`particles`)",
+          "name": "density",
+          "type": "Option<f64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "FlowOptions"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "The look of the trails",
+      "fields": [
+        {
+          "api": {
+            "ts": "Ramp"
+          },
+          "doc": "The colors of the speeds (m/s), linear between them, up to 8 (default from calm blue to storm red)",
+          "name": "colors",
+          "type": "Vec<(f64, String)>"
+        },
+        {
+          "api": {},
+          "doc": "Width of a trail, CSS pixels (default 1.5)",
+          "name": "width",
+          "type": "f32"
+        },
+        {
+          "api": {},
+          "doc": "0 to 1 (default 0.9)",
+          "name": "opacity",
+          "type": "f32"
+        },
+        {
+          "api": {},
+          "doc": "Metres over the ground (default 0)",
+          "name": "height",
+          "type": "f32"
+        },
+        {
+          "api": {},
+          "doc": "Speed on screen: pixels a second for 10 m/s, whatever the zoom (default 60)",
+          "name": "speed",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "Particles moving for each 100 × 100 CSS pixels of the view, the screen as dense at any zoom (default 60; at most\n`particles`)",
+          "name": "density",
+          "type": "f64"
+        }
+      ],
+      "kind": "struct",
+      "name": "FlowStyle"
+    },
+    {
+      "api": {
         "keywords": true
       },
       "doc": "How a flight goes",
@@ -1996,33 +2537,6 @@
     },
     {
       "api": {
-        "json": true,
-        "module": "imagery",
-        "name": "KlvFrameCenter",
-        "record": true
-      },
-      "doc": "The point at the middle of the frame, on the ground",
-      "fields": [
-        {
-          "api": {
-            "ts": "LonLat"
-          },
-          "doc": "Longitude, latitude (degrees)",
-          "name": "position",
-          "type": "[f64;2]"
-        },
-        {
-          "api": {},
-          "doc": "Metres above sea level",
-          "name": "altitude",
-          "type": "Option<f64>"
-        }
-      ],
-      "kind": "struct",
-      "name": "FrameCenter"
-    },
-    {
-      "api": {
         "module": "services",
         "record": true
       },
@@ -2054,39 +2568,77 @@
     },
     {
       "api": {
-        "json": true,
-        "module": "imagery",
-        "record": true
+        "interface": true
       },
-      "doc": "A panorama of the orientations file as the file gives it: its position and the vehicle's attitude in the CRS's grid",
+      "doc": "A field on a grid of longitudes and latitudes: `width` × `height` values, row after row from north to south, each\nfrom west to east; not a number where there is none",
       "fields": [
         {
-          "api": {
-            "ts": "number | string"
-          },
-          "doc": "Its id in the images' URLs (`{panoId}`), its order in the file without one",
-          "name": "id",
-          "type": "Id"
+          "api": {},
+          "doc": "What it is: a GRIB2 parameter's short name (`UGRD`, `VGRD`, `TMP`…), a NetCDF variable's name",
+          "name": "name",
+          "type": "String"
+        },
+        {
+          "api": {},
+          "doc": "The CF standard name (`eastward_wind`…), when the file gives one or the parameter is known",
+          "name": "standard_name",
+          "type": "Option<String>"
+        },
+        {
+          "api": {},
+          "doc": "Its units (`m s-1`, `K`…), when known",
+          "name": "units",
+          "type": "Option<String>"
         },
         {
           "api": {
-            "ts": "[x: number, y: number, altitude: number]"
+            "ts": "{ kind: string; value: number }"
           },
-          "doc": "x, y and altitude in the file's CRS (the altitude above the geoid in Lambert-93), metres",
-          "name": "position",
-          "type": "[f64;3]"
+          "doc": "The level: its kind (`height above ground`, `isobaric`…) and value (metres, pascals…), when the file gives one",
+          "name": "level",
+          "type": "Option<(String, f64)>"
+        },
+        {
+          "api": {},
+          "doc": "When it is valid (milliseconds since 1970, UTC), when the file gives it",
+          "name": "time",
+          "type": "Option<f64>"
         },
         {
           "api": {
-            "ts": "[heading: number, pitch: number, roll: number]"
+            "ts": "number"
           },
-          "doc": "The vehicle's heading (clockwise from the grid's north), pitch and roll, degrees",
-          "name": "attitude",
-          "type": "[f64;3]"
+          "doc": "Columns, from west to east",
+          "name": "width",
+          "type": "usize"
+        },
+        {
+          "api": {
+            "ts": "number"
+          },
+          "doc": "Rows, from north to south",
+          "name": "height",
+          "type": "usize"
+        },
+        {
+          "api": {
+            "ts": "[west: number, south: number, east: number, north: number]"
+          },
+          "doc": "The longitudes and latitudes of the corner points: west, south, east, north (degrees; west in [-180, 180))",
+          "name": "bounds",
+          "type": "[f64;4]"
+        },
+        {
+          "api": {
+            "ts": "Float32Array"
+          },
+          "doc": "`width` × `height` values, row after row",
+          "name": "values",
+          "type": "Vec<f32>"
         }
       ],
       "kind": "struct",
-      "name": "GridPanorama"
+      "name": "Grid"
     },
     {
       "api": {
@@ -2218,6 +2770,48 @@
     },
     {
       "api": {
+        "interface": true
+      },
+      "doc": "How an image holds its fields: where its pixels are, the range of each component, how many fields one under the\nother (the first at the top)",
+      "fields": [
+        {
+          "api": {
+            "ts": "[west: number, south: number, east: number, north: number]"
+          },
+          "doc": "The longitudes and latitudes of the corner pixels: west, south, east, north (degrees)",
+          "name": "bounds",
+          "type": "[f64;4]"
+        },
+        {
+          "api": {
+            "ts": "[min: number, max: number]"
+          },
+          "doc": "The east component's range (m/s), red 0 to 255",
+          "name": "u",
+          "type": "[f64;2]"
+        },
+        {
+          "api": {
+            "ts": "[min: number, max: number]"
+          },
+          "doc": "The north component's range (m/s), green 0 to 255",
+          "name": "v",
+          "type": "[f64;2]"
+        },
+        {
+          "api": {
+            "ts": "number"
+          },
+          "doc": "Fields one under the other (1 by default)",
+          "name": "count",
+          "type": "Option<usize>"
+        }
+      ],
+      "kind": "struct",
+      "name": "ImageFields"
+    },
+    {
+      "api": {
         "module": "services",
         "record": true
       },
@@ -2274,54 +2868,6 @@
           "name": "Arrival"
         }
       ]
-    },
-    {
-      "api": {
-        "json": true,
-        "module": "imagery",
-        "record": true
-      },
-      "doc": "One packet of a video's metadata: when, the platform and its sensor (degrees and metres; `None` where the packet\ndoes not say)",
-      "fields": [
-        {
-          "api": {},
-          "doc": "Seconds from the video's start (its first frame's time stamp), or from the first packet's without the video's",
-          "name": "time",
-          "type": "f64"
-        },
-        {
-          "api": {},
-          "doc": "Microseconds since 1970 (the Precision Time Stamp), where given",
-          "name": "timestamp",
-          "type": "Option<f64>"
-        },
-        {
-          "api": {
-            "ts": "KlvPlatform"
-          },
-          "doc": "The platform's heading (degrees clockwise from north), pitch (above the horizon) and roll (right wing down)",
-          "name": "platform",
-          "type": "Platform"
-        },
-        {
-          "api": {
-            "ts": "KlvSensor"
-          },
-          "doc": "Where the sensor is and where it looks",
-          "name": "sensor",
-          "type": "Sensor"
-        },
-        {
-          "api": {
-            "ts": "KlvFrameCenter"
-          },
-          "doc": "The point at the middle of the frame, on the ground",
-          "name": "frame_center",
-          "type": "Option<FrameCenter>"
-        }
-      ],
-      "kind": "struct",
-      "name": "KlvFrame"
     },
     {
       "api": {
@@ -2382,6 +2928,42 @@
       ],
       "kind": "struct",
       "name": "LambertConformalConicParameters"
+    },
+    {
+      "api": {
+        "options": "PointCloudOptions",
+        "preset": "lidarHd"
+      },
+      "doc": "The IGN's `LiDAR HD` (France, COPC tiles on the Géoplateforme), ready for `map.addPointCloud`: its tiles in view\nopened as the camera moves, colored by class, shaded by Eye-Dome Lighting",
+      "fields": [
+        {
+          "api": {
+            "constant": "lidarHdFiles",
+            "value": "{ lidarHd: true } as const"
+          },
+          "doc": "The IGN's `LiDAR HD` as the files of a point cloud cut in tiles (`PointCloudOptions.files`)",
+          "name": "files",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "value": "'classification'"
+          },
+          "doc": "",
+          "name": "color_by",
+          "type": "PointColor"
+        },
+        {
+          "api": {
+            "value": "true"
+          },
+          "doc": "",
+          "name": "edl",
+          "type": "Edl"
+        }
+      ],
+      "kind": "struct",
+      "name": "LidarHd"
     },
     {
       "api": {
@@ -3215,77 +3797,6 @@
     },
     {
       "api": {
-        "json": true,
-        "module": "imagery",
-        "record": true
-      },
-      "doc": "The panoramas of an orientations file, and the CRS it names",
-      "fields": [
-        {
-          "api": {},
-          "doc": "The GeoJSON's `crs` member, else `EPSG:2154`",
-          "name": "crs",
-          "type": "String"
-        },
-        {
-          "api": {
-            "ts": "GridPanorama[]"
-          },
-          "doc": "In the file's order",
-          "name": "panoramas",
-          "type": "Vec<GridPanorama>"
-        }
-      ],
-      "kind": "struct",
-      "name": "PanoramaOrientations"
-    },
-    {
-      "api": {
-        "input": true,
-        "json": true,
-        "module": "imagery",
-        "record": true
-      },
-      "doc": "The surface a photo is drawn on: how it was taken, how wide it is shown, where its camera stands",
-      "fields": [
-        {
-          "api": {
-            "ts": "'flat' | 'equirectangular'"
-          },
-          "doc": "`'flat'` (the default) or `'equirectangular'`: a 360° photo, its middle at its heading",
-          "name": "projection",
-          "type": "Projection"
-        },
-        {
-          "api": {},
-          "doc": "A flat photo's field of view across, degrees (70 by default)",
-          "name": "fov",
-          "type": "f64"
-        },
-        {
-          "api": {},
-          "doc": "Degrees of a 360° photo shown round its heading (120 by default)",
-          "name": "span",
-          "type": "f64"
-        },
-        {
-          "api": {},
-          "doc": "Metres of its camera above the ground (2 by default)",
-          "name": "height",
-          "type": "f64"
-        },
-        {
-          "api": {},
-          "doc": "Metres from its camera to the photo drawn (15 by default)",
-          "name": "distance",
-          "type": "f64"
-        }
-      ],
-      "kind": "struct",
-      "name": "PhotoShape"
-    },
-    {
-      "api": {
         "module": "services",
         "rename_all": "lowercase",
         "union": true
@@ -3310,34 +3821,346 @@
     },
     {
       "api": {
-        "json": true,
-        "module": "imagery",
-        "name": "KlvPlatform",
-        "record": true
+        "interface": true
       },
-      "doc": "The platform's attitude (degrees)",
+      "doc": "A file of a point cloud cut in tiles: its URL (COPC) and its box (west, south, east, north, degrees)",
       "fields": [
         {
           "api": {},
-          "doc": "Clockwise from north",
-          "name": "heading",
-          "type": "Option<f64>"
+          "doc": "Its URL",
+          "name": "url",
+          "type": "String"
         },
         {
-          "api": {},
-          "doc": "Above the horizon",
-          "name": "pitch",
-          "type": "Option<f64>"
-        },
-        {
-          "api": {},
-          "doc": "Right wing down",
-          "name": "roll",
-          "type": "Option<f64>"
+          "api": {
+            "ts": "[west: number, south: number, east: number, north: number]"
+          },
+          "doc": "West, south, east, north (degrees)",
+          "name": "bbox",
+          "type": "[f64;4]"
         }
       ],
       "kind": "struct",
-      "name": "Platform"
+      "name": "PointCloudFile"
+    },
+    {
+      "api": {
+        "union": true
+      },
+      "doc": "Where a point cloud cut in tiles takes its files, read by the engine: a Virtual Point Cloud (`vpcFiles`), or the\nIGN's `LiDAR HD` (`lidarHd`)",
+      "kind": "enum",
+      "name": "PointCloudFilesSource",
+      "variants": [
+        {
+          "api": {
+            "ts": "{ vpc: string | VirtualPointCloud }"
+          },
+          "doc": "A Virtual Point Cloud: its URL (relative to the page), or itself",
+          "name": "Vpc"
+        },
+        {
+          "api": {
+            "ts": "{ lidarHd: true }"
+          },
+          "doc": "The IGN's `LiDAR HD` over France, its tiles listed by its index's vector tiles",
+          "name": "LidarHd"
+        }
+      ]
+    },
+    {
+      "api": {
+        "class": true,
+        "converters": "../geodesy/page-crs.ts",
+        "deps": "map: GeoMap",
+        "engine_add": "addPointCloud",
+        "file": "lidar/pointclouds.api.ts",
+        "map_layer": true,
+        "method": "addPointCloud",
+        "options": "PointCloudOptions",
+        "types": "geodesy/geodesy.api.ts: CrsLike; wasm/isard_webgpu.js: PointCloudStats, PointCloudInfo, PointCloudPoint"
+      },
+      "deps": [
+        {
+          "name": "map",
+          "type": "GeoMap"
+        }
+      ],
+      "doc": "A point cloud: a COPC file (LAZ 1.4 with an octree, read by HTTP range requests, as the IGN distributes `LiDAR HD`),\nmany of them (a survey cut in tiles, opened as the camera moves: `files`, or a Virtual Point Cloud listing them,\n`.vpc`), an EPT or a Potree (1.x, 2.0). `pickFeature` gives a point's attributes. A 3D Tiles point cloud (`.pnts`,\nglTF points) is a 3D Tiles layer: `addTiles3d`",
+      "kind": "class",
+      "methods": [
+        {
+          "api": {
+            "default": "{ colorBy: options.colorBy, pointSize: options.pointSize ?? 2, maxPointSize: options.maxPointSize ?? 4, sizeMode: options.sizeMode ?? 'adaptive', shape: options.shape ?? 'circle', edl: options.edl ?? false, classifications: options.classifications ?? {}, elevationRange: options.elevationRange, elevationRamp: options.elevationRamp, intensityRange: options.intensityRange, maxScreenSpaceError: options.maxScreenSpaceError ?? 1.5, pointBudget: options.pointBudget ?? 3_000_000 }",
+            "engine": "setPointCloudStyle",
+            "merge": true,
+            "setting": "style"
+          },
+          "async": false,
+          "doc": "How its points are drawn and loaded; a change gives some of it, the rest kept. Its classes' colors and its ramp\ngo to the GPU's tables, its nodes stay as they are",
+          "export": "set_style",
+          "flags": [],
+          "name": "set_style",
+          "params": [
+            {
+              "name": "style",
+              "type": "PointCloudStyle"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "query": "pointCloudStats",
+            "returns": "PointCloudStats | undefined"
+          },
+          "async": false,
+          "doc": "Loading counters; undefined once the layer is removed, and while the map waits for a new engine (the GPU lost)",
+          "export": "stats",
+          "flags": [],
+          "name": "stats",
+          "params": [],
+          "returns": null
+        },
+        {
+          "api": {
+            "query": "pointCloudInfo",
+            "returns": "PointCloudInfo | undefined"
+          },
+          "async": false,
+          "doc": "What its first file open says of itself (points, format, CRS, center, altitudes), once its head is read",
+          "export": "info",
+          "flags": [],
+          "name": "info",
+          "params": [],
+          "returns": null
+        },
+        {
+          "api": {
+            "query": "pointCloudFeature",
+            "returns": "Feature<PointCloudPoint> | undefined"
+          },
+          "async": false,
+          "doc": "@internal The point picked (`pickFeature`, 'hoverfeature'), its index in its node: a Point at its longitude,\nlatitude and height, its attributes as properties",
+          "export": "feature_at",
+          "flags": [],
+          "name": "feature_at",
+          "params": [
+            {
+              "name": "index",
+              "type": "u32"
+            },
+            {
+              "api": {
+                "ts": "number | undefined"
+              },
+              "name": "node",
+              "type": "Option<u32>"
+            }
+          ],
+          "returns": null
+        }
+      ],
+      "name": "PointCloudLayer"
+    },
+    {
+      "api": {
+        "options": true
+      },
+      "doc": "What `map.addPointCloud` takes: its file or its files, what it says of its CRS, its style",
+      "fields": [
+        {
+          "api": {
+            "option": true
+          },
+          "doc": "A COPC file (`.copc.laz`), an EPT (its `ept.json`: its nodes' LAZ files beside it), a Potree 2.0 (its\n`metadata.json`, `hierarchy.bin` and `octree.bin` beside it), a Potree 1.x (its `cloud.js`), a Virtual Point Cloud\nof COPC files (`.vpc`: its files in view opened as with `files`); relative to the page; or `files`. A 3D Tiles\n`tileset.json` is refused: `addTiles3d` draws its points",
+          "name": "url",
+          "type": "Option<String>"
+        },
+        {
+          "api": {
+            "option": true,
+            "ts": "PointCloudFiles | PointCloudFilesSource | undefined"
+          },
+          "doc": "A COPC point cloud cut in tiles (the IGN's `LiDAR HD`: `lidarHd()`, a VPC: `vpcFiles`, or the page's own): each\nfile in view opened once its footprint counts on screen, as a node of the cloud's tree, all traversed as one (one\npoint budget, one rate of requests)",
+          "name": "files",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {
+            "option": true
+          },
+          "doc": "With a `files` function: the zoom of the cells it is asked for (default 14)",
+          "name": "min_zoom",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {
+            "convert": "pageCrs",
+            "option": true,
+            "ts": "CrsLike | undefined"
+          },
+          "doc": "The CRS of a COPC file without a WKT, or whose CRS is not built in (`proj4('EPSG:2992')`); else the one its WKT's\nEPSG code names, registered (`registerCrs`) or built in",
+          "name": "crs",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {
+            "option": true
+          },
+          "doc": "Its altitudes are above the geoid (NGF-IGN69), raised by the RAF20 geoid height; default for Lambert-93 and the\nCC zones",
+          "name": "geoid",
+          "type": "Option<bool>"
+        },
+        {
+          "api": {
+            "option": true
+          },
+          "doc": "Metres of a unit of z; default the vertical unit of the WKT (a US survey foot…), else that of x and y",
+          "name": "vertical_scale",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {
+            "option": true
+          },
+          "doc": "Metres added to its altitudes where it stands (after `verticalScale` and the geoid; default 0): a scan not\ngeoreferenced set on the ground, its floor's altitude taken away (`-2.5` for a floor at 2.5 m). Its colors by\naltitude (`elevationRange`) and `info()`'s altitudes stay the file's",
+          "name": "vertical_offset",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {
+            "option": true
+          },
+          "doc": "Requests a second at most: 8 by default for the Géoplateforme (data.geopf.fr allows 10) and a cloud cut in tiles,\nno limit elsewhere",
+          "name": "requests_per_second",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {
+            "flatten": true
+          },
+          "doc": "How its points are drawn and loaded (`setStyle`), each field an option",
+          "name": "style",
+          "type": "PointCloudStyle"
+        }
+      ],
+      "kind": "struct",
+      "name": "PointCloudOptions"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "How a point cloud's points are drawn and loaded: `addPointCloud`'s options, `setStyle`'s (some of it, the rest\nkept). Read by the engine from the page's object (`from_json`), given as it is by an application",
+      "fields": [
+        {
+          "api": {},
+          "doc": "By RGB (files with colors), class (the ASPRS palette, `classifications`), altitude (`elevationRamp` over\n`elevationRange`) or intensity (grey over `intensityRange`). Default: RGB when the file has colors, else class",
+          "name": "color_by",
+          "type": "Option<PointColor>"
+        },
+        {
+          "api": {},
+          "doc": "CSS pixels: the size of the points, or the smallest with `sizeMode: 'adaptive'` (default 2)",
+          "name": "point_size",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "CSS pixels: the largest adaptive size (default 4)",
+          "name": "max_point_size",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "`'adaptive'` (default): the spacing of the points of the finest level drawn there, at their distance (the\nnearer, the larger, no gap); `'fixed'`: `pointSize` everywhere",
+          "name": "size_mode",
+          "type": "SizeMode"
+        },
+        {
+          "api": {},
+          "doc": "`'circle'` (default) or `'square'`",
+          "name": "shape",
+          "type": "Shape"
+        },
+        {
+          "api": {},
+          "doc": "Eye-Dome Lighting: points shaded by the depth of their neighbours on screen, their relief read without normals\nnor colors (default false; `strength` 1, `radius` 1.4 CSS pixels)",
+          "name": "edl",
+          "type": "Edl"
+        },
+        {
+          "api": {},
+          "doc": "Colors and visibility by class code, over the defaults (ASPRS, and IGN's `LiDAR HD` classes 64 to 67; the noise\n7 and 18 and the artefacts 65 hidden): `{ 2: { color: '#a0522d' }, 66: { visible: false } }`",
+          "name": "classifications",
+          "type": "BTreeMap<u8, ClassStyle>"
+        },
+        {
+          "api": {
+            "ts": "[min: number, max: number]"
+          },
+          "doc": "Altitudes (metres, the file's vertical datum) mapped onto the ramp; default the file's lowest and highest",
+          "name": "elevation_range",
+          "type": "Option<[f64;2]>"
+        },
+        {
+          "api": {
+            "ts": "Ramp"
+          },
+          "doc": "Colors from the lowest altitude to the highest: blue, green, yellow, orange, red by default",
+          "name": "elevation_ramp",
+          "type": "Option<Vec<(f64, String)>>"
+        },
+        {
+          "api": {
+            "ts": "[min: number, max: number]"
+          },
+          "doc": "Intensities mapped from black to white; default the bulk of the first node's (2nd to 98th percentile)",
+          "name": "intensity_range",
+          "type": "Option<[f64;2]>"
+        },
+        {
+          "api": {},
+          "doc": "CSS pixels: a node is refined while the spacing of its points covers more on screen (default 1.5; lower is finer\nand heavier)",
+          "name": "max_screen_space_error",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "Points drawn at most, the nearest and the coarsest first (default 3 000 000)",
+          "name": "point_budget",
+          "type": "f64"
+        }
+      ],
+      "kind": "struct",
+      "name": "PointCloudStyle"
+    },
+    {
+      "api": {
+        "rename_all": "lowercase",
+        "union": true
+      },
+      "doc": "What the points are colored by",
+      "kind": "enum",
+      "name": "PointColor",
+      "variants": [
+        {
+          "doc": "Their own colors (files with colors)",
+          "name": "Rgb"
+        },
+        {
+          "doc": "Their class (`classifications`)",
+          "name": "Classification"
+        },
+        {
+          "doc": "Their altitude, on `elevationRamp` over `elevationRange`",
+          "name": "Elevation"
+        },
+        {
+          "doc": "Their intensity, grey over `intensityRange`",
+          "name": "Intensity"
+        }
+      ]
     },
     {
       "api": {
@@ -3398,76 +4221,6 @@
       ],
       "kind": "struct",
       "name": "PolarStereographicParameters"
-    },
-    {
-      "api": {
-        "json": true,
-        "module": "imagery",
-        "record": true
-      },
-      "doc": "A camera an image is thrown from, as it saw the scene: what it leaves out takes the projector's defaults. The page\ngives it as JSON (`addProjectedImage`, `addVideo`), `klvCamera` makes it from a drone video's metadata",
-      "fields": [
-        {
-          "api": {
-            "ts": "LonLat"
-          },
-          "doc": "Where it stands",
-          "name": "position",
-          "type": "[f64;2]"
-        },
-        {
-          "api": {},
-          "doc": "Metres above the ground (default 10), or above sea level",
-          "name": "height",
-          "type": "Option<f64>"
-        },
-        {
-          "api": {
-            "ts": "'ground' | 'sea'"
-          },
-          "doc": "What `height` is above: `'ground'`, the relief under it (the default), or `'sea'` (an aircraft's altitude)",
-          "name": "altitude_reference",
-          "type": "Option<AltitudeReference>"
-        },
-        {
-          "api": {},
-          "doc": "Metres it throws the image to (default 500)",
-          "name": "range",
-          "type": "Option<f64>"
-        },
-        {
-          "api": {},
-          "doc": "Degrees clockwise from north it looks (default 0)",
-          "name": "direction",
-          "type": "Option<f64>"
-        },
-        {
-          "api": {},
-          "doc": "Degrees above the horizon it looks, negative below (default 0)",
-          "name": "tilt",
-          "type": "Option<f64>"
-        },
-        {
-          "api": {},
-          "doc": "Degrees about its axis, its right side down (default 0)",
-          "name": "roll",
-          "type": "Option<f64>"
-        },
-        {
-          "api": {},
-          "doc": "Angle of view across, degrees (default 60)",
-          "name": "fov",
-          "type": "Option<f64>"
-        },
-        {
-          "api": {},
-          "doc": "Angle of view up and down, degrees (default: from `fov` and the image's width and height)",
-          "name": "vertical_fov",
-          "type": "Option<f64>"
-        }
-      ],
-      "kind": "struct",
-      "name": "ProjectorCamera"
     },
     {
       "api": {
@@ -3897,66 +4650,39 @@
     },
     {
       "api": {
-        "json": true,
-        "module": "imagery",
-        "name": "KlvSensor",
-        "record": true
+        "rename_all": "lowercase"
       },
-      "doc": "The sensor: where it is (its altitude above sea level, metres), where it looks relative to the platform (azimuth\nclockwise, elevation above the platform's plane, roll), its fields of view across and up, its slant range to the\nframe's center (metres)",
-      "fields": [
+      "doc": "The shape of a point",
+      "kind": "enum",
+      "name": "Shape",
+      "variants": [
         {
-          "api": {
-            "ts": "LonLat"
-          },
-          "doc": "Longitude, latitude (degrees)",
-          "name": "position",
-          "type": "Option<[f64;2]>"
+          "doc": "A disc",
+          "name": "Circle"
         },
         {
-          "api": {},
-          "doc": "Metres above sea level",
-          "name": "altitude",
-          "type": "Option<f64>"
-        },
-        {
-          "api": {},
-          "doc": "Degrees clockwise from the platform's heading",
-          "name": "azimuth",
-          "type": "Option<f64>"
-        },
-        {
-          "api": {},
-          "doc": "Degrees above the platform's plane",
-          "name": "elevation",
-          "type": "Option<f64>"
-        },
-        {
-          "api": {},
-          "doc": "Degrees about its axis",
-          "name": "roll",
-          "type": "Option<f64>"
-        },
-        {
-          "api": {},
-          "doc": "Field of view across (degrees)",
-          "name": "horizontal_fov",
-          "type": "Option<f64>"
-        },
-        {
-          "api": {},
-          "doc": "Field of view up and down (degrees)",
-          "name": "vertical_fov",
-          "type": "Option<f64>"
-        },
-        {
-          "api": {},
-          "doc": "Metres to the frame's center",
-          "name": "slant_range",
-          "type": "Option<f64>"
+          "doc": "A square",
+          "name": "Square"
         }
-      ],
-      "kind": "struct",
-      "name": "Sensor"
+      ]
+    },
+    {
+      "api": {
+        "rename_all": "lowercase"
+      },
+      "doc": "How the points are sized",
+      "kind": "enum",
+      "name": "SizeMode",
+      "variants": [
+        {
+          "doc": "The spacing of the points of the finest level drawn there, at their distance: the nearer, the larger, no gap",
+          "name": "Adaptive"
+        },
+        {
+          "doc": "`pointSize` everywhere",
+          "name": "Fixed"
+        }
+      ]
     },
     {
       "api": {
@@ -4016,6 +4742,252 @@
       ],
       "kind": "struct",
       "name": "SplatsOptions"
+    },
+    {
+      "api": {
+        "class": true,
+        "deps": "map: GeoMap",
+        "engine_add": "addStreetWind",
+        "file": "weather/street-wind.api.ts",
+        "map_layer": true,
+        "method": "addStreetWind",
+        "options": "StreetWindOptions",
+        "types": "util/color.ts: Ramp"
+      },
+      "deps": [
+        {
+          "name": "map",
+          "type": "GeoMap"
+        }
+      ],
+      "doc": "The wind through a city's streets around the view, as particles at street level between the buildings of a vector\nbasemap: the air goes round the blocks and faster through the narrow streets (a potential flow round the buildings'\nfootprints, without wake). The square of streets around the view is solved on a decoding worker from street level\n(`minZoom`) and again once the view leaves its middle; a new wind far away (`setWind`) turns the flow at once,\nnothing solved again. `ready` resolves once the first square is shown",
+      "kind": "class",
+      "methods": [
+        {
+          "api": {
+            "default": "options.wind ?? [3, 2]",
+            "engine": "setStreetWind",
+            "setting": "wind"
+          },
+          "async": false,
+          "doc": "The wind far away, `[u, v]`: m/s towards the east and towards the north",
+          "export": "set_wind",
+          "flags": [],
+          "name": "set_wind",
+          "params": [
+            {
+              "api": {
+                "ts": "[u: number, v: number]"
+              },
+              "name": "wind",
+              "type": "Vec<f64>"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "default": "{ style: options.styleUrl, layers: options.layers, size: options.size, cell: options.cell, iterations: options.iterations, minZoom: options.minZoom }",
+            "engine": "setStreetWindStreets",
+            "internal": true,
+            "setting": "streets"
+          },
+          "async": false,
+          "doc": "@internal Where it reads its buildings and how finely it solves them (its options)",
+          "export": "set_streets",
+          "flags": [],
+          "name": "set_streets",
+          "params": [
+            {
+              "api": {
+                "ts": "{ style: string; layers?: readonly string[] | undefined; size?: number | undefined; cell?: number | undefined; iterations?: number | undefined; minZoom?: number | undefined }"
+              },
+              "name": "streets",
+              "type": "Page"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "default": "options.playing ?? true",
+            "engine": "setFlowPlaying",
+            "setting": "playing"
+          },
+          "async": false,
+          "doc": "Its particles move, a step each frame the map draws; false: they stop where they are",
+          "export": "set_playing",
+          "flags": [],
+          "name": "set_playing",
+          "params": [
+            {
+              "name": "playing",
+              "type": "bool"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "default": "{ colors: options.colors, width: options.width, opacity: options.opacity, height: options.height ?? 3, speed: options.speed, density: options.density }",
+            "engine": "setFlowStyle",
+            "merge": true,
+            "setting": "style"
+          },
+          "async": false,
+          "doc": "The look of its trails; a change gives some of it, the rest kept (those never given at their defaults)",
+          "export": "set_style",
+          "flags": [],
+          "name": "set_style",
+          "params": [
+            {
+              "api": {
+                "ts": "{ [K in keyof FlowStyle]?: FlowStyle[K] | undefined }"
+              },
+              "name": "style",
+              "type": "Page"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "query": "stepFlow",
+            "returns": "boolean | undefined"
+          },
+          "async": false,
+          "doc": "Moves the particles by `seconds` at once (a still image after so many steps, paused); whether they moved (none\nin view, or no square solved yet: the map stays idle)",
+          "export": "step",
+          "flags": [],
+          "name": "step",
+          "params": [
+            {
+              "name": "seconds",
+              "type": "f64"
+            }
+          ],
+          "returns": null
+        }
+      ],
+      "name": "StreetWindLayer"
+    },
+    {
+      "api": {
+        "options": true
+      },
+      "doc": "What `map.addStreetWind` takes: the basemap whose buildings it goes round, its square, the wind, the look of its\ntrails",
+      "fields": [
+        {
+          "api": {
+            "required": true
+          },
+          "doc": "The URL of the basemap's MapLibre style (`OPENFREEMAP_STYLES.liberty`): its first vector source holds the\nbuildings, read at its deepest level",
+          "name": "style_url",
+          "type": "String"
+        },
+        {
+          "api": {
+            "ts": "readonly string[]"
+          },
+          "doc": "The tiles' layers holding the buildings (default `['building', 'bati_surf']`: OpenMapTiles', the IGN's)",
+          "name": "layers",
+          "type": "Option<Vec<String>>"
+        },
+        {
+          "api": {
+            "ts": "[u: number, v: number]"
+          },
+          "doc": "The wind far away, `[u, v]`: m/s towards the east and towards the north (default `[3, 2]`)",
+          "name": "wind",
+          "type": "Option<Vec<f64>>"
+        },
+        {
+          "api": {},
+          "doc": "Side of the square solved around the view, metres (default 1200)",
+          "name": "size",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Side of a cell of its grid, metres (default 4): smaller, the narrow streets better seen, longer to solve",
+          "name": "cell",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "The solver's sweeps (default 300)",
+          "name": "iterations",
+          "type": "Option<u32>"
+        },
+        {
+          "api": {},
+          "doc": "No wind below this zoom (default 15, street level)",
+          "name": "min_zoom",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {
+            "option": true
+          },
+          "doc": "Particles moving, rounded up to a multiple of 4096 (default 16384)",
+          "name": "particles",
+          "type": "Option<u32>"
+        },
+        {
+          "api": {
+            "option": true
+          },
+          "doc": "Positions of a trail, one each 60th of a second (default 24): longer trails, more to draw",
+          "name": "trail",
+          "type": "Option<u32>"
+        },
+        {
+          "api": {},
+          "doc": "Moving from the start (default true); `setPlaying` and `step` after",
+          "name": "playing",
+          "type": "Option<bool>"
+        },
+        {
+          "api": {
+            "ts": "Ramp"
+          },
+          "doc": "The colors of the speeds (m/s), linear between them, up to 8 (default from calm blue to storm red)",
+          "name": "colors",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {},
+          "doc": "Width of a trail, CSS pixels (default 1.5)",
+          "name": "width",
+          "type": "Option<f32>"
+        },
+        {
+          "api": {},
+          "doc": "0 to 1 (default 0.9)",
+          "name": "opacity",
+          "type": "Option<f32>"
+        },
+        {
+          "api": {},
+          "doc": "Metres over the ground (default 3)",
+          "name": "height",
+          "type": "Option<f32>"
+        },
+        {
+          "api": {},
+          "doc": "Speed on screen: pixels a second for 10 m/s, whatever the zoom (default 60)",
+          "name": "speed",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Particles moving for each 100 × 100 CSS pixels of the view, the screen as dense at any zoom (default 60; at most\n`particles`)",
+          "name": "density",
+          "type": "Option<f64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "StreetWindOptions"
     },
     {
       "api": {
@@ -4933,6 +5905,30 @@
     },
     {
       "api": {
+        "interface": true
+      },
+      "doc": "A field at a time: one of a model's hours (milliseconds since 1970; 0 for a field alone)",
+      "fields": [
+        {
+          "api": {
+            "ts": "Date | number"
+          },
+          "doc": "When it is valid (milliseconds since 1970)",
+          "name": "time",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "The field then",
+          "name": "field",
+          "type": "FlowField"
+        }
+      ],
+      "kind": "struct",
+      "name": "TimedField"
+    },
+    {
+      "api": {
         "input": true,
         "module": "geodesy",
         "record": true
@@ -5265,6 +6261,15 @@
         {
           "api": {
             "option": true,
+            "ts": "StyleLayer[]"
+          },
+          "doc": "Style layers of the style's source drawn after them, as MapLibre's `addLayer`: a `fill-extrusion` raising\nbuildings the style draws flat (PLAN IGN's `bati_surf`), a source layer the style leaves out",
+          "name": "extra_layers",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "option": true,
             "ts": "(layer: StyleLayer) => boolean"
           },
           "doc": "The line layers whose lines glow at night (default: the streets, `isStreet`, said by the engine)",
@@ -5309,6 +6314,93 @@
       ],
       "kind": "struct",
       "name": "VectorsOptions"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "A Virtual Point Cloud (VPC, as PDAL wrench and QGIS write it): a STAC `ItemCollection` of COPC files, each with its\nbox (degrees: west, south, east, north, or west, south, bottom, east, north, top) and its file (the asset `data`,\nelse the first; relative to the VPC)",
+      "fields": [
+        {
+          "api": {
+            "name": "type",
+            "required": true,
+            "ts": "'FeatureCollection'"
+          },
+          "doc": "",
+          "name": "kind",
+          "type": "Option<String>"
+        },
+        {
+          "api": {
+            "required": true,
+            "ts": "{ bbox?: number[]; assets: Record<string, { href: string }> }[]"
+          },
+          "doc": "",
+          "name": "features",
+          "type": "Vec<Page>"
+        }
+      ],
+      "kind": "struct",
+      "name": "VirtualPointCloud"
+    },
+    {
+      "api": {
+        "options": "PointCloudOptions",
+        "preset": "vpcFiles"
+      },
+      "doc": "A Virtual Point Cloud's files, ready for `map.addPointCloud`: from its URL (relative to the page), or itself; read\nonce by the engine (`isard_layers::lidar::files::vpc`)",
+      "fields": [
+        {
+          "api": {
+            "param": true,
+            "ts": "string | VirtualPointCloud"
+          },
+          "doc": "",
+          "name": "vpc",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "value": "{ vpc }"
+          },
+          "doc": "",
+          "name": "files",
+          "type": "Page"
+        }
+      ],
+      "kind": "struct",
+      "name": "VpcFiles"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "Which grids `wind_fields` pairs: the east and north components by name (else by their standard names, or the\nnames models give them), at a level (else the first found)",
+      "fields": [
+        {
+          "api": {},
+          "doc": "The east component's name (`UGRD`, `u10`…)",
+          "name": "u",
+          "type": "Option<String>"
+        },
+        {
+          "api": {},
+          "doc": "The north component's name (`VGRD`, `v10`…)",
+          "name": "v",
+          "type": "Option<String>"
+        },
+        {
+          "api": {
+            "ts": "{ kind: string; value: number }"
+          },
+          "doc": "The level: its kind (`height above ground`, `isobaric`…) and value (metres, pascals…)",
+          "name": "level",
+          "type": "Option<(String, f64)>"
+        }
+      ],
+      "kind": "struct",
+      "name": "WindComponents"
     },
     {
       "api": {
@@ -6075,74 +7167,6 @@
     },
     {
       "api": {
-        "function": true,
-        "json": true,
-        "module": "imagery",
-        "returns": "ProjectorCamera | undefined"
-      },
-      "async": false,
-      "doc": "The camera a packet was taken from, as `addVideo` throws it (undefined without the sensor's place, altitude and\nfield of view): aimed at the frame's center, at the altitude `groundAt` gives there (the map's relief:\n`map.elevationAt`), else the packet's; else by the platform's and the sensor's angles\n\n# Errors\n\nThrows when `frame` is not a packet",
-      "export": "klvCamera",
-      "flags": [],
-      "kind": "function",
-      "name": "klv_camera",
-      "params": [
-        {
-          "api": {
-            "json": true,
-            "ts": "KlvFrame"
-          },
-          "name": "frame",
-          "type": "&str"
-        },
-        {
-          "api": {
-            "ts": "(lonLat: LonLat) => number | undefined"
-          },
-          "name": "ground_at",
-          "type": "Option<js_sys::Function>"
-        }
-      ],
-      "returns": "Result<String, JsError>"
-    },
-    {
-      "api": {
-        "function": true,
-        "json": true,
-        "module": "imagery",
-        "returns": "ProjectorCamera | undefined"
-      },
-      "async": false,
-      "doc": "The camera at `seconds` of the video of `frames` (`parseKlv`): between the two packets round it,\ninterpolated; before the first and after the last, theirs; undefined without one (as `klvCamera`)\n\n# Errors\n\nThrows when `frames` are not packets",
-      "export": "klvCameraAt",
-      "flags": [],
-      "kind": "function",
-      "name": "klv_camera_at",
-      "params": [
-        {
-          "api": {
-            "json": true,
-            "ts": "readonly KlvFrame[]"
-          },
-          "name": "frames",
-          "type": "&str"
-        },
-        {
-          "name": "seconds",
-          "type": "f64"
-        },
-        {
-          "api": {
-            "ts": "(lonLat: LonLat) => number | undefined"
-          },
-          "name": "ground_at",
-          "type": "Option<js_sys::Function>"
-        }
-      ],
-      "returns": "Result<String, JsError>"
-    },
-    {
-      "api": {
         "default": "a = 6378137, f = 1 / 298.257222101",
         "function": true,
         "module": "geodesy",
@@ -6388,160 +7412,6 @@
     {
       "api": {
         "function": true,
-        "internal": true,
-        "module": "imagery"
-      },
-      "async": false,
-      "doc": "The index of the nearest panorama of `positions` ahead of the eye on panorama `here` looking at `bearing` (degrees\nclockwise from north), or behind it when not `forward`; -1 for none",
-      "export": "panoramaAhead",
-      "flags": [],
-      "kind": "function",
-      "name": "panorama_ahead",
-      "params": [
-        {
-          "name": "positions",
-          "type": "&[f64]"
-        },
-        {
-          "name": "here",
-          "type": "u32"
-        },
-        {
-          "name": "bearing",
-          "type": "f64"
-        },
-        {
-          "name": "forward",
-          "type": "bool"
-        }
-      ],
-      "returns": "i32"
-    },
-    {
-      "api": {
-        "function": true,
-        "internal": true,
-        "module": "imagery"
-      },
-      "async": false,
-      "doc": "The eye's height above the ground on a panorama standing `height` metres above the ellipsoid, the relief at\n`ground` there (undefined where not known)",
-      "export": "panoramaEyeHeight",
-      "flags": [],
-      "kind": "function",
-      "name": "panorama_eye_height",
-      "params": [
-        {
-          "name": "height",
-          "type": "f64"
-        },
-        {
-          "name": "ground",
-          "type": "Option<f64>"
-        }
-      ],
-      "returns": "f64"
-    },
-    {
-      "api": {
-        "function": true,
-        "internal": true,
-        "module": "imagery"
-      },
-      "async": false,
-      "doc": "The index of the panorama nearest to `lon`, `lat` among `positions` (longitude, latitude each); -1 for none",
-      "export": "panoramaNearest",
-      "flags": [],
-      "kind": "function",
-      "name": "panorama_nearest",
-      "params": [
-        {
-          "name": "positions",
-          "type": "&[f64]"
-        },
-        {
-          "name": "lon",
-          "type": "f64"
-        },
-        {
-          "name": "lat",
-          "type": "f64"
-        }
-      ],
-      "returns": "i32"
-    },
-    {
-      "api": {
-        "function": true,
-        "internal": true,
-        "json": true,
-        "module": "imagery",
-        "returns": "CameraCalibration"
-      },
-      "async": false,
-      "doc": "The camera of a 360° photo whose middle faces `heading` (degrees clockwise from north)\n\n# Errors\n\nNever in practice: a camera always makes its JSON",
-      "export": "panoramaPhotoCamera",
-      "flags": [],
-      "kind": "function",
-      "name": "panorama_photo_camera",
-      "params": [
-        {
-          "name": "heading",
-          "type": "f64"
-        }
-      ],
-      "returns": "Result<String, JsError>"
-    },
-    {
-      "api": {
-        "function": true,
-        "internal": true,
-        "module": "imagery"
-      },
-      "async": false,
-      "doc": "Panoramas turned to true north: given each one's heading, pitch and roll in the grid (`attitudes`, three numbers\neach, degrees) and the bearing of the grid's north where it stands (`grid_norths`, degrees, the geodesy module's\n`gridNorth`), each one's heading from true north then its frame to east, north, up, row-major (ten numbers each)",
-      "export": "panoramasToTrueNorth",
-      "flags": [],
-      "kind": "function",
-      "name": "panoramas_to_true_north",
-      "params": [
-        {
-          "name": "attitudes",
-          "type": "&[f64]"
-        },
-        {
-          "name": "grid_norths",
-          "type": "&[f64]"
-        }
-      ],
-      "returns": "Vec<f64>"
-    },
-    {
-      "api": {
-        "function": true,
-        "json": true,
-        "module": "imagery",
-        "returns": "KlvFrame[]"
-      },
-      "async": false,
-      "doc": "The KLV packets (MISB ST 0601) of a drone video's metadata: the video's own MPEG-TS file (its metadata's stream,\ntimed from its first frame) or a stream of packets alone (timed by their Precision Time Stamp from the first), in\nthe order of their times",
-      "export": "parseKlv",
-      "flags": [],
-      "kind": "function",
-      "name": "parse_klv",
-      "params": [
-        {
-          "api": {
-            "ts": "ArrayBuffer | Uint8Array"
-          },
-          "name": "data",
-          "type": "&JsValue"
-        }
-      ],
-      "returns": "String"
-    },
-    {
-      "api": {
-        "function": true,
         "module": "services",
         "name": "parseTileMatrixSet",
         "returns": "TileMatrixSet"
@@ -6615,30 +7485,31 @@
     },
     {
       "api": {
-        "function": true,
-        "module": "imagery"
+        "callback": "PointCloudFiles"
       },
-      "async": false,
-      "doc": "A photo (its JPEG or PNG bytes) as a glTF binary: a flat photo on a frame across its field of view, a 360° photo on\na band round its camera, textured by its image, unlit, both sides drawn; its foot at the origin, facing +z (glTF's\nahead), as a model stands at its place and heading\n\n# Errors\n\nThrows when `shape` is not a photo's shape",
-      "export": "photoModel",
+      "async": true,
+      "doc": "The page's own files of a point cloud cut in tiles over a cell's box (west, south, east, north): asked for each cell\nof zoom `minZoom` the view reaches, `signal` aborted once the cell leaves it (`PointCloudOptions.files`)",
+      "export": "point_cloud_files",
       "flags": [],
       "kind": "function",
-      "name": "photo_model",
+      "name": "point_cloud_files",
       "params": [
         {
-          "name": "image",
-          "type": "&[u8]"
+          "api": {
+            "ts": "[west: number, south: number, east: number, north: number]"
+          },
+          "name": "bbox",
+          "type": "[f64;4]"
         },
         {
           "api": {
-            "json": true,
-            "ts": "Partial<PhotoShape>"
+            "ts": "{ signal: AbortSignal }"
           },
-          "name": "shape",
-          "type": "&str"
+          "name": "options",
+          "type": "Page"
         }
       ],
-      "returns": "Result<Vec<u8>, JsError>"
+      "returns": "Vec<PointCloudFile>"
     },
     {
       "api": {
@@ -6943,50 +7814,6 @@
         },
         {
           "name": "carry",
-          "type": "&str"
-        }
-      ],
-      "returns": "Result<String, JsError>"
-    },
-    {
-      "api": {
-        "function": true,
-        "internal": true,
-        "json": true,
-        "module": "imagery",
-        "returns": "CameraCalibration[]"
-      },
-      "async": false,
-      "doc": "The cameras of a calibration file (a JSON array: `id`, `rotation`, `position`, `projection`, `size`,\n`distortion`), checked\n\n# Errors\n\nThrows when the text is not such an array",
-      "export": "readPanoramaCalibrations",
-      "flags": [],
-      "kind": "function",
-      "name": "read_panorama_calibrations",
-      "params": [
-        {
-          "name": "text",
-          "type": "&str"
-        }
-      ],
-      "returns": "Result<String, JsError>"
-    },
-    {
-      "api": {
-        "function": true,
-        "internal": true,
-        "json": true,
-        "module": "imagery",
-        "returns": "PanoramaOrientations"
-      },
-      "async": false,
-      "doc": "The panoramas of an orientations file (GeoJSON points: each one's position, `id`, `heading`, `pitch`, `roll` in\nthe CRS's grid), as it gives them, and its `crs` member (else Lambert-93). The page converts their positions with the\ngeodesy module, which knows its CRSs, and turns them to true north with `panoramasToTrueNorth`\n\n# Errors\n\nThrows when the text is not such a GeoJSON",
-      "export": "readPanoramaOrientations",
-      "flags": [],
-      "kind": "function",
-      "name": "read_panorama_orientations",
-      "params": [
-        {
-          "name": "text",
           "type": "&str"
         }
       ],

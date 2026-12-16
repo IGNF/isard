@@ -71,7 +71,10 @@ fn a_whole_laz_file_decoded() {
 fn weather_grids() {
     let gfs = isard(&["inspect", &path("examples/wind/gfs-wind-10m.grib2")]);
 
-    assert!(gfs.contains("GRIB2 (isard_weather::grib::read): 10 grids"), "{gfs}");
+    assert!(
+        gfs.contains("GRIB2 (isard_layers::fields::grib::read): 10 grids"),
+        "{gfs}"
+    );
     assert!(
         gfs.contains("UGRD (eastward_wind), height above ground 10, 2026-10-22 00:00"),
         "{gfs}"
@@ -81,10 +84,10 @@ fn weather_grids() {
         "{gfs}"
     );
 
-    let netcdf = isard(&["inspect", &path("legacy/crates/weather/data/wind_cf.nc")]);
+    let netcdf = isard(&["inspect", &path("crates/domain/layers/data/fields/wind_cf.nc")]);
 
     assert!(
-        netcdf.contains("classic NetCDF (isard_weather::netcdf::read): 4 grids"),
+        netcdf.contains("classic NetCDF (isard_layers::fields::netcdf::read): 4 grids"),
         "{netcdf}"
     );
 }

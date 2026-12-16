@@ -12,7 +12,6 @@
  * instance (`VectorTilesContext`); the style's loading is in `vectortiles/style.ts`.
  */
 
-import type { ExtrusionLayer } from '../city/extrusions.ts';
 import type { ModelLayer } from '../city/models.api.ts';
 import type { BasemapWork, Sprite } from '../decoding/basemap/protocol.ts';
 import type { Layer } from '../layers/layers.ts';
@@ -29,12 +28,10 @@ import { VectorLayer, type VectorsOptions } from './vectors.api.ts';
 import type { VectorLayerBase } from './vectors.ts';
 import { VectorLayerCompanions } from './vectortiles/companions.ts';
 import type { Renderer, VectorTilesContext } from './vectortiles/context.ts';
-import { extrusions, type VectorExtrusionOptions } from './vectortiles/extrusions.ts';
 import { type FurnitureOptions, furniture } from './vectortiles/furniture.ts';
 import { type LabelsOptions, labels, size, tileLabels } from './vectortiles/labels.ts';
 import { type LampsOptions, lamps } from './vectortiles/lamps.ts';
 import type { TileRequests } from './vectortiles/requests.ts';
-import { type StreetWindLayer, type StreetWindOptions, streetWind } from './vectortiles/street-wind.ts';
 import { type LoadedStyle, loadVectorStyle } from './vectortiles/style.ts';
 import { OPENFREEMAP_STYLES, PLAN_STYLES, styleAttribution, VECTOR_BASEMAPS } from './vectortiles/styles.api.ts';
 import { VECTOR_MOVE_REFRESH_MS } from './vectortiles/tiles.ts';
@@ -315,32 +312,6 @@ export class VectorTiles {
     );
 
     return layer;
-  }
-
-  /**
-   * An extrusion layer of the polygons of the style's fill layers that `layers` keeps (by default its buildings: the
-   * fill or fill-extrusion layers of PLAN IGN's `bati_surf` or OpenMapTiles' `building`), raised by the style
-   * given (`height`, `base`, `color`, `ramp`…; the properties of the tiles' features). Its tiles follow the view: at
-   * the source's deepest level, the `maxTiles` nearest to the center, from `minZoom` on (15 by default); the tiles
-   * leaving the view are dropped.
-   */
-  extrusions<P = Record<string, unknown>>(options: VectorExtrusionOptions<P> = {}): ExtrusionLayer<P> {
-    return extrusions<P>(this.context, options);
-  }
-
-  /**
-   * The wind through the streets around the view, as particles at street level (`height`, default 3 metres) between
-   * the style's buildings (`layers`, default its `building` and `bati_surf` layers): their footprints laid on a grid of
-   * `cell` metres (default 4) over a square of `size` metres (default 1200) around the view's center, the flow of the
-   * air round them a potential flow (it goes round the blocks and faster through the narrow streets; no wake behind
-   * them), computed in a worker by the grid module from street level (`minZoom`, default 15) and again when the view
-   * leaves the square's middle. `wind` is the wind far away (east and north, m/s, default a light breeze from the
-   * south-west); `setWind` changes it at once (the flow is linear in it: nothing computed again), from a model's hour
-   * (`windAt`) for instance; `computed` resolves once the first square's flow is there. The other options are the flow
-   * layer's (`addFlow`)
-   */
-  streetWind(options: StreetWindOptions = {}): StreetWindLayer {
-    return streetWind(this.context, options);
   }
 
   /**

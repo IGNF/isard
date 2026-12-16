@@ -1,6 +1,6 @@
 """A virtual point cloud: four tiles of the IGN's LiDAR HD in the heart of Paris (Licence Ouverte), four COPC files on
 the Géoplateforme listed in a Virtual Point Cloud (`paris.vpc`: a STAC ItemCollection, as PDAL wrench and QGIS write
-it), read here and given to the page (`vpc_files`): the files in view opened, those nearest the center first,
+it), read here and given to the page (`vpc_files`, the layer's options): the files in view opened, those nearest the center first,
 traversed as one. Colored by class, Eye-Dome Lighting on, over the orthophoto and the relief."""
 
 import json
@@ -19,6 +19,8 @@ m = Map(
     terrain="ign",
     projection="mercator",
 )
-files = m.module("isard").vpc_files(json.loads(VPC.read_text()))
-cloud = m.js.add_point_cloud(files=files, min_zoom=0, color_by="classification", edl=True)
+isard = m.module("isard")
+cloud = m.js.add_point_cloud(
+    isard.vpc_files(json.loads(VPC.read_text()), min_zoom=0, color_by="classification", edl=True)
+)
 m

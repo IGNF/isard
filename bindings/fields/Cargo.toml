@@ -1,0 +1,30 @@
+[package]
+name = "isard-bindings-fields"
+version.workspace = true
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "The grid module (isard_grid_bg.wasm): a model's GRIB2 and NetCDF files read into grids (isard-layers' fields) and the wind through a city's streets (isard-analysis' street_wind), run in the decoding workers"
+
+# One WebAssembly file, built by scripts/build/build.ts and loaded by the decoding workers with the first grid or
+# street wind
+[lib]
+crate-type = ["cdylib", "rlib"]
+path = "src/fields.rs"
+
+[dependencies]
+isard-layers = { path = "../../crates/domain/layers", features = ["fields"] }
+# The files' downloads by the worker's `fetch`, with the page's request rules
+isard-system = { path = "../../crates/systems/system", features = ["web"] }
+js-sys.workspace = true
+wasm-bindgen.workspace = true
+# The downloads' promises
+wasm-bindgen-futures = "0.4"
+# The downloads' abort, the page's
+web-sys = { version = "0.3.106", features = ["AbortSignal"] }
+
+[lints]
+workspace = true

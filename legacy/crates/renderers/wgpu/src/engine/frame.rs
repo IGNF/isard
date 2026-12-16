@@ -122,6 +122,8 @@ impl Engine {
     /// Draws a frame: the backdrop, the ground; returns true while tiles are still loading (a new frame will be asked
     /// through `redraw`)
     pub fn render(&mut self) -> bool {
+        self.advance_flows(crate::host::now());
+
         let next = isard_graphic_engine::renderer::frame::frame(self, ())
             .unwrap_or_else(|e| unreachable!("wgpu reports its errors itself: {e}"));
 
@@ -269,7 +271,7 @@ impl Engine {
 impl Engine {
     /// Asks for a frame at `wake` (ms, the host's clock) unless one is asked for by then: a request of the vector
     /// tiles waiting for its turn, a retry, a cancel, due though nothing moves
-    fn wake_at(&self, wake: Option<f64>) {
+    pub(crate) fn wake_at(&self, wake: Option<f64>) {
         let Some(at) = wake else {
             return;
         };

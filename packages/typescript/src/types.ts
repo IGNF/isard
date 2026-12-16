@@ -711,12 +711,14 @@ export interface PickOptions {
   layers?: readonly Layer[];
 }
 
-/** A picked feature: its layer handle, its index there and, for line, circle, fill, extrusion, point cloud and 3D
+/** A picked feature: its layer handle, its index there (in its tile or node, `node`, for vector tiles and point
+ * clouds) and, for line, circle, fill, extrusion, point cloud and 3D
  * Tiles layers, the feature itself (a building of 3D Tiles with its properties); for a custom layer that picks, what
  * its `pick` answers there (`isard/three`: three's nearest `Intersection`) */
 export interface FeatureHit {
   layer: Layer;
   index: number;
+  node?: number;
   feature: Feature | undefined;
   object?: unknown;
 }

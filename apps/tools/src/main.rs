@@ -16,11 +16,11 @@
 //!   (`tests/fixtures/geoid.json`) made again with PROJ and compared
 //! - `splat-tiles`: a file of Gaussian splats cut into 3D Tiles with levels of detail (`isard-tiles3d`'s decoders)
 //! - `inspect`: a file read by the crate that owns its format, found by its first bytes (`isard-layers`' LAS, LAZ and
-//!   COPC, `isard-weather`'s GRIB2 and NetCDF, `isard-tiles3d`'s tiles), and what it understands of it
+//!   COPC, `isard-layers`' GRIB2 and NetCDF, `isard-tiles3d`'s tiles), and what it understands of it
 //! - `tiles`: the tiles a camera chooses (`isard-map`'s camera, the tiles `isard-layers`' ground streams), on the plane or the globe
 //! - `assets`: the files isard loads from third-party hosts by default (web-ifc, fonts, styles and sprites) gathered
 //!   into a folder for a closed network
-//! - `draws`: a scene's layers prepared without a GPU (`isard-scene`), their draw lists and the frame's passes as a
+//! - `draws`: a scene's layers prepared without a GPU (`isard-layers`), their draw lists and the frame's passes as a
 //!   backend gets them
 
 #![forbid(unsafe_code)]
@@ -74,14 +74,14 @@ usage:
 Each crate on its own, without the map nor a GPU:
   isard inspect <file> [--page <file>] [--chunk <file>]
       A file read by the crate that owns its format, found by its first bytes: LAS, LAZ and COPC (isard-layers' lidar: the
-      header, the CRS, the octree, points decoded), GRIB2 and classic NetCDF (isard-weather: each grid), a 3D tile's
+      header, the CRS, the octree, points decoded), GRIB2 and classic NetCDF (isard-layers' fields: each grid), a 3D tile's
       glb, b3dm, i3dm, pnts or cmpt (isard-tiles3d: meshes, points, images, features). A COPC file's head alone takes
       its hierarchy page (--page) and a chunk of it (--chunk) apart
   isard tiles [--center <lon,lat>] [--zoom <z>] [--pitch <deg>] [--bearing <deg>] [--size <w>x<h>] [--globe]
       The tiles the camera chooses (isard-layers' ground, streamed): how many at each level, the most wanted first,
       on the globe its blend with the plane (defaults: Paris, zoom 15, straight down, 1920x1080)
   isard draws [--center <lon,lat>] [--zoom <z>] [--pitch <deg>] [--bearing <deg>] [--size <w>x<h>] [--blocks <n>]
-      A grid of --blocks × --blocks buildings (default 3) and circles prepared by the scene (isard-scene) for the
+      A grid of --blocks × --blocks buildings (default 3) and circles prepared by isard-layers for the
       camera's frame (defaults: Paris, zoom 17, pitch 55): their draw lists, the frame's passes walked from its graph,
       the GPU's objects they name: what a renderer draws from
 

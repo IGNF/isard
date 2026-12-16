@@ -63,6 +63,10 @@ Usage: isard-native [options]
   --tiles3d URL            a 3D Tiles layer over the map (a tileset.json; again for more), on either backend
   --pointcloud URL         a point cloud over the map (a COPC file, an EPT's ept.json, a Potree's metadata.json or
                            cloud.js; again for more), its CRS the one its file names, on either backend
+  --wind PATH              the wind of a GRIB2 or classic NetCDF file (a model's east and north components) as
+                           particles over the map, at its first hour, on either backend
+  --street-wind U,V        the wind through the streets around the view for a wind far away of U m/s towards the east
+                           and V towards the north, between OpenFreeMap's buildings, on either backend
   --model URL|PATH         a glTF binary model (.glb) standing at the view's center on the relief (again for more),
                            through wgpu
 
@@ -98,6 +102,10 @@ struct Options {
     tiles3d: Vec<String>,
     /// Point clouds over the map, by their files' URLs (`--pointcloud`)
     point_clouds: Vec<String>,
+    /// The wind of a model's file over the map (`--wind`)
+    wind: Option<String>,
+    /// The wind through the streets for a wind far away towards the east and the north, m/s (`--street-wind`)
+    street_wind: Option<[f64; 2]>,
     /// Model layers, by their files' URLs (`--model`, a path made a `file://` URL)
     models: Vec<String>,
 }
@@ -118,6 +126,8 @@ impl Options {
             fly: false,
             tiles3d: Vec::new(),
             point_clouds: Vec::new(),
+            wind: None,
+            street_wind: None,
             models: Vec::new(),
         };
         let number = |value: Option<String>, name: &str| {
@@ -180,6 +190,16 @@ impl Options {
                 "--pointcloud" => options
                     .point_clouds
                     .push(args.next().ok_or("--pointcloud: a point cloud's URL")?),
+                "--wind" => options.wind = Some(args.next().ok_or("--wind: a GRIB2 or NetCDF file's path")?),
+                "--street-wind" => {
+                    let value = args.next().unwrap_or_default();
+                    let (u, v) = value.split_once(',').ok_or("--street-wind: U,V")?;
+
+                    options.street_wind = Some([
+                        number(Some(u.to_owned()), "--street-wind")?,
+                        number(Some(v.to_owned()), "--street-wind")?,
+                    ]);
+                }
                 "--model" => options
                     .models
                     .push(model_url(args.next().ok_or("--model: a model's URL or path")?)?),
@@ -494,6 +514,29 @@ fn open(engine: &mut Engine, options: &Options, wake: &Wake) -> Result<Map, Stri
 
         engine.add_point_cloud(Some(url.clone()), crs)?;
     }
+    // The wind asked for, its particles moving
+    if let Some(path) = &options.wind {
+        let fields = wind_fields(path)?;
+        let id = engine.add_flow(None, None)?;
+
+        if let Some(flow) = engine.flow_mut(id) {
+            flow.set_fields(fields);
+            flow.set_playing(true);
+        }
+    }
+    // The street wind asked for, its squares solved on threads as the page's decoding workers solve them
+    if let Some(wind) = options.street_wind {
+        engine.set_street_wind_tasks(Box::new(street_wind_threads(models.clone(), wake)?));
+
+        let id = engine.add_street_wind(None, None)?;
+
+        engine.set_street_wind_streets(id, street_wind_streets());
+        engine.set_street_wind(id, wind);
+        if let Some(flow) = engine.flow_mut(id) {
+            flow.set_style(&street_wind_style());
+            flow.set_playing(true);
+        }
+    }
     // The model layers asked for, their files loaded on threads as the page's decoding workers load them, each model
     // standing at the view's center on the relief; a `.dae` read as COLLADA
     if !options.models.is_empty() {
@@ -563,6 +606,54 @@ pub(crate) fn point_cloud_threads(
         wake,
     )
     .map_err(|e| e.to_string())
+}
+
+/// The threads solving the street wind layers' squares (`isard_layers::fields::street_wind`), their tiles downloaded
+/// through `http`
+pub(crate) fn street_wind_threads(
+    http: Network,
+    wake: &Wake,
+) -> Result<isard_system::native::threads::Threads<()>, String> {
+    isard_system::native::threads::Threads::new(
+        2,
+        "isard street wind",
+        |_| Ok(()),
+        move |input, ()| {
+            isard_system::native::block_on(isard_layers::fields::street_wind::download_and_solve(&http, input))
+        },
+        wake,
+    )
+    .map_err(|e| e.to_string())
+}
+
+/// The streets of `--street-wind`: the buildings of OpenFreeMap's Liberty style, as the web's example reads them
+pub(crate) fn street_wind_streets() -> isard_layers::fields::street_wind::Streets {
+    isard_layers::fields::street_wind::Streets {
+        style: "https://tiles.openfreemap.org/styles/liberty".to_owned(),
+        ..Default::default()
+    }
+}
+
+/// The look of `--street-wind`'s trails, the web example's (`examples/wind-streets`): colored from calm to a gale at
+/// street level, wide, many and fast enough to read the streets' flow at a glance, 3 m over the ground. The flow
+/// layers' default (speeds up to 40 m/s, thin, slow) leaves a city's few m/s as short dark dots
+pub(crate) fn street_wind_style() -> isard_layers::fields::layer::FlowStyle {
+    let colors = [
+        (0.0, "#1d4e89"),
+        (2.0, "#2a9d8f"),
+        (4.0, "#e9c46a"),
+        (7.0, "#e76f51"),
+        (10.0, "#9b2226"),
+    ];
+
+    isard_layers::fields::layer::FlowStyle {
+        colors: colors.iter().map(|&(speed, color)| (speed, color.to_owned())).collect(),
+        width: 2.5,
+        height: 3.0,
+        speed: 120.0,
+        density: 90.0,
+        ..Default::default()
+    }
 }
 
 /// A model's URL as `--model` gives it: a URL as it is, a path made a `file://` URL of its absolute path
@@ -671,6 +762,8 @@ pub fn main() {
                 .map(|path| (path, options.pixel_ratio.unwrap_or(1.0))),
             tiles3d: options.tiles3d.clone(),
             point_clouds: options.point_clouds.clone(),
+            wind: options.wind.clone(),
+            street_wind: options.street_wind,
         };
 
         if let Err(error) = metal::run(metal) {
@@ -708,6 +801,21 @@ pub fn main() {
         eprintln!("isard-native: {error}");
         std::process::exit(1);
     }
+}
+
+/// The wind of a model's file (`--wind`): read into grids, its east and north components paired by time
+///
+/// # Errors
+///
+/// The file cannot be read, or is neither GRIB2 nor classic NetCDF
+fn wind_fields(path: &str) -> Result<Vec<isard_layers::fields::wind::TimedField>, String> {
+    let bytes = std::fs::read(path).map_err(|e| format!("--wind {path}: {e}"))?;
+    let grids = isard_layers::fields::read(&bytes)?;
+
+    Ok(isard_layers::fields::wind::wind_fields(
+        &grids,
+        &isard_layers::fields::wind::WindComponents::default(),
+    ))
 }
 
 #[cfg(test)]

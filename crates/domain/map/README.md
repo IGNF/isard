@@ -64,7 +64,7 @@ boundary, a tenth of a microsecond of precision.
 Mercator, the bodies, the projections of the flat views) and `isard-graphic-engine` (the uniforms' layout, the field
 of view), `serde_json` in its tests. It is pure like the other domain crates (`scripts/lint/dependency-rule.ts`),
 so the same code runs in the page, in the native app and in the command line. It is imported by the legacy core, engine, scene, lidar and tiles3d crates and the renderers (the camera and its views, the navigation),
-by `isard-weather` and `isard-tools` (the CF dates of a file's times, the camera), by the map module `isard-bindings-map` (`bindings/map`, which exposes
+by `isard-layers` (`fields`) and `isard-tools` (the CF dates of a file's times, the camera), by the map module `isard-bindings-map` (`bindings/map`, which exposes
 it to JavaScript) and by the native app (its sun, its camera and its keys). Nothing of the engine or the renderer is imported here: they ask the
 map for the time and the sun, the map never asks them for anything.
 

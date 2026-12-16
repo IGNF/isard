@@ -14,11 +14,9 @@ use isard_graphic_engine::formats::gltf::animation::Rig;
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Mesh as DrawMesh, Pass, Resources};
 use isard_graphic_engine::renderer::frame::Relief;
 use isard_graphic_engine::renderer::meshes::UploadedMesh;
-use isard_graphic_engine::renderer::models::{
-    DrawnModel, INSTANCE_FLOATS, InstanceRanges, ModelLook, Shown, packed_altitude,
-};
+use isard_graphic_engine::renderer::models::{DrawnModel, INSTANCE_FLOATS, InstanceRanges, ModelLook, Shown};
 use isard_graphic_engine::renderer::overlay::{DRAPE_MARGIN, DrapeStyle, Overlay};
-use isard_layers::city::models::{footprint, instance_data, origin_of, visible};
+use isard_layers::city::models::{InstanceSpheres, instance_data};
 use isard_layers::relief::kept::KeptAltitudes;
 use isard_map::camera::View;
 use isard_rhi::memory::Gpu;
@@ -64,6 +62,8 @@ pub struct HeldModels {
     /// The instances' floats as last written, what they were written for, their origin and footprint (Mercator)
     floats: Vec<f32>,
     written: Option<DataKey>,
+    /// The instances' spheres as written, tested by the views at every frame they move (`write_seen`)
+    spheres: InstanceSpheres,
     origin: DVec2,
     extent: (DVec2, DVec2),
     /// Those the camera can show, then those the camera or the sun can
@@ -89,6 +89,7 @@ impl HeldModels {
             overlay: Overlay::new(gpu),
             floats: Vec::new(),
             written: None,
+            spheres: InstanceSpheres::default(),
             origin: DVec2::splat(0.5),
             extent: (DVec2::splat(0.5), DVec2::splat(0.5)),
             seen: [None, None],
@@ -265,7 +266,13 @@ impl HeldModels {
             under.get(i).copied().flatten().map(|h| h * f64::from(exaggeration))
         };
         let instances = self.models.instances();
-        let origin = origin_of(instances);
+        // Their Mercator feet worked out once, for their origin, footprint and spheres
+        let spheres = InstanceSpheres::new(
+            instances,
+            &|i| instances.get(i).map_or(0.0, |instance| instance.altitude) + ground(i).unwrap_or(0.0),
+            self.reach,
+        );
+        let origin = spheres.origin();
 
         self.floats = instance_data(instances, anchor, origin, ground);
         if let Some(drawn) = &mut self.drawn {
@@ -274,10 +281,11 @@ impl HeldModels {
         self.origin = origin;
         self.written = Some(key);
 
-        let (min, max) = footprint(instances, self.reach, frame.view.body.circumference());
+        let (min, max) = spheres.footprint(frame.view.body.circumference());
         let pad = DVec2::splat(DRAPE_MARGIN);
 
         self.extent = (min - pad, max + pad);
+        self.spheres = spheres;
 
         key
     }
@@ -294,6 +302,9 @@ impl HeldModels {
         ];
         let views = [Some(view_key(frame.view)), frame.sun.map(view_key)];
 
+        // The camera's instances, picked once a frame for both slots
+        let mut camera: Option<Vec<u32>> = None;
+
         for slot in 0..2 {
             let wanted = [views[0], if slot == 1 { views[1] } else { None }];
 
@@ -301,20 +312,26 @@ impl HeldModels {
                 continue;
             }
 
-            let floats = &self.floats;
-            let altitude = |i: usize| packed_altitude(floats, i).map_or(0.0, f64::from);
-            let instances = self.models.instances();
-            let shown = |view: &View, half: f64| visible(instances, &altitude, self.reach, (view, half));
-            let mut indices = shown(frame.view, halves[0]);
-
+            // Without a sun, those the camera or the sun can show are the camera's: its slot shared
             if slot == 1
-                && let Some(sun) = frame.sun
+                && frame.sun.is_none()
+                && let Some(seen) = self.seen[0]
             {
-                indices.extend(shown(sun, halves[1]));
-                indices.sort_unstable();
-                indices.dedup();
+                self.seen[1] = Some(Seen { views: wanted, ..seen });
+                continue;
             }
 
+            let indices = match (slot, frame.sun) {
+                (1, Some(sun)) => {
+                    let by_camera = camera.get_or_insert_with(|| self.spheres.visible((frame.view, halves[0])));
+
+                    merged(by_camera, &self.spheres.visible((sun, halves[1])))
+                }
+                _ => camera
+                    .get_or_insert_with(|| self.spheres.visible((frame.view, halves[0])))
+                    .clone(),
+            };
+            let floats = &self.floats;
             let first = if indices.len() == count {
                 0
             } else {
@@ -357,6 +374,21 @@ impl HeldModels {
             either: shown(self.seen[1]),
         }
     }
+}
+
+/// The indices in either of two lists in order (each in order), once each
+fn merged(a: &[u32], b: &[u32]) -> Vec<u32> {
+    let mut out = Vec::with_capacity(a.len() + b.len());
+    let (mut i, mut j) = (0, 0);
+
+    while let (Some(&x), Some(&y)) = (a.get(i), b.get(j)) {
+        out.push(x.min(y));
+        i += usize::from(x <= y);
+        j += usize::from(y <= x);
+    }
+    out.extend_from_slice(&a[i..]);
+    out.extend_from_slice(&b[j..]);
+    out
 }
 
 /// Its draws: a primitive at the instances, its slot of uniforms, the palette, its image, the drape's table

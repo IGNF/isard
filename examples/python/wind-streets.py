@@ -1,5 +1,5 @@
 """Wind in the streets: the wind through the streets of Paris around the Louvre, as particles at street level between
-the buildings of OpenFreeMap's Liberty style (`vector_tiles().street_wind`): the air goes round the blocks and faster
+the buildings of OpenFreeMap's Liberty style (`add_street_wind`): the air goes round the blocks and faster
 through the narrow streets (a potential flow round the buildings' footprints, computed in a worker). The wind far away
 is NOAA's GFS model's at the map's center (`windAt` over its GRIB2 file, read by `read_grids`) at noon UTC on
 22 October 2026; another hour turns the streets' flow at once (`set_wind`)."""
@@ -21,9 +21,9 @@ tiles = m.vector_tiles(style=ref("OPENFREEMAP_STYLES.liberty"))
 tiles.vectors()
 tiles.labels()
 
-isard = m.module("isard")
-fields = isard.wind_fields(m.read_grids(GRIB.read_bytes()))
-streets = tiles.street_wind(
+fields = m.wind_fields(m.read_grids(GRIB.read_bytes()))
+streets = m.add_street_wind(
+    style_url=ref("OPENFREEMAP_STYLES.liberty"),
     colors=[[0, "#1d4e89"], [2, "#2a9d8f"], [4, "#e9c46a"], [7, "#e76f51"], [10, "#9b2226"]],
     width=2.5,
     density=90,
@@ -42,7 +42,7 @@ def told(wind):
 
 def set_hour(hour):
     """The model's wind at the map's center at `hour` (UTC) for the streets"""
-    wind = isard.wind_at(fields, RUN + datetime.timedelta(hours=hour), list(CENTER), then=told)
+    wind = m.wind_at(fields, RUN + datetime.timedelta(hours=hour), list(CENTER), then=told)
     streets.set_wind(wind)
 
 

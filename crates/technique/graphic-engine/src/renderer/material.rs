@@ -321,7 +321,7 @@ const NETWORK_HALO: [Step; 1] = [over(
     Stencil::None,
     Blend::Alpha,
 )];
-/// A symbol layer's quad (`cartography::symbols::Quad`): its label, its rect, its atlas rect, its scale, its angle
+/// A symbol layer's quad (`isard-layers`' `labels::placement::Quad`): its label, its rect, its atlas rect, its scale, its angle
 const QUAD_ATTRIBUTES: [Attribute; 5] = [
     Attribute {
         location: 0,

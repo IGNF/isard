@@ -217,13 +217,13 @@ pub enum Material {
         /// Its draws' part
         part: material::ModelPart,
     },
-    /// A symbol layer's glyphs and icons (`cartography::symbols::Quad` instances), facing the screen; `tested`, against
+    /// A symbol layer's glyphs and icons (`isard-layers`' `labels::placement::Quad` instances), facing the screen; `tested`, against
     /// the depth (in relief, or hidden by the buildings without the scene's depth)
     Symbols {
         /// Tested against the depth
         tested: bool,
     },
-    /// A flow's trails (`isard_weather::flow`): a segment an instance, its ends read from the ring of trails, no vertex
+    /// A flow's trails (`scene::flow`, `renderer::flow`): a segment an instance, its ends read from the ring of trails, no vertex
     /// buffer
     Flow,
     /// A network's pieces (`scene::pieces::Piece` instances, as a line layer's), colored by the values of their edges'

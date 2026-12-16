@@ -42,9 +42,8 @@ isard-graphic-engine = { path = "../../../../crates/technique/graphic-engine", f
 # A vector tile made ready for the GPU (`vector_tiles::mesh`) and the buildings' roofs, as the workers make them; the
 # models' file decoded as the native application's threads decode it (`city::models::file`); the point cloud's file
 # read, its root decoded and styled as the point cloud layer does (`copc`)
-isard-layers = { path = "../../../../crates/domain/layers", features = ["laz"] }
+isard-layers = { path = "../../../../crates/domain/layers", features = ["laz", "fields"] }
 isard-data = { path = "../../../../crates/technique/data" }
 glam = { workspace = true }
 isard-scene = { path = "../../scene" }
-isard-weather = { path = "../../weather" }
 png = "0.18"

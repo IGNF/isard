@@ -2,7 +2,7 @@
 //! `MapLibre`'s glyph ranges), with a halo, and their icons (a style's sprite, the application's images). The page
 //! shapes the text and lays the icons out, and the backend fills both atlases (`Images::glyphs`, `Images::icons`); the
 //! labels, their placement against the collision grid the symbol layers share (from the top layer down) and their fading
-//! are `isard_core::cartography::symbols`'s; this draws each glyph and icon as an instanced quad facing the screen
+//! are `isard_layers::labels::placement`'s; this draws each glyph and icon as an instanced quad facing the screen
 //! (`Material::Symbols`, `symbols.wgsl`). In relief a label stands on the ground, and the hills hide it; on the globe,
 //! a label past its horizon is not placed.
 //!
@@ -12,10 +12,10 @@
 
 use crate::Frame;
 use glam::DVec2;
-use isard_core::cartography::symbols::{Built, Labels, Quad, TEXELS, build};
 use isard_data::style::layer::stops;
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Passes, Resources, Span};
 use isard_graphic_engine::renderer::overlay::{DRAPE_MARGIN, Overlay};
+use isard_layers::labels::placement::{Built, Labels, Quad, TEXELS, build};
 use isard_rhi::memory::{Buffer, BufferUse, Gpu, Object, TABLE_WIDTH, Table, TableFormat};
 use isard_rhi::memory::{Group, Handle};
 
@@ -30,7 +30,7 @@ struct SymbolUniforms {
     depths: [f32; 4],
 }
 
-/// A symbol layer: its labels (`isard_core::cartography::symbols::Labels`), their quads and the tables the shader reads
+/// A symbol layer: its labels (`isard_layers::labels::placement::Labels`), their quads and the tables the shader reads
 pub struct SymbolLayer {
     /// The labels, their placement and fading (`style` set by `setSymbolLayer`)
     pub labels: Labels,
@@ -76,7 +76,7 @@ impl SymbolLayer {
 
     /// Replaces the labels: anchors (Mercator, interleaved), their boxes (4 floats each), styles (`LABEL_FLOATS` each),
     /// glyph quads (`QUAD_FLOATS` each) and the lines of their curved texts (`paths`, see
-    /// `isard_core::cartography::symbols::build`)
+    /// `isard_layers::labels::placement::build`)
     ///
     /// # Errors
     ///

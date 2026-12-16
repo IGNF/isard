@@ -5,7 +5,7 @@ flood of June 2016 at first. A click tells the water's depth there. The level is
 
 import math
 
-from isard_map import Map, js, prop, ref
+from isard_map import Map, js, ref
 
 # The grid's area: central Paris, from the Pont du Garigliano to the Pont National (west, south, east, north)
 WEST, SOUTH, EAST, NORTH = 2.265, 48.825, 2.4, 48.875
@@ -73,7 +73,18 @@ m = Map(
     basemap="ign-plan-grey-vector",
     terrain={"model": "ign"},
 )
-m.vector_tiles(style=ref("PLAN_STYLES.grey")).extrusions(height=prop("hauteur", 8), color="#e4e1d8")
+# The BD TOPO buildings (bati_surf, which the style draws flat) raised to their height, 8 metres without
+m.vector_tiles(style=ref("PLAN_STYLES.grey")).vectors(
+    layers=js("() => false"),
+    extra_layers=[
+        {
+            "id": "buildings",
+            "type": "fill-extrusion",
+            "source-layer": "bati_surf",
+            "paint": {"fill-extrusion-color": "#e4e1d8", "fill-extrusion-height": ["coalesce", ["get", "hauteur"], 8]},
+        }
+    ],
+)
 
 # The terrain read in the page (raw floats, row after row from the north) as the shader's texture; the uniforms' names
 # as WGSL reads them (`u.level`, not camelized)

@@ -67,7 +67,7 @@ decoded off the frame's thread by decoding threads standing for the workers, wit
 (`isard_layers::lidar::points`). Its CRS is read from the file as in a browser, the one built in
 (`add_point_cloud(urls, (resolve, crs))`: `resolve` the application's own when it is not built in, its inverse and
 code; `crs`, a `PointCloudCrs`, the geoid, the vertical scale and offset over the file's); its style typed
-(`set_point_cloud_style`, a `PointCloudStyle`: the classes over `CLASSIFICATIONS`, the ramp); its counters, description and points picked as the page's
+(`set_point_cloud_style`, the page's `PointCloudStyle`: the classes over the default ones, the ramp); its counters, description and points picked as the page's
 (`point_cloud_stats`, `point_cloud_info`, `point_cloud_point`: the hit's node and index). Its points and their Eye-Dome
 Lighting are drawn by the graphic engine's renderer (`isard_graphic_engine::renderer::{points, edl}`), by wgpu and Metal
 alike.
@@ -112,12 +112,12 @@ map.vectorTiles({ style: LIDAR_HD_FOOTPRINTS.tiles, attribution: IGN_ATTRIBUTION
 A Virtual Point Cloud (`.vpc`, as PDAL wrench and QGIS write it) lists the COPC files of a survey: a STAC
 ItemCollection, a feature for each file with its box (degrees) and its file (the asset `data`, its URL relative to the
 VPC's). Its URL as the layer's: the engine reads it once, its files the children of the tree's root, and opens those in
-view as `files` does; `vpcFiles` gives those `files` from its URL or from the VPC itself (read elsewhere, made in the
-page):
+view as `files` does; `vpcFiles` gives the layer's options with those `files`, from its URL or from the VPC itself
+(read elsewhere, made in the page), the options given added:
 
 ```ts
 map.addPointCloud({ url: 'survey.vpc', colorBy: 'classification', edl: true });
-map.addPointCloud({ files: vpcFiles(await (await fetch('survey.vpc')).json()) });
+map.addPointCloud(vpcFiles(await (await fetch('survey.vpc')).json(), { colorBy: 'classification' }));
 ```
 
 See the example [a virtual point cloud](../examples/vpc).
@@ -148,7 +148,7 @@ colors by altitude (`elevationRange`) and `pointCloudInfo`'s altitudes stay the 
 | | |
 |---|---|
 | `colorBy` | `'rgb'` (the default for files with colors), `'classification'` (the default otherwise), `'elevation'`, `'intensity'` |
-| `classifications` | `{ [code]: { color, visible } }` over `CLASSIFICATIONS`: ASPRS, then LiDAR HD's 64 (permanent structures), 65 (artefacts, hidden), 66 (virtual points), 67 (miscellaneous buildings); the noise 7 and 18 hidden |
+| `classifications` | `{ [code]: { color, visible } }` over the default classes: ASPRS, then LiDAR HD's 64 (permanent structures), 65 (artefacts, hidden), 66 (virtual points), 67 (miscellaneous buildings); the noise 7 and 18 hidden |
 | `elevationRange`, `elevationRamp` | altitudes (metres, the file's datum) mapped onto the ramp; the file's by default |
 | `intensityRange` | intensities mapped from black to white; the bulk of the first node's by default |
 | `pointSize`, `maxPointSize` | CSS pixels (2, 4) |
@@ -156,6 +156,9 @@ colors by altitude (`elevationRange`) and `pointCloudInfo`'s altitudes stay the 
 | `shape` | `'circle'` or `'square'` |
 | `edl` | Eye-Dome Lighting: each point shaded by the depth of its neighbours on screen, the relief of a cloud without colors or normals read at once; `true`, or `{ strength, radius }` |
 | `maxScreenSpaceError`, `pointBudget` | see [loading](#loading) |
+
+The engine reads the style (`isard_layers::lidar::style::PointCloudStyle`): a malformed one (a color that is not a
+CSS color, an unknown `colorBy`) throws at `addPointCloud` or `setStyle`.
 
 Points are drawn with depth: the relief and the buildings hide them, they hide what is behind them. With EDL they are
 drawn into a framebuffer of their own, then laid over the frame with their depth.
@@ -165,7 +168,8 @@ drawn into a framebuffer of their own, then laid over the frame with their depth
 `pickFeature` (and `'hoverfeature'`) gives the point under the cursor of a COPC cloud: a GeoJSON Point at its
 longitude, latitude and ellipsoidal height, its properties `classification`, `intensity`, `altitude` (in the file's
 datum), `returnNumber`, `numberOfReturns`, `rgb`. Its attributes are read back from the GPU: nothing more is kept in
-memory for it.
+memory for it. The layer's `featureAt(hit.index, hit.node)` gives the same feature again (a point's index is in its
+node).
 
 <LiveExample slug="pointcloud" height="520px" />
 

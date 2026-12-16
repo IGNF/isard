@@ -1,0 +1,3 @@
+street mask: 72 solid
+street flow east true: u 72 missing, sum 9.27917e2, v 72 missing, sum 0.00000e0
+street flow east false: u 72 missing, sum 0.00000e0, v 72 missing, sum 1.10095e3

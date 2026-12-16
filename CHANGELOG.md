@@ -21,6 +21,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   machine's only; `bin/isard.js` runs it (`ISARD_BINARY` for another binary). The Release workflow builds the five
   binaries, publishes their packages before `isard` and attaches them to the GitHub release.
 
+- `vectors({ extraLayers })`: style layers of the style's source drawn after the style's own, as `raster()` takes
+  them (and `<Geometry extraLayers>` in React): a `fill-extrusion` layer raises the buildings a style draws flat (PLAN
+  IGN's `bati_surf`). The `flood` and `globe-ign` examples raise theirs so.
+
 ### Changed
 
 - A drone video's KLV metadata read by isard's Rust (slice 24.3): `parseKlv`, `klvCamera` and `klvCameraAt` are
@@ -338,6 +342,51 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `bin`. The command line itself moved from `legacy/crates/tools` to `apps/tools`, an application beside
   `isard-native`; `isard tiles` shows the tiles the ground streams (`GroundTiles`), as the map draws them, the most
   wanted first, in place of the former selection and its priorities.
+- The labels' placement is in `isard-layers::labels::placement` (slice 16.2: where each label lands on screen, along
+  its line or curved, which of its parts fit, its fading), their boxes tested in one grid by
+  `isard-graphic-engine::renderer::collisions::BoxGrid`, `FADE_MS` beside `PLACE_STEP_MS` in `renderer::frame`;
+  characterized first on recorded views (`tests/fixtures/label-placement.json`). The benchmarks `collision 5k labels`
+  and `label placement 5k` are `isard-layers`' (`--bench labels`). `isard-core`'s `cartography::symbols` is gone.
+- The labels' glyph ranges are read in `isard-layers::labels::glyphs` (slice 16.1), tested against MapLibre's reading
+  (`tests/glyphs.rs`), and a text is shaped by `isard-graphic-engine::scene::text`; the native application's labels
+  call them. `isard-core`'s `cartography::glyphs` is gone.
+- **The point cloud layer's API is declared in Rust and generated** (slice 21.5b): `addPointCloud`'s options, its style
+  (`isard-layers::lidar::style::PointCloudStyle`, read by the engine: a malformed style, a color that is not a CSS
+  color, throws at `addPointCloud` or `setStyle`), `lidarHd` and `vpcFiles` (`lidar/pointclouds.api.ts`). Direct API
+  changes: `vpcFiles(vpc, options)` returns the layer's options, `addPointCloud(vpcFiles(x))` (it gave `files`); the
+  `format` option is removed (the engine tells the format by the URL) and so are the layer's `url`, `format` and
+  `options` properties; `featureAt(index, node)` returns a GeoJSON Feature (a Point, the point's attributes as
+  properties), `node` the hit's (`FeatureHit.node`, given for vector tiles and point clouds); `CLASSIFICATIONS` and
+  `ELEVATION_RAMP` are no longer exported (the default classes and ramp are the engine's). The engine reads the files
+  itself (`addPointCloud(url, files, minZoom, crs, …)`; `setPointCloudFiles` and `pointCloudFiles` are gone), the
+  page's CRS through `pageCrs`.
+- The wind through a city's streets is a layer of the map, generated from Rust (`isard_layers::fields::street_wind`,
+  `weather/street-wind.api.ts`): `map.addStreetWind({ styleUrl, layers, wind, size, cell, iterations, minZoom, ... })`
+  in place of `vectorTiles().streetWind(...)`. It takes the URL of the basemap's style (`styleUrl`: its first vector source holds
+  the buildings) and the tiles' layers by name (default `building` and `bati_surf`) instead of a filter of style
+  layers; `computed` gives way to the layer's `ready`; `<StreetWind>` in React is `<Layer type="streetWind">` and no
+  longer sits under a `<VectorTiles>`. Its square follows the view in the engine and is solved on a decoding worker
+  through the `Tasks` port (the style and tiles downloaded and read there by `vector_tiles::mvt`); the basemap
+  workers' `street` job and `weather/worker/street.ts`, `cartography/vectortiles/street-wind.ts` are gone.
+- The flow layer is generated from Rust (`isard_layers::fields::api`, `weather/flow.api.ts`) and its fields are read at
+  its time in the engine (`fields::layer`): the two hours around the time, their mix, a field sent to the GPU only once.
+  The map steps a layer that plays in each frame it draws, in place of the page's own animation loop. API changes:
+  `play()`, `pause()` and the `playing` property give way to `setPlaying(playing)` and `getPlaying()`; `field` and
+  `setField` to `fields` and `setFields`, which take a field alone too; `windFields` and `windAt` are the map's
+  (`map.windFields(grids, which)`, `map.windAt(fields, time, lonLat)`, computed by `fields::wind`);
+  `flowFieldFromImage` and `flowFieldsFromImage` are `map.flowFieldsFromImage(url, { bounds, u, v, count })` (its
+  pixels read by `fields::image`). `Grid`, `FlowField`, `TimedField`, `FlowStyle`, `WindComponents` and `ImageFields`
+  are generated from their Rust declarations. `clock`, `setClock` follow the map's time as before.
+- The weather's readers moved to the target: GRIB2, CCSDS and classic NetCDF in `isard-layers`' `fields` (feature
+  `fields`), the grid in `isard-data`'s `grids`, the wind through a city's streets in the new crate `isard-analysis`
+  (`street_wind`); the grid module `isard_grid_bg.wasm` is built by `bindings/fields`, its file and functions
+  unchanged. `isard inspect` and the `grid` fuzz target read with them. The flows' particles are
+  `isard-graphic-engine`'s `scene::flow`, their trails `renderer::flow`, their layer `isard-layers`' `fields::flow`
+  (what the camera sees given to the particles as values): `legacy/crates/weather` is gone.
+- `map.readGrids` is generated from Rust and its file read as a task (`isard-layers::fields::task`), on the decoding
+  workers through the `Tasks` and `Fetch` ports (the grid module's `runGridsTask`, the page's request rules), its grids
+  given back as words; the basemap workers' `grids` job is gone. Its API is unchanged. The native application shows
+  the wind on Metal too (`isard-native --backend metal --wind <file>`).
 
 ### Added
 
@@ -1037,6 +1086,16 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   the page's request rules (`setRequestHeaders`, `setAllowedOrigins`), as in the workers: the page's decoder gives
   them to its bundle before a job when they changed. A point cloud node's request the workers cannot stop is said
   instead of ignored.
+- A vector basemap's labels in a font whose glyph ranges name their font stack (the Géoplateforme's Source Sans Pro)
+  lost the first glyph of each range: the page's reader skipped a named field one byte short, so the space took a
+  quarter of an em instead of its own advance. Tested against MapLibre's reading of two recorded ranges
+  (`tests/fixtures/glyphs.json`, `bun scripts/test/glyphs-fixture.ts`).
+- The trees, street lamps and furniture of a vector basemap held the main thread while the map moved (`trees`: 44 ms
+  of main thread a frame, 66 long tasks over a drag): every frame each model layer worked out again, for a hundred
+  thousand instances, their Mercator positions and their latitudes' cosines to pick those in view, twice with a sun.
+  Their spheres are now kept while the instances and the relief under them stay the same
+  (`isard_layers::city::models::InstanceSpheres`), the camera's picked once a frame, the sun's merged with it, and the
+  instances' matrices built in three by three: 18 ms a frame and half the long tasks' time, measured under load.
 
 ### Removed
 
@@ -1070,6 +1129,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `setTilesCacheBudget` and the `cachedMb` of a 3D Tiles layer's `stats()`. A tile unloaded from the GPU past
   `memory` and seen again is downloaded (from the browser's HTTP cache when its server allows it) and decoded again,
   as CesiumJS, 3DTilesRendererJS and loaders.gl do (decision D2 of slice 20).
+- `VectorTiles.extrusions()`, its options `VectorExtrusionOptions` and React's `<Extrusions>`: the buildings of
+  vector tiles are a `fill-extrusion` layer of `vectors()`, as in MapLibre (the style's, or one given in
+  `extraLayers`); the basemap workers' `polygons` job with them.
 
 ### Fixed
 

@@ -1,12 +1,15 @@
 /**
  * `npx isard`: the launcher finds the binary of the machine's platform package and runs it, or says why it cannot
  */
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, setDefaultTimeout, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { binaryPackage, binaryPath } from '../bin/platform.js';
+
+// Each test starts node: on a machine busy building, that alone can take more than bun's 5 s
+setDefaultTimeout(30_000);
 
 const published = ['isard-cli-darwin-arm64', 'isard-cli-linux-x64', 'isard-cli-win32-x64'];
 
