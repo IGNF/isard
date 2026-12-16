@@ -499,6 +499,7 @@ pub(crate) fn run(args: &Args) -> Result<String, String> {
         ground: Vec::new(),
         shadows: None,
         depth_copy: None,
+        images: isard_graphic_engine::renderer::frame::SceneImages::default(),
         clip: isard_graphic_engine::renderer::view::NO_CLIP,
     };
     let nodes = walk(&scene, &targets);

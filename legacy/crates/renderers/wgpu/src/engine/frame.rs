@@ -583,6 +583,7 @@ impl Engine {
                     .map(|(shadows, sun)| shadows.drawn(sun)),
                 depth_copy: depth_copy.as_ref().map(isard_scene::depth_copy::DepthCopy::listed),
                 clip: self.clip_in(view),
+                images: self.scene_images(),
             },
             &self.targets,
         );
@@ -635,7 +636,17 @@ impl Engine {
                     }
                 }
                 Id::ViewshedDepths => self.encode_viewshed(&mut encoder, &encode, parts.as_mut()),
-                Id::ProjectorDepths => self.encode_projectors(&mut encoder, &encode, parts.as_mut()),
+                // Each projector's depth of the solid scene, drawn from its view (the walk's nodes, in its order)
+                Id::ProjectorDepths => {
+                    let projectors = node_name(id);
+                    let depths = walked
+                        .iter()
+                        .filter(|drawn| drawn.parts.iter().any(|part| Some(part.node) == projectors));
+
+                    for (index, drawn) in depths.enumerate() {
+                        self.encode_projector_depth(&mut encoder, &encode, parts.as_mut(), (drawn, index));
+                    }
+                }
                 // What the engine encoded so far submitted (the scene's depth they test against), then the page draws
                 // its custom layers and submits its own work, laid over the frame at their places in the frame's pass
                 Id::PageLayers => {
@@ -833,33 +844,34 @@ impl Engine {
                 // The quads' images, behind what stands before them; a panorama's images over the scene, the
                 // projectors' images, then what can be seen from the viewshed's observers, over everything
                 Id::Overlays => {
-                    let quads: Vec<_> = self.scene_quads().collect();
+                    // The walk's parts of the images in the scene: those on quads, the panoramas', the projectors'
+                    let overlays = node_name(Id::Overlays);
+                    let images: Vec<&isard_graphic_engine::renderer::graph::Part<'_, View>> = node(Id::Frame)
+                        .into_iter()
+                        .flat_map(|drawn| &drawn.parts)
+                        .filter(|part| Some(part.node) == overlays)
+                        .collect();
+                    let draw_images = |pass: &mut _, lists: &[isard_graphic_engine::renderer::graph::Listed<'_>]| {
+                        for l in lists {
+                            crate::layer::encode_list(pass, (l.list, l.resources), &encode);
+                        }
+                    };
 
-                    if !quads.is_empty() {
+                    if let Some(quads) = images.first().filter(|part| !part.lists.is_empty()) {
                         pass.part(Part::Projectors);
-                    }
-                    for quad in quads {
-                        crate::layer::encode_list(&mut pass, (quad.list, quad.resources), &encode);
+                        draw_images(&mut pass, &quads.lists);
                     }
                     if self.wants_sights() {
                         pass.part(Part::Viewshed);
                         self.draw_sights(pass.render());
                     }
-                    let panoramas: Vec<_> = self.scene_panoramas().collect();
-
-                    if !panoramas.is_empty() {
+                    if let Some(panoramas) = images.get(1).filter(|part| !part.lists.is_empty()) {
                         pass.part(Part::Panorama);
+                        draw_images(&mut pass, &panoramas.lists);
                     }
-                    for panorama in panoramas {
-                        crate::layer::encode_list(&mut pass, (panorama.list, panorama.resources), &encode);
-                    }
-                    let projectors: Vec<_> = self.scene_projectors().collect();
-
-                    if !projectors.is_empty() {
+                    if let Some(projected) = images.get(2).filter(|part| !part.lists.is_empty()) {
                         pass.part(Part::Projectors);
-                    }
-                    for projector in projectors {
-                        crate::layer::encode_list(&mut pass, (projector.list, projector.resources), &encode);
+                        draw_images(&mut pass, &projected.lists);
                     }
                     if self.wants_viewshed() {
                         pass.part(Part::Viewshed);

@@ -15,9 +15,9 @@ use isard_data::style::layer::{self, LayerRule, ZoomCurve, stops_of};
 use isard_engine::models::HeldModels;
 use isard_engine::tiles3d::tile_mesh;
 use isard_graphic_engine::renderer::collisions;
-use isard_graphic_engine::renderer::draw::{DrawList, Pass, Resources};
-use isard_graphic_engine::renderer::frame::{Scene, Targets, walk};
-use isard_graphic_engine::renderer::graph::{Drawn, Part};
+use isard_graphic_engine::renderer::draw::{DrawList, Resources};
+use isard_graphic_engine::renderer::frame::{Scene, SceneImages, Targets, walk};
+use isard_graphic_engine::renderer::graph::Drawn;
 use isard_graphic_engine::renderer::ground::{Clock, Grid, Ground, Look};
 use isard_graphic_engine::renderer::images;
 use isard_graphic_engine::renderer::meshes::UploadedMesh;
@@ -266,6 +266,7 @@ fn compare_cut(
         copies: &[],
         shadows: None,
         depth_copy: None,
+        images: SceneImages::default(),
         clip: *clip,
     };
 
@@ -310,6 +311,7 @@ fn compare_sunlit(
         copies: &[],
         shadows: Some(shadows.drawn(&sun_view)),
         depth_copy: None,
+        images: SceneImages::default(),
         clip: isard_graphic_engine::renderer::view::NO_CLIP,
     };
 
@@ -457,6 +459,7 @@ fn projections() {
     panorama.prepare(gpu, &settings.frame(&mut cameras, (&view, canvas, false), camera_depth));
 
     let lists: Vec<(&DrawList, &dyn Resources)> = layers.iter().map(|l| (l.list(), l as &dyn Resources)).collect();
+    // The blocks' depth drawn from the projector before the frame, the images over the frame in their order: the walk's
     let scene = Scene {
         ground: Vec::new(),
         view: &view,
@@ -466,36 +469,14 @@ fn projections() {
         shadows: None,
         depth_copy: None,
         clip: isard_graphic_engine::renderer::view::NO_CLIP,
-    };
-    let mut nodes = walk(&scene, &targets);
-    let at = nodes
-        .iter()
-        .position(|node| node.target.is_none())
-        .expect("the frame's node");
-
-    // The blocks' depth from the projector, before the frame
-    nodes.insert(
-        at,
-        Drawn {
-            view: &from,
-            off_camera: true,
-            clip: isard_graphic_engine::renderer::view::NO_CLIP,
-            target: Some(projector.depth_target(&projector_depth)),
-            parts: vec![Part {
-                node: "projector depths",
-                pass: Pass::Depth,
-                lists: scene.layers.clone(),
-                copies: &[],
-            }],
+        images: SceneImages {
+            depths: vec![(&from, projector.depth_target(&projector_depth))],
+            quads: vec![quad.listed()],
+            panoramas: vec![panorama.listed()],
+            projected: vec![projector.listed()],
         },
-    );
-    // The overlays in the frame's pass, after the layers
-    nodes[at + 1].parts.push(Part {
-        node: "overlays",
-        pass: Pass::Color,
-        lists: vec![quad.listed(), panorama.listed(), projector.listed()],
-        copies: &[],
-    });
+    };
+    let nodes = walk(&scene, &targets);
 
     compare_nodes(&renderer, &nodes, "projections");
 }
@@ -818,6 +799,7 @@ fn frame_time() {
                 copies: &[],
                 shadows: Some(shadows.drawn(&sun_view)),
                 depth_copy: None,
+                images: SceneImages::default(),
                 clip: isard_graphic_engine::renderer::view::NO_CLIP,
             };
             let prepared = start.elapsed().as_secs_f64() * 1000.0;
@@ -1438,6 +1420,7 @@ fn effect_ids() {
         copies: &[],
         shadows: None,
         depth_copy: None,
+        images: SceneImages::default(),
         clip: isard_graphic_engine::renderer::view::NO_CLIP,
     };
 
@@ -1824,6 +1807,7 @@ fn splats_picture(name: &str, clip: Option<&[f64]>) {
         copies: &[],
         shadows: None,
         depth_copy: None,
+        images: SceneImages::default(),
         clip: cut,
     };
 
@@ -2468,6 +2452,7 @@ fn blocks_with_effects() {
         copies: &[],
         shadows: None,
         depth_copy: None,
+        images: SceneImages::default(),
         clip: isard_graphic_engine::renderer::view::NO_CLIP,
     };
 
@@ -2604,6 +2589,7 @@ fn depth_copy() {
         copies: &[],
         shadows: None,
         depth_copy: Some(copy.listed()),
+        images: SceneImages::default(),
         clip: isard_graphic_engine::renderer::view::NO_CLIP,
     };
 
