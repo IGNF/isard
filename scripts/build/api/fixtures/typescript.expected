@@ -130,25 +130,29 @@ export class DotLayer<P = Properties> extends FeatureLayer<P, DotStyle<P>> {
 /** The declared feature layers of every trade, as the map adds them: `map.add`'s descriptions and dispatch, the
  * bindings' keys */
 
+import type { MarkLayer, MarkOptions } from '../cartography/marks.api.ts';
 import type { DotLayer, DotOptions } from '../data/features.api.ts';
 import type { Properties } from '../util/geojson.ts';
 
 /** The declared feature layers' types */
-export type FeatureLayerType = 'dots';
+export type FeatureLayerType = 'dots' | 'marks';
 
 /** The declared feature layers' descriptions (`map.add`'s `{ type, …options }`) */
 export type FeatureLayerSpec<P = Properties> =
   | ({ type: 'dots' } & DotOptions<P>)
+  | ({ type: 'marks' } & MarkOptions<P>)
   ;
 
 /** The handle of a declared feature layer, by its type */
 export interface FeatureLayerHandles<P = Properties> {
   dots: DotLayer<P>;
+  marks: MarkLayer<P>;
 }
 
 /** @internal The keys `setStyle` takes, by type: all of them but the data */
 export const FEATURE_LAYER_STYLE_KEYS: Record<FeatureLayerType, 'all'> = {
   dots: 'all',
+  marks: 'all',
 };
 
 /** @internal The keys a layer takes at its creation only, by type: a change makes it anew */
@@ -160,9 +164,10 @@ export const FEATURE_LAYER_CREATION_KEYS: Partial<Record<FeatureLayerType, Reado
  * `setValues`) */
 export const FEATURE_LAYER_OWN_SETTERS: Record<FeatureLayerType, ReadonlySet<string>> = {
   dots: new Set(['data', 'filter', 'values']),
+  marks: new Set(['data', 'filter']),
 };
 
-const FEATURE_LAYER_TYPES: ReadonlySet<string> = new Set<FeatureLayerType>(['dots']);
+const FEATURE_LAYER_TYPES: ReadonlySet<string> = new Set<FeatureLayerType>(['dots', 'marks']);
 
 /** @internal Whether a description is a declared feature layer's */
 export const isFeatureLayerSpec = <P>(spec: { type: string }): spec is FeatureLayerSpec<P> =>
@@ -171,6 +176,7 @@ export const isFeatureLayerSpec = <P>(spec: { type: string }): spec is FeatureLa
 /** The map these layers are added to: its methods of the declared layers */
 interface FeatureLayerMap {
   addDots<P>(options: DotOptions<P>): DotLayer<P>;
+  addMarks<P>(options: MarkOptions<P>): MarkLayer<P>;
 }
 
 /** @internal Adds a declared feature layer by its description */
@@ -181,8 +187,73 @@ export const addFeatureLayer = <P>(
   switch (spec.type) {
     case 'dots':
       return map.addDots<P>(spec);
+    case 'marks':
+      return map.addMarks<P>(spec);
   }
 };
+
+
+── packages/typescript/src/cartography/marks.api.ts
+// Made by `bun run api` from the Rust declarations (scripts/build/api.json): not to edit
+/** MarkLayer, declared in Rust: its style and options, their defaults, its class over its base */
+
+import type { GeoMap } from '../map.ts';
+import type { FeatureData, Styled } from '../data/features.ts';
+import type { Placement } from '../types.ts';
+import type { Properties } from '../util/geojson.ts';
+import { MarkLayerBase } from './marks.ts';
+
+/** A mark layer's style */
+export interface MarkStyle<P = Properties> {
+  /** Whether the layer shows */
+  visible: boolean;
+  /** The text of each mark */
+  text: Styled<string, P>;
+}
+
+/** What `addMarks` takes */
+export interface MarkOptions<P = Properties> extends Partial<MarkStyle<P>>, Placement {
+  /** Point features */
+  data: FeatureData<P>;
+}
+
+/** MarkOptions as the layer's style: its defaults, then the options given */
+export const markStyle = <P>(options: MarkOptions<P>): MarkStyle<P> => {
+  const { data: _, before: __, ...rest } = options;
+
+  return { visible: true, text: '', ...rest };
+};
+
+/** Marks from GeoJSON points, over a base of their own */
+export class MarkLayer<P = Properties> extends MarkLayerBase<P> {
+  /** @internal Made and placed by `map.addMarks` */
+  constructor(map: GeoMap, options: MarkOptions<P>) {
+    super(map, options.data, markStyle(options));
+  }
+
+  /** Its style; a change gives some of it */
+  setStyle(style: Partial<MarkStyle<P>>): void {
+    this.style = { ...this.style, ...style };
+    if (this.id >= 0) this.sendStyle(this.map.engine, this.id, this.style);
+    this.map.requestRender();
+  }
+
+  /** Its style; a change gives some of it */
+  getStyle(): MarkStyle<P> {
+    return this.style;
+  }
+
+  /** Shows or hides the layer */
+  setVisible(visible: boolean): void {
+    this.setStyle({ visible });
+  }
+
+  /** Replaces the features */
+  setData(data: FeatureData<P>): void {
+    this.replaceData(data);
+  }
+
+}
 
 
 ── packages/typescript/src/map.api.ts
@@ -193,6 +264,7 @@ import {
   DotLayer,
   type DotOptions,
 } from './data/features.api.ts';
+import { MarkLayer, type MarkOptions } from './cartography/marks.api.ts';
 import type { Layer } from './layers/layers.ts';
 import { PinLayer, type PinOptions, type FlagOptions } from './city/pins.api.ts';
 import { flagOptions } from './city/pin-numbers.ts';
@@ -224,6 +296,11 @@ export abstract class GeoMapApi {
   /** Dots from GeoJSON points */
   addDots<P = Record<string, unknown>>(options: DotOptions<P>): DotLayer<P> {
     return this.place(new DotLayer<P>(this.host, options), options.before);
+  }
+
+  /** Marks from GeoJSON points, over a base of their own */
+  addMarks<P = Record<string, unknown>>(options: MarkOptions<P>): MarkLayer<P> {
+    return this.place(new MarkLayer<P>(this.host, options), options.before);
   }
 
   /** Pins at places, a layer the map adds */

@@ -65,8 +65,8 @@ export {
 export { type NitfOptions, nitfGrid } from './cartography/nitflayer.ts';
 export { type OgcSource, type OgcSourceOptions, ogcSource } from './cartography/ogcapi.ts';
 export { RasterLayer, type RasterOptions } from './cartography/raster.api.ts';
-export type { Overlap, SymbolOptions, SymbolStyle } from './cartography/symbols.ts';
-export { SymbolLayer } from './cartography/symbols.ts';
+export type { SymbolOptions, SymbolStyle } from './cartography/symbols.api.ts';
+export { SymbolLayer } from './cartography/symbols.api.ts';
 export { VectorLayer, type VectorsOptions } from './cartography/vectors.api.ts';
 export type { VectorFeature, VectorLayerStyle } from './cartography/vectors.ts';
 export { isStreet } from './cartography/vectortiles/companions.ts';
@@ -285,6 +285,7 @@ export type {
   ModelInstance,
   ModelPath,
   ModelPosition,
+  Overlap,
   PointCloudFile,
   PointCloudFiles,
   PointCloudFilesSource,
