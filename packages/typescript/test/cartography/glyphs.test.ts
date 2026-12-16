@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { codes, type Glyph, Glyphs, shape } from '../../src/cartography/glyphs.ts';
 import type { Engine } from '../../src/wasm/isard_webgpu.js';
+import { fakeAtlases } from './fake-atlases.ts';
 
 const glyph = (x: number): Glyph => ({ width: 10, height: 12, left: 1, top: 10, advance: 12, x, y: 0 });
 const glyphs = new Map<number, Glyph>([...'abc'].map((ch, i) => [ch.codePointAt(0) ?? 0, glyph(i * 20)]));
@@ -110,86 +111,49 @@ const rangeFile = (first: number, count: number, side: number): ArrayBuffer => {
 };
 
 describe('glyph atlas', () => {
-  test('pages are added when the atlas is full, the glyphs placed keep their coordinates', async () => {
-    const calls: { pages: number[]; updates: [number, number, number][] } = { pages: [], updates: [] };
+  test("a range's glyphs given to the engine in one call, each with its code point, their places kept", async () => {
+    const calls: [string[], number[], number][] = [];
+    const atlases = fakeAtlases();
     const engine = {
-      setGlyphPages: (_w: number, _h: number, pages: number) => calls.pages.push(pages),
-      updateGlyphPage: (page: number, _x: number, y: number, _w: number, h: number) => calls.updates.push([page, y, h]),
-    };
+      addGlyphs: (fonts: string[], glyphs: Uint32Array, bitmaps: Uint8Array) => {
+        calls.push([fonts, [...glyphs], bitmaps.length]);
+
+        return atlases.addGlyphs(fonts, glyphs);
+      },
+    } as unknown as Engine;
     const original = globalThis.fetch;
 
-    // 100 px glyphs (106 px bitmaps): 16 per 512 px page
-    globalThis.fetch = (async () => new Response(rangeFile(0, 40, 100))) as unknown as typeof fetch;
+    // Three 100 px glyphs (106 px bitmaps)
+    globalThis.fetch = (async () => new Response(rangeFile(0, 3, 100))) as unknown as typeof fetch;
     try {
-      const atlas = new Glyphs('{fontstack}/{range}', 512);
+      const atlas = new Glyphs(() => engine, '{fontstack}/{range}');
+      const glyphs = await atlas.load('f', [0, 1, 2]);
 
-      atlas.attach(engine as unknown as Engine);
-
-      const glyphs = await atlas.load('f', [0]);
-
-      expect(atlas.atlasSize).toBe(512);
-      expect(atlas.pageCount).toBe(3);
-      // The engine's pages doubled: 1, 2, 4
-      expect(calls.pages).toEqual([1, 2, 4]);
-
-      const placed = [...glyphs.values()];
-
-      expect(placed.length).toBe(40);
-      placed.forEach((g) => {
-        expect(g.page).toBeDefined();
-
-        // Rows of the pages before its own, then its place in it
-        const local = (g.y ?? 0) - (g.page ?? 0) * 512;
-
-        expect(local).toBeGreaterThanOrEqual(0);
-        expect(local + 106).toBeLessThanOrEqual(512);
-        expect((g.x ?? 0) + 106).toBeLessThanOrEqual(512);
-      });
-      expect(new Set(placed.map((g) => g.page))).toEqual(new Set([0, 1, 2]));
-      // No two glyphs at the same place
-      expect(new Set(placed.map((g) => `${g.x},${g.y}`)).size).toBe(40);
-      // Every upload inside an allocated page
-      calls.updates.forEach(([page, y, h]) => {
-        expect(page).toBeLessThan(4);
-        expect(y + h).toBeLessThanOrEqual(512);
-      });
-
-      // A glyph on the third page: its quad's atlas rows past the first two pages
-      const last = glyphs.get(39);
-
-      expect(last?.page).toBe(2);
-
-      const { quads } = shape([{ text: String.fromCodePoint(39) }], () => glyphs, options);
-
-      expect(quads[0]?.[5]).toBeGreaterThanOrEqual(1024);
+      expect(calls).toEqual([[['f'], [0, 0, 106, 106, 0, 1, 106, 106, 0, 2, 106, 106], 3 * 106 * 106]]);
+      expect([...glyphs.values()].map((g) => [g.x, g.y])).toEqual([
+        [1, 1],
+        [108, 1],
+        [215, 1],
+      ]);
+      // Loaded: not given again
+      await atlas.load('f', [1]);
+      expect(calls.length).toBe(1);
     } finally {
       globalThis.fetch = original;
     }
   });
 
-  test('the pages sent again (a new engine, more pages) are sent down to their last glyph only', async () => {
-    const updates: [number, number, number, number][] = [];
-    const engine = {
-      setGlyphPages: () => undefined,
-      updateGlyphPage: (page: number, _x: number, y: number, _w: number, h: number, data: Uint8Array) =>
-        updates.push([page, y, h, data.length]),
-    };
+  test('without an engine (after a GPU loss): the range loaded again on its next use', async () => {
+    let engine: Engine = { addGlyphs: () => undefined } as unknown as Engine;
     const original = globalThis.fetch;
 
-    // Three 100 px glyphs: one shelf of 106 rows, under the page's blank top row
-    globalThis.fetch = (async () => new Response(rangeFile(0, 3, 100))) as unknown as typeof fetch;
+    globalThis.fetch = (async () => new Response(rangeFile(0, 1, 10))) as unknown as typeof fetch;
     try {
-      const atlas = new Glyphs('{fontstack}/{range}', 512);
+      const atlas = new Glyphs(() => engine, '{fontstack}/{range}');
 
-      atlas.attach(engine as unknown as Engine);
-      // An empty atlas: nothing to send
-      expect(updates).toEqual([]);
-      await atlas.load('f', [0]);
-      expect(updates).toEqual([[0, 1, 106, 106 * 512]]);
-      updates.length = 0;
-      // After a device loss: the page from its top
-      atlas.attach(engine as unknown as Engine);
-      expect(updates).toEqual([[0, 0, 107, 107 * 512]]);
+      expect((await atlas.load('f', [0])).size).toBe(0);
+      engine = { addGlyphs: () => Int32Array.of(7, 9) } as unknown as Engine;
+      expect((await atlas.load('f', [0])).get(0)).toMatchObject({ x: 7, y: 9 });
     } finally {
       globalThis.fetch = original;
     }
