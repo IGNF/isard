@@ -36,6 +36,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The images in the scene drawn on Metal too: `isard-metal` draws the lists of
+  `isard-graphic-engine::renderer::projections` (a photo on a quad, an image thrown from a camera with its depth of the
+  scene, a panorama), compared image by image with wgpu by the picture `projections` (`renderers/wgpu/data/native`).
+  Metal's memory makes a still picture's mipmaps (`Gpu::picture`) and copies an image of any width (`copy_image`). A
+  panorama's and a projector's numbers of a frame are made once, in `isard-layers::imagery` (`Settings::frame`,
+  `Projector::frame`); the wgpu engine takes an image in the scene natively (`set_scene_image_frame` with decoded
+  pixels).
+
 - `map.addPanoramas` returns the panoramas at once, declared in Rust and generated like the other layers: a vehicle's
   panoramas are in `list` once `ready` resolves (`show`, `enter` and `go` wait for their files themselves), 360°
   photos at once; `PanoramaOptions` is one type (`CalibratedPanoramaOptions` and `PhotoPanoramaOptions` are gone). The

@@ -29,7 +29,8 @@ of `isard-rhi`; the crate then goes.
 tiles, the ground and the relief, the backdrop, the sun's shadows and the night, the effects, the circle, line, fill and
 volume layers, the network, the flows, the labels, the models, the 3D Tiles and their splats: `tiles3d_splats`, the
 point clouds with and without Eye-Dome Lighting: `copc`, `copc_edl`; each cut by a clipping volume too:
-`tiles3d_clipped`, `tiles3d_splats_clipped`, `copc_clipped`, `copc_edl_clipped`) with the scene's layers
+`tiles3d_clipped`, `tiles3d_splats_clipped`, `copc_clipped`, `copc_edl_clipped`; the images in the scene:
+`projections`, a photo on a quad, an image thrown from a camera and a panorama) with the scene's layers
 (`isard-scene`) in Metal's memory, draws them from the same draw lists, the same WGSL and the same material
 descriptions, and compares them with wgpu's pictures: every one 0 pixels apart; its picking answers as wgpu's at a grid
 of points. The splats sorted and projected by Metal's compute (`Renderer::dispatch`: the scene's dispatches,

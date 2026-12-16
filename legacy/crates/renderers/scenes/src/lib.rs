@@ -1256,3 +1256,98 @@ pub fn custom_material() -> isard_graphic_engine::renderer::custom::CustomMateri
         pickable: true,
     }
 }
+
+/// Longitude and latitude (degrees) of a place `east` and `north` metres of `CENTER`, on the ellipsoid's equatorial
+/// sphere (close enough over a few hundred metres)
+fn lon_lat_of(east: f64, north: f64) -> (f64, f64) {
+    const RADIUS: f64 = 6_378_137.0;
+
+    (
+        CENTER.0 + (east / (RADIUS * CENTER.1.to_radians().cos())).to_degrees(),
+        CENTER.1 + (north / RADIUS).to_degrees(),
+    )
+}
+
+/// `projections`' quad west of the blocks, leaning back: its corners from the image's top left, clockwise, each its
+/// longitude, latitude (degrees) and metres above the ground
+#[must_use]
+pub fn projected_quad() -> [[f64; 3]; 4] {
+    [
+        (-290.0, 100.0, 90.0),
+        (-170.0, 100.0, 90.0),
+        (-150.0, 0.0, 0.0),
+        (-310.0, 0.0, 0.0),
+    ]
+    .map(|(east, north, up)| {
+        let (lon, lat) = lon_lat_of(east, north);
+
+        [lon, lat, up]
+    })
+}
+
+/// `projections`' camera an image is thrown from: south of the blocks, above them, looking north down onto them
+#[must_use]
+pub fn projector_camera() -> isard_layers::imagery::projector::ProjectorCamera {
+    let (lon, lat) = lon_lat_of(-40.0, -260.0);
+
+    isard_layers::imagery::projector::ProjectorCamera {
+        position: [lon, lat],
+        height: Some(220.0),
+        range: Some(700.0),
+        direction: Some(-10.0),
+        tilt: Some(-40.0),
+        fov: Some(40.0),
+        ..isard_layers::imagery::projector::ProjectorCamera::default()
+    }
+}
+
+/// `projections`' 360° panorama in the street between the blocks' two eastern columns: its longitude, latitude
+/// (degrees), height (metres above the ellipsoid), and its camera facing east
+#[must_use]
+pub fn panorama_place() -> ((f64, f64, f64), isard_layers::imagery::read::CameraCalibration) {
+    let (lon, lat) = lon_lat_of(90.0, -30.0);
+
+    (
+        (lon, lat, 3.0),
+        isard_layers::imagery::read::CameraCalibration::photo(90.0),
+    )
+}
+
+/// The panorama's frame turned to east, north, up as it is (row-major)
+pub const PANORAMA_ROTATION: [f64; 9] = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
+
+/// The panorama's backdrop sphere (metres)
+pub const PANORAMA_RADIUS: f64 = 500.0;
+
+/// An image of `projections` of `width` × `height` pixels, opaque: bands of `colors` across, darker squares of 8
+/// pixels, a white border of 2, so that its corners, its way up and its sampling show
+#[must_use]
+pub fn projected_picture(width: u32, height: u32, colors: [[u8; 3]; 3]) -> Vec<u8> {
+    (0..height)
+        .flat_map(|y| (0..width).map(move |x| (x, y)))
+        .flat_map(|(x, y)| {
+            let border = x < 2 || y < 2 || x + 2 >= width || y + 2 >= height;
+            let [r, g, b] = colors[(x * 3 / width) as usize];
+            let dark = if (x / 8 + y / 8) % 2 == 0 { 1.0 } else { 0.7 };
+            let shade = |c: u8| (f64::from(c) * dark) as u8;
+
+            if border {
+                [255; 4]
+            } else {
+                [shade(r), shade(g), shade(b), 255]
+            }
+        })
+        .collect()
+}
+
+/// The pictures of `projections`: the quad's, the projector's and the panorama's (width, height, pixels)
+#[must_use]
+pub fn projections_pictures() -> [(u32, u32, Vec<u8>); 3] {
+    let picture = |(width, height), colors| (width, height, projected_picture(width, height, colors));
+
+    [
+        picture((96, 64), [[220, 60, 40], [240, 200, 40], [60, 160, 70]]),
+        picture((128, 72), [[40, 90, 220], [230, 230, 230], [200, 40, 160]]),
+        picture((256, 128), [[250, 140, 20], [20, 180, 200], [120, 60, 200]]),
+    ]
+}

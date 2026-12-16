@@ -10,8 +10,8 @@
 
 use super::device::Device;
 use crate::memory::{
-    self, ArrayFormat, BlockFormat, BlockFormats, Buffer, BufferUse, Gpu, Handle, Image, ImageLevel, Object, Released,
-    Slots, TABLE_WIDTH, Table, TableFormat, TargetFormat, table_size,
+    self, ArrayFormat, BlockFormat, BlockFormats, Buffer, BufferUse, Gpu, Handle, Image, ImageLevel, ImageSource,
+    Object, Released, Slots, TABLE_WIDTH, Table, TableFormat, TargetFormat, table_size,
 };
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
@@ -257,6 +257,28 @@ impl Memory {
     }
 
     /// Copies `bytes` into what `copy` writes, through a staging buffer, in the frame's copies
+    /// An RGBA8 texture of `width` × `height` (within `MAX_SIDE`) the GPU reads, its levels down to 1 × 1 when
+    /// `mipmapped`, its content written after by copies
+    fn rgba_texture(&self, (width, height): (u32, u32), mipmapped: bool) -> Result<MetalTexture, String> {
+        let levels = if mipmapped { width.max(height).bit_width() } else { 1 };
+        let descriptor = MTLTextureDescriptor::new();
+
+        descriptor.setTextureType(MTLTextureType::Type2D);
+        descriptor.setPixelFormat(MTLPixelFormat::RGBA8Unorm);
+        // SAFETY: a size within the largest 2D texture of the GPUs Metal runs on, its levels down to 1 × 1
+        unsafe {
+            descriptor.setWidth(width as usize);
+            descriptor.setHeight(height as usize);
+            descriptor.setMipmapLevelCount(levels as usize);
+        }
+        descriptor.setStorageMode(MTLStorageMode::Private);
+        descriptor.setUsage(MTLTextureUsage::ShaderRead);
+
+        self.device
+            .newTextureWithDescriptor(&descriptor)
+            .ok_or_else(|| format!("an image of {width} × {height}"))
+    }
+
     fn copy(
         &self,
         bytes: &[u8],
@@ -581,24 +603,7 @@ impl Gpu for Memory {
             return Err(format!("an image of {width} × {height}: {} bytes", rgba.len()));
         }
 
-        let levels = if mipmapped { width.max(height).bit_width() } else { 1 };
-        let descriptor = MTLTextureDescriptor::new();
-
-        descriptor.setTextureType(MTLTextureType::Type2D);
-        descriptor.setPixelFormat(MTLPixelFormat::RGBA8Unorm);
-        // SAFETY: a size within the largest 2D texture of the GPUs Metal runs on, its levels down to 1 × 1
-        unsafe {
-            descriptor.setWidth(width as usize);
-            descriptor.setHeight(height as usize);
-            descriptor.setMipmapLevelCount(levels as usize);
-        }
-        descriptor.setStorageMode(MTLStorageMode::Private);
-        descriptor.setUsage(MTLTextureUsage::ShaderRead);
-
-        let texture = self
-            .device
-            .newTextureWithDescriptor(&descriptor)
-            .ok_or_else(|| format!("an image of {width} × {height}"))?;
+        let texture = self.rgba_texture((width, height), mipmapped)?;
 
         self.copy(&rgba[..bytes], |encoder, staging| {
             // SAFETY: the staging buffer holds the image's `height` rows of `width` texels, its level 0 as large;
@@ -736,6 +741,57 @@ impl Gpu for Memory {
                 );
             }
         });
+    }
+
+    fn copy_image(&self, image: ImageSource<'_>, array: &Image, layer: u32) -> Result<(), String> {
+        let ImageSource::Rgba(pixels) = image;
+        let objects = self.objects();
+        let Some(texture) = objects.texture(array.object()) else {
+            return Ok(());
+        };
+        // The image as wide as the layer, as many of its rows as the layer holds
+        let width = texture.width();
+        let height = (pixels.len() / (width * 4).max(1)).min(texture.height());
+        let bytes = width * height * 4;
+
+        self.copy(&pixels[..bytes], |encoder, staging| {
+            // SAFETY: the staging buffer holds `height` rows of `width` texels, within the layer; Metal's command buffer
+            // keeps both alive
+            unsafe {
+                encoder.copyFromBuffer_sourceOffset_sourceBytesPerRow_sourceBytesPerImage_sourceSize_toTexture_destinationSlice_destinationLevel_destinationOrigin(
+                    staging,
+                    0,
+                    width * 4,
+                    bytes,
+                    MTLSize {
+                        width,
+                        height,
+                        depth: 1,
+                    },
+                    texture,
+                    layer as usize,
+                    0,
+                    MTLOrigin { x: 0, y: 0, z: 0 },
+                );
+            }
+            // A still picture's mipmaps (`picture`), made again from the image copied
+            if texture.mipmapLevelCount() > 1 {
+                encoder.generateMipmapsForTexture(texture);
+            }
+        });
+
+        Ok(())
+    }
+
+    fn picture(&self, (width, height): (u32, u32), mipmapped: bool) -> Result<Image, String> {
+        if width.max(height) > MAX_SIDE || width == 0 || height == 0 {
+            return Err(format!("a picture of {width} × {height}, past {MAX_SIDE}"));
+        }
+
+        let texture = self.rgba_texture((width, height), mipmapped)?;
+        let Handle(id) = self.objects.borrow_mut().images.insert(texture);
+
+        Ok(Image::new(id, self.released.clone()))
     }
 
     fn read(&self, image: &Image, region: (u32, u32, u32, u32)) -> memory::Read {
