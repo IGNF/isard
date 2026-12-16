@@ -229,6 +229,7 @@ impl<L: LayerState + ?Sized, C> VectorTileMap for Map<L, C> {
             if let Some(at) = moved {
                 entry.tiles = self.moved_labels.swap_remove(at).1;
             }
+            entry.tiles.set_zooms(labels);
         }
 
         let draped = self
@@ -566,13 +567,16 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
     }
 
     /// The frame's step for the vector tiles' labels, before its draw: each vector tile layer with labels gives its
-    /// symbol layer the labels of its tiles drawn, joined (`TiledLabels::joined`), when they changed
+    /// symbol layer the labels of its tiles drawn, joined (`TiledLabels::joined`), when they or the style layers the
+    /// map's zoom shows changed
     ///
     /// # Errors
     ///
     /// The labels need a table past the GPU's largest texture (the symbol layer keeps its labels)
     pub fn show_vector_tile_labels(&mut self, gpu: &dyn Gpu) -> Result<(), String> {
         let mut joined = Vec::new();
+        // The style layers' zoom ranges are judged by the map's zoom, not by their tiles'
+        let zoom = self.nav.camera.zoom;
 
         for (&id, labels) in &mut self.vector_labels {
             let (Some(symbols), Some(layer)) = (labels.symbols, self.layers.scene_layer::<VectorLayer>(id)) else {
@@ -581,7 +585,7 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
             let tree = layer.streaming.tree();
             let drawn: Vec<u64> = layer.drawn().iter().map(|&node| tree.key(node)).collect();
 
-            if let Some(list) = labels.tiles.joined(&drawn) {
+            if let Some(list) = labels.tiles.joined(&drawn, zoom) {
                 joined.push((symbols, list));
             }
         }

@@ -13,6 +13,7 @@
 use super::placement::{Built, LABEL_FLOATS, Labels, QUAD_FLOATS, Quad, TEXELS, build};
 use super::tile::TileLabels;
 use crate::Frame;
+use crate::maplibre_style::json::Json;
 use glam::DVec2;
 use isard_data::style::layer::{stops, stops_of};
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Passes, Resources, Span};
@@ -237,8 +238,12 @@ impl isard_map::map::layers::Layer for SymbolLayer {}
 pub struct TiledLabels {
     /// Each tile's labels by the tile's key, with the key of the source tile it was cut from
     tiles: HashMap<u64, (u64, TileLabels)>,
-    /// The tiles joined last, in their order; None: none yet, or a tile's labels changed since
-    joined: Option<Vec<u64>>,
+    /// Each style layer's zoom range, by its index in the labels' style (`set_zooms`): its labels show while the
+    /// map's zoom is in it, whatever the zoom of the tile they were cut at
+    zooms: Vec<[f64; 2]>,
+    /// The tiles joined last, in their order, and the style layers shown then; None: none yet, or a tile's labels
+    /// changed since
+    joined: Option<(Vec<u64>, Vec<bool>)>,
 }
 
 /// The labels of several tiles in one list, as the symbol layer takes them (`SymbolLayer::set_labels`)
@@ -268,10 +273,37 @@ impl TiledLabels {
         self.tiles.remove(&tile);
     }
 
-    /// The labels of the tiles `drawn` (their keys) that have some, joined (`join`); None when they are those joined
-    /// last. The tiles in `MapLibre`'s placement order: the deepest level first (the tiles near the camera in a tilted
-    /// view win the collisions over the coarser ones far away), then by column and row
-    pub fn joined(&mut self, drawn: &[u64]) -> Option<JoinedLabels> {
+    /// The zoom ranges of the style layers of `labels`, the labels' style (`VectorTileLayer::with_labels`: its
+    /// `layers`, numbered as the tiles' labels name them): `minzoom` (inclusive) to `maxzoom` (exclusive)
+    pub fn set_zooms(&mut self, labels: &str) {
+        let style = Json::parse(labels).unwrap_or(Json::Null);
+        let layers = style
+            .get("layers")
+            .and_then(Json::as_array)
+            .map_or(&[][..], Vec::as_slice);
+        let zooms: Vec<[f64; 2]> = layers
+            .iter()
+            .map(|layer| {
+                let zoom = |key: &str, fallback: f64| layer.get(key).and_then(Json::as_f64).unwrap_or(fallback);
+
+                [zoom("minzoom", 0.0), zoom("maxzoom", 24.0)]
+            })
+            .collect();
+
+        if zooms != self.zooms {
+            self.zooms = zooms;
+            self.joined = None;
+        }
+    }
+
+    /// The labels of the tiles `drawn` (their keys) that have some, joined (`join`) without those of the style layers
+    /// whose zoom range leaves out `zoom`, the map's; None when they are those joined last. A tile deeper than the
+    /// map's zoom (near the camera in a tilted view) holds the labels of style layers shown from its own level: they
+    /// are hidden until the map's zoom gets there, as `MapLibre` hides a layer by the map's zoom
+    /// (`layer.isHidden(transform.zoom)`). The tiles in `MapLibre`'s placement order: the deepest level first (the
+    /// tiles near the camera in a tilted view win the collisions over the coarser ones far away), then by column and
+    /// row
+    pub fn joined(&mut self, drawn: &[u64], zoom: f64) -> Option<JoinedLabels> {
         let mut present: Vec<u64> = drawn
             .iter()
             .copied()
@@ -284,7 +316,13 @@ impl TiledLabels {
             (Reverse(z), x, y)
         });
 
-        if self.joined.as_ref() == Some(&present) {
+        let shown: Vec<bool> = self.zooms.iter().map(|&[min, max]| zoom >= min && zoom < max).collect();
+
+        if self
+            .joined
+            .as_ref()
+            .is_some_and(|(tiles, layers)| *tiles == present && *layers == shown)
+        {
             return None;
         }
 
@@ -293,9 +331,9 @@ impl TiledLabels {
             .filter_map(|tile| self.tiles.get(tile))
             .map(|(source, labels)| (*source, labels))
             .collect();
-        let joined = join(&tiles);
+        let joined = join(&tiles, &shown);
 
-        self.joined = Some(present);
+        self.joined = Some((present, shown));
 
         Some(joined)
     }
@@ -317,9 +355,10 @@ fn path_starts(labels: &TileLabels) -> Vec<usize> {
 /// The labels of `tiles` (each with the key of its source tile, in their placement order) in one list: the higher style
 /// layers first (they win the collisions), and within a style layer the source tiles in the order of their first
 /// tile, the labels of the tiles cut from one source tile in its order (their `ranks`), as `MapLibre` places an
-/// overscaled tile's symbols; the icons' quads before the glyphs', so that the glyphs are drawn over them
+/// overscaled tile's symbols; the icons' quads before the glyphs', so that the glyphs are drawn over them. Only the
+/// labels of the style layers `shown` says are (by their index; one past its end is)
 #[must_use]
-pub fn join(tiles: &[(u64, &TileLabels)]) -> JoinedLabels {
+pub fn join(tiles: &[(u64, &TileLabels)], shown: &[bool]) -> JoinedLabels {
     let mut layers: Vec<u32> = tiles.iter().flat_map(|(_, t)| t.layers.iter().copied()).collect();
 
     layers.sort_unstable_by(|a, b| b.cmp(a));
@@ -341,6 +380,8 @@ pub fn join(tiles: &[(u64, &TileLabels)]) -> JoinedLabels {
     let mut cursors = vec![0; tiles.len()];
 
     for &layer in &layers {
+        let layer_shown = shown.get(layer as usize).copied().unwrap_or(true);
+
         for (_, group) in &groups {
             let start = order.len();
 
@@ -349,7 +390,9 @@ pub fn join(tiles: &[(u64, &TileLabels)]) -> JoinedLabels {
                 let mut label = cursors[k];
 
                 while labels.layers.get(label) == Some(&layer) {
-                    order.push((k, label));
+                    if layer_shown {
+                        order.push((k, label));
+                    }
                     label += 1;
                 }
                 cursors[k] = label;
@@ -362,7 +405,8 @@ pub fn join(tiles: &[(u64, &TileLabels)]) -> JoinedLabels {
     }
 
     let starts: Vec<Vec<usize>> = tiles.iter().map(|(_, t)| path_starts(t)).collect();
-    let mut index: Vec<Vec<f32>> = tiles.iter().map(|(_, t)| vec![0.0; t.layers.len()]).collect();
+    // Each label's number in the joined list, -1 for one of a style layer not shown
+    let mut index: Vec<Vec<f32>> = tiles.iter().map(|(_, t)| vec![-1.0; t.layers.len()]).collect();
     let mut joined = JoinedLabels {
         anchors: Vec::with_capacity(order.len() * 2),
         boxes: Vec::with_capacity(order.len() * 4),
@@ -392,14 +436,16 @@ pub fn join(tiles: &[(u64, &TileLabels)]) -> JoinedLabels {
     for icons in [true, false] {
         for (k, (_, labels)) in tiles.iter().enumerate() {
             for quad in labels.quads.as_chunks::<QUAD_FLOATS>().0 {
-                if (quad[9] < 0.0) != icons {
+                let label = index[k].get(quad[0] as usize).copied().unwrap_or(-1.0);
+
+                if (quad[9] < 0.0) != icons || label < 0.0 {
                     continue;
                 }
 
                 let at = joined.quads.len();
 
                 joined.quads.extend_from_slice(quad);
-                joined.quads[at] = index[k].get(quad[0] as usize).copied().unwrap_or(0.0);
+                joined.quads[at] = label;
             }
         }
     }
@@ -493,7 +539,7 @@ mod tests {
             tile(&[2], &[1], 10.0),
             tile(&[2], &[0], 20.0),
         );
-        let joined = join(&[(7, &a), (8, &c), (7, &b)]);
+        let joined = join(&[(7, &a), (8, &c), (7, &b)], &[]);
         let xs: Vec<f64> = joined.anchors.iter().step_by(2).copied().collect();
 
         // Layer 2: source 7's labels by rank (b's rank 1, a's rank 3), then source 8's; then layer 1
@@ -515,7 +561,7 @@ mod tests {
         tiled.insert(near_east, near_east, tile(&[0], &[0], 10.0));
         tiled.insert(near_west, near_west, tile(&[0], &[0], 20.0));
 
-        let joined = tiled.joined(&[far, near_east, near_west]).unwrap_or_default();
+        let joined = tiled.joined(&[far, near_east, near_west], 16.0).unwrap_or_default();
         let xs: Vec<f64> = joined.anchors.iter().step_by(2).copied().collect();
 
         assert_eq!(xs, [20.0, 10.0, 0.0]);
@@ -526,11 +572,34 @@ mod tests {
         let mut tiled = TiledLabels::default();
 
         tiled.insert(1, 1, tile(&[0], &[0], 0.0));
-        assert!(tiled.joined(&[1, 2]).is_some());
-        assert!(tiled.joined(&[1, 2]).is_none());
+        assert!(tiled.joined(&[1, 2], 16.0).is_some());
+        assert!(tiled.joined(&[1, 2], 16.0).is_none());
         // A tile without labels drawn changes nothing; one let go does
-        assert!(tiled.joined(&[2, 1]).is_none());
+        assert!(tiled.joined(&[2, 1], 16.0).is_none());
         tiled.remove(1);
-        assert_eq!(tiled.joined(&[1]), Some(JoinedLabels::default()));
+        assert_eq!(tiled.joined(&[1], 16.0), Some(JoinedLabels::default()));
+    }
+
+    #[test]
+    fn a_style_layer_shows_by_the_map_s_zoom_not_by_its_tile_s() {
+        // Style layer 1 from zoom 17: its labels cut in a z17 tile near the camera stay hidden at map zoom 16.5
+        let mut tiled = TiledLabels::default();
+        let near = tile_key(17, 0, 0);
+
+        tiled.set_zooms(r#"{"layers":[{"type":"symbol"},{"type":"symbol","minzoom":17}]}"#);
+        tiled.insert(near, near, tile(&[1, 0], &[0, 1], 0.0));
+
+        let at = |joined: Option<JoinedLabels>| -> Vec<f64> {
+            joined.unwrap_or_default().anchors.iter().step_by(2).copied().collect()
+        };
+
+        assert_eq!(at(tiled.joined(&[near], 16.5)), [1.0]);
+        // The same tiles at the same zoom: not joined again; past 17, the layer shows
+        assert!(tiled.joined(&[near], 16.6).is_none());
+        assert_eq!(at(tiled.joined(&[near], 17.0)), [0.0, 1.0]);
+        // A hidden label's quads go with it: label 0's icon and glyph
+        let joined = tiled.joined(&[near], 16.0).unwrap_or_default();
+
+        assert_eq!(joined.quads.len(), QUAD_FLOATS);
     }
 }
