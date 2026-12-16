@@ -53,6 +53,20 @@ frame on the main thread, the GPU time from the frame's timestamps and by part. 
 headless once loaded and writes it. With `--pick X,Y` it then prints what is at that point (CSS pixels), as a click
 does.
 
+`--projected-image JSON` throws a photo onto the scene from the camera that took it, and `--panoramas JSON` shows the
+first of 360° photos as a panorama, each taking the page's options (`map.addProjectedImage`, `map.addPanoramas`) as
+JSON, on either backend:
+
+```sh
+cargo run --release -p isard-native -- --center 2.3517,48.8567 --zoom 18.9 --pitch 62 --bearing 105 \
+  --projected-image '{"image": "https://panoramax.openstreetmap.fr/derivates/e9/b0/1e/e3/0b13-4cfc-b518-584c97012e8b/sd.jpg",
+  "camera": {"position": [2.351269, 48.856956], "height": 1.6, "direction": 119, "tilt": 26.5, "fov": 43, "range": 300}}'
+```
+
+Videos are not shown natively yet: they need a native video source (frames decoded with their time: AVFoundation on
+Apple's systems, GStreamer or FFmpeg elsewhere) behind a port of the host; a drone video's metadata is already read in
+Rust (`isard_layers::imagery::klv`).
+
 On macOS, `--backend metal` draws the map on Metal without wgpu (#528): the engine without a GPU (`isard-engine`'s
 `Map`, its frame prepared there) drawn by `isard-metal` from the frame's graph into the window's `CAMetalLayer`: the
 same map as through wgpu (the basemap over the relief, the sky and the globe, the buildings, the sun and its shadows,

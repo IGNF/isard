@@ -39,7 +39,11 @@ isard-graphic-engine = { path = "../../crates/technique/graphic-engine", feature
 isard-rhi = { path = "../../crates/systems/rhi", features = ["metal", "wgpu"] }
 isard-wgpu = { path = "../../legacy/crates/renderers/wgpu" }
 # The screenshots written (`--screenshot`, PNG); the images are decoded by `isard-system`'s `native::images`
-image = { version = "0.25", default-features = false, features = ["png"] }
+# and the photos of the images in the scene read (`--projected-image`, `--panoramas`: JPEG, PNG)
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+# The options of the images in the scene, as JSON (`src/app/imagery.rs`)
+serde = { version = "1", features = ["derive"] }
+serde_json.workspace = true
 # The requests: isard's native network (HTTPS, a cache on disk) through the `Fetch` port
 isard-system = { path = "../../crates/systems/system", features = ["native"] }
 # The window, the mouse, the trackpad's gestures and the keys. Without its Wayland decorations drawn by the
