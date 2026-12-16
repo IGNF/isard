@@ -30,6 +30,7 @@ use isard_graphic_engine::renderer::ground::{Grid, Look};
 use isard_graphic_engine::renderer::meshes::UploadedMesh;
 use isard_graphic_engine::renderer::picking::{self, Block, Drawn, Requests};
 use isard_layers::city::placed::models::{BuiltInModel, TreeColors};
+use isard_layers::labels::layer::SymbolLayer;
 use isard_layers::xyz::ground::ground_view;
 use isard_map::camera::Pose;
 use isard_map::camera::View as CameraView;
@@ -59,8 +60,6 @@ use winit::window::{Window, WindowId};
 /// A flight's frames (`--fly`: three seconds at 60 frames a second) and how far east it goes (degrees of longitude)
 const FLIGHT_FRAMES: u32 = 180;
 const FLIGHT_DEGREES: f64 = 6.0;
-/// The largest texture of Apple's GPUs (pixels): the glyph atlas's limit
-const LARGEST_TEXTURE: u32 = 16_384;
 /// The frame's background where nothing is drawn: the application's (`map::BACKGROUND`)
 const CLEAR: [f64; 4] = {
     let [r, g, b] = super::map::BACKGROUND;
@@ -611,6 +610,8 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Drawing {
     }
 
     fn draw(&mut self, output: Output<'_>) -> Result<bool, String> {
+        // The glyphs and icons added since the last frame
+        self.map.atlases.upload(self.renderer.memory())?;
         self.draw_frame(output)
     }
 
@@ -1327,8 +1328,8 @@ impl FrameHooks<dyn SceneLayer, ()> for Hooks<'_> {
             canvas: self.canvas,
             effect_ids: false,
             images: isard_graphic_engine::renderer::frame::FrameImages {
-                glyphs: map.glyphs.as_ref().map(isard_engine::symbols::GlyphAtlas::bound),
-                icons: map.icons.as_ref().map(isard_engine::symbols::IconAtlas::bound),
+                glyphs: map.atlases.glyphs.bound(),
+                icons: map.atlases.icons.bound(),
                 ..isard_graphic_engine::renderer::frame::FrameImages::default()
             },
             now: self.now,
@@ -1457,7 +1458,7 @@ impl MapTarget for Drawing {
     }
 
     fn add_symbols(&mut self) -> Result<u32, String> {
-        let layer = isard_scene::cartography::symbols::SymbolLayer::new(self.renderer.memory())?;
+        let layer = SymbolLayer::new(self.renderer.memory())?;
 
         Ok(self.map.layers.add(Slot::Layer(Box::new(layer))))
     }
@@ -1466,14 +1467,8 @@ impl MapTarget for Drawing {
         self.map.layers.set_rank(id, isard_map::map::layers::Rank::KeptOnTop);
     }
 
-    fn set_glyph_pages(&mut self, width: i32, height: i32, pages: i32) -> Result<(), String> {
-        self.map
-            .set_glyph_pages(self.renderer.memory(), (width, height, pages), LARGEST_TEXTURE)
-    }
-
-    fn update_glyph_page(&mut self, page: i32, x: i32, y: i32, width: i32, height: i32, data: &[u8]) {
-        self.map
-            .update_glyph_page(self.renderer.memory(), page, (x, y, width, height), data);
+    fn add_glyphs(&mut self, fonts: &[String], glyphs: &[u32], bitmaps: &[u8]) -> Result<Vec<i32>, String> {
+        Ok(self.map.add_glyphs(fonts, glyphs, bitmaps))
     }
 
     fn set_symbol_layer(
@@ -1486,8 +1481,9 @@ impl MapTarget for Drawing {
         visible: bool,
         occluded: bool,
     ) {
-        self.map
-            .set_symbol_layer(id, (size, opacity), (min_zoom, max_zoom), (visible, occluded));
+        if let Some(layer) = self.map.layers.scene_layer_mut::<SymbolLayer>(id) {
+            layer.set_style((size, opacity), (min_zoom, max_zoom), (visible, occluded));
+        }
     }
 
     fn set_symbols(
@@ -1499,8 +1495,10 @@ impl MapTarget for Drawing {
         quads: &[f32],
         paths: &[f64],
     ) -> Result<(), String> {
-        self.map
-            .set_symbols(self.renderer.memory(), id, (anchors, boxes, styles), (quads, paths))
+        match self.map.layers.scene_layer_mut::<SymbolLayer>(id) {
+            Some(layer) => layer.set_labels(self.renderer.memory(), (anchors, boxes, styles), quads, paths),
+            None => Ok(()),
+        }
     }
 
     fn bounds(&self) -> Box<[f64]> {

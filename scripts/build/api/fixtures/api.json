@@ -1,5 +1,5 @@
 {
-  "$comment": "A small API for the generator's tests: one feature layer (its class taking the map first) with a shared style and what every feature layer does (a merged setting, a field of it, a method of its base), one layer made by another object (a setting, properties by key, its companions), one setting with a getter, one without, two map methods of the map module's object (one taken again as an option), one event, one layer the map adds that is not a feature layer (a setting, a query, its creation's option)",
+  "$comment": "A small API for the generator's tests: one feature layer (its class taking the map first) with a shared style and what every feature layer does (a merged setting, a field of it, a method of its base), one layer made by another object (a setting, properties by key, its companions), one setting with a getter, one without, two map methods of the map module's object (one taken again as an option), one event, one layer the map adds that is not a feature layer (a setting, a query, its creation's option), one feature layer over a base of its own with its own settings",
   "schema": 1,
   "items": [
     {
@@ -587,6 +587,60 @@
       "doc": "What `addFlag` takes",
       "api": { "options": true },
       "fields": [{ "name": "color", "type": "String", "doc": "Its flag's color", "api": { "required": true } }]
+    },
+    {
+      "kind": "struct",
+      "name": "MarkStyle",
+      "doc": "A mark layer's style",
+      "api": { "style": true },
+      "fields": [
+        { "name": "visible", "type": "bool", "doc": "Whether the layer shows", "api": { "default": "true" } },
+        { "name": "text", "type": "Styled<String>", "doc": "The text of each mark", "api": { "default": "''" } }
+      ]
+    },
+    {
+      "kind": "struct",
+      "name": "MarkOptions",
+      "doc": "What `addMarks` takes",
+      "api": { "options": true },
+      "fields": [{ "name": "data", "type": "Page", "doc": "Point features", "api": { "ts": "FeatureData<P>" } }]
+    },
+    {
+      "kind": "class",
+      "name": "MarkLayer",
+      "doc": "Marks from GeoJSON points, over a base of their own",
+      "api": {
+        "class": true,
+        "options": "MarkOptions",
+        "style": "MarkStyle",
+        "deps": "map: GeoMap",
+        "method": "addMarks",
+        "rows": "points",
+        "base": "MarkLayerBase",
+        "file": "cartography/marks.api.ts",
+        "converters": "./marks.ts"
+      },
+      "deps": [{ "name": "map", "type": "GeoMap" }],
+      "methods": [
+        {
+          "name": "set_style",
+          "doc": "Its style; a change gives some of it",
+          "api": { "setting": "style", "merge": true, "send": "sendStyle" },
+          "params": [{ "name": "style", "type": "Page", "api": { "ts": "MarkStyle<P>" } }]
+        },
+        {
+          "name": "set_visible",
+          "doc": "Shows or hides the layer",
+          "api": { "part": "style" },
+          "params": [{ "name": "visible", "type": "bool", "api": {} }]
+        },
+        {
+          "name": "set_data",
+          "doc": "Replaces the features",
+          "api": { "send": "replaceData" },
+          "params": [{ "name": "data", "type": "Page", "api": { "ts": "FeatureData<P>" } }]
+        }
+      ]
     }
   ],
   "calls": {

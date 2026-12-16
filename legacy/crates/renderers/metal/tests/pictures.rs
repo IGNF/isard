@@ -41,6 +41,7 @@ use isard_layers::feature_layers::lines::LineLayer;
 use isard_layers::fields::layer::{FlowLayer, spawn};
 use isard_layers::imagery::panorama::Settings;
 use isard_layers::imagery::projector::Projector;
+use isard_layers::labels::layer::SymbolLayer;
 use isard_layers::labels::placement as symbols_core;
 use isard_layers::relief::kept::KeptAltitudes;
 use isard_layers::relief::terrain_levels;
@@ -54,7 +55,6 @@ use isard_metal::draw::Renderer;
 use isard_rhi::memory::{ArrayFormat, Gpu, ImageSource, TargetFormat};
 use isard_scene::Frame;
 use isard_scene::backdrop::{Backdrop, depth};
-use isard_scene::cartography::symbols::SymbolLayer;
 use isard_scene::cartography::vectors::VectorLayer;
 use isard_scene::cartography::vectors::tile::Tile as VectorTile;
 use isard_scene::effects::Effects;
@@ -1143,7 +1143,7 @@ fn flow() {
 }
 
 /// `isard-wgpu`'s `symbols`: four words of distance field glyphs placed and faded in, drawn from the scene's symbol
-/// layer (`isard_scene::cartography::symbols`) over a glyph atlas of the GPU's memory
+/// layer (`isard_layers::labels::layer`) over a glyph atlas of the GPU's memory
 #[test]
 fn symbols() {
     let Some(renderer) = Renderer::new() else {

@@ -8,8 +8,13 @@
 //! - `tile`: a vector tile's labels as its task gives them, shaped with the glyph ranges it fetches
 //! - `placement`: a symbol layer's labels, where each lands on screen and which fit in the collision grid the symbol
 //!   layers share (`isard-graphic-engine::renderer::collisions`), their fading
+//! - `layer`: a symbol layer, its labels' quads and the tables its shader reads, its style
+//! - `api`: the symbol layer of the public API (`map.addSymbols`), declared for wasm-facade (never compiled)
 
+#[cfg(isard_api)]
+pub mod api;
 pub mod candidates;
 pub mod glyphs;
+pub mod layer;
 pub mod placement;
 pub mod tile;

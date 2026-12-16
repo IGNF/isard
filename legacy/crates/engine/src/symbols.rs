@@ -1,83 +1,18 @@
-//! The map's labels without a GPU: the glyph and icon atlases its symbol layers read (images of the GPU's memory, written
-//! a region at a time), a symbol layer's labels and style from flat arrays, and their placement (the top layer first,
-//! a label shown only where none placed before it is). Any backend's engine calls it on its map
+//! The map's labels without a GPU: their glyphs and icons added to the map's atlases (packed by the renderer,
+//! `isard_graphic_engine::renderer::glyph_atlas`) and the placement of its symbol layers (`isard_layers::labels::layer`)
+//! in each frame, the top layer first, a label shown only where none placed before it is. Any backend's engine calls
+//! it on its map; what stays here (the order of the layers, the frame's clock, the two eyes) goes to `isard-map` with
+//! the map's layers and frame
 
-use crate::host::Error;
 use crate::layer::LayerState;
-use crate::map::LayerSlots;
 use crate::map::{Map, Slot};
 use glam::DVec2;
-use isard_data::style::layer::stops_of;
 use isard_graphic_engine::renderer::collisions;
 use isard_graphic_engine::renderer::frame::Relief as ReliefPages;
+use isard_layers::labels::layer::SymbolLayer;
 use isard_layers::labels::placement::{Relief, Scene};
 use isard_layers::relief::kept::KeptAltitudes;
 use isard_map::camera::{Camera, View};
-use isard_rhi::memory::{ArrayFormat, Gpu, Image, Object};
-use isard_scene::cartography::symbols::SymbolLayer;
-
-/// Pages of the glyph atlas at most
-pub const MAX_PAGES: u32 = 256;
-
-/// The glyph atlas of a map: signed distances, one byte per texel, in pages of one size (an array of the GPU's memory)
-pub struct GlyphAtlas {
-    image: Image,
-    /// Size of a page
-    size: (u32, u32),
-    /// Pages in use
-    pages: u32,
-}
-
-impl GlyphAtlas {
-    /// What a described group binds, and the size of a page (pixels)
-    #[must_use]
-    pub fn bound(&self) -> (Object, (u32, u32)) {
-        (self.image.object(), self.size)
-    }
-}
-
-/// The icon atlas of a map: RGBA, premultiplied (distance field icons: the distance in alpha), an image of the GPU's
-/// memory
-pub struct IconAtlas {
-    image: Image,
-    /// Its size, pixels
-    size: (u32, u32),
-}
-
-impl IconAtlas {
-    /// What a described group binds, and its size (pixels)
-    #[must_use]
-    pub fn bound(&self) -> (Object, (u32, u32)) {
-        (self.image.object(), self.size)
-    }
-}
-
-/// The size of an atlas of `width` × `height`, if each is positive and within the GPU's largest texture (`most`)
-fn atlas_size(width: i32, height: i32, most: u32) -> Option<(u32, u32)> {
-    let side = |length: i32| {
-        u32::try_from(length)
-            .ok()
-            .filter(|&length| length > 0 && length <= most)
-    };
-
-    Some((side(width)?, side(height)?))
-}
-
-/// Whether a region of `width` × `height` at (`x`, `y`) lies in an image of `size`
-fn region_fits(x: i32, y: i32, width: i32, height: i32, size: (u32, u32)) -> bool {
-    let inside =
-        |at: i32, length: i32, size: u32| at >= 0 && length > 0 && i64::from(at) + i64::from(length) <= i64::from(size);
-
-    inside(x, width, size.0) && inside(y, height, size.1)
-}
-
-/// Bytes of a region of `width` × `height` texels of `texel` bytes, if positive and not overflowing
-fn region_bytes(width: i32, height: i32, texel: usize) -> Option<usize> {
-    usize::try_from(width)
-        .ok()?
-        .checked_mul(usize::try_from(height).ok()?)?
-        .checked_mul(texel)
-}
 
 /// Runs `place` on the placement's scene of `camera` and `view` over `relief` (its tiles and exaggeration, if any)
 pub fn with_scene<T>(
@@ -101,138 +36,25 @@ pub fn with_scene<T>(
 }
 
 impl<L: LayerState + ?Sized, C> Map<L, C> {
-    /// The glyph atlas shared by the symbol layers: `pages` pages of `width` × `height` bytes, made again empty in
-    /// `gpu`'s memory, `most` the GPU's largest texture
-    ///
-    /// # Errors
-    ///
-    /// A size not positive or past the GPU's largest texture, pages not 1 to `MAX_PAGES`, or no array of that size
-    pub fn set_glyph_pages(
-        &mut self,
-        gpu: &dyn Gpu,
-        (width, height, pages): (i32, i32, i32),
-        most: u32,
-    ) -> Result<(), Error> {
-        let pages = u32::try_from(pages).unwrap_or(0);
-        let Some(size) = atlas_size(width, height, most).filter(|_| (1..=MAX_PAGES).contains(&pages)) else {
-            return Err("glyph atlas: a positive size and 1 to 256 pages expected".into());
-        };
-        let image = gpu.atlas(ArrayFormat::R8, size, Some(pages))?;
-
-        self.glyphs = Some(GlyphAtlas { image, size, pages });
-
-        Ok(())
+    /// Glyph bitmaps for the labels, packed into the map's glyph atlas (written to the GPU's memory by the next frame,
+    /// `Atlases::upload`): `glyphs` gives
+    /// for each its font's number in `fonts`, its code point, its bitmap's width and height (its buffer included),
+    /// `bitmaps` them one after the other. A glyph of a font and code point added before keeps its place. The place of
+    /// each (x, y of its texels' top left corner, `y` counting the rows of the pages before its own), -1, -1 for a
+    /// glyph without ink or past the atlas's last page
+    pub fn add_glyphs(&mut self, fonts: &[String], glyphs: &[u32], bitmaps: &[u8]) -> Vec<i32> {
+        self.atlases
+            .glyphs
+            .add_list(fonts, glyphs, bitmaps)
+            .into_iter()
+            .flat_map(|(_, place)| place.map_or([-1, -1], |(x, y)| [x as i32, y as i32]))
+            .collect()
     }
 
-    /// A region of a page of the glyph atlas: `width` × `height` bytes at (`x`, `y`) of the page
-    pub fn update_glyph_page(
-        &self,
-        gpu: &dyn Gpu,
-        page: i32,
-        (x, y, width, height): (i32, i32, i32, i32),
-        data: &[u8],
-    ) {
-        let Some(atlas) = &self.glyphs else {
-            return;
-        };
-        let Some(len) = region_bytes(width, height, 1) else {
-            return;
-        };
-        let Ok(page) = u32::try_from(page) else {
-            return;
-        };
-
-        if data.len() >= len && page < atlas.pages && region_fits(x, y, width, height, atlas.size) {
-            gpu.write_region(
-                &atlas.image,
-                page,
-                (x as u32, y as u32),
-                (width as u32, height as u32),
-                &data[..len],
-            );
-        }
-    }
-
-    /// The icon atlas shared by the symbol layers: `width` × `height` RGBA texels, premultiplied, made again empty in
-    /// `gpu`'s memory, `most` the GPU's largest texture
-    ///
-    /// # Errors
-    ///
-    /// A size not positive or past the GPU's largest texture, or no image of that size
-    pub fn set_icon_atlas(&mut self, gpu: &dyn Gpu, (width, height): (i32, i32), most: u32) -> Result<(), Error> {
-        let Some(size) = atlas_size(width, height, most) else {
-            return Err("icon atlas: a positive size expected".into());
-        };
-        let image = gpu.atlas(ArrayFormat::Rgba8, size, None)?;
-
-        self.icons = Some(IconAtlas { image, size });
-
-        Ok(())
-    }
-
-    /// A region of the icon atlas: `width` × `height` RGBA texels (premultiplied) at (`x`, `y`)
-    pub fn update_icon_atlas(&self, gpu: &dyn Gpu, (x, y, width, height): (i32, i32, i32, i32), data: &[u8]) {
-        let Some(atlas) = &self.icons else {
-            return;
-        };
-        let Some(len) = region_bytes(width, height, 4) else {
-            return;
-        };
-
-        if data.len() >= len && region_fits(x, y, width, height, atlas.size) {
-            gpu.write_region(
-                &atlas.image,
-                0,
-                (x as u32, y as u32),
-                (width as u32, height as u32),
-                &data[..len],
-            );
-        }
-    }
-
-    /// The labels of symbol layer `id` (`SymbolLayer::set_labels`: their anchors, boxes and styles, their glyphs'
-    /// quads, the paths of those along lines), written into `gpu`'s memory
-    ///
-    /// # Errors
-    ///
-    /// A buffer past the GPU's limits
-    pub fn set_symbols(
-        &mut self,
-        gpu: &dyn Gpu,
-        id: u32,
-        (anchors, boxes, styles): (&[f64], &[f32], &[f32]),
-        (quads, paths): (&[f32], &[f64]),
-    ) -> Result<(), Error> {
-        if let Some(layer) = self.layers.scene_layer_mut::<SymbolLayer>(id) {
-            layer.set_labels(gpu, (anchors, boxes, styles), quads, paths)?;
-        }
-
-        Ok(())
-    }
-
-    /// The style of symbol layer `id`: its labels' size and opacity as zoom stops (left as they are where none is
-    /// given), its zoom range, whether it shows, whether what stands hides its labels
-    pub fn set_symbol_layer(
-        &mut self,
-        id: u32,
-        (size, opacity): (&[f32], &[f32]),
-        (min_zoom, max_zoom): (f64, f64),
-        (visible, occluded): (bool, bool),
-    ) {
-        if let Some(layer) = self.layers.scene_layer_mut::<SymbolLayer>(id) {
-            let style = &mut layer.labels.style;
-
-            if let Some(size) = stops_of(size) {
-                style.size = size;
-            }
-            if let Some(opacity) = stops_of(opacity) {
-                style.opacity = opacity;
-            }
-            style.min_zoom = min_zoom;
-            style.max_zoom = max_zoom;
-            style.visible = visible;
-            style.occluded = occluded;
-        }
+    /// An icon of `size` RGBA pixels (not premultiplied), packed into the map's icon atlas (written to the GPU's memory
+    /// by the next frame); its place (its texels' top left corner), none for an empty one or once the atlas is full
+    pub fn add_icon(&mut self, size: (u32, u32), rgba: &[u8]) -> Option<(u32, u32)> {
+        self.atlases.icons.add(size, rgba)
     }
 
     /// Longitudes and latitudes the view covers on the ground, `[west, south, east, north]` (degrees, within the

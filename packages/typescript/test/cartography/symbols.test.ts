@@ -1,9 +1,10 @@
-/** Symbol layers: the labels sent to the engine, and those of groups kept between updates (a vector basemap's tiles) */
+/** Symbol layers: the labels sent to the engine, made again when their style changes */
 import { describe, expect, test } from 'bun:test';
 import type { Glyph } from '../../src/cartography/glyphs.ts';
 import { Icons } from '../../src/cartography/icons.ts';
-import { SymbolLayer, type SymbolOptions, symbolStyle } from '../../src/cartography/symbols.ts';
+import { SymbolLayer, type SymbolOptions } from '../../src/cartography/symbols.api.ts';
 import type { Feature } from '../../src/data/features.ts';
+import { fakeAtlases } from './fake-atlases.ts';
 
 /** Glyphs of every code point but those of `missing`, as a font file would give them */
 function fakeGlyphs(missing = new Set<number>()) {
@@ -12,7 +13,7 @@ function fakeGlyphs(missing = new Set<number>()) {
     Array.from({ length: 96 }, (_, k) => 32 + k)
       .filter((c) => !missing.has(c))
       .forEach((c) => {
-        map.set(c, { width: 10, height: 14, left: 1, top: 12, advance: 12, x: c * 4, y: 0, page: 0 });
+        map.set(c, { width: 10, height: 14, left: 1, top: 12, advance: 12, x: c * 4, y: 0 });
       });
   };
 
@@ -40,7 +41,11 @@ function fakeGlyphs(missing = new Set<number>()) {
 type P = { text: string; icon?: string };
 
 /** A layer on a recording engine; `sent()` waits for the next labels sent */
-const layer = (glyphs = fakeGlyphs(), style: Partial<SymbolOptions<P>> = {}, icons = new Icons()) => {
+const layer = (
+  glyphs = fakeGlyphs(),
+  style: Partial<SymbolOptions<P>> = {},
+  icons = new Icons(() => fakeAtlases() as never),
+) => {
   let resolve: (args: unknown[]) => void = () => {};
   const engine = new Proxy(
     {},
@@ -54,7 +59,7 @@ const layer = (glyphs = fakeGlyphs(), style: Partial<SymbolOptions<P>> = {}, ico
     },
   );
   const host = { engine, glyphs, icons, requestRender() {}, detach() {} };
-  const symbols = new SymbolLayer<P>(host as never, [], symbolStyle<P>({ data: [], text: (p) => p.text, ...style }));
+  const symbols = new SymbolLayer<P>(host as never, { data: [], text: (p) => p.text, ...style });
   const next = () =>
     new Promise<[number, Float64Array, Float32Array, Float32Array, Float32Array]>((r) => {
       resolve = r as never;
@@ -85,91 +90,39 @@ const LABEL = 39;
 /** An image of `w` × `h` pixels */
 const image = (w: number, h: number) => ({ width: w, height: h, data: new Uint8Array(w * h * 4).fill(255) });
 
-describe('symbol groups', () => {
-  test('labels in groups are those of the same features as data, and groups seen before are not shaped again', async () => {
-    const a = [point('ab', 1), point('c', 2)];
-    const b = [point('de', 3)];
-    const c = [point('fgh', 4)];
-    const plain = layer();
-    const expected = await after(plain.next(), () => plain.symbols.setData([...a, ...b, ...c]));
-    const grouped = layer();
-    const got = await after(grouped.next(), () => grouped.symbols.setGroups([a, b, c]));
-
-    [1, 2, 3, 4].forEach((i) => {
-      expect([...(got[i] as Float32Array)]).toEqual([...(expected[i] as Float32Array)]);
-    });
-    expect(grouped.symbols.features).toEqual([...a, ...b, ...c]);
-    // Another order, a new group: only the new group's glyphs are asked for
-    grouped.glyphs.loads.length = 0;
-
-    const d = [point('i', 5)];
-    const moved = await after(grouped.next(), () => grouped.symbols.setGroups([c, d, a]));
-
-    expect(grouped.glyphs.loads).toEqual([['i'.charCodeAt(0)]]);
-
-    const again = await after(plain.next(), () => plain.symbols.setData([...c, ...d, ...a]));
-
-    // The quads' label indices follow the new order
-    [1, 2, 3, 4].forEach((i) => {
-      expect([...(moved[i] as Float32Array)]).toEqual([...(again[i] as Float32Array)]);
-    });
-  });
-
-  test('a new style shapes the groups again', async () => {
+describe('symbol style', () => {
+  test('a new style of the labels shapes them again', async () => {
     const { symbols, glyphs, next } = layer();
-    const a = [point('ab', 1)];
 
-    await after(next(), () => symbols.setGroups([a]));
+    await after(next(), () => symbols.setData([point('ab', 1)]));
     glyphs.loads.length = 0;
     await after(next(), () => symbols.setStyle({ size: 20 }));
     expect(glyphs.loads.length).toBe(1);
+    expect(symbols.getStyle().size).toBe(20);
   });
 
-  test('a group shaped with glyphs missing is shaped again once glyphs arrive, not before', async () => {
-    const glyphs = fakeGlyphs(new Set(['b'.charCodeAt(0)]));
-    const { symbols, next } = layer(glyphs);
-    const a = [point('ab', 1)];
-    const first = await after(next(), () => symbols.setGroups([a]));
-
-    // One glyph: one quad
-    expect(first[4].length).toBe(QUAD);
-    glyphs.loads.length = 0;
-    await after(next(), () => symbols.setGroups([a]));
-    expect(glyphs.loads.length).toBe(0);
-    glyphs.arrive();
-
-    const second = await after(next(), () => symbols.setGroups([a]));
-
-    expect(glyphs.loads.length).toBe(1);
-    expect(second[4].length).toBe(2 * QUAD);
-  });
-
-  test('a style reading the index of the features shapes groups that moved again', async () => {
+  test("the layer's visibility, opacity and zooms alone do not shape the labels again", async () => {
     const { symbols, glyphs, next } = layer();
 
-    await after(next(), () => symbols.setStyle({ text: (p, i) => `${p.text}${i}` }));
-
-    const a = [point('a', 1)];
-    const b = [point('b', 2)];
-
-    await after(next(), () => symbols.setGroups([a, b]));
+    await after(next(), () => symbols.setData([point('ab', 1)]));
     glyphs.loads.length = 0;
-    await after(next(), () => symbols.setGroups([b, a]));
-    expect(glyphs.loads.length).toBe(1);
+    symbols.setVisible(false);
+    symbols.setStyle({ opacity: 0.5, minZoom: 3 });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(glyphs.loads.length).toBe(0);
+    expect(symbols.getStyle().visible).toBe(false);
+    expect(symbols.features()).toEqual([point('ab', 1)]);
   });
 });
 
 describe('repeat distance', () => {
-  test('each text has a number, the same in every group, sent with its repeat distance (0 without one)', async () => {
+  test('each text has a number, the same for the same text, sent with its repeat distance (0 without one)', async () => {
     const { symbols, next } = layer();
     const sent = next();
 
     symbols.repeatTexts((p) => (p.text === 'c' ? 0 : 125));
 
-    symbols.setGroups([
-      [point('ab', 1), point('c', 2)],
-      [point('de', 3), point('ab', 4)],
-    ]);
+    symbols.setData([point('ab', 1), point('c', 2), point('de', 3), point('ab', 4)]);
 
     const [, , , styles] = await sent;
     const repeats = [0, 1, 2, 3].map((i) => [styles[i * LABEL + 37], styles[i * LABEL + 38]]);
@@ -185,7 +138,7 @@ describe('repeat distance', () => {
 
 describe('icons', () => {
   test('a label with its icon: both flagged, the icon box and scale sent, the icon quads under the glyphs', async () => {
-    const icons = new Icons();
+    const icons = new Icons(() => fakeAtlases() as never);
 
     icons.add('poi', image(20, 10), { pixelRatio: 2 });
 
@@ -233,17 +186,17 @@ describe('icons', () => {
   });
 
   test('an image added later lays the labels missing it out again', async () => {
-    const icons = new Icons();
+    const icons = new Icons(() => fakeAtlases() as never);
     const { symbols, next } = layer(fakeGlyphs(), { icon: (p) => p.icon ?? '' }, icons);
     const a = [point('a', 1, 'pin')];
 
-    expect((await after(next(), () => symbols.setGroups([a])))[3][9]).toBe(64);
+    expect((await after(next(), () => symbols.setData(a)))[3][9]).toBe(64);
     icons.add('pin', image(8, 8));
-    expect((await after(next(), () => symbols.setGroups([a])))[3][9]).toBe(192);
+    expect((await after(next(), () => symbols.setData(a)))[3][9]).toBe(192);
   });
 
   test('a shield stretched around its text, turning with it along its line; overlaps and optional parts', async () => {
-    const icons = new Icons();
+    const icons = new Icons(() => fakeAtlases() as never);
 
     icons.add('shield', image(10, 10));
 
@@ -327,7 +280,7 @@ describe('icons', () => {
   });
 
   test('an icon turning with the map at a point takes the east as its direction', async () => {
-    const icons = new Icons();
+    const icons = new Icons(() => fakeAtlases() as never);
 
     icons.add('arrow', image(4, 4));
 

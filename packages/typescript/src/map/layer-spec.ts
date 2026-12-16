@@ -3,7 +3,6 @@
 import type { GeoPackageOptions } from '../cartography/geopackage.ts';
 import type { NitfOptions } from '../cartography/nitflayer.ts';
 import type { RasterLayer, RasterOptions } from '../cartography/raster.api.ts';
-import type { SymbolOptions } from '../cartography/symbols.ts';
 import type { VectorTiles } from '../cartography/vectortiles.ts';
 import type { ModelOptions } from '../city/models.api.ts';
 import type { SplatsOptions, Tiles3dOptions } from '../city/tiles3d.api.ts';
@@ -23,7 +22,6 @@ import { addFeatureLayer, type FeatureLayerSpec, isFeatureLayerSpec } from './fe
 /** A layer by its type and the options of its `add…` method (`GeoMap.add`) */
 export type LayerSpec<P = Record<string, unknown>> =
   | FeatureLayerSpec<P>
-  | ({ type: 'symbols' } & SymbolOptions<P>)
   | ({ type: 'raster' } & RasterOptions)
   | ({ type: 'ground' } & GroundOptions)
   | ({ type: 'shader' } & ShaderLayerOptions)
@@ -70,8 +68,6 @@ export type Loaded = Layer | RasterLayer | VectorTiles | RasterLayer[];
 export const addSpec = <P = Record<string, unknown>>(map: GeoMap, spec: LayerSpec<P>): Layer => {
   if (isFeatureLayerSpec<P>(spec)) return addFeatureLayer<P>(map, spec);
   switch (spec.type) {
-    case 'symbols':
-      return map.addSymbols<P>(spec);
     case 'raster':
       return map.addRaster(spec);
     case 'ground':
