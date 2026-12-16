@@ -90,7 +90,12 @@ const joined = (tiles: readonly PlacedTile[], sources: readonly string[]): Label
   // The tiles by source tile, the source tiles in the order of their first tile
   const bySource = new Map<string, number[]>();
 
-  sources.forEach((source, k) => bySource.set(source, [...(bySource.get(source) ?? []), k]));
+  sources.forEach((source, k) => {
+    const group = bySource.get(source);
+
+    if (group) group.push(k);
+    else bySource.set(source, [k]);
+  });
 
   const groups = [...bySource.values()];
 
@@ -344,7 +349,9 @@ export const labels = (context: VectorTilesContext, options: LabelsOptions = {})
       const [z, x, y] = parseTileKey(k);
       const shift = 2 ** (z - Math.min(z, maxzoom));
 
-      return tile ? [{ tile, source: tileKey(Math.min(z, maxzoom), Math.floor(x / shift), Math.floor(y / shift)) }] : [];
+      return tile
+        ? [{ tile, source: tileKey(Math.min(z, maxzoom), Math.floor(x / shift), Math.floor(y / shift)) }]
+        : [];
     });
 
     symbol.setLabels(
