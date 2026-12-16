@@ -48,8 +48,6 @@ export {
   type IgnPreset,
   LIDAR_HD_FOOTPRINTS,
   lambert93Grid,
-  lidarHd,
-  lidarHdFiles,
 } from './cartography/geoplateforme.ts';
 export type { TextPart } from './cartography/glyphs.ts';
 export { DEFAULT_FONT, GLYPHS_URL } from './cartography/glyphs.ts';
@@ -72,11 +70,9 @@ export { SymbolLayer } from './cartography/symbols.ts';
 export { VectorLayer, type VectorsOptions } from './cartography/vectors.api.ts';
 export type { VectorFeature, VectorLayerStyle } from './cartography/vectors.ts';
 export { isStreet } from './cartography/vectortiles/companions.ts';
-export type { VectorExtrusionOptions } from './cartography/vectortiles/extrusions.ts';
 export type { FurnitureOptions } from './cartography/vectortiles/furniture.ts';
 export type { LabelsOptions } from './cartography/vectortiles/labels.ts';
 export type { LampsOptions } from './cartography/vectortiles/lamps.ts';
-export type { StreetWindLayer, StreetWindOptions } from './cartography/vectortiles/street-wind.ts';
 export type { LoadedStyle } from './cartography/vectortiles/style.ts';
 export type { TreesOptions } from './cartography/vectortiles/trees.ts';
 export type { VectorRasterOptions, VectorTilesOptions } from './cartography/vectortiles.ts';
@@ -203,17 +199,13 @@ export { CustomLayer } from './layers/custom.ts';
 export { Layer } from './layers/layers.ts';
 export type { ShaderAttribute, ShaderLayerOptions } from './layers/shader.ts';
 export { ShaderLayer } from './layers/shader.ts';
-export type {
-  ClassStyle,
-  PointCloudFile,
-  PointCloudFiles,
-  PointCloudFilesSource,
-  PointCloudOptions,
-  PointCloudStyle,
-  PointColor,
-  VirtualPointCloud,
-} from './lidar/pointclouds.ts';
-export { CLASSIFICATIONS, ELEVATION_RAMP, PointCloudLayer, vpcFiles } from './lidar/pointclouds.ts';
+export {
+  lidarHd,
+  lidarHdFiles,
+  PointCloudLayer,
+  type PointCloudOptions,
+  vpcFiles,
+} from './lidar/pointclouds.api.ts';
 export type { Effect, EffectOptions } from './map/effect.ts';
 export type { FollowedLayer, FollowedWfs } from './map/follow.ts';
 export type { HoverPicking } from './map/hover-pick.ts';
@@ -282,12 +274,19 @@ export type {
 export type {
   ArchiveOptions,
   BlankTile,
+  ClassStyle,
+  Edl,
+  EdlStyle,
   FeatureLayerData,
+  FlowField,
+  FlowStyle,
   FollowWfsOptions,
+  Grid,
   IfcElement,
   IfcPlace,
   IfcStorey,
   IfcSummary,
+  ImageFields,
   MapDescription,
   ModelAnimation,
   ModelGlow,
@@ -295,9 +294,17 @@ export type {
   ModelInstance,
   ModelPath,
   ModelPosition,
+  PointCloudFile,
+  PointCloudFiles,
+  PointCloudFilesSource,
+  PointCloudStyle,
+  PointColor,
   RasterStyle,
   RasterTime,
   Tiles3dStyle,
+  TimedField,
+  VirtualPointCloud,
+  WindComponents,
 } from './types.api.ts';
 export type {
   AnimationOptions,
@@ -398,6 +405,7 @@ export type {
   RasterLayerStats,
   Tiles3dStats,
 } from './wasm/isard_webgpu.js';
-export type { FlowField, FlowOptions, FlowStyle, TimedField } from './weather/flow.ts';
-export { FlowLayer, flowFieldFromImage, flowFieldsFromImage } from './weather/flow.ts';
-export { type Grid, windAt, windFields } from './weather/grids.ts';
+export type { FlowOptions } from './weather/flow.api.ts';
+export { FlowLayer } from './weather/flow.api.ts';
+export type { StreetWindOptions } from './weather/street-wind.api.ts';
+export { StreetWindLayer } from './weather/street-wind.api.ts';

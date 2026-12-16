@@ -8,7 +8,7 @@
 //!
 //! `requestPick` draws the pass and hands out the request's number, `pollPick` its answer once there; several may be
 //! in flight (the hover's and a click's). A feature whose data lies on the GPU alone (a point cloud's point:
-//! `Layer::pick_bytes`) is read back too before the answer, which `pointCloudPoint` then gives at once.
+//! `Layer::pick_bytes`) is read back too before the answer, which `pointCloudFeature` then gives at once.
 
 use crate::engine::{Engine, Slot};
 use crate::layer::{Encode, PickDetail};
@@ -60,7 +60,7 @@ struct Pending {
     detail: Option<(wgpu::Buffer, isard_rhi::wgpu::memory::Mapped)>,
 }
 
-/// Details of the features picked kept at most (`pointCloudPoint`)
+/// Details of the features picked kept at most (`pointCloudFeature`)
 const DETAILS: usize = 64;
 
 /// The picking pass's target (color and depth, the canvas's size), the view's groups for the ordinals, the requests
@@ -162,11 +162,11 @@ impl Engine {
         })
     }
 
-    /// The point of point cloud `id` picked by `pollPick` (its index in its node, and its node): read back with the
-    /// answer; undefined for another
-    #[wasm_bindgen(js_name = pointCloudPoint, unchecked_return_type = "PointCloudPoint | undefined")]
+    /// The point of point cloud `id` picked by `pollPick` (its index in its node, and its node), a GeoJSON feature: read
+    /// back with the answer; undefined for another
+    #[wasm_bindgen(js_name = pointCloudFeature, unchecked_return_type = "PointCloudFeature | undefined")]
     #[must_use]
-    pub fn point_cloud_point(&self, id: u32, index: u32, node: Option<u32>) -> JsValue {
+    pub fn point_cloud_feature(&self, id: u32, index: u32, node: Option<u32>) -> JsValue {
         let hit = Hit { layer: id, node, index };
 
         self.picking
@@ -180,7 +180,7 @@ impl Engine {
 
 impl Engine {
     /// The point of a point cloud picked (`hit`, `take_pick`'s answer): read back with the answer; none for another
-    /// (`pointCloudPoint`)
+    /// (`pointCloudFeature`)
     #[cfg(not(target_arch = "wasm32"))]
     #[must_use]
     pub fn point_cloud_point(&self, hit: &Hit) -> Option<isard_layers::lidar::pick::PointCloudPoint> {

@@ -21,11 +21,14 @@
 //! - `layer`: the point cloud layer, whatever draws it: its files and their tree streamed, its tasks, its nodes on the
 //!   GPU and their draws, its counters
 //! - `pick`: a point picked, its vertex read back and placed
+//! - `api` (never compiled): the point cloud layer of the public API, its options, its files and its presets
 //!
 //! The LAZ decompression and Brotli are features: only the decoding workers' modules (`bindings/points`,
 //! `bindings/potree`) and the native engine carry them. Every size and offset read from the network is checked before
 //! it is used or allocated: a malformed file is an error, never a panic.
 
+#[cfg(isard_api)]
+pub mod api;
 pub mod copc;
 pub mod ept;
 pub mod files;

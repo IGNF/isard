@@ -31,6 +31,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json.workspace = true
 # Potree 2.0's BROTLI nodes (`lidar::potree`), only in the decoding workers' Potree module and the native engine
 brotli-decompressor = { version = "6", optional = true }
+# The wind through a city's streets solved (`fields::street_wind`), only with the fields
+isard-analysis = { path = "../analysis", optional = true }
 # LAZ decompression (`lidar::laz`: COPC chunks, whole LAS and LAZ files), only in the decoding workers' point cloud
 # module and the native engine
 laz = { version = "0.14", default-features = false, optional = true }
@@ -47,6 +49,8 @@ draco = ["instanced", "isard-graphic-engine/draco"]
 # SOG splats as a 3D tile's content (`addSplats`, `graphic-engine::formats::sog`): the SOG module's and the native
 # engine's
 sog = ["tiles3d", "isard-graphic-engine/sog"]
+# A model's fields (`fields`): GRIB2 and classic NetCDF files read into grids
+fields = ["dep:isard-analysis"]
 # Point clouds (`lidar`): COPC, EPT, Potree and LAS read, their points placed and made into vertices, their colors
 lidar = []
 # The LAZ decoder (`lidar::laz`): the point cloud module's (`bindings/points`) and the native engine's
@@ -115,13 +119,29 @@ name = "relief"
 harness = false
 
 [[bench]]
+name = "models"
+harness = false
+
+[[bench]]
 name = "lidar"
 harness = false
 required-features = ["laz", "brotli"]
 
 [[test]]
-name = "lidar_style"
-required-features = ["lidar"]
+name = "fields_ec_codes"
+required-features = ["fields"]
+
+[[test]]
+name = "fields_cf_dates"
+required-features = ["fields"]
+
+[[test]]
+name = "fields_characterization"
+required-features = ["fields"]
+
+[[test]]
+name = "fields_street_wind"
+required-features = ["fields"]
 
 [[test]]
 name = "lidar_decode"

@@ -35,6 +35,7 @@ use isard_layers::city::volumes::VolumeLayer;
 use isard_layers::feature_layers::circles::CircleLayer;
 use isard_layers::feature_layers::fills::FillLayer;
 use isard_layers::feature_layers::lines::LineLayer;
+use isard_layers::fields::layer::{FlowLayer, spawn};
 use isard_layers::labels::placement as symbols_core;
 use isard_layers::relief::kept::KeptAltitudes;
 use isard_layers::relief::terrain_levels;
@@ -56,9 +57,7 @@ use isard_scene::effects::Effects;
 use isard_scene::networks::network::NetworkLayer;
 use isard_scene::raster::{Kind, RasterTiles};
 use isard_scene::shadows::{Shadows, Sun};
-use isard_scene::weather::flow::FlowLayer;
 use isard_test_scenes::*;
-use isard_weather::flow::Spawn;
 use std::io::Write;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -986,7 +985,7 @@ fn network_over_relief() {
 }
 
 /// `isard-wgpu`'s `flow`: wind particles moved for a second on flat ground, their trails drawn from the scene's flow
-/// (`isard_scene::weather::flow`)
+/// (`isard_graphic_engine::renderer::flow`)
 #[test]
 fn flow() {
     let Some(renderer) = Renderer::new() else {
@@ -998,21 +997,22 @@ fn flow() {
     let camera = camera();
     let mut flow = FlowLayer::new(gpu, 4096, 16).expect("a flow");
     let (u, v, bounds) = flow_field();
-    let spawn = Spawn::new(&camera, camera.view_bounds());
+    let spawn = spawn(&camera, camera.view_bounds());
 
-    flow.set_field((4, 4), (u, v), &bounds);
-    flow.flow
+    flow.trails.set_field((4, 4), (u, v), &bounds);
+    flow.trails
+        .flow
         .set_style(&FLOW_SPEEDS, &FLOW_COLORS, [2.0, 1.0, 0.0], 80.0, 40.0);
     for _ in 0..FLOW_STEPS {
-        flow.step(gpu, 1.0 / 30.0, &spawn);
+        flow.trails.step(gpu, 1.0 / 30.0, &spawn);
     }
 
     let view = camera.view();
     let frame = frame(gpu, (&camera, &view));
 
     gpu.release();
-    flow.prepare(&frame);
-    compare(&renderer, &view, &[(flow.list(), &flow)], "flow");
+    flow.trails.prepare(&frame);
+    compare(&renderer, &view, &[(flow.trails.list(), &flow.trails)], "flow");
 }
 
 /// `isard-wgpu`'s `symbols`: four words of distance field glyphs placed and faded in, drawn from the scene's symbol
@@ -1752,11 +1752,11 @@ fn copc_clipped() {
 /// `isard-wgpu`'s `copc_edl_clipped`: `copc_edl` cut by `COPC_CLIP`, the lit points cut as the frame's are
 #[test]
 fn copc_edl_clipped() {
-    let nan = f64::NAN;
-
     copc_picture(
         "copc_edl_clipped",
-        Some(&[2.0, 4.0, 4.0, 0.0, 1.0, 1.0, 1.4, 0.0, 18.0, nan, nan, nan, nan, nan]),
+        Some(
+            r#"{"colorBy":"elevation","pointSize":4,"maxPointSize":4,"sizeMode":"fixed","edl":true,"elevationRange":[0,18]}"#,
+        ),
         Some(&COPC_CLIP),
     );
 }
@@ -1766,11 +1766,11 @@ fn copc_edl_clipped() {
 /// the scene's "offscreen" node), then laid over the frame (`Material::Edl`)
 #[test]
 fn copc_edl() {
-    let nan = f64::NAN;
-
     copc_picture(
         "copc_edl",
-        Some(&[2.0, 4.0, 4.0, 0.0, 1.0, 1.0, 1.4, 0.0, 18.0, nan, nan, nan, nan, nan]),
+        Some(
+            r#"{"colorBy":"elevation","pointSize":4,"maxPointSize":4,"sizeMode":"fixed","edl":true,"elevationRange":[0,18]}"#,
+        ),
         None,
     );
 }
@@ -1778,11 +1778,11 @@ fn copc_edl() {
 /// `copc_file`'s root drawn by Metal from the scene's list, styled by the page's numbers (`style`, its classes and ramp
 /// grey) if any, as the layer looks it (`PointStyle::look`), cut by `clip` (`setClipVolume`'s numbers, above the
 /// ellipsoid) if any, compared with wgpu's picture `name`
-fn copc_picture(name: &str, style: Option<&[f64]>, clip: Option<&[f64]>) {
+fn copc_picture(name: &str, style: Option<&str>, clip: Option<&[f64]>) {
     use isard_graphic_engine::renderer::points::{PointDraws, PointNode, PointsFrame};
     use isard_layers::lidar::copc::{Copc, Head, Key, parse_page};
     use isard_layers::lidar::frame::{Units, geodetic, node_grid};
-    use isard_layers::lidar::style::PointStyle;
+    use isard_layers::lidar::style::PointCloudStyle;
 
     let Some(renderer) = Renderer::new() else {
         let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
@@ -1830,7 +1830,10 @@ fn copc_picture(name: &str, style: Option<&[f64]>, clip: Option<&[f64]>) {
     let frame = frame(gpu, (&camera, &view));
     // As the layer looks and places them (`PointStyle::look`, `lidar::layer`'s `place_node`): the file has colors, its
     // altitudes its header's
-    let parsed = style.map_or_else(PointStyle::default, PointStyle::parse);
+    let parsed = style
+        .map_or_else(|| Ok(PointCloudStyle::default()), PointCloudStyle::from_json)
+        .expect("the page's style")
+        .points();
     let look = parsed.look(true, Some([header.min[2], header.max[2]]), None);
     let (strength, radius) = parsed.edl;
     let shading = (strength > 0.0).then_some(isard_graphic_engine::renderer::edl::Shading {
@@ -1853,9 +1856,8 @@ fn copc_picture(name: &str, style: Option<&[f64]>, clip: Option<&[f64]>) {
         canvas: frame.canvas,
         near_far: (view.near, view.far),
     };
-    let default_ramp = isard_layers::lidar::style::ramp_texels(&isard_layers::lidar::style::ELEVATION_RAMP);
-    let mut draws =
-        PointDraws::new(gpu, &isard_layers::lidar::style::palette(&[]), &default_ramp).expect("the points' tables");
+    let defaults = PointCloudStyle::default();
+    let mut draws = PointDraws::new(gpu, &defaults.palette(), &defaults.ramp()).expect("the points' tables");
 
     if style.is_some() {
         let grey: Vec<u8> = (0..=255u8).flat_map(|v| [v, v, v, 255]).collect();

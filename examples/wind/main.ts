@@ -6,7 +6,7 @@
  * model's hours, the field goes from one to the other. The particles are born in the view and move at the same speed
  * on screen at any zoom.
  */
-import { GeoMap, windFields } from 'isard';
+import { GeoMap } from 'isard';
 import { clock } from '../shared/clock.ts';
 import { element } from '../shared/page.ts';
 
@@ -21,7 +21,7 @@ const map = await GeoMap.create(element('map'), {
 const RUN = Date.UTC(2026, 9, 22);
 const HOUR = 3_600_000;
 // Its 10 m wind's east and north components at 0, 6, 12, 18 and 24 hours, paired by time
-const fields = windFields(await map.readGrids('gfs-wind-10m.grib2'));
+const fields = map.windFields(await map.readGrids('gfs-wind-10m.grib2'));
 const start = 6;
 const wind = map.addFlow({ fields, time: RUN + start * HOUR, playing: !still });
 
@@ -37,12 +37,11 @@ clock(element('clock'), {
 
 const button = element('play', HTMLButtonElement);
 const show = () => {
-  button.textContent = wind.playing ? '❚❚ Pause the wind' : '▶ Play the wind';
+  button.textContent = wind.getPlaying() ? '❚❚ Pause the wind' : '▶ Play the wind';
 };
 
 button.onclick = () => {
-  if (wind.playing) wind.pause();
-  else wind.play();
+  wind.setPlaying(!wind.getPlaying());
   show();
 };
 show();

@@ -1,19 +1,248 @@
-//! Domain · lidar — a point cloud's style apart from its points: how they are colored and sized, read from the page's
-//! numbers (`PointStyle`) and made into the look the graphic engine draws (`PointStyle::look`). The default class of
-//! each ASPRS and `LiDAR HD` code, the default ramp of the altitudes, the textures the engines draw them from (256 RGBA
-//! texels each), and the range of the intensities read from the first points. The native engine's defaults, and the
-//! browser's before the page sets its style; the page's `CLASSIFICATIONS` and `ELEVATION_RAMP` say the same (a test
-//! reads them)
+//! Domain · lidar — a point cloud's style apart from its points: how they are colored and sized, as the page and the
+//! application give it (`PointCloudStyle`, read from the page's object as JSON), the numbers drawn from it
+//! (`PointStyle`) and the look the graphic engine draws (`PointStyle::look`). The default class of each ASPRS and
+//! `LiDAR HD` code, the default ramp of the altitudes, the textures the engines draw them from (256 RGBA texels each),
+//! and the range of the intensities read from the first points.
 
+use crate::maplibre_style::color::parse_css_color;
 use isard_graphic_engine::renderer::feature_tables::RAMP_TEXELS;
 use isard_graphic_engine::renderer::meshes::vertices::points::{INTENSITY, STRIDE};
-use isard_graphic_engine::renderer::points::{PointColor, PointLook};
+use isard_graphic_engine::renderer::points::{self, PointLook};
+use serde::Deserialize;
+use std::collections::BTreeMap;
 
-/// How a point cloud's points are drawn and loaded, from the page (`setPointCloudStyle`'s numbers)
+/// What the points are colored by
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+#[cfg_attr(isard_api, api(union, rename_all = "lowercase"))]
+pub enum PointColor {
+    /// Their own colors (files with colors)
+    Rgb,
+    /// Their class (`classifications`)
+    Classification,
+    /// Their altitude, on `elevationRamp` over `elevationRange`
+    Elevation,
+    /// Their intensity, grey over `intensityRange`
+    Intensity,
+}
+
+impl From<PointColor> for points::PointColor {
+    fn from(color: PointColor) -> Self {
+        match color {
+            PointColor::Rgb => Self::Rgb,
+            PointColor::Classification => Self::Classification,
+            PointColor::Elevation => Self::Elevation,
+            PointColor::Intensity => Self::Intensity,
+        }
+    }
+}
+
+/// How the points are sized
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+#[cfg_attr(isard_api, api(rename_all = "lowercase"))]
+pub enum SizeMode {
+    /// The spacing of the points of the finest level drawn there, at their distance: the nearer, the larger, no gap
+    #[default]
+    Adaptive,
+    /// `pointSize` everywhere
+    Fixed,
+}
+
+/// The shape of a point
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+#[cfg_attr(isard_api, api(rename_all = "lowercase"))]
+pub enum Shape {
+    /// A disc
+    #[default]
+    Circle,
+    /// A square
+    Square,
+}
+
+/// Eye-Dome Lighting: on or off, or tuned
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[serde(untagged)]
+#[cfg_attr(isard_api, api(union))]
+pub enum Edl {
+    /// On (strength 1, radius 1.4 CSS pixels) or off
+    Enabled(bool),
+    /// On, tuned
+    Tuned(EdlStyle),
+}
+
+impl Default for Edl {
+    fn default() -> Self {
+        Self::Enabled(false)
+    }
+}
+
+/// How Eye-Dome Lighting is tuned
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
+#[cfg_attr(isard_api, api(interface))]
+pub struct EdlStyle {
+    /// How dark the edges are (default 1)
+    pub strength: Option<f64>,
+    /// CSS pixels: how far the neighbours are read (default 1.4)
+    pub radius: Option<f64>,
+}
+
+/// The look of a class of points
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[cfg_attr(isard_api, api(interface))]
+pub struct ClassStyle {
+    /// CSS color
+    pub color: Option<String>,
+    /// false hides the class
+    pub visible: Option<bool>,
+}
+
+/// How a point cloud's points are drawn and loaded: `addPointCloud`'s options, `setStyle`'s (some of it, the rest
+/// kept). Read by the engine from the page's object (`from_json`), given as it is by an application
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+#[cfg_attr(isard_api, api(interface))]
+pub struct PointCloudStyle {
+    /// By RGB (files with colors), class (the ASPRS palette, `classifications`), altitude (`elevationRamp` over
+    /// `elevationRange`) or intensity (grey over `intensityRange`). Default: RGB when the file has colors, else class
+    pub color_by: Option<PointColor>,
+    /// CSS pixels: the size of the points, or the smallest with `sizeMode: 'adaptive'` (default 2)
+    pub point_size: f64,
+    /// CSS pixels: the largest adaptive size (default 4)
+    pub max_point_size: f64,
+    /// `'adaptive'` (default): the spacing of the points of the finest level drawn there, at their distance (the
+    /// nearer, the larger, no gap); `'fixed'`: `pointSize` everywhere
+    pub size_mode: SizeMode,
+    /// `'circle'` (default) or `'square'`
+    pub shape: Shape,
+    /// Eye-Dome Lighting: points shaded by the depth of their neighbours on screen, their relief read without normals
+    /// nor colors (default false; `strength` 1, `radius` 1.4 CSS pixels)
+    pub edl: Edl,
+    /// Colors and visibility by class code, over the defaults (ASPRS, and IGN's `LiDAR HD` classes 64 to 67; the noise
+    /// 7 and 18 and the artefacts 65 hidden): `{ 2: { color: '#a0522d' }, 66: { visible: false } }`
+    pub classifications: BTreeMap<u8, ClassStyle>,
+    /// Altitudes (metres, the file's vertical datum) mapped onto the ramp; default the file's lowest and highest
+    #[cfg_attr(isard_api, api(ts = "[min: number, max: number]"))]
+    pub elevation_range: Option<[f64; 2]>,
+    /// Colors from the lowest altitude to the highest: blue, green, yellow, orange, red by default
+    #[cfg_attr(isard_api, api(ts = "Ramp"))]
+    pub elevation_ramp: Option<Vec<(f64, String)>>,
+    /// Intensities mapped from black to white; default the bulk of the first node's (2nd to 98th percentile)
+    #[cfg_attr(isard_api, api(ts = "[min: number, max: number]"))]
+    pub intensity_range: Option<[f64; 2]>,
+    /// CSS pixels: a node is refined while the spacing of its points covers more on screen (default 1.5; lower is finer
+    /// and heavier)
+    pub max_screen_space_error: f64,
+    /// Points drawn at most, the nearest and the coarsest first (default 3 000 000)
+    pub point_budget: f64,
+}
+
+impl Default for PointCloudStyle {
+    fn default() -> Self {
+        Self {
+            color_by: None,
+            point_size: 2.0,
+            max_point_size: 4.0,
+            size_mode: SizeMode::Adaptive,
+            shape: Shape::Circle,
+            edl: Edl::default(),
+            classifications: BTreeMap::new(),
+            elevation_range: None,
+            elevation_ramp: None,
+            intensity_range: None,
+            max_screen_space_error: 1.5,
+            point_budget: 3_000_000.0,
+        }
+    }
+}
+
+impl PointCloudStyle {
+    /// The style of the page's object as JSON (its fields left out at their defaults)
+    ///
+    /// # Errors
+    ///
+    /// The JSON is not a point cloud's style (a field of another type, a color by something unknown)
+    pub fn from_json(json: &str) -> Result<Self, String> {
+        serde_json::from_str(json).map_err(|e| format!("a point cloud's style: {e}"))
+    }
+
+    /// The numbers its points are drawn and loaded by: a size out of its range, or a budget, at its default
+    #[must_use]
+    pub fn points(&self) -> PointStyle {
+        let defaults = PointStyle::default();
+        let positive = |v: f64, default: f64| Some(v).filter(|v| v.is_finite() && *v > 0.0).unwrap_or(default);
+        let range = |range: Option<[f64; 2]>| range.unwrap_or([f64::NAN; 2]);
+        let edl = match self.edl {
+            Edl::Enabled(false) => (0.0, defaults.edl.1),
+            Edl::Enabled(true) => (1.0, defaults.edl.1),
+            Edl::Tuned(tuned) => (
+                tuned.strength.filter(|v| v.is_finite() && *v >= 0.0).unwrap_or(1.0),
+                tuned
+                    .radius
+                    .map_or(defaults.edl.1, |r| positive(r, defaults.edl.1).min(8.0)),
+            ),
+        };
+
+        PointStyle {
+            color: self.color_by.map(points::PointColor::from),
+            size: positive(self.point_size, defaults.size).min(64.0),
+            max_size: positive(self.max_point_size, defaults.max_size).min(64.0),
+            adaptive: self.size_mode == SizeMode::Adaptive,
+            round: self.shape == Shape::Circle,
+            edl,
+            elevation: range(self.elevation_range),
+            intensity: range(self.intensity_range),
+            max_error: positive(self.max_screen_space_error, defaults.max_error),
+            budget: positive(self.point_budget, defaults.budget as f64).min(1e9) as u64,
+        }
+    }
+
+    /// The colors of the 256 classes (RGBA, alpha 0 hides one): the defaults, its classes over them
+    #[must_use]
+    pub fn palette(&self) -> Vec<u8> {
+        (0..=255u8)
+            .flat_map(|code| {
+                let base = default_class(code);
+                let own = self.classifications.get(&code);
+                let color = own.and_then(|own| own.color.as_deref()).map_or(base.color, css_rgb);
+                let visible = own.and_then(|own| own.visible).unwrap_or(base.visible);
+                let [r, g, b] = color;
+
+                [r, g, b, if visible { 255 } else { 0 }]
+            })
+            .collect()
+    }
+
+    /// Its ramp of the altitudes as 256 RGBA texels, from its lowest value to its highest (`ELEVATION_RAMP` by default)
+    #[must_use]
+    pub fn ramp(&self) -> Vec<u8> {
+        let Some(ramp) = &self.elevation_ramp else {
+            return ramp_texels(&ELEVATION_RAMP);
+        };
+        let mut stops: Vec<(f64, [f64; 4])> = ramp
+            .iter()
+            .map(|(value, css)| (*value, parse_css_color(css).map_or([0.0, 0.0, 0.0, 1.0], |c| c.0)))
+            .collect();
+
+        stops.sort_by(|a, b| a.0.total_cmp(&b.0));
+
+        isard_data::style::ramp_texels(&stops, RAMP_TEXELS)
+    }
+}
+
+/// A CSS color's bytes; black if the text is not one (as the page's colors)
+fn css_rgb(css: &str) -> [u8; 3] {
+    let [r, g, b, _] = parse_css_color(css).map_or([0.0, 0.0, 0.0, 1.0], |c| c.0);
+
+    [r, g, b].map(|c| (c.clamp(0.0, 1.0) * 255.0).round() as u8)
+}
+
+/// How a point cloud's points are drawn and loaded, in numbers (`PointCloudStyle::points`)
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PointStyle {
     /// What their color comes from; none: their own colors when the files have some, else their class
-    pub color: Option<PointColor>,
+    pub color: Option<points::PointColor>,
     /// CSS pixels: the size, or the smallest with `adaptive`
     pub size: f64,
     /// CSS pixels: the largest with `adaptive`
@@ -32,8 +261,6 @@ pub struct PointStyle {
     pub max_error: f64,
     /// Points drawn at most
     pub budget: u64,
-    /// Requests a second at most, 0 for no limit
-    pub rate: f64,
 }
 
 impl Default for PointStyle {
@@ -49,54 +276,20 @@ impl Default for PointStyle {
             intensity: [f64::NAN; 2],
             max_error: 1.5,
             budget: 3_000_000,
-            rate: 0.0,
         }
     }
 }
 
 impl PointStyle {
-    /// The style of the page's numbers: the color (-1 for the default, 0 RGB, 1 class, 2 elevation, 3 intensity), size,
-    /// max size, adaptive (0, 1), round (0, 1), EDL strength and radius, elevation min and max, intensity min and max
-    /// (NaN: the files'), max screen space error, point budget, requests a second; a number missing or out of its range
-    /// keeps the default
-    #[must_use]
-    pub fn parse(numbers: &[f64]) -> Self {
-        let defaults = Self::default();
-        let at = |i: usize| numbers.get(i).copied().unwrap_or(f64::NAN);
-        let positive = |i: usize, default: f64| Some(at(i)).filter(|v| v.is_finite() && *v > 0.0).unwrap_or(default);
-
-        Self {
-            color: Some(at(0)).filter(|v| *v >= 0.0).map(|v| match v as i32 {
-                1 => PointColor::Classification,
-                2 => PointColor::Elevation,
-                3 => PointColor::Intensity,
-                _ => PointColor::Rgb,
-            }),
-            size: positive(1, defaults.size).min(64.0),
-            max_size: positive(2, defaults.max_size).min(64.0),
-            adaptive: at(3) != 0.0,
-            round: at(4) != 0.0,
-            edl: (
-                Some(at(5)).filter(|v| v.is_finite() && *v >= 0.0).unwrap_or(0.0),
-                positive(6, defaults.edl.1).min(8.0),
-            ),
-            elevation: [at(7), at(8)],
-            intensity: [at(9), at(10)],
-            max_error: positive(11, defaults.max_error),
-            budget: positive(12, defaults.budget as f64).min(1e9) as u64,
-            rate: Some(at(13)).filter(|v| v.is_finite() && *v > 0.0).unwrap_or(0.0),
-        }
-    }
-
     /// How the points look in this style: colored by their own colors when the files have some (`rgb`), else by
     /// class, unless the style says; the range of the ramp the style's, else the files' altitudes (`altitudes`, metres:
     /// 0 to 100 without) or the first node's intensities (`intensities`: the whole of 16 bits without)
     #[must_use]
     pub fn look(&self, rgb: bool, altitudes: Option<[f64; 2]>, intensities: Option<[f64; 2]>) -> PointLook {
         let color = self.color.unwrap_or(if rgb {
-            PointColor::Rgb
+            points::PointColor::Rgb
         } else {
-            PointColor::Classification
+            points::PointColor::Classification
         });
         let given = |range: [f64; 2], fallback: [f64; 2]| {
             if range.iter().all(|v| v.is_finite()) {
@@ -106,9 +299,9 @@ impl PointStyle {
             }
         };
         let range = match color {
-            PointColor::Elevation => given(self.elevation, altitudes.unwrap_or([0.0, 100.0])),
-            PointColor::Intensity => given(self.intensity, intensities.unwrap_or([0.0, 65535.0])),
-            PointColor::Rgb | PointColor::Classification => [0.0, 1.0],
+            points::PointColor::Elevation => given(self.elevation, altitudes.unwrap_or([0.0, 100.0])),
+            points::PointColor::Intensity => given(self.intensity, intensities.unwrap_or([0.0, 65535.0])),
+            points::PointColor::Rgb | points::PointColor::Classification => [0.0, 1.0],
         };
 
         PointLook {
@@ -122,28 +315,6 @@ impl PointStyle {
     }
 }
 
-/// A point cloud's whole style as an application gives it natively (the page's `PointCloudStyle`): how its points are
-/// drawn, its classes over the defaults, its ramp of the altitudes
-#[derive(Clone, Debug, PartialEq)]
-pub struct PointCloudStyle {
-    /// Colors, sizes, EDL, ranges, budget, rate
-    pub style: PointStyle,
-    /// The classes changed (code, color and visibility), over `CLASSIFICATIONS`
-    pub classes: Vec<(u8, ClassStyle)>,
-    /// The ramp of the altitudes, low to high (value, RGBA)
-    pub elevation_ramp: Vec<(f64, [u8; 4])>,
-}
-
-impl Default for PointCloudStyle {
-    fn default() -> Self {
-        Self {
-            style: PointStyle::default(),
-            classes: Vec::new(),
-            elevation_ramp: ELEVATION_RAMP.to_vec(),
-        }
-    }
-}
-
 /// How a class is drawn: its color, and whether it is
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Class {
@@ -151,15 +322,6 @@ pub struct Class {
     pub color: [u8; 3],
     /// Drawn, else hidden
     pub visible: bool,
-}
-
-/// What an application changes of a class: its color, its visibility, either left as the default when none
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct ClassStyle {
-    /// RGB
-    pub color: Option<[u8; 3]>,
-    /// Drawn, else hidden
-    pub visible: Option<bool>,
 }
 
 /// A class not listed (`CLASSIFICATIONS`): light grey, drawn
@@ -222,25 +384,6 @@ pub fn default_class(code: u8) -> Class {
         .map_or(UNLISTED, |(_, class)| *class)
 }
 
-/// The colors of the 256 classes (RGBA, alpha 0 hides one): the defaults, `overrides` over them
-#[must_use]
-pub fn palette(overrides: &[(u8, ClassStyle)]) -> Vec<u8> {
-    (0..=255u8)
-        .flat_map(|code| {
-            let base = default_class(code);
-            let own = overrides
-                .iter()
-                .rev()
-                .find(|(c, _)| *c == code)
-                .map(|(_, own)| *own)
-                .unwrap_or_default();
-            let [r, g, b] = own.color.unwrap_or(base.color);
-
-            [r, g, b, if own.visible.unwrap_or(base.visible) { 255 } else { 0 }]
-        })
-        .collect()
-}
-
 /// A ramp of byte colors as 256 RGBA texels from its lowest value to its highest, each stop's color reached at its
 /// value and interpolated between (`isard_data::style::ramp_texels`, the page's `rampTexels`)
 #[must_use]
@@ -288,66 +431,61 @@ mod tests {
     use super::*;
 
     #[test]
-    fn styles_take_the_page_s_numbers() {
-        let s = PointStyle::parse(&[
-            2.0,
-            3.0,
-            10.0,
-            0.0,
-            1.0,
-            1.5,
-            2.0,
-            30.0,
-            90.0,
-            f64::NAN,
-            f64::NAN,
-            4.0,
-            1e6,
-            8.0,
-        ]);
+    fn a_style_read_from_the_page_s_object() {
+        let style = PointCloudStyle::from_json(
+            r##"{"colorBy":"elevation","pointSize":3,"maxPointSize":10,"sizeMode":"fixed","shape":"circle",
+                "edl":{"strength":1.5,"radius":2},"elevationRange":[30,90],"maxScreenSpaceError":4,
+                "pointBudget":1000000,"classifications":{"2":{"color":"#ff0000"},"6":{"visible":false}}}"##,
+        )
+        .unwrap();
+        let s = style.points();
 
-        assert_eq!(s.color, Some(PointColor::Elevation));
+        assert_eq!(s.color, Some(points::PointColor::Elevation));
         assert_eq!((s.size, s.max_size, s.adaptive, s.round), (3.0, 10.0, false, true));
         assert_eq!(s.edl, (1.5, 2.0));
         assert_eq!(s.elevation, [30.0, 90.0]);
         assert!(s.intensity[0].is_nan());
-        assert_eq!((s.max_error, s.budget, s.rate), (4.0, 1_000_000, 8.0));
+        assert_eq!((s.max_error, s.budget), (4.0, 1_000_000));
+        assert_eq!(style.classifications[&2].color.as_deref(), Some("#ff0000"));
 
-        // Nothing given, or out of range: the defaults
-        let d = PointStyle::parse(&[
-            -1.0,
-            -2.0,
-            f64::NAN,
-            1.0,
-            1.0,
-            -1.0,
-            0.0,
-            0.0,
-            0.0,
-            0.0,
-            0.0,
-            0.0,
-            -5.0,
-            -1.0,
-        ]);
+        // EDL on by a boolean: its strength and radius the defaults
+        assert_eq!(
+            PointCloudStyle::from_json(r#"{"edl":true}"#).unwrap().points().edl,
+            (1.0, 1.4)
+        );
+        assert!(PointCloudStyle::from_json(r#"{"colorBy":"height"}"#).is_err());
+    }
+
+    #[test]
+    fn nothing_given_or_out_of_range_the_defaults() {
+        let d = PointCloudStyle::from_json("{}").unwrap().points();
 
         assert_eq!(d.color, None);
         assert_eq!(
-            (d.size, d.max_size, d.edl, d.max_error, d.budget, d.rate),
-            (2.0, 4.0, (0.0, 1.4), 1.5, 3_000_000, 0.0)
+            (d.size, d.max_size, d.edl, d.max_error, d.budget),
+            (2.0, 4.0, (0.0, 1.4), 1.5, 3_000_000)
         );
-        assert_eq!(PointStyle::parse(&[]).budget, 3_000_000);
+
+        let wrong = PointCloudStyle {
+            point_size: -2.0,
+            max_point_size: f64::NAN,
+            point_budget: -5.0,
+            ..PointCloudStyle::default()
+        }
+        .points();
+
+        assert_eq!((wrong.size, wrong.max_size, wrong.budget), (2.0, 4.0, 3_000_000));
     }
 
     #[test]
     fn a_look_by_the_files_colors_unless_the_style_says() {
         let style = PointStyle::default();
 
-        assert_eq!(style.look(true, None, None).color, PointColor::Rgb);
-        assert_eq!(style.look(false, None, None).color, PointColor::Classification);
+        assert_eq!(style.look(true, None, None).color, points::PointColor::Rgb);
+        assert_eq!(style.look(false, None, None).color, points::PointColor::Classification);
 
         let by_altitude = PointStyle {
-            color: Some(PointColor::Elevation),
+            color: Some(points::PointColor::Elevation),
             ..style
         };
 
@@ -355,7 +493,7 @@ mod tests {
         assert_eq!(by_altitude.look(true, None, None).range, [0.0, 100.0]);
 
         let by_intensity = PointStyle {
-            color: Some(PointColor::Intensity),
+            color: Some(points::PointColor::Intensity),
             intensity: [100.0, 200.0],
             ..style
         };
@@ -364,28 +502,30 @@ mod tests {
     }
 
     #[test]
-    fn a_palette_its_overrides_over_the_defaults() {
-        let p = palette(&[
-            (
-                2,
-                ClassStyle {
-                    color: Some([255, 0, 0]),
-                    visible: None,
-                },
-            ),
-            (
-                6,
-                ClassStyle {
-                    color: None,
-                    visible: Some(false),
-                },
-            ),
-        ]);
+    fn a_palette_its_classes_over_the_defaults() {
+        let style =
+            PointCloudStyle::from_json(r##"{"classifications":{"2":{"color":"#ff0000"},"6":{"visible":false}}}"##)
+                .unwrap();
+        let p = style.palette();
 
+        assert_eq!(p.len(), 1024);
         assert_eq!(&p[8..12], &[255, 0, 0, 255]);
         assert_eq!(&p[24..28], &[0xe5, 0x73, 0x52, 0]);
         assert_eq!(&p[7 * 4 + 3], &0, "the noise hidden");
-        assert_eq!(&p[200 * 4..200 * 4 + 4], &[0xc8, 0xc8, 0xc8, 255]);
+        assert_eq!(
+            &p[200 * 4..200 * 4 + 4],
+            &[0xc8, 0xc8, 0xc8, 255],
+            "a class not listed grey"
+        );
+
+        // Each default class its color's bytes
+        let defaults = PointCloudStyle::default().palette();
+
+        for (code, class) in CLASSIFICATIONS {
+            let at = usize::from(code) * 4;
+
+            assert_eq!(defaults[at..at + 3], class.color, "class {code}");
+        }
     }
 
     #[test]
@@ -396,6 +536,19 @@ mod tests {
         assert_eq!(&texels[..4], &[0x2b, 0x83, 0xba, 0xff]);
         assert_eq!(&texels[1020..], &[0xd7, 0x19, 0x1c, 0xff]);
         assert_eq!(ramp_texels(&[(5.0, [10, 20, 30, 255])])[..4], [10, 20, 30, 255]);
+        assert_eq!(PointCloudStyle::default().ramp(), texels);
+
+        // The page's CSS colors, in any order
+        let given = PointCloudStyle {
+            elevation_ramp: Some(vec![(1.0, "white".into()), (0.0, "#000".into())]),
+            ..PointCloudStyle::default()
+        }
+        .ramp();
+
+        assert_eq!(
+            (&given[..4], &given[1020..]),
+            (&[0, 0, 0, 255][..], &[255, 255, 255, 255][..])
+        );
     }
 
     #[test]

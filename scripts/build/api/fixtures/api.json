@@ -415,7 +415,10 @@
           "name": "get_pin",
           "doc": "Where pin `index` stands; undefined for none",
           "api": { "query": "pinAt", "convert": "pinOf", "returns": "number | undefined" },
-          "params": [{ "name": "index", "type": "u32", "api": {} }]
+          "params": [
+            { "name": "index", "type": "u32", "api": {} },
+            { "name": "part", "type": "Option<u32>", "api": {} }
+          ]
         },
         {
           "name": "set_glow",
@@ -468,11 +471,19 @@
           "name": "inverse",
           "type": "Option<PinInverse>",
           "doc": "Its CRS's inverse, given to the engine",
-          "api": { "option": true }
+          "api": { "option": true, "convert": "pageInverse" }
         },
         { "name": "halo", "type": "Option<Halo>", "doc": "Its halo: on, off, or tuned", "api": {} },
-        { "name": "classes", "type": "Option<BTreeMap<u8, PinClass>>", "doc": "Its classes' looks by code", "api": {} }
+        { "name": "classes", "type": "Option<BTreeMap<u8, PinClass>>", "doc": "Its classes' looks by code", "api": {} },
+        { "name": "look", "type": "PinLook", "doc": "", "api": { "flatten": true } }
       ]
+    },
+    {
+      "kind": "struct",
+      "name": "PinLook",
+      "doc": "How its pins look, each an option too",
+      "api": { "interface": true },
+      "fields": [{ "name": "tint", "type": "Option<String>", "doc": "A CSS color over its icon", "api": {} }]
     },
     {
       "kind": "function",
@@ -555,7 +566,8 @@
           "doc": "The big pin's icon",
           "api": { "value": "'big.png'", "constant": "BIG_PIN" }
         },
-        { "name": "size", "type": "f64", "doc": "", "api": { "value": "64" } }
+        { "name": "size", "type": "f64", "doc": "", "api": { "value": "64" } },
+        { "name": "tint", "type": "String", "doc": "", "api": { "value": "'red'" } }
       ]
     },
     {

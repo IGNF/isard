@@ -739,11 +739,22 @@ fn flow() {
 
     set_camera(&mut engine, CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
 
-    let flow = engine.add_flow(4096, 16).expect("a flow");
+    let flow = engine.add_flow(Some(4096), Some(16)).expect("a flow");
     let (u, v, bounds) = flow_field();
+    let layer = engine.flow_mut(flow).expect("the flow layer");
+    let field = isard_layers::fields::wind::FlowField {
+        width: 4,
+        height: 4,
+        u,
+        v,
+        bounds: [bounds[0], bounds[1], bounds[2], bounds[3]],
+    };
 
-    engine.set_flow_field(flow, 4, 4, u, v, &bounds);
-    engine.set_flow_style(flow, &FLOW_SPEEDS, &FLOW_COLORS, 2.0, 1.0, 0.0, 80.0, 40.0);
+    layer.set_fields(vec![isard_layers::fields::wind::TimedField { time: 0.0, field }]);
+    layer
+        .trails
+        .flow
+        .set_style(&FLOW_SPEEDS, &FLOW_COLORS, [2.0, 1.0, 0.0], 80.0, 40.0);
     for _ in 0..FLOW_STEPS {
         engine.step_flow(flow, 1.0 / 30.0);
     }
@@ -1495,12 +1506,28 @@ fn point_cloud_threads(server: PointsServer) -> isard_system::native::threads::T
 /// `copc_file`'s point cloud in a headless engine, as `copc`'s camera sees it once loaded, its style `style` (the
 /// page's 14 numbers, its classes and ramp grey) if any, cut by `clip` (`setClipVolume`'s numbers) if any; None
 /// without an adapter
-fn copc_engine(style: Option<&[f64]>, clip: Option<&[f64]>) -> Option<(Engine, u32)> {
+fn copc_engine(style: Option<isard_wgpu::PointCloudStyle>, clip: Option<&[f64]>) -> Option<(Engine, u32)> {
     copc_engine_on(PointsServer::default(), (style, clip))
 }
 
+/// By altitude over 0 to 18 m, points of 4 pixels fixed, Eye-Dome Lighting on
+fn copc_edl_style() -> isard_wgpu::PointCloudStyle {
+    isard_wgpu::PointCloudStyle {
+        color_by: Some(isard_wgpu::PointColor::Elevation),
+        point_size: 4.0,
+        max_point_size: 4.0,
+        size_mode: isard_wgpu::SizeMode::Fixed,
+        edl: isard_wgpu::Edl::Enabled(true),
+        elevation_range: Some([0.0, 18.0]),
+        ..isard_wgpu::PointCloudStyle::default()
+    }
+}
+
 /// The same from `server`
-fn copc_engine_on(server: PointsServer, (style, clip): (Option<&[f64]>, Option<&[f64]>)) -> Option<(Engine, u32)> {
+fn copc_engine_on(
+    server: PointsServer,
+    (style, clip): (Option<isard_wgpu::PointCloudStyle>, Option<&[f64]>),
+) -> Option<(Engine, u32)> {
     // The file names no CRS: the application's own, as the page's `crs`
     let resolve = copc_own_crs();
 
@@ -1522,7 +1549,7 @@ fn copc_own_crs() -> isard_wgpu::Resolve {
 fn copc_engine_of(
     server: PointsServer,
     (url, resolve, crs): (&str, isard_wgpu::Resolve, isard_wgpu::PointCloudCrs),
-    (style, clip): (Option<&[f64]>, Option<&[f64]>),
+    (style, clip): (Option<isard_wgpu::PointCloudStyle>, Option<&[f64]>),
 ) -> Option<(Engine, u32)> {
     let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
         Ok(engine) => engine,
@@ -1546,15 +1573,15 @@ fn copc_engine_of(
             (
                 v,
                 isard_wgpu::ClassStyle {
-                    color: Some([v; 3]),
+                    color: Some(format!("#{v:02x}{v:02x}{v:02x}")),
                     visible: Some(true),
                 },
             )
         });
         let style = isard_wgpu::PointCloudStyle {
-            style: isard_wgpu::PointStyle::parse(style),
-            classes: grey.collect(),
-            elevation_ramp: vec![(0.0, [0, 0, 0, 255]), (1.0, [255, 255, 255, 255])],
+            classifications: grey.collect(),
+            elevation_ramp: Some(vec![(0.0, "#000000".into()), (1.0, "#ffffff".into())]),
+            ..style
         };
 
         engine.set_point_cloud_style(id, &style);
@@ -1751,9 +1778,8 @@ fn copc_busy() {
 /// Lighting (drawn into targets of their own, then laid over the frame)
 #[test]
 fn copc_edl() {
-    let nan = f64::NAN;
-    let style = [2.0, 4.0, 4.0, 0.0, 1.0, 1.0, 1.4, 0.0, 18.0, nan, nan, nan, nan, nan];
-    let Some((engine, _)) = copc_engine(Some(&style), None) else {
+    let style = copc_edl_style();
+    let Some((engine, _)) = copc_engine(Some(style), None) else {
         return;
     };
     let frame = engine.read_frame().expect("a headless frame read back");
@@ -1775,9 +1801,8 @@ fn copc_clipped() {
 /// `copc_edl` cut by `COPC_CLIP`: the points lit into the layer's targets are cut as the frame's are
 #[test]
 fn copc_edl_clipped() {
-    let nan = f64::NAN;
-    let style = [2.0, 4.0, 4.0, 0.0, 1.0, 1.0, 1.4, 0.0, 18.0, nan, nan, nan, nan, nan];
-    let Some((engine, _)) = copc_engine(Some(&style), Some(&COPC_CLIP)) else {
+    let style = copc_edl_style();
+    let Some((engine, _)) = copc_engine(Some(style), Some(&COPC_CLIP)) else {
         return;
     };
     let frame = engine.read_frame().expect("a headless frame read back");

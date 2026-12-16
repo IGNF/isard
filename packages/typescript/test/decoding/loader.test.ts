@@ -83,6 +83,7 @@ describe('workers', () => {
         points: 'points.wasm',
         sog: '',
         potree: '',
+        grid: '',
       });
     });
     quiet(l.loadTiles3d(2, input));

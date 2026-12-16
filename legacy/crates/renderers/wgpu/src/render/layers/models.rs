@@ -331,6 +331,7 @@ impl Engine {
         let mut moved = false;
 
         self.map.time = time;
+        self.flows_at_map_time(time);
         for (_, slot) in self.map.layers.iter_mut() {
             let Slot::Layer(layer) = slot else { continue };
             let layer: &mut dyn std::any::Any = layer.as_mut();

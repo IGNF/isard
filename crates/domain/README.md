@@ -4,6 +4,8 @@ What to show and by which rules: the map's base tools, the data types it display
 remote services, the widgets' logic, and the geodesy. A domain crate may depend on the domain, the technique and the
 systems; it does not rewrite what the engine does, it sets its parameters.
 
+- [`analysis`](analysis/) (`isard-analysis`): computations on what the map shows; today the wind through a city's
+  streets (`street_wind`).
 - [`geodesy`](geodesy/) (`isard-geodesy`): ellipsoids, the geoid, the projections, ECEF and east-north-up frames.
 - [`layers`](layers/) (`isard-layers`): the data types the map displays and their sources; today the vector tiles'
   MVT read into columns (`vector_tiles::mvt`).

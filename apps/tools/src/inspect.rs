@@ -2,7 +2,7 @@
 //! of it said in a short report, naming the function that read each part. The format is found by the file's first bytes:
 //!
 //! - `LASF` (LAS, LAZ, the head of a COPC file): `isard-layers`' `lidar` (`inspect::lidar`)
-//! - `GRIB`, `CDF` (GRIB2, classic NetCDF): `isard-weather` (`inspect::weather`)
+//! - `GRIB`, `CDF` (GRIB2, classic NetCDF): `isard-layers`' `fields` (`inspect::weather`)
 //! - `glTF`, `b3dm`, `i3dm`, `pnts`, `cmpt`, a zip (SOG splats): `isard-tiles3d` (`inspect::tiles3d`)
 //!
 //! ```sh
@@ -24,7 +24,7 @@ use std::path::Path;
 enum Format {
     /// LAS 1.0 to 1.4, LAZ, COPC: `isard-layers`' `lidar`
     Las,
-    /// GRIB2, classic NetCDF: `isard-weather`
+    /// GRIB2, classic NetCDF: `isard-layers`' `fields`
     Grid,
     /// A 3D tile's content (glb, b3dm, i3dm, pnts, cmpt) or SOG splats: `isard-tiles3d`
     Tile,
@@ -36,7 +36,7 @@ fn format(bytes: &[u8]) -> Result<Format, String> {
         Some(b"LASF") => Ok(Format::Las),
         Some(b"GRIB" | [b'C', b'D', b'F', _]) => Ok(Format::Grid),
         Some(b"glTF" | b"b3dm" | b"i3dm" | b"pnts" | b"cmpt" | b"PK\x03\x04") => Ok(Format::Tile),
-        Some([0x89, b'H', b'D', b'F']) => Err("NetCDF-4 (HDF5): isard-weather reads classic NetCDF only".into()),
+        Some([0x89, b'H', b'D', b'F']) => Err("NetCDF-4 (HDF5): isard reads classic NetCDF only".into()),
         _ => Err(
             "not a format isard reads by its first bytes (LASF, GRIB, CDF, glTF, b3dm, i3dm, pnts, cmpt, a SOG zip); \
              a COPC chunk alone has none: give its file's head, with --page and --chunk"

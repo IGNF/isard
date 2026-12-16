@@ -67,6 +67,9 @@ const CLEAR: [f64; 4] = {
 const SOURCE_TILES: usize = 64;
 
 /// The map's engine on Metal: its layers the scene's (`SceneLayer`), nothing of the backend's beside a raster's tiles
+use isard_layers::fields::layer::FlowLayer;
+use isard_layers::fields::street_wind::StreetWindLayer;
+
 type MetalMap = Map<dyn SceneLayer, ()>;
 
 /// The map's view, basemap and cache, as the command line asks
@@ -87,6 +90,10 @@ pub struct Options {
     pub tiles3d: Vec<String>,
     /// Point clouds over the map, by their files' URLs (`--pointcloud`)
     pub point_clouds: Vec<String>,
+    /// The wind of a model's file over the map (`--wind`)
+    pub wind: Option<String>,
+    /// The wind through the streets for a wind far away towards the east and the north, m/s (`--street-wind`)
+    pub street_wind: Option<[f64; 2]>,
 }
 
 /// Runs the map on Metal in a window until it is closed
@@ -547,6 +554,10 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Drawing {
         if self.map.nav.advance_flight(self.now) {
             (self.redraw)();
         }
+        // The flow layers' particles stepped at the frame's time, another frame asked for while one plays
+        if self.advance_flows() {
+            (self.redraw)();
+        }
         // The user's controls that go on by themselves: the wheel's eased zoom, the inertia, the street-level flight
         let now = self.now;
 
@@ -757,6 +768,8 @@ impl Drawing {
                     .ok()
             });
         add_point_clouds(&mut drawing, &options.point_clouds, http.clone(), wake);
+        add_wind(&mut drawing, options.wind.as_deref());
+        add_street_wind(&mut drawing, options.street_wind, http.clone(), wake);
         let shared = Arc::new(Shared::new(http, SOURCE_TILES));
         let style = SharedStyle::default();
 
@@ -800,9 +813,7 @@ impl Drawing {
 
         // A frame asked for when a request of the vector tiles is due
         if let Some(due) = next.wake_at {
-            let at = Instant::now() + std::time::Duration::from_secs_f64((due - self.now).max(0.0) / 1000.0);
-
-            self.wake_at = Some(self.wake_at.map_or(at, |w| w.min(at)));
+            self.wake_later(due);
         }
 
         Ok(next.again)
@@ -1526,6 +1537,72 @@ impl MapTarget for Drawing {
         let drawn = drawn.as_ref().map(|drawn| (drawn, pixels.as_slice()));
 
         Picked::Answered(self.map.picked(drawn, *ground, None))
+    }
+}
+
+/// The wind of a model's file over the map (`--wind`), as with wgpu: a flow layer, its particles moving
+fn add_wind(drawing: &mut Drawing, path: Option<&str>) {
+    let Some(path) = path else {
+        return;
+    };
+    let layer = FlowLayer::new(drawing.renderer.memory(), 16384, 24).and_then(|mut layer| {
+        layer.set_fields(super::wind_fields(path)?);
+        layer.set_playing(true);
+
+        Ok(layer)
+    });
+
+    match layer {
+        Ok(layer) => _ = drawing.map.layers.add(Slot::Layer(Box::new(layer))),
+        Err(error) => eprintln!("isard-native: the wind: {error}"),
+    }
+}
+
+/// The wind through the streets around the view (`--street-wind`), as with wgpu: a street wind layer, its particles
+/// moving, its squares solved on threads through `http`
+fn add_street_wind(drawing: &mut Drawing, wind: Option<[f64; 2]>, http: isard_system::native::Network, wake: &Wake) {
+    let Some([u, v]) = wind else {
+        return;
+    };
+    let threads = match super::street_wind_threads(http, wake) {
+        Ok(threads) => threads,
+        Err(error) => return eprintln!("isard-native: the street wind's threads: {error}"),
+    };
+    let flow = match FlowLayer::new(drawing.renderer.memory(), 16384, 24) {
+        Ok(flow) => flow,
+        Err(error) => return eprintln!("isard-native: the street wind: {error}"),
+    };
+    let mut layer = StreetWindLayer::new(flow);
+
+    drawing.map.street_wind_tasks.set_host(Box::new(threads));
+    layer.set_streets(super::street_wind_streets(), &mut drawing.map.street_wind_tasks);
+    layer.set_wind(u, v);
+    layer.flow.set_style(&super::street_wind_style());
+    layer.flow.set_playing(true);
+    _ = drawing.map.layers.add(Slot::Layer(Box::new(layer)));
+}
+
+impl Drawing {
+    /// The flow layers' step at the frame's time (`isard_engine::flows`); whether one plays or a street wind layer's
+    /// square changed. A frame asked for when a square that failed is asked for again
+    fn advance_flows(&mut self) -> bool {
+        let step = self.map.advance_flows(self.renderer.memory(), self.now);
+
+        for error in &step.errors {
+            eprintln!("isard-native: {error}");
+        }
+        if let Some(due) = step.wake_at {
+            self.wake_later(due);
+        }
+
+        step.again
+    }
+
+    /// A frame asked for at `due` (ms, the frame's clock) unless one is asked for sooner
+    fn wake_later(&mut self, due: f64) {
+        let at = Instant::now() + std::time::Duration::from_secs_f64((due - self.now).max(0.0) / 1000.0);
+
+        self.wake_at = Some(self.wake_at.map_or(at, |w| w.min(at)));
     }
 }
 

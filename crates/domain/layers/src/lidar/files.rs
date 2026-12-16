@@ -9,10 +9,12 @@ pub mod vpc;
 
 /// A file of a point cloud cut in tiles: its URL (COPC) and its box (west, south, east, north, degrees)
 #[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(isard_api, api(interface))]
 pub struct PointCloudFile {
     /// Its URL
     pub url: String,
     /// West, south, east, north (degrees)
+    #[cfg_attr(isard_api, api(ts = "[west: number, south: number, east: number, north: number]"))]
     pub bbox: [f64; 4],
 }
 

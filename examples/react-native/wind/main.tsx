@@ -22,7 +22,7 @@ const App = () => {
   // The wind drawn by isard's API once the map is there
   const ready = (view: IsardMapViewHandle) => {
     // Its 10 m wind's east and north components at 0, 6, 12, 18 and 24 hours, paired by time (kept in the page)
-    const fields = view.module('isard').windFields(view.api.readGrids(GRIB));
+    const fields = view.api.windFields(view.api.readGrids(GRIB));
 
     view.api.addFlow({ fields, time: new Date(RUN + 6 * HOUR), playing: true });
     // Another hour: the flow's `setTime(new Date(RUN + 15 * HOUR))`; `pause()`, `play()`

@@ -214,7 +214,7 @@ pub enum Material {
         /// Tested against the depth
         tested: bool,
     },
-    /// A flow's trails (`isard_weather::flow`): a segment an instance, its ends read from the ring of trails, no vertex
+    /// A flow's trails (`scene::flow`, `renderer::flow`): a segment an instance, its ends read from the ring of trails, no vertex
     /// buffer
     Flow,
     /// A network's pieces (`scene::pieces::Piece` instances, as a line layer's), colored by the values of their edges'
