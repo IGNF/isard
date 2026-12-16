@@ -59,6 +59,8 @@ export class Glyphs {
   /** Rows of each page holding glyphs (from its top): the rest is blank, never sent */
   private readonly used: number[] = [0];
   private readonly fonts = new Map<string, Map<number, Glyph>>();
+  /** The places of the glyphs made elsewhere (`placeBitmaps`), by font and code point */
+  private readonly bitmaps = new Map<string, { x: number; y: number } | undefined>();
   private readonly ranges = new Map<string, Promise<void>>();
   /** Glyph URLs of fonts other than the map's (those of a vector basemap's style) */
   private readonly sources = new Map<string, string>();
@@ -85,6 +87,35 @@ export class Glyphs {
     this.engine = engine;
     this.dirty.clear();
     this.upload();
+  }
+
+  /**
+   * Places the bitmaps of glyphs made elsewhere (a vector tile's labels, `TileLabelArrays`): `glyphs` gives for each
+   * its font's number in `fonts`, its code point, its bitmap's width and height (its buffer included), `bitmaps` them
+   * one after the other; a glyph placed before is not placed again
+   */
+  placeBitmaps(fonts: readonly string[], glyphs: Uint32Array, bitmaps: Uint8Array): void {
+    let offset = 0;
+
+    for (let g = 0; g < glyphs.length; g += 4) {
+      const [font = 0, code = 0, width = 0, height = 0] = glyphs.subarray(g, g + 4);
+      const name = `${fonts[font] ?? ''}\n${code}`;
+      const size = width * height;
+
+      if (!this.bitmaps.has(name)) {
+        const glyph: Glyph = { width: width - 2 * BUFFER, height: height - 2 * BUFFER, left: 0, top: 0, advance: 0 };
+
+        this.pack(glyph, bitmaps.subarray(offset, offset + size));
+        this.bitmaps.set(name, glyph.x === undefined ? undefined : { x: glyph.x, y: glyph.y ?? 0 });
+      }
+      offset += size;
+    }
+    this.flush();
+  }
+
+  /** The place in the atlas of a glyph `placeBitmaps` placed (its texels' top left corner), undefined if none */
+  bitmapPlace(font: string, code: number): { x: number; y: number } | undefined {
+    return this.bitmaps.get(`${font}\n${code}`);
   }
 
   /** Side of the pages of the atlas */
@@ -182,14 +213,15 @@ export class Glyphs {
   private pack(glyph: Glyph, bitmap: Uint8Array): void {
     const w = glyph.width + 2 * BUFFER;
     const h = glyph.height + 2 * BUFFER;
-    // One texel of padding between bitmaps: linear filtering never reads a neighbour
+    // One texel of padding between bitmaps and along the page's top and left edges: linear filtering never reads a
+    // neighbour, nor (clamped at an edge) a glyph's own border instead of the blank around it
     let shelf = this.shelves.find((s) => s.height >= h && s.height <= h + 4 && s.x + w + 1 <= this.size);
 
     if (!shelf) {
       const page = this.pages.length - 1;
       // New shelves go on the last page only: the last shelf is on it, unless the page is new
       const last = this.shelves.at(-1);
-      const y = last && last.page === page ? last.y + last.height + 1 : 0;
+      const y = last && last.page === page ? last.y + last.height + 1 : 1;
 
       if (y + h > this.size) {
         if (this.pages.length === 1 && this.size * 2 <= this.maxSize) this.grow();
@@ -205,7 +237,7 @@ export class Glyphs {
 
         return;
       }
-      shelf = { page, y, height: h, x: 0 };
+      shelf = { page, y, height: h, x: 1 };
       this.shelves.push(shelf);
     }
 

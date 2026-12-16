@@ -12,10 +12,10 @@
  * the vector tile of level z - 1 (or the deepest one the source has), with the style at that zoom.
  *
  * This module answers the page's messages (typed in `../decoding/basemap/protocol.ts`), each work run by its job (`jobs`); the
- * jobs are in their trades' `worker/` folders: the images and the labels (`cartography/worker/`), the trees, lamps and
- * furniture placed (`city/worker/`); what they share in `decoding/basemap/`: their
- * messages (`protocol.ts`), their state (`tiles.ts`), a tile prepared for the engine (`geometry.ts`), points along lines
- * (`lines.ts`).
+ * jobs are in their trades' `worker/` folders: the images (`cartography/worker/`), the trees, lamps and furniture
+ * placed (`city/worker/`); what they share in `decoding/basemap/`: their messages (`protocol.ts`), their state
+ * (`tiles.ts`), a tile prepared for the engine and a tile's labels (`geometry.ts`, by the vector tiles module),
+ * points along lines (`lines.ts`).
  */
 
 // The jobs last, in this order: the bundle lays its modules out as they are imported, the worker 0.4 KB smaller gzipped
@@ -30,7 +30,6 @@ import { place } from '../city/worker/placed.ts';
 import { dropTaskStyle, setTaskStyle, tileVectors } from '../decoding/basemap/geometry.ts';
 import { sendRulesToArchives } from '../cartography/archives.ts';
 import { loadVectorTilesModule, sendRulesToModule, vectorTilesModule } from '../decoding/basemap/module.ts';
-import { labels } from '../cartography/worker/labels.ts';
 import type {
   BasemapReply,
   BasemapRequest,
@@ -77,7 +76,6 @@ const jobs: { [T in TileWork]: (r: Renderer, work: WorkOf<T>) => Promise<Answer>
 
     return image ? [{ image }, [image]] : undefined;
   },
-  labels: async (r, work) => [{ labels: await labels(r, work) }, []],
   place: async (r, work) => {
     const placed = await place(r, work);
 
@@ -85,11 +83,21 @@ const jobs: { [T in TileWork]: (r: Renderer, work: WorkOf<T>) => Promise<Answer>
   },
 };
 
-/** A vector layer's task (`geometry.ts`): its tile prepared (or its styles alone, restyled), its buffer handed over */
+/** A vector layer's task (`geometry.ts`): its tile prepared with its labels (or its styles alone, restyled), its
+ * buffers handed over */
 const vectorTask = async (work: WorkOf<'vectors'>): Promise<Answer> => {
   const vectors = await tileVectors(work);
+  const { layers, ranks, anchors, boxes, styles, quads, paths, glyphs, bitmaps, labelIcons } = vectors?.labels ?? {};
+  const labels = [layers, ranks, anchors, boxes, styles, quads, paths, glyphs, bitmaps, labelIcons];
 
-  return vectors && [{ vectors }, [vectors.packed.buffer]];
+  return vectors && [{ vectors }, [vectors.packed.buffer, ...labels.flatMap((a) => (a ? [a.buffer] : []))]];
+};
+
+/** The answer to a work: a vector layer's task, or a renderer's job */
+const answerOf = (work: Extract<BasemapWork, { type: TileWork | 'vectors' }> & { id: number }): Promise<Answer> => {
+  if (work.type === 'vectors') return vectorTask(work);
+
+  return run(renderer(work.key), work.type, work);
 };
 
 /** Runs the job of a work of type `type` */
@@ -179,7 +187,7 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
   active.add(data.id);
 
   try {
-    const answer = data.type === 'vectors' ? await vectorTask(data) : await run(renderer(data.key), data.type, data);
+    const answer = await answerOf(data);
 
     if (answer) post({ id: data.id, ...answer[0] }, answer[1]);
     else post({ id: data.id, missing: true });

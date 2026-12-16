@@ -2109,6 +2109,13 @@ fn set_vector_tile(
         bounds: &[mesh.min.x, mesh.min.y, mesh.max.x, mesh.max.y],
         layer_names: &[],
         layer_name_lengths: &[],
+        label_layers: &[],
+        label_anchors: &[],
+        label_boxes: &[],
+        label_styles: &[],
+        label_quads: &[],
+        label_paths: &[],
+        label_fonts: &[],
         source: Some(&[]),
     };
 

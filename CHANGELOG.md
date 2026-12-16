@@ -418,6 +418,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   trees' default layers and spacing (`isWoodland`, `treeSpacing`) and a lamp's head are read from the engine. The
   options and the layers returned are unchanged. The native application places them too (`isard-native --trees
   --lamps --furniture`, on wgpu and on Metal), its threads running the same task (`placed::layer::run`).
+- A vector basemap's labels (`VectorTiles.labels()`) are made by the workers' vector tiles module
+  (`isard-layers::labels::tile`): their texts shaped and their icons laid out from the sprite's
+  index in Rust, the glyph ranges they lack fetched by the module, each tile's glyph bitmaps sent with its labels and
+  placed in the map's glyph atlas by the page. A tile's labels come from the same task as its drawn layers
+  (`runVectorTileTask`, one decode, as MapLibre's worker tile); labels over a ground the source does not draw ask the
+  tiles of the view's zoom under a labels-only style (past the source's deepest level, each cut from its tile there).
+  The page no longer shapes them: the TypeScript `labels` job (`cartography/worker/labels.ts`) is gone. `VectorTiles.labels()` returns a `SymbolLayer` without features; the types
+  `LabelCandidate`, `CandidateIcon` and `CandidateOverlap` are no longer exported.
 
 ### Added
 
@@ -1127,6 +1135,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   Their spheres are now kept while the instances and the relief under them stay the same
   (`isard_layers::city::models::InstanceSpheres`), the camera's picked once a frame, the sun's merged with it, and the
   instances' matrices built in three by three: 18 ms a frame and half the long tasks' time, measured under load.
+- A label's glyph packed at the top or left edge of the glyph atlas had its border smeared outwards (the sampler
+  clamped at the edge read the glyph's own texels instead of the blank around it), thickening its halo by up to half
+  a texel: the atlas keeps a blank row and column along those edges, as between its glyphs
 
 ### Removed
 

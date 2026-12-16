@@ -4,32 +4,20 @@
  */
 
 import type { Job } from '../../cartography/resample.ts';
-import type { LabelCandidate, RasterSource, StyleLayer } from '../../style/vectorstyle.ts';
+import type { RasterSource, StyleLayer } from '../../style/vectorstyle.ts';
 import type { RequestRules } from '../../util/requests.ts';
 import type { Sprite } from './tiles.ts';
 
-export type { LabelCandidate, RasterSource, Sprite };
+export type { RasterSource, Sprite };
 
 /** Fetch priority of a request (`fetch`'s `priority`, a hint to the browser) */
 export type Priority = 'high' | 'low' | 'auto';
 
-/** A tile's image or labels, asked of a worker; or a tile of another layer decoded: the altitudes of a PNG relief
+/** A tile's image or vectors, asked of a worker; or a tile of another layer decoded: the altitudes of a PNG relief
  * tile, a Mercator tile reprojected from the source images of its plan (keeping `cached` of them) */
 export type BasemapWork =
   /** `zoom`: the zoom the style is evaluated at, the widths scaled to the tile's own (`z - 1` by default) */
   | { type: 'render'; key: string; z: number; x: number; y: number; size: number; zoom?: number; priority?: Priority }
-  /** `zoom`: the zoom the style is evaluated at, past the source's deepest level (`z` by default) */
-  | {
-      type: 'labels';
-      key: string;
-      z: number;
-      x: number;
-      y: number;
-      zoom?: number;
-      /** The labels in a building given its height (they stand on its roof) */
-      roofs?: boolean;
-      priority?: Priority;
-    }
   /** The things a layer of placed things' task (`input`: `isard_layers::city::placed::layer::PlacingTask`, read by the
    * vector tiles module) places in tile `z`/`x`/`y` of the renderer's source (trees and lamps over its style layers) */
   | {
@@ -42,12 +30,15 @@ export type BasemapWork =
       priority?: Priority;
     }
   /** A vector tile of `vectors()` as the engine's task names it (`input`, read by the vector tiles module), prepared
-   * for the engine to draw as geometry under the style its layer broadcast (`vectorStyle`, `key`), or its styles alone
-   * if the task restyles it (the style's paint changed: the same features, in the same order) */
+   * for the engine to draw as geometry under the style its layer broadcast (`vectorStyle`, `key`), with its labels if
+   * that style has some, or its styles alone if the task restyles it (the style's paint changed: the same features, in
+   * the same order). `tile` in place of `input`: the plain tile `z`, `x`, `y` under the style's version, which the
+   * labels of a source whose layers are not drawn ask for */
   | {
       type: 'vectors';
       key: string;
-      input: Uint8Array;
+      input?: Uint8Array;
+      tile?: { z: number; x: number; y: number; version: number };
       /** Where 3D buildings stand in place of the raised ones (`vectors({ buildings3d })`): boxes meeting the tile,
        * west, south, east and north (degrees) one after the other; a raised building standing in one is left out */
       covered?: number[];
@@ -99,11 +90,33 @@ export type BasemapResponse =
   | { id: number; missing: true }
   /** A real error; `malformed`: a vector tile the reader refused (the page reports the first one) */
   | { id: number; error: string; malformed?: true }
-  | { id: number; labels: LabelCandidate[] }
   /** What a `place` work placed, as the engine takes it (`placedArrived`) */
   | { id: number; placed: BigUint64Array<ArrayBuffer> }
   | { id: number; vectors: TileVectors }
   | { id: number; heights: Float32Array };
+
+/**
+ * A tile's labels as the vector tiles module gives them (`isard_layers::labels::tile::TileLabels`), the higher style
+ * layers' first: per label its style layer, its anchor (Mercator), its text's box, its style; the quads of its icon and
+ * of its glyphs, a glyph's naming its code point (u0) and its font's number in `fonts` (v0), an icon's at its image's
+ * own texels (its image `labelIcons[label]` in `icons`); the bitmaps of the glyphs named (`glyphs`: font number, code
+ * point, width, height each), which the page places in the glyph atlas
+ */
+export interface TileLabelArrays {
+  layers: Uint32Array;
+  /** Each label's place in its source tile's labels, shared by the tiles cut from it */
+  ranks: Uint32Array;
+  anchors: Float64Array;
+  boxes: Float32Array;
+  styles: Float32Array;
+  quads: Float32Array;
+  paths: Float64Array;
+  fonts: string[];
+  glyphs: Uint32Array;
+  bitmaps: Uint8Array;
+  labelIcons: Int32Array;
+  icons: string[];
+}
 
 /**
  * A vector tile prepared for the engine by the vector tiles module, packed into one buffer
@@ -116,6 +129,8 @@ export interface TileVectors {
   packed: BigUint64Array;
   /** The names of the patterns its styles point at, by their index */
   patterns: string[];
+  /** Its labels, if its style has some (none when the task restyles it) */
+  labels?: TileLabelArrays;
 }
 
 /** Where a job's tile is (`z`, `x`, `y`), and its request: its id (aborted by the page), its priority */

@@ -176,7 +176,7 @@ describe('glyph atlas', () => {
     };
     const original = globalThis.fetch;
 
-    // Three 100 px glyphs: one shelf of 106 rows
+    // Three 100 px glyphs: one shelf of 106 rows, under the page's blank top row
     globalThis.fetch = (async () => new Response(rangeFile(0, 3, 100))) as unknown as typeof fetch;
     try {
       const atlas = new Glyphs('{fontstack}/{range}', 512);
@@ -185,11 +185,11 @@ describe('glyph atlas', () => {
       // An empty atlas: nothing to send
       expect(updates).toEqual([]);
       await atlas.load('f', [0]);
-      expect(updates).toEqual([[0, 0, 106, 106 * 512]]);
+      expect(updates).toEqual([[0, 1, 106, 106 * 512]]);
       updates.length = 0;
-      // After a device loss
+      // After a device loss: the page from its top
       atlas.attach(engine as unknown as Engine);
-      expect(updates).toEqual([[0, 0, 106, 106 * 512]]);
+      expect(updates).toEqual([[0, 0, 107, 107 * 512]]);
     } finally {
       globalThis.fetch = original;
     }

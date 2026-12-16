@@ -280,7 +280,11 @@ export const BUDGETS = {
   // 202.0 the trees, street lamps and furniture placed there (`isard-layers::city::placed`: `placeTrees`,
   //       `placeLamps`, `placeFurniture`), the worker's TypeScript jobs gone (worker -2.1 KB): 192.4 KB measured
   //       (bytes accepted, Kevin 2026-12-05)                                                                 +21.7
-  'isard_vector_tiles_bg.wasm': 202.0,
+  // 260.0 a basemap's labels made there (`isard-layers::labels`: candidates, glyph ranges read, texts shaped, icons
+  //       laid out), the worker's TypeScript labels job gone: 247.4 KB measured with the placed things (bytes
+  //       accepted, coordinator 2026-12-15; compile in node, median of 21 fresh processes, measured before the
+  //       placed things: lazy 0.70 → 0.96 ms, eager 4.1 → 5.2 ms)                                         +58.0
+  'isard_vector_tiles_bg.wasm': 260.0,
   /** The archives module (bindings/archives: the tiles of PMTiles archives and MBTiles files read in place by
    * `isard-layers::xyz::archive`), loaded by the page or a basemap worker with the first of them */
   // 97.3 set with the module: 92.6 KB measured (the PMTiles directories, `graphic-engine`'s SQLite reader, gzip

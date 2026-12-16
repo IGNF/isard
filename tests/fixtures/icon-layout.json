@@ -1,0 +1,449 @@
+{
+  "note": "Written by scripts/test/icon-layout-fixture.ts from the legacy layoutIcon; read by the Rust icon layout",
+  "tolerance": 0.001,
+  "cases": [
+    {
+      "name": "anchored center",
+      "icon": {
+        "x": 100,
+        "y": 40,
+        "width": 21,
+        "height": 15,
+        "pixelRatio": 1,
+        "sdf": false
+      },
+      "options": {
+        "size": 1,
+        "anchor": "center",
+        "offset": [0, 0],
+        "rotate": 0,
+        "fit": "none",
+        "padding": [0, 0, 0, 0]
+      },
+      "quads": [[-10.5, -7.5, 21, 15, 100, 40, 121, 55, -1, 0]],
+      "box": [-10.5, -7.5, 10.5, 7.5]
+    },
+    {
+      "name": "anchored top",
+      "icon": {
+        "x": 100,
+        "y": 40,
+        "width": 21,
+        "height": 15,
+        "pixelRatio": 1,
+        "sdf": false
+      },
+      "options": {
+        "size": 1,
+        "anchor": "top",
+        "offset": [0, 0],
+        "rotate": 0,
+        "fit": "none",
+        "padding": [0, 0, 0, 0]
+      },
+      "quads": [[-10.5, 0, 21, 15, 100, 40, 121, 55, -1, 0]],
+      "box": [-10.5, 0, 10.5, 15]
+    },
+    {
+      "name": "anchored bottom",
+      "icon": {
+        "x": 100,
+        "y": 40,
+        "width": 21,
+        "height": 15,
+        "pixelRatio": 1,
+        "sdf": false
+      },
+      "options": {
+        "size": 1,
+        "anchor": "bottom",
+        "offset": [0, 0],
+        "rotate": 0,
+        "fit": "none",
+        "padding": [0, 0, 0, 0]
+      },
+      "quads": [[-10.5, -15, 21, 15, 100, 40, 121, 55, -1, 0]],
+      "box": [-10.5, -15, 10.5, 0]
+    },
+    {
+      "name": "anchored left",
+      "icon": {
+        "x": 100,
+        "y": 40,
+        "width": 21,
+        "height": 15,
+        "pixelRatio": 1,
+        "sdf": false
+      },
+      "options": {
+        "size": 1,
+        "anchor": "left",
+        "offset": [0, 0],
+        "rotate": 0,
+        "fit": "none",
+        "padding": [0, 0, 0, 0]
+      },
+      "quads": [[0, -7.5, 21, 15, 100, 40, 121, 55, -1, 0]],
+      "box": [0, -7.5, 21, 7.5]
+    },
+    {
+      "name": "anchored right",
+      "icon": {
+        "x": 100,
+        "y": 40,
+        "width": 21,
+        "height": 15,
+        "pixelRatio": 1,
+        "sdf": false
+      },
+      "options": {
+        "size": 1,
+        "anchor": "right",
+        "offset": [0, 0],
+        "rotate": 0,
+        "fit": "none",
+        "padding": [0, 0, 0, 0]
+      },
+      "quads": [[-21, -7.5, 21, 15, 100, 40, 121, 55, -1, 0]],
+      "box": [-21, -7.5, 0, 7.5]
+    },
+    {
+      "name": "anchored top-left",
+      "icon": {
+        "x": 100,
+        "y": 40,
+        "width": 21,
+        "height": 15,
+        "pixelRatio": 1,
+        "sdf": false
+      },
+      "options": {
+        "size": 1,
+        "anchor": "top-left",
+        "offset": [0, 0],
+        "rotate": 0,
+        "fit": "none",
+        "padding": [0, 0, 0, 0]
+      },
+      "quads": [[0, 0, 21, 15, 100, 40, 121, 55, -1, 0]],
+      "box": [0, 0, 21, 15]
+    },
+    {
+      "name": "anchored top-right",
+      "icon": {
+        "x": 100,
+        "y": 40,
+        "width": 21,
+        "height": 15,
+        "pixelRatio": 1,
+        "sdf": false
+      },
+      "options": {
+        "size": 1,
+        "anchor": "top-right",
+        "offset": [0, 0],
+        "rotate": 0,
+        "fit": "none",
+        "padding": [0, 0, 0, 0]
+      },
+      "quads": [[-21, 0, 21, 15, 100, 40, 121, 55, -1, 0]],
+      "box": [-21, 0, 0, 15]
+    },
+    {
+      "name": "anchored bottom-left",
+      "icon": {
+        "x": 100,
+        "y": 40,
+        "width": 21,
+        "height": 15,
+        "pixelRatio": 1,
+        "sdf": false
+      },
+      "options": {
+        "size": 1,
+        "anchor": "bottom-left",
+        "offset": [0, 0],
+        "rotate": 0,
+        "fit": "none",
+        "padding": [0, 0, 0, 0]
+      },
+      "quads": [[0, -15, 21, 15, 100, 40, 121, 55, -1, 0]],
+      "box": [0, -15, 21, 0]
+    },
+    {
+      "name": "anchored bottom-right",
+      "icon": {
+        "x": 100,
+        "y": 40,
+        "width": 21,
+        "height": 15,
+        "pixelRatio": 1,
+        "sdf": false
+      },
+      "options": {
+        "size": 1,
+        "anchor": "bottom-right",
+        "offset": [0, 0],
+        "rotate": 0,
+        "fit": "none",
+        "padding": [0, 0, 0, 0]
+      },
+      "quads": [[-21, -15, 21, 15, 100, 40, 121, 55, -1, 0]],
+      "box": [-21, -15, 0, 0]
+    },
+    {
+      "name": "offset and size",
+      "icon": {
+        "x": 100,
+        "y": 40,
+        "width": 21,
+        "height": 15,
+        "pixelRatio": 1,
+        "sdf": false
+      },
+      "options": {
+        "size": 1.5,
+        "anchor": "center",
+        "offset": [3, -4],
+        "rotate": 0,
+        "fit": "none",
+        "padding": [0, 0, 0, 0]
+      },
+      "quads": [[-11.25, -17.25, 31.5, 22.5, 100, 40, 121, 55, -1, 0]],
+      "box": [-11.25, -17.25, 20.25, 5.25]
+    },
+    {
+      "name": "turned",
+      "icon": {
+        "x": 100,
+        "y": 40,
+        "width": 21,
+        "height": 15,
+        "pixelRatio": 1,
+        "sdf": false
+      },
+      "options": {
+        "size": 1,
+        "anchor": "bottom",
+        "offset": [0, 0],
+        "rotate": 30,
+        "fit": "none",
+        "padding": [0, 0, 0, 0]
+      },
+      "quads": [[-10.5, -15, 21, 15, 100, 40, 121, 55, -1, 0.5235987755982988]],
+      "box": [-9.093266739736606, -18.24038105676658, 16.593266739736606, 5.249999999999999]
+    },
+    {
+      "name": "distance field at twice the pixels",
+      "icon": {
+        "x": 100,
+        "y": 40,
+        "width": 21,
+        "height": 15,
+        "pixelRatio": 2,
+        "sdf": true
+      },
+      "options": {
+        "size": 1,
+        "anchor": "center",
+        "offset": [0, 0],
+        "rotate": 0,
+        "fit": "none",
+        "padding": [0, 0, 0, 0]
+      },
+      "quads": [[-5.25, -3.75, 10.5, 7.5, 100, 40, 121, 55, -2, 0]],
+      "box": [-5.25, -3.75, 5.25, 3.75]
+    },
+    {
+      "name": "fitted to both",
+      "icon": {
+        "x": 100,
+        "y": 40,
+        "width": 21,
+        "height": 15,
+        "pixelRatio": 1,
+        "sdf": false
+      },
+      "options": {
+        "size": 1,
+        "anchor": "center",
+        "offset": [0, 0],
+        "rotate": 0,
+        "fit": "both",
+        "padding": [0, 0, 0, 0],
+        "text": [-30.5, -9, 30.5, 9]
+      },
+      "quads": [[-30.5, -9, 61, 18, 100, 40, 121, 55, -1, 0]],
+      "box": [-30.5, -9, 30.5, 9]
+    },
+    {
+      "name": "fitted to the width",
+      "icon": {
+        "x": 100,
+        "y": 40,
+        "width": 21,
+        "height": 15,
+        "pixelRatio": 1,
+        "sdf": false
+      },
+      "options": {
+        "size": 1.2,
+        "anchor": "center",
+        "offset": [0, 0],
+        "rotate": 0,
+        "fit": "width",
+        "padding": [0, 0, 0, 0],
+        "text": [-30.5, -9, 30.5, 9]
+      },
+      "quads": [[-30.5, -9, 61, 18, 100, 40, 121, 55, -1, 0]],
+      "box": [-30.5, -9, 30.5, 9]
+    },
+    {
+      "name": "fitted to the height",
+      "icon": {
+        "x": 100,
+        "y": 40,
+        "width": 21,
+        "height": 15,
+        "pixelRatio": 1,
+        "sdf": false
+      },
+      "options": {
+        "size": 0.8,
+        "anchor": "center",
+        "offset": [0, 0],
+        "rotate": 0,
+        "fit": "height",
+        "padding": [0, 0, 0, 0],
+        "text": [-30.5, -9, 30.5, 9]
+      },
+      "quads": [[-8.4, -9, 16.8, 18, 100, 40, 121, 55, -1, 0]],
+      "box": [-8.4, -9, 8.4, 9]
+    },
+    {
+      "name": "fitted with padding",
+      "icon": {
+        "x": 100,
+        "y": 40,
+        "width": 21,
+        "height": 15,
+        "pixelRatio": 1,
+        "sdf": false
+      },
+      "options": {
+        "size": 1,
+        "anchor": "center",
+        "offset": [0, 0],
+        "rotate": 0,
+        "fit": "both",
+        "padding": [2, 4, 3, 5],
+        "text": [-30.5, -9, 30.5, 9]
+      },
+      "quads": [[-35.5, -11, 70, 23, 100, 40, 121, 55, -1, 0]],
+      "box": [-35.5, -11, 34.5, 12]
+    },
+    {
+      "name": "shield stretched",
+      "icon": {
+        "x": 100,
+        "y": 40,
+        "width": 40,
+        "height": 36,
+        "pixelRatio": 2,
+        "sdf": false,
+        "stretchX": [[8, 16], [24, 32]],
+        "stretchY": [[10, 26]],
+        "content": [6, 6, 34, 30]
+      },
+      "options": {
+        "size": 1,
+        "anchor": "center",
+        "offset": [0, 0],
+        "rotate": 0,
+        "fit": "both",
+        "padding": [1, 2, 1, 2],
+        "text": [-30.5, -9, 30.5, 9]
+      },
+      "quads": [
+        [-35.5, -13, 4, 5, 100, 40, 108, 50, -1, 0],
+        [-31.5, -13, 29.5, 5, 108, 40, 116, 50, -1, 0],
+        [-2, -13, 4, 5, 116, 40, 124, 50, -1, 0],
+        [2, -13, 29.5, 5, 124, 40, 132, 50, -1, 0],
+        [31.5, -13, 4, 5, 132, 40, 140, 50, -1, 0],
+        [-35.5, -8, 4, 16, 100, 50, 108, 66, -1, 0],
+        [-31.5, -8, 29.5, 16, 108, 50, 116, 66, -1, 0],
+        [-2, -8, 4, 16, 116, 50, 124, 66, -1, 0],
+        [2, -8, 29.5, 16, 124, 50, 132, 66, -1, 0],
+        [31.5, -8, 4, 16, 132, 50, 140, 66, -1, 0],
+        [-35.5, 8, 4, 5, 100, 66, 108, 76, -1, 0],
+        [-31.5, 8, 29.5, 5, 108, 66, 116, 76, -1, 0],
+        [-2, 8, 4, 5, 116, 66, 124, 76, -1, 0],
+        [2, 8, 29.5, 5, 124, 66, 132, 76, -1, 0],
+        [31.5, 8, 4, 5, 132, 66, 140, 76, -1, 0]
+      ],
+      "box": [-35.5, -13, 35.5, 13]
+    },
+    {
+      "name": "shield stretched and turned",
+      "icon": {
+        "x": 100,
+        "y": 40,
+        "width": 40,
+        "height": 36,
+        "pixelRatio": 2,
+        "sdf": false,
+        "stretchX": [[8, 16], [24, 32]],
+        "stretchY": [[10, 26]],
+        "content": [6, 6, 34, 30]
+      },
+      "options": {
+        "size": 1,
+        "anchor": "center",
+        "offset": [0, 0],
+        "rotate": -15,
+        "fit": "both",
+        "padding": [0, 0, 0, 0],
+        "text": [-30.5, -9, 30.5, 9]
+      },
+      "quads": [
+        [-33.5, -12, 4, 5, 100, 40, 108, 50, -1, -0.2617993877991494],
+        [-29.5, -12, 27.5, 5, 108, 40, 116, 50, -1, -0.2617993877991494],
+        [-2, -12, 4, 5, 116, 40, 124, 50, -1, -0.2617993877991494],
+        [2, -12, 27.5, 5, 124, 40, 132, 50, -1, -0.2617993877991494],
+        [29.5, -12, 4, 5, 132, 40, 140, 50, -1, -0.2617993877991494],
+        [-33.5, -7, 4, 14, 100, 50, 108, 66, -1, -0.2617993877991494],
+        [-29.5, -7, 27.5, 14, 108, 50, 116, 66, -1, -0.2617993877991494],
+        [-2, -7, 4, 14, 116, 50, 124, 66, -1, -0.2617993877991494],
+        [2, -7, 27.5, 14, 124, 50, 132, 66, -1, -0.2617993877991494],
+        [29.5, -7, 4, 14, 132, 50, 140, 66, -1, -0.2617993877991494],
+        [-33.5, 7, 4, 5, 100, 66, 108, 76, -1, -0.2617993877991494],
+        [-29.5, 7, 27.5, 5, 108, 66, 116, 76, -1, -0.2617993877991494],
+        [-2, 7, 4, 5, 116, 66, 124, 76, -1, -0.2617993877991494],
+        [2, 7, 27.5, 5, 124, 66, 132, 76, -1, -0.2617993877991494],
+        [29.5, 7, 4, 5, 132, 66, 140, 76, -1, -0.2617993877991494]
+      ],
+      "box": [-35.464343721914034, -20.261547926403267, 35.464343721914034, 20.261547926403267]
+    },
+    {
+      "name": "fitted without text",
+      "icon": {
+        "x": 100,
+        "y": 40,
+        "width": 21,
+        "height": 15,
+        "pixelRatio": 1,
+        "sdf": false
+      },
+      "options": {
+        "size": 1,
+        "anchor": "center",
+        "offset": [0, 0],
+        "rotate": 0,
+        "fit": "both",
+        "padding": [0, 0, 0, 0]
+      },
+      "quads": [[-10.5, -7.5, 21, 15, 100, 40, 121, 55, -1, 0]],
+      "box": [-10.5, -7.5, 10.5, 7.5]
+    }
+  ]
+}

@@ -22,7 +22,6 @@ import type {
   VectorTilesOptions,
 } from '../cartography/vectortiles.ts';
 import type { ModelLayer } from '../city/models.api.ts';
-import type { LabelCandidate } from '../decoding/basemap/protocol.ts';
 import type { Layer as LayerHandle } from '../layers/layers.ts';
 import { MapContext, useStableOptions, VectorTilesContext } from './context.ts';
 
@@ -159,14 +158,13 @@ const FurnitureComponent = forwardRef<ModelLayer | undefined, FurnitureOptions &
   },
 );
 
-const LabelsComponent = forwardRef<
-  SymbolLayer<LabelCandidate> | undefined,
-  LabelsOptions & PartHandle<SymbolLayer<LabelCandidate>>
->(function Labels(props, ref) {
-  usePart(makeLabels, props, ref);
+const LabelsComponent = forwardRef<SymbolLayer | undefined, LabelsOptions & PartHandle<SymbolLayer>>(
+  function Labels(props, ref) {
+    usePart(makeLabels, props, ref);
 
-  return null;
-});
+    return null;
+  },
+);
 
 const RasterComponent = forwardRef<RasterLayer | undefined, VectorRasterOptions & PartHandle<RasterLayer>>(
   function Raster(props, ref) {
@@ -189,7 +187,7 @@ export const Furniture = FurnitureComponent as (props: PartProps<FurnitureOption
 
 /** The labels of the vector tiles around (`VectorTiles.labels`): hidden by the buildings of a `<Geometry>` beside
  * them */
-export const Labels = LabelsComponent as (props: PartProps<LabelsOptions, SymbolLayer<LabelCandidate>>) => ReactNode;
+export const Labels = LabelsComponent as (props: PartProps<LabelsOptions, SymbolLayer>) => ReactNode;
 
 /** The fills, lines and circles of the vector tiles around drawn into images over the ground (`VectorTiles.raster`): the
  * light way over the relief, under 3D buildings (their own drawn as geometry by a `<Geometry>`, or none) */

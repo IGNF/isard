@@ -3,9 +3,13 @@
 //! (`docs/contribute/target.md`, "Text": the shaping is `isard-graphic-engine::scene::text`'s, the atlas and the
 //! collisions on screen the renderer's).
 //!
+//! - `candidates`: what a vector tile labels, in style terms, at which places
 //! - `glyphs`: `MapLibre`'s glyph ranges read, each glyph's metrics and signed distances
+//! - `tile`: a vector tile's labels as its task gives them, shaped with the glyph ranges it fetches
 //! - `placement`: a symbol layer's labels, where each lands on screen and which fit in the collision grid the symbol
 //!   layers share (`isard-graphic-engine::renderer::collisions`), their fading
 
+pub mod candidates;
 pub mod glyphs;
 pub mod placement;
+pub mod tile;

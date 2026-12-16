@@ -245,7 +245,7 @@ const ICON_PADDING = 2;
 
 /** Labels built for the engine: an anchor (Mercator x, y), a collision box, a style per label; glyph quads whose first
  * number is their label's index */
-interface Labels {
+export interface Labels {
   anchors: Float64Array;
   boxes: Float32Array;
   styles: Float32Array;
@@ -349,11 +349,13 @@ export class SymbolLayer<P = Properties> extends Layer {
   /** No style function takes the index of a feature: a group's labels do not depend on its place */
   private indexFree = true;
   private labels: Labels | undefined;
+  /** Its labels made elsewhere (`setLabels`): its features and its style's functions not read */
+  private prepared = false;
   /** CSS pixels within which a label's text is not shown again where the same text of the layer shows (`repeatTexts`;
    * none: no limit) */
   private repeatDistance: ((properties: P) => number) | undefined;
-  /** A number for each text with a repeat distance, the same for the same text (from 1), for the engine to tell them
-   * apart */
+  /** A number for each text, the same for the same text (from 1), for the engine to tell labels apart (from one set
+   * to the next, and a text repeated) */
   private readonly textNumbers = new Map<string, number>();
 
   /** @internal */
@@ -388,6 +390,18 @@ export class SymbolLayer<P = Properties> extends Layer {
   }
 
   /**
+   * @internal Labels made elsewhere, in place of features (a vector basemap's, made by the workers): its style's
+   * functions are not read, its opacity, zooms, visibility and occlusion still are
+   */
+  setLabels(labels: Labels): void {
+    this.prepared = true;
+    this.generation += 1;
+    this.labels = labels;
+    if (this.id >= 0) this.send(this.map.engine, this.id);
+    this.map.requestRender();
+  }
+
+  /**
    * @internal A text not shown within `distance` CSS pixels of the same text of the layer already shown: a vector
    * basemap's texts along lines, within half their `symbol-spacing` as MapLibre's (a street labelled once, not once
    * per piece and sidewalk). Given before the first labels
@@ -399,6 +413,7 @@ export class SymbolLayer<P = Properties> extends Layer {
   setStyle(style: Partial<SymbolStyle<P>>): void {
     this.style = { ...this.style, ...style };
     this.styled();
+    if (this.prepared && this.id >= 0) this.sendLayer(this.map.engine, this.id);
     void this.update();
   }
 
@@ -437,6 +452,8 @@ export class SymbolLayer<P = Properties> extends Layer {
 
   /** Shapes the labels (loading their glyphs first) and sends them; the groups' labels still valid are kept */
   private async update(): Promise<void> {
+    if (this.prepared) return;
+
     const generation = ++this.generation;
     const groups = this.groups ?? [this.list];
     const keep = this.groups !== undefined;
@@ -641,7 +658,7 @@ export class SymbolLayer<P = Properties> extends Layer {
       const pad = halo + 1;
       const textBox = s ? [s.box[0] - pad, s.box[1] - pad, s.box[2] + pad, s.box[3] + pad] : [0, 0, 0, 0];
       const repeat = s && text && this.repeatDistance ? Math.max(0, this.repeatDistance(p)) : 0;
-      const textNumber = repeat > 0 && text ? this.textNumber(text.map((t) => t.text).join('')) : 0;
+      const textNumber = text ? this.textNumber(text.map((t) => t.text).join('')) : 0;
 
       for (const { at, along: line, path, pathAnchor = 0 } of anchors(f.geometry)) {
         const label = count++;
