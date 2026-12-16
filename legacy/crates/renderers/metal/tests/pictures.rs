@@ -9,12 +9,12 @@
 #![cfg(target_vendor = "apple")]
 
 use glam::DVec2;
-use isard_core::cartography::symbols::{self as symbols_core, collision};
 use isard_core::draw::effect::EffectDraw;
 use isard_core::networks::NetworkStyle;
 use isard_data::style::layer::{self, LayerRule, ZoomCurve, stops_of};
 use isard_engine::models::HeldModels;
 use isard_engine::tiles3d::tile_mesh;
+use isard_graphic_engine::renderer::collisions;
 use isard_graphic_engine::renderer::draw::{DrawList, Resources};
 use isard_graphic_engine::renderer::frame::{Scene, Targets, walk};
 use isard_graphic_engine::renderer::graph::Drawn;
@@ -36,6 +36,7 @@ use isard_layers::feature_layers::circles::CircleLayer;
 use isard_layers::feature_layers::fills::FillLayer;
 use isard_layers::feature_layers::lines::LineLayer;
 use isard_layers::fields::layer::{FlowLayer, spawn};
+use isard_layers::labels::placement as symbols_core;
 use isard_layers::relief::kept::KeptAltitudes;
 use isard_layers::relief::terrain_levels;
 use isard_layers::vector_tiles::mesh as vector_tiles;
@@ -1045,7 +1046,7 @@ fn symbols() {
     let camera = camera();
     let view = camera.view();
     let copies = view.copies();
-    let mut grid = collision::Grid::new(camera.width, camera.height);
+    let mut grid = collisions::BoxGrid::new(camera.width, camera.height);
 
     symbols.labels.place(
         &symbols_core::Scene {

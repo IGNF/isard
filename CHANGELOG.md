@@ -382,6 +382,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   trees' default layers and spacing (`isWoodland`, `treeSpacing`) and a lamp's head are read from the engine. The
   options and the layers returned are unchanged. The native application places them too (`isard-native --trees
   --lamps --furniture`, on wgpu and on Metal), its threads running the same task (`placed::layer::run`).
+- The labels' placement is in `isard-layers::labels::placement` (slice 16.2: where each label lands on screen, along
+  its line or curved, which of its parts fit, its fading), their boxes tested in one grid by
+  `isard-graphic-engine::renderer::collisions::BoxGrid`, `FADE_MS` beside `PLACE_STEP_MS` in `renderer::frame`;
+  characterized first on recorded views (`tests/fixtures/label-placement.json`). The benchmarks `collision 5k labels`
+  and `label placement 5k` are `isard-layers`' (`--bench labels`). `isard-core`'s `cartography::symbols` is gone.
+- The labels' glyph ranges are read in `isard-layers::labels::glyphs` (slice 16.1), tested against MapLibre's reading
+  (`tests/glyphs.rs`), and a text is shaped by `isard-graphic-engine::scene::text`; the native application's labels
+  call them. `isard-core`'s `cartography::glyphs` is gone.
 
 ### Added
 
@@ -1088,6 +1096,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - A calibrated panorama's `heading` counts from true north, as documented: the file's heading in the CRS's grid plus
   the grid's north there (`gridNorth`), as its images already were (#508). The starting view of `enter()` turns by that
   convergence (some 0.5° in Paris, 5.4° at Brest in Lambert-93).
+- A vector basemap's labels in a font whose glyph ranges name their font stack (the Géoplateforme's Source Sans Pro)
+  lost the first glyph of each range: the page's reader skipped a named field one byte short, so the space took a
+  quarter of an em instead of its own advance. Tested against MapLibre's reading of two recorded ranges
+  (`tests/fixtures/glyphs.json`, `bun scripts/test/glyphs-fixture.ts`).
 
 ### Removed
 

@@ -11,20 +11,17 @@
 //! - `placement`: where each label lands on screen and what of it fits in the collision grid.
 
 mod build;
-pub mod collision;
-mod placement;
+mod on_screen;
 
 pub use build::{Built, build, text_style};
-pub use placement::shown;
+pub use on_screen::shown;
 
 use glam::DVec2;
+use isard_graphic_engine::renderer::collisions;
 use isard_map::camera::{Camera, View};
-use placement::{Curve, PlaceKey, Room, ShownTexts};
+use on_screen::{Curve, PlaceKey, Room, ShownTexts};
 
-/// Floats per quad from the page: label, rect (x, y, w, h, CSS pixels from the anchor at the shaped size), atlas rect
-/// (u0, v0, u1, v1, texels; for a glyph, v counts the rows of the pages before the glyph's), font scale (shaped size /
-/// 24; an icon: -1, or -2 for a signed distance field), turn about the anchor (radians, clockwise; icons)
-pub const QUAD_FLOATS: usize = 11;
+pub use isard_graphic_engine::scene::text::QUAD_FLOATS;
 /// Floats per label from the page: fill RGBA, halo RGBA, halo width (CSS pixels), flags (`flag`), direction (Mercator;
 /// 0, 0: none), the text's scale as zoom stops (four zooms, four values: displayed size over shaped size), the icon's
 /// box (CSS pixels from the anchor at its shaped size), its color (RGBA, its opacity in alpha) and scale as zoom stops,
@@ -34,9 +31,7 @@ pub const QUAD_FLOATS: usize = 11;
 pub const LABEL_FLOATS: usize = 39;
 /// Texels per label in the table: offset and height, fill, halo, halo width, icon color
 pub const TEXELS: usize = 5;
-/// Milliseconds for a label to fade in or out (`MapLibre`'s `fadeDuration`), and between two full placements while
-/// the camera moves
-pub const FADE_MS: f64 = 300.0;
+pub use isard_graphic_engine::renderer::frame::FADE_MS;
 
 /// Flags of a label (`MapLibre`'s layout properties of the same names)
 pub mod flag {
@@ -202,9 +197,9 @@ pub struct Labels {
     previous: Vec<f32>,
     /// What the last placement depended on (`PlaceKey`), and the boxes it took in the collision grid: an unchanged
     /// placement takes them again without working anything out
-    placed: Option<(PlaceKey, Vec<collision::Rect>)>,
+    placed: Option<(PlaceKey, Vec<collisions::Rect>)>,
     /// What the last placement worked out anew depended on, kept from one set of labels to the next: whether the
-    /// camera moved since (the labels shown then held, see `placement::HELD`)
+    /// camera moved since (the labels shown then held, see `on_screen::HELD`)
     anew: Option<PlaceKey>,
     /// A placement worked out anew over several frames (`place_step`), shown once whole (`commit`)
     pending: Option<Pending>,
@@ -214,13 +209,13 @@ pub struct Labels {
 }
 
 /// A placement under way (`Labels::place_step`): its key, the label to go on from, the states and curved glyphs it
-/// worked out so far, the boxes it took; whether the camera moved since the last one (`placement::HELD`)
+/// worked out so far, the boxes it took; whether the camera moved since the last one (`on_screen::HELD`)
 struct Pending {
     key: PlaceKey,
     next: Option<usize>,
     visible: Vec<f32>,
     glyph_state: Vec<f32>,
-    boxes: Vec<collision::Rect>,
+    boxes: Vec<collisions::Rect>,
     moved: bool,
     /// The last placement's again (nothing changed): nothing to commit
     same: bool,
@@ -305,7 +300,7 @@ fn match_cells(merc: DVec2, reach: f64) -> ([i64; 2], [i64; 2]) {
 
 impl Labels {
     /// Takes new labels (`build`'s: their labels, quad count and curved glyphs). Those that were there already keep
-    /// their opacity and what the placement showed of them (held there, see `placement::HELD`), the others fade in:
+    /// their opacity and what the placement showed of them (held there, see `on_screen::HELD`), the others fade in:
     /// the same label of a tile of another level (as the camera turns or zooms, a tile's level changes), its anchor a
     /// little apart, is matched with the nearest of the set before with the same boxes (`MapLibre`'s cross-tile
     /// index), each once; without it, it faded out as its double faded in (blinking)
@@ -426,7 +421,7 @@ impl Labels {
 
     /// Places the labels against the `grid` the layers above left (`full`: worked out anew, else the labels shown
     /// following the camera between two full placements); whether a placement waits for the next frame
-    pub fn place(&mut self, scene: &Scene, grid: &mut collision::Grid, full: bool) -> bool {
+    pub fn place(&mut self, scene: &Scene, grid: &mut collisions::BoxGrid, full: bool) -> bool {
         if !self.shows(scene.camera.zoom) {
             self.hide_all();
 
@@ -456,7 +451,7 @@ impl Labels {
 
     /// A placement worked out anew, `key` its key: each label tested against the grid in its order, a label no longer
     /// placed fading out; waits for nothing
-    fn place_anew(&mut self, scene: &Scene, grid: &mut collision::Grid, key: PlaceKey) -> bool {
+    fn place_anew(&mut self, scene: &Scene, grid: &mut collisions::BoxGrid, key: PlaceKey) -> bool {
         self.begin(key);
         self.go_on(scene, grid, &mut || false);
         self.commit();
@@ -468,7 +463,12 @@ impl Labels {
     /// none is under way (nothing to work out if nothing changed since the last one, its boxes taken again), placed
     /// until `stop` says the time is up; whether it is whole. What it works out shows once committed (`commit`), the
     /// last placement following the camera meanwhile
-    pub fn place_step(&mut self, scene: &Scene, grid: &mut collision::Grid, stop: &mut dyn FnMut() -> bool) -> bool {
+    pub fn place_step(
+        &mut self,
+        scene: &Scene,
+        grid: &mut collisions::BoxGrid,
+        stop: &mut dyn FnMut() -> bool,
+    ) -> bool {
         if self.pending.is_none() {
             let key = PlaceKey::new(scene, &self.style, grid);
             let hidden = !self.shows(scene.camera.zoom);
@@ -531,7 +531,7 @@ impl Labels {
         {
             let bits = state[0] as u32;
 
-            *target = [bits & placement::TEXT != 0, bits & placement::ICON != 0];
+            *target = [bits & on_screen::TEXT != 0, bits & on_screen::ICON != 0];
             if bits == 0 && (fade[0] > 0.0 || fade[1] > 0.0) {
                 *state = *last;
             }
@@ -568,7 +568,7 @@ impl Labels {
     }
 
     /// Places the labels of the placement under way until `stop` says the time is up; whether it is whole
-    fn go_on(&mut self, scene: &Scene, grid: &mut collision::Grid, stop: &mut dyn FnMut() -> bool) -> bool {
+    fn go_on(&mut self, scene: &Scene, grid: &mut collisions::BoxGrid, stop: &mut dyn FnMut() -> bool) -> bool {
         let Some(mut pending) = self.pending.take() else {
             return true;
         };
@@ -699,7 +699,7 @@ mod tests {
             0,
         );
 
-        let mut place = |camera: &Camera, taken: Option<collision::Rect>| {
+        let mut place = |camera: &Camera, taken: Option<collisions::Rect>| {
             let view = camera.view();
             let scene = Scene {
                 camera,
@@ -707,7 +707,7 @@ mod tests {
                 relief: None,
                 copies: &[],
             };
-            let mut grid = collision::Grid::new(camera.width, camera.height);
+            let mut grid = collisions::BoxGrid::new(camera.width, camera.height);
 
             if let Some(r) = taken {
                 grid.insert(r);
@@ -760,10 +760,10 @@ mod tests {
 
         at_once.set(set(), 300, 0);
         stepped.set(set(), 300, 0);
-        at_once.place(&scene, &mut collision::Grid::new(800.0, 600.0), true);
+        at_once.place(&scene, &mut collisions::BoxGrid::new(800.0, 600.0), true);
 
         // Out of time at every look: a few labels a step, nothing shown before the end
-        let mut grid = collision::Grid::new(800.0, 600.0);
+        let mut grid = collisions::BoxGrid::new(800.0, 600.0);
         let mut steps = 1;
 
         while !stepped.place_step(&scene, &mut grid, &mut || true) {
@@ -779,7 +779,7 @@ mod tests {
         assert_eq!(stepped.glyph_state, at_once.glyph_state);
 
         // Nothing changed since: the same boxes taken again, nothing to work out
-        let mut again = collision::Grid::new(800.0, 600.0);
+        let mut again = collisions::BoxGrid::new(800.0, 600.0);
 
         assert!(stepped.place_step(&scene, &mut again, &mut || true));
         stepped.commit();
@@ -809,18 +809,18 @@ mod tests {
         let mut labels = Labels::default();
 
         labels.set(vec![at(-100.0)], 1, 0);
-        labels.place(&scene, &mut collision::Grid::new(800.0, 600.0), true);
+        labels.place(&scene, &mut collisions::BoxGrid::new(800.0, 600.0), true);
         assert!(labels.targets[0][0]);
 
         // A tile's new labels: the one there already shows as it did, following the camera; the new one waits for the
         // next placement
         labels.set(vec![at(-100.0), at(100.0)], 2, 0);
-        labels.place(&scene, &mut collision::Grid::new(800.0, 600.0), false);
+        labels.place(&scene, &mut collisions::BoxGrid::new(800.0, 600.0), false);
         assert_ne!(labels.visible[0], 0.0);
         assert_eq!(labels.visible[4], 0.0);
 
         // The next placement places both, the camera as it was
-        labels.place(&scene, &mut collision::Grid::new(800.0, 600.0), true);
+        labels.place(&scene, &mut collisions::BoxGrid::new(800.0, 600.0), true);
         assert!(labels.targets[0][0] && labels.targets[1][0]);
     }
 }

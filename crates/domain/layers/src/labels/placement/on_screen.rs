@@ -4,9 +4,9 @@
 //! anything out.
 
 use super::{Fx, Label, Labels, Scene, SymbolStyle, flag};
-use crate::cartography::symbols::collision;
 use glam::{DVec2, DVec4};
 use isard_data::style::layer::stops;
+use isard_graphic_engine::renderer::collisions;
 pub use shown::{ICON, TEXT};
 
 /// What a placed label shows, and how its parts turn (the first number of its state, `Labels::visible`)
@@ -41,7 +41,7 @@ const HELD: f64 = 5.0;
 pub(super) struct Curve {
     points: Vec<DVec2>,
     along: Vec<f64>,
-    placed: Vec<(usize, DVec2, f64, collision::Rect)>,
+    placed: Vec<(usize, DVec2, f64, collisions::Rect)>,
 }
 
 /// Where a placement showed each text so far (its anchors on screen, by the text's number): a label is left out
@@ -74,18 +74,18 @@ impl ShownTexts {
 /// Where a placement takes its boxes: the collision grid shared by the layers, and the layer's own list of them (none
 /// when the labels shown only follow the camera, tested against nothing)
 pub(super) struct Room<'a> {
-    pub(super) grid: &'a mut collision::Grid,
-    pub(super) boxes: &'a mut Vec<collision::Rect>,
+    pub(super) grid: &'a mut collisions::BoxGrid,
+    pub(super) boxes: &'a mut Vec<collisions::Rect>,
 }
 
 impl Room<'_> {
     /// Whether a box overlaps one already taken
-    fn collides(&self, r: &collision::Rect) -> bool {
+    fn collides(&self, r: &collisions::Rect) -> bool {
         self.grid.collides(r)
     }
 
     /// Takes a box, in the grid and in the layer's list
-    fn take(&mut self, r: collision::Rect) {
+    fn take(&mut self, r: collisions::Rect) {
         self.grid.insert(r);
         self.boxes.push(r);
     }
@@ -103,7 +103,7 @@ pub(super) struct PlaceKey {
 
 impl PlaceKey {
     /// The key of a placement of `style`'s labels in this frame, the grid as the layers above left it
-    pub(super) fn new(scene: &Scene, style: &SymbolStyle, grid: &collision::Grid) -> Self {
+    pub(super) fn new(scene: &Scene, style: &SymbolStyle, grid: &collisions::BoxGrid) -> Self {
         let c = scene.camera;
 
         Self {
@@ -152,7 +152,7 @@ impl PlaceKey {
 
 /// The box of a label on screen around its anchor `at`: its rect (CSS pixels at the shaped size) scaled and turned by
 /// `angle` (radians, clockwise on screen), as an axis-aligned box
-fn label_box(at: DVec2, rect: [f32; 4], scale: f64, angle: f64) -> collision::Rect {
+fn label_box(at: DVec2, rect: [f32; 4], scale: f64, angle: f64) -> collisions::Rect {
     let [x0, y0, x1, y1] = rect.map(|v| f64::from(v) * scale);
     let (sin, cos) = angle.sin_cos();
     let (mut lo, mut hi) = (DVec2::INFINITY, DVec2::NEG_INFINITY);
@@ -169,7 +169,7 @@ fn label_box(at: DVec2, rect: [f32; 4], scale: f64, angle: f64) -> collision::Re
 
 /// The box a part tests against the boxes taken: `HELD` smaller on each side if the placement before showed it (`held`),
 /// down to its middle
-fn tested(r: collision::Rect, held: bool) -> collision::Rect {
+fn tested(r: collisions::Rect, held: bool) -> collisions::Rect {
     if !held {
         return r;
     }
@@ -252,7 +252,7 @@ fn place_label(
         parts &= !flag::ICON;
     }
 
-    let fits = |r: &collision::Rect, held| room.as_ref().is_none_or(|room| !room.collides(&tested(*r, held)));
+    let fits = |r: &collisions::Rect, held| room.as_ref().is_none_or(|room| !room.collides(&tested(*r, held)));
     let (text, icon) = decide(
         parts,
         flags & flag::TEXT_ALLOW_OVERLAP != 0 || fits(&text_box, text_held),
@@ -697,7 +697,7 @@ mod tests {
 
     #[test]
     fn a_curved_text_follows_its_line_and_is_read_left_to_right() {
-        let mut grid = collision::Grid::new(800.0, 600.0);
+        let mut grid = collisions::BoxGrid::new(800.0, 600.0);
         let (mut boxes, mut glyphs, mut changed) = (Vec::new(), vec![0f32; 12], false);
         // A line bending down by 30° at the anchor (100, 100)
         let bend = DVec2::new(100.0 + 50.0 * (PI / 6.0).cos(), 100.0 + 50.0 * (PI / 6.0).sin());
@@ -730,7 +730,7 @@ mod tests {
 
         // The same line drawn right to left: read the other way, its glyphs upright
         let back = [line[2], line[1], line[0]];
-        let mut grid = collision::Grid::new(800.0, 600.0);
+        let mut grid = collisions::BoxGrid::new(800.0, 600.0);
         let mut glyphs = vec![0f32; 12];
 
         assert!(
@@ -762,7 +762,7 @@ mod tests {
         let mut boxes = Vec::new();
         let at = DVec2::new(100.0, 100.0);
         let place = |line: &[DVec2], scale: f64, boxes: &mut Vec<_>| {
-            let mut grid = collision::Grid::new(800.0, 600.0);
+            let mut grid = collisions::BoxGrid::new(800.0, 600.0);
 
             place_curved(
                 &curved(1),
@@ -873,7 +873,7 @@ mod tests {
     #[test]
     fn a_label_and_its_icon_collide_as_two_boxes() {
         // A point of interest: its icon at the anchor, its text below; another label's text over the first's text
-        let mut grid = collision::Grid::new(800.0, 600.0);
+        let mut grid = collisions::BoxGrid::new(800.0, 600.0);
         let at = DVec2::new(400.0, 300.0);
         let icon = label_box(at, [-8.0, -8.0, 8.0, 8.0], 1.0, 0.0);
         let text = label_box(at, [-30.0, 10.0, 30.0, 24.0], 1.0, 0.0);
@@ -924,7 +924,7 @@ mod tests {
         let at = DVec2::new(100.0, 100.0);
         let mut boxes = Vec::new();
         // A one-way arrow on a line running down to the left: the arrow points along it, flipped from upright
-        let mut grid = collision::Grid::new(800.0, 600.0);
+        let mut grid = collisions::BoxGrid::new(800.0, 600.0);
         let arrow = label(flag::ICON | flag::ICON_ALONG);
         let line = 0.75 * PI;
         let state = place_label(
@@ -945,7 +945,7 @@ mod tests {
         assert!((f64::from(state[1]) + PI / 4.0).abs() < 1e-6);
 
         // A shield stretched around its text turns with it, upright
-        let mut grid = collision::Grid::new(800.0, 600.0);
+        let mut grid = collisions::BoxGrid::new(800.0, 600.0);
         let shield = label(flag::TEXT | flag::ICON | flag::TEXT_ALONG | flag::ICON_ALONG | flag::ICON_UPRIGHT);
         let state = place_label(
             &shield,
@@ -966,7 +966,7 @@ mod tests {
         );
 
         // A horizontal label: nothing turns; its icon ignoring the placement takes no room, its text does
-        let mut grid = collision::Grid::new(800.0, 600.0);
+        let mut grid = collisions::BoxGrid::new(800.0, 600.0);
 
         boxes.clear();
 
@@ -1006,7 +1006,7 @@ mod tests {
         assert_eq!(boxes.len(), 1);
 
         // Shrunk to nothing, the text is none: the icon shows alone
-        let mut grid = collision::Grid::new(800.0, 600.0);
+        let mut grid = collisions::BoxGrid::new(800.0, 600.0);
         let state = place_label(
             &poi,
             at,
@@ -1043,7 +1043,7 @@ mod tests {
         let at = DVec2::new(100.0, 100.0);
         // Its box [80, 95, 120, 105] under another taken before, by `overlap` pixels
         let place = |overlap: f64, held| {
-            let mut grid = collision::Grid::new(800.0, 600.0);
+            let mut grid = collisions::BoxGrid::new(800.0, 600.0);
             let mut boxes = Vec::new();
 
             grid.insert([50.0, 80.0, 150.0, 95.0 + overlap]);
@@ -1071,7 +1071,7 @@ mod tests {
         // The glyphs of a curved text the same: its line at y = 100, its glyphs 10 pixels high
         let line = [DVec2::new(50.0, 100.0), at, DVec2::new(150.0, 100.0)];
         let curved_under = |held| {
-            let mut grid = collision::Grid::new(800.0, 600.0);
+            let mut grid = collisions::BoxGrid::new(800.0, 600.0);
             let mut boxes = Vec::new();
 
             grid.insert([0.0, 80.0, 800.0, 98.0]);
@@ -1105,7 +1105,7 @@ mod tests {
     /// The texts a placement shows of labels along lines 40 × 10 pixels, at these offsets from the center of an
     /// 800 × 600 screen (CSS pixels) with these texts' numbers, a text not shown again within 125 pixels; `taken` a box
     /// a layer above took first
-    fn texts_shown(labels_at: &[(f64, f64, u32)], taken: Option<collision::Rect>) -> Vec<bool> {
+    fn texts_shown(labels_at: &[(f64, f64, u32)], taken: Option<collisions::Rect>) -> Vec<bool> {
         let mut camera = isard_map::camera::Camera::new(2.35, 48.85, 16.0);
 
         camera.width = 800.0;
@@ -1144,7 +1144,7 @@ mod tests {
             relief: None,
             copies: &[],
         };
-        let mut grid = collision::Grid::new(camera.width, camera.height);
+        let mut grid = collisions::BoxGrid::new(camera.width, camera.height);
 
         if let Some(r) = taken {
             grid.insert(r);

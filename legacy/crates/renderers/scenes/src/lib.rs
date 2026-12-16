@@ -508,7 +508,7 @@ pub fn symbol_labels(center: DVec2, unit: f64) -> (Vec<f64>, Vec<f32>, Vec<f32>,
     let boxes = PLACES.iter().flat_map(|_| [-24.0, -8.0, 24.0, 8.0]).collect();
     let styles = FILLS
         .iter()
-        .flat_map(|&fill| isard_core::cartography::symbols::text_style(fill, [1.0; 4], 2.0))
+        .flat_map(|&fill| isard_layers::labels::placement::text_style(fill, [1.0; 4], 2.0))
         .collect();
     let quads = (0..4u32)
         .flat_map(|label| {

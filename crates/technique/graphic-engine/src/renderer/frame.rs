@@ -34,6 +34,10 @@ pub const UPLOAD_MS: f64 = 4.0;
 /// (`vector-3d`), a frame's worth on a phone
 pub const PLACE_STEP_MS: f64 = 2.0;
 
+/// Milliseconds for a label to fade in or out (`MapLibre`'s `fadeDuration`), and between two full placements while
+/// the camera moves
+pub const FADE_MS: f64 = 300.0;
+
 /// What a layer receives to prepare its draws for a frame (Cesium's `FrameState`, deck.gl's `LayerContext`): the GPU's
 /// memory to write into, the camera's view and the sun's, the camera as the layers over the ground read it, the
 /// relief under them and the raster draped on them, the night, the images the backend makes for the frame. Made by

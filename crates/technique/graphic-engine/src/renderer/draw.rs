@@ -208,7 +208,7 @@ pub enum Material {
         /// Its draws' part
         part: material::ModelPart,
     },
-    /// A symbol layer's glyphs and icons (`cartography::symbols::Quad` instances), facing the screen; `tested`, against
+    /// A symbol layer's glyphs and icons (`isard-layers`' `labels::placement::Quad` instances), facing the screen; `tested`, against
     /// the depth (in relief, or hidden by the buildings without the scene's depth)
     Symbols {
         /// Tested against the depth
