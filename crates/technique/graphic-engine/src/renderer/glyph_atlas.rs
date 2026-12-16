@@ -94,6 +94,9 @@ impl Default for GlyphAtlas {
     }
 }
 
+/// A glyph of a list (`GlyphAtlas::add_list`): its font's number in the list's fonts, its code point
+pub type ListedGlyph = (u32, u32);
+
 impl GlyphAtlas {
     /// Adds the bitmap of a glyph (`size` texels, its buffer included) unless its font and code point have one
     /// already; its place in the atlas (its texels' top left corner), none for a glyph without ink or once the atlas
@@ -110,6 +113,31 @@ impl GlyphAtlas {
         self.places.entry(font.to_owned()).or_default().insert(code, place);
 
         place
+    }
+
+    /// Adds the glyphs of a list (`add`): `glyphs` gives for each its font's number in `fonts`, its code point, its
+    /// bitmap's width and height, `bitmaps` them one after the other. Each glyph's font number, code point and place
+    pub fn add_list(
+        &mut self,
+        fonts: &[String],
+        glyphs: &[u32],
+        bitmaps: &[u8],
+    ) -> Vec<(ListedGlyph, Option<(u32, u32)>)> {
+        let mut offset = 0;
+
+        glyphs
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|&[font, code, width, height]| {
+                let end = (offset + (width * height) as usize).min(bitmaps.len());
+                let name = fonts.get(font as usize).map_or("", String::as_str);
+                let place = self.add(name, code, (width, height), &bitmaps[offset..end]);
+
+                offset = end;
+                ((font, code), place)
+            })
+            .collect()
     }
 
     /// The place of a glyph added before (`add`)

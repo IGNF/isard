@@ -1,20 +1,18 @@
 //! The map's labels without a GPU: their glyphs and icons added to the map's atlases (packed by the renderer,
-//! `isard_graphic_engine::renderer::glyph_atlas`), a symbol layer's labels and style from flat arrays, and their placement (the top layer first,
-//! a label shown only where none placed before it is). Any backend's engine calls it on its map
+//! `isard_graphic_engine::renderer::glyph_atlas`) and the placement of its symbol layers (`isard_layers::labels::layer`)
+//! in each frame, the top layer first, a label shown only where none placed before it is. Any backend's engine calls
+//! it on its map; what stays here (the order of the layers, the frame's clock, the two eyes) goes to `isard-map` with
+//! the map's layers and frame
 
-use crate::host::Error;
 use crate::layer::LayerState;
-use crate::map::LayerSlots;
 use crate::map::{Map, Slot};
 use glam::DVec2;
-use isard_data::style::layer::stops_of;
 use isard_graphic_engine::renderer::collisions;
 use isard_graphic_engine::renderer::frame::Relief as ReliefPages;
+use isard_layers::labels::layer::SymbolLayer;
 use isard_layers::labels::placement::{Relief, Scene};
 use isard_layers::relief::kept::KeptAltitudes;
 use isard_map::camera::{Camera, View};
-use isard_rhi::memory::Gpu;
-use isard_scene::cartography::symbols::SymbolLayer;
 
 /// Runs `place` on the placement's scene of `camera` and `view` over `relief` (its tiles and exaggeration, if any)
 pub fn with_scene<T>(
@@ -45,76 +43,18 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
     /// each (x, y of its texels' top left corner, `y` counting the rows of the pages before its own), -1, -1 for a
     /// glyph without ink or past the atlas's last page
     pub fn add_glyphs(&mut self, fonts: &[String], glyphs: &[u32], bitmaps: &[u8]) -> Vec<i32> {
-        let mut places = Vec::with_capacity(glyphs.len() / 2);
-        let mut offset = 0;
-
-        let (glyphs, _) = glyphs.as_chunks::<4>();
-
-        for &[font, code, width, height] in glyphs {
-            let end = (offset + (width * height) as usize).min(bitmaps.len());
-            let font = fonts.get(font as usize).map_or("", String::as_str);
-            let place = self
-                .atlases
-                .glyphs
-                .add(font, code, (width, height), &bitmaps[offset..end]);
-            let (x, y) = place.map_or((-1, -1), |(x, y)| (x as i32, y as i32));
-
-            places.extend([x, y]);
-            offset = end;
-        }
-
-        places
+        self.atlases
+            .glyphs
+            .add_list(fonts, glyphs, bitmaps)
+            .into_iter()
+            .flat_map(|(_, place)| place.map_or([-1, -1], |(x, y)| [x as i32, y as i32]))
+            .collect()
     }
 
     /// An icon of `size` RGBA pixels (not premultiplied), packed into the map's icon atlas (written to the GPU's memory
     /// by the next frame); its place (its texels' top left corner), none for an empty one or once the atlas is full
     pub fn add_icon(&mut self, size: (u32, u32), rgba: &[u8]) -> Option<(u32, u32)> {
         self.atlases.icons.add(size, rgba)
-    }
-
-    /// The labels of symbol layer `id` (`SymbolLayer::set_labels`: their anchors, boxes and styles, their glyphs'
-    /// quads, the paths of those along lines), written into `gpu`'s memory
-    ///
-    /// # Errors
-    ///
-    /// A buffer past the GPU's limits
-    pub fn set_symbols(
-        &mut self,
-        gpu: &dyn Gpu,
-        id: u32,
-        (anchors, boxes, styles): (&[f64], &[f32], &[f32]),
-        (quads, paths): (&[f32], &[f64]),
-    ) -> Result<(), Error> {
-        if let Some(layer) = self.layers.scene_layer_mut::<SymbolLayer>(id) {
-            layer.set_labels(gpu, (anchors, boxes, styles), quads, paths)?;
-        }
-
-        Ok(())
-    }
-
-    /// The style of symbol layer `id`: its labels' size and opacity as zoom stops (left as they are where none is
-    /// given), its zoom range, whether it shows, whether what stands hides its labels
-    pub fn set_symbol_layer(
-        &mut self,
-        id: u32,
-        (size, opacity): (&[f32], &[f32]),
-        (min_zoom, max_zoom): (f64, f64),
-        (visible, occluded): (bool, bool),
-    ) {
-        if let Some(layer) = self.layers.scene_layer_mut::<SymbolLayer>(id) {
-            let style = &mut layer.labels.style;
-
-            if let Some(size) = stops_of(size) {
-                style.size = size;
-            }
-            if let Some(opacity) = stops_of(opacity) {
-                style.opacity = opacity;
-            }
-            style.min_zoom = min_zoom;
-            style.max_zoom = max_zoom;
-            style.visible = visible;
-            style.occluded = occluded;
-        }
     }
 
     /// Longitudes and latitudes the view covers on the ground, `[west, south, east, north]` (degrees, within the

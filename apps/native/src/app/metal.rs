@@ -30,6 +30,7 @@ use isard_graphic_engine::renderer::ground::{Grid, Look};
 use isard_graphic_engine::renderer::meshes::UploadedMesh;
 use isard_graphic_engine::renderer::picking::{self, Block, Drawn, Requests};
 use isard_layers::city::placed::models::{BuiltInModel, TreeColors};
+use isard_layers::labels::layer::SymbolLayer;
 use isard_layers::xyz::ground::ground_view;
 use isard_map::camera::Pose;
 use isard_map::camera::View as CameraView;
@@ -1457,7 +1458,7 @@ impl MapTarget for Drawing {
     }
 
     fn add_symbols(&mut self) -> Result<u32, String> {
-        let layer = isard_scene::cartography::symbols::SymbolLayer::new(self.renderer.memory())?;
+        let layer = SymbolLayer::new(self.renderer.memory())?;
 
         Ok(self.map.layers.add(Slot::Layer(Box::new(layer))))
     }
@@ -1480,8 +1481,9 @@ impl MapTarget for Drawing {
         visible: bool,
         occluded: bool,
     ) {
-        self.map
-            .set_symbol_layer(id, (size, opacity), (min_zoom, max_zoom), (visible, occluded));
+        if let Some(layer) = self.map.layers.scene_layer_mut::<SymbolLayer>(id) {
+            layer.set_style((size, opacity), (min_zoom, max_zoom), (visible, occluded));
+        }
     }
 
     fn set_symbols(
@@ -1493,8 +1495,10 @@ impl MapTarget for Drawing {
         quads: &[f32],
         paths: &[f64],
     ) -> Result<(), String> {
-        self.map
-            .set_symbols(self.renderer.memory(), id, (anchors, boxes, styles), (quads, paths))
+        match self.map.layers.scene_layer_mut::<SymbolLayer>(id) {
+            Some(layer) => layer.set_labels(self.renderer.memory(), (anchors, boxes, styles), quads, paths),
+            None => Ok(()),
+        }
     }
 
     fn bounds(&self) -> Box<[f64]> {
