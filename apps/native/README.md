@@ -120,7 +120,7 @@ Public data, no key:
 | requests: isard's native network (`isard_system::native::Network`: ureq, rustls, gzip, `https_proxy`, a cache on disk in `~/Library/Caches/isard-native`, `~/.cache`, `%LOCALAPPDATA%`; `--no-cache`); the engine's on a pool of threads through the host's `Network` port, the vector tiles through the `Fetch` port (`isard_layers::vector_tiles::download`, as the workers) | `src/app/network.rs` |
 | images: JPEG and PNG decoded on threads, the `ImageDecode` port | `isard_system::native::images` (`set_images`) |
 | vector layer: a basemap known by name (`vector_tiles::known_styles`, Liberty) and the style layers its options keep (`VectorsOptions`, as the SDK's `vectors({ layers, roofs })`: the buildings), drawn by the page's layer (`vector_tiles::layer::VectorTileLayer::of_style`, its first and deepest levels as there); the engine streams its tiles (reached on wgpu and Metal alike through `isard_engine::vector_tiles::VectorTileMap`) and its tasks (`vector_tiles::layer::VectorTileTasks`) hand them to threads (`isard_system::native::threads::Threads`) running the steps the page's workers run (`vector_tiles::task::download_and_run`), under the style the engine broadcast; the frame uploads what they give back within its budget | `src/app/vectors.rs` |
-| labels: the place layer's tiles around the view (`vector_tiles::tiles_around`), the glyph ranges read (`labels::glyphs`) and the names shaped (`scene::text`), styled (`symbols::text_style`) and given to the symbol layer (`setSymbols`) | `src/app/labels.rs` |
+| labels: a second vector layer drawing none of the style's layers (`vectors.rs`'s `LABELS`, as the SDK's `labels()`), whose tiles bring the labels of all the style's symbol layers (`VectorTileLayer::with_style_labels`), joined by the engine into a symbol layer of their own (`isard_layers::labels::layer::join`) | `src/app/vectors.rs` |
 | the profile | `src/app/profile.rs` |
 
 It is a host, not a layer ([rule 2](../../docs/contribute/domain.md#2-the-crates-follow-the-layers)): it depends on
@@ -169,14 +169,12 @@ The engine's layers that are not built natively ([#516](https://github.com/IGNF/
 
 What the application does not do that the SDK does (the SDK's code, in TypeScript, is not run natively):
 
-- only the buildings of Liberty's style are drawn as geometry (`vectors.rs`'s `BUILDINGS`), its place labels by
-  `labels.rs`; the other style layers (roads, water, land use as geometry, road names along their lines, POIs and
-  their icons) are not drawn;
+- only the buildings of Liberty's style are drawn as geometry (`vectors.rs`'s `BUILDINGS`), with the labels of its
+  symbol layers (`LABELS`); the other style layers (roads, water, land use as geometry) and the labels' icons (no
+  sprite natively) are not drawn;
 - the trees, street lamps and furniture of `vectorTiles()`, generated roofs, Bâtiments 3D, the streets' wind;
-- the labels' sizes are those past their last zoom stop (street level), and a label is not raised onto the roof under
-  it.
 
 The MVT reader is the browser's workers' too (`isard-layers::vector_tiles::mvt`, through the vector tiles module). The
-cut of the polygons, the glyph reader and the shaping of a text, the tiles around the view are Rust versions of the
-SDK's (`cartography/clip.ts`, `cartography/glyphs.ts`, `cartography/vectortiles/tiles.ts`), in the core: the browser's
+cut of the polygons, the glyph reader and the shaping of a text are Rust versions of the SDK's
+(`cartography/clip.ts`, `cartography/glyphs.ts`), in the core: the browser's
 workers still run the TypeScript ones, until their slices of the target port them.
