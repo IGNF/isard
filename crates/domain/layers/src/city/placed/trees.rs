@@ -1,11 +1,60 @@
 //! The trees of a tile: points scattered over the woods and lawns of its polygons on a jittered grid, broadleaved or
 //! conifers as the wood's data says, the same each time the tile is cut
 
+use super::models::{BROADLEAVED_METRES, CONIFER_METRES};
 use super::{Placed, hash, in_tile, is, kept, layer_named, lon_lat, positive, tile_metres, turned};
 use crate::city::in_rings;
+use crate::city::models::Instance;
 use crate::maplibre_style::Style;
 use crate::vector_tiles::mvt::{GeometryType, TileFeature, TileLayer, Value};
 use isard_map::camera::tiles::TileId;
+
+/// Whether a style layer is OpenMapTiles' grass (the lawns of parks and gardens among it)
+fn is_grass(source_layer: &str, id: &str) -> bool {
+    source_layer == "landcover" && id.to_lowercase().contains("grass")
+}
+
+/// Whether trees grow on a style layer of type `kind` by default: the woods and forests of the style's fills
+/// (OpenMapTiles' `landcover` wood, PLAN IGN's forests) and the grass of its parks and gardens; not the wooded relief of
+/// PLAN IGN, which repeats its forests, nor OpenMapTiles' `park` layer (protected areas and historic sites: a river's
+/// banks among them)
+#[must_use]
+pub fn is_woodland(kind: &str, source_layer: &str, id: &str) -> bool {
+    let named = id.to_lowercase();
+
+    kind == "fill"
+        && source_layer != "oro_relief"
+        && (["wood", "forest", "forêt", "foret"].iter().any(|w| named.contains(w)) || is_grass(source_layer, id))
+}
+
+/// The default spacing of the trees of a style layer (metres): close in woods and forests, apart on grass
+#[must_use]
+pub fn default_spacing(source_layer: &str, id: &str) -> f64 {
+    if is_grass(source_layer, id) { 25.0 } else { 9.0 }
+}
+
+/// The instances of trees standing at `points` (longitude, latitude), each of feature `features[i]` (which turns it,
+/// the same each time) and `heights[i]` metres high, all broadleaved or all conifers: their model scaled to their
+/// height
+#[must_use]
+pub fn standing(points: &[[f64; 2]], features: &[u32], heights: &[f64], conifer: bool) -> Vec<Instance> {
+    let metres = if conifer { CONIFER_METRES } else { BROADLEAVED_METRES };
+
+    points
+        .iter()
+        .zip(features)
+        .zip(heights)
+        .map(|((&[lon, lat], &feature), height)| Instance {
+            lon,
+            lat,
+            altitude: 0.0,
+            heading: turned(f64::from(feature)),
+            pitch: 0.0,
+            roll: 0.0,
+            scale: height / metres,
+        })
+        .collect()
+}
 
 /// The share of conifers in a wood from its properties: OpenStreetMap's `leaf_type` (needleleaved, broadleaved,
 /// mixed), PLAN IGN's `nature` (« conifères », « feuillus », « mixte »); without them, OpenMapTiles' forests a third
@@ -180,4 +229,29 @@ pub fn trees(layers: &[TileLayer], style: &Style, tile: TileId, spacing: &[f64],
             }
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn woods_and_grass_grow_trees_by_default_closer_in_woods() {
+        assert!(is_woodland("fill", "landcover", "landcover_wood"));
+        assert!(is_woodland("fill", "occupation_sol", "Forêt fermée"));
+        assert!(is_woodland("fill", "landcover", "landcover-grass"));
+        assert!(!is_woodland("fill", "oro_relief", "relief forêt"));
+        assert!(!is_woodland("line", "landcover", "landcover_wood"));
+        assert!(!is_woodland("fill", "park", "park"));
+        assert_eq!(default_spacing("landcover", "landcover-grass"), 25.0);
+        assert_eq!(default_spacing("landcover", "landcover_wood"), 9.0);
+    }
+
+    #[test]
+    fn standing_trees_are_scaled_to_their_height() {
+        let trees = standing(&[[2.35, 48.85]], &[3], &[22.0], true);
+
+        assert_eq!(trees[0].scale, 2.0);
+        assert_eq!(trees[0].heading, turned(3.0));
+    }
 }

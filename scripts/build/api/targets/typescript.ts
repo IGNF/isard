@@ -1,6 +1,6 @@
 /**
- * The TypeScript facade, in whole files: the feature layers' options, defaults, classes and the tables the bindings and
- * `map.add` use (`data/features.api.ts`), the map's methods of both patterns (`map.api.ts`, `GeoMap`'s base), the
+ * The TypeScript facade, in whole files: the feature layers' options, defaults and classes (`data/features.api.ts`), the
+ * tables of every feature layer the bindings and `map.add` use (`map/feature-layers.api.ts`), the map's methods of both patterns (`map.api.ts`, `GeoMap`'s base), the
  * options the bindings take again (`map/live-options.api.ts`), the map's options of the settings and the objects its
  * methods take (`types.api.ts`) and
  * the known vector styles from their data file (`cartography/vectortiles/styles.api.ts`)
@@ -25,6 +25,7 @@ import {
   text,
   tsDoc,
   tsType,
+  upperFirst,
   variantsOf,
 } from '../model.ts';
 import {
@@ -46,6 +47,8 @@ import {
 
 const T = 'packages/typescript/src';
 const FEATURES = `${T}/data/features.api.ts`;
+/** The tables across the trades' feature layers (data's, city's): the map's, so that no trade imports another */
+const FEATURE_TABLES = `${T}/map/feature-layers.api.ts`;
 const MAP = `${T}/map.api.ts`;
 const VECTORS = `${T}/cartography/vectors.api.ts`;
 const STYLES = `${T}/cartography/vectortiles/styles.api.ts`;
@@ -77,8 +80,9 @@ const converted = (field: Field): string => {
   return `...convertValue.${convert}(${value})`;
 };
 
-const interfaces = (api: Api, layers: FeatureLayer[]): string[] => {
-  const bases = [...new Set(layers.map((f) => f.base).filter((b) => b !== undefined))];
+/** The layers' styles and options; with `shared`, the style they share first (`FeatureLayerStyle`), its defaults */
+const interfaces = (api: Api, layers: FeatureLayer[], shared = true): string[] => {
+  const bases = shared ? [...new Set(layers.map((f) => f.base).filter((b) => b !== undefined))] : [];
   const out: string[] = [];
 
   bases.forEach((base) => {
@@ -111,7 +115,7 @@ const interfaces = (api: Api, layers: FeatureLayer[]): string[] => {
       `export interface ${layer.options.name}<P = Properties> extends Partial<${layer.style.name}<P>>, Placement {`,
     );
     layer.options.fields?.forEach((field) => {
-      const optional = field.api.option ? '?' : '';
+      const optional = field.api.option || field.api.optional ? '?' : '';
 
       out.push(tsDoc(field.doc, '  '), `  ${camel(field.name)}${optional}: ${fieldType(api, field)};`);
     });
@@ -137,6 +141,55 @@ const styleFunctions = (layers: FeatureLayer[]): string[] =>
       '',
     ];
   });
+
+/** A base call's parameters: one the caller may leave out (`Option<…>`) with `?`, the others as declared (a setter's
+ * `Filter<P> | undefined` given, even undefined) */
+const callParams = (params: FeatureLayer['calls'][number]['params']): string =>
+  params
+    .map((p) => (p.optional ? `${p.name}?: ${p.type.replace(/ \| undefined$/, '')}` : `${p.name}: ${p.type}`))
+    .join(', ');
+
+/** Methods each one call of the layer's base's method (`send`), its values passed on */
+const baseCalls = (calls: FeatureLayer['calls']): string[] =>
+  calls.flatMap((call) => {
+    const values = call.params.map((p) => p.name).join(', ');
+    const body = call.returns === 'void' ? `this.${call.send}(${values});` : `return this.${call.send}(${values});`;
+
+    return [
+      tsDoc(call.doc, '  '),
+      `  ${call.name}(${callParams(call.params)}): ${call.returns} {`,
+      `    ${body}`,
+      '  }',
+      '',
+    ];
+  });
+
+/** A layer's class over its own hand-written base (`base`): its style made from its options, its creation's options,
+ * its methods calling the base; the base reads its data and sends it */
+const ownBaseClass = (layer: FeatureLayer): string[] => {
+  const deps = layer.deps.map((d) => camel(d.name));
+  const params = [...layer.deps.map((d) => `${camel(d.name)}: ${d.type}`), `options: ${layer.options.name}<P>`];
+  const creation = layer.creation.map((f) => camel(f.name));
+  const values = [
+    ...deps,
+    'options.data',
+    `${lowerFirst(layer.style.name)}(options)`,
+    ...(creation.length ? [`{ ${creation.map((c) => `${c}: options.${c}`).join(', ')} }`] : []),
+  ];
+
+  return [
+    tsDoc(layer.doc),
+    `export class ${layer.layer}<P = Properties> extends ${layer.classBase}<P> {`,
+    `  /** @internal Made and placed by \`map.${layer.method}\` */`,
+    `  constructor(${params.join(', ')}) {`,
+    `    super(${values.join(', ')});`,
+    '  }',
+    '',
+    ...baseCalls(layer.calls),
+    '}',
+    '',
+  ];
+};
 
 /** A layer's class: its geometry read and sent to the engine, its features' style, the engine calls of its fields */
 const layerClass = (api: Api, layer: FeatureLayer): string[] => {
@@ -240,8 +293,16 @@ const featureLayerClass = (methods: FeatureLayerMethods): string[] => {
   ];
 };
 
-/** What the bindings and the descriptions need of the layers: their types, specs, handles, the keys of a change,
- * `map.add`'s dispatch */
+/** A layer's creation options that a method of its own sets (`drape`: `setDrape`) */
+const setByMethod = (layer: FeatureLayer): string[] =>
+  layer.creation
+    .map((f) => camel(f.name))
+    .filter((name) => layer.calls.some((c) => c.name === `set${upperFirst(name)}`));
+
+/** A layer's creation options a change makes it anew for: those no method sets */
+const rebuilt = (layer: FeatureLayer): string[] =>
+  layer.creation.map((f) => camel(f.name)).filter((name) => !setByMethod(layer).includes(name));
+
 const tables = (layers: FeatureLayer[]): string[] => [
   "/** The declared feature layers' types */",
   `export type FeatureLayerType = ${layers.map((f) => `'${f.kind}'`).join(' | ')};`,
@@ -264,14 +325,22 @@ const tables = (layers: FeatureLayer[]): string[] => [
   '/** @internal The keys a layer takes at its creation only, by type: a change makes it anew */',
   'export const FEATURE_LAYER_CREATION_KEYS: Partial<Record<FeatureLayerType, ReadonlySet<string>>> = {',
   ...layers
-    .filter((f) => f.creation.length > 0)
-    .map((f) => `  ${f.kind}: new Set([${f.creation.map((x) => `'${camel(x.name)}'`).join(', ')}]),`),
+    .filter((f) => rebuilt(f).length > 0)
+    .map(
+      (f) =>
+        `  ${f.kind}: new Set([${rebuilt(f)
+          .map((x) => `'${x}'`)
+          .join(', ')}]),`,
+    ),
   '};',
   '',
   "/** @internal The keys a layer takes by a method of its own, by type (the feature layers' `setData`, `setFilter`,",
   ' * `setValues`) */',
   'export const FEATURE_LAYER_OWN_SETTERS: Record<FeatureLayerType, ReadonlySet<string>> = {',
-  ...layers.map((f) => `  ${f.kind}: new Set(['data', 'filter', 'values']),`),
+  ...layers.map(
+    (f) =>
+      `  ${f.kind}: new Set([${['data', 'filter', 'values', ...setByMethod(f)].map((k) => `'${k}'`).join(', ')}]),`,
+  ),
   '};',
   '',
   `const FEATURE_LAYER_TYPES: ReadonlySet<string> = new Set<FeatureLayerType>([${layers.map((f) => `'${f.kind}'`).join(', ')}]);`,
@@ -322,11 +391,13 @@ const featuresFile = (
 ): string => {
   if (!methods) throw new Error('api: the feature layers need what they all do (`feature_layers`)');
 
+  const here = layers.filter((l) => !l.file);
+
   return joined([
     `// ${HEADER}`,
     '/** The feature layers declared in Rust: their styles and options, their defaults, what they all do, their layers */',
     '',
-    ...dependencyImports(imports, FEATURES, layers),
+    ...dependencyImports(imports, FEATURES, here),
     "import type { FeatureLayerData } from '../types.api.ts';",
     "import type { FeatureTime, Placement } from '../types.ts';",
     "import type { Ramp } from '../util/color.ts';",
@@ -344,11 +415,74 @@ const featuresFile = (
     '  type Styled,',
     "} from './features.ts';",
     '',
-    ...interfaces(api, layers),
-    ...styleFunctions(layers),
+    ...interfaces(api, here),
+    ...styleFunctions(here),
     ...featureLayerClass(methods),
-    ...layers.flatMap((layer) => layerClass(api, layer)),
+    ...here.flatMap((layer) => layerClass(api, layer)),
+  ]);
+};
+
+/** The tables of every declared feature layer, whatever its trade: their types, descriptions, handles, the keys of a
+ * change, `map.add`'s dispatch */
+const featureTablesFile = (layers: FeatureLayer[]): string => {
+  const modules = [...new Set(layers.map((l) => l.file ?? 'data/features.api.ts'))].sort();
+  const typeImports = modules.map((module) => {
+    const names = layers
+      .filter((l) => (l.file ?? 'data/features.api.ts') === module)
+      .flatMap((l) => [l.layer, l.options.name])
+      .sort();
+    const path = relative(dirname(FEATURE_TABLES), `${T}/${module}`);
+
+    return `import type { ${names.join(', ')} } from '${path.startsWith('.') ? path : `./${path}`}';`;
+  });
+
+  return joined([
+    `// ${HEADER}`,
+    "/** The declared feature layers of every trade, as the map adds them: `map.add`'s descriptions and dispatch, the",
+    " * bindings' keys */",
+    '',
+    ...typeImports,
+    "import type { Properties } from '../util/geojson.ts';",
+    '',
     ...tables(layers),
+  ]);
+};
+
+/** A feature layer's own file (`file`): its style and options, their defaults, its class over its hand-written base */
+const ownFeatureLayerFile = (api: Api, model: Model, layer: FeatureLayer, imports: Record<string, string>): string => {
+  const path = `${T}/${layer.file}`;
+  const fromHere = (module: string): string => {
+    const relativePath = relative(dirname(path), `${T}/${module}`);
+
+    return relativePath.startsWith('.') ? relativePath : `./${relativePath}`;
+  };
+  const body = joined([...interfaces(api, [layer], false), ...styleFunctions([layer]), ...ownBaseClass(layer)]);
+  // The shared modules' names the body uses, each imported only if used (`type` for a type)
+  const used = (names: string[], module: string): string[] => {
+    const found = names.filter((n) => new RegExp(`\\b${n.replace(/^type /, '')}\\b`).test(body));
+
+    if (!found.length) return [];
+
+    // Only types: one `import type` (biome's style)
+    return found.every((n) => n.startsWith('type '))
+      ? [`import type { ${found.map((n) => n.slice(5)).join(', ')} } from '${fromHere(module)}';`]
+      : [`import { ${found.join(', ')} } from '${fromHere(module)}';`];
+  };
+
+  return joined([
+    `// ${HEADER}`,
+    `/** ${layer.layer}, declared in Rust: its style and options, their defaults, its class over its base */`,
+    '',
+    ...dependencyImports(imports, path, [layer]),
+    ...otherFileImports(path, declaredTypes(api, model), body),
+    ...used(['FEATURE_DEFAULTS', 'type FeatureLayerStyle'], 'data/features.api.ts'),
+    ...used(['type FeatureData', 'type Filter', 'type Position', 'type Size', 'type Styled'], 'data/features.ts'),
+    ...used(['type Drape', 'type Placement'], 'types.ts'),
+    ...used(['type Feature', 'type Properties'], 'util/geojson.ts'),
+    ...layer.types.map(({ module, names }) => `import type { ${names.join(', ')} } from '${fromHere(module)}';`),
+    `import { ${layer.classBase} } from '${layer.converters}';`,
+    '',
+    body,
   ]);
 };
 
@@ -543,11 +677,11 @@ const vectorsFile = (api: Api, layers: LayerClass[], imports: Record<string, str
     '/** The layers made by another object than the map, declared in Rust: their options, their companions, their class',
     ' * over its hand-written base (`vectors.ts`) */',
     '',
-    "import type { RoofMode } from '../city/roofs.ts';",
     "import type { Tiles3dLayer, Tiles3dOptions } from '../city/tiles3d.api.ts';",
     ...dependencyImports(imports, VECTORS, layers),
     "import { sendDrape } from '../layers/layers.ts';",
     "import type { Json, StyleLayer } from '../style/vectorstyle.ts';",
+    "import type { RoofMode } from '../types.api.ts';",
     "import type { Drape, Placement } from '../types.ts';",
     "import type { Engine } from '../wasm/isard_webgpu.js';",
     `import { ${layers.map((l) => `${l.name}Base`).join(', ')} } from './vectors.ts';`,
@@ -877,8 +1011,12 @@ const mapFile = (model: Model, imports: Record<string, string>): string => {
     "/** GeoMap's methods made from the Rust declarations: the feature layers it adds, its settings' setters and getters, its camera */",
     '',
     'import {',
-    ...layers.flatMap((l) => [`  ${l.layer},`, `  type ${l.options.name},`]).sort(),
+    ...layers
+      .filter((l) => !l.file)
+      .flatMap((l) => [`  ${l.layer},`, `  type ${l.options.name},`])
+      .sort(),
     "} from './data/features.api.ts';",
+    ...layers.filter((l) => l.file).map((l) => `import { ${l.layer}, type ${l.options.name} } from './${l.file}';`),
     "import type { Layer } from './layers/layers.ts';",
     // Each map layer's class and options, and the converters of its other methods' options (`adds`)
     ...model.mapLayers.flatMap((l) => {
@@ -1290,6 +1428,10 @@ export const typescript: Target = {
 
     return [
       { path: FEATURES, text: featuresFile(api, model.featureLayers, model.featureLayerMethods, config.imports) },
+      { path: FEATURE_TABLES, text: featureTablesFile(model.featureLayers) },
+      ...model.featureLayers
+        .filter((l) => l.file)
+        .map((l) => ({ path: `${T}/${l.file}`, text: ownFeatureLayerFile(api, model, l, config.imports) })),
       { path: MAP, text: mapFile(model, config.imports) },
       { path: `${T}/map/live-options.api.ts`, text: liveOptionsFile(model.settings, model.mapMethods) },
       { path: TYPES, text: typesFile(api, model) },

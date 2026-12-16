@@ -18,6 +18,7 @@ use extrusion::{GENERATED_ROOF, RoofShape};
 
 /// How the buildings' roofs are made: from their data (`roof:shape`, `roof:height`; flat without), generated where
 /// they have none, or all flat (the SDK's `RoofMode`)
+#[cfg_attr(isard_api, api(union, rename_all = "lowercase"))]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum RoofMode {
     /// From their data, flat without
@@ -40,6 +41,17 @@ pub fn roof_shape(shape: &str) -> Option<RoofShape> {
         "mansard" | "gambrel" => RoofShape::Mansard,
         _ => return None,
     })
+}
+
+/// A building's roof as an extrusion layer's style names it (`roof`): one of OpenStreetMap's `roof:shape` (those isard
+/// does not draw as the nearest of them), `generated` from its outline (`GENERATED_ROOF`), else 0 (flat)
+#[must_use]
+pub fn roof_of_style(shape: &str) -> u8 {
+    if shape == "generated" {
+        return GENERATED_ROOF;
+    }
+
+    roof_shape(shape).map_or(0, RoofShape::number)
 }
 
 /// A building's roof by the `mode`, from its `roof:shape` (`shape`): the number of the shape drawn

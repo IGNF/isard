@@ -515,6 +515,20 @@ fn fills_varied_over_relief() {
     compare("fills-varied-over-relief", &frame);
 }
 
+/// Mercator points (x, y pairs) as the volumes take them: longitudes and latitudes
+fn lon_lat(mercator: &[f64]) -> Vec<f64> {
+    mercator
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .flat_map(|&[x, y]| {
+            let lat = (std::f64::consts::PI * (1.0 - 2.0 * y)).sinh().atan().to_degrees();
+
+            [x * 360.0 - 180.0, lat]
+        })
+        .collect()
+}
+
 /// A volume layer (airspace: `Material::Volumes`): a square with a hole from the ground to 60 metres and a triangle
 /// from 40 to 120 metres over it, translucent, outlined, tilted: the picture `isard-metal` draws the same layer to (its
 /// test `feature_volumes`)
@@ -532,7 +546,20 @@ fn feature_volumes() {
     let unit = squares(center, &[]).unit;
     let (points, ring_start, polygon_start) = fill_geometry(center, unit, &FILL_POLYGONS);
     let volumes = engine
-        .add_volumes(&points, &ring_start, &polygon_start, &[0, 1], 2)
+        .add_volumes(
+            &lon_lat(&points),
+            &ring_start,
+            &polygon_start,
+            &[0, 1],
+            &[],
+            &[],
+            &[],
+            &[0],
+            &[],
+            &[],
+            &[],
+            2,
+        )
         .expect("a volume layer");
     let style: Vec<f32> = FILL_COLORS.iter().flat_map(|&color| volume_style(color)).collect();
 
@@ -940,7 +967,20 @@ fn add_picked_layers(engine: &mut Engine) -> Vec<u32> {
     // The volumes first, under the lines and discs
     let (points, ring_start, polygon_start) = fill_geometry(center, unit, &FILL_POLYGONS);
     let volumes = engine
-        .add_volumes(&points, &ring_start, &polygon_start, &[0, 1], 2)
+        .add_volumes(
+            &lon_lat(&points),
+            &ring_start,
+            &polygon_start,
+            &[0, 1],
+            &[],
+            &[],
+            &[],
+            &[0],
+            &[],
+            &[],
+            &[],
+            2,
+        )
         .expect("a volume layer");
     let style: Vec<f32> = FILL_COLORS.iter().flat_map(|&color| volume_style(color)).collect();
 
@@ -1099,7 +1139,7 @@ fn models() {
         std::fs::write(path, model_glb()).expect("the model written");
     }
     engine.set_model_tasks(Box::new(model_threads()));
-    let id = engine.add_models(MODEL_URL.to_owned(), Some("sea".to_owned()), None);
+    let id = engine.add_models(MODEL_URL.to_owned(), Some("sea".to_owned()), None, None, None);
 
     engine.set_model_instances(id, Some(model_instances()));
     set_camera(&mut engine, CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
@@ -1133,7 +1173,7 @@ fn models_follow_a_pan() {
 
     serve(Rc::new(Server));
     engine.set_model_tasks(Box::new(model_threads()));
-    let id = engine.add_models(MODEL_URL.to_owned(), Some("sea".to_owned()), None);
+    let id = engine.add_models(MODEL_URL.to_owned(), Some("sea".to_owned()), None, None, None);
 
     engine.set_model_instances(id, Some(model_instances()));
     // Several screens east of the instances, none in view
@@ -2571,9 +2611,8 @@ fn add_blocks(engine: &mut Engine, center: DVec2, blocks: &[((f64, f64), f64, [f
             &squares.polygon_start,
             &squares.feature,
             blocks.len(),
-            &vec![0; blocks.len()],
-            &vec![0.0; blocks.len()],
-            1.0 / squares.unit,
+            Vec::new(),
+            &[],
         )
         .expect("a batch of blocks");
     engine.set_feature_style(id, &squares.style, None);

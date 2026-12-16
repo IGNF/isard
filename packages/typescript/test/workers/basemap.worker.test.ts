@@ -1,14 +1,13 @@
 /** The vector basemap worker, driven through its messages: a recording Canvas 2D, vector tiles written by hand */
 import { afterAll, afterEach, beforeEach, describe, expect, jest, mock, spyOn, test } from 'bun:test';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { clipLine, clipRing } from '../../src/cartography/clip.ts';
-import { FURNITURE, PLACED_NUMBERS } from '../../src/city/placed.ts';
-import type { RoofMode } from '../../src/city/roofs.ts';
-import { scatter } from '../../src/city/worker/trees.ts';
+import { equirectangularGrid } from '../../src/cartography/grid.ts';
+import { regridTiles } from '../../src/cartography/regrid.ts';
 import { recoverFromTrap } from '../../src/decoding/basemap/module.ts';
 import type { BasemapRequest, BasemapResponse, BasemapWork, TileVectors } from '../../src/decoding/basemap/protocol.ts';
 import { cacheShare, image } from '../../src/decoding/basemap/tiles.ts';
 import type { StyleLayer } from '../../src/style/vectorstyle.ts';
+import type { RoofMode } from '../../src/types.api.ts';
 import { readVectorTile, vectorTilesMemory } from '../../src/wasm/isard_vector_tiles.js';
 import { setGlobals } from '../shared/fakes.ts';
 import { unpacked } from '../shared/packed-tile.ts';
@@ -241,37 +240,45 @@ const ask = async (work: BasemapWork): Promise<BasemapResponse> => {
   return answer;
 };
 
-/**
- * The placed objects' characterization (slice 18), recorded on the TypeScript jobs before their Rust port reads the
- * same file: per case, its tile's bytes, its style layers, its work and the numbers found (`PLACED_NUMBERS` each).
- * `UPDATE=1` writes it again.
- */
-const PLACED_FIXTURE = new URL('../../../../tests/fixtures/placed.json', import.meta.url);
-const placedRecorded: Record<string, unknown> = existsSync(PLACED_FIXTURE)
-  ? JSON.parse(readFileSync(PLACED_FIXTURE, 'utf8'))
-  : {};
-const placedFound: Record<string, unknown> = {};
-
-const characterize = (name: string, url: string, layers: StyleLayer[], work: object, numbers: Float64Array) => {
-  const tile = tiles.get(url);
-  const found = {
-    tile: tile instanceof Uint8Array ? Buffer.from(tile).toString('base64') : null,
-    layers,
-    work,
-    numbers: Array.from(numbers, (n) => Number(n.toPrecision(12))),
-  };
-
-  placedFound[name] = found;
-  if (!process.env.UPDATE) expect(found).toEqual(placedRecorded[name] as typeof found);
-};
-
-afterAll(() => {
-  if (process.env.UPDATE) writeFileSync(PLACED_FIXTURE, `${JSON.stringify(placedFound)}\n`);
-});
-
 /** The values a canvas property was given, in order */
 const sets = (canvas: FakeCanvas | undefined, name: string) =>
   (canvas?.ops ?? []).filter(([n]) => n === `=${name}`).map(([, [v]]) => v);
+
+/** The kinds of street furniture in the order of their numbers (`isard_layers::city::placed::furniture::Kind`) */
+const FURNITURE = ['shelter', 'bin', 'postbox', 'fountain', 'rack', 'bench'];
+
+/** The numbers of a thing placed: longitude, latitude, scale, heading, rank, kind */
+const PLACED_NUMBERS = 6;
+
+/** A `place` work: a placing task's input as the engine writes it (`isard_layers::city::placed::layer::PlacingTask`:
+ * what, level, column, row, the most in a tile, the spacings) */
+const place = (
+  key: string,
+  what: 'trees' | 'lamps' | 'furniture',
+  [z, x, y]: number[],
+  max: number,
+  spacing: number[] = [],
+) => {
+  const input = new Uint8Array(18 + 8 * spacing.length);
+  const view = new DataView(input.buffer);
+
+  view.setUint8(0, ['trees', 'lamps', 'furniture'].indexOf(what));
+  view.setUint8(1, z ?? 0);
+  [x ?? 0, y ?? 0, max, spacing.length].forEach((n, i) => {
+    view.setUint32(2 + 4 * i, n, true);
+  });
+  spacing.forEach((metres, i) => {
+    view.setFloat64(18 + 8 * i, metres, true);
+  });
+
+  return { type: 'place' as const, key, z: z ?? 0, x: x ?? 0, y: y ?? 0, input };
+};
+
+/** The things a `place` answer placed, six numbers each */
+const placedOf = (answer: object): Float64Array =>
+  'placed' in answer && answer.placed instanceof BigUint64Array
+    ? new Float64Array(answer.placed.buffer)
+    : new Float64Array();
 
 describe('render', () => {
   test('a line with a gap is one wide line (casing); a tile without background is read back unpremultiplied', async () => {
@@ -805,36 +812,6 @@ describe('vectors', () => {
 });
 
 describe('trees', () => {
-  test('scattered on a jittered grid inside the polygons, the same each time, none past the tile', () => {
-    const square = [0, 0, 1000, 0, 1000, 1000, 0, 1000];
-    const trees = scatter([square], 4096, 100, [14, 8192, 5000]);
-
-    // One per cell of 100 units: 10 × 10
-    expect(trees.length).toBe(100);
-    expect(trees.every(([x, y]) => x >= 0 && y >= 0 && x < 1000 && y < 1000)).toBe(true);
-    expect(scatter([square], 4096, 100, [14, 8192, 5000])).toEqual(trees);
-    // Another tile, other trees
-    expect(scatter([square], 4096, 100, [14, 8193, 5000])).not.toEqual(trees);
-    // A hole: no tree in it
-    const hole = [400, 400, 600, 400, 600, 600, 400, 600];
-    const holed = scatter([square, hole], 4096, 100, [14, 8192, 5000]);
-
-    expect(holed.some(([x, y]) => x > 400 && x < 600 && y > 400 && y < 600)).toBe(false);
-    expect(holed.length).toBeLessThan(100);
-    // Past the tile's edge (its buffer): left to the neighbour
-    expect(scatter([[-500, 0, -100, 0, -100, 400, -500, 400]], 4096, 100, [14, 8192, 5000])).toEqual([]);
-    // Past the cells allowed: larger cells, about as many trees as allowed
-    expect(scatter([square], 4096, 10, [14, 8192, 5000], 400).length).toBeLessThanOrEqual(441);
-    expect(scatter([square], 4096, 10, [14, 8192, 5000], 400).length).toBeGreaterThan(300);
-    // A ring of many points: its bounds without a spread over them
-    const round = Array.from({ length: 400000 }, (_, i) => [
-      500 + 400 * Math.cos((i / 200000) * Math.PI),
-      500 + 400 * Math.sin((i / 200000) * Math.PI),
-    ]).flat();
-
-    expect(scatter([round], 4096, 100, [14, 8192, 5000]).length).toBeGreaterThan(30);
-  });
-
   test("a tile's trees over its woods, their numbers for the page; thinned past the maximum", async () => {
     const wood: [number, number][] = [
       [0, 0],
@@ -846,17 +823,9 @@ describe('trees', () => {
     tiles.set('https://t/14/8300/5600.pbf', Uint8Array.from([...polygonLayer('landcover', [wood], 0)]));
 
     const key = await renderer([{ id: 'landcover_wood', type: 'fill', source: 'planet', 'source-layer': 'landcover' }]);
-    const answer = await ask({ type: 'trees', key, z: 14, x: 8300, y: 5600, spacing: [20], maxTrees: 100000 });
-    const all = 'trees' in answer ? answer.trees : new Float64Array();
-    const few = await ask({ type: 'trees', key, z: 14, x: 8300, y: 5600, spacing: [20], maxTrees: 500 });
-
-    characterize(
-      'trees',
-      'https://t/14/8300/5600.pbf',
-      [{ id: 'landcover_wood', type: 'fill', source: 'planet', 'source-layer': 'landcover' }],
-      { type: 'trees', z: 14, x: 8300, y: 5600, spacing: [20], maxTrees: 500 },
-      'trees' in few ? few.trees : new Float64Array(),
-    );
+    const answer = await ask(place(key, 'trees', [14, 8300, 5600], 100000, [20]));
+    const all = placedOf(answer);
+    const few = await ask(place(key, 'trees', [14, 8300, 5600], 500, [20]));
 
     // A quarter of a tile of level 14 at 49° north (some 800 m across): about 40² trees 20 m apart
     expect(all.length / PLACED_NUMBERS).toBeGreaterThan(1400);
@@ -872,10 +841,45 @@ describe('trees', () => {
     expect(all[4]).toBeLessThan(1);
     expect(all[5]).toBe(0);
     // Thinned evenly to about the maximum
-    const count = 'trees' in few ? few.trees.length / PLACED_NUMBERS : 0;
+    const count = placedOf(few).length / PLACED_NUMBERS;
 
     expect(count).toBeGreaterThan(350);
     expect(count).toBeLessThan(650);
+  });
+
+  test('the trees of a tile of a source in another grid, placed from the tile made of its tiles', async () => {
+    const whole: [number, number][] = [
+      [0, 0],
+      [4096, 0],
+      [4096, 4096],
+      [0, 4096],
+    ];
+    const wood = Uint8Array.from(polygonLayer('landcover', [whole], 0));
+
+    // Longitudes and latitudes, level 0 alone: its two tiles, west and east, all wood
+    tiles.set('https://s/0/0/0.pbf', wood);
+    tiles.set('https://s/0/0/1.pbf', wood);
+
+    const key = 'regridded';
+
+    await onmessage({
+      data: {
+        type: 'init',
+        key,
+        tiles: regridTiles('https://s/{z}/{y}/{x}.pbf', equirectangularGrid(0, 0)),
+        maxzoom: 0,
+        layers: [{ id: 'wood', type: 'fill', source: 'planet', 'source-layer': 'landcover' }],
+        rasters: {},
+        workers: 2,
+      },
+    });
+
+    // Mercator tile 1/1/0, the north-east quarter of the world, trees 1000 km apart
+    const answer = await ask(place(key, 'trees', [1, 1, 0], 1000, [1e6]));
+    const found = placedOf(answer);
+
+    expect(found.length / PLACED_NUMBERS).toBeGreaterThan(10);
+    expect(found[0]).toBeGreaterThanOrEqual(0);
   });
 });
 
@@ -1188,16 +1192,9 @@ describe('lamps', () => {
     const key = await renderer([
       { id: 'road_minor', type: 'line', source: 'planet', 'source-layer': 'transportation' },
     ]);
-    const answer = await ask({ type: 'lamps', key, z: 14, x: 8301, y: 5600, spacing: 30, maxLamps: 100000 });
-    const lamps = 'lamps' in answer ? answer.lamps : new Float64Array();
+    const answer = await ask(place(key, 'lamps', [14, 8301, 5600], 100000, [30]));
+    const lamps = placedOf(answer);
 
-    characterize(
-      'lamps',
-      'https://t/14/8301/5600.pbf',
-      [{ id: 'road_minor', type: 'line', source: 'planet', 'source-layer': 'transportation' }],
-      { type: 'lamps', z: 14, x: 8301, y: 5600, spacing: 30, maxLamps: 100000 },
-      lamps,
-    );
     const lat = (i: number) => lamps[i * PLACED_NUMBERS + 1] ?? 0;
     // A street across most of a tile of level 14 at 49° north (some 1.5 km): about 50 lamps 30 m apart
     const count = lamps.length / PLACED_NUMBERS;
@@ -1207,9 +1204,9 @@ describe('lamps', () => {
     // On both sides of the street, a lamp north of it then south
     expect(Math.sign(lat(0) - lat(1))).toBe(-Math.sign(lat(1) - lat(2)));
 
-    const few = await ask({ type: 'lamps', key, z: 14, x: 8301, y: 5600, spacing: 30, maxLamps: 20 });
+    const few = await ask(place(key, 'lamps', [14, 8301, 5600], 20, [30]));
 
-    expect('lamps' in few ? few.lamps.length / PLACED_NUMBERS : 0).toBeLessThan(40);
+    expect(placedOf(few).length / PLACED_NUMBERS).toBeLessThan(40);
   });
 });
 
@@ -1289,19 +1286,12 @@ describe('street furniture', () => {
     );
 
     const key = await renderer([{ id: 'road', type: 'line', source: 'planet', 'source-layer': 'transportation' }]);
-    const answer = await ask({ type: 'furniture', key, z: 14, x: 8302, y: 5600, maxObjects: 100000 });
-    const found = 'furniture' in answer ? answer.furniture : new Float64Array();
+    const answer = await ask(place(key, 'furniture', [14, 8302, 5600], 100000));
+    const found = placedOf(answer);
 
-    characterize(
-      'furniture',
-      'https://t/14/8302/5600.pbf',
-      [{ id: 'road', type: 'line', source: 'planet', 'source-layer': 'transportation' }],
-      { type: 'furniture', z: 14, x: 8302, y: 5600, maxObjects: 100000 },
-      found,
-    );
     const of = (kind: string) =>
       Array.from({ length: found.length / PLACED_NUMBERS }, (_, i) => found.subarray(i * 6, i * 6 + 6)).filter(
-        (t) => t[5] === FURNITURE.indexOf(kind as (typeof FURNITURE)[number]),
+        (t) => t[5] === FURNITURE.indexOf(kind),
       );
     const [shelter] = of('shelter');
     const [bin] = of('bin');

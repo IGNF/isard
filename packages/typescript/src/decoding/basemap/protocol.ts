@@ -18,39 +18,15 @@ export type Priority = 'high' | 'low' | 'auto';
 export type BasemapWork =
   /** `zoom`: the zoom the style is evaluated at, the widths scaled to the tile's own (`z - 1` by default) */
   | { type: 'render'; key: string; z: number; x: number; y: number; size: number; zoom?: number; priority?: Priority }
-  /** Trees scattered over the polygons of the renderer's layers, `spacing[s]` metres apart in layer `s` (0: none), at
-   * most `maxTrees` */
+  /** The things a layer of placed things' task (`input`: `isard_layers::city::placed::layer::PlacingTask`, read by the
+   * vector tiles module) places in tile `z`/`x`/`y` of the renderer's source (trees and lamps over its style layers) */
   | {
-      type: 'trees';
+      type: 'place';
       key: string;
       z: number;
       x: number;
       y: number;
-      spacing: number[];
-      maxTrees: number;
-      priority?: Priority;
-    }
-  /** The street furniture of the tile (OpenMapTiles' points of interest of the street, benches along the pedestrian
-   * streets and the parks' paths), at most `maxObjects` */
-  | {
-      type: 'furniture';
-      key: string;
-      z: number;
-      x: number;
-      y: number;
-      maxObjects: number;
-      priority?: Priority;
-    }
-  /** Street lamps along the lines of the renderer's layers, `spacing` metres apart along each street, at most
-   * `maxLamps` */
-  | {
-      type: 'lamps';
-      key: string;
-      z: number;
-      x: number;
-      y: number;
-      spacing: number;
-      maxLamps: number;
+      input: Uint8Array<ArrayBuffer>;
       priority?: Priority;
     }
   /** A vector tile of `vectors()` as the engine's task names it (`input`, read by the vector tiles module), prepared
@@ -114,9 +90,8 @@ export type BasemapResponse =
   | { id: number; missing: true }
   /** A real error; `malformed`: a vector tile the reader refused (the page reports the first one) */
   | { id: number; error: string; malformed?: true }
-  | { id: number; trees: Float64Array }
-  | { id: number; lamps: Float64Array }
-  | { id: number; furniture: Float64Array }
+  /** What a `place` work placed, as the engine takes it (`placedArrived`) */
+  | { id: number; placed: BigUint64Array<ArrayBuffer> }
   | { id: number; vectors: TileVectors }
   | { id: number; heights: Float32Array };
 

@@ -13,11 +13,13 @@ use super::controls::{Controls, Gestures};
 use super::labels::Labels;
 use super::map::{Basemap, View};
 use super::network::{self, Shared, Wake};
+use super::placed::PlacedThings;
 use super::target::{MapTarget, Picked};
 use super::vectors::{BUILDINGS, SharedStyle, VectorLayer};
 use isard_engine::host::native::{Images, run_tasks, set_images, set_network};
 use isard_engine::layer::SceneLayer;
-use isard_engine::map::{FrameHooks, Layers, Map, Slot, Step};
+use isard_engine::map::{FrameHooks, LayerSlots, Layers, Map, Slot, Step};
+use isard_engine::models::HeldModels;
 use isard_engine::probe::{Probe, SIDE, Solid};
 use isard_engine::raster::{DrawContext, RasterOptions, RasterSource};
 use isard_engine::vector_tiles::VectorTileMap;
@@ -25,7 +27,9 @@ use isard_graphic_engine::renderer::draw::Resources;
 use isard_graphic_engine::renderer::frame::{Scene, Targets, depth_node, walk};
 use isard_graphic_engine::renderer::graph::{Layering, Listed};
 use isard_graphic_engine::renderer::ground::{Grid, Look};
+use isard_graphic_engine::renderer::meshes::UploadedMesh;
 use isard_graphic_engine::renderer::picking::{self, Block, Drawn, Requests};
+use isard_layers::city::placed::models::{BuiltInModel, TreeColors};
 use isard_layers::xyz::ground::ground_view;
 use isard_map::camera::Pose;
 use isard_map::camera::View as CameraView;
@@ -90,6 +94,8 @@ pub struct Options {
     pub tiles3d: Vec<String>,
     /// Point clouds over the map, by their files' URLs (`--pointcloud`)
     pub point_clouds: Vec<String>,
+    /// Things placed in the basemap's tiles around the view (`--trees`, `--lamps`, `--furniture`)
+    pub placed: Vec<super::placed::Things>,
     /// The wind of a model's file over the map (`--wind`)
     pub wind: Option<String>,
     /// The wind through the streets for a wind far away towards the east and the north, m/s (`--street-wind`)
@@ -195,6 +201,8 @@ pub struct Drawing {
     night: bool,
     /// The labels of OpenFreeMap's tiles, fed once a frame, and their placement (the page's)
     labels: Option<Labels>,
+    /// The trees, lamps and furniture asked for, given to the map once its style is loaded (as on wgpu)
+    placed: Option<PlacedThings>,
     placement: isard_engine::symbols::Placement,
     /// The camera's depth copied small and read back (`isard_scene::depth_copy`): what is under the cursor, the
     /// camera's pivot and grab on the buildings as on the relief; read by the camera's moves (`Relief::depth_at`)
@@ -537,7 +545,12 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Drawing {
         if let Some(labels) = &mut labels {
             labels.update(self, self.now);
         }
-        (self.buildings, self.labels) = (buildings, labels);
+        let mut placed = self.placed.take();
+
+        if let Some(placed) = &mut placed {
+            placed.update(self);
+        }
+        (self.buildings, self.labels, self.placed) = (buildings, labels, placed);
         // The vector tiles the threads finished
         self.map.take_vector_tile_results(self.now);
         // The probe drawn after the last frame read back (Metal's memory waits for it), a frame asked for while it
@@ -572,6 +585,13 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Drawing {
     fn stream(&mut self) -> Option<f64> {
         let view = self.map.nav.view.clone();
         let moving = self.map.nav.moving(self.now);
+
+        // The things placed around the view (`--trees`, `--lamps`, `--furniture`): the instances chosen again
+        for (id, instances) in self.map.choose_placed() {
+            if let Some(models) = self.map.layers.scene_layer_mut::<HeldModels>(id) {
+                models.models.set_instances(instances);
+            }
+        }
 
         self.map.stream_vector_tiles(&view, moving, self.now)
     }
@@ -686,6 +706,22 @@ impl Gestures for Drawing {
     }
 }
 
+/// The application's network (its files kept with `cache`) given to the engine's host, and its image decoder's threads
+fn open_network(cache: bool, wake: &Wake) -> Network {
+    let http = Network::new(
+        network::USER_AGENT,
+        if cache { cache_folder("isard-native") } else { None },
+    );
+
+    set_network(Some(Rc::new(network::Requests::new(&http, wake))));
+    // Without threads of its own, the host makes its own at the first image
+    if let Ok(images) = Images::new(super::available_threads() / 2, wake) {
+        set_images(images);
+    }
+
+    http
+}
+
 impl Drawing {
     /// The map of `options` on `renderer`: the network and the image decoder of the application, the relief and the
     /// basemap, the camera where it is asked
@@ -699,20 +735,7 @@ impl Drawing {
         let mut backdrop = Backdrop::new(gpu, grid);
         let shadows = Shadows::new(gpu, sun(options.night));
         let view = &options.view;
-        let http = Network::new(
-            network::USER_AGENT,
-            if options.cache {
-                cache_folder("isard-native")
-            } else {
-                None
-            },
-        );
-
-        set_network(Some(Rc::new(network::Requests::new(&http, wake))));
-        // Without threads of its own, the host makes its own at the first image
-        if let Ok(images) = Images::new(super::available_threads() / 2, wake) {
-            set_images(images);
-        }
+        let http = open_network(options.cache, wake);
 
         // The application's Earth, globe, sky and colors, as on wgpu (`map::Map::open`)
         let (radius, flattening) = super::map::EARTH;
@@ -747,6 +770,7 @@ impl Drawing {
             shadows,
             night: options.night,
             labels: None,
+            placed: None,
             placement: isard_engine::symbols::Placement::default(),
             depth_copy: RefCell::default(),
             ratio: 1.0,
@@ -777,6 +801,7 @@ impl Drawing {
             Ok(buildings) => drawing.buildings = Some(buildings),
             Err(error) => eprintln!("isard-native: the buildings: {error}"),
         }
+        drawing.placed = Some(PlacedThings::new(&options.placed, &shared, &style, wake));
         match Labels::new(&mut drawing, &shared, &style, wake) {
             Ok(labels) => drawing.labels = Some(labels),
             Err(error) => eprintln!("isard-native: the labels: {error}"),
@@ -1510,6 +1535,44 @@ impl MapTarget for Drawing {
         "Metal (isard-metal)".to_owned()
     }
 
+    // The engine's model layer (`isard_engine::models`), its mesh made here and put in the GPU's memory at once
+    fn add_built_in_models(&mut self, name: &str, glow: Option<isard_layers::city::models::Glow>) -> u32 {
+        let gpu = self.renderer.memory();
+        let mut models = HeldModels::new(gpu, isard_layers::city::models::ModelLayer::new(Vec::new(), true));
+
+        models.models.glow = glow;
+        match BuiltInModel::of(name) {
+            Some(model) => {
+                let mesh = model.mesh(TreeColors::default());
+                let positions = mesh
+                    .primitives
+                    .iter()
+                    .flat_map(|p| p.positions.as_chunks::<3>().0.iter().copied());
+                let reach = isard_layers::city::models::reach(mesh.anchor, positions);
+                let uploaded =
+                    UploadedMesh::of_primitives(gpu, (mesh.anchor, &mesh.primitives), Vec::new(), mesh.listed_features);
+
+                models.set_mesh(gpu, uploaded, None, reach);
+            }
+            None => eprintln!("isard-native: no built-in model {name}"),
+        }
+        let id = self.map.layers.add(Slot::Layer(Box::new(models)));
+
+        (self.redraw)();
+        id
+    }
+
+    fn add_placed(
+        &mut self,
+        models: Vec<u32>,
+        options: &str,
+        host: Box<dyn isard_system::Tasks>,
+    ) -> Result<(), String> {
+        self.map.add_placed(models, options, host)?;
+        (self.redraw)();
+        Ok(())
+    }
+
     // Drawn after the next frame, with its lists
     fn request_pick(&mut self, x: f64, y: f64, radius: f64) -> u32 {
         let id = self.picks.push(Pick::Asked { at: (x, y), radius });
@@ -1662,6 +1725,7 @@ mod tests {
             shadows,
             night: false,
             labels: None,
+            placed: None,
             placement: isard_engine::symbols::Placement::default(),
             depth_copy: RefCell::default(),
             ratio: 1.0,

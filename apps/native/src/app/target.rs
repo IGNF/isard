@@ -6,9 +6,11 @@
 
 use isard_engine::vector_tiles::VectorTileMap;
 use isard_graphic_engine::renderer::picking::Hit;
+use isard_layers::city::models::Glow;
 use isard_map::camera::Camera;
 use isard_map::camera::Pose;
 use isard_map::navigation::Movement;
+use isard_system::Tasks;
 use isard_wgpu::Engine;
 
 /// Where a picking request is (`MapTarget::take_pick`)
@@ -92,6 +94,14 @@ pub trait MapTarget {
 
     /// What draws it, as the profile labels it
     fn backend(&self) -> String;
+
+    /// A layer of the built-in model `name` (`placed::models::BuiltInModel::of`), without instances, its part from
+    /// `glow.from` metres up lit at night; its id
+    fn add_built_in_models(&mut self, name: &str, glow: Option<Glow>) -> u32;
+
+    /// Things placed as `options` says into the model layers `models`, their tasks run by `host`
+    /// (`isard_engine::map::Map::add_placed`)
+    fn add_placed(&mut self, models: Vec<u32>, options: &str, host: Box<dyn Tasks>) -> Result<(), String>;
 }
 
 impl MapTarget for Engine {
@@ -180,5 +190,18 @@ impl MapTarget for Engine {
 
     fn backend(&self) -> String {
         Engine::backend(self)
+    }
+
+    fn add_built_in_models(&mut self, name: &str, glow: Option<Glow>) -> u32 {
+        let id = Engine::add_models(self, String::new(), None, None, Some(name.to_owned()), None);
+
+        if let Some(Glow { from, color: [r, g, b] }) = glow {
+            Engine::set_model_glow(self, id, from, r, g, b);
+        }
+        id
+    }
+
+    fn add_placed(&mut self, models: Vec<u32>, options: &str, host: Box<dyn Tasks>) -> Result<(), String> {
+        Engine::add_placed(self, models, options, host)
     }
 }

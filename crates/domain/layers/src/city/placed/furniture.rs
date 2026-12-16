@@ -43,6 +43,9 @@ impl Kind {
     }
 }
 
+/// The layers of OpenMapTiles' tiles the furniture is placed from: the points of interest, the streets, the lawns
+pub const LAYERS: [&str; 3] = ["poi", "transportation", "landcover"];
+
 /// The streets a piece of furniture faces: OpenMapTiles' classes of roads
 const STREETS: [&str; 6] = ["primary", "secondary", "tertiary", "minor", "service", "trunk"];
 
@@ -159,8 +162,7 @@ fn lawns(layer: Option<&TileLayer>) -> Vec<Green<'_>> {
 /// The street furniture of a tile, facing its street or path; past `max_objects`, thinned evenly
 #[must_use]
 pub fn furniture(layers: &[TileLayer], tile: TileId, max_objects: usize) -> Vec<Placed> {
-    let poi = layer_named(layers, "poi");
-    let roads = layer_named(layers, "transportation");
+    let [poi, roads, lawns_layer] = LAYERS.map(|name| layer_named(layers, name));
     let extent = f64::from(roads.or(poi).map_or(4096, |l| l.extent));
     // Tile units a metre at the tile's middle
     let units = extent / tile_metres(tile);
@@ -169,7 +171,7 @@ pub fn furniture(layers: &[TileLayer], tile: TileId, max_objects: usize) -> Vec<
         .filter(|&f| is(f, GeometryType::Line) && STREETS.contains(&text_of(f, "class").as_str()))
         .flat_map(TileFeature::geometry);
     let streets = Streets::new(streets, FACING_METRES * units);
-    let green = lawns(layer_named(layers, "landcover"));
+    let green = lawns(lawns_layer);
     let mut found = Vec::new();
     let mut push = |at: [f64; 2], heading: f64, rank: f64, kind: Kind| {
         if in_tile(at, extent) {

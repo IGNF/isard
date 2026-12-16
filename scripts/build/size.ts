@@ -171,7 +171,9 @@ export const BUDGETS = {
   //       934.8 KB measured after #654                                                                    +79
   // 1056 the relief's loading in the engine (`isard_layers::relief`: the presets, grids, encodings, DTED and the
   //       composed sources resolved and read there), the TypeScript's loaders gone: 1006.1 KB measured       +83
-  'isard_webgpu_bg.wasm': 1056,
+  // 1133 the city in the engine (slice 18: the placed trees, lamps and furniture chosen there, the volumes' shapes
+  //       and the roofs' kinds made there) with main's weather and point clouds: 1079.2 KB measured          +77
+  'isard_webgpu_bg.wasm': 1133,
   // isard_webgl2_bg.wasm's budget gone with the WebGL2 fallback: on the web, isard is WebGPU only (decided
   // 26/11/2026); the browsers without WebGPU get a clear error, no second engine
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
@@ -275,10 +277,14 @@ export const BUDGETS = {
   //       (bytes accepted, Kevin 2026-12-05; its compile time measured in the slice's report)               +72.4
   // 180.3 the tile archives moved to a module of their own (`isard_archives_bg.wasm`), loaded with the first file: a
   //       vector map never loads their reader, its downloads HTTP alone: 172.0 KB measured                  -72.4
-  // 247.1 a basemap's labels made there (`isard-layers::labels`: candidates, glyph ranges read, texts shaped, icons
-  //       laid out), the worker's TypeScript labels job gone: 235.3 KB measured (bytes accepted, coordinator
-  //       2026-12-15; compile in node, median of 21 fresh processes: lazy 0.70 → 0.96 ms, eager 4.1 → 5.2 ms) +66.8
-  'isard_vector_tiles_bg.wasm': 247.1,
+  // 202.0 the trees, street lamps and furniture placed there (`isard-layers::city::placed`: `placeTrees`,
+  //       `placeLamps`, `placeFurniture`), the worker's TypeScript jobs gone (worker -2.1 KB): 192.4 KB measured
+  //       (bytes accepted, Kevin 2026-12-05)                                                                 +21.7
+  // 260.0 a basemap's labels made there (`isard-layers::labels`: candidates, glyph ranges read, texts shaped, icons
+  //       laid out), the worker's TypeScript labels job gone: 247.4 KB measured with the placed things (bytes
+  //       accepted, coordinator 2026-12-15; compile in node, median of 21 fresh processes, measured before the
+  //       placed things: lazy 0.70 → 0.96 ms, eager 4.1 → 5.2 ms)                                         +58.0
+  'isard_vector_tiles_bg.wasm': 260.0,
   /** The archives module (bindings/archives: the tiles of PMTiles archives and MBTiles files read in place by
    * `isard-layers::xyz::archive`), loaded by the page or a basemap worker with the first of them */
   // 97.3 set with the module: 92.6 KB measured (the PMTiles directories, `graphic-engine`'s SQLite reader, gzip

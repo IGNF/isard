@@ -13,6 +13,7 @@ use isard_engine::models::HeldModels;
 use isard_graphic_engine::renderer::draw::DrawList;
 use isard_layers::city::models::paths::Path;
 use isard_layers::city::models::{Animation, Glow, Highlight, Instance, ModelLayer};
+use isard_layers::city::placed::models::{BuiltInModel, TreeColors};
 use std::cell::RefCell;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
@@ -79,6 +80,14 @@ impl ModelFileLayer {
             Some(numbers) => Instance::parse(numbers),
             None => self.file_place.into_iter().collect(),
         });
+    }
+}
+
+impl ModelFileLayer {
+    /// The instances a layer of placed things chose (`render::layers::placed`)
+    pub(crate) fn set_placed_instances(&mut self, instances: Vec<Instance>) {
+        self.instances_given = true;
+        self.scene.models.set_instances(instances);
     }
 }
 
@@ -204,15 +213,24 @@ impl Engine {
     /// A layer of a model file at `url` (resolved against the page, or a `blob:` URL of the page's bytes): a glTF
     /// binary, or a COLLADA document (`format` `"collada"`, its textures next to it), loaded by the map's model tasks
     /// (`setModelTasks`), its instances to come (`setModelInstances`), placed at the map's time (`setMapTime`);
-    /// `altitude_reference` `"sea"`: their altitudes above the ellipsoid, else above the relief. A model that fails to
-    /// load or decode, or a format not known, leaves the layer empty. This export and `ModelTaskHost.start`, with their
+    /// `altitude_reference` `"sea"`: their altitudes above the ellipsoid, else above the relief. `built_in`: a model
+    /// isard makes in place of a file (`placed::models::BuiltInModel::of`: a tree, a street lamp, street furniture), a
+    /// tree's `colors` its trunk's then its crown's (linear RGBA; not numbers: its own). A model that fails to load or decode, or a format or
+    /// a built-in model not known, leaves the layer empty. This export and `ModelTaskHost.start`, with their
     /// `format` as a string, leave the legacy engine with slice 8 (the engine and the map, `docs/contribute/target.md`)
     #[wasm_bindgen(js_name = addModels)]
     #[expect(
         clippy::needless_pass_by_value,
         reason = "a wasm-bindgen export: its optional format is handed over as a string"
     )]
-    pub fn add_models(&mut self, url: String, altitude_reference: Option<String>, format: Option<String>) -> u32 {
+    pub fn add_models(
+        &mut self,
+        url: String,
+        altitude_reference: Option<String>,
+        format: Option<String>,
+        built_in: Option<String>,
+        colors: Option<Vec<f32>>,
+    ) -> u32 {
         let ground = altitude_reference.is_none_or(|r| r != "sea");
         let mut layer = ModelFileLayer {
             scene: HeldModels::new(&self.shared.memory, ModelLayer::new(Vec::new(), ground)),
@@ -227,6 +245,10 @@ impl Engine {
 
         layer.models.place_at(self.map.time);
 
+        if let Some(name) = built_in {
+            return self.add_built_in_models(layer, &name, colors.as_deref());
+        }
+
         let url = layer.url.clone();
         let id = self.add_layer(Box::new(layer));
 
@@ -236,6 +258,37 @@ impl Engine {
         if let Err(e) = loading {
             self.model_failed(id, &e);
         }
+
+        id
+    }
+
+    /// The layer of a model isard makes (`BuiltInModel`), its mesh made here and put in the GPU's memory by the next
+    /// frame, as a decoded file's
+    fn add_built_in_models(&mut self, layer: ModelFileLayer, name: &str, colors: Option<&[f32]>) -> u32 {
+        let inbox = layer.inbox.clone();
+        let id = self.add_layer(Box::new(layer));
+        let Some(model) = BuiltInModel::of(name) else {
+            self.model_failed(id, &format!("no built-in model {name}"));
+
+            return id;
+        };
+        // A color whose first number is not one: the model's own
+        let color = |at: usize| {
+            let color: [f32; 4] = colors?.get(at..at + 4)?.try_into().ok()?;
+
+            color[0].is_finite().then_some(color)
+        };
+        let colors = TreeColors {
+            trunk: color(0),
+            crown: color(4),
+        };
+
+        inbox.borrow_mut().push(Arriving {
+            arrival: Arrival::Decoded(Box::new(model.mesh(colors)), Vec::new()),
+            storey: None,
+            last: true,
+        });
+        (self.redraw)();
 
         id
     }

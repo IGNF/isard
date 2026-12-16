@@ -4,7 +4,7 @@
  * placed in the map's atlases here, placed by the engine in a symbol layer of their own.
  */
 
-import { ExtrusionLayer } from '../../city/extrusions.ts';
+import { ExtrusionLayerBase } from '../../city/extrusions.ts';
 import type { BasemapWork, TileLabelArrays } from '../../decoding/basemap/protocol.ts';
 import type { Layer } from '../../layers/layers.ts';
 import type { StyleLayer } from '../../style/vectorstyle.ts';
@@ -190,7 +190,7 @@ const labelsStyle = (
 /** Whether a layer of the basemap raises its buildings: its extrusions, or a style layer `fill-extrusion` of its
  * vectors shown */
 const raisesBuildings = (layer: Layer): boolean =>
-  layer instanceof ExtrusionLayer ||
+  layer instanceof ExtrusionLayerBase ||
   (layer instanceof VectorLayerBase &&
     layer.getStyle().layers.some((l) => l.type === 'fill-extrusion' && l.layout?.visibility !== 'none'));
 

@@ -13,9 +13,9 @@
  *
  * This module answers the page's messages (typed in `../decoding/basemap/protocol.ts`), each work run by its job (`jobs`); the
  * jobs are in their trades' `worker/` folders: the images (`cartography/worker/`), the trees, lamps and furniture
- * (`city/worker/`); what they share in `decoding/basemap/`: their messages (`protocol.ts`), their state (`tiles.ts`), a
- * tile prepared for the engine and a tile's labels (`geometry.ts`, by the vector tiles module), points along lines
- * (`lines.ts`).
+ * placed (`city/worker/`); what they share in `decoding/basemap/`: their messages (`protocol.ts`), their state
+ * (`tiles.ts`), a tile prepared for the engine and a tile's labels (`geometry.ts`, by the vector tiles module),
+ * points along lines (`lines.ts`).
  */
 
 // The jobs last, in this order: the bundle lays its modules out as they are imported, the worker 0.4 KB smaller gzipped
@@ -26,11 +26,10 @@ import { registerCrsDefinitions } from '../geodesy/geodesy.api.ts';
 import { loadGeodesy } from '../geodesy/module.ts';
 import { postRequestTimings } from '../util/request-timing.ts';
 import { setRequestRules } from '../util/requests.ts';
-import { furniture } from '../city/worker/furniture.ts';
+import { place } from '../city/worker/placed.ts';
 import { dropTaskStyle, setTaskStyle, tileVectors } from '../decoding/basemap/geometry.ts';
 import { sendRulesToArchives } from '../cartography/archives.ts';
 import { loadVectorTilesModule, sendRulesToModule, vectorTilesModule } from '../decoding/basemap/module.ts';
-import { lamps } from '../city/worker/lamps.ts';
 import type {
   BasemapReply,
   BasemapRequest,
@@ -49,7 +48,6 @@ import {
   type Renderer,
   renderers,
 } from '../decoding/basemap/tiles.ts';
-import { trees } from '../city/worker/trees.ts';
 
 /** The signals of the relief and reprojection requests in progress, aborted with them */
 const controllers = new Map<number, AbortController>();
@@ -78,20 +76,10 @@ const jobs: { [T in TileWork]: (r: Renderer, work: WorkOf<T>) => Promise<Answer>
 
     return image ? [{ image }, [image]] : undefined;
   },
-  trees: async (r, work) => {
-    const found = await trees(r, work);
+  place: async (r, work) => {
+    const placed = await place(r, work);
 
-    return found && [{ trees: found }, [found.buffer]];
-  },
-  furniture: async (r, work) => {
-    const found = await furniture(r, work);
-
-    return found && [{ furniture: found }, [found.buffer]];
-  },
-  lamps: async (r, work) => {
-    const found = await lamps(r, work);
-
-    return found && [{ lamps: found }, [found.buffer]];
+    return placed && [{ placed }, [placed.buffer]];
   },
 };
 

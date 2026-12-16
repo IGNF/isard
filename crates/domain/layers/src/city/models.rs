@@ -38,6 +38,20 @@ pub struct Instance {
 }
 
 impl Instance {
+    /// Its numbers as the page gives them (`parse`): longitude, latitude, altitude, heading, pitch, roll, scale
+    #[must_use]
+    pub fn numbers(&self) -> [f64; INSTANCE_NUMBERS] {
+        [
+            self.lon,
+            self.lat,
+            self.altitude,
+            self.heading,
+            self.pitch,
+            self.roll,
+            self.scale,
+        ]
+    }
+
     /// The instances of the page's numbers (`INSTANCE_NUMBERS` each); one that is not a number is left out
     #[must_use]
     pub fn parse(numbers: &[f64]) -> Vec<Self> {

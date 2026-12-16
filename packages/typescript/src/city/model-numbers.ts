@@ -62,8 +62,15 @@ export const givenWith = (url: string): ModelGiven | undefined => given.get(url)
 /** @internal A model layer's file as the engine takes it, made once when the layer is made: its URL against the page
  * (the decoding workers fetch it, and a relative URL would be theirs), or a `blob:` URL of the page's bytes, with
  * one for each texture given with them (`givenImages`), let go by `release` once the layer is removed; its altitudes'
- * reference, its format */
-export const modelFile = ({ url, data, images, altitudeReference, format, webIfc }: ModelOptions) => {
+ * reference, its format; or the name of a model isard makes (`builtIn`, its URL then naming it in errors) and a tree's colors */
+export const modelFile = ({ url, data, images, altitudeReference, format, webIfc, builtIn, colors }: ModelOptions) => {
+  if (builtIn) {
+    // A color not given: NaN, the model's own
+    const color = (c: readonly number[] | undefined) => c ?? [Number.NaN, 0, 0, 0];
+    const given = colors && Float32Array.from([...color(colors.trunk), ...color(colors.crown)]);
+
+    return { url: `isard:${builtIn}`, altitudeReference, format, builtIn, colors: given, release: () => undefined };
+  }
   if (data) {
     const blob = URL.createObjectURL(new Blob([data]));
     const textures = Object.fromEntries(
@@ -79,7 +86,7 @@ export const modelFile = ({ url, data, images, altitudeReference, format, webIfc
       });
     };
 
-    return { url: blob, altitudeReference, format, release };
+    return { url: blob, altitudeReference, format, builtIn, colors: undefined, release };
   }
   if (!url) throw new Error('isard: a model needs a url or data');
 
@@ -92,6 +99,8 @@ export const modelFile = ({ url, data, images, altitudeReference, format, webIfc
     url: href,
     altitudeReference,
     format,
+    builtIn,
+    colors: undefined,
     release: () => {
       if (webIfc) given.delete(href);
     },

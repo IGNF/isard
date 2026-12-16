@@ -6,7 +6,6 @@
  */
 
 import { fillArrays, type GeometryColumns } from '../data/columns.ts';
-import type { FeatureLayerStyle } from '../data/features.api.ts';
 import {
   type Feature,
   type FeatureData,
@@ -16,40 +15,15 @@ import {
   polygonGeometry,
   propertiesJson,
   readsProperties,
-  type Styled,
   styleJson,
 } from '../data/features.ts';
 import { Layer, sendDrape } from '../layers/layers.ts';
+import type { GeoMap } from '../map.ts';
 import type { NetworkLayer } from '../networks/network.ts';
 import { evaluate } from '../style/feature-values.ts';
-import type { Drape, LayerHost, Placement } from '../types.ts';
-import { metresAt } from '../util/geo.ts';
+import type { Drape } from '../types.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
-import { roofNumber } from './roofs.ts';
-
-export interface ExtrusionStyle<P = Properties> extends FeatureLayerStyle<P> {
-  /** CSS color (default `#e4e1dc`) */
-  color: Styled<string, P>;
-  /** Height of the roof over the ground, metres (default 6) */
-  height: Styled<number, P>;
-  /** Height of the foot of the walls, metres (default 0) */
-  base: Styled<number, P>;
-  /** Its roof's shape (default `flat`): one of OpenStreetMap's `roof:shape` (hipped, gabled, pyramidal, mansard; the
-   * others drawn as the nearest of them), or `generated` from its outline (hipped or gabled under 450 m², a mansard
-   * under 3000 m², flat past that). Fitted into the building's height, at most half of it */
-  roof: Styled<string, P>;
-  /** Its roof's height over the walls' top, metres (default: as its slopes make it) */
-  roofHeight: Styled<number, P>;
-  /** The walls show their windows: glass by day, some lit at night (default false: only the lit ones) */
-  facades: boolean;
-}
-
-export interface ExtrusionOptions<P = Properties> extends Partial<ExtrusionStyle<P>>, Placement {
-  /** Polygon and MultiPolygon features, as one set (tiles come with `setTile`) */
-  data?: FeatureData<P>;
-  /** A raster layer draped on the roofs (`setDrape`): an ortho or a solar potential */
-  drape?: Drape | undefined;
-}
+import type { ExtrusionStyle } from './extrusions.api.ts';
 
 /** Key of a tile of extrusions (see `ExtrusionLayer.setTile`) */
 export type TileKey = string | number;
@@ -82,19 +56,25 @@ interface Tile<P> {
 /** TileKey of the set given as `data` */
 const DATA = Symbol('data');
 
-export class ExtrusionLayer<P = Properties> extends Layer {
+/** What the extrusion layer keeps and sends to the engine: its buildings by tile, each tile a batch of the engine, the
+ * network coloring them, the raster draped on their roofs; its public methods are the generated `ExtrusionLayer`'s
+ * (`extrusions.api.ts`) */
+export abstract class ExtrusionLayerBase<P = Properties> extends Layer {
   private readonly tiles = new Map<TileKey | typeof DATA, Tile<P>>();
   private nextBatch = 1;
   private network: { layer: NetworkLayer; max: number } | undefined;
 
+  private drape: Drape | undefined;
+
   /** @internal */
   constructor(
-    map: LayerHost,
+    map: GeoMap,
     data: FeatureData<P> | undefined,
     private style: ExtrusionStyle<P>,
-    private drape: Drape | undefined = undefined,
+    creation: { drape?: Drape | undefined },
   ) {
     super(map);
+    this.drape = creation.drape;
     this.whenRemoved.push(map.clock.watch(() => this.timeChanged()));
     if (data) {
       const features = featuresOf(data);
@@ -111,15 +91,15 @@ export class ExtrusionLayer<P = Properties> extends Layer {
     }
   }
 
-  /** A raster layer draped on its roofs by default (see `Drape`); undefined: none */
-  setDrape(drape: Drape | undefined): void {
+  /** @internal `setDrape` */
+  protected drapeWith(drape: Drape | undefined): void {
     this.drape = drape;
     sendDrape(this.map.engine, this.id, drape);
     this.map.requestRender();
   }
 
-  /** Replaces the set given as `data` */
-  setData(data: FeatureData<P>): void {
+  /** @internal `setData` */
+  protected replaceData(data: FeatureData<P>): void {
     const features = featuresOf(data);
 
     this.put(
@@ -136,8 +116,8 @@ export class ExtrusionLayer<P = Properties> extends Layer {
     this.put(DATA, properties, undefined, fillArrays(geometry));
   }
 
-  /** Adds or replaces the buildings of a tile: GeoJSON, or typed arrays with the properties of each feature */
-  setTile(key: TileKey, data: FeatureData<P> | { arrays: PolygonArrays; properties: P[] }): void {
+  /** @internal `setTile` */
+  protected putTile(key: TileKey, data: FeatureData<P> | { arrays: PolygonArrays; properties: P[] }): void {
     if ('arrays' in data) this.put(key, data.properties, undefined, data.arrays);
     else {
       const features = featuresOf(data);
@@ -151,7 +131,8 @@ export class ExtrusionLayer<P = Properties> extends Layer {
     }
   }
 
-  removeTile(key: TileKey): void {
+  /** @internal `removeTile` */
+  protected dropTile(key: TileKey): void {
     const tile = this.tiles.get(key);
 
     if (!tile) return;
@@ -160,19 +141,18 @@ export class ExtrusionLayer<P = Properties> extends Layer {
     this.map.requestRender();
   }
 
-  /** Keys of the tiles held */
-  get tileKeys(): TileKey[] {
+  /** @internal `tileKeys` */
+  protected keysOfTiles(): TileKey[] {
     return [...this.tiles.keys()].filter((k): k is TileKey => k !== DATA);
   }
 
-  /** The properties of the features of a tile (or of the data) */
-  properties(key?: TileKey): readonly P[] {
+  /** @internal `properties` */
+  protected propertiesOf(key?: TileKey): readonly P[] {
     return this.tiles.get(key ?? DATA)?.properties ?? [];
   }
 
-  /** The feature of a picked index (its geometry if given as GeoJSON): tiles are numbered one after the other, in the
-   * order they were added */
-  featureAt(index: number): Feature<P> | undefined {
+  /** @internal `featureAt` */
+  protected featureOf(index: number): Feature<P> | undefined {
     let rest = index;
 
     for (const tile of [...this.tiles.values()].sort((a, b) => a.batch - b.batch)) {
@@ -191,8 +171,8 @@ export class ExtrusionLayer<P = Properties> extends Layer {
     return undefined;
   }
 
-  /** The tile and the index in it of a picked index */
-  tileAt(index: number): { key: TileKey | undefined; index: number } | undefined {
+  /** @internal `tileAt` */
+  protected tileOf(index: number): { key: TileKey | undefined; index: number } | undefined {
     let rest = index;
 
     for (const [key, tile] of [...this.tiles].sort((a, b) => a[1].batch - b[1].batch)) {
@@ -203,7 +183,8 @@ export class ExtrusionLayer<P = Properties> extends Layer {
     return undefined;
   }
 
-  setStyle(style: Partial<ExtrusionStyle<P>>): void {
+  /** @internal `setStyle` */
+  protected restyle(style: Partial<ExtrusionStyle<P>>): void {
     this.style = { ...this.style, ...style };
 
     const engine = this.map.engine;
@@ -218,16 +199,18 @@ export class ExtrusionLayer<P = Properties> extends Layer {
     this.map.requestRender();
   }
 
-  setVisible(visible: boolean): void {
-    this.setStyle({ visible });
+  /** @internal `setVisible` */
+  protected showing(visible: boolean): void {
+    this.restyle({ visible });
   }
 
-  setFilter(filter: Filter<P> | undefined): void {
-    this.setStyle({ filter });
+  /** @internal `setFilter` */
+  protected filtering(filter: Filter<P> | undefined): void {
+    this.restyle({ filter });
   }
 
-  /** One value per building of a tile (or of the data), colored through the ramp; NaN keeps a building's color */
-  setValues(values: Float32Array | undefined, key?: TileKey): void {
+  /** @internal `setValues` */
+  protected putValues(values: Float32Array | undefined, key?: TileKey): void {
     const tile = this.tiles.get(key ?? DATA);
 
     if (!tile) return;
@@ -240,19 +223,15 @@ export class ExtrusionLayer<P = Properties> extends Layer {
     this.map.requestRender();
   }
 
-  /**
-   * Colors the buildings by the node values of a network layer, recolored with it: each building takes min(value(A)
-   * + cost from A, value(B) + cost from B) from its anchors (`setAnchors`), through the ramp, up to `max` (above, or
-   * unreached: its own color). Undefined: back to the buildings' own values.
-   */
-  linkNetwork(network: NetworkLayer | undefined, max = Number.POSITIVE_INFINITY): void {
+  /** @internal `linkNetwork` */
+  protected link(network: NetworkLayer | undefined, max = Number.POSITIVE_INFINITY): void {
     this.network = network && { layer: network, max };
     this.sendLink(this.map.engine, this.id);
     this.map.requestRender();
   }
 
-  /** Per building of a tile (or of the data): node A, node B, cost from A, cost from B (4 floats each) */
-  setAnchors(anchors: Float32Array, key?: TileKey): void {
+  /** @internal `setAnchors` */
+  protected putAnchors(anchors: Float32Array, key?: TileKey): void {
     const tile = this.tiles.get(key ?? DATA);
 
     if (!tile) return;
@@ -290,14 +269,13 @@ export class ExtrusionLayer<P = Properties> extends Layer {
 
   private sendTile(engine: Engine, id: number, tile: Tile<P>): void {
     const g = tile.arrays ?? polygonGeometry(tile.features ?? []);
-    const n = tile.properties.length;
-    const { roofs, heights } = this.roofs(tile, g.feature);
-    // The metres per Mercator unit at the middle of the batch (a batch spanning a country errs by a few hundredths)
-    const [north, south] = g.points.reduce(
-      ([lo, hi], v, i) => (i % 2 === 1 ? [Math.min(lo, v), Math.max(hi, v)] : [lo, hi]),
-      [1, 0],
-    );
-    const metres = north <= south ? metresAt((north + south) / 2) : 0;
+    const { roof, roofHeight } = this.style;
+    // Each feature's roof as the style names it, and its height; none: all flat
+    const flat = roof === 'flat';
+    const roofs = flat ? [] : tile.properties.map((p, i) => evaluate(roof, p, i));
+    const heights = flat
+      ? new Float32Array()
+      : Float32Array.from(tile.properties, (p, i) => evaluate(roofHeight, p, i));
 
     // A batch sent anew: the engine forgets its properties
     tile.propertiesSent = false;
@@ -309,29 +287,13 @@ export class ExtrusionLayer<P = Properties> extends Layer {
       g.ringStart,
       g.polygonStart,
       g.feature,
-      n,
+      tile.properties.length,
       roofs,
       heights,
-      metres,
     );
     this.sendStyle(engine, id, tile);
     if (tile.values) engine.setFeatureValues(id, tile.values, tile.batch);
     if (tile.anchors) engine.setExtrusionAnchors(id, tile.batch, tile.anchors);
-  }
-
-  /** Each polygon's roof (`roofNumber`: none if all flat) and height, from its feature's style */
-  private roofs(tile: Tile<P>, feature: Uint32Array): { roofs: Uint8Array; heights: Float32Array } {
-    const { roof, roofHeight } = this.style;
-
-    if (roof === 'flat') return { roofs: new Uint8Array(), heights: new Float32Array() };
-
-    const shapes = tile.properties.map((p, i) => roofNumber(evaluate(roof, p, i)) ?? 0);
-    const heights = tile.properties.map((p, i) => evaluate(roofHeight, p, i));
-
-    return {
-      roofs: Uint8Array.from(feature, (f) => shapes[f] ?? 0),
-      heights: Float32Array.from(feature, (f) => heights[f] ?? Number.NaN),
-    };
   }
 
   /** The buildings' style sent to the engine, evaluated there for each one (`isard_layers::feature_layers::style`):
@@ -378,24 +340,3 @@ export class ExtrusionLayer<P = Properties> extends Layer {
     sendDrape(engine, this.id, this.drape);
   }
 }
-
-export const extrusionStyle = <P>(options: ExtrusionOptions<P>): ExtrusionStyle<P> => {
-  const { data: _, before: __, drape: ___, ...rest } = options;
-
-  return {
-    opacity: 1,
-    minZoom: 0,
-    maxZoom: 24,
-    visible: true,
-    filter: undefined,
-    time: undefined,
-    ramp: undefined,
-    color: '#e4e1dc',
-    height: 6,
-    base: 0,
-    roof: 'flat',
-    roofHeight: Number.NaN,
-    facades: false,
-    ...rest,
-  };
-};

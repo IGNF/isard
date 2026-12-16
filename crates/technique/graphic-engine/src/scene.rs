@@ -10,9 +10,10 @@
 //! - `sorted_points`: points sorted by square of a grid, a circle layer's
 //! - `rig`: a model's rig posed at a clip's time
 //! - `lines`: places along a tile's lines, and the lines of one text joined, for the labels along them
+//! - `solids`: small flat-shaded solids made in code (revolved, boxes), the models drawn without a file
 //! - `text`: a label's text shaped with signed distance field glyphs into its quads, its ink and layout boxes
 //!
-//! The rest of the scene (text, particles) comes here as it is ported: see `docs/contribute/target.md`.
+//! The rest of the scene (particles) comes here as it is ported: see `docs/contribute/target.md`.
 
 pub mod clip;
 pub mod flow;
@@ -23,6 +24,7 @@ pub mod prisms;
 pub mod rig;
 pub mod shapes;
 pub mod simplify;
+pub mod solids;
 pub mod sorted_points;
 pub mod text;
 pub mod tile_grid;

@@ -62,6 +62,9 @@ pub struct Map<L: ?Sized, C> {
     pub vector_tasks: std::collections::BTreeMap<u32, isard_layers::vector_tiles::layer::VectorTileTasks>,
     /// Where its model layers' files are loaded (the page's decoding workers, native threads), by layer id
     pub model_files: isard_layers::city::models::file::ModelFiles,
+    /// The things placed in vector tiles around the view (trees, lamps, furniture), by the first of the model layers
+    /// they fill (all of them, in the order of `PlacedOptions::model_layers`)
+    pub placed: std::collections::BTreeMap<u32, (Vec<u32>, isard_layers::city::placed::layer::PlacedLayer)>,
     /// The WFS followed as the camera moves (`followWfs`), by id (`add_follow`)
     pub follows: std::collections::BTreeMap<u32, isard_layers::feature_layers::follow::Follow>,
     /// Where its 3D Tiles layers' contents are downloaded and decoded (`set_tiles3d_tasks`), shared by those layers
@@ -140,6 +143,7 @@ impl<L: ?Sized, C> Default for Map<L, C> {
             arrived_vector_tiles: std::collections::VecDeque::new(),
             vector_tasks: std::collections::BTreeMap::new(),
             model_files: isard_layers::city::models::file::ModelFiles::default(),
+            placed: std::collections::BTreeMap::new(),
             follows: std::collections::BTreeMap::new(),
             tiles3d_tasks: std::rc::Rc::default(),
             point_cloud_tasks: std::rc::Rc::default(),
@@ -149,6 +153,55 @@ impl<L: ?Sized, C> Default for Map<L, C> {
 }
 
 impl<L: LayerState + ?Sized, C> Map<L, C> {
+    /// Things placed as `options` says (`PlacedOptions::parse`) into the model layers `models`, their tasks run by
+    /// `host`
+    ///
+    /// # Errors
+    ///
+    /// The options are not a placed layer's, or not as many model layers as they say
+    pub fn add_placed(
+        &mut self,
+        models: Vec<u32>,
+        options: &str,
+        host: Box<dyn isard_system::Tasks>,
+    ) -> Result<(), String> {
+        use isard_layers::city::placed::layer::{PlacedLayer, PlacedOptions};
+
+        let options = PlacedOptions::parse(options)?;
+
+        if models.len() != options.model_layers() {
+            return Err(format!(
+                "{} model layers for placed things that fill {}",
+                models.len(),
+                options.model_layers()
+            ));
+        }
+        self.placed.insert(models[0], (models, PlacedLayer::new(options, host)));
+        Ok(())
+    }
+
+    /// The frame's part of the placed things: each layer's tiles followed around the camera's view, the instances it
+    /// chose again for each of its model layers (by id) when they change; a layer whose first model layer was removed
+    /// removed with it, its tasks cancelled
+    pub fn choose_placed(&mut self) -> Vec<(u32, Vec<isard_layers::city::models::Instance>)> {
+        let camera = &self.nav.camera;
+        let bounds = camera.view_bounds();
+        let layers = &self.layers;
+        let mut chosen = Vec::new();
+
+        self.placed.retain(|_, (models, layer)| {
+            let kept = layers.iter().any(|(id, _)| *id == models[0]);
+
+            if !kept {
+                layer.cancel_all();
+            } else if let Some(instances) = layer.frame(camera, bounds) {
+                chosen.extend(models.iter().copied().zip(instances));
+            }
+            kept
+        });
+        chosen
+    }
+
     /// What its layers loading their own tiles read besides the frame (`SceneLayer::prepare_loading`): its frame, the
     /// camera's motion (`moving`), how its tiles load, its budgets
     #[must_use]

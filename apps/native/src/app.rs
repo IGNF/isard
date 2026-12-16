@@ -9,6 +9,7 @@ mod map;
 mod metal;
 mod network;
 mod picking;
+mod placed;
 mod profile;
 #[cfg(target_os = "ios")]
 mod scene;
@@ -69,6 +70,8 @@ Usage: isard-native [options]
                            and V towards the north, between OpenFreeMap's buildings, on either backend
   --model URL|PATH         a glTF binary model (.glb) standing at the view's center on the relief (again for more),
                            through wgpu
+  --trees --lamps --furniture   the trees, the street lamps, the street furniture placed in the basemap's tiles
+                           around the view, as the SDK's `trees()`, `lamps()`, `furniture()`, on either backend
 
 Drag to pan, right-drag (or Ctrl or Shift and drag) to turn and tilt, scroll or pinch to zoom, rotate two fingers to
 turn; the arrows pan, Shift and the arrows turn and tilt; Escape quits.";
@@ -102,6 +105,8 @@ struct Options {
     tiles3d: Vec<String>,
     /// Point clouds over the map, by their files' URLs (`--pointcloud`)
     point_clouds: Vec<String>,
+    /// Things placed in the basemap's tiles around the view (`--trees`, `--lamps`, `--furniture`)
+    placed: Vec<placed::Things>,
     /// The wind of a model's file over the map (`--wind`)
     wind: Option<String>,
     /// The wind through the streets for a wind far away towards the east and the north, m/s (`--street-wind`)
@@ -126,6 +131,7 @@ impl Options {
             fly: false,
             tiles3d: Vec::new(),
             point_clouds: Vec::new(),
+            placed: Vec::new(),
             wind: None,
             street_wind: None,
             models: Vec::new(),
@@ -186,6 +192,9 @@ impl Options {
                     ));
                 }
                 "--fly" => options.fly = true,
+                "--trees" => options.placed.push(placed::Things::Trees),
+                "--lamps" => options.placed.push(placed::Things::Lamps),
+                "--furniture" => options.placed.push(placed::Things::Furniture),
                 "--tiles3d" => options.tiles3d.push(args.next().ok_or("--tiles3d: a tileset's URL")?),
                 "--pointcloud" => options
                     .point_clouds
@@ -495,7 +504,13 @@ fn open(engine: &mut Engine, options: &Options, wake: &Wake) -> Result<Map, Stri
     set_images(Images::new(available_threads() / 2, wake).map_err(|e| e.to_string())?);
 
     let models = http.clone();
-    let map = Map::open(engine, &options.view, options.basemap, options.night, http, wake)?;
+    let map = Map::open(
+        engine,
+        (&options.view, options.basemap, options.night),
+        &options.placed,
+        http,
+        wake,
+    )?;
 
     // The 3D Tiles layers asked for, over the map, their contents loaded on threads as the page's decoding workers load
     // them
@@ -544,7 +559,7 @@ fn open(engine: &mut Engine, options: &Options, wake: &Wake) -> Result<Map, Stri
     }
     for url in &options.models {
         let format = url.to_ascii_lowercase().ends_with(".dae").then(|| "collada".to_owned());
-        let id = engine.add_models(url.clone(), None, format);
+        let id = engine.add_models(url.clone(), None, format, None, None);
         let [lon, lat] = options.view.center;
 
         engine.set_model_instances(id, Some(vec![lon, lat, 0.0, 0.0, 0.0, 0.0, 1.0]));
@@ -762,6 +777,7 @@ pub fn main() {
                 .map(|path| (path, options.pixel_ratio.unwrap_or(1.0))),
             tiles3d: options.tiles3d.clone(),
             point_clouds: options.point_clouds.clone(),
+            placed: options.placed.clone(),
             wind: options.wind.clone(),
             street_wind: options.street_wind,
         };
