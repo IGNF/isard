@@ -419,7 +419,9 @@ export const BUDGETS = {
   //      measured, budget +5 %)                                                                           +2.4
   // 52.2 the point clouds' tasks: `setPointCloudTasks`, `pointCloudArrived`, `pointCloudFailed`, the point cloud
   //      module's `runPointCloudTask` and request rules in place of its decoders (49.7 KB measured)          +3.1
-  bindings: 52.2,
+  // 54.9 the imagery's panoramas, videos and projected images in the engine (slice 24), with main's city: their
+  //      exports' glue (52.3 KB measured)                                                                     +2.7
+  bindings: 54.9,
   /** The other modules' bindings in dist/wasm (wasm-bindgen): the grid module's, and those the workers bundle a copy of
    * (3D Tiles, SOG, Potree, vector tiles, Draco, KTX2) */
   // 56   set when the package's modules were all counted (#510): 53.3 KB measured, 35.9 of it the fallback's
