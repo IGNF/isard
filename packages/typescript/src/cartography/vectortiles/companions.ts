@@ -43,8 +43,6 @@ export const patternPlaces = (names: readonly string[] | undefined, icons: Icons
     }),
   );
 
-  if (names?.length) icons.flush();
-
   return places;
 };
 

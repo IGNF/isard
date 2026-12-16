@@ -137,6 +137,53 @@ altitude_reference: Lines in space: each point at its third coordinate, metres a
     a roof to the street, a flight path, a cable). Without it, the lines lie on the ground (their third
     coordinates left out)
 
+### `add_symbols(data, opacity=unset, min_zoom=unset, max_zoom=unset, visible=unset, filter=unset, height=unset, occluded=unset, text=unset, font=unset, size=unset, placement=unset, color=unset, halo_color=unset, halo_width=unset, anchor=unset, offset=unset, max_width=unset, line_height=unset, overlap=unset, text_optional=unset, icon=unset, icon_size=unset, icon_anchor=unset, icon_offset=unset, icon_rotate=unset, icon_rotation_alignment=unset, icon_overlap=unset, icon_optional=unset, icon_text_fit=unset, icon_text_fit_padding=unset, icon_color=unset, icon_opacity=unset, **more)`
+
+Text labels and icons from GeoJSON: at points, at the middle of lines, at the center of polygons, placed by
+        the engine every frame without overlaps (the labels of the top layer first, each layer's in data
+        order), drawn with a halo, standing on the relief. The icons are the map's images (`map.addImage`, a
+        vector basemap's sprite), beside their text or stretched around it
+
+        opacity: Layer opacity, 0 to 1, or zoom stops (a layer fading in past a zoom) (default 1)
+        min_zoom: Zooms the layer shows in: from `min_zoom` (included) to `max_zoom` (excluded)
+        max_zoom: The zoom the layer stops showing at (excluded)
+        visible: Whether the layer shows at all
+        filter: Features labelled; the others not (default all)
+        height: Metres over the ground the label stands at (default 0): on a floor of a building, over a roof
+        occluded: The labels hidden by what stands before them on a flat map too: the buildings, trees and models
+            (default false: drawn over them; in relief, the hills hide them either way). A label in a building then
+            needs its `height` on its roof
+        text: The text: a string (`
+` breaks lines) or runs with their own scale and font; empty: no label
+        font: A font of the map's glyphs (default `Noto Sans Regular`; also Bold and Italic with the default glyphs)
+        size: CSS pixels, or zoom stops (default 12)
+        placement: `'point'` (default): horizontal text; `'line'`: along the line at its middle, kept upright
+        color: CSS color of the text (default `#000`)
+        halo_color: CSS color of the halo around the text (default `#fff`)
+        halo_width: CSS pixels (default 0)
+        anchor: Side of the text at the anchor (default `'center'`)
+        offset: Shift, ems (default [0, 0])
+        max_width: Wrapping width, ems (default 10)
+        line_height: Ems (default 1.2)
+        overlap: Shown even where it overlaps other labels, and hiding none (MapLibre's allow-overlap and
+            ignore-placement); `'allow'`: shown even where it overlaps, still hiding the labels after it; `'ignore'`:
+            shown only where it fits, hiding none (default false)
+        text_optional: Shown without its icon where the icon does not fit (default false)
+        icon: An image of the map (`map.addImage`); empty: none (default)
+        icon_size: Scale of the image, or zoom stops (default 1)
+        icon_anchor: Side of the icon at the anchor (default `'center'`)
+        icon_offset: Shift, CSS pixels at size 1 (default [0, 0])
+        icon_rotate: Degrees, clockwise (default 0)
+        icon_rotation_alignment: `'viewport'`: facing the screen; `'map'`: turning with the map, along its line when
+            placed on one; `'auto'` (default): `'map'` with the `'line'` placement
+        icon_overlap: As `overlap`, for the icon (default false)
+        icon_optional: Shown without its text where the text does not fit (default false)
+        icon_text_fit: Stretched around its text: its width, its height, both (a road shield; `'none'` by default)
+        icon_text_fit_padding: Room around the text of a fitted icon: top, right, bottom, left (CSS pixels, default 0)
+        icon_color: Color of a signed distance field image (default black)
+        icon_opacity: 0 to 1 (default 1)
+        
+
 ### `add_volumes(data, opacity=unset, color=unset, floor=unset, ceiling=unset, floor_reference=unset, ceiling_reference=unset, radius=unset, width=unset, outline_color=unset, outline_width=unset, min_zoom=unset, max_zoom=unset, visible=unset, filter=unset, time=unset, ramp=unset, **more)`
 
 Volumes between a floor and a ceiling (airspace and safety areas, corridors, range rings): polygons as they

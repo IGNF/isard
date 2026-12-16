@@ -94,6 +94,11 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Engine {
     }
 
     fn draw(&mut self, (): ()) -> Result<bool, String> {
+        // The glyphs and icons added since the last frame
+        let shared = self.shared.clone();
+
+        self.map.atlases.upload(&shared.memory)?;
+
         let view = self.map.nav.view.clone();
         let size = (
             (self.map.nav.camera.width * self.pixel_ratio).round() as u32,
@@ -367,8 +372,7 @@ impl Engine {
             sun: self.sun_view.as_ref(),
             relief: map.terrain.as_ref().map(|(source, e)| (source, *e)),
             shared: &self.shared,
-            glyphs: map.glyphs.as_ref(),
-            icons: map.icons.as_ref(),
+            atlases: &map.atlases,
             fog: self.backdrop.atmosphere.map(|a| a.fog(view)),
             number: map.frame,
             moving: ctx.moving,

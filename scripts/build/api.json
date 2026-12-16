@@ -3241,6 +3241,54 @@
     },
     {
       "api": {
+        "rename_all": "lowercase"
+      },
+      "doc": "How an icon turns (MapLibre's `icon-rotation-alignment`)",
+      "kind": "enum",
+      "name": "IconRotationAlignment",
+      "variants": [
+        {
+          "doc": "Turning with the map",
+          "name": "Map"
+        },
+        {
+          "doc": "Facing the screen",
+          "name": "Viewport"
+        },
+        {
+          "doc": "`map` with the `line` placement, `viewport` otherwise",
+          "name": "Auto"
+        }
+      ]
+    },
+    {
+      "api": {
+        "rename_all": "lowercase"
+      },
+      "doc": "How an icon is stretched around its text (MapLibre's `icon-text-fit`)",
+      "kind": "enum",
+      "name": "IconTextFit",
+      "variants": [
+        {
+          "doc": "",
+          "name": "None"
+        },
+        {
+          "doc": "",
+          "name": "Width"
+        },
+        {
+          "doc": "",
+          "name": "Height"
+        },
+        {
+          "doc": "",
+          "name": "Both"
+        }
+      ]
+    },
+    {
+      "api": {
         "interface": true
       },
       "doc": "An element of an IFC model (a wall, a slab, a window, a stair…)",
@@ -4459,6 +4507,45 @@
       ],
       "kind": "struct",
       "name": "OgcTiles"
+    },
+    {
+      "api": {
+        "union": true
+      },
+      "doc": "How a label's text or icon meets the others: `true` shown wherever and hiding none, `'allow'` shown wherever,\n`'ignore'` hiding none, `false` neither (MapLibre's allow-overlap and ignore-placement)",
+      "kind": "enum",
+      "name": "Overlap",
+      "variants": [
+        {
+          "api": {
+            "ts": "boolean"
+          },
+          "doc": "`true` shown wherever and hiding none, `false` shown where it fits and hiding the labels after it",
+          "fields": [
+            {
+              "api": {},
+              "doc": "",
+              "name": "0",
+              "type": "bool"
+            }
+          ],
+          "name": "Both"
+        },
+        {
+          "api": {
+            "ts": "'allow'"
+          },
+          "doc": "Shown wherever, still hiding the labels after it",
+          "name": "Allow"
+        },
+        {
+          "api": {
+            "ts": "'ignore'"
+          },
+          "doc": "Shown where it fits, hiding none",
+          "name": "Ignore"
+        }
+      ]
     },
     {
       "api": {
@@ -6429,6 +6516,434 @@
       ],
       "kind": "struct",
       "name": "SunPosition"
+    },
+    {
+      "api": {
+        "base": "SymbolLayerBase",
+        "class": true,
+        "converters": "./symbols.ts",
+        "deps": "map: GeoMap",
+        "file": "cartography/symbols.api.ts",
+        "method": "addSymbols",
+        "options": "SymbolOptions",
+        "rows": "points",
+        "style": "SymbolStyle",
+        "types": "cartography/glyphs.ts: DEFAULT_FONT, TextPart; ui/overlay.ts: Anchor"
+      },
+      "deps": [
+        {
+          "name": "map",
+          "type": "GeoMap"
+        }
+      ],
+      "doc": "Text labels and icons from GeoJSON: at points, at the middle of lines, at the center of polygons, placed by the\nengine every frame without overlaps (the labels of the top layer first, each layer's in data order), drawn with a\nhalo, standing on the relief. The icons are the map's images (`map.addImage`, a vector basemap's sprite), beside\ntheir text or stretched around it",
+      "kind": "class",
+      "methods": [
+        {
+          "api": {
+            "send": "replaceData"
+          },
+          "async": false,
+          "doc": "Replaces the features; their labels are made again",
+          "export": "set_data",
+          "flags": [],
+          "name": "set_data",
+          "params": [
+            {
+              "api": {
+                "ts": "FeatureData<P>"
+              },
+              "name": "data",
+              "type": "Page"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "merge": true,
+            "send": "sendStyle",
+            "setting": "style"
+          },
+          "async": false,
+          "doc": "Its style; a change gives some of it, the rest kept. The labels are made again unless only the layer's\nopacity, zooms, visibility or occlusion change",
+          "export": "set_style",
+          "flags": [],
+          "name": "set_style",
+          "params": [
+            {
+              "api": {
+                "ts": "SymbolStyle<P>"
+              },
+              "name": "style",
+              "type": "Page"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "part": "style"
+          },
+          "async": false,
+          "doc": "Labels only the features the filter keeps (`setStyle({ filter })`); undefined labels them all",
+          "export": "set_filter",
+          "flags": [],
+          "name": "set_filter",
+          "params": [
+            {
+              "api": {
+                "ts": "Filter<P> | undefined"
+              },
+              "name": "filter",
+              "type": "Page"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "part": "style"
+          },
+          "async": false,
+          "doc": "Shows or hides the layer (`setStyle({ visible })`)",
+          "export": "set_visible",
+          "flags": [],
+          "name": "set_visible",
+          "params": [
+            {
+              "name": "visible",
+              "type": "bool"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "returns": "Feature<P>[]",
+            "send": "featureList"
+          },
+          "async": false,
+          "doc": "The features, in the order of the data",
+          "export": "features",
+          "flags": [],
+          "name": "features",
+          "params": [],
+          "returns": null
+        }
+      ],
+      "name": "SymbolLayer"
+    },
+    {
+      "api": {
+        "options": true
+      },
+      "doc": "What `map.addSymbols` takes: the data and the style",
+      "fields": [
+        {
+          "api": {
+            "ts": "FeatureData<P>"
+          },
+          "doc": "Point, line and polygon features: a label at each point, at the middle of the longest line, at the center of the\nlargest polygon",
+          "name": "data",
+          "type": "Page"
+        }
+      ],
+      "kind": "struct",
+      "name": "SymbolOptions"
+    },
+    {
+      "api": {
+        "rename_all": "lowercase"
+      },
+      "doc": "Where a label's text goes on its feature (MapLibre's `symbol-placement`)",
+      "kind": "enum",
+      "name": "SymbolPlacement",
+      "variants": [
+        {
+          "doc": "Horizontal, at the feature's points, the middle of its lines, the center of its polygons",
+          "name": "Point"
+        },
+        {
+          "doc": "Along the line at its middle, kept upright",
+          "name": "Line"
+        }
+      ]
+    },
+    {
+      "api": {
+        "style": true
+      },
+      "doc": "A symbol layer's style: what its labels say and how they look, their icons, how they meet the other labels",
+      "fields": [
+        {
+          "api": {
+            "default": "1"
+          },
+          "doc": "Layer opacity, 0 to 1, or zoom stops (a layer fading in past a zoom) (default 1)",
+          "name": "opacity",
+          "type": "Size"
+        },
+        {
+          "api": {
+            "default": "0"
+          },
+          "doc": "Zooms the layer shows in: from `minZoom` (included) to `maxZoom` (excluded)",
+          "name": "min_zoom",
+          "type": "f64"
+        },
+        {
+          "api": {
+            "default": "24"
+          },
+          "doc": "The zoom the layer stops showing at (excluded)",
+          "name": "max_zoom",
+          "type": "f64"
+        },
+        {
+          "api": {
+            "default": "true"
+          },
+          "doc": "Whether the layer shows at all",
+          "name": "visible",
+          "type": "bool"
+        },
+        {
+          "api": {
+            "default": "undefined",
+            "ts": "Filter<P> | undefined"
+          },
+          "doc": "Features labelled; the others not (default all)",
+          "name": "filter",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "default": "0"
+          },
+          "doc": "Metres over the ground the label stands at (default 0): on a floor of a building, over a roof",
+          "name": "height",
+          "type": "Styled<f64>"
+        },
+        {
+          "api": {
+            "default": "false"
+          },
+          "doc": "The labels hidden by what stands before them on a flat map too: the buildings, trees and models (default false:\ndrawn over them; in relief, the hills hide them either way). A label in a building then needs its `height` on\nits roof",
+          "name": "occluded",
+          "type": "bool"
+        },
+        {
+          "api": {
+            "default": "''",
+            "ts": "Styled<string | TextPart[], P>"
+          },
+          "doc": "The text: a string (`\\n` breaks lines) or runs with their own scale and font; empty: no label",
+          "name": "text",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "default": "DEFAULT_FONT"
+          },
+          "doc": "A font of the map's glyphs (default `Noto Sans Regular`; also Bold and Italic with the default glyphs)",
+          "name": "font",
+          "type": "Styled<String>"
+        },
+        {
+          "api": {
+            "default": "12"
+          },
+          "doc": "CSS pixels, or zoom stops (default 12)",
+          "name": "size",
+          "type": "Styled<Size>"
+        },
+        {
+          "api": {
+            "default": "'point'"
+          },
+          "doc": "`'point'` (default): horizontal text; `'line'`: along the line at its middle, kept upright",
+          "name": "placement",
+          "type": "Styled<SymbolPlacement>"
+        },
+        {
+          "api": {
+            "default": "'#000'"
+          },
+          "doc": "CSS color of the text (default `#000`)",
+          "name": "color",
+          "type": "Styled<Color>"
+        },
+        {
+          "api": {
+            "default": "'#fff'"
+          },
+          "doc": "CSS color of the halo around the text (default `#fff`)",
+          "name": "halo_color",
+          "type": "Styled<Color>"
+        },
+        {
+          "api": {
+            "default": "0"
+          },
+          "doc": "CSS pixels (default 0)",
+          "name": "halo_width",
+          "type": "Styled<f64>"
+        },
+        {
+          "api": {
+            "default": "'center'",
+            "ts": "Styled<Anchor, P>"
+          },
+          "doc": "Side of the text at the anchor (default `'center'`)",
+          "name": "anchor",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "default": "[0, 0]",
+            "ts": "Styled<[x: number, y: number], P>"
+          },
+          "doc": "Shift, ems (default [0, 0])",
+          "name": "offset",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "default": "10"
+          },
+          "doc": "Wrapping width, ems (default 10)",
+          "name": "max_width",
+          "type": "Styled<f64>"
+        },
+        {
+          "api": {
+            "default": "1.2"
+          },
+          "doc": "Ems (default 1.2)",
+          "name": "line_height",
+          "type": "Styled<f64>"
+        },
+        {
+          "api": {
+            "default": "false",
+            "ts": "Styled<Overlap, P>"
+          },
+          "doc": "Shown even where it overlaps other labels, and hiding none (MapLibre's allow-overlap and ignore-placement);\n`'allow'`: shown even where it overlaps, still hiding the labels after it; `'ignore'`: shown only where it fits,\nhiding none (default false)",
+          "name": "overlap",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "default": "false"
+          },
+          "doc": "Shown without its icon where the icon does not fit (default false)",
+          "name": "text_optional",
+          "type": "Styled<bool>"
+        },
+        {
+          "api": {
+            "default": "''"
+          },
+          "doc": "An image of the map (`map.addImage`); empty: none (default)",
+          "name": "icon",
+          "type": "Styled<String>"
+        },
+        {
+          "api": {
+            "default": "1"
+          },
+          "doc": "Scale of the image, or zoom stops (default 1)",
+          "name": "icon_size",
+          "type": "Styled<Size>"
+        },
+        {
+          "api": {
+            "default": "'center'",
+            "ts": "Styled<Anchor, P>"
+          },
+          "doc": "Side of the icon at the anchor (default `'center'`)",
+          "name": "icon_anchor",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "default": "[0, 0]",
+            "ts": "Styled<[x: number, y: number], P>"
+          },
+          "doc": "Shift, CSS pixels at size 1 (default [0, 0])",
+          "name": "icon_offset",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "default": "0"
+          },
+          "doc": "Degrees, clockwise (default 0)",
+          "name": "icon_rotate",
+          "type": "Styled<f64>"
+        },
+        {
+          "api": {
+            "default": "'auto'"
+          },
+          "doc": "`'viewport'`: facing the screen; `'map'`: turning with the map, along its line when placed on one; `'auto'`\n(default): `'map'` with the `'line'` placement",
+          "name": "icon_rotation_alignment",
+          "type": "Styled<IconRotationAlignment>"
+        },
+        {
+          "api": {
+            "default": "false",
+            "ts": "Styled<Overlap, P>"
+          },
+          "doc": "As `overlap`, for the icon (default false)",
+          "name": "icon_overlap",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "default": "false"
+          },
+          "doc": "Shown without its text where the text does not fit (default false)",
+          "name": "icon_optional",
+          "type": "Styled<bool>"
+        },
+        {
+          "api": {
+            "default": "'none'"
+          },
+          "doc": "Stretched around its text: its width, its height, both (a road shield; `'none'` by default)",
+          "name": "icon_text_fit",
+          "type": "Styled<IconTextFit>"
+        },
+        {
+          "api": {
+            "default": "[0, 0, 0, 0]",
+            "ts": "Styled<[top: number, right: number, bottom: number, left: number], P>"
+          },
+          "doc": "Room around the text of a fitted icon: top, right, bottom, left (CSS pixels, default 0)",
+          "name": "icon_text_fit_padding",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "default": "'#000'"
+          },
+          "doc": "Color of a signed distance field image (default black)",
+          "name": "icon_color",
+          "type": "Styled<Color>"
+        },
+        {
+          "api": {
+            "default": "1"
+          },
+          "doc": "0 to 1 (default 1)",
+          "name": "icon_opacity",
+          "type": "Styled<f64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "SymbolStyle"
     },
     {
       "api": {

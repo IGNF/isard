@@ -47,11 +47,8 @@ pub trait MapTarget {
     /// `isard_map::map::layers::Rank::KeptOnTop`), as the page does
     fn keep_layer_on_top(&mut self, id: u32);
 
-    /// The glyph atlas: `pages` pages of `width` × `height` bytes, made again empty
-    fn set_glyph_pages(&mut self, width: i32, height: i32, pages: i32) -> Result<(), String>;
-
-    /// A region of a page of the glyph atlas: `width` × `height` bytes at (`x`, `y`)
-    fn update_glyph_page(&mut self, page: i32, x: i32, y: i32, width: i32, height: i32, data: &[u8]);
+    /// Glyph bitmaps packed into the map's glyph atlas; their places (`isard_engine::map::Map::add_glyphs`)
+    fn add_glyphs(&mut self, fonts: &[String], glyphs: &[u32], bitmaps: &[u8]) -> Result<Vec<i32>, String>;
 
     /// The style of a symbol layer (`Engine::set_symbol_layer`)
     #[expect(clippy::too_many_arguments, reason = "the engine's API, as the page gives it")]
@@ -133,12 +130,8 @@ impl MapTarget for Engine {
         Engine::keep_layer_on_top(self, id);
     }
 
-    fn set_glyph_pages(&mut self, width: i32, height: i32, pages: i32) -> Result<(), String> {
-        Engine::set_glyph_pages(self, width, height, pages)
-    }
-
-    fn update_glyph_page(&mut self, page: i32, x: i32, y: i32, width: i32, height: i32, data: &[u8]) {
-        Engine::update_glyph_page(self, page, x, y, width, height, data);
+    fn add_glyphs(&mut self, fonts: &[String], glyphs: &[u32], bitmaps: &[u8]) -> Result<Vec<i32>, String> {
+        Ok(Engine::add_glyphs(self, fonts.to_vec(), glyphs, bitmaps).into_vec())
     }
 
     fn set_symbol_layer(
