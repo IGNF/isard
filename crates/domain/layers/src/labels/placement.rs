@@ -99,8 +99,9 @@ pub struct Label {
     path_anchor: usize,
     /// A curved text's glyphs: their slots in the glyph table and boxes (CSS pixels from the anchor at the shaped size)
     glyphs: Vec<(usize, [f32; 4])>,
-    /// Its text's number, the same for the same text in the layer (0: none), and the distance on screen within which
-    /// a label of that text shown hides it (CSS pixels at the perspective's scale, 0: none)
+    /// Its text's number, the same for the same text in the same layer and another in another layer (0: none): a
+    /// label matched from one set to the next and a text repeated are of the same number; the distance on screen
+    /// within which a label of that text shown hides it (CSS pixels at the perspective's scale, 0: none)
     text: u32,
     repeat: f32,
 }
@@ -223,13 +224,15 @@ struct Pending {
     hidden: bool,
 }
 
-/// What tells a label from one set of labels to the next: its text's and its icon's boxes (the same text shaped
-/// again gives the same), then its anchor near enough (`MATCH_POINT`, `MATCH_LINE`)
-fn fade_key(label: &Label) -> [u32; 8] {
+/// What tells a label from one set of labels to the next: its text's number (its layer's and its text's), its text's
+/// and its icon's boxes (the same text shaped again gives the same), then its anchor near enough (`MATCH_POINT`,
+/// `MATCH_LINE`). As `MapLibre`'s cross-tile index, a label never takes the state of another layer's or another
+/// text's at its place (a place's name and its bus stop at one point, the same boxes)
+fn fade_key(label: &Label) -> [u32; 9] {
     let [a, b, c, d] = label.rect.map(f32::to_bits);
     let [e, f, g, h] = label.icon.map(f32::to_bits);
 
-    [a, b, c, d, e, f, g, h]
+    [label.text, a, b, c, d, e, f, g, h]
 }
 
 /// Mercator distance within which a label at a point is the one of the set before (some 40 m: its tile's coordinates,
@@ -248,12 +251,12 @@ fn match_reach(label: &Label) -> f64 {
     }
 }
 
-/// The labels of the set before (their anchor, their opacity and whether the placement showed them), by boxes, along a
-/// line or not, and square of a grid twice as wide as their reach: a label looks for its match in the four squares
+/// The labels of the set before (their anchor, their opacity and whether the placement showed them), by text and
+/// boxes, along a line or not, and square of a grid twice as wide as their reach: a label looks for its match in the four squares
 /// nearest to it only (many labels share their boxes, a city's house numbers or icons alone: looking through all of
 /// them for each label took seconds a drag)
 type Before = std::collections::HashMap<
-    ([u32; 8], bool, [i64; 2]),
+    ([u32; 9], bool, [i64; 2]),
     Vec<(DVec2, ([f32; 4], [bool; 2], [f32; 4]))>,
     std::hash::BuildHasherDefault<Fx>,
 >;
@@ -678,6 +681,26 @@ mod tests {
         labels.set(vec![label(0.5 + 3e-7, 40.0, false), label(0.7, 30.0, false)], 2, 0);
 
         assert_eq!(labels.targets, vec![[true, false], [false; 2]]);
+    }
+
+    #[test]
+    fn a_label_is_matched_only_with_one_of_its_own_layer_and_text() {
+        let mut labels = Labels::default();
+        // The same place and the same boxes, two layers' labels (a place's name and its bus stop, say)
+        let of = |text: u32| Label {
+            text,
+            ..label(0.5, 40.0, false)
+        };
+
+        labels.set(vec![of(1), of(2)], 2, 0);
+        labels.fade = vec![[1.0; 4], [0.0; 4]];
+        labels.targets = vec![[true, false], [false; 2]];
+
+        // Listed the other way round: each keeps its own state, not the first one's at that place
+        labels.set(vec![of(2), of(1)], 2, 0);
+
+        assert_eq!(labels.fade, vec![[0.0; 4], [1.0; 4]]);
+        assert_eq!(labels.targets, vec![[false; 2], [true, false]]);
     }
 
     #[test]

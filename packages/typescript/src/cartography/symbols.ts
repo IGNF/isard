@@ -354,8 +354,8 @@ export class SymbolLayer<P = Properties> extends Layer {
   /** CSS pixels within which a label's text is not shown again where the same text of the layer shows (`repeatTexts`;
    * none: no limit) */
   private repeatDistance: ((properties: P) => number) | undefined;
-  /** A number for each text with a repeat distance, the same for the same text (from 1), for the engine to tell them
-   * apart */
+  /** A number for each text, the same for the same text (from 1), for the engine to tell labels apart (from one set
+   * to the next, and a text repeated) */
   private readonly textNumbers = new Map<string, number>();
 
   /** @internal */
@@ -658,7 +658,7 @@ export class SymbolLayer<P = Properties> extends Layer {
       const pad = halo + 1;
       const textBox = s ? [s.box[0] - pad, s.box[1] - pad, s.box[2] + pad, s.box[3] + pad] : [0, 0, 0, 0];
       const repeat = s && text && this.repeatDistance ? Math.max(0, this.repeatDistance(p)) : 0;
-      const textNumber = repeat > 0 && text ? this.textNumber(text.map((t) => t.text).join('')) : 0;
+      const textNumber = text ? this.textNumber(text.map((t) => t.text).join('')) : 0;
 
       for (const { at, along: line, path, pathAnchor = 0 } of anchors(f.geometry)) {
         const label = count++;

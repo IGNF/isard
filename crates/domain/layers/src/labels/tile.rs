@@ -353,11 +353,14 @@ fn shaped_size(size: &Size) -> f64 {
     }
 }
 
-/// A text's number for the engine to tell texts apart, the same for the same text in every tile and worker: 24 bits of
-/// its hash (FNV-1a), exact as a float, from 1
-fn text_number(text: &str) -> f32 {
-    let hash = text
-        .bytes()
+/// A text's number in its style layer for the engine to tell labels apart (from one set of labels to the next, and a
+/// text repeated in the layer), the same for the same layer and text in every tile and worker: 24 bits of their hash
+/// (FNV-1a), exact as a float, from 1
+fn text_number(layer: usize, text: &str) -> f32 {
+    let hash = (layer as u64)
+        .to_le_bytes()
+        .into_iter()
+        .chain(text.bytes())
         .fold(0x811c_9dc5_u32, |h, b| (h ^ u32::from(b)).wrapping_mul(0x0100_0193));
 
     ((hash & 0x00ff_ffff) + 1) as f32
@@ -494,7 +497,7 @@ fn label_style(
         None => style[28..36].copy_from_slice(&four_stops(&Size::Fixed(1.0), 1.0)),
     }
     style[36] = c.height.unwrap_or(0.0).max(0.0) as f32;
-    style[37] = if repeat > 0.0 { text_number(&c.text) } else { 0.0 };
+    style[37] = text_number(c.layer, &c.text);
     style[38] = repeat as f32;
 
     style
@@ -682,7 +685,12 @@ mod tests {
             percent_encoded("Noto Sans Regular,Arial"),
             "Noto%20Sans%20Regular%2CArial"
         );
-        assert_eq!(text_number("Rue de Rivoli"), text_number("Rue de Rivoli"));
-        assert_ne!(text_number("Rue de Rivoli"), text_number("Rue du Bac"));
+    }
+
+    #[test]
+    fn a_text_number_tells_layers_and_texts_apart() {
+        assert_eq!(text_number(3, "Rue de Rivoli"), text_number(3, "Rue de Rivoli"));
+        assert_ne!(text_number(3, "Rue de Rivoli"), text_number(3, "Rue du Bac"));
+        assert_ne!(text_number(3, "Opéra"), text_number(4, "Opéra"));
     }
 }
