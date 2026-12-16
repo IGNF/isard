@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { type KlvFrame, klvCamera, klvCameraAt, parseKlv } from '../../src/imagery/klv.ts';
+import { type KlvFrame, klvCamera, klvCameraAt, parseKlv } from '../../src/imagery/module.api.ts';
 
 const KEY = [0x06, 0x0e, 0x2b, 0x34, 0x02, 0x0b, 0x01, 0x01, 0x0e, 0x01, 0x03, 0x01, 0x01, 0x00, 0x00, 0x00];
 

@@ -32,6 +32,8 @@ isard-data = { path = "../../../../crates/technique/data" }
 # The `Tasks` port the vector tiles are prepared through (the page's workers, the native application's threads)
 isard-system = { path = "../../../../crates/systems/system" }
 glam = { workspace = true, features = ["bytemuck"] }
+# A projector's camera and a drone video's packets, given by the page as JSON (`engine::imagery`)
+serde_json.workspace = true
 wasm-bindgen.workspace = true
 wgpu = { version = "=30.0.2", default-features = false, features = ["wgsl"] }
 

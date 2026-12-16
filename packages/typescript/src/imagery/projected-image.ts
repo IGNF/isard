@@ -1,11 +1,11 @@
 /** A photo thrown onto the scene from the camera that took it (`GeoMap.addProjectedImage`): read once into an image
- * bitmap (at most `LARGEST` pixels a side, as the GPU takes it), its camera given to the engine as numbers, both set
- * again in a new engine. */
+ * bitmap (at most `LARGEST` pixels a side, as the GPU takes it), its camera given to the engine, both set again in a new
+ * engine. */
 
 import { type InScene, type SceneHost, type SceneTarget, sceneTarget } from '../map/in-scene.ts';
 import { request } from '../util/fetch.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
-import { cameraNumbers, type ProjectorCamera } from './video.ts';
+import type { ProjectorCamera } from './module.api.ts';
 
 export interface ProjectedImageOptions {
   /** The photo: a URL (from another origin, it must allow it: CORS), an image of the page, a file or an image bitmap */
@@ -65,7 +65,7 @@ export class ProjectedImage implements InScene {
     const target = sceneTarget(engine, false);
 
     this.target = target;
-    this.id = target.add(this.numbers(), this.opacity);
+    this.id = target.add(JSON.stringify(this.camera), this.opacity);
     target.image(this.id, this.bitmap);
   }
 
@@ -82,12 +82,8 @@ export class ProjectedImage implements InScene {
 
   private send(): void {
     if (!this.target || this.id < 0) return;
-    this.target.set(this.id, this.numbers(), this.opacity);
+    this.target.set(this.id, JSON.stringify(this.camera), this.opacity);
     this.host.requestRender();
-  }
-
-  private numbers(): Float64Array {
-    return cameraNumbers(this.camera, this.bitmap.width, this.bitmap.height);
   }
 }
 

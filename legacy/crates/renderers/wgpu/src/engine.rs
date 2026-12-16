@@ -1,12 +1,12 @@
 //! The engine exported to JavaScript: made asynchronously (the device), then the camera and its interactions, the
 //! settings and the frame loop. Grouped by concern: the camera in `camera`, the settings in `settings`, the frame loop
 //! in `frame`, the sun's shadows and the night in `scene`, what is under the pointer in `picking`, the analyses in
-//! `analysis`, the images and videos in the scene in `media`; here the engine itself.
+//! `analysis`, the images and videos in the scene in `imagery`; here the engine itself.
 
 mod analysis;
 mod camera;
 mod frame;
-mod media;
+mod imagery;
 #[cfg(not(target_arch = "wasm32"))]
 mod native;
 mod picking;
@@ -129,12 +129,9 @@ pub struct Engine {
     viewshed: Option<analysis::viewshed::Viewshed>,
     /// The volume cutting the 3D layers (`setClipVolume`)
     clip_volume: Option<isard_core::analysis::clip::ClipVolume>,
-    /// A panorama's images projected onto the scene (`setPanorama`)
-    panorama: Option<media::panorama::Panorama>,
-    /// Cameras' images thrown onto the scene (`addProjector`)
-    projectors: Option<media::projectors::Projectors>,
-    /// Images laid on quads in space (`addQuad`)
-    quads: Option<media::quads::Quads>,
+    /// A panorama's images, cameras' images and images on quads in the scene (`setPanorama`, `addProjector`,
+    /// `addQuad`)
+    imagery: imagery::Imagery,
     /// Lines of sight drawn (`setSightLines`)
     sights: Option<analysis::sights::Sights>,
     /// Images copied into textures since the last frame, closed once it is submitted (the copies read them then)
@@ -267,9 +264,7 @@ impl Engine {
             probe_target: None,
             viewshed: None,
             clip_volume: None,
-            panorama: None,
-            projectors: None,
-            quads: None,
+            imagery: imagery::Imagery::default(),
             sights: None,
             copied_images: Vec::new(),
             timing: None,

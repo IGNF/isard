@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { getCrs, gridNorth } from '../../src/geodesy/geodesy.api.ts';
-import { loadPanoramas, type PanoramaHost, photoCamera } from '../../src/imagery/panoramas.ts';
+import { getCrs, gridNorth, registerCrs } from '../../src/geodesy/geodesy.api.ts';
+import { panoramaPhotoCamera } from '../../src/imagery/module.api.ts';
+import { loadPanoramas, type PanoramaHost } from '../../src/imagery/panoramas.ts';
 import { panoramaxPanoramas, panoramaxSequence } from '../../src/imagery/panoramax.ts';
-import type { LonLat } from '../../src/types.ts';
+import type { FirstPersonView, LonLat } from '../../src/types.ts';
 
 const original = { fetch: globalThis.fetch, createImageBitmap: globalThis.createImageBitmap };
 
@@ -29,6 +30,7 @@ const host = () => {
     firstPerson: () => undefined,
     setFirstPerson: () => {},
     elevationAt: () => 30,
+    whenIdle: () => Promise.resolve(),
     listen: () => () => {},
   };
 
@@ -39,13 +41,12 @@ const round = (values: ArrayLike<number>) => Array.from(values, (v) => Math.roun
 
 describe('360° photos as panoramas', () => {
   test("a 360° photo's camera: its middle at its heading, its top up, no focal", () => {
-    const east = photoCamera(90);
+    const east = panoramaPhotoCamera(90);
 
-    expect(east.length).toBe(25);
     // Rows: right (south), down, ahead (east)
-    expect(round(east.slice(0, 9))).toEqual([0, -1, 0, 0, 0, -1, 1, 0, 0]);
+    expect(round(east.rotation)).toEqual([0, -1, 0, 0, 0, -1, 1, 0, 0]);
     // No focal: the engine's sign of an equirectangular image
-    expect(east[12]).toBe(0);
+    expect(east.projection[0]).toBe(0);
   });
 
   test('loaded in their order, above the ground; shown in their frame east, north, up, their image given', async () => {
@@ -67,7 +68,7 @@ describe('360° photos as panoramas', () => {
     ]);
     await panoramas.show(0);
     expect(round(set[0]?.[3] as Float64Array)).toEqual([1, 0, 0, 0, 1, 0, 0, 0, 1]);
-    expect(round(set[0]?.[4] as Float64Array)).toEqual(round(photoCamera(90)));
+    expect(JSON.parse(set[0]?.[4] as string)).toEqual([panoramaPhotoCamera(90)]);
     expect(images).toEqual([0]);
   });
 
@@ -94,6 +95,37 @@ describe('360° photos as panoramas', () => {
     // Once only
     panoramas.remove();
     expect(forgotten).toEqual(['set']);
+  });
+
+  test('walked in before the relief is fine: the eye kept at the cameras once the map has loaded it', async () => {
+    const { h } = host();
+    let ground = 30;
+    let eye: FirstPersonView | undefined;
+    let idle = () => {};
+
+    globalThis.fetch = (async () => new Response(new Blob([new Uint8Array(4)]))) as unknown as typeof fetch;
+    globalThis.createImageBitmap = (async () => ({ close: () => {} })) as unknown as typeof createImageBitmap;
+
+    const panoramas = await loadPanoramas(
+      {
+        ...h,
+        elevationAt: () => ground,
+        firstPerson: () => (eye ? { height: 1.7, pitch: 90, fov: 75, ...eye } : undefined),
+        setFirstPerson: (view) => {
+          eye = view;
+        },
+        whenIdle: () => new Promise<void>((resolve) => (idle = resolve)),
+      },
+      { photos: [{ url: 'a.jpg', lonLat: [2.33, 48.87] }] },
+    );
+
+    await panoramas.enter({ index: 0 });
+    expect(eye?.height).toBe(2.5);
+    // Finer relief tiles: the ground 1 m lower there
+    ground = 29;
+    idle();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(eye?.height).toBe(3.5);
   });
 });
 
@@ -163,6 +195,65 @@ describe("a vehicle's panoramas, its attitudes in a CRS's grid", () => {
     expect(panoramas.list[0]?.heading).toBeCloseTo(30 + gridNorth('EPSG:2154', [-4.49, 48.39]), 9);
   });
 
+  test('positions in a CRS the page registered by a proj4 definition', async () => {
+    const { h } = host();
+    // Lambert-93's definition under a name of the page's own
+    registerCrs(
+      'PAGE:93',
+      '+proj=lcc +lat_0=46.5 +lon_0=3 +lat_1=49 +lat_2=44 +x_0=700000 +y_0=6600000 +ellps=GRS80 +units=m +no_defs',
+    );
+    const [x, y] = getCrs('EPSG:2154').forward([-4.49, 48.39]);
+
+    globalThis.fetch = (async (url: string) =>
+      Response.json(
+        url === 'orientations'
+          ? { features: [{ geometry: { coordinates: [x, y, 40] }, properties: { heading: 30 } }] }
+          : [],
+      )) as unknown as typeof fetch;
+
+    const panoramas = await loadPanoramas(h, {
+      url: '{panoId}.jpg',
+      orientationsUrl: 'orientations',
+      calibrationUrl: 'c',
+      crs: 'PAGE:93',
+    });
+
+    expect(panoramas.list[0]?.lonLat[0]).toBeCloseTo(-4.49, 9);
+    expect(panoramas.list[0]?.lonLat[1]).toBeCloseTo(48.39, 9);
+    expect(panoramas.list[0]?.heading).toBeCloseTo(30 + gridNorth('EPSG:2154', [-4.49, 48.39]), 9);
+  });
+
+  test("positions in a CRS the application computes (proj4js's object), through the geodesy module", async () => {
+    const { h } = host();
+    const lambert93 = getCrs('EPSG:2154');
+
+    // The application's own conversion, Lambert-93's here
+    registerCrs('APP:93', {
+      forward: (lonLat) => lambert93.forward(lonLat),
+      inverse: (xy) => lambert93.inverse(xy),
+    });
+    const [x, y] = lambert93.forward([-4.49, 48.39]);
+
+    globalThis.fetch = (async (url: string) =>
+      Response.json(
+        url === 'orientations'
+          ? { features: [{ geometry: { coordinates: [x, y, 40] }, properties: { heading: 30 } }] }
+          : [],
+      )) as unknown as typeof fetch;
+
+    const panoramas = await loadPanoramas(h, {
+      url: '{panoId}.jpg',
+      orientationsUrl: 'orientations',
+      calibrationUrl: 'c',
+      crs: 'APP:93',
+    });
+
+    expect(panoramas.list[0]?.lonLat[0]).toBeCloseTo(-4.49, 9);
+    expect(panoramas.list[0]?.lonLat[1]).toBeCloseTo(48.39, 9);
+    // The grid north measured from its conversion, within some 1e-5 degree of the exact one
+    expect(panoramas.list[0]?.heading).toBeCloseTo(30 + gridNorth('EPSG:2154', [-4.49, 48.39]), 4);
+  });
+
   test('against tests/fixtures/panoramas.json (read by isard-layers too): frames and cameras as recorded', async () => {
     const fixture = JSON.parse(
       readFileSync(join(import.meta.dir, '../../../../tests/fixtures/panoramas.json'), 'utf8'),
@@ -191,16 +282,21 @@ describe("a vehicle's panoramas, its attitudes in a CRS's grid", () => {
       expect(pano?.lonLat[0]).toBeCloseTo(recorded.lonLat[0], 9);
       expect(pano?.height).toBeCloseTo(recorded.height, 9);
       // #508: the file's heading, recorded before, plus the grid north there
-      expect(pano?.heading).toBeCloseTo(recorded.heading + recorded.gridNorth, 9);
+      // True north's heading of the whole attitude (pitch and roll move it by a few thousandths of a degree): was the
+      // grid north added
+      expect(pano?.heading).toBeCloseTo(recorded.heading + recorded.gridNorth, 2);
 
       const [, , , rotation, cameras] = set[i] ?? [];
 
-      expect([...(rotation as Float64Array)]).toEqual(recorded.shown.rotation);
-      expect([...(cameras as Float64Array)]).toEqual(recorded.shown.cameras);
+      (rotation as Float64Array).forEach((n, k) => {
+        expect(n).toBeCloseTo(recorded.shown.rotation[k], 9);
+      });
+      // The cameras as the file gives them (the engine reads them: tests/imagery_panoramas.rs)
+      expect(JSON.parse(cameras as string)).toEqual(calibrated.calibrations);
     }
 
     fixture.photoCameras.forEach(({ heading, numbers }: { heading: number; numbers: number[] }) => {
-      photoCamera(heading).forEach((n, k) => {
+      panoramaPhotoCamera(heading).rotation.forEach((n, k) => {
         expect(n).toBeCloseTo(numbers[k] ?? Number.NaN, 12);
       });
     });

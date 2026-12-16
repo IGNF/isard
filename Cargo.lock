@@ -924,6 +924,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "isard-bindings-imagery"
+version = "2.38.1"
+dependencies = [
+ "isard-layers",
+ "js-sys",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "isard-bindings-ktx2"
 version = "2.38.1"
 dependencies = [
@@ -1273,6 +1284,7 @@ dependencies = [
  "js-sys",
  "naga",
  "png",
+ "serde_json",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",

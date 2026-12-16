@@ -165,6 +165,15 @@ pub enum Material {
     /// The camera's depth of the solid scene copied off the frame into a smaller target, one pixel in a step each way
     /// (`Bindings::DepthCopy`), read back for what is under a screen point: over the screen
     DepthCopy,
+    /// A panorama's images laid over the frame where they see the solid scene, from the camera's depth of it
+    /// (`projections::panorama`, `Bindings::Projected`): over the screen
+    Panorama,
+    /// A projector's image laid over the frame where it sees the solid scene (`projections::projectors`,
+    /// `Bindings::Projected`): over the screen
+    Projector,
+    /// An image laid on four corners in space, behind what stands before it (`projections::quads`,
+    /// `Bindings::Projected` after the view's)
+    Quad,
     /// A raster mask cutting a tile in its pool's slot, off the frame (`material::MaskPart`): its polygons counted and
     /// joined in the stencil, then the texels it leaves out cleared; once a tile, as it is copied in
     RasterMask {
@@ -286,6 +295,9 @@ impl Material {
             | Self::Shade
             | Self::Edl
             | Self::SplatsCompose
+            | Self::Panorama
+            | Self::Projector
+            | Self::Quad
             | Self::HeatLay => Passes::NONE.with(Pass::Color),
             Self::SplatsAlone
             | Self::FillFeatures
@@ -759,6 +771,12 @@ pub enum Bindings<'a> {
         /// Its group
         group: Group<'a>,
     },
+    /// An image projected onto the scene (`Material::Panorama`, `Projector`, `Quad`): its group, after the view's for a
+    /// quad
+    Projected {
+        /// Its uniforms, the depths it reads, its images
+        image: Group<'a>,
+    },
     /// A draw of a material reading no view, its one group at 0 (`Material::view`): the backdrop's (`Space`,
     /// `Atmosphere`, `Globe`)
     Own {
@@ -803,6 +821,7 @@ impl<'a> Bindings<'a> {
             Bindings::SplatsCompose { laid: group }
             | Bindings::Heat { heat: group }
             | Bindings::DepthCopy { copy: group }
+            | Bindings::Projected { image: group }
             | Bindings::Custom { group, .. } => {
                 vec![group]
             }

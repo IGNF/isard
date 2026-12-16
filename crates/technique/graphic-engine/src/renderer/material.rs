@@ -1196,6 +1196,17 @@ const SHADE: [Step; 1] = [Step {
     ..backdrop(("vertex", "fragment"))
 }];
 
+/// A panorama's images and a projector's, laid over the frame by their alpha
+const PANORAMA: [Step; 1] = [backdrop(("vertex", "fragment"))];
+const PROJECTOR: [Step; 1] = [backdrop(("vertex_screen", "fragment_project"))];
+/// A quad's image, hidden by what stands before it
+const QUAD: [Step; 1] = [over(
+    ("vertex_quad", "fragment_quad"),
+    Compare::LessEqual,
+    Stencil::None,
+    Blend::Alpha,
+)];
+
 /// The one buffer of the materials of a single one
 const fn one(buffer: &'static [VertexBuffer; 1], topology: Topology) -> Vertices {
     Vertices {
@@ -1268,6 +1279,11 @@ impl Material {
             Self::Network { .. } | Self::NetworkHeat => Shader::Network,
             Self::HeatBlur | Self::HeatLay => Shader::Heat,
             Self::DepthCopy => Shader::DepthCopy,
+            Self::Panorama => Shader::Panorama {
+                cameras: super::projections::panorama::CAMERAS,
+            },
+            Self::Projector => Shader::Projectors,
+            Self::Quad => Shader::Quads,
             Self::VectorGround => Shader::VectorGround,
             Self::RasterMask { .. } => Shader::RasterMask,
             Self::VectorPixels { .. } => Shader::VectorPixels,
@@ -1349,6 +1365,8 @@ impl Material {
                 | Self::HeatBlur
                 | Self::DepthCopy
                 | Self::HeatLay
+                | Self::Panorama
+                | Self::Projector
                 | Self::RasterMask { .. }
         )
     }
@@ -1390,8 +1408,9 @@ impl Material {
                 front: Winding::Counterclockwise,
                 cull: false,
             },
-            // Each segment of a trail a strip, its ends read from the ring of trails by its instance
-            Self::Flow => Vertices {
+            // Each segment of a trail a strip, its ends read from the ring of trails by its instance; a quad's four corners,
+            // from their number alone
+            Self::Flow | Self::Quad => Vertices {
                 buffers: &[],
                 topology: Topology::Strip,
                 front: Winding::Counterclockwise,
@@ -1449,6 +1468,8 @@ impl Material {
             | Self::DepthCopy
             | Self::HeatLay
             | Self::VectorGround
+            | Self::Panorama
+            | Self::Projector
             | Self::RasterMask { part: MaskPart::Cover } => Vertices {
                 buffers: &[],
                 topology: Topology::Triangles,
@@ -1467,6 +1488,7 @@ impl Material {
 
     /// The steps it is drawn in, in turn, in `pass` (each over all the run's draws)
     #[must_use]
+    #[expect(clippy::too_many_lines, reason = "every material, a line or a few each")]
     pub fn steps(self, pass: Pass) -> &'static [Step] {
         match (self, pass) {
             (Self::Custom(id), pass) => super::custom::get(id).steps(pass),
@@ -1544,6 +1566,9 @@ impl Material {
                 | Self::HeatBlur
                 | Self::DepthCopy
                 | Self::HeatLay
+                | Self::Panorama
+                | Self::Projector
+                | Self::Quad
                 | Self::VectorGround
                 | Self::VectorPixels { .. }
                 | Self::RasterMask { .. },
@@ -1588,6 +1613,9 @@ const fn screen_steps(material: Material, pass: Pass) -> &'static [Step] {
         (Material::NetworkHeat, Pass::Offscreen) => &NETWORK_HEAT,
         (Material::HeatBlur, Pass::Offscreen) => &HEAT_BLUR,
         (Material::DepthCopy, Pass::Offscreen) => &DEPTH_COPY,
+        (Material::Panorama, Pass::Color) => &PANORAMA,
+        (Material::Projector, Pass::Color) => &PROJECTOR,
+        (Material::Quad, Pass::Color) => &QUAD,
         (Material::HeatLay, Pass::Color) => &HEAT_LAY,
         (Material::VectorGround, Pass::Offscreen) => &VECTOR_GROUND,
         (Material::VectorPixels { part: PixelPart::Mark }, Pass::Offscreen) => &PIXELS_MARK,
@@ -1778,6 +1806,9 @@ mod tests {
             Material::HeatBlur,
             Material::HeatLay,
             Material::DepthCopy,
+            Material::Panorama,
+            Material::Projector,
+            Material::Quad,
             Material::VectorGround,
             Material::VectorPixels { part: PixelPart::Mark },
             Material::VectorPixels { part: PixelPart::Color },

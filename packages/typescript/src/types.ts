@@ -7,6 +7,7 @@ import type { GeometryKind } from './data/columns.ts';
 import type { Feature, FeatureData, Geometry, Ramp, Size } from './data/features.ts';
 import type { FeatureFileRead, FeatureFileSource } from './data/files.ts';
 import type { LonLat } from './geodesy/lon-lat.ts';
+import type { PhotoShape } from './imagery/module.api.ts';
 import type { Layer } from './layers/layers.ts';
 import type { Clock } from './map/clock.ts';
 import type { DescribedLayer } from './map/layer-spec.ts';
@@ -465,6 +466,18 @@ export interface MapMemory {
 /** Where a new layer goes: under `before`, or on top of the others (under the labels kept on top) */
 export interface Placement {
   before?: Layer;
+}
+
+/** The options of `GeoMap.addPhoto`: a photo standing where it was taken, facing its way, its surface's shape
+ * (`PhotoShape`: flat or 360°, field of view, height, distance) made by isard's Rust (`isard-layers::imagery::photo`) */
+export interface PhotoOptions extends Placement, Partial<PhotoShape> {
+  /** The image (JPEG or PNG); or its bytes (`data`) */
+  url?: string;
+  data?: ArrayBuffer | ArrayBufferView<ArrayBuffer>;
+  /** Where it was taken */
+  lonLat: LonLat;
+  /** Degrees clockwise from the north of the photo's middle (0 by default) */
+  heading?: number;
 }
 
 /** When a feature stands, by its properties (`time` of the feature layers, the extrusions and 3D Tiles): from the date

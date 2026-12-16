@@ -121,7 +121,8 @@ flowchart TB
   `isard_graphic_engine`'s (`scene::flow`, `renderer::flow`), their layer `isard_layers::fields::layer`.
 - What is under a point (`engine/picking/surface.rs`): the camera's depth of the solid scene copied every frame and read back
   a frame or two later (`surface`, the camera's pivot and grab), a probe looking down for `surfaceAt` and the floor a
-  camera without relief settles on. The viewshed (`engine/analysis/viewshed.rs`), the panoramas (`engine/media/panorama.rs`), the
+  camera without relief settles on. The viewshed (`engine/analysis/viewshed.rs`), the panoramas, projectors and quads the page sets (`engine/imagery.rs`,
+  drawn by `isard_graphic_engine::renderer::projections`), the
   custom layers (`render/layers/custom.rs`: the page draws with the engine's `GPUDevice` into the layer's targets), the GPU
   timings of the frames' parts (`engine/timing.rs`, read by `map.report()` and `bun run profile`).
 - TypeScript: `engine-loader.ts` (the module loaded once), `map/engines.ts` (the engine made asynchronously).

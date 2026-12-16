@@ -22,13 +22,13 @@ export interface SceneHost {
   forget(item: InScene): void;
 }
 
-/** @internal The engine's calls for a projector or a quad, picked once: its numbers (`add`, `set`), its image, its
- * removal */
+/** @internal The engine's calls for a projector or a quad, picked once: its place as JSON (a `ProjectorCamera`, `null`
+ * for none yet, or `QuadCorners`: `add`, `set`), its image, its removal */
 export interface SceneTarget {
   readonly engine: Engine;
   readonly quad: boolean;
-  add(numbers: Float64Array, opacity: number): number;
-  set(id: number, numbers: Float64Array, opacity: number): void;
+  add(place: string, opacity: number): number;
+  set(id: number, place: string, opacity: number): void;
   image(id: number, image: HTMLVideoElement | ImageBitmap): void;
   remove(id: number): void;
 }
@@ -100,16 +100,16 @@ export const sceneTarget = (engine: Engine, quad: boolean): SceneTarget =>
     ? {
         engine,
         quad,
-        add: (numbers, opacity) => engine.addQuad(numbers, opacity),
-        set: (id, numbers, opacity) => engine.setQuad(id, numbers, opacity),
+        add: (place, opacity) => engine.addQuad(place, opacity),
+        set: (id, place, opacity) => engine.setQuad(id, place, opacity),
         image: (id, image) => engine.setQuadImage(id, copyable(engine, image)),
         remove: (id) => engine.removeQuad(id),
       }
     : {
         engine,
         quad,
-        add: (numbers, opacity) => engine.addProjector(numbers, opacity),
-        set: (id, numbers, opacity) => engine.setProjector(id, numbers, opacity),
+        add: (place, opacity) => engine.addProjector(place, opacity),
+        set: (id, place, opacity) => engine.setProjector(id, place, opacity),
         image: (id, image) => engine.setProjectorImage(id, copyable(engine, image)),
         remove: (id) => engine.removeProjector(id),
       };

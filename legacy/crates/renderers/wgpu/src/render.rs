@@ -7,7 +7,6 @@ pub mod shaders;
 pub mod shared;
 
 pub use isard_graphic_engine::renderer::view::{clip_matrix, matrix};
-use isard_rhi::wgpu::pipeline::ALPHA;
 #[cfg(target_arch = "wasm32")]
 use std::cell::OnceCell;
 #[cfg(target_arch = "wasm32")]
@@ -128,77 +127,6 @@ impl Shared {
     }
 }
 
-/// What a pipeline of the layers draws with: its vertex entry point and buffers, its fragment entry point, its
-/// primitives, its depth and stencil, the colors it writes
-pub struct PipelineParts<'a> {
-    pub label: &'a str,
-    pub vertex: &'a str,
-    pub buffers: &'a [Option<wgpu::VertexBufferLayout<'a>>],
-    pub fragment: &'a str,
-    pub topology: wgpu::PrimitiveTopology,
-    pub depth_stencil: wgpu::DepthStencilState,
-    pub write_mask: wgpu::ColorWrites,
-    /// Into the picking pass (`PICK_FORMAT`, single sampled, not blended), else the frame
-    pub pick: bool,
-}
-
-/// A pipeline of `module` drawing into the frame (its format and samples a pixel), blended as `ALPHA`, or into the
-/// picking pass (`PipelineParts::pick`)
-pub fn pipeline(
-    device: &wgpu::Device,
-    layout: &wgpu::PipelineLayout,
-    module: &wgpu::ShaderModule,
-    target: (wgpu::TextureFormat, u32),
-    parts: PipelineParts,
-) -> wgpu::RenderPipeline {
-    pipeline_with(device, layout, module, target, parts, &[])
-}
-
-/// The same with the overrides `constants` of its fragment shader
-pub fn pipeline_with(
-    device: &wgpu::Device,
-    layout: &wgpu::PipelineLayout,
-    module: &wgpu::ShaderModule,
-    target: (wgpu::TextureFormat, u32),
-    parts: PipelineParts,
-    constants: &[(&str, f64)],
-) -> wgpu::RenderPipeline {
-    let (format, samples) = if parts.pick { (PICK_FORMAT, 1) } else { target };
-
-    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some(parts.label),
-        layout: Some(layout),
-        vertex: wgpu::VertexState {
-            module,
-            entry_point: Some(parts.vertex),
-            compilation_options: wgpu::PipelineCompilationOptions::default(),
-            buffers: parts.buffers,
-        },
-        fragment: Some(wgpu::FragmentState {
-            module,
-            entry_point: Some(parts.fragment),
-            compilation_options: wgpu::PipelineCompilationOptions {
-                constants,
-                ..Default::default()
-            },
-            // The picking pass's colors not blended: a feature's number and the layer's ordinal
-            targets: &[Some(wgpu::ColorTargetState {
-                format,
-                blend: (!parts.pick).then_some(ALPHA),
-                write_mask: parts.write_mask,
-            })],
-        }),
-        primitive: wgpu::PrimitiveState {
-            topology: parts.topology,
-            ..Default::default()
-        },
-        depth_stencil: Some(parts.depth_stencil),
-        multisample: multisample(samples),
-        multiview_mask: None,
-        cache: None,
-    })
-}
-
 /// The pipeline clearing the frame's stencil (0 over the screen, nothing else written): the frame's pass is not begun
 /// again for it (`FramePass`)
 pub fn stencil_clear(device: &wgpu::Device, (format, samples): (wgpu::TextureFormat, u32)) -> wgpu::RenderPipeline {
@@ -279,18 +207,6 @@ pub fn uniform_layout(device: &wgpu::Device, label: &str, size: Option<u64>) -> 
             count: None,
         }],
     })
-}
-
-/// The depth of a pipeline drawn over the ground, hidden by the hills and what was drawn solid before (`LessEqual`),
-/// writing none; `stencil` as it says
-pub fn occluded(stencil: wgpu::StencilState) -> wgpu::DepthStencilState {
-    wgpu::DepthStencilState {
-        format: isard_rhi::wgpu::device::DEPTH,
-        depth_write_enabled: Some(false),
-        depth_compare: Some(wgpu::CompareFunction::LessEqual),
-        stencil,
-        bias: wgpu::DepthBiasState::default(),
-    }
 }
 
 /// The depth of a pipeline drawn in the frame's pass that neither tests nor writes it

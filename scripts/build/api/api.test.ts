@@ -8,6 +8,7 @@ import { type Api, type Config, checkedApi, region, type Target } from 'wasm-fac
 import { camel, kebab, pyDoc, pyType, snake, tsType } from './model.ts';
 import { modelOf } from './patterns.ts';
 import { element } from './targets/element.ts';
+import { embeddedModules } from './targets/embedded.ts';
 import { python } from './targets/python.ts';
 import { react } from './targets/react.ts';
 import { typescript } from './targets/typescript.ts';
@@ -197,6 +198,74 @@ const shown = (target: Target): string =>
     .outputs({ api, config, options: {} })
     .map((o) => `── ${o.path}${o.region ? ` <${o.region}>` : ''}\n${o.text}\n`)
     .join('\n');
+
+test("a module's function crossing as JSON: its records' optional fields, a value given as JSON, the result read", () => {
+  const crossing: Api = checkedApi({
+    schema: 1,
+    calls: {},
+    items: [
+      {
+        kind: 'struct',
+        name: 'Packet',
+        doc: 'A packet',
+        api: { record: true, module: 'map', json: true, name: 'KlvPacket' },
+        fields: [
+          { name: 'time', type: 'f64', doc: 'Seconds', api: {} },
+          { name: 'stamp', type: 'Option<f64>', doc: 'Microseconds', api: {} },
+        ],
+      },
+      {
+        kind: 'function',
+        name: 'packet_after',
+        export: 'packetAfter',
+        doc: 'The packet after one',
+        async: false,
+        flags: [],
+        api: { function: true, module: 'map', json: true, returns: 'KlvPacket | undefined' },
+        params: [{ name: 'packet', type: '&str', api: { json: true, ts: 'KlvPacket' } }],
+        returns: 'String',
+      },
+    ],
+  });
+  const written = embeddedModules
+    .outputs({ api: crossing, config, options: {} })
+    .map((o) => o.text)
+    .join('\n');
+
+  expect(written).toContain('export interface KlvPacket {');
+  expect(written).toContain('  stamp?: number;');
+  expect(written).toContain('export const packetAfter = (packet: KlvPacket): KlvPacket | undefined => {');
+  expect(written).toContain(
+    '  return (JSON.parse(mapWasm.packetAfter(JSON.stringify(packet))) as KlvPacket | null) ?? undefined;',
+  );
+});
+
+test("a module's function taking and returning bytes: a Uint8Array in, a Uint8Array of its own buffer out", () => {
+  const bytes: Api = checkedApi({
+    schema: 1,
+    calls: {},
+    items: [
+      {
+        kind: 'function',
+        name: 'photo_model',
+        export: 'photoModel',
+        doc: 'A photo as a glTF binary',
+        async: false,
+        flags: [],
+        api: { function: true, module: 'map' },
+        params: [{ name: 'image', type: '&[u8]', api: {} }],
+        returns: 'Vec<u8>',
+      },
+    ],
+  });
+  const written = embeddedModules
+    .outputs({ api: bytes, config, options: {} })
+    .map((o) => o.text)
+    .join('\n');
+
+  expect(written).toContain('export const photoModel = (image: Uint8Array): Uint8Array<ArrayBuffer> => {');
+  expect(written).toContain('  return mapWasm.photoModel(image) as Uint8Array<ArrayBuffer>;');
+});
 
 describe.each([typescript, react, element, python])('target', (target) => {
   test(`${target.name} writes what it wrote`, () => {
