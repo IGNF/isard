@@ -647,6 +647,58 @@
     },
     {
       "api": {
+        "json": true,
+        "module": "imagery",
+        "record": true
+      },
+      "doc": "A camera of the vehicle, as its calibration file gives it (pixels and metres)",
+      "fields": [
+        {
+          "api": {
+            "ts": "number | string"
+          },
+          "doc": "Its id in the images' URLs (`{cameraId}`)",
+          "name": "id",
+          "type": "Id"
+        },
+        {
+          "api": {},
+          "doc": "Panorama frame to camera (x right, y down, z forward), row-major",
+          "name": "rotation",
+          "type": "[f64;9]"
+        },
+        {
+          "api": {},
+          "doc": "In the panorama frame, metres",
+          "name": "position",
+          "type": "[f64;3]"
+        },
+        {
+          "api": {},
+          "doc": "The intrinsic matrix, row-major: focal x, skew, center x; 0, focal y, center y; 0, 0, 1. A focal of 0: a 360°\ncamera, its image equirectangular",
+          "name": "projection",
+          "type": "[f64;9]"
+        },
+        {
+          "api": {},
+          "doc": "The image's width and height",
+          "name": "size",
+          "type": "[f64;2]"
+        },
+        {
+          "api": {
+            "ts": "CameraDistortion"
+          },
+          "doc": "`MicMac`'s radial distortion, if any",
+          "name": "distortion",
+          "type": "Option<Distortion>"
+        }
+      ],
+      "kind": "struct",
+      "name": "CameraCalibration"
+    },
+    {
+      "api": {
         "settings": true
       },
       "doc": "The camera's limits, as the map keeps them (its `settings`)",
@@ -1297,6 +1349,37 @@
           "name": "Controls"
         }
       ]
+    },
+    {
+      "api": {
+        "json": true,
+        "module": "imagery",
+        "name": "CameraDistortion",
+        "record": true
+      },
+      "doc": "`MicMac`'s radial distortion: its principal point, its r³, r⁵, r⁷ coefficients, the radius it holds to (pixels)",
+      "fields": [
+        {
+          "api": {},
+          "doc": "The principal point of the distortion (pixels)",
+          "name": "pps",
+          "type": "[f64;2]"
+        },
+        {
+          "api": {},
+          "doc": "The r³, r⁵, r⁷ coefficients",
+          "name": "poly357",
+          "type": "[f64;3]"
+        },
+        {
+          "api": {},
+          "doc": "The radius past which the distortion no longer holds (pixels)",
+          "name": "limit",
+          "type": "Option<f64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "Distortion"
     },
     {
       "api": {
@@ -2537,6 +2620,33 @@
     },
     {
       "api": {
+        "json": true,
+        "module": "imagery",
+        "name": "KlvFrameCenter",
+        "record": true
+      },
+      "doc": "The point at the middle of the frame, on the ground",
+      "fields": [
+        {
+          "api": {
+            "ts": "LonLat"
+          },
+          "doc": "Longitude, latitude (degrees)",
+          "name": "position",
+          "type": "[f64;2]"
+        },
+        {
+          "api": {},
+          "doc": "Metres above sea level",
+          "name": "altitude",
+          "type": "Option<f64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "FrameCenter"
+    },
+    {
+      "api": {
         "module": "services",
         "record": true
       },
@@ -2639,6 +2749,42 @@
       ],
       "kind": "struct",
       "name": "Grid"
+    },
+    {
+      "api": {
+        "json": true,
+        "module": "imagery",
+        "record": true
+      },
+      "doc": "A panorama of the orientations file as the file gives it: its position and the vehicle's attitude in the CRS's grid",
+      "fields": [
+        {
+          "api": {
+            "ts": "number | string"
+          },
+          "doc": "Its id in the images' URLs (`{panoId}`), its order in the file without one",
+          "name": "id",
+          "type": "Id"
+        },
+        {
+          "api": {
+            "ts": "[x: number, y: number, altitude: number]"
+          },
+          "doc": "x, y and altitude in the file's CRS (the altitude above the geoid in Lambert-93), metres",
+          "name": "position",
+          "type": "[f64;3]"
+        },
+        {
+          "api": {
+            "ts": "[heading: number, pitch: number, roll: number]"
+          },
+          "doc": "The vehicle's heading (clockwise from the grid's north), pitch and roll, degrees",
+          "name": "attitude",
+          "type": "[f64;3]"
+        }
+      ],
+      "kind": "struct",
+      "name": "GridPanorama"
     },
     {
       "api": {
@@ -2868,6 +3014,54 @@
           "name": "Arrival"
         }
       ]
+    },
+    {
+      "api": {
+        "json": true,
+        "module": "imagery",
+        "record": true
+      },
+      "doc": "One packet of a video's metadata: when, the platform and its sensor (degrees and metres; `None` where the packet\ndoes not say)",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Seconds from the video's start (its first frame's time stamp), or from the first packet's without the video's",
+          "name": "time",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "Microseconds since 1970 (the Precision Time Stamp), where given",
+          "name": "timestamp",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {
+            "ts": "KlvPlatform"
+          },
+          "doc": "The platform's heading (degrees clockwise from north), pitch (above the horizon) and roll (right wing down)",
+          "name": "platform",
+          "type": "Platform"
+        },
+        {
+          "api": {
+            "ts": "KlvSensor"
+          },
+          "doc": "Where the sensor is and where it looks",
+          "name": "sensor",
+          "type": "Sensor"
+        },
+        {
+          "api": {
+            "ts": "KlvFrameCenter"
+          },
+          "doc": "The point at the middle of the frame, on the ground",
+          "name": "frame_center",
+          "type": "Option<FrameCenter>"
+        }
+      ],
+      "kind": "struct",
+      "name": "KlvFrame"
     },
     {
       "api": {
@@ -3797,6 +3991,77 @@
     },
     {
       "api": {
+        "json": true,
+        "module": "imagery",
+        "record": true
+      },
+      "doc": "The panoramas of an orientations file, and the CRS it names",
+      "fields": [
+        {
+          "api": {},
+          "doc": "The GeoJSON's `crs` member, else `EPSG:2154`",
+          "name": "crs",
+          "type": "String"
+        },
+        {
+          "api": {
+            "ts": "GridPanorama[]"
+          },
+          "doc": "In the file's order",
+          "name": "panoramas",
+          "type": "Vec<GridPanorama>"
+        }
+      ],
+      "kind": "struct",
+      "name": "PanoramaOrientations"
+    },
+    {
+      "api": {
+        "input": true,
+        "json": true,
+        "module": "imagery",
+        "record": true
+      },
+      "doc": "The surface a photo is drawn on: how it was taken, how wide it is shown, where its camera stands",
+      "fields": [
+        {
+          "api": {
+            "ts": "'flat' | 'equirectangular'"
+          },
+          "doc": "`'flat'` (the default) or `'equirectangular'`: a 360° photo, its middle at its heading",
+          "name": "projection",
+          "type": "Projection"
+        },
+        {
+          "api": {},
+          "doc": "A flat photo's field of view across, degrees (70 by default)",
+          "name": "fov",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "Degrees of a 360° photo shown round its heading (120 by default)",
+          "name": "span",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "Metres of its camera above the ground (2 by default)",
+          "name": "height",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "Metres from its camera to the photo drawn (15 by default)",
+          "name": "distance",
+          "type": "f64"
+        }
+      ],
+      "kind": "struct",
+      "name": "PhotoShape"
+    },
+    {
+      "api": {
         "module": "services",
         "rename_all": "lowercase",
         "union": true
@@ -3818,6 +4083,37 @@
           "name": "Coordinates"
         }
       ]
+    },
+    {
+      "api": {
+        "json": true,
+        "module": "imagery",
+        "name": "KlvPlatform",
+        "record": true
+      },
+      "doc": "The platform's attitude (degrees)",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Clockwise from north",
+          "name": "heading",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Above the horizon",
+          "name": "pitch",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Right wing down",
+          "name": "roll",
+          "type": "Option<f64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "Platform"
     },
     {
       "api": {
@@ -4221,6 +4517,76 @@
       ],
       "kind": "struct",
       "name": "PolarStereographicParameters"
+    },
+    {
+      "api": {
+        "json": true,
+        "module": "imagery",
+        "record": true
+      },
+      "doc": "A camera an image is thrown from, as it saw the scene: what it leaves out takes the projector's defaults. The page\ngives it as JSON (`addProjectedImage`, `addVideo`), `klvCamera` makes it from a drone video's metadata",
+      "fields": [
+        {
+          "api": {
+            "ts": "LonLat"
+          },
+          "doc": "Where it stands",
+          "name": "position",
+          "type": "[f64;2]"
+        },
+        {
+          "api": {},
+          "doc": "Metres above the ground (default 10), or above sea level",
+          "name": "height",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {
+            "ts": "'ground' | 'sea'"
+          },
+          "doc": "What `height` is above: `'ground'`, the relief under it (the default), or `'sea'` (an aircraft's altitude)",
+          "name": "altitude_reference",
+          "type": "Option<AltitudeReference>"
+        },
+        {
+          "api": {},
+          "doc": "Metres it throws the image to (default 500)",
+          "name": "range",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Degrees clockwise from north it looks (default 0)",
+          "name": "direction",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Degrees above the horizon it looks, negative below (default 0)",
+          "name": "tilt",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Degrees about its axis, its right side down (default 0)",
+          "name": "roll",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Angle of view across, degrees (default 60)",
+          "name": "fov",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Angle of view up and down, degrees (default: from `fov` and the image's width and height)",
+          "name": "vertical_fov",
+          "type": "Option<f64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "ProjectorCamera"
     },
     {
       "api": {
@@ -4647,6 +5013,69 @@
           "name": "Shortest"
         }
       ]
+    },
+    {
+      "api": {
+        "json": true,
+        "module": "imagery",
+        "name": "KlvSensor",
+        "record": true
+      },
+      "doc": "The sensor: where it is (its altitude above sea level, metres), where it looks relative to the platform (azimuth\nclockwise, elevation above the platform's plane, roll), its fields of view across and up, its slant range to the\nframe's center (metres)",
+      "fields": [
+        {
+          "api": {
+            "ts": "LonLat"
+          },
+          "doc": "Longitude, latitude (degrees)",
+          "name": "position",
+          "type": "Option<[f64;2]>"
+        },
+        {
+          "api": {},
+          "doc": "Metres above sea level",
+          "name": "altitude",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Degrees clockwise from the platform's heading",
+          "name": "azimuth",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Degrees above the platform's plane",
+          "name": "elevation",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Degrees about its axis",
+          "name": "roll",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Field of view across (degrees)",
+          "name": "horizontal_fov",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Field of view up and down (degrees)",
+          "name": "vertical_fov",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Metres to the frame's center",
+          "name": "slant_range",
+          "type": "Option<f64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "Sensor"
     },
     {
       "api": {
@@ -7167,6 +7596,74 @@
     },
     {
       "api": {
+        "function": true,
+        "json": true,
+        "module": "imagery",
+        "returns": "ProjectorCamera | undefined"
+      },
+      "async": false,
+      "doc": "The camera a packet was taken from, as `addVideo` throws it (undefined without the sensor's place, altitude and\nfield of view): aimed at the frame's center, at the altitude `groundAt` gives there (the map's relief:\n`map.elevationAt`), else the packet's; else by the platform's and the sensor's angles\n\n# Errors\n\nThrows when `frame` is not a packet",
+      "export": "klvCamera",
+      "flags": [],
+      "kind": "function",
+      "name": "klv_camera",
+      "params": [
+        {
+          "api": {
+            "json": true,
+            "ts": "KlvFrame"
+          },
+          "name": "frame",
+          "type": "&str"
+        },
+        {
+          "api": {
+            "ts": "(lonLat: LonLat) => number | undefined"
+          },
+          "name": "ground_at",
+          "type": "Option<js_sys::Function>"
+        }
+      ],
+      "returns": "Result<String, JsError>"
+    },
+    {
+      "api": {
+        "function": true,
+        "json": true,
+        "module": "imagery",
+        "returns": "ProjectorCamera | undefined"
+      },
+      "async": false,
+      "doc": "The camera at `seconds` of the video of `frames` (`parseKlv`): between the two packets round it,\ninterpolated; before the first and after the last, theirs; undefined without one (as `klvCamera`)\n\n# Errors\n\nThrows when `frames` are not packets",
+      "export": "klvCameraAt",
+      "flags": [],
+      "kind": "function",
+      "name": "klv_camera_at",
+      "params": [
+        {
+          "api": {
+            "json": true,
+            "ts": "readonly KlvFrame[]"
+          },
+          "name": "frames",
+          "type": "&str"
+        },
+        {
+          "name": "seconds",
+          "type": "f64"
+        },
+        {
+          "api": {
+            "ts": "(lonLat: LonLat) => number | undefined"
+          },
+          "name": "ground_at",
+          "type": "Option<js_sys::Function>"
+        }
+      ],
+      "returns": "Result<String, JsError>"
+    },
+    {
+      "api": {
         "default": "a = 6378137, f = 1 / 298.257222101",
         "function": true,
         "module": "geodesy",
@@ -7412,6 +7909,160 @@
     {
       "api": {
         "function": true,
+        "internal": true,
+        "module": "imagery"
+      },
+      "async": false,
+      "doc": "The index of the nearest panorama of `positions` ahead of the eye on panorama `here` looking at `bearing` (degrees\nclockwise from north), or behind it when not `forward`; -1 for none",
+      "export": "panoramaAhead",
+      "flags": [],
+      "kind": "function",
+      "name": "panorama_ahead",
+      "params": [
+        {
+          "name": "positions",
+          "type": "&[f64]"
+        },
+        {
+          "name": "here",
+          "type": "u32"
+        },
+        {
+          "name": "bearing",
+          "type": "f64"
+        },
+        {
+          "name": "forward",
+          "type": "bool"
+        }
+      ],
+      "returns": "i32"
+    },
+    {
+      "api": {
+        "function": true,
+        "internal": true,
+        "module": "imagery"
+      },
+      "async": false,
+      "doc": "The eye's height above the ground on a panorama standing `height` metres above the ellipsoid, the relief at\n`ground` there (undefined where not known)",
+      "export": "panoramaEyeHeight",
+      "flags": [],
+      "kind": "function",
+      "name": "panorama_eye_height",
+      "params": [
+        {
+          "name": "height",
+          "type": "f64"
+        },
+        {
+          "name": "ground",
+          "type": "Option<f64>"
+        }
+      ],
+      "returns": "f64"
+    },
+    {
+      "api": {
+        "function": true,
+        "internal": true,
+        "module": "imagery"
+      },
+      "async": false,
+      "doc": "The index of the panorama nearest to `lon`, `lat` among `positions` (longitude, latitude each); -1 for none",
+      "export": "panoramaNearest",
+      "flags": [],
+      "kind": "function",
+      "name": "panorama_nearest",
+      "params": [
+        {
+          "name": "positions",
+          "type": "&[f64]"
+        },
+        {
+          "name": "lon",
+          "type": "f64"
+        },
+        {
+          "name": "lat",
+          "type": "f64"
+        }
+      ],
+      "returns": "i32"
+    },
+    {
+      "api": {
+        "function": true,
+        "internal": true,
+        "json": true,
+        "module": "imagery",
+        "returns": "CameraCalibration"
+      },
+      "async": false,
+      "doc": "The camera of a 360° photo whose middle faces `heading` (degrees clockwise from north)\n\n# Errors\n\nNever in practice: a camera always makes its JSON",
+      "export": "panoramaPhotoCamera",
+      "flags": [],
+      "kind": "function",
+      "name": "panorama_photo_camera",
+      "params": [
+        {
+          "name": "heading",
+          "type": "f64"
+        }
+      ],
+      "returns": "Result<String, JsError>"
+    },
+    {
+      "api": {
+        "function": true,
+        "internal": true,
+        "module": "imagery"
+      },
+      "async": false,
+      "doc": "Panoramas turned to true north: given each one's heading, pitch and roll in the grid (`attitudes`, three numbers\neach, degrees) and the bearing of the grid's north where it stands (`grid_norths`, degrees, the geodesy module's\n`gridNorth`), each one's heading from true north then its frame to east, north, up, row-major (ten numbers each)",
+      "export": "panoramasToTrueNorth",
+      "flags": [],
+      "kind": "function",
+      "name": "panoramas_to_true_north",
+      "params": [
+        {
+          "name": "attitudes",
+          "type": "&[f64]"
+        },
+        {
+          "name": "grid_norths",
+          "type": "&[f64]"
+        }
+      ],
+      "returns": "Vec<f64>"
+    },
+    {
+      "api": {
+        "function": true,
+        "json": true,
+        "module": "imagery",
+        "returns": "KlvFrame[]"
+      },
+      "async": false,
+      "doc": "The KLV packets (MISB ST 0601) of a drone video's metadata: the video's own MPEG-TS file (its metadata's stream,\ntimed from its first frame) or a stream of packets alone (timed by their Precision Time Stamp from the first), in\nthe order of their times",
+      "export": "parseKlv",
+      "flags": [],
+      "kind": "function",
+      "name": "parse_klv",
+      "params": [
+        {
+          "api": {
+            "ts": "ArrayBuffer | Uint8Array"
+          },
+          "name": "data",
+          "type": "&JsValue"
+        }
+      ],
+      "returns": "String"
+    },
+    {
+      "api": {
+        "function": true,
         "module": "services",
         "name": "parseTileMatrixSet",
         "returns": "TileMatrixSet"
@@ -7482,6 +8133,33 @@
         }
       ],
       "returns": "Result<String, JsError>"
+    },
+    {
+      "api": {
+        "function": true,
+        "module": "imagery"
+      },
+      "async": false,
+      "doc": "A photo (its JPEG or PNG bytes) as a glTF binary: a flat photo on a frame across its field of view, a 360° photo on\na band round its camera, textured by its image, unlit, both sides drawn; its foot at the origin, facing +z (glTF's\nahead), as a model stands at its place and heading\n\n# Errors\n\nThrows when `shape` is not a photo's shape",
+      "export": "photoModel",
+      "flags": [],
+      "kind": "function",
+      "name": "photo_model",
+      "params": [
+        {
+          "name": "image",
+          "type": "&[u8]"
+        },
+        {
+          "api": {
+            "json": true,
+            "ts": "Partial<PhotoShape>"
+          },
+          "name": "shape",
+          "type": "&str"
+        }
+      ],
+      "returns": "Result<Vec<u8>, JsError>"
     },
     {
       "api": {
@@ -7814,6 +8492,50 @@
         },
         {
           "name": "carry",
+          "type": "&str"
+        }
+      ],
+      "returns": "Result<String, JsError>"
+    },
+    {
+      "api": {
+        "function": true,
+        "internal": true,
+        "json": true,
+        "module": "imagery",
+        "returns": "CameraCalibration[]"
+      },
+      "async": false,
+      "doc": "The cameras of a calibration file (a JSON array: `id`, `rotation`, `position`, `projection`, `size`,\n`distortion`), checked\n\n# Errors\n\nThrows when the text is not such an array",
+      "export": "readPanoramaCalibrations",
+      "flags": [],
+      "kind": "function",
+      "name": "read_panorama_calibrations",
+      "params": [
+        {
+          "name": "text",
+          "type": "&str"
+        }
+      ],
+      "returns": "Result<String, JsError>"
+    },
+    {
+      "api": {
+        "function": true,
+        "internal": true,
+        "json": true,
+        "module": "imagery",
+        "returns": "PanoramaOrientations"
+      },
+      "async": false,
+      "doc": "The panoramas of an orientations file (GeoJSON points: each one's position, `id`, `heading`, `pitch`, `roll` in\nthe CRS's grid), as it gives them, and its `crs` member (else Lambert-93). The page converts their positions with the\ngeodesy module, which knows its CRSs, and turns them to true north with `panoramasToTrueNorth`\n\n# Errors\n\nThrows when the text is not such a GeoJSON",
+      "export": "readPanoramaOrientations",
+      "flags": [],
+      "kind": "function",
+      "name": "read_panorama_orientations",
+      "params": [
+        {
+          "name": "text",
           "type": "&str"
         }
       ],

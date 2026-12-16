@@ -171,7 +171,9 @@ export const BUDGETS = {
   //       934.8 KB measured after #654                                                                    +79
   // 1056 the relief's loading in the engine (`isard_layers::relief`: the presets, grids, encodings, DTED and the
   //       composed sources resolved and read there), the TypeScript's loaders gone: 1006.1 KB measured       +83
-  'isard_webgpu_bg.wasm': 1056,
+  // 1118 the labels' glyphs, collisions and placement (#723) and the imagery's panoramas, videos and projected
+  //       images in the engine (slice 24), together: 1064.5 KB measured                                   +62
+  'isard_webgpu_bg.wasm': 1118,
   // isard_webgl2_bg.wasm's budget gone with the WebGL2 fallback: on the web, isard is WebGPU only (decided
   // 26/11/2026); the browsers without WebGPU get a clear error, no second engine
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
