@@ -358,7 +358,7 @@ buffer, mapped asynchronously (`map_async`) and read a frame or two later, so th
  frame-loop ──► Engine.render()
                  ├─ the flight stepped and the controls (keys, wheel, inertia) applied (isard_map::navigation);
                  │  camera settled on the relief; tiles in view selected (isard_core::view::tiles)
-                 ├─ labels placed, the top layer first, in one collision grid (isard_core::cartography::symbols::collision)
+                 ├─ labels placed, the top layer first, in one collision grid (isard_graphic_engine::renderer::collisions)
                  ├─ the layers prepared (legacy/crates/scene): each its draw list in the core's types, its memory by handle;
                  │  the dispatches run (a 3D tile's splats sorted and projected)
                  ├─ the frame's graph walked (isard_graphic_engine::renderer::frame::walk over isard_graphic_engine::renderer::graph::FRAME),
@@ -379,8 +379,8 @@ Nothing is drawn while nothing changes: the map is idle once every tile in view 
 
 **Labels.** The page shapes them (`src/cartography/glyphs.ts`, `icons.ts`): each label comes with its glyphs' quads, its
 box and, for a text that follows its line's bends, the line around it. The engine places them
-(`legacy/crates/core/src/cartography/symbols/placement.rs`): each anchor projected, its boxes (one per glyph for a curved
-text) tested against the grid of 16-pixel cells shared by the symbol layers (`legacy/crates/core/src/cartography/symbols/collision.rs`), what
+(`crates/domain/layers/src/labels/placement/on_screen.rs`): each anchor projected, its boxes (one per glyph for a curved
+text) tested against the grid of 16-pixel cells shared by the symbol layers (`crates/technique/graphic-engine/src/renderer/collisions.rs`), what
 fits taken. As MapLibre's, the collisions are worked out again every 300 ms while the camera moves and at once when it
 stops; in between, each layer takes its boxes again and only lays out the labels it shows for the new camera (angles,
 sizes, glyphs along their line), so a frame of motion costs about what the labels shown cost. A layer whose labels or

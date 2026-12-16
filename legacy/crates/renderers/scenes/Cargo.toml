@@ -13,6 +13,8 @@ publish = false
 bytemuck = "1"
 glam = { workspace = true }
 isard-core = { path = "../../core" }
+# The labels' style (`labels::placement::text_style`)
+isard-layers = { path = "../../../../crates/domain/layers" }
 # A custom material (`renderer::custom::CustomMaterial`) and its textures' format (`memory::ArrayFormat`)
 isard-graphic-engine = { path = "../../../../crates/technique/graphic-engine" }
 isard-rhi = { path = "../../../../crates/systems/rhi" }

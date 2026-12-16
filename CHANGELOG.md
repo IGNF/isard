@@ -27,21 +27,19 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The labels' placement is in `isard-layers::labels::placement` (slice 16.2: where each label lands on screen, along
+  its line or curved, which of its parts fit, its fading), their boxes tested in one grid by
+  `isard-graphic-engine::renderer::collisions::BoxGrid`, `FADE_MS` beside `PLACE_STEP_MS` in `renderer::frame`;
+  characterized first on recorded views (`tests/fixtures/label-placement.json`). The benchmarks `collision 5k labels`
+  and `label placement 5k` are `isard-layers`' (`--bench labels`). `isard-core`'s `cartography::symbols` is gone.
+- The labels' glyph ranges are read in `isard-layers::labels::glyphs` (slice 16.1), tested against MapLibre's reading
+  (`tests/glyphs.rs`), and a text is shaped by `isard-graphic-engine::scene::text`; the native application's labels
+  call them. `isard-core`'s `cartography::glyphs` is gone.
 - The point cloud layer is in `isard-layers::lidar::layer` (slice 21.5), drawn the same way by wgpu and Metal: its files
   streamed, its tasks, its nodes on the GPU, its draws and counters; a point picked placed by `lidar::pick`.
   `legacy/crates/lidar` is gone. The native application shows a point cloud (`isard-native --pointcloud <url>`), decoded
   on the application's threads. Natively `add_point_cloud` returns a `Result`, takes its CRS through
   `own_or_built_in`, and a style's color is a `PointColor`. The web API is unchanged.
-- **The point cloud layer's API is declared in Rust and generated** (slice 21.5b): `addPointCloud`'s options, its style
-  (`isard-layers::lidar::style::PointCloudStyle`, read by the engine: a malformed style, a color that is not a CSS
-  color, throws at `addPointCloud` or `setStyle`), `lidarHd` and `vpcFiles` (`lidar/pointclouds.api.ts`). Direct API
-  changes: `vpcFiles(vpc, options)` returns the layer's options, `addPointCloud(vpcFiles(x))` (it gave `files`); the
-  `format` option is removed (the engine tells the format by the URL) and so are the layer's `url`, `format` and
-  `options` properties; `featureAt(index, node)` returns a GeoJSON Feature (a Point, the point's attributes as
-  properties), `node` the hit's (`FeatureHit.node`, given for vector tiles and point clouds); `CLASSIFICATIONS` and
-  `ELEVATION_RAMP` are no longer exported (the default classes and ramp are the engine's). The engine reads the files
-  itself (`addPointCloud(url, files, minZoom, crs, …)`; `setPointCloudFiles` and `pointCloudFiles` are gone), the
-  page's CRS through `pageCrs`.
 - Point clouds loaded as tasks, natively on the application's threads and in a browser on the decoding workers
   (`isard-layers::lidar::task`, the point cloud module's `runPointCloudTask`): a file's head, a hierarchy page, a
   cloud's files and a node's points downloaded through the `Fetch` port (range requests) and decoded in one place;
@@ -324,6 +322,16 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `bin`. The command line itself moved from `legacy/crates/tools` to `apps/tools`, an application beside
   `isard-native`; `isard tiles` shows the tiles the ground streams (`GroundTiles`), as the map draws them, the most
   wanted first, in place of the former selection and its priorities.
+- **The point cloud layer's API is declared in Rust and generated** (slice 21.5b): `addPointCloud`'s options, its style
+  (`isard-layers::lidar::style::PointCloudStyle`, read by the engine: a malformed style, a color that is not a CSS
+  color, throws at `addPointCloud` or `setStyle`), `lidarHd` and `vpcFiles` (`lidar/pointclouds.api.ts`). Direct API
+  changes: `vpcFiles(vpc, options)` returns the layer's options, `addPointCloud(vpcFiles(x))` (it gave `files`); the
+  `format` option is removed (the engine tells the format by the URL) and so are the layer's `url`, `format` and
+  `options` properties; `featureAt(index, node)` returns a GeoJSON Feature (a Point, the point's attributes as
+  properties), `node` the hit's (`FeatureHit.node`, given for vector tiles and point clouds); `CLASSIFICATIONS` and
+  `ELEVATION_RAMP` are no longer exported (the default classes and ramp are the engine's). The engine reads the files
+  itself (`addPointCloud(url, files, minZoom, crs, …)`; `setPointCloudFiles` and `pointCloudFiles` are gone), the
+  page's CRS through `pageCrs`.
 - The wind through a city's streets is a layer of the map, generated from Rust (`isard_layers::fields::street_wind`,
   `weather/street-wind.api.ts`): `map.addStreetWind({ styleUrl, layers, wind, size, cell, iterations, minZoom, ... })`
   in place of `vectorTiles().streetWind(...)`. It takes the URL of the basemap's style (`styleUrl`: its first vector source holds
@@ -954,13 +962,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
-- The trees, street lamps and furniture of a vector basemap held the main thread while the map moved (`trees`: 44 ms
-  of main thread a frame, 66 long tasks over a drag): every frame each model layer worked out again, for a hundred
-  thousand instances, their Mercator positions and their latitudes' cosines to pick those in view, twice with a sun.
-  Their spheres are now kept while the instances and the relief under them stay the same
-  (`isard_layers::city::models::InstanceSpheres`), the camera's picked once a frame, the sun's merged with it, and the
-  instances' matrices built in three by three: 18 ms a frame and half the long tasks' time, measured under load.
-
+- A vector basemap's labels in a font whose glyph ranges name their font stack (the Géoplateforme's Source Sans Pro)
+  lost the first glyph of each range: the page's reader skipped a named field one byte short, so the space took a
+  quarter of an em instead of its own advance. Tested against MapLibre's reading of two recorded ranges
+  (`tests/fixtures/glyphs.json`, `bun scripts/test/glyphs-fixture.ts`).
 - `pickFeature` and the hover on a vector tile layer named another feature when a tile was loaded or let go between
   the picking pass and its answer: the page numbered the features again at the answer. The answer now keeps the
   numbering of the frame the pass was drawn with.
@@ -1057,6 +1062,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - A calibrated panorama's `heading` counts from true north, as documented: the file's heading in the CRS's grid plus
   the grid's north there (`gridNorth`), as its images already were (#508). The starting view of `enter()` turns by that
   convergence (some 0.5° in Paris, 5.4° at Brest in Lambert-93).
+- The trees, street lamps and furniture of a vector basemap held the main thread while the map moved (`trees`: 44 ms
+  of main thread a frame, 66 long tasks over a drag): every frame each model layer worked out again, for a hundred
+  thousand instances, their Mercator positions and their latitudes' cosines to pick those in view, twice with a sun.
+  Their spheres are now kept while the instances and the relief under them stay the same
+  (`isard_layers::city::models::InstanceSpheres`), the camera's picked once a frame, the sun's merged with it, and the
+  instances' matrices built in three by three: 18 ms a frame and half the long tasks' time, measured under load.
 
 ### Removed
 

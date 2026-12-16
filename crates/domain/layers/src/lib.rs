@@ -15,10 +15,11 @@
 //! - `lidar` (feature `lidar`): point clouds, their formats read (COPC, EPT, Potree, LAS and LAZ), their points placed
 //!   and made into vertices, their colors, the files of a cloud cut in tiles
 //! - `fields` (feature `fields`): a weather or ocean model's files (GRIB2, classic NetCDF) read into grids
+//! - `labels`: today the glyph ranges of the labels read
 //!
-//! The other modules (`labels`, the rest of `fields`, `imagery`, `backdrop`), the rest of `lidar` (its traversal, tasks and
+//! The other modules (the rest of `fields`, `imagery`, `backdrop`), the rest of `lidar` (its traversal, tasks and
 //! layer), of `feature_layers`, of `relief`
-//! (its source and loading), of `xyz` (the raster layer) and of `city` come here as they are ported: see
+//! (its source and loading), of `xyz` (the raster layer), of `labels` and of `city` come here as they are ported: see
 //! `docs/contribute/target.md`.
 
 #![forbid(unsafe_code)]
@@ -29,6 +30,7 @@ pub mod feature_layers;
 #[cfg(feature = "fields")]
 pub mod fields;
 pub mod imagery;
+pub mod labels;
 #[cfg(feature = "lidar")]
 pub mod lidar;
 pub mod maplibre_style;

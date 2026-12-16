@@ -17,6 +17,7 @@
 //! `isard-metal`'s `draw`, which walk the graph on their API). The frame function, uploads, generic passes and picking
 //! come here as they are ported: see `docs/contribute/target.md`.
 
+pub mod collisions;
 pub mod compute;
 pub mod custom;
 pub mod draw;

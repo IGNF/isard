@@ -47,8 +47,12 @@ class Reader {
   }
   skip(wire: number): void {
     if (wire === 0) this.varint();
-    else if (wire === 2) this.pos += this.varint();
-    else if (wire === 5) this.pos += 4;
+    // The length first: `this.pos += this.varint()` would add it to the position before the length was read
+    else if (wire === 2) {
+      const length = this.varint();
+
+      this.pos += length;
+    } else if (wire === 5) this.pos += 4;
     else if (wire === 1) this.pos += 8;
   }
 }

@@ -6,7 +6,7 @@
 pub type Rect = [f64; 4];
 
 /// The boxes taken so far on screen, binned in square cells of CSS pixels; reset each frame (`reset`)
-pub struct Grid {
+pub struct BoxGrid {
     cell: f64,
     cols: usize,
     rows: usize,
@@ -26,7 +26,7 @@ const PAD: f64 = 256.0;
 /// Most cells along a side of the grid
 const MAX_CELLS: f64 = 4096.0;
 
-impl Grid {
+impl BoxGrid {
     /// A grid over a screen of `width` × `height` CSS pixels
     #[must_use]
     pub fn new(width: f64, height: f64) -> Self {
@@ -129,7 +129,7 @@ mod tests {
 
     #[test]
     fn overlapping_boxes_are_refused_in_order() {
-        let mut g = Grid::new(800.0, 600.0);
+        let mut g = BoxGrid::new(800.0, 600.0);
 
         assert!(g.place([10.0, 10.0, 110.0, 30.0]));
         // Overlaps the first: refused, and takes nothing
@@ -143,7 +143,7 @@ mod tests {
 
     #[test]
     fn a_reset_grid_is_empty_and_resized() {
-        let mut g = Grid::new(800.0, 600.0);
+        let mut g = BoxGrid::new(800.0, 600.0);
         let empty = g.fingerprint();
 
         assert!(g.place([10.0, 10.0, 110.0, 30.0]));
