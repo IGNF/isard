@@ -314,7 +314,7 @@ impl LayerState for isard_scene::networks::network::NetworkLayer {
 
 /// A symbol layer of the scene's: over the shadows, hidden behind the buildings if its style says so, its labels'
 /// placement worked out over several frames
-impl LayerState for isard_scene::cartography::symbols::SymbolLayer {
+impl LayerState for isard_layers::labels::layer::SymbolLayer {
     fn above_shadows(&self) -> bool {
         true
     }
@@ -533,13 +533,13 @@ impl SceneLayer for isard_layers::feature_layers::lines::LineLayer {
 }
 
 /// Labels: their fades stepped to the frame's time, another frame asked while they fade
-impl SceneLayer for isard_scene::cartography::symbols::SymbolLayer {
+impl SceneLayer for isard_layers::labels::layer::SymbolLayer {
     fn prepare(&mut self, frame: &isard_scene::Frame<'_>) -> bool {
-        isard_scene::cartography::symbols::SymbolLayer::prepare(self, frame, frame.now)
+        isard_layers::labels::layer::SymbolLayer::prepare(self, frame, frame.now)
     }
 
     fn list(&self) -> (&DrawList, &dyn Resources) {
-        (isard_scene::cartography::symbols::SymbolLayer::list(self), self)
+        (isard_layers::labels::layer::SymbolLayer::list(self), self)
     }
 }
 

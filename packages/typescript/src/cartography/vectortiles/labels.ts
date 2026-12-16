@@ -40,47 +40,29 @@ interface PlacedTile extends TileLabelArrays {
   pathStarts: number[];
 }
 
-/** A tile's quads moved to the atlases: a glyph's from its name to its place in the glyph atlas (its bitmap given to
- * the engine, which packs it), an icon's by its image's place in the icon atlas; a glyph or an image not there keeps no
- * area. Undefined when the map has no engine at the moment (after a GPU loss): the tile is asked for again */
+/** A tile's quads moved to their places in the map's atlases by the engine (`placeTileLabels`, which packs the tile's
+ * glyphs): an icon's by its image's place in the icon atlas, none for an image not there. Undefined when the map has no
+ * engine at the moment (after a GPU loss): the tile is asked for again */
 const placed = (tile: TileLabelArrays, engine: Engine, icons: Icons, iconPrefix: string): PlacedTile | undefined => {
+  const images = new Int32Array(tile.icons.length * 2).fill(-1);
+
+  tile.icons.forEach((name, i) => {
+    const at = icons.get(iconPrefix + name);
+
+    if (at) images.set([at.x, at.y], i * 2);
+  });
+
   // Undefined from the stand-in engine between a GPU loss and the next
-  const places: Int32Array | undefined = engine.addGlyphs(tile.fonts, tile.glyphs, tile.bitmaps);
+  const done: boolean | undefined = engine.placeTileLabels(
+    tile.quads,
+    tile.fonts,
+    tile.glyphs,
+    tile.bitmaps,
+    tile.labelIcons,
+    images,
+  );
 
-  if (!places) return undefined;
-
-  // Each glyph's place by its font's number and code point
-  const glyphPlaces = new Map<string, { x: number; y: number }>();
-
-  for (let g = 0; g < tile.glyphs.length; g += 4) {
-    const [x = -1, y = -1] = places.subarray(g / 2, g / 2 + 2);
-
-    if (x >= 0) glyphPlaces.set(`${tile.glyphs[g]}\n${tile.glyphs[g + 1]}`, { x, y });
-  }
-
-  const images = tile.icons.map((name) => icons.get(iconPrefix + name));
-  const { quads } = tile;
-
-  for (let q = 0; q < quads.length; q += QUAD) {
-    const icon = (quads[q + 9] ?? 0) < 0;
-    const at = icon
-      ? images[tile.labelIcons[quads[q] ?? 0] ?? -1]
-      : glyphPlaces.get(`${quads[q + 6] ?? 0}\n${quads[q + 5] ?? 0}`);
-
-    if (!at) {
-      quads[q + 3] = 0;
-      quads[q + 4] = 0;
-      continue;
-    }
-
-    // An icon's texels from its image's corner; a glyph's from its code point and font number to its place
-    const [dx, dy] = icon ? [at.x, at.y] : [at.x - (quads[q + 5] ?? 0), at.y - (quads[q + 6] ?? 0)];
-
-    quads[q + 5] = (quads[q + 5] ?? 0) + dx;
-    quads[q + 6] = (quads[q + 6] ?? 0) + dy;
-    quads[q + 7] = (quads[q + 7] ?? 0) + dx;
-    quads[q + 8] = (quads[q + 8] ?? 0) + dy;
-  }
+  if (!done) return undefined;
 
   const pathStarts: number[] = [];
 
