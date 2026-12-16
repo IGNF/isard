@@ -17,8 +17,10 @@ use glam::DVec2;
 use isard_data::style::layer::{stops, stops_of};
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Passes, Resources, Span};
 use isard_graphic_engine::renderer::overlay::{DRAPE_MARGIN, Overlay};
+use isard_map::camera::tiles::key_tile;
 use isard_rhi::memory::{Buffer, BufferUse, Gpu, Object, TABLE_WIDTH, Table, TableFormat};
 use isard_rhi::memory::{Group, Handle};
+use std::cmp::Reverse;
 use std::collections::HashMap;
 
 const _: () = assert!(size_of::<Quad>() == 44);
@@ -266,14 +268,21 @@ impl TiledLabels {
         self.tiles.remove(&tile);
     }
 
-    /// The labels of the tiles `drawn` (their keys, the nearest first) that have some, joined (`join`); None when they
-    /// are those joined last
+    /// The labels of the tiles `drawn` (their keys) that have some, joined (`join`); None when they are those joined
+    /// last. The tiles in `MapLibre`'s placement order: the deepest level first (the tiles near the camera in a tilted
+    /// view win the collisions over the coarser ones far away), then by column and row
     pub fn joined(&mut self, drawn: &[u64]) -> Option<JoinedLabels> {
-        let present: Vec<u64> = drawn
+        let mut present: Vec<u64> = drawn
             .iter()
             .copied()
             .filter(|tile| self.tiles.contains_key(tile))
             .collect();
+
+        present.sort_unstable_by_key(|&tile| {
+            let (z, x, y) = key_tile(tile);
+
+            (Reverse(z), x, y)
+        });
 
         if self.joined.as_ref() == Some(&present) {
             return None;
@@ -305,7 +314,7 @@ fn path_starts(labels: &TileLabels) -> Vec<usize> {
     starts
 }
 
-/// The labels of `tiles` (each with the key of its source tile, the nearest tiles first) in one list: the higher style
+/// The labels of `tiles` (each with the key of its source tile, in their placement order) in one list: the higher style
 /// layers first (they win the collisions), and within a style layer the source tiles in the order of their first
 /// tile, the labels of the tiles cut from one source tile in its order (their `ranks`), as `MapLibre` places an
 /// overscaled tile's symbols; the icons' quads before the glyphs', so that the glyphs are drawn over them
@@ -445,6 +454,7 @@ impl Resources for SymbolLayer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use isard_map::camera::tiles::tile_key;
 
     /// A tile's labels of style layers `layers` (one each), ranked `ranks`, at anchors 0, 1, 2…, each with one glyph
     /// quad and, for the first, an icon's
@@ -494,6 +504,21 @@ mod tests {
 
         assert_eq!(icons, [true, true, true, false, false, false, false]);
         assert_eq!(labels, [1.0, 2.0, 0.0, 1.0, 3.0, 2.0, 0.0]);
+    }
+
+    #[test]
+    fn the_deepest_tiles_are_placed_first_then_by_column_and_row() {
+        let mut tiled = TiledLabels::default();
+        let (far, near_east, near_west) = (tile_key(14, 0, 0), tile_key(16, 5, 1), tile_key(16, 4, 2));
+
+        tiled.insert(far, far, tile(&[0], &[0], 0.0));
+        tiled.insert(near_east, near_east, tile(&[0], &[0], 10.0));
+        tiled.insert(near_west, near_west, tile(&[0], &[0], 20.0));
+
+        let joined = tiled.joined(&[far, near_east, near_west]).unwrap_or_default();
+        let xs: Vec<f64> = joined.anchors.iter().step_by(2).copied().collect();
+
+        assert_eq!(xs, [20.0, 10.0, 0.0]);
     }
 
     #[test]
