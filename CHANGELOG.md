@@ -27,38 +27,21 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
-- The wind through a city's streets is a layer of the map, generated from Rust (`isard_layers::fields::street_wind`,
-  `weather/street-wind.api.ts`): `map.addStreetWind({ styleUrl, layers, wind, size, cell, iterations, minZoom, ... })`
-  in place of `vectorTiles().streetWind(...)`. It takes the URL of the basemap's style (`styleUrl`: its first vector source holds
-  the buildings) and the tiles' layers by name (default `building` and `bati_surf`) instead of a filter of style
-  layers; `computed` gives way to the layer's `ready`; `<StreetWind>` in React is `<Layer type="streetWind">` and no
-  longer sits under a `<VectorTiles>`. Its square follows the view in the engine and is solved on a decoding worker
-  through the `Tasks` port (the style and tiles downloaded and read there by `vector_tiles::mvt`); the basemap
-  workers' `street` job and `weather/worker/street.ts`, `cartography/vectortiles/street-wind.ts` are gone.
-- The flow layer is generated from Rust (`isard_layers::fields::api`, `weather/flow.api.ts`) and its fields are read at
-  its time in the engine (`fields::layer`): the two hours around the time, their mix, a field sent to the GPU only once.
-  The map steps a layer that plays in each frame it draws, in place of the page's own animation loop. API changes:
-  `play()`, `pause()` and the `playing` property give way to `setPlaying(playing)` and `getPlaying()`; `field` and
-  `setField` to `fields` and `setFields`, which take a field alone too; `windFields` and `windAt` are the map's
-  (`map.windFields(grids, which)`, `map.windAt(fields, time, lonLat)`, computed by `fields::wind`);
-  `flowFieldFromImage` and `flowFieldsFromImage` are `map.flowFieldsFromImage(url, { bounds, u, v, count })` (its
-  pixels read by `fields::image`). `Grid`, `FlowField`, `TimedField`, `FlowStyle`, `WindComponents` and `ImageFields`
-  are generated from their Rust declarations. `clock`, `setClock` follow the map's time as before.
-- The weather's readers moved to the target: GRIB2, CCSDS and classic NetCDF in `isard-layers`' `fields` (feature
-  `fields`), the grid in `isard-data`'s `grids`, the wind through a city's streets in the new crate `isard-analysis`
-  (`street_wind`); the grid module `isard_grid_bg.wasm` is built by `bindings/fields`, its file and functions
-  unchanged. `isard inspect` and the `grid` fuzz target read with them. The flows' particles are
-  `isard-graphic-engine`'s `scene::flow`, their trails `renderer::flow`, their layer `isard-layers`' `fields::flow`
-  (what the camera sees given to the particles as values): `legacy/crates/weather` is gone.
-- `map.readGrids` is generated from Rust and its file read as a task (`isard-layers::fields::task`), on the decoding
-  workers through the `Tasks` and `Fetch` ports (the grid module's `runGridsTask`, the page's request rules), its grids
-  given back as words; the basemap workers' `grids` job is gone. Its API is unchanged. The native application shows
-  the wind on Metal too (`isard-native --backend metal --wind <file>`).
 - The point cloud layer is in `isard-layers::lidar::layer` (slice 21.5), drawn the same way by wgpu and Metal: its files
   streamed, its tasks, its nodes on the GPU, its draws and counters; a point picked placed by `lidar::pick`.
   `legacy/crates/lidar` is gone. The native application shows a point cloud (`isard-native --pointcloud <url>`), decoded
   on the application's threads. Natively `add_point_cloud` returns a `Result`, takes its CRS through
   `own_or_built_in`, and a style's color is a `PointColor`. The web API is unchanged.
+- **The point cloud layer's API is declared in Rust and generated** (slice 21.5b): `addPointCloud`'s options, its style
+  (`isard-layers::lidar::style::PointCloudStyle`, read by the engine: a malformed style, a color that is not a CSS
+  color, throws at `addPointCloud` or `setStyle`), `lidarHd` and `vpcFiles` (`lidar/pointclouds.api.ts`). Direct API
+  changes: `vpcFiles(vpc, options)` returns the layer's options, `addPointCloud(vpcFiles(x))` (it gave `files`); the
+  `format` option is removed (the engine tells the format by the URL) and so are the layer's `url`, `format` and
+  `options` properties; `featureAt(index, node)` returns a GeoJSON Feature (a Point, the point's attributes as
+  properties), `node` the hit's (`FeatureHit.node`, given for vector tiles and point clouds); `CLASSIFICATIONS` and
+  `ELEVATION_RAMP` are no longer exported (the default classes and ramp are the engine's). The engine reads the files
+  itself (`addPointCloud(url, files, minZoom, crs, …)`; `setPointCloudFiles` and `pointCloudFiles` are gone), the
+  page's CRS through `pageCrs`.
 - Point clouds loaded as tasks, natively on the application's threads and in a browser on the decoding workers
   (`isard-layers::lidar::task`, the point cloud module's `runPointCloudTask`): a file's head, a hierarchy page, a
   cloud's files and a node's points downloaded through the `Fetch` port (range requests) and decoded in one place;
@@ -341,16 +324,33 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `bin`. The command line itself moved from `legacy/crates/tools` to `apps/tools`, an application beside
   `isard-native`; `isard tiles` shows the tiles the ground streams (`GroundTiles`), as the map draws them, the most
   wanted first, in place of the former selection and its priorities.
-- **The point cloud layer's API is declared in Rust and generated** (slice 21.5b): `addPointCloud`'s options, its style
-  (`isard-layers::lidar::style::PointCloudStyle`, read by the engine: a malformed style, a color that is not a CSS
-  color, throws at `addPointCloud` or `setStyle`), `lidarHd` and `vpcFiles` (`lidar/pointclouds.api.ts`). Direct API
-  changes: `vpcFiles(vpc, options)` returns the layer's options, `addPointCloud(vpcFiles(x))` (it gave `files`); the
-  `format` option is removed (the engine tells the format by the URL) and so are the layer's `url`, `format` and
-  `options` properties; `featureAt(index, node)` returns a GeoJSON Feature (a Point, the point's attributes as
-  properties), `node` the hit's (`FeatureHit.node`, given for vector tiles and point clouds); `CLASSIFICATIONS` and
-  `ELEVATION_RAMP` are no longer exported (the default classes and ramp are the engine's). The engine reads the files
-  itself (`addPointCloud(url, files, minZoom, crs, …)`; `setPointCloudFiles` and `pointCloudFiles` are gone), the
-  page's CRS through `pageCrs`.
+- The wind through a city's streets is a layer of the map, generated from Rust (`isard_layers::fields::street_wind`,
+  `weather/street-wind.api.ts`): `map.addStreetWind({ styleUrl, layers, wind, size, cell, iterations, minZoom, ... })`
+  in place of `vectorTiles().streetWind(...)`. It takes the URL of the basemap's style (`styleUrl`: its first vector source holds
+  the buildings) and the tiles' layers by name (default `building` and `bati_surf`) instead of a filter of style
+  layers; `computed` gives way to the layer's `ready`; `<StreetWind>` in React is `<Layer type="streetWind">` and no
+  longer sits under a `<VectorTiles>`. Its square follows the view in the engine and is solved on a decoding worker
+  through the `Tasks` port (the style and tiles downloaded and read there by `vector_tiles::mvt`); the basemap
+  workers' `street` job and `weather/worker/street.ts`, `cartography/vectortiles/street-wind.ts` are gone.
+- The flow layer is generated from Rust (`isard_layers::fields::api`, `weather/flow.api.ts`) and its fields are read at
+  its time in the engine (`fields::layer`): the two hours around the time, their mix, a field sent to the GPU only once.
+  The map steps a layer that plays in each frame it draws, in place of the page's own animation loop. API changes:
+  `play()`, `pause()` and the `playing` property give way to `setPlaying(playing)` and `getPlaying()`; `field` and
+  `setField` to `fields` and `setFields`, which take a field alone too; `windFields` and `windAt` are the map's
+  (`map.windFields(grids, which)`, `map.windAt(fields, time, lonLat)`, computed by `fields::wind`);
+  `flowFieldFromImage` and `flowFieldsFromImage` are `map.flowFieldsFromImage(url, { bounds, u, v, count })` (its
+  pixels read by `fields::image`). `Grid`, `FlowField`, `TimedField`, `FlowStyle`, `WindComponents` and `ImageFields`
+  are generated from their Rust declarations. `clock`, `setClock` follow the map's time as before.
+- The weather's readers moved to the target: GRIB2, CCSDS and classic NetCDF in `isard-layers`' `fields` (feature
+  `fields`), the grid in `isard-data`'s `grids`, the wind through a city's streets in the new crate `isard-analysis`
+  (`street_wind`); the grid module `isard_grid_bg.wasm` is built by `bindings/fields`, its file and functions
+  unchanged. `isard inspect` and the `grid` fuzz target read with them. The flows' particles are
+  `isard-graphic-engine`'s `scene::flow`, their trails `renderer::flow`, their layer `isard-layers`' `fields::flow`
+  (what the camera sees given to the particles as values): `legacy/crates/weather` is gone.
+- `map.readGrids` is generated from Rust and its file read as a task (`isard-layers::fields::task`), on the decoding
+  workers through the `Tasks` and `Fetch` ports (the grid module's `runGridsTask`, the page's request rules), its grids
+  given back as words; the basemap workers' `grids` job is gone. Its API is unchanged. The native application shows
+  the wind on Metal too (`isard-native --backend metal --wind <file>`).
 
 ### Added
 
@@ -953,6 +953,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   is the camera of the frame.
 
 ### Fixed
+
+- The trees, street lamps and furniture of a vector basemap held the main thread while the map moved (`trees`: 44 ms
+  of main thread a frame, 66 long tasks over a drag): every frame each model layer worked out again, for a hundred
+  thousand instances, their Mercator positions and their latitudes' cosines to pick those in view, twice with a sun.
+  Their spheres are now kept while the instances and the relief under them stay the same
+  (`isard_layers::city::models::InstanceSpheres`), the camera's picked once a frame, the sun's merged with it, and the
+  instances' matrices built in three by three: 18 ms a frame and half the long tasks' time, measured under load.
 
 - `pickFeature` and the hover on a vector tile layer named another feature when a tile was loaded or let go between
   the picking pass and its answer: the page numbered the features again at the answer. The answer now keeps the
