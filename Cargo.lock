@@ -928,10 +928,12 @@ name = "isard-bindings-imagery"
 version = "2.38.1"
 dependencies = [
  "isard-layers",
+ "isard-system",
  "js-sys",
  "serde",
  "serde_json",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
 ]
 
 [[package]]

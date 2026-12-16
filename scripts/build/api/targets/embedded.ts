@@ -20,6 +20,7 @@
  * - `json` on a function: its result crosses as JSON, read back here (a record of records, a list of them: a drone
  *   video's packets); on a parameter, the value given crosses as JSON; on a record, it crosses so, its `Option` fields
  *   then optional (left out of the JSON), its TypeScript name `name` where given;
+ * - an `async` function (one reading the network through the `Fetch` port: Panoramax's) gives a promise of its result;
  * - `internal`: a function the SDK calls for itself, marked `@internal` (out of its declarations, its reference and
  *   React Native's names);
  * - a class (`api(class, module = "geodesy")` on a `#[wasm_bindgen] impl` block) is a TypeScript class holding the
@@ -253,7 +254,7 @@ const functionFile = (api: Api, fn: Declared): string[] => {
   const exported = fn.export ?? camel(fn.name);
   const record = api.items.find((item) => item.kind === 'struct' && item.api.record && item.name === returns);
   const { as, ready } = moduleOf(fn);
-  const call = `${as}.${exported}(${args.join(', ')})`;
+  const call = `${fn.async ? 'await ' : ''}${as}.${exported}(${args.join(', ')})`;
   const fields = fieldsOf(record);
   const like = likeOf(api, text(fn.api.module) ?? '');
 
@@ -275,7 +276,9 @@ const functionFile = (api: Api, fn: Declared): string[] => {
   return [
     // `internal`: the SDK's own use, out of its declarations (and so of React Native's names)
     tsDoc(`${fn.api.internal ? '@internal ' : ''}${docOf(fn.doc)}`),
-    `export const ${exported} = (${params.join(', ')}): ${returns} => {`,
+    fn.async
+      ? `export const ${exported} = async (${params.join(', ')}): Promise<${returns}> => {`
+      : `export const ${exported} = (${params.join(', ')}): ${returns} => {`,
     `  ${ready}();`,
     '',
     ...body(),

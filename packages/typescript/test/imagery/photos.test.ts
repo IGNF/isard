@@ -1,6 +1,11 @@
-import { describe, expect, test } from 'bun:test';
-import { photoModel } from '../../src/imagery/module.api.ts';
-import { panoramaxPhoto, pictureOf } from '../../src/imagery/panoramax.ts';
+import { afterEach, describe, expect, test } from 'bun:test';
+import { panoramaxPhoto, panoramaxPicture, photoModel } from '../../src/imagery/module.api.ts';
+
+const originalFetch = globalThis.fetch;
+
+afterEach(() => {
+  globalThis.fetch = originalFetch;
+});
 
 /** The header of a JPEG `width` by `height`: its start, an APP0 segment, a start of frame */
 const jpeg = (width: number, height: number): Uint8Array<ArrayBuffer> =>
@@ -52,8 +57,23 @@ describe('Panoramax', () => {
     links: [{ rel: 'next', href: 'https://panoramax.ign.fr/api/collections/905d/items/f8dd' }],
   });
 
-  test('a photo from its STAC item, its neighbour in its sequence; a 360° one equirectangular', () => {
-    const picture = pictureOf(item(95));
+  /** A photo read from an instance whose search answers `features` */
+  const read = async (features: unknown[]) => {
+    const asked: string[] = [];
+
+    globalThis.fetch = (async (url: string) => {
+      asked.push(url);
+
+      return Response.json({ features });
+    }) as unknown as typeof fetch;
+
+    return { picture: await panoramaxPicture('c65d', 'https://p/api'), asked };
+  };
+
+  test('a photo from its STAC item, its neighbour in its sequence; a 360° one equirectangular', async () => {
+    const { picture, asked } = await read([item(95)]);
+
+    expect(asked).toEqual(['https://p/api/search?ids=c65d']);
 
     expect(picture).toEqual({
       id: 'c65d',
@@ -69,9 +89,9 @@ describe('Panoramax', () => {
       license: 'etalab-2.0',
       next: 'f8dd',
     });
-    expect(pictureOf(item(360))?.projection).toBe('equirectangular');
-    expect(pictureOf({ id: 'x' })).toBeUndefined();
-    expect(picture && panoramaxPhoto(picture)).toEqual({
+    expect((await read([item(360)])).picture.projection).toBe('equirectangular');
+    await expect(read([{ id: 'x' }])).rejects.toThrow('no Panoramax photo c65d');
+    expect(panoramaxPhoto(picture)).toEqual({
       url: 'sd.jpg',
       lonLat: [2.333, 48.87],
       heading: 99,

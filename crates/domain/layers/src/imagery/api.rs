@@ -1,9 +1,11 @@
-//! The images in the scene of the public API (`map.addProjectedImage`, `map.addVideo`), declared once for every
-//! binding: their options, their settings and the engine's calls behind them. Never compiled: wasm-facade reads it
-//! (`wasm-facade.toml`), isard's TypeScript target writes the classes from it (`imagery/projected-image.api.ts`,
-//! `imagery/video.api.ts`) over their hand-written bases (`imagery/scene-images.ts`: the photo read into an image, the
-//! `<video>` element and its frames), which also hold their converters. Each is one layer of the engine
-//! (`addSceneImage`), thrown from a camera or laid on a quad.
+//! The images in the scene of the public API (`map.addProjectedImage`, `map.addVideo`, `map.addPanoramas`), declared
+//! once for every binding: their options, their settings and the engine's calls behind them. Never compiled:
+//! wasm-facade reads it (`wasm-facade.toml`), isard's TypeScript target writes the classes from it
+//! (`imagery/projected-image.api.ts`, `imagery/video.api.ts`, `imagery/panoramas.api.ts`) over their hand-written bases
+//! (`imagery/scene-images.ts`: the photo read into an image, the `<video>` element and its frames;
+//! `imagery/panoramas.ts`: the panoramas' files read, their images downloaded, the walk's clicks, keys and wheel), which
+//! also hold their converters. Each is one layer of the engine: an image thrown from a camera or laid on a quad
+//! (`addSceneImage`), a set of panoramas showing one at a time (`addPanoramas`).
 
 /// Throws a photo onto the scene from the camera that took it, as it saw it (an oblique aerial photo, a terrestrial
 /// one, a historical survey over today's model): on the relief, the 3D Tiles, the extrusions and the models within its
@@ -112,6 +114,55 @@ pub struct VideoOptions {
     /// video's own MPEG-TS file or a stream of KLV packets (a URL, its bytes), or the packets read (`parseKlv`)
     #[api(ts = "string | ArrayBuffer | Uint8Array | readonly KlvFrame[]")]
     pub klv: Option<Page>,
+    /// 0 to 1 (default 1)
+    pub opacity: Option<f32>,
+}
+
+/// Street-level panoramas projected onto the scene around the panorama shown: the oriented images of a vehicle's
+/// cameras around each of its positions (Stereopolis, the iTowns immersive examples: `url`, `orientationsUrl`,
+/// `calibrationUrl`), or 360° photos (`photos`, Panoramax's). Their files are read once added (`ready`), none shown
+/// until `show`, which projects one onto the scene around it, or `enter`, the walk from panorama to panorama at street
+/// level
+#[api(
+    class,
+    map_layer,
+    method = "addPanoramas",
+    options = "PanoramaOptions",
+    deps = "map: GeoMap",
+    engine_add = "addPanoramas",
+    base = "PanoramasBase",
+    file = "imagery/panoramas.api.ts",
+    converters = "./panoramas.ts",
+    types = "imagery/module.api.ts: PanoramaPhoto"
+)]
+impl Panoramas {
+    /// 0 to 1
+    #[api(setting = "opacity", engine = "setPanoramaOpacity", default = "1")]
+    fn set_opacity(opacity: f32) {}
+}
+
+/// What `map.addPanoramas` takes: a vehicle's calibrated cameras (`url`, `orientationsUrl`, `calibrationUrl`), or 360°
+/// photos (`photos`)
+#[api(options)]
+pub struct PanoramaOptions {
+    /// URL of an image: `{cameraId}` and `{panoId}` replaced by a camera's id and a panorama's
+    pub url: Option<String>,
+    /// GeoJSON points: each panorama's position, and its `id`, `heading`, `pitch`, `roll` (degrees, in the CRS's grid)
+    /// in properties
+    pub orientations_url: Option<String>,
+    /// JSON array of the cameras: `id`, `rotation` (row-major), `position`, `projection`, `size`, `distortion`
+    pub calibration_url: Option<String>,
+    /// CRS of the positions (default the GeoJSON's `crs` member, else `EPSG:2154`)
+    pub crs: Option<String>,
+    /// Altitudes above the geoid (NGF-IGN69), raised by the RAF20 geoid onto the IGN relief (default true in
+    /// Lambert-93)
+    pub geoid: Option<bool>,
+    /// 360° photos instead, in the order of their walk: one equirectangular image each, where it was taken and the way
+    /// its middle faces
+    #[api(ts = "readonly PanoramaPhoto[]")]
+    pub photos: Option<Page>,
+    /// Radius of the sphere around the panorama its images are a backdrop on, metres (default 1000)
+    pub background_distance: Option<f64>,
     /// 0 to 1 (default 1)
     pub opacity: Option<f32>,
 }

@@ -70,7 +70,7 @@ const walk: { sequence?: string; set?: Panoramas } = {};
 const immerse = async (picture: PanoramaxPicture) => {
   if (walk.sequence !== picture.sequence || !walk.set) {
     walk.set?.exit();
-    walk.set = await map.addPanoramas({
+    walk.set = map.addPanoramas({
       photos: panoramaxPanoramas(await panoramaxSequence(picture.sequence, { around: picture.id })),
       backgroundDistance: 300,
     });

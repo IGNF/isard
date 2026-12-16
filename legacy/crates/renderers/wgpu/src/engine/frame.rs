@@ -841,8 +841,12 @@ impl Engine {
                         pass.part(Part::Viewshed);
                         self.draw_sights(pass.render());
                     }
-                    if let Some(panorama) = self.imagery.panorama() {
+                    let panoramas: Vec<_> = self.scene_panoramas().collect();
+
+                    if !panoramas.is_empty() {
                         pass.part(Part::Panorama);
+                    }
+                    for panorama in panoramas {
                         crate::layer::encode_list(&mut pass, (panorama.list, panorama.resources), &encode);
                     }
                     let projectors: Vec<_> = self.scene_projectors().collect();

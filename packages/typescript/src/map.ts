@@ -57,8 +57,6 @@ import {
 } from './engine-loader.ts';
 import { type CrsLike, getCrs, gridNorth } from './geodesy/geodesy.api.ts';
 import { photoModel } from './imagery/module.api.ts';
-import { panoramaHost } from './imagery/panorama-host.ts';
-import { loadPanoramas, type PanoramaOptions, type Panoramas } from './imagery/panoramas.ts';
 import { CustomLayer, type CustomLayerInterface } from './layers/custom.ts';
 import type { Layer } from './layers/layers.ts';
 import { ShaderLayer, type ShaderLayerOptions } from './layers/shader.ts';
@@ -579,7 +577,7 @@ export class GeoMap extends GeoMapApi {
     this.applySwipe();
     // A street-level eye stays one in the new engine
     if (eye) this.setFirstPerson(eye);
-    // What the old engine drew over the scene: the viewshed, the sun's shadows, the panoramas shown
+    // What the old engine drew over the scene: the viewshed, the sun's shadows
     if (this.viewshed) this.setViewshed(this.viewshed);
     this.inScene.forEach((item) => {
       item.attach(this.engine);
@@ -587,9 +585,6 @@ export class GeoMap extends GeoMapApi {
     if (this.sightLines.size > 0) drawSights(this.engine, [...this.sightLines]);
     applyClipVolume(this.engine, this.clipVolume, this.settings.body.radius);
     this.applySun();
-    this.panoramaSets.forEach((set) => {
-      if (set.current) void set.show(set.current.index).catch(report);
-    });
     this.resize();
     this.requestRender();
   }
@@ -1187,25 +1182,6 @@ export class GeoMap extends GeoMapApi {
 
     return [x, y];
   }
-
-  /**
-   * Street-level panoramas (oriented images of a vehicle's cameras, the iTowns immersive format): their positions
-   * and calibrations loaded, none shown until `show`, which projects one onto the scene around it
-   */
-  async addPanoramas(options: PanoramaOptions): Promise<Panoramas> {
-    const host = panoramaHost(this, (lon, lat) => this.engines.geoidHeight(lon, lat));
-    const panoramas = await loadPanoramas(host, options);
-
-    this.panoramaSets.add(panoramas);
-    panoramas.whenRemoved.push(() => {
-      this.panoramaSets.delete(panoramas);
-    });
-
-    return panoramas;
-  }
-
-  /** The panorama sets, their panorama shown again in a new engine */
-  private readonly panoramaSets = new Set<Panoramas>();
 
   /** Metres on the ground per CSS pixel at a screen point (default the center of the map), across the screen: for a
    * scale bar; undefined above the horizon */

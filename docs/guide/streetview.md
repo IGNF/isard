@@ -6,13 +6,14 @@ Oriented images of a vehicle's cameras around each of its positions (Stereopolis
 projected onto the scene around the panorama shown:
 
 ```ts
-const panoramas = await map.addPanoramas({
+const panoramas = map.addPanoramas({
   url: 'https://…/{cameraId}-{panoId}.jpg', // an image of a camera at a panorama
   orientationsUrl: 'https://…/panoramas.geojson', // positions and attitudes
   calibrationUrl: 'https://…/cameras.json', // the cameras
   backgroundDistance: 1200, // metres of the backdrop sphere
 });
-await panoramas.show(panoramas.nearest([2.3348, 48.8506]).index);
+await panoramas.ready;
+await panoramas.show(panoramas.nearest([2.3348, 48.8506])?.index ?? 0);
 ```
 
 - **Positions** (`orientationsUrl`): GeoJSON points, Lambert-93 by default (or the CRS of the file's `crs` member,
@@ -103,7 +104,7 @@ their order (`enter`: the wheel, Z and S). Panoramax's sequences give theirs:
 ```ts
 // Its photos in their order from its STAC API, around this one: a survey car's day is thousands of photos
 const pictures = await panoramaxSequence(picture.sequence, { around: picture.id, max: 600 });
-const walk = await map.addPanoramas({ photos: panoramaxPanoramas(pictures), backgroundDistance: 300 });
+const walk = map.addPanoramas({ photos: panoramaxPanoramas(pictures), backgroundDistance: 300 });
 await walk.enter({ index: walk.list.findIndex((p) => p.id === picture.id) });
 ```
 

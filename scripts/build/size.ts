@@ -375,7 +375,10 @@ export const BUDGETS = {
   // 144  (slice 24.3): 137.0 KB measured, the glTF JSON's varying part a typed struct, its shared part a text (-8.2 KB)
   // 125  (slice 24.3): 118.8 KB measured, the panoramas' positions converted and their grid north taken through the
   //      geodesy module, no projection or proj4 reading of its own (-18.2 KB)
-  isard_imagery: 125,
+  // 173  (slice 24 step 4): 164.8 KB measured (118.9 before), Panoramax's STAC API read in Rust through the page's
+  //      `fetch` (isard-system's web port, its promises, the request rules); paid at the first Panoramax call or
+  //      panorama set, drone video, photo; to shrink (the web port's share not yet measured)
+  isard_imagery: 173,
   /** The package's modules (every .js under dist, its folders included, but the workers and the bindings in dist/wasm,
    * budgets of their own), all together; each gzipped on its own here, smaller minified in an application's bundle, and many in it
    * only when imported */

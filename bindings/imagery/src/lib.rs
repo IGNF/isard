@@ -8,8 +8,10 @@
 //! - `read`: a calibrated panorama set's files read, a 360° photo's camera (`isard_layers::imagery::read`)
 //! - `photo`: a photo standing where it was taken made into a glTF binary (`isard_layers::imagery::photo`)
 //! - `panoramas`: the walk from panorama to panorama (`isard_layers::imagery::panoramas`)
+//! - `panoramax`: Panoramax's photos and sequences read from its STAC API (`isard_layers::imagery::panoramax`)
 
 mod klv;
 mod panoramas;
+mod panoramax;
 mod photo;
 mod read;
