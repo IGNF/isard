@@ -2527,6 +2527,63 @@ fn blocks_with_effects() {
     compare("blocks-with-effects", &frame);
 }
 
+/// Images in the scene over `blocks_alone`'s blocks (`isard_graphic_engine::renderer::projections`): a photo laid on a
+/// quad leaning back west of them, one thrown from a camera south of them (its depth of the blocks drawn from there),
+/// a 360° panorama in a street between them, seen from above: the picture `isard-metal` draws the same lists to (its
+/// test `projections`)
+#[test]
+fn projections() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+    let center = mercator_center();
+    let [quad_picture, projector_picture, panorama_picture] =
+        projections_pictures().map(|(width, height, pixels)| Image::new(width, height, pixels).expect("a picture"));
+
+    add_blocks(&mut engine, center, &blocks_grid(), 30.0);
+    add_blocks(&mut engine, center, &TOWER, 40.0);
+
+    let quad = engine.add_scene_image().expect("an image in the scene");
+    let corners = serde_json::json!({ "corners": projected_quad() }).to_string();
+
+    engine.set_scene_image_place(quad, &corners).expect("its quad");
+    engine.set_scene_image_frame(quad, &quad_picture);
+
+    let projector = engine.add_scene_image().expect("an image in the scene");
+    let camera = serde_json::json!({ "camera": projector_camera() }).to_string();
+
+    engine.set_scene_image_place(projector, &camera).expect("its camera");
+    engine.set_scene_image_frame(projector, &projector_picture);
+
+    let panoramas = engine.add_panoramas();
+    let ((lon, lat, height), calibration) = panorama_place();
+    let cameras = serde_json::to_string(&[calibration]).expect("its camera as JSON");
+
+    engine
+        .set_panorama(
+            panoramas,
+            lon,
+            lat,
+            height,
+            &PANORAMA_ROTATION,
+            &cameras,
+            PANORAMA_RADIUS,
+        )
+        .expect("a panorama");
+    engine.set_panorama_image(panoramas, 0, panorama_picture);
+    set_camera(&mut engine, CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("projections", &frame);
+}
+
 /// Square polygons, a feature each, as the layers take them
 struct Squares {
     points: Vec<f64>,
