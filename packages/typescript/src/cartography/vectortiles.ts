@@ -450,7 +450,10 @@ export class VectorTiles {
       roofs = raised;
       symbols.setStyle({ occluded: raised });
       // Its labels given before its style is sent: the first tiles cut with them
-      tiles ??= this.vectors({ layers: () => false });
+      if (!tiles) {
+        tiles = this.vectors({ layers: () => false });
+        tiles.worksFor = symbols;
+      }
       tiles.setLabels(JSON.stringify({ ...style, roofs: raised }), symbols);
     };
     const refresh = () => {
