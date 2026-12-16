@@ -501,6 +501,7 @@ export const METHODS = [
   'pickOnce',
   'pickSurface',
   'place',
+  'placeTileLabels',
   'placedArrived',
   'placedFailed',
   'placingLayers',

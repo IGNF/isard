@@ -1,17 +1,17 @@
 //! The symbol layer on wgpu: its page API and the glyphs and icons it adds to the map's atlases (packed by the
-//! renderer, `isard_graphic_engine::renderer::glyph_atlas`); its labels placed by the engine's `isard_engine::symbols::Placement`. The layer itself, without a GPU, is the scene's
-//! (`isard_scene::cartography::symbols`), drawn from its list by `render::draw` through the renderer's
-//! `encode`.
+//! renderer, `isard_graphic_engine::renderer::glyph_atlas`); its labels placed by the engine's
+//! `isard_engine::symbols::Placement`. The layer itself, without a GPU, is the target's (`isard_layers::labels::layer`),
+//! drawn from its list by `render::draw` through the renderer's `encode`.
 
 use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
 use isard_engine::layer::SceneLayer;
 use isard_graphic_engine::renderer::draw::DrawList;
-pub use isard_scene::cartography::symbols::SymbolLayer as SceneSymbols;
+pub use isard_layers::labels::layer::SymbolLayer as SceneSymbols;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
-/// The scene's symbol layer (which it derefs to), its fading asking for frames
+/// The target's symbol layer (which it derefs to), its fading asking for frames
 pub struct SymbolLayer {
     scene: SceneSymbols,
     redraw: Rc<dyn Fn()>,
@@ -94,8 +94,11 @@ impl Engine {
     ) -> Result<(), crate::host::Error> {
         let shared = self.shared.clone();
 
-        self.map
-            .set_symbols(&shared.memory, id, (anchors, boxes, styles), (quads, paths))
+        if let Some(layer) = self.layer_mut::<SymbolLayer>(id) {
+            layer.set_labels(&shared.memory, (anchors, boxes, styles), quads, paths)?;
+        }
+
+        Ok(())
     }
 
     /// Layer-wide style of a symbol layer: size scale and opacity as zoom stops (four zooms then four values each),
@@ -115,8 +118,9 @@ impl Engine {
         visible: bool,
         occluded: bool,
     ) {
-        self.map
-            .set_symbol_layer(id, (size, opacity), (min_zoom, max_zoom), (visible, occluded));
+        if let Some(layer) = self.layer_mut::<SymbolLayer>(id) {
+            layer.set_style((size, opacity), (min_zoom, max_zoom), (visible, occluded));
+        }
     }
 
     /// Glyph bitmaps for the labels, packed into the map's glyph atlas (`Map::add_glyphs`): `glyphs` gives for each
@@ -131,6 +135,36 @@ impl Engine {
     )]
     pub fn add_glyphs(&mut self, fonts: Vec<String>, glyphs: &[u32], bitmaps: &[u8]) -> Box<[i32]> {
         self.map.add_glyphs(&fonts, glyphs, bitmaps).into_boxed_slice()
+    }
+
+    /// A vector tile's labels' quads moved to their places in the map's atlases
+    /// (`isard_layers::labels::tile::in_atlases`): the tile's glyphs (`fonts`, `glyphs`: font number, code point,
+    /// width, height each; `bitmaps`) packed into the glyph atlas, the quads naming them moved to their places, those
+    /// of its icons to their images' (`icons`: x, y of each of the tile's images in the icon atlas, -1, -1 for one not
+    /// there; `labelIcons`: each label's image among them). Always true (the stand-in engine after a GPU loss answers
+    /// undefined)
+    #[wasm_bindgen(js_name = placeTileLabels)]
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "wasm-bindgen gives a list of strings by value"
+    )]
+    pub fn place_tile_labels(
+        &mut self,
+        quads: &mut [f32],
+        fonts: Vec<String>,
+        glyphs: &[u32],
+        bitmaps: &[u8],
+        label_icons: &[i32],
+        icons: &[i32],
+    ) -> bool {
+        isard_layers::labels::tile::in_atlases(
+            quads,
+            (&fonts, glyphs, bitmaps),
+            (label_icons, icons),
+            &mut self.map.atlases.glyphs,
+        );
+
+        true
     }
 
     /// An icon of `width` × `height` RGBA pixels (not premultiplied), packed into the map's icon atlas

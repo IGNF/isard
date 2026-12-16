@@ -20,6 +20,7 @@ use crate::vector_tiles::mvt::TileLayer;
 use crate::xyz::download::download;
 use glam::DVec2;
 use isard_geodesy::crs::mercator;
+use isard_graphic_engine::renderer::glyph_atlas::GlyphAtlas;
 use isard_graphic_engine::scene::text::{
     Anchor, IconFit, IconImage, IconLayout, Placed, Shaped, TextLayout, TextPart, layout_icon, shape,
 };
@@ -653,9 +654,95 @@ pub async fn label_with_glyphs<F: Fetch<Body: IntoBytes>>(
     glyphs.label(style, layers, tile, None).0
 }
 
+/// A tile's quads (`TileLabels::quads`) moved to their places in the map's atlases, as the symbol layers draw them:
+/// each glyph the tile gives (`glyphs`: its font's number in `fonts`, its code point, its bitmap's width and height;
+/// `bitmaps` one after the other) added to `atlas`, which packs it, each glyph quad's texels moved from its code point
+/// and font number to its glyph's place; each icon quad's from its image's corner (`icons`: x, y of each of the tile's
+/// images in the icon atlas, negative for one not there; `label_icons`: each label's image among them). A quad whose
+/// glyph or image has no place keeps no area
+pub fn in_atlases(
+    quads: &mut [f32],
+    (fonts, glyphs, bitmaps): (&[String], &[u32], &[u8]),
+    (label_icons, icons): (&[i32], &[i32]),
+    atlas: &mut GlyphAtlas,
+) {
+    let glyph_places: HashMap<(u32, u32), (u32, u32)> = atlas
+        .add_list(fonts, glyphs, bitmaps)
+        .into_iter()
+        .filter_map(|(glyph, place)| Some((glyph, place?)))
+        .collect();
+
+    let icon_place = |label: f32| {
+        let image = usize::try_from(*label_icons.get(label as usize)?).ok()?;
+        let (x, y) = (*icons.get(2 * image)?, *icons.get(2 * image + 1)?);
+
+        (x >= 0 && y >= 0).then_some((x as u32, y as u32))
+    };
+
+    for quad in quads.as_chunks_mut::<QUAD_FLOATS>().0 {
+        let icon = quad[9] < 0.0;
+        let place = if icon {
+            icon_place(quad[0])
+        } else {
+            glyph_places.get(&(quad[6] as u32, quad[5] as u32)).copied()
+        };
+        let Some((x, y)) = place else {
+            quad[3] = 0.0;
+            quad[4] = 0.0;
+            continue;
+        };
+        // An icon's texels from its image's corner; a glyph's from its code point and font number to its place
+        let (dx, dy) = if icon {
+            (x as f32, y as f32)
+        } else {
+            (x as f32 - quad[5], y as f32 - quad[6])
+        };
+
+        quad[5] += dx;
+        quad[6] += dy;
+        quad[7] += dx;
+        quad[8] += dy;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_quads_move_to_their_glyphs_and_images_places_and_those_without_keep_no_area() {
+        let mut atlas = GlyphAtlas::default();
+        let fonts = ["Noto Sans Regular".to_owned()];
+        // Glyph 65 of font 0, 2 × 2 texels of ink; glyph 66 named by a quad but not given
+        let glyphs = [0, 65, 2, 2];
+        let bitmaps = [255; 4];
+        let quad = |label: f32, uv: [f32; 4], scale: f32| {
+            [label, -1.0, -1.0, 1.0, 1.0, uv[0], uv[1], uv[2], uv[3], scale, 0.0]
+        };
+        let mut quads = [
+            quad(0.0, [65.0, 0.0, 67.0, 2.0], 1.0),
+            quad(0.0, [66.0, 0.0, 68.0, 2.0], 1.0),
+            quad(0.0, [0.0, 0.0, 8.0, 8.0], -1.0),
+            quad(1.0, [0.0, 0.0, 8.0, 8.0], -1.0),
+        ]
+        .concat();
+
+        // Label 0 shows image 1 (at 16, 32 in the icon atlas), label 1 image 0 (not in the atlas)
+        in_atlases(
+            &mut quads,
+            (&fonts, &glyphs, &bitmaps),
+            (&[1, 0], &[-1, -1, 16, 32]),
+            &mut atlas,
+        );
+
+        let (x, y) = atlas.place("Noto Sans Regular", 65).expect("a place");
+        let quads = quads.as_chunks::<QUAD_FLOATS>().0;
+
+        assert_eq!(quads[0][5..9], [x as f32, y as f32, x as f32 + 2.0, y as f32 + 2.0]);
+        assert_eq!(quads[1][3..5], [0.0, 0.0]);
+        assert_eq!(quads[2][5..9], [16.0, 32.0, 24.0, 40.0]);
+        assert_eq!(quads[3][3..5], [0.0, 0.0]);
+    }
 
     #[test]
     fn a_line_is_labelled_at_its_middle_in_mercator() {
