@@ -5,7 +5,7 @@
  */
 
 import { RasterLayer } from '../cartography/raster.api.ts';
-import { SymbolLayer } from '../cartography/symbols.ts';
+import { SymbolLayer } from '../cartography/symbols.api.ts';
 import { VectorLayer } from '../cartography/vectors.api.ts';
 import { ExtrusionLayer } from '../city/extrusions.api.ts';
 import { ModelLayer } from '../city/models.api.ts';

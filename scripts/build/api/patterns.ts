@@ -100,6 +100,11 @@ export interface FeatureLayer {
   converters: string | undefined;
   /** Its methods, each one call of its base's method (`send`) */
   calls: FeatureLayerCall[];
+  /** Its own settings and the methods setting one of their fields, a layer over its own base that is not a
+   * `FeatureLayer` (the symbols: `setStyle`, `getStyle`, `setFilter`); none for the others, which have the
+   * `feature_layers`' */
+  settings: LayerSetting[];
+  parts: FeatureLayerPart[];
   /** The types its own file names from the SDK's modules (`types`) */
   types: { module: string; names: string[] }[];
 }
@@ -392,7 +397,11 @@ const featureLayers = (api: Api): FeatureLayer[] =>
         file: text(declared.api.file),
         classBase,
         converters: text(declared.api.converters),
-        calls: (declared.methods ?? []).map((m) => baseCall(api, declared.name, m)),
+        calls: (declared.methods ?? [])
+          .filter((m) => !m.api.setting && !m.api.part)
+          .map((m) => baseCall(api, declared.name, m)),
+        settings: settingsOf(api, declared),
+        parts: partsOf(api, declared),
         types: typesOf(declared),
       };
     })
@@ -433,7 +442,6 @@ const featureLayerMethods = (api: Api): FeatureLayerMethods | undefined => {
 
   const base = text(declared.api.base);
   const methods = declared.methods ?? [];
-  const settings = methods.filter((m) => m.api.setting).map((m) => layerSetting(api, declared.name, m));
 
   if (!base) throw new Error(`api: ${declared.name} (feature_layers) needs its hand-written base`);
 
@@ -441,20 +449,31 @@ const featureLayerMethods = (api: Api): FeatureLayerMethods | undefined => {
     name: declared.name,
     doc: declared.doc,
     base,
-    settings,
-    parts: methods
-      .filter((m) => m.api.part)
-      .map((m) => {
-        const setting = settings.find((s) => s.name === m.api.part);
-        const [param] = paramsOf(api, m);
-
-        if (!setting || !param || m.params?.length !== 1)
-          throw new Error(`api: ${declared.name}.${m.name} (part) takes one field of a setting declared before`);
-
-        return { doc: m.doc, name: camel(m.name), param: param.name, type: param.type, setter: setting.setter };
-      }),
+    settings: settingsOf(api, declared),
+    parts: partsOf(api, declared),
     calls: methods.filter((m) => !m.api.setting && !m.api.part).map((m) => baseCall(api, declared.name, m)),
   };
+};
+
+/** A class's settings (`setting`): each a value kept, its setter and getter */
+const settingsOf = (api: Api, declared: Declared): LayerSetting[] =>
+  (declared.methods ?? []).filter((m) => m.api.setting).map((m) => layerSetting(api, declared.name, m));
+
+/** A class's methods setting one field of one of its settings alone (`part`: `setFilter` is `setStyle({ filter })`) */
+const partsOf = (api: Api, declared: Declared): FeatureLayerPart[] => {
+  const settings = settingsOf(api, declared);
+
+  return (declared.methods ?? [])
+    .filter((m) => m.api.part)
+    .map((m) => {
+      const setting = settings.find((s) => s.name === m.api.part);
+      const [param] = paramsOf(api, m);
+
+      if (!setting || !param || m.params?.length !== 1)
+        throw new Error(`api: ${declared.name}.${m.name} (part) takes one field of a setting declared before`);
+
+      return { doc: m.doc, name: camel(m.name), param: param.name, type: param.type, setter: setting.setter };
+    });
 };
 
 const layerSetting = (api: Api, layer: string, method: Signature): LayerSetting => {

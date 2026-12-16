@@ -19,7 +19,6 @@ export type BoundLayerSpec<P = Record<string, unknown>> = LayerSpec<P> & { value
 /** The keys `setStyle` takes, by layer type; `'all'`: every key but the data (the feature layers) */
 const STYLE_KEYS: Record<LayerSpec['type'], 'all' | ReadonlySet<string>> = {
   ...FEATURE_LAYER_STYLE_KEYS,
-  symbols: 'all',
   raster: new Set(['opacity', 'saturation']),
   network: new Set(['width', 'max', 'contour', 'opacity', 'halo', 'haloOpacity', 'ramp', 'unreachedColor', 'fade']),
   tiles3d: new Set(['maxScreenSpaceError', 'opacity', 'pointSize', 'color', 'featureColor', 'time']),
@@ -52,7 +51,6 @@ const CREATION_KEYS: Partial<Record<LayerSpec['type'], ReadonlySet<string>>> = {
 /** Keys a layer takes by a method of its own, by layer type */
 const OWN_SETTERS: Partial<Record<LayerSpec['type'], ReadonlySet<string>>> = {
   ...FEATURE_LAYER_OWN_SETTERS,
-  symbols: new Set(['data', 'filter']),
   raster: new Set(['mask']),
   network: new Set(['costs', 'edgeWidths', 'values']),
   tiles3d: new Set(['facades', 'drape']),

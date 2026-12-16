@@ -185,6 +185,14 @@ const ownBaseClass = (layer: FeatureLayer): string[] => {
     `    super(${values.join(', ')});`,
     '  }',
     '',
+    ...layer.settings.flatMap((setting) => settingMembers(setting, 'this')),
+    ...layer.parts.flatMap((part) => [
+      tsDoc(part.doc, '  '),
+      `  ${part.name}(${part.param}: ${part.type}): void {`,
+      `    this.${part.setter}({ ${part.param} });`,
+      '  }',
+      '',
+    ]),
     ...baseCalls(layer.calls),
     '}',
     '',
@@ -303,6 +311,15 @@ const setByMethod = (layer: FeatureLayer): string[] =>
 const rebuilt = (layer: FeatureLayer): string[] =>
   layer.creation.map((f) => camel(f.name)).filter((name) => !setByMethod(layer).includes(name));
 
+/** The keys a layer takes by a method of its own: its data, its filter, the values of a `FeatureLayer` (a layer with
+ * settings of its own has none), the creation options a method sets */
+const ownSetters = (layer: FeatureLayer): string[] => [
+  'data',
+  'filter',
+  ...(layer.settings.length ? [] : ['values']),
+  ...setByMethod(layer),
+];
+
 const tables = (layers: FeatureLayer[]): string[] => [
   "/** The declared feature layers' types */",
   `export type FeatureLayerType = ${layers.map((f) => `'${f.kind}'`).join(' | ')};`,
@@ -339,7 +356,9 @@ const tables = (layers: FeatureLayer[]): string[] => [
   'export const FEATURE_LAYER_OWN_SETTERS: Record<FeatureLayerType, ReadonlySet<string>> = {',
   ...layers.map(
     (f) =>
-      `  ${f.kind}: new Set([${['data', 'filter', 'values', ...setByMethod(f)].map((k) => `'${k}'`).join(', ')}]),`,
+      `  ${f.kind}: new Set([${ownSetters(f)
+        .map((k) => `'${k}'`)
+        .join(', ')}]),`,
   ),
   '};',
   '',
@@ -448,6 +467,16 @@ const featureTablesFile = (layers: FeatureLayer[]): string => {
   ]);
 };
 
+/** The import of the names a layer's file takes from an SDK module (`types`): a constant (`DEFAULT_FONT`, in capitals,
+ * a default of its style) as a value, the others as types */
+const typeImport = (names: string[], module: string): string => {
+  const isConstant = (name: string) => /^[A-Z][A-Z0-9_]+$/.test(name);
+
+  if (!names.some(isConstant)) return `import type { ${names.join(', ')} } from '${module}';`;
+
+  return `import { ${names.map((n) => (isConstant(n) ? n : `type ${n}`)).join(', ')} } from '${module}';`;
+};
+
 /** A feature layer's own file (`file`): its style and options, their defaults, its class over its hand-written base */
 const ownFeatureLayerFile = (api: Api, model: Model, layer: FeatureLayer, imports: Record<string, string>): string => {
   const path = `${T}/${layer.file}`;
@@ -479,7 +508,7 @@ const ownFeatureLayerFile = (api: Api, model: Model, layer: FeatureLayer, import
     ...used(['type FeatureData', 'type Filter', 'type Position', 'type Size', 'type Styled'], 'data/features.ts'),
     ...used(['type Drape', 'type Placement'], 'types.ts'),
     ...used(['type Feature', 'type Properties'], 'util/geojson.ts'),
-    ...layer.types.map(({ module, names }) => `import type { ${names.join(', ')} } from '${fromHere(module)}';`),
+    ...layer.types.map(({ module, names }) => typeImport(names, fromHere(module))),
     `import { ${layer.classBase} } from '${layer.converters}';`,
     '',
     body,
@@ -807,7 +836,7 @@ const mapLayerFile = (api: Api, model: Model, layer: MapLayer, imports: Record<s
     `import type { ${[...(/\bDrape\b/.test(typesUsed) ? ['Drape'] : []), 'Placement'].join(', ')} } from '${fromHere('types.ts')}';`,
     ...(/\bFeature\b/.test(typesUsed) ? [`import type { Feature } from '${fromHere('util/geojson.ts')}';`] : []),
     ...otherFileImports(path, declaredTypes(api, model), typesUsed),
-    ...layer.types.map(({ module, names }) => `import type { ${names.join(', ')} } from '${fromHere(module)}';`),
+    ...layer.types.map(({ module, names }) => typeImport(names, fromHere(module))),
     `import type { Engine } from '${fromHere('wasm/isard_webgpu.js')}';`,
     // The converters' module, when the layer has a base or a converter
     ...(fromConverters.length ? [`import { ${fromConverters.join(', ')} } from '${layer.converters}';`] : []),

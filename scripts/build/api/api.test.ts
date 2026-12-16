@@ -73,6 +73,14 @@ describe('patterns', () => {
     expect(dots?.add.params.map((p) => p.name)).toEqual(['points', 'feature', 'feature_count']);
   });
 
+  test("a feature layer over a base of its own: its own settings, the methods setting one of their fields, the others its base's", () => {
+    const marks = model.featureLayers.find((f) => f.kind === 'marks');
+
+    expect(marks?.settings.map((s) => [s.setter, s.getter, s.send])).toEqual([['setStyle', 'getStyle', 'sendStyle']]);
+    expect(marks?.parts.map((p) => [p.name, p.setter])).toEqual([['setVisible', 'setStyle']]);
+    expect(marks?.calls.map((c) => [c.name, c.send])).toEqual([['setData', 'replaceData']]);
+  });
+
   test('a setting: its setter, its getter where it has one', () => {
     expect(model.settings.map((s) => [s.setter, s.getter])).toEqual([
       ['setMaxTilt', 'getMaxTilt'],
