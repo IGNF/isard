@@ -384,6 +384,7 @@ impl VectorTileTasks {
             prism,
             with_source: false,
             restyle: false,
+            labels_alone: false,
         };
         let start = |host: &mut Box<dyn Tasks>, node: u32, task: VectorTileTask, urgent: bool| {
             let [z, x, y] = task.source_tile(max_zoom);
@@ -424,10 +425,46 @@ impl VectorTileTasks {
         for node in std::mem::take(&mut self.restyle) {
             let task = VectorTileTask {
                 restyle: true,
+                labels_alone: false,
                 ..task_of(key(node))
             };
 
             start(host, node, task, false);
+        }
+    }
+
+    /// Asks task `id` (not a node's: `LABELS_TASKS` up) for the labels alone of tile `key`, a tile not drawn whose labels
+    /// show (`TiledLabels::label_tiles`); false before its style and its host are known (asked again later)
+    pub fn ask_labels(&mut self, id: u32, key: u64, deepest: u8) -> bool {
+        let (version, max_zoom) = (self.style.0, self.max_zoom().unwrap_or(0));
+        let Some(host) = self.host.as_mut().filter(|_| version > 0) else {
+            return false;
+        };
+        let task = VectorTileTask {
+            version,
+            key,
+            deepest,
+            prism: false,
+            with_source: false,
+            restyle: false,
+            labels_alone: true,
+        };
+        let [z, x, y] = task.source_tile(max_zoom);
+
+        host.start(Task {
+            id,
+            input: task.to_bytes(),
+            affinity: Some(tile_key(u8::try_from(z).unwrap_or(u8::MAX), x, y)),
+            priority: Priority::Auto,
+        });
+
+        true
+    }
+
+    /// Task `id` (`ask_labels`) no longer wanted
+    pub fn cancel(&mut self, id: u32) {
+        if let Some(host) = &mut self.host {
+            host.cancel(id);
         }
     }
 

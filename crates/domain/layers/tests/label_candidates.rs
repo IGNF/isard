@@ -576,6 +576,7 @@ fn a_tile_task_packs_its_labels_with_the_tile() {
             prism: false,
             with_source: false,
             restyle: false,
+            labels_alone: false,
         };
 
         block_on(download_and_run(&recorded, &recorded, &style, &task.to_bytes())).unwrap()

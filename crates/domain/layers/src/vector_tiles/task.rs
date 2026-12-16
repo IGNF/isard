@@ -6,7 +6,7 @@
 
 use super::mvt;
 use super::packed::{pack, pack_styles};
-use super::prepare::prepare_decoded;
+use super::prepare::{PreparedTile, prepare_decoded};
 use super::source::source_tile;
 use super::styles::{self, StyledTile, TileAt};
 use crate::city::RoofMode;
@@ -116,6 +116,7 @@ impl TaskStyle {
 
 /// A vector tile asked of a task: which tile, cut how, under which version of the shared style
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[expect(clippy::struct_excessive_bools, reason = "its flags, one bit each of its input")]
 pub struct VectorTileTask {
     /// The version of the style it is cut under (`isard_system::Tasks::broadcast`)
     pub version: u32,
@@ -129,6 +130,8 @@ pub struct VectorTileTask {
     pub with_source: bool,
     /// Its features' styles alone, evaluated again under a style changed since it was cut (its geometry kept)
     pub restyle: bool,
+    /// Its labels alone, for a tile not drawn whose labels show (`TiledLabels::label_tiles`): nothing cut for the GPU
+    pub labels_alone: bool,
 }
 
 /// The bytes of a task's input
@@ -150,7 +153,10 @@ impl VectorTileTask {
     /// As a task's input: the version and key (little-endian), the deepest level, the flags
     #[must_use]
     pub fn to_bytes(&self) -> Box<[u8]> {
-        let flags = u8::from(self.prism) | (u8::from(self.with_source) << 1) | (u8::from(self.restyle) << 2);
+        let flags = u8::from(self.prism)
+            | (u8::from(self.with_source) << 1)
+            | (u8::from(self.restyle) << 2)
+            | (u8::from(self.labels_alone) << 3);
 
         [
             &self.version.to_le_bytes()[..],
@@ -183,6 +189,7 @@ impl VectorTileTask {
             prism: flags & 1 != 0,
             with_source: flags & 2 != 0,
             restyle: flags & 4 != 0,
+            labels_alone: flags & 8 != 0,
         })
     }
 }
@@ -270,7 +277,7 @@ pub fn run_labelled(
     let drawn = styles::source_layers(&style.style);
     let labels = style.labels.as_ref();
     let layers = mvt::decode(source, |name| {
-        drawn(name) || labels.is_some_and(|l| l.style.reads(name))
+        (drawn(name) && !task.labels_alone) || labels.is_some_and(|l| l.style.reads(name))
     })
     .map_err(|e| e.to_string())?;
     let (tile_labels, missing) = labels.map_or_else(Default::default, |l| {
@@ -278,7 +285,11 @@ pub fn run_labelled(
 
         l.glyphs.label(&l.style, &layers, &tile, within)
     });
-    let tile = prepare_decoded(&style.style, layers, at, style.roofs, task.prism);
+    let tile = if task.labels_alone {
+        PreparedTile::default()
+    } else {
+        prepare_decoded(&style.style, layers, at, style.roofs, task.prism)
+    };
 
     Ok((
         pack(&tile, &tile_labels, task.with_source.then_some(source)),
@@ -372,6 +383,7 @@ mod tests {
             prism: true,
             with_source: false,
             restyle: true,
+            labels_alone: true,
         };
 
         assert_eq!(VectorTileTask::from_bytes(&task.to_bytes()), Ok(task));
@@ -395,6 +407,7 @@ mod tests {
             prism: false,
             with_source: true,
             restyle: false,
+            labels_alone: false,
         };
 
         assert_eq!(
@@ -421,6 +434,7 @@ mod tests {
             prism: false,
             with_source: true,
             restyle: false,
+            labels_alone: false,
         };
 
         let (words, _) = run((&style, 2), &task, &[], &[]).expect("packed");
@@ -437,5 +451,29 @@ mod tests {
         assert!(packed.restyled && packed.vertices.is_empty());
         assert_ne!(packed.styles, &[] as &[f32]);
         assert!(run((&style, 1), &task, &[], &[]).is_err());
+    }
+
+    #[test]
+    fn a_task_of_labels_alone_cuts_nothing_for_the_gpu() {
+        let json = TaskStyle::to_json(
+            r#"[{"id":"bg","type":"background"}]"#,
+            "t/{z}/{x}/{y}",
+            14,
+            RoofMode::Data,
+        );
+        let style = TaskStyle::read(json.as_bytes()).expect("a style");
+        let task = VectorTileTask {
+            version: 1,
+            key: tile_key(3, 1, 1),
+            deepest: 18,
+            prism: false,
+            with_source: false,
+            restyle: false,
+            labels_alone: true,
+        };
+        let (words, _) = run((&style, 1), &task, &[], &[]).expect("packed");
+
+        // No labels in this style: an empty tile
+        assert_eq!(words, pack(&PreparedTile::default(), &TileLabels::default(), None));
     }
 }

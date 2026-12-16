@@ -23,7 +23,7 @@ use crate::layer::LayerState;
 use crate::map::LayerSlots;
 use crate::map::{Map, Slot};
 use glam::{DMat4, DVec2};
-use isard_graphic_engine::streaming::Work;
+use isard_graphic_engine::streaming::{RETRY_FIRST_MS, Work};
 use isard_layers::labels::layer::{SymbolLayer, TiledLabels};
 use isard_layers::labels::tile::in_atlases;
 use isard_layers::maplibre_style::json::Json;
@@ -39,6 +39,7 @@ use isard_rhi::memory::Gpu;
 use isard_scene::cartography::vectors::VectorLayer;
 use isard_scene::cartography::vectors::tile::Tile;
 use isard_system::Tasks;
+use std::collections::HashMap;
 
 /// A vector tile layer's streaming: its source, how far its tiles reach and what is left to do (its tree is the
 /// scene layer's, `VectorLayer::streaming`)
@@ -106,13 +107,74 @@ impl VectorTileStream {
     }
 }
 
+/// The ids of the labels tasks start here (`VectorTileTasks::ask_labels`), past those of the tiles' nodes
+const LABELS_TASKS: u32 = 1 << 31;
+
 /// The labels of a vector tile layer (`VectorTileLayer::with_labels`): the symbol layer they show in, and each tile's
-/// labels as it came, kept while the tile is (`isard_layers::labels::layer::TiledLabels`)
+/// labels as it came, kept while the tile is (`isard_layers::labels::layer::TiledLabels`). The labels show from tiles
+/// no deeper than the map's zoom (`TiledLabels::label_tiles`): those of a tile drawn, or else asked alone of a labels
+/// task
 #[derive(Default)]
 pub struct VectorTileLabels {
     /// The symbol layer that shows them (`set_vector_tile_labels`; None: not said yet)
     symbols: Option<u32>,
     tiles: TiledLabels,
+    /// The labels tasks in flight: the tile each asks the labels of, by the task's id
+    asked: HashMap<u32, u64>,
+    /// The id of the next labels task, past `LABELS_TASKS`
+    next_task: u32,
+    /// The tiles whose labels task failed, asked again from that time (ms)
+    failed: HashMap<u64, f64>,
+    /// The tiles drawn when the labels come alone were last let go (`TiledLabels::let_go_alone`)
+    drawn: Vec<u64>,
+}
+
+impl VectorTileLabels {
+    /// The labels of `label_tiles` (`TiledLabels::label_tiles` of the tiles `drawn`) not here asked of `tasks` (cut
+    /// down to level `deepest`) at `now` (ms), the labels tasks no longer wanted cancelled, the labels come alone let go
+    /// once no tile drawn lies in them
+    fn ask(&mut self, (label_tiles, drawn): (&[u64], &[u64]), tasks: &mut VectorTileTasks, deepest: u8, now: f64) {
+        if self.drawn != drawn {
+            self.tiles.let_go_alone(drawn);
+            self.drawn = drawn.to_vec();
+        }
+        self.asked.retain(|&task, tile| {
+            let wanted = label_tiles.contains(tile);
+
+            if !wanted {
+                tasks.cancel(task);
+            }
+
+            wanted
+        });
+        self.failed.retain(|_, &mut at| at > now);
+
+        let missing: Vec<u64> = self
+            .tiles
+            .missing(label_tiles)
+            .filter(|tile| !self.failed.contains_key(tile) && !self.asked.values().any(|asked| asked == tile))
+            .collect();
+
+        for tile in missing {
+            let task = LABELS_TASKS | self.next_task;
+
+            if !tasks.ask_labels(task, tile, deepest) {
+                return;
+            }
+            self.asked.insert(task, tile);
+            self.next_task = (self.next_task + 1) % LABELS_TASKS;
+        }
+    }
+
+    /// The labels tasks in flight cancelled and those of the labels come alone asked again (the tiles are cut again
+    /// under a new style: those labels stay until their new ones come, as the tiles drawn do)
+    fn ask_again(&mut self, tasks: &mut VectorTileTasks) {
+        for (task, _) in self.asked.drain() {
+            tasks.cancel(task);
+        }
+        self.failed.clear();
+        self.tiles.alone_outdated();
+    }
 }
 
 /// What a host asks of a map's vector tile layers, whatever draws the map (wgpu's engine, the native application on
@@ -162,7 +224,7 @@ pub trait VectorTileMap {
     /// its tiles cut again, without their fills' and lines' features or with them, when that changes
     fn set_vector_layer_draped(&mut self, id: u32, draped: bool);
 
-    /// Whether vector tiles are on their way: asked of their tasks, or come and not uploaded yet
+    /// Whether vector tiles are on their way: asked of their tasks (labels alone too), or come and not uploaded yet
     fn vector_tiles_loading(&self) -> bool;
 
     /// Feature `index` of tile `node` of vector tile layer `id` (a picking's answer): its sublayer, source layer and
@@ -275,7 +337,7 @@ impl<L: LayerState + ?Sized, C> VectorTileMap for Map<L, C> {
                 let waiting = self
                     .arrived_vector_tiles
                     .iter()
-                    .filter(|(l, ..)| *l == id)
+                    .filter(|&&(l, n, _)| l == id && n < LABELS_TASKS)
                     .map(|&(_, n, _)| n);
                 let nodes = drawn.into_iter().chain(waiting).collect();
 
@@ -301,6 +363,7 @@ impl<L: LayerState + ?Sized, C> VectorTileMap for Map<L, C> {
 
     fn vector_tiles_loading(&self) -> bool {
         !self.arrived_vector_tiles.is_empty()
+            || self.vector_labels.values().any(|labels| !labels.asked.is_empty())
             || self.vector_tiles.keys().any(|&id| {
                 self.layers
                     .scene_layer::<VectorLayer>(id)
@@ -402,6 +465,15 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
 
     /// The tile `node` of vector tile layer `id` failed to come at `now` (ms): asked again after a pause
     pub fn vector_tile_failed(&mut self, id: u32, node: u32, now: f64) {
+        if node >= LABELS_TASKS {
+            if let Some(labels) = self.vector_labels.get_mut(&id)
+                && let Some(tile) = labels.asked.remove(&node)
+            {
+                labels.failed.insert(tile, now + RETRY_FIRST_MS);
+            }
+
+            return;
+        }
         if let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) {
             layer.streaming.failed(node, now);
         }
@@ -433,6 +505,28 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         (places, icon_places): (Vec<f32>, Vec<i32>),
     ) -> Result<bool, String> {
         let read = Packed::read(&packed)?;
+
+        // A tile's labels alone (`VectorTileLabels::ask`), placed at the upload step; dropped once no longer asked
+        if node >= LABELS_TASKS {
+            let asked = self.vector_labels.get(&id).and_then(|labels| labels.asked.get(&node));
+            let (Some(&tile), Some(tasks)) = (asked, self.vector_tasks.get(&id)) else {
+                return Ok(false);
+            };
+
+            self.wait_for_upload(
+                id,
+                node,
+                ArrivedTile {
+                    packed,
+                    source: (tasks.source_tile(tile), None),
+                    places,
+                    icon_places,
+                    restyled: None,
+                },
+            );
+
+            return Ok(true);
+        }
 
         // Its styles alone: the tile waiting for its upload takes them, or the one drawn at the next upload
         if read.restyled {
@@ -516,6 +610,22 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         let Some((id, node, tile)) = self.arrived_vector_tiles.pop_front() else {
             return false;
         };
+
+        if node >= LABELS_TASKS {
+            let asked = self
+                .vector_labels
+                .get_mut(&id)
+                .and_then(|labels| labels.asked.remove(&node));
+
+            if let Some((key, (source, labels))) = asked.zip(self.placed_labels(&tile))
+                && let Some(kept) = self.vector_labels.get_mut(&id)
+            {
+                kept.tiles.insert_alone(key, source, labels);
+            }
+
+            return self.vector_tiles_waiting();
+        }
+
         let labels = self.arrived_labels(id, node, &tile);
 
         match self.upload_vector_tile(gpu, (id, node), tile) {
@@ -549,8 +659,16 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
     ) -> Option<(u64, u64, isard_layers::labels::tile::TileLabels)> {
         self.vector_labels.get(&id)?;
 
-        let read = Packed::read(&tile.packed).ok().filter(|read| !read.restyled)?;
         let key = self.layers.scene_layer::<VectorLayer>(id)?.streaming.tree().key(node);
+        let (source, labels) = self.placed_labels(tile)?;
+
+        Some((key, source, labels))
+    }
+
+    /// The labels `tile` carries, their glyphs and icons placed in the atlases, with the key of its source tile; None for
+    /// a tile restyled
+    fn placed_labels(&mut self, tile: &ArrivedTile) -> Option<(u64, isard_layers::labels::tile::TileLabels)> {
+        let read = Packed::read(&tile.packed).ok().filter(|read| !read.restyled)?;
         let [sz, sx, sy] = tile.source.0;
         let mut labels = read.labels();
 
@@ -563,12 +681,13 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         // Placed: their glyphs' bitmaps are the atlas's now
         labels.bitmaps = Vec::new();
 
-        Some((key, tile_key(u8::try_from(sz).unwrap_or(u8::MAX), sx, sy), labels))
+        Some((tile_key(u8::try_from(sz).unwrap_or(u8::MAX), sx, sy), labels))
     }
 
     /// The frame's step for the vector tiles' labels, before its draw: each vector tile layer with labels gives its
-    /// symbol layer the labels of its tiles drawn, joined (`TiledLabels::joined`), when they or the style layers the
-    /// map's zoom shows changed
+    /// symbol layer the labels of its tiles drawn, each drawn deeper than the map's zoom giving way to its tile at that
+    /// level (`TiledLabels::label_tiles`, whose labels not here are asked alone, `VectorTileLabels::ask`), joined
+    /// (`TiledLabels::joined`) when they or the style layers the map's zoom shows changed
     ///
     /// # Errors
     ///
@@ -577,15 +696,30 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         let mut joined = Vec::new();
         // The style layers' zoom ranges are judged by the map's zoom, not by their tiles'
         let zoom = self.nav.camera.zoom;
+        let now = crate::host::now();
 
         for (&id, labels) in &mut self.vector_labels {
-            let (Some(symbols), Some(layer)) = (labels.symbols, self.layers.scene_layer::<VectorLayer>(id)) else {
+            let (Some(symbols), Some(layer), Some(stream), Some(tasks)) = (
+                labels.symbols,
+                self.layers.scene_layer::<VectorLayer>(id),
+                self.vector_tiles.get(&id),
+                self.vector_tasks.get_mut(&id),
+            ) else {
                 continue;
             };
             let tree = layer.streaming.tree();
             let drawn: Vec<u64> = layer.drawn().iter().map(|&node| tree.key(node)).collect();
+            // The map's zoom floored, within the source's levels
+            #[expect(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "clamped to a level"
+            )]
+            let level = zoom.floor().clamp(0.0, f64::from(stream.source.deepest)) as u8;
+            let label_tiles = TiledLabels::label_tiles(&drawn, level.max(stream.source.first_level));
 
-            if let Some(list) = labels.tiles.joined(&drawn, zoom) {
+            labels.ask((&label_tiles, &drawn), tasks, stream.source.deepest, now);
+            if let Some(list) = labels.tiles.joined(&label_tiles, zoom) {
                 joined.push((symbols, list));
             }
         }
@@ -629,6 +763,9 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         ) {
             if all {
                 layer.streaming.invalidate();
+                if let (Some(labels), Some(tasks)) = (self.vector_labels.get_mut(&id), self.vector_tasks.get_mut(&id)) {
+                    labels.ask_again(tasks);
+                }
             } else {
                 layer.streaming.unload_kept();
             }

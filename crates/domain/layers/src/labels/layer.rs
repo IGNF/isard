@@ -18,7 +18,7 @@ use glam::DVec2;
 use isard_data::style::layer::{stops, stops_of};
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Passes, Resources, Span};
 use isard_graphic_engine::renderer::overlay::{DRAPE_MARGIN, Overlay};
-use isard_map::camera::tiles::key_tile;
+use isard_map::camera::tiles::{key_tile, tile_key};
 use isard_rhi::memory::{Buffer, BufferUse, Gpu, Object, TABLE_WIDTH, Table, TableFormat};
 use isard_rhi::memory::{Group, Handle};
 use std::cmp::Reverse;
@@ -238,6 +238,10 @@ impl isard_map::map::layers::Layer for SymbolLayer {}
 pub struct TiledLabels {
     /// Each tile's labels by the tile's key, with the key of the source tile it was cut from
     tiles: HashMap<u64, (u64, TileLabels)>,
+    /// The tiles among `tiles` whose labels came alone, for a tile not drawn (`insert_alone`), and whether they are out of
+    /// date (`alone_outdated`: asked again, shown until their new ones come): let go once no tile drawn lies in them
+    /// (`let_go_alone`)
+    alone: HashMap<u64, bool>,
     /// Each style layer's zoom range, by its index in the labels' style (`set_zooms`): its labels show while the
     /// map's zoom is in it, whatever the zoom of the tile they were cut at
     zooms: Vec<[f64; 2]>,
@@ -265,12 +269,76 @@ impl TiledLabels {
     /// The labels of tile `tile`, cut from source tile `source`, in place of those it had
     pub fn insert(&mut self, tile: u64, source: u64, labels: TileLabels) {
         self.tiles.insert(tile, (source, labels));
+        self.alone.remove(&tile);
         self.joined = None;
+    }
+
+    /// The labels of tile `tile`, cut from source tile `source`, come alone (a labels task: the tile is not drawn)
+    pub fn insert_alone(&mut self, tile: u64, source: u64, labels: TileLabels) {
+        self.insert(tile, source, labels);
+        self.alone.insert(tile, false);
     }
 
     /// Tile `tile` let go: its labels go too
     pub fn remove(&mut self, tile: u64) {
         self.tiles.remove(&tile);
+        self.alone.remove(&tile);
+    }
+
+    /// The labels come alone out of date (the tiles are cut again under a new style): `missing` again, shown until
+    /// their new ones come
+    pub fn alone_outdated(&mut self) {
+        for outdated in self.alone.values_mut() {
+            *outdated = true;
+        }
+    }
+
+    /// The labels come alone let go when no tile of `drawn` (their keys) lies in their tile any more: they stay while
+    /// the map's zoom crosses a level back and forth over the same tiles drawn
+    pub fn let_go_alone(&mut self, drawn: &[u64]) {
+        let tiles = &mut self.tiles;
+
+        self.alone.retain(|&tile, _| {
+            let (z, _, _) = key_tile(tile);
+            let kept = drawn.iter().any(|&d| d == tile || ancestor(d, z) == Some(tile));
+
+            if !kept {
+                tiles.remove(&tile);
+            }
+
+            kept
+        });
+    }
+
+    /// The tiles of `label_tiles` (`label_tiles`) whose labels are not here, or came alone and are out of date: those
+    /// to ask of a labels task
+    pub fn missing<'a>(&'a self, label_tiles: &'a [u64]) -> impl Iterator<Item = u64> + 'a {
+        label_tiles
+            .iter()
+            .copied()
+            .filter(|tile| !self.tiles.contains_key(tile) || self.alone.get(tile) == Some(&true))
+    }
+
+    /// The tiles whose labels show for the tiles `drawn` (their keys): each tile drawn deeper than `level` (the map's
+    /// zoom, floored) gives way to its tile at that level, each tile once, as `MapLibre`'s `coveringTiles` never takes a
+    /// source's tiles deeper than the map's zoom (the drawn tiles go deeper near the camera, `REFINE_PIXELS`). In
+    /// `MapLibre`'s placement order: the deepest level first (the tiles near the camera in a tilted view win the
+    /// collisions over the coarser ones far away), then by column and row
+    #[must_use]
+    pub fn label_tiles(drawn: &[u64], level: u8) -> Vec<u64> {
+        let mut tiles: Vec<u64> = drawn
+            .iter()
+            .map(|&tile| ancestor(tile, level).unwrap_or(tile))
+            .collect();
+
+        tiles.sort_unstable_by_key(|&tile| {
+            let (z, x, y) = key_tile(tile);
+
+            (Reverse(z), x, y)
+        });
+        tiles.dedup();
+
+        tiles
     }
 
     /// The zoom ranges of the style layers of `labels`, the labels' style (`VectorTileLayer::with_labels`: its
@@ -296,26 +364,15 @@ impl TiledLabels {
         }
     }
 
-    /// The labels of the tiles `drawn` (their keys) that have some, joined (`join`) without those of the style layers
-    /// whose zoom range leaves out `zoom`, the map's; None when they are those joined last. A tile deeper than the
-    /// map's zoom (near the camera in a tilted view) holds the labels of style layers shown from its own level: they
-    /// are hidden until the map's zoom gets there, as `MapLibre` hides a layer by the map's zoom
-    /// (`layer.isHidden(transform.zoom)`). The tiles in `MapLibre`'s placement order: the deepest level first (the
-    /// tiles near the camera in a tilted view win the collisions over the coarser ones far away), then by column and
-    /// row
-    pub fn joined(&mut self, drawn: &[u64], zoom: f64) -> Option<JoinedLabels> {
-        let mut present: Vec<u64> = drawn
+    /// The labels of the tiles `label_tiles` (`label_tiles`, in its order) that have some, joined (`join`) without those
+    /// of the style layers whose zoom range leaves out `zoom`, the map's, as `MapLibre` hides a layer by the map's zoom
+    /// (`layer.isHidden(transform.zoom)`); None when they are those joined last
+    pub fn joined(&mut self, label_tiles: &[u64], zoom: f64) -> Option<JoinedLabels> {
+        let present: Vec<u64> = label_tiles
             .iter()
             .copied()
             .filter(|tile| self.tiles.contains_key(tile))
             .collect();
-
-        present.sort_unstable_by_key(|&tile| {
-            let (z, x, y) = key_tile(tile);
-
-            (Reverse(z), x, y)
-        });
-
         let shown: Vec<bool> = self.zooms.iter().map(|&[min, max]| zoom >= min && zoom < max).collect();
 
         if self
@@ -337,6 +394,14 @@ impl TiledLabels {
 
         Some(joined)
     }
+}
+
+/// Tile `tile`'s tile at level `level` when it is deeper (its key), else None
+fn ancestor(tile: u64, level: u8) -> Option<u64> {
+    let (z, x, y) = key_tile(tile);
+    let up = z.checked_sub(level).filter(|&up| up > 0)?;
+
+    Some(tile_key(level, x >> up, y >> up))
 }
 
 /// Where each label's path starts in `labels.paths` (its number of points, its anchor's index, then the points)
@@ -500,7 +565,6 @@ impl Resources for SymbolLayer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use isard_map::camera::tiles::tile_key;
 
     /// A tile's labels of style layers `layers` (one each), ranked `ranks`, at anchors 0, 1, 2…, each with one glyph
     /// quad and, for the first, an icon's
@@ -561,7 +625,8 @@ mod tests {
         tiled.insert(near_east, near_east, tile(&[0], &[0], 10.0));
         tiled.insert(near_west, near_west, tile(&[0], &[0], 20.0));
 
-        let joined = tiled.joined(&[far, near_east, near_west], 16.0).unwrap_or_default();
+        let label_tiles = TiledLabels::label_tiles(&[far, near_east, near_west], 16);
+        let joined = tiled.joined(&label_tiles, 16.0).unwrap_or_default();
         let xs: Vec<f64> = joined.anchors.iter().step_by(2).copied().collect();
 
         assert_eq!(xs, [20.0, 10.0, 0.0]);
@@ -601,5 +666,46 @@ mod tests {
         let joined = tiled.joined(&[near], 16.0).unwrap_or_default();
 
         assert_eq!(joined.quads.len(), QUAD_FLOATS);
+    }
+
+    #[test]
+    fn the_labels_come_from_tiles_no_deeper_than_the_map_s_zoom() {
+        // At map zoom 16.4 the z17 tiles drawn near the camera give way to their z16 tile, each once; the z15 tile far
+        // away gives its own
+        let (near_a, near_b, near_c, far) = (
+            tile_key(17, 10, 20),
+            tile_key(17, 11, 21),
+            tile_key(17, 12, 20),
+            tile_key(15, 2, 5),
+        );
+        let label_tiles = TiledLabels::label_tiles(&[far, near_a, near_b, near_c], 16);
+
+        assert_eq!(label_tiles, [tile_key(16, 5, 10), tile_key(16, 6, 10), far]);
+
+        // Those whose labels are not here are asked alone; they stay while a tile drawn lies in them
+        let mut tiled = TiledLabels::default();
+
+        tiled.insert(far, far, tile(&[0], &[0], 0.0));
+        tiled.insert(near_a, near_a, tile(&[0], &[0], 1.0));
+        assert_eq!(
+            tiled.missing(&label_tiles).collect::<Vec<_>>(),
+            [tile_key(16, 5, 10), tile_key(16, 6, 10)]
+        );
+        tiled.insert_alone(tile_key(16, 5, 10), tile_key(14, 1, 2), tile(&[0], &[0], 10.0));
+
+        let at = |joined: Option<JoinedLabels>| -> Vec<f64> {
+            joined.unwrap_or_default().anchors.iter().step_by(2).copied().collect()
+        };
+
+        // The z17 tile's own labels are not shown: its z16 tile's are
+        assert_eq!(at(tiled.joined(&label_tiles, 16.4)), [10.0, 0.0]);
+        tiled.let_go_alone(&[far, near_b]);
+        assert_eq!(tiled.missing(&label_tiles).count(), 1);
+        // Cut again under a new style: asked again, shown until the new ones come
+        tiled.alone_outdated();
+        assert_eq!(tiled.missing(&label_tiles).count(), 2);
+        assert!(tiled.joined(&label_tiles, 16.4).is_none());
+        tiled.let_go_alone(&[far]);
+        assert_eq!(tiled.missing(&label_tiles).count(), 2);
     }
 }
