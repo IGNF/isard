@@ -49,10 +49,8 @@ pub struct Map<L: ?Sized, C> {
     pub tiles_held: usize,
     /// Tiles were still loading at the last frame
     pub tiles_loading: bool,
-    /// The glyph atlas its symbol layers read (`set_glyph_pages`)
-    pub glyphs: Option<crate::symbols::GlyphAtlas>,
-    /// The icon atlas its symbol layers read (`set_icon_atlas`)
-    pub icons: Option<crate::symbols::IconAtlas>,
+    /// The glyph and icon atlases its symbol layers and patterns read (`add_glyphs`, `add_icon`)
+    pub atlases: isard_graphic_engine::renderer::glyph_atlas::Atlases,
     /// The streaming of its vector tile layers' tiles, by layer id (`set_vector_tile_loading`)
     pub vector_tiles: std::collections::BTreeMap<u32, crate::vector_tiles::VectorTileStream>,
     /// The vector tiles come from their tasks (layer, node), waiting for their upload, the first come first
@@ -137,8 +135,7 @@ impl<L: ?Sized, C> Default for Map<L, C> {
             memory_budget: MEMORY_BUDGET,
             tiles_held: 0,
             tiles_loading: false,
-            glyphs: None,
-            icons: None,
+            atlases: isard_graphic_engine::renderer::glyph_atlas::Atlases::default(),
             vector_tiles: std::collections::BTreeMap::new(),
             arrived_vector_tiles: std::collections::VecDeque::new(),
             vector_tasks: std::collections::BTreeMap::new(),

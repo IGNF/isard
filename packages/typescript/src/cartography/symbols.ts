@@ -376,8 +376,6 @@ export abstract class SymbolLayerBase<P = Properties> extends Layer {
       pieces.push(this.build(features, parts, loaded, from, from + SLICE_FEATURES));
     }
     this.labels = concat(pieces);
-    // The icons packed for them
-    this.host.icons.flush();
     if (this.id >= 0) this.send(this.map.engine, this.id);
     this.map.requestRender();
   }

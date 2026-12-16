@@ -1,7 +1,8 @@
 /**
  * Icons for the symbol layers: the images of a style's sprite (MapLibre's sprite format: a JSON index and a PNG sheet,
  * `@2x` on high-density screens, one sprite or several with their ids) and the application's own (`map.addImage`),
- * packed on first use into an RGBA atlas the engine samples (premultiplied: no dark fringe where it is scaled); and the
+ * packed on first use by the engine into the map's RGBA icon atlas (premultiplied: no dark fringe where it is scaled);
+ * and the
  * layout of an icon around its anchor: by its anchor and offset, or stretched around its text (`icon-text-fit`), by
  * the stretchable zones and the content box of its image when it has them (`stretchX`, `stretchY`, `content`).
  */
@@ -155,45 +156,19 @@ interface IconSource {
   options: ImageOptions;
 }
 
-/** A shelf of the packer: its y, height, and the x of the next free place */
-interface Shelf {
-  y: number;
-  height: number;
-  x: number;
-}
-
-/** The icons of a map and their atlas: a square that doubles as it fills, up to the texture size limit */
+/** The icons of a map: the images of the application and of the sprites, each given to the engine on first use, which
+ * packs it into the map's icon atlas (`isard_graphic_engine::renderer::glyph_atlas`) and says where */
 export class Icons {
-  private size = 256;
-  private data = new Uint8Array(256 * 256 * 4);
-  private shelves: Shelf[] = [];
   private readonly sources = new Map<string, IconSource>();
   /** Icons packed, null for those that cannot be (no pixels, the atlas full) */
   private readonly packed = new Map<string, Icon | null>();
-  private engine: Engine | undefined;
-  /** Rows changed since the last upload: first, end */
-  private dirty: [number, number] | undefined;
+  /** The atlas said once that it is full */
   private full = false;
-  private readonly maxSize: number;
   /** Bumped each time icons are added or removed: labels laid out without some of theirs are laid out again */
   version = 0;
 
-  /** `maxSize`: the GPU's texture size limit if known (the atlas is at most 4096 × 4096) */
-  constructor(maxSize = 4096) {
-    this.maxSize = clamp(maxSize, 256, 4096);
-  }
-
-  /** Sends the whole atlas to an engine (a new one after a device loss) */
-  attach(engine: Engine): void {
-    this.engine = engine;
-    this.dirty = undefined;
-    this.upload();
-  }
-
-  /** Side of the atlas */
-  get atlasSize(): number {
-    return this.size;
-  }
+  /** `engine`: the map's engine of the moment */
+  constructor(private readonly engine: () => Engine) {}
 
   /** An image of the application under `name` (another image of that name is replaced) */
   add(name: string, pixels: Pixels, options: ImageOptions = {}): void {
@@ -245,7 +220,7 @@ export class Icons {
     this.version += 1;
   }
 
-  /** The icon of this name, packed into the atlas on first use; undefined if there is none (`flush` uploads it) */
+  /** The icon of this name, packed into the atlas on first use; undefined if there is none */
   get(name: string): Icon | undefined {
     const hit = this.packed.get(name);
 
@@ -257,37 +232,15 @@ export class Icons {
 
     const icon = this.pack(source);
 
-    this.packed.set(name, icon ?? null);
+    // No engine at the moment (after a GPU loss): packed on its next use
+    if (icon !== false) this.packed.set(name, icon ?? null);
 
-    return icon;
+    return icon || undefined;
   }
 
-  /** Sends the rows changed since the last upload to the engine */
-  flush(): void {
-    const dirty = this.dirty;
-
-    this.dirty = undefined;
-    if (!dirty || !this.engine) return;
-
-    const [y0, y1] = dirty;
-    const row = this.size * 4;
-
-    this.engine.updateIconAtlas(0, y0, this.size, y1 - y0, this.data.subarray(y0 * row, y1 * row));
-  }
-
-  private upload(): void {
-    const engine = this.engine;
-
-    if (!engine) return;
-    engine.setIconAtlas(this.size, this.size);
-
-    const used = this.shelves.reduce((m, s) => Math.max(m, s.y + s.height), 0);
-
-    if (used > 0) engine.updateIconAtlas(0, 0, this.size, used, this.data.subarray(0, used * this.size * 4));
-  }
-
-  /** Copies an icon's pixels into the atlas, premultiplied, with a texel of room around it */
-  private pack(source: IconSource): Icon | undefined {
+  /** Gives an icon's pixels to the engine; undefined when it has no place (no pixels, the atlas full), false when the
+   * map has no engine at the moment */
+  private pack(source: IconSource): Icon | undefined | false {
     const pixels = source.pixels();
     const { x, y, width: w, height: h } = source;
 
@@ -295,28 +248,28 @@ export class Icons {
       return undefined;
     }
 
-    const place = this.place(w + 2, h + 2);
-
-    if (!place) return undefined;
-
-    const [px, py] = [place[0] + 1, place[1] + 1];
+    // Its rows out of the sheet
+    const rgba = new Uint8Array(w * h * 4);
 
     for (let row = 0; row < h; row += 1) {
-      for (let col = 0; col < w; col += 1) {
-        const from = ((y + row) * pixels.width + x + col) * 4;
-        const to = ((py + row) * this.size + px + col) * 4;
-        const a = pixels.data[from + 3] ?? 0;
+      const from = ((y + row) * pixels.width + x) * 4;
 
-        this.data[to] = ((pixels.data[from] ?? 0) * a + 127) / 255;
-        this.data[to + 1] = ((pixels.data[from + 1] ?? 0) * a + 127) / 255;
-        this.data[to + 2] = ((pixels.data[from + 2] ?? 0) * a + 127) / 255;
-        this.data[to + 3] = a;
-      }
+      rgba.set(pixels.data.subarray(from, from + w * 4), row * w * 4);
     }
 
-    const [d0, d1] = this.dirty ?? [place[1], place[1]];
+    // Undefined from the stand-in engine between a GPU loss and the next
+    const place: Uint32Array | undefined = this.engine().addIcon(w, h, rgba);
 
-    this.dirty = [Math.min(d0, place[1]), Math.max(d1, place[1] + h + 2)];
+    if (!place) return false;
+
+    const [px, py] = place;
+
+    if (px === undefined || py === undefined) {
+      if (!this.full) console.warn('isard: the icon atlas is full');
+      this.full = true;
+
+      return undefined;
+    }
 
     const { pixelRatio, sdf, stretchX, stretchY, content } = source.options;
 
@@ -331,49 +284,6 @@ export class Icons {
       stretchY: Array.isArray(stretchY) ? stretchY : undefined,
       content: Array.isArray(content) && content.length === 4 ? content : undefined,
     };
-  }
-
-  /** A free place of `w` × `h` texels (shelves, the atlas doubled when full); undefined once it cannot grow */
-  private place(w: number, h: number): [number, number] | undefined {
-    for (;;) {
-      const shelf = this.shelves.find((s) => s.height >= h && s.height <= h + 8 && s.x + w <= this.size);
-
-      if (shelf) {
-        shelf.x += w;
-
-        return [shelf.x - w, shelf.y];
-      }
-
-      const last = this.shelves.at(-1);
-      const y = last ? last.y + last.height : 0;
-
-      if (y + h <= this.size && w <= this.size) {
-        this.shelves.push({ y, height: h, x: w });
-
-        return [0, y];
-      }
-      if (this.size * 2 > this.maxSize) {
-        if (!this.full) console.warn(`isard: the icon atlas is full (${this.size} × ${this.size})`);
-        this.full = true;
-
-        return undefined;
-      }
-      this.grow();
-    }
-  }
-
-  /** Doubles the atlas; the icons keep their places (texels) */
-  private grow(): void {
-    const size = this.size * 2;
-    const data = new Uint8Array(size * size * 4);
-
-    for (let row = 0; row < this.size; row += 1) {
-      data.set(this.data.subarray(row * this.size * 4, (row + 1) * this.size * 4), row * size * 4);
-    }
-    this.size = size;
-    this.data = data;
-    this.dirty = undefined;
-    this.upload();
   }
 }
 

@@ -4,7 +4,6 @@ pub use crate::engine::{FramePass, PassTimes};
 use crate::render::Shared;
 use crate::render::draw::{self, Encoder};
 use crate::render::layers::raster::{RasterPass, RasterSource};
-use crate::render::layers::symbols::{GlyphAtlas, IconAtlas};
 use crate::render::shared::grid::Grid;
 pub use isard_engine::layer::LayerState;
 use isard_engine::loading::Memory;
@@ -49,9 +48,8 @@ pub struct Frame<'a> {
     pub relief: Option<(&'a RasterSource, f32)>,
     /// What the layers over the ground share
     pub shared: &'a Shared,
-    /// The glyph and icon atlases of the symbol layers, once the page gave them
-    pub glyphs: Option<&'a GlyphAtlas>,
-    pub icons: Option<&'a IconAtlas>,
+    /// The glyph and icon atlases of the symbol layers and patterns
+    pub atlases: &'a isard_graphic_engine::renderer::glyph_atlas::Atlases,
     /// Fog of the atmosphere: color and range (see `Atmosphere::fog`)
     pub fog: Option<([f32; 3], [f32; 2])>,
     /// The frame's number
@@ -109,8 +107,8 @@ impl Frame<'_> {
             now: crate::host::now(),
             float_targets: self.shared.float_targets,
             images: isard_graphic_engine::renderer::frame::FrameImages {
-                icons: self.icons.map(IconAtlas::bound),
-                glyphs: self.glyphs.map(GlyphAtlas::bound),
+                icons: self.atlases.icons.bound(),
+                glyphs: self.atlases.glyphs.bound(),
                 ground_depth: self.ground_image,
                 scene_depth: self.scene_image,
             },

@@ -233,8 +233,9 @@ ships no shader parser. The view's uniforms are the renderer's too (`isard_graph
 | `engine-settings.ts`, `checks.ts` | the options sent to an engine; the checks of a basemap and a network                               |
 
 The map's parts that serve one trade are in its folder: the basemap's layers, a raster's source and the symbols'
-atlases in `cartography/` (`basemap-layers.ts`, `raster.ts`, `symbol-atlases.ts`), the panoramas' files and walk
-in `imagery/panoramas.ts`, the viewsheds and the lines of sight in `analysis/`.
+glyphs and icons in `cartography/` (`basemap-layers.ts`, `raster.ts`, `glyphs.ts`, `icons.ts`; their atlases packed by
+the renderer, `isard_graphic_engine::renderer::glyph_atlas`), the panoramas' files and walk in `imagery/panoramas.ts`,
+the viewsheds and the lines of sight in `analysis/`.
 
 Each `add…` method returns a **layer handle** (a file per kind of layer in its trade's folder: `data/features.ts`,
 `cartography/raster.ts`, `city/tiles3d.ts`…; `layers/layers.ts` their base): a thin object holding the layer's id in
