@@ -540,6 +540,7 @@ export const METHODS = [
   'rangeInit',
   'rangeRings',
   'rank',
+  'ranks',
   'raster',
   'rasterBasemap',
   'rasterStats',

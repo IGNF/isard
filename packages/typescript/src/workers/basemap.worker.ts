@@ -99,8 +99,8 @@ const jobs: { [T in TileWork]: (r: Renderer, work: WorkOf<T>) => Promise<Answer>
  * buffers handed over */
 const vectorTask = async (work: WorkOf<'vectors'>): Promise<Answer> => {
   const vectors = await tileVectors(work);
-  const { layers, anchors, boxes, styles, quads, paths, glyphs, bitmaps, labelIcons } = vectors?.labels ?? {};
-  const labels = [layers, anchors, boxes, styles, quads, paths, glyphs, bitmaps, labelIcons];
+  const { layers, ranks, anchors, boxes, styles, quads, paths, glyphs, bitmaps, labelIcons } = vectors?.labels ?? {};
+  const labels = [layers, ranks, anchors, boxes, styles, quads, paths, glyphs, bitmaps, labelIcons];
 
   return vectors && [{ vectors }, [vectors.packed.buffer, ...labels.flatMap((a) => (a ? [a.buffer] : []))]];
 };

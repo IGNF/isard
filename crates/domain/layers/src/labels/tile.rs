@@ -154,8 +154,13 @@ impl GlyphRanges {
         // The higher style layers first, each in the order it lists them: a tile's labels of a layer follow each other
         found.sort_by_key(|c| std::cmp::Reverse(c.layer));
 
+        // Each numbered in that order before a tile past the source's deepest level keeps its own: the page puts the
+        // labels of the tiles cut from one source tile back in that order (`MapLibre` places an overscaled tile's
+        // symbols as its source lists them)
+        let mut found: Vec<(u32, Candidate)> = (0..).zip(found).collect();
+
         if let Some([lo, hi]) = within {
-            found.retain(|c| {
+            found.retain(|(_, c)| {
                 let at = mercator(c.at.x, c.at.y);
 
                 at.cmpge(lo).all() && at.cmplt(hi).all()
@@ -186,6 +191,9 @@ fn percent_encoded(name: &str) -> String {
 pub struct TileLabels {
     /// Each label's style layer (its index in the style): the higher ones are placed first
     pub layers: Vec<u32>,
+    /// Each label's place in its source tile's labels (the tiles cut from one source tile share its numbering): a
+    /// style layer's labels of those tiles are placed in that order
+    pub ranks: Vec<u32>,
     /// Their anchors (Mercator x, y)
     pub anchors: Vec<f64>,
     /// Their texts' collision boxes (CSS pixels from the anchor)
@@ -505,14 +513,14 @@ fn label_style(
 
 /// The candidates' texts shaped and their icons laid out as the symbol layers take them, with the glyphs their quads
 /// name
-fn shaped(found: &[Candidate], fonts: &Lookup, sprite: &HashMap<String, IconImage>) -> TileLabels {
+fn shaped(found: &[(u32, Candidate)], fonts: &Lookup, sprite: &HashMap<String, IconImage>) -> TileLabels {
     let mut out = TileLabels::default();
     let mut font_numbers: HashMap<&str, i32> = HashMap::new();
     let mut icon_numbers: HashMap<&str, i32> = HashMap::new();
     let mut glyphs_named: HashSet<(u32, u32)> = HashSet::new();
     let mut text_quads: Vec<f32> = Vec::new();
 
-    for c in found {
+    for (rank, c) in found {
         let font = numbered(&mut out.fonts, &mut font_numbers, c.font.as_str()) as u32;
 
         let size = shaped_size(&c.size);
@@ -587,6 +595,7 @@ fn shaped(found: &[Candidate], fonts: &Lookup, sprite: &HashMap<String, IconImag
         let style = label_style(c, (halo, repeat), (flags, direction), text_scale, icon.as_ref());
 
         out.layers.push(c.layer as u32);
+        out.ranks.push(*rank);
         out.anchors.extend([at.x, at.y]);
         out.boxes.extend(text.as_ref().map_or([0.0; 4], |t| {
             [

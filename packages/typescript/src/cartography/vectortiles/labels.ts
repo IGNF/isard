@@ -77,22 +77,42 @@ const placed = (tile: TileLabelArrays, glyphs: Glyphs, icons: Icons, iconPrefix:
 
 /**
  * The labels of the tiles in one list for the symbol layer: the higher style layers first (they win the collisions),
- * and for each style layer the tiles nearest the center first (`tiles` in that order; each tile's labels already
- * by style layer, the higher first); the icons' quads under the glyphs'
+ * and for each style layer the source tiles nearest the center first (`tiles` in that order, `sources[k]` the source
+ * tile `tiles[k]` is cut from), the labels of the tiles cut from one source tile in its order (`ranks`), as `MapLibre`
+ * places an overscaled tile's symbols; the icons' quads under the glyphs'
  */
-const joined = (tiles: readonly PlacedTile[]): Labels => {
+const joined = (tiles: readonly PlacedTile[], sources: readonly string[]): Labels => {
   // Each label's new index, in the order they are placed: each tile's labels of a style layer follow each other (a
   // tile's labels are by style layer, the higher first), so one cursor a tile walks them once
   const order: [tile: number, label: number][] = [];
   const layers = [...new Set(tiles.flatMap((t) => [...t.layers]))].sort((a, b) => b - a);
   const cursors = tiles.map(() => 0);
+  // The tiles by source tile, the source tiles in the order of their first tile
+  const bySource = new Map<string, number[]>();
+
+  sources.forEach((source, k) => bySource.set(source, [...(bySource.get(source) ?? []), k]));
+
+  const groups = [...bySource.values()];
 
   layers.forEach((layer) => {
-    tiles.forEach((t, k) => {
-      let label = cursors[k] ?? 0;
+    groups.forEach((group) => {
+      const start = order.length;
 
-      for (; label < t.layers.length && t.layers[label] === layer; label++) order.push([k, label]);
-      cursors[k] = label;
+      group.forEach((k) => {
+        const t = tiles[k];
+        let label = cursors[k] ?? 0;
+
+        for (; t && label < t.layers.length && t.layers[label] === layer; label++) order.push([k, label]);
+        cursors[k] = label;
+      });
+
+      // One source tile's labels of the layer back in its order
+      if (group.length > 1) {
+        const rank = ([k, label]: [number, number]) => tiles[k]?.ranks[label] ?? 0;
+        const sorted = order.slice(start).sort((a, b) => rank(a) - rank(b));
+
+        order.splice(start, sorted.length, ...sorted);
+      }
     });
   });
 
@@ -318,7 +338,21 @@ export const labels = (context: VectorTilesContext, options: LabelsOptions = {})
       }, RETRY_LABELS_MS);
     }
 
-    symbol.setLabels(joined(lists.filter((list) => list !== undefined)));
+    // Each tile's source tile (the tiles past the source's deepest level are cut from one there)
+    const present = keys.flatMap((k, i) => {
+      const tile = lists[i];
+      const [z, x, y] = parseTileKey(k);
+      const shift = 2 ** (z - Math.min(z, maxzoom));
+
+      return tile ? [{ tile, source: tileKey(Math.min(z, maxzoom), Math.floor(x / shift), Math.floor(y / shift)) }] : [];
+    });
+
+    symbol.setLabels(
+      joined(
+        present.map((p) => p.tile),
+        present.map((p) => p.source),
+      ),
+    );
   };
   // The style failed to load: reported by `ready`
   const refresh = () => {

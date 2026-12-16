@@ -129,6 +129,8 @@ export type BasemapResponse =
  */
 export interface TileLabelArrays {
   layers: Uint32Array;
+  /** Each label's place in its source tile's labels, shared by the tiles cut from it */
+  ranks: Uint32Array;
   anchors: Float64Array;
   boxes: Float32Array;
   styles: Float32Array;

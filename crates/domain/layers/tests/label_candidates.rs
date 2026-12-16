@@ -4,6 +4,7 @@
 //! along lines, and every label's text, place and style values.
 
 use flate2::read::GzDecoder;
+use glam::DVec2;
 use isard_layers::labels::candidates::{Candidate, LabelStyle, LabelTile, Overlap, Size, candidates};
 use isard_layers::labels::glyphs;
 use isard_layers::labels::placement::{LABEL_FLOATS, QUAD_FLOATS};
@@ -368,6 +369,79 @@ fn a_tile_task_labels_its_tile_with_the_glyph_ranges_it_fetches() {
     }
     // The ranges read are kept: the same tile labels at once the second time
     assert_eq!(ranges.label(&labels, &layers, &tile, None).1, Vec::new());
+}
+
+#[test]
+fn the_tiles_cut_from_a_source_tile_put_back_by_rank_give_its_labels_in_its_order() {
+    let fixture: Value =
+        serde_json::from_str(&std::fs::read_to_string(format!("{ROOT}/tests/fixtures/label-candidates.json")).unwrap())
+            .unwrap();
+    let recorded = Recorded::new();
+    let case = &fixture["cases"][0];
+    let style =
+        Json::parse(&String::from_utf8(recorded.bytes(case["style"].as_str().unwrap()).unwrap()).unwrap()).unwrap();
+    let labels = LabelStyle::from_json(&style);
+    let ranges = GlyphRanges::new(style.get("glyphs").and_then(Json::as_str).unwrap());
+    let t = numbers(&case["tile"]);
+    let (z, x, y) = (t[0] as u32, t[1] as u32, t[2] as u32);
+    let url = fixture["tiles"]
+        .as_str()
+        .unwrap()
+        .replace("{z}", &z.to_string())
+        .replace("{x}", &x.to_string())
+        .replace("{y}", &y.to_string());
+    let layers = mvt::decode(&recorded.bytes(&url).unwrap(), |name| labels.reads(name)).unwrap();
+    // The source tile drawn a level past its own, whole, then as its four tiles there
+    let tile = LabelTile {
+        z,
+        x,
+        y,
+        zoom: f64::from(z + 1),
+        roofs: false,
+    };
+    let whole = block_on(label_with_glyphs(
+        (&recorded, &recorded),
+        &ranges,
+        &labels,
+        &layers,
+        &tile,
+    ));
+    let n = f64::from(1_u32 << (z + 1));
+    let mut cut: Vec<(u32, u32, [f64; 2])> = [(0, 0), (1, 0), (0, 1), (1, 1)]
+        .into_iter()
+        .flat_map(|(dx, dy)| {
+            let at = DVec2::new(f64::from(2 * x + dx), f64::from(2 * y + dy)) / n;
+            let part = ranges.label(&labels, &layers, &tile, Some([at, at + 1.0 / n])).0;
+
+            (0..part.layers.len())
+                .map(|i| {
+                    (
+                        part.layers[i],
+                        part.ranks[i],
+                        [part.anchors[2 * i], part.anchors[2 * i + 1]],
+                    )
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect();
+
+    cut.sort_by_key(|&(layer, rank, _)| (std::cmp::Reverse(layer), rank));
+
+    let anchors: Vec<[f64; 2]> = cut.iter().map(|&(_, _, a)| a).collect();
+    // The whole tile's labels in the four (one on its edge, a rounding apart in Mercator, may fall out of them)
+    let (lo, hi) = (
+        DVec2::new(f64::from(x), f64::from(y)) * 2.0 / n,
+        DVec2::new(f64::from(x + 1), f64::from(y + 1)) * 2.0 / n,
+    );
+    let expected: Vec<[f64; 2]> = whole
+        .anchors
+        .chunks(2)
+        .filter(|a| DVec2::new(a[0], a[1]).cmpge(lo).all() && DVec2::new(a[0], a[1]).cmplt(hi).all())
+        .map(|a| [a[0], a[1]])
+        .collect();
+
+    assert!(!expected.is_empty());
+    assert_eq!(anchors, expected);
 }
 
 #[test]

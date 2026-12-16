@@ -109,6 +109,7 @@ export const tileVectors = async (work: WorkOf<'vectors'>): Promise<TileVectors 
     t.anchors().length > 0
       ? {
           layers: t.layers(),
+          ranks: t.ranks(),
           anchors: t.anchors(),
           boxes: t.boxes(),
           styles: t.styles(),

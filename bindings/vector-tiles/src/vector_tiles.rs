@@ -299,6 +299,12 @@ impl PreparedVectorTile {
         self.labels.bitmaps.clone()
     }
 
+    /// Each label's place in its source tile's labels
+    #[must_use]
+    pub fn ranks(&self) -> Vec<u32> {
+        self.labels.ranks.clone()
+    }
+
     /// Each label's icon, its number in `icons` (-1: none)
     #[must_use]
     #[wasm_bindgen(js_name = labelIcons)]
