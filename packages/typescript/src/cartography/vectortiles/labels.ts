@@ -3,7 +3,7 @@
  * view, shaped in the page once per tile, placed by the engine in a symbol layer of their own.
  */
 
-import { ExtrusionLayer } from '../../city/extrusions.api.ts';
+import { ExtrusionLayerBase } from '../../city/extrusions.ts';
 import type { Feature, Size } from '../../data/features.ts';
 import type { BasemapWork } from '../../decoding/basemap/protocol.ts';
 import type { Layer } from '../../layers/layers.ts';
@@ -114,7 +114,7 @@ const labelsKey = (z: number, x: number, y: number, zoom: number): string =>
 /** Whether a layer of the basemap raises its buildings: its extrusions, or a style layer `fill-extrusion` of its
  * vectors shown */
 const raisesBuildings = (layer: Layer): boolean =>
-  layer instanceof ExtrusionLayer ||
+  layer instanceof ExtrusionLayerBase ||
   (layer instanceof VectorLayerBase &&
     layer.getStyle().layers.some((l) => l.type === 'fill-extrusion' && l.layout?.visibility !== 'none'));
 
