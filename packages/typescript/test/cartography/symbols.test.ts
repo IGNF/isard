@@ -4,6 +4,7 @@ import type { Glyph } from '../../src/cartography/glyphs.ts';
 import { Icons } from '../../src/cartography/icons.ts';
 import { SymbolLayer, type SymbolOptions } from '../../src/cartography/symbols.api.ts';
 import type { Feature } from '../../src/data/features.ts';
+import { fakeAtlases } from './fake-atlases.ts';
 
 /** Glyphs of every code point but those of `missing`, as a font file would give them */
 function fakeGlyphs(missing = new Set<number>()) {
@@ -12,7 +13,7 @@ function fakeGlyphs(missing = new Set<number>()) {
     Array.from({ length: 96 }, (_, k) => 32 + k)
       .filter((c) => !missing.has(c))
       .forEach((c) => {
-        map.set(c, { width: 10, height: 14, left: 1, top: 12, advance: 12, x: c * 4, y: 0, page: 0 });
+        map.set(c, { width: 10, height: 14, left: 1, top: 12, advance: 12, x: c * 4, y: 0 });
       });
   };
 
@@ -40,7 +41,11 @@ function fakeGlyphs(missing = new Set<number>()) {
 type P = { text: string; icon?: string };
 
 /** A layer on a recording engine; `sent()` waits for the next labels sent */
-const layer = (glyphs = fakeGlyphs(), style: Partial<SymbolOptions<P>> = {}, icons = new Icons()) => {
+const layer = (
+  glyphs = fakeGlyphs(),
+  style: Partial<SymbolOptions<P>> = {},
+  icons = new Icons(() => fakeAtlases() as never),
+) => {
   let resolve: (args: unknown[]) => void = () => {};
   const engine = new Proxy(
     {},
@@ -133,7 +138,7 @@ describe('repeat distance', () => {
 
 describe('icons', () => {
   test('a label with its icon: both flagged, the icon box and scale sent, the icon quads under the glyphs', async () => {
-    const icons = new Icons();
+    const icons = new Icons(() => fakeAtlases() as never);
 
     icons.add('poi', image(20, 10), { pixelRatio: 2 });
 
@@ -181,7 +186,7 @@ describe('icons', () => {
   });
 
   test('an image added later lays the labels missing it out again', async () => {
-    const icons = new Icons();
+    const icons = new Icons(() => fakeAtlases() as never);
     const { symbols, next } = layer(fakeGlyphs(), { icon: (p) => p.icon ?? '' }, icons);
     const a = [point('a', 1, 'pin')];
 
@@ -191,7 +196,7 @@ describe('icons', () => {
   });
 
   test('a shield stretched around its text, turning with it along its line; overlaps and optional parts', async () => {
-    const icons = new Icons();
+    const icons = new Icons(() => fakeAtlases() as never);
 
     icons.add('shield', image(10, 10));
 
@@ -275,7 +280,7 @@ describe('icons', () => {
   });
 
   test('an icon turning with the map at a point takes the east as its direction', async () => {
-    const icons = new Icons();
+    const icons = new Icons(() => fakeAtlases() as never);
 
     icons.add('arrow', image(4, 4));
 

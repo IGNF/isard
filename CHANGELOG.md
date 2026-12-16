@@ -446,6 +446,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   again. `Overlap` is exported from the generated types. The internal `setGroups` is gone (nothing used it since the
   vector basemaps' labels are made by their tiles' task). The generator writes a layer's own settings and the methods
   setting one of their fields over a hand-written base that is not a `FeatureLayer`.
+- The labels' glyph and icon atlases are packed by the renderer (`isard_graphic_engine::renderer::glyph_atlas`), the
+  same on the web and natively: the page gives a range's glyph bitmaps or an icon's pixels to the engine
+  (`addGlyphs`, `addIcon`), which packs them, writes the rows changed to the GPU and says where; after a GPU loss the
+  new engine takes the atlases of the one lost (`takeAtlases`, `adoptAtlases`), the places given so far staying valid.
+  The page's atlases (`symbol-atlases.ts`, the packing of `Glyphs` and `Icons`) and the engine calls `setGlyphPages`,
+  `updateGlyphPage`, `setGlyphAtlas`, `updateGlyphAtlas`, `setIconAtlas`, `updateIconAtlas` are gone; the native
+  app's labels give their glyphs to the same atlas.
 
 ### Added
 

@@ -249,18 +249,31 @@ describe('device loss', () => {
     expect(made?.args('addLines')).toEqual([]);
   });
 
-  test('glyphs arriving after destroy go to the engine that does nothing', async () => {
+  test('icons asked for after destroy go to the engine that does nothing', async () => {
     const map = await create();
     const engine = engineOf(map);
-    const glyphs = map.glyphs;
+    const icons = map.icons;
 
     map.destroy();
 
     const calls = engine.calls.length;
 
-    // A range arriving late uploads its page
-    (glyphs as unknown as { flush(): void }).flush();
+    icons.add('late', { width: 1, height: 1, data: new Uint8Array(4) });
+    expect(icons.get('late')).toBeUndefined();
     expect(engine.calls.length).toBe(calls);
+  });
+
+  test('the glyph and icon atlases move to the engine made after a GPU loss', async () => {
+    const map = await create();
+    const lost = engineOf(map);
+
+    await loseDevice(map);
+    await restoreDevice();
+
+    const made = FakeEngine.instances.at(-1);
+
+    expect(made).not.toBe(lost);
+    expect(made?.args('adoptAtlases')).toEqual([[{ atlases: true }]]);
   });
 });
 
