@@ -946,7 +946,7 @@ impl Along<'_> {
     /// `spacing` (widened to the text's length and a quarter spacing for a long text). A piece that comes from the
     /// neighbouring tile is labelled from half a spacing at the zoom of the tile's data (past it, `overscaling` times
     /// that); a piece that starts in the tile from as soon as the text fits, two characters in; a piece too short for
-    /// that at its middle. `half`: half the text's length (tile units)
+    /// that at its middle. Only where the whole text lies on the piece. `half`: half the text's length (tile units)
     fn texts(&self, line: &[DVec2], label: &AlongLine, half: f64) -> Vec<Candidate> {
         let extent = self.extent;
         let spacing = label.spacing;
@@ -976,13 +976,20 @@ impl Along<'_> {
             } else {
                 ((half + 2.0 * label.size) * self.overscaling) % every
             };
+            // The text must fit on the piece both sides of its anchor, as `MapLibre`'s `resample` keeps them: an
+            // anchor where a piece comes in from the neighbouring tile has no line behind it (its text would follow a
+            // line of no length)
+            let fits = |a: &lines::Along| a.distance - half >= 0.0 && a.distance + half <= length;
             let mut anchors: Vec<_> = lines::every(&piece, every, Some(first))
                 .into_iter()
-                .filter(|a| a.at.x < extent && a.at.y < extent)
+                .filter(|a| a.at.x < extent && a.at.y < extent && fits(a))
                 .collect();
 
             if anchors.is_empty() && !continued {
-                anchors = lines::every(&piece, every, Some(length / 2.0));
+                anchors = lines::every(&piece, every, Some(length / 2.0))
+                    .into_iter()
+                    .filter(fits)
+                    .collect();
             }
             for anchor in anchors {
                 let s = anchor.distance;

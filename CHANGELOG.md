@@ -1069,6 +1069,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- A basemap's text along a line is no longer anchored where the line comes in from the next tile, its text following
+  a line of no length (drawn flat, across its street, near the camera in a tilted view): as MapLibre's `resample`,
+  a text along a line is placed only where it fits on the line both sides of its anchor.
+
 - A calibrated panorama's `heading` counts from true north, as documented: the file's heading in the CRS's grid plus
   the grid's north there (`gridNorth`), as its images already were (#508). The starting view of `enter()` turns by that
   convergence (some 0.5° in Paris, 5.4° at Brest in Lambert-93).

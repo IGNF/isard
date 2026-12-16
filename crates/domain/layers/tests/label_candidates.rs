@@ -1,7 +1,8 @@
 //! The label candidates against the basemap workers' job they replaced (`tests/fixtures/label-candidates.json`, written
 //! from that job, `worker/labels.ts`, by a script deleted with it): the same tiles of the
 //! `vector-3d` and `vector` examples with their styles, the glyph ranges the visual tests recorded measuring the texts
-//! along lines, and every label's text, place and style values.
+//! along lines, and every label's text, place and style values (along lines, those whose text fits on its line, as
+//! `MapLibre` places them).
 
 use flate2::read::GzDecoder;
 use glam::DVec2;
@@ -294,15 +295,39 @@ fn tiles_are_labelled_as_the_workers_labelled_them() {
         let expected = case["labels"].as_array().unwrap();
         let what = format!("{} {url} at {}", case["style"], tile.zoom);
 
+        // The labels at points as the job's, in its order
+        let points: Vec<&Candidate> = got.iter().filter(|g| g.along.is_none()).collect();
+        let expected_points: Vec<&Value> = expected.iter().filter(|e| e.get("along").is_none()).collect();
+
         assert_eq!(
-            got.len(),
-            expected.len(),
+            points.len(),
+            expected_points.len(),
             "{what}: {:?}",
-            got.iter().map(|l| &l.text).collect::<Vec<_>>()
+            points.iter().map(|l| &l.text).collect::<Vec<_>>()
         );
-        for (i, (g, e)) in got.iter().zip(expected).enumerate() {
+        for (i, (g, e)) in points.iter().zip(expected_points).enumerate() {
             same_label(&format!("{what} label {i} {:?}", g.text), g, e, tile.zoom);
         }
+
+        // Along lines, the job also kept the anchors where the text does not fit on its line both sides (`MapLibre`'s
+        // `resample` leaves them out, and labels such a line's middle instead): the others as the job's
+        let along: Vec<&Candidate> = got.iter().filter(|g| g.along.is_some()).collect();
+        let mut kept = 0;
+
+        for (i, g) in along.iter().enumerate() {
+            let same = expected.iter().find(|e| {
+                e["text"] == g.text.as_str()
+                    && e["layer"].as_u64() == Some(g.layer as u64)
+                    && close(g.at.x, e["lon"].as_f64().unwrap(), DEGREES)
+                    && close(g.at.y, e["lat"].as_f64().unwrap(), DEGREES)
+            });
+
+            if let Some(e) = same {
+                same_label(&format!("{what} along {i} {:?}", g.text), g, e, tile.zoom);
+                kept += 1;
+            }
+        }
+        assert!(kept > 0, "{what}: {kept} of the job's labels along lines");
     }
 }
 
@@ -347,11 +372,22 @@ fn a_tile_task_labels_its_tile_with_the_glyph_ranges_it_fetches() {
         &tile,
     ));
     let count = got.layers.len();
-    let texts = case["labels"]
-        .as_array()
-        .unwrap()
+    // The candidates measured with the same recorded glyphs
+    let glyphs_url = style.get("glyphs").and_then(Json::as_str).unwrap();
+    let advance = |font: &str, c: char| {
+        let start = u32::from(c) / 256 * 256;
+        let url = glyphs_url
+            .replace("{fontstack}", &font.replace(' ', "%20"))
+            .replace("{range}", &format!("{start}-{}", start + 255));
+
+        recorded
+            .bytes(&url)
+            .and_then(|bytes| glyphs::read(&bytes).unwrap().into_iter().find(|g| g.id == u32::from(c)))
+            .map(|g| f64::from(g.advance))
+    };
+    let texts = candidates(&labels, &layers, &tile, advance)
         .iter()
-        .filter(|l| l["text"] != "")
+        .filter(|l| !l.text.is_empty())
         .count();
 
     // Every text with ink shaped: as many labels as the candidates with a text, give or take the texts of no glyph
@@ -553,4 +589,38 @@ fn a_tile_task_packs_its_labels_with_the_tile() {
     assert!(std::str::from_utf8(whole.label_fonts).unwrap().contains("Noto Sans"));
     // The fills drawn as before, from the same decoded tile
     assert_ne!(whole.fill_points.len(), 0);
+}
+
+#[test]
+fn a_text_along_a_line_is_not_anchored_where_its_line_comes_in_from_the_next_tile() {
+    // `camera-controls`' tile at 16, overscaled 4 times: half a spacing times 4 is a whole spacing, the first anchor
+    // of a line coming in from the next tile at its very start, where its text has no line behind it
+    let recorded = Recorded::new();
+    let style = Json::parse(
+        &String::from_utf8(recorded.bytes("https://tiles.openfreemap.org/styles/liberty").unwrap()).unwrap(),
+    )
+    .unwrap();
+    let labels = LabelStyle::from_json(&style);
+    let bytes = recorded
+        .bytes("https://tiles.openfreemap.org/planet/20261011_080001_pt/14/8299/5636.pbf")
+        .unwrap();
+    let layers = mvt::decode(&bytes, |name| labels.reads(name)).unwrap();
+    let tile = LabelTile {
+        z: 14,
+        x: 8299,
+        y: 5636,
+        zoom: 16.0,
+        roofs: false,
+    };
+    let curved: Vec<Candidate> = candidates(&labels, &layers, &tile, |_, _| None)
+        .into_iter()
+        .filter(|c| c.path.is_some())
+        .collect();
+
+    assert_ne!(curved, Vec::<Candidate>::new());
+    for c in &curved {
+        let path = c.path.as_ref().unwrap();
+
+        assert!(path.windows(2).any(|s| s[0] != s[1]), "{:?} at {:?}", c.text, c.at);
+    }
 }
