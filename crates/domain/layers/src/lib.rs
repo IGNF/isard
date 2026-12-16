@@ -14,8 +14,8 @@
 //!   and placed, their draws listed each frame
 //! - `lidar` (feature `lidar`): point clouds, their formats read (COPC, EPT, Potree, LAS and LAZ), their points placed
 //!   and made into vertices, their colors, the files of a cloud cut in tiles
-//! - `labels`: today the glyph ranges of the labels read
 //! - `fields` (feature `fields`): a weather or ocean model's files (GRIB2, classic NetCDF) read into grids
+//! - `labels`: today the glyph ranges of the labels read
 //!
 //! The other modules (the rest of `fields`, `imagery`, `backdrop`), the rest of `lidar` (its traversal, tasks and
 //! layer), of `feature_layers`, of `relief`

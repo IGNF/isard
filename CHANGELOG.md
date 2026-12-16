@@ -1074,6 +1074,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - A calibrated panorama's `heading` counts from true north, as documented: the file's heading in the CRS's grid plus
   the grid's north there (`gridNorth`), as its images already were (#508). The starting view of `enter()` turns by that
   convergence (some 0.5° in Paris, 5.4° at Brest in Lambert-93).
+- The trees, street lamps and furniture of a vector basemap held the main thread while the map moved (`trees`: 44 ms
+  of main thread a frame, 66 long tasks over a drag): every frame each model layer worked out again, for a hundred
+  thousand instances, their Mercator positions and their latitudes' cosines to pick those in view, twice with a sun.
+  Their spheres are now kept while the instances and the relief under them stay the same
+  (`isard_layers::city::models::InstanceSpheres`), the camera's picked once a frame, the sun's merged with it, and the
+  instances' matrices built in three by three: 18 ms a frame and half the long tasks' time, measured under load.
 
 ### Removed
 

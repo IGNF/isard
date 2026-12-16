@@ -119,6 +119,10 @@ name = "relief"
 harness = false
 
 [[bench]]
+name = "models"
+harness = false
+
+[[bench]]
 name = "lidar"
 harness = false
 required-features = ["laz", "brotli"]
