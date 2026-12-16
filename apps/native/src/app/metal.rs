@@ -10,12 +10,11 @@
 
 use super::Arrived;
 use super::controls::{Controls, Gestures};
-use super::labels::Labels;
 use super::map::{Basemap, View};
 use super::network::{self, Shared, Wake};
 use super::placed::PlacedThings;
 use super::target::{MapTarget, Picked};
-use super::vectors::{BUILDINGS, SharedStyle, VectorLayer};
+use super::vectors::{BUILDINGS, LABELS, SharedStyle, VectorLayer};
 use isard_engine::host::native::{Images, run_tasks, set_images, set_network};
 use isard_engine::layer::SceneLayer;
 use isard_engine::map::{FrameHooks, LayerSlots, Layers, Map, Slot, Step};
@@ -198,8 +197,8 @@ pub struct Drawing {
     shadows: Shadows,
     /// It is night (N toggles it)
     night: bool,
-    /// The labels of OpenFreeMap's tiles, fed once a frame, and their placement (the page's)
-    labels: Option<Labels>,
+    /// The labels of OpenFreeMap's tiles, fed once a frame (as on wgpu), and their placement (the page's)
+    labels: Option<VectorLayer>,
     /// The trees, lamps and furniture asked for, given to the map once its style is loaded (as on wgpu)
     placed: Option<PlacedThings>,
     placement: isard_engine::symbols::Placement,
@@ -542,7 +541,7 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Drawing {
         let mut labels = self.labels.take();
 
         if let Some(labels) = &mut labels {
-            labels.update(self, self.now);
+            self.waiting |= labels.update(self);
         }
         let mut placed = self.placed.take();
 
@@ -612,6 +611,8 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Drawing {
     fn draw(&mut self, output: Output<'_>) -> Result<bool, String> {
         // The glyphs and icons added since the last frame
         self.map.atlases.upload(self.renderer.memory())?;
+        // The vector tiles' labels, joined again when their tiles drawn changed
+        self.map.show_vector_tile_labels(self.renderer.memory())?;
         self.draw_frame(output)
     }
 
@@ -803,7 +804,7 @@ impl Drawing {
             Err(error) => eprintln!("isard-native: the buildings: {error}"),
         }
         drawing.placed = Some(PlacedThings::new(&options.placed, &shared, &style, wake));
-        match Labels::new(&mut drawing, &shared, &style, wake) {
+        match VectorLayer::new(&mut drawing, LABELS, (&shared, &style), wake) {
             Ok(labels) => drawing.labels = Some(labels),
             Err(error) => eprintln!("isard-native: the labels: {error}"),
         }
@@ -1467,10 +1468,6 @@ impl MapTarget for Drawing {
         self.map.layers.set_rank(id, isard_map::map::layers::Rank::KeptOnTop);
     }
 
-    fn add_glyphs(&mut self, fonts: &[String], glyphs: &[u32], bitmaps: &[u8]) -> Result<Vec<i32>, String> {
-        Ok(self.map.add_glyphs(fonts, glyphs, bitmaps))
-    }
-
     fn set_symbol_layer(
         &mut self,
         id: u32,
@@ -1484,25 +1481,6 @@ impl MapTarget for Drawing {
         if let Some(layer) = self.map.layers.scene_layer_mut::<SymbolLayer>(id) {
             layer.set_style((size, opacity), (min_zoom, max_zoom), (visible, occluded));
         }
-    }
-
-    fn set_symbols(
-        &mut self,
-        id: u32,
-        anchors: &[f64],
-        boxes: &[f32],
-        styles: &[f32],
-        quads: &[f32],
-        paths: &[f64],
-    ) -> Result<(), String> {
-        match self.map.layers.scene_layer_mut::<SymbolLayer>(id) {
-            Some(layer) => layer.set_labels(self.renderer.memory(), (anchors, boxes, styles), quads, paths),
-            None => Ok(()),
-        }
-    }
-
-    fn bounds(&self) -> Box<[f64]> {
-        Box::new(self.map.bounds())
     }
 
     fn move_to(&mut self, pose: Pose, movement: Movement) {

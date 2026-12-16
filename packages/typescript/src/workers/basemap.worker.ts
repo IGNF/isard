@@ -14,7 +14,7 @@
  * This module answers the page's messages (typed in `../decoding/basemap/protocol.ts`), each work run by its job (`jobs`); the
  * jobs are in their trades' `worker/` folders: the images (`cartography/worker/`), the trees, lamps and furniture
  * placed (`city/worker/`); what they share in `decoding/basemap/`: their messages (`protocol.ts`), their state
- * (`tiles.ts`), a tile prepared for the engine and a tile's labels (`geometry.ts`, by the vector tiles module),
+ * (`tiles.ts`), a tile prepared for the engine with its labels (`geometry.ts`, by the vector tiles module),
  * points along lines (`lines.ts`).
  */
 
@@ -84,13 +84,11 @@ const jobs: { [T in TileWork]: (r: Renderer, work: WorkOf<T>) => Promise<Answer>
 };
 
 /** A vector layer's task (`geometry.ts`): its tile prepared with its labels (or its styles alone, restyled), its
- * buffers handed over */
+ * buffer handed over */
 const vectorTask = async (work: WorkOf<'vectors'>): Promise<Answer> => {
   const vectors = await tileVectors(work);
-  const { layers, ranks, anchors, boxes, styles, quads, paths, glyphs, bitmaps, labelIcons } = vectors?.labels ?? {};
-  const labels = [layers, ranks, anchors, boxes, styles, quads, paths, glyphs, bitmaps, labelIcons];
 
-  return vectors && [{ vectors }, [vectors.packed.buffer, ...labels.flatMap((a) => (a ? [a.buffer] : []))]];
+  return vectors && [{ vectors }, [vectors.packed.buffer]];
 };
 
 /** The answer to a work: a vector layer's task, or a renderer's job */

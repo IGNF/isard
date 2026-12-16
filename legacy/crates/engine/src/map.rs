@@ -58,6 +58,12 @@ pub struct Map<L: ?Sized, C> {
     pub arrived_vector_tiles: std::collections::VecDeque<(u32, u32, crate::api::ArrivedTile)>,
     /// Where each vector tile layer's tiles are prepared (the page's workers, native threads) and their style
     pub vector_tasks: std::collections::BTreeMap<u32, isard_layers::vector_tiles::layer::VectorTileTasks>,
+    /// The labels of the vector tile layers that have some, by layer id: the symbol layer they show in, each tile's
+    /// labels placed in the atlases (`set_vector_tile_labels`, `show_vector_tile_labels`)
+    pub vector_labels: std::collections::BTreeMap<u32, crate::vector_tiles::VectorTileLabels>,
+    /// The tiles' labels of the engine this one replaces, by the labels' style (`take_tile_labels`): a layer of the same
+    /// labels takes them (`set_vector_tile_layer`)
+    pub moved_labels: Vec<(String, isard_layers::labels::layer::TiledLabels)>,
     /// Where its model layers' files are loaded (the page's decoding workers, native threads), by layer id
     pub model_files: isard_layers::city::models::file::ModelFiles,
     /// The things placed in vector tiles around the view (trees, lamps, furniture), by the first of the model layers
@@ -139,6 +145,8 @@ impl<L: ?Sized, C> Default for Map<L, C> {
             vector_tiles: std::collections::BTreeMap::new(),
             arrived_vector_tiles: std::collections::VecDeque::new(),
             vector_tasks: std::collections::BTreeMap::new(),
+            vector_labels: std::collections::BTreeMap::new(),
+            moved_labels: Vec::new(),
             model_files: isard_layers::city::models::file::ModelFiles::default(),
             placed: std::collections::BTreeMap::new(),
             follows: std::collections::BTreeMap::new(),

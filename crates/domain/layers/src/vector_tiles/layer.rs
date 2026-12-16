@@ -62,6 +62,8 @@ pub struct VectorTileLayer {
     roofs: RoofMode,
     /// Its fills and lines draped by a raster layer in their place: the tiles cut without their features
     draped: bool,
+    /// Its tiles' labels, if it has some (`with_labels`)
+    labels: Option<String>,
 }
 
 impl VectorTileLayer {
@@ -84,6 +86,7 @@ impl VectorTileLayer {
             max_zoom,
             roofs,
             draped: false,
+            labels: None,
         };
 
         layer.rules()?;
@@ -114,6 +117,50 @@ impl VectorTileLayer {
             (&loaded.tiles, loaded.max_zoom),
             roofs,
         )
+    }
+
+    /// The layer with its tiles' labels: `labels`, a JSON object of the style's `symbol` and `fill-extrusion` layers
+    /// (`layers`, numbered as in the style), its `glyphs` URL, its sprite's index (`sprite`) and whether a label in a
+    /// building stands on its roof (`roofs`), as the tasks read it (`TaskStyle::read`). Each tile's task then gives its
+    /// labels with its geometry, the tile decoded once for both, as `MapLibre` builds all the style layers of a source's
+    /// tile in one pass
+    #[must_use]
+    pub fn with_labels(self, labels: String) -> Self {
+        Self {
+            labels: Some(labels),
+            ..self
+        }
+    }
+
+    /// The layer with the labels of `loaded`'s `symbol` layers that `keep` keeps, from its glyphs, without its sprite
+    /// (the native application has no icons yet), a label in a building on its roof when `roofs`
+    #[must_use]
+    pub fn with_style_labels(self, loaded: &LoadedStyle, keep: impl Fn(&Json) -> bool, roofs: bool) -> Self {
+        let layers: Vec<String> = loaded
+            .style
+            .get("layers")
+            .and_then(Json::as_array)
+            .into_iter()
+            .flatten()
+            .filter(|layer| match layer.get("type").and_then(Json::as_str) {
+                Some("symbol") => keep(layer),
+                Some("fill-extrusion") => true,
+                _ => false,
+            })
+            .map(Json::to_string)
+            .collect();
+        let glyphs = loaded.style.get("glyphs").cloned().unwrap_or(Json::Null);
+
+        self.with_labels(format!(
+            r#"{{"glyphs":{glyphs},"roofs":{roofs},"layers":[{}],"sprite":{{}}}}"#,
+            layers.join(",")
+        ))
+    }
+
+    /// Its tiles' labels as `with_labels` was given them, None without
+    #[must_use]
+    pub fn labels(&self) -> Option<&str> {
+        self.labels.as_deref()
     }
 
     /// The first level whose tiles hold something it draws: the least `minzoom` of its style layers (0 if one has none)
@@ -164,7 +211,12 @@ impl VectorTileLayer {
             })
             .collect();
 
-        TaskStyle::to_json(&Json::Array(cut).to_string(), &self.tiles, self.max_zoom, self.roofs)
+        let json = TaskStyle::to_json(&Json::Array(cut).to_string(), &self.tiles, self.max_zoom, self.roofs);
+
+        match &self.labels {
+            Some(labels) => format!(r#"{},"labels":{labels}}}"#, json.strip_suffix('}').unwrap_or(&json)),
+            None => json,
+        }
     }
 
     /// Its fills and lines draped by a raster layer in their place, or drawn as geometry; whether that changed (the
@@ -223,6 +275,12 @@ pub struct VectorTileTasks {
 }
 
 impl VectorTileTasks {
+    /// Its tiles' labels (`VectorTileLayer::with_labels`), once its style is known
+    #[must_use]
+    pub fn labels(&self) -> Option<&str> {
+        self.layer.as_ref().and_then(VectorTileLayer::labels)
+    }
+
     /// The source's deepest level, once its style is known
     #[must_use]
     pub fn max_zoom(&self) -> Option<u8> {

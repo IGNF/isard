@@ -56,15 +56,6 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
     pub fn add_icon(&mut self, size: (u32, u32), rgba: &[u8]) -> Option<(u32, u32)> {
         self.atlases.icons.add(size, rgba)
     }
-
-    /// Longitudes and latitudes the view covers on the ground, `[west, south, east, north]` (degrees, within the
-    /// world's): the screen's border cast on the ground, or on the far plane where it passes the horizon
-    #[must_use]
-    pub fn bounds(&self) -> [f64; 4] {
-        let [west, south, east, north] = self.nav.camera.view_bounds();
-
-        [west.max(-180.0), south, east.min(180.0), north]
-    }
 }
 
 /// How a view's labels are placed in a frame (`Placement::place`)

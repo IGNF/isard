@@ -10,7 +10,8 @@
 //! glyph count its page's rows first (`v + page × height`, as if the pages were stacked), and the shader takes the page
 //! back from them.
 
-use super::placement::{Built, Labels, Quad, TEXELS, build};
+use super::placement::{Built, LABEL_FLOATS, Labels, QUAD_FLOATS, Quad, TEXELS, build};
+use super::tile::TileLabels;
 use crate::Frame;
 use glam::DVec2;
 use isard_data::style::layer::{stops, stops_of};
@@ -18,6 +19,7 @@ use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, M
 use isard_graphic_engine::renderer::overlay::{DRAPE_MARGIN, Overlay};
 use isard_rhi::memory::{Buffer, BufferUse, Gpu, Object, TABLE_WIDTH, Table, TableFormat};
 use isard_rhi::memory::{Group, Handle};
+use std::collections::HashMap;
 
 const _: () = assert!(size_of::<Quad>() == 44);
 
@@ -226,6 +228,176 @@ impl SymbolLayer {
 
 impl isard_map::map::layers::Layer for SymbolLayer {}
 
+/// The labels of a vector tile layer's tiles, each tile's kept as it came with its glyphs and icons at their places in
+/// the map's atlases (`tile::in_atlases`), joined into one list for the symbol layer they show in when the tiles drawn
+/// change. Without a GPU: after a GPU loss they move to the next engine with the atlases their quads point into
+#[derive(Debug, Default)]
+pub struct TiledLabels {
+    /// Each tile's labels by the tile's key, with the key of the source tile it was cut from
+    tiles: HashMap<u64, (u64, TileLabels)>,
+    /// The tiles joined last, in their order; None: none yet, or a tile's labels changed since
+    joined: Option<Vec<u64>>,
+}
+
+/// The labels of several tiles in one list, as the symbol layer takes them (`SymbolLayer::set_labels`)
+#[derive(Debug, Default, PartialEq)]
+pub struct JoinedLabels {
+    /// Each label's anchor (Mercator x, y)
+    pub anchors: Vec<f64>,
+    /// Each label's text box (4 numbers)
+    pub boxes: Vec<f32>,
+    /// Each label's style (`LABEL_FLOATS` numbers)
+    pub styles: Vec<f32>,
+    /// The icons' quads, then the glyphs' (`QUAD_FLOATS` numbers each)
+    pub quads: Vec<f32>,
+    /// The lines the labels' texts follow
+    pub paths: Vec<f64>,
+}
+
+impl TiledLabels {
+    /// The labels of tile `tile`, cut from source tile `source`, in place of those it had
+    pub fn insert(&mut self, tile: u64, source: u64, labels: TileLabels) {
+        self.tiles.insert(tile, (source, labels));
+        self.joined = None;
+    }
+
+    /// Tile `tile` let go: its labels go too
+    pub fn remove(&mut self, tile: u64) {
+        self.tiles.remove(&tile);
+    }
+
+    /// The labels of the tiles `drawn` (their keys, the nearest first) that have some, joined (`join`); None when they
+    /// are those joined last
+    pub fn joined(&mut self, drawn: &[u64]) -> Option<JoinedLabels> {
+        let present: Vec<u64> = drawn
+            .iter()
+            .copied()
+            .filter(|tile| self.tiles.contains_key(tile))
+            .collect();
+
+        if self.joined.as_ref() == Some(&present) {
+            return None;
+        }
+
+        let tiles: Vec<(u64, &TileLabels)> = present
+            .iter()
+            .filter_map(|tile| self.tiles.get(tile))
+            .map(|(source, labels)| (*source, labels))
+            .collect();
+        let joined = join(&tiles);
+
+        self.joined = Some(present);
+
+        Some(joined)
+    }
+}
+
+/// Where each label's path starts in `labels.paths` (its number of points, its anchor's index, then the points)
+fn path_starts(labels: &TileLabels) -> Vec<usize> {
+    let mut starts = Vec::with_capacity(labels.layers.len());
+    let mut at = 0;
+
+    while starts.len() < labels.layers.len() {
+        starts.push(at);
+        at += 2 + 2 * labels.paths.get(at).map_or(0, |&n| n as usize);
+    }
+
+    starts
+}
+
+/// The labels of `tiles` (each with the key of its source tile, the nearest tiles first) in one list: the higher style
+/// layers first (they win the collisions), and within a style layer the source tiles in the order of their first
+/// tile, the labels of the tiles cut from one source tile in its order (their `ranks`), as `MapLibre` places an
+/// overscaled tile's symbols; the icons' quads before the glyphs', so that the glyphs are drawn over them
+#[must_use]
+pub fn join(tiles: &[(u64, &TileLabels)]) -> JoinedLabels {
+    let mut layers: Vec<u32> = tiles.iter().flat_map(|(_, t)| t.layers.iter().copied()).collect();
+
+    layers.sort_unstable_by(|a, b| b.cmp(a));
+    layers.dedup();
+
+    // The tiles by source tile, the source tiles in the order of their first tile
+    let mut groups: Vec<(u64, Vec<usize>)> = Vec::new();
+
+    for (k, &(source, _)) in tiles.iter().enumerate() {
+        match groups.iter_mut().find(|(s, _)| *s == source) {
+            Some((_, group)) => group.push(k),
+            None => groups.push((source, vec![k])),
+        }
+    }
+
+    // Each label as (tile, label) in the order it is placed: a tile's labels are by style layer, the higher first, so
+    // one cursor a tile walks them once
+    let mut order: Vec<(usize, usize)> = Vec::new();
+    let mut cursors = vec![0; tiles.len()];
+
+    for &layer in &layers {
+        for (_, group) in &groups {
+            let start = order.len();
+
+            for &k in group {
+                let labels = tiles[k].1;
+                let mut label = cursors[k];
+
+                while labels.layers.get(label) == Some(&layer) {
+                    order.push((k, label));
+                    label += 1;
+                }
+                cursors[k] = label;
+            }
+            // One source tile's labels of the layer back in its order
+            if group.len() > 1 {
+                order[start..].sort_by_key(|&(k, label)| tiles[k].1.ranks.get(label).copied().unwrap_or(0));
+            }
+        }
+    }
+
+    let starts: Vec<Vec<usize>> = tiles.iter().map(|(_, t)| path_starts(t)).collect();
+    let mut index: Vec<Vec<f32>> = tiles.iter().map(|(_, t)| vec![0.0; t.layers.len()]).collect();
+    let mut joined = JoinedLabels {
+        anchors: Vec::with_capacity(order.len() * 2),
+        boxes: Vec::with_capacity(order.len() * 4),
+        styles: Vec::with_capacity(order.len() * LABEL_FLOATS),
+        quads: Vec::with_capacity(tiles.iter().map(|(_, t)| t.quads.len()).sum()),
+        paths: Vec::new(),
+    };
+
+    for (i, &(k, label)) in order.iter().enumerate() {
+        let labels = tiles[k].1;
+        let start = starts[k][label];
+        let points = labels.paths.get(start).map_or(0, |&n| n as usize);
+
+        index[k][label] = i as f32;
+        joined
+            .anchors
+            .extend_from_slice(&labels.anchors[label * 2..label * 2 + 2]);
+        joined.boxes.extend_from_slice(&labels.boxes[label * 4..label * 4 + 4]);
+        joined
+            .styles
+            .extend_from_slice(&labels.styles[label * LABEL_FLOATS..(label + 1) * LABEL_FLOATS]);
+        joined
+            .paths
+            .extend_from_slice(&labels.paths[start..start + 2 + 2 * points]);
+    }
+    // The icons first, then the glyphs, each quad numbered as its label now is
+    for icons in [true, false] {
+        for (k, (_, labels)) in tiles.iter().enumerate() {
+            for quad in labels.quads.as_chunks::<QUAD_FLOATS>().0 {
+                if (quad[9] < 0.0) != icons {
+                    continue;
+                }
+
+                let at = joined.quads.len();
+
+                joined.quads.extend_from_slice(quad);
+                joined.quads[at] = index[k].get(quad[0] as usize).copied().unwrap_or(0.0);
+            }
+        }
+    }
+
+    joined
+}
+
 /// A table with room for `entries` in place of `table`, if it has none or is far too large: half as large again as
 /// needed (or just enough if the GPU takes no more), room for the labels that follow (new ones come several times a
 /// second while the map moves). None: `table` fits (a row or less is kept while it does)
@@ -267,5 +439,73 @@ impl Resources for SymbolLayer {
             ),
             scene: Group::tables(&[scene]),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A tile's labels of style layers `layers` (one each), ranked `ranks`, at anchors 0, 1, 2…, each with one glyph
+    /// quad and, for the first, an icon's
+    fn tile(layers: &[u32], ranks: &[u32], first: f64) -> TileLabels {
+        let count = layers.len();
+        let quad = |label: usize, icon: bool| {
+            let mut quad = [0.0; QUAD_FLOATS];
+
+            quad[0] = label as f32;
+            quad[9] = if icon { -1.0 } else { 1.0 };
+
+            quad
+        };
+
+        TileLabels {
+            layers: layers.to_vec(),
+            ranks: ranks.to_vec(),
+            anchors: (0..count).flat_map(|i| [first + i as f64, 0.0]).collect(),
+            boxes: vec![0.0; count * 4],
+            styles: vec![0.0; count * LABEL_FLOATS],
+            quads: [quad(0, true)]
+                .into_iter()
+                .chain((0..count).map(|i| quad(i, false)))
+                .flatten()
+                .collect(),
+            paths: vec![0.0; count * 2],
+            ..TileLabels::default()
+        }
+    }
+
+    #[test]
+    fn the_higher_style_layers_come_first_and_one_source_tile_s_labels_in_its_order() {
+        // Two tiles cut from source tile 7 (their ranks interleave), one from source tile 8
+        let (a, b, c) = (
+            tile(&[2, 1], &[3, 0], 0.0),
+            tile(&[2], &[1], 10.0),
+            tile(&[2], &[0], 20.0),
+        );
+        let joined = join(&[(7, &a), (8, &c), (7, &b)]);
+        let xs: Vec<f64> = joined.anchors.iter().step_by(2).copied().collect();
+
+        // Layer 2: source 7's labels by rank (b's rank 1, a's rank 3), then source 8's; then layer 1
+        assert_eq!(xs, [10.0, 0.0, 20.0, 1.0]);
+        // The icon first, numbered as its label now is, then the glyphs
+        let labels: Vec<f32> = joined.quads.chunks(QUAD_FLOATS).map(|q| q[0]).collect();
+        let icons: Vec<bool> = joined.quads.chunks(QUAD_FLOATS).map(|q| q[9] < 0.0).collect();
+
+        assert_eq!(icons, [true, true, true, false, false, false, false]);
+        assert_eq!(labels, [1.0, 2.0, 0.0, 1.0, 3.0, 2.0, 0.0]);
+    }
+
+    #[test]
+    fn the_same_tiles_are_joined_once() {
+        let mut tiled = TiledLabels::default();
+
+        tiled.insert(1, 1, tile(&[0], &[0], 0.0));
+        assert!(tiled.joined(&[1, 2]).is_some());
+        assert!(tiled.joined(&[1, 2]).is_none());
+        // A tile without labels drawn changes nothing; one let go does
+        assert!(tiled.joined(&[2, 1]).is_none());
+        tiled.remove(1);
+        assert_eq!(tiled.joined(&[1]), Some(JoinedLabels::default()));
     }
 }

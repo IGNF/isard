@@ -323,16 +323,6 @@ impl Engine {
             .collect()
     }
 
-    /// Tiles a raster layer wants for the view of the last frame, three numbers per tile (z, x, y), the nearest to
-    /// the eye first: the level each area of the ground is drawn at, for the labels of a vector style to follow it
-    #[must_use]
-    #[wasm_bindgen(js_name = wantedTiles)]
-    pub fn wanted_tiles(&self, id: u32) -> Vec<u32> {
-        self.raster(id).map_or_else(Vec::new, |layer| {
-            layer.wanted().flat_map(|t| [u32::from(t.z), t.x, t.y]).collect()
-        })
-    }
-
     /// Follows a WFS as the camera moves (`followWfs`, `isard_layers::feature_layers::follow`): the features of type
     /// `type_name` at `url` (a WFS 2.0 with GeoJSON output), in `srs_name` (undefined: EPSG:4326), `count` at most a
     /// tile, `params` added to each request (name, value, name, value…), by tiles of level `zoom`, `kept` tiles kept
@@ -527,11 +517,6 @@ impl Engine {
         let layer: &mut dyn Any = layer.as_mut();
 
         layer.downcast_mut()
-    }
-
-    /// The raster layer of this id
-    fn raster(&self, id: u32) -> Option<&RasterSource> {
-        self.map.layers.raster(id)
     }
 
     /// The raster layer of this id

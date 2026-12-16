@@ -64,6 +64,8 @@ export abstract class VectorLayerBase extends Layer {
   private loading: VectorTileLoading | undefined;
   /** Its style as loaded, sent again to an engine made anew */
   private style: VectorLayerStyleInput | undefined;
+  /** Its tiles' labels and the symbol layer that shows them (`setLabels`), sent again to an engine made anew */
+  private labels: { style: string; symbols: Layer } | undefined;
   /** Its style as changed (`getStyle`), made again after a change */
   private changedStyle: VectorLayerStyle | undefined;
   /** The whole layer shown (`setVisible`), over each style layer's visibility */
@@ -223,8 +225,25 @@ export abstract class VectorLayerBase extends Layer {
 
     const { layers, lit, tiles, maxzoom, roofs } = this.style;
 
-    engine.setVectorTileLayer(id, JSON.stringify(layers), lit, tiles, maxzoom, roofs);
+    engine.setVectorTileLayer(id, JSON.stringify(layers), lit, tiles, maxzoom, roofs, this.labels?.style);
     this.applyProperties(engine, id);
+    this.linkLabels(engine, id);
+  }
+
+  /** @internal Its tiles' labels (`VectorTiles.labels`): `style`, the style's symbol and fill-extrusion layers, its
+   * glyphs, its sprite's index and whether a label in a building stands on its roof (JSON, read by the tasks), shown
+   * by `symbols`; the tiles cut again under them */
+  setLabels(style: string, symbols: Layer): void {
+    this.labels = { style, symbols };
+    if (this.id >= 0) this.sendStyle(this.map.engine, this.id);
+    this.map.requestRender();
+  }
+
+  /** The symbol layer of its labels named to the engine, once both layers have their ids */
+  private linkLabels(engine: Engine, id: number): void {
+    const symbols = this.labels?.symbols.id ?? -1;
+
+    if (this.style && symbols >= 0) engine.setVectorTileLabels(id, symbols);
   }
 
   /** @internal Tile `key` failed to come: the engine asks for it again after a pause */
@@ -233,10 +252,11 @@ export abstract class VectorLayerBase extends Layer {
   }
 
   /** @internal Tile `key` (or its styles alone, restyled), prepared by the workers: the engine uploads it on a coming
-   * frame, within the frame's budget, unless it no longer wants it */
-  setTile(key: number, { packed }: TileVectors, places: Float32Array): void {
+   * frame, within the frame's budget, unless it no longer wants it; `places` where its patterns are in the icon atlas,
+   * `iconPlaces` its labels' icons */
+  setTile(key: number, { packed }: TileVectors, places: Float32Array, iconPlaces: Int32Array): void {
     if (this.id < 0) return;
-    this.map.engine.vectorTileArrived(this.id, key, packed, places);
+    this.map.engine.vectorTileArrived(this.id, key, packed, places, iconPlaces);
     this.map.requestRender();
   }
 
@@ -291,5 +311,6 @@ export abstract class VectorLayerBase extends Layer {
   /** @internal On a new engine, the raster may come after the layer: draped once both are there */
   override relink(engine: Engine): void {
     this.applySettings(engine, this.id);
+    this.linkLabels(engine, this.id);
   }
 }

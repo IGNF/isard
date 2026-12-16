@@ -2,8 +2,8 @@
  * Vector basemaps from a MapLibre style (OpenFreeMap's Positron by default): the fills, lines, circles and raster
  * layers drawn tile by tile in workers into the raster pool, so that they lie on the relief like any basemap and
  * composite with the hillshade in one pass; and the labels of the style's symbol layers in a symbol layer of their own,
- * kept above the application's layers (as MapLibre's `beforeId: firstSymbol` does), listed by the workers, shaped in
- * the page once per vector tile, placed by the engine.
+ * kept above the application's layers (as MapLibre's `beforeId: firstSymbol` does), their tiles streamed by the engine
+ * from the style's vector source, listed and shaped by the workers once per tile, joined and placed by the engine.
  *
  * Any subset of the style can be drawn on its own raster layer (`raster({ layers })`), at its own place in the stack:
  * rivers from the basemap's data over a flood layer, for instance, restyled with `extraLayers`.
@@ -12,6 +12,7 @@
  * instance (`VectorTilesContext`); the style's loading is in `vectortiles/style.ts`.
  */
 
+import { ExtrusionLayerBase } from '../city/extrusions.ts';
 import type { ModelLayer } from '../city/models.api.ts';
 import type { BasemapWork, Sprite } from '../decoding/basemap/protocol.ts';
 import type { Layer } from '../layers/layers.ts';
@@ -25,10 +26,9 @@ import { type LoadedSprite, loadSprites, readPixels, spriteSources } from './ico
 import type { RasterLayer } from './raster.api.ts';
 import type { SymbolLayer } from './symbols.api.ts';
 import { VectorLayer, type VectorsOptions } from './vectors.api.ts';
-import type { VectorLayerBase } from './vectors.ts';
+import { VectorLayerBase } from './vectors.ts';
 import { VectorLayerCompanions } from './vectortiles/companions.ts';
 import type { Renderer, VectorTilesContext } from './vectortiles/context.ts';
-import { type LabelsOptions, labels } from './vectortiles/labels.ts';
 import {
   type FurnitureOptions,
   furniture,
@@ -40,10 +40,28 @@ import {
 import type { TileRequests } from './vectortiles/requests.ts';
 import { type LoadedStyle, loadVectorStyle } from './vectortiles/style.ts';
 import { OPENFREEMAP_STYLES, PLAN_STYLES, styleAttribution, VECTOR_BASEMAPS } from './vectortiles/styles.api.ts';
-import { VECTOR_MOVE_REFRESH_MS } from './vectortiles/tiles.ts';
+
+/** Milliseconds between two updates of the tiles of a layer while the camera moves */
+const VECTOR_MOVE_REFRESH_MS = 250;
 
 // The names the package and its tests import from here, now made in `vectortiles/`
 export { OPENFREEMAP_STYLES, PLAN_STYLES, styleAttribution, VECTOR_BASEMAPS };
+
+/** The options of `VectorTiles.labels` */
+export interface LabelsOptions {
+  /** The style's symbol layers shown (default: all) */
+  layers?: (layer: StyleLayer) => boolean;
+  /** Hidden by the solids before them (the buildings, the trees, the models) and lifted onto the roofs (default: when
+   * these tiles raise buildings; `true` for buildings raised by others, a `<VectorGeometry>` of the same style) */
+  occluded?: boolean;
+}
+
+/** Whether a layer of the basemap raises its buildings: its extrusions, or a style layer `fill-extrusion` of its
+ * vectors shown */
+const raisesBuildings = (layer: Layer): boolean =>
+  layer instanceof ExtrusionLayerBase ||
+  (layer instanceof VectorLayerBase &&
+    layer.getStyle().layers.some((l) => l.type === 'fill-extrusion' && l.layout?.visibility !== 'none'));
 
 /** The options of `VectorTiles.raster` */
 export interface VectorRasterOptions extends Placement {
@@ -87,8 +105,6 @@ export class VectorTiles {
   private readonly attribution: string | undefined;
   /** Its raster and label layers, removed with it */
   private readonly layers: Layer[] = [];
-  /** Its first raster layer: the ground its labels follow */
-  private ground: RasterLayer | undefined;
   /** What its layers made in `vectortiles/` use of it */
   private readonly context: VectorTilesContext;
   /** The style once loaded, with its source resolved */
@@ -128,8 +144,7 @@ export class VectorTiles {
       cleanup: this.cleanup,
       iconPrefix: this.iconPrefix,
       destroyed: () => this.destroyed,
-      ground: () => this.ground,
-      drape: (layers, size) => this.rasterLayer({ layers: () => false, extraLayers: layers, size }, false),
+      drape: (layers, size) => this.rasterLayer({ layers: () => false, extraLayers: layers, size }),
       broadcast: (message) => {
         this.pool.broadcast(message);
       },
@@ -277,11 +292,11 @@ export class VectorTiles {
    * same source); `size`: texture size of its tiles (512 by default: sharp lines)
    */
   raster(options: VectorRasterOptions = {}): RasterLayer {
-    return this.rasterLayer(options, true);
+    return this.rasterLayer(options);
   }
 
-  /** `raster`'s layer; `ground`: the ground the labels follow, if it is the first */
-  private rasterLayer(options: VectorRasterOptions, ground: boolean): RasterLayer {
+  /** `raster`'s layer */
+  private rasterLayer(options: VectorRasterOptions): RasterLayer {
     const { layers = () => true, extraLayers = [], size: texture = 512, opacity = 1, before } = options;
     const drawn = (l: StyleLayer) => l.type !== 'symbol' && layers(l);
     // Every tile styled at the view's zoom, as MapLibre styles them: at the level of the tiles at the center (the
@@ -304,7 +319,6 @@ export class VectorTiles {
     });
 
     this.layers.push(layer);
-    if (ground) this.ground ??= layer;
     this.stopWith(
       layer,
       this.map.on('move', () => {
@@ -385,14 +399,72 @@ export class VectorTiles {
   }
 
   /**
-   * A symbol layer with the labels of the style's symbol layers (or those `layers` keeps), updated as the view
-   * moves: the labels of the vector tiles in view, the higher style layers placed first. With a raster layer of
-   * the style (`raster`), the tiles follow the levels the ground is drawn at: a tilted view takes coarser tiles far
-   * away, with the few labels of a lower zoom, as near the camera it takes the fine ones. Without, the tiles around
-   * the center at the zoom of the view. It stays above the layers added after it unless one is moved over it.
+   * A symbol layer with the labels of the style's symbol layers (or those `layers` keeps): the labels of the style's
+   * vector tiles the engine streams for the view (as MapLibre's symbol layers follow their source's tiles: coarser
+   * tiles far away in a tilted view, with the few labels of their lower zoom; past the source's deepest level, cut from
+   * its tiles there), the higher style layers placed first. It stays above the layers added after it unless one is
+   * moved over it.
    */
   labels(options: LabelsOptions = {}): SymbolLayer {
-    return labels(this.context, options);
+    const { map, context } = this;
+    const { layers = () => true } = options;
+    const symbols = map.addSymbols({ data: [] });
+
+    map.keepOnTop(symbols);
+    context.layers.push(symbols);
+
+    // Its icons from its sprites, in the map's icon atlas before the first tiles; with the buildings: a label in one
+    // stands on its roof
+    const ready = context.ready.then(async ({ style }) => {
+      const icons = style.layers.some((l) => l.type === 'symbol' && l.layout?.['icon-image'] !== undefined);
+      const sprites = icons ? await context.loadSprites(style.sprite) : [];
+
+      if (icons) await context.addSprites();
+
+      return {
+        glyphs: style.glyphs ?? GLYPHS_URL,
+        layers: style.layers.filter((l) => (l.type === 'symbol' && layers(l)) || l.type === 'fill-extrusion'),
+        sprite: Object.assign({}, ...sprites.map((s) => s.icons)) as Record<string, unknown>,
+      };
+    });
+
+    // Reported by the style's `ready`
+    ready.catch(() => undefined);
+
+    /** The engine's vector tile layer whose tiles bring the labels, drawing none of the style's layers */
+    let tiles: VectorLayer | undefined;
+    /** Whether the labels stand on the roofs, as last sent */
+    let roofs: boolean | undefined;
+    /** The labels' style sent to the engine, again when the basemap's buildings are raised or no longer (its tiles then
+     * labelled again, on the roofs or on the ground) */
+    const follow = async () => {
+      const style = await ready;
+      const others = context.layers.filter((l) => l !== symbols && l !== tiles);
+
+      // Its vectors' style layers known first
+      await Promise.all(others.map((l) => (l instanceof VectorLayerBase ? l.styled : undefined)));
+
+      const raised = options.occluded ?? others.some(raisesBuildings);
+
+      if (context.destroyed() || raised === roofs) return;
+      roofs = raised;
+      symbols.setStyle({ occluded: raised });
+      // Its labels given before its style is sent: the first tiles cut with them
+      tiles ??= this.vectors({ layers: () => false });
+      tiles.setLabels(JSON.stringify({ ...style, roofs: raised }), symbols);
+    };
+    const refresh = () => {
+      follow().catch(() => undefined);
+    };
+    const off = map.on('moveend', refresh);
+
+    context.stopWith(symbols, () => {
+      off();
+      if (tiles && map.hasLayer(tiles)) tiles.remove();
+    });
+    refresh();
+
+    return symbols;
   }
 
   /**

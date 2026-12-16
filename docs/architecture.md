@@ -162,7 +162,7 @@ It ships as thirteen WebAssembly modules, each loaded only when needed (sizes ne
 | `isard_coordinate_grids_bg.wasm` | ~35 KB      | on the page, with the first `addMgrsGrid` or `addCrsGrid`: the grids' lines and labels for a view (`crates/domain/layers`, `coordinate_grids`, through `bindings/coordinate-grids`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 
 The engine's network goes through its host: in a page it downloads the rasters and a 3D Tiles layer's tilesets
-itself, and says what else it wants (`wantedTiles`, the 3D Tiles and point cloud requests the workers fetch), then
+itself, and says what else it wants (the vector tiles' tasks, the 3D Tiles and point cloud requests the workers fetch), then
 receives what arrives; natively it fetches the 3D Tiles' and the point clouds' files too, through the application's
 `Network`. Its state is plain Rust (the raster cache, the 3D Tiles tree, styles, placement), in the crates without GPU
 so that it can be tested without a browser. WebGPU reads nothing
@@ -311,7 +311,7 @@ Nothing the application calls draws at once: it asks for a frame.
 **The SDK and the engine.** Synchronous wasm-bindgen calls on the main thread, the engine an object the map holds.
 In: ids (each layer's, a `u32` the engine gave its handle) and typed arrays (`Float32Array` positions and style floats,
 `Uint8Array` masks, `Float64Array` matrices), copied into the engine's memory. Out: numbers, and flat arrays rather
-than objects, such as `wantedTiles(id)`, three `u32` per tile (z, x, y), the nearest first. `render()` draws the frame
+than objects, such as `vectorTileKeys(id)`, three `u32` per tile (z, x, y), in the order they are drawn. `render()` draws the frame
 and returns whether tiles are still loading; the engine asks for the next frames itself through the `redraw` callback
 given to `Engine.create`. What the GPU must read back is asked in one call and collected in another on a later frame:
 `requestPick` returns an id, `pollPick(id)` the answer once the GPU is done (`src/map/hover-pick.ts`).

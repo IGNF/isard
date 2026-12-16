@@ -3,7 +3,6 @@
 //! refresh, the engine's tasks run as answers come in.
 
 mod controls;
-mod labels;
 mod map;
 #[cfg(target_vendor = "apple")]
 mod metal;
@@ -329,7 +328,7 @@ impl App {
                 return;
             }
         }
-        running.map.update(&mut running.engine, now);
+        running.map.update(&mut running.engine);
 
         let drawn = cpu_time::ThreadTime::now();
 
@@ -726,7 +725,7 @@ fn screenshot(options: &Options, path: &str) -> Result<(), String> {
             return Err(format!("still loading after {} s", SCREENSHOT_TIMEOUT.as_secs()));
         }
         run_tasks();
-        map.update(&mut engine, started.elapsed().as_secs_f64() * 1000.0);
+        map.update(&mut engine);
 
         let loading = engine.render();
 

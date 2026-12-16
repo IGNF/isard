@@ -135,20 +135,6 @@ pub struct VectorTileTask {
 const INPUT_BYTES: usize = 14;
 
 impl VectorTileTask {
-    /// The task of the plain tile `z`, `x`, `y` under the style's `version`: no prisms, no source bytes back, cut
-    /// (the labels of a source whose layers are not drawn ask their tiles so)
-    #[must_use]
-    pub fn of_tile(version: u32, (z, x, y): (u8, u32, u32)) -> Self {
-        Self {
-            version,
-            key: isard_map::camera::tiles::tile_key(z, x, y),
-            deepest: z,
-            prism: false,
-            with_source: false,
-            restyle: false,
-        }
-    }
-
     /// Its level, column and row
     #[must_use]
     pub fn tile(&self) -> (u8, u32, u32) {

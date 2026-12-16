@@ -24,6 +24,8 @@ use crate::map::LayerSlots;
 use crate::map::{Map, Slot};
 use glam::{DMat4, DVec2};
 use isard_graphic_engine::streaming::Work;
+use isard_layers::labels::layer::{SymbolLayer, TiledLabels};
+use isard_layers::labels::tile::in_atlases;
 use isard_layers::maplibre_style::json::Json;
 use isard_layers::vector_tiles::layer::{Group, Restyle, VectorTileLayer, VectorTileTasks};
 use isard_layers::vector_tiles::mvt;
@@ -31,8 +33,8 @@ use isard_layers::vector_tiles::packed::Packed;
 use isard_layers::vector_tiles::pick::PickedFeature;
 use isard_layers::vector_tiles::source::{REFINE_PIXELS, VectorTileSource};
 use isard_map::camera::View;
-use isard_map::camera::tiles::key_tile;
 use isard_map::camera::tiles::{ReliefTops, StreamedTiles, TileMeasure};
+use isard_map::camera::tiles::{key_tile, tile_key};
 use isard_rhi::memory::Gpu;
 use isard_scene::cartography::vectors::VectorLayer;
 use isard_scene::cartography::vectors::tile::Tile;
@@ -104,6 +106,15 @@ impl VectorTileStream {
     }
 }
 
+/// The labels of a vector tile layer (`VectorTileLayer::with_labels`): the symbol layer they show in, and each tile's
+/// labels as it came, kept while the tile is (`isard_layers::labels::layer::TiledLabels`)
+#[derive(Default)]
+pub struct VectorTileLabels {
+    /// The symbol layer that shows them (`set_vector_tile_labels`; None: not said yet)
+    symbols: Option<u32>,
+    tiles: TiledLabels,
+}
+
 /// What a host asks of a map's vector tile layers, whatever draws the map (wgpu's engine, the native application on
 /// Metal): implemented once, for `Map`. The layer's state lives in `isard_layers::vector_tiles::layer` (its style,
 /// its tasks), its tiles in the scene's layer; the frame's steps call the rest (`take_vector_tile_results`,
@@ -123,6 +134,10 @@ pub trait VectorTileMap {
     /// Where the tiles of vector tile layer `id` are prepared from now on (the page's workers, native threads), the
     /// style set before broadcast to them
     fn set_vector_tile_tasks(&mut self, id: u32, host: Box<dyn Tasks>);
+
+    /// The labels of vector tile layer `id` (its style's, `VectorTileLayer::with_labels`) shown in symbol layer
+    /// `symbols`: the labels of its tiles drawn, joined each time they change (`show_vector_tile_labels`)
+    fn set_vector_tile_labels(&mut self, id: u32, symbols: u32);
 
     /// The style of vector tile layer `id` (`isard_layers::vector_tiles::layer`): the rules its style layers are drawn
     /// by, broadcast to its tasks, the tiles asked from now on cut under it; a style replacing another, its tiles are
@@ -200,7 +215,22 @@ impl<L: LayerState + ?Sized, C> VectorTileMap for Map<L, C> {
         }
     }
 
+    fn set_vector_tile_labels(&mut self, id: u32, symbols: u32) {
+        self.vector_labels.entry(id).or_default().symbols = Some(symbols);
+    }
+
     fn set_vector_tile_layer(&mut self, id: u32, mut layer: VectorTileLayer) -> Result<(), String> {
+        // The labels of the same style the engine before kept (after a GPU loss), at their places in the atlases moved
+        // with them
+        if let Some(labels) = layer.labels() {
+            let moved = self.moved_labels.iter().position(|(style, _)| style == labels);
+            let entry = self.vector_labels.entry(id).or_default();
+
+            if let Some(at) = moved {
+                entry.tiles = self.moved_labels.swap_remove(at).1;
+            }
+        }
+
         let draped = self
             .layers
             .scene_layer_mut::<VectorLayer>(id)
@@ -297,6 +327,8 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
 
         self.vector_tasks
             .retain(|&id, _| self.layers.scene_layer::<VectorLayer>(id).is_some());
+        self.vector_labels
+            .retain(|&id, _| self.layers.scene_layer::<VectorLayer>(id).is_some());
         for (&id, tasks) in &mut self.vector_tasks {
             let (Some(stream), Some(layer)) = (
                 self.vector_tiles.get_mut(&id),
@@ -306,6 +338,12 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
             };
             let tree = layer.streaming.tree();
 
+            // The labels of the tiles let go go with them
+            if let Some(labels) = self.vector_labels.get_mut(&id) {
+                for &node in &stream.work.unload {
+                    labels.tiles.remove(tree.key(node));
+                }
+            }
             tasks.dispatch(
                 &mut stream.work,
                 (stream.source.deepest, prism),
@@ -326,7 +364,8 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
             .collect();
 
         for (id, node, output) in finished {
-            let arrived = output.and_then(|packed| self.vector_tile_arrived(id, node, packed, Vec::new()));
+            let arrived =
+                output.and_then(|packed| self.vector_tile_arrived(id, node, packed, (Vec::new(), Vec::new())));
 
             if let Err(error) = arrived {
                 crate::host::warn(&format!("isard: a vector tile not prepared: {error}"));
@@ -377,7 +416,8 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
     }
 
     /// Tile `node` of vector tile layer `id` as its task prepared it (`vector_tiles::task::run`, packed with its source
-    /// tile's bytes if asked), its patterns' places in the icon atlas (five numbers each; none natively): uploaded by a
+    /// tile's bytes if asked), its patterns' places in the icon atlas (five numbers each) and its labels' icons' (x, y
+    /// each; none natively for either): uploaded by a
     /// coming frame within its budget (`upload_next_vector_tile`), in place of one of the same node still waiting; false,
     /// dropped, when the layer no longer waits for it (cancelled meanwhile)
     ///
@@ -389,7 +429,7 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         id: u32,
         node: u32,
         packed: Box<[u64]>,
-        places: Vec<f32>,
+        (places, icon_places): (Vec<f32>, Vec<i32>),
     ) -> Result<bool, String> {
         let read = Packed::read(&packed)?;
 
@@ -403,6 +443,7 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
                         packed,
                         source: ([0; 3], None),
                         places,
+                        icon_places,
                         restyled: None,
                     },
                 );
@@ -435,6 +476,7 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
                 packed,
                 source: (source_tile, source),
                 places,
+                icon_places,
                 restyled: None,
             },
         );
@@ -473,12 +515,16 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         let Some((id, node, tile)) = self.arrived_vector_tiles.pop_front() else {
             return false;
         };
+        let labels = self.arrived_labels(id, node, &tile);
 
         match self.upload_vector_tile(gpu, (id, node), tile) {
             Ok(Installed::Yes) => {
                 if let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) {
                     layer.streaming.show_loaded();
                     layer.show_drawn(self.frame);
+                }
+                if let (Some((key, source, labels)), Some(kept)) = (labels, self.vector_labels.get_mut(&id)) {
+                    kept.tiles.insert(key, source, labels);
                 }
             }
             Ok(Installed::Dropped) => {}
@@ -490,6 +536,78 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         }
 
         self.vector_tiles_waiting()
+    }
+
+    /// The labels of `tile`, tile `node` of vector tile layer `id`, if the layer has some, their glyphs and icons placed
+    /// in the atlases: the tile's key, its source tile's and its labels. None for a tile restyled (its labels kept)
+    fn arrived_labels(
+        &mut self,
+        id: u32,
+        node: u32,
+        tile: &ArrivedTile,
+    ) -> Option<(u64, u64, isard_layers::labels::tile::TileLabels)> {
+        self.vector_labels.get(&id)?;
+
+        let read = Packed::read(&tile.packed).ok().filter(|read| !read.restyled)?;
+        let key = self.layers.scene_layer::<VectorLayer>(id)?.streaming.tree().key(node);
+        let [sz, sx, sy] = tile.source.0;
+        let mut labels = read.labels();
+
+        in_atlases(
+            &mut labels.quads,
+            (&labels.fonts, &labels.glyphs, &labels.bitmaps),
+            (&labels.label_icons, &tile.icon_places),
+            &mut self.atlases.glyphs,
+        );
+        // Placed: their glyphs' bitmaps are the atlas's now
+        labels.bitmaps = Vec::new();
+
+        Some((key, tile_key(u8::try_from(sz).unwrap_or(u8::MAX), sx, sy), labels))
+    }
+
+    /// The frame's step for the vector tiles' labels, before its draw: each vector tile layer with labels gives its
+    /// symbol layer the labels of its tiles drawn, joined (`TiledLabels::joined`), when they changed
+    ///
+    /// # Errors
+    ///
+    /// The labels need a table past the GPU's largest texture (the symbol layer keeps its labels)
+    pub fn show_vector_tile_labels(&mut self, gpu: &dyn Gpu) -> Result<(), String> {
+        let mut joined = Vec::new();
+
+        for (&id, labels) in &mut self.vector_labels {
+            let (Some(symbols), Some(layer)) = (labels.symbols, self.layers.scene_layer::<VectorLayer>(id)) else {
+                continue;
+            };
+            let tree = layer.streaming.tree();
+            let drawn: Vec<u64> = layer.drawn().iter().map(|&node| tree.key(node)).collect();
+
+            if let Some(list) = labels.tiles.joined(&drawn) {
+                joined.push((symbols, list));
+            }
+        }
+        for (symbols, list) in joined {
+            if let Some(layer) = self.layers.scene_layer_mut::<SymbolLayer>(symbols) {
+                layer.set_labels(
+                    gpu,
+                    (&list.anchors, &list.boxes, &list.styles),
+                    &list.quads,
+                    &list.paths,
+                )?;
+            }
+        }
+
+        Ok(())
+    }
+
+    /// The tiles' labels of every vector tile layer, by the labels' style, taken for the engine made in this one's
+    /// place with the atlases their quads point into (after a GPU loss): `moved_labels` there
+    pub fn take_tile_labels(&mut self) -> Vec<(String, TiledLabels)> {
+        let tasks = &self.vector_tasks;
+
+        std::mem::take(&mut self.vector_labels)
+            .into_iter()
+            .filter_map(|(id, labels)| Some((tasks.get(&id)?.labels()?.to_owned(), labels.tiles)))
+            .collect()
     }
 
     /// Whether vector tiles come from their tasks still wait for their upload (a frame asked for them)

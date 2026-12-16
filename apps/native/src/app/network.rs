@@ -155,11 +155,6 @@ impl Shared {
         }
     }
 
-    /// The body at `url`, fetched once; None when there is nothing there or it failed
-    pub fn get(&self, url: &str) -> Option<Vec<u8>> {
-        self.get_blocking(&Request::new(url)).ok().flatten()
-    }
-
     /// The body of a GET of `request.url` on this thread, fetched once however many threads ask for it at once
     pub fn get_blocking(&self, request: &Request) -> Fetched {
         let url = &request.url;

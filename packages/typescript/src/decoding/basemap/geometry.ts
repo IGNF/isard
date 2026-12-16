@@ -7,10 +7,9 @@ import {
   runVectorTileTask,
   VectorTileTaskStyle as TaskStyle,
   type VectorTileTaskStyle,
-  vectorTileTaskInput,
 } from '../../wasm/isard_vector_tiles.js';
 import { loadVectorTilesModule, recoverFromTrap, vectorTilesModule } from './module.ts';
-import type { TileLabelArrays, TileVectors, WorkOf } from './protocol.ts';
+import type { TileVectors, WorkOf } from './protocol.ts';
 import { aborted, tile, tileBytes } from './tiles.ts';
 
 /** The style a vector layer's engine broadcast (`setVectorTileStyle`), by the layer's key: its bytes and version, and
@@ -71,15 +70,6 @@ const moduleCall = <T>(call: () => T): T => {
   }
 };
 
-/** The input of task `work`: the engine's, or that of the plain tile it names (a source's labels alone) */
-const inputOf = (work: WorkOf<'vectors'>): Uint8Array => {
-  if (work.input) return work.input;
-
-  const { z, x, y, version } = work.tile ?? { z: 0, x: 0, y: 0, version: 0 };
-
-  return vectorTileTaskInput(version, z, x, y);
-};
-
 /** The bytes of a task's source tile (empty: no tile there), through the worker's cache; undefined if the request was
  * aborted */
 const sourceBytes = async (work: WorkOf<'vectors'>, input: Uint8Array): Promise<Uint8Array | undefined> => {
@@ -97,7 +87,7 @@ const sourceBytes = async (work: WorkOf<'vectors'>, input: Uint8Array): Promise<
 export const tileVectors = async (work: WorkOf<'vectors'>): Promise<TileVectors | undefined> => {
   if (!(await loadVectorTilesModule())) throw new Error('isard: no vector tiles module to prepare a vector tile');
 
-  const input = moduleCall(() => inputOf(work));
+  const { input } = work;
   const bytes = await sourceBytes(work, input);
 
   if (!bytes) return undefined;
@@ -105,24 +95,8 @@ export const tileVectors = async (work: WorkOf<'vectors'>): Promise<TileVectors 
   const t = await moduleCall(() =>
     runVectorTileTask(compiledStyle(work.key), input, bytes, Float64Array.from(work.covered ?? [])),
   );
-  const labels: TileLabelArrays | undefined =
-    t.anchors().length > 0
-      ? {
-          layers: t.layers(),
-          ranks: t.ranks(),
-          anchors: t.anchors(),
-          boxes: t.boxes(),
-          styles: t.styles(),
-          quads: t.quads(),
-          paths: t.paths(),
-          fonts: t.fonts(),
-          glyphs: t.glyphs(),
-          bitmaps: t.bitmaps(),
-          labelIcons: t.labelIcons(),
-          icons: t.icons(),
-        }
-      : undefined;
-  const read = { packed: t.packed(), patterns: t.patterns(), ...(labels ? { labels } : {}) };
+  const icons = t.icons();
+  const read = { packed: t.packed(), patterns: t.patterns(), ...(icons.length > 0 ? { icons } : {}) };
 
   t.free();
 

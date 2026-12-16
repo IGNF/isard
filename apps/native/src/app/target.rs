@@ -47,9 +47,6 @@ pub trait MapTarget {
     /// `isard_map::map::layers::Rank::KeptOnTop`), as the page does
     fn keep_layer_on_top(&mut self, id: u32);
 
-    /// Glyph bitmaps packed into the map's glyph atlas; their places (`isard_engine::map::Map::add_glyphs`)
-    fn add_glyphs(&mut self, fonts: &[String], glyphs: &[u32], bitmaps: &[u8]) -> Result<Vec<i32>, String>;
-
     /// The style of a symbol layer (`Engine::set_symbol_layer`)
     #[expect(clippy::too_many_arguments, reason = "the engine's API, as the page gives it")]
     fn set_symbol_layer(
@@ -62,20 +59,6 @@ pub trait MapTarget {
         visible: bool,
         occluded: bool,
     );
-
-    /// The labels of a symbol layer (`Engine::set_symbols`)
-    fn set_symbols(
-        &mut self,
-        id: u32,
-        anchors: &[f64],
-        boxes: &[f32],
-        styles: &[f32],
-        quads: &[f32],
-        paths: &[f64],
-    ) -> Result<(), String>;
-
-    /// Longitudes and latitudes the view covers, `[west, south, east, north]`
-    fn bounds(&self) -> Box<[f64]>;
 
     /// Moves the camera to `pose` as `movement` says: at once, an ease or a flight (`Engine::move_to`)
     fn move_to(&mut self, pose: Pose, movement: Movement);
@@ -130,10 +113,6 @@ impl MapTarget for Engine {
         Engine::keep_layer_on_top(self, id);
     }
 
-    fn add_glyphs(&mut self, fonts: &[String], glyphs: &[u32], bitmaps: &[u8]) -> Result<Vec<i32>, String> {
-        Ok(Engine::add_glyphs(self, fonts.to_vec(), glyphs, bitmaps).into_vec())
-    }
-
     fn set_symbol_layer(
         &mut self,
         id: u32,
@@ -145,24 +124,6 @@ impl MapTarget for Engine {
         occluded: bool,
     ) {
         Engine::set_symbol_layer(self, id, size, opacity, min_zoom, max_zoom, visible, occluded);
-    }
-
-    fn set_symbols(
-        &mut self,
-        id: u32,
-        anchors: &[f64],
-        boxes: &[f32],
-        styles: &[f32],
-        quads: &[f32],
-        paths: &[f64],
-    ) -> Result<(), String> {
-        Engine::set_symbols(self, id, anchors, boxes, styles, quads, paths)
-    }
-
-    fn bounds(&self) -> Box<[f64]> {
-        let [west, south, east, north] = self.view_bounds();
-
-        Box::new([west.max(-180.0), south, east.min(180.0), north])
     }
 
     fn move_to(&mut self, pose: Pose, movement: Movement) {
