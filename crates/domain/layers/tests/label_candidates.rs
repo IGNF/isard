@@ -440,7 +440,7 @@ fn the_tiles_cut_from_a_source_tile_put_back_by_rank_give_its_labels_in_its_orde
         .map(|a| [a[0], a[1]])
         .collect();
 
-    assert!(!expected.is_empty());
+    assert_ne!(expected, Vec::<[f64; 2]>::new());
     assert_eq!(anchors, expected);
 }
 

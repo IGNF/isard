@@ -160,7 +160,7 @@ describe('symbol groups', () => {
 });
 
 describe('repeat distance', () => {
-  test('the same text has the same number in every group, sent with its repeat distance; none without one', async () => {
+  test('each text has a number, the same in every group, sent with its repeat distance (0 without one)', async () => {
     const { symbols, next } = layer();
     const sent = next();
 
@@ -176,8 +176,8 @@ describe('repeat distance', () => {
 
     expect(repeats).toEqual([
       [1, 125],
-      [0, 0],
-      [2, 125],
+      [2, 0],
+      [3, 125],
       [1, 125],
     ]);
   });
