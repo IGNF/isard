@@ -159,29 +159,24 @@ export {
   type KlvSensor,
   klvCamera,
   klvCameraAt,
+  type PanoramaPhoto,
   type PhotoShape,
   type ProjectorCamera,
   parseKlv,
   photoModel,
 } from './imagery/module.api.ts';
+export type { PanoramaOptions, Panoramas } from './imagery/panoramas.api.ts';
+export type { Panorama } from './imagery/panoramas.ts';
 export {
-  type CalibratedPanoramaOptions,
-  type Panorama,
-  type PanoramaOptions,
-  type PanoramaPhoto,
-  Panoramas,
-  type PhotoPanoramaOptions,
-} from './imagery/panoramas.ts';
-export {
-  PANORAMAX_API,
+  type PanoramaxPhoto,
   type PanoramaxPicture,
   type PanoramaxSequenceOptions,
   panoramaxPanoramas,
   panoramaxPhoto,
   panoramaxPicture,
   panoramaxSequence,
-  panoramaxStyle,
-} from './imagery/panoramax.ts';
+} from './imagery/panoramax.api.ts';
+export { panoramaxStyle } from './imagery/panoramax.ts';
 export type { ProjectedImage, ProjectedImageOptions } from './imagery/projected-image.api.ts';
 export type { QuadCorner, QuadCorners } from './imagery/scene-images.ts';
 export type { Video, VideoOptions } from './imagery/video.api.ts';

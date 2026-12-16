@@ -32,6 +32,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `isard-layers::city::placed::models`) straight into the model layer, no glTF made by the page and read back.
   `VectorTiles.trees`, `lamps`, `furniture` and `addTrees` draw them.
 
+- `Panoramas.setOpacity` / `getOpacity`: the panoramas' opacity changed after they are added.
+
 ### Changed
 
 - A vector basemap's labels (`VectorTiles.labels`) follow the tiles of the style's vector source the engine streams
@@ -470,6 +472,21 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   (`isard-layers::labels::layer`), the same on the web and natively; `isard-scene`'s `cartography::symbols` and the
   map's `set_symbols`, `set_symbol_layer` are gone (the engines call the layer). The placement of the symbol layers in
   each frame stays the engine's (`isard_engine::symbols::Placement`) until the map's layers move.
+- The images in the scene drawn on Metal too: `isard-metal` draws the lists of
+  `isard-graphic-engine::renderer::projections` (a photo on a quad, an image thrown from a camera with its depth of the
+  scene, a panorama), compared image by image with wgpu by the picture `projections` (`renderers/wgpu/data/native`).
+  Metal's memory makes a still picture's mipmaps (`Gpu::picture`) and copies an image of any width (`copy_image`). A
+  panorama's and a projector's numbers of a frame are made once, in `isard-layers::imagery` (`Settings::frame`,
+  `Projector::frame`); the wgpu engine takes an image in the scene natively (`set_scene_image_frame` with decoded
+  pixels).
+- `map.addPanoramas` returns the panoramas at once, declared in Rust and generated like the other layers: a vehicle's
+  panoramas are in `list` once `ready` resolves (`show`, `enter` and `go` wait for their files themselves), 360°
+  photos at once; `PanoramaOptions` is one type (`CalibratedPanoramaOptions` and `PhotoPanoramaOptions` are gone). The
+  panoramas are one layer of the engine, shown again in a new one like the others.
+- Panoramax is read in Rust (`isard-layers::imagery::panoramax`, through a Panoramax module of its own, embedded and
+  compiled at the first Panoramax call, and the page's request rules): `panoramaxSequence(sequence, { api, max,
+  around })` only (the `(sequence, apiUrl, max)` form is gone), and `PANORAMAX_API` is no longer exported
+  (`panoramaxStyle()` and the functions default to the IGN's instance). `panoramaxStyle()` compiles no module.
 
 ### Added
 

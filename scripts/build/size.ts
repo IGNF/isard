@@ -377,7 +377,19 @@ export const BUDGETS = {
   // 144  (slice 24.3): 137.0 KB measured, the glTF JSON's varying part a typed struct, its shared part a text (-8.2 KB)
   // 125  (slice 24.3): 118.8 KB measured, the panoramas' positions converted and their grid north taken through the
   //      geodesy module, no projection or proj4 reading of its own (-18.2 KB)
+  // 173  (slice 24 step 4): 164.8 KB measured (118.9 before), Panoramax's STAC API read in Rust through the page's
+  //      `fetch` (isard-system's web port, its promises, the request rules); paid at the first Panoramax call or
+  //      panorama set, drone video, photo; to shrink (the web port's share not yet measured)
+  // 125  (slice 24 step 4): 118.9 KB measured, Panoramax moved into a module of its own (below): a panorama set, a drone
+  //      video or a photo compiles no more than before
   isard_imagery: 125,
+  /** The Panoramax module (bindings/panoramax on crates/domain/layers' imagery::panoramax: its photos and sequences
+   * read from its STAC API through the page's `fetch`), embedded in base64 in a module of the package and compiled at
+   * the first Panoramax call, with its bindings */
+  // 102.2 set with the module (slice 24 step 4): 97.3 KB measured (its WebAssembly 240 KB raw: isard-system's web fetch
+  //       and its promises, the request rules, serde_json and the STAC answers' readers), paid at the first Panoramax
+  //       read or photo only; `panoramaxStyle()` asks for no module
+  isard_panoramax: 102.2,
   /** The package's modules (every .js under dist, its folders included, but the workers and the bindings in dist/wasm,
    * budgets of their own), all together; each gzipped on its own here, smaller minified in an application's bundle, and many in it
    * only when imported */
@@ -587,6 +599,7 @@ export const checkSizes = (): boolean => {
     isard_features: ['wasm/isard_features_wasm.js', 'wasm/isard_features.js'],
     isard_map: ['wasm/isard_map_wasm.js', 'wasm/isard_map.js'],
     isard_imagery: ['wasm/isard_imagery_wasm.js', 'wasm/isard_imagery.js'],
+    isard_panoramax: ['wasm/isard_panoramax_wasm.js', 'wasm/isard_panoramax.js'],
     modules,
     bindings: ['wasm/isard_webgpu.js', 'wasm/isard_points.js'],
     'other bindings': [

@@ -154,6 +154,13 @@ export type Variant = (typeof VARIANTS)[number];
  */
 const NO_VARIANTS = STILL;
 
+/**
+ * Examples whose Python version opens on a Python function given the page's answer (`then=`): the replay has no
+ * kernel to run it (examples/python/live/replay.js), so it stays on the map's first view; Panoramax's first photo
+ * (`panoramax_picture(..., then=show)`) and the walk's first panorama (`panoramax_sequence(..., then=start)`)
+ */
+const PYTHON_ANSWERED = new Set(['panoramax', 'panoramax-360']);
+
 /** A picture the tests draw and compare */
 export interface Case {
   /** Its name, in the output and the diffs: an example, one of its views, or `<example>.<variant>` */
@@ -220,7 +227,9 @@ export const casesToRun = (root: string, only: string[]): Case[] => {
     .filter(([, [example]]) => built.includes(example))
     .map(([name]) => name);
   const variants = built.flatMap((name) => [
-    ...(!NO_VARIANTS.has(name) && existsSync(join(root, 'examples/python', `${name}.py`)) ? [`${name}.python`] : []),
+    ...(!NO_VARIANTS.has(name) && !PYTHON_ANSWERED.has(name) && existsSync(join(root, 'examples/python', `${name}.py`))
+      ? [`${name}.python`]
+      : []),
     ...(!NO_VARIANTS.has(name) && existsSync(join(root, 'examples/dist/react-native', name, 'main.js'))
       ? [`${name}.react-native`]
       : []),

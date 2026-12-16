@@ -70,7 +70,7 @@ in Lambert-93, as the map does; `--geoid on|off`). Its `crs` member names CRS84:
 it, and draws it as it draws the original (the rotations within 2e-7, the positions within a nanometre).
 
 ```ts
-await map.addPanoramas({ url, orientationsUrl: 'panoramas.geojson', calibrationUrl });
+map.addPanoramas({ url, orientationsUrl: 'panoramas.geojson', calibrationUrl });
 ```
 
 ### The projections against PROJ

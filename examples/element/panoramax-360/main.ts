@@ -29,7 +29,7 @@ city.labels();
 // Some 300 photos before the first and as many after it, as panoramas
 const pictures = await panoramaxSequence(SEQUENCE, { around: START, max: 600 });
 const byId = new Map<string, PanoramaxPicture>(pictures.map((p) => [p.id, p]));
-const panoramas = await map.addPanoramas({ photos: panoramaxPanoramas(pictures), backgroundDistance: 300 });
+const panoramas = map.addPanoramas({ photos: panoramaxPanoramas(pictures), backgroundDistance: 300 });
 const walking = { on: true, shown: -1 };
 
 /** The panel: the photo walked in, when and by whom, its licence; where it stands in the walk */

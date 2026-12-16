@@ -5,6 +5,9 @@
 
 use super::read::CameraCalibration;
 use glam::{DMat3, DMat4, DVec3};
+use isard_graphic_engine::renderer::projections::panorama::{CameraFrame, PanoramaFrame};
+use isard_map::camera::View;
+use isard_rhi::memory::Object;
 
 /// Cameras of a panorama at most
 pub use isard_graphic_engine::renderer::projections::panorama::CAMERAS;
@@ -93,6 +96,43 @@ impl Settings {
                 DMat4::from_mat3(rotation) * DMat4::from_translation(-(self.rotation * c.position)) * offset
             })
             .collect()
+    }
+
+    /// What the pass reads of a frame seen from `view` on a canvas of `canvas` (device pixels), its cameras put into
+    /// `cameras`; `street`: the camera at street level, the images reaching the backdrop (from above, only the street
+    /// within `REACH_FROM_ABOVE`); `camera_depth` the camera's depth of the solid scene
+    #[must_use]
+    pub fn frame<'a>(
+        &self,
+        cameras: &'a mut Vec<CameraFrame>,
+        (view, canvas, street): (&View, (u32, u32), bool),
+        camera_depth: Object,
+    ) -> PanoramaFrame<'a> {
+        let per_metre = view.pixels_per_metre(self.position.y);
+        // The panorama's east-north-up frame (metres) in the local frame (pixels), and back
+        let enu = view.enu_matrix(self.position);
+        let reach = if street { self.radius } else { REACH_FROM_ABOVE };
+        let matrices = self.camera_matrices(&enu.inverse());
+
+        cameras.clear();
+        cameras.extend(self.cameras.iter().zip(matrices).map(|(camera, matrix)| CameraFrame {
+            matrix,
+            intrinsics: camera.intrinsics,
+            size: camera.size,
+            distortion: camera.distortion,
+            limits: camera.limits,
+        }));
+
+        PanoramaFrame {
+            inverse: view.inverse,
+            center: enu.transform_point3(DVec3::ZERO),
+            reach: (self.radius * per_metre, reach * per_metre),
+            backdrop: street,
+            canvas,
+            opacity: self.opacity,
+            cameras,
+            camera_depth,
+        }
     }
 }
 

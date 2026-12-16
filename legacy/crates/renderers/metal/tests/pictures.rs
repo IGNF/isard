@@ -8,20 +8,23 @@
 
 #![cfg(target_vendor = "apple")]
 
-use glam::DVec2;
+use glam::{DVec2, DVec3};
 use isard_core::draw::effect::EffectDraw;
 use isard_core::networks::NetworkStyle;
 use isard_data::style::layer::{self, LayerRule, ZoomCurve, stops_of};
 use isard_engine::models::HeldModels;
 use isard_engine::tiles3d::tile_mesh;
 use isard_graphic_engine::renderer::collisions;
-use isard_graphic_engine::renderer::draw::{DrawList, Resources};
+use isard_graphic_engine::renderer::draw::{DrawList, Pass, Resources};
 use isard_graphic_engine::renderer::frame::{Scene, Targets, walk};
-use isard_graphic_engine::renderer::graph::Drawn;
+use isard_graphic_engine::renderer::graph::{Drawn, Part};
 use isard_graphic_engine::renderer::ground::{Clock, Grid, Ground, Look};
 use isard_graphic_engine::renderer::images;
 use isard_graphic_engine::renderer::meshes::UploadedMesh;
 use isard_graphic_engine::renderer::picking as pick;
+use isard_graphic_engine::renderer::projections::panorama::PanoramaImages;
+use isard_graphic_engine::renderer::projections::projectors::{ProjectorImage, SIDE};
+use isard_graphic_engine::renderer::projections::quads::QuadImage;
 use isard_graphic_engine::renderer::tiles::{ReadyTile, UploadedTile};
 use isard_graphic_engine::renderer::tiles3d::{
     FINEST, Look as TileLook, Ordered, SplatsInto, Tile, TileDraws, TilesFrame,
@@ -36,6 +39,8 @@ use isard_layers::feature_layers::circles::CircleLayer;
 use isard_layers::feature_layers::fills::FillLayer;
 use isard_layers::feature_layers::lines::LineLayer;
 use isard_layers::fields::layer::{FlowLayer, spawn};
+use isard_layers::imagery::panorama::Settings;
+use isard_layers::imagery::projector::Projector;
 use isard_layers::labels::layer::SymbolLayer;
 use isard_layers::labels::placement as symbols_core;
 use isard_layers::relief::kept::KeptAltitudes;
@@ -47,8 +52,7 @@ use isard_map::camera::tiles::ReliefTops;
 use isard_map::camera::tiles::TileId;
 use isard_map::camera::{Camera, View};
 use isard_metal::draw::Renderer;
-use isard_rhi::memory::ArrayFormat;
-use isard_rhi::memory::Gpu;
+use isard_rhi::memory::{ArrayFormat, Gpu, ImageSource, TargetFormat};
 use isard_scene::Frame;
 use isard_scene::backdrop::{Backdrop, depth};
 use isard_scene::cartography::vectors::VectorLayer;
@@ -371,6 +375,129 @@ fn blocks() {
     compare(&renderer, &view, &lists, "blocks-alone");
     // `isard-wgpu`'s `blocks_clipped`: cut by `CITY_CLIP`, the blocks' pipelines the cut variant
     compare_cut(&renderer, (&view, &city_clip(&view)), &lists, "blocks_clipped");
+}
+
+/// A picture of `projections` as the native host gives it: its pixels and its size
+fn image((width, height, pixels): &(u32, u32, Vec<u8>)) -> (ImageSource<'_>, (u32, u32)) {
+    (ImageSource::Rgba(pixels), (*width, *height))
+}
+
+/// Images in the scene over `blocks_alone`'s blocks, as `isard-wgpu`'s `projections` draws them through the engine: a
+/// photo laid on a quad, one thrown from a camera (the blocks' depth drawn from it first, the graph's
+/// `ProjectorDepths`), a 360° panorama between the blocks seen from above, their lists drawn over the frame in the
+/// overlays' order (quads, panoramas, projectors), reading the camera's depth of the blocks
+#[test]
+fn projections() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let center = mercator_center();
+    let mut layers = [layer(gpu, center, &grid(), 30.0), layer(gpu, center, &TOWER, 40.0)];
+    let camera = camera();
+    let view = camera.view();
+    let frame = frame(gpu, (&camera, &view));
+    let canvas = (WIDTH, HEIGHT);
+    let mut targets = Targets::default();
+
+    gpu.release();
+    for layer in &mut layers {
+        layer.prepare(&frame);
+    }
+    targets
+        .prepare(gpu, canvas, (false, true, false))
+        .expect("the frame's targets");
+
+    let camera_depth = targets.camera_depth().expect("the camera's depth");
+    let [quad_picture, projector_picture, panorama_picture] = projections_pictures();
+
+    // The quad: its corners on the flat ground (0 m), in the view's local frame
+    let mut quad = QuadImage::new(gpu);
+    let (source, size) = image(&quad_picture);
+
+    quad.set_image(gpu, source, size).expect("the quad's picture");
+    quad.prepare(
+        gpu,
+        projected_quad().map(|[lon, lat, up]| view.geodetic(DVec3::new(lon, lat, up))),
+        1.0,
+    );
+
+    // The projector: its angle of view up from its picture's size, its depth of the blocks drawn from its view
+    let mut projector = ProjectorImage::new(gpu).expect("a projector");
+    let (source, size) = image(&projector_picture);
+    let flat = view.globe.factor <= 0.0;
+    let (from, projector_frame) =
+        Projector::from_camera(&projector_camera(), Some(size)).frame(&view, (0.0, flat), (canvas, 1.0), camera_depth);
+    let projector_depth = gpu
+        .target(TargetFormat::Depth, (SIDE, SIDE))
+        .expect("the projectors' depth");
+
+    projector.set_image(gpu, source, size).expect("the projector's picture");
+    projector.prepare(gpu, &projector_frame);
+
+    // The panorama, seen from above (not at street level)
+    let ((lon, lat, height), calibration) = panorama_place();
+    let settings = Settings::new(
+        (lon, lat, height),
+        &PANORAMA_ROTATION,
+        &[calibration],
+        PANORAMA_RADIUS,
+        1.0,
+    )
+    .expect("a panorama");
+    let mut panorama = PanoramaImages::new(gpu, 1);
+    let mut cameras = Vec::new();
+    let (source, size) = image(&panorama_picture);
+
+    panorama
+        .set_image(gpu, 0, source, size)
+        .expect("the panorama's picture");
+    panorama.prepare(gpu, &settings.frame(&mut cameras, (&view, canvas, false), camera_depth));
+
+    let lists: Vec<(&DrawList, &dyn Resources)> = layers.iter().map(|l| (l.list(), l as &dyn Resources)).collect();
+    let scene = Scene {
+        ground: Vec::new(),
+        view: &view,
+        backdrop: None,
+        layers: lists.iter().map(|&l| l.into()).collect(),
+        copies: &[],
+        shadows: None,
+        depth_copy: None,
+        clip: isard_graphic_engine::renderer::view::NO_CLIP,
+    };
+    let mut nodes = walk(&scene, &targets);
+    let at = nodes
+        .iter()
+        .position(|node| node.target.is_none())
+        .expect("the frame's node");
+
+    // The blocks' depth from the projector, before the frame
+    nodes.insert(
+        at,
+        Drawn {
+            view: &from,
+            off_camera: true,
+            clip: isard_graphic_engine::renderer::view::NO_CLIP,
+            target: Some(projector.depth_target(&projector_depth)),
+            parts: vec![Part {
+                node: "projector depths",
+                pass: Pass::Depth,
+                lists: scene.layers.clone(),
+                copies: &[],
+            }],
+        },
+    );
+    // The overlays in the frame's pass, after the layers
+    nodes[at + 1].parts.push(Part {
+        node: "overlays",
+        pass: Pass::Color,
+        lists: vec![quad.listed(), panorama.listed(), projector.listed()],
+        copies: &[],
+    });
+
+    compare_nodes(&renderer, &nodes, "projections");
 }
 
 /// `CITY_CLIP` in `view`'s local frame

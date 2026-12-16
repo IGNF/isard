@@ -4,7 +4,9 @@
  * (`geodesy()`, compiled the first time) then calls it; those of `bindings/geodesy-texts` (`module = "geodesy-texts"`)
  * the same way on their own module (`geodesyTexts()`); those of `bindings/map` (`module = "map"`) in `map/module.api.ts`
  * on the map module (`mapModule()`), those of `bindings/imagery` (`module = "imagery"`) in `imagery/module.api.ts` on
- * the imagery module (`imageryModule()`); and the records they take and give (`api(record)`).
+ * the imagery module (`imageryModule()`), those of `bindings/panoramax` (`module = "panoramax"`) in
+ * `imagery/panoramax.api.ts` on the Panoramax module (`panoramaxModule()`); and the records they take and give
+ * (`api(record)`), a record of another file imported from it.
  *
  * isard's conventions, read from the declaration:
  * - two parameters `lon`, `lat` one after the other are one `lonLat: LonLat`;
@@ -20,6 +22,7 @@
  * - `json` on a function: its result crosses as JSON, read back here (a record of records, a list of them: a drone
  *   video's packets); on a parameter, the value given crosses as JSON; on a record, it crosses so, its `Option` fields
  *   then optional (left out of the JSON), its TypeScript name `name` where given;
+ * - an `async` function (one reading the network through the `Fetch` port: Panoramax's) gives a promise of its result;
  * - `internal`: a function the SDK calls for itself, marked `@internal` (out of its declarations, its reference and
  *   React Native's names);
  * - a class (`api(class, module = "geodesy")` on a `#[wasm_bindgen] impl` block) is a TypeScript class holding the
@@ -33,6 +36,7 @@
  *   application's object a point at a time (`many`) or through that function.
  */
 
+import { basename } from 'node:path';
 import type { Output, Param, Signature, Target } from 'wasm-facade';
 import { type Api, camel, type Declared, HEADER, joined, lowerFirst, text, tsDoc } from '../model.ts';
 
@@ -43,6 +47,7 @@ const MODULES: Record<string, { glue: string; as: string; ready: string; file: s
   'geodesy-texts': { glue: '../wasm/isard_geodesy_texts.js', as: 'texts', ready: 'geodesyTexts', file: 'geodesy' },
   map: { glue: '../wasm/isard_map.js', as: 'mapWasm', ready: 'mapModule', file: 'map' },
   imagery: { glue: '../wasm/isard_imagery.js', as: 'imageryWasm', ready: 'imageryModule', file: 'imagery' },
+  panoramax: { glue: '../wasm/isard_panoramax.js', as: 'panoramaxWasm', ready: 'panoramaxModule', file: 'panoramax' },
 };
 
 /** The files written: where, what their header says, where `LonLat` comes from */
@@ -69,6 +74,15 @@ const FILES: Record<string, { path: string; about: string[]; lonLat: string }> =
     about: [
       "The functions of the imagery module (bindings/imagery on crates/domain/layers' imagery): a drone video's metadata",
       "and the panoramas' walk, each making the module ready, compiled from the package the first time",
+      '(`imagery/module.ts`), then calling it',
+    ],
+    lonLat: '../types.ts',
+  },
+  panoramax: {
+    path: 'packages/typescript/src/imagery/panoramax.api.ts',
+    about: [
+      "The functions of the Panoramax module (bindings/panoramax on crates/domain/layers' imagery::panoramax): its photos",
+      'and sequences read from its STAC API, each making the module ready, compiled from the package the first time',
       '(`imagery/module.ts`), then calling it',
     ],
     lonLat: '../types.ts',
@@ -253,7 +267,7 @@ const functionFile = (api: Api, fn: Declared): string[] => {
   const exported = fn.export ?? camel(fn.name);
   const record = api.items.find((item) => item.kind === 'struct' && item.api.record && item.name === returns);
   const { as, ready } = moduleOf(fn);
-  const call = `${as}.${exported}(${args.join(', ')})`;
+  const call = `${fn.async ? 'await ' : ''}${as}.${exported}(${args.join(', ')})`;
   const fields = fieldsOf(record);
   const like = likeOf(api, text(fn.api.module) ?? '');
 
@@ -275,7 +289,9 @@ const functionFile = (api: Api, fn: Declared): string[] => {
   return [
     // `internal`: the SDK's own use, out of its declarations (and so of React Native's names)
     tsDoc(`${fn.api.internal ? '@internal ' : ''}${docOf(fn.doc)}`),
-    `export const ${exported} = (${params.join(', ')}): ${returns} => {`,
+    fn.async
+      ? `export const ${exported} = async (${params.join(', ')}): Promise<${returns}> => {`
+      : `export const ${exported} = (${params.join(', ')}): ${returns} => {`,
     `  ${ready}();`,
     '',
     ...body(),
@@ -478,6 +494,24 @@ const moduleFile = (api: Api, file: string): string => {
   const functions = ours
     .filter((item) => item.kind === 'function' && item.api.function)
     .sort((a, b) => (a.export ?? a.name).localeCompare(b.export ?? b.name));
+  const written = functions.flatMap((fn) => [...functionFile(api, fn), '']);
+  // The records of another file this one's functions name (`PanoramaPhoto`, the imagery's, given by Panoramax's)
+  const imported = api.items.filter((item) => {
+    const theirs = MODULES[text(item.api.module) ?? '']?.file;
+    const name = text(item.api.name) ?? item.name;
+
+    return (
+      item.kind === 'struct' &&
+      item.api.record &&
+      theirs !== undefined &&
+      theirs !== file &&
+      written.some((line) => new RegExp(`\\b${name}\\b`).test(line))
+    );
+  });
+  const importsOf = (other: string) =>
+    imported
+      .filter((item) => MODULES[text(item.api.module) ?? '']?.file === other)
+      .map((item) => text(item.api.name) ?? item.name);
 
   return joined([
     `// ${HEADER}`,
@@ -488,10 +522,13 @@ const moduleFile = (api: Api, file: string): string => {
     ...modules.map(({ glue, as }) => `import * as ${as} from '${glue}';`),
     `import type { LonLat } from '${lonLat}';`,
     `import { ${[...(classes.length > 0 ? ['inChunks', 'lastPoint'] : []), ...modules.map(({ ready }) => ready)].join(', ')} } from './module.ts';`,
+    ...Object.entries(FILES)
+      .filter(([other]) => importsOf(other).length > 0)
+      .map(([other, { path }]) => `import type { ${importsOf(other).join(', ')} } from './${basename(path)}';`),
     '',
     ...records.flatMap((record) => [...recordFile(record), '']),
     ...classes.flatMap((cls) => [...classFile(cls), '']),
-    ...functions.flatMap((fn) => [...functionFile(api, fn), '']),
+    ...written,
     ...classes.flatMap((cls) => likeFunctions(api, cls)),
   ]);
 };

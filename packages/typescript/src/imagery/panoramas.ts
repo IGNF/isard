@@ -1,20 +1,28 @@
 /**
- * Street-level panoramas projected onto the scene around the panorama shown: the oriented images of a vehicle's
- * cameras around each of its positions (Stereopolis, the iTowns immersive examples: their positions and attitudes as
- * GeoJSON points, Lambert-93 by default, altitudes NGF-IGN69 raised by the RAF20 geoid onto the IGN relief; the
- * calibration of the cameras as JSON, rotation and position in the panorama frame, intrinsics, MicMac's radial
- * distortion; the images from a URL template with `{cameraId}` and `{panoId}`), or 360° photos (`photos`: one
- * equirectangular image each, where it was taken and the way its middle faces: Panoramax's).
+ * The hand-written part of the street-level panoramas (`imagery/panoramas.api.ts`, declared in Rust): their files read
+ * once added, the panorama shown and its images downloaded, the walk's clicks, keys and wheel listened to on the map.
+ * The engine holds the set as one layer (`addPanoramas`), the panorama shown in it (`setPanorama`, `setPanoramaImage`);
+ * the walk's choices (the nearest, the next ahead, the eye's height) are `isard-layers::imagery` through the imagery
+ * module. Either the oriented images of a vehicle's cameras around each of its positions (Stereopolis, the iTowns
+ * immersive examples: their positions and attitudes as GeoJSON points, Lambert-93 by default, altitudes NGF-IGN69
+ * raised by the RAF20 geoid onto the IGN relief; the calibration of the cameras as JSON; the images from a URL template
+ * with `{cameraId}` and `{panoId}`), or 360° photos (`photos`: one equirectangular image each, where it was taken and
+ * the way its middle faces: Panoramax's).
  *
  * ```ts
- * const panoramas = await map.addPanoramas({ url, orientationsUrl, calibrationUrl });
- * await panoramas.show(panoramas.nearest([2.3345, 48.8505]).index);
+ * const panoramas = map.addPanoramas({ url, orientationsUrl, calibrationUrl });
+ * await panoramas.ready;
+ * await panoramas.show(panoramas.nearest([2.3345, 48.8505])?.index ?? 0);
  * ```
  */
 import { gridNorth, inverseMany } from '../geodesy/geodesy.api.ts';
-import type { FirstPersonView, LonLat } from '../types.ts';
+import { Layer } from '../layers/layers.ts';
+import type { GeoMap } from '../map.ts';
+import type { LonLat } from '../types.ts';
 import { fetchOk } from '../util/fetch.ts';
+import type { Engine } from '../wasm/isard_webgpu.js';
 import {
+  type PanoramaPhoto,
   panoramaAhead,
   panoramaEyeHeight,
   panoramaNearest,
@@ -23,49 +31,7 @@ import {
   readPanoramaCalibrations,
   readPanoramaOrientations,
 } from './module.api.ts';
-
-/** What the panoramas of either kind take */
-interface PanoramaLook {
-  /** Radius of the sphere around the panorama its images are a backdrop on, metres (default 1000) */
-  backgroundDistance?: number;
-  /** 0-1 (default 1) */
-  opacity?: number;
-}
-
-/** A 360° photo (an equirectangular image): where it was taken and the way its middle faces */
-export interface PanoramaPhoto {
-  /** Its image (JPEG, PNG), its middle the photo's `heading`, its top straight up */
-  url: string;
-  lonLat: LonLat;
-  /** Degrees clockwise from north of its middle (0 by default) */
-  heading?: number;
-  /** Metres of its camera above the ground (2.5 by default) */
-  height?: number;
-  id?: number | string;
-}
-
-/** 360° photos as panoramas (`photos`, in the order of their walk) */
-export interface PhotoPanoramaOptions extends PanoramaLook {
-  photos: readonly PanoramaPhoto[];
-}
-
-/** A vehicle's calibrated cameras around each of its positions (Stereopolis) */
-export interface CalibratedPanoramaOptions extends PanoramaLook {
-  /** URL of an image: `{cameraId}` and `{panoId}` replaced by a camera's id and a panorama's */
-  url: string;
-  /** GeoJSON points: each panorama's position, and its `id`, `heading`, `pitch`, `roll` (degrees, in the CRS's grid)
-   * in properties */
-  orientationsUrl: string;
-  /** JSON array of the cameras: `id`, `rotation` (row-major), `position`, `projection`, `size`, `distortion` */
-  calibrationUrl: string;
-  /** CRS of the positions (default the GeoJSON's `crs` member, else `EPSG:2154`) */
-  crs?: string;
-  /** Altitudes above the geoid (NGF-IGN69), raised by the RAF20 geoid onto the IGN relief (default true in
-   * Lambert-93) */
-  geoid?: boolean;
-}
-
-export type PanoramaOptions = CalibratedPanoramaOptions | PhotoPanoramaOptions;
+import type { PanoramaOptions } from './panoramas.api.ts';
 
 /** A panorama: where it is and which way the vehicle faced */
 export interface Panorama {
@@ -76,37 +42,6 @@ export interface Panorama {
   height: number;
   /** Degrees clockwise from north */
   heading: number;
-}
-
-/** What the map gives the panoramas */
-export interface PanoramaHost {
-  setPanorama(
-    lon: number,
-    lat: number,
-    height: number,
-    rotation: Float64Array,
-    /** JSON: the `CameraCalibration`s */
-    cameras: string,
-    radius: number,
-    opacity: number,
-  ): void;
-  /** Takes `image`: the engine closes it once copied */
-  setPanoramaImage(index: number, image: ImageBitmap): void;
-  clearPanorama(): void;
-  geoidHeight(lon: number, lat: number): number;
-  /** The street-level eye, and setting it (undefined: back to the camera turning around a point) */
-  firstPerson(): Readonly<Required<FirstPersonView>> | undefined;
-  setFirstPerson(view: FirstPersonView | undefined): void;
-  elevationAt(lonLat: LonLat): number | undefined;
-  /** Resolves once the map has loaded and drawn everything in view */
-  whenIdle(): Promise<void>;
-  /** Follows the clicks on the map (with the ground clicked), the keys typed on it and its wheel (taken from the
-   * map's own); returns what stops */
-  listen(
-    click: (lonLat: LonLat | undefined) => void,
-    key: (e: KeyboardEvent) => void,
-    wheel: (e: WheelEvent) => void,
-  ): () => void;
 }
 
 /** A frame that is east, north, up */
@@ -124,59 +59,104 @@ interface PanoramaSource {
   images(index: number): string[];
 }
 
-/** The panoramas of a set, one shown at a time */
-export class Panoramas {
+/** The panoramas of a set, one shown at a time: their files read, the walk */
+export abstract class PanoramasBase extends Layer {
   /** The panorama shown, if any */
   current: Panorama | undefined;
-  private shown = 0;
-  /** @internal What forgets it once it is removed (the map's sets of panoramas) */
-  readonly whenRemoved: (() => void)[] = [];
+  /** The panoramas, in their order: 360° photos' at once, a vehicle's once its files are read (`ready`) */
+  list: readonly Panorama[] = [];
 
+  /** The map: its street-level eye, its ground, its clicks, keys and wheel */
+  readonly #map: GeoMap;
+  /** The panoramas' files read: their list and what shows each */
+  readonly #read: Promise<void>;
+  #source: PanoramaSource | undefined;
   /** The panoramas' positions, longitude and latitude each, as the walk's functions take them */
-  private readonly positions: Float64Array;
+  #positions = new Float64Array();
+  readonly #backgroundDistance: number;
+  /** Counts the panoramas shown: an image arriving for one shown before is not given */
+  #shown = 0;
+  /** The downloads of the panorama shown, aborted by the next one shown, by `hide` or by the removal */
+  #loading: AbortController | undefined;
+  /** Stops the walk (`enter`) */
+  #stopWalking: (() => void) | undefined;
+  /** A step of the wheel under way */
+  #moving = false;
 
   /** @internal */
-  constructor(
-    private readonly host: PanoramaHost,
-    private readonly look: Required<PanoramaLook>,
-    readonly list: readonly Panorama[],
-    private readonly source: PanoramaSource,
-  ) {
-    this.positions = Float64Array.from(list.flatMap((p) => p.lonLat));
+  constructor(map: GeoMap, options: PanoramaOptions) {
+    super(map);
+    this.#map = map;
+    this.#backgroundDistance = options.backgroundDistance ?? 1000;
+    // 360° photos at once, a vehicle's once its files are read
+    this.#read = options.photos
+      ? Promise.resolve(this.#take(photoPanoramas(map, options.photos)))
+      : map.track(calibratedPanoramas(map, options)).then((read) => this.#take(read));
+    // Told once here; `ready` rejects with it for whoever waits
+    this.#read.catch((error: unknown) => console.warn('isard: panoramas', error));
+    this.whenRemoved.push(() => {
+      this.#shown++;
+      this.#loading?.abort();
+      this.current = undefined;
+      if (this.#stopWalking) this.#leaveStreet();
+    });
   }
 
-  /** The panorama nearest to a position */
+  /** The panoramas read, and what shows each */
+  #take({ list, source }: { list: Panorama[]; source: PanoramaSource }): void {
+    this.list = list;
+    this.#source = source;
+    this.#positions = Float64Array.from(list.flatMap((p) => p.lonLat));
+  }
+
+  /** Resolves once their files are read and the map has drawn what it shows; rejects if a file could not be read */
+  override get ready(): Promise<void> {
+    return this.#read.then(() => super.ready);
+  }
+
+  /** @internal Given to an engine (again to a new one): the panorama shown shown again */
+  override attach(engine: Engine): void {
+    super.attach(engine);
+    if (this.current) this.show(this.current.index).catch(report);
+  }
+
+  /** The panorama nearest to a position (none before they are read) */
   nearest(lonLat: LonLat): Panorama | undefined {
-    return this.list[panoramaNearest(this.positions, lonLat)];
+    return this.list[panoramaNearest(this.#positions, lonLat)];
   }
 
-  /** Shows a panorama (its index in `list`): projected as soon as its first image arrives, the others after */
+  /** Shows a panorama (its index in `list`), once they are read: projected as soon as its first image arrives, the
+   * others after */
   async show(index: number): Promise<void> {
+    await this.#read;
+
     const pano = this.list[index];
+    const source = this.#source;
 
-    if (!pano) return;
+    if (!pano || !source || this.removed) return;
 
-    const shown = ++this.shown;
+    const shown = ++this.#shown;
     // The images of the panorama shown before: no longer downloaded nor decoded
     const controller = new AbortController();
 
-    this.loading?.abort();
-    this.loading = controller;
+    this.#loading?.abort();
+    this.#loading = controller;
     this.current = pano;
+    if (this.id >= 0) {
+      this.map.engine.setPanorama(
+        this.id,
+        pano.lonLat[0],
+        pano.lonLat[1],
+        pano.height,
+        Float64Array.from(source.rotation(index)),
+        source.cameras(index),
+        this.#backgroundDistance,
+      );
+    }
+    this.map.requestRender();
 
-    const { backgroundDistance, opacity } = this.look;
-
-    this.host.setPanorama(
-      pano.lonLat[0],
-      pano.lonLat[1],
-      pano.height,
-      Float64Array.from(this.source.rotation(index)),
-      this.source.cameras(index),
-      backgroundDistance,
-      opacity,
-    );
     const images = Promise.all(
-      this.source.images(index).map(async (src, k) => {
+      source.images(index).map(async (src, k) => {
         const response = await fetchOk(src, { signal: controller.signal });
 
         const blob = await response.blob();
@@ -186,8 +166,10 @@ export class Panoramas {
         const image = await createImageBitmap(blob, { premultiplyAlpha: 'none' });
 
         // Another panorama shown since: this image is not its. The engine takes it (closes it once copied)
-        if (shown === this.shown) this.host.setPanoramaImage(k, image);
-        else image.close();
+        if (shown === this.#shown && this.id >= 0) {
+          this.map.engine.setPanoramaImage(this.id, k, image);
+          this.map.requestRender();
+        } else image.close();
       }),
     );
 
@@ -197,19 +179,14 @@ export class Panoramas {
     });
   }
 
-  /** The downloads of the panorama shown, aborted by the next one shown or by `hide` */
-  private loading: AbortController | undefined;
-
   /** Hides the panorama shown */
   hide(): void {
-    this.shown++;
-    this.loading?.abort();
+    this.#shown++;
+    this.#loading?.abort();
     this.current = undefined;
-    this.host.clearPanorama();
+    if (this.id >= 0) this.map.engine.clearPanorama(this.id);
+    this.map.requestRender();
   }
-
-  /** Stops the walk (`enter`) */
-  private stopWalking: (() => void) | undefined;
 
   /**
    * Street-level walk from panorama to panorama (the iTowns immersive view): the eye on a panorama, the drag
@@ -218,70 +195,87 @@ export class Panoramas {
    * else the one nearest to `near`
    */
   async enter(start: { index?: number; near?: LonLat } = {}): Promise<void> {
+    await this.#read;
+
     const first = start.index ?? (start.near && this.nearest(start.near)?.index) ?? 0;
 
-    this.stopWalking?.();
-    this.stopWalking = this.host.listen(
-      (lonLat) => {
-        const target = lonLat && this.nearest(lonLat);
-
-        if (target && target !== this.current) this.go(target.index).catch(report);
-      },
-      (e) => {
-        const step = { z: 1, Z: 1, PageUp: 1, s: -1, S: -1, PageDown: -1 }[e.key];
-
-        if (!step || !this.current) return;
-        e.preventDefault();
-        this.go((this.current.index + step + this.list.length) % this.list.length).catch(report);
-      },
-      (e) => {
-        // One step per notch, the next ones once it is shown
-        if (this.moving || e.deltaY === 0) return;
-
-        const target = this.ahead(e.deltaY < 0);
-
-        if (target) {
-          this.moving = true;
-          this.go(target.index)
-            .catch(report)
-            .finally(() => {
-              this.moving = false;
-            });
-        }
-      },
-    );
+    this.#stopWalking?.();
+    this.#stopWalking = this.#listen();
     await this.go(first, this.list[first]?.heading);
   }
 
-  /** A step of the wheel under way */
-  private moving = false;
+  /** Follows the clicks on the map, the keys typed on it and its wheel (taken from the map's own: its zoom, the eye's
+   * field of view); returns what stops */
+  #listen(): () => void {
+    const off = this.#map.on('click', ({ lonLat }) => {
+      const target = lonLat && this.nearest(lonLat);
+
+      if (target && target !== this.current) this.go(target.index).catch(report);
+    });
+    const onKey = (e: KeyboardEvent) => {
+      const step = { z: 1, Z: 1, PageUp: 1, s: -1, S: -1, PageDown: -1 }[e.key];
+
+      if (!step || !this.current) return;
+      e.preventDefault();
+      this.go((this.current.index + step + this.list.length) % this.list.length).catch(report);
+    };
+    const onWheel = (e: WheelEvent) => {
+      // Before the map's own wheel
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      // One step per notch, the next ones once it is shown
+      if (this.#moving || e.deltaY === 0) return;
+
+      const target = this.ahead(e.deltaY < 0);
+
+      if (!target) return;
+      this.#moving = true;
+      this.go(target.index)
+        .catch(report)
+        .finally(() => {
+          this.#moving = false;
+        });
+    };
+    const container = this.#map.getContainer();
+
+    container.addEventListener('keydown', onKey);
+    container.addEventListener('wheel', onWheel, { capture: true, passive: false });
+
+    return () => {
+      off();
+      container.removeEventListener('keydown', onKey);
+      container.removeEventListener('wheel', onWheel, { capture: true });
+    };
+  }
 
   /** The nearest panorama ahead of the eye (within 60° of where it looks), or behind it */
   ahead(forward = true): Panorama | undefined {
-    const eye = this.host.firstPerson();
+    const eye = this.#map.getFirstPerson();
     const here = this.current;
 
     if (!eye || !here) return undefined;
 
-    return this.list[panoramaAhead(this.positions, here.index, eye.bearing, forward)];
+    return this.list[panoramaAhead(this.#positions, here.index, eye.bearing, forward)];
   }
 
   /** Goes to a panorama during the walk, the eye looking the same way (or `bearing`) */
   async go(index: number, bearing?: number): Promise<void> {
+    await this.#read;
+
     const pano = this.list[index];
 
     if (!pano) return;
 
-    const eye = this.host.firstPerson();
+    const eye = this.#map.getFirstPerson();
 
-    this.host.setFirstPerson({
+    this.#map.setFirstPerson({
       lonLat: pano.lonLat,
       // The eye at the panorama's cameras, above the ground there
-      height: panoramaEyeHeight(pano.height, this.host.elevationAt(pano.lonLat)),
+      height: panoramaEyeHeight(pano.height, this.#map.elevationAt(pano.lonLat)),
       bearing: bearing ?? eye?.bearing ?? pano.heading,
       ...(eye ? { pitch: eye.pitch, fov: eye.fov } : {}),
     });
-    this.followRelief(pano).catch(report);
+    this.#followRelief(pano).catch(report);
     await this.show(index);
   }
 
@@ -291,60 +285,69 @@ export class Panoramas {
    * the finer tiles only later. Once the map has loaded what it shows (`RELIEF_WAIT_MS` at most: a map drawing a video
    * never goes idle), the height is set again from the ground then, if the eye is still on that panorama.
    */
-  private async followRelief(pano: Panorama): Promise<void> {
-    await Promise.race([this.host.whenIdle(), new Promise((resolve) => setTimeout(resolve, RELIEF_WAIT_MS))]);
+  async #followRelief(pano: Panorama): Promise<void> {
+    await Promise.race([this.#map.whenIdle(), new Promise((resolve) => setTimeout(resolve, RELIEF_WAIT_MS))]);
 
-    const eye = this.host.firstPerson();
-    const height = panoramaEyeHeight(pano.height, this.host.elevationAt(pano.lonLat));
+    const eye = this.#map.getFirstPerson();
+    const height = panoramaEyeHeight(pano.height, this.#map.elevationAt(pano.lonLat));
     // The eye's place comes back through the map's projection: equal to about a millimetre
     const there = eye && Math.hypot(eye.lonLat[0] - pano.lonLat[0], eye.lonLat[1] - pano.lonLat[1]) < 1e-8;
 
-    if (eye && there && eye.height !== height) this.host.setFirstPerson({ ...eye, height });
+    if (eye && there && eye.height !== height) this.#map.setFirstPerson({ ...eye, height });
   }
 
   /** Ends the walk: the panorama hidden, the camera turning around a point again, above where the eye stood */
   exit(): void {
-    this.stopWalking?.();
-    this.stopWalking = undefined;
+    this.#leaveStreet();
     this.hide();
-    this.host.setFirstPerson(undefined);
   }
 
-  /** Removes the panoramas from the map: the walk ended (the eye back above the map), the panorama shown hidden */
-  remove(): void {
-    if (this.stopWalking) this.exit();
-    else this.hide();
-    this.whenRemoved.splice(0).forEach((forget) => {
-      forget();
-    });
+  /** The walk's listening stopped, the eye back above the map */
+  #leaveStreet(): void {
+    this.#stopWalking?.();
+    this.#stopWalking = undefined;
+    this.#map.setFirstPerson(undefined);
   }
 }
 
-/** Loads a set of panoramas: a vehicle's (their positions and attitudes, the calibration of their cameras), or 360°
- * photos */
-export const loadPanoramas = async (host: PanoramaHost, options: PanoramaOptions): Promise<Panoramas> => {
-  const look = { backgroundDistance: options.backgroundDistance ?? 1000, opacity: options.opacity ?? 1 };
+/** 360° photos as panoramas, above the ground where they were taken */
+const photoPanoramas = (
+  map: GeoMap,
+  photos: readonly PanoramaPhoto[],
+): { list: Panorama[]; source: PanoramaSource } => {
+  const list = photos.map((photo, index) => ({
+    index,
+    id: photo.id ?? index,
+    lonLat: photo.lonLat,
+    // Above the ground there as the relief has it (the ellipsoid without one)
+    height: (map.elevationAt(photo.lonLat) ?? 0) + (photo.height ?? 2.5),
+    heading: photo.heading ?? 0,
+  }));
 
-  if ('photos' in options) {
-    const photos = options.photos;
-    const list = photos.map((photo, index) => ({
-      index,
-      id: photo.id ?? index,
-      lonLat: photo.lonLat,
-      // Above the ground there as the relief has it (the ellipsoid without one)
-      height: (host.elevationAt(photo.lonLat) ?? 0) + (photo.height ?? 2.5),
-      heading: photo.heading ?? 0,
-    }));
-    // Their frame east, north, up: the camera turned to the photo's heading
-    return new Panoramas(host, look, list, {
+  // Their frame east, north, up: the camera turned to the photo's heading
+  return {
+    list,
+    source: {
       rotation: () => identity,
       cameras: (i) => JSON.stringify([panoramaPhotoCamera(photos[i]?.heading ?? 0)]),
       images: (i) => [photos[i]?.url ?? ''],
-    });
+    },
+  };
+};
+
+/** A vehicle's panoramas: their positions and attitudes, the calibration of their cameras, read from their files */
+const calibratedPanoramas = async (
+  map: GeoMap,
+  options: PanoramaOptions,
+): Promise<{ list: Panorama[]; source: PanoramaSource }> => {
+  const { url, orientationsUrl, calibrationUrl } = options;
+
+  if (url === undefined || orientationsUrl === undefined || calibrationUrl === undefined) {
+    throw new Error('isard: panoramas take photos, or url, orientationsUrl and calibrationUrl');
   }
 
   const text = async (src: string) => (await fetchOk(src)).text();
-  const [orientations, calibrations] = await Promise.all([text(options.orientationsUrl), text(options.calibrationUrl)]);
+  const [orientations, calibrations] = await Promise.all([text(orientationsUrl), text(calibrationUrl)]);
   const read = readPanoramaOrientations(orientations);
   // Any CRS the geodesy module knows: built in, registered by a proj4 definition or computed by the application
   const crs = options.crs ?? read.crs;
@@ -367,19 +370,22 @@ export const loadPanoramas = async (host: PanoramaHost, options: PanoramaOptions
       index,
       id,
       lonLat,
-      height: altitude + (geoid ? host.geoidHeight(...lonLat) : 0),
+      height: altitude + (geoid ? map.geoidHeight(lonLat) : 0),
       heading: frames[10 * index] ?? 0,
     };
   });
 
-  return new Panoramas(host, look, list, {
-    rotation: (i) => (i < list.length ? Array.from(frames.subarray(10 * i + 1, 10 * i + 10)) : identity),
-    cameras: () => camerasJson,
-    images: (i) =>
-      cameras.map((camera) =>
-        options.url.replaceAll('{cameraId}', String(camera.id)).replaceAll('{panoId}', String(list[i]?.id ?? i)),
-      ),
-  });
+  return {
+    list,
+    source: {
+      rotation: (i) => (i < list.length ? Array.from(frames.subarray(10 * i + 1, 10 * i + 10)) : identity),
+      cameras: () => camerasJson,
+      images: (i) =>
+        cameras.map((camera) =>
+          url.replaceAll('{cameraId}', String(camera.id)).replaceAll('{panoId}', String(list[i]?.id ?? i)),
+        ),
+    },
+  };
 };
 
 /** A step of the walk that failed (an image not found): told, the walk going on */

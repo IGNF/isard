@@ -74,7 +74,7 @@ goes; `addCustomLayer` takes your object, then its placement), and removed by th
 |---|---|---|
 | `addLines`, `addFills`, `addCircles`, `addVolumes`, `addSymbols`, `addExtrusions`, `addRaster`, `addNetwork`, `addTiles3d`, `addSplats`, `addPointCloud`, `addModels`, `addProjectedImage`, `addVideo`, `addTrees`, `addGround`, `addFlow`, `addShaderLayer`, `addCustomLayer`, `add({ type, … })` | the layer, at once | `layer.remove()` |
 | `addPhoto`, `addPmtiles`, `addMbtiles`, `addGeoPackage`, `addNitf` | a `Promise` of the layer (or of the vector tiles of a vector archive) | `layer.remove()`, `tiles.remove()` |
-| `addPanoramas` | a `Promise` of the panoramas | `panoramas.remove()` |
+| `addPanoramas` | the panoramas (`ready` once read) | `panoramas.remove()` |
 | `vectorTiles()` | the vector tiles, at once; their layers (`raster()`, `vectors()`, `labels()`…) each a layer | `tiles.remove()` (all of them), `layer.remove()` (one) |
 | `new Marker()`, `new Popup()`, `new Panel()` then `.addTo(map)` | the overlay itself (chained) | `overlay.remove()` |
 | `addControl(control)` | the map (chained) | `removeControl(control)` |

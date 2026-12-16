@@ -110,6 +110,10 @@
         }
       ]
     },
+    "addPanoramas": {
+      "doc": "A set of panoramas, a layer of the map: none shown until `setPanorama`, opaque; its id, removed by `removeLayer`",
+      "params": []
+    },
     "addPointCloud": {
       "doc": "A point cloud from the page's options (`PointCloudOptions`): its file's URL or its files (`page_files_source`),\nboth against the page; with a files function, the zoom of the cells it is asked for (default `CELL_ZOOM`);\n`crs(wkt, code)` the page's CRS of a file (`{ inverse, code? }`, undefined if unknown: `pageCrs`), each inverse\ncalled once per batch of points; what the page says of its altitudes over its files (the geoid, the vertical\nscale and offset); its requests a second at most (default `Opened::requests_per_second`). A bad file, or a CRS\nunknown, stays out\n\n# Errors\n\nA 3D Tiles tileset, neither a URL nor files, files of no known kind, or the layer's palette and ramp not made on\nthe GPU",
       "params": [
@@ -4545,6 +4549,66 @@
     },
     {
       "api": {
+        "options": true
+      },
+      "doc": "What `map.addPanoramas` takes: a vehicle's calibrated cameras (`url`, `orientationsUrl`, `calibrationUrl`), or 360°\nphotos (`photos`)",
+      "fields": [
+        {
+          "api": {},
+          "doc": "URL of an image: `{cameraId}` and `{panoId}` replaced by a camera's id and a panorama's",
+          "name": "url",
+          "type": "Option<String>"
+        },
+        {
+          "api": {},
+          "doc": "GeoJSON points: each panorama's position, and its `id`, `heading`, `pitch`, `roll` (degrees, in the CRS's grid)\nin properties",
+          "name": "orientations_url",
+          "type": "Option<String>"
+        },
+        {
+          "api": {},
+          "doc": "JSON array of the cameras: `id`, `rotation` (row-major), `position`, `projection`, `size`, `distortion`",
+          "name": "calibration_url",
+          "type": "Option<String>"
+        },
+        {
+          "api": {},
+          "doc": "CRS of the positions (default the GeoJSON's `crs` member, else `EPSG:2154`)",
+          "name": "crs",
+          "type": "Option<String>"
+        },
+        {
+          "api": {},
+          "doc": "Altitudes above the geoid (NGF-IGN69), raised by the RAF20 geoid onto the IGN relief (default true in\nLambert-93)",
+          "name": "geoid",
+          "type": "Option<bool>"
+        },
+        {
+          "api": {
+            "ts": "readonly PanoramaPhoto[]"
+          },
+          "doc": "360° photos instead, in the order of their walk: one equirectangular image each, where it was taken and the way\nits middle faces",
+          "name": "photos",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {},
+          "doc": "Radius of the sphere around the panorama its images are a backdrop on, metres (default 1000)",
+          "name": "background_distance",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "0 to 1 (default 1)",
+          "name": "opacity",
+          "type": "Option<f32>"
+        }
+      ],
+      "kind": "struct",
+      "name": "PanoramaOptions"
+    },
+    {
+      "api": {
         "json": true,
         "module": "imagery",
         "record": true
@@ -4568,6 +4632,143 @@
       ],
       "kind": "struct",
       "name": "PanoramaOrientations"
+    },
+    {
+      "api": {
+        "json": true,
+        "module": "imagery",
+        "record": true
+      },
+      "doc": "A 360° photo (an equirectangular image) as `map.addPanoramas({ photos })` takes it: where it was taken and the way\nits middle faces",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Its image (JPEG, PNG), its middle the photo's `heading`, its top straight up",
+          "name": "url",
+          "type": "String"
+        },
+        {
+          "api": {
+            "ts": "LonLat"
+          },
+          "doc": "Where it was taken",
+          "name": "lon_lat",
+          "type": "[f64;2]"
+        },
+        {
+          "api": {},
+          "doc": "Degrees clockwise from north of its middle (0 by default)",
+          "name": "heading",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Metres of its camera above the ground (2.5 by default)",
+          "name": "height",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {
+            "ts": "number | string"
+          },
+          "doc": "Its id in the walk (its index by default)",
+          "name": "id",
+          "type": "Option<super::read::Id>"
+        }
+      ],
+      "kind": "struct",
+      "name": "PanoramaPhoto"
+    },
+    {
+      "api": {
+        "base": "PanoramasBase",
+        "class": true,
+        "converters": "./panoramas.ts",
+        "deps": "map: GeoMap",
+        "engine_add": "addPanoramas",
+        "file": "imagery/panoramas.api.ts",
+        "map_layer": true,
+        "method": "addPanoramas",
+        "options": "PanoramaOptions",
+        "types": "imagery/module.api.ts: PanoramaPhoto"
+      },
+      "deps": [
+        {
+          "name": "map",
+          "type": "GeoMap"
+        }
+      ],
+      "doc": "Street-level panoramas projected onto the scene around the panorama shown: the oriented images of a vehicle's\ncameras around each of its positions (Stereopolis, the iTowns immersive examples: `url`, `orientationsUrl`,\n`calibrationUrl`), or 360° photos (`photos`, Panoramax's). Their files are read once added (`ready`), none shown\nuntil `show`, which projects one onto the scene around it, or `enter`, the walk from panorama to panorama at street\nlevel",
+      "kind": "class",
+      "methods": [
+        {
+          "api": {
+            "default": "1",
+            "engine": "setPanoramaOpacity",
+            "setting": "opacity"
+          },
+          "async": false,
+          "doc": "0 to 1",
+          "export": "set_opacity",
+          "flags": [],
+          "name": "set_opacity",
+          "params": [
+            {
+              "name": "opacity",
+              "type": "f32"
+            }
+          ],
+          "returns": null
+        }
+      ],
+      "name": "Panoramas"
+    },
+    {
+      "api": {
+        "json": true,
+        "module": "panoramax",
+        "name": "PanoramaxPhoto",
+        "record": true
+      },
+      "doc": "A photo as `map.addPhoto` takes it: its image of 2048 pixels across, where it was taken, facing its way",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Its image of 2048 pixels across",
+          "name": "url",
+          "type": "String"
+        },
+        {
+          "api": {
+            "ts": "LonLat"
+          },
+          "doc": "Where it was taken",
+          "name": "lon_lat",
+          "type": "[f64;2]"
+        },
+        {
+          "api": {},
+          "doc": "Degrees clockwise from the north of its middle",
+          "name": "heading",
+          "type": "f64"
+        },
+        {
+          "api": {
+            "ts": "'flat' | 'equirectangular'"
+          },
+          "doc": "A flat photo, or a 360° one",
+          "name": "projection",
+          "type": "String"
+        },
+        {
+          "api": {},
+          "doc": "Its field of view across, degrees",
+          "name": "fov",
+          "type": "f64"
+        }
+      ],
+      "kind": "struct",
+      "name": "Photo"
     },
     {
       "api": {
@@ -4613,6 +4814,103 @@
       ],
       "kind": "struct",
       "name": "PhotoShape"
+    },
+    {
+      "api": {
+        "json": true,
+        "module": "panoramax",
+        "name": "PanoramaxPicture",
+        "record": true
+      },
+      "doc": "A Panoramax photo: where and when it was taken, the way it looked, its images, who took it and its licence",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Its id in Panoramax",
+          "name": "id",
+          "type": "String"
+        },
+        {
+          "api": {},
+          "doc": "Its sequence",
+          "name": "sequence",
+          "type": "String"
+        },
+        {
+          "api": {
+            "ts": "LonLat"
+          },
+          "doc": "Where it was taken",
+          "name": "lon_lat",
+          "type": "[f64;2]"
+        },
+        {
+          "api": {},
+          "doc": "When it was taken (ISO 8601, its time zone's)",
+          "name": "date",
+          "type": "String"
+        },
+        {
+          "api": {},
+          "doc": "Degrees clockwise from the north of its middle",
+          "name": "heading",
+          "type": "f64"
+        },
+        {
+          "api": {
+            "ts": "'flat' | 'equirectangular'"
+          },
+          "doc": "A flat photo, or a 360° one (equirectangular)",
+          "name": "projection",
+          "type": "String"
+        },
+        {
+          "api": {},
+          "doc": "Its field of view across, degrees (360 for a 360° photo)",
+          "name": "fov",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "Its width over its height (its camera's sensor; 4 / 3 when unknown)",
+          "name": "aspect",
+          "type": "f64"
+        },
+        {
+          "api": {
+            "ts": "{ sd: string; hd: string; thumbnail: string }"
+          },
+          "doc": "Its images: 2048 pixels across (`sd`), the original (`hd`), 500 pixels (`thumbnail`)",
+          "name": "images",
+          "type": "Images"
+        },
+        {
+          "api": {},
+          "doc": "Who took it (an account or an organization)",
+          "name": "producer",
+          "type": "String"
+        },
+        {
+          "api": {},
+          "doc": "Its licence's id (`etalab-2.0`, `CC-BY-SA-4.0`…)",
+          "name": "license",
+          "type": "String"
+        },
+        {
+          "api": {},
+          "doc": "The photo before it in its sequence",
+          "name": "previous",
+          "type": "Option<String>"
+        },
+        {
+          "api": {},
+          "doc": "The photo after it in its sequence",
+          "name": "next",
+          "type": "Option<String>"
+        }
+      ],
+      "kind": "struct",
+      "name": "Picture"
     },
     {
       "api": {
@@ -5774,6 +6072,37 @@
       ],
       "kind": "struct",
       "name": "Sensor"
+    },
+    {
+      "api": {
+        "json": true,
+        "module": "panoramax",
+        "name": "PanoramaxSequenceOptions",
+        "record": true
+      },
+      "doc": "Where `sequence` reads a sequence",
+      "fields": [
+        {
+          "api": {},
+          "doc": "The instance's STAC API (default the IGN's)",
+          "name": "api",
+          "type": "Option<String>"
+        },
+        {
+          "api": {},
+          "doc": "Photos at most (default 2000)",
+          "name": "max",
+          "type": "Option<usize>"
+        },
+        {
+          "api": {},
+          "doc": "A photo's id: the photos around it, half before and half after (a long sequence: a survey car's day), instead\nof the sequence's first",
+          "name": "around",
+          "type": "Option<String>"
+        }
+      ],
+      "kind": "struct",
+      "name": "SequenceOptions"
     },
     {
       "api": {
@@ -9505,6 +9834,110 @@
         }
       ],
       "returns": "Vec<f64>"
+    },
+    {
+      "api": {
+        "function": true,
+        "json": true,
+        "module": "panoramax",
+        "returns": "PanoramaPhoto[]"
+      },
+      "async": false,
+      "doc": "The 360° photos of a sequence as `map.addPanoramas({ photos })` takes them: their images of 2048 pixels across,\nwhere they were taken, their middles facing their headings\n\n# Errors\n\nThrows when `pictures` are not photos",
+      "export": "panoramaxPanoramas",
+      "flags": [],
+      "kind": "function",
+      "name": "panoramax_panoramas",
+      "params": [
+        {
+          "api": {
+            "json": true,
+            "ts": "readonly PanoramaxPicture[]"
+          },
+          "name": "pictures",
+          "type": "&str"
+        }
+      ],
+      "returns": "Result<String, JsError>"
+    },
+    {
+      "api": {
+        "function": true,
+        "json": true,
+        "module": "panoramax",
+        "returns": "PanoramaxPhoto"
+      },
+      "async": false,
+      "doc": "A Panoramax photo as `map.addPhoto` takes it: its image of 2048 pixels across, where it was taken, facing its way\n\n# Errors\n\nThrows when `picture` is not a photo",
+      "export": "panoramaxPhoto",
+      "flags": [],
+      "kind": "function",
+      "name": "panoramax_photo",
+      "params": [
+        {
+          "api": {
+            "json": true,
+            "ts": "PanoramaxPicture"
+          },
+          "name": "picture",
+          "type": "&str"
+        }
+      ],
+      "returns": "Result<String, JsError>"
+    },
+    {
+      "api": {
+        "function": true,
+        "json": true,
+        "module": "panoramax",
+        "returns": "PanoramaxPicture"
+      },
+      "async": true,
+      "doc": "A Panoramax photo by its id (a picture's `id` in its tiles), from the instance's STAC API (`api`, default the\nIGN's)\n\n# Errors\n\n`isard: …`: the request failed, or the instance has no such photo",
+      "export": "panoramaxPicture",
+      "flags": [],
+      "kind": "function",
+      "name": "panoramax_picture",
+      "params": [
+        {
+          "name": "id",
+          "type": "String"
+        },
+        {
+          "name": "api",
+          "type": "Option<String>"
+        }
+      ],
+      "returns": "Result<String, JsError>"
+    },
+    {
+      "api": {
+        "function": true,
+        "json": true,
+        "module": "panoramax",
+        "returns": "PanoramaxPicture[]"
+      },
+      "async": true,
+      "doc": "The photos of a Panoramax sequence in their order (its STAC items, page after page), `max` at most (default 2000):\nfrom its first, or `around` a photo (the page holding it, then those before and after)\n\n# Errors\n\n`isard: …`: a page could not be read",
+      "export": "panoramaxSequence",
+      "flags": [],
+      "kind": "function",
+      "name": "panoramax_sequence",
+      "params": [
+        {
+          "name": "sequence",
+          "type": "String"
+        },
+        {
+          "api": {
+            "json": true,
+            "ts": "PanoramaxSequenceOptions"
+          },
+          "name": "options",
+          "type": "Option<String>"
+        }
+      ],
+      "returns": "Result<String, JsError>"
     },
     {
       "api": {

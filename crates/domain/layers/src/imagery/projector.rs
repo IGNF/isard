@@ -4,8 +4,10 @@
 //! image over the pixels that view sees
 
 use glam::{DQuat, DVec2, DVec3};
+use isard_graphic_engine::renderer::projections::projectors::ProjectorFrame;
 use isard_map::camera::View;
 use isard_map::camera::observer::{Cone, Eye, Observer};
+use isard_rhi::memory::Object;
 use serde::{Deserialize, Serialize};
 
 /// What a camera's height is above
@@ -144,6 +146,34 @@ impl Projector {
     #[must_use]
     pub fn eye(&self, view: &View, ground: f64) -> Eye {
         self.observer.eye(view, if self.above_sea { 0.0 } else { ground })
+    }
+
+    /// The view from it in the local frame of `view` (its depth of the solid scene is drawn from there), and what its
+    /// pass reads of a frame on a canvas of `canvas` (device pixels): `ground` the relief's altitude under it, `flat`
+    /// whether the scene is (no relief, no globe), its image at `opacity`, `camera_depth` the camera's depth of the
+    /// solid scene
+    #[must_use]
+    pub fn frame(
+        &self,
+        view: &View,
+        (ground, flat): (f64, bool),
+        (canvas, opacity): ((u32, u32), f32),
+        camera_depth: Object,
+    ) -> (View, ProjectorFrame) {
+        let eye = self.eye(view, ground);
+        let from = self.view(view, &eye);
+        let frame = ProjectorFrame {
+            inverse: view.inverse,
+            view_proj: from.view_proj,
+            eye: eye.eye,
+            flat,
+            reach: (eye.range, eye.near, eye.far, eye.per_metre),
+            canvas,
+            opacity,
+            camera_depth,
+        };
+
+        (from, frame)
     }
 }
 

@@ -2,15 +2,16 @@
 (MISB ST 0601: the platform's place and attitude, the sensor's angles and fields of view, the frame's center),
 `add_video` with `klv`, the camera following the video's time. Esri's sample video for Full Motion Video: a drone
 following a truck on the Interstate 25 south of Cheyenne (Wyoming), over the NAIP's aerial photography and the Terrain
-Tiles' relief. The video plays in the widget, out of Python's reach: the view is the whole stretch of highway, the map
-not following the frame."""
+Tiles' relief. The map opens where the video starts, from the drone's side, as the TypeScript version does; the video
+plays in the widget, out of Python's reach, so the map does not follow the frame."""
 
 from isard_map import Map
 
 # Esri's sample (ArcGIS Online), served from isard-data by jsDelivr: the video (1280 x 720, 148 s) and its KLV packets
 DATA = "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v5/drone"
 
-m = Map(center=(-104.8525, 41.0898), zoom=14.6, pitch=35, bearing=0, terrain={}, projection="mercator")
+# Where the video starts, from the drone's side (the TypeScript version's camera at 0 s)
+m = Map(center=(-104.851006, 41.106802), zoom=18, pitch=50, bearing=52.61, terrain={}, projection="mercator")
 # The USDA's aerial photography (NAIP, public domain) from the USGS National Map, an image service's box for each tile
 m.add_raster(
     url="https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage"
