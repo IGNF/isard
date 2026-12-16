@@ -22,10 +22,10 @@ import type { LonLat } from '../types.ts';
 import { fetchOk } from '../util/fetch.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 import {
+  type PanoramaPhoto,
   panoramaAhead,
   panoramaEyeHeight,
   panoramaNearest,
-  type PanoramaPhoto,
   panoramaPhotoCamera,
   panoramasToTrueNorth,
   readPanoramaCalibrations,
