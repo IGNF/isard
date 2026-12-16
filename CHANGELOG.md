@@ -968,6 +968,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- A label's glyph packed at the top or left edge of the glyph atlas had its border smeared outwards (the sampler
+  clamped at the edge read the glyph's own texels instead of the blank around it), thickening its halo by up to half
+  a texel: the atlas keeps a blank row and column along those edges, as between its glyphs
+
 - A vector basemap's labels in a font whose glyph ranges name their font stack (the Géoplateforme's Source Sans Pro)
   lost the first glyph of each range: the page's reader skipped a named field one byte short, so the space took a
   quarter of an em instead of its own advance. Tested against MapLibre's reading of two recorded ranges

@@ -213,14 +213,15 @@ export class Glyphs {
   private pack(glyph: Glyph, bitmap: Uint8Array): void {
     const w = glyph.width + 2 * BUFFER;
     const h = glyph.height + 2 * BUFFER;
-    // One texel of padding between bitmaps: linear filtering never reads a neighbour
+    // One texel of padding between bitmaps and along the page's top and left edges: linear filtering never reads a
+    // neighbour, nor (clamped at an edge) a glyph's own border instead of the blank around it
     let shelf = this.shelves.find((s) => s.height >= h && s.height <= h + 4 && s.x + w + 1 <= this.size);
 
     if (!shelf) {
       const page = this.pages.length - 1;
       // New shelves go on the last page only: the last shelf is on it, unless the page is new
       const last = this.shelves.at(-1);
-      const y = last && last.page === page ? last.y + last.height + 1 : 0;
+      const y = last && last.page === page ? last.y + last.height + 1 : 1;
 
       if (y + h > this.size) {
         if (this.pages.length === 1 && this.size * 2 <= this.maxSize) this.grow();
@@ -236,7 +237,7 @@ export class Glyphs {
 
         return;
       }
-      shelf = { page, y, height: h, x: 0 };
+      shelf = { page, y, height: h, x: 1 };
       this.shelves.push(shelf);
     }
 
