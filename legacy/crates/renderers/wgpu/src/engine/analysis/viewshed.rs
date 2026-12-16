@@ -660,7 +660,7 @@ impl Engine {
             return (Vec::new(), Vec::new());
         };
         let viewshed = self.viewshed.iter().flat_map(|v| &v.settings.observers);
-        let projectors = self.imagery.observers();
+        let projectors = self.projector_observers();
         let sights = self.sights.iter().flat_map(Sights::reaches);
 
         // Without observers nor lines, none

@@ -702,9 +702,10 @@ const vectorsFile = (api: Api, layers: LayerClass[], imports: Record<string, str
 
 // ── Layers the map adds that are not feature layers (the models)
 
-/** The field keeping the values of a map layer's creation: none where its base makes them each time (`values`) */
+/** The field keeping the values of a map layer's creation: none where its base makes them each time (`values`) or where
+ * its engine call takes none (an image in the scene, placed by its settings) */
 const creationField = (layer: MapLayer): string[] => {
-  if (layer.values) return [];
+  if (layer.values || (!layer.prepare && layer.creation.length === 0)) return [];
   if (layer.prepare)
     return [
       `  /** What its creation takes, made once from its options (\`${layer.prepare}\`), let go once it is removed */`,
@@ -831,7 +832,7 @@ const mapLayerFile = (api: Api, model: Model, layer: MapLayer, imports: Record<s
     `  /** @internal Made and placed by \`map.${layer.method}\` */`,
     `  constructor(${params.join(', ')}) {`,
     `    super(${layer.base ? `${camel(first.name)}, options` : camel(first.name)});`,
-    ...(layer.values
+    ...(layer.values || (!layer.prepare && creation.length === 0)
       ? []
       : [
           layer.prepare

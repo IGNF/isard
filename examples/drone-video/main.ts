@@ -4,7 +4,7 @@
  * `addVideo` with `klv`, the camera following the video's time. Esri's sample video for Full Motion Video: a drone
  * following a truck on the Interstate 25 south of Cheyenne (Wyoming), over the NAIP's aerial photography and the
  * Terrain Tiles' relief; the map following the frame's center from the drone's side (`chase`, the packets read by the
- * video: `video.klv`), the video shown in the panel too.
+ * video: `video.getPackets()`), the video shown in the panel too.
  */
 import { GeoMap } from 'isard';
 import { CAMERA, chase, IMAGERY, KLV, VIDEO } from '../shared/drone-video.ts';
@@ -21,7 +21,7 @@ element('frame').append(video.element);
 // Each frame of the page, while following: the map on the frame's center, as the drone looks at it
 const track = () => {
   const view =
-    follow instanceof HTMLInputElement && follow.checked && video.klv && chase(video.klv, video.element.currentTime);
+    follow instanceof HTMLInputElement && follow.checked && chase(video.getPackets() ?? [], video.element.currentTime);
 
   if (view) map.setCamera(view);
   requestAnimationFrame(track);

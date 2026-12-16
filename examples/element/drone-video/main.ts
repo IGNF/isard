@@ -25,7 +25,7 @@ element('frame').append(video.element);
 // Each frame of the page, while following: the map on the frame's center, as the drone looks at it
 const track = () => {
   const view =
-    follow instanceof HTMLInputElement && follow.checked && video.klv && chase(video.klv, video.element.currentTime);
+    follow instanceof HTMLInputElement && follow.checked && chase(video.getPackets() ?? [], video.element.currentTime);
 
   if (view) map.setCamera(view);
   requestAnimationFrame(track);

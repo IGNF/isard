@@ -1,4 +1,4 @@
-/** Videos thrown onto the scene: their camera given to the engine as numbers, their frames as they come */
+/** Videos and photos in the scene: each one layer of the engine, its place given as JSON, its frames as they come */
 import { describe, expect, test } from 'bun:test';
 import { mapHarness } from '../shared/map-harness.ts';
 
@@ -36,43 +36,49 @@ describe('videos in the scene', () => {
     map.addVideo({ video: video as unknown as HTMLVideoElement, klv });
 
     // No camera of its own: the packets' (isard-layers' `klv::camera_at`, tested there)
-    expect(engine.last('addProjector')?.[0]).toBe('null');
-    expect(JSON.parse(String(engine.last('setProjectorKlv')?.[1]))).toEqual(klv);
+    expect(engine.args('addSceneImage')).toHaveLength(1);
+    expect(engine.args('setSceneImagePlace')).toHaveLength(0);
+    expect(JSON.parse(String(engine.last('setSceneImageKlv')?.[1]))).toEqual(klv);
 
     // Halfway through, a frame: the video's time given
     video.readyState = 2;
     video.currentTime = 5;
     callbacks.shift()?.();
-    expect(engine.last('setProjectorTime')?.[1]).toBe(5);
-    expect(engine.args('setProjectorImage').length).toBeGreaterThan(0);
+    expect(engine.last('setSceneImageTime')?.[1]).toBe(5);
+    expect(engine.args('setSceneImageFrame').length).toBeGreaterThan(0);
   });
 
   test('the camera as the page gave it (its angle up from the image copied: the engine); frames as they come', async () => {
     const { map, engine } = await create();
-    const { video, listeners, callbacks } = fakeVideo();
+    const { video, callbacks } = fakeVideo();
     const shown = map.addVideo({
       video: video as unknown as HTMLVideoElement,
       camera: { position: [2.35, 48.85], direction: 100, tilt: 5, fov: 90 },
       opacity: 0.8,
     });
-    const [camera, opacity] = engine.last('addProjector') ?? [];
+    const [, place] = engine.last('setSceneImagePlace') ?? [];
 
-    expect(JSON.parse(String(camera))).toEqual({ position: [2.35, 48.85], direction: 100, tilt: 5, fov: 90 });
-    expect(opacity).toBeCloseTo(0.8);
+    expect(JSON.parse(String(place))).toEqual({
+      camera: { position: [2.35, 48.85], direction: 100, tilt: 5, fov: 90 },
+    });
+    expect(engine.last('setSceneImageOpacity')?.[1]).toBeCloseTo(0.8);
     shown.setCamera({ position: [2.35, 48.85], fov: 40 });
-    listeners.get('loadedmetadata')?.();
-    expect(JSON.parse(String(engine.last('setProjector')?.[1]))).toEqual({ position: [2.35, 48.85], fov: 40 });
+    expect(JSON.parse(String(engine.last('setSceneImagePlace')?.[1]))).toEqual({
+      camera: { position: [2.35, 48.85], fov: 40 },
+    });
 
     // A frame copied once the video has one, at each of its frames
-    const copies = () => engine.args('setProjectorImage').length;
+    const copies = () => engine.args('setSceneImageFrame').length;
     const before = copies();
 
     video.readyState = 2;
     callbacks.shift()?.();
     expect(copies()).toBe(before + 1);
     expect(callbacks.length).toBe(1);
+    const id = shown.id;
+
     shown.remove();
-    expect(engine.args('removeProjector')).toHaveLength(1);
+    expect(engine.args('removeLayer')).toEqual([[id]]);
     callbacks.shift()?.();
     expect(copies()).toBe(before + 1);
   });
@@ -89,34 +95,41 @@ describe('videos in the scene', () => {
         [2.35, 48.85],
       ],
     });
-    const [corners, opacity] = engine.last('addQuad') ?? [];
+    const [, place] = engine.last('setSceneImagePlace') ?? [];
 
-    expect(JSON.parse(String(corners))).toEqual([
-      [2.35, 48.86, 10],
-      [2.36, 48.86, 10],
-      [2.36, 48.85],
-      [2.35, 48.85],
-    ]);
-    expect(opacity).toBe(1);
+    expect(JSON.parse(String(place))).toEqual({
+      corners: [
+        [2.35, 48.86, 10],
+        [2.36, 48.86, 10],
+        [2.36, 48.85],
+        [2.35, 48.85],
+      ],
+    });
+    expect(engine.last('setSceneImageOpacity')?.[1]).toBe(1);
     video.readyState = 2;
     callbacks.shift()?.();
-    expect(engine.args('setQuadImage').length).toBeGreaterThan(0);
-    expect(engine.args('addProjector')).toHaveLength(0);
 
-    // From a camera: the quad removed, a projector made
+    const copies = () => engine.args('setSceneImageFrame').length;
+    const before = copies();
+
+    expect(before).toBeGreaterThan(0);
+
+    // From a camera: the same layer moved, its corners let go of, its frame copied again
     shown.setCamera({ position: [2.35, 48.85] });
-    expect(engine.args('removeQuad')).toHaveLength(1);
-    expect(engine.args('addProjector')).toHaveLength(1);
+    expect(JSON.parse(String(engine.last('setSceneImagePlace')?.[1]))).toEqual({ camera: { position: [2.35, 48.85] } });
+    expect(shown.getCorners()).toBeUndefined();
+    expect(copies()).toBe(before + 1);
     shown.setCorners([
       [2.35, 48.86],
       [2.36, 48.86],
       [2.36, 48.85],
       [2.35, 48.85],
     ]);
-    expect(engine.args('removeProjector')).toHaveLength(1);
-    expect(engine.args('addQuad')).toHaveLength(2);
+    expect(shown.getCamera()).toBeUndefined();
+    expect(engine.args('addSceneImage')).toHaveLength(1);
+    expect(engine.args('removeLayer')).toHaveLength(0);
     shown.setOpacity(0.5);
-    expect(engine.last('setQuad')?.[2]).toBe(0.5);
+    expect(engine.last('setSceneImageOpacity')?.[1]).toBe(0.5);
   });
 
   test('a photo: read, shrunk to 8192 pixels a side, thrown from its camera', async () => {
@@ -138,12 +151,17 @@ describe('videos in the scene', () => {
         bitmap(options?.resizeWidth ?? 12000, options?.resizeHeight ?? 9000),
     });
     try {
-      const photo = await map.addProjectedImage({
+      const photo = map.addProjectedImage({
         image: 'https://example.org/front.jpg',
         camera: { position: [2.35, 48.85], fov: 60 },
       });
-      const [camera] = engine.last('addProjector') ?? [];
-      const [, image] = engine.last('setProjectorImage') ?? [];
+
+      // Copied once read
+      expect(engine.args('setSceneImageFrame')).toHaveLength(0);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      const [, place] = engine.last('setSceneImagePlace') ?? [];
+      const [, image] = engine.last('setSceneImageFrame') ?? [];
 
       // The first read closed, the photo at 8192 × 6144 (its angle up from its shape: the engine, once copied)
       expect(made.map(({ width, height, closed }) => [width, height, closed])).toEqual([
@@ -151,11 +169,11 @@ describe('videos in the scene', () => {
         [8192, 6144, false],
       ]);
       expect(image).toBe(made[1]);
-      expect(JSON.parse(String(camera))).toEqual({ position: [2.35, 48.85], fov: 60 });
+      expect(JSON.parse(String(place))).toEqual({ camera: { position: [2.35, 48.85], fov: 60 } });
       photo.setOpacity(0.5);
-      expect(engine.last('setProjector')?.[2]).toBe(0.5);
+      expect(engine.last('setSceneImageOpacity')?.[1]).toBe(0.5);
       photo.remove();
-      expect(engine.args('removeProjector')).toHaveLength(1);
+      expect(engine.args('removeLayer')).toHaveLength(1);
       expect(made[1]?.closed).toBe(true);
     } finally {
       Object.assign(globalThis, was);
@@ -176,9 +194,9 @@ describe('videos in the scene', () => {
     const next = map.engine as unknown as typeof engine;
 
     expect(next).not.toBe(engine);
-    expect(next.args('addProjector')).toHaveLength(1);
+    expect(next.args('addSceneImage')).toHaveLength(1);
     callbacks.at(-1)?.();
-    expect(next.args('setProjectorImage').length).toBeGreaterThan(0);
+    expect(next.args('setSceneImageFrame').length).toBeGreaterThan(0);
     // Destroyed while lost: nothing thrown
     await loseDevice(map);
     map.destroy();

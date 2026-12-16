@@ -10,7 +10,10 @@
 //! - `read`: a calibrated panorama set's files read (orientations turned to true north, cameras' calibration)
 //! - `photo`: a photo standing where it was taken, made into a glTF binary the model layer draws
 //! - `projector`: a camera an image is thrown from, as the page gives it and as the view sees from it
+//! - `api`: the photos and videos in the scene of the public API (`addProjectedImage`, `addVideo`), never compiled
 
+#[cfg(isard_api)]
+pub mod api;
 pub mod klv;
 pub mod panorama;
 pub mod panoramas;

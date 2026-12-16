@@ -181,7 +181,7 @@ impl Engine {
         let wants_depth = self.scene.is_some()
             || self.effects.wants_depth()
             || self.wants_viewshed()
-            || self.imagery.wants_scene_depth()
+            || self.imagery_wants_scene_depth()
             || self
                 .map
                 .layers
@@ -829,7 +829,7 @@ impl Engine {
                 // The quads' images, behind what stands before them; a panorama's images over the scene, the
                 // projectors' images, then what can be seen from the viewshed's observers, over everything
                 Id::Overlays => {
-                    let quads: Vec<_> = self.imagery.quads().collect();
+                    let quads: Vec<_> = self.scene_quads().collect();
 
                     if !quads.is_empty() {
                         pass.part(Part::Projectors);
@@ -845,7 +845,7 @@ impl Engine {
                         pass.part(Part::Panorama);
                         crate::layer::encode_list(&mut pass, (panorama.list, panorama.resources), &encode);
                     }
-                    let projectors: Vec<_> = self.imagery.projectors().collect();
+                    let projectors: Vec<_> = self.scene_projectors().collect();
 
                     if !projectors.is_empty() {
                         pass.part(Part::Projectors);
