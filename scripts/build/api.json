@@ -110,10 +110,6 @@
         }
       ]
     },
-    "addPanoramas": {
-      "doc": "A set of panoramas, a layer of the map: none shown until `setPanorama`, opaque; its id, removed by `removeLayer`",
-      "params": []
-    },
     "addPointCloud": {
       "doc": "A point cloud from the page's options (`PointCloudOptions`): its file's URL or its files (`page_files_source`),\nboth against the page; with a files function, the zoom of the cells it is asked for (default `CELL_ZOOM`);\n`crs(wkt, code)` the page's CRS of a file (`{ inverse, code? }`, undefined if unknown: `pageCrs`), each inverse\ncalled once per batch of points; what the page says of its altitudes over its files (the geoid, the vertical\nscale and offset); its requests a second at most (default `Opened::requests_per_second`). A bad file, or a CRS\nunknown, stays out\n\n# Errors\n\nA 3D Tiles tileset, neither a URL nor files, files of no known kind, or the layer's palette and ramp not made on\nthe GPU",
       "params": [
@@ -199,10 +195,6 @@
           "type": "Option<Box<[u32]>>"
         }
       ]
-    },
-    "addSceneImage": {
-      "doc": "An image in the scene, a layer of the map: thrown from no camera yet (nothing drawn) until its place is set\n(`setSceneImagePlace`), opaque, its image copied after (`setSceneImageFrame`); its id, removed by `removeLayer`\n\n# Errors\n\nThrows (to JavaScript) when a projector's depth passes the GPU's largest texture",
-      "params": []
     },
     "addStreetWind": {
       "doc": "A street wind layer of `particles` particles (default 16384) with trails of `trail` positions (default 24),\nwithout streets yet (`setStreetWindStreets`)\n\n# Errors\n\nThrows (to JavaScript) when the trails need a table past the GPU's largest texture",
@@ -3241,6 +3233,54 @@
     },
     {
       "api": {
+        "rename_all": "lowercase"
+      },
+      "doc": "How an icon turns (MapLibre's `icon-rotation-alignment`)",
+      "kind": "enum",
+      "name": "IconRotationAlignment",
+      "variants": [
+        {
+          "doc": "Turning with the map",
+          "name": "Map"
+        },
+        {
+          "doc": "Facing the screen",
+          "name": "Viewport"
+        },
+        {
+          "doc": "`map` with the `line` placement, `viewport` otherwise",
+          "name": "Auto"
+        }
+      ]
+    },
+    {
+      "api": {
+        "rename_all": "lowercase"
+      },
+      "doc": "How an icon is stretched around its text (MapLibre's `icon-text-fit`)",
+      "kind": "enum",
+      "name": "IconTextFit",
+      "variants": [
+        {
+          "doc": "",
+          "name": "None"
+        },
+        {
+          "doc": "",
+          "name": "Width"
+        },
+        {
+          "doc": "",
+          "name": "Height"
+        },
+        {
+          "doc": "",
+          "name": "Both"
+        }
+      ]
+    },
+    {
+      "api": {
         "interface": true
       },
       "doc": "An element of an IFC model (a wall, a slab, a window, a stair…)",
@@ -4462,63 +4502,42 @@
     },
     {
       "api": {
-        "options": true
+        "union": true
       },
-      "doc": "What `map.addPanoramas` takes: a vehicle's calibrated cameras (`url`, `orientationsUrl`, `calibrationUrl`), or 360°\nphotos (`photos`)",
-      "fields": [
+      "doc": "How a label's text or icon meets the others: `true` shown wherever and hiding none, `'allow'` shown wherever,\n`'ignore'` hiding none, `false` neither (MapLibre's allow-overlap and ignore-placement)",
+      "kind": "enum",
+      "name": "Overlap",
+      "variants": [
         {
-          "api": {},
-          "doc": "URL of an image: `{cameraId}` and `{panoId}` replaced by a camera's id and a panorama's",
-          "name": "url",
-          "type": "Option<String>"
-        },
-        {
-          "api": {},
-          "doc": "GeoJSON points: each panorama's position, and its `id`, `heading`, `pitch`, `roll` (degrees, in the CRS's grid)\nin properties",
-          "name": "orientations_url",
-          "type": "Option<String>"
-        },
-        {
-          "api": {},
-          "doc": "JSON array of the cameras: `id`, `rotation` (row-major), `position`, `projection`, `size`, `distortion`",
-          "name": "calibration_url",
-          "type": "Option<String>"
-        },
-        {
-          "api": {},
-          "doc": "CRS of the positions (default the GeoJSON's `crs` member, else `EPSG:2154`)",
-          "name": "crs",
-          "type": "Option<String>"
-        },
-        {
-          "api": {},
-          "doc": "Altitudes above the geoid (NGF-IGN69), raised by the RAF20 geoid onto the IGN relief (default true in\nLambert-93)",
-          "name": "geoid",
-          "type": "Option<bool>"
+          "api": {
+            "ts": "boolean"
+          },
+          "doc": "`true` shown wherever and hiding none, `false` shown where it fits and hiding the labels after it",
+          "fields": [
+            {
+              "api": {},
+              "doc": "",
+              "name": "0",
+              "type": "bool"
+            }
+          ],
+          "name": "Both"
         },
         {
           "api": {
-            "ts": "readonly PanoramaPhoto[]"
+            "ts": "'allow'"
           },
-          "doc": "360° photos instead, in the order of their walk: one equirectangular image each, where it was taken and the way\nits middle faces",
-          "name": "photos",
-          "type": "Option<Page>"
+          "doc": "Shown wherever, still hiding the labels after it",
+          "name": "Allow"
         },
         {
-          "api": {},
-          "doc": "Radius of the sphere around the panorama its images are a backdrop on, metres (default 1000)",
-          "name": "background_distance",
-          "type": "Option<f64>"
-        },
-        {
-          "api": {},
-          "doc": "0 to 1 (default 1)",
-          "name": "opacity",
-          "type": "Option<f32>"
+          "api": {
+            "ts": "'ignore'"
+          },
+          "doc": "Shown where it fits, hiding none",
+          "name": "Ignore"
         }
-      ],
-      "kind": "struct",
-      "name": "PanoramaOptions"
+      ]
     },
     {
       "api": {
@@ -4545,143 +4564,6 @@
       ],
       "kind": "struct",
       "name": "PanoramaOrientations"
-    },
-    {
-      "api": {
-        "json": true,
-        "module": "imagery",
-        "record": true
-      },
-      "doc": "A 360° photo (an equirectangular image) as `map.addPanoramas({ photos })` takes it: where it was taken and the way\nits middle faces",
-      "fields": [
-        {
-          "api": {},
-          "doc": "Its image (JPEG, PNG), its middle the photo's `heading`, its top straight up",
-          "name": "url",
-          "type": "String"
-        },
-        {
-          "api": {
-            "ts": "LonLat"
-          },
-          "doc": "Where it was taken",
-          "name": "lon_lat",
-          "type": "[f64;2]"
-        },
-        {
-          "api": {},
-          "doc": "Degrees clockwise from north of its middle (0 by default)",
-          "name": "heading",
-          "type": "Option<f64>"
-        },
-        {
-          "api": {},
-          "doc": "Metres of its camera above the ground (2.5 by default)",
-          "name": "height",
-          "type": "Option<f64>"
-        },
-        {
-          "api": {
-            "ts": "number | string"
-          },
-          "doc": "Its id in the walk (its index by default)",
-          "name": "id",
-          "type": "Option<super::read::Id>"
-        }
-      ],
-      "kind": "struct",
-      "name": "PanoramaPhoto"
-    },
-    {
-      "api": {
-        "base": "PanoramasBase",
-        "class": true,
-        "converters": "./panoramas.ts",
-        "deps": "map: GeoMap",
-        "engine_add": "addPanoramas",
-        "file": "imagery/panoramas.api.ts",
-        "map_layer": true,
-        "method": "addPanoramas",
-        "options": "PanoramaOptions",
-        "types": "imagery/module.api.ts: PanoramaPhoto"
-      },
-      "deps": [
-        {
-          "name": "map",
-          "type": "GeoMap"
-        }
-      ],
-      "doc": "Street-level panoramas projected onto the scene around the panorama shown: the oriented images of a vehicle's\ncameras around each of its positions (Stereopolis, the iTowns immersive examples: `url`, `orientationsUrl`,\n`calibrationUrl`), or 360° photos (`photos`, Panoramax's). Their files are read once added (`ready`), none shown\nuntil `show`, which projects one onto the scene around it, or `enter`, the walk from panorama to panorama at street\nlevel",
-      "kind": "class",
-      "methods": [
-        {
-          "api": {
-            "default": "1",
-            "engine": "setPanoramaOpacity",
-            "setting": "opacity"
-          },
-          "async": false,
-          "doc": "0 to 1",
-          "export": "set_opacity",
-          "flags": [],
-          "name": "set_opacity",
-          "params": [
-            {
-              "name": "opacity",
-              "type": "f32"
-            }
-          ],
-          "returns": null
-        }
-      ],
-      "name": "Panoramas"
-    },
-    {
-      "api": {
-        "json": true,
-        "module": "panoramax",
-        "name": "PanoramaxPhoto",
-        "record": true
-      },
-      "doc": "A photo as `map.addPhoto` takes it: its image of 2048 pixels across, where it was taken, facing its way",
-      "fields": [
-        {
-          "api": {},
-          "doc": "Its image of 2048 pixels across",
-          "name": "url",
-          "type": "String"
-        },
-        {
-          "api": {
-            "ts": "LonLat"
-          },
-          "doc": "Where it was taken",
-          "name": "lon_lat",
-          "type": "[f64;2]"
-        },
-        {
-          "api": {},
-          "doc": "Degrees clockwise from the north of its middle",
-          "name": "heading",
-          "type": "f64"
-        },
-        {
-          "api": {
-            "ts": "'flat' | 'equirectangular'"
-          },
-          "doc": "A flat photo, or a 360° one",
-          "name": "projection",
-          "type": "String"
-        },
-        {
-          "api": {},
-          "doc": "Its field of view across, degrees",
-          "name": "fov",
-          "type": "f64"
-        }
-      ],
-      "kind": "struct",
-      "name": "Photo"
     },
     {
       "api": {
@@ -4727,103 +4609,6 @@
       ],
       "kind": "struct",
       "name": "PhotoShape"
-    },
-    {
-      "api": {
-        "json": true,
-        "module": "panoramax",
-        "name": "PanoramaxPicture",
-        "record": true
-      },
-      "doc": "A Panoramax photo: where and when it was taken, the way it looked, its images, who took it and its licence",
-      "fields": [
-        {
-          "api": {},
-          "doc": "Its id in Panoramax",
-          "name": "id",
-          "type": "String"
-        },
-        {
-          "api": {},
-          "doc": "Its sequence",
-          "name": "sequence",
-          "type": "String"
-        },
-        {
-          "api": {
-            "ts": "LonLat"
-          },
-          "doc": "Where it was taken",
-          "name": "lon_lat",
-          "type": "[f64;2]"
-        },
-        {
-          "api": {},
-          "doc": "When it was taken (ISO 8601, its time zone's)",
-          "name": "date",
-          "type": "String"
-        },
-        {
-          "api": {},
-          "doc": "Degrees clockwise from the north of its middle",
-          "name": "heading",
-          "type": "f64"
-        },
-        {
-          "api": {
-            "ts": "'flat' | 'equirectangular'"
-          },
-          "doc": "A flat photo, or a 360° one (equirectangular)",
-          "name": "projection",
-          "type": "String"
-        },
-        {
-          "api": {},
-          "doc": "Its field of view across, degrees (360 for a 360° photo)",
-          "name": "fov",
-          "type": "f64"
-        },
-        {
-          "api": {},
-          "doc": "Its width over its height (its camera's sensor; 4 / 3 when unknown)",
-          "name": "aspect",
-          "type": "f64"
-        },
-        {
-          "api": {
-            "ts": "{ sd: string; hd: string; thumbnail: string }"
-          },
-          "doc": "Its images: 2048 pixels across (`sd`), the original (`hd`), 500 pixels (`thumbnail`)",
-          "name": "images",
-          "type": "Images"
-        },
-        {
-          "api": {},
-          "doc": "Who took it (an account or an organization)",
-          "name": "producer",
-          "type": "String"
-        },
-        {
-          "api": {},
-          "doc": "Its licence's id (`etalab-2.0`, `CC-BY-SA-4.0`…)",
-          "name": "license",
-          "type": "String"
-        },
-        {
-          "api": {},
-          "doc": "The photo before it in its sequence",
-          "name": "previous",
-          "type": "Option<String>"
-        },
-        {
-          "api": {},
-          "doc": "The photo after it in its sequence",
-          "name": "next",
-          "type": "Option<String>"
-        }
-      ],
-      "kind": "struct",
-      "name": "Picture"
     },
     {
       "api": {
@@ -5282,127 +5067,6 @@
       ],
       "kind": "struct",
       "name": "PolarStereographicParameters"
-    },
-    {
-      "api": {
-        "base": "ProjectedImageBase",
-        "class": true,
-        "converters": "./scene-images.ts",
-        "deps": "map: GeoMap",
-        "engine_add": "addSceneImage",
-        "file": "imagery/projected-image.api.ts",
-        "map_layer": true,
-        "method": "addProjectedImage",
-        "options": "ProjectedImageOptions",
-        "types": "imagery/module.api.ts: ProjectorCamera"
-      },
-      "deps": [
-        {
-          "name": "map",
-          "type": "GeoMap"
-        }
-      ],
-      "doc": "Throws a photo onto the scene from the camera that took it, as it saw it (an oblique aerial photo, a terrestrial\none, a historical survey over today's model): on the relief, the 3D Tiles, the extrusions and the models within its\nangles of view and its range, hidden where it does not see, as a video from a camera (`addVideo`). Several are laid\nin the order added, the last over the others. Shown once the photo is read (shrunk to 8192 pixels a side at most)",
-      "kind": "class",
-      "methods": [
-        {
-          "api": {
-            "convert": "sendCamera",
-            "setting": "camera"
-          },
-          "async": false,
-          "doc": "The camera that took it: moved, or turned",
-          "export": "set_camera",
-          "flags": [],
-          "name": "set_camera",
-          "params": [
-            {
-              "api": {
-                "ts": "ProjectorCamera"
-              },
-              "name": "camera",
-              "type": "Page"
-            }
-          ],
-          "returns": null
-        },
-        {
-          "api": {
-            "default": "1",
-            "engine": "setSceneImageOpacity",
-            "setting": "opacity"
-          },
-          "async": false,
-          "doc": "0 to 1",
-          "export": "set_opacity",
-          "flags": [],
-          "name": "set_opacity",
-          "params": [
-            {
-              "name": "opacity",
-              "type": "f32"
-            }
-          ],
-          "returns": null
-        },
-        {
-          "api": {
-            "convert": "sendFrame",
-            "internal": true,
-            "setting": "bitmap"
-          },
-          "async": false,
-          "doc": "The photo as read, once it is (an image bitmap, closed once the photo is removed)",
-          "export": "set_bitmap",
-          "flags": [],
-          "name": "set_bitmap",
-          "params": [
-            {
-              "api": {
-                "ts": "ImageBitmap | undefined"
-              },
-              "name": "bitmap",
-              "type": "Option<Page>"
-            }
-          ],
-          "returns": null
-        }
-      ],
-      "name": "ProjectedImage"
-    },
-    {
-      "api": {
-        "options": true
-      },
-      "doc": "What `map.addProjectedImage` takes",
-      "fields": [
-        {
-          "api": {
-            "required": true,
-            "ts": "string | HTMLImageElement | Blob | ImageBitmap"
-          },
-          "doc": "The photo: a URL (from another origin, it must allow it: CORS), an image of the page, a file or an image bitmap",
-          "name": "image",
-          "type": "Option<Page>"
-        },
-        {
-          "api": {
-            "required": true,
-            "ts": "ProjectorCamera"
-          },
-          "doc": "The camera that took it: on the relief, the 3D Tiles, the extrusions and the models it sees, hidden where it\ndoes not see",
-          "name": "camera",
-          "type": "Option<Page>"
-        },
-        {
-          "api": {},
-          "doc": "0 to 1 (default 1)",
-          "name": "opacity",
-          "type": "Option<f32>"
-        }
-      ],
-      "kind": "struct",
-      "name": "ProjectedImageOptions"
     },
     {
       "api": {
@@ -5988,37 +5652,6 @@
     },
     {
       "api": {
-        "json": true,
-        "module": "panoramax",
-        "name": "PanoramaxSequenceOptions",
-        "record": true
-      },
-      "doc": "Where `sequence` reads a sequence",
-      "fields": [
-        {
-          "api": {},
-          "doc": "The instance's STAC API (default the IGN's)",
-          "name": "api",
-          "type": "Option<String>"
-        },
-        {
-          "api": {},
-          "doc": "Photos at most (default 2000)",
-          "name": "max",
-          "type": "Option<usize>"
-        },
-        {
-          "api": {},
-          "doc": "A photo's id: the photos around it, half before and half after (a long sequence: a survey car's day), instead\nof the sequence's first",
-          "name": "around",
-          "type": "Option<String>"
-        }
-      ],
-      "kind": "struct",
-      "name": "SequenceOptions"
-    },
-    {
-      "api": {
         "rename_all": "lowercase"
       },
       "doc": "The shape of a point",
@@ -6429,6 +6062,434 @@
       ],
       "kind": "struct",
       "name": "SunPosition"
+    },
+    {
+      "api": {
+        "base": "SymbolLayerBase",
+        "class": true,
+        "converters": "./symbols.ts",
+        "deps": "map: GeoMap",
+        "file": "cartography/symbols.api.ts",
+        "method": "addSymbols",
+        "options": "SymbolOptions",
+        "rows": "points",
+        "style": "SymbolStyle",
+        "types": "cartography/glyphs.ts: DEFAULT_FONT, TextPart; ui/overlay.ts: Anchor"
+      },
+      "deps": [
+        {
+          "name": "map",
+          "type": "GeoMap"
+        }
+      ],
+      "doc": "Text labels and icons from GeoJSON: at points, at the middle of lines, at the center of polygons, placed by the\nengine every frame without overlaps (the labels of the top layer first, each layer's in data order), drawn with a\nhalo, standing on the relief. The icons are the map's images (`map.addImage`, a vector basemap's sprite), beside\ntheir text or stretched around it",
+      "kind": "class",
+      "methods": [
+        {
+          "api": {
+            "send": "replaceData"
+          },
+          "async": false,
+          "doc": "Replaces the features; their labels are made again",
+          "export": "set_data",
+          "flags": [],
+          "name": "set_data",
+          "params": [
+            {
+              "api": {
+                "ts": "FeatureData<P>"
+              },
+              "name": "data",
+              "type": "Page"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "merge": true,
+            "send": "sendStyle",
+            "setting": "style"
+          },
+          "async": false,
+          "doc": "Its style; a change gives some of it, the rest kept. The labels are made again unless only the layer's\nopacity, zooms, visibility or occlusion change",
+          "export": "set_style",
+          "flags": [],
+          "name": "set_style",
+          "params": [
+            {
+              "api": {
+                "ts": "SymbolStyle<P>"
+              },
+              "name": "style",
+              "type": "Page"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "part": "style"
+          },
+          "async": false,
+          "doc": "Labels only the features the filter keeps (`setStyle({ filter })`); undefined labels them all",
+          "export": "set_filter",
+          "flags": [],
+          "name": "set_filter",
+          "params": [
+            {
+              "api": {
+                "ts": "Filter<P> | undefined"
+              },
+              "name": "filter",
+              "type": "Page"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "part": "style"
+          },
+          "async": false,
+          "doc": "Shows or hides the layer (`setStyle({ visible })`)",
+          "export": "set_visible",
+          "flags": [],
+          "name": "set_visible",
+          "params": [
+            {
+              "name": "visible",
+              "type": "bool"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "returns": "Feature<P>[]",
+            "send": "featureList"
+          },
+          "async": false,
+          "doc": "The features, in the order of the data",
+          "export": "features",
+          "flags": [],
+          "name": "features",
+          "params": [],
+          "returns": null
+        }
+      ],
+      "name": "SymbolLayer"
+    },
+    {
+      "api": {
+        "options": true
+      },
+      "doc": "What `map.addSymbols` takes: the data and the style",
+      "fields": [
+        {
+          "api": {
+            "ts": "FeatureData<P>"
+          },
+          "doc": "Point, line and polygon features: a label at each point, at the middle of the longest line, at the center of the\nlargest polygon",
+          "name": "data",
+          "type": "Page"
+        }
+      ],
+      "kind": "struct",
+      "name": "SymbolOptions"
+    },
+    {
+      "api": {
+        "rename_all": "lowercase"
+      },
+      "doc": "Where a label's text goes on its feature (MapLibre's `symbol-placement`)",
+      "kind": "enum",
+      "name": "SymbolPlacement",
+      "variants": [
+        {
+          "doc": "Horizontal, at the feature's points, the middle of its lines, the center of its polygons",
+          "name": "Point"
+        },
+        {
+          "doc": "Along the line at its middle, kept upright",
+          "name": "Line"
+        }
+      ]
+    },
+    {
+      "api": {
+        "style": true
+      },
+      "doc": "A symbol layer's style: what its labels say and how they look, their icons, how they meet the other labels",
+      "fields": [
+        {
+          "api": {
+            "default": "1"
+          },
+          "doc": "Layer opacity, 0 to 1, or zoom stops (a layer fading in past a zoom) (default 1)",
+          "name": "opacity",
+          "type": "Size"
+        },
+        {
+          "api": {
+            "default": "0"
+          },
+          "doc": "Zooms the layer shows in: from `minZoom` (included) to `maxZoom` (excluded)",
+          "name": "min_zoom",
+          "type": "f64"
+        },
+        {
+          "api": {
+            "default": "24"
+          },
+          "doc": "The zoom the layer stops showing at (excluded)",
+          "name": "max_zoom",
+          "type": "f64"
+        },
+        {
+          "api": {
+            "default": "true"
+          },
+          "doc": "Whether the layer shows at all",
+          "name": "visible",
+          "type": "bool"
+        },
+        {
+          "api": {
+            "default": "undefined",
+            "ts": "Filter<P> | undefined"
+          },
+          "doc": "Features labelled; the others not (default all)",
+          "name": "filter",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "default": "0"
+          },
+          "doc": "Metres over the ground the label stands at (default 0): on a floor of a building, over a roof",
+          "name": "height",
+          "type": "Styled<f64>"
+        },
+        {
+          "api": {
+            "default": "false"
+          },
+          "doc": "The labels hidden by what stands before them on a flat map too: the buildings, trees and models (default false:\ndrawn over them; in relief, the hills hide them either way). A label in a building then needs its `height` on\nits roof",
+          "name": "occluded",
+          "type": "bool"
+        },
+        {
+          "api": {
+            "default": "''",
+            "ts": "Styled<string | TextPart[], P>"
+          },
+          "doc": "The text: a string (`\\n` breaks lines) or runs with their own scale and font; empty: no label",
+          "name": "text",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "default": "DEFAULT_FONT"
+          },
+          "doc": "A font of the map's glyphs (default `Noto Sans Regular`; also Bold and Italic with the default glyphs)",
+          "name": "font",
+          "type": "Styled<String>"
+        },
+        {
+          "api": {
+            "default": "12"
+          },
+          "doc": "CSS pixels, or zoom stops (default 12)",
+          "name": "size",
+          "type": "Styled<Size>"
+        },
+        {
+          "api": {
+            "default": "'point'"
+          },
+          "doc": "`'point'` (default): horizontal text; `'line'`: along the line at its middle, kept upright",
+          "name": "placement",
+          "type": "Styled<SymbolPlacement>"
+        },
+        {
+          "api": {
+            "default": "'#000'"
+          },
+          "doc": "CSS color of the text (default `#000`)",
+          "name": "color",
+          "type": "Styled<Color>"
+        },
+        {
+          "api": {
+            "default": "'#fff'"
+          },
+          "doc": "CSS color of the halo around the text (default `#fff`)",
+          "name": "halo_color",
+          "type": "Styled<Color>"
+        },
+        {
+          "api": {
+            "default": "0"
+          },
+          "doc": "CSS pixels (default 0)",
+          "name": "halo_width",
+          "type": "Styled<f64>"
+        },
+        {
+          "api": {
+            "default": "'center'",
+            "ts": "Styled<Anchor, P>"
+          },
+          "doc": "Side of the text at the anchor (default `'center'`)",
+          "name": "anchor",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "default": "[0, 0]",
+            "ts": "Styled<[x: number, y: number], P>"
+          },
+          "doc": "Shift, ems (default [0, 0])",
+          "name": "offset",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "default": "10"
+          },
+          "doc": "Wrapping width, ems (default 10)",
+          "name": "max_width",
+          "type": "Styled<f64>"
+        },
+        {
+          "api": {
+            "default": "1.2"
+          },
+          "doc": "Ems (default 1.2)",
+          "name": "line_height",
+          "type": "Styled<f64>"
+        },
+        {
+          "api": {
+            "default": "false",
+            "ts": "Styled<Overlap, P>"
+          },
+          "doc": "Shown even where it overlaps other labels, and hiding none (MapLibre's allow-overlap and ignore-placement);\n`'allow'`: shown even where it overlaps, still hiding the labels after it; `'ignore'`: shown only where it fits,\nhiding none (default false)",
+          "name": "overlap",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "default": "false"
+          },
+          "doc": "Shown without its icon where the icon does not fit (default false)",
+          "name": "text_optional",
+          "type": "Styled<bool>"
+        },
+        {
+          "api": {
+            "default": "''"
+          },
+          "doc": "An image of the map (`map.addImage`); empty: none (default)",
+          "name": "icon",
+          "type": "Styled<String>"
+        },
+        {
+          "api": {
+            "default": "1"
+          },
+          "doc": "Scale of the image, or zoom stops (default 1)",
+          "name": "icon_size",
+          "type": "Styled<Size>"
+        },
+        {
+          "api": {
+            "default": "'center'",
+            "ts": "Styled<Anchor, P>"
+          },
+          "doc": "Side of the icon at the anchor (default `'center'`)",
+          "name": "icon_anchor",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "default": "[0, 0]",
+            "ts": "Styled<[x: number, y: number], P>"
+          },
+          "doc": "Shift, CSS pixels at size 1 (default [0, 0])",
+          "name": "icon_offset",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "default": "0"
+          },
+          "doc": "Degrees, clockwise (default 0)",
+          "name": "icon_rotate",
+          "type": "Styled<f64>"
+        },
+        {
+          "api": {
+            "default": "'auto'"
+          },
+          "doc": "`'viewport'`: facing the screen; `'map'`: turning with the map, along its line when placed on one; `'auto'`\n(default): `'map'` with the `'line'` placement",
+          "name": "icon_rotation_alignment",
+          "type": "Styled<IconRotationAlignment>"
+        },
+        {
+          "api": {
+            "default": "false",
+            "ts": "Styled<Overlap, P>"
+          },
+          "doc": "As `overlap`, for the icon (default false)",
+          "name": "icon_overlap",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "default": "false"
+          },
+          "doc": "Shown without its text where the text does not fit (default false)",
+          "name": "icon_optional",
+          "type": "Styled<bool>"
+        },
+        {
+          "api": {
+            "default": "'none'"
+          },
+          "doc": "Stretched around its text: its width, its height, both (a road shield; `'none'` by default)",
+          "name": "icon_text_fit",
+          "type": "Styled<IconTextFit>"
+        },
+        {
+          "api": {
+            "default": "[0, 0, 0, 0]",
+            "ts": "Styled<[top: number, right: number, bottom: number, left: number], P>"
+          },
+          "doc": "Room around the text of a fitted icon: top, right, bottom, left (CSS pixels, default 0)",
+          "name": "icon_text_fit_padding",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "default": "'#000'"
+          },
+          "doc": "Color of a signed distance field image (default black)",
+          "name": "icon_color",
+          "type": "Styled<Color>"
+        },
+        {
+          "api": {
+            "default": "1"
+          },
+          "doc": "0 to 1 (default 1)",
+          "name": "icon_opacity",
+          "type": "Styled<f64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "SymbolStyle"
     },
     {
       "api": {
@@ -7683,166 +7744,6 @@
       ],
       "kind": "struct",
       "name": "VectorsOptions"
-    },
-    {
-      "api": {
-        "base": "VideoBase",
-        "class": true,
-        "converters": "./scene-images.ts",
-        "deps": "map: GeoMap",
-        "engine_add": "addSceneImage",
-        "file": "imagery/video.api.ts",
-        "map_layer": true,
-        "method": "addVideo",
-        "options": "VideoOptions",
-        "types": "imagery/module.api.ts: ProjectorCamera, KlvFrame; imagery/scene-images.ts: QuadCorners"
-      },
-      "deps": [
-        {
-          "name": "map",
-          "type": "GeoMap"
-        }
-      ],
-      "doc": "A video in the scene. From a `camera`, thrown onto the scene as it saw it (a street camera's stream on the buildings\nit sees, a drone's video on the relief, each frame from its camera of the video's KLV metadata: `klv`): on the\nrelief, the 3D Tiles, the extrusions and the models within its angles of view and its range, hidden where it does\nnot see: the relief within its range is loaded for it, wherever the view is (a camera off screen); the extrusions,\n3D Tiles and models hide only as the map loaded them for its view. On `corners`, laid on a quad in space (a screen,\na façade), hidden behind what stands before it. Its frames are copied as they come; its `element` is played,\npaused and sought as any video",
-      "kind": "class",
-      "methods": [
-        {
-          "api": {
-            "companion": "packetsChanged",
-            "convert": "sendPackets",
-            "default": "Array.isArray(options.klv) ? options.klv : undefined",
-            "setting": "packets"
-          },
-          "async": false,
-          "doc": "The packets of its metadata (MISB ST 0601), as soon as they are read: each frame thrown from the camera of the\nvideo's time. Undefined: none",
-          "export": "set_packets",
-          "flags": [],
-          "name": "set_packets",
-          "params": [
-            {
-              "api": {
-                "ts": "readonly KlvFrame[] | undefined"
-              },
-              "name": "packets",
-              "type": "Option<Page>"
-            }
-          ],
-          "returns": null
-        },
-        {
-          "api": {
-            "companion": "cameraChanged",
-            "convert": "sendCamera",
-            "setting": "camera"
-          },
-          "async": false,
-          "doc": "The camera it is thrown from, moved or turned (a video on a quad then thrown from it); undefined: on its quad,\nor from its metadata's cameras",
-          "export": "set_camera",
-          "flags": [],
-          "name": "set_camera",
-          "params": [
-            {
-              "api": {
-                "ts": "ProjectorCamera | undefined"
-              },
-              "name": "camera",
-              "type": "Option<Page>"
-            }
-          ],
-          "returns": null
-        },
-        {
-          "api": {
-            "companion": "cornersChanged",
-            "convert": "sendCorners",
-            "setting": "corners"
-          },
-          "async": false,
-          "doc": "The quad it is laid on, its corners moved (a video thrown from a camera then laid on it); undefined: thrown\nfrom its camera",
-          "export": "set_corners",
-          "flags": [],
-          "name": "set_corners",
-          "params": [
-            {
-              "api": {
-                "ts": "QuadCorners | undefined"
-              },
-              "name": "corners",
-              "type": "Option<Page>"
-            }
-          ],
-          "returns": null
-        },
-        {
-          "api": {
-            "default": "1",
-            "engine": "setSceneImageOpacity",
-            "setting": "opacity"
-          },
-          "async": false,
-          "doc": "0 to 1",
-          "export": "set_opacity",
-          "flags": [],
-          "name": "set_opacity",
-          "params": [
-            {
-              "name": "opacity",
-              "type": "f32"
-            }
-          ],
-          "returns": null
-        }
-      ],
-      "name": "Video"
-    },
-    {
-      "api": {
-        "options": true
-      },
-      "doc": "What `map.addVideo` takes: the video, and one of `camera`, `corners` or `klv`",
-      "fields": [
-        {
-          "api": {
-            "required": true,
-            "ts": "HTMLVideoElement | string"
-          },
-          "doc": "The video: an element of the page (its source a file, an HLS or WebRTC stream), or a URL played muted and\nlooping. From another origin, it must allow it (CORS)",
-          "name": "video",
-          "type": "Option<Page>"
-        },
-        {
-          "api": {
-            "ts": "ProjectorCamera"
-          },
-          "doc": "The camera it is thrown from: on the relief, the 3D Tiles, the extrusions and the models it sees, hidden where\nit does not see",
-          "name": "camera",
-          "type": "Option<Page>"
-        },
-        {
-          "api": {
-            "ts": "QuadCorners"
-          },
-          "doc": "The quad it is laid on, hidden behind what stands before it",
-          "name": "corners",
-          "type": "Option<Page>"
-        },
-        {
-          "api": {
-            "ts": "string | ArrayBuffer | Uint8Array | readonly KlvFrame[]"
-          },
-          "doc": "Its metadata (MISB ST 0601), each frame thrown from the camera it was taken from as the video plays: the\nvideo's own MPEG-TS file or a stream of KLV packets (a URL, its bytes), or the packets read (`parseKlv`)",
-          "name": "klv",
-          "type": "Option<Page>"
-        },
-        {
-          "api": {},
-          "doc": "0 to 1 (default 1)",
-          "name": "opacity",
-          "type": "Option<f32>"
-        }
-      ],
-      "kind": "struct",
-      "name": "VideoOptions"
     },
     {
       "api": {
@@ -9319,110 +9220,6 @@
         }
       ],
       "returns": "Vec<f64>"
-    },
-    {
-      "api": {
-        "function": true,
-        "json": true,
-        "module": "panoramax",
-        "returns": "PanoramaPhoto[]"
-      },
-      "async": false,
-      "doc": "The 360° photos of a sequence as `map.addPanoramas({ photos })` takes them: their images of 2048 pixels across,\nwhere they were taken, their middles facing their headings\n\n# Errors\n\nThrows when `pictures` are not photos",
-      "export": "panoramaxPanoramas",
-      "flags": [],
-      "kind": "function",
-      "name": "panoramax_panoramas",
-      "params": [
-        {
-          "api": {
-            "json": true,
-            "ts": "readonly PanoramaxPicture[]"
-          },
-          "name": "pictures",
-          "type": "&str"
-        }
-      ],
-      "returns": "Result<String, JsError>"
-    },
-    {
-      "api": {
-        "function": true,
-        "json": true,
-        "module": "panoramax",
-        "returns": "PanoramaxPhoto"
-      },
-      "async": false,
-      "doc": "A Panoramax photo as `map.addPhoto` takes it: its image of 2048 pixels across, where it was taken, facing its way\n\n# Errors\n\nThrows when `picture` is not a photo",
-      "export": "panoramaxPhoto",
-      "flags": [],
-      "kind": "function",
-      "name": "panoramax_photo",
-      "params": [
-        {
-          "api": {
-            "json": true,
-            "ts": "PanoramaxPicture"
-          },
-          "name": "picture",
-          "type": "&str"
-        }
-      ],
-      "returns": "Result<String, JsError>"
-    },
-    {
-      "api": {
-        "function": true,
-        "json": true,
-        "module": "panoramax",
-        "returns": "PanoramaxPicture"
-      },
-      "async": true,
-      "doc": "A Panoramax photo by its id (a picture's `id` in its tiles), from the instance's STAC API (`api`, default the\nIGN's)\n\n# Errors\n\n`isard: …`: the request failed, or the instance has no such photo",
-      "export": "panoramaxPicture",
-      "flags": [],
-      "kind": "function",
-      "name": "panoramax_picture",
-      "params": [
-        {
-          "name": "id",
-          "type": "String"
-        },
-        {
-          "name": "api",
-          "type": "Option<String>"
-        }
-      ],
-      "returns": "Result<String, JsError>"
-    },
-    {
-      "api": {
-        "function": true,
-        "json": true,
-        "module": "panoramax",
-        "returns": "PanoramaxPicture[]"
-      },
-      "async": true,
-      "doc": "The photos of a Panoramax sequence in their order (its STAC items, page after page), `max` at most (default 2000):\nfrom its first, or `around` a photo (the page holding it, then those before and after)\n\n# Errors\n\n`isard: …`: a page could not be read",
-      "export": "panoramaxSequence",
-      "flags": [],
-      "kind": "function",
-      "name": "panoramax_sequence",
-      "params": [
-        {
-          "name": "sequence",
-          "type": "String"
-        },
-        {
-          "api": {
-            "json": true,
-            "ts": "PanoramaxSequenceOptions"
-          },
-          "name": "options",
-          "type": "Option<String>"
-        }
-      ],
-      "returns": "Result<String, JsError>"
     },
     {
       "api": {

@@ -14,3 +14,12 @@ export const Dots = <P = Record<string, unknown>>(
   return <Layer<P, 'dots'> {...all} />;
 };
 
+/** Marks from GeoJSON points, over a base of their own (`<Layer type="marks">`) */
+export const Marks = <P = Record<string, unknown>>(
+  props: Omit<LayerProps<P, 'marks'>, 'type'>,
+): ReactNode => {
+  const all: LayerProps<P, 'marks'> = { ...props, type: 'marks' };
+
+  return <Layer<P, 'marks'> {...all} />;
+};
+

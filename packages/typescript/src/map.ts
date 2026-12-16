@@ -35,7 +35,7 @@ import type { Icons, ImageOptions, Pixels } from './cartography/icons.ts';
 import { type NitfOptions, nitfLayers } from './cartography/nitflayer.ts';
 import type { RasterLayer } from './cartography/raster.api.ts';
 import { SymbolAtlases } from './cartography/symbol-atlases.ts';
-import { SymbolLayer, type SymbolOptions, symbolStyle } from './cartography/symbols.ts';
+import { SymbolLayer } from './cartography/symbols.api.ts';
 import { VectorTiles, type VectorTilesOptions } from './cartography/vectortiles.ts';
 import { ModelLayer } from './city/models.api.ts';
 import { addTrees, type TreeOptions } from './city/trees.ts';
@@ -1421,11 +1421,6 @@ export class GeoMap extends GeoMapApi {
    * given */
   addShaderLayer(options: ShaderLayerOptions): ShaderLayer {
     return this.place(new ShaderLayer(this, options), options.before);
-  }
-
-  /** Text labels from GeoJSON (points, the middle of lines, the center of polygons), placed without overlaps */
-  addSymbols<P = Record<string, unknown>>(options: SymbolOptions<P>): SymbolLayer<P> {
-    return this.place(new SymbolLayer<P>(this, options.data, symbolStyle(options)), options.before);
   }
 
   /** @internal The glyphs of the symbol layers, loaded on first use */
