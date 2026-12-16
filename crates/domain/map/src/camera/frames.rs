@@ -224,11 +224,18 @@ impl View {
     /// over the body's
     #[must_use]
     pub fn pixels_per_metre(&self, lat: f64) -> f64 {
+        self.pixels_per_metre_secant(1.0 / lat.to_radians().cos().max(1e-6))
+    }
+
+    /// `pixels_per_metre` at a latitude given by its secant (one over its cosine): without trigonometry, for many
+    /// points tested at every frame (`isard_layers::city::models::InstanceSpheres`)
+    #[must_use]
+    pub fn pixels_per_metre_secant(&self, secant: f64) -> f64 {
         if let Some(plane) = &self.plane {
             return plane.pixels_per_metre();
         }
 
-        let plane = self.world_size / (2.0 * PI * self.body.radius * lat.to_radians().cos().max(1e-6));
+        let plane = self.world_size * secant / (2.0 * PI * self.body.radius);
         let sphere = self.globe.radius / self.body.radius;
 
         plane + (sphere - plane) * self.globe.factor

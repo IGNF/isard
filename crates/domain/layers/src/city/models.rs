@@ -9,12 +9,11 @@ pub mod api;
 pub mod file;
 pub mod paths;
 
-use glam::{DMat4, DVec2, DVec3};
+use glam::{DMat3, DMat4, DVec2, DVec3};
 use isard_geodesy::crs::mercator;
 use isard_graphic_engine::renderer::models::{INSTANCE_FLOATS, InstancePlace, pack_instance};
 use isard_map::camera::View;
 use paths::Path;
-use std::f64::consts::PI;
 
 /// Numbers per instance handed over by the page: longitude, latitude, altitude, heading, pitch, roll, scale
 pub const INSTANCE_NUMBERS: usize = 7;
@@ -92,13 +91,15 @@ impl Instance {
     /// vertical, then pitch, roll and scale
     #[must_use]
     pub fn matrix(&self, anchor: DVec3) -> DMat4 {
-        DMat4::from_rotation_z(-self.heading.to_radians())
-            * DMat4::from_rotation_x(self.pitch.to_radians())
-            * DMat4::from_rotation_y(self.roll.to_radians())
-            * DMat4::from_scale(DVec3::splat(self.scale))
-            // The decoder turns glTF's front (+Z) to the south: half a turn faces it north
-            * DMat4::from_rotation_z(PI)
-            * DMat4::from_translation(anchor)
+        let turn = DMat3::from_rotation_z(-self.heading.to_radians())
+            * DMat3::from_rotation_x(self.pitch.to_radians())
+            * DMat3::from_rotation_y(self.roll.to_radians())
+            * self.scale;
+        // The decoder turns glTF's front (+Z) to the south: half a turn about the vertical faces it north
+        let linear = DMat3::from_cols(-turn.x_axis, -turn.y_axis, turn.z_axis);
+
+        // In three by three matrices, the anchor's move last: written for a hundred thousand trees at once
+        DMat4::from_mat3_translation(linear, linear * anchor)
     }
 }
 
@@ -106,41 +107,14 @@ impl Instance {
 /// around it, on a body of `circumference` metres; the center of the world without any
 #[must_use]
 pub fn footprint(instances: &[Instance], reach: f64, circumference: f64) -> (DVec2, DVec2) {
-    let (min, max) = instances.iter().filter(|i| i.valid()).fold(
-        (DVec2::splat(f64::INFINITY), DVec2::splat(f64::NEG_INFINITY)),
-        |(min, max), i| {
-            let at = mercator(i.lon, i.lat);
-            let r = reach * i.scale.abs() / (circumference * i.lat.to_radians().cos());
-
-            (min.min(at - r), max.max(at + r))
-        },
-    );
-
-    if min.x <= max.x {
-        (min, max)
-    } else {
-        (DVec2::splat(0.5), DVec2::splat(0.5))
-    }
+    InstanceSpheres::new(instances, &|_| 0.0, reach).footprint(circumference)
 }
 
 /// The middle of the instances (Mercator; the center of the world without any): the layer's origin, their offsets
 /// small from it in f32
 #[must_use]
 pub fn origin_of(instances: &[Instance]) -> DVec2 {
-    let (min, max) = instances.iter().filter(|i| i.valid()).fold(
-        (DVec2::splat(f64::INFINITY), DVec2::splat(f64::NEG_INFINITY)),
-        |(min, max), i| {
-            let m = mercator(i.lon, i.lat);
-
-            (min.min(m), max.max(m))
-        },
-    );
-
-    if min.x <= max.x {
-        (min + max) / 2.0
-    } else {
-        DVec2::splat(0.5)
-    }
+    InstanceSpheres::new(instances, &|_| 0.0, 0.0).origin()
 }
 
 /// The instances as the vertex shader reads them (`INSTANCE_FLOATS` floats each, packed by the graphic engine), from
@@ -177,7 +151,7 @@ pub const SMALLEST_PIXELS: f64 = 1.0;
 /// times their scale round their foot at `altitude(i)` (metres, the relief under it included), is not wholly beyond one
 /// of the view's planes, nor smaller than `SMALLEST_PIXELS` in its target, `half_height` pixels from its middle to its
 /// top. The others are left out of its draws: a camera's off screen or lost in the distance, a sun's out of its shadow
-/// map or under one of its texels
+/// map or under one of its texels. A layer testing the same instances at every frame keeps their `InstanceSpheres`
 #[must_use]
 pub fn visible(
     instances: &[Instance],
@@ -185,31 +159,107 @@ pub fn visible(
     reach: f64,
     (view, half_height): (&View, f64),
 ) -> Vec<u32> {
-    let frustum = view.frustum();
-    // Clip units per unit of the local frame, up the target: the projection's focal length (a perspective's over the
-    // distance, `w`)
-    let m = view.view_proj;
-    let focal = DVec3::new(m.x_axis.y, m.y_axis.y, m.z_axis.y).length() * half_height;
+    InstanceSpheres::new(instances, altitude, reach).visible((view, half_height))
+}
 
-    instances
-        .iter()
-        .enumerate()
-        .filter(|(i, instance)| {
-            if !instance.valid() {
-                return false;
-            }
+/// The instances' spheres as `visible` tests them, worked out once while the instances and the relief under them stay
+/// the same: a view's test then needs no trigonometry (a drag tests a hundred thousand trees at every frame; their
+/// Mercator positions and latitudes' cosines computed again each time held the main thread for most of a frame)
+#[derive(Clone, Debug, Default)]
+pub struct InstanceSpheres {
+    spheres: Vec<InstanceSphere>,
+}
 
-            let at = view.surface(mercator(instance.lon, instance.lat), altitude(*i) * view.vertical);
-            // Pixels a metre across (the plane's scale there) and up, the larger
-            let across = view.pixels_per_metre(instance.lat);
-            let radius = reach * instance.scale.abs() * across.max(view.vertical);
+/// An instance's sphere: its index among the instances, its foot (Mercator) and altitude (metres, the relief under it
+/// included), its radius (metres), and its latitude's secant (one over its cosine: the plane's scale there)
+#[derive(Clone, Copy, Debug)]
+struct InstanceSphere {
+    index: u32,
+    foot: DVec2,
+    altitude: f64,
+    radius: f64,
+    secant: f64,
+}
 
-            let w = (m * at.extend(1.0)).w.abs().max(f64::MIN_POSITIVE);
+impl InstanceSpheres {
+    /// The spheres of `instances` (one that is not a number left out), `reach` metres (a model's, at scale 1) times
+    /// their scale round their foot at `altitude(i)` metres
+    #[must_use]
+    pub fn new(instances: &[Instance], altitude: &dyn Fn(usize) -> f64, reach: f64) -> Self {
+        let spheres = instances
+            .iter()
+            .enumerate()
+            .filter(|(_, instance)| instance.valid())
+            .map(|(i, instance)| InstanceSphere {
+                index: i as u32,
+                foot: mercator(instance.lon, instance.lat),
+                altitude: altitude(i),
+                radius: reach * instance.scale.abs(),
+                secant: 1.0 / instance.lat.to_radians().cos().max(1e-6),
+            })
+            .collect();
 
-            radius * focal / w >= SMALLEST_PIXELS && frustum.reaches_sphere(at, radius)
-        })
-        .map(|(i, _)| i as u32)
-        .collect()
+        Self { spheres }
+    }
+
+    /// The middle of the instances (`origin_of`)
+    #[must_use]
+    pub fn origin(&self) -> DVec2 {
+        let (min, max) = self.spheres.iter().fold(
+            (DVec2::splat(f64::INFINITY), DVec2::splat(f64::NEG_INFINITY)),
+            |(min, max), s| (min.min(s.foot), max.max(s.foot)),
+        );
+
+        if min.x <= max.x {
+            (min + max) / 2.0
+        } else {
+            DVec2::splat(0.5)
+        }
+    }
+
+    /// The instances' footprint on a body of `circumference` metres (`footprint`)
+    #[must_use]
+    pub fn footprint(&self, circumference: f64) -> (DVec2, DVec2) {
+        let (min, max) = self.spheres.iter().fold(
+            (DVec2::splat(f64::INFINITY), DVec2::splat(f64::NEG_INFINITY)),
+            |(min, max), s| {
+                let r = s.radius * s.secant / circumference;
+
+                (min.min(s.foot - r), max.max(s.foot + r))
+            },
+        );
+
+        if min.x <= max.x {
+            (min, max)
+        } else {
+            (DVec2::splat(0.5), DVec2::splat(0.5))
+        }
+    }
+
+    /// The instances `view` can show (`visible`), their indices in order
+    #[must_use]
+    pub fn visible(&self, (view, half_height): (&View, f64)) -> Vec<u32> {
+        let frustum = view.frustum();
+        // Clip units per unit of the local frame, up the target: the projection's focal length (a perspective's over
+        // the distance, `w`)
+        let m = view.view_proj;
+        let focal = DVec3::new(m.x_axis.y, m.y_axis.y, m.z_axis.y).length() * half_height;
+        let w_row = m.row(3);
+
+        self.spheres
+            .iter()
+            .filter(|s| {
+                let at = view.surface(s.foot, s.altitude * view.vertical);
+                // Pixels a metre across (the plane's scale there) and up, the larger
+                let across = view.pixels_per_metre_secant(s.secant);
+                let radius = s.radius * across.max(view.vertical);
+                let w = w_row.dot(at.extend(1.0)).abs().max(f64::MIN_POSITIVE);
+
+                radius * focal / w >= SMALLEST_PIXELS && frustum.reaches_sphere(at, radius)
+            })
+            .map(|s| s.index)
+            .collect()
+    }
 }
 
 /// The farthest a model's vertices reach from its foot, metres at scale 1 (positions about `anchor`): its instances'
