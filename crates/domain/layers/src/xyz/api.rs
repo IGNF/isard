@@ -31,7 +31,12 @@ impl RasterLayer {
     fn set_style(style: RasterStyle) {}
 
     /// Where it shows: within a mask, or outside it (undefined: everywhere); a change loads its tiles again
-    #[api(setting = "mask", convert = "sendMask", check = "checkMask", companion = "maskChanged")]
+    #[api(
+        setting = "mask",
+        convert = "sendMask",
+        check = "checkMask",
+        companion = "maskChanged"
+    )]
     fn set_mask(#[api(ts = "RasterMask | undefined")] mask: Option<Page>) {}
 
     /// Where its tiles come from, set by its base (another time shown, a mask of data, drawn for another key): its
