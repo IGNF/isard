@@ -11,6 +11,7 @@
 
 use isard_map::camera::tiles::TileId;
 use std::cell::Cell;
+use std::rc::Rc;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub mod native;
@@ -43,6 +44,7 @@ pub type Error = wasm_bindgen::JsValue;
 pub type Error = String;
 
 /// Why a tile could not be had
+#[derive(Clone, Copy)]
 pub enum Fetch {
     /// No tile at this place (404, 204): final
     Missing,
@@ -162,11 +164,26 @@ pub trait Aborts: Clone + 'static {
     fn aborted(&self) -> bool;
 }
 
+/// A decoded source image of a mosaic, shared by the mosaics of neighbouring tiles and by the cache of its grid
+/// (`crate::raster::Grid`): closed when the last of them lets it go
+pub struct SourceImage<I: DecodedImage>(pub I);
+
+impl<I: DecodedImage> Drop for SourceImage<I> {
+    fn drop(&mut self) {
+        self.0.close();
+    }
+}
+
+/// A source image of a mosaic and its top-left corner in it (pixels)
+pub type PlacedImage<I> = (Rc<SourceImage<I>>, (u32, u32));
+
 /// The source images of a tile of another grid, for the GPU to draw the tile from (`isard_scene::raster::mask::Job`): their
-/// mosaic, and for each point of the tile's mesh (`isard_layers::xyz::reprojection::Plan::mesh`) its place in it
-pub struct Mosaic<I> {
+/// mosaic, and for each point of the tile's mesh (`isard_layers::xyz::reprojection::Plan::mesh`) its place in it. Its
+/// images are closed as it is dropped, once their copies are submitted, unless another mosaic or the cache still
+/// holds them
+pub struct Mosaic<I: DecodedImage> {
     /// The source images, straight alpha, each with its top-left corner in the mosaic (pixels)
-    pub sources: Vec<(I, (u32, u32))>,
+    pub sources: Vec<PlacedImage<I>>,
     /// The mosaic's width and height (pixels)
     pub size: (u32, u32),
     /// Two numbers a point of the mesh (pixels of the mosaic), NaN where the source has none
@@ -178,7 +195,7 @@ impl<I: DecodedImage> Mosaic<I> {
     pub fn whole(image: I, mesh: Vec<f32>) -> Self {
         Self {
             size: image.size(),
-            sources: vec![(image, (0, 0))],
+            sources: vec![(Rc::new(SourceImage(image)), (0, 0))],
             mesh,
         }
     }
@@ -192,22 +209,15 @@ impl<I: DecodedImage> Mosaic<I> {
         let picture = memory.picture(self.size, false)?;
 
         for (image, origin) in &self.sources {
-            memory.copy_image_at(image.source(), image.size(), &picture, *origin)?;
+            memory.copy_image_at(image.0.source(), image.0.size(), &picture, *origin)?;
         }
 
         Ok(picture)
     }
-
-    /// Frees its images once their copies are submitted
-    pub fn close(&self) {
-        for (image, _) in &self.sources {
-            image.close();
-        }
-    }
 }
 
 /// What an application's loader gives for a tile: its image, or the mosaic it is drawn from
-pub enum Drawn<I> {
+pub enum Drawn<I: DecodedImage> {
     /// The tile's image, `size` × `size`
     Image(I),
     /// A tile of another grid, drawn by the GPU
@@ -216,7 +226,7 @@ pub enum Drawn<I> {
 
 /// Draws an application's raster tiles: an image of `size` × `size` (another size resized) or the mosaic of another
 /// grid's tile, altitudes as a fetched grid's; `Fetch::Missing` for no tile here
-pub trait DrawsTiles<I, A>: Clone + PartialEq + 'static {
+pub trait DrawsTiles<I: DecodedImage, A>: Clone + PartialEq + 'static {
     /// A tile's image, or its mosaic
     fn image(&self, tile: TileId, size: u32, abort: &A) -> impl Future<Output = Result<Drawn<I>, Fetch>>;
 
@@ -227,7 +237,7 @@ pub trait DrawsTiles<I, A>: Clone + PartialEq + 'static {
 /// Gives a raster's grid to plan its tiles from (`crate::raster::Grid`)
 pub trait GivesGrid {
     /// The grid; none where the application's description cannot be read (said on the console)
-    fn grid(self) -> Option<std::rc::Rc<crate::raster::Grid>>;
+    fn grid(self) -> Option<Rc<crate::raster::Grid>>;
 }
 
 /// Milliseconds on the host's monotonic clock (`Host::now`)

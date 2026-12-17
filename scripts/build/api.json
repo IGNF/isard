@@ -7206,7 +7206,7 @@
         },
         {
           "api": {},
-          "doc": "The height of a pixel, CRS units, where it is not square (a GeoPackage's tiles; default `resolution`)",
+          "doc": "The height of a pixel, CRS units, where it is not square (a `GeoPackage`'s tiles; default `resolution`)",
           "name": "resolution_y",
           "type": "Option<f64>"
         },

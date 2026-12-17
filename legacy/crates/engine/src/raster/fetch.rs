@@ -4,6 +4,7 @@
 
 use super::Relief;
 use super::blank::Blank;
+use super::sources::SourceImages;
 use crate::host::{self, Abort, DecodedImage, Decoders, DrawsTiles, Fetch, Host, TileLoader, TileRequest};
 use isard_layers::relief::SIDE;
 use isard_layers::relief::altitudes::{mark_no_data, to_ellipsoid};
@@ -11,6 +12,7 @@ use isard_layers::relief::source::Downloads;
 use isard_layers::xyz::reprojection::Plan;
 use isard_map::camera::tiles::TileId;
 use std::cell::Cell;
+use std::rc::Rc;
 
 /// The content of an arrived tile
 pub enum Pixels {
@@ -29,8 +31,8 @@ impl Pixels {
     pub fn close(&self) {
         match self {
             Self::Image(image) => DecodedImage::close(image),
-            Self::Mosaic(mosaic) => mosaic.close(),
-            Self::Heights(_) | Self::Empty => {}
+            // Its images closed as it is dropped, unless its grid keeps them (`host::SourceImage`)
+            Self::Mosaic(_) | Self::Heights(_) | Self::Empty => {}
         }
     }
 }
@@ -64,8 +66,8 @@ pub struct Attempt<'a> {
 pub enum GridTile<'a> {
     /// A Web Mercator tile of the source itself
     Mercator,
-    /// A tile of another grid, drawn from the source tiles of its plan
-    Planned(&'a Plan),
+    /// A tile of another grid, drawn from the source tiles of its plan, through its grid's images
+    Planned(&'a Plan, &'a SourceImages),
     /// A tile of another grid where the source has nothing
     Outside,
 }
@@ -92,7 +94,11 @@ pub async fn attempt(attempt: &Attempt<'_>) -> Result<Pixels, Fetch> {
 
     match attempt.grid {
         GridTile::Mercator => {}
-        GridTile::Planned(plan) => return mosaic(plan, &blank.tiles, &request()).await.map(Pixels::Mosaic),
+        GridTile::Planned(plan, sources) => {
+            return mosaic(plan, sources, &blank.tiles, &request())
+                .await
+                .map(Pixels::Mosaic);
+        }
         GridTile::Outside => return Err(Fetch::Missing),
     }
 
@@ -117,45 +123,36 @@ pub async fn attempt(attempt: &Attempt<'_>) -> Result<Pixels, Fetch> {
     Ok(Pixels::Image(image))
 }
 
-/// The source tiles of a plan (a tile of another grid, a polar cap) fetched together as `request` asks, each decoded at
-/// the size the plan gives it (a WMS may answer at another) and placed as it says; those missing left out, none found:
-/// nothing here
+/// The source tiles of a plan (a tile of another grid, a polar cap) as `request` asks, through its grid's `sources`
+/// (each decoded at the size the plan gives it, a WMS may answer at another) and placed as it says; those missing
+/// left out, none found: nothing here. The source downloads keep their own timeouts: the tile's answer timeout is
+/// theirs
 pub async fn mosaic(
     plan: &Plan,
-    blank: &[(u32, u64)],
+    sources: &SourceImages,
+    blank: &Rc<[(u32, u64)]>,
     request: &TileRequest<'_>,
 ) -> Result<host::Mosaic<host::Image>, Fetch> {
-    let fetched = futures_util::future::join_all(plan.sources.iter().map(|source| async move {
-        let request = TileRequest {
-            url: &source.url,
-            ..*request
-        };
-        let encoded = host::Platform::fetch_encoded_image(&request, blank).await?;
+    request.responded.set(true);
+    let decoded = futures_util::future::join_all(plan.sources.iter().map(|source| {
         let size = (source.w.round() as u32, source.h.round() as u32);
-        let image = host::Platform::decode_sized(encoded, size, request.abort).await?;
 
-        // Whole pixels of the mosaic: the plan places its tiles there
-        Ok((image, (source.x as u32, source.y as u32)))
+        sources.image(&source.url, size, blank, request)
     }))
     .await;
     let mut mosaic = host::Mosaic {
-        sources: Vec::with_capacity(fetched.len()),
+        sources: Vec::with_capacity(decoded.len()),
         size: (plan.width as u32, plan.height as u32),
         mesh: plan.mesh.clone(),
     };
-    let mut failed = None;
 
-    for answer in fetched {
-        match answer {
-            Ok(source) => mosaic.sources.push(source),
+    for (image, source) in decoded.into_iter().zip(&plan.sources) {
+        match image {
+            // Whole pixels of the mosaic: the plan places its tiles there
+            Ok(image) => mosaic.sources.push((image, (source.x as u32, source.y as u32))),
             Err(Fetch::Missing) => {}
-            Err(error) => failed = Some(error),
+            Err(error) => return Err(error),
         }
-    }
-
-    if let Some(error) = failed {
-        mosaic.close();
-        return Err(error);
     }
     if mosaic.sources.is_empty() {
         return Err(Fetch::Missing);

@@ -55,7 +55,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   page's cap loaders are gone (`gridCaps`, `host::CapLoader`). `TileGrid`, `TileGridMatrix` and `lambert93Grid` are no
   longer exported: the Géoplateforme's Lambert-93 sets are read in Rust (`geoplateformeGrid`);
   `GeoPackage.grid(table)` gives `{ grid, crs }`. COGs and NITF images are still planned by the page (slices 13.4,
-  13.6).
+  13.6). The engine keeps the last 96 decoded source tiles of such a raster for its neighbouring tiles
+  (`SOURCE_IMAGES`), a download shared by the tiles waiting for it: a 1920 × 1080 view of `lambert93` decodes 70
+  source tiles, as the page's worker did, not 216. A raster the engine plans from another grid can neither be masked
+  by data on the map nor mask another raster yet (until the engine draws the masks): `addRaster` and `setMask` throw.
 
 - Rasters in another grid (the Géoplateforme's Lambert-93 WMTS, tiles in longitudes and latitudes, a WMS in its own
   CRS, a COG, a GeoPackage's or a NITF's tiles) are planned in Rust, `isard_layers::xyz::reprojection`: which source

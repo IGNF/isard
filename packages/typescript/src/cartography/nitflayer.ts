@@ -1,8 +1,8 @@
 /** NITF files on the map (`GeoMap.addNitf`): each image placed by its corners as a raster layer (`nitf.ts`) */
 
+import type { ApplicationCrs } from '../geodesy/geodesy.api.ts';
 import type { Layer } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
-import type { ApplicationCrs } from '../geodesy/geodesy.api.ts';
 import type { TileMatrixSet } from '../services/services.api.ts';
 import type { NitfImage } from './nitf.ts';
 import { openNitf, TILE } from './nitf-tiles.ts';

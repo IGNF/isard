@@ -4,9 +4,9 @@
  */
 
 import { tileBytes } from '../cartography/archives.ts';
+import { seaOf } from '../cartography/basemaps.ts';
 import { geoPackageTile } from '../cartography/geopackage-tiles.ts';
 import type { Priority } from '../decoding/basemap/protocol.ts';
-import { seaOf } from '../cartography/basemaps.ts';
 import {
   atmosphereSettings,
   bodySettings,

@@ -12,10 +12,10 @@ import { forwardMany, getCrs, inverseMany } from '../geodesy/geodesy.api.ts';
 import { Layer } from '../layers/layers.ts';
 import { stepAtOrBefore, urlAtTime } from '../map/module.api.ts';
 import type { GeoMap } from '../map.ts';
+import type { TileMatrixSet } from '../services/services.api.ts';
 import type { RasterStyle, RasterTime } from '../types.api.ts';
 import type { RasterMask } from '../types.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
-import type { TileMatrixSet } from '../services/services.api.ts';
 import { isArchiveUrl } from './archives.ts';
 import { cogRasterLoader, isCog } from './cogloader.ts';
 import { gridLoader, gridZooms, type RemoteReprojection, resolveGrid } from './grid.ts';
@@ -67,10 +67,9 @@ const isNitf = (url: string): boolean => url.startsWith('nitf://');
  * registered or the application's own); none in Web Mercator, or where the page plans its tiles (a COG, a NITF image)
  */
 const engineGrid = (options: RasterOptions) => {
-  const { grid = 'mercator', url } = options;
+  const { grid = 'mercator' } = options;
 
-  // A file's tiles are read by the engine, in the file's own grid
-  if (grid === 'mercator' || options.loader || isArchiveUrl(url) || isCog(url) || isNitf(url)) return undefined;
+  if (grid === 'mercator' || !enginePlans(options)) return undefined;
 
   const crs = getCrs(grid === 'equirectangular' ? 'EPSG:4326' : (options.crs ?? grid.crs));
   const conversions = {
@@ -86,6 +85,11 @@ const engineGrid = (options: RasterOptions) => {
 
   return { ...matrixNumbers(grid), ...(grid.bounds ? { bounds: Float64Array.from(grid.bounds) } : {}), ...conversions };
 };
+
+/** Whether the engine plans a raster's tiles from another grid (not a file's, read by the engine in its own grid, nor a
+ * COG's or a NITF image's, planned by the page): the page cannot read them as images for a data mask */
+const enginePlans = ({ grid = 'mercator', url, loader }: RasterOptions): boolean =>
+  grid !== 'mercator' && !loader && !isArchiveUrl(url) && !isCog(url) && !isNitf(url);
 
 /** A tile matrix set's matrices as the engine takes them: their identifiers, `GRID_NUMBERS` numbers each */
 const matrixNumbers = ({ matrices }: TileMatrixSet): { ids: string[]; numbers: Float64Array } => {
@@ -152,6 +156,7 @@ export abstract class RasterLayerBase extends Layer {
   ) {
     super(map);
     this.#remote = map.remoteReprojection;
+    this.checkMask(options.mask);
     this.#dataMasked = isDataMask(options.mask);
     if (options.time) this.whenRemoved.push(map.clock.watch(() => this.timeChanged()));
   }
@@ -182,10 +187,27 @@ export abstract class RasterLayerBase extends Layer {
 
   /** @internal Its mask changed (`setMask`): a mask of data on the map, before or now, cuts its tiles as they load */
   protected maskChanged(mask: RasterMask | undefined): void {
+    this.checkMask(mask);
     const reload = this.#dataMasked || isDataMask(mask);
 
     this.#dataMasked = isDataMask(mask);
     if (reload) this.setSource(this.engineSource());
+  }
+
+  /** Whether the page can cut its tiles by a mask of data, as it reads them: not where the engine plans them from
+   * another grid and draws them on the GPU, its own or the other raster's of the mask (until the engine draws the masks,
+   * slice 15) */
+  private cutBy(mask: Exclude<RasterMask, { polygons: unknown }>): boolean {
+    return !enginePlans(this.options) && !('raster' in mask && enginePlans(mask.raster.options));
+  }
+
+  /** Throws where its mask is data on the map it cannot be cut by (`cutBy`) */
+  private checkMask(mask: RasterMask | undefined): void {
+    if (isDataMask(mask) && !this.cutBy(mask)) {
+      throw new Error(
+        'isard: a raster in another grid than Web Mercator can neither be masked by data on the map nor mask another raster yet: use a mask of polygons',
+      );
+    }
   }
 
   /** @internal What the engine's `addRaster` takes, at the time shown */
@@ -261,7 +283,7 @@ export abstract class RasterLayerBase extends Layer {
     const mask = this.getMask();
     const { size = 256 } = this.options;
 
-    if (!isDataMask(mask)) return loader;
+    if (!isDataMask(mask) || !this.cutBy(mask)) return loader;
 
     const tiles = loader ? imageTiles(loader, size) : urlTiles(url);
 

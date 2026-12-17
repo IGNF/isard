@@ -1,7 +1,6 @@
 /** Public types of the `isard` package */
 
 import type { RasterLayer } from './cartography/raster.api.ts';
-import type { TileMatrixSet } from './services/services.api.ts';
 import type { VectorTiles } from './cartography/vectortiles.ts';
 import type { GeometryKind } from './data/columns.ts';
 import type { Feature, FeatureData, Geometry, Ramp, Size } from './data/features.ts';
@@ -12,6 +11,7 @@ import type { Layer } from './layers/layers.ts';
 import type { Clock } from './map/clock.ts';
 import type { DescribedLayer } from './map/layer-spec.ts';
 import type { QualitySettings } from './map/quality.ts';
+import type { TileMatrixSet } from './services/services.api.ts';
 import type { Json } from './style/vectorstyle.ts';
 import type { ClockOptions, GeoMapEvents, GeoMapSettings, SunOptions, TerrainEncoding } from './types.api.ts';
 

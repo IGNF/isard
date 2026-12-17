@@ -29,7 +29,7 @@ pub struct TileMatrix {
     pub id: String,
     /// The size of a pixel, CRS units
     pub resolution: f64,
-    /// The height of a pixel, CRS units, where it is not square (a GeoPackage's tiles; default `resolution`)
+    /// The height of a pixel, CRS units, where it is not square (a `GeoPackage`'s tiles; default `resolution`)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub resolution_y: Option<f64>,
     /// The top-left corner of tile (0, 0), CRS units (x east, y north)

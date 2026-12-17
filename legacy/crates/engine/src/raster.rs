@@ -19,6 +19,7 @@
 
 pub mod blank;
 mod fetch;
+mod sources;
 
 pub use fetch::Pixels;
 pub use isard_layers::relief::{terrain_geoid, terrain_levels};
@@ -81,6 +82,8 @@ pub struct Grid {
     pub reprojection: Reprojection,
     /// Its CRS, converting the points of each plan
     crs: RefCell<Box<dyn SourceCrs>>,
+    /// The source images its tiles were drawn from lately, for the next ones
+    sources: sources::SourceImages,
 }
 
 impl Grid {
@@ -90,6 +93,7 @@ impl Grid {
         Self {
             reprojection: Reprojection::new(matrices, bounds, crs.as_mut()),
             crs: RefCell::new(crs),
+            sources: sources::SourceImages::default(),
         }
     }
 
@@ -130,7 +134,7 @@ impl Grid {
             urgent: false,
         };
 
-        fetch::mosaic(&plan, &[], &request).await
+        fetch::mosaic(&plan, &self.sources, &Rc::from([]), &request).await
     }
 
     /// The plan of Web Mercator tile `tile` of `size` pixels from the source at `template`; none where it has nothing
@@ -541,11 +545,10 @@ impl<C> RasterSource<C> {
         let size = self.options.size as u32;
         let loader = self.options.loader.clone();
         // A tile of another grid: planned now, its source tiles fetched with it
-        let plan = self
-            .options
-            .grid
-            .as_ref()
-            .map(|grid| grid.plan(&self.options.url, tile, size));
+        let plan = self.options.grid.as_ref().map(|grid| {
+            grid.plan(&self.options.url, tile, size)
+                .map(|plan| (plan, Rc::clone(grid)))
+        });
         let blank = Rc::clone(&self.blank);
         let decoders = Rc::clone(&self.decoders);
         // A page's loader answers at once: only its whole time counts
@@ -567,7 +570,7 @@ impl<C> RasterSource<C> {
                     loader: loader.as_ref(),
                     grid: match &plan {
                         None => fetch::GridTile::Mercator,
-                        Some(Some(plan)) => fetch::GridTile::Planned(plan),
+                        Some(Some((plan, grid))) => fetch::GridTile::Planned(plan, &grid.sources),
                         Some(None) => fetch::GridTile::Outside,
                     },
                     relief: elevation.as_ref().map(|relief| (relief, geoid, no_data)),

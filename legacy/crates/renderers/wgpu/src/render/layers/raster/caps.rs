@@ -148,7 +148,7 @@ impl Caps {
         if let Some(abort) = self.abort.take() {
             abort.abort();
         }
-        self.inbox.borrow_mut().drain(..).for_each(|(_, mosaic)| mosaic.close());
+        self.inbox.borrow_mut().clear();
         self.url = url;
         self.asked = false;
     }
@@ -197,7 +197,7 @@ impl Caps {
 
     /// Closes the images copied this frame, once it is submitted
     pub fn release(&mut self) {
-        self.uploaded.drain(..).for_each(|mosaic| mosaic.close());
+        self.uploaded.clear();
     }
 
     /// Asks for both caps; one the source has nothing for, or that fails, stays the globe's color
@@ -217,13 +217,11 @@ impl Caps {
             );
 
             crate::host::spawn(async move {
-                if let Ok(mosaic) = grid.cap(&url, pole == 0, CAP_PX, &abort).await {
-                    if abort.aborted() {
-                        mosaic.close();
-                    } else {
-                        inbox.borrow_mut().push((pole, mosaic));
-                        redraw();
-                    }
+                if let Ok(mosaic) = grid.cap(&url, pole == 0, CAP_PX, &abort).await
+                    && !abort.aborted()
+                {
+                    inbox.borrow_mut().push((pole, mosaic));
+                    redraw();
                 }
             });
         }
@@ -236,7 +234,7 @@ impl Drop for Caps {
         if let Some(abort) = self.abort.take() {
             abort.abort();
         }
-        self.inbox.borrow_mut().drain(..).for_each(|(_, mosaic)| mosaic.close());
+        self.inbox.borrow_mut().clear();
         self.release();
     }
 }
