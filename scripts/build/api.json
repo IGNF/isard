@@ -6528,7 +6528,7 @@
         "options": "SymbolOptions",
         "rows": "points",
         "style": "SymbolStyle",
-        "types": "cartography/glyphs.ts: DEFAULT_FONT, TextPart; ui/overlay.ts: Anchor"
+        "types": "cartography/glyphs.ts: DEFAULT_FONT; ui/overlay.ts: Anchor"
       },
       "deps": [
         {
@@ -7156,6 +7156,34 @@
       ],
       "kind": "struct",
       "name": "TerrainSource"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "A run of a label's text with its own scale and font (`MapLibre`'s `format` with `font-scale` and `text-font`)",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Its characters",
+          "name": "text",
+          "type": "String"
+        },
+        {
+          "api": {},
+          "doc": "Its size against the label's (default 1)",
+          "name": "scale",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Its font (default the label's)",
+          "name": "font",
+          "type": "Option<String>"
+        }
+      ],
+      "kind": "struct",
+      "name": "TextPart"
     },
     {
       "api": {

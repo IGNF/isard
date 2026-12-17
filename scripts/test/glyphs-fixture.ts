@@ -10,8 +10,8 @@
  * Pro gives one twice).
  *
  * Its ranges are files the visual tests recorded (`tests/visual/fixtures/`, found by their URL in the manifest); each
- * is read by the TypeScript test (`packages/typescript/test/cartography/glyph-ranges.test.ts`) and by the Rust test
- * (`crates/domain/layers/tests/glyphs.rs`), which compare every glyph's metrics and the FNV-1a hash of its bitmap.
+ * is read by the Rust test (`crates/domain/layers/tests/glyphs.rs`), which compares every glyph's metrics and the
+ * FNV-1a hash of its bitmap.
  */
 
 import { readFileSync, writeFileSync } from 'node:fs';

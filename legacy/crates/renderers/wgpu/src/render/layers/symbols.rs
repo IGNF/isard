@@ -7,7 +7,10 @@ use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
 use isard_engine::layer::SceneLayer;
 use isard_graphic_engine::renderer::draw::DrawList;
+use isard_layers::labels::features::{Labelling, label_features};
+use isard_layers::labels::glyphs;
 pub use isard_layers::labels::layer::SymbolLayer as SceneSymbols;
+use isard_layers::maplibre_style::json::Json;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
@@ -101,6 +104,39 @@ impl Engine {
         Ok(())
     }
 
+    /// The labels of a GeoJSON symbol layer's features (`isard_layers::labels::features::label_features`): `features`
+    /// the JSON list of each feature's label as the page evaluated its style, `images` the JSON index of the map's
+    /// images their icons name (`x`, `y` their places in the icon atlas). Either the labels, as `setSymbols` takes them
+    /// (their glyphs packed into the map's glyph atlas), or the glyph ranges their texts need first (`addGlyphRange`)
+    ///
+    /// # Errors
+    ///
+    /// Throws (to JavaScript) when `features` or `images` is not JSON
+    #[wasm_bindgen(js_name = labelFeatures)]
+    pub fn label_features(&mut self, features: &str, images: &str) -> Result<FeatureLabels, JsError> {
+        let read =
+            |json: &str| Json::parse(json).map_err(|e| JsError::new(&format!("labels: JSON malformed at {}", e.at)));
+        let (features, images) = (read(features)?, read(images)?);
+        let map = &mut self.map;
+
+        Ok(FeatureLabels(label_features(
+            &features,
+            &images,
+            &map.fonts,
+            &mut map.atlases.glyphs,
+        )))
+    }
+
+    /// A glyph range of a font (its first code point `start`) for the GeoJSON symbol layers' texts, the bytes of its
+    /// file (`MapLibre`'s glyph protobuf), none for a range the page could not fetch (its characters stay blank)
+    #[wasm_bindgen(js_name = addGlyphRange)]
+    pub fn add_glyph_range(&mut self, font: String, start: u32, bytes: Option<Vec<u8>>) {
+        // A malformed file counts as an empty one: its characters stay blank, it is not asked for again
+        let read = bytes.map_or_else(Vec::new, |bytes| glyphs::read(&bytes).unwrap_or_default());
+
+        self.map.fonts.add((font, start), read);
+    }
+
     /// Layer-wide style of a symbol layer: size scale and opacity as zoom stops (four zooms then four values each),
     /// zoom range, visibility, hidden by the buildings
     #[wasm_bindgen(js_name = setSymbolLayer)]
@@ -152,7 +188,11 @@ impl Engine {
     /// engine's atlases start again empty
     #[wasm_bindgen(js_name = takeAtlases)]
     pub fn take_atlases(&mut self) -> LabelAtlases {
-        LabelAtlases(std::mem::take(&mut self.map.atlases), self.map.take_tile_labels())
+        LabelAtlases(
+            std::mem::take(&mut self.map.atlases),
+            std::mem::take(&mut self.map.fonts),
+            self.map.take_tile_labels(),
+        )
     }
 
     /// The atlases of the engine this one replaces (`takeAtlases`), written to this engine's GPU memory by the next
@@ -160,14 +200,83 @@ impl Engine {
     #[wasm_bindgen(js_name = adoptAtlases)]
     pub fn adopt_atlases(&mut self, atlases: LabelAtlases) {
         self.map.atlases = atlases.0.for_new_device();
-        self.map.moved_labels = atlases.1;
+        self.map.fonts = atlases.1;
+        self.map.moved_labels = atlases.2;
     }
 }
 
-/// A map's glyph and icon atlases moving from one engine to the next (`takeAtlases`, `adoptAtlases`), with its vector
-/// tiles' labels, whose quads point into them (by the labels' style: the layer of the same labels takes them there)
+/// A map's glyph and icon atlases moving from one engine to the next (`takeAtlases`, `adoptAtlases`), with the glyph
+/// ranges read for its GeoJSON labels and its vector tiles' labels, whose quads point into them (by the labels' style:
+/// the layer of the same labels takes them there)
 #[wasm_bindgen]
 pub struct LabelAtlases(
     isard_graphic_engine::renderer::glyph_atlas::Atlases,
+    isard_layers::labels::tile::Fonts,
     Vec<(String, isard_layers::labels::layer::TiledLabels)>,
 );
+
+/// What `labelFeatures` gives: a GeoJSON symbol layer's labels, or the glyph ranges they need first
+#[wasm_bindgen]
+pub struct FeatureLabels(Labelling);
+
+#[wasm_bindgen]
+impl FeatureLabels {
+    /// The labels, None while glyph ranges are missing (`missingFonts`, `missingStarts`)
+    fn labels(&self) -> Option<&isard_layers::labels::features::FeatureLabels> {
+        match &self.0 {
+            Labelling::Labelled(labels) => Some(labels),
+            Labelling::GlyphsMissing(_) => None,
+        }
+    }
+
+    fn missing(&self) -> &[isard_layers::labels::tile::GlyphRange] {
+        match &self.0 {
+            Labelling::Labelled(_) => &[],
+            Labelling::GlyphsMissing(ranges) => ranges,
+        }
+    }
+
+    /// The font of each glyph range missing
+    #[wasm_bindgen(js_name = missingFonts)]
+    #[must_use]
+    pub fn missing_fonts(&self) -> Vec<String> {
+        self.missing().iter().map(|(font, _)| font.clone()).collect()
+    }
+
+    /// The first code point of each glyph range missing
+    #[wasm_bindgen(js_name = missingStarts)]
+    #[must_use]
+    pub fn missing_starts(&self) -> Box<[u32]> {
+        self.missing().iter().map(|&(_, start)| start).collect()
+    }
+
+    /// Their anchors (Mercator, interleaved)
+    #[must_use]
+    pub fn anchors(&self) -> Box<[f64]> {
+        self.labels().map_or_else(Box::default, |l| l.anchors.as_slice().into())
+    }
+
+    /// Their texts' collision boxes
+    #[must_use]
+    pub fn boxes(&self) -> Box<[f32]> {
+        self.labels().map_or_else(Box::default, |l| l.boxes.as_slice().into())
+    }
+
+    /// Their styles (`LABEL_FLOATS` each)
+    #[must_use]
+    pub fn styles(&self) -> Box<[f32]> {
+        self.labels().map_or_else(Box::default, |l| l.styles.as_slice().into())
+    }
+
+    /// Their quads (`QUAD_FLOATS` each)
+    #[must_use]
+    pub fn quads(&self) -> Box<[f32]> {
+        self.labels().map_or_else(Box::default, |l| l.quads.as_slice().into())
+    }
+
+    /// The lines their curved texts follow
+    #[must_use]
+    pub fn paths(&self) -> Box<[f64]> {
+        self.labels().map_or_else(Box::default, |l| l.paths.as_slice().into())
+    }
+}

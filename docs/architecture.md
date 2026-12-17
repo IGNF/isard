@@ -380,8 +380,10 @@ buffer, mapped asynchronously (`map_async`) and read a frame or two later, so th
 Nothing is drawn while nothing changes: the map is idle once every tile in view has arrived and no animation runs
 (`idle` event, `layer.ready`).
 
-**Labels.** The page shapes them (`src/cartography/glyphs.ts`, `icons.ts`): each label comes with its glyphs' quads, its
-box and, for a text that follows its line's bends, the line around it. The engine places them
+**Labels.** A vector tile's are made by its task, a GeoJSON symbol layer's by the engine from its style as the page
+evaluated it for each feature (`crates/domain/layers/src/labels/features.rs`); both shaped by
+`crates/technique/graphic-engine/src/scene/text.rs`: each label comes with its glyphs' quads, its box and, for a text
+that follows its line's bends, the line around it. The engine places them
 (`crates/domain/layers/src/labels/placement/on_screen.rs`): each anchor projected, its boxes (one per glyph for a curved
 text) tested against the grid of 16-pixel cells shared by the symbol layers (`crates/technique/graphic-engine/src/renderer/collisions.rs`), what
 fits taken. As MapLibre's, the collisions are worked out again every 300 ms while the camera moves and at once when it

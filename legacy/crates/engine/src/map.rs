@@ -51,6 +51,9 @@ pub struct Map<L: ?Sized, C> {
     pub tiles_loading: bool,
     /// The glyph and icon atlases its symbol layers and patterns read (`add_glyphs`, `add_icon`)
     pub atlases: isard_graphic_engine::renderer::glyph_atlas::Atlases,
+    /// The glyph ranges its GeoJSON symbol layers' texts are shaped with, as its host fetched them
+    /// (`isard_layers::labels::features`)
+    pub fonts: isard_layers::labels::tile::Fonts,
     /// The streaming of its vector tile layers' tiles, by layer id (`set_vector_tile_loading`)
     pub vector_tiles: std::collections::BTreeMap<u32, crate::vector_tiles::VectorTileStream>,
     /// The vector tiles come from their tasks (layer, node), waiting for their upload, the first come first
@@ -142,6 +145,7 @@ impl<L: ?Sized, C> Default for Map<L, C> {
             tiles_held: 0,
             tiles_loading: false,
             atlases: isard_graphic_engine::renderer::glyph_atlas::Atlases::default(),
+            fonts: isard_layers::labels::tile::Fonts::default(),
             vector_tiles: std::collections::BTreeMap::new(),
             arrived_vector_tiles: std::collections::VecDeque::new(),
             vector_tasks: std::collections::BTreeMap::new(),

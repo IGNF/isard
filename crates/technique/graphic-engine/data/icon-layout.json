@@ -1,5 +1,5 @@
 {
-  "note": "Written by scripts/test/icon-layout-fixture.ts from the legacy layoutIcon; read by the Rust icon layout",
+  "note": "Written from the page's layoutIcon, deleted once the icon layout moved to Rust; read by the Rust icon layout",
   "tolerance": 0.001,
   "cases": [
     {
