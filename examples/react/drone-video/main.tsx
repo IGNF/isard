@@ -5,7 +5,7 @@
  * the NAIP's aerial photography and the Terrain Tiles' relief; the map following the frame's center (`chase`, in an
  * effect while the box is ticked), the video shown in the panel too.
  */
-import type { GeoMap, Video } from 'isard';
+import type { GeoMap, KlvFrame, Video } from 'isard';
 import { IsardMap } from 'isard/react';
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -32,8 +32,12 @@ const App = () => {
     if (!flight || !follow) return;
 
     let request = 0;
+    // The packets, asked of the engine until it has read them, then kept
+    let packets: readonly KlvFrame[] | undefined;
     const track = () => {
-      const view = chase(flight.video.getPackets() ?? [], flight.video.element.currentTime);
+      packets ??= flight.video.getPackets();
+
+      const view = chase(packets ?? [], flight.video.element.currentTime);
 
       if (view) flight.map.setCamera(view);
       request = requestAnimationFrame(track);

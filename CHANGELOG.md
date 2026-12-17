@@ -525,6 +525,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   engine's `addGlyphs` export (the page's labels take their glyphs from the engine's glyph ranges; the native picture
   test still fills the atlas through `Engine::add_glyphs`). The native app sets its labels' style as a `SymbolStyle`
   rather than eight positional values.
+- A drone video's KLV metadata is read once, by the engine: `addVideo`'s `klv` bytes (or a URL's, once downloaded) go
+  to it as they are (`setKlvBytes`), and `video.getPackets()` asks it for the packets it read. The packets no longer
+  cross from the imagery module to the page and from the page to the engine as JSON, and a drone video no longer
+  compiles the imagery module. `klv` no longer takes packets already read (`parseKlv`'s); `setPackets` is gone.
+- A projector's depth (a photo or a video thrown from a camera) is drawn from the same lists on wgpu and on Metal: the
+  relief round the projectors, loaded for them wherever the view is, is a list of the frame's walk
+  (`SceneImages::observed_relief`) drawn in place of the camera's relief. The native app on Metal now loads that relief
+  too, so a projector off screen hides behind the hills it does not see, as on the web.
 
 ### Added
 

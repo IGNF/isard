@@ -15,6 +15,7 @@ use super::network::{self, Shared, Wake};
 use super::placed::PlacedThings;
 use super::target::{MapTarget, Picked};
 use super::vectors::{BUILDINGS, LABELS, SharedStyle, VectorLayer};
+use isard_core::analysis::viewshed::{Reach, relief_tiles};
 use isard_engine::host::native::{Images, run_tasks, set_images, set_network};
 use isard_engine::imagery::{ImageryFrame, NewPlace, PanoramaSet, SceneImage};
 use isard_engine::layer::SceneLayer;
@@ -36,6 +37,7 @@ use isard_layers::labels::placement::SymbolStyle;
 use isard_layers::xyz::ground::ground_view;
 use isard_map::camera::Pose;
 use isard_map::camera::View as CameraView;
+use isard_map::camera::tiles::TileId;
 use isard_map::navigation::controls::{Finger, Key, Scroll};
 use isard_map::navigation::{Movement, Navigation, Surfaces};
 use isard_metal::draw::Renderer;
@@ -869,6 +871,10 @@ impl Drawing {
 
     /// Prepares the map's frame (`Map::prepare_slots`), walks its graph and draws it on Metal into `output`; whether
     /// tiles still load
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the frame's steps in their order: prepared, images, walked, drawn"
+    )]
     fn draw_frame(&mut self, output: Output<'_>) -> Result<bool, String> {
         show_panorama(self)?;
 
@@ -905,7 +911,9 @@ impl Drawing {
             now,
             moving,
         };
-        let (steps, loading) = map.prepare_slots(gpu, &ctx, (&[], Vec::new()), &mut hooks);
+        // The relief round the projectors loaded, off the view too
+        let (around, heights) = projectors_relief(map, &self.scene_images, &view);
+        let (steps, loading) = map.prepare_slots(gpu, &ctx, (&around, heights), &mut hooks);
         let loading = loading || hooks.placing;
 
         // Within the map's budgets: the tiles least recently drawn past them given back
@@ -947,6 +955,7 @@ impl Drawing {
         let ground = ground_lists(map, &steps, &view);
         let layers = scene_lists(map, &steps, &ground);
         let depth_copy = self.depth_copy.borrow();
+        let observed_relief = map.observed_relief(self.scene_images.iter().any(|image| image.observer().is_some()));
         let scene = Scene {
             view: &view,
             backdrop: Some(self.backdrop.listed()),
@@ -956,10 +965,10 @@ impl Drawing {
             shadows: Some(self.shadows.drawn(&sun_view)),
             depth_copy: depth_copy.as_ref().map(DepthCopy::listed),
             clip: isard_graphic_engine::renderer::view::NO_CLIP,
-            images: isard_engine::imagery::scene_images(
-                &self.scene_images.iter().collect::<Vec<_>>(),
-                &self.panoramas.iter().collect::<Vec<_>>(),
-                self.projector_depth.as_ref(),
+            images: images_of(
+                (&self.scene_images, &self.panoramas, self.projector_depth.as_ref()),
+                map,
+                observed_relief.as_ref(),
             ),
         };
         let nodes = walk(&scene, &self.targets);
@@ -1110,6 +1119,34 @@ fn prepare_copy(
         Due::Later(ms) => Some(ms),
         Due::Copy | Due::No => None,
     })
+}
+
+/// What the frame's walk draws of the images in the scene: theirs, the projectors' depth, the relief round them
+/// (`Map::observed_relief`'s), its handles the map's ground's
+fn images_of<'a>(
+    (images, panoramas, depth): (&'a [SceneImage], &'a [PanoramaSet], Option<&'a Image>),
+    map: &'a MetalMap,
+    observed_relief: Option<&'a isard_graphic_engine::renderer::draw::DrawList>,
+) -> isard_graphic_engine::renderer::frame::SceneImages<'a, CameraView> {
+    isard_engine::imagery::scene_images(
+        &images.iter().collect::<Vec<_>>(),
+        &panoramas.iter().collect::<Vec<_>>(),
+        (
+            depth,
+            observed_relief.map(|list| (list, &map.ground as &dyn Resources).into()),
+        ),
+    )
+}
+
+/// The relief round the projectors throwing an image within their ranges (`relief_tiles`, as the web engine's
+/// `observed_relief`): its mesh's tiles and the elevation tiles they take their heights from; none on flat ground
+fn projectors_relief(map: &MetalMap, images: &[SceneImage], view: &CameraView) -> (Vec<TileId>, Vec<TileId>) {
+    let Some((terrain, _)) = &map.terrain else {
+        return (Vec::new(), Vec::new());
+    };
+    let projectors = images.iter().filter_map(SceneImage::observer).map(Reach::from);
+
+    relief_tiles(projectors, view.body.circumference(), terrain.options.max_z)
 }
 
 /// The ground's list of each stack of rasters among `steps` (none for a layer's), from `view`

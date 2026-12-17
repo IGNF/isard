@@ -1,7 +1,7 @@
 /** The hand-written part of the photos and videos in the scene (`imagery/projected-image.api.ts`,
  * `imagery/video.api.ts`, declared in Rust): a photo read once into an image bitmap (at most `LARGEST` pixels a side,
  * as the GPU takes it), a video's element and its frames copied as they come (through a canvas where the device copies
- * no video: Firefox), a drone video's metadata read, and the converters sending their places and images to the engine,
+ * no video: Firefox), a drone video's metadata downloaded, and the converters sending their places and images to the engine,
  * where each is one layer (`addSceneImage`). */
 
 import { Layer } from '../layers/layers.ts';
@@ -9,7 +9,7 @@ import type { GeoMap } from '../map.ts';
 import { request } from '../util/fetch.ts';
 import { checkUrl } from '../util/requests.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
-import { type KlvFrame, type ProjectorCamera, parseKlv } from './module.api.ts';
+import type { KlvFrame, ProjectorCamera } from './module.api.ts';
 import type { ProjectedImageOptions } from './projected-image.api.ts';
 import type { VideoOptions } from './video.api.ts';
 
@@ -65,19 +65,16 @@ export abstract class VideoBase extends Layer {
     if (typeof klv === 'string') {
       request(klv)
         .then((response) => response.arrayBuffer())
-        .then((bytes) => this.setPackets(parseKlv(bytes)))
+        .then((bytes) => this.setKlvBytes(bytes))
         .catch((error: unknown) => console.warn('isard: video metadata', error));
-    } else if (klv instanceof ArrayBuffer || klv instanceof Uint8Array) {
-      // Read after the layer is made: its packets' setting kept from then
-      void Promise.resolve(klv).then((bytes) => this.setPackets(parseKlv(bytes)));
     }
   }
 
   /** @internal */
-  abstract setPackets(packets: readonly KlvFrame[] | undefined): void;
+  abstract setKlvBytes(bytes: ArrayBuffer | Uint8Array | undefined): void;
 
   /** @internal */
-  abstract getPackets(): readonly KlvFrame[] | undefined;
+  abstract getKlvBytes(): ArrayBuffer | Uint8Array | undefined;
 
   /** @internal */
   abstract setCamera(camera: ProjectorCamera | undefined): void;
@@ -97,9 +94,9 @@ export abstract class VideoBase extends Layer {
     this.copyFrame();
   }
 
-  /** @internal Its metadata read: the camera at the video's time */
-  protected packetsChanged(packets: readonly KlvFrame[] | undefined): void {
-    if (packets !== undefined) this.sendTime();
+  /** @internal Its metadata given to the engine: the camera at the video's time */
+  protected klvBytesChanged(bytes: ArrayBuffer | Uint8Array | undefined): void {
+    if (bytes !== undefined) this.sendTime();
   }
 
   /** @internal Thrown from a camera: its quad let go of, its frame copied again to the new place */
@@ -118,7 +115,7 @@ export abstract class VideoBase extends Layer {
 
   /** The video's time shown: a drone video's camera then the one of its metadata */
   private sendTime(): void {
-    if (this.id < 0 || this.getPackets() === undefined || this.getCamera() !== undefined) return;
+    if (this.id < 0 || this.getKlvBytes() === undefined || this.getCamera() !== undefined) return;
     this.map.engine.setSceneImageTime(this.id, this.element.currentTime);
     this.map.requestRender();
   }
@@ -147,10 +144,14 @@ export const sendCorners = (engine: Engine, id: number, corners: QuadCorners | u
   if (corners !== undefined) engine.setSceneImagePlace(id, JSON.stringify({ corners }));
 };
 
-/** @internal Sends a drone video's metadata, from which the engine takes each frame's camera */
-export const sendPackets = (engine: Engine, id: number, packets: readonly KlvFrame[] | undefined): void => {
-  if (packets !== undefined) engine.setSceneImageKlv(id, JSON.stringify(packets));
+/** @internal Sends a drone video's metadata, which the engine reads once and takes each frame's camera from */
+export const sendKlv = (engine: Engine, id: number, klv: ArrayBuffer | Uint8Array | undefined): void => {
+  if (klv !== undefined) engine.setSceneImageKlv(id, klv instanceof Uint8Array ? klv : new Uint8Array(klv));
 };
+
+/** @internal The packets the engine read, from their JSON */
+export const packetsOf = (json: string | undefined): readonly KlvFrame[] | undefined =>
+  json === undefined ? undefined : (JSON.parse(json) as KlvFrame[]);
 
 /** Whether a device copies a video's frame itself, probed once per device: Firefox's WebGPU takes images, bitmaps and
  * canvases only (`copyExternalImageToTexture` throws a `TypeError` for a video, which the engine cannot catch) */
