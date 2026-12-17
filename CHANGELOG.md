@@ -524,6 +524,18 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   engine's `addGlyphs` export (the page's labels take their glyphs from the engine's glyph ranges; the native picture
   test still fills the atlas through `Engine::add_glyphs`). The native app sets its labels' style as a `SymbolStyle`
   rather than eight positional values.
+- A model layer's instances are culled by blocks of neighbours, and a view that moves writes nothing to the GPU. The
+  instances are written once, block after block of 256 neighbours along the Z curve of their feet
+  (`isard_layers::city::models::blocks::InstanceBlocks`, in place of `InstanceSpheres`), each with its index among
+  the layer's instances (which the picking gives back: the buffer's order is no longer theirs); a view tests the
+  blocks' boxes and the draws read the runs of the buffer its blocks hold, one draw per primitive, part and run, the
+  picking drawn at the camera's runs only. Until now every view change tested each instance and wrote those kept
+  again after the others, once for the camera and once for the camera or the sun (the buffer three times the
+  instances). On 100,000 trees seen tilted (`cargo bench -p isard-layers --bench models`, under load): a view change
+  from 1.05 ms and 6.5 MB written (13 MB with a sun) to 20 µs and nothing written, 10 runs drawn, 15 % more
+  instances than those in view (whole blocks); the buffer a third of what it was. Instances spread over more than a
+  sixteenth of the world in one block (a few planes around the globe) are always drawn. On wgpu and Metal alike: the
+  draw list carries the runs.
 
 ### Added
 
