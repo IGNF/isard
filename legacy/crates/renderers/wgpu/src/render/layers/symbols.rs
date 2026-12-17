@@ -6,10 +6,12 @@
 use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
 use isard_engine::layer::SceneLayer;
+use isard_engine::vector_tiles::VectorTileMap;
 use isard_graphic_engine::renderer::draw::DrawList;
 use isard_layers::labels::features::{Labelling, label_features};
 use isard_layers::labels::glyphs;
 pub use isard_layers::labels::layer::SymbolLayer as SceneSymbols;
+use isard_layers::labels::sprites::{Sheet, Sprite};
 use isard_layers::maplibre_style::json::Json;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
@@ -183,15 +185,61 @@ impl Engine {
         place.map_or_else(Box::default, |(x, y)| Box::from([x, y]))
     }
 
+    /// A sprite of a vector basemap's style, as the page fetched it: its id in the style (`default` for a style's only
+    /// sprite), its JSON `index` as text, and its sheet decoded to `width` × `height` RGBA pixels (not premultiplied).
+    /// Its images join the map's under `prefix` then their names in the style, each cut into the icon atlas the first
+    /// time a label or a pattern shows it (`VectorTileMap::add_sprite`)
+    ///
+    /// # Errors
+    ///
+    /// Throws (to JavaScript) when `index` is not JSON
+    #[wasm_bindgen(js_name = addSprite)]
+    pub fn add_sprite(
+        &mut self,
+        prefix: &str,
+        id: String,
+        index: &str,
+        width: u32,
+        height: u32,
+        rgba: Vec<u8>,
+    ) -> Result<(), JsError> {
+        let index =
+            Json::parse(index).map_err(|e| JsError::new(&format!("sprite {id}: JSON malformed at {}", e.at)))?;
+        let sheet = Sheet { width, height, rgba };
+
+        self.map.add_sprite(prefix, Sprite { id, index, sheet });
+
+        Ok(())
+    }
+
+    /// Forgets the sprites' images added under `prefix` (their basemap removed)
+    #[wasm_bindgen(js_name = removeSprites)]
+    pub fn remove_sprites(&mut self, prefix: &str) {
+        self.map.sprites.remove(prefix);
+    }
+
+    /// Where a vector tile's patterns (`names`, the sprites' images added under `prefix`) are in the icon atlas, as
+    /// `vectorTileArrived` and `setVectorTileStyles` take them: five numbers each, x, y, width, height (texels) and
+    /// pixels per CSS pixel, zeros for an image the atlas does not have
+    #[wasm_bindgen(js_name = patternPlaces)]
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "wasm-bindgen gives a list of strings by value"
+    )]
+    pub fn pattern_places(&mut self, prefix: &str, names: Vec<String>) -> Box<[f32]> {
+        self.map.pattern_places(prefix, &names).into_boxed_slice()
+    }
+
     /// The map's glyph and icon atlases, taken for the engine made in this one's place (after a GPU loss): the places
-    /// given so far stay valid there (`adoptAtlases`), and its vector tiles' labels placed in them go with them; this
-    /// engine's atlases start again empty
+    /// given so far stay valid there (`adoptAtlases`), and its vector tiles' labels placed in them and its sprites'
+    /// images go with them; this engine's atlases start again empty
     #[wasm_bindgen(js_name = takeAtlases)]
     pub fn take_atlases(&mut self) -> LabelAtlases {
         LabelAtlases(
             std::mem::take(&mut self.map.atlases),
             std::mem::take(&mut self.map.fonts),
             self.map.take_tile_labels(),
+            std::mem::take(&mut self.map.sprites),
         )
     }
 
@@ -202,17 +250,19 @@ impl Engine {
         self.map.atlases = atlases.0.for_new_device();
         self.map.fonts = atlases.1;
         self.map.moved_labels = atlases.2;
+        self.map.sprites = atlases.3;
     }
 }
 
 /// A map's glyph and icon atlases moving from one engine to the next (`takeAtlases`, `adoptAtlases`), with the glyph
-/// ranges read for its GeoJSON labels and its vector tiles' labels, whose quads point into them (by the labels' style:
-/// the layer of the same labels takes them there)
+/// ranges read for its GeoJSON labels, its vector tiles' labels, whose quads point into them (by the labels' style:
+/// the layer of the same labels takes them there), and its sprites' images, which keep their places there
 #[wasm_bindgen]
 pub struct LabelAtlases(
     isard_graphic_engine::renderer::glyph_atlas::Atlases,
     isard_layers::labels::tile::Fonts,
     Vec<(String, isard_layers::labels::layer::TiledLabels)>,
+    isard_layers::labels::sprites::Sprites,
 );
 
 /// What `labelFeatures` gives: a GeoJSON symbol layer's labels, or the glyph ranges they need first

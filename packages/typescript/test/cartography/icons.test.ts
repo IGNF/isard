@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { type Icon, Icons, type Pixels, spriteFile, spriteName, spriteSources } from '../../src/cartography/icons.ts';
+import { type Icon, Icons, type Pixels, spriteFile, spriteSources } from '../../src/cartography/icons.ts';
 import type { Engine } from '../../src/wasm/isard_webgpu.js';
 import { fakeAtlases } from './fake-atlases.ts';
 
@@ -27,6 +27,25 @@ const recorder = (width?: number) => {
   return { icons: new Icons(() => engine), calls };
 };
 
+/** Stands in for the canvas a sheet is read back through: every image read gives `data`. Returns how to put the real
+ * one back */
+const readSheetsAs = (data: Uint8ClampedArray): (() => void) => {
+  const real = globalThis.OffscreenCanvas;
+
+  globalThis.OffscreenCanvas = class {
+    getContext() {
+      return {
+        drawImage: () => undefined,
+        getImageData: (_x: number, _y: number, width: number, height: number) => ({ width, height, data }),
+      };
+    }
+  } as never;
+
+  return () => {
+    globalThis.OffscreenCanvas = real;
+  };
+};
+
 describe('sprites', () => {
   test("a style's sprite: one URL or several with their ids", () => {
     expect(spriteSources('https://s/sprite')).toEqual([{ id: 'default', url: 'https://s/sprite' }]);
@@ -40,9 +59,6 @@ describe('sprites', () => {
     expect(spriteSources(undefined)).toEqual([]);
     expect(spriteSources('')).toEqual([]);
     expect(spriteSources([{ id: 'x' } as never, ...many])).toEqual(many);
-    // Its images' names: their own in the default sprite, prefixed in the others
-    expect(spriteName('default', 'bus')).toBe('bus');
-    expect(spriteName('shields', 'road_2')).toBe('shields:road_2');
   });
 
   test('the files of a sprite: @2x on a high-density screen, before the query', () => {
@@ -70,38 +86,35 @@ describe('icon atlas', () => {
     expect(icons.get('none')).toBeUndefined();
   });
 
-  test("a sprite's images read from the sheet once, on first use, each its own pixels", () => {
-    const { icons, calls } = recorder();
-    let reads = 0;
-    const sheet = pixels(8, 8, [255, 0, 0, 255]);
+  test("a sprite waits for the map's first engine, then goes whole to each engine; forgotten with its basemap", () => {
+    const sent: unknown[][] = [];
+    const removed: string[] = [];
+    const engine = {
+      addSprite: (...sprite: unknown[]) => sent.push(sprite),
+      removeSprites: (prefix: string) => removed.push(prefix),
+    } as unknown as Engine;
+    const icons = new Icons(() => engine);
+    const image = { width: 2, height: 1 } as ImageBitmap;
+    const index = { a: { x: 0, y: 0, width: 1, height: 1 } };
 
-    icons.addSprite(
-      'v0/',
-      { a: { x: 0, y: 0, width: 4, height: 4 }, b: { x: 4, y: 4, width: 4, height: 2, pixelRatio: 2 } },
-      () => {
-        reads += 1;
+    const restore = readSheetsAs(new Uint8ClampedArray([255, 0, 0, 255, 0, 255, 0, 255]));
 
-        return sheet;
-      },
-    );
-    expect(reads).toBe(0);
+    icons.addSprite('v0/', { id: 'default', index, image });
+    expect(sent).toEqual([]);
 
-    const version = icons.version;
-
-    expect(icons.get('v0/a')).toMatchObject({ width: 4, pixelRatio: 1 });
-    expect(icons.get('v0/b')).toMatchObject({ width: 4, pixelRatio: 2 });
-    expect(reads).toBe(1);
-    expect(calls).toEqual([
-      [4, 4, 64],
-      [4, 2, 32],
+    icons.attach(engine);
+    expect(sent).toEqual([
+      ['v0/', 'default', JSON.stringify(index), 2, 1, new Uint8Array([255, 0, 0, 255, 0, 255, 0, 255])],
     ]);
-    // Off the sheet: none
-    icons.addSprite('v1/', { c: { x: 6, y: 6, width: 4, height: 4 } }, () => sheet);
-    expect(icons.get('v1/c')).toBeUndefined();
-    // A sprite's images forgotten with it
-    icons.remove('v0/', true);
-    expect(icons.has('v0/a') || icons.has('v0/b')).toBe(false);
-    expect(icons.version).toBeGreaterThan(version);
+
+    // Added once the map has an engine: sent at once; a new engine gets both
+    icons.addSprite('v1/', { id: 'shields', index, image });
+    expect(sent.map((sprite) => sprite[0])).toEqual(['v0/', 'v1/']);
+    icons.removeSprites('v0/');
+    expect(removed).toEqual(['v0/']);
+    icons.attach(engine);
+    expect(sent.map((sprite) => sprite[0])).toEqual(['v0/', 'v1/', 'v1/']);
+    restore();
   });
 
   test('an icon the atlas has no place for: none, said once', () => {

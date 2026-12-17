@@ -185,7 +185,7 @@ pub struct LabelStyle {
     buildings: Vec<CompiledLayer>,
     /// The property names its expressions read, numbered as they find them
     names: Vec<String>,
-    /// The images of its sprite its icons show, by name (`with_sprite`)
+    /// The images of its sprites its icons show, by name (`with_sprites`)
     pub sprite: HashMap<String, IconImage>,
 }
 
@@ -215,10 +215,11 @@ impl LabelStyle {
         }
     }
 
-    /// With the images of a sprite's index (`sprite_images`), their places left out: the icon atlas has them
+    /// With the images of its style's sprites (`[{"id", "index"}]`, `sprites::images_of_sprites`), their places left
+    /// out: the icon atlas has them
     #[must_use]
-    pub fn with_sprite(mut self, index: &Json) -> Self {
-        self.sprite = sprite_images(index);
+    pub fn with_sprites(mut self, sprites: &Json) -> Self {
+        self.sprite = super::sprites::images_of_sprites(sprites);
 
         self
     }

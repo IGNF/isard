@@ -13,8 +13,8 @@
 //! - `paint`: a layer's paint values for a feature, as the engine's style of its primitive
 //! - `rule`: a layer read as the rule a vector layer draws it by, its values of the zoom as curves
 //!
-//! Its sprites, glyphs and archived sources (`PMTiles`, `MBTiles`) stay in the SDK until their slices
-//! (`docs/contribute/target.md`).
+//! Its sprites are read by `labels::sprites`. Its glyphs and archived sources (`PMTiles`, `MBTiles`) stay in the SDK
+//! until their slices (`docs/contribute/target.md`).
 
 pub mod color;
 pub mod expression;

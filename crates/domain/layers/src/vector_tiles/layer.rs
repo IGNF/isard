@@ -8,6 +8,7 @@ use super::rules::rules;
 use super::source::source_tile;
 use super::task::{TaskStyle, VectorTileTask};
 use crate::city::RoofMode;
+use crate::labels::sprites::{Sprite, sprites_json};
 use crate::maplibre_style::json::Json;
 use crate::maplibre_style::load::LoadedStyle;
 use isard_data::style::layer::LayerRule;
@@ -120,7 +121,7 @@ impl VectorTileLayer {
     }
 
     /// The layer with its tiles' labels: `labels`, a JSON object of the style's `symbol` and `fill-extrusion` layers
-    /// (`layers`, numbered as in the style), its `glyphs` URL, its sprite's index (`sprite`) and whether a label in a
+    /// (`layers`, numbered as in the style), its `glyphs` URL, its sprites' ids and indexes (`sprites`) and whether a label in a
     /// building stands on its roof (`roofs`), as the tasks read it (`TaskStyle::read`). Each tile's task then gives its
     /// labels with its geometry, the tile decoded once for both, as `MapLibre` builds all the style layers of a source's
     /// tile in one pass
@@ -132,10 +133,16 @@ impl VectorTileLayer {
         }
     }
 
-    /// The layer with the labels of `loaded`'s `symbol` layers that `keep` keeps, from its glyphs, without its sprite
-    /// (the native application has no icons yet), a label in a building on its roof when `roofs`
+    /// The layer with the labels of `loaded`'s `symbol` layers that `keep` keeps, from its glyphs and its `sprites` as
+    /// the host loaded them (`labels::sprites::load_sprites`), a label in a building on its roof when `roofs`
     #[must_use]
-    pub fn with_style_labels(self, loaded: &LoadedStyle, keep: impl Fn(&Json) -> bool, roofs: bool) -> Self {
+    pub fn with_style_labels(
+        self,
+        loaded: &LoadedStyle,
+        keep: impl Fn(&Json) -> bool,
+        sprites: &[Sprite],
+        roofs: bool,
+    ) -> Self {
         let layers: Vec<String> = loaded
             .style
             .get("layers")
@@ -152,8 +159,9 @@ impl VectorTileLayer {
         let glyphs = loaded.style.get("glyphs").cloned().unwrap_or(Json::Null);
 
         self.with_labels(format!(
-            r#"{{"glyphs":{glyphs},"roofs":{roofs},"layers":[{}],"sprite":{{}}}}"#,
-            layers.join(",")
+            r#"{{"glyphs":{glyphs},"roofs":{roofs},"layers":[{}],"sprites":{}}}"#,
+            layers.join(","),
+            sprites_json(sprites)
         ))
     }
 

@@ -40,6 +40,9 @@ pub trait MapTarget {
     /// The answer to picking request `id` once there (then forgotten)
     fn take_pick(&mut self, id: u32) -> Picked;
 
+    /// Device pixels per CSS pixel of what the map is drawn into
+    fn pixel_ratio(&self) -> f64;
+
     /// An empty symbol layer; its id
     fn add_symbols(&mut self) -> Result<u32, String>;
 
@@ -103,6 +106,10 @@ impl MapTarget for Engine {
 
     fn take_pick(&mut self, id: u32) -> Picked {
         Engine::take_pick(self, id).map_or(Picked::OnItsWay, |answer| Picked::Answered(answer.hit))
+    }
+
+    fn pixel_ratio(&self) -> f64 {
+        Engine::pixel_ratio(self)
     }
 
     fn add_symbols(&mut self) -> Result<u32, String> {

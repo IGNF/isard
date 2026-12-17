@@ -7,6 +7,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- The native application shows the basemap's icons (road shields, points of interest) on wgpu and on Metal, as the
+  page does. A style's sprites are now read by the engine on every host (`isard_layers::labels::sprites`): the host
+  fetches a sprite's index and decodes its sheet (the page: `createImageBitmap`; natively: the `image` crate), the
+  engine reads the index and cuts each image into the icon atlas the first time a label or a pattern shows it. The
+  page's own cutting (`cartography/icons.ts`) is gone.
+
 - `Tiles3dLayer.coverage(area)`: where the layer's tiles stand inside a box, read from the tree the layer streams (down
   to its external tilesets' children: the cities of the IGN's Bâtiments 3D), its tilesets there read whether in view or
   not. The vector tiles' `buildings3d` takes it, in place of a second download of the `tileset.json` by the page
