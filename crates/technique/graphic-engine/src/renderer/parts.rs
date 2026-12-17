@@ -83,6 +83,7 @@ impl PartsReading {
             load_colors: false,
             keep_colors: true,
             depth_ops: DepthOps::default(),
+            mips: &[],
         }
     }
 

@@ -53,16 +53,6 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
-- Rasters in another grid (the Géoplateforme's Lambert-93 WMTS, tiles in longitudes and latitudes, a WMS in its own
-  CRS, a COG, a GeoPackage's or a NITF's tiles) are planned in Rust, `isard_layers::xyz::reprojection`: which source
-  tiles each Web Mercator tile and polar cap draws from, and where 17 × 17 of its points fall in their mosaic, the
-  points projected by the geodesy module (the CRSs an application registers or computes itself included). The same
-  plans as before (`tests/fixtures/reprojection-plans.json`, recorded from the former planner in TypeScript); the
-  page's loader asks a module of their own for them (`isard_reprojection`, embedded in the package and compiled with
-  the first raster of another grid, so that the map module every map compiles stays as small), until the engine plans
-  its tiles itself. The former drawing of a raster
-  in a projected view's own grid (`isard-core`'s `cartography::grid` and `window`), unused, is gone.
-
 - A GeoJSON symbol layer's labels (`map.addSymbols`) are shaped by the engine, as a vector tile's are: the page
   evaluates the layer's style for each feature and gives it to `labelFeatures` (`isard-layers::labels::features`), which
   shapes the texts and lays out the icons with the vector tiles' code and packs their glyphs; the engine reads the glyph
@@ -528,14 +518,18 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   engine's `addGlyphs` export (the page's labels take their glyphs from the engine's glyph ranges; the native picture
   test still fills the atlas through `Engine::add_glyphs`). The native app sets its labels' style as a `SymbolStyle`
   rather than eight positional values.
-- A drone video's KLV metadata is read once, by the engine: `addVideo`'s `klv` bytes (or a URL's, once downloaded) go
-  to it as they are (`setKlvBytes`), and `video.getPackets()` asks it for the packets it read. The packets no longer
-  cross from the imagery module to the page and from the page to the engine as JSON, and a drone video no longer
-  compiles the imagery module. `klv` no longer takes packets already read (`parseKlv`'s); `setPackets` is gone.
-- A projector's depth (a photo or a video thrown from a camera) is drawn from the same lists on wgpu and on Metal: the
-  relief round the projectors, loaded for them wherever the view is, is a list of the frame's walk
-  (`SceneImages::observed_relief`) drawn in place of the camera's relief. The native app on Metal now loads that relief
-  too, so a projector off screen hides behind the hills it does not see, as on the web.
+- The raster layers draped on the ground are composed into a page a tile (`isard-graphic-engine`'s
+  `renderer::draping`), off the frame and only when what a tile shows changes, then the ground reads one page a tile:
+  the cost of a fragment of the ground no longer grows with the number of layers. Consecutive layers shown in the same
+  columns of the canvas make one draw of the ground whatever their number; past four layers the ground was drawn twice,
+  the second over other tiles, which fought the first in depth over the relief (streaks): gone.
+  The composed pages have their mipmaps, computed after the frame's compositions all at once (one dispatch a level on
+  wgpu, the blit encoder on Metal): a group's layers seen from afar fade to their mean color instead of shimmering, as
+  a single layer still reads its own pool at its only level. The ground reads a page one level sharper than the screen's
+  derivatives give: its first level down to two texels a pixel, as sharp as before, the smaller ones past that, towards
+  the horizon. At most 64 pages are composed again a frame (a burst of
+  tiles arriving, an opacity dragged), the others a frame or a few later; a new page is composed at once. The models'
+  and pictures' mipmaps on wgpu are computed the same way (compute instead of a render pass a level).
 - A model layer's instances are culled by blocks of neighbours, and a view that moves writes nothing to the GPU. The
   instances are written once, block after block of 256 neighbours along the Z curve of their feet
   (`isard_layers::city::models::blocks::InstanceBlocks`, in place of `InstanceSpheres`), each with its index among
@@ -548,6 +542,23 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   instances than those in view (whole blocks); the buffer a third of what it was. Instances spread over more than a
   sixteenth of the world in one block (a few planes around the globe) are always drawn. On wgpu and Metal alike: the
   draw list carries the runs.
+- A drone video's KLV metadata is read once, by the engine: `addVideo`'s `klv` bytes (or a URL's, once downloaded) go
+  to it as they are (`setKlvBytes`), and `video.getPackets()` asks it for the packets it read. The packets no longer
+  cross from the imagery module to the page and from the page to the engine as JSON, and a drone video no longer
+  compiles the imagery module. `klv` no longer takes packets already read (`parseKlv`'s); `setPackets` is gone.
+- A projector's depth (a photo or a video thrown from a camera) is drawn from the same lists on wgpu and on Metal: the
+  relief round the projectors, loaded for them wherever the view is, is a list of the frame's walk
+  (`SceneImages::observed_relief`) drawn in place of the camera's relief. The native app on Metal now loads that relief
+  too, so a projector off screen hides behind the hills it does not see, as on the web.
+- Rasters in another grid (the Géoplateforme's Lambert-93 WMTS, tiles in longitudes and latitudes, a WMS in its own
+  CRS, a COG, a GeoPackage's or a NITF's tiles) are planned in Rust, `isard_layers::xyz::reprojection`: which source
+  tiles each Web Mercator tile and polar cap draws from, and where 17 × 17 of its points fall in their mosaic, the
+  points projected by the geodesy module (the CRSs an application registers or computes itself included). The same
+  plans as before (`tests/fixtures/reprojection-plans.json`, recorded from the former planner in TypeScript); the
+  page's loader asks a module of their own for them (`isard_reprojection`, embedded in the package and compiled with
+  the first raster of another grid, so that the map module every map compiles stays as small), until the engine plans
+  its tiles itself. The former drawing of a raster
+  in a projected view's own grid (`isard-core`'s `cartography::grid` and `window`), unused, is gone.
 
 ### Added
 

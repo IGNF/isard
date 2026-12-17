@@ -6,7 +6,7 @@
 use crate::layer::LayerState;
 use crate::loading::{LoadingProfile, Memory, over_budget};
 use crate::raster::{DrawContext, RasterSource};
-use isard_graphic_engine::renderer::material::STACK;
+use isard_graphic_engine::renderer::ground::{GroundSource, Look};
 use isard_layers::relief::presets::TerrainOptions;
 use isard_layers::xyz::ground::ground_view;
 use isard_map::camera::tiles::TileId;
@@ -29,7 +29,7 @@ pub struct Map<L: ?Sized, C> {
     pub layers: Layers<L, C>,
     /// The relief: its elevation source and vertical exaggeration; None on flat ground
     pub terrain: Option<(RasterSource<C>, f32)>,
-    /// The ground of the frame: the raster sources' stacks composited over the relief, the relief alone
+    /// The ground of the frame: the raster sources' groups drawn over the relief, the relief alone
     /// (`isard_graphic_engine::renderer::ground`), drawn by the backend from its lists
     pub ground: isard_graphic_engine::renderer::ground::Ground,
     /// The tiles of the ground drawn alone (no raster layer under the others), streamed by the view
@@ -382,11 +382,11 @@ impl<L: LayerState + ?Sized, C> LayerSlots<L, C> for Layers<L, C> {
     }
 }
 
-/// A step of a frame's draw, in the layers' order: a stack of raster layers (or the relief alone), by its draw in the
+/// A step of a frame's draw, in the layers' order: a group of raster layers (or the relief alone), by its draw in the
 /// map's ground; a layer, by its place among the layers
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
-    /// A stack of raster layers (or the ground alone), by its draw in the map's ground (`Ground::list`)
+    /// A group of raster layers (or the ground alone), by its draw in the map's ground (`Ground::list`)
     Rasters(usize),
     /// A layer, by its place in the layers
     Layer(usize),
@@ -490,8 +490,9 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
 
     /// Prepares the frame of `ctx`: the relief (and round `around`'s tiles, a viewshed's observers and the
     /// projectors, `heights` loaded off the view too), the labels placed, then the layers in their order, the
-    /// consecutive raster layers composited over the relief in one draw of the ground (up to `STACK`), the relief under
-    /// everything even when no raster draws it first. The steps to draw, and whether tiles are still loading
+    /// consecutive raster layers shown in the same columns of the canvas drawn over the relief in one draw of the
+    /// ground (their pages composed: `renderer::draping`), the relief under everything even when no raster draws it
+    /// first. The steps to draw, and whether tiles are still loading
     pub fn prepare_slots(
         &mut self,
         memory: &dyn Gpu,
@@ -541,17 +542,17 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
                 continue;
             }
 
-            // Consecutive raster layers: one composited draw (up to STACK layers)
+            // Consecutive raster layers: a draw of the ground for those shown in the same columns
             let mut j = i;
 
-            while j < layers.len() && j - i < STACK && matches!(layers[j].1, Slot::Raster(_)) {
+            while j < layers.len() && matches!(layers[j].1, Slot::Raster(_)) {
                 j += 1;
             }
 
-            let (draw, more) = self.prepare_rasters(memory, layers.iter_mut().skip(i).take(j - i), ctx, hooks);
+            let (draws, more) = self.prepare_rasters(memory, layers.iter_mut().skip(i).take(j - i), ctx, hooks);
 
             loading |= more;
-            steps.extend(draw.map(Step::Rasters));
+            steps.extend(draws.into_iter().map(Step::Rasters));
             i = j;
         }
         self.layers = layers;
@@ -585,16 +586,17 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         (projecting && self.terrain.is_some()).then(|| self.ground.relief_list(true))
     }
 
-    /// Prepares consecutive raster layers `slots` (each with its id) and records their composited draw over the relief:
-    /// the draw, and whether tiles are still loading. Those off the ground load their tiles as the ground's (for the 3D
-    /// layers they are draped on), drawn by no pass
+    /// Prepares consecutive raster layers `slots` (each with its id) and records their draws over the relief, one for
+    /// each group shown in the same columns of the canvas (a swipe's sides): the draws, and whether tiles are still
+    /// loading. Those off the ground load their tiles as the ground's (for the 3D layers they are draped on), drawn by
+    /// no pass
     fn prepare_rasters<'a>(
         &mut self,
         memory: &dyn Gpu,
         slots: impl Iterator<Item = (u32, &'a mut Slot<L, C>)>,
         ctx: &DrawContext,
         hooks: &mut impl FrameHooks<L, C>,
-    ) -> (Option<usize>, bool)
+    ) -> (Vec<usize>, bool)
     where
         L: 'a,
         C: 'a,
@@ -622,33 +624,44 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
             source.finish(ctx.redraw);
         }
         if stack.is_empty() {
-            return (None, loading);
+            return (Vec::new(), loading);
         }
 
         let clock = self.clock(ctx.now);
         let fog = hooks.fog(ctx.view);
-        let terrain = self
+        let mut terrain = self
             .terrain
             .as_mut()
             .map(|(source, exaggeration)| (source, *exaggeration));
-        let draw = self
-            .ground
-            .draw(&ground_view(ctx.view), &mut stack, terrain, clock, fog);
+        let view = ground_view(ctx.view);
+        let mut draws = Vec::new();
 
+        for group in stack.chunk_by_mut(|a, b| same_columns(GroundSource::look(&**a), GroundSource::look(&**b))) {
+            let terrain = terrain
+                .as_mut()
+                .map(|(source, exaggeration)| (&mut **source, *exaggeration));
+
+            draws.extend(self.ground.draw(memory, &view, group, terrain, clock, fog));
+        }
         for source in &stack {
             source.finish(ctx.redraw);
         }
 
-        (draw, loading)
+        (draws, loading)
     }
 }
 
-/// Whether the first slots (up to `STACK`) are raster layers of which one draws on the ground: the ground is then drawn
-/// by them, not alone first
+/// Whether two raster layers show in the same columns of the canvas (the same side of a swipe, or all of it): one
+/// draw of the ground then
+fn same_columns(a: Look, b: Look) -> bool {
+    a.clip.map(f32::to_bits) == b.clip.map(f32::to_bits)
+}
+
+/// Whether the first slots are raster layers of which one draws on the ground: the ground is then drawn by them, not
+/// alone first
 fn first_rasters_on_ground<L: ?Sized, C>(layers: &[(u32, Slot<L, C>)]) -> bool {
     layers
         .iter()
-        .take(STACK)
         .map_while(|(_, slot)| match slot {
             Slot::Raster(source) => Some(source.options.ground),
             Slot::Layer(_) => None,

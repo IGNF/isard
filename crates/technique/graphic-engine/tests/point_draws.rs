@@ -116,8 +116,8 @@ impl Gpu for Recording {
         Ok(image)
     }
 
-    fn target_layers(&self, format: TargetFormat, size: (u32, u32), layers: u32) -> Result<Image, String> {
-        self.numbers.target_layers(format, size, layers)
+    fn target_layers(&self, format: TargetFormat, size: (u32, u32), layers: u32, mips: bool) -> Result<Image, String> {
+        self.numbers.target_layers(format, size, layers, mips)
     }
 
     fn read(&self, image: &Image, region: (u32, u32, u32, u32)) -> Read {

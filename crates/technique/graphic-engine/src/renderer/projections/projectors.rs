@@ -127,6 +127,7 @@ impl ProjectorImage {
                 load: false,
                 keep: false,
             },
+            mips: &[],
         }
     }
 

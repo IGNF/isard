@@ -21,7 +21,7 @@ use isard_rhi::wgpu::encode::WgpuCommands;
 enum Walked {
     Part(isard_graphic_engine::renderer::draw::Placeholder),
     Layer(usize),
-    /// A stack of rasters (or the relief's ground alone), its draw in the raster pass and its list (`Ground::list`):
+    /// A group of raster layers (or the relief's ground alone), its draw in the raster pass and its list (`Ground::list`):
     /// in the frame, its relief in the depths
     Ground(usize, isard_graphic_engine::renderer::draw::DrawList),
 }
@@ -566,7 +566,7 @@ impl Engine {
                 backdrop: Some(self.backdrop.listed()),
                 layers: self.scene_lists(&placeholders),
                 copies: &worlds,
-                // The relief's ground: its stacks' lists
+                // The relief's ground: its groups' lists
                 ground: placeholders
                     .iter()
                     .filter_map(|w| match w {
@@ -989,7 +989,7 @@ impl Engine {
             .map(|images| scene::SceneDepth::of(&self.shared.memory, images));
     }
 
-    /// The frame's `steps` as the frame graph walks them, in their order: a stack of rasters by its list (`Ground::list`,
+    /// The frame's `steps` as the frame graph walks them, in their order: a group of raster layers by its list (`Ground::list`,
     /// `view` choosing its indices: in the frame, its relief in the depths), a layer by its index in the scene's place
     /// (`Placeholder`), its hooks drawing it (its solid surfaces' depth, the frame, its lights at night); a layer
     /// drawing from its scene list alone (`Layer::scene_draws`) has its list there instead (`Walked::Layer`)
@@ -1063,13 +1063,18 @@ impl Engine {
                     lists.push((&p.list, p as &dyn isard_graphic_engine::renderer::draw::Resources));
                     laid(lists, i)
                 }
-                Walked::Ground(_, list) => vec![
-                    (
+                // A draw of the ground: its pages composed off the frame first
+                Walked::Ground(k, list) => self
+                    .map
+                    .ground
+                    .compositions(*k)
+                    .into_iter()
+                    .chain(std::iter::once((
                         list,
                         &self.map.ground as &dyn isard_graphic_engine::renderer::draw::Resources,
-                    )
-                        .into(),
-                ],
+                    )))
+                    .map(Into::into)
+                    .collect(),
                 Walked::Layer(i) => match self.map.layers.get(*i) {
                     Some((_, Slot::Layer(layer))) => {
                         let mut lists = layer.scene_stages();
