@@ -16,7 +16,7 @@ use isard_engine::map::Slot;
 use isard_graphic_engine::renderer::frame::SceneImages;
 use isard_graphic_engine::renderer::graph::Drawn;
 use isard_graphic_engine::renderer::projections::projectors::SIDE;
-use isard_layers::imagery::klv::KlvFrame;
+use isard_layers::imagery::klv;
 use isard_layers::imagery::read::CameraCalibration;
 use isard_map::camera::View;
 use isard_map::camera::observer::Observer;
@@ -315,20 +315,29 @@ impl Engine {
         }
     }
 
-    /// A drone video's metadata (`parseKlv`'s packets as JSON) an image thrown from a camera takes its camera from at
-    /// each time of the video (`setSceneImageTime`); none: its own camera again
-    ///
-    /// # Errors
-    ///
-    /// Throws (to JavaScript) when `frames` are not packets
+    /// A drone video's metadata (MISB ST 0601: the video's own MPEG-TS file or a stream of KLV packets alone), read
+    /// here once, an image thrown from a camera taking its camera from it at each time of the video
+    /// (`setSceneImageTime`); no packet read: its own camera again
     #[wasm_bindgen(js_name = setSceneImageKlv)]
-    pub fn set_scene_image_klv(&mut self, id: u32, frames: &str) -> Result<(), crate::host::Error> {
-        let frames: Vec<KlvFrame> =
-            serde_json::from_str(frames).map_err(|e| crate::host::Error::from(e.to_string().as_str()))?;
+    pub fn set_scene_image_klv(&mut self, id: u32, bytes: &[u8]) {
+        let frames = klv::parse(bytes);
 
         self.place_projector(id, |image| image.set_klv(frames));
+    }
 
-        Ok(())
+    /// The packets read from an image's metadata (`setSceneImageKlv`) as JSON, in the order of their times; none
+    /// without a packet
+    #[wasm_bindgen(js_name = sceneImagePackets)]
+    #[must_use]
+    pub fn scene_image_packets(&self, id: u32) -> Option<String> {
+        let frames = self.layer::<SceneImage>(id)?.klv();
+
+        if frames.is_empty() {
+            return None;
+        }
+
+        // Numbers and texts only: their JSON is always written
+        serde_json::to_string(frames).ok()
     }
 
     /// The time of a video thrown from a camera shown (seconds), its camera then taken from its metadata

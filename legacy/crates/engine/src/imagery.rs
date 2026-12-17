@@ -145,6 +145,12 @@ impl SceneImage {
         }
     }
 
+    /// The packets of its drone video's metadata (`set_klv`); none on a quad or without metadata
+    #[must_use]
+    pub fn klv(&self) -> &[KlvFrame] {
+        self.projector().map_or(&[], |slot| &slot.klv)
+    }
+
     /// The time of a video thrown from a camera (seconds), its camera then taken from its metadata. Aimed again with
     /// `aim`
     pub fn set_time(&mut self, time: f64) {

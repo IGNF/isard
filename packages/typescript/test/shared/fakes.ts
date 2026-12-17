@@ -50,6 +50,8 @@ export class FakeEngine {
   sight: Float64Array | undefined;
   /** What `elevationAt` answers */
   elevation: number | undefined;
+  /** What `sceneImagePackets` answers: the JSON of the packets read from a video's metadata */
+  packets: string | undefined;
   /** What `memory` answers: two numbers a layer, its id and its bytes */
   memoryValue = new Float64Array();
   freed = false;
@@ -122,6 +124,7 @@ export class FakeEngine {
       bounds: () => this.boundsValue,
       tiles3dFocusPending: () => this.focusPending,
       tiles3dBounds: () => this.tilesetBounds,
+      sceneImagePackets: () => this.packets,
       tiles3dCoverage: () => this.tilesetCoverage,
       lineOfSight: () => this.sight,
       elevationAt: () => this.elevation,

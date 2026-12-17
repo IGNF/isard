@@ -41,6 +41,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- A drone video's KLV metadata is read once, by the engine: `addVideo`'s `klv` bytes (or a URL's, once downloaded) go
+  to it as they are (`setKlvBytes`), and `video.getPackets()` asks it for the packets it read. The packets no longer
+  cross from the imagery module to the page and from the page to the engine as JSON, and a drone video no longer
+  compiles the imagery module. `klv` no longer takes packets already read (`parseKlv`'s); `setPackets` is gone.
+
 - A vector basemap's labels (`VectorTiles.labels`) follow the tiles of the style's vector source the engine streams
   (as MapLibre's symbol layers follow their source's pyramid), never deeper than the map's zoom (floored, as MapLibre's
   `coveringTiles`): a tile drawn deeper near the camera gives way to its tile at that level, whose labels come from a

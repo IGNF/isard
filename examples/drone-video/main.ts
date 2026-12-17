@@ -6,7 +6,7 @@
  * Terrain Tiles' relief; the map following the frame's center from the drone's side (`chase`, the packets read by the
  * video: `video.getPackets()`), the video shown in the panel too.
  */
-import { GeoMap } from 'isard';
+import { GeoMap, type KlvFrame } from 'isard';
 import { CAMERA, chase, IMAGERY, KLV, VIDEO } from '../shared/drone-video.ts';
 import { element } from '../shared/page.ts';
 
@@ -18,10 +18,14 @@ const follow = element('follow');
 
 element('frame').append(video.element);
 
+// The packets, asked of the engine until it has read them, then kept
+let packets: readonly KlvFrame[] | undefined;
+
 // Each frame of the page, while following: the map on the frame's center, as the drone looks at it
 const track = () => {
-  const view =
-    follow instanceof HTMLInputElement && follow.checked && chase(video.getPackets() ?? [], video.element.currentTime);
+  packets ??= video.getPackets();
+
+  const view = follow instanceof HTMLInputElement && follow.checked && chase(packets ?? [], video.element.currentTime);
 
   if (view) map.setCamera(view);
   requestAnimationFrame(track);

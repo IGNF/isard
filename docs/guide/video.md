@@ -55,10 +55,10 @@ taken from, as the video plays:
 ```ts
 const video = map.addVideo({
   video: 'https://example.org/flight.mp4',
-  klv: 'https://example.org/flight.ts', // its MPEG-TS file, a stream of KLV packets alone, their bytes, or parseKlv's
+  klv: 'https://example.org/flight.ts', // its MPEG-TS file, a stream of KLV packets alone, or their bytes
 });
 
-video.getPackets(); // the packets, once read: their time, the platform's attitude, the sensor's place, angles and fields of view
+video.getPackets(); // the packets the engine read: their time, the platform's attitude, the sensor's place, angles and fields of view
 ```
 
 - **The packets**: `parseKlv` reads an MPEG-TS stream (the video's own file: its metadata's elementary stream, each
@@ -74,9 +74,10 @@ video.getPackets(); // the packets, once read: their time, the platform's attitu
 
 The three functions are isard's Rust (`isard-layers::imagery::klv`), the same reading natively and on the web: they
 compile the imagery module the first time (embedded in the package, apart from the map module so that a map that shows
-no video does not compile them), the packets and cameras crossing as JSON. A video given its
-metadata hands the packets to the engine once, which takes each frame's camera from them at the video's time, aimed at
-the relief it has loaded: nothing crosses per frame but the time.
+no video does not compile them), the packets and cameras crossing as JSON. A video given its metadata hands its bytes
+to the engine once, which reads the packets with the same code and takes each frame's camera from them at the video's
+time, aimed at the relief it has loaded: nothing crosses per frame but the time. `getPackets` asks the engine for the
+packets as JSON at each call: keep them once there.
 
 Browsers do not play MPEG-TS: the video plays as an MP4 (or an HLS stream) of the same frames, the metadata read from
 the original stream or a file of its packets. [Example](../examples/drone-video).
