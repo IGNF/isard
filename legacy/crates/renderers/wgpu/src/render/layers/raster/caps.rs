@@ -1,10 +1,12 @@
 //! The polar caps of a raster layer: past Web Mercator's last latitude (85.05°), where no tile reaches, each pole's
 //! image an azimuthal view of the pole drawn from the layer's grid (longitudes and latitudes, a polar grid), laid on a
-//! disc of the globe (`backdrop::globe`, `caps.wgsl`). The page plans each pole and gives the mosaic of its source
-//! images; the GPU draws the pole from it as it draws a reprojected tile (`isard_scene::raster::mask::Job::Reproject`).
+//! disc of the globe (`backdrop::globe`, `caps.wgsl`). The engine plans each pole from the layer's grid and fetches the
+//! mosaic of its source images (`isard_engine::raster::Grid::cap`); the GPU draws the pole from it as it draws a
+//! reprojected tile (`isard_scene::raster::mask::Job::Reproject`).
 //! Asked for once the globe shows, kept in a target of two layers (the north, the south).
 
-use crate::host::{Abort, Aborts, CapLoader, DrawsCaps, Image, Mosaic};
+use crate::host::{Abort, Aborts, Image, Mosaic};
+use isard_engine::raster::Grid;
 use isard_rhi::memory::{Gpu, TargetFormat};
 use isard_rhi::wgpu::memory::Memory;
 use isard_scene::raster::mask::{Job, MaskJobs, Masking};
@@ -59,10 +61,12 @@ pub fn layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
     })
 }
 
-/// A raster layer's polar caps: their loader, their images, what arrived
+/// A raster layer's polar caps: their grid and source, their images, what arrived
 pub struct Caps {
-    /// The application's (`host::DrawsCaps`): the page's `(pole, size, signal) => Promise<Mosaic | null>`
-    loader: CapLoader,
+    /// The layer's grid, which plans them
+    grid: Rc<Grid>,
+    /// The layer's URL template, their source tiles'
+    url: String,
     /// Both poles' images, its layers the north and the south, drawn by the GPU
     image: isard_rhi::memory::Image,
     /// The poles drawn this frame from their mosaics, before the globe reads them
@@ -80,12 +84,12 @@ pub struct Caps {
 }
 
 impl Caps {
-    /// The caps given by `loader`, none asked for yet
+    /// The caps of a source at `url` in `grid`, none asked for yet
     ///
     /// # Errors
     ///
     /// When the GPU makes no target of `CAP_PX` a side
-    pub fn new(memory: &Memory, loader: CapLoader) -> Result<Self, String> {
+    pub fn new(memory: &Memory, grid: Rc<Grid>, url: String) -> Result<Self, String> {
         let device = memory.device();
         let image = memory.target_layers(TargetFormat::Colors, (CAP_PX, CAP_PX), 2)?;
         let view = memory
@@ -125,7 +129,8 @@ impl Caps {
         });
 
         Ok(Self {
-            loader,
+            grid,
+            url,
             image,
             jobs: MaskJobs::default(),
             uniforms,
@@ -138,13 +143,13 @@ impl Caps {
         })
     }
 
-    /// Another loader (the layer's source changed): its caps asked for again, the old ones shown until they arrive
-    pub fn set_loader(&mut self, loader: CapLoader) {
+    /// Another URL (the layer's source changed): its caps asked for again, the old ones shown until they arrive
+    pub fn set_url(&mut self, url: String) {
         if let Some(abort) = self.abort.take() {
             abort.abort();
         }
         self.inbox.borrow_mut().drain(..).for_each(|(_, mosaic)| mosaic.close());
-        self.loader = loader;
+        self.url = url;
         self.asked = false;
     }
 
@@ -195,7 +200,7 @@ impl Caps {
         self.uploaded.drain(..).for_each(|mosaic| mosaic.close());
     }
 
-    /// Asks the loader for both caps; one it has nothing for, or fails, stays the globe's color
+    /// Asks for both caps; one the source has nothing for, or that fails, stays the globe's color
     fn request(&mut self, redraw: &Rc<dyn Fn()>) {
         let Some(abort) = Abort::start() else {
             return;
@@ -203,11 +208,16 @@ impl Caps {
 
         self.asked = true;
         for pole in 0..2 {
-            let (loader, abort, inbox, redraw) =
-                (self.loader.clone(), abort.clone(), self.inbox.clone(), redraw.clone());
+            let (grid, url, abort, inbox, redraw) = (
+                self.grid.clone(),
+                self.url.clone(),
+                abort.clone(),
+                self.inbox.clone(),
+                redraw.clone(),
+            );
 
             crate::host::spawn(async move {
-                if let Ok(mosaic) = loader.cap(pole, CAP_PX, &abort).await {
+                if let Ok(mosaic) = grid.cap(&url, pole == 0, CAP_PX, &abort).await {
                     if abort.aborted() {
                         mosaic.close();
                     } else {

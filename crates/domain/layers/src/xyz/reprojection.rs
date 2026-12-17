@@ -69,6 +69,23 @@ pub struct Matrix {
     pub limits: Option<[f64; 4]>,
 }
 
+impl From<&super::tile_matrix_set::TileMatrix> for Matrix {
+    /// A level of a tile matrix set completed: its pixels square unless it says, its matrix unbounded unless it says
+    fn from(m: &super::tile_matrix_set::TileMatrix) -> Self {
+        Self {
+            id: m.id.clone(),
+            resolution: m.resolution,
+            resolution_y: m.resolution_y.unwrap_or(m.resolution),
+            origin: m.origin,
+            tile_width: m.tile_width,
+            tile_height: m.tile_height,
+            matrix_width: m.matrix_width.unwrap_or(f64::INFINITY),
+            matrix_height: m.matrix_height.unwrap_or(f64::INFINITY),
+            limits: m.limits,
+        }
+    }
+}
+
 /// A source's grid ready to plan tiles: its levels, its longitudes and latitudes, and their box in its CRS
 #[derive(Clone, Debug, PartialEq)]
 pub struct Reprojection {

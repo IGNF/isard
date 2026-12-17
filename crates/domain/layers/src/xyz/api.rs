@@ -53,11 +53,12 @@ pub struct RasterOptions {
     /// grey between the least and greatest values of its coarsest overview; bytes grey as they are)
     #[api(ts = "Ramp")]
     pub ramp: Option<Page>,
-    /// The CRS of a COG whose CRS is not built in (`proj4('EPSG:2056')`, or a name registered)
+    /// The CRS of a COG whose CRS is not built in, or of a `grid` whose CRS is not a name (`proj4('EPSG:2056')`, or a
+    /// name registered; default the grid's)
     #[api(ts = "CrsLike")]
     pub crs: Option<Page>,
     /// Tile grid of `url` (default 'mercator'); with 'equirectangular', `minZoom` and `maxZoom` are levels of that grid;
-    /// with a `TileGrid`, they are map zooms, by default those its matrices span
+    /// with a `TileMatrixSet`, they are map zooms, by default those its matrices span
     #[api(ts = "RasterGrid")]
     pub grid: Option<Page>,
     /// Shallowest zoom of its tiles (default 0)

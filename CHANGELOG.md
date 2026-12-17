@@ -12,7 +12,7 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   into the tile's mosaic by `Gpu::copy_image_at`, then drawn by the GPU): `--basemap plan-lambert93`, PLAN IGN served
   in Lambert-93, on wgpu and on Metal. The Metal app now draws its rasters' slot jobs (reprojected tiles, masks) as the
   wgpu backend does. The Géoplateforme's Lambert-93 levels are read in Rust
-  (`isard_layers::xyz::geoplateforme::lambert93_matrices`).
+  (`isard_layers::xyz::geoplateforme::lambert93_grid`).
 
 - `Tiles3dLayer.coverage(area)`: where the layer's tiles stand inside a box, read from the tree the layer streams (down
   to its external tilesets' children: the cities of the IGN's Bâtiments 3D), its tilesets there read whether in view or
@@ -47,6 +47,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   (`isard_engine::imagery`), and the frame's walk draws them: each projector's depth before the frame, the images over it.
 
 ### Changed
+
+- The web's rasters of another grid (a WMTS in Lambert-93, a WMS in another CRS, `grid: 'equirectangular'`, a
+  GeoPackage's tiles) and their polar caps are planned by the engine, as natively: `addRaster`'s `grid` is the
+  generated `TileMatrixSet` (`RasterGrid`), sent to the engine with the page's CRS conversions; its source tiles are
+  fetched together and decoded at the size their plan gives them (a WMS answering at another size is resized). The
+  page's cap loaders are gone (`gridCaps`, `host::CapLoader`). `TileGrid`, `TileGridMatrix` and `lambert93Grid` are no
+  longer exported: the Géoplateforme's Lambert-93 sets are read in Rust (`geoplateformeGrid`);
+  `GeoPackage.grid(table)` gives `{ grid, crs }`. COGs and NITF images are still planned by the page (slices 13.4,
+  13.6).
 
 - Rasters in another grid (the Géoplateforme's Lambert-93 WMTS, tiles in longitudes and latitudes, a WMS in its own
   CRS, a COG, a GeoPackage's or a NITF's tiles) are planned in Rust, `isard_layers::xyz::reprojection`: which source

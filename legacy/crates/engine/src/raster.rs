@@ -98,6 +98,41 @@ impl Grid {
         self.reprojection.zooms(self.crs.borrow_mut().as_mut())
     }
 
+    /// Whether the source reaches past Web Mercator's tiles towards a pole: its polar caps are drawn
+    #[must_use]
+    pub fn reaches_caps(&self) -> bool {
+        self.reprojection.reaches_cap(true) || self.reprojection.reaches_cap(false)
+    }
+
+    /// The mosaic of a polar cap's image (the north or the south pole, `size` pixels a side) from the source at
+    /// `template`, drawn by the GPU as a tile of the grid is (`Reprojection::plan_cap`)
+    ///
+    /// # Errors
+    ///
+    /// `Fetch::Missing` where the source has nothing there, else as a tile's sources fail
+    pub async fn cap(
+        &self,
+        template: &str,
+        north: bool,
+        size: u32,
+        abort: &crate::host::Abort,
+    ) -> Result<crate::host::Mosaic<crate::host::Image>, Fetch> {
+        let plan = self
+            .reprojection
+            .plan_cap(template, north, f64::from(size), self.crs.borrow_mut().as_mut())
+            .ok_or(Fetch::Missing)?;
+        let responded = Cell::new(false);
+        let request = crate::host::TileRequest {
+            url: template,
+            abort,
+            responded: &responded,
+            reload: false,
+            urgent: false,
+        };
+
+        fetch::mosaic(&plan, &[], &request).await
+    }
+
     /// The plan of Web Mercator tile `tile` of `size` pixels from the source at `template`; none where it has nothing
     fn plan(&self, template: &str, tile: TileId, size: u32) -> Option<Plan> {
         self.reprojection.plan_tile(
@@ -601,15 +636,6 @@ impl<C> RasterSource<C> {
         self.tiles.masks_mut().clear();
         // What reads the pool looks at it again whole
         self.tiles.forget();
-    }
-
-    /// Its tiles in another grid (`RasterOptions::grid`): those of the pool drawn again from it
-    pub fn set_grid(&mut self, grid: Option<Rc<Grid>>) {
-        self.options.grid = grid;
-        let url = self.options.url.clone();
-        let loader = self.options.loader.clone();
-
-        self.set_source(url, loader);
     }
 
     /// Loads its tiles from another URL template or loader (another time of a series): the tiles of the pool drawn

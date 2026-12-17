@@ -37,6 +37,64 @@ pub fn matrix_set(name: &str) -> Vec<f64> {
     }
 }
 
+/// The Géoplateforme's Lambert-93 tile matrix set `name` of 5 or 10 cm (`2154_10cm_6_20`), as `addRaster`'s `grid`
+/// takes it (`TileMatrixSet`); undefined for another set. Made as a plain object, not through JSON: the map module
+/// stays without `serde_json` (`scripts/build/size.ts`)
+#[cfg_attr(
+    isard_api,
+    api(
+        function,
+        module = "map",
+        internal,
+        // A record of the services module's file
+        returns = "import('../services/services.api.ts').TileMatrixSet | undefined"
+    )
+)]
+#[wasm_bindgen(js_name = geoplateformeGrid)]
+#[must_use]
+pub fn lambert93_grid(name: &str) -> JsValue {
+    let Some(MatrixSet::Lambert93 { first, deepest }) = geoplateforme::matrix_set(name) else {
+        return JsValue::UNDEFINED;
+    };
+    let set = geoplateforme::lambert93_grid(name, first, deepest);
+    let pair = |[a, b]: [f64; 2]| js_sys::Array::of2(&a.into(), &b.into());
+    let matrices: js_sys::Array = set
+        .matrices
+        .iter()
+        .map(|m| {
+            object(&[
+                ("id", m.id.as_str().into()),
+                ("resolution", m.resolution.into()),
+                ("origin", pair(m.origin).into()),
+                ("tileWidth", m.tile_width.into()),
+                ("tileHeight", m.tile_height.into()),
+            ])
+        })
+        .collect();
+    let bounds = set.bounds.map_or(JsValue::UNDEFINED, |b| {
+        b.iter().map(|&v| JsValue::from(v)).collect::<js_sys::Array>().into()
+    });
+
+    object(&[
+        ("crs", set.crs.as_str().into()),
+        ("matrices", matrices.into()),
+        ("bounds", bounds),
+        ("name", name.into()),
+    ])
+}
+
+/// A plain object of `fields`
+fn object(fields: &[(&str, JsValue)]) -> JsValue {
+    let object = js_sys::Object::new();
+
+    for (key, value) in fields {
+        // A plain object made here: setting a field cannot fail
+        let _ = js_sys::Reflect::set(&object, &JsValue::from_str(key), value);
+    }
+
+    object.into()
+}
+
 /// The levels of a tile matrix set (`geoplateformeMatrixSet`): none known, NaN
 #[cfg(isard_api)]
 #[api(record, module = "map")]

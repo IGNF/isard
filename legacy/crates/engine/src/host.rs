@@ -1,7 +1,7 @@
 //! What the engine asks of its host, its ports: the time and its tasks (`Host::now`, `sleep`, `spawn`), the console,
 //! the requests and their abort (`Abort`), the raster tiles a request brings (`fetch_encoded_image`, decoded by
 //! `isard_system`'s `ImageDecode` port through `decode_image` and `decode_pixels`; `fetch_bytes`), the tiles an application draws itself
-//! (`TileLoader`, `CapLoader`), the images copied into textures (`Image`). The surface is the device's (`gpu::Gpu`: a
+//! (`TileLoader`), a raster's grid as it gives it (`SourceGrid`), the images copied into textures (`Image`). The surface is the device's (`gpu::Gpu`: a
 //! canvas, a window or a texture).
 //!
 //! Each port is a trait implemented by each host, the host chosen when the crate is built: the browser in WebAssembly
@@ -30,8 +30,8 @@ pub type Image = <Platform as Host>::Image;
 pub type Abort = <Platform as Host>::Abort;
 /// The tiles an application draws itself
 pub type TileLoader = <Platform as Host>::TileLoader;
-/// The polar caps an application draws itself
-pub type CapLoader = <Platform as Host>::CapLoader;
+/// A raster's grid as the application gives it (`addRaster`'s `grid`)
+pub type SourceGrid = <Platform as Host>::SourceGrid;
 /// What reads a decoded image's edges off the page's main thread
 pub type Decoders = <Platform as Host>::Decoders;
 
@@ -76,8 +76,9 @@ pub trait Host {
     type Abort: Aborts;
     /// Draws an application's raster tiles (`addRaster`'s `loader`)
     type TileLoader: DrawsTiles<Self::Image, Self::Abort>;
-    /// Draws an application's polar caps (`addRaster`'s `caps`)
-    type CapLoader: DrawsCaps<Self::Image, Self::Abort>;
+    /// A raster's grid as the application gives it (`addRaster`'s `grid`): the page's description in a browser, its
+    /// CRS the page's geodesy module; the engine's own natively
+    type SourceGrid: GivesGrid;
     /// What reads a decoded image's edges off the page's main thread: the page's decoding workers in a browser
     /// (`setTileLoader`'s pool, none without workers); nothing natively, the decoded pixels at hand
     type Decoders: Clone + Default + 'static;
@@ -115,9 +116,14 @@ pub trait Host {
         abort: &Self::Abort,
     ) -> impl Future<Output = Result<(Self::Image, Option<Vec<u8>>), Fetch>>;
 
-    /// An encoded image decoded off the frame's thread at its own size: a source tile of another grid, laid into the
-    /// mosaic its Web Mercator tile is drawn from (`Mosaic`). A decoding error is worth a retry
-    fn decode_own(encoded: Self::Encoded, abort: &Self::Abort) -> impl Future<Output = Result<Self::Image, Fetch>>;
+    /// An encoded image decoded off the frame's thread at `width` × `height` (another size resized): a source tile of
+    /// another grid, laid into the mosaic its Web Mercator tile is drawn from (`Mosaic`) at the size its plan gives it.
+    /// A decoding error is worth a retry
+    fn decode_sized(
+        encoded: Self::Encoded,
+        size: (u32, u32),
+        abort: &Self::Abort,
+    ) -> impl Future<Output = Result<Self::Image, Fetch>>;
 
     /// An encoded image decoded into `side` × `side` RGBA8 pixels in the module's memory, read as data (a relief's
     /// altitudes in their colors, `ImageDecode::decode_pixels`): by the page's decoding workers when there are some
@@ -218,11 +224,10 @@ pub trait DrawsTiles<I, A>: Clone + PartialEq + 'static {
     fn heights(&self, tile: TileId, abort: &A) -> impl Future<Output = Result<Vec<f32>, Fetch>>;
 }
 
-/// Gives an application's polar caps: the mosaic a pole's image (`pole` 0 the north, 1 the south: an azimuthal view
-/// of it to 85.05°, `size` pixels a side) is drawn from
-pub trait DrawsCaps<I, A>: Clone + 'static {
-    /// A pole's mosaic
-    fn cap(&self, pole: u32, size: u32, abort: &A) -> impl Future<Output = Result<Mosaic<I>, Fetch>>;
+/// Gives a raster's grid to plan its tiles from (`crate::raster::Grid`)
+pub trait GivesGrid {
+    /// The grid; none where the application's description cannot be read (said on the console)
+    fn grid(self) -> Option<std::rc::Rc<crate::raster::Grid>>;
 }
 
 /// Milliseconds on the host's monotonic clock (`Host::now`)

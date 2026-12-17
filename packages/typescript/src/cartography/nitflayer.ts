@@ -2,7 +2,8 @@
 
 import type { Layer } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
-import type { TileGrid } from './grid.ts';
+import type { ApplicationCrs } from '../geodesy/geodesy.api.ts';
+import type { TileMatrixSet } from '../services/services.api.ts';
 import type { NitfImage } from './nitf.ts';
 import { openNitf, TILE } from './nitf-tiles.ts';
 import type { RasterLayer } from './raster.api.ts';
@@ -46,8 +47,9 @@ const inverseBilinear = (corners: [LonLat, LonLat, LonLat, LonLat], [lon, lat]: 
   return [u, v];
 };
 
-/** An image's grid: its pixels (x its columns, y minus its rows) placed by its corners, a level each halving */
-export const nitfGrid = (image: NitfImage): TileGrid | undefined => {
+/** An image's grid, and its CRS: its pixels (x its columns, y minus its rows) placed by its corners, a level each
+ * halving */
+export const nitfGrid = (image: NitfImage): { grid: TileMatrixSet; crs: ApplicationCrs } | undefined => {
   const { corners, columns, rows } = image;
 
   if (!corners) return undefined;
@@ -56,30 +58,35 @@ export const nitfGrid = (image: NitfImage): TileGrid | undefined => {
   const lons = corners.map(([lon]) => lon);
   const lats = corners.map(([, lat]) => lat);
 
-  return {
-    crs: {
-      forward: (lonLat) => {
-        const [u, v] = inverseBilinear(corners, lonLat);
+  const crs: ApplicationCrs = {
+    forward: (lonLat) => {
+      const [u, v] = inverseBilinear(corners, lonLat);
 
-        return [u * columns, -v * rows];
-      },
-      inverse: ([x, y]) => bilinear(corners, x / columns, -y / rows),
+      return [u * columns, -v * rows];
     },
-    matrices: Array.from({ length: levels + 1 }, (_, level) => {
-      const size = TILE * 2 ** level;
-
-      return {
-        id: level,
-        resolution: 2 ** level,
-        origin: [0, 0] as [number, number],
-        tileWidth: TILE,
-        tileHeight: TILE,
-        matrixWidth: Math.ceil(columns / size),
-        matrixHeight: Math.ceil(rows / size),
-      };
-    }),
-    bounds: [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)],
+    inverse: ([x, y]) => bilinear(corners, x / columns, -y / rows),
   };
+  const matrices = Array.from({ length: levels + 1 }, (_, level) => {
+    const size = TILE * 2 ** level;
+
+    return {
+      id: String(level),
+      resolution: 2 ** level,
+      origin: [0, 0] as [number, number],
+      tileWidth: TILE,
+      tileHeight: TILE,
+      matrixWidth: Math.ceil(columns / size),
+      matrixHeight: Math.ceil(rows / size),
+    };
+  });
+  const bounds: [number, number, number, number] = [
+    Math.min(...lons),
+    Math.min(...lats),
+    Math.max(...lons),
+    Math.max(...lats),
+  ];
+
+  return { grid: { crs: 'NITF', matrices, bounds }, crs };
 };
 
 /** Options of `GeoMap.addNitf` */
@@ -115,13 +122,14 @@ export const nitfLayers = async (map: Pick<GeoMap, 'addRaster'>, options: NitfOp
 
   return indexes.flatMap((index) => {
     const image = file.images[index];
-    const grid = image && nitfGrid(image);
+    const placed = image && nitfGrid(image);
 
-    return grid
+    return placed
       ? [
           map.addRaster({
             url: `nitf://${url}/${index}/{z}/{x}/{y}`,
-            grid,
+            grid: placed.grid,
+            crs: placed.crs,
             ...(options.opacity === undefined ? {} : { opacity: options.opacity }),
             ...(options.attribution ? { attribution: options.attribution } : {}),
             ...(options.before ? { before: options.before } : {}),

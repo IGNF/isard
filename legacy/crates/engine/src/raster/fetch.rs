@@ -92,7 +92,7 @@ pub async fn attempt(attempt: &Attempt<'_>) -> Result<Pixels, Fetch> {
 
     match attempt.grid {
         GridTile::Mercator => {}
-        GridTile::Planned(plan) => return mosaic(attempt, plan).await.map(Pixels::Mosaic),
+        GridTile::Planned(plan) => return mosaic(plan, &blank.tiles, &request()).await.map(Pixels::Mosaic),
         GridTile::Outside => return Err(Fetch::Missing),
     }
 
@@ -117,20 +117,22 @@ pub async fn attempt(attempt: &Attempt<'_>) -> Result<Pixels, Fetch> {
     Ok(Pixels::Image(image))
 }
 
-/// The source tiles of a tile of another grid fetched together, each decoded at its own size and placed as `plan`
-/// says; those missing left out, none found: no tile here
-async fn mosaic(attempt: &Attempt<'_>, plan: &Plan) -> Result<host::Mosaic<host::Image>, Fetch> {
-    let (_, blank) = attempt.image;
+/// The source tiles of a plan (a tile of another grid, a polar cap) fetched together as `request` asks, each decoded at
+/// the size the plan gives it (a WMS may answer at another) and placed as it says; those missing left out, none found:
+/// nothing here
+pub async fn mosaic(
+    plan: &Plan,
+    blank: &[(u32, u64)],
+    request: &TileRequest<'_>,
+) -> Result<host::Mosaic<host::Image>, Fetch> {
     let fetched = futures_util::future::join_all(plan.sources.iter().map(|source| async move {
         let request = TileRequest {
             url: &source.url,
-            abort: attempt.abort,
-            responded: attempt.responded,
-            reload: attempt.reload,
-            urgent: attempt.urgent,
+            ..*request
         };
-        let encoded = host::Platform::fetch_encoded_image(&request, &blank.tiles).await?;
-        let image = host::Platform::decode_own(encoded, attempt.abort).await?;
+        let encoded = host::Platform::fetch_encoded_image(&request, blank).await?;
+        let size = (source.w.round() as u32, source.h.round() as u32);
+        let image = host::Platform::decode_sized(encoded, size, request.abort).await?;
 
         // Whole pixels of the mosaic: the plan places its tiles there
         Ok((image, (source.x as u32, source.y as u32)))

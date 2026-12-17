@@ -127,22 +127,22 @@ fn caught(decode: impl FnOnce() -> Pixels + std::panic::UnwindSafe) -> Pixels {
 fn decode(bytes: &[u8], size: DecodeSize) -> Pixels {
     let mut rgba = image::load_from_memory(bytes).map_err(|e| e.to_string())?.into_rgba8();
 
-    if let Some(side) = size.side()
-        && rgba.dimensions() != (side, side)
+    if let Some((width, height)) = size.dimensions()
+        && rgba.dimensions() != (width, height)
     {
-        let filter = if size == DecodeSize::Pixels(side) {
+        let filter = if matches!(size, DecodeSize::Pixels(_)) {
             FilterType::Nearest
         } else {
             FilterType::Triangle
         };
 
-        rgba = image::imageops::resize(&rgba, side, side, filter);
+        rgba = image::imageops::resize(&rgba, width, height, filter);
     }
 
     let (width, height) = rgba.dimensions();
     let edges = match size {
         DecodeSize::SquareWithEdges(square) => Some(edges(rgba.as_raw(), square as usize)),
-        DecodeSize::Own | DecodeSize::Square(_) | DecodeSize::Pixels(_) => None,
+        DecodeSize::Own | DecodeSize::Square(_) | DecodeSize::Pixels(_) | DecodeSize::Sized(..) => None,
     };
 
     Ok((width, height, rgba.into_raw(), edges))

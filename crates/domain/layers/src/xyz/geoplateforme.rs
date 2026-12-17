@@ -3,8 +3,8 @@
 //! `geoplateformeWms` and its basemaps (`basemap: 'ign-ortho'`, `hillshade`) through the map module, the native app's
 //! basemap directly.
 
-use super::reprojection::Matrix;
 use super::template::encode_component;
+use super::tile_matrix_set::{TileMatrix, TileMatrixSet};
 
 /// The template of a layer of the Géoplateforme's WMTS in tile matrix set `matrix_set`: `{z}`, `{x}`, `{y}` filled by
 /// `template::tile_url`. The layer names are those of its capabilities
@@ -86,28 +86,31 @@ pub fn matrix_set(name: &str) -> Option<MatrixSet> {
 /// France's longitudes and latitudes (west, south, east, north): what the Géoplateforme's Lambert-93 layers cover
 pub const FRANCE: [f64; 4] = [-5.5, 41.0, 10.0, 51.5];
 
-/// The levels `first` to `deepest` of a Lambert-93 tile matrix set of the Géoplateforme (`MatrixSet::Lambert93`):
+/// The Lambert-93 tile matrix set `name` of the Géoplateforme, levels `first` to `deepest` (`MatrixSet::Lambert93`):
 /// 256-pixel tiles, 209 715.2 m a pixel at level 0, halved at each level, from the corner (0, 12 000 000); `{z}` the
 /// level. Over `FRANCE`, in EPSG:2154
 #[must_use]
-pub fn lambert93_matrices(first: u8, deepest: u8) -> Vec<Matrix> {
-    (first..=deepest)
-        .map(|level| {
-            let resolution = 209_715.2 / f64::from(1u32 << level.min(31));
-
-            Matrix {
-                id: level.to_string(),
-                resolution,
-                resolution_y: resolution,
-                origin: [0.0, 12_000_000.0],
-                tile_width: 256.0,
-                tile_height: 256.0,
-                matrix_width: f64::INFINITY,
-                matrix_height: f64::INFINITY,
-                limits: None,
-            }
+pub fn lambert93_grid(name: &str, first: u8, deepest: u8) -> TileMatrixSet {
+    let matrices = (first..=deepest)
+        .map(|level| TileMatrix {
+            id: level.to_string(),
+            resolution: 209_715.2 / f64::from(1u32 << level.min(31)),
+            resolution_y: None,
+            origin: [0.0, 12_000_000.0],
+            tile_width: 256.0,
+            tile_height: 256.0,
+            matrix_width: None,
+            matrix_height: None,
+            limits: None,
         })
-        .collect()
+        .collect();
+
+    TileMatrixSet {
+        crs: "EPSG:2154".to_owned(),
+        matrices,
+        bounds: Some(FRANCE),
+        name: Some(name.to_owned()),
+    }
 }
 
 /// A raster basemap of the Géoplateforme: its WMTS layer in Web Mercator and how it is shown
@@ -213,7 +216,7 @@ mod tests {
 
     #[test]
     fn a_lambert93_level_halves_the_pixel_of_the_one_above_from_the_same_corner() {
-        let matrices = lambert93_matrices(6, 7);
+        let matrices = lambert93_grid("2154_10cm_6_7", 6, 7).matrices;
 
         assert_eq!(matrices.len(), 2);
         assert_eq!(matrices[0].id, "6");

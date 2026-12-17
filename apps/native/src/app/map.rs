@@ -90,17 +90,15 @@ impl Basemap {
         }
 
         let (first, deepest) = (6, 20);
-        let template = geoplateforme::wmts_template(
-            "GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2.L93",
-            "image/jpeg",
-            "normal",
-            &format!("2154_10cm_{first}_{deepest}"),
-        );
+        let name = format!("2154_10cm_{first}_{deepest}");
+        let template =
+            geoplateforme::wmts_template("GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2.L93", "image/jpeg", "normal", &name);
         let lambert93 =
             isard_geodesy::crs::Crs::from_epsg(2154).unwrap_or_else(|| unreachable!("Lambert-93 is built in"));
+        let set = geoplateforme::lambert93_grid(&name, first, deepest);
         let grid = isard_engine::raster::Grid::new(
-            geoplateforme::lambert93_matrices(first, deepest),
-            Some(geoplateforme::FRANCE),
+            set.matrices.iter().map(Into::into).collect(),
+            set.bounds,
             Box::new(lambert93),
         );
 
@@ -174,21 +172,20 @@ impl Map {
         engine
             .set_terrain(Some(TERRAIN.to_owned()), Vec::new())
             .unwrap_or_else(|e| unreachable!("the IGN relief's options: {e}"));
-        let raster = engine.add_raster(
+        engine.add_raster(
             template,
             None,
-            min_zoom,
-            max_zoom,
+            Some(min_zoom),
+            Some(max_zoom),
             1.0,
             basemap.saturation,
             None,
             None,
             None,
-            None,
+            grid,
             // Its blank tiles, known to the engine (`isard_engine::raster`)
             None,
         );
-        engine.set_raster_grid(raster, grid);
         engine.move_to(
             isard_map::camera::Pose {
                 lon: view.center[0],

@@ -3,7 +3,7 @@
 //! `createImageBitmap` off the main thread (`isard_system::web::images`), the page's loaders (functions returning
 //! promises)
 
-use super::{Aborts, DecodedImage, Drawn, DrawsCaps, DrawsTiles, Fetch, Host, Mosaic, TileRequest};
+use super::{Aborts, DecodedImage, Drawn, DrawsTiles, Fetch, GivesGrid, Host, Mosaic, TileRequest};
 use isard_layers::relief::SIDE;
 use isard_layers::xyz::archive::ArchivedTile;
 use isard_map::camera::tiles::TileId;
@@ -27,12 +27,99 @@ extern "C" {
     #[derive(Clone, PartialEq)]
     pub type PageTiles;
 
-    /// A page's polar caps (`pole` 0 the north, 1 the south: an azimuthal view of it to 85.05°, `size` pixels a side)
+    /// A raster's grid as the page gives it (`cartography/raster.ts`, `engineGrid`): its matrices' identifiers
+    /// (what replaces `{z}`) and `GRID_NUMBERS` numbers each, its bounds (west, south, east, north), or the levels of
+    /// tiles in longitudes and latitudes; its CRS's conversions of a batch of points in place, the page's geodesy
+    /// module's
     #[wasm_bindgen(
-        typescript_type = "((pole: number, size: number, signal: AbortSignal) => Promise<{ image: ImageBitmap; mesh: Float32Array } | null>)"
+        typescript_type = "{ ids: string[]; numbers: Float64Array; bounds?: Float64Array; equirectangular?: [min: number, max: number]; forward(points: Float64Array): void; inverse(points: Float64Array): void }"
     )]
-    #[derive(Clone)]
-    pub type PageCaps;
+    pub type PageGrid;
+
+    #[wasm_bindgen(method, getter)]
+    fn ids(this: &PageGrid) -> Option<Vec<String>>;
+    #[wasm_bindgen(method, getter)]
+    fn numbers(this: &PageGrid) -> Option<Vec<f64>>;
+    #[wasm_bindgen(method, getter)]
+    fn bounds(this: &PageGrid) -> Option<Vec<f64>>;
+    #[wasm_bindgen(method, getter)]
+    fn equirectangular(this: &PageGrid) -> Option<Vec<u8>>;
+    #[wasm_bindgen(method, getter)]
+    fn forward(this: &PageGrid) -> Option<js_sys::Function>;
+    #[wasm_bindgen(method, getter)]
+    fn inverse(this: &PageGrid) -> Option<js_sys::Function>;
+}
+
+/// Numbers the page gives for each matrix of a grid: resolution, its height, origin x and y, tile width and height,
+/// matrix width and height (infinite: unbounded), limits (first column, first row, last column, last row; NaN: none)
+const GRID_NUMBERS: usize = 12;
+
+/// A grid's CRS in the page: its conversions of a batch of points in place
+struct PageCrs {
+    forward: js_sys::Function,
+    inverse: js_sys::Function,
+}
+
+impl PageCrs {
+    /// `points` converted by `function` in place; NaN where it throws, said on the console
+    fn convert(function: &js_sys::Function, points: &mut [f64]) {
+        let array = js_sys::Float64Array::from(&*points);
+
+        match function.call1(&JsValue::NULL, &array) {
+            Ok(_) => array.copy_to(points),
+            Err(thrown) => {
+                points.fill(f64::NAN);
+                web_sys::console::error_2(&JsValue::from_str("isard: a raster grid's CRS failed:"), &thrown);
+            }
+        }
+    }
+}
+
+impl isard_layers::xyz::reprojection::SourceCrs for PageCrs {
+    fn forward_points(&mut self, points: &mut [f64]) {
+        Self::convert(&self.forward, points);
+    }
+
+    fn inverse_points(&mut self, points: &mut [f64]) {
+        Self::convert(&self.inverse, points);
+    }
+}
+
+impl GivesGrid for PageGrid {
+    fn grid(self) -> Option<std::rc::Rc<crate::raster::Grid>> {
+        use isard_layers::xyz::reprojection::{Matrix, equirectangular};
+
+        let (Some(forward), Some(inverse)) = (self.forward(), self.inverse()) else {
+            web_sys::console::error_1(&JsValue::from_str("isard: a raster grid without its CRS's conversions"));
+            return None;
+        };
+        let crs = Box::new(PageCrs { forward, inverse });
+        let bounds = self.bounds().and_then(|b| <[f64; 4]>::try_from(b.as_slice()).ok());
+        let matrices = if let Some(&[min, max]) = self.equirectangular().as_deref() {
+            equirectangular(min, max)
+        } else {
+            let numbers = self.numbers().unwrap_or_default();
+
+            self.ids()
+                .unwrap_or_default()
+                .into_iter()
+                .zip(numbers.as_chunks::<GRID_NUMBERS>().0)
+                .map(|(id, n)| Matrix {
+                    id,
+                    resolution: n[0],
+                    resolution_y: n[1],
+                    origin: [n[2], n[3]],
+                    tile_width: n[4],
+                    tile_height: n[5],
+                    matrix_width: n[6],
+                    matrix_height: n[7],
+                    limits: (!n[8].is_nan()).then(|| [n[8], n[9], n[10], n[11]]),
+                })
+                .collect()
+        };
+
+        Some(std::rc::Rc::new(crate::raster::Grid::new(matrices, bounds, crs)))
+    }
 }
 
 impl Host for Browser {
@@ -40,7 +127,7 @@ impl Host for Browser {
     type Encoded = web_sys::Blob;
     type Abort = web_sys::AbortController;
     type TileLoader = PageTiles;
-    type CapLoader = PageCaps;
+    type SourceGrid = PageGrid;
     type Decoders = Option<JsValue>;
 
     fn now() -> f64 {
@@ -72,7 +159,8 @@ impl Host for Browser {
     }
 
     async fn fetch_encoded_image(request: &TileRequest<'_>, blank: &[(u32, u64)]) -> Result<web_sys::Blob, Fetch> {
-        let blob = if ArchivedTile::of_url(request.url).is_some() {
+        // A tile of a file the page reads (`setArchiveReader`): a PMTiles or MBTiles archive, a GeoPackage's tile table
+        let blob = if ArchivedTile::of_url(request.url).is_some() || request.url.starts_with("gpkg://") {
             archived(request).await?
         } else {
             body(&fetched(request).await?).await.map_err(|_| Fetch::Transient)?
@@ -110,9 +198,13 @@ impl Host for Browser {
         Ok((image, edges))
     }
 
-    async fn decode_own(blob: web_sys::Blob, _abort: &web_sys::AbortController) -> Result<web_sys::ImageBitmap, Fetch> {
+    async fn decode_sized(
+        blob: web_sys::Blob,
+        (width, height): (u32, u32),
+        _abort: &web_sys::AbortController,
+    ) -> Result<web_sys::ImageBitmap, Fetch> {
         let Decoded { image, .. } = Images::new(None, None)
-            .decode(blob, DecodeSize::Own)
+            .decode(blob, DecodeSize::Sized(width, height))
             .await
             .map_err(|_| Fetch::Transient)?;
 
@@ -236,21 +328,6 @@ impl DrawsTiles<web_sys::ImageBitmap, web_sys::AbortController> for PageTiles {
     }
 }
 
-/// A page's polar caps: `(pole, size, signal) => Promise<Mosaic | null>`
-impl DrawsCaps<web_sys::ImageBitmap, web_sys::AbortController> for PageCaps {
-    async fn cap(
-        &self,
-        pole: u32,
-        size: u32,
-        abort: &web_sys::AbortController,
-    ) -> Result<Mosaic<web_sys::ImageBitmap>, Fetch> {
-        let loader: &js_sys::Function = self.unchecked_ref();
-        let value = answer(loader.call3(&JsValue::NULL, &pole.into(), &size.into(), abort.signal().as_ref())).await?;
-
-        mosaic(&value)
-    }
-}
-
 /// A page's mosaic of another grid's images, `{ image: ImageBitmap, mesh: Float32Array }`
 fn mosaic(value: &JsValue) -> Result<Mosaic<web_sys::ImageBitmap>, Fetch> {
     let field = |name: &str| js_sys::Reflect::get(value, &JsValue::from_str(name)).map_err(|_| Fetch::Transient);
@@ -306,7 +383,7 @@ async fn sized(bitmap: web_sys::ImageBitmap, size: u32) -> Result<web_sys::Image
 /// An image at the pool's size, decoded again off the main thread
 async fn resize(bitmap: &web_sys::ImageBitmap, size: u32) -> Result<web_sys::ImageBitmap, JsValue> {
     let window = web_sys::window().ok_or("no window")?;
-    let options = bitmap_options(Some(size));
+    let options = bitmap_options(Some((size, size)));
     let promise = window.create_image_bitmap_with_image_bitmap_and_image_bitmap_options(bitmap, &options)?;
 
     JsFuture::from(promise).await?.dyn_into()

@@ -5,7 +5,7 @@
 //! `set_images`), the tiles it draws itself (`Tiles`, `Caps`). The renderer draws the map into a window or headless
 //! (`isard-wgpu`'s `Engine::windowed`, `Engine::headless`).
 
-use super::{Aborts, DecodedImage, Drawn, DrawsCaps, DrawsTiles, Fetch, Host, Mosaic, TileRequest};
+use super::{Aborts, DecodedImage, Drawn, DrawsTiles, Fetch, GivesGrid, Host, TileRequest};
 use isard_layers::relief::SIDE;
 use isard_layers::xyz::archive::{self, ArchivedTile};
 pub use isard_map::camera::tiles::TileId;
@@ -64,13 +64,6 @@ pub trait Tiles {
     fn heights(&self, tile: TileId, abort: &Abort) -> LocalFuture<Result<Vec<f32>, Fetch>>;
 }
 
-/// The polar caps an application gives (`addRaster`'s `caps`): the mosaic a pole's image (`pole` 0 the north, 1 the
-/// south, `size` pixels a side) is drawn from
-pub trait Caps {
-    /// A pole's mosaic
-    fn cap(&self, pole: u32, size: u32, abort: &Abort) -> LocalFuture<Result<Mosaic<Image>, Fetch>>;
-}
-
 /// An application's raster tiles: the same when it is the same loader
 #[derive(Clone)]
 pub struct TileLoader(pub Rc<dyn Tiles>);
@@ -80,10 +73,6 @@ impl PartialEq for TileLoader {
         Rc::ptr_eq(&self.0, &other.0)
     }
 }
-
-/// An application's polar caps
-#[derive(Clone)]
-pub struct CapLoader(pub Rc<dyn Caps>);
 
 impl DrawsTiles<Image, Abort> for TileLoader {
     async fn image(&self, tile: TileId, size: u32, abort: &Abort) -> Result<Drawn<Image>, Fetch> {
@@ -101,9 +90,10 @@ impl DrawsTiles<Image, Abort> for TileLoader {
     }
 }
 
-impl DrawsCaps<Image, Abort> for CapLoader {
-    async fn cap(&self, pole: u32, size: u32, abort: &Abort) -> Result<Mosaic<Image>, Fetch> {
-        self.0.cap(pole, size, abort).await
+/// A grid the application made itself (`crate::raster::Grid::new`)
+impl GivesGrid for Rc<crate::raster::Grid> {
+    fn grid(self) -> Option<Rc<crate::raster::Grid>> {
+        Some(self)
     }
 }
 
@@ -244,7 +234,7 @@ impl Host for Native {
     type Encoded = Vec<u8>;
     type Abort = Abort;
     type TileLoader = TileLoader;
-    type CapLoader = CapLoader;
+    type SourceGrid = Rc<crate::raster::Grid>;
     type Decoders = ();
 
     fn now() -> f64 {
@@ -309,10 +299,10 @@ impl Host for Native {
         Ok((image, edges))
     }
 
-    async fn decode_own(bytes: Vec<u8>, _abort: &Abort) -> Result<Image, Fetch> {
+    async fn decode_sized(bytes: Vec<u8>, (width, height): (u32, u32), _abort: &Abort) -> Result<Image, Fetch> {
         let images = images().ok_or(Fetch::Missing)?;
         let Decoded { image, .. } = images
-            .decode(bytes, DecodeSize::Own)
+            .decode(bytes, DecodeSize::Sized(width, height))
             .await
             .map_err(|_| Fetch::Transient)?;
 

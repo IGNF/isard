@@ -4,6 +4,8 @@
  */
 
 import { tileBytes } from '../cartography/archives.ts';
+import { geoPackageTile } from '../cartography/geopackage-tiles.ts';
+import type { Priority } from '../decoding/basemap/protocol.ts';
 import { seaOf } from '../cartography/basemaps.ts';
 import {
   atmosphereSettings,
@@ -68,8 +70,11 @@ export const applySettings = (engine: Engine, settings: Settings): void => {
 
   engine.setBody(radius, flattening, haloSettings(air), ...relief);
   sendRules(engine, requestRules());
-  // The raster tiles of a PMTiles or MBTiles file, read by the archives module loaded with the first one
-  engine.setArchiveReader(tileBytes);
+  // The raster tiles of a PMTiles or MBTiles file, read by the archives module loaded with the first one, and a
+  // GeoPackage's tiles (the source tiles of its grid, which the engine plans)
+  engine.setArchiveReader(
+    (url: string, priority: Priority, signal: AbortSignal) => geoPackageTile(url) || tileBytes(url, priority, signal),
+  );
 
   const {
     zoomRange,
