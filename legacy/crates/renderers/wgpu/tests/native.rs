@@ -343,6 +343,52 @@ fn raster_layers_to_the_horizon() {
     );
 }
 
+/// The same view once a layer's opacity changed: the pages composed again, their mipmaps made again with them (the
+/// distant pages show the new opacity, as drawn at it from the start)
+#[test]
+fn raster_layers_composed_again_to_the_horizon() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+
+    serve(Rc::new(Server));
+    set_hill(&mut engine);
+
+    let ids: Vec<u32> = [(19, 1.0, 1.0), (8, 0.6, 0.0), (12, 1.0, 0.0), (5, 0.4, 0.5)]
+        .iter()
+        .map(|&(max_z, opacity, saturation)| {
+            engine.add_raster(
+                TILES.to_owned(),
+                None,
+                0,
+                max_z,
+                opacity,
+                saturation,
+                None,
+                None,
+                None,
+                None,
+                None,
+            )
+        })
+        .collect();
+
+    engine.set_max_pitch(85.0);
+    set_camera(&mut engine, CENTER.0, CENTER.1, 12.0, 85.0, 30.0);
+    draw_loaded(&mut engine);
+    engine.set_raster_style(ids[2], 0.5, 1.0);
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("raster-layers-to-the-horizon", &frame);
+}
+
 /// Five raster layers over the hill's relief: one draw of the ground, its pages composed of the five. Before slice 15
 /// the fifth made a second draw over the tiles of its own levels, other vertices on the relief, which fought the first
 /// in depth (streaks over the hill and the plain)
