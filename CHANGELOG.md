@@ -506,6 +506,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   compiled at the first Panoramax call, and the page's request rules): `panoramaxSequence(sequence, { api, max,
   around })` only (the `(sequence, apiUrl, max)` form is gone), and `PANORAMAX_API` is no longer exported
   (`panoramaxStyle()` and the functions default to the IGN's instance). `panoramaxStyle()` compiles no module.
+- What the labels' move to Rust left without a caller is gone: the page's style helpers `text`, `zoomStops`,
+  `zoomOnly`, `labelFont`, `styleFonts`, `isBuildings` and `isPolygonLayer` (the engine reads a label's text, font and
+  zoom stops in `isard-layers`; `isard assets` now names fonts with `labels::candidates::label_font`), and the
+  engine's `addGlyphs` export (the page's labels take their glyphs from the engine's glyph ranges; the native picture
+  test still fills the atlas through `Engine::add_glyphs`). The native app sets its labels' style as a `SymbolStyle`
+  rather than eight positional values.
 
 ### Added
 

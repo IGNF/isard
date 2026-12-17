@@ -499,8 +499,10 @@ fn field_text(field: Option<&Field>, ctx: &Context<'_>) -> String {
     }
 }
 
-/// The font of a label from the first of its `text-font`: a family without its weight takes the regular one
-fn label_font(font: &str) -> String {
+/// The font of a label from the first of its `text-font`, named as `MapLibre` fetches its glyphs: a family without its
+/// weight takes the regular one (`Noto Sans` is `Noto Sans Regular`)
+#[must_use]
+pub fn label_font(font: &str) -> String {
     let weights = ["Regular", "Bold", "Italic", "Semibold", "Light", "Medium", "Black"];
 
     if weights.iter().any(|w| font.contains(w)) {

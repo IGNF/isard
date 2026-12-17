@@ -4,10 +4,10 @@
  * of zoom or of a property: exponential, interval, categorical, identity) or expressions (`get`, `has`, `concat`,
  * `interpolate`, `step`, `match`, `case`, `coalesce`, comparisons, `all`, `any`, `!`, `in`, `zoom`, arithmetic,
  * `format`, conversions and assertions, `upcase`, `downcase`, `literal`…; others give null, with a warning), colors
- * interpolated in RGBA, `{token}` text fields.
+ * interpolated in RGBA.
  *
- * The page and the workers' jobs other than `vectors()`'s (labels, images of tiles, trees) evaluate a style here until
- * their slices; the features of `vectors()` are styled in Rust (`isard-layers::maplibre_style`), which knows more of
+ * The page and the workers' jobs other than `vectors()`'s (images of tiles, trees) evaluate a style here until their
+ * slices; the features of `vectors()` are styled in Rust (`isard-layers::maplibre_style`), which knows more of
  * MapLibre's expressions. Both are held by `tests/fixtures/maplibre-style.json`, this one's differences listed in its
  * test.
  */
@@ -605,92 +605,4 @@ export const isFeatureDependent = (e: Json | undefined): boolean => {
   if (FEATURE_OPERATORS.has(e[0])) return true;
 
   return e.some((x) => isFeatureDependent(x));
-};
-
-/** A `{token}` text field (or an expression) to the text of a feature */
-export const text = (field: Json | undefined, ctx: Context): string => {
-  if (field === undefined || field === null) return '';
-  if (typeof field === 'string') {
-    return field.replace(/\{([^}]+)\}/g, (_, key: string) => {
-      const v = ctx.properties[key];
-
-      return v === undefined ? '' : String(v);
-    });
-  }
-
-  const v = evaluate(field, ctx);
-
-  if (Array.isArray(v)) {
-    // A `format` value: its strings
-    return v.filter((x) => typeof x === 'string').join('');
-  }
-
-  return v === undefined || v === null ? '' : String(v);
-};
-
-/** The font of a label from the first of its `text-font`: a family without its weight takes the regular one */
-export const labelFont = (font: string): string => {
-  return /Regular|Bold|Italic|Semibold|Light|Medium|Black/.test(font) ? font : `${font} Regular`;
-};
-
-/**
- * A value of the zoom only (an expression: `interpolate`, `step` of `["zoom"]`) as stops `[[zoom, value], …]` for the
- * engine, which interpolates them linearly: evaluated at its own stops and at the whole zooms between (an exponential
- * curve followed closely), a step kept sharp just before its threshold
- */
-export const zoomStops = (e: Json): [number, number][] => {
-  const zooms = new Set<number>();
-  // The inputs of the stops of an `interpolate` or a `step` (from its fourth argument, one in two)
-  const stopInputs = (x: Json[]) => x.filter((_, i) => i >= 3 && i % 2 === 1).map(Number);
-  const walk = (x: Json) => {
-    if (!Array.isArray(x)) return;
-
-    const zoomInput = (input: Json | undefined) => Array.isArray(input) && input[0] === 'zoom';
-
-    if ((x[0] === 'interpolate' || x[0] === 'interpolate-hcl' || x[0] === 'interpolate-lab') && zoomInput(x[2])) {
-      stopInputs(x).forEach((t) => {
-        zooms.add(t);
-      });
-    } else if (x[0] === 'step' && zoomInput(x[1])) {
-      stopInputs(x).forEach((t) => {
-        zooms.add(t);
-        zooms.add(t - 0.01);
-      });
-    }
-    x.forEach(walk);
-  };
-
-  walk(e);
-
-  const finite = [...zooms].filter(Number.isFinite);
-
-  if (finite.length === 0) finite.push(0);
-
-  const [lo, hi] = [Math.min(...finite), Math.max(...finite)];
-
-  finite.push(...Array.from({ length: Math.floor(hi) - Math.ceil(lo) + 1 }, (_, i) => Math.ceil(lo) + i));
-
-  return [...new Set(finite)]
-    .sort((a, b) => a - b)
-    .map((zoom) => [zoom, Number(evaluate(e, { zoom, properties: {}, type: 'Unknown' }))]);
-};
-
-/**
- * A paint value as zoom stops when it depends on the zoom only (an expression as `zoomStops` samples it, a legacy zoom
- * function at its stops and the whole zooms between), a number as it is, `fallback` when missing; undefined when it
- * depends on the features
- */
-export const zoomOnly = (v: Json | undefined, fallback: number): number | [number, number][] | undefined => {
-  if (v === undefined || v === null) return fallback;
-  if (isFeatureDependent(v)) return undefined;
-  if (isExpression(v)) return zoomStops(v);
-  if (!isFunction(v)) return Number(v);
-
-  const zooms = v.stops.map(([z]) => Number(z)).filter(Number.isFinite);
-  const [lo, hi] = [Math.min(...zooms), Math.max(...zooms)];
-  const whole = Array.from({ length: Math.max(0, Math.floor(hi) - Math.ceil(lo) + 1) }, (_, i) => Math.ceil(lo) + i);
-
-  return [...new Set([...zooms, ...whole])]
-    .sort((a, b) => a - b)
-    .map((zoom) => [zoom, Number(evaluate(v, { zoom, properties: {}, type: 'Unknown' }))]);
 };

@@ -1,11 +1,11 @@
 /**
  * The styles of the vector basemaps (`VectorTiles`), the known ones and their credits apart (`styles.api.ts`, made
  * from `crates/domain/layers/data/vector-styles.json`): a style loaded by the engine (`isard_layers::maplibre_style::load`:
- * its vector source resolved, its TileJSON fetched, its raster sources) with the archived sources it names read here (PMTiles, MBTiles), the fonts of its labels, the style layers of buildings.
+ * its vector source resolved, its TileJSON fetched, its raster sources) with the archived sources it names read here (PMTiles, MBTiles).
  */
 
 import { engineBindings } from '../../engine-loader.ts';
-import { isStyle, labelFont, type RasterSource, type Style, type StyleLayer } from '../../style/vectorstyle.ts';
+import { isStyle, type RasterSource, type Style } from '../../style/vectorstyle.ts';
 import { archiveDescription, archiveUrl } from '../archives.ts';
 
 /** A style loaded: its layers of its vector source (and of its raster sources), the source's tiles and deepest level */
@@ -57,28 +57,3 @@ export const loadVectorStyle = async (input: string | Style): Promise<LoadedStyl
     rasters: Object.fromEntries(loaded.rasters.map(({ name, ...raster }) => [name, raster])),
   };
 };
-
-/** The fonts of the style's labels, for its glyphs (the first of each `text-font`, as the workers take it) */
-export const styleFonts = (style: Style): string[] => {
-  const fonts = new Set<string>();
-
-  style.layers.forEach((layer) => {
-    const font = layer.layout?.['text-font'];
-
-    if (layer.type === 'symbol' && Array.isArray(font) && typeof font[0] === 'string') fonts.add(labelFont(font[0]));
-  });
-
-  return [...fonts];
-};
-
-/** The style layers of buildings, by default: PLAN IGN's `bati_surf` (not its built-up areas nor its parks), the
- * OpenMapTiles' `building` */
-export const isBuildings = (layer: StyleLayer): boolean =>
-  ['bati_surf', 'building'].includes(layer['source-layer'] ?? '');
-
-/** Whether a style layer is a fill (or fill-extrusion) layer that `layers` keeps: the polygons extruded or flowed
- * round */
-export const isPolygonLayer =
-  (layers: (layer: StyleLayer) => boolean) =>
-  (layer: StyleLayer): boolean =>
-    (layer.type === 'fill' || layer.type === 'fill-extrusion') && layers(layer);
