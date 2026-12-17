@@ -7,6 +7,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- The native application plays videos in the scene: `--video JSON` takes `map.addVideo`'s options (the video and its
+  KLV metadata each a URL or a file's path, or a `camera` or `corners`), on wgpu and on Metal. Its frames come from a
+  new port of `isard-system`, `VideoDecode` (a video's frame at a time), given by AVFoundation on Apple's systems;
+  Linux and Windows answer "videos are not available on this OS yet". The map's clock drives the video, as Cesium's
+  `VideoSynchronizer` does.
 - `Tiles3dLayer.coverage(area)`: where the layer's tiles stand inside a box, read from the tree the layer streams (down
   to its external tilesets' children: the cities of the IGN's Bâtiments 3D), its tilesets there read whether in view or
   not. The vector tiles' `buildings3d` takes it, in place of a second download of the `tileset.json` by the page

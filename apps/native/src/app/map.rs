@@ -107,6 +107,8 @@ pub struct Map {
     night: bool,
     /// A set of panoramas and its first panorama, shown once the relief under it is known (`--panoramas`)
     pub panorama: Option<(u32, super::imagery::ShownPanorama)>,
+    /// The videos playing in the scene, each with its image in the scene's id (`--video`)
+    pub videos: Vec<(u32, super::imagery::PlayedVideo)>,
 }
 
 impl Map {
@@ -168,6 +170,7 @@ impl Map {
             placed,
             night,
             panorama: None,
+            videos: Vec::new(),
         };
 
         map.set_sun(engine);
@@ -175,8 +178,16 @@ impl Map {
         Ok(map)
     }
 
-    /// Before a frame: the buildings' and the labels' tiles
-    pub fn update(&mut self, engine: &mut Engine) {
+    /// Before a frame at the map's clock `now` (ms since it opened): the buildings' and the labels' tiles, the videos'
+    /// frames
+    pub fn update(&mut self, engine: &mut Engine, now: f64) {
+        for (id, video) in &mut self.videos {
+            if let Some(frame) = video.frame_at(now) {
+                engine.set_scene_image_frame(*id, frame.rgba, frame.size);
+            }
+            // At each frame, not only at a new one: its camera aimed again on the relief loaded since
+            engine.set_scene_image_time(*id, video.time());
+        }
         self.buildings.update(engine);
         self.labels.update(engine);
         self.placed.update(engine);
@@ -196,6 +207,11 @@ impl Map {
             }
             engine.set_panorama_image(id, 0, shown.image);
         }
+    }
+
+    /// Whether a video plays: its next frame is shown at the map's next one
+    pub fn plays(&self) -> bool {
+        self.videos.iter().any(|(_, video)| video.plays())
     }
 
     /// Whether tiles are on their way: one that comes in is uploaded at the next frame

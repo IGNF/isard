@@ -10,7 +10,6 @@ use crate::engine::timing::{FrameParts, Part};
 use crate::host::DecodedImage;
 use crate::layer::{Encode, Frame, Layer};
 use crate::render::shared::view::{NO_CLIP, ViewGroup, write_as};
-use glam::DVec3;
 use isard_engine::imagery::{ImageryFrame, NewPlace, PanoramaSet, SceneImage};
 use isard_engine::map::Slot;
 use isard_graphic_engine::renderer::frame::SceneImages;
@@ -48,14 +47,6 @@ pub(in crate::engine) struct Imagery {
     views: Vec<ViewGroup>,
 }
 
-/// The page's quad corners (`QuadCorners`): from the image's top left, clockwise, each its longitude, latitude and
-/// metres above the ground (0 where left out)
-fn corners(corners: &[Vec<f64>]) -> [DVec3; 4] {
-    let at = |k: usize, i: usize| corners.get(k).and_then(|c| c.get(i)).copied().unwrap_or(0.0);
-
-    std::array::from_fn(|k| DVec3::new(at(k, 0), at(k, 1).clamp(-85.0, 85.0), at(k, 2)))
-}
-
 /// The page's place of an image in the scene, as JSON: `{"camera": ProjectorCamera | null}` (null: none yet, a drone
 /// video's taken from its metadata) or `{"corners": QuadCorners}`
 fn page_place(place: &str) -> Result<NewPlace, crate::host::Error> {
@@ -65,7 +56,7 @@ fn page_place(place: &str) -> Result<NewPlace, crate::host::Error> {
     if let Some(page) = place.get_mut("corners") {
         let page: Vec<Vec<f64>> = serde_json::from_value(page.take()).map_err(error)?;
 
-        return Ok(NewPlace::Corners(corners(&page)));
+        return Ok(NewPlace::quad(&page));
     }
 
     let camera = place.get_mut("camera").map(serde_json::Value::take).unwrap_or_default();
@@ -391,13 +382,13 @@ impl Engine {
     }
 }
 
-/// The native export: a decoded image (a photo, a video's current frame)
+/// The native export: decoded pixels (a photo, a video's current frame)
 #[cfg(not(target_arch = "wasm32"))]
 impl Engine {
-    /// The image an image in the scene shows, copied now: a photo, or a video's current frame (called again at each
-    /// new one)
-    pub fn set_scene_image_frame(&mut self, id: u32, image: &crate::host::Image) {
-        self.copy_scene_image(id, image.source(), image.size());
+    /// The image an image in the scene shows, copied now from `rgba` (RGBA8, `size` pixels, rows from the top): a
+    /// photo, or a video's current frame (called again at each new one, its decoder keeping the pixels)
+    pub fn set_scene_image_frame(&mut self, id: u32, rgba: &[u8], size: (u32, u32)) {
+        self.copy_scene_image(id, isard_rhi::memory::ImageSource::Rgba(rgba), size);
     }
 }
 

@@ -104,6 +104,8 @@ pub struct Options {
     pub projected_images: Vec<String>,
     /// 360° photos as panoramas, `map.addPanoramas`' options as JSON (`--panoramas`)
     pub panoramas: Option<String>,
+    /// Videos in the scene, `map.addVideo`'s options as JSON (`--video`)
+    pub videos: Vec<String>,
 }
 
 /// Runs the map on Metal in a window until it is closed
@@ -234,6 +236,8 @@ pub struct Drawing {
     projector_depth: Option<Image>,
     /// The panorama shown once the relief under it is known (`--panoramas`)
     panorama: Option<super::imagery::ShownPanorama>,
+    /// The videos playing in the scene, each with its place in `scene_images` (`--video`)
+    videos: Vec<(usize, super::imagery::PlayedVideo)>,
 }
 
 /// A picking request: asked at a screen point (CSS pixels) within a radius, its pass drawn after the next frame; then
@@ -582,6 +586,10 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Drawing {
         if self.advance_flows() {
             (self.redraw)();
         }
+        // A video playing shows its next frame at the map's next one
+        if self.videos.iter().any(|(_, video)| video.plays()) {
+            (self.redraw)();
+        }
         // The user's controls that go on by themselves: the wheel's eased zoom, the inertia, the street-level flight
         let now = self.now;
 
@@ -626,6 +634,7 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Drawing {
         self.map.atlases.upload(self.renderer.memory())?;
         // The vector tiles' labels, joined again when their tiles drawn changed
         self.map.show_vector_tile_labels(self.renderer.memory())?;
+        play_videos(self)?;
         self.draw_frame(output)
     }
 
@@ -801,6 +810,7 @@ impl Drawing {
             panoramas: Vec::new(),
             projector_depth: None,
             panorama: None,
+            videos: Vec::new(),
         };
         if let Err(error) = add_images(&mut drawing, options, &http) {
             eprintln!("isard-native: {error}");
@@ -1206,6 +1216,28 @@ fn show_panorama(drawing: &mut Drawing) -> Result<(), String> {
     Ok(())
 }
 
+/// The videos' frames at the frame's time copied to their images in the scene, each thrown from the camera its
+/// metadata gives at its frame's time, aimed on the relief loaded by now
+fn play_videos(drawing: &mut Drawing) -> Result<(), String> {
+    let gpu = drawing.renderer.memory();
+    let map = &drawing.map;
+    let ground = |[lon, lat]: [f64; 2]| map.elevation_at(lon, lat);
+
+    for (index, video) in &mut drawing.videos {
+        let image = &mut drawing.scene_images[*index];
+
+        if let Some(frame) = video.frame_at(drawing.now) {
+            image.copy(gpu, ImageSource::Rgba(frame.rgba), frame.size)?;
+        }
+        image.set_time(video.time());
+        if let Some(camera) = image.camera(&ground) {
+            image.aim(&camera);
+        }
+    }
+
+    Ok(())
+}
+
 fn add_images(drawing: &mut Drawing, options: &Options, http: &Network) -> Result<(), String> {
     let gpu = drawing.renderer.memory();
 
@@ -1217,6 +1249,20 @@ fn add_images(drawing: &mut Drawing, options: &Options, http: &Network) -> Resul
         image.set_opacity(projected.opacity.unwrap_or(1.0));
         image.copy(gpu, ImageSource::Rgba(photo.pixels()), photo.dimensions())?;
         image.aim(&projected.camera);
+        drawing.scene_images.push(image);
+    }
+    for json in &options.videos {
+        let video = super::imagery::video(json, http, options.screenshot.is_some())?;
+        let mut image = SceneImage::new(gpu)?;
+        let place = match &video.options.corners {
+            Some(corners) => NewPlace::quad(corners),
+            None => NewPlace::Camera(video.options.camera),
+        };
+
+        image.set_place(gpu, place)?;
+        image.set_opacity(video.options.opacity.unwrap_or(1.0));
+        image.set_klv(video.klv.clone());
+        drawing.videos.push((drawing.scene_images.len(), video));
         drawing.scene_images.push(image);
     }
     // Shown once the relief under it is known (`show_panorama`)
@@ -1840,6 +1886,7 @@ mod tests {
             panoramas: Vec::new(),
             projector_depth: None,
             panorama: None,
+            videos: Vec::new(),
         }
     }
 

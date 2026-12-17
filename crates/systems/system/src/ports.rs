@@ -5,3 +5,4 @@ pub mod clock;
 pub mod fetch;
 pub mod image_decode;
 pub mod tasks;
+pub mod video_decode;
