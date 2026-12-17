@@ -27,6 +27,7 @@ use isard_graphic_engine::streaming::{RETRY_FIRST_MS, Work};
 use isard_layers::labels::layer::{SymbolLayer, TiledLabels};
 use isard_layers::labels::tile::in_atlases;
 use isard_layers::maplibre_style::json::Json;
+use isard_layers::maplibre_style::sprites::Sprite;
 use isard_layers::vector_tiles::layer::{Group, Restyle, VectorTileLayer, VectorTileTasks};
 use isard_layers::vector_tiles::mvt;
 use isard_layers::vector_tiles::packed::Packed;
@@ -118,6 +119,8 @@ const LABELS_TASKS: u32 = 1 << 31;
 pub struct VectorTileLabels {
     /// The symbol layer that shows them (`set_vector_tile_labels`; None: not said yet)
     symbols: Option<u32>,
+    /// The prefix of its style's sprites' images among the map's (`VectorTileMap::add_sprite`)
+    sprites: String,
     tiles: TiledLabels,
     /// The labels tasks in flight: the tile each asks the labels of, by the task's id
     asked: HashMap<u32, u64>,
@@ -197,9 +200,15 @@ pub trait VectorTileMap {
     /// style set before broadcast to them
     fn set_vector_tile_tasks(&mut self, id: u32, host: Box<dyn Tasks>);
 
+    /// A sprite of a vector basemap's style, as the host fetched its index and decoded its sheet: its images join the
+    /// map's under `prefix` then their names in the style, each cut into the icon atlas the first time a label or a
+    /// pattern shows it (`isard_layers::maplibre_style::sprites`)
+    fn add_sprite(&mut self, prefix: &str, sprite: Sprite);
+
     /// The labels of vector tile layer `id` (its style's, `VectorTileLayer::with_labels`) shown in symbol layer
-    /// `symbols`: the labels of its tiles drawn, joined each time they change (`show_vector_tile_labels`)
-    fn set_vector_tile_labels(&mut self, id: u32, symbols: u32);
+    /// `symbols`: the labels of its tiles drawn, joined each time they change (`show_vector_tile_labels`), their icons
+    /// the map's sprite images named after `sprites` (the prefix given to `add_sprite`)
+    fn set_vector_tile_labels(&mut self, id: u32, symbols: u32, sprites: &str);
 
     /// The style of vector tile layer `id` (`isard_layers::vector_tiles::layer`): the rules its style layers are drawn
     /// by, broadcast to its tasks, the tiles asked from now on cut under it; a style replacing another, its tiles are
@@ -277,8 +286,15 @@ impl<L: LayerState + ?Sized, C> VectorTileMap for Map<L, C> {
         }
     }
 
-    fn set_vector_tile_labels(&mut self, id: u32, symbols: u32) {
-        self.vector_labels.entry(id).or_default().symbols = Some(symbols);
+    fn add_sprite(&mut self, prefix: &str, sprite: Sprite) {
+        self.sprites.add(prefix, &sprite.id, &sprite.index, sprite.sheet);
+    }
+
+    fn set_vector_tile_labels(&mut self, id: u32, symbols: u32, sprites: &str) {
+        let labels = self.vector_labels.entry(id).or_default();
+
+        labels.symbols = Some(symbols);
+        sprites.clone_into(&mut labels.sprites);
     }
 
     fn set_vector_tile_layer(&mut self, id: u32, mut layer: VectorTileLayer) -> Result<(), String> {
@@ -428,8 +444,7 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
             .collect();
 
         for (id, node, output) in finished {
-            let arrived =
-                output.and_then(|packed| self.vector_tile_arrived(id, node, packed, (Vec::new(), Vec::new())));
+            let arrived = output.and_then(|packed| self.vector_tile_arrived(id, node, packed, Vec::new()));
 
             if let Err(error) = arrived {
                 crate::host::warn(&format!("isard: a vector tile not prepared: {error}"));
@@ -489,8 +504,7 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
     }
 
     /// Tile `node` of vector tile layer `id` as its task prepared it (`vector_tiles::task::run`, packed with its source
-    /// tile's bytes if asked), its patterns' places in the icon atlas (five numbers each) and its labels' icons' (x, y
-    /// each; none natively for either): uploaded by a
+    /// tile's bytes if asked), its patterns' places in the icon atlas (five numbers each; none natively): uploaded by a
     /// coming frame within its budget (`upload_next_vector_tile`), in place of one of the same node still waiting; false,
     /// dropped, when the layer no longer waits for it (cancelled meanwhile)
     ///
@@ -502,7 +516,7 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         id: u32,
         node: u32,
         packed: Box<[u64]>,
-        (places, icon_places): (Vec<f32>, Vec<i32>),
+        places: Vec<f32>,
     ) -> Result<bool, String> {
         let read = Packed::read(&packed)?;
 
@@ -520,7 +534,6 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
                     packed,
                     source: (tasks.source_tile(tile), None),
                     places,
-                    icon_places,
                     restyled: None,
                 },
             );
@@ -538,7 +551,6 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
                         packed,
                         source: ([0; 3], None),
                         places,
-                        icon_places,
                         restyled: None,
                     },
                 );
@@ -571,7 +583,6 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
                 packed,
                 source: (source_tile, source),
                 places,
-                icon_places,
                 restyled: None,
             },
         );
@@ -617,7 +628,7 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
                 .get_mut(&id)
                 .and_then(|labels| labels.asked.remove(&node));
 
-            if let Some((key, (source, labels))) = asked.zip(self.placed_labels(&tile))
+            if let Some((key, (source, labels))) = asked.zip(self.placed_labels(id, &tile))
                 && let Some(kept) = self.vector_labels.get_mut(&id)
             {
                 kept.tiles.insert_alone(key, source, labels);
@@ -660,22 +671,25 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         self.vector_labels.get(&id)?;
 
         let key = self.layers.scene_layer::<VectorLayer>(id)?.streaming.tree().key(node);
-        let (source, labels) = self.placed_labels(tile)?;
+        let (source, labels) = self.placed_labels(id, tile)?;
 
         Some((key, source, labels))
     }
 
     /// The labels `tile` carries, their glyphs and icons placed in the atlases, with the key of its source tile; None for
     /// a tile restyled
-    fn placed_labels(&mut self, tile: &ArrivedTile) -> Option<(u64, isard_layers::labels::tile::TileLabels)> {
+    fn placed_labels(&mut self, id: u32, tile: &ArrivedTile) -> Option<(u64, isard_layers::labels::tile::TileLabels)> {
         let read = Packed::read(&tile.packed).ok().filter(|read| !read.restyled)?;
         let [sz, sx, sy] = tile.source.0;
         let mut labels = read.labels();
+        // Its icons cut from their sprites' sheets into the icon atlas, those not there yet
+        let prefix = self.vector_labels.get(&id).map_or("", |kept| kept.sprites.as_str());
+        let icon_places = self.sprites.icon_places(prefix, &labels.icons, &mut self.atlases.icons);
 
         in_atlases(
             &mut labels.quads,
             (&labels.fonts, &labels.glyphs, &labels.bitmaps),
-            (&labels.label_icons, &tile.icon_places),
+            (&labels.label_icons, &icon_places),
             &mut self.atlases.glyphs,
         );
         // Placed: their glyphs' bitmaps are the atlas's now
