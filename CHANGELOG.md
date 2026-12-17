@@ -45,6 +45,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   engine reads the index and cuts each image into the icon atlas the first time a label or a pattern shows it. The
   page's own cutting (`cartography/icons.ts`) is gone.
 
+- The native application plays videos in the scene: `--video JSON` takes `map.addVideo`'s options (the video and its
+  KLV metadata each a URL or a file's path, or a `camera` or `corners`), on wgpu and on Metal. Its frames come from a
+  new port of `isard-system`, `VideoDecode` (a video's frame at a time), given by AVFoundation on Apple's systems;
+  Linux and Windows answer "videos are not available on this OS yet". The map's clock drives the video, as Cesium's
+  `VideoSynchronizer` does.
+
 ### Changed
 
 - A GeoJSON symbol layer's labels (`map.addSymbols`) are shaped by the engine, as a vector tile's are: the page
@@ -544,6 +550,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   relief round the projectors, loaded for them wherever the view is, is a list of the frame's walk
   (`SceneImages::observed_relief`) drawn in place of the camera's relief. The native app on Metal now loads that relief
   too, so a projector off screen hides behind the hills it does not see, as on the web.
+- Rasters in another grid (the Géoplateforme's Lambert-93 WMTS, tiles in longitudes and latitudes, a WMS in its own
+  CRS, a COG, a GeoPackage's or a NITF's tiles) are planned in Rust, `isard_layers::xyz::reprojection`: which source
+  tiles each Web Mercator tile and polar cap draws from, and where 17 × 17 of its points fall in their mosaic, the
+  points projected by the geodesy module (the CRSs an application registers or computes itself included). The same
+  plans as before (`tests/fixtures/reprojection-plans.json`, recorded from the former planner in TypeScript); the
+  page's loader asks a module of their own for them (`isard_reprojection`, embedded in the package and compiled with
+  the first raster of another grid, so that the map module every map compiles stays as small), until the engine plans
+  its tiles itself. The former drawing of a raster
+  in a projected view's own grid (`isard-core`'s `cartography::grid` and `window`), unused, is gone.
 
 ### Added
 

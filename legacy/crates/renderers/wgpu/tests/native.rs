@@ -2773,13 +2773,13 @@ fn projections() {
     let corners = serde_json::json!({ "corners": projected_quad() }).to_string();
 
     engine.set_scene_image_place(quad, &corners).expect("its quad");
-    engine.set_scene_image_frame(quad, &quad_picture);
+    engine.set_scene_image_frame(quad, quad_picture.pixels(), quad_picture.dimensions());
 
     let projector = engine.add_scene_image().expect("an image in the scene");
     let camera = serde_json::json!({ "camera": projector_camera() }).to_string();
 
     engine.set_scene_image_place(projector, &camera).expect("its camera");
-    engine.set_scene_image_frame(projector, &projector_picture);
+    engine.set_scene_image_frame(projector, projector_picture.pixels(), projector_picture.dimensions());
 
     let panoramas = engine.add_panoramas();
     let ((lon, lat, height), calibration) = panorama_place();

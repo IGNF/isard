@@ -1,0 +1,23 @@
+[package]
+name = "isard-bindings-reprojection"
+version.workspace = true
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "The reprojection module (isard_reprojection_bg.wasm): a raster in another grid planned into Web Mercator tiles, isard-layers' xyz::reprojection exposed to JavaScript, compiled with the first raster of another grid"
+
+# One WebAssembly file, built by scripts/build/build.ts and embedded in the package
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+isard-layers = { path = "../../crates/domain/layers" }
+# The page's batch conversions called, the plans given back as JavaScript objects
+js-sys.workspace = true
+wasm-bindgen.workspace = true
+
+[lints]
+workspace = true

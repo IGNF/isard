@@ -1,7 +1,7 @@
 /** The vector basemap worker, driven through its messages: a recording Canvas 2D, vector tiles written by hand */
+
 import { afterAll, afterEach, beforeEach, describe, expect, jest, mock, spyOn, test } from 'bun:test';
 import { clipLine, clipRing } from '../../src/cartography/clip.ts';
-import { equirectangularGrid } from '../../src/cartography/grid.ts';
 import { regridTiles } from '../../src/cartography/regrid.ts';
 import { recoverFromTrap } from '../../src/decoding/basemap/module.ts';
 import type { BasemapRequest, BasemapResponse, BasemapWork, TileVectors } from '../../src/decoding/basemap/protocol.ts';
@@ -10,6 +10,7 @@ import type { StyleLayer } from '../../src/style/vectorstyle.ts';
 import type { RoofMode } from '../../src/types.api.ts';
 import { readVectorTile, vectorTilesMemory } from '../../src/wasm/isard_vector_tiles.js';
 import { setGlobals } from '../shared/fakes.ts';
+import { lonLatGrid } from '../shared/grids.ts';
 import { unpacked } from '../shared/packed-tile.ts';
 import { type TaskFlags, taskInput } from '../shared/vector-tile-task.ts';
 
@@ -866,7 +867,7 @@ describe('trees', () => {
       data: {
         type: 'init',
         key,
-        tiles: regridTiles('https://s/{z}/{y}/{x}.pbf', equirectangularGrid(0, 0)),
+        tiles: regridTiles('https://s/{z}/{y}/{x}.pbf', lonLatGrid(0, 0)),
         maxzoom: 0,
         layers: [{ id: 'wood', type: 'fill', source: 'planet', 'source-layer': 'landcover' }],
         rasters: {},

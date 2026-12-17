@@ -65,6 +65,19 @@ pub enum NewPlace {
     Corners([DVec3; 4]),
 }
 
+impl NewPlace {
+    /// Laid on the page's quad corners (`QuadCorners`): from the image's top left, clockwise, each its longitude,
+    /// latitude and metres above the ground (0 where left out)
+    #[must_use]
+    pub fn quad(corners: &[Vec<f64>]) -> Self {
+        let at = |k: usize, i: usize| corners.get(k).and_then(|c| c.get(i)).copied().unwrap_or(0.0);
+
+        Self::Corners(std::array::from_fn(|k| {
+            DVec3::new(at(k, 0), at(k, 1).clamp(-85.0, 85.0), at(k, 2))
+        }))
+    }
+}
+
 /// What the images in the scene read of a frame: the camera's view, the canvas (device pixels), whether the scene is
 /// flat (no relief, no globe), whether the camera stands in the street (a panorama's reach), the camera's depth of the
 /// solid scene (none: the panoramas and the projectors not drawn this frame)
