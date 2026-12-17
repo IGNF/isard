@@ -8,9 +8,9 @@ use super::rules::rules;
 use super::source::source_tile;
 use super::task::{TaskStyle, VectorTileTask};
 use crate::city::RoofMode;
-use crate::labels::sprites::{Sprite, sprites_json};
 use crate::maplibre_style::json::Json;
 use crate::maplibre_style::load::LoadedStyle;
+use crate::maplibre_style::sprites::{Sprite, sprites_json};
 use isard_data::style::layer::LayerRule;
 use isard_graphic_engine::streaming::Work;
 use isard_map::camera::tiles::tile_key;
@@ -134,7 +134,7 @@ impl VectorTileLayer {
     }
 
     /// The layer with the labels of `loaded`'s `symbol` layers that `keep` keeps, from its glyphs and its `sprites` as
-    /// the host loaded them (`labels::sprites::load_sprites`), a label in a building on its roof when `roofs`
+    /// the host loaded them (`maplibre_style::sprites::load_sprites`), a label in a building on its roof when `roofs`
     #[must_use]
     pub fn with_style_labels(
         self,

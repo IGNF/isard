@@ -8,15 +8,15 @@
 //! `labels()`: a layer drawing none of the style's layers whose tiles bring the labels of its symbol layers, joined and
 //! shown by the engine in a symbol layer of their own (`VectorTileLayer::with_style_labels`), their icons from the
 //! style's sprites: fetched as the page fetches them, their sheets decoded here (PNG to pixels), read and cut by the
-//! engine (`isard_layers::labels::sprites`).
+//! engine (`isard_layers::maplibre_style::sprites`).
 
 use super::network::{Shared, Wake};
 use super::target::MapTarget;
 use isard_engine::vector_tiles::VectorTileMap;
 use isard_layers::city::RoofMode;
-use isard_layers::labels::sprites::{Sheet, Sprite, load_sprites};
 use isard_layers::maplibre_style::json::Json;
 use isard_layers::maplibre_style::load::{LoadedStyle, NoArchives, StyleInput, load_style};
+use isard_layers::maplibre_style::sprites::{Sheet, Sprite, load_sprites};
 use isard_layers::vector_tiles::known_styles::basemap_style;
 use isard_layers::vector_tiles::layer::VectorTileLayer;
 use isard_layers::vector_tiles::source::VectorTileSource;

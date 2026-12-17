@@ -11,8 +11,8 @@ use isard_graphic_engine::renderer::draw::DrawList;
 use isard_layers::labels::features::{Labelling, label_features};
 use isard_layers::labels::glyphs;
 pub use isard_layers::labels::layer::SymbolLayer as SceneSymbols;
-use isard_layers::labels::sprites::{Sheet, Sprite};
 use isard_layers::maplibre_style::json::Json;
+use isard_layers::maplibre_style::sprites::{Sheet, Sprite};
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
@@ -262,7 +262,7 @@ pub struct LabelAtlases(
     isard_graphic_engine::renderer::glyph_atlas::Atlases,
     isard_layers::labels::tile::Fonts,
     Vec<(String, isard_layers::labels::layer::TiledLabels)>,
-    isard_layers::labels::sprites::Sprites,
+    isard_layers::maplibre_style::sprites::Sprites,
 );
 
 /// What `labelFeatures` gives: a GeoJSON symbol layer's labels, or the glyph ranges they need first

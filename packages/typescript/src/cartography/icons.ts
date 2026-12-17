@@ -3,7 +3,7 @@
  * into the map's RGBA icon atlas (premultiplied: no dark fringe where it is scaled). A style's sprites (MapLibre's
  * sprite format: a JSON index and a PNG sheet, `@2x` on high-density screens, one sprite or several with their ids)
  * are fetched and their sheets decoded here, then given whole to the engine, which reads their index and cuts their
- * images into the same atlas (`isard_layers::labels::sprites`). An icon is laid out around its label by the engine
+ * images into the same atlas (`isard_layers::maplibre_style::sprites`). An icon is laid out around its label by the engine
  * (`isard_graphic_engine::scene::text::layout_icon`).
  */
 

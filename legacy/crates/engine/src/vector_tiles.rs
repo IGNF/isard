@@ -25,9 +25,9 @@ use crate::map::{Map, Slot};
 use glam::{DMat4, DVec2};
 use isard_graphic_engine::streaming::{RETRY_FIRST_MS, Work};
 use isard_layers::labels::layer::{SymbolLayer, TiledLabels};
-use isard_layers::labels::sprites::Sprite;
 use isard_layers::labels::tile::in_atlases;
 use isard_layers::maplibre_style::json::Json;
+use isard_layers::maplibre_style::sprites::Sprite;
 use isard_layers::vector_tiles::layer::{Group, Restyle, VectorTileLayer, VectorTileTasks};
 use isard_layers::vector_tiles::mvt;
 use isard_layers::vector_tiles::packed::Packed;
@@ -202,7 +202,7 @@ pub trait VectorTileMap {
 
     /// A sprite of a vector basemap's style, as the host fetched its index and decoded its sheet: its images join the
     /// map's under `prefix` then their names in the style, each cut into the icon atlas the first time a label or a
-    /// pattern shows it (`isard_layers::labels::sprites`)
+    /// pattern shows it (`isard_layers::maplibre_style::sprites`)
     fn add_sprite(&mut self, prefix: &str, sprite: Sprite);
 
     /// The labels of vector tile layer `id` (its style's, `VectorTileLayer::with_labels`) shown in symbol layer
