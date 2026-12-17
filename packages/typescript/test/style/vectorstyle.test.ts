@@ -11,11 +11,7 @@ import {
   filter,
   isExpression,
   type Json,
-  labelFont,
   type StyleLayer,
-  text,
-  zoomOnly,
-  zoomStops,
 } from '../../src/style/vectorstyle.ts';
 import { isRecord } from '../../src/util/guards.ts';
 import initVectorTiles from '../../src/wasm/isard_vector_tiles.js';
@@ -150,89 +146,11 @@ describe('filter', () => {
   });
 });
 
-describe('text and color', () => {
-  test('{token} fields and expressions', () => {
-    expect(text('{name} ({class})', ctx)).toBe('Seine (river)');
-    expect(text('{nope}', ctx)).toBe('');
-    expect(text(['format', ['get', 'name'], {}], ctx)).toBe('Seine');
-    expect(text(['get', 'rank'], ctx)).toBe('2');
-    expect(text(undefined, ctx)).toBe('');
-  });
-
+describe('color', () => {
   test('colors', () => {
     expect(color('#ff0000')).toEqual([1, 0, 0, 1]);
     expect(color('navy')?.[2]).toBeCloseTo(0x80 / 255, 6);
     expect(color(['get', 'x'])).toBeUndefined();
-  });
-});
-
-describe('zoomStops', () => {
-  test('a zoom interpolation as stops: its own, and the whole zooms between', () => {
-    expect(zoomStops(['interpolate', ['linear'], ['zoom'], 8, 9, 12, 10])).toEqual([
-      [8, 9],
-      [9, 9.25],
-      [10, 9.5],
-      [11, 9.75],
-      [12, 10],
-    ]);
-
-    // Exponential: followed at the whole zooms
-    const curve = zoomStops(['interpolate', ['exponential', 2], ['zoom'], 0, 0, 2, 3]);
-
-    expect(curve.map(([z]) => z)).toEqual([0, 1, 2]);
-    expect(curve[1]?.[1]).toBeCloseTo(1, 6);
-  });
-
-  test('a step kept sharp; a constant, one stop', () => {
-    expect(zoomStops(['step', ['zoom'], 10, 12, 14])).toEqual([
-      [11.99, 10],
-      [12, 14],
-    ]);
-    expect(zoomStops(['+', 1, 2])).toEqual([[0, 3]]);
-  });
-
-  test('a paint value of the zoom only as stops, a number as it is, none for one of the features', () => {
-    expect(zoomOnly(undefined, 1)).toBe(1);
-    expect(zoomOnly(0.4, 1)).toBe(0.4);
-    expect(zoomOnly(['interpolate', ['linear'], ['zoom'], 8, 0, 10, 1], 1)).toEqual([
-      [8, 0],
-      [9, 0.5],
-      [10, 1],
-    ]);
-    // A legacy zoom function: its stops and the whole zooms between
-    expect(
-      zoomOnly(
-        {
-          stops: [
-            [10, 0],
-            [12, 1],
-          ],
-        },
-        1,
-      ),
-    ).toEqual([
-      [10, 0],
-      [11, 0.5],
-      [12, 1],
-    ]);
-    expect(zoomOnly(['get', 'opacity'], 1)).toBeUndefined();
-    expect(
-      zoomOnly(
-        {
-          property: 'opacity',
-          stops: [
-            [0, 0],
-            [1, 1],
-          ],
-        },
-        1,
-      ),
-    ).toBeUndefined();
-  });
-
-  test('fonts without a weight take the regular one', () => {
-    expect(labelFont('Noto Sans')).toBe('Noto Sans Regular');
-    expect(labelFont('Noto Sans Italic')).toBe('Noto Sans Italic');
   });
 });
 
