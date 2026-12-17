@@ -41,7 +41,7 @@ const pool = (count: number) => {
   return { p, workers };
 };
 
-const work = { type: 'vectors', key: 'k', tile: { z: 1, x: 0, y: 0, version: 0 } } as const;
+const work = { type: 'vectors', key: 'k', input: new Uint8Array() } as const;
 const lastId = (w: FakeWorker) => {
   const m = w.messages.at(-1);
 

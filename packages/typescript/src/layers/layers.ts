@@ -81,6 +81,10 @@ export abstract class Layer {
   /** @internal Layers drawn with this one, removed and moved with it (the conifers of a basemap's trees) */
   readonly companions: Layer[] = [];
 
+  /** @internal The layer this one only works for, which the map's lists (`memory`, `report`) show in its place: the
+   * vector layer whose tiles bring a basemap's labels works for their symbol layer */
+  worksFor: Layer | undefined;
+
   /** @internal What stops once the layer is removed (a vector tiles' layer following the view) */
   readonly whenRemoved: (() => void)[] = [];
 

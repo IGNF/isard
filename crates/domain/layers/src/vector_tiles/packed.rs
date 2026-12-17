@@ -15,7 +15,7 @@ use isard_graphic_engine::renderer::tiles::ReadyTile;
 use isard_graphic_engine::scene::shapes::Vertex;
 
 /// How many arrays a packed tile holds
-const ARRAYS: usize = 31;
+const ARRAYS: usize = 36;
 
 /// A prepared tile read from its buffer: the arrays the engine installs it from, borrowed from the buffer
 #[derive(Debug, PartialEq)]
@@ -85,6 +85,16 @@ pub struct Packed<'a> {
     pub label_paths: &'a [f64],
     /// The fonts the quads name, each ended by a new line (UTF-8)
     pub label_fonts: &'a [u8],
+    /// Each label's place in its source tile's labels, shared by the tiles cut from it
+    pub label_ranks: &'a [u32],
+    /// The glyphs the quads name: font number, code point, width, height each
+    pub label_glyphs: &'a [u32],
+    /// Their bitmaps one after the other
+    pub label_bitmaps: &'a [u8],
+    /// Each label's icon, its number among `label_icon_names` (-1: none)
+    pub label_icons: &'a [i32],
+    /// The sprite's images the icons show, each ended by a new line (UTF-8)
+    pub label_icon_names: &'a [u8],
     /// The MVT bytes of the source tile it was cut from (empty: the source has no tile there), which the picking reads
     /// a feature's properties from; None when the task was not asked for them (the engine keeps them from another tile
     /// of the same source tile)
@@ -112,7 +122,8 @@ pub fn pack(tile: &PreparedTile, labels: &TileLabels, source: Option<&[u8]>) -> 
         .collect();
     let names = tile.layer_names.concat();
     let name_lengths: Vec<u32> = tile.layer_names.iter().map(|n| n.len() as u32).collect();
-    let fonts: String = labels.fonts.iter().flat_map(|f| [f.as_str(), "\n"]).collect();
+    let lines = |names: &[String]| -> String { names.iter().flat_map(|n| [n.as_str(), "\n"]).collect() };
+    let (fonts, icons) = (lines(&labels.fonts), lines(&labels.icons));
 
     Packed {
         prism: mesh.prism,
@@ -147,6 +158,11 @@ pub fn pack(tile: &PreparedTile, labels: &TileLabels, source: Option<&[u8]>) -> 
         label_quads: &labels.quads,
         label_paths: &labels.paths,
         label_fonts: fonts.as_bytes(),
+        label_ranks: &labels.ranks,
+        label_glyphs: &labels.glyphs,
+        label_bitmaps: &labels.bitmaps,
+        label_icons: &labels.label_icons,
+        label_icon_names: icons.as_bytes(),
         source,
     }
     .write()
@@ -200,6 +216,11 @@ impl<'a> Packed<'a> {
             label_quads: &[],
             label_paths: &[],
             label_fonts: &[],
+            label_ranks: &[],
+            label_glyphs: &[],
+            label_bitmaps: &[],
+            label_icons: &[],
+            label_icon_names: &[],
             source: None,
         }
     }
@@ -244,6 +265,11 @@ impl<'a> Packed<'a> {
         add(bytemuck::cast_slice(self.label_quads));
         add(bytemuck::cast_slice(self.label_paths));
         add(self.label_fonts);
+        add(bytemuck::cast_slice(self.label_ranks));
+        add(bytemuck::cast_slice(self.label_glyphs));
+        add(self.label_bitmaps);
+        add(bytemuck::cast_slice(self.label_icons));
+        add(self.label_icon_names);
         add(self.source.unwrap_or_default());
 
         let flags = u64::from(self.prism) | (u64::from(self.source.is_some()) << 1) | (u64::from(self.restyled) << 2);
@@ -307,8 +333,40 @@ impl<'a> Packed<'a> {
             label_quads: numbers(next()?)?,
             label_paths: numbers(next()?)?,
             label_fonts: next()?,
+            label_ranks: numbers(next()?)?,
+            label_glyphs: numbers(next()?)?,
+            label_bitmaps: next()?,
+            label_icons: numbers(next()?)?,
+            label_icon_names: next()?,
             source: (header[0] & 2 != 0).then_some(next()?),
         })
+    }
+
+    /// Its labels as the task made them (`labels::tile::TileLabels`), copied out of the buffer: the engine keeps them
+    /// once the tile is drawn
+    #[must_use]
+    pub fn labels(&self) -> TileLabels {
+        let lines = |bytes: &[u8]| -> Vec<String> {
+            String::from_utf8_lossy(bytes)
+                .split_terminator('\n')
+                .map(str::to_owned)
+                .collect()
+        };
+
+        TileLabels {
+            layers: self.label_layers.to_vec(),
+            ranks: self.label_ranks.to_vec(),
+            anchors: self.label_anchors.to_vec(),
+            boxes: self.label_boxes.to_vec(),
+            styles: self.label_styles.to_vec(),
+            quads: self.label_quads.to_vec(),
+            paths: self.label_paths.to_vec(),
+            fonts: lines(self.label_fonts),
+            glyphs: self.label_glyphs.to_vec(),
+            bitmaps: self.label_bitmaps.to_vec(),
+            label_icons: self.label_icons.to_vec(),
+            icons: lines(self.label_icon_names),
+        }
     }
 
     /// Its buffers as the GPU takes them (`isard_graphic_engine::renderer::tiles::ReadyTile`), each sublayer's range of

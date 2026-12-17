@@ -4,7 +4,9 @@
 //! level and deepest level as there). The engine streams its tiles and hands them to its tasks: threads
 //! (`isard_system::native::threads`) running `vector_tiles::task::download_and_run`, the steps the page's workers run
 //! (the source tile downloaded, read, styled, cut, made ready for the GPU and packed), under the style the engine
-//! broadcast to them; the frame's thread only uploads what comes out, within its budget.
+//! broadcast to them; the frame's thread only uploads what comes out, within its budget. Its labels, as a page writes
+//! `labels()`: a layer drawing none of the style's layers whose tiles bring the labels of its symbol layers, joined and
+//! shown by the engine in a symbol layer of their own (`VectorTileLayer::with_style_labels`).
 
 use super::network::{Shared, Wake};
 use super::target::MapTarget;
@@ -21,7 +23,7 @@ use isard_system::native::threads::Threads;
 use isard_system::native::{Thread, block_on};
 use std::sync::{Arc, OnceLock};
 
-/// The basemap the application draws: OpenFreeMap's Liberty (its labels read it too, `labels`)
+/// The basemap the application draws: OpenFreeMap's Liberty
 const BASEMAP: &str = "osm-liberty";
 /// Tiles prepared at the same time
 const THREADS: usize = 4;
@@ -32,12 +34,23 @@ pub struct VectorsOptions {
     pub layers: fn(&Json) -> bool,
     /// How the buildings' roofs are made (the SDK's `roofs`)
     pub roofs: RoofMode,
+    /// The labels of the style's symbol layers with its tiles, shown in a symbol layer of their own (the SDK's
+    /// `labels()`), hidden by the buildings raised and standing on their roofs
+    pub labels: bool,
 }
 
 /// The application's layer: its buildings raised, as `vectors({ layers: (l) => l.type === 'fill-extrusion' })`
 pub const BUILDINGS: VectorsOptions = VectorsOptions {
     layers: |layer| layer.get("type").and_then(Json::as_str) == Some("fill-extrusion"),
     roofs: RoofMode::Data,
+    labels: false,
+};
+
+/// The basemap's labels, as `labels()`: no style layer drawn, the labels of all its symbol layers
+pub const LABELS: VectorsOptions = VectorsOptions {
+    layers: |_| false,
+    roofs: RoofMode::Data,
+    labels: true,
 };
 
 /// The style, loaded once by a thread as the page loads it (`maplibre_style::load`); None if it could not be
@@ -47,6 +60,8 @@ pub type SharedStyle = Arc<OnceLock<Option<LoadedStyle>>>;
 pub struct VectorLayer {
     id: u32,
     options: VectorsOptions,
+    /// The symbol layer its labels show in, if it has some
+    symbols: Option<u32>,
     /// Its threads, given to the engine with its style (the engine keeps the tasks of a layer it streams)
     tasks: Option<Box<dyn Tasks>>,
     style: SharedStyle,
@@ -66,6 +81,26 @@ impl VectorLayer {
         wake: &Wake,
     ) -> Result<Self, String> {
         let id = engine.add_vector_tiles()?;
+        let symbols = if options.labels {
+            let symbols = engine.add_symbols()?;
+
+            // A basemap's labels: under the application's own, over the layers added after them; the sizes are per
+            // label (the layer's own scale and opacity 1 at every zoom), hidden by the buildings raised
+            engine.keep_layer_on_top(symbols);
+            engine.set_symbol_layer(
+                symbols,
+                &[0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0],
+                &[0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0],
+                0.0,
+                24.0,
+                true,
+                true,
+            );
+
+            Some(symbols)
+        } else {
+            None
+        };
         let fetch = http.clone();
         let threads = Threads::new(
             THREADS,
@@ -92,6 +127,7 @@ impl VectorLayer {
         Ok(Self {
             id,
             options,
+            symbols,
             tasks: Some(Box::new(threads)),
             style: style.clone(),
             styled: false,
@@ -122,8 +158,12 @@ impl VectorLayer {
     /// The style layers its options keep given to the engine with its threads, its tiles streamed from their first
     /// level (as the page's layer: its tasks, its style, then its loading)
     fn set_style(&mut self, engine: &mut impl MapTarget, loaded: &LoadedStyle) -> Result<(), String> {
-        let layer = VectorTileLayer::of_style(loaded, self.options.layers, self.options.roofs)?;
+        let mut layer = VectorTileLayer::of_style(loaded, self.options.layers, self.options.roofs)?;
         let first_level = layer.first_level();
+
+        if self.symbols.is_some() {
+            layer = layer.with_style_labels(loaded, |_| true, true);
+        }
 
         if let Some(tasks) = self.tasks.take() {
             engine.vector_tiles().set_vector_tile_tasks(self.id, tasks);
@@ -134,6 +174,9 @@ impl VectorLayer {
 
         map.set_vector_tile_layer(self.id, layer)?;
         map.set_vector_tile_loading(self.id, source, f64::INFINITY);
+        if let Some(symbols) = self.symbols {
+            map.set_vector_tile_labels(self.id, symbols);
+        }
 
         Ok(())
     }

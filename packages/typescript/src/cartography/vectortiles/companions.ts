@@ -46,6 +46,17 @@ export const patternPlaces = (names: readonly string[] | undefined, icons: Icons
   return places;
 };
 
+/** Where a tile's labels' icons (`names`) are in the icon atlas, as the engine's `vectorTileArrived` takes them: x, y
+ * each, -1, -1 for an image the atlas does not have */
+const iconPlaces = (names: readonly string[] | undefined, icons: Icons, prefix: string): Int32Array =>
+  Int32Array.from(
+    (names ?? []).flatMap((name) => {
+      const icon = icons.get(prefix + name);
+
+      return icon ? [icon.x, icon.y] : [-1, -1];
+    }),
+  );
+
 /** A tile's level, column and row */
 type Tile = [z: number, x: number, y: number];
 
@@ -238,10 +249,13 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
 
         return;
       }
+      const { icons } = this.context.map;
+
       this.vector.setTile(
         id,
         answer.vectors,
-        patternPlaces(answer.vectors.patterns, this.context.map.icons, this.context.iconPrefix),
+        patternPlaces(answer.vectors.patterns, icons, this.context.iconPrefix),
+        iconPlaces(answer.vectors.icons, icons, this.context.iconPrefix),
       );
     } finally {
       if (this.inFlight.get(id) === controller) this.inFlight.delete(id);

@@ -14,9 +14,9 @@ import {
 } from 'react';
 import type { RasterLayer } from '../cartography/raster.api.ts';
 import type { SymbolLayer } from '../cartography/symbols.api.ts';
-import type { LabelsOptions } from '../cartography/vectortiles/labels.ts';
 import type { FurnitureOptions, LampsOptions, TreesOptions } from '../cartography/vectortiles/models.ts';
 import type {
+  LabelsOptions,
   VectorRasterOptions,
   VectorTiles as VectorTilesHandle,
   VectorTilesOptions,

@@ -32,10 +32,8 @@ export interface VectorTilesContext {
   readonly iconPrefix: string;
   /** Whether it was destroyed */
   destroyed(): boolean;
-  /** Its first raster layer: the ground its labels follow */
-  ground(): RasterLayer | undefined;
   /** A raster layer of these style layers of its source (restyled ones too), its tiles `size` pixels, draped on the
-   * ground (`raster`), not the ground its labels follow */
+   * ground (`raster`) */
   drape(layers: StyleLayer[], size: number): RasterLayer;
   /** A message to every worker of its pool */
   broadcast(message: Parameters<BasemapWorkers['broadcast']>[0]): void;

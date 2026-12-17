@@ -4,10 +4,9 @@
 //! shadows; the engine's settings those a page's map has by default (the globe, the sky, `maxPitch` 70). By default
 //! over Grenoble: a city in its mountains.
 
-use super::labels::Labels;
 use super::network::{Shared, Wake};
 use super::placed::{PlacedThings, Things};
-use super::vectors::{BUILDINGS, VectorLayer};
+use super::vectors::{BUILDINGS, LABELS, VectorLayer};
 use isard_layers::xyz::{basemaps, geoplateforme};
 use isard_system::native::Network;
 use isard_wgpu::Engine;
@@ -103,7 +102,7 @@ impl Basemap {
 /// The map: what it keeps of its layers
 pub struct Map {
     buildings: VectorLayer,
-    labels: Labels,
+    labels: VectorLayer,
     placed: PlacedThings,
     night: bool,
     /// A set of panoramas and its first panorama, shown once the relief under it is known (`--panoramas`)
@@ -161,7 +160,7 @@ impl Map {
         let http = Arc::new(Shared::new(http, SOURCE_TILES));
         let style = Arc::default();
         let buildings = VectorLayer::new(engine, BUILDINGS, (&http, &style), wake)?;
-        let labels = Labels::new(engine, &http, &style, wake)?;
+        let labels = VectorLayer::new(engine, LABELS, (&http, &style), wake)?;
         let placed = PlacedThings::new(placed, &http, &style, wake);
         let map = Self {
             buildings,
@@ -176,10 +175,10 @@ impl Map {
         Ok(map)
     }
 
-    /// Before a frame: the buildings' tiles
-    pub fn update(&mut self, engine: &mut Engine, now: f64) {
+    /// Before a frame: the buildings' and the labels' tiles
+    pub fn update(&mut self, engine: &mut Engine) {
         self.buildings.update(engine);
-        self.labels.update(engine, now);
+        self.labels.update(engine);
         self.placed.update(engine);
         if let Some((id, shown)) = self.panorama.take_if(|(_, shown)| {
             shown

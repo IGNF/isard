@@ -406,6 +406,11 @@ export class GeoMap extends GeoMapApi {
     return this.#ordered;
   }
 
+  /** The layers the application sees, in drawing order: those that work for another (`Layer.worksFor`) left out */
+  private get listed(): readonly Layer[] {
+    return this.layers.filter((layer) => !layer.worksFor);
+  }
+
   /** Gives the engine the layers' order (`model`), after each change of it or of an engine id */
   private sendOrder(): void {
     const ids = this.layers.filter((layer) => layer.id >= 0).map((layer) => layer.id);
@@ -1038,8 +1043,18 @@ export class GeoMap extends GeoMapApi {
     // Two numbers a layer, its id and its bytes, the relief's (id 0) last
     const pairs = this.engine.memory();
     const byId = new Map(Array.from({ length: pairs.length / 2 }, (_, i) => [pairs[2 * i], pairs[2 * i + 1] ?? 0]));
-    const layers = this.layers.flatMap((layer) => {
+    // A layer that works for another counted in that one's bytes
+    const held = new Map<Layer, number>();
+
+    this.layers.forEach((layer) => {
       const bytes = layer.id >= 0 ? byId.get(layer.id) : undefined;
+      const shown = layer.worksFor ?? layer;
+
+      if (bytes !== undefined) held.set(shown, (held.get(shown) ?? 0) + bytes);
+    });
+
+    const layers = this.listed.flatMap((layer) => {
+      const bytes = held.get(layer);
 
       return bytes === undefined ? [] : [{ layer, bytes }];
     });
@@ -1060,7 +1075,7 @@ export class GeoMap extends GeoMapApi {
   report(options: MapReportOptions = {}): Promise<MapReport> {
     return record(
       {
-        layers: this.layers,
+        layers: this.listed,
         watch: (watcher) => this.frames.watch(watcher),
         gpuTiming: () => this.gpuTiming,
         setGpuTiming: (on) => this.setGpuTiming(on),

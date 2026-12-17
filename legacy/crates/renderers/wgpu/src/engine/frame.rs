@@ -98,6 +98,10 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Engine {
         let shared = self.shared.clone();
 
         self.map.atlases.upload(&shared.memory)?;
+        // The vector tiles' labels, joined again when their tiles drawn changed
+        if let Err(error) = self.map.show_vector_tile_labels(&shared.memory) {
+            crate::host::warn(&format!("isard: the vector tiles' labels not shown: {error}"));
+        }
 
         let view = self.map.nav.view.clone();
         let size = (

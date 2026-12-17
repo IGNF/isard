@@ -10,7 +10,6 @@
 //! page tells the workers where it is when a `VectorTiles` starts; a worker loads it with its first tile.
 
 use isard_layers::city::placed::layer;
-use isard_layers::labels::tile::TileLabels;
 use isard_layers::maplibre_style::Style;
 use isard_layers::vector_tiles::{mvt, task};
 use isard_layers::xyz::download;
@@ -200,12 +199,13 @@ pub fn read_vector_tile(bytes: &[u8]) -> Result<VectorTile, JsError> {
 
 /// A vector tile prepared for the engine (`prepare::PreparedTile`), packed into one buffer (`packed::pack`) that the
 /// page hands to the engine as it is (`decoding/basemap/geometry.ts`), the names of the patterns its styles point
-/// at, whose places in the icon atlas the page gives with it, and its labels, which the page gives its labels layer
+/// at and the images its labels show (its labels are in the buffer), whose places in the icon atlas the page gives
+/// with it
 #[wasm_bindgen]
 pub struct PreparedVectorTile {
     packed: Vec<u64>,
     patterns: Vec<String>,
-    labels: TileLabels,
+    icons: Vec<String>,
 }
 
 #[wasm_bindgen]
@@ -220,6 +220,12 @@ impl PreparedVectorTile {
     #[must_use]
     pub fn patterns(&self) -> Vec<String> {
         self.patterns.clone()
+    }
+
+    /// The names of the sprite's images its labels show, by their index
+    #[must_use]
+    pub fn icons(&self) -> Vec<String> {
+        self.icons.clone()
     }
 }
 
@@ -266,83 +272,6 @@ impl VectorTileTaskStyle {
     }
 }
 
-/// Its labels (`labels::tile::TileLabels`), copied out of the module's memory by each getter
-#[wasm_bindgen]
-impl PreparedVectorTile {
-    /// Each label's style layer
-    #[must_use]
-    pub fn layers(&self) -> Vec<u32> {
-        self.labels.layers.clone()
-    }
-
-    /// Their anchors (Mercator x, y)
-    #[must_use]
-    pub fn anchors(&self) -> Vec<f64> {
-        self.labels.anchors.clone()
-    }
-
-    /// Their texts' collision boxes
-    #[must_use]
-    pub fn boxes(&self) -> Vec<f32> {
-        self.labels.boxes.clone()
-    }
-
-    /// Their styles
-    #[must_use]
-    pub fn styles(&self) -> Vec<f32> {
-        self.labels.styles.clone()
-    }
-
-    /// Their quads, the icons' then the glyphs', each naming its glyph or its image
-    #[must_use]
-    pub fn quads(&self) -> Vec<f32> {
-        self.labels.quads.clone()
-    }
-
-    /// The lines their texts follow
-    #[must_use]
-    pub fn paths(&self) -> Vec<f64> {
-        self.labels.paths.clone()
-    }
-
-    /// The fonts the glyph quads name
-    #[must_use]
-    pub fn fonts(&self) -> Vec<String> {
-        self.labels.fonts.clone()
-    }
-
-    /// The glyphs the quads name: font number, code point, width, height each
-    #[must_use]
-    pub fn glyphs(&self) -> Vec<u32> {
-        self.labels.glyphs.clone()
-    }
-
-    /// Their bitmaps one after the other
-    #[must_use]
-    pub fn bitmaps(&self) -> Vec<u8> {
-        self.labels.bitmaps.clone()
-    }
-
-    /// Each label's place in its source tile's labels
-    #[must_use]
-    pub fn ranks(&self) -> Vec<u32> {
-        self.labels.ranks.clone()
-    }
-
-    /// Each label's icon, its number in `icons` (-1: none)
-    #[must_use]
-    #[wasm_bindgen(js_name = labelIcons)]
-    pub fn label_icons(&self) -> Vec<i32> {
-        self.labels.label_icons.clone()
-    }
-
-    /// The sprite's images the icons show
-    #[must_use]
-    pub fn icons(&self) -> Vec<String> {
-        self.labels.icons.clone()
-    }
-}
-
 /// The task of a vector tile (`task::run_labelled`, the one the native threads run too): the tile `input` names, read
 /// from `source` (its source tile's bytes; empty: its backgrounds alone) under `style`, cut, made ready for the GPU and
 /// packed, with its labels; or its features' styles alone packed when the task restyles it. `covered`: where 3D
@@ -376,7 +305,7 @@ pub fn run_vector_tile_task(
             return Ok(PreparedVectorTile {
                 packed,
                 patterns,
-                labels,
+                icons: labels.icons,
             }
             .into());
         };
@@ -391,18 +320,10 @@ pub fn run_vector_tile_task(
         Ok(PreparedVectorTile {
             packed,
             patterns,
-            labels,
+            icons: labels.icons,
         }
         .into())
     })
-}
-
-/// The input of the task of the plain tile `z`, `x`, `y` under the style's `version` (`task::VectorTileTask::of_tile`):
-/// the labels of a source whose layers are not drawn, asked by the page for the tiles it shows
-#[wasm_bindgen(js_name = vectorTileTaskInput)]
-#[must_use]
-pub fn vector_tile_task_input(version: u32, z: u8, x: u32, y: u32) -> Vec<u8> {
-    task::VectorTileTask::of_tile(version, (z, x, y)).to_bytes().into_vec()
 }
 
 /// The style layers things are placed on (`PlacingTask.place`: the trees', the lamps'): a renderer's, compiled once

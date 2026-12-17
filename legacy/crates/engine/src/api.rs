@@ -34,6 +34,8 @@ pub struct ArrivedTile {
     /// Where its patterns are in the icon atlas, five numbers each (x, y, width, height in texels, pixels per CSS
     /// pixel; zeros for one the atlas lacks); none natively
     pub places: Vec<f32>,
+    /// Where its labels' icons are in the icon atlas, x then y each (-1, -1 for one the atlas lacks); none natively
+    pub icon_places: Vec<i32>,
     /// Its features' styles evaluated again while it waited (a style changed), in place of its packed ones
     pub restyled: Option<Vec<f32>>,
 }

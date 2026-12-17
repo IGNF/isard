@@ -181,6 +181,7 @@ fn tile_task(c: &mut Criterion) {
         prism: false,
         with_source: false,
         restyle: false,
+        labels_alone: false,
     };
     let source = recorded("https://tiles.openfreemap.org/planet/20261011_080001_pt/14/8297/5634.pbf");
 
