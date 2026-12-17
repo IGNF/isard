@@ -10,7 +10,7 @@
 //! the source's.
 
 use glam::{DVec2, DVec3};
-use isard_rhi::memory::{ArrayFormat, Gpu, Image};
+use isard_rhi::memory::{ArrayFormat, Gpu, Image, TargetFormat};
 use std::collections::VecDeque;
 
 /// What a layer over the ground reads of a tiled source's pool (the relief under it, a raster draped on it): the pool,
@@ -54,6 +54,7 @@ pub struct Page {
 /// hold for their readers
 pub struct Pool {
     image: Image,
+    side: u32,
     pages: Vec<Option<Page>>,
     free: Vec<u16>,
     /// Changes whenever a tile enters or leaves the pool, and the changes kept (the latest last); the latest let go
@@ -70,22 +71,48 @@ impl Pool {
     /// A pool past the GPU's arrays
     pub fn new(gpu: &dyn Gpu, format: ArrayFormat, side: u32, slots: usize) -> Result<Self, String> {
         let slots = slots.min(usize::from(u16::MAX));
+
+        Ok(Self::of(gpu.array(format, side.max(1), slots as u32)?, side, slots))
+    }
+
+    /// A pool of `slots` slots (2 at least: an array of one layer is seen as a plain image) of `side` texels in RGBA8
+    /// that passes draw into (`Gpu::target_layers`), made in `gpu`'s memory, empty: composed pages
+    ///
+    /// # Errors
+    ///
+    /// A pool past the GPU's targets
+    pub fn targets(gpu: &dyn Gpu, side: u32, slots: usize) -> Result<Self, String> {
+        let slots = slots.clamp(2, usize::from(u16::MAX));
+        let image = gpu.target_layers(TargetFormat::Colors, (side.max(1), side.max(1)), slots as u32)?;
+
+        Ok(Self::of(image, side, slots))
+    }
+
+    /// The pool of `image`, its `slots` all free
+    fn of(image: Image, side: u32, slots: usize) -> Self {
         let generation = next_generation();
 
-        Ok(Self {
-            image: gpu.array(format, side.max(1), slots as u32)?,
+        Self {
+            image,
+            side,
             pages: vec![None; slots],
             free: (0..slots as u16).rev().collect(),
             generation,
             changes: VecDeque::new(),
             forgotten: generation,
-        })
+        }
     }
 
     /// The texture array
     #[must_use]
     pub fn image(&self) -> &Image {
         &self.image
+    }
+
+    /// The side of its slots, in texels
+    #[must_use]
+    pub fn side(&self) -> u32 {
+        self.side
     }
 
     /// Its slots

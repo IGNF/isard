@@ -41,6 +41,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The raster layers draped on the ground are composed into a page a tile (`isard-graphic-engine`'s
+  `renderer::draping`), off the frame and only when what a tile shows changes, then the ground reads one page a tile:
+  the cost of a fragment of the ground no longer grows with the number of layers. Consecutive layers shown in the same
+  columns of the canvas make one draw of the ground whatever their number; past four layers the ground was drawn twice,
+  the second over other tiles, which fought the first in depth over the relief (streaks): gone.
+
 - A GeoJSON symbol layer's labels (`map.addSymbols`) are shaped by the engine, as a vector tile's are: the page
   evaluates the layer's style for each feature and gives it to `labelFeatures` (`isard-layers::labels::features`), which
   shapes the texts and lays out the icons with the vector tiles' code and packs their glyphs; the engine reads the glyph

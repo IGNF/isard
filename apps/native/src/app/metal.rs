@@ -942,7 +942,7 @@ impl Drawing {
 
         prepare_images(images, (gpu, map), (&view, size, self.targets.camera_depth()))?;
 
-        // The ground's stacks and the layers in their order, each layer laid as its state says
+        // The ground's groups and the layers in their order, each layer laid as its state says
         let ground = ground_lists(map, &steps, &view);
         let layers = scene_lists(map, &steps, &ground);
         let depth_copy = self.depth_copy.borrow();
@@ -1057,7 +1057,7 @@ fn screenshot(options: &Options, path: &str, ratio: f64) -> Result<(), String> {
     image::save_buffer(path, &pixels, size.0, size.1, image::ColorType::Rgba8).map_err(|e| e.to_string())
 }
 
-/// The lists of the frame's `steps` in their order: the ground's stacks (`ground`, listed for each step drawing one)
+/// The lists of the frame's `steps` in their order: the ground's groups (`ground`, listed for each step drawing one)
 /// and each layer's stages and list, laid as its state says
 fn scene_lists<'a>(
     map: &'a MetalMap,
@@ -1068,7 +1068,11 @@ fn scene_lists<'a>(
 
     for (step, ground) in steps.iter().zip(ground) {
         match (step, ground) {
-            (Step::Rasters(_), Some(list)) => layers.push(Listed::from((list, &map.ground as &dyn Resources))),
+            // A draw of the ground: its pages composed off the frame first
+            (Step::Rasters(k), Some(list)) => {
+                layers.extend(map.ground.compositions(*k).into_iter().map(Listed::from));
+                layers.push(Listed::from((list, &map.ground as &dyn Resources)));
+            }
             (Step::Layer(i), _) => {
                 let Some((_, Slot::Layer(layer))) = map.layers.get(*i) else {
                     continue;

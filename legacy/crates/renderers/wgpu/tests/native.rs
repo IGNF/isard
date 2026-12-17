@@ -319,9 +319,35 @@ fn raster_alone() {
 
 /// Four raster layers over the hill's relief, tilted: each its deepest level (enlarged past it), opacity and
 /// saturation. The characterization of the ground's layers composited over each other, recorded while each fragment
-/// of the ground still sampled every layer (before slice 15 composed them into pages)
+/// of the ground still sampled every layer (before slice 15 composed them into pages); the pages give it back, to the
+/// rounding of their RGBA8 texels
 #[test]
 fn raster_layers_over_relief() {
+    raster_layers(
+        &[(19, 1.0, 1.0), (8, 0.6, 0.0), (12, 0.5, 1.0), (5, 0.4, 0.5)],
+        "raster-layers-over-relief",
+    );
+}
+
+/// Five raster layers over the hill's relief: one draw of the ground, its pages composed of the five. Before slice 15
+/// the fifth made a second draw over the tiles of its own levels, other vertices on the relief, which fought the first
+/// in depth (streaks over the hill and the plain)
+#[test]
+fn five_raster_layers_over_relief() {
+    raster_layers(
+        &[
+            (19, 1.0, 1.0),
+            (8, 0.6, 0.0),
+            (12, 0.5, 1.0),
+            (5, 0.4, 0.5),
+            (10, 0.3, 1.0),
+        ],
+        "five-raster-layers-over-relief",
+    );
+}
+
+/// `layers` (deepest level, opacity, saturation) over the hill's relief, tilted, compared with picture `name`
+fn raster_layers(layers: &[(u8, f32, f32)], name: &str) {
     let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
@@ -333,8 +359,7 @@ fn raster_layers_over_relief() {
 
     serve(Rc::new(Server));
     set_hill(&mut engine);
-    // Deepest level, opacity, saturation
-    for (max_z, opacity, saturation) in [(19, 1.0, 1.0), (8, 0.6, 0.0), (12, 0.5, 1.0), (5, 0.4, 0.5)] {
+    for &(max_z, opacity, saturation) in layers {
         engine.add_raster(
             TILES.to_owned(),
             None,
@@ -354,7 +379,7 @@ fn raster_layers_over_relief() {
 
     let frame = engine.read_frame().expect("a headless frame read back");
 
-    compare("raster-layers-over-relief", &frame);
+    compare(name, &frame);
 }
 
 /// The backdrop alone: the globe seen from afar, no layer, space behind it (its sky, stars, the halo round its
