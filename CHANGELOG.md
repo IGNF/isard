@@ -7,6 +7,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- The native application plays videos in the scene: `--video JSON` takes `map.addVideo`'s options (the video and its
+  KLV metadata each a URL or a file's path, or a `camera` or `corners`), on wgpu and on Metal. Its frames come from a
+  new port of `isard-system`, `VideoDecode` (a video's frame at a time), given by AVFoundation on Apple's systems;
+  Linux and Windows answer "videos are not available on this OS yet". The map's clock drives the video, as Cesium's
+  `VideoSynchronizer` does.
 - `Tiles3dLayer.coverage(area)`: where the layer's tiles stand inside a box, read from the tree the layer streams (down
   to its external tilesets' children: the cities of the IGN's Bâtiments 3D), its tilesets there read whether in view or
   not. The vector tiles' `buildings3d` takes it, in place of a second download of the `tileset.json` by the page
@@ -38,7 +43,6 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `--projected-image` (`map.addProjectedImage`'s, a photo thrown from its camera) and `--panoramas`
   (`map.addPanoramas`' 360° photos, the first shown). Their state and frame are shared by both renderers
   (`isard_engine::imagery`), and the frame's walk draws them: each projector's depth before the frame, the images over it.
-
 - The native application shows the basemap's icons (road shields, points of interest) on wgpu and on Metal, as the
   page does. A style's sprites are now read by the engine on every host (`isard_layers::maplibre_style::sprites`): the host
   fetches a sprite's index and decodes its sheet (the page: `createImageBitmap`; natively: the `image` crate), the
@@ -46,19 +50,6 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   page's own cutting (`cartography/icons.ts`) is gone.
 
 ### Changed
-
-- A model layer's instances are culled by blocks of neighbours, and a view that moves writes nothing to the GPU. The
-  instances are written once, block after block of 256 neighbours along the Z curve of their feet
-  (`isard_layers::city::models::blocks::InstanceBlocks`, in place of `InstanceSpheres`), each with its index among
-  the layer's instances (which the picking gives back: the buffer's order is no longer theirs); a view tests the
-  blocks' boxes and the draws read the runs of the buffer its blocks hold, one draw per primitive, part and run, the
-  picking drawn at the camera's runs only. Until now every view change tested each instance and wrote those kept
-  again after the others, once for the camera and once for the camera or the sun (the buffer three times the
-  instances). On 100,000 trees seen tilted (`cargo bench -p isard-layers --bench models`, under load): a view change
-  from 1.05 ms and 6.5 MB written (13 MB with a sun) to 20 µs and nothing written, 10 runs drawn, 15 % more
-  instances than those in view (whole blocks); the buffer a third of what it was. Instances spread over more than a
-  sixteenth of the world in one block (a few planes around the globe) are always drawn. On wgpu and Metal alike: the
-  draw list carries the runs.
 
 - A GeoJSON symbol layer's labels (`map.addSymbols`) are shaped by the engine, as a vector tile's are: the page
   evaluates the layer's style for each feature and gives it to `labelFeatures` (`isard-layers::labels::features`), which
@@ -519,12 +510,6 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   compiled at the first Panoramax call, and the page's request rules): `panoramaxSequence(sequence, { api, max,
   around })` only (the `(sequence, apiUrl, max)` form is gone), and `PANORAMAX_API` is no longer exported
   (`panoramaxStyle()` and the functions default to the IGN's instance). `panoramaxStyle()` compiles no module.
-- What the labels' move to Rust left without a caller is gone: the page's style helpers `text`, `zoomStops`,
-  `zoomOnly`, `labelFont`, `styleFonts`, `isBuildings` and `isPolygonLayer` (the engine reads a label's text, font and
-  zoom stops in `isard-layers`; `isard assets` now names fonts with `labels::candidates::label_font`), and the
-  engine's `addGlyphs` export (the page's labels take their glyphs from the engine's glyph ranges; the native picture
-  test still fills the atlas through `Engine::add_glyphs`). The native app sets its labels' style as a `SymbolStyle`
-  rather than eight positional values.
 - A drone video's KLV metadata is read once, by the engine: `addVideo`'s `klv` bytes (or a URL's, once downloaded) go
   to it as they are (`setKlvBytes`), and `video.getPackets()` asks it for the packets it read. The packets no longer
   cross from the imagery module to the page and from the page to the engine as JSON, and a drone video no longer
@@ -533,6 +518,24 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   relief round the projectors, loaded for them wherever the view is, is a list of the frame's walk
   (`SceneImages::observed_relief`) drawn in place of the camera's relief. The native app on Metal now loads that relief
   too, so a projector off screen hides behind the hills it does not see, as on the web.
+- What the labels' move to Rust left without a caller is gone: the page's style helpers `text`, `zoomStops`,
+  `zoomOnly`, `labelFont`, `styleFonts`, `isBuildings` and `isPolygonLayer` (the engine reads a label's text, font and
+  zoom stops in `isard-layers`; `isard assets` now names fonts with `labels::candidates::label_font`), and the
+  engine's `addGlyphs` export (the page's labels take their glyphs from the engine's glyph ranges; the native picture
+  test still fills the atlas through `Engine::add_glyphs`). The native app sets its labels' style as a `SymbolStyle`
+  rather than eight positional values.
+- A model layer's instances are culled by blocks of neighbours, and a view that moves writes nothing to the GPU. The
+  instances are written once, block after block of 256 neighbours along the Z curve of their feet
+  (`isard_layers::city::models::blocks::InstanceBlocks`, in place of `InstanceSpheres`), each with its index among
+  the layer's instances (which the picking gives back: the buffer's order is no longer theirs); a view tests the
+  blocks' boxes and the draws read the runs of the buffer its blocks hold, one draw per primitive, part and run, the
+  picking drawn at the camera's runs only. Until now every view change tested each instance and wrote those kept
+  again after the others, once for the camera and once for the camera or the sun (the buffer three times the
+  instances). On 100,000 trees seen tilted (`cargo bench -p isard-layers --bench models`, under load): a view change
+  from 1.05 ms and 6.5 MB written (13 MB with a sun) to 20 µs and nothing written, 10 runs drawn, 15 % more
+  instances than those in view (whole blocks); the buffer a third of what it was. Instances spread over more than a
+  sixteenth of the world in one block (a few planes around the globe) are always drawn. On wgpu and Metal alike: the
+  draw list carries the runs.
 
 ### Added
 
