@@ -45,6 +45,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   engine reads the index and cuts each image into the icon atlas the first time a label or a pattern shows it. The
   page's own cutting (`cartography/icons.ts`) is gone.
 
+- The native application plays videos in the scene: `--video JSON` takes `map.addVideo`'s options (the video and its
+  KLV metadata each a URL or a file's path, or a `camera` or `corners`), on wgpu and on Metal. Its frames come from a
+  new port of `isard-system`, `VideoDecode` (a video's frame at a time), given by AVFoundation on Apple's systems;
+  Linux and Windows answer "videos are not available on this OS yet". The map's clock drives the video, as Cesium's
+  `VideoSynchronizer` does.
+
 ### Changed
 
 - Rasters in another grid (the Géoplateforme's Lambert-93 WMTS, tiles in longitudes and latitudes, a WMS in its own
