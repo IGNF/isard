@@ -986,6 +986,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "isard-bindings-reprojection"
+version = "2.38.1"
+dependencies = [
+ "isard-layers",
+ "js-sys",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "isard-bindings-services"
 version = "2.38.1"
 dependencies = [

@@ -371,7 +371,8 @@ through the `SourceCrs` port (`isard-geodesy` natively, the page's geodesy modul
 the tile's pixel size, the source tiles it spans and where the mesh falls in their mosaic. A fixed mesh, as Cesium
 reprojects, rather than OpenLayers' adaptive triangulation: the same cost for every tile and one loop to read. The
 drawing of a plan goes to the renderer (the mesh drawn textured into the tile's slot) and the engine plans the tiles it
-wants itself (slice 13 of the migration).
+wants itself (slice 13 of the migration). Until then the page asks for the plans through `bindings/reprojection`, a
+module of its own compiled with the first raster of another grid, not the map module every map compiles.
 
 **Vector tiles of a source in another grid** (today `cartography/regrid.ts`) follow the same split: the grid and the
 adapter are in `layers::xyz`, with the other tiles in another grid, and the features recomposed into a Web Mercator

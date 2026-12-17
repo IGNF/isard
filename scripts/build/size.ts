@@ -364,11 +364,7 @@ export const BUDGETS = {
   //      measured, the basemaps' seas and former names (#700) and the template at a time
   // 43.3 kept when a drone video's KLV metadata and the panoramas' walk moved into Rust (slice 24.3): in the imagery
   //      module, not here (107.2 KB with them and serde_json), so that the first map compiles no more than before
-  // 77.3 raised from 43.3 when the plan of a raster's tiles in another grid moved there from the SDK's TypeScript
-  // (`isard_layers::xyz::reprojection`, slice 13.1): 43.2 KB measured before, 73.6 KB after (Rust's writing of
-  // floating-point numbers for a WMS's box, and the projections' functions of `libm`); the planner moves into the
-  // engine with slice 13.3
-  isard_map: 77.3,
+  isard_map: 43.3,
   /** The imagery module (bindings/imagery on crates/domain/layers' imagery: a drone video's KLV metadata read and its
    * cameras, the panoramas' walk), embedded in base64 in a module of the package and compiled at its first call, with
    * its bindings */
@@ -394,6 +390,14 @@ export const BUDGETS = {
   //       and its promises, the request rules, serde_json and the STAC answers' readers), paid at the first Panoramax
   //       read or photo only; `panoramaxStyle()` asks for no module
   isard_panoramax: 102.2,
+  /** The reprojection module (bindings/reprojection on crates/domain/layers' xyz::reprojection: a raster in another
+   * grid planned into Web Mercator tiles, its points projected by the page's geodesy module), embedded in base64 in a
+   * module of the package and compiled with the first raster of another grid, with its bindings */
+  // 53.6 set with the module (slice 13.1): 51.0 KB measured (its WebAssembly 126 KB raw: the plan of a tile and a polar
+  //      cap, Rust's writing of floating-point numbers for a WMS's box, libm's projection functions and the plans given
+  //      back as JavaScript objects), out of the map module compiled with every map (41.2 KB, as before the slice);
+  //      paid at the first raster of another grid only, until the engine plans its tiles itself (slice 13.3)
+  isard_reprojection: 53.6,
   /** The package's modules (every .js under dist, its folders included, but the workers and the bindings in dist/wasm,
    * budgets of their own), all together; each gzipped on its own here, smaller minified in an application's bundle, and many in it
    * only when imported */
@@ -604,6 +608,7 @@ export const checkSizes = (): boolean => {
     isard_map: ['wasm/isard_map_wasm.js', 'wasm/isard_map.js'],
     isard_imagery: ['wasm/isard_imagery_wasm.js', 'wasm/isard_imagery.js'],
     isard_panoramax: ['wasm/isard_panoramax_wasm.js', 'wasm/isard_panoramax.js'],
+    isard_reprojection: ['wasm/isard_reprojection_wasm.js', 'wasm/isard_reprojection.js'],
     modules,
     bindings: ['wasm/isard_webgpu.js', 'wasm/isard_points.js'],
     'other bindings': [

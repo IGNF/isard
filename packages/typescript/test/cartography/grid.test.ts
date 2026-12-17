@@ -19,7 +19,7 @@ import { lonLatGrid } from '../shared/grids.ts';
 const L93 = resolveGrid(lambert93Grid('2154_10cm_6_20', 6, 20));
 const EQ = equirectangularGrid(0, 8);
 
-/** The pixel size and top-left corner of a level of the grids above (the planner's levels are in the map module) */
+/** The pixel size and top-left corner of a level of the grids above (the planner's levels are in the reprojection module) */
 const LEVELS = new Map([
   [
     L93,

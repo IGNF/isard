@@ -1,8 +1,11 @@
 /**
  * Rasters in another tile grid, the loading half: a WMTS-like tile matrix set in any CRS (Lambert-93, UTM, longitudes
  * and latitudes…), or a WMS asked for a box in that CRS, reprojected into the Web Mercator tiles the engine draws.
- * Each Mercator tile is planned by the map module (`isard_layers::xyz::reprojection`: the source tiles it spans, and
- * where 17 × 17 of its points fall in their mosaic), those points projected by the geodesy module; the drawing
+ * Each Mercator tile is planned by the reprojection module (`bindings/reprojection` on
+ * `isard_layers::xyz::reprojection`: the source tiles it spans, and where 17 × 17 of its points fall in their mosaic),
+ * those points projected by the geodesy module. That module's bytes are embedded in the package
+ * (`wasm/isard_reprojection_wasm.js`) and compiled with the first grid resolved (`reprojectionModule()`), so that a map
+ * without a raster of another grid never pays for them; the page's alone, as the map module. The drawing
  * (`resample.ts`) is done by a worker of the map, or in the page without workers. Until the engine plans the tiles it
  * wants itself (slice 13.3).
  */
@@ -14,8 +17,9 @@ import {
   getCrs,
   inverseMany,
 } from '../geodesy/geodesy.api.ts';
-import { mapModule } from '../map/module.ts';
-import { TileReprojection } from '../wasm/isard_map.js';
+import { bytesOfBase64 } from '../util/base64.ts';
+import { initSync, TileReprojection } from '../wasm/isard_reprojection.js';
+import embedded from '../wasm/isard_reprojection_wasm.js';
 import { type Job, type Placed, resampler } from './resample.ts';
 
 /** One level of a `TileGrid`, as the reprojection takes it (most fields optional); a `TileMatrix` read by the services
@@ -58,10 +62,21 @@ export interface TileGrid {
   name?: string;
 }
 
-/** Numbers given to the map module for each matrix (`bindings/map/src/reprojection.rs`) */
+/** Whether the reprojection module is instantiated */
+const state = { ready: false };
+
+/** The reprojection module ready: compiled from the package's bytes the first time, on the page */
+const reprojectionModule = (): void => {
+  if (state.ready) return;
+  if (embedded === undefined) throw new Error("isard: the reprojection module is the page's, not a worker's");
+  initSync({ module: new WebAssembly.Module(bytesOfBase64(embedded)) });
+  state.ready = true;
+};
+
+/** Numbers given to the reprojection module for each matrix (`bindings/reprojection/src/lib.rs`) */
 const MATRIX_NUMBERS = 12;
 
-/** A source tile of a plan, as the map module writes it: its matrix's identifier (none for a WMS's image), its column
+/** A source tile of a plan, as the reprojection module writes it: its matrix's identifier (none for a WMS's image), its column
  * and row */
 interface PlannedSource extends Placed {
   id?: string;
@@ -69,14 +84,14 @@ interface PlannedSource extends Placed {
   row: number;
 }
 
-/** A grid ready to plan tiles: its CRS and its conversions of a batch of points in place, its plans made by the map
- * module */
+/** A grid ready to plan tiles: its CRS and its conversions of a batch of points in place, its plans made by the
+ * reprojection module */
 export interface Resolved {
   crs: Crs | ApplicationCrs;
   forward: (points: Float64Array) => void;
   inverse: (points: Float64Array) => void;
   plan: TileReprojection;
-  /** Its levels, as the grid gave them (none for the equirectangular preset, whose levels are the map module's) */
+  /** Its levels, as the grid gave them (none for the equirectangular preset, whose levels are the reprojection module's) */
   matrices: TileGridMatrix[];
   bounds: [number, number, number, number] | undefined;
   /** The source of tile `col`, `row` of matrix `id` (a COG's: a range of its file), undefined where there is none; by
@@ -84,7 +99,7 @@ export interface Resolved {
   tile?: (id: string, col: number, row: number) => Omit<Placed, 'x' | 'y' | 'w' | 'h'> | undefined;
 }
 
-/** A CRS's conversions of a batch of points in place, as the map module calls them */
+/** A CRS's conversions of a batch of points in place, as the reprojection module calls them */
 const conversions = (crs: Crs | ApplicationCrs) => ({
   crs,
   forward: (points: Float64Array) => forwardMany(crs, points),
@@ -93,7 +108,7 @@ const conversions = (crs: Crs | ApplicationCrs) => ({
 
 /** A tile grid ready to plan tiles */
 export const resolveGrid = (grid: TileGrid): Resolved => {
-  mapModule();
+  reprojectionModule();
 
   const crs = conversions(getCrs(grid.crs));
   const matrices = grid.matrices ?? [];
@@ -120,7 +135,7 @@ export const resolveGrid = (grid: TileGrid): Resolved => {
 /** Tiles in longitudes and latitudes, two 256-pixel tiles side by side at level 0, rows from the north (NASA's Trek,
  * WorldCRS84Quad), levels `minLevel` to `maxLevel` ({z} is the level), ready to plan tiles */
 export const equirectangularGrid = (minLevel: number, maxLevel: number): Resolved => {
-  mapModule();
+  reprojectionModule();
 
   const crs = conversions(getCrs('EPSG:4326'));
 
@@ -132,7 +147,7 @@ export const equirectangularGrid = (minLevel: number, maxLevel: number): Resolve
   };
 };
 
-/** A plan of the map module as the drawing takes it, the grid's own tiles (a COG's ranges) in it; null for none */
+/** A plan of the reprojection module as the drawing takes it, the grid's own tiles (a COG's ranges) in it; null for none */
 const job = (g: Resolved, planned: (Omit<Job, 'sources'> & { sources: PlannedSource[] }) | undefined): Job | null => {
   if (!planned) return null;
 

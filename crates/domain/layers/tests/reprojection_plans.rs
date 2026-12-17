@@ -89,7 +89,8 @@ fn compare(plan: Option<&Plan>, recorded: &Json, what: &str) -> Result<(), Strin
             .iter()
             .zip(&recorded_sources)
             .all(|((url, place), (recorded_url, recorded_place))| {
-                same_url(url, recorded_url) && place == recorded_place
+                // Whole pixels in both: equal to well under a pixel's billionth
+                same_url(url, recorded_url) && place.iter().zip(recorded_place).all(|(a, b)| (a - b).abs() < 1e-9)
             });
 
     if !same_sources {
