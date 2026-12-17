@@ -137,7 +137,7 @@ impl Gpu for Ledger {
         ))
     }
 
-    fn target_layers(&self, format: TargetFormat, size: (u32, u32), layers: u32) -> Result<Image, String> {
+    fn target_layers(&self, format: TargetFormat, size: (u32, u32), layers: u32, _: bool) -> Result<Image, String> {
         Ok(Image::new(
             self.note(format!("{format:?} target, {} × {}, {layers} layers", size.0, size.1)),
             self.released.clone(),

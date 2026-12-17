@@ -515,7 +515,8 @@ fn a_tile_s_labels_carry_their_glyphs_bitmaps_and_their_icons_laid_out_from_the_
         .iter()
         .map(|n| format!(r#""{n}":{{"x":0,"y":0,"width":20,"height":20,"pixelRatio":1}}"#))
         .collect();
-    let labels = LabelStyle::from_json(&style).with_sprite(&Json::parse(&format!("{{{}}}", index.join(","))).unwrap());
+    let labels = LabelStyle::from_json(&style)
+        .with_sprites(&Json::parse(&format!(r#"[{{"id":"default","index":{{{}}}}}]"#, index.join(","))).unwrap());
     let ranges = GlyphRanges::new(style.get("glyphs").and_then(Json::as_str).unwrap());
     let got = block_on(label_with_glyphs(
         (&recorded, &recorded),

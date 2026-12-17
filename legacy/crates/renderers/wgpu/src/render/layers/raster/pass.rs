@@ -101,7 +101,7 @@ impl RasterPass {
 }
 
 /// The ground's group (1) of a draw of the raster pass: its slot of the pass's uniforms (`GROUND_UNIFORMS` bytes, read
-/// at the group's offset), the sampler, the pools of its stack's sources (the engine's empty one where it has none), the
+/// at the group's offset), the sampler, the pool of the pages it reads (the engine's empty one where it has none), the
 /// relief's pool of altitudes (the empty one on flat ground); `layout` the pass's
 fn ground_group(shared: &Shared, layout: &wgpu::BindGroupLayout, group: &Group) -> wgpu::BindGroup {
     let uniforms = group
@@ -143,10 +143,7 @@ fn ground_group(shared: &Shared, layout: &wgpu::BindGroupLayout, group: &Group) 
                 resource: wgpu::BindingResource::Sampler(&shared.linear),
             },
             texture(2, view(1, &shared.empty_pool)),
-            texture(3, view(2, &shared.empty_pool)),
-            texture(4, view(3, &shared.empty_pool)),
-            texture(5, view(4, &shared.empty_pool)),
-            texture(6, view(5, &shared.empty_heights)),
+            texture(3, view(2, &shared.empty_heights)),
         ];
 
         shared.memory.device().create_bind_group(&wgpu::BindGroupDescriptor {
@@ -157,7 +154,7 @@ fn ground_group(shared: &Shared, layout: &wgpu::BindGroupLayout, group: &Group) 
     })
 }
 
-/// The layout of a draw's group (1): its uniforms, the sampler, the four pools, the relief's
+/// The layout of a draw's group (1): its uniforms, the sampler, the pages, the relief's
 fn bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
     let texture = |sample_type| wgpu::BindingType::Texture {
         sample_type,
@@ -190,11 +187,8 @@ fn bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
                 wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
             ),
             entry(2, wgpu::ShaderStages::FRAGMENT, filterable),
-            entry(3, wgpu::ShaderStages::FRAGMENT, filterable),
-            entry(4, wgpu::ShaderStages::FRAGMENT, filterable),
-            entry(5, wgpu::ShaderStages::FRAGMENT, filterable),
             entry(
-                6,
+                3,
                 wgpu::ShaderStages::VERTEX,
                 texture(wgpu::TextureSampleType::Float { filterable: false }),
             ),

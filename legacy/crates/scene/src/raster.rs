@@ -421,8 +421,8 @@ impl RasterTiles {
 }
 
 impl GroundSource for RasterTiles {
-    fn pool(&self) -> &Image {
-        RasterTiles::pool(self)
+    fn pool(&self) -> &Pool {
+        &self.pool
     }
 
     fn max_z(&self) -> u8 {

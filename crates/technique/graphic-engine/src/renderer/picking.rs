@@ -179,6 +179,7 @@ pub fn draw_pass<P: Pipelines, C: Commands<P>>(
                 keep: false,
             },
         )),
+        mips: &[],
     };
 
     commands.pass(&into, |pass| {

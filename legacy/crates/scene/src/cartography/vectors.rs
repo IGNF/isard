@@ -809,7 +809,8 @@ impl Resources for VectorLayer {
             | Material::Quad
             | Material::VectorGround
             | Material::VectorPixels { .. }
-            | Material::RasterMask { .. } => None,
+            | Material::RasterMask { .. }
+            | Material::ComposePage => None,
         }
     }
 

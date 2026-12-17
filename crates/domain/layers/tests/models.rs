@@ -1,9 +1,10 @@
 //! A model layer's instances against `tests/fixtures/model-instances.json`: the numbers the page hands over (recorded by
 //! the TypeScript test) made the floats the vertex shader reads, the origin and footprint, the places along the paths
-//! at the map's times and the instances a camera shows. `ISARD_RECORD_MODELS=1` writes what this code gives.
+//! at the map's times and the instances a camera draws (those of the blocks it shows). `ISARD_RECORD_MODELS=1` writes what this code gives.
 
+use isard_layers::city::models::blocks::InstanceBlocks;
 use isard_layers::city::models::paths::Path;
-use isard_layers::city::models::{Instance, ModelLayer, footprint, instance_data, origin_of, visible};
+use isard_layers::city::models::{Instance, ModelLayer, footprint, instance_data, origin_of};
 use serde_json::{Value as Json, json};
 
 /// The Earth's circumference at the equator (metres, 2π × 6 378 137)
@@ -41,7 +42,12 @@ fn made(case: &Json) -> Json {
     );
 
     let origin = origin_of(&standing);
-    let floats = instance_data(&standing, glam::DVec3::new(1.0, -2.0, 3.0), origin, |_| Some(GROUND));
+    let order = InstanceBlocks::new(&standing, &|_| 0.0, 0.0, CIRCUMFERENCE)
+        .order()
+        .to_vec();
+    let floats = instance_data(&standing, &order, glam::DVec3::new(1.0, -2.0, 3.0), origin, |_| {
+        Some(GROUND)
+    });
     let (min, max) = footprint(&standing, 10.0, CIRCUMFERENCE);
     let places: Vec<Json> = numbers(&case["times"])
         .iter()
@@ -72,13 +78,15 @@ fn made(case: &Json) -> Json {
             camera.pitch = v["pitch"].as_f64().expect("pitch");
 
             let altitude = |i: usize| standing[i].altitude;
+            let blocks = InstanceBlocks::new(&standing, &altitude, v["reach"].as_f64().expect("reach"), CIRCUMFERENCE);
+            let mut drawn: Vec<u32> = blocks
+                .visible(&[(&camera.view(), 300.0)])
+                .iter()
+                .flat_map(|&(first, end)| blocks.order()[first as usize..end as usize].iter().copied())
+                .collect();
 
-            json!(visible(
-                &standing,
-                &altitude,
-                v["reach"].as_f64().expect("reach"),
-                (&camera.view(), 300.0)
-            ))
+            drawn.sort_unstable();
+            json!(drawn)
         })
         .collect();
 

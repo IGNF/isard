@@ -10,6 +10,7 @@
 
 use glam::{DVec2, DVec3};
 use isard_graphic_engine::renderer::frame::SceneImages;
+use isard_graphic_engine::renderer::graph::Listed;
 use isard_graphic_engine::renderer::projections::panorama::PanoramaImages;
 use isard_graphic_engine::renderer::projections::projectors::ProjectorImage;
 use isard_graphic_engine::renderer::projections::quads::QuadImage;
@@ -62,6 +63,19 @@ pub enum NewPlace {
     Camera(Option<ProjectorCamera>),
     /// Laid on a quad
     Corners([DVec3; 4]),
+}
+
+impl NewPlace {
+    /// Laid on the page's quad corners (`QuadCorners`): from the image's top left, clockwise, each its longitude,
+    /// latitude and metres above the ground (0 where left out)
+    #[must_use]
+    pub fn quad(corners: &[Vec<f64>]) -> Self {
+        let at = |k: usize, i: usize| corners.get(k).and_then(|c| c.get(i)).copied().unwrap_or(0.0);
+
+        Self::Corners(std::array::from_fn(|k| {
+            DVec3::new(at(k, 0), at(k, 1).clamp(-85.0, 85.0), at(k, 2))
+        }))
+    }
 }
 
 /// What the images in the scene read of a frame: the camera's view, the canvas (device pixels), whether the scene is
@@ -143,6 +157,12 @@ impl SceneImage {
         if let Some(slot) = self.projector_mut() {
             slot.klv = frames;
         }
+    }
+
+    /// The packets of its drone video's metadata (`set_klv`); none on a quad or without metadata
+    #[must_use]
+    pub fn klv(&self) -> &[KlvFrame] {
+        self.projector().map_or(&[], |slot| &slot.klv)
     }
 
     /// The time of a video thrown from a camera (seconds), its camera then taken from its metadata. Aimed again with
@@ -361,12 +381,13 @@ impl PanoramaSet {
 
 /// What the frame's walk draws of the images in the scene (`frame::SceneImages`): each projector throwing an image,
 /// its depth of the solid scene drawn from its view with `depth` (the projectors' shared depth, `TargetFormat::Depth`,
-/// `projectors::SIDE` a side); the quads' lists, the panoramas', the projectors'
+/// `projectors::SIDE` a side), the relief round them `observed_relief` (`Ground::relief_list(true)`); the quads'
+/// lists, the panoramas', the projectors'
 #[must_use]
 pub fn scene_images<'a>(
     images: &[&'a SceneImage],
     panoramas: &[&'a PanoramaSet],
-    depth: Option<&'a Image>,
+    (depth, observed_relief): (Option<&'a Image>, Option<Listed<'a>>),
 ) -> SceneImages<'a, View> {
     let thrown = || {
         images.iter().filter_map(|image| match &image.place {
@@ -383,6 +404,7 @@ pub fn scene_images<'a>(
                     .collect()
             })
             .unwrap_or_default(),
+        observed_relief,
         quads: images
             .iter()
             .filter_map(|image| match &image.place {

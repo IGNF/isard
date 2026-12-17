@@ -71,15 +71,26 @@ pub struct ProjectedImageOptions {
     types = "imagery/module.api.ts: ProjectorCamera, KlvFrame; imagery/scene-images.ts: QuadCorners"
 )]
 impl Video {
-    /// The packets of its metadata (MISB ST 0601), as soon as they are read: each frame thrown from the camera of the
+    /// The bytes of its metadata (MISB ST 0601: the video's own MPEG-TS file or a stream of KLV packets alone), as
+    /// soon as they are there (a URL's once downloaded), read by the engine: each frame thrown from the camera of the
     /// video's time. Undefined: none
     #[api(
-        setting = "packets",
-        convert = "sendPackets",
-        companion = "packetsChanged",
-        default = "Array.isArray(options.klv) ? options.klv : undefined"
+        setting = "klvBytes",
+        convert = "sendKlv",
+        companion = "klvBytesChanged",
+        default = "typeof options.klv === 'string' ? undefined : options.klv"
     )]
-    fn set_packets(#[api(ts = "readonly KlvFrame[] | undefined")] packets: Option<Page>) {}
+    fn set_klv_bytes(#[api(ts = "ArrayBuffer | Uint8Array | undefined")] bytes: Option<Page>) {}
+
+    /// The packets the engine read from its metadata (`klvBytes`), in the order of their times: their time, the
+    /// platform's attitude, the sensor's place, angles and fields of view. Undefined before they are read, and
+    /// without a packet. Each call reads them from the engine again: keep them
+    #[api(
+        query = "sceneImagePackets",
+        convert = "packetsOf",
+        returns = "readonly KlvFrame[] | undefined"
+    )]
+    fn get_packets() {}
 
     /// The camera it is thrown from, moved or turned (a video on a quad then thrown from it); undefined: on its quad,
     /// or from its metadata's cameras
@@ -111,8 +122,8 @@ pub struct VideoOptions {
     #[api(ts = "QuadCorners")]
     pub corners: Option<Page>,
     /// Its metadata (MISB ST 0601), each frame thrown from the camera it was taken from as the video plays: the
-    /// video's own MPEG-TS file or a stream of KLV packets (a URL, its bytes), or the packets read (`parseKlv`)
-    #[api(ts = "string | ArrayBuffer | Uint8Array | readonly KlvFrame[]")]
+    /// video's own MPEG-TS file or a stream of KLV packets: a URL, or their bytes
+    #[api(ts = "string | ArrayBuffer | Uint8Array")]
     pub klv: Option<Page>,
     /// 0 to 1 (default 1)
     pub opacity: Option<f32>,

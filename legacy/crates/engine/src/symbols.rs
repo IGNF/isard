@@ -56,6 +56,12 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
     pub fn add_icon(&mut self, size: (u32, u32), rgba: &[u8]) -> Option<(u32, u32)> {
         self.atlases.icons.add(size, rgba)
     }
+
+    /// Where a vector tile's patterns (`names`, sprite images under `prefix`) are in the icon atlas, as
+    /// `vector_tile_arrived` takes them: five numbers each, zeros for an image the atlas does not have
+    pub fn pattern_places(&mut self, prefix: &str, names: &[String]) -> Vec<f32> {
+        self.sprites.pattern_places(prefix, names, &mut self.atlases.icons)
+    }
 }
 
 /// How a view's labels are placed in a frame (`Placement::place`)

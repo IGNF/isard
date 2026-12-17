@@ -62,7 +62,7 @@ const sourceOf = (options: RasterOptions, url: string, remote: RemoteReprojectio
   if (grid === 'equirectangular') {
     // `minZoom` and `maxZoom` are levels of the source: its level n has the pixel size of Mercator level n + 1 at the
     // equator
-    const resolved = resolveGrid(equirectangularGrid(minZoom, maxZoom));
+    const resolved = equirectangularGrid(minZoom, maxZoom);
 
     return {
       loader: gridLoader(url, resolved, size, remote),

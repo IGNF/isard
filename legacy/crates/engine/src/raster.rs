@@ -35,7 +35,6 @@ use isard_layers::xyz::{download, template};
 use isard_map::camera::View;
 use isard_map::camera::tiles::TileId;
 use isard_rhi::memory::Gpu;
-use isard_rhi::memory::Image;
 use isard_scene::raster::mask::Job;
 use isard_scene::raster::{Kind, RasterTiles};
 use std::cell::{Cell, RefCell};
@@ -704,8 +703,8 @@ fn give_up_after(ms: f64, abort: &Abort, (responded, done, timed_out): (Option<&
 }
 
 impl<C> GroundSource for RasterSource<C> {
-    fn pool(&self) -> &Image {
-        self.tiles.pool()
+    fn pool(&self) -> &isard_graphic_engine::renderer::pages::Pool {
+        GroundSource::pool(&self.tiles)
     }
 
     fn max_z(&self) -> u8 {

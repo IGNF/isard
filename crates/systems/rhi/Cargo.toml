@@ -36,7 +36,7 @@ wgpu = { version = "=30.0.2", default-features = false, features = ["dx12", "met
 # The versions wgpu-hal's Metal backend brings already
 [target.'cfg(target_vendor = "apple")'.dependencies]
 objc2 = { version = "0.6.5", optional = true }
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSError", "NSString"], optional = true }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSError", "NSRange", "NSString"], optional = true }
 objc2-metal = { version = "0.3.2", default-features = false, optional = true, features = ["std", "MTLAllocation", "MTLBlitCommandEncoder", "MTLBuffer", "MTLCommandBuffer", "MTLCommandEncoder", "MTLCommandQueue", "MTLComputeCommandEncoder", "MTLComputePipeline", "MTLDepthStencil", "MTLDevice", "MTLDrawable", "MTLLibrary", "MTLPixelFormat", "MTLRenderCommandEncoder", "MTLRenderPass", "MTLRenderPipeline", "MTLResource", "MTLSampler", "MTLStageInputOutputDescriptor", "MTLTexture", "MTLTypes", "MTLVertexDescriptor", "objc2-core-foundation"] }
 
 [lints]

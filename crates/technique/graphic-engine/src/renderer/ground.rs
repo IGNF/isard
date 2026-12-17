@@ -1,18 +1,20 @@
 //! The ground's pass: the tiles of a frame's ground drawn as instances of one grid (`scene::tile_grid`), each holding
-//! what each layer of a stack has there (`pages::Sample`) and where the relief's heights of it are, a draw per stack
-//! with its uniforms, its pools and its relief by handle. Which tiles are drawn is the caller's: those of the finest
-//! raster source of a stack (`GroundSource::tiles`), those of the ground alone and of the relief round a viewshed's
-//! observers given (`draw_ground`, `draw_around`). The tiles are Web Mercator tiles (`pages::Tile`), what they hold the
+//! the page it reads (`pages::Sample`: a single layer's own tile, or the page a group of layers is composed into,
+//! `draping`) and where the relief's heights of it are, a draw per group with its uniforms, its pages and its relief by
+//! handle. Which tiles are drawn is the caller's: those of the finest raster source of a group
+//! (`GroundSource::tiles`), those of the ground alone and of the relief round a viewshed's observers given
+//! (`draw_ground`, `draw_around`). The tiles are Web Mercator tiles (`pages::Tile`), what they hold the
 //! sources'. The draws of a frame are recorded first, then a backend uploads their instances and uniforms together
 //! (`upload`) and draws them in the frame's order (`Material::Ground`, `Bindings` of `group`): a buffer written during
 //! a frame holds its last content for every draw of it.
 
+use crate::renderer::draping::{ComposedPages, PageLayer};
 use crate::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Passes, Resources};
-use crate::renderer::material::{INSTANCE, STACK};
-use crate::renderer::pages::{Sample, Tile, bounds};
+use crate::renderer::material::INSTANCE;
+use crate::renderer::pages::{Pool, Sample, Tile, bounds};
 use crate::scene::{tile_grid, world_shift};
 use glam::DVec2;
-use isard_rhi::memory::{Buffer, BufferUse, Gpu, Image, Object};
+use isard_rhi::memory::{Buffer, BufferUse, Gpu, Object};
 use isard_rhi::memory::{Group, Handle};
 use std::collections::HashSet;
 use std::ops::Range;
@@ -24,16 +26,17 @@ pub const UNIFORM_STRIDE: u64 = isard_rhi::memory::UNIFORM_SLOT as u64;
 /// The uniforms of a draw, as `vertex.wgsl` and `compose.wgsl` read them
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
-struct StackUniforms {
-    opacity: [f32; 4],
-    saturation: [f32; 4],
-    clip: [f32; 8],
+struct GroundUniforms {
+    /// Opacity, saturation, the columns of the canvas it shows in
+    look: [f32; 4],
+    /// The fog's color, the vertical exaggeration (0: flat)
     fog: [f32; 4],
+    /// Where the fog starts and is full, 1 when a raster is drawn, 1 when its pages are composed (premultiplied)
     range: [f32; 4],
 }
 
 /// The bytes of a draw's uniforms, as its group binds them (its slot's window)
-pub const GROUND_UNIFORMS: u64 = size_of::<StackUniforms>() as u64;
+pub const GROUND_UNIFORMS: u64 = size_of::<GroundUniforms>() as u64;
 
 /// How the ground's tiles are placed in a view: their plane positions from its center and scale, their edges curved
 /// (the full grid) on the globe and on a projected plane
@@ -58,7 +61,7 @@ pub struct Clock {
     pub fade_ms: f64,
 }
 
-/// How a layer of a stack shows
+/// How a raster layer shows
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Look {
     /// 0 to 1
@@ -69,15 +72,15 @@ pub struct Look {
     pub clip: [f32; 2],
 }
 
-/// A raster source the ground draws: its pool, the tiles it plans to draw as a stack's base, what it has
+/// A raster source the ground draws: its pool, the tiles it plans to draw as a group's base, what it has
 /// on a tile's area, and as the relief where its altitudes are. Its loading is the backend's (the host's fetch and
 /// decode)
 pub trait GroundSource {
-    /// Its pool's images
-    fn pool(&self) -> &Image;
+    /// Its pool: its images, which tile is in which slot, what changed
+    fn pool(&self) -> &Pool;
     /// The deepest level it loads
     fn max_z(&self) -> u8;
-    /// The tiles of this frame's plan (stand-ins included), drawn when it is a stack's finest
+    /// The tiles of this frame's plan (stand-ins included), drawn when it is a group's finest
     fn tiles(&self) -> &[Tile];
     /// How it shows
     fn look(&self) -> Look;
@@ -87,7 +90,7 @@ pub trait GroundSource {
     fn heights(&mut self, tile: Tile, frame: u64) -> [f32; 4];
 }
 
-/// A draw recorded this frame: its instances in the frame's, its uniforms, its pools (none: the backend's empty one),
+/// A draw recorded this frame: its instances in the frame's, its uniforms, its pages (none: the backend's empty pool),
 /// in relief or flat
 pub struct GroundDraw {
     /// Its first instance in the frame's
@@ -96,9 +99,12 @@ pub struct GroundDraw {
     pub count: u32,
     /// In relief: its depth written, drawn into a scene's depth and the picking pass (`Material::Ground`)
     pub lifted: bool,
-    uniforms: StackUniforms,
-    /// The pools of the stack
-    pub pools: [Option<Object>; STACK],
+    uniforms: GroundUniforms,
+    /// The pool of the pages it reads: its single layer's, or its group's composed pages (none: the backend's empty
+    /// one)
+    pub pages: Option<Object>,
+    /// Its group's composed pages (`Ground::compositions`), among the frame's
+    composed: Option<usize>,
     /// The relief's
     pub heights: Option<Object>,
     /// Mercator bounds of its tiles, in instance order: the ground layers draw again those in their bounds
@@ -132,9 +138,9 @@ impl Grid {
     }
 }
 
-/// The ground's draws of a frame: stacks of raster sources, each the tiles of its finest composited with what the
-/// others have on their area, and the relief's ground alone; their instances and uniforms in the GPU's memory once
-/// uploaded (`upload`), drawn from a list a draw (`list`)
+/// The ground's draws of a frame: groups of raster sources, each the tiles of its finest reading the page its layers
+/// are composed into there (`draping`), and the relief's ground alone; their instances and uniforms in the GPU's
+/// memory once uploaded (`upload`), drawn from a list a draw (`list`)
 #[derive(Default)]
 pub struct Ground {
     /// The tiles' mesh (none: not drawn, the tests' recording alone)
@@ -146,6 +152,10 @@ pub struct Ground {
     draws: Vec<GroundDraw>,
     /// The tiles of the frame's relief (its lifted draws'): the relief round a viewshed's observers fills the rest
     drawn: HashSet<Tile>,
+    /// The composed pages of the groups of several layers, in the frame's order (kept from frame to frame: a page is
+    /// composed again only when its layers change), and how many this frame drew
+    composed: Vec<ComposedPages>,
+    groups: usize,
 }
 
 impl Ground {
@@ -161,6 +171,11 @@ impl Ground {
     /// Uploads the frame's instances and the draws' uniforms into `gpu`'s memory, their buffers made again twice as
     /// large as the frame asks when it outgrows them (seldom: a frame of more tiles)
     pub fn upload(&mut self, gpu: &dyn Gpu) {
+        // The pages of groups gone let go
+        self.composed.truncate(self.groups);
+        for pages in &mut self.composed {
+            pages.upload(gpu);
+        }
         if self.draws.is_empty() {
             return;
         }
@@ -247,11 +262,26 @@ impl Ground {
         list
     }
 
-    /// A new frame: no draw recorded
+    /// A new frame: no draw recorded, no page composed
     pub fn begin_frame(&mut self) {
         self.data.clear();
         self.draws.clear();
         self.drawn.clear();
+        self.groups = 0;
+        for pages in &mut self.composed {
+            pages.begin_frame();
+        }
+    }
+
+    /// The compositions of draw `k`'s pages this frame (none for a single layer's draw), each a list drawn off the
+    /// frame into its page before the frame reads it
+    #[must_use]
+    pub fn compositions(&self, k: usize) -> Vec<(&DrawList, &dyn Resources)> {
+        let pages = self.draws.get(k).and_then(|draw| self.composed.get(draw.composed?));
+
+        pages.map_or_else(Vec::new, |pages| {
+            pages.lists().map(|list| (list, pages as &dyn Resources)).collect()
+        })
     }
 
     /// The frame's draws, in the order recorded (their index the one `draw` and `draw_ground` give)
@@ -274,20 +304,19 @@ impl Ground {
         for (k, draw) in self.draws.iter().enumerate() {
             let at = k * UNIFORM_STRIDE as usize;
 
-            uniforms[at..at + size_of::<StackUniforms>()].copy_from_slice(bytemuck::bytes_of(&draw.uniforms));
+            uniforms[at..at + size_of::<GroundUniforms>()].copy_from_slice(bytemuck::bytes_of(&draw.uniforms));
         }
 
         uniforms
     }
 
     /// The group of draw `k` (`draw::Bindings`): its slot of `uniforms` (`uniforms`, uploaded) at its offset, the
-    /// sampler, the stack's pools, the relief's
+    /// sampler, the pool of its pages, the relief's
     #[must_use]
     pub fn group<'a>(&self, k: usize, uniforms: &'a Buffer) -> Group<'a> {
         let draw = &self.draws[k];
-        let [p0, p1, p2, p3] = draw.pools;
 
-        Group::new(uniforms, &[None, p0, p1, p2, p3, draw.heights]).at(k as u32 * UNIFORM_STRIDE as u32)
+        Group::new(uniforms, &[None, draw.pages, draw.heights]).at(k as u32 * UNIFORM_STRIDE as u32)
     }
 
     /// Records the relief's ground alone over `tiles` (those a raster layer would draw: the caller's selection), its
@@ -344,7 +373,7 @@ impl Ground {
     ) -> usize {
         let first = (self.data.len() / INSTANCE) as u32;
 
-        let lifted = self.write_instances::<S>(view, tiles, &mut [], terrain.as_mut().map(|(s, _)| &mut **s), clock);
+        let lifted = self.write_instances(view, tiles, &[], terrain.as_mut().map(|(s, _)| &mut **s), clock);
         let relief = terrain.as_ref().map_or(0.0, |(_, exaggeration)| *exaggeration);
 
         if relief > 0.0 && !around {
@@ -354,15 +383,14 @@ impl Ground {
             first,
             count: (self.data.len() / INSTANCE) as u32 - first,
             lifted: relief > 0.0,
-            uniforms: StackUniforms {
-                opacity: [0.0; 4],
-                saturation: [1.0; 4],
-                clip: [0.0; 8],
+            uniforms: GroundUniforms {
+                look: [0.0; 4],
                 fog: [0.0, 0.0, 0.0, relief],
                 range: [0.0; 4],
             },
-            pools: [None; STACK],
-            heights: terrain.map(|(source, _)| source.pool().object()),
+            pages: None,
+            composed: None,
+            heights: terrain.map(|(source, _)| source.pool().image().object()),
             tiles: tiles.iter().map(|&t| bounds(t)).collect(),
             ids: tiles.to_vec(),
             around,
@@ -386,37 +414,34 @@ impl Ground {
         self.draws.first().is_some_and(|ground| ground.lifted)
     }
 
-    /// Records one draw for the whole stack (1 to `STACK` sources, prepared for this frame), in relief over `terrain`
-    /// (prepared too) when given: its vertical exaggeration. `fog`: color and range of the atmosphere's fog. Returns
-    /// the draw's index, None when no source has tiles to draw
+    /// Records one draw for a group of sources (prepared for this frame, consecutive and shown in the same columns of
+    /// the canvas), in relief over `terrain` (prepared too) when given: its vertical exaggeration. A single source is
+    /// read from its own pool; several are composed into a page a tile first (`draping`, made in `gpu`'s memory), only
+    /// where what they show changed. `fog`: color and range of the atmosphere's fog. Returns the draw's index, None
+    /// when no source has tiles to draw
     pub fn draw<S: GroundSource>(
         &mut self,
+        gpu: &dyn Gpu,
         view: &GroundView,
         sources: &mut [&mut S],
         mut terrain: Option<(&mut S, f32)>,
         clock: Clock,
         fog: Option<([f32; 3], [f32; 2])>,
     ) -> Option<usize> {
-        let layers = sources.len().min(STACK);
         // The tiles of the source with the finest ones (each samples its own level there, enlarged past its deepest):
-        // the first's would draw an ortho over a plan of fewer levels at the plan's, and nothing of the stack where
+        // the first's would draw an ortho over a plan of fewer levels at the plan's, and nothing of the group where
         // the first starts deeper (a region's) than the view
-        let base = finest(
-            sources[..layers]
-                .iter()
-                .map(|s| (!s.tiles().is_empty()).then_some(s.max_z())),
-        )?;
+        let base = finest(sources.iter().map(|s| (!s.tiles().is_empty()).then_some(s.max_z())))?;
         let tiles = sources[base].tiles().to_vec();
+        let composed = (sources.len() > 1)
+            .then(|| self.composed_pages(gpu, sources, base))
+            .flatten();
+        let samples: Vec<Sample> = match composed {
+            Some(group) => compose(&mut self.composed[group], &tiles, sources, clock),
+            None => tiles.iter().map(|&tile| sources[0].sample(tile, clock)).collect(),
+        };
         let first = (self.data.len() / INSTANCE) as u32;
-
-        let lifted = self.write_instances(
-            view,
-            &tiles,
-            &mut sources[..layers],
-            terrain.as_mut().map(|(s, _)| &mut **s),
-            clock,
-        );
-
+        let lifted = self.write_instances(view, &tiles, &samples, terrain.as_mut().map(|(s, _)| &mut **s), clock);
         let relief = terrain.as_ref().map_or(0.0, |(_, exaggeration)| *exaggeration);
 
         if relief > 0.0 {
@@ -424,57 +449,75 @@ impl Ground {
         }
 
         let ([r, g, b], [start, end]) = fog.unwrap_or(([0.0; 3], [0.0; 2]));
-        let mut uniforms = StackUniforms {
-            opacity: [0.0; 4],
-            saturation: [1.0; 4],
-            clip: [0.0; 8],
-            fog: [r, g, b, relief],
-            range: [start, end, layers as f32, 0.0],
+        let look = sources[0].look();
+        // A composed page has the layers' opacity and saturation already
+        let (opacity, saturation) = if composed.is_some() {
+            (1.0, 1.0)
+        } else {
+            (look.opacity, look.saturation)
         };
-
-        for (layer, source) in sources.iter().take(layers).enumerate() {
-            let look = source.look();
-
-            uniforms.opacity[layer] = look.opacity;
-            uniforms.saturation[layer] = look.saturation;
-            uniforms.clip[2 * layer..2 * layer + 2].copy_from_slice(&look.clip);
-        }
-
-        // Unused bindings get the base pool, so that every texture bound is one of the right kind
-        let pools = std::array::from_fn(|layer| {
-            Some(GroundSource::pool(&*sources[if layer < layers { layer } else { base }]).object())
-        });
+        let pages = match composed {
+            Some(group) => self.composed[group].pool().image().object(),
+            None => sources[0].pool().image().object(),
+        };
 
         self.draws.push(GroundDraw {
             first,
             count: (self.data.len() / INSTANCE) as u32 - first,
             lifted: relief > 0.0,
-            uniforms,
+            uniforms: GroundUniforms {
+                look: [opacity, saturation, look.clip[0], look.clip[1]],
+                fog: [r, g, b, relief],
+                range: [start, end, 1.0, if composed.is_some() { 1.0 } else { 0.0 }],
+            },
             tiles: tiles.iter().map(|&t| bounds(t)).collect(),
             ids: tiles,
             kept: None,
-            pools,
-            heights: terrain.map(|(source, _)| source.pool().object()),
+            pages: Some(pages),
+            composed,
+            heights: terrain.map(|(source, _)| source.pool().image().object()),
             around: false,
         });
 
         Some(self.draws.len() - 1)
     }
 
-    /// The instances of a draw added to `data`, one per tile of the base source: its rect on the plane and in
-    /// Mercator, what each source has there (`Sample`, empty past `sources`), the terrain's heights around it; the
-    /// tiles with an elevation tile over them
+    /// The composed pages of the frame's next group of several `sources`, made again at the side of the largest of
+    /// theirs and as many slots as the finest's (`base`) when they do not fit; None when the GPU makes none
+    fn composed_pages<S: GroundSource>(&mut self, gpu: &dyn Gpu, sources: &[&mut S], base: usize) -> Option<usize> {
+        let side = sources.iter().map(|s| s.pool().side()).max().unwrap_or(1);
+        let slots = sources[base].pool().slots();
+        let group = self.groups;
+        let fits = |pages: &ComposedPages| pages.pool().side() == side && pages.pool().slots() == slots.max(2);
+
+        if self.composed.get(group).is_none_or(|pages| !fits(pages)) {
+            let pages = ComposedPages::new(gpu, side, slots).ok()?;
+
+            if group < self.composed.len() {
+                self.composed[group] = pages;
+            } else {
+                self.composed.push(pages);
+            }
+        }
+        self.groups += 1;
+
+        Some(group)
+    }
+
+    /// The instances of a draw added to `data`, one per tile: its rect on the plane and in Mercator, the page it reads
+    /// (`samples`, in the tiles' order; none past them), the terrain's heights around it; the tiles with an elevation
+    /// tile over them
     fn write_instances<S: GroundSource>(
         &mut self,
         view: &GroundView,
         tiles: &[Tile],
-        sources: &mut [&mut S],
+        samples: &[Sample],
         mut terrain: Option<&mut S>,
         clock: Clock,
     ) -> Vec<Tile> {
         let mut lifted = Vec::new();
 
-        for &tile in tiles {
+        for (k, &tile) in tiles.iter().enumerate() {
             let (min, max) = bounds(tile);
             let shift = world_shift(DVec2::new(f64::midpoint(min.x, max.x), 0.0), view.center);
             // Plane positions here; the sphere ones are computed on the GPU from the Mercator rect
@@ -489,13 +532,7 @@ impl Ground {
             ]);
             self.data
                 .extend_from_slice(&[min.x as f32, min.y as f32, max.x as f32, max.y as f32]);
-
-            for source in sources.iter_mut() {
-                source.sample(tile, clock).write(&mut self.data);
-            }
-            for _ in sources.len()..STACK {
-                Sample::NONE.write(&mut self.data);
-            }
+            samples.get(k).unwrap_or(&Sample::NONE).write(&mut self.data);
 
             let heights = terrain
                 .as_mut()
@@ -511,6 +548,37 @@ impl Ground {
 
         lifted
     }
+}
+
+/// The page of each of `tiles` in `pages`, each layer of `sources` drawn into it (`ComposedPages::page`: composed
+/// again where they changed)
+fn compose<S: GroundSource>(
+    pages: &mut ComposedPages,
+    tiles: &[Tile],
+    sources: &mut [&mut S],
+    clock: Clock,
+) -> Vec<Sample> {
+    let mut samples = Vec::with_capacity(sources.len());
+
+    tiles
+        .iter()
+        .map(|&tile| {
+            samples.clear();
+            samples.extend(sources.iter_mut().map(|source| source.sample(tile, clock)));
+
+            let layers: Vec<PageLayer<'_>> = sources
+                .iter()
+                .zip(&samples)
+                .map(|(source, &sample)| PageLayer {
+                    pool: source.pool(),
+                    sample,
+                    look: source.look(),
+                })
+                .collect();
+
+            pages.page(tile, &layers, clock.frame)
+        })
+        .collect()
 }
 
 /// The ground's draws (`list`), by their number: the grid and the frame's instances, the draw's group
@@ -567,7 +635,7 @@ fn runs<T>(items: &[T], keep: impl Fn(&T) -> bool) -> Vec<Range<u32>> {
     runs
 }
 
-/// Of a stack's sources (the deepest level of each with tiles to draw, None without), the one with the deepest, the
+/// Of a group's sources (the deepest level of each with tiles to draw, None without), the one with the deepest, the
 /// lowest first
 fn finest(levels: impl Iterator<Item = Option<u8>>) -> Option<usize> {
     levels
@@ -580,7 +648,7 @@ fn finest(levels: impl Iterator<Item = Option<u8>>) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use isard_rhi::memory::{Image, Released};
+    use isard_rhi::memory::{ArrayFormat, Numbers, Released};
 
     const VIEW: GroundView = GroundView {
         center: DVec2::new(0.5065, 0.3442),
@@ -588,27 +656,27 @@ mod tests {
         curved: false,
     };
 
-    /// A source of `tiles` up to `max_z`, nothing loaded
+    /// A source of `tiles` up to `max_z`, its tiles of `side` texels, each tile showing the whole of slot 0
     struct Source {
         tiles: Vec<Tile>,
         max_z: u8,
-        pool: Image,
+        pool: Pool,
         opacity: f32,
     }
 
     impl Source {
-        fn new(id: u32, max_z: u8, tiles: Vec<Tile>, opacity: f32) -> Self {
+        fn new(side: u32, max_z: u8, tiles: Vec<Tile>, opacity: f32) -> Self {
             Self {
                 tiles,
                 max_z,
-                pool: Image::new(id, Released::default()),
+                pool: Pool::new(&Numbers::default(), ArrayFormat::Rgba8, side, 4).expect("a pool"),
                 opacity,
             }
         }
     }
 
     impl GroundSource for Source {
-        fn pool(&self) -> &Image {
+        fn pool(&self) -> &Pool {
             &self.pool
         }
 
@@ -629,7 +697,11 @@ mod tests {
         }
 
         fn sample(&mut self, _: Tile, _: Clock) -> Sample {
-            Sample::NONE
+            Sample {
+                front: Some((0, [0.0, 0.0, 1.0, 1.0])),
+                back: None,
+                fade: 1.0,
+            }
         }
 
         fn heights(&mut self, _: Tile, _: u64) -> [f32; 4] {
@@ -643,38 +715,59 @@ mod tests {
         fade_ms: 0.0,
     };
 
+    /// The look of draw `k` of `ground`: opacity, saturation, columns
+    fn look(ground: &Ground, k: usize) -> Vec<f32> {
+        let uniforms = ground.uniforms();
+        let at = k * UNIFORM_STRIDE as usize;
+
+        bytemuck::cast_slice(&uniforms[at..at + 16]).to_vec()
+    }
+
     #[test]
-    fn a_stack_is_drawn_over_the_tiles_of_its_finest_source() {
-        let view = VIEW;
+    fn a_group_is_drawn_over_the_tiles_of_its_finest_source_from_its_pages_composed_once() {
+        let (gpu, view) = (Numbers::default(), VIEW);
         let (mut plan, mut photos) = (
-            Source::new(1, 10, vec![(10, 518, 352)], 0.5),
-            Source::new(2, 14, vec![(14, 8297, 5634), (14, 8298, 5634)], 1.0),
+            Source::new(256, 10, vec![(10, 518, 352)], 0.5),
+            Source::new(512, 14, vec![(14, 8297, 5634), (14, 8298, 5634)], 1.0),
         );
         let mut ground = Ground::default();
-        let index = ground.draw(&view, &mut [&mut plan, &mut photos], None, CLOCK, None);
+        let index = ground.draw(&gpu, &view, &mut [&mut plan, &mut photos], None, CLOCK, None);
         let draw = &ground.draws()[0];
 
         assert_eq!(index, Some(0));
         assert_eq!((draw.first, draw.count, draw.lifted), (0, 2, false));
         assert_eq!(ground.instances().len(), 2 * INSTANCE);
-        // The layers' pools, then the finest's where the stack has no layer
-        assert_eq!(draw.pools, [1, 2, 2, 2].map(|id| Some(Object::Image(id))));
+        // Its pages, as large as the largest source's tiles, their opacity and saturation in them
+        assert_eq!(ground.composed[0].pool().side(), 512);
+        assert_eq!(draw.pages, Some(ground.composed[0].pool().image().object()));
+        assert_eq!(look(&ground, 0), [1.0, 1.0, 0.0, 1.0]);
+        // A page a tile, composed this frame; the next, nothing changed: none
+        assert_eq!(ground.compositions(0).len(), 2);
+        ground.begin_frame();
+        ground.draw(&gpu, &view, &mut [&mut plan, &mut photos], None, CLOCK, None);
+        assert_eq!(ground.compositions(0).len(), 0);
+    }
 
-        let uniforms = ground.uniforms();
-        let opacity: &[f32] = bytemuck::cast_slice(&uniforms[..8]);
+    #[test]
+    fn a_single_layer_is_read_from_its_own_pool() {
+        let (gpu, view) = (Numbers::default(), VIEW);
+        let mut source = Source::new(256, 12, vec![(12, 2074, 1408)], 0.5);
+        let mut ground = Ground::default();
 
-        assert_eq!(uniforms.len(), UNIFORM_STRIDE as usize);
-        assert_eq!(opacity, [0.5, 1.0]);
+        ground.draw(&gpu, &view, &mut [&mut source], None, CLOCK, None);
+        assert_eq!(ground.draws()[0].pages, Some(source.pool.image().object()));
+        assert_eq!(look(&ground, 0), [0.5, 1.0, 0.0, 1.0]);
+        assert!(ground.compositions(0).is_empty());
     }
 
     #[test]
     fn a_draws_group_reads_its_own_slot_of_the_uniforms() {
-        let view = VIEW;
-        let mut source = Source::new(1, 12, vec![(12, 2074, 1408)], 1.0);
+        let (gpu, view) = (Numbers::default(), VIEW);
+        let mut source = Source::new(256, 12, vec![(12, 2074, 1408)], 1.0);
         let mut ground = Ground::default();
 
-        ground.draw(&view, &mut [&mut source], None, CLOCK, None);
-        ground.draw(&view, &mut [&mut source], None, CLOCK, None);
+        ground.draw(&gpu, &view, &mut [&mut source], None, CLOCK, None);
+        ground.draw(&gpu, &view, &mut [&mut source], None, CLOCK, None);
 
         let uniforms = isard_rhi::memory::Buffer::new(7, 2 * UNIFORM_STRIDE, Released::default());
         let group = ground.group(1, &uniforms);
@@ -686,11 +779,11 @@ mod tests {
 
     #[test]
     fn nothing_is_drawn_without_tiles() {
-        let view = VIEW;
-        let mut source = Source::new(1, 12, Vec::new(), 1.0);
+        let (gpu, view) = (Numbers::default(), VIEW);
+        let mut source = Source::new(256, 12, Vec::new(), 1.0);
 
         assert_eq!(
-            Ground::default().draw(&view, &mut [&mut source], None, CLOCK, None),
+            Ground::default().draw(&gpu, &view, &mut [&mut source], None, CLOCK, None),
             None
         );
     }
