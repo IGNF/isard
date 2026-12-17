@@ -7,6 +7,7 @@
  * As a web component: `<isard-map>` in the page (index.html), its simple options as attributes (the relief set once
  * it is there), the map awaited from it (`ready`).
  */
+import type { KlvFrame } from 'isard';
 import { defineIsardMap } from 'isard/element';
 import { chase, IMAGERY, KLV, VIDEO } from '../../shared/drone-video.ts';
 import { element, mapElement } from '../../shared/page.ts';
@@ -22,10 +23,14 @@ const follow = element('follow');
 
 element('frame').append(video.element);
 
+// The packets, asked of the engine until it has read them, then kept
+let packets: readonly KlvFrame[] | undefined;
+
 // Each frame of the page, while following: the map on the frame's center, as the drone looks at it
 const track = () => {
-  const view =
-    follow instanceof HTMLInputElement && follow.checked && chase(video.getPackets() ?? [], video.element.currentTime);
+  packets ??= video.getPackets();
+
+  const view = follow instanceof HTMLInputElement && follow.checked && chase(packets ?? [], video.element.currentTime);
 
   if (view) map.setCamera(view);
   requestAnimationFrame(track);

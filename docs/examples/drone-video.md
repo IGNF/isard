@@ -9,7 +9,7 @@ the box off to look round.
 The KLV packets (MISB ST 0601), five a second, give the platform's place and attitude, the sensor's angles relative to
 it, its fields of view (3° across: a footprint of about 120 m at 2 km) and the point at the frame's center. The camera
 stands at the sensor's altitude above sea level and looks at that center, at the relief's altitude there; between two
-packets, it is interpolated at the video's time. The map's view comes from the same packets (`video.getPackets()`): the
+packets, it is interpolated at the video's time. The map's view comes from the same packets (`video.getPackets()`, kept once the engine has read them): the
 frame's center and the bearing from the drone to it, between the packets round the video's time (`chase`, in the
 data's file). React Native and Python have no hold on the video, which plays in the map's page: they show the whole
 stretch of highway, the video going down it. See [A drone's video](../guide/video#a-drone-s-video).
