@@ -98,9 +98,9 @@ pub enum Material {
     TileGlow,
     /// A vector style's circles (`renderer::material::Point` instances), facing the screen
     TileCircles,
-    /// The ground: a stack of raster layers (`raster::STACK`) composited over the tiles of the finest (instances of
-    /// the grid, `scene::tile_grid`), over the plane, the globe or the relief (`lifted`: its depth written, and drawn
-    /// into a scene's and the picking pass's)
+    /// The ground: a group of raster layers over the tiles of the finest (instances of the grid, `scene::tile_grid`),
+    /// each tile reading one page (the layer's own, or the group's composed: `draping`), over the plane, the globe or
+    /// the relief (`lifted`: its depth written, and drawn into a scene's and the picking pass's)
     Ground {
         /// In relief
         lifted: bool,
@@ -184,6 +184,9 @@ pub enum Material {
     /// (`Bindings::Own`: the mosaic at binding 1): the mesh of its plan, each point at its place in the slot and in the
     /// mosaic; once a tile, as it arrives
     RasterReprojection,
+    /// A raster layer drawn into a page of the ground composed off the frame (`draping`): its tile fading in over its
+    /// stand-in, its saturation and opacity, over the layers before it; over the page
+    ComposePage,
     /// A vector layer's ground under each pixel over the relief, off the frame into its image of the canvas's size
     /// (`TargetFormat::GroundPoints`), its depth written: over the screen
     VectorGround,
@@ -312,7 +315,8 @@ impl Material {
             | Self::VectorGround
             | Self::VectorPixels { .. }
             | Self::RasterMask { .. }
-            | Self::RasterReprojection => Passes::NONE.with(Pass::Offscreen),
+            | Self::RasterReprojection
+            | Self::ComposePage => Passes::NONE.with(Pass::Offscreen),
             Self::TileFills { volume: false }
             | Self::TileLines { .. }
             | Self::TileCircles
@@ -609,7 +613,7 @@ pub enum Bindings<'a> {
     },
     /// A draw of the ground (`Material::Ground`)
     Ground {
-        /// Its slot of the frame's uniforms, the sampler, the stack's pools (`raster::STACK`), the relief's
+        /// Its slot of the frame's uniforms, the sampler, the pages it reads, the relief's
         ground: Group<'a>,
     },
     /// A circle layer's draw (`Material::Circles`)
@@ -783,7 +787,7 @@ pub enum Bindings<'a> {
         image: Group<'a>,
     },
     /// A draw of a material reading no view, its one group at 0 (`Material::view`): the backdrop's (`Space`,
-    /// `Atmosphere`, `Globe`)
+    /// `Atmosphere`, `Globe`), a layer drawn into a composed page (`ComposePage`)
     Own {
         /// Its uniforms and what else it binds
         group: Group<'a>,

@@ -153,6 +153,7 @@ impl Objects {
         self.array(image).map(|texture| {
             texture.create_view(&wgpu::TextureViewDescriptor {
                 dimension: Some(wgpu::TextureViewDimension::D2),
+                mip_level_count: Some(1),
                 base_array_layer: layer,
                 array_layer_count: Some(1),
                 ..Default::default()
@@ -221,7 +222,7 @@ pub struct Memory {
     released: Released,
     /// By the number of what they are kept by, a buffer's then a table's
     groups: RefCell<[Kept; 3]>,
-    /// The mipmaps' pipeline (`Gpu::image`), made with the first image mipmapped
+    /// The mipmaps' pipeline (`Gpu::image`, `make_mips`), made with the first image mipmapped
     mips: std::cell::OnceCell<Mips>,
     /// The reads asked (`Gpu::read`), on their way back (`encode_reads`, `map_reads`)
     reads: RefCell<Slots<Reading>>,
@@ -240,6 +241,23 @@ impl Memory {
     #[must_use]
     pub fn queue(&self) -> &wgpu::Queue {
         &self.queue
+    }
+
+    /// Computes the mipmaps of an array's `layers` (`Gpu::target_layers` mipmapped) from their first level, into
+    /// `encoder` after the passes that drew them; nothing for an image of a single level
+    pub fn make_mips(&self, encoder: &mut wgpu::CommandEncoder, image: &Image, layers: &[u32]) {
+        let Some(texture) = self
+            .objects()
+            .array(image)
+            .filter(|texture| texture.mip_level_count() > 1)
+            .cloned()
+        else {
+            return;
+        };
+
+        self.mips
+            .get_or_init(|| Mips::new(&self.device))
+            .generate(&self.device, encoder, (&texture, layers));
     }
 
     /// The memory of `device`, written through `queue`
@@ -434,12 +452,16 @@ impl Memory {
         &self,
         target_format: TargetFormat,
         (width, height): (u32, u32),
-        layers: Option<u32>,
+        (layers, mipmapped): (Option<u32>, bool),
     ) -> Result<Image, String> {
         let max = self.device.limits().max_texture_dimension_2d;
 
         if width > max || height > max {
             return Err(format!("a target of {width} × {height}, past {max}"));
+        }
+        // `Mips` draws RGBA8 colors only
+        if mipmapped && target_format != TargetFormat::Colors {
+            return Err(format!("a target of {target_format:?} mipmapped"));
         }
 
         let (format, usage, aspect) = match target_format {
@@ -478,11 +500,23 @@ impl Memory {
                 height: height.max(1),
                 depth_or_array_layers: layers.map_or(1, array_layers),
             },
-            mip_level_count: 1,
+            // Its mipmaps computed after the passes into its layers (`make_mips`)
+            mip_level_count: if mipmapped {
+                width.max(height).max(1).ilog2() + 1
+            } else {
+                1
+            },
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format,
-            usage: usage | wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            usage: usage
+                | wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::TEXTURE_BINDING
+                | if mipmapped {
+                    wgpu::TextureUsages::STORAGE_BINDING
+                } else {
+                    wgpu::TextureUsages::empty()
+                },
             view_formats: &[],
         });
         // The view a group binds; a pass draws into the texture's whole (`Objects::attachment`)
@@ -668,11 +702,17 @@ impl Gpu for Memory {
     }
 
     fn target(&self, target_format: TargetFormat, size: (u32, u32)) -> Result<Image, String> {
-        self.target_of(target_format, size, None)
+        self.target_of(target_format, size, (None, false))
     }
 
-    fn target_layers(&self, target_format: TargetFormat, size: (u32, u32), layers: u32) -> Result<Image, String> {
-        self.target_of(target_format, size, Some(layers))
+    fn target_layers(
+        &self,
+        target_format: TargetFormat,
+        size: (u32, u32),
+        layers: u32,
+        mipmapped: bool,
+    ) -> Result<Image, String> {
+        self.target_of(target_format, size, (Some(layers), mipmapped))
     }
 
     fn write_region(&self, atlas: &Image, layer: u32, (x, y): (u32, u32), (width, height): (u32, u32), bytes: &[u8]) {
@@ -729,10 +769,10 @@ impl Gpu for Memory {
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: Mips::FORMAT,
-            // Drawn into: its mipmaps, each level from the one above it
+            // Written by the compute pass of its mipmaps, each level from the one above it
             usage: wgpu::TextureUsages::TEXTURE_BINDING
                 | wgpu::TextureUsages::COPY_DST
-                | wgpu::TextureUsages::RENDER_ATTACHMENT,
+                | wgpu::TextureUsages::STORAGE_BINDING,
             view_formats: &[],
         });
 
@@ -752,7 +792,7 @@ impl Gpu for Memory {
                 .device
                 .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("mips") });
 
-            mips.generate(&self.device, &mut encoder, &texture);
+            mips.generate(&self.device, &mut encoder, (&texture, &[0]));
             self.queue.submit([encoder.finish()]);
         }
 
@@ -877,7 +917,7 @@ impl Gpu for Memory {
                     .device
                     .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("mips") });
 
-                mips.generate(&self.device, &mut encoder, texture);
+                mips.generate(&self.device, &mut encoder, (texture, &[layer]));
                 self.queue.submit([encoder.finish()]);
             }
         }
@@ -920,10 +960,11 @@ impl Gpu for Memory {
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: Mips::FORMAT,
-            // Copied into from the browser's images (a render attachment, as their copies ask), its mipmaps drawn
+            // Copied into from the browser's images (a render attachment, as their copies ask), its mipmaps computed
             usage: wgpu::TextureUsages::TEXTURE_BINDING
                 | wgpu::TextureUsages::COPY_DST
-                | wgpu::TextureUsages::RENDER_ATTACHMENT,
+                | wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::STORAGE_BINDING,
             view_formats: &[],
         });
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());

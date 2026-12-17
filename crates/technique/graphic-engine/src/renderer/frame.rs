@@ -577,6 +577,7 @@ fn depth_target<'a>((color, depth): (&'a Image, &'a Image)) -> Target<'a> {
             load: false,
             keep: true,
         },
+        mips: &[],
     }
 }
 
@@ -690,6 +691,7 @@ fn ground_node<'a, View>(scene: &Scene<'a, View>, targets: &'a Targets, name: &'
                 load: false,
                 keep: true,
             },
+            mips: &[],
         }),
         parts: vec![Part {
             node: name,
@@ -883,6 +885,7 @@ mod tests {
                 load_colors: false,
                 keep_colors: true,
                 depth_ops: isard_rhi::encode::DepthOps::default(),
+                mips: &[],
             })
         }
     }

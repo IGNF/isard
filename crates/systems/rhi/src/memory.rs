@@ -718,12 +718,20 @@ pub trait Gpu {
     fn target(&self, format: TargetFormat, size: (u32, u32)) -> Result<Image, String>;
 
     /// An array of `layers` targets of `format` at `size`, as one image (its layers drawn into one at a time:
-    /// `graph::Target::layer`, read whole as an array)
+    /// `graph::Target::layer`, read whole as an array). When `mipmapped` (`TargetFormat::Colors` only: a composed
+    /// page, seen from afar without shimmering), it has a mip chain, which the backend draws from the layer's first
+    /// level after each pass that asks for it (`PassInto::mips`)
     ///
     /// # Errors
     ///
-    /// When it passes the device's largest texture
-    fn target_layers(&self, format: TargetFormat, size: (u32, u32), layers: u32) -> Result<Image, String>;
+    /// When it passes the device's largest texture, or another format than colors is mipmapped
+    fn target_layers(
+        &self,
+        format: TargetFormat,
+        size: (u32, u32),
+        layers: u32,
+        mipmapped: bool,
+    ) -> Result<Image, String>;
 
     /// Asks for the bytes of `image`'s region (`x`, `y`, width, height, texels), read once the GPU has drawn what
     /// this frame draws there: the picking's pixels, a probe's

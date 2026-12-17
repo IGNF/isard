@@ -1,16 +1,17 @@
 //! The renderer's ground (`isard_graphic_engine::renderer::ground`) against its characterization
-//! (`tests/fixtures/ground-draws.json`, recorded on the scene's ground before slice 14.3): the relief's ground alone
-//! over the tiles given, stacks of raster sources over the relief or flat, the relief round a viewshed's observers
-//! (`xyz::ground::draw_around`); the same draws, instances, uniforms, lists and runs. Here because the views and the
-//! observers' tiles are the map's, the ground the graphic engine's.
+//! (`tests/fixtures/ground-draws.json`, recorded on the scene's ground before slice 14.3, recorded again when slice
+//! 15.1 composed a group's layers into pages, its `about` saying what changed): the relief's ground alone over the
+//! tiles given, groups of raster sources over the relief or flat, the relief round a viewshed's observers
+//! (`xyz::ground::draw_around`); the same draws, instances, uniforms, lists, compositions and runs. Here because the
+//! views and the observers' tiles are the map's, the ground the graphic engine's. `ISARD_UPDATE=1` records it again.
 
 use isard_graphic_engine::renderer::draw::DrawList;
 use isard_graphic_engine::renderer::ground::{Clock, Ground, GroundSource, Look};
-use isard_graphic_engine::renderer::pages::{Sample, Tile};
+use isard_graphic_engine::renderer::pages::{Pool, Sample, Tile};
 use isard_layers::xyz::ground::{draw_around, ground_view};
 use isard_map::camera::Camera;
 use isard_map::camera::tiles::TileId;
-use isard_rhi::memory::{Image, Object, Released};
+use isard_rhi::memory::{ArrayFormat, Numbers, Object};
 use serde_json::{Value as Json, json};
 
 fn fixture(name: &str) -> Json {
@@ -43,14 +44,14 @@ fn tiles(value: &Json) -> Vec<Tile> {
 /// A source of the fixture: what it has on a tile and where the relief's altitudes of a tile are, both computed from
 /// the tile alone (the fixture's `about`)
 struct Source {
-    pool: Image,
+    pool: Pool,
     max_z: u8,
     tiles: Vec<Tile>,
     look: Look,
 }
 
 impl GroundSource for Source {
-    fn pool(&self) -> &Image {
+    fn pool(&self) -> &Pool {
         &self.pool
     }
 
@@ -132,7 +133,8 @@ fn ground_json(ground: &Ground, view: &isard_map::camera::View) -> Json {
                 "count": d.count,
                 "lifted": d.lifted,
                 "around": d.around,
-                "pools": d.pools.map(object),
+                "pages": object(d.pages),
+                "compositions": ground.compositions(k).into_iter().map(|(list, _)| list_json(list)).collect::<Vec<_>>(),
                 "heights": object(d.heights),
                 "kept": d.kept.as_ref().map(|runs| runs.iter().map(|r| [r.start, r.end]).collect::<Vec<_>>()),
                 "list": list_json(&ground.list(k, &ground_view(view))),
@@ -164,7 +166,10 @@ fn the_ground_records_the_draws_the_scene_s_ground_recorded() {
         fade_ms: 200.0,
     };
 
-    for scene in fixture("ground-draws.json")["scenes"].as_array().expect("scenes") {
+    let mut recorded = fixture("ground-draws.json");
+    let update = std::env::var_os("ISARD_UPDATE").is_some();
+
+    for scene in recorded["scenes"].as_array_mut().expect("scenes") {
         let recorded_view = views["views"]
             .as_array()
             .expect("views")
@@ -173,8 +178,11 @@ fn the_ground_records_the_draws_the_scene_s_ground_recorded() {
             .expect("the view");
         let view = camera(&recorded_view["camera"]).view();
         let relief = scene["relief"].as_f64().map(|e| e as f32);
+        // The pools' images numbered in order: the relief's first, then the sources', then the composed pages'
+        let gpu = Numbers::default();
+        let pool = || Pool::new(&gpu, ArrayFormat::Rgba8, 256, 256).expect("a pool");
         let mut terrain = Source {
-            pool: Image::new(9, Released::default()),
+            pool: pool(),
             max_z: 15,
             tiles: Vec::new(),
             look: Look {
@@ -201,7 +209,7 @@ fn the_ground_records_the_draws_the_scene_s_ground_recorded() {
                     let look: [f32; 4] = serde_json::from_value(s["look"].clone()).expect("look");
 
                     Source {
-                        pool: Image::new(s["pool"].as_u64().expect("pool") as u32, Released::default()),
+                        pool: pool(),
                         max_z: s["maxZ"].as_u64().expect("level") as u8,
                         tiles: tiles(&s["tiles"]),
                         look: Look {
@@ -220,6 +228,7 @@ fn the_ground_records_the_draws_the_scene_s_ground_recorded() {
             let mut stack: Vec<&mut Source> = sources.iter_mut().collect();
 
             ground.draw(
+                &gpu,
                 &ground_view(&view),
                 &mut stack,
                 relief.map(|e| (&mut terrain, e)),
@@ -237,6 +246,18 @@ fn the_ground_records_the_draws_the_scene_s_ground_recorded() {
             }
         }
 
-        assert!(ground_json(&ground, &view) == scene["recorded"], "{}", scene["name"]);
+        if update {
+            scene["recorded"] = ground_json(&ground, &view);
+        } else {
+            assert!(ground_json(&ground, &view) == scene["recorded"], "{}", scene["name"]);
+        }
+    }
+    if update {
+        let path = format!(
+            "{}/../../../tests/fixtures/ground-draws.json",
+            env!("CARGO_MANIFEST_DIR")
+        );
+
+        std::fs::write(path, serde_json::to_string_pretty(&recorded).expect("JSON")).expect("the fixture written");
     }
 }

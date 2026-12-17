@@ -40,12 +40,10 @@ pub enum ModelPart {
     Shadow,
 }
 
-/// Raster layers composited in one draw of the ground (its instance's attributes: 3 a layer and 4 more, of WebGL2's 16)
-pub const STACK: usize = 4;
-/// Floats of an instance of the ground (a tile): its rect on the plane (4) and in Mercator (4), then a layer's (11
-/// each: the former core's `raster::cache::Sample::write`), then its heights: offset (2), scale (1) and slot (1) in the
-/// elevation pool
-pub const INSTANCE: usize = 8 + STACK * 11 + 4;
+/// Floats of an instance of the ground (a tile): its rect on the plane (4) and in Mercator (4), then the page it reads
+/// (11: `pages::Sample::write`, a layer's own or a group's composed), then its heights: offset (2), scale (1) and slot
+/// (1) in the elevation pool
+pub const INSTANCE: usize = 8 + 11 + 4;
 
 /// The blocks' vertex (`city::extrusion::Block`, its size checked where both are known: `isard-scene`): offset,
 /// centroid, feature, level, shade, along, roof
@@ -835,6 +833,18 @@ const REPROJECTION: [Step; 1] = [Step {
     blend: Blend::Replace,
 }];
 
+/// A raster layer drawn into a composed page (`Material::ComposePage`), over the page: premultiplied, over the layers
+/// drawn into it before
+const COMPOSE_PAGE: [Step; 1] = [Step {
+    vertex: "vertex",
+    fragment: "fragment",
+    depth_write: false,
+    compare: Compare::Always,
+    stencil: Stencil::None,
+    colors: true,
+    blend: Blend::Premultiplied,
+}];
+
 /// The part of a vector tile's box drawing its pixels' colors over the relief (`Material::VectorPixels`)
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PixelPart {
@@ -1014,39 +1024,40 @@ const GRID_ATTRIBUTES: [Attribute; 1] = [Attribute {
     offset: 0,
 }];
 
-/// A tile of the ground (`raster::INSTANCE` floats): its rects (locations 1, 2), then a layer's uv, its stand-in's
-/// and their slots (3 each), then the heights (15)
-const TILE_ATTRIBUTES: [Attribute; 3 + 3 * STACK] = tile_attributes();
-
-const fn tile_attributes() -> [Attribute; 3 + 3 * STACK] {
-    const fn at(format: Format, offset: u32, location: u32) -> Attribute {
-        Attribute {
-            location,
-            format,
-            offset,
-        }
-    }
-
-    // A layer's 11 floats, after the two rects
-    const LAYER_BYTES: u32 = 11 * 4;
-
-    let mut out = [at(Format::Float32x4, 0, 1); 3 + 3 * STACK];
-    let mut layer = 0;
-
-    out[1] = at(Format::Float32x4, 16, 2);
-    while layer < STACK {
-        let base = 32 + layer as u32 * LAYER_BYTES;
-        let location = 3 + 3 * layer as u32;
-
-        out[2 + 3 * layer] = at(Format::Float32x4, base, location);
-        out[3 + 3 * layer] = at(Format::Float32x4, base + 16, location + 1);
-        out[4 + 3 * layer] = at(Format::Float32x3, base + 32, location + 2);
-        layer += 1;
-    }
-    out[2 + 3 * STACK] = at(Format::Float32x4, 32 + STACK as u32 * LAYER_BYTES, 15);
-
-    out
-}
+/// A tile of the ground (`INSTANCE` floats): its rects (locations 1, 2), the uv of its page, of its page's stand-in and
+/// their slots (3, 4, 5), then the heights (6)
+const TILE_ATTRIBUTES: [Attribute; 6] = [
+    Attribute {
+        location: 1,
+        format: Format::Float32x4,
+        offset: 0,
+    },
+    Attribute {
+        location: 2,
+        format: Format::Float32x4,
+        offset: 16,
+    },
+    Attribute {
+        location: 3,
+        format: Format::Float32x4,
+        offset: 32,
+    },
+    Attribute {
+        location: 4,
+        format: Format::Float32x4,
+        offset: 48,
+    },
+    Attribute {
+        location: 5,
+        format: Format::Float32x3,
+        offset: 64,
+    },
+    Attribute {
+        location: 6,
+        format: Format::Float32x4,
+        offset: 76,
+    },
+];
 
 /// A line layer's piece (`scene::pieces::Piece`): its ends, their fractions, its line
 const LINE_PIECE_ATTRIBUTES: [Attribute; 3] = [
@@ -1320,6 +1331,7 @@ impl Material {
             Self::VectorGround => Shader::VectorGround,
             Self::RasterMask { .. } => Shader::RasterMask,
             Self::RasterReprojection => Shader::RasterReprojection,
+            Self::ComposePage => Shader::ComposePage,
             Self::VectorPixels { .. } => Shader::VectorPixels,
             Self::Flow => Shader::Flow,
             Self::Symbols { .. } => Shader::Symbols,
@@ -1372,15 +1384,15 @@ impl Material {
                 colors: &[TargetFormat::GroundPoints],
                 depth: Some(TargetFormat::Depth),
             },
-            // A pool's slot alone
-            Self::RasterReprojection => Offscreen {
-                colors: &[TargetFormat::Colors],
-                depth: None,
-            },
             // A pool's slot, its stencil
             Self::VectorPixels { .. } | Self::RasterMask { .. } => Offscreen {
                 colors: &[TargetFormat::Colors],
                 depth: Some(TargetFormat::Depth),
+            },
+            // A pool's slot alone, a composed page's slot
+            Self::RasterReprojection | Self::ComposePage => Offscreen {
+                colors: &[TargetFormat::Colors],
+                depth: None,
             },
             _ => Offscreen {
                 colors: &[TargetFormat::Packed, TargetFormat::Packed],
@@ -1408,6 +1420,7 @@ impl Material {
                 | Self::Projector
                 | Self::RasterMask { .. }
                 | Self::RasterReprojection
+                | Self::ComposePage
         )
     }
 
@@ -1512,7 +1525,8 @@ impl Material {
             | Self::VectorGround
             | Self::Panorama
             | Self::Projector
-            | Self::RasterMask { part: MaskPart::Cover } => Vertices {
+            | Self::RasterMask { part: MaskPart::Cover }
+            | Self::ComposePage => Vertices {
                 buffers: &[],
                 topology: Topology::Triangles,
                 front: Winding::Counterclockwise,
@@ -1614,7 +1628,8 @@ impl Material {
                 | Self::VectorGround
                 | Self::VectorPixels { .. }
                 | Self::RasterMask { .. }
-                | Self::RasterReprojection,
+                | Self::RasterReprojection
+                | Self::ComposePage,
                 _,
             ) => screen_steps(self, pass),
             (
@@ -1673,6 +1688,7 @@ const fn screen_steps(material: Material, pass: Pass) -> &'static [Step] {
         (Material::RasterMask { part: MaskPart::Box }, Pass::Offscreen) => &MASK_BOX,
         (Material::RasterMask { part: MaskPart::Cover }, Pass::Offscreen) => &MASK_COVER,
         (Material::RasterReprojection, Pass::Offscreen) => &REPROJECTION,
+        (Material::ComposePage, Pass::Offscreen) => &COMPOSE_PAGE,
         _ => &[],
     }
 }
@@ -1863,6 +1879,7 @@ mod tests {
             Material::RasterMask { part: MaskPart::Box },
             Material::RasterMask { part: MaskPart::Cover },
             Material::RasterReprojection,
+            Material::ComposePage,
         ];
 
         for material in materials {

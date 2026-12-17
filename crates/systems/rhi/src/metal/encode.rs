@@ -16,11 +16,11 @@ use crate::memory::{Buffer, Group, Image};
 use crate::pipeline::{Step, Vertices};
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
-use objc2_foundation::NSString;
+use objc2_foundation::{NSRange, NSString};
 use objc2_metal::{
-    MTLBuffer, MTLClearColor, MTLCommandBuffer, MTLCommandEncoder, MTLCompareFunction, MTLComputeCommandEncoder,
-    MTLComputePipelineState, MTLCullMode, MTLDevice, MTLIndexType, MTLLibrary, MTLLoadAction, MTLPixelFormat,
-    MTLRenderCommandEncoder, MTLRenderPassDescriptor, MTLSamplerDescriptor, MTLSamplerMinMagFilter,
+    MTLBlitCommandEncoder, MTLBuffer, MTLClearColor, MTLCommandBuffer, MTLCommandEncoder, MTLCompareFunction,
+    MTLComputeCommandEncoder, MTLComputePipelineState, MTLCullMode, MTLDevice, MTLIndexType, MTLLibrary, MTLLoadAction,
+    MTLPixelFormat, MTLRenderCommandEncoder, MTLRenderPassDescriptor, MTLSamplerDescriptor, MTLSamplerMinMagFilter,
     MTLSamplerMipFilter, MTLSamplerState, MTLScissorRect, MTLSize, MTLStorageMode, MTLStoreAction, MTLTexture,
     MTLTextureDescriptor, MTLTextureType, MTLTextureUsage, MTLWinding,
 };
@@ -681,6 +681,44 @@ impl<'e> MetalCommands<'e> {
     }
 }
 
+impl MetalCommands<'_> {
+    /// Makes the mipmaps of `layers` of each of `colors` from their first level (the pages composed this frame), with
+    /// one blit encoder, through a view of each layer alone: `generateMipmaps` on the array would make every layer's
+    fn make_mips(&self, colors: &[&ProtocolObject<dyn MTLTexture>], layers: &[u32]) -> Result<(), String> {
+        let mipmapped = colors
+            .iter()
+            .filter(|color| color.mipmapLevelCount() > 1)
+            .collect::<Vec<_>>();
+
+        if mipmapped.is_empty() {
+            return Ok(());
+        }
+
+        let blit = self.commands.blitCommandEncoder().ok_or("a blit encoder")?;
+
+        for (color, &layer) in mipmapped
+            .iter()
+            .flat_map(|color| layers.iter().map(move |layer| (color, layer)))
+        {
+            // SAFETY: all of the texture's levels, one of its slices (a layer drawn this frame, within its array)
+            let view = unsafe {
+                color.newTextureViewWithPixelFormat_textureType_levels_slices(
+                    color.pixelFormat(),
+                    MTLTextureType::Type2D,
+                    NSRange::new(0, color.mipmapLevelCount()),
+                    NSRange::new(layer as usize, 1),
+                )
+            }
+            .ok_or("a view of a page's layer")?;
+
+            blit.generateMipmapsForTexture(&view);
+        }
+        blit.endEncoding();
+
+        Ok(())
+    }
+}
+
 impl Commands<MetalPipelines> for MetalCommands<'_> {
     type Pass<'p> = MetalPass<'p>;
     type Compute<'p> = MetalCompute<'p>;
@@ -714,6 +752,9 @@ impl Commands<MetalPipelines> for MetalCommands<'_> {
         let drawn = draw(&mut encoder);
 
         encoder.end();
+        if !into.mips.is_empty() {
+            self.make_mips(&colors, into.mips)?;
+        }
 
         Ok(drawn)
     }

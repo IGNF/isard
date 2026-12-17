@@ -91,7 +91,7 @@ impl Caps {
     /// When the GPU makes no target of `CAP_PX` a side
     pub fn new(memory: &Memory, grid: Rc<Grid>, url: String) -> Result<Self, String> {
         let device = memory.device();
-        let image = memory.target_layers(TargetFormat::Colors, (CAP_PX, CAP_PX), 2)?;
+        let image = memory.target_layers(TargetFormat::Colors, (CAP_PX, CAP_PX), 2, false)?;
         let view = memory
             .objects()
             .view(image.object())

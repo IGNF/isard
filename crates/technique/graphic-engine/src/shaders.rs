@@ -31,10 +31,12 @@ pub const HEAT_SCALE: f64 = 0.25;
 pub enum Shader<'a> {
     /// The frame's stencil cleared
     StencilClear,
-    /// The ground: a stack of raster layers over the relief
+    /// The ground: the page of each tile over the relief
     RasterCompose,
     /// A raster layer's mask cut into its pool
     RasterMask,
+    /// A raster layer drawn into a composed page of the ground
+    ComposePage,
     /// The globe under the tiles and its polar caps
     Globe,
     /// The space behind the globe
@@ -148,6 +150,7 @@ impl Shader<'_> {
             Self::Interned(_) => "custom material",
             Self::RasterCompose => "raster",
             Self::RasterMask => "raster mask",
+            Self::ComposePage => "compose page",
             Self::Globe => "globe",
             Self::Space => "space",
             Self::Atmosphere { .. } => "atmosphere",
@@ -202,6 +205,7 @@ impl Shader<'_> {
                 include_str!("shaders/layers/raster/compose.wgsl")
             ),
             Self::RasterMask => RASTER_MASK.to_owned(),
+            Self::ComposePage => include_str!("shaders/layers/raster/compose_page.wgsl").to_owned(),
             Self::Globe => concat!(
                 include_str!("shaders/passes/backdrop/globe.wgsl"),
                 include_str!("shaders/passes/backdrop/caps.wgsl")

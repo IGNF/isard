@@ -94,13 +94,14 @@ fn number(shader: &Shader) -> usize {
         Shader::Custom => 37,
         Shader::CustomPick => 38,
         Shader::XrEye => 39,
-        Shader::RasterReprojection => 40,
-        Shader::Interned(_) => 41,
+        Shader::Interned(_) => 40,
+        Shader::ComposePage => 41,
+        Shader::RasterReprojection => 42,
     }
 }
 
 /// The modules `number` knows
-const MODULES: usize = 42;
+const MODULES: usize = 43;
 
 /// The shader layer's module whole, as a custom material interns it (`crates/technique/graphic-engine/src/renderer/custom.rs`)
 fn interned(inputs: &str) -> &'static str {
@@ -133,6 +134,7 @@ fn every(inputs: &str) -> Vec<Shader<'_>> {
         Shader::StencilClear,
         Shader::RasterCompose,
         Shader::RasterMask,
+        Shader::ComposePage,
         Shader::Globe,
         Shader::Space,
         Shader::Atmosphere { field_of_view: 0.6435 },

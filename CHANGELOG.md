@@ -574,6 +574,18 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   instances than those in view (whole blocks); the buffer a third of what it was. Instances spread over more than a
   sixteenth of the world in one block (a few planes around the globe) are always drawn. On wgpu and Metal alike: the
   draw list carries the runs.
+- The raster layers draped on the ground are composed into a page a tile (`isard-graphic-engine`'s
+  `renderer::draping`), off the frame and only when what a tile shows changes, then the ground reads one page a tile:
+  the cost of a fragment of the ground no longer grows with the number of layers. Consecutive layers shown in the same
+  columns of the canvas make one draw of the ground whatever their number; past four layers the ground was drawn twice,
+  the second over other tiles, which fought the first in depth over the relief (streaks): gone.
+  The composed pages have their mipmaps, computed after the frame's compositions all at once (one dispatch a level on
+  wgpu, the blit encoder on Metal): a group's layers seen from afar fade to their mean color instead of shimmering, as
+  a single layer still reads its own pool at its only level. The ground reads a page one level sharper than the screen's
+  derivatives give: its first level down to two texels a pixel, as sharp as before, the smaller ones past that, towards
+  the horizon. At most 64 pages are composed again a frame (a burst of
+  tiles arriving, an opacity dragged), the others a frame or a few later; a new page is composed at once. The models'
+  and pictures' mipmaps on wgpu are computed the same way (compute instead of a render pass a level).
 
 ### Added
 
