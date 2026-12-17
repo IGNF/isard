@@ -187,7 +187,6 @@ export abstract class RasterLayerBase extends Layer {
 
   /** @internal Its mask changed (`setMask`): a mask of data on the map, before or now, cuts its tiles as they load */
   protected maskChanged(mask: RasterMask | undefined): void {
-    this.checkMask(mask);
     const reload = this.#dataMasked || isDataMask(mask);
 
     this.#dataMasked = isDataMask(mask);
@@ -201,8 +200,9 @@ export abstract class RasterLayerBase extends Layer {
     return !enginePlans(this.options) && !('raster' in mask && enginePlans(mask.raster.options));
   }
 
-  /** Throws where its mask is data on the map it cannot be cut by (`cutBy`) */
-  private checkMask(mask: RasterMask | undefined): void {
+  /** @internal Throws where its mask is data on the map it cannot be cut by (`cutBy`): before `setMask` keeps or sends
+   * anything, and at its creation */
+  protected checkMask(mask: RasterMask | undefined): void {
     if (isDataMask(mask) && !this.cutBy(mask)) {
       throw new Error(
         'isard: a raster in another grid than Web Mercator can neither be masked by data on the map nor mask another raster yet: use a mask of polygons',

@@ -437,6 +437,8 @@ describe('options', () => {
       message,
     );
     expect(() => moon.setMask({ raster: tiles })).toThrow(message);
+    // Refused before anything is kept or sent
+    expect(moon.getMask()).toBeUndefined();
     // Polygons are the engine's: they cut it
     expect(() => moon.setMask({ polygons: [] })).not.toThrow();
   });

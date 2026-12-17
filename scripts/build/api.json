@@ -5636,6 +5636,7 @@
         },
         {
           "api": {
+            "check": "checkMask",
             "companion": "maskChanged",
             "convert": "sendMask",
             "setting": "mask"
