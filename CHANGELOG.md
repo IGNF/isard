@@ -7,11 +7,6 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
-- The native application plays videos in the scene: `--video JSON` takes `map.addVideo`'s options (the video and its
-  KLV metadata each a URL or a file's path, or a `camera` or `corners`), on wgpu and on Metal. Its frames come from a
-  new port of `isard-system`, `VideoDecode` (a video's frame at a time), given by AVFoundation on Apple's systems;
-  Linux and Windows answer "videos are not available on this OS yet". The map's clock drives the video, as Cesium's
-  `VideoSynchronizer` does.
 - `Tiles3dLayer.coverage(area)`: where the layer's tiles stand inside a box, read from the tree the layer streams (down
   to its external tilesets' children: the cities of the IGN's Bâtiments 3D), its tilesets there read whether in view or
   not. The vector tiles' `buildings3d` takes it, in place of a second download of the `tileset.json` by the page
@@ -43,13 +38,30 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `--projected-image` (`map.addProjectedImage`'s, a photo thrown from its camera) and `--panoramas`
   (`map.addPanoramas`' 360° photos, the first shown). Their state and frame are shared by both renderers
   (`isard_engine::imagery`), and the frame's walk draws them: each projector's depth before the frame, the images over it.
+
 - The native application shows the basemap's icons (road shields, points of interest) on wgpu and on Metal, as the
   page does. A style's sprites are now read by the engine on every host (`isard_layers::maplibre_style::sprites`): the host
   fetches a sprite's index and decodes its sheet (the page: `createImageBitmap`; natively: the `image` crate), the
   engine reads the index and cuts each image into the icon atlas the first time a label or a pattern shows it. The
   page's own cutting (`cartography/icons.ts`) is gone.
 
+- The native application plays videos in the scene: `--video JSON` takes `map.addVideo`'s options (the video and its
+  KLV metadata each a URL or a file's path, or a `camera` or `corners`), on wgpu and on Metal. Its frames come from a
+  new port of `isard-system`, `VideoDecode` (a video's frame at a time), given by AVFoundation on Apple's systems;
+  Linux and Windows answer "videos are not available on this OS yet". The map's clock drives the video, as Cesium's
+  `VideoSynchronizer` does.
+
 ### Changed
+
+- Rasters in another grid (the Géoplateforme's Lambert-93 WMTS, tiles in longitudes and latitudes, a WMS in its own
+  CRS, a COG, a GeoPackage's or a NITF's tiles) are planned in Rust, `isard_layers::xyz::reprojection`: which source
+  tiles each Web Mercator tile and polar cap draws from, and where 17 × 17 of its points fall in their mosaic, the
+  points projected by the geodesy module (the CRSs an application registers or computes itself included). The same
+  plans as before (`tests/fixtures/reprojection-plans.json`, recorded from the former planner in TypeScript); the
+  page's loader asks a module of their own for them (`isard_reprojection`, embedded in the package and compiled with
+  the first raster of another grid, so that the map module every map compiles stays as small), until the engine plans
+  its tiles itself. The former drawing of a raster
+  in a projected view's own grid (`isard-core`'s `cartography::grid` and `window`), unused, is gone.
 
 - A GeoJSON symbol layer's labels (`map.addSymbols`) are shaped by the engine, as a vector tile's are: the page
   evaluates the layer's style for each feature and gives it to `labelFeatures` (`isard-layers::labels::features`), which
@@ -510,6 +522,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   compiled at the first Panoramax call, and the page's request rules): `panoramaxSequence(sequence, { api, max,
   around })` only (the `(sequence, apiUrl, max)` form is gone), and `PANORAMAX_API` is no longer exported
   (`panoramaxStyle()` and the functions default to the IGN's instance). `panoramaxStyle()` compiles no module.
+- What the labels' move to Rust left without a caller is gone: the page's style helpers `text`, `zoomStops`,
+  `zoomOnly`, `labelFont`, `styleFonts`, `isBuildings` and `isPolygonLayer` (the engine reads a label's text, font and
+  zoom stops in `isard-layers`; `isard assets` now names fonts with `labels::candidates::label_font`), and the
+  engine's `addGlyphs` export (the page's labels take their glyphs from the engine's glyph ranges; the native picture
+  test still fills the atlas through `Engine::add_glyphs`). The native app sets its labels' style as a `SymbolStyle`
+  rather than eight positional values.
 - A drone video's KLV metadata is read once, by the engine: `addVideo`'s `klv` bytes (or a URL's, once downloaded) go
   to it as they are (`setKlvBytes`), and `video.getPackets()` asks it for the packets it read. The packets no longer
   cross from the imagery module to the page and from the page to the engine as JSON, and a drone video no longer
@@ -518,12 +536,6 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   relief round the projectors, loaded for them wherever the view is, is a list of the frame's walk
   (`SceneImages::observed_relief`) drawn in place of the camera's relief. The native app on Metal now loads that relief
   too, so a projector off screen hides behind the hills it does not see, as on the web.
-- What the labels' move to Rust left without a caller is gone: the page's style helpers `text`, `zoomStops`,
-  `zoomOnly`, `labelFont`, `styleFonts`, `isBuildings` and `isPolygonLayer` (the engine reads a label's text, font and
-  zoom stops in `isard-layers`; `isard assets` now names fonts with `labels::candidates::label_font`), and the
-  engine's `addGlyphs` export (the page's labels take their glyphs from the engine's glyph ranges; the native picture
-  test still fills the atlas through `Engine::add_glyphs`). The native app sets its labels' style as a `SymbolStyle`
-  rather than eight positional values.
 - A model layer's instances are culled by blocks of neighbours, and a view that moves writes nothing to the GPU. The
   instances are written once, block after block of 256 neighbours along the Z curve of their feet
   (`isard_layers::city::models::blocks::InstanceBlocks`, in place of `InstanceSpheres`), each with its index among

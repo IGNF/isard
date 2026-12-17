@@ -1,0 +1,601 @@
+//! A raster in another tile grid (a tile matrix set in Lambert-93, in a polar stereographic projection, in longitudes
+//! and latitudes…, or a WMS asked for a box in its CRS) reprojected into the Web Mercator tiles the engine draws: the
+//! planning half. For each Mercator tile a mesh of 17 × 17 of its points is projected into the source's CRS (289
+//! points a tile whatever its size: the only projection work), the source level whose pixels have the tile's size is
+//! picked, and the source tiles the tile spans are listed. The plan says where each point of the mesh falls in the
+//! mosaic of those tiles; the drawing reads only the plan and knows no projection.
+//!
+//! The mesh is a fixed grid of cells, as Cesium's reprojection is, not `OpenLayers`' adaptive triangulation: the same
+//! cost for every tile, one loop to read, and an interpolation error under the pixel from level 5 on.
+
+use super::template::grid_tile_url;
+use glam::DVec2;
+use isard_geodesy::crs::{Crs, lon_lat, mercator};
+
+/// Cells of the mesh along each side of a tile
+pub const CELLS: usize = 16;
+/// Points of the mesh along each side of a tile
+const POINTS: usize = CELLS + 1;
+/// How many levels finer than the pixel size across the source level may be, where the grid stretches one axis
+/// (towards the poles in longitudes and latitudes)
+const MAX_BOOST: f64 = 8.0;
+/// Pixels of a mosaic at most: a coarser level beyond, nothing if even the coarsest is larger
+const MAX_MOSAIC: f64 = 2048.0 * 2048.0;
+/// The latitude past which Web Mercator's tiles stop and a polar cap begins (degrees)
+pub const CAP_LATITUDE: f64 = 85.051_128_779_806_6;
+
+/// The source's CRS as the planning takes it: points converted in place, two numbers each, NaN where it has none.
+/// `isard_geodesy`'s CRSs natively; in a browser, the page's geodesy module, which holds the CRSs the application
+/// registered or computes itself
+pub trait SourceCrs {
+    /// Longitudes and latitudes (degrees) to the CRS's coordinates (x east, y north)
+    fn forward_points(&mut self, points: &mut [f64]);
+    /// The CRS's coordinates to longitudes and latitudes (degrees)
+    fn inverse_points(&mut self, points: &mut [f64]);
+}
+
+impl SourceCrs for Crs {
+    fn forward_points(&mut self, points: &mut [f64]) {
+        self.forward_strided(points, 2);
+    }
+
+    fn inverse_points(&mut self, points: &mut [f64]) {
+        for p in points.as_chunks_mut::<2>().0 {
+            *p = self.inverse(DVec2::from_array(*p)).to_array();
+        }
+    }
+}
+
+/// One level of a source's grid: its tiles of `tile_width` × `tile_height` pixels from the top-left `origin`
+#[derive(Clone, Debug, PartialEq)]
+pub struct Matrix {
+    /// What replaces `{z}` in the source's URL (a WMTS's `TILEMATRIX`)
+    pub id: String,
+    /// The width of a pixel (CRS units)
+    pub resolution: f64,
+    /// The height of a pixel (CRS units; a GeoTIFF's in longitudes and latitudes differs from its width)
+    pub resolution_y: f64,
+    /// The top-left corner of tile (0, 0): x east, y north (CRS units)
+    pub origin: [f64; 2],
+    /// The width of a tile (pixels)
+    pub tile_width: f64,
+    /// The height of a tile (pixels)
+    pub tile_height: f64,
+    /// Tiles across (infinite: unbounded)
+    pub matrix_width: f64,
+    /// Tiles down (infinite: unbounded)
+    pub matrix_height: f64,
+    /// The tiles the source has, inclusive (first column, first row, last column, last row): none asked outside
+    pub limits: Option<[f64; 4]>,
+}
+
+/// A source's grid ready to plan tiles: its levels, its longitudes and latitudes, and their box in its CRS
+#[derive(Clone, Debug, PartialEq)]
+pub struct Reprojection {
+    /// Its levels, the coarsest first; none for a WMS (one image of each tile's box)
+    pub matrices: Vec<Matrix>,
+    /// Longitudes and latitudes the source covers (west, south, east, north): nothing asked outside
+    pub bounds: Option<[f64; 4]>,
+    /// The bounds in its CRS (minimum x, minimum y, maximum x, maximum y), a little larger for curved edges
+    pub extent: Option<[f64; 4]>,
+}
+
+/// A source tile in a plan: its URL and where it goes in the mosaic (pixels)
+#[derive(Clone, Debug, PartialEq)]
+pub struct Placed {
+    /// Its URL, from the source's template
+    pub url: String,
+    /// Its matrix: an index of `Reprojection::matrices`, none for a WMS's image
+    pub matrix: Option<usize>,
+    /// Its column in its matrix (a WMS's image: the Mercator tile's)
+    pub col: i64,
+    /// Its row in its matrix, from the north (a WMS's image: the Mercator tile's)
+    pub row: i64,
+    /// The left of the rectangle of the mosaic it covers (pixels)
+    pub x: f64,
+    /// The top of that rectangle (pixels)
+    pub y: f64,
+    /// Its width (pixels)
+    pub w: f64,
+    /// Its height (pixels)
+    pub h: f64,
+}
+
+/// How to draw an image of `size` pixels a side (a Mercator tile, a polar cap): the mosaic of the source tiles
+/// (`width` × `height` pixels) and, for each point of the mesh (`CELLS` + 1 rows from the north, x then y), its place
+/// in the mosaic (pixels), NaN where the source's CRS has none
+#[derive(Clone, Debug, PartialEq)]
+pub struct Plan {
+    /// The image's side (pixels)
+    pub size: f64,
+    /// The mosaic's width (pixels)
+    pub width: f64,
+    /// The mosaic's height (pixels)
+    pub height: f64,
+    /// The source tiles and their places in the mosaic
+    pub sources: Vec<Placed>,
+    /// The mosaic's x and y of each point of the mesh
+    pub mesh: Vec<f32>,
+}
+
+/// A box around points, those not finite left out
+#[derive(Clone, Copy)]
+struct Bounds([f64; 4]);
+
+impl Bounds {
+    const EMPTY: Self = Self([f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY]);
+
+    fn add(&mut self, x: f64, y: f64) {
+        if x.is_finite() && y.is_finite() {
+            let [x0, y0, x1, y1] = &mut self.0;
+
+            (*x0, *y0, *x1, *y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
+        }
+    }
+
+    /// The box of points (x, y, x, y…); none without any
+    fn of(points: &[f64]) -> Option<[f64; 4]> {
+        let mut bounds = Self::EMPTY;
+
+        for &[x, y] in points.as_chunks::<2>().0 {
+            bounds.add(x, y);
+        }
+
+        bounds.get()
+    }
+
+    fn get(self) -> Option<[f64; 4]> {
+        (self.0[0] <= self.0[2]).then_some(self.0)
+    }
+}
+
+/// The levels of tiles in longitudes and latitudes, two 256-pixel tiles side by side at level 0, rows from the north
+/// (`WorldCRS84Quad`, NASA's Trek), levels `min` to `max`, `{z}` the level
+#[must_use]
+pub fn equirectangular(min: u8, max: u8) -> Vec<Matrix> {
+    (min..=max)
+        .map(|level| {
+            let n = f64::from(1u32 << level.min(31));
+            let resolution = 180.0 / 256.0 / n;
+
+            Matrix {
+                id: level.to_string(),
+                resolution,
+                resolution_y: resolution,
+                origin: [-180.0, 90.0],
+                tile_width: 256.0,
+                tile_height: 256.0,
+                matrix_width: 2.0 * n,
+                matrix_height: n,
+                limits: None,
+            }
+        })
+        .collect()
+}
+
+/// Where a pixel of a polar cap's image lies (`u`, `v` from -1 to 1, rows down; `north` or the south pole): an
+/// azimuthal view of the pole, its disc reaching `CAP_LATITUDE`, as the engine draws it
+#[must_use]
+pub fn cap_lon_lat(north: bool, u: f64, v: f64) -> [f64; 2] {
+    let colatitude = (90.0 - CAP_LATITUDE) * u.hypot(v);
+    let lon = u.atan2(if north { v } else { -v }).to_degrees();
+
+    [lon, if north { 90.0 - colatitude } else { colatitude - 90.0 }]
+}
+
+/// The index in a mesh's numbers of point `i`, `j` (column, row from the north)
+fn at(i: usize, j: usize) -> usize {
+    2 * (j * POINTS + i)
+}
+
+/// CRS units per pixel along the mesh's x and y around its middle (NaN where the CRS has nothing there)
+fn pixel_size(points: &[f64], size: f64) -> (f64, f64) {
+    let c = CELLS / 2;
+    let distance = |p: usize, q: usize| (points[q] - points[p]).hypot(points[q + 1] - points[p + 1]);
+    let step = 2.0 * size / CELLS as f64;
+
+    (
+        distance(at(c - 1, c), at(c + 1, c)) / step,
+        distance(at(c, c - 1), at(c, c + 1)) / step,
+    )
+}
+
+/// The box (CRS) of the points an image samples: the centers of its edge pixels, interpolated in the mesh as the
+/// drawing does, and the inner points of the mesh (should the projection bend); within `clip`, none if empty
+fn sampled(points: &[f64], size: f64, clip: [f64; 4]) -> Option<[f64; 4]> {
+    let mut bounds = Bounds::EMPTY;
+
+    for j in 1..CELLS {
+        for i in 1..CELLS {
+            bounds.add(points[at(i, j)], points[at(i, j) + 1]);
+        }
+    }
+
+    let cell = size / CELLS as f64;
+    let mut add = |px: f64, py: f64| {
+        let (fx, fy) = (px / cell, py / cell);
+        let (i, j) = (
+            (fx.floor() as usize).min(CELLS - 1),
+            (fy.floor() as usize).min(CELLS - 1),
+        );
+        let (tx, ty) = (fx - i as f64, fy - j as f64);
+        let along = |k: usize| {
+            let top = points[at(i, j) + k] + (points[at(i + 1, j) + k] - points[at(i, j) + k]) * tx;
+            let bottom = points[at(i, j + 1) + k] + (points[at(i + 1, j + 1) + k] - points[at(i, j + 1) + k]) * tx;
+
+            top + (bottom - top) * ty
+        };
+
+        bounds.add(along(0), along(1));
+    };
+    let mut p = 0.5;
+
+    while p < size {
+        add(p, 0.5);
+        add(p, size - 0.5);
+        add(0.5, p);
+        add(size - 0.5, p);
+        p += 1.0;
+    }
+
+    let b = bounds.get()?;
+    let out = [
+        b[0].max(clip[0]),
+        b[1].max(clip[1]),
+        b[2].min(clip[2]),
+        b[3].min(clip[3]),
+    ];
+
+    (out[0] <= out[2] && out[1] <= out[3]).then_some(out)
+}
+
+/// The plan of a WMS's image of `size` pixels: one image of the mesh's box `b` (in the source's CRS), a pixel larger
+/// on each side; `key` names it in the URL (`{z}`, `{x}`, `{y}`)
+fn one_image(template: &str, key: (i64, i64, i64), size: f64, points: &[f64], b: [f64; 4]) -> Plan {
+    let (sx, sy) = pixel_size(points, size);
+    let m = if sx.is_finite() && sy.is_finite() {
+        sx.max(sy)
+    } else {
+        0.0
+    };
+    let [x0, y0, x1, y1] = [b[0] - m, b[1] - m, b[2] + m, b[3] + m];
+    let mesh = points
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .flat_map(|p| {
+            [
+                ((p[0] - x0) / (x1 - x0) * size) as f32,
+                ((y1 - p[1]) / (y1 - y0) * size) as f32,
+            ]
+        })
+        .collect();
+    let (z, x, y) = key;
+    let url = grid_tile_url(template, &z.to_string(), (x, y), [x0, y0, x1, y1], (size, size));
+    let source = Placed {
+        url,
+        matrix: None,
+        col: x,
+        row: y,
+        x: 0.0,
+        y: 0.0,
+        w: size,
+        h: size,
+    };
+
+    Plan {
+        size,
+        width: size,
+        height: size,
+        sources: vec![source],
+        mesh,
+    }
+}
+
+impl Reprojection {
+    /// The grid of `matrices` (in any order) over `bounds` (longitudes and latitudes) in `crs`
+    pub fn new(mut matrices: Vec<Matrix>, bounds: Option<[f64; 4]>, crs: &mut dyn SourceCrs) -> Self {
+        matrices.sort_by(|a, b| b.resolution.total_cmp(&a.resolution));
+
+        // The bounds' outline and inside projected: the box of the CRS around them, a little larger (curved edges)
+        let extent = bounds.and_then(|[w, s, e, n]| {
+            let mut points = Vec::with_capacity(2 * 81);
+
+            for i in 0..=8 {
+                for j in 0..=8 {
+                    points.extend([w + (e - w) * f64::from(i) / 8.0, s + (n - s) * f64::from(j) / 8.0]);
+                }
+            }
+            crs.forward_points(&mut points);
+
+            let b = Bounds::of(&points)?;
+            let margin = 0.01 * (b[2] - b[0]).max(b[3] - b[1]);
+
+            Some([b[0] - margin, b[1] - margin, b[2] + margin, b[3] + margin])
+        });
+
+        Self {
+            matrices,
+            bounds,
+            extent,
+        }
+    }
+
+    /// The plan of Mercator tile `z/x/y` (`size` pixels a side) from a source of URL `template`; none where the
+    /// source has nothing
+    pub fn plan_tile(
+        &self,
+        template: &str,
+        (z, x, y): (u8, u32, u32),
+        size: f64,
+        crs: &mut dyn SourceCrs,
+    ) -> Option<Plan> {
+        let tiles = f64::from(1u32 << z.min(31));
+        let (x, y) = (f64::from(x), f64::from(y));
+        let lon_lat_at = |u: f64, v: f64| lon_lat(DVec2::new(u / tiles, v / tiles));
+
+        if let Some([w, s, e, n]) = self.bounds {
+            let (north_west, south_east) = (lon_lat_at(x, y), lon_lat_at(x + 1.0, y + 1.0));
+
+            if south_east.x <= w || north_west.x >= e || north_west.y <= s || south_east.y >= n {
+                return None;
+            }
+        }
+
+        let key = (i64::from(z), x as i64, y as i64);
+        let step = 1.0 / CELLS as f64;
+
+        self.plan_mesh(template, key, size, None, crs, |i, j| {
+            lon_lat_at(x + i as f64 * step, y + j as f64 * step).to_array()
+        })
+    }
+
+    /// Whether the source reaches past `CAP_LATITUDE` towards the `north` or the south pole (it does without bounds)
+    #[must_use]
+    pub fn reaches_cap(&self, north: bool) -> bool {
+        self.bounds
+            .is_none_or(|[_, s, _, n]| if north { n > CAP_LATITUDE } else { s < -CAP_LATITUDE })
+    }
+
+    /// The plan of a polar cap's image (`north` or the south pole, `size` pixels a side) from a source of URL
+    /// `template`; none where the source does not reach past `CAP_LATITUDE`
+    pub fn plan_cap(&self, template: &str, north: bool, size: f64, crs: &mut dyn SourceCrs) -> Option<Plan> {
+        if !self.reaches_cap(north) {
+            return None;
+        }
+
+        // The size of its pixels in the source CRS, along a meridian at the disc's edge (at the pole, the middle of
+        // the image, the longitudes meet: the pixel size there says nothing)
+        let step = 2.0 * (90.0 - CAP_LATITUDE) / size;
+        let edge = if north { CAP_LATITUDE } else { -CAP_LATITUDE };
+        let mut points = [0.0, edge, 0.0, if north { edge + step } else { edge - step }];
+
+        crs.forward_points(&mut points);
+
+        let pixel = (points[2] - points[0]).hypot(points[3] - points[1]);
+        let pixel = (pixel.is_finite() && pixel > 0.0).then_some(pixel);
+        let key = (-1, i64::from(!north), 0);
+
+        self.plan_mesh(template, key, size, pixel, crs, |i, j| {
+            let at = |k: usize| 2.0 * k as f64 / CELLS as f64 - 1.0;
+
+            cap_lon_lat(north, at(i), at(j))
+        })
+    }
+
+    /// The plan of an image of `size` pixels whose mesh point `i`, `j` (0 to `CELLS`) lies at `lon_lat(i, j)`; `key`
+    /// names it in a WMS's URL (`{z}`, `{x}`, `{y}`); `pixel`: the size of its pixels in the source's CRS (by default
+    /// measured around its middle)
+    fn plan_mesh(
+        &self,
+        template: &str,
+        key: (i64, i64, i64),
+        size: f64,
+        pixel: Option<f64>,
+        crs: &mut dyn SourceCrs,
+        lon_lat: impl Fn(usize, usize) -> [f64; 2],
+    ) -> Option<Plan> {
+        // The mesh in the source's CRS
+        let mut points = vec![0.0; 2 * POINTS * POINTS];
+
+        for j in 0..POINTS {
+            for i in 0..POINTS {
+                let [lon, lat] = lon_lat(i, j);
+
+                (points[at(i, j)], points[at(i, j) + 1]) = (lon, lat);
+            }
+        }
+        crs.forward_points(&mut points);
+
+        let outer = Bounds::of(&points)?;
+        let b = match self.extent {
+            Some(e) => {
+                let b = [
+                    outer[0].max(e[0]),
+                    outer[1].max(e[1]),
+                    outer[2].min(e[2]),
+                    outer[3].min(e[3]),
+                ];
+
+                if b[0] >= b[2] || b[1] >= b[3] {
+                    return None;
+                }
+                b
+            }
+            None => outer,
+        };
+        if self.matrices.is_empty() {
+            Some(one_image(template, key, size, &points, b))
+        } else {
+            self.plan_levels(template, size, pixel, &points, b)
+        }
+    }
+
+    /// The plan of an image from the source's levels: the level of its pixel size (`pixel`, else measured in the
+    /// mesh), coarser while the mosaic would be too large; `b` the box of its mesh within the source's extent
+    fn plan_levels(&self, template: &str, size: f64, pixel: Option<f64>, points: &[f64], b: [f64; 4]) -> Option<Plan> {
+        let (sx, sy) = pixel_size(points, size);
+        let measured = sx.is_finite() && sy.is_finite();
+        // The level of the same pixel size, along the axis the grid stretches least (up to MAX_BOOST times finer)
+        let target = pixel.unwrap_or(if measured {
+            sx.min(sy).max(sx.max(sy) / MAX_BOOST)
+        } else {
+            (b[2] - b[0]) / size
+        });
+        // Where the pixels of the image are sampled: the centers of its edge pixels and the mesh, within the extent
+        let centers = sampled(points, size, b)?;
+        let off = |m: &Matrix| (m.resolution / target).log2().abs();
+        let best = (1..self.matrices.len()).fold(0, |found, i| {
+            if off(&self.matrices[i]) < off(&self.matrices[found]) {
+                i
+            } else {
+                found
+            }
+        });
+
+        for (level, m) in self.matrices.iter().enumerate().take(best + 1).rev() {
+            let [ox, oy] = m.origin;
+            let (tw, th, res, res_y) = (m.tile_width, m.tile_height, m.resolution, m.resolution_y);
+            let [l0, r0, l1, r1] = m.limits.unwrap_or([0.0, 0.0, f64::INFINITY, f64::INFINITY]);
+            // The tiles of the source pixels sampled (those of a weight over a thousandth: an image's edge on a source
+            // tile's edge does not fetch the next source tile for nothing)
+            let c0 = (((centers[0] - ox) / res - 0.5 + 1e-3) / tw).floor().max(0.0).max(l0);
+            let c1 = (((centers[2] - ox) / res + 0.5 - 1e-3) / tw)
+                .floor()
+                .min(m.matrix_width - 1.0)
+                .min(l1);
+            let t0 = (((oy - centers[3]) / res_y - 0.5 + 1e-3) / th).floor().max(0.0).max(r0);
+            let t1 = (((oy - centers[1]) / res_y + 0.5 - 1e-3) / th)
+                .floor()
+                .min(m.matrix_height - 1.0)
+                .min(r1);
+
+            if c0 > c1 || t0 > t1 {
+                return None;
+            }
+
+            let (width, height) = ((c1 - c0 + 1.0) * tw, (t1 - t0 + 1.0) * th);
+
+            if width * height > MAX_MOSAIC {
+                continue;
+            }
+
+            let (c0, c1, t0, t1) = (c0 as i64, c1 as i64, t0 as i64, t1 as i64);
+            let sources = (t0..=t1)
+                .flat_map(|row| (c0..=c1).map(move |col| (col, row)))
+                .map(|(col, row)| {
+                    let (c, r) = (col as f64, row as f64);
+                    let bbox = [
+                        ox + c * tw * res,
+                        oy - (r + 1.0) * th * res_y,
+                        ox + (c + 1.0) * tw * res,
+                        oy - r * th * res_y,
+                    ];
+
+                    Placed {
+                        url: grid_tile_url(template, &m.id, (col, row), bbox, (tw, th)),
+                        matrix: Some(level),
+                        col,
+                        row,
+                        x: (col - c0) as f64 * tw,
+                        y: (row - t0) as f64 * th,
+                        w: tw,
+                        h: th,
+                    }
+                })
+                .collect();
+            let (left, top) = (c0 as f64 * tw, t0 as f64 * th);
+            let mesh = points
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .flat_map(|p| [((p[0] - ox) / res - left) as f32, ((oy - p[1]) / res_y - top) as f32])
+                .collect();
+
+            return Some(Plan {
+                size,
+                width,
+                height,
+                sources,
+                mesh,
+            });
+        }
+
+        None
+    }
+
+    /// The map zooms the grid spans: the pixel size of its finest level, and of its coarsest two levels coarser (where
+    /// its tiles still fit a mosaic), measured at the middle of its bounds, or of its coarsest level; 0 to 19 for a
+    /// grid without levels
+    pub fn zooms(&self, crs: &mut dyn SourceCrs) -> (u8, u8) {
+        let (Some(coarse), Some(fine)) = (self.matrices.first(), self.matrices.last()) else {
+            return (0, 19);
+        };
+        let [lon, lat] = if let Some([w, s, e, n]) = self.bounds {
+            [f64::midpoint(w, e), f64::midpoint(s, n)]
+        } else {
+            {
+                let [l0, r0, l1, r1] =
+                    coarse
+                        .limits
+                        .unwrap_or([0.0, 0.0, coarse.matrix_width - 1.0, coarse.matrix_height - 1.0]);
+                let span = coarse.resolution * coarse.tile_width;
+                let (cx, cy) = ((l0 + l1 + 1.0) / 2.0, (r0 + r1 + 1.0) / 2.0);
+                let mut middle = [coarse.origin[0] + cx * span, coarse.origin[1] - cy * span];
+
+                if (cx + cy).is_finite() {
+                    crs.inverse_points(&mut middle);
+                    middle
+                } else {
+                    [0.0, 0.0]
+                }
+            }
+        };
+        // CRS units per pixel of a 256-pixel tile at zoom 0 there
+        let m = mercator(lon, lat);
+        let d = 1e-7;
+        let mut points = [lon_lat(m).to_array(), lon_lat(DVec2::new(m.x + d, m.y)).to_array()].concat();
+
+        crs.forward_points(&mut points);
+
+        let zero = (points[2] - points[0]).hypot(points[3] - points[1]) / (d * 256.0);
+
+        if zero.is_nan() || zero <= 0.0 {
+            return (0, 19);
+        }
+
+        let level = |v: f64| v.clamp(0.0, f64::from(u8::MAX)) as u8;
+
+        (
+            level((zero / coarse.resolution).log2().floor() - 2.0),
+            level((zero / fine.resolution).log2().round()),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_tile_outside_the_bounds_has_no_plan() {
+        let mut crs = Crs::from_epsg(2154).expect("Lambert-93 is built in");
+        let grid = Reprojection::new(equirectangular(0, 3), Some([-5.5, 41.0, 10.0, 51.5]), &mut crs);
+
+        // New York at level 8
+        assert_eq!(grid.plan_tile("{z}/{x}/{y}", (8, 75, 96), 256.0, &mut crs), None);
+    }
+
+    #[test]
+    fn a_grid_tile_url_writes_numbers_as_javascript_does() {
+        let url = grid_tile_url(
+            "{z}/{x}/{y}?{bbox}&{width}x{height}",
+            "L:3",
+            (4, 5),
+            [-0.0, 1.5, 600_000.0, 0.1 + 0.2],
+            (256.0, 512.0),
+        );
+
+        assert_eq!(url, "L:3/4/5?0,1.5,600000,0.30000000000000004&256x512");
+    }
+}

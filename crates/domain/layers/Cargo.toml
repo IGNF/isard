@@ -82,6 +82,10 @@ name = "mvt"
 harness = false
 
 [[bench]]
+name = "reprojection"
+harness = false
+
+[[bench]]
 name = "tiles3d"
 harness = false
 required-features = ["instanced", "sog"]

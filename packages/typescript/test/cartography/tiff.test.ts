@@ -191,12 +191,12 @@ describe('a COG reprojected', () => {
   test('its grid: a tile its file has, a range of it, its part within the image', async () => {
     const grid = cogGrid(await readCog('https://example.org/rgb-lzw.tif'));
 
-    expect(grid.matrices.map((m) => [m.id, m.resolution])).toEqual([
+    expect([...grid.matrices].reverse().map((m) => [m.id, m.resolution])).toEqual([
       [1, 20],
       [0, 10],
     ]);
-    expect(grid.tile?.(0, 2, 1)).toMatchObject({ url: 'https://example.org/rgb-lzw.tif', valid: [44, 72] });
-    expect(grid.tile?.(0, 3, 0)).toBeUndefined();
+    expect(grid.tile?.('0', 2, 1)).toMatchObject({ url: 'https://example.org/rgb-lzw.tif', valid: [44, 72] });
+    expect(grid.tile?.('0', 3, 0)).toBeUndefined();
     // Its corners as GDAL projects them (gdaltransform)
     expect(grid.bounds?.map((v) => Number(v.toFixed(3)))).toEqual([2.318, 48.865, 2.359, 48.883]);
   });
