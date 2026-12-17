@@ -335,7 +335,19 @@ fn raster_layers_over_relief() {
     set_hill(&mut engine);
     // Deepest level, opacity, saturation
     for (max_z, opacity, saturation) in [(19, 1.0, 1.0), (8, 0.6, 0.0), (12, 0.5, 1.0), (5, 0.4, 0.5)] {
-        engine.add_raster(TILES.to_owned(), None, 0, max_z, opacity, saturation, None, None, None, None, None);
+        engine.add_raster(
+            TILES.to_owned(),
+            None,
+            0,
+            max_z,
+            opacity,
+            saturation,
+            None,
+            None,
+            None,
+            None,
+            None,
+        );
     }
     set_camera(&mut engine, CENTER.0, CENTER.1, 10.0, 70.0, 30.0);
     draw_loaded(&mut engine);
