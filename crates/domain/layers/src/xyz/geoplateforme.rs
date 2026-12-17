@@ -3,6 +3,7 @@
 //! `geoplateformeWms` and its basemaps (`basemap: 'ign-ortho'`, `hillshade`) through the map module, the native app's
 //! basemap directly.
 
+use super::reprojection::Matrix;
 use super::template::encode_component;
 
 /// The template of a layer of the Géoplateforme's WMTS in tile matrix set `matrix_set`: `{z}`, `{x}`, `{y}` filled by
@@ -80,6 +81,33 @@ pub fn matrix_set(name: &str) -> Option<MatrixSet> {
         .and_then(levels);
 
     lambert.map(|(first, deepest)| MatrixSet::Lambert93 { first, deepest })
+}
+
+/// France's longitudes and latitudes (west, south, east, north): what the Géoplateforme's Lambert-93 layers cover
+pub const FRANCE: [f64; 4] = [-5.5, 41.0, 10.0, 51.5];
+
+/// The levels `first` to `deepest` of a Lambert-93 tile matrix set of the Géoplateforme (`MatrixSet::Lambert93`):
+/// 256-pixel tiles, 209 715.2 m a pixel at level 0, halved at each level, from the corner (0, 12 000 000); `{z}` the
+/// level. Over `FRANCE`, in EPSG:2154
+#[must_use]
+pub fn lambert93_matrices(first: u8, deepest: u8) -> Vec<Matrix> {
+    (first..=deepest)
+        .map(|level| {
+            let resolution = 209_715.2 / f64::from(1u32 << level.min(31));
+
+            Matrix {
+                id: level.to_string(),
+                resolution,
+                resolution_y: resolution,
+                origin: [0.0, 12_000_000.0],
+                tile_width: 256.0,
+                tile_height: 256.0,
+                matrix_width: f64::INFINITY,
+                matrix_height: f64::INFINITY,
+                limits: None,
+            }
+        })
+        .collect()
 }
 
 /// A raster basemap of the Géoplateforme: its WMTS layer in Web Mercator and how it is shown
@@ -181,5 +209,16 @@ mod tests {
         );
         assert_eq!(matrix_set("2154_10m_0_14"), None);
         assert_eq!(matrix_set("WGS84G"), None);
+    }
+
+    #[test]
+    fn a_lambert93_level_halves_the_pixel_of_the_one_above_from_the_same_corner() {
+        let matrices = lambert93_matrices(6, 7);
+
+        assert_eq!(matrices.len(), 2);
+        assert_eq!(matrices[0].id, "6");
+        assert!((matrices[0].resolution - 3_276.8).abs() < 1e-9);
+        assert!((matrices[1].resolution - 1_638.4).abs() < 1e-9);
+        assert_eq!(matrices[1].origin, [0.0, 12_000_000.0]);
     }
 }

@@ -110,6 +110,15 @@ impl Host for Browser {
         Ok((image, edges))
     }
 
+    async fn decode_own(blob: web_sys::Blob, _abort: &web_sys::AbortController) -> Result<web_sys::ImageBitmap, Fetch> {
+        let Decoded { image, .. } = Images::new(None, None)
+            .decode(blob, DecodeSize::Own)
+            .await
+            .map_err(|_| Fetch::Transient)?;
+
+        Ok(image)
+    }
+
     async fn decode_pixels(
         blob: web_sys::Blob,
         side: u32,
@@ -248,10 +257,7 @@ fn mosaic(value: &JsValue) -> Result<Mosaic<web_sys::ImageBitmap>, Fetch> {
     let image = field("image")?.dyn_into().map_err(|_| Fetch::Transient)?;
     let mesh: js_sys::Float32Array = field("mesh")?.dyn_into().map_err(|_| Fetch::Transient)?;
 
-    Ok(Mosaic {
-        image,
-        mesh: mesh.to_vec(),
-    })
+    Ok(Mosaic::whole(image, mesh.to_vec()))
 }
 
 impl PageTiles {

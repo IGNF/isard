@@ -7,6 +7,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- The native app draws a raster of another grid, planned by the engine itself (`isard_engine::raster::Grid`: each
+  Web Mercator tile planned from the grid, its source tiles fetched together, decoded at their own size and copied
+  into the tile's mosaic by `Gpu::copy_image_at`, then drawn by the GPU): `--basemap plan-lambert93`, PLAN IGN served
+  in Lambert-93, on wgpu and on Metal. The Metal app now draws its rasters' slot jobs (reprojected tiles, masks) as the
+  wgpu backend does. The Géoplateforme's Lambert-93 levels are read in Rust
+  (`isard_layers::xyz::geoplateforme::lambert93_matrices`).
+
 - `Tiles3dLayer.coverage(area)`: where the layer's tiles stand inside a box, read from the tree the layer streams (down
   to its external tilesets' children: the cities of the IGN's Bâtiments 3D), its tilesets there read whether in view or
   not. The vector tiles' `buildings3d` takes it, in place of a second download of the `tileset.json` by the page

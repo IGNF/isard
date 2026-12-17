@@ -621,6 +621,7 @@ impl Engine {
                 geoid: false,
                 size: size.unwrap_or(256).clamp(16, 1024),
                 loader,
+                grid: None,
                 // Three numbers each: byte length, FNV-1a 64's high and low words
                 blank: blank
                     .unwrap_or_default()
@@ -642,6 +643,16 @@ impl Engine {
         #[cfg(target_arch = "wasm32")]
         layer.set_decoders(self.loader.clone());
         self.push(Slot::Raster(Box::new(layer)))
+    }
+
+    /// A raster layer's tiles in another grid (`isard_engine::raster::Grid`), planned and drawn by the engine; None:
+    /// Web Mercator's. Native: the page gives its tiles' loader (`addRaster`'s `loader`) until the engine plans them
+    /// there too
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn set_raster_grid(&mut self, id: u32, grid: Option<Rc<isard_engine::raster::Grid>>) {
+        if let Some(layer) = self.raster_mut(id) {
+            layer.set_grid(grid);
+        }
     }
 
     /// Another URL (its `{time}` replaced by `time`, as `addRaster`'s) or loader for a raster layer, and of its polar

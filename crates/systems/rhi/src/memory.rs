@@ -671,6 +671,32 @@ pub trait Gpu {
             }
         }
     }
+    /// Copies a decoded image of `size` texels into layer 0 of `picture` (`picture`) with its top-left corner at
+    /// `origin` (texels), as much of it as the picture holds: a source tile laid into the mosaic a tile of another grid
+    /// is drawn from (`isard_layers::xyz::reprojection::Plan`)
+    ///
+    /// # Errors
+    ///
+    /// A browser's image given to a backend that copies none: the picture is left as it was
+    fn copy_image_at(
+        &self,
+        image: ImageSource<'_>,
+        size: (u32, u32),
+        picture: &Image,
+        origin: (u32, u32),
+    ) -> Result<(), String> {
+        match image {
+            ImageSource::Rgba(pixels) => {
+                self.write_region(picture, 0, origin, size, pixels);
+                Ok(())
+            }
+            #[cfg(all(target_arch = "wasm32", feature = "wgpu"))]
+            ImageSource::Bitmap(_) | ImageSource::Video(_) | ImageSource::Canvas(_) => {
+                Err("this GPU backend copies no browser image".to_owned())
+            }
+        }
+    }
+
     /// An image of `size` texels of RGBA8, read filtered, that the page's pictures are copied into (`copy_image`, its
     /// layer 0): a video's frames, a photo thrown onto the scene. When `mipmapped` (a still photo, seen from afar
     /// without shimmering), the backend makes its mipmaps again at each copy where it can; by default, none

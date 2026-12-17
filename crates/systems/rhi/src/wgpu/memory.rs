@@ -25,8 +25,8 @@ pub const fn array_layers(n: u32) -> u32 {
     if n < 2 { 2 } else { n }
 }
 
-/// Copies a decoded image of the platform, `size` texels, into layer `layer` of `texture` (RGBA8), as much of it as
-/// the texture holds, straight alpha: its pixels written, the browser's image copied by the GPU
+/// Copies a decoded image of the platform, `size` texels, into layer `layer` of `texture` (RGBA8) with its top-left
+/// corner at `origin` (texels), as much of it as the texture holds, straight alpha: its pixels written, the browser's image copied by the GPU
 /// (`copy_external_image_to_texture`). `Memory::copy_image`'s, and the engine's for its textures made outside the
 /// memory (a raster's polar caps, a panorama's images)
 pub fn copy_image(
@@ -34,17 +34,17 @@ pub fn copy_image(
     image: ImageSource<'_>,
     (width, height): (u32, u32),
     texture: &wgpu::Texture,
-    layer: u32,
+    (layer, (x, y)): (u32, (u32, u32)),
 ) {
     let destination = wgpu::TexelCopyTextureInfo {
         texture,
         mip_level: 0,
-        origin: wgpu::Origin3d { x: 0, y: 0, z: layer },
+        origin: wgpu::Origin3d { x, y, z: layer },
         aspect: wgpu::TextureAspect::All,
     };
     let extent = wgpu::Extent3d {
-        width: width.min(texture.width()),
-        height: height.min(texture.height()),
+        width: width.min(texture.width().saturating_sub(x)),
+        height: height.min(texture.height().saturating_sub(y)),
         depth_or_array_layers: 1,
     };
 
@@ -869,7 +869,7 @@ impl Gpu for Memory {
         if let Some(texture) = objects.array(array) {
             let size = image.size().unwrap_or((texture.width(), texture.height()));
 
-            copy_image(&self.queue, image, size, texture, layer);
+            copy_image(&self.queue, image, size, texture, (layer, (0, 0)));
             // A picture's mipmaps (`picture`), each level from the one above it
             if texture.mip_level_count() > 1 {
                 let mips = self.mips.get_or_init(|| Mips::new(&self.device));
@@ -880,6 +880,20 @@ impl Gpu for Memory {
                 mips.generate(&self.device, &mut encoder, texture);
                 self.queue.submit([encoder.finish()]);
             }
+        }
+
+        Ok(())
+    }
+
+    fn copy_image_at(
+        &self,
+        image: ImageSource<'_>,
+        size: (u32, u32),
+        picture: &Image,
+        origin: (u32, u32),
+    ) -> Result<(), String> {
+        if let Some(texture) = self.objects().array(picture) {
+            copy_image(&self.queue, image, size, texture, (0, origin));
         }
 
         Ok(())

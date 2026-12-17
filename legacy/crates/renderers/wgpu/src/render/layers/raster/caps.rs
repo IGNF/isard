@@ -4,7 +4,7 @@
 //! images; the GPU draws the pole from it as it draws a reprojected tile (`isard_scene::raster::mask::Job::Reproject`).
 //! Asked for once the globe shows, kept in a target of two layers (the north, the south).
 
-use crate::host::{Abort, Aborts, CapLoader, DecodedImage, DrawsCaps, Image, Mosaic};
+use crate::host::{Abort, Aborts, CapLoader, DrawsCaps, Image, Mosaic};
 use isard_rhi::memory::{Gpu, TargetFormat};
 use isard_rhi::wgpu::memory::Memory;
 use isard_scene::raster::mask::{Job, MaskJobs, Masking};
@@ -76,7 +76,7 @@ pub struct Caps {
     abort: Option<Abort>,
     inbox: Inbox,
     /// Copied this frame: closed once it is submitted (`release`)
-    uploaded: Vec<Image>,
+    uploaded: Vec<Mosaic<Image>>,
 }
 
 impl Caps {
@@ -143,10 +143,7 @@ impl Caps {
         if let Some(abort) = self.abort.take() {
             abort.abort();
         }
-        self.inbox
-            .borrow_mut()
-            .drain(..)
-            .for_each(|(_, mosaic)| DecodedImage::close(&mosaic.image));
+        self.inbox.borrow_mut().drain(..).for_each(|(_, mosaic)| mosaic.close());
         self.loader = loader;
         self.asked = false;
     }
@@ -159,13 +156,7 @@ impl Caps {
         }
 
         for (pole, mut mosaic) in self.inbox.borrow_mut().drain(..) {
-            let picture = memory.picture(mosaic.image.size(), false).and_then(|picture| {
-                memory.copy_image(mosaic.image.source(), &picture, 0)?;
-
-                Ok(picture)
-            });
-
-            if let Ok(picture) = picture {
+            if let Ok(picture) = mosaic.picture(memory) {
                 self.jobs.push(Job::Reproject {
                     slot: pole as u16,
                     mosaic: picture,
@@ -173,7 +164,7 @@ impl Caps {
                 });
                 self.ready[pole as usize] = true;
             }
-            self.uploaded.push(mosaic.image);
+            self.uploaded.push(mosaic);
         }
         self.jobs.prepare(memory, CAP_PX);
 
@@ -201,7 +192,7 @@ impl Caps {
 
     /// Closes the images copied this frame, once it is submitted
     pub fn release(&mut self) {
-        self.uploaded.drain(..).for_each(|image| DecodedImage::close(&image));
+        self.uploaded.drain(..).for_each(|mosaic| mosaic.close());
     }
 
     /// Asks the loader for both caps; one it has nothing for, or fails, stays the globe's color
@@ -218,7 +209,7 @@ impl Caps {
             crate::host::spawn(async move {
                 if let Ok(mosaic) = loader.cap(pole, CAP_PX, &abort).await {
                     if abort.aborted() {
-                        DecodedImage::close(&mosaic.image);
+                        mosaic.close();
                     } else {
                         inbox.borrow_mut().push((pole, mosaic));
                         redraw();
@@ -235,10 +226,7 @@ impl Drop for Caps {
         if let Some(abort) = self.abort.take() {
             abort.abort();
         }
-        self.inbox
-            .borrow_mut()
-            .drain(..)
-            .for_each(|(_, mosaic)| DecodedImage::close(&mosaic.image));
+        self.inbox.borrow_mut().drain(..).for_each(|(_, mosaic)| mosaic.close());
         self.release();
     }
 }

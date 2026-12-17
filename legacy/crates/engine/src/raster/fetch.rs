@@ -8,6 +8,7 @@ use crate::host::{self, Abort, DecodedImage, Decoders, DrawsTiles, Fetch, Host, 
 use isard_layers::relief::SIDE;
 use isard_layers::relief::altitudes::{mark_no_data, to_ellipsoid};
 use isard_layers::relief::source::Downloads;
+use isard_layers::xyz::reprojection::Plan;
 use isard_map::camera::tiles::TileId;
 use std::cell::Cell;
 
@@ -27,7 +28,8 @@ impl Pixels {
     /// Frees the decoded image (outside the wasm heap in a browser)
     pub fn close(&self) {
         match self {
-            Self::Image(image) | Self::Mosaic(host::Mosaic { image, .. }) => DecodedImage::close(image),
+            Self::Image(image) => DecodedImage::close(image),
+            Self::Mosaic(mosaic) => mosaic.close(),
             Self::Heights(_) | Self::Empty => {}
         }
     }
@@ -39,6 +41,8 @@ pub struct Attempt<'a> {
     /// Its URL (`data::tile_url`), unless the application's loader draws it
     pub url: &'a str,
     pub loader: Option<&'a TileLoader>,
+    /// A tile of another grid: its plan, none where the source has nothing (`RasterOptions::grid`)
+    pub plan: Option<Option<&'a Plan>>,
     /// Altitudes rather than an image: the relief's source, its altitudes raised by the geoid height or not, and the
     /// no-data under which they are none
     pub relief: Option<(&'a Relief, bool, f32)>,
@@ -75,6 +79,10 @@ pub async fn attempt(attempt: &Attempt<'_>) -> Result<Pixels, Fetch> {
             .ok_or(Fetch::Missing);
     }
 
+    if let Some(plan) = attempt.plan {
+        return mosaic(attempt, plan.ok_or(Fetch::Missing)?).await.map(Pixels::Mosaic);
+    }
+
     if let Some(loader) = attempt.loader {
         return Ok(match loader.image(attempt.tile, size, attempt.abort).await? {
             host::Drawn::Image(image) => Pixels::Image(image),
@@ -94,6 +102,51 @@ pub async fn attempt(attempt: &Attempt<'_>) -> Result<Pixels, Fetch> {
     }
 
     Ok(Pixels::Image(image))
+}
+
+/// The source tiles of a tile of another grid fetched together, each decoded at its own size and placed as `plan`
+/// says; those missing left out, none found: no tile here
+async fn mosaic(attempt: &Attempt<'_>, plan: &Plan) -> Result<host::Mosaic<host::Image>, Fetch> {
+    let (_, blank) = attempt.image;
+    let fetched = futures_util::future::join_all(plan.sources.iter().map(|source| async move {
+        let request = TileRequest {
+            url: &source.url,
+            abort: attempt.abort,
+            responded: attempt.responded,
+            reload: attempt.reload,
+            urgent: attempt.urgent,
+        };
+        let encoded = host::Platform::fetch_encoded_image(&request, &blank.tiles).await?;
+        let image = host::Platform::decode_own(encoded, attempt.abort).await?;
+
+        // Whole pixels of the mosaic: the plan places its tiles there
+        Ok((image, (source.x as u32, source.y as u32)))
+    }))
+    .await;
+    let mut mosaic = host::Mosaic {
+        sources: Vec::with_capacity(fetched.len()),
+        size: (plan.width as u32, plan.height as u32),
+        mesh: plan.mesh.clone(),
+    };
+    let mut failed = None;
+
+    for answer in fetched {
+        match answer {
+            Ok(source) => mosaic.sources.push(source),
+            Err(Fetch::Missing) => {}
+            Err(error) => failed = Some(error),
+        }
+    }
+
+    if let Some(error) = failed {
+        mosaic.close();
+        return Err(error);
+    }
+    if mosaic.sources.is_empty() {
+        return Err(Fetch::Missing);
+    }
+
+    Ok(mosaic)
 }
 
 /// A tile's altitudes made ready: no-data (outside the coverage, under `no_data`) marked, filled at the upload

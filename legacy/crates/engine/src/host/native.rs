@@ -309,6 +309,16 @@ impl Host for Native {
         Ok((image, edges))
     }
 
+    async fn decode_own(bytes: Vec<u8>, _abort: &Abort) -> Result<Image, Fetch> {
+        let images = images().ok_or(Fetch::Missing)?;
+        let Decoded { image, .. } = images
+            .decode(bytes, DecodeSize::Own)
+            .await
+            .map_err(|_| Fetch::Transient)?;
+
+        Ok(image)
+    }
+
     async fn decode_pixels(bytes: Vec<u8>, side: u32, _decoders: &(), _abort: &Abort) -> Result<Vec<u8>, Fetch> {
         let images = images().ok_or(Fetch::Missing)?;
 

@@ -115,6 +115,10 @@ pub trait Host {
         abort: &Self::Abort,
     ) -> impl Future<Output = Result<(Self::Image, Option<Vec<u8>>), Fetch>>;
 
+    /// An encoded image decoded off the frame's thread at its own size: a source tile of another grid, laid into the
+    /// mosaic its Web Mercator tile is drawn from (`Mosaic`). A decoding error is worth a retry
+    fn decode_own(encoded: Self::Encoded, abort: &Self::Abort) -> impl Future<Output = Result<Self::Image, Fetch>>;
+
     /// An encoded image decoded into `side` × `side` RGBA8 pixels in the module's memory, read as data (a relief's
     /// altitudes in their colors, `ImageDecode::decode_pixels`): by the page's decoding workers when there are some
     fn decode_pixels(
@@ -155,10 +159,45 @@ pub trait Aborts: Clone + 'static {
 /// The source images of a tile of another grid, for the GPU to draw the tile from (`isard_scene::raster::mask::Job`): their
 /// mosaic, and for each point of the tile's mesh (`isard_layers::xyz::reprojection::Plan::mesh`) its place in it
 pub struct Mosaic<I> {
-    /// The source images drawn side by side, straight alpha
-    pub image: I,
+    /// The source images, straight alpha, each with its top-left corner in the mosaic (pixels)
+    pub sources: Vec<(I, (u32, u32))>,
+    /// The mosaic's width and height (pixels)
+    pub size: (u32, u32),
     /// Two numbers a point of the mesh (pixels of the mosaic), NaN where the source has none
     pub mesh: Vec<f32>,
+}
+
+impl<I: DecodedImage> Mosaic<I> {
+    /// A mosaic of one image laid out already (the page's)
+    pub fn whole(image: I, mesh: Vec<f32>) -> Self {
+        Self {
+            size: image.size(),
+            sources: vec![(image, (0, 0))],
+            mesh,
+        }
+    }
+
+    /// The mosaic as the GPU reads it: a picture of its size, each source copied at its place
+    ///
+    /// # Errors
+    ///
+    /// A picture past the GPU's largest, or an image the GPU's memory does not copy
+    pub fn picture(&self, memory: &dyn isard_rhi::memory::Gpu) -> Result<isard_rhi::memory::Image, String> {
+        let picture = memory.picture(self.size, false)?;
+
+        for (image, origin) in &self.sources {
+            memory.copy_image_at(image.source(), image.size(), &picture, *origin)?;
+        }
+
+        Ok(picture)
+    }
+
+    /// Frees its images once their copies are submitted
+    pub fn close(&self) {
+        for (image, _) in &self.sources {
+            image.close();
+        }
+    }
 }
 
 /// What an application's loader gives for a tile: its image, or the mosaic it is drawn from
