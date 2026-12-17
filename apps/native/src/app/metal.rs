@@ -18,6 +18,7 @@ use super::vectors::{BUILDINGS, LABELS, SharedStyle, VectorLayer};
 use isard_core::analysis::viewshed::{Reach, relief_tiles};
 use isard_engine::host::native::{Images, run_tasks, set_images, set_network};
 use isard_engine::imagery::{ImageryFrame, NewPlace, PanoramaSet, SceneImage};
+use isard_layers::imagery::klv;
 use isard_engine::layer::SceneLayer;
 use isard_engine::map::{FrameHooks, LayerSlots, Layers, Map, Slot, Step};
 use isard_engine::models::HeldModels;
@@ -1299,7 +1300,7 @@ fn add_images(drawing: &mut Drawing, options: &Options, http: &Network) -> Resul
 
         image.set_place(gpu, place)?;
         image.set_opacity(video.options.opacity.unwrap_or(1.0));
-        image.set_klv(video.klv.clone());
+        image.set_klv(klv::parse(&video.klv));
         drawing.videos.push((drawing.scene_images.len(), video));
         drawing.scene_images.push(image);
     }

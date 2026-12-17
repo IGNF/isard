@@ -8,7 +8,6 @@
 //! A video plays on the map's clock (as Cesium's `VideoSynchronizer`: the map's time decides the frame shown, the
 //! video looping), where the page's `<video>` element has its own: `PlayedVideo::frame_at` takes the frame's time.
 
-use isard_layers::imagery::klv::{self, KlvFrame};
 use isard_layers::imagery::panoramax::PanoramaPhoto;
 use isard_layers::imagery::projector::ProjectorCamera;
 use isard_layers::imagery::read::CameraCalibration;
@@ -68,10 +67,10 @@ pub struct VideoOptions {
     pub opacity: Option<f32>,
 }
 
-/// A video playing in the scene: its options, its metadata's packets read, its decoder
+/// A video playing in the scene: its options, its metadata's bytes as read (KLV), its decoder
 pub struct PlayedVideo {
     pub options: VideoOptions,
-    pub klv: Vec<KlvFrame>,
+    pub klv: Vec<u8>,
     frames: Video,
     /// Stays on its first frame: a screenshot, the same whenever it is taken
     still: bool,
@@ -186,7 +185,7 @@ pub fn video(json: &str, network: &Network, still: bool) -> Result<PlayedVideo, 
     let frames = isard_system::native::video::open(&video_file(&options.video, network)?)
         .map_err(|e| format!("--video {}: {e}", options.video))?;
     let klv = match &options.klv {
-        Some(at) => klv::parse(&read(at, network)?),
+        Some(at) => read(at, network)?,
         None => Vec::new(),
     };
 

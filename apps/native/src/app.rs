@@ -619,9 +619,7 @@ fn open(engine: &mut Engine, options: &Options, wake: &Wake) -> Result<Map, Stri
         engine.set_scene_image_place(id, &place.to_string())?;
         engine.set_scene_image_opacity(id, video.options.opacity.unwrap_or(1.0));
         if !video.klv.is_empty() {
-            let packets = serde_json::to_string(&video.klv).map_err(|e| e.to_string())?;
-
-            engine.set_scene_image_klv(id, &packets)?;
+            engine.set_scene_image_klv(id, &video.klv);
         }
         map.videos.push((id, video));
     }
