@@ -8,11 +8,11 @@
     "milsymbol": "3.0.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-native-web": "^0.21.4",
+    "react-native-web": "^0.22.0",
     "three": "^0.187.0"
   },
   "devDependencies": {
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.1.0",
     "@types/three": "0.187.0",
     "expo-location": "58.0.24"
