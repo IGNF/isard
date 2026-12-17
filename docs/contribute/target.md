@@ -365,6 +365,14 @@ PMTiles, MBTiles and GeoPackage tiles are read in `layers::xyz`. An archive read
 reading the archive through the `Fetch` port with range requests, as MapLibre's `pmtiles://` protocol does.
 `vector_tiles`, the rasters and the terrain ask for a tile's bytes and do not know whether they come from an archive.
 
+**Rasters in another grid** (a tile matrix set in Lambert-93, in longitudes and latitudes, a WMS in its CRS, a COG)
+are planned in `layers::xyz::reprojection`: for each Web Mercator tile, a fixed mesh of 17 × 17 points projected
+through the `SourceCrs` port (`isard-geodesy` natively, the page's geodesy module in a browser), the source level of
+the tile's pixel size, the source tiles it spans and where the mesh falls in their mosaic. A fixed mesh, as Cesium
+reprojects, rather than OpenLayers' adaptive triangulation: the same cost for every tile and one loop to read. The
+drawing of a plan goes to the renderer (the mesh drawn textured into the tile's slot) and the engine plans the tiles it
+wants itself (slice 13 of the migration).
+
 **Vector tiles of a source in another grid** (today `cartography/regrid.ts`) follow the same split: the grid and the
 adapter are in `layers::xyz`, with the other tiles in another grid, and the features recomposed into a Web Mercator
 tile are in `vector_tiles` *(29 November 2026)*.

@@ -41,6 +41,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- Rasters in another grid (the Géoplateforme's Lambert-93 WMTS, tiles in longitudes and latitudes, a WMS in its own
+  CRS, a COG, a GeoPackage's or a NITF's tiles) are planned in Rust, `isard_layers::xyz::reprojection`: which source
+  tiles each Web Mercator tile and polar cap draws from, and where 17 × 17 of its points fall in their mosaic, the
+  points projected by the geodesy module (the CRSs an application registers or computes itself included). The same
+  plans as before (`tests/fixtures/reprojection-plans.json`, recorded from the former planner in TypeScript); the
+  page's loader asks the map module for them until the engine plans its tiles itself. The former drawing of a raster
+  in a projected view's own grid (`isard-core`'s `cartography::grid` and `window`), unused, is gone.
+
 - A GeoJSON symbol layer's labels (`map.addSymbols`) are shaped by the engine, as a vector tile's are: the page
   evaluates the layer's style for each feature and gives it to `labelFeatures` (`isard-layers::labels::features`), which
   shapes the texts and lays out the icons with the vector tiles' code and packs their glyphs; the engine reads the glyph

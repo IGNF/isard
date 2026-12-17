@@ -8,10 +8,56 @@
  */
 
 import type { TileFeature, TileLayer } from '../data/mvt.ts';
-import { forwardMany, inverseMany } from '../geodesy/geodesy.api.ts';
+import { type ApplicationCrs, type Crs, forwardMany, getCrs, inverseMany } from '../geodesy/geodesy.api.ts';
 import { latitude, longitude, mercatorX, mercatorY, tileUrl } from '../util/geo.ts';
 import { clipLine, clipRing } from './clip.ts';
-import { box, type Resolved, resolveGrid, type TileGrid } from './grid.ts';
+import type { TileGrid, TileGridMatrix } from './grid.ts';
+
+/**
+ * A source's grid as the workers read it: its CRS, its matrices completed, the coarsest first. The raster's planning
+ * moved to Rust (`isard_layers::xyz::reprojection`), which the workers do not load: this copy goes with the vector
+ * tiles of another grid's move to the vector tiles' task (slice 13.5)
+ */
+interface Resolved {
+  crs: Crs | ApplicationCrs;
+  matrices: (Required<Omit<TileGridMatrix, 'limits'>> & { limits: TileGridMatrix['limits'] | undefined })[];
+  bounds: TileGrid['bounds'];
+}
+
+const resolveGrid = (grid: TileGrid): Resolved => {
+  const matrices = (grid.matrices ?? [])
+    .map((m, i) => ({
+      id: m.id ?? i,
+      resolution: m.resolution,
+      resolutionY: m.resolutionY ?? m.resolution,
+      origin: m.origin,
+      tileWidth: m.tileWidth ?? 256,
+      tileHeight: m.tileHeight ?? 256,
+      matrixWidth: m.matrixWidth ?? Infinity,
+      matrixHeight: m.matrixHeight ?? Infinity,
+      limits: m.limits,
+    }))
+    .sort((a, b) => b.resolution - a.resolution);
+
+  return { crs: getCrs(grid.crs), matrices, bounds: grid.bounds };
+};
+
+/** A box of the CRS around points of it (x, y, x, y…), NaN left out; undefined without any */
+const box = (points: ArrayLike<number>): [number, number, number, number] | undefined => {
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+
+  for (let k = 0; k + 1 < points.length; k += 2) {
+    const [x, y] = [points[k] as number, points[k + 1] as number];
+
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    x0 = Math.min(x0, x);
+    y0 = Math.min(y0, y);
+    x1 = Math.max(x1, x);
+    y1 = Math.max(y1, y);
+  }
+
+  return x0 <= x1 ? [x0, y0, x1, y1] : undefined;
+};
 
 /** A source in another grid: its tiles' URL template ({z} the matrix's id, {x} the column, {y} the row from the
  * north), its grid */

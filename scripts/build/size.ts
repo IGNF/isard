@@ -364,7 +364,11 @@ export const BUDGETS = {
   //      measured, the basemaps' seas and former names (#700) and the template at a time
   // 43.3 kept when a drone video's KLV metadata and the panoramas' walk moved into Rust (slice 24.3): in the imagery
   //      module, not here (107.2 KB with them and serde_json), so that the first map compiles no more than before
-  isard_map: 43.3,
+  // 77.3 raised from 43.3 when the plan of a raster's tiles in another grid moved there from the SDK's TypeScript
+  // (`isard_layers::xyz::reprojection`, slice 13.1): 43.2 KB measured before, 73.6 KB after (Rust's writing of
+  // floating-point numbers for a WMS's box, and the projections' functions of `libm`); the planner moves into the
+  // engine with slice 13.3
+  isard_map: 77.3,
   /** The imagery module (bindings/imagery on crates/domain/layers' imagery: a drone video's KLV metadata read and its
    * cameras, the panoramas' walk), embedded in base64 in a module of the package and compiled at its first call, with
    * its bindings */

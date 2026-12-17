@@ -1,8 +1,6 @@
 import { afterAll, describe, expect, mock, test } from 'bun:test';
 import { geoplateformeWms, geoplateformeWmts, lambert93Grid } from '../../src/cartography/geoplateforme.ts';
 import {
-  CAP_LATITUDE,
-  capLonLat,
   equirectangularGrid,
   gridCaps,
   gridLoader,
@@ -15,20 +13,33 @@ import { type Job, resample, resampler } from '../../src/cartography/resample.ts
 import { getCrs } from '../../src/geodesy/geodesy.api.ts';
 import { latitude, longitude } from '../../src/util/geo.ts';
 import { setGlobals } from '../shared/fakes.ts';
+import { lonLatGrid } from '../shared/grids.ts';
 
 /** The Géoplateforme's Lambert-93 pyramid (2154_10cm_6_20) */
 const L93 = resolveGrid(lambert93Grid('2154_10cm_6_20', 6, 20));
-const EQ = resolveGrid(equirectangularGrid(0, 8));
+const EQ = equirectangularGrid(0, 8);
+
+/** The pixel size and top-left corner of a level of the grids above (the planner's levels are in the map module) */
+const LEVELS = new Map([
+  [
+    L93,
+    (level: number) => ({ resolution: 209715.2 / 2 ** level, origin: [0, 12000000], tileWidth: 256, tileHeight: 256 }),
+  ],
+  [
+    EQ,
+    (level: number) => ({ resolution: 180 / 256 / 2 ** level, origin: [-180, 90], tileWidth: 256, tileHeight: 256 }),
+  ],
+]);
 
 /** The column, row and level of each source of a job, from URLs `{z}/{x}/{y}` */
 const tilesOf = (job: Job | null) => job?.sources.map((s) => s.url.split('/').map(Number)) ?? [];
 
 /** The largest distance (source pixels) between a job's mesh, interpolated at the tile's pixel centers, and the exact
  * projection of those centers */
-const meshError = (g: ReturnType<typeof resolveGrid>, z: number, x: number, y: number): number => {
+const meshError = (g: typeof L93, z: number, x: number, y: number): number => {
   const job = planTile(g, '{z}/{x}/{y}', z, x, y, 256) as Job;
   const [level, col0, row0] = tilesOf(job)[0] as number[];
-  const m = g.matrices.find((matrix) => Number(matrix.id) === level);
+  const m = LEVELS.get(g)?.(level as number);
 
   if (!m) throw new Error('no matrix');
 
@@ -52,8 +63,8 @@ const meshError = (g: ReturnType<typeof resolveGrid>, z: number, x: number, y: n
           longitude((x + (col + 0.5) / 256) / tiles),
           latitude((y + (row + 0.5) / 256) / tiles),
         ]);
-        const u = (X - m.origin[0]) / m.resolution - (col0 as number) * m.tileWidth;
-        const v = (m.origin[1] - Y) / m.resolution - (row0 as number) * m.tileHeight;
+        const u = (X - (m.origin[0] as number)) / m.resolution - (col0 as number) * m.tileWidth;
+        const v = ((m.origin[1] as number) - Y) / m.resolution - (row0 as number) * m.tileHeight;
 
         return Math.hypot(u - lerp(0), v - lerp(1));
       }),
@@ -162,9 +173,9 @@ describe('the equirectangular preset', () => {
 
     expect(tilesOf(polar)[0]?.[0]).toBe(6);
     expect(new Set(tilesOf(polar).map(([, col]) => col))).toEqual(new Set([24, 25, 26, 27, 28, 29, 30, 31]));
-    expect(tilesOf(planTile(resolveGrid(equirectangularGrid(0, 5)), '{z}/{x}/{y}', 4, 3, 1, 256))[0]?.[0]).toBe(5);
+    expect(tilesOf(planTile(equirectangularGrid(0, 5), '{z}/{x}/{y}', 4, 3, 1, 256))[0]?.[0]).toBe(5);
     expect(tilesOf(planTile(EQ, '{z}/{x}/{y}', 12, 0, 0, 256))[0]?.[0]).toBe(8);
-    expect(tilesOf(planTile(resolveGrid(equirectangularGrid(2, 8)), '{z}/{x}/{y}', 2, 1, 1, 256))[0]?.[0]).toBe(2);
+    expect(tilesOf(planTile(equirectangularGrid(2, 8), '{z}/{x}/{y}', 2, 1, 1, 256))[0]?.[0]).toBe(2);
     // Within a source pixel at zoom 0, a tenth from zoom 4
     expect(meshError(EQ, 0, 0, 0)).toBeLessThan(1);
     expect(meshError(EQ, 4, 3, 1)).toBeLessThan(0.1);
@@ -382,23 +393,8 @@ describe("the Géoplateforme's Lambert-93 layers", () => {
 });
 
 describe('the polar caps', () => {
-  test("a cap's image: an azimuthal view of its pole, its disc reaching Web Mercator's last latitude", () => {
-    const close = ([lon, lat]: [number, number], [elon, elat]: [number, number]) => {
-      expect(lon).toBeCloseTo(elon, 9);
-      expect(lat).toBeCloseTo(elat, 9);
-    };
-
-    close(capLonLat(0, 0, 0), [0, 90]);
-    // The north: longitude 0 down the image, 90° east to its right
-    close(capLonLat(0, 0, 1), [0, CAP_LATITUDE]);
-    close(capLonLat(0, 1, 0), [90, CAP_LATITUDE]);
-    // The south: longitude 0 up the image
-    close(capLonLat(1, 0, -1), [0, -CAP_LATITUDE]);
-    close(capLonLat(1, 1, 0), [90, -CAP_LATITUDE]);
-  });
-
   test('planned from a grid reaching the poles: its first rows for the north, its last for the south', () => {
-    const grid = resolveGrid(equirectangularGrid(0, 8));
+    const grid = EQ;
     // The sources' level and rows ({z}/{y}/{x})
     const rows = (pole: 0 | 1) => {
       const job = planCap(grid, '{z}/{y}/{x}', pole, 1024);
@@ -417,10 +413,10 @@ describe('the polar caps', () => {
   });
 
   test("none where the grid's bounds stop short of the caps", () => {
-    const grid = resolveGrid({ ...equirectangularGrid(0, 4), bounds: [-10, 40, 10, 80] });
+    const grid = resolveGrid(lonLatGrid(0, 4, [-10, 40, 10, 80]));
 
     expect(gridCaps('{z}/{y}/{x}', grid)).toBeUndefined();
-    expect(planCap(resolveGrid({ ...equirectangularGrid(0, 4), bounds: [-180, -90, 180, 80] }), '', 0, 512)).toBeNull();
-    expect(gridCaps('{z}/{y}/{x}', resolveGrid(equirectangularGrid(0, 4)))).toBeDefined();
+    expect(planCap(resolveGrid(lonLatGrid(0, 4, [-180, -90, 180, 80])), '', 0, 512)).toBeNull();
+    expect(gridCaps('{z}/{y}/{x}', equirectangularGrid(0, 4))).toBeDefined();
   });
 });
