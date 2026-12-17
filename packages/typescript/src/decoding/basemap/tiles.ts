@@ -17,6 +17,7 @@ import {
 } from '../../style/vectorstyle.ts';
 import { httpError } from '../../util/fetch.ts';
 import { latitude, longitude, tileUrl } from '../../util/geo.ts';
+import { isRecord } from '../../util/guards.ts';
 import { Lru } from '../../util/lru.ts';
 import { clamp } from '../../util/math.ts';
 import { allowedUrl, ruleHeaders } from '../../util/requests.ts';
@@ -37,18 +38,46 @@ export interface Renderer {
   patterns: Map<string, OffscreenCanvas | undefined>;
 }
 
-/** A sprite of the style: its images by name (`id:name` but in the default sprite) and its sheet */
+/** A sprite of the style: its id, its index as the server gave it (`{ name: { x, y, width, height, pixelRatio } }`) and
+ * its sheet */
 export interface Sprite {
+  id: string;
+  index: Record<string, unknown>;
   image: ImageBitmap;
-  icons: Record<string, { x: number; y: number; width: number; height: number; pixelRatio?: number }>;
 }
 
-/** An image of the sprites and its sheet */
-export const spriteIcon = (r: Renderer, name: string) => {
-  const sprite = r.sprites.find((sp) => Boolean(sp.icons[name]));
-  const icon = sprite?.icons[name];
+/** An image of a sprite's index: its rectangle in the sheet (pixels) and its pixels per CSS pixel */
+interface SheetImage {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  pixelRatio?: number;
+}
 
-  return sprite && icon ? { icon, image: sprite.image } : undefined;
+const isSheetImage = (value: unknown): value is SheetImage =>
+  isRecord(value) &&
+  [value.x, value.y, value.width, value.height].every((v) => typeof v === 'number') &&
+  (value.pixelRatio === undefined || typeof value.pixelRatio === 'number');
+
+/** The name an image has in the index of sprite `id`, from its name in the style: its own in the `default` sprite,
+ * what follows `id:` in another; undefined for an image of another sprite */
+const nameInSprite = (id: string, name: string): string | undefined => {
+  if (id === 'default') return name;
+
+  return name.startsWith(`${id}:`) ? name.slice(id.length + 1) : undefined;
+};
+
+/** An image of the sprites, by its name in the style, and its sheet */
+export const spriteIcon = (r: Renderer, name: string): { icon: SheetImage; image: ImageBitmap } | undefined => {
+  for (const sprite of r.sprites) {
+    const own = nameInSprite(sprite.id, name);
+    const icon = own === undefined ? undefined : sprite.index[own];
+
+    if (isSheetImage(icon)) return { icon, image: sprite.image };
+  }
+
+  return undefined;
 };
 
 export const renderers = new Map<string, Renderer>();

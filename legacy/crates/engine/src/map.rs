@@ -51,6 +51,8 @@ pub struct Map<L: ?Sized, C> {
     pub tiles_loading: bool,
     /// The glyph and icon atlases its symbol layers and patterns read (`add_glyphs`, `add_icon`)
     pub atlases: isard_graphic_engine::renderer::glyph_atlas::Atlases,
+    /// The images of its vector basemaps' sprites, cut into the icon atlas on first use (`add_sprite`)
+    pub sprites: isard_layers::maplibre_style::sprites::Sprites,
     /// The glyph ranges its GeoJSON symbol layers' texts are shaped with, as its host fetched them
     /// (`isard_layers::labels::features`)
     pub fonts: isard_layers::labels::tile::Fonts,
@@ -145,6 +147,7 @@ impl<L: ?Sized, C> Default for Map<L, C> {
             tiles_held: 0,
             tiles_loading: false,
             atlases: isard_graphic_engine::renderer::glyph_atlas::Atlases::default(),
+            sprites: isard_layers::maplibre_style::sprites::Sprites::default(),
             fonts: isard_layers::labels::tile::Fonts::default(),
             vector_tiles: std::collections::BTreeMap::new(),
             arrived_vector_tiles: std::collections::VecDeque::new(),

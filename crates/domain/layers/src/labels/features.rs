@@ -7,10 +7,11 @@
 //! `MapLibre` does with geojson-vt: its labels are those of its features (a point each, the middle of a line), the
 //! same at every zoom, so tiles would only shape them again at each level and cut the lines that cross a tile's edge.
 
-use super::candidates::{Candidate, CandidateIcon, CandidatePart, Overlap, Size, sprite_images};
+use super::candidates::{Candidate, CandidateIcon, CandidatePart, Overlap, Size};
 use super::tile::{Fonts, GlyphRange, label_candidates};
 use crate::maplibre_style::color::Color;
 use crate::maplibre_style::json::Json;
+use crate::maplibre_style::sprites::sprite_images;
 use glam::DVec2;
 use isard_geodesy::crs::mercator;
 use isard_graphic_engine::renderer::glyph_atlas::GlyphAtlas;

@@ -1582,6 +1582,10 @@ impl MapTarget for Drawing {
         camera
     }
 
+    fn pixel_ratio(&self) -> f64 {
+        self.ratio
+    }
+
     fn add_symbols(&mut self) -> Result<u32, String> {
         let layer = SymbolLayer::new(self.renderer.memory())?;
 
