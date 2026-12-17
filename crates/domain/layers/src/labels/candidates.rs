@@ -185,7 +185,7 @@ pub struct LabelStyle {
     buildings: Vec<CompiledLayer>,
     /// The property names its expressions read, numbered as they find them
     names: Vec<String>,
-    /// The images of its sprite its icons show, by name (`with_sprite`)
+    /// The images of its sprites its icons show, by name (`with_sprites`)
     pub sprite: HashMap<String, IconImage>,
 }
 
@@ -215,10 +215,11 @@ impl LabelStyle {
         }
     }
 
-    /// With the images of a sprite's index (`sprite_images`), their places left out: the icon atlas has them
+    /// With the images of its style's sprites (`[{"id", "index"}]`, `maplibre_style::sprites::images_of_sprites`), their places left
+    /// out: the icon atlas has them
     #[must_use]
-    pub fn with_sprite(mut self, index: &Json) -> Self {
-        self.sprite = sprite_images(index);
+    pub fn with_sprites(mut self, sprites: &Json) -> Self {
+        self.sprite = crate::maplibre_style::sprites::images_of_sprites(sprites);
 
         self
     }
@@ -231,51 +232,6 @@ impl LabelStyle {
             .chain(&self.buildings)
             .any(|l| l.source_layer == source_layer)
     }
-}
-
-/// The images of a sprite's index (`{"name": {"width", "height", "pixelRatio", "sdf", "stretchX", "stretchY",
-/// "content"}}`, `MapLibre`'s sprite JSON), each at its own texels (its place in an atlas left out)
-#[must_use]
-pub fn sprite_images(index: &Json) -> HashMap<String, IconImage> {
-    let pairs = |value: Option<&Json>| -> Vec<[f64; 2]> {
-        value.and_then(Json::as_array).map_or_else(Vec::new, |list| {
-            list.iter()
-                .filter_map(|pair| match pair.as_array()?.as_slice() {
-                    [a, b] => Some([a.as_f64()?, b.as_f64()?]),
-                    _ => None,
-                })
-                .collect()
-        })
-    };
-
-    let Json::Object(images) = index else {
-        return HashMap::new();
-    };
-
-    images
-        .iter()
-        .map(|(name, image)| {
-            let number = |key: &str, fallback: f64| image.get(key).and_then(Json::as_f64).unwrap_or(fallback);
-            let content = match image.get("content").and_then(Json::as_array).map(Vec::as_slice) {
-                Some([a, b, c, d]) => [a, b, c, d].map(Json::as_f64).into_iter().collect::<Option<Vec<f64>>>(),
-                _ => None,
-            };
-
-            (
-                name.clone(),
-                IconImage {
-                    at: [0.0, 0.0],
-                    width: number("width", 0.0),
-                    height: number("height", 0.0),
-                    pixel_ratio: number("pixelRatio", 1.0),
-                    sdf: matches!(image.get("sdf"), Some(Json::Bool(true))),
-                    stretch_x: pairs(image.get("stretchX")),
-                    stretch_y: pairs(image.get("stretchY")),
-                    content: content.map(|c| [c[0], c[1], c[2], c[3]]),
-                },
-            )
-        })
-        .collect()
 }
 
 impl CompiledLayer {
@@ -499,8 +455,10 @@ fn field_text(field: Option<&Field>, ctx: &Context<'_>) -> String {
     }
 }
 
-/// The font of a label from the first of its `text-font`: a family without its weight takes the regular one
-fn label_font(font: &str) -> String {
+/// The font of a label from the first of its `text-font`, named as `MapLibre` fetches its glyphs: a family without its
+/// weight takes the regular one (`Noto Sans` is `Noto Sans Regular`)
+#[must_use]
+pub fn label_font(font: &str) -> String {
     let weights = ["Regular", "Bold", "Italic", "Semibold", "Light", "Medium", "Black"];
 
     if weights.iter().any(|w| font.contains(w)) {

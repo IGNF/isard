@@ -1,14 +1,14 @@
-//! The labels of the symbol layers on the CPU, shared by the engines: text labels at points (their glyphs shaped by the
-//! page, in the format of `MapLibre`'s glyph ranges) and their icons. The engine places them (in full every `FADE_MS`
-//! while the camera moves, the labels shown following it in between, as `MapLibre`'s), every symbol layer sharing one
-//! collision grid from the top layer down (a label's text and icon showing only where nothing placed before them does,
-//! as `MapLibre`'s `*-allow-overlap`, `*-ignore-placement` and `*-optional` say), and fades them in and out. The
-//! engines upload what `Labels` holds (`visible`, `glyph_state`, `fade`) and draw each glyph and icon as an instanced
-//! quad facing the screen.
+//! The labels of the symbol layers on the CPU, shared by the engines: text labels at points and along lines (their
+//! glyphs shaped by the tiles' tasks, `labels::tile`, or for a GeoJSON layer by `labels::features`) and their icons.
+//! The engine places them (in full every `FADE_MS` while the camera moves, the labels shown following it in between,
+//! as `MapLibre`'s), every symbol layer sharing one collision grid from the top layer down (a label's text and icon
+//! showing only where nothing placed before them does, as `MapLibre`'s `*-allow-overlap`, `*-ignore-placement` and
+//! `*-optional` say), and fades them in and out. The engines upload what `Labels` holds (`visible`, `glyph_state`,
+//! `fade`) and draw each glyph and icon as an instanced quad facing the screen.
 //!
-//! - `build`: the page's arrays turned into labels, their table and their quads;
-//! - `collision`: boxes on screen taken in priority order, a uniform grid keeping each test to the boxes nearby;
-//! - `placement`: where each label lands on screen and what of it fits in the collision grid.
+//! - `build`: the labels' flat arrays turned into labels, their table and their quads;
+//! - `on_screen`: where each label lands on screen and what of it fits in the collision grid
+//!   (`isard_graphic_engine::renderer::collisions::BoxGrid`, boxes on screen taken in priority order).
 
 mod build;
 mod on_screen;
@@ -22,12 +22,12 @@ use isard_map::camera::{Camera, View};
 use on_screen::{Curve, PlaceKey, Room, ShownTexts};
 
 pub use isard_graphic_engine::scene::text::QUAD_FLOATS;
-/// Floats per label from the page: fill RGBA, halo RGBA, halo width (CSS pixels), flags (`flag`), direction (Mercator;
-/// 0, 0: none), the text's scale as zoom stops (four zooms, four values: displayed size over shaped size), the icon's
-/// box (CSS pixels from the anchor at its shaped size), its color (RGBA, its opacity in alpha) and scale as zoom stops,
-/// its height over the ground (metres: a label on a building's floor or roof), its text's number (the same for the same
-/// text in the layer, 0 for none) and the distance within which that text does not show again (CSS pixels, 0: no
-/// limit)
+/// Floats per label in the labels' arrays: fill RGBA, halo RGBA, halo width (CSS pixels), flags (`flag`), direction
+/// (Mercator; 0, 0: none), the text's scale as zoom stops (four zooms, four values: displayed size over shaped size),
+/// the icon's box (CSS pixels from the anchor at its shaped size), its color (RGBA, its opacity in alpha) and scale as
+/// zoom stops, its height over the ground (metres: a label on a building's floor or roof), its text's number (the same
+/// for the same text in the layer, 0 for none) and the distance within which that text does not show again (CSS
+/// pixels, 0: no limit)
 pub const LABEL_FLOATS: usize = 39;
 /// Texels per label in the table: offset and height, fill, halo, halo width, icon color
 pub const TEXELS: usize = 5;

@@ -809,7 +809,7 @@ fn symbols() {
     let unit = squares(center, &[]).unit;
     let (anchors, boxes, styles, quads) = symbol_labels(center, unit);
     let (glyphs, bitmaps) = glyph_bitmaps();
-    let places = engine.add_glyphs(vec!["Test".into()], &glyphs, &bitmaps);
+    let places = engine.add_glyphs(&["Test".into()], &glyphs, &bitmaps);
     let quads = quads_at(&quads, &places);
 
     let symbols = engine.add_symbols().expect("a symbol layer");
@@ -2014,7 +2014,7 @@ fn set_vector_tile_styles(engine: &mut Engine, id: u32, key: u32, styles: &[f32]
 
     assert!(
         engine
-            .vector_tile_arrived(id, key, packed.into(), places.to_vec(), Vec::new())
+            .vector_tile_arrived(id, key, packed.into(), places.to_vec())
             .expect("its styles")
     );
 }
@@ -2126,7 +2126,7 @@ fn set_vector_tile(
     // Its styles come after it (`set_vector_tile_styles`), before the frame that uploads it
     assert!(
         engine
-            .vector_tile_arrived(id, key, packed.write().into(), Vec::new(), Vec::new())
+            .vector_tile_arrived(id, key, packed.write().into(), Vec::new())
             .expect("a vector tile")
     );
 }
@@ -3370,7 +3370,7 @@ fn vector_tile_tasks() {
 
         assert!(
             engine
-                .vector_tile_arrived(id, t.id, packed.into(), Vec::new(), Vec::new())
+                .vector_tile_arrived(id, t.id, packed.into(), Vec::new())
                 .expect("taken")
         );
     }

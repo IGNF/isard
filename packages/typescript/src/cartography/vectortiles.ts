@@ -22,7 +22,7 @@ import type { Style, StyleLayer } from '../style/vectorstyle.ts';
 import type { Placement } from '../types.ts';
 import { clamp } from '../util/math.ts';
 import { GLYPHS_URL } from './glyphs.ts';
-import { type LoadedSprite, loadSprites, readPixels, spriteSources } from './icons.ts';
+import { type LoadedSprite, loadSprites, spriteSources } from './icons.ts';
 import type { RasterLayer } from './raster.api.ts';
 import type { SymbolLayer } from './symbols.api.ts';
 import { VectorLayer, type VectorsOptions } from './vectors.api.ts';
@@ -197,13 +197,13 @@ export class VectorTiles {
   /** The style's sprites added to the map's icons, once */
   private spritesAdded: Promise<void> | undefined;
 
-  /** The style's sprites among the map's icons (under `iconPrefix`), added once: the labels' icons, the fills'
-   * patterns */
+  /** The style's sprites given to the map's icons (under `iconPrefix`), once: the engine cuts the labels' icons and
+   * the fills' patterns from them */
   private addSprites(): Promise<void> {
     this.spritesAdded ??= this.ready.then(async ({ style }) => {
       if (!style.sprite) return;
       (await this.loadSprites(style.sprite)).forEach((sprite) => {
-        if (!this.destroyed) this.map.icons.addSprite(this.iconPrefix, sprite.icons, () => readPixels(sprite.image));
+        if (!this.destroyed) this.map.icons.addSprite(this.iconPrefix, sprite);
       });
     });
 
@@ -413,7 +413,7 @@ export class VectorTiles {
     map.keepOnTop(symbols);
     context.layers.push(symbols);
 
-    // Its icons from its sprites, in the map's icon atlas before the first tiles; with the buildings: a label in one
+    // Its icons from its sprites, given to the engine before the first tiles; with the buildings: a label in one
     // stands on its roof
     const ready = context.ready.then(async ({ style }) => {
       const icons = style.layers.some((l) => l.type === 'symbol' && l.layout?.['icon-image'] !== undefined);
@@ -424,7 +424,7 @@ export class VectorTiles {
       return {
         glyphs: style.glyphs ?? GLYPHS_URL,
         layers: style.layers.filter((l) => (l.type === 'symbol' && layers(l)) || l.type === 'fill-extrusion'),
-        sprite: Object.assign({}, ...sprites.map((s) => s.icons)) as Record<string, unknown>,
+        sprites: sprites.map(({ id, index }) => ({ id, index })),
       };
     });
 
@@ -454,7 +454,7 @@ export class VectorTiles {
         tiles = this.vectors({ layers: () => false });
         tiles.worksFor = symbols;
       }
-      tiles.setLabels(JSON.stringify({ ...style, roofs: raised }), symbols);
+      tiles.setLabels(JSON.stringify({ ...style, roofs: raised }), symbols, context.iconPrefix);
     };
     const refresh = () => {
       follow().catch(() => undefined);
@@ -537,7 +537,7 @@ export class VectorTiles {
         sprites.forEach((sprite) => {
           sprite.image.close();
         });
-        this.map.icons.remove(this.iconPrefix, true);
+        this.map.icons.removeSprites(this.iconPrefix);
       })
       .catch(() => undefined);
     if (this.ownPool) {

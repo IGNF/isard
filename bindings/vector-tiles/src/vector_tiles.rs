@@ -198,14 +198,13 @@ pub fn read_vector_tile(bytes: &[u8]) -> Result<VectorTile, JsError> {
 }
 
 /// A vector tile prepared for the engine (`prepare::PreparedTile`), packed into one buffer (`packed::pack`) that the
-/// page hands to the engine as it is (`decoding/basemap/geometry.ts`), the names of the patterns its styles point
-/// at and the images its labels show (its labels are in the buffer), whose places in the icon atlas the page gives
-/// with it
+/// page hands to the engine as it is (`decoding/basemap/geometry.ts`), and the names of the patterns its styles point
+/// at, whose places in the icon atlas the page asks the engine for and gives with it (its labels and the names of
+/// their icons are in the buffer)
 #[wasm_bindgen]
 pub struct PreparedVectorTile {
     packed: Vec<u64>,
     patterns: Vec<String>,
-    icons: Vec<String>,
 }
 
 #[wasm_bindgen]
@@ -220,12 +219,6 @@ impl PreparedVectorTile {
     #[must_use]
     pub fn patterns(&self) -> Vec<String> {
         self.patterns.clone()
-    }
-
-    /// The names of the sprite's images its labels show, by their index
-    #[must_use]
-    pub fn icons(&self) -> Vec<String> {
-        self.icons.clone()
     }
 }
 
@@ -300,29 +293,18 @@ pub fn run_vector_tile_task(
     };
 
     wasm_bindgen_futures::future_to_promise(async move {
-        let (task, (packed, patterns, labels, missing)) = first.map_err(|e| JsError::new(&e))?;
+        let (task, (packed, patterns, _, missing)) = first.map_err(|e| JsError::new(&e))?;
         let (Some(l), Some((source, covered))) = (&style.labels, again) else {
-            return Ok(PreparedVectorTile {
-                packed,
-                patterns,
-                icons: labels.icons,
-            }
-            .into());
+            return Ok(PreparedVectorTile { packed, patterns }.into());
         };
         let browser = Browser::new(None);
 
         l.glyphs.load(&browser, &browser, &missing).await;
 
-        let (packed, patterns, labels, _) =
-            task::run_labelled((&style, version), &task, &source, covered.as_chunks::<4>().0)
-                .map_err(|e| JsError::new(&e))?;
+        let (packed, patterns, ..) = task::run_labelled((&style, version), &task, &source, covered.as_chunks::<4>().0)
+            .map_err(|e| JsError::new(&e))?;
 
-        Ok(PreparedVectorTile {
-            packed,
-            patterns,
-            icons: labels.icons,
-        }
-        .into())
+        Ok(PreparedVectorTile { packed, patterns }.into())
     })
 }
 

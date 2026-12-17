@@ -43,6 +43,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `--projected-image` (`map.addProjectedImage`'s, a photo thrown from its camera) and `--panoramas`
   (`map.addPanoramas`' 360° photos, the first shown). Their state and frame are shared by both renderers
   (`isard_engine::imagery`), and the frame's walk draws them: each projector's depth before the frame, the images over it.
+- The native application shows the basemap's icons (road shields, points of interest) on wgpu and on Metal, as the
+  page does. A style's sprites are now read by the engine on every host (`isard_layers::maplibre_style::sprites`): the host
+  fetches a sprite's index and decodes its sheet (the page: `createImageBitmap`; natively: the `image` crate), the
+  engine reads the index and cuts each image into the icon atlas the first time a label or a pattern shows it. The
+  page's own cutting (`cartography/icons.ts`) is gone.
 
 ### Changed
 
@@ -505,6 +510,20 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   compiled at the first Panoramax call, and the page's request rules): `panoramaxSequence(sequence, { api, max,
   around })` only (the `(sequence, apiUrl, max)` form is gone), and `PANORAMAX_API` is no longer exported
   (`panoramaxStyle()` and the functions default to the IGN's instance). `panoramaxStyle()` compiles no module.
+- A drone video's KLV metadata is read once, by the engine: `addVideo`'s `klv` bytes (or a URL's, once downloaded) go
+  to it as they are (`setKlvBytes`), and `video.getPackets()` asks it for the packets it read. The packets no longer
+  cross from the imagery module to the page and from the page to the engine as JSON, and a drone video no longer
+  compiles the imagery module. `klv` no longer takes packets already read (`parseKlv`'s); `setPackets` is gone.
+- A projector's depth (a photo or a video thrown from a camera) is drawn from the same lists on wgpu and on Metal: the
+  relief round the projectors, loaded for them wherever the view is, is a list of the frame's walk
+  (`SceneImages::observed_relief`) drawn in place of the camera's relief. The native app on Metal now loads that relief
+  too, so a projector off screen hides behind the hills it does not see, as on the web.
+- What the labels' move to Rust left without a caller is gone: the page's style helpers `text`, `zoomStops`,
+  `zoomOnly`, `labelFont`, `styleFonts`, `isBuildings` and `isPolygonLayer` (the engine reads a label's text, font and
+  zoom stops in `isard-layers`; `isard assets` now names fonts with `labels::candidates::label_font`), and the
+  engine's `addGlyphs` export (the page's labels take their glyphs from the engine's glyph ranges; the native picture
+  test still fills the atlas through `Engine::add_glyphs`). The native app sets its labels' style as a `SymbolStyle`
+  rather than eight positional values.
 
 ### Added
 
