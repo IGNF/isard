@@ -1,0 +1,17 @@
+[package]
+name = "isard-widgets"
+version.workspace = true
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "The logic of the map's widgets, without drawing them: the scale bar's length and width; the DOM of the SDK and the native application draw them"
+
+[dependencies]
+# The view's round lengths (`camera::scale`)
+isard-map = { path = "../map" }
+
+[lints]
+workspace = true

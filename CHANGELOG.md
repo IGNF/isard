@@ -41,6 +41,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The scale bar's length, width and text are computed in Rust by the new crate `isard-widgets` (`scale`), through the
+  map module (`scaleBar`, `lengthLabel`, `roundLength`); its round length is the coordinate grids' too
+  (`isard_map::camera::scale`), written once. `roundLength` and `lengthLabel` keep their names and results. The time
+  control's notch is the map's `stepAtOrBefore`, no longer a copy of it.
+
 - A GeoJSON symbol layer's labels (`map.addSymbols`) are shaped by the engine, as a vector tile's are: the page
   evaluates the layer's style for each feature and gives it to `labelFeatures` (`isard-layers::labels::features`), which
   shapes the texts and lays out the icons with the vector tiles' code and packs their glyphs; the engine reads the glyph

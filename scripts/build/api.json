@@ -6012,6 +6012,29 @@
     },
     {
       "api": {
+        "module": "map",
+        "record": true
+      },
+      "doc": "What a scale bar shows (`scaleBar`)",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Metres, 1, 2 or 5 times a power of ten; NaN where the view sees no ground",
+          "name": "length",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "CSS pixels; NaN where the view sees no ground",
+          "name": "width",
+          "type": "f64"
+        }
+      ],
+      "kind": "struct",
+      "name": "ScaleBarShown"
+    },
+    {
+      "api": {
         "json": true,
         "module": "imagery",
         "name": "KlvSensor",
@@ -9560,6 +9583,25 @@
     {
       "api": {
         "function": true,
+        "module": "map"
+      },
+      "async": false,
+      "doc": "A length as the scale bar writes it: metres under 1 km (`500 m`), kilometres from there (`2 km`)",
+      "export": "lengthLabel",
+      "flags": [],
+      "kind": "function",
+      "name": "length_label",
+      "params": [
+        {
+          "name": "metres",
+          "type": "f64"
+        }
+      ],
+      "returns": "String"
+    },
+    {
+      "api": {
+        "function": true,
         "internal": true,
         "module": "map",
         "returns": "MatrixSetLevels"
@@ -10686,6 +10728,50 @@
         }
       ],
       "returns": "Option<String>"
+    },
+    {
+      "api": {
+        "function": true,
+        "module": "map"
+      },
+      "async": false,
+      "doc": "The round length shown for at most `metres`: 1, 2 or 5 times a power of ten (`roundLength(97)` is 50)",
+      "export": "roundLength",
+      "flags": [],
+      "kind": "function",
+      "name": "round_length",
+      "params": [
+        {
+          "name": "metres",
+          "type": "f64"
+        }
+      ],
+      "returns": "f64"
+    },
+    {
+      "api": {
+        "function": true,
+        "internal": true,
+        "module": "map",
+        "returns": "ScaleBarShown"
+      },
+      "async": false,
+      "doc": "The longest round length that fits in `maxWidth` CSS pixels where a pixel covers `metresPerPixel`, and its width;\nboth NaN where the view sees no ground (`metresPerPixel` NaN, or not positive)",
+      "export": "scaleBar",
+      "flags": [],
+      "kind": "function",
+      "name": "scale_bar",
+      "params": [
+        {
+          "name": "metres_per_pixel",
+          "type": "f64"
+        },
+        {
+          "name": "max_width",
+          "type": "f64"
+        }
+      ],
+      "returns": "Vec<f64>"
     },
     {
       "api": {
