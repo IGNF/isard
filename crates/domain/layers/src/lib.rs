@@ -16,6 +16,7 @@
 //!   and made into vertices, their colors, the files of a cloud cut in tiles
 //! - `fields` (feature `fields`): a weather or ocean model's files (GRIB2, classic NetCDF) read into grids
 //! - `labels`: today the glyph ranges of the labels read
+//! - `networks`: a network of edges colored by a value per node: its style, its levels of detail, its layer
 //!
 //! The other modules (the rest of `fields`, `imagery`, `backdrop`), the rest of `lidar` (its traversal, tasks and
 //! layer), of `feature_layers`, of `relief`
@@ -34,6 +35,7 @@ pub mod labels;
 #[cfg(feature = "lidar")]
 pub mod lidar;
 pub mod maplibre_style;
+pub mod networks;
 pub mod relief;
 pub mod vector_tiles;
 pub mod xyz;

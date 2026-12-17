@@ -2,7 +2,7 @@
 
 use super::NetworkLayer;
 use crate::engine::Engine;
-use isard_core::networks::NetworkStyle;
+use isard_layers::networks::style::NetworkStyle;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen(typescript_custom_section)]

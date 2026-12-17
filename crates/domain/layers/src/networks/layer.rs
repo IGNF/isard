@@ -1,8 +1,8 @@
-//! A network layer without a GPU: edges between nodes, colored by a value per node (travel time, water depth…).
+//! Domain · networks — a network layer without a GPU, which does not know which backend draws it: edges between nodes, colored by a value per node (travel time, water depth…).
 //!
 //! The geometry is put in the GPU's memory once: each edge, straight or along its line, is cut into pieces
 //! (`isard_graphic_engine::scene::pieces`), one instance each, sorted by square of a grid over the network; each frame draws only
-//! the squares in view. Its lines simplified to half a pixel at a few zooms (`isard_core::networks::levels`): zoomed
+//! the squares in view. Its lines simplified to half a pixel at a few zooms (`super::levels`): zoomed
 //! out, the level of that zoom is drawn, a fraction of the pieces. The nodes of each edge and its costs live in tables,
 //! the values of the nodes too: a new set of values is a single upload of 4 bytes per node, and millions of pieces
 //! recolor at every mouse move.
@@ -19,9 +19,11 @@
 //! and opacity fitted to the halo drawn directly over four views. The layer's lists off the frame are its `stages`,
 //! each into its target (`Resources::offscreen`).
 
+use super::levels::{level_at, levels};
+use super::style::NetworkStyle;
+use super::{check_edges, clamp_costs, default_ramp, edge_scales};
 use crate::Frame;
 use glam::DVec2;
-use isard_core::networks::{self, NetworkStyle};
 use isard_data::style::layer::stops;
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources, Span};
 use isard_graphic_engine::renderer::feature_tables::RAMP_TEXELS;
@@ -168,7 +170,7 @@ impl NetworkLayer {
     ) -> Result<Self, String> {
         let nodes = mercator.len() / 2;
 
-        networks::check_edges(edges, nodes)?;
+        check_edges(edges, nodes)?;
 
         let edge_count = edges.len() / 2;
         // The points as they came, no copy (millions for a region): pairs of f64 are a DVec2
@@ -182,7 +184,7 @@ impl NetworkLayer {
 
         gpu.write_table(&edge_table, bytemuck::cast_slice(&edges[..edge_count * 2]));
 
-        let levels: Vec<Level> = networks::levels(positions, edges, lines.as_ref(), origin)
+        let levels: Vec<Level> = levels(positions, edges, lines.as_ref(), origin)
             .into_iter()
             .map(|level| Level {
                 pieces: gpu.buffer(BufferUse::Vertices, bytemuck::cast_slice(&level.pieces.pieces)),
@@ -245,10 +247,7 @@ impl NetworkLayer {
     pub fn set_costs(&mut self, gpu: &dyn Gpu, costs: Option<&[f32]>) {
         self.with_costs = costs.is_some();
         if let Some(costs) = costs {
-            gpu.write_table(
-                &self.costs,
-                bytemuck::cast_slice(&networks::clamp_costs(costs, self.edge_count)),
-            );
+            gpu.write_table(&self.costs, bytemuck::cast_slice(&clamp_costs(costs, self.edge_count)));
         }
     }
 
@@ -256,13 +255,13 @@ impl NetworkLayer {
     pub fn set_scales(&self, gpu: &dyn Gpu, scales: Option<&[f32]>) {
         gpu.write_table(
             &self.scales,
-            bytemuck::cast_slice(&networks::scales(scales, self.edge_count)),
+            bytemuck::cast_slice(&edge_scales(scales, self.edge_count)),
         );
     }
 
     /// Colors of the values from 0 to the maximum: `RAMP_TEXELS` RGBA texels; None: the default ramp, green to red
     pub fn set_ramp(&self, gpu: &dyn Gpu, rgba: Option<&[u8]>) {
-        let default = networks::default_ramp();
+        let default = default_ramp();
         let data = rgba.filter(|r| r.len() >= RAMP_TEXELS * 4).unwrap_or(&default);
 
         gpu.write_table(&self.ramp, &data[..RAMP_TEXELS * 4]);
@@ -323,7 +322,7 @@ impl NetworkLayer {
             0.0,
         );
 
-        self.level = self.levels.iter().rposition(|l| l.max_zoom >= zoom).unwrap_or(0);
+        self.level = level_at(self.levels.iter().map(|level| level.max_zoom), zoom);
 
         let level = &mut self.levels[self.level];
 

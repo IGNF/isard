@@ -10,7 +10,6 @@
 
 use glam::{DVec2, DVec3};
 use isard_core::draw::effect::EffectDraw;
-use isard_core::networks::NetworkStyle;
 use isard_data::style::layer::{self, LayerRule, ZoomCurve, stops_of};
 use isard_engine::models::HeldModels;
 use isard_engine::tiles3d::tile_mesh;
@@ -43,6 +42,8 @@ use isard_layers::imagery::panorama::Settings;
 use isard_layers::imagery::projector::Projector;
 use isard_layers::labels::layer::SymbolLayer;
 use isard_layers::labels::placement as symbols_core;
+use isard_layers::networks::layer::NetworkLayer;
+use isard_layers::networks::style::NetworkStyle;
 use isard_layers::relief::kept::KeptAltitudes;
 use isard_layers::relief::terrain_levels;
 use isard_layers::vector_tiles::mesh as vector_tiles;
@@ -58,7 +59,6 @@ use isard_scene::backdrop::{Backdrop, depth};
 use isard_scene::cartography::vectors::VectorLayer;
 use isard_scene::cartography::vectors::tile::Tile as VectorTile;
 use isard_scene::effects::Effects;
-use isard_scene::networks::network::NetworkLayer;
 use isard_scene::raster::{Kind, RasterTiles};
 use isard_scene::shadows::{Shadows, Sun};
 use isard_test_scenes::*;
@@ -1008,7 +1008,7 @@ fn feature_volumes() {
 }
 
 /// `isard-wgpu`'s `network`: a grid of streets on flat ground colored by a front from a corner, drawn from the scene's
-/// network (`isard_scene::networks::network`)
+/// network (`isard_layers::networks::layer`)
 #[test]
 fn network() {
     let Some(renderer) = Renderer::new() else {

@@ -1,15 +1,15 @@
 //! The network layer on wgpu: its page API (`bindings`) and its part of the frame. The layer itself, without a GPU, is
-//! the scene's (`isard_scene::networks::network`), drawn from its list by `render::draw` through the renderer's
+//! the target's (`isard_layers::networks::layer`), drawn from its list by `render::draw` through the renderer's
 //! `encode`; on flat ground, where half floats can be drawn into, its halo as a heat map laid under the lines, drawn off
 //! the frame from the scene's stages.
 
 mod bindings;
 
 use crate::layer::{Frame, Layer};
-use isard_core::networks::NetworkStyle;
 use isard_engine::layer::SceneLayer;
 use isard_graphic_engine::renderer::draw::DrawList;
-pub use isard_scene::networks::network::NetworkLayer as SceneNetwork;
+pub use isard_layers::networks::layer::NetworkLayer as SceneNetwork;
+use isard_layers::networks::style::NetworkStyle;
 
 /// The scene's network layer (which it derefs to)
 pub struct NetworkLayer {

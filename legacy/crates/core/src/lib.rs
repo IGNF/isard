@@ -17,7 +17,6 @@
 //!
 //! - `cartography`: the basemaps: the vector tiles, the labels, a raster in a projected CRS's own grid
 //! - `data`: URLs resolved against their document's (the Mapbox Vector Tiles are read by `isard-layers`)
-//! - `networks`: the network layers' style, costs and levels of detail
 //! - `analysis`: what can be seen from points (`viewshed`), lines of sight (`sight`)
 
 #![forbid(unsafe_code)]
@@ -28,6 +27,5 @@ pub mod data;
 pub mod draw;
 pub mod loading;
 pub mod mesh;
-pub mod networks;
 pub mod raster;
 pub mod view;

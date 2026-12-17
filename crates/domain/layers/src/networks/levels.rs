@@ -1,132 +1,11 @@
-//! What both engines' network layers share on the CPU: the style (`NetworkStyle`, from the 25 floats of
-//! `setNetworkStyle`), the edges checked, the costs and scales as uploaded, the default ramp; and the levels of detail
-//! of the new engine's (`levels`): each line simplified to half a pixel at a few zooms, cut into pieces and sorted by
-//! square as the finest level, the coarsest still exact drawn at each zoom
-
-use isard_graphic_engine::scene::pieces;
+//! Domain · networks — a network's levels of detail: each line simplified to half a pixel at a few zooms, cut into
+//! pieces and sorted by square as the finest level, the coarsest still exact drawn at each zoom; does not know the
+//! GPU.
 
 use glam::DVec2;
-use isard_data::style::layer::stops_of;
-use isard_graphic_engine::renderer::feature_tables::RAMP_TEXELS;
-use isard_graphic_engine::scene::pieces::{Lines, Pieces};
+use isard_graphic_engine::scene::pieces::{self, Lines, Pieces};
 use isard_graphic_engine::scene::simplify::{Distance, Scratch, simplify_into};
 use std::borrow::Cow;
-
-/// Stored for a closed way: Infinity does not survive every driver's float textures (some read it back as 0); the
-/// shaders take values and costs from 1e29 up as unreachable
-pub const CLOSED: f32 = 1e30;
-
-/// Floats of a style for `setNetworkStyle`
-pub const STYLE_FLOATS: usize = 25;
-
-/// How a network layer is drawn (`setNetworkStyle`)
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct NetworkStyle {
-    /// CSS pixels, as zoom stops (zooms, then values)
-    pub width: [[f32; 4]; 2],
-    /// Width of the halo, CSS pixels as zoom stops, 0 for none
-    pub halo: [[f32; 4]; 2],
-    /// Values above are drawn as unreached
-    pub max: f32,
-    /// Darker line every `contour` value units, 0 for none
-    pub contour: f32,
-    /// Opacity of the lines, 0-1
-    pub opacity: f32,
-    /// Opacity of the halo, 0-1
-    pub halo_opacity: f32,
-    /// Color of the unreached parts, RGBA 0-1
-    pub unreached: [f32; 4],
-    /// Share of the maximum over which the colors fade out before it
-    pub fade: f32,
-}
-
-impl NetworkStyle {
-    /// From the floats of `setNetworkStyle`
-    #[must_use]
-    pub fn from_floats(s: &[f32]) -> Option<Self> {
-        let s: &[f32; STYLE_FLOATS] = s.get(..STYLE_FLOATS)?.try_into().ok()?;
-
-        Some(Self {
-            width: stops_of(&s[0..8])?,
-            halo: stops_of(&s[8..16])?,
-            max: s[16],
-            contour: s[17],
-            opacity: s[18],
-            halo_opacity: s[19],
-            unreached: [s[20], s[21], s[22], s[23]],
-            fade: s[24],
-        })
-    }
-}
-
-/// Edges as node index pairs: an even count, every node among the `nodes`
-///
-/// # Errors
-///
-/// When the count is odd or an edge names a node past the last
-pub fn check_edges(edges: &[u32], nodes: usize) -> Result<(), String> {
-    if !edges.len().is_multiple_of(2) {
-        return Err(format!("edges: node pairs expected, {} numbers", edges.len()));
-    }
-    if let Some(bad) = edges.iter().find(|&&i| i as usize >= nodes) {
-        return Err(format!("edge to node {bad}, only {nodes} nodes"));
-    }
-
-    Ok(())
-}
-
-/// The costs as uploaded (two per edge, for `edges` edges at most): not a number or past `CLOSED`, closed
-#[must_use]
-pub fn clamp_costs(costs: &[f32], edges: usize) -> Vec<f32> {
-    costs
-        .iter()
-        .take(edges * 2)
-        .map(|&c| if c.is_nan() { CLOSED } else { c.min(CLOSED) })
-        .collect()
-}
-
-/// The width factor of each of `edges` edges as uploaded: those given, 1 for the others (and one at least)
-#[must_use]
-pub fn scales(given: Option<&[f32]>, edges: usize) -> Vec<f32> {
-    let mut all = vec![1.0f32; edges.max(1)];
-
-    if let Some(s) = given {
-        let n = s.len().min(all.len());
-
-        all[..n].copy_from_slice(&s[..n]);
-    }
-
-    all
-}
-
-/// The ramp used without one given: green to red, five stops
-const DEFAULT_RAMP: [[f32; 3]; 5] = [
-    [0.000, 0.659, 0.420],
-    [0.608, 0.827, 0.294],
-    [1.000, 0.824, 0.247],
-    [1.000, 0.549, 0.196],
-    [0.910, 0.220, 0.310],
-];
-
-/// The ramp used without one given: `DEFAULT_RAMP` over `RAMP_TEXELS` RGBA texels
-#[must_use]
-pub fn default_ramp() -> Vec<u8> {
-    let mut rgba = Vec::with_capacity(RAMP_TEXELS * 4);
-
-    for i in 0..RAMP_TEXELS {
-        let t = i as f32 / (RAMP_TEXELS - 1) as f32 * 4.0;
-        let k = (t.floor() as usize).min(3);
-        let f = t - k as f32;
-        let (a, b) = (DEFAULT_RAMP[k], DEFAULT_RAMP[k + 1]);
-
-        for c in 0..3 {
-            rgba.push(((a[c] + (b[c] - a[c]) * f) * 255.0).round() as u8);
-        }
-        rgba.push(255);
-    }
-
-    rgba
-}
 
 /// The zooms the simplified levels serve up to, finest first, each simplified to half a pixel there; the level of
 /// every point serves above the first
@@ -209,56 +88,15 @@ pub fn levels(nodes: &[DVec2], edges: &[u32], lines: Option<&Lines>, origin: DVe
     levels
 }
 
-/// The level drawn at `zoom`: the coarsest that serves up to it
+/// The level drawn at `zoom` among those serving up to `max_zooms` (finest first): the coarsest that serves up to it
 #[must_use]
-pub fn level_at(levels: &[Level], zoom: f64) -> usize {
-    levels.iter().rposition(|l| l.max_zoom >= zoom).unwrap_or(0)
+pub fn level_at(mut max_zooms: impl DoubleEndedIterator<Item = f64> + ExactSizeIterator, zoom: f64) -> usize {
+    max_zooms.rposition(|max_zoom| max_zoom >= zoom).unwrap_or(0)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn styles_read_25_floats() {
-        let mut f: Vec<f32> = (0..25).map(|i| i as f32).collect();
-        let s = NetworkStyle::from_floats(&f).unwrap();
-
-        assert_eq!(s.width, [[0.0, 1.0, 2.0, 3.0], [4.0, 5.0, 6.0, 7.0]]);
-        assert_eq!(s.halo[1], [12.0, 13.0, 14.0, 15.0]);
-        assert_eq!((s.max, s.contour, s.opacity, s.halo_opacity), (16.0, 17.0, 18.0, 19.0));
-        assert_eq!(s.unreached, [20.0, 21.0, 22.0, 23.0]);
-        assert_eq!(s.fade.to_bits(), 24f32.to_bits());
-        f.pop();
-        assert!(NetworkStyle::from_floats(&f).is_none());
-    }
-
-    #[test]
-    fn edges_are_checked_before_any_upload() {
-        assert!(check_edges(&[0, 1, 1, 2], 3).is_ok());
-        assert!(check_edges(&[0, 1, 2], 3).is_err());
-        assert!(check_edges(&[0, 3], 3).is_err());
-        // An odd count past a full row of the texture (it used to panic)
-        assert!(check_edges(&vec![0; 2 * 4096 + 1], 1).is_err());
-    }
-
-    #[test]
-    fn costs_not_numbers_are_closed() {
-        let c = clamp_costs(&[1.0, f32::NAN, f32::INFINITY, 2.0, 9.0], 2);
-
-        assert_eq!(c, vec![1.0, CLOSED, CLOSED, 2.0]);
-        assert_eq!(scales(Some(&[2.0]), 3), vec![2.0, 1.0, 1.0]);
-        assert_eq!(scales(None, 0), vec![1.0]);
-    }
-
-    #[test]
-    fn the_default_ramp_runs_green_to_red() {
-        let r = default_ramp();
-
-        assert_eq!(r.len(), 1024);
-        assert_eq!(&r[..4], &[0, 168, 107, 255]);
-        assert_eq!(&r[1020..], &[232, 56, 79, 255]);
-    }
 
     /// A pseudo-random sequence in [0, 1), the same at every run
     fn noise(count: usize) -> Vec<f64> {
@@ -331,8 +169,8 @@ mod tests {
         assert_eq!(all[0].pieces.pieces.len(), n - 1);
         assert!(all[1].pieces.pieces.len() < 10);
         assert_eq!(
-            (level_at(&all, 15.0), level_at(&all, 13.0), level_at(&all, 5.0)),
-            (0, 1, 1)
+            [15.0, 13.0, 5.0].map(|zoom| level_at(all.iter().map(|level| level.max_zoom), zoom)),
+            [0, 1, 1]
         );
         // Straight edges: one level
         assert_eq!(levels(&nodes, &[0, 1], None, DVec2::ZERO).len(), 1);
