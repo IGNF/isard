@@ -909,9 +909,9 @@ fn feature_fills() {
     compare(&renderer, &view, &[(fills.list(), &fills)], "feature-fills");
 }
 
-/// `isard-wgpu`'s `raster_layers_over_relief` and `five_raster_layers_over_relief`: raster layers over the hill's
-/// relief, each its deepest level, opacity and saturation, composed into a page a tile off the frame, then the ground
-/// drawn once reading them
+/// `isard-wgpu`'s `raster_layers_over_relief`, `five_raster_layers_over_relief` and `raster_layers_to_the_horizon`:
+/// raster layers over the hill's relief, each its deepest level, opacity and saturation, composed into a page a tile
+/// off the frame (its mipmaps made after), then the ground drawn once reading them
 #[test]
 fn raster_layers_over_relief() {
     let Some(renderer) = Renderer::new() else {
@@ -928,14 +928,16 @@ fn raster_layers_over_relief() {
         (10, 0.3, 1.0),
     ];
 
-    for (layers, name) in [
-        (&four[..], "raster-layers-over-relief"),
-        (&five[..], "five-raster-layers-over-relief"),
+    for (layers, (zoom, pitch), name) in [
+        (&four[..], (10.0, 70.0), "raster-layers-over-relief"),
+        (&five[..], (10.0, 70.0), "five-raster-layers-over-relief"),
+        (&four[..], (12.0, 85.0), "raster-layers-to-the-horizon"),
     ] {
         let gpu = renderer.memory();
-        let mut camera = Camera::new(CENTER.0, CENTER.1, 10.0);
+        let mut camera = Camera::new(CENTER.0, CENTER.1, zoom);
 
-        camera.set_view(CENTER.0, CENTER.1, 10.0, 70.0, 30.0);
+        camera.set_max_pitch(pitch);
+        camera.set_view(CENTER.0, CENTER.1, zoom, pitch, 30.0);
         camera.width = f64::from(WIDTH);
         camera.height = f64::from(HEIGHT);
 

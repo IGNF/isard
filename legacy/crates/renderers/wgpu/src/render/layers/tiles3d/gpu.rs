@@ -97,7 +97,8 @@ fn bitmap_texture(up: &mut Upload, bitmap: web_sys::ImageBitmap) -> (wgpu::Textu
         format: Mips::FORMAT,
         usage: wgpu::TextureUsages::TEXTURE_BINDING
             | wgpu::TextureUsages::COPY_DST
-            | wgpu::TextureUsages::RENDER_ATTACHMENT,
+            | wgpu::TextureUsages::RENDER_ATTACHMENT
+            | wgpu::TextureUsages::STORAGE_BINDING,
         view_formats: &[],
     });
 
@@ -117,7 +118,7 @@ fn bitmap_texture(up: &mut Upload, bitmap: web_sys::ImageBitmap) -> (wgpu::Textu
         },
         size,
     );
-    up.mips.generate(up.device, up.encoder, &texture);
+    up.mips.generate(up.device, up.encoder, (&texture, &[0]));
     up.copied.push(bitmap);
 
     // RGBA8, its mipmaps a third more

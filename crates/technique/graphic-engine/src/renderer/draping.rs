@@ -3,6 +3,9 @@
 //! saturation and opacity, laid "over" the layers before it), off the frame (`Material::ComposePage`). The ground then
 //! reads one page a tile, whatever the number of layers, instead of sampling each layer at each of its fragments.
 //!
+//! The mipmaps of the pages composed in a frame are made after the last of them, all at once (the ground reads a page
+//! seen from afar at its smaller levels, as a model's texture).
+//!
 //! A page is composed again only when what is drawn into it changes: its fingerprint (each layer's pool, slots, uv
 //! rects, fade-in, opacity and saturation) or a tile its layers' pools took in or let go over its area since it was
 //! composed. At rest no page is composed. The slots of the pages the ground drew least recently are taken back when
@@ -16,6 +19,14 @@ use crate::renderer::pages::{Pool, Sample, Tile, bounds};
 use isard_rhi::memory::{Buffer, Gpu, Group, Handle, Object};
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
+
+/// The pages composed again in a frame at most, past which a page whose layers changed keeps what it shows until a
+/// later frame (a new page is composed whatever the count: else a hole). A tile arriving in a layer's pool, or a
+/// layer's opacity dragged, composes again every page it touches at once: 73 pages of four layers in
+/// `raster_layers_to_the_horizon`'s view cost 3.3 ms more of a whole frame (45 µs a page, their mipmaps 0.1 ms in all;
+/// Apple M5, wgpu on Metal, `composition_burst_time`), and a large canvas draws a few hundred. 64 keep a burst near
+/// 3 ms of the frame, a page late by a frame or a few, as MapLibre and Cesium spread their tiles' work over frames
+const RECOMPOSED_PER_FRAME: usize = 64;
 
 /// A layer of a page: its pool, what it has on the page's tile, how it shows
 #[derive(Clone, Copy)]
@@ -54,9 +65,10 @@ struct Page {
 pub struct ComposedPages {
     pool: Pool,
     pages: HashMap<Tile, Page>,
-    /// The frame's compositions: each list and the slot it draws into; those past `composed` are kept for their
+    /// The frame's compositions: each list, and the slot it draws into; the lists past `composed` are kept for their
     /// memory, empty
-    lists: Vec<(DrawList, u16)>,
+    lists: Vec<DrawList>,
+    slots: Vec<u32>,
     composed: usize,
     /// The uniforms of the frame's layer draws (a slot of `UNIFORM_STRIDE` each), the pool each reads
     uniforms: Vec<u8>,
@@ -75,6 +87,7 @@ impl ComposedPages {
             pool: Pool::targets(gpu, side, slots)?,
             pages: HashMap::new(),
             lists: Vec::new(),
+            slots: Vec::new(),
             composed: 0,
             uniforms: Vec::new(),
             draws: Vec::new(),
@@ -91,19 +104,21 @@ impl ComposedPages {
     /// A new frame: nothing composed yet
     pub fn begin_frame(&mut self) {
         self.composed = 0;
+        self.slots.clear();
         self.uniforms.clear();
         self.draws.clear();
     }
 
     /// The page of `tile` for the ground at `frame`: its slot, the whole of it, composed again first (a list of this
-    /// frame) when its `layers` changed since; nothing where no layer has anything, or no slot is free of a page
-    /// drawn this frame
+    /// frame) when its `layers` changed since, unless the frame composed `RECOMPOSED_PER_FRAME` already; nothing where
+    /// no layer has anything, or no slot is free of a page drawn this frame
     pub fn page(&mut self, tile: Tile, layers: &[PageLayer<'_>], frame: u64) -> Sample {
         if layers.iter().all(|layer| layer.sample.front.is_none()) {
             return Sample::NONE;
         }
 
         let fingerprint = fingerprint(layers);
+        let busy = self.composed >= RECOMPOSED_PER_FRAME;
         let unchanged = |page: &Page| {
             page.fingerprint == fingerprint
                 && layers
@@ -111,7 +126,8 @@ impl ComposedPages {
                     .all(|layer| layer.pool.changed_outside(page.generation, bounds(tile)) == Some(true))
         };
         let slot = match self.pages.get_mut(&tile) {
-            Some(page) if unchanged(page) => {
+            // Unchanged, or changed past the frame's budget: what it shows, its fingerprint kept for a later frame
+            Some(page) if busy || unchanged(page) => {
                 page.frame = frame;
                 return whole(page.slot);
             }
@@ -160,12 +176,12 @@ impl ComposedPages {
     /// Records the composition of `layers` into `slot`: a list of a draw a layer with something there, in order
     fn compose(&mut self, slot: u16, layers: &[PageLayer<'_>]) {
         if self.composed == self.lists.len() {
-            self.lists.push((DrawList::default(), slot));
+            self.lists.push(DrawList::default());
         }
 
-        let (list, target) = &mut self.lists[self.composed];
+        let list = &mut self.lists[self.composed];
 
-        *target = slot;
+        self.slots.push(u32::from(slot));
         list.clear(Passes::NONE.with(Pass::Offscreen));
         for layer in layers.iter().filter(|layer| layer.sample.front.is_some()) {
             let handle = Handle(self.draws.len() as u32);
@@ -202,7 +218,7 @@ impl ComposedPages {
 
     /// The frame's compositions, each a list drawn off the frame into its slot (`Resources::offscreen`)
     pub fn lists(&self) -> impl Iterator<Item = &DrawList> {
-        self.lists[..self.composed].iter().map(|(list, _)| list)
+        self.lists[..self.composed].iter()
     }
 }
 
@@ -228,13 +244,16 @@ impl Resources for ComposedPages {
         })
     }
 
+    /// The last composition of the frame makes the mipmaps of all its pages after its pass, at once
     fn offscreen(&self, list: &DrawList) -> Option<Target<'_>> {
-        let (_, slot) = self.lists[..self.composed]
+        let k = self.lists[..self.composed]
             .iter()
-            .find(|(own, _)| std::ptr::eq(own, list))?;
+            .position(|own| std::ptr::eq(own, list))?;
+        let last = k + 1 == self.composed;
 
         Some(Target {
-            layer: u32::from(*slot),
+            layer: self.slots[k],
+            mips: if last { &self.slots } else { &[] },
             ..Target::new(vec![self.pool.image()], None)
         })
     }
@@ -391,6 +410,32 @@ mod tests {
         // Full of pages drawn this frame: nothing for `a` again
         pages.page(b, &layers, 3);
         assert_eq!(pages.page(a, &layers, 3), Sample::NONE);
+    }
+
+    #[test]
+    fn past_the_frames_budget_a_changed_page_waits_and_a_new_one_does_not() {
+        let plan = source();
+        let mut pages = pages(2 * RECOMPOSED_PER_FRAME);
+        let tile = |x: u32| (12, x, 1408);
+        let all = RECOMPOSED_PER_FRAME as u32 + 1;
+
+        for x in 0..all {
+            pages.page(tile(x), &[layer(&plan, 0, 1.0)], 1);
+        }
+        // Every page changed: the budget's first composed again, the last keeps what it shows, a new one is composed
+        pages.begin_frame();
+        for x in 0..all {
+            pages.page(tile(x), &[layer(&plan, 1, 1.0)], 2);
+        }
+        assert_eq!(pages.lists().count(), RECOMPOSED_PER_FRAME);
+        assert!(pages.page(tile(all), &[layer(&plan, 1, 1.0)], 2).front.is_some());
+        assert_eq!(pages.lists().count(), RECOMPOSED_PER_FRAME + 1);
+        // The frame after: the one left composed
+        pages.begin_frame();
+        for x in 0..=all {
+            pages.page(tile(x), &[layer(&plan, 1, 1.0)], 3);
+        }
+        assert_eq!(pages.lists().count(), 1);
     }
 
     #[test]

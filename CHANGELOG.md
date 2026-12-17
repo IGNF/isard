@@ -46,6 +46,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   the cost of a fragment of the ground no longer grows with the number of layers. Consecutive layers shown in the same
   columns of the canvas make one draw of the ground whatever their number; past four layers the ground was drawn twice,
   the second over other tiles, which fought the first in depth over the relief (streaks): gone.
+  The composed pages have their mipmaps, computed after the frame's compositions all at once (one dispatch a level on
+  wgpu, the blit encoder on Metal): a group's layers seen from afar fade to their mean color instead of shimmering, as
+  a single layer still reads its own pool at its only level. At most 64 pages are composed again a frame (a burst of
+  tiles arriving, an opacity dragged), the others a frame or a few later; a new page is composed at once. The models'
+  and pictures' mipmaps on wgpu are computed the same way (compute instead of a render pass a level).
 
 - A GeoJSON symbol layer's labels (`map.addSymbols`) are shaped by the engine, as a vector tile's are: the page
   evaluates the layer's style for each feature and gives it to `labelFeatures` (`isard-layers::labels::features`), which

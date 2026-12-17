@@ -319,13 +319,27 @@ fn raster_alone() {
 
 /// Four raster layers over the hill's relief, tilted: each its deepest level (enlarged past it), opacity and
 /// saturation. The characterization of the ground's layers composited over each other, recorded while each fragment
-/// of the ground still sampled every layer (before slice 15 composed them into pages); the pages give it back, to the
-/// rounding of their RGBA8 texels
+/// of the ground still sampled every layer (before slice 15 composed them into pages); the pages gave it back to the
+/// rounding of their RGBA8 texels, then their mipmaps softened the tiles' one-texel borders where the ground is seen
+/// from afar (0.7 % of the pixels, the far rows), instead of breaking them into dashes
 #[test]
 fn raster_layers_over_relief() {
     raster_layers(
         &[(19, 1.0, 1.0), (8, 0.6, 0.0), (12, 0.5, 1.0), (5, 0.4, 0.5)],
+        (10.0, 70.0),
         "raster-layers-over-relief",
+    );
+}
+
+/// The same four layers seen at a grazing angle, the horizon far: the distant pages read from their mipmaps (made
+/// after each composition), not from their first level, so the checkerboards fade to their mean color instead of
+/// shimmering (aliasing) as each layer's pool did, sampled at its only level
+#[test]
+fn raster_layers_to_the_horizon() {
+    raster_layers(
+        &[(19, 1.0, 1.0), (8, 0.6, 0.0), (12, 0.5, 1.0), (5, 0.4, 0.5)],
+        (12.0, 85.0),
+        "raster-layers-to-the-horizon",
     );
 }
 
@@ -342,12 +356,14 @@ fn five_raster_layers_over_relief() {
             (5, 0.4, 0.5),
             (10, 0.3, 1.0),
         ],
+        (10.0, 70.0),
         "five-raster-layers-over-relief",
     );
 }
 
-/// `layers` (deepest level, opacity, saturation) over the hill's relief, tilted, compared with picture `name`
-fn raster_layers(layers: &[(u8, f32, f32)], name: &str) {
+/// `layers` (deepest level, opacity, saturation) over the hill's relief, seen at `zoom` and `pitch`, compared with
+/// picture `name`
+fn raster_layers(layers: &[(u8, f32, f32)], (zoom, pitch): (f64, f64), name: &str) {
     let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
@@ -374,7 +390,8 @@ fn raster_layers(layers: &[(u8, f32, f32)], name: &str) {
             None,
         );
     }
-    set_camera(&mut engine, CENTER.0, CENTER.1, 10.0, 70.0, 30.0);
+    engine.set_max_pitch(pitch);
+    set_camera(&mut engine, CENTER.0, CENTER.1, zoom, pitch, 30.0);
     draw_loaded(&mut engine);
 
     let frame = engine.read_frame().expect("a headless frame read back");
@@ -2053,6 +2070,95 @@ fn frame_time() {
         std::io::stdout(),
         "wgpu ({}): vector blocks at night (the picture vector_blocks' at night), CPU {cpu:.2} ms, whole frame \
          {whole:.2} ms (median of {TIMED_FRAMES})",
+        engine.backend()
+    );
+}
+
+/// The burst of compositions of `raster_layers_to_the_horizon`'s view: every page composed again in one frame (a
+/// layer's opacity changed: as when a tile arrives over many pages at once, or an opacity slider drags), timed against
+/// the same frame at rest (nothing composed), on wgpu natively: `cargo test --release -p isard-wgpu --test native --
+/// --ignored --nocapture composition_burst_time`
+#[test]
+#[ignore = "a timing, run on a quiet machine"]
+fn composition_burst_time() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+
+    serve(Rc::new(Server));
+    set_hill(&mut engine);
+
+    let ids: Vec<u32> = [(19, 1.0, 1.0), (8, 0.6, 0.0), (12, 0.5, 1.0), (5, 0.4, 0.5)]
+        .iter()
+        .map(|&(max_z, opacity, saturation)| {
+            engine.add_raster(
+                TILES.to_owned(),
+                None,
+                0,
+                max_z,
+                opacity,
+                saturation,
+                None,
+                None,
+                None,
+                None,
+                None,
+            )
+        })
+        .collect();
+
+    engine.set_max_pitch(85.0);
+    set_camera(&mut engine, CENTER.0, CENTER.1, 12.0, 85.0, 30.0);
+    draw_loaded(&mut engine);
+
+    let mut time = |recompose: bool| {
+        let mut times: Vec<(f64, f64)> = (0..2 * TIMED_FRAMES)
+            .map(|k| {
+                let opacity = if recompose && k % 2 == 1 { 0.55 } else { 0.5 };
+
+                engine.set_raster_style(ids[2], opacity, 1.0);
+                set_camera(
+                    &mut engine,
+                    CENTER.0,
+                    CENTER.1,
+                    12.0,
+                    85.0,
+                    30.0 + 0.001 * (k % 2) as f64,
+                );
+
+                let start = std::time::Instant::now();
+
+                engine.render();
+
+                let cpu = start.elapsed();
+
+                engine.finish_gpu();
+
+                (cpu.as_secs_f64() * 1000.0, start.elapsed().as_secs_f64() * 1000.0)
+            })
+            .skip(TIMED_FRAMES)
+            .collect();
+
+        times.sort_by(|a, b| a.0.total_cmp(&b.0));
+
+        let cpu = times[times.len() / 2].0;
+
+        times.sort_by(|a, b| a.1.total_cmp(&b.1));
+
+        (cpu, times[times.len() / 2].1)
+    };
+    let (rest_cpu, rest_whole) = time(false);
+    let (burst_cpu, burst_whole) = time(true);
+
+    let _ = writeln!(
+        std::io::stdout(),
+        "wgpu ({}): four raster layers to the horizon, at rest CPU {rest_cpu:.2} ms, whole frame {rest_whole:.2} ms; \
+         every page composed again CPU {burst_cpu:.2} ms, whole frame {burst_whole:.2} ms (medians of {TIMED_FRAMES})",
         engine.backend()
     );
 }

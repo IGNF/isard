@@ -8,15 +8,16 @@
 @fragment
 fn fragment(in: Out) -> @location(0) vec4<f32> {
   let x = in.position.x;
+  // Sampled first, whatever the slot (then dropped; slot < 0 = none), as the derivatives that choose the mip level ask:
+  // between the levels of a composed page (its mipmaps), at the only level of a layer's own pool
+  let front = textureSample(tiles, tiles_sampler, in.uv.xy, i32(max(in.slot.x, 0.0)));
+  let back = textureSample(tiles, tiles_sampler, in.uv.zw, i32(max(in.slot.y, 0.0)));
 
   // The ground alone (no raster layer): its depth, no color; and nothing out of its columns
   if (ground_draw.range.z == 0.0 || x < ground_draw.look.z || x > ground_draw.look.w) {
     return vec4<f32>(0.0);
   }
 
-  // Sampled whatever the slot (no derivative: one level, sampled at it), then dropped; slot < 0 = none
-  let front = textureSampleLevel(tiles, tiles_sampler, in.uv.xy, i32(max(in.slot.x, 0.0)), 0.0);
-  let back = textureSampleLevel(tiles, tiles_sampler, in.uv.zw, i32(max(in.slot.y, 0.0)), 0.0);
   var c = select(vec4<f32>(0.0), front, in.slot.x >= 0.0);
 
   // A composed page: premultiplied already, shown as it is
