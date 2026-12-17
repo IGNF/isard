@@ -322,6 +322,8 @@ pub struct Target<'a> {
     pub keep_colors: bool,
     /// What its pass does with its depth
     pub depth_ops: isard_rhi::encode::DepthOps,
+    /// The layers of its colors whose mipmaps are made after its pass (the pages composed this frame: `PassInto::mips`)
+    pub mips: &'a [u32],
 }
 
 impl<'a> Target<'a> {
@@ -334,6 +336,7 @@ impl<'a> Target<'a> {
             load: self.load_colors,
             keep_colors: self.keep_colors,
             depth: self.depth.map(|depth| (depth, self.depth_ops)),
+            mips: self.mips,
         }
     }
 
@@ -347,6 +350,7 @@ impl<'a> Target<'a> {
             load_colors: false,
             keep_colors: true,
             depth_ops: isard_rhi::encode::DepthOps::default(),
+            mips: &[],
         }
     }
 }

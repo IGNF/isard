@@ -25,6 +25,29 @@ pub fn tile_url(template: &str, (z, x, y): (u8, u32, u32), body: &Body) -> Strin
     }
 }
 
+/// The URL of a tile of a source in another grid (`reprojection`): `{z}` its matrix's identifier, `{x}` its column,
+/// `{y}` its row from the north, `{bbox}` its box in the source's CRS (minimum x, minimum y, maximum x, maximum y),
+/// `{width}` and `{height}` its pixels, the numbers written as JavaScript writes them
+#[must_use]
+pub fn grid_tile_url(
+    template: &str,
+    matrix: &str,
+    (col, row): (i64, i64),
+    bbox: [f64; 4],
+    (width, height): (f64, f64),
+) -> String {
+    // `+ 0.0` writes a negative zero as 0, as JavaScript does
+    let bbox = bbox.map(|v| (v + 0.0).to_string()).join(",");
+
+    template
+        .replace("{z}", matrix)
+        .replace("{x}", &col.to_string())
+        .replace("{y}", &row.to_string())
+        .replace("{bbox}", &bbox)
+        .replace("{width}", &width.to_string())
+        .replace("{height}", &height.to_string())
+}
+
 /// The template of a series at one of its times: `{time}` (or `%7Btime%7D`, the template passed through a URL
 /// encoder; either in any case) replaced by `time`, as the server takes it (`2024-06-01`, a year, a layer's name)
 #[must_use]

@@ -6,7 +6,8 @@
 //! decoded mesh's (`meshes`: a model's, a 3D tile's) and its images (`images`), Gaussian splats sorted and projected
 //! (`splats`), a model drawn at many instances (`models`), a point cloud's draws (`points`) and the Eye-Dome Lighting a
 //! layer asks for (`edl`), a quad's projective texture coordinates (`projections`), a 3D Tiles layer's draws (`tiles3d`) and its tiles' fades
-//! (`fades`), the labels' glyph and icon atlases packed as their bitmaps arrive (`glyph_atlas`), a tiled source's pages in a texture array and their Mercator page table (`pages`), the parts each piece
+//! (`fades`), the labels' glyph and icon atlases packed as their bitmaps arrive (`glyph_atlas`), a tiled source's pages in a texture array and their Mercator page table (`pages`), the raster layers draped on
+//! the ground composed into a page a tile (`draping`), the parts each piece
 //! of lines is drawn in over the relief, drawn and read back (`parts`), the anchor of a layer
 //! drawn over the ground and its page tables over the relief and a draped raster (`overlay`), its lists and
 //! dispatches encoded into passes of any backend (`encode`), the view's uniforms (`view`); and the styles of a vector
@@ -20,6 +21,7 @@
 pub mod collisions;
 pub mod compute;
 pub mod custom;
+pub mod draping;
 pub mod draw;
 pub mod edl;
 pub mod encode;

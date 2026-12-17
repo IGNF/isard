@@ -253,6 +253,10 @@ pub struct SceneImages<'a, View> {
     /// Each projector's view and the target its depth of the solid scene is drawn into
     /// (`ProjectorImage::depth_target`)
     pub depths: Vec<(&'a View, Target<'a>)>,
+    /// The relief round the projectors within their ranges, loaded for them wherever the camera looks
+    /// (`Ground::relief_list(true)`): drawn into their depths in place of the relief the camera sees (the lists of the
+    /// same resources); None: the camera's relief, or flat ground
+    pub observed_relief: Option<Listed<'a>>,
     /// The images laid on quads
     pub quads: Lists<'a>,
     /// The panoramas' images
@@ -265,6 +269,7 @@ impl<View> Default for SceneImages<'_, View> {
     fn default() -> Self {
         Self {
             depths: Vec::new(),
+            observed_relief: None,
             quads: Vec::new(),
             panoramas: Vec::new(),
             projected: Vec::new(),
@@ -506,8 +511,21 @@ pub fn walk<'a, View>(scene: &Scene<'a, View>, targets: &'a Targets) -> Vec<Draw
 }
 
 /// Each projector's node (`SceneImages::depths`): the `solid` lists drawn from its view into its depth, the scene as it
-/// stands; `name` the graph's node's
+/// stands, the relief round the projectors first in place of the camera's (`SceneImages::observed_relief`); `name` the
+/// graph's node's
 fn projector_depths<'a, View>(scene: &Scene<'a, View>, solid: &Lists<'a>, name: &'static str) -> Vec<Drawn<'a, View>> {
+    let lists: Lists<'a> = match scene.images.observed_relief {
+        Some(relief) => {
+            let layers = solid
+                .iter()
+                .copied()
+                .filter(|listed| !std::ptr::addr_eq(listed.resources, relief.resources));
+
+            std::iter::once(relief).chain(layers).collect()
+        }
+        None => solid.clone(),
+    };
+
     scene
         .images
         .depths
@@ -520,7 +538,7 @@ fn projector_depths<'a, View>(scene: &Scene<'a, View>, solid: &Lists<'a>, name: 
             parts: vec![Part {
                 node: name,
                 pass: Pass::Depth,
-                lists: solid.clone(),
+                lists: lists.clone(),
                 copies: &[],
             }],
         })
@@ -559,6 +577,7 @@ fn depth_target<'a>((color, depth): (&'a Image, &'a Image)) -> Target<'a> {
             load: false,
             keep: true,
         },
+        mips: &[],
     }
 }
 
@@ -672,6 +691,7 @@ fn ground_node<'a, View>(scene: &Scene<'a, View>, targets: &'a Targets, name: &'
                 load: false,
                 keep: true,
             },
+            mips: &[],
         }),
         parts: vec![Part {
             node: name,
@@ -865,6 +885,7 @@ mod tests {
                 load_colors: false,
                 keep_colors: true,
                 depth_ops: isard_rhi::encode::DepthOps::default(),
+                mips: &[],
             })
         }
     }
@@ -1023,6 +1044,7 @@ mod tests {
             clip: NO_CLIP,
             images: SceneImages {
                 depths: vec![(&from, depth_target((&packed, &depth)))],
+                observed_relief: None,
                 quads: vec![(&quad.list, &quad as &dyn Resources).into()],
                 panoramas: Vec::new(),
                 projected: vec![(&projected.list, &projected as &dyn Resources).into()],
@@ -1045,5 +1067,51 @@ mod tests {
         assert_eq!(frame.parts[0].lists.len(), 1);
         assert_eq!(images, [1, 0, 1]);
         assert!(frame.parts[1..].iter().all(|p| p.node == "overlays"));
+    }
+
+    #[test]
+    fn a_projectors_depth_draws_the_relief_round_it_in_place_of_the_cameras() {
+        let gpu = Numbers::default();
+        let made = |format| gpu.target(format, (8, 8)).expect("a target");
+        let (packed, depth) = (made(TargetFormat::Packed), made(TargetFormat::Depth));
+        let relief = Layer::new(Material::Ground { lifted: true }, None);
+        // Another layer's solid surfaces (drawing a depth as the relief does), its own resources
+        let solid = Layer::new(Material::Ground { lifted: true }, None);
+        let observed = Layer::new(Material::Ground { lifted: true }, None).list;
+
+        let view = View;
+        let from = View;
+        let scene = Scene {
+            view: &view,
+            backdrop: None,
+            ground: Vec::new(),
+            copies: &[],
+            layers: vec![
+                (&relief.list, &relief as &dyn Resources).into(),
+                (&solid.list, &solid as &dyn Resources).into(),
+            ],
+            shadows: None,
+            depth_copy: None,
+            clip: NO_CLIP,
+            images: SceneImages {
+                depths: vec![(&from, depth_target((&packed, &depth)))],
+                observed_relief: Some((&observed, &relief as &dyn Resources).into()),
+                ..SceneImages::default()
+            },
+        };
+        let targets = Targets::default();
+        let nodes = walk(&scene, &targets);
+        let projector = nodes
+            .iter()
+            .find(|n| std::ptr::eq(n.view, std::ptr::from_ref(&from)))
+            .expect("the projector's depth");
+        let lists: Vec<*const DrawList> = projector.parts[0]
+            .lists
+            .iter()
+            .map(|l| std::ptr::from_ref(l.list))
+            .collect();
+
+        // The relief round the projector first, then the layers; the camera's relief left out
+        assert_eq!(lists, [std::ptr::from_ref(&observed), std::ptr::from_ref(&solid.list)]);
     }
 }

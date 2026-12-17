@@ -8527,25 +8527,39 @@
       "methods": [
         {
           "api": {
-            "companion": "packetsChanged",
-            "convert": "sendPackets",
-            "default": "Array.isArray(options.klv) ? options.klv : undefined",
-            "setting": "packets"
+            "companion": "klvBytesChanged",
+            "convert": "sendKlv",
+            "default": "typeof options.klv === 'string' ? undefined : options.klv",
+            "setting": "klvBytes"
           },
           "async": false,
-          "doc": "The packets of its metadata (MISB ST 0601), as soon as they are read: each frame thrown from the camera of the\nvideo's time. Undefined: none",
-          "export": "set_packets",
+          "doc": "The bytes of its metadata (MISB ST 0601: the video's own MPEG-TS file or a stream of KLV packets alone), as\nsoon as they are there (a URL's once downloaded), read by the engine: each frame thrown from the camera of the\nvideo's time. Undefined: none",
+          "export": "set_klv_bytes",
           "flags": [],
-          "name": "set_packets",
+          "name": "set_klv_bytes",
           "params": [
             {
               "api": {
-                "ts": "readonly KlvFrame[] | undefined"
+                "ts": "ArrayBuffer | Uint8Array | undefined"
               },
-              "name": "packets",
+              "name": "bytes",
               "type": "Option<Page>"
             }
           ],
+          "returns": null
+        },
+        {
+          "api": {
+            "convert": "packetsOf",
+            "query": "sceneImagePackets",
+            "returns": "readonly KlvFrame[] | undefined"
+          },
+          "async": false,
+          "doc": "The packets the engine read from its metadata (`klvBytes`), in the order of their times: their time, the\nplatform's attitude, the sensor's place, angles and fields of view. Undefined before they are read, and\nwithout a packet. Each call reads them from the engine again: keep them",
+          "export": "get_packets",
+          "flags": [],
+          "name": "get_packets",
+          "params": [],
           "returns": null
         },
         {
@@ -8647,9 +8661,9 @@
         },
         {
           "api": {
-            "ts": "string | ArrayBuffer | Uint8Array | readonly KlvFrame[]"
+            "ts": "string | ArrayBuffer | Uint8Array"
           },
-          "doc": "Its metadata (MISB ST 0601), each frame thrown from the camera it was taken from as the video plays: the\nvideo's own MPEG-TS file or a stream of KLV packets (a URL, its bytes), or the packets read (`parseKlv`)",
+          "doc": "Its metadata (MISB ST 0601), each frame thrown from the camera it was taken from as the video plays: the\nvideo's own MPEG-TS file or a stream of KLV packets: a URL, or their bytes",
           "name": "klv",
           "type": "Option<Page>"
         },

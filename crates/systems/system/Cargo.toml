@@ -13,7 +13,16 @@ description = "What isard asks of the outside world, its ports (`Fetch`, `Clock`
 # The browser's: `fetch`, `setTimeout`, the page's request rules
 web = ["dep:js-sys", "dep:wasm-bindgen", "dep:wasm-bindgen-futures", "dep:web-sys"]
 # Natively: HTTPS through rustls with a cache on disk, images decoded on threads
-native = ["dep:image", "dep:ureq"]
+native = [
+  "dep:image",
+  "dep:ureq",
+  "dep:objc2",
+  "dep:objc2-av-foundation",
+  "dep:objc2-core-foundation",
+  "dep:objc2-core-media",
+  "dep:objc2-core-video",
+  "dep:objc2-foundation",
+]
 
 [dependencies]
 # The images decoded natively (`native::images`): JPEG and PNG, the raster tiles' and the models' textures
@@ -41,6 +50,15 @@ web-sys = { version = "0.3.106", optional = true, features = [
   "RequestInit",
   "Response",
 ] }
+
+# A video's frames decoded natively on Apple's systems (`native::video`): AVFoundation's reader of a file's video track
+[target.'cfg(target_vendor = "apple")'.dependencies]
+objc2 = { version = "0.6.5", optional = true }
+objc2-av-foundation = { version = "0.3.2", optional = true, default-features = false, features = ["std", "AVAsset", "AVAssetReader", "AVAssetReaderOutput", "AVAssetTrack", "AVMediaFormat", "objc2-core-media"] }
+objc2-core-media = { version = "0.3.2", optional = true, default-features = false, features = ["std", "CMSampleBuffer", "CMTime", "CMTimeRange", "objc2-core-video"] }
+objc2-core-video = { version = "0.3.2", optional = true, default-features = false, features = ["std", "CVBase", "CVBuffer", "CVImageBuffer", "CVPixelBuffer", "CVReturn"] }
+objc2-core-foundation = { version = "0.3.2", optional = true, default-features = false, features = ["std"] }
+objc2-foundation = { version = "0.3.2", optional = true, default-features = false, features = ["std", "NSArray", "NSDictionary", "NSError", "NSString", "NSURL", "NSValue"] }
 
 [lints]
 workspace = true

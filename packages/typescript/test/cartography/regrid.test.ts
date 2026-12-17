@@ -1,13 +1,14 @@
 /** Vector tiles in another grid redrawn as Web Mercator tiles (`regrid.ts`): source tiles made by hand */
+
 import { describe, expect, test } from 'bun:test';
-import { equirectangularGrid } from '../../src/cartography/grid.ts';
 import { regriddedTile, regridTiles } from '../../src/cartography/regrid.ts';
 import type { TileFeature, TileLayer } from '../../src/data/mvt.ts';
 import { mercatorX, mercatorY } from '../../src/util/geo.ts';
+import { lonLatGrid } from '../shared/grids.ts';
 
 const EXTENT = 4096;
 /** Longitudes and latitudes, levels 0 to 5 (`WorldCRS84Quad`), its tiles at `t/{z}/{y}/{x}` */
-const grid = equirectangularGrid(0, 5);
+const grid = lonLatGrid(0, 5);
 const url = regridTiles('t/{z}/{y}/{x}', grid);
 const POINT = [100, 40] as const;
 

@@ -840,8 +840,18 @@ impl Commands<WgpuPipelines> for WgpuCommands<'_> {
         )
         .forget_lifetime();
         let mut pass = WgpuPass::new(&mut render, None, (self.memory, self.pipelines), size);
+        let drawn = draw(&mut pass);
 
-        Ok(draw(&mut pass))
+        drop(pass);
+        drop(render);
+        // The composed pages' mipmaps, after the last's pass
+        if !into.mips.is_empty() {
+            for &image in into.colors {
+                self.memory.make_mips(self.encoder, image, into.mips);
+            }
+        }
+
+        Ok(drawn)
     }
 
     fn compute<R>(&mut self, dispatch: impl for<'p> FnOnce(&mut WgpuCompute<'p, 'static>) -> R) -> Result<R, String> {

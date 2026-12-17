@@ -46,6 +46,10 @@ pub struct PassInto<'a> {
     pub keep_colors: bool,
     /// Its depth and stencil, and what the pass does with them
     pub depth: Option<(&'a Image, DepthOps)>,
+    /// The layers of its colors whose mipmaps are made after the pass, each from its first level, all at once: the
+    /// pages composed this frame, given with the last one's pass (`Gpu::target_layers` mipmapped); nothing for a color
+    /// of a single level
+    pub mips: &'a [u32],
 }
 
 /// A frame's commands on one backend: passes begun on targets of the memory, each drawn by the renderer's walk
