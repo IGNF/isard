@@ -4251,6 +4251,11 @@
     "status": 200,
     "type": "application/vnd.mapbox-vector-tile"
   },
+  "34444e3a91b9977d4b78": {
+    "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/11/1036/705.pbf",
+    "status": 200,
+    "type": "application/vnd.mapbox-vector-tile"
+  },
   "9362727b332b30ab5cf1": {
     "url": "https://tiles.openfreemap.org/planet/20261011_080001_pt/11/1037/703.pbf",
     "status": 200,
