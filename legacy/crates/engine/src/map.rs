@@ -569,6 +569,15 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         (steps, loading)
     }
 
+    /// The relief round the viewshed's observers and the projectors as one list (`Ground::relief_list(true)`, the
+    /// draws `prepare_slots` recorded round `around`'s tiles and the frame's tiles kept there), drawn into the
+    /// projectors' depths in place of the camera's; none on flat ground, or while no projector throws an image
+    /// (`projecting`)
+    #[must_use]
+    pub fn observed_relief(&self, projecting: bool) -> Option<isard_graphic_engine::renderer::draw::DrawList> {
+        (projecting && self.terrain.is_some()).then(|| self.ground.relief_list(true))
+    }
+
     /// Prepares consecutive raster layers `slots` (each with its id) and records their composited draw over the relief:
     /// the draw, and whether tiles are still loading. Those off the ground load their tiles as the ground's (for the 3D
     /// layers they are draped on), drawn by no pass

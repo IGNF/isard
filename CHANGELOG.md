@@ -46,6 +46,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   cross from the imagery module to the page and from the page to the engine as JSON, and a drone video no longer
   compiles the imagery module. `klv` no longer takes packets already read (`parseKlv`'s); `setPackets` is gone.
 
+- A projector's depth (a photo or a video thrown from a camera) is drawn from the same lists on wgpu and on Metal: the
+  relief round the projectors, loaded for them wherever the view is, is a list of the frame's walk
+  (`SceneImages::observed_relief`) drawn in place of the camera's relief. The native app on Metal now loads that relief
+  too, so a projector off screen hides behind the hills it does not see, as on the web.
+
 - A vector basemap's labels (`VectorTiles.labels`) follow the tiles of the style's vector source the engine streams
   (as MapLibre's symbol layers follow their source's pyramid), never deeper than the map's zoom (floored, as MapLibre's
   `coveringTiles`): a tile drawn deeper near the camera gives way to its tile at that level, whose labels come from a

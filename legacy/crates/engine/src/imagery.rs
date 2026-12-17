@@ -10,6 +10,7 @@
 
 use glam::{DVec2, DVec3};
 use isard_graphic_engine::renderer::frame::SceneImages;
+use isard_graphic_engine::renderer::graph::Listed;
 use isard_graphic_engine::renderer::projections::panorama::PanoramaImages;
 use isard_graphic_engine::renderer::projections::projectors::ProjectorImage;
 use isard_graphic_engine::renderer::projections::quads::QuadImage;
@@ -367,12 +368,13 @@ impl PanoramaSet {
 
 /// What the frame's walk draws of the images in the scene (`frame::SceneImages`): each projector throwing an image,
 /// its depth of the solid scene drawn from its view with `depth` (the projectors' shared depth, `TargetFormat::Depth`,
-/// `projectors::SIDE` a side); the quads' lists, the panoramas', the projectors'
+/// `projectors::SIDE` a side), the relief round them `observed_relief` (`Ground::relief_list(true)`); the quads'
+/// lists, the panoramas', the projectors'
 #[must_use]
 pub fn scene_images<'a>(
     images: &[&'a SceneImage],
     panoramas: &[&'a PanoramaSet],
-    depth: Option<&'a Image>,
+    (depth, observed_relief): (Option<&'a Image>, Option<Listed<'a>>),
 ) -> SceneImages<'a, View> {
     let thrown = || {
         images.iter().filter_map(|image| match &image.place {
@@ -389,6 +391,7 @@ pub fn scene_images<'a>(
                     .collect()
             })
             .unwrap_or_default(),
+        observed_relief,
         quads: images
             .iter()
             .filter_map(|image| match &image.place {
