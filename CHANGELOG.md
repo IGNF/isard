@@ -41,6 +41,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- A GeoJSON symbol layer's labels (`map.addSymbols`) are shaped by the engine, as a vector tile's are: the page
+  evaluates the layer's style for each feature and gives it to `labelFeatures` (`isard-layers::labels::features`), which
+  shapes the texts and lays out the icons with the vector tiles' code and packs their glyphs; the engine reads the glyph
+  ranges it asks the page to fetch (`addGlyphRange`). The page's shaping (`glyphs.ts` `shape`), icon layout (`icons.ts`
+  `layoutIcon`) and glyph reader (`glyph-ranges.ts`) are gone. `TextPart` is declared in Rust. A GeoJSON layer is
+  labelled once as a whole, not cut into tiles. A text's number (which tells labels apart from one set to the next) is
+  now a hash of the text, as a tile's; a line in a geometry collection is labelled along it as a line feature is.
+
 - A vector basemap's labels (`VectorTiles.labels`) follow the tiles of the style's vector source the engine streams
   (as MapLibre's symbol layers follow their source's pyramid), never deeper than the map's zoom (floored, as MapLibre's
   `coveringTiles`): a tile drawn deeper near the camera gives way to its tile at that level, whose labels come from a

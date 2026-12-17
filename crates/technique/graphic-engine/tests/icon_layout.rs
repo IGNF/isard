@@ -1,12 +1,12 @@
-//! The icon layout against the page's it replaces (`tests/fixtures/icon-layout.json`, written by
-//! `bun scripts/test/icon-layout-fixture.ts` from the legacy `icons.ts` `layoutIcon`): every case's quads and box.
+//! The icon layout against the page's it replaced (`data/icon-layout.json`, recorded from the page's `icons.ts`
+//! `layoutIcon` before it was deleted): every case's quads and box.
 
 use isard_graphic_engine::scene::text::{Anchor, IconFit, IconImage, IconLayout, layout_icon};
 use serde_json::Value;
 use std::path::Path;
 
 fn read() -> Value {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../tests/fixtures/icon-layout.json");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/icon-layout.json");
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
 
     serde_json::from_str(&text).expect("JSON")

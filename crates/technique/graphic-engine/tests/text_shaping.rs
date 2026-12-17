@@ -1,6 +1,6 @@
-//! The shaping against the page's it replaces (`tests/fixtures/text-shaping.json`, written by
-//! `bun scripts/test/text-shaping-fixture.ts` from the legacy `glyphs.ts` `shape`): every case's quads, ink box and
-//! layout box, with the same glyph metrics (`tests/fixtures/glyphs.json`) at the same places in the atlas.
+//! The shaping against the page's it replaced (`data/text-shaping.json`, recorded from the page's `glyphs.ts` `shape`
+//! before it was deleted): every case's quads, ink box and layout box, with the same glyph metrics
+//! (`tests/fixtures/glyphs.json`) at the same places in the atlas.
 
 use isard_graphic_engine::scene::text::{Anchor, Placed, TextLayout, TextPart, shape};
 use serde_json::Value;
@@ -10,10 +10,8 @@ use std::path::Path;
 /// Pixels the Rust shaping may differ by (f32 against the page's f64)
 const TOLERANCE: f64 = 1e-3;
 
-fn read(name: &str) -> Value {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../tests/fixtures")
-        .join(name);
+fn read(path: &str) -> Value {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(path);
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
 
     serde_json::from_str(&text).expect("JSON")
@@ -30,7 +28,7 @@ fn fonts(atlas: &Value) -> HashMap<String, HashMap<u32, Placed>> {
         number(&atlas["cell"]) as u32,
     );
     let names = ["Noto Sans Regular", "Source Sans Pro Regular"];
-    let glyphs = read("glyphs.json");
+    let glyphs = read("../../../tests/fixtures/glyphs.json");
 
     names
         .iter()
@@ -77,7 +75,7 @@ fn close(name: &str, what: &str, got: &[f32], expected: &[Value]) {
 
 #[test]
 fn texts_are_shaped_as_the_page_shaped_them() {
-    let fixture = read("text-shaping.json");
+    let fixture = read("data/text-shaping.json");
     let fonts = fonts(&fixture["atlas"]);
 
     for case in fixture["cases"].as_array().expect("cases") {

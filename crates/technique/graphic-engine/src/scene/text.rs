@@ -4,9 +4,9 @@
 //! the anchor by `text-anchor` and moved by `text-offset`; one quad per glyph, as the labels' layer uploads them, its ink
 //! box and its layout box (what an icon fitted to the text frames); an icon laid out around the same anchor, or stretched
 //! to its text (`layout_icon`, `MapLibre`'s `icon-text-fit`). The glyphs' metrics are the caller's (`isard-layers`'
-//! `labels::glyphs` reads them from their ranges); this knows no file. Checked against the page's shaping it replaces
-//! (`tests/fixtures/text-shaping.json`, `tests/text_shaping.rs`) and its icon layout
-//! (`tests/fixtures/icon-layout.json`, `tests/icon_layout.rs`).
+//! `labels::glyphs` reads them from their ranges); this knows no file. Checked against the page's shaping it replaced
+//! (`data/text-shaping.json`, `tests/text_shaping.rs`) and its icon layout (`data/icon-layout.json`,
+//! `tests/icon_layout.rs`).
 
 use glam::DVec2;
 
