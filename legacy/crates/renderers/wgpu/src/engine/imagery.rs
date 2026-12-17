@@ -13,10 +13,11 @@ use crate::render::shared::view::{NO_CLIP, ViewGroup, write_as};
 use glam::DVec3;
 use isard_engine::imagery::{ImageryFrame, NewPlace, PanoramaSet, SceneImage};
 use isard_engine::map::Slot;
+use isard_graphic_engine::renderer::draw::{DrawList, Resources};
 use isard_graphic_engine::renderer::frame::SceneImages;
 use isard_graphic_engine::renderer::graph::Drawn;
 use isard_graphic_engine::renderer::projections::projectors::SIDE;
-use isard_layers::imagery::klv::KlvFrame;
+use isard_layers::imagery::klv;
 use isard_layers::imagery::read::CameraCalibration;
 use isard_map::camera::View;
 use isard_map::camera::observer::Observer;
@@ -93,17 +94,25 @@ impl Engine {
         self.layers_of::<SceneImage>().filter_map(SceneImage::observer)
     }
 
-    /// What the frame's walk draws of the images in the scene: the projectors' depths, the images over the frame
-    pub(in crate::engine) fn scene_images(&self) -> SceneImages<'_, View> {
+    /// What the frame's walk draws of the images in the scene: the projectors' depths, the relief round them
+    /// (`Map::observed_relief`'s), the images over the frame
+    pub(in crate::engine) fn scene_images<'a>(
+        &'a self,
+        observed_relief: Option<&'a DrawList>,
+    ) -> SceneImages<'a, View> {
         let images: Vec<&SceneImage> = self.layers_of().collect();
         let panoramas: Vec<&PanoramaSet> = self.layers_of().collect();
+        let observed_relief = observed_relief.map(|list| (list, &self.map.ground as &dyn Resources).into());
 
-        isard_engine::imagery::scene_images(&images, &panoramas, self.imagery.projector_depth.as_ref())
+        isard_engine::imagery::scene_images(
+            &images,
+            &panoramas,
+            (self.imagery.projector_depth.as_ref(), observed_relief),
+        )
     }
 
-    /// Records the walk's node of the `index`-th projector's depth (`frame::walk`, `Id::ProjectorDepths`): the solid
-    /// scene drawn from its view into its target, the relief round it within its range (`Solid::Observed`, as for a
-    /// viewshed's observers)
+    /// Records the walk's node of the `index`-th projector's depth (`frame::walk`, `Id::ProjectorDepths`): its lists
+    /// (the relief round the projectors, the layers' solid surfaces) drawn from its view into its target
     pub(in crate::engine) fn encode_projector_depth(
         &self,
         encoder: &mut wgpu::CommandEncoder,
@@ -127,7 +136,7 @@ impl Engine {
         commands.time_next(parts.as_mut().and_then(|p| p.next(Part::Projectors)));
         // A target freed this frame: nothing drawn into it
         let _drawn = commands.pass(&target.pass(), |pass| {
-            self.encode_solid_depth(pass.raw(), &encode, crate::engine::frame::Solid::Observed);
+            self.encode_depth_lists(pass.raw(), drawn, &encode);
         });
     }
 
@@ -315,20 +324,29 @@ impl Engine {
         }
     }
 
-    /// A drone video's metadata (`parseKlv`'s packets as JSON) an image thrown from a camera takes its camera from at
-    /// each time of the video (`setSceneImageTime`); none: its own camera again
-    ///
-    /// # Errors
-    ///
-    /// Throws (to JavaScript) when `frames` are not packets
+    /// A drone video's metadata (MISB ST 0601: the video's own MPEG-TS file or a stream of KLV packets alone), read
+    /// here once, an image thrown from a camera taking its camera from it at each time of the video
+    /// (`setSceneImageTime`); no packet read: its own camera again
     #[wasm_bindgen(js_name = setSceneImageKlv)]
-    pub fn set_scene_image_klv(&mut self, id: u32, frames: &str) -> Result<(), crate::host::Error> {
-        let frames: Vec<KlvFrame> =
-            serde_json::from_str(frames).map_err(|e| crate::host::Error::from(e.to_string().as_str()))?;
+    pub fn set_scene_image_klv(&mut self, id: u32, bytes: &[u8]) {
+        let frames = klv::parse(bytes);
 
         self.place_projector(id, |image| image.set_klv(frames));
+    }
 
-        Ok(())
+    /// The packets read from an image's metadata (`setSceneImageKlv`) as JSON, in the order of their times; none
+    /// without a packet
+    #[wasm_bindgen(js_name = sceneImagePackets)]
+    #[must_use]
+    pub fn scene_image_packets(&self, id: u32) -> Option<String> {
+        let frames = self.layer::<SceneImage>(id)?.klv();
+
+        if frames.is_empty() {
+            return None;
+        }
+
+        // Numbers and texts only: their JSON is always written
+        serde_json::to_string(frames).ok()
     }
 
     /// The time of a video thrown from a camera shown (seconds), its camera then taken from its metadata

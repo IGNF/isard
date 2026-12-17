@@ -39,6 +39,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   (`map.addPanoramas`' 360° photos, the first shown). Their state and frame are shared by both renderers
   (`isard_engine::imagery`), and the frame's walk draws them: each projector's depth before the frame, the images over it.
 
+- The native application shows the basemap's icons (road shields, points of interest) on wgpu and on Metal, as the
+  page does. A style's sprites are now read by the engine on every host (`isard_layers::maplibre_style::sprites`): the host
+  fetches a sprite's index and decodes its sheet (the page: `createImageBitmap`; natively: the `image` crate), the
+  engine reads the index and cuts each image into the icon atlas the first time a label or a pattern shows it. The
+  page's own cutting (`cartography/icons.ts`) is gone.
+
 ### Changed
 
 - A GeoJSON symbol layer's labels (`map.addSymbols`) are shaped by the engine, as a vector tile's are: the page
@@ -518,6 +524,26 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   the horizon. At most 64 pages are composed again a frame (a burst of
   tiles arriving, an opacity dragged), the others a frame or a few later; a new page is composed at once. The models'
   and pictures' mipmaps on wgpu are computed the same way (compute instead of a render pass a level).
+- A model layer's instances are culled by blocks of neighbours, and a view that moves writes nothing to the GPU. The
+  instances are written once, block after block of 256 neighbours along the Z curve of their feet
+  (`isard_layers::city::models::blocks::InstanceBlocks`, in place of `InstanceSpheres`), each with its index among
+  the layer's instances (which the picking gives back: the buffer's order is no longer theirs); a view tests the
+  blocks' boxes and the draws read the runs of the buffer its blocks hold, one draw per primitive, part and run, the
+  picking drawn at the camera's runs only. Until now every view change tested each instance and wrote those kept
+  again after the others, once for the camera and once for the camera or the sun (the buffer three times the
+  instances). On 100,000 trees seen tilted (`cargo bench -p isard-layers --bench models`, under load): a view change
+  from 1.05 ms and 6.5 MB written (13 MB with a sun) to 20 µs and nothing written, 10 runs drawn, 15 % more
+  instances than those in view (whole blocks); the buffer a third of what it was. Instances spread over more than a
+  sixteenth of the world in one block (a few planes around the globe) are always drawn. On wgpu and Metal alike: the
+  draw list carries the runs.
+- A drone video's KLV metadata is read once, by the engine: `addVideo`'s `klv` bytes (or a URL's, once downloaded) go
+  to it as they are (`setKlvBytes`), and `video.getPackets()` asks it for the packets it read. The packets no longer
+  cross from the imagery module to the page and from the page to the engine as JSON, and a drone video no longer
+  compiles the imagery module. `klv` no longer takes packets already read (`parseKlv`'s); `setPackets` is gone.
+- A projector's depth (a photo or a video thrown from a camera) is drawn from the same lists on wgpu and on Metal: the
+  relief round the projectors, loaded for them wherever the view is, is a list of the frame's walk
+  (`SceneImages::observed_relief`) drawn in place of the camera's relief. The native app on Metal now loads that relief
+  too, so a projector off screen hides behind the hills it does not see, as on the web.
 
 ### Added
 

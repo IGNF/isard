@@ -45,8 +45,8 @@ export interface VectorTilesContext {
   renderer(select: (layer: StyleLayer) => boolean, extra: StyleLayer[], again?: string): Promise<Renderer>;
   /** The style's sprites, kept once all of them came */
   loadSprites(sprite: Style['sprite']): Promise<LoadedSprite[]>;
-  /** The style's sprites among the map's icons (under `iconPrefix`), added once: the labels' icons, the fills'
-   * patterns */
+  /** The style's sprites given to the map's icons (under `iconPrefix`), once: the engine cuts the labels' icons and
+   * the fills' patterns from them */
   addSprites(): Promise<void>;
   /** Makes a layer's tiles follow the view, its `requests` aborted when it is destroyed or the layer removed */
   followView(layer: Layer, update: () => Promise<unknown>, requests: TileRequests, moving: () => unknown): void;

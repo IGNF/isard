@@ -471,6 +471,7 @@ fn projections() {
         clip: isard_graphic_engine::renderer::view::NO_CLIP,
         images: SceneImages {
             depths: vec![(&from, projector.depth_target(&projector_depth))],
+            observed_relief: None,
             quads: vec![quad.listed()],
             panoramas: vec![panorama.listed()],
             projected: vec![projector.listed()],

@@ -65,7 +65,7 @@ export abstract class VectorLayerBase extends Layer {
   /** Its style as loaded, sent again to an engine made anew */
   private style: VectorLayerStyleInput | undefined;
   /** Its tiles' labels and the symbol layer that shows them (`setLabels`), sent again to an engine made anew */
-  private labels: { style: string; symbols: Layer } | undefined;
+  private labels: { style: string; symbols: Layer; spritePrefix: string } | undefined;
   /** Its style as changed (`getStyle`), made again after a change */
   private changedStyle: VectorLayerStyle | undefined;
   /** The whole layer shown (`setVisible`), over each style layer's visibility */
@@ -231,10 +231,11 @@ export abstract class VectorLayerBase extends Layer {
   }
 
   /** @internal Its tiles' labels (`VectorTiles.labels`): `style`, the style's symbol and fill-extrusion layers, its
-   * glyphs, its sprite's index and whether a label in a building stands on its roof (JSON, read by the tasks), shown
-   * by `symbols`; the tiles cut again under them */
-  setLabels(style: string, symbols: Layer): void {
-    this.labels = { style, symbols };
+   * glyphs, its sprites' indexes and whether a label in a building stands on its roof (JSON, read by the tasks), shown
+   * by `symbols`, their icons the images of the sprites given to the map's icons under `spritePrefix`; the tiles cut
+   * again under them */
+  setLabels(style: string, symbols: Layer, spritePrefix: string): void {
+    this.labels = { style, symbols, spritePrefix };
     if (this.id >= 0) this.sendStyle(this.map.engine, this.id);
     this.map.requestRender();
   }
@@ -243,7 +244,7 @@ export abstract class VectorLayerBase extends Layer {
   private linkLabels(engine: Engine, id: number): void {
     const symbols = this.labels?.symbols.id ?? -1;
 
-    if (this.style && symbols >= 0) engine.setVectorTileLabels(id, symbols);
+    if (this.style && this.labels && symbols >= 0) engine.setVectorTileLabels(id, symbols, this.labels.spritePrefix);
   }
 
   /** @internal Tile `key` failed to come: the engine asks for it again after a pause */
@@ -252,11 +253,11 @@ export abstract class VectorLayerBase extends Layer {
   }
 
   /** @internal Tile `key` (or its styles alone, restyled), prepared by the workers: the engine uploads it on a coming
-   * frame, within the frame's budget, unless it no longer wants it; `places` where its patterns are in the icon atlas,
-   * `iconPlaces` its labels' icons */
-  setTile(key: number, { packed }: TileVectors, places: Float32Array, iconPlaces: Int32Array): void {
+   * frame, within the frame's budget, unless it no longer wants it; `places` where its patterns are in the icon atlas
+   * (its labels' icons the engine places itself) */
+  setTile(key: number, { packed }: TileVectors, places: Float32Array): void {
     if (this.id < 0) return;
-    this.map.engine.vectorTileArrived(this.id, key, packed, places, iconPlaces);
+    this.map.engine.vectorTileArrived(this.id, key, packed, places);
     this.map.requestRender();
   }
 
