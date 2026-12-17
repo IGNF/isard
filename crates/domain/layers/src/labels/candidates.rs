@@ -81,6 +81,17 @@ pub struct CandidateIcon {
     pub opacity: f64,
 }
 
+/// A run of a label's text with its own scale and font (a GeoJSON layer's `TextPart`, `MapLibre`'s `format`)
+#[derive(Clone, Debug, PartialEq)]
+pub struct CandidatePart {
+    /// Its characters
+    pub text: String,
+    /// Its size against the label's
+    pub scale: f64,
+    /// Its font
+    pub font: String,
+}
+
 /// A label to shape and place, in style terms evaluated at the tile's zoom
 #[derive(Clone, Debug, PartialEq)]
 pub struct Candidate {
@@ -88,6 +99,8 @@ pub struct Candidate {
     pub layer: usize,
     /// Its text, empty for an icon alone
     pub text: String,
+    /// Its text in runs of their own scale and font, when it has several; empty: `text` in `font` at scale 1
+    pub parts: Vec<CandidatePart>,
     /// Longitude and latitude (degrees)
     pub at: DVec2,
     /// On a line: the direction there (degrees of longitude and latitude)
@@ -202,49 +215,10 @@ impl LabelStyle {
         }
     }
 
-    /// With the images of a sprite's index (`{"name": {"width", "height", "pixelRatio", "sdf", "stretchX",
-    /// "stretchY", "content"}}`, `MapLibre`'s sprite JSON), their places left out: the icon atlas has them
+    /// With the images of a sprite's index (`sprite_images`), their places left out: the icon atlas has them
     #[must_use]
     pub fn with_sprite(mut self, index: &Json) -> Self {
-        let pairs = |value: Option<&Json>| -> Vec<[f64; 2]> {
-            value.and_then(Json::as_array).map_or_else(Vec::new, |list| {
-                list.iter()
-                    .filter_map(|pair| match pair.as_array()?.as_slice() {
-                        [a, b] => Some([a.as_f64()?, b.as_f64()?]),
-                        _ => None,
-                    })
-                    .collect()
-            })
-        };
-
-        let Json::Object(images) = index else {
-            return self;
-        };
-
-        self.sprite = images
-            .iter()
-            .map(|(name, image)| {
-                let number = |key: &str, fallback: f64| image.get(key).and_then(Json::as_f64).unwrap_or(fallback);
-                let content = match image.get("content").and_then(Json::as_array).map(Vec::as_slice) {
-                    Some([a, b, c, d]) => [a, b, c, d].map(Json::as_f64).into_iter().collect::<Option<Vec<f64>>>(),
-                    _ => None,
-                };
-
-                (
-                    name.clone(),
-                    IconImage {
-                        at: [0.0, 0.0],
-                        width: number("width", 0.0),
-                        height: number("height", 0.0),
-                        pixel_ratio: number("pixelRatio", 1.0),
-                        sdf: matches!(image.get("sdf"), Some(Json::Bool(true))),
-                        stretch_x: pairs(image.get("stretchX")),
-                        stretch_y: pairs(image.get("stretchY")),
-                        content: content.map(|c| [c[0], c[1], c[2], c[3]]),
-                    },
-                )
-            })
-            .collect();
+        self.sprite = sprite_images(index);
 
         self
     }
@@ -257,6 +231,51 @@ impl LabelStyle {
             .chain(&self.buildings)
             .any(|l| l.source_layer == source_layer)
     }
+}
+
+/// The images of a sprite's index (`{"name": {"width", "height", "pixelRatio", "sdf", "stretchX", "stretchY",
+/// "content"}}`, `MapLibre`'s sprite JSON), each at its own texels (its place in an atlas left out)
+#[must_use]
+pub fn sprite_images(index: &Json) -> HashMap<String, IconImage> {
+    let pairs = |value: Option<&Json>| -> Vec<[f64; 2]> {
+        value.and_then(Json::as_array).map_or_else(Vec::new, |list| {
+            list.iter()
+                .filter_map(|pair| match pair.as_array()?.as_slice() {
+                    [a, b] => Some([a.as_f64()?, b.as_f64()?]),
+                    _ => None,
+                })
+                .collect()
+        })
+    };
+
+    let Json::Object(images) = index else {
+        return HashMap::new();
+    };
+
+    images
+        .iter()
+        .map(|(name, image)| {
+            let number = |key: &str, fallback: f64| image.get(key).and_then(Json::as_f64).unwrap_or(fallback);
+            let content = match image.get("content").and_then(Json::as_array).map(Vec::as_slice) {
+                Some([a, b, c, d]) => [a, b, c, d].map(Json::as_f64).into_iter().collect::<Option<Vec<f64>>>(),
+                _ => None,
+            };
+
+            (
+                name.clone(),
+                IconImage {
+                    at: [0.0, 0.0],
+                    width: number("width", 0.0),
+                    height: number("height", 0.0),
+                    pixel_ratio: number("pixelRatio", 1.0),
+                    sdf: matches!(image.get("sdf"), Some(Json::Bool(true))),
+                    stretch_x: pairs(image.get("stretchX")),
+                    stretch_y: pairs(image.get("stretchY")),
+                    content: content.map(|c| [c[0], c[1], c[2], c[3]]),
+                },
+            )
+        })
+        .collect()
 }
 
 impl CompiledLayer {
@@ -831,6 +850,7 @@ fn style_of(layer: &CompiledLayer, ctx: &Context<'_>, on_line: bool, text_along:
     Candidate {
         layer: layer.index,
         text: String::new(),
+        parts: Vec::new(),
         at: DVec2::ZERO,
         along: None,
         path: None,

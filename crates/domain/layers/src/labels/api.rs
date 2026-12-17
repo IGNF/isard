@@ -1,8 +1,8 @@
 //! The symbol layer of the public API (`map.addSymbols`), declared once for every binding: its style, its options, what
 //! it does once added (its features replaced, its style changed and read back). Never compiled: wasm-facade reads it
 //! (`wasm-facade.toml`), isard's TypeScript target writes the class from it (`cartography/symbols.api.ts`) over its
-//! hand-written base (`cartography/symbols.ts`: the features' texts shaped with the map's glyphs, their icons laid out,
-//! the labels handed to the engine, which places them every frame).
+//! hand-written base (`cartography/symbols.ts`: the style evaluated for each feature, the labels shaped by the engine,
+//! `isard_layers::labels::features`, which places them every frame).
 
 /// A symbol layer's style: what its labels say and how they look, their icons, how they meet the other labels
 #[api(style)]
@@ -171,7 +171,7 @@ pub enum Overlap {
     base = "SymbolLayerBase",
     file = "cartography/symbols.api.ts",
     converters = "./symbols.ts",
-    types = "cartography/glyphs.ts: DEFAULT_FONT, TextPart; ui/overlay.ts: Anchor"
+    types = "cartography/glyphs.ts: DEFAULT_FONT; ui/overlay.ts: Anchor"
 )]
 impl SymbolLayer {
     /// Replaces the features; their labels are made again
@@ -194,6 +194,17 @@ impl SymbolLayer {
     /// The features, in the order of the data
     #[api(send = "featureList", returns = "Feature<P>[]")]
     fn features() {}
+}
+
+/// A run of a label's text with its own scale and font (`MapLibre`'s `format` with `font-scale` and `text-font`)
+#[api(interface)]
+pub struct TextPart {
+    /// Its characters
+    pub text: String,
+    /// Its size against the label's (default 1)
+    pub scale: Option<f64>,
+    /// Its font (default the label's)
+    pub font: Option<String>,
 }
 
 /// What `map.addSymbols` takes: the data and the style

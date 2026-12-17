@@ -6,6 +6,7 @@
 //! - `candidates`: what a vector tile labels, in style terms, at which places
 //! - `glyphs`: `MapLibre`'s glyph ranges read, each glyph's metrics and signed distances
 //! - `tile`: a vector tile's labels as its task gives them, shaped with the glyph ranges it fetches
+//! - `features`: a GeoJSON symbol layer's labels, from its features' style as the page evaluated it, shaped as a tile's
 //! - `placement`: a symbol layer's labels, where each lands on screen and which fit in the collision grid the symbol
 //!   layers share (`isard-graphic-engine::renderer::collisions`), their fading
 //! - `layer`: a symbol layer, its labels' quads and the tables its shader reads, its style
@@ -14,6 +15,7 @@
 #[cfg(isard_api)]
 pub mod api;
 pub mod candidates;
+pub mod features;
 pub mod glyphs;
 pub mod layer;
 pub mod placement;
