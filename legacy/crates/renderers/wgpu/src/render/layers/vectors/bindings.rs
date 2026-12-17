@@ -37,7 +37,7 @@ impl Engine {
     /// `lit` empty, when the layer draws streets (`isStreet`); its tiles cut from the source's tile URL `tiles` (`{z}`,
     /// `{x}`, `{y}`) and deepest level `maxzoom`, their buildings' roofs made as `roofs` says (`"data"`, `"generated"`,
     /// `"flat"`); `labels`, its tiles' labels if it has some (`VectorTileLayer::with_labels`: a JSON object of the
-    /// style's symbol and fill-extrusion layers, its glyphs URL, its sprite's index, whether a label in a building
+    /// style's symbol and fill-extrusion layers, its glyphs URL, its sprites' indexes, whether a label in a building
     /// stands on its roof), shown by `setVectorTileLabels`. Broadcast to its tasks, the tiles asked from now on cut
     /// under it
     ///
@@ -133,9 +133,8 @@ impl Engine {
     /// Tile `key` of a vector tile layer as its task prepared it (`isard_layers::vector_tiles::task::run`, the basemap
     /// workers' `packed`, with its source tile's MVT bytes if the task asked for them), uploaded by a coming frame
     /// within its budget; where its patterns are in the icon atlas (five numbers per pattern of the tile, by its index:
-    /// x, y, width, height in texels, pixels per CSS pixel; zeros for one the atlas lacks), and its labels' icons (x, y
-    /// per image the tile's labels name, by its index; -1, -1 for one the atlas lacks). False, dropped, if the layer no
-    /// longer waits for it (cancelled meanwhile)
+    /// x, y, width, height in texels, pixels per CSS pixel; zeros for one the atlas lacks: `patternPlaces`). False,
+    /// dropped, if the layer no longer waits for it (cancelled meanwhile)
     ///
     /// # Errors
     ///
@@ -147,11 +146,10 @@ impl Engine {
         key: u32,
         packed: Box<[u64]>,
         places: Vec<f32>,
-        icon_places: Vec<i32>,
     ) -> Result<bool, crate::host::Error> {
         let taken = self
             .map
-            .vector_tile_arrived(id, key, packed, (places, icon_places))
+            .vector_tile_arrived(id, key, packed, places)
             .map_err(|e| format!("isard: vectorTileArrived: {e}"))?;
 
         (self.redraw)();
@@ -372,10 +370,11 @@ impl Engine {
     }
 
     /// The labels of a vector tile layer (its style's, `setVectorTileLayer`'s `labels`) shown in symbol layer
-    /// `symbols`: those of its tiles drawn, joined by the frame each time they change
+    /// `symbols`: those of its tiles drawn, joined by the frame each time they change, their icons the images of the
+    /// sprites added under prefix `sprites` (`addSprite`)
     #[wasm_bindgen(js_name = setVectorTileLabels)]
-    pub fn set_vector_tile_labels(&mut self, id: u32, symbols: u32) {
-        self.map.set_vector_tile_labels(id, symbols);
+    pub fn set_vector_tile_labels(&mut self, id: u32, symbols: u32, sprites: &str) {
+        self.map.set_vector_tile_labels(id, symbols, sprites);
         (self.redraw)();
     }
 }

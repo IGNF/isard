@@ -33,6 +33,7 @@ use isard_graphic_engine::renderer::picking::{self, Block, Drawn, Requests};
 use isard_graphic_engine::renderer::projections::projectors::SIDE as PROJECTOR_SIDE;
 use isard_layers::city::placed::models::{BuiltInModel, TreeColors};
 use isard_layers::labels::layer::SymbolLayer;
+use isard_layers::labels::placement::SymbolStyle;
 use isard_layers::xyz::ground::ground_view;
 use isard_map::camera::Pose;
 use isard_map::camera::View as CameraView;
@@ -1618,6 +1619,10 @@ impl MapTarget for Drawing {
         camera
     }
 
+    fn pixel_ratio(&self) -> f64 {
+        self.ratio
+    }
+
     fn add_symbols(&mut self) -> Result<u32, String> {
         let layer = SymbolLayer::new(self.renderer.memory())?;
 
@@ -1628,18 +1633,13 @@ impl MapTarget for Drawing {
         self.map.layers.set_rank(id, isard_map::map::layers::Rank::KeptOnTop);
     }
 
-    fn set_symbol_layer(
-        &mut self,
-        id: u32,
-        size: &[f32],
-        opacity: &[f32],
-        min_zoom: f64,
-        max_zoom: f64,
-        visible: bool,
-        occluded: bool,
-    ) {
+    fn set_symbol_style(&mut self, id: u32, style: &SymbolStyle) {
         if let Some(layer) = self.map.layers.scene_layer_mut::<SymbolLayer>(id) {
-            layer.set_style((size, opacity), (min_zoom, max_zoom), (visible, occluded));
+            layer.set_style(
+                (style.size.as_flattened(), style.opacity.as_flattened()),
+                (style.min_zoom, style.max_zoom),
+                (style.visible, style.occluded),
+            );
         }
     }
 

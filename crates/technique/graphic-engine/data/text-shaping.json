@@ -1,5 +1,5 @@
 {
-  "generator": "scripts/test/text-shaping-fixture.ts",
+  "generator": "the page's glyphs.ts shape, deleted once the shaping moved to Rust",
   "shaping": "packages/typescript/src/cartography/glyphs.ts shape (the legacy page shaping)",
   "atlas": {
     "row": 32,

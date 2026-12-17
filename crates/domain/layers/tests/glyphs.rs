@@ -1,7 +1,6 @@
 //! The glyph ranges' reader against the reference, through its public API: two ranges the visual tests recorded, read
 //! by `pbf` with `MapLibre`'s glyph schema into `tests/fixtures/glyphs.json` (`bun scripts/test/glyphs-fixture.ts`).
-//! Every glyph's metrics and the FNV-1a hash of its bitmap; a code point given twice keeps its last glyph. The page's
-//! reader is tested on the same fixture (`packages/typescript/test/cartography/glyph-ranges.test.ts`).
+//! Every glyph's metrics and the FNV-1a hash of its bitmap; a code point given twice keeps its last glyph.
 
 use isard_layers::labels::glyphs;
 use serde_json::{Value, json};

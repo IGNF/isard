@@ -1,17 +1,14 @@
 /**
- * Icons for the symbol layers: the images of a style's sprite (MapLibre's sprite format: a JSON index and a PNG sheet,
- * `@2x` on high-density screens, one sprite or several with their ids) and the application's own (`map.addImage`),
- * packed on first use by the engine into the map's RGBA icon atlas (premultiplied: no dark fringe where it is scaled);
- * and the
- * layout of an icon around its anchor: by its anchor and offset, or stretched around its text (`icon-text-fit`), by
- * the stretchable zones and the content box of its image when it has them (`stretchX`, `stretchY`, `content`).
+ * Icons for the symbol layers. The application's own images (`map.addImage`) are packed on first use by the engine
+ * into the map's RGBA icon atlas (premultiplied: no dark fringe where it is scaled). A style's sprites (MapLibre's
+ * sprite format: a JSON index and a PNG sheet, `@2x` on high-density screens, one sprite or several with their ids)
+ * are fetched and their sheets decoded here, then given whole to the engine, which reads their index and cuts their
+ * images into the same atlas (`isard_layers::maplibre_style::sprites`). An icon is laid out around its label by the engine
+ * (`isard_graphic_engine::scene::text::layout_icon`).
  */
 
-import type { Anchor } from '../ui/overlay.ts';
 import { request } from '../util/fetch.ts';
-import { RAD } from '../util/geo.ts';
-import { isNumbers, isRecord } from '../util/guards.ts';
-import { clamp } from '../util/math.ts';
+import { isRecord } from '../util/guards.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 
 /** An image of a sprite's index: its place in the sheet (pixels) and how it is drawn */
@@ -30,21 +27,6 @@ export interface SpriteIcon {
   /** Where the text goes when the icon is fitted to it: left, top, right, bottom (image pixels) */
   content?: [number, number, number, number];
 }
-
-export type SpriteIndex = Record<string, SpriteIcon>;
-
-const isPairs = (value: unknown): value is [number, number][] =>
-  Array.isArray(value) && value.every((pair) => isNumbers(pair) && pair.length === 2);
-
-/** An icon of a sprite index: its place, and what is drawn from the rest */
-const isSpriteIcon = (value: unknown): value is SpriteIcon =>
-  isRecord(value) &&
-  [value.x, value.y, value.width, value.height].every((v) => typeof v === 'number') &&
-  (value.pixelRatio === undefined || typeof value.pixelRatio === 'number') &&
-  (value.sdf === undefined || typeof value.sdf === 'boolean') &&
-  (value.stretchX === undefined || isPairs(value.stretchX)) &&
-  (value.stretchY === undefined || isPairs(value.stretchY)) &&
-  (value.content === undefined || (isNumbers(value.content) && value.content.length === 4));
 
 /** RGBA pixels, straight alpha, row after row */
 export interface Pixels {
@@ -83,11 +65,6 @@ export const spriteSources = (sprite: string | readonly SpriteSource[] | undefin
   return Array.isArray(sprite) ? sprite.filter((s) => typeof s?.url === 'string' && typeof s.id === 'string') : [];
 };
 
-/** The name of an image of a sprite in the style: its own in the `default` sprite, `id:name` in another */
-export const spriteName = (id: string, name: string): string => {
-  return id === 'default' ? name : `${id}:${name}`;
-};
-
 /** The URL of a sprite's index or sheet: `.json` or `.png`, `@2x` before it for high-density screens, before the
  * query of the URL if it has one */
 export const spriteFile = (url: string, extension: 'json' | 'png', ratio: number): string => {
@@ -97,9 +74,11 @@ export const spriteFile = (url: string, extension: 'json' | 'png', ratio: number
   return query < 0 ? `${url}${suffix}` : `${url.slice(0, query)}${suffix}${url.slice(query)}`;
 };
 
-/** A sprite loaded: its images by name (with the sprite's prefix) and its sheet */
+/** A sprite loaded: its id in the style, its index as the server gave it (read by the engine and the workers, not
+ * here) and its sheet */
 export interface LoadedSprite {
-  icons: SpriteIndex;
+  id: string;
+  index: Record<string, unknown>;
   image: ImageBitmap;
 }
 
@@ -118,11 +97,7 @@ export const loadSprites = async (
 
     if (!isRecord(index)) return r > 1 ? one({ id, url }, 1) : undefined;
 
-    const icons: SpriteIndex = Object.fromEntries(
-      Object.entries(index).flatMap(([name, icon]) => (isSpriteIcon(icon) ? [[spriteName(id, name), icon]] : [])),
-    );
-
-    return { icons, image: await createImageBitmap(await png.blob()) };
+    return { id, index, image: await createImageBitmap(await png.blob()) };
   };
   const loaded = await Promise.all(spriteSources(sprite).map((s) => one(s, ratio).catch(() => undefined)));
 
@@ -146,91 +121,86 @@ export const readPixels = (image: CanvasImageSource & { width: number; height: n
   return g.getImageData(0, 0, width, height);
 };
 
-/** Where an icon's pixels are: a region of an image, read when first packed */
-interface IconSource {
-  pixels: () => Pixels | undefined;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  options: ImageOptions;
+/** A sprite among the map's icons: `prefix` before its images' names (its basemap's) */
+interface MapSprite extends LoadedSprite {
+  prefix: string;
 }
 
-/** The icons of a map: the images of the application and of the sprites, each given to the engine on first use, which
- * packs it into the map's icon atlas (`isard_graphic_engine::renderer::glyph_atlas`) and says where */
+/** The icons of a map. The application's images are each given to the engine on first use, which packs it into the
+ * map's icon atlas (`isard_graphic_engine::renderer::glyph_atlas`) and says where. The vector basemaps' sprites are
+ * given whole to every engine of the map (`attach`), which cuts their images itself */
 export class Icons {
-  private readonly sources = new Map<string, IconSource>();
-  /** Icons packed, null for those that cannot be (no pixels, the atlas full) */
+  private readonly images = new Map<string, { pixels: Pixels; options: ImageOptions }>();
+  /** Images packed, null for those that cannot be (no pixels, the atlas full) */
   private readonly packed = new Map<string, Icon | null>();
+  private readonly sprites: MapSprite[] = [];
+  /** Whether the map has had an engine (`attach`): before, the sprites wait for it */
+  private attached = false;
   /** The atlas said once that it is full */
   private full = false;
-  /** Bumped each time icons are added or removed: labels laid out without some of theirs are laid out again */
+  /** Bumped each time images are added or removed: labels laid out without some of theirs are laid out again */
   version = 0;
 
   /** `engine`: the map's engine of the moment */
   constructor(private readonly engine: () => Engine) {}
 
+  /** The map has a new engine: the sprites given so far go to it (those the engine before handed over with its
+   * atlases keep their places there) */
+  attach(engine: Engine): void {
+    this.attached = true;
+    this.sprites.forEach((sprite) => {
+      sendSprite(engine, sprite);
+    });
+  }
+
+  /** A sprite of a vector basemap, `prefix` before its images' names: given to the engine, now or once the map has
+   * one */
+  addSprite(prefix: string, sprite: LoadedSprite): void {
+    const added = { prefix, ...sprite };
+
+    this.sprites.push(added);
+    if (this.attached) sendSprite(this.engine(), added);
+  }
+
+  /** Forgets the sprites added under `prefix` (their basemap removed) */
+  removeSprites(prefix: string): void {
+    const kept = this.sprites.filter((sprite) => sprite.prefix !== prefix);
+
+    this.sprites.length = 0;
+    this.sprites.push(...kept);
+    this.engine().removeSprites(prefix);
+  }
+
   /** An image of the application under `name` (another image of that name is replaced) */
   add(name: string, pixels: Pixels, options: ImageOptions = {}): void {
-    this.define(name, { pixels: () => pixels, x: 0, y: 0, width: pixels.width, height: pixels.height, options });
-  }
-
-  /** The images of a sprite's index, `prefix` before their names, their pixels read from the sheet on first use */
-  addSprite(prefix: string, index: SpriteIndex, sheet: () => Pixels | undefined): void {
-    let pixels: Pixels | undefined;
-    let read = false;
-    const once = () => {
-      if (!read) {
-        read = true;
-        pixels = sheet();
-      }
-
-      return pixels;
-    };
-
-    Object.entries(index).forEach(([name, icon]) => {
-      if (!icon || typeof icon !== 'object') return;
-
-      const { x, y, width, height, ...options } = icon;
-
-      this.define(`${prefix}${name}`, { pixels: once, x, y, width, height, options }, false);
-    });
-    this.version += 1;
-  }
-
-  private define(name: string, source: IconSource, bump = true): void {
-    this.sources.set(name, source);
+    this.images.set(name, { pixels, options });
     // Packed again on its next use (its old place stays taken)
     this.packed.delete(name);
-    if (bump) this.version += 1;
+    this.version += 1;
   }
 
   has(name: string): boolean {
-    return this.sources.has(name);
+    return this.images.has(name);
   }
 
-  /** Forgets an image, or every image whose name starts with `prefix` (a sprite's) */
-  remove(name: string, prefix = false): void {
-    [...this.sources.keys()]
-      .filter((key) => (prefix ? key.startsWith(name) : key === name))
-      .forEach((key) => {
-        this.sources.delete(key);
-        this.packed.delete(key);
-      });
+  /** Forgets an image */
+  remove(name: string): void {
+    this.images.delete(name);
+    this.packed.delete(name);
     this.version += 1;
   }
 
-  /** The icon of this name, packed into the atlas on first use; undefined if there is none */
+  /** The image of this name, packed into the atlas on first use; undefined if there is none */
   get(name: string): Icon | undefined {
     const hit = this.packed.get(name);
 
     if (hit !== undefined) return hit ?? undefined;
 
-    const source = this.sources.get(name);
+    const image = this.images.get(name);
 
-    if (!source) return undefined;
+    if (!image) return undefined;
 
-    const icon = this.pack(source);
+    const icon = this.pack(image.pixels, image.options);
 
     // No engine at the moment (after a GPU loss): packed on its next use
     if (icon !== false) this.packed.set(name, icon ?? null);
@@ -238,46 +208,35 @@ export class Icons {
     return icon || undefined;
   }
 
-  /** Gives an icon's pixels to the engine; undefined when it has no place (no pixels, the atlas full), false when the
+  /** Gives an image's pixels to the engine; undefined when it has no place (no pixels, the atlas full), false when the
    * map has no engine at the moment */
-  private pack(source: IconSource): Icon | undefined | false {
-    const pixels = source.pixels();
-    const { x, y, width: w, height: h } = source;
+  private pack(pixels: Pixels, options: ImageOptions): Icon | undefined | false {
+    const { width, height } = pixels;
 
-    if (!pixels || !(w > 0 && h > 0) || x < 0 || y < 0 || x + w > pixels.width || y + h > pixels.height) {
-      return undefined;
-    }
+    if (!(width > 0 && height > 0) || pixels.data.length < width * height * 4) return undefined;
 
-    // Its rows out of the sheet
-    const rgba = new Uint8Array(w * h * 4);
-
-    for (let row = 0; row < h; row += 1) {
-      const from = ((y + row) * pixels.width + x) * 4;
-
-      rgba.set(pixels.data.subarray(from, from + w * 4), row * w * 4);
-    }
-
+    const rgba = new Uint8Array(pixels.data.buffer, pixels.data.byteOffset, width * height * 4);
     // Undefined from the stand-in engine between a GPU loss and the next
-    const place: Uint32Array | undefined = this.engine().addIcon(w, h, rgba);
+    const place: Uint32Array | undefined = this.engine().addIcon(width, height, rgba);
 
     if (!place) return false;
 
-    const [px, py] = place;
+    const [x, y] = place;
 
-    if (px === undefined || py === undefined) {
+    if (x === undefined || y === undefined) {
       if (!this.full) console.warn('isard: the icon atlas is full');
       this.full = true;
 
       return undefined;
     }
 
-    const { pixelRatio, sdf, stretchX, stretchY, content } = source.options;
+    const { pixelRatio, sdf, stretchX, stretchY, content } = options;
 
     return {
-      x: px,
-      y: py,
-      width: w,
-      height: h,
+      x,
+      y,
+      width,
+      height,
       pixelRatio: pixelRatio && pixelRatio > 0 ? pixelRatio : 1,
       sdf: sdf === true,
       stretchX: Array.isArray(stretchX) ? stretchX : undefined,
@@ -287,157 +246,13 @@ export class Icons {
   }
 }
 
-/** How an icon is laid out around its anchor */
-export interface IconLayoutOptions {
-  /** Scale of the image (`icon-size`) */
-  size: number;
-  anchor: Anchor;
-  /** CSS pixels at size 1 */
-  offset: [number, number];
-  /** Degrees, clockwise */
-  rotate: number;
-  /** Stretched around the text: its width, its height, both (`icon-text-fit`) */
-  fit: 'none' | 'width' | 'height' | 'both';
-  /** Room around the text when fitted: top, right, bottom, left (CSS pixels) */
-  padding: [number, number, number, number];
-  /** The text's box around the anchor (CSS pixels), if it has one */
-  text?: [number, number, number, number] | undefined;
-}
+/** Gives a sprite to an engine: its index as JSON and its sheet's pixels, which the engine reads and cuts */
+const sendSprite = (engine: Engine, { prefix, id, index, image }: MapSprite): void => {
+  const pixels = readPixels(image);
 
-/** An icon laid out: its quads (x, y, width, height in CSS pixels from the anchor, atlas u0, v0, u1, v1 in texels, -1
- * or -2 for a distance field, turn in radians) and its box from the anchor */
-export interface IconLayout {
-  quads: number[][];
-  box: [number, number, number, number];
-}
+  if (!pixels) return;
 
-/** Pieces of an image along one axis: image start, end, laid out start, end */
-type Pieces = [number, number, number, number][];
+  const rgba = new Uint8Array(pixels.data.buffer, pixels.data.byteOffset, pixels.data.byteLength);
 
-/**
- * An axis of an icon fitted to `lo`…`hi` (CSS pixels): its content (the whole image by default) spans them, its
- * stretchable zones (the whole image by default) taking the room the fixed parts (at `scale` CSS pixels per image
- * pixel) leave
- */
-export const stretch = (
-  length: number,
-  zones: readonly [number, number][] | undefined,
-  content: [number, number] | undefined,
-  lo: number,
-  hi: number,
-  scale: number,
-): Pieces => {
-  const within = (v: number) => clamp(Number(v) || 0, 0, length);
-  const whole: [number, number][] = [[0, length]];
-  const spans = (zones?.length ? zones : whole)
-    .map(([a, b]): [number, number] => [within(Math.min(a, b)), within(Math.max(a, b))])
-    .filter(([a, b]) => b > a);
-  const cuts = [...new Set([0, length, ...spans.flat()])].sort((a, b) => a - b);
-  const pieces = cuts.slice(1).map((b, i): [number, number, boolean] => {
-    const a = cuts[i] ?? 0;
-
-    return [a, b, spans.some(([s, e]) => s <= a && b <= e)];
-  });
-  const [c0, c1] = content ? [within(content[0]), within(content[1])] : [0, length];
-  const overlap = (a: number, b: number) => Math.max(0, Math.min(b, c1) - Math.max(a, c0));
-  const stretchable = pieces.reduce((n, [a, b, s]) => n + (s ? overlap(a, b) : 0), 0);
-  const fixed = c1 - c0 - stretchable;
-  // CSS pixels per stretchable image pixel: what the fixed parts of the content leave of the room
-  const k = stretchable > 0 ? Math.max(0, (hi - lo - fixed * scale) / stretchable) : scale;
-  // Laid out position of an image coordinate
-  const at = (x: number) => pieces.reduce((n, [a, b, s]) => n + Math.max(0, Math.min(x, b) - a) * (s ? k : scale), 0);
-  const origin = lo - at(c0);
-
-  return pieces.map(([a, b]) => [a, b, origin + at(a), origin + at(b)]);
-};
-
-/** Where an anchor's side lies along an axis of the icon: at its start 0, at its end 1, else the middle */
-const align = (start: boolean, end: boolean): number => {
-  if (start) return 0;
-
-  return end ? 1 : 0.5;
-};
-
-/** Lays an icon out around its anchor: placed by its anchor and offset, or fitted to its text */
-export const layoutIcon = (icon: Icon, options: IconLayoutOptions): IconLayout => {
-  const { size, anchor, offset, rotate, fit, padding, text } = options;
-  const { width: w, height: h, pixelRatio } = icon;
-  const [xs, ys] = ((): [Pieces, Pieces] => {
-    if (fit !== 'none' && text) {
-      const [top, right, bottom, left] = padding;
-      const [x0, y0, x1, y1] = [text[0] - left, text[1] - top, text[2] + right, text[3] + bottom];
-      // The fixed parts at the image's own size; an axis not fitted at the icon's size, centered on the text
-      const own = 1 / pixelRatio;
-      const scaled = size / pixelRatio;
-      const centered = (length: number, lo: number, hi: number): Pieces => {
-        const c = (lo + hi) / 2;
-
-        return [[0, length, c - (length * scaled) / 2, c + (length * scaled) / 2]];
-      };
-      const content = icon.content;
-
-      return [
-        fit === 'height'
-          ? centered(w, x0, x1)
-          : stretch(w, icon.stretchX, content && [content[0], content[2]], x0, x1, own),
-        fit === 'width'
-          ? centered(h, y0, y1)
-          : stretch(h, icon.stretchY, content && [content[1], content[3]], y0, y1, own),
-      ];
-    }
-
-    const [dw, dh] = [(w / pixelRatio) * size, (h / pixelRatio) * size];
-    const ax = align(anchor.includes('left'), anchor.includes('right'));
-    const ay = align(anchor.startsWith('top'), anchor.startsWith('bottom'));
-    const [left, top] = [offset[0] * size - dw * ax, offset[1] * size - dh * ay];
-
-    return [[[0, w, left, left + dw]], [[0, h, top, top + dh]]];
-  })();
-  const angle = (Number(rotate) || 0) * RAD;
-  const kind = icon.sdf ? -2 : -1;
-  const quads: number[][] = [];
-  const [cs, sn] = [Math.cos(angle), Math.sin(angle)];
-  const box: [number, number, number, number] = [
-    Number.POSITIVE_INFINITY,
-    Number.POSITIVE_INFINITY,
-    Number.NEGATIVE_INFINITY,
-    Number.NEGATIVE_INFINITY,
-  ];
-
-  ys.forEach(([v0, v1, top, bottom]) => {
-    xs.forEach(([u0, u1, left, right]) => {
-      if (right <= left || bottom <= top) return;
-      quads.push([
-        left,
-        top,
-        right - left,
-        bottom - top,
-        icon.x + u0,
-        icon.y + v0,
-        icon.x + u1,
-        icon.y + v1,
-        kind,
-        angle,
-      ]);
-
-      // The box of the turned corners
-      const corners: [number, number][] = [
-        [left, top],
-        [right, top],
-        [left, bottom],
-        [right, bottom],
-      ];
-
-      corners.forEach(([px, py]) => {
-        const [rx, ry] = [px * cs - py * sn, px * sn + py * cs];
-
-        box[0] = Math.min(box[0], rx);
-        box[1] = Math.min(box[1], ry);
-        box[2] = Math.max(box[2], rx);
-        box[3] = Math.max(box[3], ry);
-      });
-    });
-  });
-
-  return { quads, box: quads.length ? box : [0, 0, 0, 0] };
+  engine.addSprite(prefix, id, JSON.stringify(index), pixels.width, pixels.height, rgba);
 };

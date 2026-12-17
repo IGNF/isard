@@ -27,6 +27,7 @@ use isard_graphic_engine::scene::text::{
 use isard_system::{Clock, Fetch, IntoBytes, Priority};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::hash::BuildHasher;
 use std::sync::RwLock;
 
 /// Code points per glyph range file
@@ -40,6 +41,19 @@ pub type GlyphRange = (String, u32);
 pub struct Fonts {
     glyphs: HashMap<String, HashMap<u32, Glyph>>,
     asked: HashSet<GlyphRange>,
+}
+
+impl Fonts {
+    /// The glyphs read from a range's file (none for a range missing or malformed: its characters stay blank), the
+    /// range not asked for again
+    pub fn add(&mut self, range: GlyphRange, read: Vec<Glyph>) {
+        let font = self.glyphs.entry(range.0.clone()).or_default();
+
+        for g in read {
+            font.insert(g.id, g);
+        }
+        self.asked.insert(range);
+    }
 }
 
 /// The glyphs read, as a labelling looks them up: the ranges it needs and that were not asked for yet noted
@@ -123,12 +137,8 @@ impl GlyphRanges {
             let Ok(mut fonts) = self.fonts.write() else {
                 return;
             };
-            let font = fonts.glyphs.entry(range.0.clone()).or_default();
 
-            for g in read {
-                font.insert(g.id, g);
-            }
-            fonts.asked.insert(range.clone());
+            fonts.add(range.clone(), read);
         }
     }
 
@@ -151,6 +161,8 @@ impl GlyphRanges {
             missing: RefCell::default(),
         };
         let mut found = candidates(style, layers, tile, |font, c| fonts.advance(font, c));
+        // Ranges the candidates' measures lacked are asked for with those of their shaping
+        let measured_missing = fonts.missing.take();
 
         // The higher style layers first, each in the order it lists them: a tile's labels of a layer follow each other
         found.sort_by_key(|c| std::cmp::Reverse(c.layer));
@@ -168,11 +180,31 @@ impl GlyphRanges {
             });
         }
 
-        let labels = shaped(&found, &fonts, &style.sprite);
-        let missing = fonts.missing.take().into_iter().collect();
+        let (labels, shaping_missing) = label_candidates(&read, &found, &style.sprite);
+        let mut missing = measured_missing;
 
-        (labels, missing)
+        missing.extend(shaping_missing);
+
+        (labels, missing.into_iter().collect())
     }
+}
+
+/// Candidates shaped with the glyphs of `fonts` and their icons laid out with `sprite`'s images, as the symbol layers
+/// take them (`found`: each with its number in its tile's list), and the glyph ranges their texts lacked (empty: the
+/// labels are complete)
+#[must_use]
+pub fn label_candidates<S: BuildHasher>(
+    fonts: &Fonts,
+    found: &[(u32, Candidate)],
+    sprite: &HashMap<String, IconImage, S>,
+) -> (TileLabels, Vec<GlyphRange>) {
+    let lookup = Lookup {
+        fonts,
+        missing: RefCell::default(),
+    };
+    let labels = shaped(found, &lookup, sprite);
+
+    (labels, lookup.missing.take().into_iter().collect())
 }
 
 /// A font's name in a URL (`encodeURIComponent`'s escapes)
@@ -392,9 +424,9 @@ struct LabelIcon {
 
 /// A candidate's icon laid out with its sprite's image (at the image's own place: the icon atlas adds its place
 /// there), beside its text or stretched round it; None without an icon or with an image the sprite lacks
-fn laid_icon(
+fn laid_icon<S: BuildHasher>(
     c: &Candidate,
-    sprite: &HashMap<String, IconImage>,
+    sprite: &HashMap<String, IconImage, S>,
     text: Option<&Shaped>,
     text_scale: [f32; 8],
 ) -> Option<LabelIcon> {
@@ -512,9 +544,40 @@ fn label_style(
     style
 }
 
+/// A candidate's text in its runs, each font named with its number in the tile's list (`fonts`, the number of each
+/// name in `numbers`)
+fn text_parts<'a>(
+    c: &'a Candidate,
+    fonts: &mut Vec<String>,
+    numbers: &mut HashMap<&'a str, i32>,
+) -> Vec<TextPart<'a, (&'a str, u32)>> {
+    let mut font = |name: &'a str| (name, numbered(fonts, numbers, name) as u32);
+
+    if c.parts.is_empty() {
+        return vec![TextPart {
+            text: c.text.as_str(),
+            scale: 1.0,
+            font: font(c.font.as_str()),
+        }];
+    }
+
+    c.parts
+        .iter()
+        .map(|part| TextPart {
+            text: part.text.as_str(),
+            scale: part.scale,
+            font: font(part.font.as_str()),
+        })
+        .collect()
+}
+
 /// The candidates' texts shaped and their icons laid out as the symbol layers take them, with the glyphs their quads
 /// name
-fn shaped(found: &[(u32, Candidate)], fonts: &Lookup, sprite: &HashMap<String, IconImage>) -> TileLabels {
+fn shaped<S: BuildHasher>(
+    found: &[(u32, Candidate)],
+    fonts: &Lookup,
+    sprite: &HashMap<String, IconImage, S>,
+) -> TileLabels {
     let mut out = TileLabels::default();
     let mut font_numbers: HashMap<&str, i32> = HashMap::new();
     let mut icon_numbers: HashMap<&str, i32> = HashMap::new();
@@ -522,8 +585,6 @@ fn shaped(found: &[(u32, Candidate)], fonts: &Lookup, sprite: &HashMap<String, I
     let mut text_quads: Vec<f32> = Vec::new();
 
     for (rank, c) in found {
-        let font = numbered(&mut out.fonts, &mut font_numbers, c.font.as_str()) as u32;
-
         let size = shaped_size(&c.size);
         let layout = TextLayout {
             size,
@@ -533,11 +594,7 @@ fn shaped(found: &[(u32, Candidate)], fonts: &Lookup, sprite: &HashMap<String, I
             anchor: Anchor::from_name(&c.anchor),
             offset: c.offset,
         };
-        let part = [TextPart {
-            text: c.text.as_str(),
-            scale: 1.0,
-            font: (c.font.as_str(), font),
-        }];
+        let parts = text_parts(c, &mut out.fonts, &mut font_numbers);
         // Each glyph named by its code point and its font's number
         let glyph = |(name, number): (&str, u32), ch: char| {
             fonts.glyph(name, ch).map(|g| Placed {
@@ -551,7 +608,7 @@ fn shaped(found: &[(u32, Candidate)], fonts: &Lookup, sprite: &HashMap<String, I
         let text = if c.text.is_empty() {
             None
         } else {
-            shape(&part, glyph, &layout).filter(|t| !t.quads.is_empty())
+            shape(&parts, glyph, &layout).filter(|t| !t.quads.is_empty())
         };
         let text_scale = four_stops(&c.size, size);
         let icon = laid_icon(c, sprite, text.as_ref(), text_scale);

@@ -76,25 +76,14 @@ fn ranges(last_code: u32) -> Vec<String> {
         .collect()
 }
 
-/// A font named as MapLibre fetches it: with its weight (`Noto Sans` is `Noto Sans Regular`; TS `labelFont`)
-fn label_font(font: &str) -> String {
-    let weights = ["Regular", "Bold", "Italic", "Semibold", "Light", "Medium", "Black"];
-
-    if weights.iter().any(|w| font.contains(w)) {
-        font.to_owned()
-    } else {
-        format!("{font} Regular")
-    }
-}
-
-/// The fonts of a style's labels: the first of each symbol layer's `text-font` (TS `styleFonts`)
+/// The fonts of a style's labels: the first of each symbol layer's `text-font`, named as the labels' tasks fetch them
 fn style_fonts(style: &Value) -> Vec<String> {
     let mut fonts: Vec<String> = Vec::new();
     let layers = style["layers"].as_array().map_or(&[][..], Vec::as_slice);
 
     for layer in layers.iter().filter(|l| l["type"] == "symbol") {
         if let Some(font) = layer["layout"]["text-font"][0].as_str() {
-            let font = label_font(font);
+            let font = isard_layers::labels::candidates::label_font(font);
 
             if !fonts.contains(&font) {
                 fonts.push(font);

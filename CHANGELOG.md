@@ -39,6 +39,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   (`map.addPanoramas`' 360° photos, the first shown). Their state and frame are shared by both renderers
   (`isard_engine::imagery`), and the frame's walk draws them: each projector's depth before the frame, the images over it.
 
+- The native application shows the basemap's icons (road shields, points of interest) on wgpu and on Metal, as the
+  page does. A style's sprites are now read by the engine on every host (`isard_layers::maplibre_style::sprites`): the host
+  fetches a sprite's index and decodes its sheet (the page: `createImageBitmap`; natively: the `image` crate), the
+  engine reads the index and cuts each image into the icon atlas the first time a label or a pattern shows it. The
+  page's own cutting (`cartography/icons.ts`) is gone.
+
 ### Changed
 
 - A drone video's KLV metadata is read once, by the engine: `addVideo`'s `klv` bytes (or a URL's, once downloaded) go
@@ -502,6 +508,19 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   compiled at the first Panoramax call, and the page's request rules): `panoramaxSequence(sequence, { api, max,
   around })` only (the `(sequence, apiUrl, max)` form is gone), and `PANORAMAX_API` is no longer exported
   (`panoramaxStyle()` and the functions default to the IGN's instance). `panoramaxStyle()` compiles no module.
+- What the labels' move to Rust left without a caller is gone: the page's style helpers `text`, `zoomStops`,
+  `zoomOnly`, `labelFont`, `styleFonts`, `isBuildings` and `isPolygonLayer` (the engine reads a label's text, font and
+  zoom stops in `isard-layers`; `isard assets` now names fonts with `labels::candidates::label_font`), and the
+  engine's `addGlyphs` export (the page's labels take their glyphs from the engine's glyph ranges; the native picture
+  test still fills the atlas through `Engine::add_glyphs`). The native app sets its labels' style as a `SymbolStyle`
+  rather than eight positional values.
+- A GeoJSON symbol layer's labels (`map.addSymbols`) are shaped by the engine, as a vector tile's are: the page
+  evaluates the layer's style for each feature and gives it to `labelFeatures` (`isard-layers::labels::features`), which
+  shapes the texts and lays out the icons with the vector tiles' code and packs their glyphs; the engine reads the glyph
+  ranges it asks the page to fetch (`addGlyphRange`). The page's shaping (`glyphs.ts` `shape`), icon layout (`icons.ts`
+  `layoutIcon`) and glyph reader (`glyph-ranges.ts`) are gone. `TextPart` is declared in Rust. A GeoJSON layer is
+  labelled once as a whole, not cut into tiles. A text's number (which tells labels apart from one set to the next) is
+  now a hash of the text, as a tile's; a line in a geometry collection is labelled along it as a line feature is.
 
 ### Added
 
