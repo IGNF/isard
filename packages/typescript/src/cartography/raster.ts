@@ -27,11 +27,26 @@ import {
 } from './grid.ts';
 import type { RasterOptions } from './raster.api.ts';
 import { ancestorTiles, isDataMask, maskedTiles, maskTiles, type TileDraw, urlTiles } from './raster-mask.ts';
+import { type Mosaic, mosaicTile } from './resample.ts';
 
-/** Where a raster's tiles come from: the loader drawing them (none: the engine fetches the URL's template), its polar
+/** What gives a raster's tiles to the engine: their images, or for a grid of its own their mosaics (the engine draws
+ * the tiles from them) */
+type EngineDraw = (z: number, x: number, y: number, signal: AbortSignal) => Promise<ImageBitmap | Mosaic | null>;
+
+/** A loader's tiles as images, for the page's own readers of them (a data mask, a raster masking another): a mosaic
+ * drawn on the CPU (`mosaicTile`) */
+const imageTiles =
+  (draw: EngineDraw, size: number): TileDraw =>
+  async (z, x, y, signal) => {
+    const tile = await draw(z, x, y, signal);
+
+    return tile instanceof ImageBitmap || tile === null ? tile : mosaicTile(tile, size);
+  };
+
+/** Where a raster's tiles come from: the loader giving them (none: the engine fetches the URL's template), its polar
  * caps' when its grid reaches past Web Mercator's tiles, its zooms in Web Mercator levels */
 interface RasterSource {
-  loader: TileDraw | undefined;
+  loader: EngineDraw | undefined;
   caps?: CapDraw | undefined;
   minZoom: number;
   maxZoom: number;
@@ -43,7 +58,7 @@ interface RasterSource {
 export interface EngineSource {
   url: string;
   time: string | undefined;
-  loader: TileDraw | undefined;
+  loader: EngineDraw | undefined;
   caps: CapDraw | undefined;
 }
 
@@ -125,8 +140,9 @@ export abstract class RasterLayerBase extends Layer {
   tileImage(z: number, x: number, y: number, signal: AbortSignal): Promise<ImageBitmap | null> {
     const url = this.url();
     const { loader, maxZoom } = this.sourceAt(url);
+    const { size = 256 } = this.options;
 
-    return ancestorTiles(loader ?? urlTiles(url), maxZoom)(z, x, y, signal);
+    return ancestorTiles(loader ? imageTiles(loader, size) : urlTiles(url), maxZoom)(z, x, y, signal);
   }
 
   /** @internal Its mask changed (`setMask`): a mask of data on the map, before or now, cuts its tiles as they load */
@@ -204,14 +220,16 @@ export abstract class RasterLayerBase extends Layer {
   }
 
   /** What draws its tiles at `url` (none: the engine fetches them), within its mask when the mask is data on the map */
-  private drawn(url: string): TileDraw | undefined {
+  private drawn(url: string): EngineDraw | undefined {
     const { loader } = this.sourceAt(url);
     const mask = this.getMask();
     const { size = 256 } = this.options;
 
     if (!isDataMask(mask)) return loader;
 
-    return maskedTiles(loader ?? urlTiles(url), maskTiles(mask, size), mask.outside ?? false, size);
+    const tiles = loader ? imageTiles(loader, size) : urlTiles(url);
+
+    return maskedTiles(tiles, maskTiles(mask, size), mask.outside ?? false, size);
   }
 }
 

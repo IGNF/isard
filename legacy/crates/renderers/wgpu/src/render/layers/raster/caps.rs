@@ -1,17 +1,21 @@
 //! The polar caps of a raster layer: past Web Mercator's last latitude (85.05°), where no tile reaches, each pole's
-//! image drawn by the page from the layer's grid (longitudes and latitudes, a polar grid) as an azimuthal view of the
-//! pole, laid on a disc of the globe (`backdrop::globe`, `caps.wgsl`). Asked for once the globe shows, kept in a
-//! texture of two layers (the north, the south).
+//! image an azimuthal view of the pole drawn from the layer's grid (longitudes and latitudes, a polar grid), laid on a
+//! disc of the globe (`backdrop::globe`, `caps.wgsl`). The page plans each pole and gives the mosaic of its source
+//! images; the GPU draws the pole from it as it draws a reprojected tile (`isard_scene::raster::mask::Job::Reproject`).
+//! Asked for once the globe shows, kept in a target of two layers (the north, the south).
 
-use crate::host::{Abort, Aborts, CapLoader, DecodedImage, DrawsCaps, Image};
+use crate::host::{Abort, Aborts, CapLoader, DecodedImage, DrawsCaps, Image, Mosaic};
+use isard_rhi::memory::{Gpu, TargetFormat};
+use isard_rhi::wgpu::memory::Memory;
+use isard_scene::raster::mask::{Job, MaskJobs, Masking};
 use std::cell::RefCell;
 use std::rc::Rc;
 
 /// Pixels across a cap's image: some 1.1 km a pixel, finer than the globe shows it before it turns into the plane
 pub const CAP_PX: u32 = 1024;
 
-/// A pole's image arrived, not uploaded yet
-type Inbox = Rc<RefCell<Vec<(u32, Image)>>>;
+/// A pole's mosaic arrived, not drawn yet
+type Inbox = Rc<RefCell<Vec<(u32, Mosaic<Image>)>>>;
 
 /// The style of a layer's caps, as `caps.wgsl` reads it: opacity, saturation
 #[repr(C)]
@@ -57,9 +61,12 @@ pub fn layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
 
 /// A raster layer's polar caps: their loader, their images, what arrived
 pub struct Caps {
-    /// The application's (`host::DrawsCaps`): the page's `(pole, size, signal) => Promise<ImageBitmap | null>`
+    /// The application's (`host::DrawsCaps`): the page's `(pole, size, signal) => Promise<Mosaic | null>`
     loader: CapLoader,
-    texture: wgpu::Texture,
+    /// Both poles' images, its layers the north and the south, drawn by the GPU
+    image: isard_rhi::memory::Image,
+    /// The poles drawn this frame from their mosaics, before the globe reads them
+    jobs: MaskJobs,
     uniforms: wgpu::Buffer,
     /// Its style and images, as `caps.wgsl` binds them (group 1)
     pub group: wgpu::BindGroup,
@@ -73,24 +80,19 @@ pub struct Caps {
 }
 
 impl Caps {
-    /// The caps drawn by `loader`, none asked for yet
-    pub fn new(device: &wgpu::Device, loader: CapLoader) -> Self {
-        let texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("caps"),
-            size: wgpu::Extent3d {
-                width: CAP_PX,
-                height: CAP_PX,
-                depth_or_array_layers: 2,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8Unorm,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING
-                | wgpu::TextureUsages::COPY_DST
-                | wgpu::TextureUsages::RENDER_ATTACHMENT,
-            view_formats: &[],
-        });
+    /// The caps given by `loader`, none asked for yet
+    ///
+    /// # Errors
+    ///
+    /// When the GPU makes no target of `CAP_PX` a side
+    pub fn new(memory: &Memory, loader: CapLoader) -> Result<Self, String> {
+        let device = memory.device();
+        let image = memory.target_layers(TargetFormat::Colors, (CAP_PX, CAP_PX), 2)?;
+        let view = memory
+            .objects()
+            .view(image.object())
+            .cloned()
+            .ok_or("the caps' target has no view")?;
         let uniforms = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("caps"),
             size: size_of::<CapUniforms>() as u64,
@@ -101,10 +103,6 @@ impl Caps {
             label: Some("caps"),
             mag_filter: wgpu::FilterMode::Linear,
             min_filter: wgpu::FilterMode::Linear,
-            ..Default::default()
-        });
-        let view = texture.create_view(&wgpu::TextureViewDescriptor {
-            dimension: Some(wgpu::TextureViewDimension::D2Array),
             ..Default::default()
         });
         let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -126,9 +124,10 @@ impl Caps {
             ],
         });
 
-        Self {
+        Ok(Self {
             loader,
-            texture,
+            image,
+            jobs: MaskJobs::default(),
             uniforms,
             group,
             asked: false,
@@ -136,7 +135,7 @@ impl Caps {
             abort: None,
             inbox: Rc::default(),
             uploaded: Vec::new(),
-        }
+        })
     }
 
     /// Another loader (the layer's source changed): its caps asked for again, the old ones shown until they arrive
@@ -147,23 +146,38 @@ impl Caps {
         self.inbox
             .borrow_mut()
             .drain(..)
-            .for_each(|(_, image)| DecodedImage::close(&image));
+            .for_each(|(_, mosaic)| DecodedImage::close(&mosaic.image));
         self.loader = loader;
         self.asked = false;
     }
 
-    /// Asks for both caps once the globe shows (`globe`: its factor), uploads those arrived, writes the layer's style;
-    /// `redraw` asked for as each arrives
-    pub fn prepare(&mut self, queue: &wgpu::Queue, globe: f64, style: [f32; 2], redraw: &Rc<dyn Fn()>) {
+    /// Asks for both caps once the globe shows (`globe`: its factor), queues the drawing of those arrived, writes the
+    /// layer's style; `redraw` asked for as each arrives
+    pub fn prepare(&mut self, memory: &Memory, globe: f64, style: [f32; 2], redraw: &Rc<dyn Fn()>) {
         if globe > 0.0 && !self.asked {
             self.request(redraw);
         }
 
-        for (pole, image) in self.inbox.borrow_mut().drain(..) {
-            isard_rhi::wgpu::memory::copy_image(queue, image.source(), image.size(), &self.texture, pole);
-            self.ready[pole as usize] = true;
-            self.uploaded.push(image);
+        for (pole, mut mosaic) in self.inbox.borrow_mut().drain(..) {
+            let picture = memory.picture(mosaic.image.size(), false).and_then(|picture| {
+                memory.copy_image(mosaic.image.source(), &picture, 0)?;
+
+                Ok(picture)
+            });
+
+            if let Ok(picture) = picture {
+                self.jobs.push(Job::Reproject {
+                    slot: pole as u16,
+                    mosaic: picture,
+                    mesh: std::mem::take(&mut mosaic.mesh),
+                });
+                self.ready[pole as usize] = true;
+            }
+            self.uploaded.push(mosaic.image);
         }
+        self.jobs.prepare(memory, CAP_PX);
+
+        let queue = memory.queue();
 
         let [opacity, saturation] = style;
 
@@ -174,6 +188,15 @@ impl Caps {
                 style: [opacity, saturation, 0.0, 0.0],
             }),
         );
+    }
+
+    /// The poles to draw this frame, as the frame draws a pool's slots (`isard_scene::raster::mask`)
+    #[must_use]
+    pub fn drawing(&self) -> Masking<'_> {
+        Masking {
+            jobs: &self.jobs,
+            pool: &self.image,
+        }
     }
 
     /// Closes the images copied this frame, once it is submitted
@@ -193,11 +216,11 @@ impl Caps {
                 (self.loader.clone(), abort.clone(), self.inbox.clone(), redraw.clone());
 
             crate::host::spawn(async move {
-                if let Ok(image) = loader.cap(pole, CAP_PX, &abort).await {
+                if let Ok(mosaic) = loader.cap(pole, CAP_PX, &abort).await {
                     if abort.aborted() {
-                        DecodedImage::close(&image);
+                        DecodedImage::close(&mosaic.image);
                     } else {
-                        inbox.borrow_mut().push((pole, image));
+                        inbox.borrow_mut().push((pole, mosaic));
                         redraw();
                     }
                 }
@@ -215,8 +238,7 @@ impl Drop for Caps {
         self.inbox
             .borrow_mut()
             .drain(..)
-            .for_each(|(_, image)| DecodedImage::close(&image));
+            .for_each(|(_, mosaic)| DecodedImage::close(&mosaic.image));
         self.release();
-        self.texture.destroy();
     }
 }

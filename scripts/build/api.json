@@ -152,7 +152,7 @@
       ]
     },
     "addRaster": {
-      "doc": "Raster tiles in Web Mercator; `url` holds {z}, {x} and {y}, and `{time}` for a series, replaced by `time` (the\ntime shown, as the server takes it: `isard_layers::xyz::template::at_time`). `size`: side of the tiles' textures (256 by\ndefault); `loader`: draws each tile instead of fetching `url`, `(z, x, y, signal) => Promise<ImageBitmap |\nnull>`, an image of `size` × `size` (null: nothing there); `ground: false`: draped on 3D layers only; `caps`:\ndraws its polar caps, past Web Mercator's tiles, `(pole, size, signal) => Promise<ImageBitmap | null>` (`pole` 0\nthe north, 1 the south: an azimuthal view of it to 85.05°, `size` pixels a side); `blank`: the server's blank\ntiles, counted as no tile (three numbers each: byte length, high and low words of the FNV-1a 64 of the bytes)",
+      "doc": "Raster tiles in Web Mercator; `url` holds {z}, {x} and {y}, and `{time}` for a series, replaced by `time` (the\ntime shown, as the server takes it: `isard_layers::xyz::template::at_time`). `size`: side of the tiles' textures (256 by\ndefault); `loader`: draws each tile instead of fetching `url`, `(z, x, y, signal) => Promise<ImageBitmap |\nMosaic | null>`, an image of `size` × `size` or the mosaic of another grid's tile (`{ image, mesh }`, drawn by\nthe GPU; null: nothing there); `ground: false`: draped on 3D layers only; `caps`: its polar caps, past Web\nMercator's tiles, `(pole, size, signal) => Promise<Mosaic | null>` (`pole` 0 the north, 1 the south: an\nazimuthal view of it to 85.05°, `size` pixels a side); `blank`: the server's blank\ntiles, counted as no tile (three numbers each: byte length, high and low words of the FNV-1a 64 of the bytes)",
       "params": [
         {
           "name": "url",

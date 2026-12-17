@@ -152,21 +152,38 @@ pub trait Aborts: Clone + 'static {
     fn aborted(&self) -> bool;
 }
 
-/// Draws an application's raster tiles: an image of `size` × `size` (another size resized), altitudes as a fetched
-/// grid's; `Fetch::Missing` for no tile here
+/// The source images of a tile of another grid, for the GPU to draw the tile from (`isard_scene::raster::mask::Job`): their
+/// mosaic, and for each point of the tile's mesh (`isard_layers::xyz::reprojection::Plan::mesh`) its place in it
+pub struct Mosaic<I> {
+    /// The source images drawn side by side, straight alpha
+    pub image: I,
+    /// Two numbers a point of the mesh (pixels of the mosaic), NaN where the source has none
+    pub mesh: Vec<f32>,
+}
+
+/// What an application's loader gives for a tile: its image, or the mosaic it is drawn from
+pub enum Drawn<I> {
+    /// The tile's image, `size` × `size`
+    Image(I),
+    /// A tile of another grid, drawn by the GPU
+    Mosaic(Mosaic<I>),
+}
+
+/// Draws an application's raster tiles: an image of `size` × `size` (another size resized) or the mosaic of another
+/// grid's tile, altitudes as a fetched grid's; `Fetch::Missing` for no tile here
 pub trait DrawsTiles<I, A>: Clone + PartialEq + 'static {
-    /// A tile's image
-    fn image(&self, tile: TileId, size: u32, abort: &A) -> impl Future<Output = Result<I, Fetch>>;
+    /// A tile's image, or its mosaic
+    fn image(&self, tile: TileId, size: u32, abort: &A) -> impl Future<Output = Result<Drawn<I>, Fetch>>;
 
     /// A tile's 256 × 256 altitudes, rows from the north
     fn heights(&self, tile: TileId, abort: &A) -> impl Future<Output = Result<Vec<f32>, Fetch>>;
 }
 
-/// Draws an application's polar caps: a pole's image (`pole` 0 the north, 1 the south: an azimuthal view of it to
-/// 85.05°), `size` pixels a side (another size resized)
+/// Gives an application's polar caps: the mosaic a pole's image (`pole` 0 the north, 1 the south: an azimuthal view
+/// of it to 85.05°, `size` pixels a side) is drawn from
 pub trait DrawsCaps<I, A>: Clone + 'static {
-    /// A pole's image
-    fn cap(&self, pole: u32, size: u32, abort: &A) -> impl Future<Output = Result<I, Fetch>>;
+    /// A pole's mosaic
+    fn cap(&self, pole: u32, size: u32, abort: &A) -> impl Future<Output = Result<Mosaic<I>, Fetch>>;
 }
 
 /// Milliseconds on the host's monotonic clock (`Host::now`)

@@ -51,6 +51,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   its tiles itself. The former drawing of a raster
   in a projected view's own grid (`isard-core`'s `cartography::grid` and `window`), unused, is gone.
 
+- A raster tile of another grid, and a polar cap, are drawn by the GPU from the mosaic of their source images
+  (`Material::RasterReprojection`, `isard_scene::raster::mask::Job::Reproject`): the 16 × 16 cells of the plan's mesh
+  drawn into the tile's slot of the pool, each pixel blending the four mosaic pixels around its place by their alpha,
+  as the CPU did. The workers only fetch the sources and lay them side by side (no more reading back the mosaic and
+  sampling 65,536 pixels a tile in JavaScript); the CPU sampling stays only for a tile the page itself reads (a data
+  mask, a raster masking another). The polar caps are a target of the engine's memory, drawn the same way.
+
 - A GeoJSON symbol layer's labels (`map.addSymbols`) are shaped by the engine, as a vector tile's are: the page
   evaluates the layer's style for each feature and gives it to `labelFeatures` (`isard-layers::labels::features`), which
   shapes the texts and lays out the icons with the vector tiles' code and packs their glyphs; the engine reads the glyph

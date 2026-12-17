@@ -3,11 +3,11 @@
  * and latitudes…), or a WMS asked for a box in that CRS, reprojected into the Web Mercator tiles the engine draws.
  * Each Mercator tile is planned by the reprojection module (`bindings/reprojection` on
  * `isard_layers::xyz::reprojection`: the source tiles it spans, and where 17 × 17 of its points fall in their mosaic),
- * those points projected by the geodesy module. That module's bytes are embedded in the package
+ * those points projected by the geodesy module; the GPU draws the tile from its sources' mosaic. That module's bytes are embedded in the package
  * (`wasm/isard_reprojection_wasm.js`) and compiled with the first grid resolved (`reprojectionModule()`), so that a map
- * without a raster of another grid never pays for them; the page's alone, as the map module. The drawing
- * (`resample.ts`) is done by a worker of the map, or in the page without workers. Until the engine plans the tiles it
- * wants itself (slice 13.3).
+ * without a raster of another grid never pays for them; the page's alone, as the map module. The sources are fetched
+ * and laid into a mosaic (`resample.ts`) by a worker of the map, or in the page without workers. Until the engine plans
+ * the tiles it wants itself (slice 13.3).
  */
 import {
   type ApplicationCrs,
@@ -20,7 +20,7 @@ import {
 import { bytesOfBase64 } from '../util/base64.ts';
 import { initSync, TileReprojection } from '../wasm/isard_reprojection.js';
 import embedded from '../wasm/isard_reprojection_wasm.js';
-import { type Job, type Placed, resampler } from './resample.ts';
+import { type Job, type Mosaic, type Placed, resampler } from './resample.ts';
 
 /** One level of a `TileGrid`, as the reprojection takes it (most fields optional); a `TileMatrix` read by the services
  * module (`wmtsGrid`, `ogcMapTiles`, `parseTileMatrixSet`) is one, written here for the same reason as `TileGrid` */
@@ -186,14 +186,14 @@ export const gridZooms = (g: Resolved): { minZoom: number; maxZoom: number } => 
   return { minZoom, maxZoom };
 };
 
-/** Draws a Mercator tile `z`/`x`/`y`: its image, null where the source has nothing; rejects on errors */
-type Draw = (z: number, x: number, y: number, signal: AbortSignal) => Promise<ImageBitmap | null>;
+/** The mosaic of Mercator tile `z`/`x`/`y`, null where the source has nothing; rejects on errors */
+type Draw = (z: number, x: number, y: number, signal: AbortSignal) => Promise<Mosaic | null>;
 
-/** Draws a polar cap (`pole` 0 the north, 1 the south) at `size` pixels a side: its image, null where the source has
+/** The mosaic of a polar cap (`pole` 0 the north, 1 the south) at `size` pixels a side, null where the source has
  * nothing there; rejects on errors */
-export type CapDraw = (pole: number, size: number, signal: AbortSignal) => Promise<ImageBitmap | null>;
+export type CapDraw = (pole: number, size: number, signal: AbortSignal) => Promise<Mosaic | null>;
 
-/** A planned tile drawn in a worker; undefined when the map has no workers (drawn in the page) */
+/** A planned tile's sources laid into its mosaic in a worker; undefined when the map has no workers (in the page) */
 export type RemoteReprojection = (
   job: Job,
   tile: [z: number, x: number, y: number],
@@ -201,8 +201,8 @@ export type RemoteReprojection = (
 ) => Promise<ImageBitmap | null> | undefined;
 
 /**
- * A raster loader drawing Web Mercator tiles of `size` pixels from a source of URL template `url` in tile grid `grid`:
- * planned here, drawn in a worker of the map through `remote` when it can, else in the page
+ * A raster loader of Web Mercator tiles of `size` pixels from a source of URL template `url` in tile grid `grid`:
+ * planned here, their sources laid into a mosaic in a worker of the map through `remote` when it can, else in the page
  */
 export const gridLoader = (url: string, grid: Resolved, size: number, remote?: RemoteReprojection): Draw => {
   const draw = drawer(remote);
@@ -228,16 +228,18 @@ export const gridCaps = (url: string, grid: Resolved, remote?: RemoteReprojectio
   };
 };
 
-/** Draws a planned image in a worker of the map through `remote` when it can, else in the page */
-const drawer = (remote: RemoteReprojection | undefined) => {
+/** Lays a planned image's sources into its mosaic in a worker of the map through `remote` when it can, else in the
+ * page */
+export const drawer = (remote: RemoteReprojection | undefined) => {
   let local: ReturnType<typeof resampler>['draw'] | undefined;
 
-  return (job: Job, key: [number, number, number], signal: AbortSignal): Promise<ImageBitmap | null> => {
-    const drawn = remote?.(job, key, signal);
+  return async (job: Job, key: [number, number, number], signal: AbortSignal): Promise<Mosaic | null> => {
+    const remoteImage = remote?.(job, key, signal);
 
-    if (drawn) return drawn;
-    local ??= resampler().draw;
+    if (!remoteImage) local ??= resampler().draw;
 
-    return local(job, signal);
+    const image = await (remoteImage ?? local?.(job, signal));
+
+    return image && { image, mesh: job.mesh };
   };
 };

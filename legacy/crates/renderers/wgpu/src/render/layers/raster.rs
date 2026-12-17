@@ -34,23 +34,23 @@ pub type RasterSource = isard_engine::raster::RasterSource<caps::Caps>;
 /// A raster source's polar caps on wgpu (`caps::Caps`): where its grid reaches past Web Mercator's tiles
 pub trait SourceCaps {
     /// The loader of its polar caps, none: the globe's color past Web Mercator's tiles
-    fn set_caps(&mut self, device: &wgpu::Device, loader: Option<CapLoader>);
+    fn set_caps(&mut self, memory: &isard_rhi::wgpu::memory::Memory, loader: Option<CapLoader>);
 
     /// Its polar caps to draw: on the ground, shown
     fn caps(&self) -> Option<&caps::Caps>;
 
     /// Its polar caps' images loaded and written for the frame's globe
-    fn prepare_caps(&mut self, queue: &wgpu::Queue, ctx: &DrawContext);
+    fn prepare_caps(&mut self, memory: &isard_rhi::wgpu::memory::Memory, ctx: &DrawContext);
 
     /// Frees the images copied into the pool and the caps this frame, once the frame is submitted
     fn release_all(&mut self);
 }
 
 impl SourceCaps for RasterSource {
-    fn set_caps(&mut self, device: &wgpu::Device, loader: Option<CapLoader>) {
+    fn set_caps(&mut self, memory: &isard_rhi::wgpu::memory::Memory, loader: Option<CapLoader>) {
         match (&mut self.caps, loader) {
             (Some(caps), Some(loader)) => caps.set_loader(loader),
-            (caps, loader) => *caps = loader.map(|loader| caps::Caps::new(device, loader)),
+            (caps, loader) => *caps = loader.and_then(|loader| caps::Caps::new(memory, loader).ok()),
         }
     }
 
@@ -61,12 +61,12 @@ impl SourceCaps for RasterSource {
         self.caps.as_ref().filter(|caps| shows && caps.ready.contains(&true))
     }
 
-    fn prepare_caps(&mut self, queue: &wgpu::Queue, ctx: &DrawContext) {
+    fn prepare_caps(&mut self, memory: &isard_rhi::wgpu::memory::Memory, ctx: &DrawContext) {
         let look = self.look();
 
         if let Some(caps) = &mut self.caps {
             caps.prepare(
-                queue,
+                memory,
                 ctx.view.globe.factor,
                 [look.opacity, look.saturation],
                 ctx.redraw,

@@ -243,8 +243,10 @@ describe('resampler and gridLoader', () => {
       return {
         // The state of the image when drawn, last
         drawImage: (...args: unknown[]) => drawn.push([...args, (args[0] as { closed?: boolean }).closed]),
-        getImageData: (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }),
       };
+    }
+    transferToImageBitmap() {
+      return { width: this.width, height: this.height, close() {} };
     }
   }
 
@@ -288,7 +290,11 @@ describe('resampler and gridLoader', () => {
   test('the source tiles fetched once, missing ones left empty; nothing outside the source', async () => {
     const loader = gridLoader('https://eq.example/{z}/{x}/{y}', EQ, 256);
 
-    expect(await loader(0, 0, 0, signal)).toEqual({ tile: 256, options: { premultiplyAlpha: 'none' } } as never);
+    // The mosaic of the two source tiles side by side, and the plan's mesh: the GPU draws the tile from them
+    expect(await loader(0, 0, 0, signal)).toMatchObject({
+      image: { width: 512, height: 256 },
+      mesh: expect.any(Float32Array),
+    });
     expect(fetched.sort()).toEqual(['https://eq.example/0/0/0', 'https://eq.example/0/1/0']);
     // Only the western tile drawn, at its place
     expect(drawn.map((d) => d.slice(1, 5))).toEqual([[0, 0, 256, 256]]);

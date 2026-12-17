@@ -180,6 +180,10 @@ pub enum Material {
         /// Its rings, their box, or the slot's cover
         part: material::MaskPart,
     },
+    /// A raster tile of another grid drawn into its pool's slot, off the frame, from the mosaic of its source images
+    /// (`Bindings::Own`: the mosaic at binding 1): the mesh of its plan, each point at its place in the slot and in the
+    /// mosaic; once a tile, as it arrives
+    RasterReprojection,
     /// A vector layer's ground under each pixel over the relief, off the frame into its image of the canvas's size
     /// (`TargetFormat::GroundPoints`), its depth written: over the screen
     VectorGround,
@@ -307,7 +311,8 @@ impl Material {
             | Self::DepthCopy
             | Self::VectorGround
             | Self::VectorPixels { .. }
-            | Self::RasterMask { .. } => Passes::NONE.with(Pass::Offscreen),
+            | Self::RasterMask { .. }
+            | Self::RasterReprojection => Passes::NONE.with(Pass::Offscreen),
             Self::TileFills { volume: false }
             | Self::TileLines { .. }
             | Self::TileCircles

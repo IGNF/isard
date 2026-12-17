@@ -467,7 +467,11 @@ describe('options', () => {
 
       const raster = engine.last('addRaster')?.[7] as (...a: unknown[]) => Promise<unknown>;
 
-      expect(await raster(3, 1, 1, signal)).toEqual({ width: 256, height: 256 });
+      // The mosaic laid by a worker, and the plan's mesh: the engine draws the tile from them
+      expect(await raster(3, 1, 1, signal)).toMatchObject({
+        image: { width: 256, height: 256 },
+        mesh: expect.any(Float32Array),
+      });
 
       // Planned here (level 4 around 74° N, as in the old strips: z - 1 and two levels finer there), drawn by a worker
       // from the source tiles under the Mercator tile

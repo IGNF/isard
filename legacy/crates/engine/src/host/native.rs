@@ -5,7 +5,7 @@
 //! `set_images`), the tiles it draws itself (`Tiles`, `Caps`). The renderer draws the map into a window or headless
 //! (`isard-wgpu`'s `Engine::windowed`, `Engine::headless`).
 
-use super::{Aborts, DecodedImage, DrawsCaps, DrawsTiles, Fetch, Host, TileRequest};
+use super::{Aborts, DecodedImage, Drawn, DrawsCaps, DrawsTiles, Fetch, Host, Mosaic, TileRequest};
 use isard_layers::relief::SIDE;
 use isard_layers::xyz::archive::{self, ArchivedTile};
 pub use isard_map::camera::tiles::TileId;
@@ -64,11 +64,11 @@ pub trait Tiles {
     fn heights(&self, tile: TileId, abort: &Abort) -> LocalFuture<Result<Vec<f32>, Fetch>>;
 }
 
-/// The polar caps an application draws itself (`addRaster`'s `caps`): a pole's image (`pole` 0 the north, 1 the
-/// south), `size` pixels a side
+/// The polar caps an application gives (`addRaster`'s `caps`): the mosaic a pole's image (`pole` 0 the north, 1 the
+/// south, `size` pixels a side) is drawn from
 pub trait Caps {
-    /// A pole's image
-    fn cap(&self, pole: u32, size: u32, abort: &Abort) -> LocalFuture<Result<Image, Fetch>>;
+    /// A pole's mosaic
+    fn cap(&self, pole: u32, size: u32, abort: &Abort) -> LocalFuture<Result<Mosaic<Image>, Fetch>>;
 }
 
 /// An application's raster tiles: the same when it is the same loader
@@ -86,8 +86,8 @@ impl PartialEq for TileLoader {
 pub struct CapLoader(pub Rc<dyn Caps>);
 
 impl DrawsTiles<Image, Abort> for TileLoader {
-    async fn image(&self, tile: TileId, size: u32, abort: &Abort) -> Result<Image, Fetch> {
-        sized(self.0.image(tile, size, abort).await?, size)
+    async fn image(&self, tile: TileId, size: u32, abort: &Abort) -> Result<Drawn<Image>, Fetch> {
+        sized(self.0.image(tile, size, abort).await?, size).map(Drawn::Image)
     }
 
     async fn heights(&self, tile: TileId, abort: &Abort) -> Result<Vec<f32>, Fetch> {
@@ -102,8 +102,8 @@ impl DrawsTiles<Image, Abort> for TileLoader {
 }
 
 impl DrawsCaps<Image, Abort> for CapLoader {
-    async fn cap(&self, pole: u32, size: u32, abort: &Abort) -> Result<Image, Fetch> {
-        sized(self.0.cap(pole, size, abort).await?, size)
+    async fn cap(&self, pole: u32, size: u32, abort: &Abort) -> Result<Mosaic<Image>, Fetch> {
+        self.0.cap(pole, size, abort).await
     }
 }
 

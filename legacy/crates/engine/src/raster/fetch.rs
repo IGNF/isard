@@ -15,6 +15,8 @@ use std::cell::Cell;
 pub enum Pixels {
     /// A decoded image, not premultiplied
     Image(host::Image),
+    /// The mosaic of another grid's images a tile is drawn from
+    Mosaic(host::Mosaic<host::Image>),
     /// 256 × 256 altitudes, rows from the north
     Heights(Vec<f32>),
     /// Nothing: a tile the layer's mask leaves out, never fetched
@@ -24,8 +26,9 @@ pub enum Pixels {
 impl Pixels {
     /// Frees the decoded image (outside the wasm heap in a browser)
     pub fn close(&self) {
-        if let Self::Image(image) = self {
-            DecodedImage::close(image);
+        match self {
+            Self::Image(image) | Self::Mosaic(host::Mosaic { image, .. }) => DecodedImage::close(image),
+            Self::Heights(_) | Self::Empty => {}
         }
     }
 }
@@ -73,7 +76,10 @@ pub async fn attempt(attempt: &Attempt<'_>) -> Result<Pixels, Fetch> {
     }
 
     if let Some(loader) = attempt.loader {
-        return loader.image(attempt.tile, size, attempt.abort).await.map(Pixels::Image);
+        return Ok(match loader.image(attempt.tile, size, attempt.abort).await? {
+            host::Drawn::Image(image) => Pixels::Image(image),
+            host::Drawn::Mosaic(mosaic) => Pixels::Mosaic(mosaic),
+        });
     }
 
     let z = attempt.tile.z;

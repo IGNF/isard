@@ -802,6 +802,34 @@ const MASK_COVER: [Step; 1] = [Step {
     blend: Blend::Transparent,
 }];
 
+/// A point of a reprojected tile's mesh: its place in the slot (clip space), then in the mosaic (pixels)
+const REPROJECTION_BUFFER: [VertexBuffer; 1] = [VertexBuffer {
+    stride: 16,
+    attributes: &[
+        Attribute {
+            location: 0,
+            format: Format::Float32x2,
+            offset: 0,
+        },
+        Attribute {
+            location: 1,
+            format: Format::Float32x2,
+            offset: 8,
+        },
+    ],
+    rate: Rate::Vertex,
+}];
+/// A reprojected tile's pixels written into its slot, cleared before
+const REPROJECTION: [Step; 1] = [Step {
+    vertex: "vertex",
+    fragment: "fragment",
+    depth_write: false,
+    compare: Compare::Always,
+    stencil: Stencil::None,
+    colors: true,
+    blend: Blend::Replace,
+}];
+
 /// The part of a vector tile's box drawing its pixels' colors over the relief (`Material::VectorPixels`)
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PixelPart {
@@ -1286,6 +1314,7 @@ impl Material {
             Self::Quad => Shader::Quads,
             Self::VectorGround => Shader::VectorGround,
             Self::RasterMask { .. } => Shader::RasterMask,
+            Self::RasterReprojection => Shader::RasterReprojection,
             Self::VectorPixels { .. } => Shader::VectorPixels,
             Self::Flow => Shader::Flow,
             Self::Symbols { .. } => Shader::Symbols,
@@ -1338,6 +1367,11 @@ impl Material {
                 colors: &[TargetFormat::GroundPoints],
                 depth: Some(TargetFormat::Depth),
             },
+            // A pool's slot alone
+            Self::RasterReprojection => Offscreen {
+                colors: &[TargetFormat::Colors],
+                depth: None,
+            },
             // A pool's slot, its stencil
             Self::VectorPixels { .. } | Self::RasterMask { .. } => Offscreen {
                 colors: &[TargetFormat::Colors],
@@ -1368,6 +1402,7 @@ impl Material {
                 | Self::Panorama
                 | Self::Projector
                 | Self::RasterMask { .. }
+                | Self::RasterReprojection
         )
     }
 
@@ -1420,6 +1455,8 @@ impl Material {
             Self::RasterMask {
                 part: MaskPart::Rings | MaskPart::Box,
             } => one(&MASK_BUFFER, Topology::Triangles),
+            // A reprojected tile's mesh, its cells' triangles indexed
+            Self::RasterReprojection => one(&REPROJECTION_BUFFER, Topology::Triangles),
             // A tile's box (36 vertices, no buffers): its faces in front of the ground marking its pixels, culled behind;
             // its faces turned away (wound the other way: culled in front) coloring them
             Self::VectorPixels { part } => Vertices {
@@ -1571,7 +1608,8 @@ impl Material {
                 | Self::Quad
                 | Self::VectorGround
                 | Self::VectorPixels { .. }
-                | Self::RasterMask { .. },
+                | Self::RasterMask { .. }
+                | Self::RasterReprojection,
                 _,
             ) => screen_steps(self, pass),
             (
@@ -1629,6 +1667,7 @@ const fn screen_steps(material: Material, pass: Pass) -> &'static [Step] {
         (Material::RasterMask { part: MaskPart::Rings }, Pass::Offscreen) => &MASK_RINGS,
         (Material::RasterMask { part: MaskPart::Box }, Pass::Offscreen) => &MASK_BOX,
         (Material::RasterMask { part: MaskPart::Cover }, Pass::Offscreen) => &MASK_COVER,
+        (Material::RasterReprojection, Pass::Offscreen) => &REPROJECTION,
         _ => &[],
     }
 }
@@ -1818,6 +1857,7 @@ mod tests {
             Material::RasterMask { part: MaskPart::Rings },
             Material::RasterMask { part: MaskPart::Box },
             Material::RasterMask { part: MaskPart::Cover },
+            Material::RasterReprojection,
         ];
 
         for material in materials {

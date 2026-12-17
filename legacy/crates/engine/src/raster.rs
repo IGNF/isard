@@ -407,20 +407,49 @@ impl<C> RasterSource<C> {
                     self.tiles.masks_mut().push(Job::Clear(slot));
                     return;
                 }
-                // Left out whole too: an image fetched before the mask changed
-                match self.mask.as_ref().map(|m| (m.cover(tile), m.outside)) {
-                    Some((Cover::Cut { vertices, counts }, outside)) => self.tiles.masks_mut().push(Job::Cut {
+                self.push_mask(tile, slot);
+            }
+            Pixels::Mosaic(mosaic) => {
+                let drawn = memory.picture(mosaic.image.size(), false).and_then(|picture| {
+                    memory.copy_image(mosaic.image.source(), &picture, 0)?;
+
+                    Ok(picture)
+                });
+
+                match drawn {
+                    Ok(picture) => self.tiles.masks_mut().push(Job::Reproject {
                         slot,
-                        vertices,
-                        counts,
-                        outside,
+                        mosaic: picture,
+                        mesh: std::mem::take(&mut mosaic.mesh),
                     }),
-                    Some((Cover::Cleared, _)) => self.tiles.masks_mut().push(Job::Clear(slot)),
-                    Some((Cover::Kept, _)) | None => {}
+                    Err(error) => {
+                        static REPORTED: std::sync::Once = std::sync::Once::new();
+
+                        REPORTED
+                            .call_once(|| crate::host::warn(&format!("isard: a reprojected tile not drawn ({error})")));
+                        self.tiles.masks_mut().push(Job::Clear(slot));
+                        return;
+                    }
                 }
+                self.push_mask(tile, slot);
             }
             Pixels::Empty => self.tiles.masks_mut().push(Job::Clear(slot)),
             Pixels::Heights(_) => unreachable!("an elevation tile installed above"),
+        }
+    }
+
+    /// The layer's mask applied to the tile just put into `slot`; left out whole too: an image fetched before the mask
+    /// changed
+    fn push_mask(&mut self, tile: TileId, slot: u16) {
+        match self.mask.as_ref().map(|m| (m.cover(tile), m.outside)) {
+            Some((Cover::Cut { vertices, counts }, outside)) => self.tiles.masks_mut().push(Job::Cut {
+                slot,
+                vertices,
+                counts,
+                outside,
+            }),
+            Some((Cover::Cleared, _)) => self.tiles.masks_mut().push(Job::Clear(slot)),
+            Some((Cover::Kept, _)) | None => {}
         }
     }
 

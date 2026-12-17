@@ -585,9 +585,10 @@ impl Engine {
     /// Raster tiles in Web Mercator; `url` holds {z}, {x} and {y}, and `{time}` for a series, replaced by `time` (the
     /// time shown, as the server takes it: `isard_layers::xyz::template::at_time`). `size`: side of the tiles' textures (256 by
     /// default); `loader`: draws each tile instead of fetching `url`, `(z, x, y, signal) => Promise<ImageBitmap |
-    /// null>`, an image of `size` × `size` (null: nothing there); `ground: false`: draped on 3D layers only; `caps`:
-    /// draws its polar caps, past Web Mercator's tiles, `(pole, size, signal) => Promise<ImageBitmap | null>` (`pole` 0
-    /// the north, 1 the south: an azimuthal view of it to 85.05°, `size` pixels a side); `blank`: the server's blank
+    /// Mosaic | null>`, an image of `size` × `size` or the mosaic of another grid's tile (`{ image, mesh }`, drawn by
+    /// the GPU; null: nothing there); `ground: false`: draped on 3D layers only; `caps`: its polar caps, past Web
+    /// Mercator's tiles, `(pole, size, signal) => Promise<Mosaic | null>` (`pole` 0 the north, 1 the south: an
+    /// azimuthal view of it to 85.05°, `size` pixels a side); `blank`: the server's blank
     /// tiles, counted as no tile (three numbers each: byte length, high and low words of the FNV-1a 64 of the bytes)
     #[cfg_attr(target_arch = "wasm32", wasm_bindgen(js_name = addRaster))]
     #[expect(
@@ -636,7 +637,7 @@ impl Engine {
             },
         );
 
-        layer.set_caps(&self.gpu.device, caps);
+        layer.set_caps(&self.shared.memory, caps);
         // The orthophotos' edges read by the decoding workers (`raster::blank`)
         #[cfg(target_arch = "wasm32")]
         layer.set_decoders(self.loader.clone());
@@ -654,11 +655,11 @@ impl Engine {
         loader: Option<crate::host::TileLoader>,
         caps: Option<crate::host::CapLoader>,
     ) {
-        let device = self.gpu.device.clone();
+        let shared = self.shared.clone();
 
         if let Some(layer) = self.raster_mut(id) {
             layer.set_source(url_at_time(url, time), loader);
-            layer.set_caps(&device, caps);
+            layer.set_caps(&shared.memory, caps);
         }
     }
 }

@@ -3,7 +3,7 @@
 //! `createImageBitmap` off the main thread (`isard_system::web::images`), the page's loaders (functions returning
 //! promises)
 
-use super::{Aborts, DecodedImage, DrawsCaps, DrawsTiles, Fetch, Host, TileRequest};
+use super::{Aborts, DecodedImage, Drawn, DrawsCaps, DrawsTiles, Fetch, Host, Mosaic, TileRequest};
 use isard_layers::relief::SIDE;
 use isard_layers::xyz::archive::ArchivedTile;
 use isard_map::camera::tiles::TileId;
@@ -22,14 +22,14 @@ pub struct Browser;
 extern "C" {
     /// A page's raster tiles, or a relief's altitudes (256 × 256 floats); null: no tile there
     #[wasm_bindgen(
-        typescript_type = "((z: number, x: number, y: number, signal: AbortSignal) => Promise<ImageBitmap | Float32Array | null>)"
+        typescript_type = "((z: number, x: number, y: number, signal: AbortSignal) => Promise<ImageBitmap | { image: ImageBitmap; mesh: Float32Array } | Float32Array | null>)"
     )]
     #[derive(Clone, PartialEq)]
     pub type PageTiles;
 
     /// A page's polar caps (`pole` 0 the north, 1 the south: an azimuthal view of it to 85.05°, `size` pixels a side)
     #[wasm_bindgen(
-        typescript_type = "((pole: number, size: number, signal: AbortSignal) => Promise<ImageBitmap | null>)"
+        typescript_type = "((pole: number, size: number, signal: AbortSignal) => Promise<{ image: ImageBitmap; mesh: Float32Array } | null>)"
     )]
     #[derive(Clone)]
     pub type PageCaps;
@@ -198,17 +198,21 @@ impl Aborts for web_sys::AbortController {
     }
 }
 
-/// A page's raster tiles: `(z, x, y, signal) => Promise<ImageBitmap | Float32Array | null>`
+/// A page's raster tiles: `(z, x, y, signal) => Promise<ImageBitmap | Mosaic | Float32Array | null>` (a `Mosaic`:
+/// `{ image, mesh }`, a tile of another grid)
 impl DrawsTiles<web_sys::ImageBitmap, web_sys::AbortController> for PageTiles {
     async fn image(
         &self,
         tile: TileId,
         size: u32,
         abort: &web_sys::AbortController,
-    ) -> Result<web_sys::ImageBitmap, Fetch> {
+    ) -> Result<Drawn<web_sys::ImageBitmap>, Fetch> {
         let value = answer(self.call(tile, abort)).await?;
 
-        sized(value.dyn_into().map_err(|_| Fetch::Transient)?, size).await
+        match value.dyn_into::<web_sys::ImageBitmap>() {
+            Ok(bitmap) => sized(bitmap, size).await.map(Drawn::Image),
+            Err(value) => mosaic(&value).map(Drawn::Mosaic),
+        }
     }
 
     async fn heights(&self, tile: TileId, abort: &web_sys::AbortController) -> Result<Vec<f32>, Fetch> {
@@ -223,14 +227,31 @@ impl DrawsTiles<web_sys::ImageBitmap, web_sys::AbortController> for PageTiles {
     }
 }
 
-/// A page's polar caps: `(pole, size, signal) => Promise<ImageBitmap | null>`
+/// A page's polar caps: `(pole, size, signal) => Promise<Mosaic | null>`
 impl DrawsCaps<web_sys::ImageBitmap, web_sys::AbortController> for PageCaps {
-    async fn cap(&self, pole: u32, size: u32, abort: &web_sys::AbortController) -> Result<web_sys::ImageBitmap, Fetch> {
+    async fn cap(
+        &self,
+        pole: u32,
+        size: u32,
+        abort: &web_sys::AbortController,
+    ) -> Result<Mosaic<web_sys::ImageBitmap>, Fetch> {
         let loader: &js_sys::Function = self.unchecked_ref();
         let value = answer(loader.call3(&JsValue::NULL, &pole.into(), &size.into(), abort.signal().as_ref())).await?;
 
-        sized(value.dyn_into().map_err(|_| Fetch::Transient)?, size).await
+        mosaic(&value)
     }
+}
+
+/// A page's mosaic of another grid's images, `{ image: ImageBitmap, mesh: Float32Array }`
+fn mosaic(value: &JsValue) -> Result<Mosaic<web_sys::ImageBitmap>, Fetch> {
+    let field = |name: &str| js_sys::Reflect::get(value, &JsValue::from_str(name)).map_err(|_| Fetch::Transient);
+    let image = field("image")?.dyn_into().map_err(|_| Fetch::Transient)?;
+    let mesh: js_sys::Float32Array = field("mesh")?.dyn_into().map_err(|_| Fetch::Transient)?;
+
+    Ok(Mosaic {
+        image,
+        mesh: mesh.to_vec(),
+    })
 }
 
 impl PageTiles {
