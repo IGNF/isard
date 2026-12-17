@@ -34,6 +34,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 - `Panoramas.setOpacity` / `getOpacity`: the panoramas' opacity changed after they are added.
 
+- The native application shows images in the scene on both backends (wgpu and Metal), with the page's options as JSON:
+  `--projected-image` (`map.addProjectedImage`'s, a photo thrown from its camera) and `--panoramas`
+  (`map.addPanoramas`' 360° photos, the first shown). Their state and frame are shared by both renderers
+  (`isard_engine::imagery`), and the frame's walk draws them: each projector's depth before the frame, the images over it.
+
 ### Changed
 
 - A vector basemap's labels (`VectorTiles.labels`) follow the tiles of the style's vector source the engine streams

@@ -3,6 +3,7 @@
 //! refresh, the engine's tasks run as answers come in.
 
 mod controls;
+mod imagery;
 mod map;
 #[cfg(target_vendor = "apple")]
 mod metal;
@@ -69,6 +70,10 @@ Usage: isard-native [options]
                            and V towards the north, between OpenFreeMap's buildings, on either backend
   --model URL|PATH         a glTF binary model (.glb) standing at the view's center on the relief (again for more),
                            through wgpu
+  --projected-image JSON   a photo thrown onto the scene from the camera that took it, map.addProjectedImage's options
+                           ({\"image\": URL or path, \"camera\": {...}, \"opacity\": 0.8}; again for more), on either backend
+  --panoramas JSON         360° photos as panoramas, map.addPanoramas' options ({\"photos\": [{\"url\", \"lonLat\",
+                           \"heading\"}], \"backgroundDistance\"}), the first shown, on either backend
   --trees --lamps --furniture   the trees, the street lamps, the street furniture placed in the basemap's tiles
                            around the view, as the SDK's `trees()`, `lamps()`, `furniture()`, on either backend
 
@@ -112,9 +117,14 @@ struct Options {
     street_wind: Option<[f64; 2]>,
     /// Model layers, by their files' URLs (`--model`, a path made a `file://` URL)
     models: Vec<String>,
+    /// Photos thrown onto the scene, `map.addProjectedImage`'s options as JSON (`--projected-image`)
+    projected_images: Vec<String>,
+    /// 360° photos as panoramas, `map.addPanoramas`' options as JSON (`--panoramas`)
+    panoramas: Option<String>,
 }
 
 impl Options {
+    #[expect(clippy::too_many_lines, reason = "one arm per option, read in turn")]
     fn parse(mut args: impl Iterator<Item = String>) -> Result<Self, String> {
         let mut options = Self {
             view: View::default(),
@@ -134,6 +144,8 @@ impl Options {
             wind: None,
             street_wind: None,
             models: Vec::new(),
+            projected_images: Vec::new(),
+            panoramas: None,
         };
         let number = |value: Option<String>, name: &str| {
             value
@@ -211,6 +223,10 @@ impl Options {
                 "--model" => options
                     .models
                     .push(model_url(args.next().ok_or("--model: a model's URL or path")?)?),
+                "--projected-image" => options
+                    .projected_images
+                    .push(args.next().ok_or("--projected-image: its options as JSON")?),
+                "--panoramas" => options.panoramas = Some(args.next().ok_or("--panoramas: their options as JSON")?),
                 "--profile" => options.profile = Some(PROFILE_WAIT_MS),
                 "--help" | "-h" => return Err(HELP.into()),
                 other => match other.strip_prefix("--profile=") {
@@ -503,7 +519,8 @@ fn open(engine: &mut Engine, options: &Options, wake: &Wake) -> Result<Map, Stri
     set_images(Images::new(available_threads() / 2, wake).map_err(|e| e.to_string())?);
 
     let models = http.clone();
-    let map = Map::open(
+    let images = http.clone();
+    let mut map = Map::open(
         engine,
         (&options.view, options.basemap, options.night),
         &options.placed,
@@ -562,6 +579,24 @@ fn open(engine: &mut Engine, options: &Options, wake: &Wake) -> Result<Map, Stri
         let [lon, lat] = options.view.center;
 
         engine.set_model_instances(id, Some(vec![lon, lat, 0.0, 0.0, 0.0, 0.0, 1.0]));
+    }
+    // The images in the scene asked for, through the engine's calls as the page makes them
+    for json in &options.projected_images {
+        let (projected, image) = imagery::projected_image(json, &images)?;
+        let id = engine.add_scene_image()?;
+        let place = serde_json::json!({ "camera": projected.camera }).to_string();
+
+        engine.set_scene_image_place(id, &place)?;
+        engine.set_scene_image_opacity(id, projected.opacity.unwrap_or(1.0));
+        engine.set_scene_image_frame(id, &image);
+    }
+    // Shown once the relief under it is known (`Map::update`)
+    if let Some(json) = &options.panoramas {
+        let shown = imagery::panorama(json, &images)?;
+        let id = engine.add_panoramas();
+
+        engine.set_panorama_opacity(id, shown.opacity);
+        map.panorama = Some((id, shown));
     }
 
     Ok(map)
@@ -779,6 +814,8 @@ pub fn main() {
             placed: options.placed.clone(),
             wind: options.wind.clone(),
             street_wind: options.street_wind,
+            projected_images: options.projected_images.clone(),
+            panoramas: options.panoramas.clone(),
         };
 
         if let Err(error) = metal::run(metal) {

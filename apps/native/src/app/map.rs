@@ -105,6 +105,8 @@ pub struct Map {
     labels: VectorLayer,
     placed: PlacedThings,
     night: bool,
+    /// A set of panoramas and its first panorama, shown once the relief under it is known (`--panoramas`)
+    pub panorama: Option<(u32, super::imagery::ShownPanorama)>,
 }
 
 impl Map {
@@ -165,6 +167,7 @@ impl Map {
             labels,
             placed,
             night,
+            panorama: None,
         };
 
         map.set_sun(engine);
@@ -177,6 +180,22 @@ impl Map {
         self.buildings.update(engine);
         self.labels.update(engine);
         self.placed.update(engine);
+        if let Some((id, shown)) = self.panorama.take_if(|(_, shown)| {
+            shown
+                .ground(engine.elevation_at(shown.lon_lat[0], shown.lon_lat[1]))
+                .is_some()
+        }) {
+            let [lon, lat] = shown.lon_lat;
+            let height = shown.ground(engine.elevation_at(lon, lat)).unwrap_or(shown.height);
+            let cameras = serde_json::to_string(&[&shown.camera]).unwrap_or_default();
+
+            if let Err(error) =
+                engine.set_panorama(id, lon, lat, height, &super::imagery::IDENTITY, &cameras, shown.radius)
+            {
+                eprintln!("isard-native: the panorama: {error:?}");
+            }
+            engine.set_panorama_image(id, 0, shown.image);
+        }
     }
 
     /// Whether tiles are on their way: one that comes in is uploaded at the next frame

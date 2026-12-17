@@ -16,6 +16,7 @@ use super::placed::PlacedThings;
 use super::target::{MapTarget, Picked};
 use super::vectors::{BUILDINGS, LABELS, SharedStyle, VectorLayer};
 use isard_engine::host::native::{Images, run_tasks, set_images, set_network};
+use isard_engine::imagery::{ImageryFrame, NewPlace, PanoramaSet, SceneImage};
 use isard_engine::layer::SceneLayer;
 use isard_engine::map::{FrameHooks, LayerSlots, Layers, Map, Slot, Step};
 use isard_engine::models::HeldModels;
@@ -28,6 +29,7 @@ use isard_graphic_engine::renderer::graph::{Layering, Listed};
 use isard_graphic_engine::renderer::ground::{Grid, Look};
 use isard_graphic_engine::renderer::meshes::UploadedMesh;
 use isard_graphic_engine::renderer::picking::{self, Block, Drawn, Requests};
+use isard_graphic_engine::renderer::projections::projectors::SIDE as PROJECTOR_SIDE;
 use isard_layers::city::placed::models::{BuiltInModel, TreeColors};
 use isard_layers::labels::layer::SymbolLayer;
 use isard_layers::xyz::ground::ground_view;
@@ -36,7 +38,7 @@ use isard_map::camera::View as CameraView;
 use isard_map::navigation::controls::{Finger, Key, Scroll};
 use isard_map::navigation::{Movement, Navigation, Surfaces};
 use isard_metal::draw::Renderer;
-use isard_rhi::memory::{Gpu, Image, TargetFormat};
+use isard_rhi::memory::{Gpu, Image, ImageSource, TargetFormat};
 use isard_scene::backdrop::Backdrop;
 use isard_scene::depth_copy::{DepthCopy, Due};
 use isard_scene::shadows::{Shadows, Sun};
@@ -98,6 +100,10 @@ pub struct Options {
     pub wind: Option<String>,
     /// The wind through the streets for a wind far away towards the east and the north, m/s (`--street-wind`)
     pub street_wind: Option<[f64; 2]>,
+    /// Photos thrown onto the scene, `map.addProjectedImage`'s options as JSON (`--projected-image`)
+    pub projected_images: Vec<String>,
+    /// 360° photos as panoramas, `map.addPanoramas`' options as JSON (`--panoramas`)
+    pub panoramas: Option<String>,
 }
 
 /// Runs the map on Metal in a window until it is closed
@@ -221,6 +227,13 @@ pub struct Drawing {
     /// the last frame's buffers)
     picks: Requests<Pick>,
     unpicked: Vec<u32>,
+    /// The images in the scene the options ask for (`isard_engine::imagery`, as the engine's layers on wgpu), and the
+    /// depth the projectors' depths of the scene are drawn with in turn
+    scene_images: Vec<SceneImage>,
+    panoramas: Vec<PanoramaSet>,
+    projector_depth: Option<Image>,
+    /// The panorama shown once the relief under it is known (`--panoramas`)
+    panorama: Option<super::imagery::ShownPanorama>,
 }
 
 /// A picking request: asked at a screen point (CSS pixels) within a radius, its pass drawn after the next frame; then
@@ -784,7 +797,14 @@ impl Drawing {
             probe_target: None,
             picks: Requests::default(),
             unpicked: Vec::new(),
+            scene_images: Vec::new(),
+            panoramas: Vec::new(),
+            projector_depth: None,
+            panorama: None,
         };
+        if let Err(error) = add_images(&mut drawing, options, &http) {
+            eprintln!("isard-native: {error}");
+        }
         // The 3D Tiles layers' contents loaded on threads, as with wgpu
         let tiles3d = (!options.tiles3d.is_empty())
             .then(|| super::tiles3d_threads(http.clone(), wake))
@@ -849,6 +869,8 @@ impl Drawing {
     /// Prepares the map's frame (`Map::prepare_slots`), walks its graph and draws it on Metal into `output`; whether
     /// tiles still load
     fn draw_frame(&mut self, output: Output<'_>) -> Result<bool, String> {
+        show_panorama(self)?;
+
         let (now, size, ratio, waiting) = (self.now, self.size, self.ratio, self.waiting);
         let map = &mut self.map;
         let moving = map.nav.moving(now);
@@ -911,6 +933,15 @@ impl Drawing {
                 .prepare(gpu, (&view, &sun_view), (size, flat), (depth, map_of_sun));
         }
 
+        // The images in the scene: their frame, read on the camera's depth of the solid scene
+        let images = (
+            &mut self.scene_images[..],
+            &mut self.panoramas[..],
+            &mut self.projector_depth,
+        );
+
+        prepare_images(images, (gpu, map), (&view, size, self.targets.camera_depth()))?;
+
         // The ground's stacks and the layers in their order, each layer laid as its state says
         let ground = ground_lists(map, &steps, &view);
         let layers = scene_lists(map, &steps, &ground);
@@ -924,6 +955,11 @@ impl Drawing {
             shadows: Some(self.shadows.drawn(&sun_view)),
             depth_copy: depth_copy.as_ref().map(DepthCopy::listed),
             clip: isard_graphic_engine::renderer::view::NO_CLIP,
+            images: isard_engine::imagery::scene_images(
+                &self.scene_images.iter().collect::<Vec<_>>(),
+                &self.panoramas.iter().collect::<Vec<_>>(),
+                self.projector_depth.as_ref(),
+            ),
         };
         let nodes = walk(&scene, &self.targets);
 
@@ -1102,6 +1138,93 @@ fn dispatch(renderer: &Renderer, map: &MetalMap, view: &CameraView) -> Result<()
         .collect();
 
     renderer.dispatch((view, &isard_graphic_engine::renderer::view::NO_CLIP), &dispatches)
+}
+
+/// The images in the scene the options ask for, their photos read now: as the engine's calls make them on wgpu
+/// (`super::open`)
+/// The images in the scene's frame from `view` on a canvas of `canvas` (device pixels) with the camera's depth, each on the relief under it, and the projectors' shared depth made
+/// once one throws an image
+fn prepare_images(
+    (images, panoramas, projector_depth): (&mut [SceneImage], &mut [PanoramaSet], &mut Option<Image>),
+    (gpu, map): (&dyn Gpu, &MetalMap),
+    (view, canvas, camera_depth): (&CameraView, (u32, u32), Option<isard_rhi::memory::Object>),
+) -> Result<(), String> {
+    let imagery = &ImageryFrame {
+        view,
+        canvas,
+        flat: map.terrain.is_none() && view.globe.factor <= 0.0,
+        street: map.nav.camera.first_person.is_some(),
+        camera_depth,
+    };
+
+    for set in panoramas {
+        set.prepare(gpu, imagery);
+    }
+    for image in images.iter_mut() {
+        let at = image.position();
+
+        image.prepare(gpu, imagery, map.elevation_at(at.x, at.y));
+    }
+    if projector_depth.is_none() && images.iter().any(SceneImage::throws) {
+        *projector_depth = Some(gpu.target(TargetFormat::Depth, (PROJECTOR_SIDE, PROJECTOR_SIDE))?);
+    }
+
+    Ok(())
+}
+
+/// The panorama asked for shown, once the relief under it is known (as on wgpu: `super::map::Map::update`)
+fn show_panorama(drawing: &mut Drawing) -> Result<(), String> {
+    let gpu = drawing.renderer.memory();
+    let map = &drawing.map;
+    let Some(shown) = drawing.panorama.take_if(|shown| {
+        shown
+            .ground(map.elevation_at(shown.lon_lat[0], shown.lon_lat[1]))
+            .is_some()
+    }) else {
+        return Ok(());
+    };
+    let [lon, lat] = shown.lon_lat;
+    let height = shown.ground(map.elevation_at(lon, lat)).unwrap_or(shown.height);
+    let mut set = PanoramaSet::default();
+
+    set.set_opacity(shown.opacity);
+    set.show(
+        gpu,
+        (lon, lat, height),
+        &super::imagery::IDENTITY,
+        &[shown.camera],
+        shown.radius,
+    )?;
+    set.set_image(
+        gpu,
+        0,
+        ImageSource::Rgba(shown.image.pixels()),
+        shown.image.dimensions(),
+    )?;
+    drawing.panoramas.push(set);
+
+    Ok(())
+}
+
+fn add_images(drawing: &mut Drawing, options: &Options, http: &Network) -> Result<(), String> {
+    let gpu = drawing.renderer.memory();
+
+    for json in &options.projected_images {
+        let (projected, photo) = super::imagery::projected_image(json, http)?;
+        let mut image = SceneImage::new(gpu)?;
+
+        image.set_place(gpu, NewPlace::Camera(Some(projected.camera)))?;
+        image.set_opacity(projected.opacity.unwrap_or(1.0));
+        image.copy(gpu, ImageSource::Rgba(photo.pixels()), photo.dimensions())?;
+        image.aim(&projected.camera);
+        drawing.scene_images.push(image);
+    }
+    // Shown once the relief under it is known (`show_panorama`)
+    if let Some(json) = &options.panoramas {
+        drawing.panorama = Some(super::imagery::panorama(json, http)?);
+    }
+
+    Ok(())
 }
 
 /// The application's sun (`map::sun`) by day; at night under the horizon: no shadows, the night's tint, the lights
@@ -1713,6 +1836,10 @@ mod tests {
             probe_target: None,
             picks: Requests::default(),
             unpicked: Vec::new(),
+            scene_images: Vec::new(),
+            panoramas: Vec::new(),
+            projector_depth: None,
+            panorama: None,
         }
     }
 
