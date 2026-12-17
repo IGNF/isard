@@ -95,8 +95,7 @@ export const tileVectors = async (work: WorkOf<'vectors'>): Promise<TileVectors 
   const t = await moduleCall(() =>
     runVectorTileTask(compiledStyle(work.key), input, bytes, Float64Array.from(work.covered ?? [])),
   );
-  const icons = t.icons();
-  const read = { packed: t.packed(), patterns: t.patterns(), ...(icons.length > 0 ? { icons } : {}) };
+  const read = { packed: t.packed(), patterns: t.patterns() };
 
   t.free();
 

@@ -13,8 +13,7 @@ import { loadedEngine } from '../../engine-loader.ts';
 import { type StyleLayer, vectorKind } from '../../style/vectorstyle.ts';
 import type { Drape, Quality } from '../../types.ts';
 import { latitude, longitude } from '../../util/geo.ts';
-import type { VectorTileTaskHost } from '../../wasm/isard_webgpu.js';
-import type { Icons } from '../icons.ts';
+import type { Engine, VectorTileTaskHost } from '../../wasm/isard_webgpu.js';
 import type { RasterLayer } from '../raster.api.ts';
 import { VectorLayerCompanionsApi, type VectorsOptions } from '../vectors.api.ts';
 import type { VectorLayerBase } from '../vectors.ts';
@@ -32,30 +31,16 @@ const DRAPED_TYPES: ReadonlySet<string> = new Set(['fill', 'line', 'background']
 export const isStreet = (layer: StyleLayer): boolean => loadedEngine().isStreet(layer.id);
 
 /** Where a tile's patterns (`names`, its styles pointing at them by index) are in the icon atlas, as the engine's
- * `setVectorTileStyles` takes them: five numbers each, x, y, width, height (texels) and pixel ratio, zeros for an image
- * the atlas does not have; the atlas uploaded */
-export const patternPlaces = (names: readonly string[] | undefined, icons: Icons, prefix: string): Float32Array => {
-  const places = Float32Array.from(
-    (names ?? []).flatMap((name) => {
-      const icon = icons.get(prefix + name);
+ * `vectorTileArrived` takes them: five numbers each, x, y, width, height (texels) and pixel ratio, zeros for an image
+ * the atlas does not have. The engine cuts them from the sprites given under `prefix` (`Icons.addSprite`) */
+export const patternPlaces = (names: readonly string[], engine: Engine, prefix: string): Float32Array => {
+  if (names.length === 0) return new Float32Array();
 
-      return icon ? [icon.x, icon.y, icon.width, icon.height, icon.pixelRatio ?? 0] : [0, 0, 0, 0, 0];
-    }),
-  );
+  // Undefined from the stand-in engine between a GPU loss and the next
+  const places: Float32Array | undefined = engine.patternPlaces(prefix, [...names]);
 
-  return places;
+  return places ?? new Float32Array(names.length * 5);
 };
-
-/** Where a tile's labels' icons (`names`) are in the icon atlas, as the engine's `vectorTileArrived` takes them: x, y
- * each, -1, -1 for an image the atlas does not have */
-const iconPlaces = (names: readonly string[] | undefined, icons: Icons, prefix: string): Int32Array =>
-  Int32Array.from(
-    (names ?? []).flatMap((name) => {
-      const icon = icons.get(prefix + name);
-
-      return icon ? [icon.x, icon.y] : [-1, -1];
-    }),
-  );
 
 /** A tile's level, column and row */
 type Tile = [z: number, x: number, y: number];
@@ -249,14 +234,9 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
 
         return;
       }
-      const { icons } = this.context.map;
+      const { engine } = this.context.map;
 
-      this.vector.setTile(
-        id,
-        answer.vectors,
-        patternPlaces(answer.vectors.patterns, icons, this.context.iconPrefix),
-        iconPlaces(answer.vectors.icons, icons, this.context.iconPrefix),
-      );
+      this.vector.setTile(id, answer.vectors, patternPlaces(answer.vectors.patterns, engine, this.context.iconPrefix));
     } finally {
       if (this.inFlight.get(id) === controller) this.inFlight.delete(id);
     }
