@@ -249,11 +249,11 @@ impl Resources for ComposedPages {
         let k = self.lists[..self.composed]
             .iter()
             .position(|own| std::ptr::eq(own, list))?;
-        let last = k + 1 == self.composed;
+        let the_frames_last = k + 1 == self.composed;
 
         Some(Target {
             layer: self.slots[k],
-            mips: if last { &self.slots } else { &[] },
+            mips: if the_frames_last { &self.slots } else { &[] },
             ..Target::new(vec![self.pool.image()], None)
         })
     }
