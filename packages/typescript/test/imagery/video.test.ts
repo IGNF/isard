@@ -24,21 +24,23 @@ const fakeVideo = () => {
 };
 
 describe('videos in the scene', () => {
-  test("from its KLV metadata: given to the engine, which takes each frame's camera from it at the video's time", async () => {
+  test("from its KLV metadata: its bytes read by the engine, which takes each frame's camera from them at the video's time", async () => {
     const { map, engine } = await create();
     const { video, callbacks } = fakeVideo();
-    const klv = [0, 10].map((time, i) => ({
-      time,
-      platform: { heading: 90 },
-      sensor: { position: [6 + i * 0.01, 45] as [number, number], altitude: 1000, horizontalFov: 20, verticalFov: 10 },
-    }));
+    const klv = new Uint8Array([0x06, 0x0e, 0x2b, 0x34]);
+    const shown = map.addVideo({ video: video as unknown as HTMLVideoElement, klv });
 
-    map.addVideo({ video: video as unknown as HTMLVideoElement, klv });
-
-    // No camera of its own: the packets' (isard-layers' `klv::camera_at`, tested there)
+    // No camera of its own: the packets' (isard-layers' `klv::parse` and `klv::camera_at`, tested there)
     expect(engine.args('addSceneImage')).toHaveLength(1);
     expect(engine.args('setSceneImagePlace')).toHaveLength(0);
-    expect(JSON.parse(String(engine.last('setSceneImageKlv')?.[1]))).toEqual(klv);
+    expect(engine.last('setSceneImageKlv')?.[1]).toBe(klv);
+
+    // The packets as the engine read them
+    const packets = [{ time: 0, platform: { heading: 90 }, sensor: { altitude: 1000 } }];
+
+    expect(shown.getPackets()).toBeUndefined();
+    engine.packets = JSON.stringify(packets);
+    expect(shown.getPackets()).toEqual(packets);
 
     // Halfway through, a frame: the video's time given
     video.readyState = 2;
