@@ -1,7 +1,8 @@
-//! The JavaScript API of the network layers: the network added, its values, costs, scales, ramp and style, its counts
+//! The JavaScript API of the network layers: the network added, its values, costs, scales and style, its counts
 
 use super::NetworkLayer;
 use crate::engine::Engine;
+use isard_layers::networks::points_from;
 use isard_layers::networks::style::NetworkStyle;
 use wasm_bindgen::prelude::*;
 
@@ -17,17 +18,17 @@ export interface NetworkStats {
 
 #[wasm_bindgen]
 impl Engine {
-    /// Network of `mercator.length / 2` nodes (Mercator [0, 1], y towards the south, interleaved: converted by the
-    /// JavaScript side, where `Math.tan` and `Math.log` are much faster than in WebAssembly) and `edges.length / 2`
-    /// edges (node index pairs, interleaved). `line_start` and `line_points`: the line of each edge from A to B,
-    /// points `line_start[e] .. line_start[e + 1]` of `line_points` (Mercator, interleaved; straight if fewer than
-    /// two). `costs`: per edge, the cost of travelling it from A to B then from B to A; without, values are
-    /// interpolated along the edges.
+    /// Network of `nodes.length / 2` nodes and `edges.length / 2` edges (node index pairs, interleaved), drawn by the
+    /// default style until `setNetworkStyle`. `nodes`: their positions in Mercator [0, 1], y towards the south,
+    /// interleaved, as 32-bit offsets from `origin` (two numbers): projected by the page, where `Math.tan` and
+    /// `Math.log` are much faster than in WebAssembly, and half the bytes to hand over. `line_start` and
+    /// `line_points`: the line of each edge from A to B, points `line_start[e] .. line_start[e + 1]` of `line_points`
+    /// (offsets from `origin` as the nodes; straight if fewer than two).
     ///
     /// # Errors
     ///
-    /// Throws (to JavaScript) when `style` is not 25 numbers, `edges` is not node pairs or names a node past those of
-    /// `mercator`, or the nodes or edges need a table past the GPU's largest texture
+    /// Throws (to JavaScript) when `origin` is not two numbers, `edges` is not node pairs or names a node past those
+    /// of `nodes`, or the nodes or edges need a table past the GPU's largest texture
     #[wasm_bindgen(js_name = addNetwork)]
     #[expect(
         clippy::needless_pass_by_value,
@@ -35,31 +36,41 @@ impl Engine {
     )]
     pub fn add_network(
         &mut self,
-        mercator: &[f64],
+        origin: &[f64],
+        nodes: &[f32],
         edges: &[u32],
         line_start: Option<Box<[u32]>>,
-        line_points: Option<Box<[f64]>>,
-        costs: Option<Box<[f32]>>,
-        style: &[f32],
+        line_points: Option<Box<[f32]>>,
     ) -> Result<u32, crate::host::Error> {
-        let style = NetworkStyle::from_floats(style).ok_or("a network style is 25 numbers")?;
+        let &[x, y] = origin else {
+            return Err("a network's origin is two numbers".into());
+        };
+        let origin = glam::DVec2::new(x, y);
+        let mercator = points_from(origin, nodes);
+        let line_points = line_points.map(|offsets| points_from(origin, &offsets));
         let lines = line_start.as_deref().zip(line_points.as_deref());
-        let layer = NetworkLayer::new(self, (mercator, edges), lines, costs.as_deref(), style)?;
 
-        Ok(self.add_layer(Box::new(layer)))
+        let id = self.add_network_at(&mercator, edges, lines)?;
+
+        Ok(id)
     }
 
-    /// One value per node; negative = unreached
+    /// One value per node; negative = unreached. Undefined: every node unreached
     #[wasm_bindgen(js_name = setNetworkValues)]
-    pub fn set_network_values(&mut self, id: u32, values: &[f32]) {
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "a wasm-bindgen export: JavaScript hands its values over"
+    )]
+    pub fn set_network_values(&mut self, id: u32, values: Option<Box<[f32]>>) {
         let shared = self.shared.clone();
 
         if let Some(layer) = self.layer_mut::<NetworkLayer>(id) {
-            layer.set_values(&shared.memory, values);
+            layer.set_values(&shared.memory, values.as_deref());
         }
     }
 
-    /// Costs of a network's edges (see `addNetwork`), when the way it is travelled changes; null: interpolated values
+    /// Costs of a network's edges: per edge, the cost of travelling it from A to B then from B to A, when the way it
+    /// is travelled changes; undefined: values interpolated along the edges
     #[wasm_bindgen(js_name = setNetworkCosts)]
     #[expect(
         clippy::needless_pass_by_value,
@@ -70,16 +81,6 @@ impl Engine {
 
         if let Some(layer) = self.layer_mut::<NetworkLayer>(id) {
             layer.set_costs(&shared.memory, costs.as_deref());
-        }
-    }
-
-    /// Style of a network: width (CSS pixels) and halo width as zoom stops (8 numbers each: four zooms, four values),
-    /// then the maximum, the contour interval, the opacity, the halo opacity, the color of the unreached parts (RGBA
-    /// 0-1) and the share of the maximum over which the colors fade out: 25 numbers
-    #[wasm_bindgen(js_name = setNetworkStyle)]
-    pub fn set_network_style(&mut self, id: u32, style: &[f32]) {
-        if let (Some(layer), Some(style)) = (self.layer_mut::<NetworkLayer>(id), NetworkStyle::from_floats(style)) {
-            layer.style = style;
         }
     }
 
@@ -96,18 +97,34 @@ impl Engine {
             layer.set_scales(&shared.memory, scales.as_deref());
         }
     }
+}
 
-    /// Colors of the values from 0 to the maximum, 256 RGBA texels (1024 bytes); undefined: green to red
-    #[wasm_bindgen(js_name = setNetworkRamp)]
-    #[expect(
-        clippy::needless_pass_by_value,
-        reason = "a wasm-bindgen export: JavaScript hands its values over"
-    )]
-    pub fn set_network_ramp(&mut self, id: u32, rgba: Option<Box<[u8]>>) {
+/// What a native application calls with its own values, and the exports above with the page's
+impl Engine {
+    /// Network of nodes at `mercator` (Mercator [0, 1], y towards the south, interleaved) and `edges` (node index
+    /// pairs), `lines` the line of each edge (`NetworkLayer::new`), drawn by the default style until `style_network`
+    ///
+    /// # Errors
+    ///
+    /// When the edges are not node pairs or name a node past the last, or the nodes or edges need a table past the
+    /// GPU's largest texture
+    pub fn add_network_at(
+        &mut self,
+        mercator: &[f64],
+        edges: &[u32],
+        lines: Option<(&[u32], &[f64])>,
+    ) -> Result<u32, String> {
+        let layer = NetworkLayer::new(self, (mercator, edges), lines)?;
+
+        Ok(self.add_layer(Box::new(layer)))
+    }
+
+    /// Style of a network, its ramp with it
+    pub fn style_network(&mut self, id: u32, style: &NetworkStyle) {
         let shared = self.shared.clone();
 
         if let Some(layer) = self.layer_mut::<NetworkLayer>(id) {
-            layer.set_ramp(&shared.memory, rgba.as_deref());
+            layer.set_style(&shared.memory, style);
         }
     }
 }
@@ -116,6 +133,20 @@ impl Engine {
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
 impl Engine {
+    /// Style of a network, from the page's object (`NetworkStyle`: its fields left out at their defaults), its ramp
+    /// with it
+    ///
+    /// # Errors
+    ///
+    /// Throws (to JavaScript) when the object is not a network's style (a field of another type)
+    #[wasm_bindgen(js_name = setNetworkStyle)]
+    pub fn set_network_style(&mut self, id: u32, style: &JsValue) -> Result<(), crate::host::Error> {
+        let json = js_sys::JSON::stringify(style).map_or_else(|_| "{}".to_owned(), String::from);
+        self.style_network(id, &NetworkStyle::from_json(&json)?);
+
+        Ok(())
+    }
+
     /// Pieces of a network in all and drawn in the last frame (only the squares in view are)
     #[wasm_bindgen(js_name = networkStats, unchecked_return_type = "NetworkStats | undefined")]
     #[must_use]

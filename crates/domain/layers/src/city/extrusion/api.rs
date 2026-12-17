@@ -44,7 +44,7 @@ pub struct ExtrusionStyle {
     base = "ExtrusionLayerBase",
     file = "city/extrusions.api.ts",
     converters = "./extrusions.ts",
-    types = "city/extrusions.ts: PolygonArrays, TileKey; networks/network.ts: NetworkLayer"
+    types = "city/extrusions.ts: PolygonArrays, TileKey; networks/network.api.ts: NetworkLayer"
 )]
 impl ExtrusionLayer {
     /// Its style; a change gives some of it, the rest kept. A new roof builds its blocks again; the rest is evaluated

@@ -1232,6 +1232,7 @@ const HAND_WRITTEN_TYPES: Record<string, string> = {
   Properties: './util/geojson.ts',
   GeoArrowTable: './data/geoarrow.ts',
   Ramp: './util/color.ts',
+  Size: './data/features.ts',
 };
 
 /** A path under the SDK's sources (`./data/files.ts`) as a module at `from` (a generated file's path) imports it */

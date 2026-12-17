@@ -19,7 +19,7 @@ import {
 } from '../data/features.ts';
 import { Layer, sendDrape } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
-import type { NetworkLayer } from '../networks/network.ts';
+import type { NetworkLayer } from '../networks/network.api.ts';
 import { evaluate } from '../style/feature-values.ts';
 import type { Drape } from '../types.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';

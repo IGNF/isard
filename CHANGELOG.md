@@ -41,6 +41,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The network layer is declared in Rust (`isard_layers::networks`, out of the old core and scene): its class
+  (`networks/network.api.ts`), its options and `NetworkStyle` are generated, the engine reads the style from the
+  page's object (its ramp with it: `setNetworkRamp` is gone, and the 25 numbers of `setNetworkStyle`), and takes the
+  nodes as 32-bit Mercator offsets from the first one, at the first creation as after a lost GPU (exact to the
+  centimetre across a region). `NetworkLayer` gains `getValues`, `getCosts`, `getEdgeWidths` and `getStyle`;
+  `setValues(undefined)` draws every node unreached.
+
 - A GeoJSON symbol layer's labels (`map.addSymbols`) are shaped by the engine, as a vector tile's are: the page
   evaluates the layer's style for each feature and gives it to `labelFeatures` (`isard-layers::labels::features`), which
   shapes the texts and lays out the icons with the vector tiles' code and packs their glyphs; the engine reads the glyph

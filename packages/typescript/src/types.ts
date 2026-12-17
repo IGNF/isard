@@ -4,7 +4,7 @@ import type { TileGrid } from './cartography/grid.ts';
 import type { RasterLayer } from './cartography/raster.api.ts';
 import type { VectorTiles } from './cartography/vectortiles.ts';
 import type { GeometryKind } from './data/columns.ts';
-import type { Feature, FeatureData, Geometry, Ramp, Size } from './data/features.ts';
+import type { Feature, FeatureData, Geometry } from './data/features.ts';
 import type { FeatureFileRead, FeatureFileSource } from './data/files.ts';
 import type { LonLat } from './geodesy/lon-lat.ts';
 import type { PhotoShape } from './imagery/module.api.ts';
@@ -524,43 +524,6 @@ export type RasterMask =
       encoding?: PngEncoding;
       outside?: boolean;
     };
-
-export interface NetworkStyle {
-  /** Line width, CSS pixels, or zoom stops `[[zoom, width], …]` (default 2) */
-  width: Size;
-  /** Values above are drawn as unreached (default 1800) */
-  max: number;
-  /** Darker line every `contour` value units, 0 for none (default 0) */
-  contour: number;
-  opacity: number;
-  /** Width of the halo drawn under the lines, CSS pixels or zoom stops, 0 for none (default 0): wide and faint, the
-   * reached streets add up into a heat map that fills the blocks */
-  halo: Size;
-  /** Opacity of the halo at the middle of a line, fading quadratically to its sides (default 0.11) */
-  haloOpacity: number;
-  /** Colors from 0 to `max`: `[[fraction of max, color], …]` (default green to red) */
-  ramp: Ramp | undefined;
-  /** Color of the parts beyond `max` or unreached (default `rgba(140, 140, 140, 0.25)`) */
-  unreachedColor: string;
-  /** Share of `max` over which the colors fade out before it, 0 to 1 (default 0) */
-  fade: number;
-}
-
-export interface NetworkOptions extends Partial<NetworkStyle>, Placement {
-  /** Node coordinates in degrees: lon0, lat0, lon1, lat1… */
-  nodes: Float64Array;
-  /** Edges as node index pairs: a0, b0, a1, b1… */
-  edges: Uint32Array;
-  /** Line of each edge, from A to B: the points of edge e are `points[start[e] .. start[e + 1]]` (lon, lat pairs,
-   * counted in points); with fewer than two points an edge is straight. Default: all straight. */
-  lines?: { start: Uint32Array; points: Float64Array };
-  /** Per edge, the cost of travelling it from A to B then from B to A, in value units (Infinity: closed that way;
-   * closed both ways: not drawn). A point along an edge then takes the quickest way there, min(value(A) + cost from
-   * A, value(B) + cost from B), as a travel time does. Without costs, values are interpolated along the edges. */
-  costs?: Float32Array;
-  /** Width factor of each edge (default 1): rail lines wider than streets */
-  edgeWidths?: Float32Array;
-}
 
 /** A feature's color from its properties and its index in its tile (`Tiles3dStyle.featureColor`) */
 export type FeatureColor = (properties: Record<string, unknown>, feature: number) => string | undefined;

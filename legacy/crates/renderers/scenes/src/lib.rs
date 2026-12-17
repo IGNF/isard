@@ -491,20 +491,22 @@ pub fn network_grid(center: DVec2, unit: f64, (side, spacing): (u32, f64)) -> (V
     (mercator, edges, values)
 }
 
-/// A network's style (`NetworkStyle::from_floats`): its width and halo's (CSS pixels, at every zoom), its maximum,
-/// contours every 120, opaque, its halo's opacity, grey where unreached, no fade
+/// A network's style: its width and halo's (CSS pixels, at every zoom), its maximum, contours every 120, opaque,
+/// its halo's opacity, grey where unreached, no fade
 #[must_use]
-pub fn network_style(width: f32, halo: (f32, f32), max: f32) -> [f32; 25] {
-    let mut floats = [0.0; 25];
+pub fn network_style(width: f64, halo: (f64, f64), max: f64) -> isard_layers::networks::style::NetworkStyle {
+    use isard_layers::networks::style::{NetworkStyle, Width};
 
-    floats[..4].copy_from_slice(&[0.0, 10.0, 15.0, 22.0]);
-    floats[4..8].fill(width);
-    floats[8..12].copy_from_slice(&[0.0, 10.0, 15.0, 22.0]);
-    floats[12..16].fill(halo.0);
-    floats[16..20].copy_from_slice(&[max, 120.0, 1.0, halo.1]);
-    floats[20..24].copy_from_slice(&[0.5, 0.5, 0.5, 1.0]);
-
-    floats
+    NetworkStyle {
+        width: Width::Constant(width),
+        halo: Width::Constant(halo.0),
+        max,
+        contour: 120.0,
+        opacity: 1.0,
+        halo_opacity: halo.1,
+        unreached_color: "rgb(128, 128, 128)".to_owned(),
+        ..NetworkStyle::default()
+    }
 }
 
 /// `picking`'s answers as written: a line a point, `x y` then the layer's place among those picked and the feature, or

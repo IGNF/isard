@@ -1,13 +1,82 @@
-//! Domain · networks — a network's style as `setNetworkStyle` gives it (25 floats); does not know how it is drawn.
+//! Domain · networks — how a network is drawn: the style the page gives (`NetworkStyle`) and the numbers its lines
+//! and halo are drawn by each frame (`LineStyle`); does not know the GPU.
 
-use isard_data::style::layer::stops_of;
+use crate::feature_layers::style::Stops;
+use crate::maplibre_style::color::parse_css_color;
+use isard_graphic_engine::renderer::feature_tables::RAMP_TEXELS;
+use serde::Deserialize;
 
-/// Floats of a style for `setNetworkStyle`
-const STYLE_FLOATS: usize = 25;
+/// A width in CSS pixels: the same at every zoom, or zoom stops `[[zoom, width], …]`, linear between them
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(untagged)]
+pub enum Width {
+    /// The same at every zoom
+    Constant(f64),
+    /// `[zoom, width]` in increasing zooms
+    ByZoom(Vec<[f64; 2]>),
+}
 
-/// How a network layer is drawn (`setNetworkStyle`)
-#[derive(Clone, Copy, Debug, PartialEq)]
+impl Width {
+    /// Its four zooms, then its width at each, as the shaders' `stops` read them
+    fn stops(&self) -> [[f32; 4]; 2] {
+        let stops = match self {
+            Self::Constant(width) => Stops::constant(*width),
+            Self::ByZoom(stops) => Stops::of(stops),
+        };
+
+        [stops.zooms, stops.values]
+    }
+}
+
+/// How a network is drawn (`addNetwork`'s options, `NetworkLayer.setStyle`). Read by the engine from the page's
+/// object (`from_json`), given as it is by an application
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+#[cfg_attr(isard_api, api(interface))]
 pub struct NetworkStyle {
+    /// Line width, CSS pixels, or zoom stops `[[zoom, width], …]` (default 2)
+    #[cfg_attr(isard_api, api(ts = "Size"))]
+    pub width: Width,
+    /// Values above are drawn as unreached (default 1800)
+    pub max: f64,
+    /// Darker line every `contour` value units, 0 for none (default 0)
+    pub contour: f64,
+    /// Opacity of the lines, 0 to 1 (default 1)
+    pub opacity: f64,
+    /// Width of the halo drawn under the lines, CSS pixels or zoom stops, 0 for none (default 0): wide and faint, the
+    /// reached streets add up into a heat map that fills the blocks
+    #[cfg_attr(isard_api, api(ts = "Size"))]
+    pub halo: Width,
+    /// Opacity of the halo at the middle of a line, fading quadratically to its sides (default 0.11)
+    pub halo_opacity: f64,
+    /// Colors from 0 to `max`: `[[fraction of max, color], …]` (default green to red)
+    #[cfg_attr(isard_api, api(ts = "Ramp | undefined"))]
+    pub ramp: Option<Vec<(f64, String)>>,
+    /// Color of the parts beyond `max` or unreached (default `rgba(140, 140, 140, 0.25)`)
+    pub unreached_color: String,
+    /// Share of `max` over which the colors fade out before it, 0 to 1 (default 0)
+    pub fade: f64,
+}
+
+impl Default for NetworkStyle {
+    fn default() -> Self {
+        Self {
+            width: Width::Constant(2.0),
+            max: 1800.0,
+            contour: 0.0,
+            opacity: 1.0,
+            halo: Width::Constant(0.0),
+            halo_opacity: 0.11,
+            ramp: None,
+            unreached_color: "rgba(140, 140, 140, 0.25)".to_owned(),
+            fade: 0.0,
+        }
+    }
+}
+
+/// The numbers a network's lines and halo are drawn by, as its shader reads them
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LineStyle {
     /// CSS pixels, as zoom stops (zooms, then values)
     pub width: [[f32; 4]; 2],
     /// Width of the halo, CSS pixels as zoom stops, 0 for none
@@ -27,21 +96,49 @@ pub struct NetworkStyle {
 }
 
 impl NetworkStyle {
-    /// From the floats of `setNetworkStyle`
-    #[must_use]
-    pub fn from_floats(s: &[f32]) -> Option<Self> {
-        let s: &[f32; STYLE_FLOATS] = s.get(..STYLE_FLOATS)?.try_into().ok()?;
+    /// The style of the page's object as JSON (its fields left out at their defaults)
+    ///
+    /// # Errors
+    ///
+    /// The JSON is not a network's style (a field of another type)
+    pub fn from_json(json: &str) -> Result<Self, String> {
+        serde_json::from_str(json).map_err(|e| format!("a network's style: {e}"))
+    }
 
-        Some(Self {
-            width: stops_of(&s[0..8])?,
-            halo: stops_of(&s[8..16])?,
-            max: s[16],
-            contour: s[17],
-            opacity: s[18],
-            halo_opacity: s[19],
-            unreached: [s[20], s[21], s[22], s[23]],
-            fade: s[24],
-        })
+    /// The numbers its lines and halo are drawn by; an unreached color that is not a CSS color is transparent
+    #[must_use]
+    pub fn lines(&self) -> LineStyle {
+        let unreached = parse_css_color(&self.unreached_color).map_or([0.0; 4], |color| color.0);
+
+        LineStyle {
+            width: self.width.stops(),
+            halo: self.halo.stops(),
+            max: self.max as f32,
+            contour: self.contour as f32,
+            opacity: self.opacity as f32,
+            halo_opacity: self.halo_opacity as f32,
+            unreached: unreached.map(|channel| channel as f32),
+            fade: self.fade as f32,
+        }
+    }
+
+    /// Its ramp as `RAMP_TEXELS` RGBA texels from 0 to its maximum (a stop that is not a CSS color black); none
+    /// without one: the default ramp serves
+    #[must_use]
+    pub fn ramp_texels(&self) -> Option<Vec<u8>> {
+        let stops: Vec<(f64, [f64; 4])> = self
+            .ramp
+            .as_ref()?
+            .iter()
+            .map(|(value, css)| {
+                (
+                    *value,
+                    parse_css_color(css).map_or([0.0, 0.0, 0.0, 1.0], |color| color.0),
+                )
+            })
+            .collect();
+
+        Some(isard_data::style::ramp_texels(&stops, RAMP_TEXELS))
     }
 }
 
@@ -50,16 +147,48 @@ mod tests {
     use super::*;
 
     #[test]
-    fn styles_read_25_floats() {
-        let mut f: Vec<f32> = (0..25).map(|i| i as f32).collect();
-        let s = NetworkStyle::from_floats(&f).unwrap();
+    fn a_style_left_out_is_drawn_two_pixels_wide_grey_where_unreached() {
+        let lines = NetworkStyle::from_json("{}").unwrap().lines();
 
-        assert_eq!(s.width, [[0.0, 1.0, 2.0, 3.0], [4.0, 5.0, 6.0, 7.0]]);
-        assert_eq!(s.halo[1], [12.0, 13.0, 14.0, 15.0]);
-        assert_eq!((s.max, s.contour, s.opacity, s.halo_opacity), (16.0, 17.0, 18.0, 19.0));
-        assert_eq!(s.unreached, [20.0, 21.0, 22.0, 23.0]);
-        assert_eq!(s.fade.to_bits(), 24f32.to_bits());
-        f.pop();
-        assert!(NetworkStyle::from_floats(&f).is_none());
+        assert_eq!(lines.width, [[0.0; 4], [2.0; 4]]);
+        assert_eq!(lines.halo, [[0.0; 4], [0.0; 4]]);
+        assert_eq!(
+            (lines.max, lines.contour, lines.opacity, lines.halo_opacity),
+            (1800.0, 0.0, 1.0, 0.11)
+        );
+        // What the page's `parseColor` gave for the default, before the engine read the style itself: 140 of 255
+        let grey = (140.0f64 / 255.0) as f32;
+
+        assert_eq!(lines.unreached, [grey, grey, grey, 0.25]);
+        assert_eq!(lines.fade.to_bits(), 0f32.to_bits());
+    }
+
+    #[test]
+    fn widths_follow_zoom_stops_the_last_repeated() {
+        let json = r##"{ "width": [[10, 1], [14, 3], [18, 8]], "halo": 12, "haloOpacity": 0.4, "unreachedColor": "#336699" }"##;
+        let lines = NetworkStyle::from_json(json).unwrap().lines();
+
+        assert_eq!(lines.width, [[10.0, 14.0, 18.0, 18.0], [1.0, 3.0, 8.0, 8.0]]);
+        assert_eq!(lines.halo, [[0.0; 4], [12.0; 4]]);
+        assert_eq!(lines.halo_opacity.to_bits(), 0.4f32.to_bits());
+        assert_eq!(lines.unreached, [0.2, 0.4, 0.6, 1.0]);
+        assert!(NetworkStyle::from_json(r#"{ "max": "far" }"#).is_err());
+    }
+
+    #[test]
+    fn a_ramp_is_its_colors_over_256_texels() {
+        let json = r##"{ "ramp": [[0, "#00a86b"], [0.5, "#ffd23f"], [1, "#e8384f"]] }"##;
+        let texels = NetworkStyle::from_json(json).unwrap().ramp_texels().unwrap();
+        let texel = |i: usize| [texels[i * 4], texels[i * 4 + 1], texels[i * 4 + 2], texels[i * 4 + 3]];
+
+        // The texels the page's `rampTexels` gave for this ramp
+        assert_eq!(texels.len(), 1024);
+        assert_eq!(texel(0), [0, 168, 107, 255]);
+        assert_eq!(texel(64), [128, 189, 85, 255]);
+        assert_eq!(texel(127), [254, 210, 63, 255]);
+        assert_eq!(texel(128), [255, 209, 63, 255]);
+        assert_eq!(texel(200), [242, 122, 72, 255]);
+        assert_eq!(texel(255), [232, 56, 79, 255]);
+        assert!(NetworkStyle::default().ramp_texels().is_none());
     }
 }

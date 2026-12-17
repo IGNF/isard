@@ -588,18 +588,11 @@ fn network() {
     let center = mercator_center();
     let unit = squares(center, &[]).unit;
     let (mercator, edges, values) = network_grid(center, unit, (6, 80.0));
-    let network = engine
-        .add_network(
-            &mercator,
-            &edges,
-            None,
-            None,
-            None,
-            &network_style(6.0, (0.0, 0.0), 600.0),
-        )
-        .expect("a network");
+    let network = engine.add_network_at(&mercator, &edges, None).expect("a network");
 
-    engine.set_network_values(network, &values);
+    engine.style_network(network, &network_style(6.0, (0.0, 0.0), 600.0));
+
+    engine.set_network_values(network, Some(values.into()));
     set_camera(&mut engine, CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
     draw_loaded(&mut engine);
 
@@ -623,18 +616,11 @@ fn network_heat() {
     let center = mercator_center();
     let unit = squares(center, &[]).unit;
     let (mercator, edges, values) = network_grid(center, unit, (6, 80.0));
-    let network = engine
-        .add_network(
-            &mercator,
-            &edges,
-            None,
-            None,
-            None,
-            &network_style(6.0, (28.0, 0.6), 600.0),
-        )
-        .expect("a network");
+    let network = engine.add_network_at(&mercator, &edges, None).expect("a network");
 
-    engine.set_network_values(network, &values);
+    engine.style_network(network, &network_style(6.0, (28.0, 0.6), 600.0));
+
+    engine.set_network_values(network, Some(values.into()));
     set_camera(&mut engine, CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
     draw_loaded(&mut engine);
 
@@ -664,18 +650,11 @@ fn network_over_relief() {
     let center = mercator_center();
     let unit = squares(center, &[]).unit;
     let (mercator, edges, values) = network_grid(center, unit, (7, 3000.0));
-    let network = engine
-        .add_network(
-            &mercator,
-            &edges,
-            None,
-            None,
-            None,
-            &network_style(4.0, (18.0, 0.4), 720.0),
-        )
-        .expect("a network");
+    let network = engine.add_network_at(&mercator, &edges, None).expect("a network");
 
-    engine.set_network_values(network, &values);
+    engine.style_network(network, &network_style(4.0, (18.0, 0.4), 720.0));
+
+    engine.set_network_values(network, Some(values.into()));
     set_camera(&mut engine, CENTER.0, CENTER.1, 10.0, 70.0, 30.0);
     draw_loaded(&mut engine);
 

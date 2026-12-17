@@ -9,7 +9,6 @@ use crate::layer::{Frame, Layer};
 use isard_engine::layer::SceneLayer;
 use isard_graphic_engine::renderer::draw::DrawList;
 pub use isard_layers::networks::layer::NetworkLayer as SceneNetwork;
-use isard_layers::networks::style::NetworkStyle;
 
 /// The scene's network layer (which it derefs to)
 pub struct NetworkLayer {
@@ -36,11 +35,9 @@ impl NetworkLayer {
         engine: &crate::engine::Engine,
         (mercator, edges): (&[f64], &[u32]),
         lines: Option<(&[u32], &[f64])>,
-        costs: Option<&[f32]>,
-        style: NetworkStyle,
     ) -> Result<Self, String> {
         Ok(Self {
-            scene: SceneNetwork::new(&engine.shared.memory, mercator, edges, lines, costs, style)?,
+            scene: SceneNetwork::new(&engine.shared.memory, mercator, edges, lines)?,
         })
     }
 }

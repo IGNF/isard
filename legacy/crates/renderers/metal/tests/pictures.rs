@@ -43,7 +43,6 @@ use isard_layers::imagery::projector::Projector;
 use isard_layers::labels::layer::SymbolLayer;
 use isard_layers::labels::placement as symbols_core;
 use isard_layers::networks::layer::NetworkLayer;
-use isard_layers::networks::style::NetworkStyle;
 use isard_layers::relief::kept::KeptAltitudes;
 use isard_layers::relief::terrain_levels;
 use isard_layers::vector_tiles::mesh as vector_tiles;
@@ -1019,10 +1018,11 @@ fn network() {
     let gpu = renderer.memory();
     let center = mercator_center();
     let (mercator, edges, values) = network_grid(center, unit_at(center), (6, 80.0));
-    let style = NetworkStyle::from_floats(&network_style(6.0, (0.0, 0.0), 600.0)).expect("a style");
-    let mut network = NetworkLayer::new(gpu, &mercator, &edges, None, None, style).expect("a network");
+    let mut network = NetworkLayer::new(gpu, &mercator, &edges, None).expect("a network");
 
-    network.set_values(gpu, &values);
+    network.set_style(gpu, &network_style(6.0, (0.0, 0.0), 600.0));
+
+    network.set_values(gpu, Some(&values));
 
     let camera = camera();
     let view = camera.view();
@@ -1074,10 +1074,11 @@ fn network_over_relief() {
     let list = ground.list(index, &ground_view(&view));
     let center = mercator_center();
     let (mercator, edges, values) = network_grid(center, unit_at(center), (7, 3000.0));
-    let style = NetworkStyle::from_floats(&network_style(4.0, (18.0, 0.4), 720.0)).expect("a style");
-    let mut network = NetworkLayer::new(gpu, &mercator, &edges, None, None, style).expect("a network");
+    let mut network = NetworkLayer::new(gpu, &mercator, &edges, None).expect("a network");
 
-    network.set_values(gpu, &values);
+    network.set_style(gpu, &network_style(4.0, (18.0, 0.4), 720.0));
+
+    network.set_values(gpu, Some(&values));
 
     let frame = Frame {
         relief: relief_of(&relief),

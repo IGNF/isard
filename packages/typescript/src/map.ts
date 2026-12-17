@@ -60,7 +60,7 @@ import { CustomLayer, type CustomLayerInterface } from './layers/custom.ts';
 import type { Layer } from './layers/layers.ts';
 import { ShaderLayer, type ShaderLayerOptions } from './layers/shader.ts';
 import { createCanvas, labelCanvas, watchPixelRatio } from './map/canvas.ts';
-import { checkBasemap, report, validateNetwork } from './map/checks.ts';
+import { checkBasemap, report } from './map/checks.ts';
 import { Clock } from './map/clock.ts';
 import { Credits } from './map/credits.ts';
 import { DescriptionState } from './map/description-state.ts';
@@ -81,7 +81,6 @@ import { type BasemapWorkers, defaultWorkerUrl } from './map/workerpool.ts';
 import { MapWorkers } from './map/workers.ts';
 import { type MapXRSession, startXR, type XROptions, xrSupported } from './map/xr.ts';
 import { GeoMapApi } from './map.api.ts';
-import { NetworkLayer } from './networks/network.ts';
 import { GroundLayer, type GroundOptions } from './relief/ground.ts';
 import { setServicesUrl } from './services/module.ts';
 import { atmosphereSettings, type Settings, terrainSettings } from './settings.ts';
@@ -102,7 +101,6 @@ import type {
   MapMemory,
   MapReport,
   MapReportOptions,
-  NetworkOptions,
   PhotoOptions,
   PickOptions,
   Point,
@@ -136,8 +134,6 @@ const MIN_MEMORY = 64 * 2 ** 20;
 
 /** A network's defaults: the values past which it is unreached (half an hour of travel, in seconds), its halo's
  * opacity at the middle of a line (a glow, not a second line) */
-const NETWORK_MAX = 1800;
-const NETWORK_HALO_OPACITY = 0.11;
 
 /** A layer whose picked features come back with their properties (lines, circles, fills, extrusions, 3D Tiles…) */
 const hasFeatures = (layer: Layer): layer is Layer & { featureAt(index: number, node?: number): Feature | undefined } =>
@@ -1314,23 +1310,6 @@ export class GeoMap extends GeoMapApi {
    * (IGEOLO, or a frame's coverage section) as a raster layer; the file read whole, its blocks decoded in the workers */
   addNitf(options: NitfOptions): Promise<RasterLayer[]> {
     return nitfLayers(this, options);
-  }
-
-  /** Line network colored by a value per node; `layer.setValues` recolors it in one texture upload */
-  addNetwork(options: NetworkOptions): NetworkLayer {
-    const { nodes, edges, lines, costs, edgeWidths, width = 2, max = NETWORK_MAX, contour = 0, opacity = 1 } = options;
-    const {
-      halo = 0,
-      haloOpacity = NETWORK_HALO_OPACITY,
-      ramp,
-      unreachedColor = 'rgba(140, 140, 140, 0.25)',
-      fade = 0,
-    } = options;
-    const style = { width, max, contour, opacity, halo, haloOpacity, ramp, unreachedColor, fade };
-
-    validateNetwork(nodes, edges);
-
-    return this.place(new NetworkLayer(this, { nodes, edges, lines }, costs, style, edgeWidths), options.before);
   }
 
   /**

@@ -20,7 +20,7 @@
 //! each into its target (`Resources::offscreen`).
 
 use super::levels::{level_at, levels};
-use super::style::NetworkStyle;
+use super::style::{LineStyle, NetworkStyle};
 use super::{check_edges, clamp_costs, default_ramp, edge_scales};
 use crate::Frame;
 use glam::DVec2;
@@ -121,8 +121,9 @@ pub enum Halo {
 /// A network layer: nodes and edges (their lines cut into pieces, at a few levels of detail), the node values that
 /// color them
 pub struct NetworkLayer {
-    /// Current style, set by `setNetworkStyle`
-    pub style: NetworkStyle,
+    /// The numbers of its current style (`set_style`), and that style's ramp, uploaded again only when it changes
+    style: LineStyle,
+    ramp: Option<Vec<(f64, String)>>,
     overlay: Overlay,
     /// The uniforms of the lines' pass, then the halo's (`SLOT` apart)
     uniforms: Buffer,
@@ -132,7 +133,7 @@ pub struct NetworkLayer {
     edges: Table,
     costs: Table,
     scales: Table,
-    ramp: Table,
+    ramp_table: Table,
     with_costs: bool,
     /// Mercator origin of the piece positions, and the extent the relief is read over
     origin: DVec2,
@@ -154,7 +155,8 @@ pub struct NetworkLayer {
 impl NetworkLayer {
     /// `mercator`: node positions in Mercator [0, 1] (y towards the south), interleaved; `edges`: node index pairs,
     /// interleaved; `lines`: the line of each edge from A to B (offsets of edge `e`'s points: `start[e] .. start[e +
-    /// 1]`, points in Mercator, interleaved); `costs`: per edge, the cost of travelling it from A to B then from B to A
+    /// 1]`, points in Mercator, interleaved). Drawn by the default style, its values interpolated along its edges, until
+    /// `set_style` and `set_costs` say otherwise
     ///
     /// # Errors
     ///
@@ -165,8 +167,6 @@ impl NetworkLayer {
         mercator: &[f64],
         edges: &[u32],
         lines: Option<(&[u32], &[f64])>,
-        costs: Option<&[f32]>,
-        style: NetworkStyle,
     ) -> Result<Self, String> {
         let nodes = mercator.len() / 2;
 
@@ -203,15 +203,16 @@ impl NetworkLayer {
                 grid.min + DVec2::new(f64::from(grid.cols), f64::from(grid.rows)) * grid.size,
             )
         });
-        let mut layer = Self {
-            style,
+        let layer = Self {
+            style: NetworkStyle::default().lines(),
+            ramp: None,
             overlay: Overlay::new(gpu),
             uniforms: gpu.uniforms(2 * u64::from(SLOT)),
             values: Rc::new(gpu.table(TableFormat::R32Float, nodes)?),
             edges: edge_table,
             costs: gpu.table(TableFormat::Rg32Float, edge_count)?,
             scales: gpu.table(TableFormat::R32Float, edge_count)?,
-            ramp: gpu.table(TableFormat::Rgba8, RAMP_TEXELS)?,
+            ramp_table: gpu.table(TableFormat::Rgba8, RAMP_TEXELS)?,
             with_costs: false,
             origin,
             extent,
@@ -227,19 +228,31 @@ impl NetworkLayer {
         };
 
         // Unreached until the first values
-        layer.set_values(gpu, &vec![-1.0; nodes]);
-        layer.set_costs(gpu, costs);
+        layer.set_values(gpu, None);
         layer.set_scales(gpu, None);
-        layer.set_ramp(gpu, None);
+        gpu.write_table(&layer.ramp_table, &default_ramp());
 
         Ok(layer)
     }
 
-    /// One value per node, in node order; negative (or 1e30 and above) = unreached
-    pub fn set_values(&self, gpu: &dyn Gpu, values: &[f32]) {
-        let n = values.len().min(self.nodes);
+    /// How it is drawn; its ramp's colors to the GPU when they changed
+    pub fn set_style(&mut self, gpu: &dyn Gpu, style: &NetworkStyle) {
+        self.style = style.lines();
+        if self.ramp != style.ramp {
+            self.ramp.clone_from(&style.ramp);
+            gpu.write_table(&self.ramp_table, &style.ramp_texels().unwrap_or_else(default_ramp));
+        }
+    }
 
-        gpu.write_table(&self.values, bytemuck::cast_slice(&values[..n]));
+    /// One value per node, in node order; negative (or 1e30 and above) = unreached. None: every node unreached
+    pub fn set_values(&self, gpu: &dyn Gpu, values: Option<&[f32]>) {
+        if let Some(values) = values {
+            let count = values.len().min(self.nodes);
+
+            gpu.write_table(&self.values, bytemuck::cast_slice(&values[..count]));
+        } else {
+            gpu.write_table(&self.values, bytemuck::cast_slice(&vec![-1.0f32; self.nodes]));
+        }
     }
 
     /// Per edge, the cost of travelling it from A to B then from B to A (Infinity: closed that way); None: values
@@ -257,14 +270,6 @@ impl NetworkLayer {
             &self.scales,
             bytemuck::cast_slice(&edge_scales(scales, self.edge_count)),
         );
-    }
-
-    /// Colors of the values from 0 to the maximum: `RAMP_TEXELS` RGBA texels; None: the default ramp, green to red
-    pub fn set_ramp(&self, gpu: &dyn Gpu, rgba: Option<&[u8]>) {
-        let default = default_ramp();
-        let data = rgba.filter(|r| r.len() >= RAMP_TEXELS * 4).unwrap_or(&default);
-
-        gpu.write_table(&self.ramp, &data[..RAMP_TEXELS * 4]);
     }
 
     /// The node values (R32F, a table), read by layers colored by them
@@ -489,7 +494,7 @@ impl NetworkLayer {
                     Some(self.edges.object()),
                     Some(self.costs.object()),
                     Some(self.scales.object()),
-                    Some(self.ramp.object()),
+                    Some(self.ramp_table.object()),
                 ],
             )
             .at(slot * SLOT),
