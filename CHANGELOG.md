@@ -41,12 +41,6 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
-- The raster layers draped on the ground are composed into a page a tile (`isard-graphic-engine`'s
-  `renderer::draping`), off the frame and only when what a tile shows changes, then the ground reads one page a tile:
-  the cost of a fragment of the ground no longer grows with the number of layers. Consecutive layers shown in the same
-  columns of the canvas make one draw of the ground whatever their number; past four layers the ground was drawn twice,
-  the second over other tiles, which fought the first in depth over the relief (streaks): gone.
-
 - A GeoJSON symbol layer's labels (`map.addSymbols`) are shaped by the engine, as a vector tile's are: the page
   evaluates the layer's style for each feature and gives it to `labelFeatures` (`isard-layers::labels::features`), which
   shapes the texts and lays out the icons with the vector tiles' code and packs their glyphs; the engine reads the glyph
@@ -512,6 +506,18 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   engine's `addGlyphs` export (the page's labels take their glyphs from the engine's glyph ranges; the native picture
   test still fills the atlas through `Engine::add_glyphs`). The native app sets its labels' style as a `SymbolStyle`
   rather than eight positional values.
+- The raster layers draped on the ground are composed into a page a tile (`isard-graphic-engine`'s
+  `renderer::draping`), off the frame and only when what a tile shows changes, then the ground reads one page a tile:
+  the cost of a fragment of the ground no longer grows with the number of layers. Consecutive layers shown in the same
+  columns of the canvas make one draw of the ground whatever their number; past four layers the ground was drawn twice,
+  the second over other tiles, which fought the first in depth over the relief (streaks): gone.
+  The composed pages have their mipmaps, computed after the frame's compositions all at once (one dispatch a level on
+  wgpu, the blit encoder on Metal): a group's layers seen from afar fade to their mean color instead of shimmering, as
+  a single layer still reads its own pool at its only level. The ground reads a page one level sharper than the screen's
+  derivatives give: its first level down to two texels a pixel, as sharp as before, the smaller ones past that, towards
+  the horizon. At most 64 pages are composed again a frame (a burst of
+  tiles arriving, an opacity dragged), the others a frame or a few later; a new page is composed at once. The models'
+  and pictures' mipmaps on wgpu are computed the same way (compute instead of a render pass a level).
 
 ### Added
 

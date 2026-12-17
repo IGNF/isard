@@ -76,14 +76,15 @@ impl Pool {
     }
 
     /// A pool of `slots` slots (2 at least: an array of one layer is seen as a plain image) of `side` texels in RGBA8
-    /// that passes draw into (`Gpu::target_layers`), made in `gpu`'s memory, empty: composed pages
+    /// that passes draw into (`Gpu::target_layers`), with their mipmaps (drawn after each pass into a slot), made in
+    /// `gpu`'s memory, empty: composed pages
     ///
     /// # Errors
     ///
     /// A pool past the GPU's targets
     pub fn targets(gpu: &dyn Gpu, side: u32, slots: usize) -> Result<Self, String> {
         let slots = slots.clamp(2, usize::from(u16::MAX));
-        let image = gpu.target_layers(TargetFormat::Colors, (side.max(1), side.max(1)), slots as u32)?;
+        let image = gpu.target_layers(TargetFormat::Colors, (side.max(1), side.max(1)), slots as u32, true)?;
 
         Ok(Self::of(image, side, slots))
     }

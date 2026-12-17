@@ -531,9 +531,19 @@ impl Gpu for Memory {
         Ok(Image::new(id, self.released.clone()))
     }
 
-    fn target_layers(&self, format: TargetFormat, (width, height): (u32, u32), layers: u32) -> Result<Image, String> {
+    fn target_layers(
+        &self,
+        format: TargetFormat,
+        (width, height): (u32, u32),
+        layers: u32,
+        mipmapped: bool,
+    ) -> Result<Image, String> {
         if width > MAX_SIDE || height > MAX_SIDE {
             return Err(format!("a target of {width} × {height}, past {MAX_SIDE}"));
+        }
+        // Its mipmaps made by the blit encoder (`MetalCommands::pass`), colors only as on wgpu
+        if mipmapped && format != TargetFormat::Colors {
+            return Err(format!("a target of {format:?} mipmapped"));
         }
 
         let descriptor = MTLTextureDescriptor::new();
@@ -545,6 +555,9 @@ impl Gpu for Memory {
             descriptor.setWidth(width.max(1) as usize);
             descriptor.setHeight(height.max(1) as usize);
             descriptor.setArrayLength(layers.max(1) as usize);
+            if mipmapped {
+                descriptor.setMipmapLevelCount(width.max(height).max(1).bit_width() as usize);
+            }
         }
         descriptor.setStorageMode(MTLStorageMode::Private);
         descriptor.setUsage(MTLTextureUsage::RenderTarget | MTLTextureUsage::ShaderRead);
