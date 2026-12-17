@@ -9029,6 +9029,42 @@
     {
       "api": {
         "function": true,
+        "internal": true,
+        "module": "geodesy-texts"
+      },
+      "async": false,
+      "doc": "The coordinates control's texts for a position in a CRS, `[shown, copied]`: after `label` if one,\n`X 652 000  Y 6 862 000` (or `lon …  lat …` if `geographic`), and `652000 6862000`, `decimals` decimals each; a dash\nand nothing to copy where the position is not finite",
+      "export": "coordinatesText",
+      "flags": [],
+      "kind": "function",
+      "name": "coordinates_text",
+      "params": [
+        {
+          "name": "label",
+          "type": "&str"
+        },
+        {
+          "name": "geographic",
+          "type": "bool"
+        },
+        {
+          "name": "x",
+          "type": "f64"
+        },
+        {
+          "name": "y",
+          "type": "f64"
+        },
+        {
+          "name": "decimals",
+          "type": "u32"
+        }
+      ],
+      "returns": "Vec<String>"
+    },
+    {
+      "api": {
+        "function": true,
         "module": "geodesy"
       },
       "async": false,
@@ -9619,6 +9655,30 @@
         }
       ],
       "returns": "Vec<f64>"
+    },
+    {
+      "api": {
+        "function": true,
+        "internal": true,
+        "module": "geodesy-texts"
+      },
+      "async": false,
+      "doc": "The coordinates control's texts for a position in MGRS to the metre, `[shown, copied]`:\n`MGRS 31U DQ 47923 12135` and `31U DQ 47923 12135`; `MGRS –` and nothing to copy out of 80° S to 84° N",
+      "export": "mgrsCoordinatesText",
+      "flags": [],
+      "kind": "function",
+      "name": "mgrs_coordinates_text",
+      "params": [
+        {
+          "name": "lon",
+          "type": "f64"
+        },
+        {
+          "name": "lat",
+          "type": "f64"
+        }
+      ],
+      "returns": "Vec<String>"
     },
     {
       "api": {
@@ -11017,6 +11077,30 @@
         }
       ],
       "returns": "String"
+    },
+    {
+      "api": {
+        "function": true,
+        "internal": true,
+        "module": "geodesy-texts"
+      },
+      "async": false,
+      "doc": "The coordinates control's texts for a position in UTM, `[shown, copied]`: `UTM 31N 447924 5412136` and\n`31N 447924 5412136`; `UTM –` and nothing to copy out of 80° S to 84° N",
+      "export": "utmCoordinatesText",
+      "flags": [],
+      "kind": "function",
+      "name": "utm_coordinates_text",
+      "params": [
+        {
+          "name": "lon",
+          "type": "f64"
+        },
+        {
+          "name": "lat",
+          "type": "f64"
+        }
+      ],
+      "returns": "Vec<String>"
     },
     {
       "api": {

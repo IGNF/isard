@@ -335,7 +335,10 @@ export const BUDGETS = {
   //      measured (its WebAssembly 75 KB raw)
   // 58.6 the proj4 reader moved here from the geodesy module (slice 10.2), its numbers read by the WKT's parser of
   //      decimals: 55.8 KB measured (its WebAssembly 90 KB raw)                                              +8.2
-  isard_geodesy_texts: 58.6,
+  // 62.0 the coordinates control's text written there (slice 25.3: `isard_widgets::coordinates` on
+  //      `isard_geodesy::coordinate_text`, the texts handed back as strings), here rather than in the map module that
+  //      every map compiles: 59.0 KB measured (its WebAssembly 95 KB raw)                                   +3.4
+  isard_geodesy_texts: 62.0,
   /** The features module (bindings/features on crates/technique/data: a GeoArrow table's geometry column read from its
    * buffers, WKB included), embedded in base64 in a module of the package and compiled with the first table a feature
    * layer is given, with its bindings */
