@@ -41,8 +41,8 @@ pub struct Attempt<'a> {
     /// Its URL (`data::tile_url`), unless the application's loader draws it
     pub url: &'a str,
     pub loader: Option<&'a TileLoader>,
-    /// A tile of another grid: its plan, none where the source has nothing (`RasterOptions::grid`)
-    pub plan: Option<Option<&'a Plan>>,
+    /// A tile of another grid: its plan, or nothing there (`RasterOptions::grid`)
+    pub grid: GridTile<'a>,
     /// Altitudes rather than an image: the relief's source, its altitudes raised by the geoid height or not, and the
     /// no-data under which they are none
     pub relief: Option<(&'a Relief, bool, f32)>,
@@ -57,6 +57,17 @@ pub struct Attempt<'a> {
     pub reload: bool,
     /// Asked first: a tile of the screen's center
     pub urgent: bool,
+}
+
+/// A tile in its source's grid (`RasterOptions::grid`)
+#[derive(Clone, Copy)]
+pub enum GridTile<'a> {
+    /// A Web Mercator tile of the source itself
+    Mercator,
+    /// A tile of another grid, drawn from the source tiles of its plan
+    Planned(&'a Plan),
+    /// A tile of another grid where the source has nothing
+    Outside,
 }
 
 /// One attempt at a tile
@@ -79,8 +90,10 @@ pub async fn attempt(attempt: &Attempt<'_>) -> Result<Pixels, Fetch> {
             .ok_or(Fetch::Missing);
     }
 
-    if let Some(plan) = attempt.plan {
-        return mosaic(attempt, plan.ok_or(Fetch::Missing)?).await.map(Pixels::Mosaic);
+    match attempt.grid {
+        GridTile::Mercator => {}
+        GridTile::Planned(plan) => return mosaic(attempt, plan).await.map(Pixels::Mosaic),
+        GridTile::Outside => return Err(Fetch::Missing),
     }
 
     if let Some(loader) = attempt.loader {

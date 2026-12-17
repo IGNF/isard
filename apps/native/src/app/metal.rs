@@ -910,8 +910,7 @@ impl Drawing {
         // Within the map's budgets: the tiles least recently drawn past them given back
         map.keep_to_budgets();
 
-        dispatch(&self.renderer, map, &view)?;
-        draw_raster_slots(&self.renderer, map, &view)?;
+        dispatch(&self.renderer, map, &view).and_then(|()| draw_raster_slots(&self.renderer, map, &view))?;
         let loading = loading || waiting || tiles_waiting;
 
         map.ground.upload(gpu);

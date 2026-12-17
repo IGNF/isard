@@ -85,6 +85,7 @@ pub struct Grid {
 
 impl Grid {
     /// The grid of `matrices` over `bounds` (longitudes and latitudes) in `crs`
+    #[must_use]
     pub fn new(matrices: Vec<Matrix>, bounds: Option<[f64; 4]>, mut crs: Box<dyn SourceCrs>) -> Self {
         Self {
             reprojection: Reprojection::new(matrices, bounds, crs.as_mut()),
@@ -529,7 +530,11 @@ impl<C> RasterSource<C> {
                     tile,
                     url: &url,
                     loader: loader.as_ref(),
-                    plan: plan.as_ref().map(Option::as_ref),
+                    grid: match &plan {
+                        None => fetch::GridTile::Mercator,
+                        Some(Some(plan)) => fetch::GridTile::Planned(plan),
+                        Some(None) => fetch::GridTile::Outside,
+                    },
                     relief: elevation.as_ref().map(|relief| (relief, geoid, no_data)),
                     image: (size, &blank),
                     decoders: &decoders,
