@@ -317,6 +317,34 @@ fn raster_alone() {
     compare("raster-alone", &frame);
 }
 
+/// Four raster layers over the hill's relief, tilted: each its deepest level (enlarged past it), opacity and
+/// saturation. The characterization of the ground's layers composited over each other, recorded while each fragment
+/// of the ground still sampled every layer (before slice 15 composed them into pages)
+#[test]
+fn raster_layers_over_relief() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+
+    serve(Rc::new(Server));
+    set_hill(&mut engine);
+    // Deepest level, opacity, saturation
+    for (max_z, opacity, saturation) in [(19, 1.0, 1.0), (8, 0.6, 0.0), (12, 0.5, 1.0), (5, 0.4, 0.5)] {
+        engine.add_raster(TILES.to_owned(), None, 0, max_z, opacity, saturation, None, None, None, None, None);
+    }
+    set_camera(&mut engine, CENTER.0, CENTER.1, 10.0, 70.0, 30.0);
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("raster-layers-over-relief", &frame);
+}
+
 /// The backdrop alone: the globe seen from afar, no layer, space behind it (its sky, stars, the halo round its
 /// silhouette) and its plain sphere: the picture `isard-metal` draws from the scene's backdrop too
 #[test]
