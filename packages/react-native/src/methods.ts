@@ -160,6 +160,7 @@ export const METHODS = [
   'decoderModuleUrl',
   'defaultWorkerCount',
   'defaultWorkerUrl',
+  'defenseModule',
   'defineIsardMap',
   'defined',
   'delete',

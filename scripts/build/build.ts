@@ -168,6 +168,13 @@ const MODULES: { name: string; crate: string; cargo: string[]; bindgen?: string[
     why: "Panoramax's photos and sequences read from its STAC API through the page's fetch (`imagery/panoramax.api.ts`) on crates/domain/layers, through bindings/panoramax, compiled at the first Panoramax call",
   },
   {
+    name: 'isard_defense',
+    crate: 'isard_bindings_defense',
+    cargo: ['-p', 'isard-bindings-defense'],
+    // Embedded in the package as base64 (below), not a file next to the bundles
+    why: "a military plan's tactical graphics (`defense/module.api.ts`) on crates/domain/layers, through bindings/defense, compiled at their first call",
+  },
+  {
     name: 'isard_services',
     crate: 'isard_bindings_services',
     cargo: ['-p', 'isard-bindings-services'],
@@ -182,6 +189,7 @@ const EMBEDDED = new Set([
   'isard_map',
   'isard_imagery',
   'isard_panoramax',
+  'isard_defense',
 ]);
 const wasmOf = (name: string) => `${bindings}/${name}_bg.wasm`;
 

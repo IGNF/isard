@@ -390,6 +390,11 @@ export const BUDGETS = {
   //       and its promises, the request rules, serde_json and the STAC answers' readers), paid at the first Panoramax
   //       read or photo only; `panoramaxStyle()` asks for no module
   isard_panoramax: 102.2,
+  /** The defense module (bindings/defense on crates/domain/layers' defense: a military plan's tactical graphics),
+   * embedded in base64 in a module of the package and compiled at its first call, with its bindings */
+  // 92.8 set with the module (slice 23.3): 88.4 KB measured (its WebAssembly and bindings 213 KB raw: serde_json and
+  //      the readers of the graphics crossing as JSON), paid at the first tactical graphic only
+  isard_defense: 92.8,
   /** The package's modules (every .js under dist, its folders included, but the workers and the bindings in dist/wasm,
    * budgets of their own), all together; each gzipped on its own here, smaller minified in an application's bundle, and many in it
    * only when imported */
@@ -600,6 +605,7 @@ export const checkSizes = (): boolean => {
     isard_map: ['wasm/isard_map_wasm.js', 'wasm/isard_map.js'],
     isard_imagery: ['wasm/isard_imagery_wasm.js', 'wasm/isard_imagery.js'],
     isard_panoramax: ['wasm/isard_panoramax_wasm.js', 'wasm/isard_panoramax.js'],
+    isard_defense: ['wasm/isard_defense_wasm.js', 'wasm/isard_defense.js'],
     modules,
     bindings: ['wasm/isard_webgpu.js', 'wasm/isard_points.js'],
     'other bindings': [

@@ -3,7 +3,7 @@
 import type { SymbolLayer } from '../cartography/symbols.api.ts';
 import type { FillLayer, LineLayer } from '../data/features.api.ts';
 import type { GeoMap } from '../map.ts';
-import type { TacticalGraphic, TacticalProperties } from './tactical.ts';
+import type { TacticalGraphic, TacticalProperties } from './module.api.ts';
 
 export interface TacticalGraphicsOptions {
   /** CSS pixels (default 2.5) */

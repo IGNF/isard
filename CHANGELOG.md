@@ -7,6 +7,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- `isard-layers::defense::tactical`: a military plan's tactical graphics computed in Rust (a symbol code read, its
+  lines, arrows, areas and labels from its control points), for the native applications as for the page.
+  `isard/military`'s `tacticalGraphic`, `tacticalKind` and `mergeTactical` are generated over it (a module of their
+  own, `isard_defense_bg.wasm`, embedded in the package and compiled at the first graphic), in place of the SDK's
+  hand-written TypeScript; the same graphics, checked against those recorded before (`tests/fixtures/tactical.json`).
+
 - `Tiles3dLayer.coverage(area)`: where the layer's tiles stand inside a box, read from the tree the layer streams (down
   to its external tilesets' children: the cities of the IGN's Bâtiments 3D), its tilesets there read whether in view or
   not. The vector tiles' `buildings3d` takes it, in place of a second download of the `tileset.json` by the page
