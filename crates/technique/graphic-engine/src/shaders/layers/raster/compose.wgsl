@@ -5,13 +5,18 @@
 @group(1) @binding(1) var tiles_sampler: sampler;
 @group(1) @binding(2) var tiles: texture_2d_array<f32>;
 
+// The mip level read, one sharper than the derivatives give: a page keeps its first level down to two texels a pixel
+// (a linear sample covers them: what a screen of one pixel a point shows of a page made for two), and its smaller
+// levels only past that, towards the horizon
+const SHARPER_LEVEL: f32 = -1.0;
+
 @fragment
 fn fragment(in: Out) -> @location(0) vec4<f32> {
   let x = in.position.x;
   // Sampled first, whatever the slot (then dropped; slot < 0 = none), as the derivatives that choose the mip level ask:
   // between the levels of a composed page (its mipmaps), at the only level of a layer's own pool
-  let front = textureSample(tiles, tiles_sampler, in.uv.xy, i32(max(in.slot.x, 0.0)));
-  let back = textureSample(tiles, tiles_sampler, in.uv.zw, i32(max(in.slot.y, 0.0)));
+  let front = textureSampleBias(tiles, tiles_sampler, in.uv.xy, i32(max(in.slot.x, 0.0)), SHARPER_LEVEL);
+  let back = textureSampleBias(tiles, tiles_sampler, in.uv.zw, i32(max(in.slot.y, 0.0)), SHARPER_LEVEL);
 
   // The ground alone (no raster layer): its depth, no color; and nothing out of its columns
   if (ground_draw.range.z == 0.0 || x < ground_draw.look.z || x > ground_draw.look.w) {

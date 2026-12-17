@@ -48,7 +48,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   the second over other tiles, which fought the first in depth over the relief (streaks): gone.
   The composed pages have their mipmaps, computed after the frame's compositions all at once (one dispatch a level on
   wgpu, the blit encoder on Metal): a group's layers seen from afar fade to their mean color instead of shimmering, as
-  a single layer still reads its own pool at its only level. At most 64 pages are composed again a frame (a burst of
+  a single layer still reads its own pool at its only level. The ground reads a page one level sharper than the screen's
+  derivatives give: its first level down to two texels a pixel, as sharp as before, the smaller ones past that, towards
+  the horizon. At most 64 pages are composed again a frame (a burst of
   tiles arriving, an opacity dragged), the others a frame or a few later; a new page is composed at once. The models'
   and pictures' mipmaps on wgpu are computed the same way (compute instead of a render pass a level).
 
