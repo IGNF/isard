@@ -63,9 +63,18 @@ cargo run --release -p isard-native -- --center 2.3517,48.8567 --zoom 18.9 --pit
   "camera": {"position": [2.351269, 48.856956], "height": 1.6, "direction": 119, "tilt": 26.5, "fov": 43, "range": 300}}'
 ```
 
-Videos are not shown natively yet: they need a native video source (frames decoded with their time: AVFoundation on
-Apple's systems, GStreamer or FFmpeg elsewhere) behind a port of the host; a drone video's metadata is already read in
-Rust (`isard_layers::imagery::klv`).
+`--video JSON` plays a video in the scene, taking `map.addVideo`'s options as JSON (the video and its `klv` metadata
+each a URL or a file's path; a `camera` or `corners` as on the page), on either backend. Its frames come from the
+`VideoDecode` port of `isard-system`: AVFoundation on Apple's systems; on Linux and Windows the option answers "videos
+are not available on this OS yet" (GStreamer or FFmpeg, Media Foundation: to come). The map's clock drives the video
+(the frame shown is the one at the map's time, the video looping), as Cesium's `VideoSynchronizer` does; a screenshot
+shows its first frame. The drone-video example's file, thrown from its metadata's cameras:
+
+```sh
+cargo run --release -p isard-native -- --center -104.851006,41.106802 --zoom 18 --pitch 50 --bearing 52.61 \
+  --video '{"video": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v5/drone/truck.mp4",
+  "klv": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v5/drone/truck.klv"}'
+```
 
 On macOS, `--backend metal` draws the map on Metal without wgpu (#528): the engine without a GPU (`isard-engine`'s
 `Map`, its frame prepared there) drawn by `isard-metal` from the frame's graph into the window's `CAMetalLayer`: the
@@ -176,8 +185,7 @@ The engine's layers that are not built natively ([#516](https://github.com/IGNF/
 - **models** and **point clouds** in the application (the engine draws them natively, the application adds none yet;
   3D Tiles it adds, `--tiles3d`);
 - **the page's raw WebGPU custom layers** (its own `GPUDevice`; its WGSL layers are native, `add_wgsl_layer`) and
-  **the page's images and videos** (projectors, quads, panoramas
-  fed from a video or a canvas);
+  **the page's images** fed from a canvas (projectors, quads, panoramas);
 - **immersive sessions** (WebXR);
 - **picking's details** (`describePick`'s JavaScript value): the hit itself is native (`take_pick`), not used here.
 

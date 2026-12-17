@@ -75,6 +75,10 @@ Usage: isard-native [options]
                            ({\"image\": URL or path, \"camera\": {...}, \"opacity\": 0.8}; again for more), on either backend
   --panoramas JSON         360° photos as panoramas, map.addPanoramas' options ({\"photos\": [{\"url\", \"lonLat\",
                            \"heading\"}], \"backgroundDistance\"}), the first shown, on either backend
+  --video JSON             a video in the scene, map.addVideo's options ({\"video\": URL or path, \"klv\": URL or path}
+                           for a drone's video thrown from its metadata's cameras, or with a \"camera\" or \"corners\";
+                           again for more), playing on the map's clock and looping, its first frame in a
+                           screenshot, on either backend (macOS)
   --trees --lamps --furniture   the trees, the street lamps, the street furniture placed in the basemap's tiles
                            around the view, as the SDK's `trees()`, `lamps()`, `furniture()`, on either backend
 
@@ -122,6 +126,8 @@ struct Options {
     projected_images: Vec<String>,
     /// 360° photos as panoramas, `map.addPanoramas`' options as JSON (`--panoramas`)
     panoramas: Option<String>,
+    /// Videos in the scene, `map.addVideo`'s options as JSON (`--video`)
+    videos: Vec<String>,
 }
 
 impl Options {
@@ -147,6 +153,7 @@ impl Options {
             models: Vec::new(),
             projected_images: Vec::new(),
             panoramas: None,
+            videos: Vec::new(),
         };
         let number = |value: Option<String>, name: &str| {
             value
@@ -229,6 +236,7 @@ impl Options {
                     .projected_images
                     .push(args.next().ok_or("--projected-image: its options as JSON")?),
                 "--panoramas" => options.panoramas = Some(args.next().ok_or("--panoramas: their options as JSON")?),
+                "--video" => options.videos.push(args.next().ok_or("--video: its options as JSON")?),
                 "--profile" => options.profile = Some(PROFILE_WAIT_MS),
                 "--help" | "-h" => return Err(HELP.into()),
                 other => match other.strip_prefix("--profile=") {
@@ -346,7 +354,9 @@ impl App {
                 return;
             }
         }
-        running.map.update(&mut running.engine);
+        running.map.update(&mut running.engine, now);
+        // A video playing shows its next frame at the map's next one
+        again |= running.map.plays();
 
         let drawn = cpu_time::ThreadTime::now();
 
@@ -590,7 +600,7 @@ fn open(engine: &mut Engine, options: &Options, wake: &Wake) -> Result<Map, Stri
 
         engine.set_scene_image_place(id, &place)?;
         engine.set_scene_image_opacity(id, projected.opacity.unwrap_or(1.0));
-        engine.set_scene_image_frame(id, &image);
+        engine.set_scene_image_frame(id, image.pixels(), image.dimensions());
     }
     // Shown once the relief under it is known (`Map::update`)
     if let Some(json) = &options.panoramas {
@@ -599,6 +609,21 @@ fn open(engine: &mut Engine, options: &Options, wake: &Wake) -> Result<Map, Stri
 
         engine.set_panorama_opacity(id, shown.opacity);
         map.panorama = Some((id, shown));
+    }
+    for json in &options.videos {
+        let video = imagery::video(json, &images, options.screenshot.is_some())?;
+        let id = engine.add_scene_image()?;
+        let place = match &video.options.corners {
+            Some(corners) => serde_json::json!({ "corners": corners }),
+            None => serde_json::json!({ "camera": video.options.camera }),
+        };
+
+        engine.set_scene_image_place(id, &place.to_string())?;
+        engine.set_scene_image_opacity(id, video.options.opacity.unwrap_or(1.0));
+        if !video.klv.is_empty() {
+            engine.set_scene_image_klv(id, &video.klv);
+        }
+        map.videos.push((id, video));
     }
 
     Ok(map)
@@ -762,7 +787,7 @@ fn screenshot(options: &Options, path: &str) -> Result<(), String> {
             return Err(format!("still loading after {} s", SCREENSHOT_TIMEOUT.as_secs()));
         }
         run_tasks();
-        map.update(&mut engine);
+        map.update(&mut engine, 0.0);
 
         let loading = engine.render();
 
@@ -818,6 +843,7 @@ pub fn main() {
             street_wind: options.street_wind,
             projected_images: options.projected_images.clone(),
             panoramas: options.panoramas.clone(),
+            videos: options.videos.clone(),
         };
 
         if let Err(error) = metal::run(metal) {

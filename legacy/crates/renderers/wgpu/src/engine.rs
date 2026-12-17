@@ -697,3 +697,13 @@ pub struct FollowAsks {
     /// turn, a retry
     pub wake: Option<f64>,
 }
+
+/// Natively, the application loads a basemap's sprite at the screen's density
+#[cfg(not(target_arch = "wasm32"))]
+impl Engine {
+    /// Device pixels per CSS pixel, as last given to `resize`
+    #[must_use]
+    pub fn pixel_ratio(&self) -> f64 {
+        self.pixel_ratio
+    }
+}

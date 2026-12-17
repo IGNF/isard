@@ -105,8 +105,6 @@ export interface TileVectors {
   packed: BigUint64Array;
   /** The names of the patterns its styles point at, by their index */
   patterns: string[];
-  /** The names of the sprite's images its labels show (in the buffer), by their index, if any */
-  icons?: string[];
 }
 
 /** Where a job's tile is (`z`, `x`, `y`), and its request: its id (aborted by the page), its priority */
