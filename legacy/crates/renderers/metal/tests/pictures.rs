@@ -2683,3 +2683,112 @@ fn probe_top() {
         "the triangle's top, 10 m: {top:?}"
     );
 }
+
+/// A raster tile of another grid drawn into its pool's slot by Metal (`isard_scene::raster::mask::Job::Reproject`,
+/// `Material::RasterReprojection`): a mosaic of 2 × 2 pixels laid over the whole slot by a mesh from its first pixel's
+/// center to its last's, read back: each corner of the slot its pixel's color, the middle the four blended
+#[test]
+fn raster_reprojection() {
+    use isard_graphic_engine::renderer::graph::Part;
+    use isard_layers::xyz::reprojection::CELLS;
+    use isard_scene::raster::mask::{Job, MaskJobs, Masking};
+
+    /// The slot's side, texels
+    const SLOT: u32 = 16;
+
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    // Red, green on the first row; blue, white on the second
+    let pixels = [
+        255, 0, 0, 255, 0, 255, 0, 255, //
+        0, 0, 255, 255, 255, 255, 255, 255,
+    ];
+    let mosaic = gpu.picture((2, 2), false).expect("the mosaic");
+
+    gpu.copy_image(ImageSource::Rgba(&pixels), &mosaic, 0)
+        .expect("the mosaic's pixels");
+
+    let pool = gpu
+        .target_layers(TargetFormat::Colors, (SLOT, SLOT), 1)
+        .expect("the pool");
+    // From the first pixel's center (0.5) at the slot's north-west to the last's (1.5) at its south-east
+    let side = CELLS + 1;
+    let mesh = (0..side * side)
+        .flat_map(|i| {
+            let along = |n: usize| 0.5 + n as f32 / CELLS as f32;
+
+            [along(i % side), along(i / side)]
+        })
+        .collect();
+    let mut jobs = MaskJobs::default();
+
+    jobs.push(Job::Reproject { slot: 0, mosaic, mesh });
+    jobs.prepare(gpu, SLOT);
+
+    let masking = Masking {
+        jobs: &jobs,
+        pool: &pool,
+    };
+    let view = camera().view();
+    let nodes = jobs
+        .stages()
+        .map(|list| Drawn {
+            view: &view,
+            off_camera: false,
+            clip: isard_graphic_engine::renderer::view::NO_CLIP,
+            target: Some(Resources::offscreen(&masking, list).expect("the slot's target")),
+            parts: vec![Part {
+                node: "raster slots",
+                pass: isard_graphic_engine::renderer::draw::Pass::Offscreen,
+                lists: vec![(list, &masking as &dyn Resources).into()],
+                copies: &[],
+            }],
+        })
+        .collect::<Vec<_>>();
+
+    assert_eq!(nodes.len(), 1, "one list, the tile's");
+
+    let read = gpu.read(&pool, (0, 0, SLOT, SLOT));
+
+    renderer
+        .draw_off_frame(&nodes)
+        .unwrap_or_else(|e| panic!("drawn on {}: {e}", renderer.name()));
+
+    let slot = read_back(gpu, &read);
+    let at = |x: u32, y: u32| {
+        let i = ((y * SLOT + x) * 4) as usize;
+
+        [slot[i], slot[i + 1], slot[i + 2], slot[i + 3]]
+    };
+    let near = |a: [u8; 4], b: [u8; 4]| a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 24);
+
+    assert!(
+        near(at(0, 0), [255, 0, 0, 255]),
+        "red at the north-west: {:?}",
+        at(0, 0)
+    );
+    assert!(
+        near(at(SLOT - 1, 0), [0, 255, 0, 255]),
+        "green at the north-east: {:?}",
+        at(SLOT - 1, 0)
+    );
+    assert!(
+        near(at(0, SLOT - 1), [0, 0, 255, 255]),
+        "blue at the south-west: {:?}",
+        at(0, SLOT - 1)
+    );
+    assert!(
+        near(at(SLOT - 1, SLOT - 1), [255, 255, 255, 255]),
+        "white at the south-east: {:?}",
+        at(SLOT - 1, SLOT - 1)
+    );
+    assert!(
+        near(at(SLOT / 2, SLOT / 2), [128, 128, 128, 255]),
+        "the four blended in the middle: {:?}",
+        at(SLOT / 2, SLOT / 2)
+    );
+}

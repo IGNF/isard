@@ -240,6 +240,6 @@ export const drawer = (remote: RemoteReprojection | undefined) => {
 
     const image = await (remoteImage ?? local?.(job, signal));
 
-    return image && { image, mesh: job.mesh };
+    return image ? { image, mesh: job.mesh } : null;
   };
 };

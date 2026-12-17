@@ -244,7 +244,9 @@ export const resampler = (cached = SOURCE_CACHE): { draw: DrawJob; close: () => 
       if (!images.some(([, image]) => image)) return null;
 
       const canvas = new OffscreenCanvas(job.width, job.height);
-      const context = canvas.getContext('2d');
+      // Drawn by the CPU: a mosaic drawn by the GPU of the 2D canvases (another device) cannot be copied into the
+      // engine's on every adapter (Dawn on SwiftShader refuses it as an invalid texture)
+      const context = canvas.getContext('2d', { willReadFrequently: true });
 
       if (!context) throw new Error('isard: no 2D canvas to reproject the tiles');
       images.forEach(([s, image]) => {
