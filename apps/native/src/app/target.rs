@@ -7,6 +7,7 @@
 use isard_engine::vector_tiles::VectorTileMap;
 use isard_graphic_engine::renderer::picking::Hit;
 use isard_layers::city::models::Glow;
+use isard_layers::labels::placement::SymbolStyle;
 use isard_map::camera::Camera;
 use isard_map::camera::Pose;
 use isard_map::navigation::Movement;
@@ -47,18 +48,8 @@ pub trait MapTarget {
     /// `isard_map::map::layers::Rank::KeptOnTop`), as the page does
     fn keep_layer_on_top(&mut self, id: u32);
 
-    /// The style of a symbol layer (`Engine::set_symbol_layer`)
-    #[expect(clippy::too_many_arguments, reason = "the engine's API, as the page gives it")]
-    fn set_symbol_layer(
-        &mut self,
-        id: u32,
-        size: &[f32],
-        opacity: &[f32],
-        min_zoom: f64,
-        max_zoom: f64,
-        visible: bool,
-        occluded: bool,
-    );
+    /// The style of symbol layer `id` (`Engine::set_symbol_layer`, the page's `SymbolLayer.setStyle`)
+    fn set_symbol_style(&mut self, id: u32, style: &SymbolStyle);
 
     /// Moves the camera to `pose` as `movement` says: at once, an ease or a flight (`Engine::move_to`)
     fn move_to(&mut self, pose: Pose, movement: Movement);
@@ -113,17 +104,17 @@ impl MapTarget for Engine {
         Engine::keep_layer_on_top(self, id);
     }
 
-    fn set_symbol_layer(
-        &mut self,
-        id: u32,
-        size: &[f32],
-        opacity: &[f32],
-        min_zoom: f64,
-        max_zoom: f64,
-        visible: bool,
-        occluded: bool,
-    ) {
-        Engine::set_symbol_layer(self, id, size, opacity, min_zoom, max_zoom, visible, occluded);
+    fn set_symbol_style(&mut self, id: u32, style: &SymbolStyle) {
+        Engine::set_symbol_layer(
+            self,
+            id,
+            style.size.as_flattened(),
+            style.opacity.as_flattened(),
+            style.min_zoom,
+            style.max_zoom,
+            style.visible,
+            style.occluded,
+        );
     }
 
     fn move_to(&mut self, pose: Pose, movement: Movement) {

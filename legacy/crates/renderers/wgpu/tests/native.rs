@@ -809,7 +809,7 @@ fn symbols() {
     let unit = squares(center, &[]).unit;
     let (anchors, boxes, styles, quads) = symbol_labels(center, unit);
     let (glyphs, bitmaps) = glyph_bitmaps();
-    let places = engine.add_glyphs(vec!["Test".into()], &glyphs, &bitmaps);
+    let places = engine.add_glyphs(&["Test".into()], &glyphs, &bitmaps);
     let quads = quads_at(&quads, &places);
 
     let symbols = engine.add_symbols().expect("a symbol layer");

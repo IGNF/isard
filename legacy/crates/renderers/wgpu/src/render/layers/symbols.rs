@@ -159,20 +159,6 @@ impl Engine {
         }
     }
 
-    /// Glyph bitmaps for the labels, packed into the map's glyph atlas (`Map::add_glyphs`): `glyphs` gives for each
-    /// its font's number in `fonts`, its code point, its bitmap's width and height (its buffer included), `bitmaps`
-    /// them one after the other. The place of each in the atlas, x then y (-1, -1 for a glyph without ink or once the
-    /// atlas is full); a glyph's place stays valid as the atlas grows, and on an engine that took this one's atlases.
-    /// The next frame writes them to the GPU's memory
-    #[wasm_bindgen(js_name = addGlyphs)]
-    #[expect(
-        clippy::needless_pass_by_value,
-        reason = "wasm-bindgen gives a list of strings by value"
-    )]
-    pub fn add_glyphs(&mut self, fonts: Vec<String>, glyphs: &[u32], bitmaps: &[u8]) -> Box<[i32]> {
-        self.map.add_glyphs(&fonts, glyphs, bitmaps).into_boxed_slice()
-    }
-
     /// An icon of `width` × `height` RGBA pixels (not premultiplied), packed into the map's icon atlas
     /// (`Map::add_icon`); its place, x then y, empty for an empty icon or once the atlas is full. The next frame
     /// writes it to the GPU's memory
@@ -202,6 +188,18 @@ impl Engine {
         self.map.atlases = atlases.0.for_new_device();
         self.map.fonts = atlases.1;
         self.map.moved_labels = atlases.2;
+    }
+}
+
+impl Engine {
+    /// Glyph bitmaps for the labels, packed into the map's glyph atlas (`Map::add_glyphs`): `glyphs` gives for each
+    /// its font's number in `fonts`, its code point, its bitmap's width and height (its buffer included), `bitmaps`
+    /// them one after the other. The place of each in the atlas, x then y (-1, -1 for a glyph without ink or once the
+    /// atlas is full); a glyph's place stays valid as the atlas grows, and on an engine that took this one's atlases.
+    /// The next frame writes them to the GPU's memory. Not exported to the page, whose labels come shaped from the
+    /// engine's glyph ranges: the native picture test `symbols` fills the atlas this way, without a glyph file
+    pub fn add_glyphs(&mut self, fonts: &[String], glyphs: &[u32], bitmaps: &[u8]) -> Vec<i32> {
+        self.map.add_glyphs(fonts, glyphs, bitmaps)
     }
 }
 

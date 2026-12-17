@@ -12,6 +12,7 @@ use super::network::{Shared, Wake};
 use super::target::MapTarget;
 use isard_engine::vector_tiles::VectorTileMap;
 use isard_layers::city::RoofMode;
+use isard_layers::labels::placement::SymbolStyle;
 use isard_layers::maplibre_style::json::Json;
 use isard_layers::maplibre_style::load::{LoadedStyle, NoArchives, StyleInput, load_style};
 use isard_layers::vector_tiles::known_styles::basemap_style;
@@ -87,14 +88,12 @@ impl VectorLayer {
             // A basemap's labels: under the application's own, over the layers added after them; the sizes are per
             // label (the layer's own scale and opacity 1 at every zoom), hidden by the buildings raised
             engine.keep_layer_on_top(symbols);
-            engine.set_symbol_layer(
+            engine.set_symbol_style(
                 symbols,
-                &[0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0],
-                &[0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0],
-                0.0,
-                24.0,
-                true,
-                true,
+                &SymbolStyle {
+                    occluded: true,
+                    ..SymbolStyle::default()
+                },
             );
 
             Some(symbols)
