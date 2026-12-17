@@ -3830,6 +3830,43 @@
     },
     {
       "api": {
+        "module": "map",
+        "record": true
+      },
+      "doc": "What the minimap looks at (`minimapView`), a camera for its map",
+      "fields": [
+        {
+          "api": {
+            "ts": "LonLat"
+          },
+          "doc": "The map's centre",
+          "name": "center",
+          "type": "[f64;2]"
+        },
+        {
+          "api": {},
+          "doc": "Zoom level, never under 0",
+          "name": "zoom",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "0: flat",
+          "name": "pitch",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "0: north up",
+          "name": "bearing",
+          "type": "f64"
+        }
+      ],
+      "kind": "struct",
+      "name": "MinimapCamera"
+    },
+    {
+      "api": {
         "interface": true
       },
       "doc": "A clip of the model's animations played (glTF `animations`): its nodes moved, its skins bending its meshes, its\nmorph targets blended at their weights; every instance at the same point of the clip",
@@ -9679,6 +9716,71 @@
         }
       ],
       "returns": "Vec<String>"
+    },
+    {
+      "api": {
+        "function": true,
+        "internal": true,
+        "module": "map"
+      },
+      "async": false,
+      "doc": "The outline of what a map shows on the minimap, from its bounds: the rectangle's corners walked round from the\nsouth-west and closed, five longitude and latitude pairs one after the other",
+      "export": "minimapOutline",
+      "flags": [],
+      "kind": "function",
+      "name": "minimap_outline",
+      "params": [
+        {
+          "name": "west",
+          "type": "f64"
+        },
+        {
+          "name": "south",
+          "type": "f64"
+        },
+        {
+          "name": "east",
+          "type": "f64"
+        },
+        {
+          "name": "north",
+          "type": "f64"
+        }
+      ],
+      "returns": "Vec<f64>"
+    },
+    {
+      "api": {
+        "function": true,
+        "internal": true,
+        "module": "map",
+        "returns": "MinimapCamera"
+      },
+      "async": false,
+      "doc": "The minimap's camera for a map centred on `lonLat` at `zoom`: the same centre `zoomOffset` levels out (not under\n0), flat and north up",
+      "export": "minimapView",
+      "flags": [],
+      "kind": "function",
+      "name": "minimap_view",
+      "params": [
+        {
+          "name": "lon",
+          "type": "f64"
+        },
+        {
+          "name": "lat",
+          "type": "f64"
+        },
+        {
+          "name": "zoom",
+          "type": "f64"
+        },
+        {
+          "name": "zoom_offset",
+          "type": "f64"
+        }
+      ],
+      "returns": "Vec<f64>"
     },
     {
       "api": {

@@ -51,6 +51,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   the CRS grids' labels, UTM by `isard_geodesy::mgrs::utm_text`. Same texts as before, except a position the CRS
   cannot convert (Web Mercator's infinities), now a dash with nothing to copy instead of `∞`.
 
+- The minimap's view (the map's centre a few levels out, flat and north up) and the outline of what the map shows are
+  computed in Rust (`isard_widgets::minimap`, through the map module); the control keeps the second map and its click.
+
 - A GeoJSON symbol layer's labels (`map.addSymbols`) are shaped by the engine, as a vector tile's are: the page
   evaluates the layer's style for each feature and gives it to `labelFeatures` (`isard-layers::labels::features`), which
   shapes the texts and lays out the icons with the vector tiles' code and packs their glyphs; the engine reads the glyph

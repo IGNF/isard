@@ -1,7 +1,8 @@
 //! The widgets' logic (`isard_widgets`) for the SDK's controls: the functions declared for `bun run api`, which writes
-//! the SDK's (`map/module.api.ts`); `ui/scale.ts` draws what they compute
+//! the SDK's (`map/module.api.ts`); `ui/scale.ts` and `ui/minimap.ts` draw what they compute
 
 use isard_map::camera::scale;
+use isard_widgets::minimap::{self, MinimapView};
 use isard_widgets::scale::{ScaleBar, length_label as written_length};
 use wasm_bindgen::prelude::*;
 
@@ -39,4 +40,43 @@ pub fn round_length(metres: f64) -> f64 {
 #[must_use]
 pub fn length_label(metres: f64) -> String {
     written_length(metres)
+}
+
+/// What the minimap looks at (`minimapView`), a camera for its map
+#[cfg(isard_api)]
+#[api(record, module = "map")]
+pub struct MinimapCamera {
+    /// The map's centre
+    #[api(ts = "LonLat")]
+    center: [f64; 2],
+    /// Zoom level, never under 0
+    zoom: f64,
+    /// 0: flat
+    pitch: f64,
+    /// 0: north up
+    bearing: f64,
+}
+
+/// The minimap's camera for a map centred on `lonLat` at `zoom`: the same centre `zoomOffset` levels out (not under
+/// 0), flat and north up
+#[cfg_attr(isard_api, api(function, module = "map", internal, returns = "MinimapCamera"))]
+#[wasm_bindgen(js_name = minimapView)]
+#[must_use]
+pub fn minimap_view(lon: f64, lat: f64, zoom: f64, zoom_offset: f64) -> Vec<f64> {
+    let view = MinimapView::following([lon, lat], zoom, zoom_offset);
+
+    // A record crosses as the numbers of its fields: the facade makes the object
+    vec![view.center[0], view.center[1], view.zoom, view.pitch, view.bearing]
+}
+
+/// The outline of what a map shows on the minimap, from its bounds: the rectangle's corners walked round from the
+/// south-west and closed, five longitude and latitude pairs one after the other
+#[cfg_attr(isard_api, api(function, module = "map", internal))]
+#[wasm_bindgen(js_name = minimapOutline)]
+#[must_use]
+pub fn minimap_outline(west: f64, south: f64, east: f64, north: f64) -> Vec<f64> {
+    minimap::outline([west, south, east, north])
+        .into_iter()
+        .flatten()
+        .collect()
 }

@@ -7,7 +7,7 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "The logic of the map's widgets, without drawing them: the scale bar's length and width, the coordinates' text; the DOM of the SDK and the native application draw them"
+description = "The logic of the map's widgets, without drawing them: the scale bar's length and width, the coordinates' text, the minimap's view; the DOM of the SDK and the native application draw them"
 
 [dependencies]
 # A coordinate written as text, UTM and MGRS (`coordinate_text`, `mgrs`)

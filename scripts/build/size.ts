@@ -367,7 +367,9 @@ export const BUDGETS = {
   //      measured, the basemaps' seas and former names (#700) and the template at a time
   // 43.3 kept when a drone video's KLV metadata and the panoramas' walk moved into Rust (slice 24.3): in the imagery
   //      module, not here (107.2 KB with them and serde_json), so that the first map compiles no more than before
-  isard_map: 43.3,
+  // 45.8 the minimap's view and outline there (slice 25.6, `isard_widgets::minimap`): 43.6 KB measured, +0.5 KB (two
+  //      functions and their records; the coordinates' text went to the geodesy texts module instead)        +2.5
+  isard_map: 45.8,
   /** The imagery module (bindings/imagery on crates/domain/layers' imagery: a drone video's KLV metadata read and its
    * cameras, the panoramas' walk), embedded in base64 in a module of the package and compiled at its first call, with
    * its bindings */

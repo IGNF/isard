@@ -1,4 +1,4 @@
-/** The widgets' logic (`isard_widgets`): the scale bar's lengths, computed by the map module;
+/** The widgets' logic (`isard_widgets`): the scale bar's lengths and the minimap's view, computed by the map module;
  * the coordinates' texts, by the geodesy texts module (the geocoding behind the search bar:
  * `test/services/services.test.ts`) */
 import { describe, expect, test } from 'bun:test';
@@ -10,7 +10,7 @@ import {
   toUtm,
   utmCoordinatesText,
 } from '../../src/geodesy/geodesy.api.ts';
-import { lengthLabel, roundLength, scaleBar } from '../../src/map/module.api.ts';
+import { lengthLabel, minimapOutline, minimapView, roundLength, scaleBar } from '../../src/map/module.api.ts';
 
 describe('scale', () => {
   test('a round length: 1, 2 or 5 times a power of ten, at most the length given', () => {
@@ -76,5 +76,16 @@ describe('coordinates', () => {
 
   test('a dash where the projection gives no number', () => {
     expect(coordinatesText('Web Mercator', false, 0, Number.POSITIVE_INFINITY, 0)).toEqual(['Web Mercator –', '']);
+  });
+});
+
+describe('minimap', () => {
+  test('the same centre a few levels out, flat and north up, never under zoom 0', () => {
+    expect(minimapView([2.35, 48.85], 12.5, 4)).toEqual({ center: [2.35, 48.85], zoom: 8.5, pitch: 0, bearing: 0 });
+    expect(minimapView([0, 0], 2, 4).zoom).toBe(0);
+  });
+
+  test("the outline closes round the map's bounds from the south-west", () => {
+    expect([...minimapOutline(2, 48, 3, 49)]).toEqual([2, 48, 3, 48, 3, 49, 2, 49, 2, 48]);
   });
 });
