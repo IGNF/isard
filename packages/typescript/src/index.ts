@@ -26,7 +26,6 @@ export type {
 export {
   type GeoPackage,
   type GeoPackageContent,
-  type GeoPackageOptions,
   geoPackageOf,
   openGeoPackage,
 } from './cartography/geopackage.ts';
@@ -247,6 +246,7 @@ export type {
   FlowField,
   FlowStyle,
   FollowWfsOptions,
+  GeoPackageOptions,
   Grid,
   IfcElement,
   IfcPlace,

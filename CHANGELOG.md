@@ -7,6 +7,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- Natively, Cloud-Optimized GeoTIFFs (rasters and relief) and the tile tables of GeoPackages are read as on the web:
+  `isard_engine::host::native::cog_grid` gives `add_raster` and `set_terrain` a COG's grid, read from the file with
+  its first tile; `gpkg://<file>/<table>/{z}/{x}/{y}` tiles are read by `isard_layers::xyz::archive`.
 - Python: `set_clip_volume`, made from the Rust declaration as `GeoMap.setClipVolume` is.
 
 - `isard-layers::defense::tactical`: a military plan's tactical graphics computed in Rust (a symbol code read, its
@@ -75,6 +78,19 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- Cloud-Optimized GeoTIFFs and GeoPackage tile tables are read in Rust: the TIFF structure and its tiles by
+  `isard-graphic-engine` (`formats::tiff`, checked against the `tiff` crate), a COG's grid, colors and values by
+  `isard-layers` (`xyz::cog`), a GeoPackage's tile tables by `xyz::archive::geopackage`. The engine plans a COG's
+  tiles and the GPU reprojects them, as any other grid; its tiles are still decoded in the map's workers. A COG's
+  relief is resampled by the engine from the file's values. `map.addGeoPackage` and `GeoPackageOptions` are generated
+  from their Rust declaration. A COG, as the other grids, can no longer be masked by data nor mask another raster
+  (a mask of polygons cuts it).
+- `openGeoPackage(url)` no longer gives `grid(table)` and `tile(table, z, x, y)`: `map.addGeoPackage` reads the tile
+  tables.
+- Nothing plans a raster's tiles in the page any more: `cartography/resample.ts` (the mosaics drawn in the workers),
+  the workers' `reproject` work, `grid.ts`'s planning and the reprojection module's `planTile` are gone with their
+  last users (COG, NITF); the module keeps the zooms of a vector tileset in another tile matrix set (`ogcSource`). A
+  raster's `loader` gives the engine images only.
 - NITF files are read in Rust (slice 13.6): `isard-graphic-engine`'s `formats::nitf` reads a file's images (header,
   subheaders, blocks uncompressed, JPEG or of CADRG's and CIB's vector quantization, corners) and `isard-layers`'
   `xyz::nitf` makes each image a grid of its own placed by its corners, its tiles of 256 pixels made from its blocks
@@ -1260,6 +1276,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- A map without vector tiles (`basemap: 'none'`) reads the tiles of its files in its workers: each worker is told where
+  the modules are as its pool starts it (the `modules` message), where only a vector basemap said it, so that a COG's
+  or a NITF image's tiles failed and were asked again without end. The first tile of a file that cannot be read is now
+  said on the console (`isard: <file>: a tile could not be read`), once per file.
 - A basemap's text along a line is no longer anchored where the line comes in from the next tile, its text following
   a line of no length (drawn flat, across its street, near the camera in a tilted view): as MapLibre's `resample`,
   a text along a line is placed only where it fits on the line both sides of its anchor.

@@ -782,7 +782,7 @@ impl Drawing {
         backdrop.enabled = true;
         backdrop.halo = isard_scene::backdrop::halo(Some(&super::map::HALO));
         backdrop.color = options.basemap.sea();
-        map.set_terrain(gpu, Some(super::map::TERRAIN), Vec::new())
+        map.set_terrain(gpu, Some(super::map::TERRAIN), Vec::new(), Vec::new())
             .unwrap_or_else(|e| unreachable!("the IGN relief's options: {e}"));
         map.layers
             .add(Slot::Raster(Box::new(basemap(gpu, &map, options.basemap))));
@@ -1663,6 +1663,7 @@ fn basemap(gpu: &isard_rhi::metal::memory::Memory, map: &MetalMap, basemap: Base
             size: 256,
             loader: None,
             grid,
+            cog: None,
             blank: std::rc::Rc::from([]),
         },
         Look {

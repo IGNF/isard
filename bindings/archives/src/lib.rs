@@ -1,11 +1,13 @@
-//! The archives module (`isard_archives_bg.wasm`): the tiles of a `PMTiles` archive or an `MBTiles` file
-//! (`pmtiles://<file>/{z}/{x}/{y}`, `mbtiles://…`), read in place by range requests through the page's or the
-//! worker's `fetch` (`isard-system::web`, with the page's request rules) and decompressed, by `isard-layers`'
-//! `xyz::archive`, the one reader of isard (natively too). Out of the vector tiles module, which every vector map
+//! The archives module (`isard_archives_bg.wasm`): the tiles of a `PMTiles` archive, an `MBTiles` file or a
+//! `GeoPackage`'s tile table (`pmtiles://<file>/{z}/{x}/{y}`, `mbtiles://…`, `gpkg://<file>/<table>/…`), read in place
+//! by range requests through the page's or the worker's `fetch` (`isard-system::web`, with the page's request rules)
+//! and decompressed, by `isard-layers`' `xyz::archive`, the one reader of isard (natively too); and a Cloud-Optimized
+//! `GeoTIFF`'s head and tiles (`cog://<file>/<level>/<column>/<row>`), by `xyz::cog`. Out of the vector tiles module, which every vector map
 //! loads: the page or a basemap worker loads it with its first file (`cartography/archives.ts`).
 
 use isard_layers::vector_tiles::basic_style::basic_style;
 use isard_layers::xyz::archive::{self, ArchivedTile};
+use isard_layers::xyz::cog::{self, CogTile, Colors};
 use isard_system::web::{Browser, FetchPriority, rules};
 use wasm_bindgen::prelude::*;
 
@@ -21,8 +23,11 @@ pub async fn read_archive_tile(
     priority: FetchPriority,
     signal: web_sys::AbortSignal,
 ) -> Result<JsValue, JsError> {
-    let tile = ArchivedTile::of_url(&url)
-        .ok_or_else(|| JsError::new(&format!("isard: {url}: not a pmtiles:// or mbtiles:// tile URL")))?;
+    let tile = ArchivedTile::of_url(&url).ok_or_else(|| {
+        JsError::new(&format!(
+            "isard: {url}: not a pmtiles://, mbtiles:// or gpkg:// tile URL"
+        ))
+    })?;
     let bytes = archive::tile(&Browser::new(Some(signal)), &tile, priority.into())
         .await
         .map_err(|error| JsError::new(&format!("isard: {url}: {error}")))?;
@@ -86,6 +91,170 @@ pub async fn archive_layer(url: String) -> Result<JsValue, JsError> {
         .map_err(|_| JsError::new("isard: an archive's layer could not be made"))?;
 
     Ok(object.into())
+}
+
+/// The tile tables of the `GeoPackage` at `url` (`gpkg://<file>`, absolute), as JSON: each table's name, its CRS as
+/// the file holds it (`srs`: its `id`, `organization`, `code` and WKT `definition`) and its levels as a tile matrix
+/// set's `matrices` (`archive::geopackage`), in the order the file lists them
+///
+/// # Errors
+///
+/// `isard: <url>: …`: not such a URL, or the file could not be read
+#[wasm_bindgen(js_name = geoPackageTiles)]
+pub async fn geopackage_tiles(url: String) -> Result<String, JsError> {
+    let failed = |error: String| JsError::new(&format!("isard: {url}: {error}"));
+    let tables = archive::geopackage_tile_tables(&Browser::new(None), &url)
+        .await
+        .map_err(failed)?;
+
+    serde_json::to_string(&tables).map_err(|error| failed(error.to_string()))
+}
+
+/// An object of the fields given
+fn object(fields: &[(&str, JsValue)]) -> Result<JsValue, JsError> {
+    let object = js_sys::Object::new();
+
+    for (key, value) in fields {
+        js_sys::Reflect::set(&object, &JsValue::from_str(key), value)
+            .map_err(|_| JsError::new("isard: an archive's answer could not be made"))?;
+    }
+
+    Ok(object.into())
+}
+
+/// The head of the Cloud-Optimized `GeoTIFF` at `url` (absolute): its levels as the matrices of a grid (`ids`, and 12
+/// `numbers` each: resolution, its height, origin x and y, tile width and height, matrix width and height, no
+/// limits), the box of its image in its CRS (`extent`), its CRS's EPSG code (none for one of its own), and whether
+/// its pixels are one sample to color (`takesColors`)
+///
+/// # Errors
+///
+/// `isard: <url>: …`: the file could not be read, or is no COG
+#[wasm_bindgen(
+    js_name = describeCog,
+    unchecked_return_type = "{ ids: string[]; numbers: Float64Array; extent: Float64Array; epsg: number | undefined; takesColors: boolean }"
+)]
+pub async fn describe_cog(url: String) -> Result<JsValue, JsError> {
+    let file = cog::open(&Browser::new(None), &url, isard_system::Priority::High)
+        .await
+        .map_err(|error| JsError::new(&format!("isard: {url}: {error}")))?;
+    let matrices = file.matrices();
+    let numbers: Vec<f64> = matrices
+        .iter()
+        .flat_map(|m| {
+            let [x, y] = m.origin;
+            let sizes = [m.tile_width, m.tile_height, m.matrix_width, m.matrix_height];
+
+            [m.resolution, m.resolution_y, x, y]
+                .into_iter()
+                .chain(sizes)
+                .chain([f64::NAN; 4])
+        })
+        .collect();
+    let ids: js_sys::Array = matrices.iter().map(|m| JsValue::from_str(&m.id)).collect();
+
+    object(&[
+        ("ids", ids.into()),
+        ("numbers", js_sys::Float64Array::from(&numbers[..]).into()),
+        ("extent", js_sys::Float64Array::from(&file.extent()[..]).into()),
+        ("epsg", file.epsg.into()),
+        ("takesColors", file.takes_colors().into()),
+    ])
+}
+
+/// The least and greatest values of the coarsest level of the COG at `url`, for the grey its one sample is colored
+/// with by default; undefined if it has no value
+///
+/// # Errors
+///
+/// `isard: <url>: …`: the file or a tile could not be read
+#[wasm_bindgen(js_name = cogValueRange, unchecked_return_type = "[least: number, greatest: number] | undefined")]
+pub async fn cog_value_range(url: String) -> Result<JsValue, JsError> {
+    let range = cog::value_range(&Browser::new(None), &url)
+        .await
+        .map_err(|error| JsError::new(&format!("isard: {url}: {error}")))?;
+
+    Ok(range.map_or(JsValue::UNDEFINED, |(least, greatest)| {
+        js_sys::Array::of2(&least.into(), &greatest.into()).into()
+    }))
+}
+
+/// A COG's tile named by its URL
+fn cog_tile(url: &str) -> Result<CogTile<'_>, JsError> {
+    CogTile::of_url(url).ok_or_else(|| JsError::new(&format!("isard: {url}: not a cog:// tile URL")))
+}
+
+/// The tile of a COG at `url` (`cog://<file>/<level>/<column>/<row>`) for a raster, its pixels within the file's
+/// image: `pixels` (RGBA, straight alpha) of `width` × `height`, one sample colored by `rgba` (256 colors from `min`
+/// to `max`; none: grey); or a JPEG or WebP tile as its `bytes` for the browser to decode, a whole tile of which the
+/// top-left `width` × `height` pixels are within the image. Undefined where the file has no tile
+///
+/// # Errors
+///
+/// `isard: <url>: …`: not such a URL, the file or the tile could not be read, or is of a compression not read
+#[wasm_bindgen(
+    js_name = readCogTile,
+    unchecked_return_type = "{ pixels: Uint8Array<ArrayBuffer>; width: number; height: number } | { bytes: Uint8Array<ArrayBuffer>; width: number; height: number } | undefined"
+)]
+pub async fn read_cog_tile(
+    url: String,
+    priority: FetchPriority,
+    signal: web_sys::AbortSignal,
+    rgba: Option<Vec<u8>>,
+    min: f64,
+    max: f64,
+) -> Result<JsValue, JsError> {
+    let colors = rgba
+        .filter(|rgba| rgba.len() == 1024)
+        .map(|rgba| Colors { rgba, min, max });
+    let image = cog::image(
+        &Browser::new(Some(signal)),
+        &cog_tile(&url)?,
+        colors.as_ref(),
+        priority.into(),
+    )
+    .await
+    .map_err(|error| JsError::new(&format!("isard: {url}: {error}")))?;
+    let (name, bytes, (width, height)) = match image {
+        None => return Ok(JsValue::UNDEFINED),
+        Some(cog::Image::Pixels(rgba, size)) => ("pixels", rgba, size),
+        Some(cog::Image::Encoded { bytes, within, .. }) => ("bytes", bytes, within),
+    };
+
+    object(&[
+        (name, js_sys::Uint8Array::from(&bytes[..]).into()),
+        ("width", width.into()),
+        ("height", height.into()),
+    ])
+}
+
+/// The values of the same tile (its first sample, NaN where there is no data), `width` × `height` within the file's
+/// image: a relief's altitudes. Undefined where the file has no tile
+///
+/// # Errors
+///
+/// `isard: <url>: …`: not such a URL, the file or the tile could not be read, or its tiles are images
+#[wasm_bindgen(
+    js_name = readCogValues,
+    unchecked_return_type = "{ values: Float32Array<ArrayBuffer>; width: number; height: number } | undefined"
+)]
+pub async fn read_cog_values(
+    url: String,
+    priority: FetchPriority,
+    signal: web_sys::AbortSignal,
+) -> Result<JsValue, JsError> {
+    let values = cog::values(&Browser::new(Some(signal)), &cog_tile(&url)?, priority.into())
+        .await
+        .map_err(|error| JsError::new(&format!("isard: {url}: {error}")))?;
+    let Some((values, (width, height))) = values else {
+        return Ok(JsValue::UNDEFINED);
+    };
+
+    object(&[
+        ("values", js_sys::Float32Array::from(&values[..]).into()),
+        ("width", width.into()),
+        ("height", height.into()),
+    ])
 }
 
 /// A plain MapLibre style, as JSON, for vector tiles known only by their layers' names: `source` the JSON of its

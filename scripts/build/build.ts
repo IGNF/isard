@@ -187,7 +187,7 @@ const MODULES: { name: string; crate: string; cargo: string[]; bindgen?: string[
     crate: 'isard_bindings_reprojection',
     cargo: ['-p', 'isard-bindings-reprojection'],
     // Embedded in the package as base64 (below), not a file next to the bundles
-    why: "a raster in another grid planned into Web Mercator tiles (`cartography/grid.ts`) on crates/domain/layers' xyz::reprojection, through bindings/reprojection, compiled with the first raster of another grid",
+    why: "the map zooms a grid of another CRS spans (`cartography/grid.ts`, for a vector tileset in another tile matrix set) on crates/domain/layers' xyz::reprojection, through bindings/reprojection, compiled with the first such grid",
   },
   {
     name: 'isard_services',

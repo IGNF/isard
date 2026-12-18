@@ -14,6 +14,8 @@
 //! - `protobuf`: the protobuf wire format, field by field (read by the vector tiles and the glyphs)
 //! - `sog`: Gaussian splats of a SOG file (a zip of lossless WebP images), as stored (feature `sog`)
 //! - `sqlite`: `SQLite` files read in place, a page at a time (the tiles of an `MBTiles` file, a `GeoPackage`)
+//! - `tiff`: TIFF and `BigTIFF` files read in place: their directories, a tile's bytes into its samples (LZW, Deflate,
+//!   predictors)
 //! - `texture`: opaque images compressed to BC1 or ETC1 with their mip levels
 //! - `xml`: what the XML readers share (COLLADA's here, a WMTS's capabilities in `isard-services`): an event's text
 
@@ -31,4 +33,5 @@ pub mod protobuf;
 pub mod sog;
 pub mod sqlite;
 pub mod texture;
+pub mod tiff;
 pub mod xml;

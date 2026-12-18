@@ -290,13 +290,18 @@ export const BUDGETS = {
   //       accepted, coordinator 2026-12-15; compile in node, median of 21 fresh processes, measured before the
   //       placed things: lazy 0.70 → 0.96 ms, eager 4.1 → 5.2 ms)                                         +58.0
   'isard_vector_tiles_bg.wasm': 260.0,
-  /** The archives module (bindings/archives: the tiles of PMTiles archives and MBTiles files read in place by
-   * `isard-layers::xyz::archive`), loaded by the page or a basemap worker with the first of them */
+  /** The archives module (bindings/archives: the tiles of PMTiles archives, MBTiles files and GeoPackages read in
+   * place by `isard-layers::xyz::archive`, a COG's head and tiles by `xyz::cog`), loaded by the page or a basemap
+   * worker with the first of them */
   // 97.3 set with the module: 92.6 KB measured (the PMTiles directories, `graphic-engine`'s SQLite reader, gzip
   //      through `flate2`, the `Fetch` port's range requests, wasm-bindgen's futures and the allocator, twiggy)
   // 140.4 what a file is added as and the basic style made in Rust (`archiveLayer`, `basicStyle`, slice 12.5): their
   //       metadata read and the style written by `serde_json`, 133.7 KB measured (bytes accepted)          +43.1
-  'isard_archives_bg.wasm': 140.4,
+  // 192.0 COGs and GeoPackage tile tables read there (slice 13.4: `graphic-engine`'s TIFF reader with LZW through
+  //       `weezl`, `xyz::cog`'s grid, colors and values, `archive::geopackage`), the page's and the workers'
+  //       TypeScript readers gone (`tiff.ts`, `cog.ts`, `cogloader.ts`, `geopackage-tiles.ts`): 182.8 KB measured
+  //       (bytes accepted)                                                                                 +51.6
+  'isard_archives_bg.wasm': 192.0,
   /** The NITF module (bindings/nitf: the images of a NITF file as raster layers and their tiles made from its blocks
    * by `isard-layers::xyz::nitf`), loaded by the page or a basemap worker with the first NITF file */
   // 110.6 set with the module (slice 13.6): 105.3 KB measured (`graphic-engine`'s `formats::nitf` with `zune-jpeg`
@@ -410,14 +415,16 @@ export const BUDGETS = {
   // 92.8 set with the module (slice 23.3): 88.4 KB measured (its WebAssembly and bindings 213 KB raw: serde_json and
   //      the readers of the graphics crossing as JSON), paid at the first tactical graphic only
   isard_defense: 92.8,
-  /** The reprojection module (bindings/reprojection on crates/domain/layers' xyz::reprojection: a raster in another
-   * grid planned into Web Mercator tiles, its points projected by the page's geodesy module), embedded in base64 in a
-   * module of the package and compiled with the first raster of another grid, with its bindings */
+  /** The reprojection module (bindings/reprojection on crates/domain/layers' xyz::reprojection: the map zooms a grid
+   * of another CRS spans, its points projected by the page's geodesy module), embedded in base64 in a module of the
+   * package and compiled with the first vector tileset in another tile matrix set, with its bindings */
   // 53.6 set with the module (slice 13.1): 51.0 KB measured (its WebAssembly 126 KB raw: the plan of a tile and a polar
   //      cap, Rust's writing of floating-point numbers for a WMS's box, libm's projection functions and the plans given
   //      back as JavaScript objects), out of the map module compiled with every map (41.2 KB, as before the slice);
   //      paid at the first raster of another grid only, until the engine plans its tiles itself (slice 13.3)
-  isard_reprojection: 53.6,
+  // 30.8 the plans of tiles no longer asked by the page (slices 13.4 and 13.6: the engine plans a COG's and a NITF
+  //      image's as every grid's; `planTile` gone, the zooms left for `ogcSource`), 29.3 KB measured          -22.8
+  isard_reprojection: 30.8,
   /** The package's modules (every .js under dist, its folders included, but the workers and the bindings in dist/wasm,
    * budgets of their own), all together; each gzipped on its own here, smaller minified in an application's bundle, and many in it
    * only when imported */
@@ -552,7 +559,9 @@ export const BUDGETS = {
   // 42.5 the grid module's glue grown by the grids' task (its futures), imported for the street wind until slice 22.5
   //      moves it (40.5 KB measured)                                                                      +3.3
   // 37.9 the street wind out of the basemap workers (slice 22.5), the grid module's glue with it (36.1 KB measured) -4.6
-  'basemap.worker.js': 37.9,
+  // 26.0 the reprojected rasters' mosaics out of the workers (slices 13.4 and 13.6: the engine plans every grid, COG
+  //      and NITF among them; `resample.ts` gone), 24.7 KB measured                                         -11.9
+  'basemap.worker.js': 26.0,
   /** The decoding jobs as a file for a page without decoding workers (`workers: false`), loaded by URL when its first
    * job is asked for; the same code as `decoder.worker.js`, plus the module that hands the jobs to the page */
   // 8.1  set when the page's decoding jobs became a file of their own, out of the viewer's and the demo's bundles

@@ -172,7 +172,7 @@ impl Map {
         engine.set_background(BACKGROUND[0], BACKGROUND[1], BACKGROUND[2]);
         engine.set_globe_color(sea[0], sea[1], sea[2]);
         engine
-            .set_terrain(Some(TERRAIN.to_owned()), Vec::new())
+            .set_terrain(Some(TERRAIN.to_owned()), Vec::new(), Vec::new())
             .unwrap_or_else(|e| unreachable!("the IGN relief's options: {e}"));
         engine.add_raster(
             template,
@@ -184,7 +184,7 @@ impl Map {
             None,
             None,
             None,
-            grid,
+            grid.map(isard_engine::raster::GridSource::Known),
             // Its blank tiles, known to the engine (`isard_engine::raster`)
             None,
         );

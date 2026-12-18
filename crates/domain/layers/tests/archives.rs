@@ -177,6 +177,150 @@ fn mbtiles_files_read_as_sqlite_answers() {
 }
 
 #[test]
+fn a_geopackage_s_tile_tables_read_as_sqlite_answers() {
+    let (fixtures, fixture) = fixture("geopackage.json");
+    let path = fixture["file"].as_str().expect("file");
+
+    for ranges in [true, false] {
+        let url = format!("https://gpkg/{ranges}/{path}");
+        let served = Served {
+            bytes: std::fs::read(format!("{fixtures}/{path}")).expect("the file"),
+            ranges,
+            requests: Cell::new(0),
+        };
+        let tables = now(archive::geopackage_tile_tables(&served, &format!("gpkg://{url}"))).expect("read");
+        let expected = fixture["tables"].as_array().expect("tables");
+
+        assert_eq!(tables.len(), expected.len());
+        for (table, expected) in tables.iter().zip(expected) {
+            let read = serde_json::to_value(table).expect("JSON");
+
+            for field in ["table", "srs", "matrices"] {
+                assert_eq!(floats(&read[field]), floats(&expected[field]), "{field}");
+            }
+
+            // The table's name as a URL writes it
+            let name = table.table.replace(' ', "%20").replace('/', "%2F");
+
+            for tile in expected["tiles"].as_array().expect("tiles") {
+                let n = |key: &str| tile[key].as_u64().expect("a number");
+                let tile_url = format!("gpkg://{url}/{name}/{}/{}/{}", n("z"), n("x"), n("y"));
+                let bytes = now(download_or_read(&served, &served, &tile_url, Priority::Auto)).expect("read");
+
+                assert_eq!(
+                    bytes.as_deref().map_or(Json::Null, |bytes| Json::from(base64(bytes))),
+                    tile["bytes"],
+                    "{tile_url}"
+                );
+            }
+        }
+    }
+}
+
+/// A JSON value with every number a float: the file's integers are the record's floats
+fn floats(value: &Json) -> Json {
+    match value {
+        Json::Number(n) => Json::from(n.as_f64().expect("a number")),
+        Json::Array(values) => values.iter().map(floats).collect(),
+        Json::Object(fields) => fields.iter().map(|(key, value)| (key.clone(), floats(value))).collect(),
+        other => other.clone(),
+    }
+}
+
+/// The COG fixtures (`tests/fixtures/cog`, see `xyz::cog`'s tests) read through range requests
+#[test]
+fn a_cog_s_tiles_are_images_or_values_read_by_ranges() {
+    use isard_layers::xyz::cog::{self, CogTile, Image};
+
+    let (fixtures, _) = fixture("geopackage.json");
+    let served = |name: &str| Served {
+        bytes: std::fs::read(format!("{fixtures}/cog/{name}.tif")).expect("the file"),
+        ranges: true,
+        requests: Cell::new(0),
+    };
+    let tile = |file, position| CogTile { file, position };
+
+    // Floats: values, the last tile's within the image only; the coarsest level's range for the default grey
+    let dem = served("dem-deflate");
+    let (values, size) = now(cog::values(
+        &dem,
+        &tile("https://cog/dem.tif", (0, 2, 1)),
+        Priority::Auto,
+    ))
+    .expect("read")
+    .expect("a tile");
+
+    assert_eq!((size, values.len()), ((44, 72), 44 * 72));
+    assert_eq!(values[0], 256.0 + 500.0 * 128.0 + 0.25);
+    // One request: the file, smaller than the head read first, is kept whole
+    assert_eq!(dem.requests.get(), 1);
+    assert_eq!(
+        now(cog::values(
+            &dem,
+            &tile("https://cog/dem.tif", (0, 3, 0)),
+            Priority::Auto
+        )),
+        Ok(None)
+    );
+
+    let (least, greatest) = now(cog::value_range(&dem, "https://cog/dem.tif"))
+        .expect("read")
+        .expect("values");
+
+    assert!(
+        (0.0..2000.0).contains(&least) && (90_000.0..100_000.0).contains(&greatest),
+        "{least} {greatest}"
+    );
+
+    // Bytes of colors: pixels
+    let rgb = served("rgb-lzw");
+    let image = now(cog::image(
+        &rgb,
+        &tile("https://cog/rgb.tif", (0, 1, 1)),
+        None,
+        Priority::Auto,
+    ))
+    .expect("read");
+    let Some(Image::Pixels(rgba, (128, 72))) = image else {
+        panic!("pixels of 128 × 72: {image:?}");
+    };
+
+    // Column 128, row 128: red the column, green the row, blue their sum
+    assert_eq!(rgba[..4], [128, 128, 0, 255]);
+
+    // JPEG: an image for the platform's decoder, with the file's tables
+    let jpeg = served("rgb-jpeg");
+    let image = now(cog::image(
+        &jpeg,
+        &tile("https://cog/jpeg.tif", (0, 2, 0)),
+        None,
+        Priority::Auto,
+    ))
+    .expect("read");
+    let Some(Image::Encoded {
+        bytes,
+        tile: (128, 128),
+        within: (44, 128),
+    }) = image
+    else {
+        panic!("an encoded image of 44 × 128 within the image");
+    };
+
+    assert_eq!(
+        (&bytes[..2], &bytes[bytes.len() - 2..]),
+        (&[0xff, 0xd8][..], &[0xff, 0xd9][..])
+    );
+    assert!(
+        now(cog::values(
+            &jpeg,
+            &tile("https://cog/jpeg.tif", (0, 0, 0)),
+            Priority::Auto
+        ))
+        .is_err()
+    );
+}
+
+#[test]
 #[ignore = "a measure: cargo test --release -p isard-layers --test archives -- --ignored --nocapture"]
 fn time_per_tile() {
     for (name, files, scheme) in [

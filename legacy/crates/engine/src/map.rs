@@ -437,7 +437,7 @@ pub trait FrameHooks<L: ?Sized, C> {
 impl<L: LayerState + ?Sized, C> Map<L, C> {
     /// The relief under the raster layers (`map.setTerrain`), from its JSON (`TerrainOptions::from_json`: `true`, a
     /// model's name, the options with their exaggeration); none, or `false`, turns it off. Some of its sources are
-    /// read by the page's `loaders` (a COG, by the index its options give it). When only the exaggeration changes, the
+    /// read by the application's `loaders` and the grids of its COGs (`cogs`), by the index its options give them. When only the exaggeration changes, the
     /// relief in place keeps its tiles. Its credits returned. The one setting of the relief, for the page's engine and
     /// the native application
     ///
@@ -449,6 +449,7 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         memory: &dyn Gpu,
         terrain: Option<&str>,
         loaders: Vec<crate::host::TileLoader>,
+        cogs: Vec<std::rc::Rc<crate::raster::FileGrid>>,
     ) -> Result<Vec<String>, String> {
         let given = match terrain {
             Some(json) => TerrainOptions::from_json(json).map_err(|e| format!("isard: {e}"))?,
@@ -466,7 +467,7 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
             Some((source, current)) if source.is_relief(&options, &body, &loaders) => *current = exaggeration,
             _ => {
                 self.terrain = Some((
-                    RasterSource::relief(memory, options, body, loaders.into())?,
+                    RasterSource::relief(memory, options, body, loaders.into(), cogs.into())?,
                     exaggeration,
                 ));
             }

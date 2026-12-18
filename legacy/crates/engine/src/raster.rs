@@ -19,7 +19,10 @@
 
 pub mod blank;
 mod fetch;
+mod file_grid;
 mod sources;
+
+pub use file_grid::FileGrid;
 
 pub use fetch::Pixels;
 pub use isard_layers::relief::{terrain_geoid, terrain_levels};
@@ -70,6 +73,8 @@ pub struct Relief {
     pub source: Rc<isard_layers::relief::source::ReliefSource>,
     /// The page's loaders, by the index its options give them
     pub loaders: Rc<[TileLoader]>,
+    /// The grids of its COGs, each read with its first tile, by the index its options give them
+    pub cogs: Rc<[Rc<FileGrid>]>,
     /// The credits of its models
     pub credits: Vec<String>,
 }
@@ -83,6 +88,16 @@ pub struct Grid {
     crs: RefCell<Box<dyn SourceCrs>>,
     /// The source images its tiles were drawn from lately, for the next ones
     sources: sources::SourceImages,
+    /// The values of a COG's source tiles a relief's tiles were sampled from lately
+    values: sources::Kept<isard_layers::xyz::cog::TileValues>,
+}
+
+/// A raster's grid: known as the raster is added, or its file's, read with its first tile (a COG's)
+pub enum GridSource {
+    /// A grid given whole
+    Known(Rc<Grid>),
+    /// The grid of the raster's file
+    File(Rc<FileGrid>),
 }
 
 impl Grid {
@@ -93,7 +108,24 @@ impl Grid {
             reprojection: Reprojection::new(matrices, bounds, crs.as_mut()),
             crs: RefCell::new(crs),
             sources: sources::SourceImages::default(),
+            values: sources::Kept::default(),
         }
+    }
+
+    /// The grid of a COG: its levels as `matrices` over the box of its image in `crs` (`extent`: minimum x, minimum
+    /// y, maximum x, maximum y), one sample colored by `colors`
+    #[must_use]
+    pub fn of_cog(
+        matrices: Vec<Matrix>,
+        extent: [f64; 4],
+        mut crs: Box<dyn SourceCrs>,
+        colors: Option<isard_layers::xyz::cog::Colors>,
+    ) -> Self {
+        let bounds = isard_layers::xyz::cog::lon_lat_bounds(extent, crs.as_mut());
+        let mut grid = Self::new(matrices, bounds, crs);
+
+        grid.sources.colors = colors.map(Rc::new);
+        grid
     }
 
     /// The map zooms its levels span (`Reprojection::zooms`)
@@ -173,6 +205,9 @@ pub struct RasterOptions {
     /// Its tiles in another grid than Web Mercator: each Web Mercator tile planned from the grid's source tiles at
     /// `url` (`grid_tile_url`'s template), fetched and drawn by the GPU; None: Web Mercator tiles
     pub grid: Option<Rc<Grid>>,
+    /// Its tiles a Cloud-Optimized `GeoTIFF`'s, `url` the file's: its grid read with its first tile, each Web Mercator
+    /// tile then planned and drawn as another grid's
+    pub cog: Option<Rc<FileGrid>>,
     /// The server's blank tiles (a 200 for a place without data: white images past an orthophoto's border), each
     /// its byte length and the FNV-1a 64 of its bytes: such an answer counts as no tile, its ancestor standing in. The
     /// Géoplateforme's are known (`blank`)
@@ -548,6 +583,7 @@ impl<C> RasterSource<C> {
             grid.plan(&self.options.url, tile, size)
                 .map(|plan| (plan, Rc::clone(grid)))
         });
+        let cog = self.options.cog.clone().map(|cog| (cog, self.options.url.clone()));
         let blank = Rc::clone(&self.blank);
         let decoders = Rc::clone(&self.decoders);
         // A page's loader answers at once: only its whole time counts
@@ -568,6 +604,7 @@ impl<C> RasterSource<C> {
                     url: &url,
                     loader: loader.as_ref(),
                     grid: match &plan {
+                        None if let Some((cog, file)) = &cog => fetch::GridTile::File(cog, file),
                         None => fetch::GridTile::Mercator,
                         Some(Some((plan, grid))) => fetch::GridTile::Planned(plan, &grid.sources),
                         Some(None) => fetch::GridTile::Outside,
@@ -735,6 +772,7 @@ impl<C> RasterSource<C> {
         options: isard_layers::relief::presets::TerrainOptions,
         body: isard_geodesy::body::Body,
         loaders: Rc<[TileLoader]>,
+        cogs: Rc<[Rc<FileGrid>]>,
     ) -> Result<Self, String> {
         let resolved = isard_layers::relief::presets::resolve(&options, &body).map_err(|e| format!("isard: {e}"))?;
         let (min_z, max_z) = terrain_levels(&body, Some(resolved.max_z));
@@ -750,6 +788,7 @@ impl<C> RasterSource<C> {
                     options,
                     source: Rc::new(resolved.source),
                     loaders,
+                    cogs,
                     credits: resolved.credits,
                 }),
                 body,
@@ -757,6 +796,7 @@ impl<C> RasterSource<C> {
                 size: isard_layers::relief::SIDE as i32,
                 loader: None,
                 grid: None,
+                cog: None,
                 blank: Rc::from([]),
             },
             Look {
@@ -775,7 +815,8 @@ impl<C> RasterSource<C> {
         self.options.relief.as_ref().map_or(&[], |relief| &relief.credits)
     }
 
-    /// Whether it is the relief of these options on `body`, read with these loaders: only its exaggeration may change
+    /// Whether it is the relief of these options on `body`, read with these loaders (its COGs are named by its
+    /// options): only its exaggeration may change
     #[must_use]
     pub fn is_relief(
         &self,
@@ -860,6 +901,7 @@ mod tests {
             size: 256,
             loader: None,
             grid: None,
+            cog: None,
             blank: Rc::from([]),
         };
         let look = Look {

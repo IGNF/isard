@@ -1,4 +1,5 @@
-/** GeoPackages: their contents, CRSs, tile grids, tiles and features, read in place from a file Bun's SQLite made */
+/** GeoPackages: their contents, CRSs and features, read in place from a file Bun's SQLite made (their tile tables:
+ * `crates/domain/layers/tests/archives.rs`) */
 import { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -114,23 +115,13 @@ const made = () => {
 };
 
 describe('GeoPackage', () => {
-  test('its contents; a tile table grid in its CRS, its tiles by level and position', async () => {
+  test('its contents', async () => {
     const file = made();
 
     expect((await file.contents()).map((c) => [c.table, c.dataType, c.srsId])).toEqual([
       ['ortho', 'tiles', 2154],
       ['sites', 'features', 2154],
     ]);
-
-    const { grid, crs } = await file.grid('ortho');
-
-    expect(crs).toBe('EPSG:2154');
-    expect(grid.matrices).toEqual([
-      expect.objectContaining({ id: '0', resolution: 100, origin: [640000, 6875600], tileWidth: 256, matrixWidth: 1 }),
-      expect.objectContaining({ id: '1', resolution: 50, resolutionY: 50, matrixHeight: 2 }),
-    ]);
-    expect(await file.tile('ortho', 1, 1, 0)).toEqual(new Uint8Array([4, 2]));
-    expect(await file.tile('ortho', 1, 0, 0)).toBeUndefined();
   });
 
   test('a feature table as GeoJSON in longitudes and latitudes, its other columns its properties', async () => {

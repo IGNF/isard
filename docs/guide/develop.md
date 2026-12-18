@@ -61,7 +61,7 @@ packages/typescript/src/
                 the workers place: placed.ts; their models are made in Rust, `builtIn`),
                 volumes, a tileset's coverage
   cartography/  basemaps, raster layers and their sources (WMTS, TMS, COG and TIFF, NITF, PMTiles, MBTiles,
-                GeoPackage, OGC API), rasters reprojected (grid.ts, resample.ts) and vector tiles regridded, vector
+                GeoPackage, OGC API), the zooms of another grid (grid.ts) and vector tiles regridded, vector
                 tiles (vectortiles.ts and vectortiles/, companions.ts; the API of vectors.api.ts, from
                 `isard_layers::vector_tiles::api`, and the styles of vectortiles/styles.api.ts, from
                 `crates/domain/layers/data/vector-styles.json`), labels (symbols, glyphs, icons, their

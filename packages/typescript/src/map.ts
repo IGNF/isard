@@ -18,12 +18,9 @@ import {
   type MgrsGrid,
   type MgrsGridOptions,
 } from './cartography/coordinate-grids.ts';
-import { type GeoPackageOptions, geoPackageLayers } from './cartography/geopackage.ts';
 import { IGN_PRESETS } from './cartography/geoplateforme.ts';
 import { Glyphs } from './cartography/glyphs.ts';
-import type { RemoteReprojection } from './cartography/grid.ts';
 import { Icons, type ImageOptions, type Pixels, readPixels } from './cartography/icons.ts';
-import type { RasterLayer } from './cartography/raster.api.ts';
 import { SymbolLayer } from './cartography/symbols.api.ts';
 import { VectorTiles, type VectorTilesOptions } from './cartography/vectortiles.ts';
 import { ModelLayer } from './city/models.api.ts';
@@ -291,7 +288,7 @@ export class GeoMap extends GeoMapApi {
     this.glyphsUrl = options.glyphs;
     this.overlays = new OverlayHost(container, this.canvas, this);
     this.earth = (options.body ?? 'earth') === 'earth';
-    this.settings = mapSettings(options, this.earth, this.workers);
+    this.settings = mapSettings(options, this.earth, this.workers.cogTile);
     this.frames = new FrameLoop(
       {
         engine: () => this.engine,
@@ -976,8 +973,8 @@ export class GeoMap extends GeoMapApi {
 
   /** @internal `setTerrain`: its COGs read by the page's workers, its credits kept, the layers on the relief told */
   protected sendTerrain(terrain: boolean | TerrainModel | TerrainOptions | undefined): void {
-    const t = terrainSettings(terrain, this.workers);
-    const credits = this.engine.setTerrain(t?.options, t?.loaders ?? []);
+    const t = terrainSettings(terrain);
+    const credits = this.engine.setTerrain(t?.options, [], t?.cogs ?? []);
 
     this.settings.terrain = t && { ...t, attributions: credits };
     this.layers.forEach((layer) => {
@@ -1261,18 +1258,6 @@ export class GeoMap extends GeoMapApi {
   /** @internal A layer's credits, shown by the attribution control while it is on the map */
   protected credit(layer: Layer, credit: string | undefined): void {
     if (credit) this.credits.set(layer, credit);
-  }
-
-  /** @internal The workers reprojecting the tiles of a raster in another grid */
-  get remoteReprojection(): RemoteReprojection {
-    return this.workers.remoteReprojection;
-  }
-
-  /** A GeoPackage (#267: rasters and features in one SQLite file, the DGIWG profile's), read in place by range requests
-   * of its URL: its tile tables as raster layers, each in its own grid and CRS, reprojected; its features through
-   * `openGeoPackage(url).features(table)` */
-  addGeoPackage(options: GeoPackageOptions): Promise<RasterLayer[]> {
-    return geoPackageLayers(this, options);
   }
 
   /**

@@ -769,7 +769,7 @@ fn add_nitf(engine: &mut Engine, files: &DiskOrNetwork, url: &str) -> Result<(),
             None,
             None,
             None,
-            Some(std::rc::Rc::new(grid)),
+            Some(isard_engine::raster::GridSource::Known(std::rc::Rc::new(grid))),
             None,
         );
     }

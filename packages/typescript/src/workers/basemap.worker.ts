@@ -4,9 +4,8 @@
  * with the style's raster layers under them, and lists the label candidates of the style's symbol layers (their texts
  * and icons) for the page to shape and place. Extrusions are drawn flat, as fills. Or it cuts the fills, lines and
  * buildings of a tile into geometry for the engine to draw as such (`vectors`: prepared by the vector tiles module in
- * one call, styled per feature, cut to the tile and made ready for the GPU). It also decodes the
- * altitudes of PNG relief tiles and lays the source images of rasters of other grids into mosaics (planned by the
- * page, drawn by the GPU), for the map's other layers.
+ * one call, styled per feature, cut to the tile and made ready for the GPU). It also reads the tiles of the files of
+ * the map's other layers: a COG's (an image, or its values) and a NITF image's.
  *
  * A raster tile of level z covers 256 CSS pixels at map zoom z - 1 (MapLibre's 512 px convention): it is drawn from
  * the vector tile of level z - 1 (or the deepest one the source has), with the style at that zoom.
@@ -20,15 +19,13 @@
 
 // The jobs last, in this order: the bundle lays its modules out as they are imported, the worker 0.4 KB smaller gzipped
 // biome-ignore assist/source/organizeImports: the bundle's order
-import { valuesResampler } from '../cartography/cog.ts';
-import { resampler } from '../cartography/resample.ts';
 import { registerCrsDefinitions } from '../geodesy/geodesy.api.ts';
 import { loadGeodesy } from '../geodesy/module.ts';
 import { postRequestTimings } from '../util/request-timing.ts';
 import { setRequestRules } from '../util/requests.ts';
 import { place } from '../city/worker/placed.ts';
 import { dropTaskStyle, setTaskStyle, tileVectors } from '../decoding/basemap/geometry.ts';
-import { sendRulesToArchives } from '../cartography/archives.ts';
+import { cogTile, sendRulesToArchives } from '../cartography/archives.ts';
 import { nitfTilePicture, sendRulesToNitf } from '../cartography/nitf.ts';
 import { loadVectorTilesModule, sendRulesToModule, vectorTilesModule } from '../decoding/basemap/module.ts';
 import type {
@@ -50,13 +47,8 @@ import {
   renderers,
 } from '../decoding/basemap/tiles.ts';
 
-/** The signals of the relief and reprojection requests in progress, aborted with them */
+/** The signals of the requests of files' tiles in progress, aborted with them */
 const controllers = new Map<number, AbortController>();
-
-/** The reprojected rasters' source images this worker keeps, shared by every source */
-const reprojection = resampler();
-/** The COGs' source tiles of values this worker keeps (the relief) */
-const values = valuesResampler();
 
 // The worker's scope: the tests compile this file with Bun's types, whose `postMessage` takes Bun's transferables
 // (not an `ImageBitmap`)
@@ -66,9 +58,9 @@ const post = (message: BasemapResponse, transfer: Transferable[] = []) =>
 /** An answer and the buffers it hands over; undefined: nothing there (`missing`) */
 type Answer = [reply: BasemapReply, transfer: Transferable[]] | undefined;
 
-/** The works of a renderer's tiles (the others decode a file or a tile of another layer, `decodeTile`, or are a
+/** The works of a renderer's tiles (the others read a tile of another layer from its file, `fileTile`, or are a
  * vector layer's tasks, `vectorTask`) */
-type TileWork = Exclude<BasemapWork, { type: 'reproject' | 'values' | 'nitfTile' | 'vectors' }>['type'];
+type TileWork = Exclude<BasemapWork, { type: 'cog' | 'nitfTile' | 'vectors' }>['type'];
 
 /** The job of each work on a renderer's tiles: its answer */
 const jobs: { [T in TileWork]: (r: Renderer, work: WorkOf<T>) => Promise<Answer> } = {
@@ -133,6 +125,11 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
 
     return;
   }
+  if (data.type === 'modules') {
+    vectorTilesModule.url ??= data.url;
+
+    return;
+  }
   if (data.type === 'vectorTilesModule') {
     vectorTilesModule.url = data.url;
     // Loaded now, while the style and the first tiles download, rather than once the first tile is in
@@ -179,8 +176,8 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
 
     return;
   }
-  if (data.type === 'reproject' || data.type === 'values' || data.type === 'nitfTile') {
-    await decodeTile(data);
+  if (data.type === 'cog' || data.type === 'nitfTile') {
+    await fileTile(data);
 
     return;
   }
@@ -199,11 +196,9 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
   }
 };
 
-/** A tile of another layer: the altitudes of a relief tile, a reprojected raster tile's mosaic, or the picture of a
- * NITF image's tile */
-const decodeTile = async (
-  data: Extract<BasemapWork, { type: 'reproject' | 'values' | 'nitfTile' }> & { id: number },
-) => {
+/** A tile of another layer, read from its file: a COG's tile (an image, or its values), or the picture of a NITF
+ * image's tile */
+const fileTile = async (data: Extract<BasemapWork, { type: 'cog' | 'nitfTile' }> & { id: number }) => {
   const controller = new AbortController();
 
   controllers.set(data.id, controller);
@@ -213,19 +208,11 @@ const decodeTile = async (
 
       if (picture) post({ id: data.id, picture }, [picture.buffer]);
       else post({ id: data.id, missing: true });
-    } else if (data.type === 'values') {
-      values.cache.capacity = data.cached;
-
-      const heights = await values.draw(data.job, controller.signal);
-
-      if (heights) post({ id: data.id, heights }, [heights.buffer]);
-      else post({ id: data.id, missing: true });
     } else {
-      reprojection.cache.capacity = data.cached;
+      const tile = await cogTile(data.url, 'auto', controller.signal, data.read);
 
-      const image = await reprojection.draw(data.job, controller.signal);
-
-      if (image) post({ id: data.id, image }, [image]);
+      if (tile instanceof ImageBitmap) post({ id: data.id, image: tile }, [tile]);
+      else if (tile) post({ id: data.id, ...tile }, [tile.values.buffer]);
       else post({ id: data.id, missing: true });
     }
   } catch (error) {

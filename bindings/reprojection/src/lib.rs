@@ -1,12 +1,12 @@
-//! The reprojection module (`isard_reprojection_bg.wasm`): a COG's or a NITF image's grid planned for the page
-//! (`isard_layers::xyz::reprojection`), until slices 13.4 and 13.6 port them; every other raster of another grid is
-//! planned by the engine (`isard_engine::raster::Grid`). Embedded in the package and compiled with the first such
-//! grid (`packages/typescript/src/cartography/grid.ts`), so that a map without one never pays for it.
-//! `cartography/grid.ts` asks the plan of each Web Mercator tile its loader draws, the points of the plan projected by
-//! the page's geodesy module (`forward`, `inverse`: a batch of points converted in place).
+//! The reprojection module (`isard_reprojection_bg.wasm`): the map zooms a grid of another CRS spans, for the page
+//! (`isard_layers::xyz::reprojection`): those of a vector tileset in another tile matrix set
+//! (`packages/typescript/src/cartography/ogcapi.ts`). Every raster of another grid is planned by the engine
+//! (`isard_engine::raster::Grid`). Embedded in the package and compiled with the first such grid
+//! (`packages/typescript/src/cartography/grid.ts`), so that a map without one never pays for it; the points projected
+//! by the page's geodesy module (`forward`, `inverse`: a batch of points converted in place).
 
-use isard_layers::xyz::reprojection::{CELLS, Matrix, Plan, Reprojection, SourceCrs};
-use js_sys::{Array, Float32Array, Float64Array, Function, Object, Reflect};
+use isard_layers::xyz::reprojection::{Matrix, Reprojection, SourceCrs};
+use js_sys::{Float64Array, Function};
 use wasm_bindgen::prelude::*;
 
 /// Numbers given for each matrix: resolution, its height, origin x and y, tile width and height, matrix width and
@@ -53,7 +53,7 @@ impl SourceCrs for PageCrs<'_> {
     }
 }
 
-/// A source's grid ready to plan Web Mercator tiles
+/// A source's grid, its levels against the map's
 #[wasm_bindgen]
 pub struct TileReprojection {
     grid: Reprojection,
@@ -99,31 +99,6 @@ impl TileReprojection {
         crs.checked(Self { grid })
     }
 
-    /// The plan of Web Mercator tile `z/x/y` (`size` pixels a side) from a source of URL `template` (a `Job` of
-    /// `cartography/resample.ts`, its sources' `id`, `col`, `row` added); undefined where the source has nothing
-    ///
-    /// # Errors
-    /// What the page's `forward` threw, thrown again.
-    #[wasm_bindgen(js_name = planTile)]
-    pub fn plan_tile(
-        &self,
-        template: &str,
-        z: u8,
-        x: u32,
-        y: u32,
-        size: f64,
-        forward: &Function,
-    ) -> Result<JsValue, JsValue> {
-        let mut crs = PageCrs {
-            forward,
-            inverse: None,
-            error: None,
-        };
-        let plan = self.grid.plan_tile(template, (z, x, y), size, &mut crs);
-
-        crs.checked(plan.map_or(JsValue::UNDEFINED, |plan| self.job(&plan)))
-    }
-
     /// The map zooms the grid spans: smallest, largest
     ///
     /// # Errors
@@ -138,41 +113,4 @@ impl TileReprojection {
 
         crs.checked(Box::new([min, max]))
     }
-
-    /// A plan as the page's drawing takes it (`Job`)
-    fn job(&self, plan: &Plan) -> JsValue {
-        let job = Object::new();
-        let sources: Array = plan
-            .sources
-            .iter()
-            .map(|s| {
-                let source = Object::new();
-                let id = s.matrix.and_then(|m| self.grid.matrices.get(m)).map(|m| m.id.as_str());
-
-                set(&source, "url", &s.url.as_str().into());
-                set(&source, "x", &s.x.into());
-                set(&source, "y", &s.y.into());
-                set(&source, "w", &s.w.into());
-                set(&source, "h", &s.h.into());
-                set(&source, "id", &id.map_or(JsValue::UNDEFINED, Into::into));
-                set(&source, "col", &(s.col as f64).into());
-                set(&source, "row", &(s.row as f64).into());
-                JsValue::from(source)
-            })
-            .collect();
-
-        set(&job, "size", &plan.size.into());
-        set(&job, "width", &plan.width.into());
-        set(&job, "height", &plan.height.into());
-        set(&job, "n", &(CELLS as f64).into());
-        set(&job, "mesh", &Float32Array::from(plan.mesh.as_slice()).into());
-        set(&job, "sources", &sources.into());
-
-        job.into()
-    }
-}
-
-/// A field of an object made here (a plain object: setting it cannot fail)
-fn set(object: &Object, key: &str, value: &JsValue) {
-    let _ = Reflect::set(object, &key.into(), value);
 }

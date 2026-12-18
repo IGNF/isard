@@ -138,6 +138,17 @@ pub trait Host {
 
     /// A body in the module's memory: a relief's raw grid of altitudes, a DTED cell
     fn fetch_bytes(request: &TileRequest) -> impl Future<Output = Result<Vec<u8>, Fetch>>;
+
+    /// The tile of a Cloud-Optimized `GeoTIFF` at the request's URL (`cog://<file>/<level>/<column>/<row>`) as an
+    /// image of its pixels within the file's image, one sample colored by `colors` (else grey): read and decoded by
+    /// `isard_layers::xyz::cog`, in the page's workers in a browser
+    fn cog_image(
+        request: &TileRequest,
+        colors: Option<&isard_layers::xyz::cog::Colors>,
+    ) -> impl Future<Output = Result<Self::Image, Fetch>>;
+
+    /// The values of the same tile (its first sample, NaN where there is no data) and their width and height
+    fn cog_values(request: &TileRequest) -> impl Future<Output = Result<(Vec<f32>, (u32, u32)), Fetch>>;
 }
 
 /// A decoded image of the host, copied into textures
@@ -191,15 +202,6 @@ pub struct Mosaic<I: DecodedImage> {
 }
 
 impl<I: DecodedImage> Mosaic<I> {
-    /// A mosaic of one image laid out already (the page's)
-    pub fn whole(image: I, mesh: Vec<f32>) -> Self {
-        Self {
-            size: image.size(),
-            sources: vec![(Rc::new(SourceImage(image)), (0, 0))],
-            mesh,
-        }
-    }
-
     /// The mosaic as the GPU reads it: a picture of its size, each source copied at its place
     ///
     /// # Errors
@@ -216,19 +218,11 @@ impl<I: DecodedImage> Mosaic<I> {
     }
 }
 
-/// What an application's loader gives for a tile: its image, or the mosaic it is drawn from
-pub enum Drawn<I: DecodedImage> {
-    /// The tile's image, `size` × `size`
-    Image(I),
-    /// A tile of another grid, drawn by the GPU
-    Mosaic(Mosaic<I>),
-}
-
-/// Draws an application's raster tiles: an image of `size` × `size` (another size resized) or the mosaic of another
-/// grid's tile, altitudes as a fetched grid's; `Fetch::Missing` for no tile here
+/// Draws an application's raster tiles: an image of `size` × `size` (another size resized), altitudes as a fetched
+/// grid's; `Fetch::Missing` for no tile here
 pub trait DrawsTiles<I: DecodedImage, A>: Clone + PartialEq + 'static {
-    /// A tile's image, or its mosaic
-    fn image(&self, tile: TileId, size: u32, abort: &A) -> impl Future<Output = Result<Drawn<I>, Fetch>>;
+    /// A tile's image
+    fn image(&self, tile: TileId, size: u32, abort: &A) -> impl Future<Output = Result<I, Fetch>>;
 
     /// A tile's 256 × 256 altitudes, rows from the north
     fn heights(&self, tile: TileId, abort: &A) -> impl Future<Output = Result<Vec<f32>, Fetch>>;
@@ -236,8 +230,9 @@ pub trait DrawsTiles<I: DecodedImage, A>: Clone + PartialEq + 'static {
 
 /// Gives a raster's grid to plan its tiles from (`crate::raster::Grid`)
 pub trait GivesGrid {
-    /// The grid; none where the application's description cannot be read (said on the console)
-    fn grid(self) -> Option<Rc<crate::raster::Grid>>;
+    /// The grid, or what reads it from the raster's file; none where the application's description cannot be read
+    /// (said on the console)
+    fn grid(self) -> Option<crate::raster::GridSource>;
 }
 
 /// Milliseconds on the host's monotonic clock (`Host::now`)

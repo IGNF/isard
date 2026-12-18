@@ -17,7 +17,9 @@ interface Bindings extends RulesTaker {
   reset: () => void;
 }
 
-/** @internal The module of `bindings`, loaded once from beside the vector tiles module (the URL the page gave) */
+/** @internal The module of `bindings`, loaded once from beside the vector tiles module: the URL the map gave the page
+ * (`vectorTilesModule.url`), which a worker has from its pool as it starts (`modules`), whether the map has vector
+ * tiles or not */
 export const moduleBeside = (bindings: Bindings) => {
   let loaded: Promise<void> | undefined;
 

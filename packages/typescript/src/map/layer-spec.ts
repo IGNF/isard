@@ -1,6 +1,5 @@
 /** A layer described by its type and options, as an application's configuration gives it, and the map adding it. */
 
-import type { GeoPackageOptions } from '../cartography/geopackage.ts';
 import type { RasterLayer, RasterOptions } from '../cartography/raster.api.ts';
 import type { VectorTiles } from '../cartography/vectortiles.ts';
 import type { ModelOptions } from '../city/models.api.ts';
@@ -12,7 +11,7 @@ import type { PointCloudOptions } from '../lidar/pointclouds.api.ts';
 import type { GeoMap } from '../map.ts';
 import type { NetworkOptions } from '../networks/network.api.ts';
 import type { GroundOptions } from '../relief/ground.ts';
-import type { ArchiveOptions, NitfOptions } from '../types.api.ts';
+import type { ArchiveOptions, GeoPackageOptions, NitfOptions } from '../types.api.ts';
 import type { PhotoOptions } from '../types.ts';
 import { type FeatureData, isFeatureData } from '../util/geojson.ts';
 import type { FlowOptions } from '../weather/flow.api.ts';

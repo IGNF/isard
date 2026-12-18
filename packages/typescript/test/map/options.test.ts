@@ -1,10 +1,10 @@
 /** The map's options as the engine gets them: defaults, quality, terrain, bodies, basemaps and their credits, zoom range */
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { FakeElement, type FakeEngine, TERRAIN_CREDITS } from '../shared/fakes.ts';
 import { mapHarness } from '../shared/map-harness.ts';
 
 const { GeoMap, create, canvasOf, maps } = await mapHarness();
-const { memoryBudget } = await import('../../src/map/engine-settings.ts');
+const { memoryBudget, reportingFirstFailure } = await import('../../src/map/engine-settings.ts');
 const { geoplateformeWms, geoplateformeWmts } = await import('../../src/cartography/geoplateforme.ts');
 const { IGN_ATTRIBUTION, OPENFREEMAP_ATTRIBUTION } = await import('../../src/cartography/basemaps.ts');
 
@@ -94,7 +94,7 @@ describe('options', () => {
     expect(engine.last('setGlobe')).toEqual([true]);
     expect(engine.last('setSky')).toEqual([true]);
     expect(engine.last('setAtmosphere')).toEqual([undefined]);
-    expect(engine.last('setTerrain')).toEqual([undefined, []]);
+    expect(engine.last('setTerrain')).toEqual([undefined, [], []]);
     expect(engine.last('setImmediateLoading')).toEqual([true]);
 
     const background = engine.last('setBackground') as number[];
@@ -146,7 +146,7 @@ describe('options', () => {
     expect(engine.last('setSky')).toEqual([false]);
     expect(engine.last('setImmediateLoading')).toEqual([false]);
     expect(engine.last('setBackground')).toEqual([1, 0, 0]);
-    expect(engine.last('setTerrain')).toEqual(['{"exaggeration":2}', []]);
+    expect(engine.last('setTerrain')).toEqual(['{"exaggeration":2}', [], []]);
     expect(map.getCamera()).toMatchObject({ center: [5, 45], zoom: 8 });
   });
 
@@ -154,40 +154,38 @@ describe('options', () => {
     const { engine, map } = await create({ terrain: true });
 
     // Every default: the engine resolves the preset
-    expect(engine.last('setTerrain')).toEqual(['true', []]);
+    expect(engine.last('setTerrain')).toEqual(['true', [], []]);
     map.setTerrain('ign');
-    expect(engine.last('setTerrain')).toEqual(['"ign"', []]);
+    expect(engine.last('setTerrain')).toEqual(['"ign"', [], []]);
     map.setTerrain({ model: 'ign', exaggeration: 1.5, geoid: false });
-    expect(engine.last('setTerrain')).toEqual(['{"model":"ign","exaggeration":1.5,"geoid":false}', []]);
+    expect(engine.last('setTerrain')).toEqual(['{"model":"ign","exaggeration":1.5,"geoid":false}', [], []]);
     map.setTerrain({ url: 'https://dem.example/{z}/{x}/{y}.png', encoding: 'mapbox' });
     expect(engine.last('setTerrain')).toEqual([
       '{"url":"https://dem.example/{z}/{x}/{y}.png","encoding":"mapbox"}',
       [],
+      [],
     ]);
     map.setTerrain(false);
-    expect(engine.last('setTerrain')).toEqual([undefined, []]);
+    expect(engine.last('setTerrain')).toEqual([undefined, [], []]);
   });
 
-  test('terrain COGs: read by a loader of the page named by index, the same for the same file', async () => {
+  test('terrain COGs: their file by its URL, what reads its grid named by index', async () => {
     const { engine, map } = await create({ terrain: { url: 'https://dem.example/dem.tif' } });
-    const [options, loaders] = engine.last('setTerrain') ?? [];
+    const [options, loaders, cogs] = engine.last('setTerrain') ?? [];
 
-    expect(JSON.parse(options as string)).toEqual({ url: 'https://dem.example/dem.tif', format: 'cog', loader: 0 });
-    expect(loaders).toHaveLength(1);
-    expect((loaders as unknown[])[0]).toBeInstanceOf(Function);
+    expect(JSON.parse(options as string)).toEqual({ url: 'https://dem.example/dem.tif', format: 'cog', cog: 0 });
+    expect(loaders).toEqual([]);
+    expect(cogs).toEqual([{ open: expect.any(Function) }]);
 
-    // Only the exaggeration changed: the same function, so the engine keeps its tiles
+    // Only the exaggeration changed: the same source for the engine, which keeps its tiles
     map.setTerrain({ url: 'https://dem.example/dem.tif', exaggeration: 2 });
 
-    const [again, againLoaders] = engine.last('setTerrain') ?? [];
+    const [again] = engine.last('setTerrain') ?? [];
 
-    expect(JSON.parse(again as string).exaggeration).toBe(2);
-    const [loader] = againLoaders as unknown[];
-    const [first] = loaders as unknown[];
-    expect(loader).toBe(first);
+    expect(JSON.parse(again as string)).toEqual({ ...JSON.parse(options as string), exaggeration: 2 });
   });
 
-  test('terrain sources: each COG given the index of its loader, the others sent as they are', async () => {
+  test('terrain sources: each COG given the index of its grid, the others sent as they are', async () => {
     const sources = [
       { model: 'terrain-tiles' as const },
       { url: 'https://dem.example/a.tif', bounds: [-5, 41, 10, 51] as [number, number, number, number] },
@@ -195,18 +193,18 @@ describe('options', () => {
       { url: 'https://dem.example/b', format: 'cog' as const },
     ];
     const { engine, map } = await create({ terrain: { sources, exaggeration: 3 } });
-    const [options, loaders] = engine.last('setTerrain') ?? [];
+    const [options, , cogs] = engine.last('setTerrain') ?? [];
 
     expect(JSON.parse(options as string)).toEqual({
       exaggeration: 3,
       sources: [
         { model: 'terrain-tiles' },
-        { url: 'https://dem.example/a.tif', bounds: [-5, 41, 10, 51], format: 'cog', loader: 0 },
+        { url: 'https://dem.example/a.tif', bounds: [-5, 41, 10, 51], format: 'cog', cog: 0 },
         { height: 20, mode: 'subtract' },
-        { url: 'https://dem.example/b', format: 'cog', loader: 1 },
+        { url: 'https://dem.example/b', format: 'cog', cog: 1 },
       ],
     });
-    expect(loaders).toHaveLength(2);
+    expect(cogs).toHaveLength(2);
 
     // The credits are the engine's, as it returned them
     expect(map.attributions()).toContain(TERRAIN_CREDITS);
@@ -348,9 +346,13 @@ describe('options', () => {
     expect(credits(container)?.innerHTML).toBe('NASA');
     // The body's own relief is the engine's to resolve: only `true` is sent
     map.setTerrain(true);
-    expect(engine.last('setTerrain')).toEqual(['true', []]);
+    expect(engine.last('setTerrain')).toEqual(['true', [], []]);
     map.setTerrain({ url: 'https://moon.example/{z}/{x}/{y}.bil', exaggeration: 3 });
-    expect(engine.last('setTerrain')).toEqual(['{"url":"https://moon.example/{z}/{x}/{y}.bil","exaggeration":3}', []]);
+    expect(engine.last('setTerrain')).toEqual([
+      '{"url":"https://moon.example/{z}/{x}/{y}.bil","exaggeration":3}',
+      [],
+      [],
+    ]);
   });
 
   test('another body: its radius and flattening, its atmosphere and color', async () => {
@@ -404,7 +406,7 @@ describe('options', () => {
     expect((engine.last('setGlobeColor') as number[]).map((v) => Math.round(v * 255))).toEqual([0xb5, 0x71, 0x4a]);
     expect(map.getCamera()).toEqual({ center: [0, 0], zoom: 2, pitch: 0, bearing: 0 });
     map.setTerrain({ exaggeration: 2 });
-    expect(engine.last('setTerrain')).toEqual(['{"exaggeration":2}', []]);
+    expect(engine.last('setTerrain')).toEqual(['{"exaggeration":2}', [], []]);
   });
 
   test('an equirectangular raster is planned by the engine from its levels, one level finer in Web Mercator', async () => {
@@ -487,5 +489,32 @@ describe('options', () => {
     expect(engine.last('setZoomRange')).toEqual([4, 18]);
     map.setMaxZoom(10);
     expect(engine.last('setZoomRange')).toEqual([4, 10]);
+  });
+});
+
+describe("the tiles of files' failures", () => {
+  test('the first failure of each file said once on the console, a request given up never; the error still thrown', async () => {
+    const warn = spyOn(console, 'warn').mockImplementation(() => undefined);
+    const failure = new Error('isard: nitf://https://h/a.ntf/0/1/0/0: no isard_nitf_bg.wasm to read it');
+    const read = reportingFirstFailure(async (url: string, _priority: string) => {
+      if (url.includes('given-up')) throw new DOMException('isard: aborted', 'AbortError');
+      if (url.includes('fine')) return url;
+      throw failure;
+    });
+
+    expect(await read('pmtiles://https://h/fine.pmtiles/3/4/5', 'auto')).toBe('pmtiles://https://h/fine.pmtiles/3/4/5');
+    await expect(read('cog://https://h/given-up.tif/0/0/0', 'auto')).rejects.toThrow('aborted');
+    expect(warn).not.toHaveBeenCalled();
+
+    await expect(read('nitf://https://h/a.ntf/0/1/0/0', 'auto')).rejects.toBe(failure);
+    await expect(read('nitf://https://h/a.ntf/0/1/1/0', 'low')).rejects.toBe(failure);
+    expect(warn.mock.calls).toEqual([
+      ['isard: nitf://https://h/a.ntf/0: a tile could not be read (its next failures not reported)', failure],
+    ]);
+
+    // Another file: said too
+    await expect(read('cog://https://h/b.tif/2/0/0', 'auto')).rejects.toBe(failure);
+    expect(warn).toHaveBeenCalledTimes(2);
+    warn.mockRestore();
   });
 });

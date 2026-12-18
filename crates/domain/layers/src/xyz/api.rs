@@ -162,6 +162,16 @@ impl ArchiveMethods {
     )]
     fn add_mbtiles(options: ArchiveOptions) {}
 
+    /// A GeoPackage (rasters and features in one SQLite file, the DGIWG profile's), read in place by range requests of
+    /// its URL: its tile tables as raster layers, each reprojected from its own grid and CRS (a CRS that is not built
+    /// in read from its WKT). Its feature tables are read by `openGeoPackage(url).features(table)`
+    #[api(
+        function = "geoPackageLayers",
+        from = "cartography/geopackage.ts",
+        returns = "Promise<RasterLayer[]>"
+    )]
+    fn add_geo_package(options: GeoPackageOptions) {}
+
     /// A NITF file's images (NITF 2.1, STANAG 4545: uncompressed, JPEG blocks, CADRG and CIB frames), each placed by
     /// its corners (`IGEOLO`, or a frame's coverage section) as a raster layer, reprojected as a raster of another
     /// grid is. The file is read whole, its blocks decoded in the map's workers (`isard_layers::xyz::nitf`)
@@ -171,6 +181,21 @@ impl ArchiveMethods {
         returns = "Promise<RasterLayer[]>"
     )]
     fn add_nitf(options: NitfOptions) {}
+}
+
+/// What `map.addGeoPackage` takes
+#[api(interface, types = "types.ts: Placement")]
+pub struct GeoPackageOptions {
+    #[api(flatten)]
+    pub placement: Placement,
+    /// The file's URL (a `blob:` URL of a file dropped on the page)
+    #[api(required)]
+    pub url: String,
+    /// Its tile tables drawn, in this order (default all of them, as the file lists them)
+    pub tables: Option<Vec<String>>,
+    pub opacity: Option<f32>,
+    /// Credits, HTML
+    pub attribution: Option<String>,
 }
 
 /// What `map.addPmtiles` and `map.addMbtiles` take

@@ -3,18 +3,17 @@
  * device loss), with the page's request rules.
  */
 
-import { tileBytes } from '../cartography/archives.ts';
+import { type CogRead, type CogTile, tileBytes } from '../cartography/archives.ts';
 import { seaOf } from '../cartography/basemaps.ts';
-import { geoPackageTile } from '../cartography/geopackage-tiles.ts';
 import { isNitfTile } from '../cartography/nitf.ts';
 import type { Priority } from '../decoding/basemap/protocol.ts';
 import {
   atmosphereSettings,
   bodySettings,
   haloSettings,
+  type ReadsCogTile,
   rgb,
   type Settings,
-  type TerrainLoaders,
   terrainSettings,
 } from '../settings.ts';
 import type { Collisions, GeoMapOptions, Projection } from '../types.ts';
@@ -23,7 +22,7 @@ import type { Engine } from '../wasm/isard_webgpu.js';
 import { touchScreen } from './quality.ts';
 
 /** The settings of a map from its options; `earth`: the map is of the Earth */
-export const mapSettings = (options: GeoMapOptions, earth: boolean, loaders: TerrainLoaders): Settings => {
+export const mapSettings = (options: GeoMapOptions, earth: boolean, cogTile: ReadsCogTile): Settings => {
   const body = bodySettings(options.body);
 
   return {
@@ -36,7 +35,8 @@ export const mapSettings = (options: GeoMapOptions, earth: boolean, loaders: Ter
     orthographic: options.orthographic ?? false,
     sky: options.sky ?? true,
     atmosphere: atmosphereSettings(options.atmosphere),
-    terrain: terrainSettings(options.terrain, loaders),
+    cogTile,
+    terrain: terrainSettings(options.terrain),
     loading: options.loading ?? 'immediate',
     memory: memoryBudget(options.memory),
     background: rgb(options.background ?? (earth ? '#f2f2f0' : '#000000')),
@@ -71,6 +71,31 @@ export type NitfTiles = (
   signal: AbortSignal,
 ) => Promise<Uint8Array<ArrayBuffer> | undefined>;
 
+/** A reader of the tiles of files (`Engine.setArchiveReader`) that says the first failure of each file on the
+ * console: the engine asks a failed tile again after a pause without a word, so that a file that cannot be read at
+ * all (its module not found, a format not read) would otherwise fail in silence for ever. A request given up is no
+ * failure */
+export const reportingFirstFailure = <A extends [url: string, ...rest: unknown[]], T>(
+  read: (...args: A) => Promise<T>,
+): ((...args: A) => Promise<T>) => {
+  const reported = new Set<string>();
+
+  return async (...args) => {
+    try {
+      return await read(...args);
+    } catch (error) {
+      // The file: the tile's URL without its level, column and row
+      const file = args[0].replace(/(?:\/[^/]+){3}$/, '');
+
+      if (!(error instanceof DOMException && error.name === 'AbortError') && !reported.has(file)) {
+        reported.add(file);
+        console.warn(`isard: ${file}: a tile could not be read (its next failures not reported)`, error);
+      }
+      throw error;
+    }
+  };
+};
+
 /** Gives a new engine the settings and the page's request rules; `nitfTiles` makes the tiles of its NITF images */
 export const applySettings = (engine: Engine, settings: Settings, nitfTiles: NitfTiles): void => {
   // The body first: the layers' shaders may take its size
@@ -78,13 +103,23 @@ export const applySettings = (engine: Engine, settings: Settings, nitfTiles: Nit
 
   engine.setBody(radius, flattening, haloSettings(air), ...relief);
   sendRules(engine, requestRules());
-  // The raster tiles of a PMTiles or MBTiles file, read by the archives module loaded with the first one, a
-  // GeoPackage's tiles and a NITF image's (the source tiles of their grids, which the engine plans)
-  engine.setArchiveReader((url: string, priority: Priority, signal: AbortSignal) => {
-    if (isNitfTile(url)) return nitfTiles(url, priority, signal);
+  // The tiles of a file, read by the module loaded with the first one: the bytes of a PMTiles or MBTiles archive's or
+  // of a GeoPackage's tile table (the source tiles of its grid, which the engine plans), a COG's tile as an image or
+  // as values and the picture of a NITF image's, made in the map's workers
+  engine.setArchiveReader(
+    reportingFirstFailure(
+      (
+        url: string,
+        priority: Priority,
+        signal: AbortSignal,
+        cog?: CogRead,
+      ): Promise<Uint8Array<ArrayBuffer> | CogTile | undefined> => {
+        if (isNitfTile(url)) return nitfTiles(url, priority, signal);
 
-    return geoPackageTile(url) || tileBytes(url, priority, signal);
-  });
+        return cog === undefined ? tileBytes(url, priority, signal) : settings.cogTile(url, priority, signal, cog);
+      },
+    ),
+  );
 
   const {
     zoomRange,
@@ -112,7 +147,7 @@ export const applySettings = (engine: Engine, settings: Settings, nitfTiles: Nit
   engine.setOrthographic(orthographic);
   engine.setSky(sky);
   engine.setAtmosphere(atmosphere);
-  const credits = engine.setTerrain(terrain?.options, terrain?.loaders ?? []);
+  const credits = engine.setTerrain(terrain?.options, [], terrain?.cogs ?? []);
 
   if (terrain) terrain.attributions = credits;
   engine.setImmediateLoading(loading === 'immediate');
