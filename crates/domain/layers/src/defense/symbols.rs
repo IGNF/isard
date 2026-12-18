@@ -10,7 +10,7 @@
 mod raster;
 mod tables;
 
-use tables::{Part, Row, Shape, Tables, NONE};
+use tables::{NONE, Part, Row, Shape, Tables};
 
 use super::sidc::Sidc;
 
@@ -131,9 +131,7 @@ fn letter_parts(tables: &Tables, code: &str) -> Option<(Vec<Part>, Option<[f64; 
     };
     let row = affiliation * 2 + planned;
     let letters = &tables.letters;
-    let (frames, icons, modifiers) = letters
-        .codes
-        .get(&format!("{}-{}-{}", at(0), at(2), &code[4..10]))?;
+    let (frames, icons, modifiers) = letters.codes.get(&format!("{}-{}-{}", at(0), at(2), &code[4..10]))?;
     let frames = letters.frame_rows.get(*frames)?;
     let entry = letters
         .modifiers

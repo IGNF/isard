@@ -2,9 +2,7 @@
 //! fill rule, mitered joins. On `tiny-skia`, Skia's path rasterizer in Rust without a GPU or a system library, the
 //! same in a browser's WebAssembly and natively.
 
-use tiny_skia::{
-    FillRule, LineCap, LineJoin, Paint, Path, PathBuilder, Pixmap, Stroke, StrokeDash, Transform,
-};
+use tiny_skia::{FillRule, LineCap, LineJoin, Paint, Path, PathBuilder, Pixmap, Stroke, StrokeDash, Transform};
 
 use super::tables::{self, Shape, Text};
 
@@ -29,7 +27,9 @@ pub(super) fn draw(shapes: &[Shape], origin: [f64; 2], scale: f64, width: u32, h
         // A shape without an outline (a text of spaces) draws nothing
         let Some(path) = path else { continue };
         let transform = shape.transform.map_or(view, |[a, b, c, d, e, f]| {
-            view.pre_concat(Transform::from_row(a as f32, b as f32, c as f32, d as f32, e as f32, f as f32))
+            view.pre_concat(Transform::from_row(
+                a as f32, b as f32, c as f32, d as f32, e as f32, f as f32,
+            ))
         });
 
         if let Some(color) = shape.fill.as_deref().and_then(paint) {
@@ -108,7 +108,11 @@ fn text(Text(string, x, y, size, bold, anchor, centered): &Text) -> Option<Path>
         _ => *x,
     };
     // A text centered on its lower-case letters has its baseline half their height below
-    let baseline = if *centered == 1 { y + font.x_height * scale / 2.0 } else { *y };
+    let baseline = if *centered == 1 {
+        y + font.x_height * scale / 2.0
+    } else {
+        *y
+    };
     let mut builder = PathBuilder::new();
 
     for character in string.chars() {
@@ -117,7 +121,9 @@ fn text(Text(string, x, y, size, bold, anchor, centered): &Text) -> Option<Path>
             continue;
         };
 
-        outline(commands, &mut builder, |gx, gy| (pen + gx * scale, baseline - gy * scale));
+        outline(commands, &mut builder, |gx, gy| {
+            (pen + gx * scale, baseline - gy * scale)
+        });
         pen += advance * scale;
     }
 
@@ -146,7 +152,14 @@ fn stroke(shape: &Shape) -> Stroke {
         let lengths: Vec<f32> = dashes.iter().map(|length| *length as f32).collect();
 
         // An odd number of lengths is repeated to make dashes and gaps
-        StrokeDash::new(if lengths.len() % 2 == 1 { lengths.repeat(2) } else { lengths }, 0.0)
+        StrokeDash::new(
+            if lengths.len() % 2 == 1 {
+                lengths.repeat(2)
+            } else {
+                lengths
+            },
+            0.0,
+        )
     });
 
     Stroke {
