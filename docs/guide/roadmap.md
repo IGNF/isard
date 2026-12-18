@@ -128,7 +128,7 @@ fonts and styles, a strict CSP is checked in CI and each release has its bill of
 tilesets and vector tilesets in any tile matrix set) ([OGC APIs](./ogcapi)), WFS (paged), WMTS, WMS, XYZ and PMTiles, 3D Tiles (their
 Gaussian splats too), COPC point clouds (the LiDAR HD's, a survey cut in tiles opened as the camera moves) and virtual
 point clouds (`.vpc`: a survey's many COPC files as one layer, only the files in view opened), Cloud-Optimized GeoTIFF
-(rasters and elevations by range requests, without a tile server, decoded and reprojected in the workers), GeoJSON,
+(rasters and elevations by range requests, without a tile server, decoded in the workers and reprojected by the engine), GeoJSON,
 GeoArrow tables (a GeoParquet file's, read by the application), GPX, KML, TopoJSON, glTF, IFC and COLLADA.
 
 **Standards.** [OGC API - Features](https://ogcapi.ogc.org/features/), [OGC API - Tiles](https://ogcapi.ogc.org/tiles/),
@@ -227,7 +227,7 @@ ECMWF), [OGC API - Environmental Data Retrieval](https://ogcapi.ogc.org/edr/), Z
 ## Several projections on the globe <Badge type="warning" text="P2" />
 
 **Today.** The map is Web Mercator, or the globe built on Web Mercator tiles. Data in another projection (Lambert-93
-WMTS, GeoJSON in EPSG:2154) is reprojected into it by the workers or the layer (see [Projections](./projections)),
+WMTS, GeoJSON in EPSG:2154) is reprojected into it by the engine or the layer (see [Projections](./projections)),
 past 85° the globe's polar caps show the rasters whose grid reaches the poles (an azimuthal view of each pole, at the
 datum). OGC API - Tiles reads map and vector tilesets in any tile matrix set (its definition read from the tileset's
 link), reprojected the same way: a vector tileset's tiles redrawn as Web Mercator ones by the workers.
