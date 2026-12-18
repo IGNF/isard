@@ -9281,6 +9281,97 @@
       "api": {
         "interface": true
       },
+      "doc": "What can be seen from a point (`GeoMap.setViewshed`); with several observers, the colors, the opacity, the cone's\ncolor, the altitude and the volume are the first one's",
+      "fields": [
+        {
+          "api": {
+            "required": true,
+            "ts": "LonLat"
+          },
+          "doc": "The observer",
+          "name": "position",
+          "type": "Vec<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Metres above the ground (default 1.7, eye level)",
+          "name": "height",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Metres around the observer that are tinted (default 1000)",
+          "name": "range",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "A CSS color for what is seen (default `#2f9e44`)",
+          "name": "visible_color",
+          "type": "Option<String>"
+        },
+        {
+          "api": {},
+          "doc": "A CSS color for what is hidden (default `#e03131`)",
+          "name": "hidden_color",
+          "type": "Option<String>"
+        },
+        {
+          "api": {},
+          "doc": "How strongly the colors tint the scene, multiplied into it so that its textures and shading stay, 0-1 (default\n0.7)",
+          "name": "opacity",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "A CSS color for the cone drawn in 3D (one way only): its fan through the axis, at the eye's height and tilted\nwith it, from the eye to the range; solid where nothing hides it, faint behind the scene; none by default",
+          "name": "cone_color",
+          "type": "Option<String>"
+        },
+        {
+          "api": {},
+          "doc": "To look one way only (a camera, a lookout), degrees clockwise from north; all around without it",
+          "name": "direction",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Degrees above the horizon the cone looks, negative below (default 0)",
+          "name": "tilt",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Angle of view across, degrees (default 60)",
+          "name": "fov",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Angle of view up and down, degrees (default 40)",
+          "name": "vertical_fov",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "A coverage at this altitude (metres above sea level) in place of the scene's tint: the plane at that altitude\n(the shell round the globe) tinted where an observer sees it and where one reaches it hidden by the relief, the\nbuildings or the 3D Tiles (a radar's coverage of an aircraft flying there; the elevation limits by `tilt` and\n`verticalFov`, the azimuth's by `direction` and `fov`), left out under the relief",
+          "name": "altitude",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "The space within reach drawn in 3D as a haze, up to the scene (default false): what an observer sees of it in\n`visibleColor`, what the relief, the buildings or the 3D Tiles hide in `hiddenColor`, fainter, the surfaces\ntinted as without it (a radar's coverage volume; the limits in elevation by `tilt` and `verticalFov`, in azimuth\nby `direction` and `fov`)",
+          "name": "volume",
+          "type": "Option<bool>"
+        }
+      ],
+      "kind": "struct",
+      "name": "ViewshedOptions"
+    },
+    {
+      "api": {
+        "interface": true
+      },
       "doc": "A Virtual Point Cloud (VPC, as PDAL wrench and QGIS write it): a STAC `ItemCollection` of COPC files, each with its\nbox (degrees: west, south, east, north, or west, south, bottom, east, north, top) and its file (the asset `data`,\nelse the first; relative to the VPC)",
       "fields": [
         {
@@ -9333,6 +9424,27 @@
               },
               "name": "volume",
               "type": "ClipVolume"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "engine": "setViewshed",
+            "kept": "viewshed"
+          },
+          "async": false,
+          "doc": "Tints what can be seen from a point and what is hidden from it, within a range, all around or within a cone\n(`direction`): the relief, extrusions, 3D Tiles and models hide what lies behind them. The relief within the\nobservers' ranges is loaded for them, finer near them, wherever the view is (an observer off screen); the\nextrusions, 3D Tiles and models only as the map loaded them for its view. On a map without any of them (no\n`terrain`, no buildings) nothing hides anything: the whole range is seen. Several observers (16 at most): what\nany of them sees is seen, what is hidden from all those that reach it is hidden, in the colors and opacity of\nthe first. Undefined or none removes it; an observer without a `position` as `[longitude, latitude]` or a\ncolor that is not a CSS color throws, the viewshed left as it was",
+          "export": "set_viewshed",
+          "flags": [],
+          "name": "set_viewshed",
+          "params": [
+            {
+              "api": {
+                "ts": "ViewshedOptions | readonly ViewshedOptions[] | undefined"
+              },
+              "name": "observers",
+              "type": "ViewshedOptions"
             }
           ],
           "returns": null

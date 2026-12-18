@@ -705,6 +705,31 @@ const DEPTH_COPY: [Step; 1] = [Step {
     colors: true,
     blend: Blend::Replace,
 }];
+/// A viewshed's observer compared (`Material::ViewshedCompare`): into the accumulation, the larger of it and of the
+/// other observers' kept
+const VIEWSHED_COMPARE: [Step; 1] = [Step {
+    vertex: "vertex_screen",
+    fragment: "fragment_compare",
+    depth_write: false,
+    compare: Compare::Always,
+    stencil: Stencil::None,
+    colors: true,
+    blend: Blend::Max,
+}];
+/// A viewshed's tint (`Material::ViewshedTint`): multiplied into the frame, its depth neither tested nor written
+const VIEWSHED_TINT: [Step; 1] = [over(
+    ("vertex_screen", "fragment_filter"),
+    Compare::Always,
+    Stencil::None,
+    Blend::Multiply,
+)];
+/// A viewshed's coverage volume (`Material::ViewshedVolume`): a haze over the frame
+const VIEWSHED_VOLUME: [Step; 1] = [over(
+    ("vertex_screen", "fragment_filter"),
+    Compare::Always,
+    Stencil::None,
+    Blend::Alpha,
+)];
 /// Its heat map laid over the frame (`Material::HeatLay`), premultiplied, the frame's depth neither tested nor written
 const HEAT_LAY: [Step; 1] = [Step {
     vertex: "vertex",
@@ -1360,6 +1385,9 @@ impl Material {
             Self::Network { .. } | Self::NetworkHeat => Shader::Network,
             Self::HeatBlur | Self::HeatLay => Shader::Heat,
             Self::DepthCopy => Shader::DepthCopy,
+            Self::ViewshedCompare => Shader::ViewshedCompare,
+            Self::ViewshedTint => Shader::ViewshedTint,
+            Self::ViewshedVolume => Shader::ViewshedVolume,
             Self::Panorama => Shader::Panorama {
                 cameras: super::projections::panorama::CAMERAS,
             },
@@ -1428,7 +1456,8 @@ impl Material {
                 depth: Some(TargetFormat::Depth),
             },
             // A pool's slot alone, a composed page's slot
-            Self::RasterReprojection | Self::ComposePage => Offscreen {
+            // Colors; a viewshed's accumulation: seen and within reach
+            Self::RasterReprojection | Self::ComposePage | Self::ViewshedCompare => Offscreen {
                 colors: &[TargetFormat::Colors],
                 depth: None,
             },
@@ -1449,6 +1478,9 @@ impl Material {
                 | Self::Atmosphere
                 | Self::Globe
                 | Self::Shade
+                | Self::ViewshedCompare
+                | Self::ViewshedTint
+                | Self::ViewshedVolume
                 | Self::Edl
                 | Self::SplatsCompose
                 | Self::HeatBlur
@@ -1557,6 +1589,9 @@ impl Material {
             Self::Space
             | Self::Atmosphere
             | Self::Shade
+            | Self::ViewshedCompare
+            | Self::ViewshedTint
+            | Self::ViewshedVolume
             | Self::Edl
             | Self::SplatsCompose
             | Self::FillFeatures
@@ -1653,6 +1688,9 @@ impl Material {
                 | Self::Atmosphere
                 | Self::Globe
                 | Self::Shade
+                | Self::ViewshedCompare
+                | Self::ViewshedTint
+                | Self::ViewshedVolume
                 | Self::Edl
                 | Self::Splats
                 | Self::SplatsAlone
@@ -1713,6 +1751,9 @@ const fn screen_steps(material: Material, pass: Pass) -> &'static [Step] {
         (Material::NetworkHeat, Pass::Offscreen) => &NETWORK_HEAT,
         (Material::HeatBlur, Pass::Offscreen) => &HEAT_BLUR,
         (Material::DepthCopy, Pass::Offscreen) => &DEPTH_COPY,
+        (Material::ViewshedCompare, Pass::Offscreen) => &VIEWSHED_COMPARE,
+        (Material::ViewshedTint, Pass::Color) => &VIEWSHED_TINT,
+        (Material::ViewshedVolume, Pass::Color) => &VIEWSHED_VOLUME,
         (Material::Panorama, Pass::Color) => &PANORAMA,
         (Material::Projector, Pass::Color) => &PROJECTOR,
         (Material::Quad, Pass::Color) => &QUAD,
@@ -1911,6 +1952,9 @@ mod tests {
             Material::HeatBlur,
             Material::HeatLay,
             Material::DepthCopy,
+            Material::ViewshedCompare,
+            Material::ViewshedTint,
+            Material::ViewshedVolume,
             Material::Panorama,
             Material::Projector,
             Material::Quad,

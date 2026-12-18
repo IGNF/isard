@@ -6,7 +6,6 @@ pub mod passes;
 pub mod shaders;
 pub mod shared;
 
-pub use isard_graphic_engine::renderer::view::{clip_matrix, matrix};
 #[cfg(target_arch = "wasm32")]
 use std::cell::OnceCell;
 #[cfg(target_arch = "wasm32")]

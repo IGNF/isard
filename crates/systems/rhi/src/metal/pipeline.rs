@@ -80,8 +80,15 @@ pub fn pipeline(
             None => color.setBlendingEnabled(false),
             Some([source, destination, source_alpha, destination_alpha]) => {
                 color.setBlendingEnabled(true);
-                color.setRgbBlendOperation(MTLBlendOperation::Add);
-                color.setAlphaBlendOperation(MTLBlendOperation::Add);
+                // Added, but the larger of the two kept for `Blend::Max`
+                let operation = if matches!(step.blend, Blend::Max) {
+                    MTLBlendOperation::Max
+                } else {
+                    MTLBlendOperation::Add
+                };
+
+                color.setRgbBlendOperation(operation);
+                color.setAlphaBlendOperation(operation);
                 color.setSourceRGBBlendFactor(source);
                 color.setDestinationRGBBlendFactor(destination);
                 color.setSourceAlphaBlendFactor(source_alpha);
@@ -204,7 +211,8 @@ const fn factors(blend: Blend) -> Option<[MTLBlendFactor; 4]> {
         Blend::Replace => None,
         Blend::Alpha => Some([MTLBlendFactor::SourceAlpha, over, one, over]),
         Blend::Add => Some([one, one, zero, one]),
-        Blend::Sum => Some([one, one, one, one]),
+        // Both whole: added (`Sum`), or the larger kept (`Max`, by its operation)
+        Blend::Sum | Blend::Max => Some([one, one, one, one]),
         Blend::Premultiplied => Some([one, over, one, over]),
         Blend::Multiply => Some([MTLBlendFactor::DestinationColor, zero, zero, one]),
         Blend::Transparent => Some([zero, one, one, zero]),

@@ -2892,6 +2892,35 @@ fn projections() {
     compare("projections", &frame);
 }
 
+/// A viewshed over `blocks_alone`'s blocks (`isard_analysis::visibility::viewshed`): an observer above them looking
+/// all around, the space it reaches drawn as a haze, another looking north-east within a cone, its edges drawn; what
+/// they see tinted green, what the blocks hide from them red: the picture `isard-metal` draws the same passes to (its
+/// test `viewshed`)
+#[test]
+fn viewshed() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+    let center = mercator_center();
+
+    add_blocks(&mut engine, center, &blocks_grid(), 30.0);
+    add_blocks(&mut engine, center, &TOWER, 40.0);
+    engine
+        .show_viewshed(Some(&viewshed_observers()))
+        .expect("two observers");
+    set_camera(&mut engine, CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("viewshed", &frame);
+}
+
 /// Square polygons, a feature each, as the layers take them
 struct Squares {
     points: Vec<f64>,

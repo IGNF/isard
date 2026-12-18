@@ -484,6 +484,69 @@ fn projections() {
     compare_nodes(&renderer, &nodes, "projections");
 }
 
+/// A viewshed over `blocks_alone`'s blocks, as `isard-wgpu`'s `viewshed` draws it through the engine: the blocks' depth
+/// drawn from the six faces of each observer's cube, each observer compared into the accumulation, then the tint, the
+/// coverage volume and the cone's edges over the frame, all the frame's walk's nodes
+#[test]
+fn viewshed() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let center = mercator_center();
+    let mut layers = [layer(gpu, center, &grid(), 30.0), layer(gpu, center, &TOWER, 40.0)];
+    let camera = camera();
+    let view = camera.view();
+    let frame = frame(gpu, (&camera, &view));
+    let canvas = (WIDTH, HEIGHT);
+    let mut targets = Targets::default();
+
+    gpu.release();
+    for layer in &mut layers {
+        layer.prepare(&frame);
+    }
+    targets
+        .prepare(gpu, canvas, (false, true, false))
+        .expect("the frame's targets");
+
+    let rgb = |css: &str| {
+        let isard_layers::maplibre_style::color::Color([red, green, blue, _]) =
+            isard_layers::maplibre_style::color::parse_css_color(css)?;
+
+        Some([red as f32, green as f32, blue as f32])
+    };
+    let settings = isard_analysis::visibility::viewshed::Settings::from_json(&viewshed_observers(), rgb);
+    let mut viewshed = isard_engine::viewshed::Viewshed::default();
+
+    viewshed.set(Some(settings.expect("two observers")));
+    // Flat ground under the observers, no relief
+    viewshed.prepare(gpu, (&view, canvas, 1.0), targets.camera_depth(), (|_, _| 0.0, None));
+
+    let lists: Vec<(&DrawList, &dyn Resources)> = layers.iter().map(|l| (l.list(), l as &dyn Resources)).collect();
+    let scene = Scene {
+        ground: Vec::new(),
+        view: &view,
+        backdrop: None,
+        layers: lists.iter().map(|&l| l.into()).collect(),
+        copies: &[],
+        shadows: None,
+        analyses: SceneAnalyses {
+            observer_depths: viewshed.observer_depths(),
+            comparisons: viewshed.comparisons(),
+            outlines: viewshed.outlines(),
+            tints: viewshed.tints(),
+        },
+        depth_copy: None,
+        clip: isard_graphic_engine::renderer::view::NO_CLIP,
+        images: SceneImages::default(),
+    };
+    let nodes = walk(&scene, &targets);
+
+    compare_nodes(&renderer, &nodes, "viewshed");
+}
+
 /// `CITY_CLIP` in `view`'s local frame
 fn city_clip(view: &isard_map::camera::View) -> isard_graphic_engine::renderer::view::Clip {
     Some(clip_box(CITY_CLIP, Some(TILESET_SECTION))).map_or(isard_graphic_engine::renderer::view::NO_CLIP, |volume| {

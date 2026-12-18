@@ -66,6 +66,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   wgpu backend does. The Géoplateforme's Lambert-93 levels are read in Rust
   (`isard_layers::xyz::geoplateforme::lambert93_grid`).
 
+- The native applications draw the viewshed as the page does: its passes are the renderer's
+  (`isard-graphic-engine`'s `renderer::viewshed`: each observer's cube of depths, its comparison, the tint and the
+  coverage volume, as draw lists of the frame's walk), run by wgpu and by Metal alike; a picture of each proves it
+  (`viewshed`). `isard-rhi` blends by maximum (`Blend::Max`). The shaders publish a first hook, `filter_color`
+  (`shaders/shared/filter.wgsl`): a filter over the frame whose color a module fills, the viewshed's tint and volume
+  the first two.
+
 ### Changed
 
 - The lines of sight are read, placed and drawn in Rust. `isard-analysis` (`visibility::sight`) reads the page's objects
@@ -629,6 +636,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   as the CPU did. The workers only fetch the sources and lay them side by side (no more reading back the mosaic and
   sampling 65,536 pixels a tile in JavaScript); the CPU sampling stays only for a tile the page itself reads (a data
   mask, a raster masking another). The polar caps are a target of the engine's memory, drawn the same way.
+- `GeoMap.setViewshed` is generated from its Rust declaration, as `setClipVolume` is, and the engine reads the
+  observers itself (`isard-analysis`'s `ViewshedOptions`, `Settings::from_json`): `analysis/viewshed.ts` is gone, and
+  the engine's `clearViewshed` with it (`setViewshed(undefined)`). A color that is not a CSS color now throws; the
+  messages of an observer without its position are the engine's (an `Error`, it was a `TypeError`). The analysis
+  declares a frame's passes as plain data (`Settings::frame`) and draws nothing; the wgpu engine's own viewshed
+  (pipelines, groups, 814 lines) is deleted.
 
 ### Added
 
