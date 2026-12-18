@@ -82,6 +82,8 @@ pub struct Map<L: ?Sized, C> {
     pub point_cloud_tasks: std::rc::Rc<std::cell::RefCell<isard_system::HostedTasks>>,
     /// Where its street wind layers' squares are solved (`flows`), shared by those layers
     pub street_wind_tasks: isard_system::HostedTasks,
+    /// The volume cutting the 3D layers (`set_clip_volume`), None: nothing cut
+    pub clip_volume: Option<isard_analysis::visibility::clip::PlacedVolume>,
 }
 
 /// The relief's altitude under a point as the camera reads it (`isard_map::ground::Ground`), from a map's `terrain`:
@@ -145,6 +147,7 @@ impl<L: ?Sized, C> Default for Map<L, C> {
             time: 0.0,
             memory_budget: MEMORY_BUDGET,
             tiles_held: 0,
+            clip_volume: None,
             tiles_loading: false,
             atlases: isard_graphic_engine::renderer::glyph_atlas::Atlases::default(),
             sprites: isard_layers::maplibre_style::sprites::Sprites::default(),
@@ -458,6 +461,36 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
             .terrain
             .as_ref()
             .map_or_else(Vec::new, |(source, _)| source.credits().to_vec()))
+    }
+
+    /// Cuts the 3D layers by `volume` (`map.setClipVolume`'s object, for the page and the native app alike), placed
+    /// on the camera's body; None: the layers whole again
+    pub fn set_clip_volume(&mut self, volume: Option<&isard_analysis::visibility::clip::ClipVolume>) {
+        let radius = self.nav.camera.body.radius;
+        let rgb = |css: &str| {
+            let isard_layers::maplibre_style::color::Color([r, g, b, _]) =
+                isard_layers::maplibre_style::color::parse_css_color(css)?;
+
+            Some([r as f32, g as f32, b as f32])
+        };
+
+        self.clip_volume = volume.map(|volume| volume.placed(radius, rgb));
+    }
+
+    /// The clipping volume in `view`'s local frame, on the relief under its foot when it stands on the ground;
+    /// `NO_CLIP` without one
+    #[must_use]
+    pub fn clip_in(&self, view: &isard_map::camera::View) -> isard_graphic_engine::renderer::view::Clip {
+        let Some(volume) = &self.clip_volume else {
+            return isard_graphic_engine::renderer::view::NO_CLIP;
+        };
+        let ground = if volume.ground {
+            self.elevation_at(volume.foot.x, volume.foot.y).unwrap_or(0.0)
+        } else {
+            0.0
+        };
+
+        volume.in_view(view, ground)
     }
 
     /// The relief's altitude at a position (`map.elevationAt`; metres, exaggeration included), from the copy of its

@@ -7,7 +7,19 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "Computations on what the map shows, without a GPU or I/O: today the wind through a city's streets, visibility (viewsheds, lines of sight, clipping) as it is ported"
+description = "Computations on what the map shows, without a GPU or I/O: the wind through a city's streets, visibility (viewsheds, lines of sight, clipping)"
+
+[dependencies]
+glam.workspace = true
+# Web Mercator: the relief's tiles round an observer (`visibility::viewshed`)
+isard-geodesy = { path = "../geodesy" }
+# The clipping volume as the shaders read it (`renderer::view::Clip`)
+isard-graphic-engine = { path = "../../technique/graphic-engine" }
+# The camera's view and an observer's eye (`camera::View`, `camera::observer`)
+isard-map = { path = "../map" }
+# The page's objects read (`visibility::clip::ClipVolume`)
+serde = { version = "1", features = ["derive"] }
+serde_json.workspace = true
 
 [lints]
 workspace = true

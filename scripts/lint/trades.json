@@ -77,8 +77,8 @@
     "analysis": {
       "about": "Lines of sight, viewsheds, clipping volumes, the wind through a city's streets",
       "ts": "analysis",
-      "rust": ["crates/domain/analysis", "legacy/crates/core/src/analysis"],
-      "uses": []
+      "rust": ["crates/domain/analysis"],
+      "uses": ["geodesy"]
     }
   }
 }

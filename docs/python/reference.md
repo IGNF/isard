@@ -428,6 +428,13 @@ night: How dark the night is, 0 to 1: the scene tinted in its blue, the windows 
     streets of `vectors()` lit, the labels light on dark. By default from the sun's altitude: falling from 6°
     above the horizon to 6° under it
 
+### `set_clip_volume(volume)`
+
+Cuts the 3D layers (models, 3D Tiles, extrusions, point clouds) by a volume, a box, a cylinder or a prism
+on a polygon: what lies inside it, or outside it (`cut`), the faces the cut opens filled; with
+`handles`, sized and moved with the pointer (`'clipvolume'` tells each change). Undefined removes it;
+an object that is not a volume (no `shape`, a size missing) throws
+
 ### `m.<any_method>(*args, then=None, **options)`
 
 Any other method of isard's map (`GeoMap`), by its name in snake_case: `m.vector_tiles(style=...)`,

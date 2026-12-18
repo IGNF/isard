@@ -828,6 +828,14 @@ dependencies = [
 [[package]]
 name = "isard-analysis"
 version = "2.38.1"
+dependencies = [
+ "glam",
+ "isard-geodesy",
+ "isard-graphic-engine",
+ "isard-map",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "isard-bindings-archives"
@@ -1084,6 +1092,7 @@ dependencies = [
  "futures-util",
  "glam",
  "image",
+ "isard-analysis",
  "isard-core",
  "isard-data",
  "isard-geodesy",
@@ -1169,6 +1178,7 @@ version = "2.38.1"
 dependencies = [
  "bytemuck",
  "glam",
+ "isard-analysis",
  "isard-core",
  "isard-data",
  "isard-engine",
@@ -1193,6 +1203,7 @@ dependencies = [
  "cpu-time",
  "glam",
  "image",
+ "isard-analysis",
  "isard-core",
  "isard-data",
  "isard-engine",
@@ -1280,6 +1291,7 @@ version = "2.38.1"
 dependencies = [
  "bytemuck",
  "glam",
+ "isard-analysis",
  "isard-core",
  "isard-data",
  "isard-geodesy",
@@ -1312,6 +1324,7 @@ version = "2.38.1"
 dependencies = [
  "bytemuck",
  "glam",
+ "isard-analysis",
  "isard-core",
  "isard-data",
  "isard-engine",

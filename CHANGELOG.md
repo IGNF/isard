@@ -7,6 +7,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- Python: `set_clip_volume`, made from the Rust declaration as `GeoMap.setClipVolume` is.
+
 - `isard-layers::defense::tactical`: a military plan's tactical graphics computed in Rust (a symbol code read, its
   lines, arrows, areas and labels from its control points), for the native applications as for the page.
   `isard/military`'s `tacticalGraphic`, `tacticalKind` and `mergeTactical` are generated over it (a module of their
@@ -65,6 +67,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   (`isard_layers::xyz::geoplateforme::lambert93_grid`).
 
 ### Changed
+
+- The clipping volume is read in Rust, and its API is generated. `map.setClipVolume` and `getClipVolume` are declared in
+  `isard-analysis` (`visibility/api.rs`) with the volume's types (`ClipVolume`, `ClipBox`, `ClipCylinder`,
+  `ClipPolygon`), and the engine reads the page's object itself (`visibility::clip`: its foot's center, a polygon's
+  vertices in metres, its section's color) instead of ten numbers prepared by the page. The engine's map keeps the
+  placed volume for wgpu and Metal alike, so the native application's frame is cut as the page's is. An object that
+  is not a volume (no `shape`, a size missing) now throws instead of being ignored. The visibility computations
+  (clipping volume, lines of sight, viewshed's observers) moved from the legacy core to `isard-analysis`.
 
 - The network layer is declared in Rust (`isard_layers::networks`, out of the old core and scene): its class
   (`networks/network.api.ts`), its options and `NetworkStyle` are generated, the engine reads the style from the

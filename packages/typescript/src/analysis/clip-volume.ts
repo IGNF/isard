@@ -1,24 +1,18 @@
 /**
- * The clipping volume (`GeoMap.setClipVolume`): given to the engine, and its handles over the map, an outline of its
+ * The clipping volume's handles over the map (`GeoMap.setClipVolume`, `handles`; the engine reads the volume itself,
+ * `isard_analysis::visibility::clip`): an outline of its
  * edges and discs to size it (on a box's faces, a cylinder's rim, a polygon's vertices, its top and bottom) and one at
  * its middle to move it, placed after every frame.
  */
 
-import { rgb } from '../settings.ts';
 import type { ClipVolume, LonLat, Point } from '../types.ts';
 import type { Positioned } from '../ui/overlay.ts';
-import type { Engine } from '../wasm/isard_webgpu.js';
 
-/** The faces' color by default: plaster, as a section on a plan */
-const SECTION = '#d9cfc1';
 /** Metres a side, a radius or a height keeps at least */
 const SMALLEST = 0.2;
-/** The vertices a polygon keeps at most (the engine's) */
-const POLYGON = 16;
 /** Segments of a cylinder's outline */
 const ROUND = 48;
 const SVG = 'http://www.w3.org/2000/svg';
-const SHAPES = { box: 0, cylinder: 1, polygon: 2 } as const;
 
 /** Metres east, north and up of a volume's foot's center */
 type Local = [east: number, north: number, up: number];
@@ -48,46 +42,6 @@ const metric = (origin: LonLat, radius: number) => {
       ((lat - origin[1]) / degrees) * radius,
     ],
   };
-};
-
-/** A volume's metres across and along (a cylinder's diameter) and its heading, for the engine */
-const footprintOf = (volume: ClipVolume): [number, number, number] => {
-  if (volume.shape === 'box') return [volume.width, volume.length, volume.heading ?? 0];
-  if (volume.shape === 'cylinder') return [volume.radius * 2, volume.radius * 2, 0];
-
-  return [0, 0, 0];
-};
-
-/** Sets the volume in the engine, or clears it without one; `radius` the body's (metres to degrees) */
-export const applyClipVolume = (engine: Engine, volume: ClipVolume | undefined, radius: number): void => {
-  if (!volume) {
-    engine.clearClipVolume();
-
-    return;
-  }
-
-  const origin = originOf(volume);
-  const { local } = metric(origin, radius);
-  const section = volume.sectionColor === null ? [] : rgb(volume.sectionColor ?? SECTION);
-  const [width, length, heading] = footprintOf(volume);
-  const polygon = volume.shape === 'polygon' ? volume.polygon.slice(0, POLYGON).flatMap((v) => local(v)) : [];
-
-  engine.setClipVolume(
-    new Float64Array([
-      origin[0],
-      origin[1],
-      volume.altitude ?? 0,
-      width,
-      length,
-      volume.height,
-      heading,
-      volume.cut === 'outside' ? 0 : 1,
-      volume.altitudeReference === 'sea' ? 0 : 1,
-      SHAPES[volume.shape],
-    ]),
-    new Float64Array(polygon),
-    new Float32Array(section),
-  );
 };
 
 /** What the handles need from the map */

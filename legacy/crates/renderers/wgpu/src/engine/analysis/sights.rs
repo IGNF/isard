@@ -7,7 +7,7 @@ use crate::engine::Engine;
 use crate::engine::analysis::viewshed::{OutlineUniforms, bands, outline_pipelines, uniform_entry};
 use crate::render::shaders;
 use glam::{DVec2, DVec3};
-use isard_core::analysis::viewshed::Reach;
+use isard_analysis::visibility::viewshed::Reach;
 use isard_graphic_engine::shaders::Shader;
 use isard_map::camera::View;
 use wasm_bindgen::prelude::*;

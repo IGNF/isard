@@ -13,9 +13,21 @@ import type { DescribedLayer } from './map/layer-spec.ts';
 import type { QualitySettings } from './map/quality.ts';
 import type { TileMatrixSet } from './services/services.api.ts';
 import type { Json } from './style/vectorstyle.ts';
-import type { ClockOptions, GeoMapEvents, GeoMapSettings, SunOptions, TerrainEncoding } from './types.api.ts';
+import type {
+  ClipVolume,
+  ClockOptions,
+  GeoMapEvents,
+  GeoMapSettings,
+  SunOptions,
+  TerrainEncoding,
+} from './types.api.ts';
 
 export type {
+  ClipBox,
+  ClipCylinder,
+  ClipPolygon,
+  ClipVolume,
+  ClipVolumeBase,
   TerrainEncoding,
   TerrainFormat,
   TerrainMode,
@@ -331,62 +343,6 @@ export interface ViewshedOptions {
    * by `direction` and `fov`) */
   volume?: boolean;
 }
-
-/** What every clipping volume has (`ClipVolume`) */
-interface ClipVolumeBase {
-  /** Metres of its foot above the ground (or above the ellipsoid, `altitudeReference: 'sea'`); 0 by default */
-  altitude?: number;
-  /** What the altitude is above: `'ground'` (the relief, the default) or `'sea'` (the ellipsoid), as the models' */
-  altitudeReference?: 'ground' | 'sea';
-  /** Metres up from its foot */
-  height: number;
-  /** What is cut: `'inside'` (the default) what lies inside the volume, `'outside'` what lies outside it */
-  cut?: 'inside' | 'outside';
-  /** A CSS color for the faces the cut opens, the inside of walls and floors (default `#d9cfc1`); `null` leaves them
-   * open */
-  sectionColor?: string | null;
-  /** Handles on the volume to size and move it with the pointer: a disc on each of a box's faces, on a cylinder's rim,
-   * on each of a polygon's vertices, on the top and the bottom, and one at its middle to move it; the map tells each
-   * change by `'clipvolume'`. None by default */
-  handles?: boolean;
-}
-
-/** A box: its foot's center, its size, its heading */
-export interface ClipBox extends ClipVolumeBase {
-  shape: 'box';
-  /** The center of its foot */
-  position: LonLat;
-  /** Metres across its heading */
-  width: number;
-  /** Metres along its heading */
-  length: number;
-  /** Degrees clockwise from north of its length; 0 by default */
-  heading?: number;
-}
-
-/** A cylinder standing up: its foot's center, its radius */
-export interface ClipCylinder extends ClipVolumeBase {
-  shape: 'cylinder';
-  /** The center of its foot */
-  position: LonLat;
-  /** Metres */
-  radius: number;
-}
-
-/** A prism standing on a polygon: a building's outline, a plot */
-export interface ClipPolygon extends ClipVolumeBase {
-  shape: 'polygon';
-  /** Its vertices, 3 to 16, open (its last not repeating its first) */
-  polygon: LonLat[];
-}
-
-/**
- * A volume cutting the map's 3D layers (`GeoMap.setClipVolume`): a box, a cylinder or a prism on a polygon. The models,
- * the 3D Tiles, the extrusions and the point clouds are cut; the ground and the flat layers stay whole. What lies
- * inside it is cut, all around it stays (a cutaway, to look into a building or under the ground), or what lies outside
- * it (a BIM viewer's section box); the faces the cut opens filled, as a section on a plan.
- */
-export type ClipVolume = ClipBox | ClipCylinder | ClipPolygon;
 
 /**
  * The camera's gestures (`GeoMapOptions.gestures`, `GeoMap.setGestures`), as iTowns' and MapLibre's controls are set:

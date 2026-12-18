@@ -1,74 +1,28 @@
-/** The clipping volume: a box, a cylinder, a polygon given to the engine, and their handles */
+/** The clipping volume: given to the engine as it is, kept by the map, and its handles (its numbers are read in Rust:
+ * `crates/domain/analysis/src/visibility/clip.rs`) */
 import { describe, expect, test } from 'bun:test';
+import type { ClipVolume } from '../../src/types.ts';
 import type { FakeEngine } from '../shared/fakes.ts';
 import { mapHarness } from '../shared/map-harness.ts';
 
 const { create, loseDevice, restoreDevice } = await mapHarness();
 
 describe('the clipping volume', () => {
-  const section = new Float32Array([217 / 255, 207 / 255, 193 / 255]);
-
-  test('a box given to the engine: its foot, size, heading, what it cuts, its sections; cleared; set again in a new engine', async () => {
+  test('the volume given to the engine as it is (read in Rust); kept; set again in a new engine; removed', async () => {
     const { map, engine } = await create();
+    const box: ClipVolume = { shape: 'box', position: [2, 48], width: 10, length: 20, height: 4, cut: 'outside' };
 
-    map.setClipVolume({ shape: 'box', position: [2, 48], altitude: 3, width: 10, length: 20, height: 4, heading: 30 });
-    expect(engine.last('setClipVolume')).toEqual([
-      Float64Array.of(2, 48, 3, 10, 20, 4, 30, 1, 1, 0),
-      new Float64Array(),
-      section,
-    ]);
-    map.setClipVolume({
-      shape: 'box',
-      position: [2, 48],
-      width: 10,
-      length: 20,
-      height: 4,
-      cut: 'outside',
-      altitudeReference: 'sea',
-      sectionColor: null,
-    });
-    expect(engine.last('setClipVolume')).toEqual([
-      Float64Array.of(2, 48, 0, 10, 20, 4, 0, 0, 0, 0),
-      new Float64Array(),
-      new Float32Array(),
-    ]);
+    map.setClipVolume(box);
+    expect(engine.last('setClipVolume')).toEqual([box]);
     expect(map.getClipVolume()?.cut).toBe('outside');
 
     await loseDevice(map);
     await restoreDevice();
-    expect((map.engine as unknown as FakeEngine).last('setClipVolume')?.[0]).toEqual(
-      Float64Array.of(2, 48, 0, 10, 20, 4, 0, 0, 0, 0),
-    );
+    expect((map.engine as unknown as FakeEngine).last('setClipVolume')).toEqual([box]);
 
     map.setClipVolume(undefined);
-    expect((map.engine as unknown as FakeEngine).args('clearClipVolume')).toHaveLength(1);
+    expect((map.engine as unknown as FakeEngine).last('setClipVolume')).toEqual([undefined]);
     expect(map.getClipVolume()).toBeUndefined();
-  });
-
-  test("a cylinder: its diameter; a polygon: its vertices' mean its foot, the vertices in metres east and north of it", async () => {
-    const { map, engine } = await create();
-    const metre = 111319.49;
-
-    map.setClipVolume({ shape: 'cylinder', position: [2, 48], radius: 6, height: 10 });
-    expect(engine.last('setClipVolume')?.[0]).toEqual(Float64Array.of(2, 48, 0, 12, 12, 10, 0, 1, 1, 1));
-
-    map.setClipVolume({
-      shape: 'polygon',
-      polygon: [
-        [0, 0],
-        [10 / metre, 0],
-        [0, 10 / metre],
-      ],
-      height: 5,
-    });
-
-    const [values, polygon] = engine.last('setClipVolume') ?? [];
-    const foot = 10 / metre / 3;
-
-    expect(values).toEqual(Float64Array.of(foot, foot, 0, 0, 0, 5, 0, 1, 1, 2));
-    expect(Array.from(polygon as Float64Array).map((m) => Math.round(m * 1000) / 1000)).toEqual(
-      [-10 / 3, -10 / 3, 20 / 3, -10 / 3, -10 / 3, 20 / 3].map((m) => Math.round(m * 1000) / 1000),
-    );
   });
 
   test("a box's handles: a face dragged out widens it, the opposite face kept; each change told; gone without them", async () => {

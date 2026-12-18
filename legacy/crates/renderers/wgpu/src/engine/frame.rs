@@ -212,7 +212,7 @@ impl Engine {
 
         self.backdrop.prepare(&self.shared.memory, view, depth);
 
-        let clip = self.clip_in(view);
+        let clip = self.map.clip_in(view);
 
         self.view_binding.write(&self.gpu.queue, view, &clip);
         for (copy_view, copy) in self.copy_views.iter().zip(view.copies()) {
@@ -556,7 +556,7 @@ impl Engine {
             ground: &self.raster_pass,
             ground_drawn: &self.map.ground,
             grid: &self.grid,
-            clipped: self.clip_volume.is_some(),
+            clipped: self.map.clip_volume.is_some(),
             shared: &self.shared,
         };
 
@@ -602,7 +602,7 @@ impl Engine {
                     .zip(self.sun_view.as_ref())
                     .map(|(shadows, sun)| shadows.drawn(sun)),
                 depth_copy: depth_copy.as_ref().map(isard_scene::depth_copy::DepthCopy::listed),
-                clip: self.clip_in(view),
+                clip: self.map.clip_in(view),
                 images: self.scene_images(observed_relief.as_ref()),
             },
             &self.targets,

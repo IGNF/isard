@@ -38,9 +38,13 @@
  *   function given the map first (`function`, its module `from`, its last values `args`: an archive added), or one call
  *   of the map's internal method (`send`, where the page's side takes part), with the values as they are (a value
  *   `spread` given element by element), what it returns (`returns`), each value's TypeScript type (`ts`) and Rust
- *   type, the map's option the bindings take again through it (`option`)
+ *   type, the map's option the bindings take again through it (`option`); an engine call whose one value the map
+ *   keeps (`kept = "<field>"`: given again to a new engine, read by its getter with `getter`), the map's own method
+ *   told the value once the engine has it (`companion`: the page's side, a clipping volume's handles)
  * - interface: a struct with `keywords` (Python's keywords too) or `interface`, an object the map's methods take or
- *   return: its TypeScript interface, a flattened struct extended, an `Option` field optional unless `required`
+ *   return: its TypeScript interface, a flattened struct extended, an `Option` field optional unless `required`; a
+ *   variant of a union of objects told apart by a field (`api(union, tag = "shape")`, serde's `tag`) has that field,
+ *   its value the variant's name (`shape: 'box'`)
  * - the types an option or a value takes besides (model.ts's `tsType`): a function the page gives (a free `fn` with
  *   `callback = "<its type>"`, `async` for a promise: a point cloud's files over a box, a CRS's inverse called on a
  *   batch, its lists of numbers typed arrays), a union of values (an enum with `union` whose variants carry one value
@@ -298,6 +302,14 @@ export interface MapMethod {
   python: boolean;
   /** Its type parameters (`generics = "P = Properties"`: a layer of any features' properties), if any */
   generics: string | undefined;
+  /** Where the map keeps the value it was last called with (`kept = "clipVolume"`), sent again to a new engine
+   * (`sendKept`); undefined: not kept */
+  kept: string | undefined;
+  /** Whether the kept value has its getter (`getter`: `getClipVolume`) */
+  getter: boolean;
+  /** The map's own method told the value once the engine has it (`companion`: the page's side, the handles of a
+   * clipping volume); undefined: none */
+  companion: string | undefined;
 }
 
 /** A struct the methods take or return as an object (`keywords`: Python's keywords too; `interface`), its
@@ -718,6 +730,8 @@ const mapMethod = (api: Api, block: string, method: Signature): MapMethod => {
     );
   if (fn && !text(method.api.from))
     throw new Error(`api: ${block}.${method.name}: its function needs its module, from`);
+  if (text(method.api.kept) && (!engine || method.params?.length !== 1))
+    throw new Error(`api: ${block}.${method.name}: a kept value is one value given to an engine call`);
 
   return {
     doc: method.doc,
@@ -738,6 +752,9 @@ const mapMethod = (api: Api, block: string, method: Signature): MapMethod => {
     option: text(method.api.option),
     python: method.api.python !== false,
     generics: text(method.api.generics),
+    kept: text(method.api.kept),
+    getter: method.api.getter === true,
+    companion: text(method.api.companion),
   };
 };
 

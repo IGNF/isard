@@ -1340,7 +1340,7 @@ fn models() {
     compare("models", &frame);
 
     // Cut by `CITY_CLIP`: the models within it cut, the faces it opens filled (`Material::clipped`)
-    engine.set_clip_volume(&CITY_CLIP, &[], &TILESET_SECTION);
+    engine.clip_by(Some(clip_box(CITY_CLIP, Some(TILESET_SECTION))));
     draw_loaded(&mut engine);
 
     let frame = engine.read_frame().expect("a headless frame read back");
@@ -1492,7 +1492,7 @@ fn tileset_picture(name: &str, clip: bool) {
         .add_tiles3d(TILESET_URL.to_owned(), 16.0, None, None, None)
         .expect("a 3D Tiles layer");
     if clip {
-        engine.set_clip_volume(&TILESET_CLIP, &[], &TILESET_SECTION);
+        engine.clip_by(Some(clip_box(TILESET_CLIP, Some(TILESET_SECTION))));
     }
     set_camera(&mut engine, TILESET_VIEW.0, TILESET_VIEW.1, TILESET_ZOOM, 55.0, 20.0);
     draw_loaded(&mut engine);
@@ -1636,8 +1636,8 @@ fn tiles3d_splats_clipped() {
     splats_picture("tiles3d_splats_clipped", Some(&SPLATS_CLIP));
 }
 
-/// The splats' tileset drawn natively, cut by `clip` (`setClipVolume`'s numbers) if any, compared with picture `name`
-fn splats_picture(name: &str, clip: Option<&[f64]>) {
+/// The splats' tileset drawn natively, cut by `clip` (`clip_box`'s numbers) if any, compared with picture `name`
+fn splats_picture(name: &str, clip: Option<&[f64; 7]>) {
     let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
@@ -1653,7 +1653,7 @@ fn splats_picture(name: &str, clip: Option<&[f64]>) {
         .add_tiles3d(SPLATS_TILESET_URL.to_owned(), 16.0, None, None, None)
         .expect("a 3D Tiles layer");
     if let Some(clip) = clip {
-        engine.set_clip_volume(clip, &[], &[]);
+        engine.clip_by(Some(clip_box(*clip, None)));
     }
     set_camera(&mut engine, TILESET_VIEW.0, TILESET_VIEW.1, TILESET_ZOOM, 55.0, 20.0);
     draw_loaded(&mut engine);
@@ -1734,9 +1734,9 @@ fn point_cloud_threads(server: PointsServer) -> isard_system::native::threads::T
 }
 
 /// `copc_file`'s point cloud in a headless engine, as `copc`'s camera sees it once loaded, its style `style` (the
-/// page's 14 numbers, its classes and ramp grey) if any, cut by `clip` (`setClipVolume`'s numbers) if any; None
+/// page's 14 numbers, its classes and ramp grey) if any, cut by `clip` (`clip_box`'s numbers) if any; None
 /// without an adapter
-fn copc_engine(style: Option<isard_wgpu::PointCloudStyle>, clip: Option<&[f64]>) -> Option<(Engine, u32)> {
+fn copc_engine(style: Option<isard_wgpu::PointCloudStyle>, clip: Option<&[f64; 7]>) -> Option<(Engine, u32)> {
     copc_engine_on(PointsServer::default(), (style, clip))
 }
 
@@ -1756,7 +1756,7 @@ fn copc_edl_style() -> isard_wgpu::PointCloudStyle {
 /// The same from `server`
 fn copc_engine_on(
     server: PointsServer,
-    (style, clip): (Option<isard_wgpu::PointCloudStyle>, Option<&[f64]>),
+    (style, clip): (Option<isard_wgpu::PointCloudStyle>, Option<&[f64; 7]>),
 ) -> Option<(Engine, u32)> {
     // The file names no CRS: the application's own, as the page's `crs`
     let resolve = copc_own_crs();
@@ -1779,7 +1779,7 @@ fn copc_own_crs() -> isard_wgpu::Resolve {
 fn copc_engine_of(
     server: PointsServer,
     (url, resolve, crs): (&str, isard_wgpu::Resolve, isard_wgpu::PointCloudCrs),
-    (style, clip): (Option<isard_wgpu::PointCloudStyle>, Option<&[f64]>),
+    (style, clip): (Option<isard_wgpu::PointCloudStyle>, Option<&[f64; 7]>),
 ) -> Option<(Engine, u32)> {
     let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
         Ok(engine) => engine,
@@ -1817,7 +1817,7 @@ fn copc_engine_of(
         engine.set_point_cloud_style(id, &style);
     }
     if let Some(clip) = clip {
-        engine.set_clip_volume(clip, &[], &[]);
+        engine.clip_by(Some(clip_box(*clip, None)));
     }
     set_camera(&mut engine, lon, lat, zoom, pitch, bearing);
     draw_loaded_within(&mut engine, 10.0);
@@ -3051,7 +3051,7 @@ fn blocks_alone() {
     compare("blocks-alone", &frame);
 
     // Cut by `CITY_CLIP`: the blocks within it cut above 12 metres, the faces it opens filled (`Material::clipped`)
-    engine.set_clip_volume(&CITY_CLIP, &[], &TILESET_SECTION);
+    engine.clip_by(Some(clip_box(CITY_CLIP, Some(TILESET_SECTION))));
     draw_loaded(&mut engine);
 
     let frame = engine.read_frame().expect("a headless frame read back");

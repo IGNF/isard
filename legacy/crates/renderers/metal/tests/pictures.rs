@@ -483,10 +483,9 @@ fn projections() {
 
 /// `CITY_CLIP` in `view`'s local frame
 fn city_clip(view: &isard_map::camera::View) -> isard_graphic_engine::renderer::view::Clip {
-    isard_core::analysis::clip::ClipVolume::from_page(&CITY_CLIP, &[], &TILESET_SECTION)
-        .map_or(isard_graphic_engine::renderer::view::NO_CLIP, |volume| {
-            volume.in_view(view, 0.0)
-        })
+    Some(clip_box(CITY_CLIP, Some(TILESET_SECTION))).map_or(isard_graphic_engine::renderer::view::NO_CLIP, |volume| {
+        volume.in_view(view, 0.0)
+    })
 }
 
 /// A square of `vector_blocks_alone`'s tiles: its place east and north of the center, its side (metres), its height
@@ -1640,7 +1639,7 @@ fn tileset_picture(name: &str, clip: bool) {
     };
 
     let cut = if clip {
-        isard_core::analysis::clip::ClipVolume::from_page(&TILESET_CLIP, &[], &TILESET_SECTION)
+        Some(clip_box(TILESET_CLIP, Some(TILESET_SECTION)))
             .map_or(isard_graphic_engine::renderer::view::NO_CLIP, |volume| {
                 volume.in_view(&view, 0.0)
             })
@@ -1786,9 +1785,9 @@ fn tiles3d_splats_clipped() {
     splats_picture("tiles3d_splats_clipped", Some(&SPLATS_CLIP));
 }
 
-/// The splats' tile drawn by Metal from the scene's dispatches and list, off the frame then laid over it, cut by `clip` (`setClipVolume`'s numbers,
+/// The splats' tile drawn by Metal from the scene's dispatches and list, off the frame then laid over it, cut by `clip` (`clip_box`'s numbers,
 /// above the ellipsoid) if any, compared with wgpu's picture `name`
-fn splats_picture(name: &str, clip: Option<&[f64]>) {
+fn splats_picture(name: &str, clip: Option<&[f64; 7]>) {
     let Some(renderer) = Renderer::new() else {
         let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
 
@@ -1870,7 +1869,7 @@ fn splats_picture(name: &str, clip: Option<&[f64]>) {
     };
 
     let cut = clip
-        .and_then(|numbers| isard_core::analysis::clip::ClipVolume::from_page(numbers, &[], &[]))
+        .map(|numbers| clip_box(*numbers, None))
         .map_or(isard_graphic_engine::renderer::view::NO_CLIP, |volume| {
             volume.in_view(&view, 0.0)
         });
@@ -1968,9 +1967,9 @@ fn copc_edl() {
 }
 
 /// `copc_file`'s root drawn by Metal from the scene's list, styled by the page's numbers (`style`, its classes and ramp
-/// grey) if any, as the layer looks it (`PointStyle::look`), cut by `clip` (`setClipVolume`'s numbers, above the
+/// grey) if any, as the layer looks it (`PointStyle::look`), cut by `clip` (`clip_box`'s numbers, above the
 /// ellipsoid) if any, compared with wgpu's picture `name`
-fn copc_picture(name: &str, style: Option<&str>, clip: Option<&[f64]>) {
+fn copc_picture(name: &str, style: Option<&str>, clip: Option<&[f64; 7]>) {
     use isard_graphic_engine::renderer::points::{PointDraws, PointNode, PointsFrame};
     use isard_layers::lidar::copc::{Copc, Head, Key, parse_page};
     use isard_layers::lidar::frame::{Units, geodetic, node_grid};
@@ -2060,7 +2059,7 @@ fn copc_picture(name: &str, style: Option<&str>, clip: Option<&[f64]>) {
     draws.prepare((gpu, &points_frame), &look, &[node], shading);
 
     let cut = clip
-        .and_then(|numbers| isard_core::analysis::clip::ClipVolume::from_page(numbers, &[], &[]))
+        .map(|numbers| clip_box(*numbers, None))
         .map_or(isard_graphic_engine::renderer::view::NO_CLIP, |volume| {
             volume.in_view(&view, 0.0)
         });

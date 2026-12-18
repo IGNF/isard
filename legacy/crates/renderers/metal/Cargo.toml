@@ -17,6 +17,7 @@ workspace = true
 isard-map = { path = "../../../../crates/domain/map" }
 bytemuck = "1"
 isard-core = { path = "../../core" }
+isard-analysis = { path = "../../../../crates/domain/analysis" }
 # The WGSL of every module (`shaders::Shader`)
 isard-graphic-engine = { path = "../../../../crates/technique/graphic-engine" }
 # The engine without a GPU it draws for: its raster sources, the scene's layers a host holds

@@ -1,5 +1,4 @@
-//! The analyses of the scene: what points see (`viewshed`), lines of sight (`sights`), the clipping volume (`clip`)
+//! The analyses of the scene: what points see (`viewshed`), lines of sight (`sights`)
 
-pub(super) mod clip;
 pub(super) mod sights;
 pub(super) mod viewshed;

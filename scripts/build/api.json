@@ -1134,6 +1134,205 @@
     },
     {
       "api": {
+        "interface": true
+      },
+      "doc": "A box: its foot's center, its size, its heading",
+      "fields": [
+        {
+          "api": {
+            "flatten": true
+          },
+          "doc": "What every volume has",
+          "name": "base",
+          "type": "ClipVolumeBase"
+        },
+        {
+          "api": {
+            "ts": "LonLat"
+          },
+          "doc": "The center of its foot",
+          "name": "position",
+          "type": "[f64;2]"
+        },
+        {
+          "api": {},
+          "doc": "Metres across its heading",
+          "name": "width",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "Metres along its heading",
+          "name": "length",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "Degrees clockwise from north of its length; 0 by default",
+          "name": "heading",
+          "type": "Option<f64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "ClipBox"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "A cylinder standing up: its foot's center, its radius",
+      "fields": [
+        {
+          "api": {
+            "flatten": true
+          },
+          "doc": "What every volume has",
+          "name": "base",
+          "type": "ClipVolumeBase"
+        },
+        {
+          "api": {
+            "ts": "LonLat"
+          },
+          "doc": "The center of its foot",
+          "name": "position",
+          "type": "[f64;2]"
+        },
+        {
+          "api": {},
+          "doc": "Metres",
+          "name": "radius",
+          "type": "f64"
+        }
+      ],
+      "kind": "struct",
+      "name": "ClipCylinder"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "A prism standing on a polygon: a building's outline, a plot",
+      "fields": [
+        {
+          "api": {
+            "flatten": true
+          },
+          "doc": "What every volume has",
+          "name": "base",
+          "type": "ClipVolumeBase"
+        },
+        {
+          "api": {
+            "required": true,
+            "ts": "LonLat[]"
+          },
+          "doc": "Its vertices, 3 to 16, open (its last not repeating its first)",
+          "name": "polygon",
+          "type": "Vec<[f64;2]>"
+        }
+      ],
+      "kind": "struct",
+      "name": "ClipPolygon"
+    },
+    {
+      "api": {
+        "rename_all": "lowercase",
+        "tag": "shape",
+        "union": true
+      },
+      "doc": "A volume cutting the map's 3D layers (`GeoMap.setClipVolume`): a box, a cylinder or a prism on a polygon. The\nmodels, the 3D Tiles, the extrusions and the point clouds are cut; the ground and the flat layers stay whole. What\nlies inside it is cut, all around it stays (a cutaway, to look into a building or under the ground), or what lies\noutside it (a BIM viewer's section box); the faces the cut opens filled, as a section on a plan.",
+      "kind": "enum",
+      "name": "ClipVolume",
+      "variants": [
+        {
+          "doc": "A box",
+          "fields": [
+            {
+              "api": {},
+              "doc": "",
+              "name": "0",
+              "type": "ClipBox"
+            }
+          ],
+          "name": "Box"
+        },
+        {
+          "doc": "A cylinder standing up",
+          "fields": [
+            {
+              "api": {},
+              "doc": "",
+              "name": "0",
+              "type": "ClipCylinder"
+            }
+          ],
+          "name": "Cylinder"
+        },
+        {
+          "doc": "A prism standing on a polygon",
+          "fields": [
+            {
+              "api": {},
+              "doc": "",
+              "name": "0",
+              "type": "ClipPolygon"
+            }
+          ],
+          "name": "Polygon"
+        }
+      ]
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "What every clipping volume has (`ClipVolume`)",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Metres of its foot above the ground (or above the ellipsoid, `altitudeReference: 'sea'`); 0 by default",
+          "name": "altitude",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "What the altitude is above: `'ground'` (the relief, the default) or `'sea'` (the ellipsoid), as the models'",
+          "name": "altitude_reference",
+          "type": "Option<AltitudeReference>"
+        },
+        {
+          "api": {},
+          "doc": "Metres up from its foot",
+          "name": "height",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "What is cut: `'inside'` (the default) what lies inside the volume, `'outside'` what lies outside it",
+          "name": "cut",
+          "type": "Option<Cut>"
+        },
+        {
+          "api": {
+            "ts": "string | null"
+          },
+          "doc": "A CSS color for the faces the cut opens, the inside of walls and floors (default `#d9cfc1`); `null` leaves\nthem open",
+          "name": "section_color",
+          "type": "Option<SectionColor>"
+        },
+        {
+          "api": {},
+          "doc": "Handles on the volume to size and move it with the pointer: a disc on each of a box's faces, on a cylinder's\nrim, on each of a polygon's vertices, on the top and the bottom, and one at its middle to move it; the map\ntells each change by `'clipvolume'`. None by default. The page's: the engine does not read it",
+          "name": "handles",
+          "type": "Option<bool>"
+        }
+      ],
+      "kind": "struct",
+      "name": "ClipVolumeBase"
+    },
+    {
+      "api": {
         "keywords": true
       },
       "doc": "How the map's clock runs (`GeoMap.play`)",
@@ -1310,6 +1509,24 @@
         }
       ],
       "name": "Crs"
+    },
+    {
+      "api": {
+        "rename_all": "lowercase"
+      },
+      "doc": "What a clipping volume cuts",
+      "kind": "enum",
+      "name": "Cut",
+      "variants": [
+        {
+          "doc": "What lies inside the volume",
+          "name": "Inside"
+        },
+        {
+          "doc": "What lies outside it",
+          "name": "Outside"
+        }
+      ]
     },
     {
       "api": {
@@ -8922,6 +9139,40 @@
       ],
       "kind": "struct",
       "name": "VirtualPointCloud"
+    },
+    {
+      "api": {
+        "class": true,
+        "map_methods": true
+      },
+      "doc": "`GeoMap`'s visibility analyses",
+      "kind": "class",
+      "methods": [
+        {
+          "api": {
+            "companion": "clipVolumeChanged",
+            "engine": "setClipVolume",
+            "getter": true,
+            "kept": "clipVolume"
+          },
+          "async": false,
+          "doc": "Cuts the 3D layers (models, 3D Tiles, extrusions, point clouds) by a volume, a box, a cylinder or a prism on a\npolygon: what lies inside it, or outside it (`cut`), the faces the cut opens filled; with `handles`, sized and\nmoved with the pointer (`'clipvolume'` tells each change). Undefined removes it; an object that is not a\nvolume (no `shape`, a size missing) throws",
+          "export": "set_clip_volume",
+          "flags": [],
+          "name": "set_clip_volume",
+          "params": [
+            {
+              "api": {
+                "ts": "ClipVolume | undefined"
+              },
+              "name": "volume",
+              "type": "ClipVolume"
+            }
+          ],
+          "returns": null
+        }
+      ],
+      "name": "VisibilityMethods"
     },
     {
       "api": {

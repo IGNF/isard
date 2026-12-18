@@ -300,7 +300,7 @@ impl Engine {
                 .push(self.view_binding.separate_group(&self.shared.memory));
         }
         for (v, view) in views.iter().enumerate() {
-            let clip = self.clip_in(view);
+            let clip = self.map.clip_in(view);
 
             for (k, group) in self.picking.views[v * layers..(v + 1) * layers].iter().enumerate() {
                 view::write_as(&self.gpu.queue, &group.buffer, view, ((k + 1) as u8, false), &clip);
@@ -429,7 +429,7 @@ impl Engine {
                 ground: &self.raster_pass,
                 ground_drawn: &self.map.ground,
                 grid: &self.grid,
-                clipped: self.clip_volume.is_some(),
+                clipped: self.map.clip_volume.is_some(),
                 shared: &self.shared,
             };
 
