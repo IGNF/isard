@@ -13,6 +13,7 @@ mod picking;
 pub(crate) mod scene;
 mod settings;
 mod timing;
+mod visibility;
 #[cfg(target_arch = "wasm32")]
 mod xr;
 
@@ -127,8 +128,6 @@ pub struct Engine {
     depth_copy: RefCell<Option<isard_scene::depth_copy::DepthCopy>>,
     /// What can be seen from points (`setViewshed`)
     viewshed: Option<analysis::viewshed::Viewshed>,
-    /// The volume cutting the 3D layers (`setClipVolume`)
-    clip_volume: Option<isard_core::analysis::clip::ClipVolume>,
     /// The panorama the page set and the projectors' depth (`setPanorama`); the videos and photos in the scene are
     /// layers (`addSceneImage`)
     imagery: imagery::Imagery,
@@ -263,7 +262,6 @@ impl Engine {
             feature_styles: std::collections::HashMap::new(),
             probe_target: None,
             viewshed: None,
-            clip_volume: None,
             imagery: imagery::Imagery::default(),
             sights: None,
             copied_images: Vec::new(),

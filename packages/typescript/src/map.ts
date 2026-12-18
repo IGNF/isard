@@ -6,7 +6,7 @@
  * order of the layers, the overlays and controls, the frame loop, the hover picking, the workers…) in map/.
  */
 
-import { applyClipVolume, ClipVolumeHandles } from './analysis/clip-volume.ts';
+import { ClipVolumeHandles } from './analysis/clip-volume.ts';
 import {
   drawSights,
   LineOfSight,
@@ -590,7 +590,7 @@ export class GeoMap extends GeoMapApi {
       item.attach(this.engine);
     });
     if (this.sightLines.size > 0) drawSights(this.engine, [...this.sightLines]);
-    applyClipVolume(this.engine, this.clipVolume, this.settings.body.radius);
+    this.sendKept();
     this.applySun();
     this.resize();
     this.requestRender();
@@ -960,16 +960,11 @@ export class GeoMap extends GeoMapApi {
     forget: (line) => this.sightLines.delete(line),
   };
 
-  private clipVolume: ClipVolume | undefined;
   /** The clipping volume's handles over the map, while it has them */
   private clipHandles: ClipVolumeHandles | undefined;
 
-  /** Cuts the 3D layers (models, 3D Tiles, extrusions, point clouds) by a volume, a box, a cylinder or a prism on a
-   * polygon: what lies inside it, or outside it (`cut`), the faces the cut opens filled; with `handles`, sized and
-   * moved with the pointer (`'clipvolume'` tells each change). Undefined removes it */
-  setClipVolume(volume: ClipVolume | undefined): void {
-    this.clipVolume = volume;
-    applyClipVolume(this.engine, volume, this.settings.body.radius);
+  /** @internal `setClipVolume`: the volume's handles over the map, made, moved to it or taken off */
+  protected clipVolumeChanged(volume: ClipVolume | undefined): void {
     if (volume?.handles) {
       this.clipHandles ??= this.addClipHandles(volume);
       this.clipHandles.set(volume);
@@ -979,11 +974,6 @@ export class GeoMap extends GeoMapApi {
       this.clipHandles = undefined;
     }
     this.requestRender();
-  }
-
-  /** The clipping volume set (`setClipVolume`), as its handles left it */
-  getClipVolume(): ClipVolume | undefined {
-    return this.clipVolume;
   }
 
   private addClipHandles(volume: ClipVolume): ClipVolumeHandles {

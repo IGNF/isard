@@ -125,7 +125,7 @@ The core is built from eleven crates: six pure (no GPU, no I/O, tested natively:
 `lidar`, `weather`), the engine without a GPU (`engine`), two renderers (`renderers/wgpu`, `renderers/metal`) and their
 shared test scenes (`renderers/scenes`), and the command line (`tools`). Crates follow the layers (the pure
 computation, the scene and the map, the renderers, the command line);
-within `legacy/crates/core`, each trade has a folder (`cartography/`, `relief/`, `city/`, `analysis/`, `imagery/`) beside
+within `legacy/crates/core`, each trade has a folder (`cartography/`, `relief/`, `city/`, `imagery/`) beside
 the base every trade uses. A trade has a crate of its own only when its WebAssembly module is loaded apart (`lidar`,
 `weather`, `tiles3d`) or when another team owns it (`geodesy`): [where the domain code lives](./contribute/domain).
 

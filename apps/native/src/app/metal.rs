@@ -15,7 +15,7 @@ use super::network::{self, Shared, Wake};
 use super::placed::PlacedThings;
 use super::target::{MapTarget, Picked};
 use super::vectors::{BUILDINGS, LABELS, SharedStyle, VectorLayer};
-use isard_core::analysis::viewshed::{Reach, relief_tiles};
+use isard_analysis::visibility::viewshed::{Reach, relief_tiles};
 use isard_engine::host::native::{Images, run_tasks, set_images, set_network};
 use isard_engine::imagery::{ImageryFrame, NewPlace, PanoramaSet, SceneImage};
 use isard_engine::layer::SceneLayer;
@@ -975,7 +975,7 @@ impl Drawing {
             ground: Vec::new(),
             shadows: Some(self.shadows.drawn(&sun_view)),
             depth_copy: depth_copy.as_ref().map(DepthCopy::listed),
-            clip: isard_graphic_engine::renderer::view::NO_CLIP,
+            clip: map.clip_in(&view),
             images: images_of(
                 (&self.scene_images, &self.panoramas, self.projector_depth.as_ref()),
                 map,
@@ -1237,7 +1237,7 @@ fn dispatch(renderer: &Renderer, map: &MetalMap, view: &CameraView) -> Result<()
         })
         .collect();
 
-    renderer.dispatch((view, &isard_graphic_engine::renderer::view::NO_CLIP), &dispatches)
+    renderer.dispatch((view, &map.clip_in(view)), &dispatches)
 }
 
 /// The images in the scene the options ask for, their photos read now: as the engine's calls make them on wgpu

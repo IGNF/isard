@@ -93,7 +93,7 @@ impl GroundTiles {
     }
 }
 
-/// Records the relief round a viewshed's observers (`tiles`, `isard_core::analysis::viewshed::relief_tiles`) into
+/// Records the relief round a viewshed's observers (`tiles`, `isard_analysis::visibility::viewshed::relief_tiles`) into
 /// `ground` for their cubes alone: the frame's relief kept there where it is as fine, the rest drawn from these tiles
 /// (off the view, or finer near the observers: `uncovered`)
 pub fn draw_around<S: GroundSource>(

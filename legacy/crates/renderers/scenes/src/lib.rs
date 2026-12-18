@@ -602,14 +602,32 @@ pub const TILESET_ZOOM: f64 = 16.8;
 /// top, measured by the engine's probe: the scene's frame has none)
 pub const TILESET_VIEW: (f64, f64) = (CENTER.0, CENTER.1 - 0.000_81);
 
-/// A clipping volume cutting `tiles3d`'s tile (`setClipVolume`'s numbers): a box of 16 × 16 metres at its center from 6
+/// A box cutting what is inside it, as an engine keeps it: `numbers` its foot's center (longitude, latitude in
+/// degrees, metres above the ellipsoid), its width, length and height (metres), its heading (degrees clockwise from
+/// north of its length); `section` the color of the faces the cut opens (RGB 0-1), None to leave them open
+#[must_use]
+pub fn clip_box(numbers: [f64; 7], section: Option<[f32; 3]>) -> isard_analysis::visibility::clip::PlacedVolume {
+    let [lon, lat, altitude, width, length, height, heading] = numbers;
+
+    isard_analysis::visibility::clip::PlacedVolume {
+        foot: glam::DVec3::new(lon, lat, altitude),
+        ground: false,
+        height,
+        heading: heading.to_radians(),
+        shape: isard_analysis::visibility::clip::Shape::Box(glam::DVec2::new(width, length) / 2.0),
+        inside: true,
+        section,
+    }
+}
+
+/// A clipping volume cutting `tiles3d`'s tile (`clip_box`'s numbers): a box of 16 × 16 metres at its center from 6
 /// metres up, turned by 30°, what is inside cut away, the faces the cut opens filled (`TILESET_SECTION`)
-pub const TILESET_CLIP: [f64; 10] = [CENTER.0, CENTER.1, 6.0, 16.0, 16.0, 60.0, 30.0, 1.0, 0.0, 0.0];
+pub const TILESET_CLIP: [f64; 7] = [CENTER.0, CENTER.1, 6.0, 16.0, 16.0, 60.0, 30.0];
 /// The color of the faces `TILESET_CLIP` opens (RGB 0-1)
 pub const TILESET_SECTION: [f32; 3] = [0.85, 0.8, 0.75];
 /// A clipping volume cutting the city's blocks and models (`blocks-alone`, `models`): a box of 110 × 110 metres at the
 /// center from 12 metres up, turned by 30°, what is inside cut away, the faces it opens filled (`TILESET_SECTION`)
-pub const CITY_CLIP: [f64; 10] = [CENTER.0, CENTER.1, 12.0, 110.0, 110.0, 200.0, 30.0, 1.0, 0.0, 0.0];
+pub const CITY_CLIP: [f64; 7] = [CENTER.0, CENTER.1, 12.0, 110.0, 110.0, 200.0, 30.0];
 
 /// Where `tiles3d`'s tileset is served (its tile beside it: `TILESET_MODEL`)
 pub const TILESET_URL: &str = "https://tiles3d.test/tileset.json";
@@ -718,10 +736,10 @@ pub fn splats_tileset_json() -> String {
     tileset_json().replace("model.glb", "splats.glb")
 }
 
-/// A clipping volume cutting `splats_glb`'s splats (`setClipVolume`'s numbers): a box of 30 × 30 metres at the
+/// A clipping volume cutting `splats_glb`'s splats (`clip_box`'s numbers): a box of 30 × 30 metres at the
 /// tileset's center, from 50 metres under the ground to 250 over it, what is inside cut away (the projection's kernel
 /// moves each cut splat out of the view)
-pub const SPLATS_CLIP: [f64; 10] = [CENTER.0, CENTER.1, -50.0, 30.0, 30.0, 300.0, 0.0, 1.0, 0.0, 0.0];
+pub const SPLATS_CLIP: [f64; 7] = [CENTER.0, CENTER.1, -50.0, 30.0, 30.0, 300.0, 0.0];
 
 /// A GLB of 36 Gaussian splats (`KHR_gaussian_splatting`, its accessors): a grid of 6 × 6 rising in steps, each at
 /// its own depth along any view (the sort's places within one of its 65,536 bins are not stable), its own color,
@@ -800,10 +818,10 @@ pub const COPC_LAMBERT93_URL: &str = "https://points.test/lambert93.copc.laz";
 /// Where `copc`'s camera looks (longitude, latitude, zoom, pitch, bearing): 45 metres south of the cloud, on the bare
 /// ground, the cloud filling the middle of the picture
 pub const COPC_VIEW: (f64, f64, f64, f64, f64) = (CENTER.0, CENTER.1 - 0.000_4, 18.2, 55.0, 20.0);
-/// A clipping volume cutting `copc_file`'s cloud (`setClipVolume`'s numbers): a box of 24 × 24 × 40 metres at its
+/// A clipping volume cutting `copc_file`'s cloud (`clip_box`'s numbers): a box of 24 × 24 × 40 metres at its
 /// center, turned by 30°, what is inside cut away; each point tested in its vertex shader and moved out of the view
 /// when cut
-pub const COPC_CLIP: [f64; 10] = [CENTER.0, CENTER.1, -5.0, 24.0, 24.0, 40.0, 30.0, 1.0, 0.0, 0.0];
+pub const COPC_CLIP: [f64; 7] = [CENTER.0, CENTER.1, -5.0, 24.0, 24.0, 40.0, 30.0];
 
 /// Metres of the earth's radius the cloud's CRS takes (`copc_inverse`)
 const COPC_RADIUS: f64 = 6_371_000.0;

@@ -2,7 +2,7 @@
 //! a block round its middle read back a frame or two later (`Gpu::read`), its answer kept and measured again every
 //! `PROBE_MS` at most. What stands at a position (`surface_at`: a roof, a mesh, the bare ground) and the relief as drawn
 //! there (`relief_drawn`, where an observer stands) are measured looking straight down at it; whether a point sees
-//! another (`measure_sight`), looking from the one at the other (`isard_core::analysis::sight`); the camera's own
+//! another (`measure_sight`), looking from the one at the other (`isard_analysis::visibility::sight`); the camera's own
 //! questions (`isard_map::navigation::Probes`: the floor of the meshes under its center without relief, the first surface on its
 //! arm, the highest round its eye) so too. The backend draws what `Probe::next` asks for (the solid scene's depth,
 //! `Solid` saying which, into a target of `SIDE` pixels) and hands its read back (`Probe::sent`); everything else is
@@ -269,7 +269,7 @@ impl Probe {
             pending
                 .line
                 .zip(depths.get(middle).copied().flatten())
-                .map(|(line, depth)| isard_core::analysis::sight::fraction(look, line, depth))
+                .map(|(line, depth)| isard_analysis::visibility::sight::fraction(look, line, depth))
         };
 
         match pending.ask {
@@ -367,7 +367,8 @@ impl Probe {
                     view.geodetic(DVec3::new(lon, lat, altitude)),
                     view.geodetic(DVec3::new(to_lon, to_lat, to_altitude)),
                 );
-                let Some(sight) = isard_core::analysis::sight::view(view, line, view.pixels_per_metre(lat)) else {
+                let Some(sight) = isard_analysis::visibility::sight::view(view, line, view.pixels_per_metre(lat))
+                else {
                     // Too short to look along: nothing on it
                     self.arm = None;
 
@@ -379,7 +380,7 @@ impl Probe {
             Ask::Sight(bits) => {
                 let (line, _) = sight_line(bits.map(f64::from_bits), view, (Some(&self.tops), ground));
                 let Some(sight) =
-                    isard_core::analysis::sight::view(view, line, view.pixels_per_metre(f64::from_bits(bits[1])))
+                    isard_analysis::visibility::sight::view(view, line, view.pixels_per_metre(f64::from_bits(bits[1])))
                 else {
                     // A line too short to look along (under a centimetre): nothing in the way, answered at once
                     self.answer_sight(bits, None, now);
@@ -477,7 +478,7 @@ impl Probe {
             SightMeasure {
                 fraction,
                 metres,
-                seen: isard_core::analysis::sight::sees(fraction, metres),
+                seen: isard_analysis::visibility::sight::sees(fraction, metres),
                 altitudes,
             }
         });

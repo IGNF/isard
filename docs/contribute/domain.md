@@ -202,7 +202,7 @@ the trade when it has one there.
 | **cartography** | Basemaps: raster sources (WMTS, TMS, COG, NITF, PMTiles, MBTiles, GeoPackage, OGC API tiles), rasters in another grid, vector tiles, labels, the Géoplateforme, the grids drawn on the map | `src/cartography/` | `crates/domain/layers/src/xyz`, `legacy/crates/scene/src/cartography` | city, data, geodesy, relief, services, weather |
 | **imagery** | Panoramas, photos, Panoramax, videos and their KLV, images thrown from where they were taken | `src/imagery/` | `crates/domain/layers/src/imagery` | city, geodesy |
 | **defense** | Military symbols and tactical graphics (isard/military) | `src/defense/` | `crates/domain/layers/src/defense` | cartography, data |
-| **analysis** | Lines of sight, viewsheds, clipping volumes, the wind through a city's streets | `src/analysis/` | `crates/domain/analysis`, `legacy/crates/core/src/analysis` | — |
+| **analysis** | Lines of sight, viewsheds, clipping volumes, the wind through a city's streets | `src/analysis/` | `crates/domain/analysis` | geodesy |
 | *base* | What every trade uses: the map's shell, the layers' base, the overlays and controls, the bindings, the workers, the style expressions, the decoding plumbing, the helpers | `src/bind/`, `src/decoding/`, `src/layers/`, `src/map/`, `src/react/`, `src/style/`, `src/ui/`, `src/util/`, `src/wasm/`, `src/workers/`, the files at the root of `src/` | `legacy/crates/core/src/draw`, `legacy/crates/core/src/loading.rs`, `legacy/crates/core/src/mesh.rs`, `legacy/crates/core/src/raster`, `legacy/crates/core/src/view`, `legacy/crates/scene/src/backdrop.rs`, `legacy/crates/scene/src/custom.rs`, `legacy/crates/scene/src/depth_copy.rs`, `legacy/crates/scene/src/effects.rs`, `legacy/crates/scene/src/raster`, `legacy/crates/scene/src/shadows.rs` | |
 
 <!-- trades: end -->
@@ -299,9 +299,9 @@ format added now follows [the transition rule](./target#the-transition-rule).
 
 |              | Files                                                                                                                                                                                                                                                                                      |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Computation  | `legacy/crates/core/src/analysis/viewshed.rs` (the observers, their views), `legacy/crates/core/src/analysis/sight.rs` (lines of sight), `legacy/crates/core/src/analysis/clip.rs` (the clipping volume in a view's frame, every backend's)                                                |
-| Drawing      | `legacy/crates/renderers/wgpu/src/engine/analysis/viewshed.rs` and `crates/technique/graphic-engine/src/shaders/analysis/viewshed/*.wgsl` (a depth cube per observer, the tint), `engine/analysis/sights.rs`, `engine/analysis/clip.rs` (the page's clipping volume kept by wgpu's engine) |
-| API and data | `analysis/viewshed.ts`, `analysis/sight.ts`, `analysis/clip-volume.ts`                                                                                                                                                                                                                     |
+| Computation  | `crates/domain/analysis/src/visibility/viewshed.rs` (the observers, their views), `crates/domain/analysis/src/visibility/sight.rs` (lines of sight), `crates/domain/analysis/src/visibility/clip.rs` (the page's clipping volume read and placed, then in a view's frame, every backend's) |
+| Drawing      | `legacy/crates/renderers/wgpu/src/engine/analysis/viewshed.rs` and `crates/technique/graphic-engine/src/shaders/analysis/viewshed/*.wgsl` (a depth cube per observer, the tint), `engine/analysis/sights.rs`; the clipping volume kept by the engine's map (`legacy/crates/engine/src/map.rs`) for wgpu and Metal alike |
+| API and data | `crates/domain/analysis/src/visibility/api.rs` (declared, generated into `map.api.ts`), `analysis/viewshed.ts`, `analysis/sight.ts`, `analysis/clip-volume.ts` (the volume's handles) |
 
 ### Panoramas
 

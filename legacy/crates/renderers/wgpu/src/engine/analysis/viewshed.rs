@@ -7,7 +7,7 @@
 //! from it, and the cones' outline is drawn over the frame's depth.
 //!
 //! The scene drawn from an observer is the one the frame selected: tiles out of the camera's view are not there to
-//! hide anything. Observers, cones and outlines: `isard_core::analysis::viewshed`
+//! hide anything. Observers, cones and outlines: `isard_analysis::visibility::viewshed`
 
 use crate::engine::Engine;
 use crate::engine::analysis::sights::Sights;
@@ -15,7 +15,7 @@ use crate::engine::timing::{FrameParts, Part};
 use crate::layer::Encode;
 use crate::render::shaders;
 use glam::DVec3;
-use isard_core::analysis::viewshed::{Eye, OBSERVERS, Reach, Settings, relief_tiles};
+use isard_analysis::visibility::viewshed::{Eye, OBSERVERS, Reach, Settings, relief_tiles};
 use isard_core::view::cube::face_view;
 use isard_graphic_engine::shaders::Shader;
 use isard_map::camera::View;

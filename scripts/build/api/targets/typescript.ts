@@ -979,6 +979,8 @@ const mapMethodCall = (m: MapMethod): string => {
  * what it changed (`changed`) */
 const mapMethodsOf = (methods: MapMethod[]): string[] =>
   methods.flatMap((m) => {
+    if (m.kept) return keptMethod(m, m.kept);
+
     const params = m.params.map((p) => `${p.name}${p.optional ? '?' : ''}: ${p.type}`).join(', ');
     const call = mapMethodCall(m);
     const change = m.on === 'model' ? `this.changed(${call})` : call;
@@ -994,6 +996,59 @@ const mapMethodsOf = (methods: MapMethod[]): string[] =>
       '',
     ];
   });
+
+/** A kept value's type: what its method takes, or undefined before it is called */
+const keptType = (m: MapMethod): string => {
+  const type = m.params[0]?.type ?? 'never';
+
+  return type.endsWith('| undefined') ? type : `${type} | undefined`;
+};
+
+/** A map method whose value the map keeps (`kept`): given to the engine, which may refuse it (nothing kept then),
+ * kept for a new engine (`sendKept`), then told to the map's own method (`companion`); its getter (`getter`) */
+const keptMethod = (m: MapMethod, kept: string): string[] => {
+  const [value] = m.params;
+
+  if (!value) return [];
+
+  return [
+    tsDoc(m.doc, '  '),
+    `  ${m.name}(${value.name}: ${value.type}): void {`,
+    `    this.engine.${m.call}(${value.name});`,
+    `    this.kept.${kept} = ${value.name};`,
+    ...(m.companion ? [`    this.${m.companion}(${value.name});`] : []),
+    '  }',
+    '',
+    ...(m.getter
+      ? [
+          `  /** What \`${m.name}\` was last given */`,
+          `  ${m.name.replace(/^set/, 'get')}(): ${keptType(m)} {`,
+          `    return this.kept.${kept};`,
+          '  }',
+          '',
+        ]
+      : []),
+  ];
+};
+
+/** The kept values of the map methods (`kept`): the map's field holding them, and the method sending each to the
+ * engine again (a new engine, after a GPU loss) */
+const keptValues = (methods: MapMethod[]): string[] => {
+  const kept = methods.flatMap((m) => (m.kept ? [{ m, field: m.kept }] : []));
+
+  if (kept.length === 0) return [];
+
+  return [
+    '  /** @internal What the kept map methods were last given, by their field */',
+    `  private readonly kept: { ${kept.map(({ m, field }) => `${field}?: ${keptType(m)}`).join('; ')} } = {};`,
+    '',
+    '  /** @internal Gives the engine again what the kept map methods were last given: a new engine */',
+    '  protected sendKept(): void {',
+    ...kept.map(({ m, field }) => `    this.engine.${m.call}(this.kept.${field});`),
+    '  }',
+    '',
+  ];
+};
 
 /** The classes of `[imports]` that the map methods over a function or the map's own method take or return
  * (`VectorTiles`, `FollowedWfs`), imported as types */
@@ -1011,6 +1066,17 @@ const returnedImports = (model: Model, imports: Record<string, string>): string[
 
       return `import type { ${type} } from '${path.startsWith('.') ? path : `./${path}`}';`;
     });
+
+/** The map's own methods the kept map methods tell their value (`companion`), written in map.ts */
+const companionsOf = (methods: MapMethod[]): string[] =>
+  methods.flatMap((m) =>
+    m.companion
+      ? [
+          `  /** @internal \`${m.name}\`'s value once the engine has it: the page's side */`,
+          `  protected abstract ${m.companion}(${m.params.map((p) => `${p.name}: ${p.type}`).join(', ')}): void;`,
+        ]
+      : [],
+  );
 
 /** GeoMap's base: the methods of both patterns, over the few members of the map they use (`map.ts` extends it) */
 const mapFile = (model: Model, imports: Record<string, string>): string => {
@@ -1092,7 +1158,9 @@ const mapFile = (model: Model, imports: Record<string, string>): string => {
     '  /** @internal The map itself, as a GeoMap: what the layers it makes take first (their `deps`) */',
     '  protected abstract get host(): GeoMap;',
     ...sent,
+    ...companionsOf(model.mapMethods),
     '',
+    ...keptValues(model.mapMethods),
     ...methods,
     '}',
   ]);
@@ -1127,12 +1195,24 @@ const liveOptionsFile = (settings: Setting[], methods: MapMethod[]): string =>
 const optionMethods = (methods: MapMethod[]): { m: MapMethod; option: string }[] =>
   methods.flatMap((m) => (m.option ? [{ m, option: m.option }] : []));
 
+/** The field telling an interface apart in the union of objects it is a variant of (`api(union, tag = "shape")`,
+ * serde's `tag`: `shape: 'box'`), if it is one */
+const tagOf = (api: Api, declared: Interface): { field: string; value: string } | undefined =>
+  namedUnions(api).flatMap((union) => {
+    const field = text(union.api.tag);
+    const at = (union.variants ?? []).findIndex((v) => v.fields?.length === 1 && v.fields[0]?.type === declared.name);
+    const value = variantsOf(union)[at];
+
+    return field && value ? [{ field, value }] : [];
+  })[0];
+
 /**
  * A struct the methods take as an object (`keywords`, `interface`) as a TypeScript interface: its flattened structs
  * extended, a field optional where it is an `Option` unless `required`, its type its `ts` when it says one
  */
 const interfaceOf = (api: Api, declared: Interface): string[] => {
   const fields = declared.fields ?? [];
+  const tag = tagOf(api, declared);
   const parents = fields.filter((f) => f.api.flatten).map((f) => f.type);
   // A field `internal` is the page's to the engine (a COG source's loader), not the user's
   const own = fields.filter((f) => !f.api.flatten && f.api.internal !== true);
@@ -1140,6 +1220,7 @@ const interfaceOf = (api: Api, declared: Interface): string[] => {
   return [
     tsDoc(declared.doc),
     `export interface ${declared.name}${parents.length ? ` extends ${parents.join(', ')}` : ''} {`,
+    ...(tag ? [`  ${tag.field}: '${tag.value}';`] : []),
     ...own.flatMap((f) => {
       const option = /^Option<(.*)>$/.exec(f.type);
       const type = text(f.api.ts) ?? tsType(api, option?.[1] ?? f.type);

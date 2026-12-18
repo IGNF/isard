@@ -164,7 +164,7 @@ impl Engine {
 
     // Whether a point sees another: the ends' longitudes, latitudes and heights above the ground, `[fraction, metres,
     // seen, altitude, altitude]` (the fraction of the line before its first surface, Infinity for none; its length; 1
-    // if the second point is seen, `isard_core::analysis::sight::sees`; the ends' altitudes, metres), undefined until measured as
+    // if the second point is seen, `isard_analysis::visibility::sight::sees`; the ends' altitudes, metres), undefined until measured as
     // `surfaceAt` (a frame asked for meanwhile). Only what the last frame loaded stands in the way. (A `//` comment:
     // the `///` ones are copied into the JavaScript bindings)
     /// A line of sight measured: `[fraction, metres, seen, altitude, altitude]`
