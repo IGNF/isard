@@ -211,11 +211,11 @@ const fn factors(blend: Blend) -> Option<[MTLBlendFactor; 4]> {
         Blend::Replace => None,
         Blend::Alpha => Some([MTLBlendFactor::SourceAlpha, over, one, over]),
         Blend::Add => Some([one, one, zero, one]),
-        Blend::Sum => Some([one, one, one, one]),
+        // Both whole: added (`Sum`), or the larger kept (`Max`, by its operation)
+        Blend::Sum | Blend::Max => Some([one, one, one, one]),
         Blend::Premultiplied => Some([one, over, one, over]),
         Blend::Multiply => Some([MTLBlendFactor::DestinationColor, zero, zero, one]),
         Blend::Transparent => Some([zero, one, one, zero]),
-        Blend::Max => Some([one, one, one, one]),
     }
 }
 

@@ -134,6 +134,10 @@ impl Engine {
     /// Shows what can be seen from points: one observer (`ViewshedOptions`) or a list of them; undefined or an empty
     /// list takes the viewshed off. An observer without its position as `[longitude, latitude]` throws, the viewshed
     /// left as it was
+    ///
+    /// # Errors
+    ///
+    /// When `observers` are not observers (`Settings::from_json`)
     #[wasm_bindgen(js_name = setViewshed)]
     pub fn set_viewshed(&mut self, observers: &JsValue) -> Result<(), crate::host::Error> {
         if observers.is_undefined() || observers.is_null() {

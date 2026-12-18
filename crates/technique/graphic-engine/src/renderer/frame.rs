@@ -1160,6 +1160,11 @@ mod tests {
         assert_eq!(laid, [1, 1, 0, 0, 0]);
     }
 
+    /// A layer's list and what its handles name, as a scene takes them
+    fn listed<'a>(layer: &'a Layer<'a>) -> Listed<'a> {
+        (&layer.list, layer as &dyn Resources).into()
+    }
+
     #[test]
     fn each_observers_comparison_follows_its_six_faces_and_the_tint_is_laid_last() {
         let gpu = Numbers::default();
@@ -1179,9 +1184,6 @@ mod tests {
             Layer::new(Material::ViewshedCompare, Some(&accumulation)),
         ];
         let tint = Layer::new(Material::ViewshedTint, None);
-        fn listed<'a>(layer: &'a Layer<'a>) -> Listed<'a> {
-            (&layer.list, layer as &dyn Resources).into()
-        }
 
         let (view, face) = (View, View);
         let scene = Scene {

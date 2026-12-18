@@ -1437,11 +1437,6 @@ impl Material {
                 colors: &[TargetFormat::Packed],
                 depth: None,
             },
-            // Seen and within reach, in colors
-            Self::ViewshedCompare => Offscreen {
-                colors: &[TargetFormat::Colors],
-                depth: None,
-            },
             Self::FillFeatures | Self::LineParts { .. } => Offscreen {
                 colors: &[TargetFormat::Ids],
                 depth: None,
@@ -1461,7 +1456,8 @@ impl Material {
                 depth: Some(TargetFormat::Depth),
             },
             // A pool's slot alone, a composed page's slot
-            Self::RasterReprojection | Self::ComposePage => Offscreen {
+            // Colors; a viewshed's accumulation: seen and within reach
+            Self::RasterReprojection | Self::ComposePage | Self::ViewshedCompare => Offscreen {
                 colors: &[TargetFormat::Colors],
                 depth: None,
             },
