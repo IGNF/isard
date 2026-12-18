@@ -23,7 +23,6 @@ import { IGN_PRESETS } from './cartography/geoplateforme.ts';
 import { Glyphs } from './cartography/glyphs.ts';
 import type { RemoteReprojection } from './cartography/grid.ts';
 import { Icons, type ImageOptions, type Pixels, readPixels } from './cartography/icons.ts';
-import { type NitfOptions, nitfLayers } from './cartography/nitflayer.ts';
 import type { RasterLayer } from './cartography/raster.api.ts';
 import { SymbolLayer } from './cartography/symbols.api.ts';
 import { VectorTiles, type VectorTilesOptions } from './cartography/vectortiles.ts';
@@ -241,7 +240,7 @@ export class GeoMap extends GeoMapApi {
 
     // Its device asked for: the map started on a placeholder meanwhile, its layers created on the engine once it is
     // there (as after a device loss)
-    map.adopt(await map.engines.create(map.canvas, () => map.requestRender(), map.settings));
+    map.adopt(await map.engines.create(map.canvas, () => map.requestRender(), map.settings, map.workers.nitfTile));
     // Its description's layers, in their order, what they read downloaded first
     const layers = options.layers ?? [];
     const loaded = await loadAll(map, layers);
@@ -533,7 +532,7 @@ export class GeoMap extends GeoMapApi {
     if (this.gone) return;
 
     const engine = await this.engines
-      .create(this.canvas, () => this.requestRender(), this.settings)
+      .create(this.canvas, () => this.requestRender(), this.settings, this.workers.nitfTile)
       .catch((error: unknown) => {
         report(new Error('isard: no new WebGPU device after the GPU was lost, the map left blank', { cause: error }));
       });
@@ -1274,12 +1273,6 @@ export class GeoMap extends GeoMapApi {
    * `openGeoPackage(url).features(table)` */
   addGeoPackage(options: GeoPackageOptions): Promise<RasterLayer[]> {
     return geoPackageLayers(this, options);
-  }
-
-  /** A NITF file's images (#267: NITF 2.1, uncompressed, JPEG blocks, CADRG and CIB frames), each placed by its corners
-   * (IGEOLO, or a frame's coverage section) as a raster layer; the file read whole, its blocks decoded in the workers */
-  addNitf(options: NitfOptions): Promise<RasterLayer[]> {
-    return nitfLayers(this, options);
   }
 
   /**

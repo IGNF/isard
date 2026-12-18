@@ -8,6 +8,7 @@
 use super::{Aborts, DecodedImage, Drawn, DrawsTiles, Fetch, GivesGrid, Host, TileRequest};
 use isard_layers::relief::SIDE;
 use isard_layers::xyz::archive::{self, ArchivedTile};
+use isard_layers::xyz::nitf::{self, NitfTile};
 pub use isard_map::camera::tiles::TileId;
 pub use isard_system::native::images::{Image, Images};
 use isard_system::{Answer, DecodeSize, Decoded, ImageDecode};
@@ -192,9 +193,9 @@ impl isard_system::Fetch for NetworkFetch<'_> {
     }
 }
 
-/// The bytes of a tile of a file (`pmtiles://<file>/{z}/{x}/{y}`, `mbtiles://…`), read in place through the network;
-/// none there is no tile, a file that could not be read an error, retried as a network's
-async fn archived(request: &TileRequest<'_>, tile: &ArchivedTile<'_>) -> Result<Vec<u8>, Fetch> {
+/// What a tile's file is read through: the application's network given up with the tile's abort, at the tile's
+/// priority
+fn file_fetch<'a>(request: &'a TileRequest<'_>) -> Result<(NetworkFetch<'a>, isard_system::Priority), Fetch> {
     let network = NETWORK.with(|n| n.borrow().clone()).ok_or(Fetch::Missing)?;
     let fetch = NetworkFetch {
         network,
@@ -205,12 +206,31 @@ async fn archived(request: &TileRequest<'_>, tile: &ArchivedTile<'_>) -> Result<
     } else {
         isard_system::Priority::Low
     };
+
+    Ok((fetch, priority))
+}
+
+/// The bytes of a tile of a file (`pmtiles://<file>/{z}/{x}/{y}`, `mbtiles://…`), read in place through the network;
+/// none there is no tile, a file that could not be read an error, retried as a network's
+async fn archived(request: &TileRequest<'_>, tile: &ArchivedTile<'_>) -> Result<Vec<u8>, Fetch> {
+    let (fetch, priority) = file_fetch(request)?;
     let bytes = archive::tile(&fetch, tile, priority)
         .await
         .map_err(|_| Fetch::Transient)?;
 
     request.responded.set(true);
     bytes.ok_or(Fetch::Missing)
+}
+
+/// The picture of a tile of a NITF file's image (`nitf://<file>/<image>/{z}/{x}/{y}`), made from the file read whole
+/// through the network (`isard_layers::xyz::nitf`); past the image is no tile, a file that could not be read an
+/// error, retried as a network's
+async fn nitf_tile(request: &TileRequest<'_>, tile: &NitfTile<'_>) -> Result<Vec<u8>, Fetch> {
+    let (fetch, priority) = file_fetch(request)?;
+    let picture = nitf::tile(&fetch, tile, priority).await.map_err(|_| Fetch::Transient)?;
+
+    request.responded.set(true);
+    picture.ok_or(Fetch::Missing)
 }
 
 /// The answer to a GET of a tile's URL through the application's network, its status sorted
@@ -270,9 +290,12 @@ impl Host for Native {
     }
 
     async fn fetch_encoded_image(request: &TileRequest<'_>, blank: &[(u32, u64)]) -> Result<Vec<u8>, Fetch> {
-        let body = match ArchivedTile::of_url(request.url) {
-            Some(tile) => archived(request, &tile).await?,
-            None => get(request).await?,
+        let body = if let Some(tile) = ArchivedTile::of_url(request.url) {
+            archived(request, &tile).await?
+        } else if let Some(tile) = NitfTile::of_url(request.url) {
+            nitf_tile(request, &tile).await?
+        } else {
+            get(request).await?
         };
 
         if super::is_blank(&body, blank) {

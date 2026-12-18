@@ -44,6 +44,9 @@ export type BasemapWork =
       priority?: Priority;
     }
   | { type: 'reproject'; job: Job; cached: number }
+  /** The picture of a tile of a NITF file's image (`url`: `nitf://<file>/<image>/{z}/{x}/{y}`), made from the image's
+   * blocks by the archives module; every tile of a file goes to the same worker, which reads the file once */
+  | { type: 'nitfTile'; url: string; priority: Priority }
   /** The values of a Mercator tile of a COG (its first sample: the relief), from the tiles of its plan */
   | { type: 'values'; job: Job; cached: number };
 
@@ -92,7 +95,9 @@ export type BasemapResponse =
   /** What a `place` work placed, as the engine takes it (`placedArrived`) */
   | { id: number; placed: BigUint64Array<ArrayBuffer> }
   | { id: number; vectors: TileVectors }
-  | { id: number; heights: Float32Array };
+  | { id: number; heights: Float32Array }
+  /** A picture's encoded bytes (a NITF image's tile) */
+  | { id: number; picture: Uint8Array<ArrayBuffer> };
 
 /**
  * A vector tile prepared for the engine by the vector tiles module, packed into one buffer

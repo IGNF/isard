@@ -6,6 +6,7 @@
 import { tileBytes } from '../cartography/archives.ts';
 import { seaOf } from '../cartography/basemaps.ts';
 import { geoPackageTile } from '../cartography/geopackage-tiles.ts';
+import { isNitfTile } from '../cartography/nitf.ts';
 import type { Priority } from '../decoding/basemap/protocol.ts';
 import {
   atmosphereSettings,
@@ -63,18 +64,27 @@ export const memoryBudget = (memory: number | 'auto' | undefined): number => {
   return (touchScreen() ? 256 : 1024) * 2 ** 20;
 };
 
-/** Gives a new engine the settings and the page's request rules */
-export const applySettings = (engine: Engine, settings: Settings): void => {
+/** The picture of a NITF image's tile at a URL, as the map's workers make it (`MapWorkers.nitfTile`) */
+export type NitfTiles = (
+  url: string,
+  priority: Priority,
+  signal: AbortSignal,
+) => Promise<Uint8Array<ArrayBuffer> | undefined>;
+
+/** Gives a new engine the settings and the page's request rules; `nitfTiles` makes the tiles of its NITF images */
+export const applySettings = (engine: Engine, settings: Settings, nitfTiles: NitfTiles): void => {
   // The body first: the layers' shaders may take its size
   const { radius, flattening, atmosphere: air, relief } = settings.body;
 
   engine.setBody(radius, flattening, haloSettings(air), ...relief);
   sendRules(engine, requestRules());
-  // The raster tiles of a PMTiles or MBTiles file, read by the archives module loaded with the first one, and a
-  // GeoPackage's tiles (the source tiles of its grid, which the engine plans)
-  engine.setArchiveReader(
-    (url: string, priority: Priority, signal: AbortSignal) => geoPackageTile(url) || tileBytes(url, priority, signal),
-  );
+  // The raster tiles of a PMTiles or MBTiles file, read by the archives module loaded with the first one, a
+  // GeoPackage's tiles and a NITF image's (the source tiles of their grids, which the engine plans)
+  engine.setArchiveReader((url: string, priority: Priority, signal: AbortSignal) => {
+    if (isNitfTile(url)) return nitfTiles(url, priority, signal);
+
+    return geoPackageTile(url) || tileBytes(url, priority, signal);
+  });
 
   const {
     zoomRange,

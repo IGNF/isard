@@ -975,6 +975,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "isard-bindings-nitf"
+version = "2.38.1"
+dependencies = [
+ "isard-layers",
+ "isard-system",
+ "js-sys",
+ "serde_json",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
 name = "isard-bindings-panoramax"
 version = "2.38.1"
 dependencies = [
@@ -1136,6 +1149,7 @@ dependencies = [
  "serde_json",
  "wgpu-naga-bridge",
  "wgpu-types",
+ "zune-jpeg",
 ]
 
 [[package]]

@@ -297,6 +297,13 @@ export const BUDGETS = {
   // 140.4 what a file is added as and the basic style made in Rust (`archiveLayer`, `basicStyle`, slice 12.5): their
   //       metadata read and the style written by `serde_json`, 133.7 KB measured (bytes accepted)          +43.1
   'isard_archives_bg.wasm': 140.4,
+  /** The NITF module (bindings/nitf: the images of a NITF file as raster layers and their tiles made from its blocks
+   * by `isard-layers::xyz::nitf`), loaded by the page or a basemap worker with the first NITF file */
+  // 110.6 set with the module (slice 13.6): 105.3 KB measured (`graphic-engine`'s `formats::nitf` with `zune-jpeg`
+  //      for the JPEG blocks, `isard-layers`' `xyz::nitf`, the `Fetch` port, wasm-bindgen's futures and the allocator),
+  //      the SDK's TypeScript reader gone from the page and the workers; out of the archives module, so that a
+  //      PMTiles or MBTiles file never downloads or compiles the JPEG decoder
+  'isard_nitf_bg.wasm': 110.6,
   /** The grid module (GRIB2 and NetCDF files read into grids, `map.readGrids`), loaded by the basemap workers with the
    * first file: most of it the standard library's formatting and parsing of numbers (CF dates, the grids' JSON) */
   // 59  wind of a city's streets (the buildings on a grid, the potential flow round them)         +7
@@ -484,7 +491,9 @@ export const BUDGETS = {
   //      51.0 KB measured)                                                                                   +1.8
   // 56.7 the Potree module's glue: the point clouds' tasks (slice 21.4; 54.0 KB measured)                       +3.1
   // 59.9 the grid module's glue: the grids' task, its download's futures (slice 22.4; 57.0 KB measured)         +3.2
-  'other bindings': 59.9,
+  // 65.9 the NITF module's glue (`isard_nitf.js`: `nitfLayers`, `readNitfTile`, its promises and its instance made
+  //      again after a trap, slice 13.6; 62.8 KB measured)                                                    +6.0
+  'other bindings': 65.9,
   /** The decoding worker (3D Tiles, glTF, COPC), with the bindings of the modules it runs */
   // 13  COPC chunks (their range requests, the point cloud module's bindings)                     +1.4
   // 15  bindings of the vector tiles drawn as geometry                                            +0.2
@@ -612,6 +621,7 @@ export const checkSizes = (): boolean => {
     'isard_ifc_bg.wasm': ['isard_ifc_bg.wasm'],
     'isard_vector_tiles_bg.wasm': ['isard_vector_tiles_bg.wasm'],
     'isard_archives_bg.wasm': ['isard_archives_bg.wasm'],
+    'isard_nitf_bg.wasm': ['isard_nitf_bg.wasm'],
     'isard_grid_bg.wasm': ['isard_grid_bg.wasm'],
     'isard_coordinate_grids_bg.wasm': ['isard_coordinate_grids_bg.wasm'],
     'isard_services_bg.wasm': ['isard_services_bg.wasm'],
@@ -637,6 +647,7 @@ export const checkSizes = (): boolean => {
       'wasm/isard_potree.js',
       'wasm/isard_vector_tiles.js',
       'wasm/isard_archives.js',
+      'wasm/isard_nitf.js',
     ],
     'decoder.worker.js': ['decoder.worker.js'],
     'basemap.worker.js': ['basemap.worker.js'],

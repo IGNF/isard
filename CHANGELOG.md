@@ -75,6 +75,21 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- NITF files are read in Rust (slice 13.6): `isard-graphic-engine`'s `formats::nitf` reads a file's images (header,
+  subheaders, blocks uncompressed, JPEG or of CADRG's and CIB's vector quantization, corners) and `isard-layers`'
+  `xyz::nitf` makes each image a grid of its own placed by its corners, its tiles of 256 pixels made from its blocks
+  (`nitf://<file>/<image>/{z}/{x}/{y}`). `map.addNitf` is declared in Rust and generated; the engine plans its tiles
+  as any raster's of another grid (`addRaster`'s new `corners`: a grid known by its four corners alone, their longitudes and
+  latitudes top left, top right, bottom right, bottom left, as the `coordinates` of MapLibre's image source), the
+  map's workers make them through a module of its own (`isard_nitf_bg.wasm`, loaded with the first NITF file: a
+  PMTiles or MBTiles file never loads its JPEG decoder), and the native applications read the same files (`isard-native
+  --nitf`). Checked against what GDAL reads in `tests/fixtures/nitf/` (`scripts/test/nitf-fixture.py`). `IGEOLO`
+  corners are now the centers of the corner pixels, as the standard and GDAL have them (an image moves by half a
+  pixel); blocks laid band after band (`IMODE` `S`) are read; pixels past an image's columns and rows (its last
+  blocks' padding) are no longer drawn. `parseNitf`, `blockPixels`, `jpegBlock`, `nitfGrid` and their types
+  (`NitfFile`, `NitfImage`, `NitfCorner`, `RpfFrame`) are no longer exported: the SDK's TypeScript reader is gone
+  (`cartography/nitf.ts`, `nitf-tiles.ts`, `nitflayer.ts`).
+
 - The lines of sight are read, placed and drawn in Rust. `isard-analysis` (`visibility::sight`) reads the page's objects
   (`LineOfSightEnds`, `LineOfSightOptions`: its TypeScript types are generated from them, with `LineOfSightResult`,
   `SightProfilePoint` and the new `SightObstacle`) and builds a line's result, the first surface in the way and the

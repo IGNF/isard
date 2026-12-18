@@ -5,6 +5,8 @@
 
 import { cogTerrainLoader, type RemoteValues } from '../cartography/cogloader.ts';
 import type { RemoteReprojection } from '../cartography/grid.ts';
+import { nitfTilePicture } from '../cartography/nitf.ts';
+import type { Priority } from '../decoding/basemap/protocol.ts';
 import type { CrsLike } from '../geodesy/geodesy.api.ts';
 import type { TerrainLoader } from '../settings.ts';
 import type { GeoMapOptions } from '../types.ts';
@@ -73,6 +75,15 @@ export class MapWorkers {
   /** Rasters reprojected by the workers (in the page without them) */
   readonly remoteReprojection: RemoteReprojection = (job, tile, signal) =>
     this.decodingPool()?.reproject(job, tile, signal, this.owner);
+
+  /** The picture of a NITF image's tile (`nitf://<file>/<image>/{z}/{x}/{y}`), made by a worker (in the page without
+   * them); undefined past the image */
+  readonly nitfTile = (
+    url: string,
+    priority: Priority,
+    signal: AbortSignal,
+  ): Promise<Uint8Array<ArrayBuffer> | undefined> =>
+    this.decodingPool()?.nitfTile(url, priority, signal, this.owner) ?? nitfTilePicture(url, priority, signal);
 
   /** The loader of the relief of a COG (one per URL; its CRS, if its own, given) */
   readonly cogTerrainLoader = (url: string, crs?: CrsLike): TerrainLoader => {

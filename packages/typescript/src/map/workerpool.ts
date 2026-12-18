@@ -258,6 +258,24 @@ export class BasemapWorkers {
     return this.request(worker, work, owner, signal).then((r) => ('image' in r ? r.image : null));
   }
 
+  /** The picture of the tile of a NITF file's image at `url` (`nitf://<file>/<image>/{z}/{x}/{y}`), made by a worker;
+   * undefined past the image. Every tile of a file goes to the same worker, which reads the file once */
+  nitfTile(
+    url: string,
+    priority: Priority,
+    signal: AbortSignal,
+    owner: object,
+  ): Promise<Uint8Array<ArrayBuffer> | undefined> {
+    // The file and its image: the URL without its tile's level, column and row
+    const file = url.split('/').slice(0, -3).join('/');
+    const index = [...file].reduce((sum, character) => (sum * 31 + character.charCodeAt(0)) >>> 0, 0);
+    const work: BasemapWork = { type: 'nitfTile', url, priority };
+
+    return this.request(this.living(index % this.workers.length), work, owner, signal).then((r) =>
+      'picture' in r ? r.picture : undefined,
+    );
+  }
+
   /** The values of Mercator tile `z`/`x`/`y` of a COG drawn by a worker from the tiles of its plan (the relief) */
   values(
     job: Job,

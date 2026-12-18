@@ -32,7 +32,7 @@ extern "C" {
     /// tiles in longitudes and latitudes; its CRS's conversions of a batch of points in place, the page's geodesy
     /// module's
     #[wasm_bindgen(
-        typescript_type = "{ ids: string[]; numbers: Float64Array; bounds?: Float64Array; equirectangular?: [min: number, max: number]; forward(points: Float64Array): void; inverse(points: Float64Array): void }"
+        typescript_type = "{ ids: string[]; numbers: Float64Array; bounds?: Float64Array; equirectangular?: [min: number, max: number]; corners?: Float64Array; forward?(points: Float64Array): void; inverse?(points: Float64Array): void }"
     )]
     pub type PageGrid;
 
@@ -44,6 +44,8 @@ extern "C" {
     fn bounds(this: &PageGrid) -> Option<Vec<f64>>;
     #[wasm_bindgen(method, getter)]
     fn equirectangular(this: &PageGrid) -> Option<Vec<u8>>;
+    #[wasm_bindgen(method, getter)]
+    fn corners(this: &PageGrid) -> Option<Vec<f64>>;
     #[wasm_bindgen(method, getter)]
     fn forward(this: &PageGrid) -> Option<js_sys::Function>;
     #[wasm_bindgen(method, getter)]
@@ -89,11 +91,16 @@ impl GivesGrid for PageGrid {
     fn grid(self) -> Option<std::rc::Rc<crate::raster::Grid>> {
         use isard_layers::xyz::reprojection::{Matrix, equirectangular};
 
-        let (Some(forward), Some(inverse)) = (self.forward(), self.inverse()) else {
-            web_sys::console::error_1(&JsValue::from_str("isard: a raster grid without its CRS's conversions"));
-            return None;
+        // A grid known by its corners alone (a NITF image's) has no CRS of the page: its unit square placed by them
+        let corners = self.corners().and_then(|c| <[f64; 8]>::try_from(c.as_slice()).ok());
+        let crs: Box<dyn isard_layers::xyz::reprojection::SourceCrs> = match (corners, self.forward(), self.inverse()) {
+            (Some(corners), _, _) => Box::new(isard_layers::xyz::nitf::Corners::from(corners)),
+            (None, Some(forward), Some(inverse)) => Box::new(PageCrs { forward, inverse }),
+            _ => {
+                web_sys::console::error_1(&JsValue::from_str("isard: a raster grid without its CRS's conversions"));
+                return None;
+            }
         };
-        let crs = Box::new(PageCrs { forward, inverse });
         let bounds = self.bounds().and_then(|b| <[f64; 4]>::try_from(b.as_slice()).ok());
         let matrices = if let Some(&[min, max]) = self.equirectangular().as_deref() {
             equirectangular(min, max)
@@ -159,8 +166,12 @@ impl Host for Browser {
     }
 
     async fn fetch_encoded_image(request: &TileRequest<'_>, blank: &[(u32, u64)]) -> Result<web_sys::Blob, Fetch> {
-        // A tile of a file the page reads (`setArchiveReader`): a PMTiles or MBTiles archive, a GeoPackage's tile table
-        let blob = if ArchivedTile::of_url(request.url).is_some() || request.url.starts_with("gpkg://") {
+        // A tile of a file the page reads (`setArchiveReader`): a PMTiles or MBTiles archive, a GeoPackage's tile table,
+        // a NITF file's image
+        let read_by_the_page = ["gpkg://", "nitf://"]
+            .iter()
+            .any(|scheme| request.url.starts_with(scheme));
+        let blob = if ArchivedTile::of_url(request.url).is_some() || read_by_the_page {
             archived(request).await?
         } else {
             body(&fetched(request).await?).await.map_err(|_| Fetch::Transient)?

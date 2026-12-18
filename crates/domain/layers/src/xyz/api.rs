@@ -66,6 +66,12 @@ pub struct RasterOptions {
     /// with a `TileMatrixSet`, they are map zooms, by default those its matrices span
     #[api(ts = "RasterGrid")]
     pub grid: Option<Page>,
+    /// For a `grid` known by its corners alone (an image without a CRS, as a NITF image's): the longitudes and latitudes
+    /// of the corners of the grid's unit square (x from 0 to 1 across, y from 0 to -1 down), top left, top right,
+    /// bottom right then bottom left, the points between them placed bilinearly: the four corners of MapLibre's image
+    /// source (`coordinates`), flattened into eight numbers. The grid's `crs` is then not read
+    #[api(ts = "number[]")]
+    pub corners: Option<Page>,
     /// Shallowest zoom of its tiles (default 0)
     pub min_zoom: Option<u32>,
     /// Deepest zoom of its tiles (default 19): a deeper view shows these stretched
@@ -155,6 +161,16 @@ impl ArchiveMethods {
         returns = "Promise<RasterLayer | VectorTiles>"
     )]
     fn add_mbtiles(options: ArchiveOptions) {}
+
+    /// A NITF file's images (NITF 2.1, STANAG 4545: uncompressed, JPEG blocks, CADRG and CIB frames), each placed by
+    /// its corners (`IGEOLO`, or a frame's coverage section) as a raster layer, reprojected as a raster of another
+    /// grid is. The file is read whole, its blocks decoded in the map's workers (`isard_layers::xyz::nitf`)
+    #[api(
+        function = "nitfLayers",
+        from = "cartography/nitf-layer.ts",
+        returns = "Promise<RasterLayer[]>"
+    )]
+    fn add_nitf(options: NitfOptions) {}
 }
 
 /// What `map.addPmtiles` and `map.addMbtiles` take
@@ -175,5 +191,21 @@ pub struct ArchiveOptions {
     /// Texture size of raster tiles (default 256; 512 for the sharper tiles of a 512 px file)
     pub size: Option<u32>,
     /// Credits, HTML (default the file's `attribution` metadata, as text)
+    pub attribution: Option<String>,
+}
+
+/// What `map.addNitf` takes
+#[api(interface, types = "types.ts: Placement")]
+pub struct NitfOptions {
+    #[api(flatten)]
+    pub placement: Placement,
+    /// The file's URL (a `blob:` URL of a file dropped on the page)
+    #[api(required)]
+    pub url: String,
+    /// Its images drawn, by their index in the file (default all those with corners)
+    #[api(ts = "number[]")]
+    pub images: Option<Page>,
+    pub opacity: Option<f32>,
+    /// Credits, HTML
     pub attribution: Option<String>,
 }

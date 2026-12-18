@@ -63,6 +63,8 @@ Usage: isard-native [options]
                            has all loaded (the network's and the uploads' pace)
   --backend wgpu|metal     drawn through wgpu (default) or on Metal without it (macOS)
   --tiles3d URL            a 3D Tiles layer over the map (a tileset.json; again for more), on either backend
+  --nitf URL|PATH          a NITF file's images over the basemap, each placed by its corners (again for more),
+                           on either backend
   --pointcloud URL         a point cloud over the map (a COPC file, an EPT's ept.json, a Potree's metadata.json or
                            cloud.js; again for more), its CRS the one its file names, on either backend
   --wind PATH              the wind of a GRIB2 or classic NetCDF file (a model's east and north components) as
@@ -112,6 +114,8 @@ struct Options {
     fly: bool,
     /// 3D Tiles layers over the map, by their tilesets' URLs (`--tiles3d`)
     tiles3d: Vec<String>,
+    /// NITF files, by their URLs (`--nitf`, a path made a `file://` URL): each image a raster layer over the basemap
+    nitf: Vec<String>,
     /// Point clouds over the map, by their files' URLs (`--pointcloud`)
     point_clouds: Vec<String>,
     /// Things placed in the basemap's tiles around the view (`--trees`, `--lamps`, `--furniture`)
@@ -146,6 +150,7 @@ impl Options {
             pick: None,
             fly: false,
             tiles3d: Vec::new(),
+            nitf: Vec::new(),
             point_clouds: Vec::new(),
             placed: Vec::new(),
             wind: None,
@@ -216,6 +221,9 @@ impl Options {
                 "--lamps" => options.placed.push(placed::Things::Lamps),
                 "--furniture" => options.placed.push(placed::Things::Furniture),
                 "--tiles3d" => options.tiles3d.push(args.next().ok_or("--tiles3d: a tileset's URL")?),
+                "--nitf" => options
+                    .nitf
+                    .push(model_url(args.next().ok_or("--nitf: a NITF file's URL or path")?)?),
                 "--pointcloud" => options
                     .point_clouds
                     .push(args.next().ok_or("--pointcloud: a point cloud's URL")?),
@@ -548,6 +556,10 @@ fn open(engine: &mut Engine, options: &Options, wake: &Wake) -> Result<Map, Stri
     for url in &options.tiles3d {
         engine.add_tiles3d(url.clone(), 16.0, None, None, None)?;
     }
+    // The NITF files asked for: each image a raster layer in the grid of its corners, as the SDK's `addNitf` adds them
+    for url in &options.nitf {
+        add_nitf(engine, &DiskOrNetwork(models.clone()), url)?;
+    }
     // The point clouds asked for, their contents loaded on threads as the page's decoding workers load them
     if !options.point_clouds.is_empty() {
         engine.set_point_cloud_tasks(Box::new(point_cloud_threads(models.clone(), wake)?));
@@ -730,6 +742,39 @@ pub(crate) fn street_wind_style() -> isard_layers::fields::layer::FlowStyle {
         density: 90.0,
         ..Default::default()
     }
+}
+
+/// A NITF file's images over the map (`--nitf`), each a raster layer whose grid is placed by the image's corners
+/// (`isard_layers::xyz::nitf`). The file is read whole here, once; the engine then makes its tiles from it
+fn add_nitf(engine: &mut Engine, files: &DiskOrNetwork, url: &str) -> Result<(), String> {
+    let layers = isard_system::native::block_on(isard_layers::xyz::nitf::layers(files, url))
+        .map_err(|error| format!("--nitf {url}: {error}"))?;
+
+    for layer in layers.into_iter().flatten() {
+        let corners = isard_layers::xyz::nitf::Corners::from(layer.corners);
+        let grid = isard_engine::raster::Grid::new(
+            layer.grid.matrices.iter().map(Into::into).collect(),
+            layer.grid.bounds,
+            Box::new(corners),
+        );
+
+        // Its zooms those of its grid, its colors as they are
+        engine.add_raster(
+            layer.url,
+            None,
+            None,
+            None,
+            1.0,
+            1.0,
+            None,
+            None,
+            None,
+            Some(std::rc::Rc::new(grid)),
+            None,
+        );
+    }
+
+    Ok(())
 }
 
 /// A model's URL as `--model` gives it: a URL as it is, a path made a `file://` URL of its absolute path
