@@ -3209,14 +3209,18 @@ fn vector_tiles_past_the_upload_budget_ask_for_a_frame() {
             return;
         }
     };
+    // No time for uploads: a frame installs its one tile per layer, whatever the machine's speed
+    engine.set_loading(isard_engine::loading::LoadingProfile {
+        upload_budget_ms: 0.0,
+        ..isard_engine::loading::LoadingProfile::IMMEDIATE
+    });
     let id = engine.add_vector_tiles().expect("a vector tile layer");
 
     set_vector_style(&mut engine, id, &style_layers(&VECTOR_SUBLAYERS));
 
     let (tasks, nodes) = asked_vector_tiles(&mut engine, id, (15.6, 55.0, 20.0));
 
-    // Each tile asked for answered with one of two full tiles: enough of them that installing them all takes longer
-    // than a frame's budget (`UPLOAD_MS`)
+    // Each tile asked for answered with one of two full tiles, more of them than a frame installs
     for &node in &nodes {
         add_vector_tile(&mut engine, (id, node), mercator_center(), &vector_tile(node % 2));
     }
@@ -3241,7 +3245,7 @@ fn vector_tiles_past_the_upload_budget_ask_for_a_frame() {
 
     assert!(
         frames > 1,
-        "every tile installed in one frame: the test needs more of them"
+        "every tile installed in one frame: the test needs more than one tile"
     );
     assert!(!loading, "still loading after {frames} frames");
 }

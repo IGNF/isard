@@ -45,6 +45,12 @@ impl Engine {
         let _ = self.gpu.device.poll(wgpu::PollType::Poll);
     }
 
+    /// How tiles load and show, any profile an application chooses (the page picks one of the two presets:
+    /// `setImmediateLoading`)
+    pub fn set_loading(&mut self, loading: isard_engine::loading::LoadingProfile) {
+        self.map.loading = loading;
+    }
+
     /// A map of `width` × `height` pixels on the first adapter of Vulkan, Metal or DirectX 12; `antialias`: the 3D
     /// multisampled; `redraw` called when it needs a new frame
     ///
