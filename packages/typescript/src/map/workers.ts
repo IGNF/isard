@@ -1,10 +1,11 @@
 /**
- * A map's workers: the pool drawing vector tiles, shared by the map's `VectorTiles`, which also decodes the relief and
- * reads the tiles of COGs and reprojects rasters off the page.
+ * A map's workers: the pool drawing vector tiles, shared by the map's `VectorTiles`, which also reads the tiles of
+ * COGs and of NITF images off the page.
  */
 
 import { cogTile } from '../cartography/archives.ts';
-import type { RemoteReprojection } from '../cartography/grid.ts';
+import { nitfTilePicture } from '../cartography/nitf.ts';
+import type { Priority } from '../decoding/basemap/protocol.ts';
 import type { ReadsCogTile } from '../settings.ts';
 import type { GeoMapOptions } from '../types.ts';
 import { BasemapWorkers, defaultWorkerCount } from './workerpool.ts';
@@ -65,17 +66,22 @@ export class MapWorkers {
     this.shared = undefined;
   }
 
-  /** Rasters reprojected by the workers (in the page without them) */
-  readonly remoteReprojection: RemoteReprojection = (job, tile, signal) =>
-    this.decodingPool()?.reproject(job, tile, signal, this.owner);
-
   /** A COG's tile read and decoded by a worker (in the page without them): an image for a raster, values for the
    * relief */
   readonly cogTile: ReadsCogTile = (url, priority, signal, read) =>
     this.decodingPool()?.cogTile(url, read, signal, this.owner) ?? cogTile(url, priority, signal, read);
 
+  /** The picture of a NITF image's tile (`nitf://<file>/<image>/{z}/{x}/{y}`), made by a worker (in the page without
+   * them); undefined past the image */
+  readonly nitfTile = (
+    url: string,
+    priority: Priority,
+    signal: AbortSignal,
+  ): Promise<Uint8Array<ArrayBuffer> | undefined> =>
+    this.decodingPool()?.nitfTile(url, priority, signal, this.owner) ?? nitfTilePicture(url, priority, signal);
+
   /**
-   * The workers decoding the relief and reprojecting rasters: the shared pool, unless the map has no workers
+   * The workers reading the tiles of files: the shared pool, unless the map has no workers
    * (`workers: false` or 0, or none in this browser): that is done in the page then
    */
   private decodingPool(): BasemapWorkers | undefined {

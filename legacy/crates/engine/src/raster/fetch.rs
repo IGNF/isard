@@ -114,10 +114,7 @@ pub async fn attempt(attempt: &Attempt<'_>) -> Result<Pixels, Fetch> {
     }
 
     if let Some(loader) = attempt.loader {
-        return Ok(match loader.image(attempt.tile, size, attempt.abort).await? {
-            host::Drawn::Image(image) => Pixels::Image(image),
-            host::Drawn::Mosaic(mosaic) => Pixels::Mosaic(mosaic),
-        });
+        return loader.image(attempt.tile, size, attempt.abort).await.map(Pixels::Image);
     }
 
     let z = attempt.tile.z;

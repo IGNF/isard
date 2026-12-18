@@ -178,6 +178,10 @@ afterAll(restore);
 await import('../../src/workers/basemap.worker.ts');
 const onmessage = (globalThis as unknown as { onmessage: (e: { data: BasemapRequest }) => Promise<void> }).onmessage;
 
+// Where the modules are, as the pool says to each worker it starts: known from then on, nothing loaded
+await onmessage({ data: { type: 'modules', url: 'https://t/isard_vector_tiles_bg.wasm' } });
+const requestsAfterModules = server.mock.calls.length;
+
 // The vector tiles module the build made (scripts/build/build.ts), served as the page would: the worker reads its tiles
 // with it
 tiles.set(
@@ -1110,43 +1114,26 @@ describe('cache', () => {
 });
 
 describe("the map's other layers", () => {
-  test("a tile's source images laid into its mosaic, kept for the next tiles", async () => {
-    tiles.set('https://eq/0/0/0.jpg', Uint8Array.of(1));
-    tiles.set('https://eq/0/1/0.jpg', Uint8Array.of(1));
+  test('where the modules are loads nothing by itself', () => {
+    expect(requestsAfterModules).toBe(0);
+  });
 
-    // The world in two source tiles side by side, onto a tile of 4 pixels
-    const sources = [
-      { url: 'https://eq/0/0/0.jpg', x: 0, y: 0, w: 256, h: 256 },
-      { url: 'https://eq/0/1/0.jpg', x: 256, y: 0, w: 256, h: 256 },
-    ];
-    const job = {
-      size: 4,
-      width: 512,
-      height: 256,
-      sources,
-      n: 1,
-      mesh: Float32Array.of(0, 0, 512, 0, 0, 256, 512, 256),
-    };
-    const answer = await ask({ type: 'reproject', job, cached: 16 });
+  test("a NITF image's tile: the NITF module loaded from beside the vector tiles module, the picture of the tile", async () => {
+    const file = async (path: string) => new Uint8Array(await Bun.file(new URL(path, import.meta.url)).arrayBuffer());
 
-    expect(answer).toMatchObject({ image: { transferred: true } });
+    tiles.set('https://t/isard_nitf_bg.wasm', await file('../../src/wasm/isard_nitf_bg.wasm'));
+    tiles.set('https://f/rgb.ntf', await file('../../../../tests/fixtures/nitf/rgb.ntf'));
 
-    // Both drawn into the mosaic, given whole (the GPU draws the tile from it)
-    const canvas = FakeCanvas.all.at(-1);
+    const answer = await ask({ type: 'nitfTile', url: 'nitf://https://f/rgb.ntf/0/0/0/0', priority: 'auto' });
 
-    expect(canvas?.ops.filter(([name]) => name === 'drawImage').map(([, [, ...rect]]) => rect)).toEqual([
-      [0, 0, 256, 256],
-      [256, 0, 256, 256],
-    ]);
-    const fetched = bitmaps.length;
+    expect(server.mock.calls.map(([url]) => url)).toContain('https://t/isard_nitf_bg.wasm');
+    // A BMP (`graphic-engine`'s `formats::bmp`)
+    expect('picture' in answer && [...answer.picture.subarray(0, 2)]).toEqual([0x42, 0x4d]);
 
-    await ask({ type: 'reproject', job, cached: 16 });
-    expect(bitmaps.length).toBe(fetched);
-
-    // Nothing at all there: no image
-    const none = { ...job, sources: [{ ...sources[0], url: 'https://none/0/0/0.jpg' }] };
-
-    expect(await ask({ type: 'reproject', job: none as typeof job, cached: 16 })).toMatchObject({ missing: true });
+    // A file that cannot be read: the error answered, for the page to say (`reportingFirstFailure`)
+    expect(await ask({ type: 'nitfTile', url: 'nitf://https://f/none.ntf/0/0/0/0', priority: 'auto' })).toMatchObject({
+      error: expect.stringContaining('none.ntf'),
+    });
   });
 });
 

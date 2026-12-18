@@ -2,7 +2,7 @@
  * The hand-written part of the raster layer, whose class is generated from its Rust declaration
  * (`isard_layers::xyz::api`, `raster.api.ts`): where its tiles come from (a URL's template or a PMTiles or MBTiles
  * file, both read by the engine, in Web Mercator or another grid the engine plans, a COG's read with its first tile;
- * the application's loader; a NITF image, planned by the page until slice 13.6), the
+ * the application's loader), the
  * map's time it follows (`{time}`), its tiles as another raster's mask reads them and a vector basemap's tiles drawn
  * again (both until slice 15); and the converters sending its settings to the engine.
  */
@@ -17,29 +17,13 @@ import type { RasterStyle, RasterTime } from '../types.api.ts';
 import type { RasterMask } from '../types.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 import { absoluteUrl, cogGrid, isArchiveUrl, isCog } from './archives.ts';
-import { gridLoader, gridZooms, type RemoteReprojection, resolveGrid } from './grid.ts';
 import type { RasterOptions } from './raster.api.ts';
 import { ancestorTiles, isDataMask, maskedTiles, maskTiles, type TileDraw, urlTiles } from './raster-mask.ts';
-import { type Mosaic, mosaicTile } from './resample.ts';
-
-/** What gives a raster's tiles to the engine: their images, or for a NITF image's grid their mosaics (the engine draws
- * the tiles from them) */
-type EngineDraw = (z: number, x: number, y: number, signal: AbortSignal) => Promise<ImageBitmap | Mosaic | null>;
-
-/** A loader's tiles as images, for the page's own readers of them (a data mask, a raster masking another): a mosaic
- * drawn on the CPU (`mosaicTile`) */
-const imageTiles =
-  (draw: EngineDraw, size: number): TileDraw =>
-  async (z, x, y, signal) => {
-    const tile = await draw(z, x, y, signal);
-
-    return tile instanceof ImageBitmap || tile === null ? tile : mosaicTile(tile, size);
-  };
 
 /** Where a raster's tiles come from besides its URL: the page's loader giving them (none: the engine fetches the URL's
  * template, planning a grid's tiles itself), its zooms (none: those of the engine's grid) */
 interface RasterSource {
-  loader: EngineDraw | undefined;
+  loader: TileDraw | undefined;
   minZoom: number | undefined;
   maxZoom: number | undefined;
 }
@@ -49,28 +33,29 @@ interface RasterSource {
 export interface EngineSource {
   url: string;
   time: string | undefined;
-  loader: EngineDraw | undefined;
+  loader: TileDraw | undefined;
 }
 
 /** Numbers the engine takes for each matrix of a grid (`isard_engine`'s `host::web::PageGrid`): resolution, its
  * height, origin x and y, tile width and height, matrix width and height (infinite: unbounded), limits (NaN: none) */
 const GRID_NUMBERS = 12;
 
-/** The page's NITF images, whose tiles are drawn from their blocks in the workers: planned by the page until
- * slice 13.6 */
-const isNitf = (url: string): boolean => url.startsWith('nitf://');
-
 /**
  * A raster's grid as the engine takes it (`addRaster`'s `grid`): its matrices in numbers, or the levels of tiles in
  * longitudes and latitudes, and its CRS's conversions of a batch of points in place, the geodesy module's (built in,
- * registered or the application's own), or for a COG what reads them from its file; none in Web Mercator, or where the
- * page plans its tiles (a NITF image)
+ * registered or the application's own), or its `corners` where it is known by them alone (a NITF image's: the engine
+ * places it, no CRS), or for a COG what reads them from its file; none in Web Mercator
  */
 const engineGrid = (options: RasterOptions) => {
-  const { grid = 'mercator' } = options;
+  const { grid = 'mercator', corners } = options;
 
   if (isCogSource(options)) return cogGrid(options);
   if (grid === 'mercator' || !enginePlans(options)) return undefined;
+  if (grid !== 'equirectangular' && corners) {
+    const bounds = grid.bounds ? { bounds: Float64Array.from(grid.bounds) } : {};
+
+    return { ...matrixNumbers(grid), ...bounds, corners: Float64Array.from(corners) };
+  }
 
   const crs = getCrs(grid === 'equirectangular' ? 'EPSG:4326' : (options.crs ?? grid.crs));
   const conversions = {
@@ -91,11 +76,11 @@ const engineGrid = (options: RasterOptions) => {
 const isCogSource = ({ url, loader }: RasterOptions): boolean => !loader && isCog(url);
 
 /** Whether the engine plans a raster's tiles from another grid (a COG's among them; not a file's, read by the engine in
- * its own grid, nor a NITF image's, planned by the page): the page cannot read them as images for a data mask */
+ * its own grid): the page cannot read them as images for a data mask */
 const enginePlans = (options: RasterOptions): boolean => {
   const { grid = 'mercator', url, loader } = options;
 
-  return isCogSource(options) || (grid !== 'mercator' && !loader && !isArchiveUrl(url) && !isNitf(url));
+  return isCogSource(options) || (grid !== 'mercator' && !loader && !isArchiveUrl(url));
 };
 
 /** A tile matrix set's matrices as the engine takes them: their identifiers, `GRID_NUMBERS` numbers each */
@@ -115,21 +100,10 @@ const matrixNumbers = ({ matrices }: TileMatrixSet): { ids: string[]; numbers: F
   return { ids: matrices.map((m) => m.id), numbers };
 };
 
-/** Where the tiles of a raster at `url` come from; `remote` reprojects a NITF image's in the workers */
-const sourceOf = (options: RasterOptions, url: string, remote: RemoteReprojection): RasterSource => {
-  const { grid = 'mercator', size = 256, loader } = options;
+/** Where a raster's tiles come from */
+const sourceOf = (options: RasterOptions): RasterSource => {
+  const { grid = 'mercator', loader } = options;
 
-  // A NITF image: its tiles drawn from its blocks in the workers, in its own grid
-  if (!loader && isNitf(url) && typeof grid === 'object') {
-    const resolved = resolveGrid({ ...grid, crs: options.crs ?? grid.crs });
-    const zooms = gridZooms(resolved);
-
-    return {
-      loader: gridLoader(url, resolved, size, remote),
-      minZoom: options.minZoom ?? zooms.minZoom,
-      maxZoom: options.maxZoom ?? zooms.maxZoom,
-    };
-  }
   // Another grid: planned by the engine, which sets its zooms where they are not given
   if (grid === 'equirectangular') {
     // `minZoom` and `maxZoom` are levels of the source: its level n has the pixel size of Mercator level n + 1 at the
@@ -148,9 +122,7 @@ export abstract class RasterLayerBase extends Layer {
   #drawnFor = '';
   /** Whether its mask is data on the map, cutting its tiles as they load (a change of it loads them again) */
   #dataMasked: boolean;
-  /** Where the tiles at a URL come from, for the last URL asked */
-  #sourceAtUrl: { url: string; source: RasterSource } | undefined;
-  readonly #remote: RemoteReprojection;
+  readonly #source: RasterSource;
 
   /** @internal */
   constructor(
@@ -158,7 +130,7 @@ export abstract class RasterLayerBase extends Layer {
     private readonly options: RasterOptions,
   ) {
     super(map);
-    this.#remote = map.remoteReprojection;
+    this.#source = sourceOf(options);
     this.checkMask(options.mask);
     this.#dataMasked = isDataMask(options.mask);
     if (options.time) this.whenRemoved.push(map.clock.watch(() => this.timeChanged()));
@@ -182,10 +154,9 @@ export abstract class RasterLayerBase extends Layer {
    * deepest level, its ancestor's part */
   tileImage(z: number, x: number, y: number, signal: AbortSignal): Promise<ImageBitmap | null> {
     const url = this.url();
-    const { loader, maxZoom = 19 } = this.sourceAt(url);
-    const { size = 256 } = this.options;
+    const { loader, maxZoom = 19 } = this.#source;
 
-    return ancestorTiles(loader ? imageTiles(loader, size) : urlTiles(url), maxZoom)(z, x, y, signal);
+    return ancestorTiles(loader ?? urlTiles(url), maxZoom)(z, x, y, signal);
   }
 
   /** @internal Its mask changed (`setMask`): a mask of data on the map, before or now, cuts its tiles as they load */
@@ -220,7 +191,7 @@ export abstract class RasterLayerBase extends Layer {
 
     this.#shown = this.timeKey();
 
-    const { minZoom, maxZoom } = this.sourceAt(this.url());
+    const { minZoom, maxZoom } = this.#source;
     // Three numbers each: byte length, then the high and low words of the FNV-1a 64
     const blank = blankTiles?.flatMap(({ bytes, fnv1a }) => {
       const hash = BigInt(`0x${fnv1a}`);
@@ -268,29 +239,22 @@ export abstract class RasterLayerBase extends Layer {
     return { url: template, time: this.#shown, loader: this.drawn(url) };
   }
 
-  /** The URL of the tiles at the time shown, for those the page draws (a NITF image's grid, masks) */
+  /** The URL of the tiles at the time shown, for those the page reads (masks) */
   private url(): string {
     const time = this.#shown;
 
     return time === undefined ? this.options.url : urlAtTime(this.options.url, time);
   }
 
-  /** The source of the tiles at `url`, made once per URL */
-  private sourceAt(url: string): RasterSource {
-    if (this.#sourceAtUrl?.url !== url) this.#sourceAtUrl = { url, source: sourceOf(this.options, url, this.#remote) };
-
-    return this.#sourceAtUrl.source;
-  }
-
   /** What draws its tiles at `url` (none: the engine fetches them), within its mask when the mask is data on the map */
-  private drawn(url: string): EngineDraw | undefined {
-    const { loader } = this.sourceAt(url);
+  private drawn(url: string): TileDraw | undefined {
+    const { loader } = this.#source;
     const mask = this.getMask();
     const { size = 256 } = this.options;
 
     if (!isDataMask(mask) || !this.cutBy(mask)) return loader;
 
-    const tiles = loader ? imageTiles(loader, size) : urlTiles(url);
+    const tiles = loader ?? urlTiles(url);
 
     return maskedTiles(tiles, maskTiles(mask, size), mask.outside ?? false, size);
   }

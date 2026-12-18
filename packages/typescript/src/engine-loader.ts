@@ -96,6 +96,7 @@ export type AssetFile =
   | 'isard_ifc_bg.wasm'
   | 'isard_vector_tiles_bg.wasm'
   | 'isard_archives_bg.wasm'
+  | 'isard_nitf_bg.wasm'
   | 'isard_grid_bg.wasm'
   | 'isard_coordinate_grids_bg.wasm'
   | 'isard_services_bg.wasm'
@@ -152,6 +153,8 @@ export const assetUrl = (
       return new URL('./isard_vector_tiles_bg.wasm', import.meta.url);
     case 'isard_archives_bg.wasm':
       return new URL('./isard_archives_bg.wasm', import.meta.url);
+    case 'isard_nitf_bg.wasm':
+      return new URL('./isard_nitf_bg.wasm', import.meta.url);
     case 'isard_grid_bg.wasm':
       return new URL('./isard_grid_bg.wasm', import.meta.url);
     case 'isard_coordinate_grids_bg.wasm':

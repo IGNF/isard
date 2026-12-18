@@ -1,10 +1,10 @@
 /** The map's options as the engine gets them: defaults, quality, terrain, bodies, basemaps and their credits, zoom range */
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { FakeElement, type FakeEngine, TERRAIN_CREDITS } from '../shared/fakes.ts';
 import { mapHarness } from '../shared/map-harness.ts';
 
 const { GeoMap, create, canvasOf, maps } = await mapHarness();
-const { memoryBudget } = await import('../../src/map/engine-settings.ts');
+const { memoryBudget, reportingFirstFailure } = await import('../../src/map/engine-settings.ts');
 const { geoplateformeWms, geoplateformeWmts } = await import('../../src/cartography/geoplateforme.ts');
 const { IGN_ATTRIBUTION, OPENFREEMAP_ATTRIBUTION } = await import('../../src/cartography/basemaps.ts');
 
@@ -489,5 +489,32 @@ describe('options', () => {
     expect(engine.last('setZoomRange')).toEqual([4, 18]);
     map.setMaxZoom(10);
     expect(engine.last('setZoomRange')).toEqual([4, 10]);
+  });
+});
+
+describe("the tiles of files' failures", () => {
+  test('the first failure of each file said once on the console, a request given up never; the error still thrown', async () => {
+    const warn = spyOn(console, 'warn').mockImplementation(() => undefined);
+    const failure = new Error('isard: nitf://https://h/a.ntf/0/1/0/0: no isard_nitf_bg.wasm to read it');
+    const read = reportingFirstFailure(async (url: string, _priority: string) => {
+      if (url.includes('given-up')) throw new DOMException('isard: aborted', 'AbortError');
+      if (url.includes('fine')) return url;
+      throw failure;
+    });
+
+    expect(await read('pmtiles://https://h/fine.pmtiles/3/4/5', 'auto')).toBe('pmtiles://https://h/fine.pmtiles/3/4/5');
+    await expect(read('cog://https://h/given-up.tif/0/0/0', 'auto')).rejects.toThrow('aborted');
+    expect(warn).not.toHaveBeenCalled();
+
+    await expect(read('nitf://https://h/a.ntf/0/1/0/0', 'auto')).rejects.toBe(failure);
+    await expect(read('nitf://https://h/a.ntf/0/1/1/0', 'low')).rejects.toBe(failure);
+    expect(warn.mock.calls).toEqual([
+      ['isard: nitf://https://h/a.ntf/0: a tile could not be read (its next failures not reported)', failure],
+    ]);
+
+    // Another file: said too
+    await expect(read('cog://https://h/b.tif/2/0/0', 'auto')).rejects.toBe(failure);
+    expect(warn).toHaveBeenCalledTimes(2);
+    warn.mockRestore();
   });
 });

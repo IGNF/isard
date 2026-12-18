@@ -202,15 +202,6 @@ pub struct Mosaic<I: DecodedImage> {
 }
 
 impl<I: DecodedImage> Mosaic<I> {
-    /// A mosaic of one image laid out already (the page's)
-    pub fn whole(image: I, mesh: Vec<f32>) -> Self {
-        Self {
-            size: image.size(),
-            sources: vec![(Rc::new(SourceImage(image)), (0, 0))],
-            mesh,
-        }
-    }
-
     /// The mosaic as the GPU reads it: a picture of its size, each source copied at its place
     ///
     /// # Errors
@@ -227,19 +218,11 @@ impl<I: DecodedImage> Mosaic<I> {
     }
 }
 
-/// What an application's loader gives for a tile: its image, or the mosaic it is drawn from
-pub enum Drawn<I: DecodedImage> {
-    /// The tile's image, `size` × `size`
-    Image(I),
-    /// A tile of another grid, drawn by the GPU
-    Mosaic(Mosaic<I>),
-}
-
-/// Draws an application's raster tiles: an image of `size` × `size` (another size resized) or the mosaic of another
-/// grid's tile, altitudes as a fetched grid's; `Fetch::Missing` for no tile here
+/// Draws an application's raster tiles: an image of `size` × `size` (another size resized), altitudes as a fetched
+/// grid's; `Fetch::Missing` for no tile here
 pub trait DrawsTiles<I: DecodedImage, A>: Clone + PartialEq + 'static {
-    /// A tile's image, or its mosaic
-    fn image(&self, tile: TileId, size: u32, abort: &A) -> impl Future<Output = Result<Drawn<I>, Fetch>>;
+    /// A tile's image
+    fn image(&self, tile: TileId, size: u32, abort: &A) -> impl Future<Output = Result<I, Fetch>>;
 
     /// A tile's 256 × 256 altitudes, rows from the north
     fn heights(&self, tile: TileId, abort: &A) -> impl Future<Output = Result<Vec<f32>, Fetch>>;

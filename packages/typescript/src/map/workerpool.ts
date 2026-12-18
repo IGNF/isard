@@ -2,7 +2,6 @@
  * kept there), the requests of an owner cancelled together, the renderers broadcast to every worker */
 
 import type { CogRead, CogTile } from '../cartography/archives.ts';
-import { type Job, SOURCE_CACHE } from '../cartography/resample.ts';
 import { vectorTilesModule } from '../decoding/basemap/module.ts';
 import type { BasemapRequest, BasemapResponse, BasemapWork, Priority } from '../decoding/basemap/protocol.ts';
 import { assetUrl } from '../engine-loader.ts';
@@ -127,6 +126,10 @@ export class BasemapWorkers {
       const rules = requestRules();
 
       if (hasRules(rules)) worker.postMessage({ type: 'requests', rules } satisfies BasemapRequest);
+      // Where the map's modules are, for those a worker loads with the first file it reads (archives, NITF): a map
+      // without vector tiles never broadcasts `vectorTilesModule`
+      if (vectorTilesModule.url)
+        worker.postMessage({ type: 'modules', url: vectorTilesModule.url } satisfies BasemapRequest);
 
       return worker;
     };
@@ -245,34 +248,37 @@ export class BasemapWorkers {
     });
   }
 
-  /** The mosaic of Mercator tile `z`/`x`/`y`'s source images, laid by a worker as its plan says (see `resampler`) */
-  reproject(
-    job: Job,
-    [z, x, y]: [number, number, number],
-    signal: AbortSignal,
-    owner: object,
-  ): Promise<ImageBitmap | null> {
-    // Blocks of 4 × 4 Mercator tiles go to the same worker: neighbours share source tiles, each worker keeps its share
-    const worker = this.worker(Math.max(0, z - 2), x >> 2, y >> 2);
-    const cached = Math.max(16, Math.ceil(SOURCE_CACHE / this.workers.length));
-    const work: BasemapWork = { type: 'reproject', job, cached };
-
-    return this.request(worker, work, owner, signal).then((r) => ('image' in r ? r.image : null));
-  }
-
   /** The tile of a COG at `url` (`cog://<file>/<level>/<column>/<row>`) read and decoded by a worker: an image, or
    * its values; undefined where the file has none */
   cogTile(url: string, read: CogRead, signal: AbortSignal, owner: object): Promise<CogTile | undefined> {
     const [, level = 0, column = 0, row = 0] = /\/(\d+)\/(\d+)\/(\d+)$/.exec(url)?.map(Number) ?? [];
     // Blocks of 4 × 4 tiles of a level go to the same worker, which keeps the file open
     const worker = this.worker(level, column >> 2, row >> 2);
-    const work: BasemapWork = { type: 'cog', url, read, module: vectorTilesModule.url };
+    const work: BasemapWork = { type: 'cog', url, read };
 
     return this.request(worker, work, owner, signal).then((r) => {
       if ('image' in r) return r.image;
 
       return 'values' in r ? { values: r.values, width: r.width, height: r.height } : undefined;
     });
+  }
+
+  /** The picture of the tile of a NITF file's image at `url` (`nitf://<file>/<image>/{z}/{x}/{y}`), made by a worker;
+   * undefined past the image. Every tile of a file goes to the same worker, which reads the file once */
+  nitfTile(
+    url: string,
+    priority: Priority,
+    signal: AbortSignal,
+    owner: object,
+  ): Promise<Uint8Array<ArrayBuffer> | undefined> {
+    // The file and its image: the URL without its tile's level, column and row
+    const file = url.split('/').slice(0, -3).join('/');
+    const index = [...file].reduce((sum, character) => (sum * 31 + character.charCodeAt(0)) >>> 0, 0);
+    const work: BasemapWork = { type: 'nitfTile', url, priority };
+
+    return this.request(this.living(index % this.workers.length), work, owner, signal).then((r) =>
+      'picture' in r ? r.picture : undefined,
+    );
   }
 
   /** Cancels the requests of an owner (the workers stop them) */

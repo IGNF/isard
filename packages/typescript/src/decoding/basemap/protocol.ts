@@ -4,7 +4,6 @@
  */
 
 import type { CogRead } from '../../cartography/archives.ts';
-import type { Job } from '../../cartography/resample.ts';
 import type { RasterSource, StyleLayer } from '../../style/vectorstyle.ts';
 import type { RequestRules } from '../../util/requests.ts';
 import type { Sprite } from './tiles.ts';
@@ -44,15 +43,19 @@ export type BasemapWork =
       covered?: number[];
       priority?: Priority;
     }
-  | { type: 'reproject'; job: Job; cached: number }
-  /** The tile of a COG at `url` (`cog://<file>/<level>/<column>/<row>`): an image, or its values (the relief).
-   * `module`: where the vector tiles module is, the archives module that reads the file beside it (a map without
-   * vector tiles never sent `vectorTilesModule`) */
-  | { type: 'cog'; url: string; read: CogRead; module: string | undefined };
+  /** The tile of a COG at `url` (`cog://<file>/<level>/<column>/<row>`): an image, or its values (the relief) */
+  | { type: 'cog'; url: string; read: CogRead }
+  /** The picture of a tile of a NITF file's image (`url`: `nitf://<file>/<image>/{z}/{x}/{y}`), made from the image's
+   * blocks by the NITF module; every tile of a file goes to the same worker, which reads the file once */
+  | { type: 'nitfTile'; url: string; priority: Priority };
 
 export type BasemapRequest =
   /** The page's request rules (`setRequestHeaders`, `setAllowedOrigins`) */
   | { type: 'requests'; rules: RequestRules }
+  /** Where the vector tiles module is, sent to each worker as the pool starts it and loading nothing: the modules a
+   * worker loads beside it with the first file it reads (`cartography/module-beside.ts`: archives, NITF) are found
+   * from it, on a map without vector tiles too */
+  | { type: 'modules'; url: string }
   /** Where the vector tiles module is (`isard_vector_tiles_bg.wasm`, which reads the tiles and prepares them for the
    * engine), loaded with the first tile */
   | { type: 'vectorTilesModule'; url: string }
@@ -97,7 +100,9 @@ export type BasemapResponse =
   | { id: number; vectors: TileVectors }
   | { id: number; heights: Float32Array }
   /** A COG's tile as values, `width` × `height` within the file's image */
-  | { id: number; values: Float32Array<ArrayBuffer>; width: number; height: number };
+  | { id: number; values: Float32Array<ArrayBuffer>; width: number; height: number }
+  /** A picture's encoded bytes (a NITF image's tile) */
+  | { id: number; picture: Uint8Array<ArrayBuffer> };
 
 /**
  * A vector tile prepared for the engine by the vector tiles module, packed into one buffer

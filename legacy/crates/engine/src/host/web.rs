@@ -3,9 +3,10 @@
 //! `createImageBitmap` off the main thread (`isard_system::web::images`), the page's loaders (functions returning
 //! promises)
 
-use super::{Aborts, DecodedImage, Drawn, DrawsTiles, Fetch, GivesGrid, Host, Mosaic, TileRequest};
+use super::{Aborts, DecodedImage, DrawsTiles, Fetch, GivesGrid, Host, TileRequest};
 use isard_layers::relief::SIDE;
 use isard_layers::xyz::archive::ArchivedTile;
+use isard_layers::xyz::nitf::NitfTile;
 use isard_map::camera::tiles::TileId;
 use isard_system::web::images::{Images, bitmap_options};
 use isard_system::web::rules::{self, allowed_url, fetch_priority};
@@ -22,7 +23,7 @@ pub struct Browser;
 extern "C" {
     /// A page's raster tiles, or a relief's altitudes (256 × 256 floats); null: no tile there
     #[wasm_bindgen(
-        typescript_type = "((z: number, x: number, y: number, signal: AbortSignal) => Promise<ImageBitmap | { image: ImageBitmap; mesh: Float32Array } | Float32Array | null>)"
+        typescript_type = "((z: number, x: number, y: number, signal: AbortSignal) => Promise<ImageBitmap | Float32Array | null>)"
     )]
     #[derive(Clone, PartialEq)]
     pub type PageTiles;
@@ -34,7 +35,7 @@ extern "C" {
     /// (`cartography/archives.ts`, `cogGrid`), with the box of its image in its CRS (`extent`) in place of bounds and the colors of
     /// its one sample
     #[wasm_bindgen(
-        typescript_type = "{ ids: string[]; numbers: Float64Array; bounds?: Float64Array; equirectangular?: [min: number, max: number]; extent?: Float64Array; colors?: { rgba: Uint8Array; min: number; max: number }; forward(points: Float64Array): void; inverse(points: Float64Array): void } | { open(url: string): Promise<unknown> }"
+        typescript_type = "{ ids: string[]; numbers: Float64Array; bounds?: Float64Array; equirectangular?: [min: number, max: number]; extent?: Float64Array; corners?: Float64Array; colors?: { rgba: Uint8Array; min: number; max: number }; forward?(points: Float64Array): void; inverse?(points: Float64Array): void } | { open(url: string): Promise<unknown> }"
     )]
     pub type PageGrid;
 
@@ -53,6 +54,8 @@ extern "C" {
     fn bounds(this: &PageGrid) -> Option<Vec<f64>>;
     #[wasm_bindgen(method, getter)]
     fn equirectangular(this: &PageGrid) -> Option<Vec<u8>>;
+    #[wasm_bindgen(method, getter)]
+    fn corners(this: &PageGrid) -> Option<Vec<f64>>;
     #[wasm_bindgen(method, getter)]
     fn forward(this: &PageGrid) -> Option<js_sys::Function>;
     #[wasm_bindgen(method, getter)]
@@ -134,11 +137,16 @@ impl PageGrid {
     fn known(self) -> Option<std::rc::Rc<crate::raster::Grid>> {
         use isard_layers::xyz::reprojection::{Matrix, equirectangular};
 
-        let (Some(forward), Some(inverse)) = (self.forward(), self.inverse()) else {
-            web_sys::console::error_1(&JsValue::from_str("isard: a raster grid without its CRS's conversions"));
-            return None;
+        // A grid known by its corners alone (a NITF image's) has no CRS of the page: its unit square placed by them
+        let corners = self.corners().and_then(|c| <[f64; 8]>::try_from(c.as_slice()).ok());
+        let crs: Box<dyn isard_layers::xyz::reprojection::SourceCrs> = match (corners, self.forward(), self.inverse()) {
+            (Some(corners), _, _) => Box::new(isard_layers::xyz::nitf::Corners::from(corners)),
+            (None, Some(forward), Some(inverse)) => Box::new(PageCrs { forward, inverse }),
+            _ => {
+                web_sys::console::error_1(&JsValue::from_str("isard: a raster grid without its CRS's conversions"));
+                return None;
+            }
         };
-        let crs = Box::new(PageCrs { forward, inverse });
         let bounds = self.bounds().and_then(|b| <[f64; 4]>::try_from(b.as_slice()).ok());
         let matrices = if let Some(&[min, max]) = self.equirectangular().as_deref() {
             equirectangular(min, max)
@@ -222,8 +230,9 @@ impl Host for Browser {
     }
 
     async fn fetch_encoded_image(request: &TileRequest<'_>, blank: &[(u32, u64)]) -> Result<web_sys::Blob, Fetch> {
-        // A tile of a file the page reads (`setArchiveReader`): a PMTiles or MBTiles archive, a GeoPackage's tile table
-        let blob = if ArchivedTile::of_url(request.url).is_some() {
+        // A tile of a file the page reads (`setArchiveReader`): a PMTiles or MBTiles archive, a GeoPackage's tile table,
+        // a NITF file's image
+        let blob = if ArchivedTile::of_url(request.url).is_some() || NitfTile::of_url(request.url).is_some() {
             let bytes = archived(request, &JsValue::UNDEFINED).await?;
 
             web_sys::Blob::new_with_u8_array_sequence(&js_sys::Array::of1(&bytes)).map_err(|_| Fetch::Transient)?
@@ -395,21 +404,17 @@ impl Aborts for web_sys::AbortController {
     }
 }
 
-/// A page's raster tiles: `(z, x, y, signal) => Promise<ImageBitmap | Mosaic | Float32Array | null>` (a `Mosaic`:
-/// `{ image, mesh }`, a tile of another grid)
+/// A page's raster tiles: `(z, x, y, signal) => Promise<ImageBitmap | Float32Array | null>`
 impl DrawsTiles<web_sys::ImageBitmap, web_sys::AbortController> for PageTiles {
     async fn image(
         &self,
         tile: TileId,
         size: u32,
         abort: &web_sys::AbortController,
-    ) -> Result<Drawn<web_sys::ImageBitmap>, Fetch> {
+    ) -> Result<web_sys::ImageBitmap, Fetch> {
         let value = answer(self.call(tile, abort)).await?;
 
-        match value.dyn_into::<web_sys::ImageBitmap>() {
-            Ok(bitmap) => sized(bitmap, size).await.map(Drawn::Image),
-            Err(value) => mosaic(&value).map(Drawn::Mosaic),
-        }
+        sized(value.dyn_into().map_err(|_| Fetch::Transient)?, size).await
     }
 
     async fn heights(&self, tile: TileId, abort: &web_sys::AbortController) -> Result<Vec<f32>, Fetch> {
@@ -422,15 +427,6 @@ impl DrawsTiles<web_sys::ImageBitmap, web_sys::AbortController> for PageTiles {
 
         Ok(grid.to_vec())
     }
-}
-
-/// A page's mosaic of another grid's images, `{ image: ImageBitmap, mesh: Float32Array }`
-fn mosaic(value: &JsValue) -> Result<Mosaic<web_sys::ImageBitmap>, Fetch> {
-    let field = |name: &str| js_sys::Reflect::get(value, &JsValue::from_str(name)).map_err(|_| Fetch::Transient);
-    let image = field("image")?.dyn_into().map_err(|_| Fetch::Transient)?;
-    let mesh: js_sys::Float32Array = field("mesh")?.dyn_into().map_err(|_| Fetch::Transient)?;
-
-    Ok(Mosaic::whole(image, mesh.to_vec()))
 }
 
 impl PageTiles {

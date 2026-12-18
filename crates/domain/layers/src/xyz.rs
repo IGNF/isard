@@ -12,6 +12,8 @@
 //! - `template`: a tile's URL from its source's template
 //! - `reprojection`: a source in another grid (Lambert-93, longitudes and latitudes, a WMS in its CRS) planned into
 //!   Web Mercator tiles: which source tiles each one draws from, and where its points fall in them
+//! - `nitf`: a NITF file's images, each a grid of its own placed by its corners, its tiles made from its blocks
+//!   (`nitf://<file>/<image>/{z}/{x}/{y}`)
 //! - `geoplateforme`: the Géoplateforme's WMTS and WMS layers as templates, its raster basemaps by name
 //! - `basemaps`: every basemap's sea color under its tiles and the basemaps' former names
 //! - `api`: the raster layer of the public API (`map.addRaster`), declared for wasm-facade and never compiled
@@ -24,6 +26,7 @@ pub mod cog;
 pub mod download;
 pub mod geoplateforme;
 pub mod ground;
+pub mod nitf;
 pub mod reprojection;
 pub mod source;
 pub mod template;

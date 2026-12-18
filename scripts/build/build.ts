@@ -109,9 +109,17 @@ const MODULES: { name: string; crate: string; cargo: string[]; bindgen?: string[
     name: 'isard_archives',
     crate: 'isard_bindings_archives',
     cargo: ['-p', 'isard-bindings-archives'],
-    // Its instance made again with a fresh memory after a trap (`cartography/archives.ts`), as the vector tiles module's
+    // Its instance made again with a fresh memory after a trap (`cartography/module-beside.ts`), as the vector tiles module's
     bindgen: ['--experimental-reset-state-function'],
     why: "the tiles of PMTiles archives and MBTiles files read in place (isard-layers' xyz::archive, through bindings/archives), in the page or a basemap worker, with the first of them",
+  },
+  {
+    name: 'isard_nitf',
+    crate: 'isard_bindings_nitf',
+    cargo: ['-p', 'isard-bindings-nitf'],
+    // Its instance made again with a fresh memory after a trap (`cartography/module-beside.ts`), as the archives module's
+    bindgen: ['--experimental-reset-state-function'],
+    why: "the images of a NITF file and their tiles made from its blocks (isard-layers' xyz::nitf, through bindings/nitf), in the page or a basemap worker, with the first NITF file",
   },
   {
     name: 'isard_grid',
@@ -179,7 +187,7 @@ const MODULES: { name: string; crate: string; cargo: string[]; bindgen?: string[
     crate: 'isard_bindings_reprojection',
     cargo: ['-p', 'isard-bindings-reprojection'],
     // Embedded in the package as base64 (below), not a file next to the bundles
-    why: "a raster in another grid planned into Web Mercator tiles (`cartography/grid.ts`) on crates/domain/layers' xyz::reprojection, through bindings/reprojection, compiled with the first raster of another grid",
+    why: "the map zooms a grid of another CRS spans (`cartography/grid.ts`, for a vector tileset in another tile matrix set) on crates/domain/layers' xyz::reprojection, through bindings/reprojection, compiled with the first such grid",
   },
   {
     name: 'isard_services',

@@ -5,16 +5,13 @@
  * tile URL `pmtiles://<archive>/{z}/{x}/{y}` names a tile of it, as MapLibre's protocol does; a GeoPackage's tile
  * tables (`gpkg://<file>/<table>/{z}/{x}/{y}`) and a Cloud-Optimized GeoTIFF's tiles
  * (`cog://<file>/<level>/<column>/<row>`) are read by the same module. A COG's grid is read with its first tile, for
- * the engine to plan its tiles (`cogGrid`).
+ * the engine to plan its tiles (`cogGrid`). A NITF image's tiles (`nitf://`) are read by the NITF module (`nitf.ts`).
  */
 
-import { vectorTilesModule } from '../decoding/basemap/module.ts';
 import type { Priority } from '../decoding/basemap/protocol.ts';
 import { type CrsLike, forwardMany, getCrs, inverseMany } from '../geodesy/geodesy.api.ts';
 import { type Ramp, rampTexels } from '../util/color.ts';
-import { request } from '../util/fetch.ts';
 import { isRecord } from '../util/guards.ts';
-import { requestRules, sendRules } from '../util/requests.ts';
 import initArchives, {
   __wbg_reset_state,
   cogValueRange,
@@ -26,51 +23,23 @@ import initArchives, {
   setRequestHeaders,
   setUrlCheck,
 } from '../wasm/isard_archives.js';
+import { moduleBeside } from './module-beside.ts';
 
-/** Where the archives module takes the page's request rules, for its range requests */
-const rulesTaker = { setRequestHeaders, setUrlCheck };
 /** The archives module, loaded once, with the page's request rules */
-let archives: Promise<void> | undefined;
-
-/** The archives module loaded, beside the vector tiles module (the URL the page gave), once */
-const loadArchives = (url: string): Promise<void> => {
-  const beside = vectorTilesModule.url;
-
-  if (!beside) return Promise.reject(new Error(`isard: ${url}: no archives module to read it`));
-
-  archives ??= initArchives({ module_or_path: request(new URL('isard_archives_bg.wasm', beside).href) }).then(() =>
-    sendRules(rulesTaker, requestRules()),
-  );
-  archives.catch(() => {
-    archives = undefined;
-  });
-
-  return archives;
-};
+const archives = moduleBeside({
+  file: 'isard_archives_bg.wasm',
+  init: initArchives,
+  reset: __wbg_reset_state,
+  setRequestHeaders,
+  setUrlCheck,
+});
 
 /** The page's request rules given to the archives module when they change, once it is loaded */
-export const sendRulesToArchives = (): void => {
-  void archives?.then(
-    () => sendRules(rulesTaker, requestRules()),
-    () => undefined,
-  );
-};
+export const sendRulesToArchives = archives.sendRules;
 
-/** A call of the archives module, loaded first; after a trap (a bug of the module, not of the file: its memory in no
- * known state) its instance is made again with a fresh memory, as the vector tiles module's (`recoverFromTrap`) */
+/** A call of the archives module, loaded first */
 /** @internal */
-export const withArchives = async <T>(url: string, call: () => Promise<T>): Promise<T> => {
-  await loadArchives(url);
-  try {
-    return await call();
-  } catch (error) {
-    if (error instanceof WebAssembly.RuntimeError) {
-      __wbg_reset_state();
-      sendRules(rulesTaker, requestRules());
-    }
-    throw error;
-  }
-};
+export const withArchives = archives.call;
 
 /** What a file of tiles holds, as its header or metadata says */
 export interface ArchiveDescription {
@@ -90,6 +59,17 @@ const pageUrl = (): string | undefined => {
   return isRecord(location) && typeof location.href === 'string' ? location.href : undefined;
 };
 
+/** A file's URL made absolute (relative to `base`, the page by default), as the workers need it */
+export const absoluteUrl = (url: string, base?: string): string => {
+  const from = base ?? pageUrl();
+
+  try {
+    return from ? new URL(url, from).href : url;
+  } catch {
+    return url;
+  }
+};
+
 /** A `pmtiles://` or `mbtiles://` URL with its file's URL made absolute (relative to `base`, the page by default), as
  * the workers need it; undefined for another URL */
 export const archiveUrl = (url: string, base?: string): string | undefined => {
@@ -97,14 +77,7 @@ export const archiveUrl = (url: string, base?: string): string | undefined => {
 
   if (!scheme) return undefined;
 
-  const inner = url.slice(scheme.length);
-  const from = base ?? pageUrl();
-
-  try {
-    return scheme + (from ? new URL(inner, from).href : inner);
-  } catch {
-    return scheme + inner;
-  }
+  return scheme + absoluteUrl(url.slice(scheme.length), base);
 };
 
 /** Whether a URL names a tile of a PMTiles archive or an MBTiles file */
@@ -115,17 +88,6 @@ export const isGeoPackageUrl = (url: string): boolean => url.startsWith('gpkg://
 
 /** A URL of a GeoTIFF (`.tif`, `.tiff`): read as a COG */
 export const isCog = (url: string): boolean => /\.tiff?(?:[?#]|$)/i.test(url);
-
-/** A URL made absolute against the page (the workers read the file too); as it is out of a browser */
-export const absoluteUrl = (url: string): string => {
-  const from = pageUrl();
-
-  try {
-    return from ? new URL(url, from).href : url;
-  } catch {
-    return url;
-  }
-};
 
 /** How a COG's tile is read: its values (a relief's altitudes), or an image, its one sample colored by 256 colors
  * from `min` to `max` (none: grey) */

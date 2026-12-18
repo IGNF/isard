@@ -12,8 +12,11 @@ class FakeWorker {
   onmessageerror: PoolWorker['onmessageerror'] = null;
   /** The page's geodesy module (`loadGeodesy`), once compiled */
   geodesy?: WebAssembly.Module;
+  /** Where the modules are, as the pool said when it started the worker (whatever map another test left it) */
+  modules?: string;
   postMessage(message: BasemapRequest) {
     if (message.type === 'geodesy') this.geodesy = message.module;
+    else if (message.type === 'modules') this.modules = message.url;
     else this.messages.push(message);
   }
   terminate() {
@@ -204,23 +207,49 @@ describe('pool requests', () => {
   });
 });
 
-describe('COG tiles', () => {
-  test('the work says where the modules are: a map without vector tiles never told its workers', () => {
-    const { p, workers } = pool(1);
+describe("the modules' location", () => {
+  /** A pool started while the page knows where the vector tiles module is (`GeoMap` sets it), or not */
+  const startedWith = (url: string | undefined) => {
     const before = vectorTilesModule.url;
 
-    vectorTilesModule.url = 'https://example.org/isard_vector_tiles_bg.wasm';
-    void p
-      .cogTile('cog://https://example.org/a.tif/0/1/2', {}, new AbortController().signal, {})
-      .catch(() => undefined);
-    expect(workers[0]?.messages.at(-1)).toMatchObject({
-      type: 'cog',
-      url: 'cog://https://example.org/a.tif/0/1/2',
-      module: 'https://example.org/isard_vector_tiles_bg.wasm',
-    });
-    p.terminate();
+    if (url === undefined) delete vectorTilesModule.url;
+    else vectorTilesModule.url = url;
+
+    const started = pool(2);
+
     if (before === undefined) delete vectorTilesModule.url;
     else vectorTilesModule.url = before;
+
+    return started;
+  };
+
+  test('each worker is told where the modules are as it starts: a map without vector tiles reads files in them too', () => {
+    const { p, workers } = startedWith('https://example.org/isard_vector_tiles_bg.wasm');
+    const signal = new AbortController().signal;
+
+    expect(workers.map((w) => w.modules)).toEqual([
+      'https://example.org/isard_vector_tiles_bg.wasm',
+      'https://example.org/isard_vector_tiles_bg.wasm',
+    ]);
+
+    // The works of the files' tiles say nothing of it themselves, a COG's and a NITF image's alike
+    void p.cogTile('cog://https://example.org/a.tif/0/1/2', {}, signal, {}).catch(() => undefined);
+    void p.nitfTile('nitf://https://example.org/a.ntf/0/3/1/2', 'auto', signal, {}).catch(() => undefined);
+
+    const works = workers.flatMap((w) => w.messages).filter((m) => m.type === 'cog' || m.type === 'nitfTile');
+
+    expect(works).toHaveLength(2);
+    works.forEach((work) => {
+      expect(work).not.toHaveProperty('module');
+    });
+    p.terminate();
+  });
+
+  test('nothing sent where the page does not know it', () => {
+    const { p, workers } = startedWith(undefined);
+
+    expect(workers.map((w) => w.modules)).toEqual([undefined, undefined]);
+    p.terminate();
   });
 });
 

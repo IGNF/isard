@@ -87,6 +87,25 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   (a mask of polygons cuts it).
 - `openGeoPackage(url)` no longer gives `grid(table)` and `tile(table, z, x, y)`: `map.addGeoPackage` reads the tile
   tables.
+- Nothing plans a raster's tiles in the page any more: `cartography/resample.ts` (the mosaics drawn in the workers),
+  the workers' `reproject` work, `grid.ts`'s planning and the reprojection module's `planTile` are gone with their
+  last users (COG, NITF); the module keeps the zooms of a vector tileset in another tile matrix set (`ogcSource`). A
+  raster's `loader` gives the engine images only.
+- NITF files are read in Rust (slice 13.6): `isard-graphic-engine`'s `formats::nitf` reads a file's images (header,
+  subheaders, blocks uncompressed, JPEG or of CADRG's and CIB's vector quantization, corners) and `isard-layers`'
+  `xyz::nitf` makes each image a grid of its own placed by its corners, its tiles of 256 pixels made from its blocks
+  (`nitf://<file>/<image>/{z}/{x}/{y}`). `map.addNitf` is declared in Rust and generated; the engine plans its tiles
+  as any raster's of another grid (`addRaster`'s new `corners`: a grid known by its four corners alone, their longitudes and
+  latitudes top left, top right, bottom right, bottom left, as the `coordinates` of MapLibre's image source), the
+  map's workers make them through a module of its own (`isard_nitf_bg.wasm`, loaded with the first NITF file: a
+  PMTiles or MBTiles file never loads its JPEG decoder), and the native applications read the same files (`isard-native
+  --nitf`). Checked against what GDAL reads in `tests/fixtures/nitf/` (`scripts/test/nitf-fixture.py`). `IGEOLO`
+  corners are now the centers of the corner pixels, as the standard and GDAL have them (an image moves by half a
+  pixel); blocks laid band after band (`IMODE` `S`) are read; pixels past an image's columns and rows (its last
+  blocks' padding) are no longer drawn. `parseNitf`, `blockPixels`, `jpegBlock`, `nitfGrid` and their types
+  (`NitfFile`, `NitfImage`, `NitfCorner`, `RpfFrame`) are no longer exported: the SDK's TypeScript reader is gone
+  (`cartography/nitf.ts`, `nitf-tiles.ts`, `nitflayer.ts`).
+
 - The lines of sight are read, placed and drawn in Rust. `isard-analysis` (`visibility::sight`) reads the page's objects
   (`LineOfSightEnds`, `LineOfSightOptions`: its TypeScript types are generated from them, with `LineOfSightResult`,
   `SightProfilePoint` and the new `SightObstacle`) and builds a line's result, the first surface in the way and the
@@ -1257,6 +1276,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- A map without vector tiles (`basemap: 'none'`) reads the tiles of its files in its workers: each worker is told where
+  the modules are as its pool starts it (the `modules` message), where only a vector basemap said it, so that a COG's
+  or a NITF image's tiles failed and were asked again without end. The first tile of a file that cannot be read is now
+  said on the console (`isard: <file>: a tile could not be read`), once per file.
 - A basemap's text along a line is no longer anchored where the line comes in from the next tile, its text following
   a line of no length (drawn flat, across its street, near the camera in a tilted view): as MapLibre's `resample`,
   a text along a line is placed only where it fits on the line both sides of its anchor.

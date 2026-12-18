@@ -42,16 +42,6 @@ export {
 } from './cartography/geoplateforme.ts';
 export { DEFAULT_FONT, GLYPHS_URL } from './cartography/glyphs.ts';
 export type { ImageOptions, Pixels, SpriteIcon } from './cartography/icons.ts';
-export {
-  blockPixels,
-  jpegBlock,
-  type NitfCorner,
-  type NitfFile,
-  type NitfImage,
-  parseNitf,
-  type RpfFrame,
-} from './cartography/nitf.ts';
-export { type NitfOptions, nitfGrid } from './cartography/nitflayer.ts';
 export { type OgcSource, type OgcSourceOptions, ogcSource } from './cartography/ogcapi.ts';
 export { RasterLayer, type RasterOptions } from './cartography/raster.api.ts';
 export type { SymbolOptions, SymbolStyle } from './cartography/symbols.api.ts';
@@ -274,6 +264,7 @@ export type {
   ModelPath,
   ModelPosition,
   NetworkStyle,
+  NitfOptions,
   Overlap,
   PointCloudFile,
   PointCloudFiles,

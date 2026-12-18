@@ -302,6 +302,13 @@ export const BUDGETS = {
   //       TypeScript readers gone (`tiff.ts`, `cog.ts`, `cogloader.ts`, `geopackage-tiles.ts`): 182.8 KB measured
   //       (bytes accepted)                                                                                 +51.6
   'isard_archives_bg.wasm': 192.0,
+  /** The NITF module (bindings/nitf: the images of a NITF file as raster layers and their tiles made from its blocks
+   * by `isard-layers::xyz::nitf`), loaded by the page or a basemap worker with the first NITF file */
+  // 110.6 set with the module (slice 13.6): 105.3 KB measured (`graphic-engine`'s `formats::nitf` with `zune-jpeg`
+  //      for the JPEG blocks, `isard-layers`' `xyz::nitf`, the `Fetch` port, wasm-bindgen's futures and the allocator),
+  //      the SDK's TypeScript reader gone from the page and the workers; out of the archives module, so that a
+  //      PMTiles or MBTiles file never downloads or compiles the JPEG decoder
+  'isard_nitf_bg.wasm': 110.6,
   /** The grid module (GRIB2 and NetCDF files read into grids, `map.readGrids`), loaded by the basemap workers with the
    * first file: most of it the standard library's formatting and parsing of numbers (CF dates, the grids' JSON) */
   // 59  wind of a city's streets (the buildings on a grid, the potential flow round them)         +7
@@ -408,14 +415,16 @@ export const BUDGETS = {
   // 92.8 set with the module (slice 23.3): 88.4 KB measured (its WebAssembly and bindings 213 KB raw: serde_json and
   //      the readers of the graphics crossing as JSON), paid at the first tactical graphic only
   isard_defense: 92.8,
-  /** The reprojection module (bindings/reprojection on crates/domain/layers' xyz::reprojection: a raster in another
-   * grid planned into Web Mercator tiles, its points projected by the page's geodesy module), embedded in base64 in a
-   * module of the package and compiled with the first raster of another grid, with its bindings */
+  /** The reprojection module (bindings/reprojection on crates/domain/layers' xyz::reprojection: the map zooms a grid
+   * of another CRS spans, its points projected by the page's geodesy module), embedded in base64 in a module of the
+   * package and compiled with the first vector tileset in another tile matrix set, with its bindings */
   // 53.6 set with the module (slice 13.1): 51.0 KB measured (its WebAssembly 126 KB raw: the plan of a tile and a polar
   //      cap, Rust's writing of floating-point numbers for a WMS's box, libm's projection functions and the plans given
   //      back as JavaScript objects), out of the map module compiled with every map (41.2 KB, as before the slice);
   //      paid at the first raster of another grid only, until the engine plans its tiles itself (slice 13.3)
-  isard_reprojection: 53.6,
+  // 30.8 the plans of tiles no longer asked by the page (slices 13.4 and 13.6: the engine plans a COG's and a NITF
+  //      image's as every grid's; `planTile` gone, the zooms left for `ogcSource`), 29.3 KB measured          -22.8
+  isard_reprojection: 30.8,
   /** The package's modules (every .js under dist, its folders included, but the workers and the bindings in dist/wasm,
    * budgets of their own), all together; each gzipped on its own here, smaller minified in an application's bundle, and many in it
    * only when imported */
@@ -489,7 +498,9 @@ export const BUDGETS = {
   //      51.0 KB measured)                                                                                   +1.8
   // 56.7 the Potree module's glue: the point clouds' tasks (slice 21.4; 54.0 KB measured)                       +3.1
   // 59.9 the grid module's glue: the grids' task, its download's futures (slice 22.4; 57.0 KB measured)         +3.2
-  'other bindings': 59.9,
+  // 65.9 the NITF module's glue (`isard_nitf.js`: `nitfLayers`, `readNitfTile`, its promises and its instance made
+  //      again after a trap, slice 13.6; 62.8 KB measured)                                                    +6.0
+  'other bindings': 65.9,
   /** The decoding worker (3D Tiles, glTF, COPC), with the bindings of the modules it runs */
   // 13  COPC chunks (their range requests, the point cloud module's bindings)                     +1.4
   // 15  bindings of the vector tiles drawn as geometry                                            +0.2
@@ -548,7 +559,9 @@ export const BUDGETS = {
   // 42.5 the grid module's glue grown by the grids' task (its futures), imported for the street wind until slice 22.5
   //      moves it (40.5 KB measured)                                                                      +3.3
   // 37.9 the street wind out of the basemap workers (slice 22.5), the grid module's glue with it (36.1 KB measured) -4.6
-  'basemap.worker.js': 37.9,
+  // 26.0 the reprojected rasters' mosaics out of the workers (slices 13.4 and 13.6: the engine plans every grid, COG
+  //      and NITF among them; `resample.ts` gone), 24.7 KB measured                                         -11.9
+  'basemap.worker.js': 26.0,
   /** The decoding jobs as a file for a page without decoding workers (`workers: false`), loaded by URL when its first
    * job is asked for; the same code as `decoder.worker.js`, plus the module that hands the jobs to the page */
   // 8.1  set when the page's decoding jobs became a file of their own, out of the viewer's and the demo's bundles
@@ -617,6 +630,7 @@ export const checkSizes = (): boolean => {
     'isard_ifc_bg.wasm': ['isard_ifc_bg.wasm'],
     'isard_vector_tiles_bg.wasm': ['isard_vector_tiles_bg.wasm'],
     'isard_archives_bg.wasm': ['isard_archives_bg.wasm'],
+    'isard_nitf_bg.wasm': ['isard_nitf_bg.wasm'],
     'isard_grid_bg.wasm': ['isard_grid_bg.wasm'],
     'isard_coordinate_grids_bg.wasm': ['isard_coordinate_grids_bg.wasm'],
     'isard_services_bg.wasm': ['isard_services_bg.wasm'],
@@ -642,6 +656,7 @@ export const checkSizes = (): boolean => {
       'wasm/isard_potree.js',
       'wasm/isard_vector_tiles.js',
       'wasm/isard_archives.js',
+      'wasm/isard_nitf.js',
     ],
     'decoder.worker.js': ['decoder.worker.js'],
     'basemap.worker.js': ['basemap.worker.js'],

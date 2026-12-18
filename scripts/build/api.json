@@ -531,6 +531,25 @@
             }
           ],
           "returns": null
+        },
+        {
+          "api": {
+            "from": "cartography/nitf-layer.ts",
+            "function": "nitfLayers",
+            "returns": "Promise<RasterLayer[]>"
+          },
+          "async": false,
+          "doc": "A NITF file's images (NITF 2.1, STANAG 4545: uncompressed, JPEG blocks, CADRG and CIB frames), each placed by\nits corners (`IGEOLO`, or a frame's coverage section) as a raster layer, reprojected as a raster of another\ngrid is. The file is read whole, its blocks decoded in the map's workers (`isard_layers::xyz::nitf`)",
+          "export": "add_nitf",
+          "flags": [],
+          "name": "add_nitf",
+          "params": [
+            {
+              "name": "options",
+              "type": "NitfOptions"
+            }
+          ],
+          "returns": null
         }
       ],
       "name": "ArchiveMethods"
@@ -5043,6 +5062,53 @@
     },
     {
       "api": {
+        "interface": true,
+        "types": "types.ts: Placement"
+      },
+      "doc": "What `map.addNitf` takes",
+      "fields": [
+        {
+          "api": {
+            "flatten": true
+          },
+          "doc": "",
+          "name": "placement",
+          "type": "Placement"
+        },
+        {
+          "api": {
+            "required": true
+          },
+          "doc": "The file's URL (a `blob:` URL of a file dropped on the page)",
+          "name": "url",
+          "type": "String"
+        },
+        {
+          "api": {
+            "ts": "number[]"
+          },
+          "doc": "Its images drawn, by their index in the file (default all those with corners)",
+          "name": "images",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {},
+          "doc": "",
+          "name": "opacity",
+          "type": "Option<f32>"
+        },
+        {
+          "api": {},
+          "doc": "Credits, HTML",
+          "name": "attribution",
+          "type": "Option<String>"
+        }
+      ],
+      "kind": "struct",
+      "name": "NitfOptions"
+    },
+    {
+      "api": {
         "module": "services",
         "record": true
       },
@@ -6420,6 +6486,14 @@
           },
           "doc": "Tile grid of `url` (default 'mercator'); with 'equirectangular', `minZoom` and `maxZoom` are levels of that grid;\nwith a `TileMatrixSet`, they are map zooms, by default those its matrices span",
           "name": "grid",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {
+            "ts": "number[]"
+          },
+          "doc": "For a `grid` known by its corners alone (an image without a CRS, as a NITF image's): the longitudes and latitudes\nof the corners of the grid's unit square (x from 0 to 1 across, y from 0 to -1 down), top left, top right,\nbottom right then bottom left, the points between them placed bilinearly: the four corners of MapLibre's image\nsource (`coordinates`), flattened into eight numbers. The grid's `crs` is then not read",
+          "name": "corners",
           "type": "Option<Page>"
         },
         {
