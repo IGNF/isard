@@ -90,11 +90,11 @@ and `limits` (the tiles the service has), and `id`, written for `{z}` in the URL
 from the north). `bounds` (longitudes and latitudes) keeps the layer from asking for tiles where the source has
 nothing. `minZoom` and `maxZoom` are then the map's zooms, by default those the levels span.
 
-Each Web Mercator tile is planned in the page: a mesh of 17 × 17 points of the tile is projected into the source CRS
+Each Web Mercator tile is planned by the engine: a mesh of 17 × 17 points of the tile is projected into the source CRS
 (289 projections a tile, whatever its size), the source level of the same pixel size picked, the source tiles under
-the tile listed. A worker of the map then draws it (in the page with `workers: false`): the source tiles are fetched
-(with CORS) and kept for the neighbouring tiles, laid side by side, and every pixel of the tile sampled from them, its
-position interpolated in the mesh, its color between the four nearest source pixels. The mesh is exact to a hundredth
+the tile listed. The source tiles are fetched (with CORS) and decoded off the main thread, the last 96 kept decoded for
+the neighbouring tiles, laid side by side, and the GPU draws every pixel of the tile from them, its position
+interpolated in the mesh, its color between the four nearest source pixels. The mesh is exact to a hundredth
 of a source pixel from zoom 5 (a third of a pixel at zoom 3, where a tile covers France), tiles meet without seams,
 and a source tile edge falling on a tile edge fetches nothing more.
 
@@ -145,7 +145,7 @@ as a preset of the above, its `minZoom` and `maxZoom` levels of that grid ([rast
 Web Mercator's tiles stop at 85.05° of latitude. A raster whose grid reaches past it (longitudes and latitudes, a polar
 grid; no `bounds` short of it) fills the globe's polar caps too: once the globe shows, each pole's image is planned as
 an azimuthal view of the pole to 85.05° (1024 pixels a side, some 1.1 km a pixel), drawn from the source's level of
-that size by the same workers, and laid on the sphere over the globe's color, in the layers' order, with their
+that size by the engine, and laid on the sphere over the globe's color, in the layers' order, with their
 opacity and saturation. The caps lie at the datum (no relief over them), and fade into the plane with the globe.
 
 ## The Géoplateforme in Lambert-93
@@ -265,8 +265,8 @@ latitudes. [Data prepared before the map](./prepare) says when to prepare and wh
   (NTF…) needs proj4 with its `+towgs84` or grid.
 - Rasters are resampled once, into the map's tiles: a source drawn at its own pixel size, not sharper. Their colors are
   interpolated (bilinear), right for maps and imagery, not for classes or values to read back.
-- A custom CRS projects in the page (the plan of each tile); built-in ones as well, the drawing is in workers either
-  way.
+- A CRS projects through the page's geodesy module (the plan of each tile, built-in or custom); the drawing is the
+  GPU's either way.
 
 The [Lambert-93 example](../examples/lambert93) shows PLAN IGN reprojected from Lambert-93 over the Web Mercator
 basemap, the arrondissements of Paris from a WFS in EPSG:2154 and a GPX file.

@@ -6,11 +6,15 @@
  */
 
 import type { ExtrusionOptions } from '../city/extrusions.api.ts';
-import { geoplateformeMatrixSet, geoplateformeWmsTemplate, geoplateformeWmtsTemplate } from '../map/module.api.ts';
+import {
+  geoplateformeGrid,
+  geoplateformeMatrixSet,
+  geoplateformeWmsTemplate,
+  geoplateformeWmtsTemplate,
+} from '../map/module.api.ts';
 import { geoplateformeWfs } from '../services/services.api.ts';
 import type { Style } from '../style/vectorstyle.ts';
 import type { GeoMapOptions } from '../types.ts';
-import type { TileGrid, TileGridMatrix } from './grid.ts';
 import type { RasterOptions } from './raster.api.ts';
 import { IGN_ATTRIBUTION } from './vectortiles/styles.api.ts';
 
@@ -19,21 +23,6 @@ export { IGN_ATTRIBUTION };
 /** France (metropolitan, Corsica included) in longitudes and latitudes, where the Géoplateforme's Lambert-93 layers
  * lie */
 const FRANCE: [number, number, number, number] = [-5.5, 41, 10, 51.5];
-
-/**
- * The Géoplateforme's Lambert-93 tile matrix sets of 5 and 10 cm (`2154_10cm_6_20`, `2154_5cm_6_22`…: one pyramid,
- * 209 715.2 m per pixel at level 0, halved at each level, from the corner (0, 12 000 000)), levels `min` to `max`, over
- * France
- */
-export const lambert93Grid = (name: string, min: number, max: number): TileGrid => {
-  const matrices = Array.from({ length: Math.max(0, max - min + 1) }, (_, i): TileGridMatrix => {
-    const level = min + i;
-
-    return { id: level, resolution: 209715.2 / 2 ** level, origin: [0, 12000000] };
-  });
-
-  return { crs: 'EPSG:2154', matrices, bounds: FRANCE, name };
-};
 
 /**
  * A layer of the Géoplateforme's WMTS as raster options for `addRaster`, crediting the IGN:
@@ -52,8 +41,11 @@ export const geoplateformeWmts = (
   // Web Mercator, all its levels or some (`PM_0_18`: the layers of LiDAR HD), or Lambert-93
   const levels = geoplateformeMatrixSet(set);
 
-  if (raster.grid === undefined && levels.lambert93 === 1) {
-    raster.grid = lambert93Grid(set, levels.first, levels.deepest);
+  // A Lambert-93 set's levels, read in Rust (`isard_layers::xyz::geoplateforme::lambert93_grid`)
+  const lambert93 = raster.grid === undefined && levels.lambert93 === 1 ? geoplateformeGrid(set) : undefined;
+
+  if (lambert93) {
+    raster.grid = lambert93;
   } else if (raster.grid === undefined && Number.isNaN(levels.deepest)) {
     throw new Error(
       `isard: the grid of the matrix set ${set}: wmtsGrid(capabilities, '${layer}', { matrixSet: '${set}' })`,
@@ -84,7 +76,7 @@ export const geoplateformeWms = (
   return {
     maxZoom: 20,
     attribution: IGN_ATTRIBUTION,
-    ...(projected ? { grid: { crs, ...(crs === 'EPSG:2154' ? { bounds: FRANCE } : {}) } } : {}),
+    ...(projected ? { grid: { crs, matrices: [], ...(crs === 'EPSG:2154' ? { bounds: FRANCE } : {}) } } : {}),
     ...raster,
     url: geoplateformeWmsTemplate(layers, format, styles, crs),
   };

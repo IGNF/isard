@@ -810,6 +810,7 @@ impl Resources for VectorLayer {
             | Material::VectorGround
             | Material::VectorPixels { .. }
             | Material::RasterMask { .. }
+            | Material::RasterReprojection
             | Material::ComposePage => None,
         }
     }

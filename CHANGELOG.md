@@ -51,6 +51,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   Linux and Windows answer "videos are not available on this OS yet". The map's clock drives the video, as Cesium's
   `VideoSynchronizer` does.
 
+- The native app draws a raster of another grid, planned by the engine itself (`isard_engine::raster::Grid`: each
+  Web Mercator tile planned from the grid, its source tiles fetched together, decoded at their own size and copied
+  into the tile's mosaic by `Gpu::copy_image_at`, then drawn by the GPU): `--basemap plan-lambert93`, PLAN IGN served
+  in Lambert-93, on wgpu and on Metal. The Metal app now draws its rasters' slot jobs (reprojected tiles, masks) as the
+  wgpu backend does. The Géoplateforme's Lambert-93 levels are read in Rust
+  (`isard_layers::xyz::geoplateforme::lambert93_grid`).
+
 ### Changed
 
 - The network layer is declared in Rust (`isard_layers::networks`, out of the old core and scene): its class
@@ -576,6 +583,23 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   cannot convert (Web Mercator's infinities), now a dash with nothing to copy instead of `∞`.
 - The minimap's view (the map's centre a few levels out, flat and north up) and the outline of what the map shows are
   computed in Rust (`isard_widgets::minimap`, through the map module); the control keeps the second map and its click.
+- The web's rasters of another grid (a WMTS in Lambert-93, a WMS in another CRS, `grid: 'equirectangular'`, a
+  GeoPackage's tiles) and their polar caps are planned by the engine, as natively: `addRaster`'s `grid` is the
+  generated `TileMatrixSet` (`RasterGrid`), sent to the engine with the page's CRS conversions; its source tiles are
+  fetched together and decoded at the size their plan gives them (a WMS answering at another size is resized). The
+  page's cap loaders are gone (`gridCaps`, `host::CapLoader`). `TileGrid`, `TileGridMatrix` and `lambert93Grid` are no
+  longer exported: the Géoplateforme's Lambert-93 sets are read in Rust (`geoplateformeGrid`);
+  `GeoPackage.grid(table)` gives `{ grid, crs }`. COGs and NITF images are still planned by the page (slices 13.4,
+  13.6). The engine keeps the last 96 decoded source tiles of such a raster for its neighbouring tiles
+  (`SOURCE_IMAGES`), a download shared by the tiles waiting for it: a 1920 × 1080 view of `lambert93` decodes 70
+  source tiles, as the page's worker did, not 216. A raster the engine plans from another grid can neither be masked
+  by data on the map nor mask another raster yet (until the engine draws the masks): `addRaster` and `setMask` throw.
+- A raster tile of another grid, and a polar cap, are drawn by the GPU from the mosaic of their source images
+  (`Material::RasterReprojection`, `isard_scene::raster::mask::Job::Reproject`): the 16 × 16 cells of the plan's mesh
+  drawn into the tile's slot of the pool, each pixel blending the four mosaic pixels around its place by their alpha,
+  as the CPU did. The workers only fetch the sources and lay them side by side (no more reading back the mosaic and
+  sampling 65,536 pixels a tile in JavaScript); the CPU sampling stays only for a tile the page itself reads (a data
+  mask, a raster masking another). The polar caps are a target of the engine's memory, drawn the same way.
 
 ### Added
 

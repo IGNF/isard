@@ -69,6 +69,8 @@ pub enum Basemap {
     Ortho,
     /// PLAN IGN, PNG
     Plan,
+    /// PLAN IGN served in Lambert-93 (JPEG), each Web Mercator tile drawn by the engine from its tiles there
+    PlanLambert93,
 }
 
 impl Basemap {
@@ -76,8 +78,44 @@ impl Basemap {
     const fn name(self) -> &'static str {
         match self {
             Self::Ortho => "ign-ortho",
-            Self::Plan => "ign-plan",
+            Self::Plan | Self::PlanLambert93 => "ign-plan",
         }
+    }
+
+    /// Its tiles' template, and the grid they are in where it is not Web Mercator's
+    #[must_use]
+    pub fn source(self) -> (String, Option<std::rc::Rc<isard_engine::raster::Grid>>) {
+        if self != Self::PlanLambert93 {
+            return (self.preset().template(), None);
+        }
+
+        let (first, deepest) = (6, 20);
+        let name = format!("2154_10cm_{first}_{deepest}");
+        let template =
+            geoplateforme::wmts_template("GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2.L93", "image/jpeg", "normal", &name);
+        let lambert93 =
+            isard_geodesy::crs::Crs::from_epsg(2154).unwrap_or_else(|| unreachable!("Lambert-93 is built in"));
+        let set = geoplateforme::lambert93_grid(&name, first, deepest);
+        let grid = isard_engine::raster::Grid::new(
+            set.matrices.iter().map(Into::into).collect(),
+            set.bounds,
+            Box::new(lambert93),
+        );
+
+        (template, Some(std::rc::Rc::new(grid)))
+    }
+
+    /// Its zooms: its grid's where it has one, else its preset's
+    #[must_use]
+    pub fn zooms(self, grid: Option<&isard_engine::raster::Grid>) -> (u8, u8) {
+        grid.map_or_else(
+            || {
+                let preset = self.preset();
+
+                (preset.min_zoom, preset.max_zoom)
+            },
+            isard_engine::raster::Grid::zooms,
+        )
     }
 
     /// The Géoplateforme's basemap it is (`isard_layers::xyz::geoplateforme`)
@@ -121,6 +159,8 @@ impl Map {
         wake: &Wake,
     ) -> Result<Self, String> {
         let sea = basemap.sea();
+        let (template, grid) = basemap.source();
+        let (min_zoom, max_zoom) = basemap.zooms(grid.as_deref());
         let basemap = basemap.preset();
 
         engine.set_body(EARTH.0, EARTH.1, Some(Box::new(HALO)), RELIEF.0, RELIEF.1);
@@ -135,16 +175,16 @@ impl Map {
             .set_terrain(Some(TERRAIN.to_owned()), Vec::new())
             .unwrap_or_else(|e| unreachable!("the IGN relief's options: {e}"));
         engine.add_raster(
-            basemap.template(),
+            template,
             None,
-            basemap.min_zoom,
-            basemap.max_zoom,
+            Some(min_zoom),
+            Some(max_zoom),
             1.0,
             basemap.saturation,
             None,
             None,
             None,
-            None,
+            grid,
             // Its blank tiles, known to the engine (`isard_engine::raster`)
             None,
         );

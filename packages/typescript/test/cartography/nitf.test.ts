@@ -183,7 +183,7 @@ const nitf_ = (data: Uint8Array) =>
 
 describe('NITF on the map', () => {
   test("an image's grid: its pixels to its corners and back, a level a halving", () => {
-    const grid = nitfGrid({
+    const placed = nitfGrid({
       rows: 1536,
       columns: 2048,
       corners: [
@@ -193,9 +193,10 @@ describe('NITF on the map', () => {
         [6.49, 45.41],
       ],
     } as NitfImage);
-    const crs = grid?.crs;
+    if (!placed) throw new Error('no grid');
 
-    if (!crs || typeof crs === 'string') throw new Error('no grid');
+    const { grid, crs } = placed;
+
     expect(crs.inverse([0, 0])).toEqual([6.5, 45.5]);
     expect(crs.inverse([2048, -1536])).toEqual([6.61, 45.4]);
 
@@ -204,7 +205,7 @@ describe('NITF on the map', () => {
 
     expect(lon).toBeCloseTo(6.555, 9);
     expect(lat).toBeCloseTo(45.455, 9);
-    expect(grid.matrices?.map((m) => [m.resolution, m.matrixWidth, m.matrixHeight])).toEqual([
+    expect(grid.matrices.map((m) => [m.resolution, m.matrixWidth, m.matrixHeight])).toEqual([
       [1, 8, 6],
       [2, 4, 3],
       [4, 2, 2],

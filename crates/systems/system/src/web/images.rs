@@ -53,7 +53,7 @@ impl ImageDecode for Images<'_> {
             return Ok(decoded);
         }
 
-        let options = bitmap_options(size.side());
+        let options = bitmap_options(size.dimensions());
 
         // Colors read as data: the nearest pixel, never a blend of two
         if let DecodeSize::Pixels(_) = size {
@@ -141,15 +141,15 @@ async fn pixels_by_workers(
 /// are, `side` × `side` (any other size resized, never half-copied into a texture's slot) or the image's own size
 /// without. Also the legacy host's, resizing a page's image to a raster's pool
 #[must_use]
-pub fn bitmap_options(side: Option<u32>) -> web_sys::ImageBitmapOptions {
+pub fn bitmap_options(dimensions: Option<(u32, u32)>) -> web_sys::ImageBitmapOptions {
     let options = web_sys::ImageBitmapOptions::new();
 
     options.set_premultiply_alpha(web_sys::PremultiplyAlpha::None);
     options.set_color_space_conversion(web_sys::ColorSpaceConversion::None);
 
-    if let Some(side) = side {
-        options.set_resize_width(side);
-        options.set_resize_height(side);
+    if let Some((width, height)) = dimensions {
+        options.set_resize_width(width);
+        options.set_resize_height(height);
     }
 
     options

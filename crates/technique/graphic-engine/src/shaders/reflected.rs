@@ -1505,7 +1505,7 @@ pub fn reflected(shader: &Shader) -> Option<Reflected> {
                 ),
             ],
         },
-        Shader::SplatsCompose => Reflected {
+        Shader::SplatsCompose | Shader::RasterReprojection => Reflected {
             resources: vec![(
                 0,
                 1,

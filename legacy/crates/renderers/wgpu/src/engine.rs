@@ -578,17 +578,20 @@ impl Engine {
     }
 }
 
-/// The exports taking the host's loaders (`host::TileLoader`, `host::CapLoader`): the page's functions in a browser,
+/// The exports taking the host's loaders and grids (`host::TileLoader`, `host::SourceGrid`): the page's functions in a browser,
 /// the application's natively, where the methods are plain Rust
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
 impl Engine {
-    /// Raster tiles in Web Mercator; `url` holds {z}, {x} and {y}, and `{time}` for a series, replaced by `time` (the
-    /// time shown, as the server takes it: `isard_layers::xyz::template::at_time`). `size`: side of the tiles' textures (256 by
-    /// default); `loader`: draws each tile instead of fetching `url`, `(z, x, y, signal) => Promise<ImageBitmap |
-    /// null>`, an image of `size` × `size` (null: nothing there); `ground: false`: draped on 3D layers only; `caps`:
-    /// draws its polar caps, past Web Mercator's tiles, `(pole, size, signal) => Promise<ImageBitmap | null>` (`pole` 0
-    /// the north, 1 the south: an azimuthal view of it to 85.05°, `size` pixels a side); `blank`: the server's blank
-    /// tiles, counted as no tile (three numbers each: byte length, high and low words of the FNV-1a 64 of the bytes)
+    /// Raster tiles in Web Mercator, or in another `grid`; `url` holds {z}, {x} and {y} (or `{bbox}`, `{width}`,
+    /// `{height}` for a WMS: `isard_layers::xyz::template`), and `{time}` for a series, replaced by `time` (the time
+    /// shown, as the server takes it: `isard_layers::xyz::template::at_time`). `min_z`, `max_z`: its zooms (default
+    /// 0 and 19, or those its grid spans: `Grid::zooms`). `size`: side of the tiles' textures (256 by default);
+    /// `loader`: draws each tile instead of fetching `url`, `(z, x, y, signal) => Promise<ImageBitmap | Mosaic |
+    /// null>`, an image of `size` × `size` or the mosaic of another grid's tile (`{ image, mesh }`, drawn by the GPU;
+    /// null: nothing there); `ground: false`: draped on 3D layers only; `grid`: the grid its tiles are in where it is
+    /// not Web Mercator's (`host::SourceGrid`), each Web Mercator tile and its polar caps planned from it, their source
+    /// tiles fetched and drawn by the GPU; `blank`: the server's blank tiles, counted as no tile (three numbers each:
+    /// byte length, high and low words of the FNV-1a 64 of the bytes)
     #[cfg_attr(target_arch = "wasm32", wasm_bindgen(js_name = addRaster))]
     #[expect(
         clippy::too_many_arguments,
@@ -598,28 +601,33 @@ impl Engine {
         &mut self,
         url: String,
         time: Option<String>,
-        min_z: u8,
-        max_z: u8,
+        min_z: Option<u8>,
+        max_z: Option<u8>,
         opacity: f32,
         saturation: f32,
         size: Option<i32>,
         loader: Option<crate::host::TileLoader>,
         ground: Option<bool>,
-        caps: Option<crate::host::CapLoader>,
+        grid: Option<crate::host::SourceGrid>,
         blank: Option<Box<[u32]>>,
     ) -> u32 {
+        use crate::host::GivesGrid;
+
+        let grid = grid.and_then(GivesGrid::grid);
+        let (grid_min, grid_max) = grid.as_ref().map_or((0, 19), |grid| grid.zooms());
         let mut layer = RasterSource::new(
             &self.shared.memory,
             RasterOptions {
                 url: url_at_time(url, time),
-                min_z,
-                max_z,
+                min_z: min_z.unwrap_or(grid_min),
+                max_z: max_z.unwrap_or(grid_max),
                 ground: ground.unwrap_or(true),
                 relief: None,
                 body: self.map.nav.camera.body,
                 geoid: false,
                 size: size.unwrap_or(256).clamp(16, 1024),
                 loader,
+                grid,
                 // Three numbers each: byte length, FNV-1a 64's high and low words
                 blank: blank
                     .unwrap_or_default()
@@ -636,7 +644,7 @@ impl Engine {
             },
         );
 
-        layer.set_caps(&self.gpu.device, caps);
+        layer.set_caps(&self.shared.memory);
         // The orthophotos' edges read by the decoding workers (`raster::blank`)
         #[cfg(target_arch = "wasm32")]
         layer.set_decoders(self.loader.clone());
@@ -652,13 +660,12 @@ impl Engine {
         url: String,
         time: Option<String>,
         loader: Option<crate::host::TileLoader>,
-        caps: Option<crate::host::CapLoader>,
     ) {
-        let device = self.gpu.device.clone();
+        let shared = self.shared.clone();
 
         if let Some(layer) = self.raster_mut(id) {
             layer.set_source(url_at_time(url, time), loader);
-            layer.set_caps(&device, caps);
+            layer.set_caps(&shared.memory);
         }
     }
 }

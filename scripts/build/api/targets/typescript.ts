@@ -620,6 +620,7 @@ const settingMembers = (s: LayerSetting, on = 'this.host'): string[] =>
 const plainSettingMembers = (s: LayerSetting, on: string): string[] => [
   tsDoc(s.doc, '  '),
   `  ${s.setter}(${s.param}: ${s.merge ? `Partial<${s.type}>` : s.type}): void {`,
+  ...told(s.check, s.merge ? `{ ...this.${s.name}, ...${s.param} }` : s.param, on),
   `    this.${s.name} = ${s.merge ? `{ ...this.${s.name}, ...${s.param} }` : s.param};`,
   `    if (this.id >= 0) ${sent(s, 'this.map.engine', 'this.id', `this.${s.name}`)};`,
   ...told(s.companion, `this.${s.name}`, on),

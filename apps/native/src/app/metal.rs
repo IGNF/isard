@@ -930,7 +930,7 @@ impl Drawing {
         // Within the map's budgets: the tiles least recently drawn past them given back
         map.keep_to_budgets();
 
-        dispatch(&self.renderer, map, &view)?;
+        dispatch(&self.renderer, map, &view).and_then(|()| draw_raster_slots(&self.renderer, map, &view))?;
         let loading = loading || waiting || tiles_waiting;
 
         map.ground.upload(gpu);
@@ -1177,6 +1177,53 @@ fn ground_lists(
             Step::Layer(_) => None,
         })
         .collect()
+}
+
+/// What the raster layers draw into their pools' slots this frame, before anything reads them, off the frame
+/// (`isard_scene::raster::mask`): their tiles of another grid drawn from their mosaics, their masks, as the wgpu
+/// backend's `encode_masks`
+fn draw_raster_slots(renderer: &Renderer, map: &mut MetalMap, view: &CameraView) -> Result<(), String> {
+    let gpu = renderer.memory();
+
+    for (_, slot) in map.layers.iter_mut() {
+        if let Slot::Raster(source) = slot {
+            source.prepare_mask(gpu);
+        }
+    }
+
+    let maskings: Vec<_> = map
+        .layers
+        .iter()
+        .filter_map(|(_, slot)| match slot {
+            Slot::Raster(source) => Some(source.masking()),
+            Slot::Layer(_) => None,
+        })
+        .collect();
+    let nodes: Vec<_> = maskings
+        .iter()
+        .flat_map(|masking| {
+            masking.jobs.stages().filter_map(move |list| {
+                Some(isard_graphic_engine::renderer::graph::Drawn {
+                    view,
+                    off_camera: false,
+                    clip: isard_graphic_engine::renderer::view::NO_CLIP,
+                    target: Some(Resources::offscreen(masking, list)?),
+                    parts: vec![isard_graphic_engine::renderer::graph::Part {
+                        node: "raster slots",
+                        pass: isard_graphic_engine::renderer::draw::Pass::Offscreen,
+                        lists: vec![(list, masking as &dyn Resources).into()],
+                        copies: &[],
+                    }],
+                })
+            })
+        })
+        .collect();
+
+    if nodes.is_empty() {
+        return Ok(());
+    }
+
+    renderer.draw_off_frame(&nodes)
 }
 
 /// The layers' computations before their draws (the 3D Tiles' splats sorted and projected), by `renderer`
@@ -1557,20 +1604,23 @@ impl FrameHooks<dyn SceneLayer, ()> for Hooks<'_> {
 /// The Géoplateforme's basemap (orthophotos or PLAN IGN) from its WMTS, its blank tiles (known to the engine) counted
 /// as none
 fn basemap(gpu: &isard_rhi::metal::memory::Memory, map: &MetalMap, basemap: Basemap) -> RasterSource<()> {
+    let (url, grid) = basemap.source();
+    let (min_z, max_z) = basemap.zooms(grid.as_deref());
     let basemap = basemap.preset();
 
     RasterSource::new(
         gpu,
         RasterOptions {
-            url: basemap.template(),
-            min_z: basemap.min_zoom,
-            max_z: basemap.max_zoom,
+            url,
+            min_z,
+            max_z,
             ground: true,
             relief: None,
             body: map.nav.camera.body,
             geoid: false,
             size: 256,
             loader: None,
+            grid,
             blank: std::rc::Rc::from([]),
         },
         Look {

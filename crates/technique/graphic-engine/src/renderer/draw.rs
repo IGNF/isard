@@ -180,6 +180,10 @@ pub enum Material {
         /// Its rings, their box, or the slot's cover
         part: material::MaskPart,
     },
+    /// A raster tile of another grid drawn into its pool's slot, off the frame, from the mosaic of its source images
+    /// (`Bindings::Own`: the mosaic at binding 1): the mesh of its plan, each point at its place in the slot and in the
+    /// mosaic; once a tile, as it arrives
+    RasterReprojection,
     /// A raster layer drawn into a page of the ground composed off the frame (`draping`): its tile fading in over its
     /// stand-in, its saturation and opacity, over the layers before it; over the page
     ComposePage,
@@ -311,6 +315,7 @@ impl Material {
             | Self::VectorGround
             | Self::VectorPixels { .. }
             | Self::RasterMask { .. }
+            | Self::RasterReprojection
             | Self::ComposePage => Passes::NONE.with(Pass::Offscreen),
             Self::TileFills { volume: false }
             | Self::TileLines { .. }

@@ -1071,6 +1071,7 @@ name = "isard-engine"
 version = "2.38.1"
 dependencies = [
  "criterion",
+ "futures-util",
  "glam",
  "image",
  "isard-core",

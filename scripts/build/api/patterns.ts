@@ -22,7 +22,7 @@
  *   URL, let go by its `release` once the layer is removed), its options extending a flattened struct's (`flatten`: a
  *   point cloud's style, each of its fields an option, which its presets name too), its settings (as a layer's: `relink` sends one again once the
  *   layers of a new engine are all there; `merge`: the setter takes some of its fields, the others kept; `companion`: a
- *   method of the layer's base called with the new value; `send`: the base's method sending it, with what the layer
+ *   method of the layer's base called with the new value; `check`: one called with it first, throwing on a value refused; `send`: the base's method sending it, with what the layer
  *   knows besides), its queries (a method `query = "<engine call>"` whose answer the function `convert` reads, or
  *   returned as it is), its waits (a method `wait = "<engine call>"`, asynchronous: the engine asked again until the
  *   converter `ready` reads its answer as a value, past a timeout rejected; with `setting`, once the value is sent: a
@@ -159,6 +159,9 @@ export interface LayerSetting {
   wait: LayerWait | undefined;
   /** The companions' method told of the new value */
   companion: string | undefined;
+  /** The companions' method that checks the new value before anything is kept or sent (`check`): it throws on a value
+   * refused, the layer left as it was */
+  check: string | undefined;
   /** Merged into the value kept (`merge`): the setter takes some of its fields, the others kept */
   merge: boolean;
 }
@@ -496,6 +499,7 @@ const layerSetting = (api: Api, layer: string, method: Signature): LayerSetting 
     send: text(method.api.send),
     wait: method.api.wait ? layerWait(layer, method) : undefined,
     companion: text(method.api.companion),
+    check: text(method.api.check),
     merge: method.api.merge === true,
   };
 };

@@ -4,17 +4,22 @@
 
 use super::Relief;
 use super::blank::Blank;
+use super::sources::SourceImages;
 use crate::host::{self, Abort, DecodedImage, Decoders, DrawsTiles, Fetch, Host, TileLoader, TileRequest};
 use isard_layers::relief::SIDE;
 use isard_layers::relief::altitudes::{mark_no_data, to_ellipsoid};
 use isard_layers::relief::source::Downloads;
+use isard_layers::xyz::reprojection::Plan;
 use isard_map::camera::tiles::TileId;
 use std::cell::Cell;
+use std::rc::Rc;
 
 /// The content of an arrived tile
 pub enum Pixels {
     /// A decoded image, not premultiplied
     Image(host::Image),
+    /// The mosaic of another grid's images a tile is drawn from
+    Mosaic(host::Mosaic<host::Image>),
     /// 256 × 256 altitudes, rows from the north
     Heights(Vec<f32>),
     /// Nothing: a tile the layer's mask leaves out, never fetched
@@ -24,8 +29,10 @@ pub enum Pixels {
 impl Pixels {
     /// Frees the decoded image (outside the wasm heap in a browser)
     pub fn close(&self) {
-        if let Self::Image(image) = self {
-            DecodedImage::close(image);
+        match self {
+            Self::Image(image) => DecodedImage::close(image),
+            // Its images closed as it is dropped, unless its grid keeps them (`host::SourceImage`)
+            Self::Mosaic(_) | Self::Heights(_) | Self::Empty => {}
         }
     }
 }
@@ -36,6 +43,8 @@ pub struct Attempt<'a> {
     /// Its URL (`data::tile_url`), unless the application's loader draws it
     pub url: &'a str,
     pub loader: Option<&'a TileLoader>,
+    /// A tile of another grid: its plan, or nothing there (`RasterOptions::grid`)
+    pub grid: GridTile<'a>,
     /// Altitudes rather than an image: the relief's source, its altitudes raised by the geoid height or not, and the
     /// no-data under which they are none
     pub relief: Option<(&'a Relief, bool, f32)>,
@@ -50,6 +59,17 @@ pub struct Attempt<'a> {
     pub reload: bool,
     /// Asked first: a tile of the screen's center
     pub urgent: bool,
+}
+
+/// A tile in its source's grid (`RasterOptions::grid`)
+#[derive(Clone, Copy)]
+pub enum GridTile<'a> {
+    /// A Web Mercator tile of the source itself
+    Mercator,
+    /// A tile of another grid, drawn from the source tiles of its plan, through its grid's images
+    Planned(&'a Plan, &'a SourceImages),
+    /// A tile of another grid where the source has nothing
+    Outside,
 }
 
 /// One attempt at a tile
@@ -72,8 +92,21 @@ pub async fn attempt(attempt: &Attempt<'_>) -> Result<Pixels, Fetch> {
             .ok_or(Fetch::Missing);
     }
 
+    match attempt.grid {
+        GridTile::Mercator => {}
+        GridTile::Planned(plan, sources) => {
+            return mosaic(plan, sources, &blank.tiles, &request())
+                .await
+                .map(Pixels::Mosaic);
+        }
+        GridTile::Outside => return Err(Fetch::Missing),
+    }
+
     if let Some(loader) = attempt.loader {
-        return loader.image(attempt.tile, size, attempt.abort).await.map(Pixels::Image);
+        return Ok(match loader.image(attempt.tile, size, attempt.abort).await? {
+            host::Drawn::Image(image) => Pixels::Image(image),
+            host::Drawn::Mosaic(mosaic) => Pixels::Mosaic(mosaic),
+        });
     }
 
     let z = attempt.tile.z;
@@ -88,6 +121,44 @@ pub async fn attempt(attempt: &Attempt<'_>) -> Result<Pixels, Fetch> {
     }
 
     Ok(Pixels::Image(image))
+}
+
+/// The source tiles of a plan (a tile of another grid, a polar cap) as `request` asks, through its grid's `sources`
+/// (each decoded at the size the plan gives it, a WMS may answer at another) and placed as it says; those missing
+/// left out, none found: nothing here. The source downloads keep their own timeouts: the tile's answer timeout is
+/// theirs
+pub async fn mosaic(
+    plan: &Plan,
+    sources: &SourceImages,
+    blank: &Rc<[(u32, u64)]>,
+    request: &TileRequest<'_>,
+) -> Result<host::Mosaic<host::Image>, Fetch> {
+    request.responded.set(true);
+    let decoded = futures_util::future::join_all(plan.sources.iter().map(|source| {
+        let size = (source.w.round() as u32, source.h.round() as u32);
+
+        sources.image(&source.url, size, blank, request)
+    }))
+    .await;
+    let mut mosaic = host::Mosaic {
+        sources: Vec::with_capacity(decoded.len()),
+        size: (plan.width as u32, plan.height as u32),
+        mesh: plan.mesh.clone(),
+    };
+
+    for (image, source) in decoded.into_iter().zip(&plan.sources) {
+        match image {
+            // Whole pixels of the mosaic: the plan places its tiles there
+            Ok(image) => mosaic.sources.push((image, (source.x as u32, source.y as u32))),
+            Err(Fetch::Missing) => {}
+            Err(error) => return Err(error),
+        }
+    }
+    if mosaic.sources.is_empty() {
+        return Err(Fetch::Missing);
+    }
+
+    Ok(mosaic)
 }
 
 /// A tile's altitudes made ready: no-data (outside the coverage, under `no_data`) marked, filled at the upload
