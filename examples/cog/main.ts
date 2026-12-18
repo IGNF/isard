@@ -1,9 +1,9 @@
 /**
  * Cloud-Optimized GeoTIFF: the Mont Blanc from two COGs read as they are, without a tile server. A raster of a `.tif`
- * reads its head, then the tiles of the overview of the view's pixel size by range requests, decoded and reprojected
- * into Web Mercator in the workers: an image of Sentinel-2 in true colors (UTM 31N, 10 m, 330 MB), or the altitudes of
- * the Copernicus DEM colored by a `ramp`. The relief is that DEM too (`terrain: { url }` of a `.tif`: floats in
- * longitudes and latitudes, about 30 m).
+ * reads its head, then the tiles of the overview of the view's pixel size by range requests, decoded in the workers and
+ * reprojected into Web Mercator by the engine: an image of Sentinel-2 in true colors (UTM 31N, 10 m, 330 MB), or the
+ * altitudes of the Copernicus DEM colored by a `ramp`. The relief is that DEM too (`terrain: { url }` of a `.tif`:
+ * floats in longitudes and latitudes, about 30 m).
  */
 import { GeoMap, type RasterLayer } from 'isard';
 import { CAMERA, DEM, LAYERS } from '../shared/cog.ts';

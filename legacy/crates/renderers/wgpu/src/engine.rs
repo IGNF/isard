@@ -580,9 +580,8 @@ impl Engine {
     /// `{height}` for a WMS: `isard_layers::xyz::template`), and `{time}` for a series, replaced by `time` (the time
     /// shown, as the server takes it: `isard_layers::xyz::template::at_time`). `min_z`, `max_z`: its zooms (default
     /// 0 and 19, or those its grid spans: `Grid::zooms`). `size`: side of the tiles' textures (256 by default);
-    /// `loader`: draws each tile instead of fetching `url`, `(z, x, y, signal) => Promise<ImageBitmap | Mosaic |
-    /// null>`, an image of `size` × `size` or the mosaic of another grid's tile (`{ image, mesh }`, drawn by the GPU;
-    /// null: nothing there); `ground: false`: draped on 3D layers only; `grid`: the grid its tiles are in where it is
+    /// `loader`: draws each tile instead of fetching `url`, `(z, x, y, signal) => Promise<ImageBitmap |
+    /// null>`, an image of `size` × `size` (null: nothing there); `ground: false`: draped on 3D layers only; `grid`: the grid its tiles are in where it is
     /// not Web Mercator's (`host::SourceGrid`), each Web Mercator tile and its polar caps planned from it, their source
     /// tiles fetched and drawn by the GPU; `blank`: the server's blank tiles, counted as no tile (three numbers each:
     /// byte length, high and low words of the FNV-1a 64 of the bytes)
