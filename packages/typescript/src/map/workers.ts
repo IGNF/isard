@@ -3,9 +3,9 @@
  * reprojects rasters off the page; and the loaders of the relief, one per tile source.
  */
 
+import { nitfTilePicture } from '../cartography/archives.ts';
 import { cogTerrainLoader, type RemoteValues } from '../cartography/cogloader.ts';
 import type { RemoteReprojection } from '../cartography/grid.ts';
-import { nitfTilePicture } from '../cartography/nitf-layer.ts';
 import type { Priority } from '../decoding/basemap/protocol.ts';
 import type { CrsLike } from '../geodesy/geodesy.api.ts';
 import type { TerrainLoader } from '../settings.ts';

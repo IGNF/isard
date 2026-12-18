@@ -3,10 +3,9 @@
  * device loss), with the page's request rules.
  */
 
-import { tileBytes } from '../cartography/archives.ts';
+import { isNitfTile, tileBytes } from '../cartography/archives.ts';
 import { seaOf } from '../cartography/basemaps.ts';
 import { geoPackageTile } from '../cartography/geopackage-tiles.ts';
-import { isNitfTile } from '../cartography/nitf-layer.ts';
 import type { Priority } from '../decoding/basemap/protocol.ts';
 import {
   atmosphereSettings,

@@ -21,7 +21,6 @@
 // The jobs last, in this order: the bundle lays its modules out as they are imported, the worker 0.4 KB smaller gzipped
 // biome-ignore assist/source/organizeImports: the bundle's order
 import { valuesResampler } from '../cartography/cog.ts';
-import { nitfTilePicture } from '../cartography/nitf-layer.ts';
 import { resampler } from '../cartography/resample.ts';
 import { registerCrsDefinitions } from '../geodesy/geodesy.api.ts';
 import { loadGeodesy } from '../geodesy/module.ts';
@@ -29,7 +28,7 @@ import { postRequestTimings } from '../util/request-timing.ts';
 import { setRequestRules } from '../util/requests.ts';
 import { place } from '../city/worker/placed.ts';
 import { dropTaskStyle, setTaskStyle, tileVectors } from '../decoding/basemap/geometry.ts';
-import { sendRulesToArchives } from '../cartography/archives.ts';
+import { nitfTilePicture, sendRulesToArchives } from '../cartography/archives.ts';
 import { loadVectorTilesModule, sendRulesToModule, vectorTilesModule } from '../decoding/basemap/module.ts';
 import type {
   BasemapReply,

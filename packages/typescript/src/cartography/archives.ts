@@ -15,6 +15,7 @@ import initArchives, {
   __wbg_reset_state,
   describeArchive,
   readArchiveTile,
+  readNitfTile,
   setRequestHeaders,
   setUrlCheck,
 } from '../wasm/isard_archives.js';
@@ -122,3 +123,14 @@ export const archiveDescription = async (url: string): Promise<ArchiveDescriptio
 
   return { tileType, minZoom, maxZoom, metadata: isRecord(parsed) ? parsed : {} };
 };
+
+/** Whether a URL names a tile of a NITF file's image (`nitf://<file>/<image>/{z}/{x}/{y}`) */
+export const isNitfTile = (url: string): boolean => url.startsWith('nitf://');
+
+/** The picture of the tile at `url` (`nitf://<file>/<image>/{z}/{x}/{y}`), undefined past its image: made by the
+ * archives module where this is called, which reads the file whole the first time */
+export const nitfTilePicture = (
+  url: string,
+  priority: Priority,
+  signal: AbortSignal,
+): Promise<Uint8Array<ArrayBuffer> | undefined> => withArchives(url, () => readNitfTile(url, priority, signal));
