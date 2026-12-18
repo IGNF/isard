@@ -11,6 +11,7 @@
 //! - `proj4`: a proj4 definition read into a CRS (Lambert conformal conic, transverse Mercator and UTM, polar
 //!   stereographic), on WGS 84's datum, without PROJ
 //! - `mgrs`: UTM and MGRS, a position written and read as defence and civil security teams give it
+//! - `coordinate_text`: a coordinate written as text, in French for a person (`652 000`) or plain to be pasted
 //! - `wkt`: a CRS's WKT text read into its tree
 //! - `file_crs`: the CRS a file says it is in (its WKT, a proj4 definition, an EPSG name), whether its altitudes are
 //!   above the geoid by default, and the CRS a `.prj` describes (built in, or made from its parameters)
@@ -22,6 +23,7 @@
 #![forbid(unsafe_code)]
 
 pub mod body;
+pub mod coordinate_text;
 pub mod crs;
 pub mod file_crs;
 pub mod geoid;

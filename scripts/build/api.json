@@ -3830,6 +3830,43 @@
     },
     {
       "api": {
+        "module": "map",
+        "record": true
+      },
+      "doc": "What the minimap looks at (`minimapView`), a camera for its map",
+      "fields": [
+        {
+          "api": {
+            "ts": "LonLat"
+          },
+          "doc": "The map's centre",
+          "name": "center",
+          "type": "[f64;2]"
+        },
+        {
+          "api": {},
+          "doc": "Zoom level, never under 0",
+          "name": "zoom",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "0: flat",
+          "name": "pitch",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "0: north up",
+          "name": "bearing",
+          "type": "f64"
+        }
+      ],
+      "kind": "struct",
+      "name": "MinimapCamera"
+    },
+    {
+      "api": {
         "interface": true
       },
       "doc": "A clip of the model's animations played (glTF `animations`): its nodes moved, its skins bending its meshes, its\nmorph targets blended at their weights; every instance at the same point of the clip",
@@ -6009,6 +6046,29 @@
           "name": "Shortest"
         }
       ]
+    },
+    {
+      "api": {
+        "module": "map",
+        "record": true
+      },
+      "doc": "What a scale bar shows (`scaleBar`)",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Metres, 1, 2 or 5 times a power of ten; NaN where the view sees no ground",
+          "name": "length",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "CSS pixels; NaN where the view sees no ground",
+          "name": "width",
+          "type": "f64"
+        }
+      ],
+      "kind": "struct",
+      "name": "ScaleBarShown"
     },
     {
       "api": {
@@ -9020,6 +9080,42 @@
     {
       "api": {
         "function": true,
+        "internal": true,
+        "module": "geodesy-texts"
+      },
+      "async": false,
+      "doc": "The coordinates control's texts for a position in a CRS, `[shown, copied]`: after `label` if one,\n`X 652 000  Y 6 862 000` (or `lon …  lat …` if `geographic`), and `652000 6862000`, `decimals` decimals each; a dash\nand nothing to copy where the position is not finite",
+      "export": "coordinatesText",
+      "flags": [],
+      "kind": "function",
+      "name": "coordinates_text",
+      "params": [
+        {
+          "name": "label",
+          "type": "&str"
+        },
+        {
+          "name": "geographic",
+          "type": "bool"
+        },
+        {
+          "name": "x",
+          "type": "f64"
+        },
+        {
+          "name": "y",
+          "type": "f64"
+        },
+        {
+          "name": "decimals",
+          "type": "u32"
+        }
+      ],
+      "returns": "Vec<String>"
+    },
+    {
+      "api": {
+        "function": true,
         "module": "geodesy"
       },
       "async": false,
@@ -9574,6 +9670,25 @@
     {
       "api": {
         "function": true,
+        "module": "map"
+      },
+      "async": false,
+      "doc": "A length as the scale bar writes it: metres under 1 km (`500 m`), kilometres from there (`2 km`)",
+      "export": "lengthLabel",
+      "flags": [],
+      "kind": "function",
+      "name": "length_label",
+      "params": [
+        {
+          "name": "metres",
+          "type": "f64"
+        }
+      ],
+      "returns": "String"
+    },
+    {
+      "api": {
+        "function": true,
         "internal": true,
         "module": "map",
         "returns": "MatrixSetLevels"
@@ -9588,6 +9703,95 @@
         {
           "name": "name",
           "type": "&str"
+        }
+      ],
+      "returns": "Vec<f64>"
+    },
+    {
+      "api": {
+        "function": true,
+        "internal": true,
+        "module": "geodesy-texts"
+      },
+      "async": false,
+      "doc": "The coordinates control's texts for a position in MGRS to the metre, `[shown, copied]`:\n`MGRS 31U DQ 47923 12135` and `31U DQ 47923 12135`; `MGRS –` and nothing to copy out of 80° S to 84° N",
+      "export": "mgrsCoordinatesText",
+      "flags": [],
+      "kind": "function",
+      "name": "mgrs_coordinates_text",
+      "params": [
+        {
+          "name": "lon",
+          "type": "f64"
+        },
+        {
+          "name": "lat",
+          "type": "f64"
+        }
+      ],
+      "returns": "Vec<String>"
+    },
+    {
+      "api": {
+        "function": true,
+        "internal": true,
+        "module": "map"
+      },
+      "async": false,
+      "doc": "The outline of what a map shows on the minimap, from its bounds: the rectangle's corners walked round from the\nsouth-west and closed, five longitude and latitude pairs one after the other",
+      "export": "minimapOutline",
+      "flags": [],
+      "kind": "function",
+      "name": "minimap_outline",
+      "params": [
+        {
+          "name": "west",
+          "type": "f64"
+        },
+        {
+          "name": "south",
+          "type": "f64"
+        },
+        {
+          "name": "east",
+          "type": "f64"
+        },
+        {
+          "name": "north",
+          "type": "f64"
+        }
+      ],
+      "returns": "Vec<f64>"
+    },
+    {
+      "api": {
+        "function": true,
+        "internal": true,
+        "module": "map",
+        "returns": "MinimapCamera"
+      },
+      "async": false,
+      "doc": "The minimap's camera for a map centred on `lonLat` at `zoom`: the same centre `zoomOffset` levels out (not under\n0), flat and north up",
+      "export": "minimapView",
+      "flags": [],
+      "kind": "function",
+      "name": "minimap_view",
+      "params": [
+        {
+          "name": "lon",
+          "type": "f64"
+        },
+        {
+          "name": "lat",
+          "type": "f64"
+        },
+        {
+          "name": "zoom",
+          "type": "f64"
+        },
+        {
+          "name": "zoom_offset",
+          "type": "f64"
         }
       ],
       "returns": "Vec<f64>"
@@ -10704,6 +10908,50 @@
     {
       "api": {
         "function": true,
+        "module": "map"
+      },
+      "async": false,
+      "doc": "The round length shown for at most `metres`: 1, 2 or 5 times a power of ten (`roundLength(97)` is 50)",
+      "export": "roundLength",
+      "flags": [],
+      "kind": "function",
+      "name": "round_length",
+      "params": [
+        {
+          "name": "metres",
+          "type": "f64"
+        }
+      ],
+      "returns": "f64"
+    },
+    {
+      "api": {
+        "function": true,
+        "internal": true,
+        "module": "map",
+        "returns": "ScaleBarShown"
+      },
+      "async": false,
+      "doc": "The longest round length that fits in `maxWidth` CSS pixels where a pixel covers `metresPerPixel`, and its width;\nboth NaN where the view sees no ground (`metresPerPixel` NaN, or not positive)",
+      "export": "scaleBar",
+      "flags": [],
+      "kind": "function",
+      "name": "scale_bar",
+      "params": [
+        {
+          "name": "metres_per_pixel",
+          "type": "f64"
+        },
+        {
+          "name": "max_width",
+          "type": "f64"
+        }
+      ],
+      "returns": "Vec<f64>"
+    },
+    {
+      "api": {
+        "function": true,
         "module": "geodesy-texts",
         "takes": "Utm"
       },
@@ -10945,6 +11193,30 @@
         }
       ],
       "returns": "String"
+    },
+    {
+      "api": {
+        "function": true,
+        "internal": true,
+        "module": "geodesy-texts"
+      },
+      "async": false,
+      "doc": "The coordinates control's texts for a position in UTM, `[shown, copied]`: `UTM 31N 447924 5412136` and\n`31N 447924 5412136`; `UTM –` and nothing to copy out of 80° S to 84° N",
+      "export": "utmCoordinatesText",
+      "flags": [],
+      "kind": "function",
+      "name": "utm_coordinates_text",
+      "params": [
+        {
+          "name": "lon",
+          "type": "f64"
+        },
+        {
+          "name": "lat",
+          "type": "f64"
+        }
+      ],
+      "returns": "Vec<String>"
     },
     {
       "api": {
