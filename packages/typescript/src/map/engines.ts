@@ -25,7 +25,7 @@ import type {
   PointCloudTaskHost,
   Tiles3dTaskHost,
 } from '../wasm/isard_webgpu.js';
-import { applySettings } from './engine-settings.ts';
+import { applySettings, type NitfTiles } from './engine-settings.ts';
 import { withXrAdapters } from './xr.ts';
 
 /** What making the engine and its workers needs */
@@ -200,11 +200,16 @@ export class MapEngines {
   }
 
   /** A new engine drawing on `canvas` (its device asked for), with the settings and the decoding workers */
-  async create(canvas: HTMLCanvasElement, redraw: () => void, settings: Settings): Promise<Engine> {
+  async create(
+    canvas: HTMLCanvasElement,
+    redraw: () => void,
+    settings: Settings,
+    nitfTiles: NitfTiles,
+  ): Promise<Engine> {
     // On an adapter fit for immersive sessions where the browser binds WebXR to WebGPU
     const engine = await withXrAdapters(() => this.engineClass.create(canvas, redraw, this.options.antialias));
 
-    applySettings(engine, settings);
+    applySettings(engine, settings, nitfTiles);
     this.loader ??= startTileLoader(this.options, engine);
     if (this.loader) engine.setTileLoader(this.loader);
     // Without workers the page decodes its models itself, with the same job

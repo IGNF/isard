@@ -1136,6 +1136,7 @@ dependencies = [
  "serde_json",
  "wgpu-naga-bridge",
  "wgpu-types",
+ "zune-jpeg",
 ]
 
 [[package]]

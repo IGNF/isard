@@ -1,0 +1,527 @@
+//! A NITF file's images on the map (`map.addNitf`): each image a raster layer in a grid of its own, placed by its four
+//! corners and reprojected as a WMTS in another CRS is. The grid is the image's unit square (x across its columns, y
+//! minus down its rows), the corners mapping it to longitudes and latitudes bilinearly (`Corners`); its finest level the
+//! image's pixels, each coarser level half as fine, down to the level where the image fits one tile. A tile URL
+//! `nitf://<file>/<image>/{z}/{x}/{y}` names a tile of 256 × 256 pixels, made from the blocks it covers (decoded once,
+//! kept) and averaged where it is coarser; the file is read whole, once. The format itself is read by
+//! `graphic_engine::formats::nitf`.
+
+use super::archive::Once;
+use super::reprojection::SourceCrs;
+use super::tile_matrix_set::{TileMatrix, TileMatrixSet};
+use isard_graphic_engine::formats::bmp;
+use isard_graphic_engine::formats::nitf::{File, Image};
+use isard_system::{Fetch, IntoBytes, Priority, Request};
+use serde::Serialize;
+use std::cell::RefCell;
+use std::rc::Rc;
+
+/// Pixels a tile side
+pub const TILE: usize = 256;
+
+/// Files kept open on a thread, each whole in memory: as many as the page's reader kept before it
+const FILES: usize = 8;
+
+/// Bytes of decoded blocks a file keeps for its next tiles (neighbouring tiles and coarser levels share blocks): four
+/// CADRG frames' worth, a frame's 36 subframes of 256 × 256 pixels being 9 MB
+const KEPT_BLOCK_BYTES: usize = 36 << 20;
+
+/// The deepest level a tile is asked at: a tile there averages 2¹² × 2¹² pixels into each of its own, an image a million
+/// pixels across in one tile
+const MAX_LEVEL: u8 = 12;
+
+/// The unit square placed on the map by its four corners (longitudes and latitudes: top left, top right, bottom
+/// right, bottom left), bilinearly between them: the CRS of a grid known by its corners alone (x from 0 to 1 across, y
+/// from 0 to -1 down)
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Corners(pub [[f64; 2]; 4]);
+
+impl Corners {
+    /// An image's outer corners; none where its file does not give them. Corners given at the centers of the corner
+    /// pixels (`IGEOLO`) are carried half a pixel outwards
+    #[must_use]
+    pub fn of_image(image: &Image) -> Option<Self> {
+        let given = Self(image.corners?);
+
+        if !image.corners_at_pixel_centers || image.columns < 2 || image.rows < 2 {
+            return Some(given);
+        }
+
+        // The corner pixels' centers are half a pixel inside: 0 and 1 between them are these fractions further out
+        let (du, dv) = (0.5 / (image.columns - 1) as f64, 0.5 / (image.rows - 1) as f64);
+
+        Some(Self([
+            given.place(-du, -dv),
+            given.place(1.0 + du, -dv),
+            given.place(1.0 + du, 1.0 + dv),
+            given.place(-du, 1.0 + dv),
+        ]))
+    }
+
+    /// The longitude and latitude of the point `u` across and `v` down the square
+    #[must_use]
+    pub fn place(&self, u: f64, v: f64) -> [f64; 2] {
+        let [tl, tr, br, bl] = self.0;
+        let at = |i: usize| (1.0 - v) * ((1.0 - u) * tl[i] + u * tr[i]) + v * ((1.0 - u) * bl[i] + u * br[i]);
+
+        [at(0), at(1)]
+    }
+
+    /// How far across and down the square a longitude and latitude are: `place` inverted by Newton's method
+    #[must_use]
+    pub fn find(&self, [lon, lat]: [f64; 2]) -> [f64; 2] {
+        let [tl, tr, br, bl] = self.0;
+        let (mut u, mut v) = (0.5, 0.5);
+
+        for _ in 0..8 {
+            let [x, y] = self.place(u, v);
+            // The derivatives along u and along v
+            let du = [
+                (1.0 - v) * (tr[0] - tl[0]) + v * (br[0] - bl[0]),
+                (1.0 - v) * (tr[1] - tl[1]) + v * (br[1] - bl[1]),
+            ];
+            let dv = [
+                (1.0 - u) * (bl[0] - tl[0]) + u * (br[0] - tr[0]),
+                (1.0 - u) * (bl[1] - tl[1]) + u * (br[1] - tr[1]),
+            ];
+            let determinant = du[0] * dv[1] - du[1] * dv[0];
+
+            if determinant.abs() < 1e-18 {
+                break;
+            }
+
+            let (ex, ey) = (lon - x, lat - y);
+
+            u += (ex * dv[1] - ey * dv[0]) / determinant;
+            v += (du[0] * ey - du[1] * ex) / determinant;
+            if ex.abs() + ey.abs() < 1e-12 {
+                break;
+            }
+        }
+
+        [u, v]
+    }
+}
+
+impl From<[f64; 8]> for Corners {
+    /// The corners from their longitudes and latitudes one after the other
+    fn from(c: [f64; 8]) -> Self {
+        Self([[c[0], c[1]], [c[2], c[3]], [c[4], c[5]], [c[6], c[7]]])
+    }
+}
+
+impl SourceCrs for Corners {
+    fn forward_points(&mut self, points: &mut [f64]) {
+        for p in points.as_chunks_mut::<2>().0 {
+            let [u, v] = self.find(*p);
+
+            *p = [u, -v];
+        }
+    }
+
+    fn inverse_points(&mut self, points: &mut [f64]) {
+        for p in points.as_chunks_mut::<2>().0 {
+            *p = self.place(p[0], -p[1]);
+        }
+    }
+}
+
+/// An image of a file as a raster layer of the map: what `addRaster` takes
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImageLayer {
+    /// Its tiles' URL template (`nitf://<file>/<image>/{z}/{x}/{y}`)
+    pub url: String,
+    /// Its grid: the levels of its tiles over its unit square
+    pub grid: TileMatrixSet,
+    /// Its outer corners, longitude then latitude: top left, top right, bottom right, bottom left
+    pub corners: [f64; 8],
+}
+
+/// Image `index` of the file at `url` as a raster layer; none without corners
+#[must_use]
+pub fn image_layer(url: &str, index: usize, image: &Image) -> Option<ImageLayer> {
+    let corners = Corners::of_image(image)?;
+    let (columns, rows) = (image.columns as f64, image.rows as f64);
+    let levels = (columns.max(rows) / TILE as f64).log2().ceil().max(0.0) as u32;
+    let matrices = (0..=levels)
+        .map(|level| {
+            let pixel = f64::from(1_u32 << level);
+            let tile = TILE as f64 * pixel;
+
+            TileMatrix {
+                id: level.to_string(),
+                resolution: pixel / columns,
+                resolution_y: Some(pixel / rows),
+                origin: [0.0, 0.0],
+                tile_width: TILE as f64,
+                tile_height: TILE as f64,
+                matrix_width: Some((columns / tile).ceil()),
+                matrix_height: Some((rows / tile).ceil()),
+                limits: None,
+            }
+        })
+        .collect();
+    let [tl, tr, br, bl] = corners.0;
+    let least = |i: usize| tl[i].min(tr[i]).min(br[i]).min(bl[i]);
+    let greatest = |i: usize| tl[i].max(tr[i]).max(br[i]).max(bl[i]);
+
+    Some(ImageLayer {
+        url: format!("nitf://{url}/{index}/{{z}}/{{x}}/{{y}}"),
+        grid: TileMatrixSet {
+            crs: "corners".to_owned(),
+            matrices,
+            bounds: Some([least(0), least(1), greatest(0), greatest(1)]),
+            name: None,
+        },
+        corners: [tl[0], tl[1], tr[0], tr[1], br[0], br[1], bl[0], bl[1]],
+    })
+}
+
+/// A tile of an image of a file, named by its URL
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NitfTile<'a> {
+    /// The file's URL
+    pub file: &'a str,
+    /// The image's index in the file
+    pub image: usize,
+    /// Its level (0 the image's pixels), column and row
+    pub zxy: (u8, usize, usize),
+}
+
+impl<'a> NitfTile<'a> {
+    /// The tile a URL `nitf://<file>/<image>/{z}/{x}/{y}` names; None for another URL
+    #[must_use]
+    pub fn of_url(url: &'a str) -> Option<Self> {
+        let mut parts = url.strip_prefix("nitf://")?.rsplitn(5, '/');
+        let y = parts.next()?.parse().ok()?;
+        let x = parts.next()?.parse().ok()?;
+        let z = parts.next()?.parse().ok()?;
+        let image = parts.next()?.parse().ok()?;
+        let file = parts.next().filter(|file| !file.is_empty())?;
+
+        Some(Self {
+            file,
+            image,
+            zxy: (z, x, y),
+        })
+    }
+}
+
+/// A decoded block: its RGBA pixels, none where the file has no such block
+type Block = Option<Rc<[u8]>>;
+
+/// A file read whole: its bytes, its images, and its last decoded blocks by image and block, the most recently used
+/// last
+struct Opened {
+    bytes: Vec<u8>,
+    file: File,
+    blocks: RefCell<Vec<((usize, usize), Block)>>,
+}
+
+/// A file being read or read, the tiles of a first view waiting on the one read
+type Reading = Rc<Once<Rc<Opened>>>;
+
+thread_local! {
+    /// The files open on this thread, by URL, the most recently used last
+    static OPEN: RefCell<Vec<(String, Reading)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// The file at `url`, read whole through `fetch` the first time (the tiles of a first view waiting on the one read)
+async fn opened<F: Fetch<Body: IntoBytes>>(fetch: &F, url: &str, priority: Priority) -> Result<Rc<Opened>, String> {
+    let file = OPEN.with_borrow_mut(|open| {
+        let entry = match open.iter().position(|(file, _)| file == url) {
+            Some(at) => open.remove(at),
+            None => (url.to_owned(), Rc::default()),
+        };
+        let file = entry.1.clone();
+
+        open.push(entry);
+        if open.len() > FILES {
+            open.remove(0);
+        }
+
+        file
+    });
+
+    file.get_or_load(async {
+        let request = Request {
+            priority,
+            ..Request::new(url)
+        };
+        let bytes = match fetch.fetch(&request).await {
+            Ok(Some(body)) => body.into_bytes(),
+            Ok(None) => return Err("no file there".to_owned()),
+            Err(error) => return Err(error.to_string()),
+        };
+        let file = File::parse(&bytes).map_err(|error| error.to_string())?;
+
+        Ok(Rc::new(Opened {
+            bytes,
+            file,
+            blocks: RefCell::default(),
+        }))
+    })
+    .await
+}
+
+/// The images of the file at `url` (absolute) as raster layers, in the file's order; none for an image without
+/// corners
+///
+/// # Errors
+///
+/// The file could not be read, or is not a NITF file, as a sentence
+pub async fn layers<F: Fetch<Body: IntoBytes>>(fetch: &F, url: &str) -> Result<Vec<Option<ImageLayer>>, String> {
+    let open = opened(fetch, url, Priority::High).await?;
+    let images = open.file.images.iter().enumerate();
+
+    Ok(images.map(|(index, image)| image_layer(url, index, image)).collect())
+}
+
+/// A tile of an image as a BMP picture of `TILE` × `TILE` pixels (RGBA as they are: every platform's decoder reads
+/// it, nothing to decompress), transparent where the image has nothing; None past the image; `priority` its file's
+/// request's
+///
+/// # Errors
+///
+/// The file could not be read, or is not a NITF file, as a sentence
+pub async fn tile<F: Fetch<Body: IntoBytes>>(
+    fetch: &F,
+    tile: &NitfTile<'_>,
+    priority: Priority,
+) -> Result<Option<Vec<u8>>, String> {
+    let open = opened(fetch, tile.file, priority).await?;
+    let pixels = open.tile_pixels(tile.image, tile.zxy);
+
+    Ok(pixels.map(|pixels| bmp::rgba(&pixels, TILE, TILE)))
+}
+
+impl Opened {
+    /// Block `block` of image `index` decoded, kept for the next tiles within `KEPT_BLOCK_BYTES`
+    fn block(&self, index: usize, image: &Image, block: usize) -> Block {
+        let mut blocks = self.blocks.borrow_mut();
+
+        if let Some(at) = blocks.iter().position(|(key, _)| *key == (index, block)) {
+            let entry = blocks.remove(at);
+            let pixels = entry.1.clone();
+
+            blocks.push(entry);
+
+            return pixels;
+        }
+
+        let pixels: Block = image.block_pixels(&self.bytes, block).map(Into::into);
+        let bytes_of = |block: &Block| block.as_ref().map_or(0, |pixels| pixels.len());
+        let mut kept: usize = blocks.iter().map(|(_, block)| bytes_of(block)).sum::<usize>() + bytes_of(&pixels);
+
+        while kept > KEPT_BLOCK_BYTES && !blocks.is_empty() {
+            kept -= bytes_of(&blocks.remove(0).1);
+        }
+        blocks.push(((index, block), pixels.clone()));
+
+        pixels
+    }
+
+    /// The RGBA pixels of tile `x`, `y` of level `z` of image `index`: each the mean of the 2ᶻ × 2ᶻ pixels of the image
+    /// it covers, as opaque as the image has of them (none past its edges, nor in its missing blocks); None past the
+    /// image
+    fn tile_pixels(&self, index: usize, (z, x, y): (u8, usize, usize)) -> Option<Vec<u8>> {
+        let image = self.file.images.get(index)?;
+
+        if z > MAX_LEVEL {
+            return None;
+        }
+
+        // The image's pixels the tile covers, from its top left
+        let span = TILE << z;
+        let (x0, y0) = (x.checked_mul(span)?, y.checked_mul(span)?);
+
+        if x0 >= image.columns || y0 >= image.rows || image.block_width == 0 || image.block_height == 0 {
+            return None;
+        }
+
+        let (x1, y1) = ((x0 + span).min(image.columns), (y0 + span).min(image.rows));
+        let (block_width, block_height) = (image.block_width, image.block_height);
+        let last_column = ((x1 - 1) / block_width).min(image.blocks_per_row.saturating_sub(1));
+        let last_row = ((y1 - 1) / block_height).min(image.blocks_per_column.saturating_sub(1));
+        // The colors summed and the pixels counted for each pixel of the tile
+        let mut sums = vec![[0_u32; 4]; TILE * TILE];
+
+        for row in y0 / block_height..=last_row {
+            for column in x0 / block_width..=last_column {
+                let Some(block) = self.block(index, image, row * image.blocks_per_row + column) else {
+                    continue;
+                };
+                let (left, top) = (column * block_width, row * block_height);
+
+                for py in top.max(y0)..(top + block_height).min(y1) {
+                    let line = &mut sums[((py - y0) >> z) * TILE..][..TILE];
+                    let from = &block[((py - top) * block_width + left.max(x0) - left) * 4..];
+                    let across = left.max(x0)..(left + block_width).min(x1);
+
+                    for (px, pixel) in across.zip(from.as_chunks::<4>().0) {
+                        let sum = &mut line[(px - x0) >> z];
+
+                        sum[0] += u32::from(pixel[0]);
+                        sum[1] += u32::from(pixel[1]);
+                        sum[2] += u32::from(pixel[2]);
+                        sum[3] += 1;
+                    }
+                }
+            }
+        }
+
+        let covered = 1_u32 << (2 * u32::from(z));
+        let mut pixels = Vec::with_capacity(TILE * TILE * 4);
+
+        for [r, g, b, count] in sums {
+            let mean = |sum: u32| sum.checked_div(count).unwrap_or(0) as u8;
+
+            pixels.extend_from_slice(&[mean(r), mean(g), mean(b), (count * 255 / covered) as u8]);
+        }
+
+        Some(pixels)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An image of `columns` × `rows` grey pixels in blocks of `block` pixels a side, each pixel its column's number,
+    /// its corners over 2° of longitude and 1° of latitude from 6° east, 45° north
+    fn opened(columns: usize, rows: usize, block: usize) -> Opened {
+        let (across, down) = (columns.div_ceil(block), rows.div_ceil(block));
+        let pixels = (0..across * down)
+            .flat_map(|b| (0..block * block).map(move |p| ((b % across) * block + p % block) as u8))
+            .collect::<Vec<u8>>();
+        let image = Image {
+            rows,
+            columns,
+            blocks_per_row: across,
+            blocks_per_column: down,
+            block_width: block,
+            block_height: block,
+            bands: 1,
+            bits_per_pixel: 8,
+            representation: "MONO".to_owned(),
+            compression: "NC".to_owned(),
+            mode: "B".to_owned(),
+            corners: Some([[6.0, 45.0], [8.0, 45.0], [8.0, 44.0], [6.0, 44.0]]),
+            corners_at_pixel_centers: false,
+            luts: Vec::new(),
+            block_offsets: (0..across * down).map(|b| Some(b * block * block)).collect(),
+            data_end: pixels.len(),
+            rpf_tables: None,
+        };
+
+        Opened {
+            bytes: pixels,
+            file: File {
+                version: "02.10".to_owned(),
+                images: vec![image],
+            },
+            blocks: RefCell::default(),
+        }
+    }
+
+    #[test]
+    fn a_tile_url_names_its_file_image_and_tile() {
+        let tile = NitfTile::of_url("nitf://https://example.org/a/b.ntf/2/3/4/5");
+
+        assert_eq!(
+            tile,
+            Some(NitfTile {
+                file: "https://example.org/a/b.ntf",
+                image: 2,
+                zxy: (3, 4, 5)
+            })
+        );
+        assert_eq!(NitfTile::of_url("https://example.org/a/b.ntf/2/3/4/5"), None);
+        assert_eq!(NitfTile::of_url("nitf:///0/0/0/0"), None);
+    }
+
+    #[test]
+    fn corners_place_the_unit_square_and_find_a_place_back() {
+        let mut corners = Corners([[6.0, 45.0], [8.0, 45.2], [8.1, 44.0], [6.1, 44.1]]);
+
+        assert_eq!(corners.place(0.0, 0.0), [6.0, 45.0]);
+        assert_eq!(corners.place(1.0, 1.0), [8.1, 44.0]);
+
+        let mut points = [0.25, -0.75, 1.0, 0.0];
+
+        corners.inverse_points(&mut points);
+        corners.forward_points(&mut points);
+        for (found, expected) in points.iter().zip([0.25, -0.75, 1.0, 0.0]) {
+            assert!((found - expected).abs() < 1e-9, "{found} for {expected}");
+        }
+    }
+
+    #[test]
+    fn corners_at_pixel_centers_are_carried_half_a_pixel_out() {
+        let mut image = opened(5, 3, 8).file.images.remove(0);
+
+        image.corners_at_pixel_centers = true;
+
+        // 2° over the 4 pixels between the centers: half a pixel is 0.25°; 1° over 2 pixels down: 0.25° too
+        let outer = Corners::of_image(&image).map(|corners| corners.0);
+
+        assert_eq!(
+            outer,
+            Some([[5.75, 45.25], [8.25, 45.25], [8.25, 43.75], [5.75, 43.75]])
+        );
+    }
+
+    #[test]
+    fn an_image_has_levels_down_to_one_tile_over_its_unit_square() {
+        let image = opened(1000, 300, 64).file.images.remove(0);
+        let layer = image_layer("https://example.org/a.ntf", 0, &image).expect("an image with corners");
+        let matrices = &layer.grid.matrices;
+
+        assert_eq!(layer.url, "nitf://https://example.org/a.ntf/0/{z}/{x}/{y}");
+        assert_eq!(layer.grid.bounds, Some([6.0, 44.0, 8.0, 45.0]));
+        assert_eq!(matrices.len(), 3);
+        assert_eq!(
+            (matrices[0].matrix_width, matrices[0].matrix_height),
+            (Some(4.0), Some(2.0))
+        );
+        assert_eq!(
+            (matrices[2].matrix_width, matrices[2].matrix_height),
+            (Some(1.0), Some(1.0))
+        );
+        assert_eq!(
+            (matrices[1].resolution, matrices[1].resolution_y),
+            (2.0 / 1000.0, Some(2.0 / 300.0))
+        );
+    }
+
+    #[test]
+    fn a_tile_of_the_finest_level_is_the_image_s_pixels_transparent_past_its_edge() {
+        let open = opened(300, 40, 64);
+        let tile = open.tile_pixels(0, (0, 1, 0)).expect("a tile within the image");
+        let pixel = |x: usize, y: usize| &tile[(y * TILE + x) * 4..][..4];
+
+        // The tile starts at column 256: its pixel 3 is column 259, the image ends at column 300 and at row 40
+        assert_eq!(pixel(3, 0), [3, 3, 3, 255]);
+        assert_eq!(pixel(43, 39), [43, 43, 43, 255]);
+        assert_eq!(pixel(44, 0), [0, 0, 0, 0]);
+        assert_eq!(pixel(3, 40), [0, 0, 0, 0]);
+        assert_eq!(open.tile_pixels(0, (0, 2, 0)), None);
+        assert_eq!(open.tile_pixels(0, (0, 0, 1)), None);
+    }
+
+    #[test]
+    fn a_coarser_tile_averages_the_pixels_it_covers_across_blocks() {
+        let open = opened(300, 40, 64);
+        let tile = open.tile_pixels(0, (1, 0, 0)).expect("a tile within the image");
+        let pixel = |x: usize, y: usize| &tile[(y * TILE + x) * 4..][..4];
+
+        // Columns 62 and 63 of one block; columns 64 and 65 of the next; the mean rounded down
+        assert_eq!(pixel(31, 0), [62, 62, 62, 255]);
+        assert_eq!(pixel(32, 5), [64, 64, 64, 255]);
+        // Rows 38 and 39 are the image's last: pixel row 19 whole, row 20 empty
+        assert_eq!(pixel(0, 19)[3], 255);
+        assert_eq!(pixel(0, 20)[3], 0);
+        assert_eq!(open.tile_pixels(0, (1, 1, 0)), None);
+    }
+}

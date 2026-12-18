@@ -92,7 +92,7 @@ wholly out of the mask is not fetched, a tile wholly in it drawn as it is, the o
 cleared in the page before the engine takes them: as sharp as the mask's tile, its edge following the vector tiles'
 polygons as their level draws them. The raster's tiles are then fetched by the page (its URL's `{z}`, `{x}`, `{y}`), or
 its loader's. A raster in [another grid](#other-grids) or in [longitudes and latitudes](#equirectangular-tiles) (not a
-COG, a NITF image nor a GeoPackage's tiles) is drawn from its source tiles by the GPU: it can neither be masked by data
+COG nor a GeoPackage's tiles) is drawn from its source tiles by the GPU: it can neither be masked by data
 nor be another raster's mask yet, and `addRaster` or `setMask` throws; a mask of polygons cuts it.
 
 ## PMTiles
@@ -203,19 +203,21 @@ m.js.add_nitf(url="https://…/frame.ntf")
 
 `map.addNitf({ url, images, opacity, attribution })` reads a NITF 2.1 file (MIL-STD-2500C, STANAG 4545) whole and
 adds each of its images with corners as a raster layer. An image is placed by its four corners (IGEOLO, geographic
-or decimal), or a frame's coverage section; its pixels are mapped to them bilinearly, and the map reprojects that
-grid as it does a WMTS's. Coarser levels are drawn from the image's blocks, so a frame shows at any zoom.
+or decimal: the centers of its corner pixels, as GDAL reads them), or a frame's coverage section; its pixels are
+mapped to them bilinearly, and the engine reprojects that grid as it does a WMTS's. Coarser levels are averaged from
+the image's blocks, so a frame shows at any zoom. The reader is isard's Rust one (`isard-graphic-engine`'s
+`formats::nitf`, `isard-layers`' `xyz::nitf`), the native applications' too (`isard-native --nitf`).
 
 | Compression | What is read |
 |---|---|
-| `NC`, `NM` | 8-bit samples: one band (grey, or colors through its look-up tables) or three (RGB), by pixel, block or row |
-| `C3`, `M3` | JPEG blocks, each decoded by the browser |
+| `NC`, `NM` | 8-bit samples: one band (grey, or colors through its look-up tables) or three (RGB), by pixel, block, row or band |
+| `C3`, `M3` | JPEG blocks, each a JPEG image of its own |
 | `C4`, `M4` | CADRG and CIB frames (vector quantization, MIL-PRF-89038 and 89041): their RPF sections found through the `RPFHDR` extension, 6 × 6 subframes of 12-bit codes into 4 × 4 kernels, into the band's colors |
 
 Masked images (`NM`, `M3`, `M4`) leave out their blocks marked missing. The blocks are decoded in the map's workers
 and kept. A CADRG or CIB product is many frames, one file each: add each frame (its `A.TOC` is not read yet). Other
-compressions (JPEG 2000 `C8`, bi-level `C1`) are not read. `parseNitf`, `blockPixels` and `jpegBlock` are exported for
-other uses.
+compressions (JPEG 2000 `C8`, bi-level `C1`) are not read. `addRaster` takes such an image itself: the `url`, `grid`
+and `corners` of a grid known by its four corners alone.
 
 ## Cloud-Optimized GeoTIFF
 

@@ -3,7 +3,7 @@
  * `xyz::archive`, in the page or in a worker alike), loaded beside the vector tiles module with the first file: a
  * PMTiles archive (`pmtiles://<archive>`) or an MBTiles file (`mbtiles://<file>`), read in place by range requests. A
  * tile URL `pmtiles://<archive>/{z}/{x}/{y}` names a tile of it, as MapLibre's protocol does; GeoPackage tiles
- * (`gpkg://`) are read by `geopackage-tiles.ts`.
+ * (`gpkg://`) are read by `geopackage-tiles.ts`, a NITF image's (`nitf://`) by this module too (`nitf-layer.ts`).
  */
 
 import { vectorTilesModule } from '../decoding/basemap/module.ts';
@@ -82,6 +82,17 @@ const pageUrl = (): string | undefined => {
   return isRecord(location) && typeof location.href === 'string' ? location.href : undefined;
 };
 
+/** A file's URL made absolute (relative to `base`, the page by default), as the workers need it */
+export const absoluteUrl = (url: string, base?: string): string => {
+  const from = base ?? pageUrl();
+
+  try {
+    return from ? new URL(url, from).href : url;
+  } catch {
+    return url;
+  }
+};
+
 /** A `pmtiles://` or `mbtiles://` URL with its file's URL made absolute (relative to `base`, the page by default), as
  * the workers need it; undefined for another URL */
 export const archiveUrl = (url: string, base?: string): string | undefined => {
@@ -89,14 +100,7 @@ export const archiveUrl = (url: string, base?: string): string | undefined => {
 
   if (!scheme) return undefined;
 
-  const inner = url.slice(scheme.length);
-  const from = base ?? pageUrl();
-
-  try {
-    return scheme + (from ? new URL(inner, from).href : inner);
-  } catch {
-    return scheme + inner;
-  }
+  return scheme + absoluteUrl(url.slice(scheme.length), base);
 };
 
 /** Whether a URL names a tile of a PMTiles archive or an MBTiles file */

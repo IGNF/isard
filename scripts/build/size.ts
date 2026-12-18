@@ -291,12 +291,16 @@ export const BUDGETS = {
   //       placed things: lazy 0.70 → 0.96 ms, eager 4.1 → 5.2 ms)                                         +58.0
   'isard_vector_tiles_bg.wasm': 260.0,
   /** The archives module (bindings/archives: the tiles of PMTiles archives and MBTiles files read in place by
-   * `isard-layers::xyz::archive`), loaded by the page or a basemap worker with the first of them */
+   * `isard-layers::xyz::archive`, those of a NITF file's images by `xyz::nitf`), loaded by the page or a basemap worker with the first of them */
   // 97.3 set with the module: 92.6 KB measured (the PMTiles directories, `graphic-engine`'s SQLite reader, gzip
   //      through `flate2`, the `Fetch` port's range requests, wasm-bindgen's futures and the allocator, twiggy)
   // 140.4 what a file is added as and the basic style made in Rust (`archiveLayer`, `basicStyle`, slice 12.5): their
   //       metadata read and the style written by `serde_json`, 133.7 KB measured (bytes accepted)          +43.1
-  'isard_archives_bg.wasm': 140.4,
+  // 221.7 a NITF file's images read there (slice 13.6: `graphic-engine`'s `formats::nitf` with `zune-jpeg` for the
+  //       JPEG blocks, `isard-layers`' `xyz::nitf`, `nitfLayers`, `readNitfTile`), the SDK's TypeScript reader gone
+  //       from the page and the workers: 211.1 KB measured (bytes accepted; the module is loaded with the first
+  //       file only)                                                                                       +81.3
+  'isard_archives_bg.wasm': 221.7,
   /** The grid module (GRIB2 and NetCDF files read into grids, `map.readGrids`), loaded by the basemap workers with the
    * first file: most of it the standard library's formatting and parsing of numbers (CF dates, the grids' JSON) */
   // 59  wind of a city's streets (the buildings on a grid, the potential flow round them)         +7

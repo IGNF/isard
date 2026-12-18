@@ -1,0 +1,103 @@
+//! The NITF reader against `tests/fixtures/nitf/` (`scripts/test/nitf-fixture.py`): files GDAL wrote, and what GDAL
+//! reads in them (each image's size, blocks, bands, compression and a lattice of its pixels' colors); the example's
+//! frame of vector quantization, which GDAL does not decode, against the pixels the former TypeScript reader gave.
+
+use isard_graphic_engine::formats::nitf::{Error, File, Image};
+use serde_json::Value;
+
+/// A file of `tests/fixtures/nitf/` (`scripts/test/nitf-fixture.py`)
+fn fixture(name: &str) -> Vec<u8> {
+    let path = format!("{}/../../../tests/fixtures/nitf/{name}", env!("CARGO_MANIFEST_DIR"));
+
+    std::fs::read(&path).unwrap_or_else(|error| panic!("{path}: {error}"))
+}
+
+fn json(name: &str) -> Value {
+    serde_json::from_slice(&fixture(name)).expect("a fixture is JSON")
+}
+
+/// The pixels of `image` at the places `expected` lists (`[x, y, red, green, blue]` each) are those colors, within
+/// `tolerance` a channel
+fn assert_pixels(file: &str, bytes: &[u8], image: &Image, expected: &Value, tolerance: i64) {
+    for pixel in expected.as_array().expect("a list of pixels") {
+        let number = |i: usize| pixel[i].as_i64().expect("a number");
+        let (x, y) = (number(0) as usize, number(1) as usize);
+        let block = (y / image.block_height) * image.blocks_per_row + x / image.block_width;
+        let pixels = image
+            .block_pixels(bytes, block)
+            .unwrap_or_else(|| panic!("{file}: block {block} is not read"));
+        let at = ((y % image.block_height) * image.block_width + x % image.block_width) * 4;
+
+        for channel in 0..3 {
+            let (found, wanted) = (i64::from(pixels[at + channel]), number(2 + channel));
+
+            assert!(
+                (found - wanted).abs() <= tolerance,
+                "{file}: pixel ({x}, {y}) channel {channel}: {found}, expected {wanted} within {tolerance}"
+            );
+        }
+        assert_eq!(pixels[at + 3], 255, "{file}: pixel ({x}, {y}) is opaque");
+    }
+}
+
+#[test]
+fn images_are_read_as_gdal_reads_them() {
+    let reference = json("nitf.json");
+
+    for case in reference["cases"].as_array().expect("the fixture's cases") {
+        let file = case["file"].as_str().expect("a file's name");
+        let bytes = fixture(file);
+        let image = &File::parse(&bytes)
+            .unwrap_or_else(|error| panic!("{file}: {error}"))
+            .images[0];
+        let size = |key: &str| case[key].as_u64().map(|n| n as usize);
+
+        assert_eq!(Some(image.columns), size("columns"), "{file}: columns");
+        assert_eq!(Some(image.rows), size("rows"), "{file}: rows");
+        assert_eq!(Some(image.bands), size("bands"), "{file}: bands");
+        assert_eq!(Some(image.compression.as_str()), case["compression"].as_str(), "{file}");
+        if let Some(block) = case["block"].as_array() {
+            let block = [block[0].as_u64(), block[1].as_u64()];
+
+            assert_eq!(
+                [Some(image.block_width as u64), Some(image.block_height as u64)],
+                block,
+                "{file}: block"
+            );
+        }
+        assert_pixels(
+            file,
+            &bytes,
+            image,
+            &case["pixels"],
+            case["tolerance"].as_i64().expect("a tolerance"),
+        );
+    }
+}
+
+#[test]
+fn a_frame_of_vector_quantization_is_read_as_the_former_reader_read_it() {
+    let recorded = json("frame-pixels.json");
+    let bytes = fixture("frame.ntf");
+    let image = &File::parse(&bytes).expect("a NITF file").images[0];
+    let corners = serde_json::to_value(image.corners).expect("corners as JSON");
+
+    assert_eq!(corners, recorded["corners"]);
+    assert!(!image.corners_at_pixel_centers);
+    assert_pixels("frame.ntf", &bytes, image, &recorded["pixels"], 0);
+}
+
+#[test]
+fn bytes_that_are_not_a_whole_nitf_file_are_refused() {
+    let bytes = fixture("rgb.ntf");
+
+    assert_eq!(File::parse(b"GIF89a").err(), Some(Error::NotNitf));
+    assert_eq!(File::parse(&bytes[..500]).err(), Some(Error::Truncated));
+    // Its header whole but its blocks cut: the image is described, its last block not read
+    let cut = &bytes[..bytes.len() - 10];
+    let image = &File::parse(cut).expect("the headers are whole").images[0];
+
+    assert!(image.block_pixels(cut, 0).is_some());
+    assert_eq!(image.block_pixels(cut, 5), None);
+    assert_eq!(image.block_pixels(cut, 6), None);
+}
