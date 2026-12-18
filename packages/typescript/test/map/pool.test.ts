@@ -1,4 +1,5 @@
 import { describe, expect, spyOn, test } from 'bun:test';
+import { vectorTilesModule } from '../../src/decoding/basemap/module.ts';
 import type { BasemapRequest, BasemapResponse } from '../../src/decoding/basemap/protocol.ts';
 import { BasemapWorkers, type PoolWorker, rendererKey, tilePriority, workerIndex } from '../../src/map/workerpool.ts';
 
@@ -200,6 +201,26 @@ describe('pool requests', () => {
       expect(w.terminated).toBe(true);
     });
     await expect(p.request(workers[0] as unknown as PoolWorker, work, {})).rejects.toThrow('destroyed');
+  });
+});
+
+describe('COG tiles', () => {
+  test('the work says where the modules are: a map without vector tiles never told its workers', () => {
+    const { p, workers } = pool(1);
+    const before = vectorTilesModule.url;
+
+    vectorTilesModule.url = 'https://example.org/isard_vector_tiles_bg.wasm';
+    void p
+      .cogTile('cog://https://example.org/a.tif/0/1/2', {}, new AbortController().signal, {})
+      .catch(() => undefined);
+    expect(workers[0]?.messages.at(-1)).toMatchObject({
+      type: 'cog',
+      url: 'cog://https://example.org/a.tif/0/1/2',
+      module: 'https://example.org/isard_vector_tiles_bg.wasm',
+    });
+    p.terminate();
+    if (before === undefined) delete vectorTilesModule.url;
+    else vectorTilesModule.url = before;
   });
 });
 

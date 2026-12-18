@@ -45,8 +45,10 @@ export type BasemapWork =
       priority?: Priority;
     }
   | { type: 'reproject'; job: Job; cached: number }
-  /** The tile of a COG at `url` (`cog://<file>/<level>/<column>/<row>`): an image, or its values (the relief) */
-  | { type: 'cog'; url: string; read: CogRead };
+  /** The tile of a COG at `url` (`cog://<file>/<level>/<column>/<row>`): an image, or its values (the relief).
+   * `module`: where the vector tiles module is, the archives module that reads the file beside it (a map without
+   * vector tiles never sent `vectorTilesModule`) */
+  | { type: 'cog'; url: string; read: CogRead; module: string | undefined };
 
 export type BasemapRequest =
   /** The page's request rules (`setRequestHeaders`, `setAllowedOrigins`) */

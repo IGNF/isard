@@ -201,6 +201,9 @@ const decodeTile = async (data: Extract<BasemapWork, { type: 'reproject' | 'cog'
   controllers.set(data.id, controller);
   try {
     if (data.type === 'cog') {
+      // Where the archives module is, not loading the vector tiles module a map without vector tiles has no use for
+      if (data.module) vectorTilesModule.url ??= data.module;
+
       const tile = await cogTile(data.url, 'auto', controller.signal, data.read);
 
       if (tile instanceof ImageBitmap) post({ id: data.id, image: tile }, [tile]);

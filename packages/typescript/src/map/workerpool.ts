@@ -3,6 +3,7 @@
 
 import type { CogRead, CogTile } from '../cartography/archives.ts';
 import { type Job, SOURCE_CACHE } from '../cartography/resample.ts';
+import { vectorTilesModule } from '../decoding/basemap/module.ts';
 import type { BasemapRequest, BasemapResponse, BasemapWork, Priority } from '../decoding/basemap/protocol.ts';
 import { assetUrl } from '../engine-loader.ts';
 import { crsDefinitionsAfter, onGeodesy } from '../geodesy/module.ts';
@@ -265,7 +266,7 @@ export class BasemapWorkers {
     const [, level = 0, column = 0, row = 0] = /\/(\d+)\/(\d+)\/(\d+)$/.exec(url)?.map(Number) ?? [];
     // Blocks of 4 × 4 tiles of a level go to the same worker, which keeps the file open
     const worker = this.worker(level, column >> 2, row >> 2);
-    const work: BasemapWork = { type: 'cog', url, read };
+    const work: BasemapWork = { type: 'cog', url, read, module: vectorTilesModule.url };
 
     return this.request(worker, work, owner, signal).then((r) => {
       if ('image' in r) return r.image;
