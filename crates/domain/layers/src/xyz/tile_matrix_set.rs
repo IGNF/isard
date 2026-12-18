@@ -21,7 +21,7 @@ const METRES_PER_DEGREE: f64 = WEB_MERCATOR_WORLD / 360.0;
 pub type TileLimits = [f64; 4];
 
 /// One level of a tile matrix set
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(isard_api, api(record, module = "services"))]
 pub struct TileMatrix {
@@ -57,7 +57,7 @@ pub struct TileMatrix {
 
 /// A raster's tile matrix set: its CRS and its levels, for `addRaster({ url, grid })`, reprojected by the map where it
 /// is not Web Mercator
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(isard_api, api(record, module = "services"))]
 pub struct TileMatrixSet {

@@ -1019,12 +1019,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "isard-bindings-reprojection"
+name = "isard-bindings-regrid"
 version = "2.38.1"
 dependencies = [
  "isard-layers",
  "js-sys",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
 ]
 
 [[package]]

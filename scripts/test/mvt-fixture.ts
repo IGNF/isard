@@ -22,6 +22,7 @@ import { gunzipSync } from 'node:zlib';
 import { VectorTile } from '@mapbox/vector-tile';
 import { $ } from 'bun';
 import { PbfReader } from 'pbf';
+import { type ReadFeature, summary } from '../../packages/typescript/test/data/mvt-fingerprint.ts';
 import {
   bytes,
   command,
@@ -31,8 +32,7 @@ import {
   uint,
   varint,
   zigzag,
-} from '../../packages/typescript/src/data/mvt-writer.ts';
-import { type ReadFeature, summary } from '../../packages/typescript/test/data/mvt-fingerprint.ts';
+} from '../../packages/typescript/test/data/mvt-writer.ts';
 
 const root = join(import.meta.dir, '../..');
 const version = (name: string) =>

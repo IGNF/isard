@@ -2,9 +2,8 @@
  * tiles and raster images it keeps, the requests in progress, and the style's values as its jobs read them */
 
 import { tileBytes as archivedTileBytes, isArchiveUrl, isGeoPackageUrl } from '../../cartography/archives.ts';
-import { regriddedTile } from '../../cartography/regrid.ts';
+import { isRegriddedTile, regriddedTile } from '../../cartography/regrid.ts';
 import { decode, decodedBytes, type TileLayer } from '../../data/mvt.ts';
-import { encodeTile } from '../../data/mvt-writer.ts';
 import {
   type Context,
   color,
@@ -262,13 +261,16 @@ export const tile = (
   }
 
   const pending = (async () => {
-    // A tile of a source in another grid, made from its tiles, written as a tile of its own
-    const regridded = regriddedTile(url, (u) => tile(u, priority));
+    // A tile of a source in another grid: made by the regrid module (`isard-layers`' `vector_tiles::regrid`) from that
+    // source's tiles, each read as any tile here (downloaded once, kept)
+    if (isRegriddedTile(url)) {
+      const bytes = await regriddedTile(url, async (sourceUrl) => {
+        const layers = await tile(sourceUrl, priority);
 
-    if (regridded) {
-      const layers = await regridded;
+        return layers && tileBytes.get(layers);
+      });
 
-      return layers && read(url, encodeTile(layers));
+      return bytes && read(url, bytes);
     }
 
     // Read from its file by the archives module (`pmtiles://`, `mbtiles://`), loaded with the first; else downloaded by

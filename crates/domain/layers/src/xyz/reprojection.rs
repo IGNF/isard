@@ -137,7 +137,7 @@ pub struct Plan {
 
 /// A box around points, those not finite left out
 #[derive(Clone, Copy)]
-struct Bounds([f64; 4]);
+pub(crate) struct Bounds([f64; 4]);
 
 impl Bounds {
     const EMPTY: Self = Self([f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY]);
@@ -151,7 +151,7 @@ impl Bounds {
     }
 
     /// The box of points (x, y, x, y…); none without any
-    fn of(points: &[f64]) -> Option<[f64; 4]> {
+    pub(crate) fn of(points: &[f64]) -> Option<[f64; 4]> {
         let mut bounds = Self::EMPTY;
 
         for &[x, y] in points.as_chunks::<2>().0 {

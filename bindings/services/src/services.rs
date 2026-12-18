@@ -13,6 +13,7 @@
 //! features asked page by page (`pages`: a WFS, OGC API - Features, in `features`) asks its next pages together and
 //! reads from each only what chooses the next ones; the page gathers the features of the pages.
 
+use isard_layers::vector_tiles::regrid::Regrid;
 use isard_layers::xyz::tile_matrix_set::{TileMatrix, TileMatrixSet};
 use isard_services::catalog::ogc_api::{OgcDataType, OgcTileset, TilesetAnswer};
 use isard_services::catalog::{ogc_api, wmts};
@@ -558,6 +559,26 @@ pub fn parse_tile_matrix_set(json: &str) -> Result<String, JsError> {
     TileMatrixSet::from_ogc_json(json.as_bytes())
         .map(|set| self::json(&set))
         .map_err(|e| JsError::new(&e))
+}
+
+/// A vector tileset in another grid than Web Mercator as a style's source: its tile URL template, which names its
+/// own template `tiles` and its grid `grid` (a `TileMatrixSet` in JSON) for whoever makes its Web Mercator tiles
+/// (`isard_layers::vector_tiles::regrid`), and the map zooms its matrices span. `{ tiles, minzoom, maxzoom }` in JSON
+///
+/// # Errors
+///
+/// `grid` is not a tile matrix set, or its CRS is not one built into isard
+#[wasm_bindgen(js_name = regriddedSource)]
+pub fn regridded_source(tiles: &str, grid: &str) -> Result<String, JsError> {
+    let grid: TileMatrixSet =
+        serde_json::from_str(grid).map_err(|_| JsError::new("isard: a grid of vector tiles: not a tile matrix set"))?;
+    let (min_zoom, max_zoom) = Regrid::new(tiles, &grid).map_err(|e| JsError::new(&e))?.zooms();
+
+    Ok(json(&serde_json::json!({
+        "tiles": Regrid::template(tiles, &grid),
+        "minzoom": min_zoom,
+        "maxzoom": max_zoom,
+    })))
 }
 
 /// A tileset of OGC API - Tiles as `ogcTiles` gives it

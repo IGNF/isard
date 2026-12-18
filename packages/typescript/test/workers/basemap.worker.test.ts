@@ -1,8 +1,6 @@
 /** The vector basemap worker, driven through its messages: a recording Canvas 2D, vector tiles written by hand */
 
 import { afterAll, afterEach, beforeEach, describe, expect, jest, mock, spyOn, test } from 'bun:test';
-import { clipLine, clipRing } from '../../src/cartography/clip.ts';
-import { regridTiles } from '../../src/cartography/regrid.ts';
 import { recoverFromTrap } from '../../src/decoding/basemap/module.ts';
 import type { BasemapRequest, BasemapResponse, BasemapWork, TileVectors } from '../../src/decoding/basemap/protocol.ts';
 import { cacheShare, image } from '../../src/decoding/basemap/tiles.ts';
@@ -10,7 +8,6 @@ import type { StyleLayer } from '../../src/style/vectorstyle.ts';
 import type { RoofMode } from '../../src/types.api.ts';
 import { readVectorTile, vectorTilesMemory } from '../../src/wasm/isard_vector_tiles.js';
 import { setGlobals } from '../shared/fakes.ts';
-import { lonLatGrid } from '../shared/grids.ts';
 import { unpacked } from '../shared/packed-tile.ts';
 import { type TaskFlags, taskInput } from '../shared/vector-tile-task.ts';
 
@@ -802,18 +799,6 @@ describe('vectors', () => {
       'vectors' in over ? tileOf(over.vectors).styles.length : -2,
     );
   });
-
-  test('rings and lines cut to the tile', () => {
-    // A square across the west edge: its part inside, along the edge
-    expect(clipRing([-10, 0, 10, 0, 10, 10, -10, 10], 100)).toEqual([0, 0, 10, 0, 10, 10, 0, 10]);
-    expect(clipRing([-30, 0, -20, 0, -20, 10], 100)).toEqual([]);
-    // In, out, in again: two runs
-    expect(clipLine([10, 10, 200, 10, 200, 20, 10, 20], 100)).toEqual([
-      [10, 10, 100, 10],
-      [100, 20, 10, 20],
-    ]);
-    expect(clipLine([-10, -10, -5, -5], 100)).toEqual([]);
-  });
 });
 
 describe('trees', () => {
@@ -865,13 +850,29 @@ describe('trees', () => {
     tiles.set('https://s/0/0/0.pbf', wood);
     tiles.set('https://s/0/0/1.pbf', wood);
 
+    // The regrid module, loaded from beside the vector tiles module with the first such tile
+    tiles.set(
+      'https://t/isard_regrid_bg.wasm',
+      await Bun.file(new URL('../../src/wasm/isard_regrid_bg.wasm', import.meta.url)).bytes(),
+    );
+    // Longitudes and latitudes, level 0 alone, named as the services module names it for `ogcSource`
+    // (`isard_layers::vector_tiles::regrid::Regrid::template`)
+    const source = {
+      tiles: 'https://s/{z}/{y}/{x}.pbf',
+      grid: {
+        crs: 'EPSG:4326',
+        matrices: [
+          { id: '0', resolution: 180 / 256, origin: [-180, 90], tileWidth: 256, tileHeight: 256, matrixWidth: 2 },
+        ],
+      },
+    };
     const key = 'regridded';
 
     await onmessage({
       data: {
         type: 'init',
         key,
-        tiles: regridTiles('https://s/{z}/{y}/{x}.pbf', lonLatGrid(0, 0)),
+        tiles: `regrid:${encodeURIComponent(JSON.stringify(source))}/{z}/{x}/{y}`,
         maxzoom: 0,
         layers: [{ id: 'wood', type: 'fill', source: 'planet', 'source-layer': 'landcover' }],
         rasters: {},
@@ -885,6 +886,7 @@ describe('trees', () => {
 
     expect(found.length / PLACED_NUMBERS).toBeGreaterThan(10);
     expect(found[0]).toBeGreaterThanOrEqual(0);
+    expect(server.mock.calls.map(([url]) => url)).toContain('https://t/isard_regrid_bg.wasm');
   });
 });
 
