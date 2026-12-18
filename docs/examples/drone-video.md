@@ -11,7 +11,7 @@ it, its fields of view (3° across: a footprint of about 120 m at 2 km) and the 
 stands at the sensor's altitude above sea level and looks at that center, at the relief's altitude there; between two
 packets, it is interpolated at the video's time. The map's view comes from the same packets (`video.getPackets()`, kept once the engine has read them): the
 frame's center and the bearing from the drone to it, between the packets round the video's time (`chase`, in the
-data's file). React Native and Python have no hold on the video, which plays in the map's page: they show the whole
+data's file). Python has no hold on the video, which plays in the map's page: it shows the whole
 stretch of highway, the video going down it. See [A drone's video](../guide/video#a-drone-s-video).
 
 The video (1280 × 720, 18 MB in H.264, without its sound) and its packets are served from isard-data; Esri publishes
@@ -28,8 +28,6 @@ the sample for trying out ArcGIS's Full Motion Video (ArcGIS Online), without st
 <<< @/../examples/react/drone-video/main.tsx [React]
 
 <<< @/../examples/python/drone-video.py [Python]
-
-<<< @/../examples/react-native/drone-video/main.tsx [React Native]
 
 <<< @/../examples/element/drone-video/index.html [Web component]
 

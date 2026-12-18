@@ -17,8 +17,6 @@ of view were fitted to the front. See [Photos in the scene](../guide/video#photo
 
 <<< @/../examples/python/projected-image.py [Python]
 
-<<< @/../examples/react-native/projected-image/main.tsx [React Native]
-
 <<< @/../examples/element/projected-image/index.html [Web component]
 
 <<< @/../examples/element/projected-image/main.ts [Web component (script)]

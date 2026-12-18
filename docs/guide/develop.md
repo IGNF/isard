@@ -24,16 +24,15 @@ apps/tools/                     the native command line `isard`: data prepared b
                                 heights, panorama attitudes), the projections checked against PROJ; each crate played on its own
                                 (a file inspected, the tiles a camera chooses, a layer's draw list)
 packages/typescript/            the npm package isard: GeoMap, layer handles, overlays, workers, isard/react
-packages/react-native/          the npm package isard-react-native: the map in a React Native app's WebView (an iframe on the web)
-packages/python/                the Python package isard-map (PyPI): the map as a Jupyter widget, the page of isard-react-native
+packages/python/                the Python package isard-map (PyPI): the map as a Jupyter widget, a page driven by messages
                                 in it (js/widget.ts, bundled into src/isard_map/static/widget.js)
 apps/demo/                      the demo; apps/bench/: isard, iTowns and 3DTilesRendererJS on the same scenario; apps/viewer/: the
                                 viewer of local files and its bridge (bun scripts/dev/viewer.ts serves it); apps/mobile/: the Expo app
                                 of the examples on a phone; apps/native/: isard-native, the map in a native window through wgpu
                                 or on Metal ([The native app](./native))
 examples/                       one page per example, as an application would write it; examples/react/: the same in React;
-                                examples/react-native/: React Native apps, run on React Native for Web; examples/python/: the
-                                examples the notebook widget can draw, in Python
+                                examples/python/: the examples the notebook widget can draw, in Python; examples/element/:
+                                the same as a web component
 docs/                           this site (VitePress)
 scripts/                        build (and its size budget), dev server, release
 ```
@@ -155,7 +154,7 @@ A layer crosses four parts, the same way each time; `addCircles` as an example:
    others (`engine/frame.rs`) by wgpu or Metal, its WGSL in the core, one source for every renderer (`crates/technique/graphic-engine/src/shaders/layers/features/circles.wgsl`). What does not need the GPU (geometry,
    tile selection, label placement) lives in `legacy/crates/core`, the domain computations (projections, the geoid, the
    convergence) in `crates/domain/geodesy`, tested natively (`cargo test`).
-4. **The example and the docs**: the example in its five versions, its page in `docs/` and its entry in
+4. **The example and the docs**: the example in its four versions, its page in `docs/` and its entry in
    `docs/examples/catalog.ts` (below), the method in `docs/api.md`.
 
 The engine is built for the web through WebGPU, and natively through Vulkan, Metal or DirectX 12: the same Rust and
@@ -171,19 +170,18 @@ with `main`'s (`--browser=firefox` in Firefox); the pitfalls met are in `legacy/
 - **Its size**: the budgets of `scripts/build/size.ts`, which the build checks.
 - **The rest**: the list of `CONTRIBUTING.md`, "Before merging into `main`".
 
-## The examples' five versions
+## The examples' four versions
 
-Each example is written five times: in TypeScript (`examples/<slug>/main.ts`), React (`examples/react/<slug>`),
-Python (`examples/python/<slug>.py`), React Native (`examples/react-native/<slug>`) and as a web component
+Each example is written four times: in TypeScript (`examples/<slug>/main.ts`), React (`examples/react/<slug>`),
+Python (`examples/python/<slug>.py`) and as a web component
 (`examples/element/<slug>`: its page with `<isard-map>`, its simple options as attributes, and the TypeScript script
 awaiting the map from it), each as one would write it,
 its values in the code (a reader of the docs sees them where they act). They are kept in step by the visual tests
 (`bun run test:visual`): each example is drawn offline from recorded data, and its Python version (the script's state
-replayed by the notebook widget, its WFS answered from the same recordings), its React Native version (on React
-Native for Web) and its web component version are drawn too and compared with the TypeScript version's picture. A
-change of an example made in one version only fails, naming the version that drifted (`<slug>.python`,
-`<slug>.react-native`, `<slug>.element`). The animated ones (the wind's, drawn at a fixed time in TypeScript and its
-web component only) are left out of the Python and React Native comparisons.
+replayed by the notebook widget, its WFS answered from the same recordings) and its web component version are drawn
+too and compared with the TypeScript version's picture. A change of an example made in one version only fails, naming
+the version that drifted (`<slug>.python`, `<slug>.element`). The animated ones (the wind's, drawn at a fixed time in
+TypeScript and its web component only) are left out of the Python comparison.
 
 An example is listed once, in `docs/examples/catalog.ts` (its title, category, description, the version it came
 with): the gallery of the site, its sidebar, `examples/index.html` and the tables of `examples/README.md` come from
@@ -208,16 +206,15 @@ checks the last build again).
 ## Release
 
 Raising the version is the release: set it in `packages/typescript/package.json` and in `[workspace.package]` of the root `Cargo.toml`,
-describe it in `CHANGELOG.md`, check it, then push it to `main`. One command prepares the three packages at once:
+describe it in `CHANGELOG.md`, check it, then push it to `main`. One command prepares the two packages at once:
 
 ```sh
-bun run release:prepare 2.1.0    # the three at 2.1.0: isard (its package, the crates, the QGIS plugin),
-                                 # isard-react-native and isard-map, their page's script and widget made for it, the
-                                 # changelog's [Unreleased] made the version's section, then release:dry
+bun run release:prepare 2.1.0    # both at 2.1.0: isard (its package, the crates, the QGIS plugin) and isard-map,
+                                 # its widget made for it, the changelog's [Unreleased] made the version's section,
+                                 # then release:dry
 ```
 
-Pushed as a pull request and merged, the Release workflow publishes the three: isard and isard-react-native on npm,
-isard-map on PyPI.
+Pushed as a pull request and merged, the Release workflow publishes both: isard on npm, isard-map on PyPI.
 
 ```sh
 bun run release:dry   # build, lint, types, tests, the package packed: its file list (nothing published)
@@ -231,12 +228,8 @@ refusing it from a private one), then tags the commit
 version npm does not have. Trusted publishing is set up once on npmjs.com, in each package's settings (publisher:
 GitHub Actions, this repository, workflow `release.yml`, no environment, `npm publish` allowed).
 
-`isard-react-native` takes isard's version (`packages/react-native/package.json`, since 2.0.0): one number says which
-go together. Raised and pushed, the same workflow publishes it, after isard when both are new (its page loads isard, by default the version of
-`packages/typescript/package.json` when its page's script was made: `bun run build` in the package, checked by the tests).
-Its manifest is published without its scripts and its `workspace:` development dependencies. npm has no settings for a
-package before its first version: that one is published from a machine logged in to npm, then the workflow is added
-as its trusted publisher; until then the workflow leaves it out.
+npm has no settings for a package before its first version: that one is published from a machine logged in to npm,
+then the workflow is added as its trusted publisher; until then the workflow leaves it out.
 
 ```sh
 npm login

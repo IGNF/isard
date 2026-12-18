@@ -95,7 +95,7 @@ export const proxyFlags = (): string[] =>
 const JSDELIVR_ISARD = /^https:\/\/cdn\.jsdelivr\.net\/npm\/isard@[^/]+\/dist\/([^?]+)/;
 
 /**
- * The answer to a request for isard on jsDelivr (the React Native and Python pages load it from there) from the local
+ * The answer to a request for isard on jsDelivr (the Python pages load it from there) from the local
  * build (`dist`: packages/typescript/dist), as `Fetch.fulfillRequest` takes it; undefined for any other URL
  */
 export const isardFromBuild = (url: string, dist: string) => {

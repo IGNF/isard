@@ -1,4 +1,4 @@
-/** A radar's coverage over the valley of Grenoble (TypeScript, React, web component and React Native): where it stands,
+/** A radar's coverage over the valley of Grenoble (TypeScript, React and web component): where it stands,
  * what it covers, an aircraft flying at the altitude shown */
 import type { ModelAnimation, ModelInstance, ViewshedOptions } from 'isard';
 

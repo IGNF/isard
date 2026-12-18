@@ -125,7 +125,7 @@ export type Fixtures = ReturnType<typeof fixtures>;
 
 /**
  * Every request of `browser` (its pages and their workers) answered: the tests' own server (`origin`) and data/blob
- * URLs let through, isard from jsDelivr (the Python and React Native pages) answered by the local build (`dist`), any
+ * URLs let through, isard from jsDelivr (the Python pages) answered by the local build (`dist`), any
  * other from the fixtures. Its traffic, counted
  */
 export const intercept = async (browser: Browser, origin: string, dist: string, store: Fixtures): Promise<Traffic> => {

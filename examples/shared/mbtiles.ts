@@ -1,4 +1,4 @@
-/** Tiles carried in MBTiles files (TypeScript, React, web component and React Native): Briançon's area, levels 10 to
+/** Tiles carried in MBTiles files (TypeScript, React and web component): Briançon's area, levels 10 to
  * 14, as PLAN IGN's images and as OpenFreeMap's vector tiles */
 
 /** The files: their tiles read in place by range requests, the SQLite pages they need only */

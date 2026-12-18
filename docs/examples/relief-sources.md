@@ -23,8 +23,6 @@ The Sentinel-2 image draped over the ground, and `elevationAt`, follow the compo
 
 <<< @/../examples/python/relief-sources.py [Python]
 
-<<< @/../examples/react-native/relief-sources/main.tsx [React Native]
-
 <<< @/../examples/shared/relief-sources.ts [shared/relief-sources.ts]
 
 <<< @/../examples/element/relief-sources/index.html [Web component]

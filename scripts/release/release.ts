@@ -1,16 +1,14 @@
 /**
- * Releases the packages on npm: `isard`, the binaries of its command line (`isard-cli-<os>-<cpu>`, one per platform:
- * `cli-packages.ts`) and `isard-react-native`, at the same version. Raising a package's
- * version (for isard: packages/typescript/package.json and the crates' `[workspace.package]`, a changelog section) and
- * pushing it to main is its release. Once the checks pass on main, the Release workflow runs `--publish`: each package
- * whose version is not on npm yet is built and published with provenance through npm's trusted publishing (no token
- * anywhere), the binaries' packages first (isard's optional dependencies), then isard (isard-react-native's page loads
- * it); isard's commit is then tagged `v<version>` with a GitHub release of its changelog section, its bill of materials
+ * Releases the packages on npm: `isard` and the binaries of its command line (`isard-cli-<os>-<cpu>`, one per
+ * platform: `cli-packages.ts`), at the same version. Raising isard's version (packages/typescript/package.json and the
+ * crates' `[workspace.package]`, a changelog section) and pushing it to main is its release. Once the checks pass on
+ * main, the Release workflow runs `--publish`: each package whose version is not on npm yet is built and published
+ * with provenance through npm's trusted publishing (no token anywhere), the binaries' packages first (isard's optional
+ * dependencies), then isard; isard's commit is then tagged `v<version>` with a GitHub release of its changelog section, its bill of materials
  * (`scripts/build/sbom.ts`, CycloneDX) and the binaries. On a machine, `bun run release:dry` checks a release before pushing it (isard's
  * version described in the changelog, the same in the crates; build, lint, types, tests) and packs each new version
  * without publishing: its file list (of the binaries' packages, this machine's, its binary built here). A package npm
- * does not have yet is left to `--first` (isard-react-native's first version, a placeholder 0.0.0 of each binary's
- * package, published from a machine logged in to npm: npm's trusted publishing is set up in a package's settings, after
+ * does not have yet is left to `--first` (a placeholder 0.0.0 of each binary's package, published from a machine logged in to npm: npm's trusted publishing is set up in a package's settings, after
  * it exists).
  */
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -48,7 +46,6 @@ const packageAt = (dir: string) => {
 };
 
 const isard = packageAt('packages/typescript');
-const native = packageAt('packages/react-native');
 
 const onNpm = async (name: string, version: string) =>
   (await $`npm view ${name}@${version} version`.nothrow().quiet().text()).trim() === version;
@@ -72,12 +69,10 @@ if (cratesVersion !== version)
   fail(`the crates are at ${cratesVersion} (Cargo.toml), the package at ${version}: align them`);
 
 const isardNew = !(await onNpm(isard.manifest.name, version));
-const nativeKnown = await known(native.manifest.name);
-const nativeNew = nativeKnown && !(await onNpm(native.manifest.name, native.manifest.version));
 const cli = cliPackages();
 const cliKnown = await Promise.all(cli.map(({ name }) => known(name)));
 const cliUnknown = cli.filter((_, i) => !cliKnown[i]);
-const unknown = [...(nativeKnown ? [] : [native.manifest.name]), ...cliUnknown.map(({ name }) => name)];
+const unknown = cliUnknown.map(({ name }) => name);
 
 if (unknown.length > 0 && !process.argv.includes('--first')) {
   console.log(
@@ -92,10 +87,6 @@ const binaries = join(root, 'target/cli');
 const cliDir = (name: string) => join(root, 'target/cli-packages', name);
 const licence = join(root, 'LICENSE');
 
-/** What npm has of the versions here: isard's, isard-react-native's (or that it waits for its first one) */
-const onNpmAlready = () =>
-  `isard@${version} is on npm, ${native.manifest.name}@${native.manifest.version} ${nativeKnown ? 'too' : 'waits for its first version'}`;
-
 /** isard as npm takes it: the repository's README, changelog and licence beside it, its command line's binaries as
  * optional dependencies at its version (npm installs the one of the machine) */
 const prepareIsard = () => {
@@ -106,17 +97,6 @@ const prepareIsard = () => {
     isard.path,
     `${JSON.stringify({ ...isard.manifest, optionalDependencies: cliDependencies(version) }, null, 2)}\n`,
   );
-};
-
-/** isard-react-native as npm takes it: its page's script made by the sources (checked), the licence beside it, its
- * manifest without what only the repository uses (its scripts, its `workspace:` development dependencies) */
-const prepareNative = async () => {
-  await $`bun run check`.cwd(native.dir);
-  copyFileSync(join(root, 'LICENSE'), join(native.dir, 'LICENSE'));
-
-  const { devDependencies: _dev, scripts: _scripts, ...published } = native.manifest;
-
-  writeFileSync(native.path, `${JSON.stringify(published, null, 2)}\n`);
 };
 
 // npm ≥ 11.5: trusted publishing (OpenID Connect from the workflow), provenance attached from a public repository
@@ -135,17 +115,6 @@ const publishByHand = (dir: string) =>
 if (process.argv.includes('--first')) {
   // The first version of each package npm does not have, as the workflow will publish the next ones
   if (unknown.length === 0) fail('every package is on npm already: the Release workflow publishes their versions');
-  if (!nativeKnown) {
-    const kept = readFileSync(native.path, 'utf8');
-
-    await prepareNative();
-
-    const exitCode = publishByHand(native.dir);
-
-    // Its manifest as the repository has it, published or not
-    writeFileSync(native.path, kept);
-    if (exitCode !== 0) fail(`npm publish of ${native.manifest.name} failed (${exitCode})`);
-  }
   // A binary's package: a placeholder 0.0.0 without the binary, the workflow publishing the versions that have one
   cliUnknown.forEach((pkg) => {
     layOutCliPackage(cliDir(pkg.name), pkg, cliManifest(pkg, isard.manifest, '0.0.0'), licence);
@@ -163,8 +132,8 @@ if (process.argv.includes('--first')) {
 
 if (publish) {
   // In the workflow, on the commit the checks passed on
-  if (!isardNew && !nativeNew) {
-    console.log(`nothing new to publish: ${onNpmAlready()}`);
+  if (!isardNew) {
+    console.log(`nothing new to publish: isard@${version} is on npm`);
     process.exit(0);
   }
   // isard's optional dependencies must be there before it, or its installation fails
@@ -218,14 +187,10 @@ if (publish) {
 
     await $`gh release upload v${version} ${assets}`;
   }
-  if (nativeNew) {
-    await prepareNative();
-    await npmPublish(native.dir);
-  }
   process.exit(0);
 }
 
-if (!isardNew && !nativeNew) fail(`nothing new to publish (${onNpmAlready()}): raise a version`);
+if (!isardNew) fail(`nothing new to publish (isard@${version} is on npm): raise its version`);
 // The build first: the types need the engine's bindings it generates
 await $`bun run build`;
 await $`bun run lint`;
@@ -257,17 +222,4 @@ if (isardNew) {
     await $`npx --yes npm@11 pack --dry-run`.cwd(cliDir(host.name));
   }
 }
-if (nativeNew) {
-  const kept = readFileSync(native.path, 'utf8');
-
-  await prepareNative();
-  try {
-    await $`npx --yes npm@11 pack --dry-run`.cwd(native.dir);
-  } finally {
-    // The repository's manifest back
-    writeFileSync(native.path, kept);
-  }
-}
-console.log(
-  `${[isardNew && `isard@${version}`, nativeNew && `${native.manifest.name}@${native.manifest.version}`].filter(Boolean).join(' and ')} ready: push to main, the Release workflow publishes once the checks pass`,
-);
+console.log(`isard@${version} ready: push to main, the Release workflow publishes once the checks pass`);

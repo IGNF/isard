@@ -7,13 +7,6 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
-- The native applications draw the viewshed as the page does: its passes are the renderer's
-  (`isard-graphic-engine`'s `renderer::viewshed`: each observer's cube of depths, its comparison, the tint and the
-  coverage volume, as draw lists of the frame's walk), run by wgpu and by Metal alike; a picture of each proves it
-  (`viewshed`). `isard-rhi` blends by maximum (`Blend::Max`). The shaders publish a first hook, `filter_color`
-  (`shaders/shared/filter.wgsl`): a filter over the frame whose color a module fills, the viewshed's tint and volume
-  the first two.
-
 - Python: `set_clip_volume`, made from the Rust declaration as `GeoMap.setClipVolume` is.
 
 - `isard-layers::defense::tactical`: a military plan's tactical graphics computed in Rust (a symbol code read, its
@@ -73,14 +66,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   wgpu backend does. The Géoplateforme's Lambert-93 levels are read in Rust
   (`isard_layers::xyz::geoplateforme::lambert93_grid`).
 
-### Changed
+- The native applications draw the viewshed as the page does: its passes are the renderer's
+  (`isard-graphic-engine`'s `renderer::viewshed`: each observer's cube of depths, its comparison, the tint and the
+  coverage volume, as draw lists of the frame's walk), run by wgpu and by Metal alike; a picture of each proves it
+  (`viewshed`). `isard-rhi` blends by maximum (`Blend::Max`). The shaders publish a first hook, `filter_color`
+  (`shaders/shared/filter.wgsl`): a filter over the frame whose color a module fills, the viewshed's tint and volume
+  the first two.
 
-- `GeoMap.setViewshed` is generated from its Rust declaration, as `setClipVolume` is, and the engine reads the
-  observers itself (`isard-analysis`'s `ViewshedOptions`, `Settings::from_json`): `analysis/viewshed.ts` is gone, and
-  the engine's `clearViewshed` with it (`setViewshed(undefined)`). A color that is not a CSS color now throws; the
-  messages of an observer without its position are the engine's (an `Error`, it was a `TypeError`). The analysis
-  declares a frame's passes as plain data (`Settings::frame`) and draws nothing; the wgpu engine's own viewshed
-  (pipelines, groups, 814 lines) is deleted.
+### Changed
 
 - The lines of sight are read, placed and drawn in Rust. `isard-analysis` (`visibility::sight`) reads the page's objects
   (`LineOfSightEnds`, `LineOfSightOptions`: its TypeScript types are generated from them, with `LineOfSightResult`,
@@ -643,6 +636,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   as the CPU did. The workers only fetch the sources and lay them side by side (no more reading back the mosaic and
   sampling 65,536 pixels a tile in JavaScript); the CPU sampling stays only for a tile the page itself reads (a data
   mask, a raster masking another). The polar caps are a target of the engine's memory, drawn the same way.
+- `GeoMap.setViewshed` is generated from its Rust declaration, as `setClipVolume` is, and the engine reads the
+  observers itself (`isard-analysis`'s `ViewshedOptions`, `Settings::from_json`): `analysis/viewshed.ts` is gone, and
+  the engine's `clearViewshed` with it (`setViewshed(undefined)`). A color that is not a CSS color now throws; the
+  messages of an observer without its position are the engine's (an `Error`, it was a `TypeError`). The analysis
+  declares a frame's passes as plain data (`Settings::frame`) and draws nothing; the wgpu engine's own viewshed
+  (pipelines, groups, 814 lines) is deleted.
 
 ### Added
 
@@ -1361,6 +1360,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   a texel: the atlas keeps a blank row and column along those edges, as between its glyphs
 
 ### Removed
+
+- `isard-react-native` (`packages/react-native`), its examples (`examples/react-native/`, the `.react-native` cases of
+  the visual tests) and its pages of the site (`docs/mobile/react-native/`). The package was a WebView wrapping the
+  web build (a page's script, a bridge of JSON messages, the names of isard's methods made again at each build), not a
+  binding of the engine: every change of the API had to be carried across it, for a map no faster than the browser's.
+  A React Native binding over the native engine may come later, in a repository of its own. The versions on npm stay
+  there; an app shows a map today as `apps/mobile` does, isard's page in a `react-native-webview` WebView. The
+  messages' page it shared with the notebook widget now lives in the Python package (`packages/python/js/`), and an
+  example has four versions (TypeScript, React, Python, web component).
 
 - `parseCsv`, `parseWktGeometry`, `parseGpx`, `parseKml`, `parseTopoJson`, `parseShapefile`, `loadShapefile` and
   their types (`CsvOptions`, `ShapefileOptions`, `TopoGeometry`, `Topology`), from `isard` and `isard/formats`: the

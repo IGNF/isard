@@ -19,8 +19,6 @@ URL. The cell was made from the Copernicus DEM GLO-30 and is credited through th
 
 <<< @/../examples/python/dted.py [Python]
 
-<<< @/../examples/react-native/dted/main.tsx [React Native]
-
 <<< @/../examples/element/dted/index.html [Web component]
 
 <<< @/../examples/element/dted/main.ts [Web component (script)]

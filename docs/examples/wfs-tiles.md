@@ -16,8 +16,6 @@ See [a WFS followed](../layers/features#a-wfs-followed).
 
 <<< @/../examples/python/wfs-tiles.py [Python]
 
-<<< @/../examples/react-native/wfs-tiles/main.tsx [React Native]
-
 <<< @/../examples/element/wfs-tiles/index.html [Web component]
 
 <<< @/../examples/element/wfs-tiles/main.ts [Web component (script)]

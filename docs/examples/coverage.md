@@ -38,8 +38,6 @@ Here it is in view, marked on its summit (a disc and its name: `addCircles` and 
 
 <<< @/../examples/python/coverage.py [Python]
 
-<<< @/../examples/react-native/coverage/main.tsx [React Native]
-
 <<< @/../examples/element/coverage/index.html [Web component]
 
 <<< @/../examples/element/coverage/main.ts [Web component (script)]

@@ -32,8 +32,6 @@ all it needs.
 
 <<< @/../examples/python/measure.py [Python]
 
-<<< @/../examples/react-native/measure/main.tsx [React Native]
-
 <<< @/../examples/shared/measure.ts [shared/measure.ts]
 
 <<< @/../examples/element/measure/index.html [Web component]

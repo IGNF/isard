@@ -25,8 +25,6 @@ described. See [Volumes](../layers/volumes).
 
 <<< @/../examples/python/airspace.py [Python]
 
-<<< @/../examples/react-native/airspace/main.tsx [React Native]
-
 <<< @/../examples/element/airspace/index.html [Web component]
 
 <<< @/../examples/element/airspace/main.ts [Web component (script)]

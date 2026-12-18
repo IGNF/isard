@@ -1,5 +1,5 @@
 /**
- * The language a reader picks in a code group (TypeScript, React, Python, React Native, Web component), kept for the
+ * The language a reader picks in a code group (TypeScript, React, Python, Web component), kept for the
  * whole site: picked again in every code group of every page that has it, remembered in the browser
  */
 import type { Router } from 'vitepress';

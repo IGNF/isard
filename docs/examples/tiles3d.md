@@ -18,8 +18,6 @@ The form shows a tileset of any URL in its place (its server must allow this pag
 
 <<< @/../examples/python/tiles3d.py [Python]
 
-<<< @/../examples/react-native/tiles3d/main.tsx [React Native]
-
 <<< @/../examples/element/tiles3d/index.html [Web component]
 
 <<< @/../examples/element/tiles3d/main.ts [Web component (script)]

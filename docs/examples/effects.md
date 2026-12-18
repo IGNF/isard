@@ -18,8 +18,6 @@ building or park under the pointer is outlined in its own color, from the featur
 
 <<< @/../examples/python/effects.py [Python]
 
-<<< @/../examples/react-native/effects/main.tsx [React Native]
-
 <<< @/../examples/element/effects/index.html [Web component]
 
 <<< @/../examples/element/effects/main.ts [Web component (script)]

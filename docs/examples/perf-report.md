@@ -21,8 +21,6 @@ for an issue. See [Performance](../guide/performance#a-report-of-a-running-map).
 
 <<< @/../examples/python/perf-report.py [Python]
 
-<<< @/../examples/react-native/perf-report/main.tsx [React Native]
-
 <<< @/../examples/shared/perf-report.ts [shared/perf-report.ts]
 
 <<< @/../examples/element/perf-report/index.html [Web component]

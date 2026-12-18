@@ -1,7 +1,6 @@
 /**
  * The performance report, shared by the examples: the scene measured (the Lille photomesh over the IGN orthophoto,
- * turning slowly: a map standing still draws nothing), and the report as lines for the panel. The report or its JSON
- * (React Native's page answers it as JSON): its layers are handles or `{ id, kind }`.
+ * turning slowly: a map standing still draws nothing), and the report as lines for the panel.
  */
 
 export const CAMERA = { center: [3.0635, 50.6366] as [number, number], zoom: 17, pitch: 55, bearing: 30 };

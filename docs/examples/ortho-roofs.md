@@ -25,8 +25,6 @@ IGN's sites only.
 
 <<< @/../examples/python/ortho-roofs.py [Python]
 
-<<< @/../examples/react-native/ortho-roofs/main.tsx [React Native]
-
 <<< @/../examples/element/ortho-roofs/index.html [Web component]
 
 <<< @/../examples/element/ortho-roofs/main.ts [Web component (script)]

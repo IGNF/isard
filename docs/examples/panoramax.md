@@ -19,8 +19,6 @@ wheel, Z and S going from one to the next. See [Panoramax](../guide/streetview#p
 
 <<< @/../examples/python/panoramax.py [Python]
 
-<<< @/../examples/react-native/panoramax/main.tsx [React Native]
-
 <<< @/../examples/element/panoramax/index.html [Web component]
 
 <<< @/../examples/element/panoramax/main.ts [Web component (script)]

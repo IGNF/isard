@@ -18,8 +18,6 @@ around. See [Gestures](../guide/events#gestures).
 
 <<< @/../examples/python/camera-controls.py [Python]
 
-<<< @/../examples/react-native/camera-controls/main.tsx [React Native]
-
 <<< @/../examples/element/camera-controls/index.html [Web component]
 
 <<< @/../examples/element/camera-controls/main.ts [Web component (script)]

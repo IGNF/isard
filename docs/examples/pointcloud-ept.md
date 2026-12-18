@@ -16,8 +16,6 @@ workers, as a COPC file's chunks are. See [EPT](../layers/pointclouds#ept).
 
 <<< @/../examples/python/pointcloud-ept.py [Python]
 
-<<< @/../examples/react-native/pointcloud-ept/main.tsx [React Native]
-
 <<< @/../examples/element/pointcloud-ept/index.html [Web component]
 
 <<< @/../examples/element/pointcloud-ept/main.ts [Web component (script)]

@@ -140,7 +140,7 @@ Local files on a map: `bun scripts/dev/viewer.ts data.geojson lidar.copc.laz til
 In QGIS (3.28 and 4): the **isard 3D view** plugin shows the map canvas and its layers in 3D, in a panel or the
 browser, the camera, layers and clicks in sync ([QGIS plugin](https://ideal-adventure-zqn6y6p.pages.github.io/guide/qgis)). In Jupyter:
 `pip install isard-map`, a notebook widget whose layers are your GeoDataFrames ([Python](https://ideal-adventure-zqn6y6p.pages.github.io/python/)). On a
-phone: `isard-react-native` puts the map in a React Native app, and an Expo app shows the examples
+phone: an Expo app shows the examples, each page in a WebView
 ([Mobile](https://ideal-adventure-zqn6y6p.pages.github.io/mobile/)). In a plain page, Angular or Vue: `<isard-map>`, the
 map as an HTML element (`isard/element`, [A web component](https://ideal-adventure-zqn6y6p.pages.github.io/guide/web-component)).
 
@@ -179,11 +179,10 @@ legacy/crates/renderers/metal/  the second renderer: the scene's lists on Metal 
 legacy/crates/renderers/scenes/ the scenes both renderers' tests draw alike
 apps/tools/                     the command line isard: data reprojected, heights, panoramas prepared before the map  tested natively
 packages/typescript/            the npm package isard: GeoMap, layer handles, overlays, workers
-packages/react-native/          the npm package isard-react-native: the map in a React Native app's WebView
 packages/python/                the Python package isard-map: the map as a Jupyter widget (anywidget)
 apps/                           the demo, the viewer (local files, a bridge for other apps), the benchmark, the Expo app (mobile/),
                                 the native app (native/: the engine in a window on Metal, Vulkan or DirectX 12, no browser)
-examples/                       one page per example; in React (react/), React Native (react-native/), Python (python/)
+examples/                       one page per example; in React (react/), Python (python/)
 docs/                           the documentation site (VitePress)
 scripts/                        the tools by folder (scripts/README.md): build, test, lint, perf, docs, release, dev
 integrations/qgis/              the QGIS plugin (Python), its server tested with python3 -m unittest; integrations/README.md: the bridge

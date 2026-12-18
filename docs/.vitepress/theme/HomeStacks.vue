@@ -50,17 +50,6 @@ m.add_circles(stops_gdf, color="#e8590c", radius=6)
 m`,
   },
   {
-    name: 'React Native',
-    install: 'npm install isard-react-native react-native-webview',
-    guide: '/mobile/react-native/',
-    code: `import { IsardMapView } from 'isard-react-native';
-
-<IsardMapView
-  options={{ center: [2.35, 48.85], zoom: 15, pitch: 60 }}
-  layers={[{ id: 'stops', type: 'circles', data: stops, color: '#e8590c' }]}
-/>`,
-  },
-  {
     name: 'QGIS',
     install: 'bun run qgis:package',
     guide: '/guide/qgis',

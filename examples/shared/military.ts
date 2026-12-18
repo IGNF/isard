@@ -1,4 +1,4 @@
-/** A tactical situation in Champagne (TypeScript, React, web component and React Native), made up for the example:
+/** A tactical situation in Champagne (TypeScript, React and web component), made up for the example:
  * friendly and hostile units, a brigade boundary, a phase line, the axes of the main and supporting attacks, an
  * objective and a planned assembly area. Their codes in both forms: MIL-STD-2525C's letters and the 20 digits of
  * 2525D and APP-6D */

@@ -24,8 +24,6 @@ as they come.
 
 <<< @/../examples/python/wind-france.py [Python]
 
-<<< @/../examples/react-native/wind-france/main.tsx [React Native]
-
 <<< @/../examples/element/wind-france/index.html [Web component]
 
 <<< @/../examples/element/wind-france/main.ts [Web component (script)]

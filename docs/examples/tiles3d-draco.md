@@ -18,8 +18,6 @@ source by `scripts/dev/draco-tileset.ts` (textures, bounding volumes and geometr
 
 <<< @/../examples/python/tiles3d-draco.py [Python]
 
-<<< @/../examples/react-native/tiles3d-draco/main.tsx [React Native]
-
 <<< @/../examples/element/tiles3d-draco/index.html [Web component]
 
 <<< @/../examples/element/tiles3d-draco/main.ts [Web component (script)]

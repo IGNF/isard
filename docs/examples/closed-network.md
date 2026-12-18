@@ -19,8 +19,6 @@ request of this example to any other origin fails it. See [On a closed network](
 
 <<< @/../examples/python/closed-network.py [Python]
 
-<<< @/../examples/react-native/closed-network/main.tsx [React Native]
-
 <<< @/../examples/element/closed-network/index.html [Web component]
 
 <<< @/../examples/element/closed-network/main.ts [Web component (script)]

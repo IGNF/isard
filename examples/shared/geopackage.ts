@@ -1,4 +1,4 @@
-/** A GeoPackage of Briançon (TypeScript, React, web component and React Native): PLAN IGN in its Lambert-93 tile grid,
+/** A GeoPackage of Briançon (TypeScript, React and web component): PLAN IGN in its Lambert-93 tile grid,
  * the forts as features in Lambert-93 */
 
 /** The file: its SQLite pages read by range requests as the map needs them */

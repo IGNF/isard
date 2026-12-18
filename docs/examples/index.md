@@ -1,6 +1,6 @@
 # Examples
 
-Live maps, each with its code: in TypeScript, and most in React, Python, React Native and as a web component. Change
+Live maps, each with its code: in TypeScript, and most in React, Python and as a web component. Change
 one in the [sandbox](../sandbox): its TypeScript, React, web component or Python in an editor that knows isard's types,
 run beside it (Python in the browser, through Pyodide), shared by a link.
 
@@ -9,7 +9,7 @@ run beside it (Python in the browser, through Pyodide), shared by a link.
 ## About the examples
 
 Each example is a page of `examples/` in the repository: an `index.html` and its `main.ts`, importing `isard` as an
-application does. Most are also written in React, Python (the notebook widget), React Native and as a web component:
+application does. Most are also written in React, Python (the notebook widget) and as a web component:
 each page runs it live and shows every version, a tab each (the one you pick stays picked from page to page), and opens
 the TypeScript, React and web component ones in StackBlitz, to change them in the browser. The basemap is
 OpenFreeMap's (OpenStreetMap data); the French examples take the IGN's data from the Géoplateforme, the Moon's and
@@ -22,9 +22,3 @@ the [IFC examples](./ifc) download web-ifc when they run, [A tactical situation]
 
 The diagnostics page (`live/diagnostics/` on this site) shows what a browser gives isard.
 
-## Mobile apps
-
-| | |
-|---|---|
-| [Places (React Native)](../mobile/react-native/) | places of Paris over the map in an app's WebView, the place tapped named in a native sheet, a button per place flying to it |
-| [My location (React Native)](../mobile/react-native/location) | the phone's position from `expo-location`, a dot within the circle of its accuracy, a button following it |

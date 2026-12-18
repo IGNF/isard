@@ -21,8 +21,6 @@ made anew), and the description is shown as the map gives it back (`map.toSpec`)
 
 <<< @/../examples/python/map-description.py [Python]
 
-<<< @/../examples/react-native/map-description/main.tsx [React Native]
-
 <<< @/../examples/element/map-description/index.html [Web component]
 
 <<< @/../examples/element/map-description/main.ts [Web component (script)]

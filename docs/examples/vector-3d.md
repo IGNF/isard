@@ -22,8 +22,6 @@ there.
 
 <<< @/../examples/python/vector-3d.py [Python]
 
-<<< @/../examples/react-native/vector-3d/main.tsx [React Native]
-
 <<< @/../examples/element/vector-3d/index.html [Web component]
 
 <<< @/../examples/element/vector-3d/main.ts [Web component (script)]

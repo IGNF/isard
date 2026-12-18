@@ -25,5 +25,4 @@ the map, both grips scale and turn it. See [Immersive views](../guide/xr).
 
 :::
 
-No Python nor React Native version: a session starts from a click in the page, which neither a notebook's widget nor
-an app's web view gives WebXR.
+No Python version: a session starts from a click in the page, and a notebook's widget does not give WebXR.

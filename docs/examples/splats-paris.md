@@ -21,8 +21,6 @@ Splats: © their authors, CC BY 4.0, served from [isard-data](https://github.com
 
 <<< @/../examples/python/splats-paris.py [Python]
 
-<<< @/../examples/react-native/splats-paris/main.tsx [React Native]
-
 <<< @/../examples/shared/splats-paris.ts [shared/splats-paris.ts]
 
 <<< @/../examples/element/splats-paris/index.html [Web component]

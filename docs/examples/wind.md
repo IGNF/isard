@@ -22,8 +22,6 @@ The file, `gfs-wind-10m.grib2` next to the example (790 KB), is the model's own 
 
 <<< @/../examples/python/wind.py [Python]
 
-<<< @/../examples/react-native/wind/main.tsx [React Native]
-
 <<< @/../examples/element/wind/index.html [Web component]
 
 <<< @/../examples/element/wind/main.ts [Web component (script)]

@@ -19,8 +19,6 @@ CRSs and formats](../layers/features#files-other-crss-and-formats).
 
 <<< @/../examples/python/shapefile.py [Python]
 
-<<< @/../examples/react-native/shapefile/main.tsx [React Native]
-
 <<< @/../examples/element/shapefile/index.html [Web component]
 
 <<< @/../examples/element/shapefile/main.ts [Web component (script)]

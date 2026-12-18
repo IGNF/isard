@@ -7,7 +7,7 @@ import { INDEX, indexHtml, README, readme } from './examples-index.ts';
 
 const root = join(import.meta.dir, '../..');
 /** The folders of `examples/` that are not examples: the versions, the shared files, the build, the scratch pages */
-const NOT_EXAMPLES = new Set(['dist', 'shared', 'react', 'react-native', 'python', 'element', 'node_modules']);
+const NOT_EXAMPLES = new Set(['dist', 'shared', 'react', 'python', 'element', 'node_modules']);
 /** Examples kept out of the gallery: the diagnostics page, a tool linked from the examples' introduction */
 const UNLISTED = new Set(['diagnostics']);
 

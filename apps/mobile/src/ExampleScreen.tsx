@@ -11,7 +11,7 @@ import { FILES } from './generated/files';
 import { exampleHtml, LIGHT_OPTIONS, PAGE_BASE } from './page';
 
 /** The WebView without extra props: `WebViewProps & undefined` is `never` under strict null checks (react-native-webview
- * 14's types), as `isard-react-native` notes */
+ * 14's types) */
 type NoProps = Record<never, never>;
 
 /** A data file's bytes as base64, from the app's assets */

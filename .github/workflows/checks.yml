@@ -111,7 +111,7 @@ jobs:
       && !(github.actor == 'dependabot[bot]' && !startsWith(github.head_ref, 'dependabot/cargo/')) }}
     # The system pinned as Chrome is: the baselines depend on its rendering libraries
     runs-on: ubuntu-24.04
-    # The examples and their Python and React Native versions drawn on five runners at once
+    # The examples and their Python and web component versions drawn on five runners at once
     strategy:
       fail-fast: false
       matrix:

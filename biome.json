@@ -13,8 +13,6 @@
       "!**/wasm",
       "!target",
       "!vendor",
-      "!packages/react-native/src/page-script.ts",
-      "!packages/react-native/src/methods.ts",
       "!packages/python/src/isard_map/static",
       "!packages/python/.venv",
       "!examples/python/live/*/state.json",
@@ -90,8 +88,6 @@
         "packages/typescript/src/geoplateforme.ts",
         "packages/typescript/src/military.ts",
         "packages/typescript/src/react/index.ts",
-        "packages/react-native/src/index.ts",
-        "packages/react-native/src/index.web.ts",
         "scripts/build/api/model.ts"
       ],
       "linter": {

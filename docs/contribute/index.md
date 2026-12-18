@@ -33,7 +33,6 @@ points are decided and which are proposed, and where a fix or a new feature goes
   pictures of the same scenes (`cargo test`).
 - **Performance is a requirement.** A change of the drawing, the workers or the data path is measured before and after
   (`bun run perf`), and the build fails when a module grows past its size budget.
-- **Every example five times.** TypeScript, React, Python, React Native and a web component, kept in step by the visual
-  tests.
+- **Every example four times.** TypeScript, React, Python and a web component, kept in step by the visual tests.
 - **`main` is always releasable.** Changes reach it through pull requests whose checks pass; raising the version is
   the release.

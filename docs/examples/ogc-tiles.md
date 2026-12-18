@@ -17,8 +17,6 @@ geometry. See [OGC APIs](../guide/ogcapi).
 
 <<< @/../examples/python/ogc-tiles.py [Python]
 
-<<< @/../examples/react-native/ogc-tiles/main.tsx [React Native]
-
 <<< @/../examples/shared/ogcapi.ts [shared/ogcapi.ts]
 
 <<< @/../examples/element/ogc-tiles/index.html [Web component]

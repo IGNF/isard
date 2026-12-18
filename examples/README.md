@@ -7,8 +7,7 @@ needed.
 
 Each is also written in React, with components, in [`react/`](react/) (the same folder names); those the notebook
 widget can draw (its layers, no overlays of the page) in Python, in [`python/`](python/) (`isard-map`, run by the
-package's tests); as a React Native app in [`react-native/`](react-native/) (`isard-react-native`, run on React
-Native for Web); and as a web component in [`element/`](element/) (`<isard-map>`, its simple options as attributes).
+package's tests); and as a web component in [`element/`](element/) (`<isard-map>`, its simple options as attributes).
 
 ## Getting started
 
@@ -168,13 +167,6 @@ Native for Web); and as a web component in [`element/`](element/) (`<isard-map>`
 | Example | Shows |
 |---|---|
 | [Performance report](perf-report/main.ts) | What holds a map back (the GPU, the main thread, the network or something else), measured as it turns (`map.report()`): its frames, the GPU by layer, the servers, the causes of slowness with what to do |
-
-## Mobile apps
-
-| Example | Shows |
-|---|---|
-| [Places (React Native)](react-native/places/main.tsx) | places of Paris over the map in an app's WebView, the place tapped named in a native sheet, a button per place flying to it |
-| [My location (React Native)](react-native/location/main.tsx) | the phone's position from `expo-location`, a dot within the circle of its accuracy, a button following it |
 
 `bun run dev` at the root builds them and serves them on http://127.0.0.1:5180/examples/. They are also live in the
 documentation, next to their code.

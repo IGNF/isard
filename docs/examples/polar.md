@@ -17,8 +17,6 @@ latitude, the pole is left blank. See [A polar view](../guide/projections#a-pola
 
 <<< @/../examples/python/polar.py [Python]
 
-<<< @/../examples/react-native/polar/main.tsx [React Native]
-
 <<< @/../examples/element/polar/index.html [Web component]
 
 <<< @/../examples/element/polar/main.ts [Web component (script)]

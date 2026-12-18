@@ -1,4 +1,4 @@
-/** Airspace volumes over Grenoble (TypeScript, React, web component and React Native): areas made up for the example,
+/** Airspace volumes over Grenoble (TypeScript, React and web component): areas made up for the example,
  * not the published airspace, between their floors and ceilings over the relief or the sea; a radar's range rings; a
  * flight crossing them */
 import type { FeatureCollection } from 'isard';

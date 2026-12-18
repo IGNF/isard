@@ -24,8 +24,6 @@ The codes come in both forms: MIL-STD-2525C's 15 letters and the 20 digits of 25
 
 <<< @/../examples/python/military.py [Python]
 
-<<< @/../examples/react-native/military/main.tsx [React Native]
-
 <<< @/../examples/element/military/index.html [Web component]
 
 <<< @/../examples/element/military/main.ts [Web component (script)]

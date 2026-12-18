@@ -1,6 +1,6 @@
 ---
 name: generated-api
-description: What, in isard, is declared in Rust and generated (wasm-facade) — the TypeScript facade, React, the web component, Python, React Native, the reference — and what stays hand-written, so that no gesture writes by hand what should be generated. Use before adding or changing an option, a setter, a getter, an event, a class or a public method, when designing an SDK class, and when the user talks about generation (« génération »), facade (« façade »), wasm-facade or "maintaining only the Rust" (« ne maintenir que le Rust »).
+description: What, in isard, is declared in Rust and generated (wasm-facade) — the TypeScript facade, React, the web component, Python, the reference — and what stays hand-written, so that no gesture writes by hand what should be generated. Use before adding or changing an option, a setter, a getter, an event, a class or a public method, when designing an SDK class, and when the user talks about generation (« génération »), facade (« façade »), wasm-facade or "maintaining only the Rust" (« ne maintenir que le Rust »).
 ---
 
 # The API generated from Rust

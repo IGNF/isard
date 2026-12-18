@@ -16,8 +16,6 @@ it casts its shadows in the sun; picked as its column, which the pointer lights.
 
 <<< @/../examples/python/shader-layer.py [Python]
 
-<<< @/../examples/react-native/shader-layer/main.tsx [React Native]
-
 <<< @/../examples/element/shader-layer/index.html [Web component]
 
 <<< @/../examples/element/shader-layer/main.ts [Web component (script)]

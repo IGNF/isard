@@ -1,8 +1,7 @@
 /**
- * The files made from the bindings by their own scripts, run once the bindings are written: React Native's names of
- * isard's methods (`packages/react-native/src/methods.ts`, from the built declarations: skipped when they are not
- * built, `bun run test`'s check covers it), the Python reference (`docs/python/reference.md`, from the docstrings).
- * The TypeScript reference is TypeDoc's, from the declarations, at the site's build
+ * The file made from the bindings by its own script, run once the bindings are written: the Python reference
+ * (`docs/python/reference.md`, from the docstrings). The TypeScript reference is TypeDoc's, from the declarations, at
+ * the site's build
  */
 import type { Target } from 'wasm-facade';
 

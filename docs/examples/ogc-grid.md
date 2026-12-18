@@ -17,8 +17,6 @@ size, every point taken through UTM to longitudes and latitudes, cut to the tile
 
 <<< @/../examples/python/ogc-grid.py [Python]
 
-<<< @/../examples/react-native/ogc-grid/main.tsx [React Native]
-
 <<< @/../examples/element/ogc-grid/index.html [Web component]
 
 <<< @/../examples/element/ogc-grid/main.ts [Web component (script)]

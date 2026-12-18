@@ -1,4 +1,4 @@
-/** A polar view (TypeScript, React, web component and React Native): Greenland in NSIDC's polar stereographic grid */
+/** A polar view (TypeScript, React and web component): Greenland in NSIDC's polar stereographic grid */
 
 /** NSIDC's north polar stereographic (standard parallel 70° N, central meridian 45° W) */
 export const POLAR = 'EPSG:3413';
