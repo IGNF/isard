@@ -2,12 +2,35 @@
 //! grid (`isard_layers::vector_tiles::regrid`, the one the native threads run in the tile's task). Loaded by a basemap
 //! worker beside the vector tiles module with the first such tile (`packages/typescript/src/cartography/regrid.ts`),
 //! so that a map without one never downloads or compiles the projections; the source tiles are read by the worker,
-//! through its cache of tiles.
+//! through its cache of tiles. A source is read from its URL once (its grid's JSON, its levels made ready) and kept
+//! for its next tiles (`SOURCES`).
 
 use isard_layers::vector_tiles::regrid::Regrid;
 use js_sys::{Array, Function, Promise, Uint8Array};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
+
+thread_local! {
+    /// The sources read, each by the part of its tiles' URLs that names it (`Regrid::asked`): a few for a map, kept
+    /// for the worker's life
+    static SOURCES: RefCell<HashMap<String, Rc<Regrid>>> = RefCell::new(HashMap::new());
+}
+
+/// The source named by the part `named` of a tile's URL, read the first time
+fn source(named: &str) -> Result<Rc<Regrid>, String> {
+    if let Some(known) = SOURCES.with_borrow(|sources| sources.get(named).cloned()) {
+        return Ok(known);
+    }
+
+    let read = Rc::new(Regrid::of_source(named)?);
+
+    SOURCES.with_borrow_mut(|sources| sources.insert(named.to_owned(), Rc::clone(&read)));
+
+    Ok(read)
+}
 
 /// The tile at `url` (a `regrid:` URL, `Regrid::template`), made from its source's tiles, each read by `read` (its
 /// URL given: a promise of its bytes, undefined for none there): the bytes of a vector tile, undefined where the
@@ -25,9 +48,10 @@ pub async fn regridded_tile(
     url: String,
     #[wasm_bindgen(unchecked_param_type = "(url: string) => Promise<Uint8Array | undefined>")] read: Function,
 ) -> Result<JsValue, JsValue> {
-    let Some((regrid, tile)) = Regrid::of_url(&url).map_err(|e| JsError::new(&e))? else {
+    let Some((named, tile)) = Regrid::asked(&url).map_err(|e| JsError::new(&e))? else {
         return Err(JsError::new(&format!("isard: {url}: not a tile of a source in another grid")).into());
     };
+    let regrid = source(named).map_err(|e| JsError::new(&e))?;
     let sources = regrid.sources(tile);
     let reads = Array::new();
 

@@ -1,11 +1,10 @@
 /**
  * The OGC APIs: a style's source from an OGC API - Tiles tileset (its metadata read by the services module,
- * `ogcTiles`). A vector tileset in another tile matrix set is named by a `regrid:` tile URL, written by the services
- * module, which whoever reads the tiles (the map's workers, through the vector tiles module) makes Web Mercator tiles
+ * `ogcTiles`). A vector tileset in another tile matrix set is named by a `regrid:` tile URL, which `ogcTiles` gives with
+ * it, which whoever reads the tiles (the map's workers, through the vector tiles module) makes Web Mercator tiles
  * from (`isard_layers::vector_tiles::regrid`).
  */
 
-import { servicesModule } from '../services/module.ts';
 import { ogcTiles } from '../services/services.api.ts';
 
 /** What `ogcSource` asks for: of a list of tilesets, the one in `tileMatrixSet` (its id, `'WorldCRS84Quad'`, or its
@@ -41,6 +40,7 @@ export const ogcSource = async (
     dataType,
     attribution,
     grid,
+    regridded,
   } = await ogcTiles(String(url), { ...(signal ? { signal } : {}), ...(tileMatrixSet ? { tileMatrixSet } : {}) });
   const credit = attribution ? { attribution } : {};
 
@@ -48,15 +48,18 @@ export const ogcSource = async (
     throw new Error(`isard: ${String(url)}: a map tileset in another grid than Web Mercator is ogcMapTiles'`);
   }
   if (grid) {
-    // The source's URL and the map zooms its matrices span; refused if its CRS is not built in
-    const services = await servicesModule();
-    const source = JSON.parse(services.regriddedSource(template, JSON.stringify(grid))) as {
-      tiles: string;
-      minzoom: number;
-      maxzoom: number;
-    };
+    // Its tiles as Web Mercator ones (the `regrid:` URL the services module wrote) and the map zooms they span
+    if (!regridded) {
+      throw new Error(`isard: ${String(url)}: vector tiles in the grid of ${grid.crs}: a CRS built into isard only`);
+    }
 
-    return { type: 'vector', tiles: [source.tiles], minzoom: source.minzoom, maxzoom: source.maxzoom, ...credit };
+    return {
+      type: 'vector',
+      tiles: [regridded.url],
+      minzoom: regridded.minZoom,
+      maxzoom: regridded.maxZoom,
+      ...credit,
+    };
   }
 
   return dataType === 'vector'

@@ -88,40 +88,67 @@ impl Regrid {
 
     /// The tile URL template (`{z}`, `{x}`, `{y}` those of Web Mercator) that names the source of tiles at `tiles` in
     /// the grid `set`
-    #[must_use]
-    pub fn template(tiles: &str, set: &TileMatrixSet) -> String {
+    ///
+    /// # Errors
+    ///
+    /// The grid cannot be written as JSON (a number that is not finite)
+    pub fn template(tiles: &str, set: &TileMatrixSet) -> Result<String, String> {
         let described = Described {
             tiles: tiles.to_owned(),
             grid: set.clone(),
         };
-        let json = serde_json::to_string(&described).unwrap_or_default();
+        let json = serde_json::to_string(&described)
+            .map_err(|e| format!("isard: vector tiles in the grid of {}: {e}", set.crs))?;
 
-        format!("{SCHEME}{}/{{z}}/{{x}}/{{y}}", encode_component(&json))
+        Ok(format!("{SCHEME}{}/{{z}}/{{x}}/{{y}}", encode_component(&json)))
     }
 
-    /// The source `url` names and the Mercator tile (level, column, row) it asks of it; none for a URL that is not a
-    /// source in another grid's
+    /// What the URL of a tile of a source in another grid asks: the part of it that names the source (`of_source`,
+    /// the same for every tile of the source: what to keep a source read by) and the Mercator tile; none for a URL
+    /// that is not such a tile's
     ///
     /// # Errors
     ///
-    /// A URL of such a source that `template` did not write, or as `new`
-    pub fn of_url(url: &str) -> Result<Option<(Self, MercatorTile)>, String> {
+    /// A URL of such a source that `template` did not write
+    pub fn asked(url: &str) -> Result<Option<(&str, MercatorTile)>, String> {
         let Some(named) = url.strip_prefix(SCHEME) else {
             return Ok(None);
         };
-        let unreadable = || format!("isard: {url}: not the URL of a tile of a source in another grid");
         let parts: Vec<&str> = named.split('/').collect();
         let &[source, z, x, y] = parts.as_slice() else {
-            return Err(unreadable());
+            return Err(unreadable(url));
         };
         let (Ok(z), Ok(x), Ok(y)) = (z.parse(), x.parse(), y.parse()) else {
-            return Err(unreadable());
+            return Err(unreadable(url));
         };
+
+        Ok(Some((source, (z, x, y))))
+    }
+
+    /// The source a URL names by its part `source` (`asked`): its JSON read and its grid made ready, once for all of
+    /// its tiles by whoever keeps it
+    ///
+    /// # Errors
+    ///
+    /// Not what `template` wrote, or as `new`
+    pub fn of_source(source: &str) -> Result<Self, String> {
         let described: Described = decode_component(source)
             .and_then(|json| serde_json::from_str(&json).ok())
-            .ok_or_else(unreadable)?;
+            .ok_or_else(|| unreadable(source))?;
 
-        Ok(Some((Self::new(&described.tiles, &described.grid)?, (z, x, y))))
+        Self::new(&described.tiles, &described.grid)
+    }
+
+    /// The source a tile URL template names (`template`); none for the template of tiles in Web Mercator
+    ///
+    /// # Errors
+    ///
+    /// As `of_source`
+    pub fn of_template(template: &str) -> Result<Option<Self>, String> {
+        template
+            .strip_prefix(SCHEME)
+            .map(|named| Self::of_source(named.split('/').next().unwrap_or_default()))
+            .transpose()
     }
 
     /// The map zooms the source spans: smallest, largest (`Reprojection::zooms`)
@@ -135,16 +162,12 @@ impl Regrid {
     /// the source has nothing
     #[must_use]
     pub fn sources(&self, (z, x, y): MercatorTile) -> Vec<SourceTile> {
+        if self.grid.outside_bounds((z, x, y)) {
+            return Vec::new();
+        }
+
         let tiles = f64::from(1_u32 << z.min(31));
         let lon_lat_at = |u: f64, v: f64| lon_lat(DVec2::new((f64::from(x) + u) / tiles, (f64::from(y) + v) / tiles));
-
-        if let Some([west, south, east, north]) = self.grid.bounds {
-            let (north_west, south_east) = (lon_lat_at(0.0, 0.0), lon_lat_at(1.0, 1.0));
-
-            if south_east.x <= west || north_west.x >= east || north_west.y <= south || south_east.y >= north {
-                return Vec::new();
-            }
-        }
 
         // The box of the CRS around the tile and its buffer, from points along its edges and inside
         let margin = BUFFER / EXTENT;
@@ -159,14 +182,7 @@ impl Regrid {
             return Vec::new();
         };
         let across = (spanned[2] - spanned[0]).max(spanned[3] - spanned[1]);
-        let off = |m: &Matrix| (m.resolution * m.tile_width / across).log2().abs();
-        let nearest = (1..self.grid.matrices.len()).fold(0, |found, level| {
-            if off(&self.grid.matrices[level]) < off(&self.grid.matrices[found]) {
-                level
-            } else {
-                found
-            }
-        });
+        let nearest = self.grid.nearest_level(across, |m| m.resolution * m.tile_width);
 
         self.grid
             .matrices
@@ -266,6 +282,11 @@ impl Regrid {
 
         Ok(tile)
     }
+}
+
+/// What a URL of a source in another grid that `Regrid::template` did not write is refused with
+fn unreadable(url: &str) -> String {
+    format!("isard: {url}: not the URL of a tile of a source in another grid")
 }
 
 /// The tiles of `matrix` a box of its CRS spans (first column, first row, last column, last row), within its size and
@@ -388,14 +409,20 @@ mod tests {
         tile
     }
 
-    /// Mercator tile `tile` of the source in `grid`, read back: its layers and the source tiles it was made from
-    fn made(grid: &TileMatrixSet, tile: (u8, u32, u32)) -> (Vec<mvt::TileLayer>, Vec<String>) {
-        let (z, x, y) = tile;
-        let url = Regrid::template(TILES, grid)
+    /// The URL of Mercator tile `tile` of the source in `grid`
+    fn url_of(grid: &TileMatrixSet, (z, x, y): MercatorTile) -> String {
+        Regrid::template(TILES, grid)
+            .unwrap()
             .replace("{z}", &z.to_string())
             .replace("{x}", &x.to_string())
-            .replace("{y}", &y.to_string());
-        let (regrid, asked) = Regrid::of_url(&url).unwrap().unwrap();
+            .replace("{y}", &y.to_string())
+    }
+
+    /// Mercator tile `tile` of the source in `grid`, read back: its layers and the source tiles it was made from
+    fn made(grid: &TileMatrixSet, tile: MercatorTile) -> (Vec<mvt::TileLayer>, Vec<String>) {
+        let url = url_of(grid, tile);
+        let (source, asked) = Regrid::asked(&url).unwrap().unwrap();
+        let regrid = Regrid::of_source(source).unwrap();
         let sources = regrid.sources(asked);
         let bodies: Vec<Vec<u8>> = sources.iter().map(|source| source_tile(&source.url)).collect();
         let bytes = regrid.tile(asked, &sources, &bodies).unwrap();
@@ -419,9 +446,27 @@ mod tests {
 
     #[test]
     fn another_url_is_not_one() {
-        assert!(Regrid::of_url("https://example.org/1/2/3.pbf").unwrap().is_none());
-        assert!(Regrid::of_url("regrid:%7B%7D/1/2/3").is_err());
-        assert!(Regrid::of_url("regrid:x/1/2").is_err());
+        assert!(Regrid::asked("https://example.org/1/2/3.pbf").unwrap().is_none());
+        assert!(
+            Regrid::of_template("https://example.org/{z}/{x}/{y}.pbf")
+                .unwrap()
+                .is_none()
+        );
+        assert!(Regrid::of_source("%7B%7D").is_err());
+        assert!(Regrid::asked("regrid:x/1/2").is_err());
+    }
+
+    #[test]
+    fn every_tile_of_a_source_names_it_by_the_same_part_of_its_url() {
+        let grid = lon_lat_grid(None);
+        let template = Regrid::template(TILES, &grid).unwrap();
+        let urls = [url_of(&grid, (4, 12, 6)), url_of(&grid, (2, 3, 1))];
+        let (first, _) = Regrid::asked(&urls[0]).unwrap().unwrap();
+        let (second, tile) = Regrid::asked(&urls[1]).unwrap().unwrap();
+
+        assert_eq!((first, tile), (second, (2, 3, 1)));
+        assert!(Regrid::of_template(&template).unwrap().is_some());
+        assert_eq!(Regrid::of_source(first).unwrap().sources(tile).len(), 4);
     }
 
     #[test]

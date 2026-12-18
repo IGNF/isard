@@ -205,6 +205,7 @@ export {
   type OgcCollection,
   type OgcDataType,
   type OgcMapTiles,
+  type OgcRegriddedTiles,
   type OgcTiles,
   ogcCollections,
   ogcFeatures,

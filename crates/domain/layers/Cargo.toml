@@ -17,6 +17,8 @@ bytemuck = { version = "1", features = ["derive"] }
 # The buildings' roofs triangulated (`city::extrusion`)
 earcut = "0.4"
 # A network's nodes read as points where they came, no copy (`networks::layer`)
+# The source tiles of a vector tile in another grid downloaded together (`vector_tiles::task`)
+futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 glam = { workspace = true, features = ["bytemuck"] }
 isard-data = { path = "../../technique/data" }
 isard-geodesy = { path = "../geodesy" }

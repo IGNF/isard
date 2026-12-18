@@ -1,9 +1,11 @@
 /** The vector basemap worker, driven through its messages: a recording Canvas 2D, vector tiles written by hand */
 
 import { afterAll, afterEach, beforeEach, describe, expect, jest, mock, spyOn, test } from 'bun:test';
+import { ogcSource } from '../../src/cartography/ogcapi.ts';
 import { recoverFromTrap } from '../../src/decoding/basemap/module.ts';
 import type { BasemapRequest, BasemapResponse, BasemapWork, TileVectors } from '../../src/decoding/basemap/protocol.ts';
 import { cacheShare, image } from '../../src/decoding/basemap/tiles.ts';
+import { setServicesUrl } from '../../src/services/module.ts';
 import type { StyleLayer } from '../../src/style/vectorstyle.ts';
 import type { RoofMode } from '../../src/types.api.ts';
 import { readVectorTile, vectorTilesMemory } from '../../src/wasm/isard_vector_tiles.js';
@@ -855,24 +857,51 @@ describe('trees', () => {
       'https://t/isard_regrid_bg.wasm',
       await Bun.file(new URL('../../src/wasm/isard_regrid_bg.wasm', import.meta.url)).bytes(),
     );
-    // Longitudes and latitudes, level 0 alone, named as the services module names it for `ogcSource`
-    // (`isard_layers::vector_tiles::regrid::Regrid::template`)
-    const source = {
-      tiles: 'https://s/{z}/{y}/{x}.pbf',
-      grid: {
-        crs: 'EPSG:4326',
-        matrices: [
-          { id: '0', resolution: 180 / 256, origin: [-180, 90], tileWidth: 256, tileHeight: 256, matrixWidth: 2 },
+    // Longitudes and latitudes, level 0 alone, as an OGC API - Tiles tileset: its source as `ogcSource` gives it to a
+    // style, the services module loaded from the same server
+    const json = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
+
+    tiles.set(
+      'https://t/isard_services_bg.wasm',
+      await Bun.file(new URL('../../src/wasm/isard_services_bg.wasm', import.meta.url)).bytes(),
+    );
+    setServicesUrl('https://t/isard_services_bg.wasm');
+    tiles.set(
+      'https://s/tiles/WorldCRS84Quad',
+      json({
+        dataType: 'vector',
+        tileMatrixSetURI: 'http://www.opengis.net/def/tilematrixset/OGC/1.0/WorldCRS84Quad',
+        links: [
+          {
+            rel: 'http://www.opengis.net/def/rel/ogc/1.0/tiling-scheme',
+            href: 'https://s/tileMatrixSets/WorldCRS84Quad',
+          },
+          {
+            rel: 'item',
+            type: 'application/vnd.mapbox-vector-tile',
+            href: 'https://s/{tileMatrix}/{tileRow}/{tileCol}.pbf',
+            templated: true,
+          },
         ],
-      },
-    };
+      }),
+    );
+    tiles.set(
+      'https://s/tileMatrixSets/WorldCRS84Quad',
+      json({
+        id: 'WorldCRS84Quad',
+        crs: 'http://www.opengis.net/def/crs/OGC/1.3/CRS84',
+        tileMatrices: [{ id: '0', cellSize: 180 / 256, pointOfOrigin: [-180, 90], matrixWidth: 2, matrixHeight: 1 }],
+      }),
+    );
+
+    const source = await ogcSource('https://s/tiles/WorldCRS84Quad');
     const key = 'regridded';
 
     await onmessage({
       data: {
         type: 'init',
         key,
-        tiles: `regrid:${encodeURIComponent(JSON.stringify(source))}/{z}/{x}/{y}`,
+        tiles: source.tiles[0] ?? '',
         maxzoom: 0,
         layers: [{ id: 'wood', type: 'fill', source: 'planet', 'source-layer': 'landcover' }],
         rasters: {},

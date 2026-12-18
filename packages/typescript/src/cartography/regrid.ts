@@ -8,14 +8,8 @@
 import initRegrid, { __wbg_reset_state, regriddedTile as made } from '../wasm/isard_regrid.js';
 import { moduleBeside } from './module-beside.ts';
 
-/** The regrid module, loaded once; it makes no request of its own, so the page's request rules are not its concern */
-const regrid = moduleBeside({
-  file: 'isard_regrid_bg.wasm',
-  init: initRegrid,
-  reset: __wbg_reset_state,
-  setRequestHeaders: () => undefined,
-  setUrlCheck: () => undefined,
-});
+/** The regrid module, loaded once; it makes no request of its own, so it takes no request rules */
+const regrid = moduleBeside({ file: 'isard_regrid_bg.wasm', init: initRegrid, reset: __wbg_reset_state });
 
 /** Whether a URL names a tile of a source in another grid (`regrid:<source>/{z}/{x}/{y}`) */
 export const isRegriddedTile = (url: string): boolean => url.startsWith('regrid:');

@@ -16,9 +16,11 @@ use crate::labels::tile::{GlyphRange, GlyphRanges, TileLabels};
 use crate::maplibre_style::json::Json;
 use crate::maplibre_style::{self, Style};
 use crate::xyz::download::download_or_read;
+use futures_util::future::try_join_all;
 use glam::DVec2;
 use isard_map::camera::tiles::key_tile;
 use isard_system::{Clock, Fetch, IntoBytes, Priority};
+use std::sync::OnceLock;
 
 /// What every task of a vector tile layer reads: its style's layers drawn (compiled), its source's tile URL and deepest
 /// level, how its buildings' roofs are made
@@ -34,6 +36,10 @@ pub struct TaskStyle {
     pub roofs: RoofMode,
     /// Its labels, when the layer shows them: each task labels its tile
     pub labels: Option<TaskLabels>,
+    /// Its source where its tiles are in another grid (`regrid`), read from `tiles` by the first task that downloads
+    /// its source tile itself (`download_and_run`: the native threads) and kept for the next ones; the page's workers
+    /// keep theirs in the regrid module
+    regrid: OnceLock<Result<Option<Regrid>, String>>,
 }
 
 /// What the tasks of a layer showing labels read: its labels' style layers, the glyph ranges of their fonts (read as
@@ -100,6 +106,7 @@ impl TaskStyle {
                 glyphs: GlyphRanges::new(labels.get("glyphs").and_then(Json::as_str).unwrap_or_default()),
                 roofs: matches!(labels.get("roofs"), Some(Json::Bool(true))),
             }),
+            regrid: OnceLock::new(),
         })
     }
 
@@ -211,7 +218,7 @@ pub async fn download_and_run<F: Fetch<Body: AsRef<[u8]> + IntoBytes + for<'a> F
 ) -> Result<Vec<u64>, String> {
     let task = VectorTileTask::from_bytes(input)?;
     let url = style.source_url(&task);
-    let body = source_bytes(fetch, clock, &url).await?;
+    let body = source_bytes(fetch, clock, style, &url).await?;
     let source = body.as_ref().map_or(&[][..], AsRef::as_ref);
     let (packed, _, _, missing) = run_labelled((style, task.version), &task, source, &[])?;
 
@@ -228,11 +235,12 @@ pub async fn download_and_run<F: Fetch<Body: AsRef<[u8]> + IntoBytes + for<'a> F
 }
 
 /// The bytes of the source tile at `url`, downloaded or read from its file (`download::download_or_read`); a tile of a
-/// source in another grid (`regrid`) made from that source's tiles, each downloaded or read the same way. None where
-/// the source has nothing
+/// source in another grid (`regrid`, the source read once for the style) made from that source's tiles, downloaded or
+/// read the same way, all together. None where the source has nothing
 async fn source_bytes<F: Fetch<Body: AsRef<[u8]> + IntoBytes + for<'a> From<&'a [u8]>>>(
     fetch: &F,
     clock: &impl Clock,
+    style: &TaskStyle,
     url: &str,
 ) -> Result<Option<F::Body>, String> {
     let read = async |url: &str| {
@@ -240,16 +248,15 @@ async fn source_bytes<F: Fetch<Body: AsRef<[u8]> + IntoBytes + for<'a> From<&'a 
             .await
             .map_err(|e| format!("{url}: {e}"))
     };
-    let Some((regrid, tile)) = Regrid::of_url(url)? else {
+    let Some((_, tile)) = Regrid::asked(url)? else {
+        return read(url).await;
+    };
+    let regrid = style.regrid.get_or_init(|| Regrid::of_template(&style.tiles));
+    let Some(regrid) = regrid.as_ref().map_err(Clone::clone)? else {
         return read(url).await;
     };
     let sources = regrid.sources(tile);
-    let mut bodies = Vec::with_capacity(sources.len());
-
-    for source in &sources {
-        bodies.push(read(&source.url).await?);
-    }
-
+    let bodies = try_join_all(sources.iter().map(|source| read(&source.url))).await?;
     let bodies: Vec<&[u8]> = bodies
         .iter()
         .map(|body| body.as_ref().map_or(&[][..], AsRef::as_ref))
@@ -563,7 +570,7 @@ mod tests {
         };
         let json = TaskStyle::to_json(
             r##"[{"id":"land","type":"fill","source-layer":"land","paint":{"fill-color":"#080"}}]"##,
-            &Regrid::template("https://s/{z}/{y}/{x}.pbf", &grid),
+            &Regrid::template("https://s/{z}/{y}/{x}.pbf", &grid).expect("a template"),
             14,
             RoofMode::Data,
         );

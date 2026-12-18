@@ -1166,6 +1166,7 @@ dependencies = [
  "criterion",
  "earcut",
  "flate2",
+ "futures-util",
  "glam",
  "image-webp",
  "isard-analysis",
