@@ -338,7 +338,10 @@ export const BUDGETS = {
   //      measured (its WebAssembly 75 KB raw)
   // 58.6 the proj4 reader moved here from the geodesy module (slice 10.2), its numbers read by the WKT's parser of
   //      decimals: 55.8 KB measured (its WebAssembly 90 KB raw)                                              +8.2
-  isard_geodesy_texts: 58.6,
+  // 62.0 the coordinates control's text written there (slice 25.3: `isard_widgets::coordinates` on
+  //      `isard_geodesy::coordinate_text`, the texts handed back as strings), here rather than in the map module that
+  //      every map compiles: 59.0 KB measured (its WebAssembly 95 KB raw)                                   +3.4
+  isard_geodesy_texts: 62.0,
   /** The features module (bindings/features on crates/technique/data: a GeoArrow table's geometry column read from its
    * buffers, WKB included), embedded in base64 in a module of the package and compiled with the first table a feature
    * layer is given, with its bindings */
@@ -367,7 +370,9 @@ export const BUDGETS = {
   //      measured, the basemaps' seas and former names (#700) and the template at a time
   // 43.3 kept when a drone video's KLV metadata and the panoramas' walk moved into Rust (slice 24.3): in the imagery
   //      module, not here (107.2 KB with them and serde_json), so that the first map compiles no more than before
-  isard_map: 43.3,
+  // 45.8 the minimap's view and outline there (slice 25.6, `isard_widgets::minimap`): 43.6 KB measured, +0.5 KB (two
+  //      functions and their records; the coordinates' text went to the geodesy texts module instead)        +2.5
+  isard_map: 45.8,
   /** The imagery module (bindings/imagery on crates/domain/layers' imagery: a drone video's KLV metadata read and its
    * cameras, the panoramas' walk), embedded in base64 in a module of the package and compiled at its first call, with
    * its bindings */

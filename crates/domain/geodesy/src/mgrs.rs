@@ -6,6 +6,7 @@
 //! MGRS: the same with its latitude band (C to X, 8° each, X 12°), its 100 km square (two letters) and its digits
 //! within it (1 to 5 each: 10 km to 1 m). Between 80° S and 84° N: the polar caps (UPS) are not written.
 
+use crate::coordinate_text;
 use crate::projection::{Ellipsoid, Transverse};
 use glam::DVec2;
 use std::fmt::{self, Write as _};
@@ -222,6 +223,22 @@ pub fn to_mgrs(lon: f64, lat: f64, precision: u32) -> Result<String, MgrsError> 
     Ok(text)
 }
 
+/// A UTM position as one line, its eastings and northings to the metre (`31N 448252 5411954`)
+#[must_use]
+pub fn utm_text(utm: &Utm) -> String {
+    let hemisphere = match utm.hemisphere {
+        Hemisphere::North => 'N',
+        Hemisphere::South => 'S',
+    };
+
+    format!(
+        "{}{hemisphere} {} {}",
+        utm.zone,
+        coordinate_text::plain(utm.easting, 0),
+        coordinate_text::plain(utm.northing, 0)
+    )
+}
+
 /// The parts of an MGRS text: zone, band, column and row letters, then its two groups of digits
 struct MgrsText {
     zone: u32,
@@ -385,6 +402,18 @@ mod tests {
         assert_eq!(utm_zone(-180.0, 0.0), 1);
         assert_eq!(utm_zone(179.99, 0.0), 60);
         assert_eq!([-80.0, 0.0, 48.9, 83.0].map(latitude_band), ['C', 'N', 'U', 'X']);
+    }
+
+    #[test]
+    fn utm_written_to_the_metre() {
+        let utm = Utm {
+            zone: 31,
+            hemisphere: Hemisphere::North,
+            easting: 448_251.6,
+            northing: 5_411_954.2,
+        };
+
+        assert_eq!(utm_text(&utm), "31N 448252 5411954");
     }
 
     #[test]

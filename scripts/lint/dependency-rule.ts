@@ -25,6 +25,7 @@ const PURE = [
   'isard-map',
   'isard-layers',
   'isard-services',
+  'isard-widgets',
   'isard-analysis',
   'isard-graphic-engine',
   'isard-core',

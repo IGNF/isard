@@ -4,6 +4,7 @@
  */
 
 import type { FeatureCollection } from '../data/features.ts';
+import { minimapOutline, minimapView } from '../map/module.api.ts';
 import { GeoMap } from '../map.ts';
 import type { Basemap } from '../types.ts';
 import type { Control } from './controls.ts';
@@ -19,28 +20,16 @@ export interface MinimapOptions {
   color?: string;
 }
 
-/** The outline of `[west, south, east, north]` */
-const outline = ([west, south, east, north]: [number, number, number, number]): FeatureCollection => ({
-  type: 'FeatureCollection',
-  features: [
-    {
-      type: 'Feature',
-      properties: {},
-      geometry: {
-        type: 'Polygon',
-        coordinates: [
-          [
-            [west, south],
-            [east, south],
-            [east, north],
-            [west, north],
-            [west, south],
-          ],
-        ],
-      },
-    },
-  ],
-});
+/** The outline of what `map` shows, as lines for the minimap: the ring `minimapOutline` closes round its bounds */
+const outline = (map: GeoMap): FeatureCollection => {
+  const ring = minimapOutline(...map.getBounds());
+  const corners = [0, 2, 4, 6, 8].map((i): [number, number] => [ring[i] ?? 0, ring[i + 1] ?? 0]);
+
+  return {
+    type: 'FeatureCollection',
+    features: [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [corners] } }],
+  };
+};
 
 /** A flat map a few levels out, following the map, the view outlined on it */
 export class MinimapControl implements Control {
@@ -61,10 +50,11 @@ export class MinimapControl implements Control {
     element.style.height = `${size}px`;
     element.setAttribute('aria-hidden', 'true');
 
+    // The minimap's view and outline are the widgets' (`isard_widgets::minimap`), in the map module
     const cameraOf = () => {
       const { center, zoom } = map.getCamera();
 
-      return { center, zoom: Math.max(0, zoom - zoomOffset), pitch: 0, bearing: 0 };
+      return minimapView(center, zoom, zoomOffset);
     };
 
     GeoMap.create(element, {
@@ -83,10 +73,10 @@ export class MinimapControl implements Control {
 
         state.mini = mini;
 
-        const view = mini.addLines({ data: outline(map.getBounds()), color, width: 2 });
+        const view = mini.addLines({ data: outline(map), color, width: 2 });
         const follow = () => {
           mini.setCamera(cameraOf());
-          view.setData(outline(map.getBounds()));
+          view.setData(outline(map));
         };
 
         state.offs.push(map.on('move', follow), map.on('resize', follow));

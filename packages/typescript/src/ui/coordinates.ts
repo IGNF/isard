@@ -1,6 +1,12 @@
 /** The coordinates under the pointer in a CRS (Lambert-93 by default), written in a corner, copied by a click */
 
-import { type CrsLike, getCrs, toMgrs, toUtm } from '../geodesy/geodesy.api.ts';
+import {
+  type CrsLike,
+  coordinatesText,
+  getCrs,
+  mgrsCoordinatesText,
+  utmCoordinatesText,
+} from '../geodesy/geodesy.api.ts';
 import type { GeoMap } from '../map.ts';
 import type { Control } from './controls.ts';
 
@@ -13,10 +19,6 @@ export interface CoordinatesOptions {
   /** Decimals of a projected CRS's coordinates (default 0: metres); of degrees, 6 */
   decimals?: number;
 }
-
-/** A number written with spaces between its thousands, `decimals` after its point */
-const number = (value: number, decimals: number) =>
-  value.toLocaleString('fr-FR', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 
 /** The pointer's position in a CRS, updated as it moves over the map; a click on the control copies it */
 export class CoordinatesControl implements Control {
@@ -41,30 +43,20 @@ export class CoordinatesControl implements Control {
     element.title = 'Copy the coordinates';
     element.textContent = label;
 
-    const write = ([lon, lat]: [number, number]) => {
-      if (military) {
-        let text = '';
-
-        try {
-          const utm = toUtm([lon, lat]);
-
-          text =
-            name === 'MGRS'
-              ? toMgrs([lon, lat])
-              : `${utm.zone}${utm.hemisphere} ${Math.round(utm.easting)} ${Math.round(utm.northing)}`;
-        } catch {
-          // The polar caps: none
-        }
-        element.textContent = `${name} ${text || '–'}`;
-        element.dataset.value = text;
-
-        return;
-      }
+    // The texts are the widgets' (`isard_widgets::coordinates`), in the geodesy texts module: shown, then copied
+    const textsOf = ([lon, lat]: [number, number]): string[] => {
+      if (name === 'MGRS') return mgrsCoordinatesText([lon, lat]);
+      if (name === 'UTM') return utmCoordinatesText([lon, lat]);
 
       const [x = 0, y = 0] = geographic ? [lon, lat] : crs.forward([lon, lat]);
 
-      element.textContent = `${label ? `${label} ` : ''}${geographic ? 'lon' : 'X'} ${number(x, decimals)}  ${geographic ? 'lat' : 'Y'} ${number(y, decimals)}`;
-      element.dataset.value = `${x.toFixed(decimals)} ${y.toFixed(decimals)}`;
+      return coordinatesText(label, geographic, x, y, decimals);
+    };
+    const write = (lonLat: [number, number]) => {
+      const [shown = '', copied = ''] = textsOf(lonLat);
+
+      element.textContent = shown;
+      element.dataset.value = copied;
     };
 
     element.addEventListener('click', () => {

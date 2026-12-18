@@ -202,7 +202,7 @@ export type {
   LoadedLayerSpec,
   WithDataUrl,
 } from './map/layer-spec.ts';
-export { type SunPosition, sunPosition } from './map/module.api.ts';
+export { lengthLabel, roundLength, type SunPosition, sunPosition } from './map/module.api.ts';
 export type { MapXRSession, XROptions, XRPlacement, XRSelectEvent } from './map/xr.ts';
 export { GeoMap, type LayerSpec } from './map.ts';
 export { NetworkLayer } from './networks/network.ts';
@@ -376,7 +376,7 @@ export {
   type PopupEvents,
   type PopupOptions,
 } from './ui/overlay.ts';
-export { lengthLabel, roundLength, ScaleControl, type ScaleOptions } from './ui/scale.ts';
+export { ScaleControl, type ScaleOptions } from './ui/scale.ts';
 export { SearchControl, type SearchOptions, typedCoordinates } from './ui/search.ts';
 export { TimeControl, type TimeControlOptions } from './ui/time.ts';
 export { type AllowedOriginsOptions, setAllowedOrigins, setRequestHeaders } from './util/requests.ts';

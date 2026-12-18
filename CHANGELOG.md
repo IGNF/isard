@@ -586,6 +586,16 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   the horizon. At most 64 pages are composed again a frame (a burst of
   tiles arriving, an opacity dragged), the others a frame or a few later; a new page is composed at once. The models'
   and pictures' mipmaps on wgpu are computed the same way (compute instead of a render pass a level).
+- The scale bar's length, width and text are computed in Rust by the new crate `isard-widgets` (`scale`), through the
+  map module (`scaleBar`, `lengthLabel`, `roundLength`); its round length is the coordinate grids' too
+  (`isard_map::camera::scale`), written once. `roundLength` and `lengthLabel` keep their names and results. The time
+  control's notch is the map's `stepAtOrBefore`, no longer a copy of it.
+- The coordinates control's text is written in Rust (`isard_widgets::coordinates`, through the geodesy texts module,
+  which a CRS has compiled at the page's idle): its numbers by `isard_geodesy::coordinate_text`, the same writing as
+  the CRS grids' labels, UTM by `isard_geodesy::mgrs::utm_text`. Same texts as before, except a position the CRS
+  cannot convert (Web Mercator's infinities), now a dash with nothing to copy instead of `∞`.
+- The minimap's view (the map's centre a few levels out, flat and north up) and the outline of what the map shows are
+  computed in Rust (`isard_widgets::minimap`, through the map module); the control keeps the second map and its click.
 
 ### Added
 

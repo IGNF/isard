@@ -8,8 +8,8 @@ architecture in the same repository:
   folder per level, a crate's level being its folder:
   - [`domain/`](domain/): what to show and by which rules; today [`geodesy`](domain/geodesy/) (ellipsoids, geoid,
     projections, ECEF and east-north-up frames), [`layers`](domain/layers/) (the vector tiles' MVT read into
-    columns, their MapLibre style) and [`services`](domain/services/) (geocoding, routes, altitudes, catalogs, the
-    Géoplateforme's by default);
+    columns, their MapLibre style), [`services`](domain/services/) (geocoding, routes, altitudes, catalogs, the
+    Géoplateforme's by default) and [`widgets`](domain/widgets/) (the widgets' logic: the scale bar);
   - [`technique/`](technique/): how to draw or compute, without knowing what a map is; today
     [`graphic-engine`](technique/graphic-engine/) (the protobuf reader, the geometry made ready for the GPU, the
     renderer's draw lists, materials and frame graph, the WGSL of every module, a vector tile's styles packed into

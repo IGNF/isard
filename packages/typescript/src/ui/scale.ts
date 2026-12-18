@@ -1,5 +1,7 @@
-/** The scale bar: a round length (1, 2 or 5 times a power of ten) and its width on the map, at its center */
+/** The scale bar: a round length (1, 2 or 5 times a power of ten) and its width on the map, at its center; the map
+ * module computes both and the text (`isard_widgets::scale`), this control draws them */
 
+import { lengthLabel, scaleBar } from '../map/module.api.ts';
 import type { GeoMap } from '../map.ts';
 import type { Control } from './controls.ts';
 
@@ -7,19 +9,6 @@ export interface ScaleOptions {
   /** Longest bar, CSS pixels (default 100) */
   maxWidth?: number;
 }
-
-/** The round length shown for at most `metres` (1, 2 or 5 times a power of ten). Written twice until the widgets'
- * slice: `isard_layers::coordinate_grids::crs::round_length` is the same rule, for the CRS grids' steps; both go to
- * `isard-widgets` (slice 25 of the migration), the scale not loading the grids' module for it */
-export const roundLength = (metres: number): number => {
-  const power = 10 ** Math.floor(Math.log10(metres));
-  const step = [5, 2, 1].find((s) => s * power <= metres) ?? 1;
-
-  return step * power;
-};
-
-/** A length for its label: metres under 1 km, kilometres from there */
-export const lengthLabel = (metres: number): string => (metres >= 1000 ? `${metres / 1000} km` : `${metres} m`);
 
 /** A bar of a round length at the center of the map, updated as it moves; hidden where the center sees no ground */
 export class ScaleControl implements Control {
@@ -37,15 +26,13 @@ export class ScaleControl implements Control {
     element.setAttribute('aria-hidden', 'true');
 
     const update = () => {
-      const perPixel = map.metersPerPixel();
+      const bar = scaleBar(map.metersPerPixel() ?? Number.NaN, this.maxWidth);
 
-      element.hidden = perPixel === undefined || !(perPixel > 0);
-      if (element.hidden || perPixel === undefined) return;
+      element.hidden = Number.isNaN(bar.width);
+      if (element.hidden) return;
 
-      const length = roundLength(perPixel * this.maxWidth);
-
-      element.style.width = `${Math.round(length / perPixel)}px`;
-      element.textContent = lengthLabel(length);
+      element.style.width = `${bar.width}px`;
+      element.textContent = lengthLabel(bar.length);
     };
     const offs = [map.on('move', update), map.on('resize', update), map.on('idle', update)];
 
