@@ -27,17 +27,19 @@ middle = (
     ORIGIN[1] + 1.75 / 110574,
 )
 # A box over the house, along its walls, from 1.2 m above its ground floor to over its roof: a plan's cut. A cylinder
-# around it: shape="cylinder", radius=8 in place of width, length and heading; a plot: shape="polygon",
-# polygon=[[lon, lat], ...] (3 to 16 vertices) in place of position
+# around it: "shape": "cylinder", "radius": 8 in place of width, length and heading; a plot: "shape": "polygon",
+# "polygon": [[lon, lat], ...] (3 to 16 vertices) in place of position
 m.set_clip_volume(
-    shape="box",
-    position=middle,
-    altitude=1.2,
-    width=14,
-    length=12,
-    height=7,
-    heading=HEADING,
-    cut="inside",
-    handles=True,
+    {
+        "shape": "box",
+        "position": middle,
+        "altitude": 1.2,
+        "width": 14,
+        "length": 12,
+        "height": 7,
+        "heading": HEADING,
+        "cut": "inside",
+        "handles": True,
+    }
 )
 m
