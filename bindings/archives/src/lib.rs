@@ -1,13 +1,11 @@
 //! The archives module (`isard_archives_bg.wasm`): the tiles of a `PMTiles` archive or an `MBTiles` file
-//! (`pmtiles://<file>/{z}/{x}/{y}`, `mbtiles://…`) and of a NITF file's images (`nitf://<file>/<image>/{z}/{x}/{y}`,
-//! `isard-layers`' `xyz::nitf`, the file read whole), read in place by range requests through the page's or the
+//! (`pmtiles://<file>/{z}/{x}/{y}`, `mbtiles://…`), read in place by range requests through the page's or the
 //! worker's `fetch` (`isard-system::web`, with the page's request rules) and decompressed, by `isard-layers`'
 //! `xyz::archive`, the one reader of isard (natively too). Out of the vector tiles module, which every vector map
 //! loads: the page or a basemap worker loads it with its first file (`cartography/archives.ts`).
 
 use isard_layers::vector_tiles::basic_style::basic_style;
 use isard_layers::xyz::archive::{self, ArchivedTile};
-use isard_layers::xyz::nitf::{self, NitfTile};
 use isard_system::web::{Browser, FetchPriority, rules};
 use wasm_bindgen::prelude::*;
 
@@ -88,41 +86,6 @@ pub async fn archive_layer(url: String) -> Result<JsValue, JsError> {
         .map_err(|_| JsError::new("isard: an archive's layer could not be made"))?;
 
     Ok(object.into())
-}
-
-/// The images of the NITF file at `url` (absolute) as raster layers (`map.addNitf`, `isard_layers::xyz::nitf`), as
-/// JSON: for each image of the file, in its order, its tiles' `url` template, its `grid` and its `corners`; null for
-/// an image without corners
-///
-/// # Errors
-///
-/// `isard: <url>: …`: the file could not be read, or is not a NITF file
-#[wasm_bindgen(js_name = nitfLayers)]
-pub async fn nitf_layers(url: String) -> Result<String, JsError> {
-    let failed = |error: String| JsError::new(&format!("isard: {url}: {error}"));
-    let layers = nitf::layers(&Browser::new(None), &url).await.map_err(failed)?;
-
-    serde_json::to_string(&layers).map_err(|error| failed(error.to_string()))
-}
-
-/// The tile of an image of a NITF file at `url` (`nitf://<file>/<image>/{z}/{x}/{y}`) as a BMP picture, made from
-/// the image's blocks (the file read whole at `priority`, once, aborted with `signal`); undefined past the image
-///
-/// # Errors
-///
-/// `isard: <url>: …`: not such a URL, the file could not be read, or is not a NITF file
-#[wasm_bindgen(js_name = readNitfTile, unchecked_return_type = "Uint8Array<ArrayBuffer> | undefined")]
-pub async fn read_nitf_tile(
-    url: String,
-    priority: FetchPriority,
-    signal: web_sys::AbortSignal,
-) -> Result<JsValue, JsError> {
-    let tile = NitfTile::of_url(&url).ok_or_else(|| JsError::new(&format!("isard: {url}: not a nitf:// tile URL")))?;
-    let picture = nitf::tile(&Browser::new(Some(signal)), &tile, priority.into())
-        .await
-        .map_err(|error| JsError::new(&format!("isard: {url}: {error}")))?;
-
-    Ok(picture.map_or(JsValue::UNDEFINED, |bytes| js_sys::Uint8Array::from(&bytes[..]).into()))
 }
 
 /// A plain MapLibre style, as JSON, for vector tiles known only by their layers' names: `source` the JSON of its

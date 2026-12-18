@@ -6428,7 +6428,7 @@
           "api": {
             "ts": "number[]"
           },
-          "doc": "For a `grid` known by its corners alone (an image without a CRS, as a NITF image's): the longitudes and latitudes\nof the corners of the grid's unit square (x from 0 to 1 across, y from 0 to -1 down), top left, top right,\nbottom right then bottom left, the points between them placed bilinearly. The grid's `crs` is then not read",
+          "doc": "For a `grid` known by its corners alone (an image without a CRS, as a NITF image's): the longitudes and latitudes\nof the corners of the grid's unit square (x from 0 to 1 across, y from 0 to -1 down), top left, top right,\nbottom right then bottom left, the points between them placed bilinearly: the four corners of MapLibre's image\nsource (`coordinates`), flattened into eight numbers. The grid's `crs` is then not read",
           "name": "corners",
           "type": "Option<Page>"
         },

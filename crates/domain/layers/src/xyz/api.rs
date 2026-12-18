@@ -68,7 +68,8 @@ pub struct RasterOptions {
     pub grid: Option<Page>,
     /// For a `grid` known by its corners alone (an image without a CRS, as a NITF image's): the longitudes and latitudes
     /// of the corners of the grid's unit square (x from 0 to 1 across, y from 0 to -1 down), top left, top right,
-    /// bottom right then bottom left, the points between them placed bilinearly. The grid's `crs` is then not read
+    /// bottom right then bottom left, the points between them placed bilinearly: the four corners of MapLibre's image
+    /// source (`coordinates`), flattened into eight numbers. The grid's `crs` is then not read
     #[api(ts = "number[]")]
     pub corners: Option<Page>,
     /// Shallowest zoom of its tiles (default 0)

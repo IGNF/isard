@@ -28,7 +28,8 @@ import { postRequestTimings } from '../util/request-timing.ts';
 import { setRequestRules } from '../util/requests.ts';
 import { place } from '../city/worker/placed.ts';
 import { dropTaskStyle, setTaskStyle, tileVectors } from '../decoding/basemap/geometry.ts';
-import { nitfTilePicture, sendRulesToArchives } from '../cartography/archives.ts';
+import { sendRulesToArchives } from '../cartography/archives.ts';
+import { nitfTilePicture, sendRulesToNitf } from '../cartography/nitf.ts';
 import { loadVectorTilesModule, sendRulesToModule, vectorTilesModule } from '../decoding/basemap/module.ts';
 import type {
   BasemapReply,
@@ -118,6 +119,7 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
     setRequestRules(data.rules);
     sendRulesToModule();
     sendRulesToArchives();
+    sendRulesToNitf();
 
     return;
   }
