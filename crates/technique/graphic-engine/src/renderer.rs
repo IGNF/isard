@@ -47,6 +47,7 @@ pub mod splats;
 pub mod tiles;
 pub mod tiles3d;
 pub mod view;
+pub mod viewshed;
 
 use isard_data::style::{EncodedStyles, FeatureStyle, Primitive, TileStyles};
 

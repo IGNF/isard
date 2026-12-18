@@ -165,6 +165,16 @@ pub enum Material {
     /// The camera's depth of the solid scene copied off the frame into a smaller target, one pixel in a step each way
     /// (`Bindings::DepthCopy`), read back for what is under a screen point: over the screen
     DepthCopy,
+    /// A viewshed's observer compared with the camera's depth of the solid scene, off the frame into the observers'
+    /// accumulation, the larger kept (`viewshed`, `Bindings::Own`: the observer's slot, the camera's depth, its cube
+    /// of depths): over the screen
+    ViewshedCompare,
+    /// A viewshed's tint multiplied into the frame from the observers' accumulation (`viewshed`, `Bindings::Own`): a
+    /// filter over the screen
+    ViewshedTint,
+    /// A viewshed's coverage volume laid over the frame as a haze, after its tint (`viewshed`, `Bindings::Own`): a
+    /// filter over the screen
+    ViewshedVolume,
     /// A panorama's images laid over the frame where they see the solid scene, from the camera's depth of it
     /// (`projections::panorama`, `Bindings::Projected`): over the screen
     Panorama,
@@ -306,6 +316,8 @@ impl Material {
             | Self::Atmosphere
             | Self::Globe
             | Self::Shade
+            | Self::ViewshedTint
+            | Self::ViewshedVolume
             | Self::Edl
             | Self::SplatsCompose
             | Self::Panorama
@@ -319,6 +331,7 @@ impl Material {
             | Self::NetworkHeat
             | Self::HeatBlur
             | Self::DepthCopy
+            | Self::ViewshedCompare
             | Self::VectorGround
             | Self::VectorPixels { .. }
             | Self::RasterMask { .. }

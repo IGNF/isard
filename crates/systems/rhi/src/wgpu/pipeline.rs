@@ -128,8 +128,16 @@ pub const fn blend(blend: Blend) -> Option<wgpu::BlendState> {
             },
             alpha: wgpu::BlendComponent::REPLACE,
         }),
+        Blend::Max => Some(wgpu::BlendState { color: MAX, alpha: MAX }),
     }
 }
+
+/// The larger of the two, alpha too (`Blend::Max`); WebGPU wants both factors at one with it
+const MAX: wgpu::BlendComponent = wgpu::BlendComponent {
+    src_factor: wgpu::BlendFactor::One,
+    dst_factor: wgpu::BlendFactor::One,
+    operation: wgpu::BlendOperation::Max,
+};
 
 /// Added, alpha too (`Blend::Sum`)
 const SUM: wgpu::BlendComponent = wgpu::BlendComponent {

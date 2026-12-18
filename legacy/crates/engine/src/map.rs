@@ -86,6 +86,8 @@ pub struct Map<L: ?Sized, C> {
     pub clip_volume: Option<isard_analysis::visibility::clip::PlacedVolume>,
     /// The lines of sight drawn (`map.addLineOfSight`)
     pub sights: crate::sights::SightLines,
+    /// What can be seen from points (`setViewshed`), the same for every backend
+    pub viewshed: crate::viewshed::Viewshed,
 }
 
 /// A CSS color's red, green and blue (0 to 1) as the analyses take them (`isard-analysis` does not know the layers'
@@ -160,6 +162,7 @@ impl<L: ?Sized, C> Default for Map<L, C> {
             tiles_held: 0,
             clip_volume: None,
             sights: crate::sights::SightLines::default(),
+            viewshed: crate::viewshed::Viewshed::default(),
             tiles_loading: false,
             atlases: isard_graphic_engine::renderer::glyph_atlas::Atlases::default(),
             sprites: isard_layers::maplibre_style::sprites::Sprites::default(),
@@ -492,6 +495,22 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
     pub fn set_sight_lines(&mut self, json: &str) -> Result<(), String> {
         self.sights
             .set(isard_analysis::visibility::sight::lines_from_json(json, css_rgb)?);
+
+        Ok(())
+    }
+
+    /// Shows what can be seen from points from now on (`map.setViewshed`: one observer or a list of them, as JSON),
+    /// None or an empty list taking the viewshed off; the same on every backend
+    ///
+    /// # Errors
+    ///
+    /// When `json` is not observers (`Settings::from_json`): the viewshed is left as it was
+    pub fn set_viewshed(&mut self, json: Option<&str>) -> Result<(), String> {
+        let settings = json
+            .map(|json| isard_analysis::visibility::viewshed::Settings::from_json(json, css_rgb))
+            .transpose()?;
+
+        self.viewshed.set(settings);
 
         Ok(())
     }

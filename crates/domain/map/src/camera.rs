@@ -36,6 +36,7 @@
 
 mod clearance;
 mod conic;
+pub mod cube;
 mod first_person;
 mod fit;
 mod frames;

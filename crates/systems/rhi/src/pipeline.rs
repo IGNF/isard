@@ -152,6 +152,9 @@ pub enum Blend {
     /// Its alpha written, the target's colors kept (color `dst`, alpha `src`): a raster mask clearing a tile's texels,
     /// their colors left for the filtering at the cut
     Transparent,
+    /// The larger of what is drawn and of what was, channel by channel (`max(src, dst)`, alpha too): a viewshed's
+    /// observers accumulated, a pixel seen as soon as one of them sees it
+    Max,
 }
 
 /// What a step does with the stencil

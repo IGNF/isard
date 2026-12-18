@@ -714,7 +714,9 @@ impl Engine {
         // Taken out and put back: no borrow to track
         let view = VIEW.take();
         let matrix = view.as_ref().map(|view| {
-            crate::render::clip_matrix(&(view.view_proj * view.enu_matrix(glam::DVec3::new(lon, lat, altitude))))
+            isard_graphic_engine::renderer::view::clip_matrix(
+                &(view.view_proj * view.enu_matrix(glam::DVec3::new(lon, lat, altitude))),
+            )
         });
 
         VIEW.set(view);
