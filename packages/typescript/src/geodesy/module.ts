@@ -1,51 +1,34 @@
 /**
  * The geodesy module (`bindings/geodesy` on `crates/domain/geodesy`): the projections of the built-in CRSs, the same
  * code the engine places its flat views with and the command line prepares data with. Its bytes are embedded in the
- * package (`wasm/isard_geodesy_wasm.js`, some 45 KB gzipped) and compiled the first time a CRS needs them
+ * package (`wasm/isard_geodesy_wasm.js`, some 42 KB gzipped) and compiled the first time a CRS needs them
  * (`geodesy()`), so that `getCrs`, `reproject` and the rest (`geodesy/geodesy.api.ts`, generated) stay synchronous,
- * without a URL to resolve, and a map without a CRS never pays for them. A worker gets the page's compiled module in a
- * message (`loadGeodesy`) instead, once the page has compiled it (`onGeodesy`): the workers' bundles leave the bytes
- * out.
+ * without a URL to resolve, and a map without a CRS never pays for them. The page alone uses it: no worker loads it.
  *
  * MGRS, the `.prj` reading and the proj4 definitions' (`registerCrs`) are a second module (`bindings/geodesy-texts`,
  * `wasm/isard_geodesy_texts_wasm.js`), embedded the same way and compiled at their first call (`geodesyTexts()`), so
- * that a CRS's first conversion compiles the projections alone. The page alone uses it: it hands the workers a proj4
- * definition's parameters, never its text.
+ * that a CRS's first conversion compiles the projections alone.
  */
 
 import { bytesOfBase64 as decode } from '../util/base64.ts';
-import {
-  crsDefinitionCount,
-  crsDefinitionNames,
-  crsDefinitionParameters,
-  initSync,
-  out,
-} from '../wasm/isard_geodesy.js';
+import { initSync, out } from '../wasm/isard_geodesy.js';
 import { fromMgrs, initSync as initTexts, readWkt, toMgrs } from '../wasm/isard_geodesy_texts.js';
 import embeddedTexts from '../wasm/isard_geodesy_texts_wasm.js';
 import embedded from '../wasm/isard_geodesy_wasm.js';
 
 /** The module compiled, and its memory */
 const state: { module?: WebAssembly.Module; memory?: WebAssembly.Memory; view?: Float64Array } = {};
-/** What waits for the module compiled (the workers it is sent to) */
-const waiting: ((module: WebAssembly.Module) => void)[] = [];
-
-/** Instantiates a compiled module (once), then hands it to what waited for it */
-export const loadGeodesy = (module: WebAssembly.Module): void => {
+/** Instantiates a compiled module (once) */
+const loadGeodesy = (module: WebAssembly.Module): void => {
   if (state.module) return;
   state.module = module;
   state.memory = initSync({ module }).memory;
-  waiting.splice(0).forEach((f) => {
-    f(module);
-  });
 };
 
-/** The module ready: compiled from the package's bytes the first time (a few milliseconds), on the page; in a worker,
- * the page's (`loadGeodesy`) */
+/** The module ready: compiled from the package's bytes the first time (a few milliseconds) */
 export const geodesy = (): void => {
   if (state.module) return;
-  if (embedded === undefined)
-    throw new Error('isard: the geodesy module is not loaded (a worker gets it from the page)');
+  if (embedded === undefined) throw new Error("isard: the geodesy module is the page's, not a worker's");
   loadGeodesy(new WebAssembly.Module(decode(embedded)));
   prepareTexts();
 };
@@ -117,24 +100,11 @@ export const prepareGeodesy = (): Promise<void> => {
   return Promise.all([ahead.geodesy, texts.compiling]).then(() => undefined);
 };
 
-/** Calls `f` with the compiled module, now if it is, else once a CRS has compiled it: what a worker is sent */
-export const onGeodesy = (f: (module: WebAssembly.Module) => void): void => {
-  if (state.module) f(state.module);
-  else waiting.push(f);
-};
-
-/** The CRSs the page registered by a proj4 definition past the first `sent`, their names and parameters: what the
- * workers have not been sent yet (`registerCrs`, `registerCrsDefinitions`); none while the module is not compiled */
-export const crsDefinitionsAfter = (sent: number): { names: string[]; parameters: Float64Array } | undefined =>
-  state.module && crsDefinitionCount() > sent
-    ? { names: crsDefinitionNames(sent), parameters: crsDefinitionParameters(sent) }
-    : undefined;
-
 /** The two numbers a point's conversion left (`Crs.forward`, `inverse`), as a view of the module's memory */
 export const lastPoint = (): Float64Array => {
   const memory = state.memory;
 
-  if (!memory) throw new Error('isard: the geodesy module is not loaded (a worker gets it from the page first)');
+  if (!memory) throw new Error('isard: the geodesy module is not loaded');
 
   // A view over the old buffer once the memory grew: detached, of length 0
   if (state.view?.length !== 2) state.view = new Float64Array(memory.buffer, out(), 2);

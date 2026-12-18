@@ -59,12 +59,6 @@ export type BasemapRequest =
   /** Where the vector tiles module is (`isard_vector_tiles_bg.wasm`, which reads the tiles and prepares them for the
    * engine), loaded with the first tile */
   | { type: 'vectorTilesModule'; url: string }
-  /** The page's geodesy module, compiled (the CRSs' projections: `geodesy/module.ts`), the worker's first message */
-  | { type: 'geodesy'; module: WebAssembly.Module }
-  /** The CRSs the page registered by a proj4 definition since it last sent some (`registerCrs`): their names, and their
-   * parameters one after the other, read by the page's texts module. The worker registers them too, reading no text,
-   * so that its CRSs are the page's */
-  | { type: 'crs'; names: string[]; parameters: Float64Array }
   | {
       type: 'init';
       /** Renderers by key: each draws its own layers of the same source */

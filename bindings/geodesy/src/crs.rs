@@ -121,15 +121,10 @@ impl From<geo::Crs> for Crs {
     }
 }
 
-/// The CRSs the page (or a worker) names: the registry, the objects of those the application computes, the proj4
-/// definitions registered as their parameters (what the workers are sent)
+/// The CRSs the page names: the registry, the objects of those the application computes
 #[derive(Default)]
 struct Names {
     registry: Registry<JsValue>,
-    /// The names registered by a proj4 definition, in their order
-    definitions: Vec<String>,
-    /// Their parameters, `CrsParameters::NUMBERS` numbers each
-    parameters: Vec<f64>,
 }
 
 thread_local! {
@@ -163,8 +158,8 @@ pub fn get_crs(name: &str) -> Result<JsValue, JsError> {
 }
 
 /// Names a CRS for every place that takes one (the `crs` of a tile grid, the `crs` member of GeoJSON, `reproject`),
-/// over a built-in one of that name: a proj4 definition (`registerCrs('EPSG:27572', '+proj=lcc …')`, read by isard
-/// and sent to the workers: Lambert Conformal Conic, Transverse Mercator, UTM, polar stereographic, longitudes and
+/// over a built-in one of that name: a proj4 definition (`registerCrs('EPSG:27572', '+proj=lcc …')`, read by isard:
+/// Lambert Conformal Conic, Transverse Mercator, UTM, polar stereographic, longitudes and
 /// latitudes, Web Mercator, on WGS 84's datum, in metres), a `Crs`, or an object the application computes with
 /// (`proj4('EPSG:27572')`, kept by the page)
 ///
@@ -190,7 +185,7 @@ pub fn register_crs(
     Ok(())
 }
 
-/// Names the CRS of a proj4 definition's parameters (`CrsParameters::numbers`), and keeps them for the workers
+/// Names the CRS of a proj4 definition's parameters (`CrsParameters::numbers`)
 fn register_parameters(name: &str, numbers: &[f64]) -> Result<(), JsError> {
     let numbers = numbers.get(..CrsParameters::NUMBERS).unwrap_or_default();
     let parameters = CrsParameters::from_numbers(numbers);
@@ -205,52 +200,9 @@ fn register_parameters(name: &str, numbers: &[f64]) -> Result<(), JsError> {
 
     NAMES.with_borrow_mut(|names| {
         names.registry.register(name, Named::Crs(crs));
-        names.definitions.push(name.to_owned());
-        names.parameters.extend_from_slice(numbers);
     });
 
     Ok(())
-}
-
-/// The CRSs the page registered by a proj4 definition, registered in a worker in turn: their names, and their
-/// parameters one after the other (`crsDefinitionParameters`)
-///
-/// # Errors
-/// For parameters of no CRS
-#[cfg_attr(isard_api, api(function, module = "geodesy", registers))]
-#[wasm_bindgen(js_name = registerCrsDefinitions)]
-pub fn register_crs_definitions(names: Vec<String>, parameters: &[f64]) -> Result<(), JsError> {
-    names
-        .into_iter()
-        .zip(parameters.as_chunks::<{ CrsParameters::NUMBERS }>().0)
-        .try_for_each(|(name, numbers)| register_parameters(&name, numbers))
-}
-
-/// The names registered by a proj4 definition, in their order, past the first `from`: what the workers are sent
-#[wasm_bindgen(js_name = crsDefinitionNames)]
-#[must_use]
-pub fn crs_definition_names(from: usize) -> Vec<String> {
-    NAMES.with_borrow(|names| names.definitions.get(from..).unwrap_or_default().to_vec())
-}
-
-/// The parameters of those names, `crsDefinitionNames`' order, past the first `from` names
-#[wasm_bindgen(js_name = crsDefinitionParameters)]
-#[must_use]
-pub fn crs_definition_parameters(from: usize) -> Vec<f64> {
-    NAMES.with_borrow(|names| {
-        names
-            .parameters
-            .get(from * CrsParameters::NUMBERS..)
-            .unwrap_or_default()
-            .to_vec()
-    })
-}
-
-/// How many names were registered by a proj4 definition: whether one was since the workers were sent them
-#[wasm_bindgen(js_name = crsDefinitionCount)]
-#[must_use]
-pub fn crs_definition_count() -> usize {
-    NAMES.with_borrow(|names| names.definitions.len())
 }
 
 /// Whether a CRS name is known: registered, or built in
@@ -267,15 +219,6 @@ pub fn is_known_crs(name: &str) -> bool {
 #[must_use]
 pub fn is_built_in_crs(name: &str) -> bool {
     NAMES.with_borrow(|names| names.registry.built_in(name).is_some())
-}
-
-/// Whether isard computes a CRS name, built in or registered by a proj4 definition, and not the application: the
-/// workers know it too
-#[cfg_attr(isard_api, api(function, module = "geodesy"))]
-#[wasm_bindgen(js_name = isComputedCrs)]
-#[must_use]
-pub fn is_computed_crs(name: &str) -> bool {
-    NAMES.with_borrow(|names| matches!(names.registry.get(name), Some(Named::Crs(_))))
 }
 
 /// Whether a CRS name is longitudes and latitudes (needs no reprojection): built in and not registered

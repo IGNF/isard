@@ -19,8 +19,6 @@
 
 // The jobs last, in this order: the bundle lays its modules out as they are imported, the worker 0.4 KB smaller gzipped
 // biome-ignore assist/source/organizeImports: the bundle's order
-import { registerCrsDefinitions } from '../geodesy/geodesy.api.ts';
-import { loadGeodesy } from '../geodesy/module.ts';
 import { postRequestTimings } from '../util/request-timing.ts';
 import { setRequestRules } from '../util/requests.ts';
 import { place } from '../city/worker/placed.ts';
@@ -112,16 +110,6 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
     sendRulesToModule();
     sendRulesToArchives();
     sendRulesToNitf();
-
-    return;
-  }
-  if (data.type === 'geodesy') {
-    loadGeodesy(data.module);
-
-    return;
-  }
-  if (data.type === 'crs') {
-    registerCrsDefinitions(data.names, data.parameters);
 
     return;
   }

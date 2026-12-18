@@ -5,7 +5,6 @@ import type { CogRead, CogTile } from '../cartography/archives.ts';
 import { vectorTilesModule } from '../decoding/basemap/module.ts';
 import type { BasemapRequest, BasemapResponse, BasemapWork, Priority } from '../decoding/basemap/protocol.ts';
 import { assetUrl } from '../engine-loader.ts';
-import { crsDefinitionsAfter, onGeodesy } from '../geodesy/module.ts';
 import { mercatorX, mercatorY } from '../util/geo.ts';
 import { hasRules, onRequestRules, requestRules } from '../util/requests.ts';
 import type { Camera } from '../wasm/isard_webgpu.js';
@@ -74,8 +73,6 @@ export class BasemapWorkers {
    * fail as it does, asked for again later) */
   private malformedReported = false;
   private namespaces = 0;
-  /** How many of the CRSs the page registered by a proj4 definition the workers were sent (`crsDefinitionsAfter`) */
-  private crsDefinitionsSent = 0;
   private terminated = false;
   /** Stops following the page's request rules */
   private readonly unfollow: () => void;
@@ -87,12 +84,6 @@ export class BasemapWorkers {
   ) {
     const start = (): PoolWorker => {
       const worker = create(url);
-
-      // The geodesy module the page compiled, once a CRS has (its bundle has not the bytes): before any request of
-      // that CRS, messages arriving in order
-      onGeodesy((module) => {
-        worker.postMessage({ type: 'geodesy', module } satisfies BasemapRequest);
-      });
 
       worker.onmessage = ({ data }: MessageEvent<BasemapResponse>) => {
         this.answered.add(worker);
@@ -199,18 +190,6 @@ export class BasemapWorkers {
     });
   }
 
-  /** The CRSs the page registered by a proj4 definition since the last request, as their parameters, to every worker
-   * ahead of it (messages arrive in order): a CRS registered by its definition is reprojected in the workers too */
-  private sendCrsDefinitions(): void {
-    const definitions = crsDefinitionsAfter(this.crsDefinitionsSent);
-
-    if (!definitions) return;
-    this.crsDefinitionsSent += definitions.names.length;
-    this.workers.forEach((w) => {
-      w.postMessage({ type: 'crs', ...definitions } satisfies BasemapRequest);
-    });
-  }
-
   /** Asks a worker for a tile's image or labels, on behalf of `owner` */
   request(worker: PoolWorker, work: BasemapWork, owner: object, signal?: AbortSignal): Promise<BasemapResponse> {
     return new Promise<BasemapResponse>((resolve, reject) => {
@@ -243,7 +222,6 @@ export class BasemapWorkers {
         owner,
       });
       signal?.addEventListener('abort', abort, { once: true });
-      this.sendCrsDefinitions();
       worker.postMessage({ ...work, id } satisfies BasemapRequest);
     });
   }

@@ -341,8 +341,8 @@ the TypeScript formulas took 2.5 KB.
 
 - Its bytes are embedded in the package (`wasm/isard_geodesy_wasm.js`, made by the build) and compiled when the
   package is imported (`new WebAssembly.Module`, a fraction of a millisecond): no URL to resolve, no `await` before
-  `getCrs`, `reproject` or `gridNorth`, nothing for a bundler to configure. A basemap worker gets the page's compiled
-  module in its first message (`loadGeodesy`): its bundle leaves the bytes out.
+  `getCrs`, `reproject` or `gridNorth`, nothing for a bundler to configure. No worker loads it: the page alone names
+  CRSs, the vector tiles of another grid made by a module of their own (`bindings/regrid`).
 - The bulk paths make one call for all their points, on typed arrays: `reproject` (every position of a collection
   in one array), the feature layers (a GeoJSON collection naming its CRS read as it is given, its positions made
   Mercator in one call into the arrays the engine takes, without a reprojected copy of the features: one is made only

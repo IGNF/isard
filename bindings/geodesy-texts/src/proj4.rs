@@ -1,6 +1,6 @@
 //! A proj4 definition read (`isard_geodesy::proj4::parameters`), declared for `bun run api`, which writes the SDK's
 //! `readProj4` (`geodesy/geodesy.api.ts`): `registerCrs` hands its parameters to the geodesy module, which reads no
-//! text, and the page sends them to the workers.
+//! text.
 
 use isard_geodesy::proj4::parameters;
 use wasm_bindgen::prelude::*;
