@@ -3,17 +3,16 @@
  * device loss), with the page's request rules.
  */
 
-import { tileBytes } from '../cartography/archives.ts';
+import { type CogRead, tileBytes } from '../cartography/archives.ts';
 import { seaOf } from '../cartography/basemaps.ts';
-import { geoPackageTile } from '../cartography/geopackage-tiles.ts';
 import type { Priority } from '../decoding/basemap/protocol.ts';
 import {
   atmosphereSettings,
   bodySettings,
   haloSettings,
+  type ReadsCogTile,
   rgb,
   type Settings,
-  type TerrainLoaders,
   terrainSettings,
 } from '../settings.ts';
 import type { Collisions, GeoMapOptions, Projection } from '../types.ts';
@@ -22,7 +21,7 @@ import type { Engine } from '../wasm/isard_webgpu.js';
 import { touchScreen } from './quality.ts';
 
 /** The settings of a map from its options; `earth`: the map is of the Earth */
-export const mapSettings = (options: GeoMapOptions, earth: boolean, loaders: TerrainLoaders): Settings => {
+export const mapSettings = (options: GeoMapOptions, earth: boolean, cogTile: ReadsCogTile): Settings => {
   const body = bodySettings(options.body);
 
   return {
@@ -35,7 +34,8 @@ export const mapSettings = (options: GeoMapOptions, earth: boolean, loaders: Ter
     orthographic: options.orthographic ?? false,
     sky: options.sky ?? true,
     atmosphere: atmosphereSettings(options.atmosphere),
-    terrain: terrainSettings(options.terrain, loaders),
+    cogTile,
+    terrain: terrainSettings(options.terrain),
     loading: options.loading ?? 'immediate',
     memory: memoryBudget(options.memory),
     background: rgb(options.background ?? (earth ? '#f2f2f0' : '#000000')),
@@ -70,10 +70,11 @@ export const applySettings = (engine: Engine, settings: Settings): void => {
 
   engine.setBody(radius, flattening, haloSettings(air), ...relief);
   sendRules(engine, requestRules());
-  // The raster tiles of a PMTiles or MBTiles file, read by the archives module loaded with the first one, and a
-  // GeoPackage's tiles (the source tiles of its grid, which the engine plans)
-  engine.setArchiveReader(
-    (url: string, priority: Priority, signal: AbortSignal) => geoPackageTile(url) || tileBytes(url, priority, signal),
+  // The tiles of a file, read by the archives module loaded with the first one: the bytes of a PMTiles or MBTiles
+  // archive's or of a GeoPackage's tile table (the source tiles of its grid, which the engine plans), a COG's tile as
+  // an image or as values, decoded in the map's workers
+  engine.setArchiveReader((url: string, priority: Priority, signal: AbortSignal, cog?: CogRead) =>
+    cog === undefined ? tileBytes(url, priority, signal) : settings.cogTile(url, priority, signal, cog),
   );
 
   const {
@@ -102,7 +103,7 @@ export const applySettings = (engine: Engine, settings: Settings): void => {
   engine.setOrthographic(orthographic);
   engine.setSky(sky);
   engine.setAtmosphere(atmosphere);
-  const credits = engine.setTerrain(terrain?.options, terrain?.loaders ?? []);
+  const credits = engine.setTerrain(terrain?.options, [], terrain?.cogs ?? []);
 
   if (terrain) terrain.attributions = credits;
   engine.setImmediateLoading(loading === 'immediate');

@@ -1,5 +1,5 @@
 //! Where a relief's altitudes come from and how a tile of them is had: raw grids (`grid`), PNG tiles in an encoding
-//! (`encodings`), a DTED cell read once (`dted`), the page's loader (a COG, until the reprojection is ported), or
+//! (`encodings`), a DTED cell read once (`dted`), a COG's values (`xyz::cog`), the application's loader, or
 //! several of these composed (`composed`). What is downloaded, and how, is the caller's (`Downloads`): the bytes at a
 //! URL, a PNG decoded into pixels by the platform (`isard_system::ImageDecode`), the page's loader called.
 
@@ -47,8 +47,11 @@ pub enum Altitudes {
     },
     /// A DTED cell at a URL, read whole on first use
     Dted(String),
-    /// The page's loader of this index, among those given with the relief (a COG)
+    /// The application's loader of this index, among those given with the relief
     Loader(usize),
+    /// The values of the Cloud-Optimized `GeoTIFF` at this URL, its grid the one of this index among those given
+    /// with the relief (`xyz::cog`)
+    Cog(usize, String),
     /// A constant in metres
     Height(f64),
 }
@@ -83,6 +86,15 @@ pub trait Downloads {
     fn loader(
         &self,
         loader: usize,
+        tile: TileId,
+        shared: bool,
+    ) -> impl Future<Output = Result<Option<Vec<f32>>, Self::Error>>;
+
+    /// Tile `tile` from the values of the COG at `url`, its grid the one of index `cog`; None where it has none
+    fn cog(
+        &self,
+        cog: usize,
+        url: &str,
         tile: TileId,
         shared: bool,
     ) -> impl Future<Output = Result<Option<Vec<f32>>, Self::Error>>;
@@ -251,6 +263,7 @@ impl ReliefSource {
                 Ok(cell.tile(tile))
             }
             Altitudes::Loader(loader) => downloads.loader(*loader, tile, shared).await,
+            Altitudes::Cog(cog, url) => downloads.cog(*cog, url, tile, shared).await,
             Altitudes::Height(_) => Ok(None),
         }
     }

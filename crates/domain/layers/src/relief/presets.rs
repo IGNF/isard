@@ -55,7 +55,7 @@ pub enum TerrainModel {
 #[serde(rename_all = "lowercase")]
 #[cfg_attr(isard_api, api(union, rename_all = "lowercase"))]
 pub enum TerrainFormat {
-    /// A Cloud-Optimized `GeoTIFF`, read by the page's loader (until the reprojection is ported)
+    /// A Cloud-Optimized `GeoTIFF`: its first sample, altitudes in metres (`xyz::cog`)
     Cog,
     /// A DTED cell
     Dted,
@@ -95,10 +95,12 @@ pub enum Mask {
 pub struct TerrainSource {
     /// One of the Earth's named models (default `'terrain-tiles'` on the Earth, without `url` or `height`)
     pub model: Option<TerrainModel>,
-    /// The index of the page's loader that reads it, among those given with the options: a COG, read by the page
-    /// until the reprojection is ported
+    /// The index of the application's loader that reads it, among those given with the options
     #[cfg_attr(isard_api, api(internal))]
     pub loader: Option<usize>,
+    /// The index of a COG's grid, among those given with the options (what reads its file's head)
+    #[cfg_attr(isard_api, api(internal))]
+    pub cog: Option<usize>,
     /// Altitudes of 256 × 256 tiles in `encoding`: a WMS `GetMap` URL with {bbox} (EPSG:3857 on the Earth, the body's
     /// Mercator metres elsewhere: the sphere of its radius), a tile URL with {z}, {x} and {y}, or an `ArcGIS` image
     /// service (a URL ending in `/ImageServer`), asked for raw altitudes in the body's Mercator, or a Cloud-Optimized
@@ -215,7 +217,7 @@ struct Resolution {
 ///
 /// # Errors
 ///
-/// A body without a model of its own and no URL, a PNG encoding without a tile template, a COG without the page's loader
+/// A body without a model of its own and no URL, a PNG encoding without a tile template, a COG without its grid
 pub fn resolve(options: &TerrainOptions, body: &Body) -> Result<Resolved, String> {
     if options.sources.is_empty() {
         let one = resolve_source(&options.source, body)?;
@@ -335,7 +337,15 @@ fn model(options: &TerrainSource, body: &Body) -> Result<Resolution, String> {
         .or_else(|| dted::is_dted(&url).then_some(TerrainFormat::Dted));
 
     match format {
-        Some(TerrainFormat::Cog) => Err(format!("a COG relief is read by the page's loader ({url})")),
+        Some(TerrainFormat::Cog) => match options.cog {
+            Some(cog) => Ok(Resolution {
+                altitudes: Altitudes::Cog(cog, url),
+                max_z: options.max_zoom.unwrap_or(MAX_LEVEL),
+                geoid: false,
+                credits: None,
+            }),
+            None => Err(format!("a COG relief without its grid ({url})")),
+        },
         // A DTED cell: read whole, its tiles sampled from it
         Some(TerrainFormat::Dted) => Ok(Resolution {
             max_z: options.max_zoom.unwrap_or_else(|| dted::max_level(&url)),

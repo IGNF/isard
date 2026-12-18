@@ -91,8 +91,8 @@ their deepest level, from their tile there), the other raster's tile (past its `
 wholly out of the mask is not fetched, a tile wholly in it drawn as it is, the others have their pixels out of the mask
 cleared in the page before the engine takes them: as sharp as the mask's tile, its edge following the vector tiles'
 polygons as their level draws them. The raster's tiles are then fetched by the page (its URL's `{z}`, `{x}`, `{y}`), or
-its loader's. A raster in [another grid](#other-grids) or in [longitudes and latitudes](#equirectangular-tiles) (not a
-COG, a NITF image nor a GeoPackage's tiles) is drawn from its source tiles by the GPU: it can neither be masked by data
+its loader's. A raster in [another grid](#other-grids) or in [longitudes and latitudes](#equirectangular-tiles) (a
+COG and a GeoPackage's tiles among them, not a NITF image) is drawn from its source tiles by the GPU: it can neither be masked by data
 nor be another raster's mask yet, and `addRaster` or `setMask` throws; a mask of polygons cuts it.
 
 ## PMTiles
@@ -177,13 +177,12 @@ one SQLite file. isard reads it in place, as an [MBTiles](#mbtiles) file: only t
 - **Tiles**: `map.addGeoPackage({ url, tables, opacity, attribution })` adds each tile table (all of them by default,
   in the order of `gpkg_contents`) as a raster layer. A table keeps its own grid and CRS (`gpkg_tile_matrix_set`,
   `gpkg_tile_matrix`), which the map reprojects into Web Mercator as it does a WMTS in another tile matrix set. Its
-  tiles are read in the map's workers (`gpkg://` URLs).
+  tiles are read by the archives module (`gpkg://` URLs), natively by the engine.
 - **Features**: `openGeoPackage(url).features(table)` gives a feature table as GeoJSON in longitudes and latitudes:
   its geometry column's blobs (a `GP` header, then WKB with Z and M) and its other columns as properties, reprojected
   from the table's CRS.
 - **CRS**: an EPSG code of `gpkg_spatial_ref_sys` that isard has built in, else its WKT definition.
-- **Reading more**: `openGeoPackage(url)` also gives `contents()`, `crs(srsId)`, `grid(table)` and
-  `tile(table, z, x, y)`. `parseWkb` and `parseGeoPackageGeometry` read geometry blobs.
+- **Reading more**: `openGeoPackage(url)` also gives `contents()` and `crs(srsId)`. `parseWkb` and `parseGeoPackageGeometry` read geometry blobs.
 - **Not read yet**: elevation tiles (the 2D gridded coverage extension).
 
 ## NITF, CADRG and CIB
@@ -236,8 +235,9 @@ m.add("raster", url="https://…/dem.tif", ramp=[[0, "#2f6b3a"], [3000, "#ffffff
 
 A [Cloud-Optimized GeoTIFF](https://cogeo.org) (`.tif`, `.tiff`): one file read by HTTP range requests, with no tile
 server. Its head (the first 64 KiB, where a COG keeps its directories) gives its levels, the full image and its
-overviews, tiled; each Web Mercator tile of the map takes the overview of its pixel size, its tiles read in ranges,
-decoded and reprojected in the map's workers as [other grids](#other-grids) are. Its CRS comes from its GeoTIFF keys
+overviews, tiled; each Web Mercator tile of the map takes the overview of its pixel size, its tiles read in ranges
+and decoded in the map's workers, then reprojected by the GPU as [other grids](#other-grids) are (natively the engine
+reads the file itself). Its CRS comes from its GeoTIFF keys
 (Lambert-93, the CC zones, UTM, longitudes and latitudes, those registered), or `crs`.
 
 - Tiles compressed with Deflate, LZW, JPEG, WebP or not at all, their predictors (horizontal, floating point); bytes,

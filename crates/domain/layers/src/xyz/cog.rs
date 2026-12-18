@@ -347,7 +347,7 @@ pub async fn open<F: Fetch<Body: IntoBytes>>(fetch: &F, url: &str, priority: Pri
 /// A tile of a COG as its file holds it: its samples and its pixels within the image, or the image a platform decodes
 enum Read {
     Samples(Samples, (u32, u32), (u32, u32)),
-    Encoded(Vec<u8>, (u32, u32)),
+    Encoded(Vec<u8>, (u32, u32), (u32, u32)),
 }
 
 /// The tile `tile` read from its file; None where the file has none
@@ -374,7 +374,7 @@ async fn read<F: Fetch<Body: IntoBytes>>(
     .read_bytes(offset, length)
     .await?;
     let read = if let Some(image) = cog.decoding.encoded_image(&bytes) {
-        Read::Encoded(image, within)
+        Read::Encoded(image, tiles.tile, within)
     } else {
         let (width, height) = tiles.tile;
         let samples = cog.decoding.samples(&bytes, width as usize, height as usize)?;
@@ -390,9 +390,16 @@ async fn read<F: Fetch<Body: IntoBytes>>(
 pub enum Image {
     /// Its pixels within the image, RGBA with a straight alpha, and their width and height
     Pixels(Vec<u8>, (u32, u32)),
-    /// A JPEG or WebP image for the platform's decoder, of which the pixels within the image are the top-left ones of
-    /// this width and height
-    Encoded(Vec<u8>, (u32, u32)),
+    /// A JPEG or WebP image for the platform's decoder: a whole tile (`tile`: its width and height), of which the
+    /// pixels within the file's image are the top-left `within`
+    Encoded {
+        /// The image's bytes
+        bytes: Vec<u8>,
+        /// A tile's width and height
+        tile: (u32, u32),
+        /// The width and height of its part within the file's image
+        within: (u32, u32),
+    },
 }
 
 /// The tile `tile` as an image, one sample colored by `colors` (else grey); None where the file has none
@@ -407,7 +414,7 @@ pub async fn image<F: Fetch<Body: IntoBytes>>(
     priority: Priority,
 ) -> Result<Option<Image>, String> {
     Ok(read(fetch, tile, priority).await?.map(|(cog, read)| match read {
-        Read::Encoded(bytes, within) => Image::Encoded(bytes, within),
+        Read::Encoded(bytes, tile, within) => Image::Encoded { bytes, tile, within },
         Read::Samples(samples, size, within) => Image::Pixels(cog.rgba(&samples, size, within, colors), within),
     }))
 }

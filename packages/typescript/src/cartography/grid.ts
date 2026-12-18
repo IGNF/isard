@@ -1,7 +1,6 @@
 /**
- * Rasters in another tile grid planned by the page, until slices 13.4 and 13.6 port them: a Cloud-Optimized GeoTIFF's
- * levels (`cogloader.ts`) and a NITF image's (`nitflayer.ts`), whose source tiles the workers draw (a range of the
- * file, an image's blocks). Every other raster of another grid is planned by the engine (`isard_engine::raster::Grid`,
+ * Rasters in another tile grid planned by the page, until slice 13.6 ports them: a NITF image's (`nitflayer.ts`),
+ * whose source tiles the workers draw (an image's blocks). Every other raster of another grid is planned by the engine (`isard_engine::raster::Grid`,
  * `addRaster`'s `grid`). Each Mercator tile is planned by the reprojection module (`bindings/reprojection` on
  * `isard_layers::xyz::reprojection`: the source tiles it spans, and where 17 × 17 of its points fall in their mosaic),
  * those points projected by the geodesy module; the GPU draws the tile from its sources' mosaic. That module's bytes
@@ -20,7 +19,7 @@ import {
 import { bytesOfBase64 } from '../util/base64.ts';
 import { initSync, TileReprojection } from '../wasm/isard_reprojection.js';
 import embedded from '../wasm/isard_reprojection_wasm.js';
-import { type Job, type Mosaic, type Placed, resampler } from './resample.ts';
+import { type Job, type Mosaic, resampler } from './resample.ts';
 
 /** @internal One level of a `TileGrid`, as the page's planning takes it (most fields optional); a `TileMatrix` of the
  * services module is one */
@@ -45,8 +44,8 @@ export interface TileGridMatrix {
 }
 
 /**
- * @internal A tile grid as the page's planning takes it (a COG's, a NITF image's) and the workers read a vector source
- * in another grid (`regrid.ts`): a `TileMatrixSet` whose CRS may be the application's object; until slices 13.4–13.6
+ * @internal A tile grid as the page's planning takes it (a NITF image's) and the workers read a vector source
+ * in another grid (`regrid.ts`): a `TileMatrixSet` whose CRS may be the application's object; until slices 13.5 and 13.6
  */
 export interface TileGrid {
   /** `'EPSG:2154'`, another built-in or registered name, or an object with `forward` and `inverse` (proj4's) */
@@ -73,14 +72,6 @@ const reprojectionModule = (): void => {
 /** Numbers given to the reprojection module for each matrix (`bindings/reprojection/src/lib.rs`) */
 const MATRIX_NUMBERS = 12;
 
-/** A source tile of a plan, as the reprojection module writes it: its matrix's identifier (none for a WMS's image), its column
- * and row */
-interface PlannedSource extends Placed {
-  id?: string;
-  col: number;
-  row: number;
-}
-
 /** A grid ready to plan tiles: its CRS and its conversions of a batch of points in place, its plans made by the
  * reprojection module */
 export interface Resolved {
@@ -91,9 +82,6 @@ export interface Resolved {
   /** Its levels, as the grid gave them */
   matrices: TileGridMatrix[];
   bounds: [number, number, number, number] | undefined;
-  /** The source of tile `col`, `row` of matrix `id` (a COG's: a range of its file), undefined where there is none; by
-   * default the URL template's */
-  tile?: (id: string, col: number, row: number) => Omit<Placed, 'x' | 'y' | 'w' | 'h'> | undefined;
 }
 
 /** A CRS's conversions of a batch of points in place, as the reprojection module calls them */
@@ -129,29 +117,12 @@ export const resolveGrid = (grid: TileGrid): Resolved => {
   return { ...crs, plan: new TileReprojection(ids, numbers, bounds, crs.forward), matrices, bounds: grid.bounds };
 };
 
-/** A plan of the reprojection module as the drawing takes it, the grid's own tiles (a COG's ranges) in it; null for none */
-const job = (g: Resolved, planned: (Omit<Job, 'sources'> & { sources: PlannedSource[] }) | undefined): Job | null => {
-  if (!planned) return null;
-
-  const { tile } = g;
-
-  if (!tile) return planned;
-
-  const sources = planned.sources.flatMap(({ id = '', col, row, x, y, w, h }): Placed[] => {
-    const found = tile(id, col, row);
-
-    return found ? [{ ...found, x, y, w, h }] : [];
-  });
-
-  return { ...planned, sources };
-};
-
 /**
  * The plan of Mercator tile `z`/`x`/`y` (`size` pixels a side) from a source of URL template `url` in grid `g`; null
  * where the source has nothing
  */
 export const planTile = (g: Resolved, url: string, z: number, x: number, y: number, size: number): Job | null =>
-  job(g, g.plan.planTile(url, z, x, y, size, g.forward));
+  g.plan.planTile(url, z, x, y, size, g.forward) ?? null;
 
 /**
  * The map zooms a grid's matrices span (the pixel size of the finest and of the coarsest, two levels coarser, where

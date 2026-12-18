@@ -1,8 +1,8 @@
 /**
  * The hand-written part of the raster layer, whose class is generated from its Rust declaration
  * (`isard_layers::xyz::api`, `raster.api.ts`): where its tiles come from (a URL's template or a PMTiles or MBTiles
- * file, both read by the engine, in Web Mercator or another grid the engine plans; the application's loader; a COG or a
- * NITF image, planned by the page until slices 13.4 and 13.6), the
+ * file, both read by the engine, in Web Mercator or another grid the engine plans, a COG's read with its first tile;
+ * the application's loader; a NITF image, planned by the page until slice 13.6), the
  * map's time it follows (`{time}`), its tiles as another raster's mask reads them and a vector basemap's tiles drawn
  * again (both until slice 15); and the converters sending its settings to the engine.
  */
@@ -16,15 +16,14 @@ import type { TileMatrixSet } from '../services/services.api.ts';
 import type { RasterStyle, RasterTime } from '../types.api.ts';
 import type { RasterMask } from '../types.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
-import { isArchiveUrl } from './archives.ts';
-import { cogRasterLoader, isCog } from './cogloader.ts';
+import { absoluteUrl, cogGrid, isArchiveUrl, isCog } from './archives.ts';
 import { gridLoader, gridZooms, type RemoteReprojection, resolveGrid } from './grid.ts';
 import type { RasterOptions } from './raster.api.ts';
 import { ancestorTiles, isDataMask, maskedTiles, maskTiles, type TileDraw, urlTiles } from './raster-mask.ts';
 import { type Mosaic, mosaicTile } from './resample.ts';
 
-/** What gives a raster's tiles to the engine: their images, or for a COG's or a NITF image's grid their mosaics (the
- * engine draws the tiles from them) */
+/** What gives a raster's tiles to the engine: their images, or for a NITF image's grid their mosaics (the engine draws
+ * the tiles from them) */
 type EngineDraw = (z: number, x: number, y: number, signal: AbortSignal) => Promise<ImageBitmap | Mosaic | null>;
 
 /** A loader's tiles as images, for the page's own readers of them (a data mask, a raster masking another): a mosaic
@@ -64,11 +63,13 @@ const isNitf = (url: string): boolean => url.startsWith('nitf://');
 /**
  * A raster's grid as the engine takes it (`addRaster`'s `grid`): its matrices in numbers, or the levels of tiles in
  * longitudes and latitudes, and its CRS's conversions of a batch of points in place, the geodesy module's (built in,
- * registered or the application's own); none in Web Mercator, or where the page plans its tiles (a COG, a NITF image)
+ * registered or the application's own), or for a COG what reads them from its file; none in Web Mercator, or where the
+ * page plans its tiles (a NITF image)
  */
 const engineGrid = (options: RasterOptions) => {
   const { grid = 'mercator' } = options;
 
+  if (isCogSource(options)) return cogGrid(options);
   if (grid === 'mercator' || !enginePlans(options)) return undefined;
 
   const crs = getCrs(grid === 'equirectangular' ? 'EPSG:4326' : (options.crs ?? grid.crs));
@@ -86,10 +87,16 @@ const engineGrid = (options: RasterOptions) => {
   return { ...matrixNumbers(grid), ...(grid.bounds ? { bounds: Float64Array.from(grid.bounds) } : {}), ...conversions };
 };
 
-/** Whether the engine plans a raster's tiles from another grid (not a file's, read by the engine in its own grid, nor a
- * COG's or a NITF image's, planned by the page): the page cannot read them as images for a data mask */
-const enginePlans = ({ grid = 'mercator', url, loader }: RasterOptions): boolean =>
-  grid !== 'mercator' && !loader && !isArchiveUrl(url) && !isCog(url) && !isNitf(url);
+/** Whether a raster's tiles are a Cloud-Optimized GeoTIFF's, read by the engine from the file's own grid */
+const isCogSource = ({ url, loader }: RasterOptions): boolean => !loader && isCog(url);
+
+/** Whether the engine plans a raster's tiles from another grid (a COG's among them; not a file's, read by the engine in
+ * its own grid, nor a NITF image's, planned by the page): the page cannot read them as images for a data mask */
+const enginePlans = (options: RasterOptions): boolean => {
+  const { grid = 'mercator', url, loader } = options;
+
+  return isCogSource(options) || (grid !== 'mercator' && !loader && !isArchiveUrl(url) && !isNitf(url));
+};
 
 /** A tile matrix set's matrices as the engine takes them: their identifiers, `GRID_NUMBERS` numbers each */
 const matrixNumbers = ({ matrices }: TileMatrixSet): { ids: string[]; numbers: Float64Array } => {
@@ -112,10 +119,6 @@ const matrixNumbers = ({ matrices }: TileMatrixSet): { ids: string[]; numbers: F
 const sourceOf = (options: RasterOptions, url: string, remote: RemoteReprojection): RasterSource => {
   const { grid = 'mercator', size = 256, loader } = options;
 
-  // A Cloud-Optimized GeoTIFF: its tiles read by range requests, reprojected from its grid
-  if (!loader && isCog(url)) {
-    return { loader: cogRasterLoader(url, options, size, remote), minZoom: options.minZoom, maxZoom: options.maxZoom };
-  }
   // A NITF image: its tiles drawn from its blocks in the workers, in its own grid
   if (!loader && isNitf(url) && typeof grid === 'object') {
     const resolved = resolveGrid({ ...grid, crs: options.crs ?? grid.crs });
@@ -258,12 +261,14 @@ export abstract class RasterLayerBase extends Layer {
    * they are drawn for), which it fills with the time */
   private engineSource(): EngineSource {
     const url = this.url();
-    const template = this.#drawnFor ? `${this.options.url}#${this.#drawnFor}` : this.options.url;
+    // A COG's file by its absolute URL: the workers read its tiles
+    const source = isCogSource(this.options) ? absoluteUrl(this.options.url) : this.options.url;
+    const template = this.#drawnFor ? `${source}#${this.#drawnFor}` : source;
 
     return { url: template, time: this.#shown, loader: this.drawn(url) };
   }
 
-  /** The URL of the tiles at the time shown, for those the page draws (COGs, grids, masks) */
+  /** The URL of the tiles at the time shown, for those the page draws (a NITF image's grid, masks) */
   private url(): string {
     const time = this.#shown;
 

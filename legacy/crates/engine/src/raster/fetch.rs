@@ -68,6 +68,8 @@ pub enum GridTile<'a> {
     Mercator,
     /// A tile of another grid, drawn from the source tiles of its plan, through its grid's images
     Planned(&'a Plan, &'a SourceImages),
+    /// A tile of a file whose grid is read with its first tile (a COG at this URL)
+    File(&'a super::FileGrid, &'a str),
     /// A tile of another grid where the source has nothing
     Outside,
 }
@@ -96,6 +98,15 @@ pub async fn attempt(attempt: &Attempt<'_>) -> Result<Pixels, Fetch> {
         GridTile::Mercator => {}
         GridTile::Planned(plan, sources) => {
             return mosaic(plan, sources, &blank.tiles, &request())
+                .await
+                .map(Pixels::Mosaic);
+        }
+        GridTile::File(file, url) => {
+            let grid = file.grid(url).await?;
+            let template = isard_layers::xyz::cog::template(url);
+            let plan = grid.plan(&template, attempt.tile, size).ok_or(Fetch::Missing)?;
+
+            return mosaic(&plan, &grid.sources, &blank.tiles, &request())
                 .await
                 .map(Pixels::Mosaic);
         }
@@ -238,6 +249,22 @@ impl Downloads for HostDownloads<'_> {
         };
 
         Self::found(loader.heights(tile, &self.abort(shared)).await)
+    }
+
+    async fn cog(&self, cog: usize, url: &str, tile: TileId, shared: bool) -> Result<Option<Vec<f32>>, Fetch> {
+        let Some(grid) = self.relief.cogs.get(cog) else {
+            return Err(self.unreadable(format!("no COG {cog} given with the relief")));
+        };
+        let abort = self.abort(shared);
+        let request = TileRequest {
+            url,
+            abort: &abort,
+            responded: self.attempt.responded,
+            reload: self.attempt.reload,
+            urgent: self.attempt.urgent,
+        };
+
+        Self::found(grid.heights(url, tile, &request).await)
     }
 
     fn unreadable(&self, why: String) -> Fetch {

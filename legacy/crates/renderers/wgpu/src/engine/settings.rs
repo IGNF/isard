@@ -158,7 +158,8 @@ impl Engine {
 impl Engine {
     /// `map.setTerrain`: the relief under the raster layers from its JSON (`true`, a model's name, or the JSON of
     /// `isard_layers::relief::presets::TerrainOptions`, its exaggeration with it); `undefined` turns it off.
-    /// `loaders`: the page's loaders that read some of its sources (a COG), by the index its options give them. Its
+    /// `loaders`: the application's loaders that read some of its sources, `cogs`: what reads the grid of each of its
+    /// COGs (`host::SourceGrid`), both by the index its options give them. Its
     /// credits returned (`isard_engine::map::Map::set_terrain`)
     ///
     /// # Errors
@@ -170,8 +171,21 @@ impl Engine {
         &mut self,
         terrain: Option<String>,
         loaders: Vec<crate::host::TileLoader>,
+        cogs: Vec<crate::host::SourceGrid>,
     ) -> Result<Vec<String>, crate::host::Error> {
-        let credits = self.map.set_terrain(&self.shared.memory, terrain.as_deref(), loaders)?;
+        use crate::host::GivesGrid;
+
+        // A COG's grid is its file's, read with its first tile
+        let cogs = cogs
+            .into_iter()
+            .filter_map(|cog| match cog.grid() {
+                Some(isard_engine::raster::GridSource::File(file)) => Some(file),
+                _ => None,
+            })
+            .collect();
+        let credits = self
+            .map
+            .set_terrain(&self.shared.memory, terrain.as_deref(), loaders, cogs)?;
 
         // Its PNG tiles decoded into pixels by the page's decoding workers
         #[cfg(target_arch = "wasm32")]

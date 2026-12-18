@@ -30,11 +30,20 @@ extern "C" {
     /// A raster's grid as the page gives it (`cartography/raster.ts`, `engineGrid`): its matrices' identifiers
     /// (what replaces `{z}`) and `GRID_NUMBERS` numbers each, its bounds (west, south, east, north), or the levels of
     /// tiles in longitudes and latitudes; its CRS's conversions of a batch of points in place, the page's geodesy
-    /// module's
+    /// module's. A Cloud-Optimized `GeoTIFF`'s: `open(url)`, a promise of its grid once its head is read
+    /// (`cartography/archives.ts`, `cogGrid`), with the box of its image in its CRS (`extent`) in place of bounds and the colors of
+    /// its one sample
     #[wasm_bindgen(
-        typescript_type = "{ ids: string[]; numbers: Float64Array; bounds?: Float64Array; equirectangular?: [min: number, max: number]; forward(points: Float64Array): void; inverse(points: Float64Array): void }"
+        typescript_type = "{ ids: string[]; numbers: Float64Array; bounds?: Float64Array; equirectangular?: [min: number, max: number]; extent?: Float64Array; colors?: { rgba: Uint8Array; min: number; max: number }; forward(points: Float64Array): void; inverse(points: Float64Array): void } | { open(url: string): Promise<unknown> }"
     )]
     pub type PageGrid;
+
+    #[wasm_bindgen(method, getter)]
+    fn open(this: &PageGrid) -> Option<js_sys::Function>;
+    #[wasm_bindgen(method, getter)]
+    fn extent(this: &PageGrid) -> Option<Vec<f64>>;
+    #[wasm_bindgen(method, getter)]
+    fn colors(this: &PageGrid) -> JsValue;
 
     #[wasm_bindgen(method, getter)]
     fn ids(this: &PageGrid) -> Option<Vec<String>>;
@@ -86,7 +95,43 @@ impl isard_layers::xyz::reprojection::SourceCrs for PageCrs {
 }
 
 impl GivesGrid for PageGrid {
-    fn grid(self) -> Option<std::rc::Rc<crate::raster::Grid>> {
+    fn grid(self) -> Option<crate::raster::GridSource> {
+        use crate::raster::{FileGrid, GridSource};
+        use futures_util::FutureExt;
+
+        let Some(open) = self.open() else {
+            return self.known().map(GridSource::Known);
+        };
+
+        Some(GridSource::File(std::rc::Rc::new(FileGrid::new(Box::new(
+            move |url| {
+                let (open, url) = (open.clone(), url.to_owned());
+
+                async move { opened(&open, &url).await }.boxed_local()
+            },
+        )))))
+    }
+}
+
+/// The grid of the file at `url` as the page's `open` reads it; a file that could not be read is said on the console,
+/// and worth a retry
+async fn opened(open: &js_sys::Function, url: &str) -> Result<std::rc::Rc<crate::raster::Grid>, Fetch> {
+    let failed = |thrown: JsValue| {
+        web_sys::console::error_2(&JsValue::from_str(&format!("isard: {url} could not be read:")), &thrown);
+        Fetch::Transient
+    };
+    let promise = open
+        .call1(&JsValue::NULL, &JsValue::from_str(url))
+        .and_then(JsCast::dyn_into::<js_sys::Promise>)
+        .map_err(failed)?;
+    let grid: PageGrid = JsFuture::from(promise).await.map_err(failed)?.unchecked_into();
+
+    grid.known().ok_or(Fetch::Transient)
+}
+
+impl PageGrid {
+    /// The grid of a description that holds it; none where it cannot be read (said on the console)
+    fn known(self) -> Option<std::rc::Rc<crate::raster::Grid>> {
         use isard_layers::xyz::reprojection::{Matrix, equirectangular};
 
         let (Some(forward), Some(inverse)) = (self.forward(), self.inverse()) else {
@@ -117,6 +162,24 @@ impl GivesGrid for PageGrid {
                 })
                 .collect()
         };
+
+        // A COG's: the box of its image in its CRS, and the colors of its one sample
+        if let Some(extent) = self.extent().and_then(|e| <[f64; 4]>::try_from(e.as_slice()).ok()) {
+            let colors = self.colors();
+            let field = |name: &str| js_sys::Reflect::get(&colors, &JsValue::from_str(name)).ok();
+            let colors = field("rgba")
+                .and_then(|rgba| rgba.dyn_into::<js_sys::Uint8Array>().ok())
+                .map(|rgba| isard_layers::xyz::cog::Colors {
+                    rgba: rgba.to_vec(),
+                    min: field("min").and_then(|v| v.as_f64()).unwrap_or(0.0),
+                    max: field("max").and_then(|v| v.as_f64()).unwrap_or(1.0),
+                })
+                .filter(|colors| colors.rgba.len() == 1024);
+
+            return Some(std::rc::Rc::new(crate::raster::Grid::of_cog(
+                matrices, extent, crs, colors,
+            )));
+        }
 
         Some(std::rc::Rc::new(crate::raster::Grid::new(matrices, bounds, crs)))
     }
@@ -160,8 +223,10 @@ impl Host for Browser {
 
     async fn fetch_encoded_image(request: &TileRequest<'_>, blank: &[(u32, u64)]) -> Result<web_sys::Blob, Fetch> {
         // A tile of a file the page reads (`setArchiveReader`): a PMTiles or MBTiles archive, a GeoPackage's tile table
-        let blob = if ArchivedTile::of_url(request.url).is_some() || request.url.starts_with("gpkg://") {
-            archived(request).await?
+        let blob = if ArchivedTile::of_url(request.url).is_some() {
+            let bytes = archived(request, &JsValue::UNDEFINED).await?;
+
+            web_sys::Blob::new_with_u8_array_sequence(&js_sys::Array::of1(&bytes)).map_err(|_| Fetch::Transient)?
         } else {
             body(&fetched(request).await?).await.map_err(|_| Fetch::Transient)?
         };
@@ -230,6 +295,33 @@ impl Host for Browser {
 
         Ok(js_sys::Uint8Array::new(&buffer).to_vec())
     }
+
+    async fn cog_image(
+        request: &TileRequest<'_>,
+        colors: Option<&isard_layers::xyz::cog::Colors>,
+    ) -> Result<web_sys::ImageBitmap, Fetch> {
+        let field = |object: &js_sys::Object, name: &str, value: JsValue| {
+            js_sys::Reflect::set(object, &JsValue::from_str(name), &value).map_err(|_| Fetch::Transient)
+        };
+        let what = js_sys::Object::new();
+
+        if let Some(colors) = colors {
+            field(&what, "rgba", js_sys::Uint8Array::from(&colors.rgba[..]).into())?;
+            field(&what, "min", colors.min.into())?;
+            field(&what, "max", colors.max.into())?;
+        }
+
+        archived(request, &what).await?.dyn_into().map_err(|_| Fetch::Transient)
+    }
+
+    async fn cog_values(request: &TileRequest<'_>) -> Result<(Vec<f32>, (u32, u32)), Fetch> {
+        let tile = archived(request, &JsValue::from_str("values")).await?;
+        let field = |name: &str| js_sys::Reflect::get(&tile, &JsValue::from_str(name)).map_err(|_| Fetch::Transient);
+        let values: js_sys::Float32Array = field("values")?.dyn_into().map_err(|_| Fetch::Transient)?;
+        let side = |name: &str| field(name).map(|v| v.as_f64().unwrap_or(0.0) as u32);
+
+        Ok((values.to_vec(), (side("width")?, side("height")?)))
+    }
 }
 
 thread_local! {
@@ -239,36 +331,40 @@ thread_local! {
     static ARCHIVE_READER: RefCell<Option<js_sys::Function>> = const { RefCell::new(None) };
 }
 
-/// `reader(url, priority, signal)`: the bytes of the tile of a file at `url` (`pmtiles://<file>/{z}/{x}/{y}`,
-/// `mbtiles://…`), a promise of a `Uint8Array`, undefined where the file has none. The page's archives module, loaded
-/// apart with the first file (`cartography/archives.ts`), so that the engine's own module never holds the readers;
-/// natively the engine reads the files itself (`isard_layers::xyz::archive`)
+/// `reader(url, priority, signal, cog)`: the tile of a file at `url`, a promise: the bytes of a tile of an archive
+/// (`pmtiles://<file>/{z}/{x}/{y}`, `mbtiles://…`, `gpkg://…`) as a `Uint8Array`; a COG's tile (`cog://…`) as an
+/// `ImageBitmap` of its pixels (`cog`: the colors of its one sample, `{ rgba, min, max }` or `{}`) or as its values
+/// (`cog`: `'values'`; `{ values: Float32Array, width, height }`); undefined where the file has none. The page's
+/// archives module, loaded apart with the first file (`cartography/archives.ts`), so that the engine's own module never
+/// holds the readers, a COG's tiles decoded in the page's workers; natively the engine reads the files itself
+/// (`isard_layers::xyz::archive`, `xyz::cog`)
 pub fn set_archive_reader(reader: Option<js_sys::Function>) {
     ARCHIVE_READER.with(|r| *r.borrow_mut() = reader);
 }
 
-/// The bytes of a tile of a file, read by the page (`set_archive_reader`); none there, or no reader, is no tile. A file
-/// that could not be read is an error, retried as a network's
-async fn archived(request: &TileRequest<'_>) -> Result<web_sys::Blob, Fetch> {
+/// A tile of a file, read by the page (`set_archive_reader`); none there, or no reader, is no tile. A file that could
+/// not be read is an error, retried as a network's
+async fn archived(request: &TileRequest<'_>, cog: &JsValue) -> Result<JsValue, Fetch> {
     let reader = ARCHIVE_READER.with(|r| r.borrow().clone()).ok_or(Fetch::Missing)?;
     let priority = JsValue::from_str(if request.urgent { "high" } else { "low" });
     let read = reader
-        .call3(
+        .call4(
             &JsValue::NULL,
             &JsValue::from_str(request.url),
             &priority,
             &request.abort.signal(),
+            cog,
         )
         .and_then(JsCast::dyn_into::<js_sys::Promise>)
         .map_err(|_| Fetch::Transient)?;
-    let bytes = JsFuture::from(read).await.map_err(|_| Fetch::Transient)?;
+    let tile = JsFuture::from(read).await.map_err(|_| Fetch::Transient)?;
 
     request.responded.set(true);
-    if bytes.is_undefined() {
+    if tile.is_undefined() {
         return Err(Fetch::Missing);
     }
 
-    web_sys::Blob::new_with_u8_array_sequence(&js_sys::Array::of1(&bytes)).map_err(|_| Fetch::Transient)
+    Ok(tile)
 }
 
 impl DecodedImage for web_sys::ImageBitmap {

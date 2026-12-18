@@ -91,8 +91,8 @@ impl DrawsTiles<Image, Abort> for TileLoader {
 }
 
 /// A grid the application made itself (`crate::raster::Grid::new`)
-impl GivesGrid for Rc<crate::raster::Grid> {
-    fn grid(self) -> Option<Rc<crate::raster::Grid>> {
+impl GivesGrid for crate::raster::GridSource {
+    fn grid(self) -> Option<crate::raster::GridSource> {
         Some(self)
     }
 }
@@ -213,6 +213,85 @@ async fn archived(request: &TileRequest<'_>, tile: &ArchivedTile<'_>) -> Result<
     bytes.ok_or(Fetch::Missing)
 }
 
+/// The application's network for a file a tile is read from, its requests given up with the tile's
+fn file_fetch<'a>(request: &'a TileRequest<'_>) -> Result<(NetworkFetch<'a>, isard_system::Priority), Fetch> {
+    let network = NETWORK.with(|n| n.borrow().clone()).ok_or(Fetch::Missing)?;
+    let priority = if request.urgent {
+        isard_system::Priority::High
+    } else {
+        isard_system::Priority::Low
+    };
+
+    Ok((
+        NetworkFetch {
+            network,
+            abort: request.abort,
+        },
+        priority,
+    ))
+}
+
+/// A file that could not be read: said, and worth a retry
+fn unreadable(url: &str, error: &str) -> Fetch {
+    <Native as Host>::warn(&format!("isard: {url}: {error}"));
+    Fetch::Transient
+}
+
+/// The grid of the Cloud-Optimized `GeoTIFF` of a raster or of a relief, read from its file with its first tile
+/// (`isard_layers::xyz::cog`): in `crs`, else in the CRS of the EPSG code its keys give; one sample colored by `ramp`
+/// (values and their colors, red, green, blue and alpha from 0 to 1), else grey between the least and greatest values
+/// of its coarsest level
+#[must_use]
+pub fn cog_grid(crs: Option<isard_geodesy::crs::Crs>, ramp: Option<Vec<(f64, [f64; 4])>>) -> crate::raster::GridSource {
+    use futures_util::FutureExt;
+
+    crate::raster::GridSource::File(Rc::new(crate::raster::FileGrid::new(Box::new(move |url| {
+        let (url, crs, ramp) = (url.to_owned(), crs, ramp.clone());
+
+        async move { open_cog(&url, crs, ramp).await }.boxed_local()
+    }))))
+}
+
+async fn open_cog(
+    url: &str,
+    crs: Option<isard_geodesy::crs::Crs>,
+    ramp: Option<Vec<(f64, [f64; 4])>>,
+) -> Result<Rc<crate::raster::Grid>, Fetch> {
+    use isard_layers::xyz::cog;
+
+    let abort = <Abort as Aborts>::start().ok_or(Fetch::Transient)?;
+    let fetch = NetworkFetch {
+        network: NETWORK.with(|n| n.borrow().clone()).ok_or(Fetch::Missing)?,
+        abort: &abort,
+    };
+    let file = cog::open(&fetch, url, isard_system::Priority::High)
+        .await
+        .map_err(|error| unreadable(url, &error))?;
+    let crs = crs
+        .or_else(|| file.epsg.and_then(isard_geodesy::crs::Crs::from_epsg))
+        .ok_or_else(|| unreadable(url, "its CRS is not built in: give it"))?;
+    let stops = match ramp {
+        Some(ramp) => Some(ramp),
+        None if file.takes_colors() => cog::value_range(&fetch, url)
+            .await
+            .map_err(|error| unreadable(url, &error))?
+            .map(|(least, greatest)| vec![(least, [0.0, 0.0, 0.0, 1.0]), (greatest, [1.0; 4])]),
+        None => None,
+    };
+    let colors = stops.filter(|stops| !stops.is_empty()).map(|stops| cog::Colors {
+        rgba: isard_data::style::ramp_texels(&stops, 256),
+        min: stops.iter().map(|stop| stop.0).fold(f64::INFINITY, f64::min),
+        max: stops.iter().map(|stop| stop.0).fold(f64::NEG_INFINITY, f64::max),
+    });
+
+    Ok(Rc::new(crate::raster::Grid::of_cog(
+        file.matrices(),
+        file.extent(),
+        Box::new(crs),
+        colors,
+    )))
+}
+
 /// The answer to a GET of a tile's URL through the application's network, its status sorted
 async fn get(request: &TileRequest<'_>) -> Result<Vec<u8>, Fetch> {
     let Some(network) = NETWORK.with(|n| n.borrow().clone()) else {
@@ -234,7 +313,7 @@ impl Host for Native {
     type Encoded = Vec<u8>;
     type Abort = Abort;
     type TileLoader = TileLoader;
-    type SourceGrid = Rc<crate::raster::Grid>;
+    type SourceGrid = crate::raster::GridSource;
     type Decoders = ();
 
     fn now() -> f64 {
@@ -307,6 +386,56 @@ impl Host for Native {
             .map_err(|_| Fetch::Transient)?;
 
         Ok(image)
+    }
+
+    async fn cog_image(
+        request: &TileRequest<'_>,
+        colors: Option<&isard_layers::xyz::cog::Colors>,
+    ) -> Result<Image, Fetch> {
+        use isard_layers::xyz::cog;
+
+        let tile = cog::CogTile::of_url(request.url).ok_or(Fetch::Missing)?;
+        let (fetch, priority) = file_fetch(request)?;
+        let image = cog::image(&fetch, &tile, colors, priority)
+            .await
+            .map_err(|error| unreadable(request.url, &error))?;
+
+        request.responded.set(true);
+        match image.ok_or(Fetch::Missing)? {
+            cog::Image::Pixels(rgba, (width, height)) => Image::new(width, height, rgba).ok_or(Fetch::Transient),
+            cog::Image::Encoded { bytes, tile, within } => {
+                let decoded = Self::decode_sized(bytes, tile, request.abort).await?;
+
+                if within == tile {
+                    return Ok(decoded);
+                }
+
+                // A tile at the image's edge: its pixels within the image, the top-left ones
+                let row = within.0 as usize * 4;
+                let pixels = decoded
+                    .pixels()
+                    .chunks_exact(tile.0 as usize * 4)
+                    .take(within.1 as usize)
+                    .flat_map(|line| &line[..row])
+                    .copied()
+                    .collect();
+
+                Image::new(within.0, within.1, pixels).ok_or(Fetch::Transient)
+            }
+        }
+    }
+
+    async fn cog_values(request: &TileRequest<'_>) -> Result<(Vec<f32>, (u32, u32)), Fetch> {
+        use isard_layers::xyz::cog;
+
+        let tile = cog::CogTile::of_url(request.url).ok_or(Fetch::Missing)?;
+        let (fetch, priority) = file_fetch(request)?;
+        let values = cog::values(&fetch, &tile, priority)
+            .await
+            .map_err(|error| unreadable(request.url, &error))?;
+
+        request.responded.set(true);
+        values.ok_or(Fetch::Missing)
     }
 
     async fn decode_pixels(bytes: Vec<u8>, side: u32, _decoders: &(), _abort: &Abort) -> Result<Vec<u8>, Fetch> {

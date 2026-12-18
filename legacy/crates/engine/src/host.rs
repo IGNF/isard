@@ -138,6 +138,17 @@ pub trait Host {
 
     /// A body in the module's memory: a relief's raw grid of altitudes, a DTED cell
     fn fetch_bytes(request: &TileRequest) -> impl Future<Output = Result<Vec<u8>, Fetch>>;
+
+    /// The tile of a Cloud-Optimized `GeoTIFF` at the request's URL (`cog://<file>/<level>/<column>/<row>`) as an
+    /// image of its pixels within the file's image, one sample colored by `colors` (else grey): read and decoded by
+    /// `isard_layers::xyz::cog`, in the page's workers in a browser
+    fn cog_image(
+        request: &TileRequest,
+        colors: Option<&isard_layers::xyz::cog::Colors>,
+    ) -> impl Future<Output = Result<Self::Image, Fetch>>;
+
+    /// The values of the same tile (its first sample, NaN where there is no data) and their width and height
+    fn cog_values(request: &TileRequest) -> impl Future<Output = Result<(Vec<f32>, (u32, u32)), Fetch>>;
 }
 
 /// A decoded image of the host, copied into textures
@@ -236,8 +247,9 @@ pub trait DrawsTiles<I: DecodedImage, A>: Clone + PartialEq + 'static {
 
 /// Gives a raster's grid to plan its tiles from (`crate::raster::Grid`)
 pub trait GivesGrid {
-    /// The grid; none where the application's description cannot be read (said on the console)
-    fn grid(self) -> Option<Rc<crate::raster::Grid>>;
+    /// The grid, or what reads it from the raster's file; none where the application's description cannot be read
+    /// (said on the console)
+    fn grid(self) -> Option<crate::raster::GridSource>;
 }
 
 /// Milliseconds on the host's monotonic clock (`Host::now`)

@@ -7,6 +7,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- Natively, Cloud-Optimized GeoTIFFs (rasters and relief) and the tile tables of GeoPackages are read as on the web:
+  `isard_engine::host::native::cog_grid` gives `add_raster` and `set_terrain` a COG's grid, read from the file with
+  its first tile; `gpkg://<file>/<table>/{z}/{x}/{y}` tiles are read by `isard_layers::xyz::archive`.
 - Python: `set_clip_volume`, made from the Rust declaration as `GeoMap.setClipVolume` is.
 
 - `isard-layers::defense::tactical`: a military plan's tactical graphics computed in Rust (a symbol code read, its
@@ -75,6 +78,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- Cloud-Optimized GeoTIFFs and GeoPackage tile tables are read in Rust: the TIFF structure and its tiles by
+  `isard-graphic-engine` (`formats::tiff`, checked against the `tiff` crate), a COG's grid, colors and values by
+  `isard-layers` (`xyz::cog`), a GeoPackage's tile tables by `xyz::archive::geopackage`. The engine plans a COG's
+  tiles and the GPU reprojects them, as any other grid; its tiles are still decoded in the map's workers. A COG's
+  relief is resampled by the engine from the file's values. `map.addGeoPackage` and `GeoPackageOptions` are generated
+  from their Rust declaration. A COG, as the other grids, can no longer be masked by data nor mask another raster
+  (a mask of polygons cuts it).
+- `openGeoPackage(url)` no longer gives `grid(table)` and `tile(table, z, x, y)`: `map.addGeoPackage` reads the tile
+  tables.
 - The lines of sight are read, placed and drawn in Rust. `isard-analysis` (`visibility::sight`) reads the page's objects
   (`LineOfSightEnds`, `LineOfSightOptions`: its TypeScript types are generated from them, with `LineOfSightResult`,
   `SightProfilePoint` and the new `SightObstacle`) and builds a line's result, the first surface in the way and the

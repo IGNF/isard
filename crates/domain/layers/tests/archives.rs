@@ -297,7 +297,12 @@ fn a_cog_s_tiles_are_images_or_values_read_by_ranges() {
         Priority::Auto,
     ))
     .expect("read");
-    let Some(Image::Encoded(bytes, (44, 128))) = image else {
+    let Some(Image::Encoded {
+        bytes,
+        tile: (128, 128),
+        within: (44, 128),
+    }) = image
+    else {
         panic!("an encoded image of 44 × 128 within the image");
     };
 

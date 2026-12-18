@@ -25,7 +25,7 @@ use isard_test_scenes::*;
 use isard_wgpu::Engine;
 use isard_wgpu::host::Fetch;
 use isard_wgpu::host::native::{
-    Abort, Image, Images, LocalFuture, Network, TileId, TileLoader, Tiles, run_tasks, set_images, set_network,
+    Abort, Image, Images, LocalFuture, Network, TileId, TileLoader, Tiles, cog_grid, run_tasks, set_images, set_network,
 };
 use std::io::Write;
 use std::path::PathBuf;
@@ -56,6 +56,17 @@ impl Network for Server {
             } else {
                 copc_lambert93_file()
             };
+            let answer = match range {
+                Some(range) => Answer::new(206, copc_range(&file, range)),
+                None => Answer::new(200, file),
+            };
+
+            return Box::pin(std::future::ready(Some(answer)));
+        }
+
+        // A Cloud-Optimized `GeoTIFF`, a range at a time
+        if url == COG_URL {
+            let file = include_bytes!("../../../../../tests/fixtures/cog/rgb-lzw.tif").to_vec();
             let answer = match range {
                 Some(range) => Answer::new(206, copc_range(&file, range)),
                 None => Answer::new(200, file),
@@ -268,6 +279,7 @@ fn set_hill(engine: &mut Engine) {
         .set_terrain(
             Some(r#"{"url":"hill","loader":0}"#.to_owned()),
             vec![TileLoader(Rc::new(Hill))],
+            Vec::new(),
         )
         .expect("the hill's relief");
 }
@@ -304,6 +316,57 @@ fn raster_over_relief() {
     let frame = engine.read_frame().expect("a headless frame read back");
 
     compare("raster-over-relief", &frame);
+}
+
+/// A Cloud-Optimized `GeoTIFF` in Lambert-93 (`tests/fixtures/cog/rgb-lzw.tif`, 3 km by 2 km north of Paris), read by
+/// ranges of its file as the web does: its grid from its head with its first tile, its LZW tiles decoded, reprojected
+/// by the GPU over the Web Mercator tiles
+const COG_URL: &str = "https://cog.test/rgb-lzw.tif";
+
+#[test]
+fn raster_of_a_cog() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+
+    serve(Rc::new(Server));
+    engine.add_raster(
+        TILES.to_owned(),
+        None,
+        Some(0),
+        Some(19),
+        1.0,
+        1.0,
+        None,
+        None,
+        None,
+        None,
+        None,
+    );
+    engine.add_raster(
+        COG_URL.to_owned(),
+        None,
+        None,
+        None,
+        1.0,
+        1.0,
+        None,
+        None,
+        None,
+        Some(cog_grid(None, None)),
+        None,
+    );
+    set_camera(&mut engine, 2.3375, 48.8765, 13.0, 0.0, 0.0);
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("raster-of-a-cog", &frame);
 }
 
 /// The ground alone: a raster layer over Web Mercator's plane, seen from above and turned, its tiles covering the

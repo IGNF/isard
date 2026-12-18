@@ -155,6 +155,31 @@ impl ArchiveMethods {
         returns = "Promise<RasterLayer | VectorTiles>"
     )]
     fn add_mbtiles(options: ArchiveOptions) {}
+
+    /// A GeoPackage (rasters and features in one SQLite file, the DGIWG profile's), read in place by range requests of
+    /// its URL: its tile tables as raster layers, each reprojected from its own grid and CRS (a CRS that is not built
+    /// in read from its WKT). Its feature tables are read by `openGeoPackage(url).features(table)`
+    #[api(
+        function = "geoPackageLayers",
+        from = "cartography/geopackage.ts",
+        returns = "Promise<RasterLayer[]>"
+    )]
+    fn add_geo_package(options: GeoPackageOptions) {}
+}
+
+/// What `map.addGeoPackage` takes
+#[api(interface, types = "types.ts: Placement")]
+pub struct GeoPackageOptions {
+    #[api(flatten)]
+    pub placement: Placement,
+    /// The file's URL (a `blob:` URL of a file dropped on the page)
+    #[api(required)]
+    pub url: String,
+    /// Its tile tables drawn, in this order (default all of them, as the file lists them)
+    pub tables: Option<Vec<String>>,
+    pub opacity: Option<f32>,
+    /// Credits, HTML
+    pub attribution: Option<String>,
 }
 
 /// What `map.addPmtiles` and `map.addMbtiles` take

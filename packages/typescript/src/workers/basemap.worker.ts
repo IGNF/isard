@@ -20,7 +20,6 @@
 
 // The jobs last, in this order: the bundle lays its modules out as they are imported, the worker 0.4 KB smaller gzipped
 // biome-ignore assist/source/organizeImports: the bundle's order
-import { valuesResampler } from '../cartography/cog.ts';
 import { resampler } from '../cartography/resample.ts';
 import { registerCrsDefinitions } from '../geodesy/geodesy.api.ts';
 import { loadGeodesy } from '../geodesy/module.ts';
@@ -28,7 +27,7 @@ import { postRequestTimings } from '../util/request-timing.ts';
 import { setRequestRules } from '../util/requests.ts';
 import { place } from '../city/worker/placed.ts';
 import { dropTaskStyle, setTaskStyle, tileVectors } from '../decoding/basemap/geometry.ts';
-import { sendRulesToArchives } from '../cartography/archives.ts';
+import { cogTile, sendRulesToArchives } from '../cartography/archives.ts';
 import { loadVectorTilesModule, sendRulesToModule, vectorTilesModule } from '../decoding/basemap/module.ts';
 import type {
   BasemapReply,
@@ -54,8 +53,6 @@ const controllers = new Map<number, AbortController>();
 
 /** The reprojected rasters' source images this worker keeps, shared by every source */
 const reprojection = resampler();
-/** The COGs' source tiles of values this worker keeps (the relief) */
-const values = valuesResampler();
 
 // The worker's scope: the tests compile this file with Bun's types, whose `postMessage` takes Bun's transferables
 // (not an `ImageBitmap`)
@@ -67,7 +64,7 @@ type Answer = [reply: BasemapReply, transfer: Transferable[]] | undefined;
 
 /** The works of a renderer's tiles (the others decode a file or a tile of another layer, `decodeTile`, or are a
  * vector layer's tasks, `vectorTask`) */
-type TileWork = Exclude<BasemapWork, { type: 'reproject' | 'values' | 'vectors' }>['type'];
+type TileWork = Exclude<BasemapWork, { type: 'reproject' | 'cog' | 'vectors' }>['type'];
 
 /** The job of each work on a renderer's tiles: its answer */
 const jobs: { [T in TileWork]: (r: Renderer, work: WorkOf<T>) => Promise<Answer> } = {
@@ -177,7 +174,7 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
 
     return;
   }
-  if (data.type === 'reproject' || data.type === 'values') {
+  if (data.type === 'reproject' || data.type === 'cog') {
     await decodeTile(data);
 
     return;
@@ -197,18 +194,17 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
   }
 };
 
-/** A tile of another layer: the altitudes of a relief tile, or a reprojected raster tile's mosaic */
-const decodeTile = async (data: Extract<BasemapWork, { type: 'reproject' | 'values' }> & { id: number }) => {
+/** A tile of another layer: a COG's tile (an image, or its values), or a reprojected raster tile's mosaic */
+const decodeTile = async (data: Extract<BasemapWork, { type: 'reproject' | 'cog' }> & { id: number }) => {
   const controller = new AbortController();
 
   controllers.set(data.id, controller);
   try {
-    if (data.type === 'values') {
-      values.cache.capacity = data.cached;
+    if (data.type === 'cog') {
+      const tile = await cogTile(data.url, 'auto', controller.signal, data.read);
 
-      const heights = await values.draw(data.job, controller.signal);
-
-      if (heights) post({ id: data.id, heights }, [heights.buffer]);
+      if (tile instanceof ImageBitmap) post({ id: data.id, image: tile }, [tile]);
+      else if (tile) post({ id: data.id, ...tile }, [tile.values.buffer]);
       else post({ id: data.id, missing: true });
     } else {
       reprojection.cache.capacity = data.cached;

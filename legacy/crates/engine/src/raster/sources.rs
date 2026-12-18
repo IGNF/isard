@@ -19,20 +19,36 @@ pub const SOURCE_IMAGES: usize = 96;
 /// A source image as its tiles wait for it: decoded, or nothing there (`Fetch::Missing`, kept too)
 pub type Decoded = Result<Rc<SourceImage<Image>>, Fetch>;
 
-/// A source image on its way or arrived, shared by the tiles that wait for it
-type Loading = Shared<LocalBoxFuture<'static, Decoded>>;
+/// A source tile on its way or arrived, shared by the tiles that wait for it
+type Loading<T> = Shared<LocalBoxFuture<'static, Result<T, Fetch>>>;
 
 /// A source image's URL and the size it is decoded at (pixels)
 type Key = (String, (u32, u32));
 
-/// The source images of a raster of another grid, the `SOURCE_IMAGES` last used kept; released with the raster (its
-/// grid), so with the engine on a GPU loss
-#[derive(Default)]
-pub struct SourceImages {
-    /// Each image with the use it was last asked for at
-    kept: RefCell<HashMap<Key, (Loading, u64)>>,
+/// What a raster of another grid keeps of its source tiles (their images, a COG's values), the `SOURCE_IMAGES` last
+/// used; released with the raster (its grid), so with the engine on a GPU loss
+pub struct Kept<T: Clone> {
+    /// Each one with the use it was last asked for at
+    kept: RefCell<HashMap<Key, (Loading<T>, u64)>>,
     /// Uses so far, the last one's number
     uses: Cell<u64>,
+}
+
+impl<T: Clone> Default for Kept<T> {
+    fn default() -> Self {
+        Self {
+            kept: RefCell::default(),
+            uses: Cell::default(),
+        }
+    }
+}
+
+/// The source images of a raster of another grid
+#[derive(Default)]
+pub struct SourceImages {
+    images: Kept<Rc<SourceImage<Image>>>,
+    /// The colors of a COG of one sample (`RasterOptions.ramp`, else grey over its values)
+    pub colors: Option<Rc<isard_layers::xyz::cog::Colors>>,
 }
 
 impl SourceImages {
@@ -47,23 +63,25 @@ impl SourceImages {
         request: &TileRequest<'_>,
     ) -> Decoded {
         let (url, blank, reload, urgent) = (url.to_owned(), Rc::clone(blank), request.reload, request.urgent);
+        let colors = self.colors.clone();
 
-        self.kept(url.clone(), size, move || {
-            download(url, size, blank, reload, urgent).boxed_local()
-        })
-        .await
+        self.images
+            .kept((url.clone(), size), move || {
+                download(url, size, blank, colors, reload, urgent).boxed_local()
+            })
+            .await
     }
+}
 
-    /// The image of `url` at `size` kept, else loaded by `load` and kept, the least recently used let go past
-    /// `SOURCE_IMAGES`; its failure (other than `Fetch::Missing`) let go
-    async fn kept(
+impl<T: Clone> Kept<T> {
+    /// The source tile of `key` (its URL, and the size an image is decoded at) kept, else loaded by `load` and kept,
+    /// the least recently used let go past `SOURCE_IMAGES`; its failure (other than `Fetch::Missing`) let go
+    pub async fn kept(
         &self,
-        url: String,
-        size: (u32, u32),
-        load: impl FnOnce() -> LocalBoxFuture<'static, Decoded>,
-    ) -> Decoded {
+        key: Key,
+        load: impl FnOnce() -> LocalBoxFuture<'static, Result<T, Fetch>>,
+    ) -> Result<T, Fetch> {
         let use_number = self.uses.get() + 1;
-        let key = (url, size);
 
         self.uses.set(use_number);
         let loading = {
@@ -101,28 +119,55 @@ impl SourceImages {
     }
 }
 
-/// A source image downloaded and decoded at `size`, given up past a tile's timeouts
-async fn download(url: String, size: (u32, u32), blank: Rc<[(u32, u64)]>, reload: bool, urgent: bool) -> Decoded {
+/// A source image downloaded and decoded at `size` (a COG's tile: its pixels within the file's image, colored by
+/// `colors`), given up past a tile's timeouts
+async fn download(
+    url: String,
+    size: (u32, u32),
+    blank: Rc<[(u32, u64)]>,
+    colors: Option<Rc<isard_layers::xyz::cog::Colors>>,
+    reload: bool,
+    urgent: bool,
+) -> Decoded {
+    with_timeouts(&url, reload, urgent, async |request| {
+        let image = if isard_layers::xyz::cog::CogTile::of_url(request.url).is_some() {
+            host::Platform::cog_image(request, colors.as_deref()).await?
+        } else {
+            let encoded = host::Platform::fetch_encoded_image(request, &blank).await?;
+
+            host::Platform::decode_sized(encoded, size, request.abort).await?
+        };
+
+        Ok(Rc::new(SourceImage(image)))
+    })
+    .await
+}
+
+/// What `load` gives for a request of `url` of its own (not a tile's: several wait for it), given up past a tile's
+/// timeouts
+pub async fn with_timeouts<T>(
+    url: &str,
+    reload: bool,
+    urgent: bool,
+    load: impl AsyncFnOnce(&TileRequest<'_>) -> Result<T, Fetch>,
+) -> Result<T, Fetch> {
     let abort = <Abort as Aborts>::start().ok_or(Fetch::Transient)?;
     let (responded, done, timed_out) = (Rc::default(), Rc::default(), Rc::default());
 
     give_up_after(ANSWER_TIMEOUT_MS, &abort, (Some(&responded), &done, &timed_out));
     give_up_after(BODY_TIMEOUT_MS, &abort, (None, &done, &timed_out));
     let request = TileRequest {
-        url: &url,
+        url,
         abort: &abort,
         responded: &responded,
         reload,
         urgent,
     };
-    let decoded = match host::Platform::fetch_encoded_image(&request, &blank).await {
-        Ok(encoded) => host::Platform::decode_sized(encoded, size, &abort).await,
-        Err(error) => Err(error),
-    };
+    let loaded = load(&request).await;
 
     done.set(true);
 
-    decoded.map(|image| Rc::new(SourceImage(image)))
+    loaded
 }
 
 #[cfg(test)]
@@ -185,7 +230,7 @@ mod tests {
 
                         async move { image }.boxed_local()
                     };
-                    let mut image = pin!(grid.sources.kept(source.url.clone(), (256, 256), load));
+                    let mut image = pin!(grid.sources.images.kept((source.url.clone(), (256, 256)), load));
 
                     asked += 1;
                     distinct.insert(source.url.clone());

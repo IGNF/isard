@@ -1,8 +1,7 @@
 /** The state a basemap worker shares among its jobs: the renderers (a style's layers over a source), the decoded vector
  * tiles and raster images it keeps, the requests in progress, and the style's values as its jobs read them */
 
-import { tileBytes as archivedTileBytes, isArchiveUrl } from '../../cartography/archives.ts';
-import { geoPackageTile } from '../../cartography/geopackage-tiles.ts';
+import { tileBytes as archivedTileBytes, isArchiveUrl, isGeoPackageUrl } from '../../cartography/archives.ts';
 import { regriddedTile } from '../../cartography/regrid.ts';
 import { decode, decodedBytes, type TileLayer } from '../../data/mvt.ts';
 import { encodeTile } from '../../data/mvt-writer.ts';
@@ -169,7 +168,7 @@ export const image = (url: string, priority: Priority = 'auto'): Promise<ImageBi
 
   const pending = (async () => {
     // A tile of a file that holds them (`pmtiles://…/{z}/{x}/{y}`, `mbtiles://…` by the module, `gpkg://…`)
-    const archived = isArchiveUrl(url) ? archivedTileBytes(url, priority) : geoPackageTile(url);
+    const archived = isArchiveUrl(url) || isGeoPackageUrl(url) ? archivedTileBytes(url, priority) : false;
 
     if (archived) {
       const bytes = await archived;

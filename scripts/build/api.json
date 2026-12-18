@@ -512,6 +512,25 @@
             }
           ],
           "returns": null
+        },
+        {
+          "api": {
+            "from": "cartography/geopackage.ts",
+            "function": "geoPackageLayers",
+            "returns": "Promise<RasterLayer[]>"
+          },
+          "async": false,
+          "doc": "A GeoPackage (rasters and features in one SQLite file, the DGIWG profile's), read in place by range requests of\nits URL: its tile tables as raster layers, each reprojected from its own grid and CRS (a CRS that is not built\nin read from its WKT). Its feature tables are read by `openGeoPackage(url).features(table)`",
+          "export": "add_geo_package",
+          "flags": [],
+          "name": "add_geo_package",
+          "params": [
+            {
+              "name": "options",
+              "type": "GeoPackageOptions"
+            }
+          ],
+          "returns": null
         }
       ],
       "name": "ArchiveMethods"
@@ -3339,6 +3358,51 @@
       ],
       "kind": "struct",
       "name": "FrameCenter"
+    },
+    {
+      "api": {
+        "interface": true,
+        "types": "types.ts: Placement"
+      },
+      "doc": "What `map.addGeoPackage` takes",
+      "fields": [
+        {
+          "api": {
+            "flatten": true
+          },
+          "doc": "",
+          "name": "placement",
+          "type": "Placement"
+        },
+        {
+          "api": {
+            "required": true
+          },
+          "doc": "The file's URL (a `blob:` URL of a file dropped on the page)",
+          "name": "url",
+          "type": "String"
+        },
+        {
+          "api": {},
+          "doc": "Its tile tables drawn, in this order (default all of them, as the file lists them)",
+          "name": "tables",
+          "type": "Option<Vec<String>>"
+        },
+        {
+          "api": {},
+          "doc": "",
+          "name": "opacity",
+          "type": "Option<f32>"
+        },
+        {
+          "api": {},
+          "doc": "Credits, HTML",
+          "name": "attribution",
+          "type": "Option<String>"
+        }
+      ],
+      "kind": "struct",
+      "name": "GeoPackageOptions"
     },
     {
       "api": {
@@ -7848,7 +7912,7 @@
       "name": "TerrainFormat",
       "variants": [
         {
-          "doc": "A Cloud-Optimized `GeoTIFF`, read by the page's loader (until the reprojection is ported)",
+          "doc": "A Cloud-Optimized `GeoTIFF`: its first sample, altitudes in metres (`xyz::cog`)",
           "name": "Cog"
         },
         {
@@ -7953,8 +8017,16 @@
           "api": {
             "internal": true
           },
-          "doc": "The index of the page's loader that reads it, among those given with the options: a COG, read by the page\nuntil the reprojection is ported",
+          "doc": "The index of the application's loader that reads it, among those given with the options",
           "name": "loader",
+          "type": "Option<usize>"
+        },
+        {
+          "api": {
+            "internal": true
+          },
+          "doc": "The index of a COG's grid, among those given with the options (what reads its file's head)",
+          "name": "cog",
           "type": "Option<usize>"
         },
         {

@@ -310,6 +310,11 @@ impl Downloads for Grids<'_> {
         ))
     }
 
+    #[expect(clippy::unused_async_trait_impl, reason = "no COG among the recorded reliefs")]
+    async fn cog(&self, _: usize, url: &str, _: TileId, _: bool) -> Result<Option<Vec<f32>>, String> {
+        Err(format!("no COG in the fixture ({url})"))
+    }
+
     fn unreadable(&self, why: String) -> String {
         why
     }

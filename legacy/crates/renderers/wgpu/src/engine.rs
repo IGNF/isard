@@ -607,7 +607,11 @@ impl Engine {
     ) -> u32 {
         use crate::host::GivesGrid;
 
-        let grid = grid.and_then(GivesGrid::grid);
+        let (grid, cog) = match grid.and_then(GivesGrid::grid) {
+            Some(isard_engine::raster::GridSource::Known(grid)) => (Some(grid), None),
+            Some(isard_engine::raster::GridSource::File(file)) => (None, Some(file)),
+            None => (None, None),
+        };
         let (grid_min, grid_max) = grid.as_ref().map_or((0, 19), |grid| grid.zooms());
         let mut layer = RasterSource::new(
             &self.shared.memory,
@@ -622,6 +626,7 @@ impl Engine {
                 size: size.unwrap_or(256).clamp(16, 1024),
                 loader,
                 grid,
+                cog,
                 // Three numbers each: byte length, FNV-1a 64's high and low words
                 blank: blank
                     .unwrap_or_default()

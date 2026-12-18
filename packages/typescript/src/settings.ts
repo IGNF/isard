@@ -2,20 +2,18 @@
  * The settings of a map's engine from its options: the body, its halo, its relief, the sky. Kept by the map and
  * replayed on a new engine (after a device loss).
  */
-import { isCog } from './cartography/cogloader.ts';
-import type { CrsLike } from './geodesy/geodesy.api.ts';
+import { absoluteUrl, type CogRead, type CogTile, cogGrid, isCog } from './cartography/archives.ts';
 import type { TerrainModel, TerrainOptions, TerrainSource } from './types.api.ts';
 import type { AtmosphereOptions, BodyOptions, CelestialBody, Collisions, LoadingMode } from './types.ts';
 import { parseCssColor } from './util/color.ts';
 
-/** Decodes the relief tiles of a URL for the engine: 256 × 256 altitudes, null where there is no tile */
-export type TerrainLoader = (z: number, x: number, y: number, signal: AbortSignal) => Promise<Float32Array | null>;
-
-/** The loaders of the relief a map makes (its workers'): of a COG, the same for the same file (the engine keeps its
- * tiles when only the exaggeration changes). The other sources are read by the engine (`isard_layers::relief`) */
-export interface TerrainLoaders {
-  cogTerrainLoader: (url: string, crs?: CrsLike) => TerrainLoader;
-}
+/** Reads a COG's tile for the engine (`cartography/archives.ts`, `cogTile`): in the map's workers when it has some */
+export type ReadsCogTile = (
+  url: string,
+  priority: 'high' | 'low' | 'auto',
+  signal: AbortSignal,
+  read: CogRead,
+) => Promise<CogTile | undefined>;
 
 /** Settings replayed on a new engine after a GPU device loss */
 export interface Settings {
@@ -32,12 +30,14 @@ export interface Settings {
   orthographic: boolean;
   sky: boolean;
   atmosphere: Float32Array | undefined;
+  /** Reads the tiles of the COGs for the engine */
+  cogTile: ReadsCogTile;
   terrain:
     | {
-        /** What `setTerrain` took, as the engine reads it (JSON), each COG given the index of its loader in `loaders` */
+        /** What `setTerrain` took, as the engine reads it (JSON), each COG given the index of its grid in `cogs` */
         options: string;
-        /** The loaders of its COGs, read by the page until the engine reprojects them */
-        loaders: TerrainLoader[];
+        /** What reads the grid of each of its COGs from its file (`cogGrid`) */
+        cogs: ReturnType<typeof cogGrid>[];
         /** Credits of its models, as the engine gives them */
         attributions: string[];
       }
@@ -85,34 +85,32 @@ export const haloSettings = (atmosphere: boolean | string): Float32Array | undef
   return color && Float32Array.from(color);
 };
 
-/** Whether a source is a COG, which the page reads: said by its `format`, else by its URL's extension */
+/** Whether a source is a COG: said by its `format`, else by its URL's extension */
 const isCogSource = (source: TerrainSource): boolean =>
   source.format === 'cog' || (source.format === undefined && source.url !== undefined && isCog(source.url));
 
 /**
  * Relief settings from `setTerrain`'s value: undefined when off. The engine reads it (`true`, a model's name, the
- * options with their exaggeration) and its sources itself (`isard_layers::relief::presets`); each COG is read by a
- * loader of the page, which its source names by index
+ * options with their exaggeration) and its sources itself (`isard_layers::relief::presets`); each COG's grid is read
+ * from its file with its first tile (`cogGrid`), which its source names by index
  */
-export const terrainSettings = (
-  terrain: boolean | TerrainModel | TerrainOptions | undefined,
-  { cogTerrainLoader }: TerrainLoaders,
-): Settings['terrain'] => {
+export const terrainSettings = (terrain: boolean | TerrainModel | TerrainOptions | undefined): Settings['terrain'] => {
   if (!terrain) return undefined;
-  if (typeof terrain !== 'object') return { options: JSON.stringify(terrain), loaders: [], attributions: [] };
+  if (typeof terrain !== 'object') return { options: JSON.stringify(terrain), cogs: [], attributions: [] };
 
-  const loaders: TerrainLoader[] = [];
-  const read = (source: TerrainSource): TerrainSource & { loader?: number } => {
+  const cogs: ReturnType<typeof cogGrid>[] = [];
+  const read = (source: TerrainSource): TerrainSource & { cog?: number } => {
     if (!isCogSource(source) || source.url === undefined) return source;
 
-    loaders.push(cogTerrainLoader(source.url, source.crs));
+    cogs.push(cogGrid({ crs: source.crs, ramp: false }));
 
-    return { ...source, format: 'cog', loader: loaders.length - 1 };
+    // Its file by its absolute URL: the workers read its tiles
+    return { ...source, url: absoluteUrl(source.url), format: 'cog', cog: cogs.length - 1 };
   };
   const sources = terrain.sources?.map(read);
   const given = sources && sources.length > 0 ? { ...terrain, sources } : read(terrain);
 
-  return { options: JSON.stringify(given), loaders, attributions: [] };
+  return { options: JSON.stringify(given), cogs, attributions: [] };
 };
 
 /** Sky settings for the engine: colors (RGB 0-1) and blends, MapLibre's defaults */

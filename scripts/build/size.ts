@@ -290,13 +290,18 @@ export const BUDGETS = {
   //       accepted, coordinator 2026-12-15; compile in node, median of 21 fresh processes, measured before the
   //       placed things: lazy 0.70 → 0.96 ms, eager 4.1 → 5.2 ms)                                         +58.0
   'isard_vector_tiles_bg.wasm': 260.0,
-  /** The archives module (bindings/archives: the tiles of PMTiles archives and MBTiles files read in place by
-   * `isard-layers::xyz::archive`), loaded by the page or a basemap worker with the first of them */
+  /** The archives module (bindings/archives: the tiles of PMTiles archives, MBTiles files and GeoPackages read in
+   * place by `isard-layers::xyz::archive`, a COG's head and tiles by `xyz::cog`), loaded by the page or a basemap
+   * worker with the first of them */
   // 97.3 set with the module: 92.6 KB measured (the PMTiles directories, `graphic-engine`'s SQLite reader, gzip
   //      through `flate2`, the `Fetch` port's range requests, wasm-bindgen's futures and the allocator, twiggy)
   // 140.4 what a file is added as and the basic style made in Rust (`archiveLayer`, `basicStyle`, slice 12.5): their
   //       metadata read and the style written by `serde_json`, 133.7 KB measured (bytes accepted)          +43.1
-  'isard_archives_bg.wasm': 140.4,
+  // 192.0 COGs and GeoPackage tile tables read there (slice 13.4: `graphic-engine`'s TIFF reader with LZW through
+  //       `weezl`, `xyz::cog`'s grid, colors and values, `archive::geopackage`), the page's and the workers'
+  //       TypeScript readers gone (`tiff.ts`, `cog.ts`, `cogloader.ts`, `geopackage-tiles.ts`): 182.8 KB measured
+  //       (bytes accepted)                                                                                 +51.6
+  'isard_archives_bg.wasm': 192.0,
   /** The grid module (GRIB2 and NetCDF files read into grids, `map.readGrids`), loaded by the basemap workers with the
    * first file: most of it the standard library's formatting and parsing of numbers (CF dates, the grids' JSON) */
   // 59  wind of a city's streets (the buildings on a grid, the potential flow round them)         +7

@@ -3,6 +3,7 @@
  * requests (`BasemapRequest`), the answers (`BasemapResponse`) and the tiles they carry.
  */
 
+import type { CogRead } from '../../cartography/archives.ts';
 import type { Job } from '../../cartography/resample.ts';
 import type { RasterSource, StyleLayer } from '../../style/vectorstyle.ts';
 import type { RequestRules } from '../../util/requests.ts';
@@ -44,8 +45,8 @@ export type BasemapWork =
       priority?: Priority;
     }
   | { type: 'reproject'; job: Job; cached: number }
-  /** The values of a Mercator tile of a COG (its first sample: the relief), from the tiles of its plan */
-  | { type: 'values'; job: Job; cached: number };
+  /** The tile of a COG at `url` (`cog://<file>/<level>/<column>/<row>`): an image, or its values (the relief) */
+  | { type: 'cog'; url: string; read: CogRead };
 
 export type BasemapRequest =
   /** The page's request rules (`setRequestHeaders`, `setAllowedOrigins`) */
@@ -92,7 +93,9 @@ export type BasemapResponse =
   /** What a `place` work placed, as the engine takes it (`placedArrived`) */
   | { id: number; placed: BigUint64Array<ArrayBuffer> }
   | { id: number; vectors: TileVectors }
-  | { id: number; heights: Float32Array };
+  | { id: number; heights: Float32Array }
+  /** A COG's tile as values, `width` × `height` within the file's image */
+  | { id: number; values: Float32Array<ArrayBuffer>; width: number; height: number };
 
 /**
  * A vector tile prepared for the engine by the vector tiles module, packed into one buffer

@@ -10,11 +10,8 @@
 
 import { httpError, request } from '../util/fetch.ts';
 import { Lru } from '../util/lru.ts';
-import { isArchiveUrl, tileBytes } from './archives.ts';
-import { cogImage } from './cog.ts';
-import { geoPackageTile } from './geopackage-tiles.ts';
+import { isArchiveUrl, isGeoPackageUrl, tileBytes } from './archives.ts';
 import { nitfTile } from './nitf-tiles.ts';
-import type { CogDecoding } from './tiff.ts';
 
 /** Source images kept decoded (by the page, or shared by the workers of a pool): the neighbours of a tile share them */
 export const SOURCE_CACHE = 96;
@@ -26,10 +23,6 @@ export interface Placed {
   y: number;
   w: number;
   h: number;
-  /** A tile of a COG: where its bytes are in the file, and how many */
-  range?: [offset: number, length: number];
-  /** Its pixels within the image, from its top-left (a COG's tiles at the right and bottom edges go beyond) */
-  valid?: [width: number, height: number];
 }
 
 /** How to draw a Mercator tile of `size` pixels: the mosaic of the source images, and the mesh of `n` × `n` cells
@@ -42,8 +35,6 @@ export interface Job {
   sources: Placed[];
   n: number;
   mesh: Float32Array;
-  /** The sources are tiles of a COG, decoded so */
-  cog?: CogDecoding;
 }
 
 /** A tile of another grid as the engine draws it: the mosaic of its source images, and its plan's mesh */
@@ -193,20 +184,18 @@ export const resampler = (cached = SOURCE_CACHE): { draw: DrawJob; close: () => 
       if (evicted.has(image)) close(image);
     }
   };
-  const fetchImage = (s: Placed, cog: CogDecoding | undefined): Image => {
+  const fetchImage = (s: Placed): Image => {
     const { url } = s;
-    const key = s.range ? `${url}#${s.range[0]}` : url;
+    const key = url;
     const load = (): Image => {
       const loading = (async () => {
-        if (cog) return cogImage(s, cog);
-
         // A tile of a NITF image's grid, drawn from its blocks
         const drawn = nitfTile(url);
 
         if (drawn) return (await drawn) ?? null;
 
         // A tile of a file that holds them (a GeoPackage's tile table in its own grid, a PMTiles or MBTiles archive)
-        const archived = isArchiveUrl(url) ? tileBytes(url) : geoPackageTile(url);
+        const archived = isArchiveUrl(url) || isGeoPackageUrl(url) ? tileBytes(url) : false;
 
         if (archived) {
           const bytes = await archived;
@@ -235,7 +224,7 @@ export const resampler = (cached = SOURCE_CACHE): { draw: DrawJob; close: () => 
     return image;
   };
   const draw: DrawJob = async (job, signal) => {
-    const pending = job.sources.map((s) => [s, fetchImage(s, job.cog)] as const);
+    const pending = job.sources.map((s) => [s, fetchImage(s)] as const);
 
     try {
       const images = await Promise.all(pending.map(async ([s, image]) => [s, await image] as const));
@@ -251,12 +240,7 @@ export const resampler = (cached = SOURCE_CACHE): { draw: DrawJob; close: () => 
       if (!context) throw new Error('isard: no 2D canvas to reproject the tiles');
       images.forEach(([s, image]) => {
         if (!image) return;
-        if (s.valid) {
-          // A COG's tile: its part within the image only
-          const [w, h] = s.valid;
-
-          context.drawImage(image, 0, 0, w, h, s.x, s.y, w, h);
-        } else context.drawImage(image, s.x, s.y, s.w, s.h);
+        context.drawImage(image, s.x, s.y, s.w, s.h);
       });
 
       return canvas.transferToImageBitmap();
