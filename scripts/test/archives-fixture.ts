@@ -322,4 +322,106 @@ writeFileSync(
   })}\n`,
 );
 
-console.log('tests/fixtures/{pmtiles,sqlite,mbtiles}.json written');
+// GeoPackage: two tile tables, each in its own grid and CRS, read by SQLite; the second's name needs encoding in a URL
+const geoPackagePath = join(archives, 'tiles.gpkg');
+
+rmSync(geoPackagePath, { force: true });
+
+const gpkg = new Database(geoPackagePath);
+
+gpkg.run(
+  'CREATE TABLE gpkg_spatial_ref_sys (srs_name TEXT, srs_id INTEGER PRIMARY KEY, organization TEXT, organization_coordsys_id INTEGER, definition TEXT, description TEXT)',
+);
+gpkg.run(
+  `INSERT INTO gpkg_spatial_ref_sys VALUES ('RGF93 / Lambert-93', 2154, 'EPSG', 2154, 'undefined', ''), ('A local grid', 100001, 'NONE', 100001, 'PROJCS["Local",GEOGCS["WGS 84",DATUM["WGS_1984",SPHEROID["WGS 84",6378137,298.257223563]],PRIMEM["Greenwich",0],UNIT["degree",0.0174532925199433]],PROJECTION["Transverse_Mercator"],PARAMETER["latitude_of_origin",0],PARAMETER["central_meridian",3],PARAMETER["scale_factor",0.9996],PARAMETER["false_easting",500000],PARAMETER["false_northing",0],UNIT["metre",1]]', '')`,
+);
+gpkg.run(
+  'CREATE TABLE gpkg_contents (table_name TEXT PRIMARY KEY, data_type TEXT, identifier TEXT, description TEXT, srs_id INTEGER)',
+);
+gpkg.run(
+  "INSERT INTO gpkg_contents VALUES ('ortho', 'tiles', 'Ortho', '', 2154), ('sites', 'features', 'Sites', '', 2154), ('plan IGN/2024', 'tiles', 'Plan', '', 100001)",
+);
+gpkg.run(
+  'CREATE TABLE gpkg_tile_matrix_set (table_name TEXT PRIMARY KEY, srs_id INTEGER, min_x REAL, min_y REAL, max_x REAL, max_y REAL)',
+);
+gpkg.run(
+  "INSERT INTO gpkg_tile_matrix_set VALUES ('ortho', 2154, 640000, 6850000, 665600, 6875600), ('plan IGN/2024', 100001, 400000, 5400000, 451200, 5425600)",
+);
+gpkg.run(
+  'CREATE TABLE gpkg_tile_matrix (table_name TEXT, zoom_level INTEGER, matrix_width INTEGER, matrix_height INTEGER, tile_width INTEGER, tile_height INTEGER, pixel_x_size REAL, pixel_y_size REAL, PRIMARY KEY (table_name, zoom_level))',
+);
+gpkg.run(
+  "INSERT INTO gpkg_tile_matrix VALUES ('ortho', 0, 1, 1, 256, 256, 100, 100), ('ortho', 1, 2, 2, 256, 256, 50, 50), ('plan IGN/2024', 3, 2, 1, 512, 512, 50, 25)",
+);
+
+const geoPackageTables = ['ortho', 'plan IGN/2024'].map((table) => {
+  gpkg.run(
+    `CREATE TABLE "${table}" (id INTEGER PRIMARY KEY AUTOINCREMENT, zoom_level INTEGER, tile_column INTEGER, tile_row INTEGER, tile_data BLOB, UNIQUE (zoom_level, tile_column, tile_row))`,
+  );
+
+  const matrices = gpkg
+    .query(
+      'SELECT zoom_level AS z, matrix_width AS w, matrix_height AS h, tile_width AS tw, tile_height AS th, pixel_x_size AS px, pixel_y_size AS py FROM gpkg_tile_matrix WHERE table_name = ? ORDER BY zoom_level',
+    )
+    .all(table) as { z: number; w: number; h: number; tw: number; th: number; px: number; py: number }[];
+  const set = gpkg
+    .query('SELECT srs_id AS srs, min_x AS x, max_y AS y FROM gpkg_tile_matrix_set WHERE table_name = ?')
+    .get(table) as { srs: number; x: number; y: number };
+  const srs = gpkg
+    .query(
+      'SELECT organization, organization_coordsys_id AS code, definition FROM gpkg_spatial_ref_sys WHERE srs_id = ?',
+    )
+    .get(set.srs) as { organization: string; code: number; definition: string };
+  const positions = matrices.flatMap(({ z, w, h }) =>
+    Array.from({ length: w * h }, (_, i) => [z, i % w, Math.floor(i / w)] as const),
+  );
+  const insert = gpkg.query(
+    `INSERT INTO "${table}" (zoom_level, tile_column, tile_row, tile_data) VALUES (?, ?, ?, ?)`,
+  );
+
+  // Every tile but the last of the deepest level; rows from the north, as GeoPackage counts them
+  positions.slice(0, -1).forEach(([z, x, y]) => {
+    insert.run(
+      z,
+      x,
+      y,
+      new Uint8Array(3 + table.length).map((_, k) => (z * 31 + x * 7 + y * 3 + k) & 255),
+    );
+  });
+
+  return {
+    table,
+    srs: { id: set.srs, ...srs },
+    matrices: matrices.map(({ z, w, h, tw, th, px, py }) => ({
+      id: String(z),
+      resolution: px,
+      resolutionY: py,
+      origin: [set.x, set.y],
+      tileWidth: tw,
+      tileHeight: th,
+      matrixWidth: w,
+      matrixHeight: h,
+    })),
+    tiles: positions.map(([z, x, y]) => {
+      const row = gpkg
+        .query(`SELECT tile_data AS data FROM "${table}" WHERE zoom_level = ? AND tile_column = ? AND tile_row = ?`)
+        .get(z, x, y) as { data: Uint8Array } | null;
+
+      return { z, x, y, bytes: row ? base64(row.data) : null };
+    }),
+  };
+});
+
+gpkg.close();
+writeFileSync(
+  join(fixtures, 'geopackage.json'),
+  `${JSON.stringify({
+    about:
+      "A GeoPackage's tile tables (tests/fixtures/archives/tiles.gpkg) as SQLite answers: each table's CRS, its levels as a tile matrix set's (the top-left corner from gpkg_tile_matrix_set), its tiles by level and position (rows from the north), bytes in base64, null where the table has none; written by scripts/test/archives-fixture.ts",
+    reference: 'OGC GeoPackage 1.3 (12-128r18) through SQLite',
+    file: 'archives/tiles.gpkg',
+    tables: geoPackageTables,
+  })}\n`,
+);
+
+console.log('tests/fixtures/{pmtiles,sqlite,mbtiles,geopackage}.json written');

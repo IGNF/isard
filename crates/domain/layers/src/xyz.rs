@@ -2,8 +2,11 @@
 //!
 //! - `download`: a tile's bytes through the `Fetch` port (`isard-system`), its timeouts and its quick retries, read
 //!   from its archive when its URL names one (`pmtiles://`, `mbtiles://`); every layer of tiles downloads through it
-//! - `archive`: the files that hold tiles, read in place by range requests: `PMTiles` v3 (`archive::pmtiles`) and
-//!   `MBTiles` (`archive::mbtiles`, on `graphic_engine::formats::sqlite`)
+//! - `archive`: the files that hold tiles, read in place by range requests: `PMTiles` v3 (`archive::pmtiles`),
+//!   `MBTiles` (`archive::mbtiles`) and a `GeoPackage`'s tile tables (`archive::geopackage`), both on
+//!   `graphic_engine::formats::sqlite`
+//! - `cog`: a Cloud-Optimized `GeoTIFF` (on `graphic_engine::formats::tiff`): its levels as a grid, its tiles as
+//!   images or values
 //! - `tile_matrix_set`: the levels a raster is served in, read from a WMTS's capabilities or OGC's JSON
 //! - `source`: a source's tiles as the quadtree the engine streams (`XyzSource`), a tile's key in it
 //! - `template`: a tile's URL from its source's template
@@ -17,6 +20,7 @@
 pub mod api;
 pub mod archive;
 pub mod basemaps;
+pub mod cog;
 pub mod download;
 pub mod geoplateforme;
 pub mod ground;

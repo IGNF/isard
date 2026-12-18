@@ -1,16 +1,21 @@
 //! Files that hold tiles, read in place by range requests through the `Fetch` port: a tile URL
-//! `pmtiles://<archive>/{z}/{x}/{y}` or `mbtiles://<file>/{z}/{x}/{y}` (with its numbers in) names a tile of a file,
-//! as MapLibre's `pmtiles://` protocol does. What was read of a file (its header, directories, pages) is kept per
+//! `pmtiles://<archive>/{z}/{x}/{y}`, `mbtiles://<file>/{z}/{x}/{y}` or `gpkg://<file>/<table>/{z}/{x}/{y}` (with its
+//! numbers in) names a tile of a file, as MapLibre's `pmtiles://` protocol does. What was read of a file (its header, directories, pages) is kept per
 //! thread (a worker, a native thread), `OPENED` files at most, for the next tiles of the same file.
 //!
 //! - `pmtiles`: `PMTiles` v3 archives
 //! - `mbtiles`: `MBTiles` files, on `graphic_engine::formats::sqlite`
+//! - `geopackage`: a `GeoPackage`'s tile tables, each in its own grid, on the same reader
 //! - `layer`: what a file is added to a map as (`map.addPmtiles`, `map.addMbtiles`), its credits as text
+//!
+//! A Cloud-Optimized `GeoTIFF` is kept open here too, its tiles read by `super::cog`.
 
+pub mod geopackage;
 pub mod layer;
 mod mbtiles;
 mod pmtiles;
 
+use geopackage::{Geopackage, TileTable};
 use isard_graphic_engine::formats::bytes::ReadBytes;
 use isard_system::{Fetch, IntoBytes, Priority, Request};
 use mbtiles::Mbtiles;
@@ -36,6 +41,8 @@ pub struct ArchivedTile<'a> {
     pub file: &'a str,
     /// Its level, column and row (from the north)
     pub zxy: (u8, u32, u32),
+    /// Its table in a `GeoPackage`, as the URL writes it (percent-encoded); empty for the other files
+    pub table: &'a str,
 }
 
 /// The kinds of files that hold tiles
@@ -45,20 +52,29 @@ pub enum Kind {
     Pmtiles,
     /// An `MBTiles` file (`mbtiles://`)
     Mbtiles,
+    /// A `GeoPackage`'s tile tables (`gpkg://`)
+    Geopackage,
+    /// A Cloud-Optimized `GeoTIFF`: no URL of these names it, its tiles are read by `super::cog` (`cog://`)
+    Cog,
 }
 
 impl Kind {
-    /// The kind of a URL `pmtiles://…` or `mbtiles://…` and the file's URL after it; None for another URL
+    /// The kind of a URL `pmtiles://…`, `mbtiles://…` or `gpkg://…` and the file's URL after it; None for another URL
     #[must_use]
     pub fn of_url(url: &str) -> Option<(Self, &str)> {
-        url.strip_prefix("pmtiles://")
-            .map(|file| (Self::Pmtiles, file))
-            .or_else(|| url.strip_prefix("mbtiles://").map(|file| (Self::Mbtiles, file)))
+        [
+            ("pmtiles://", Self::Pmtiles),
+            ("mbtiles://", Self::Mbtiles),
+            ("gpkg://", Self::Geopackage),
+        ]
+        .into_iter()
+        .find_map(|(scheme, kind)| url.strip_prefix(scheme).map(|file| (kind, file)))
     }
 }
 
 impl<'a> ArchivedTile<'a> {
-    /// The tile a URL `pmtiles://<archive>/{z}/{x}/{y}` or `mbtiles://<file>/{z}/{x}/{y}` names; None for another URL
+    /// The tile a URL `pmtiles://<archive>/{z}/{x}/{y}`, `mbtiles://<file>/{z}/{x}/{y}` or
+    /// `gpkg://<file>/<table>/{z}/{x}/{y}` names; None for another URL
     #[must_use]
     pub fn of_url(url: &'a str) -> Option<Self> {
         let (kind, rest) = Kind::of_url(url)?;
@@ -67,11 +83,17 @@ impl<'a> ArchivedTile<'a> {
         let x = parts.next()?.parse().ok()?;
         let z = parts.next()?.parse().ok()?;
         let file = parts.next().filter(|file| !file.is_empty())?;
+        // A GeoPackage's table after its file
+        let (file, table) = match kind {
+            Kind::Geopackage => file.rsplit_once('/').filter(|(file, _)| !file.is_empty())?,
+            _ => (file, ""),
+        };
 
         Some(Self {
             kind,
             file,
             zxy: (z, x, y),
+            table,
         })
     }
 }
@@ -88,14 +110,27 @@ pub struct Description {
 }
 
 /// An open file: what was read of it, and the whole file when its server sent it whole
-struct Opened {
+pub(super) struct Opened {
     archive: Archive,
-    whole: RefCell<Option<Rc<[u8]>>>,
+    pub(super) whole: RefCell<Option<Rc<[u8]>>>,
+}
+
+impl Opened {
+    /// The head of a file opened as a COG, read once
+    pub(super) fn cog(&self) -> Option<&Once<Rc<super::cog::Cog>>> {
+        match &self.archive {
+            Archive::Cog(cog) => Some(cog),
+            _ => None,
+        }
+    }
 }
 
 enum Archive {
     Pmtiles(Pmtiles),
     Mbtiles(Mbtiles),
+    Geopackage(Geopackage),
+    /// A COG's head, read once
+    Cog(Once<Rc<super::cog::Cog>>),
 }
 
 thread_local! {
@@ -104,7 +139,7 @@ thread_local! {
 }
 
 /// The file at `url` of `kind`, opened the first time
-fn opened(kind: Kind, url: &str) -> Rc<Opened> {
+pub(super) fn opened(kind: Kind, url: &str) -> Rc<Opened> {
     OPEN.with_borrow_mut(|open| {
         if let Some(at) = open.iter().position(|(file, _)| file == url) {
             let entry = open.remove(at);
@@ -118,6 +153,8 @@ fn opened(kind: Kind, url: &str) -> Rc<Opened> {
         let archive = match kind {
             Kind::Pmtiles => Archive::Pmtiles(Pmtiles::default()),
             Kind::Mbtiles => Archive::Mbtiles(Mbtiles::default()),
+            Kind::Geopackage => Archive::Geopackage(Geopackage::default()),
+            Kind::Cog => Archive::Cog(Once::default()),
         };
         let file = Rc::new(Opened {
             archive,
@@ -134,11 +171,11 @@ fn opened(kind: Kind, url: &str) -> Rc<Opened> {
 }
 
 /// The bytes of a file at a URL by range requests through `fetch`
-struct Ranges<'a, F> {
-    fetch: &'a F,
-    url: &'a str,
-    priority: Priority,
-    whole: &'a RefCell<Option<Rc<[u8]>>>,
+pub(super) struct Ranges<'a, F> {
+    pub(super) fetch: &'a F,
+    pub(super) url: &'a str,
+    pub(super) priority: Priority,
+    pub(super) whole: &'a RefCell<Option<Rc<[u8]>>>,
 }
 
 /// `length` bytes of `whole` from `offset`, fewer past its end
@@ -210,7 +247,31 @@ pub async fn tile<F: Fetch<Body: IntoBytes>>(
     match &file.archive {
         Archive::Pmtiles(archive) => archive.tile(&bytes, z, x, y).await,
         Archive::Mbtiles(archive) => archive.tile(&bytes, z, x, y).await,
+        Archive::Geopackage(file) => file.tile(&bytes, &geopackage::table_name(tile.table), tile.zxy).await,
+        Archive::Cog(_) => Err("a COG's tiles are images or values (`xyz::cog`)".to_owned()),
     }
+}
+
+/// The tile tables of the `GeoPackage` at `url` (`gpkg://<file>`), each with its grid and its CRS, in the order the
+/// file lists them
+///
+/// # Errors
+///
+/// Not such a URL, or the file could not be read
+pub async fn geopackage_tile_tables<F: Fetch<Body: IntoBytes>>(fetch: &F, url: &str) -> Result<Vec<TileTable>, String> {
+    let file_url = url.strip_prefix("gpkg://").ok_or("not a gpkg:// URL")?;
+    let file = opened(Kind::Geopackage, file_url);
+    let Archive::Geopackage(geopackage) = &file.archive else {
+        return Err("not opened as a GeoPackage".to_owned());
+    };
+    let bytes = Ranges {
+        fetch,
+        url: file_url,
+        priority: Priority::High,
+        whole: &file.whole,
+    };
+
+    geopackage.tile_tables(&bytes).await
 }
 
 /// What the file at `url` (`pmtiles://…` or `mbtiles://…`) holds
@@ -268,6 +329,7 @@ pub async fn describe<F: Fetch<Body: IntoBytes>>(fetch: &F, url: &str) -> Result
                 metadata: format!("{{{}}}", fields.join(",")),
             })
         }
+        Archive::Geopackage(_) | Archive::Cog(_) => Err("not a file of tiles in one grid".to_owned()),
     }
 }
 
@@ -402,7 +464,17 @@ mod tests {
             Some(ArchivedTile {
                 kind: Kind::Pmtiles,
                 file: "https://h/a.pmtiles",
-                zxy: (3, 4, 5)
+                zxy: (3, 4, 5),
+                table: ""
+            })
+        );
+        assert_eq!(
+            ArchivedTile::of_url("gpkg://https://h/a.gpkg/plan%20IGN/3/4/5"),
+            Some(ArchivedTile {
+                kind: Kind::Geopackage,
+                file: "https://h/a.gpkg",
+                zxy: (3, 4, 5),
+                table: "plan%20IGN"
             })
         );
         assert_eq!(

@@ -22,12 +22,18 @@ image-webp = { version = "0.2", optional = true }
 quick-xml = { version = "0.41", default-features = false }
 # The polygons triangulated (`scene::shapes`)
 earcut = "0.4"
+# A TIFF tile's Deflate undone (`formats::tiff`)
+flate2 = "1"
+# A TIFF directory's fields read together (`formats::tiff`)
+futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 glam.workspace = true
 isard-data = { path = "../data" }
 # The tables' WGSL (`memory::TABLE_WGSL`), as the GPU's memory lays them out
 isard-rhi = { path = "../../systems/rhi" }
 # A glTF's JSON chunk (`formats::gltf`)
 serde_json = "1"
+# A TIFF tile's LZW undone (`formats::tiff`): the decoder the `tiff` crate uses
+weezl = "0.1"
 
 [features]
 # The animations of glTF models read (their rig, the skins of their vertices): the decoding workers'; without it a
@@ -42,6 +48,8 @@ ktx2 = ["dep:basisu"]
 sog = ["dep:image-webp"]
 
 [dev-dependencies]
+# The reference a TIFF tile's samples are compared with (`tests/tiff_reference.rs`)
+tiff_reference = { package = "tiff", version = "0.11", default-features = false, features = ["deflate", "lzw"] }
 # Benchmarks (benches/, criterion): `cargo bench -p isard-graphic-engine`; `cargo bench --no-run` only builds them
 criterion.workspace = true
 # Every WGSL module translated to Metal's language (`tests/shaders.rs`), as the Metal backend takes it

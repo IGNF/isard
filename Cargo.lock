@@ -1127,6 +1127,8 @@ dependencies = [
  "criterion",
  "draco-core",
  "earcut",
+ "flate2",
+ "futures-util",
  "glam",
  "image-webp",
  "isard-data",
@@ -1134,6 +1136,8 @@ dependencies = [
  "naga",
  "quick-xml",
  "serde_json",
+ "tiff",
+ "weezl",
  "wgpu-naga-bridge",
  "wgpu-types",
 ]
