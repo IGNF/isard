@@ -175,7 +175,10 @@ export const BUDGETS = {
   //       and the roofs' kinds made there) with main's weather and point clouds: 1079.2 KB measured          +77
   // 1191 a basemap's labels streamed with its tiles and joined by the engine (slice 16.4d: the labels' tiles at one
   //       level per source tile, the tasks of labels alone): 1133.9 KB measured                              +58
-  'isard_webgpu_bg.wasm': 1191,
+  // 1254 the rasters of another grid planned by the engine on the web (slice 13.2 and 13.3: the reprojection's plans,
+  //       the source images' cache and the polar caps there), with main's sprite sheets and videos' KLV read by the
+  //       engine: 1194.4 KB measured                                                                        +63
+  'isard_webgpu_bg.wasm': 1254,
   // isard_webgl2_bg.wasm's budget gone with the WebGL2 fallback: on the web, isard is WebGPU only (decided
   // 26/11/2026); the browsers without WebGPU get a clear error, no second engine
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
@@ -335,7 +338,10 @@ export const BUDGETS = {
   //      measured (its WebAssembly 75 KB raw)
   // 58.6 the proj4 reader moved here from the geodesy module (slice 10.2), its numbers read by the WKT's parser of
   //      decimals: 55.8 KB measured (its WebAssembly 90 KB raw)                                              +8.2
-  isard_geodesy_texts: 58.6,
+  // 62.0 the coordinates control's text written there (slice 25.3: `isard_widgets::coordinates` on
+  //      `isard_geodesy::coordinate_text`, the texts handed back as strings), here rather than in the map module that
+  //      every map compiles: 59.0 KB measured (its WebAssembly 95 KB raw)                                   +3.4
+  isard_geodesy_texts: 62.0,
   /** The features module (bindings/features on crates/technique/data: a GeoArrow table's geometry column read from its
    * buffers, WKB included), embedded in base64 in a module of the package and compiled with the first table a feature
    * layer is given, with its bindings */
@@ -364,7 +370,9 @@ export const BUDGETS = {
   //      measured, the basemaps' seas and former names (#700) and the template at a time
   // 43.3 kept when a drone video's KLV metadata and the panoramas' walk moved into Rust (slice 24.3): in the imagery
   //      module, not here (107.2 KB with them and serde_json), so that the first map compiles no more than before
-  isard_map: 43.3,
+  // 45.8 the minimap's view and outline there (slice 25.6, `isard_widgets::minimap`): 43.6 KB measured, +0.5 KB (two
+  //      functions and their records; the coordinates' text went to the geodesy texts module instead)        +2.5
+  isard_map: 45.8,
   /** The imagery module (bindings/imagery on crates/domain/layers' imagery: a drone video's KLV metadata read and its
    * cameras, the panoramas' walk), embedded in base64 in a module of the package and compiled at its first call, with
    * its bindings */
@@ -395,6 +403,14 @@ export const BUDGETS = {
   // 92.8 set with the module (slice 23.3): 88.4 KB measured (its WebAssembly and bindings 213 KB raw: serde_json and
   //      the readers of the graphics crossing as JSON), paid at the first tactical graphic only
   isard_defense: 92.8,
+  /** The reprojection module (bindings/reprojection on crates/domain/layers' xyz::reprojection: a raster in another
+   * grid planned into Web Mercator tiles, its points projected by the page's geodesy module), embedded in base64 in a
+   * module of the package and compiled with the first raster of another grid, with its bindings */
+  // 53.6 set with the module (slice 13.1): 51.0 KB measured (its WebAssembly 126 KB raw: the plan of a tile and a polar
+  //      cap, Rust's writing of floating-point numbers for a WMS's box, libm's projection functions and the plans given
+  //      back as JavaScript objects), out of the map module compiled with every map (41.2 KB, as before the slice);
+  //      paid at the first raster of another grid only, until the engine plans its tiles itself (slice 13.3)
+  isard_reprojection: 53.6,
   /** The package's modules (every .js under dist, its folders included, but the workers and the bindings in dist/wasm,
    * budgets of their own), all together; each gzipped on its own here, smaller minified in an application's bundle, and many in it
    * only when imported */
@@ -606,6 +622,7 @@ export const checkSizes = (): boolean => {
     isard_imagery: ['wasm/isard_imagery_wasm.js', 'wasm/isard_imagery.js'],
     isard_panoramax: ['wasm/isard_panoramax_wasm.js', 'wasm/isard_panoramax.js'],
     isard_defense: ['wasm/isard_defense_wasm.js', 'wasm/isard_defense.js'],
+    isard_reprojection: ['wasm/isard_reprojection_wasm.js', 'wasm/isard_reprojection.js'],
     modules,
     bindings: ['wasm/isard_webgpu.js', 'wasm/isard_points.js'],
     'other bindings': [

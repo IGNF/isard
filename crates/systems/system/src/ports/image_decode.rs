@@ -50,15 +50,19 @@ pub enum DecodeSize {
     /// `side` × `side` pixels, another size resized to the nearest pixel: colors read as data (a relief's altitudes),
     /// where a color interpolated between two would be another value
     Pixels(u32),
+    /// `width` × `height` pixels, another size resized: a source image of another grid's tile, at the size its plan
+    /// gives it (a WMS may answer at another size than asked)
+    Sized(u32, u32),
 }
 
 impl DecodeSize {
-    /// The side of the square asked for; None at the image's own size
+    /// The width and height asked for; None at the image's own size
     #[must_use]
-    pub const fn side(self) -> Option<u32> {
+    pub const fn dimensions(self) -> Option<(u32, u32)> {
         match self {
             Self::Own => None,
-            Self::Square(side) | Self::SquareWithEdges(side) | Self::Pixels(side) => Some(side),
+            Self::Square(side) | Self::SquareWithEdges(side) | Self::Pixels(side) => Some((side, side)),
+            Self::Sized(width, height) => Some((width, height)),
         }
     }
 

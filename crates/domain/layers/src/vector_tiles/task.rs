@@ -95,7 +95,7 @@ impl TaskStyle {
             max_zoom: field("maxzoom")?.as_f64().unwrap_or(0.0) as u8,
             roofs,
             labels: json.get("labels").map(|labels| TaskLabels {
-                style: LabelStyle::from_json(labels).with_sprite(labels.get("sprite").unwrap_or(&Json::Null)),
+                style: LabelStyle::from_json(labels).with_sprites(labels.get("sprites").unwrap_or(&Json::Null)),
                 glyphs: GlyphRanges::new(labels.get("glyphs").and_then(Json::as_str).unwrap_or_default()),
                 roofs: matches!(labels.get("roofs"), Some(Json::Bool(true))),
             }),

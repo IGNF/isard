@@ -243,7 +243,7 @@ export class BasemapWorkers {
     });
   }
 
-  /** Mercator tile `z`/`x`/`y` reprojected by a worker from the source images of its plan (see `resampler`) */
+  /** The mosaic of Mercator tile `z`/`x`/`y`'s source images, laid by a worker as its plan says (see `resampler`) */
   reproject(
     job: Job,
     [z, x, y]: [number, number, number],

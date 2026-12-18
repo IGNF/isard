@@ -1,11 +1,11 @@
 /**
- * Raster reprojection, the drawing half: a Web Mercator tile drawn from the source images it spans (tiles of another
- * grid, or one image of a WMS), in a worker of the map (OffscreenCanvas) or in the page when the map has no workers.
- * The page plans each tile (`grid.ts`): which images, where they go in a mosaic, and a mesh of control points giving,
- * for the corners of 16 × 16 cells of the tile, the mosaic pixel under them. Here the images are fetched (kept for the
- * neighbouring tiles), drawn into the mosaic, and every pixel of the tile sampled from it, its source position
- * interpolated within its cell (bilinear), its color between the four nearest source pixels (bilinear, alpha
- * premultiplied). This code knows no projection.
+ * Raster reprojection, the source images of a tile: a Web Mercator tile's sources (tiles of another grid, or one image
+ * of a WMS) fetched and laid side by side into a mosaic, in a worker of the map (OffscreenCanvas) or in the page when
+ * the map has no workers. The page plans each tile (`grid.ts`): which images, where they go in the mosaic, and a mesh
+ * of control points giving, for the corners of 16 × 16 cells of the tile, the mosaic pixel under them. The GPU draws
+ * the tile from the mosaic through the mesh (`isard_scene::raster::mask::Job::Reproject`); `resample` draws it on the
+ * CPU only for the page's own readers of a tile's image (a data mask, a raster masking another, until slice 15). The
+ * fetching moves to the engine with slice 13.3. This code knows no projection.
  */
 
 import { httpError, request } from '../util/fetch.ts';
@@ -44,6 +44,12 @@ export interface Job {
   mesh: Float32Array;
   /** The sources are tiles of a COG, decoded so */
   cog?: CogDecoding;
+}
+
+/** A tile of another grid as the engine draws it: the mosaic of its source images, and its plan's mesh */
+export interface Mosaic {
+  image: ImageBitmap;
+  mesh: Float32Array;
 }
 
 /**
@@ -132,11 +138,29 @@ export const resample = (
   return out;
 };
 
-/** Draws a planned tile: its image, null where the source has nothing; rejects on errors */
+/** Lays a planned tile's source images into its mosaic: null where the source has nothing; rejects on errors */
 export type DrawJob = (job: Job, signal: AbortSignal) => Promise<ImageBitmap | null>;
 
+/** A tile's image drawn from its mosaic on the CPU (`resample`), for the page's own readers of its image (a data mask,
+ * a raster masking another; the engine draws it on the GPU) */
+export const mosaicTile = async ({ image, mesh }: Mosaic, size: number): Promise<ImageBitmap> => {
+  const { width, height } = image;
+  const context = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true });
+
+  if (!context) throw new Error('isard: no 2D canvas to reproject the tiles');
+  context.drawImage(image, 0, 0);
+  image.close();
+
+  const pixels = resample(context.getImageData(0, 0, width, height).data, width, height, mesh, MESH_CELLS, size);
+
+  return createImageBitmap(new ImageData(pixels, size, size), { premultiplyAlpha: 'none' });
+};
+
+/** Cells of a plan's mesh along each side (`isard_layers::xyz::reprojection::CELLS`) */
+const MESH_CELLS = 16;
+
 /**
- * Draws planned tiles, keeping `cached` source images decoded. A missing source image (404, 204, 410) leaves its part
+ * Lays planned tiles' source images into their mosaics, keeping `cached` source images decoded. A missing source image (404, 204, 410) leaves its part
  * empty; a tile with no source at all is missing; other errors reject (retried by the engine). In the page, or in a
  * worker of the map (`close` frees the images kept)
  */
@@ -220,6 +244,8 @@ export const resampler = (cached = SOURCE_CACHE): { draw: DrawJob; close: () => 
       if (!images.some(([, image]) => image)) return null;
 
       const canvas = new OffscreenCanvas(job.width, job.height);
+      // Drawn by the CPU: a mosaic drawn by the GPU of the 2D canvases (another device) cannot be copied into the
+      // engine's on every adapter (Dawn on SwiftShader refuses it as an invalid texture)
       const context = canvas.getContext('2d', { willReadFrequently: true });
 
       if (!context) throw new Error('isard: no 2D canvas to reproject the tiles');
@@ -233,10 +259,7 @@ export const resampler = (cached = SOURCE_CACHE): { draw: DrawJob; close: () => 
         } else context.drawImage(image, s.x, s.y, s.w, s.h);
       });
 
-      const mosaic = context.getImageData(0, 0, job.width, job.height).data;
-      const pixels = resample(mosaic, job.width, job.height, job.mesh, job.n, job.size);
-
-      return createImageBitmap(new ImageData(pixels, job.size, job.size), { premultiplyAlpha: 'none' });
+      return canvas.transferToImageBitmap();
     } finally {
       pending.forEach(([, image]) => {
         release(image);

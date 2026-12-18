@@ -52,6 +52,7 @@ const INSIDES = new Set([
   'wasm/isard_imagery.d.ts',
   'wasm/isard_defense.d.ts',
   'wasm/isard_panoramax.d.ts',
+  'wasm/isard_reprojection.d.ts',
 ]);
 
 for (const file of [...new Bun.Glob('**/*.d.ts').scanSync(dist)].filter((path) => !INSIDES.has(path))) {

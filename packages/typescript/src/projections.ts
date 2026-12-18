@@ -9,7 +9,6 @@
  * ```
  */
 
-export type { TileGrid, TileGridMatrix } from './cartography/grid.ts';
 export { reproject } from './data/reproject.ts';
 export {
   type ApplicationCrs,

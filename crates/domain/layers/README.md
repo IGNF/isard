@@ -109,8 +109,9 @@ that the task gives them again, bit for bit but for one difference they state (t
 `isard-geodesy`).
 
 `tests/fixtures/model-instances.json` holds what the former TypeScript converters gave the engine for model instances
-(standing, on paths, across the antimeridian and at a pole) and the floats, origin, footprint, places and visible
-instances the former Rust gave: `tests/models.rs` and the SDK's `packages/typescript/test/city/models.test.ts` check
+(standing, on paths, across the antimeridian and at a pole) and the floats, origin, footprint and places the former
+Rust gave (the floats since in the order of the instances' blocks, each with its index; `visible` the instances of the
+blocks a view shows): `tests/models.rs` and the SDK's `packages/typescript/test/city/models.test.ts` check
 that both sides give them again.
 
 `isard-layers` depends on `isard-map` for the camera's view (`camera::View`: its frustum, the surface a point stands

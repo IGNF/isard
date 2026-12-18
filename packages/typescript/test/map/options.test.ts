@@ -1,6 +1,6 @@
 /** The map's options as the engine gets them: defaults, quality, terrain, bodies, basemaps and their credits, zoom range */
 import { describe, expect, test } from 'bun:test';
-import { FakeElement, type FakeEngine, setGlobals, TERRAIN_CREDITS } from '../shared/fakes.ts';
+import { FakeElement, type FakeEngine, TERRAIN_CREDITS } from '../shared/fakes.ts';
 import { mapHarness } from '../shared/map-harness.ts';
 
 const { GeoMap, create, canvasOf, maps } = await mapHarness();
@@ -407,17 +407,40 @@ describe('options', () => {
     expect(engine.last('setTerrain')).toEqual(['{"exaggeration":2}', []]);
   });
 
-  test('an equirectangular raster is reprojected by a loader, one level finer in Web Mercator', async () => {
+  test('an equirectangular raster is planned by the engine from its levels, one level finer in Web Mercator', async () => {
     const { engine, map } = await create();
 
     map.addRaster({ url: 'https://trek.example/{z}/{y}/{x}.jpg', grid: 'equirectangular', maxZoom: 8 });
 
-    const [url, , minZoom, maxZoom, , , size, loader] = engine.last('addRaster') ?? [];
+    const [url, , minZoom, maxZoom, , , size, loader, , grid] = engine.last('addRaster') ?? [];
 
-    expect([url, minZoom, maxZoom, size]).toEqual(['https://trek.example/{z}/{y}/{x}.jpg', 1, 9, undefined]);
-    expect(loader).toBeInstanceOf(Function);
+    expect([url, minZoom, maxZoom, size, loader]).toEqual([
+      'https://trek.example/{z}/{y}/{x}.jpg',
+      1,
+      9,
+      undefined,
+      undefined,
+    ]);
+    expect(grid).toMatchObject({ equirectangular: [0, 8] });
     map.addRaster({ url: 'https://tiles.example/{z}/{x}/{y}.png' });
-    expect(engine.last('addRaster')?.slice(3)).toEqual([19, 1, 1, undefined, undefined, true]);
+    // Its zooms the engine's defaults, no grid
+    expect(engine.last('addRaster')?.slice(3)).toEqual([undefined, 1, 1, undefined, undefined, true, undefined]);
+  });
+
+  test('a raster the engine plans from another grid can neither be masked by data nor mask another raster', async () => {
+    const { map } = await create();
+    const message = 'isard: a raster in another grid than Web Mercator can neither be masked by data';
+    const moon = map.addRaster({ url: 'https://trek.example/{z}/{y}/{x}.jpg', grid: 'equirectangular' });
+    const tiles = map.addRaster({ url: 'https://tiles.example/{z}/{x}/{y}.png' });
+
+    expect(() => map.addRaster({ url: 'https://tiles.example/{z}/{x}/{y}.png', mask: { raster: moon } })).toThrow(
+      message,
+    );
+    expect(() => moon.setMask({ raster: tiles })).toThrow(message);
+    // Refused before anything is kept or sent
+    expect(moon.getMask()).toBeUndefined();
+    // Polygons are the engine's: they cut it
+    expect(() => moon.setMask({ polygons: [] })).not.toThrow();
   });
 
   test("the vector basemap's tiles are 512 pixels, or the size asked for", async () => {
@@ -437,49 +460,6 @@ describe('options', () => {
       await new Promise((resolve) => setTimeout(resolve, 5));
     } finally {
       console.warn = warn;
-    }
-  });
-
-  test('the reprojected rasters are drawn by the workers of the map', async () => {
-    const sent: { type: string; id: number }[] = [];
-
-    class RecordingWorker {
-      onmessage: ((event: { data: unknown }) => void) | undefined;
-      postMessage(message: { type: string; id: number }) {
-        // The page's geodesy module and the CRSs registered by earlier tests, sent before the next work: no answer
-        if (message.type === 'geodesy' || message.type === 'crs') return;
-        sent.push(message);
-
-        const answer = { image: { width: 256, height: 256 } };
-
-        queueMicrotask(() => this.onmessage?.({ data: { id: message.id, ...answer } }));
-      }
-      terminate() {}
-    }
-
-    const restoreWorkers = setGlobals({ Worker: RecordingWorker, OffscreenCanvas: class {} });
-    const signal = new AbortController().signal;
-
-    try {
-      const { map, engine } = await create({ workers: 2 });
-
-      map.addRaster({ url: 'https://trek.example/{z}/{y}/{x}.jpg', grid: 'equirectangular', maxZoom: 8 });
-
-      const raster = engine.last('addRaster')?.[7] as (...a: unknown[]) => Promise<unknown>;
-
-      expect(await raster(3, 1, 1, signal)).toEqual({ width: 256, height: 256 });
-
-      // Planned here (level 4 around 74° N, as in the old strips: z - 1 and two levels finer there), drawn by a worker
-      // from the source tiles under the Mercator tile
-      const { job } = sent.at(-1) as unknown as { job: { size: number; sources: { url: string }[] } };
-
-      expect(sent.at(-1)).toMatchObject({ type: 'reproject', job: { size: 256, n: 16 } });
-
-      const rows = [0, 1, 2].flatMap((row) => [4, 5, 6, 7].map((col) => `https://trek.example/4/${row}/${col}.jpg`));
-
-      expect(job.sources.map((s) => s.url)).toEqual(rows);
-    } finally {
-      restoreWorkers();
     }
   });
 

@@ -47,8 +47,8 @@ pub enum Solid {
     Floor,
     /// The relief alone, as drawn: round a viewshed's observers and the projectors, the relief drawn there for them
     Relief,
-    /// The relief round a viewshed's observers and the projectors, and every layer's solid surfaces: their cubes and
-    /// depths
+    /// The relief round a viewshed's observers, and every layer's solid surfaces: their cubes (the projectors' depths
+    /// take the same relief from the frame's walk: `SceneImages::observed_relief`)
     Observed,
     /// Every layer's solid surfaces, the relief left out: what stands on the camera's arm
     Layers,

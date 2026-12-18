@@ -1,34 +1,38 @@
 import { afterAll, describe, expect, mock, test } from 'bun:test';
-import { geoplateformeWms, geoplateformeWmts, lambert93Grid } from '../../src/cartography/geoplateforme.ts';
-import {
-  CAP_LATITUDE,
-  capLonLat,
-  equirectangularGrid,
-  gridCaps,
-  gridLoader,
-  gridZooms,
-  planCap,
-  planTile,
-  resolveGrid,
-} from '../../src/cartography/grid.ts';
+import { geoplateformeWms, geoplateformeWmts } from '../../src/cartography/geoplateforme.ts';
+import { gridLoader, gridZooms, planTile, resolveGrid } from '../../src/cartography/grid.ts';
 import { type Job, resample, resampler } from '../../src/cartography/resample.ts';
 import { getCrs } from '../../src/geodesy/geodesy.api.ts';
+import { geoplateformeGrid } from '../../src/map/module.api.ts';
 import { latitude, longitude } from '../../src/util/geo.ts';
 import { setGlobals } from '../shared/fakes.ts';
+import { lonLatGrid } from '../shared/grids.ts';
 
 /** The Géoplateforme's Lambert-93 pyramid (2154_10cm_6_20) */
-const L93 = resolveGrid(lambert93Grid('2154_10cm_6_20', 6, 20));
-const EQ = resolveGrid(equirectangularGrid(0, 8));
+const L93 = resolveGrid(geoplateformeGrid('2154_10cm_6_20') ?? { crs: 'EPSG:2154' });
+const EQ = resolveGrid(lonLatGrid(0, 8));
+
+/** The pixel size and top-left corner of a level of the grids above (the planner's levels are in the reprojection module) */
+const LEVELS = new Map([
+  [
+    L93,
+    (level: number) => ({ resolution: 209715.2 / 2 ** level, origin: [0, 12000000], tileWidth: 256, tileHeight: 256 }),
+  ],
+  [
+    EQ,
+    (level: number) => ({ resolution: 180 / 256 / 2 ** level, origin: [-180, 90], tileWidth: 256, tileHeight: 256 }),
+  ],
+]);
 
 /** The column, row and level of each source of a job, from URLs `{z}/{x}/{y}` */
 const tilesOf = (job: Job | null) => job?.sources.map((s) => s.url.split('/').map(Number)) ?? [];
 
 /** The largest distance (source pixels) between a job's mesh, interpolated at the tile's pixel centers, and the exact
  * projection of those centers */
-const meshError = (g: ReturnType<typeof resolveGrid>, z: number, x: number, y: number): number => {
+const meshError = (g: typeof L93, z: number, x: number, y: number): number => {
   const job = planTile(g, '{z}/{x}/{y}', z, x, y, 256) as Job;
   const [level, col0, row0] = tilesOf(job)[0] as number[];
-  const m = g.matrices.find((matrix) => Number(matrix.id) === level);
+  const m = LEVELS.get(g)?.(level as number);
 
   if (!m) throw new Error('no matrix');
 
@@ -52,8 +56,8 @@ const meshError = (g: ReturnType<typeof resolveGrid>, z: number, x: number, y: n
           longitude((x + (col + 0.5) / 256) / tiles),
           latitude((y + (row + 0.5) / 256) / tiles),
         ]);
-        const u = (X - m.origin[0]) / m.resolution - (col0 as number) * m.tileWidth;
-        const v = (m.origin[1] - Y) / m.resolution - (row0 as number) * m.tileHeight;
+        const u = (X - (m.origin[0] as number)) / m.resolution - (col0 as number) * m.tileWidth;
+        const v = ((m.origin[1] as number) - Y) / m.resolution - (row0 as number) * m.tileHeight;
 
         return Math.hypot(u - lerp(0), v - lerp(1));
       }),
@@ -140,7 +144,7 @@ describe('planTile of a WMS (no matrices)', () => {
   });
 });
 
-describe('the equirectangular preset', () => {
+describe('tiles in longitudes and latitudes', () => {
   test('the whole world at zoom 0: both tiles of level 0', () => {
     expect(tilesOf(planTile(EQ, '{z}/{x}/{y}', 0, 0, 0, 256))).toEqual([
       [0, 0, 0],
@@ -162,9 +166,9 @@ describe('the equirectangular preset', () => {
 
     expect(tilesOf(polar)[0]?.[0]).toBe(6);
     expect(new Set(tilesOf(polar).map(([, col]) => col))).toEqual(new Set([24, 25, 26, 27, 28, 29, 30, 31]));
-    expect(tilesOf(planTile(resolveGrid(equirectangularGrid(0, 5)), '{z}/{x}/{y}', 4, 3, 1, 256))[0]?.[0]).toBe(5);
+    expect(tilesOf(planTile(resolveGrid(lonLatGrid(0, 5)), '{z}/{x}/{y}', 4, 3, 1, 256))[0]?.[0]).toBe(5);
     expect(tilesOf(planTile(EQ, '{z}/{x}/{y}', 12, 0, 0, 256))[0]?.[0]).toBe(8);
-    expect(tilesOf(planTile(resolveGrid(equirectangularGrid(2, 8)), '{z}/{x}/{y}', 2, 1, 1, 256))[0]?.[0]).toBe(2);
+    expect(tilesOf(planTile(resolveGrid(lonLatGrid(2, 8)), '{z}/{x}/{y}', 2, 1, 1, 256))[0]?.[0]).toBe(2);
     // Within a source pixel at zoom 0, a tenth from zoom 4
     expect(meshError(EQ, 0, 0, 0)).toBeLessThan(1);
     expect(meshError(EQ, 4, 3, 1)).toBeLessThan(0.1);
@@ -232,8 +236,10 @@ describe('resampler and gridLoader', () => {
       return {
         // The state of the image when drawn, last
         drawImage: (...args: unknown[]) => drawn.push([...args, (args[0] as { closed?: boolean }).closed]),
-        getImageData: (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }),
       };
+    }
+    transferToImageBitmap() {
+      return { width: this.width, height: this.height, close() {} };
     }
   }
 
@@ -277,7 +283,11 @@ describe('resampler and gridLoader', () => {
   test('the source tiles fetched once, missing ones left empty; nothing outside the source', async () => {
     const loader = gridLoader('https://eq.example/{z}/{x}/{y}', EQ, 256);
 
-    expect(await loader(0, 0, 0, signal)).toEqual({ tile: 256, options: { premultiplyAlpha: 'none' } } as never);
+    // The mosaic of the two source tiles side by side, and the plan's mesh: the GPU draws the tile from them
+    expect(await loader(0, 0, 0, signal)).toMatchObject({
+      image: { width: 512, height: 256 },
+      mesh: expect.any(Float32Array),
+    });
     expect(fetched.sort()).toEqual(['https://eq.example/0/0/0', 'https://eq.example/0/1/0']);
     // Only the western tile drawn, at its place
     expect(drawn.map((d) => d.slice(1, 5))).toEqual([[0, 0, 256, 256]]);
@@ -361,11 +371,11 @@ describe("the Géoplateforme's Lambert-93 layers", () => {
     expect(options.url).toContain('TILEMATRIXSET=2154_10cm_6_20&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}');
     expect(options.maxZoom).toBeUndefined();
 
-    const grid = options.grid as { matrices: { id: number; resolution: number }[]; crs: string };
+    const grid = options.grid as { matrices: { id: string; resolution: number }[]; crs: string };
 
     expect(grid.crs).toBe('EPSG:2154');
-    expect(grid.matrices[0]).toMatchObject({ id: 6, resolution: 3276.8 });
-    expect(grid.matrices.at(-1)).toMatchObject({ id: 20, resolution: 0.2 });
+    expect(grid.matrices[0]).toMatchObject({ id: '6', resolution: 3276.8 });
+    expect(grid.matrices.at(-1)).toMatchObject({ id: '20', resolution: 0.2 });
     // A set it cannot make: wmtsGrid says
     expect(() => geoplateformeWmts('INRAE_CARTE-SOLS', { matrixSet: '2154_10m_0_14' })).toThrow('wmtsGrid');
     expect(geoplateformeWmts('ORTHOIMAGERY.ORTHOPHOTOS')).toMatchObject({ maxZoom: 19 });
@@ -378,49 +388,5 @@ describe("the Géoplateforme's Lambert-93 layers", () => {
     expect(options.grid).toMatchObject({ crs: 'EPSG:2154', bounds: [-5.5, 41, 10, 51.5] });
     expect(geoplateformeWms('X', { crs: 'EPSG:4326' }).url).toContain('CRS=CRS:84');
     expect(geoplateformeWms('X').url).toContain('CRS=EPSG:3857&BBOX={bbox}&WIDTH=256&HEIGHT=256');
-  });
-});
-
-describe('the polar caps', () => {
-  test("a cap's image: an azimuthal view of its pole, its disc reaching Web Mercator's last latitude", () => {
-    const close = ([lon, lat]: [number, number], [elon, elat]: [number, number]) => {
-      expect(lon).toBeCloseTo(elon, 9);
-      expect(lat).toBeCloseTo(elat, 9);
-    };
-
-    close(capLonLat(0, 0, 0), [0, 90]);
-    // The north: longitude 0 down the image, 90° east to its right
-    close(capLonLat(0, 0, 1), [0, CAP_LATITUDE]);
-    close(capLonLat(0, 1, 0), [90, CAP_LATITUDE]);
-    // The south: longitude 0 up the image
-    close(capLonLat(1, 0, -1), [0, -CAP_LATITUDE]);
-    close(capLonLat(1, 1, 0), [90, -CAP_LATITUDE]);
-  });
-
-  test('planned from a grid reaching the poles: its first rows for the north, its last for the south', () => {
-    const grid = resolveGrid(equirectangularGrid(0, 8));
-    // The sources' level and rows ({z}/{y}/{x})
-    const rows = (pole: 0 | 1) => {
-      const job = planCap(grid, '{z}/{y}/{x}', pole, 1024);
-      const parts = job?.sources.map((s) => s.url.split('/').map(Number)) ?? [];
-
-      return { level: parts[0]?.[0] ?? -1, rows: [...new Set(parts.map((p) => p[1]))], size: job?.size };
-    };
-    const north = rows(0);
-    const south = rows(1);
-
-    expect(north.size).toBe(1024);
-    // Some 0.0097° a pixel along the meridians: a level finer than the coarsest, as fine as its mosaic fits
-    expect(north.level).toBeGreaterThan(1);
-    expect(north.rows).toEqual([0]);
-    expect(south.rows).toEqual([2 ** south.level - 1]);
-  });
-
-  test("none where the grid's bounds stop short of the caps", () => {
-    const grid = resolveGrid({ ...equirectangularGrid(0, 4), bounds: [-10, 40, 10, 80] });
-
-    expect(gridCaps('{z}/{y}/{x}', grid)).toBeUndefined();
-    expect(planCap(resolveGrid({ ...equirectangularGrid(0, 4), bounds: [-180, -90, 180, 80] }), '', 0, 512)).toBeNull();
-    expect(gridCaps('{z}/{y}/{x}', resolveGrid(equirectangularGrid(0, 4)))).toBeDefined();
   });
 });

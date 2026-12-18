@@ -1,7 +1,7 @@
 /** The vector basemap worker, driven through its messages: a recording Canvas 2D, vector tiles written by hand */
+
 import { afterAll, afterEach, beforeEach, describe, expect, jest, mock, spyOn, test } from 'bun:test';
 import { clipLine, clipRing } from '../../src/cartography/clip.ts';
-import { equirectangularGrid } from '../../src/cartography/grid.ts';
 import { regridTiles } from '../../src/cartography/regrid.ts';
 import { recoverFromTrap } from '../../src/decoding/basemap/module.ts';
 import type { BasemapRequest, BasemapResponse, BasemapWork, TileVectors } from '../../src/decoding/basemap/protocol.ts';
@@ -10,6 +10,7 @@ import type { StyleLayer } from '../../src/style/vectorstyle.ts';
 import type { RoofMode } from '../../src/types.api.ts';
 import { readVectorTile, vectorTilesMemory } from '../../src/wasm/isard_vector_tiles.js';
 import { setGlobals } from '../shared/fakes.ts';
+import { lonLatGrid } from '../shared/grids.ts';
 import { unpacked } from '../shared/packed-tile.ts';
 import { type TaskFlags, taskInput } from '../shared/vector-tile-task.ts';
 
@@ -866,7 +867,7 @@ describe('trees', () => {
       data: {
         type: 'init',
         key,
-        tiles: regridTiles('https://s/{z}/{y}/{x}.pbf', equirectangularGrid(0, 0)),
+        tiles: regridTiles('https://s/{z}/{y}/{x}.pbf', lonLatGrid(0, 0)),
         maxzoom: 0,
         layers: [{ id: 'wood', type: 'fill', source: 'planet', 'source-layer': 'landcover' }],
         rasters: {},
@@ -1109,7 +1110,7 @@ describe('cache', () => {
 });
 
 describe("the map's other layers", () => {
-  test('a tile reprojected from the images of its plan, kept for the next tiles; straight alpha', async () => {
+  test("a tile's source images laid into its mosaic, kept for the next tiles", async () => {
     tiles.set('https://eq/0/0/0.jpg', Uint8Array.of(1));
     tiles.set('https://eq/0/1/0.jpg', Uint8Array.of(1));
 
@@ -1128,21 +1129,19 @@ describe("the map's other layers", () => {
     };
     const answer = await ask({ type: 'reproject', job, cached: 16 });
 
-    expect(answer).toMatchObject({ image: { width: 256 } });
+    expect(answer).toMatchObject({ image: { transferred: true } });
 
-    // Both drawn into the mosaic, read back, the tile made of its pixels as they are
+    // Both drawn into the mosaic, given whole (the GPU draws the tile from it)
     const canvas = FakeCanvas.all.at(-1);
 
     expect(canvas?.ops.filter(([name]) => name === 'drawImage').map(([, [, ...rect]]) => rect)).toEqual([
       [0, 0, 256, 256],
       [256, 0, 256, 256],
     ]);
-    expect(bitmaps.at(-1)?.options).toEqual({ premultiplyAlpha: 'none' });
-
     const fetched = bitmaps.length;
 
     await ask({ type: 'reproject', job, cached: 16 });
-    expect(bitmaps.length).toBe(fetched + 1);
+    expect(bitmaps.length).toBe(fetched);
 
     // Nothing at all there: no image
     const none = { ...job, sources: [{ ...sources[0], url: 'https://none/0/0/0.jpg' }] };

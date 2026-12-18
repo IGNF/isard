@@ -177,7 +177,7 @@
       ]
     },
     "addRaster": {
-      "doc": "Raster tiles in Web Mercator; `url` holds {z}, {x} and {y}, and `{time}` for a series, replaced by `time` (the\ntime shown, as the server takes it: `isard_layers::xyz::template::at_time`). `size`: side of the tiles' textures (256 by\ndefault); `loader`: draws each tile instead of fetching `url`, `(z, x, y, signal) => Promise<ImageBitmap |\nnull>`, an image of `size` × `size` (null: nothing there); `ground: false`: draped on 3D layers only; `caps`:\ndraws its polar caps, past Web Mercator's tiles, `(pole, size, signal) => Promise<ImageBitmap | null>` (`pole` 0\nthe north, 1 the south: an azimuthal view of it to 85.05°, `size` pixels a side); `blank`: the server's blank\ntiles, counted as no tile (three numbers each: byte length, high and low words of the FNV-1a 64 of the bytes)",
+      "doc": "Raster tiles in Web Mercator, or in another `grid`; `url` holds {z}, {x} and {y} (or `{bbox}`, `{width}`,\n`{height}` for a WMS: `isard_layers::xyz::template`), and `{time}` for a series, replaced by `time` (the time\nshown, as the server takes it: `isard_layers::xyz::template::at_time`). `min_z`, `max_z`: its zooms (default\n0 and 19, or those its grid spans: `Grid::zooms`). `size`: side of the tiles' textures (256 by default);\n`loader`: draws each tile instead of fetching `url`, `(z, x, y, signal) => Promise<ImageBitmap | Mosaic |\nnull>`, an image of `size` × `size` or the mosaic of another grid's tile (`{ image, mesh }`, drawn by the GPU;\nnull: nothing there); `ground: false`: draped on 3D layers only; `grid`: the grid its tiles are in where it is\nnot Web Mercator's (`host::SourceGrid`), each Web Mercator tile and its polar caps planned from it, their source\ntiles fetched and drawn by the GPU; `blank`: the server's blank tiles, counted as no tile (three numbers each:\nbyte length, high and low words of the FNV-1a 64 of the bytes)",
       "params": [
         {
           "name": "url",
@@ -189,11 +189,11 @@
         },
         {
           "name": "min_z",
-          "type": "u8"
+          "type": "Option<u8>"
         },
         {
           "name": "max_z",
-          "type": "u8"
+          "type": "Option<u8>"
         },
         {
           "name": "opacity",
@@ -216,8 +216,8 @@
           "type": "Option<bool>"
         },
         {
-          "name": "caps",
-          "type": "Option<crate::host::CapLoader>"
+          "name": "grid",
+          "type": "Option<crate::host::SourceGrid>"
         },
         {
           "name": "blank",
@@ -3855,6 +3855,43 @@
     },
     {
       "api": {
+        "module": "map",
+        "record": true
+      },
+      "doc": "What the minimap looks at (`minimapView`), a camera for its map",
+      "fields": [
+        {
+          "api": {
+            "ts": "LonLat"
+          },
+          "doc": "The map's centre",
+          "name": "center",
+          "type": "[f64;2]"
+        },
+        {
+          "api": {},
+          "doc": "Zoom level, never under 0",
+          "name": "zoom",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "0: flat",
+          "name": "pitch",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "0: north up",
+          "name": "bearing",
+          "type": "f64"
+        }
+      ],
+      "kind": "struct",
+      "name": "MinimapCamera"
+    },
+    {
+      "api": {
         "interface": true
       },
       "doc": "A clip of the model's animations played (glTF `animations`): its nodes moved, its skins bending its meshes, its\nmorph targets blended at their weights; every instance at the same point of the clip",
@@ -5912,6 +5949,7 @@
         },
         {
           "api": {
+            "check": "checkMask",
             "companion": "maskChanged",
             "convert": "sendMask",
             "setting": "mask"
@@ -5983,7 +6021,7 @@
           "api": {
             "ts": "CrsLike"
           },
-          "doc": "The CRS of a COG whose CRS is not built in (`proj4('EPSG:2056')`, or a name registered)",
+          "doc": "The CRS of a COG whose CRS is not built in, or of a `grid` whose CRS is not a name (`proj4('EPSG:2056')`, or a\nname registered; default the grid's)",
           "name": "crs",
           "type": "Option<Page>"
         },
@@ -5991,7 +6029,7 @@
           "api": {
             "ts": "RasterGrid"
           },
-          "doc": "Tile grid of `url` (default 'mercator'); with 'equirectangular', `minZoom` and `maxZoom` are levels of that grid;\nwith a `TileGrid`, they are map zooms, by default those its matrices span",
+          "doc": "Tile grid of `url` (default 'mercator'); with 'equirectangular', `minZoom` and `maxZoom` are levels of that grid;\nwith a `TileMatrixSet`, they are map zooms, by default those its matrices span",
           "name": "grid",
           "type": "Option<Page>"
         },
@@ -6285,6 +6323,29 @@
           "name": "Shortest"
         }
       ]
+    },
+    {
+      "api": {
+        "module": "map",
+        "record": true
+      },
+      "doc": "What a scale bar shows (`scaleBar`)",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Metres, 1, 2 or 5 times a power of ten; NaN where the view sees no ground",
+          "name": "length",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "CSS pixels; NaN where the view sees no ground",
+          "name": "width",
+          "type": "f64"
+        }
+      ],
+      "kind": "struct",
+      "name": "ScaleBarShown"
     },
     {
       "api": {
@@ -7631,6 +7692,12 @@
           "type": "f64"
         },
         {
+          "api": {},
+          "doc": "The height of a pixel, CRS units, where it is not square (a `GeoPackage`'s tiles; default `resolution`)",
+          "name": "resolution_y",
+          "type": "Option<f64>"
+        },
+        {
           "api": {
             "ts": "[x: number, y: number]"
           },
@@ -8677,25 +8744,39 @@
       "methods": [
         {
           "api": {
-            "companion": "packetsChanged",
-            "convert": "sendPackets",
-            "default": "Array.isArray(options.klv) ? options.klv : undefined",
-            "setting": "packets"
+            "companion": "klvBytesChanged",
+            "convert": "sendKlv",
+            "default": "typeof options.klv === 'string' ? undefined : options.klv",
+            "setting": "klvBytes"
           },
           "async": false,
-          "doc": "The packets of its metadata (MISB ST 0601), as soon as they are read: each frame thrown from the camera of the\nvideo's time. Undefined: none",
-          "export": "set_packets",
+          "doc": "The bytes of its metadata (MISB ST 0601: the video's own MPEG-TS file or a stream of KLV packets alone), as\nsoon as they are there (a URL's once downloaded), read by the engine: each frame thrown from the camera of the\nvideo's time. Undefined: none",
+          "export": "set_klv_bytes",
           "flags": [],
-          "name": "set_packets",
+          "name": "set_klv_bytes",
           "params": [
             {
               "api": {
-                "ts": "readonly KlvFrame[] | undefined"
+                "ts": "ArrayBuffer | Uint8Array | undefined"
               },
-              "name": "packets",
+              "name": "bytes",
               "type": "Option<Page>"
             }
           ],
+          "returns": null
+        },
+        {
+          "api": {
+            "convert": "packetsOf",
+            "query": "sceneImagePackets",
+            "returns": "readonly KlvFrame[] | undefined"
+          },
+          "async": false,
+          "doc": "The packets the engine read from its metadata (`klvBytes`), in the order of their times: their time, the\nplatform's attitude, the sensor's place, angles and fields of view. Undefined before they are read, and\nwithout a packet. Each call reads them from the engine again: keep them",
+          "export": "get_packets",
+          "flags": [],
+          "name": "get_packets",
+          "params": [],
           "returns": null
         },
         {
@@ -8797,9 +8878,9 @@
         },
         {
           "api": {
-            "ts": "string | ArrayBuffer | Uint8Array | readonly KlvFrame[]"
+            "ts": "string | ArrayBuffer | Uint8Array"
           },
-          "doc": "Its metadata (MISB ST 0601), each frame thrown from the camera it was taken from as the video plays: the\nvideo's own MPEG-TS file or a stream of KLV packets (a URL, its bytes), or the packets read (`parseKlv`)",
+          "doc": "Its metadata (MISB ST 0601), each frame thrown from the camera it was taken from as the video plays: the\nvideo's own MPEG-TS file or a stream of KLV packets: a URL, or their bytes",
           "name": "klv",
           "type": "Option<Page>"
         },
@@ -9432,6 +9513,42 @@
     {
       "api": {
         "function": true,
+        "internal": true,
+        "module": "geodesy-texts"
+      },
+      "async": false,
+      "doc": "The coordinates control's texts for a position in a CRS, `[shown, copied]`: after `label` if one,\n`X 652 000  Y 6 862 000` (or `lon …  lat …` if `geographic`), and `652000 6862000`, `decimals` decimals each; a dash\nand nothing to copy where the position is not finite",
+      "export": "coordinatesText",
+      "flags": [],
+      "kind": "function",
+      "name": "coordinates_text",
+      "params": [
+        {
+          "name": "label",
+          "type": "&str"
+        },
+        {
+          "name": "geographic",
+          "type": "bool"
+        },
+        {
+          "name": "x",
+          "type": "f64"
+        },
+        {
+          "name": "y",
+          "type": "f64"
+        },
+        {
+          "name": "decimals",
+          "type": "u32"
+        }
+      ],
+      "returns": "Vec<String>"
+    },
+    {
+      "api": {
+        "function": true,
         "module": "geodesy"
       },
       "async": false,
@@ -9917,6 +10034,27 @@
     },
     {
       "api": {
+        "function": true,
+        "internal": true,
+        "module": "map",
+        "returns": "import('../services/services.api.ts').TileMatrixSet | undefined"
+      },
+      "async": false,
+      "doc": "The Géoplateforme's Lambert-93 tile matrix set `name` of 5 or 10 cm (`2154_10cm_6_20`), as `addRaster`'s `grid`\ntakes it (`TileMatrixSet`); undefined for another set. Made as a plain object, not through JSON: the map module\nstays without `serde_json` (`scripts/build/size.ts`)",
+      "export": "geoplateformeGrid",
+      "flags": [],
+      "kind": "function",
+      "name": "lambert93_grid",
+      "params": [
+        {
+          "name": "name",
+          "type": "&str"
+        }
+      ],
+      "returns": "JsValue"
+    },
+    {
+      "api": {
         "default": "a = 6378137, f = 1 / 298.257222101",
         "function": true,
         "module": "geodesy",
@@ -9986,6 +10124,25 @@
     {
       "api": {
         "function": true,
+        "module": "map"
+      },
+      "async": false,
+      "doc": "A length as the scale bar writes it: metres under 1 km (`500 m`), kilometres from there (`2 km`)",
+      "export": "lengthLabel",
+      "flags": [],
+      "kind": "function",
+      "name": "length_label",
+      "params": [
+        {
+          "name": "metres",
+          "type": "f64"
+        }
+      ],
+      "returns": "String"
+    },
+    {
+      "api": {
+        "function": true,
         "internal": true,
         "module": "map",
         "returns": "MatrixSetLevels"
@@ -10028,6 +10185,95 @@
         }
       ],
       "returns": "Result<String, JsError>"
+    },
+    {
+      "api": {
+        "function": true,
+        "internal": true,
+        "module": "geodesy-texts"
+      },
+      "async": false,
+      "doc": "The coordinates control's texts for a position in MGRS to the metre, `[shown, copied]`:\n`MGRS 31U DQ 47923 12135` and `31U DQ 47923 12135`; `MGRS –` and nothing to copy out of 80° S to 84° N",
+      "export": "mgrsCoordinatesText",
+      "flags": [],
+      "kind": "function",
+      "name": "mgrs_coordinates_text",
+      "params": [
+        {
+          "name": "lon",
+          "type": "f64"
+        },
+        {
+          "name": "lat",
+          "type": "f64"
+        }
+      ],
+      "returns": "Vec<String>"
+    },
+    {
+      "api": {
+        "function": true,
+        "internal": true,
+        "module": "map"
+      },
+      "async": false,
+      "doc": "The outline of what a map shows on the minimap, from its bounds: the rectangle's corners walked round from the\nsouth-west and closed, five longitude and latitude pairs one after the other",
+      "export": "minimapOutline",
+      "flags": [],
+      "kind": "function",
+      "name": "minimap_outline",
+      "params": [
+        {
+          "name": "west",
+          "type": "f64"
+        },
+        {
+          "name": "south",
+          "type": "f64"
+        },
+        {
+          "name": "east",
+          "type": "f64"
+        },
+        {
+          "name": "north",
+          "type": "f64"
+        }
+      ],
+      "returns": "Vec<f64>"
+    },
+    {
+      "api": {
+        "function": true,
+        "internal": true,
+        "module": "map",
+        "returns": "MinimapCamera"
+      },
+      "async": false,
+      "doc": "The minimap's camera for a map centred on `lonLat` at `zoom`: the same centre `zoomOffset` levels out (not under\n0), flat and north up",
+      "export": "minimapView",
+      "flags": [],
+      "kind": "function",
+      "name": "minimap_view",
+      "params": [
+        {
+          "name": "lon",
+          "type": "f64"
+        },
+        {
+          "name": "lat",
+          "type": "f64"
+        },
+        {
+          "name": "zoom",
+          "type": "f64"
+        },
+        {
+          "name": "zoom_offset",
+          "type": "f64"
+        }
+      ],
+      "returns": "Vec<f64>"
     },
     {
       "api": {
@@ -11141,6 +11387,50 @@
     {
       "api": {
         "function": true,
+        "module": "map"
+      },
+      "async": false,
+      "doc": "The round length shown for at most `metres`: 1, 2 or 5 times a power of ten (`roundLength(97)` is 50)",
+      "export": "roundLength",
+      "flags": [],
+      "kind": "function",
+      "name": "round_length",
+      "params": [
+        {
+          "name": "metres",
+          "type": "f64"
+        }
+      ],
+      "returns": "f64"
+    },
+    {
+      "api": {
+        "function": true,
+        "internal": true,
+        "module": "map",
+        "returns": "ScaleBarShown"
+      },
+      "async": false,
+      "doc": "The longest round length that fits in `maxWidth` CSS pixels where a pixel covers `metresPerPixel`, and its width;\nboth NaN where the view sees no ground (`metresPerPixel` NaN, or not positive)",
+      "export": "scaleBar",
+      "flags": [],
+      "kind": "function",
+      "name": "scale_bar",
+      "params": [
+        {
+          "name": "metres_per_pixel",
+          "type": "f64"
+        },
+        {
+          "name": "max_width",
+          "type": "f64"
+        }
+      ],
+      "returns": "Vec<f64>"
+    },
+    {
+      "api": {
+        "function": true,
         "module": "geodesy-texts",
         "takes": "Utm"
       },
@@ -11441,6 +11731,30 @@
         }
       ],
       "returns": "String"
+    },
+    {
+      "api": {
+        "function": true,
+        "internal": true,
+        "module": "geodesy-texts"
+      },
+      "async": false,
+      "doc": "The coordinates control's texts for a position in UTM, `[shown, copied]`: `UTM 31N 447924 5412136` and\n`31N 447924 5412136`; `UTM –` and nothing to copy out of 80° S to 84° N",
+      "export": "utmCoordinatesText",
+      "flags": [],
+      "kind": "function",
+      "name": "utm_coordinates_text",
+      "params": [
+        {
+          "name": "lon",
+          "type": "f64"
+        },
+        {
+          "name": "lat",
+          "type": "f64"
+        }
+      ],
+      "returns": "Vec<String>"
     },
     {
       "api": {

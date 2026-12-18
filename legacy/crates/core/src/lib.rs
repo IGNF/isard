@@ -15,14 +15,12 @@
 //! The trades, one folder each (the trades and what each may use: `docs/contribute/domain.md`, checked by
 //! `scripts/lint/trades.ts`):
 //!
-//! - `cartography`: the basemaps: the vector tiles, the labels, a raster in a projected CRS's own grid
 //! - `data`: URLs resolved against their document's (the Mapbox Vector Tiles are read by `isard-layers`)
 //! - `analysis`: what can be seen from points (`viewshed`), lines of sight (`sight`)
 
 #![forbid(unsafe_code)]
 
 pub mod analysis;
-pub mod cartography;
 pub mod data;
 pub mod draw;
 pub mod loading;

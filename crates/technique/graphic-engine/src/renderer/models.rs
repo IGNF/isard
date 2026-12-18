@@ -1,12 +1,13 @@
 //! A model drawn at many instances, on the GPU: its mesh (`meshes::UploadedMesh`), the buffer of its instances and how
 //! an instance is packed in it (`pack_instance`), its palette posed from its animations, its primitives' uniforms and
 //! its draw list. What the instances are, where they stand and which ones a view shows is the model layer's
-//! (`isard_layers::city::models`), which hands over where each one is placed and their indices; this module only packs
-//! and writes them and lists the draws, a draw per primitive and part.
+//! (`isard_layers::city::models`), which hands over where each one is placed, in the order it cut them into blocks of
+//! neighbours, and the runs of that order a view shows; this module only packs and writes them and lists the draws, a
+//! draw per primitive, part and run.
 //!
-//! The buffer holds all the instances, then those the camera can show, then those the camera or the sun can: the frame
-//! draws the first, a scene's depth the second, the picking pass all (their index the instance's). The glow at night
-//! and the picking go with the frame's passes (`Material::Models`' parts).
+//! The buffer holds the instances once, written when they change and never for a view: the frame and the picking draw
+//! the runs the camera can show, a scene's depth those the camera or the sun can. The glow at night and the picking go
+//! with the frame's passes (`Material::Models`' parts).
 
 use crate::formats::gltf::animation::{MAX_JOINTS, Rig};
 use crate::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh as DrawMesh, Pass, Passes};
@@ -27,6 +28,9 @@ pub const INSTANCE_FLOATS: usize = MODEL_INSTANCE_BYTES as usize / 4;
 /// Where an instance is placed, as the vertex shader reads it
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct InstancePlace {
+    /// Its index among the layer's instances, which the picking gives back (exact in a float up to the 24 bits of a
+    /// picked handle)
+    pub index: u32,
     /// Its Mercator offset from the layer's origin
     pub offset: DVec2,
     /// Metres, the relief under it included
@@ -40,13 +44,8 @@ pub struct InstancePlace {
 }
 
 /// Appends an instance's `INSTANCE_FLOATS` floats to `out`: its offset (in two parts, `scene::split`) and altitude,
-/// its matrix's three columns then its translation, its latitude's and longitude's cosine and sine. None (an instance
-/// left out) all zeros: it keeps its index, which the picking gives back
-pub fn pack_instance(out: &mut Vec<f32>, place: Option<&InstancePlace>) {
-    let Some(place) = place else {
-        out.extend([0.0; INSTANCE_FLOATS]);
-        return;
-    };
+/// its matrix's three columns then its translation, its latitude's and longitude's cosine and sine, its index
+pub fn pack_instance(out: &mut Vec<f32>, place: &InstancePlace) {
     let ((x, x_lo), (y, y_lo)) = (split(place.offset.x), split(place.offset.y));
     let m = place.matrix;
     let (sin_lat, cos_lat) = place.lat.sin_cos();
@@ -58,6 +57,7 @@ pub fn pack_instance(out: &mut Vec<f32>, place: Option<&InstancePlace>) {
     }
     out.extend([x_lo, y_lo]);
     out.extend([cos_lat, sin_lat, cos_lon, sin_lon].map(|t| t as f32));
+    out.push(place.index as f32);
 }
 
 /// A primitive's uniforms (`models.wgsl`'s `Primitive`)
@@ -83,25 +83,14 @@ pub struct ModelLook {
     pub night: f32,
 }
 
-/// The instances a view shows, written after all of them: where in the buffer, and how many
+/// Which instances each draw reads, as runs (first, end) of the buffer: those the camera shows (the frame's colors,
+/// the picking), those the camera or the sun shows (a scene's depth)
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Shown {
-    /// The first one's place in the buffer, in instances
-    pub first: u32,
-    /// How many
-    pub count: u32,
-}
-
-/// Which instances each draw reads: all of them (picked), those the camera shows (the frame's colors), those the
-/// camera or the sun shows (a scene's depth)
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct InstanceRanges {
-    /// How many instances there are
-    pub all: u32,
+pub struct InstanceRuns<'a> {
     /// Those the camera shows
-    pub seen: Shown,
+    pub seen: &'a [(u32, u32)],
     /// Those the camera or the sun shows
-    pub either: Shown,
+    pub either: &'a [(u32, u32)],
 }
 
 /// A model on the GPU, drawn at its instances
@@ -112,8 +101,7 @@ pub struct DrawnModel {
     rig: Option<Rig>,
     palette: Buffer,
     posed: Option<(Option<usize>, u64)>,
-    /// The instances' buffer and the bytes it holds: room for three times them (all, seen, seen by the camera or the
-    /// sun)
+    /// The instances' buffer and the bytes it holds
     instances: Option<(Buffer, u64)>,
     /// The primitives' uniforms, a slot each, and how many slots the buffer holds
     uniforms: Option<(Buffer, usize)>,
@@ -167,10 +155,10 @@ impl DrawnModel {
             .unwrap_or_default()
     }
 
-    /// The instances' floats written at the start of the buffer, with room after them for two subsets
+    /// The instances' floats written, their buffer made with room for them
     pub fn write_instances(&mut self, gpu: &dyn Gpu, floats: &[f32]) {
         let bytes: &[u8] = bytemuck::cast_slice(floats);
-        let size = 3 * bytes.len() as u64;
+        let size = bytes.len() as u64;
 
         if self.instances.as_ref().is_none_or(|(_, held)| *held < size) {
             let held = size.next_power_of_two().max(256);
@@ -179,18 +167,6 @@ impl DrawnModel {
         }
         if let Some((buffer, _)) = &self.instances {
             gpu.write(buffer, 0, bytes);
-        }
-    }
-
-    /// The floats of the instances a view shows (`floats_per_instance` each, in order) written from instance `first`
-    /// of the buffer on
-    pub fn write_shown(&self, gpu: &dyn Gpu, first: u32, floats: &[f32]) {
-        if let Some((buffer, _)) = &self.instances
-            && !floats.is_empty()
-        {
-            let offset = u64::from(first) * u64::from(MODEL_INSTANCE_BYTES);
-
-            gpu.write(buffer, offset, bytemuck::cast_slice(floats));
         }
     }
 
@@ -265,13 +241,10 @@ impl DrawnModel {
     }
 
     /// Each primitive's draws, the opaque ones then the glass (their color's alpha under 1, blended over what is behind
-    /// them): at the instances the camera shows in the frame (and lit at night with a glow), all of them picked, those
-    /// the camera or the sun shows in a scene's depth (the glass casting no shadow); a primitive `shown` refuses (an
-    /// IFC model's storey hidden) left out
-    pub fn list_draws(&mut self, ranges: InstanceRanges, glow: bool, shown: impl Fn(usize) -> bool) {
-        let all = (0, ranges.all);
-        let seen = (ranges.seen.first, ranges.seen.first + ranges.seen.count);
-        let either = (ranges.either.first, ranges.either.first + ranges.either.count);
+    /// them), one per run of instances: those the camera shows in the frame (and lit at night with a glow) and picked,
+    /// those the camera or the sun shows in a scene's depth (the glass casting no shadow); a primitive `shown` refuses
+    /// (an IFC model's storey hidden) left out
+    pub fn list_draws(&mut self, runs: InstanceRuns, glow: bool, shown: impl Fn(usize) -> bool) {
         let glass = |p: &UploadedPrimitive| p.color[3] < 1.0;
         let opaque = self.mesh.primitives.iter().enumerate().filter(|(_, p)| !glass(p));
         let translucent = self.mesh.primitives.iter().enumerate().filter(|(_, p)| glass(p));
@@ -296,18 +269,18 @@ impl DrawnModel {
                 glass: part == ModelPart::Seen && glass(primitive),
                 part,
             };
+            // Each part, the instances it is drawn at, and whether this primitive has it
+            let parts = [
+                (ModelPart::Seen, runs.seen, true),
+                (ModelPart::Lit, runs.seen, glow),
+                (ModelPart::All, runs.seen, true),
+                (ModelPart::Shadow, runs.either, !glass(primitive)),
+            ];
 
-            self.list
-                .push_instanced(material(ModelPart::Seen), handles, indices, seen);
-            if glow {
-                self.list
-                    .push_instanced(material(ModelPart::Lit), handles, indices, seen);
-            }
-            self.list
-                .push_instanced(material(ModelPart::All), handles, indices, all);
-            if !glass(primitive) {
-                self.list
-                    .push_instanced(material(ModelPart::Shadow), handles, indices, either);
+            for (part, runs, drawn) in parts {
+                for &run in runs.iter().filter(|_| drawn) {
+                    self.list.push_instanced(material(part), handles, indices, run);
+                }
             }
         }
     }
@@ -385,8 +358,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn an_instance_is_packed_in_its_strides_floats_and_one_left_out_as_zeros() {
+    fn an_instance_is_packed_in_its_strides_floats_with_its_index() {
         let place = InstancePlace {
+            index: 7,
             offset: DVec2::new(0.25, -0.5),
             altitude: 12.0,
             matrix: DMat4::from_translation(glam::DVec3::new(1.0, 2.0, 3.0)),
@@ -395,13 +369,12 @@ mod tests {
         };
         let mut floats = Vec::new();
 
-        pack_instance(&mut floats, Some(&place));
-        pack_instance(&mut floats, None);
+        pack_instance(&mut floats, &place);
 
-        assert_eq!(floats.len(), 2 * INSTANCE_FLOATS);
+        assert_eq!(floats.len(), INSTANCE_FLOATS);
         assert_eq!(&floats[..3], &[0.25, -0.5, 12.0]);
         assert_eq!(&floats[12..15], &[1.0, 2.0, 3.0]);
         assert_eq!(&floats[17..21], &[1.0, 0.0, 1.0, 0.0]);
-        assert!(floats[INSTANCE_FLOATS..].iter().all(|&f| f == 0.0));
+        assert_eq!(floats[21], 7.0);
     }
 }

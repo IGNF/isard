@@ -14,7 +14,8 @@ export type { RasterSource, Sprite };
 export type Priority = 'high' | 'low' | 'auto';
 
 /** A tile's image or vectors, asked of a worker; or a tile of another layer decoded: the altitudes of a PNG relief
- * tile, a Mercator tile reprojected from the source images of its plan (keeping `cached` of them) */
+ * tile, the mosaic of a Mercator tile's source images in another grid, as its plan lays them (keeping `cached` of
+ * them; the GPU draws the tile) */
 export type BasemapWork =
   /** `zoom`: the zoom the style is evaluated at, the widths scaled to the tile's own (`z - 1` by default) */
   | { type: 'render'; key: string; z: number; x: number; y: number; size: number; zoom?: number; priority?: Priority }
@@ -104,8 +105,6 @@ export interface TileVectors {
   packed: BigUint64Array;
   /** The names of the patterns its styles point at, by their index */
   patterns: string[];
-  /** The names of the sprite's images its labels show (in the buffer), by their index, if any */
-  icons?: string[];
 }
 
 /** Where a job's tile is (`z`, `x`, `y`), and its request: its id (aborted by the page), its priority */

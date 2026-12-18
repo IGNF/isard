@@ -9,7 +9,6 @@ export {
   IGN_PRESETS,
   type IgnPreset,
   LIDAR_HD_FOOTPRINTS,
-  lambert93Grid,
 } from './cartography/geoplateforme.ts';
 export { BATIMENTS_3D_URL, batiments3d } from './city/tiles3d.api.ts';
 export { lidarHd, lidarHdFiles } from './lidar/pointclouds.api.ts';

@@ -1,16 +1,24 @@
-//! The masks of the raster layers (`isard_core::raster::mask`) applied in their pools, without a GPU: a tile the mask
-//! leaves out is cleared in its slot, a tile it cuts has its texels left out cleared (their alpha 0, their colors kept
-//! for the filtering at the cut) once its image is copied in. For each polygon crossing it, its rings' triangles invert
-//! the stencil's low bit of the slot (even-odd: its holes), then its box marks the high bit where the low one is set,
-//! and clears the low one: the polygons joined in the high bit. A triangle over the slot then clears where the high
-//! bit leaves out (`Material::RasterMask`). Done once a tile, before the frame's passes read the pool: a list a slot
-//! (`MaskJobs::stages`), each into its slot (`Masking`).
+//! What is drawn into a raster layer's pool's slot once its tile arrived, without the CPU touching its pixels: a tile of
+//! another grid drawn from the mosaic of its source images (`isard_layers::xyz::reprojection`), and the layer's mask
+//! (`isard_core::raster::mask`).
+//!
+//! A reprojected tile: the mesh of its plan, each point at its place in the slot and in the mosaic, drawn into the slot
+//! cleared (`Material::RasterReprojection`).
+//!
+//! A mask: a tile the mask leaves out is cleared in its slot, a tile it cuts has its texels left out cleared (their
+//! alpha 0, their colors kept for the filtering at the cut) once its image is in. For each polygon crossing it, its
+//! rings' triangles invert the stencil's low bit of the slot (even-odd: its holes), then its box marks the high bit
+//! where the low one is set, and clears the low one: the polygons joined in the high bit. A triangle over the slot then
+//! clears where the high bit leaves out (`Material::RasterMask`).
+//!
+//! Done once a tile, before the frame's passes read the pool: a list a slot (`MaskJobs::stages`), each into its slot
+//! (`Masking`), in the order queued (a tile reprojected, then cut).
 
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources, Span};
 use isard_graphic_engine::renderer::graph::Target;
 use isard_graphic_engine::renderer::material::MaskPart;
 use isard_rhi::memory::Handle;
-use isard_rhi::memory::{Buffer, BufferUse, Gpu, Image, TargetFormat};
+use isard_rhi::memory::{Buffer, BufferUse, Gpu, Group, Image, TargetFormat};
 use isard_rhi::pipeline::MASK_KEPT;
 
 /// What a slot of a pool is made, once its image is copied in
@@ -29,13 +37,56 @@ pub enum Job {
         /// The texels inside the polygons cleared, else outside
         outside: bool,
     },
+    /// Drawn from the mosaic of another grid's images (`isard_layers::xyz::reprojection::Plan`)
+    Reproject {
+        /// Its slot
+        slot: u16,
+        /// The source images' mosaic, as the GPU reads it
+        mosaic: Image,
+        /// For each point of the mesh (`CELLS` + 1 rows from the north, x then y), its place in the mosaic (pixels),
+        /// NaN where the source has none
+        mesh: Vec<f32>,
+    },
 }
 
-/// A slot's list: its polygons counted and joined, the slot cleared where the mask says; wholly cleared (no draw)
+/// Cells of a reprojected tile's mesh along each side
+const CELLS: usize = isard_layers::xyz::reprojection::CELLS;
+
+/// A reprojected tile's points, each at its place in the slot (clip space, rows from the north) then in the mosaic,
+/// and the indices of its cells' triangles, a cell with a point the source has not left out
+fn reprojection_mesh(mesh: &[f32]) -> (Vec<[f32; 4]>, Vec<u32>) {
+    let side = CELLS + 1;
+    let step = 2.0 / CELLS as f32;
+    let points = mesh
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .enumerate()
+        .map(|(i, &[x, y])| [(i % side) as f32 * step - 1.0, 1.0 - (i / side) as f32 * step, x, y])
+        .collect::<Vec<_>>();
+    let known = |i: usize| points.get(i).is_some_and(|p| p[2].is_finite() && p[3].is_finite());
+    let indices = (0..CELLS * CELLS)
+        .filter_map(|cell| {
+            let first = (cell / CELLS) * side + cell % CELLS;
+            let [a, b, c, d] = [first, first + 1, first + side, first + side + 1];
+
+            [a, b, c, d].into_iter().all(known).then_some([a, c, b, b, c, d])
+        })
+        .flatten()
+        .map(|i| i as u32)
+        .collect();
+
+    (points, indices)
+}
+
+/// A slot's list: a tile reprojected, or its polygons counted and joined, the slot cleared where the mask says; wholly
+/// cleared (no draw)
 struct Stage {
     list: DrawList,
     slot: u16,
     clear: bool,
+    /// A reprojected tile's points, its triangles' indices and its mosaic
+    reprojection: Option<(Buffer, Buffer, Image)>,
 }
 
 /// A layer's masking of the frame: the jobs queued since the last, made into lists a slot, their points and the
@@ -74,7 +125,7 @@ impl MaskJobs {
             .iter()
             .flat_map(|job| match job {
                 Job::Cut { vertices, .. } => vertices.as_slice(),
-                Job::Clear(_) => &[],
+                Job::Clear(_) | Job::Reproject { .. } => &[],
             })
             .copied()
             .collect();
@@ -101,7 +152,32 @@ impl MaskJobs {
                     list,
                     slot,
                     clear: true,
+                    reprojection: None,
                 }),
+                Job::Reproject { slot, mosaic, mesh } => {
+                    let (points, indices) = reprojection_mesh(&mesh);
+
+                    // The stage's own buffers, named by its place among the stages
+                    if !indices.is_empty() {
+                        let stage = Handle(self.stages.len() as u32);
+
+                        list.push(
+                            Material::RasterReprojection,
+                            (stage, stage),
+                            &[(0, indices.len() as u32)],
+                        );
+                    }
+                    self.stages.push(Stage {
+                        list,
+                        slot,
+                        clear: true,
+                        reprojection: Some((
+                            gpu.buffer(BufferUse::Vertices, bytemuck::cast_slice(&points)),
+                            gpu.buffer(BufferUse::Indices, bytemuck::cast_slice(&indices)),
+                            mosaic,
+                        )),
+                    });
+                }
                 Job::Cut {
                     slot, counts, outside, ..
                 } => {
@@ -121,6 +197,7 @@ impl MaskJobs {
                         list,
                         slot,
                         clear: false,
+                        reprojection: None,
                     });
                 }
             }
@@ -149,6 +226,18 @@ pub struct Masking<'a> {
 
 impl Resources for Masking<'_> {
     fn mesh(&self, draw: &Draw) -> Option<Mesh<'_>> {
+        if draw.material == Material::RasterReprojection {
+            let (vertices, indices, _) = self.jobs.stages.get(draw.mesh.0 as usize)?.reprojection.as_ref()?;
+
+            return Some(Mesh {
+                vertices: Some(vertices),
+                indices: Some(indices),
+                instances: None,
+                more: None,
+                short: false,
+            });
+        }
+
         // The slot's cover: no buffers
         let points = draw.material != Material::RasterMask { part: MaskPart::Cover };
         let (vertices, indices) = match &self.jobs.mesh {
@@ -165,7 +254,15 @@ impl Resources for Masking<'_> {
         })
     }
 
-    fn bindings(&self, _: &Draw) -> Option<Bindings<'_>> {
+    fn bindings(&self, draw: &Draw) -> Option<Bindings<'_>> {
+        if draw.material == Material::RasterReprojection {
+            let (_, _, mosaic) = self.jobs.stages.get(draw.bindings.0 as usize)?.reprojection.as_ref()?;
+
+            return Some(Bindings::Own {
+                group: Group::tables(&[Some(mosaic.object())]),
+            });
+        }
+
         Some(Bindings::None)
     }
 
@@ -176,7 +273,12 @@ impl Resources for Masking<'_> {
             .stages
             .iter()
             .find(|stage| std::ptr::eq(&raw const stage.list, list))?;
-        let mut target = Target::new(vec![self.pool], Some(&self.jobs.stencil.as_ref()?.1));
+        // A reprojected tile needs no stencil
+        let stencil = match stage.reprojection {
+            Some(_) => None,
+            None => Some(&self.jobs.stencil.as_ref()?.1),
+        };
+        let mut target = Target::new(vec![self.pool], stencil);
 
         target.layer = u32::from(stage.slot);
         target.load_colors = !stage.clear;

@@ -65,7 +65,7 @@ impl Gpu for Numbers {
         Ok(Image::new(self.next(), self.released.clone()))
     }
 
-    fn target_layers(&self, _format: TargetFormat, _size: (u32, u32), _layers: u32) -> Result<Image, String> {
+    fn target_layers(&self, _: TargetFormat, _: (u32, u32), _: u32, _: bool) -> Result<Image, String> {
         Ok(Image::new(self.next(), self.released.clone()))
     }
 

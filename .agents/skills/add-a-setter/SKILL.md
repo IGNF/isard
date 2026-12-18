@@ -35,6 +35,8 @@ setFacades(facades: boolean): void {
 - A parameter that only changes the **style**: restyle what is kept, nothing is requested again.
 - A parameter that changes the **cut** (the number of features in a tile): invalidate (`lifecycle`), with no separate
   path.
+- A value the setter may refuse is checked **before** step 1 (declared `check = "<method>"` next to `setting`): it throws
+  with the layer as it was, nothing kept or sent (`setMask`, `checkMask`).
 - No engine call before there is an `id`: before creation, the copy is enough, `create(engine)` will send it.
 
 ## 3. The files to touch

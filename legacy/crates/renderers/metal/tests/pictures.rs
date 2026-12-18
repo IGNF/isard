@@ -470,6 +470,7 @@ fn projections() {
         clip: isard_graphic_engine::renderer::view::NO_CLIP,
         images: SceneImages {
             depths: vec![(&from, projector.depth_target(&projector_depth))],
+            observed_relief: None,
             quads: vec![quad.listed()],
             panoramas: vec![panorama.listed()],
             projected: vec![projector.listed()],
@@ -769,7 +770,7 @@ fn frame_time() {
                 fade_ms: 0.0,
             };
             let index = ground
-                .draw(&ground_view(&view), &mut [&mut raster], None, clock, None)
+                .draw(gpu, &ground_view(&view), &mut [&mut raster], None, clock, None)
                 .expect("tiles to draw");
 
             ground.upload(gpu);
@@ -908,6 +909,82 @@ fn feature_fills() {
     compare(&renderer, &view, &[(fills.list(), &fills)], "feature-fills");
 }
 
+/// `isard-wgpu`'s `raster_layers_over_relief`, `five_raster_layers_over_relief` and `raster_layers_to_the_horizon`:
+/// raster layers over the hill's relief, each its deepest level, opacity and saturation, composed into a page a tile
+/// off the frame (its mipmaps made after), then the ground drawn once reading them
+#[test]
+fn raster_layers_over_relief() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let four = [(19, 1.0, 1.0), (8, 0.6, 0.0), (12, 0.5, 1.0), (5, 0.4, 0.5)];
+    let five = [
+        (19, 1.0, 1.0),
+        (8, 0.6, 0.0),
+        (12, 0.5, 1.0),
+        (5, 0.4, 0.5),
+        (10, 0.3, 1.0),
+    ];
+
+    for (layers, (zoom, pitch), name) in [
+        (&four[..], (10.0, 70.0), "raster-layers-over-relief"),
+        (&five[..], (10.0, 70.0), "five-raster-layers-over-relief"),
+        (&four[..], (12.0, 85.0), "raster-layers-to-the-horizon"),
+    ] {
+        let gpu = renderer.memory();
+        let mut camera = Camera::new(CENTER.0, CENTER.1, zoom);
+
+        camera.set_max_pitch(pitch);
+        camera.set_view(CENTER.0, CENTER.1, zoom, pitch, 30.0);
+        camera.width = f64::from(WIDTH);
+        camera.height = f64::from(HEIGHT);
+
+        let mut relief = relief(gpu, &mut camera);
+        let view = camera.view();
+        let tops = ReliefTops::new(relief.kept_altitudes().expect("altitudes").tops(1.0));
+        let mut rasters: Vec<RasterTiles> = layers
+            .iter()
+            .map(|&(max_z, opacity, saturation)| {
+                let mut raster = raster_to(gpu, &view, &tops, max_z);
+
+                raster.look = Look {
+                    opacity,
+                    saturation,
+                    clip: [-1e9, 1e9],
+                };
+                raster
+            })
+            .collect();
+        let mut group: Vec<&mut RasterTiles> = rasters.iter_mut().collect();
+        let mut ground = Ground::new(Rc::new(Grid::new(gpu)));
+        let clock = Clock {
+            frame: LOADING_FRAMES + 1,
+            now: 0.0,
+            fade_ms: 0.0,
+        };
+        let index = ground
+            .draw(
+                gpu,
+                &ground_view(&view),
+                &mut group,
+                Some((&mut relief, 1.0)),
+                clock,
+                None,
+            )
+            .expect("tiles to draw");
+
+        ground.upload(gpu);
+
+        let list = ground.list(index, &ground_view(&view));
+        let mut lists = ground.compositions(index);
+
+        lists.push((&list, &ground));
+        compare(&renderer, &view, &lists, name);
+    }
+}
+
 /// `isard-wgpu`'s `fills_over_relief`: a fill layer of one color over `raster_over_relief`'s ground, a shadow volume
 /// counted behind the ground then colored, drawn from the scene's fill layer
 #[test]
@@ -936,6 +1013,7 @@ fn fills_over_relief() {
     };
     let index = ground
         .draw(
+            gpu,
             &ground_view(&view),
             &mut [&mut raster],
             Some((&mut relief, 1.0)),
@@ -1061,6 +1139,7 @@ fn network_over_relief() {
     };
     let index = ground
         .draw(
+            gpu,
             &ground_view(&view),
             &mut [&mut raster],
             Some((&mut relief, 1.0)),
@@ -1284,6 +1363,7 @@ fn picking_over_relief() {
     };
     let index = ground
         .draw(
+            gpu,
             &ground_view(&view),
             &mut [&mut raster],
             Some((&mut relief, 1.0)),
@@ -2121,7 +2201,7 @@ fn vector_blocks() {
         fade_ms: 0.0,
     };
     let index = ground
-        .draw(&ground_view(&view), &mut [&mut raster], None, clock, None)
+        .draw(gpu, &ground_view(&view), &mut [&mut raster], None, clock, None)
         .expect("tiles to draw");
 
     ground.upload(gpu);
@@ -2163,8 +2243,13 @@ const SHOWN: Look = Look {
 /// A raster source as `isard-wgpu`'s (the scene's tiles, `RasterTiles`), its tiles of `view` lifted by the relief's
 /// `tops` loaded as the host's images are copied in: frame after frame, each the tiles its tree asks
 fn raster(gpu: &dyn Gpu, view: &isard_map::camera::View, tops: &ReliefTops) -> RasterTiles {
+    raster_to(gpu, view, tops, 19)
+}
+
+/// The same, loading its tiles down to `max_z` (enlarged past it)
+fn raster_to(gpu: &dyn Gpu, view: &isard_map::camera::View, tops: &ReliefTops, max_z: u8) -> RasterTiles {
     let kind = Kind {
-        zooms: (0, 19),
+        zooms: (0, max_z),
         slots: SLOTS,
         side: 256,
         elevation: false,
@@ -2278,6 +2363,7 @@ fn raster_over_relief() {
     };
     let index = ground
         .draw(
+            gpu,
             &ground_view(&view),
             &mut [&mut raster],
             Some((&mut relief, 1.0)),
@@ -2318,7 +2404,7 @@ fn raster_alone() {
         fade_ms: 0.0,
     };
     let index = ground
-        .draw(&ground_view(&view), &mut [&mut raster], None, clock, None)
+        .draw(gpu, &ground_view(&view), &mut [&mut raster], None, clock, None)
         .expect("tiles to draw");
 
     ground.upload(gpu);
@@ -2360,7 +2446,7 @@ fn blocks_in_the_sun() {
         fade_ms: 0.0,
     };
     let index = ground
-        .draw(&ground_view(&view), &mut [&mut raster], None, clock, None)
+        .draw(gpu, &ground_view(&view), &mut [&mut raster], None, clock, None)
         .expect("tiles to draw");
 
     ground.upload(gpu);
@@ -2682,5 +2768,114 @@ fn probe_top() {
     assert!(
         top.is_some_and(|t| (t - 10.0).abs() < 0.5),
         "the triangle's top, 10 m: {top:?}"
+    );
+}
+
+/// A raster tile of another grid drawn into its pool's slot by Metal (`isard_scene::raster::mask::Job::Reproject`,
+/// `Material::RasterReprojection`): a mosaic of 2 × 2 pixels laid over the whole slot by a mesh from its first pixel's
+/// center to its last's, read back: each corner of the slot its pixel's color, the middle the four blended
+#[test]
+fn raster_reprojection() {
+    use isard_graphic_engine::renderer::graph::Part;
+    use isard_layers::xyz::reprojection::CELLS;
+    use isard_scene::raster::mask::{Job, MaskJobs, Masking};
+
+    /// The slot's side, texels
+    const SLOT: u32 = 16;
+
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    // Red, green on the first row; blue, white on the second
+    let pixels = [
+        255, 0, 0, 255, 0, 255, 0, 255, //
+        0, 0, 255, 255, 255, 255, 255, 255,
+    ];
+    let mosaic = gpu.picture((2, 2), false).expect("the mosaic");
+
+    gpu.copy_image(ImageSource::Rgba(&pixels), &mosaic, 0)
+        .expect("the mosaic's pixels");
+
+    let pool = gpu
+        .target_layers(TargetFormat::Colors, (SLOT, SLOT), 1, false)
+        .expect("the pool");
+    // From the first pixel's center (0.5) at the slot's north-west to the last's (1.5) at its south-east
+    let side = CELLS + 1;
+    let mesh = (0..side * side)
+        .flat_map(|i| {
+            let along = |n: usize| 0.5 + n as f32 / CELLS as f32;
+
+            [along(i % side), along(i / side)]
+        })
+        .collect();
+    let mut jobs = MaskJobs::default();
+
+    jobs.push(Job::Reproject { slot: 0, mosaic, mesh });
+    jobs.prepare(gpu, SLOT);
+
+    let masking = Masking {
+        jobs: &jobs,
+        pool: &pool,
+    };
+    let view = camera().view();
+    let nodes = jobs
+        .stages()
+        .map(|list| Drawn {
+            view: &view,
+            off_camera: false,
+            clip: isard_graphic_engine::renderer::view::NO_CLIP,
+            target: Some(Resources::offscreen(&masking, list).expect("the slot's target")),
+            parts: vec![Part {
+                node: "raster slots",
+                pass: isard_graphic_engine::renderer::draw::Pass::Offscreen,
+                lists: vec![(list, &masking as &dyn Resources).into()],
+                copies: &[],
+            }],
+        })
+        .collect::<Vec<_>>();
+
+    assert_eq!(nodes.len(), 1, "one list, the tile's");
+
+    let read = gpu.read(&pool, (0, 0, SLOT, SLOT));
+
+    renderer
+        .draw_off_frame(&nodes)
+        .unwrap_or_else(|e| panic!("drawn on {}: {e}", renderer.name()));
+
+    let slot = read_back(gpu, &read);
+    let at = |x: u32, y: u32| {
+        let i = ((y * SLOT + x) * 4) as usize;
+
+        [slot[i], slot[i + 1], slot[i + 2], slot[i + 3]]
+    };
+    let near = |a: [u8; 4], b: [u8; 4]| a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 24);
+
+    assert!(
+        near(at(0, 0), [255, 0, 0, 255]),
+        "red at the north-west: {:?}",
+        at(0, 0)
+    );
+    assert!(
+        near(at(SLOT - 1, 0), [0, 255, 0, 255]),
+        "green at the north-east: {:?}",
+        at(SLOT - 1, 0)
+    );
+    assert!(
+        near(at(0, SLOT - 1), [0, 0, 255, 255]),
+        "blue at the south-west: {:?}",
+        at(0, SLOT - 1)
+    );
+    assert!(
+        near(at(SLOT - 1, SLOT - 1), [255, 255, 255, 255]),
+        "white at the south-east: {:?}",
+        at(SLOT - 1, SLOT - 1)
+    );
+    assert!(
+        near(at(SLOT / 2, SLOT / 2), [128, 128, 128, 255]),
+        "the four blended in the middle: {:?}",
+        at(SLOT / 2, SLOT / 2)
     );
 }

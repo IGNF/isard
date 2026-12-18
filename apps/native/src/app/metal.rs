@@ -15,6 +15,7 @@ use super::network::{self, Shared, Wake};
 use super::placed::PlacedThings;
 use super::target::{MapTarget, Picked};
 use super::vectors::{BUILDINGS, LABELS, SharedStyle, VectorLayer};
+use isard_core::analysis::viewshed::{Reach, relief_tiles};
 use isard_engine::host::native::{Images, run_tasks, set_images, set_network};
 use isard_engine::imagery::{ImageryFrame, NewPlace, PanoramaSet, SceneImage};
 use isard_engine::layer::SceneLayer;
@@ -31,10 +32,13 @@ use isard_graphic_engine::renderer::meshes::UploadedMesh;
 use isard_graphic_engine::renderer::picking::{self, Block, Drawn, Requests};
 use isard_graphic_engine::renderer::projections::projectors::SIDE as PROJECTOR_SIDE;
 use isard_layers::city::placed::models::{BuiltInModel, TreeColors};
+use isard_layers::imagery::klv;
 use isard_layers::labels::layer::SymbolLayer;
+use isard_layers::labels::placement::SymbolStyle;
 use isard_layers::xyz::ground::ground_view;
 use isard_map::camera::Pose;
 use isard_map::camera::View as CameraView;
+use isard_map::camera::tiles::TileId;
 use isard_map::navigation::controls::{Finger, Key, Scroll};
 use isard_map::navigation::{Movement, Navigation, Surfaces};
 use isard_metal::draw::Renderer;
@@ -104,6 +108,8 @@ pub struct Options {
     pub projected_images: Vec<String>,
     /// 360° photos as panoramas, `map.addPanoramas`' options as JSON (`--panoramas`)
     pub panoramas: Option<String>,
+    /// Videos in the scene, `map.addVideo`'s options as JSON (`--video`)
+    pub videos: Vec<String>,
 }
 
 /// Runs the map on Metal in a window until it is closed
@@ -234,6 +240,8 @@ pub struct Drawing {
     projector_depth: Option<Image>,
     /// The panorama shown once the relief under it is known (`--panoramas`)
     panorama: Option<super::imagery::ShownPanorama>,
+    /// The videos playing in the scene, each with its place in `scene_images` (`--video`)
+    videos: Vec<(usize, super::imagery::PlayedVideo)>,
 }
 
 /// A picking request: asked at a screen point (CSS pixels) within a radius, its pass drawn after the next frame; then
@@ -582,6 +590,10 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Drawing {
         if self.advance_flows() {
             (self.redraw)();
         }
+        // A video playing shows its next frame at the map's next one
+        if self.videos.iter().any(|(_, video)| video.plays()) {
+            (self.redraw)();
+        }
         // The user's controls that go on by themselves: the wheel's eased zoom, the inertia, the street-level flight
         let now = self.now;
 
@@ -626,6 +638,7 @@ impl isard_graphic_engine::renderer::frame::FrameSource for Drawing {
         self.map.atlases.upload(self.renderer.memory())?;
         // The vector tiles' labels, joined again when their tiles drawn changed
         self.map.show_vector_tile_labels(self.renderer.memory())?;
+        play_videos(self)?;
         self.draw_frame(output)
     }
 
@@ -801,6 +814,7 @@ impl Drawing {
             panoramas: Vec::new(),
             projector_depth: None,
             panorama: None,
+            videos: Vec::new(),
         };
         if let Err(error) = add_images(&mut drawing, options, &http) {
             eprintln!("isard-native: {error}");
@@ -868,6 +882,10 @@ impl Drawing {
 
     /// Prepares the map's frame (`Map::prepare_slots`), walks its graph and draws it on Metal into `output`; whether
     /// tiles still load
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the frame's steps in their order: prepared, images, walked, drawn"
+    )]
     fn draw_frame(&mut self, output: Output<'_>) -> Result<bool, String> {
         show_panorama(self)?;
 
@@ -904,13 +922,15 @@ impl Drawing {
             now,
             moving,
         };
-        let (steps, loading) = map.prepare_slots(gpu, &ctx, (&[], Vec::new()), &mut hooks);
+        // The relief round the projectors loaded, off the view too
+        let (around, heights) = projectors_relief(map, &self.scene_images, &view);
+        let (steps, loading) = map.prepare_slots(gpu, &ctx, (&around, heights), &mut hooks);
         let loading = loading || hooks.placing;
 
         // Within the map's budgets: the tiles least recently drawn past them given back
         map.keep_to_budgets();
 
-        dispatch(&self.renderer, map, &view)?;
+        dispatch(&self.renderer, map, &view).and_then(|()| draw_raster_slots(&self.renderer, map, &view))?;
         let loading = loading || waiting || tiles_waiting;
 
         map.ground.upload(gpu);
@@ -942,10 +962,11 @@ impl Drawing {
 
         prepare_images(images, (gpu, map), (&view, size, self.targets.camera_depth()))?;
 
-        // The ground's stacks and the layers in their order, each layer laid as its state says
+        // The ground's groups and the layers in their order, each layer laid as its state says
         let ground = ground_lists(map, &steps, &view);
         let layers = scene_lists(map, &steps, &ground);
         let depth_copy = self.depth_copy.borrow();
+        let observed_relief = map.observed_relief(self.scene_images.iter().any(|image| image.observer().is_some()));
         let scene = Scene {
             view: &view,
             backdrop: Some(self.backdrop.listed()),
@@ -955,10 +976,10 @@ impl Drawing {
             shadows: Some(self.shadows.drawn(&sun_view)),
             depth_copy: depth_copy.as_ref().map(DepthCopy::listed),
             clip: isard_graphic_engine::renderer::view::NO_CLIP,
-            images: isard_engine::imagery::scene_images(
-                &self.scene_images.iter().collect::<Vec<_>>(),
-                &self.panoramas.iter().collect::<Vec<_>>(),
-                self.projector_depth.as_ref(),
+            images: images_of(
+                (&self.scene_images, &self.panoramas, self.projector_depth.as_ref()),
+                map,
+                observed_relief.as_ref(),
             ),
         };
         let nodes = walk(&scene, &self.targets);
@@ -1057,7 +1078,7 @@ fn screenshot(options: &Options, path: &str, ratio: f64) -> Result<(), String> {
     image::save_buffer(path, &pixels, size.0, size.1, image::ColorType::Rgba8).map_err(|e| e.to_string())
 }
 
-/// The lists of the frame's `steps` in their order: the ground's stacks (`ground`, listed for each step drawing one)
+/// The lists of the frame's `steps` in their order: the ground's groups (`ground`, listed for each step drawing one)
 /// and each layer's stages and list, laid as its state says
 fn scene_lists<'a>(
     map: &'a MetalMap,
@@ -1068,7 +1089,11 @@ fn scene_lists<'a>(
 
     for (step, ground) in steps.iter().zip(ground) {
         match (step, ground) {
-            (Step::Rasters(_), Some(list)) => layers.push(Listed::from((list, &map.ground as &dyn Resources))),
+            // A draw of the ground: its pages composed off the frame first
+            (Step::Rasters(k), Some(list)) => {
+                layers.extend(map.ground.compositions(*k).into_iter().map(Listed::from));
+                layers.push(Listed::from((list, &map.ground as &dyn Resources)));
+            }
             (Step::Layer(i), _) => {
                 let Some((_, Slot::Layer(layer))) = map.layers.get(*i) else {
                     continue;
@@ -1111,6 +1136,34 @@ fn prepare_copy(
     })
 }
 
+/// What the frame's walk draws of the images in the scene: theirs, the projectors' depth, the relief round them
+/// (`Map::observed_relief`'s), its handles the map's ground's
+fn images_of<'a>(
+    (images, panoramas, depth): (&'a [SceneImage], &'a [PanoramaSet], Option<&'a Image>),
+    map: &'a MetalMap,
+    observed_relief: Option<&'a isard_graphic_engine::renderer::draw::DrawList>,
+) -> isard_graphic_engine::renderer::frame::SceneImages<'a, CameraView> {
+    isard_engine::imagery::scene_images(
+        &images.iter().collect::<Vec<_>>(),
+        &panoramas.iter().collect::<Vec<_>>(),
+        (
+            depth,
+            observed_relief.map(|list| (list, &map.ground as &dyn Resources).into()),
+        ),
+    )
+}
+
+/// The relief round the projectors throwing an image within their ranges (`relief_tiles`, as the web engine's
+/// `observed_relief`): its mesh's tiles and the elevation tiles they take their heights from; none on flat ground
+fn projectors_relief(map: &MetalMap, images: &[SceneImage], view: &CameraView) -> (Vec<TileId>, Vec<TileId>) {
+    let Some((terrain, _)) = &map.terrain else {
+        return (Vec::new(), Vec::new());
+    };
+    let projectors = images.iter().filter_map(SceneImage::observer).map(Reach::from);
+
+    relief_tiles(projectors, view.body.circumference(), terrain.options.max_z)
+}
+
 /// The ground's list of each stack of rasters among `steps` (none for a layer's), from `view`
 fn ground_lists(
     map: &MetalMap,
@@ -1124,6 +1177,53 @@ fn ground_lists(
             Step::Layer(_) => None,
         })
         .collect()
+}
+
+/// What the raster layers draw into their pools' slots this frame, before anything reads them, off the frame
+/// (`isard_scene::raster::mask`): their tiles of another grid drawn from their mosaics, their masks, as the wgpu
+/// backend's `encode_masks`
+fn draw_raster_slots(renderer: &Renderer, map: &mut MetalMap, view: &CameraView) -> Result<(), String> {
+    let gpu = renderer.memory();
+
+    for (_, slot) in map.layers.iter_mut() {
+        if let Slot::Raster(source) = slot {
+            source.prepare_mask(gpu);
+        }
+    }
+
+    let maskings: Vec<_> = map
+        .layers
+        .iter()
+        .filter_map(|(_, slot)| match slot {
+            Slot::Raster(source) => Some(source.masking()),
+            Slot::Layer(_) => None,
+        })
+        .collect();
+    let nodes: Vec<_> = maskings
+        .iter()
+        .flat_map(|masking| {
+            masking.jobs.stages().filter_map(move |list| {
+                Some(isard_graphic_engine::renderer::graph::Drawn {
+                    view,
+                    off_camera: false,
+                    clip: isard_graphic_engine::renderer::view::NO_CLIP,
+                    target: Some(Resources::offscreen(masking, list)?),
+                    parts: vec![isard_graphic_engine::renderer::graph::Part {
+                        node: "raster slots",
+                        pass: isard_graphic_engine::renderer::draw::Pass::Offscreen,
+                        lists: vec![(list, masking as &dyn Resources).into()],
+                        copies: &[],
+                    }],
+                })
+            })
+        })
+        .collect();
+
+    if nodes.is_empty() {
+        return Ok(());
+    }
+
+    renderer.draw_off_frame(&nodes)
 }
 
 /// The layers' computations before their draws (the 3D Tiles' splats sorted and projected), by `renderer`
@@ -1206,6 +1306,28 @@ fn show_panorama(drawing: &mut Drawing) -> Result<(), String> {
     Ok(())
 }
 
+/// The videos' frames at the frame's time copied to their images in the scene, each thrown from the camera its
+/// metadata gives at its frame's time, aimed on the relief loaded by now
+fn play_videos(drawing: &mut Drawing) -> Result<(), String> {
+    let gpu = drawing.renderer.memory();
+    let map = &drawing.map;
+    let ground = |[lon, lat]: [f64; 2]| map.elevation_at(lon, lat);
+
+    for (index, video) in &mut drawing.videos {
+        let image = &mut drawing.scene_images[*index];
+
+        if let Some(frame) = video.frame_at(drawing.now) {
+            image.copy(gpu, ImageSource::Rgba(frame.rgba), frame.size)?;
+        }
+        image.set_time(video.time());
+        if let Some(camera) = image.camera(&ground) {
+            image.aim(&camera);
+        }
+    }
+
+    Ok(())
+}
+
 fn add_images(drawing: &mut Drawing, options: &Options, http: &Network) -> Result<(), String> {
     let gpu = drawing.renderer.memory();
 
@@ -1217,6 +1339,20 @@ fn add_images(drawing: &mut Drawing, options: &Options, http: &Network) -> Resul
         image.set_opacity(projected.opacity.unwrap_or(1.0));
         image.copy(gpu, ImageSource::Rgba(photo.pixels()), photo.dimensions())?;
         image.aim(&projected.camera);
+        drawing.scene_images.push(image);
+    }
+    for json in &options.videos {
+        let video = super::imagery::video(json, http, options.screenshot.is_some())?;
+        let mut image = SceneImage::new(gpu)?;
+        let place = match &video.options.corners {
+            Some(corners) => NewPlace::quad(corners),
+            None => NewPlace::Camera(video.options.camera),
+        };
+
+        image.set_place(gpu, place)?;
+        image.set_opacity(video.options.opacity.unwrap_or(1.0));
+        image.set_klv(klv::parse(&video.klv));
+        drawing.videos.push((drawing.scene_images.len(), video));
         drawing.scene_images.push(image);
     }
     // Shown once the relief under it is known (`show_panorama`)
@@ -1468,20 +1604,23 @@ impl FrameHooks<dyn SceneLayer, ()> for Hooks<'_> {
 /// The Géoplateforme's basemap (orthophotos or PLAN IGN) from its WMTS, its blank tiles (known to the engine) counted
 /// as none
 fn basemap(gpu: &isard_rhi::metal::memory::Memory, map: &MetalMap, basemap: Basemap) -> RasterSource<()> {
+    let (url, grid) = basemap.source();
+    let (min_z, max_z) = basemap.zooms(grid.as_deref());
     let basemap = basemap.preset();
 
     RasterSource::new(
         gpu,
         RasterOptions {
-            url: basemap.template(),
-            min_z: basemap.min_zoom,
-            max_z: basemap.max_zoom,
+            url,
+            min_z,
+            max_z,
             ground: true,
             relief: None,
             body: map.nav.camera.body,
             geoid: false,
             size: 256,
             loader: None,
+            grid,
             blank: std::rc::Rc::from([]),
         },
         Look {
@@ -1581,6 +1720,10 @@ impl MapTarget for Drawing {
         camera
     }
 
+    fn pixel_ratio(&self) -> f64 {
+        self.ratio
+    }
+
     fn add_symbols(&mut self) -> Result<u32, String> {
         let layer = SymbolLayer::new(self.renderer.memory())?;
 
@@ -1591,18 +1734,13 @@ impl MapTarget for Drawing {
         self.map.layers.set_rank(id, isard_map::map::layers::Rank::KeptOnTop);
     }
 
-    fn set_symbol_layer(
-        &mut self,
-        id: u32,
-        size: &[f32],
-        opacity: &[f32],
-        min_zoom: f64,
-        max_zoom: f64,
-        visible: bool,
-        occluded: bool,
-    ) {
+    fn set_symbol_style(&mut self, id: u32, style: &SymbolStyle) {
         if let Some(layer) = self.map.layers.scene_layer_mut::<SymbolLayer>(id) {
-            layer.set_style((size, opacity), (min_zoom, max_zoom), (visible, occluded));
+            layer.set_style(
+                (style.size.as_flattened(), style.opacity.as_flattened()),
+                (style.min_zoom, style.max_zoom),
+                (style.visible, style.occluded),
+            );
         }
     }
 
@@ -1840,6 +1978,7 @@ mod tests {
             panoramas: Vec::new(),
             projector_depth: None,
             panorama: None,
+            videos: Vec::new(),
         }
     }
 

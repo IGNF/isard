@@ -31,10 +31,12 @@ pub const HEAT_SCALE: f64 = 0.25;
 pub enum Shader<'a> {
     /// The frame's stencil cleared
     StencilClear,
-    /// The ground: a stack of raster layers over the relief
+    /// The ground: the page of each tile over the relief
     RasterCompose,
     /// A raster layer's mask cut into its pool
     RasterMask,
+    /// A raster layer drawn into a composed page of the ground
+    ComposePage,
     /// The globe under the tiles and its polar caps
     Globe,
     /// The space behind the globe
@@ -133,6 +135,8 @@ pub enum Shader<'a> {
     CustomPick,
     /// An eye laid into an immersive session's layer
     XrEye,
+    /// A raster tile of another grid drawn into its pool's slot from the mosaic of its source images
+    RasterReprojection,
     /// A material an application described, its module already whole (`custom::intern`)
     Interned(&'a str),
 }
@@ -146,6 +150,7 @@ impl Shader<'_> {
             Self::Interned(_) => "custom material",
             Self::RasterCompose => "raster",
             Self::RasterMask => "raster mask",
+            Self::ComposePage => "compose page",
             Self::Globe => "globe",
             Self::Space => "space",
             Self::Atmosphere { .. } => "atmosphere",
@@ -175,6 +180,7 @@ impl Shader<'_> {
             Self::Projectors => "projectors",
             Self::Panorama { .. } => "panorama",
             Self::DepthCopy => "depth copy",
+            Self::RasterReprojection => "raster reprojection",
             Self::Tiles3d { .. } => "3d tiles",
             Self::SplatsCompose => "3d tiles splats laid over",
             Self::Models => "models",
@@ -199,6 +205,7 @@ impl Shader<'_> {
                 include_str!("shaders/layers/raster/compose.wgsl")
             ),
             Self::RasterMask => RASTER_MASK.to_owned(),
+            Self::ComposePage => include_str!("shaders/layers/raster/compose_page.wgsl").to_owned(),
             Self::Globe => concat!(
                 include_str!("shaders/passes/backdrop/globe.wgsl"),
                 include_str!("shaders/passes/backdrop/caps.wgsl")
@@ -301,6 +308,7 @@ impl Shader<'_> {
                 include_str!("shaders/media/panorama.wgsl")
             ),
             Self::DepthCopy => DEPTH_COPY.to_owned(),
+            Self::RasterReprojection => RASTER_REPROJECTION.to_owned(),
             Self::Tiles3d { projected } => format!(
                 "{common}\n{view}\n{TABLE_WGSL}\n{}\n{}\n{}",
                 include_str!("shaders/layers/tiles3d/tiles3d.wgsl"),
@@ -488,6 +496,55 @@ const RASTER_MASK: &str = "
   return vec4<f32>(f32((i << 1u) & 2u) * 2.0 - 1.0, f32(i & 2u) * 2.0 - 1.0, 0.0, 1.0);
 }
 @fragment fn transparent() -> @location(0) vec4<f32> { return vec4<f32>(0.0); }";
+
+/// A raster tile of another grid drawn from the mosaic of its source images (`isard_layers::xyz::reprojection::Plan`):
+/// each point of its mesh at its place in the slot (clip space) and in the mosaic (`at`, pixels). Each pixel blends the
+/// four mosaic pixels around its place by their distance and their alpha (premultiplied), those outside the mosaic left
+/// out: the mosaic's edge fades over half a pixel, and a transparent pixel lends no color to its neighbours
+const RASTER_REPROJECTION: &str = r"
+@group(0) @binding(1) var mosaic: texture_2d<f32>;
+
+struct Placed {
+  @builtin(position) position: vec4<f32>,
+  @location(0) at: vec2<f32>,
+}
+
+@vertex
+fn vertex(@location(0) corner: vec2<f32>, @location(1) at: vec2<f32>) -> Placed {
+  return Placed(vec4<f32>(corner, 0.0, 1.0), at);
+}
+
+@fragment
+fn fragment(@location(0) at: vec2<f32>) -> @location(0) vec4<f32> {
+  let size = vec2<i32>(textureDimensions(mosaic));
+  // Pixel centers at half pixels: the four around `at`, and how far along from the first
+  let centered = at - 0.5;
+  let first = vec2<i32>(floor(centered));
+  let along = centered - floor(centered);
+  var sum = vec4<f32>(0.0);
+
+  for (var corner = 0; corner < 4; corner++) {
+    let step = vec2<i32>(corner & 1, corner >> 1);
+    let texel = first + step;
+
+    if (any(texel < vec2<i32>(0)) || any(texel >= size)) {
+      continue;
+    }
+
+    let color = textureLoad(mosaic, texel, 0);
+    let weight = mix(1.0 - along, along, vec2<f32>(step));
+    let alpha = weight.x * weight.y * color.a;
+
+    sum += vec4<f32>(color.rgb * alpha, alpha);
+  }
+
+  if (sum.a <= 0.0) {
+    return vec4<f32>(0.0);
+  }
+
+  return vec4<f32>(sum.rgb / sum.a, sum.a);
+}
+";
 
 /// One pixel of the camera's depth in `STEP` (`step` device pixels), at its middle
 const DEPTH_COPY: &str = r"

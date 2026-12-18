@@ -175,6 +175,13 @@ const MODULES: { name: string; crate: string; cargo: string[]; bindgen?: string[
     why: "a military plan's tactical graphics (`defense/module.api.ts`) on crates/domain/layers, through bindings/defense, compiled at their first call",
   },
   {
+    name: 'isard_reprojection',
+    crate: 'isard_bindings_reprojection',
+    cargo: ['-p', 'isard-bindings-reprojection'],
+    // Embedded in the package as base64 (below), not a file next to the bundles
+    why: "a raster in another grid planned into Web Mercator tiles (`cartography/grid.ts`) on crates/domain/layers' xyz::reprojection, through bindings/reprojection, compiled with the first raster of another grid",
+  },
+  {
     name: 'isard_services',
     crate: 'isard_bindings_services',
     cargo: ['-p', 'isard-bindings-services'],
@@ -190,6 +197,7 @@ const EMBEDDED = new Set([
   'isard_imagery',
   'isard_panoramax',
   'isard_defense',
+  'isard_reprojection',
 ]);
 const wasmOf = (name: string) => `${bindings}/${name}_bg.wasm`;
 

@@ -570,6 +570,8 @@ export class GeoMap extends GeoMapApi {
     this.#engine.free();
     this.#engine = engine;
     if (atlases) engine.adoptAtlases(atlases);
+    // The vector basemaps' sprites, after the atlases: those the old engine handed over keep their places
+    this.icons.attach(engine);
     this.lost = false;
     this.watchDevice(engine);
     // Still timed (profiling)

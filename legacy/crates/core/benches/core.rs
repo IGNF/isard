@@ -39,50 +39,6 @@ fn tile_selection(c: &mut Criterion) {
     group.finish();
 }
 
-/// A Lambert-93 view's raster in its own grid: its tiles selected, then the window over each tile of the ground (what
-/// a frame of the raster pass does for such a layer)
-fn grid_windows(c: &mut Criterion) {
-    use isard_core::cartography::grid::Grid;
-    use isard_core::view::tiles::{Previous, select_lifted};
-    use isard_geodesy::projection::Projection;
-
-    let mut camera = camera(15.0, 60.0, false);
-
-    camera.plane = Projection::from_epsg(2154);
-
-    let view = camera.view();
-    let grid = Grid::new(
-        Projection::from_epsg(2154).unwrap(),
-        DVec2::new(0.0, 12_000_000.0),
-        209_715.2 * 256.0,
-    );
-    let none = (&isard_map::camera::tiles::ReliefTops::default(), &Previous::default());
-    let ground = select_lifted(&view, (0, 19), 362.0, f64::INFINITY, none);
-
-    c.bench_function("grid::select and windows, Lambert-93 z15 60°", |b| {
-        b.iter(|| {
-            let plan: Vec<_> = grid
-                .select(black_box(&view), (6, 20), 362.0, f64::INFINITY, none)
-                .into_iter()
-                .map(|s| s.tile)
-                .collect();
-
-            ground
-                .iter()
-                .filter_map(|s| {
-                    let footprint = grid.footprint(s.tile)?;
-                    let level = grid.finest_over(footprint, &plan)?;
-
-                    isard_core::cartography::window::window(footprint.0, footprint.1, level, |_| {
-                        isard_graphic_engine::renderer::pages::Sample::NONE
-                    })
-                })
-                .map(|w| w.texels().len())
-                .sum::<usize>()
-        });
-    });
-}
-
 /// A grid of streets, `n` × `rows` nodes 2e-6 apart, each edge bent through a middle point
 fn network(n: u32, rows: u32) -> (Vec<DVec2>, Vec<u32>, Vec<u32>, Vec<DVec2>) {
     let nodes: Vec<DVec2> = (0..n * rows)
@@ -239,12 +195,5 @@ fn fill_memory(c: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(
-    benches,
-    tile_selection,
-    grid_windows,
-    pieces_build,
-    fill_triangulation,
-    fill_memory
-);
+criterion_group!(benches, tile_selection, pieces_build, fill_triangulation, fill_memory);
 criterion_main!(benches);

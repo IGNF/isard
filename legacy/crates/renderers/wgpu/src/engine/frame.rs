@@ -21,7 +21,7 @@ use isard_rhi::wgpu::encode::WgpuCommands;
 enum Walked {
     Part(isard_graphic_engine::renderer::draw::Placeholder),
     Layer(usize),
-    /// A stack of rasters (or the relief's ground alone), its draw in the raster pass and its list (`Ground::list`):
+    /// A group of raster layers (or the relief's ground alone), its draw in the raster pass and its list (`Ground::list`):
     /// in the frame, its relief in the depths
     Ground(usize, isard_graphic_engine::renderer::draw::DrawList),
 }
@@ -408,34 +408,49 @@ impl Engine {
         }
     }
 
-    /// The raster layers' masks of the frame drawn into their pools (`isard_scene::raster::mask`), a slot at a time,
-    /// before anything reads them
+    /// The raster layers' reprojected tiles and masks of the frame drawn into their pools, and their polar caps
+    /// (`isard_scene::raster::mask`), a slot at a time, before anything reads them
     fn encode_masks(&self, encoder: &mut wgpu::CommandEncoder, encode: &Encode) {
         for (_, slot) in &self.map.layers {
             let Slot::Raster(source) = slot else {
                 continue;
             };
-            let masking = source.masking();
+            let caps = source
+                .caps
+                .as_ref()
+                .map(crate::render::layers::raster::caps::Caps::drawing);
 
-            for list in masking.jobs.stages() {
-                let Some(target) = isard_graphic_engine::renderer::draw::Resources::offscreen(&masking, list) else {
-                    continue;
-                };
-                let drawn = isard_graphic_engine::renderer::graph::Drawn {
-                    view: encode.view,
-                    off_camera: false,
-                    clip: isard_graphic_engine::renderer::view::NO_CLIP,
-                    target: Some(target),
-                    parts: vec![isard_graphic_engine::renderer::graph::Part {
-                        node: "raster mask",
-                        pass: isard_graphic_engine::renderer::draw::Pass::Offscreen,
-                        lists: vec![(list, &masking as &dyn isard_graphic_engine::renderer::draw::Resources).into()],
-                        copies: &[],
-                    }],
-                };
-
-                self.encode_off_frame_node(encoder, encode, None, &drawn);
+            for masking in std::iter::once(source.masking()).chain(caps) {
+                self.encode_slots(encoder, encode, &masking);
             }
+        }
+    }
+
+    /// One pool's slots drawn (`encode_masks`)
+    fn encode_slots(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        encode: &Encode,
+        masking: &isard_scene::raster::mask::Masking,
+    ) {
+        for list in masking.jobs.stages() {
+            let Some(target) = isard_graphic_engine::renderer::draw::Resources::offscreen(masking, list) else {
+                continue;
+            };
+            let drawn = isard_graphic_engine::renderer::graph::Drawn {
+                view: encode.view,
+                off_camera: false,
+                clip: isard_graphic_engine::renderer::view::NO_CLIP,
+                target: Some(target),
+                parts: vec![isard_graphic_engine::renderer::graph::Part {
+                    node: "raster slots",
+                    pass: isard_graphic_engine::renderer::draw::Pass::Offscreen,
+                    lists: vec![(list, masking as &dyn isard_graphic_engine::renderer::draw::Resources).into()],
+                    copies: &[],
+                }],
+            };
+
+            self.encode_off_frame_node(encoder, encode, None, &drawn);
         }
     }
 
@@ -559,13 +574,14 @@ impl Engine {
         // again a world over, but those laying over the frame what they drew off it (`Layering::repeats`)
         let worlds: Vec<View> = view.copies().into_iter().map(|k| view.copy(k)).collect();
         let depth_copy = self.depth_copy.borrow();
+        let observed_relief = self.map.observed_relief(self.projector_observers().next().is_some());
         let walked = isard_graphic_engine::renderer::frame::walk(
             &isard_graphic_engine::renderer::frame::Scene {
                 view,
                 backdrop: Some(self.backdrop.listed()),
                 layers: self.scene_lists(&placeholders),
                 copies: &worlds,
-                // The relief's ground: its stacks' lists
+                // The relief's ground: its groups' lists
                 ground: placeholders
                     .iter()
                     .filter_map(|w| match w {
@@ -587,7 +603,7 @@ impl Engine {
                     .map(|(shadows, sun)| shadows.drawn(sun)),
                 depth_copy: depth_copy.as_ref().map(isard_scene::depth_copy::DepthCopy::listed),
                 clip: self.clip_in(view),
-                images: self.scene_images(),
+                images: self.scene_images(observed_relief.as_ref()),
             },
             &self.targets,
         );
@@ -988,7 +1004,7 @@ impl Engine {
             .map(|images| scene::SceneDepth::of(&self.shared.memory, images));
     }
 
-    /// The frame's `steps` as the frame graph walks them, in their order: a stack of rasters by its list (`Ground::list`,
+    /// The frame's `steps` as the frame graph walks them, in their order: a group of raster layers by its list (`Ground::list`,
     /// `view` choosing its indices: in the frame, its relief in the depths), a layer by its index in the scene's place
     /// (`Placeholder`), its hooks drawing it (its solid surfaces' depth, the frame, its lights at night); a layer
     /// drawing from its scene list alone (`Layer::scene_draws`) has its list there instead (`Walked::Layer`)
@@ -1062,13 +1078,18 @@ impl Engine {
                     lists.push((&p.list, p as &dyn isard_graphic_engine::renderer::draw::Resources));
                     laid(lists, i)
                 }
-                Walked::Ground(_, list) => vec![
-                    (
+                // A draw of the ground: its pages composed off the frame first
+                Walked::Ground(k, list) => self
+                    .map
+                    .ground
+                    .compositions(*k)
+                    .into_iter()
+                    .chain(std::iter::once((
                         list,
                         &self.map.ground as &dyn isard_graphic_engine::renderer::draw::Resources,
-                    )
-                        .into(),
-                ],
+                    )))
+                    .map(Into::into)
+                    .collect(),
                 Walked::Layer(i) => match self.map.layers.get(*i) {
                     Some((_, Slot::Layer(layer))) => {
                         let mut lists = layer.scene_stages();
@@ -1196,27 +1217,39 @@ impl Engine {
         };
         // A target freed this frame: nothing drawn into it
         let _drawn = commands.pass(&target.pass(), |pass| {
-            let mut stencil = StencilUse::default();
+            self.encode_depth_lists(pass.raw(), drawn, &encode);
+        });
+    }
 
-            for part in &drawn.parts {
-                for &isard_graphic_engine::renderer::graph::Listed { list, resources, .. } in &part.lists {
-                    if let Some(i) = resources.backend() {
-                        if let Some((_, Slot::Layer(layer))) = self.map.layers.get(i as usize) {
-                            layer.encode_depth(pass.raw(), &encode);
-                        }
-                    } else {
-                        let into = crate::render::draw::Encoder {
-                            pass: pass.raw(),
-                            stencil: &mut stencil,
-                            clear: None,
-                            size: encode.size,
-                        };
+    /// Records the lists of a depth node of the walk (the sun's map, the camera's depth, a projector's) seen with
+    /// `encode`'s view: each a placeholder of the backend's (a layer's solid surfaces: `Layer::encode_depth`) or a list
+    /// of the scene's drawn from its draws (the relief's)
+    pub(super) fn encode_depth_lists(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        drawn: &isard_graphic_engine::renderer::graph::Drawn<'_, View>,
+        encode: &Encode,
+    ) {
+        let mut stencil = StencilUse::default();
 
-                        crate::render::draw::encode(into, (list, resources), part.pass, &encode);
+        for part in &drawn.parts {
+            for &isard_graphic_engine::renderer::graph::Listed { list, resources, .. } in &part.lists {
+                if let Some(i) = resources.backend() {
+                    if let Some((_, Slot::Layer(layer))) = self.map.layers.get(i as usize) {
+                        layer.encode_depth(pass, encode);
                     }
+                } else {
+                    let into = crate::render::draw::Encoder {
+                        pass: &mut *pass,
+                        stencil: &mut stencil,
+                        clear: None,
+                        size: encode.size,
+                    };
+
+                    crate::render::draw::encode(into, (list, resources), part.pass, encode);
                 }
             }
-        });
+        }
     }
 
     /// Records the solid scene's depth seen with `encode`'s view into a scene's depth (the sun's map, the camera's, a
@@ -1400,7 +1433,7 @@ impl isard_engine::map::FrameHooks<dyn Layer, crate::render::layers::raster::cap
     }
 
     fn prepare_source(&mut self, source: &mut RasterSource) {
-        source.prepare_caps(self.engine.shared.memory.queue(), self.ctx);
+        source.prepare_caps(&self.engine.shared.memory, self.ctx);
     }
 
     fn columns(&self, id: u32) -> [f32; 2] {

@@ -5,8 +5,8 @@
  * and icons) for the page to shape and place. Extrusions are drawn flat, as fills. Or it cuts the fills, lines and
  * buildings of a tile into geometry for the engine to draw as such (`vectors`: prepared by the vector tiles module in
  * one call, styled per feature, cut to the tile and made ready for the GPU). It also decodes the
- * altitudes of PNG relief tiles and draws the rasters reprojected from other grids (planned by the page), for the
- * map's other layers.
+ * altitudes of PNG relief tiles and lays the source images of rasters of other grids into mosaics (planned by the
+ * page, drawn by the GPU), for the map's other layers.
  *
  * A raster tile of level z covers 256 CSS pixels at map zoom z - 1 (MapLibre's 512 px convention): it is drawn from
  * the vector tile of level z - 1 (or the deepest one the source has), with the style at that zoom.
@@ -197,7 +197,7 @@ self.onmessage = async ({ data }: MessageEvent<BasemapRequest>) => {
   }
 };
 
-/** A tile of another layer: the altitudes of a relief tile, or a reprojected raster tile */
+/** A tile of another layer: the altitudes of a relief tile, or a reprojected raster tile's mosaic */
 const decodeTile = async (data: Extract<BasemapWork, { type: 'reproject' | 'values' }> & { id: number }) => {
   const controller = new AbortController();
 

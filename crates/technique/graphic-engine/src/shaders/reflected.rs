@@ -28,10 +28,10 @@ pub fn reflected(shader: &Shader) -> Option<Reflected> {
         Shader::RasterCompose => Reflected {
             resources: vec![
                 (0, 0, Binding::Uniforms(432)),
-                (1, 0, Binding::Uniforms(96)),
+                (1, 0, Binding::Uniforms(48)),
                 (
                     1,
-                    6,
+                    3,
                     Binding::Texture(Sample::Float { filterable: false }, Dimension::D2Array),
                 ),
                 (1, 1, Binding::Sampler(Sampling::Linear)),
@@ -40,35 +40,11 @@ pub fn reflected(shader: &Shader) -> Option<Reflected> {
                     2,
                     Binding::Texture(Sample::Float { filterable: true }, Dimension::D2Array),
                 ),
-                (
-                    1,
-                    3,
-                    Binding::Texture(Sample::Float { filterable: true }, Dimension::D2Array),
-                ),
-                (
-                    1,
-                    4,
-                    Binding::Texture(Sample::Float { filterable: true }, Dimension::D2Array),
-                ),
-                (
-                    1,
-                    5,
-                    Binding::Texture(Sample::Float { filterable: true }, Dimension::D2Array),
-                ),
             ],
             uses: vec![
-                (
-                    "fragment_depth".to_owned(),
-                    vec![false, false, false, false, false, false, false, false],
-                ),
-                (
-                    "vertex".to_owned(),
-                    vec![true, true, true, false, false, false, false, false],
-                ),
-                (
-                    "fragment".to_owned(),
-                    vec![false, true, false, true, true, true, true, true],
-                ),
+                ("fragment_depth".to_owned(), vec![false, false, false, false, false]),
+                ("vertex".to_owned(), vec![true, true, true, false, false]),
+                ("fragment".to_owned(), vec![false, true, false, true, true]),
             ],
         },
         Shader::RasterMask => Reflected {
@@ -77,6 +53,21 @@ pub fn reflected(shader: &Shader) -> Option<Reflected> {
                 ("ring".to_owned(), vec![]),
                 ("cover".to_owned(), vec![]),
                 ("transparent".to_owned(), vec![]),
+            ],
+        },
+        Shader::ComposePage => Reflected {
+            resources: vec![
+                (0, 0, Binding::Uniforms(64)),
+                (0, 1, Binding::Sampler(Sampling::Linear)),
+                (
+                    0,
+                    2,
+                    Binding::Texture(Sample::Float { filterable: true }, Dimension::D2Array),
+                ),
+            ],
+            uses: vec![
+                ("vertex".to_owned(), vec![false, false, false]),
+                ("fragment".to_owned(), vec![true, true, true]),
             ],
         },
         Shader::Globe => Reflected {
@@ -1514,7 +1505,7 @@ pub fn reflected(shader: &Shader) -> Option<Reflected> {
                 ),
             ],
         },
-        Shader::SplatsCompose => Reflected {
+        Shader::SplatsCompose | Shader::RasterReprojection => Reflected {
             resources: vec![(
                 0,
                 1,

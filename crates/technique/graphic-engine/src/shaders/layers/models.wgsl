@@ -32,7 +32,8 @@ struct Vertex {
 }
 
 // An instance (`isard_core::city::models::INSTANCE_FLOATS`): its Mercator offset from the origin and altitude (metres), its model
-// matrix, what `at.xy` (f32) leaves of the offset, the cosine and sine of its latitude and longitude
+// matrix, what `at.xy` (f32) leaves of the offset, the cosine and sine of its latitude and longitude, its index among
+// the layer's instances (the buffer holds them in another order, by blocks of neighbours)
 struct Instance {
   @location(3) at: vec3<f32>,
   @location(4) model_x: vec3<f32>,
@@ -41,6 +42,7 @@ struct Instance {
   @location(7) model_t: vec3<f32>,
   @location(8) lo: vec2<f32>,
   @location(9) trig: vec4<f32>,
+  @location(12) index: f32,
 }
 
 struct ModelOut {
@@ -111,10 +113,10 @@ fn enu_at(trig: vec4<f32>, d: vec2<f32>) -> mat3x3<f32> {
   return mat3x3<f32>(e * k, n * k, u * k);
 }
 
-fn model_out(v: Vertex, i: Instance, feature: f32, instance: u32) -> ModelOut {
+fn model_out(v: Vertex, i: Instance, feature: f32) -> ModelOut {
   var out: ModelOut;
 
-  out.id = select(instance, u32(max(feature, 0.0) + 0.5), primitive.pick.x > 0.5);
+  out.id = select(u32(i.index + 0.5), u32(max(feature, 0.0) + 0.5), primitive.pick.x > 0.5);
   let merc = anchor.origin + i.at.xy;
   let plane = plane_of_parts(i.at.xy, i.lo);
   let ground = project_up(plane, merc, 0.0);
@@ -143,14 +145,14 @@ fn model_out(v: Vertex, i: Instance, feature: f32, instance: u32) -> ModelOut {
 }
 
 @vertex
-fn vertex(v: Vertex, i: Instance, @location(2) feature: f32, @builtin(instance_index) instance: u32) -> ModelOut {
-  return model_out(v, i, feature, instance);
+fn vertex(v: Vertex, i: Instance, @location(2) feature: f32) -> ModelOut {
+  return model_out(v, i, feature);
 }
 
 // A primitive without features: its vertices the feature 0
 @vertex
-fn vertex_plain(v: Vertex, i: Instance, @builtin(instance_index) instance: u32) -> ModelOut {
-  return model_out(v, i, 0.0, instance);
+fn vertex_plain(v: Vertex, i: Instance) -> ModelOut {
+  return model_out(v, i, 0.0);
 }
 
 // The skin of a vertex of a model with animations: its four palette entries, their weights, its feature
@@ -162,7 +164,7 @@ struct Skin {
 
 // A vertex of a model with animations: moved by its palette entries, weighted
 @vertex
-fn vertex_skinned(v: Vertex, i: Instance, s: Skin, @builtin(instance_index) instance: u32) -> ModelOut {
+fn vertex_skinned(v: Vertex, i: Instance, s: Skin) -> ModelOut {
   var x = vec4<f32>(0.0);
   var y = vec4<f32>(0.0);
   var z = vec4<f32>(0.0);
@@ -178,7 +180,7 @@ fn vertex_skinned(v: Vertex, i: Instance, s: Skin, @builtin(instance_index) inst
 
   let p = vec4<f32>(v.position, 1.0);
 
-  return model_out(Vertex(vec3<f32>(dot(x, p), dot(y, p), dot(z, p)), v.uv), i, s.feature, instance);
+  return model_out(Vertex(vec3<f32>(dot(x, p), dot(y, p), dot(z, p)), v.uv), i, s.feature);
 }
 
 @fragment

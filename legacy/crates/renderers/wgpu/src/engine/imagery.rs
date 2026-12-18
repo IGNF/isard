@@ -10,13 +10,13 @@ use crate::engine::timing::{FrameParts, Part};
 use crate::host::DecodedImage;
 use crate::layer::{Encode, Frame, Layer};
 use crate::render::shared::view::{NO_CLIP, ViewGroup, write_as};
-use glam::DVec3;
 use isard_engine::imagery::{ImageryFrame, NewPlace, PanoramaSet, SceneImage};
 use isard_engine::map::Slot;
+use isard_graphic_engine::renderer::draw::{DrawList, Resources};
 use isard_graphic_engine::renderer::frame::SceneImages;
 use isard_graphic_engine::renderer::graph::Drawn;
 use isard_graphic_engine::renderer::projections::projectors::SIDE;
-use isard_layers::imagery::klv::KlvFrame;
+use isard_layers::imagery::klv;
 use isard_layers::imagery::read::CameraCalibration;
 use isard_map::camera::View;
 use isard_map::camera::observer::Observer;
@@ -48,14 +48,6 @@ pub(in crate::engine) struct Imagery {
     views: Vec<ViewGroup>,
 }
 
-/// The page's quad corners (`QuadCorners`): from the image's top left, clockwise, each its longitude, latitude and
-/// metres above the ground (0 where left out)
-fn corners(corners: &[Vec<f64>]) -> [DVec3; 4] {
-    let at = |k: usize, i: usize| corners.get(k).and_then(|c| c.get(i)).copied().unwrap_or(0.0);
-
-    std::array::from_fn(|k| DVec3::new(at(k, 0), at(k, 1).clamp(-85.0, 85.0), at(k, 2)))
-}
-
 /// The page's place of an image in the scene, as JSON: `{"camera": ProjectorCamera | null}` (null: none yet, a drone
 /// video's taken from its metadata) or `{"corners": QuadCorners}`
 fn page_place(place: &str) -> Result<NewPlace, crate::host::Error> {
@@ -65,7 +57,7 @@ fn page_place(place: &str) -> Result<NewPlace, crate::host::Error> {
     if let Some(page) = place.get_mut("corners") {
         let page: Vec<Vec<f64>> = serde_json::from_value(page.take()).map_err(error)?;
 
-        return Ok(NewPlace::Corners(corners(&page)));
+        return Ok(NewPlace::quad(&page));
     }
 
     let camera = place.get_mut("camera").map(serde_json::Value::take).unwrap_or_default();
@@ -93,17 +85,25 @@ impl Engine {
         self.layers_of::<SceneImage>().filter_map(SceneImage::observer)
     }
 
-    /// What the frame's walk draws of the images in the scene: the projectors' depths, the images over the frame
-    pub(in crate::engine) fn scene_images(&self) -> SceneImages<'_, View> {
+    /// What the frame's walk draws of the images in the scene: the projectors' depths, the relief round them
+    /// (`Map::observed_relief`'s), the images over the frame
+    pub(in crate::engine) fn scene_images<'a>(
+        &'a self,
+        observed_relief: Option<&'a DrawList>,
+    ) -> SceneImages<'a, View> {
         let images: Vec<&SceneImage> = self.layers_of().collect();
         let panoramas: Vec<&PanoramaSet> = self.layers_of().collect();
+        let observed_relief = observed_relief.map(|list| (list, &self.map.ground as &dyn Resources).into());
 
-        isard_engine::imagery::scene_images(&images, &panoramas, self.imagery.projector_depth.as_ref())
+        isard_engine::imagery::scene_images(
+            &images,
+            &panoramas,
+            (self.imagery.projector_depth.as_ref(), observed_relief),
+        )
     }
 
-    /// Records the walk's node of the `index`-th projector's depth (`frame::walk`, `Id::ProjectorDepths`): the solid
-    /// scene drawn from its view into its target, the relief round it within its range (`Solid::Observed`, as for a
-    /// viewshed's observers)
+    /// Records the walk's node of the `index`-th projector's depth (`frame::walk`, `Id::ProjectorDepths`): its lists
+    /// (the relief round the projectors, the layers' solid surfaces) drawn from its view into its target
     pub(in crate::engine) fn encode_projector_depth(
         &self,
         encoder: &mut wgpu::CommandEncoder,
@@ -127,7 +127,7 @@ impl Engine {
         commands.time_next(parts.as_mut().and_then(|p| p.next(Part::Projectors)));
         // A target freed this frame: nothing drawn into it
         let _drawn = commands.pass(&target.pass(), |pass| {
-            self.encode_solid_depth(pass.raw(), &encode, crate::engine::frame::Solid::Observed);
+            self.encode_depth_lists(pass.raw(), drawn, &encode);
         });
     }
 
@@ -315,20 +315,29 @@ impl Engine {
         }
     }
 
-    /// A drone video's metadata (`parseKlv`'s packets as JSON) an image thrown from a camera takes its camera from at
-    /// each time of the video (`setSceneImageTime`); none: its own camera again
-    ///
-    /// # Errors
-    ///
-    /// Throws (to JavaScript) when `frames` are not packets
+    /// A drone video's metadata (MISB ST 0601: the video's own MPEG-TS file or a stream of KLV packets alone), read
+    /// here once, an image thrown from a camera taking its camera from it at each time of the video
+    /// (`setSceneImageTime`); no packet read: its own camera again
     #[wasm_bindgen(js_name = setSceneImageKlv)]
-    pub fn set_scene_image_klv(&mut self, id: u32, frames: &str) -> Result<(), crate::host::Error> {
-        let frames: Vec<KlvFrame> =
-            serde_json::from_str(frames).map_err(|e| crate::host::Error::from(e.to_string().as_str()))?;
+    pub fn set_scene_image_klv(&mut self, id: u32, bytes: &[u8]) {
+        let frames = klv::parse(bytes);
 
         self.place_projector(id, |image| image.set_klv(frames));
+    }
 
-        Ok(())
+    /// The packets read from an image's metadata (`setSceneImageKlv`) as JSON, in the order of their times; none
+    /// without a packet
+    #[wasm_bindgen(js_name = sceneImagePackets)]
+    #[must_use]
+    pub fn scene_image_packets(&self, id: u32) -> Option<String> {
+        let frames = self.layer::<SceneImage>(id)?.klv();
+
+        if frames.is_empty() {
+            return None;
+        }
+
+        // Numbers and texts only: their JSON is always written
+        serde_json::to_string(frames).ok()
     }
 
     /// The time of a video thrown from a camera shown (seconds), its camera then taken from its metadata
@@ -391,13 +400,13 @@ impl Engine {
     }
 }
 
-/// The native export: a decoded image (a photo, a video's current frame)
+/// The native export: decoded pixels (a photo, a video's current frame)
 #[cfg(not(target_arch = "wasm32"))]
 impl Engine {
-    /// The image an image in the scene shows, copied now: a photo, or a video's current frame (called again at each
-    /// new one)
-    pub fn set_scene_image_frame(&mut self, id: u32, image: &crate::host::Image) {
-        self.copy_scene_image(id, image.source(), image.size());
+    /// The image an image in the scene shows, copied now from `rgba` (RGBA8, `size` pixels, rows from the top): a
+    /// photo, or a video's current frame (called again at each new one, its decoder keeping the pixels)
+    pub fn set_scene_image_frame(&mut self, id: u32, rgba: &[u8], size: (u32, u32)) {
+        self.copy_scene_image(id, isard_rhi::memory::ImageSource::Rgba(rgba), size);
     }
 }
 

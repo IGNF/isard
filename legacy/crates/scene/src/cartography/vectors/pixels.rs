@@ -60,7 +60,7 @@ impl ReliefPixels {
         Some(Self {
             size,
             layers,
-            colors: gpu.target_layers(TargetFormat::Colors, size, layers).ok()?,
+            colors: gpu.target_layers(TargetFormat::Colors, size, layers, false).ok()?,
             points: gpu.target(TargetFormat::GroundPoints, size).ok()?,
             depth: gpu.target(TargetFormat::Depth, size).ok()?,
             uniforms: gpu.uniforms(size_of::<PointUniforms>() as u64),
@@ -102,6 +102,7 @@ impl ReliefPixels {
                     load: false,
                     keep: true,
                 },
+                mips: &[],
             });
         }
 
@@ -114,6 +115,7 @@ impl ReliefPixels {
             load_colors: false,
             keep_colors: true,
             depth_ops: DepthOps { load: true, keep: true },
+            mips: &[],
         })
     }
 

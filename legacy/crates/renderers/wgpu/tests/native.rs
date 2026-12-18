@@ -285,7 +285,19 @@ fn raster_over_relief() {
 
     serve(Rc::new(Server));
     set_hill(&mut engine);
-    engine.add_raster(TILES.to_owned(), None, 0, 19, 1.0, 1.0, None, None, None, None, None);
+    engine.add_raster(
+        TILES.to_owned(),
+        None,
+        Some(0),
+        Some(19),
+        1.0,
+        1.0,
+        None,
+        None,
+        None,
+        None,
+        None,
+    );
     set_camera(&mut engine, CENTER.0, CENTER.1, 10.0, 70.0, 30.0);
     draw_loaded(&mut engine);
 
@@ -308,13 +320,153 @@ fn raster_alone() {
     };
 
     serve(Rc::new(Server));
-    engine.add_raster(TILES.to_owned(), None, 0, 19, 1.0, 1.0, None, None, None, None, None);
+    engine.add_raster(
+        TILES.to_owned(),
+        None,
+        Some(0),
+        Some(19),
+        1.0,
+        1.0,
+        None,
+        None,
+        None,
+        None,
+        None,
+    );
     set_camera(&mut engine, CENTER.0, CENTER.1, RASTER_ALONE_ZOOM, 0.0, 30.0);
     draw_loaded(&mut engine);
 
     let frame = engine.read_frame().expect("a headless frame read back");
 
     compare("raster-alone", &frame);
+}
+
+/// Four raster layers over the hill's relief, tilted: each its deepest level (enlarged past it), opacity and
+/// saturation. The characterization of the ground's layers composited over each other, recorded while each fragment
+/// of the ground still sampled every layer (before slice 15 composed them into pages); the pages gave it back to the
+/// rounding of their RGBA8 texels, then their mipmaps softened the tiles' one-texel borders where the ground is seen
+/// from afar (0.7 % of the pixels, the far rows), instead of breaking them into dashes
+#[test]
+fn raster_layers_over_relief() {
+    raster_layers(
+        &[(19, 1.0, 1.0), (8, 0.6, 0.0), (12, 0.5, 1.0), (5, 0.4, 0.5)],
+        (10.0, 70.0),
+        "raster-layers-over-relief",
+    );
+}
+
+/// The same four layers seen at a grazing angle, the horizon far: the distant pages read from their mipmaps (made
+/// after each composition), not from their first level, so the checkerboards fade to their mean color instead of
+/// shimmering (aliasing) as each layer's pool did, sampled at its only level
+#[test]
+fn raster_layers_to_the_horizon() {
+    raster_layers(
+        &[(19, 1.0, 1.0), (8, 0.6, 0.0), (12, 0.5, 1.0), (5, 0.4, 0.5)],
+        (12.0, 85.0),
+        "raster-layers-to-the-horizon",
+    );
+}
+
+/// The same view once a layer's opacity changed: the pages composed again, their mipmaps made again with them (the
+/// distant pages show the new opacity, as drawn at it from the start)
+#[test]
+fn raster_layers_composed_again_to_the_horizon() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+
+    serve(Rc::new(Server));
+    set_hill(&mut engine);
+
+    let ids: Vec<u32> = [(19, 1.0, 1.0), (8, 0.6, 0.0), (12, 1.0, 0.0), (5, 0.4, 0.5)]
+        .iter()
+        .map(|&(max_z, opacity, saturation)| {
+            engine.add_raster(
+                TILES.to_owned(),
+                None,
+                Some(0),
+                Some(max_z),
+                opacity,
+                saturation,
+                None,
+                None,
+                None,
+                None,
+                None,
+            )
+        })
+        .collect();
+
+    engine.set_max_pitch(85.0);
+    set_camera(&mut engine, CENTER.0, CENTER.1, 12.0, 85.0, 30.0);
+    draw_loaded(&mut engine);
+    engine.set_raster_style(ids[2], 0.5, 1.0);
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("raster-layers-to-the-horizon", &frame);
+}
+
+/// Five raster layers over the hill's relief: one draw of the ground, its pages composed of the five. Before slice 15
+/// the fifth made a second draw over the tiles of its own levels, other vertices on the relief, which fought the first
+/// in depth (streaks over the hill and the plain)
+#[test]
+fn five_raster_layers_over_relief() {
+    raster_layers(
+        &[
+            (19, 1.0, 1.0),
+            (8, 0.6, 0.0),
+            (12, 0.5, 1.0),
+            (5, 0.4, 0.5),
+            (10, 0.3, 1.0),
+        ],
+        (10.0, 70.0),
+        "five-raster-layers-over-relief",
+    );
+}
+
+/// `layers` (deepest level, opacity, saturation) over the hill's relief, seen at `zoom` and `pitch`, compared with
+/// picture `name`
+fn raster_layers(layers: &[(u8, f32, f32)], (zoom, pitch): (f64, f64), name: &str) {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+
+    serve(Rc::new(Server));
+    set_hill(&mut engine);
+    for &(max_z, opacity, saturation) in layers {
+        engine.add_raster(
+            TILES.to_owned(),
+            None,
+            Some(0),
+            Some(max_z),
+            opacity,
+            saturation,
+            None,
+            None,
+            None,
+            None,
+            None,
+        );
+    }
+    engine.set_max_pitch(pitch);
+    set_camera(&mut engine, CENTER.0, CENTER.1, zoom, pitch, 30.0);
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare(name, &frame);
 }
 
 /// The backdrop alone: the globe seen from afar, no layer, space behind it (its sky, stars, the halo round its
@@ -383,7 +535,19 @@ fn fills_over_relief() {
 
     serve(Rc::new(Server));
     set_hill(&mut engine);
-    engine.add_raster(TILES.to_owned(), None, 0, 19, 1.0, 1.0, None, None, None, None, None);
+    engine.add_raster(
+        TILES.to_owned(),
+        None,
+        Some(0),
+        Some(19),
+        1.0,
+        1.0,
+        None,
+        None,
+        None,
+        None,
+        None,
+    );
 
     let center = mercator_center();
     let unit = squares(center, &[]).unit * 1000.0;
@@ -417,7 +581,19 @@ fn raster_mask() {
 
     serve(Rc::new(Server));
 
-    let raster = engine.add_raster(TILES.to_owned(), None, 0, 19, 1.0, 1.0, None, None, None, None, None);
+    let raster = engine.add_raster(
+        TILES.to_owned(),
+        None,
+        Some(0),
+        Some(19),
+        1.0,
+        1.0,
+        None,
+        None,
+        None,
+        None,
+        None,
+    );
     let ring = |half: f64| {
         let (x, y) = CENTER;
 
@@ -495,7 +671,19 @@ fn fills_varied_over_relief() {
 
     serve(Rc::new(Server));
     set_hill(&mut engine);
-    engine.add_raster(TILES.to_owned(), None, 0, 19, 1.0, 1.0, None, None, None, None, None);
+    engine.add_raster(
+        TILES.to_owned(),
+        None,
+        Some(0),
+        Some(19),
+        1.0,
+        1.0,
+        None,
+        None,
+        None,
+        None,
+        None,
+    );
 
     let center = mercator_center();
     let unit = squares(center, &[]).unit * 1000.0;
@@ -645,7 +833,19 @@ fn network_over_relief() {
 
     serve(Rc::new(Server));
     set_hill(&mut engine);
-    engine.add_raster(TILES.to_owned(), None, 0, 19, 1.0, 1.0, None, None, None, None, None);
+    engine.add_raster(
+        TILES.to_owned(),
+        None,
+        Some(0),
+        Some(19),
+        1.0,
+        1.0,
+        None,
+        None,
+        None,
+        None,
+        None,
+    );
 
     let center = mercator_center();
     let unit = squares(center, &[]).unit;
@@ -788,7 +988,7 @@ fn symbols() {
     let unit = squares(center, &[]).unit;
     let (anchors, boxes, styles, quads) = symbol_labels(center, unit);
     let (glyphs, bitmaps) = glyph_bitmaps();
-    let places = engine.add_glyphs(vec!["Test".into()], &glyphs, &bitmaps);
+    let places = engine.add_glyphs(&["Test".into()], &glyphs, &bitmaps);
     let quads = quads_at(&quads, &places);
 
     let symbols = engine.add_symbols().expect("a symbol layer");
@@ -850,7 +1050,19 @@ fn picking_over_relief() {
 
     serve(Rc::new(Server));
     set_hill(&mut engine);
-    engine.add_raster(TILES.to_owned(), None, 0, 19, 1.0, 1.0, None, None, None, None, None);
+    engine.add_raster(
+        TILES.to_owned(),
+        None,
+        Some(0),
+        Some(19),
+        1.0,
+        1.0,
+        None,
+        None,
+        None,
+        None,
+        None,
+    );
 
     let center = mercator_center();
     let unit = squares(center, &[]).unit * RELIEF_CIRCLES;
@@ -1947,7 +2159,19 @@ fn frame_time() {
     };
 
     serve(Rc::new(Server));
-    engine.add_raster(TILES.to_owned(), None, 0, 19, 1.0, 1.0, None, None, None, None, None);
+    engine.add_raster(
+        TILES.to_owned(),
+        None,
+        Some(0),
+        Some(19),
+        1.0,
+        1.0,
+        None,
+        None,
+        None,
+        None,
+        None,
+    );
     add_vector_blocks(&mut engine);
     engine.set_sun(f64::NAN, f64::NAN, 0.0, 0.9);
     set_camera(&mut engine, CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
@@ -1967,6 +2191,95 @@ fn frame_time() {
         std::io::stdout(),
         "wgpu ({}): vector blocks at night (the picture vector_blocks' at night), CPU {cpu:.2} ms, whole frame \
          {whole:.2} ms (median of {TIMED_FRAMES})",
+        engine.backend()
+    );
+}
+
+/// The burst of compositions of `raster_layers_to_the_horizon`'s view: every page composed again in one frame (a
+/// layer's opacity changed: as when a tile arrives over many pages at once, or an opacity slider drags), timed against
+/// the same frame at rest (nothing composed), on wgpu natively: `cargo test --release -p isard-wgpu --test native --
+/// --ignored --nocapture composition_burst_time`
+#[test]
+#[ignore = "a timing, run on a quiet machine"]
+fn composition_burst_time() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+
+    serve(Rc::new(Server));
+    set_hill(&mut engine);
+
+    let ids: Vec<u32> = [(19, 1.0, 1.0), (8, 0.6, 0.0), (12, 0.5, 1.0), (5, 0.4, 0.5)]
+        .iter()
+        .map(|&(max_z, opacity, saturation)| {
+            engine.add_raster(
+                TILES.to_owned(),
+                None,
+                Some(0),
+                Some(max_z),
+                opacity,
+                saturation,
+                None,
+                None,
+                None,
+                None,
+                None,
+            )
+        })
+        .collect();
+
+    engine.set_max_pitch(85.0);
+    set_camera(&mut engine, CENTER.0, CENTER.1, 12.0, 85.0, 30.0);
+    draw_loaded(&mut engine);
+
+    let mut time = |recompose: bool| {
+        let mut times: Vec<(f64, f64)> = (0..2 * TIMED_FRAMES)
+            .map(|k| {
+                let opacity = if recompose && k % 2 == 1 { 0.55 } else { 0.5 };
+
+                engine.set_raster_style(ids[2], opacity, 1.0);
+                set_camera(
+                    &mut engine,
+                    CENTER.0,
+                    CENTER.1,
+                    12.0,
+                    85.0,
+                    30.0 + 0.001 * (k % 2) as f64,
+                );
+
+                let start = std::time::Instant::now();
+
+                engine.render();
+
+                let cpu = start.elapsed();
+
+                engine.finish_gpu();
+
+                (cpu.as_secs_f64() * 1000.0, start.elapsed().as_secs_f64() * 1000.0)
+            })
+            .skip(TIMED_FRAMES)
+            .collect();
+
+        times.sort_by(|a, b| a.0.total_cmp(&b.0));
+
+        let cpu = times[times.len() / 2].0;
+
+        times.sort_by(|a, b| a.1.total_cmp(&b.1));
+
+        (cpu, times[times.len() / 2].1)
+    };
+    let (rest_cpu, rest_whole) = time(false);
+    let (burst_cpu, burst_whole) = time(true);
+
+    let _ = writeln!(
+        std::io::stdout(),
+        "wgpu ({}): four raster layers to the horizon, at rest CPU {rest_cpu:.2} ms, whole frame {rest_whole:.2} ms; \
+         every page composed again CPU {burst_cpu:.2} ms, whole frame {burst_whole:.2} ms (medians of {TIMED_FRAMES})",
         engine.backend()
     );
 }
@@ -1993,7 +2306,7 @@ fn set_vector_tile_styles(engine: &mut Engine, id: u32, key: u32, styles: &[f32]
 
     assert!(
         engine
-            .vector_tile_arrived(id, key, packed.into(), places.to_vec(), Vec::new())
+            .vector_tile_arrived(id, key, packed.into(), places.to_vec())
             .expect("its styles")
     );
 }
@@ -2105,7 +2418,7 @@ fn set_vector_tile(
     // Its styles come after it (`set_vector_tile_styles`), before the frame that uploads it
     assert!(
         engine
-            .vector_tile_arrived(id, key, packed.write().into(), Vec::new(), Vec::new())
+            .vector_tile_arrived(id, key, packed.write().into(), Vec::new())
             .expect("a vector tile")
     );
 }
@@ -2281,7 +2594,19 @@ fn vector_fills_over_relief() {
 
     serve(Rc::new(Server));
     set_hill(&mut engine);
-    engine.add_raster(TILES.to_owned(), None, 0, 19, 1.0, 1.0, None, None, None, None, None);
+    engine.add_raster(
+        TILES.to_owned(),
+        None,
+        Some(0),
+        Some(19),
+        1.0,
+        1.0,
+        None,
+        None,
+        None,
+        None,
+        None,
+    );
 
     let id = engine.add_vector_tiles().expect("a vector tile layer");
     let shapes = [
@@ -2535,13 +2860,13 @@ fn projections() {
     let corners = serde_json::json!({ "corners": projected_quad() }).to_string();
 
     engine.set_scene_image_place(quad, &corners).expect("its quad");
-    engine.set_scene_image_frame(quad, &quad_picture);
+    engine.set_scene_image_frame(quad, quad_picture.pixels(), quad_picture.dimensions());
 
     let projector = engine.add_scene_image().expect("an image in the scene");
     let camera = serde_json::json!({ "camera": projector_camera() }).to_string();
 
     engine.set_scene_image_place(projector, &camera).expect("its camera");
-    engine.set_scene_image_frame(projector, &projector_picture);
+    engine.set_scene_image_frame(projector, projector_picture.pixels(), projector_picture.dimensions());
 
     let panoramas = engine.add_panoramas();
     let ((lon, lat, height), calibration) = panorama_place();
@@ -2762,7 +3087,19 @@ fn blocks_in_the_sun() {
     };
     let center = mercator_center();
     serve(Rc::new(Server));
-    engine.add_raster(TILES.to_owned(), None, 0, 19, 1.0, 1.0, None, None, None, None, None);
+    engine.add_raster(
+        TILES.to_owned(),
+        None,
+        Some(0),
+        Some(19),
+        1.0,
+        1.0,
+        None,
+        None,
+        None,
+        None,
+        None,
+    );
 
     let solid = add_blocks(&mut engine, center, &blocks_grid(), 30.0);
 
@@ -2914,7 +3251,19 @@ fn vector_blocks() {
     };
 
     serve(Rc::new(Server));
-    engine.add_raster(TILES.to_owned(), None, 0, 19, 1.0, 1.0, None, None, None, None, None);
+    engine.add_raster(
+        TILES.to_owned(),
+        None,
+        Some(0),
+        Some(19),
+        1.0,
+        1.0,
+        None,
+        None,
+        None,
+        None,
+        None,
+    );
 
     let id = add_vector_blocks(&mut engine);
 
@@ -3349,7 +3698,7 @@ fn vector_tile_tasks() {
 
         assert!(
             engine
-                .vector_tile_arrived(id, t.id, packed.into(), Vec::new(), Vec::new())
+                .vector_tile_arrived(id, t.id, packed.into(), Vec::new())
                 .expect("taken")
         );
     }

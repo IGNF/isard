@@ -1,6 +1,5 @@
 /** VectorTiles: its style resolved (TileJSON, raster sources), its layers and workers, its tiles drawn as geometry */
 import { afterAll, describe, expect, test } from 'bun:test';
-import { Icons } from '../../src/cartography/icons.ts';
 import type { VectorLayer } from '../../src/cartography/vectors.api.ts';
 import { patternPlaces } from '../../src/cartography/vectortiles/companions.ts';
 import type { LoadedStyle } from '../../src/cartography/vectortiles/style.ts';
@@ -10,10 +9,9 @@ import { geodesy } from '../../src/geodesy/module.ts';
 import { BasemapWorkers, type PoolWorker } from '../../src/map/workerpool.ts';
 import type { GeoMap } from '../../src/map.ts';
 import type { Style } from '../../src/style/vectorstyle.ts';
-import type { VectorTileTaskHost } from '../../src/wasm/isard_webgpu.js';
+import type { Engine, VectorTileTaskHost } from '../../src/wasm/isard_webgpu.js';
 import { setGlobals } from '../shared/fakes.ts';
 import { inputTile, taskInput } from '../shared/vector-tile-task.ts';
-import { fakeAtlases } from './fake-atlases.ts';
 
 class FakeWorker {
   messages: BasemapRequest[] = [];
@@ -539,24 +537,18 @@ describe('vectors', () => {
   });
 });
 
-test("patternPlaces: each of a tile's patterns placed in the icon atlas, zeros for one it does not have", () => {
-  const icons = new Icons(() => fakeAtlases() as never);
+test("patternPlaces: a tile's patterns asked of the engine under the basemap's prefix, none asked for a tile without", () => {
+  const asked: [string, string[]][] = [];
+  const engine = {
+    patternPlaces: (prefix: string, names: string[]) => {
+      asked.push([prefix, names]);
 
-  icons.add('p/dots', { width: 4, height: 2, data: new Uint8Array(4 * 2 * 4).fill(255) }, { pixelRatio: 2 });
+      return Float32Array.of(1, 1, 4, 2, 2, 0, 0, 0, 0, 0);
+    },
+  } as unknown as Engine;
 
-  const dots = icons.get('p/dots');
-
-  expect([...patternPlaces(['dots', 'missing'], icons, 'p/')]).toEqual([
-    dots?.x ?? -1,
-    dots?.y ?? -1,
-    4,
-    2,
-    2,
-    0,
-    0,
-    0,
-    0,
-    0,
-  ]);
-  expect(patternPlaces(undefined, icons, 'p/').length).toBe(0);
+  expect([...patternPlaces(['dots', 'missing'], engine, 'p/')]).toEqual([1, 1, 4, 2, 2, 0, 0, 0, 0, 0]);
+  expect(asked).toEqual([['p/', ['dots', 'missing']]]);
+  expect(patternPlaces([], engine, 'p/').length).toBe(0);
+  expect(asked.length).toBe(1);
 });
