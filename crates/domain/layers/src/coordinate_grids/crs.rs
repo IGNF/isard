@@ -8,7 +8,9 @@
 
 use super::{GridDrawing, GridView, LabelKind, STEPS, round_half_up, ticks};
 use glam::DVec2;
+use isard_geodesy::coordinate_text;
 use isard_geodesy::crs::{Crs, WEB_MERCATOR_MAX_LATITUDE};
+use isard_map::camera::scale::round_length;
 
 /// How a CRS converts its points, an array at a time: longitudes and latitudes (degrees) to its coordinates
 /// (`forward_many`) and back (`inverse_many`), in place; a point that does not convert becomes NaN or infinite. A
@@ -67,46 +69,20 @@ const DEFAULT_METRES_PER_PIXEL: f64 = 100.0;
 /// The labels a little inside the view's west and south edges, their text whole
 const LABEL_INSET: f64 = 0.01;
 
-/// A length rounded down to 1, 2 or 5 times a power of ten (the scale bar's lengths). Written twice until the
-/// widgets' slice: `packages/typescript/src/ui/scale.ts`'s `roundLength` (the scale bar) is the same rule, which goes
-/// to `isard-widgets` with it (slice 25 of the migration)
-#[must_use]
-pub fn round_length(metres: f64) -> f64 {
-    let power = 10f64.powi(metres.log10().floor() as i32);
-    let step = [5.0, 2.0, 1.0]
-        .into_iter()
-        .find(|step| step * power <= metres)
-        .unwrap_or(1.0);
-
-    step * power
-}
-
-/// A number as French writes it: its thousands apart by a narrow no-break space, its decimal comma, three decimals at
-/// most (`1 234 567`, `12,5`, `-2 000`). Written from integers: the geodesy module carries no float formatting for it
+/// A number as French writes it (`coordinate_text::french`), three decimals at most, its trailing zeros dropped
+/// (`1 234 567`, `12,5`, `-2 000`)
 fn french(value: f64) -> String {
-    let thousandths = (value.abs() * 1000.0).round() as u64;
-    let whole = (thousandths / 1000).to_string();
-    let mut fraction = thousandths % 1000;
-    let mut text = String::from(if value.is_sign_negative() { "-" } else { "" });
+    let text = coordinate_text::french(value, 3);
+    let Some((whole, fraction)) = text.split_once(',') else {
+        return text;
+    };
+    let fraction = fraction.trim_end_matches('0');
 
-    for (i, digit) in whole.chars().enumerate() {
-        if i > 0 && (whole.len() - i).is_multiple_of(3) {
-            text.push('\u{202f}');
-        }
-        text.push(digit);
+    if fraction.is_empty() {
+        whole.to_string()
+    } else {
+        format!("{whole},{fraction}")
     }
-    if fraction > 0 {
-        text.push(',');
-        for unit in [100, 10, 1] {
-            if fraction == 0 {
-                break;
-            }
-            text.push(char::from(b'0' + (fraction / unit) as u8));
-            fraction %= unit;
-        }
-    }
-
-    text
 }
 
 /// A line's coordinate as a label: kilometres from a step of 1 km, metres under it
@@ -328,15 +304,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn round_lengths_and_french_numbers() {
-        assert_eq!(
-            [1.0, 7.0, 150.0, 1500.0, 0.3].map(round_length),
-            [1.0, 5.0, 100.0, 1000.0, 0.2]
-        );
+    fn french_numbers() {
         assert_eq!(french(1_234_567.0), "1\u{202f}234\u{202f}567");
         assert_eq!(french(-2000.0), "-2\u{202f}000");
         assert_eq!(french(12.5), "12,5");
         assert_eq!(french(650.0), "650");
+        assert_eq!(french(0.125_4), "0,125");
         assert_eq!(coordinate(652_000.0, 1000.0), "652 km");
     }
 }

@@ -1,5 +1,6 @@
 /** The time control: the map's time shown, a button to run or stop its clock, a slider over its range */
 
+import { stepAtOrBefore } from '../map/module.api.ts';
 import type { GeoMap } from '../map.ts';
 import type { ClockOptions } from '../types.ts';
 import type { Control } from './controls.ts';
@@ -80,10 +81,10 @@ export class TimeControl implements Control {
       button.setAttribute('aria-label', button.title);
       label.textContent = format(time);
       slider.hidden = !span;
-      // Given steps: a notch each, the last one at or before the time
+      // Given steps: a notch each, the last one at or before the time (the first before them all)
       slider.max = String(notches.length > 0 ? notches.length - 1 : STEPS);
       if (notches.length > 0) {
-        slider.value = String(Math.max(0, notches.filter((t) => Number(t) <= Number(time)).length - 1));
+        slider.value = String(stepAtOrBefore(Float64Array.from(notches, Number), time));
       } else if (span) {
         const [start, end] = span;
         const along = (Number(time) - Number(start)) / Math.max(1, Number(end) - Number(start));

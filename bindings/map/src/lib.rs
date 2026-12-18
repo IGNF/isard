@@ -9,9 +9,11 @@
 //!   (`isard_layers::xyz::geoplateforme`)
 //! - `template`: a raster's tile template at one of its times (`isard_layers::xyz::template`)
 //! - `time`: a series of steps (`stepsAround`), the sun's position (`sunPosition`, the SDK's own) and the night under it
+//! - `widgets`: what the SDK's controls show (`scaleBar`, `lengthLabel`; `isard_widgets`)
 
 mod basemaps;
 mod geoplateforme;
 mod map;
 mod template;
 mod time;
+mod widgets;

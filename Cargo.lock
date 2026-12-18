@@ -908,6 +908,7 @@ name = "isard-bindings-geodesy-texts"
 version = "2.38.1"
 dependencies = [
  "isard-geodesy",
+ "isard-widgets",
  "js-sys",
  "wasm-bindgen",
 ]
@@ -950,6 +951,7 @@ version = "2.38.1"
 dependencies = [
  "isard-layers",
  "isard-map",
+ "isard-widgets",
  "js-sys",
  "wasm-bindgen",
 ]
@@ -1319,6 +1321,14 @@ dependencies = [
  "web-sys",
  "wgpu",
  "wgpu-naga-bridge",
+]
+
+[[package]]
+name = "isard-widgets"
+version = "2.38.1"
+dependencies = [
+ "isard-geodesy",
+ "isard-map",
 ]
 
 [[package]]
