@@ -1,5 +1,6 @@
-// The cones' outline: each segment a band a few pixels wide on screen, drawn twice over the frame's depth, faint behind
-// the scene (`FAINT`) and solid where nothing hides it
+// An outline in space (a viewshed's cones, the lines of sight): each segment a band a few pixels wide on screen, drawn
+// twice over the frame's depth, faint behind the scene (`fragment_outline_faint`) and solid where nothing hides it
+// (`fragment_outline`)
 
 struct Outline {
   // The local frame to clip space (z from 0 to 1)
@@ -8,8 +9,6 @@ struct Outline {
   color: vec4<f32>,
   size: vec4<f32>,
 }
-
-override FAINT: bool = false;
 
 @group(0) @binding(0) var<uniform> outline: Outline;
 
@@ -55,5 +54,10 @@ fn vertex_outline(band: Band) -> Screen {
 
 @fragment
 fn fragment_outline() -> @location(0) vec4<f32> {
-  return vec4<f32>(outline.color.rgb, select(1.0, 0.3, FAINT));
+  return vec4<f32>(outline.color.rgb, 1.0);
+}
+
+@fragment
+fn fragment_outline_faint() -> @location(0) vec4<f32> {
+  return vec4<f32>(outline.color.rgb, 0.3);
 }

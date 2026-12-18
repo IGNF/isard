@@ -574,7 +574,8 @@ impl Engine {
         // again a world over, but those laying over the frame what they drew off it (`Layering::repeats`)
         let worlds: Vec<View> = view.copies().into_iter().map(|k| view.copy(k)).collect();
         let depth_copy = self.depth_copy.borrow();
-        let observed_relief = self.map.observed_relief(self.projector_observers().next().is_some());
+        let observing = self.wants_viewshed() || self.projector_observers().next().is_some();
+        let observed_relief = self.map.observed_relief(observing);
         let walked = isard_graphic_engine::renderer::frame::walk(
             &isard_graphic_engine::renderer::frame::Scene {
                 view,
@@ -601,6 +602,10 @@ impl Engine {
                     .map(scene::Scene::shadows)
                     .zip(self.sun_view.as_ref())
                     .map(|(shadows, sun)| shadows.drawn(sun)),
+                analyses: isard_graphic_engine::renderer::frame::SceneAnalyses {
+                    observer_depths: self.viewshed_depths(),
+                    outlines: self.map.sights.lists(),
+                },
                 depth_copy: depth_copy.as_ref().map(isard_scene::depth_copy::DepthCopy::listed),
                 clip: self.map.clip_in(view),
                 images: self.scene_images(observed_relief.as_ref()),
@@ -655,7 +660,17 @@ impl Engine {
                         self.encode_off_frame_node(&mut encoder, &encode, parts.as_mut(), drawn);
                     }
                 }
-                Id::ViewshedDepths => self.encode_viewshed(&mut encoder, &encode, parts.as_mut()),
+                // Each face of the observers' cubes (the walk's nodes, in its order), an observer's comparison after
+                // its six
+                Id::ViewshedDepths => {
+                    let name = node_name(id);
+                    let faces: Vec<_> = walked
+                        .iter()
+                        .filter(|drawn| drawn.parts.iter().any(|part| Some(part.node) == name))
+                        .collect();
+
+                    self.encode_viewshed(&mut encoder, &encode, parts.as_mut(), &faces);
+                }
                 // Each projector's depth of the solid scene, drawn from its view (the walk's nodes, in its order)
                 Id::ProjectorDepths => {
                     let projectors = node_name(id);
@@ -861,10 +876,12 @@ impl Engine {
                         }
                     }
                 }
-                // The quads' images, behind what stands before them; a panorama's images over the scene, the
-                // projectors' images, then what can be seen from the viewshed's observers, over everything
+                // The quads' images, behind what stands before them; the outlines (the lines of sight); a panorama's
+                // images over the scene, the projectors' images, then what can be seen from the viewshed's observers,
+                // over everything
                 Id::Overlays => {
-                    // The walk's parts of the images in the scene: those on quads, the panoramas', the projectors'
+                    // The walk's parts laid over the scene: the images on quads, the outlines, the panoramas'
+                    // images, the projectors'
                     let overlays = node_name(Id::Overlays);
                     let images: Vec<&isard_graphic_engine::renderer::graph::Part<'_, View>> = node(Id::Frame)
                         .into_iter()
@@ -881,15 +898,15 @@ impl Engine {
                         pass.part(Part::Projectors);
                         draw_images(&mut pass, &quads.lists);
                     }
-                    if self.wants_sights() {
+                    if let Some(outlines) = images.get(1).filter(|part| !part.lists.is_empty()) {
                         pass.part(Part::Viewshed);
-                        self.draw_sights(pass.render());
+                        draw_images(&mut pass, &outlines.lists);
                     }
-                    if let Some(panoramas) = images.get(1).filter(|part| !part.lists.is_empty()) {
+                    if let Some(panoramas) = images.get(2).filter(|part| !part.lists.is_empty()) {
                         pass.part(Part::Panorama);
                         draw_images(&mut pass, &panoramas.lists);
                     }
-                    if let Some(projected) = images.get(2).filter(|part| !part.lists.is_empty()) {
+                    if let Some(projected) = images.get(3).filter(|part| !part.lists.is_empty()) {
                         pass.part(Part::Projectors);
                         draw_images(&mut pass, &projected.lists);
                     }
@@ -1221,6 +1238,39 @@ impl Engine {
         });
     }
 
+    /// Records a walk's node of the solid scene's depth drawn from a point (a projector's, a face of a viewshed's
+    /// cube): its lists (the relief round those points, the layers' solid surfaces) drawn from its view, written in
+    /// `group`, into its target; timed as `part`
+    pub(super) fn encode_depth_from_point(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        encode: &Encode,
+        (parts, part): (Option<&mut timing::FrameParts>, Part),
+        (drawn, group): (
+            &isard_graphic_engine::renderer::graph::Drawn<'_, View>,
+            &crate::render::shared::view::ViewGroup,
+        ),
+    ) {
+        let Some(target) = &drawn.target else {
+            return;
+        };
+        let mut commands = WgpuCommands::new(encoder, (&self.shared.memory, &self.shared.backend));
+        let encode = Encode {
+            view: drawn.view,
+            view_group: &group.group,
+            view_uniforms: &group.uniforms,
+            // The scene as it stands (`NO_CLIP`)
+            clipped: false,
+            ..*encode
+        };
+
+        commands.time_next(parts.and_then(|parts| parts.next(part)));
+        // A target freed this frame: nothing drawn into it
+        let _drawn = commands.pass(&target.pass(), |pass| {
+            self.encode_depth_lists(pass.raw(), drawn, &encode);
+        });
+    }
+
     /// Records the lists of a depth node of the walk (the sun's map, the camera's depth, a projector's) seen with
     /// `encode`'s view: each a placeholder of the backend's (a layer's solid surfaces: `Layer::encode_depth`) or a list
     /// of the scene's drawn from its draws (the relief's)
@@ -1257,7 +1307,7 @@ impl Engine {
     /// says
     pub(super) fn encode_solid_depth(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode, solid: Solid) {
         if !matches!(solid, Solid::Floor | Solid::Layers) && self.map.terrain.is_some() {
-            let around = matches!(solid, Solid::Relief | Solid::Observed);
+            let around = solid == Solid::Relief;
 
             // The ground is not cut by a clipping volume (it cuts the 3D layers): its depth neither, a hill seen hiding what
             // lies behind it
@@ -1283,7 +1333,7 @@ impl Engine {
         for (_, slot) in &self.map.layers {
             if let Slot::Layer(layer) = slot
                 && match solid {
-                    Solid::All | Solid::Observed | Solid::Layers => true,
+                    Solid::All | Solid::Layers => true,
                     Solid::Floor => layer.carries_ground(),
                     Solid::Relief => false,
                 }

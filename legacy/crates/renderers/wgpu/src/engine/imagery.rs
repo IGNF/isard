@@ -20,9 +20,7 @@ use isard_layers::imagery::klv;
 use isard_layers::imagery::read::CameraCalibration;
 use isard_map::camera::View;
 use isard_map::camera::observer::Observer;
-use isard_rhi::encode::Commands as _;
 use isard_rhi::memory::{Gpu as _, Image, Object, TargetFormat};
-use isard_rhi::wgpu::encode::WgpuCommands;
 use std::any::Any;
 use wasm_bindgen::prelude::*;
 
@@ -108,27 +106,12 @@ impl Engine {
         &self,
         encoder: &mut wgpu::CommandEncoder,
         encode: &Encode,
-        mut parts: Option<&mut FrameParts>,
+        parts: Option<&mut FrameParts>,
         (drawn, index): (&Drawn<'_, View>, usize),
     ) {
-        let (Some(target), Some(group)) = (&drawn.target, self.imagery.views.get(index)) else {
-            return;
-        };
-        let mut commands = WgpuCommands::new(encoder, (&self.shared.memory, &self.shared.backend));
-        let encode = Encode {
-            view: drawn.view,
-            view_group: &group.group,
-            view_uniforms: &group.uniforms,
-            // The scene as it stands (`NO_CLIP`)
-            clipped: false,
-            ..*encode
-        };
-
-        commands.time_next(parts.as_mut().and_then(|p| p.next(Part::Projectors)));
-        // A target freed this frame: nothing drawn into it
-        let _drawn = commands.pass(&target.pass(), |pass| {
-            self.encode_depth_lists(pass.raw(), drawn, &encode);
-        });
+        if let Some(group) = self.imagery.views.get(index) {
+            self.encode_depth_from_point(encoder, encode, (parts, Part::Projectors), (drawn, group));
+        }
     }
 
     /// Where the projector of image `id` stands and looks after `change` (`SceneImage::camera`, on the relief the map

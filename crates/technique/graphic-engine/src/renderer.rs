@@ -36,6 +36,7 @@ pub mod images;
 pub mod material;
 pub mod meshes;
 pub mod models;
+pub mod outlines;
 pub mod overlay;
 pub mod pages;
 pub mod parts;

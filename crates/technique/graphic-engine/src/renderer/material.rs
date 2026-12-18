@@ -1251,6 +1251,43 @@ const QUAD: [Step; 1] = [over(
     Blend::Alpha,
 )];
 
+/// An outline's band where the scene hides it, faint; then where nothing does, solid
+const OUTLINE_BEHIND: [Step; 1] = [over(
+    ("vertex_outline", "fragment_outline_faint"),
+    Compare::Greater,
+    Stencil::None,
+    Blend::Alpha,
+)];
+const OUTLINE: [Step; 1] = [over(
+    ("vertex_outline", "fragment_outline"),
+    Compare::LessEqual,
+    Stencil::None,
+    Blend::Alpha,
+)];
+
+/// A vertex of an outline's band (`outlines::BAND_VERTEX`): its segment's two ends, then its corner (along, across)
+const OUTLINE_BUFFER: [VertexBuffer; 1] = [VertexBuffer {
+    stride: 32,
+    attributes: &[
+        Attribute {
+            location: 0,
+            format: Format::Float32x3,
+            offset: 0,
+        },
+        Attribute {
+            location: 1,
+            format: Format::Float32x3,
+            offset: 12,
+        },
+        Attribute {
+            location: 2,
+            format: Format::Float32x2,
+            offset: 24,
+        },
+    ],
+    rate: Rate::Vertex,
+}];
+
 /// The one buffer of the materials of a single one
 const fn one(buffer: &'static [VertexBuffer; 1], topology: Topology) -> Vertices {
     Vertices {
@@ -1328,6 +1365,7 @@ impl Material {
             },
             Self::Projector => Shader::Projectors,
             Self::Quad => Shader::Quads,
+            Self::Outline { .. } => Shader::Outline,
             Self::VectorGround => Shader::VectorGround,
             Self::RasterMask { .. } => Shader::RasterMask,
             Self::RasterReprojection => Shader::RasterReprojection,
@@ -1418,6 +1456,7 @@ impl Material {
                 | Self::HeatLay
                 | Self::Panorama
                 | Self::Projector
+                | Self::Outline { .. }
                 | Self::RasterMask { .. }
                 | Self::RasterReprojection
                 | Self::ComposePage
@@ -1426,6 +1465,7 @@ impl Material {
 
     /// Its vertices
     #[must_use]
+    #[expect(clippy::too_many_lines, reason = "every material, a line or a few each")]
     pub fn vertices(self) -> Vertices {
         match self {
             Self::Custom(id) => super::custom::get(id).vertices,
@@ -1469,6 +1509,7 @@ impl Material {
                 front: Winding::Counterclockwise,
                 cull: false,
             },
+            Self::Outline { .. } => one(&OUTLINE_BUFFER, Topology::Triangles),
             // A raster mask's rings and boxes: their points, indexed in order
             Self::RasterMask {
                 part: MaskPart::Rings | MaskPart::Box,
@@ -1625,6 +1666,7 @@ impl Material {
                 | Self::Panorama
                 | Self::Projector
                 | Self::Quad
+                | Self::Outline { .. }
                 | Self::VectorGround
                 | Self::VectorPixels { .. }
                 | Self::RasterMask { .. }
@@ -1674,6 +1716,8 @@ const fn screen_steps(material: Material, pass: Pass) -> &'static [Step] {
         (Material::Panorama, Pass::Color) => &PANORAMA,
         (Material::Projector, Pass::Color) => &PROJECTOR,
         (Material::Quad, Pass::Color) => &QUAD,
+        (Material::Outline { faint: true }, Pass::Color) => &OUTLINE_BEHIND,
+        (Material::Outline { faint: false }, Pass::Color) => &OUTLINE,
         (Material::HeatLay, Pass::Color) => &HEAT_LAY,
         (Material::VectorGround, Pass::Offscreen) => &VECTOR_GROUND,
         (Material::VectorPixels { part: PixelPart::Mark }, Pass::Offscreen) => &PIXELS_MARK,
@@ -1732,6 +1776,7 @@ mod tests {
             },
             Material::TilePoints,
             Material::Points { lit: false },
+            Material::Outline { faint: false },
         ];
 
         for material in materials {

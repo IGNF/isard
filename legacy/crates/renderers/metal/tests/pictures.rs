@@ -15,7 +15,7 @@ use isard_engine::models::HeldModels;
 use isard_engine::tiles3d::tile_mesh;
 use isard_graphic_engine::renderer::collisions;
 use isard_graphic_engine::renderer::draw::{DrawList, Resources};
-use isard_graphic_engine::renderer::frame::{Scene, SceneImages, Targets, walk};
+use isard_graphic_engine::renderer::frame::{Scene, SceneAnalyses, SceneImages, Targets, walk};
 use isard_graphic_engine::renderer::graph::Drawn;
 use isard_graphic_engine::renderer::ground::{Clock, Grid, Ground, Look};
 use isard_graphic_engine::renderer::images;
@@ -264,6 +264,7 @@ fn compare_cut(
         layers: lists.iter().map(|&l| l.into()).collect(),
         copies: &[],
         shadows: None,
+        analyses: SceneAnalyses::default(),
         depth_copy: None,
         images: SceneImages::default(),
         clip: *clip,
@@ -309,6 +310,7 @@ fn compare_sunlit(
             .collect(),
         copies: &[],
         shadows: Some(shadows.drawn(&sun_view)),
+        analyses: SceneAnalyses::default(),
         depth_copy: None,
         images: SceneImages::default(),
         clip: isard_graphic_engine::renderer::view::NO_CLIP,
@@ -466,6 +468,7 @@ fn projections() {
         layers: lists.iter().map(|&l| l.into()).collect(),
         copies: &[],
         shadows: None,
+        analyses: SceneAnalyses::default(),
         depth_copy: None,
         clip: isard_graphic_engine::renderer::view::NO_CLIP,
         images: SceneImages {
@@ -797,6 +800,7 @@ fn frame_time() {
                 ],
                 copies: &[],
                 shadows: Some(shadows.drawn(&sun_view)),
+                analyses: SceneAnalyses::default(),
                 depth_copy: None,
                 images: SceneImages::default(),
                 clip: isard_graphic_engine::renderer::view::NO_CLIP,
@@ -1499,6 +1503,7 @@ fn effect_ids() {
         ],
         copies: &[],
         shadows: None,
+        analyses: SceneAnalyses::default(),
         depth_copy: None,
         images: SceneImages::default(),
         clip: isard_graphic_engine::renderer::view::NO_CLIP,
@@ -1886,6 +1891,7 @@ fn splats_picture(name: &str, clip: Option<&[f64; 7]>) {
         layers: vec![(draws.list(), &one as &dyn Resources).into()],
         copies: &[],
         shadows: None,
+        analyses: SceneAnalyses::default(),
         depth_copy: None,
         images: SceneImages::default(),
         clip: cut,
@@ -2537,6 +2543,7 @@ fn blocks_with_effects() {
             .collect(),
         copies: &[],
         shadows: None,
+        analyses: SceneAnalyses::default(),
         depth_copy: None,
         images: SceneImages::default(),
         clip: isard_graphic_engine::renderer::view::NO_CLIP,
@@ -2674,6 +2681,7 @@ fn depth_copy() {
         layers: vec![(layer.list(), &layer as &dyn Resources).into()],
         copies: &[],
         shadows: None,
+        analyses: SceneAnalyses::default(),
         depth_copy: Some(copy.listed()),
         images: SceneImages::default(),
         clip: isard_graphic_engine::renderer::view::NO_CLIP,

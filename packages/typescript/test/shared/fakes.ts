@@ -4,6 +4,7 @@
  * loads the engine (`../src/wasm/isard_webgpu.js`).
  */
 import { mock } from 'bun:test';
+import type { LineOfSightResult } from '../../src/types.api.ts';
 import type { Camera, FirstPersonView, PickResult } from '../../src/wasm/isard_webgpu.js';
 import { fakeAtlases } from '../cartography/fake-atlases.ts';
 
@@ -46,8 +47,8 @@ export class FakeEngine {
   /** What `tiles3dCoverage` answers: the ground boxes of a 3D Tiles layer's tiles in a box, undefined before its
    * tilesets there are read */
   tilesetCoverage: Float64Array | undefined;
-  /** What `lineOfSight` answers: `[fraction, metres, seen, altitude, altitude]`, undefined until measured */
-  sight: Float64Array | undefined;
+  /** What `lineOfSight` answers: the line's result, undefined until measured */
+  sight: LineOfSightResult | undefined;
   /** What `elevationAt` answers */
   elevation: number | undefined;
   /** What `sceneImagePackets` answers: the JSON of the packets read from a video's metadata */

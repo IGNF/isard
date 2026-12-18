@@ -25,7 +25,7 @@ use isard_engine::probe::{Probe, SIDE, Solid};
 use isard_engine::raster::{DrawContext, RasterOptions, RasterSource};
 use isard_engine::vector_tiles::VectorTileMap;
 use isard_graphic_engine::renderer::draw::Resources;
-use isard_graphic_engine::renderer::frame::{Scene, Targets, depth_node, walk};
+use isard_graphic_engine::renderer::frame::{Scene, SceneAnalyses, Targets, depth_node, walk};
 use isard_graphic_engine::renderer::graph::{Layering, Listed};
 use isard_graphic_engine::renderer::ground::{Grid, Look};
 use isard_graphic_engine::renderer::meshes::UploadedMesh;
@@ -962,6 +962,19 @@ impl Drawing {
 
         prepare_images(images, (gpu, map), (&view, size, self.targets.camera_depth()))?;
 
+        // The lines of sight drawn, each from the probes' last measure of it
+        if !map.sights.lines().is_empty() {
+            let relief = isard_engine::map::relief_ground(&map.terrain);
+            let probe = self.probe.get_or_insert_with(Default::default);
+
+            map.sights.prepare(
+                gpu,
+                (&view, size, ratio as f32),
+                probe,
+                (&relief, map.terrain.is_some(), now),
+            );
+        }
+
         // The ground's groups and the layers in their order, each layer laid as its state says
         let ground = ground_lists(map, &steps, &view);
         let layers = scene_lists(map, &steps, &ground);
@@ -974,6 +987,11 @@ impl Drawing {
             copies: &[],
             ground: Vec::new(),
             shadows: Some(self.shadows.drawn(&sun_view)),
+            // The lines of sight's outlines; the viewshed's cubes are the web's until its passes are the renderer's
+            analyses: SceneAnalyses {
+                observer_depths: Vec::new(),
+                outlines: map.sights.lists(),
+            },
             depth_copy: depth_copy.as_ref().map(DepthCopy::listed),
             clip: map.clip_in(&view),
             images: images_of(
@@ -1490,7 +1508,7 @@ impl Drawing {
         }
 
         let (relief_drawn, layers_drawn) = match look.solid {
-            Solid::All | Solid::Observed => (true, true),
+            Solid::All => (true, true),
             Solid::Relief => (true, false),
             Solid::Layers | Solid::Floor => (false, true),
         };

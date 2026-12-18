@@ -9,6 +9,7 @@
 //! here, the same for every backend.
 
 use glam::{DVec2, DVec3, DVec4};
+use isard_analysis::visibility::sight::SightMeasure;
 use isard_core::view::cube::{DOWN, face_view};
 use isard_map::camera::{Camera, View};
 use isard_map::ground::Ground;
@@ -46,10 +47,8 @@ pub enum Solid {
     /// The layers carrying their own ground alone (a mesh's streets), the relief left out
     Floor,
     /// The relief alone, as drawn: round a viewshed's observers and the projectors, the relief drawn there for them
+    /// (their depths of the scene take the same relief from the frame's walk: `SceneImages::observed_relief`)
     Relief,
-    /// The relief round a viewshed's observers, and every layer's solid surfaces: their cubes (the projectors' depths
-    /// take the same relief from the frame's walk: `SceneImages::observed_relief`)
-    Observed,
     /// Every layer's solid surfaces, the relief left out: what stands on the camera's arm
     Layers,
 }
@@ -119,19 +118,6 @@ fn drawn_top(tops: Option<&Tops>, [lon, lat]: [f64; 2], relief: Option<f64>) -> 
 /// under its copy too (the Aiguille du Midi's, 90 m in a view of the massif), but well above 0
 fn above_relief(measured: f64, relief: Option<f64>) -> bool {
     relief.is_none_or(|r| measured >= r - UNDER_RELIEF || measured.abs() > UNDER_RELIEF)
-}
-
-/// What a line of sight measured: the fraction of it before its first surface (Infinity for none), its length
-/// (metres), whether its second point is seen, its ends' altitudes (metres)
-pub struct SightMeasure {
-    /// The fraction of the line before its first surface (Infinity for none)
-    pub fraction: f64,
-    /// Its length (metres)
-    pub metres: f64,
-    /// Whether its second point is seen
-    pub seen: bool,
-    /// Its ends' altitudes (metres)
-    pub altitudes: [f64; 2],
 }
 
 /// The tops measured (`surface_at`), per position's bits: when, the altitude of the top (None: nothing there)

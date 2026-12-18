@@ -16,6 +16,7 @@ pub mod models;
 pub mod point_clouds;
 pub mod probe;
 pub mod raster;
+pub mod sights;
 pub mod symbols;
 pub mod tiles3d;
 pub mod vector_tiles;

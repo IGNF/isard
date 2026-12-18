@@ -7,15 +7,7 @@
  */
 
 import { ClipVolumeHandles } from './analysis/clip-volume.ts';
-import {
-  drawSights,
-  LineOfSight,
-  type LineOfSightEnds,
-  type LineOfSightOptions,
-  type LineOfSightResult,
-  measureSight,
-  type SightHost,
-} from './analysis/sight.ts';
+import { drawSights, LineOfSight, measureSight, type SightHost } from './analysis/sight.ts';
 import { applyViewshed, viewshedObservers } from './analysis/viewshed.ts';
 import { BasemapLayers } from './cartography/basemap-layers.ts';
 import { seaOf } from './cartography/basemaps.ts';
@@ -84,7 +76,15 @@ import { GeoMapApi } from './map.api.ts';
 import { GroundLayer, type GroundOptions } from './relief/ground.ts';
 import { setServicesUrl } from './services/module.ts';
 import { atmosphereSettings, type Settings, terrainSettings } from './settings.ts';
-import type { FlowField, FollowWfsOptions, ImageFields, MapDescription } from './types.api.ts';
+import type {
+  FlowField,
+  FollowWfsOptions,
+  ImageFields,
+  LineOfSightEnds,
+  LineOfSightOptions,
+  LineOfSightResult,
+  MapDescription,
+} from './types.api.ts';
 import type {
   AtmosphereOptions,
   Basemap,
@@ -953,7 +953,6 @@ export class GeoMap extends GeoMapApi {
   /** What a line of sight needs of the map */
   private readonly sightHost: SightHost = {
     engine: () => this.engine,
-    elevationAt: (lonLat) => this.elevationAt(lonLat),
     requestRender: () => this.requestRender(),
     whenIdle: () => this.whenIdle(),
     drawSights: () => drawSights(this.engine, [...this.sightLines]),

@@ -15,7 +15,7 @@ use isard_geodesy::crs::lon_lat;
 use isard_graphic_engine::renderer::draw::{Bindings, DrawList, Pass, Resources};
 use isard_graphic_engine::renderer::feature_tables::FLOATS;
 use isard_graphic_engine::renderer::frame::FrameImages;
-use isard_graphic_engine::renderer::frame::{Scene, Targets, walk};
+use isard_graphic_engine::renderer::frame::{Scene, SceneAnalyses, Targets, walk};
 use isard_graphic_engine::renderer::graph::Drawn;
 use isard_graphic_engine::scene::shapes::Polygons;
 use isard_layers::Frame;
@@ -498,6 +498,7 @@ pub(crate) fn run(args: &Args) -> Result<String, String> {
         copies: &[],
         ground: Vec::new(),
         shadows: None,
+        analyses: SceneAnalyses::default(),
         depth_copy: None,
         images: isard_graphic_engine::renderer::frame::SceneImages::default(),
         clip: isard_graphic_engine::renderer::view::NO_CLIP,

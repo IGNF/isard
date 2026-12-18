@@ -131,8 +131,6 @@ pub struct Engine {
     /// The panorama the page set and the projectors' depth (`setPanorama`); the videos and photos in the scene are
     /// layers (`addSceneImage`)
     imagery: imagery::Imagery,
-    /// Lines of sight drawn (`setSightLines`)
-    sights: Option<analysis::sights::Sights>,
     /// Images copied into textures since the last frame, closed once it is submitted (the copies read them then)
     copied_images: Vec<crate::host::Image>,
     /// The probes looking down at a position (`surfaceAt`, the floor a camera without relief settles on)
@@ -263,7 +261,6 @@ impl Engine {
             probe_target: None,
             viewshed: None,
             imagery: imagery::Imagery::default(),
-            sights: None,
             copied_images: Vec::new(),
             timing: None,
             background: [0.95, 0.95, 0.94],

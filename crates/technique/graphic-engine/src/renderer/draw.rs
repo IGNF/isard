@@ -174,6 +174,12 @@ pub enum Material {
     /// An image laid on four corners in space, behind what stands before it (`projections::quads`,
     /// `Bindings::Projected` after the view's)
     Quad,
+    /// A band of an outline in space, a few pixels wide on screen (`outlines`, `Bindings::Own`): a line of sight's.
+    /// Drawn twice over the frame's depth
+    Outline {
+        /// Where the scene hides it, faint; else where nothing does, solid
+        faint: bool,
+    },
     /// A raster mask cutting a tile in its pool's slot, off the frame (`material::MaskPart`): its polygons counted and
     /// joined in the stencil, then the texels it leaves out cleared; once a tile, as it is copied in
     RasterMask {
@@ -305,6 +311,7 @@ impl Material {
             | Self::Panorama
             | Self::Projector
             | Self::Quad
+            | Self::Outline { .. }
             | Self::HeatLay => Passes::NONE.with(Pass::Color),
             Self::SplatsAlone
             | Self::FillFeatures
