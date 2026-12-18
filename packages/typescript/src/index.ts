@@ -205,7 +205,8 @@ export type {
 export { lengthLabel, roundLength, type SunPosition, sunPosition } from './map/module.api.ts';
 export type { MapXRSession, XROptions, XRPlacement, XRSelectEvent } from './map/xr.ts';
 export { GeoMap, type LayerSpec } from './map.ts';
-export { NetworkLayer } from './networks/network.ts';
+export type { NetworkOptions } from './networks/network.api.ts';
+export { NetworkLayer } from './networks/network.api.ts';
 export type { GroundOptions, GroundTexture, GroundUniform } from './relief/ground.ts';
 export { GroundLayer } from './relief/ground.ts';
 export {
@@ -276,6 +277,7 @@ export type {
   ModelInstance,
   ModelPath,
   ModelPosition,
+  NetworkStyle,
   Overlap,
   PointCloudFile,
   PointCloudFiles,
@@ -330,8 +332,6 @@ export type {
   MapReportLimit,
   MapReportOptions,
   MapReportSpread,
-  NetworkOptions,
-  NetworkStyle,
   PhotoOptions,
   PickOptions,
   Placement,

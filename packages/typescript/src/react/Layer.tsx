@@ -26,7 +26,7 @@ import type { ShaderLayer } from '../layers/shader.ts';
 import type { PointCloudLayer } from '../lidar/pointclouds.api.ts';
 import type { FeatureLayerHandles } from '../map/feature-layers.api.ts';
 import type { LayerSpec } from '../map.ts';
-import type { NetworkLayer } from '../networks/network.ts';
+import type { NetworkLayer } from '../networks/network.api.ts';
 import type { GroundLayer } from '../relief/ground.ts';
 import type { FlowLayer } from '../weather/flow.api.ts';
 import type { StreetWindLayer } from '../weather/street-wind.api.ts';

@@ -26,7 +26,7 @@ flowchart TB
     engine["<b>renderers/wgpu</b><br/>the renderer: WebGPU"]
     map["<b>engine</b><br/>the map without a GPU:<br/>camera moves, layers, budgets, host ports"]
     scene["<b>scene</b><br/>the layers' state and draw lists,<br/>the frame's graph"]
-    core["<b>core</b><br/>the base: camera, views, tiles in view,<br/>raster pool, draw list, geometry, styles<br/>the trades: cartography, relief, city,<br/>networks, analysis, imagery"]
+    core["<b>core</b><br/>the base: camera, views, tiles in view,<br/>raster pool, draw list, geometry, styles<br/>the trades: cartography, relief, city,<br/>analysis, imagery"]
   end
   geodesy["<b>geodesy</b><br/>ellipsoids, geoid, projections,<br/>convergence, ECEF and ENU"]
   subgraph addons["Loaded apart: a module each, decoded in workers, with its first layer"]

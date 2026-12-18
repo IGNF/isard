@@ -3,7 +3,7 @@
 //! (`draw::gpu`). A backend draws them: `isard-wgpu` on WebGPU, `isard-metal` on Metal, another one (Vulkan, DirectX
 //! 12, a host's engine) from the same lists and the same descriptions. Nothing here names an API.
 //!
-//! Cut as the core is, by trade (`scripts/lint/trades.json`): its layers in their trade's folder, the network (`networks::network`), the vector tiles (`cartography::vectors`); at the root the base, which no trade's layer is
+//! Cut as the core is, by trade (`scripts/lint/trades.json`): its layers in their trade's folder, the vector tiles (`cartography::vectors`); at the root the base, which no trade's layer is
 //! without: the backdrop (`backdrop`: space, the plane's sky, the globe's sphere), the sun's shadows and the night (`shadows`), the page's effects over the frame (`effects`), a raster source's tiles (`raster`), what the layers over the ground share (their
 //! feature tables, `isard_graphic_engine::renderer::feature_tables`; their anchor and page tables are `isard_graphic_engine::renderer::overlay`, the tables
 //! of their fills over the relief `isard_graphic_engine::scene::prisms`), a frame's state (`Frame`); the frame is walked from its graph by `isard_graphic_engine::renderer::frame`. The other layers join it as their steps of #529 move them out of `isard-wgpu`.
@@ -13,7 +13,6 @@ pub mod cartography;
 pub mod custom;
 pub mod depth_copy;
 pub mod effects;
-pub mod networks;
 pub mod raster;
 pub mod shadows;
 

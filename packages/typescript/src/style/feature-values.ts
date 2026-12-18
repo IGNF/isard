@@ -1,8 +1,7 @@
 /**
  * A style value evaluated for a feature in TypeScript: what the volumes (`city/volumes.ts`), the labels and icons
- * (`cartography/symbols.ts`), the military symbols (`defense/symbols.ts`), the networks' widths
- * (`networks/network.ts`) and the buildings' roofs (`city/extrusions.ts`) still evaluate here until their slices port
- * them. The lines, circles, fills and the buildings' colors and heights are evaluated in Rust
+ * (`cartography/symbols.ts`), the military symbols (`defense/symbols.ts`) and the buildings' roofs
+ * (`city/extrusions.ts`) still evaluate here until their slices port them. The lines, circles, fills and the buildings' colors and heights are evaluated in Rust
  * (`isard_layers::feature_layers::style`): a second implementation, dated.
  */
 

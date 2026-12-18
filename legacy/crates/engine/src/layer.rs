@@ -298,7 +298,7 @@ impl LayerState for isard_layers::fields::street_wind::StreetWindLayer {
 }
 
 /// A network layer of the scene's: drawn once (its halo laid over the frame as a heat map), picked
-impl LayerState for isard_scene::networks::network::NetworkLayer {
+impl LayerState for isard_layers::networks::layer::NetworkLayer {
     fn repeats(&self) -> bool {
         false
     }
@@ -491,23 +491,21 @@ impl SceneLayer for crate::models::HeldModels {
 }
 
 /// A network: its halo as a heat map where the GPU draws into half floats, drawn off the frame first
-impl SceneLayer for isard_scene::networks::network::NetworkLayer {
+impl SceneLayer for isard_layers::networks::layer::NetworkLayer {
     fn prepare(&mut self, frame: &isard_scene::Frame<'_>) -> bool {
-        let heat = frame
-            .float_targets
-            .then(isard_scene::networks::network::heat_line_width);
+        let heat = frame.float_targets.then(isard_layers::networks::layer::heat_line_width);
 
-        isard_scene::networks::network::NetworkLayer::prepare(self, frame, heat);
+        isard_layers::networks::layer::NetworkLayer::prepare(self, frame, heat);
 
         false
     }
 
     fn list(&self) -> (&DrawList, &dyn Resources) {
-        (isard_scene::networks::network::NetworkLayer::list(self), self)
+        (isard_layers::networks::layer::NetworkLayer::list(self), self)
     }
 
     fn stages(&self) -> Vec<(&DrawList, &dyn Resources)> {
-        isard_scene::networks::network::NetworkLayer::stages(self)
+        isard_layers::networks::layer::NetworkLayer::stages(self)
             .into_iter()
             .map(|list| (list, self as &dyn Resources))
             .collect()

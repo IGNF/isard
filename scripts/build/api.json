@@ -110,6 +110,31 @@
         }
       ]
     },
+    "addNetwork": {
+      "doc": "Network of `nodes.length / 2` nodes and `edges.length / 2` edges (node index pairs, interleaved), drawn by the\ndefault style until `setNetworkStyle`. `nodes`: their positions in Mercator [0, 1], y towards the south,\ninterleaved, as 32-bit offsets from `origin` (two numbers): projected by the page, where `Math.tan` and\n`Math.log` are much faster than in WebAssembly, and half the bytes to hand over. `line_start` and\n`line_points`: the line of each edge from A to B, points `line_start[e] .. line_start[e + 1]` of `line_points`\n(offsets from `origin` as the nodes; straight if fewer than two).\n\n# Errors\n\nThrows (to JavaScript) when `origin` is not two numbers, `edges` is not node pairs or names a node past those\nof `nodes`, or the nodes or edges need a table past the GPU's largest texture",
+      "params": [
+        {
+          "name": "origin",
+          "type": "&[f64]"
+        },
+        {
+          "name": "nodes",
+          "type": "&[f32]"
+        },
+        {
+          "name": "edges",
+          "type": "&[u32]"
+        },
+        {
+          "name": "line_start",
+          "type": "Option<Box<[u32]>>"
+        },
+        {
+          "name": "line_points",
+          "type": "Option<Box<[f32]>>"
+        }
+      ]
+    },
     "addPanoramas": {
       "doc": "A set of panoramas, a layer of the map: none shown until `setPanorama`, opaque; its id, removed by `removeLayer`",
       "params": []
@@ -1490,7 +1515,7 @@
         "options": "ExtrusionOptions",
         "rows": "polygons",
         "style": "ExtrusionStyle",
-        "types": "city/extrusions.ts: PolygonArrays, TileKey; networks/network.ts: NetworkLayer"
+        "types": "city/extrusions.ts: PolygonArrays, TileKey; networks/network.api.ts: NetworkLayer"
       },
       "deps": [
         {
@@ -4375,6 +4400,257 @@
       ],
       "kind": "struct",
       "name": "ModelPosition"
+    },
+    {
+      "api": {
+        "class": true,
+        "converters": "./network.ts",
+        "creation": "networkGeometry",
+        "deps": "map: GeoMap",
+        "engine_add": "addNetwork",
+        "file": "networks/network.api.ts",
+        "map_layer": true,
+        "method": "addNetwork",
+        "options": "NetworkOptions",
+        "types": "wasm/isard_webgpu.js: NetworkStats"
+      },
+      "deps": [
+        {
+          "name": "map",
+          "type": "GeoMap"
+        }
+      ],
+      "doc": "Line network colored by a value per node (travel time, water depth…); `setValues` recolors it in one texture\nupload",
+      "kind": "class",
+      "methods": [
+        {
+          "api": {
+            "engine": "setNetworkValues",
+            "setting": "values"
+          },
+          "async": false,
+          "doc": "One value per node, in node order; negative (or 1e30 and above) = unreached. Undefined: every node unreached.\nCosts one texture upload, drawn next frame",
+          "export": "set_values",
+          "flags": [],
+          "name": "set_values",
+          "params": [
+            {
+              "api": {
+                "ts": "Float32Array | undefined"
+              },
+              "name": "values",
+              "type": "Option<Page>"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "engine": "setNetworkCosts",
+            "setting": "costs"
+          },
+          "async": false,
+          "doc": "Costs of the edges, A → B then B → A (see `NetworkOptions.costs`), when the way the network is travelled\nchanges; undefined: values interpolated along the edges. The geometry stays on the graphics card",
+          "export": "set_costs",
+          "flags": [],
+          "name": "set_costs",
+          "params": [
+            {
+              "api": {
+                "ts": "Float32Array | undefined"
+              },
+              "name": "costs",
+              "type": "Option<Page>"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "engine": "setNetworkScales",
+            "setting": "edgeWidths"
+          },
+          "async": false,
+          "doc": "Width factor of each edge (undefined: 1 for all)",
+          "export": "set_edge_widths",
+          "flags": [],
+          "name": "set_edge_widths",
+          "params": [
+            {
+              "api": {
+                "ts": "Float32Array | undefined"
+              },
+              "name": "edge_widths",
+              "type": "Option<Page>"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "default": "{ width: options.width ?? 2, max: options.max ?? 1800, contour: options.contour ?? 0, opacity: options.opacity ?? 1, halo: options.halo ?? 0, haloOpacity: options.haloOpacity ?? 0.11, ramp: options.ramp, unreachedColor: options.unreachedColor ?? 'rgba(140, 140, 140, 0.25)', fade: options.fade ?? 0 }",
+            "engine": "setNetworkStyle",
+            "merge": true,
+            "setting": "style"
+          },
+          "async": false,
+          "doc": "How it is drawn; a change gives some of it, the rest kept",
+          "export": "set_style",
+          "flags": [],
+          "name": "set_style",
+          "params": [
+            {
+              "name": "style",
+              "type": "NetworkStyle"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "query": "networkStats",
+            "returns": "NetworkStats | undefined"
+          },
+          "async": false,
+          "doc": "Pieces in all and drawn in the last frame; undefined once the layer is removed, and while the map waits for a\nnew engine (the GPU lost)",
+          "export": "stats",
+          "flags": [],
+          "name": "stats",
+          "params": [],
+          "returns": null
+        }
+      ],
+      "name": "NetworkLayer"
+    },
+    {
+      "api": {
+        "options": true
+      },
+      "doc": "What `map.addNetwork` takes: its nodes and edges, their lines and costs, its style",
+      "fields": [
+        {
+          "api": {
+            "required": true,
+            "ts": "Float64Array"
+          },
+          "doc": "Node coordinates in degrees: lon0, lat0, lon1, lat1…",
+          "name": "nodes",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "required": true,
+            "ts": "Uint32Array"
+          },
+          "doc": "Edges as node index pairs: a0, b0, a1, b1…",
+          "name": "edges",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "ts": "{ start: Uint32Array; points: Float64Array }"
+          },
+          "doc": "Line of each edge, from A to B: the points of edge e are `points[start[e] .. start[e + 1]]` (lon, lat pairs,\ncounted in points); with fewer than two points an edge is straight. Default: all straight",
+          "name": "lines",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {
+            "ts": "Float32Array | undefined"
+          },
+          "doc": "Per edge, the cost of travelling it from A to B then from B to A, in value units (Infinity: closed that way;\nclosed both ways: not drawn). A point along an edge then takes the quickest way there, min(value(A) + cost\nfrom A, value(B) + cost from B), as a travel time does. Without costs, values are interpolated along the edges",
+          "name": "costs",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {
+            "ts": "Float32Array | undefined"
+          },
+          "doc": "Width factor of each edge (default 1): rail lines wider than streets",
+          "name": "edge_widths",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {
+            "flatten": true
+          },
+          "doc": "",
+          "name": "style",
+          "type": "NetworkStyle"
+        }
+      ],
+      "kind": "struct",
+      "name": "NetworkOptions"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "How a network is drawn (`addNetwork`'s options, `NetworkLayer.setStyle`). Read by the engine from the page's\nobject (`from_json`), given as it is by an application",
+      "fields": [
+        {
+          "api": {
+            "ts": "Size"
+          },
+          "doc": "Line width, CSS pixels, or zoom stops `[[zoom, width], …]` (default 2)",
+          "name": "width",
+          "type": "Width"
+        },
+        {
+          "api": {},
+          "doc": "Values above are drawn as unreached (default 1800)",
+          "name": "max",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "Darker line every `contour` value units, 0 for none (default 0)",
+          "name": "contour",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "Opacity of the lines, 0 to 1 (default 1)",
+          "name": "opacity",
+          "type": "f64"
+        },
+        {
+          "api": {
+            "ts": "Size"
+          },
+          "doc": "Width of the halo drawn under the lines, CSS pixels or zoom stops, 0 for none (default 0): wide and faint, the\nreached streets add up into a heat map that fills the blocks",
+          "name": "halo",
+          "type": "Width"
+        },
+        {
+          "api": {},
+          "doc": "Opacity of the halo at the middle of a line, fading quadratically to its sides (default 0.11)",
+          "name": "halo_opacity",
+          "type": "f64"
+        },
+        {
+          "api": {
+            "ts": "Ramp | undefined"
+          },
+          "doc": "Colors from 0 to `max`: `[[fraction of max, color], …]` (default green to red)",
+          "name": "ramp",
+          "type": "Option<Vec<(f64, String)>>"
+        },
+        {
+          "api": {},
+          "doc": "Color of the parts beyond `max` or unreached (default `rgba(140, 140, 140, 0.25)`)",
+          "name": "unreached_color",
+          "type": "String"
+        },
+        {
+          "api": {},
+          "doc": "Share of `max` over which the colors fade out before it, 0 to 1 (default 0)",
+          "name": "fade",
+          "type": "f64"
+        }
+      ],
+      "kind": "struct",
+      "name": "NetworkStyle"
     },
     {
       "api": {

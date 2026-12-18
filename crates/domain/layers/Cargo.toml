@@ -16,7 +16,8 @@ flate2 = "1"
 bytemuck = { version = "1", features = ["derive"] }
 # The buildings' roofs triangulated (`city::extrusion`)
 earcut = "0.4"
-glam.workspace = true
+# A network's nodes read as points where they came, no copy (`networks::layer`)
+glam = { workspace = true, features = ["bytemuck"] }
 isard-data = { path = "../../technique/data" }
 isard-geodesy = { path = "../geodesy" }
 isard-graphic-engine = { path = "../../technique/graphic-engine" }
