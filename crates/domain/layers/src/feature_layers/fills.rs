@@ -1,12 +1,13 @@
 //! A fill layer without a GPU: polygons (holes included) filled per feature (color, or a value through the layer's
 //! ramp), with a layer opacity: basins, veils, flood areas, a mask with a hole over the rest of the world.
 //!
-//! On flat ground the triangles (`isard_core::mesh::shapes`) are drawn as they are. Over the relief a fill must lie on
-//! the ground, hills and valleys alike, at any size: it is drawn as a shadow volume (`Material::Fills { volume }`). Each
-//! polygon becomes a prism from below the ground under its square to above it; the faces of the prisms that lie behind
-//! the ground are counted in the stencil (z-fail: back faces add, front faces subtract), which leaves a count on
-//! exactly the ground inside a prism; the prisms are then drawn once more, coloring the counted pixels and clearing the
-//! count. The cost is a few full-screen passes at worst, whatever the relief, and the edges are exact to the pixel.
+//! On flat ground the triangles (`isard_graphic_engine::scene::shapes`) are drawn as they are. Over the relief a fill
+//! must lie on the ground, hills and valleys alike, at any size: it is drawn as a shadow volume (`Material::Fills {
+//! volume }`). Each polygon becomes a prism from below the ground under its square to above it; the faces of the prisms
+//! that lie behind the ground are counted in the stencil (z-fail: back faces add, front faces subtract), which leaves a
+//! count on exactly the ground inside a prism; the prisms are then drawn once more, coloring the counted pixels and
+//! clearing the count. The cost is a few full-screen passes at worst, whatever the relief, and the edges are exact to
+//! the pixel.
 //!
 //! The count says that a pixel's ground lies in a prism, not in which: the first face drawn over it would color it, a
 //! neighbour's wall at times in a tilted view. Features of colors of their own (`FeatureTables::varied_colors`), or their
