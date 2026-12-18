@@ -21,8 +21,6 @@ The sample of the 3DGS plugin of 3d-tiles-renderer (William Liu, Apache-2.0). Se
 
 <<< @/../examples/python/splats.py [Python]
 
-<<< @/../examples/react-native/splats/main.tsx [React Native]
-
 <<< @/../examples/shared/splats.ts [shared/splats.ts]
 
 <<< @/../examples/element/splats/index.html [Web component]

@@ -1,11 +1,11 @@
 /**
- * Bundles the widget's script (js/widget.ts: the page of `isard-react-native`, its messages the widget's) into
+ * Bundles the widget's script (js/widget.ts) into
  * src/isard_map/static/widget.js, `isard` imported from jsDelivr at the version of `packages/typescript`. Committed: the
  * Python package is built without Bun. `--check` fails if the file is not the one the sources make (CI).
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { MILSYMBOL_URL } from '../../react-native/src/html.ts';
+import { MILSYMBOL_URL } from '../js/cdn.ts';
 
 const root = join(import.meta.dir, '..');
 const out = join(root, 'src/isard_map/static/widget.js');

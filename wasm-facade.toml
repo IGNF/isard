@@ -54,9 +54,6 @@ plugin = "scripts/build/api/targets/element.ts"
 [targets.isard-python]
 plugin = "scripts/build/api/targets/python.ts"
 
-# React Native's names of isard's methods (from the built declarations), then the Python reference
-[targets.isard-react-native]
-plugin = "scripts/build/api/targets/react-native.ts"
-
+# The Python reference, from the docstrings
 [targets.isard-python-reference]
 plugin = "scripts/build/api/targets/python-reference.ts"

@@ -22,8 +22,6 @@ Beyond the file's area, OpenStreetMap's basemap. See [GeoPackage](../layers/rast
 
 <<< @/../examples/python/geopackage.py [Python]
 
-<<< @/../examples/react-native/geopackage/main.tsx [React Native]
-
 <<< @/../examples/element/geopackage/index.html [Web component]
 
 <<< @/../examples/element/geopackage/main.ts [Web component (script)]

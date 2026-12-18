@@ -33,8 +33,6 @@ Géoplateforme only.
 
 <<< @/../examples/python/private-sources.py [Python]
 
-<<< @/../examples/react-native/private-sources/main.tsx [React Native]
-
 <<< @/../examples/shared/private-sources.ts [shared/private-sources.ts]
 
 <<< @/../examples/element/private-sources/index.html [Web component]

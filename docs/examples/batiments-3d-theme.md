@@ -22,8 +22,6 @@ moves, the theme changes and it stays still, none may show the layer's color (on
 
 <<< @/../examples/python/batiments-3d-theme.py [Python]
 
-<<< @/../examples/react-native/batiments-3d-theme/main.tsx [React Native]
-
 <<< @/../examples/element/batiments-3d-theme/index.html [Web component]
 
 <<< @/../examples/element/batiments-3d-theme/main.ts [Web component (script)]

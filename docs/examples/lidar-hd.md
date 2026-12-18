@@ -31,8 +31,6 @@ at once). See [a survey cut in tiles](../layers/pointclouds#a-survey-cut-in-tile
 
 <<< @/../examples/python/lidar-hd.py [Python]
 
-<<< @/../examples/react-native/lidar-hd/main.tsx [React Native]
-
 <<< @/../examples/shared/lidar-hd.ts [shared/lidar-hd.ts]
 
 <<< @/../examples/element/lidar-hd/index.html [Web component]

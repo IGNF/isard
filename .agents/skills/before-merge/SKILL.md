@@ -43,8 +43,8 @@ Reread the section in `CONTRIBUTING.md` (it is authoritative) and go through the
 - **It fits in**: not a second way of doing what the code already does; a coherent public API. An API
   changes directly, without a deprecated shim or a v2.
 
-A new visible feature: tests, a docs page, an example in five versions (TypeScript, React, Python,
-React Native, web component) that the visual tests compare. `CHANGELOG.md` under `[Unreleased]`. The site's docs up to date: skill
+A new visible feature: tests, a docs page, an example in four versions (TypeScript, React, Python,
+web component) that the visual tests compare. `CHANGELOG.md` under `[Unreleased]`. The site's docs up to date: skill
 `docs-up-to-date`, and after the merge, check that the site was redeployed.
 
 A conflict on `CHANGELOG.md` after another PR's merge: `bun run setup:git` once per clone, and git

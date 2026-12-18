@@ -52,7 +52,7 @@ ${groups
 </html>
 `;
 
-/** The README's tables, from its first category to its mobile apps */
+/** The README's tables, from its first category to its last */
 export const readmeTables = (): string =>
   groups
     .map(
@@ -69,9 +69,10 @@ export const readmeTables = (): string =>
 /** The README with its tables written in */
 export const readme = (current: string): string => {
   const start = current.indexOf(`## ${CATEGORIES[0]}`);
-  const end = current.indexOf('## Mobile apps');
+  const end = current.indexOf('`bun run dev` at the root');
 
-  if (start < 0 || end < 0) throw new Error('examples/README.md: its first category or its mobile apps not found');
+  if (start < 0 || end < 0)
+    throw new Error('examples/README.md: its first category or its closing paragraph not found');
 
   return `${current.slice(0, start)}${readmeTables()}\n${current.slice(end)}`;
 };

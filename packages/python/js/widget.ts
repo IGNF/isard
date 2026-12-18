@@ -1,11 +1,10 @@
 /**
- * The map of a notebook's widget (anywidget): the page of `isard-react-native` (`page.ts`), its messages the widget's
- * instead of a WebView's. The Python side's options and layers are the widget's traits, its calls (a flight, a
+ * The map of a notebook's widget (anywidget): the page driven by messages (`page.ts`), its messages the widget's. The Python side's options and layers are the widget's traits, its calls (a flight, a
  * camera set) custom messages; the camera where the map stops comes back as a trait, a click as a message.
  */
-import { WORKER_SHIM } from '../../react-native/src/html.ts';
-import { start, type Transport } from '../../react-native/src/page.ts';
-import { type MapLayer, readToPage, type ToApp } from '../../react-native/src/protocol.ts';
+import { WORKER_SHIM } from './cdn.ts';
+import { start, type Transport } from './page.ts';
+import { type MapLayer, readToPage, type ToApp } from './protocol.ts';
 
 /** What the widget's model gives the view (anywidget's `AnyModel`, the part used) */
 interface Model {

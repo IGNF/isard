@@ -18,7 +18,7 @@ git switch -c circles-blur      # a short name saying what it does
 
 - **Its tests**: Rust in the crate (`cargo test -p <crate>`), TypeScript in `packages/typescript/test/` (`bun test`
   and the test file).
-- **When it shows on a map**: an example in its five versions, its visual test, its picture ([Visual
+- **When it shows on a map**: an example in its four versions, its visual test, its picture ([Visual
   tests](./visual-tests)).
 - **Its docs**: the page of the guide or of the layer, `docs/api.md` for a new method.
 - **Its line in `CHANGELOG.md`**, under `[Unreleased]`.

@@ -120,7 +120,7 @@ export default defineConfigWithTheme<ThemeConfig>({
           { text: 'React', link: '/react/' },
           { text: 'Web component', link: '/guide/web-component' },
           { text: 'Python', link: '/python/' },
-          { text: 'Mobile (React Native)', link: '/mobile/' },
+          { text: 'Mobile', link: '/mobile/' },
           { text: 'QGIS', link: '/guide/qgis' },
         ],
       },
@@ -206,26 +206,11 @@ export default defineConfigWithTheme<ThemeConfig>({
             { text: 'Viewsheds, effects, swipe, section box', link: '/react/effects' },
           ],
         },
-        {
-          text: 'Apps',
-          items: [{ text: 'React Native', link: '/mobile/react-native/' }],
-        },
       ],
       '/mobile/': [
         {
           text: 'Mobile',
           items: [{ text: 'The examples on a phone', link: '/mobile/' }],
-        },
-        {
-          text: 'React Native',
-          items: [
-            { text: 'Introduction', link: '/mobile/react-native/' },
-            { text: 'Installation', link: '/mobile/react-native/installation' },
-            { text: 'The view', link: '/mobile/react-native/view' },
-            { text: 'The whole API', link: '/mobile/react-native/api' },
-            { text: "The phone's location", link: '/mobile/react-native/location' },
-            { text: 'What crosses the bridge', link: '/mobile/react-native/bridge' },
-          ],
         },
       ],
       '/python/': [

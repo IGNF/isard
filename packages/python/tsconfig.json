@@ -3,7 +3,11 @@
   "compilerOptions": {
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": ["bun"],
-    "customConditions": ["isard-source"]
+    "customConditions": ["isard-source"],
+    "paths": {
+      "isard": ["../typescript/src/index.ts"],
+      "isard/*": ["../typescript/src/*.ts"]
+    }
   },
-  "include": ["js", "scripts", "../react-native/src/milsymbol.d.ts"]
+  "include": ["js", "scripts"]
 }

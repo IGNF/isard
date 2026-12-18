@@ -19,8 +19,6 @@ vector tiles (`mask: { vectorTiles, layer: 'water' }`), drawn for each tile by t
 
 <<< @/../examples/python/raster-mask.py [Python]
 
-<<< @/../examples/react-native/raster-mask/main.tsx [React Native]
-
 <<< @/../examples/element/raster-mask/index.html [Web component]
 
 <<< @/../examples/element/raster-mask/main.ts [Web component (script)]

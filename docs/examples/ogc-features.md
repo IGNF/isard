@@ -18,8 +18,6 @@ their `next` links. They are drawn as fills and outlines; a municipality clicked
 
 <<< @/../examples/python/ogc-features.py [Python]
 
-<<< @/../examples/react-native/ogc-features/main.tsx [React Native]
-
 <<< @/../examples/shared/ogcapi.ts [shared/ogcapi.ts]
 
 <<< @/../examples/element/ogc-features/index.html [Web component]

@@ -54,10 +54,3 @@ export const ORTHOS: RasterOptions = {
 
 /** The time control's label: the period shown, and the year */
 export const label = (time: Date) => `${yearOf(time)} · orthophotos ${periodOf(time).name}`;
-
-/** `ORTHOS.time.format` as an expression run in the page (React Native: the app's functions answer later) */
-export const FORMAT_JS = `(time) => {
-  const periods = ${JSON.stringify(PERIODS.map(({ year, layer, style, format }) => [year, layer, style, format]))};
-  const [, layer, style, format] = periods.filter(([year]) => year <= time.getUTCFullYear()).pop() ?? periods[0];
-  return layer + '&STYLE=' + style + '&FORMAT=' + format;
-}`;

@@ -1,9 +1,8 @@
 # How it works
 
-The widget is an [anywidget](https://anywidget.dev): a few kilobytes of JavaScript that run the page of
-[`isard-react-native`](../mobile/react-native/), the same messages as a React Native app's, in the notebook. isard
-itself is loaded from jsDelivr, at the version the package was made for, so the notebook needs the network; its
-workers start from there as in a React Native app.
+The widget is an [anywidget](https://anywidget.dev): a few kilobytes of JavaScript that make the map in the notebook's
+page and drive it by messages. isard itself is loaded from jsDelivr, at the version the package was made for, so the
+notebook needs the network; its workers start from there too.
 
 - The map's options and its layers are the widget's traits: the layers are sent as JSON when they change, and a change
   of a layer's data alone is set in place (`setData`).

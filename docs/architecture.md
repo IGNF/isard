@@ -270,12 +270,11 @@ mounts, sends the least its props need when they change, and removes it when it 
 needs to decide (which props a layer takes again, which ones make it anew, the order of the layers) is free of React in
 `src/bind/`, so that another binding can reuse it.
 
-Apps out of the page drive the map through messages. `isard-react-native` (`packages/react-native`) runs a small page
-(`src/page.ts`) in a React Native app's WebView: the app sends the map's options, its layers as plain data (`map.add`'s
-options with an id, an option read from the properties as `{ property }`, the values of a ramp) and its calls; the page
-keeps the map's layers as the app's (added, their data or values set in place, built again, removed) and tells the
-clicks and where the camera stops. The Python package `isard-map` (`packages/python`) runs the same page in a Jupyter
-widget, its messages the widget's; isard itself comes from jsDelivr in both.
+A notebook drives the map through messages. The Python package `isard-map` (`packages/python`) runs a small page
+(`js/page.ts`) in a Jupyter widget, its messages the widget's: Python sends the map's options, its layers as plain data
+(`map.add`'s options with an id, an option read from the properties as `{ property }`, the values of a ramp) and its
+calls; the page keeps the map's layers as Python's (added, their data or values set in place, built again, removed)
+and tells the clicks and where the camera stops. isard itself comes from jsDelivr.
 
 ## The workers
 

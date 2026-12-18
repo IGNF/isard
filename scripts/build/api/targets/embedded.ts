@@ -25,8 +25,8 @@
  *   video's packets); on a parameter, the value given crosses as JSON; on a record, it crosses so, its `Option` fields
  *   then optional (left out of the JSON), its TypeScript name `name` where given;
  * - an `async` function (one reading the network through the `Fetch` port: Panoramax's) gives a promise of its result;
- * - `internal`: a function the SDK calls for itself, marked `@internal` (out of its declarations, its reference and
- *   React Native's names);
+ * - `internal`: a function the SDK calls for itself, marked `@internal` (out of its declarations and its
+ *   reference);
  * - a class (`api(class, module = "geodesy")` on a `#[wasm_bindgen] impl` block) is a TypeScript class holding the
  *   module's object; a function returning it gives the class. Its methods marked `out = 2` take a pair and give the
  *   pair the call left in the module's memory (`lastPoint`, no allocation); those marked `many = "forward"` convert an
@@ -312,7 +312,7 @@ const functionFile = (api: Api, fn: Declared): string[] => {
   };
 
   return [
-    // `internal`: the SDK's own use, out of its declarations (and so of React Native's names)
+    // `internal`: the SDK's own use, out of its declarations
     tsDoc(`${fn.api.internal ? '@internal ' : ''}${docOf(fn.doc)}`),
     fn.async
       ? `export const ${exported} = async (${params.join(', ')}): Promise<${returns}> => {`

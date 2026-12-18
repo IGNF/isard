@@ -16,8 +16,6 @@ stood in the Tuileries by a Transverse Mercator of its own (`crs`). See [Potree]
 
 <<< @/../examples/python/pointcloud-potree.py [Python]
 
-<<< @/../examples/react-native/pointcloud-potree/main.tsx [React Native]
-
 <<< @/../examples/element/pointcloud-potree/index.html [Web component]
 
 <<< @/../examples/element/pointcloud-potree/main.ts [Web component (script)]

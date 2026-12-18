@@ -17,8 +17,6 @@ position read with `fromMgrs` and written with `toMgrs`, a blurred circle glowin
 
 <<< @/../examples/python/mgrs.py [Python]
 
-<<< @/../examples/react-native/mgrs/main.tsx [React Native]
-
 <<< @/../examples/element/mgrs/index.html [Web component]
 
 <<< @/../examples/element/mgrs/main.ts [Web component (script)]

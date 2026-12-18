@@ -25,4 +25,3 @@ as the least each one needs.
 - [Loading data](./loading): sources, `useSource`, IFC models, `<Panoramas>`, `useFrame`.
 - [Layers](./layers), [markers, popups, panels](./overlays), [viewsheds, swipe, section box](./effects).
 - The [examples](../examples/): each one shows its React source next to the TypeScript one.
-- [React Native](../mobile/react-native/): the map in an app's WebView, `isard-react-native`.

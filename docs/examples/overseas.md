@@ -18,8 +18,6 @@ made in its projection. See [A flat view in a UTM zone](../guide/projections#a-f
 
 <<< @/../examples/python/overseas.py [Python]
 
-<<< @/../examples/react-native/overseas/main.tsx [React Native]
-
 <<< @/../examples/element/overseas/index.html [Web component]
 
 <<< @/../examples/element/overseas/main.ts [Web component (script)]

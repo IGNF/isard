@@ -26,8 +26,6 @@ number of laps fills the clock's loop. The loops are drawn from a seeded generat
 
 <<< @/../examples/python/model-paths.py [Python]
 
-<<< @/../examples/react-native/model-paths/main.tsx [React Native]
-
 <<< @/../examples/element/model-paths/index.html [Web component]
 
 <<< @/../examples/element/model-paths/main.ts [Web component (script)]

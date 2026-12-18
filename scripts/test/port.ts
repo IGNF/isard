@@ -1,7 +1,7 @@
 /**
  * The examples drawn by the engine through WebGPU: per example, the page's errors and a screenshot
- * (`port-<example>.png` in the working directory, a version's `/` as `-`). `bun run build` first: isard where a
- * version loads it from jsDelivr (the React Native pages) is the local build, as in `bun run test:visual`. Not a test: it always exits 0, the pictures are to be looked at.
+ * (`port-<example>.png` in the working directory, a version's `/` as `-`). `bun run build` first. Not a test: it always
+ * exits 0, the pictures are to be looked at.
  *
  *   bun run port basic relief flood              each example in turn
  *   bun run port basic --camera='{"zoom":1.5}'   the camera set once loaded (map.setCamera)
@@ -10,8 +10,8 @@
  *   bun run port relief --angle=vulkan           headless on the GPU through ANGLE's Vulkan (Linux)
  *   bun run port buildings --eval='map.pickSurface([512, 320])'   a value of the page printed once loaded (`map`:
  *                                                the first map; a promise awaited), after the screenshot
- *   bun run port relief --browser=firefox        in Firefox (its WebGPU turned on by its preference), the React
- *                                                Native pages left out (`port-<example>-firefox.png`)
+ *   bun run port relief --browser=firefox        in Firefox (its WebGPU turned on by its preference:
+ *                                                `port-<example>-firefox.png`)
  *
  * Reading the output: a line per example as it is taken, then a summary.
  *
@@ -22,9 +22,9 @@
  * proxy, `https_proxy`.
  */
 import { join } from 'node:path';
-import puppeteer, { type Browser, type Protocol } from 'puppeteer-core';
+import puppeteer, { type Browser } from 'puppeteer-core';
 import { readArgs, sizeOption } from '../shared/args.ts';
-import { gpuFlags, isardFromBuild, proxyFlags, proxyServer, systemChrome } from '../shared/chrome.ts';
+import { gpuFlags, proxyFlags, proxyServer, systemChrome } from '../shared/chrome.ts';
 import { serveFiles } from '../shared/server.ts';
 
 const root = join(import.meta.dir, '../..');
@@ -39,8 +39,7 @@ const firefox = args.option('browser') === 'firefox';
 const LOAD_MS = Number(args.option('wait') ?? 8000);
 /** Left after `--camera` for what it opens to load: `--wait` again when given (data found as the camera stops) */
 const CAMERA_MS = args.option('wait') ? LOAD_MS : 1500;
-// Firefox has no CDP: isard cannot be answered from the local build there
-const examples = args.named.filter((e) => !(firefox && e.startsWith('react-native/')));
+const examples = args.named;
 
 /** What a page gave */
 interface Taken {
@@ -63,9 +62,9 @@ const launchFirefox = () =>
     defaultViewport: viewport,
   });
 
-/** Chrome with isard from jsDelivr answered by the local build, in every target (pages and their workers) */
-const launchChrome = async () => {
-  const browser = await puppeteer.launch({
+/** Chrome with WebGPU turned on */
+const launchChrome = () =>
+  puppeteer.launch({
     executablePath: systemChrome(),
     args: [
       '--no-sandbox',
@@ -76,22 +75,6 @@ const launchChrome = async () => {
     ],
     defaultViewport: viewport,
   });
-  const session = await browser.target().createCDPSession();
-  const dist = join(root, 'packages/typescript/dist');
-
-  session.on('Fetch.requestPaused', ({ requestId, request }: Protocol.Fetch.RequestPausedEvent) => {
-    const answer = isardFromBuild(request.url, dist) ?? {
-      responseCode: 404,
-      responseHeaders: [{ name: 'Access-Control-Allow-Origin', value: '*' }],
-      body: '',
-    };
-
-    session.send('Fetch.fulfillRequest', { requestId, ...answer }).catch(() => {});
-  });
-  await session.send('Fetch.enable', { patterns: [{ urlPattern: 'https://cdn.jsdelivr.net/npm/isard@*' }] });
-
-  return browser;
-};
 
 /** `example` drawn in `browser`, its screenshot written */
 const take = async (browser: Browser, origin: string, example: string): Promise<Taken> => {

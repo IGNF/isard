@@ -48,7 +48,6 @@ setFacades(facades: boolean): void {
 | the engine call, if it does not exist | `add-a-wasm-export` |
 | a test: the setter then the getter returns the value; the engine received the call | `packages/typescript/test/<trade>/` (`write-a-unit-test`) |
 | its doc and the CHANGELOG entry (`Added` or `Changed`) | `document-an-api` |
-| React Native, if the public API changes | rebuild `packages/react-native`, then a full `bun run test` before pushing |
 
 ## Common mistakes
 

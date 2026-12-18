@@ -22,8 +22,6 @@ See [Cloud-Optimized GeoTIFF](../layers/rasters#cloud-optimized-geotiff).
 
 <<< @/../examples/python/cog.py [Python]
 
-<<< @/../examples/react-native/cog/main.tsx [React Native]
-
 <<< @/../examples/shared/cog.ts [shared/cog.ts]
 
 <<< @/../examples/element/cog/index.html [Web component]

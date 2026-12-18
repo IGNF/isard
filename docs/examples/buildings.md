@@ -14,8 +14,6 @@ BD TOPO buildings (Géoplateforme WFS) over PLAN IGN, raised to their height and
 
 <<< @/../examples/python/buildings.py [Python]
 
-<<< @/../examples/react-native/buildings/main.tsx [React Native]
-
 <<< @/../examples/element/buildings/index.html [Web component]
 
 <<< @/../examples/element/buildings/main.ts [Web component (script)]

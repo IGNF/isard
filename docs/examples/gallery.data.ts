@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { EXAMPLES, type Example } from './catalog.ts';
 
 /** The languages an example is written in, as the code groups name them */
-export const VERSIONS = ['TypeScript', 'React', 'Python', 'React Native', 'Web component'] as const;
+export const VERSIONS = ['TypeScript', 'React', 'Python', 'Web component'] as const;
 export type Version = (typeof VERSIONS)[number];
 
 export interface GalleryExample extends Example {
@@ -41,7 +41,6 @@ const files: Record<Version, (slug: string) => string> = {
   TypeScript: (slug) => `examples/${slug}/main.ts`,
   React: (slug) => `examples/react/${slug}/main.tsx`,
   Python: (slug) => `examples/python/${slug}.py`,
-  'React Native': (slug) => `examples/react-native/${slug}/main.tsx`,
   'Web component': (slug) => `examples/element/${slug}/main.ts`,
 };
 

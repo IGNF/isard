@@ -1,4 +1,4 @@
-/** NITF images of Briançon (TypeScript, React, web component and React Native): a CADRG-like frame of PLAN IGN, and
+/** NITF images of Briançon (TypeScript, React and web component): a CADRG-like frame of PLAN IGN, and
  * IGN's ortho in JPEG blocks */
 
 export const FILES = {

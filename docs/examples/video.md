@@ -18,8 +18,6 @@ them; and on a screen standing in the square (`addVideo` and its corners), hidde
 
 <<< @/../examples/python/video.py [Python]
 
-<<< @/../examples/react-native/video/main.tsx [React Native]
-
 <<< @/../examples/element/video/index.html [Web component]
 
 <<< @/../examples/element/video/main.ts [Web component (script)]

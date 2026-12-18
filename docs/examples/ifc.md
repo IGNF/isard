@@ -9,7 +9,7 @@ Duplex beside it. Their storeys are shown up to the one chosen (`setStoreys`); a
 
 <ExampleCalls slug="ifc" />
 
-TypeScript and React only here: in Python and React Native an IFC file is added the same way (`format="ifc"`), as in
+TypeScript and React only here: in Python an IFC file is added the same way (`format="ifc"`), as in
 [a section box](./section-box).
 
 ::: code-group

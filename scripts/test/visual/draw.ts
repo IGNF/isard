@@ -153,13 +153,8 @@ const capture = async (
 ): Promise<{ shot: Buffer; refused: string[] }> => {
   await page.goto(`${origin}${test.path}`, { waitUntil: 'load' });
 
-  // The map's document: the page's, or the React Native view's iframe
-  const frame =
-    test.variant === 'react-native'
-      ? await (await page.waitForSelector('iframe', { timeout: TIMEOUT_MS })).contentFrame()
-      : page.mainFrame();
+  const frame = page.mainFrame();
 
-  if (!frame) throw new Error(`${test.name}: no frame`);
   await frame.waitForSelector('#map canvas', { timeout: TIMEOUT_MS });
   // One step in the report, however many polls it takes
   await playwright.step('wait until the map is done', () => waitUntilDone(frame, traffic, test.frozen, start));

@@ -55,8 +55,7 @@ between main and the branch (after `bun run build`).
 - **Size**: the `bun run build` table read in full; a module or a worker that grows without a history line.
 - **Docs**: `docs/contribute/domain.md` (generated table: `bun scripts/lint/trades.ts --write`), `docs/architecture.md`,
   `docs/guide/develop.md` (source tree), the page of the layer or format concerned, `CHANGELOG.md`
-  `[Unreleased]`, `packages/react-native/src/methods.ts` regenerated if the API moves; each new rule written
-  **with its why**.
+  `[Unreleased]`; each new rule written **with its why**.
 - **Architecture criteria (workshop of 26/11/2026, skill `place-the-code`)**: each notion in a single place, and
   a single implementation between Rust and TS; a widget (`ui/`) keeps only its drawing and its gestures, its logic
   (heading, scale, attributions) goes to the Rust side; a service (geocoding, routing: one request, one response) separate

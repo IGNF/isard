@@ -33,8 +33,6 @@ under the line (64 points: distance, ground, line), for a chart.
 
 <<< @/../examples/python/line-of-sight.py [Python]
 
-<<< @/../examples/react-native/line-of-sight/main.tsx [React Native]
-
 <<< @/../examples/element/line-of-sight/index.html [Web component]
 
 <<< @/../examples/element/line-of-sight/main.ts [Web component (script)]

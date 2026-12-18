@@ -1,4 +1,4 @@
-/** Elevations from a DTED cell (TypeScript, React, web component and React Native): the Mont Blanc's degree */
+/** Elevations from a DTED cell (TypeScript, React and web component): the Mont Blanc's degree */
 import type { FeatureCollection, TerrainOptions } from 'isard';
 
 /** The degree of the Mont Blanc, 6° to 7° E and 45° to 46° N, as a DTED level 1 cell (1201 × 1201 posts 3″ apart),

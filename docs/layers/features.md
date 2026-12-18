@@ -265,7 +265,7 @@ fills.setData(next);   // another table (or GeoJSON)
   the same: `bun run perf features`).
 - The layer keeps the table in columns (`FeatureColumns`, GeoArrow's layout, positions in Mercator): see
   [the architecture](../architecture#feature-layers-in-columns). GeoParquet is read by
-  the application (parquet-wasm) into a table; Python's and React Native's maps take GeoJSON only.
+  the application (parquet-wasm) into a table; Python's maps take GeoJSON only.
 
 ## Styles as expressions
 

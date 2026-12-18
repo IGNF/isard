@@ -23,8 +23,6 @@ Each file is read whole, and its blocks are decoded in the map's workers; coarse
 
 <<< @/../examples/python/nitf.py [Python]
 
-<<< @/../examples/react-native/nitf/main.tsx [React Native]
-
 <<< @/../examples/element/nitf/index.html [Web component]
 
 <<< @/../examples/element/nitf/main.ts [Web component (script)]

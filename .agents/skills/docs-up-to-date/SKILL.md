@@ -24,7 +24,7 @@ Start from the diff (`git diff main...HEAD --stat`) and go through this table:
 | Commands, build, release, repo structure | `docs/guide/develop.md` (and CONTRIBUTING) |
 | Split of the engine, crates, workers, passes | `docs/architecture.md` |
 | A target crate or module ported, an architecture decision | `docs/contribute/target.md` (its point marked Decided or Proposed), `crates/README.md` ("Where to start") |
-| React, Python, React Native | `docs/react/`, `docs/python/`, `docs/mobile/` |
+| React, Python, the Expo app | `docs/react/`, `docs/python/`, `docs/mobile/` |
 | A roadmap feature done or started | `docs/guide/roadmap.md` (the line removed, or its **Today**) |
 | Any visible change | `CHANGELOG.md` under `[Unreleased]` (`docs/changelog.md` includes it) |
 
@@ -34,7 +34,7 @@ why, links to the neighboring pages, no mention of AI.
 ## 2. A new or changed example
 
 An example has four versions (`examples/<slug>/main.ts`, `examples/react/<slug>/`, `examples/python/<slug>.py`,
-`examples/react-native/<slug>/`), compared by the visual tests. For the docs:
+`examples/element/<slug>/`), compared by the visual tests. For the docs:
 
 - `docs/examples/<slug>.md`: a paragraph, `<LiveExample slug="…" />`, the `code-group` of the four versions (copy
   the shape of a neighboring page, e.g. `viewshed.md`);

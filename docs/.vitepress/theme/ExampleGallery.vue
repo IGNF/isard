@@ -45,7 +45,6 @@ const SHORT: Record<string, string> = {
   TypeScript: 'TS',
   React: 'React',
   Python: 'Python',
-  'React Native': 'RN',
   'Web component': 'WC',
 };
 

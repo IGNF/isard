@@ -1348,6 +1348,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Removed
 
+- `isard-react-native` (`packages/react-native`), its examples (`examples/react-native/`, the `.react-native` cases of
+  the visual tests) and its pages of the site (`docs/mobile/react-native/`). The package was a WebView wrapping the
+  web build (a page's script, a bridge of JSON messages, the names of isard's methods made again at each build), not a
+  binding of the engine: every change of the API had to be carried across it, for a map no faster than the browser's.
+  A React Native binding over the native engine may come later, in a repository of its own. The versions on npm stay
+  there; an app shows a map today as `apps/mobile` does, isard's page in a `react-native-webview` WebView. The
+  messages' page it shared with the notebook widget now lives in the Python package (`packages/python/js/`), and an
+  example has four versions (TypeScript, React, Python, web component).
+
 - `parseCsv`, `parseWktGeometry`, `parseGpx`, `parseKml`, `parseTopoJson`, `parseShapefile`, `loadShapefile` and
   their types (`CsvOptions`, `ShapefileOptions`, `TopoGeometry`, `Topology`), from `isard` and `isard/formats`: the
   feature layers read these files (`data: { url, format }`). `isard/formats` keeps `crsOfWkt` and `parseKlv`.

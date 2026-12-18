@@ -45,8 +45,8 @@ when one of the layers is under it.
 
 ## How it works
 
-The widget ([anywidget](https://anywidget.dev)) runs the page of `isard-react-native`, the same messages as a React
-Native app's: isard itself is loaded from jsDelivr (the version this package was made for), so the notebook needs the
+The widget ([anywidget](https://anywidget.dev)) runs the map in the notebook's page, driven by messages (`js/page.ts`):
+isard itself is loaded from jsDelivr (the version this package was made for), so the notebook needs the
 network. The layers are sent as JSON when they change; a change of their data alone is set in place.
 
 ## Develop

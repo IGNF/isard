@@ -20,7 +20,6 @@ const live = computed(() =>
     ['Full page', 'TypeScript', ''],
     ['React', 'React', 'react/'],
     ['Web component', 'Web component', 'element/'],
-    ['React Native', 'React Native', 'react-native/'],
   ]
     .filter(([, version]) => example.value?.versions.some((v) => v === version) ?? version === 'TypeScript')
     .map(([label, , prefix]) => ({ label, href: withBase(`/live/${prefix}${props.slug}/`) })),

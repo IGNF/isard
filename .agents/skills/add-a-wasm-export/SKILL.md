@@ -33,8 +33,6 @@ change.
 5. **If it carries the public API**: declare it in the `api` module of its trade (`crates/domain/layers/src/feature_layers/api.rs`) with `engine = "<jsName>"`, then
    `bun run api`. `wasm-facade check`, in the lint, rejects a declared call that is not exported or is exported twice.
 6. **Call it from the TS side** from the class that needs it, once per tile or per batch, never per feature.
-8. **React Native**: if the public API changes, rebuild `packages/react-native`, then a full `bun run test` before
-   pushing.
 
 ## Common mistakes
 

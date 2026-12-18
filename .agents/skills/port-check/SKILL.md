@@ -27,10 +27,6 @@ bun run port <ex> --query='?…' --size=640x400 # as a visual test (same size as
 bun run port <ex> --wait=15000                # plus de temps de chargement (photomaillages, panoramas)
 ```
 
-The React Native versions (`react-native/<ex>`) load isard from jsDelivr: `port` serves them the local build,
-like the visual tests; the capture is then named `port-react-native-<ex>…png`. Their map is in an
-iframe: `--camera` does not set the view there.
-
 `--camera` is evaluated as is after `setCamera(`: one more call on the map can be slipped in
 (`--camera='{}); window.__isardMaps[0].setSun({azimuth:250,altitude:15}'`) to set a state without touching
 the example.

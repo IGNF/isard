@@ -1,6 +1,6 @@
 /** The BD TOPO's buildings (its WFS's GeoJSON) as Find a building reads them: each with its footprint and the
- * altitudes of its ground and its roof; the one at an address. Plain data and functions, for the examples that run
- * isard in a page of their own too (React Native, Python) */
+ * altitudes of its ground and its roof; the one at an address. Plain data and functions, shared by the example's
+ * versions */
 
 /** The color of the building found, the others the layer's */
 export const HIGHLIGHT = '#ff5a1f';

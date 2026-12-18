@@ -13,8 +13,8 @@ through parallel rays, as a plan or an elevation. See [a section box](../layers/
 
 <ExampleCalls slug="section-box" />
 
-In Python and React Native the file is added the same way (`m.add_models(url=..., format="ifc")`), read in the map's
-page, nothing coming back to the app.
+In Python the file is added the same way (`m.add_models(url=..., format="ifc")`), read in the map's page, nothing
+coming back to the notebook.
 
 ::: code-group
 
@@ -23,8 +23,6 @@ page, nothing coming back to the app.
 <<< @/../examples/react/section-box/main.tsx [React]
 
 <<< @/../examples/python/section-box.py [Python]
-
-<<< @/../examples/react-native/section-box/main.tsx [React Native]
 
 <<< @/../examples/element/section-box/index.html [Web component]
 

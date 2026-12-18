@@ -21,8 +21,6 @@ page with `vpc_files`.
 
 <<< @/../examples/python/vpc.py [Python]
 
-<<< @/../examples/react-native/vpc/main.tsx [React Native]
-
 <<< @/../examples/shared/vpc.ts [shared/vpc.ts]
 
 <<< @/../examples/element/vpc/index.html [Web component]

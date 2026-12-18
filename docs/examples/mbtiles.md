@@ -18,8 +18,6 @@ from its `blob:` URL. See [MBTiles](../layers/rasters#mbtiles).
 
 <<< @/../examples/python/mbtiles.py [Python]
 
-<<< @/../examples/react-native/mbtiles/main.tsx [React Native]
-
 <<< @/../examples/element/mbtiles/index.html [Web component]
 
 <<< @/../examples/element/mbtiles/main.ts [Web component (script)]

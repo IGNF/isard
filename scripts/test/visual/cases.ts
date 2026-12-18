@@ -143,14 +143,14 @@ const VIEWER_PATH = '/viewer/?basemap=none&data=../data/viewer.geojson';
 
 /**
  * An example's other versions, compared with its baseline: `<name>.python` (its script's state replayed by the
- * notebook widget), `<name>.react-native` (its app on React Native for Web), `<name>.element` (its web component)
+ * notebook widget), `<name>.element` (its web component)
  */
-export const VARIANTS = ['python', 'react-native', 'element'] as const;
+export const VARIANTS = ['python', 'element'] as const;
 export type Variant = (typeof VARIANTS)[number];
 
 /**
- * Examples whose Python and React Native versions are not compared: animated, they are drawn at a fixed time only in
- * TypeScript (`?still`), which those versions cannot be asked for (the web component's, the same script, can)
+ * Examples whose Python version is not compared: animated, they are drawn at a fixed time only in TypeScript
+ * (`?still`), which that version cannot be asked for (the web component's, the same script, can)
  */
 const NO_VARIANTS = STILL;
 
@@ -195,7 +195,6 @@ const caseOf = (name: string): Case => {
   const own = example === VIEWER ? VIEWER_PATH : `/examples/${example}/${queryOf(example)}${view ? `#${view}` : ''}`;
   const paths: Record<Variant, string> = {
     python: `/python-live/${base}/`,
-    'react-native': `/examples/react-native/${base}/`,
     element: `/examples/element/${base}/${queryOf(base)}`,
   };
 
@@ -229,9 +228,6 @@ export const casesToRun = (root: string, only: string[]): Case[] => {
   const variants = built.flatMap((name) => [
     ...(!NO_VARIANTS.has(name) && !PYTHON_ANSWERED.has(name) && existsSync(join(root, 'examples/python', `${name}.py`))
       ? [`${name}.python`]
-      : []),
-    ...(!NO_VARIANTS.has(name) && existsSync(join(root, 'examples/dist/react-native', name, 'main.js'))
-      ? [`${name}.react-native`]
       : []),
     ...(existsSync(join(root, 'examples/dist/element', name, 'main.js')) ? [`${name}.element`] : []),
   ]);

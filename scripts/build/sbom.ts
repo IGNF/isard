@@ -1,7 +1,7 @@
 /**
  * The software bill of materials of a release (CycloneDX 1.5, JSON), for the audit of a closed network: what each
- * package ships and what it was built from. The npm packages (`isard`, `isard-react-native`) have no dependency of
- * their own (React, React Native and three.js are their peers, the application's); `isard`'s WebAssembly modules are
+ * package ships and what it was built from. The npm package (`isard`) has no dependency of
+ * its own (React and three.js are its peers, the application's); `isard`'s WebAssembly modules are
  * compiled from the crates listed here, each one with the modules it is in (`cargo tree`, for wasm32, the features of
  * the build); `isard-map` (Python) takes its dependencies from PyPI (its lock file's, the `geo` extra optional). Run by
  * the Release workflow, the file attached to the version's GitHub release.

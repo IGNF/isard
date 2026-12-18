@@ -51,10 +51,10 @@ table of the trades: [Trades, and where their code lives](https://ideal-adventur
    lints for Rust: every public item documented, every `unsafe` justified). A Rust module's unit tests are inline at the
    end of its file, in `#[cfg(test)] mod tests { use super::*; … }` (`bun run lint` fails on a `tests.rs` under `src/`,
    `bun scripts/lint/inline-tests.ts` moves it back), a crate's integration tests in its `tests/`; the TypeScript ones in
-   each package's `test/` (`packages/typescript/test/<trade>/`, `packages/react-native/test/`; the scripts' beside them
-   in `scripts/`), the Python ones in `packages/python/tests/`. A new feature comes with its tests, its docs page and,
-   when it shows on a map, an example: in its five versions (TypeScript, React, Python, React Native, web component),
-   which the visual tests compare (see Develop and release).
+   the package's `test/` (`packages/typescript/test/<trade>/`; the scripts' and the Python widget's beside them, in
+   `scripts/` and `packages/python/js/`), the Python ones in `packages/python/tests/`. A new feature comes with its
+   tests, its docs page and, when it shows on a map, an example: in its four versions (TypeScript, React, Python, web
+   component), which the visual tests compare (see Develop and release).
 4. Commit messages say what changed, as a sentence; describe the change in `CHANGELOG.md` under `[Unreleased]`.
 
 ## Before merging into `main`

@@ -15,8 +15,8 @@ the repository. A change that moves pixels shows here, before it is merged.
 - The test waits until the map is done (no request, no worker job and no frame for a while), then compares the map's
   canvas with `tests/visual/baseline/<example>.png` (pixelmatch): more than 0.5 % of pixels differing fails. An
   example on a closed network also fails if it reaches another origin than it allows.
-- Each example's Python, React Native and web component versions are drawn too and compared with the TypeScript
-  version's picture: `<example>.python`, `<example>.react-native`, `<example>.element`. A change made in one version
+- Each example's Python and web component versions are drawn too and compared with the TypeScript version's
+  picture: `<example>.python`, `<example>.element`. A change made in one version
   only fails, naming the version that drifted. The Python versions' states are made once before the tests, with
   [uv](https://docs.astral.sh/uv/); without it they are skipped.
 

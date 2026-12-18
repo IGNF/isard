@@ -20,8 +20,6 @@ periods in 24 years; stepped, each has its turn. Drag the slider, a notch a peri
 
 <<< @/../examples/python/time-series.py [Python]
 
-<<< @/../examples/react-native/time-series/main.tsx [React Native]
-
 <<< @/../examples/element/time-series/index.html [Web component]
 
 <<< @/../examples/element/time-series/main.ts [Web component (script)]
