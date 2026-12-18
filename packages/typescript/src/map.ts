@@ -8,7 +8,6 @@
 
 import { ClipVolumeHandles } from './analysis/clip-volume.ts';
 import { drawSights, LineOfSight, measureSight, type SightHost } from './analysis/sight.ts';
-import { applyViewshed, viewshedObservers } from './analysis/viewshed.ts';
 import { BasemapLayers } from './cartography/basemap-layers.ts';
 import { seaOf } from './cartography/basemaps.ts';
 import {
@@ -109,7 +108,6 @@ import type {
   SwipeOptions,
   TerrainModel,
   TerrainOptions,
-  ViewshedOptions,
 } from './types.ts';
 import { controlOf } from './ui/control-spec.ts';
 import { AttributionControl, type Control, type ControlPosition } from './ui/controls.ts';
@@ -584,8 +582,6 @@ export class GeoMap extends GeoMapApi {
     this.applySwipe();
     // A street-level eye stays one in the new engine
     if (eye) this.setFirstPerson(eye);
-    // What the old engine drew over the scene: the viewshed, the sun's shadows
-    if (this.viewshed) this.setViewshed(this.viewshed);
     this.inScene.forEach((item) => {
       item.attach(this.engine);
     });
@@ -873,8 +869,6 @@ export class GeoMap extends GeoMapApi {
     this.emit('time', { time: new Date(this.clock.time), playing: this.clock.playing });
   }
 
-  /** The viewshed set, set again in a new engine */
-  private viewshed: ViewshedOptions | readonly ViewshedOptions[] | undefined;
   /** The effects and the followed WFS, given again to a new engine */
   private readonly inScene = new Set<InScene>();
   /** The lines of sight drawn, given again to a new engine */
@@ -897,21 +891,6 @@ export class GeoMap extends GeoMapApi {
 
     this.engine.setSun(azimuth, altitude, opacity, night);
     this.requestRender();
-  }
-
-  /** Tints what can be seen from a point and what is hidden from it, within a range, all around or within a cone
-   * (`direction`): the relief, extrusions, 3D Tiles and models hide what lies behind them. The relief within the
-   * observers' ranges is loaded for them, finer near them, wherever the view is (an observer off screen); the
-   * extrusions, 3D Tiles and models only as the map loaded them for its view. On a map without any of them (no
-   * `terrain`, no buildings) nothing hides anything: the whole range is seen. Several observers (16 at most): what
-   * any of them sees is seen, what is hidden from all those that reach it is hidden, in the colors and opacity of
-   * the first. Undefined or none removes it; an observer without a `position` as `[longitude, latitude]` throws, the
-   * viewshed left as it was */
-  setViewshed(options: ViewshedOptions | readonly ViewshedOptions[] | undefined): void {
-    const observers = viewshedObservers(options);
-
-    this.viewshed = options;
-    if (applyViewshed(this.engine, observers)) this.requestRender();
   }
 
   /**

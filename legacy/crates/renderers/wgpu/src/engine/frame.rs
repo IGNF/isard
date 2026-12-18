@@ -250,11 +250,7 @@ impl Engine {
             );
         }
         // What reads the camera's depth of the solid scene
-        if let Some(depth) = self.scene_depth.as_ref().map(|d| d.color.clone())
-            && self.wants_viewshed()
-        {
-            self.prepare_viewshed(view, (w, h), &depth);
-        }
+        self.prepare_viewshed(view, (w, h), self.scene_depth.as_ref().map(|d| d.image));
         self.prepare_imagery(view, (w, h), self.scene_depth.as_ref().map(|d| d.image));
         self.prepare_sights(view, (w, h));
         self.prepare_effects(view);
@@ -603,8 +599,11 @@ impl Engine {
                     .zip(self.sun_view.as_ref())
                     .map(|(shadows, sun)| shadows.drawn(sun)),
                 analyses: isard_graphic_engine::renderer::frame::SceneAnalyses {
-                    observer_depths: self.viewshed_depths(),
-                    outlines: self.map.sights.lists(),
+                    observer_depths: self.map.viewshed.observer_depths(),
+                    comparisons: self.map.viewshed.comparisons(),
+                    // The lines of sight, then the viewshed's cones
+                    outlines: [self.map.sights.lists(), self.map.viewshed.outlines()].concat(),
+                    tints: self.map.viewshed.tints(),
                 },
                 depth_copy: depth_copy.as_ref().map(isard_scene::depth_copy::DepthCopy::listed),
                 clip: self.map.clip_in(view),
@@ -664,12 +663,11 @@ impl Engine {
                 // its six
                 Id::ViewshedDepths => {
                     let name = node_name(id);
-                    let faces: Vec<_> = walked
+                    let nodes = walked
                         .iter()
-                        .filter(|drawn| drawn.parts.iter().any(|part| Some(part.node) == name))
-                        .collect();
+                        .filter(|drawn| drawn.parts.iter().any(|part| Some(part.node) == name));
 
-                    self.encode_viewshed(&mut encoder, &encode, parts.as_mut(), &faces);
+                    self.encode_viewshed(&mut encoder, &encode, parts.as_mut(), nodes);
                 }
                 // Each projector's depth of the solid scene, drawn from its view (the walk's nodes, in its order)
                 Id::ProjectorDepths => {
@@ -910,9 +908,9 @@ impl Engine {
                         pass.part(Part::Projectors);
                         draw_images(&mut pass, &projected.lists);
                     }
-                    if self.wants_viewshed() {
+                    if let Some(tints) = images.get(4).filter(|part| !part.lists.is_empty()) {
                         pass.part(Part::Viewshed);
-                        self.draw_viewshed(pass.render());
+                        draw_images(&mut pass, &tints.lists);
                     }
                 }
                 // The features' ids the effects read: drawn by them, first (`effects::encode_ids`)
@@ -1269,6 +1267,54 @@ impl Engine {
         let _drawn = commands.pass(&target.pass(), |pass| {
             self.encode_depth_lists(pass.raw(), drawn, &encode);
         });
+    }
+
+    /// Records the viewshed's nodes of the walk, in its order: each face of an observer's cube (the solid scene's depth
+    /// from its view, the faces' groups in turn), then the observer's comparison into the accumulation, drawn from its
+    /// list as any list of the scene
+    fn encode_viewshed<'a>(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        encode: &Encode,
+        mut parts: Option<&mut timing::FrameParts>,
+        nodes: impl Iterator<Item = &'a isard_graphic_engine::renderer::graph::Drawn<'a, View>>,
+    ) {
+        let mut face_groups = self.viewshed_views.iter();
+
+        for drawn in nodes {
+            let is_face = drawn
+                .parts
+                .iter()
+                .all(|part| part.pass == isard_graphic_engine::renderer::draw::Pass::Depth);
+
+            if is_face {
+                if let Some(group) = face_groups.next() {
+                    self.encode_depth_from_point(
+                        encoder,
+                        encode,
+                        (parts.as_deref_mut(), Part::Viewshed),
+                        (drawn, group),
+                    );
+                }
+                continue;
+            }
+
+            let Some(target) = &drawn.target else {
+                continue;
+            };
+            let mut commands = WgpuCommands::new(encoder, (&self.shared.memory, &self.shared.backend));
+            let views = isard_graphic_engine::renderer::encode::NodeViews {
+                view: encode.view_uniforms,
+                picks: &[],
+                copies: &[],
+            };
+
+            commands.time_next(parts.as_deref_mut().and_then(|parts| parts.next(Part::Viewshed)));
+            // A target freed this frame: nothing drawn into it
+            let _drawn = commands.pass(&target.pass(), |pass| {
+                crate::render::draw::encode_node(pass, drawn, views, &self.shared);
+            });
+        }
     }
 
     /// Records the lists of a depth node of the walk (the sun's map, the camera's depth, a projector's) seen with

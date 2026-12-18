@@ -1178,7 +1178,7 @@ pub fn reflected(shader: &Shader) -> Option<Reflected> {
                 ("fragment_compare".to_owned(), vec![true, true, true]),
             ],
         },
-        Shader::ViewshedTint => Reflected {
+        Shader::ViewshedTint | Shader::ViewshedVolume => Reflected {
             resources: vec![
                 (0, 0, Binding::Uniforms(32)),
                 (
@@ -1189,8 +1189,7 @@ pub fn reflected(shader: &Shader) -> Option<Reflected> {
             ],
             uses: vec![
                 ("vertex_screen".to_owned(), vec![false, false]),
-                ("fragment_tint".to_owned(), vec![true, true]),
-                ("fragment_volume".to_owned(), vec![true, true]),
+                ("fragment_filter".to_owned(), vec![true, true]),
             ],
         },
         Shader::Outline => Reflected {

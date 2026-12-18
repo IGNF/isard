@@ -3,7 +3,6 @@
 //! in `frame`, the sun's shadows and the night in `scene`, what is under the pointer in `picking`, the analyses in
 //! `analysis`, the images and videos in the scene in `imagery`; here the engine itself.
 
-mod analysis;
 mod camera;
 mod frame;
 mod imagery;
@@ -126,8 +125,8 @@ pub struct Engine {
     swipe: Option<Swipe>,
     /// The copies of the scene's depth read back, what is under a screen point (`surface`)
     depth_copy: RefCell<Option<isard_scene::depth_copy::DepthCopy>>,
-    /// What can be seen from points (`setViewshed`)
-    viewshed: Option<analysis::viewshed::Viewshed>,
+    /// The views' groups of the faces of the viewshed's observers' cubes, six an observer (`Map::viewshed`)
+    viewshed_views: Vec<crate::render::shared::view::ViewGroup>,
     /// The panorama the page set and the projectors' depth (`setPanorama`); the videos and photos in the scene are
     /// layers (`addSceneImage`)
     imagery: imagery::Imagery,
@@ -259,7 +258,7 @@ impl Engine {
             probe: None,
             feature_styles: std::collections::HashMap::new(),
             probe_target: None,
-            viewshed: None,
+            viewshed_views: Vec::new(),
             imagery: imagery::Imagery::default(),
             copied_images: Vec::new(),
             timing: None,

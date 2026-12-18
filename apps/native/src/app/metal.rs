@@ -922,8 +922,8 @@ impl Drawing {
             now,
             moving,
         };
-        // The relief round the projectors loaded, off the view too
-        let (around, heights) = projectors_relief(map, &self.scene_images, &view);
+        // The relief round the projectors and the viewshed's observers loaded, off the view too
+        let (around, heights) = observed_relief(map, &self.scene_images, &view);
         let (steps, loading) = map.prepare_slots(gpu, &ctx, (&around, heights), &mut hooks);
         let loading = loading || hooks.placing;
 
@@ -975,11 +975,28 @@ impl Drawing {
             );
         }
 
+        // The viewshed's passes: each observer's eye on the relief as drawn under it
+        if map.viewshed.wanted() {
+            let relief = isard_engine::map::relief_ground(&map.terrain);
+            let terrain = map.terrain.is_some();
+            let probe = self.probe.get_or_insert_with(Default::default);
+            let ground = |lon, lat| probe.relief_drawn((lon, lat), (&relief, terrain), now).0;
+            let exaggeration = map.terrain.as_ref().map(|(_, e)| f64::from(*e));
+
+            map.viewshed.prepare(
+                gpu,
+                (&view, size, ratio as f32),
+                self.targets.camera_depth(),
+                (ground, exaggeration),
+            );
+        }
+
         // The ground's groups and the layers in their order, each layer laid as its state says
         let ground = ground_lists(map, &steps, &view);
         let layers = scene_lists(map, &steps, &ground);
         let depth_copy = self.depth_copy.borrow();
-        let observed_relief = map.observed_relief(self.scene_images.iter().any(|image| image.observer().is_some()));
+        let observing = map.viewshed.wanted() || self.scene_images.iter().any(|image| image.observer().is_some());
+        let observed_relief = map.observed_relief(observing);
         let scene = Scene {
             view: &view,
             backdrop: Some(self.backdrop.listed()),
@@ -987,10 +1004,12 @@ impl Drawing {
             copies: &[],
             ground: Vec::new(),
             shadows: Some(self.shadows.drawn(&sun_view)),
-            // The lines of sight's outlines; the viewshed's cubes are the web's until its passes are the renderer's
+            // The viewshed's passes; the lines of sight's outlines, then the viewshed's cones'
             analyses: SceneAnalyses {
-                observer_depths: Vec::new(),
-                outlines: map.sights.lists(),
+                observer_depths: map.viewshed.observer_depths(),
+                comparisons: map.viewshed.comparisons(),
+                outlines: [map.sights.lists(), map.viewshed.outlines()].concat(),
+                tints: map.viewshed.tints(),
             },
             depth_copy: depth_copy.as_ref().map(DepthCopy::listed),
             clip: map.clip_in(&view),
@@ -1171,15 +1190,20 @@ fn images_of<'a>(
     )
 }
 
-/// The relief round the projectors throwing an image within their ranges (`relief_tiles`, as the web engine's
-/// `observed_relief`): its mesh's tiles and the elevation tiles they take their heights from; none on flat ground
-fn projectors_relief(map: &MetalMap, images: &[SceneImage], view: &CameraView) -> (Vec<TileId>, Vec<TileId>) {
+/// The relief round the projectors throwing an image and the viewshed's observers within their ranges
+/// (`relief_tiles`, as the web engine's `observed_relief`): its mesh's tiles and the elevation tiles they take their
+/// heights from; none on flat ground
+fn observed_relief(map: &MetalMap, images: &[SceneImage], view: &CameraView) -> (Vec<TileId>, Vec<TileId>) {
     let Some((terrain, _)) = &map.terrain else {
         return (Vec::new(), Vec::new());
     };
     let projectors = images.iter().filter_map(SceneImage::observer).map(Reach::from);
 
-    relief_tiles(projectors, view.body.circumference(), terrain.options.max_z)
+    relief_tiles(
+        map.viewshed.reaches().chain(projectors),
+        view.body.circumference(),
+        terrain.options.max_z,
+    )
 }
 
 /// The ground's list of each stack of rasters among `steps` (none for a layer's), from `view`

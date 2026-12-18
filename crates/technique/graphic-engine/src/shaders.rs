@@ -100,8 +100,10 @@ pub enum Shader<'a> {
     Scene,
     /// A viewshed's comparison over the screen
     ViewshedCompare,
-    /// A viewshed's tint over the screen
+    /// A viewshed's tint, a filter over the frame (the hook `filter_color`)
     ViewshedTint,
+    /// A viewshed's coverage volume, a filter over the frame (the hook `filter_color`)
+    ViewshedVolume,
     /// The outline of a viewshed or of the sights over the screen
     Outline,
     /// Images in the scene
@@ -175,6 +177,7 @@ impl Shader<'_> {
             Self::Scene => "scene",
             Self::ViewshedCompare => "viewshed compare",
             Self::ViewshedTint => "viewshed tint",
+            Self::ViewshedVolume => "viewshed volume",
             Self::Outline => "outline",
             Self::Quads => "quads",
             Self::Projectors => "projectors",
@@ -299,7 +302,16 @@ impl Shader<'_> {
                 include_str!("shaders/scene.wgsl")
             ),
             Self::ViewshedCompare => screen(include_str!("shaders/analysis/viewshed/compare.wgsl")),
-            Self::ViewshedTint => screen(include_str!("shaders/analysis/viewshed/tint.wgsl")),
+            Self::ViewshedTint => filter(&format!(
+                "{}\n{}",
+                include_str!("shaders/analysis/viewshed/accumulation.wgsl"),
+                include_str!("shaders/analysis/viewshed/tint.wgsl")
+            )),
+            Self::ViewshedVolume => filter(&format!(
+                "{}\n{}",
+                include_str!("shaders/analysis/viewshed/accumulation.wgsl"),
+                include_str!("shaders/analysis/viewshed/volume.wgsl")
+            )),
             Self::Outline => screen(include_str!("shaders/analysis/viewshed/outline.wgsl")),
             Self::Quads => format!("{view}\n{}", include_str!("shaders/media/quads.wgsl")),
             Self::Projectors => screen(include_str!("shaders/media/projectors.wgsl")),
@@ -604,6 +616,12 @@ fn vector(own: &str) -> String {
 }
 
 /// A pass over the screen of the analyses and the projectors (after `viewshed/screen.wgsl`)
+/// A filter over the frame: `hook` fills `filter_color` (its fixed signature in `shaders/shared/filter.wgsl`) and
+/// declares what it reads; the module draws a triangle over the screen with the color the hook gives each pixel
+fn filter(hook: &str) -> String {
+    screen(&format!("{hook}\n{}", include_str!("shaders/shared/filter.wgsl")))
+}
+
 fn screen(own: &str) -> String {
     format!(
         "{COMMON}\n{}\n{own}",

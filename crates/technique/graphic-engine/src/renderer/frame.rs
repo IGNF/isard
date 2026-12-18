@@ -247,22 +247,30 @@ pub struct Scene<'a, View> {
     pub analyses: SceneAnalyses<'a, View>,
 }
 
-/// What the analyses of the scene draw in a frame (a viewshed, the lines of sight): the solid scene's depth drawn from
-/// each face of the observers' cubes before the frame (`Id::ViewshedDepths`), as a projector's is; the outlines in
-/// space over the frame once its layers are drawn (`Id::Overlays`, after the images laid on quads)
+/// What the analyses of the scene draw in a frame (a viewshed, the lines of sight). Before the frame
+/// (`Id::ViewshedDepths`), for each observer in turn: the solid scene's depth drawn from each face of its cube, as a
+/// projector's is, then its comparison off the frame (`viewshed::Viewshed`). Over the frame once its layers are drawn
+/// (`Id::Overlays`): the outlines in space after the images laid on quads, the viewshed's tint last
 pub struct SceneAnalyses<'a, View> {
     /// Each face's view and the target its depth of the solid scene is drawn into (a layer of the cube:
     /// `Target::layer`), the observers in turn, six faces each
     pub observer_depths: Vec<(&'a View, Target<'a>)>,
+    /// Each observer's comparison of its cube with the camera's depth, a list each, drawn into its own target
+    /// (`Resources::offscreen`) after the observer's six faces: one cube serves the observers in turn
+    pub comparisons: Lists<'a>,
     /// The outlines' lists (`outlines::Outlines`)
     pub outlines: Lists<'a>,
+    /// The viewshed's tint and coverage volume, over everything
+    pub tints: Lists<'a>,
 }
 
 impl<View> Default for SceneAnalyses<'_, View> {
     fn default() -> Self {
         Self {
             observer_depths: Vec::new(),
+            comparisons: Vec::new(),
             outlines: Vec::new(),
+            tints: Vec::new(),
         }
     }
 }
@@ -472,15 +480,12 @@ pub fn walk<'a, View>(scene: &Scene<'a, View>, targets: &'a Targets) -> Vec<Draw
                     });
                 }
             }
-            // The solid scene from each face of the observers' cubes, then from each projector, into their depths
-            Id::ViewshedDepths => {
-                let depths = &scene.analyses.observer_depths;
-
-                nodes.extend(depths_from_points(scene, &solid, node.name, depths));
-            }
+            // The solid scene from each face of the observers' cubes and each observer's comparison, then the solid
+            // scene from each projector, into their depths
+            Id::ViewshedDepths => nodes.extend(observers(scene, &solid, node.name)),
             Id::ProjectorDepths => nodes.extend(depths_from_points(scene, &solid, node.name, &scene.images.depths)),
             // What is laid over the scene into the frame's pass, after the layers: the images on quads, the outlines,
-            // the panoramas' images, the projectors', four parts in this order while there is one
+            // the panoramas' images, the projectors', the viewshed's tint, five parts in this order while there is one
             Id::Overlays => {
                 if let Some(frame) = nodes.iter_mut().find(|n| n.target.is_none()) {
                     frame.parts.extend(overlays(scene, node.name));
@@ -575,8 +580,36 @@ fn depths_from_points<'a, View>(
         .collect()
 }
 
-/// The parts laid over the frame: the images on quads, the outlines, the panoramas' images, the projectors', in this
-/// order; none when all are empty; `name` the graph's node's
+/// The viewshed's nodes before the frame, the observers in turn: the solid scene's depth from the six faces of an
+/// observer's cube (`depths_from_points`), then its comparison with the camera's depth, drawn from the camera into its
+/// own target; `name` the graph's node's
+fn observers<'a, View>(scene: &Scene<'a, View>, solid: &Lists<'a>, name: &'static str) -> Vec<Drawn<'a, View>> {
+    let analyses = &scene.analyses;
+    let faces = depths_from_points(scene, solid, name, &analyses.observer_depths);
+    let mut nodes = Vec::with_capacity(faces.len() + analyses.comparisons.len());
+    let mut faces = faces.into_iter();
+
+    for &comparison in &analyses.comparisons {
+        nodes.extend(faces.by_ref().take(6));
+        nodes.extend(comparison.resources.offscreen(comparison.list).map(|target| Drawn {
+            view: scene.view,
+            off_camera: false,
+            clip: NO_CLIP,
+            target: Some(target),
+            parts: vec![Part {
+                node: name,
+                pass: Pass::Offscreen,
+                lists: vec![comparison],
+                copies: &[],
+            }],
+        }));
+    }
+
+    nodes
+}
+
+/// The parts laid over the frame: the images on quads, the outlines, the panoramas' images, the projectors', the
+/// viewshed's tint, in this order; none when all are empty; `name` the graph's node's
 fn overlays<'a, View>(scene: &Scene<'a, View>, name: &'static str) -> Vec<Part<'a, View>> {
     let images = &scene.images;
     let parts = [
@@ -584,6 +617,7 @@ fn overlays<'a, View>(scene: &Scene<'a, View>, name: &'static str) -> Vec<Part<'
         &scene.analyses.outlines,
         &images.panoramas,
         &images.projected,
+        &scene.analyses.tints,
     ];
 
     if parts.iter().all(|lists| lists.is_empty()) {
@@ -1072,6 +1106,12 @@ mod tests {
         let solid = Layer::new(Material::Points { lit: false }, None);
         let quad = Layer::new(Material::Quad, None);
         let outline = Layer::new(Material::Outline { faint: false }, None);
+        let accumulation = (
+            made(TargetFormat::Colors),
+            made(TargetFormat::Colors),
+            made(TargetFormat::Depth),
+        );
+        let compared = Layer::new(Material::ViewshedCompare, Some(&accumulation));
 
         let view = View;
         let (face, projector) = (View, View);
@@ -1097,7 +1137,9 @@ mod tests {
                         ..depth_target((&cube, &depth))
                     },
                 )],
+                comparisons: vec![(&compared.list, &compared as &dyn Resources).into()],
                 outlines: vec![(&outline.list, &outline as &dyn Resources).into()],
+                ..SceneAnalyses::default()
             },
         };
         let targets = Targets::default();
@@ -1114,8 +1156,66 @@ mod tests {
         assert!(node_from(&face) < node_from(&projector), "the observers' faces first");
         assert_eq!(nodes[node_from(&face)].target.as_ref().map(|t| t.layer), Some(3));
         assert_eq!(nodes[node_from(&face)].parts[0].node, "viewshed depths");
-        // The quads', the outlines, the panoramas' (none), the projectors' (none)
-        assert_eq!(laid, [1, 1, 0, 0]);
+        // The quads', the outlines, the panoramas' (none), the projectors' (none), the viewshed's tint (none)
+        assert_eq!(laid, [1, 1, 0, 0, 0]);
+    }
+
+    /// A layer's list and what its handles name, as a scene takes them
+    fn listed<'a>(layer: &'a Layer<'a>) -> Listed<'a> {
+        (&layer.list, layer as &dyn Resources).into()
+    }
+
+    #[test]
+    fn each_observers_comparison_follows_its_six_faces_and_the_tint_is_laid_last() {
+        let gpu = Numbers::default();
+        let made = |format| gpu.target(format, (8, 8)).expect("a target");
+        let depth = made(TargetFormat::Depth);
+        let accumulation = (
+            made(TargetFormat::Colors),
+            made(TargetFormat::Colors),
+            made(TargetFormat::Depth),
+        );
+        let cube = gpu
+            .target_layers(TargetFormat::Packed, (8, 8), 6, false)
+            .expect("a cube");
+        let solid = Layer::new(Material::Points { lit: false }, None);
+        let compared = [
+            Layer::new(Material::ViewshedCompare, Some(&accumulation)),
+            Layer::new(Material::ViewshedCompare, Some(&accumulation)),
+        ];
+        let tint = Layer::new(Material::ViewshedTint, None);
+
+        let (view, face) = (View, View);
+        let scene = Scene {
+            view: &view,
+            backdrop: None,
+            ground: Vec::new(),
+            copies: &[],
+            layers: vec![listed(&solid)],
+            shadows: None,
+            depth_copy: None,
+            clip: NO_CLIP,
+            images: SceneImages::default(),
+            analyses: SceneAnalyses {
+                observer_depths: (0..12).map(|_| (&face, depth_target((&cube, &depth)))).collect(),
+                comparisons: compared.iter().map(listed).collect(),
+                tints: vec![listed(&tint)],
+                ..SceneAnalyses::default()
+            },
+        };
+        let targets = Targets::default();
+        let nodes = walk(&scene, &targets);
+        let before_the_frame: Vec<Pass> = nodes
+            .iter()
+            .take_while(|node| node.target.is_some())
+            .map(|node| node.parts[0].pass)
+            .collect();
+        let observer = [[Pass::Depth; 6].as_slice(), &[Pass::Offscreen]].concat();
+        let frame = nodes.iter().find(|n| n.target.is_none()).expect("the frame");
+        let last = frame.parts.last().expect("the tint's part");
+
+        assert_eq!(before_the_frame, [observer.clone(), observer].concat());
+        assert_eq!(last.lists[0].list.draws()[0].material, Material::ViewshedTint);
     }
 
     #[test]
@@ -1160,9 +1260,10 @@ mod tests {
         assert!(depth_of_projector < at, "drawn before the frame");
         assert_eq!(nodes[depth_of_projector].parts[0].pass, Pass::Depth);
         assert!(nodes[depth_of_projector].off_camera);
-        // The layers, then the quads', the outlines (none), the panoramas' (none) and the projectors'
+        // The layers, then the quads', the outlines (none), the panoramas' (none), the projectors' and the viewshed's
+        // tint (none)
         assert_eq!(frame.parts[0].lists.len(), 1);
-        assert_eq!(images, [1, 0, 0, 1]);
+        assert_eq!(images, [1, 0, 0, 1, 0]);
         assert!(frame.parts[1..].iter().all(|p| p.node == "overlays"));
     }
 

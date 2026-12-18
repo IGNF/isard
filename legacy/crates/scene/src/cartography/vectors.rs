@@ -804,6 +804,9 @@ impl Resources for VectorLayer {
             | Material::HeatBlur
             | Material::HeatLay
             | Material::DepthCopy
+            | Material::ViewshedCompare
+            | Material::ViewshedTint
+            | Material::ViewshedVolume
             | Material::Panorama
             | Material::Projector
             | Material::Quad

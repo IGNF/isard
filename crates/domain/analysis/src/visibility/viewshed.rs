@@ -1,16 +1,73 @@
-//! Viewshed: what can be seen from points. What the page sets (the observers, each within its range, all around or one
-//! way only, and the look of the result), where an observer's eye stands in the local frame, the planes of its cube of
-//! depths, and the segments of its cone's outline drawn in 3D. The engines draw the cube and compare with it
+//! Viewshed: what can be seen from points. What the page sets (`ViewshedOptions`: the observers, each within its
+//! range, all around or one way only, and the look of the result), read and checked here (`Settings`); the relief
+//! loaded round the observers (`relief_tiles`); and a frame's passes declared as plain data (`Settings::frame`): where
+//! each observer's eye stands in the camera's local frame, the views of its cube's faces, what is compared and the
+//! colors. This crate draws nothing: `isard_graphic_engine::renderer::viewshed` runs the passes, on every backend
 
-use glam::DVec2;
+use glam::{DVec2, DVec3};
 use isard_geodesy::crs::mercator;
+use isard_graphic_engine::renderer::outlines::Band;
+use isard_graphic_engine::renderer::viewshed::{Coverage, Observed, Passes};
+use isard_map::camera::View;
+use isard_map::camera::cube::face_view;
 pub use isard_map::camera::observer::{Cone, Eye, Observer};
 use isard_map::camera::tiles::TileId;
+use serde::Deserialize;
+use serde_json::Value;
 
 /// Observers at most
 pub const OBSERVERS: usize = 16;
+/// The color of what is seen, without one given
+const VISIBLE: &str = "#2f9e44";
+/// The color of what is hidden, without one given
+const HIDDEN: &str = "#e03131";
+/// CSS pixels across the cones' outline
+const OUTLINE_WIDTH: f32 = 2.5;
 
-/// What the page set: the observers and the look of the result
+/// What can be seen from a point (`GeoMap.setViewshed`); with several observers, the colors, the opacity, the cone's
+/// color, the altitude and the volume are the first one's
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(isard_api, api(interface))]
+pub struct ViewshedOptions {
+    /// The observer
+    #[cfg_attr(isard_api, api(required, ts = "LonLat"))]
+    pub position: Vec<f64>,
+    /// Metres above the ground (default 1.7, eye level)
+    pub height: Option<f64>,
+    /// Metres around the observer that are tinted (default 1000)
+    pub range: Option<f64>,
+    /// A CSS color for what is seen (default `#2f9e44`)
+    pub visible_color: Option<String>,
+    /// A CSS color for what is hidden (default `#e03131`)
+    pub hidden_color: Option<String>,
+    /// How strongly the colors tint the scene, multiplied into it so that its textures and shading stay, 0-1 (default
+    /// 0.7)
+    pub opacity: Option<f64>,
+    /// A CSS color for the cone drawn in 3D (one way only): its fan through the axis, at the eye's height and tilted
+    /// with it, from the eye to the range; solid where nothing hides it, faint behind the scene; none by default
+    pub cone_color: Option<String>,
+    /// To look one way only (a camera, a lookout), degrees clockwise from north; all around without it
+    pub direction: Option<f64>,
+    /// Degrees above the horizon the cone looks, negative below (default 0)
+    pub tilt: Option<f64>,
+    /// Angle of view across, degrees (default 60)
+    pub fov: Option<f64>,
+    /// Angle of view up and down, degrees (default 40)
+    pub vertical_fov: Option<f64>,
+    /// A coverage at this altitude (metres above sea level) in place of the scene's tint: the plane at that altitude
+    /// (the shell round the globe) tinted where an observer sees it and where one reaches it hidden by the relief, the
+    /// buildings or the 3D Tiles (a radar's coverage of an aircraft flying there; the elevation limits by `tilt` and
+    /// `verticalFov`, the azimuth's by `direction` and `fov`), left out under the relief
+    pub altitude: Option<f64>,
+    /// The space within reach drawn in 3D as a haze, up to the scene (default false): what an observer sees of it in
+    /// `visibleColor`, what the relief, the buildings or the 3D Tiles hide in `hiddenColor`, fainter, the surfaces
+    /// tinted as without it (a radar's coverage volume; the limits in elevation by `tilt` and `verticalFov`, in azimuth
+    /// by `direction` and `fov`)
+    pub volume: Option<bool>,
+}
+
+/// What the page set, checked: the observers and the look of the result
 #[derive(Clone, Debug)]
 pub struct Settings {
     /// The points the view is taken from
@@ -32,46 +89,193 @@ pub struct Settings {
     pub volume: bool,
 }
 
+/// One observer of the page's `given`, checked: an object with its position as `[longitude, latitude]`; `which` names
+/// it in the message
+fn observer_options(given: &Value, which: &str) -> Result<ViewshedOptions, String> {
+    if !given.is_object() {
+        return Err(format!(
+            "isard: setViewshed takes an observer, {{ position: [longitude, latitude] }}, or an array of them; its \
+             {which} is {given}"
+        ));
+    }
+
+    let position = given.get("position");
+    let degrees: Vec<f64> = position
+        .and_then(Value::as_array)
+        .map(|numbers| numbers.iter().take(2).filter_map(Value::as_f64).collect())
+        .unwrap_or_default();
+
+    if degrees.len() < 2 || degrees[1].abs() > 90.0 {
+        let shown = position.map_or_else(|| "undefined".to_owned(), Value::to_string);
+
+        return Err(format!(
+            "isard: setViewshed's {which} needs its position as [longitude, latitude] in degrees, not {shown}"
+        ));
+    }
+
+    serde_json::from_value(given.clone()).map_err(|e| format!("isard: setViewshed's {which}: {e}"))
+}
+
 impl Settings {
-    /// From the page's numbers: 8 per observer (16 at most): longitude, latitude (degrees), metres above the ground,
-    /// range (metres), then to look one way only heading, tilt, angles of view across and up (degrees), the heading
-    /// NaN to look all around; the colors seen and hidden (RGB 0-1), the opacity, the outline's color (RGB 0-1, or
-    /// empty)
-    #[must_use]
-    pub fn new(observers: &[f64], visible: &[f32], hidden: &[f32], opacity: f32, outline: &[f32]) -> Self {
-        let rgb = |c: &[f32]| [0, 1, 2].map(|i| c.get(i).copied().unwrap_or(0.0).clamp(0.0, 1.0));
-        let finite = |v: f64, default: f64| if v.is_finite() { v } else { default };
-        let observers = observers
-            .as_chunks::<8>()
-            .0
+    /// What the page gave `setViewshed`, read: one observer (`ViewshedOptions`) or a list of them, `OBSERVERS` at
+    /// most, none for an empty list; the numbers kept within what can be drawn, the colors read by `rgb` (a CSS
+    /// color's red, green and blue, None when it is not one: the engine's reader)
+    ///
+    /// # Errors
+    ///
+    /// When an observer is not an object with its position as `[longitude, latitude]` in degrees (`{ lng, lat }`, a
+    /// bare `[lon, lat]`), or a color is not a CSS color
+    pub fn from_json(json: &str, rgb: impl Fn(&str) -> Option<[f32; 3]>) -> Result<Self, String> {
+        let given: Value = serde_json::from_str(json).map_err(|e| format!("isard: setViewshed: {e}"))?;
+        // A list of observers; a list of numbers is a bare position, refused as one observer
+        let list = match given {
+            Value::Array(list) if list.is_empty() || !list.iter().all(Value::is_number) => list,
+            one => vec![one],
+        };
+        let options = list
             .iter()
-            .take(OBSERVERS)
-            .map(|o| Observer {
-                position: DVec2::new(finite(o[0], 0.0), finite(o[1], 0.0).clamp(-85.0, 85.0)),
-                height: finite(o[2], 1.7).clamp(0.0, 10_000.0),
-                range: finite(o[3], 1000.0).clamp(1.0, 100_000.0),
-                cone: o[4].is_finite().then(|| Cone {
-                    heading: o[4],
-                    tilt: finite(o[5], 0.0).clamp(-89.0, 89.0),
-                    across: finite(o[6], 60.0).clamp(1.0, 179.0),
-                    up: finite(o[7], 40.0).clamp(1.0, 179.0),
-                }),
+            .enumerate()
+            .map(|(rank, observer)| {
+                let which = if list.len() > 1 {
+                    format!("observer {rank}")
+                } else {
+                    "observer".to_owned()
+                };
+
+                observer_options(observer, &which)
+            })
+            .collect::<Result<Vec<ViewshedOptions>, String>>()?;
+        let color = |css: &str| rgb(css).ok_or_else(|| format!("isard: setViewshed: `{css}` is not a CSS color"));
+        let look = options.first();
+        let of_look = |read: fn(&ViewshedOptions) -> Option<&str>| look.and_then(read);
+
+        Ok(Self {
+            observers: options.iter().take(OBSERVERS).map(observer).collect(),
+            visible: color(of_look(|o| o.visible_color.as_deref()).unwrap_or(VISIBLE))?,
+            hidden: color(of_look(|o| o.hidden_color.as_deref()).unwrap_or(HIDDEN))?,
+            opacity: look.and_then(|o| o.opacity).unwrap_or(0.7).clamp(0.0, 1.0) as f32,
+            outline: of_look(|o| o.cone_color.as_deref()).map(color).transpose()?,
+            altitude: look.and_then(|o| o.altitude).filter(|altitude| altitude.is_finite()),
+            volume: look.and_then(|o| o.volume).unwrap_or(false),
+        })
+    }
+
+    /// A frame's passes seen from `view`: each observer's eye over the relief (`ground`: its altitude under a point,
+    /// longitude and latitude in degrees, 0 without), the views of its cube's faces, what is compared and the colors.
+    /// `exaggeration` is the relief's (None: the map has none; a coverage's altitude is raised as the relief is);
+    /// `pixel_ratio` device pixels a CSS pixel, for the outline's width
+    #[must_use]
+    pub fn frame(
+        &self,
+        view: &View,
+        mut ground: impl FnMut(f64, f64) -> f64,
+        exaggeration: Option<f64>,
+        pixel_ratio: f32,
+    ) -> Frame {
+        let eyes: Vec<Eye> = self
+            .observers
+            .iter()
+            .map(|observer| observer.eye(view, ground(observer.position.x, observer.position.y)))
+            .collect();
+        let faces: Vec<[View; 6]> = eyes
+            .iter()
+            .map(|eye| std::array::from_fn(|face| face_view(view, eye.eye, face as u32, eye.near, eye.far)))
+            .collect();
+        let observers = self
+            .observers
+            .iter()
+            .zip(&eyes)
+            .zip(&faces)
+            .map(|((observer, eye), faces)| Observed {
+                eye: eye.eye,
+                range: eye.range,
+                planes: (eye.near, eye.far),
+                per_metre: eye.per_metre,
+                faces: faces.each_ref().map(|face| face.view_proj),
+                cone: observer.cone.map(|cone| (cone.axes(), cone.tangents())),
             })
             .collect();
+        let outline = self.outline.and_then(|color| {
+            let mut segments = Vec::new();
 
-        Self {
-            observers,
-            visible: rgb(visible),
-            hidden: rgb(hidden),
-            opacity: if opacity.is_finite() {
-                opacity.clamp(0.0, 1.0)
-            } else {
-                0.5
+            for (observer, eye) in self.observers.iter().zip(&eyes) {
+                if let Some(cone) = &observer.cone {
+                    cone.outline(eye.eye, eye.range, &mut segments);
+                }
+            }
+
+            (!segments.is_empty()).then_some(Band {
+                segments,
+                color,
+                width: OUTLINE_WIDTH * pixel_ratio,
+            })
+        });
+
+        Frame {
+            passes: Passes {
+                observers,
+                inverse: view.inverse,
+                flat: exaggeration.is_none() && view.globe.factor <= 0.0,
+                coverage: coverage(
+                    view,
+                    self.altitude.map(|altitude| altitude * exaggeration.unwrap_or(1.0)),
+                ),
+                volume: self.volume,
+                visible: self.visible,
+                hidden: self.hidden,
+                opacity: self.opacity,
             },
-            outline: (outline.len() >= 3).then(|| rgb(outline)),
-            altitude: None,
-            volume: false,
+            faces,
+            outline,
         }
+    }
+}
+
+/// A frame of the viewshed, declared: nothing here is the GPU's
+pub struct Frame {
+    /// The passes as the renderer takes them (`renderer::viewshed::Viewshed::prepare`)
+    pub passes: Passes,
+    /// The views the solid scene's depth is drawn from, six an observer: the faces of its cube
+    pub faces: Vec<[View; 6]>,
+    /// The cones' edges drawn in 3D with the outlines, if they are
+    pub outline: Option<Band>,
+}
+
+/// One observer of the page as the engine keeps it, its numbers within what can be drawn
+fn observer(options: &ViewshedOptions) -> Observer {
+    let finite = |value: Option<f64>, default: f64| value.filter(|v| v.is_finite()).unwrap_or(default);
+
+    Observer {
+        position: DVec2::new(options.position[0], options.position[1].clamp(-85.0, 85.0)),
+        height: finite(options.height, 1.7).clamp(0.0, 10_000.0),
+        range: finite(options.range, 1000.0).clamp(1.0, 100_000.0),
+        cone: options
+            .direction
+            .filter(|heading| heading.is_finite())
+            .map(|heading| Cone {
+                heading,
+                tilt: finite(options.tilt, 0.0).clamp(-89.0, 89.0),
+                across: finite(options.fov, 60.0).clamp(1.0, 179.0),
+                up: finite(options.vertical_fov, 40.0).clamp(1.0, 179.0),
+            }),
+    }
+}
+
+/// What the observers' sight is compared on, in the local frame of `view`: the scene's surfaces, or with an `altitude`
+/// (metres, as the relief's altitudes) the plane at it, the shell round the globe
+fn coverage(view: &View, altitude: Option<f64>) -> Coverage {
+    let Some(altitude) = altitude else {
+        return Coverage::Surfaces;
+    };
+    let center = isard_geodesy::crs::lon_lat(view.center);
+    let at = view.geodetic(DVec3::new(center.x, center.y, altitude));
+
+    if view.globe.factor > 0.0 {
+        let sphere = view.sphere_center();
+
+        Coverage::Shell(sphere, (at - sphere).length())
+    } else {
+        Coverage::Plane(at.z)
     }
 }
 
@@ -229,38 +433,81 @@ pub fn relief_tiles(
 mod tests {
     use super::*;
 
+    /// A CSS color of the tests: `#rrggbb` only
+    fn rgb(css: &str) -> Option<[f32; 3]> {
+        let hex = u32::from_str_radix(css.strip_prefix('#')?, 16).ok()?;
+
+        Some([16, 8, 0].map(|shift| ((hex >> shift) & 0xff) as f32 / 255.0))
+    }
+
     #[test]
-    fn observers_from_numbers() {
-        let s = Settings::new(
-            &[
-                2.0,
-                48.0,
-                f64::NAN,
-                500.0,
-                90.0,
-                10.0,
-                60.0,
-                40.0,
-                3.0,
-                47.0,
-                2.0,
-                100.0,
-                f64::NAN,
-                0.0,
-                0.0,
-                0.0,
-            ],
-            &[0.0, 1.0, 0.0],
-            &[2.0],
-            f32::NAN,
-            &[],
-        );
+    fn observers_read_from_the_pages_object_with_their_defaults() {
+        let json = r##"[
+            { "position": [2, 48], "range": 500, "direction": 90, "tilt": 10, "hiddenColor": "#ff0000",
+              "height": null },
+            { "position": [3, 47], "height": 2, "range": 100, "visibleColor": "#0000ff" }
+        ]"##;
+        let s = Settings::from_json(json, rgb).expect("two observers");
 
         assert_eq!(s.observers.len(), 2);
         assert!((s.observers[0].height - 1.7).abs() < 1e-12);
         assert!(s.observers[0].cone.is_some() && s.observers[1].cone.is_none());
+        assert_eq!(
+            s.observers[0].cone.map(|cone| (cone.across, cone.up)),
+            Some((60.0, 40.0))
+        );
+        // The look is the first observer's
         assert_eq!(s.hidden, [1.0, 0.0, 0.0]);
-        assert!((s.opacity - 0.5).abs() < 1e-6 && s.outline.is_none());
+        assert_eq!(s.visible, rgb(VISIBLE).unwrap_or_default());
+        assert!((s.opacity - 0.7).abs() < 1e-6 && s.outline.is_none() && !s.volume);
+    }
+
+    #[test]
+    fn one_observer_alone_and_none_for_an_empty_list() {
+        let one = Settings::from_json(r#"{ "position": [6, 45], "altitude": 2500, "volume": true }"#, rgb);
+        let none = Settings::from_json("[]", rgb);
+
+        assert_eq!(
+            one.as_ref().map(|s| (s.observers.len(), s.altitude, s.volume)),
+            Ok((1, Some(2500.0), true))
+        );
+        assert_eq!(none.map(|s| s.observers.len()), Ok(0));
+    }
+
+    #[test]
+    fn an_observer_without_its_position_as_longitude_and_latitude_is_refused_with_what_is_expected() {
+        let refused = |json: &str| Settings::from_json(json, rgb).expect_err("refused");
+
+        for json in [
+            r#"{ "lng": 6, "lat": 45 }"#,
+            r#"{ "position": { "lng": 6, "lat": 45 } }"#,
+            r#"{ "position": [6] }"#,
+            r#"{ "position": [6, 95] }"#,
+            "[6, 45]",
+        ] {
+            assert!(refused(json).contains("[longitude, latitude]"), "{json}");
+        }
+        assert!(refused(r#"[{ "position": [6, 45] }, {}]"#).contains("observer 1 "));
+        assert!(refused(r#"{ "position": [6, 45], "visibleColor": "grass" }"#).contains("not a CSS color"));
+    }
+
+    #[test]
+    fn a_frame_declares_six_faces_an_observer_its_coverage_and_its_cones_outline() {
+        let json = r##"[
+            { "position": [2.35, 48.85], "direction": 90, "coneColor": "#ffffff", "altitude": 300 },
+            { "position": [2.36, 48.85] }
+        ]"##;
+        let settings = Settings::from_json(json, rgb).expect("two observers");
+        let view = isard_map::camera::Camera::new(2.35, 48.85, 14.0).view();
+        let frame = settings.frame(&view, |_, _| 0.0, None, 2.0);
+
+        assert_eq!(frame.faces.len(), 2);
+        assert_eq!(frame.passes.observers.len(), 2);
+        assert!(frame.passes.flat && !frame.passes.volume);
+        assert!(matches!(frame.passes.coverage, Coverage::Plane(height) if height > 0.0));
+        assert!(frame.passes.observers[0].cone.is_some() && frame.passes.observers[1].cone.is_none());
+        assert_eq!(frame.passes.observers[0].faces[2], frame.faces[0][2].view_proj);
+        assert_eq!(frame.outline.map(|band| band.width), Some(5.0));
     }
 
     fn radar(range: f64) -> Observer {
