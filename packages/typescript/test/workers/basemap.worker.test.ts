@@ -1110,7 +1110,7 @@ describe('cache', () => {
 });
 
 describe("the map's other layers", () => {
-  test('a tile reprojected from the images of its plan, kept for the next tiles; straight alpha', async () => {
+  test("a tile's source images laid into its mosaic, kept for the next tiles", async () => {
     tiles.set('https://eq/0/0/0.jpg', Uint8Array.of(1));
     tiles.set('https://eq/0/1/0.jpg', Uint8Array.of(1));
 
@@ -1129,21 +1129,19 @@ describe("the map's other layers", () => {
     };
     const answer = await ask({ type: 'reproject', job, cached: 16 });
 
-    expect(answer).toMatchObject({ image: { width: 256 } });
+    expect(answer).toMatchObject({ image: { transferred: true } });
 
-    // Both drawn into the mosaic, read back, the tile made of its pixels as they are
+    // Both drawn into the mosaic, given whole (the GPU draws the tile from it)
     const canvas = FakeCanvas.all.at(-1);
 
     expect(canvas?.ops.filter(([name]) => name === 'drawImage').map(([, [, ...rect]]) => rect)).toEqual([
       [0, 0, 256, 256],
       [256, 0, 256, 256],
     ]);
-    expect(bitmaps.at(-1)?.options).toEqual({ premultiplyAlpha: 'none' });
-
     const fetched = bitmaps.length;
 
     await ask({ type: 'reproject', job, cached: 16 });
-    expect(bitmaps.length).toBe(fetched + 1);
+    expect(bitmaps.length).toBe(fetched);
 
     // Nothing at all there: no image
     const none = { ...job, sources: [{ ...sources[0], url: 'https://none/0/0/0.jpg' }] };

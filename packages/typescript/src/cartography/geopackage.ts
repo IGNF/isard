@@ -16,8 +16,8 @@ import { prepareGeodesy } from '../geodesy/module.ts';
 import { crsOfWkt } from '../geodesy/wkt.ts';
 import type { Layer } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
+import type { TileMatrix, TileMatrixSet } from '../services/services.api.ts';
 import { geoPackageFile, geoPackageTileOf } from './geopackage-tiles.ts';
-import type { TileGrid, TileGridMatrix } from './grid.ts';
 import type { RasterLayer } from './raster.api.ts';
 
 /** A table of the file, as `gpkg_contents` lists it */
@@ -36,8 +36,8 @@ export interface GeoPackage {
   contents(): Promise<GeoPackageContent[]>;
   /** The CRS of an SRS id of the file */
   crs(srsId: number): Promise<CrsLike>;
-  /** A tile table's grid, in its CRS: the map reprojects it (`addRaster({ url, grid })`) */
-  grid(table: string): Promise<TileGrid>;
+  /** A tile table's grid and its CRS: the map reprojects it (`addRaster({ url, grid, crs })`) */
+  grid(table: string): Promise<{ grid: TileMatrixSet; crs: CrsLike }>;
   /** A tile's bytes by its level and position (rows from the north), undefined where there is none */
   tile(table: string, z: number, x: number, y: number): Promise<Uint8Array<ArrayBuffer> | undefined>;
   /** A feature table's rows as GeoJSON features in longitudes and latitudes, their other columns their properties */
@@ -101,8 +101,8 @@ export const geoPackageOf = (file: SqliteFile): GeoPackage => {
       const matrices = (await all('gpkg_tile_matrix', (row) => row))
         .filter((row) => text(row.table_name) === table)
         .map(
-          (row): TileGridMatrix => ({
-            id: number(row.zoom_level),
+          (row): TileMatrix => ({
+            id: String(number(row.zoom_level)),
             resolution: number(row.pixel_x_size),
             resolutionY: number(row.pixel_y_size),
             origin,
@@ -113,7 +113,10 @@ export const geoPackageOf = (file: SqliteFile): GeoPackage => {
           }),
         );
 
-      return { crs: await crs(number(set.srs_id)), matrices };
+      const srsId = number(set.srs_id);
+
+      // Its CRS given as `crs`: one of the file's own (its WKT) is not a name
+      return { grid: { crs: `GPKG:${srsId}`, matrices }, crs: await crs(srsId) };
     },
     tile: (table, z, x, y) => geoPackageTileOf(file, table, z, x, y),
     features: async (table) => {
@@ -186,7 +189,7 @@ export const geoPackageLayers = async (
     tables.map(async (table) =>
       map.addRaster({
         url: `gpkg://${url}/${encodeURIComponent(table)}/{z}/{x}/{y}`,
-        grid: await file.grid(table),
+        ...(await file.grid(table)),
         ...(options.opacity === undefined ? {} : { opacity: options.opacity }),
         ...(options.attribution ? { attribution: options.attribution } : {}),
         ...(options.before ? { before: options.before } : {}),

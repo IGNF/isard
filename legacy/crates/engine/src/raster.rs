@@ -19,6 +19,7 @@
 
 pub mod blank;
 mod fetch;
+mod sources;
 
 pub use fetch::Pixels;
 pub use isard_layers::relief::{terrain_geoid, terrain_levels};
@@ -31,6 +32,7 @@ use isard_core::raster::mask::{Cover, Mask};
 use isard_graphic_engine::renderer::ground::{Clock, GroundSource, Look};
 use isard_graphic_engine::renderer::pages::Sample;
 use isard_layers::relief::altitudes as relief;
+use isard_layers::xyz::reprojection::{Matrix, Plan, Reprojection, SourceCrs};
 use isard_layers::xyz::{download, template};
 use isard_map::camera::View;
 use isard_map::camera::tiles::TileId;
@@ -72,6 +74,79 @@ pub struct Relief {
     pub credits: Vec<String>,
 }
 
+/// A source in another grid than Web Mercator (`isard_layers::xyz::reprojection`): its grid and its CRS, each Web
+/// Mercator tile planned as it is asked for
+pub struct Grid {
+    /// Its levels and bounds, ready to plan tiles
+    pub reprojection: Reprojection,
+    /// Its CRS, converting the points of each plan
+    crs: RefCell<Box<dyn SourceCrs>>,
+    /// The source images its tiles were drawn from lately, for the next ones
+    sources: sources::SourceImages,
+}
+
+impl Grid {
+    /// The grid of `matrices` over `bounds` (longitudes and latitudes) in `crs`
+    #[must_use]
+    pub fn new(matrices: Vec<Matrix>, bounds: Option<[f64; 4]>, mut crs: Box<dyn SourceCrs>) -> Self {
+        Self {
+            reprojection: Reprojection::new(matrices, bounds, crs.as_mut()),
+            crs: RefCell::new(crs),
+            sources: sources::SourceImages::default(),
+        }
+    }
+
+    /// The map zooms its levels span (`Reprojection::zooms`)
+    pub fn zooms(&self) -> (u8, u8) {
+        self.reprojection.zooms(self.crs.borrow_mut().as_mut())
+    }
+
+    /// Whether the source reaches past Web Mercator's tiles towards a pole: its polar caps are drawn
+    #[must_use]
+    pub fn reaches_caps(&self) -> bool {
+        self.reprojection.reaches_cap(true) || self.reprojection.reaches_cap(false)
+    }
+
+    /// The mosaic of a polar cap's image (the north or the south pole, `size` pixels a side) from the source at
+    /// `template`, drawn by the GPU as a tile of the grid is (`Reprojection::plan_cap`)
+    ///
+    /// # Errors
+    ///
+    /// `Fetch::Missing` where the source has nothing there, else as a tile's sources fail
+    pub async fn cap(
+        &self,
+        template: &str,
+        north: bool,
+        size: u32,
+        abort: &crate::host::Abort,
+    ) -> Result<crate::host::Mosaic<crate::host::Image>, Fetch> {
+        let plan = self
+            .reprojection
+            .plan_cap(template, north, f64::from(size), self.crs.borrow_mut().as_mut())
+            .ok_or(Fetch::Missing)?;
+        let responded = Cell::new(false);
+        let request = crate::host::TileRequest {
+            url: template,
+            abort,
+            responded: &responded,
+            reload: false,
+            urgent: false,
+        };
+
+        fetch::mosaic(&plan, &self.sources, &Rc::from([]), &request).await
+    }
+
+    /// The plan of Web Mercator tile `tile` of `size` pixels from the source at `template`; none where it has nothing
+    fn plan(&self, template: &str, tile: TileId, size: u32) -> Option<Plan> {
+        self.reprojection.plan_tile(
+            template,
+            (tile.z, tile.x, tile.y),
+            f64::from(size),
+            self.crs.borrow_mut().as_mut(),
+        )
+    }
+}
+
 /// What a raster source loads and how it is shown, from the page (`addRaster`, `addRelief`…)
 pub struct RasterOptions {
     /// Template: `{z}`, `{x}`, `{y}` (WMTS, XYZ) or `{bbox}` (WMS `GetMap` in EPSG:3857, `ArcGIS` `exportImage`: west,
@@ -95,6 +170,9 @@ pub struct RasterOptions {
     /// Promise<ImageBitmap | null>`, or `Promise<Float32Array | null>` of 256 × 256 altitudes for the relief (null: no
     /// tile here; a rejection: an error worth a retry)
     pub loader: Option<TileLoader>,
+    /// Its tiles in another grid than Web Mercator: each Web Mercator tile planned from the grid's source tiles at
+    /// `url` (`grid_tile_url`'s template), fetched and drawn by the GPU; None: Web Mercator tiles
+    pub grid: Option<Rc<Grid>>,
     /// The server's blank tiles (a 200 for a place without data: white images past an orthophoto's border), each
     /// its byte length and the FNV-1a 64 of its bytes: such an answer counts as no tile, its ancestor standing in. The
     /// Géoplateforme's are known (`blank`)
@@ -406,20 +484,43 @@ impl<C> RasterSource<C> {
                     self.tiles.masks_mut().push(Job::Clear(slot));
                     return;
                 }
-                // Left out whole too: an image fetched before the mask changed
-                match self.mask.as_ref().map(|m| (m.cover(tile), m.outside)) {
-                    Some((Cover::Cut { vertices, counts }, outside)) => self.tiles.masks_mut().push(Job::Cut {
+                self.push_mask(tile, slot);
+            }
+            Pixels::Mosaic(mosaic) => {
+                match mosaic.picture(memory) {
+                    Ok(picture) => self.tiles.masks_mut().push(Job::Reproject {
                         slot,
-                        vertices,
-                        counts,
-                        outside,
+                        mosaic: picture,
+                        mesh: std::mem::take(&mut mosaic.mesh),
                     }),
-                    Some((Cover::Cleared, _)) => self.tiles.masks_mut().push(Job::Clear(slot)),
-                    Some((Cover::Kept, _)) | None => {}
+                    Err(error) => {
+                        static REPORTED: std::sync::Once = std::sync::Once::new();
+
+                        REPORTED
+                            .call_once(|| crate::host::warn(&format!("isard: a reprojected tile not drawn ({error})")));
+                        self.tiles.masks_mut().push(Job::Clear(slot));
+                        return;
+                    }
                 }
+                self.push_mask(tile, slot);
             }
             Pixels::Empty => self.tiles.masks_mut().push(Job::Clear(slot)),
             Pixels::Heights(_) => unreachable!("an elevation tile installed above"),
+        }
+    }
+
+    /// The layer's mask applied to the tile just put into `slot`; left out whole too: an image fetched before the mask
+    /// changed
+    fn push_mask(&mut self, tile: TileId, slot: u16) {
+        match self.mask.as_ref().map(|m| (m.cover(tile), m.outside)) {
+            Some((Cover::Cut { vertices, counts }, outside)) => self.tiles.masks_mut().push(Job::Cut {
+                slot,
+                vertices,
+                counts,
+                outside,
+            }),
+            Some((Cover::Cleared, _)) => self.tiles.masks_mut().push(Job::Clear(slot)),
+            Some((Cover::Kept, _)) | None => {}
         }
     }
 
@@ -442,6 +543,11 @@ impl<C> RasterSource<C> {
         let (geoid, no_data) = (self.options.geoid, relief::no_data(&self.options.body));
         let size = self.options.size as u32;
         let loader = self.options.loader.clone();
+        // A tile of another grid: planned now, its source tiles fetched with it
+        let plan = self.options.grid.as_ref().map(|grid| {
+            grid.plan(&self.options.url, tile, size)
+                .map(|plan| (plan, Rc::clone(grid)))
+        });
         let blank = Rc::clone(&self.blank);
         let decoders = Rc::clone(&self.decoders);
         // A page's loader answers at once: only its whole time counts
@@ -461,6 +567,11 @@ impl<C> RasterSource<C> {
                     tile,
                     url: &url,
                     loader: loader.as_ref(),
+                    grid: match &plan {
+                        None => fetch::GridTile::Mercator,
+                        Some(Some((plan, grid))) => fetch::GridTile::Planned(plan, &grid.sources),
+                        Some(None) => fetch::GridTile::Outside,
+                    },
                     relief: elevation.as_ref().map(|relief| (relief, geoid, no_data)),
                     image: (size, &blank),
                     decoders: &decoders,
@@ -645,6 +756,7 @@ impl<C> RasterSource<C> {
                 geoid: terrain_geoid(Some(resolved.geoid), &body),
                 size: isard_layers::relief::SIDE as i32,
                 loader: None,
+                grid: None,
                 blank: Rc::from([]),
             },
             Look {
@@ -747,6 +859,7 @@ mod tests {
             geoid: false,
             size: 256,
             loader: None,
+            grid: None,
             blank: Rc::from([]),
         };
         let look = Look {

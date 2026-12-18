@@ -152,7 +152,7 @@
       ]
     },
     "addRaster": {
-      "doc": "Raster tiles in Web Mercator; `url` holds {z}, {x} and {y}, and `{time}` for a series, replaced by `time` (the\ntime shown, as the server takes it: `isard_layers::xyz::template::at_time`). `size`: side of the tiles' textures (256 by\ndefault); `loader`: draws each tile instead of fetching `url`, `(z, x, y, signal) => Promise<ImageBitmap |\nnull>`, an image of `size` × `size` (null: nothing there); `ground: false`: draped on 3D layers only; `caps`:\ndraws its polar caps, past Web Mercator's tiles, `(pole, size, signal) => Promise<ImageBitmap | null>` (`pole` 0\nthe north, 1 the south: an azimuthal view of it to 85.05°, `size` pixels a side); `blank`: the server's blank\ntiles, counted as no tile (three numbers each: byte length, high and low words of the FNV-1a 64 of the bytes)",
+      "doc": "Raster tiles in Web Mercator, or in another `grid`; `url` holds {z}, {x} and {y} (or `{bbox}`, `{width}`,\n`{height}` for a WMS: `isard_layers::xyz::template`), and `{time}` for a series, replaced by `time` (the time\nshown, as the server takes it: `isard_layers::xyz::template::at_time`). `min_z`, `max_z`: its zooms (default\n0 and 19, or those its grid spans: `Grid::zooms`). `size`: side of the tiles' textures (256 by default);\n`loader`: draws each tile instead of fetching `url`, `(z, x, y, signal) => Promise<ImageBitmap | Mosaic |\nnull>`, an image of `size` × `size` or the mosaic of another grid's tile (`{ image, mesh }`, drawn by the GPU;\nnull: nothing there); `ground: false`: draped on 3D layers only; `grid`: the grid its tiles are in where it is\nnot Web Mercator's (`host::SourceGrid`), each Web Mercator tile and its polar caps planned from it, their source\ntiles fetched and drawn by the GPU; `blank`: the server's blank tiles, counted as no tile (three numbers each:\nbyte length, high and low words of the FNV-1a 64 of the bytes)",
       "params": [
         {
           "name": "url",
@@ -164,11 +164,11 @@
         },
         {
           "name": "min_z",
-          "type": "u8"
+          "type": "Option<u8>"
         },
         {
           "name": "max_z",
-          "type": "u8"
+          "type": "Option<u8>"
         },
         {
           "name": "opacity",
@@ -191,8 +191,8 @@
           "type": "Option<bool>"
         },
         {
-          "name": "caps",
-          "type": "Option<crate::host::CapLoader>"
+          "name": "grid",
+          "type": "Option<crate::host::SourceGrid>"
         },
         {
           "name": "blank",
@@ -5673,6 +5673,7 @@
         },
         {
           "api": {
+            "check": "checkMask",
             "companion": "maskChanged",
             "convert": "sendMask",
             "setting": "mask"
@@ -5744,7 +5745,7 @@
           "api": {
             "ts": "CrsLike"
           },
-          "doc": "The CRS of a COG whose CRS is not built in (`proj4('EPSG:2056')`, or a name registered)",
+          "doc": "The CRS of a COG whose CRS is not built in, or of a `grid` whose CRS is not a name (`proj4('EPSG:2056')`, or a\nname registered; default the grid's)",
           "name": "crs",
           "type": "Option<Page>"
         },
@@ -5752,7 +5753,7 @@
           "api": {
             "ts": "RasterGrid"
           },
-          "doc": "Tile grid of `url` (default 'mercator'); with 'equirectangular', `minZoom` and `maxZoom` are levels of that grid;\nwith a `TileGrid`, they are map zooms, by default those its matrices span",
+          "doc": "Tile grid of `url` (default 'mercator'); with 'equirectangular', `minZoom` and `maxZoom` are levels of that grid;\nwith a `TileMatrixSet`, they are map zooms, by default those its matrices span",
           "name": "grid",
           "type": "Option<Page>"
         },
@@ -7263,6 +7264,12 @@
           "doc": "The size of a pixel, CRS units",
           "name": "resolution",
           "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "The height of a pixel, CRS units, where it is not square (a `GeoPackage`'s tiles; default `resolution`)",
+          "name": "resolution_y",
+          "type": "Option<f64>"
         },
         {
           "api": {
@@ -9598,6 +9605,27 @@
         }
       ],
       "returns": "Result<String, JsError>"
+    },
+    {
+      "api": {
+        "function": true,
+        "internal": true,
+        "module": "map",
+        "returns": "import('../services/services.api.ts').TileMatrixSet | undefined"
+      },
+      "async": false,
+      "doc": "The Géoplateforme's Lambert-93 tile matrix set `name` of 5 or 10 cm (`2154_10cm_6_20`), as `addRaster`'s `grid`\ntakes it (`TileMatrixSet`); undefined for another set. Made as a plain object, not through JSON: the map module\nstays without `serde_json` (`scripts/build/size.ts`)",
+      "export": "geoplateformeGrid",
+      "flags": [],
+      "kind": "function",
+      "name": "lambert93_grid",
+      "params": [
+        {
+          "name": "name",
+          "type": "&str"
+        }
+      ],
+      "returns": "JsValue"
     },
     {
       "api": {

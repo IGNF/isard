@@ -16,6 +16,8 @@ isard-graphic-engine = { path = "../../../crates/technique/graphic-engine" }
 # The GPU's memory port the layers write through
 isard-rhi = { path = "../../../crates/systems/rhi" }
 isard-layers = { path = "../../../crates/domain/layers", features = ["tiles3d", "lidar", "fields"] }
+# The source tiles of a tile of another grid fetched together (`raster::fetch`)
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 isard-data = { path = "../../../crates/technique/data" }
 # The scene's layers, their state without a GPU
 isard-scene = { path = "../scene" }

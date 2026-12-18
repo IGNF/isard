@@ -47,10 +47,8 @@ export {
   IGN_PRESETS,
   type IgnPreset,
   LIDAR_HD_FOOTPRINTS,
-  lambert93Grid,
 } from './cartography/geoplateforme.ts';
 export { DEFAULT_FONT, GLYPHS_URL } from './cartography/glyphs.ts';
-export type { TileGrid, TileGridMatrix } from './cartography/grid.ts';
 export type { ImageOptions, Pixels, SpriteIcon } from './cartography/icons.ts';
 export {
   blockPixels,

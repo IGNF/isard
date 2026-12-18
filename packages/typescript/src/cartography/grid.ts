@@ -1,13 +1,13 @@
 /**
- * Rasters in another tile grid, the loading half: a WMTS-like tile matrix set in any CRS (Lambert-93, UTM, longitudes
- * and latitudes…), or a WMS asked for a box in that CRS, reprojected into the Web Mercator tiles the engine draws.
- * Each Mercator tile is planned by the reprojection module (`bindings/reprojection` on
+ * Rasters in another tile grid planned by the page, until slices 13.4 and 13.6 port them: a Cloud-Optimized GeoTIFF's
+ * levels (`cogloader.ts`) and a NITF image's (`nitflayer.ts`), whose source tiles the workers draw (a range of the
+ * file, an image's blocks). Every other raster of another grid is planned by the engine (`isard_engine::raster::Grid`,
+ * `addRaster`'s `grid`). Each Mercator tile is planned by the reprojection module (`bindings/reprojection` on
  * `isard_layers::xyz::reprojection`: the source tiles it spans, and where 17 × 17 of its points fall in their mosaic),
- * those points projected by the geodesy module. That module's bytes are embedded in the package
- * (`wasm/isard_reprojection_wasm.js`) and compiled with the first grid resolved (`reprojectionModule()`), so that a map
- * without a raster of another grid never pays for them; the page's alone, as the map module. The drawing
- * (`resample.ts`) is done by a worker of the map, or in the page without workers. Until the engine plans the tiles it
- * wants itself (slice 13.3).
+ * those points projected by the geodesy module; the GPU draws the tile from its sources' mosaic. That module's bytes
+ * are embedded in the package (`wasm/isard_reprojection_wasm.js`) and compiled with the first such grid resolved
+ * (`reprojectionModule()`), the page's alone. The sources are fetched and laid into a mosaic (`resample.ts`) by a
+ * worker of the map, or in the page without workers.
  */
 import {
   type ApplicationCrs,
@@ -20,10 +20,10 @@ import {
 import { bytesOfBase64 } from '../util/base64.ts';
 import { initSync, TileReprojection } from '../wasm/isard_reprojection.js';
 import embedded from '../wasm/isard_reprojection_wasm.js';
-import { type Job, type Placed, resampler } from './resample.ts';
+import { type Job, type Mosaic, type Placed, resampler } from './resample.ts';
 
-/** One level of a `TileGrid`, as the reprojection takes it (most fields optional); a `TileMatrix` read by the services
- * module (`wmtsGrid`, `ogcMapTiles`, `parseTileMatrixSet`) is one, written here for the same reason as `TileGrid` */
+/** @internal One level of a `TileGrid`, as the page's planning takes it (most fields optional); a `TileMatrix` of the
+ * services module is one */
 export interface TileGridMatrix {
   /** What replaces {z} in the URL (the `TILEMATRIX` of a WMTS; default the index of the matrix in the grid) */
   id?: string | number;
@@ -45,11 +45,8 @@ export interface TileGridMatrix {
 }
 
 /**
- * A raster's tile grid in a CRS of its own, reprojected into Web Mercator by the map: `matrices` for tiles ({z}, {x},
- * {y} in the URL: matrix, column, row, rows from the north), none for a WMS whose URL has `{bbox}` (the box of each
- * Mercator tile in that CRS: minimum x, minimum y, maximum x, maximum y, asked for at the tile's size). A
- * `TileMatrixSet` read by the services module (`wmtsGrid`, `ogcMapTiles`) is one; written here, not imported from
- * `services.api.ts`, until the engine plans the tiles itself (slice 13.3)
+ * @internal A tile grid as the page's planning takes it (a COG's, a NITF image's) and the workers read a vector source
+ * in another grid (`regrid.ts`): a `TileMatrixSet` whose CRS may be the application's object; until slices 13.4–13.6
  */
 export interface TileGrid {
   /** `'EPSG:2154'`, another built-in or registered name, or an object with `forward` and `inverse` (proj4's) */
@@ -91,7 +88,7 @@ export interface Resolved {
   forward: (points: Float64Array) => void;
   inverse: (points: Float64Array) => void;
   plan: TileReprojection;
-  /** Its levels, as the grid gave them (none for the equirectangular preset, whose levels are the reprojection module's) */
+  /** Its levels, as the grid gave them */
   matrices: TileGridMatrix[];
   bounds: [number, number, number, number] | undefined;
   /** The source of tile `col`, `row` of matrix `id` (a COG's: a range of its file), undefined where there is none; by
@@ -132,21 +129,6 @@ export const resolveGrid = (grid: TileGrid): Resolved => {
   return { ...crs, plan: new TileReprojection(ids, numbers, bounds, crs.forward), matrices, bounds: grid.bounds };
 };
 
-/** Tiles in longitudes and latitudes, two 256-pixel tiles side by side at level 0, rows from the north (NASA's Trek,
- * WorldCRS84Quad), levels `minLevel` to `maxLevel` ({z} is the level), ready to plan tiles */
-export const equirectangularGrid = (minLevel: number, maxLevel: number): Resolved => {
-  reprojectionModule();
-
-  const crs = conversions(getCrs('EPSG:4326'));
-
-  return {
-    ...crs,
-    plan: TileReprojection.equirectangular(minLevel, maxLevel, crs.forward),
-    matrices: [],
-    bounds: undefined,
-  };
-};
-
 /** A plan of the reprojection module as the drawing takes it, the grid's own tiles (a COG's ranges) in it; null for none */
 const job = (g: Resolved, planned: (Omit<Job, 'sources'> & { sources: PlannedSource[] }) | undefined): Job | null => {
   if (!planned) return null;
@@ -171,11 +153,6 @@ const job = (g: Resolved, planned: (Omit<Job, 'sources'> & { sources: PlannedSou
 export const planTile = (g: Resolved, url: string, z: number, x: number, y: number, size: number): Job | null =>
   job(g, g.plan.planTile(url, z, x, y, size, g.forward));
 
-/** The plan of a polar cap's image (`pole` 0 the north, 1 the south; `size` pixels a side) from a source of URL
- * template `url` in grid `g`; null where the source does not reach past Web Mercator's tiles */
-export const planCap = (g: Resolved, url: string, pole: 0 | 1, size: number): Job | null =>
-  job(g, g.plan.planCap(url, pole, size, g.forward));
-
 /**
  * The map zooms a grid's matrices span (the pixel size of the finest and of the coarsest, two levels coarser, where
  * the tiles still fit a mosaic), measured at the middle of its bounds, or of its coarsest matrix
@@ -186,14 +163,10 @@ export const gridZooms = (g: Resolved): { minZoom: number; maxZoom: number } => 
   return { minZoom, maxZoom };
 };
 
-/** Draws a Mercator tile `z`/`x`/`y`: its image, null where the source has nothing; rejects on errors */
-type Draw = (z: number, x: number, y: number, signal: AbortSignal) => Promise<ImageBitmap | null>;
+/** The mosaic of Mercator tile `z`/`x`/`y`, null where the source has nothing; rejects on errors */
+type Draw = (z: number, x: number, y: number, signal: AbortSignal) => Promise<Mosaic | null>;
 
-/** Draws a polar cap (`pole` 0 the north, 1 the south) at `size` pixels a side: its image, null where the source has
- * nothing there; rejects on errors */
-export type CapDraw = (pole: number, size: number, signal: AbortSignal) => Promise<ImageBitmap | null>;
-
-/** A planned tile drawn in a worker; undefined when the map has no workers (drawn in the page) */
+/** A planned tile's sources laid into its mosaic in a worker; undefined when the map has no workers (in the page) */
 export type RemoteReprojection = (
   job: Job,
   tile: [z: number, x: number, y: number],
@@ -201,8 +174,8 @@ export type RemoteReprojection = (
 ) => Promise<ImageBitmap | null> | undefined;
 
 /**
- * A raster loader drawing Web Mercator tiles of `size` pixels from a source of URL template `url` in tile grid `grid`:
- * planned here, drawn in a worker of the map through `remote` when it can, else in the page
+ * A raster loader of Web Mercator tiles of `size` pixels from a source of URL template `url` in tile grid `grid`:
+ * planned here, their sources laid into a mosaic in a worker of the map through `remote` when it can, else in the page
  */
 export const gridLoader = (url: string, grid: Resolved, size: number, remote?: RemoteReprojection): Draw => {
   const draw = drawer(remote);
@@ -214,30 +187,18 @@ export const gridLoader = (url: string, grid: Resolved, size: number, remote?: R
   };
 };
 
-/** The polar caps of a source of URL template `url` in tile grid `grid`, as `gridLoader` draws its tiles; undefined
- * where its bounds reach neither pole's cap */
-export const gridCaps = (url: string, grid: Resolved, remote?: RemoteReprojection): CapDraw | undefined => {
-  if (!grid.plan.hasCaps()) return undefined;
-
-  const draw = drawer(remote);
-
-  return async (pole, size, signal) => {
-    const planned = planCap(grid, url, pole === 0 ? 0 : 1, size);
-
-    return planned ? draw(planned, [-1, pole, 0], signal) : null;
-  };
-};
-
-/** Draws a planned image in a worker of the map through `remote` when it can, else in the page */
-const drawer = (remote: RemoteReprojection | undefined) => {
+/** Lays a planned image's sources into its mosaic in a worker of the map through `remote` when it can, else in the
+ * page */
+export const drawer = (remote: RemoteReprojection | undefined) => {
   let local: ReturnType<typeof resampler>['draw'] | undefined;
 
-  return (job: Job, key: [number, number, number], signal: AbortSignal): Promise<ImageBitmap | null> => {
-    const drawn = remote?.(job, key, signal);
+  return async (job: Job, key: [number, number, number], signal: AbortSignal): Promise<Mosaic | null> => {
+    const remoteImage = remote?.(job, key, signal);
 
-    if (drawn) return drawn;
-    local ??= resampler().draw;
+    if (!remoteImage) local ??= resampler().draw;
 
-    return local(job, signal);
+    const image = await (remoteImage ?? local?.(job, signal));
+
+    return image ? { image, mesh: job.mesh } : null;
   };
 };

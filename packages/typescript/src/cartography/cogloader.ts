@@ -7,8 +7,8 @@
 import { type CrsLike, getCrs } from '../geodesy/geodesy.api.ts';
 import { type Ramp, rampTexels } from '../util/color.ts';
 import { tileSamples, valuesOf, valuesResampler } from './cog.ts';
-import { planTile, type RemoteReprojection, type Resolved, resolveGrid, type TileGridMatrix } from './grid.ts';
-import { type Job, resampler } from './resample.ts';
+import { drawer, planTile, type RemoteReprojection, type Resolved, resolveGrid, type TileGridMatrix } from './grid.ts';
+import type { Job, Mosaic } from './resample.ts';
 import { type Cog, type CogDecoding, readCog } from './tiff.ts';
 
 /** A URL of a GeoTIFF (`.tif`, `.tiff`): read as a COG */
@@ -186,32 +186,23 @@ const opened = (url: string, crs: CrsLike | undefined, ramp: Ramp | undefined | 
   });
 
 /**
- * A raster loader of the COG at `url`: Web Mercator tiles of `size` pixels, planned here, drawn in a worker of the map
- * through `remote` when it can, else in the page. One sample is colored by `ramp` (else grey)
+ * A raster loader of the COG at `url`: Web Mercator tiles of `size` pixels, planned here, their tiles laid into a mosaic
+ * in a worker of the map through `remote` when it can, else in the page. One sample is colored by `ramp` (else grey)
  */
 export const cogRasterLoader = (
   url: string,
   { ramp, crs }: { ramp?: Ramp | undefined; crs?: CrsLike | undefined },
   size: number,
   remote?: RemoteReprojection,
-): ((z: number, x: number, y: number, signal: AbortSignal) => Promise<ImageBitmap | null>) => {
+): ((z: number, x: number, y: number, signal: AbortSignal) => Promise<Mosaic | null>) => {
   const cog = opened(url, crs, ramp);
-  const local: { draw?: ReturnType<typeof resampler>['draw'] } = {};
+  const draw = drawer(remote);
 
   return async (z, x, y, signal) => {
     const { grid, decoding } = await cog();
     const planned = planTile(grid, url, z, x, y, size);
 
-    if (!planned) return null;
-
-    const job = { ...planned, cog: decoding };
-
-    const drawn = remote?.(job, [z, x, y], signal);
-
-    if (drawn) return drawn;
-    local.draw ??= resampler().draw;
-
-    return local.draw(job, signal);
+    return planned ? draw({ ...planned, cog: decoding }, [z, x, y], signal) : null;
   };
 };
 

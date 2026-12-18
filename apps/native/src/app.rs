@@ -47,7 +47,8 @@ const HELP: &str = "isard-native: the map drawn natively (Metal, Vulkan or Direc
 
 Usage: isard-native [options]
 
-  --basemap ortho|plan     the Géoplateforme's orthophotos (default) or PLAN IGN
+  --basemap ortho|plan|plan-lambert93   the Géoplateforme's orthophotos (default), PLAN IGN, or PLAN IGN in
+                           Lambert-93 reprojected by the engine
   --center LON,LAT         where the camera looks (default 5.7245,45.1850: Grenoble)
   --zoom Z --pitch P --bearing B   (default 14.8, 70, -20)
   --night                  the night (N toggles it)
@@ -167,7 +168,8 @@ impl Options {
                     options.basemap = match args.next().as_deref() {
                         Some("ortho") => Basemap::Ortho,
                         Some("plan") => Basemap::Plan,
-                        _ => return Err("--basemap: ortho or plan".into()),
+                        Some("plan-lambert93") => Basemap::PlanLambert93,
+                        _ => return Err("--basemap: ortho, plan or plan-lambert93".into()),
                     };
                 }
                 "--center" => {

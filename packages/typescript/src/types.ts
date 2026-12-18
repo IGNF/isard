@@ -1,6 +1,5 @@
 /** Public types of the `isard` package */
 
-import type { TileGrid } from './cartography/grid.ts';
 import type { RasterLayer } from './cartography/raster.api.ts';
 import type { VectorTiles } from './cartography/vectortiles.ts';
 import type { GeometryKind } from './data/columns.ts';
@@ -12,6 +11,7 @@ import type { Layer } from './layers/layers.ts';
 import type { Clock } from './map/clock.ts';
 import type { DescribedLayer } from './map/layer-spec.ts';
 import type { QualitySettings } from './map/quality.ts';
+import type { TileMatrixSet } from './services/services.api.ts';
 import type { Json } from './style/vectorstyle.ts';
 import type { ClockOptions, GeoMapEvents, GeoMapSettings, SunOptions, TerrainEncoding } from './types.api.ts';
 
@@ -446,11 +446,11 @@ export interface FollowOptions {
 /**
  * Tile grid of a raster's URL. 'mercator': Web Mercator (XYZ, WMTS PM), the engine's own. 'equirectangular':
  * longitudes and latitudes (Plate Carrée, EPSG:4326-like), two 256 px tiles side by side at level 0, rows from the
- * north (NASA's Trek WMTS, WorldCRS84Quad). A `TileGrid`: the tile matrices of a WMTS in any CRS (Lambert-93…), or a
- * WMS asked for each tile's box in its CRS. The last two are reprojected into Web Mercator tiles by the map's workers
- * (in the page with `workers: false`).
+ * north (NASA's Trek WMTS, WorldCRS84Quad). A `TileMatrixSet`: the tile matrices of a WMTS in any CRS (Lambert-93…,
+ * `wmtsGrid`, `ogcMapTiles`, `parseTileMatrixSet`), or none for a WMS asked for each tile's box in its CRS. The last
+ * two are planned into Web Mercator tiles by the engine, their source tiles fetched together and drawn by the GPU.
  */
-export type RasterGrid = 'mercator' | 'equirectangular' | TileGrid;
+export type RasterGrid = 'mercator' | 'equirectangular' | TileMatrixSet;
 
 /** The GPU memory of a map's layers (`GeoMap.memory`), bytes */
 export interface MapMemory {

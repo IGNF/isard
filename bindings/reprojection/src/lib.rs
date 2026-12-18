@@ -1,11 +1,11 @@
-//! The reprojection module (`isard_reprojection_bg.wasm`): a raster in another grid planned for the page
-//! (`isard_layers::xyz::reprojection`). Embedded in the package and compiled with the first raster of another grid
-//! (`packages/typescript/src/cartography/grid.ts`), so that a map without one never pays for it. `cartography/grid.ts`
-//! asks the plan of each Web Mercator tile and polar cap its loader draws, the points of the plan projected by the
-//! page's geodesy module (`forward`, `inverse`: a batch of points converted in place), which holds the CRSs the
-//! application registered or computes itself. Until the engine plans the tiles it wants itself (slice 13.3).
+//! The reprojection module (`isard_reprojection_bg.wasm`): a COG's or a NITF image's grid planned for the page
+//! (`isard_layers::xyz::reprojection`), until slices 13.4 and 13.6 port them; every other raster of another grid is
+//! planned by the engine (`isard_engine::raster::Grid`). Embedded in the package and compiled with the first such
+//! grid (`packages/typescript/src/cartography/grid.ts`), so that a map without one never pays for it.
+//! `cartography/grid.ts` asks the plan of each Web Mercator tile its loader draws, the points of the plan projected by
+//! the page's geodesy module (`forward`, `inverse`: a batch of points converted in place).
 
-use isard_layers::xyz::reprojection::{CELLS, Matrix, Plan, Reprojection, SourceCrs, equirectangular};
+use isard_layers::xyz::reprojection::{CELLS, Matrix, Plan, Reprojection, SourceCrs};
 use js_sys::{Array, Float32Array, Float64Array, Function, Object, Reflect};
 use wasm_bindgen::prelude::*;
 
@@ -53,7 +53,7 @@ impl SourceCrs for PageCrs<'_> {
     }
 }
 
-/// A source's grid ready to plan Web Mercator tiles and polar caps
+/// A source's grid ready to plan Web Mercator tiles
 #[wasm_bindgen]
 pub struct TileReprojection {
     grid: Reprojection,
@@ -99,29 +99,6 @@ impl TileReprojection {
         crs.checked(Self { grid })
     }
 
-    /// Tiles in longitudes and latitudes, levels `min` to `max` (`isard_layers::xyz::reprojection::equirectangular`),
-    /// EPSG:4326's `forward`
-    ///
-    /// # Errors
-    /// What the page's `forward` threw, thrown again.
-    pub fn equirectangular(min: u8, max: u8, forward: &Function) -> Result<TileReprojection, JsValue> {
-        let mut crs = PageCrs {
-            forward,
-            inverse: None,
-            error: None,
-        };
-        let grid = Reprojection::new(equirectangular(min, max), None, &mut crs);
-
-        crs.checked(Self { grid })
-    }
-
-    /// Whether the source reaches past Web Mercator's tiles towards a pole: its polar caps are drawn
-    #[wasm_bindgen(js_name = hasCaps)]
-    #[must_use]
-    pub fn has_caps(&self) -> bool {
-        self.grid.reaches_cap(true) || self.grid.reaches_cap(false)
-    }
-
     /// The plan of Web Mercator tile `z/x/y` (`size` pixels a side) from a source of URL `template` (a `Job` of
     /// `cartography/resample.ts`, its sources' `id`, `col`, `row` added); undefined where the source has nothing
     ///
@@ -143,22 +120,6 @@ impl TileReprojection {
             error: None,
         };
         let plan = self.grid.plan_tile(template, (z, x, y), size, &mut crs);
-
-        crs.checked(plan.map_or(JsValue::UNDEFINED, |plan| self.job(&plan)))
-    }
-
-    /// The plan of a polar cap's image (`pole` 0 the north, 1 the south; `size` pixels a side), as `planTile`'s
-    ///
-    /// # Errors
-    /// What the page's `forward` threw, thrown again.
-    #[wasm_bindgen(js_name = planCap)]
-    pub fn plan_cap(&self, template: &str, pole: u8, size: f64, forward: &Function) -> Result<JsValue, JsValue> {
-        let mut crs = PageCrs {
-            forward,
-            inverse: None,
-            error: None,
-        };
-        let plan = self.grid.plan_cap(template, pole == 0, size, &mut crs);
 
         crs.checked(plan.map_or(JsValue::UNDEFINED, |plan| self.job(&plan)))
     }

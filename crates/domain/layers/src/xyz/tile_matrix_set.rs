@@ -2,7 +2,8 @@
 //! each with its cell size, its top-left corner, its tile and matrix sizes and the tiles the source has. Read from a
 //! WMTS's capabilities (`TileMatrix::from_wmts`, the capabilities themselves read by `isard-services`) or from OGC's
 //! JSON encoding (`TileMatrixSet::from_ogc_json`, as OGC API - Tiles links it from a tileset). How a tile of another
-//! grid is planned into the map's Web Mercator tiles is the reprojection's (`packages/typescript/src/cartography/grid.ts`).
+//! grid is planned into the map's Web Mercator tiles is the reprojection's (`super::reprojection`, a matrix made of a
+//! `TileMatrix` by `Matrix::from`).
 
 use isard_geodesy::crs::{WEB_MERCATOR_WORLD, epsg_code, is_geographic_epsg};
 use serde::{Deserialize, Serialize};
@@ -28,6 +29,9 @@ pub struct TileMatrix {
     pub id: String,
     /// The size of a pixel, CRS units
     pub resolution: f64,
+    /// The height of a pixel, CRS units, where it is not square (a `GeoPackage`'s tiles; default `resolution`)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resolution_y: Option<f64>,
     /// The top-left corner of tile (0, 0), CRS units (x east, y north)
     #[cfg_attr(isard_api, api(ts = "[x: number, y: number]"))]
     pub origin: [f64; 2],
@@ -85,6 +89,7 @@ impl TileMatrix {
         Self {
             id: id.to_owned(),
             resolution: scale_denominator * WMTS_PIXEL / unit,
+            resolution_y: None,
             origin: if latitude_first { [b, a] } else { [a, b] },
             tile_width: TILE_SIZE,
             tile_height: TILE_SIZE,
@@ -136,6 +141,7 @@ impl TileMatrixSet {
             matrices.push(TileMatrix {
                 id: m.id,
                 resolution: m.cell_size,
+                resolution_y: None,
                 origin: if latitude_first { [b, a] } else { [a, b] },
                 tile_width: m.tile_width.unwrap_or(TILE_SIZE),
                 tile_height: m.tile_height.unwrap_or(TILE_SIZE),

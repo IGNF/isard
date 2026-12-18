@@ -175,7 +175,10 @@ export const BUDGETS = {
   //       and the roofs' kinds made there) with main's weather and point clouds: 1079.2 KB measured          +77
   // 1191 a basemap's labels streamed with its tiles and joined by the engine (slice 16.4d: the labels' tiles at one
   //       level per source tile, the tasks of labels alone): 1133.9 KB measured                              +58
-  'isard_webgpu_bg.wasm': 1191,
+  // 1254 the rasters of another grid planned by the engine on the web (slice 13.2 and 13.3: the reprojection's plans,
+  //       the source images' cache and the polar caps there), with main's sprite sheets and videos' KLV read by the
+  //       engine: 1194.4 KB measured                                                                        +63
+  'isard_webgpu_bg.wasm': 1254,
   // isard_webgl2_bg.wasm's budget gone with the WebGL2 fallback: on the web, isard is WebGPU only (decided
   // 26/11/2026); the browsers without WebGPU get a clear error, no second engine
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */

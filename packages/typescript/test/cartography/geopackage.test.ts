@@ -122,12 +122,12 @@ describe('GeoPackage', () => {
       ['sites', 'features', 2154],
     ]);
 
-    const grid = await file.grid('ortho');
+    const { grid, crs } = await file.grid('ortho');
 
-    expect(grid.crs).toBe('EPSG:2154');
+    expect(crs).toBe('EPSG:2154');
     expect(grid.matrices).toEqual([
-      expect.objectContaining({ id: 0, resolution: 100, origin: [640000, 6875600], tileWidth: 256, matrixWidth: 1 }),
-      expect.objectContaining({ id: 1, resolution: 50, resolutionY: 50, matrixHeight: 2 }),
+      expect.objectContaining({ id: '0', resolution: 100, origin: [640000, 6875600], tileWidth: 256, matrixWidth: 1 }),
+      expect.objectContaining({ id: '1', resolution: 50, resolutionY: 50, matrixHeight: 2 }),
     ]);
     expect(await file.tile('ortho', 1, 1, 0)).toEqual(new Uint8Array([4, 2]));
     expect(await file.tile('ortho', 1, 0, 0)).toBeUndefined();

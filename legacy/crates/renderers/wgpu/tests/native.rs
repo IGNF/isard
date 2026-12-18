@@ -285,7 +285,19 @@ fn raster_over_relief() {
 
     serve(Rc::new(Server));
     set_hill(&mut engine);
-    engine.add_raster(TILES.to_owned(), None, 0, 19, 1.0, 1.0, None, None, None, None, None);
+    engine.add_raster(
+        TILES.to_owned(),
+        None,
+        Some(0),
+        Some(19),
+        1.0,
+        1.0,
+        None,
+        None,
+        None,
+        None,
+        None,
+    );
     set_camera(&mut engine, CENTER.0, CENTER.1, 10.0, 70.0, 30.0);
     draw_loaded(&mut engine);
 
@@ -308,7 +320,19 @@ fn raster_alone() {
     };
 
     serve(Rc::new(Server));
-    engine.add_raster(TILES.to_owned(), None, 0, 19, 1.0, 1.0, None, None, None, None, None);
+    engine.add_raster(
+        TILES.to_owned(),
+        None,
+        Some(0),
+        Some(19),
+        1.0,
+        1.0,
+        None,
+        None,
+        None,
+        None,
+        None,
+    );
     set_camera(&mut engine, CENTER.0, CENTER.1, RASTER_ALONE_ZOOM, 0.0, 30.0);
     draw_loaded(&mut engine);
 
@@ -365,8 +389,8 @@ fn raster_layers_composed_again_to_the_horizon() {
             engine.add_raster(
                 TILES.to_owned(),
                 None,
-                0,
-                max_z,
+                Some(0),
+                Some(max_z),
                 opacity,
                 saturation,
                 None,
@@ -425,8 +449,8 @@ fn raster_layers(layers: &[(u8, f32, f32)], (zoom, pitch): (f64, f64), name: &st
         engine.add_raster(
             TILES.to_owned(),
             None,
-            0,
-            max_z,
+            Some(0),
+            Some(max_z),
             opacity,
             saturation,
             None,
@@ -511,7 +535,19 @@ fn fills_over_relief() {
 
     serve(Rc::new(Server));
     set_hill(&mut engine);
-    engine.add_raster(TILES.to_owned(), None, 0, 19, 1.0, 1.0, None, None, None, None, None);
+    engine.add_raster(
+        TILES.to_owned(),
+        None,
+        Some(0),
+        Some(19),
+        1.0,
+        1.0,
+        None,
+        None,
+        None,
+        None,
+        None,
+    );
 
     let center = mercator_center();
     let unit = squares(center, &[]).unit * 1000.0;
@@ -545,7 +581,19 @@ fn raster_mask() {
 
     serve(Rc::new(Server));
 
-    let raster = engine.add_raster(TILES.to_owned(), None, 0, 19, 1.0, 1.0, None, None, None, None, None);
+    let raster = engine.add_raster(
+        TILES.to_owned(),
+        None,
+        Some(0),
+        Some(19),
+        1.0,
+        1.0,
+        None,
+        None,
+        None,
+        None,
+        None,
+    );
     let ring = |half: f64| {
         let (x, y) = CENTER;
 
@@ -623,7 +671,19 @@ fn fills_varied_over_relief() {
 
     serve(Rc::new(Server));
     set_hill(&mut engine);
-    engine.add_raster(TILES.to_owned(), None, 0, 19, 1.0, 1.0, None, None, None, None, None);
+    engine.add_raster(
+        TILES.to_owned(),
+        None,
+        Some(0),
+        Some(19),
+        1.0,
+        1.0,
+        None,
+        None,
+        None,
+        None,
+        None,
+    );
 
     let center = mercator_center();
     let unit = squares(center, &[]).unit * 1000.0;
@@ -787,7 +847,19 @@ fn network_over_relief() {
 
     serve(Rc::new(Server));
     set_hill(&mut engine);
-    engine.add_raster(TILES.to_owned(), None, 0, 19, 1.0, 1.0, None, None, None, None, None);
+    engine.add_raster(
+        TILES.to_owned(),
+        None,
+        Some(0),
+        Some(19),
+        1.0,
+        1.0,
+        None,
+        None,
+        None,
+        None,
+        None,
+    );
 
     let center = mercator_center();
     let unit = squares(center, &[]).unit;
@@ -999,7 +1071,19 @@ fn picking_over_relief() {
 
     serve(Rc::new(Server));
     set_hill(&mut engine);
-    engine.add_raster(TILES.to_owned(), None, 0, 19, 1.0, 1.0, None, None, None, None, None);
+    engine.add_raster(
+        TILES.to_owned(),
+        None,
+        Some(0),
+        Some(19),
+        1.0,
+        1.0,
+        None,
+        None,
+        None,
+        None,
+        None,
+    );
 
     let center = mercator_center();
     let unit = squares(center, &[]).unit * RELIEF_CIRCLES;
@@ -2096,7 +2180,19 @@ fn frame_time() {
     };
 
     serve(Rc::new(Server));
-    engine.add_raster(TILES.to_owned(), None, 0, 19, 1.0, 1.0, None, None, None, None, None);
+    engine.add_raster(
+        TILES.to_owned(),
+        None,
+        Some(0),
+        Some(19),
+        1.0,
+        1.0,
+        None,
+        None,
+        None,
+        None,
+        None,
+    );
     add_vector_blocks(&mut engine);
     engine.set_sun(f64::NAN, f64::NAN, 0.0, 0.9);
     set_camera(&mut engine, CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
@@ -2145,8 +2241,8 @@ fn composition_burst_time() {
             engine.add_raster(
                 TILES.to_owned(),
                 None,
-                0,
-                max_z,
+                Some(0),
+                Some(max_z),
                 opacity,
                 saturation,
                 None,
@@ -2519,7 +2615,19 @@ fn vector_fills_over_relief() {
 
     serve(Rc::new(Server));
     set_hill(&mut engine);
-    engine.add_raster(TILES.to_owned(), None, 0, 19, 1.0, 1.0, None, None, None, None, None);
+    engine.add_raster(
+        TILES.to_owned(),
+        None,
+        Some(0),
+        Some(19),
+        1.0,
+        1.0,
+        None,
+        None,
+        None,
+        None,
+        None,
+    );
 
     let id = engine.add_vector_tiles().expect("a vector tile layer");
     let shapes = [
@@ -3000,7 +3108,19 @@ fn blocks_in_the_sun() {
     };
     let center = mercator_center();
     serve(Rc::new(Server));
-    engine.add_raster(TILES.to_owned(), None, 0, 19, 1.0, 1.0, None, None, None, None, None);
+    engine.add_raster(
+        TILES.to_owned(),
+        None,
+        Some(0),
+        Some(19),
+        1.0,
+        1.0,
+        None,
+        None,
+        None,
+        None,
+        None,
+    );
 
     let solid = add_blocks(&mut engine, center, &blocks_grid(), 30.0);
 
@@ -3152,7 +3272,19 @@ fn vector_blocks() {
     };
 
     serve(Rc::new(Server));
-    engine.add_raster(TILES.to_owned(), None, 0, 19, 1.0, 1.0, None, None, None, None, None);
+    engine.add_raster(
+        TILES.to_owned(),
+        None,
+        Some(0),
+        Some(19),
+        1.0,
+        1.0,
+        None,
+        None,
+        None,
+        None,
+        None,
+    );
 
     let id = add_vector_blocks(&mut engine);
 
