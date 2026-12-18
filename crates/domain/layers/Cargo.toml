@@ -40,7 +40,13 @@ isard-analysis = { path = "../analysis", optional = true }
 # module and the native engine
 laz = { version = "0.14", default-features = false, optional = true }
 
+# The military symbols' shapes filled and stroked into an image (`defense::symbols`), only with them
+tiny-skia = { version = "0.11", default-features = false, features = ["std"], optional = true }
+
 [features]
+# The military symbols drawn from their code (`defense::symbols`): the symbols module's (`bindings/military-symbols`)
+# and the native applications'
+military-symbols = ["dep:tiny-skia"]
 # 3D Tiles (`city::tiles3d`): their contents read (b3dm, i3dm, cmpt, pnts, glb) and their features' properties
 tiles3d = []
 # The instanced and composite tiles (`.i3dm`, `.cmpt`): the decoding workers' module and the native engine's; the web
@@ -79,6 +85,12 @@ isard-graphic-engine = { path = "../../technique/graphic-engine", features = ["k
 # The point clouds' unit tests: LAZ chunks compressed (point formats 7 and 8, malformed chunks), BROTLI nodes decoded
 laz = { version = "0.14", default-features = false }
 brotli-decompressor = "6"
+# The military symbols' reference images (`tests/defense_symbols.rs`)
+png = "0.18"
+
+[[test]]
+name = "defense_symbols"
+required-features = ["military-symbols"]
 
 [[bench]]
 name = "mvt"

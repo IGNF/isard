@@ -1,0 +1,272 @@
+//! Military symbols drawn from their code: a unit's, an equipment's or an installation's symbol of MIL-STD-2525 and
+//! APP-6 as an image, in a browser and natively alike, without a JavaScript library (a field terminal has none).
+//!
+//! A symbol is put together from parts, as milsymbol does (the free reference these symbols are checked against):
+//! its frame by affiliation and dimension, its icon, its modifiers (echelon, headquarters' staff, task force, feint,
+//! mobility) and its affiliation's letter (an exercise's `X`). The parts are data (`tables`, written from milsymbol
+//! by `scripts/dev/military-symbols.ts`); this module chooses them from the code, lays them out and `raster` fills
+//! and strokes them. What is drawn and what is not yet: the crate's `README.md`.
+
+mod raster;
+mod tables;
+
+use tables::{Part, Row, Shape, Tables, NONE};
+
+use super::sidc::Sidc;
+
+/// A symbol as an image
+#[derive(Clone, Debug, PartialEq)]
+pub struct SymbolImage {
+    /// Its width, pixels
+    pub width: u32,
+    /// Its height, pixels
+    pub height: u32,
+    /// Where the symbol stands in the image, pixels from its top left corner: the middle of its frame, or the
+    /// foot of a headquarters' staff
+    pub anchor: [f64; 2],
+    /// Its pixels row by row from the top, red, green, blue and opacity (not premultiplied)
+    pub rgba: Vec<u8>,
+}
+
+/// A symbol laid out in milsymbol's units (a frame is about 150 wide), before its size is chosen
+struct Layout {
+    /// What to fill and stroke, in order
+    shapes: Vec<Shape>,
+    /// The corner of the image
+    origin: [f64; 2],
+    width: f64,
+    height: f64,
+    /// Where the symbol stands
+    anchor: [f64; 2],
+}
+
+/// The margin around a symbol's box: milsymbol's, the width of a frame's line
+const MARGIN: f64 = 4.0;
+
+/// The icon's box when it stays within the frame's octagon
+const OCTAGON: [f64; 4] = [50.0, 50.0, 150.0, 150.0];
+
+/// The symbol of a code as an image, `size` being milsymbol's (a frame's icon is `size` pixels across; the image
+/// is larger). The code is MIL-STD-2525C's letters or MIL-STD-2525D's 20 digits. None for a code not drawn here:
+/// another form, a function or an entity not known, a status other than present and planned
+#[must_use]
+pub fn image(sidc: &str, size: f64) -> Option<SymbolImage> {
+    if !(size.is_finite() && size > 0.0) {
+        return None;
+    }
+
+    let layout = layout(sidc)?;
+    let scale = size / 100.0;
+    let width = (layout.width * scale).ceil() as u32;
+    let height = (layout.height * scale).ceil() as u32;
+    let rgba = raster::draw(&layout.shapes, layout.origin, scale, width, height)?;
+
+    Some(SymbolImage {
+        width,
+        height,
+        anchor: [
+            (layout.anchor[0] - layout.origin[0]) * scale,
+            (layout.anchor[1] - layout.origin[1]) * scale,
+        ],
+        rgba,
+    })
+}
+
+/// The symbol of a code laid out
+fn layout(sidc: &str) -> Option<Layout> {
+    let tables = tables::tables();
+    let (parts, anchor) = match Sidc::read(sidc)? {
+        Sidc::Letters(code) => letter_parts(tables, &code)?,
+        Sidc::Digits(code) => digit_parts(tables, &code)?,
+    };
+
+    // milsymbol's order: what each part draws first, the last part's first, then what each draws after
+    let shapes = parts
+        .iter()
+        .rev()
+        .flat_map(|part| &part.before)
+        .chain(parts.iter().flat_map(|part| &part.after))
+        .cloned()
+        .collect();
+    // The box that holds every part, from the middle of the symbol
+    let mut bounds = [100.0_f64; 4];
+
+    for part in &parts {
+        let [x1, y1, x2, y2] = part.bounds;
+
+        bounds[0] = bounds[0].min(x1.unwrap_or(bounds[0]));
+        bounds[1] = bounds[1].min(y1.unwrap_or(bounds[1]));
+        bounds[2] = bounds[2].max(x2.unwrap_or(bounds[2]));
+        bounds[3] = bounds[3].max(y2.unwrap_or(bounds[3]));
+    }
+
+    Some(Layout {
+        shapes,
+        origin: [bounds[0] - MARGIN, bounds[1] - MARGIN],
+        width: bounds[2] - bounds[0] + 2.0 * MARGIN,
+        height: bounds[3] - bounds[1] + 2.0 * MARGIN,
+        anchor: anchor.unwrap_or([100.0, 100.0]),
+    })
+}
+
+/// A frame's modifier part and, for a headquarters, where its staff stands: the entry of a modifiers' table
+fn modifier(tables: &Tables, entry: Option<&Vec<f64>>) -> (Option<Part>, Option<[f64; 2]>) {
+    match entry.map(Vec::as_slice) {
+        Some([part, x, y]) => (tables.part(*part as i32), Some([*x, *y])),
+        Some([part]) => (tables.part(*part as i32), None),
+        _ => (None, None),
+    }
+}
+
+/// The parts of a letter code (frame, icon, modifiers, affiliation's letter) and the anchor when it is not the
+/// middle of the symbol
+fn letter_parts(tables: &Tables, code: &str) -> Option<(Vec<Part>, Option<[f64; 2]>)> {
+    let at = |index: usize| char::from(code.as_bytes()[index]);
+    let affiliation = tables.letter_affiliations.find(at(1))?;
+    // The status: present (the default), anticipated or planned; the conditions (damaged, destroyed) are not drawn
+    let planned = match at(3) {
+        'P' | '-' => 0,
+        'A' => 1,
+        _ => return None,
+    };
+    let row = affiliation * 2 + planned;
+    let letters = &tables.letters;
+    let (frames, icons, modifiers) = letters
+        .codes
+        .get(&format!("{}-{}-{}", at(0), at(2), &code[4..10]))?;
+    let frames = letters.frame_rows.get(*frames)?;
+    let entry = letters
+        .modifiers
+        .get(&format!("{}:{}", modifiers.at(row), &code[10..12]));
+    let (modifier, anchor) = modifier(tables, entry);
+    let parts = [
+        tables.part(*frames.get(row * 2)?),
+        tables.part(icons.at(row)),
+        modifier,
+        tables.part(*frames.get(row * 2 + 1)?),
+    ];
+
+    Some((parts.into_iter().flatten().collect(), anchor))
+}
+
+/// The parts of a numeric code and the anchor when it is not the middle of the symbol
+fn digit_parts(tables: &Tables, code: &str) -> Option<(Vec<Part>, Option<[f64; 2]>)> {
+    let digit = |index: usize| usize::from(code.as_bytes()[index] - b'0');
+    let (context, identity, status) = (digit(2), digit(3), digit(6));
+
+    // MIL-STD-2525D and APP-6D's codes; a status beyond present and planned (a condition) is not drawn
+    if &code[..2] != "10" || context >= tables.contexts || identity >= tables.identities || status > 1 {
+        return None;
+    }
+
+    let row = (context * tables.identities + identity) * 2 + status;
+    let numbers = &tables.numbers;
+    let set = numbers.sets.get(&code[4..6])?;
+    let (entity, sector1, sector2) = (&code[10..16], &code[16..18], &code[18..20]);
+    // An entity ending in 95 to 98 is its kind (the same ending in 00) with a headquarters or support mark
+    let (frames, icon, modifiers) = set.entities.get(entity).or_else(|| {
+        (&entity[4..] >= "95")
+            .then(|| set.entities.get(&format!("{}00", &entity[..4])))
+            .flatten()
+    })?;
+    let mut shapes = tables.draw(icon.at(row)).to_vec();
+
+    // Land equipment's icon is drawn smaller beside its sector modifiers, and its lines as wide as they were
+    // given, except the icons that leave room already
+    if &code[4..6] == "15" && !tables.keeps_size.contains(&entity.parse().ok()?) {
+        let (scale, x, y) = match (sector1 != "00", sector2 != "00") {
+            (true, true) => (0.45, 55.0, 55.0),
+            (false, true) => (0.7, 30.0, 20.0),
+            (true, false) => (0.7, 30.0, 40.0),
+            (false, false) => (1.0, 0.0, 0.0),
+        };
+
+        for shape in &mut shapes {
+            shape.shrink(scale, x, y);
+        }
+    }
+    if let Some(support) = set.support.get(&entity[4..]) {
+        shapes.extend_from_slice(tables.draw(support.at(row)));
+    }
+    for (sector, of) in [(sector1, &set.m1), (sector2, &set.m2)] {
+        if sector != "00" {
+            shapes.extend_from_slice(tables.draw(of.get(sector)?.at(row)));
+        }
+    }
+
+    let icon = (!shapes.is_empty()).then(|| Part {
+        before: Vec::new(),
+        after: shapes,
+        bounds: set.boxes.get(entity).copied().unwrap_or(OCTAGON).map(Some),
+    });
+    let frames = numbers.frame_rows.get(*frames)?;
+    let entry = numbers
+        .modifiers
+        .get(&format!("{}:{}", modifiers.at(row), &code[7..10]));
+    let (modifier, anchor) = modifier(tables, entry);
+    let parts = [
+        tables.part(*frames.get(row * 2)?),
+        icon,
+        modifier,
+        tables.part(*frames.get(row * 2 + 1)?),
+    ];
+
+    Some((parts.into_iter().flatten().collect(), anchor))
+}
+
+impl Row {
+    /// The value of a row (an affiliation and status, or a context, identity and status)
+    fn at(&self, row: usize) -> i32 {
+        match self {
+            Self::Same(value) => *value,
+            Self::Each(values) => values.get(row).copied().unwrap_or(NONE),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_friendly_infantry_platoon_has_milsymbols_size_and_anchor() {
+        // milsymbol 3.0.6, `new ms.Symbol('SFGPUCI----D---', { size: 100 })`: 158 × 135.5, anchor (79, 81.5)
+        let symbol = layout("SFGPUCI----D---").unwrap();
+
+        assert_eq!((symbol.width, symbol.height), (158.0, 135.5));
+        assert_eq!(
+            [symbol.anchor[0] - symbol.origin[0], symbol.anchor[1] - symbol.origin[1]],
+            [79.0, 81.5]
+        );
+    }
+
+    #[test]
+    fn a_headquarters_stands_on_the_foot_of_its_staff() {
+        // milsymbol 3.0.6, 'SHGPUCA---AH---': 152 × 292, anchor (4, 288)
+        let symbol = layout("SHGPUCA---AH---").unwrap();
+
+        assert_eq!((symbol.width, symbol.height), (152.0, 292.0));
+        assert_eq!(
+            [symbol.anchor[0] - symbol.origin[0], symbol.anchor[1] - symbol.origin[1]],
+            [4.0, 288.0]
+        );
+    }
+
+    #[test]
+    fn a_code_not_drawn_gives_nothing() {
+        // A tactical graphic, a function no table has, a destroyed unit, a size that is none
+        assert!(image("GFGPGLB----KUSX", 30.0).is_none());
+        assert!(image("SFGPZZZZZZ-----", 30.0).is_none());
+        assert!(image("SFGXUCI--------", 30.0).is_none());
+        assert!(image("SFGPUCI--------", 0.0).is_none());
+    }
+
+    #[test]
+    fn an_image_has_its_pixels_and_some_are_drawn() {
+        let symbol = image("10031000151211000000", 40.0).unwrap();
+
+        assert_eq!(symbol.rgba.len(), (symbol.width * symbol.height * 4) as usize);
+        assert!(symbol.rgba.chunks_exact(4).any(|pixel| pixel[3] == 255));
+        assert!(symbol.rgba.chunks_exact(4).any(|pixel| pixel[3] == 0));
+    }
+}
