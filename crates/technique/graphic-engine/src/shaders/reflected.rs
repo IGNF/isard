@@ -1199,6 +1199,7 @@ pub fn reflected(shader: &Shader) -> Option<Reflected> {
                 ("vertex_screen".to_owned(), vec![false]),
                 ("vertex_outline".to_owned(), vec![true]),
                 ("fragment_outline".to_owned(), vec![true]),
+                ("fragment_outline_faint".to_owned(), vec![true]),
             ],
         },
         Shader::Quads => Reflected {

@@ -68,6 +68,19 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The lines of sight are read, placed and drawn in Rust. `isard-analysis` (`visibility::sight`) reads the page's objects
+  (`LineOfSightEnds`, `LineOfSightOptions`: its TypeScript types are generated from them, with `LineOfSightResult`,
+  `SightProfilePoint` and the new `SightObstacle`) and builds a line's result, the first surface in the way and the
+  relief's profile under it; the engine gives it the relief's altitude, the crate not knowing the layers. The lines
+  are drawn by `isard-graphic-engine` as a list of the frame (`renderer::outlines`, the material `Outline`), on wgpu
+  and on Metal alike: the native application draws the lines given to `Map::set_sight_lines`. The solid scene's depth
+  from a viewshed's observers is drawn by the frame's walk as a projector's is (`SceneAnalyses::observer_depths`, a
+  face of the cube a node), in place of the wgpu engine's own passes. `map.lineOfSight` and `addLineOfSight` are
+  unchanged for the page, but: a line's color that is not a CSS color throws (it was drawn black), and so does a point
+  without a longitude and a latitude; a profile's `ground` and an obstacle's `height` are left out where no relief is
+  loaded (they were `undefined`). The engine's `lineOfSight` takes the ends and returns the result, `setSightLines`
+  takes the lines' options.
+
 - The clipping volume is read in Rust, and its API is generated. `map.setClipVolume` and `getClipVolume` are declared in
   `isard-analysis` (`visibility/api.rs`) with the volume's types (`ClipVolume`, `ClipBox`, `ClipCylinder`,
   `ClipPolygon`), and the engine reads the page's object itself (`visibility::clip`: its foot's center, a polygon's

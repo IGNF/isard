@@ -12,14 +12,7 @@
  * ```
  */
 
-export type {
-  LineOfSight,
-  LineOfSightEnds,
-  LineOfSightOptions,
-  LineOfSightResult,
-  SightPoint,
-  SightProfilePoint,
-} from './analysis/sight.ts';
+export type { LineOfSight, SightPoint } from './analysis/sight.ts';
 export { basicStyle } from './cartography/archive-layer.ts';
 export { OPENFREEMAP_ATTRIBUTION } from './cartography/basemaps.ts';
 export type {
@@ -270,6 +263,9 @@ export type {
   IfcStorey,
   IfcSummary,
   ImageFields,
+  LineOfSightEnds,
+  LineOfSightOptions,
+  LineOfSightResult,
   MapDescription,
   ModelAnimation,
   ModelGlow,
@@ -287,6 +283,8 @@ export type {
   RasterStyle,
   RasterTime,
   RoofMode,
+  SightObstacle,
+  SightProfilePoint,
   TextPart,
   Tiles3dStyle,
   TimedField,

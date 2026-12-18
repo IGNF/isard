@@ -9,7 +9,9 @@
 
 use crate::engine::{Engine, scene};
 use crate::layer::Encode;
-use isard_engine::probe::{Look, SIDE, SightMeasure};
+#[cfg(target_arch = "wasm32")]
+use isard_analysis::visibility::sight::SightMeasure;
+use isard_engine::probe::{Look, SIDE};
 use isard_map::camera::View;
 use wasm_bindgen::prelude::*;
 
@@ -161,33 +163,15 @@ impl Engine {
 
         top
     }
-
-    // Whether a point sees another: the ends' longitudes, latitudes and heights above the ground, `[fraction, metres,
-    // seen, altitude, altitude]` (the fraction of the line before its first surface, Infinity for none; its length; 1
-    // if the second point is seen, `isard_analysis::visibility::sight::sees`; the ends' altitudes, metres), undefined until measured as
-    // `surfaceAt` (a frame asked for meanwhile). Only what the last frame loaded stands in the way. (A `//` comment:
-    // the `///` ones are copied into the JavaScript bindings)
-    /// A line of sight measured: `[fraction, metres, seen, altitude, altitude]`
-    #[wasm_bindgen(js_name = lineOfSight)]
-    pub fn line_of_sight(&mut self, line: &[f64]) -> Option<Vec<f64>> {
-        let measure = self.measure_sight(<[f64; 6]>::try_from(line).ok()?, true)?;
-        let [a, b] = measure.altitudes;
-
-        Some(vec![
-            measure.fraction,
-            measure.metres,
-            f64::from(u8::from(measure.seen)),
-            a,
-            b,
-        ])
-    }
 }
 
 impl Engine {
-    /// A line of sight measured (as `lineOfSight`), the probes asked for what is due; `wake`: a frame asked for meanwhile
-    /// (the page waits for it), else measured with the frames drawn anyway (the lines drawn: none drawn for them alone,
-    /// the map left to rest once their answers stop changing)
-    pub(in crate::engine) fn measure_sight(&mut self, ends: [f64; 6], wake: bool) -> Option<SightMeasure> {
+    /// A line of sight measured between `ends` (each its longitude, latitude and metres above what is drawn there):
+    /// only what the last frame loaded stands in the way; None until measured, as `surfaceAt` (the scene drawn from
+    /// the first point looking at the second, read back a frame or two later, a frame asked for meanwhile: the page
+    /// waits for it)
+    #[cfg(target_arch = "wasm32")]
+    pub(in crate::engine) fn measure_sight(&mut self, ends: [f64; 6]) -> Option<SightMeasure> {
         self.poll_probe();
         self.probes();
 
@@ -200,21 +184,31 @@ impl Engine {
             crate::host::now(),
         );
 
-        if wants && wake {
+        if wants {
             (self.redraw)();
         }
 
         measure
     }
 
-    /// A line of sight's ends in the camera's `view` (as `measure_sight`, on the surfaces measured so far)
-    pub(in crate::engine) fn sight_ends(&self, ends: [f64; 6], view: &View) -> (glam::DVec3, glam::DVec3) {
-        let ground = self.ground_view();
+    /// The frame's outlines of the lines of sight drawn, seen from `view` (`size`: the canvas, device pixels), each
+    /// line from the probes' last measure of it (`SightLines::prepare`)
+    pub(in crate::engine) fn prepare_sights(&mut self, view: &View, size: (u32, u32)) {
+        if self.map.sights.lines().is_empty() {
+            return;
+        }
+        self.poll_probe();
 
-        self.probe.as_ref().map_or_else(
-            || isard_engine::probe::Probe::default().sight_ends(ends, view, &ground),
-            |probe| probe.sight_ends(ends, view, &ground),
-        )
+        let terrain = self.map.terrain.is_some();
+        let ground = crate::engine::ground!(self);
+        let probe = self.probe.get_or_insert_with(Default::default);
+
+        self.map.sights.prepare(
+            &self.shared.memory,
+            (view, size, self.pixel_ratio as f32),
+            probe,
+            (&ground, terrain, crate::host::now()),
+        );
     }
 
     /// The relief's altitude at a position (degrees) as drawn there (`Probe::relief_drawn`), measured when due (a

@@ -3926,6 +3926,114 @@
     },
     {
       "api": {
+        "interface": true
+      },
+      "doc": "The ends of a line of sight (`GeoMap.lineOfSight`), each a `SightPoint`: its longitude and latitude (degrees), then\nmetres above what is drawn there (the relief, a roof, a mesh)",
+      "fields": [
+        {
+          "api": {
+            "required": true,
+            "ts": "SightPoint"
+          },
+          "doc": "The point looking: metres above what is drawn there (the relief, a roof, a mesh), default 1.7 (eye level)",
+          "name": "from",
+          "type": "Vec<f64>"
+        },
+        {
+          "api": {
+            "required": true,
+            "ts": "SightPoint"
+          },
+          "doc": "The point looked at: metres above what is drawn there, default 0 (on it)",
+          "name": "to",
+          "type": "Vec<f64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "LineOfSightEnds"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "A line of sight drawn (`GeoMap.addLineOfSight`): its ends, its colors and its width",
+      "fields": [
+        {
+          "api": {
+            "flatten": true
+          },
+          "doc": "Its ends",
+          "name": "ends",
+          "type": "LineOfSightEnds"
+        },
+        {
+          "api": {},
+          "doc": "A CSS color for the line up to the first surface in the way, all of it if none (default `#2f9e44`)",
+          "name": "visible_color",
+          "type": "Option<String>"
+        },
+        {
+          "api": {},
+          "doc": "A CSS color past that surface (default `#e03131`)",
+          "name": "hidden_color",
+          "type": "Option<String>"
+        },
+        {
+          "api": {},
+          "doc": "CSS pixels (default 3)",
+          "name": "width",
+          "type": "Option<f64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "LineOfSightOptions"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "What a line of sight measured",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Whether the first point sees the second: nothing in the way, or a surface at the second itself",
+          "name": "visible",
+          "type": "bool"
+        },
+        {
+          "api": {},
+          "doc": "Metres from the first point to the second",
+          "name": "distance",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "The first surface in the way, when the second point is not seen",
+          "name": "obstacle",
+          "type": "Option<SightObstacle>"
+        },
+        {
+          "api": {
+            "ts": "[from: number, to: number]"
+          },
+          "doc": "The ends' altitudes, metres: each its height over the surface drawn under it (the relief, a roof, a mesh)",
+          "name": "altitudes",
+          "type": "[f64;2]"
+        },
+        {
+          "api": {
+            "required": true
+          },
+          "doc": "The relief under the line, 64 points from its start to its end",
+          "name": "profile",
+          "type": "Vec<SightProfilePoint>"
+        }
+      ],
+      "kind": "struct",
+      "name": "LineOfSightResult"
+    },
+    {
+      "api": {
         "options": true
       },
       "doc": "What `addLines` takes: the data, the style, the options of the layer's creation",
@@ -6675,6 +6783,64 @@
           "name": "Square"
         }
       ]
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "The first surface in the way of a line of sight, short of its second point (the relief, the 3D Tiles, the\nextrusions, the models)",
+      "fields": [
+        {
+          "api": {
+            "ts": "LonLat"
+          },
+          "doc": "Where it stands",
+          "name": "lon_lat",
+          "type": "[f64;2]"
+        },
+        {
+          "api": {},
+          "doc": "Metres of the line above the ground there, undefined where no relief is loaded",
+          "name": "height",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Metres from the first point",
+          "name": "distance",
+          "type": "f64"
+        }
+      ],
+      "kind": "struct",
+      "name": "SightObstacle"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "A point of the relief's profile under a line",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Metres from the line's start",
+          "name": "distance",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "The relief's altitude there (metres), undefined where none is loaded",
+          "name": "ground",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "The line's altitude there (metres)",
+          "name": "line",
+          "type": "f64"
+        }
+      ],
+      "kind": "struct",
+      "name": "SightProfilePoint"
     },
     {
       "api": {

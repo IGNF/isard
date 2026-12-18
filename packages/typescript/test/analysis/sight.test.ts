@@ -1,5 +1,6 @@
-/** Lines of sight: the ends given to the engine as numbers, its measure turned into a result, the lines drawn */
+/** Lines of sight: the wait for the engine's measure, the lines drawn given to it as the page wrote them */
 import { describe, expect, test } from 'bun:test';
+import type { LineOfSightResult } from '../../src/types.api.ts';
 import { FakeEngine } from '../shared/fakes.ts';
 import { mapHarness } from '../shared/map-harness.ts';
 
@@ -11,52 +12,43 @@ const engineOf = (engine: unknown): FakeEngine => {
   return engine;
 };
 
+/** A line 1000 m long stopped at a quarter of it, as the engine answers */
+const STOPPED: LineOfSightResult = {
+  visible: false,
+  distance: 1000,
+  obstacle: { lonLat: [6.025, 45], height: 3.775, distance: 250 },
+  altitudes: [101.7, 110],
+  profile: [],
+};
+
 describe('lines of sight', () => {
-  test('measured once the engine has: the obstacle placed along the line, the line through the ends', async () => {
+  test("measured once the engine has: its ends given as the page wrote them, the engine's result handed back", async () => {
     const { map, engine: recorded } = await create();
     const engine = engineOf(recorded);
-
-    engine.elevation = 100;
-
     const measured = map.lineOfSight({ from: [6, 45], to: [6.1, 45, 10] }, { timeout: 2000 });
 
-    // A frame later: stopped at a quarter of the line, 1000 m long, its ends at 101.7 and 110 m
+    // A frame later
     await new Promise((resolve) => setTimeout(resolve, 60));
-    engine.sight = Float64Array.of(0.25, 1000, 0, 101.7, 110);
+    engine.sight = STOPPED;
 
-    const result = await measured;
-
-    expect(Array.from(engine.last('lineOfSight')?.[0] as Float64Array)).toEqual([6, 45, 1.7, 6.1, 45, 10]);
-    expect(result.visible).toBe(false);
-    expect(result.altitudes).toEqual([101.7, 110]);
-    expect(result.obstacle?.lonLat[0]).toBeCloseTo(6.025);
-    expect(result.obstacle?.distance).toBeCloseTo(250);
-    // The line 101.7 + (110 - 101.7) / 4 there, the ground at 100
-    expect(result.obstacle?.height).toBeCloseTo(3.775);
-    expect(result.profile).toHaveLength(64);
-    expect(result.profile.at(-1)?.line).toBeCloseTo(110);
+    expect(await measured).toBe(STOPPED);
+    expect(engine.last('lineOfSight')?.[0]).toEqual({ from: [6, 45], to: [6.1, 45, 10] });
   });
 
-  test('seen: no obstacle; past its timeout, rejected', async () => {
-    const { map, engine: recorded } = await create();
-    const engine = engineOf(recorded);
+  test('past its timeout, rejected', async () => {
+    const { map } = await create();
 
-    engine.sight = Float64Array.of(Number.POSITIVE_INFINITY, 500, 1, 2, 3);
-    expect((await map.lineOfSight({ from: [6, 45], to: [6.01, 45] })).obstacle).toBeUndefined();
-    engine.sight = undefined;
     await expect(map.lineOfSight({ from: [6, 45], to: [6.01, 45] }, { timeout: 0 })).rejects.toThrow('in time');
   });
 
-  test('drawn: each line its ends, colors and width; none once removed', async () => {
+  test('drawn: each line as the page wrote it; its ends moved; none once removed', async () => {
     const { map, engine } = await create();
     const line = map.addLineOfSight({ from: [6, 45, 3], to: [6.1, 45], visibleColor: '#00ff00', width: 4 });
-    const drawn = () => Array.from((engine.last('setSightLines')?.[0] as Float64Array | undefined) ?? []);
+    const drawn = () => engine.last('setSightLines')?.[0];
 
-    expect(drawn().slice(0, 6)).toEqual([6, 45, 3, 6.1, 45, 0]);
-    expect(drawn().slice(6, 9)).toEqual([0, 1, 0]);
-    expect(drawn().at(-1)).toBe(4);
+    expect(drawn()).toEqual([{ from: [6, 45, 3], to: [6.1, 45], visibleColor: '#00ff00', width: 4 }]);
     line.setEnds({ from: [6, 45, 3], to: [6.2, 45] });
-    expect(drawn()[3]).toBe(6.2);
+    expect(drawn()).toEqual([{ from: [6, 45, 3], to: [6.2, 45], visibleColor: '#00ff00', width: 4 }]);
     line.remove();
     expect(drawn()).toEqual([]);
   });

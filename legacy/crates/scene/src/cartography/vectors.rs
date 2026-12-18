@@ -807,6 +807,7 @@ impl Resources for VectorLayer {
             | Material::Panorama
             | Material::Projector
             | Material::Quad
+            | Material::Outline { .. }
             | Material::VectorGround
             | Material::VectorPixels { .. }
             | Material::RasterMask { .. }

@@ -84,6 +84,17 @@ pub struct Map<L: ?Sized, C> {
     pub street_wind_tasks: isard_system::HostedTasks,
     /// The volume cutting the 3D layers (`set_clip_volume`), None: nothing cut
     pub clip_volume: Option<isard_analysis::visibility::clip::PlacedVolume>,
+    /// The lines of sight drawn (`map.addLineOfSight`)
+    pub sights: crate::sights::SightLines,
+}
+
+/// A CSS color's red, green and blue (0 to 1) as the analyses take them (`isard-analysis` does not know the layers'
+/// styles: the engine gives it their reader); None when `css` is not a color
+fn css_rgb(css: &str) -> Option<[f32; 3]> {
+    let isard_layers::maplibre_style::color::Color([red, green, blue, _]) =
+        isard_layers::maplibre_style::color::parse_css_color(css)?;
+
+    Some([red as f32, green as f32, blue as f32])
 }
 
 /// The relief's altitude under a point as the camera reads it (`isard_map::ground::Ground`), from a map's `terrain`:
@@ -148,6 +159,7 @@ impl<L: ?Sized, C> Default for Map<L, C> {
             memory_budget: MEMORY_BUDGET,
             tiles_held: 0,
             clip_volume: None,
+            sights: crate::sights::SightLines::default(),
             tiles_loading: false,
             atlases: isard_graphic_engine::renderer::glyph_atlas::Atlases::default(),
             sprites: isard_layers::maplibre_style::sprites::Sprites::default(),
@@ -467,14 +479,21 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
     /// on the camera's body; None: the layers whole again
     pub fn set_clip_volume(&mut self, volume: Option<&isard_analysis::visibility::clip::ClipVolume>) {
         let radius = self.nav.camera.body.radius;
-        let rgb = |css: &str| {
-            let isard_layers::maplibre_style::color::Color([r, g, b, _]) =
-                isard_layers::maplibre_style::color::parse_css_color(css)?;
 
-            Some([r as f32, g as f32, b as f32])
-        };
+        self.clip_volume = volume.map(|volume| volume.placed(radius, css_rgb));
+    }
 
-        self.clip_volume = volume.map(|volume| volume.placed(radius, rgb));
+    /// Draws the lines of sight of `json` (`map.addLineOfSight`'s options, a list; for the page and the native app
+    /// alike), an empty list taking the drawn lines off
+    ///
+    /// # Errors
+    ///
+    /// When `json` is not a list of lines of sight (`sight::lines_from_json`)
+    pub fn set_sight_lines(&mut self, json: &str) -> Result<(), String> {
+        self.sights
+            .set(isard_analysis::visibility::sight::lines_from_json(json, css_rgb)?);
+
+        Ok(())
     }
 
     /// The clipping volume in `view`'s local frame, on the relief under its foot when it stands on the ground;
@@ -612,11 +631,11 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
 
     /// The relief round the viewshed's observers and the projectors as one list (`Ground::relief_list(true)`, the
     /// draws `prepare_slots` recorded round `around`'s tiles and the frame's tiles kept there), drawn into the
-    /// projectors' depths in place of the camera's; none on flat ground, or while no projector throws an image
-    /// (`projecting`)
+    /// observers' and the projectors' depths in place of the camera's; none on flat ground, or while no depth is drawn
+    /// from a point (`observing`: no viewshed's observer, no projector throwing an image)
     #[must_use]
-    pub fn observed_relief(&self, projecting: bool) -> Option<isard_graphic_engine::renderer::draw::DrawList> {
-        (projecting && self.terrain.is_some()).then(|| self.ground.relief_list(true))
+    pub fn observed_relief(&self, observing: bool) -> Option<isard_graphic_engine::renderer::draw::DrawList> {
+        (observing && self.terrain.is_some()).then(|| self.ground.relief_list(true))
     }
 
     /// Prepares consecutive raster layers `slots` (each with its id) and records their draws over the relief, one for

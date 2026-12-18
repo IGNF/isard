@@ -243,6 +243,28 @@ pub struct Scene<'a, View> {
     pub clip: Clip,
     /// The images in the scene: the projectors' depths before the frame, the images laid over it
     pub images: SceneImages<'a, View>,
+    /// What the analyses of the scene draw: the observers' depths before the frame, the outlines over it
+    pub analyses: SceneAnalyses<'a, View>,
+}
+
+/// What the analyses of the scene draw in a frame (a viewshed, the lines of sight): the solid scene's depth drawn from
+/// each face of the observers' cubes before the frame (`Id::ViewshedDepths`), as a projector's is; the outlines in
+/// space over the frame once its layers are drawn (`Id::Overlays`, after the images laid on quads)
+pub struct SceneAnalyses<'a, View> {
+    /// Each face's view and the target its depth of the solid scene is drawn into (a layer of the cube:
+    /// `Target::layer`), the observers in turn, six faces each
+    pub observer_depths: Vec<(&'a View, Target<'a>)>,
+    /// The outlines' lists (`outlines::Outlines`)
+    pub outlines: Lists<'a>,
+}
+
+impl<View> Default for SceneAnalyses<'_, View> {
+    fn default() -> Self {
+        Self {
+            observer_depths: Vec::new(),
+            outlines: Vec::new(),
+        }
+    }
 }
 
 /// The images in the scene as a frame draws them (`renderer::projections`): the solid scene's depth drawn from each
@@ -253,9 +275,9 @@ pub struct SceneImages<'a, View> {
     /// Each projector's view and the target its depth of the solid scene is drawn into
     /// (`ProjectorImage::depth_target`)
     pub depths: Vec<(&'a View, Target<'a>)>,
-    /// The relief round the projectors within their ranges, loaded for them wherever the camera looks
-    /// (`Ground::relief_list(true)`): drawn into their depths in place of the relief the camera sees (the lists of the
-    /// same resources); None: the camera's relief, or flat ground
+    /// The relief round the projectors and the analyses' observers within their ranges, loaded for them wherever the
+    /// camera looks (`Ground::relief_list(true)`): drawn into their depths in place of the relief the camera sees (the
+    /// lists of the same resources); None: the camera's relief, or flat ground
     pub observed_relief: Option<Listed<'a>>,
     /// The images laid on quads
     pub quads: Lists<'a>,
@@ -450,14 +472,18 @@ pub fn walk<'a, View>(scene: &Scene<'a, View>, targets: &'a Targets) -> Vec<Draw
                     });
                 }
             }
-            // The solid scene from each projector, into its depth
-            Id::ProjectorDepths => nodes.extend(projector_depths(scene, &solid, node.name)),
-            // The images in the scene into the frame's pass, after the layers: those on quads, the panoramas', the
-            // projectors', three parts in this order while there is one (a backend draws between them what it draws
-            // there itself: the lines of sight after the quads)
+            // The solid scene from each face of the observers' cubes, then from each projector, into their depths
+            Id::ViewshedDepths => {
+                let depths = &scene.analyses.observer_depths;
+
+                nodes.extend(depths_from_points(scene, &solid, node.name, depths));
+            }
+            Id::ProjectorDepths => nodes.extend(depths_from_points(scene, &solid, node.name, &scene.images.depths)),
+            // What is laid over the scene into the frame's pass, after the layers: the images on quads, the outlines,
+            // the panoramas' images, the projectors', four parts in this order while there is one
             Id::Overlays => {
                 if let Some(frame) = nodes.iter_mut().find(|n| n.target.is_none()) {
-                    frame.parts.extend(overlays(&scene.images, node.name));
+                    frame.parts.extend(overlays(scene, node.name));
                 }
             }
             // Each layer drawing off the frame, into its own targets (a point cloud's lit points), from the camera
@@ -510,10 +536,16 @@ pub fn walk<'a, View>(scene: &Scene<'a, View>, targets: &'a Targets) -> Vec<Draw
     nodes
 }
 
-/// Each projector's node (`SceneImages::depths`): the `solid` lists drawn from its view into its depth, the scene as it
-/// stands, the relief round the projectors first in place of the camera's (`SceneImages::observed_relief`); `name` the
-/// graph's node's
-fn projector_depths<'a, View>(scene: &Scene<'a, View>, solid: &Lists<'a>, name: &'static str) -> Vec<Drawn<'a, View>> {
+/// A node per depth of the solid scene drawn from a point (`depths`: a projector's, `SceneImages::depths`; a face of an
+/// observer's cube, `SceneAnalyses::observer_depths`): the `solid` lists drawn from its view into its target, the scene
+/// as it stands, the relief round those points first in place of the camera's (`SceneImages::observed_relief`); `name`
+/// the graph's node's
+fn depths_from_points<'a, View>(
+    scene: &Scene<'a, View>,
+    solid: &Lists<'a>,
+    name: &'static str,
+    depths: &[(&'a View, Target<'a>)],
+) -> Vec<Drawn<'a, View>> {
     let lists: Lists<'a> = match scene.images.observed_relief {
         Some(relief) => {
             let layers = solid
@@ -526,9 +558,7 @@ fn projector_depths<'a, View>(scene: &Scene<'a, View>, solid: &Lists<'a>, name: 
         None => solid.clone(),
     };
 
-    scene
-        .images
-        .depths
+    depths
         .iter()
         .map(|&(view, ref target)| Drawn {
             view,
@@ -545,10 +575,16 @@ fn projector_depths<'a, View>(scene: &Scene<'a, View>, solid: &Lists<'a>, name: 
         .collect()
 }
 
-/// The images' parts over the frame: the quads', the panoramas', the projectors', in this order; none without an
-/// image; `name` the graph's node's
-fn overlays<'a, View>(images: &SceneImages<'a, View>, name: &'static str) -> Vec<Part<'a, View>> {
-    let parts = [&images.quads, &images.panoramas, &images.projected];
+/// The parts laid over the frame: the images on quads, the outlines, the panoramas' images, the projectors', in this
+/// order; none when all are empty; `name` the graph's node's
+fn overlays<'a, View>(scene: &Scene<'a, View>, name: &'static str) -> Vec<Part<'a, View>> {
+    let images = &scene.images;
+    let parts = [
+        &images.quads,
+        &scene.analyses.outlines,
+        &images.panoramas,
+        &images.projected,
+    ];
 
     if parts.iter().all(|lists| lists.is_empty()) {
         return Vec::new();
@@ -916,6 +952,7 @@ mod tests {
                 (&plain.list, &plain as &dyn Resources).into(),
             ],
             shadows: None,
+            analyses: SceneAnalyses::default(),
             depth_copy: None,
             clip: NO_CLIP,
             images: SceneImages::default(),
@@ -963,6 +1000,7 @@ mod tests {
                 (&idle.list, &idle as &dyn Resources).into(),
             ],
             shadows: None,
+            analyses: SceneAnalyses::default(),
             depth_copy: None,
             clip: NO_CLIP,
             images: SceneImages::default(),
@@ -1007,6 +1045,7 @@ mod tests {
                 },
             ],
             shadows: None,
+            analyses: SceneAnalyses::default(),
             depth_copy: None,
             clip: NO_CLIP,
             images: SceneImages::default(),
@@ -1020,6 +1059,63 @@ mod tests {
         assert_eq!(frame.parts[0].copies.len(), 1);
         assert_eq!(frame.parts[0].lists.len(), 2);
         assert_eq!(frame.parts[0].lists[1].layering.columns, Some([0.0, 4.0]));
+    }
+
+    #[test]
+    fn an_observers_faces_before_the_projectors_depths_and_the_outlines_after_the_quads() {
+        let gpu = Numbers::default();
+        let made = |format| gpu.target(format, (8, 8)).expect("a target");
+        let (packed, depth) = (made(TargetFormat::Packed), made(TargetFormat::Depth));
+        let cube = gpu
+            .target_layers(TargetFormat::Packed, (8, 8), 6, false)
+            .expect("a cube");
+        let solid = Layer::new(Material::Points { lit: false }, None);
+        let quad = Layer::new(Material::Quad, None);
+        let outline = Layer::new(Material::Outline { faint: false }, None);
+
+        let view = View;
+        let (face, projector) = (View, View);
+        let scene = Scene {
+            view: &view,
+            backdrop: None,
+            ground: Vec::new(),
+            copies: &[],
+            layers: vec![(&solid.list, &solid as &dyn Resources).into()],
+            shadows: None,
+            depth_copy: None,
+            clip: NO_CLIP,
+            images: SceneImages {
+                depths: vec![(&projector, depth_target((&packed, &depth)))],
+                quads: vec![(&quad.list, &quad as &dyn Resources).into()],
+                ..SceneImages::default()
+            },
+            analyses: SceneAnalyses {
+                observer_depths: vec![(
+                    &face,
+                    Target {
+                        layer: 3,
+                        ..depth_target((&cube, &depth))
+                    },
+                )],
+                outlines: vec![(&outline.list, &outline as &dyn Resources).into()],
+            },
+        };
+        let targets = Targets::default();
+        let nodes = walk(&scene, &targets);
+        let node_from = |from: &View| {
+            nodes
+                .iter()
+                .position(|n| std::ptr::eq(n.view, std::ptr::from_ref(from)))
+                .expect("a depth from that point")
+        };
+        let frame = nodes.iter().find(|n| n.target.is_none()).expect("the frame");
+        let laid: Vec<usize> = frame.parts[1..].iter().map(|p| p.lists.len()).collect();
+
+        assert!(node_from(&face) < node_from(&projector), "the observers' faces first");
+        assert_eq!(nodes[node_from(&face)].target.as_ref().map(|t| t.layer), Some(3));
+        assert_eq!(nodes[node_from(&face)].parts[0].node, "viewshed depths");
+        // The quads', the outlines, the panoramas' (none), the projectors' (none)
+        assert_eq!(laid, [1, 1, 0, 0]);
     }
 
     #[test]
@@ -1040,6 +1136,7 @@ mod tests {
             copies: &[],
             layers: vec![(&solid.list, &solid as &dyn Resources).into()],
             shadows: None,
+            analyses: SceneAnalyses::default(),
             depth_copy: None,
             clip: NO_CLIP,
             images: SceneImages {
@@ -1063,9 +1160,9 @@ mod tests {
         assert!(depth_of_projector < at, "drawn before the frame");
         assert_eq!(nodes[depth_of_projector].parts[0].pass, Pass::Depth);
         assert!(nodes[depth_of_projector].off_camera);
-        // The layers, then the quads', the panoramas' (none) and the projectors'
+        // The layers, then the quads', the outlines (none), the panoramas' (none) and the projectors'
         assert_eq!(frame.parts[0].lists.len(), 1);
-        assert_eq!(images, [1, 0, 1]);
+        assert_eq!(images, [1, 0, 0, 1]);
         assert!(frame.parts[1..].iter().all(|p| p.node == "overlays"));
     }
 
@@ -1091,6 +1188,7 @@ mod tests {
                 (&solid.list, &solid as &dyn Resources).into(),
             ],
             shadows: None,
+            analyses: SceneAnalyses::default(),
             depth_copy: None,
             clip: NO_CLIP,
             images: SceneImages {

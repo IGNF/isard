@@ -10,16 +10,18 @@
 //! hide anything. Observers, cones and outlines: `isard_analysis::visibility::viewshed`
 
 use crate::engine::Engine;
-use crate::engine::analysis::sights::Sights;
 use crate::engine::timing::{FrameParts, Part};
 use crate::layer::Encode;
 use crate::render::shaders;
 use glam::DVec3;
 use isard_analysis::visibility::viewshed::{Eye, OBSERVERS, Reach, Settings, relief_tiles};
 use isard_core::view::cube::face_view;
+use isard_graphic_engine::renderer::graph::{Drawn, Target};
 use isard_graphic_engine::shaders::Shader;
 use isard_map::camera::View;
 use isard_map::camera::tiles::TileId;
+use isard_rhi::memory::{Gpu as _, Image, TargetFormat};
+use isard_rhi::wgpu::memory::Memory;
 use wasm_bindgen::prelude::*;
 
 /// Pixels of a side of a face of the cube
@@ -63,9 +65,9 @@ pub(in crate::engine) struct OutlineUniforms {
 /// The cube: its six layers of depths in colors to draw into, all of them to compare with, and the depth buffer
 /// each face is drawn with in turn
 struct Cube {
-    layers: Vec<wgpu::TextureView>,
+    colors: Image,
     read: wgpu::TextureView,
-    depth: wgpu::TextureView,
+    depth: Image,
 }
 
 /// The pipelines and their layouts, the cube, the buffers; the frame's targets and groups
@@ -77,7 +79,8 @@ pub(in crate::engine) struct Viewshed {
     volume: wgpu::RenderPipeline,
     /// [faint behind the scene, solid], their group
     outline: ([wgpu::RenderPipeline; 2], wgpu::BindGroup),
-    cube: Cube,
+    /// Made with the frame's targets; None when the GPU makes no such target: nothing drawn
+    cube: Option<Cube>,
     uniforms: (wgpu::Buffer, wgpu::Buffer, wgpu::Buffer),
     /// The faces' views' groups, six an observer
     views: Vec<crate::render::shared::view::ViewGroup>,
@@ -164,54 +167,19 @@ pub(in crate::engine) fn uniform_entry(
     }
 }
 
-/// The cube's textures: six layers of depths in colors (one more unused: `array_layers`), and the depth buffer each
-/// face is drawn with in turn
-fn cube(device: &wgpu::Device) -> Cube {
-    let texture = |label, format, layers, usage| {
-        device.create_texture(&wgpu::TextureDescriptor {
-            label: Some(label),
-            size: wgpu::Extent3d {
-                width: CUBE,
-                height: CUBE,
-                depth_or_array_layers: layers,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format,
-            usage,
-            view_formats: &[],
-        })
-    };
-    let colors = texture(
-        "viewshed cube",
-        isard_rhi::wgpu::memory::SCENE_DEPTH_FORMAT,
-        isard_rhi::wgpu::memory::array_layers(6),
-        wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
-    );
-    let layers = (0..6)
-        .map(|layer| {
-            colors.create_view(&wgpu::TextureViewDescriptor {
-                dimension: Some(wgpu::TextureViewDimension::D2),
-                base_array_layer: layer,
-                array_layer_count: Some(1),
-                ..Default::default()
-            })
-        })
-        .collect();
-    let read = colors.create_view(&wgpu::TextureViewDescriptor {
-        dimension: Some(wgpu::TextureViewDimension::D2Array),
-        ..Default::default()
-    });
-    let depth = texture(
-        "viewshed cube depth",
-        isard_rhi::wgpu::device::DEPTH,
-        1,
-        wgpu::TextureUsages::RENDER_ATTACHMENT,
-    )
-    .create_view(&wgpu::TextureViewDescriptor::default());
+/// The cube's targets in the GPU's memory: six layers of depths in colors, each face drawn into its own by the frame's
+/// walk (`SceneAnalyses::observer_depths`) and all of them read by the comparison, and the depth buffer each face is
+/// drawn with in turn
+fn cube(memory: &Memory) -> Result<Cube, String> {
+    let colors = memory.target_layers(TargetFormat::Packed, (CUBE, CUBE), 6, false)?;
+    let depth = memory.target(TargetFormat::Depth, (CUBE, CUBE))?;
+    let read = memory
+        .objects()
+        .view(colors.object())
+        .cloned()
+        .ok_or("the viewshed's cube has no view")?;
 
-    Cube { layers, read, depth }
+    Ok(Cube { colors, read, depth })
 }
 
 /// The layouts of the comparison's group, the tint's and the outline's
@@ -270,11 +238,12 @@ pub(in crate::engine) fn outline_pipelines(
             },
             fragment: Some(wgpu::FragmentState {
                 module,
-                entry_point: Some("fragment_outline"),
-                compilation_options: wgpu::PipelineCompilationOptions {
-                    constants: &[("FAINT", if faint { 1.0 } else { 0.0 })],
-                    ..Default::default()
-                },
+                entry_point: Some(if faint {
+                    "fragment_outline_faint"
+                } else {
+                    "fragment_outline"
+                }),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
                 targets: &[Some(wgpu::ColorTargetState {
                     format: engine.gpu.config.format,
                     blend: Some(wgpu::BlendState::ALPHA_BLENDING),
@@ -382,7 +351,7 @@ impl Viewshed {
                 outline_pipelines(engine, &outline_layout, &outline_module),
                 outline_group,
             ),
-            cube: cube(device),
+            cube: None,
             uniforms,
             views: Vec::new(),
             faces: Vec::new(),
@@ -394,7 +363,17 @@ impl Viewshed {
 
     /// The accumulation at the canvas's `size` and the tint's group reading it, the comparison's group reading the
     /// camera's `depth`: made again when they change
-    fn targets(&mut self, device: &wgpu::Device, size: (u32, u32), depth: &wgpu::TextureView) {
+    fn targets(&mut self, memory: &Memory, size: (u32, u32), depth: &wgpu::TextureView) {
+        let device = memory.device();
+
+        if self.cube.is_none() {
+            self.cube = cube(memory).ok();
+        }
+
+        let Some(cube) = &self.cube else {
+            return;
+        };
+
         if self.accumulation.as_ref().is_none_or(|(s, ..)| *s != size) {
             let view = device
                 .create_texture(&wgpu::TextureDescriptor {
@@ -448,7 +427,7 @@ impl Viewshed {
                     },
                     wgpu::BindGroupEntry {
                         binding: 2,
-                        resource: wgpu::BindingResource::TextureView(&self.cube.read),
+                        resource: wgpu::BindingResource::TextureView(&cube.read),
                     },
                 ],
             });
@@ -610,7 +589,7 @@ struct Frame<'a> {
     exaggeration: f64,
     views: &'a crate::render::shared::view::ViewBinding,
     /// The memory the faces' views are kept by
-    memory: &'a isard_rhi::wgpu::memory::Memory,
+    memory: &'a Memory,
 }
 
 /// The vertices of the outline's bands: per segment two triangles, each vertex its segment's ends and its corner
@@ -661,7 +640,7 @@ impl Engine {
         };
         let viewshed = self.viewshed.iter().flat_map(|v| &v.settings.observers);
         let projectors = self.projector_observers();
-        let sights = self.sights.iter().flat_map(Sights::reaches);
+        let sights = self.map.sights.reaches();
 
         // Without observers nor lines, none
         relief_tiles(
@@ -696,17 +675,52 @@ impl Engine {
             memory: &self.shared.memory,
         };
 
-        viewshed.targets(&self.gpu.device, size, depth);
+        viewshed.targets(&self.shared.memory, size, depth);
         viewshed.write((&self.gpu.device, &self.gpu.queue), view, &eyes, frame);
         self.viewshed = Some(viewshed);
     }
 
-    /// Records each observer's cube, then its comparison into the accumulation, before the frame's pass
+    /// What the frame's walk draws of the viewshed: each face of its observers' cubes, its view and the cube's layer
+    /// its depth of the solid scene is drawn into (the observers in turn, six faces each); none without observers
+    pub(in crate::engine) fn viewshed_depths(&self) -> Vec<(&View, Target<'_>)> {
+        let Some(viewshed) = self.viewshed.as_ref().filter(|_| self.wants_viewshed()) else {
+            return Vec::new();
+        };
+        let Some(cube) = &viewshed.cube else {
+            return Vec::new();
+        };
+
+        viewshed
+            .faces
+            .iter()
+            .flat_map(|faces| faces.iter().enumerate())
+            .map(|(face, view)| {
+                let target = Target {
+                    colors: vec![&cube.colors],
+                    depth: Some(&cube.depth),
+                    layer: face as u32,
+                    load_colors: false,
+                    keep_colors: true,
+                    depth_ops: isard_rhi::encode::DepthOps {
+                        load: false,
+                        keep: false,
+                    },
+                    mips: &[],
+                };
+
+                (view, target)
+            })
+            .collect()
+    }
+
+    /// Records each observer's cube (`faces`: the walk's nodes of `viewshed_depths`, in its order), then its
+    /// comparison into the accumulation, before the frame's pass
     pub(in crate::engine) fn encode_viewshed(
         &self,
         encoder: &mut wgpu::CommandEncoder,
         encode: &Encode,
         mut parts: Option<&mut FrameParts>,
+        faces: &[&Drawn<'_, View>],
     ) {
         let Some(viewshed) = self.viewshed.as_ref().filter(|v| !v.faces.is_empty()) else {
             return;
@@ -715,44 +729,11 @@ impl Engine {
             return;
         };
 
-        for (observer, faces) in viewshed.faces.iter().enumerate() {
-            for (face, view) in faces.iter().enumerate() {
-                let writes = parts.as_mut().and_then(|p| p.next(Part::Viewshed));
-                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: Some("viewshed cube"),
-                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                        view: &viewshed.cube.layers[face],
-                        depth_slice: None,
-                        resolve_target: None,
-                        ops: wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                            store: wgpu::StoreOp::Store,
-                        },
-                    })],
-                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                        view: &viewshed.cube.depth,
-                        depth_ops: Some(wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(1.0),
-                            store: wgpu::StoreOp::Discard,
-                        }),
-                        stencil_ops: Some(wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(0),
-                            store: wgpu::StoreOp::Discard,
-                        }),
-                    }),
-                    timestamp_writes: writes,
-                    ..Default::default()
-                });
-                let encode = Encode {
-                    view,
-                    view_group: &viewshed.views[6 * observer + face].group,
-                    view_uniforms: &viewshed.views[6 * observer + face].uniforms,
-                    // The scene as it stands (`NO_CLIP`)
-                    clipped: false,
-                    ..*encode
-                };
+        for observer in 0..viewshed.faces.len() {
+            let drawn_faces = faces.iter().zip(&viewshed.views).skip(6 * observer).take(6);
 
-                self.encode_solid_depth(&mut pass, &encode, crate::engine::frame::Solid::Observed);
+            for (drawn, group) in drawn_faces {
+                self.encode_depth_from_point(encoder, encode, (parts.as_deref_mut(), Part::Viewshed), (drawn, group));
             }
 
             let writes = parts.as_mut().and_then(|p| p.next(Part::Viewshed));
