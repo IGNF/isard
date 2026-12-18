@@ -20,8 +20,11 @@ class FakeWorker {
   onmessageerror: PoolWorker['onmessageerror'] = null;
   /** The page's geodesy module (`loadGeodesy`), once compiled */
   geodesy?: WebAssembly.Module;
+  /** Where the modules beside the vector tiles one are, told at start once an earlier test has set it (`modules`) */
+  modules?: string;
   postMessage(message: BasemapRequest) {
     if (message.type === 'geodesy') this.geodesy = message.module;
+    else if (message.type === 'modules') this.modules = message.url;
     else this.messages.push(message);
   }
   terminate() {}
