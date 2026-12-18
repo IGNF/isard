@@ -1342,6 +1342,22 @@ pub fn projected_quad() -> [[f64; 3]; 4] {
     })
 }
 
+/// `viewshed`'s observers over `blocks_alone`'s blocks, as `setViewshed` takes them (JSON): one above the blocks
+/// looking all around, the space it reaches drawn as a haze; one south-west of them looking north-east within a cone,
+/// its edges drawn
+#[must_use]
+pub fn viewshed_observers() -> String {
+    let (lon, lat) = lon_lat_of(20.0, 10.0);
+    let (cone_lon, cone_lat) = lon_lat_of(-220.0, -160.0);
+
+    format!(
+        r##"[
+            {{ "position": [{lon}, {lat}], "height": 150, "range": 350, "coneColor": "#ffffff", "volume": true }},
+            {{ "position": [{cone_lon}, {cone_lat}], "height": 45, "range": 450, "direction": 55, "tilt": -8, "fov": 70 }}
+        ]"##
+    )
+}
+
 /// `projections`' camera an image is thrown from: south of the blocks, above them, looking north down onto them
 #[must_use]
 pub fn projector_camera() -> isard_layers::imagery::projector::ProjectorCamera {

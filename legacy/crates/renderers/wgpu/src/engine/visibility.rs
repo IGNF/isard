@@ -83,6 +83,19 @@ impl Engine {
         }
     }
 
+    /// Shows what can be seen from points from now on (`Map::set_viewshed`: one observer or a list of them, as JSON),
+    /// None taking the viewshed off; the page's `setViewshed`, an application's, a test's
+    ///
+    /// # Errors
+    ///
+    /// When `json` is not observers: the viewshed is left as it was
+    pub fn show_viewshed(&mut self, json: Option<&str>) -> Result<(), String> {
+        self.map.set_viewshed(json)?;
+        (self.redraw)();
+
+        Ok(())
+    }
+
     /// Cuts the 3D layers by a volume already placed (an application's, a test's), None: the layers whole again
     pub fn clip_by(&mut self, volume: Option<PlacedVolume>) {
         self.map.clip_volume = volume;
@@ -124,11 +137,10 @@ impl Engine {
     #[wasm_bindgen(js_name = setViewshed)]
     pub fn set_viewshed(&mut self, observers: &JsValue) -> Result<(), crate::host::Error> {
         if observers.is_undefined() || observers.is_null() {
-            self.map.set_viewshed(None)?;
+            self.show_viewshed(None)?;
         } else {
-            self.map.set_viewshed(Some(&json_of(observers)))?;
+            self.show_viewshed(Some(&json_of(observers)))?;
         }
-        (self.redraw)();
 
         Ok(())
     }

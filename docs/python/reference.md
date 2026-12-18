@@ -435,6 +435,18 @@ on a polygon: what lies inside it, or outside it (`cut`), the faces the cut open
 `handles`, sized and moved with the pointer (`'clipvolume'` tells each change). Undefined removes it;
 an object that is not a volume (no `shape`, a size missing) throws
 
+### `set_viewshed(observers)`
+
+Tints what can be seen from a point and what is hidden from it, within a range, all around or within a cone
+(`direction`): the relief, extrusions, 3D Tiles and models hide what lies behind them. The relief
+within the observers' ranges is loaded for them, finer near them, wherever the view is (an observer
+off screen); the extrusions, 3D Tiles and models only as the map loaded them for its view. On a map
+without any of them (no `terrain`, no buildings) nothing hides anything: the whole range is seen.
+Several observers (16 at most): what any of them sees is seen, what is hidden from all those that
+reach it is hidden, in the colors and opacity of the first. Undefined or none removes it; an observer
+without a `position` as `[longitude, latitude]` or a color that is not a CSS color throws, the
+viewshed left as it was
+
 ### `m.<any_method>(*args, then=None, **options)`
 
 Any other method of isard's map (`GeoMap`), by its name in snake_case: `m.vector_tiles(style=...)`,

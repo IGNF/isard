@@ -34,6 +34,7 @@ export type {
   TerrainModel,
   TerrainOptions,
   TerrainSource,
+  ViewshedOptions,
 } from './types.api.ts';
 
 import type { ControlSpec } from './ui/control-spec.ts';
@@ -303,45 +304,6 @@ export interface AtmosphereOptions {
   horizonFogBlend?: number;
   /** Share of the distance to the far plane over which the ground fades into the fog, 0-1 (default 0.4) */
   fogGroundBlend?: number;
-}
-
-/** What can be seen from a point (`GeoMap.setViewshed`); with several observers, the colors, the opacity, the cone's
- * color and the altitude are the first one's */
-export interface ViewshedOptions {
-  /** The observer */
-  position: LonLat;
-  /** Metres above the ground (default 1.7, eye level) */
-  height?: number;
-  /** Metres around the observer that are tinted (default 1000) */
-  range?: number;
-  /** A CSS color for what is seen (default `#2f9e44`) */
-  visibleColor?: string;
-  /** A CSS color for what is hidden (default `#e03131`) */
-  hiddenColor?: string;
-  /** How strongly the colors tint the scene, multiplied into it so that its textures and shading stay, 0-1 (default
-   * 0.7) */
-  opacity?: number;
-  /** A CSS color for the cone drawn in 3D (one way only): its fan through the axis, at the eye's height and tilted
-   * with it, from the eye to the range; solid where nothing hides it, faint behind the scene; none by default */
-  coneColor?: string;
-  /** To look one way only (a camera, a lookout), degrees clockwise from north; all around without it */
-  direction?: number;
-  /** Degrees above the horizon the cone looks, negative below (default 0) */
-  tilt?: number;
-  /** Angle of view across, degrees (default 60) */
-  fov?: number;
-  /** Angle of view up and down, degrees (default 40) */
-  verticalFov?: number;
-  /** A coverage at this altitude (metres above sea level) in place of the scene's tint: the plane at that altitude
-   * (the shell round the globe) tinted where an observer sees it and where one reaches it hidden by the relief, the
-   * buildings or the 3D Tiles (a radar's coverage of an aircraft flying there; the elevation limits by `tilt` and
-   * `verticalFov`, the azimuth's by `direction` and `fov`), left out under the relief */
-  altitude?: number;
-  /** The space within reach drawn in 3D as a haze, up to the scene (default false): what an observer sees of it in
-   * `visibleColor`, what the relief, the buildings or the 3D Tiles hide in `hiddenColor`, fainter, the surfaces
-   * tinted as without it (a radar's coverage volume; the limits in elevation by `tilt` and `verticalFov`, in azimuth
-   * by `direction` and `fov`) */
-  volume?: boolean;
 }
 
 /**
