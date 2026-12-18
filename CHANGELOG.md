@@ -7,6 +7,16 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- Military symbols drawn in Rust, without milsymbol: `isard_layers::defense::symbols::image(sidc, size)` gives a
+  symbol of MIL-STD-2525 or APP-6 as an image (RGBA and its anchor) from its code, natively and, through the new
+  module `isard_military_symbols_bg.wasm` (`symbolImage`), in a browser. The frames, icons and modifiers are tables
+  written from milsymbol (MIT) by `scripts/dev/military-symbols.ts`, the icons' letters Arimo's outlines, the
+  rasterizer `tiny-skia`. First increment: MIL-STD-2525C's letter codes and MIL-STD-2525D and APP-6D's 20-digit
+  codes of the units, equipment, installations, air, sea and subsurface symbols, their affiliations, the present and
+  planned statuses, the echelons, headquarters, task force, feint and mobility; the text fields come later
+  (`crates/domain/layers/README.md`). Checked against milsymbol's rendering of 487 codes. The SDK's
+  `addMilitarySymbols` still asks milsymbol: the module is not connected yet.
+
 - Natively, vector tiles of a source in another grid (an OGC API - Tiles tileset in Lambert-93, in a UTM zone…) are
   read as on the web: a layer whose tile URL is `isard_layers::vector_tiles::regrid::Regrid::template(tiles, &grid)`
   has each of its Web Mercator tiles made from the source's tiles by the tile's task (`task::download_and_run`).

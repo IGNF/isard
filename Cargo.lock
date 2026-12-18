@@ -981,6 +981,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "isard-bindings-military-symbols"
+version = "2.38.1"
+dependencies = [
+ "isard-layers",
+ "js-sys",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "isard-bindings-nitf"
 version = "2.38.1"
 dependencies = [

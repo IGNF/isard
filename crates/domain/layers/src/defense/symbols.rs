@@ -264,7 +264,7 @@ mod tests {
         let symbol = image("10031000151211000000", 40.0).unwrap();
 
         assert_eq!(symbol.rgba.len(), (symbol.width * symbol.height * 4) as usize);
-        assert!(symbol.rgba.chunks_exact(4).any(|pixel| pixel[3] == 255));
-        assert!(symbol.rgba.chunks_exact(4).any(|pixel| pixel[3] == 0));
+        assert!(symbol.rgba.as_chunks::<4>().0.iter().any(|pixel| pixel[3] == 255));
+        assert!(symbol.rgba.as_chunks::<4>().0.iter().any(|pixel| pixel[3] == 0));
     }
 }
