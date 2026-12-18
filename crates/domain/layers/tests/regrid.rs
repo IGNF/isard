@@ -1,0 +1,220 @@
+//! The Web Mercator tiles made from vector tiles of another grid (`vector_tiles::regrid`), against those the former
+//! TypeScript code made, recorded in `tests/fixtures/regrid.json` (`packages/typescript/src/cartography/regrid.ts` as
+//! it was before this module replaced it, by `scripts/test/regrid-fixture.ts`): for Lambert-93 with and without
+//! limits, a polar grid, `WorldCRS84Quad` and the `AdV_25832` grid of the `ogc-grid` example, the same source tiles
+//! asked in the same order, and the same features in the tile made of them. Every source tile holds the same features
+//! (the fixture's `sourceLayers`). Both project through `isard_geodesy` (the page's geodesy module then), itself
+//! checked against PROJ (`tests/fixtures/crs.json`).
+//!
+//! What may differ, and why:
+//!
+//! - a coordinate by one tile unit (`TOLERANCE`): the page's geodesy module computes its sines and cosines with
+//!   `libm`, so a point may fall on the other side of a half before it is rounded;
+//! - a ring's last point: the tile made is bytes now, and the reader gives each ring closed (its first point again),
+//!   where the former code gave its rings as it cut them. The test leaves that point out;
+//! - a feature's id: the former code dropped it, this one keeps it (intended: a pick and a feature state name a
+//!   feature by it). The test asks for the source feature's id.
+
+use isard_layers::vector_tiles::mvt::{self, GeometryType, TileFeature, Value};
+use isard_layers::vector_tiles::mvt_writer::LayerWriter;
+use isard_layers::vector_tiles::regrid::Regrid;
+use isard_layers::xyz::tile_matrix_set::TileMatrixSet;
+use serde_json::Value as Json;
+
+/// How far a coordinate of a tile made may be from the recorded one, tile units (4096 across a tile): the rounding
+/// of a point computed with another sine and cosine
+const TOLERANCE: i64 = 1;
+
+fn geometry_type(recorded: &Json) -> GeometryType {
+    match recorded.as_u64() {
+        Some(1) => GeometryType::Point,
+        Some(2) => GeometryType::Line,
+        Some(3) => GeometryType::Polygon,
+        _ => GeometryType::Unknown,
+    }
+}
+
+/// A recorded property as the reader gives it
+fn value(recorded: &Json) -> Value<'_> {
+    match recorded {
+        Json::String(text) => Value::String(text),
+        other => Value::Number(other.as_f64().expect("a number")),
+    }
+}
+
+/// The source tile of the fixture (`sourceLayers`), written as a vector tile's bytes
+fn source_tile(layers: &Json, extent: u32) -> Vec<u8> {
+    let mut tile = Vec::new();
+
+    for layer in layers.as_array().expect("layers") {
+        let mut writer = LayerWriter::default();
+
+        for feature in layer["features"].as_array().expect("features") {
+            let properties = feature["properties"].as_object().expect("properties");
+            let lists: Vec<Vec<[i32; 2]>> = feature["geometry"]
+                .as_array()
+                .expect("point lists")
+                .iter()
+                .map(|list| points_of(list).iter().map(|p| p.map(|v| v as i32)).collect())
+                .collect();
+
+            writer.feature(
+                feature["id"].as_u64(),
+                geometry_type(&feature["type"]),
+                properties.iter().map(|(key, v)| (key.as_str(), value(v))),
+                &lists,
+            );
+        }
+        writer.finish(layer["name"].as_str().expect("a name"), extent, &mut tile);
+    }
+
+    tile
+}
+
+/// A recorded point list (x, y, x, y…) as points
+fn points_of(list: &Json) -> Vec<[i64; 2]> {
+    let numbers: Vec<i64> = list
+        .as_array()
+        .expect("a point list")
+        .iter()
+        .map(|n| n.as_i64().expect("a whole number"))
+        .collect();
+
+    numbers.as_chunks::<2>().0.to_vec()
+}
+
+/// The id the source tile gives the feature of these properties in layer `name`
+fn source_id(layers: &Json, name: &str, properties: &Json) -> Option<u64> {
+    layers.as_array()?.iter().find(|layer| layer["name"] == name)?["features"]
+        .as_array()?
+        .iter()
+        .find(|feature| feature["properties"] == *properties)?["id"]
+        .as_u64()
+}
+
+/// Whether a feature made is the recorded one, the difference said otherwise
+fn compare(feature: TileFeature<'_>, recorded: &Json, id: Option<u64>) -> Result<(), String> {
+    let properties: Vec<(&str, Value<'_>)> = feature.properties().collect();
+    let recorded_properties: Vec<(&str, Value<'_>)> = recorded["properties"]
+        .as_object()
+        .expect("properties")
+        .iter()
+        .map(|(key, v)| (key.as_str(), value(v)))
+        .collect();
+
+    if feature.geometry_type() != geometry_type(&recorded["type"]) {
+        return Err(format!(
+            "a {:?}, recorded type {}",
+            feature.geometry_type(),
+            recorded["type"]
+        ));
+    }
+    if properties != recorded_properties {
+        return Err(format!("properties {properties:?}, recorded {recorded_properties:?}"));
+    }
+    if feature.id() != id {
+        return Err(format!("id {:?}, its source feature's {id:?}", feature.id()));
+    }
+
+    let lists: Vec<&[[i32; 2]]> = feature.geometry().collect();
+    let recorded_lists = recorded["geometry"].as_array().expect("point lists");
+
+    if lists.len() != recorded_lists.len() {
+        return Err(format!(
+            "{} point lists, recorded {}",
+            lists.len(),
+            recorded_lists.len()
+        ));
+    }
+
+    for (list, recorded_list) in lists.iter().zip(recorded_lists) {
+        let recorded_points = points_of(recorded_list);
+        // A ring read from a tile's bytes ends where it starts; the former code's rings were never written
+        let list = match list.split_last() {
+            Some((last, ring)) if feature.geometry_type() == GeometryType::Polygon && ring.first() == Some(last) => {
+                ring
+            }
+            _ => list,
+        };
+        let near = |(p, q): (&[i32; 2], &[i64; 2])| {
+            (i64::from(p[0]) - q[0]).abs() <= TOLERANCE && (i64::from(p[1]) - q[1]).abs() <= TOLERANCE
+        };
+
+        if list.len() != recorded_points.len() || !list.iter().zip(&recorded_points).all(near) {
+            return Err(format!("points {list:?}, recorded {recorded_points:?}"));
+        }
+    }
+
+    Ok(())
+}
+
+#[test]
+fn the_tiles_made_are_those_the_former_typescript_code_made() {
+    let fixture: Json = serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../tests/fixtures/regrid.json"
+    )))
+    .expect("the fixture");
+    let tiles = fixture["tiles"].as_str().expect("a template");
+    let source_layers = &fixture["sourceLayers"];
+    let body = source_tile(
+        source_layers,
+        fixture["sourceExtent"].as_u64().expect("an extent") as u32,
+    );
+    let cases = fixture["cases"].as_array().expect("cases");
+    let mut differences = Vec::new();
+
+    assert!(cases.len() >= 16, "{} cases", cases.len());
+
+    for case in cases {
+        let name = case["name"].as_str().expect("a name");
+        let grid: TileMatrixSet =
+            serde_json::from_value(fixture["grids"][case["grid"].as_str().expect("a grid")].clone()).expect("a grid");
+        let [z, x, y] = [0, 1, 2].map(|k| case["tile"][k].as_u64().expect("a tile"));
+        let url = Regrid::template(tiles, &grid)
+            .expect("a template")
+            .replace("{z}", &z.to_string())
+            .replace("{x}", &x.to_string())
+            .replace("{y}", &y.to_string());
+        let (source, tile) = Regrid::asked(&url)
+            .expect("a URL")
+            .expect("of a source in another grid");
+        let regrid = Regrid::of_source(source).expect("a source");
+        let sources = regrid.sources(tile);
+        let asked: Vec<Json> = sources.iter().map(|source| Json::from(source.url.as_str())).collect();
+
+        assert_eq!(tile, (z as u8, x as u32, y as u32), "{name}");
+        assert_eq!(Json::from(asked), case["asked"], "{name}: the source tiles asked");
+
+        let bodies: Vec<&[u8]> = sources.iter().map(|_| body.as_slice()).collect();
+        let made = regrid.tile(tile, &sources, &bodies).expect("a tile");
+        let layers = mvt::decode(&made, |_| true).expect("a vector tile");
+        let recorded_layers = case["layers"].as_array().expect("layers");
+        let names: Vec<Json> = layers.iter().map(|layer| Json::from(layer.name.as_str())).collect();
+        let recorded_names: Vec<Json> = recorded_layers.iter().map(|layer| layer["name"].clone()).collect();
+
+        assert_eq!(names, recorded_names, "{name}: the layers");
+
+        for (layer, recorded) in layers.iter().zip(recorded_layers) {
+            let features = recorded["features"].as_array().expect("features");
+
+            assert_eq!(u64::from(layer.extent), recorded["extent"], "{name}");
+            assert_eq!(layer.len(), features.len(), "{name}: the features of {}", layer.name);
+
+            for (feature, recorded_feature) in layer.features().zip(features) {
+                let id = source_id(source_layers, &layer.name, &recorded_feature["properties"]);
+
+                if let Err(difference) = compare(feature, recorded_feature, id) {
+                    differences.push(format!("{name}, {} #{}: {difference}", layer.name, feature.index()));
+                }
+            }
+        }
+    }
+
+    assert!(
+        differences.is_empty(),
+        "{} differences:\n{}",
+        differences.len(),
+        differences.iter().take(20).cloned().collect::<Vec<_>>().join("\n")
+    );
+}

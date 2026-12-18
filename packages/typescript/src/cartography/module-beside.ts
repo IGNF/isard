@@ -1,7 +1,7 @@
 /**
- * A WebAssembly module loaded beside the vector tiles module with the first file it reads, in the page or in a worker
- * alike: the archives module (`archives.ts`) and the NITF module (`nitf.ts`), each of which makes requests of its own
- * under the page's request rules.
+ * A WebAssembly module loaded beside the vector tiles module with the first file or tile it reads, in the page or in a
+ * worker alike: the archives module (`archives.ts`) and the NITF module (`nitf.ts`), each of which makes requests of
+ * its own under the page's request rules, and the regrid module (`regrid.ts`), which makes none and takes no rules.
  */
 
 import { vectorTilesModule } from '../decoding/basemap/module.ts';
@@ -9,18 +9,23 @@ import { request } from '../util/fetch.ts';
 import { type RulesTaker, requestRules, sendRules } from '../util/requests.ts';
 
 /** What wasm-bindgen wrote for such a module: its loading from a response, its instance made again with a fresh
- * memory (`--experimental-reset-state-function`), and where it takes the page's request rules */
-interface Bindings extends RulesTaker {
+ * memory (`--experimental-reset-state-function`) */
+interface Bindings {
   /** The file's name (`isard_archives_bg.wasm`) */
   file: string;
   init: (options: { module_or_path: Promise<Response> }) => Promise<unknown>;
   reset: () => void;
 }
 
+/** The page's request rules given to a module that takes them: one that makes requests of its own */
+const giveRules = (bindings: Bindings | (Bindings & RulesTaker)): void => {
+  if ('setRequestHeaders' in bindings) sendRules(bindings, requestRules());
+};
+
 /** @internal The module of `bindings`, loaded once from beside the vector tiles module: the URL the map gave the page
  * (`vectorTilesModule.url`), which a worker has from its pool as it starts (`modules`), whether the map has vector
  * tiles or not */
-export const moduleBeside = (bindings: Bindings) => {
+export const moduleBeside = (bindings: Bindings | (Bindings & RulesTaker)) => {
   let loaded: Promise<void> | undefined;
 
   const load = (url: string): Promise<void> => {
@@ -30,7 +35,7 @@ export const moduleBeside = (bindings: Bindings) => {
 
     loaded ??= bindings
       .init({ module_or_path: request(new URL(bindings.file, beside).href) })
-      .then(() => sendRules(bindings, requestRules()));
+      .then(() => giveRules(bindings));
     loaded.catch(() => {
       loaded = undefined;
     });
@@ -42,7 +47,7 @@ export const moduleBeside = (bindings: Bindings) => {
     /** The page's request rules given to the module when they change, once it is loaded */
     sendRules: (): void => {
       void loaded?.then(
-        () => sendRules(bindings, requestRules()),
+        () => giveRules(bindings),
         () => undefined,
       );
     },
@@ -56,7 +61,7 @@ export const moduleBeside = (bindings: Bindings) => {
       } catch (error) {
         if (error instanceof WebAssembly.RuntimeError) {
           bindings.reset();
-          sendRules(bindings, requestRules());
+          giveRules(bindings);
         }
         throw error;
       }

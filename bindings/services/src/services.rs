@@ -13,6 +13,7 @@
 //! features asked page by page (`pages`: a WFS, OGC API - Features, in `features`) asks its next pages together and
 //! reads from each only what chooses the next ones; the page gathers the features of the pages.
 
+use isard_layers::vector_tiles::regrid::Regrid;
 use isard_layers::xyz::tile_matrix_set::{TileMatrix, TileMatrixSet};
 use isard_services::catalog::ogc_api::{OgcDataType, OgcTileset, TilesetAnswer};
 use isard_services::catalog::{ogc_api, wmts};
@@ -560,6 +561,34 @@ pub fn parse_tile_matrix_set(json: &str) -> Result<String, JsError> {
         .map_err(|e| JsError::new(&e))
 }
 
+/// A vector tileset in another grid than Web Mercator as the Web Mercator tiles the map makes of it
+/// (`isard_layers::vector_tiles::regrid`): what a style's source takes
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(isard_api, api(record, module = "services"))]
+pub struct OgcRegriddedTiles {
+    /// Their URL template, in the `{z}`, `{x}`, `{y}` of Web Mercator: it names the tileset's own template and its
+    /// grid for whoever reads the tiles (the map's workers)
+    pub url: String,
+    /// The first map zoom its matrices span
+    pub min_zoom: u32,
+    /// The last map zoom its matrices span
+    pub max_zoom: u32,
+}
+
+impl OgcRegriddedTiles {
+    /// Those of the tileset of tiles at `tiles` in `grid`; none where the grid's CRS is not one built into isard
+    fn of(tiles: &str, grid: &TileMatrixSet) -> Option<Self> {
+        let (min_zoom, max_zoom) = Regrid::new(tiles, grid).ok()?.zooms();
+
+        Some(Self {
+            url: Regrid::template(tiles, grid).ok()?,
+            min_zoom: u32::from(min_zoom),
+            max_zoom: u32::from(max_zoom),
+        })
+    }
+}
+
 /// A tileset of OGC API - Tiles as `ogcTiles` gives it
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -579,6 +608,9 @@ pub struct OgcTiles {
     /// In another grid than Web Mercator, that grid (its matrices restricted to the tileset's limits)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub grid: Option<TileMatrixSet>,
+    /// Vector tiles in another grid, as Web Mercator tiles; none where the grid's CRS is not one built into isard
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub regridded: Option<OgcRegriddedTiles>,
 }
 
 /// A raster layer's options from a map tileset of OGC API - Tiles, as `ogcMapTiles` gives them
@@ -652,8 +684,15 @@ pub fn ogc_tiles_step(answer: &[u8], asked: &str, carry: &str) -> Result<Result<
 
 /// A tileset as `ogcTiles` gives it, with its grid restricted to its limits
 fn tiles_of(tileset: OgcTileset, grid: Option<TileMatrixSet>) -> OgcTiles {
+    let grid = grid.map(|g| g.limited_to(&tileset.limits));
+    let regridded = grid
+        .as_ref()
+        .filter(|_| matches!(tileset.data_type, OgcDataType::Vector))
+        .and_then(|grid| OgcRegriddedTiles::of(&tileset.url, grid));
+
     OgcTiles {
-        grid: grid.map(|g| g.limited_to(&tileset.limits)),
+        grid,
+        regridded,
         url: tileset.url,
         min_zoom: tileset.min_zoom,
         max_zoom: tileset.max_zoom,

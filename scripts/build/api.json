@@ -5234,6 +5234,35 @@
         "module": "services",
         "record": true
       },
+      "doc": "A vector tileset in another grid than Web Mercator as the Web Mercator tiles the map makes of it\n(`isard_layers::vector_tiles::regrid`): what a style's source takes",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Their URL template, in the `{z}`, `{x}`, `{y}` of Web Mercator: it names the tileset's own template and its\ngrid for whoever reads the tiles (the map's workers)",
+          "name": "url",
+          "type": "String"
+        },
+        {
+          "api": {},
+          "doc": "The first map zoom its matrices span",
+          "name": "min_zoom",
+          "type": "u32"
+        },
+        {
+          "api": {},
+          "doc": "The last map zoom its matrices span",
+          "name": "max_zoom",
+          "type": "u32"
+        }
+      ],
+      "kind": "struct",
+      "name": "OgcRegriddedTiles"
+    },
+    {
+      "api": {
+        "module": "services",
+        "record": true
+      },
       "doc": "A tileset of OGC API - Tiles as `ogcTiles` gives it",
       "fields": [
         {
@@ -5271,6 +5300,12 @@
           "doc": "In another grid than Web Mercator, that grid (its matrices restricted to the tileset's limits)",
           "name": "grid",
           "type": "Option<TileMatrixSet>"
+        },
+        {
+          "api": {},
+          "doc": "Vector tiles in another grid, as Web Mercator tiles; none where the grid's CRS is not one built into isard",
+          "name": "regridded",
+          "type": "Option<OgcRegriddedTiles>"
         }
       ],
       "kind": "struct",

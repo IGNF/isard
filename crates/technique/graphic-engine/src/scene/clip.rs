@@ -1,7 +1,5 @@
-//! Rings and lines cut to a box: what of a polygon or a line lies in a tile (a vector tile's features, a raster's
-//! mask). The SDK keeps a TypeScript copy (`cartography/clip.ts`) for its jobs not ported yet: the vector tiles of a
-//! source in another grid (`cartography/regrid.ts`, the `layers::xyz` slice) and the labels along lines
-//! (`cartography/worker/labels.ts`, the labels slice); it goes with them.
+//! Rings and lines cut to a box: what of a polygon or a line lies in a tile (a vector tile's features, those of a
+//! source in another grid, a raster's mask, the labels along lines).
 
 use glam::DVec2;
 

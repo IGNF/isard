@@ -7,6 +7,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- Natively, vector tiles of a source in another grid (an OGC API - Tiles tileset in Lambert-93, in a UTM zone…) are
+  read as on the web: a layer whose tile URL is `isard_layers::vector_tiles::regrid::Regrid::template(tiles, &grid)`
+  has each of its Web Mercator tiles made from the source's tiles by the tile's task (`task::download_and_run`).
+
+- `ogcTiles` gives a vector tileset in another grid as Web Mercator tiles too (`regridded`: the `regrid:` URL
+  template a style's source takes and the map zooms its matrices span; none where the grid's CRS is not built into
+  isard). `ogcSource` reads it there.
+
 - Natively, Cloud-Optimized GeoTIFFs (rasters and relief) and the tile tables of GeoPackages are read as on the web:
   `isard_engine::host::native::cog_grid` gives `add_raster` and `set_terrain` a COG's grid, read from the file with
   its first tile; `gpkg://<file>/<table>/{z}/{x}/{y}` tiles are read by `isard_layers::xyz::archive`.
@@ -77,6 +85,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   the first two.
 
 ### Changed
+
+- Vector tiles of a source in another grid (`ogcSource(url, { tileMatrixSet })`) are recomposed into Web Mercator
+  tiles in Rust (`isard_layers::vector_tiles::regrid`, the tile written by `vector_tiles::mvt_writer`), by a module of
+  their own in the map's workers (`isard_regrid_bg.wasm`, loaded with the first such tile, given the source tiles'
+  bytes as downloaded), in place of the SDK's TypeScript (`cartography/regrid.ts`, `clip.ts`, `data/mvt-writer.ts`,
+  gone): the same source tiles asked and the same features made as the former code, recorded for Lambert-93, a polar
+  grid, WorldCRS84Quad and `AdV_25832` (`tests/fixtures/regrid.json`, `crates/domain/layers/tests/regrid.rs`). The
+  features keep their ids. The source's URL and its zooms are `ogcTiles`' (`regridded`); the reprojection module
+  (`isard_reprojection_bg.wasm`, `bindings/reprojection`, `cartography/grid.ts`), which had no other caller, is gone.
 
 - Cloud-Optimized GeoTIFFs and GeoPackage tile tables are read in Rust: the TIFF structure and its tiles by
   `isard-graphic-engine` (`formats::tiff`, checked against the `tiff` crate), a COG's grid, colors and values by

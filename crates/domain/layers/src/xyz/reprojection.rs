@@ -137,7 +137,7 @@ pub struct Plan {
 
 /// A box around points, those not finite left out
 #[derive(Clone, Copy)]
-struct Bounds([f64; 4]);
+pub(crate) struct Bounds([f64; 4]);
 
 impl Bounds {
     const EMPTY: Self = Self([f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY]);
@@ -151,7 +151,7 @@ impl Bounds {
     }
 
     /// The box of points (x, y, x, y…); none without any
-    fn of(points: &[f64]) -> Option<[f64; 4]> {
+    pub(crate) fn of(points: &[f64]) -> Option<[f64; 4]> {
         let mut bounds = Self::EMPTY;
 
         for &[x, y] in points.as_chunks::<2>().0 {
@@ -338,6 +338,36 @@ impl Reprojection {
         }
     }
 
+    /// Whether Mercator tile `z/x/y` lies outside the longitudes and latitudes the source covers (never, for a source
+    /// that does not say them): nothing is asked of the source for it
+    #[must_use]
+    pub fn outside_bounds(&self, (z, x, y): (u8, u32, u32)) -> bool {
+        let Some([west, south, east, north]) = self.bounds else {
+            return false;
+        };
+        let tiles = f64::from(1u32 << z.min(31));
+        let (x, y) = (f64::from(x), f64::from(y));
+        let north_west = lon_lat(DVec2::new(x / tiles, y / tiles));
+        let south_east = lon_lat(DVec2::new((x + 1.0) / tiles, (y + 1.0) / tiles));
+
+        south_east.x <= west || north_west.x >= east || north_west.y <= south || south_east.y >= north
+    }
+
+    /// The level whose size (`size_of`: a pixel's, a tile's) is the nearest to `target` in ratio, the coarsest of two
+    /// as near; 0 without levels
+    #[must_use]
+    pub fn nearest_level(&self, target: f64, size_of: impl Fn(&Matrix) -> f64) -> usize {
+        let off = |m: &Matrix| (size_of(m) / target).log2().abs();
+
+        (1..self.matrices.len()).fold(0, |found, level| {
+            if off(&self.matrices[level]) < off(&self.matrices[found]) {
+                level
+            } else {
+                found
+            }
+        })
+    }
+
     /// The plan of Mercator tile `z/x/y` (`size` pixels a side) from a source of URL `template`; none where the
     /// source has nothing
     pub fn plan_tile(
@@ -347,17 +377,13 @@ impl Reprojection {
         size: f64,
         crs: &mut dyn SourceCrs,
     ) -> Option<Plan> {
+        if self.outside_bounds((z, x, y)) {
+            return None;
+        }
+
         let tiles = f64::from(1u32 << z.min(31));
         let (x, y) = (f64::from(x), f64::from(y));
         let lon_lat_at = |u: f64, v: f64| lon_lat(DVec2::new(u / tiles, v / tiles));
-
-        if let Some([w, s, e, n]) = self.bounds {
-            let (north_west, south_east) = (lon_lat_at(x, y), lon_lat_at(x + 1.0, y + 1.0));
-
-            if south_east.x <= w || north_west.x >= e || north_west.y <= s || south_east.y >= n {
-                return None;
-            }
-        }
 
         let key = (i64::from(z), x as i64, y as i64);
         let step = 1.0 / CELLS as f64;
@@ -461,14 +487,7 @@ impl Reprojection {
         });
         // Where the pixels of the image are sampled: the centers of its edge pixels and the mesh, within the extent
         let centers = sampled(points, size, b)?;
-        let off = |m: &Matrix| (m.resolution / target).log2().abs();
-        let best = (1..self.matrices.len()).fold(0, |found, i| {
-            if off(&self.matrices[i]) < off(&self.matrices[found]) {
-                i
-            } else {
-                found
-            }
-        });
+        let best = self.nearest_level(target, |m| m.resolution);
 
         for (level, m) in self.matrices.iter().enumerate().take(best + 1).rev() {
             let [ox, oy] = m.origin;

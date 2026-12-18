@@ -371,12 +371,14 @@ through the `SourceCrs` port (`isard-geodesy` natively, the page's geodesy modul
 the tile's pixel size, the source tiles it spans and where the mesh falls in their mosaic. A fixed mesh, as Cesium
 reprojects, rather than OpenLayers' adaptive triangulation: the same cost for every tile and one loop to read. The
 drawing of a plan goes to the renderer (the mesh drawn textured into the tile's slot) and the engine plans the tiles it
-wants itself (slice 13 of the migration). Until then the page asks for the plans through `bindings/reprojection`, a
-module of its own compiled with the first raster of another grid, not the map module every map compiles.
+wants itself (slice 13 of the migration).
 
-**Vector tiles of a source in another grid** (today `cartography/regrid.ts`) follow the same split: the grid and the
-adapter are in `layers::xyz`, with the other tiles in another grid, and the features recomposed into a Web Mercator
-tile are in `vector_tiles` *(29 November 2026)*.
+**Vector tiles of a source in another grid** follow the same split: the grid is in `layers::xyz`, with the other
+tiles in another grid, and the features recomposed into a Web Mercator tile are in `vector_tiles::regrid` *(29
+November 2026)*. Such a source is named by a `regrid:` tile URL that carries its template and its grid; whoever
+downloads a vector tile (the SDK's workers through the vector tiles module, the native threads in the tile's task)
+reads the source tiles the Mercator tile spans and makes one tile's bytes of them (`vector_tiles::mvt_writer`), read,
+styled and picked like any other.
 
 ### Feature exchange formats
 

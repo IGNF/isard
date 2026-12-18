@@ -114,6 +114,14 @@ const MODULES: { name: string; crate: string; cargo: string[]; bindgen?: string[
     why: "the tiles of PMTiles archives and MBTiles files read in place (isard-layers' xyz::archive, through bindings/archives), in the page or a basemap worker, with the first of them",
   },
   {
+    name: 'isard_regrid',
+    crate: 'isard_bindings_regrid',
+    cargo: ['-p', 'isard-bindings-regrid'],
+    // Its instance made again with a fresh memory after a trap (`cartography/module-beside.ts`), as the archives module's
+    bindgen: ['--experimental-reset-state-function'],
+    why: "the Web Mercator tiles of a vector source in another grid made from its tiles (isard-layers' vector_tiles::regrid, through bindings/regrid), in a basemap worker, with the first such tile",
+  },
+  {
     name: 'isard_nitf',
     crate: 'isard_bindings_nitf',
     cargo: ['-p', 'isard-bindings-nitf'],
@@ -183,13 +191,6 @@ const MODULES: { name: string; crate: string; cargo: string[]; bindgen?: string[
     why: "a military plan's tactical graphics (`defense/module.api.ts`) on crates/domain/layers, through bindings/defense, compiled at their first call",
   },
   {
-    name: 'isard_reprojection',
-    crate: 'isard_bindings_reprojection',
-    cargo: ['-p', 'isard-bindings-reprojection'],
-    // Embedded in the package as base64 (below), not a file next to the bundles
-    why: "the map zooms a grid of another CRS spans (`cartography/grid.ts`, for a vector tileset in another tile matrix set) on crates/domain/layers' xyz::reprojection, through bindings/reprojection, compiled with the first such grid",
-  },
-  {
     name: 'isard_services',
     crate: 'isard_bindings_services',
     cargo: ['-p', 'isard-bindings-services'],
@@ -205,7 +206,6 @@ const EMBEDDED = new Set([
   'isard_imagery',
   'isard_panoramax',
   'isard_defense',
-  'isard_reprojection',
 ]);
 const wasmOf = (name: string) => `${bindings}/${name}_bg.wasm`;
 

@@ -105,6 +105,28 @@ pub fn encode_component(text: &str) -> String {
         .collect()
 }
 
+/// A URL's component as it was before `encode_component` escaped it; none where an escape is cut short or the bytes
+/// are not UTF-8
+#[must_use]
+pub fn decode_component(text: &str) -> Option<String> {
+    let mut bytes = Vec::with_capacity(text.len());
+    let mut rest = text.as_bytes();
+
+    while let [first, after @ ..] = rest {
+        if *first == b'%' {
+            let (escape, after) = after.split_at_checked(2)?;
+
+            bytes.push(u8::from_str_radix(std::str::from_utf8(escape).ok()?, 16).ok()?);
+            rest = after;
+        } else {
+            bytes.push(*first);
+            rest = after;
+        }
+    }
+
+    String::from_utf8(bytes).ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -165,5 +187,16 @@ mod tests {
             (moon[2] - half).abs() < 1e-6 && (moon[3] - half).abs() < 1e-6,
             "{moon:?}"
         );
+    }
+
+    #[test]
+    fn a_component_decodes_to_what_was_encoded() {
+        let text = r#"{"tiles":"https://s/{z}/{y}/{x}.pbf?clé=é"}"#;
+        let encoded = encode_component(text);
+
+        assert!(!encoded.contains(['/', '{', '"']));
+        assert_eq!(decode_component(&encoded).as_deref(), Some(text));
+        assert_eq!(decode_component("a%2"), None);
+        assert_eq!(decode_component("%FF"), None);
     }
 }

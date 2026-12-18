@@ -2,9 +2,8 @@
  * tiles and raster images it keeps, the requests in progress, and the style's values as its jobs read them */
 
 import { tileBytes as archivedTileBytes, isArchiveUrl, isGeoPackageUrl } from '../../cartography/archives.ts';
-import { regriddedTile } from '../../cartography/regrid.ts';
+import { isRegriddedTile, regriddedTile } from '../../cartography/regrid.ts';
 import { decode, decodedBytes, type TileLayer } from '../../data/mvt.ts';
-import { encodeTile } from '../../data/mvt-writer.ts';
 import {
   type Context,
   color,
@@ -246,6 +245,46 @@ const read = async (url: string, bytes: Uint8Array): Promise<Map<string, TileLay
   }
 };
 
+/** A tile's bytes, read from its file by the archives module (`pmtiles://`, `mbtiles://`), loaded with the first; else
+ * downloaded by the vector tiles module: its timeouts and its retries (`isard-layers`' `xyz::download`). Undefined
+ * where the source has none. `job`: the request asking for it, whose abort aborts the download when no other waits on
+ * it */
+const downloaded = async (url: string, priority: Priority, job?: number): Promise<Uint8Array | undefined> => {
+  const controller = new AbortController();
+
+  downloads.set(url, { controller, jobs: new Set([job]) });
+
+  try {
+    return isArchiveUrl(url)
+      ? await archivedTileBytes(url, priority, controller.signal)
+      : await moduleDownload(url, controller, (signal) => downloadTile(url, priority, signal));
+  } finally {
+    downloads.delete(url);
+  }
+};
+
+/** Source tiles kept for the tiles made of them: a Mercator tile is made of 16 at most (`isard-layers`'
+ * `vector_tiles::regrid`), its neighbours of mostly the same ones, so those of the last few tiles made */
+const SOURCE_TILES_KEPT = 64;
+/** The bytes of the source tiles of sources in another grid, by URL, as downloaded: the regrid module reads them, this
+ * worker decodes only the tiles made of them */
+const sourceTiles = new Lru<string, Promise<Uint8Array | undefined>>(SOURCE_TILES_KEPT);
+
+/** The bytes of a source tile of a source in another grid, downloaded once for the tiles made of it; for no job of its
+ * own (never aborted): the jobs of several tiles wait on it, through the tiles made */
+const sourceTile = (url: string, priority: Priority): Promise<Uint8Array | undefined> => {
+  const hit = sourceTiles.get(url);
+
+  if (hit) return hit;
+
+  const pending = downloaded(url, priority);
+
+  pending.catch(() => sourceTiles.delete(url));
+  sourceTiles.set(url, pending);
+
+  return pending;
+};
+
 /** A vector tile, decoded (shared by every renderer of its URL); the first request's priority fetches it. `job`: the
  * request asking for it, whose abort aborts the download when no other waits on it */
 export const tile = (
@@ -262,30 +301,13 @@ export const tile = (
   }
 
   const pending = (async () => {
-    // A tile of a source in another grid, made from its tiles, written as a tile of its own
-    const regridded = regriddedTile(url, (u) => tile(u, priority));
+    // A tile of a source in another grid: made by the regrid module (`isard-layers`' `vector_tiles::regrid`) from that
+    // source's tiles' bytes
+    const bytes = isRegriddedTile(url)
+      ? await regriddedTile(url, (sourceUrl) => sourceTile(sourceUrl, priority))
+      : await downloaded(url, priority, job);
 
-    if (regridded) {
-      const layers = await regridded;
-
-      return layers && read(url, encodeTile(layers));
-    }
-
-    // Read from its file by the archives module (`pmtiles://`, `mbtiles://`), loaded with the first; else downloaded by
-    // the vector tiles module: its timeouts and its retries (`isard-layers`' `xyz::download`)
-    const controller = new AbortController();
-
-    downloads.set(url, { controller, jobs: new Set([job]) });
-
-    try {
-      const bytes = isArchiveUrl(url)
-        ? await archivedTileBytes(url, priority, controller.signal)
-        : await moduleDownload(url, controller, (signal) => downloadTile(url, priority, signal));
-
-      return bytes && read(url, bytes);
-    } finally {
-      downloads.delete(url);
-    }
+    return bytes && read(url, bytes);
   })();
 
   pending.catch(() => cache.delete(url));

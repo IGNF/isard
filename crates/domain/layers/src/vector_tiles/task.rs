@@ -7,6 +7,7 @@
 use super::mvt;
 use super::packed::{pack, pack_styles};
 use super::prepare::{PreparedTile, prepare_decoded};
+use super::regrid::Regrid;
 use super::source::source_tile;
 use super::styles::{self, StyledTile, TileAt};
 use crate::city::RoofMode;
@@ -15,9 +16,11 @@ use crate::labels::tile::{GlyphRange, GlyphRanges, TileLabels};
 use crate::maplibre_style::json::Json;
 use crate::maplibre_style::{self, Style};
 use crate::xyz::download::download_or_read;
+use futures_util::future::try_join_all;
 use glam::DVec2;
 use isard_map::camera::tiles::key_tile;
 use isard_system::{Clock, Fetch, IntoBytes, Priority};
+use std::sync::OnceLock;
 
 /// What every task of a vector tile layer reads: its style's layers drawn (compiled), its source's tile URL and deepest
 /// level, how its buildings' roofs are made
@@ -33,6 +36,10 @@ pub struct TaskStyle {
     pub roofs: RoofMode,
     /// Its labels, when the layer shows them: each task labels its tile
     pub labels: Option<TaskLabels>,
+    /// Its source where its tiles are in another grid (`regrid`), read from `tiles` by the first task that downloads
+    /// its source tile itself (`download_and_run`: the native threads) and kept for the next ones; the page's workers
+    /// keep theirs in the regrid module
+    regrid: OnceLock<Result<Option<Regrid>, String>>,
 }
 
 /// What the tasks of a layer showing labels read: its labels' style layers, the glyph ranges of their fonts (read as
@@ -99,6 +106,7 @@ impl TaskStyle {
                 glyphs: GlyphRanges::new(labels.get("glyphs").and_then(Json::as_str).unwrap_or_default()),
                 roofs: matches!(labels.get("roofs"), Some(Json::Bool(true))),
             }),
+            regrid: OnceLock::new(),
         })
     }
 
@@ -196,7 +204,8 @@ impl VectorTileTask {
 
 /// The task of a tile (`input`) run where its source tile is downloaded too (the native threads; the page's workers
 /// make the same two steps through the vector tiles module): its source tile downloaded through `fetch`, or read from
-/// its file (`download::download_or_read`; none there: its backgrounds alone), then prepared and packed (`run`)
+/// its file, or made of the tiles of a source in another grid (`source_bytes`; none there: its backgrounds alone), then
+/// prepared and packed (`run`)
 ///
 /// # Errors
 ///
@@ -209,9 +218,7 @@ pub async fn download_and_run<F: Fetch<Body: AsRef<[u8]> + IntoBytes + for<'a> F
 ) -> Result<Vec<u64>, String> {
     let task = VectorTileTask::from_bytes(input)?;
     let url = style.source_url(&task);
-    let body = download_or_read(fetch, clock, &url, Priority::Auto)
-        .await
-        .map_err(|e| format!("{url}: {e}"))?;
+    let body = source_bytes(fetch, clock, style, &url).await?;
     let source = body.as_ref().map_or(&[][..], AsRef::as_ref);
     let (packed, _, _, missing) = run_labelled((style, task.version), &task, source, &[])?;
 
@@ -225,6 +232,40 @@ pub async fn download_and_run<F: Fetch<Body: AsRef<[u8]> + IntoBytes + for<'a> F
     }
 
     Ok(packed)
+}
+
+/// The bytes of the source tile at `url`, downloaded or read from its file (`download::download_or_read`); a tile of a
+/// source in another grid (`regrid`, the source read once for the style) made from that source's tiles, downloaded or
+/// read the same way, all together. None where the source has nothing
+async fn source_bytes<F: Fetch<Body: AsRef<[u8]> + IntoBytes + for<'a> From<&'a [u8]>>>(
+    fetch: &F,
+    clock: &impl Clock,
+    style: &TaskStyle,
+    url: &str,
+) -> Result<Option<F::Body>, String> {
+    let read = async |url: &str| {
+        download_or_read(fetch, clock, url, Priority::Auto)
+            .await
+            .map_err(|e| format!("{url}: {e}"))
+    };
+    let Some((_, tile)) = Regrid::asked(url)? else {
+        return read(url).await;
+    };
+    let regrid = style.regrid.get_or_init(|| Regrid::of_template(&style.tiles));
+    let Some(regrid) = regrid.as_ref().map_err(Clone::clone)? else {
+        return read(url).await;
+    };
+    let sources = regrid.sources(tile);
+    let bodies = try_join_all(sources.iter().map(|source| read(&source.url))).await?;
+    let bodies: Vec<&[u8]> = bodies
+        .iter()
+        .map(|body| body.as_ref().map_or(&[][..], AsRef::as_ref))
+        .collect();
+    let made = regrid
+        .tile(tile, &sources, &bodies)
+        .map_err(|e| format!("{url}: {e}"))?;
+
+    Ok((!made.is_empty()).then(|| F::Body::from(&made)))
 }
 
 /// The task of a vector tile: `task`'s tile read from `source` (the MVT bytes of its source tile; empty: its
@@ -475,5 +516,91 @@ mod tests {
 
         // No labels in this style: an empty tile
         assert_eq!(words, pack(&PreparedTile::default(), &TileLabels::default(), None));
+    }
+
+    /// A source in longitudes and latitudes whose every tile is one square of land, and the URLs asked of it
+    #[derive(Default)]
+    struct LandTiles(std::cell::RefCell<Vec<String>>);
+
+    impl Fetch for LandTiles {
+        type Body = Vec<u8>;
+
+        #[expect(clippy::unused_async_trait_impl, reason = "answered at once")]
+        async fn fetch(&self, request: &isard_system::Request) -> Result<Option<Vec<u8>>, isard_system::FetchError> {
+            let mut layer = crate::vector_tiles::mvt_writer::LayerWriter::default();
+            let mut tile = Vec::new();
+            let square = vec![[0, 0], [4096, 0], [4096, 4096], [0, 4096]];
+
+            self.0.borrow_mut().push(request.url.clone());
+            layer.feature(None, mvt::GeometryType::Polygon, std::iter::empty(), &[square]);
+            layer.finish("land", 4096, &mut tile);
+
+            Ok(Some(tile))
+        }
+    }
+
+    /// Never waited on
+    struct NoPause;
+
+    impl Clock for NoPause {
+        async fn sleep(&self, _: std::time::Duration) {}
+    }
+
+    #[test]
+    fn a_tile_of_a_source_in_another_grid_is_made_of_that_source_s_tiles() {
+        use crate::xyz::tile_matrix_set::{TileMatrix, TileMatrixSet};
+        use std::task::{Context, Poll, Waker};
+
+        // One level of tiles in longitudes and latitudes, 22.5° a side
+        let grid = TileMatrixSet {
+            crs: "EPSG:4326".to_owned(),
+            matrices: vec![TileMatrix {
+                id: "3".to_owned(),
+                resolution: 22.5 / 256.0,
+                resolution_y: None,
+                origin: [-180.0, 90.0],
+                tile_width: 256.0,
+                tile_height: 256.0,
+                matrix_width: Some(16.0),
+                matrix_height: Some(8.0),
+                limits: None,
+            }],
+            bounds: None,
+            name: None,
+        };
+        let json = TaskStyle::to_json(
+            r##"[{"id":"land","type":"fill","source-layer":"land","paint":{"fill-color":"#080"}}]"##,
+            &Regrid::template("https://s/{z}/{y}/{x}.pbf", &grid).expect("a template"),
+            14,
+            RoofMode::Data,
+        );
+        let style = TaskStyle::read(json.as_bytes()).expect("a style");
+        let task = VectorTileTask {
+            version: 0,
+            key: tile_key(4, 12, 6),
+            deepest: 18,
+            prism: false,
+            with_source: true,
+            restyle: false,
+            labels_alone: false,
+        };
+        let fetch = LandTiles::default();
+        // Nothing waits: done at the first poll
+        let Poll::Ready(words) = std::pin::pin!(download_and_run(&fetch, &NoPause, &style, &task.to_bytes()))
+            .poll(&mut Context::from_waker(Waker::noop()))
+        else {
+            panic!("a task that waits on nothing is done at once");
+        };
+        let words = words.expect("packed");
+        let packed = Packed::read(&words).expect("a packed tile");
+        let asked = fetch.0.take();
+
+        // The Mercator tile spans 90° to 112.5° east and 21.9° to 41° north, a little more with its buffer
+        assert!(asked.contains(&"https://s/3/2/12.pbf".to_owned()), "{asked:?}");
+        assert!(asked.iter().all(|url| url.starts_with("https://s/3/")), "{asked:?}");
+        assert_ne!(packed.fill_points.len(), 0);
+        // Its source bytes are those of the tile made: a pick reads its features from them
+        let kept = mvt::decode(packed.source.expect("its source"), |_| true).expect("a tile");
+        assert_eq!((kept.len(), kept[0].name.as_str()), (1, "land"));
     }
 }

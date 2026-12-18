@@ -309,6 +309,13 @@ export const BUDGETS = {
   //      the SDK's TypeScript reader gone from the page and the workers; out of the archives module, so that a
   //      PMTiles or MBTiles file never downloads or compiles the JPEG decoder
   'isard_nitf_bg.wasm': 110.6,
+  /** The regrid module (bindings/regrid: a Web Mercator vector tile made from the tiles of a source in another grid by
+   * `isard-layers::vector_tiles::regrid`), loaded by a basemap worker with the first such tile */
+  // 90.0 set with the module (slice 13.5): 85.7 KB measured (the vector tiles' reader and writer, isard-geodesy's
+  //      built-in projections, serde_json for the grid its URL carries, wasm-bindgen's futures), the SDK's TypeScript
+  //      (`regrid.ts`, `clip.ts`, `mvt-writer.ts`) gone from the workers; out of the vector tiles module, which every
+  //      map's workers compile (49 KB more there when tried), so that only a map with such a source pays for it
+  'isard_regrid_bg.wasm': 90.0,
   /** The grid module (GRIB2 and NetCDF files read into grids, `map.readGrids`), loaded by the basemap workers with the
    * first file: most of it the standard library's formatting and parsing of numbers (CF dates, the grids' JSON) */
   // 59  wind of a city's streets (the buildings on a grid, the potential flow round them)         +7
@@ -332,7 +339,10 @@ export const BUDGETS = {
   // 154 the tile matrix sets (isard-layers' xyz::tile_matrix_set) and OGC API tilesets read in Rust, their steps of     +39.1
   //     several requests: 146.7 KB measured; compiled in 0.62 ms instead of 0.41 (Bun, median of 30); the TypeScript
   //     modules 3.8 KB smaller (wmts.ts, tms.ts, the tilesets of ogcapi.ts)
-  'isard_services_bg.wasm': 154,
+  // 182.8 a vector tileset in another grid named and its map zooms computed there (slice 13.5: `regriddedSource`, with
+  //     isard-geodesy's built-in projections and `xyz::reprojection`'s zooms), in place of the reprojection module
+  //     embedded in the package (29.3 KB, gone): 174.1 KB measured                                            +28.8
+  'isard_services_bg.wasm': 182.8,
   /** The geodesy module (bindings/geodesy on crates/domain/geodesy: the CRSs' projections, their names and the
    * parameters of proj4 definitions, `geodesy/geodesy.api.ts` on it), embedded in base64 in a module of the package
    * and compiled at its first CRS, with its bindings */
@@ -415,16 +425,6 @@ export const BUDGETS = {
   // 92.8 set with the module (slice 23.3): 88.4 KB measured (its WebAssembly and bindings 213 KB raw: serde_json and
   //      the readers of the graphics crossing as JSON), paid at the first tactical graphic only
   isard_defense: 92.8,
-  /** The reprojection module (bindings/reprojection on crates/domain/layers' xyz::reprojection: the map zooms a grid
-   * of another CRS spans, its points projected by the page's geodesy module), embedded in base64 in a module of the
-   * package and compiled with the first vector tileset in another tile matrix set, with its bindings */
-  // 53.6 set with the module (slice 13.1): 51.0 KB measured (its WebAssembly 126 KB raw: the plan of a tile and a polar
-  //      cap, Rust's writing of floating-point numbers for a WMS's box, libm's projection functions and the plans given
-  //      back as JavaScript objects), out of the map module compiled with every map (41.2 KB, as before the slice);
-  //      paid at the first raster of another grid only, until the engine plans its tiles itself (slice 13.3)
-  // 30.8 the plans of tiles no longer asked by the page (slices 13.4 and 13.6: the engine plans a COG's and a NITF
-  //      image's as every grid's; `planTile` gone, the zooms left for `ogcSource`), 29.3 KB measured          -22.8
-  isard_reprojection: 30.8,
   /** The package's modules (every .js under dist, its folders included, but the workers and the bindings in dist/wasm,
    * budgets of their own), all together; each gzipped on its own here, smaller minified in an application's bundle, and many in it
    * only when imported */
@@ -500,7 +500,9 @@ export const BUDGETS = {
   // 59.9 the grid module's glue: the grids' task, its download's futures (slice 22.4; 57.0 KB measured)         +3.2
   // 65.9 the NITF module's glue (`isard_nitf.js`: `nitfLayers`, `readNitfTile`, its promises and its instance made
   //      again after a trap, slice 13.6; 62.8 KB measured)                                                    +6.0
-  'other bindings': 65.9,
+  // 71.7 the regrid module's glue (`isard_regrid.js`: `regriddedTile`, its promise, its instance made again after a
+  //      trap) and the services module's `regriddedSource` (slice 13.5; 68.3 KB measured)                    +5.8
+  'other bindings': 71.7,
   /** The decoding worker (3D Tiles, glTF, COPC), with the bindings of the modules it runs */
   // 13  COPC chunks (their range requests, the point cloud module's bindings)                     +1.4
   // 15  bindings of the vector tiles drawn as geometry                                            +0.2
@@ -561,7 +563,9 @@ export const BUDGETS = {
   // 37.9 the street wind out of the basemap workers (slice 22.5), the grid module's glue with it (36.1 KB measured) -4.6
   // 26.0 the reprojected rasters' mosaics out of the workers (slices 13.4 and 13.6: the engine plans every grid, COG
   //      and NITF among them; `resample.ts` gone), 24.7 KB measured                                         -11.9
-  'basemap.worker.js': 26.0,
+  // 22.8 the vector tiles of another grid recomposed in Rust (slice 13.5: `regrid.ts`, `clip.ts`, `mvt-writer.ts` and
+  //      the geodesy module's glue out of the workers; 21.7 KB measured)                                       -3.2
+  'basemap.worker.js': 22.8,
   /** The decoding jobs as a file for a page without decoding workers (`workers: false`), loaded by URL when its first
    * job is asked for; the same code as `decoder.worker.js`, plus the module that hands the jobs to the page */
   // 8.1  set when the page's decoding jobs became a file of their own, out of the viewer's and the demo's bundles
@@ -631,6 +635,7 @@ export const checkSizes = (): boolean => {
     'isard_vector_tiles_bg.wasm': ['isard_vector_tiles_bg.wasm'],
     'isard_archives_bg.wasm': ['isard_archives_bg.wasm'],
     'isard_nitf_bg.wasm': ['isard_nitf_bg.wasm'],
+    'isard_regrid_bg.wasm': ['isard_regrid_bg.wasm'],
     'isard_grid_bg.wasm': ['isard_grid_bg.wasm'],
     'isard_coordinate_grids_bg.wasm': ['isard_coordinate_grids_bg.wasm'],
     'isard_services_bg.wasm': ['isard_services_bg.wasm'],
@@ -641,7 +646,6 @@ export const checkSizes = (): boolean => {
     isard_imagery: ['wasm/isard_imagery_wasm.js', 'wasm/isard_imagery.js'],
     isard_panoramax: ['wasm/isard_panoramax_wasm.js', 'wasm/isard_panoramax.js'],
     isard_defense: ['wasm/isard_defense_wasm.js', 'wasm/isard_defense.js'],
-    isard_reprojection: ['wasm/isard_reprojection_wasm.js', 'wasm/isard_reprojection.js'],
     modules,
     bindings: ['wasm/isard_webgpu.js', 'wasm/isard_points.js'],
     'other bindings': [
@@ -657,6 +661,7 @@ export const checkSizes = (): boolean => {
       'wasm/isard_vector_tiles.js',
       'wasm/isard_archives.js',
       'wasm/isard_nitf.js',
+      'wasm/isard_regrid.js',
     ],
     'decoder.worker.js': ['decoder.worker.js'],
     'basemap.worker.js': ['basemap.worker.js'],

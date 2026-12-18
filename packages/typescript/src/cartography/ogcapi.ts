@@ -1,13 +1,11 @@
 /**
  * The OGC APIs: a style's source from an OGC API - Tiles tileset (its metadata read by the services module,
- * `ogcTiles`), a vector tileset in another tile matrix set redrawn as Web Mercator tiles by the workers
- * (`cartography/regrid.ts`) until slice 13 reprojects it.
+ * `ogcTiles`). A vector tileset in another tile matrix set is named by a `regrid:` tile URL, which `ogcTiles` gives with
+ * it, which whoever reads the tiles (the map's workers, through the vector tiles module) makes Web Mercator tiles
+ * from (`isard_layers::vector_tiles::regrid`).
  */
 
-import { isComputedCrs } from '../geodesy/geodesy.api.ts';
 import { ogcTiles } from '../services/services.api.ts';
-import { gridZooms, resolveGrid } from './grid.ts';
-import { regridTiles } from './regrid.ts';
 
 /** What `ogcSource` asks for: of a list of tilesets, the one in `tileMatrixSet` (its id, `'WorldCRS84Quad'`, or its
  * URI; default the one in Web Mercator, else the first) */
@@ -42,6 +40,7 @@ export const ogcSource = async (
     dataType,
     attribution,
     grid,
+    regridded,
   } = await ogcTiles(String(url), { ...(signal ? { signal } : {}), ...(tileMatrixSet ? { tileMatrixSet } : {}) });
   const credit = attribution ? { attribution } : {};
 
@@ -49,17 +48,16 @@ export const ogcSource = async (
     throw new Error(`isard: ${String(url)}: a map tileset in another grid than Web Mercator is ogcMapTiles'`);
   }
   if (grid) {
-    if (!isComputedCrs(grid.crs)) {
-      throw new Error(`isard: ${String(url)}: vector tiles in another grid need a CRS built into isard`);
+    // Its tiles as Web Mercator ones (the `regrid:` URL the services module wrote) and the map zooms they span
+    if (!regridded) {
+      throw new Error(`isard: ${String(url)}: vector tiles in the grid of ${grid.crs}: a CRS built into isard only`);
     }
-
-    const zooms = gridZooms(resolveGrid(grid));
 
     return {
       type: 'vector',
-      tiles: [regridTiles(template, grid)],
-      minzoom: zooms.minZoom,
-      maxzoom: zooms.maxZoom,
+      tiles: [regridded.url],
+      minzoom: regridded.minZoom,
+      maxzoom: regridded.maxZoom,
       ...credit,
     };
   }

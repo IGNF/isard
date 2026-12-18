@@ -32,6 +32,8 @@ cargo bench -p isard-layers --features instanced,sog --bench tiles3d   # what re
 | `vector_tiles::layer` | a layer's style as the application changed it, and what each change asks of its tiles (rules, styles, a new cut), and its tasks (`VectorTileTasks`: the `Tasks` host where its tiles are prepared, the style's versions, the tiles asked and restyled) |
 | `vector_tiles::rules` | the rules a vector layer draws its style layers by (`isard-data::style::layer::LayerRule`), and which of its lines glow at night (`is_street`) |
 | `vector_tiles::task` | a tile asked of the `Tasks` port (`isard-system`): its input, the style broadcast to the workers, and the one function the workers and the native threads run (`run`, `download_and_run` through `Fetch`) |
+| `vector_tiles::regrid` | a vector tile of another grid (Lambert-93, a polar grid, WorldCRS84Quad) recomposed into a Mercator tile: the source tiles it overlaps, their features reprojected and cut to it (`graphic-engine::scene::clip`); for the workers' regrid module (`isard_regrid_bg.wasm`, `bindings/regrid`) and the native tile task alike |
+| `vector_tiles::mvt_writer` | a recomposed tile written back as MVT bytes, so the workers' cache, picks and restyles read it as any other tile |
 | `vector_tiles::packed` | a prepared tile in one buffer of 8-byte words, handed to the engine in one call and read there without a copy |
 | `vector_tiles::style_layers` | a layer's style layers in its tiles: their translation on the ground (`*-translate`), their patterns' origin, their features' and parts' ranges |
 | `vector_tiles::known_styles` | the vector styles isard knows by name and the basemaps by name, read from `data/vector-styles.json` (also their credits; the SDK's `styles.api.ts` is generated from it) |
