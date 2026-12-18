@@ -1,5 +1,5 @@
 """Data in Lambert-93 on a Web Mercator map: the Géoplateforme's PLAN IGN as served in its Lambert-93 tile matrix set
-(2154_10cm_6_20), reprojected by the map's workers, over OpenFreeMap's basemap; the arrondissements of Paris from its
+(2154_10cm_6_20), reprojected by the engine, over OpenFreeMap's basemap; the arrondissements of Paris from its
 WFS; a GPX file: a boat trip down the Seine and its bridges."""
 
 import pathlib
