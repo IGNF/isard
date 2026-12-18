@@ -5,8 +5,10 @@
  * the same way on their own module (`geodesyTexts()`); those of `bindings/map` (`module = "map"`) in `map/module.api.ts`
  * on the map module (`mapModule()`), those of `bindings/imagery` (`module = "imagery"`) in `imagery/module.api.ts` on
  * the imagery module (`imageryModule()`), those of `bindings/panoramax` (`module = "panoramax"`) in
- * `imagery/panoramax.api.ts` on the Panoramax module (`panoramaxModule()`); and the records they take and give
- * (`api(record)`), a record of another file imported from it.
+ * `imagery/panoramax.api.ts` on the Panoramax module (`panoramaxModule()`), those of `bindings/defense`
+ * (`module = "defense"`) in `defense/module.api.ts` on the defense module (`defenseModule()`); and the records they
+ * take and give (`api(record)`), a record of another file imported from it, and the names a record's field is one of
+ * (an enum `api(union, module = "…")`, a type of its own).
  *
  * isard's conventions, read from the declaration:
  * - two parameters `lon`, `lat` one after the other are one `lonLat: LonLat`;
@@ -38,7 +40,7 @@
 
 import { basename } from 'node:path';
 import type { Output, Param, Signature, Target } from 'wasm-facade';
-import { type Api, camel, type Declared, HEADER, joined, lowerFirst, text, tsDoc } from '../model.ts';
+import { type Api, camel, type Declared, HEADER, joined, lowerFirst, text, tsDoc, variantsOf } from '../model.ts';
 
 /** The embedded modules whose functions are declared (`module = "…"`): the glue wasm-bindgen writes, what makes the
  * module ready (`module.ts` next to the file written) and the file its functions are written in */
@@ -48,10 +50,12 @@ const MODULES: Record<string, { glue: string; as: string; ready: string; file: s
   map: { glue: '../wasm/isard_map.js', as: 'mapWasm', ready: 'mapModule', file: 'map' },
   imagery: { glue: '../wasm/isard_imagery.js', as: 'imageryWasm', ready: 'imageryModule', file: 'imagery' },
   panoramax: { glue: '../wasm/isard_panoramax.js', as: 'panoramaxWasm', ready: 'panoramaxModule', file: 'panoramax' },
+  defense: { glue: '../wasm/isard_defense.js', as: 'defenseWasm', ready: 'defenseModule', file: 'defense' },
 };
 
-/** The files written: where, what their header says, where `LonLat` comes from */
-const FILES: Record<string, { path: string; about: string[]; lonLat: string }> = {
+/** The files written: where, what their header says, where `LonLat` comes from, the hand-written types their
+ * declarations name (`types`, an import) */
+const FILES: Record<string, { path: string; about: string[]; lonLat: string; types?: string }> = {
   geodesy: {
     path: 'packages/typescript/src/geodesy/geodesy.api.ts',
     about: [
@@ -86,6 +90,16 @@ const FILES: Record<string, { path: string; about: string[]; lonLat: string }> =
       '(`imagery/module.ts`), then calling it',
     ],
     lonLat: '../types.ts',
+  },
+  defense: {
+    path: 'packages/typescript/src/defense/module.api.ts',
+    about: [
+      "The functions of the defense module (bindings/defense on crates/domain/layers' defense): a military plan's tactical",
+      'graphics, each making the module ready, compiled from the package the first time (`defense/module.ts`), then',
+      'calling it',
+    ],
+    lonLat: '../types.ts',
+    types: "import type { FeatureCollection, Position } from '../data/features.ts';",
   },
 };
 
@@ -139,6 +153,14 @@ const recordFile = (record: Declared): string[] => [
     return [...(field.doc ? [tsDoc(field.doc, '  ')] : []), `  ${camel(field.name)}${optional ? '?' : ''}: ${type};`];
   }),
   '}',
+];
+
+/** The names a record's field is one of, as a type of its own: `type TacticalKind = 'boundary' | …` */
+const unionFile = (union: Declared): string[] => [
+  tsDoc(docOf(union.doc)),
+  `export type ${union.name} = ${variantsOf(union)
+    .map((name) => `'${name}'`)
+    .join(' | ')};`,
 ];
 
 /** A function's parameters as the SDK takes them, and the arguments of the module's call */
@@ -203,7 +225,10 @@ const signatureOf = (api: Api, fn: Declared): { params: string[]; args: string[]
     // it, and its result passed instead (a proj4 definition's parameters: the geodesy module reads no text)
     const read = text(param.api?.read);
 
-    params.push(given === undefined ? `${name}${optional ? '?' : ''}: ${type}` : `${name} = ${given}`);
+    // A default says its parameter's type, but for a record's (`options: TacticalOptions = {}`)
+    const defaulted = param.api?.ts ? `${name}: ${type} = ${given}` : `${name} = ${given}`;
+
+    params.push(given === undefined ? `${name}${optional ? '?' : ''}: ${type}` : defaulted);
     if (param.api?.json) args.push(`JSON.stringify(${name})`);
     else args.push(read ? `typeof ${name} === 'string' ? ${read}(${[...args, name].join(', ')}) : ${name}` : name);
   });
@@ -487,9 +512,10 @@ const likeFunctions = (api: Api, cls: Declared): string[] => {
 
 const moduleFile = (api: Api, file: string): string => {
   const modules = Object.values(MODULES).filter((m) => m.file === file);
-  const { about, lonLat } = FILES[file] ?? { about: [], lonLat: '' };
+  const { about, lonLat, types } = FILES[file] ?? { about: [], lonLat: '' };
   const ours = api.items.filter((item) => MODULES[text(item.api.module) ?? '']?.file === file);
   const records = ours.filter((item) => item.kind === 'struct' && item.api.record);
+  const unions = ours.filter((item) => item.kind === 'enum' && item.api.union);
   const classes = ours.filter((item) => item.kind === 'class');
   const functions = ours
     .filter((item) => item.kind === 'function' && item.api.function)
@@ -520,12 +546,14 @@ const moduleFile = (api: Api, file: string): string => {
     ' */',
     '',
     ...modules.map(({ glue, as }) => `import * as ${as} from '${glue}';`),
+    ...(types ? [types] : []),
     `import type { LonLat } from '${lonLat}';`,
     `import { ${[...(classes.length > 0 ? ['inChunks', 'lastPoint'] : []), ...modules.map(({ ready }) => ready)].join(', ')} } from './module.ts';`,
     ...Object.entries(FILES)
       .filter(([other]) => importsOf(other).length > 0)
       .map(([other, { path }]) => `import type { ${importsOf(other).join(', ')} } from './${basename(path)}';`),
     '',
+    ...unions.flatMap((union) => [...unionFile(union), '']),
     ...records.flatMap((record) => [...recordFile(record), '']),
     ...classes.flatMap((cls) => [...classFile(cls), '']),
     ...written,

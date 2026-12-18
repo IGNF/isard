@@ -71,7 +71,7 @@
     "defense": {
       "about": "Military symbols and tactical graphics (isard/military)",
       "ts": "defense",
-      "rust": [],
+      "rust": ["crates/domain/layers/src/defense"],
       "uses": ["cartography", "data"]
     },
     "analysis": {

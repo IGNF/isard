@@ -1,0 +1,24 @@
+[package]
+name = "isard-bindings-defense"
+version.workspace = true
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "The defense module (isard_defense_bg.wasm): a military plan's tactical graphics, isard-layers' defense exposed to JavaScript, compiled at their first call"
+
+# One WebAssembly file, built by scripts/build/build.ts and embedded in the package
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+isard-layers = { path = "../../crates/domain/layers" }
+# The control points, the options and the graphics cross as JSON
+serde = "1"
+serde_json.workspace = true
+wasm-bindgen.workspace = true
+
+[lints]
+workspace = true

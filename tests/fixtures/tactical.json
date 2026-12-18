@@ -1,0 +1,2906 @@
+{
+  "generator": "scripts/test/tactical-fixture.ts: what the SDK's TypeScript tactical graphics (defense/tactical.ts at 9aff1f79) gave before their port to isard-layers::defense::tactical: for each code, its kind (null when not drawn) and, from its control points and options, its lines, areas and labels as GeoJSON (null without a graphic)",
+  "tolerances": {
+    "degrees": 1e-9
+  },
+  "graphics": [
+    {
+      "what": "the example's plan, graphic 0",
+      "sidc": "10032500181101000000",
+      "points": [[4.36, 49], [4.355, 49.12], [4.37, 49.25]],
+      "kind": "boundary",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [[4.36, 49], [4.355, 49.12], [4.37, 49.25]]
+              },
+              "properties": {
+                "kind": "boundary",
+                "sidc": "10032500181101000000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": []
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [4.35561658610417, 49.12534374623613]
+              },
+              "properties": {
+                "kind": "boundary",
+                "sidc": "10032500181101000000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": "X"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "what": "the example's plan, graphic 1",
+      "sidc": "GFGPGLP----KUSX",
+      "points": [[4.18, 49.14], [4.35, 49.15], [4.52, 49.14]],
+      "options": {
+        "name": "BLUE"
+      },
+      "kind": "phase-line",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [[4.18, 49.14], [4.35, 49.15], [4.52, 49.14]]
+              },
+              "properties": {
+                "kind": "phase-line",
+                "sidc": "GFGPGLP----KUSX",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": []
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [4.18, 49.14]
+              },
+              "properties": {
+                "kind": "phase-line",
+                "sidc": "GFGPGLP----KUSX",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": "PL BLUE"
+              }
+            },
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [4.52, 49.14]
+              },
+              "properties": {
+                "kind": "phase-line",
+                "sidc": "GFGPGLP----KUSX",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": "PL BLUE"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "what": "the example's plan, graphic 2",
+      "sidc": "10032500001514030000",
+      "points": [[4.26, 49.075], [4.275, 49.13], [4.295, 49.18]],
+      "options": {
+        "name": "GOLD",
+        "width": 2500
+      },
+      "kind": "main-attack",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                  [4.243106726831235, 49.07697705399823],
+                  [4.261898495874178, 49.131887935462146],
+                  [4.27523359844073, 49.16015081782237],
+                  [4.2641667089814055, 49.1620504158946],
+                  [4.295, 49.18],
+                  [4.308434266818704, 49.15445202360568],
+                  [4.29736737735938, 49.156351621677906],
+                  [4.288101504125823, 49.12811206453786],
+                  [4.276893273168764, 49.07302294600178],
+                  [4.243106726831235, 49.07697705399823]
+                ]
+              },
+              "properties": {
+                "kind": "main-attack",
+                "sidc": "10032500001514030000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Polygon",
+                "coordinates": [
+                  [
+                    [4.243106726831235, 49.07697705399823],
+                    [4.261898495874178, 49.131887935462146],
+                    [4.27523359844073, 49.16015081782237],
+                    [4.2641667089814055, 49.1620504158946],
+                    [4.295, 49.18],
+                    [4.308434266818704, 49.15445202360568],
+                    [4.29736737735938, 49.156351621677906],
+                    [4.288101504125823, 49.12811206453786],
+                    [4.276893273168764, 49.07302294600178],
+                    [4.243106726831235, 49.07697705399823]
+                  ]
+                ]
+              },
+              "properties": {
+                "kind": "main-attack",
+                "sidc": "10032500001514030000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [4.2745846529690805, 49.12847706088663]
+              },
+              "properties": {
+                "kind": "main-attack",
+                "sidc": "10032500001514030000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": "GOLD"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "what": "the example's plan, graphic 3",
+      "sidc": "GFGPOLAGS------",
+      "points": [[4.45, 49.08], [4.44, 49.175]],
+      "options": {
+        "width": 1800
+      },
+      "kind": "supporting-attack",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                  [4.437672280448502, 49.07944326584911],
+                  [4.433481459923552, 49.15847941746617],
+                  [4.425262980222554, 49.15810826136558],
+                  [4.44, 49.175],
+                  [4.45813689902655, 49.15959288576795],
+                  [4.4499184193255505, 49.15922172966736],
+                  [4.4623277195514985, 49.08055673415089],
+                  [4.437672280448502, 49.07944326584911]
+                ]
+              },
+              "properties": {
+                "kind": "supporting-attack",
+                "sidc": "GFGPOLAGS------",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": []
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": []
+        }
+      }
+    },
+    {
+      "what": "the example's plan, graphic 4",
+      "sidc": "10032500001517000000",
+      "points": [[4.27, 49.19], [4.33, 49.19], [4.34, 49.215], [4.28, 49.22]],
+      "options": {
+        "name": "EAGLE"
+      },
+      "kind": "objective",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [[4.27, 49.19], [4.33, 49.19], [4.34, 49.215], [4.28, 49.22], [4.27, 49.19]]
+              },
+              "properties": {
+                "kind": "objective",
+                "sidc": "10032500001517000000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": []
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [4.305, 49.20375]
+              },
+              "properties": {
+                "kind": "objective",
+                "sidc": "10032500001517000000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": "OBJ EAGLE"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "what": "the example's plan, graphic 5",
+      "sidc": "GFGAGAA--------",
+      "points": [[4.4, 49.015], [4.47, 49.015], [4.47, 49.045], [4.4, 49.045]],
+      "options": {
+        "name": "OAK"
+      },
+      "kind": "assembly-area",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [[4.4, 49.015], [4.47, 49.015], [4.47, 49.045], [4.4, 49.045], [4.4, 49.015]]
+              },
+              "properties": {
+                "kind": "assembly-area",
+                "sidc": "GFGAGAA--------",
+                "color": "#1c4f9c",
+                "planned": true,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": []
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [4.4350000000000005, 49.03]
+              },
+              "properties": {
+                "kind": "assembly-area",
+                "sidc": "GFGAGAA--------",
+                "color": "#1c4f9c",
+                "planned": true,
+                "text": "AA OAK"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "what": "a boundary in letters, its echelon given",
+      "sidc": "GFGPGLB--------",
+      "points": [[5, 45], [5.1, 45.02], [5.2, 45.05]],
+      "options": {
+        "echelon": "XX"
+      },
+      "kind": "boundary",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [[5, 45], [5.1, 45.02], [5.2, 45.05]]
+              },
+              "properties": {
+                "kind": "boundary",
+                "sidc": "GFGPGLB--------",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": []
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [5.101160250810252, 45.02034807524308]
+              },
+              "properties": {
+                "kind": "boundary",
+                "sidc": "GFGPGLB--------",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": "XX"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "what": "a boundary in letters without an echelon: no label",
+      "sidc": "GFGPGLB----KUSX",
+      "points": [[5, 45], [5.1, 45.02], [5.2, 45.05]],
+      "kind": "boundary",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [[5, 45], [5.1, 45.02], [5.2, 45.05]]
+              },
+              "properties": {
+                "kind": "boundary",
+                "sidc": "GFGPGLB----KUSX",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": []
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": []
+        }
+      }
+    },
+    {
+      "what": "a phase line, hostile and planned",
+      "sidc": "GHGAGLP--------",
+      "points": [[5, 45], [5.1, 45.02], [5.2, 45.05]],
+      "options": {
+        "name": "BLUE"
+      },
+      "kind": "phase-line",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [[5, 45], [5.1, 45.02], [5.2, 45.05]]
+              },
+              "properties": {
+                "kind": "phase-line",
+                "sidc": "GHGAGLP--------",
+                "color": "#d10a11",
+                "planned": true,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": []
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [5, 45]
+              },
+              "properties": {
+                "kind": "phase-line",
+                "sidc": "GHGAGLP--------",
+                "color": "#d10a11",
+                "planned": true,
+                "text": "PL BLUE"
+              }
+            },
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [5.2, 45.05]
+              },
+              "properties": {
+                "kind": "phase-line",
+                "sidc": "GHGAGLP--------",
+                "color": "#d10a11",
+                "planned": true,
+                "text": "PL BLUE"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "what": "a phase line without a name",
+      "sidc": "GFGPGLP--------",
+      "points": [[5, 45], [5.1, 45.02], [5.2, 45.05]],
+      "kind": "phase-line",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [[5, 45], [5.1, 45.02], [5.2, 45.05]]
+              },
+              "properties": {
+                "kind": "phase-line",
+                "sidc": "GFGPGLP--------",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": []
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [5, 45]
+              },
+              "properties": {
+                "kind": "phase-line",
+                "sidc": "GFGPGLP--------",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": "PL"
+              }
+            },
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [5.2, 45.05]
+              },
+              "properties": {
+                "kind": "phase-line",
+                "sidc": "GFGPGLP--------",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": "PL"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "what": "a code in lower case, spaces around it",
+      "sidc": " ghgaglp-------x ",
+      "points": [[5, 45], [5.1, 45.02], [5.2, 45.05]],
+      "options": {
+        "name": "RED"
+      },
+      "kind": "phase-line",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [[5, 45], [5.1, 45.02], [5.2, 45.05]]
+              },
+              "properties": {
+                "kind": "phase-line",
+                "sidc": " ghgaglp-------x ",
+                "color": "#d10a11",
+                "planned": true,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": []
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [5, 45]
+              },
+              "properties": {
+                "kind": "phase-line",
+                "sidc": " ghgaglp-------x ",
+                "color": "#d10a11",
+                "planned": true,
+                "text": "PL RED"
+              }
+            },
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [5.2, 45.05]
+              },
+              "properties": {
+                "kind": "phase-line",
+                "sidc": " ghgaglp-------x ",
+                "color": "#d10a11",
+                "planned": true,
+                "text": "PL RED"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "what": "a main attack",
+      "sidc": "GFGPOLAGM------",
+      "points": [[5, 45], [5.1, 45.02], [5.2, 45.05]],
+      "options": {
+        "width": 2000,
+        "name": "AXIS A"
+      },
+      "kind": "main-attack",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                  [4.996538514306105, 45.00865371423473],
+                  [5.096552229785547, 45.02692620235734],
+                  [5.173272126243949, 45.04849438434145],
+                  [5.169960560243134, 45.05401366100948],
+                  [5.2, 45.05],
+                  [5.183206824246394, 45.03193655433738],
+                  [5.17989525824558, 45.0374558310054],
+                  [5.103447770214452, 45.01307379764267],
+                  [5.003461485693895, 44.99134628576527],
+                  [4.996538514306105, 45.00865371423473]
+                ]
+              },
+              "properties": {
+                "kind": "main-attack",
+                "sidc": "GFGPOLAGM------",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Polygon",
+                "coordinates": [
+                  [
+                    [4.996538514306105, 45.00865371423473],
+                    [5.096552229785547, 45.02692620235734],
+                    [5.173272126243949, 45.04849438434145],
+                    [5.169960560243134, 45.05401366100948],
+                    [5.2, 45.05],
+                    [5.183206824246394, 45.03193655433738],
+                    [5.17989525824558, 45.0374558310054],
+                    [5.103447770214452, 45.01307379764267],
+                    [5.003461485693895, 44.99134628576527],
+                    [4.996538514306105, 45.00865371423473]
+                  ]
+                ]
+              },
+              "properties": {
+                "kind": "main-attack",
+                "sidc": "GFGPOLAGM------",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [5.101160250810252, 45.02034807524308]
+              },
+              "properties": {
+                "kind": "main-attack",
+                "sidc": "GFGPOLAGM------",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": "AXIS A"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "what": "a supporting attack",
+      "sidc": "GFGPOLAGS------",
+      "points": [[5, 45], [5.1, 45.02], [5.2, 45.05]],
+      "options": {
+        "width": 2000
+      },
+      "kind": "supporting-attack",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                  [4.996538514306105, 45.00865371423473],
+                  [5.096552229785547, 45.02692620235734],
+                  [5.173272126243949, 45.04849438434145],
+                  [5.169960560243134, 45.05401366100948],
+                  [5.2, 45.05],
+                  [5.183206824246394, 45.03193655433738],
+                  [5.17989525824558, 45.0374558310054],
+                  [5.103447770214452, 45.01307379764267],
+                  [5.003461485693895, 44.99134628576527],
+                  [4.996538514306105, 45.00865371423473]
+                ]
+              },
+              "properties": {
+                "kind": "supporting-attack",
+                "sidc": "GFGPOLAGS------",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": []
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": []
+        }
+      }
+    },
+    {
+      "what": "an axis of two points, its width a tenth of its length",
+      "sidc": "GFGPOLAGM------",
+      "points": [[5, 45], [5.1, 45.02]],
+      "kind": "main-attack",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                  [4.998585786437626, 45.00353553390593],
+                  [5.0890571909584175, 45.02035702260396],
+                  [5.088114381916835, 45.02271404520791],
+                  [5.1, 45.02],
+                  [5.091885618083164, 45.013285954792096],
+                  [5.090942809041582, 45.01564297739605],
+                  [5.001414213562374, 44.99646446609407],
+                  [4.998585786437626, 45.00353553390593]
+                ]
+              },
+              "properties": {
+                "kind": "main-attack",
+                "sidc": "GFGPOLAGM------",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Polygon",
+                "coordinates": [
+                  [
+                    [4.998585786437626, 45.00353553390593],
+                    [5.0890571909584175, 45.02035702260396],
+                    [5.088114381916835, 45.02271404520791],
+                    [5.1, 45.02],
+                    [5.091885618083164, 45.013285954792096],
+                    [5.090942809041582, 45.01564297739605],
+                    [5.001414213562374, 44.99646446609407],
+                    [4.998585786437626, 45.00353553390593]
+                  ]
+                ]
+              },
+              "properties": {
+                "kind": "main-attack",
+                "sidc": "GFGPOLAGM------",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": []
+        }
+      }
+    },
+    {
+      "what": "an axis bending four times",
+      "sidc": "GNGPOLAGS------",
+      "points": [[2.3, 48.8], [2.4, 48.85], [2.42, 48.95], [2.3, 49], [2.2, 48.97]],
+      "options": {
+        "name": "BEND"
+      },
+      "kind": "supporting-attack",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                  [2.2839608789305994, 48.81391784481386],
+                  [2.377323540627819, 48.858676525696204],
+                  [2.3970317381240576, 48.94291646072299],
+                  [2.2985457478962217, 48.9860017565652],
+                  [2.255613399680206, 48.97388374891179],
+                  [2.262943592414333, 48.96328253573975],
+                  [2.2, 48.97],
+                  [2.2336228214778244, 49.005687388427894],
+                  [2.240953014211952, 48.99508617525586],
+                  [2.301454252103778, 49.0139982434348],
+                  [2.4429682618759423, 48.957083539277015],
+                  [2.422676459372181, 48.8413234743038],
+                  [2.3160391210694002, 48.786082155186136],
+                  [2.2839608789305994, 48.81391784481386]
+                ]
+              },
+              "properties": {
+                "kind": "supporting-attack",
+                "sidc": "GNGPOLAGS------",
+                "color": "#00873e",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": []
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [2.410483411103574, 48.95396524537351]
+              },
+              "properties": {
+                "kind": "supporting-attack",
+                "sidc": "GNGPOLAGS------",
+                "color": "#00873e",
+                "planned": false,
+                "text": "BEND"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "what": "an axis wider than its head allows",
+      "sidc": "GFGPOLAGM------",
+      "points": [[5, 45], [5.1, 45.02], [5.2, 45.05]],
+      "options": {
+        "width": 40000
+      },
+      "kind": "main-attack",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                  [4.930770286122113, 45.17307428469469],
+                  [5.036065481164663, 45.1484376241828],
+                  [5.068545706443201, 45.140818641298374],
+                  [5.0023143864269, 45.251204174658895],
+                  [5.2, 45.05],
+                  [5.267239666492102, 44.809662041216804],
+                  [5.201008346475802, 44.92004757457733],
+                  [5.163934518835337, 44.89156237581721],
+                  [5.069229713877887, 44.82692571530531],
+                  [4.930770286122113, 45.17307428469469]
+                ]
+              },
+              "properties": {
+                "kind": "main-attack",
+                "sidc": "GFGPOLAGM------",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Polygon",
+                "coordinates": [
+                  [
+                    [4.930770286122113, 45.17307428469469],
+                    [5.036065481164663, 45.1484376241828],
+                    [5.068545706443201, 45.140818641298374],
+                    [5.0023143864269, 45.251204174658895],
+                    [5.2, 45.05],
+                    [5.267239666492102, 44.809662041216804],
+                    [5.201008346475802, 44.92004757457733],
+                    [5.163934518835337, 44.89156237581721],
+                    [5.069229713877887, 44.82692571530531],
+                    [4.930770286122113, 45.17307428469469]
+                  ]
+                ]
+              },
+              "properties": {
+                "kind": "main-attack",
+                "sidc": "GFGPOLAGM------",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": []
+        }
+      }
+    },
+    {
+      "what": "an assembly area",
+      "sidc": "GFGPGAA--------",
+      "points": [[5, 45], [5.1, 45], [5.1, 45.1]],
+      "options": {
+        "name": "EAGLE"
+      },
+      "kind": "assembly-area",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [[5, 45], [5.1, 45], [5.1, 45.1], [5, 45]]
+              },
+              "properties": {
+                "kind": "assembly-area",
+                "sidc": "GFGPGAA--------",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": []
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [5.066666666666666, 45.03333333333333]
+              },
+              "properties": {
+                "kind": "assembly-area",
+                "sidc": "GFGPGAA--------",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": "AA EAGLE"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "what": "an objective, unknown",
+      "sidc": "GUGPOAO--------",
+      "points": [[5, 45], [5.1, 45], [5.1, 45.1]],
+      "options": {
+        "name": "FOX"
+      },
+      "kind": "objective",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [[5, 45], [5.1, 45], [5.1, 45.1], [5, 45]]
+              },
+              "properties": {
+                "kind": "objective",
+                "sidc": "GUGPOAO--------",
+                "color": "#b38600",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": []
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [5.066666666666666, 45.03333333333333]
+              },
+              "properties": {
+                "kind": "objective",
+                "sidc": "GUGPOAO--------",
+                "color": "#b38600",
+                "planned": false,
+                "text": "OBJ FOX"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "what": "an area already closed, without a name",
+      "sidc": "GLGPGAG--------",
+      "points": [[5, 45], [5.1, 45], [5.1, 45.1], [5, 45]],
+      "kind": "area",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [[5, 45], [5.1, 45], [5.1, 45.1], [5, 45]]
+              },
+              "properties": {
+                "kind": "area",
+                "sidc": "GLGPGAG--------",
+                "color": "#00873e",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": []
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [5.066666666666666, 45.03333333333333]
+              },
+              "properties": {
+                "kind": "area",
+                "sidc": "GLGPGAG--------",
+                "color": "#00873e",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "what": "an area of two points",
+      "sidc": "GFGPGAG--------",
+      "points": [[5, 45], [5.1, 45]],
+      "options": {
+        "name": "AO"
+      },
+      "kind": "area",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [[5, 45], [5.1, 45], [5, 45]]
+              },
+              "properties": {
+                "kind": "area",
+                "sidc": "GFGPGAG--------",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": []
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [5.05, 45]
+              },
+              "properties": {
+                "kind": "area",
+                "sidc": "GFGPGAG--------",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": "AO"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "what": "points with altitudes: only their longitudes and latitudes",
+      "sidc": "GSGPGLB--------",
+      "points": [[5, 45, 120], [5.1, 45.02, 120], [5.2, 45.05, 120]],
+      "kind": "boundary",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [[5, 45], [5.1, 45.02], [5.2, 45.05]]
+              },
+              "properties": {
+                "kind": "boundary",
+                "sidc": "GSGPGLB--------",
+                "color": "#d10a11",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": []
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": []
+        }
+      }
+    },
+    {
+      "what": "a boundary in digits, its echelon a division",
+      "sidc": "10032500211101000000",
+      "points": [[5, 45], [5.1, 45.02], [5.2, 45.05]],
+      "kind": "boundary",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [[5, 45], [5.1, 45.02], [5.2, 45.05]]
+              },
+              "properties": {
+                "kind": "boundary",
+                "sidc": "10032500211101000000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": []
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [5.101160250810252, 45.02034807524308]
+              },
+              "properties": {
+                "kind": "boundary",
+                "sidc": "10032500211101000000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": "XX"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "what": "a boundary's echelon given over the code's",
+      "sidc": "10032500211101000000",
+      "points": [[5, 45], [5.1, 45.02], [5.2, 45.05]],
+      "options": {
+        "echelon": "III"
+      },
+      "kind": "boundary",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [[5, 45], [5.1, 45.02], [5.2, 45.05]]
+              },
+              "properties": {
+                "kind": "boundary",
+                "sidc": "10032500211101000000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": []
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [5.101160250810252, 45.02034807524308]
+              },
+              "properties": {
+                "kind": "boundary",
+                "sidc": "10032500211101000000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": "III"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "what": "a boundary in digits without an echelon",
+      "sidc": "10032500001101000000",
+      "points": [[5, 45], [5.1, 45.02], [5.2, 45.05]],
+      "kind": "boundary",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [[5, 45], [5.1, 45.02], [5.2, 45.05]]
+              },
+              "properties": {
+                "kind": "boundary",
+                "sidc": "10032500001101000000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": []
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": []
+        }
+      }
+    },
+    {
+      "what": "a phase line planned, hostile",
+      "sidc": "10062510001403000000",
+      "points": [[5, 45], [5.1, 45.02], [5.2, 45.05]],
+      "options": {
+        "name": "RED"
+      },
+      "kind": "phase-line",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [[5, 45], [5.1, 45.02], [5.2, 45.05]]
+              },
+              "properties": {
+                "kind": "phase-line",
+                "sidc": "10062510001403000000",
+                "color": "#d10a11",
+                "planned": true,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": []
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [5, 45]
+              },
+              "properties": {
+                "kind": "phase-line",
+                "sidc": "10062510001403000000",
+                "color": "#d10a11",
+                "planned": true,
+                "text": "PL RED"
+              }
+            },
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [5.2, 45.05]
+              },
+              "properties": {
+                "kind": "phase-line",
+                "sidc": "10062510001403000000",
+                "color": "#d10a11",
+                "planned": true,
+                "text": "PL RED"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "what": "a phase line, suspect",
+      "sidc": "10052500001403000000",
+      "points": [[5, 45], [5.1, 45.02], [5.2, 45.05]],
+      "kind": "phase-line",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [[5, 45], [5.1, 45.02], [5.2, 45.05]]
+              },
+              "properties": {
+                "kind": "phase-line",
+                "sidc": "10052500001403000000",
+                "color": "#d10a11",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": []
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [5, 45]
+              },
+              "properties": {
+                "kind": "phase-line",
+                "sidc": "10052500001403000000",
+                "color": "#d10a11",
+                "planned": false,
+                "text": "PL"
+              }
+            },
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [5.2, 45.05]
+              },
+              "properties": {
+                "kind": "phase-line",
+                "sidc": "10052500001403000000",
+                "color": "#d10a11",
+                "planned": false,
+                "text": "PL"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "what": "a phase line, neutral",
+      "sidc": "10042500001403000000",
+      "points": [[5, 45], [5.1, 45.02], [5.2, 45.05]],
+      "kind": "phase-line",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [[5, 45], [5.1, 45.02], [5.2, 45.05]]
+              },
+              "properties": {
+                "kind": "phase-line",
+                "sidc": "10042500001403000000",
+                "color": "#00873e",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": []
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [5, 45]
+              },
+              "properties": {
+                "kind": "phase-line",
+                "sidc": "10042500001403000000",
+                "color": "#00873e",
+                "planned": false,
+                "text": "PL"
+              }
+            },
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [5.2, 45.05]
+              },
+              "properties": {
+                "kind": "phase-line",
+                "sidc": "10042500001403000000",
+                "color": "#00873e",
+                "planned": false,
+                "text": "PL"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "what": "a phase line, unknown",
+      "sidc": "10012500001403000000",
+      "points": [[5, 45], [5.1, 45.02], [5.2, 45.05]],
+      "kind": "phase-line",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [[5, 45], [5.1, 45.02], [5.2, 45.05]]
+              },
+              "properties": {
+                "kind": "phase-line",
+                "sidc": "10012500001403000000",
+                "color": "#b38600",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": []
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [5, 45]
+              },
+              "properties": {
+                "kind": "phase-line",
+                "sidc": "10012500001403000000",
+                "color": "#b38600",
+                "planned": false,
+                "text": "PL"
+              }
+            },
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [5.2, 45.05]
+              },
+              "properties": {
+                "kind": "phase-line",
+                "sidc": "10012500001403000000",
+                "color": "#b38600",
+                "planned": false,
+                "text": "PL"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "what": "a phase line, pending",
+      "sidc": "10002500001403000000",
+      "points": [[5, 45], [5.1, 45.02], [5.2, 45.05]],
+      "kind": "phase-line",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [[5, 45], [5.1, 45.02], [5.2, 45.05]]
+              },
+              "properties": {
+                "kind": "phase-line",
+                "sidc": "10002500001403000000",
+                "color": "#b38600",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": []
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [5, 45]
+              },
+              "properties": {
+                "kind": "phase-line",
+                "sidc": "10002500001403000000",
+                "color": "#b38600",
+                "planned": false,
+                "text": "PL"
+              }
+            },
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [5.2, 45.05]
+              },
+              "properties": {
+                "kind": "phase-line",
+                "sidc": "10002500001403000000",
+                "color": "#b38600",
+                "planned": false,
+                "text": "PL"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "what": "a phase line, assumed friend",
+      "sidc": "10022500001403000000",
+      "points": [[5, 45], [5.1, 45.02], [5.2, 45.05]],
+      "kind": "phase-line",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [[5, 45], [5.1, 45.02], [5.2, 45.05]]
+              },
+              "properties": {
+                "kind": "phase-line",
+                "sidc": "10022500001403000000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": []
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [5, 45]
+              },
+              "properties": {
+                "kind": "phase-line",
+                "sidc": "10022500001403000000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": "PL"
+              }
+            },
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [5.2, 45.05]
+              },
+              "properties": {
+                "kind": "phase-line",
+                "sidc": "10022500001403000000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": "PL"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "what": "an identity past the table",
+      "sidc": "10092500001403000000",
+      "points": [[5, 45], [5.1, 45.02], [5.2, 45.05]],
+      "kind": "phase-line",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [[5, 45], [5.1, 45.02], [5.2, 45.05]]
+              },
+              "properties": {
+                "kind": "phase-line",
+                "sidc": "10092500001403000000",
+                "color": "#b38600",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": []
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [5, 45]
+              },
+              "properties": {
+                "kind": "phase-line",
+                "sidc": "10092500001403000000",
+                "color": "#b38600",
+                "planned": false,
+                "text": "PL"
+              }
+            },
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [5.2, 45.05]
+              },
+              "properties": {
+                "kind": "phase-line",
+                "sidc": "10092500001403000000",
+                "color": "#b38600",
+                "planned": false,
+                "text": "PL"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "what": "a main attack in digits",
+      "sidc": "10032500001514030000",
+      "points": [[2.3, 48.8], [2.4, 48.85], [2.42, 48.95], [2.3, 49], [2.2, 48.97]],
+      "options": {
+        "name": "GOLD",
+        "width": 2500
+      },
+      "kind": "main-attack",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                  [2.289681266854981, 48.80895401474723],
+                  [2.385357730945091, 48.8556024629604],
+                  [2.4050873812003357, 48.945400865700634],
+                  [2.2990495833637103, 48.99085154258694],
+                  [2.2357787579571373, 48.972498601291775],
+                  [2.2404946212764383, 48.965678334192205],
+                  [2.2, 48.97],
+                  [2.221631167999235, 48.99295940259049],
+                  [2.226347031318536, 48.98613913549092],
+                  [2.3009504166362893, 49.00914845741306],
+                  [2.434912618799664, 48.95459913429937],
+                  [2.4146422690549088, 48.844397537039605],
+                  [2.3103187331450186, 48.791045985252765],
+                  [2.289681266854981, 48.80895401474723]
+                ]
+              },
+              "properties": {
+                "kind": "main-attack",
+                "sidc": "10032500001514030000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Polygon",
+                "coordinates": [
+                  [
+                    [2.289681266854981, 48.80895401474723],
+                    [2.385357730945091, 48.8556024629604],
+                    [2.4050873812003357, 48.945400865700634],
+                    [2.2990495833637103, 48.99085154258694],
+                    [2.2357787579571373, 48.972498601291775],
+                    [2.2404946212764383, 48.965678334192205],
+                    [2.2, 48.97],
+                    [2.221631167999235, 48.99295940259049],
+                    [2.226347031318536, 48.98613913549092],
+                    [2.3009504166362893, 49.00914845741306],
+                    [2.434912618799664, 48.95459913429937],
+                    [2.4146422690549088, 48.844397537039605],
+                    [2.3103187331450186, 48.791045985252765],
+                    [2.289681266854981, 48.80895401474723]
+                  ]
+                ]
+              },
+              "properties": {
+                "kind": "main-attack",
+                "sidc": "10032500001514030000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [2.410483411103574, 48.95396524537351]
+              },
+              "properties": {
+                "kind": "main-attack",
+                "sidc": "10032500001514030000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": "GOLD"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "what": "a supporting attack in digits",
+      "sidc": "10032500001514040000",
+      "points": [[2.3, 48.8], [2.4, 48.85], [2.42, 48.95], [2.3, 49], [2.2, 48.97]],
+      "kind": "supporting-attack",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                  [2.2839608789305994, 48.81391784481386],
+                  [2.377323540627819, 48.858676525696204],
+                  [2.3970317381240576, 48.94291646072299],
+                  [2.2985457478962217, 48.9860017565652],
+                  [2.255613399680206, 48.97388374891179],
+                  [2.262943592414333, 48.96328253573975],
+                  [2.2, 48.97],
+                  [2.2336228214778244, 49.005687388427894],
+                  [2.240953014211952, 48.99508617525586],
+                  [2.301454252103778, 49.0139982434348],
+                  [2.4429682618759423, 48.957083539277015],
+                  [2.422676459372181, 48.8413234743038],
+                  [2.3160391210694002, 48.786082155186136],
+                  [2.2839608789305994, 48.81391784481386]
+                ]
+              },
+              "properties": {
+                "kind": "supporting-attack",
+                "sidc": "10032500001514040000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": []
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": []
+        }
+      }
+    },
+    {
+      "what": "an assembly area in digits",
+      "sidc": "10032500001502000000",
+      "points": [[5, 45], [5.1, 45], [5.1, 45.1]],
+      "options": {
+        "name": "A"
+      },
+      "kind": "assembly-area",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [[5, 45], [5.1, 45], [5.1, 45.1], [5, 45]]
+              },
+              "properties": {
+                "kind": "assembly-area",
+                "sidc": "10032500001502000000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": []
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [5.066666666666666, 45.03333333333333]
+              },
+              "properties": {
+                "kind": "assembly-area",
+                "sidc": "10032500001502000000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": "AA A"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "what": "an assembly area of the other entity",
+      "sidc": "10032500001503000000",
+      "points": [[5, 45], [5.1, 45], [5.1, 45.1]],
+      "kind": "assembly-area",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [[5, 45], [5.1, 45], [5.1, 45.1], [5, 45]]
+              },
+              "properties": {
+                "kind": "assembly-area",
+                "sidc": "10032500001503000000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": []
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [5.066666666666666, 45.03333333333333]
+              },
+              "properties": {
+                "kind": "assembly-area",
+                "sidc": "10032500001503000000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": "AA"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "what": "an objective in digits",
+      "sidc": "10032500001517000000",
+      "points": [[5, 45], [5.1, 45], [5.1, 45.1]],
+      "options": {
+        "name": "EAGLE"
+      },
+      "kind": "objective",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [[5, 45], [5.1, 45], [5.1, 45.1], [5, 45]]
+              },
+              "properties": {
+                "kind": "objective",
+                "sidc": "10032500001517000000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": []
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [5.066666666666666, 45.03333333333333]
+              },
+              "properties": {
+                "kind": "objective",
+                "sidc": "10032500001517000000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": "OBJ EAGLE"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "what": "an area of operations",
+      "sidc": "10032500001201000000",
+      "points": [[5, 45], [5.1, 45], [5.1, 45.1]],
+      "options": {
+        "name": "AO NORTH"
+      },
+      "kind": "area",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [[5, 45], [5.1, 45], [5.1, 45.1], [5, 45]]
+              },
+              "properties": {
+                "kind": "area",
+                "sidc": "10032500001201000000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": []
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [5.066666666666666, 45.03333333333333]
+              },
+              "properties": {
+                "kind": "area",
+                "sidc": "10032500001201000000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": "AO NORTH"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "what": "a boundary of echelon 11",
+      "sidc": "10032500111101000000",
+      "points": [[5, 45], [5.1, 45.02]],
+      "kind": "boundary",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [[5, 45], [5.1, 45.02]]
+              },
+              "properties": {
+                "kind": "boundary",
+                "sidc": "10032500111101000000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": []
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [5.05, 45.010000000000005]
+              },
+              "properties": {
+                "kind": "boundary",
+                "sidc": "10032500111101000000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": "Ø"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "what": "a boundary of echelon 12",
+      "sidc": "10032500121101000000",
+      "points": [[5, 45], [5.1, 45.02]],
+      "kind": "boundary",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [[5, 45], [5.1, 45.02]]
+              },
+              "properties": {
+                "kind": "boundary",
+                "sidc": "10032500121101000000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": []
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [5.05, 45.010000000000005]
+              },
+              "properties": {
+                "kind": "boundary",
+                "sidc": "10032500121101000000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": "•"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "what": "a boundary of echelon 13",
+      "sidc": "10032500131101000000",
+      "points": [[5, 45], [5.1, 45.02]],
+      "kind": "boundary",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [[5, 45], [5.1, 45.02]]
+              },
+              "properties": {
+                "kind": "boundary",
+                "sidc": "10032500131101000000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": []
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [5.05, 45.010000000000005]
+              },
+              "properties": {
+                "kind": "boundary",
+                "sidc": "10032500131101000000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": "••"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "what": "a boundary of echelon 14",
+      "sidc": "10032500141101000000",
+      "points": [[5, 45], [5.1, 45.02]],
+      "kind": "boundary",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [[5, 45], [5.1, 45.02]]
+              },
+              "properties": {
+                "kind": "boundary",
+                "sidc": "10032500141101000000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": []
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [5.05, 45.010000000000005]
+              },
+              "properties": {
+                "kind": "boundary",
+                "sidc": "10032500141101000000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": "•••"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "what": "a boundary of echelon 15",
+      "sidc": "10032500151101000000",
+      "points": [[5, 45], [5.1, 45.02]],
+      "kind": "boundary",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [[5, 45], [5.1, 45.02]]
+              },
+              "properties": {
+                "kind": "boundary",
+                "sidc": "10032500151101000000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": []
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [5.05, 45.010000000000005]
+              },
+              "properties": {
+                "kind": "boundary",
+                "sidc": "10032500151101000000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": "I"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "what": "a boundary of echelon 16",
+      "sidc": "10032500161101000000",
+      "points": [[5, 45], [5.1, 45.02]],
+      "kind": "boundary",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [[5, 45], [5.1, 45.02]]
+              },
+              "properties": {
+                "kind": "boundary",
+                "sidc": "10032500161101000000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": []
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [5.05, 45.010000000000005]
+              },
+              "properties": {
+                "kind": "boundary",
+                "sidc": "10032500161101000000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": "II"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "what": "a boundary of echelon 17",
+      "sidc": "10032500171101000000",
+      "points": [[5, 45], [5.1, 45.02]],
+      "kind": "boundary",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [[5, 45], [5.1, 45.02]]
+              },
+              "properties": {
+                "kind": "boundary",
+                "sidc": "10032500171101000000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": []
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [5.05, 45.010000000000005]
+              },
+              "properties": {
+                "kind": "boundary",
+                "sidc": "10032500171101000000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": "III"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "what": "a boundary of echelon 18",
+      "sidc": "10032500181101000000",
+      "points": [[5, 45], [5.1, 45.02]],
+      "kind": "boundary",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [[5, 45], [5.1, 45.02]]
+              },
+              "properties": {
+                "kind": "boundary",
+                "sidc": "10032500181101000000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": []
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [5.05, 45.010000000000005]
+              },
+              "properties": {
+                "kind": "boundary",
+                "sidc": "10032500181101000000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": "X"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "what": "a boundary of echelon 22",
+      "sidc": "10032500221101000000",
+      "points": [[5, 45], [5.1, 45.02]],
+      "kind": "boundary",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [[5, 45], [5.1, 45.02]]
+              },
+              "properties": {
+                "kind": "boundary",
+                "sidc": "10032500221101000000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": []
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [5.05, 45.010000000000005]
+              },
+              "properties": {
+                "kind": "boundary",
+                "sidc": "10032500221101000000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": "XXX"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "what": "a boundary of echelon 23",
+      "sidc": "10032500231101000000",
+      "points": [[5, 45], [5.1, 45.02]],
+      "kind": "boundary",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [[5, 45], [5.1, 45.02]]
+              },
+              "properties": {
+                "kind": "boundary",
+                "sidc": "10032500231101000000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": []
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [5.05, 45.010000000000005]
+              },
+              "properties": {
+                "kind": "boundary",
+                "sidc": "10032500231101000000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": "XXXX"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "what": "a boundary of echelon 24",
+      "sidc": "10032500241101000000",
+      "points": [[5, 45], [5.1, 45.02]],
+      "kind": "boundary",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [[5, 45], [5.1, 45.02]]
+              },
+              "properties": {
+                "kind": "boundary",
+                "sidc": "10032500241101000000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": []
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [5.05, 45.010000000000005]
+              },
+              "properties": {
+                "kind": "boundary",
+                "sidc": "10032500241101000000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": "XXXXX"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "what": "a boundary of echelon 25",
+      "sidc": "10032500251101000000",
+      "points": [[5, 45], [5.1, 45.02]],
+      "kind": "boundary",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [[5, 45], [5.1, 45.02]]
+              },
+              "properties": {
+                "kind": "boundary",
+                "sidc": "10032500251101000000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": []
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [5.05, 45.010000000000005]
+              },
+              "properties": {
+                "kind": "boundary",
+                "sidc": "10032500251101000000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": "XXXXXX"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "what": "a boundary of echelon 26",
+      "sidc": "10032500261101000000",
+      "points": [[5, 45], [5.1, 45.02]],
+      "kind": "boundary",
+      "graphic": {
+        "lines": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [[5, 45], [5.1, 45.02]]
+              },
+              "properties": {
+                "kind": "boundary",
+                "sidc": "10032500261101000000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": ""
+              }
+            }
+          ]
+        },
+        "areas": {
+          "type": "FeatureCollection",
+          "features": []
+        },
+        "labels": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "geometry": {
+                "type": "Point",
+                "coordinates": [5.05, 45.010000000000005]
+              },
+              "properties": {
+                "kind": "boundary",
+                "sidc": "10032500261101000000",
+                "color": "#1c4f9c",
+                "planned": false,
+                "text": "++"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "what": "a function not drawn",
+      "sidc": "GFGPXXX--------",
+      "points": [[5, 45], [5.1, 45.02], [5.2, 45.05]],
+      "kind": null,
+      "graphic": null
+    },
+    {
+      "what": "a unit in letters, not a graphic",
+      "sidc": "SFGPUCI----D---",
+      "points": [[5, 45], [5.1, 45.02], [5.2, 45.05]],
+      "kind": null,
+      "graphic": null
+    },
+    {
+      "what": "a unit in digits (symbol set 10)",
+      "sidc": "10031000001211000000",
+      "points": [[5, 45], [5.1, 45.02], [5.2, 45.05]],
+      "kind": null,
+      "graphic": null
+    },
+    {
+      "what": "an entity not drawn",
+      "sidc": "10032500001102000000",
+      "points": [[5, 45], [5.1, 45.02], [5.2, 45.05]],
+      "kind": null,
+      "graphic": null
+    },
+    {
+      "what": "nineteen digits",
+      "sidc": "1003250000110100000",
+      "points": [[5, 45], [5.1, 45.02], [5.2, 45.05]],
+      "kind": null,
+      "graphic": null
+    },
+    {
+      "what": "an empty code",
+      "sidc": "",
+      "points": [[5, 45], [5.1, 45.02], [5.2, 45.05]],
+      "kind": null,
+      "graphic": null
+    },
+    {
+      "what": "one point only",
+      "sidc": "GFGPGLB--------",
+      "points": [[5, 45]],
+      "kind": "boundary",
+      "graphic": null
+    }
+  ]
+}

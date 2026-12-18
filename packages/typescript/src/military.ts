@@ -18,14 +18,6 @@ export {
   type TacticalHost,
 } from './defense/graphics.ts';
 export {
-  addMilitarySymbols,
-  type MilitaryHost,
-  type MilitarySymbolOptions,
-  type MilitarySymbols,
-  type Milsymbol,
-  type MilsymbolOptions,
-} from './defense/symbols.ts';
-export {
   mergeTactical,
   type TacticalGraphic,
   type TacticalKind,
@@ -33,4 +25,12 @@ export {
   type TacticalProperties,
   tacticalGraphic,
   tacticalKind,
-} from './defense/tactical.ts';
+} from './defense/module.api.ts';
+export {
+  addMilitarySymbols,
+  type MilitaryHost,
+  type MilitarySymbolOptions,
+  type MilitarySymbols,
+  type Milsymbol,
+  type MilsymbolOptions,
+} from './defense/symbols.ts';

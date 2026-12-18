@@ -7284,6 +7284,156 @@
     },
     {
       "api": {
+        "json": true,
+        "module": "defense",
+        "record": true
+      },
+      "doc": "A graphic as GeoJSON: its lines (outlines included), its areas filled (an axis of the main attack), its labels",
+      "fields": [
+        {
+          "api": {
+            "ts": "FeatureCollection<TacticalProperties>"
+          },
+          "doc": "Its lines, the outlines of its arrows and areas among them",
+          "name": "lines",
+          "type": "FeatureCollection"
+        },
+        {
+          "api": {
+            "ts": "FeatureCollection<TacticalProperties>"
+          },
+          "doc": "Its filled areas",
+          "name": "areas",
+          "type": "FeatureCollection"
+        },
+        {
+          "api": {
+            "ts": "FeatureCollection<TacticalProperties>"
+          },
+          "doc": "Its labels, each a point with its text",
+          "name": "labels",
+          "type": "FeatureCollection"
+        }
+      ],
+      "kind": "struct",
+      "name": "TacticalGraphic"
+    },
+    {
+      "api": {
+        "module": "defense",
+        "rename_all": "kebab-case",
+        "union": true
+      },
+      "doc": "The kinds of graphics drawn, by their function in the SIDC",
+      "kind": "enum",
+      "name": "TacticalKind",
+      "variants": [
+        {
+          "doc": "A boundary between two units, its echelon written at its middle",
+          "name": "Boundary"
+        },
+        {
+          "doc": "A phase line, named at both ends",
+          "name": "PhaseLine"
+        },
+        {
+          "doc": "The axis of advance of the main attack, a filled arrow",
+          "name": "MainAttack"
+        },
+        {
+          "doc": "The axis of advance of a supporting attack, an outlined arrow",
+          "name": "SupportingAttack"
+        },
+        {
+          "doc": "An assembly area (`AA`)",
+          "name": "AssemblyArea"
+        },
+        {
+          "doc": "An objective (`OBJ`)",
+          "name": "Objective"
+        },
+        {
+          "doc": "An area of operations",
+          "name": "Area"
+        }
+      ]
+    },
+    {
+      "api": {
+        "json": true,
+        "module": "defense",
+        "record": true
+      },
+      "doc": "What a graphic says beside its geometry",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Its name: a phase line's (`PL BLUE`), an area's, an objective's",
+          "name": "name",
+          "type": "Option<String>"
+        },
+        {
+          "api": {},
+          "doc": "A boundary's echelon, as written on it (`XX` for divisions, `III` for regiments; default the numeric SIDC's)",
+          "name": "echelon",
+          "type": "Option<String>"
+        },
+        {
+          "api": {},
+          "doc": "An axis's width at its start, metres (default a tenth of its length)",
+          "name": "width",
+          "type": "Option<f64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "TacticalOptions"
+    },
+    {
+      "api": {
+        "json": true,
+        "module": "defense",
+        "record": true
+      },
+      "doc": "The properties of a graphic's lines, areas and labels",
+      "fields": [
+        {
+          "api": {
+            "ts": "TacticalKind"
+          },
+          "doc": "What the graphic is",
+          "name": "kind",
+          "type": "TacticalKind"
+        },
+        {
+          "api": {},
+          "doc": "Its symbol code, as given",
+          "name": "sidc",
+          "type": "String"
+        },
+        {
+          "api": {},
+          "doc": "Its identity's color, as CSS writes it",
+          "name": "color",
+          "type": "String"
+        },
+        {
+          "api": {},
+          "doc": "Planned (the SIDC's status: `A` in letters, 1 in digits): its lines dashed",
+          "name": "planned",
+          "type": "bool"
+        },
+        {
+          "api": {},
+          "doc": "A label's text",
+          "name": "text",
+          "type": "String"
+        }
+      ],
+      "kind": "struct",
+      "name": "TacticalProperties"
+    },
+    {
+      "api": {
         "rename_all": "lowercase",
         "union": true
       },
@@ -10014,6 +10164,31 @@
     {
       "api": {
         "function": true,
+        "json": true,
+        "module": "defense",
+        "returns": "TacticalGraphic"
+      },
+      "async": false,
+      "doc": "Several graphics as one: their lines, areas and labels together, those undefined left out\n\n# Errors\n\nThrows when `graphics` are not graphics",
+      "export": "mergeTactical",
+      "flags": [],
+      "kind": "function",
+      "name": "merge_tactical",
+      "params": [
+        {
+          "api": {
+            "json": true,
+            "ts": "readonly (TacticalGraphic | undefined)[]"
+          },
+          "name": "graphics",
+          "type": "&str"
+        }
+      ],
+      "returns": "Result<String, JsError>"
+    },
+    {
+      "api": {
+        "function": true,
         "internal": true,
         "module": "geodesy-texts"
       },
@@ -11376,6 +11551,65 @@
         }
       ],
       "returns": "Vec<f64>"
+    },
+    {
+      "api": {
+        "default": "options = {}",
+        "function": true,
+        "json": true,
+        "module": "defense",
+        "returns": "TacticalGraphic | undefined"
+      },
+      "async": false,
+      "doc": "A tactical graphic from its SIDC (`GFGPGLB--------` in letters, `10032500001101000000` in digits) and its control\npoints (longitude, latitude): a line's points in order, an axis's from its start to its tip, an area's ring.\nUndefined for a SIDC not drawn here (see `tacticalKind`) or fewer than two points\n\n# Errors\n\nThrows when `points` are not positions or `options` not a graphic's",
+      "export": "tacticalGraphic",
+      "flags": [],
+      "kind": "function",
+      "name": "tactical_graphic",
+      "params": [
+        {
+          "name": "sidc",
+          "type": "&str"
+        },
+        {
+          "api": {
+            "json": true,
+            "ts": "readonly (LonLat | Position)[]"
+          },
+          "name": "points",
+          "type": "&str"
+        },
+        {
+          "api": {
+            "json": true,
+            "ts": "TacticalOptions"
+          },
+          "name": "options",
+          "type": "&str"
+        }
+      ],
+      "returns": "Result<String, JsError>"
+    },
+    {
+      "api": {
+        "function": true,
+        "json": true,
+        "module": "defense",
+        "returns": "TacticalKind | undefined"
+      },
+      "async": false,
+      "doc": "The kind of graphic a SIDC names, if one drawn here: in letters (MIL-STD-2525C), its scheme `G` (tactical graphics)\nand its function; in digits (MIL-STD-2525D and E, APP-6D and E), its symbol set 25 (control measures) and its\nentity",
+      "export": "tacticalKind",
+      "flags": [],
+      "kind": "function",
+      "name": "tactical_kind",
+      "params": [
+        {
+          "name": "sidc",
+          "type": "&str"
+        }
+      ],
+      "returns": "String"
     },
     {
       "api": {

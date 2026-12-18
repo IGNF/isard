@@ -50,6 +50,7 @@ const INSIDES = new Set([
   'wasm/isard_coordinate_grids.d.ts',
   'wasm/isard_map.d.ts',
   'wasm/isard_imagery.d.ts',
+  'wasm/isard_defense.d.ts',
   'wasm/isard_panoramax.d.ts',
   'wasm/isard_reprojection.d.ts',
 ]);
