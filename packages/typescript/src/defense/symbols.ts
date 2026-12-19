@@ -1,130 +1,66 @@
 /**
- * Military symbols (#266): points drawn as the standard symbols of their SIDC (NATO APP-6, MIL-STD-2525: the letters
- * of 2525B and C, the digits of 2525D and E, APP-6D and E), built by milsymbol (MIT) into the map's icons, then placed
- * as labels are: decluttered, standing at their height, their anchor (the frame's center, or the headquarters staff's
- * foot) on their point. milsymbol is the application's, handed over (`milsymbol`): isard imports none, so it comes from
- * the application's bundle (on a closed network too) or, in a page without one, from wherever the page loads it.
+ * The military symbols' images (`addMilitarySymbols`, `defense/symbols.api.ts`), the page's side: the application's
+ * provider called for the images the layer misses, each handed to the map's images. Which images are missing, their
+ * names, the size asked and each feature's icon are the defense module's (`isard-layers::defense::symbol_images`).
  */
 
-import type { SymbolLayer } from '../cartography/symbols.api.ts';
-import { type FeatureData, featuresOf, type Properties, type Styled } from '../data/features.ts';
+import { type FeatureData, featuresOf } from '../data/features.ts';
 import type { GeoMap } from '../map.ts';
 import { evaluate } from '../style/feature-values.ts';
-import type { Overlap } from '../types.api.ts';
-import type { Placement } from '../types.ts';
+import { MilitarySymbolImages } from '../wasm/isard_defense.js';
+import { defenseModule } from './module.ts';
+import type { MilitarySymbolOptions } from './symbols.api.ts';
 
-/** milsymbol's options of a symbol beside its code (its `SymbolOptions`): its fields, colors, size… */
-export type MilsymbolOptions = Record<string, unknown>;
-
-/** What isard uses of milsymbol: its default export (`import ms from 'milsymbol'`) */
-export interface Milsymbol {
-  Symbol: new (
-    sidc: string,
-    options: MilsymbolOptions,
-  ) => {
-    asCanvas(factor?: number): HTMLCanvasElement;
-    getSize(): { width: number; height: number };
-    getAnchor(): { x: number; y: number };
-  };
+/** A feature's icon in the symbols' layer: its image among the map's (empty: none), its offset in CSS pixels */
+export interface MilitaryIcon {
+  image: string;
+  offset: [number, number];
 }
 
-export interface MilitarySymbolOptions<P = Properties> extends Placement {
-  /** milsymbol (MIT): its default export, `import ms from 'milsymbol'` */
-  milsymbol: Milsymbol;
-  /** Point features */
-  data: FeatureData<P>;
-  /** Each point's symbol code: 15 letters (2525C, `SFGPUCI----D---`) or 20 digits (2525D, `10031000141211000000`) */
-  sidc: Styled<string, P>;
-  /** milsymbol's options of each symbol beside its code: its fields (`uniqueDesignation`, `higherFormation`,
-   * `staffComments`…), its colors (`colorMode`, `fill`, `frame`, `monoColor`), its `direction`… */
-  symbol?: (properties: P, index: number) => MilsymbolOptions;
-  /** The symbols' size, milsymbol's: CSS pixels across the frame's icon (default 30) */
-  size?: number;
-  /** Metres over the ground they stand at (default 0) */
-  height?: Styled<number, P>;
-  /** As a label's (`SymbolStyle.overlap`): `false` (default) the symbols decluttered, the hidden ones shown as the
-   * camera makes room */
-  overlap?: Styled<Overlap, P>;
+/** What the module asks the provider (`Request` in Rust): a symbol, and the name its image takes */
+interface MilitarySymbolRequest {
+  key: string;
+  sidc: string;
+  size: number;
+  /** The symbol's fields, as JSON text */
+  fields: string;
+  pixelRatio: number;
 }
 
-/** The points' symbols on the map: their layer, made again from new data or new options */
-export interface MilitarySymbols<P = Properties> {
-  readonly layer: SymbolLayer<P>;
-  setData(data: FeatureData<P>): void;
-  remove(): void;
-}
-
-/** What the symbols need of the map */
-export type MilitaryHost = Pick<GeoMap, 'addSymbols' | 'addImage' | 'hasImage'>;
-
-/** The device pixels per CSS pixel the symbols are drawn at: sharp on a dense screen */
-const RATIO = 2;
-
-/** An icon's name for a symbol: its code and options */
-const nameOf = (sidc: string, options: MilsymbolOptions) => `isard-mil:${sidc}:${JSON.stringify(options)}`;
-
-/** Draws a symbol into the map's icons, once; its offset from the icon's center to its anchor (CSS pixels) */
-const iconOf = (
-  map: MilitaryHost,
-  ms: Milsymbol,
-  sidc: string,
-  options: MilsymbolOptions,
-  offsets: Map<string, [number, number]>,
-) => {
-  const name = nameOf(sidc, options);
-  const known = offsets.get(name);
-
-  if (known && map.hasImage(name)) return { name, offset: known };
-
-  const symbol = new ms.Symbol(sidc, options);
-  const { width, height } = symbol.getSize();
-  const anchor = symbol.getAnchor();
-  const offset: [number, number] = [width / 2 - anchor.x, height / 2 - anchor.y];
-
-  map.addImage(name, symbol.asCanvas(RATIO), { pixelRatio: RATIO });
-  offsets.set(name, offset);
-
-  return { name, offset };
-};
-
-/** Adds points drawn as their military symbols (see `MilitarySymbolOptions`) */
-export const addMilitarySymbols = <P = Properties>(
-  map: MilitaryHost,
+/** The icons of a layer of military symbols: `of(data)` asks the provider for the images not asked yet, adds them to
+ * the map's and gives each feature's icon; `release()` once the layer is removed */
+export const militaryIcons = <P>(
+  map: Pick<GeoMap, 'addImage'>,
   options: MilitarySymbolOptions<P>,
-): MilitarySymbols<P> => {
-  const { size = 30, height = 0, overlap = false, before } = options;
-  const offsets = new Map<string, [number, number]>();
-  // Each feature's icon, drawn when the data comes
-  let icons: { name: string; offset: [number, number] }[] = [];
-  const draw = (data: FeatureData<P>) => {
-    icons = featuresOf(data).map((f, i) =>
-      iconOf(
-        map,
-        options.milsymbol,
-        evaluate(options.sidc, f.properties, i),
-        { size, ...options.symbol?.(f.properties, i) },
-        offsets,
-      ),
-    );
-  };
+): { of(data: FeatureData<P>): MilitaryIcon[]; release(): void } => {
+  defenseModule();
 
-  draw(options.data);
-
-  const layer = map.addSymbols<P>({
-    data: options.data,
-    icon: (_, i) => icons[i]?.name ?? '',
-    iconOffset: (_, i) => icons[i]?.offset ?? [0, 0],
-    iconOverlap: overlap,
-    height,
-    ...(before ? { before } : {}),
-  });
+  const images = new MilitarySymbolImages();
 
   return {
-    layer,
-    setData: (data) => {
-      draw(data);
-      layer.setData(data);
+    of: (data) => {
+      const symbols = JSON.stringify(
+        featuresOf(data).map((f, i) => ({
+          sidc: evaluate(options.sidc, f.properties, i),
+          fields: JSON.stringify(options.symbol?.(f.properties, i) ?? {}),
+        })),
+      );
+      const missing: MilitarySymbolRequest[] = JSON.parse(images.missing(symbols, options.size));
+
+      missing.forEach(({ key, sidc, size, fields, pixelRatio }) => {
+        const image = options.provider(sidc, size, JSON.parse(fields));
+
+        if (!image) {
+          images.absent(key);
+
+          return;
+        }
+        map.addImage(key, { width: image.width, height: image.height, data: image.rgba }, { pixelRatio });
+        images.keep(key, image.width, image.height, image.anchorX, image.anchorY);
+      });
+
+      return JSON.parse(images.icons(symbols, options.size));
     },
-    remove: () => layer.remove(),
+    release: () => images.free(),
   };
 };

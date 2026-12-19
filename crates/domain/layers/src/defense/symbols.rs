@@ -16,18 +16,18 @@ use std::collections::HashMap;
 
 use super::sidc::Sidc;
 
-/// A symbol as an image
-#[derive(Clone, Debug, PartialEq)]
-pub struct SymbolImage {
-    /// Its width, pixels
-    pub width: u32,
-    /// Its height, pixels
-    pub height: u32,
-    /// Where the symbol stands in the image, pixels from its top left corner: the middle of its frame, or the
-    /// foot of a headquarters' staff
-    pub anchor: [f64; 2],
-    /// Its pixels row by row from the top, red, green, blue and opacity (not premultiplied)
-    pub rgba: Vec<u8>,
+pub use super::symbol_images::SymbolImage;
+use super::symbol_images::SymbolImageProvider;
+
+/// isard's own symbols as the provider of a layer's images (`symbol_images`): what a native application gives when
+/// it has no provider of its own. A symbol's fields (its designation, its higher formation) are not drawn
+#[derive(Clone, Copy, Debug, Default)]
+pub struct DrawnSymbols;
+
+impl SymbolImageProvider for DrawnSymbols {
+    fn symbol_image(&mut self, sidc: &str, size: f64, _fields: &str) -> Option<SymbolImage> {
+        image(sidc, size)
+    }
 }
 
 /// A symbol laid out in milsymbol's units (a frame is about 150 wide), before its size is chosen
@@ -336,6 +336,15 @@ impl Row {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_symbols_drawn_here_are_a_provider_of_the_layers_images() {
+        let drawn = DrawnSymbols.symbol_image("SFGPUCI----D---", 60.0, r#"{"uniqueDesignation":"A"}"#);
+
+        assert_eq!(drawn, image("SFGPUCI----D---", 60.0));
+        assert!(drawn.is_some());
+        assert_eq!(DrawnSymbols.symbol_image("unknown", 60.0, "{}"), None);
+    }
 
     #[test]
     fn a_friendly_infantry_platoon_has_milsymbols_size_and_anchor() {

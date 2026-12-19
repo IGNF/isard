@@ -438,7 +438,9 @@ export const BUDGETS = {
    * embedded in base64 in a module of the package and compiled at its first call, with its bindings */
   // 92.8 set with the module (slice 23.3): 88.4 KB measured (its WebAssembly and bindings 213 KB raw: serde_json and
   //      the readers of the graphics crossing as JSON), paid at the first tactical graphic only
-  isard_defense: 92.8,
+  // 102.2 the images a layer of military symbols asked its provider for (slice 23.4: `MilitarySymbolImages`, its
+  //      requests and icons crossing as JSON)                                                              +8.9
+  isard_defense: 102.2,
   /** The package's modules (every .js under dist, its folders included, but the workers and the bindings in dist/wasm,
    * budgets of their own), all together; each gzipped on its own here, smaller minified in an application's bundle, and many in it
    * only when imported */
