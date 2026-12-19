@@ -48,7 +48,7 @@ semi-major axis and flattening, GRS80's by default), and `polarStereographic` an
 ## Any other CRS: proj4
 
 A proj4 definition on WGS 84's datum, in metres (Lambert Conformal Conic, Transverse Mercator, UTM, polar
-stereographic), is read by isard itself and named for every place that takes a CRS, the basemap workers included:
+stereographic), is read by isard itself and named for every place that takes a CRS:
 
 ```ts
 import { registerCrs } from 'isard/projections';
