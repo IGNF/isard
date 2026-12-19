@@ -4,6 +4,11 @@
  * version the SDK depends on) draws for a few hundred symbol codes, rasterized by the tests' Chrome from milsymbol's
  * SVG, all in one image with each symbol's place, size and anchor.
  *
+ * milsymbol asks for Arial, which isard cannot embed: its letters are Arimo's (scripts/dev/military-glyphs.py), of
+ * the same widths but 4 % shorter capitals. So that the comparison is of the drawing and not of two fonts, Chrome
+ * writes the reference's letters with the same Arimo files (scripts/dev/arimo.json, downloaded and checked here),
+ * given to each SVG under Arial's name.
+ *
  *   bun scripts/test/military-symbols-fixture.ts
  *
  * The codes are taken from those of the tables isard draws from (tests/fixtures/military-symbols-codes.json, written
@@ -13,6 +18,7 @@
  * numeric codes of each symbol set. A few codes isard does not draw yet are recorded as such (`drawn: false`).
  */
 
+import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
@@ -23,7 +29,11 @@ const root = join(import.meta.dir, '../..');
 const sdk = createRequire(join(root, 'packages/typescript/package.json'));
 const codes = JSON.parse(readFileSync(join(root, 'tests/fixtures/military-symbols-codes.json'), 'utf8'));
 /** milsymbol's size of the symbols: a frame is 1.5 times as wide */
-const SIZE = 40;
+const SIZE = 100;
+/** Arimo's files, the ones the letters' outlines are taken from */
+const ARIMO: { commit: string; sha256: Record<string, string> } = JSON.parse(
+  readFileSync(join(root, 'scripts/dev/arimo.json'), 'utf8'),
+);
 /** The image's width, pixels */
 const WIDTH = 2048;
 
@@ -73,13 +83,31 @@ const NOT_DRAWN = [
   ...['13031000001211000000', '10031000009999990000', 'GFGPGPRI-------', 'WAS-PLT---P----'],
 ];
 
+/** Arimo under Arial's name, as a style sheet an SVG holds: an SVG drawn as an image reads no font of the page */
+const fonts = (
+  await Promise.all(
+    Object.entries(ARIMO.sha256).map(async ([name, sha256]) => {
+      const url = `https://github.com/googlefonts/Arimo/raw/${ARIMO.commit}/fonts/ttf/Arimo-${name}.ttf`;
+      const file = Buffer.from(await (await fetch(url)).arrayBuffer());
+
+      if (createHash('sha256').update(file).digest('hex') !== sha256) {
+        throw new Error(`Arimo-${name}.ttf is not the file recorded (its SHA-256 differs)`);
+      }
+
+      const weight = name === 'Bold' ? 'bold' : 'normal';
+
+      return `@font-face{font-family:Arial;font-weight:${weight};src:url(data:font/ttf;base64,${file.toString('base64')})}`;
+    }),
+  )
+).join('');
+
 const browser = await puppeteer.launch({ executablePath: await testChrome(), headless: true });
 const page = await browser.newPage();
 
 await page.addScriptTag({ path: sdk.resolve('milsymbol') });
 
 const drawn = await page.evaluate(
-  async (sidcs: string[], size: number, atlasWidth: number) => {
+  async (sidcs: string[], size: number, atlasWidth: number, fonts: string) => {
     // The page's own names: these scripts are typed without a browser's
     // biome-ignore lint/suspicious/noExplicitAny: milsymbol and the DOM on the page
     const { ms, document, Image } = globalThis as any;
@@ -93,7 +121,8 @@ const drawn = await page.evaluate(
 
       return {
         sidc,
-        svg: symbol.asSVG(),
+        // The fonts only where there are letters: they are a megabyte
+        svg: symbol.asSVG().replace(/(?=<text)/, `<style>${fonts}</style>`),
         width: Math.ceil(symbol.width),
         height: Math.ceil(symbol.height),
         anchor: [anchor.x, anchor.y],
@@ -138,6 +167,7 @@ const drawn = await page.evaluate(
   [...letters, ...numbers],
   SIZE,
   WIDTH,
+  fonts,
 );
 const chrome = await browser.version();
 

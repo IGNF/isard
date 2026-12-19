@@ -10,7 +10,7 @@
 mod raster;
 mod tables;
 
-use tables::{Modifier, NONE, Part, Row, Shape, Tables};
+use tables::{Modifier, NONE, Outline, Part, Row, Shape, Tables};
 
 use std::collections::HashMap;
 
@@ -57,7 +57,34 @@ pub fn image(sidc: &str, size: f64) -> Option<SymbolImage> {
         return None;
     }
 
-    let layout = layout(sidc)?;
+    drawn(&layout(sidc, None)?, size)
+}
+
+/// A deliberate fault in a symbol's drawing. Only the test that compares the symbols with milsymbol's draws one
+/// (`tests/defense_symbols.rs`), to show that its comparison refuses each of them
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug)]
+pub enum Fault {
+    /// The icon without its shape of this rank
+    IconShapeMissing(usize),
+    /// The icon's text of this rank without its last letter
+    LetterMissing(usize),
+    /// The modifier (echelon, headquarters' staff, task force) not drawn, its room in the image kept
+    ModifierMissing,
+    /// Every fill of the first color painted in the second
+    Fill([u8; 4], [u8; 4]),
+}
+
+/// A symbol drawn with a fault, as `image` draws it otherwise. None also when the symbol has nothing the fault
+/// would change: no shape or text of that rank, no modifier, no fill of that color
+#[doc(hidden)]
+#[must_use]
+pub fn image_with_fault(sidc: &str, size: f64, fault: Fault) -> Option<SymbolImage> {
+    drawn(&layout(sidc, Some(fault))?, size)
+}
+
+/// A symbol laid out drawn at a size
+fn drawn(layout: &Layout, size: f64) -> Option<SymbolImage> {
     let scale = size / 100.0;
     let width = (layout.width * scale).ceil() as u32;
     let height = (layout.height * scale).ceil() as u32;
@@ -74,13 +101,22 @@ pub fn image(sidc: &str, size: f64) -> Option<SymbolImage> {
     })
 }
 
-/// The symbol of a code laid out
-fn layout(sidc: &str) -> Option<Layout> {
+/// A symbol's parts in milsymbol's order: its frame, its icon, its modifier, its affiliation's letter
+type Parts = [Option<Part>; 4];
+
+/// The symbol of a code laid out, with a fault when a test asks for one
+fn layout(sidc: &str, fault: Option<Fault>) -> Option<Layout> {
     let tables = tables::tables();
-    let (parts, anchor) = match Sidc::read(sidc)? {
+    let (mut parts, anchor) = match Sidc::read(sidc)? {
         Sidc::Letters(code) => letter_parts(tables, &code)?,
         Sidc::Digits(code) => digit_parts(tables, &code)?,
     };
+
+    if let Some(fault) = fault {
+        fault.spoil(&mut parts)?;
+    }
+
+    let parts: Vec<Part> = parts.into_iter().flatten().collect();
 
     // milsymbol's order: what each part draws first, the last part's first, then what each draws after
     let shapes = parts
@@ -127,7 +163,7 @@ fn modifier(
 
 /// The parts of a letter code (frame, icon, modifiers, affiliation's letter) and the anchor when it is not the
 /// middle of the symbol
-fn letter_parts(tables: &Tables, code: &str) -> Option<(Vec<Part>, Option<[f64; 2]>)> {
+fn letter_parts(tables: &Tables, code: &str) -> Option<(Parts, Option<[f64; 2]>)> {
     let code = code.as_bytes();
     let affiliation = tables
         .letter_affiliations
@@ -153,11 +189,11 @@ fn letter_parts(tables: &Tables, code: &str) -> Option<(Vec<Part>, Option<[f64; 
         tables.part(*frames.get(row * 2 + 1)?),
     ];
 
-    Some((parts.into_iter().flatten().collect(), anchor))
+    Some((parts, anchor))
 }
 
 /// The parts of a numeric code and the anchor when it is not the middle of the symbol
-fn digit_parts(tables: &Tables, code: &str) -> Option<(Vec<Part>, Option<[f64; 2]>)> {
+fn digit_parts(tables: &Tables, code: &str) -> Option<(Parts, Option<[f64; 2]>)> {
     let digit = |index: usize| usize::from(code.as_bytes()[index] - b'0');
     let (context, identity, status) = (digit(2), digit(3), digit(6));
 
@@ -226,7 +262,65 @@ fn digit_parts(tables: &Tables, code: &str) -> Option<(Vec<Part>, Option<[f64; 2
         tables.part(*frames.get(row * 2 + 1)?),
     ];
 
-    Some((parts.into_iter().flatten().collect(), anchor))
+    Some((parts, anchor))
+}
+
+impl Fault {
+    /// The fault made in a symbol's parts; none when they have nothing it would change
+    fn spoil(self, parts: &mut Parts) -> Option<()> {
+        let [_, icon, modifier, _] = parts;
+
+        match self {
+            Self::IconShapeMissing(rank) => {
+                let icon = icon.as_mut()?;
+
+                if rank < icon.before.len() {
+                    icon.before.remove(rank);
+                } else {
+                    let rank = rank - icon.before.len();
+
+                    (rank < icon.after.len()).then(|| icon.after.remove(rank))?;
+                }
+            }
+            Self::LetterMissing(rank) => {
+                let icon = icon.as_mut()?;
+                let text = icon
+                    .before
+                    .iter_mut()
+                    .chain(&mut icon.after)
+                    .filter_map(|shape| match &mut shape.outline {
+                        Outline::Text(text) => Some(text),
+                        _ => None,
+                    })
+                    .nth(rank)?;
+
+                text.string.pop()?;
+            }
+            Self::ModifierMissing => {
+                let modifier = modifier.as_mut()?;
+
+                (!(modifier.before.is_empty() && modifier.after.is_empty())).then_some(())?;
+                modifier.before.clear();
+                modifier.after.clear();
+            }
+            Self::Fill(from, to) => {
+                let mut painted = false;
+
+                for part in parts.iter_mut().flatten() {
+                    for shape in part.before.iter_mut().chain(&mut part.after) {
+                        if shape.fill == Some(from) {
+                            shape.fill = Some(to);
+                            painted = true;
+                        }
+                    }
+                }
+
+                painted.then_some(())?;
+            }
+        }
+
+        Some(())
+    }
 }
 
 impl Row {
@@ -246,7 +340,7 @@ mod tests {
     #[test]
     fn a_friendly_infantry_platoon_has_milsymbols_size_and_anchor() {
         // milsymbol 3.0.6, `new ms.Symbol('SFGPUCI----D---', { size: 100 })`: 158 × 135.5, anchor (79, 81.5)
-        let symbol = layout("SFGPUCI----D---").unwrap();
+        let symbol = layout("SFGPUCI----D---", None).unwrap();
 
         assert_eq!((symbol.width, symbol.height), (158.0, 135.5));
         assert_eq!(
@@ -258,7 +352,7 @@ mod tests {
     #[test]
     fn a_headquarters_stands_on_the_foot_of_its_staff() {
         // milsymbol 3.0.6, 'SHGPUCA---AH---': 152 × 292, anchor (4, 288)
-        let symbol = layout("SHGPUCA---AH---").unwrap();
+        let symbol = layout("SHGPUCA---AH---", None).unwrap();
 
         assert_eq!((symbol.width, symbol.height), (152.0, 292.0));
         assert_eq!(

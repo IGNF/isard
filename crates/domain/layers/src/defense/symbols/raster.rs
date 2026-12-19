@@ -95,20 +95,36 @@ fn outline(mut commands: &[u8], builder: &mut PathBuilder, place: impl Fn(f32, f
     }
 }
 
-/// A text's letters as one outline: each after the previous by its advance, the whole placed by its anchor
+/// A text's letters as one outline: each after the previous by its advance and the pair's kerning, the whole placed
+/// by its anchor
 fn text(text: &Text) -> Option<Path> {
     let font = tables::font();
-    let glyphs = if text.bold { &font.bold } else { &font.regular };
+    let weight = if text.bold { &font.bold } else { &font.regular };
     let scale = text.size / font.units_per_em;
-    let advance: f32 = text
+    // The characters the font holds (another is left out), each with its outline and the room it takes before the
+    // next one
+    let characters: Vec<char> = text
         .string
         .chars()
-        .filter_map(|character| glyphs.get(&character))
-        .map(|(advance, _)| advance * scale)
-        .sum();
+        .filter(|character| weight.glyphs.contains_key(character))
+        .collect();
+    let letters: Vec<(&[u8], f32)> = characters
+        .iter()
+        .enumerate()
+        .filter_map(|(index, character)| {
+            let (advance, commands) = weight.glyphs.get(character)?;
+            let kerning = characters
+                .get(index + 1)
+                .and_then(|next| weight.kerning.get(&(*character, *next)))
+                .unwrap_or(&0.0);
+
+            Some((*commands, (advance + kerning) * scale))
+        })
+        .collect();
+    let width: f32 = letters.iter().map(|(_, room)| room).sum();
     let mut pen = match text.anchor {
-        1 => text.x - advance / 2.0,
-        2 => text.x - advance,
+        1 => text.x - width / 2.0,
+        2 => text.x - width,
         _ => text.x,
     };
     // A text centered on its lower-case letters has its baseline half their height below
@@ -119,14 +135,9 @@ fn text(text: &Text) -> Option<Path> {
     };
     let mut builder = PathBuilder::new();
 
-    for character in text.string.chars() {
-        // A character the font does not hold is left out
-        let Some((advance, commands)) = glyphs.get(&character) else {
-            continue;
-        };
-
+    for (commands, room) in letters {
         outline(commands, &mut builder, |x, y| (pen + x * scale, baseline - y * scale));
-        pen += advance * scale;
+        pen += room;
     }
 
     builder.finish()

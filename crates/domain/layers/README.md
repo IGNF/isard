@@ -110,7 +110,8 @@ bytes laid out for one pass (no text parsed at the first symbol: about 1.6 ms na
 `cargo bench -p isard-layers --features military-symbols --bench military_symbols`). The icons'
 letters (`MP`, an exercise's `X`) are outlines too, `data/defense/glyphs.bin`, written by
 `scripts/dev/military-glyphs.py` from Arimo (Apache 2.0, Arial's widths: milsymbol writes in Arial, which is not
-free), so that no font engine or font file is needed. Both notices are beside the data (`LICENSE-milsymbol`,
+free), with the pairs of letters the font brings closer (`PA`, `AT`) as a browser writes them, so that no font engine
+or font file is needed. Both notices are beside the data (`LICENSE-milsymbol`,
 `LICENSE-Arimo`). When milsymbol's version changes: run the two scripts, then the fixture's
 (`bun scripts/test/military-symbols-fixture.ts`).
 
@@ -150,10 +151,16 @@ nested in a list, keeps in milsymbol a line about a pixel wider (1 code in 8000 
 
 `tests/fixtures/military-symbols.json` and `.png` hold what milsymbol draws for 487 codes (312 in letters, 175 in
 digits, chosen through the tables so that each frame, echelon and kind of modifier is met), its SVG rasterized by
-the tests' Chrome, and 13 codes not drawn yet. Made by `bun scripts/test/military-symbols-fixture.ts`, read by
-`tests/defense_symbols.rs`: the size and the anchor exactly, the pixels within a tolerance written there (two
-rasterizers do not blend an edge alike, and the letters are Arimo's for Arial's). All 487 are within it; the 13 give
-none.
+the tests' Chrome at a size of 100 with Arimo for its letters (the font isard draws: the comparison is of the drawing,
+not of two fonts), and 13 codes not drawn yet. Made by `bun scripts/test/military-symbols-fixture.ts`, read by
+`tests/defense_symbols.rs`: the size and the anchor exactly, and the pixels where they are: a pixel is compared with
+what the other image shows within one pixel around it (two rasterizers do not blend an edge alike), and a symbol
+passes with at most 13 pixels left strongly different and 27 faintly. All 487 are within it (9 and 18 at worst); the
+13 give none. A second test there draws the codes with a fault made on purpose and requires each to be refused: a
+shape of the icon left out (the least leaves 18 pixels), a letter (43), the modifier (100), a fill of another
+affiliation's color (508 faint), the frame of another affiliation or status (454 and more, or another size). What it
+cannot tell from the rasterizers' difference: a fault that changes 13 pixels or fewer at that size, which 3 of the
+1 054 shapes of the recorded icons are (4 more are hidden under another).
 
 
 `tests/fixtures/mvt.json` holds what `@mapbox/vector-tile` (MapLibre GL JS's reader) reads of recorded tiles (Paris

@@ -320,8 +320,14 @@ impl Tables {
     }
 }
 
-/// A weight of the letters: for each character, its advance and its outline (as the paths') in font units, y up
-pub(super) type Glyphs = HashMap<char, (f32, &'static [u8])>;
+/// A weight of the letters, in font units
+pub(super) struct Weight {
+    /// For each character, its advance and its outline (as the paths'), y up
+    pub glyphs: HashMap<char, (f32, &'static [u8])>,
+    /// For a pair of characters the font brings closer or apart ("PA", "AT"), what is added to the first one's
+    /// advance
+    pub kerning: HashMap<(char, char), f32>,
+}
 
 /// The letters' outlines
 pub(super) struct Font {
@@ -329,8 +335,8 @@ pub(super) struct Font {
     pub units_per_em: f32,
     /// The height of the lower-case letters, font units
     pub x_height: f32,
-    pub regular: Glyphs,
-    pub bold: Glyphs,
+    pub regular: Weight,
+    pub bold: Weight,
 }
 
 /// The symbols' tables, read at the first call
@@ -404,15 +410,14 @@ pub(super) fn font() -> &'static Font {
         let mut reader = Reader {
             bytes: include_bytes!("../../../data/defense/glyphs.bin"),
         };
-        let glyphs = |reader: &mut Reader| -> Glyphs {
-            reader.table(|reader| {
-                let (character, advance, length) = (reader.u32(), reader.f32(), reader.u32());
+        let character = |reader: &mut Reader| char::from_u32(reader.u32()).unwrap_or(' ');
+        let weight = |reader: &mut Reader| Weight {
+            glyphs: reader.table(|reader| {
+                let (character, advance, length) = (character(reader), reader.f32(), reader.u32());
 
-                (
-                    char::from_u32(character).unwrap_or(' '),
-                    (advance, reader.take(length as usize)),
-                )
-            })
+                (character, (advance, reader.take(length as usize)))
+            }),
+            kerning: reader.table(|reader| ((character(reader), character(reader)), reader.f32())),
         };
 
         reader.head(*b"ISGL");
@@ -420,8 +425,8 @@ pub(super) fn font() -> &'static Font {
         Font {
             units_per_em: reader.f32(),
             x_height: reader.f32(),
-            regular: glyphs(&mut reader),
-            bold: glyphs(&mut reader),
+            regular: weight(&mut reader),
+            bold: weight(&mut reader),
         }
     })
 }

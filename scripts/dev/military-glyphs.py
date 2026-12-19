@@ -2,7 +2,7 @@
 (`isard_layers::defense::symbols`: an icon's "MP", an affiliation's "X"), so that they are drawn without a font engine
 or a font file, in a browser and natively alike.
 
-    uv run --with fonttools --with certifi scripts/dev/military-glyphs.py
+    uv run --with fonttools --with certifi --with uharfbuzz scripts/dev/military-glyphs.py
 
 milsymbol writes its texts in Arial, which is not free. The outlines are Arimo's (Apache License 2.0), drawn with
 Arial's widths: a text takes the same room, its letters differ by little. Arimo is downloaded at a fixed commit and
@@ -12,28 +12,31 @@ The file, little-endian, read in one pass by `defense/symbols/tables.rs`: "ISGL"
 UTF-8), the font units per text size and the height of the lower-case letters (f32 each), then the regular weight
 and the bold one, each a count (u32) and, for each character of Basic Latin, Latin-1 and the euro sign: its code
 point (u32), its advance (f32), the length of its outline in bytes (u32) and its outline as the symbols' are (a
-command u8: 0 M, 1 L, 2 Q, 3 C, 4 Z; its coordinates f32, in font units, y up).
+command u8: 0 M, 1 L, 2 Q, 3 C, 4 Z; its coordinates f32, in font units, y up). After a weight's characters, its
+kerning: a count (u32) and, for each pair of these characters the font brings closer or apart ("PA", "AT"), their two
+code points (u32 each) and what is added to the first one's advance (f32, font units), as HarfBuzz shapes the pair:
+a browser writes milsymbol's texts with it.
 """
 
 import hashlib
 import io
+import json
 import ssl
 import struct
 import urllib.request
 from pathlib import Path
 
 import certifi
+import uharfbuzz
 from fontTools.pens.basePen import BasePen
 from fontTools.ttLib import TTFont
 
 OUT = Path(__file__).parents[2] / "crates/domain/layers/data/defense/glyphs.bin"
-# Arimo 1.33 at a fixed commit of its repository, and its files' SHA-256
-COMMIT = "22e482e2ce0ebb2e6f88ba49d029d60f558d5d67"
+# Arimo 1.33 at a fixed commit of its repository, and its files' SHA-256: `arimo.json`, which the reference
+# images' script reads too (scripts/test/military-symbols-fixture.ts writes milsymbol's letters with the same files)
+ARIMO = json.loads((Path(__file__).parent / "arimo.json").read_text())
+COMMIT, SHA256 = ARIMO["commit"], ARIMO["sha256"]
 SOURCE = "https://github.com/googlefonts/Arimo/raw/" + COMMIT + "/fonts/ttf/Arimo-{}.ttf"
-SHA256 = {
-    "Regular": "41b22bc8f0b51f932825d37bc55b5eb6ba67dfe599a626e4aff2b43b624f9f8c",
-    "Bold": "d7a8b187cf8444d4cfee102e8eae9e3043682fd5106d5d33ed677fe268a0e2ba",
-}
 # The certificates of certifi: a Python installed outside the system does not always find the system's
 CERTIFICATES = ssl.create_default_context(cafile=certifi.where())
 CHARACTERS = [chr(c) for c in [*range(0x20, 0x7F), *range(0xA0, 0x100), 0x20AC]]
@@ -78,7 +81,21 @@ def weight(name):
         pen = Outline(glyphs)
         glyphs[glyph].draw(pen)
         written += struct.pack("<IfI", ord(character), advances[glyph][0], len(pen.bytes)) + pen.bytes
-    return font, written
+    shaper = uharfbuzz.Font(uharfbuzz.Face(file))
+    pairs = b""
+    for first in CHARACTERS:
+        for second in CHARACTERS:
+            buffer = uharfbuzz.Buffer()
+            buffer.add_str(first + second)
+            buffer.guess_segment_properties()
+            uharfbuzz.shape(shaper, buffer, {"liga": False})
+            # Two glyphs: a pair the font would write as one (a ligature) is left as it is
+            if len(buffer.glyph_positions) != 2:
+                continue
+            kerning = buffer.glyph_positions[0].x_advance - advances[names[ord(first)]][0]
+            if kerning:
+                pairs += struct.pack("<IIf", ord(first), ord(second), kerning)
+    return font, written + struct.pack("<I", len(pairs) // 12) + pairs
 
 
 regular, regular_glyphs = weight("Regular")
