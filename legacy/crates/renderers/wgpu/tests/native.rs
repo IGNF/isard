@@ -2641,6 +2641,43 @@ fn vector_lines() {
     compare("vector-lines", &frame);
 }
 
+/// `vector_lines`' style over the hill's relief and a raster (its view): the fill, the opaque road and the translucent
+/// line crossing itself follow the ground. Recorded on the fills drawn as prisms and the lines as sorted pieces, before
+/// the vector tiles were drawn into the ground's composed pages (slice 15.3): the characterization of that change
+#[test]
+fn vector_lines_over_relief() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+
+    serve(Rc::new(Server));
+    set_hill(&mut engine);
+    engine.add_raster(
+        TILES.to_owned(),
+        None,
+        Some(0),
+        Some(19),
+        1.0,
+        1.0,
+        None,
+        None,
+        None,
+        None,
+        None,
+    );
+    add_vector_lines(&mut engine);
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("vector-lines-over-relief", &frame);
+}
+
 /// A vector style's fill over the hill's relief (`fills_over_relief`'s view): two squares of their own colors, the
 /// second over the first, each pixel's color found off the frame (`Material::VectorGround`, `Material::VectorPixels`:
 /// the ground point under each pixel, then each tile's box marking and coloring its pixels)
