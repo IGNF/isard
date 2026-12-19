@@ -370,8 +370,9 @@ are planned in `layers::xyz::reprojection`: for each Web Mercator tile, a fixed 
 through the `SourceCrs` port (`isard-geodesy` natively, the page's geodesy module in a browser), the source level of
 the tile's pixel size, the source tiles it spans and where the mesh falls in their mosaic. A fixed mesh, as Cesium
 reprojects, rather than OpenLayers' adaptive triangulation: the same cost for every tile and one loop to read. The
-drawing of a plan goes to the renderer (the mesh drawn textured into the tile's slot) and the engine plans the tiles it
-wants itself (slice 13 of the migration).
+engine plans the tiles it wants itself and downloads their source tiles; the renderer draws each plan (its mesh
+textured by the mosaic of the source tiles, into the tile's slot: `Material::RasterReprojection`), on the web and
+natively alike. No worker and no TypeScript takes part.
 
 **Vector tiles of a source in another grid** follow the same split: the grid is in `layers::xyz`, with the other
 tiles in another grid, and the features recomposed into a Web Mercator tile are in `vector_tiles::regrid` *(29
