@@ -11,7 +11,14 @@
 //! tile by the heights read in it, three levels coarser than the imagery, and a skirt under the tile edges hides the
 //! cracks between levels.
 //!
-//! - `isard_layers::xyz`: the quadtree of the tiles (`source`), their URLs (`template`), their download's timeouts
+//! A source in another grid than Web Mercator (`Grid`: a tile matrix set in Lambert-93, a COG, a NITF image) keeps the
+//! same tiles: each is planned as it is asked (`isard_layers::xyz::reprojection`), its source tiles are downloaded
+//! into a mosaic, and the GPU draws the tile into its slot from it (`isard_scene::raster::mask`).
+//!
+//! - `isard_layers::xyz`: the quadtree of the tiles (`source`), their URLs (`template`), their download's timeouts,
+//!   the plan of a tile of another grid (`reprojection`)
+//! - `sources`: the source images of another grid's tiles, kept for the neighbouring tiles
+//! - `file_grid`: a grid read from its file with its first tile (a COG)
 //! - `isard_layers::relief`: the altitudes made ready for the pool, their copy kept on the CPU
 //! - `isard_core::raster::mask`: what a layer's mask leaves of a tile (pure, shared)
 //! - `fetch`: one attempt at a tile through the host

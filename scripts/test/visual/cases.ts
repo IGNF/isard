@@ -28,7 +28,8 @@ const STILL = new Set(['threejs', 'wind', 'wind-france', 'wind-streets']);
 /**
  * Views of an example opened at another camera or state (the `#view` of its URL), run with it: the pitched views over
  * the relief of the Moon and Mars, a radar's coverage volume, the vector basemaps' rivers drawn as geometry
- * (`vectors()`), flat and over the relief with no basemap
+ * (`vectors()`), flat and over the relief with no basemap, and two small COGs of tests/visual/data (an image draped
+ * on a relief, read by the Rust COG reader; made by `uv run scripts/test/visual-cog-data.py`)
  */
 const VIEWS: Record<string, [example: string, view: string]> = {
   'moon-tycho': ['moon', 'tycho'],
@@ -37,6 +38,7 @@ const VIEWS: Record<string, [example: string, view: string]> = {
   'mars-valles-marineris': ['mars', 'valles-marineris'],
   'vector-geometry': ['vector', 'geometry'],
   'vector-relief': ['vector', 'relief'],
+  'cog-small': ['cog', 'small'],
 };
 
 /**
@@ -66,6 +68,7 @@ const VIEWPORTS: Record<string, [number, number]> = {
   'mars-olympus-mons': [240, 150],
   'mars-valles-marineris': [320, 200],
   'vector-relief': [320, 200],
+  'cog-small': [480, 300],
 };
 
 /**
@@ -79,8 +82,8 @@ const VIEWPORTS: Record<string, [number, number]> = {
  *   Grenoble (at an altitude and in space).
  * - External data heavy to record: the panoramas (iTowns' samples; Panoramax's tiles of Paris), web-ifc's 6 MB of
  *   script (the IFC models, the section box), the swipes (two orthophotos, two photomeshes of Strasbourg), the Globe
- *   IGN, Cesium's 3D Tiles samples, the 3D panels, the analyses of the IGN's relief (the rising water's grid, the
- *   profile, the measure), the orthophotos on Bâtiments 3D's roofs and the building found in it, the private stream,
+ *   IGN, Cesium's 3D Tiles samples, the 3D panels, the analyses of the IGN's relief (the profile, the
+ *   measure), the orthophotos on Bâtiments 3D's roofs and the building found in it, the private stream,
  *   LiDAR HD (a WMTS over France, the points found by the WFS), the virtual point cloud (64 million points), the COGs
  *   over the Mont Blanc, the relief of several sources, the Gaussian splats, the EPT of Los Angeles, the Potree lion.
  * - Changing from a machine to another or moving: the WFS followed, the performance report, the raster within an
@@ -109,7 +112,6 @@ const OPT_IN = new Set([
   'ortho-roofs',
   'find-building',
   'ogc-features',
-  'ogc-tiles',
   'private-sources',
   'lidar-hd',
   'vpc',
@@ -129,7 +131,6 @@ const OPT_IN = new Set([
   'swipe',
   'tiles3d-features',
   'panels',
-  'flood',
   'profile',
   'measure',
 ]);

@@ -4,7 +4,7 @@ The Mont Blanc from two Cloud-Optimized GeoTIFFs read as they are, from their bu
 
 - **An image of Sentinel-2** in true colors (8 August 2025, its visual product): 10 m pixels in UTM 31N, 110 km a
   side, 330 MB with its overviews. The raster reads its head, then the tiles of the overview of each Mercator tile's
-  pixel size by range requests, decoded and reprojected in the map's workers.
+  pixel size by range requests, decoded in the map's workers and reprojected by the engine.
 - **The Copernicus DEM** (GLO-30): floats in longitudes and latitudes, a degree a side, about 30 m. It is the relief
   (`terrain: { url }`), and the button Altitudes shows its values as a raster colored by a `ramp`.
 

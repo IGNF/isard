@@ -1,9 +1,9 @@
 /**
  * Cloud-Optimized GeoTIFF in React: the Mont Blanc from two COGs read as they are, without a tile server. A
  * `<Layer type="raster">` of a `.tif` reads its head, then the tiles of the overview of the view's pixel size by range
- * requests, decoded and reprojected into Web Mercator in the workers: an image of Sentinel-2 in true colors (UTM 31N,
- * 10 m, 330 MB), or the altitudes of the Copernicus DEM colored by a `ramp` (the buttons change it, a new layer for
- * each). The relief is that DEM too (`terrain` of a `.tif`).
+ * requests, decoded in the workers and reprojected into Web Mercator by the engine: an image of Sentinel-2 in true
+ * colors (UTM 31N, 10 m, 330 MB), or the altitudes of the Copernicus DEM colored by a `ramp` (the buttons change it, a
+ * new layer for each). The relief is that DEM too (`terrain` of a `.tif`).
  */
 import { IsardMap, Layer } from 'isard/react';
 import { useState } from 'react';

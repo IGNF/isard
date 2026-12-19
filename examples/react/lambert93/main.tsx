@@ -1,6 +1,6 @@
 /**
  * Data in Lambert-93 on a Web Mercator map, in React: the Géoplateforme's PLAN IGN as served in its Lambert-93 tile
- * matrix set (2154_10cm_6_20), reprojected by the map's workers, over OpenFreeMap's basemap (or the same map in its Web
+ * matrix set (2154_10cm_6_20), reprojected by the engine, over OpenFreeMap's basemap (or the same map in its Web
  * Mercator grid, to compare); the arrondissements of Paris from its WFS in EPSG:2154 (the collection names its CRS, the
  * layers reproject it); a GPX file: a boat trip down the Seine and its bridges. Lambert-93's grid and rectangle,
  * shaded, beside Web Mercator's grid: the two grids part away from Paris, the rectangle bends.

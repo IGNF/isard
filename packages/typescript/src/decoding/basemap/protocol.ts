@@ -14,8 +14,7 @@ export type { RasterSource, Sprite };
 export type Priority = 'high' | 'low' | 'auto';
 
 /** A tile's image or vectors, asked of a worker; or a tile of another layer decoded: the altitudes of a PNG relief
- * tile, the mosaic of a Mercator tile's source images in another grid, as its plan lays them (keeping `cached` of
- * them; the GPU draws the tile) */
+ * tile, a tile of a COG or of a NITF file */
 export type BasemapWork =
   /** `zoom`: the zoom the style is evaluated at, the widths scaled to the tile's own (`z - 1` by default) */
   | { type: 'render'; key: string; z: number; x: number; y: number; size: number; zoom?: number; priority?: Priority }

@@ -264,7 +264,7 @@ them as served. Other models are taken as served (`geoid: true` raises them over
 tiles with `encoding: 'terrarium'` or `'mapbox'` (Terrain-RGB), decoded in the map's workers (in the page with
 `workers: false`). A Cloud-Optimized GeoTIFF (a `.tif` or `.tiff`) gives its first sample as altitudes in metres, in
 any CRS (its own from its GeoTIFF keys, or `crs`): its overview of each tile's pixel size read by range requests,
-decoded and reprojected in the workers, as a [raster](../layers/rasters#cloud-optimized-geotiff) is; its no-data and
+decoded in the workers and reprojected by the engine, as a [raster](../layers/rasters#cloud-optimized-geotiff) is; its no-data and
 the land around it take the lowest altitude of the tile. A DTED cell (`.dt0`, `.dt1`, `.dt2`: levels 0 to 2, posts
 some 1 km, 90 m and 30 m apart over one degree) is read whole on first use and each tile sampled from it, its voids
 and the land around its degree left to the sources before it; several cells are several `sources`. A file dropped on

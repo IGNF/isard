@@ -34,3 +34,14 @@ export const LAYERS: { name: string; raster: RasterOptions }[] = [
 
 /** The Mont Blanc from the north, over the valley of Chamonix: Courmayeur beyond, Les Houches below */
 export const CAMERA = { center: [6.865, 45.84] as [number, number], zoom: 11.3, pitch: 62, bearing: 200 };
+
+/**
+ * The visual tests' view (`#small`): two small COGs made by scripts/test/visual-cog-data.py, a synthetic relief in
+ * longitudes and latitudes (deflate) and its colored hillshade in UTM 31N (JPEG), both tiled with overviews, served
+ * by the tests' server next to the examples
+ */
+export const SMALL = {
+  camera: { center: [6.88, 45.84] as [number, number], zoom: 11.2, pitch: 55, bearing: 200 },
+  dem: '/data/cog-small-dem.tif',
+  image: '/data/cog-small-rgb.tif',
+};
