@@ -1,7 +1,7 @@
 """Cloud-Optimized GeoTIFF: the Mont Blanc from two COGs read by range requests, no tile server. An image of
-Sentinel-2 in true colors (UTM 31N, 10 m, 330 MB: its overviews chosen by the view, its tiles decoded and reprojected
-in the workers) over the relief of the Copernicus DEM (`terrain` of a `.tif`: floats in longitudes and latitudes,
-about 30 m). `ALTITUDES` shows the DEM's altitudes colored by a ramp in place of the image."""
+Sentinel-2 in true colors (UTM 31N, 10 m, 330 MB: its overviews chosen by the view, its tiles decoded in the workers,
+reprojected by the engine) over the relief of the Copernicus DEM (`terrain` of a `.tif`: floats in longitudes and
+latitudes, about 30 m). `ALTITUDES` shows the DEM's altitudes colored by a ramp in place of the image."""
 
 from isard_map import Map
 

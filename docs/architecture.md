@@ -184,7 +184,8 @@ nor in the WebAssembly module):
 | messages (`Host::warn`, `error`)                                                                | the console                                                                                    | the standard error                                                                       |
 | a raster tile's request and its abort (`Host::fetch_encoded_image`, `fetch_heights`, `Aborts`)  | `fetch` with the page's rules (`setRequestHeaders`, `setAllowedOrigins`), an `AbortController` | the application's `Network`                                                              |
 | the image decoder (`Host::decode_image`: `isard_system`'s `ImageDecode` port)                   | `createImageBitmap`, off the main thread; edges read by the decoding workers                   | `isard_system::native::images` (threads, `set_images`)                                   |
-| the tiles an application draws (`DrawsTiles`, `DrawsCaps`: `addRaster`'s `loader` and `caps`)   | the page's functions returning promises                                                        | the application's `Tiles` and `Caps`                                                     |
+| the tiles an application draws (`DrawsTiles`: `addRaster`'s `loader`)                           | the page's function returning a promise                                                        | the application's `Tiles`                                                                |
+| a raster's grid where it is not Web Mercator's (`GivesGrid`: `addRaster`'s `grid`)              | its matrices in numbers and its CRS's conversions, the geodesy module's (`PageGrid`)           | a `raster::Grid` made with a CRS of `isard-geodesy`                                      |
 | a decoded image copied into a texture (`DecodedImage::source`, `isard_rhi`'s `Gpu::copy_image`) | an `ImageBitmap` (`copyExternalImageToTexture`)                                                | RGBA pixels (`write_array`)                                                              |
 | the surface (`gpu::Target`)                                                                     | the canvas                                                                                     | a window's surface, or a texture of its own read back (`Engine::headless`, `read_frame`) |
 
@@ -230,7 +231,7 @@ ships no shader parser. The view's uniforms are the renderer's too (`isard_graph
 | `workers.ts`                      | the shared pools of workers                                                                                                                             |
 | `events.ts`                       | the map's listeners and the events they hear                                                                                                            |
 | `canvas.ts`                       | the canvas, its pixel ratio, the label canvas                                                                                                           |
-| `workerpool.ts`                   | the basemap workers the vector tiles, the relief and the reprojected rasters share                                                                      |
+| `workerpool.ts`                   | the basemap workers the vector tiles, the relief and the files of tiles share                                                                          |
 | `layer-spec.ts`                   | `map.add({ type, … })`: a layer by its description                                                                                                      |
 | `credits.ts`                      | the credits of the layers shown                                                                                                                         |
 | `engine-settings.ts`, `checks.ts` | the options sent to an engine; the checks of a basemap and a network                                                                                    |
@@ -286,7 +287,8 @@ Two workers keep the heavy work off the main thread:
   their fills, lines and circles with the MapLibre style into images (Canvas 2D), or for `vectors()` cuts their fills,
   lines and buildings into geometry, styled per feature and made ready for the GPU by the vector tiles module,
   scatters the trees of their woods (`trees()`), and lists the labels for the page to shape and place. It also decodes
-  the relief's PNG tiles, draws the rasters reprojected from other grids (Lambert-93) and reads a model's GRIB2 and
+  the relief's PNG tiles, reads the tiles of a COG and of a NITF file, makes the Web Mercator tiles of a vector source
+  in another grid, and reads a model's GRIB2 and
   NetCDF files into grids with the grid module (`map.readGrids`). Its entry answers the page's messages, each work run by its job (a
   table by type); each job lives in its trade's `worker/` folder (`src/cartography/worker/`: the labels and the
   images; `src/city/worker/`: the trees, lamps and furniture), what they
@@ -397,8 +399,9 @@ reads), keeping its opacity when a tile brings it again.
 ## A tile
 
 - **Rasters** (basemaps, WMTS, XYZ, the relief): the engine downloads the images itself and decodes them with the
-  browser (`createImageBitmap`); the tiles drawn by code (a vector basemap, a reprojected grid, your `loader`) come
-  from the page and its basemap worker.
+  browser (`createImageBitmap`); a raster in another grid (Lambert-93) too: the engine plans each Web Mercator tile,
+  downloads its source tiles and the GPU draws it from them. The tiles drawn by code (a vector basemap, your `loader`)
+  come from the page and its basemap worker.
 - **Vector basemaps**: the page asks the basemap worker for the tiles in view; it returns images for the raster pool
   and label candidates, which the page shapes (glyphs) and the engine places. Drawn as geometry (`vectors()`), a tile
   comes back cut, styled per feature and made ready for the GPU (triangles, line pieces): the engine uploads it and
