@@ -1,6 +1,6 @@
 //! The military symbols module (`isard_military_symbols_bg.wasm`): `isard-layers`' `defense::symbols` exposed to
 //! JavaScript, a symbol of MIL-STD-2525 or APP-6 drawn as an image from its code without a JavaScript symbol
-//! library. A file of its own, since it holds the symbols' definitions (about 2.5 MB of tables) and a rasterizer no
+//! library. A file of its own, since it holds the symbols' definitions (about 2.3 MB of tables) and a rasterizer no
 //! other map needs: to be loaded with the first symbol a map draws. Only the JavaScript boundary is here.
 
 use isard_layers::defense::symbols;

@@ -10,7 +10,9 @@
 mod raster;
 mod tables;
 
-use tables::{NONE, Part, Row, Shape, Tables};
+use tables::{Modifier, NONE, Part, Row, Shape, Tables};
+
+use std::collections::HashMap;
 
 use super::sidc::Sidc;
 
@@ -109,34 +111,41 @@ fn layout(sidc: &str) -> Option<Layout> {
     })
 }
 
-/// A frame's modifier part and, for a headquarters, where its staff stands: the entry of a modifiers' table
-fn modifier(tables: &Tables, entry: Option<&Vec<f64>>) -> (Option<Part>, Option<[f64; 2]>) {
-    match entry.map(Vec::as_slice) {
-        Some([part, x, y]) => (tables.part(*part as i32), Some([*x, *y])),
-        Some([part]) => (tables.part(*part as i32), None),
-        _ => (None, None),
-    }
+/// A modifier's part and, for a headquarters, where its staff stands: the entry of a modifiers' table, by the set
+/// of the code's frame (a row's value) and the code's modifier characters
+fn modifier(
+    tables: &Tables,
+    of: &HashMap<(u32, [u8; 3]), Modifier>,
+    set: i32,
+    value: [u8; 3],
+) -> (Option<Part>, Option<[f64; 2]>) {
+    u32::try_from(set)
+        .ok()
+        .and_then(|set| of.get(&(set, value)))
+        .map_or((None, None), |(part, anchor)| (tables.part(*part), *anchor))
 }
 
 /// The parts of a letter code (frame, icon, modifiers, affiliation's letter) and the anchor when it is not the
 /// middle of the symbol
 fn letter_parts(tables: &Tables, code: &str) -> Option<(Vec<Part>, Option<[f64; 2]>)> {
-    let at = |index: usize| char::from(code.as_bytes()[index]);
-    let affiliation = tables.letter_affiliations.find(at(1))?;
+    let code = code.as_bytes();
+    let affiliation = tables
+        .letter_affiliations
+        .iter()
+        .position(|letter| *letter == code[1])?;
     // The status: present (the default), anticipated or planned; the conditions (damaged, destroyed) are not drawn
-    let planned = match at(3) {
-        'P' | '-' => 0,
-        'A' => 1,
+    let planned = match code[3] {
+        b'P' | b'-' => 0,
+        b'A' => 1,
         _ => return None,
     };
     let row = affiliation * 2 + planned;
     let letters = &tables.letters;
-    let (frames, icons, modifiers) = letters.codes.get(&format!("{}-{}-{}", at(0), at(2), &code[4..10]))?;
+    // The scheme, the dimension and the function
+    let key = [code[0], code[2], code[4], code[5], code[6], code[7], code[8], code[9]];
+    let (frames, icons, modifiers) = letters.codes.get(&key)?;
     let frames = letters.frame_rows.get(*frames)?;
-    let entry = letters
-        .modifiers
-        .get(&format!("{}:{}", modifiers.at(row), &code[10..12]));
-    let (modifier, anchor) = modifier(tables, entry);
+    let (modifier, anchor) = modifier(tables, &letters.modifiers, modifiers.at(row), [code[10], code[11], 0]);
     let parts = [
         tables.part(*frames.get(row * 2)?),
         tables.part(icons.at(row)),
@@ -159,20 +168,26 @@ fn digit_parts(tables: &Tables, code: &str) -> Option<(Vec<Part>, Option<[f64; 2
 
     let row = (context * tables.identities + identity) * 2 + status;
     let numbers = &tables.numbers;
-    let set = numbers.sets.get(&code[4..6])?;
-    let (entity, sector1, sector2) = (&code[10..16], &code[16..18], &code[18..20]);
+    let bytes = code.as_bytes();
+    let key = |from: usize| -> [u8; 2] { [bytes[from], bytes[from + 1]] };
+    let set = numbers.sets.get(&key(4))?;
+    let entity: [u8; 6] = std::array::from_fn(|index| bytes[10 + index]);
+    let (sector1, sector2) = (key(16), key(18));
     // An entity ending in 95 to 98 is its kind (the same ending in 00) with a headquarters or support mark
-    let (frames, icon, modifiers) = set.entities.get(entity).or_else(|| {
-        (&entity[4..] >= "95")
-            .then(|| set.entities.get(&format!("{}00", &entity[..4])))
+    let (frames, icon, modifiers) = set.entities.get(&entity).or_else(|| {
+        ([entity[4], entity[5]] >= *b"95")
+            .then(|| {
+                set.entities
+                    .get(&[entity[0], entity[1], entity[2], entity[3], b'0', b'0'])
+            })
             .flatten()
     })?;
     let mut shapes = tables.draw(icon.at(row)).to_vec();
 
     // Land equipment's icon is drawn smaller beside its sector modifiers, and its lines as wide as they were
     // given, except the icons that leave room already
-    if &code[4..6] == "15" && !tables.keeps_size.contains(&entity.parse().ok()?) {
-        let (scale, x, y) = match (sector1 != "00", sector2 != "00") {
+    if &code[4..6] == "15" && !tables.keeps_size.contains(&code[10..16].parse().ok()?) {
+        let (scale, x, y) = match (&sector1 != b"00", &sector2 != b"00") {
             (true, true) => (0.45, 55.0, 55.0),
             (false, true) => (0.7, 30.0, 20.0),
             (true, false) => (0.7, 30.0, 40.0),
@@ -183,25 +198,27 @@ fn digit_parts(tables: &Tables, code: &str) -> Option<(Vec<Part>, Option<[f64; 2
             shape.shrink(scale, x, y);
         }
     }
-    if let Some(support) = set.support.get(&entity[4..]) {
+    if let Some(support) = set.support.get(&key(14)) {
         shapes.extend_from_slice(tables.draw(support.at(row)));
     }
     for (sector, of) in [(sector1, &set.m1), (sector2, &set.m2)] {
-        if sector != "00" {
-            shapes.extend_from_slice(tables.draw(of.get(sector)?.at(row)));
+        if &sector != b"00" {
+            shapes.extend_from_slice(tables.draw(of.get(&sector)?.at(row)));
         }
     }
 
     let icon = (!shapes.is_empty()).then(|| Part {
         before: Vec::new(),
         after: shapes,
-        bounds: set.boxes.get(entity).copied().unwrap_or(OCTAGON).map(Some),
+        bounds: set.boxes.get(&entity).copied().unwrap_or(OCTAGON).map(Some),
     });
     let frames = numbers.frame_rows.get(*frames)?;
-    let entry = numbers
-        .modifiers
-        .get(&format!("{}:{}", modifiers.at(row), &code[7..10]));
-    let (modifier, anchor) = modifier(tables, entry);
+    let (modifier, anchor) = modifier(
+        tables,
+        &numbers.modifiers,
+        modifiers.at(row),
+        [bytes[7], bytes[8], bytes[9]],
+    );
     let parts = [
         tables.part(*frames.get(row * 2)?),
         icon,

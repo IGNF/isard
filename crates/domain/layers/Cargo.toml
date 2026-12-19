@@ -93,6 +93,11 @@ name = "defense_symbols"
 required-features = ["military-symbols"]
 
 [[bench]]
+name = "military_symbols"
+harness = false
+required-features = ["military-symbols"]
+
+[[bench]]
 name = "mvt"
 harness = false
 

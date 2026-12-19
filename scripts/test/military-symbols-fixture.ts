@@ -6,7 +6,8 @@
  *
  *   bun scripts/test/military-symbols-fixture.ts
  *
- * The codes are taken from the tables isard draws from (crates/domain/layers/data/defense/symbols.json), one function
+ * The codes are taken from those of the tables isard draws from (tests/fixtures/military-symbols-codes.json, written
+ * with the tables by scripts/dev/military-symbols.ts), one function
  * or entity in every few, turning through the affiliations, the statuses and the modifiers, so that each frame, each
  * echelon and each kind of modifier is met: MIL-STD-2525C's letter codes of the warfighting scheme, MIL-STD-2525D's
  * numeric codes of each symbol set. A few codes isard does not draw yet are recorded as such (`drawn: false`).
@@ -20,7 +21,7 @@ import { testChrome } from '../shared/chrome.ts';
 
 const root = join(import.meta.dir, '../..');
 const sdk = createRequire(join(root, 'packages/typescript/package.json'));
-const tables = JSON.parse(readFileSync(join(root, 'crates/domain/layers/data/defense/symbols.json'), 'utf8'));
+const codes = JSON.parse(readFileSync(join(root, 'tests/fixtures/military-symbols-codes.json'), 'utf8'));
 /** milsymbol's size of the symbols: a frame is 1.5 times as wide */
 const SIZE = 40;
 /** The image's width, pixels */
@@ -36,15 +37,10 @@ const LETTER_MODIFIERS = [
   ...['MO', 'MP', 'MQ', 'MR', 'MS', 'MT', 'MU', 'MV', 'MW', 'MX', 'MY', 'NS', 'NL'],
   ...['--', '--', '--', '--', '--', '--'],
 ];
-const letterCodes = every(
-  Object.keys(tables.letters.codes)
-    .filter((code) => code[0] === 'S')
-    .sort(),
-  3,
-);
+const letterCodes = every((codes.letters as string[]).filter((code) => code[0] === 'S').sort(), 3);
 const letters = letterCodes.map(
   (code, i) =>
-    `S${turn([...tables.letterAffiliations], i)}${code[2]}${i % 3 === 2 ? 'A' : 'P'}${code.slice(4)}${turn(LETTER_MODIFIERS, i * 7)}---`,
+    `S${turn([...codes.letterAffiliations], i)}${code[2]}${i % 3 === 2 ? 'A' : 'P'}${code.slice(4)}${turn(LETTER_MODIFIERS, i * 7)}---`,
 );
 
 // Numeric codes: the headquarters, task force and feint digit, then the amplifier (echelons 11 to 26, mobility 31
@@ -53,13 +49,13 @@ const AMPLIFIERS = [
   ...['11', '12', '13', '14', '15', '16', '17', '18', '21', '22', '23', '24', '25', '26'],
   ...['31', '32', '33', '34', '35', '36', '37', '41', '42', '51', '52', '00', '00', '00', '00', '00'],
 ];
-const numbers = Object.keys(tables.numbers.sets)
+const numbers = Object.keys(codes.sets)
   .sort()
   .flatMap((set) => {
-    const { entities, m1, m2 } = tables.numbers.sets[set];
-    const [sector1, sector2] = [Object.keys(m1).sort(), Object.keys(m2).sort()];
+    const { entities, m1, m2 }: Record<'entities' | 'm1' | 'm2', string[]> = codes.sets[set];
+    const [sector1, sector2] = [[...m1].sort(), [...m2].sort()];
 
-    return every(Object.keys(entities).sort(), 6).map((entity, i) => {
+    return every([...entities].sort(), 6).map((entity, i) => {
       const identity = i % 7;
       const context = i % 11 === 10 ? 1 + (i % 2) : 0;
       const first = i % 4 === 1 && sector1.length ? turn(sector1, i) : '00';

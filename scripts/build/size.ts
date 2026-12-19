@@ -312,11 +312,14 @@ export const BUDGETS = {
   /** The military symbols module (bindings/military-symbols: a symbol of MIL-STD-2525 or APP-6 drawn as an image
    * from its code by `isard-layers::defense::symbols`), to be loaded with the first symbol a map draws without
    * milsymbol; nothing loads it yet (the port « SIDC → image » of slice 23.4 will) */
-  // 575.7 set with the module: 548.3 KB measured (3084 KB raw). Its tables are most of it (milsymbol's frames, icons and
-  //      modifiers, `data/defense/symbols.json`, 2.4 MB raw, 318 KB gzipped, and Arimo's outlines for the icons'
-  //      letters, 38 KB gzipped), then serde_json that reads them and tiny-skia that fills and strokes; a file of its
-  //      own so that no other map downloads them, where milsymbol's own bundle is 862 KB raw
-  'isard_military_symbols_bg.wasm': 575.7,
+  // 575.7 set with the module: 548.3 KB measured (3084 KB raw). Its tables were most of it (milsymbol's frames, icons
+  //      and modifiers as JSON, 2.4 MB raw, and Arimo's outlines for the icons' letters), then serde_json that read
+  //      them and tiny-skia that fills and strokes; a file of its own so that no other map downloads them, where
+  //      milsymbol's own bundle is 862 KB raw
+  // 539.5 the tables as bytes read in one pass (`data/defense/symbols.bin`, 2.3 MB raw, 302 KB gzipped, and
+  //      `glyphs.bin`, 40 KB gzipped), serde_json gone from the module: 513.8 KB measured (2752 KB raw); done for
+  //      the first symbol's time (natively 8.1 ms before, 1.6 ms after), the bytes come with it          -36.2
+  'isard_military_symbols_bg.wasm': 539.5,
   /** The regrid module (bindings/regrid: a Web Mercator vector tile made from the tiles of a source in another grid by
    * `isard-layers::vector_tiles::regrid`), loaded by a basemap worker with the first such tile */
   // 90.0 set with the module (slice 13.5): 85.7 KB measured (the vector tiles' reader and writer, isard-geodesy's

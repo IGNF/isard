@@ -1,18 +1,24 @@
-"""Writes crates/domain/layers/data/defense/glyphs.json: the outlines of the letters the military symbols write
+"""Writes crates/domain/layers/data/defense/glyphs.bin: the outlines of the letters the military symbols write
 (`isard_layers::defense::symbols`: an icon's "MP", an affiliation's "X"), so that they are drawn without a font engine
 or a font file, in a browser and natively alike.
 
     uv run --with fonttools --with certifi scripts/dev/military-glyphs.py
 
 milsymbol writes its texts in Arial, which is not free. The outlines are Arimo's (Apache License 2.0), drawn with
-Arial's widths: a text takes the same room, its letters differ by little. Each weight (regular, bold) gives, for the
-characters of Basic Latin and Latin-1 and the euro sign, the advance and the outline in font units, y up, written as
-the symbols' outlines are (`M`, `L`, `Q`, `Z` and their absolute numbers).
+Arial's widths: a text takes the same room, its letters differ by little. Arimo is downloaded at a fixed commit and
+its files checked against their SHA-256, so that the outlines never change by themselves.
+
+The file, little-endian, read in one pass by `defense/symbols/tables.rs`: "ISGL", version u32, the notice (u16 length,
+UTF-8), the font units per text size and the height of the lower-case letters (f32 each), then the regular weight
+and the bold one, each a count (u32) and, for each character of Basic Latin, Latin-1 and the euro sign: its code
+point (u32), its advance (f32), the length of its outline in bytes (u32) and its outline as the symbols' are (a
+command u8: 0 M, 1 L, 2 Q, 3 C, 4 Z; its coordinates f32, in font units, y up).
 """
 
+import hashlib
 import io
-import json
 import ssl
+import struct
 import urllib.request
 from pathlib import Path
 
@@ -20,68 +26,74 @@ import certifi
 from fontTools.pens.basePen import BasePen
 from fontTools.ttLib import TTFont
 
-OUT = Path(__file__).parents[2] / "crates/domain/layers/data/defense/glyphs.json"
-SOURCE = "https://github.com/googlefonts/Arimo/raw/main/fonts/ttf/Arimo-{}.ttf"
+OUT = Path(__file__).parents[2] / "crates/domain/layers/data/defense/glyphs.bin"
+# Arimo 1.33 at a fixed commit of its repository, and its files' SHA-256
+COMMIT = "22e482e2ce0ebb2e6f88ba49d029d60f558d5d67"
+SOURCE = "https://github.com/googlefonts/Arimo/raw/" + COMMIT + "/fonts/ttf/Arimo-{}.ttf"
+SHA256 = {
+    "Regular": "41b22bc8f0b51f932825d37bc55b5eb6ba67dfe599a626e4aff2b43b624f9f8c",
+    "Bold": "d7a8b187cf8444d4cfee102e8eae9e3043682fd5106d5d33ed677fe268a0e2ba",
+}
 # The certificates of certifi: a Python installed outside the system does not always find the system's
 CERTIFICATES = ssl.create_default_context(cafile=certifi.where())
 CHARACTERS = [chr(c) for c in [*range(0x20, 0x7F), *range(0xA0, 0x100), 0x20AC]]
 
 
 class Outline(BasePen):
-    """A glyph's outline as text; its components and its curves' implied points are resolved by `BasePen`"""
+    """A glyph's outline as bytes; its components and its curves' implied points are resolved by `BasePen`"""
 
     def __init__(self, glyphs):
         super().__init__(glyphs)
-        self.parts = []
+        self.bytes = b""
 
-    def _write(self, letter, *points):
-        self.parts.append(" ".join([letter, *(f"{round(n)}" for point in points for n in point)]))
+    def _write(self, command, *points):
+        self.bytes += struct.pack(f"<B{2 * len(points)}f", command, *(n for point in points for n in point))
 
     def _moveTo(self, point):
-        self._write("M", point)
+        self._write(0, point)
 
     def _lineTo(self, point):
-        self._write("L", point)
+        self._write(1, point)
 
     def _qCurveToOne(self, control, point):
-        self._write("Q", control, point)
+        self._write(2, control, point)
 
     def _curveToOne(self, first, second, point):
-        self._write("C", first, second, point)
+        self._write(3, first, second, point)
 
     def _closePath(self):
-        self._write("Z")
+        self._write(4)
 
 
 def weight(name):
-    font = TTFont(io.BytesIO(urllib.request.urlopen(SOURCE.format(name), context=CERTIFICATES).read()))
+    """A weight's font and its characters as bytes"""
+    file = urllib.request.urlopen(SOURCE.format(name), context=CERTIFICATES).read()
+    if hashlib.sha256(file).hexdigest() != SHA256[name]:
+        raise SystemExit(f"Arimo-{name}.ttf is not the file recorded (its SHA-256 differs)")
+    font = TTFont(io.BytesIO(file))
     glyphs, names, advances = font.getGlyphSet(), font.getBestCmap(), font["hmtx"]
-    outlines = {}
+    written = struct.pack("<I", len(CHARACTERS))
     for character in CHARACTERS:
         glyph = names[ord(character)]
         pen = Outline(glyphs)
         glyphs[glyph].draw(pen)
-        outlines[character] = [advances[glyph][0], " ".join(pen.parts)]
-    return font, outlines
+        written += struct.pack("<IfI", ord(character), advances[glyph][0], len(pen.bytes)) + pen.bytes
+    return font, written
 
 
-regular, regular_outlines = weight("Regular")
-_, bold_outlines = weight("Bold")
-version = regular["name"].getDebugName(5)
-OUT.write_text(
-    json.dumps(
-        {
-            "notice": f"Generated by scripts/dev/military-glyphs.py from Arimo ({version}), "
-            "Copyright 2020 The Arimo Project Authors (https://github.com/googlefonts/Arimo), "
-            "Apache License 2.0: see LICENSE-Arimo beside this file. Do not edit by hand.",
-            "unitsPerEm": regular["head"].unitsPerEm,
-            "xHeight": regular["OS/2"].sxHeight,
-            "regular": regular_outlines,
-            "bold": bold_outlines,
-        },
-        ensure_ascii=False,
-        separators=(",", ":"),
-    )
-    + "\n"
+regular, regular_glyphs = weight("Regular")
+_, bold_glyphs = weight("Bold")
+notice = (
+    f"Generated by scripts/dev/military-glyphs.py from Arimo ({regular['name'].getDebugName(5)}, commit {COMMIT}), "
+    "Copyright 2020 The Arimo Project Authors (https://github.com/googlefonts/Arimo), "
+    "Apache License 2.0: see LICENSE-Arimo beside this file. Do not edit by hand."
+).encode()
+OUT.write_bytes(
+    b"ISGL"
+    + struct.pack("<IH", 1, len(notice))
+    + notice
+    + struct.pack("<ff", regular["head"].unitsPerEm, regular["OS/2"].sxHeight)
+    + regular_glyphs
+    + bold_glyphs
 )
 print(f"{len(CHARACTERS)} characters, 2 weights, {OUT.stat().st_size // 1024} KB")

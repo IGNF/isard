@@ -103,10 +103,12 @@ web an application may still plug milsymbol through the « SIDC → image » con
 asks milsymbol today; this module is not connected to the SDK yet).
 
 **Where the symbols come from.** milsymbol (MIT) is the free reference: its definitions are not typed again.
-`bun scripts/dev/military-symbols.ts` runs the milsymbol the SDK depends on and writes `data/defense/symbols.json`:
+`bun scripts/dev/military-symbols.ts` runs the milsymbol the SDK depends on and writes `data/defense/symbols.bin`:
 each frame, icon and modifier as shapes ready to fill and stroke, and the tables that choose them from a code. It
-then draws 8000 codes at random both ways and stops if the tables do not give what milsymbol draws. The icons'
-letters (`MP`, an exercise's `X`) are outlines too, `data/defense/glyphs.json`, written by
+then draws 8000 codes at random both ways and stops if the tables do not give what milsymbol draws. The tables are
+bytes laid out for one pass (no text parsed at the first symbol: about 1.6 ms natively, then 0.1 ms a symbol,
+`cargo bench -p isard-layers --features military-symbols --bench military_symbols`). The icons'
+letters (`MP`, an exercise's `X`) are outlines too, `data/defense/glyphs.bin`, written by
 `scripts/dev/military-glyphs.py` from Arimo (Apache 2.0, Arial's widths: milsymbol writes in Arial, which is not
 free), so that no font engine or font file is needed. Both notices are beside the data (`LICENSE-milsymbol`,
 `LICENSE-Arimo`). When milsymbol's version changes: run the two scripts, then the fixture's

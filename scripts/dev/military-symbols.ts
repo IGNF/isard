@@ -1,5 +1,5 @@
 /**
- * Writes crates/domain/layers/data/defense/symbols.json, the military symbols' definitions isard-layers draws
+ * Writes crates/domain/layers/data/defense/symbols.bin (and the list of its codes, tests/fixtures/military-symbols-codes.json), the military symbols' definitions isard-layers draws
  * (`defense::symbols`): milsymbol's (MIT, the free reference of MIL-STD-2525 and APP-6), taken by running the package
  * the SDK depends on, so that nothing is typed by hand. Run it again when milsymbol's version changes:
  *
@@ -655,11 +655,244 @@ const data = {
   letters: { codes: letters, frameRows: letterFrameRows.values(), modifiers: letterModifiers },
   numbers: { sets, frameRows: numberFrameRows.values(), modifiers: numberModifiers },
 };
-const json = `${JSON.stringify(data)}\n`;
+// The tables as bytes (little-endian), laid out as `defense::symbols`' `tables.rs` reads them in one pass, without a
+// parser: a JSON of this size took several milliseconds to read at the first symbol. Counts are `u32` unless said;
+// an index of nothing is -1 (`i32`).
+//
+//   "ISMS", version u32, notice (u16 length, UTF-8)
+//   affiliations (u8 length, ASCII), contexts u8, identities u8, keepsSize (count, u32 each)
+//   paths: count, then each: its length in bytes u32, its commands (u8: 0 M, 1 L, 2 Q, 3 C, 4 Z; f32 coordinates)
+//   draws: count, then each: shapes u16, then each shape:
+//     kind u8 (0 path, 1 circle, 2 text), flags u8 (1 fill, 2 stroke, 4 dashes, 8 transform, 16 given width), ends u8
+//     path: index u32 | circle: x y r f32 | text: length u8, UTF-8, x y size f32, bold u8, anchor u8, centered u8
+//     fill: r g b a u8 | stroke: r g b a u8, width f32 | dashes: count u8, f32 each | transform: 6 f32 | given: f32
+//   parts: count, then each: before i32, after i32, sides said u8 (bits 1 2 4 8), x1 y1 x2 y2 f64
+//   letters: codes (count; scheme, dimension, function: 8 ASCII; frame row u32; icons row; modifier sets row),
+//     frame rows (count; length u16, i32 each), modifiers (count; set u32, 2 ASCII, part i32, anchor u8 then x y f64)
+//   numbers: sets (count; set 2 ASCII; entities: count, 6 ASCII, frame row u32, icons row, modifier sets row;
+//     m1 and m2: count, 2 ASCII, row; boxes: count, 6 ASCII, 4 f64; support: count, 2 ASCII, row),
+//     frame rows, modifiers (as the letters', 3 ASCII)
+//   a row: u8 0 then one i32, or u8 1 then length u16 and i32 each
+class Bytes {
+  #view = new DataView(new ArrayBuffer(1 << 20));
+  #length = 0;
 
-writeFileSync(join(root, 'crates/domain/layers/data/defense/symbols.json'), json);
+  #room(size: number): number {
+    if (this.#length + size > this.#view.byteLength) {
+      const grown = new Uint8Array(this.#view.byteLength * 2);
+
+      grown.set(new Uint8Array(this.#view.buffer));
+      this.#view = new DataView(grown.buffer);
+    }
+    this.#length += size;
+
+    return this.#length - size;
+  }
+
+  u8(value: number) {
+    // The room first: growing replaces the view
+    const at = this.#room(1);
+
+    this.#view.setUint8(at, value);
+  }
+
+  u16(value: number) {
+    if (value > 0xffff) throw new Error(`${value} does not fit 16 bits`);
+    // The room first: growing replaces the view
+    const at = this.#room(2);
+
+    this.#view.setUint16(at, value, true);
+  }
+
+  u32(value: number) {
+    // The room first: growing replaces the view
+    const at = this.#room(4);
+
+    this.#view.setUint32(at, value, true);
+  }
+
+  i32(value: number) {
+    // The room first: growing replaces the view
+    const at = this.#room(4);
+
+    this.#view.setInt32(at, value, true);
+  }
+
+  f32(value: number) {
+    // The room first: growing replaces the view
+    const at = this.#room(4);
+
+    this.#view.setFloat32(at, value, true);
+  }
+
+  f64(value: number) {
+    // The room first: growing replaces the view
+    const at = this.#room(8);
+
+    this.#view.setFloat64(at, value, true);
+  }
+
+  /** A text's bytes; `length` checks a key of fixed length */
+  text(value: string, length?: number) {
+    const bytes = new TextEncoder().encode(value);
+
+    if (length !== undefined && bytes.length !== length) throw new Error(`${value} is not ${length} bytes`);
+    for (const byte of bytes) this.u8(byte);
+  }
+
+  row(row: Row) {
+    if (typeof row === 'number') {
+      this.u8(0);
+      this.i32(row);
+    } else {
+      this.u8(1);
+      this.u16(row.length);
+      for (const value of row) this.i32(value);
+    }
+  }
+
+  /** A table: its count, then each entry */
+  table<T>(entries: T[], each: (entry: T) => void) {
+    this.u32(entries.length);
+    entries.forEach(each);
+  }
+
+  bytes(): Uint8Array {
+    return new Uint8Array(this.#view.buffer, 0, this.#length);
+  }
+}
+
+const out = new Bytes();
+const rgba = (hex: string) => {
+  for (const at of [0, 2, 4, 6]) out.u8(Number.parseInt(hex.slice(at, at + 2) || 'ff', 16));
+};
+const frameRows = (rows: number[][]) =>
+  out.table(rows, (row) => {
+    out.u16(row.length);
+    for (const value of row) out.i32(value);
+  });
+const modifiers = (table: Record<string, number[]>, length: number) =>
+  out.table(Object.entries(table), ([key, [part = NONE, ...anchor]]) => {
+    const [set = '', value = ''] = key.split(':');
+
+    out.u32(Number(set));
+    out.text(value, length);
+    out.i32(part);
+    out.u8(anchor.length ? 1 : 0);
+    for (const coordinate of anchor) out.f64(coordinate);
+  });
+const rows = (table: Record<string, Row>) =>
+  out.table(Object.entries(table), ([key, row]) => {
+    out.text(key, 2);
+    out.row(row);
+  });
+const entries = (table: Record<string, [number, Row, Row]>, key: (code: string) => string, length: number) =>
+  out.table(Object.entries(table), ([code, [frameRow, icons, sets]]) => {
+    out.text(key(code), length);
+    out.u32(frameRow);
+    out.row(icons);
+    out.row(sets);
+  });
+
+out.text('ISMS', 4);
+out.u32(1);
+out.u16(new TextEncoder().encode(data.notice).length);
+out.text(data.notice);
+out.u8(LETTER_AFFILIATIONS.length);
+out.text(LETTER_AFFILIATIONS);
+out.u8(CONTEXTS);
+out.u8(IDENTITIES);
+out.table(KEEPS_SIZE, (entity) => out.u32(entity));
+out.table(data.paths, (path) => {
+  const tokens = path.split(' ');
+
+  out.u32(tokens.reduce((size, token) => size + ('MLQCZ'.includes(token) ? 1 : 4), 0));
+  for (const token of tokens) {
+    if ('MLQCZ'.includes(token)) out.u8('MLQCZ'.indexOf(token));
+    else out.f32(Number(token));
+  }
+});
+out.table(data.draws as Shape[][], (shapes) => {
+  out.u16(shapes.length);
+  for (const shape of shapes) {
+    out.u8([shape.p, shape.c, shape.t].findIndex((value) => value !== undefined));
+    out.u8(
+      (shape.f ? 1 : 0) | (shape.s ? 2 : 0) | (shape.d ? 4 : 0) | (shape.m ? 8 : 0) | (shape.n === undefined ? 0 : 16),
+    );
+    out.u8(shape.r ?? 0);
+    if (shape.p !== undefined) {
+      out.u32(shape.p);
+    } else if (shape.c) {
+      for (const value of shape.c) out.f32(value);
+    } else if (shape.t) {
+      const [text, x, y, size, bold, anchor, centered] = shape.t as [
+        string,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+      ];
+
+      out.u8(new TextEncoder().encode(text).length);
+      out.text(text);
+      for (const value of [x, y, size]) out.f32(value);
+      for (const value of [bold, anchor, centered]) out.u8(value);
+    }
+    if (shape.f) rgba(shape.f);
+    if (shape.s) {
+      rgba(shape.s);
+      out.f32(shape.w ?? 1);
+    }
+    if (shape.d) {
+      out.u8(shape.d.length);
+      for (const value of shape.d) out.f32(value);
+    }
+    for (const value of shape.m ?? []) out.f32(value);
+    if (shape.n !== undefined) out.f32(shape.n);
+  }
+});
+out.table(data.parts as [number, number, (number | null)[]][], ([before, after, box]) => {
+  out.i32(before);
+  out.i32(after);
+  out.u8(box.reduce<number>((said, side, i) => said | (side === null ? 0 : 1 << i), 0));
+  for (const side of box) out.f64(side ?? 0);
+});
+entries(letters as Record<string, [number, Row, Row]>, (code) => code.charAt(0) + code.charAt(2) + code.slice(4), 8);
+frameRows(data.letters.frameRows);
+modifiers(letterModifiers, 2);
+out.table(Object.entries(sets as Record<string, SetTables>), ([set, of]) => {
+  out.text(set, 2);
+  entries(of.entities, (entity) => entity, 6);
+  rows(of.m1);
+  rows(of.m2);
+  out.table(Object.entries(of.boxes), ([entity, box]) => {
+    out.text(entity, 6);
+    for (const side of box) out.f64(side ?? 0);
+  });
+  rows(of.support);
+});
+frameRows(data.numbers.frameRows);
+modifiers(numberModifiers, 3);
+writeFileSync(join(root, 'crates/domain/layers/data/defense/symbols.bin'), out.bytes());
+// The codes the tables hold, for the script that records milsymbol's rendering of some of them
+// (scripts/test/military-symbols-fixture.ts): the tables themselves are not read back in TypeScript
+writeFileSync(
+  join(root, 'tests/fixtures/military-symbols-codes.json'),
+  `${JSON.stringify({
+    letterAffiliations: LETTER_AFFILIATIONS,
+    letters: Object.keys(letters),
+    sets: Object.fromEntries(
+      Object.entries(sets as Record<string, SetTables>).map(([set, of]) => [
+        set,
+        { entities: Object.keys(of.entities), m1: Object.keys(of.m1), m2: Object.keys(of.m2) },
+      ]),
+    ),
+  })}\n`,
+);
 console.log(
-  `${letterCodes.length} letter codes, ${Object.values(sets).length} symbol sets, ${data.paths.length} paths, ${data.draws.length} draws, ${data.parts.length} parts, ${(json.length / 1024).toFixed(0)} KB`,
+  `${letterCodes.length} letter codes, ${Object.values(sets).length} symbol sets, ${data.paths.length} paths, ${data.draws.length} draws, ${data.parts.length} parts, ${(out.bytes().length / 1024).toFixed(0)} KB`,
 );
 if (undrawn.length)
   console.log(

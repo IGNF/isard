@@ -34,7 +34,8 @@
       "!tests/fixtures/reprojection-plans.json",
       "!crates/domain/layers/data/tiles3d/tilesets",
       "!crates/domain/layers/data/defense",
-      "!tests/fixtures/military-symbols.json"
+      "!tests/fixtures/military-symbols.json",
+      "!tests/fixtures/military-symbols-codes.json"
     ]
   },
   "formatter": {
