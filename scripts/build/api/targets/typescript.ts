@@ -3,7 +3,8 @@
  * tables of every feature layer the bindings and `map.add` use (`map/feature-layers.api.ts`), the map's methods of both patterns (`map.api.ts`, `GeoMap`'s base), the
  * options the bindings take again (`map/live-options.api.ts`), the map's options of the settings and the objects its
  * methods take (`types.api.ts`) and
- * the known vector styles from their data file (`cartography/vectortiles/styles.api.ts`)
+ * the known vector styles from their data file (`cartography/vectortiles/styles.api.ts`), the groups of feature layers
+ * an entry point adds together (`defense/graphics.api.ts`, `defense/symbols.api.ts`)
  */
 
 import { readFileSync } from 'node:fs';
@@ -31,8 +32,10 @@ import {
 import {
   type FeatureLayer,
   type FeatureLayerMethods,
+  type GroupLayer,
   type Interface,
   type LayerClass,
+  type LayerGroup,
   type LayerKeyed,
   type LayerSetting,
   type LayerWait,
@@ -512,6 +515,108 @@ const ownFeatureLayerFile = (api: Api, model: Model, layer: FeatureLayer, import
     `import { ${layer.classBase} } from '${layer.converters}';`,
     '',
     body,
+  ]);
+};
+
+// ── Layer groups
+
+/** A group's options (`group_options`): a field optional where it is an `Option` or has a `default` */
+const groupOptions = (api: Api, group: LayerGroup): string[] => {
+  const generics = group.generics ? `<${group.generics}>` : '';
+
+  return [
+    tsDoc(group.options.doc),
+    `export interface ${group.options.name}${generics}${group.placement ? ' extends Placement' : ''} {`,
+    ...(group.options.fields ?? []).flatMap((f) => {
+      const option = /^Option<(.*)>$/.exec(f.type);
+      const type = text(f.api.ts) ?? tsType(api, option?.[1] ?? f.type);
+      const optional = option !== null || f.api.default !== undefined;
+
+      return [tsDoc(f.doc, '  '), `  ${camel(f.name)}${optional ? '?' : ''}: ${type};`];
+    }),
+    '}',
+  ];
+};
+
+/** A type's parameters as it is used (`P = Properties`: `<P>`), and the ones a layer's class names (`FillLayer<T>`) */
+const typeArguments = (generics: string | undefined): string =>
+  generics
+    ? `<${generics
+        .split(',')
+        .map((g) => (g.split('=')[0] ?? '').trim())
+        .join(', ')}>`
+    : '';
+const argumentsOf = (type: string): string => /<.*>$/.exec(type)?.[0] ?? '';
+
+/**
+ * A group of feature layers' file (`layer_group`): its options, what its function returns (its layers, `setData`,
+ * `remove`), and the function adding its layers to the map, each with its ready-made options
+ */
+const layerGroupFile = (api: Api, group: LayerGroup): string => {
+  const path = `${T}/${group.file}`;
+  const generics = group.generics ? `<${group.generics}>` : '';
+  const used = typeArguments(group.generics);
+  const names = group.layers.map((l) => l.name);
+  const defaults = (group.options.fields ?? []).filter((f) => f.api.default !== undefined);
+  // What the layers' options name bare: the data where it is an option, the options with a default
+  const read = [
+    ...(group.data.positional ? [] : ['data']),
+    ...defaults.map((f) => `${camel(f.name)} = ${f.api.default}`),
+  ];
+  const host = [...new Set([...group.layers.map((l) => l.method), ...group.host])].map((m) => `'${m}'`);
+  const before = group.placement ? ['...(options.before ? { before: options.before } : {}),'] : [];
+  const params = [
+    `map: Pick<GeoMap, ${host.join(' | ')}>`,
+    ...(group.data.positional ? [`${group.data.name}: ${group.data.type}`] : []),
+    `options: ${group.options.name}${used}${group.data.positional ? ' = {}' : ''}`,
+  ];
+  const dataOf = (layer: GroupLayer): string => layer.values.find((v) => v.name === 'data')?.value ?? group.data.name;
+
+  return joined([
+    `// ${HEADER}`,
+    `/** \`${group.function}\`, declared in Rust: its options, its layers added to the map together */`,
+    '',
+    `import type { GeoMap } from '${importPath(path, 'map.ts')}';`,
+    ...(group.placement ? [`import type { Placement } from '${importPath(path, 'types.ts')}';`] : []),
+    ...group.types.map(({ module, names: types }) => typeImport(types, importPath(path, module))),
+    ...(group.prepare ? [`import { ${group.prepare} } from '${group.converters}';`] : []),
+    '',
+    ...groupOptions(api, group),
+    '',
+    tsDoc(group.doc),
+    `export interface ${group.name}${generics} {`,
+    ...group.layers.flatMap((l) => [tsDoc(l.doc, '  '), `  readonly ${l.name}: ${l.type};`]),
+    `  /** Replaces what its layers show */`,
+    `  setData(${group.data.name}: ${group.data.type}): void;`,
+    `  /** Takes its layers off the map */`,
+    '  remove(): void;',
+    '}',
+    '',
+    tsDoc(`Adds ${lowerFirst(group.doc)}`),
+    `export const ${group.function} = ${generics}(${params.join(', ')}): ${group.name}${used} => {`,
+    ...(read.length ? [`  const { ${read.join(', ')} } = options;`] : []),
+    ...(group.prepare
+      ? [`  const preparing = ${group.prepare}(map, options);`, `  let prepared = preparing.of(${group.data.name});`]
+      : []),
+    ...group.layers.flatMap((l) => [
+      `  const ${l.name} = map.${l.method}${argumentsOf(l.type)}({`,
+      ...l.values.map(({ name, value }) => (name === value ? `    ${name},` : `    ${name}: ${value},`)),
+      ...before.map((line) => `    ${line}`),
+      '  });',
+    ]),
+    '',
+    '  return {',
+    ...names.map((name) => `    ${name},`),
+    `    setData: (${group.data.name}) => {`,
+    ...(group.prepare ? [`      prepared = preparing.of(${group.data.name});`] : []),
+    ...group.layers.map((l) => `      ${l.name}.setData(${dataOf(l)});`),
+    '    },',
+    '    remove: () => {',
+    ...names.map((name) => `      ${name}.remove();`),
+    ...(group.prepare ? ['      preparing.release();'] : []),
+    '    },',
+    '  };',
+    '};',
   ]);
 };
 
@@ -1556,6 +1661,7 @@ export const typescript: Target = {
         text: mapLayerFile(api, model, layer, config.imports),
       })),
       ...(model.layers.length ? [{ path: VECTORS, text: vectorsFile(api, model.layers, config.imports) }] : []),
+      ...model.layerGroups.map((group) => ({ path: `${T}/${group.file}`, text: layerGroupFile(api, group) })),
     ];
   },
 };

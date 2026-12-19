@@ -6,7 +6,13 @@
  * codes in both forms: MIL-STD-2525C's letters and the 20 digits of 2525D and APP-6D. Made up for the example.
  */
 import { GeoMap } from 'isard';
-import { addMilitarySymbols, addTacticalGraphics, mergeTactical, tacticalGraphic } from 'isard/military';
+import {
+  addMilitarySymbols,
+  addTacticalGraphics,
+  mergeTactical,
+  milsymbolProvider,
+  tacticalGraphic,
+} from 'isard/military';
 import ms from 'milsymbol';
 import { CAMERA, GRAPHICS, SIZE, UNITS, type Unit } from '../shared/military.ts';
 import { element } from '../shared/page.ts';
@@ -16,7 +22,7 @@ const map = await GeoMap.create(element('map'), { ...CAMERA, basemap: 'ign-plan'
 // The plan under the units
 addTacticalGraphics(map, mergeTactical(GRAPHICS.map((g) => tacticalGraphic(g.sidc, g.points, g.options))));
 addMilitarySymbols<Unit>(map, {
-  milsymbol: ms,
+  provider: milsymbolProvider(ms),
   data: UNITS,
   sidc: (p) => p.sidc,
   // Its designation beside the frame

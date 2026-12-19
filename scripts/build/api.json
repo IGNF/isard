@@ -4263,6 +4263,197 @@
     },
     {
       "api": {
+        "layer_preset": true
+      },
+      "doc": "The symbols' layer: each point's icon the image of its symbol, offset so that the symbol's anchor is on the point",
+      "fields": [
+        {
+          "api": {
+            "value": "data"
+          },
+          "doc": "",
+          "name": "data",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "value": "(_, i) => prepared[i]?.image ?? ''"
+          },
+          "doc": "",
+          "name": "icon",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "value": "(_, i) => prepared[i]?.offset ?? [0, 0]"
+          },
+          "doc": "",
+          "name": "icon_offset",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "value": "overlap"
+          },
+          "doc": "",
+          "name": "icon_overlap",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "value": "height"
+          },
+          "doc": "",
+          "name": "height",
+          "type": "Page"
+        }
+      ],
+      "kind": "struct",
+      "name": "MilitarySymbolIcons"
+    },
+    {
+      "api": {
+        "file": "defense/provider.api.ts",
+        "interface": true
+      },
+      "doc": "A military symbol's image as its provider drew it",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Its width, pixels",
+          "name": "width",
+          "type": "u32"
+        },
+        {
+          "api": {},
+          "doc": "Its height, pixels",
+          "name": "height",
+          "type": "u32"
+        },
+        {
+          "api": {},
+          "doc": "The pixel of the image that stands on the symbol's point, from its left edge: the frame's center, or the foot\nof a headquarters' staff",
+          "name": "anchor_x",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "That pixel from the image's top edge",
+          "name": "anchor_y",
+          "type": "f64"
+        },
+        {
+          "api": {
+            "required": true,
+            "ts": "Uint8Array | Uint8ClampedArray"
+          },
+          "doc": "Its pixels, row by row from the top: red, green, blue, alpha (not premultiplied)",
+          "name": "rgba",
+          "type": "Vec<u8>"
+        }
+      ],
+      "kind": "struct",
+      "name": "MilitarySymbolImage"
+    },
+    {
+      "api": {
+        "group_options": true
+      },
+      "doc": "What `addMilitarySymbols` takes: the points, their symbol codes and who draws them",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Who draws the symbols: `milsymbolProvider(ms)` for milsymbol (MIT, `import ms from 'milsymbol'`), or the\napplication's own",
+          "name": "provider",
+          "type": "MilitarySymbolProvider"
+        },
+        {
+          "api": {
+            "ts": "FeatureData<P>"
+          },
+          "doc": "Point features",
+          "name": "data",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "ts": "Styled<string, P>"
+          },
+          "doc": "Each point's symbol code: 15 letters (2525C, `SFGPUCI----D---`) or 20 digits (2525D, `10031000141211000000`)",
+          "name": "sidc",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "ts": "(properties: P, index: number) => Record<string, unknown>"
+          },
+          "doc": "Each symbol's fields beside its code, as the provider names them: milsymbol's `uniqueDesignation`,\n`higherFormation`, `staffComments`…, its colors (`colorMode`, `fill`, `frame`, `monoColor`), its `direction`…",
+          "name": "symbol",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {},
+          "doc": "The symbols' size: CSS pixels across the frame's icon (default 30)",
+          "name": "size",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {
+            "default": "0",
+            "ts": "Styled<number, P>"
+          },
+          "doc": "Metres over the ground they stand at (default 0)",
+          "name": "height",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "default": "false",
+            "ts": "Styled<Overlap, P>"
+          },
+          "doc": "As a label's (`SymbolStyle.overlap`): `false` (default) the symbols decluttered, the hidden ones shown as the\ncamera makes room",
+          "name": "overlap",
+          "type": "Page"
+        }
+      ],
+      "kind": "struct",
+      "name": "MilitarySymbolOptions"
+    },
+    {
+      "api": {
+        "class": true,
+        "converters": "./symbols.ts",
+        "file": "defense/symbols.api.ts",
+        "generics": "P = Properties",
+        "host": "addImage",
+        "layer_group": "addMilitarySymbols",
+        "options": "MilitarySymbolOptions",
+        "placement": true,
+        "prepare": "militaryIcons",
+        "types": "cartography/symbols.api.ts: SymbolLayer; data/features.ts: FeatureData, Styled; types.api.ts: Overlap; util/geojson.ts: Properties; defense/provider.api.ts: MilitarySymbolProvider"
+      },
+      "doc": "Points drawn as their military symbols (APP-6, MIL-STD-2525): their layer, its icons the images the provider drew\nfor their codes, placed as labels are (decluttered, standing at their height, their anchor on their point)",
+      "kind": "class",
+      "methods": [
+        {
+          "api": {
+            "layer": "SymbolLayer<P>",
+            "method": "addSymbols",
+            "preset": "MilitarySymbolIcons"
+          },
+          "async": false,
+          "doc": "The symbols' layer",
+          "export": "layer",
+          "flags": [],
+          "name": "layer",
+          "params": [],
+          "returns": null
+        }
+      ],
+      "name": "MilitarySymbols"
+    },
+    {
+      "api": {
         "module": "map",
         "record": true
       },
@@ -7840,6 +8031,40 @@
     },
     {
       "api": {
+        "layer_preset": true
+      },
+      "doc": "The filled arrows: in their graphic's color",
+      "fields": [
+        {
+          "api": {
+            "value": "graphic.areas"
+          },
+          "doc": "",
+          "name": "data",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "value": "(p) => p.color"
+          },
+          "doc": "",
+          "name": "color",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "value": "fillOpacity"
+          },
+          "doc": "",
+          "name": "opacity",
+          "type": "Page"
+        }
+      ],
+      "kind": "struct",
+      "name": "TacticalAreas"
+    },
+    {
+      "api": {
         "json": true,
         "module": "defense",
         "record": true
@@ -7873,6 +8098,111 @@
       ],
       "kind": "struct",
       "name": "TacticalGraphic"
+    },
+    {
+      "api": {
+        "class": true,
+        "data": "graphic: TacticalGraphic",
+        "file": "defense/graphics.api.ts",
+        "layer_group": "addTacticalGraphics",
+        "options": "TacticalGraphicsOptions",
+        "types": "cartography/symbols.api.ts: SymbolLayer; data/features.api.ts: FillLayer, LineLayer; defense/module.api.ts: TacticalGraphic, TacticalProperties"
+      },
+      "doc": "Tactical graphics (`tacticalGraphic`, `mergeTactical`) on the map: their arrows filled, their lines in their\ncolors (dashed when planned), their labels in their colors on a white halo",
+      "kind": "class",
+      "methods": [
+        {
+          "api": {
+            "layer": "FillLayer<TacticalProperties>",
+            "method": "addFills",
+            "preset": "TacticalAreas"
+          },
+          "async": false,
+          "doc": "The filled arrows",
+          "export": "areas",
+          "flags": [],
+          "name": "areas",
+          "params": [],
+          "returns": null
+        },
+        {
+          "api": {
+            "layer": "LineLayer<TacticalProperties>",
+            "method": "addLines",
+            "preset": "TacticalLines"
+          },
+          "async": false,
+          "doc": "The current graphics' lines, solid",
+          "export": "lines",
+          "flags": [],
+          "name": "lines",
+          "params": [],
+          "returns": null
+        },
+        {
+          "api": {
+            "layer": "LineLayer<TacticalProperties>",
+            "method": "addLines",
+            "preset": "TacticalPlannedLines"
+          },
+          "async": false,
+          "doc": "The planned graphics' lines, dashed",
+          "export": "planned",
+          "flags": [],
+          "name": "planned",
+          "params": [],
+          "returns": null
+        },
+        {
+          "api": {
+            "layer": "SymbolLayer<TacticalProperties>",
+            "method": "addSymbols",
+            "preset": "TacticalLabels"
+          },
+          "async": false,
+          "doc": "The graphics' names and echelons",
+          "export": "labels",
+          "flags": [],
+          "name": "labels",
+          "params": [],
+          "returns": null
+        }
+      ],
+      "name": "TacticalGraphics"
+    },
+    {
+      "api": {
+        "group_options": true
+      },
+      "doc": "What `addTacticalGraphics` takes beside the graphics",
+      "fields": [
+        {
+          "api": {
+            "default": "2.5"
+          },
+          "doc": "The lines' width, CSS pixels (default 2.5)",
+          "name": "width",
+          "type": "f64"
+        },
+        {
+          "api": {
+            "default": "0.35"
+          },
+          "doc": "The filled arrows' opacity (default 0.35)",
+          "name": "fill_opacity",
+          "type": "f64"
+        },
+        {
+          "api": {
+            "default": "13"
+          },
+          "doc": "The labels' size, CSS pixels (default 13)",
+          "name": "text_size",
+          "type": "f64"
+        }
+      ],
+      "kind": "struct",
+      "name": "TacticalGraphicsOptions"
     },
     {
       "api": {
@@ -7916,6 +8246,114 @@
     },
     {
       "api": {
+        "layer_preset": true
+      },
+      "doc": "The labels: in their graphic's color on a white halo, never hidden by another label",
+      "fields": [
+        {
+          "api": {
+            "value": "graphic.labels"
+          },
+          "doc": "",
+          "name": "data",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "value": "(p) => p.text"
+          },
+          "doc": "",
+          "name": "text",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "value": "textSize"
+          },
+          "doc": "",
+          "name": "size",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "value": "(p) => p.color"
+          },
+          "doc": "",
+          "name": "color",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "value": "'#fff'"
+          },
+          "doc": "",
+          "name": "halo_color",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "value": "2"
+          },
+          "doc": "",
+          "name": "halo_width",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "value": "'allow'"
+          },
+          "doc": "",
+          "name": "overlap",
+          "type": "Page"
+        }
+      ],
+      "kind": "struct",
+      "name": "TacticalLabels"
+    },
+    {
+      "api": {
+        "layer_preset": true
+      },
+      "doc": "The current graphics' lines: solid, in their graphic's color",
+      "fields": [
+        {
+          "api": {
+            "value": "graphic.lines"
+          },
+          "doc": "",
+          "name": "data",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "value": "(p) => p.color"
+          },
+          "doc": "",
+          "name": "color",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "value": "width"
+          },
+          "doc": "",
+          "name": "width",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "value": "(p) => !p.planned"
+          },
+          "doc": "",
+          "name": "filter",
+          "type": "Page"
+        }
+      ],
+      "kind": "struct",
+      "name": "TacticalLines"
+    },
+    {
+      "api": {
         "json": true,
         "module": "defense",
         "record": true
@@ -7943,6 +8381,56 @@
       ],
       "kind": "struct",
       "name": "TacticalOptions"
+    },
+    {
+      "api": {
+        "layer_preset": true
+      },
+      "doc": "The planned graphics' lines: dashed",
+      "fields": [
+        {
+          "api": {
+            "value": "graphic.lines"
+          },
+          "doc": "",
+          "name": "data",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "value": "(p) => p.color"
+          },
+          "doc": "",
+          "name": "color",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "value": "width"
+          },
+          "doc": "",
+          "name": "width",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "value": "[3, 2]"
+          },
+          "doc": "",
+          "name": "dash",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "value": "(p) => p.planned"
+          },
+          "doc": "",
+          "name": "filter",
+          "type": "Page"
+        }
+      ],
+      "kind": "struct",
+      "name": "TacticalPlannedLines"
     },
     {
       "api": {
@@ -10919,6 +11407,36 @@
         }
       ],
       "returns": "Vec<String>"
+    },
+    {
+      "api": {
+        "callback": "MilitarySymbolProvider",
+        "file": "defense/provider.api.ts"
+      },
+      "async": false,
+      "doc": "The application's military symbols, the contract \"SIDC → image\": the image of the symbol `sidc` (15 letters or 20\ndigits), `size` pixels across its frame, with its `fields` beside its code (`uniqueDesignation`,\n`higherFormation`… as the provider names them). Undefined for a code it does not draw: the symbol is absent.\nAsked once per symbol a layer shows, the image kept among the map's. `milsymbolProvider` makes one of milsymbol",
+      "export": "military_symbol_provider",
+      "flags": [],
+      "kind": "function",
+      "name": "military_symbol_provider",
+      "params": [
+        {
+          "name": "sidc",
+          "type": "String"
+        },
+        {
+          "name": "size",
+          "type": "f64"
+        },
+        {
+          "api": {
+            "ts": "Record<string, unknown>"
+          },
+          "name": "fields",
+          "type": "Page"
+        }
+      ],
+      "returns": "Option<MilitarySymbolImage>"
     },
     {
       "api": {

@@ -86,6 +86,18 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- `addMilitarySymbols` takes its symbols' images through a contract, `provider` (`MilitarySymbolProvider`: a symbol
+  code, a size and the symbol's fields in; an RGBA image and its anchor out), asked once per symbol as MapLibre asks
+  for a style's missing image, in place of `milsymbol`. milsymbol is its web implementation:
+  `addMilitarySymbols(map, { provider: milsymbolProvider(ms), … })` (Python: `ref("milsymbol:provider")`). A code the
+  provider does not draw is absent. A symbol's `size` is the layer's only (no longer overridden by `symbol`'s
+  fields). Natively the same contract is the trait `isard_layers::defense::symbols::SymbolImageProvider`; without a
+  provider the symbols are absent. What the layer chooses (the image's name, the size asked, the icon's offset) is
+  Rust's (`isard-layers::defense::symbols`), `addMilitarySymbols` and `addTacticalGraphics` are declared in Rust and
+  generated (wasm-facade's new pattern `layer_group`: feature layers added together with ready-made options). The
+  types `MilitaryHost`, `TacticalHost` and `MilsymbolOptions` are gone (the functions take what they use of the map,
+  `Pick<GeoMap, …>`); `MilitarySymbolImage` and `MilitarySymbolProvider` are new.
+
 - Vector tiles of a source in another grid (`ogcSource(url, { tileMatrixSet })`) are recomposed into Web Mercator
   tiles in Rust (`isard_layers::vector_tiles::regrid`, the tile written by `vector_tiles::mvt_writer`), by a module of
   their own in the map's workers (`isard_regrid_bg.wasm`, loaded with the first such tile, given the source tiles'

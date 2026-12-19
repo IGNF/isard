@@ -1,6 +1,6 @@
 """A tactical situation (#266): units drawn as their military symbols from their codes and the plan's tactical graphics
 from their codes and control points, through `isard/military` called in the page (`m.module`), milsymbol the page's
-(`ref("milsymbol:default")`), each symbol's designation from its properties (`js`: code run in the page). The codes in
+(`ref("milsymbol:provider")`), each symbol's designation from its properties (`js`: code run in the page). The codes in
 both forms: MIL-STD-2525C's letters and the 20 digits of 2525D and APP-6D. Made up for the example."""
 
 from isard_map import Map, js, prop, ref
@@ -49,7 +49,7 @@ military.add_tactical_graphics(
 military.add_military_symbols(
     m.js,
     {
-        "milsymbol": ref("milsymbol:default"),
+        "provider": ref("milsymbol:provider"),
         "data": UNITS,
         "sidc": prop("sidc"),
         "symbol": js("(p) => ({ uniqueDesignation: p.name })"),

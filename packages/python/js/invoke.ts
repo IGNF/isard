@@ -21,8 +21,15 @@ const MODULES: Record<string, () => Promise<object>> = {
   'isard/formats': () => import('isard/formats'),
   'isard/projections': () => import('isard/projections'),
   'isard/military': () => import('isard/military'),
-  // milsymbol (MIT), which `isard/military`'s symbols are drawn with: `{ $isard: 'milsymbol:default' }`
-  milsymbol: () => import('milsymbol'),
+  // milsymbol (MIT) as the provider `isard/military`'s symbols are drawn by: `{ $isard: 'milsymbol:provider' }`
+  milsymbol: async () => {
+    const [{ default: milsymbol }, { milsymbolProvider }] = await Promise.all([
+      import('milsymbol'),
+      import('isard/military'),
+    ]);
+
+    return { provider: milsymbolProvider(milsymbol) };
+  },
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
