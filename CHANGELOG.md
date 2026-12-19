@@ -83,6 +83,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   (`viewshed`). `isard-rhi` blends by maximum (`Blend::Max`). The shaders publish a first hook, `filter_color`
   (`shaders/shared/filter.wgsl`): a filter over the frame whose color a module fills, the viewshed's tint and volume
   the first two.
+- Military symbols drawn in Rust, without milsymbol: `isard_layers::defense::symbols::image(sidc, size)` gives a
+  symbol of MIL-STD-2525 or APP-6 as an image (RGBA and its anchor) from its code, natively and, through the new
+  module `isard_military_symbols_bg.wasm` (`symbolImage`), in a browser. The frames, icons and modifiers are tables
+  written from milsymbol (MIT) by `scripts/dev/military-symbols.ts`, the icons' letters Arimo's outlines, the
+  rasterizer `tiny-skia`. First increment: MIL-STD-2525C's letter codes and MIL-STD-2525D and APP-6D's 20-digit
+  codes of the units, equipment, installations, air, sea and subsurface symbols, their affiliations, the present and
+  planned statuses, the echelons, headquarters, task force, feint and mobility; the text fields come later
+  (`crates/domain/layers/README.md`). Checked against milsymbol's rendering of 487 codes. The SDK's
+  `addMilitarySymbols` still asks milsymbol: the module is not connected yet.
 
 ### Changed
 
@@ -91,9 +100,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   for a style's missing image, in place of `milsymbol`. milsymbol is its web implementation:
   `addMilitarySymbols(map, { provider: milsymbolProvider(ms), … })` (Python: `ref("milsymbol:provider")`). A code the
   provider does not draw is absent. A symbol's `size` is the layer's only (no longer overridden by `symbol`'s
-  fields). Natively the same contract is the trait `isard_layers::defense::symbols::SymbolImageProvider`; without a
+  fields). Natively the same contract is the trait `isard_layers::defense::symbol_images::SymbolImageProvider`,
+  which isard's own symbols fulfil (`defense::symbols::DrawnSymbols`, feature `military-symbols`); without a
   provider the symbols are absent. What the layer chooses (the image's name, the size asked, the icon's offset) is
-  Rust's (`isard-layers::defense::symbols`), `addMilitarySymbols` and `addTacticalGraphics` are declared in Rust and
+  Rust's (`isard-layers::defense::symbol_images`), `addMilitarySymbols` and `addTacticalGraphics` are declared in Rust and
   generated (wasm-facade's new pattern `layer_group`: feature layers added together with ready-made options). The
   types `MilitaryHost`, `TacticalHost` and `MilsymbolOptions` are gone (the functions take what they use of the map,
   `Pick<GeoMap, …>`); `MilitarySymbolImage` and `MilitarySymbolProvider` are new.
@@ -702,6 +712,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   messages of an observer without its position are the engine's (an `Error`, it was a `TypeError`). The analysis
   declares a frame's passes as plain data (`Settings::frame`) and draws nothing; the wgpu engine's own viewshed
   (pipelines, groups, 814 lines) is deleted.
+- The basemap workers no longer load the geodesy module nor register the page's CRSs (the messages `geodesy` and
+  `crs`, the module's `registerCrsDefinitions` and `isComputedCrs`): nothing in a worker has used them since the
+  reprojected rasters and the vector tiles of another grid are made in Rust. A basemap worker is 1.8 KB smaller
+  gzipped, the geodesy module 3.1 KB.
 
 ### Added
 

@@ -10,7 +10,6 @@
 //! - `draw`: what the draw lists of the renderer (`isard_graphic_engine::renderer`) take from the camera and the tiles:
 //!   the view's uniforms, a layer's anchor over the ground, the page's effects
 //! - `raster`: what a raster layer's mask leaves of a tile (slice 15)
-//! - `mesh`: polygons, lines, points and volumes made ready for the GPU
 //!
 //! The trades, one folder each (the trades and what each may use: `docs/contribute/domain.md`, checked by
 //! `scripts/lint/trades.ts`):
@@ -22,6 +21,5 @@
 pub mod data;
 pub mod draw;
 pub mod loading;
-pub mod mesh;
 pub mod raster;
 pub mod view;

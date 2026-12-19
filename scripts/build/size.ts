@@ -309,6 +309,17 @@ export const BUDGETS = {
   //      the SDK's TypeScript reader gone from the page and the workers; out of the archives module, so that a
   //      PMTiles or MBTiles file never downloads or compiles the JPEG decoder
   'isard_nitf_bg.wasm': 110.6,
+  /** The military symbols module (bindings/military-symbols: a symbol of MIL-STD-2525 or APP-6 drawn as an image
+   * from its code by `isard-layers::defense::symbols`), to be loaded with the first symbol a map draws without
+   * milsymbol; nothing loads it yet (the port « SIDC → image » of slice 23.4 will) */
+  // 575.7 set with the module: 548.3 KB measured (3084 KB raw). Its tables were most of it (milsymbol's frames, icons
+  //      and modifiers as JSON, 2.4 MB raw, and Arimo's outlines for the icons' letters), then serde_json that read
+  //      them and tiny-skia that fills and strokes; a file of its own so that no other map downloads them, where
+  //      milsymbol's own bundle is 862 KB raw
+  // 539.5 the tables as bytes read in one pass (`data/defense/symbols.bin`, 2.3 MB raw, 302 KB gzipped, and
+  //      `glyphs.bin`, 40 KB gzipped), serde_json gone from the module: 513.8 KB measured (2752 KB raw); done for
+  //      the first symbol's time (natively 8.1 ms before, 1.6 ms after), the bytes come with it          -36.2
+  'isard_military_symbols_bg.wasm': 539.5,
   /** The regrid module (bindings/regrid: a Web Mercator vector tile made from the tiles of a source in another grid by
    * `isard-layers::vector_tiles::regrid`), loaded by a basemap worker with the first such tile */
   // 90.0 set with the module (slice 13.5): 85.7 KB measured (the vector tiles' reader and writer, isard-geodesy's
@@ -343,16 +354,19 @@ export const BUDGETS = {
   //     isard-geodesy's built-in projections and `xyz::reprojection`'s zooms), in place of the reprojection module
   //     embedded in the package (29.3 KB, gone): 174.1 KB measured                                            +28.8
   'isard_services_bg.wasm': 182.8,
-  /** The geodesy module (bindings/geodesy on crates/domain/geodesy: the CRSs' projections, their names and the
-   * parameters of proj4 definitions, `geodesy/geodesy.api.ts` on it), embedded in base64 in a module of the package
-   * and compiled at its first CRS, with its bindings */
+  /** The geodesy module (bindings/geodesy on crates/domain/geodesy: the CRSs' projections and their names,
+   * `geodesy/geodesy.api.ts` on it), embedded in base64 in a module of the package and compiled at its first CRS, with
+   * its bindings */
   // 32  set at the single implementation of the projections (#499): 30.4 KB measured (20 KB of WebAssembly, 27
   //     in base64, its bindings 3)
   // 68  the SDK's CRSs generated from bindings/geodesy (slice 10.2): the proj4 reader (numbers parsed, its errors
   //     written), the registry of names and the application's objects, the class `Crs`                      +34.6
   // 47.5 the proj4 reader moved to the texts module, which hands this one a definition's parameters: 45.2 KB
   //      measured (its WebAssembly 69 KB raw, the registry of names and the class `Crs`; main's 49.6)       -20.5
-  isard_geodesy: 47.5,
+  // 43.9 the proj4 definitions no longer kept for the basemap workers, which load no geodesy module since slice 13
+  //      (`registerCrsDefinitions`, `crsDefinitionNames`, `crsDefinitionParameters`, `crsDefinitionCount` and
+  //      `isComputedCrs` gone): 41.8 KB measured                                                             -3.6
+  isard_geodesy: 43.9,
   /** The geodesy texts module (bindings/geodesy-texts on crates/domain/geodesy: MGRS written and read, a .prj's CRS,
    * a proj4 definition's parameters), embedded in base64 in a module of the package and compiled at the first MGRS,
    * .prj or proj4 call, with its bindings */
@@ -567,7 +581,9 @@ export const BUDGETS = {
   //      and NITF among them; `resample.ts` gone), 24.7 KB measured                                         -11.9
   // 22.8 the vector tiles of another grid recomposed in Rust (slice 13.5: `regrid.ts`, `clip.ts`, `mvt-writer.ts` and
   //      the geodesy module's glue out of the workers; 21.7 KB measured)                                       -3.2
-  'basemap.worker.js': 22.8,
+  // 20.9 the geodesy module no longer loaded nor the page's CRSs registered (the messages `geodesy` and `crs` gone:
+  //      nothing in a worker used them since slice 13), 19.9 KB measured                                      -1.9
+  'basemap.worker.js': 20.9,
   /** The decoding jobs as a file for a page without decoding workers (`workers: false`), loaded by URL when its first
    * job is asked for; the same code as `decoder.worker.js`, plus the module that hands the jobs to the page */
   // 8.1  set when the page's decoding jobs became a file of their own, out of the viewer's and the demo's bundles
@@ -637,6 +653,7 @@ export const checkSizes = (): boolean => {
     'isard_vector_tiles_bg.wasm': ['isard_vector_tiles_bg.wasm'],
     'isard_archives_bg.wasm': ['isard_archives_bg.wasm'],
     'isard_nitf_bg.wasm': ['isard_nitf_bg.wasm'],
+    'isard_military_symbols_bg.wasm': ['isard_military_symbols_bg.wasm'],
     'isard_regrid_bg.wasm': ['isard_regrid_bg.wasm'],
     'isard_grid_bg.wasm': ['isard_grid_bg.wasm'],
     'isard_coordinate_grids_bg.wasm': ['isard_coordinate_grids_bg.wasm'],

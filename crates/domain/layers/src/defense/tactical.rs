@@ -9,6 +9,8 @@
 use glam::DVec2;
 use serde::{Deserialize, Serialize};
 
+use super::sidc::Sidc;
+
 /// The Earth's mean radius, metres
 const EARTH_RADIUS: f64 = 6_371_008.8;
 
@@ -137,34 +139,37 @@ fn echelon_of(amplifier: &str) -> Option<&'static str> {
 
 /// A SIDC read, in either form; none for a graphic not drawn here
 fn decode(sidc: &str) -> Option<Decoded> {
-    let code: Vec<char> = sidc.trim().to_uppercase().chars().collect();
-    // The characters `from` to `to` (excluded), as many as the code has
-    let part = |from: usize, to: usize| -> String { code.iter().take(to).skip(from).collect() };
+    // The character at a place of the code, which `Sidc::read` made ASCII and of its full length
+    let at = |code: &str, index: usize| char::from(code.as_bytes()[index]);
 
-    if code.len() == 20 && code.iter().all(char::is_ascii_digit) {
-        if part(4, 6) != "25" {
-            return None;
+    match Sidc::read(sidc)? {
+        Sidc::Digits(code) => {
+            if &code[4..6] != "25" {
+                return None;
+            }
+
+            Some(Decoded {
+                kind: kind_of_entity(&code[10..16])?,
+                identity: identity_of_digit(at(&code, 3)),
+                // Its status: 1 planned or anticipated
+                planned: at(&code, 6) == '1',
+                echelon: echelon_of(&code[8..10]),
+            })
         }
+        Sidc::Letters(code) => {
+            if !code.starts_with('G') {
+                return None;
+            }
 
-        return Some(Decoded {
-            kind: kind_of_entity(&part(10, 16))?,
-            identity: identity_of_digit(code[3]),
-            // Its status: 1 planned or anticipated
-            planned: code[6] == '1',
-            echelon: echelon_of(&part(8, 10)),
-        });
+            Some(Decoded {
+                kind: kind_of_function(&code[4..10])?,
+                identity: identity_of_affiliation(at(&code, 1)),
+                // Its status: A anticipated or planned
+                planned: at(&code, 3) == 'A',
+                echelon: None,
+            })
+        }
     }
-    if code.first() != Some(&'G') {
-        return None;
-    }
-
-    Some(Decoded {
-        kind: kind_of_function(&part(4, 10))?,
-        identity: identity_of_affiliation(code[1]),
-        // Its status: A anticipated or planned
-        planned: code[3] == 'A',
-        echelon: None,
-    })
 }
 
 /// What a graphic says beside its geometry

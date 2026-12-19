@@ -5,7 +5,7 @@
 //! facade reading them back (`defense/module.api.ts`); the images a layer of military symbols asked its provider for
 //! are kept here (`MilitarySymbolImages`, read by `defense/symbols.ts`).
 
-use isard_layers::defense::symbols::{Symbol, SymbolImages};
+use isard_layers::defense::symbol_images::{Symbol, SymbolImages};
 use isard_layers::defense::tactical::{self, TacticalGraphic, TacticalOptions};
 use wasm_bindgen::prelude::*;
 
@@ -80,7 +80,7 @@ pub fn merge_tactical(
     Ok(json(&tactical::merge(graphics.into_iter().flatten())))
 }
 
-/// The images a layer of military symbols has asked its provider for (`isard-layers::defense::symbols`): the page
+/// The images a layer of military symbols has asked its provider for (`isard-layers::defense::symbol_images`): the page
 /// asks the provider what is `missing`, tells here what it drew (`keep`), then reads each feature's icon (`icons`).
 /// Freed with its layer
 #[wasm_bindgen(js_name = MilitarySymbolImages)]

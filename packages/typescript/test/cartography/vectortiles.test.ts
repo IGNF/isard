@@ -5,7 +5,6 @@ import { patternPlaces } from '../../src/cartography/vectortiles/companions.ts';
 import type { LoadedStyle } from '../../src/cartography/vectortiles/style.ts';
 import { VectorTiles } from '../../src/cartography/vectortiles.ts';
 import type { BasemapRequest, BasemapWork, TileVectors } from '../../src/decoding/basemap/protocol.ts';
-import { geodesy } from '../../src/geodesy/module.ts';
 import { BasemapWorkers, type PoolWorker } from '../../src/map/workerpool.ts';
 import type { GeoMap } from '../../src/map.ts';
 import type { Style } from '../../src/style/vectorstyle.ts';
@@ -18,13 +17,10 @@ class FakeWorker {
   onmessage: PoolWorker['onmessage'] = null;
   onerror: PoolWorker['onerror'] = null;
   onmessageerror: PoolWorker['onmessageerror'] = null;
-  /** The page's geodesy module (`loadGeodesy`), once compiled */
-  geodesy?: WebAssembly.Module;
   /** Where the modules beside the vector tiles one are, told at start once an earlier test has set it (`modules`) */
   modules?: string;
   postMessage(message: BasemapRequest) {
-    if (message.type === 'geodesy') this.geodesy = message.module;
-    else if (message.type === 'modules') this.modules = message.url;
+    if (message.type === 'modules') this.modules = message.url;
     else this.messages.push(message);
   }
   terminate() {}
@@ -51,10 +47,7 @@ describe('workers', () => {
 
     pool.broadcast({ type: 'init', key: 'v0:r0', tiles: 't', maxzoom: 14, layers: [] });
     pool.broadcast({ type: 'drop', key: 'v0:r0' });
-    // A CRS compiles the geodesy module: each worker given it (its bundle has not the bytes)
-    geodesy();
     workers.forEach((w) => {
-      expect(w.geodesy).toBeInstanceOf(WebAssembly.Module);
       expect(w.messages[0]).toMatchObject({ type: 'init', workers: 3 });
       expect(w.messages[1]).toEqual({ type: 'drop', key: 'v0:r0' });
     });

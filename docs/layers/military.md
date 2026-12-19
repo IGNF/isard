@@ -49,10 +49,12 @@ units.remove();
 - The symbols are decluttered as labels are: one that would overlap another waits until the camera makes room. To show
   them all, set `overlap: true`.
 
-Natively the contract is the same, a trait: `isard_layers::defense::symbols::SymbolImageProvider` (a SIDC, a size and
-the fields in, `SymbolImage` out), given by the application; `SymbolImages::resolve` asks it for a layer's missing
-images and gives each point's icon. Without a provider nothing is asked and nothing is reported: the symbols are
-simply absent. The native application (`apps/native`) has no provider of its own and draws no military symbols yet.
+Natively the contract is the same, a trait: `isard_layers::defense::symbol_images::SymbolImageProvider` (a SIDC, a
+size and the fields in, `SymbolImage` out), given by the application; `SymbolImages::resolve` asks it for a layer's
+missing images and gives each point's icon. Without a provider nothing is asked and nothing is reported: the symbols
+are simply absent. isard's own symbols are such a provider (`isard_layers::defense::symbols::DrawnSymbols`, feature
+`military-symbols`: the symbol from its code, its fields not drawn). The native application (`apps/native`) gives
+none yet and draws no military symbols.
 
 ## Tactical graphics
 

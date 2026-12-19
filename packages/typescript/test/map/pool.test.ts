@@ -10,13 +10,10 @@ class FakeWorker {
   onmessage: PoolWorker['onmessage'] = null;
   onerror: PoolWorker['onerror'] = null;
   onmessageerror: PoolWorker['onmessageerror'] = null;
-  /** The page's geodesy module (`loadGeodesy`), once compiled */
-  geodesy?: WebAssembly.Module;
   /** Where the modules are, as the pool said when it started the worker (whatever map another test left it) */
   modules?: string;
   postMessage(message: BasemapRequest) {
-    if (message.type === 'geodesy') this.geodesy = message.module;
-    else if (message.type === 'modules') this.modules = message.url;
+    if (message.type === 'modules') this.modules = message.url;
     else this.messages.push(message);
   }
   terminate() {

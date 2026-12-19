@@ -130,6 +130,12 @@ const MODULES: { name: string; crate: string; cargo: string[]; bindgen?: string[
     why: "the images of a NITF file and their tiles made from its blocks (isard-layers' xyz::nitf, through bindings/nitf), in the page or a basemap worker, with the first NITF file",
   },
   {
+    name: 'isard_military_symbols',
+    crate: 'isard_bindings_military_symbols',
+    cargo: ['-p', 'isard-bindings-military-symbols'],
+    why: "a military symbol of MIL-STD-2525 or APP-6 drawn as an image from its code (isard-layers' defense::symbols, through bindings/military-symbols), in the page, with the first symbol drawn without milsymbol",
+  },
+  {
     name: 'isard_grid',
     crate: 'isard_bindings_fields',
     cargo: ['-p', 'isard-bindings-fields'],
@@ -254,12 +260,12 @@ EMBEDDED.forEach((name) => {
   );
 });
 
-/** The workers' bundles without the geodesy and features modules' bytes: the page sends them its compiled modules
- * (`loadGeodesy`, `compiledFeaturesModule`) */
+/** The workers' bundles without the features module's bytes: the page sends them its compiled module
+ * (`compiledFeaturesModule`) */
 const withoutEmbeddedBytes: Bun.BunPlugin = {
   name: 'without-embedded-bytes',
   setup: (build) => {
-    build.onResolve({ filter: /isard_(geodesy(_texts)?|features)_wasm\.js$/ }, () => ({
+    build.onResolve({ filter: /isard_features_wasm\.js$/ }, () => ({
       path: 'embedded-bytes',
       namespace: 'stub',
     }));
@@ -287,7 +293,7 @@ const bundle = async (entries: string[], outdir: string, options: { split?: bool
     join(root, pkg, 'src/workers/basemap.worker.ts'),
     join(root, pkg, 'src/workers/decoder.page.ts'),
   ];
-  // Workers on their own (a worker cannot share the page's chunks, nor needs the geodesy module's bytes), entry points
+  // Workers on their own (a worker cannot share the page's chunks), entry points
   // split or not; the decoding jobs for a page without workers beside them, loaded by URL when first needed
   const builds = [
     Bun.build({

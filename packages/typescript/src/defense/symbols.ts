@@ -1,7 +1,7 @@
 /**
  * The military symbols' images (`addMilitarySymbols`, `defense/symbols.api.ts`), the page's side: the application's
  * provider called for the images the layer misses, each handed to the map's images. Which images are missing, their
- * names, the size asked and each feature's icon are the defense module's (`isard-layers::defense::symbols`).
+ * names, the size asked and each feature's icon are the defense module's (`isard-layers::defense::symbol_images`).
  */
 
 import { type FeatureData, featuresOf } from '../data/features.ts';

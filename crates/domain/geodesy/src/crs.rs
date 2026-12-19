@@ -261,7 +261,7 @@ pub fn grid_north_of(forward: impl Fn(DVec2) -> DVec2, inverse: impl Fn(DVec2) -
 /// A CRS as the parameters it is made from: what a proj4 definition says (`proj4::parameters`), the same families and
 /// numbers as the SDK's projection constructors take (`lambertConformalConic`…), angles in degrees, lengths in metres.
 /// The SDK reads a definition in its texts module and hands these, as numbers (`numbers`, `from_numbers`), to the
-/// geodesy module and to the workers, which then read no text
+/// geodesy module, which then reads no text
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum CrsParameters {
     /// Longitudes and latitudes
@@ -523,7 +523,7 @@ impl<A> Registry<A> {
         self.registered(name).or_else(|| Crs::from_name(name).map(Named::Crs))
     }
 
-    /// The built-in CRS of a name not registered (what the workers know without the page)
+    /// The built-in CRS of a name not registered (its EPSG code is the CRS)
     #[must_use]
     pub fn built_in(&self, name: &str) -> Option<Crs> {
         if self.registered(name).is_some() {

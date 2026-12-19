@@ -30,8 +30,7 @@ const volumes = map.addVolumes({
 | `Point`, `MultiPoint` | a circle of `radius` metres round each point (72 points on the sphere) |
 | `LineString`, `MultiLineString` | a corridor of `width` metres across along each line, its ends round |
 
-`volumeShapes(feature, style, index)` gives the polygons a feature makes. `circleRing(center, radius)` gives one
-circle as a ring of positions.
+`circleRing(center, radius)` gives one circle as a ring of positions.
 
 ## Floors and ceilings
 
