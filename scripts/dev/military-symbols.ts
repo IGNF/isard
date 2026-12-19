@@ -127,11 +127,12 @@ const absolutePath = (d: string): string => {
   let previous = '';
   const number = () => Number(tokens[at++]);
   /** A smooth curve's missing control point: the previous curve's, mirrored, when it was of the same family */
-  const mirrored = (family: string) => (family.includes(previous) ? [2 * x - controlX, 2 * y - controlY] : [x, y]);
+  const mirrored = (family: string): [number, number] =>
+    family.includes(previous) ? [2 * x - controlX, 2 * y - controlY] : [x, y];
   const emit = (letter: string, ...numbers: number[]) => out.push(letter, ...numbers.map((n) => String(round(n))));
 
   while (at < tokens.length) {
-    if (/^[a-zA-Z]$/.test(tokens[at])) command = tokens[at++];
+    if (/^[a-zA-Z]$/.test(tokens[at] ?? '')) command = tokens[at++] ?? command;
 
     const relative = command === command.toLowerCase();
     const [ox, oy] = relative ? [x, y] : [0, 0];
@@ -153,7 +154,7 @@ const absolutePath = (d: string): string => {
       y = oy + number();
       emit('L', x, y);
     } else if (upper === 'C' || upper === 'S') {
-      const [ax, ay] = upper === 'C' ? [ox + number(), oy + number()] : mirrored('CS');
+      const [ax, ay]: [number, number] = upper === 'C' ? [ox + number(), oy + number()] : mirrored('CS');
 
       [controlX, controlY] = [ox + number(), oy + number()];
       [x, y] = [ox + number(), oy + number()];
@@ -206,11 +207,11 @@ const color = (css: string, opacity: number): string => {
   let [r, g, b, a] = [0, 0, 0, 1];
 
   if (rgb) {
-    [r, g, b, a = 1] = rgb[1].split(',').map(Number);
+    [r = 0, g = 0, b = 0, a = 1] = (rgb[1] ?? '').split(',').map(Number);
   } else if (/^#[0-9a-f]{6}$/.test(text)) {
-    [r, g, b] = [1, 3, 5].map((i) => Number.parseInt(text.slice(i, i + 2), 16));
+    [r = 0, g = 0, b = 0] = [1, 3, 5].map((i) => Number.parseInt(text.slice(i, i + 2), 16));
   } else if (/^#[0-9a-f]{3}$/.test(text)) {
-    [r, g, b] = [1, 2, 3].map((i) => Number.parseInt(text[i] + text[i], 16));
+    [r = 0, g = 0, b = 0] = [1, 2, 3].map((i) => Number.parseInt(text.charAt(i).repeat(2), 16));
   } else if (NAMED[text]) {
     return color(`#${NAMED[text]}`, opacity);
   } else {
@@ -414,8 +415,15 @@ const partIndex = (part: (m: unknown) => any, symbol: any): number => {
   return parts.index([drawIndex(pre), drawIndex(post), [bbox.x1, bbox.y1, bbox.x2, bbox.y2].map((n) => n ?? null)]);
 };
 
+/** A value per row, or one value when the rows all have the same */
+type Row = number | number[];
+
 /** A row with a single value when all its values are the same */
-const packed = (row: number[]): number | number[] => (row.every((v) => v === row[0]) ? row[0] : row);
+const packed = (row: number[]): Row => {
+  const [first] = row;
+
+  return first !== undefined && row.every((value) => value === first) ? first : row;
+};
 
 const symbolOf = (sidc: string) => new ms.Symbol(sidc, { size: 100 });
 
@@ -500,7 +508,9 @@ symbolOf('SFGPUCI--------');
 const letterIcons: Record<string, unknown> = Object.values<{ letterSIDC?: { icons: object } }>(ms._iconCache).find(
   (cache) => cache.letterSIDC,
 )?.letterSIDC?.icons as Record<string, unknown>;
-const letterCodes = Object.keys(letterIcons).filter((code) => LETTER_SCHEMES.includes(code[0]) && code.length === 10);
+const letterCodes = Object.keys(letterIcons).filter(
+  (code) => LETTER_SCHEMES.includes(code.charAt(0)) && code.length === 10,
+);
 
 // A scheme and dimension without a function: the frame alone
 for (const pair of new Set(letterCodes.map((code) => code.slice(0, 4)))) letterCodes.push(`${pair}------`);
@@ -551,20 +561,25 @@ for (const set of SYMBOL_SETS) {
 
     const [cache] = Object.values<{
       iconParts: Record<string, unknown>;
-      numberSIDC: { symbolSet: Record<string, never> };
+      numberSIDC: { symbolSet: Record<string, Record<string, Record<string, unknown>>> };
     }>(ms._iconCache);
 
-    return { ...(cache.numberSIDC.symbolSet[set] as Record<string, Record<string, unknown>>), parts: cache.iconParts };
+    if (!cache) throw new Error(`milsymbol kept no icons for the set ${set}`);
+
+    const of: Record<string, Record<string, unknown>> = cache.numberSIDC.symbolSet[set] ?? {};
+
+    return { icons: of.icons ?? {}, m1: of.m1 ?? {}, m2: of.m2 ?? {}, bbox: of.bbox ?? {}, parts: cache.iconParts };
   });
+  const first = tables[0] as (typeof tables)[number];
   // The icon of each code of a table, by row
   const rowsOf = (name: 'm1' | 'm2') =>
     Object.fromEntries(
       // The codes of three digits are those of MIL-STD-2525E's longer codes, not read here
-      Object.keys(tables[0][name])
+      Object.keys(first[name] ?? {})
         .filter((code) => code.length === 2)
         .flatMap((code) => {
           try {
-            return [[code, packed(tables.map((each) => drawIndex(each[name][code])))]];
+            return [[code, packed(tables.map((each) => drawIndex(each[name]?.[code])))]];
           } catch (error) {
             if (!(error instanceof Undrawn)) throw error;
             undrawn.push(`${set} ${name} ${code}`);
@@ -575,7 +590,7 @@ for (const set of SYMBOL_SETS) {
     );
   const entities: Record<string, unknown> = {};
 
-  for (const entity of ['000000', ...Object.keys(tables[0].icons)]) {
+  for (const entity of ['000000', ...Object.keys(first.icons ?? {})]) {
     const frames: number[] = [];
     const modifiers: number[] = [];
     const icons: number[] = [];
@@ -605,19 +620,19 @@ for (const set of SYMBOL_SETS) {
     m2: rowsOf('m2'),
     // The boxes of the icons larger than the frame's octagon
     boxes: Object.fromEntries(
-      Object.entries(tables[0].bbox as Record<string, Record<string, number>>).map(([entity, box]) => [
+      Object.entries(first.bbox as Record<string, Record<string, number>>).map(([entity, box]) => [
         entity,
         [box.x1 ?? 100, box.y1 ?? 100, box.x2 ?? 100, box.y2 ?? 100],
       ]),
     ),
     // What an entity's last two digits 95 to 98 add: headquarters, division, corps and theatre support
     support: Object.fromEntries(
-      [
-        ['95', 'GR.IC.FF.HEADQUARTERS OR HEADQUARTERS ELEMENT'],
-        ['96', 'GR.IC.FF.DIVISION AND BELOW SUPPORT'],
-        ['97', 'GR.IC.FF.CORPS SUPPORT'],
-        ['98', 'GR.IC.FF.THEATRE SUPPORT'],
-      ].map(([digits, name]) => [digits, packed(tables.map((each) => drawIndex(each.parts[name])))]),
+      Object.entries({
+        '95': 'GR.IC.FF.HEADQUARTERS OR HEADQUARTERS ELEMENT',
+        '96': 'GR.IC.FF.DIVISION AND BELOW SUPPORT',
+        '97': 'GR.IC.FF.CORPS SUPPORT',
+        '98': 'GR.IC.FF.THEATRE SUPPORT',
+      }).map(([digits, name]) => [digits, packed(tables.map((each) => drawIndex(each.parts[name])))]),
     ),
   };
 }
@@ -653,8 +668,16 @@ if (undrawn.length)
 
 // ---- Checked: codes at random, whole and from the tables ----
 
-type Box = (number | null)[];
+type Box = [number | null, number | null, number | null, number | null];
 type Part = [number, number, Box];
+/** A symbol set's tables as written above */
+interface SetTables {
+  entities: Record<string, [number, Row, Row]>;
+  m1: Record<string, Row>;
+  m2: Record<string, Row>;
+  boxes: Record<string, Box>;
+  support: Record<string, Row>;
+}
 
 /** A symbol from the tables, as `defense::symbols` composes it: the parts in milsymbol's order (frame, icon,
  * modifier, affiliation's letter), what each draws first in reverse order, then what each draws after */
@@ -663,7 +686,7 @@ const composed = (list: (Part | undefined)[], anchor: number[]) => {
   const shapes = [...drawn.map((part) => part[0]).reverse(), ...drawn.map((part) => part[1])].flatMap((index) =>
     index === NONE ? [] : data.draws[index],
   );
-  const box = [100, 100, 100, 100];
+  const box: [number, number, number, number] = [100, 100, 100, 100];
 
   for (const [, , [x1, y1, x2, y2]] of drawn) {
     if (x1 !== null && x1 <= box[0]) box[0] = x1;
@@ -672,7 +695,7 @@ const composed = (list: (Part | undefined)[], anchor: number[]) => {
     if (y2 !== null && y2 >= box[3]) box[3] = y2;
   }
 
-  const [x, y] = anchor.length ? anchor : [100, 100];
+  const [x = 100, y = 100] = anchor;
 
   return JSON.stringify([
     shapes.map(({ n: _, ...shape }: Shape) => shape),
@@ -682,7 +705,7 @@ const composed = (list: (Part | undefined)[], anchor: number[]) => {
   ]);
 };
 const partOf = (index: number): Part | undefined => (index === NONE ? undefined : data.parts[index]);
-const at = (row: number | number[], index: number) => (typeof row === 'number' ? row : row[index]);
+const at = (row: Row, index: number): number => (typeof row === 'number' ? row : (row[index] ?? NONE));
 /** A shape under one more transform, its stroke as wide as milsymbol was told (its `_scale` with its third argument
  * sets the width again from the one given, whatever a scaled group inside the icon had made of it) */
 const moved = ({ m, n, ...shape }: Shape, scale: number, x: number, y: number): Shape => {
@@ -701,7 +724,7 @@ const random = (below: number) => {
 
   return seed % below;
 };
-const pick = <T>(list: T[]): T => list[random(list.length)];
+const pick = <T>(list: T[]): T => list[random(list.length)] as T;
 const failures: string[] = [];
 const compare = (sidc: string, ours: string) => {
   // milsymbol's icons start afresh: making an equipment's icon smaller writes the new stroke width into the icon it
@@ -732,9 +755,9 @@ for (let i = 0; i < 4000; i++) {
   const code = pick(drawnCodes);
   const row = random(letterRows);
   const modifier = pick(usedModifiers);
-  const [frameRow, icons, modifierSets] = letters[code] as [number, number | number[], number | number[]];
+  const [frameRow, icons, modifierSets] = letters[code] as [number, Row, Row];
   const frame = data.letters.frameRows[frameRow][row * 2];
-  const [modifierPart, ...anchor] = letterModifiers[`${at(modifierSets, row)}:${modifier}`] ?? [NONE];
+  const [modifierPart = NONE, ...anchor] = letterModifiers[`${at(modifierSets, row)}:${modifier}`] ?? [NONE];
 
   compare(
     letterSidc(code, row, modifier),
@@ -754,19 +777,15 @@ const usedAmplifiers = [...new Set(Object.keys(numberModifiers).map((key) => key
 
 for (let i = 0; i < 4000; i++) {
   const set = pick(SYMBOL_SETS);
-  const of = sets[set] as Record<string, Record<string, number | number[]>>;
+  const of = sets[set] as SetTables;
   const entity = pick(Object.keys(of.entities));
   const row = random(numberRows);
   const amplifier = pick(usedAmplifiers);
   const m1 = random(3) ? '00' : (pick(Object.keys(of.m1)) ?? '00');
   const m2 = random(3) ? '00' : (pick(Object.keys(of.m2)) ?? '00');
-  const [frameRow, icon, modifierSets] = of.entities[entity] as unknown as [
-    number,
-    number | number[],
-    number | number[],
-  ];
+  const [frameRow, icon, modifierSets] = of.entities[entity] as [number, Row, Row];
   const frame = data.numbers.frameRows[frameRow][row * 2];
-  const [modifierPart, ...anchor] = numberModifiers[`${at(modifierSets, row)}:${amplifier}`] ?? [NONE];
+  const [modifierPart = NONE, ...anchor] = numberModifiers[`${at(modifierSets, row)}:${amplifier}`] ?? [NONE];
   const shapesOf = (index: number): Shape[] => (index === NONE ? [] : data.draws[index]);
   let main = shapesOf(at(icon, row));
 
@@ -778,15 +797,16 @@ for (let i = 0; i < 4000; i++) {
     else main = main.map((shape) => moved(shape, 1, 0, 0));
   }
 
-  const support = of.support[entity.slice(4)] === undefined ? [] : shapesOf(at(of.support[entity.slice(4)], row));
+  const supportRow = of.support[entity.slice(4)];
+  const support = supportRow === undefined ? [] : shapesOf(at(supportRow, row));
   const shapes = [
     ...main,
     ...support,
-    ...(m1 === '00' ? [] : shapesOf(at(of.m1[m1], row))),
-    ...(m2 === '00' ? [] : shapesOf(at(of.m2[m2], row))),
+    ...(m1 === '00' ? [] : shapesOf(at(of.m1[m1] ?? NONE, row))),
+    ...(m2 === '00' ? [] : shapesOf(at(of.m2[m2] ?? NONE, row))),
   ];
   const iconPart: Part | undefined = shapes.length
-    ? [NONE, draws.index(shapes), (of.boxes[entity] as number[] | undefined) ?? [50, 50, 150, 150]]
+    ? [NONE, draws.index(shapes), of.boxes[entity] ?? [50, 50, 150, 150]]
     : undefined;
 
   // The check's own draws were added after `data.draws` was taken: read them from the table

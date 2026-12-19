@@ -27,7 +27,7 @@ const SIZE = 40;
 const WIDTH = 2048;
 
 const every = <T>(list: T[], step: number) => list.filter((_, i) => i % step === 0);
-const turn = <T>(list: T[], i: number): T => list[i % list.length];
+const turn = <T>(list: T[], i: number): T => list[i % list.length] as T;
 
 // Letter codes: echelons (A to M), headquarters, task force and feint (first letter A to G), installation, mobility
 const LETTER_MODIFIERS = [
@@ -84,8 +84,9 @@ await page.addScriptTag({ path: sdk.resolve('milsymbol') });
 
 const drawn = await page.evaluate(
   async (sidcs: string[], size: number, atlasWidth: number) => {
-    // biome-ignore lint/suspicious/noExplicitAny: milsymbol on the page
-    const ms = (globalThis as any).ms;
+    // The page's own names: these scripts are typed without a browser's
+    // biome-ignore lint/suspicious/noExplicitAny: milsymbol and the DOM on the page
+    const { ms, document, Image } = globalThis as any;
     const symbols = sidcs.map((sidc) => {
       // Each symbol from a milsymbol that starts afresh: making an equipment's icon smaller leaves its stroke width
       // in the icons milsymbol keeps, and the symbols drawn after would depend on those drawn before

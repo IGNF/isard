@@ -42,7 +42,7 @@ const FAR_TOLERANCE: f64 = 0.055;
 
 /// A pixel with its color multiplied by its opacity, as the two images are compared: a transparent pixel has no
 /// color to differ by
-fn premultiplied(pixel: &[u8; 4]) -> [f64; 4] {
+fn premultiplied(pixel: [u8; 4]) -> [f64; 4] {
     let alpha = f64::from(pixel[3]) / 255.0;
 
     [
@@ -104,7 +104,7 @@ fn the_symbols_are_milsymbols_within_the_tolerance() {
             let drawn = &ours.rgba[(row * case.width * 4) as usize..((row + 1) * case.width * 4) as usize];
 
             for (ours, recorded) in drawn.as_chunks::<4>().0.iter().zip(recorded.as_chunks::<4>().0) {
-                let (ours, recorded) = (premultiplied(ours), premultiplied(recorded));
+                let (ours, recorded) = (premultiplied(*ours), premultiplied(*recorded));
                 let differences = [0, 1, 2, 3].map(|channel| (ours[channel] - recorded[channel]).abs());
 
                 sum += differences.iter().sum::<f64>() / 4.0;
