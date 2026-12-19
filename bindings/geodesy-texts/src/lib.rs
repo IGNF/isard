@@ -7,8 +7,7 @@
 //! - `mgrs`: UTM and MGRS, a position written and read (`toMgrs`, `fromMgrs`, `toUtm`…)
 //! - `prj`: what a `.prj` (any WKT CRS) says (`readWkt`): the code it names, or the projection of its parameters, which
 //!   the SDK makes with the geodesy module
-//! - `proj4`: a proj4 definition's parameters (`readProj4`), which `registerCrs` hands the geodesy module and the page
-//!   sends to the workers
+//! - `proj4`: a proj4 definition's parameters (`readProj4`), which `registerCrs` hands the geodesy module
 
 mod coordinates;
 mod mgrs;

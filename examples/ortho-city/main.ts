@@ -3,7 +3,7 @@
  * (OpenFreeMap's Liberty, drawn as geometry by `vectors()`) around the Louvre. The orthophotos are a raster layer off
  * the ground (`ground: false`: its tiles load as the ground's would, drawn on the buildings only), laid on the faces
  * looking up (`drape`, `setDrape`), or on the walls too, the photos stretched down them. The same `drape` lays a raster
- * on extrusions (`addExtrusions`, `vectorTiles().extrusions()`) and on 3D Tiles.
+ * on extrusions (`addExtrusions`) and on 3D Tiles.
  */
 import { type Drape, GeoMap, geoplateformeWmts, OPENFREEMAP_STYLES } from 'isard';
 import { element } from '../shared/page.ts';

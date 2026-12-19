@@ -96,6 +96,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The basemap workers no longer load the geodesy module nor register the page's CRSs (the messages `geodesy` and
+  `crs`, the module's `registerCrsDefinitions` and `isComputedCrs`): nothing in a worker has used them since the
+  reprojected rasters and the vector tiles of another grid are made in Rust. A basemap worker is 1.8 KB smaller
+  gzipped, the geodesy module 3.1 KB.
+
 - Vector tiles of a source in another grid (`ogcSource(url, { tileMatrixSet })`) are recomposed into Web Mercator
   tiles in Rust (`isard_layers::vector_tiles::regrid`, the tile written by `vector_tiles::mvt_writer`), by a module of
   their own in the map's workers (`isard_regrid_bg.wasm`, loaded with the first such tile, given the source tiles'
