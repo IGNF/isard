@@ -130,6 +130,12 @@ const MODULES: { name: string; crate: string; cargo: string[]; bindgen?: string[
     why: "the images of a NITF file and their tiles made from its blocks (isard-layers' xyz::nitf, through bindings/nitf), in the page or a basemap worker, with the first NITF file",
   },
   {
+    name: 'isard_military_symbols',
+    crate: 'isard_bindings_military_symbols',
+    cargo: ['-p', 'isard-bindings-military-symbols'],
+    why: "a military symbol of MIL-STD-2525 or APP-6 drawn as an image from its code (isard-layers' defense::symbols, through bindings/military-symbols), in the page, with the first symbol drawn without milsymbol",
+  },
+  {
     name: 'isard_grid',
     crate: 'isard_bindings_fields',
     cargo: ['-p', 'isard-bindings-fields'],

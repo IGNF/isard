@@ -1,0 +1,23 @@
+[package]
+name = "isard-bindings-military-symbols"
+version.workspace = true
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "The military symbols module (isard_military_symbols_bg.wasm): a symbol of MIL-STD-2525 or APP-6 drawn as an image from its code by isard-layers' defense::symbols, loaded with the first symbol a map draws"
+
+# One WebAssembly file, built by scripts/build/build.ts and loaded by the page with the first military symbol
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+isard-layers = { path = "../../crates/domain/layers", features = ["military-symbols"] }
+# The image's object and its pixels
+js-sys.workspace = true
+wasm-bindgen.workspace = true
+
+[lints]
+workspace = true

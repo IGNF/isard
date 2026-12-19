@@ -66,6 +66,7 @@ cargo bench -p isard-layers --features instanced,sog --bench tiles3d   # what re
 | `lidar` (feature `lidar`, + `laz`, `brotli`) | a point cloud's formats without the GPU: the LAS header and its records (`las`), the LAZ decompression of a chunk (`laz`), the COPC info and hierarchy pages (`copc`), EPT and Potree 2.0 and 1.x hierarchies (`ept`, `potree`, `potree1`), a node's points to the GPU's vertices (`points`), the file's CRS to ECEF through a grid of positions (`frame`), the files of a cloud cut in tiles (`files`: a VPC, LiDAR HD's index), the default classes and ramp of the altitudes (`style`), the streaming's source (`source`: a cloud's files, their heads, hierarchy pages and nodes as one tree for `graphic-engine::streaming`, LiDAR HD's index as a quadtree of tiles above them); its data in `data/lidar/` (and the fixtures of `tests/lidar_decode.rs` and `tests/lidar_selection.rs`) |
 | `feature_layers::api` | the feature layers of the public API (`addLines`, `addCircles`, `addFills`: `FeatureLayer`, `FeatureLayerData`, `FeatureFile`, `followWfs`), declared for wasm-facade and never compiled: the SDK's `data/features.api.ts` is generated from it, over its hand-written base `data/features.ts`, and `data/files.api.ts`, a module of its own because the decoding workers read it without the map's types |
 | `defense::tactical` | a military plan's tactical graphics (`tacticalGraphic`): a symbol code read in letters (MIL-STD-2525C) or digits (2525D and E, APP-6D and E), its lines, arrows, areas and labels from its control points, as GeoJSON |
+| `defense::symbols` | a military symbol drawn as an image from its code (`symbols::image`, feature `military-symbols`): MIL-STD-2525C's letters or MIL-STD-2525D and APP-6D's digits read (`defense::sidc`, shared with the tactical graphics), the frame, icon, modifiers and affiliation letter chosen in the tables written from milsymbol (`data/defense/`), laid out, filled and stroked on `tiny-skia`; see [Military symbols](#military-symbols) |
 | `networks` | a network the map displays (`addNetwork`): its edges checked, its costs, width factors and default ramp as uploaded |
 | `networks::style` | how a network is drawn (`NetworkStyle`) |
 | `networks::levels` | a network's levels of detail: its lines simplified to half a pixel at a few zooms, the level drawn at a zoom |
@@ -90,8 +91,77 @@ the rest of `xyz` (the raster layer), the rest of `city`) come here as they are 
 | `instanced` | `.i3dm` and `.cmpt` tiles: the decoding workers' module and the native engine read them; the web engine, which decodes only the tiles it reads without workers, leaves them out (without it they fail with "i3dm and cmpt tiles need the decoding workers") |
 | `draco` | a tile's Draco geometry decoded here (`tiles3d::task::decode`): the native engine's; in a browser the Draco module (`isard_draco_bg.wasm`) is loaded apart by the workers |
 | `sog` | SOG splats as a tile's content: the SOG module's (`isard_sog_bg.wasm`, loaded apart with the first SOG file) and the native engine's; the web engine leaves out its WebP decoder |
+| `military-symbols` | the military symbols drawn from their code (`defense::symbols`): the symbols module's (`isard_military_symbols_bg.wasm`, loaded apart) and the native applications'; off, the crate holds neither the symbols' tables (2.5 MB) nor `tiny-skia` |
+
+## Military symbols
+
+`defense::symbols::image(sidc, size)` draws a symbol of MIL-STD-2525 or APP-6 as an image (RGBA, its anchor: the
+middle of the frame, or the foot of a headquarters' staff, as milsymbol's `getAnchor`). **Why here, when milsymbol
+exists**: milsymbol is JavaScript. A native application has no JavaScript engine, and a field terminal works offline
+with what it carries; with this module the same symbols are drawn in a browser and natively by the same Rust. On the
+web an application may still plug milsymbol through the « SIDC → image » contract (the SDK's `defense/symbols.ts`
+asks milsymbol today; this module is not connected to the SDK yet).
+
+**Where the symbols come from.** milsymbol (MIT) is the free reference: its definitions are not typed again.
+`bun scripts/dev/military-symbols.ts` runs the milsymbol the SDK depends on and writes `data/defense/symbols.bin`:
+each frame, icon and modifier as shapes ready to fill and stroke, and the tables that choose them from a code. It
+then draws 8000 codes at random both ways and stops if the tables do not give what milsymbol draws. The tables are
+bytes laid out for one pass (no text parsed at the first symbol: about 1.6 ms natively, then 0.1 ms a symbol,
+`cargo bench -p isard-layers --features military-symbols --bench military_symbols`). The icons'
+letters (`MP`, an exercise's `X`) are outlines too, `data/defense/glyphs.bin`, written by
+`scripts/dev/military-glyphs.py` from Arimo (Apache 2.0, Arial's widths: milsymbol writes in Arial, which is not
+free), with the pairs of letters the font brings closer (`PA`, `AT`) as a browser writes them, so that no font engine
+or font file is needed. Both notices are beside the data (`LICENSE-milsymbol`,
+`LICENSE-Arimo`). When milsymbol's version changes: run the two scripts, then the fixture's
+(`bun scripts/test/military-symbols-fixture.ts`).
+
+**The rasterizer** is `tiny-skia` (Skia's path rasterizer in Rust, BSD-3): no rasterizer was in the dependency tree,
+and it is the small pure one (no GPU, no system library, no C), the same in WebAssembly and natively, with what an
+SVG needs (anti-aliasing, the non-zero rule, miter joins, dashes).
+
+**Drawn in this first increment:**
+
+- MIL-STD-2525C's letter codes of the warfighting scheme (`S`): units, equipment, installations, air, sea surface,
+  subsurface, space, special operations (the intelligence, stability operations and emergency schemes are in the
+  tables too, not in the recorded reference);
+- MIL-STD-2525D and APP-6D's 20-digit codes (version `10`) of the symbol sets air (01), air missile (02), space (05,
+  06), land unit (10), land civilian (11), land equipment (15), land installation (20), sea surface (30), subsurface
+  (35), mine warfare (36) and activities (40), with their sector 1 and 2 modifiers;
+- the frames by affiliation: friend, hostile, neutral, unknown, and pending, assumed friend, suspect, joker, faker,
+  the exercise's and the simulation's;
+- the status present, and planned or anticipated (dashed frame);
+- the echelons, the headquarters' staff, the task force, the feint or dummy, the installation, the mobility and the
+  towed arrays.
+
+**Not drawn yet** (`image` gives none, never another symbol):
+
+- the text fields around a symbol (unique designation, higher formation, date, quantity…) and the direction arrow;
+- the conditions (damaged, destroyed, full to capacity) of either form;
+- MIL-STD-2525E and APP-6E's codes (versions 13 and above, the 30-digit form), the dismounted individuals (27), the
+  signals intelligence and cyberspace sets (50 to 60);
+- a function or an entity milsymbol does not know (milsymbol draws a question mark);
+- milsymbol's options: APP-6's variants of the few icons that differ from MIL-STD-2525's (the tables are milsymbol's
+  default, 2525), the dark and medium colors, a symbol without frame or fill, the outline;
+- the tactical points and the weather symbols; the lines and areas are `defense::tactical`'s.
+
+Known difference: an equipment's icon made smaller beside its modifiers, when milsymbol holds it as a scaled group
+nested in a list, keeps in milsymbol a line about a pixel wider (1 code in 8000 at random).
 
 ## Checked against the reference
+
+`tests/fixtures/military-symbols.json` and `.png` hold what milsymbol draws for 487 codes (312 in letters, 175 in
+digits, chosen through the tables so that each frame, echelon and kind of modifier is met), its SVG rasterized by
+the tests' Chrome at a size of 100 with Arimo for its letters (the font isard draws: the comparison is of the drawing,
+not of two fonts), and 13 codes not drawn yet. Made by `bun scripts/test/military-symbols-fixture.ts`, read by
+`tests/defense_symbols.rs`: the size and the anchor exactly, and the pixels where they are: a pixel is compared with
+what the other image shows within one pixel around it (two rasterizers do not blend an edge alike), and a symbol
+passes with at most 13 pixels left strongly different and 27 faintly. All 487 are within it (9 and 18 at worst); the
+13 give none. A second test there draws the codes with a fault made on purpose and requires each to be refused: a
+shape of the icon left out (the least leaves 18 pixels), a letter (43), the modifier (100), a fill of another
+affiliation's color (508 faint), the frame of another affiliation or status (454 and more, or another size). What it
+cannot tell from the rasterizers' difference: a fault that changes 13 pixels or fewer at that size, which 3 of the
+1 054 shapes of the recorded icons are (4 more are hidden under another).
+
 
 `tests/fixtures/mvt.json` holds what `@mapbox/vector-tile` (MapLibre GL JS's reader) reads of recorded tiles (Paris
 from OpenFreeMap and PLAN IGN, the Alps, the world, a German OGC API, the LiDAR HD index) and of small tiles written
