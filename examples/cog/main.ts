@@ -6,13 +6,15 @@
  * floats in longitudes and latitudes, about 30 m).
  */
 import { GeoMap, type RasterLayer } from 'isard';
-import { CAMERA, DEM, LAYERS } from '../shared/cog.ts';
+import { CAMERA, DEM, LAYERS, SMALL } from '../shared/cog.ts';
 import { element } from '../shared/page.ts';
 
+// `#small`, for the visual tests: two small COGs served next to the page instead of the Mont Blanc's
+const small = location.hash === '#small';
 const map = await GeoMap.create(element('map'), {
-  ...CAMERA,
-  basemap: 'osm-positron',
-  terrain: { url: DEM },
+  ...(small ? SMALL.camera : CAMERA),
+  basemap: small ? 'none' : 'osm-positron',
+  terrain: { url: small ? SMALL.dem : DEM },
   projection: 'mercator',
 });
 
@@ -28,7 +30,7 @@ const buttons = LAYERS.map(({ name }, i) => {
 });
 /** One of the layers in the place of the other */
 const show = (i: number) => {
-  const raster = LAYERS[i]?.raster;
+  const raster = small ? { url: SMALL.image } : LAYERS[i]?.raster;
 
   if (!raster) return;
   shown.layer?.remove();
