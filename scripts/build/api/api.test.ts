@@ -133,6 +133,73 @@ describe('patterns', () => {
     expect(written?.text).not.toContain("from './pin-numbers.ts'");
   });
 
+  test('a group of feature layers: its options, its layers added with their ready-made options, setData and remove', () => {
+    const grouped = structuredClone(api);
+    const value = (name: string, written: string) => ({ name, type: 'Page', doc: '', api: { value: written } });
+
+    grouped.items.push(
+      {
+        kind: 'struct',
+        name: 'PlanOptions',
+        doc: 'What `addPlan` takes beside the plan',
+        api: { group_options: true },
+        fields: [{ name: 'line_width', type: 'f64', doc: 'CSS pixels', api: { default: '2' } }],
+      },
+      {
+        kind: 'struct',
+        name: 'PlanLines',
+        doc: '',
+        api: { layer_preset: true },
+        fields: [value('data', 'plan.lines'), value('width', 'lineWidth'), value('dash', 'prepared.dash')],
+      },
+      {
+        kind: 'class',
+        name: 'Plan',
+        doc: 'A plan on the map',
+        api: {
+          class: true,
+          layer_group: 'addPlan',
+          data: 'plan: PlanData',
+          options: 'PlanOptions',
+          prepare: 'planDashes',
+          converters: './plan.ts',
+          host: 'addImage',
+          file: 'defense/plan.api.ts',
+        },
+        methods: [
+          {
+            name: 'lines',
+            export: 'lines',
+            async: false,
+            flags: [],
+            returns: null,
+            doc: 'Its lines',
+            api: { layer: 'LineLayer<PlanProperties>', method: 'addLines', preset: 'PlanLines' },
+            params: [],
+          },
+        ],
+      },
+    );
+
+    const written = typescript
+      .outputs({ api: grouped, config, options: {} })
+      .find((o) => o.path.endsWith('plan.api.ts'));
+    const text = (written?.text ?? '').replace(/\s+/g, ' ');
+
+    expect(text).toContain('export interface PlanOptions { /** CSS pixels */ lineWidth?: number; }');
+    expect(text).toContain('readonly lines: LineLayer<PlanProperties>;');
+    expect(text).toContain(
+      "export const addPlan = (map: Pick<GeoMap, 'addLines' | 'addImage'>, plan: PlanData, options: PlanOptions = {}): Plan => {",
+    );
+    expect(text).toContain('const { lineWidth = 2 } = options;');
+    expect(text).toContain('let prepared = preparing.of(plan);');
+    expect(text).toContain(
+      'const lines = map.addLines<PlanProperties>({ data: plan.lines, width: lineWidth, dash: prepared.dash, });',
+    );
+    expect(text).toContain('setData: (plan) => { prepared = preparing.of(plan); lines.setData(plan.lines); },');
+    expect(text).toContain('remove: () => { lines.remove(); preparing.release(); },');
+  });
+
   test('a union whose variant carries two values: not a type', () => {
     const broken = structuredClone(api);
     const halo = broken.items.find((item) => item.name === 'Halo');

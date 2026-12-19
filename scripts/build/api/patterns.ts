@@ -31,6 +31,15 @@
  *   hand-written class of that module it extends (`base`, the raster layer's), whose method `values` makes the values
  *   of its creation each time it is created, its option of credits (`credits`), the types its options name from the
  *   SDK's modules (`types`)
+ * - layer group: a class with `layer_group = "<function>"` (a plan's tactical graphics, the military symbols): several
+ *   feature layers added together by a function of an entry point, from one piece of data (`data = "<name>: <type>"`,
+ *   a value the function takes after the map; else its options' `data`) and the group's options (a struct with
+ *   `group_options`, a field with a `default` optional). Each method `layer = "<its class>"` is a layer of the group,
+ *   added by the map's `method` with the ready-made options of its `preset` (a struct with `layer_preset`: each field a
+ *   TypeScript expression, `value`, of the data, the options and what was prepared). `prepare` names the function of
+ *   `converters` making, from the map and the options, what prepares each data before the layers read it (`of(data)`,
+ *   kept as `prepared`: the military symbols' images) and lets it go with the group (`release()`); `host` the map's
+ *   members it calls. The group has `setData`, each layer's data replaced, and `remove`
  * - setting: a field of a struct with `settings` (the camera's limits, the background): a setter, a getter where the
  *   map keeps the value as given, the engine's call, the option the bindings take again
  * - map method: a method of a class with `map_methods` (the camera's, the time's, the relief's): one engine call
@@ -62,6 +71,7 @@ import {
   camel,
   type Declared,
   type Field,
+  fieldType,
   lowerFirst,
   type Param,
   type Signature,
@@ -268,6 +278,40 @@ export interface MapLayer {
   presets: MapLayerPreset[];
 }
 
+/** A layer of a group: the map's method adding it and the options it is added with */
+export interface GroupLayer {
+  doc: string;
+  /** Its name in the group, its class (`FillLayer<TacticalProperties>`) and the map's method adding it */
+  name: string;
+  type: string;
+  method: string;
+  /** Its options (camel case), each a TypeScript expression; `data` its part of the group's data */
+  values: { name: string; value: string }[];
+}
+
+/** Feature layers added together from one piece of data (`layer_group`): the function adding them, what it returns */
+export interface LayerGroup {
+  name: string;
+  doc: string;
+  /** The function adding it, its file under the SDK's sources, its type parameters (`generics`) */
+  function: string;
+  file: string;
+  generics: string | undefined;
+  /** The data the layers read: its name and type; `positional` when the function takes it after the map, else it is
+   * its options' `data` */
+  data: { name: string; type: string; positional: boolean };
+  options: Declared;
+  /** Whether its options say where its layers go among the map's (`placement`: `before`) */
+  placement: boolean;
+  /** The function of `converters` preparing each data (`prepare`), and the map's members it calls (`host`) */
+  prepare: string | undefined;
+  converters: string | undefined;
+  host: string[];
+  layers: GroupLayer[];
+  /** The types its file names from the SDK's modules (`types`) */
+  types: { module: string; names: string[] }[];
+}
+
 export interface LayerClass {
   name: string;
   doc: string;
@@ -363,6 +407,7 @@ export interface Model {
   featureLayers: FeatureLayer[];
   featureLayerMethods: FeatureLayerMethods | undefined;
   layers: LayerClass[];
+  layerGroups: LayerGroup[];
   mapLayers: MapLayer[];
   settings: Setting[];
   mapMethods: MapMethod[];
@@ -565,6 +610,59 @@ const layers = (api: Api): LayerClass[] =>
         settings: (declared.methods ?? []).filter((m) => m.api.setting).map((m) => layerSetting(api, declared.name, m)),
         keyed: (declared.methods ?? []).filter((m) => m.api.keyed).map((m) => layerKeyed(declared.name, m)),
         companions,
+      };
+    });
+
+const groupLayer = (api: Api, group: string, method: Signature): GroupLayer => {
+  const preset = structOf(api, String(method.api.preset));
+  const added = text(method.api.method);
+
+  if (!added) throw new Error(`api: ${group}.${method.name} (layer) needs the map's method adding it`);
+
+  return {
+    doc: method.doc,
+    name: camel(method.name),
+    type: String(method.api.layer),
+    method: added,
+    values: (preset.fields ?? []).map((f) => {
+      const value = text(f.api.value);
+
+      if (!value) throw new Error(`api: the preset ${preset.name}'s ${f.name} needs its \`value\``);
+
+      return { name: camel(f.name), value };
+    }),
+  };
+};
+
+const layerGroups = (api: Api): LayerGroup[] =>
+  api.items
+    .filter((item) => item.kind === 'class' && item.api.layer_group)
+    .map((declared) => {
+      const options = structOf(api, String(declared.api.options));
+      const [name = '', type = ''] = (text(declared.api.data) ?? '').split(':').map((part) => part.trim());
+      const option = options.fields?.find((f) => f.name === 'data');
+      const file = text(declared.api.file);
+
+      if (!file) throw new Error(`api: ${declared.name} (layer_group) needs its file`);
+      if (!type && !option)
+        throw new Error(`api: ${declared.name} (layer_group) needs its data: a value (\`data\`) or its options'`);
+
+      return {
+        name: declared.name,
+        doc: declared.doc,
+        function: String(declared.api.layer_group),
+        file,
+        generics: text(declared.api.generics),
+        data: type
+          ? { name, type, positional: true }
+          : { name: 'data', type: option ? fieldType(api, option) : '', positional: false },
+        options,
+        placement: declared.api.placement === true,
+        prepare: text(declared.api.prepare),
+        converters: text(declared.api.converters),
+        host: (text(declared.api.host) ?? '').split(',').flatMap((member) => member.trim() || []),
+        layers: (declared.methods ?? []).filter((m) => m.api.layer).map((m) => groupLayer(api, declared.name, m)),
+        types: typesOf(declared),
       };
     });
 
@@ -802,6 +900,7 @@ export const modelOf = (api: Api): Model => {
     featureLayers: featureLayers(api),
     featureLayerMethods: featureLayerMethods(api),
     layers: layers(api),
+    layerGroups: layerGroups(api),
     mapLayers: mapLayers(api),
     settings: settings(api),
     mapMethods: mapMethods(api),

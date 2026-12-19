@@ -7,7 +7,13 @@
  * (`ready`).
  */
 import { defineIsardMap } from 'isard/element';
-import { addMilitarySymbols, addTacticalGraphics, mergeTactical, tacticalGraphic } from 'isard/military';
+import {
+  addMilitarySymbols,
+  addTacticalGraphics,
+  mergeTactical,
+  milsymbolProvider,
+  tacticalGraphic,
+} from 'isard/military';
 import ms from 'milsymbol';
 import { GRAPHICS, SIZE, UNITS, type Unit } from '../../shared/military.ts';
 import { mapElement } from '../../shared/page.ts';
@@ -18,7 +24,7 @@ const map = await mapElement().ready;
 
 addTacticalGraphics(map, mergeTactical(GRAPHICS.map((g) => tacticalGraphic(g.sidc, g.points, g.options))));
 addMilitarySymbols<Unit>(map, {
-  milsymbol: ms,
+  provider: milsymbolProvider(ms),
   data: UNITS,
   sidc: (p) => p.sidc,
   symbol: (p) => ({ uniqueDesignation: p.name }),

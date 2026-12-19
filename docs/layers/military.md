@@ -9,21 +9,34 @@ either form:
 
 ## Symbols
 
-The symbols are drawn by [milsymbol](https://github.com/spatialillusions/milsymbol) (MIT). isard does not import it:
-the application installs it (`npm install milsymbol`) and hands it over. It then comes from the application's bundle,
-which also works on a closed network.
+isard draws no symbol itself: a layer asks the application's **provider** for the image of each symbol it shows, once,
+and keeps it among the map's images (as MapLibre asks for a style's missing image, `styleimagemissing`). The contract
+is one function, `MilitarySymbolProvider`:
 
 ```ts
-import { addMilitarySymbols } from 'isard/military';
+(sidc: string, size: number, fields: Record<string, unknown>) =>
+  { width: number; height: number; anchorX: number; anchorY: number; rgba: Uint8Array | Uint8ClampedArray } | undefined;
+```
+
+`size` is in the image's pixels across the symbol's frame (twice the layer's CSS size: sharp on a dense screen), the
+anchor the image's pixel that stands on the point, `undefined` a code the provider does not draw: that symbol is
+absent, and not asked again.
+
+On the web the provider is [milsymbol](https://github.com/spatialillusions/milsymbol) (MIT), through
+`milsymbolProvider`. isard does not import it: the application installs it (`npm install milsymbol`) and hands it
+over. It then comes from the application's bundle, which also works on a closed network.
+
+```ts
+import { addMilitarySymbols, milsymbolProvider } from 'isard/military';
 import ms from 'milsymbol';
 
 const units = addMilitarySymbols(map, {
-  milsymbol: ms,
+  provider: milsymbolProvider(ms),
   data: units, // Point features
   sidc: (p) => p.sidc,
-  // milsymbol's options beside the code: its fields, colors, direction…
+  // The symbol's fields beside its code, the provider's: milsymbol's options (its fields, colors, direction…)
   symbol: (p) => ({ uniqueDesignation: p.name, higherFormation: p.formation }),
-  size: 30, // milsymbol's size, CSS pixels (the default)
+  size: 30, // CSS pixels across the frame (the default)
   height: 0, // metres over the ground
 });
 
@@ -31,10 +44,15 @@ units.setData(next);
 units.remove();
 ```
 
-- Each code with its options is drawn once into the map's icons, at twice its CSS size (sharp on a dense screen).
+- Each code with its fields is asked once and kept among the map's images, at twice its CSS size.
 - A symbol's anchor (the frame's center, or the foot of a headquarters staff) stands on its point.
 - The symbols are decluttered as labels are: one that would overlap another waits until the camera makes room. To show
   them all, set `overlap: true`.
+
+Natively the contract is the same, a trait: `isard_layers::defense::symbols::SymbolImageProvider` (a SIDC, a size and
+the fields in, `SymbolImage` out), given by the application; `SymbolImages::resolve` asks it for a layer's missing
+images and gives each point's icon. Without a provider nothing is asked and nothing is reported: the symbols are
+simply absent. The native application (`apps/native`) has no provider of its own and draws no military symbols yet.
 
 ## Tactical graphics
 

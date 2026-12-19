@@ -1,24 +1,22 @@
-/** Military symbols: each code drawn once into the map's icons by the milsymbol handed over, placed by its anchor */
+/** Military symbols: each code asked once of the provider, its image among the map's, placed by its anchor */
 import { describe, expect, test } from 'bun:test';
 import type { SymbolOptions } from '../../src/cartography/symbols.api.ts';
 import type { Feature } from '../../src/data/features.ts';
-import { addMilitarySymbols, type MilitaryHost, type Milsymbol } from '../../src/defense/symbols.ts';
+import { addMilitarySymbols, type MilitarySymbolProvider, milsymbolProvider } from '../../src/military.ts';
 
-/** A milsymbol drawing 40 × 50 symbols anchored at (20, 30), recording what it drew */
-const fakeMilsymbol = () => {
-  const drawn: [string, Record<string, unknown>][] = [];
-  const milsymbol: Milsymbol = {
-    Symbol: class {
-      constructor(sidc: string, options: Record<string, unknown>) {
-        drawn.push([sidc, options]);
-      }
-      asCanvas = () => ({ width: 80, height: 100 }) as unknown as HTMLCanvasElement;
-      getSize = () => ({ width: 40, height: 50 });
-      getAnchor = () => ({ x: 20, y: 30 });
-    },
+/** A provider drawing 80 × 100 pixel images anchored at (40, 60), none for the code `unknown`, recording what it is
+ * asked */
+const fakeProvider = () => {
+  const asked: [string, number, Record<string, unknown>][] = [];
+  const provider: MilitarySymbolProvider = (sidc, size, fields) => {
+    asked.push([sidc, size, fields]);
+
+    return sidc === 'unknown'
+      ? undefined
+      : { width: 80, height: 100, anchorX: 40, anchorY: 60, rgba: new Uint8Array(80 * 100 * 4) };
   };
 
-  return { milsymbol, drawn };
+  return { provider, asked };
 };
 
 /** A map recording its images and its symbol layer's options */
@@ -27,13 +25,12 @@ const fakeMap = () => {
   const layers: SymbolOptions<Record<string, unknown>>[] = [];
   const map = {
     addImage: (name: string, _image: unknown, options: unknown) => images.set(name, options),
-    hasImage: (name: string) => images.has(name),
     addSymbols: (options: SymbolOptions<Record<string, unknown>>) => {
       layers.push(options);
 
       return { setData: () => undefined, remove: () => undefined };
     },
-  } as unknown as MilitaryHost;
+  } as unknown as Parameters<typeof addMilitarySymbols>[0];
 
   return { map, images, layers };
 };
@@ -57,12 +54,12 @@ const UNITS: Feature<{ sidc: string; name: string }>[] = [
 ];
 
 describe('military symbols', () => {
-  test('each code and its options drawn once, at twice the CSS size, its anchor on the point', () => {
-    const { milsymbol, drawn } = fakeMilsymbol();
+  test('each code and its fields asked once, at twice the CSS size, its anchor on the point', () => {
+    const { provider, asked } = fakeProvider();
     const { map, images, layers } = fakeMap();
 
-    addMilitarySymbols(map, {
-      milsymbol,
+    const symbols = addMilitarySymbols(map, {
+      provider,
       data: UNITS,
       sidc: (p) => String(p.sidc),
       symbol: (p) => ({ uniqueDesignation: p.name }),
@@ -71,9 +68,9 @@ describe('military symbols', () => {
     });
 
     // Two symbols: the third is the first's
-    expect(drawn).toEqual([
-      ['SFGPUCI----D---', { size: 36, uniqueDesignation: '1' }],
-      ['10031000141211000000', { size: 36, uniqueDesignation: '2' }],
+    expect(asked).toEqual([
+      ['SFGPUCI----D---', 72, { uniqueDesignation: '1' }],
+      ['10031000141211000000', 72, { uniqueDesignation: '2' }],
     ]);
     expect([...images.values()]).toEqual([{ pixelRatio: 2 }, { pixelRatio: 2 }]);
 
@@ -84,9 +81,53 @@ describe('military symbols', () => {
 
     expect(names[0]).toBe(names[2]);
     expect(names[0]).not.toBe(names[1]);
-    // The icon's center 20 px left of and 30 px below its anchor: shifted so that the anchor is on the point
+    // The image's center level with its anchor and 10 pixels over it: 5 CSS pixels, so that the anchor is on the point
     expect(typeof offset === 'function' ? offset(UNITS[0]?.properties ?? {}, 0) : offset).toEqual([0, -5]);
     expect(layer?.height).toBe(120);
     expect(layer?.iconOverlap).toBe(false);
+
+    // The same data again: nothing asked twice
+    symbols.setData(UNITS);
+    expect(asked).toHaveLength(2);
+    symbols.remove();
+  });
+
+  test('a code the provider does not draw has no icon', () => {
+    const { provider, asked } = fakeProvider();
+    const { map, images, layers } = fakeMap();
+    const unit = { ...UNITS[0], properties: { sidc: 'unknown', name: '?' } } as (typeof UNITS)[number];
+
+    const symbols = addMilitarySymbols(map, { provider, data: [unit], sidc: (p) => String(p.sidc) });
+    const icon = layers[0]?.icon;
+
+    expect(typeof icon === 'function' ? icon(unit.properties, 0) : icon).toBe('');
+    expect(images.size).toBe(0);
+    symbols.setData([unit]);
+    expect(asked).toEqual([['unknown', 60, {}]]);
+    symbols.remove();
+  });
+
+  test('milsymbol as the provider: the symbol at the size asked, its canvas and anchor as they are', () => {
+    const drawn: [string, Record<string, unknown>][] = [];
+    const pixels = new Uint8ClampedArray(60 * 40 * 4);
+    const provider = milsymbolProvider({
+      Symbol: class {
+        constructor(sidc: string, options: Record<string, unknown>) {
+          drawn.push([sidc, options]);
+        }
+        asCanvas = () =>
+          ({ width: 60, height: 40, getContext: () => ({ getImageData: () => ({ data: pixels }) }) }) as never;
+        getAnchor = () => ({ x: 30, y: 25 });
+      },
+    });
+
+    expect(provider('SFGPUCI----D---', 60, { uniqueDesignation: '1' })).toEqual({
+      width: 60,
+      height: 40,
+      anchorX: 30,
+      anchorY: 25,
+      rgba: pixels,
+    });
+    expect(drawn).toEqual([['SFGPUCI----D---', { uniqueDesignation: '1', size: 60 }]]);
   });
 });

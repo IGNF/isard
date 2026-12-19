@@ -4,7 +4,13 @@
  * (`addTacticalGraphics`), added to the map once it is there (`useMap`) and taken off with the component. The codes in
  * both forms: MIL-STD-2525C's letters and the 20 digits of 2525D and APP-6D. Made up for the example.
  */
-import { addMilitarySymbols, addTacticalGraphics, mergeTactical, tacticalGraphic } from 'isard/military';
+import {
+  addMilitarySymbols,
+  addTacticalGraphics,
+  mergeTactical,
+  milsymbolProvider,
+  tacticalGraphic,
+} from 'isard/military';
 import { IsardMap, useMap } from 'isard/react';
 import ms from 'milsymbol';
 import { useEffect } from 'react';
@@ -23,7 +29,7 @@ const Situation = () => {
 
     const plan = addTacticalGraphics(map, PLAN);
     const units = addMilitarySymbols<Unit>(map, {
-      milsymbol: ms,
+      provider: milsymbolProvider(ms),
       data: UNITS,
       sidc: (p) => p.sidc,
       symbol: (p) => ({ uniqueDesignation: p.name }),
