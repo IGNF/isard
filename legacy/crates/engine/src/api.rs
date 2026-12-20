@@ -123,12 +123,7 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
             roofs: Roofs::default(),
         };
         let uploaded = UploadedTile::upload(gpu, &ready)?;
-        let mut content = Tile::new(
-            gpu,
-            uploaded,
-            (&fills, packed.sublayer),
-            (ready.extent(), layer.raised()),
-        )?;
+        let mut content = Tile::new(gpu, uploaded, (&fills, packed.sublayer), ready.extent())?;
 
         content.features_read = Some(isard_layers::vector_tiles::pick::TileFeatures {
             source_tile,

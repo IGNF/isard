@@ -581,10 +581,6 @@ impl LayerState for isard_scene::cartography::vectors::VectorLayer {
         isard_scene::cartography::vectors::VectorLayer::solid(self)
     }
 
-    fn wants_ground_depth(&self, zoom: f64) -> bool {
-        isard_scene::cartography::vectors::VectorLayer::wants_ground_depth(self, zoom)
-    }
-
     fn overlaid(&self, zoom: f64) -> Option<isard_graphic_engine::renderer::draping::Overlaid> {
         isard_scene::cartography::vectors::VectorLayer::overlaid(self, zoom)
     }
@@ -610,19 +606,16 @@ impl LayerState for isard_scene::cartography::vectors::VectorLayer {
     }
 }
 
-/// Vector tiles: listed, then their pieces' buffers written (`finish`); another frame asked while their fills of colors
-/// of their own over the relief wait for the relief's ground, or while their lines over the relief are sorted by their
-/// parts
+/// Vector tiles: listed, then their sublayers' uniforms written (`finish`)
 impl SceneLayer for isard_scene::cartography::vectors::VectorLayer {
     fn prepare(&mut self, frame: &isard_scene::Frame<'_>) -> bool {
         if !isard_scene::cartography::vectors::VectorLayer::prepare(self, frame) {
             return false;
         }
 
-        let waits = !self.varied.is_empty() && frame.images.ground_depth.is_none();
-        let sorting = self.finish(frame);
+        self.finish(frame);
 
-        waits || sorting
+        false
     }
 
     fn list(&self) -> (&DrawList, &dyn Resources) {

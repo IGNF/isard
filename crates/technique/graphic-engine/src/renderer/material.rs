@@ -741,49 +741,6 @@ const HEAT_LAY: [Step; 1] = [Step {
     blend: Blend::Premultiplied,
 }];
 
-/// A vector layer's ground under each pixel over the relief (`Material::VectorGround`), over the screen: its point
-/// written, its depth too
-const VECTOR_GROUND: [Step; 1] = [Step {
-    vertex: "vertex",
-    fragment: "fragment",
-    depth_write: true,
-    compare: Compare::Always,
-    stencil: Stencil::None,
-    colors: true,
-    blend: Blend::Replace,
-}];
-/// A tile's box's faces in front of the ground marking its pixels with its reference (`PixelPart::Mark`)
-const PIXELS_MARK: [Step; 1] = [Step {
-    vertex: "vertex",
-    fragment: "fragment_mark",
-    depth_write: false,
-    compare: Compare::Less,
-    stencil: Stencil::Mark,
-    colors: false,
-    blend: Blend::Replace,
-}];
-/// Its faces turned away behind the ground coloring the pixels it marked (`PixelPart::Color`)
-const PIXELS_COLOR: [Step; 1] = [Step {
-    vertex: "vertex",
-    fragment: "fragment",
-    depth_write: false,
-    compare: Compare::Greater,
-    stencil: Stencil::Marked,
-    colors: true,
-    blend: Blend::Replace,
-}];
-/// The box holding the eye: its faces in front are behind the eye, none marks; its faces turned away color every
-/// pixel (`PixelPart::Inside`)
-const PIXELS_INSIDE: [Step; 1] = [Step {
-    vertex: "vertex",
-    fragment: "fragment",
-    depth_write: false,
-    compare: Compare::Greater,
-    stencil: Stencil::None,
-    colors: true,
-    blend: Blend::Replace,
-}];
-
 /// The part of a raster mask cutting a tile of a pool (`Material::RasterMask`)
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum MaskPart {
@@ -869,17 +826,6 @@ const COMPOSE_PAGE: [Step; 1] = [Step {
     colors: true,
     blend: Blend::Premultiplied,
 }];
-
-/// The part of a vector tile's box drawing its pixels' colors over the relief (`Material::VectorPixels`)
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum PixelPart {
-    /// Its faces in front of the ground, marking its pixels in the stencil
-    Mark,
-    /// Its faces turned away behind the ground, coloring the pixels it marked
-    Color,
-    /// The box holding the eye: its faces turned away behind the ground, coloring every pixel
-    Inside,
-}
 
 /// A layer's own targets off the frame (`Material::offscreen`): its colors' formats, and whether it has a depth
 #[derive(Clone, Copy, Debug)]
@@ -1368,7 +1314,7 @@ impl Material {
             Self::Blocks {
                 source: Blocks::Tiles, ..
             } => Shader::VectorBlocks,
-            Self::TileFills { .. } => Shader::VectorFills,
+            Self::TileFills => Shader::VectorFills,
             Self::TileLines { .. } | Self::TileGlow | Self::LineParts { tiles: true } => Shader::VectorLines,
             Self::TileCircles => Shader::VectorCircles,
             Self::Ground { .. } => Shader::RasterCompose,
@@ -1394,11 +1340,9 @@ impl Material {
             Self::Projector => Shader::Projectors,
             Self::Quad => Shader::Quads,
             Self::Outline { .. } => Shader::Outline,
-            Self::VectorGround => Shader::VectorGround,
             Self::RasterMask { .. } => Shader::RasterMask,
             Self::RasterReprojection => Shader::RasterReprojection,
             Self::ComposePage => Shader::ComposePage,
-            Self::VectorPixels { .. } => Shader::VectorPixels,
             Self::Flow => Shader::Flow,
             Self::Symbols { .. } => Shader::Symbols,
             Self::Models { .. } => Shader::Models,
@@ -1445,18 +1389,10 @@ impl Material {
                 colors: &[TargetFormat::Heat],
                 depth: None,
             },
-            // The ground's depth written with its points, each sublayer's pixels marked in the stencil
-            Self::VectorGround => Offscreen {
-                colors: &[TargetFormat::GroundPoints],
-                depth: Some(TargetFormat::Depth),
-            },
             // A pool's slot, its stencil
             // A composed page's slot too, for a vector style's fills and lines drawn into it (the stencil: a translucent
             // line's pixels blended once)
-            Self::VectorPixels { .. }
-            | Self::RasterMask { .. }
-            | Self::TileFills { volume: false }
-            | Self::TileLines { .. } => Offscreen {
+            Self::RasterMask { .. } | Self::TileFills | Self::TileLines { .. } => Offscreen {
                 colors: &[TargetFormat::Colors],
                 depth: Some(TargetFormat::Depth),
             },
@@ -1502,13 +1438,12 @@ impl Material {
 
     /// Its vertices
     #[must_use]
-    #[expect(clippy::too_many_lines, reason = "every material, a line or a few each")]
     pub fn vertices(self) -> Vertices {
         match self {
             Self::Custom(id) => super::custom::get(id).vertices,
             Self::Blocks { .. } => one(&BLOCK_BUFFER, Topology::Triangles),
             // A volume's vertex as a fill's (the city volumes' `VolumeVertex`): seen from inside as from outside
-            Self::TileFills { .. } | Self::Fills { .. } | Self::Volumes => one(&FILL_BUFFER, Topology::Triangles),
+            Self::TileFills | Self::Fills { .. } | Self::Volumes => one(&FILL_BUFFER, Topology::Triangles),
             Self::TileLines { .. } | Self::TileGlow => one(&PIECE_BUFFER, Topology::Strip),
             // A small triangle over each piece's texel
             Self::LineParts { tiles: true } => one(&PIECE_BUFFER, Topology::Triangles),
@@ -1553,18 +1488,6 @@ impl Material {
             } => one(&MASK_BUFFER, Topology::Triangles),
             // A reprojected tile's mesh, its cells' triangles indexed
             Self::RasterReprojection => one(&REPROJECTION_BUFFER, Topology::Triangles),
-            // A tile's box (36 vertices, no buffers): its faces in front of the ground marking its pixels, culled behind;
-            // its faces turned away (wound the other way: culled in front) coloring them
-            Self::VectorPixels { part } => Vertices {
-                buffers: &[],
-                topology: Topology::Triangles,
-                front: if matches!(part, PixelPart::Mark) {
-                    Winding::Counterclockwise
-                } else {
-                    Winding::Clockwise
-                },
-                cull: true,
-            },
             // Each piece a strip built on screen, as a line layer's
             Self::Network { .. } | Self::NetworkHeat => Vertices {
                 buffers: LINE_BUFFERS.split_at(1).0,
@@ -1603,7 +1526,6 @@ impl Material {
             | Self::HeatBlur
             | Self::DepthCopy
             | Self::HeatLay
-            | Self::VectorGround
             | Self::Panorama
             | Self::Projector
             | Self::RasterMask { part: MaskPart::Cover }
@@ -1636,11 +1558,10 @@ impl Material {
             (Self::Blocks { .. }, Pass::Lights) => &LIGHTS,
             // A vector style's fills into the frame, and into a composed page of the ground (`draping`: the same step
             // from the page's view)
-            (Self::TileFills { volume: false } | Self::Fills { volume: false, .. }, Pass::Color)
-            | (Self::TileFills { volume: false }, Pass::Offscreen) => &FLAT_FILLS,
+            (Self::TileFills | Self::Fills { volume: false, .. }, Pass::Color)
+            | (Self::TileFills, Pass::Offscreen) => &FLAT_FILLS,
             (
-                Self::TileFills { volume: true }
-                | Self::Fills {
+                Self::Fills {
                     volume: true,
                     varied: false,
                 },
@@ -1660,7 +1581,7 @@ impl Material {
                 },
                 Pass::Color,
             ) => &VOLUME_FILLS_VARIED,
-            (Self::TileFills { volume: false } | Self::Fills { volume: false, .. }, Pass::Pick) => &FILL_IDS,
+            (Self::TileFills | Self::Fills { volume: false, .. }, Pass::Pick) => &FILL_IDS,
             (Self::Volumes, Pass::Color) => &VOLUMES,
             (Self::Network { halo: false }, Pass::Color) => &NETWORK,
             (Self::Network { halo: false }, Pass::Pick) => &PICK_NETWORK,
@@ -1714,15 +1635,13 @@ impl Material {
                 | Self::Projector
                 | Self::Quad
                 | Self::Outline { .. }
-                | Self::VectorGround
-                | Self::VectorPixels { .. }
                 | Self::RasterMask { .. }
                 | Self::RasterReprojection
                 | Self::ComposePage,
                 _,
             ) => screen_steps(self, pass),
             (
-                Self::TileFills { .. }
+                Self::TileFills
                 | Self::TileLines { .. }
                 | Self::TileGlow
                 | Self::TileCircles
@@ -1769,15 +1688,6 @@ const fn screen_steps(material: Material, pass: Pass) -> &'static [Step] {
         (Material::Outline { faint: true }, Pass::Color) => &OUTLINE_BEHIND,
         (Material::Outline { faint: false }, Pass::Color) => &OUTLINE,
         (Material::HeatLay, Pass::Color) => &HEAT_LAY,
-        (Material::VectorGround, Pass::Offscreen) => &VECTOR_GROUND,
-        (Material::VectorPixels { part: PixelPart::Mark }, Pass::Offscreen) => &PIXELS_MARK,
-        (Material::VectorPixels { part: PixelPart::Color }, Pass::Offscreen) => &PIXELS_COLOR,
-        (
-            Material::VectorPixels {
-                part: PixelPart::Inside,
-            },
-            Pass::Offscreen,
-        ) => &PIXELS_INSIDE,
         (Material::RasterMask { part: MaskPart::Rings }, Pass::Offscreen) => &MASK_RINGS,
         (Material::RasterMask { part: MaskPart::Box }, Pass::Offscreen) => &MASK_BOX,
         (Material::RasterMask { part: MaskPart::Cover }, Pass::Offscreen) => &MASK_COVER,
@@ -1798,7 +1708,7 @@ mod tests {
                 translucent: false,
                 source: Blocks::Batches,
             },
-            Material::TileFills { volume: false },
+            Material::TileFills,
             Material::TileLines { translucent: false },
             Material::TileCircles,
             Material::Ground { lifted: true },
@@ -1865,7 +1775,7 @@ mod tests {
                 translucent: true,
                 source: Blocks::Tiles,
             },
-            Material::TileFills { volume: true },
+            Material::TileFills,
             Material::TileLines { translucent: true },
             Material::TileGlow,
             Material::TileCircles,
@@ -1967,12 +1877,6 @@ mod tests {
             Material::Panorama,
             Material::Projector,
             Material::Quad,
-            Material::VectorGround,
-            Material::VectorPixels { part: PixelPart::Mark },
-            Material::VectorPixels { part: PixelPart::Color },
-            Material::VectorPixels {
-                part: PixelPart::Inside,
-            },
             Material::RasterMask { part: MaskPart::Rings },
             Material::RasterMask { part: MaskPart::Box },
             Material::RasterMask { part: MaskPart::Cover },

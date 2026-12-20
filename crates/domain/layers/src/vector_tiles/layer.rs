@@ -371,12 +371,11 @@ impl VectorTileTasks {
     /// Hands `work` (the last frames' work of the layer's streaming) to its tasks: tiles to prepare (the most wanted
     /// first, each with its source tile's bytes unless the layer `holds_source` already), tasks cancelled, tiles let
     /// go (freed here, after the frame that drew them last), then the tiles to restyle (`key`: a node's key in the
-    /// source's tree). Its tiles are cut down to level `deepest`, with prisms for their fills over the relief
-    /// (`prism`). Before its style and its host are known the work stays where it is
+    /// source's tree). Its tiles are cut down to level `deepest`. Before its style and its host are known the work stays where it is
     pub fn dispatch<C>(
         &mut self,
         work: &mut Work<C>,
-        (deepest, prism): (u8, bool),
+        deepest: u8,
         key: impl Fn(u32) -> u64,
         holds_source: impl Fn([u32; 3]) -> bool,
     ) {
@@ -389,7 +388,7 @@ impl VectorTileTasks {
             version,
             key,
             deepest,
-            prism,
+            prism: false,
             with_source: false,
             restyle: false,
             labels_alone: false,
@@ -668,12 +667,7 @@ mod tests {
             ..Work::default()
         };
         let dispatch = |tasks: &mut VectorTileTasks, work: &mut Work<()>| {
-            tasks.dispatch(
-                work,
-                (18, false),
-                |_| key,
-                |source| source == [14, 33_200 >> 2, 22_550 >> 2],
-            );
+            tasks.dispatch(work, 18, |_| key, |source| source == [14, 33_200 >> 2, 22_550 >> 2]);
         };
 
         // Neither host nor style yet: the work waits

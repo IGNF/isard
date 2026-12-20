@@ -82,12 +82,9 @@ pub enum Material {
         /// Whose blocks they are: a pipeline each
         source: Blocks,
     },
-    /// A vector style's polygons on the ground (`scene::shapes::Vertex`, through its indices): flat, or over the relief
-    /// a shadow volume (`volume`: its prisms counted in the stencil, then the ground colored where they are)
-    TileFills {
-        /// Over the relief
-        volume: bool,
-    },
+    /// A vector style's polygons on the ground (`scene::shapes::Vertex`, through its indices), flat: into the frame,
+    /// or over the relief into the ground's pages (`draping`)
+    TileFills,
     /// A vector style's lines (`cartography::vector_tiles::TilePiece` instances, bent along the relief), or a fill
     /// sublayer's outlines; `translucent`, each pixel blended once
     TileLines {
@@ -203,15 +200,6 @@ pub enum Material {
     /// A raster layer drawn into a page of the ground composed off the frame (`draping`): its tile fading in over its
     /// stand-in, its saturation and opacity, over the layers before it; over the page
     ComposePage,
-    /// A vector layer's ground under each pixel over the relief, off the frame into its image of the canvas's size
-    /// (`TargetFormat::GroundPoints`), its depth written: over the screen
-    VectorGround,
-    /// A vector tile's box drawing its pixels' colors over the relief off the frame, into its varied fill sublayer's
-    /// layer of the pixels' colors (`TargetFormat::Colors`): its part (`material::PixelPart`)
-    VectorPixels {
-        /// Marking its pixels, coloring them, or the box holding the eye
-        part: material::PixelPart,
-    },
     /// A fill layer's feature under each pixel over the relief, off the frame (`Pass::Offscreen`) into the layer's image
     /// at the canvas's size (`TargetFormat::Ids`) its draws over the relief then read: over the screen
     FillFeatures,
@@ -293,8 +281,7 @@ impl Material {
                 .with(Pass::Lights)
                 .with(Pass::Pick),
             // A fill layer's features' ids the effects read: over the relief from each pixel's feature only
-            Self::TileFills { volume: true }
-            | Self::Fills {
+            Self::Fills {
                 volume: true,
                 varied: false,
             }
@@ -332,13 +319,11 @@ impl Material {
             | Self::HeatBlur
             | Self::DepthCopy
             | Self::ViewshedCompare
-            | Self::VectorGround
-            | Self::VectorPixels { .. }
             | Self::RasterMask { .. }
             | Self::RasterReprojection
             | Self::ComposePage => Passes::NONE.with(Pass::Offscreen),
             // Into the frame, and into the ground's composed pages over the relief (`draping`)
-            Self::TileFills { volume: false } | Self::TileLines { .. } => {
+            Self::TileFills | Self::TileLines { .. } => {
                 Passes::NONE.with(Pass::Color).with(Pass::Pick).with(Pass::Offscreen)
             }
             Self::TileCircles
@@ -730,22 +715,6 @@ pub enum Bindings<'a> {
         /// scales, the ramp (its sampler the backend's)
         network: Group<'a>,
     },
-    /// A vector layer's ground under each pixel (`Material::VectorGround`): its uniforms and the relief's ground from the
-    /// camera, at 1
-    VectorGround {
-        /// Its uniforms (binding 0), the relief's ground depth (binding 1)
-        points: Group<'a>,
-    },
-    /// A vector tile's box drawing its pixels' colors (`Material::VectorPixels`): its anchor at 1, its sublayer's slot of
-    /// its features at 2, its group of the pass at 3
-    VectorPixels {
-        /// Its anchor over the ground (`overlay`)
-        overlay: Group<'a>,
-        /// The tile's features (its sublayer's slot: the offset)
-        features: Group<'a>,
-        /// Its uniforms, the ground points, its triangles and each square's range of them
-        pixels: Group<'a>,
-    },
     /// A network's heat map blurred or laid (`Material::HeatBlur`, `Material::HeatLay`): over the screen, its group at 0
     Heat {
         /// The pass's slot of uniforms (binding 0, its offset the slot's), the source map (binding 2; the sampler at 1
@@ -856,12 +825,7 @@ impl<'a> Bindings<'a> {
             | Bindings::Custom { group, .. } => {
                 vec![group]
             }
-            Bindings::VectorPixels {
-                overlay,
-                features,
-                pixels,
-            } => vec![overlay, features, pixels],
-            Bindings::Points { points } | Bindings::VectorGround { points } => vec![points],
+            Bindings::Points { points } => vec![points],
             Bindings::Edl { edl } => vec![edl],
             Bindings::Volumes {
                 overlay,

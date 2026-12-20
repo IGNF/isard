@@ -713,8 +713,7 @@ fn vector_tile_content(
     let texels = isard_graphic_engine::renderer::feature_texels(&styles, &[]);
 
     let uploaded = UploadedTile::upload(gpu, &ready).expect("a vector tile's buffers");
-    let mut tile =
-        VectorTile::new(gpu, uploaded, (&fills, &sublayer), (ready.extent(), raised.clone())).expect("a vector tile");
+    let mut tile = VectorTile::new(gpu, uploaded, (&fills, &sublayer), ready.extent()).expect("a vector tile");
 
     tile.features.set_texels(gpu, &texels);
 

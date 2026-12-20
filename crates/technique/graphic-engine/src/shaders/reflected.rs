@@ -567,21 +567,11 @@ pub fn reflected(shader: &Shader) -> Option<Reflected> {
                     Binding::Texture(Sample::Float { filterable: true }, Dimension::D2),
                 ),
                 (2, 5, Binding::Sampler(Sampling::Linear)),
-                (3, 0, Binding::Uniforms(160)),
+                (3, 0, Binding::Uniforms(64)),
                 (
                     3,
                     1,
                     Binding::Texture(Sample::Float { filterable: false }, Dimension::D2),
-                ),
-                (
-                    3,
-                    2,
-                    Binding::Texture(Sample::Float { filterable: false }, Dimension::D2),
-                ),
-                (
-                    3,
-                    3,
-                    Binding::Texture(Sample::Float { filterable: false }, Dimension::D2Array),
                 ),
             ],
             uses: vec![
@@ -589,28 +579,27 @@ pub fn reflected(shader: &Shader) -> Option<Reflected> {
                     "fragment_depth".to_owned(),
                     vec![
                         false, false, false, false, false, false, false, false, false, false, false, false, false,
-                        false, false, false, false,
+                        false, false,
                     ],
                 ),
                 (
                     "vertex".to_owned(),
                     vec![
-                        true, true, false, false, false, false, false, true, true, true, true, true, true, true, true,
-                        false, false,
+                        true, false, false, false, false, false, false, true, true, true, true, true, true, true, false,
                     ],
                 ),
                 (
                     "fragment".to_owned(),
                     vec![
-                        true, false, false, false, false, false, false, false, false, false, false, false, false, true,
-                        true, true, true,
+                        false, false, false, false, false, false, false, false, false, false, false, false, false,
+                        true, true,
                     ],
                 ),
                 (
                     "fragment_ids".to_owned(),
                     vec![
                         true, true, false, false, false, false, false, false, false, false, false, false, false, false,
-                        false, false, false,
+                        false,
                     ],
                 ),
             ],
@@ -834,97 +823,6 @@ pub fn reflected(shader: &Shader) -> Option<Reflected> {
                         false, true,
                     ],
                 ),
-            ],
-        },
-        Shader::VectorPixels => Reflected {
-            resources: vec![
-                (0, 0, Binding::Uniforms(432)),
-                (1, 0, Binding::Uniforms(128)),
-                (1, 1, Binding::Texture(Sample::Uint, Dimension::D2)),
-                (
-                    1,
-                    2,
-                    Binding::Texture(Sample::Float { filterable: false }, Dimension::D2Array),
-                ),
-                (1, 3, Binding::Texture(Sample::Uint, Dimension::D2)),
-                (
-                    1,
-                    4,
-                    Binding::Texture(Sample::Float { filterable: false }, Dimension::D2Array),
-                ),
-                (1, 5, Binding::Sampler(Sampling::Linear)),
-                (2, 0, Binding::Uniforms(64)),
-                (
-                    2,
-                    1,
-                    Binding::Texture(Sample::Float { filterable: false }, Dimension::D2),
-                ),
-                (
-                    2,
-                    2,
-                    Binding::Texture(Sample::Float { filterable: false }, Dimension::D2),
-                ),
-                (
-                    2,
-                    3,
-                    Binding::Texture(Sample::Float { filterable: false }, Dimension::D2),
-                ),
-                (
-                    2,
-                    4,
-                    Binding::Texture(Sample::Float { filterable: true }, Dimension::D2),
-                ),
-                (2, 5, Binding::Sampler(Sampling::Linear)),
-                (3, 0, Binding::Uniforms(48)),
-                (3, 1, Binding::Texture(Sample::Uint, Dimension::D2)),
-                (3, 2, Binding::Texture(Sample::Uint, Dimension::D2)),
-                (3, 3, Binding::Texture(Sample::Uint, Dimension::D2)),
-            ],
-            uses: vec![
-                (
-                    "fragment_depth".to_owned(),
-                    vec![
-                        false, false, false, false, false, false, false, false, false, false, false, false, false,
-                        false, false, false, false,
-                    ],
-                ),
-                (
-                    "vertex".to_owned(),
-                    vec![
-                        true, true, false, false, false, false, false, false, false, false, false, false, false, true,
-                        false, false, false,
-                    ],
-                ),
-                (
-                    "fragment_mark".to_owned(),
-                    vec![
-                        false, false, false, false, false, false, false, false, false, false, false, false, false,
-                        false, false, false, false,
-                    ],
-                ),
-                (
-                    "fragment".to_owned(),
-                    vec![
-                        false, false, false, false, false, false, false, true, true, true, true, true, true, true,
-                        true, true, true,
-                    ],
-                ),
-            ],
-        },
-        Shader::VectorGround => Reflected {
-            resources: vec![
-                (0, 0, Binding::Uniforms(432)),
-                (1, 0, Binding::Uniforms(96)),
-                (
-                    1,
-                    1,
-                    Binding::Texture(Sample::Float { filterable: false }, Dimension::D2),
-                ),
-            ],
-            uses: vec![
-                ("fragment_depth".to_owned(), vec![false, false, false]),
-                ("vertex".to_owned(), vec![false, false, false]),
-                ("fragment".to_owned(), vec![true, true, true]),
             ],
         },
         Shader::Network => Reflected {

@@ -66,10 +66,6 @@ pub enum Shader<'a> {
     VectorCircles,
     /// A vector tiles layer's blocks
     VectorBlocks,
-    /// A vector tiles layer's fill pixels on its ground
-    VectorPixels,
-    /// A vector tiles layer's points on its ground
-    VectorGround,
     /// A network
     Network,
     /// A network's halo as a heat map
@@ -166,8 +162,6 @@ impl Shader<'_> {
             Self::VectorLines => "vector lines",
             Self::VectorCircles => "vector circles",
             Self::VectorBlocks => "vector blocks",
-            Self::VectorPixels => "vector fill pixels",
-            Self::VectorGround => "vector ground points",
             Self::Network => "network",
             Self::Heat => "network heat",
             Self::Flow => "flow",
@@ -266,8 +260,6 @@ impl Shader<'_> {
                  fn block_pattern_texel(t: vec2<i32>) -> vec4<f32> {{ return textureLoad(icon_atlas, t, 0); }}\n\
                  {EXTRUSIONS}"
             )),
-            Self::VectorPixels => vector(include_str!("shaders/layers/vectors/pixels.wgsl")),
-            Self::VectorGround => format!("{view}\n{}", include_str!("shaders/layers/vectors/ground.wgsl")),
             Self::Network => format!(
                 "{view}\n{}\n{TABLE_WGSL}\nconst HEAT_SCALE: f32 = {:?};\n{}",
                 overlay(),

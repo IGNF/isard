@@ -403,8 +403,6 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
     /// The frame's last step for the vector tiles: hands the work of the last frames to each vector tile layer's
     /// tasks (`VectorTileTasks::dispatch`); the tasks of the layers removed go with them
     pub fn dispatch_vector_tile_tasks(&mut self) {
-        let prism = self.terrain.is_some();
-
         self.vector_tasks
             .retain(|&id, _| self.layers.scene_layer::<VectorLayer>(id).is_some());
         self.vector_labels
@@ -426,7 +424,7 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
             }
             tasks.dispatch(
                 &mut stream.work,
-                (stream.source.deepest, prism),
+                stream.source.deepest,
                 |node| tree.key(node),
                 |source| layer.source_tile(source).is_some(),
             );

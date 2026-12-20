@@ -9,12 +9,10 @@
 //! engine beside the domain's layer: these buffers, with what the picking reads of it and the parts not yet ported.
 //!
 //! A frame draws sublayer after sublayer, each over every tile in view, so that the style's order holds across the
-//! tiles: a translucent line sublayer takes one stencil reference for all its tiles, a fill sublayer in relief one
-//! shadow volume.
+//! tiles: a translucent line sublayer takes one stencil reference for all its tiles.
 
 use super::draw::{Blocks, DrawList, Material, Pass, Passes, Span};
 use super::material::Point;
-use crate::scene::pieces::{BUCKETS, PARTS_STRIDE, RELIEF_SEGMENTS};
 use crate::scene::{bounds, points};
 use glam::DVec2;
 use isard_data::style::layer::{Kind, LayerAtZoom, LayerRule};
@@ -149,19 +147,10 @@ impl UploadedTile {
         })
     }
 
-    /// Its fills' vertices (as bytes) and triangles uploaded again (made again with their prisms), their ranges
-    pub fn upload_fills(&mut self, gpu: &dyn Gpu, (vertices, indices): (&[u8], &[u32]), ranges: Vec<[(u32, u32); 2]>) {
-        self.fill_vertices = gpu.buffer(BufferUse::Vertices, vertices);
-        self.fill_indices = gpu.buffer(BufferUse::Indices, bytemuck::cast_slice(indices));
-        self.fill_ranges = ranges;
-    }
-
-    /// The fill ranges of sublayer `s`: its top cap, and the rest of its prism `in_relief`
+    /// The fill range of sublayer `s`: its triangles
     #[must_use]
-    pub fn sublayer_fills(&self, s: usize, in_relief: bool) -> [(u32, u32); 2] {
-        self.fill_ranges
-            .get(s)
-            .map_or([(0, 0); 2], |&[top, rest]| [top, if in_relief { rest } else { (0, 0) }])
+    pub fn sublayer_fills(&self, s: usize) -> (u32, u32) {
+        self.fill_ranges.get(s).map_or((0, 0), |&[top, _]| top)
     }
 
     /// What its buffers hold on the GPU (bytes)
@@ -189,16 +178,8 @@ pub struct TileFrame {
     pub zoom: f64,
     /// Its center (Mercator)
     pub center: DVec2,
-    /// The screen's size (CSS pixels)
-    pub size: (f64, f64),
     /// Device pixels per CSS pixel
     pub pixel_ratio: f64,
-    /// The view's inverse matrix, from clip space back to the world
-    pub inverse: [f32; 16],
-    /// Over the relief
-    pub relief: bool,
-    /// The relief's ground depth is there to read
-    pub ground_depth: bool,
     /// The icon atlas's size (texels), (0, 0) for none
     pub atlas: (u32, u32),
     /// How dark the night is, 0 by day
@@ -237,10 +218,6 @@ struct FillSlot {
     pattern: [f32; 4],
     zoom: [f32; 4],
     translate: [f32; 4],
-    inverse: [f32; 16],
-    screen: [f32; 4],
-    /// Its layer of the pixels' colors over the relief, -1 for none
-    pixels: [f32; 4],
 }
 
 /// The bytes of a slot holding `value`
@@ -255,18 +232,19 @@ pub fn slot<T: bytemuck::Pod>(value: &T) -> [u8; SLOT as usize] {
 }
 
 /// The two slots of sublayer `at` at `frame`: what it draws, then its fills' outlines (as lines of the sublayer) or a
-/// lit line sublayer's glow at night. `translate`: its translation on the ground (Mercator); `pixels`: its layer of
-/// the pixels' colors over the relief; `blocks`: a raised sublayer's slot (the buildings' uniforms)
+/// lit line sublayer's glow at night. `translate`: its translation on the ground (Mercator); `blocks`: a raised
+/// sublayer's slot (the buildings' uniforms)
 #[must_use]
 pub fn own_slots(
     at: &LayerAtZoom,
     frame: &TileFrame,
-    (translate, pixels): (DVec2, Option<usize>),
+    translate: DVec2,
     blocks: impl FnOnce() -> [u8; SLOT as usize],
 ) -> [[u8; SLOT as usize]; 2] {
     let whole = frame.zoom.floor();
     let atlas = [frame.atlas.0 as f32, frame.atlas.1 as f32];
-    let segments = if frame.relief { RELIEF_SEGMENTS } else { 1 } as f32;
+    // A piece is drawn in one part: over the relief the lines are in the ground's pages, flat
+    let segments = 1.0;
     let (tx, ty) = (translate.x as f32, translate.y as f32);
     let line = LineSlot {
         dash: at.dash,
@@ -283,21 +261,8 @@ pub fn own_slots(
                 center_hi: [xh, yh],
                 center_lo: [xl, yl],
                 pattern: frame.pattern,
-                zoom: [
-                    whole as f32,
-                    (frame.zoom - whole) as f32,
-                    f32::from(u8::from(frame.relief)),
-                    f32::from(u8::from(frame.ground_depth)),
-                ],
+                zoom: [whole as f32, (frame.zoom - whole) as f32, 0.0, 0.0],
                 translate: [tx, ty, atlas[0], atlas[1]],
-                inverse: frame.inverse,
-                screen: [
-                    (frame.size.0 * frame.pixel_ratio) as f32,
-                    (frame.size.1 * frame.pixel_ratio) as f32,
-                    0.0,
-                    0.0,
-                ],
-                pixels: [pixels.map_or(-1.0, |k| k as f32), 0.0, 0.0, 0.0],
             })
         }
         // Facing the screen, no extra radius
@@ -368,8 +333,6 @@ pub struct DrawnTile<'a> {
     pub uploaded: &'a UploadedTile,
     /// In view this frame: its fills, its lines, its blocks
     pub shown: (bool, bool, bool),
-    /// Over the relief, its pieces sorted by their parts: each sublayer's four buckets (start, count)
-    pub buckets: Option<&'a [[(u32, u32); 4]]>,
 }
 
 impl DrawnTile<'_> {
@@ -391,28 +354,11 @@ impl DrawnTile<'_> {
         shown_range(&self.uploaded.block_ranges, s, self.shown.2)
     }
 
-    /// The spans of its pieces of sublayer `s` in view: over the relief, sorted by their parts, each bucket with the
-    /// vertices of its parts, told by the first vertex (`lines.wgsl`'s `PARTS_STRIDE`); else all with the vertices of
-    /// the most parts
-    fn line_spans(&self, s: usize, relief: bool) -> impl Iterator<Item = Span> + use<> {
-        let segments = if relief { RELIEF_SEGMENTS } else { 1 };
-        let shown = self.lines_shown(s);
-        let buckets = self
-            .buckets
-            .and_then(|b| b.get(s).copied())
-            .filter(|_| relief && shown.is_some());
-        let whole = shown
-            .filter(|_| buckets.is_none())
-            .map(|range| Span::instances(range, (0, 2 * (segments + 1))));
-        let sorted = buckets.into_iter().flat_map(|buckets| {
-            BUCKETS.iter().zip(buckets).map(|(&parts, (start, count))| {
-                let first = parts * PARTS_STRIDE;
-
-                Span::instances((start, start + count), (first, first + 2 * (parts + 1)))
-            })
-        });
-
-        whole.into_iter().chain(sorted)
+    /// The span of its pieces of sublayer `s` in view, each drawn in one part
+    fn line_spans(&self, s: usize) -> impl Iterator<Item = Span> + use<> {
+        self.lines_shown(s)
+            .map(|range| Span::instances(range, (0, 4)))
+            .into_iter()
     }
 }
 
@@ -430,7 +376,7 @@ pub fn list_draws<'a>(
     (list, parts): (&mut DrawList, &mut Vec<[Range<usize>; 2]>),
     (at, shows): (&[LayerAtZoom], &[(bool, bool)]),
     tiles: &(impl Iterator<Item = DrawnTile<'a>> + Clone),
-    (relief, passes): (bool, Passes),
+    passes: Passes,
 ) {
     list.clear(passes);
     parts.clear();
@@ -447,20 +393,18 @@ pub fn list_draws<'a>(
         let (own, outline) = (Handle(2 * s as u32), Handle(2 * s as u32 + 1));
         let lines = |list: &mut DrawList, material, slot| {
             for tile in tiles.clone() {
-                list.push_spans(material, (Handle(tile.node), slot), tile.line_spans(s, relief));
+                list.push_spans(material, (Handle(tile.node), slot), tile.line_spans(s));
             }
         };
 
         match (at.kind, translucency) {
             (_, None) => {}
             (Kind::Fill, Some(_)) => {
-                let material = Material::TileFills { volume: relief };
-
                 for tile in tiles.clone().filter(|t| t.shown.0) {
                     list.push(
-                        material,
+                        Material::TileFills,
                         (Handle(tile.node), own),
-                        &tile.uploaded.sublayer_fills(s, relief),
+                        &[tile.uploaded.sublayer_fills(s)],
                     );
                 }
             }

@@ -84,11 +84,9 @@ fn vertex_bent(b: Bent) -> BentOut {
   out.position = HIDDEN;
   // Moved along the ground by its translation (Mercator, `line.joins.zw`)
   let piece = b.piece + line.joins.zwzw;
-  // A tile's pieces sorted by their parts over the relief (`VectorLayer::sort_pieces`): a bucket of up to `bucket` parts
-  // drawn `bucket * PARTS_STRIDE` on, its vertices that many; else the sublayer's segments
-  let bucket = b.index / PARTS_STRIDE;
-  let index = b.index % PARTS_STRIDE;
-  let segments = select(i32(line.params.x), i32(bucket), bucket > 0u);
+  // A piece is drawn in one part, flat: over the relief the lines are in the ground's pages
+  let index = b.index;
+  let segments = i32(line.params.x);
   let p = Piece(index, piece, b.fractions, b.line);
   let lift = vec2<f32>(0.0);
   let entry = textureLoad(line_table, table_texel(p.line), 0).xy;
