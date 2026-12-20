@@ -683,6 +683,7 @@ impl Renderer {
             let own_view = node
                 .parts
                 .iter()
+                .filter(|part| part.pass == isard_graphic_engine::renderer::draw::Pass::Offscreen)
                 .flat_map(|part| &part.lists)
                 .find_map(|l| l.resources.offscreen_view(l.list));
             let views = NodeViews {

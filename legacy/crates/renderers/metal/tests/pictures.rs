@@ -764,6 +764,80 @@ fn vector_lines() {
     compare(&renderer, &view, &[(&layer.list, &layer)], "vector-lines");
 }
 
+/// `isard-wgpu`'s `vector_lines_over_relief`: `vector_lines`' style over the hill's relief and a raster, its fill and
+/// its lines drawn into the ground's pages composed under them (`renderer::draping`), each from its page's own view
+#[test]
+fn vector_lines_over_relief() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let mut layer = VectorLayer::new(gpu);
+
+    layer.rules = vec![LayerRule::new(layer::Kind::Fill), round_line(), round_line()];
+
+    let square: [Square; 1] = [(0, ((0.0, 0.0), 400.0, 0.0, [0.35, 0.5, 0.3, 1.0]))];
+    let tile = vector_tile_content(&layer, gpu, mercator_center(), (&square, &LINES));
+
+    show_vector_tiles(&mut layer, vec![tile]);
+
+    let mut camera = camera();
+
+    camera.set_view(CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+
+    let mut relief = relief(gpu, &mut camera);
+    let view = camera.view();
+    let tops = ReliefTops::new(relief.kept_altitudes().expect("altitudes").tops(1.0));
+    let mut raster = raster(gpu, &view, &tops);
+    let mut ground = Ground::new(Rc::new(Grid::new(gpu)));
+    let clock = Clock {
+        frame: LOADING_FRAMES + 1,
+        now: 0.0,
+        fade_ms: 0.0,
+    };
+    // As the map's frame: what the layer draws into the ground's pages, the ground's draw, its pages given to the layer
+    let overlaid = layer.overlaid(camera.zoom).expect("its tile over the ground");
+    let index = ground
+        .draw(
+            gpu,
+            &ground_view(&view),
+            &mut [&mut raster],
+            Some((&mut relief, 1.0)),
+            clock,
+            None,
+            Some((&overlaid, &[])),
+        )
+        .expect("tiles to draw");
+
+    layer.take_pages(ground.overlaid_pages());
+
+    let frame = Frame {
+        relief: relief_of(&relief),
+        ..frame(gpu, (&camera, &view))
+    };
+
+    gpu.release();
+    if layer.prepare(&frame) {
+        layer.finish(&frame);
+    }
+    ground.upload(gpu);
+
+    let list = ground.list(index, &ground_view(&view));
+    let mut lists = ground.compositions(index);
+
+    lists.extend(
+        layer
+            .stages()
+            .into_iter()
+            .map(|stage| (stage, &layer as &dyn Resources)),
+    );
+    lists.push((&list, &ground));
+    lists.push((&layer.list, &layer));
+    compare(&renderer, &view, &lists, "vector-lines-over-relief");
+}
+
 /// `isard-wgpu`'s `vector_blocks`' layer: a fill, solid blocks, translucent blocks (its `VECTOR_SUBLAYERS`, as
 /// `setVectorStyleLayers` reads them), its two tiles, their walls' windows shown
 fn vector_blocks_layer(gpu: &dyn Gpu) -> VectorLayer {
