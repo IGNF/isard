@@ -835,7 +835,7 @@ fn frame_time() {
                 fade_ms: 0.0,
             };
             let index = ground
-                .draw(gpu, &ground_view(&view), &mut [&mut raster], None, clock, None)
+                .draw(gpu, &ground_view(&view), &mut [&mut raster], None, clock, None, None)
                 .expect("tiles to draw");
 
             ground.upload(gpu);
@@ -1038,6 +1038,7 @@ fn raster_layers_over_relief() {
                 Some((&mut relief, 1.0)),
                 clock,
                 None,
+                None,
             )
             .expect("tiles to draw");
 
@@ -1084,6 +1085,7 @@ fn fills_over_relief() {
             &mut [&mut raster],
             Some((&mut relief, 1.0)),
             clock,
+            None,
             None,
         )
         .expect("tiles to draw");
@@ -1210,6 +1212,7 @@ fn network_over_relief() {
             &mut [&mut raster],
             Some((&mut relief, 1.0)),
             clock,
+            None,
             None,
         )
         .expect("tiles to draw");
@@ -1434,6 +1437,7 @@ fn picking_over_relief() {
             &mut [&mut raster],
             Some((&mut relief, 1.0)),
             clock,
+            None,
             None,
         )
         .expect("tiles to draw");
@@ -2269,7 +2273,7 @@ fn vector_blocks() {
         fade_ms: 0.0,
     };
     let index = ground
-        .draw(gpu, &ground_view(&view), &mut [&mut raster], None, clock, None)
+        .draw(gpu, &ground_view(&view), &mut [&mut raster], None, clock, None, None)
         .expect("tiles to draw");
 
     ground.upload(gpu);
@@ -2437,6 +2441,7 @@ fn raster_over_relief() {
             Some((&mut relief, 1.0)),
             clock,
             None,
+            None,
         )
         .expect("tiles to draw");
 
@@ -2472,7 +2477,7 @@ fn raster_alone() {
         fade_ms: 0.0,
     };
     let index = ground
-        .draw(gpu, &ground_view(&view), &mut [&mut raster], None, clock, None)
+        .draw(gpu, &ground_view(&view), &mut [&mut raster], None, clock, None, None)
         .expect("tiles to draw");
 
     ground.upload(gpu);
@@ -2514,7 +2519,7 @@ fn blocks_in_the_sun() {
         fade_ms: 0.0,
     };
     let index = ground
-        .draw(gpu, &ground_view(&view), &mut [&mut raster], None, clock, None)
+        .draw(gpu, &ground_view(&view), &mut [&mut raster], None, clock, None, None)
         .expect("tiles to draw");
 
     ground.upload(gpu);

@@ -337,9 +337,11 @@ impl Material {
             | Self::RasterMask { .. }
             | Self::RasterReprojection
             | Self::ComposePage => Passes::NONE.with(Pass::Offscreen),
-            Self::TileFills { volume: false }
-            | Self::TileLines { .. }
-            | Self::TileCircles
+            // Into the frame, and into the ground's composed pages over the relief (`draping`)
+            Self::TileFills { volume: false } | Self::TileLines { .. } => {
+                Passes::NONE.with(Pass::Color).with(Pass::Pick).with(Pass::Offscreen)
+            }
+            Self::TileCircles
             | Self::Circles
             | Self::Lines { .. }
             | Self::Fills { .. }
@@ -895,6 +897,15 @@ pub trait Resources {
     /// The targets the `Pass::Offscreen` draws of `list` (one of its lists) go into (`Material::offscreen`); None: it
     /// draws none. A layer drawing off the frame in several passes gives a list each, each its target
     fn offscreen(&self, list: &DrawList) -> Option<graph::Target<'_>> {
+        let _ = list;
+
+        None
+    }
+
+    /// The uniforms of the view (`renderer::view::ViewUniforms`, written by the layer) the `Pass::Offscreen` draws of
+    /// `list` are drawn from, in place of the frame's camera's: a page's own view of the ground from above. None: the
+    /// camera's
+    fn offscreen_view(&self, list: &DrawList) -> Option<&isard_rhi::memory::Buffer> {
         let _ = list;
 
         None

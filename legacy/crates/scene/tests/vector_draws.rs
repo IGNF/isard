@@ -162,7 +162,12 @@ fn draws(layer: &mut Layer, zoom: f64, relief: bool, in_view: &[(bool, bool, boo
     let (mut list, mut parts) = (DrawList::default(), Vec::new());
     let tiles_drawn = layer.tiles.iter().enumerate().map(|(node, t)| t.drawn(node as u32));
 
-    tiles::list_draws((&mut list, &mut parts), (&at, &shows), &tiles_drawn, relief);
+    tiles::list_draws(
+        (&mut list, &mut parts),
+        (&at, &shows),
+        &tiles_drawn,
+        (relief, tiles::TILE_PASSES),
+    );
 
     let listed: Vec<Json> = list
         .draws()

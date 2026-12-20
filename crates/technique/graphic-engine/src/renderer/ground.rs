@@ -8,7 +8,7 @@
 //! (`upload`) and draws them in the frame's order (`Material::Ground`, `Bindings` of `group`): a buffer written during
 //! a frame holds its last content for every draw of it.
 
-use crate::renderer::draping::{ComposedPages, PageLayer};
+use crate::renderer::draping::{ComposedPages, Overlaid, PageLayer};
 use crate::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Passes, Resources};
 use crate::renderer::material::INSTANCE;
 use crate::renderer::pages::{Pool, Sample, Tile, bounds};
@@ -19,6 +19,14 @@ use isard_rhi::memory::{Group, Handle};
 use std::collections::HashSet;
 use std::ops::Range;
 use std::rc::Rc;
+
+/// The side of a page layers draw a vector style into (texels): twice a tile of 256 CSS pixels, the style as sharp as
+/// on a screen of two device pixels a CSS pixel (`docs/contribute/target.md`, Draping: vectors at twice the tile)
+pub const OVERLAID_SIDE: u32 = 512;
+
+/// The pages of a ground no raster layer draws, under a vector style alone, at least: the tiles of a tilted view of
+/// the tests' hill are 40 to 60
+const OVERLAID_SLOTS: usize = 64;
 
 /// The uniforms of each draw lie this far apart in their buffer (the offset alignment of uniform bindings)
 pub const UNIFORM_STRIDE: u64 = isard_rhi::memory::UNIFORM_SLOT as u64;
@@ -284,6 +292,15 @@ impl Ground {
         })
     }
 
+    /// The pages of the frame's latest draw when the layers after it draw into them (`draw`'s `overlaid`): composed
+    /// this frame, theirs to draw into before the frame reads them
+    #[must_use]
+    pub fn overlaid_pages(&self) -> Option<&ComposedPages> {
+        let pages = self.composed.get(self.draws.last()?.composed?)?;
+
+        pages.overlaid().then_some(pages)
+    }
+
     /// The frame's draws, in the order recorded (their index the one `draw` and `draw_ground` give)
     #[must_use]
     pub fn draws(&self) -> &[GroundDraw] {
@@ -417,8 +434,14 @@ impl Ground {
     /// Records one draw for a group of sources (prepared for this frame, consecutive and shown in the same columns of
     /// the canvas), in relief over `terrain` (prepared too) when given: its vertical exaggeration. A single source is
     /// read from its own pool; several are composed into a page a tile first (`draping`, made in `gpu`'s memory), only
-    /// where what they show changed. `fog`: color and range of the atmosphere's fog. Returns the draw's index, None
-    /// when no source has tiles to draw
+    /// where what they show changed. `fog`: color and range of the atmosphere's fog. `overlaid`: what the layers after
+    /// the group draw into its pages (a vector style's fills and lines), and the ground's own tiles, drawn when no
+    /// source has any: a page a tile then, even for one source or none. Returns the draw's index, None when there is
+    /// no tile to draw
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the ground's draw: what it reads, each its own"
+    )]
     pub fn draw<S: GroundSource>(
         &mut self,
         gpu: &dyn Gpu,
@@ -427,18 +450,29 @@ impl Ground {
         mut terrain: Option<(&mut S, f32)>,
         clock: Clock,
         fog: Option<([f32; 3], [f32; 2])>,
+        overlaid: Option<(&Overlaid, &[Tile])>,
     ) -> Option<usize> {
         // The tiles of the source with the finest ones (each samples its own level there, enlarged past its deepest):
         // the first's would draw an ortho over a plan of fewer levels at the plan's, and nothing of the group where
         // the first starts deeper (a region's) than the view
-        let base = finest(sources.iter().map(|s| (!s.tiles().is_empty()).then_some(s.max_z())))?;
-        let tiles = sources[base].tiles().to_vec();
-        let composed = (sources.len() > 1)
-            .then(|| self.composed_pages(gpu, sources, base))
+        let base = finest(sources.iter().map(|s| (!s.tiles().is_empty()).then_some(s.max_z())));
+        let tiles = match (base, overlaid) {
+            (Some(base), _) => sources[base].tiles().to_vec(),
+            (None, Some((_, own))) if !own.is_empty() => own.to_vec(),
+            (None, _) => return None,
+        };
+        let slots = base.map_or_else(
+            || tiles.len().next_power_of_two().max(OVERLAID_SLOTS),
+            |base| sources[base].pool().slots(),
+        );
+        let composed = (sources.len() > 1 || overlaid.is_some())
+            .then(|| self.composed_pages(gpu, sources, slots, overlaid.is_some()))
             .flatten();
-        let samples: Vec<Sample> = match composed {
-            Some(group) => compose(&mut self.composed[group], &tiles, sources, clock),
-            None => tiles.iter().map(|&tile| sources[0].sample(tile, clock)).collect(),
+        let over = overlaid.map(|(overlaid, _)| overlaid);
+        let samples: Vec<Sample> = match (composed, sources.first_mut()) {
+            (Some(group), _) => compose(&mut self.composed[group], &tiles, sources, over, clock),
+            (None, Some(source)) => tiles.iter().map(|&tile| source.sample(tile, clock)).collect(),
+            (None, None) => Vec::new(),
         };
         let first = (self.data.len() / INSTANCE) as u32;
         let lifted = self.write_instances(view, &tiles, &samples, terrain.as_mut().map(|(s, _)| &mut **s), clock);
@@ -449,7 +483,14 @@ impl Ground {
         }
 
         let ([r, g, b], [start, end]) = fog.unwrap_or(([0.0; 3], [0.0; 2]));
-        let look = sources[0].look();
+        let look = sources.first().map_or(
+            Look {
+                opacity: 1.0,
+                saturation: 1.0,
+                clip: [0.0, f32::MAX],
+            },
+            |source| source.look(),
+        );
         // A composed page has the layers' opacity and saturation already
         let (opacity, saturation) = if composed.is_some() {
             (1.0, 1.0)
@@ -457,8 +498,8 @@ impl Ground {
             (look.opacity, look.saturation)
         };
         let pages = match composed {
-            Some(group) => self.composed[group].pool().image().object(),
-            None => sources[0].pool().image().object(),
+            Some(group) => Some(self.composed[group].pool().image().object()),
+            None => sources.first().map(|source| source.pool().image().object()),
         };
 
         self.draws.push(GroundDraw {
@@ -473,7 +514,7 @@ impl Ground {
             tiles: tiles.iter().map(|&t| bounds(t)).collect(),
             ids: tiles,
             kept: None,
-            pages: Some(pages),
+            pages,
             composed,
             heights: terrain.map(|(source, _)| source.pool().image().object()),
             around: false,
@@ -482,13 +523,24 @@ impl Ground {
         Some(self.draws.len() - 1)
     }
 
-    /// The composed pages of the frame's next group of several `sources`, made again at the side of the largest of
-    /// theirs and as many slots as the finest's (`base`) when they do not fit; None when the GPU makes none
-    fn composed_pages<S: GroundSource>(&mut self, gpu: &dyn Gpu, sources: &[&mut S], base: usize) -> Option<usize> {
-        let side = sources.iter().map(|s| s.pool().side()).max().unwrap_or(1);
-        let slots = sources[base].pool().slots();
+    /// The composed pages of the frame's next group of `sources`, made again at the side of the largest of theirs
+    /// (`OVERLAID_SIDE` at least when `overlaid`: layers draw into them) and `slots` slots when they do not fit; None
+    /// when the GPU makes none
+    fn composed_pages<S: GroundSource>(
+        &mut self,
+        gpu: &dyn Gpu,
+        sources: &[&mut S],
+        slots: usize,
+        overlaid: bool,
+    ) -> Option<usize> {
+        let largest = sources.iter().map(|s| s.pool().side()).max().unwrap_or(1);
+        let side = if overlaid { largest.max(OVERLAID_SIDE) } else { largest };
         let group = self.groups;
-        let fits = |pages: &ComposedPages| pages.pool().side() == side && pages.pool().slots() == slots.max(2);
+        // Without a source the slots follow the tiles drawn: kept while they hold them
+        let fits = |pages: &ComposedPages| {
+            pages.pool().side() == side
+                && (pages.pool().slots() == slots.max(2) || (sources.is_empty() && pages.pool().slots() >= slots))
+        };
 
         if self.composed.get(group).is_none_or(|pages| !fits(pages)) {
             let pages = ComposedPages::new(gpu, side, slots).ok()?;
@@ -556,6 +608,7 @@ fn compose<S: GroundSource>(
     pages: &mut ComposedPages,
     tiles: &[Tile],
     sources: &mut [&mut S],
+    overlaid: Option<&Overlaid>,
     clock: Clock,
 ) -> Vec<Sample> {
     let mut samples = Vec::with_capacity(sources.len());
@@ -576,7 +629,7 @@ fn compose<S: GroundSource>(
                 })
                 .collect();
 
-            pages.page(tile, &layers, clock.frame)
+            pages.page(tile, &layers, overlaid.map(|overlaid| overlaid.over(tile)), clock.frame)
         })
         .collect()
 }
@@ -731,7 +784,7 @@ mod tests {
             Source::new(512, 14, vec![(14, 8297, 5634), (14, 8298, 5634)], 1.0),
         );
         let mut ground = Ground::default();
-        let index = ground.draw(&gpu, &view, &mut [&mut plan, &mut photos], None, CLOCK, None);
+        let index = ground.draw(&gpu, &view, &mut [&mut plan, &mut photos], None, CLOCK, None, None);
         let draw = &ground.draws()[0];
 
         assert_eq!(index, Some(0));
@@ -744,7 +797,7 @@ mod tests {
         // A page a tile, composed this frame; the next, nothing changed: none
         assert_eq!(ground.compositions(0).len(), 2);
         ground.begin_frame();
-        ground.draw(&gpu, &view, &mut [&mut plan, &mut photos], None, CLOCK, None);
+        ground.draw(&gpu, &view, &mut [&mut plan, &mut photos], None, CLOCK, None, None);
         assert_eq!(ground.compositions(0).len(), 0);
     }
 
@@ -754,7 +807,7 @@ mod tests {
         let mut source = Source::new(256, 12, vec![(12, 2074, 1408)], 0.5);
         let mut ground = Ground::default();
 
-        ground.draw(&gpu, &view, &mut [&mut source], None, CLOCK, None);
+        ground.draw(&gpu, &view, &mut [&mut source], None, CLOCK, None, None);
         assert_eq!(ground.draws()[0].pages, Some(source.pool.image().object()));
         assert_eq!(look(&ground, 0), [0.5, 1.0, 0.0, 1.0]);
         assert!(ground.compositions(0).is_empty());
@@ -766,8 +819,8 @@ mod tests {
         let mut source = Source::new(256, 12, vec![(12, 2074, 1408)], 1.0);
         let mut ground = Ground::default();
 
-        ground.draw(&gpu, &view, &mut [&mut source], None, CLOCK, None);
-        ground.draw(&gpu, &view, &mut [&mut source], None, CLOCK, None);
+        ground.draw(&gpu, &view, &mut [&mut source], None, CLOCK, None, None);
+        ground.draw(&gpu, &view, &mut [&mut source], None, CLOCK, None, None);
 
         let uniforms = isard_rhi::memory::Buffer::new(7, 2 * UNIFORM_STRIDE, Released::default());
         let group = ground.group(1, &uniforms);
@@ -783,7 +836,7 @@ mod tests {
         let mut source = Source::new(256, 12, Vec::new(), 1.0);
 
         assert_eq!(
-            Ground::default().draw(&gpu, &view, &mut [&mut source], None, CLOCK, None),
+            Ground::default().draw(&gpu, &view, &mut [&mut source], None, CLOCK, None, None),
             None
         );
     }

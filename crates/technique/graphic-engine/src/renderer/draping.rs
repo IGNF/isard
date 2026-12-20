@@ -16,9 +16,12 @@ use crate::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Pass
 use crate::renderer::graph::Target;
 use crate::renderer::ground::{Look, UNIFORM_STRIDE};
 use crate::renderer::pages::{Pool, Sample, Tile, bounds};
-use isard_rhi::memory::{Buffer, Gpu, Group, Handle, Object};
+use crate::renderer::view::{NO_CLIP, ViewUniforms};
+use glam::DVec2;
+use isard_rhi::memory::{Buffer, Gpu, Group, Handle, Image, Object, TargetFormat};
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
+use std::rc::Rc;
 
 /// The pages composed again in a frame at most, past which a page whose layers changed keeps what it shows until a
 /// later frame (a new page is composed whatever the count: else a hole). A tile arriving in a layer's pool, or a
@@ -51,6 +54,37 @@ struct LayerUniforms {
     look: [f32; 4],
 }
 
+/// What the layers after a group draw into its pages over its raster layers (a vector style's fills and lines, off
+/// the frame after the composition, from the page's own view): the pieces they hold (a vector tile each: its extent in
+/// Mercator, its version) and what they are all drawn with (the style, the zoom's level). The page of a tile is
+/// composed again when what lies over it changes
+#[derive(Default)]
+pub struct Overlaid {
+    /// Each piece: its extent (min, max; Mercator) and its version
+    pub pieces: Vec<((DVec2, DVec2), u64)>,
+    /// What every piece is drawn with
+    pub state: u64,
+}
+
+impl Overlaid {
+    /// The fingerprint of what lies over `tile`: the state, and each piece reaching into it
+    #[must_use]
+    pub fn over(&self, tile: Tile) -> u64 {
+        let (min, max) = bounds(tile);
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+
+        self.state.hash(&mut hasher);
+        for ((piece_min, piece_max), version) in &self.pieces {
+            if piece_min.cmplt(max).all() && piece_max.cmpgt(min).all() {
+                piece_min.to_array().map(f64::to_bits).hash(&mut hasher);
+                version.hash(&mut hasher);
+            }
+        }
+
+        hasher.finish()
+    }
+}
+
 /// A page of the pool: its slot, the fingerprint of what was drawn into it, the latest pool generation it saw, the
 /// last frame the ground drew it
 struct Page {
@@ -69,7 +103,10 @@ pub struct ComposedPages {
     /// memory, empty
     lists: Vec<DrawList>,
     slots: Vec<u32>,
+    tiles: Vec<Tile>,
     composed: usize,
+    /// Layers draw into the frame's pages after their composition
+    overlaid: bool,
     /// The uniforms of the frame's layer draws (a slot of `UNIFORM_STRIDE` each), the pool each reads
     uniforms: Vec<u8>,
     draws: Vec<Object>,
@@ -88,7 +125,9 @@ impl ComposedPages {
             pages: HashMap::new(),
             lists: Vec::new(),
             slots: Vec::new(),
+            tiles: Vec::new(),
             composed: 0,
+            overlaid: false,
             uniforms: Vec::new(),
             draws: Vec::new(),
             buffer: None,
@@ -104,20 +143,25 @@ impl ComposedPages {
     /// A new frame: nothing composed yet
     pub fn begin_frame(&mut self) {
         self.composed = 0;
+        self.overlaid = false;
         self.slots.clear();
+        self.tiles.clear();
         self.uniforms.clear();
         self.draws.clear();
     }
 
     /// The page of `tile` for the ground at `frame`: its slot, the whole of it, composed again first (a list of this
     /// frame) when its `layers` changed since, unless the frame composed `RECOMPOSED_PER_FRAME` already; nothing where
-    /// no layer has anything, or no slot is free of a page drawn this frame
-    pub fn page(&mut self, tile: Tile, layers: &[PageLayer<'_>], frame: u64) -> Sample {
-        if layers.iter().all(|layer| layer.sample.front.is_none()) {
+    /// no layer has anything, or no slot is free of a page drawn this frame. `overlaid`: the fingerprint of what the
+    /// layers after the group draw into the page once composed (`Overlaid::over`), a page even with no layer under it
+    pub fn page(&mut self, tile: Tile, layers: &[PageLayer<'_>], overlaid: Option<u64>, frame: u64) -> Sample {
+        if overlaid.is_none() && layers.iter().all(|layer| layer.sample.front.is_none()) {
             return Sample::NONE;
         }
 
-        let fingerprint = fingerprint(layers);
+        self.overlaid |= overlaid.is_some();
+
+        let fingerprint = fingerprint(layers, overlaid);
         let busy = self.composed >= RECOMPOSED_PER_FRAME;
         let unchanged = |page: &Page| {
             page.fingerprint == fingerprint
@@ -148,6 +192,7 @@ impl ComposedPages {
                 frame,
             },
         );
+        self.tiles.push(tile);
         self.compose(slot, layers);
 
         whole(slot)
@@ -216,6 +261,17 @@ impl ComposedPages {
         gpu.write(buffer, 0, &self.uniforms);
     }
 
+    /// The pages composed this frame, each with its slot: what the layers drawing into them after draw again
+    pub fn composed(&self) -> impl Iterator<Item = (Tile, u32)> + '_ {
+        self.tiles.iter().copied().zip(self.slots.iter().copied())
+    }
+
+    /// Whether layers draw into the frame's pages after their composition (`page`'s `overlaid`)
+    #[must_use]
+    pub fn overlaid(&self) -> bool {
+        self.overlaid
+    }
+
     /// The frame's compositions, each a list drawn off the frame into its slot (`Resources::offscreen`)
     pub fn lists(&self) -> impl Iterator<Item = &DrawList> {
         self.lists[..self.composed].iter()
@@ -244,7 +300,8 @@ impl Resources for ComposedPages {
         })
     }
 
-    /// The last composition of the frame makes the mipmaps of all its pages after its pass, at once
+    /// The last composition of the frame makes the mipmaps of all its pages after its pass, at once (the layers
+    /// drawing into them after it make them again: `OverlaidPages::target`)
     fn offscreen(&self, list: &DrawList) -> Option<Target<'_>> {
         let k = self.lists[..self.composed]
             .iter()
@@ -259,6 +316,178 @@ impl Resources for ComposedPages {
     }
 }
 
+/// How the pages a layer draws into are seen: the camera's center (Mercator: the origin of the layers' offsets), the
+/// zoom the style's sizes are drawn at, the device pixels of a CSS pixel
+#[derive(Clone, Copy)]
+pub struct PageScale {
+    /// The camera's center (Mercator)
+    pub center: DVec2,
+    /// The zoom a size of the style (CSS pixels) is drawn at: the camera's, held by steps (`Overlaid::state`)
+    pub zoom: f64,
+    /// Device pixels per CSS pixel
+    pub pixel_ratio: f64,
+}
+
+/// What a layer draws into the ground's pages composed this frame, over their raster layers (`ComposedPages::page`'s
+/// `overlaid`): a list a page, drawn off the frame into the page's slot from the page's own view (from above, its
+/// tile filling it), with the layer's own materials as on flat ground. The mipmaps of the frame's pages are made
+/// again after the last of its lists
+#[derive(Default)]
+pub struct OverlaidPages {
+    /// The pages' pool's image, this frame; the stencil its passes share (a translucent line blended once)
+    image: Option<Rc<Image>>,
+    depth: Option<(u32, Image)>,
+    side: u32,
+    /// Per page of the frame: its view's uniforms, its list, its tile and its slot
+    views: Vec<Buffer>,
+    lists: Vec<DrawList>,
+    tiles: Vec<Tile>,
+    slots: Vec<u32>,
+}
+
+impl OverlaidPages {
+    /// A new frame over `pages` (the ground's, composed this frame; none: nothing to draw into): their image, and
+    /// which were composed
+    pub fn take(&mut self, pages: Option<&ComposedPages>) {
+        self.tiles.clear();
+        self.slots.clear();
+        self.image = None;
+
+        if let Some(pages) = pages {
+            self.side = pages.pool().side();
+            self.image = Some(pages.pool().shared_image());
+            for (tile, slot) in pages.composed() {
+                self.tiles.push(tile);
+                self.slots.push(slot);
+            }
+        }
+    }
+
+    /// The view and an empty list of each page taken, seen at `scale`, in `gpu`'s memory; their stencil made at their
+    /// side (no page to draw into without it)
+    pub fn begin(&mut self, gpu: &dyn Gpu, scale: PageScale) {
+        if self.tiles.is_empty() {
+            return;
+        }
+        if self.depth.as_ref().is_none_or(|(side, _)| *side != self.side) {
+            self.depth = gpu
+                .target(TargetFormat::Depth, (self.side, self.side))
+                .ok()
+                .map(|depth| (self.side, depth));
+        }
+        if self.depth.is_none() {
+            self.take(None);
+
+            return;
+        }
+        for (k, &tile) in self.tiles.iter().enumerate() {
+            if self.views.len() == k {
+                self.views.push(gpu.uniforms(size_of::<ViewUniforms>() as u64));
+                self.lists.push(DrawList::default());
+            }
+            gpu.write(
+                &self.views[k],
+                0,
+                bytemuck::bytes_of(&page_view(tile, self.side, scale)),
+            );
+            self.lists[k].clear(Passes::NONE.with(Pass::Offscreen));
+        }
+    }
+
+    /// The side of a page (texels): the viewport of what is drawn into it
+    #[must_use]
+    pub fn side(&self) -> u32 {
+        self.side
+    }
+
+    /// Whether the frame has pages to draw into
+    #[must_use]
+    pub fn any(&self) -> bool {
+        !self.tiles.is_empty()
+    }
+
+    /// The frame's pages to fill: each one's extent (Mercator) and its list
+    pub fn pages(&mut self) -> impl Iterator<Item = ((DVec2, DVec2), &mut DrawList)> {
+        self.tiles.iter().map(|&tile| bounds(tile)).zip(&mut self.lists)
+    }
+
+    /// The frame's lists, in order (`Resources::offscreen`: `target`; `Resources::offscreen_view`: `view`)
+    pub fn lists(&self) -> impl Iterator<Item = &DrawList> {
+        self.lists[..self.tiles.len()].iter()
+    }
+
+    /// Which of the frame's lists `list` is
+    fn index(&self, list: &DrawList) -> Option<usize> {
+        self.lists().position(|own| std::ptr::eq(own, list))
+    }
+
+    /// The target of `list`, one of its lists: its page's slot, kept as composed, the stencil cleared; the mipmaps of
+    /// all the frame's pages made again after the last
+    #[must_use]
+    pub fn target(&self, list: &DrawList) -> Option<Target<'_>> {
+        let k = self.index(list)?;
+        // The last of its lists drawing something: a list of no draw is given no pass
+        let the_frames_last = self.lists[..self.tiles.len()].iter().rposition(|own| own.count() > 0) == Some(k);
+
+        Some(Target {
+            layer: self.slots[k],
+            load_colors: true,
+            mips: if the_frames_last { &self.slots } else { &[] },
+            ..Target::new(
+                vec![self.image.as_deref()?],
+                self.depth.as_ref().map(|(_, depth)| depth),
+            )
+        })
+    }
+
+    /// The view `list` is drawn from, one of its lists: its page's
+    #[must_use]
+    pub fn view(&self, list: &DrawList) -> Option<&Buffer> {
+        self.index(list).map(|k| &self.views[k])
+    }
+}
+
+/// The view of the page of `tile`, `side` texels a side, as `view.wgsl` reads it: the plane from above, the tile
+/// filling the page, north up. Its local frame is the layers' (pixels of the world from `scale.center`, a CSS pixel
+/// of a world in which the tile is `side` device pixels wide); a size of the style is as many page texels as device
+/// pixels on a screen at `scale.zoom` (`eye.w`: lines' "perspective"), so that a page shown at that zoom has the
+/// style's widths
+fn page_view(tile: Tile, side: u32, scale: PageScale) -> ViewUniforms {
+    let (min, max) = bounds(tile);
+    let world = f64::from(side) / (max.x - min.x) / scale.pixel_ratio;
+    let across = 2.0 * scale.pixel_ratio / f64::from(side);
+    let corner = (min - scale.center) * world * across;
+    // The tile across the screen at `scale.zoom` (CSS pixels, the world 512 at zoom 0)
+    let shown = 512.0 * scale.zoom.exp2() * (max.x - min.x);
+    let mut matrix = [0.0; 16];
+
+    matrix[0] = across as f32;
+    matrix[5] = -across as f32;
+    matrix[12] = (-corner.x - 1.0) as f32;
+    matrix[13] = (corner.y + 1.0) as f32;
+    matrix[14] = 0.5;
+    matrix[15] = 1.0;
+
+    ViewUniforms {
+        matrix,
+        eye: [0.0, 0.0, 0.0, (f64::from(side) / (shown * scale.pixel_ratio)) as f32],
+        east: [1.0, 0.0, 0.0, 0.0],
+        north: [0.0, 1.0, 0.0, EARTH_RADIUS as f32],
+        up: [0.0, 0.0, 1.0, world as f32],
+        body: [
+            (std::f64::consts::TAU * EARTH_RADIUS) as f32,
+            EARTH_RADIUS as f32,
+            0.0,
+            0.0,
+        ],
+        plane: [[0.0; 4]; 4],
+        clip: NO_CLIP,
+    }
+}
+
+/// The Earth's radius (metres): a page's view is of no body, its altitudes all 0; the view's uniforms want one
+const EARTH_RADIUS: f64 = 6_378_137.0;
+
 /// The whole of the page in `slot`, shown at once
 fn whole(slot: u16) -> Sample {
     Sample {
@@ -269,10 +498,11 @@ fn whole(slot: u16) -> Sample {
 }
 
 /// What is drawn into a page: each layer's pool, slots and uv rects, its fade-in to the 8 bits of a page's texel, its
-/// opacity and saturation
-fn fingerprint(layers: &[PageLayer<'_>]) -> u64 {
+/// opacity and saturation; what the layers after draw over them
+fn fingerprint(layers: &[PageLayer<'_>], overlaid: Option<u64>) -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
 
+    overlaid.hash(&mut hasher);
     for layer in layers {
         let Sample { front, back, fade } = layer.sample;
 
@@ -340,7 +570,7 @@ mod tests {
         let (plan, photos) = (source(), source());
         let mut pages = pages(4);
         let layers = [layer(&plan, 0, 1.0), layer(&photos, 3, 1.0)];
-        let page = pages.page(TILE, &layers, 1);
+        let page = pages.page(TILE, &layers, None, 1);
 
         assert_eq!(page.front.map(|(_, uv)| uv), Some([0.0, 0.0, 1.0, 1.0]));
         // A draw a layer, into the page's slot
@@ -355,7 +585,7 @@ mod tests {
         );
 
         pages.begin_frame();
-        assert_eq!(pages.page(TILE, &layers, 2), page);
+        assert_eq!(pages.page(TILE, &layers, None, 2), page);
         assert_eq!(pages.lists().count(), 0);
     }
 
@@ -364,7 +594,7 @@ mod tests {
         let (plan, mut photos) = (source(), source());
         let mut pages = pages(4);
 
-        pages.page(TILE, &[layer(&plan, 0, 1.0), layer(&photos, 3, 1.0)], 1);
+        pages.page(TILE, &[layer(&plan, 0, 1.0), layer(&photos, 3, 1.0)], None, 1);
         // Another slot, a fade-in, another opacity: composed again
         for layers in [
             [layer(&plan, 0, 1.0), layer(&photos, 2, 1.0)],
@@ -378,20 +608,20 @@ mod tests {
             ],
         ] {
             pages.begin_frame();
-            pages.page(TILE, &layers, 2);
+            pages.page(TILE, &layers, None, 2);
             assert_eq!(pages.lists().count(), 1);
         }
 
         // A tile copied into a layer's pool over the page: composed again; elsewhere: not
         pages.begin_frame();
-        pages.page(TILE, &[layer(&plan, 0, 1.0), layer(&photos, 2, 1.0)], 3);
+        pages.page(TILE, &[layer(&plan, 0, 1.0), layer(&photos, 2, 1.0)], None, 3);
         photos.take((12, 0, 0), 0.0);
         pages.begin_frame();
-        pages.page(TILE, &[layer(&plan, 0, 1.0), layer(&photos, 2, 1.0)], 4);
+        pages.page(TILE, &[layer(&plan, 0, 1.0), layer(&photos, 2, 1.0)], None, 4);
         assert_eq!(pages.lists().count(), 0);
         photos.take(TILE, 0.0);
         pages.begin_frame();
-        pages.page(TILE, &[layer(&plan, 0, 1.0), layer(&photos, 2, 1.0)], 5);
+        pages.page(TILE, &[layer(&plan, 0, 1.0), layer(&photos, 2, 1.0)], None, 5);
         assert_eq!(pages.lists().count(), 1);
     }
 
@@ -402,14 +632,14 @@ mod tests {
         let layers = [layer(&plan, 0, 1.0)];
         let (a, b, c) = ((12, 1, 1), (12, 2, 1), (12, 3, 1));
 
-        let slot_a = pages.page(a, &layers, 1).front.map(|(slot, _)| slot);
+        let slot_a = pages.page(a, &layers, None, 1).front.map(|(slot, _)| slot);
 
-        pages.page(b, &layers, 2);
+        pages.page(b, &layers, None, 2);
         // Full: `a`, drawn at frame 1, gives its slot to `c`
-        assert_eq!(pages.page(c, &layers, 3).front.map(|(slot, _)| slot), slot_a);
+        assert_eq!(pages.page(c, &layers, None, 3).front.map(|(slot, _)| slot), slot_a);
         // Full of pages drawn this frame: nothing for `a` again
-        pages.page(b, &layers, 3);
-        assert_eq!(pages.page(a, &layers, 3), Sample::NONE);
+        pages.page(b, &layers, None, 3);
+        assert_eq!(pages.page(a, &layers, None, 3), Sample::NONE);
     }
 
     #[test]
@@ -420,20 +650,20 @@ mod tests {
         let all = RECOMPOSED_PER_FRAME as u32 + 1;
 
         for x in 0..all {
-            pages.page(tile(x), &[layer(&plan, 0, 1.0)], 1);
+            pages.page(tile(x), &[layer(&plan, 0, 1.0)], None, 1);
         }
         // Every page changed: the budget's first composed again, the last keeps what it shows, a new one is composed
         pages.begin_frame();
         for x in 0..all {
-            pages.page(tile(x), &[layer(&plan, 1, 1.0)], 2);
+            pages.page(tile(x), &[layer(&plan, 1, 1.0)], None, 2);
         }
         assert_eq!(pages.lists().count(), RECOMPOSED_PER_FRAME);
-        assert!(pages.page(tile(all), &[layer(&plan, 1, 1.0)], 2).front.is_some());
+        assert!(pages.page(tile(all), &[layer(&plan, 1, 1.0)], None, 2).front.is_some());
         assert_eq!(pages.lists().count(), RECOMPOSED_PER_FRAME + 1);
         // The frame after: the one left composed
         pages.begin_frame();
         for x in 0..=all {
-            pages.page(tile(x), &[layer(&plan, 1, 1.0)], 3);
+            pages.page(tile(x), &[layer(&plan, 1, 1.0)], None, 3);
         }
         assert_eq!(pages.lists().count(), 1);
     }
@@ -448,7 +678,7 @@ mod tests {
             look: LOOK,
         };
 
-        assert_eq!(pages.page(TILE, &[empty, empty], 1), Sample::NONE);
+        assert_eq!(pages.page(TILE, &[empty, empty], None, 1), Sample::NONE);
         assert_eq!(pages.lists().count(), 0);
     }
 }

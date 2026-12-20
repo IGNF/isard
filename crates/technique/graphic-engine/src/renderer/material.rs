@@ -1451,7 +1451,12 @@ impl Material {
                 depth: Some(TargetFormat::Depth),
             },
             // A pool's slot, its stencil
-            Self::VectorPixels { .. } | Self::RasterMask { .. } => Offscreen {
+            // A composed page's slot too, for a vector style's fills and lines drawn into it (the stencil: a translucent
+            // line's pixels blended once)
+            Self::VectorPixels { .. }
+            | Self::RasterMask { .. }
+            | Self::TileFills { volume: false }
+            | Self::TileLines { .. } => Offscreen {
                 colors: &[TargetFormat::Colors],
                 depth: Some(TargetFormat::Depth),
             },
@@ -1629,7 +1634,10 @@ impl Material {
             (Self::Blocks { .. }, Pass::Pick) => &PICK,
             (Self::Blocks { .. }, Pass::Depth) => &DEPTH,
             (Self::Blocks { .. }, Pass::Lights) => &LIGHTS,
-            (Self::TileFills { volume: false } | Self::Fills { volume: false, .. }, Pass::Color) => &FLAT_FILLS,
+            // A vector style's fills into the frame, and into a composed page of the ground (`draping`: the same step
+            // from the page's view)
+            (Self::TileFills { volume: false } | Self::Fills { volume: false, .. }, Pass::Color)
+            | (Self::TileFills { volume: false }, Pass::Offscreen) => &FLAT_FILLS,
             (
                 Self::TileFills { volume: true }
                 | Self::Fills {
@@ -1638,8 +1646,9 @@ impl Material {
                 },
                 Pass::Color,
             ) => &VOLUME_FILLS,
-            (Self::TileLines { translucent: false }, Pass::Color) => &LINES,
-            (Self::TileLines { translucent: true }, Pass::Color) => &TRANSLUCENT_LINES,
+            // Its lines the same
+            (Self::TileLines { translucent: false }, Pass::Color | Pass::Offscreen) => &LINES,
+            (Self::TileLines { translucent: true }, Pass::Color | Pass::Offscreen) => &TRANSLUCENT_LINES,
             (Self::TileLines { .. }, Pass::Pick) => &PICK_LINES,
             (Self::TileGlow, Pass::Lights) => &GLOW,
             (Self::TileCircles | Self::Circles, Pass::Color) => &CIRCLES,

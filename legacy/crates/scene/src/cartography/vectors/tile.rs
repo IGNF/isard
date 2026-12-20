@@ -27,6 +27,8 @@ pub struct Tile {
     pub grid: Grid,
     /// Its anchor and its drape over the relief (group 1), its prisms' heights with them
     pub overlay: Overlay,
+    /// Its anchor in a page of the ground, where its fills and lines are drawn over the relief (`VectorLayer::pages`)
+    pub page_overlay: Overlay,
     /// Its buffers on the GPU, each sublayer's range of them, its anchor's point (the middle of its extent)
     pub uploaded: UploadedTile,
     /// Its polygons, for the prisms built in relief and the triangles of the pixels' colors
@@ -110,6 +112,7 @@ impl Tile {
             feature_ranges: super::feature_ranges(feature_sublayer),
             grid: super::tile_grid(extent.0, extent.1),
             overlay: Overlay::new(gpu),
+            page_overlay: Overlay::new(gpu),
             uploaded,
             polygons: OwnedPolygons::new(&fills.polygons),
             polygon_feature: fills.feature.to_vec(),

@@ -39,6 +39,14 @@ macro_rules! delegate_state {
                 self.$field.wants_ground_depth(zoom)
             }
 
+            fn overlaid(&self, zoom: f64) -> Option<isard_graphic_engine::renderer::draping::Overlaid> {
+                self.$field.overlaid(zoom)
+            }
+
+            fn take_pages(&mut self, pages: Option<&isard_graphic_engine::renderer::draping::ComposedPages>) {
+                self.$field.take_pages(pages);
+            }
+
             fn wants_scene_depth(&self) -> bool {
                 self.$field.wants_scene_depth()
             }
@@ -141,6 +149,15 @@ pub trait LayerState: isard_map::map::layers::Layer {
     fn wants_ground_depth(&self, _zoom: f64) -> bool {
         false
     }
+
+    /// What it draws into the ground's pages over the relief at `zoom`, in place of the frame (a vector style's fills
+    /// and lines: `renderer::draping`); none for most layers
+    fn overlaid(&self, _zoom: f64) -> Option<isard_graphic_engine::renderer::draping::Overlaid> {
+        None
+    }
+
+    /// The ground's pages composed this frame under it, when it draws into them (`overlaid`), before it prepares
+    fn take_pages(&mut self, _pages: Option<&isard_graphic_engine::renderer::draping::ComposedPages>) {}
 
     /// Whether it needs the solid scene's depth (`Frame::scene_depth`, drawn by `encode_depth`): the labels hidden
     /// behind the buildings
@@ -566,6 +583,14 @@ impl LayerState for isard_scene::cartography::vectors::VectorLayer {
 
     fn wants_ground_depth(&self, zoom: f64) -> bool {
         isard_scene::cartography::vectors::VectorLayer::wants_ground_depth(self, zoom)
+    }
+
+    fn overlaid(&self, zoom: f64) -> Option<isard_graphic_engine::renderer::draping::Overlaid> {
+        isard_scene::cartography::vectors::VectorLayer::overlaid(self, zoom)
+    }
+
+    fn take_pages(&mut self, pages: Option<&isard_graphic_engine::renderer::draping::ComposedPages>) {
+        isard_scene::cartography::vectors::VectorLayer::take_pages(self, pages);
     }
 
     fn pick_ground(&self, m: glam::DVec2, zoom: f64) -> Option<(Option<u32>, u32)> {

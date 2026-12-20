@@ -243,6 +243,19 @@ fn draw_loaded_within(engine: &mut Engine, seconds: f64) {
 
 /// Compares a frame with its baseline (`data/native/<name>.png`), or writes it with `ISARD_NATIVE_UPDATE=1`
 fn compare(name: &str, frame: &Image) {
+    compare_within(name, frame, MAX_DIFF);
+}
+
+/// A vector style's fills and lines over the relief, drawn into the ground's composed pages (`renderer::draping`),
+/// against their pictures recorded when the fills were prisms and the lines pieces bent along the ground (before slice
+/// 15.3): the share of the pixels that may differ. The edges of a fill are now those of a page's texels (512 a ground
+/// tile) laid on the ground, no more exact to the pixel, and a line is as wide on the ground all along (a page is
+/// drawn once for a zoom's step) where its width followed each piece's distance to the eye: 1.1 % of the pixels for
+/// two squares, 1.7 % for a square and three lines, all along those edges
+const MAX_DIFF_FROM_PRISMS: f64 = 0.02;
+
+/// The same, at most `most` of the pixels differing
+fn compare_within(name: &str, frame: &Image, most: f64) {
     let baseline = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("data/native/{name}.png"));
     let drawn = encode_png(frame.pixels(), (WIDTH, HEIGHT));
 
@@ -261,7 +274,7 @@ fn compare(name: &str, frame: &Image) {
 
     let ratio = differing(frame.pixels(), &expected);
 
-    if ratio > MAX_DIFF {
+    if ratio > most {
         let out = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("native-{name}.png"));
 
         std::fs::write(&out, drawn).expect("the frame written");
@@ -2644,6 +2657,7 @@ fn vector_lines() {
 /// `vector_lines`' style over the hill's relief and a raster (its view): the fill, the opaque road and the translucent
 /// line crossing itself follow the ground. Recorded on the fills drawn as prisms and the lines as sorted pieces, before
 /// the vector tiles were drawn into the ground's composed pages (slice 15.3): the characterization of that change
+/// (`MAX_DIFF_FROM_PRISMS`)
 #[test]
 fn vector_lines_over_relief() {
     let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
@@ -2675,12 +2689,12 @@ fn vector_lines_over_relief() {
 
     let frame = engine.read_frame().expect("a headless frame read back");
 
-    compare("vector-lines-over-relief", &frame);
+    compare_within("vector-lines-over-relief", &frame, MAX_DIFF_FROM_PRISMS);
 }
 
 /// A vector style's fill over the hill's relief (`fills_over_relief`'s view): two squares of their own colors, the
-/// second over the first, each pixel's color found off the frame (`Material::VectorGround`, `Material::VectorPixels`:
-/// the ground point under each pixel, then each tile's box marking and coloring its pixels)
+/// second over the first, drawn into the ground's pages; its picture recorded when each pixel's color was found off
+/// the frame from the ground point under it (`MAX_DIFF_FROM_PRISMS`)
 #[test]
 fn vector_fills_over_relief() {
     let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
@@ -2748,7 +2762,7 @@ fn vector_fills_over_relief() {
 
     let frame = engine.read_frame().expect("a headless frame read back");
 
-    compare("vector-fills-over-relief", &frame);
+    compare_within("vector-fills-over-relief", &frame, MAX_DIFF_FROM_PRISMS);
 }
 
 /// A street of a vector style over the hill's relief, close to the ground and tilted (a view at the deepest zoom): one

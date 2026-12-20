@@ -28,7 +28,7 @@ const LIT_LINE_GLOW_PX: f64 = 10.0;
 
 /// The passes of the vector tiles' lists: their blocks', their lines' and circles' picking and their flat fills' ids,
 /// their glow's lights
-const TILE_PASSES: Passes = Passes::NONE
+pub const TILE_PASSES: Passes = Passes::NONE
     .with(Pass::Color)
     .with(Pass::Depth)
     .with(Pass::Lights)
@@ -424,14 +424,15 @@ fn shown_range(ranges: &[(u32, u32)], s: usize, shown: bool) -> Option<(u32, u32
 /// A layer's draw list of the frame into `list`, and per sublayer its two parts among the draws into `parts`: per
 /// sublayer shown (`shows`: shown, translucent), a draw per tile with something of it in view, in the tiles' order:
 /// its fills, lines, circles or blocks, then its fills' outlines or its lit lines' glow. A draw's bindings are its
-/// slot of the sublayers' (`SublayerSlots::group`): the sublayer's own (`2 s`), or its outlines' or glow's (`2 s + 1`)
+/// slot of the sublayers' (`SublayerSlots::group`): the sublayer's own (`2 s`), or its outlines' or glow's (`2 s + 1`).
+/// `passes`: the list's, `TILE_PASSES` in the frame, the off-frame pass alone into a page of the ground
 pub fn list_draws<'a>(
     (list, parts): (&mut DrawList, &mut Vec<[Range<usize>; 2]>),
     (at, shows): (&[LayerAtZoom], &[(bool, bool)]),
     tiles: &(impl Iterator<Item = DrawnTile<'a>> + Clone),
-    relief: bool,
+    (relief, passes): (bool, Passes),
 ) {
-    list.clear(TILE_PASSES);
+    list.clear(passes);
     parts.clear();
     for (s, at) in at.iter().enumerate() {
         // Each part of a sublayer its own runs: its stencil prepared anew (`DrawList::split`)

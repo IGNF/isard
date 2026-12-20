@@ -6,6 +6,7 @@
 use crate::layer::LayerState;
 use crate::loading::{LoadingProfile, Memory, over_budget};
 use crate::raster::{DrawContext, RasterSource};
+use isard_graphic_engine::renderer::draping::Overlaid;
 use isard_graphic_engine::renderer::ground::{GroundSource, Look};
 use isard_layers::relief::presets::TerrainOptions;
 use isard_layers::xyz::ground::ground_view;
@@ -590,24 +591,41 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         // tiles again
         let on_ground = layers.layers().any(LayerState::draws_on_ground);
 
+        let zoom = self.nav.camera.zoom;
+
         if (self.terrain.is_some() || on_ground) && !first_rasters_on_ground(&layers) {
             let clock = self.clock(ctx.now);
-            let terrain = self.terrain.as_mut().map(|(source, e)| (source, *e));
-
+            let view = ground_view(ctx.view);
             let tiles = self.ground_tiles.update(ctx.view, &ctx.relief_tops);
+            // Under a vector style alone over the relief: its pages, with no raster layer in them
+            let overlaid = self.terrain.as_ref().and_then(|_| overlaid_from(&layers, 0, zoom));
+            let paged = overlaid.as_ref().and_then(|overlaid| {
+                let terrain = self.terrain.as_mut().map(|(source, e)| (source, *e));
 
-            steps.push(Step::Rasters(self.ground.draw_ground(
-                &ground_view(ctx.view),
-                tiles,
-                terrain,
-                clock,
-            )));
+                self.ground.draw(
+                    memory,
+                    &view,
+                    &mut [],
+                    terrain,
+                    clock,
+                    hooks.fog(ctx.view),
+                    Some((overlaid, tiles)),
+                )
+            });
+            let draw = paged.unwrap_or_else(|| {
+                let terrain = self.terrain.as_mut().map(|(source, e)| (source, *e));
+
+                self.ground.draw_ground(&view, tiles, terrain, clock)
+            });
+
+            steps.push(Step::Rasters(draw));
         }
 
         let mut i = 0;
 
         while i < layers.len() {
             if let Some((layer, drape)) = layer_and_drape(&mut layers, i) {
+                layer.take_pages(self.ground.overlaid_pages());
                 loading |= hooks.prepare_layer(self, layer, drape);
                 steps.push(Step::Layer(i));
                 i += 1;
@@ -621,7 +639,10 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
                 j += 1;
             }
 
-            let (draws, more) = self.prepare_rasters(memory, layers.iter_mut().skip(i).take(j - i), ctx, hooks);
+            // What the layers after them draw into their pages over the relief (a vector style's fills and lines)
+            let overlaid = self.terrain.as_ref().and_then(|_| overlaid_from(&layers, j, zoom));
+            let slots = layers.iter_mut().skip(i).take(j - i);
+            let (draws, more) = self.prepare_rasters(memory, slots, (ctx, overlaid.as_ref()), hooks);
 
             loading |= more;
             steps.extend(draws.into_iter().map(Step::Rasters));
@@ -666,7 +687,7 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         &mut self,
         memory: &dyn Gpu,
         slots: impl Iterator<Item = (u32, &'a mut Slot<L, C>)>,
-        ctx: &DrawContext,
+        (ctx, overlaid): (&DrawContext, Option<&Overlaid>),
         hooks: &mut impl FrameHooks<L, C>,
     ) -> (Vec<usize>, bool)
     where
@@ -708,13 +729,21 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         let view = ground_view(ctx.view);
         let mut draws = Vec::new();
 
-        for group in stack.chunk_by_mut(|a, b| same_columns(GroundSource::look(&**a), GroundSource::look(&**b))) {
+        let mut groups: Vec<_> = stack
+            .chunk_by_mut(|a, b| same_columns(GroundSource::look(&**a), GroundSource::look(&**b)))
+            .collect();
+        let last = groups.len() - 1;
+
+        for (g, group) in groups.iter_mut().enumerate() {
             let terrain = terrain
                 .as_mut()
                 .map(|(source, exaggeration)| (&mut **source, *exaggeration));
+            // The layers after the rasters draw into the pages of the last group, the one under them
+            let overlaid = overlaid.filter(|_| g == last).map(|overlaid| (overlaid, &[][..]));
 
-            draws.extend(self.ground.draw(memory, &view, group, terrain, clock, fog));
+            draws.extend(self.ground.draw(memory, &view, group, terrain, clock, fog, overlaid));
         }
+        drop(groups);
         for source in &stack {
             source.finish(ctx.redraw);
         }
@@ -739,6 +768,28 @@ fn first_rasters_on_ground<L: ?Sized, C>(layers: &[(u32, Slot<L, C>)]) -> bool {
             Slot::Layer(_) => None,
         })
         .any(|ground| ground)
+}
+
+/// What the layers from `from` on, up to the next raster layer, draw into the ground's pages under them at `zoom`
+/// (`LayerState::overlaid`), as one; none when none does
+fn overlaid_from<L: LayerState + ?Sized, C>(layers: &[(u32, Slot<L, C>)], from: usize, zoom: f64) -> Option<Overlaid> {
+    let mut all: Option<Overlaid> = None;
+    let after = layers.get(from..).unwrap_or_default();
+
+    for (_, slot) in after {
+        let Slot::Layer(layer) = slot else {
+            break;
+        };
+
+        if let Some(overlaid) = layer.overlaid(zoom) {
+            let all = all.get_or_insert_with(Overlaid::default);
+
+            all.pieces.extend(overlaid.pieces);
+            all.state = all.state.rotate_left(1) ^ overlaid.state;
+        }
+    }
+
+    all
 }
 
 /// Layer `index` of `layers` (None for a raster layer) and the raster layer draped on it (`LayerState::drape`), when

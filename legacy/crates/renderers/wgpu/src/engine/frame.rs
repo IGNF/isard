@@ -1192,8 +1192,14 @@ impl Engine {
             .map(|(id, _)| *id);
         let mut times = timing::PassTimes::new(parts, id.unwrap_or(u32::MAX));
         let mut commands = WgpuCommands::new(encoder, (&self.shared.memory, &self.shared.backend));
+        // From its list's own view (a page of the ground, seen from above), else the camera's
+        let own_view = drawn
+            .parts
+            .iter()
+            .flat_map(|part| &part.lists)
+            .find_map(|l| l.resources.offscreen_view(l.list));
         let views = isard_graphic_engine::renderer::encode::NodeViews {
-            view: encode.view_uniforms,
+            view: own_view.unwrap_or(encode.view_uniforms),
             picks: &[],
             copies: &[],
         };
