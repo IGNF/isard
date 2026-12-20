@@ -178,6 +178,8 @@ pub struct FeatureTables {
     varied_colors: bool,
     /// The layer-wide style (opacity stops, zoom range, visibility)
     pub layer: LayerStyle,
+    /// Counts the writes of its tables (`version`)
+    version: std::cell::Cell<u64>,
 }
 
 impl FeatureTables {
@@ -207,6 +209,7 @@ impl FeatureTables {
             color_keys: vec![0; count],
             varied_colors: false,
             layer: LayerStyle::default(),
+            version: std::cell::Cell::new(0),
         };
 
         if layout == Layout::VECTOR {
@@ -224,6 +227,8 @@ impl FeatureTables {
     /// `FLOATS` per feature: color (RGBA 0-1), second color, then two sizes as stops: four zooms, four values each.
     /// What the layout keeps of it is written
     pub fn set_style(&mut self, gpu: &dyn Gpu, style: &[f32]) {
+        self.version.set(self.version.get().wrapping_add(1));
+
         let given = &style[..(style.len() / FLOATS).min(self.count) * FLOATS];
         // The features past the style given keep theirs, and whether one of them was translucent
         let translucent = style_translucent(given, 3);
@@ -252,6 +257,8 @@ impl FeatureTables {
     /// layout), its color the first of a feature's, its second color the last; ignored if they are not those of its
     /// features
     pub fn set_texels(&mut self, gpu: &dyn Gpu, texels: &[[f32; 4]]) {
+        self.version.set(self.version.get().wrapping_add(1));
+
         let per = self.layout.texels();
 
         if texels.len() != self.count * per {
@@ -283,6 +290,8 @@ impl FeatureTables {
 
     /// One value per feature; from `NO_VALUE` up (or NaN), the feature keeps its own color
     pub fn set_values(&self, gpu: &dyn Gpu, values: &[f32]) {
+        self.version.set(self.version.get().wrapping_add(1));
+
         let n = values.len().min(self.count);
 
         gpu.write_table(&self.values, bytemuck::cast_slice(&clean_values(&values[..n])));
@@ -290,6 +299,8 @@ impl FeatureTables {
 
     /// One byte per feature: 0 hides it
     pub fn set_mask(&self, gpu: &dyn Gpu, mask: &[u8]) {
+        self.version.set(self.version.get().wrapping_add(1));
+
         let n = mask.len().min(self.count);
 
         gpu.write_table(&self.mask, &mask[..n]);
@@ -297,6 +308,8 @@ impl FeatureTables {
 
     /// Colors of the values from `min` to `max`: 256 RGBA texels; None: features keep their own colors
     pub fn set_ramp(&mut self, gpu: &dyn Gpu, ramp: Option<(&[u8], f32, f32)>) {
+        self.version.set(self.version.get().wrapping_add(1));
+
         self.ramp_range = ramp.map(|(_, min, max)| (min, max));
 
         let Some((rgba, _, _)) = ramp else {
@@ -311,6 +324,13 @@ impl FeatureTables {
 
         self.translucent_ramp = ramp_translucent(&rgba[..RAMP_TEXELS * 4]);
         gpu.write_table(&self.ramp, &rgba[..RAMP_TEXELS * 4]);
+    }
+
+    /// How many times its tables were written (styles, values, visibility, ramp): what is drawn from them into a page
+    /// of the ground is drawn again when it changes (`draping::Overlaid`)
+    #[must_use]
+    pub fn version(&self) -> u64 {
+        self.version.get()
     }
 
     /// Whether the features' colors differ, one from another or through the ramp of their values

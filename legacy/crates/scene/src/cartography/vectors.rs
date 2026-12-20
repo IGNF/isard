@@ -106,8 +106,6 @@ pub struct VectorLayer {
     paged: bool,
     page_at: Vec<LayerAtZoom>,
     page_shows: Vec<(bool, bool)>,
-    /// Counts the changes of its features' styles: what is drawn into the pages changed
-    restyled: u64,
 }
 
 /// Steps a zoom level in which the pages keep the sizes of the style they were drawn with: a line's width is then
@@ -140,7 +138,6 @@ impl VectorLayer {
             paged: false,
             page_at: Vec::new(),
             page_shows: Vec::new(),
-            restyled: 0,
         }
     }
 
@@ -171,8 +168,8 @@ impl VectorLayer {
     }
 
     /// What it draws into the ground's pages over the relief at `zoom`, in place of the frame (its fills and lines:
-    /// `prepare` then lists them for the pages `take_pages` gives it): its tiles, each with its serial, and what they
-    /// are drawn with (the zoom's step, the sublayers shown and their opacity, the styles' changes). None while it
+    /// `prepare` then lists them for the pages `take_pages` gives it): its tiles, each with its serial and its features' version, and
+    /// what they are all drawn with (the zoom's step, the sublayers shown and their opacity). None while it
     /// draws none (hidden, draped by a raster layer in its place, no tile)
     #[must_use]
     pub fn overlaid(&self, zoom: f64) -> Option<Overlaid> {
@@ -185,7 +182,6 @@ impl VectorLayer {
         let mut state = std::collections::hash_map::DefaultHasher::new();
 
         ((zoom * PAGE_ZOOM_STEPS).floor() as i64).hash(&mut state);
-        self.restyled.hash(&mut state);
         for rule in self.rules.iter().filter(|r| matches!(r.kind, Kind::Fill | Kind::Line)) {
             let at = self.rule_at(rule, zoom);
 
@@ -198,7 +194,9 @@ impl VectorLayer {
                 .map(|(_, tile)| {
                     (
                         (tile.grid.min, tile.grid.min + DVec2::splat(tile.grid.size)),
-                        tile.serial,
+                        // The tile, and its features' styles as last written: a tile arriving or restyled draws
+                        // again the pages it reaches into alone
+                        tile.serial.rotate_left(32) ^ tile.features.version(),
                     )
                 })
                 .collect(),
@@ -299,8 +297,6 @@ impl VectorLayer {
 
     /// The feature tables of one tile, or of all those drawn
     pub fn features(&mut self, key: Option<u32>) -> Vec<&mut FeatureTables> {
-        self.restyled = self.restyled.wrapping_add(1);
-
         if let Some(key) = key {
             return self
                 .streaming
