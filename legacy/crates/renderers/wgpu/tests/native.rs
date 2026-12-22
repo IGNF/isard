@@ -992,6 +992,76 @@ fn lines_sorted_over_relief() {
     );
 }
 
+/// A line layer (a GeoJSON's lines: `Material::Lines`) over the hill's relief and a raster: three opaque lines 4 pixels
+/// wide and a translucent one 10 pixels wide crossing them, over the hill, on the ground
+#[test]
+fn feature_lines_over_relief() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+
+    serve(Rc::new(Server));
+    set_hill(&mut engine);
+    engine.add_raster(
+        TILES.to_owned(),
+        None,
+        Some(0),
+        Some(19),
+        1.0,
+        1.0,
+        None,
+        None,
+        None,
+        None,
+        None,
+    );
+
+    let center = mercator_center();
+    let unit = squares(center, &[]).unit;
+    let lines: [&[(f64, f64)]; 4] = [
+        &[(-9000.0, -6000.0), (9000.0, -6000.0)],
+        &[(-9000.0, 0.0), (0.0, 3000.0), (9000.0, 0.0)],
+        &[(-9000.0, 6000.0), (9000.0, 6000.0)],
+        &[(-6000.0, -9000.0), (6000.0, 9000.0)],
+    ];
+    let (points, start, feature) = line_geometry(center, unit, &lines);
+    let layer = engine
+        .add_lines(&points, &start, &feature, lines.len(), None, None)
+        .expect("a line layer");
+    let style: Vec<f32> = [
+        line_style([0.1, 0.1, 0.5, 1.0], 4.0),
+        line_style([0.8, 0.1, 0.1, 1.0], 4.0),
+        line_style([0.1, 0.5, 0.1, 1.0], 4.0),
+        line_style([0.95, 0.6, 0.1, 0.5], 10.0),
+    ]
+    .concat();
+
+    engine.set_feature_style(layer, &style, None);
+    set_camera(&mut engine, CENTER.0, CENTER.1, 10.0, 70.0, 30.0);
+
+    let mut loading = true;
+
+    for _ in 0..FRAMES {
+        run_tasks();
+        loading = engine.render();
+        engine.poll_device();
+        if !loading {
+            break;
+        }
+    }
+    assert!(!loading, "still loading after {FRAMES} frames");
+    engine.render();
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("feature-lines-over-relief", &frame);
+}
+
 /// A flow (wind particles: `Material::Flow`) on flat ground: its particles born in the view and moved for a second,
 /// their trails fading with their age, colored by their speed, tilted: the picture `isard-metal` draws the same layer
 /// to (its test `flow`, its particles moved the same: their births are drawn from a fixed seed)
