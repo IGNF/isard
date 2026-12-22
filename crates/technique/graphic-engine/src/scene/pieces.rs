@@ -79,6 +79,23 @@ impl Grid {
 
         row * self.cols + column
     }
+
+    /// The squares reaching into the rectangle `min`..`max` (Mercator), in increasing order; none outside the grid
+    #[must_use]
+    pub fn squares_over(&self, min: DVec2, max: DVec2) -> Vec<u32> {
+        let end = self.min + DVec2::new(f64::from(self.cols), f64::from(self.rows)) * self.size;
+
+        if !(min.cmplt(end).all() && max.cmpgt(self.min).all()) {
+            return Vec::new();
+        }
+
+        let (first, last) = (self.square(min), self.square(max));
+        let columns = first % self.cols..=last % self.cols;
+
+        (first / self.cols..=last / self.cols)
+            .flat_map(|row| columns.clone().map(move |column| row * self.cols + column))
+            .collect()
+    }
 }
 
 /// One piece, as uploaded (28 bytes): its ends relative to the network origin (Mercator), its fractions of the
@@ -437,6 +454,29 @@ pub fn by_parts<T: Copy>(items: &[T], parts: &[u32], laid: Laid) -> (Vec<T>, [Ve
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_squares_over_a_rectangle_are_those_it_reaches_into() {
+        let grid = Grid {
+            min: DVec2::new(10.0, 20.0),
+            size: 1.0,
+            cols: 4,
+            rows: 3,
+        };
+
+        // Across the second and third columns of the two last rows
+        assert_eq!(
+            grid.squares_over(DVec2::new(11.5, 21.5), DVec2::new(12.5, 22.5)),
+            vec![5, 6, 9, 10]
+        );
+        // Past its corner: none
+        assert!(
+            grid.squares_over(DVec2::new(14.5, 20.0), DVec2::new(16.0, 21.0))
+                .is_empty()
+        );
+        // Over all of it and more: every square
+        assert_eq!(grid.squares_over(DVec2::splat(0.0), DVec2::splat(100.0)).len(), 12);
+    }
 
     #[test]
     fn items_by_square_are_laid_out_again_by_the_bucket_of_their_parts() {

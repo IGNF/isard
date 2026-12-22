@@ -258,7 +258,8 @@ fn cases() -> Json {
 
     add("circles under their zooms", case(prepared, layer.list(), false));
 
-    // Lines: opaque, translucent, spread, over the relief unsorted then sorted, in space, dashed, seen from far
+    // Lines: opaque, translucent, spread, over the relief (picked in the frame, drawn into the pages), in space, dashed,
+    // seen from far
     let mut layer = lines(&gpu, 1.0, true);
     let prepared = layer.prepare(&flat);
 
@@ -297,28 +298,15 @@ fn cases() -> Json {
     let prepared = layer.prepare(&raised);
 
     add("lines spread over the relief", case(prepared, layer.list(), false));
-    add("lines spread sortable", json!(layer.sortable()));
-
-    // Sorted by their parts: a quarter of each square's pieces in each bucket, as a backend would lay them
-    let by_square = match layer.laid() {
-        isard_graphic_engine::scene::pieces::Laid::BySquare(start) => start.to_vec(),
-        isard_graphic_engine::scene::pieces::Laid::ByBucket(_) => unreachable!("not sorted yet"),
-    };
-    let starts: [Vec<u32>; 4] = [0, 1, 2, 3].map(|b| by_square.iter().map(|&s| s / 4 * b + s % 4).collect());
-    layer.set_sorted(&gpu, (layer.serial(), 3), (&[], starts));
-
-    let prepared = layer.prepare(&raised);
-
     add(
-        "lines spread sorted over the relief",
-        case(prepared, layer.list(), false),
+        "lines spread over the relief into the pages",
+        json!(layer.overlaid(close.zoom).is_some()),
     );
-    add("lines spread sorted at", json!(layer.sorted_at()));
 
     let prepared = layer.prepare(&flat);
 
     add(
-        "lines spread sorted on flat ground",
+        "lines spread on flat ground after the relief",
         case(prepared, layer.list(), false),
     );
 
@@ -334,13 +322,16 @@ fn cases() -> Json {
         "line in space",
         case(prepared, layer.list(), layer.features.translucent()),
     );
-    add("line in space sortable", json!(layer.sortable()));
+    add(
+        "line in space into the pages",
+        json!(layer.overlaid(close.zoom).is_some()),
+    );
 
     let prepared = layer.prepare(&raised);
 
     add("line in space over the relief", case(prepared, layer.list(), false));
 
-    // Fills: two colors on flat ground, over the relief (the prisms), one color over the relief, a pixel's feature
+    // Fills: two colors on flat ground, over the relief (nothing in the frame: into the pages), one color over the relief
     let mut layer = fills(&gpu, &FILL_POLYGONS, 1.0, &FILL_COLORS);
     let prepared = layer.prepare(&flat);
     let center = mercator_center();
@@ -358,16 +349,8 @@ fn cases() -> Json {
 
     add("fills over the relief", case(prepared, layer.list(), false));
     add(
-        "fills over the relief wants ground depth",
-        json!(layer.wants_ground_depth(15.6)),
-    );
-
-    let with_ground = frame(&gpu, (&close, &close_view), Some(&relief), true);
-    let prepared = layer.prepare(&with_ground);
-
-    add(
-        "fills over the relief with its ground",
-        case(prepared, layer.list(), false),
+        "fills over the relief into the pages",
+        json!(layer.overlaid(close.zoom).is_some()),
     );
 
     let prepared = layer.prepare(&flat);

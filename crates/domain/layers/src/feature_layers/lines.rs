@@ -3,22 +3,22 @@
 //! another).
 //!
 //! The geometry is that of the network layer (`isard_graphic_engine::scene::pieces`): each polyline is an edge whose line is its
-//! points, cut into pieces sorted by square, so only the squares in view are drawn, and in relief the pieces stand on
-//! the ground and the hills hide them. Each piece is a strip built on screen (`Material::Lines`, `lines.wgsl`), wide
-//! enough for its round caps: two pieces meeting at a point overlap in a round join. A translucent layer draws through
-//! the stencil, so that the overlaps of its joins are not blended twice. Over the relief its pieces are drawn sorted by
-//! their parts once sorted (each bucket with the vertices of its parts), else each with the relief's most: the layer
-//! sorts them itself once the relief under them settles, their parts drawn and read back by the GPU
-//! (`isard_graphic_engine::renderer::parts`, a pass it lists in a list of its own: `parts_list`).
+//! points, cut into pieces sorted by square, so only the squares in view are drawn. Each piece is a strip built on
+//! screen (`Material::Lines`, `lines.wgsl`), wide enough for its round caps: two pieces meeting at a point overlap in a
+//! round join. A translucent layer draws through the stencil, so that the overlaps of its joins are not blended twice.
+//!
+//! Over the relief its lines on the ground are drawn into the ground's pages composed under them
+//! (`isard_graphic_engine::renderer::draping`), each from the page's own view, flat, over the raster layers there: the
+//! ground then shows them as it shows those (`overlaid`, `take_pages`, `stages`). Only the picking still draws them
+//! into the frame there, bent along the ground. The lines in space are drawn into the frame, the hills hiding them.
 
 use crate::Frame;
 use glam::DVec2;
+use isard_graphic_engine::renderer::draping::{ComposedPages, Overlaid, OverlaidPages, PageScale, page_zoom};
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources, Span};
 use isard_graphic_engine::renderer::feature_tables::{FeatureTables, Layout};
 use isard_graphic_engine::renderer::overlay::Overlay;
-use isard_graphic_engine::renderer::parts::{PartsReading, Reading};
-use isard_graphic_engine::scene::pieces::{BUCKETS, Grid, Laid, Piece, by_parts};
-use isard_graphic_engine::scene::pieces::{PARTS_STRIDE, RELIEF_SEGMENTS, ranges_into};
+use isard_graphic_engine::scene::pieces::{Grid, Piece, RELIEF_SEGMENTS, ranges_into};
 use isard_graphic_engine::scene::polylines::{Polylines, line_layer};
 use isard_map::camera::visible;
 use isard_map::camera::visible::Visible;
@@ -27,9 +27,12 @@ use isard_rhi::memory::{Group, Handle};
 
 /// Caps of a line's ends (`lines.wgsl`): round
 const CAP_ROUND: f32 = 1.0;
-/// Frames the relief's generation lasts before the pieces are sorted again for it: not at each of its generations as
-/// it comes (sorting a million pieces takes some 15 ms), drawn meanwhile as last sorted
-const SETTLED_FRAMES: u32 = 10;
+/// How far past a page's edges the pieces drawn into it are taken, in page sides: a line along the edge of the page
+/// next to it reaches into this one by half its width (16 texels of a page of 512)
+const PAGE_MARGIN: f64 = 1.0 / 32.0;
+/// The bindings of its draws into the frame, and into a page of the ground (`Draw::bindings`)
+const IN_FRAME: Handle = Handle(0);
+const IN_PAGE: Handle = Handle(1);
 
 const _: () = assert!(size_of::<Piece>() == 28);
 
@@ -38,6 +41,8 @@ const _: () = assert!(size_of::<Piece>() == 28);
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct LineUniforms {
     dash: [f32; 4],
+    /// The parts a piece is drawn in, its caps, 1 in a page of the ground (the style's sizes at the page's scale), 1
+    /// when its heights are above the sea
     params: [f32; 4],
 }
 
@@ -57,10 +62,7 @@ pub struct LineLayer {
     /// Its pieces, and the heights of their ends when the lines are in space
     pieces: Buffer,
     heights: Option<Buffer>,
-    /// Its pieces sorted by their parts over the relief (`set_sorted`): the relief's generation they were sorted at,
-    /// and per bucket the first of each square (and the end)
-    sorted: Option<(u64, [Vec<u32>; 4])>,
-    /// Tells its pieces from the next ones (`set_geometry`): a sorting under way for them is let go
+    /// Counts its geometries (`set_geometry`): what it drew into the ground's pages is drawn again
     serial: u64,
     origin: DVec2,
     grid: Grid,
@@ -68,16 +70,12 @@ pub struct LineLayer {
     count: usize,
     /// The squares in view and their pieces, kept from frame to frame
     visible: Visible,
-    /// Per bucket, the ranges of its sorted pieces in view (a buffer kept from frame to frame)
-    bucket_ranges: [Vec<(u32, u32)>; 4],
     list: DrawList,
-    /// The sorting of its pieces by their parts under way, the relief's last generation and the frames it has lasted
-    /// (to sort once it settles), and whether it waits for a frame to sort or take them in
-    sorting: Option<PartsReading>,
-    settling: (u64, u32),
-    waits: bool,
-    /// The pass drawing its pieces' parts, the frame a sorting starts (`renderer::parts`)
-    parts_list: DrawList,
+    /// Over the relief, the ground's pages composed this frame and its list into each, the anchor and the uniforms its
+    /// draws there read
+    pages: OverlaidPages,
+    page_overlay: Overlay,
+    page_uniforms: Buffer,
 }
 
 impl LineLayer {
@@ -107,19 +105,16 @@ impl LineLayer {
             table,
             pieces: gpu.buffer(BufferUse::Instances, bytemuck::cast_slice(&built.pieces)),
             heights: lifted.map(|h| gpu.buffer(BufferUse::Instances, bytemuck::cast_slice(&h))),
-            sorted: None,
             serial: 0,
             origin,
             count: built.pieces.len(),
             grid: built.grid,
             start: built.start,
             visible: Visible::default(),
-            bucket_ranges: Default::default(),
             list: DrawList::default(),
-            sorting: None,
-            settling: (0, 0),
-            waits: false,
-            parts_list: DrawList::default(),
+            pages: OverlaidPages::default(),
+            page_overlay: Overlay::new(gpu),
+            page_uniforms: gpu.uniforms(size_of::<LineUniforms>() as u64),
         })
     }
 
@@ -134,8 +129,6 @@ impl LineLayer {
         // The new table first: if it cannot be made, the layer keeps its lines
         self.table = filled(gpu, &lines)?;
         self.pieces = gpu.buffer(BufferUse::Instances, bytemuck::cast_slice(&built.pieces));
-        // Sorted again once their parts are read
-        self.sorted = None;
         self.serial += 1;
         self.heights = lifted.map(|h| gpu.buffer(BufferUse::Instances, bytemuck::cast_slice(&h)));
         self.origin = origin;
@@ -149,19 +142,49 @@ impl LineLayer {
         Ok(())
     }
 
-    /// Lists this frame's draw (its pieces in view, drawn in the frame and picked) and writes what it reads; whether it
-    /// draws
+    /// Whether its lines over the relief are drawn into the ground's pages: those on the ground
+    fn paged(&self, relief: bool) -> bool {
+        relief && self.heights.is_none()
+    }
+
+    /// What it draws into the ground's pages over the relief at `zoom`, in place of the frame: its extent, with its
+    /// geometry's serial and its style as written and at the zoom's step (a new geometry or style, another step of
+    /// the zoom draw again the pages it reaches into alone). None while it draws nothing there (in space, hidden)
+    #[must_use]
+    pub fn overlaid(&self, zoom: f64) -> Option<Overlaid> {
+        if self.count == 0 || !self.paged(true) || !self.features.layer.shows(zoom) {
+            return None;
+        }
+
+        let mut state = std::collections::hash_map::DefaultHasher::new();
+
+        std::hash::Hash::hash(
+            &(
+                self.serial,
+                self.features.drawn_as(page_zoom(zoom)),
+                self.dash.map(f32::to_bits),
+            ),
+            &mut state,
+        );
+
+        Some(Overlaid {
+            pieces: vec![(self.extent(), std::hash::Hasher::finish(&state))],
+            state: 0,
+        })
+    }
+
+    /// The ground's pages composed this frame under it (`overlaid`), for its lists to draw into; none on flat ground
+    pub fn take_pages(&mut self, pages: Option<&ComposedPages>) {
+        self.pages.take(pages);
+    }
+
+    /// Lists this frame's draws and writes what they read: its pieces in view into the frame, drawn and picked; over
+    /// the relief those on the ground are drawn into the pages of the ground composed this frame (`take_pages`), and
+    /// only picked in the frame. Whether it draws
     pub fn prepare(&mut self, frame: &Frame) -> bool {
-        // A sorting read back is taken in before the draw is listed. Listed first, this frame would draw the pieces in
-        // their new places with the buckets of the old ones: a piece in a bucket of fewer parts than it needs cuts
-        // under the relief and vanishes, and on a still map no frame follows to put it right
-        let reading = self.take_sorting(frame.gpu);
-
-        self.parts_list.clear(Passes::NONE);
-        self.waits = reading;
-
         let shows = self.count > 0 && self.features.layer.shows(frame.camera.zoom);
         let relief = frame.relief.is_some();
+        let paged = self.paged(relief);
         // A translucent color too (a feature's, or the ramp's): the joins would show as darker dots
         let material = Material::Lines {
             translucent: self.features.translucent(),
@@ -169,8 +192,38 @@ impl LineLayer {
         };
 
         self.list.clear(Passes::NONE);
+        if !shows || !paged {
+            self.pages.take(None);
+        }
         if !shows {
             return false;
+        }
+
+        let zoom = if paged {
+            page_zoom(frame.camera.zoom)
+        } else {
+            frame.camera.zoom
+        };
+        let segments = if relief { RELIEF_SEGMENTS } else { 1 };
+        let uniforms = |segments: u32, page: bool| LineUniforms {
+            dash: self.dash,
+            params: [
+                segments as f32,
+                CAP_ROUND,
+                if page { 1.0 } else { 0.0 },
+                if self.sea { 1.0 } else { 0.0 },
+            ],
+        };
+
+        self.features.prepare(frame.gpu, zoom, frame.pixel_ratio);
+        frame
+            .gpu
+            .write(&self.uniforms, 0, bytemuck::bytes_of(&uniforms(segments, false)));
+        if paged {
+            frame
+                .gpu
+                .write(&self.page_uniforms, 0, bytemuck::bytes_of(&uniforms(1, true)));
+            self.list_pages(frame, material);
         }
 
         let look = visible::look(
@@ -179,130 +232,70 @@ impl LineLayer {
             frame.relief.map(|relief| relief.exaggeration),
             0.0,
         );
-        let ranges = self.visible.update(&self.grid, &self.start, frame.view, look).to_vec();
+        let ranges = self.visible.update(&self.grid, &self.start, frame.view, look);
 
         if ranges.is_empty() {
-            return false;
+            return paged && self.pages.any();
         }
-        self.list.clear(material.passes());
-        // Over the relief, sorted by their parts: each bucket with the vertices of its parts; else each piece with the
-        // relief's most, or one part on flat ground
-        match &self.sorted {
-            Some((_, starts)) if relief && self.heights.is_none() => {
-                for (ranges, starts) in self.bucket_ranges.iter_mut().zip(starts) {
-                    ranges_into(self.visible.squares(), starts, ranges);
-                }
-
-                let spans = BUCKETS.iter().zip(&self.bucket_ranges).flat_map(|(&parts, ranges)| {
-                    let vertices = (parts * PARTS_STRIDE, parts * PARTS_STRIDE + 2 * (parts + 1));
-
-                    ranges.iter().map(move |&range| Span::instances(range, vertices))
-                });
-
-                self.list.push_spans(material, (Handle(0), Handle(0)), spans);
-            }
-            _ => {
-                let segments = if relief { RELIEF_SEGMENTS } else { 1 };
-
-                self.list.push_spans(
-                    material,
-                    (Handle(0), Handle(0)),
-                    ranges
-                        .iter()
-                        .map(|&range| Span::instances(range, (0, 2 * (segments + 1)))),
-                );
-            }
-        }
-        self.overlay.prepare(frame, self.origin, self.extent());
-        self.features.prepare(frame.gpu, frame.camera.zoom, frame.pixel_ratio);
-
-        let segments = if relief { RELIEF_SEGMENTS } else { 1 };
-
-        frame.gpu.write(
-            &self.uniforms,
-            0,
-            bytemuck::bytes_of(&LineUniforms {
-                dash: self.dash,
-                params: [segments as f32, CAP_ROUND, 0.0, if self.sea { 1.0 } else { 0.0 }],
-            }),
+        // In the pages, the frame only picks them: bent along the ground, each piece with the relief's most parts
+        self.list.clear(if paged {
+            Passes::NONE.with(Pass::Pick)
+        } else {
+            Passes::NONE.with(Pass::Color).with(Pass::Pick)
+        });
+        self.list.push_spans(
+            material,
+            (Handle(0), IN_FRAME),
+            ranges
+                .iter()
+                .map(|&range| Span::instances(range, (0, 2 * (segments + 1)))),
         );
-        // Its pieces over the relief sorted by their parts (the relief read from the overlay just prepared)
-        self.waits |= self.sort_pieces(frame);
+        self.overlay.prepare(frame, self.origin, self.extent());
 
         true
     }
 
-    /// Whether it asks for another frame: a sorting being read back, or its pieces waiting for the relief to settle to
-    /// be sorted (nothing else asks for one on a still map)
+    /// Its lists into the frame's pages (`OverlaidPages`): into each the pieces of the squares reaching into it and
+    /// round it (`PAGE_MARGIN`), in one part each, flat, from the page's view
+    fn list_pages(&mut self, frame: &Frame, material: Material) {
+        // Out of the layer while its lists are made: its grid read meanwhile
+        let mut pages = std::mem::take(&mut self.pages);
+        let mut ranges = Vec::new();
+
+        pages.begin(
+            frame.gpu,
+            PageScale {
+                center: frame.camera.center,
+                zoom: page_zoom(frame.camera.zoom),
+                pixel_ratio: frame.pixel_ratio,
+            },
+        );
+        for ((min, max), list) in pages.pages() {
+            let margin = (max - min) * PAGE_MARGIN;
+
+            ranges_into(
+                &self.grid.squares_over(min - margin, max + margin),
+                &self.start,
+                &mut ranges,
+            );
+            list.push_spans(
+                material,
+                (Handle(0), IN_PAGE),
+                ranges.iter().map(|&range| Span::instances(range, (0, 4))),
+            );
+        }
+        if pages.any() {
+            self.page_overlay
+                .prepare_page(frame.gpu, &frame.camera, self.origin, pages.side());
+        }
+        self.pages = pages;
+    }
+
+    /// The lists it draws off the frame, before it: over the relief, one into each page of the ground composed this
+    /// frame (`Resources::offscreen`)
     #[must_use]
-    pub fn waits(&self) -> bool {
-        self.waits
-    }
-
-    /// The pass drawing its pieces' parts this frame (`renderer::parts`), when a sorting starts
-    #[must_use]
-    pub fn parts_list(&self) -> &DrawList {
-        &self.parts_list
-    }
-
-    /// The sorting under way, once read back: its pieces written in their new places with the first of each bucket
-    /// (`set_sorted`); whether it is still being read back
-    fn take_sorting(&mut self, gpu: &dyn Gpu) -> bool {
-        let Some(reading) = &mut self.sorting else {
-            return false;
-        };
-        let laid = match &self.sorted {
-            Some((_, starts)) => Laid::ByBucket(starts),
-            None => Laid::BySquare(&self.start),
-        };
-        let sorted = match reading.read(gpu, |parts, pieces: &[Piece]| by_parts(pieces, parts, laid)) {
-            Reading::Waiting => return true,
-            Reading::Done(sorted) => Some(sorted),
-            Reading::Failed => None,
-        };
-        let of = reading.of();
-
-        self.sorting = None;
-        if let Some((pieces, starts)) = sorted {
-            self.set_sorted(gpu, of, (&pieces, starts));
-        }
-
-        false
-    }
-
-    /// Over the relief, its pieces on the ground sorted by their parts: a sorting started once the relief settled since
-    /// they were sorted (none under way), its pass listed in `parts_list`; whether they wait to be
-    fn sort_pieces(&mut self, frame: &Frame) -> bool {
-        let Some(relief) = frame.relief.filter(|_| self.sortable() && self.sorting.is_none()) else {
-            return false;
-        };
-        let generation = relief.pages.pool.generation();
-
-        if self.settling.0 == generation {
-            self.settling.1 += 1;
-        } else {
-            self.settling = (generation, 0);
-        }
-
-        let sorted = self.sorted_at();
-        let stale = sorted.is_none_or(|at| at != generation);
-
-        if stale && (sorted.is_none() || self.settling.1 >= SETTLED_FRAMES) {
-            // A target past the GPU's largest texture: drawn as they are, each piece with the relief's most parts
-            self.sorting = PartsReading::start(frame.gpu, (&self.pieces, self.count as u32), (self.serial, generation))
-                .ok()
-                .flatten();
-            if let Some(reading) = &self.sorting {
-                self.parts_list.clear(Passes::NONE.with(Pass::Offscreen));
-                self.parts_list.push_spans(
-                    Material::LineParts { tiles: false },
-                    (Handle(0), Handle(0)),
-                    [reading.span()],
-                );
-            }
-        }
-
-        stale
+    pub fn stages(&self) -> Vec<&DrawList> {
+        self.pages.lists().collect()
     }
 
     /// This frame's draw (`prepare`)
@@ -317,48 +310,6 @@ impl LineLayer {
         let size = DVec2::new(f64::from(self.grid.cols), f64::from(self.grid.rows)) * self.grid.size;
 
         (self.grid.min, self.grid.min + size)
-    }
-
-    /// Whether its pieces stand on the ground over the relief, to be sorted by their parts (not in space, some)
-    #[must_use]
-    pub fn sortable(&self) -> bool {
-        self.heights.is_none() && self.count > 0
-    }
-
-    /// Where its pieces lie: by bucket once sorted (the starts of each), else square after square
-    #[must_use]
-    pub fn laid(&self) -> Laid<'_> {
-        match &self.sorted {
-            Some((_, starts)) => Laid::ByBucket(starts),
-            None => Laid::BySquare(&self.start),
-        }
-    }
-
-    /// The serial telling its pieces from the next ones (`set_geometry`), which `set_sorted` takes
-    #[must_use]
-    pub fn serial(&self) -> u64 {
-        self.serial
-    }
-
-    /// The relief's generation its pieces were sorted at, none before
-    #[must_use]
-    pub fn sorted_at(&self) -> Option<u64> {
-        self.sorted.as_ref().map(|(at, _)| *at)
-    }
-
-    /// Its pieces of `serial` sorted by their parts over the relief of `generation` (`by_parts`), written in place, the
-    /// first of each square per bucket; let go if they are another serial's
-    pub fn set_sorted(
-        &mut self,
-        gpu: &dyn Gpu,
-        (serial, generation): (u64, u64),
-        (pieces, starts): (&[Piece], [Vec<u32>; 4]),
-    ) {
-        if serial != self.serial {
-            return;
-        }
-        gpu.write(&self.pieces, 0, bytemuck::cast_slice(pieces));
-        self.sorted = Some((generation, starts));
     }
 }
 
@@ -377,7 +328,8 @@ fn filled(gpu: &dyn Gpu, lines: &[f32]) -> Result<Table, String> {
     Ok(table)
 }
 
-/// Its one draw: its pieces (and their heights in space), its overlay, its features, its uniforms and line table
+/// Its draws: its pieces (and their heights in space), its overlay, its features, its uniforms and line table; into
+/// a page, the page's anchor and uniforms, the page's slot from the page's view
 impl Resources for LineLayer {
     fn mesh(&self, _: &Draw) -> Option<Mesh<'_>> {
         Some(Mesh {
@@ -389,19 +341,25 @@ impl Resources for LineLayer {
         })
     }
 
-    fn bindings(&self, _: &Draw) -> Option<Bindings<'_>> {
+    fn bindings(&self, draw: &Draw) -> Option<Bindings<'_>> {
+        let (overlay, uniforms) = if draw.bindings == IN_PAGE {
+            (&self.page_overlay, &self.page_uniforms)
+        } else {
+            (&self.overlay, &self.uniforms)
+        };
+
         Some(Bindings::Lines {
-            overlay: self.overlay.bindings(),
+            overlay: overlay.bindings(),
             features: self.features.bindings(),
-            lines: Group::new(&self.uniforms, &[Some(self.table.object())]),
+            lines: Group::new(uniforms, &[Some(self.table.object())]),
         })
     }
 
-    /// The target of its pieces' parts (`parts_list`), while a sorting is under way
     fn offscreen(&self, list: &DrawList) -> Option<isard_graphic_engine::renderer::graph::Target<'_>> {
-        self.sorting
-            .as_ref()
-            .filter(|_| std::ptr::eq(list, &raw const self.parts_list))
-            .map(PartsReading::target)
+        self.pages.target(list)
+    }
+
+    fn offscreen_view(&self, list: &DrawList) -> Option<&Buffer> {
+        self.pages.view(list)
     }
 }

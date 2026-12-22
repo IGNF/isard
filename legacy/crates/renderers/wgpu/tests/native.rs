@@ -583,8 +583,10 @@ fn feature_fills() {
     compare("feature-fills", &frame);
 }
 
-/// A fill layer over the hill's relief (`raster_over_relief`'s), of one color: a shadow volume, its prisms held to
-/// the ground under each square: the picture `isard-metal` draws the same layer to (its test `fills_over_relief`)
+/// A fill layer over the hill's relief (`raster_over_relief`'s), of one color, drawn into the ground's pages composed
+/// under it (`renderer::draping`): the picture `isard-metal` draws the same layer to (its test `fills_over_relief`).
+/// Recorded first as a shadow volume exact to the screen's pixel: against that picture 0.99 % of the pixels differ, all
+/// along its edges, now as sharp as a page's texel laid on the ground (512 a ground tile)
 #[test]
 fn fills_over_relief() {
     let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
@@ -719,8 +721,9 @@ fn surface_probed() {
     assert!((top - 150.0).abs() < 2.0, "the tower's top at {top} m, not 150");
 }
 
-/// `fills_over_relief`'s layer of two features of their own colors, the second over the first: each pixel's feature over
-/// the relief drawn off the frame first (`Material::FillFeatures`), the last polygon on top whatever the relief's height
+/// `fills_over_relief`'s layer of two features of their own colors, the second over the first: the last polygon drawn
+/// on top in the ground's pages, as on flat ground, whatever the relief's height. Against the picture recorded with the
+/// shadow volume 1.04 % of the pixels differ, all along the edges
 #[test]
 fn fills_varied_over_relief() {
     let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
@@ -993,7 +996,11 @@ fn lines_sorted_over_relief() {
 }
 
 /// A line layer (a GeoJSON's lines: `Material::Lines`) over the hill's relief and a raster: three opaque lines 4 pixels
-/// wide and a translucent one 10 pixels wide crossing them, over the hill, on the ground
+/// wide and a translucent one 10 pixels wide crossing them, over the hill, on the ground: drawn into the ground's pages
+/// composed under them (`renderer::draping`), the picture `isard-metal` draws the same layer to (its test
+/// `feature_lines_over_relief`). Recorded first with the pieces bent along the relief in the frame: against that picture
+/// 1.76 % of the pixels differ, all along the lines, now as wide on the ground all along (narrower far from the eye, as
+/// a vector style's lines) where they were as wide on screen at any distance
 #[test]
 fn feature_lines_over_relief() {
     let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {

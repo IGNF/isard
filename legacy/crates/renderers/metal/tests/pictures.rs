@@ -1125,15 +1125,20 @@ fn raster_layers_over_relief() {
     }
 }
 
-/// `isard-wgpu`'s `fills_over_relief`: a fill layer of one color over `raster_over_relief`'s ground, a shadow volume
-/// counted behind the ground then colored, drawn from the scene's fill layer
-#[test]
-fn fills_over_relief() {
-    let Some(renderer) = Renderer::new() else {
-        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
-
-        return;
-    };
+/// The picture `name` of a fill or line layer over `raster_over_relief`'s ground, as the map's frame draws it: what the
+/// layer draws into the ground's pages (`overlaid`), the ground's draw, its pages given to the layer (`take_pages`),
+/// the layer prepared, then the compositions, the layer's lists into the pages, the ground
+fn compare_over_relief<L: Resources>(
+    renderer: &Renderer,
+    layer: &mut L,
+    (overlaid, take_pages, prepare, stages): (
+        impl Fn(&L, f64) -> Option<isard_graphic_engine::renderer::draping::Overlaid>,
+        impl Fn(&mut L, Option<&isard_graphic_engine::renderer::draping::ComposedPages>),
+        impl Fn(&mut L, &Frame),
+        impl Fn(&L) -> Vec<&DrawList>,
+    ),
+    name: &str,
+) {
     let gpu = renderer.memory();
     let mut camera = Camera::new(CENTER.0, CENTER.1, 10.0);
 
@@ -1151,6 +1156,7 @@ fn fills_over_relief() {
         now: 0.0,
         fade_ms: 0.0,
     };
+    let over = overlaid(layer, camera.zoom).expect("the layer over the ground");
     let index = ground
         .draw(
             gpu,
@@ -1159,13 +1165,42 @@ fn fills_over_relief() {
             Some((&mut relief, 1.0)),
             clock,
             None,
-            None,
+            Some((&over, &[])),
         )
         .expect("tiles to draw");
 
+    take_pages(layer, ground.overlaid_pages());
+
+    let frame = Frame {
+        relief: relief_of(&relief),
+        ..frame(gpu, (&camera, &view))
+    };
+
+    prepare(layer, &frame);
     ground.upload(gpu);
 
     let list = ground.list(index, &ground_view(&view));
+    let mut lists = ground.compositions(index);
+
+    lists.extend(
+        stages(layer)
+            .into_iter()
+            .map(|stage| (stage, &*layer as &dyn Resources)),
+    );
+    lists.push((&list, &ground));
+    compare(renderer, &view, &lists, name);
+}
+
+/// `isard-wgpu`'s `fills_over_relief`: a fill layer of one color over `raster_over_relief`'s ground, drawn into the
+/// ground's pages composed under it, from the scene's fill layer
+#[test]
+fn fills_over_relief() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
     let center = mercator_center();
     let (points, ring_start, polygon_start) = fill_geometry(center, unit_at(center) * 1000.0, &[&RELIEF_POLYGON]);
     let points = isard_graphic_engine::scene::points(&points);
@@ -1177,18 +1212,66 @@ fn fills_over_relief() {
     let mut fills = FillLayer::new(gpu, &polygons, &[0], 1).expect("a fill layer");
 
     fills.features.set_style(gpu, &fill_style([0.95, 0.6, 0.1, 0.6]));
-
-    let frame = Frame {
-        relief: relief_of(&relief),
-        ..frame(gpu, (&camera, &view))
-    };
-
-    fills.prepare(&frame);
-    compare(
+    compare_over_relief(
         &renderer,
-        &view,
-        &[(&list, &ground), (fills.list(), &fills)],
+        &mut fills,
+        (
+            FillLayer::overlaid,
+            FillLayer::take_pages,
+            |layer: &mut FillLayer, frame: &Frame| {
+                layer.prepare(frame);
+            },
+            FillLayer::stages,
+        ),
         "fills-over-relief",
+    );
+}
+
+/// `isard-wgpu`'s `feature_lines_over_relief`: three opaque lines and a translucent one crossing them over
+/// `raster_over_relief`'s ground, drawn into the ground's pages composed under them, from the scene's line layer
+#[test]
+fn feature_lines_over_relief() {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let center = mercator_center();
+    let lines: [&[(f64, f64)]; 4] = [
+        &[(-9000.0, -6000.0), (9000.0, -6000.0)],
+        &[(-9000.0, 0.0), (0.0, 3000.0), (9000.0, 0.0)],
+        &[(-9000.0, 6000.0), (9000.0, 6000.0)],
+        &[(-6000.0, -9000.0), (6000.0, 9000.0)],
+    ];
+    let (points, start, feature) = line_geometry(center, unit_at(center), &lines);
+    let geometry = Polylines {
+        points: &points,
+        start: &start,
+        feature: &feature,
+    };
+    let mut layer = LineLayer::new(gpu, &geometry, (&[], false), lines.len()).expect("a line layer");
+    let style: Vec<f32> = [
+        line_style([0.1, 0.1, 0.5, 1.0], 4.0),
+        line_style([0.8, 0.1, 0.1, 1.0], 4.0),
+        line_style([0.1, 0.5, 0.1, 1.0], 4.0),
+        line_style([0.95, 0.6, 0.1, 0.5], 10.0),
+    ]
+    .concat();
+
+    layer.features.set_style(gpu, &style);
+    compare_over_relief(
+        &renderer,
+        &mut layer,
+        (
+            LineLayer::overlaid,
+            LineLayer::take_pages,
+            |layer: &mut LineLayer, frame: &Frame| {
+                layer.prepare(frame);
+            },
+            LineLayer::stages,
+        ),
+        "feature-lines-over-relief",
     );
 }
 

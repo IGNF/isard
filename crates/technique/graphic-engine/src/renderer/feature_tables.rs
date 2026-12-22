@@ -173,8 +173,7 @@ pub struct FeatureTables {
     /// Per feature, its two colors' bits folded into one number: whether a run of features' colors differ
     /// (`colors_vary_in`)
     color_keys: Vec<u64>,
-    /// The features' colors differ (one from another, or a value through the ramp): a fill over the relief finds each
-    /// pixel's feature (`Material::FillFeatures`) rather than color it from any prism's face
+    /// The features' colors differ (one from another, or a value through the ramp)
     varied_colors: bool,
     /// The layer-wide style (opacity stops, zoom range, visibility)
     pub layer: LayerStyle,
@@ -331,6 +330,20 @@ impl FeatureTables {
     #[must_use]
     pub fn version(&self) -> u64 {
         self.version.get()
+    }
+
+    /// What it is drawn as at `zoom`, in a number: its tables as last written and its layer-wide style there. What is
+    /// drawn from it into a page of the ground is drawn again when the number changes
+    #[must_use]
+    pub fn drawn_as(&self, zoom: f64) -> u64 {
+        use std::hash::{Hash, Hasher};
+
+        let uniforms = FeatureUniforms::new(zoom, 1.0, &self.layer, self.ramp_range, false);
+        let mut state = std::collections::hash_map::DefaultHasher::new();
+
+        (self.version(), bytemuck::bytes_of(&uniforms)).hash(&mut state);
+
+        state.finish()
     }
 
     /// Whether the features' colors differ, one from another or through the ramp of their values

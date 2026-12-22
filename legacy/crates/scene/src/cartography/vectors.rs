@@ -22,7 +22,9 @@ use crate::Frame;
 use glam::DVec2;
 use isard_data::style::layer::LayerStyle;
 use isard_data::style::layer::{Kind, LayerAtZoom, LayerRule};
-use isard_graphic_engine::renderer::draping::{ComposedPages, Overlaid, OverlaidPages, PageScale};
+use isard_graphic_engine::renderer::draping::{
+    ComposedPages, Overlaid, OverlaidPages, PAGE_ZOOM_STEPS, PageScale, page_zoom,
+};
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources};
 use isard_graphic_engine::renderer::feature_tables::{FeatureTables, FeatureUniforms, Layout};
 use isard_graphic_engine::renderer::material::PIECE_BYTES;
@@ -107,10 +109,6 @@ pub struct VectorLayer {
     page_at: Vec<LayerAtZoom>,
     page_shows: Vec<(bool, bool)>,
 }
-
-/// Steps a zoom level in which the pages keep the sizes of the style they were drawn with: a line's width is then
-/// within 9 % of the style's at the camera's zoom (2^(1/8)), and the pages are drawn again four times a level
-const PAGE_ZOOM_STEPS: f64 = 4.0;
 
 impl VectorLayer {
     /// An empty layer: no sublayer until its `rules` are set, no tile until a tile comes
@@ -218,7 +216,6 @@ impl VectorLayer {
             return;
         }
 
-        let step = (frame.camera.zoom * PAGE_ZOOM_STEPS).floor();
         // Out of the layer while its lists are made: its tiles read meanwhile
         let mut pages = std::mem::take(&mut self.pages);
         let mut parts = Vec::new();
@@ -227,7 +224,7 @@ impl VectorLayer {
             frame.gpu,
             PageScale {
                 center: frame.camera.center,
-                zoom: (step + 0.5) / PAGE_ZOOM_STEPS,
+                zoom: page_zoom(frame.camera.zoom),
                 pixel_ratio: frame.pixel_ratio,
             },
         );
@@ -695,7 +692,7 @@ impl Resources for VectorLayer {
             | Material::Shade
             | Material::Circles
             | Material::Lines { .. }
-            | Material::Fills { .. }
+            | Material::Fills
             | Material::Volumes
             | Material::Network { .. }
             | Material::Flow
@@ -708,7 +705,6 @@ impl Resources for VectorLayer {
             | Material::Splats
             | Material::SplatsAlone
             | Material::SplatsCompose
-            | Material::FillFeatures
             | Material::LineParts { .. }
             | Material::NetworkHeat
             | Material::HeatBlur

@@ -259,6 +259,14 @@ impl LayerState for isard_layers::city::volumes::VolumeLayer {
 
 /// A line layer of the scene's: picked when its list takes part in picking
 impl LayerState for isard_layers::feature_layers::lines::LineLayer {
+    fn overlaid(&self, zoom: f64) -> Option<isard_graphic_engine::renderer::draping::Overlaid> {
+        isard_layers::feature_layers::lines::LineLayer::overlaid(self, zoom)
+    }
+
+    fn take_pages(&mut self, pages: Option<&isard_graphic_engine::renderer::draping::ComposedPages>) {
+        isard_layers::feature_layers::lines::LineLayer::take_pages(self, pages);
+    }
+
     fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
         Some(self)
     }
@@ -271,8 +279,12 @@ impl LayerState for isard_layers::feature_layers::lines::LineLayer {
 /// A fill layer of the scene's: its patterns over the relief reading the relief's depth, picked on the CPU, its
 /// features' ids drawn for the effects
 impl LayerState for isard_layers::feature_layers::fills::FillLayer {
-    fn wants_ground_depth(&self, zoom: f64) -> bool {
-        isard_layers::feature_layers::fills::FillLayer::wants_ground_depth(self, zoom)
+    fn overlaid(&self, zoom: f64) -> Option<isard_graphic_engine::renderer::draping::Overlaid> {
+        isard_layers::feature_layers::fills::FillLayer::overlaid(self, zoom)
+    }
+
+    fn take_pages(&mut self, pages: Option<&isard_graphic_engine::renderer::draping::ComposedPages>) {
+        isard_layers::feature_layers::fills::FillLayer::take_pages(self, pages);
     }
 
     fn pick_ground(&self, m: glam::DVec2, zoom: f64) -> Option<(Option<u32>, u32)> {
@@ -441,10 +453,27 @@ macro_rules! scene_layer {
     )*};
 }
 
-scene_layer!(
-    isard_layers::city::extrusion::ExtrusionLayer,
-    isard_layers::feature_layers::fills::FillLayer,
-);
+scene_layer!(isard_layers::city::extrusion::ExtrusionLayer);
+
+/// Fills: over the relief, their lists into the ground's pages a stage each
+impl SceneLayer for isard_layers::feature_layers::fills::FillLayer {
+    fn prepare(&mut self, frame: &isard_scene::Frame<'_>) -> bool {
+        isard_layers::feature_layers::fills::FillLayer::prepare(self, frame);
+
+        false
+    }
+
+    fn list(&self) -> (&DrawList, &dyn Resources) {
+        (isard_layers::feature_layers::fills::FillLayer::list(self), self)
+    }
+
+    fn stages(&self) -> Vec<(&DrawList, &dyn Resources)> {
+        isard_layers::feature_layers::fills::FillLayer::stages(self)
+            .into_iter()
+            .map(|list| (list, self as &dyn Resources))
+            .collect()
+    }
+}
 
 /// The scene's layers drawing one list whose preparation's answer says whether it draws: none asks for another frame
 macro_rules! drawing_layer {
@@ -529,13 +558,12 @@ impl SceneLayer for isard_layers::networks::layer::NetworkLayer {
     }
 }
 
-/// Lines: another frame asked while their pieces wait to be sorted by their parts over the relief, the pass drawing
-/// their parts a stage of their own
+/// Lines: over the relief, their lists into the ground's pages a stage each
 impl SceneLayer for isard_layers::feature_layers::lines::LineLayer {
     fn prepare(&mut self, frame: &isard_scene::Frame<'_>) -> bool {
         isard_layers::feature_layers::lines::LineLayer::prepare(self, frame);
 
-        self.waits()
+        false
     }
 
     fn list(&self) -> (&DrawList, &dyn Resources) {
@@ -543,7 +571,10 @@ impl SceneLayer for isard_layers::feature_layers::lines::LineLayer {
     }
 
     fn stages(&self) -> Vec<(&DrawList, &dyn Resources)> {
-        vec![(self.parts_list(), self as &dyn Resources)]
+        isard_layers::feature_layers::lines::LineLayer::stages(self)
+            .into_iter()
+            .map(|list| (list, self as &dyn Resources))
+            .collect()
     }
 }
 

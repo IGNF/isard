@@ -137,7 +137,9 @@ fn line_vertex(p: Piece, lift: vec2<f32>, lifted: bool) -> LineOut {
   if (span.y < 1.0) {
     c1 = piece_clip(p, lift, lifted, span.y);
   }
-  let width = feature_size(f, 0u) * pixel_ratio() + line.params.z + select(0.0, PICK_SLOP, picking());
+  // In a page of the ground (`params.z`), a size of the style at the page's scale (`view.eye.w`: `draping`'s view)
+  let scale = select(1.0, view.eye.w, line.params.z > 0.5);
+  let width = feature_size(f, 0u) * pixel_ratio() * scale + select(0.0, PICK_SLOP, picking());
   var color = feature_color(f, 0u);
 
   color.a *= layer_opacity();

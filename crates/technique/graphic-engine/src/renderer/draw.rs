@@ -200,9 +200,6 @@ pub enum Material {
     /// A raster layer drawn into a page of the ground composed off the frame (`draping`): its tile fading in over its
     /// stand-in, its saturation and opacity, over the layers before it; over the page
     ComposePage,
-    /// A fill layer's feature under each pixel over the relief, off the frame (`Pass::Offscreen`) into the layer's image
-    /// at the canvas's size (`TargetFormat::Ids`) its draws over the relief then read: over the screen
-    FillFeatures,
     /// The parts each piece of lines is drawn in over the relief, off the frame (`Pass::Offscreen`) into a target of a
     /// number a texel (`TargetFormat::Ids`, `renderer::parts`): a line layer's pieces, or a vector tile's (`tiles`)
     LineParts {
@@ -247,15 +244,9 @@ pub enum Material {
     /// A volume layer's prisms (the city volumes' `VolumeVertex`, indexed): stood between their features' floors and
     /// ceilings, translucent, hidden by what stands before them
     Volumes,
-    /// A fill layer's triangles (`scene::shapes::Vertex`, indexed): on flat ground as they are; over the relief
-    /// (`volume`) a shadow volume, its prisms' faces counted behind the ground then the ground colored where they
-    /// count; `varied`, each pixel's color from its feature read where it lies (a backend's pass before the frame's)
-    Fills {
-        /// Over the relief
-        volume: bool,
-        /// Each pixel's feature read
-        varied: bool,
-    },
+    /// A fill layer's triangles (`scene::shapes::Vertex`, indexed), as they are: into the frame on flat ground, into
+    /// the ground's composed pages over the relief (`draping`)
+    Fills,
 }
 
 /// Whose blocks a `Material::Blocks` draws: each its own shader and groups, so its own pipelines
@@ -280,12 +271,7 @@ impl Material {
                 .with(Pass::Depth)
                 .with(Pass::Lights)
                 .with(Pass::Pick),
-            // A fill layer's features' ids the effects read: over the relief from each pixel's feature only
-            Self::Fills {
-                volume: true,
-                varied: false,
-            }
-            | Self::Network { halo: true }
+            Self::Network { halo: true }
             | Self::Flow
             | Self::Symbols { .. }
             | Self::Models {
@@ -313,7 +299,6 @@ impl Material {
             | Self::Outline { .. }
             | Self::HeatLay => Passes::NONE.with(Pass::Color),
             Self::SplatsAlone
-            | Self::FillFeatures
             | Self::LineParts { .. }
             | Self::NetworkHeat
             | Self::HeatBlur
@@ -323,13 +308,13 @@ impl Material {
             | Self::RasterReprojection
             | Self::ComposePage => Passes::NONE.with(Pass::Offscreen),
             // Into the frame, and into the ground's composed pages over the relief (`draping`)
-            Self::TileFills | Self::TileLines { .. } => {
+            // A line layer's lines on the ground and a fill layer's fills the same
+            Self::TileFills | Self::TileLines { .. } | Self::Fills | Self::Lines { lifted: false, .. } => {
                 Passes::NONE.with(Pass::Color).with(Pass::Pick).with(Pass::Offscreen)
             }
             Self::TileCircles
             | Self::Circles
-            | Self::Lines { .. }
-            | Self::Fills { .. }
+            | Self::Lines { lifted: true, .. }
             | Self::Volumes
             | Self::Network { halo: false }
             | Self::Points { lit: false } => Passes::NONE.with(Pass::Color).with(Pass::Pick),
@@ -737,9 +722,7 @@ pub enum Bindings<'a> {
     },
     /// A fill layer's draw (`Material::Fills`)
     Fills {
-        /// The layer's uniforms, the relief's ground from the camera (its depth in a color), each pixel's feature,
-        /// its squares' prism heights, its triangles and each square's range of them (empty slots: the backend's
-        /// empty images)
+        /// The layer's uniforms
         fills: Group<'a>,
         /// Its features' tables
         features: Group<'a>,

@@ -316,6 +316,17 @@ impl Resources for ComposedPages {
     }
 }
 
+/// Steps a zoom level is cut into for what is drawn into a page with sizes in pixels (a line's width): a page is drawn
+/// at the middle of the camera's step (its widths within 9 % of the style's), and again when the camera changes step.
+/// MapLibre draws its terrain's tiles again as the zoom changes
+pub const PAGE_ZOOM_STEPS: f64 = 4.0;
+
+/// The middle of the step of `zoom` (`PAGE_ZOOM_STEPS`): the zoom a page is drawn at
+#[must_use]
+pub fn page_zoom(zoom: f64) -> f64 {
+    ((zoom * PAGE_ZOOM_STEPS).floor() + 0.5) / PAGE_ZOOM_STEPS
+}
+
 /// How the pages a layer draws into are seen: the camera's center (Mercator: the origin of the layers' offsets), the
 /// zoom the style's sizes are drawn at, the device pixels of a CSS pixel
 #[derive(Clone, Copy)]

@@ -242,51 +242,13 @@ const FLAT_FILLS: [Step; 1] = [over(
     Stencil::None,
     Blend::Alpha,
 )];
-/// Over the relief, a shadow volume: its prisms' faces counted behind the ground, then the ground colored where the
-/// count says, once per pixel
-const VOLUME_FILLS: [Step; 2] = [
-    Step {
-        colors: false,
-        ..over(("vertex", "fragment"), Compare::Less, Stencil::Count, Blend::Alpha)
-    },
-    over(("vertex", "fragment"), Compare::Always, Stencil::Counted, Blend::Alpha),
-];
-/// A fill layer's shadow volume, each pixel's feature read where it lies over the relief (`fragment_varied`: the
-/// features of colors of their own, the last polygon drawn on top)
-const VOLUME_FILLS_VARIED: [Step; 2] = [
-    VOLUME_FILLS[0],
-    over(
-        ("vertex", "fragment_varied"),
-        Compare::Always,
-        Stencil::Counted,
-        Blend::Alpha,
-    ),
-];
-/// A fill layer's features' ids, the effects read (the picking's pass): flat, and over the relief the shadow volume's
-/// count then each pixel's feature
+/// A fill layer's features' ids, the effects read (the picking's pass)
 const FILL_IDS: [Step; 1] = [over(
     ("vertex", "fragment_ids"),
     Compare::Always,
     Stencil::None,
     Blend::Replace,
 )];
-const VOLUME_FILL_IDS: [Step; 2] = [
-    Step {
-        colors: false,
-        ..over(
-            ("vertex", "fragment_ids"),
-            Compare::Less,
-            Stencil::Count,
-            Blend::Replace,
-        )
-    },
-    over(
-        ("vertex", "fragment_ids_varied"),
-        Compare::Always,
-        Stencil::Counted,
-        Blend::Replace,
-    ),
-];
 /// A volume layer's prisms, translucent, hidden by what stands before them and hiding nothing; picked the same
 const VOLUMES: [Step; 1] = [over(
     ("vertex", "fragment"),
@@ -651,17 +613,6 @@ const SPLAT_STEPS: [Step; 1] = [Step {
     stencil: Stencil::Leveled,
     colors: true,
     blend: Blend::Premultiplied,
-}];
-
-/// A fill layer's feature under each pixel (`Material::FillFeatures`): over the screen, each pixel's number written
-const FILL_FEATURES: [Step; 1] = [Step {
-    vertex: "vertex_screen",
-    fragment: "fragment_pixel_feature",
-    depth_write: false,
-    compare: Compare::Always,
-    stencil: Stencil::None,
-    colors: true,
-    blend: Blend::Replace,
 }];
 
 /// The parts each piece of lines is drawn in over the relief (`Material::LineParts`): a number a texel written
@@ -1120,8 +1071,9 @@ const fn tile_steps((featured, part): (bool, ModelPart), pass: Pass) -> &'static
 /// A line layer's steps in `pass`: on the ground or in space (`lifted`), translucent ones each pixel blended once
 const fn line_steps((translucent, lifted): (bool, bool), pass: Pass) -> &'static [Step] {
     match (pass, lifted, translucent) {
-        (Pass::Color, false, false) => &FEATURE_LINES,
-        (Pass::Color, false, true) => &FEATURE_LINES_ONCE,
+        // On the ground: into the frame, and into a composed page of the ground over the relief (`draping`)
+        (Pass::Color | Pass::Offscreen, false, false) => &FEATURE_LINES,
+        (Pass::Color | Pass::Offscreen, false, true) => &FEATURE_LINES_ONCE,
         (Pass::Color, true, false) => &LIFTED_LINES,
         (Pass::Color, true, true) => &LIFTED_LINES_ONCE,
         (Pass::Pick, false, _) => &PICK_FEATURE_LINES,
@@ -1326,7 +1278,7 @@ impl Material {
             Self::Shade => Shader::Scene,
             Self::Circles => Shader::Circles,
             Self::Lines { .. } | Self::LineParts { tiles: false } => Shader::Lines,
-            Self::Fills { .. } | Self::FillFeatures => Shader::Fills,
+            Self::Fills => Shader::Fills,
             Self::Volumes => Shader::Volumes,
             Self::Network { .. } | Self::NetworkHeat => Shader::Network,
             Self::HeatBlur | Self::HeatLay => Shader::Heat,
@@ -1381,7 +1333,7 @@ impl Material {
                 colors: &[TargetFormat::Packed],
                 depth: None,
             },
-            Self::FillFeatures | Self::LineParts { .. } => Offscreen {
+            Self::LineParts { .. } => Offscreen {
                 colors: &[TargetFormat::Ids],
                 depth: None,
             },
@@ -1390,12 +1342,14 @@ impl Material {
                 depth: None,
             },
             // A pool's slot, its stencil
-            // A composed page's slot too, for a vector style's fills and lines drawn into it (the stencil: a translucent
-            // line's pixels blended once)
-            Self::RasterMask { .. } | Self::TileFills | Self::TileLines { .. } => Offscreen {
-                colors: &[TargetFormat::Colors],
-                depth: Some(TargetFormat::Depth),
-            },
+            // A composed page's slot too, for a vector style's fills and lines and a fill or line layer's drawn into
+            // it (the stencil: a translucent line's pixels blended once)
+            Self::RasterMask { .. } | Self::TileFills | Self::TileLines { .. } | Self::Fills | Self::Lines { .. } => {
+                Offscreen {
+                    colors: &[TargetFormat::Colors],
+                    depth: Some(TargetFormat::Depth),
+                }
+            }
             // A pool's slot alone, a composed page's slot
             // Colors; a viewshed's accumulation: seen and within reach
             Self::RasterReprojection | Self::ComposePage | Self::ViewshedCompare => Offscreen {
@@ -1443,7 +1397,7 @@ impl Material {
             Self::Custom(id) => super::custom::get(id).vertices,
             Self::Blocks { .. } => one(&BLOCK_BUFFER, Topology::Triangles),
             // A volume's vertex as a fill's (the city volumes' `VolumeVertex`): seen from inside as from outside
-            Self::TileFills | Self::Fills { .. } | Self::Volumes => one(&FILL_BUFFER, Topology::Triangles),
+            Self::TileFills | Self::Fills | Self::Volumes => one(&FILL_BUFFER, Topology::Triangles),
             Self::TileLines { .. } | Self::TileGlow => one(&PIECE_BUFFER, Topology::Strip),
             // A small triangle over each piece's texel
             Self::LineParts { tiles: true } => one(&PIECE_BUFFER, Topology::Triangles),
@@ -1522,7 +1476,6 @@ impl Material {
             | Self::ViewshedVolume
             | Self::Edl
             | Self::SplatsCompose
-            | Self::FillFeatures
             | Self::HeatBlur
             | Self::DepthCopy
             | Self::HeatLay
@@ -1556,17 +1509,9 @@ impl Material {
             (Self::Blocks { .. }, Pass::Pick) => &PICK,
             (Self::Blocks { .. }, Pass::Depth) => &DEPTH,
             (Self::Blocks { .. }, Pass::Lights) => &LIGHTS,
-            // A vector style's fills into the frame, and into a composed page of the ground (`draping`: the same step
-            // from the page's view)
-            (Self::TileFills | Self::Fills { volume: false, .. }, Pass::Color)
-            | (Self::TileFills, Pass::Offscreen) => &FLAT_FILLS,
-            (
-                Self::Fills {
-                    volume: true,
-                    varied: false,
-                },
-                Pass::Color,
-            ) => &VOLUME_FILLS,
+            // A vector style's fills and a fill layer's into the frame, and into a composed page of the ground
+            // (`draping`: the same step from the page's view)
+            (Self::TileFills | Self::Fills, Pass::Color | Pass::Offscreen) => &FLAT_FILLS,
             // Its lines the same
             (Self::TileLines { translucent: false }, Pass::Color | Pass::Offscreen) => &LINES,
             (Self::TileLines { translucent: true }, Pass::Color | Pass::Offscreen) => &TRANSLUCENT_LINES,
@@ -1574,14 +1519,7 @@ impl Material {
             (Self::TileGlow, Pass::Lights) => &GLOW,
             (Self::TileCircles | Self::Circles, Pass::Color) => &CIRCLES,
             (Self::Lines { translucent, lifted }, _) => line_steps((translucent, lifted), pass),
-            (
-                Self::Fills {
-                    volume: true,
-                    varied: true,
-                },
-                Pass::Color,
-            ) => &VOLUME_FILLS_VARIED,
-            (Self::TileFills | Self::Fills { volume: false, .. }, Pass::Pick) => &FILL_IDS,
+            (Self::TileFills | Self::Fills, Pass::Pick) => &FILL_IDS,
             (Self::Volumes, Pass::Color) => &VOLUMES,
             (Self::Network { halo: false }, Pass::Color) => &NETWORK,
             (Self::Network { halo: false }, Pass::Pick) => &PICK_NETWORK,
@@ -1601,13 +1539,6 @@ impl Material {
             (Self::Points { lit: true }, Pass::Offscreen) => &POINTS_INTO_EDL,
             (Self::Points { .. }, Pass::Pick) => &PICK_POINT_CLOUD,
             (Self::Volumes, Pass::Pick) => &PICK_VOLUMES,
-            (
-                Self::Fills {
-                    volume: true,
-                    varied: true,
-                },
-                Pass::Pick,
-            ) => &VOLUME_FILL_IDS,
             (Self::TileCircles | Self::Circles, Pass::Pick) => &PICK_CIRCLES,
             (Self::Ground { lifted: false }, Pass::Color) => &FLAT_GROUND,
             (Self::Ground { lifted: true }, Pass::Color) => &LIFTED_GROUND,
@@ -1625,8 +1556,7 @@ impl Material {
                 | Self::Splats
                 | Self::SplatsAlone
                 | Self::SplatsCompose
-                | Self::FillFeatures
-                | Self::LineParts { .. }
+                    | Self::LineParts { .. }
                 | Self::NetworkHeat
                 | Self::HeatBlur
                 | Self::DepthCopy
@@ -1647,7 +1577,7 @@ impl Material {
                 | Self::TileCircles
                 | Self::Ground { .. }
                 | Self::Circles
-                | Self::Fills { .. }
+                | Self::Fills
                 | Self::Volumes
                 | Self::Network { .. }
                 | Self::Flow
@@ -1674,7 +1604,6 @@ const fn screen_steps(material: Material, pass: Pass) -> &'static [Step] {
         (Material::Splats, Pass::Color) => &SPLAT_STEPS,
         (Material::SplatsAlone, Pass::Offscreen) => &SPLATS_ALONE,
         (Material::SplatsCompose, Pass::Color) => &SPLATS_LAID,
-        (Material::FillFeatures, Pass::Offscreen) => &FILL_FEATURES,
         (Material::LineParts { .. }, Pass::Offscreen) => &LINE_PARTS,
         (Material::NetworkHeat, Pass::Offscreen) => &NETWORK_HEAT,
         (Material::HeatBlur, Pass::Offscreen) => &HEAT_BLUR,
@@ -1790,18 +1719,7 @@ mod tests {
                 translucent: true,
                 lifted: true,
             },
-            Material::Fills {
-                volume: false,
-                varied: false,
-            },
-            Material::Fills {
-                volume: true,
-                varied: false,
-            },
-            Material::Fills {
-                volume: true,
-                varied: true,
-            },
+            Material::Fills,
             Material::Volumes,
             Material::Network { halo: false },
             Material::Network { halo: true },
@@ -1864,7 +1782,6 @@ mod tests {
             Material::Splats,
             Material::SplatsAlone,
             Material::SplatsCompose,
-            Material::FillFeatures,
             Material::LineParts { tiles: false },
             Material::LineParts { tiles: true },
             Material::NetworkHeat,

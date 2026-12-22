@@ -293,69 +293,24 @@ pub fn reflected(shader: &Shader) -> Option<Reflected> {
                     Binding::Texture(Sample::Float { filterable: true }, Dimension::D2),
                 ),
                 (2, 5, Binding::Sampler(Sampling::Linear)),
-                (1, 0, Binding::Uniforms(144)),
-                (
-                    1,
-                    1,
-                    Binding::Texture(Sample::Float { filterable: false }, Dimension::D2),
-                ),
-                (1, 2, Binding::Texture(Sample::Uint, Dimension::D2)),
-                (
-                    1,
-                    3,
-                    Binding::Texture(Sample::Float { filterable: false }, Dimension::D2),
-                ),
-                (1, 4, Binding::Texture(Sample::Uint, Dimension::D2)),
-                (1, 5, Binding::Texture(Sample::Uint, Dimension::D2)),
+                (1, 0, Binding::Uniforms(16)),
             ],
             uses: vec![
                 (
                     "fragment_depth".to_owned(),
-                    vec![
-                        false, false, false, false, false, false, false, false, false, false, false, false, false,
-                    ],
+                    vec![false, false, false, false, false, false, false, false],
                 ),
                 (
                     "vertex".to_owned(),
-                    vec![
-                        true, true, true, true, true, true, true, true, false, false, true, false, false,
-                    ],
+                    vec![true, true, true, true, true, true, true, true],
                 ),
                 (
                     "fragment".to_owned(),
-                    vec![
-                        false, false, false, false, false, false, false, false, false, false, false, false, false,
-                    ],
+                    vec![false, false, false, false, false, false, false, false],
                 ),
                 (
                     "fragment_ids".to_owned(),
-                    vec![
-                        true, false, false, false, false, false, false, false, false, false, false, false, false,
-                    ],
-                ),
-                (
-                    "vertex_screen".to_owned(),
-                    vec![
-                        false, false, false, false, false, false, false, false, false, false, false, false, false,
-                    ],
-                ),
-                (
-                    "fragment_pixel_feature".to_owned(),
-                    vec![
-                        true, true, true, false, true, false, false, true, true, false, false, true, true,
-                    ],
-                ),
-                (
-                    "fragment_varied".to_owned(),
-                    vec![
-                        false, true, true, true, false, true, true, false, false, true, false, false, false,
-                    ],
-                ),
-                (
-                    "fragment_ids_varied".to_owned(),
-                    vec![
-                        true, false, false, false, false, false, false, false, false, true, false, false, false,
-                    ],
+                    vec![true, false, false, false, false, false, false, false],
                 ),
             ],
         },
