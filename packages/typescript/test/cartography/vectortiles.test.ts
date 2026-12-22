@@ -140,9 +140,6 @@ describe('vectors', () => {
       refused: new Set<number>(),
       drawn: undefined as number[] | undefined,
       listeners: new Map<string, () => void>(),
-      quality: 'high' as 'high' | 'medium' | 'low',
-      /** The raster layers made (`addRaster`): their options, their opacity, whether removed */
-      rasters: [] as { options: { size: number }; opacity: number; removed: boolean }[],
     };
     const map = {
       engine,
@@ -154,29 +151,8 @@ describe('vectors', () => {
       dropVectorTiles: () => {},
       getCamera: () => ({ center: [0, 0], zoom: 2, pitch: 0, bearing: 0 }),
       vectorTilesUrl: 'https://t/isard_vector_tiles_bg.wasm',
-      hasRelief: true,
       // How far toward the horizon the tiles go (the map's quality)
       quality: { reach: Number.POSITIVE_INFINITY },
-      getQuality: () => state.quality,
-      addRaster: (options: { size: number }) => {
-        const raster = {
-          options,
-          opacity: 1,
-          removed: false,
-          whenRemoved: [] as (() => void)[],
-          setStyle: ({ opacity }: { opacity: number }) => {
-            raster.opacity = opacity;
-          },
-          redraw: () => {},
-          remove: () => {
-            raster.removed = true;
-          },
-        };
-
-        state.rasters.push(raster);
-
-        return raster;
-      },
       on: (type: string, f: () => void) => {
         state.listeners.set(type, f);
 
@@ -486,50 +462,6 @@ describe('vectors', () => {
     expect(vectors(pool.worker(14, 8192, 5250) as unknown as FakeWorker)).toEqual([[16, 32768, 21000]]);
     expect(workers.flatMap(vectors)).toHaveLength(1);
     tiles.remove();
-  });
-
-  test('over the relief at the medium and low qualities, the fills and lines draped by a raster layer', async () => {
-    const { vector, flush, calls, state } = harness();
-    // Shown, and its fills and lines draped (the engine cutting its tiles without them: its tests)
-    const shown = () =>
-      calls
-        .filter(([n]) => n === 'setVectorLayerShown')
-        .at(-1)?.[1]
-        .slice(1);
-
-    await flush();
-    // High: drawn as geometry
-    expect(state.rasters).toHaveLength(0);
-    expect(shown()).toEqual([true, false]);
-
-    // Medium: a raster layer of 512 pixels drapes them, the geometry's fills and lines hidden
-    state.quality = 'medium';
-    vector.qualityChanged();
-    await flush();
-    expect(state.rasters.map((r) => [r.options.size, r.removed])).toEqual([[512, false]]);
-    expect(shown()).toEqual([true, true]);
-
-    // Hidden, then shown with it
-    vector.setVisible(false);
-    expect(state.rasters[0]?.opacity).toBe(0);
-    vector.setVisible(true);
-    expect(state.rasters[0]?.opacity).toBe(1);
-
-    // Low: tiles of 256 pixels, the one before removed
-    state.quality = 'low';
-    vector.qualityChanged();
-    await flush();
-    expect(state.rasters.map((r) => [r.options.size, r.removed])).toEqual([
-      [512, true],
-      [256, false],
-    ]);
-
-    // High again: the geometry back
-    state.quality = 'high';
-    vector.qualityChanged();
-    await flush();
-    expect(state.rasters.every((r) => r.removed)).toBe(true);
-    expect(shown()).toEqual([true, false]);
   });
 });
 

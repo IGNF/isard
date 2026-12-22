@@ -1,13 +1,9 @@
-//! The prisms a fill is drawn as over the relief (a shadow volume), the fill layers' and the vector tiles' alike: how
-//! high they reach over the ground of a square (`prism_heights`), and the tables their pixels read
-//! (`triangle_tables`, `fills.wgsl`'s `fill_triangles`, the vector tiles' `pixels.wgsl`): a fill's top cap cut along a
-//! grid, its triangles sorted by square, each square's range of them. Made on the CPU, written into the GPU's memory as
-//! tables by the layers.
-//!
-//! Dated: slice 15 drapes the fills on the ground and removes the prisms.
+//! How high the prisms over a square of the ground reach (`prism_heights`): from below its lowest ground to above its
+//! highest, the tiles' mesh between its points allowed for. Once the height of the shadow volumes the fills were drawn
+//! as over the relief; the fills are now drawn into the ground's pages (`renderer::draping`), and only the vector
+//! tiles' range in view still reads it (`isard_scene::cartography::vectors`).
 
-use crate::scene::pieces::Grid;
-use crate::scene::shapes::{self, Mesh, Vertex};
+use crate::scene::shapes;
 
 /// Grid cells across a tile of the ground: the engines' tile mesh
 const GROUND_CELLS: f64 = 16.0;
@@ -37,48 +33,6 @@ pub fn prism_heights(ground: (f32, f32), exaggeration: f32, size: f64, radius: f
     let top = hi + sag(fill_chord, radius) + PRISM_MARGIN;
 
     (bottom.max(whole.0).min(lo), top.min(whole.1).max(hi))
-}
-
-/// Texels of a triangle in the triangles' table: its three corners, its feature
-const TRIANGLE_TEXELS: usize = 2;
-
-/// The tables the pixels' features' pass reads (in relief): the top cap's triangles (`TRIANGLE_TEXELS` each: its
-/// corners against their square's north-west corner as f32 bits, a, b in the first, c and its feature in the second)
-/// in the cap's order, sorted by square and the painter's within one; and each square's first triangle and its end
-/// (`top`: each square's first index in the cap, with the end, along `grid`)
-#[must_use]
-pub fn triangle_tables(mesh: &Mesh, top: &[u32], grid: &Grid) -> (Vec<[u32; 4]>, Vec<[u32; 2]>) {
-    let first = top.first().copied().unwrap_or(0);
-    let mut triangles = Vec::new();
-
-    for (square, w) in (0u32..).zip(top.windows(2)) {
-        let origin = grid.min + grid.corner(square);
-        let cap = mesh.indices.get(w[0] as usize..w[1] as usize).unwrap_or_default();
-        let corner = |i: u32| {
-            let at = mesh.vertices.get(i as usize).map_or(origin, Vertex::position) - origin;
-
-            [(at.x as f32).to_bits(), (at.y as f32).to_bits()]
-        };
-
-        triangles.extend(
-            cap.as_chunks::<3>()
-                .0
-                .iter()
-                .flat_map(|&[a, b, c]| -> [[u32; 4]; TRIANGLE_TEXELS] {
-                    let feature = mesh.vertices.get(a as usize).map_or(u32::MAX, |v| v.feature);
-                    let ([ax, ay], [bx, by], [cx, cy]) = (corner(a), corner(b), corner(c));
-
-                    [[ax, ay, bx, by], [cx, cy, feature, 0]]
-                }),
-        );
-    }
-
-    let squares = top
-        .windows(2)
-        .map(|w| [(w[0] - first) / 3, (w[1] - first) / 3])
-        .collect();
-
-    (triangles, squares)
 }
 
 #[cfg(test)]

@@ -46,7 +46,7 @@ def sign_in(login, password):
     """The account's header (Basic, its login and password in base64) on the private streams, then the communes"""
     token = base64.b64encode(f"{login}:{password}".encode()).decode()
     isard.set_request_headers(PRIVATE, {"Authorization": f"Basic {token}"})
-    return m.vector_tiles(style=STYLE, attribution="Métropole Nice Côte d’Azur, IGN (beta)").raster()
+    return m.vector_tiles(style=STYLE, attribution="Métropole Nice Côte d’Azur, IGN (beta)").vectors()
 
 
 def sign_out():

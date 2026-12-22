@@ -51,7 +51,7 @@ export type { VectorFeature, VectorLayerStyle } from './cartography/vectors.ts';
 export { isStreet } from './cartography/vectortiles/companions.ts';
 export type { FurnitureOptions, LampsOptions, TreesOptions } from './cartography/vectortiles/models.ts';
 export type { LoadedStyle } from './cartography/vectortiles/style.ts';
-export type { LabelsOptions, VectorRasterOptions, VectorTilesOptions } from './cartography/vectortiles.ts';
+export type { LabelsOptions, VectorTilesOptions } from './cartography/vectortiles.ts';
 export { OPENFREEMAP_STYLES, PLAN_STYLES, VectorTiles } from './cartography/vectortiles.ts';
 export type { ExtrusionOptions, ExtrusionStyle } from './city/extrusions.api.ts';
 export { ExtrusionLayer } from './city/extrusions.api.ts';

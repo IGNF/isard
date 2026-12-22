@@ -69,8 +69,8 @@ colors written, `Blend`), and its targets off the frame (`Offscreen`). A backend
 description; nothing about a material is backend code.
 
 Some 35 materials today: the ground (`Ground`) and the backdrop (`Space`, `Atmosphere`, `Globe`), the vector tiles'
-(`Blocks`, `TileFills`, `TileLines`, `TileGlow`, `TileCircles`, `VectorGround`, `VectorPixels`), the data layers'
-(`Circles`, `Lines`, `Fills`, `FillFeatures`, `Volumes`), the city's (`Tiles3d`, `TilePoints`, `Models`, `Splats`,
+(`Blocks`, `TileFills`, `TileLines`, `TileGlow`, `TileCircles`), the data layers'
+(`Circles`, `Lines`, `Fills`, `Volumes`), the city's (`Tiles3d`, `TilePoints`, `Models`, `Splats`,
 `SplatsAlone`, `SplatsCompose`), the point clouds' (`Points`, `Edl`), the network's (`Network`, `NetworkHeat`,
 `HeatBlur`, `HeatLay`), the flows' (`Flow`), the labels' (`Symbols`), the frame's (`Shade`, `DepthCopy`,
 `RasterMask`), and an application's own (`Custom`: its WGSL, uniforms by name, textures, attributes; interned at run

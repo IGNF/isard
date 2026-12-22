@@ -93,7 +93,7 @@ const LIDAR_HD_BLOCKS = 'https://data.geopf.fr/tms/1.0.0/IGNF_NUAGES-DE-POINTS-L
  * The footprints of LiDAR HD, as cartes.gouv.fr shows them: MapLibre styles for `map.vectorTiles({ style })`, one for
  * each source (a style's tiles come from its first vector source). `blocks`: its survey blocks, outlined, filled over
  * the whole country (the fill fading out from zoom 8 to 11); `tiles`: its tiles of a square kilometre, outlined from
- * zoom 11 (drawn with `raster({ minZoom: 11 })`, nothing asked above). Where the survey is, under its points
+ * zoom 11 (its style layer's `minzoom`). Where the survey is, under its points
  * (`lidarHd()`, from zoom 14). No layer stops at a zoom: a tilted view draws tiles of several levels, and a layer
  * shown at some of them only would draw them as a patchwork
  */

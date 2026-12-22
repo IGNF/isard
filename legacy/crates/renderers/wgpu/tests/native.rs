@@ -929,72 +929,6 @@ fn network_over_relief() {
     compare("network-over-relief", &frame);
 }
 
-/// A grid of straight lines over the hill's relief (`raster_over_relief`'s), as `addCrsGrid` draws one: sorted by
-/// their parts first on the flat ground of the first frame (one part each), then again once the hill has loaded. The
-/// frame that takes the second sorting in, the first with nothing loading, draws what the next one does: listed before
-/// the sorting was taken in, it drew the pieces in their new places with the old buckets, most of them in one part
-/// cutting under the hill
-#[test]
-fn lines_sorted_over_relief() {
-    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
-        Ok(engine) => engine,
-        Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
-
-            return;
-        }
-    };
-
-    set_hill(&mut engine);
-
-    let center = mercator_center();
-    let unit = squares(center, &[]).unit;
-    // Every 1.5 km over 15 km, east-west then north-south
-    let across: Vec<f64> = (-5..=5).map(|k| f64::from(k) * 1500.0).collect();
-    let grid: Vec<[(f64, f64); 2]> = across
-        .iter()
-        .map(|&north| [(-7500.0, north), (7500.0, north)])
-        .chain(across.iter().map(|&east| [(east, -7500.0), (east, 7500.0)]))
-        .collect();
-    let lines: Vec<&[(f64, f64)]> = grid.iter().map(|line| &line[..]).collect();
-    let (points, start, feature) = line_geometry(center, unit, &lines);
-    let layer = engine
-        .add_lines(&points, &start, &feature, lines.len(), None, None)
-        .expect("a line layer");
-    let style: Vec<f32> = (0..lines.len())
-        .flat_map(|_| line_style([0.1, 0.1, 0.5, 1.0], 3.0))
-        .collect();
-
-    engine.set_feature_style(layer, &style, None);
-    set_camera(&mut engine, CENTER.0, CENTER.1, 11.0, 70.0, 30.0);
-
-    let mut loading = true;
-
-    for _ in 0..FRAMES {
-        run_tasks();
-        loading = engine.render();
-        // The sorting's buffers mapped, as an application polls its device once a frame
-        engine.poll_device();
-        if !loading {
-            break;
-        }
-    }
-    assert!(!loading, "still loading after {FRAMES} frames");
-
-    let taken_in = engine.read_frame().expect("a headless frame read back");
-
-    engine.render();
-
-    let next = engine.read_frame().expect("a headless frame read back");
-    let apart = differing(taken_in.pixels(), next.pixels());
-
-    assert!(
-        apart == 0.0,
-        "{:.3} % of the pixels change on the frame after",
-        apart * 100.0
-    );
-}
-
 /// A line layer (a GeoJSON's lines: `Material::Lines`) over the hill's relief and a raster: three opaque lines 4 pixels
 /// wide and a translucent one 10 pixels wide crossing them, over the hill, on the ground: drawn into the ground's pages
 /// composed under them (`renderer::draping`), the picture `isard-metal` draws the same layer to (its test
@@ -1051,18 +985,7 @@ fn feature_lines_over_relief() {
     engine.set_feature_style(layer, &style, None);
     set_camera(&mut engine, CENTER.0, CENTER.1, 10.0, 70.0, 30.0);
 
-    let mut loading = true;
-
-    for _ in 0..FRAMES {
-        run_tasks();
-        loading = engine.render();
-        engine.poll_device();
-        if !loading {
-            break;
-        }
-    }
-    assert!(!loading, "still loading after {FRAMES} frames");
-    engine.render();
+    draw_loaded(&mut engine);
 
     let frame = engine.read_frame().expect("a headless frame read back");
 

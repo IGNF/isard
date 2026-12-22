@@ -363,7 +363,7 @@ const EXTRUSIONS: &str = include_str!("shaders/layers/extrusions.wgsl");
 /// lines
 const LINES: &str = include_str!("shaders/layers/features/lines.wgsl");
 
-/// A line layer's declarations: its uniforms (dashes, then the parts of a piece, the caps, the extra width, whether
+/// A line layer's declarations: its uniforms (dashes, then the parts of a piece, the caps, 1 in a page of the ground, whether
 /// the heights are above the sea) and the table of its lines (feature and length of each)
 const LINE_DECLARATIONS: &str = "
 struct Line {

@@ -1,6 +1,7 @@
 /** The layers of a map's basemap: a raster or vector basemap (its labels kept on top) and the IGN hillshade, under the
  * other layers. */
 
+import type { Layer } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
 import type { BasemapName } from '../types.ts';
 import { rasterBasemap } from './basemaps.ts';
@@ -15,17 +16,14 @@ export class BasemapLayers {
   private readonly map: GeoMap;
   /** URL of the vector basemaps' workers */
   private readonly workerUrl: string | URL;
-  /** Texture size of the vector basemap's tiles */
-  private readonly tileSize: number | undefined;
-  private basemap: RasterLayer | undefined;
+  private basemap: Layer | undefined;
   private hillshade: RasterLayer | undefined;
   /** The vector basemap, if any: its tiles' workers and its labels */
   private vector: { tiles: VectorTiles; labels: SymbolLayer } | undefined;
 
-  constructor(map: GeoMap, workerUrl: string | URL, tileSize: number | undefined) {
+  constructor(map: GeoMap, workerUrl: string | URL) {
     this.map = map;
     this.workerUrl = workerUrl;
-    this.tileSize = tileSize;
   }
 
   /** Removes the basemap and the hillshade, then adds the basemap `name` (none for 'none') */
@@ -44,7 +42,7 @@ export class BasemapLayers {
         ...(this.workerUrl ? { workerUrl: this.workerUrl } : {}),
       });
 
-      this.basemap = tiles.raster(this.tileSize ? { size: this.tileSize } : {});
+      this.basemap = tiles.vectors({ layers: (layer) => layer.type !== 'fill-extrusion' });
       this.vector = { tiles, labels: tiles.labels() };
     } else {
       const raster = rasterBasemap(name);

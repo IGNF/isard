@@ -35,12 +35,10 @@ the worldwide relief; your own data's credits go in `attributionControl: { custo
 
 ### Vector tiles of your own style
 
-A vector basemap is two layers: the areas, roads and circles of the style (and its raster layers, extrusions drawn
-flat), drawn tile by tile in workers into the raster pool (so they lie on the relief and composite with the hillshade),
-and its labels in a symbol layer, from the glyphs of the style. As MapLibre styles every tile at the view's zoom, the
-tiles are drawn with the style at the zoom of the tiles at the center, whatever their level: a tile coarser far away in a tilted
-view, or standing in for the next level while it loads, looks as its neighbours do, its widths scaled to its own size;
-past 0.6 of a level from it, the tiles are drawn again, those shown kept until replaced. Any MapLibre style works: its legacy filters and
+A vector basemap is two layers: the areas, roads and circles of the style (and its buildings), drawn by the engine from
+tiles cut in workers (`vectors()`; over the relief, its fills and lines are drawn into the ground's pages, so they lie
+on the relief and composite with the hillshade, at every quality), and its labels in a symbol layer, from the glyphs of
+the style. Any MapLibre style works: its legacy filters and
 functions and the common expressions are evaluated, a TileJSON `url` source is resolved. The icons of its symbol layers
 come from the style's `sprite` (one sprite or several with their ids, `@2x` on high-density screens): points of
 interest, road shields with their numbers, one-way arrows along the roads, an icon stretched around its text
@@ -56,11 +54,11 @@ Lines and circles drawn after the buildings (another style's, GeoJSON's) are hid
 
 ```ts
 const tiles = map.vectorTiles({ style: 'https://…/style.json' });
-tiles.raster();            // the areas and roads
+tiles.vectors();           // the areas and roads
 tiles.labels();            // the labels, kept on top
 
 // A subset of the style on its own layer, restyled: the rivers over a flood layer
-tiles.raster({
+tiles.vectors({
   layers: () => false,
   extraLayers: [
     { id: 'rivers', type: 'line', 'source-layer': 'waterway', paint: { 'line-color': '#2f7fc4', 'line-width': 2 } },
@@ -116,12 +114,12 @@ const city = tiles.vectors({ buildings3d: batiments3d() });
 map.on('click', async ({ point }) => console.log((await map.pickFeature(point, { layers: [city.buildings3d] }))?.feature));
 ```
 
-Over the relief, the style's fills as geometry are its dearest part: each drawn twice to lie on the ground under every
-pixel, some three times the cost of the 3D buildings over them. The light way keeps the ground as images draped over
-the relief (`raster`), and as geometry only the buildings and the streets (which glow at night):
+Over the relief, the style's fills and lines are drawn by the engine into the ground's pages, at every quality, and its
+buildings and circles as geometry. A style's ground, and the buildings with the streets (which glow at night), can be
+two layers:
 
 ```ts
-tiles.raster({ layers: (l) => l.type !== 'fill-extrusion' });
+tiles.vectors({ layers: (l) => l.type !== 'fill-extrusion' });
 const city = tiles.vectors({ layers: (l) => l.type === 'fill-extrusion' || isStreet(l), buildings3d: batiments3d() });
 ```
 They stay sharp at any zoom and pitch, are restyled without
@@ -158,7 +156,6 @@ by their `fill-translate` and `line-translate` along the ground, in the map's di
 (`*-translate-anchor`), as MapLibre moves them. The
 labels stay `labels()`'s. A filter reading the zoom holds as MapLibre evaluates it, at the whole zoom
 under the camera's: `['>=', ['zoom'], 15]` shows its features from zoom 15, whatever the level of the tile drawn.
-`raster()` stays the lighter path, for heavy styles and small devices.
 
 A source of a PMTiles archive is named as MapLibre's PMTiles protocol does: `url: 'pmtiles://https://…/a.pmtiles'`
 (or `tiles: ['pmtiles://…/{z}/{x}/{y}']`), its deepest level from the archive's header; its tiles are read by range

@@ -1,6 +1,6 @@
 /**
  * Bâtiments 3D: the IGN's buildings of France in 3D (3D Tiles 1.1: their roofs from the BD TOPO and the LiDAR HD, a
- * beta) over OpenFreeMap's Liberty style, its ground as images draped over the IGN relief (`raster`: the light way),
+ * beta) over OpenFreeMap's Liberty style, its ground drawn over the IGN relief (`vectors`: its fills and lines in the relief's pages),
  * in place of its raised buildings where they have some (`vectors({ layers: its buildings, buildings3d })`: the
  * style's kept elsewhere); its trees, street lamps, furniture and labels, hidden behind the buildings. The buildings'
  * heights are altitudes, hence the relief. The streets stay geometry, to glow at night. A building clicked gives its
@@ -31,9 +31,8 @@ const map = await GeoMap.create(element('map'), {
 });
 const tiles = map.vectorTiles({ style: OPENFREEMAP_STYLES.liberty });
 
-// The ground, the streets, the water as images draped over the relief: the light way under 3D buildings (as geometry
-// on the relief, they cost some three times as much a frame)
-tiles.raster({ layers: (l) => l.type !== 'fill-extrusion' });
+// The ground, the streets, the water drawn by the engine into the relief's pages, under the 3D buildings
+tiles.vectors({ layers: (l) => l.type !== 'fill-extrusion' });
 
 // The streets as geometry (they glow at night), the buildings of Bâtiments 3D where it has some, a neutral grey,
 // the style's raised elsewhere

@@ -71,12 +71,7 @@ const STEPS: Record<string, [Who, string, string?][]> = {
     ['gpu', 'raises the ground to them, the images draped over'],
   ],
   vectorTiles: [
-    [
-      'basemap',
-      'downloads the vector tiles and paints them with the style, as images',
-      'basemap.worker.js · basemap/raster.ts',
-    ],
-    ['gpu', 'drapes the images over the ground'],
+    ['basemap', 'downloads the vector tiles and reads their style', 'basemap.worker.js · style/vectorstyle.ts'],
   ],
   vectors: [
     [
@@ -208,11 +203,6 @@ const STEPS: Record<string, [Who, string, string?][]> = {
   ],
 };
 
-/** The vector tiles of a map drawn as shapes (`vectors`): read only, the shapes cut and drawn by `vectors`' steps */
-const AS_SHAPES: [Who, string, string?][] = [
-  ['basemap', 'downloads the vector tiles and reads their style', 'basemap.worker.js · style/vectorstyle.ts'],
-];
-
 /** Who, for the developers: the code that does it (its crate, its file) */
 const WHO: Record<Who, { name: string; code: string }> = {
   page: { name: 'isard', code: 'packages/typescript (TypeScript)' },
@@ -237,7 +227,7 @@ const steps = computed(() =>
     .sort((a, b) => Number(a === 'report') - Number(b === 'report'))
     .map((f) => ({
       f,
-      steps: (f === 'vectorTiles' && entry.value?.api.includes('vectors') ? AS_SHAPES : STEPS[f]) ?? [],
+      steps: STEPS[f] ?? [],
     })),
 );
 </script>

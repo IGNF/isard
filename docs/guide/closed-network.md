@@ -72,7 +72,7 @@ const map = await GeoMap.create(element, {
 });
 const plan = map.vectorTiles({ style: `${ASSETS}styles/standard.json` });
 
-plan.raster();
+plan.vectors();
 plan.labels();
 
 map.addModels({ url: "building.ifc", format: "ifc", webIfc: `${ASSETS}web-ifc/` });

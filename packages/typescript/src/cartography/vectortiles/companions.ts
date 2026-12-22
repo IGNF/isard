@@ -11,19 +11,12 @@ import type { Tiles3dLayer } from '../../city/tiles3d.api.ts';
 import type { BasemapWork } from '../../decoding/basemap/protocol.ts';
 import { loadedEngine } from '../../engine-loader.ts';
 import { type StyleLayer, vectorKind } from '../../style/vectorstyle.ts';
-import type { Drape, Quality } from '../../types.ts';
+import type { Drape } from '../../types.ts';
 import { latitude, longitude } from '../../util/geo.ts';
 import type { Engine, VectorTileTaskHost } from '../../wasm/isard_webgpu.js';
-import type { RasterLayer } from '../raster.api.ts';
 import { VectorLayerCompanionsApi, type VectorsOptions } from '../vectors.api.ts';
 import type { VectorLayerBase } from '../vectors.ts';
 import type { VectorTilesContext } from './context.ts';
-
-/** The pixels of the tiles a vector style's fills and lines are draped by over the relief, per quality (`vectors`): the
- * low quality's a quarter of the texels, its pool 33 MB lighter */
-const DRAPED_TILES: Record<Exclude<Quality, 'high'>, number> = { medium: 512, low: 256 };
-/** The style layers draped (its fills, lines, background), the others (blocks, circles) drawn as geometry */
-const DRAPED_TYPES: ReadonlySet<string> = new Set(['fill', 'line', 'background']);
 
 /** Whether a style layer draws streets, which glow at night: its id names a road (OpenMapTiles' styles, PLAN IGN's),
  * not its casing, a railway, a path or a tunnel. Said by the engine (`isard_layers::vector_tiles::rules::is_street`):
@@ -49,10 +42,9 @@ type Tile = [z: number, x: number, y: number];
 const PATTERNS = ['fill-pattern', 'background-pattern', 'line-pattern', 'fill-extrusion-pattern'];
 
 /**
- * What a vector layer's `VectorTiles` does for it (`VectorLayerCompanionsApi`, declared in Rust): the raster layer its
- * fills and lines are draped by over the relief at the medium and low qualities, its 3D buildings, its patterns'
- * places in the icon atlas, the page's side of its tiles' tasks (each run on the worker of its source tile, its result
- * handed to the engine). Each goes to its slice (draping, 3D Tiles, labels).
+ * What a vector layer's `VectorTiles` does for it (`VectorLayerCompanionsApi`, declared in Rust): its 3D buildings, its
+ * patterns' places in the icon atlas, the page's side of its tiles' tasks (each run on the worker of its source tile,
+ * its result handed to the engine). Each goes to its slice (3D Tiles, labels).
  */
 export class VectorLayerCompanions extends VectorLayerCompanionsApi {
   private readonly context: VectorTilesContext;
@@ -69,17 +61,6 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
   private readonly key: string;
   /** The tasks the engine started, by id, each aborted if the engine cancels it */
   private readonly inFlight = new Map<number, AbortController>();
-  /**
-   * Over the relief at the medium and low qualities, its fills and lines drawn into raster tiles draped on the ground
-   * (`raster`, the style layers as `list` has them) in place of their geometry: some a sixth of their GPU time over
-   * the Alps tilted (13.6 ms a frame as geometry, 1.7 draped), for the draped tiles' pool (82 MB at 512 pixels, 49 at
-   * the low quality's 256); made again as the list, the quality or the relief change
-   */
-  private readonly draping: {
-    list?: readonly StyleLayer[];
-    size?: number | undefined;
-    raster?: RasterLayer | undefined;
-  } = {};
   /** The page's side of the layer's tasks, which the engine starts after each frame */
   private readonly tasks: VectorTileTaskHost = {
     broadcast: (version, style) => {
@@ -147,14 +128,13 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
   }
 
   restyled(): void {
-    if (this.draping.size !== undefined) this.drape(this.vector.getStyle().layers);
+    // Its fills and lines are drawn by the engine into the ground's pages: nothing to redo here
   }
 
   refresh(): void {
     this.base
       .then(({ maxzoom }) => {
         if (this.context.destroyed()) return;
-        this.drape(this.vector.getStyle().layers);
         this.vector.setLoading({
           firstLevel: 0,
           maxzoom,
@@ -176,25 +156,6 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
 
   setDrape(drape?: Drape): void {
     this.buildings?.setDrape(drape);
-  }
-
-  /** The style layers `list` draped as the quality and the relief ask, or drawn as geometry again */
-  private drape(list: readonly StyleLayer[]): void {
-    const { map } = this.context;
-    const quality = map.getQuality();
-    const size = map.hasRelief && quality !== 'high' ? DRAPED_TILES[quality] : undefined;
-
-    if (this.draping.list === list && this.draping.size === size) return;
-    this.draping.list = list;
-    this.draping.size = size;
-
-    const flat = list.filter((l) => DRAPED_TYPES.has(l.type));
-
-    // The one before out of the tiles' layers too (the layer removes it)
-    if (this.draping.raster) this.context.layers.splice(this.context.layers.indexOf(this.draping.raster), 1);
-    this.draping.raster = size && flat.length ? this.context.drape(flat, size) : undefined;
-    // Draped or no longer: the engine cuts the tiles again, with their fills and lines or without
-    this.vector.setDraped(this.draping.raster);
   }
 
   /** Where 3D buildings stand over source tile `source` (none known: the style's buildings kept) */

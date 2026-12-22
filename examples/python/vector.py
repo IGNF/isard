@@ -1,6 +1,6 @@
 """Vector basemaps: OpenFreeMap's Positron drawn from its vector tiles (OpenStreetMap data, the OpenMapTiles schema),
-and a subset of the style on its own raster layer, restyled: the rivers and water areas in a strong blue, over the
-basemap (they could go over a flood layer). Or the style's own water layers drawn as geometry (`vectors()`): sharp at
+and a subset of the style on its own layer, restyled: the rivers and water areas in a strong blue, over the
+basemap (they could go over a flood layer). And the style's own water layers (`vectors()`): sharp at
 any zoom, recolored without cutting the tiles again, a river picked by a click."""
 
 from isard_map import Map, js
@@ -11,7 +11,7 @@ m = Map(center=(1.909, 47.902), zoom=13, basemap="osm-positron", projection="mer
 
 # The rivers of the basemap's data, drawn by their own layers (the style's source and its source layers)
 tiles = m.vector_tiles()
-rivers = tiles.raster(
+rivers = tiles.vectors(
     layers=js("() => false"),
     extra_layers=[
         {
@@ -30,13 +30,13 @@ rivers = tiles.raster(
     ],
 )
 
-# The same rivers as geometry: the style's water layers (Positron's `water` and `waterway`), recolored at run time
+# The same rivers from the style's own water layers (Positron's `water` and `waterway`), recolored at run time
 water = tiles.vectors(layers=js("(layer) => ['water', 'waterway'].includes(layer['source-layer'] ?? '')"))
 water.set_paint_property("water", "fill-color", BLUE)
 water.set_paint_property("waterway", "line-color", BLUE)
 water.set_visible(False)
-# The rivers as geometry in place of the raster layer:
-# rivers.set_style(opacity=0)
+# The style's rivers in place of the added ones:
+# rivers.set_visible(False)
 # water.set_visible(True)
 
 # A river or a lake picked: its name in a popup

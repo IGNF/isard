@@ -182,20 +182,6 @@ pub fn reflected(shader: &Shader) -> Option<Reflected> {
                         false,
                     ],
                 ),
-                (
-                    "vertex_parts".to_owned(),
-                    vec![
-                        false, true, true, true, false, false, false, false, false, false, false, false, false, false,
-                        false,
-                    ],
-                ),
-                (
-                    "fragment_parts".to_owned(),
-                    vec![
-                        false, false, false, false, false, false, false, false, false, false, false, false, false,
-                        false, false,
-                    ],
-                ),
             ],
         },
         Shader::Circles | Shader::VectorCircles => Reflected {
@@ -644,20 +630,6 @@ pub fn reflected(shader: &Shader) -> Option<Reflected> {
                     vec![
                         true, true, false, false, false, false, false, false, false, false, false, false, false, true,
                         false, false,
-                    ],
-                ),
-                (
-                    "vertex_parts".to_owned(),
-                    vec![
-                        false, true, true, true, false, false, false, false, false, false, false, false, false, false,
-                        false, false,
-                    ],
-                ),
-                (
-                    "fragment_parts".to_owned(),
-                    vec![
-                        false, false, false, false, false, false, false, false, false, false, false, false, false,
-                        false, false, false,
                     ],
                 ),
                 (

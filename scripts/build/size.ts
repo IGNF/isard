@@ -178,10 +178,11 @@ export const BUDGETS = {
   // 1254 the rasters of another grid planned by the engine on the web (slice 13.2 and 13.3: the reprojection's plans,
   //       the source images' cache and the polar caps there), with main's sprite sheets and videos' KLV read by the
   //       engine: 1194.4 KB measured                                                                        +63
-  // 1318 a vector style's fills and lines over the relief drawn into the ground's composed pages (slice 15.3: the
-  //       pages' views, lists and anchors; the prisms' and the pixels' colors' passes they replace not removed yet),
-  //       with main's military symbols: 1254.9 KB measured                                                   +64
-  'isard_webgpu_bg.wasm': 1318,
+  // 1300 a vector style's and the fill and line layers' fills and lines over the relief drawn into the ground's
+  //       composed pages (slice 15.3: the pages' views, lists and anchors; the prisms, the pixels' colors and
+  //       features, the lines' sorting by parts they replace removed), with main's military symbols: 1238.4 KB
+  //       measured                                                                                          +46
+  'isard_webgpu_bg.wasm': 1300,
   // isard_webgl2_bg.wasm's budget gone with the WebGL2 fallback: on the web, isard is WebGPU only (decided
   // 26/11/2026); the browsers without WebGPU get a clear error, no second engine
   /** The point cloud module (the LAZ decoder of COPC), loaded by the decoding workers with the first point cloud */
@@ -548,7 +549,7 @@ export const BUDGETS = {
   // 17.8 the grids' task job, the grid module loaded and given the request rules (slice 22.4; 16.9 KB
   //      measured)                                                                                         +1.6
   'decoder.worker.js': 17.8,
-  /** The basemap worker (vector tiles rasterized, cut and styled; labels, trees, relief) */
+  /** The basemap worker (vector tiles cut and styled, drawn into mask images; labels, trees, relief) */
   // 8.6   raster layers of a style, flat extrusions, line gaps, zoom expressions of text sizes
   // 9.2   PNG relief decoded, equirectangular rasters reprojected                                 +1.3
   // 11    icons of the labels                                                                     +0.7

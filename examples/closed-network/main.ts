@@ -23,7 +23,7 @@ setAllowedOrigins(ALLOWED, {
 const map = await GeoMap.create(element('map'), { ...CAMERA, projection: 'mercator', basemap: 'none', glyphs: GLYPHS });
 const plan = map.vectorTiles({ style: STYLE });
 
-plan.raster();
+plan.vectors();
 plan.labels();
 // Off the network: refused
 map.addRaster({ url: OUTSIDE, opacity: 0.5 });

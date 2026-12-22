@@ -68,8 +68,6 @@ pub struct VectorLayer {
     pub rules: Vec<LayerRule>,
     /// The whole layer shown (the application's `setVisible`), over each style layer's visibility
     pub shown: bool,
-    /// Its fills and lines draped on the relief by a raster layer in their place: not drawn here
-    pub flat_draped: bool,
     /// Per sublayer, its rule at this frame's zoom, the layer's own state folded into whether it shows
     at: Vec<LayerAtZoom>,
     /// Its source's tree, each node's tile in it, and which nodes the view wants (`isard_engine::vector_tiles`
@@ -117,7 +115,6 @@ impl VectorLayer {
         Self {
             rules: Vec::new(),
             shown: true,
-            flat_draped: false,
             at: Vec::new(),
             streaming: Streaming::new(glam::DVec3::ZERO, 1.0, KEPT_BYTES),
             drawn: Vec::new(),
@@ -168,12 +165,12 @@ impl VectorLayer {
     /// What it draws into the ground's pages over the relief at `zoom`, in place of the frame (its fills and lines:
     /// `prepare` then lists them for the pages `take_pages` gives it): its tiles, each with its serial and its features' version, and
     /// what they are all drawn with (the zoom's step, the sublayers shown and their opacity). None while it
-    /// draws none (hidden, draped by a raster layer in its place, no tile)
+    /// draws none (hidden, no tile)
     #[must_use]
     pub fn overlaid(&self, zoom: f64) -> Option<Overlaid> {
         use std::hash::{Hash, Hasher};
 
-        if !self.shown || self.flat_draped || self.drawn.is_empty() {
+        if !self.shown || self.drawn.is_empty() {
             return None;
         }
 
@@ -337,9 +334,9 @@ impl VectorLayer {
         self.rules.iter().any(|r| r.kind == Kind::Extrusion)
     }
 
-    /// `rule` at `zoom`, shown only if the layer is and its kind is not draped
+    /// `rule` at `zoom`, shown only if the layer is
     fn rule_at(&self, rule: &LayerRule, zoom: f64) -> LayerAtZoom {
-        tiles::sublayer_at(rule, zoom, (self.shown, self.flat_draped))
+        tiles::sublayer_at(rule, zoom, (self.shown, false))
     }
 
     /// Prepares a frame up to its draws (`finish` lists them): which tiles are in view, which sublayers show; whether
@@ -353,12 +350,12 @@ impl VectorLayer {
         let mut at = std::mem::take(&mut self.at);
 
         // Over the relief its fills and lines go into the ground's pages, not into the frame
-        self.paged = frame.relief.is_some() && !self.flat_draped;
+        self.paged = frame.relief.is_some();
         at.clear();
         at.extend(
             self.rules
                 .iter()
-                .map(|r| tiles::sublayer_at(r, zoom, (self.shown, self.flat_draped || self.paged))),
+                .map(|r| tiles::sublayer_at(r, zoom, (self.shown, self.paged))),
         );
         self.at = at;
 
@@ -705,7 +702,6 @@ impl Resources for VectorLayer {
             | Material::Splats
             | Material::SplatsAlone
             | Material::SplatsCompose
-            | Material::LineParts { .. }
             | Material::NetworkHeat
             | Material::HeatBlur
             | Material::HeatLay

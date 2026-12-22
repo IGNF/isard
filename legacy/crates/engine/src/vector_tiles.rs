@@ -229,10 +229,6 @@ pub trait VectorTileMap {
     /// The layer draws no style layer `layer`
     fn set_vector_property(&mut self, id: u32, property: (Group, &str, &str), value: Json) -> Result<(), String>;
 
-    /// Whether vector tile layer `id`'s fills and lines are draped by a raster layer in their place over the relief:
-    /// its tiles cut again, without their fills' and lines' features or with them, when that changes
-    fn set_vector_layer_draped(&mut self, id: u32, draped: bool);
-
     /// Whether vector tiles are on their way: asked of their tasks (labels alone too), or come and not uploaded yet
     fn vector_tiles_loading(&self) -> bool;
 
@@ -297,7 +293,7 @@ impl<L: LayerState + ?Sized, C> VectorTileMap for Map<L, C> {
         sprites.clone_into(&mut labels.sprites);
     }
 
-    fn set_vector_tile_layer(&mut self, id: u32, mut layer: VectorTileLayer) -> Result<(), String> {
+    fn set_vector_tile_layer(&mut self, id: u32, layer: VectorTileLayer) -> Result<(), String> {
         // The labels of the same style the engine before kept (after a GPU loss), at their places in the atlases moved
         // with them
         if let Some(labels) = layer.labels() {
@@ -310,15 +306,9 @@ impl<L: LayerState + ?Sized, C> VectorTileMap for Map<L, C> {
             entry.tiles.set_zooms(labels);
         }
 
-        let draped = self
-            .layers
-            .scene_layer_mut::<VectorLayer>(id)
-            .is_some_and(|scene| scene.flat_draped);
         let Some(tasks) = self.vector_tasks.get_mut(&id) else {
             return Ok(());
         };
-
-        layer.set_draped(draped);
 
         let (rules, replaced) = tasks.set_layer(layer)?;
 
@@ -365,16 +355,6 @@ impl<L: LayerState + ?Sized, C> VectorTileMap for Map<L, C> {
         }
 
         Ok(())
-    }
-
-    fn set_vector_layer_draped(&mut self, id: u32, draped: bool) {
-        if self
-            .vector_tasks
-            .get_mut(&id)
-            .is_some_and(|tasks| tasks.set_draped(draped))
-        {
-            self.forget_vector_tiles(id, true);
-        }
     }
 
     fn vector_tiles_loading(&self) -> bool {

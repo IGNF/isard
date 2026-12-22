@@ -1,11 +1,11 @@
 /**
  * Private sources in React: a private stream of the Géoplateforme read with an account. Once signed in, its
  * `Authorization` header goes with every request isard makes to the private streams (`setRequestHeaders`), and the
- * communes of the Métropole Nice Côte d'Azur come as vector tiles (`<VectorTiles>`, `<Raster>`), colored by their
+ * communes of the Métropole Nice Côte d'Azur come as vector tiles (`<VectorTiles>`, `<Geometry>`), colored by their
  * forest; signed out, the header stops and the communes go.
  */
 import { setRequestHeaders } from 'isard';
-import { IsardMap, Raster, VectorTiles } from 'isard/react';
+import { Geometry, IsardMap, VectorTiles } from 'isard/react';
 import { type FormEvent, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { element } from '../../shared/page.ts';
@@ -52,7 +52,7 @@ const App = () => {
       <IsardMap id="map" center={CENTER} zoom={9.5} basemap="ign-plan-grey">
         {signedIn && (
           <VectorTiles style={COMMUNES_STYLE} attribution="Métropole Nice Côte d’Azur, IGN (beta)">
-            <Raster />
+            <Geometry />
           </VectorTiles>
         )}
       </IsardMap>

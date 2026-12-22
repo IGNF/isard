@@ -615,17 +615,6 @@ const SPLAT_STEPS: [Step; 1] = [Step {
     blend: Blend::Premultiplied,
 }];
 
-/// The parts each piece of lines is drawn in over the relief (`Material::LineParts`): a number a texel written
-const LINE_PARTS: [Step; 1] = [Step {
-    vertex: "vertex_parts",
-    fragment: "fragment_parts",
-    depth_write: false,
-    compare: Compare::Always,
-    stencil: Stencil::None,
-    colors: true,
-    blend: Blend::Replace,
-}];
-
 /// A network's lines added into its heat map (`Material::NetworkHeat`), thin, as weights
 const NETWORK_HEAT: [Step; 1] = [Step {
     vertex: "vertex",
@@ -1267,7 +1256,7 @@ impl Material {
                 source: Blocks::Tiles, ..
             } => Shader::VectorBlocks,
             Self::TileFills => Shader::VectorFills,
-            Self::TileLines { .. } | Self::TileGlow | Self::LineParts { tiles: true } => Shader::VectorLines,
+            Self::TileLines { .. } | Self::TileGlow => Shader::VectorLines,
             Self::TileCircles => Shader::VectorCircles,
             Self::Ground { .. } => Shader::RasterCompose,
             Self::Space => Shader::Space,
@@ -1277,7 +1266,7 @@ impl Material {
             Self::Globe => Shader::Globe,
             Self::Shade => Shader::Scene,
             Self::Circles => Shader::Circles,
-            Self::Lines { .. } | Self::LineParts { tiles: false } => Shader::Lines,
+            Self::Lines { .. } => Shader::Lines,
             Self::Fills => Shader::Fills,
             Self::Volumes => Shader::Volumes,
             Self::Network { .. } | Self::NetworkHeat => Shader::Network,
@@ -1331,10 +1320,6 @@ impl Material {
             // Their colors packed, the depth packed as the camera's (the depth copied)
             Self::SplatsAlone | Self::DepthCopy => Offscreen {
                 colors: &[TargetFormat::Packed],
-                depth: None,
-            },
-            Self::LineParts { .. } => Offscreen {
-                colors: &[TargetFormat::Ids],
                 depth: None,
             },
             Self::NetworkHeat | Self::HeatBlur => Offscreen {
@@ -1399,14 +1384,6 @@ impl Material {
             // A volume's vertex as a fill's (the city volumes' `VolumeVertex`): seen from inside as from outside
             Self::TileFills | Self::Fills | Self::Volumes => one(&FILL_BUFFER, Topology::Triangles),
             Self::TileLines { .. } | Self::TileGlow => one(&PIECE_BUFFER, Topology::Strip),
-            // A small triangle over each piece's texel
-            Self::LineParts { tiles: true } => one(&PIECE_BUFFER, Topology::Triangles),
-            Self::LineParts { tiles: false } => Vertices {
-                buffers: LINE_BUFFERS.split_at(1).0,
-                topology: Topology::Triangles,
-                front: Winding::Counterclockwise,
-                cull: false,
-            },
             Self::TileCircles | Self::Circles => one(&POINT_BUFFER, Topology::Strip),
             Self::Symbols { .. } => one(&QUAD_BUFFER, Topology::Strip),
             Self::Tiles3d { featured, .. } => Vertices {
@@ -1500,7 +1477,6 @@ impl Material {
 
     /// The steps it is drawn in, in turn, in `pass` (each over all the run's draws)
     #[must_use]
-    #[expect(clippy::too_many_lines, reason = "every material, a line or a few each")]
     pub fn steps(self, pass: Pass) -> &'static [Step] {
         match (self, pass) {
             (Self::Custom(id), pass) => super::custom::get(id).steps(pass),
@@ -1556,7 +1532,6 @@ impl Material {
                 | Self::Splats
                 | Self::SplatsAlone
                 | Self::SplatsCompose
-                    | Self::LineParts { .. }
                 | Self::NetworkHeat
                 | Self::HeatBlur
                 | Self::DepthCopy
@@ -1604,7 +1579,6 @@ const fn screen_steps(material: Material, pass: Pass) -> &'static [Step] {
         (Material::Splats, Pass::Color) => &SPLAT_STEPS,
         (Material::SplatsAlone, Pass::Offscreen) => &SPLATS_ALONE,
         (Material::SplatsCompose, Pass::Color) => &SPLATS_LAID,
-        (Material::LineParts { .. }, Pass::Offscreen) => &LINE_PARTS,
         (Material::NetworkHeat, Pass::Offscreen) => &NETWORK_HEAT,
         (Material::HeatBlur, Pass::Offscreen) => &HEAT_BLUR,
         (Material::DepthCopy, Pass::Offscreen) => &DEPTH_COPY,
@@ -1782,8 +1756,6 @@ mod tests {
             Material::Splats,
             Material::SplatsAlone,
             Material::SplatsCompose,
-            Material::LineParts { tiles: false },
-            Material::LineParts { tiles: true },
             Material::NetworkHeat,
             Material::HeatBlur,
             Material::HeatLay,

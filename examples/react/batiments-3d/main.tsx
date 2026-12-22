@@ -13,7 +13,7 @@ import {
   type StyleLayer,
   type VectorLayer,
 } from 'isard';
-import { Furniture, Geometry, IsardMap, Labels, Lamps, Popup, Raster, Trees, VectorTiles } from 'isard/react';
+import { Furniture, Geometry, IsardMap, Labels, Lamps, Popup, Trees, VectorTiles } from 'isard/react';
 import { useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { buildingRows, publicLabels } from '../../shared/batiments-3d.ts';
@@ -29,7 +29,7 @@ const IGN_RELIEF = { model: 'ign' } as const;
 /** The buildings of Bâtiments 3D where it has some, a neutral grey, the style's elsewhere */
 const BUILDINGS_3D = batiments3d({ color: '#d0d0d0' });
 
-/** The ground, the streets, the water as images draped over the relief (the light way under 3D buildings), the
+/** The ground, the streets, the water drawn into the relief's pages under the 3D buildings, the
  * style's buildings and streets alone as geometry (the streets glow at night) */
 const ground = (l: StyleLayer) => l.type !== 'fill-extrusion';
 const raised = (l: StyleLayer) => l.type === 'fill-extrusion' || isStreet(l);
@@ -68,7 +68,7 @@ const App = () => {
         }}
       >
         <VectorTiles style={OPENFREEMAP_STYLES.liberty}>
-          <Raster layers={ground} />
+          <Geometry layers={ground} />
           <Geometry ref={city} layers={raised} buildings3d={BUILDINGS_3D} />
           <Trees colors={{ crown: [0.2, 0.42, 0.12, 1] }} />
           <Lamps />

@@ -22,9 +22,9 @@ const map = await GeoMap.create(element('map'), {
 /** A model shaded, under the footprints */
 const model = (layer: string) => geoplateformeWmts(layer, { matrixSet: MODEL_SET, opacity: 0.85 });
 const shaded = { layer: map.addRaster(model(MODELS[0].layer)) };
-const blocks = map.vectorTiles({ style: LIDAR_HD_FOOTPRINTS.blocks, attribution: IGN_ATTRIBUTION }).raster();
+const blocks = map.vectorTiles({ style: LIDAR_HD_FOOTPRINTS.blocks, attribution: IGN_ATTRIBUTION }).vectors();
 
-map.vectorTiles({ style: LIDAR_HD_FOOTPRINTS.tiles, attribution: IGN_ATTRIBUTION }).raster({ minZoom: 11 });
+map.vectorTiles({ style: LIDAR_HD_FOOTPRINTS.tiles, attribution: IGN_ATTRIBUTION }).vectors();
 
 const cloud = map.addPointCloud(lidarHd({ minZoom: POINTS_ZOOM }));
 const status = element('level');

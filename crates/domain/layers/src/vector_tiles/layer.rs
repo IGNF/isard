@@ -61,8 +61,6 @@ pub struct VectorTileLayer {
     max_zoom: u8,
     /// How its buildings' roofs are made
     roofs: RoofMode,
-    /// Its fills and lines draped by a raster layer in their place: the tiles cut without their features
-    draped: bool,
     /// Its tiles' labels, if it has some (`with_labels`)
     labels: Option<String>,
 }
@@ -86,7 +84,6 @@ impl VectorTileLayer {
             tiles: tiles.to_owned(),
             max_zoom,
             roofs,
-            draped: false,
             labels: None,
         };
 
@@ -201,40 +198,16 @@ impl VectorTileLayer {
         rules(&self.layers, &self.lit)
     }
 
-    /// The style its tiles are cut under, as broadcast to their tasks (`TaskStyle::to_json`): draped, its fills' and
-    /// lines' features left out (their style layers kept, numbered as before)
+    /// The style its tiles are cut under, as broadcast to their tasks (`TaskStyle::to_json`)
     #[must_use]
     pub fn task_style(&self) -> String {
-        let cut: Vec<Json> = self
-            .layers
-            .iter()
-            .map(|layer| {
-                let kind = layer.get("type").and_then(Json::as_str);
-
-                if self.draped && matches!(kind, Some("fill" | "line")) {
-                    with(layer, "filter", Json::Bool(false))
-                } else {
-                    layer.clone()
-                }
-            })
-            .collect();
-
-        let json = TaskStyle::to_json(&Json::Array(cut).to_string(), &self.tiles, self.max_zoom, self.roofs);
+        let layers = Json::Array(self.layers.clone()).to_string();
+        let json = TaskStyle::to_json(&layers, &self.tiles, self.max_zoom, self.roofs);
 
         match &self.labels {
             Some(labels) => format!(r#"{},"labels":{labels}}}"#, json.strip_suffix('}').unwrap_or(&json)),
             None => json,
         }
-    }
-
-    /// Its fills and lines draped by a raster layer in their place, or drawn as geometry; whether that changed (the
-    /// tiles are then cut again, with their fills and lines or without)
-    pub fn set_draped(&mut self, draped: bool) -> bool {
-        let changed = self.draped != draped;
-
-        self.draped = draped;
-
-        changed
     }
 
     /// Property `name` of `group` of style layer `id` set to `value` (MapLibre's `setPaintProperty`,
@@ -348,18 +321,6 @@ impl VectorTileTasks {
         }
 
         Ok(Some((restyle, rules)))
-    }
-
-    /// Its fills and lines draped by a raster layer in their place, or drawn as geometry: whether that changed (the
-    /// style is then broadcast again and its tiles must be cut again)
-    pub fn set_draped(&mut self, draped: bool) -> bool {
-        let changed = self.layer.as_mut().is_some_and(|layer| layer.set_draped(draped));
-
-        if changed {
-            self.broadcast();
-        }
-
-        changed
     }
 
     /// The tiles `nodes` (drawn, or waiting for their upload) restyled at the next dispatch: their features' styles
@@ -581,20 +542,6 @@ mod tests {
                 .task_style()
                 .contains(r#"{"id":"water","type":"fill","paint":{}}"#)
         );
-    }
-
-    #[test]
-    fn draped_its_fills_and_lines_are_cut_without_their_features() {
-        let mut layer = layer();
-
-        assert!(!layer.set_draped(false));
-        assert!(layer.set_draped(true));
-        assert!(!layer.set_draped(true));
-
-        let style = TaskStyle::read(layer.task_style().as_bytes()).expect("a style");
-
-        assert_eq!(style.style.layers.len(), 2);
-        assert!(layer.task_style().contains(r#""filter":false"#));
     }
 
     #[test]

@@ -200,12 +200,6 @@ pub enum Material {
     /// A raster layer drawn into a page of the ground composed off the frame (`draping`): its tile fading in over its
     /// stand-in, its saturation and opacity, over the layers before it; over the page
     ComposePage,
-    /// The parts each piece of lines is drawn in over the relief, off the frame (`Pass::Offscreen`) into a target of a
-    /// number a texel (`TargetFormat::Ids`, `renderer::parts`): a line layer's pieces, or a vector tile's (`tiles`)
-    LineParts {
-        /// A vector tile's pieces (`Shader::VectorLines`), else a line layer's
-        tiles: bool,
-    },
     /// The same off the frame (`Pass::Offscreen`), into the layer's own target at the frame's size, single-sampled (in
     /// the frame's pass, its samples blended each of their pixels again), hidden where the scene's depth is nearer
     SplatsAlone,
@@ -299,7 +293,6 @@ impl Material {
             | Self::Outline { .. }
             | Self::HeatLay => Passes::NONE.with(Pass::Color),
             Self::SplatsAlone
-            | Self::LineParts { .. }
             | Self::NetworkHeat
             | Self::HeatBlur
             | Self::DepthCopy

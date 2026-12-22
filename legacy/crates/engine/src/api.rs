@@ -57,11 +57,10 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         }
     }
 
-    /// Whether vector tile layer `id` is shown at all (the application's toggle), and whether its fills and lines are
-    /// draped by a raster layer in their place (not drawn as geometry)
-    pub fn set_vector_layer_shown(&mut self, id: u32, shown: bool, flat_draped: bool) {
+    /// Whether vector tile layer `id` is shown at all (the application's toggle)
+    pub fn set_vector_layer_shown(&mut self, id: u32, shown: bool) {
         if let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) {
-            (layer.shown, layer.flat_draped) = (shown, flat_draped);
+            layer.shown = shown;
         }
     }
 

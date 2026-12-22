@@ -1,11 +1,11 @@
 /**
  * A closed network in React: the map's requests kept on the network's servers (`setAllowedOrigins`, for the whole page,
  * before the map), PLAN IGN's style, sprite and fonts from a folder gathered by `isard assets` (`glyphs`, the
- * style's URL), its tiles from the Géoplateforme, a `<VectorTiles>` with its `<Raster>` and `<Labels>`. A raster of
+ * style's URL), its tiles from the Géoplateforme, a `<VectorTiles>` with its `<Geometry>` and `<Labels>`. A raster of
  * OpenStreetMap's tiles, off the network: its requests refused before they go out, counted in a state.
  */
 import { setAllowedOrigins } from 'isard';
-import { IsardMap, Labels, Layer, Raster, VectorTiles } from 'isard/react';
+import { Geometry, IsardMap, Labels, Layer, VectorTiles } from 'isard/react';
 import { useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ALLOWED, CAMERA, GLYPHS, OUTSIDE, refusedLine, STYLE } from '../../shared/closed-network.ts';
@@ -41,7 +41,7 @@ const App = () => {
     <>
       <IsardMap id="map" {...CAMERA} projection="mercator" basemap="none" glyphs={GLYPHS}>
         <VectorTiles style={STYLE}>
-          <Raster />
+          <Geometry />
           <Labels />
         </VectorTiles>
         {/* Off the network: refused */}

@@ -121,12 +121,10 @@ impl Engine {
             .map_err(|e| crate::host::Error::from(format!("isard: setVectorLayoutProperty: {e}")))
     }
 
-    /// Whether a vector tile layer is shown at all (`setVisible`), and whether its fills and lines are draped by a
-    /// raster layer in their place over the relief (then not drawn as geometry, its tiles cut without them)
+    /// Whether a vector tile layer is shown at all (`setVisible`)
     #[wasm_bindgen(js_name = setVectorLayerShown)]
-    pub fn set_vector_layer_shown(&mut self, id: u32, shown: bool, flat_draped: bool) {
-        self.map.set_vector_layer_shown(id, shown, flat_draped);
-        self.map.set_vector_layer_draped(id, flat_draped);
+    pub fn set_vector_layer_shown(&mut self, id: u32, shown: bool) {
+        self.map.set_vector_layer_shown(id, shown);
         (self.redraw)();
     }
 

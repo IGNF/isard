@@ -96,7 +96,7 @@ export const tileImage = (
 };
 
 export const render = async (r: Renderer, work: WorkOf<'render'>) => {
-  const { z, x, y, size, id, priority, zoom } = work;
+  const { z, x, y, size, id, priority } = work;
 
   const s = source(r, z, x, y);
   const layers = await tile(s.url, priority);
@@ -106,7 +106,7 @@ export const render = async (r: Renderer, work: WorkOf<'render'>) => {
   const { canvas, g } = takeCanvas(size);
 
   try {
-    return await draw(r, s, layers, canvas, g, { z, x, y, size, zoom }, id, priority);
+    return await draw(r, s, layers, canvas, g, { z, x, y, size }, id, priority);
   } finally {
     giveCanvas(canvas);
   }
@@ -118,17 +118,14 @@ const draw = async (
   layers: Map<string, TileLayer> | undefined,
   canvas: OffscreenCanvas,
   g: OffscreenCanvasRenderingContext2D,
-  { z, x, y, size, zoom: styled }: { z: number; x: number; y: number; size: number; zoom: number | undefined },
+  { z, x, y, size }: { z: number; x: number; y: number; size: number },
   id: number,
   priority?: Priority,
 ) => {
-  // The zoom the style is evaluated at: the view's (as MapLibre styles every tile), else the tile's own
-  const own = Math.max(0, z - 1);
-  const zoom = styled ?? own;
-  // CSS pixels to canvas pixels: the tile is 256 CSS pixels across at its zoom; the widths at the style's zoom, a
-  // tile of another level scaled to its own (half as wide a level coarser)
-  const tilePx = size / 256;
-  const px = tilePx * 2 ** (own - zoom);
+  // The zoom the style is evaluated at: the tile's own
+  const zoom = Math.max(0, z - 1);
+  // CSS pixels to canvas pixels: the tile is 256 CSS pixels across at its zoom
+  const px = size / 256;
   let drawn = false;
   /** A background of full opacity covers the tile: every pixel stays opaque */
   let opaque = false;
@@ -229,7 +226,7 @@ const draw = async (
           const p = g.createPattern(image, 'repeat');
 
           if (p) {
-            p.setTransform(new DOMMatrix().scale(tilePx / (icon.pixelRatio ?? 1)));
+            p.setTransform(new DOMMatrix().scale(px / (icon.pixelRatio ?? 1)));
             g.globalAlpha = opacity;
             g.fillStyle = p;
             g.fill('evenodd');

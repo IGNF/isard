@@ -47,8 +47,7 @@ impl Layer for FillLayer {
         SceneLayer::stages(&self.scene)
     }
 
-    /// Flat, or over the relief each pixel's feature: a shadow volume from the clear stencil the picking pass starts
-    /// with, left clear
+    /// On flat ground: over the relief its fills are in the ground's pages, picked on the CPU (`pick_ground`)
     fn encode_ids(&self, pass: &mut wgpu::RenderPass<'_>, encode: &Encode) {
         pass.set_stencil_reference(0);
         self.encode_in(pass, Pass::Pick, encode);

@@ -188,13 +188,13 @@ pub struct TileFrame {
     pub pattern: [f32; 4],
 }
 
-/// `rule` at `zoom`, shown only if its layer is (`shown`) and its kind is not draped (`flat_draped`: its fills and
-/// lines draped on the relief by a raster layer in their place)
+/// `rule` at `zoom`, shown only if its layer is (`shown`) and its kind is not drawn into the ground's pages in place
+/// of the frame (`paged`: its fills and lines over the relief, `draping`)
 #[must_use]
-pub fn sublayer_at(rule: &LayerRule, zoom: f64, (shown, flat_draped): (bool, bool)) -> LayerAtZoom {
+pub fn sublayer_at(rule: &LayerRule, zoom: f64, (shown, paged): (bool, bool)) -> LayerAtZoom {
     let mut at = rule.at(zoom);
 
-    at.shows &= shown && !(flat_draped && matches!(rule.kind, Kind::Fill | Kind::Line));
+    at.shows &= shown && !(paged && matches!(rule.kind, Kind::Fill | Kind::Line));
 
     at
 }

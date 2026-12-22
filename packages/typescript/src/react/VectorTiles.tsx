@@ -12,12 +12,10 @@ import {
   useRef,
   useState,
 } from 'react';
-import type { RasterLayer } from '../cartography/raster.api.ts';
 import type { SymbolLayer } from '../cartography/symbols.api.ts';
 import type { FurnitureOptions, LampsOptions, TreesOptions } from '../cartography/vectortiles/models.ts';
 import type {
   LabelsOptions,
-  VectorRasterOptions,
   VectorTiles as VectorTilesHandle,
   VectorTilesOptions,
 } from '../cartography/vectortiles.ts';
@@ -81,7 +79,7 @@ const VectorTilesComponent = forwardRef<VectorTilesHandle | undefined, Omit<Vect
 export const VectorTiles = VectorTilesComponent as (props: VectorTilesProps) => ReactNode;
 
 /** The vector tiles of the `<VectorTiles>` around, once made (undefined before): a part of your own drawn from them
- * (`raster`, `trees`…) */
+ * (`labels`, `trees`…) */
 export const useVectorTiles = (): VectorTilesHandle | undefined => useContext(VectorTilesContext);
 
 /** What a part drawn from the vector tiles around takes besides its options */
@@ -132,7 +130,6 @@ const makeTrees = (tiles: VectorTilesHandle, options: TreesOptions) => tiles.tre
 const makeLamps = (tiles: VectorTilesHandle, options: LampsOptions) => tiles.lamps(options);
 const makeFurniture = (tiles: VectorTilesHandle, options: FurnitureOptions) => tiles.furniture(options);
 const makeLabels = (tiles: VectorTilesHandle, options: LabelsOptions) => tiles.labels(options);
-const makeRaster = (tiles: VectorTilesHandle, options: VectorRasterOptions) => tiles.raster(options);
 
 const TreesComponent = forwardRef<ModelLayer | undefined, TreesOptions & PartHandle<ModelLayer>>(
   function Trees(props, ref) {
@@ -166,14 +163,6 @@ const LabelsComponent = forwardRef<SymbolLayer | undefined, LabelsOptions & Part
   },
 );
 
-const RasterComponent = forwardRef<RasterLayer | undefined, VectorRasterOptions & PartHandle<RasterLayer>>(
-  function Raster(props, ref) {
-    usePart(makeRaster, props, ref);
-
-    return null;
-  },
-);
-
 /** The trees of the vector tiles around on their woods, forests and grass, as 3D models (`VectorTiles.trees`: its
  * options as props) */
 export const Trees = TreesComponent as (props: PartProps<TreesOptions, ModelLayer>) => ReactNode;
@@ -188,7 +177,3 @@ export const Furniture = FurnitureComponent as (props: PartProps<FurnitureOption
 /** The labels of the vector tiles around (`VectorTiles.labels`): hidden by the buildings of a `<Geometry>` beside
  * them */
 export const Labels = LabelsComponent as (props: PartProps<LabelsOptions, SymbolLayer>) => ReactNode;
-
-/** The fills, lines and circles of the vector tiles around drawn into images over the ground (`VectorTiles.raster`): the
- * light way over the relief, under 3D buildings (their own drawn as geometry by a `<Geometry>`, or none) */
-export const Raster = RasterComponent as (props: PartProps<VectorRasterOptions, RasterLayer>) => ReactNode;

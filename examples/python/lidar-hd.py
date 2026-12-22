@@ -16,8 +16,8 @@ m.js.add_raster(
         f"IGNF_LIDAR-HD_{MODEL}_ELEVATION.ELEVATIONGRIDCOVERAGE.SHADOW", matrix_set="PM_0_18", opacity=0.85
     )
 )
-m.vector_tiles(style=ref("LIDAR_HD_FOOTPRINTS.blocks"), attribution=ref("IGN_ATTRIBUTION")).raster()
-m.vector_tiles(style=ref("LIDAR_HD_FOOTPRINTS.tiles"), attribution=ref("IGN_ATTRIBUTION")).raster(min_zoom=11)
+m.vector_tiles(style=ref("LIDAR_HD_FOOTPRINTS.blocks"), attribution=ref("IGN_ATTRIBUTION")).vectors()
+m.vector_tiles(style=ref("LIDAR_HD_FOOTPRINTS.tiles"), attribution=ref("IGN_ATTRIBUTION")).vectors()
 cloud = m.js.add_point_cloud(isard.lidar_hd(min_zoom=14))
 # Notre-Dame de Paris, in points: m.fly_to((2.3499, 48.853), zoom=17.2, pitch=60, bearing=-60)
 m

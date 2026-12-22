@@ -13,7 +13,6 @@ import type { GeoMap } from '../map.ts';
 import type { Json, StyleLayer } from '../style/vectorstyle.ts';
 import type { RoofMode } from '../types.api.ts';
 import type { Engine, VectorTileTaskHost } from '../wasm/isard_webgpu.js';
-import type { RasterLayer } from './raster.api.ts';
 import type { VectorLayerCompanionsApi, VectorsOptions } from './vectors.api.ts';
 import type { VectorTiles } from './vectortiles.ts';
 
@@ -53,12 +52,12 @@ export interface VectorTileLoading {
 
 /**
  * The hand-written part of `VectorLayer` (`vectors.api.ts`, generated from its Rust declaration): its id in the engine,
- * its style as loaded and how its tiles stream, its visibility and its draped companion, what it reads back (its
+ * its style as loaded and how its tiles stream, its visibility, what it reads back (its
  * style as changed, its tiles drawn, a picked feature). Its companions (`VectorLayerCompanions`) come from its
  * `VectorTiles`.
  */
 export abstract class VectorLayerBase extends Layer {
-  /** @internal What its `VectorTiles` does for it until the slices of draping, 3D Tiles and labels */
+  /** @internal What its `VectorTiles` does for it until the slices of 3D Tiles and labels */
   protected readonly host: VectorLayerCompanionsApi;
   /** How the engine streams its tiles, sent again to an engine made anew */
   private loading: VectorTileLoading | undefined;
@@ -70,9 +69,6 @@ export abstract class VectorLayerBase extends Layer {
   private changedStyle: VectorLayerStyle | undefined;
   /** The whole layer shown (`setVisible`), over each style layer's visibility */
   private shown = true;
-  /** Its fills and lines drawn into raster tiles draped on the ground in its place (over the relief at the medium and
-   * low qualities): a companion, shown, moved and removed with it */
-  private draped: RasterLayer | undefined;
 
   constructor(map: GeoMap, tiles: VectorTiles, options: VectorsOptions) {
     super(map);
@@ -94,34 +90,9 @@ export abstract class VectorLayerBase extends Layer {
     return this.styled.then(() => super.ready);
   }
 
-  /** @internal Its tiles as far as the map's quality reaches, its fills and lines draped or not over the relief */
+  /** @internal Its tiles as far as the map's quality reaches */
   override qualityChanged(): void {
     this.host.refresh();
-  }
-
-  /** @internal Its fills and lines draped or not over the relief */
-  override reliefChanged(): void {
-    this.host.refresh();
-  }
-
-  /** @internal Its fills and lines draped by `raster`, or drawn as geometry again (undefined); the one before removed */
-  setDraped(raster: RasterLayer | undefined): void {
-    if (this.draped) {
-      this.companions.splice(this.companions.indexOf(this.draped), 1);
-      this.draped.remove();
-    }
-    this.draped = raster;
-    if (raster) {
-      this.companions.push(raster);
-      raster.setStyle({ opacity: this.shown ? 1 : 0 });
-    }
-    this.sendShown(this.map.engine, this.id);
-    this.map.requestRender();
-  }
-
-  /** @internal Whether its fills and lines are draped (`setDraped`) */
-  get isDraped(): boolean {
-    return this.draped !== undefined;
   }
 
   /** Its style as the application changed it: the style layers drawn, in order, with the properties set
@@ -282,24 +253,23 @@ export abstract class VectorLayerBase extends Layer {
 
   setVisible(visible: boolean): void {
     this.shown = visible;
-    this.draped?.setStyle({ opacity: visible ? 1 : 0 });
     this.sendShown(this.map.engine, this.id);
     this.map.requestRender();
   }
 
-  /** Whether it shows at all, and whether its fills and lines are drawn by its draped companion instead */
+  /** Whether it shows at all */
   private sendShown(engine: Engine, id: number): void {
-    engine.setVectorLayerShown(id, this.shown, this.draped !== undefined);
+    engine.setVectorLayerShown(id, this.shown);
   }
 
   /** @internal */
   protected create(engine: Engine): number {
     const id = engine.addVectorTiles();
 
-    // Draped or not before its style: its tiles cut with their fills and lines or without
+    // Shown or not before its style
     this.sendShown(engine, id);
     this.sendStyle(engine, id);
-    // Its settings; a raster draped created before (on a new engine, the map relinks once every layer is there)
+    // Its settings
     this.applySettings(engine, id);
     // An engine made anew (after a device loss) numbers its tiles anew: the tasks in flight aborted, their answers
     // would be taken for other tiles
@@ -309,7 +279,7 @@ export abstract class VectorLayerBase extends Layer {
     return id;
   }
 
-  /** @internal On a new engine, the raster may come after the layer: draped once both are there */
+  /** @internal On a new engine, once every layer is there: its settings and its labels' layer sent again */
   override relink(engine: Engine): void {
     this.applySettings(engine, this.id);
     this.linkLabels(engine, this.id);

@@ -16,8 +16,7 @@ export type Priority = 'high' | 'low' | 'auto';
 /** A tile's image or vectors, asked of a worker; or a tile of another layer decoded: the altitudes of a PNG relief
  * tile, a tile of a COG or of a NITF file */
 export type BasemapWork =
-  /** `zoom`: the zoom the style is evaluated at, the widths scaled to the tile's own (`z - 1` by default) */
-  | { type: 'render'; key: string; z: number; x: number; y: number; size: number; zoom?: number; priority?: Priority }
+  | { type: 'render'; key: string; z: number; x: number; y: number; size: number; priority?: Priority }
   /** The things a layer of placed things' task (`input`: `isard_layers::city::placed::layer::PlacingTask`, read by the
    * vector tiles module) places in tile `z`/`x`/`y` of the renderer's source (trees and lamps over its style layers) */
   | {

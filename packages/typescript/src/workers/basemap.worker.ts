@@ -1,7 +1,7 @@
 /**
  * Worker of the vector basemaps: fetches and decodes vector tiles (kept for the tiles that share them), draws their
- * fills, lines and circles with a MapLibre style into images (Canvas 2D, off the main thread) for the raster pool,
- * with the style's raster layers under them, and lists the label candidates of the style's symbol layers (their texts
+ * fills, lines and circles with a MapLibre style into images (Canvas 2D, off the main thread) for the masks of raster
+ * layers, with the style's raster layers under them, and lists the label candidates of the style's symbol layers (their texts
  * and icons) for the page to shape and place. Extrusions are drawn flat, as fills. Or it cuts the fills, lines and
  * buildings of a tile into geometry for the engine to draw as such (`vectors`: prepared by the vector tiles module in
  * one call, styled per feature, cut to the tile and made ready for the GPU). It also reads the tiles of the files of

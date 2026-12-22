@@ -262,10 +262,6 @@ export interface GeoMapOptions extends Partial<Camera>, GeoMapSettings {
   gridWasmUrl?: string | URL;
   /** Where to load the vector basemap worker from, when a bundler does not resolve the default URL */
   basemapWorkerUrl?: string | URL;
-  /** Texture size of the vector basemap's tiles, pixels (default 512: lines and edges sharp at every zoom on a screen
-   * of pixel ratio 1). 256: a quarter of the drawing in the workers, of the uploads and of the GPU memory, for lines
-   * and edges a little softer between two zoom levels (the tiles are shown 181 to 362 CSS pixels wide) */
-  basemapTileSize?: number;
   /** Glyphs of the symbol layers: a URL with `{fontstack}` and `{range}` (MapLibre's glyph format; default
    * OpenFreeMap's fonts, Noto Sans). A vector basemap's labels take the glyphs of its style */
   glyphs?: string;

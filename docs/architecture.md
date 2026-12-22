@@ -283,10 +283,9 @@ and tells the clicks and where the camera stops. isard itself comes from jsDeliv
 
 Two workers keep the heavy work off the main thread:
 
-- **`basemap.worker.js`** draws the vector basemaps: it fetches and decodes the vector tiles (MVT, PMTiles), draws
-  their fills, lines and circles with the MapLibre style into images (Canvas 2D), or for `vectors()` cuts their fills,
-  lines and buildings into geometry, styled per feature and made ready for the GPU by the vector tiles module,
-  scatters the trees of their woods (`trees()`), and lists the labels for the page to shape and place. It also decodes
+- **`basemap.worker.js`** draws the vector basemaps: it fetches and decodes the vector tiles (MVT, PMTiles), cuts
+  their fills, lines and buildings into geometry (`vectors()`), styled per feature and made ready for the GPU by the
+  vector tiles module, draws a vector layer into the images a raster layer's mask is made of (Canvas 2D), scatters the trees of their woods (`trees()`), and lists the labels for the page to shape and place. It also decodes
   the relief's PNG tiles, reads the tiles of a COG and of a NITF file, makes the Web Mercator tiles of a vector source
   in another grid, and reads a model's GRIB2 and
   NetCDF files into grids with the grid module (`map.readGrids`). Its entry answers the page's messages, each work run by its job (a
@@ -402,8 +401,8 @@ reads), keeping its opacity when a tile brings it again.
   browser (`createImageBitmap`); a raster in another grid (Lambert-93) too: the engine plans each Web Mercator tile,
   downloads its source tiles and the GPU draws it from them. The tiles drawn by code (a vector basemap, your `loader`)
   come from the page and its basemap worker.
-- **Vector basemaps**: the page asks the basemap worker for the tiles in view; it returns images for the raster pool
-  and label candidates, which the page shapes (glyphs) and the engine places. Drawn as geometry (`vectors()`), a tile
+- **Vector basemaps**: the page asks the basemap worker for the tiles in view; it returns label candidates, which the page
+  shapes (glyphs) and the engine places. Drawn by `vectors()`, a tile
   comes back cut, styled per feature and made ready for the GPU (triangles, line pieces): the engine uploads it and
   draws the style's layers in order over every tile, each tile's fills over the relief held to the ground under it
   (the relief's lowest and highest blocks there), and restyles it without cutting it again. Past the source's deepest

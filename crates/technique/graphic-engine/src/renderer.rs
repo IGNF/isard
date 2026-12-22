@@ -39,7 +39,6 @@ pub mod models;
 pub mod outlines;
 pub mod overlay;
 pub mod pages;
-pub mod parts;
 pub mod picking;
 pub mod points;
 pub mod projections;

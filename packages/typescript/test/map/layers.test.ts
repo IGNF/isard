@@ -273,27 +273,27 @@ describe('layers', () => {
     const tiles = map.vectorTiles({
       style: { version: 8, sources: { v: { type: 'vector', tiles: ['https://t/{z}/{x}/{y}'] } }, layers: [] },
     });
-    const raster = tiles.raster();
+    const ground = tiles.vectors();
     const labels = tiles.labels();
-    const other = tiles.raster();
+    const other = tiles.vectors();
 
-    // Kept on top: the raster added after the labels goes under them
-    expect(internals.layers).toEqual([raster, other, labels]);
-    expect(engine.order).toEqual([raster.id, other.id, labels.id]);
+    // Kept on top: the layer added after the labels goes under them
+    expect(internals.layers).toEqual([ground, other, labels]);
+    expect(engine.order).toEqual([ground.id, other.id, labels.id]);
     labels.remove();
 
-    const last = tiles.raster();
+    const last = tiles.vectors();
 
     // Gone, the labels no longer hold the new layers under them
-    expect(internals.layers).toEqual([raster, other, last]);
+    expect(internals.layers).toEqual([ground, other, last]);
     other.remove();
     last.remove();
 
     const removed = engine.args('removeLayer').length;
-    const id = raster.id;
+    const id = ground.id;
 
     tiles.remove();
-    // Only the raster still on the map
+    // Only the first layer still on the map
     expect(engine.args('removeLayer').slice(removed)).toEqual([[id]]);
     expect(internals.vectorSets.size).toBe(0);
   });

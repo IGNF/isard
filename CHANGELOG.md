@@ -1448,6 +1448,16 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Removed
 
+- The vector tiles layer's `raster()` (a raster layer made of a vector style, drawn with Canvas 2D in the workers), its
+  `VectorRasterOptions` and the React `<Raster>`, and the option `basemapTileSize`: a vector layer is already draped
+  over the relief, its fills and lines drawn into the ground's pages by the engine at every quality. Add the layer
+  itself instead (`tiles.vectors({ layers, extraLayers })`, `<Geometry>`); its opacity and zoom range go in its
+  style layers (`fill-opacity`, `minzoom`). The draped raster tiles of the `'medium'` and `'low'` qualities are gone with it: those qualities keep
+  their other effects (resolution, shadows, tiles' reach, caches) and draw the style as `'high'` does. A style's `raster`
+  layers (an OGC API map tileset in a style) are no longer drawn by the vector basemap: add the tileset with
+  `addRaster(await ogcMapTiles(url))`. The Canvas 2D drawing stays for the masks of a raster layer made of vector tiles
+  (`RasterMask`).
+
 - `isard-react-native` (`packages/react-native`), its examples (`examples/react-native/`, the `.react-native` cases of
   the visual tests) and its pages of the site (`docs/mobile/react-native/`). The package was a WebView wrapping the
   web build (a page's script, a bridge of JSON messages, the names of isard's methods made again at each build), not a

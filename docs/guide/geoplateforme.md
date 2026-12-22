@@ -47,7 +47,7 @@ naming the new one. The PLAN.IGN styles are also `PLAN_STYLES.grey` and `PLAN_ST
 
 ```ts
 const tiles = map.vectorTiles({ style: PLAN_STYLES.standard });
-tiles.raster({ layers: (l) => l['source-layer'] === 'hydro_reseau' }); // its rivers alone, on their own layer
+tiles.vectors({ layers: (l) => l['source-layer'] === 'hydro_reseau' }); // its rivers alone, on their own layer
 ```
 
 ## Hillshade and relief
