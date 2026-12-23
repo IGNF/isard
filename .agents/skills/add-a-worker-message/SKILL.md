@@ -5,7 +5,10 @@ description: The steps to add work to isard's workers (a new message or job type
 
 # Add a message to a worker
 
-The rules are in `worker-boundary`. Here, the steps, for the basemap worker (`basemap`).
+The rules are in `worker-boundary`. Here, the steps, for the basemap worker (`basemap`). The task worker
+(`workers/decoder.worker.ts`) takes no new message: a new kind of work is a task's name in `decoding/tasks.ts`
+(`TaskAsked`, `TaskResult`), its function in the `worker/` folder of its trade, a case in `decoding/task-runner.ts`,
+and on the Rust side a `WebTasks::new(host, name)` given to its layer (`isard_system::web::tasks`).
 
 ## The steps
 

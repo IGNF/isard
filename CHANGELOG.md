@@ -95,6 +95,22 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The engine's tasks on the web go through one host, one protocol and one worker script (slice 27.2a, MapLibre's
+  form). `isard_system::web::tasks::WebTasks` is the web `Tasks` host for the tasks of every kind, built with its
+  task's name; the engine takes the page's side once (`Engine.setTasks(host: TaskHost)`) and gets every result by
+  `taskArrived(task, id, words, attached, last)` or `taskFailed(task, id, error)`. The page's pool is
+  `decoding/task-pool.ts` (`TaskPool`: the least busy worker, the worker of an affinity key, cancellation, the page
+  itself without workers), its protocol `decoding/tasks.ts` (`start`, `cancel`, `forget`, `broadcast`, a result in
+  8-byte words), each task's function in its trade's `worker/` folder. Removed from the engine's module:
+  `setModelTasks`, `setTiles3dTasks`, `setPointCloudTasks`, `setGridTasks`, `setStreetWindTasks`, `modelArrived`,
+  `ifcStoreyArrived`, `modelFailed`, `tiles3dArrived`, `tiles3dFailed`, `pointCloudArrived`, `pointCloudFailed`,
+  `gridsArrived`, `gridsFailed`, `streetWindArrived`, `streetWindFailed` and the interfaces `ModelTaskHost`,
+  `Tiles3dTaskHost`, `PointCloudTaskHost`, `FieldTaskHost` (none was in the package's public entries). The built files
+  keep their names (`decoder.worker.js`, `decoder.page.js`) and the options theirs (`workers`, `workerUrl`). What
+  changes for a page: a wasm module that failed to load in a worker (the 3D Tiles, Draco, KTX2, COLLADA, IFC or SOG
+  module) is loaded again by the next task that needs it, as the point cloud and grid modules already were, instead of
+  failing every later task; a task's input is transferred to its worker, no longer copied a second time; a file of
+  grids, a street wind square, an IFC model and its elements' properties count in a worker's load like the others.
 - The clock, the tasks of the frame's thread and the console are `isard-system`'s, no longer the legacy engine's host
   (`isard_engine::host`): the `Clock` port reads the time too (`now`, milliseconds on a monotonic clock), natively
   `isard_system::native::local` holds what a thread that never waits asks (`spawn`, `run_tasks`, `Local`, `Abort`,

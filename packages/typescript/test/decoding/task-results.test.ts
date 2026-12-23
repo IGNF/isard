@@ -116,7 +116,7 @@ const request = (id: number, asked: Asked): TaskRequest => {
 
     return { type: 'start', id, task: 'model', input };
   }
-  if (asked.kind === 'image' || asked.kind === 'pixels') {
+  if ('blob' in asked) {
     return { type: 'start', id, task: asked.kind, blob: asked.blob, size: asked.size };
   }
 

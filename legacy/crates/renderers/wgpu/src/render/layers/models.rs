@@ -3,7 +3,7 @@
 //! through the renderer's `encode`. Its file is loaded by the map's model tasks (`isard_layers::city::models::file`,
 //! the `Tasks` port): natively by the application's threads, which download and decode it, its images then decoded by
 //! the application's decoder; in a browser by the page's decoding workers (Draco and KTX2 decoded there, its images by
-//! the browser), which hand it back through `modelArrived`. Its images are made textures of the GPU's memory, mipmapped.
+//! the browser), which hand it back through `taskArrived`. Its images are made textures of the GPU's memory, mipmapped.
 
 use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
@@ -212,11 +212,11 @@ impl Layer for ModelFileLayer {
 impl Engine {
     /// A layer of a model file at `url` (resolved against the page, or a `blob:` URL of the page's bytes): a glTF
     /// binary, or a COLLADA document (`format` `"collada"`, its textures next to it), loaded by the map's model tasks
-    /// (`setModelTasks`), its instances to come (`setModelInstances`), placed at the map's time (`setMapTime`);
+    /// (`setTasks`), its instances to come (`setModelInstances`), placed at the map's time (`setMapTime`);
     /// `altitude_reference` `"sea"`: their altitudes above the ellipsoid, else above the relief. `built_in`: a model
     /// isard makes in place of a file (`placed::models::BuiltInModel::of`: a tree, a street lamp, street furniture), a
     /// tree's `colors` its trunk's then its crown's (linear RGBA; not numbers: its own). A model that fails to load or decode, or a format or
-    /// a built-in model not known, leaves the layer empty. This export and `ModelTaskHost.start`, with their
+    /// a built-in model not known, leaves the layer empty. This export and `TaskHost.start`, with their
     /// `format` as a string, leave the legacy engine with slice 8 (the engine and the map, `docs/contribute/target.md`)
     #[wasm_bindgen(js_name = addModels)]
     #[expect(

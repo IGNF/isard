@@ -266,7 +266,7 @@ impl<B: TileBackend> Tiles3dLayer<B> {
             .push((node, id, Arrival::Mesh(std::rc::Rc::new(mesh), images)));
     }
 
-    /// The images a worker prepared for task `id` (`tiles3dArrived`), kept until its words are taken
+    /// The images a worker prepared for task `id` (`taskArrived`), kept until its words are taken
     ///
     /// # Errors
     ///

@@ -11,15 +11,16 @@ description: How work goes from the page to isard's workers and back — typed p
 |---|---|---|
 | page (main thread) | decide what to request, send, receive, upload to the engine within the frame's budget (`UPLOAD_MS`) | fetch a tile, decode, evaluate the style per feature, cut, tessellate |
 | worker | fetch, decoding, style per feature, cut, tessellation (wasm), Canvas 2D image | touch the engine or the DOM |
-| pool (`map/workerpool.ts`, an object of the page) | create the workers, route, track the responses by `id`, cancel | compute |
+| pool (`map/workerpool.ts`, `decoding/task-pool.ts`, objects of the page) | create the workers, route, track the responses by `id`, cancel | compute |
 
 Natively (`apps/native`), threads play the role of the workers. The computation functions are the same, those of the
 pure crates: no second version is written for native.
 
 ## Rules
 
-- **A single protocol file per worker**: all messages typed in `decoding/basemap/protocol.ts`, nothing sent outside
-  these types (`satisfies BasemapRequest`).
+- **A single protocol file per worker**: all messages typed in `decoding/basemap/protocol.ts` (the basemap worker) and
+  `decoding/tasks.ts` (the task worker: `start`, `cancel`, `forget`, `broadcast`, a result in 8-byte words), nothing
+  sent outside these types (`satisfies BasemapRequest`, `TaskRequest`).
 - **Transfer, do not copy**: each `ArrayBuffer` of a response goes into the transfer list (see `vectorBuffers` in
   `workers/basemap.worker.ts`).
 - **One source tile, always the same worker** (`workerIndex`): its cache serves all the subtiles that depend on it.

@@ -1,4 +1,4 @@
-//! A model's upload in a browser: the mesh the page's decoding workers decoded (`ModelTaskHost`), read back from its
+//! A model's upload in a browser: the mesh the page's decoding workers decoded (`taskArrived`), read back from its
 //! words, with its images: prepared by the worker for a glTF binary, decoded by the browser for a COLLADA document
 //! (`decode_image`); made images of the GPU's memory with the 3D Tiles' upload helpers (bitmaps mipmapped on the GPU)
 
