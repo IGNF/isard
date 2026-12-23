@@ -216,25 +216,36 @@ fn line_distance(at: f32, across: f32, len: f32, half: f32, ends: vec2<f32>) -> 
   return vec3<f32>(d, along, select(0.0, 1.0, cap));
 }
 
-// How much of a dash covers a point `at` line widths along its line, `w` the derivative of `at` (1 without dashes)
-fn dashed(at: f32, w: f32) -> f32 {
-  let dash = line.dash;
+// The share of a pixel, `w` line widths wide at `p` along its line, that lies in a dash from 0 to `length`
+fn dash_cover(p: f32, w: f32, length: f32) -> f32 {
+  return clamp((min(p + 0.5 * w, length) - max(p - 0.5 * w, 0.0)) / w, 0.0, 1.0);
+}
 
-  if (dash.x <= 0.0) {
+// How much of the dashes covers a point `at` line widths along its line, `w` the derivative of `at` (1 without
+// dashes): the share of the pixel they cover, so that dashes shorter than a pixel keep their ink (a smooth step over
+// two pixels at each end left of a thin path's dashes two thirds of it). `reach`: the line widths a dash is drawn past
+// each of its ends, its caps (as a canvas and MapLibre draw a dash's)
+fn dashed(at: f32, w: f32, reach: f32) -> f32 {
+  let dash = line.dash;
+  let period = dash.x + dash.y + dash.z + dash.w;
+
+  if (period <= 0.0) {
     return 1.0;
   }
 
-  let period = dash.x + dash.y + dash.z + dash.w;
-  let p = at - period * floor(at / period);
-  var on = smoothstep(-w, w, dash.x - p) * smoothstep(-w, w, p);
+  // From the start of the first dash with its cap; the next period's first dash reaches back into this one
+  let p = at - period * floor(at / period) + reach;
+  let first = dash.x + 2.0 * reach;
+  var on = dash_cover(p, w, first) + dash_cover(p - period, w, first);
 
   if (dash.z > 0.0) {
     let q = p - dash.x - dash.y;
+    let second = dash.z + 2.0 * reach;
 
-    on = max(on, smoothstep(-w, w, dash.z - q) * smoothstep(-w, w, q));
+    on += dash_cover(q, w, second) + dash_cover(q + period, w, second);
   }
 
-  return on;
+  return min(on, 1.0);
 }
 
 @fragment
@@ -243,7 +254,7 @@ fn fragment(in: LineOut) -> @location(0) vec4<f32> {
   let w = max(fwidth(in.at.z), 1e-4);
   let half = in.shape.x * 0.5;
   let d = line_distance(in.at.y, in.at.x, in.shape.y, half, in.shape.zw).x;
-  let alpha = clamp(half - d + 0.5, 0.0, 1.0) * dashed(in.at.z, w);
+  let alpha = clamp(half - d + 0.5, 0.0, 1.0) * dashed(in.at.z, w, 0.0);
 
   if (alpha <= 0.0) {
     discard;

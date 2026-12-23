@@ -241,7 +241,13 @@ fn fragment_bent(in: BentOut) -> @location(0) vec4<f32> {
   let blur = in.extra.x;
   var alpha = select(clamp(half - d + 0.5, 0.0, 1.0), clamp((half - d + 0.5) / blur, 0.0, 1.0), blur > 1.0);
 
-  alpha *= dashed(in.at.z, w);
+  // A dash has the caps of its line (0 butt, 1 round, 2 square): half a width past each end, round ones less
+  // towards the line's edges
+  let across = in.at.x / max(in.shape.x, 1e-3);
+  let cap = i32(line.params.y);
+  let reach = select(select(0.0, 0.5, cap == 2), sqrt(max(0.25 - across * across, 0.0)), cap == 1);
+
+  alpha *= dashed(in.at.z, w, reach);
 
   if (alpha <= 0.0) {
     discard;

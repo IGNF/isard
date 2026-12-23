@@ -104,12 +104,16 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   composed first, the style drawn over them from the page's own view), in place of a draw a sublayer and a tile in
   each frame and, over the relief, of prisms marked in the stencil, pixels colored off the frame from the ground under
   them and line pieces sorted by their parts. The ground then reads one page a tile and the style costs nothing in a
-  frame where nothing changed; a page is drawn again when a vector tile over it arrives or changes, when the style
-  changes, and once a zoom level (the style as at the level: a line's width within 41 % of the style's, as a raster
-  tile of it; a fill layer's and a line layer's pages over the relief four times a level, within 9 %). On wgpu and on
+  frame where nothing changed; a page is drawn again when a vector tile over it arrives or changes and when the style
+  changes. Each page is drawn at the zoom of its own ground tile (the level before the tile's: `draping::tile_zoom`),
+  as MapLibre's terrain and Cesium's imagery choose a draped tile's level from its size on the screen: a zoom draws no
+  page again, the ground's tiles change level (held near the threshold by their hysteresis) and bring their pages, a
+  line's width within 41 % of the style's, as a raster tile of it; in a tilted view the ground near the eye has finer
+  tiles, its lines as wide and as sharp as the style says there (a fill layer's and a line layer's pages over the
+  relief are drawn at the camera's zoom, four times a level, within 9 %). On wgpu and on
   Metal alike (an off-frame list may be drawn from a view of its own: `Resources::offscreen_view`). A fill's edge is
   as sharp as a page's texel on the ground, no more exact to the screen's pixel, and a line is as wide on the ground
-  all along (narrower far away in a tilted view). A vector style's lines are still picked in the frame; its fills are
+  as its page's level says (narrower far away in a tilted view). A vector style's lines are still picked in the frame; its fills are
   no longer in the features' ids the effects read.
 - The map's vector basemaps (`basemap: 'ign-plan-grey-vector'`…), the vector archives (`addPmtiles`, `addMbtiles` of vector
   tiles) and the viewer's style are a `VectorLayer` (`tiles.vectors()`), no longer a `RasterLayer` of images the
@@ -135,6 +139,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - A fill or a line of a vector style moved by pixels of the screen (`fill-translate-anchor: viewport`) is drawn again
   into its pages as the camera turns, a degree at a time.
 - A vector style's `line-dasharray` is read up to four lengths (dash, gap, dash, gap); the images drew any number.
+- A vector tile's features are styled over a level either side of the tile's own (half a level before; from a level
+  under it for a tile of the deepest level, then at its own, two and six past it): a page of the ground or a frame a
+  level off the tile's, while either changes level first, draws its lines as wide as the style says there (a road was 8
+  to 9 pixels wide for 5 to 6.5 while zooming out past a level).
+- A dash of a vector style's line has its line's caps (`line-cap` round or square: half a width past each end, as a
+  canvas and MapLibre draw it), and a dashed line with a dash of no length and butt caps draws nothing. The dashes of
+  every line (a vector style's, a line layer's) cover the share of each pixel they lie over, where a smooth step two
+  pixels wide left a thin path's short dashes a third lighter.
 - A fill layer's fills over the relief are no longer in the features' ids the effects read (`ids: true`,
   `feature_at`), as a vector layer's fills: on flat ground they still are.
 - `addMilitarySymbols` takes its symbols' images through a contract, `provider` (`MilitarySymbolProvider`: a symbol

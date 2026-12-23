@@ -147,7 +147,7 @@ impl Paint {
         // The colors at the first and the last zoom of the range the tile is drawn over (at the second for a tile of
         // the source's deepest level, styled over six levels past it: the engine mixes the two up to that zoom): a
         // color interpolated by zoom changes smoothly across tiles of other levels
-        let color_end = if zooms[3] - zooms[0] > 1.5 { zooms[1] } else { zooms[3] };
+        let color_end = if zooms[3] - zooms[0] > 2.5 { zooms[1] } else { zooms[3] };
         let middle = f64::midpoint(zooms[0], color_end);
         // Its pattern in the middle of the tile's zooms: its name's index in the tile's list
         let mut pattern = || {

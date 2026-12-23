@@ -23,7 +23,7 @@ use crate::Frame;
 use glam::DVec2;
 use isard_data::style::layer::LayerStyle;
 use isard_data::style::layer::{Kind, LayerAtZoom, LayerRule};
-use isard_graphic_engine::renderer::draping::{ComposedPages, Overlaid, OverlaidPages, PageScale, page_level};
+use isard_graphic_engine::renderer::draping::{ComposedPages, Overlaid, OverlaidPages, PageScale, tile_zoom};
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Passes, Resources};
 use isard_graphic_engine::renderer::feature_tables::{FeatureTables, FeatureUniforms, Layout};
 use isard_graphic_engine::renderer::material::PIECE_BYTES;
@@ -76,11 +76,19 @@ pub struct VectorLayer {
     /// Its first fills drawn under the raster layers of the ground's pages, not over them (the backgrounds of a style
     /// before its `raster` layers, which the application adds under it): how many sublayers from the first
     pub under: usize,
-    /// Per sublayer, its rule at this frame's zoom, the layer's own state folded into whether it shows
+    /// Per sublayer, its rule at this frame's zoom, the layer's own state folded into whether it shows: what the frame
+    /// draws at the camera's zoom, its fills and lines at the camera's level (`picked_zoom`: the frame draws its
+    /// lines for the picking alone)
     at: Vec<LayerAtZoom>,
-    /// What `at` was worked out for: the rules as set, the layer shown or not, the zoom's level (`page_level`). While
-    /// they hold, its fills and lines (drawn at the level) are not evaluated again: a hundred rules a frame else
+    /// What `at` was worked out for: the rules as set, the layer shown or not, the camera's level. While they hold,
+    /// its fills and lines are not evaluated again: a hundred rules a frame else
     at_for: Option<(u64, bool, i64)>,
+    /// Its fills and lines at each zoom the ground's pages were drawn at (`PageLevel`), kept while the rules and
+    /// `shown` hold (`levels_for`); the k-th has the sublayers' slots after the frame's own and the levels' before it
+    levels: Vec<PageLevel>,
+    levels_for: (u64, bool),
+    /// Per page of this frame, which of `levels` it is drawn at
+    page_levels: Vec<usize>,
     /// The tiles drawn and their features' styles as `tiles_translucent` and `list` read them last (a fingerprint)
     tiles_for: u64,
     /// Per sublayer, whether a feature of a tile drawn has a translucent color (`Tile::translucent`)
@@ -140,6 +148,9 @@ impl VectorLayer {
             under: 0,
             at: Vec::new(),
             at_for: None,
+            levels: Vec::new(),
+            levels_for: (0, true),
+            page_levels: Vec::new(),
             tiles_for: 0,
             tiles_translucent: Vec::new(),
             list_for: None,
@@ -225,10 +236,11 @@ impl VectorLayer {
         (self.list, self.parts) = (list, parts);
     }
 
-    /// What it draws into the ground's pages at `zoom`, the camera's `bearing` in degrees, in place of the frame (its fills and lines:
-    /// `prepare` then lists them for the pages `take_pages` gives it): its tiles, each with its serial and its features' version, and
-    /// what they are all drawn with (the zoom's step, the sublayers shown and their opacity). None while it
-    /// draws none (hidden, no tile)
+    /// What it draws into the ground's pages at `zoom`, the camera's `bearing` in degrees, in place of the frame (its
+    /// fills and lines: `prepare` then lists them for the pages `take_pages` gives it): its tiles, each with its serial
+    /// and its features' version, and what they are all drawn with (the rules; the bearing for a sublayer moved by
+    /// pixels of the screen). The zoom is not in it: a page is drawn at its own tile's (`tile_zoom`), once. None
+    /// while it draws none (hidden, no tile)
     #[must_use]
     pub fn overlaid(&self, zoom: f64, bearing: f64) -> Option<Overlaid> {
         use std::hash::{Hash, Hasher};
@@ -238,23 +250,18 @@ impl VectorLayer {
         }
 
         let mut state = std::collections::hash_map::DefaultHasher::new();
-
-        let level = page_level(zoom) as i64;
-        // Its fills and lines at the level: those of the frame before while they hold (`at_for`)
-        let held = self.at_for == Some((self.rules_set, self.shown, level));
-
-        (level, self.under).hash(&mut state);
-        for (s, rule) in self.rules.iter().enumerate() {
-            if matches!(rule.kind, Kind::Fill | Kind::Line) {
+        // Its fills and lines at the camera's level: those of the frame before while they hold (`at_for`)
+        let held = self.at_for == Some((self.rules_set, self.shown, picked_zoom(zoom) as i64));
+        // Moved by pixels of the screen: drawn again as the camera turns, a degree at a time
+        let turns = self.rules.iter().enumerate().any(|(s, rule)| {
+            matches!(rule.kind, Kind::Fill | Kind::Line) && rule.translate_viewport && {
                 let at = if held { self.at[s] } else { self.rule_at(rule, zoom) };
 
-                (at.shows, at.opacity.to_bits()).hash(&mut state);
-                // Moved by pixels of the screen: drawn again as the camera turns, a degree at a time
-                if at.shows && at.translate_viewport && at.translate.map(f32::to_bits) != [0.0_f32.to_bits(); 2] {
-                    (bearing.round() as i64).hash(&mut state);
-                }
+                at.shows && at.translate.map(f32::to_bits) != [0.0_f32.to_bits(); 2]
             }
-        }
+        });
+
+        (self.rules_set, self.under, turns.then(|| bearing.round() as i64)).hash(&mut state);
 
         Some(Overlaid {
             pieces: self
@@ -290,11 +297,12 @@ impl VectorLayer {
             frame.gpu,
             PageScale {
                 center: frame.camera.center,
-                zoom: page_level(frame.camera.zoom),
+                zoom: None,
                 pixel_ratio: frame.pixel_ratio,
             },
         );
-        for ((min, max), list) in pages.pages() {
+        self.read_levels(pages.tiles());
+        for (k, ((min, max), list)) in pages.pages().enumerate() {
             // A quarter of a page round it: what a line's width, its caps and its joins reach past its points (128
             // texels of the page)
             let margin = (max - min) / 4.0;
@@ -311,10 +319,55 @@ impl VectorLayer {
                     within,
                     ..tile.drawn(node)
                 });
+            let level = self.page_levels[k];
+            let PageLevel { at, shows, .. } = &self.levels[level];
+            let first = ((level + 1) * self.rules.len()) as u32;
 
-            tiles::list_draws((list, &mut parts), (&self.at, &self.shows), &over, tiles::Into::Page);
+            tiles::list_draws((list, &mut parts), (at, shows), &over, tiles::Into::Page { first });
         }
         self.pages = pages;
+    }
+
+    /// Its fills and lines at the zoom of each of the frame's pages (`tile_zoom` of their `tiles`) into `levels`, and
+    /// which level each page is drawn at into `page_levels`: the rules are evaluated the first time a page asks for a
+    /// zoom, whether each sublayer shows and is translucent with the tiles of this frame
+    fn read_levels(&mut self, tiles: &[isard_graphic_engine::renderer::pages::Tile]) {
+        if self.levels_for != (self.rules_set, self.shown) {
+            self.levels.clear();
+            self.levels_for = (self.rules_set, self.shown);
+        }
+        self.page_levels.clear();
+        for &tile in tiles {
+            let zoom = tile_zoom(tile);
+            let known = self
+                .levels
+                .iter()
+                .position(|level| level.zoom.to_bits() == zoom.to_bits());
+            let level = known.unwrap_or_else(|| {
+                self.levels.push(PageLevel {
+                    zoom,
+                    at: self
+                        .rules
+                        .iter()
+                        .map(|rule| tiles::sublayer_at(rule, zoom, self.shown))
+                        .collect(),
+                    shows: Vec::new(),
+                });
+
+                self.levels.len() - 1
+            });
+
+            if !self.page_levels.contains(&level) {
+                let PageLevel { at, shows, .. } = &mut self.levels[level];
+
+                for (s, at) in at.iter_mut().enumerate() {
+                    at.under = s < self.under && at.kind == Kind::Fill;
+                }
+                shows.clear();
+                shows.extend(shown_translucent(at, &self.tiles_translucent));
+            }
+            self.page_levels.push(level);
+        }
     }
 
     /// The nodes drawn this frame, in order
@@ -403,10 +456,10 @@ impl VectorLayer {
         self.rules.iter().any(|r| r.kind == Kind::Extrusion)
     }
 
-    /// `rule` at the camera's `zoom`, shown only if the layer is: its fills and lines as the ground's pages show them,
-    /// at the zoom's level (`page_level`)
+    /// `rule` at the camera's `zoom`, shown only if the layer is: its fills and lines at the camera's level
+    /// (`picked_zoom`)
     fn rule_at(&self, rule: &LayerRule, zoom: f64) -> LayerAtZoom {
-        tiles::sublayer_at(rule, drawn_zoom(rule.kind, zoom), self.shown)
+        tiles::sublayer_at(rule, frame_zoom(rule.kind, zoom), self.shown)
     }
 
     /// Prepares a frame up to its draws (`finish` lists them): which tiles are in view, which sublayers show; whether
@@ -414,10 +467,10 @@ impl VectorLayer {
     pub fn prepare(&mut self, frame: &Frame) -> bool {
         let zoom = frame.camera.zoom;
 
-        let at_for = Some((self.rules_set, self.shown, page_level(zoom) as i64));
+        let at_for = Some((self.rules_set, self.shown, picked_zoom(zoom) as i64));
 
         if self.at_for == at_for {
-            // Its fills and lines hold at the zoom's level; what the frame draws follows the camera's zoom
+            // Its fills and lines hold at the camera's level; what the frame draws follows the camera's zoom
             for (at, rule) in self.at.iter_mut().zip(&self.rules) {
                 if !matches!(rule.kind, Kind::Fill | Kind::Line) {
                     *at = tiles::sublayer_at(rule, zoom, self.shown);
@@ -447,7 +500,6 @@ impl VectorLayer {
 
         self.relief = frame.relief.is_some();
         self.bearing = frame.camera.bearing;
-        self.slots.reserve(frame.gpu, self.rules.len());
         self.prepare_tiles(frame);
         self.read_tiles();
 
@@ -455,15 +507,7 @@ impl VectorLayer {
         let mut shows = std::mem::take(&mut self.shows);
 
         shows.clear();
-        shows.extend(self.at.iter().zip(&self.tiles_translucent).map(|(at, &in_a_tile)| {
-            let shows = at.shows;
-            // A translucent color too (a feature's at either end of its tile's zooms): what overlaps shows through
-            let translucent = shows
-                && matches!(at.kind, Kind::Line | Kind::Fill | Kind::Extrusion)
-                && (at.opacity < 1.0 || in_a_tile);
-
-            (shows, translucent)
-        }));
+        shows.extend(shown_translucent(&self.at, &self.tiles_translucent));
         self.shows = shows;
 
         true
@@ -514,20 +558,51 @@ impl VectorLayer {
         self.pages.lists().collect()
     }
 
-    /// Writes the sublayers' slots for this frame, those that changed since they were written: its fills' and lines'
-    /// are of the zoom's level and of the camera when pages were last drawn (`page_camera`), the same from a frame to
-    /// the next of a move at a level; its blocks' follow the camera
+    /// Writes the sublayers' slots for this frame. The frame's own, when they changed since they were written: its
+    /// lines' (picked in the frame) are of the camera's level and of the camera when pages were last drawn
+    /// (`page_camera`), the same from a frame to the next of a move at a level; its blocks' follow the camera. Then
+    /// those of each zoom this frame's pages are drawn at (`levels`), after them: a page is drawn once
     pub(crate) fn write_slots(&mut self, frame: &Frame) {
+        let sublayers = self.rules.len();
+
+        if self.slots.reserve(frame.gpu, sublayers * (1 + self.levels.len())) {
+            self.written = (Vec::new(), Vec::new());
+        }
+
+        let (features, own) = self.slots_at(frame, &self.at, None);
+
+        if features != self.written.0 {
+            frame.gpu.write(&self.slots.features, 0, &features);
+            self.written.0 = features;
+        }
+        if own != self.written.1 {
+            frame.gpu.write(&self.slots.own, 0, &own);
+            self.written.1 = own;
+        }
+        for (level, PageLevel { zoom, at, .. }) in self.levels.iter().enumerate() {
+            if self.page_levels.contains(&level) {
+                let (features, own) = self.slots_at(frame, at, Some(*zoom));
+                let first = ((level + 1) * sublayers) as u64 * tiles::SLOT;
+
+                frame.gpu.write(&self.slots.features, first, &features);
+                frame.gpu.write(&self.slots.own, 2 * first, &own);
+            }
+        }
+    }
+
+    /// The slots of the sublayers `at` a zoom: their feature uniforms (a slot each), what they draw (two each). In the
+    /// frame (no `page_zoom`): its blocks and circles at the camera's zoom, its lines at the camera's level, seen from
+    /// the camera that drew pages last. In the pages drawn at `page_zoom`: seen from this frame's camera
+    fn slots_at(&self, frame: &Frame, at: &[LayerAtZoom], page_zoom: Option<f64>) -> (Vec<u8>, Vec<u8>) {
         let camera = frame.camera;
         let whole = camera.zoom.floor();
         let atlas = frame.images.icons.map_or((0, 0), |(_, size)| size);
-        let mut features = Vec::with_capacity(self.at.len() * tiles::SLOT as usize);
-        let mut own = Vec::with_capacity(2 * self.at.len() * tiles::SLOT as usize);
+        let mut features = Vec::with_capacity(at.len() * tiles::SLOT as usize);
+        let mut own = Vec::with_capacity(2 * at.len() * tiles::SLOT as usize);
 
-        for at in &self.at {
-            // In the ground's pages: seen from the camera that drew them last
-            let paged = matches!(at.kind, Kind::Fill | Kind::Line);
-            let (center, bearing) = if paged {
+        for at in at {
+            let picked = page_zoom.is_none() && matches!(at.kind, Kind::Fill | Kind::Line);
+            let (center, bearing) = if picked {
                 self.page_camera
             } else {
                 (camera.center, camera.bearing)
@@ -535,14 +610,12 @@ impl VectorLayer {
 
             // The second color is a circle's stroke's, not the color at the end of the tile's zooms
             let zoom_colors = at.kind != Kind::Circle;
-            // Its opacity at the frame's zoom, the same at every stop
+            // Its opacity at the zoom, the same at every stop
             let opacity = LayerStyle {
                 opacity: [[0.0; 4], [at.opacity; 4]],
                 ..LayerStyle::default()
             };
-
-            // Its fills and lines at the zoom their pages are drawn at
-            let zoom = drawn_zoom(at.kind, camera.zoom);
+            let zoom = page_zoom.unwrap_or_else(|| frame_zoom(at.kind, camera.zoom));
             let values = TileFrame {
                 zoom,
                 center,
@@ -577,14 +650,7 @@ impl VectorLayer {
             own.extend(tiles::own_slots(at, &values, translate, blocks).as_flattened());
         }
 
-        if features != self.written.0 {
-            frame.gpu.write(&self.slots.features, 0, &features);
-            self.written.0 = features;
-        }
-        if own != self.written.1 {
-            frame.gpu.write(&self.slots.own, 0, &own);
-            self.written.1 = own;
-        }
+        (features, own)
     }
 
     /// Works out which tiles are in view (their fills, their lines, their blocks), writes the tiles' anchors
@@ -862,14 +928,41 @@ impl Resources for VectorLayer {
     }
 }
 
-/// The zoom a sublayer of `kind` is drawn at when the camera is at `zoom`: the zoom's level for the fills and lines,
-/// drawn into the ground's pages (`page_level`), the camera's for what the frame draws
-fn drawn_zoom(kind: Kind, zoom: f64) -> f64 {
+/// Its fills and lines at a zoom the ground's pages are drawn at: the sublayers there, as `VectorLayer::at` and
+/// `VectorLayer::shows`
+struct PageLevel {
+    /// The zoom (`tile_zoom` of the pages' tiles)
+    zoom: f64,
+    at: Vec<LayerAtZoom>,
+    shows: Vec<(bool, bool)>,
+}
+
+/// The zoom a line or a fill is picked at when the camera is at `zoom`: the camera's level, the zoom of the pages
+/// round the middle of a view from above (`tile_zoom`). Held a whole level, the picking's slots are not written at
+/// each frame of a zoom
+fn picked_zoom(zoom: f64) -> f64 {
+    zoom.round()
+}
+
+/// The zoom the frame reads a sublayer of `kind` at when the camera is at `zoom`: the camera's for what it draws,
+/// the camera's level for the fills and lines (`picked_zoom`: drawn into the ground's pages, each at its own zoom)
+fn frame_zoom(kind: Kind, zoom: f64) -> f64 {
     if matches!(kind, Kind::Fill | Kind::Line) {
-        page_level(zoom)
+        picked_zoom(zoom)
     } else {
         zoom
     }
+}
+
+/// Per sublayer `at` a zoom, whether it shows, and translucent: its opacity, or a translucent color in a tile drawn
+/// (`in_a_tile`: a feature's at either end of its tile's zooms), what overlaps showing through
+fn shown_translucent<'a>(at: &'a [LayerAtZoom], in_a_tile: &'a [bool]) -> impl Iterator<Item = (bool, bool)> + 'a {
+    at.iter().zip(in_a_tile).map(|(at, &in_a_tile)| {
+        let translucent =
+            at.shows && matches!(at.kind, Kind::Line | Kind::Fill | Kind::Extrusion) && (at.opacity < 1.0 || in_a_tile);
+
+        (at.shows, translucent)
+    })
 }
 
 /// A tile's grid of one square over the extent `min`..`max`

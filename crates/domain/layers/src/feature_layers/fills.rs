@@ -197,7 +197,7 @@ impl FillLayer {
             frame.gpu,
             PageScale {
                 center: frame.camera.center,
-                zoom: page_zoom(frame.camera.zoom),
+                zoom: Some(page_zoom(frame.camera.zoom)),
                 pixel_ratio: frame.pixel_ratio,
             },
         );

@@ -38,8 +38,12 @@ pub const TILE_PASSES: Passes = Passes::NONE
 pub enum Into {
     /// The frame's passes (`TILE_PASSES`)
     Frame,
-    /// A page of the ground, off the frame
-    Page,
+    /// A page of the ground, off the frame; its sublayers' slots come after those of `first` sublayers (the slots
+    /// of the zoom the page is drawn at: `draping::tile_zoom`)
+    Page {
+        /// Sublayers whose slots come before the page's
+        first: u32,
+    },
 }
 
 /// A vector tile as its task made it, ready to upload: its buffers as bytes, each sublayer's range of them (first,
@@ -336,13 +340,17 @@ impl SublayerSlots {
     }
 
     /// Room for `sublayers`: larger buffers (twice as large as needed) when they have none (the groups binding them
-    /// made again by the backend: they bind the buffers')
-    pub fn reserve(&mut self, gpu: &dyn Gpu, sublayers: usize) {
-        if sublayers > self.capacity {
+    /// made again by the backend: they bind the buffers'). Whether they were made again, empty: to write whole
+    pub fn reserve(&mut self, gpu: &dyn Gpu, sublayers: usize) -> bool {
+        let grows = sublayers > self.capacity;
+
+        if grows {
             self.capacity = 2 * sublayers;
             self.features = gpu.uniforms(self.capacity as u64 * SLOT);
             self.own = gpu.uniforms(2 * self.capacity as u64 * SLOT);
         }
+
+        grows
     }
 
     /// The layer's group (3) at slot `slot` of what the sublayers draw, binding `bound` besides
@@ -412,7 +420,7 @@ fn shown_range(ranges: &[(u32, u32)], s: usize, shown: bool) -> Option<(u32, u32
 /// the ground: its fills, then their outlines, and its lines. `into` the frame: its circles and its blocks, its lit
 /// lines' glow, and its lines for the picking pass alone (the ground's pages show them and the fills). A draw's
 /// bindings are its slot of the sublayers' (`SublayerSlots::group`): the sublayer's own (`2 s`), or its outlines' or
-/// glow's (`2 s + 1`)
+/// glow's (`2 s + 1`), in a page after the slots of `Into::Page`'s `first` sublayers
 pub fn list_draws<'a>(
     (list, parts): (&mut DrawList, &mut Vec<[Range<usize>; 2]>),
     (at, shows): (&[LayerAtZoom], &[(bool, bool)]),
@@ -421,9 +429,15 @@ pub fn list_draws<'a>(
 ) {
     list.clear(match into {
         Into::Frame => TILE_PASSES,
-        Into::Page => Passes::NONE.with(Pass::Offscreen),
+        Into::Page { .. } => Passes::NONE.with(Pass::Offscreen),
     });
     parts.clear();
+
+    let first = match into {
+        Into::Frame => 0,
+        Into::Page { first } => first,
+    };
+
     for (s, at) in at.iter().enumerate() {
         // Each part of a sublayer its own runs: its stencil prepared anew (`DrawList::split`)
         list.split();
@@ -434,7 +448,8 @@ pub fn list_draws<'a>(
             .get(s)
             .filter(|&&(shows, _)| shows)
             .map(|&(_, translucent)| translucent);
-        let (own, outline) = (Handle(2 * s as u32), Handle(2 * s as u32 + 1));
+        let slot = 2 * (first + s as u32);
+        let (own, outline) = (Handle(slot), Handle(slot + 1));
         let moved = at.translate.map(f32::to_bits) != [0.0_f32.to_bits(); 2];
         let lines = |list: &mut DrawList, material, slot| {
             for tile in tiles.clone() {
@@ -443,8 +458,8 @@ pub fn list_draws<'a>(
         };
 
         match (at.kind, translucency, into) {
-            (_, None, _) | (Kind::Fill, _, Into::Frame) | (Kind::Circle | Kind::Extrusion, _, Into::Page) => {}
-            (Kind::Fill, Some(_), Into::Page) => {
+            (_, None, _) | (Kind::Fill, _, Into::Frame) | (Kind::Circle | Kind::Extrusion, _, Into::Page { .. }) => {}
+            (Kind::Fill, Some(_), Into::Page { .. }) => {
                 for tile in tiles.clone().filter(|t| t.fills_shown(s, moved)) {
                     list.push(
                         Material::TileFills { under: at.under },
@@ -453,7 +468,7 @@ pub fn list_draws<'a>(
                     );
                 }
             }
-            (Kind::Line, Some(translucent), Into::Page) => lines(list, Material::TileLines { translucent }, own),
+            (Kind::Line, Some(translucent), Into::Page { .. }) => lines(list, Material::TileLines { translucent }, own),
             (Kind::Line, Some(_), Into::Frame) => lines(list, Material::TilePickedLines, own),
             (Kind::Circle, Some(_), Into::Frame) => {
                 for tile in tiles.clone() {
@@ -486,7 +501,9 @@ pub fn list_draws<'a>(
 
         match (at.kind, translucency, into) {
             // Its outlines (`fill-outline-color`), as lines of the sublayer
-            (Kind::Fill, Some(translucent), Into::Page) => lines(list, Material::TileLines { translucent }, outline),
+            (Kind::Fill, Some(translucent), Into::Page { .. }) => {
+                lines(list, Material::TileLines { translucent }, outline)
+            }
             (Kind::Line, Some(_), Into::Frame) if at.lit => lines(list, Material::TileGlow, outline),
             _ => {}
         }

@@ -444,25 +444,27 @@ pub fn page_zoom(zoom: f64) -> f64 {
     ((zoom * PAGE_ZOOM_STEPS).floor() + 0.5) / PAGE_ZOOM_STEPS
 }
 
-/// The zoom the pages of a vector style are drawn at: the camera's level, rounded. Its fills and lines are drawn again
-/// once a level, near where the ground's tiles change level and their pages are made anew (a tile is refined past
-/// `RASTER_PIXELS`, half a level past its own), as raster tiles of the style would be: a line's width is the
-/// style's within 41 %. A style of a hundred sublayers costs a hundred draws a page: by `PAGE_ZOOM_STEPS` its pages
-/// were all drawn again four times a level (`closed-network` zooming out: 2.0 ms of CPU a frame against 0.5 on raster
-/// tiles)
+/// The zoom a vector style is drawn at in the page of `tile`: the level before the tile's own, the middle of the zooms
+/// the ground draws the tile over (a tile is refined once wider than `isard_layers::xyz::source::RASTER_PIXELS`, 362
+/// CSS pixels; it is 256 wide at that zoom, the world 512 at zoom 0). Each page has its own, as MapLibre's terrain and
+/// Cesium's imagery choose the level of a draped tile from its own size on the screen: in a tilted view the ground
+/// near the eye has finer tiles and its lines are drawn for them, as wide and as sharp as the style says there. A
+/// zoom draws no page again: the ground's tiles change level (held near the threshold by the streaming's hysteresis)
+/// and bring their own pages
 #[must_use]
-pub fn page_level(zoom: f64) -> f64 {
-    zoom.round()
+pub fn tile_zoom(tile: Tile) -> f64 {
+    f64::from(tile.0) - 1.0
 }
 
 /// How the pages a layer draws into are seen: the camera's center (Mercator: the origin of the layers' offsets), the
-/// zoom the style's sizes are drawn at, the device pixels of a CSS pixel
+/// zoom the layer's sizes are drawn at, the device pixels of a CSS pixel
 #[derive(Clone, Copy)]
 pub struct PageScale {
     /// The camera's center (Mercator)
     pub center: DVec2,
-    /// The zoom a size of the style (CSS pixels) is drawn at: the camera's, held by steps (`Overlaid::state`)
-    pub zoom: f64,
+    /// The zoom a size in CSS pixels is drawn at in every page: the camera's, held by steps (`page_zoom`,
+    /// `Overlaid::state`). None: in each page at its tile's own (`tile_zoom`)
+    pub zoom: Option<f64>,
     /// Device pixels per CSS pixel
     pub pixel_ratio: f64,
 }
@@ -545,6 +547,12 @@ impl OverlaidPages {
         !self.tiles.is_empty()
     }
 
+    /// The tiles of the frame's pages, in the order of `pages`
+    #[must_use]
+    pub fn tiles(&self) -> &[Tile] {
+        &self.tiles
+    }
+
     /// The frame's pages to fill: each one's extent (Mercator) and its list
     pub fn pages(&mut self) -> impl Iterator<Item = ((DVec2, DVec2), &mut DrawList)> {
         self.tiles.iter().map(|&tile| bounds(tile)).zip(&mut self.lists)
@@ -589,15 +597,16 @@ impl OverlaidPages {
 /// The view of the page of `tile`, `side` texels a side, as `view.wgsl` reads it: the plane from above, the tile
 /// filling the page, north up. Its local frame is the layers' (pixels of the world from `scale.center`, a CSS pixel
 /// of a world in which the tile is `side` device pixels wide); a size of the style is as many page texels as device
-/// pixels on a screen at `scale.zoom` (`eye.w`: lines' "perspective"), so that a page shown at that zoom has the
-/// style's widths
+/// pixels on a screen at `scale.zoom`, or at the tile's own zoom (`tile_zoom`) without one (`eye.w`: lines'
+/// "perspective"), so that a page shown at that zoom has the style's widths
 fn page_view(tile: Tile, side: u32, scale: PageScale) -> ViewUniforms {
     let (min, max) = bounds(tile);
     let world = f64::from(side) / (max.x - min.x) / scale.pixel_ratio;
     let across = 2.0 * scale.pixel_ratio / f64::from(side);
     let corner = (min - scale.center) * world * across;
-    // The tile across the screen at `scale.zoom` (CSS pixels, the world 512 at zoom 0)
-    let shown = 512.0 * scale.zoom.exp2() * (max.x - min.x);
+    // The tile across the screen at the zoom its sizes are drawn at (CSS pixels, the world 512 at zoom 0)
+    let zoom = scale.zoom.unwrap_or_else(|| tile_zoom(tile));
+    let shown = 512.0 * zoom.exp2() * (max.x - min.x);
     let mut matrix = [0.0; 16];
 
     matrix[0] = across as f32;
@@ -675,6 +684,31 @@ fn layer_uniforms(layer: &PageLayer<'_>) -> LayerUniforms {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_page_is_drawn_at_the_zoom_its_tile_is_256_pixels_wide_at() {
+        let scale = PageScale {
+            center: DVec2::ZERO,
+            zoom: None,
+            pixel_ratio: 2.0,
+        };
+
+        // A size of the style is as many texels of a page of 512 as device pixels on a tile 256 CSS pixels wide
+        for tile in [(16, 33_000, 22_000), (12, 2074, 1408)] {
+            assert_eq!(tile_zoom(tile).to_bits(), (f64::from(tile.0) - 1.0).to_bits());
+            assert_eq!(page_view(tile, 512, scale).eye[3].to_bits(), 1.0_f32.to_bits());
+        }
+        // Held at a zoom: the same in every page, twice as large a level deeper
+        let held = PageScale {
+            zoom: Some(16.0),
+            ..scale
+        };
+
+        assert_eq!(
+            page_view((16, 33_000, 22_000), 512, held).eye[3].to_bits(),
+            0.5_f32.to_bits()
+        );
+    }
     use isard_rhi::memory::{ArrayFormat, Numbers};
 
     const LOOK: Look = Look {

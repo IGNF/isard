@@ -128,7 +128,7 @@ fn draws(layer: &mut Layer, zoom: f64, in_view: &[(bool, bool, bool)]) -> Json {
         .collect();
     let tiles_drawn = layer.tiles.iter().enumerate().map(|(node, t)| t.drawn(node as u32));
     // The list of the frame, then the list into a page of the ground all the tiles reach into
-    let [frame, page] = [tiles::Into::Frame, tiles::Into::Page].map(|into| {
+    let [frame, page] = [tiles::Into::Frame, tiles::Into::Page { first: 0 }].map(|into| {
         let (mut list, mut parts) = (DrawList::default(), Vec::new());
 
         tiles::list_draws((&mut list, &mut parts), (&at, &shows), &tiles_drawn, into);
