@@ -95,6 +95,18 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- A 3D Tiles content's task and a model layer's glTF binary run in one call of the 3D Tiles module in the decoding
+  workers (slice 27.2c): `runTiles3dTask` and `runModelTask` download the file through the `Fetch` port, decode it and
+  prepare its images for the GPU in Rust (`createImageBitmap` through `isard_system::web::images`, straight alpha and
+  no color space conversion as for raster tiles; an opaque image compressed in BC1 or ETC1; KTX2 transcoded). Draco
+  and KTX2 are decoded in the format's worker as Cesium and loaders.gl do: `isard_draco_bg.wasm` and
+  `isard_ktx2_bg.wasm` are now the 3D Tiles module built with draco-core (and basisu), loaded only when the 3D Tiles
+  module hands a file over to them (`TaskHandOver`), which then runs the same task on the same bytes; a file with KTX2
+  images is recognized by the name `KHR_texture_basisu` in its bytes. The worker's TypeScript image preparation,
+  Draco orchestration and BC1/ETC1 canvas read are gone; the module exports `downloadTiles3dContent`,
+  `dracoRequests`, `isSogFile`, `decodeModel`, `compressImage`, `decodeDraco` and `transcodeKtx2` are removed
+  (internal, not in the package's entries). A model's glTF binary is now downloaded by the module once it is loaded
+  (it was fetched while the module loaded); one not found fails with `isard: <url>: not found`.
 - The engine's tasks on the web go through one host, one protocol and one worker script (slice 27.2a, MapLibre's
   form). `isard_system::web::tasks::WebTasks` is the web `Tasks` host for the tasks of every kind, built with its
   task's name; the engine takes the page's side once (`Engine.setTasks(host: TaskHost)`) and gets every result by
