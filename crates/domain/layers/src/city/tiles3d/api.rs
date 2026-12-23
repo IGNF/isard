@@ -160,7 +160,7 @@ pub struct Tiles3dStyle {
 /// it); untextured, colored and shaded; picked with their BD TOPO attributes (`cleabs`, `hauteur`, `nature`,
 /// `usage_1`…). A beta: its server answers the pages of a few origins only (the IGN's sites, isard's documentation);
 /// from another, through a proxy (`url`)
-#[api(preset = "batiments3d", options = "Tiles3dOptions")]
+#[api(preset = "batiments3d", entry = "geoplateforme", options = "Tiles3dOptions")]
 pub struct Batiments3d {
     /// The IGN's Bâtiments 3D (France, 3D Tiles 1.1): its tileset
     #[api(

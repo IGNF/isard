@@ -9,7 +9,7 @@ import { camel, kebab, pyDoc, pyType, snake, tsType } from './model.ts';
 import { modelOf } from './patterns.ts';
 import { element } from './targets/element.ts';
 import { embeddedModules } from './targets/embedded.ts';
-import { indexFile, publicNames } from './targets/index.ts';
+import { entryFile, indexFile, publicNames } from './targets/index.ts';
 import { python } from './targets/python.ts';
 import { react } from './targets/react.ts';
 import { typescript } from './targets/typescript.ts';
@@ -426,6 +426,19 @@ describe("the package's entry", () => {
     ).toEqual([
       { name: 'PinLayer', type: false },
       { name: 'Camera', type: true },
+    ]);
+  });
+
+  test('another entry names what the declarations give it, then its hand-written part', () => {
+    const pins = structuredClone(api);
+
+    pins.items.push({ kind: 'function', name: 'read_pins', doc: '', api: { function: true, entry: 'formats' } });
+
+    const entry = entryFile(pins, 'formats', [{ path: 'packages/typescript/src/city/pins.api.ts', text }]);
+
+    expect(entry.split('\n').filter((line) => line.startsWith('export'))).toEqual([
+      "export { readPins } from './city/pins.api.ts';",
+      "export * from './formats.hand-written.ts';",
     ]);
   });
 

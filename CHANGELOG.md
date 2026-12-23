@@ -739,6 +739,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `FeatureLayerType` and `FeatureLayerHandles` (the declared feature layers' types and handles). The names the
   generated files keep for the SDK are marked `internal` in their Rust declarations in place of a list in the
   entry's generator.
+- The entries `isard/projections`, `isard/formats`, `isard/geoplateforme` and `isard/military` are written by
+  `bun run api` too: a Rust declaration says the entry it belongs to (`entry = "projections"`), `defense/` is
+  `isard/military` whole; what they export of the hand-written host is in `<entry>.hand-written.ts`. Their exports are
+  unchanged.
 - The public surface of the packages is frozen: `tests/fixtures/public-surface.json` (each entry of `isard`: names,
   types, members; its subpaths; `<isard-map>`'s attributes; `bun scripts/test/public-surface.ts` records it) and
   `public-surface-python.json` (`isard-map`); a test fails on any difference not recorded.

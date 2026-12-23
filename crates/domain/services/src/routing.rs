@@ -101,7 +101,7 @@ pub struct RouteQuery {
 /// A route found
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(isard_api, api(record, module = "services"))]
+#[cfg_attr(isard_api, api(record, entry = "geoplateforme", module = "services"))]
 pub struct Route {
     /// Its line, longitudes and latitudes (degrees), from its start to its end
     #[cfg_attr(isard_api, api(ts = "[lon: number, lat: number][]"))]
@@ -133,7 +133,7 @@ pub struct IsochroneQuery {
 /// The area an isochrone found
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(isard_api, api(record, module = "services"))]
+#[cfg_attr(isard_api, api(record, entry = "geoplateforme", module = "services"))]
 pub struct Isochrone {
     /// Its polygons, each its outer ring then its holes, longitudes and latitudes (degrees)
     #[cfg_attr(isard_api, api(ts = "[lon: number, lat: number][][][]"))]

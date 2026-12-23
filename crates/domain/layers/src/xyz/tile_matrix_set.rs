@@ -23,7 +23,7 @@ pub type TileLimits = [f64; 4];
 /// One level of a tile matrix set
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(isard_api, api(record, module = "services"))]
+#[cfg_attr(isard_api, api(record, entry = "projections", module = "services"))]
 pub struct TileMatrix {
     /// What replaces {z} in a tile's URL (a WMTS's `TILEMATRIX`)
     pub id: String,
@@ -59,7 +59,7 @@ pub struct TileMatrix {
 /// is not Web Mercator
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(isard_api, api(record, module = "services"))]
+#[cfg_attr(isard_api, api(record, entry = "projections", module = "services"))]
 pub struct TileMatrixSet {
     /// Its CRS, as the source names it (`EPSG:2154`, `http://www.opengis.net/def/crs/OGC/1.3/CRS84`)
     pub crs: String,

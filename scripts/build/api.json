@@ -736,6 +736,7 @@
     },
     {
       "api": {
+        "entry": "geoplateforme",
         "options": "Tiles3dOptions",
         "preset": "batiments3d"
       },
@@ -1774,6 +1775,7 @@
     {
       "api": {
         "class": true,
+        "entry": "projections",
         "js_class": "GeodesyCrs",
         "like": "ApplicationCrs",
         "like_doc": "A CRS the application computes itself, such as proj4js's (`proj4('EPSG:27572')`): its point conversions",
@@ -4075,6 +4077,7 @@
     },
     {
       "api": {
+        "entry": "geoplateforme",
         "module": "services",
         "record": true
       },
@@ -4511,6 +4514,7 @@
     },
     {
       "api": {
+        "entry": "geoplateforme",
         "module": "services",
         "record": true
       },
@@ -4570,6 +4574,7 @@
     },
     {
       "api": {
+        "entry": "formats",
         "json": true,
         "module": "imagery",
         "record": true
@@ -4618,6 +4623,7 @@
     },
     {
       "api": {
+        "entry": "projections",
         "input": true,
         "module": "geodesy",
         "record": true
@@ -4678,6 +4684,7 @@
     },
     {
       "api": {
+        "entry": "geoplateforme",
         "options": "PointCloudOptions",
         "preset": "lidarHd"
       },
@@ -7407,6 +7414,7 @@
     },
     {
       "api": {
+        "entry": "projections",
         "input": true,
         "module": "geodesy",
         "record": true
@@ -8171,6 +8179,7 @@
     },
     {
       "api": {
+        "entry": "geoplateforme",
         "module": "services",
         "record": true
       },
@@ -9942,6 +9951,7 @@
     },
     {
       "api": {
+        "entry": "projections",
         "module": "services",
         "record": true
       },
@@ -10011,6 +10021,7 @@
     },
     {
       "api": {
+        "entry": "projections",
         "module": "services",
         "record": true
       },
@@ -10601,6 +10612,7 @@
     },
     {
       "api": {
+        "entry": "projections",
         "input": true,
         "module": "geodesy",
         "record": true
@@ -12347,6 +12359,7 @@
     },
     {
       "api": {
+        "entry": "projections",
         "function": true,
         "lookup": true,
         "module": "geodesy"
@@ -12458,6 +12471,7 @@
     },
     {
       "api": {
+        "entry": "formats",
         "function": true,
         "json": true,
         "module": "imagery",
@@ -12490,6 +12504,7 @@
     },
     {
       "api": {
+        "entry": "formats",
         "function": true,
         "json": true,
         "module": "imagery",
@@ -12548,6 +12563,7 @@
     {
       "api": {
         "default": "a = 6378137, f = 1 / 298.257222101",
+        "entry": "projections",
         "function": true,
         "module": "geodesy",
         "takes": "LambertConformalConicParameters"
@@ -13188,6 +13204,7 @@
     },
     {
       "api": {
+        "entry": "formats",
         "function": true,
         "json": true,
         "module": "imagery",
@@ -13212,6 +13229,7 @@
     },
     {
       "api": {
+        "entry": "projections",
         "function": true,
         "module": "services",
         "name": "parseTileMatrixSet",
@@ -13254,6 +13272,7 @@
     },
     {
       "api": {
+        "entry": "projections",
         "function": true,
         "module": "services",
         "name": "parseWmtsGrid",
@@ -13342,6 +13361,7 @@
     {
       "api": {
         "default": "a = 6378137, f = 1 / 298.257223563, k0 = 1",
+        "entry": "projections",
         "function": true,
         "module": "geodesy",
         "takes": "PolarStereographicParameters"
@@ -13432,6 +13452,7 @@
     {
       "api": {
         "ask": "geoplateformeElevationsUrls",
+        "entry": "geoplateforme",
         "function": true,
         "module": "services",
         "name": "geoplateformeElevations",
@@ -13454,6 +13475,7 @@
     {
       "api": {
         "ask": "geoplateformeGeocodeUrls",
+        "entry": "geoplateforme",
         "flat": true,
         "function": true,
         "module": "services",
@@ -13478,6 +13500,7 @@
     {
       "api": {
         "ask": "geoplateformeWfsUrls",
+        "entry": "geoplateforme",
         "function": true,
         "module": "services",
         "name": "geoplateformeWfs",
@@ -13509,6 +13532,7 @@
     {
       "api": {
         "ask": "geoplateformeIsochroneUrls",
+        "entry": "geoplateforme",
         "function": true,
         "module": "services",
         "name": "geoplateformeIsochrone",
@@ -13718,6 +13742,7 @@
     {
       "api": {
         "ask": "geoplateformeReverseGeocodeUrls",
+        "entry": "geoplateforme",
         "flat": true,
         "function": true,
         "module": "services",
@@ -13742,6 +13767,7 @@
     {
       "api": {
         "ask": "geoplateformeRouteUrls",
+        "entry": "geoplateforme",
         "flat": true,
         "function": true,
         "module": "services",
@@ -13808,6 +13834,7 @@
     {
       "api": {
         "ask": "wmtsGridUrls",
+        "entry": "projections",
         "follows": true,
         "function": true,
         "module": "services",
@@ -13838,6 +13865,7 @@
     },
     {
       "api": {
+        "entry": "projections",
         "function": true,
         "module": "geodesy",
         "registers": true
@@ -14170,6 +14198,7 @@
     {
       "api": {
         "default": "a = 6378137, f = 1 / 298.257222101",
+        "entry": "projections",
         "function": true,
         "module": "geodesy",
         "takes": "TransverseMercatorParameters"

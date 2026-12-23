@@ -53,6 +53,7 @@ pub struct Crs {
     isard_api,
     api(
         class,
+        entry = "projections",
         module = "geodesy",
         js_class = "GeodesyCrs",
         like = "ApplicationCrs",
@@ -136,7 +137,7 @@ thread_local! {
 ///
 /// # Errors
 /// For an unknown name, saying how to register it
-#[cfg_attr(isard_api, api(function, module = "geodesy", lookup))]
+#[cfg_attr(isard_api, api(function, entry = "projections", module = "geodesy", lookup))]
 #[wasm_bindgen(js_name = getCrs)]
 pub fn get_crs(name: &str) -> Result<JsValue, JsError> {
     NAMES.with_borrow(|names| match names.registry.get(name) {
@@ -168,7 +169,7 @@ pub fn get_crs(name: &str) -> Result<JsValue, JsError> {
 ///
 /// # Errors
 /// For a proj4 definition isard cannot read, saying why
-#[cfg_attr(isard_api, api(function, module = "geodesy", registers))]
+#[cfg_attr(isard_api, api(function, entry = "projections", module = "geodesy", registers))]
 #[wasm_bindgen(js_name = registerCrs)]
 pub fn register_crs(
     name: &str,
@@ -287,6 +288,7 @@ fn projected(parameters: CrsParameters) -> Crs {
     isard_api,
     api(
         function,
+        entry = "projections",
         module = "geodesy",
         takes = "LambertConformalConicParameters",
         default = "a = 6378137, f = 1 / 298.257222101"
@@ -309,7 +311,7 @@ pub fn lambert_conformal_conic(a: f64, f: f64, lat0: f64, lon0: f64, lat1: f64, 
 
 /// What `lambertConformalConic` takes
 #[cfg(isard_api)]
-#[api(record, module = "geodesy", input)]
+#[api(record, entry = "projections", module = "geodesy", input)]
 pub struct LambertConformalConicParameters {
     /// The ellipsoid's semi-major axis (metres; default GRS80's)
     a: Option<f64>,
@@ -335,6 +337,7 @@ pub struct LambertConformalConicParameters {
     isard_api,
     api(
         function,
+        entry = "projections",
         module = "geodesy",
         takes = "PolarStereographicParameters",
         default = "a = 6378137, f = 1 / 298.257223563, k0 = 1"
@@ -359,7 +362,7 @@ pub fn polar_stereographic(a: f64, f: f64, north: bool, lat_ts: f64, k0: f64, lo
 
 /// What `polarStereographic` takes
 #[cfg(isard_api)]
-#[api(record, module = "geodesy", input)]
+#[api(record, entry = "projections", module = "geodesy", input)]
 pub struct PolarStereographicParameters {
     /// The ellipsoid's semi-major axis (metres; default WGS 84's)
     a: Option<f64>,
@@ -385,6 +388,7 @@ pub struct PolarStereographicParameters {
     isard_api,
     api(
         function,
+        entry = "projections",
         module = "geodesy",
         takes = "TransverseMercatorParameters",
         default = "a = 6378137, f = 1 / 298.257222101"
@@ -403,7 +407,7 @@ pub fn transverse_mercator(a: f64, f: f64, lon0: f64, k0: f64, x0: f64, y0: f64)
 
 /// What `transverseMercator` takes
 #[cfg(isard_api)]
-#[api(record, module = "geodesy", input)]
+#[api(record, entry = "projections", module = "geodesy", input)]
 pub struct TransverseMercatorParameters {
     /// The ellipsoid's semi-major axis (metres; default GRS80's)
     a: Option<f64>,

@@ -31,6 +31,10 @@ languages.
 | an option by integer keys (a class code) | `BTreeMap<u8, ClassStyle>` | `Record<number, ClassStyle>`; Python `dict[int, …]` (JSON's keys are texts: the reader takes them back as numbers) |
 | a map layer's options ready-made (`batiments3d()`, `vpcFiles(url)`) | struct with `api(preset = "<function>", options = "<its options>")`, its fields `value = "<TypeScript literal>"` (`constant = "<NAME>"` exported too), `param` for a value the function takes (passed on where an option has its name), `convert = "<converter>"` for what the layer's converter makes of those values | `vpcFiles(url, options = {})`, the options given over its values, the converter imported |
 | feature layers an entry point adds together from one piece of data (`addTacticalGraphics`, `addMilitarySymbols`) | `impl` block with `api(class, layer_group = "<function>", options = "…", file = "…")`, a method `layer = "<class>", method = "<the map's>", preset = "…"` per layer; its options a struct `api(group_options)`, each layer's ready-made options a struct `api(layer_preset)` with `value` fields; `prepare` + `converters` for what the page prepares from each data | the options' interface, the group's interface (its layers, `setData`, `remove`), the function |
+| a type named as another (`Point`, a pair the page gives as an array) | struct with `api(alias = "[x: number, y: number]")` | `type Point = [x: number, y: number]` in `types.api.ts` |
+| a union of names and types (`'globe' \| ConicProjection`, a template of texts) | enum with `api(union)`: a variant without a value its name, one with a value its type, `ts` on a variant for what Rust has no type of (`` `EPSG:326${number}` ``) | `type Projection = …` |
+| what a package entry other than `isard` exports (`isard/projections`, `isard/formats`, `isard/geoplateforme`) | `entry = "projections"` on the function, record, class or preset | the entry's file (`projections.ts`), with its hand-written part `projections.hand-written.ts` |
+| what the SDK calls for itself | `internal` on the function or the record | `@internal`: out of the entry, the declarations and the reference |
 | call to the engine | `js_name` method of a `#[wasm_bindgen] impl Engine` block | its signature in `scripts/build/api.json`, checked by `wasm-facade check` |
 
 Full reference of the attributes: the wasm-facade README (`~/dev/wasm-facade/README.md`, or the npm package
@@ -39,7 +43,9 @@ files (`*.api.ts`, `*.api.tsx`, `_map_api.py`) are not in git; `scripts/build/ap
 
 The package's entry, `packages/typescript/src/index.ts`, is generated too (`targets/index.ts`): every declaration a
 generated file exports is public unless its documentation starts with `@internal`; the hand-written host's public
-names are listed in `index.hand-written.ts`. The public surface is frozen in `tests/fixtures/public-surface.json`
+names are listed in `index.hand-written.ts`. The other entries are generated the same way, from the declarations
+that name them (`entry = "…"`) and the files they take whole (`ENTRIES` in `targets/index.ts`: `defense/` is
+`isard/military`). The public surface is frozen in `tests/fixtures/public-surface.json`
 (`bun scripts/test/public-surface.ts` records a change made on purpose; `bun test scripts/test` fails on any other).
 
 ## What stays hand-written
