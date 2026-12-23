@@ -15,7 +15,7 @@
 use crate::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources, Span};
 use crate::renderer::graph::Target;
 use crate::renderer::ground::{Look, UNIFORM_STRIDE};
-use crate::renderer::pages::{Pool, Sample, Tile, bounds};
+use crate::renderer::pages::{Pool, Sample, Tile, bounds, crop};
 use crate::renderer::view::{NO_CLIP, ViewUniforms};
 use glam::DVec2;
 use isard_rhi::memory::{Buffer, Gpu, Group, Handle, Image, Object, TargetFormat};
@@ -30,6 +30,15 @@ use std::rc::Rc;
 /// Apple M5, wgpu on Metal, `composition_burst_time`), and a large canvas draws a few hundred. 64 keep a burst near
 /// 3 ms of the frame, a page late by a frame or a few, as MapLibre and Cesium spread their tiles' work over frames
 const RECOMPOSED_PER_FRAME: usize = 64;
+
+/// The pages layers draw into (`Overlaid`) composed in a frame at most. Such a page costs a draw per sublayer of the
+/// style with something in each vector tile over it (a plan's: 50 to 100 draws a page, against a draw a raster
+/// layer), and a change of the zoom's level, or a pan, asks for every page of the view at once: `flood` dragged drew
+/// up to 2896 draws in one frame, 498 with this budget. Past the count a page changed keeps what it shows, and a new
+/// one shows its nearest ancestor's page, on flat ground its four children's (`children`), else nothing yet, as a
+/// raster tile not loaded yet; the pages are `late` then, and the map draws another frame. The pages nearest to the
+/// eye are asked first
+const OVERLAID_PER_FRAME: usize = 4;
 
 /// A layer of a page: its pool, what it has on the page's tile, how it shows
 #[derive(Clone, Copy)]
@@ -107,6 +116,10 @@ pub struct ComposedPages {
     composed: usize,
     /// Layers draw into the frame's pages after their composition
     overlaid: bool,
+    /// A page waits for a later frame, past this frame's budget
+    late: bool,
+    /// No budget: every page composed in the frame that asks for it (`Ground::in_one_frame`)
+    pub(crate) unbounded: bool,
     /// The uniforms of the frame's layer draws (a slot of `UNIFORM_STRIDE` each), the pool each reads
     uniforms: Vec<u8>,
     draws: Vec<Object>,
@@ -128,6 +141,8 @@ impl ComposedPages {
             tiles: Vec::new(),
             composed: 0,
             overlaid: false,
+            late: false,
+            unbounded: false,
             uniforms: Vec::new(),
             draws: Vec::new(),
             buffer: None,
@@ -144,6 +159,7 @@ impl ComposedPages {
     pub fn begin_frame(&mut self) {
         self.composed = 0;
         self.overlaid = false;
+        self.late = false;
         self.slots.clear();
         self.tiles.clear();
         self.uniforms.clear();
@@ -162,7 +178,12 @@ impl ComposedPages {
         self.overlaid |= overlaid.is_some();
 
         let fingerprint = fingerprint(layers, overlaid);
-        let busy = self.composed >= RECOMPOSED_PER_FRAME;
+        let budget = if overlaid.is_some() {
+            OVERLAID_PER_FRAME
+        } else {
+            RECOMPOSED_PER_FRAME
+        };
+        let busy = !self.unbounded && self.composed >= budget;
         let unchanged = |page: &Page| {
             page.fingerprint == fingerprint
                 && layers
@@ -170,16 +191,31 @@ impl ComposedPages {
                     .all(|layer| layer.pool.changed_outside(page.generation, bounds(tile)) == Some(true))
         };
         let slot = match self.pages.get_mut(&tile) {
-            // Unchanged, or changed past the frame's budget: what it shows, its fingerprint kept for a later frame
-            Some(page) if busy || unchanged(page) => {
+            Some(page) if unchanged(page) => {
                 page.frame = frame;
                 return whole(page.slot);
             }
+            // Changed past the frame's budget: what it shows, its fingerprint kept for a later frame
+            Some(page) if busy => {
+                page.frame = frame;
+                self.late = true;
+                return whole(page.slot);
+            }
             Some(page) => page.slot,
-            None => match self.free_slot(tile, frame) {
-                Some(slot) => slot,
-                None => return Sample::NONE,
-            },
+            None => {
+                // A page layers draw into, past the frame's budget: its nearest ancestor's shown until a later frame,
+                // nothing without one
+                if busy && overlaid.is_some() {
+                    self.late = true;
+
+                    return self.stand_in(tile, frame).unwrap_or(Sample::NONE);
+                }
+
+                match self.free_slot(tile, frame) {
+                    Some(slot) => slot,
+                    None => return Sample::NONE,
+                }
+            }
         };
         let generation = layers.iter().map(|layer| layer.pool.generation()).max().unwrap_or(0);
 
@@ -196,6 +232,56 @@ impl ComposedPages {
         self.compose(slot, layers);
 
         whole(slot)
+    }
+
+    /// The part of the page of `tile`'s nearest ancestor over it, when one has a page: drawn at `frame` (its slot kept)
+    fn stand_in(&mut self, tile: Tile, frame: u64) -> Option<Sample> {
+        let (z, x, y) = tile;
+
+        (1..=z).find_map(|up| {
+            let ancestor = (z - up, x >> up, y >> up);
+            let page = self.pages.get_mut(&ancestor)?;
+
+            page.frame = frame;
+
+            Some(Sample {
+                front: Some((page.slot, crop(tile, ancestor))),
+                back: None,
+                fade: 1.0,
+            })
+        })
+    }
+
+    /// The pages of the four children of `tile` to show in its place, each with its tile, when layers draw into the
+    /// pages, `tile` has none yet, the frame's budget is spent and each child has one (a zoom out past a level: the
+    /// view's tiles are all new at once); drawn at `frame` (their slots kept). `tile` gets its own in a later frame.
+    /// `after`: the tiles the frame asks a page for after this one, each left a slot (four pages held for a tile
+    /// would else leave a later one none: a hole)
+    pub fn children(&mut self, tile: Tile, after: usize, frame: u64) -> Option<[(Tile, Sample); 4]> {
+        if self.unbounded || self.composed < OVERLAID_PER_FRAME || self.pages.contains_key(&tile) {
+            return None;
+        }
+
+        let held = self.pages.values().filter(|page| page.frame == frame).count();
+
+        if held + 4 + after > self.pool.slots() {
+            return None;
+        }
+
+        let (z, x, y) = tile;
+        let mut shown = [(tile, Sample::NONE); 4];
+
+        for (k, (east, south)) in [(0, 0), (1, 0), (0, 1), (1, 1)].into_iter().enumerate() {
+            let child = (z + 1, 2 * x + east, 2 * y + south);
+            let page = self.pages.get_mut(&child)?;
+
+            page.frame = frame;
+            shown[k] = (child, whole(page.slot));
+        }
+        self.overlaid = true;
+        self.late = true;
+
+        Some(shown)
     }
 
     /// A slot for `tile`: a free one, else the one of the page the ground drew least recently, unless drawn this
@@ -264,6 +350,12 @@ impl ComposedPages {
     /// The pages composed this frame, each with its slot: what the layers drawing into them after draw again
     pub fn composed(&self) -> impl Iterator<Item = (Tile, u32)> + '_ {
         self.tiles.iter().copied().zip(self.slots.iter().copied())
+    }
+
+    /// Whether a page asked this frame waits for a later one, past the frame's budget: another frame is due
+    #[must_use]
+    pub fn late(&self) -> bool {
+        self.late
     }
 
     /// Whether layers draw into the frame's pages after their composition (`page`'s `overlaid`)
@@ -662,6 +754,52 @@ mod tests {
         // Full of pages drawn this frame: nothing for `a` again
         pages.page(b, &layers, None, 3);
         assert_eq!(pages.page(a, &layers, None, 3), Sample::NONE);
+    }
+
+    #[test]
+    fn past_the_frames_budget_a_new_page_layers_draw_into_waits_behind_its_ancestors_or_its_children() {
+        let mut pages = pages(4 * OVERLAID_PER_FRAME);
+        let (parent, child) = ((11, 1, 704), (12, 3, 1409));
+        let other = (11, 200, 0);
+        let slot = pages.page(parent, &[], Some(7), 1).front.map(|(slot, _)| slot);
+
+        // Three of `other`'s children: the frame's budget spent, but not its four children's pages
+        for (x, y) in [(400, 0), (401, 0), (400, 1)] {
+            pages.page((12, x, y), &[], Some(7), 1);
+        }
+        assert!(pages.children(other, 0, 1).is_none());
+        assert!(!pages.late());
+
+        pages.begin_frame();
+        pages.page((12, 401, 1), &[], Some(7), 2);
+        for x in 0..OVERLAID_PER_FRAME as u32 - 1 {
+            pages.page((12, 100 + x, 1408), &[], Some(7), 2);
+        }
+        // Past the budget: the south-east quarter of its parent's page, nothing composed
+        assert_eq!(
+            pages.page(child, &[], Some(7), 2).front,
+            slot.map(|slot| (slot, [0.5, 0.5, 1.0, 1.0]))
+        );
+        // No ancestor with a page: nothing yet
+        assert_eq!(pages.page((12, 300, 0), &[], Some(7), 2), Sample::NONE);
+        assert_eq!(pages.lists().count(), OVERLAID_PER_FRAME);
+        assert!(pages.late());
+        // Its four children with a page each: theirs in its place, unless a tile after it would be left no slot
+        assert!(pages.children(other, 4 * OVERLAID_PER_FRAME, 2).is_none());
+        assert_eq!(
+            pages
+                .children(other, 0, 2)
+                .map(|shown| shown.map(|(child, sample)| (child, sample.front.is_some()))),
+            Some([(12, 400, 0), (12, 401, 0), (12, 400, 1), (12, 401, 1)].map(|child| (child, true)))
+        );
+        // A later frame: its own page
+        pages.begin_frame();
+        assert_eq!(
+            pages.page(child, &[], Some(7), 3).front.map(|(_, uv)| uv),
+            Some([0.0, 0.0, 1.0, 1.0])
+        );
+        assert_eq!(pages.lists().count(), 1);
+        assert!(!pages.late());
     }
 
     #[test]

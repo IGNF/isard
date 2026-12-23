@@ -164,6 +164,8 @@ pub struct Ground {
     /// composed again only when its layers change), and how many this frame drew
     composed: Vec<ComposedPages>,
     groups: usize,
+    /// Every page composed in the frame that asks for it (`in_one_frame`)
+    one_frame: bool,
 }
 
 impl Ground {
@@ -173,6 +175,16 @@ impl Ground {
         Self {
             grid: Some(grid),
             ..Self::default()
+        }
+    }
+
+    /// The ground of a picture drawn in one frame (the renderers' tests): every page composed in the frame that asks
+    /// for it, whatever their count, where a map spreads them over its frames (`draping`'s budgets)
+    #[must_use]
+    pub fn in_one_frame(grid: Rc<Grid>) -> Self {
+        Self {
+            one_frame: true,
+            ..Self::new(grid)
         }
     }
 
@@ -290,6 +302,12 @@ impl Ground {
         pages.map_or_else(Vec::new, |pages| {
             pages.lists().map(|list| (list, pages as &dyn Resources)).collect()
         })
+    }
+
+    /// Whether a page of this frame's draws waits for a later frame (`ComposedPages::late`): another frame is due
+    #[must_use]
+    pub fn pages_late(&self) -> bool {
+        self.composed[..self.groups].iter().any(ComposedPages::late)
     }
 
     /// The pages of the frame's latest draw when the layers after it draw into them (`draw`'s `overlaid`): composed
@@ -456,7 +474,7 @@ impl Ground {
         // the first's would draw an ortho over a plan of fewer levels at the plan's, and nothing of the group where
         // the first starts deeper (a region's) than the view
         let base = finest(sources.iter().map(|s| (!s.tiles().is_empty()).then_some(s.max_z())));
-        let tiles = match (base, overlaid) {
+        let mut tiles = match (base, overlaid) {
             (Some(base), _) => sources[base].tiles().to_vec(),
             (None, Some((_, own))) if !own.is_empty() => own.to_vec(),
             (None, _) => return None,
@@ -470,7 +488,12 @@ impl Ground {
             .flatten();
         let over = overlaid.map(|(overlaid, _)| overlaid);
         let samples: Vec<Sample> = match (composed, sources.first_mut()) {
-            (Some(group), _) => compose(&mut self.composed[group], &tiles, sources, over, clock),
+            (Some(group), _) => {
+                // On flat ground a tile may be drawn as its four children (their pages shown in its place)
+                let flat = terrain.is_none();
+
+                compose(&mut self.composed[group], (&mut tiles, flat), sources, over, clock)
+            }
             (None, Some(source)) => tiles.iter().map(|&tile| source.sample(tile, clock)).collect(),
             (None, None) => Vec::new(),
         };
@@ -551,6 +574,7 @@ impl Ground {
                 self.composed.push(pages);
             }
         }
+        self.composed[group].unbounded = self.one_frame;
         self.groups += 1;
 
         Some(group)
@@ -603,35 +627,53 @@ impl Ground {
 }
 
 /// The page of each of `tiles` in `pages`, each layer of `sources` drawn into it (`ComposedPages::page`: composed
-/// again where they changed)
+/// again where they changed). On `flat` ground, a tile whose page waits for a later frame is replaced in `tiles` by
+/// its four children when each has a page (`ComposedPages::children`): the relief's tiles are kept, its heights read a
+/// tile
 fn compose<S: GroundSource>(
     pages: &mut ComposedPages,
-    tiles: &[Tile],
+    (tiles, flat): (&mut Vec<Tile>, bool),
     sources: &mut [&mut S],
     overlaid: Option<&Overlaid>,
     clock: Clock,
 ) -> Vec<Sample> {
     let mut samples = Vec::with_capacity(sources.len());
+    let asked = std::mem::take(tiles);
+    let mut pages_shown = Vec::with_capacity(asked.len());
 
-    tiles
-        .iter()
-        .map(|&tile| {
-            samples.clear();
-            samples.extend(sources.iter_mut().map(|source| source.sample(tile, clock)));
+    tiles.reserve(asked.len());
+    for (k, &tile) in asked.iter().enumerate() {
+        let children = (flat && overlaid.is_some())
+            .then(|| pages.children(tile, asked.len() - k - 1, clock.frame))
+            .flatten();
 
-            let layers: Vec<PageLayer<'_>> = sources
-                .iter()
-                .zip(&samples)
-                .map(|(source, &sample)| PageLayer {
-                    pool: source.pool(),
-                    sample,
-                    look: source.look(),
-                })
-                .collect();
+        if let Some(children) = children {
+            for (child, sample) in children {
+                tiles.push(child);
+                pages_shown.push(sample);
+            }
 
-            pages.page(tile, &layers, overlaid.map(|overlaid| overlaid.over(tile)), clock.frame)
-        })
-        .collect()
+            continue;
+        }
+
+        samples.clear();
+        samples.extend(sources.iter_mut().map(|source| source.sample(tile, clock)));
+
+        let layers: Vec<PageLayer<'_>> = sources
+            .iter()
+            .zip(&samples)
+            .map(|(source, &sample)| PageLayer {
+                pool: source.pool(),
+                sample,
+                look: source.look(),
+            })
+            .collect();
+
+        tiles.push(tile);
+        pages_shown.push(pages.page(tile, &layers, overlaid.map(|overlaid| overlaid.over(tile)), clock.frame));
+    }
+
+    pages_shown
 }
 
 /// The ground's draws (`list`), by their number: the grid and the frame's instances, the draw's group

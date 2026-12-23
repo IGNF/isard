@@ -53,7 +53,7 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
     /// The rules of the style layers of vector tile layer `id`, in drawing order (`isard_layers::vector_tiles::rules`)
     pub fn set_vector_style_layers(&mut self, id: u32, rules: Vec<LayerRule>) {
         if let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) {
-            layer.rules = rules;
+            layer.set_rules(rules);
         }
     }
 

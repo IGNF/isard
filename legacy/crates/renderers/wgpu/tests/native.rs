@@ -2619,6 +2619,99 @@ fn add_vector_lines(engine: &mut Engine) -> u32 {
     id
 }
 
+/// A vector style of `VECTOR_STYLE_SUBLAYERS` fills and lines (a plan's: `closed-network`'s has about a hundred) drawn
+/// into the ground's pages, timed on wgpu natively: a frame of a turn at a zoom (no page drawn again: what the layer
+/// costs each frame), then a frame of a level change (every page drawn again). `cargo test --release -p isard-wgpu
+/// --test native -- --ignored --nocapture vector_style_frame_time`
+#[test]
+#[ignore = "a timing, run on a quiet machine"]
+fn vector_style_frame_time() {
+    const VECTOR_STYLE_SUBLAYERS: usize = 120;
+
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+    let kinds: Vec<u8> = (0..VECTOR_STYLE_SUBLAYERS).map(|s| u8::from(s % 2 == 1)).collect();
+    let id = engine.add_vector_tiles().expect("a vector tile layer");
+    let center = mercator_center();
+    let fill = squares(center, &LINES_GROUND);
+    let line_points: Vec<f64> = LINES[0]
+        .1
+        .iter()
+        .flat_map(|&(east, north)| [center.x + east * fill.unit, center.y - north * fill.unit])
+        .collect();
+    let styles = vector_tile_styles([vector_fill(LINES_GROUND[0].3), vector_line(LINES[0].3, LINES[0].2)]);
+    // The fill in the first sublayer, the line in the second, nothing in the others
+    let fill_start: Vec<u32> = std::iter::once(0).chain(kinds.iter().map(|_| 1)).collect();
+    let line_start: Vec<u32> = [0, 0].into_iter().chain(kinds.iter().skip(1).map(|_| 1)).collect();
+
+    set_vector_style(&mut engine, id, &style_layers(&kinds));
+
+    let nodes = asked_vector_tiles(&mut engine, id, (15.6, 55.0, 20.0)).1;
+
+    for &node in &nodes {
+        set_vector_tile(
+            &mut engine,
+            (id, node),
+            &kinds,
+            (
+                &fill.points,
+                &fill.ring_start,
+                &fill.polygon_start,
+                &fill.feature,
+                &fill_start,
+            ),
+            (&line_points, &[0, LINES[0].1.len() as u32], &[1], &line_start),
+            &[0, 1],
+            1.0 / fill.unit,
+        );
+        set_vector_tile_styles(&mut engine, id, node, &styles.to_floats(), &[]);
+    }
+    draw_loaded(&mut engine);
+
+    let (turn_cpu, turn_whole) = frame_times(&mut engine, 20.0);
+    let mut zooms: Vec<(f64, f64)> = (0..2 * TIMED_FRAMES)
+        .map(|k| {
+            // Either side of a level's middle: the pages' level changes each frame
+            let zoom = if k % 2 == 0 { 15.6 } else { 15.4 };
+
+            set_camera(&mut engine, CENTER.0, CENTER.1, zoom, 55.0, 20.0);
+
+            let start = std::time::Instant::now();
+
+            engine.render();
+
+            let cpu = start.elapsed();
+
+            engine.finish_gpu();
+
+            (cpu.as_secs_f64() * 1000.0, start.elapsed().as_secs_f64() * 1000.0)
+        })
+        .skip(TIMED_FRAMES)
+        .collect();
+
+    zooms.sort_by(|a, b| a.0.total_cmp(&b.0));
+
+    let zoom_cpu = zooms[zooms.len() / 2].0;
+
+    zooms.sort_by(|a, b| a.1.total_cmp(&b.1));
+
+    let _ = writeln!(
+        std::io::stdout(),
+        "wgpu ({}): a vector style of {VECTOR_STYLE_SUBLAYERS} sublayers over {} tiles, a turn CPU {turn_cpu:.3} ms, \
+         whole frame {turn_whole:.2} ms; a level change CPU {zoom_cpu:.3} ms, whole frame {:.2} ms (medians of \
+         {TIMED_FRAMES})",
+        engine.backend(),
+        nodes.len(),
+        zooms[zooms.len() / 2].1
+    );
+}
+
 /// A basemap's lines (`basic`'s, without its labels): a vector style's fill, an opaque road and a translucent line
 /// crossing itself, each pixel of it blended once, tilted: the picture `isard-metal` draws the same layer to (its test
 /// `vector_lines`, from the scene's vector layer)

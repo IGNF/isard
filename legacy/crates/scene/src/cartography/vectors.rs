@@ -63,12 +63,27 @@ pub const LAYOUT: Layout = Layout::VECTOR;
     reason = "independent states of the layer: shown, draped, facades, drawn this frame, in relief"
 )]
 pub struct VectorLayer {
-    /// The rules of the style layers drawn, in order
-    pub rules: Vec<LayerRule>,
+    /// The rules of the style layers drawn, in order (`set_rules`), and how many times they were set
+    rules: Vec<LayerRule>,
+    rules_set: u64,
     /// The whole layer shown (the application's `setVisible`), over each style layer's visibility
     pub shown: bool,
     /// Per sublayer, its rule at this frame's zoom, the layer's own state folded into whether it shows
     at: Vec<LayerAtZoom>,
+    /// What `at` was worked out for: the rules as set, the layer shown or not, the zoom's level (`page_level`). While
+    /// they hold, its fills and lines (drawn at the level) are not evaluated again: a hundred rules a frame else
+    at_for: Option<(u64, bool, i64)>,
+    /// The tiles drawn and their features' styles as `tiles_translucent` and `list` read them last (a fingerprint)
+    tiles_for: u64,
+    /// Per sublayer, whether a feature of a tile drawn has a translucent color (`Tile::translucent`)
+    tiles_translucent: Vec<bool>,
+    /// What `list` was made for (a fingerprint: the tiles, which are in view, the sublayers shown); none: to make
+    list_for: Option<u64>,
+    /// The camera's center and bearing at the last frame that drew pages: what its fills' and lines' slots are
+    /// written with, the same until pages are drawn again
+    page_camera: (DVec2, f64),
+    /// The sublayers' slots as last written (the feature uniforms, what they draw): written again when they change
+    written: (Vec<u8>, Vec<u8>),
     /// Its source's tree, each node's tile in it, and which nodes the view wants (`isard_engine::vector_tiles`
     /// brings it to each frame's view). The tiles out of view stay on the GPU, shown again at once if the view comes
     /// back to them (a zoom out and in again), let go past the streaming's budget (`KEPT_BYTES`) or, the least recently
@@ -110,8 +125,15 @@ impl VectorLayer {
     pub fn new(gpu: &dyn Gpu) -> Self {
         Self {
             rules: Vec::new(),
+            rules_set: 0,
             shown: true,
             at: Vec::new(),
+            at_for: None,
+            tiles_for: 0,
+            tiles_translucent: Vec::new(),
+            list_for: None,
+            page_camera: (DVec2::ZERO, 0.0),
+            written: (Vec::new(), Vec::new()),
             streaming: Streaming::new(glam::DVec3::ZERO, 1.0, KEPT_BYTES),
             drawn: Vec::new(),
             facades: false,
@@ -129,6 +151,21 @@ impl VectorLayer {
         }
     }
 
+    /// The rules of the style layers drawn, in order
+    #[must_use]
+    pub fn rules(&self) -> &[LayerRule] {
+        &self.rules
+    }
+
+    /// Other rules: what was worked out from the former ones is forgotten
+    pub fn set_rules(&mut self, rules: Vec<LayerRule>) {
+        self.rules = rules;
+        self.rules_set += 1;
+        self.at_for = None;
+        self.list_for = None;
+        self.written = (Vec::new(), Vec::new());
+    }
+
     /// Per sublayer, whether it is raised (its polygons extruded into blocks)
     #[must_use]
     pub fn raised(&self) -> Vec<bool> {
@@ -142,8 +179,30 @@ impl VectorLayer {
             .filter_map(|&node| Some((node, self.streaming.content(node)?)))
     }
 
-    /// The draw list of the frame and its parts (`tiles::list_draws`), over the tiles drawn
+    /// The draw list of the frame and its parts (`tiles::list_draws`), over the tiles drawn: the list of the frame
+    /// before while it would be the same (the same tiles, in view or not as they were, the same sublayers shown), as
+    /// in most frames of a move; a draw a sublayer and a tile else
     fn list_draws(&mut self) {
+        use std::hash::{Hash, Hasher};
+
+        let mut made_for = std::collections::hash_map::DefaultHasher::new();
+
+        self.tiles_for.hash(&mut made_for);
+        self.shows.hash(&mut made_for);
+        for at in &self.at {
+            (at.kind as u8, at.lit).hash(&mut made_for);
+        }
+        for (_, tile) in self.tiles() {
+            tile.shown.hash(&mut made_for);
+        }
+
+        let made_for = Some(made_for.finish());
+
+        if self.list_for == made_for {
+            return;
+        }
+        self.list_for = made_for;
+
         // Out of the layer while it is made: its tiles read meanwhile
         let (mut list, mut parts) = (std::mem::take(&mut self.list), std::mem::take(&mut self.parts));
         tiles::list_draws(
@@ -169,11 +228,17 @@ impl VectorLayer {
 
         let mut state = std::collections::hash_map::DefaultHasher::new();
 
-        (page_level(zoom) as i64).hash(&mut state);
-        for rule in self.rules.iter().filter(|r| matches!(r.kind, Kind::Fill | Kind::Line)) {
-            let at = self.rule_at(rule, zoom);
+        let level = page_level(zoom) as i64;
+        // Its fills and lines at the level: those of the frame before while they hold (`at_for`)
+        let held = self.at_for == Some((self.rules_set, self.shown, level));
 
-            (at.shows, at.opacity.to_bits()).hash(&mut state);
+        level.hash(&mut state);
+        for (s, rule) in self.rules.iter().enumerate() {
+            if matches!(rule.kind, Kind::Fill | Kind::Line) {
+                let at = if held { self.at[s] } else { self.rule_at(rule, zoom) };
+
+                (at.shows, at.opacity.to_bits()).hash(&mut state);
+            }
         }
 
         Some(Overlaid {
@@ -327,16 +392,29 @@ impl VectorLayer {
     pub fn prepare(&mut self, frame: &Frame) -> bool {
         let zoom = frame.camera.zoom;
 
-        self.list.clear(Passes::NONE);
-        self.parts.clear();
-        // The list of the frame before refilled: no allocation a frame
-        let mut at = std::mem::take(&mut self.at);
+        let at_for = Some((self.rules_set, self.shown, page_level(zoom) as i64));
 
-        at.clear();
-        at.extend(self.rules.iter().map(|r| self.rule_at(r, zoom)));
-        self.at = at;
+        if self.at_for == at_for {
+            // Its fills and lines hold at the zoom's level; what the frame draws follows the camera's zoom
+            for (at, rule) in self.at.iter_mut().zip(&self.rules) {
+                if !matches!(rule.kind, Kind::Fill | Kind::Line) {
+                    *at = tiles::sublayer_at(rule, zoom, self.shown);
+                }
+            }
+        } else {
+            // The list of the frame before refilled: no allocation a frame
+            let mut at = std::mem::take(&mut self.at);
+
+            at.clear();
+            at.extend(self.rules.iter().map(|r| self.rule_at(r, zoom)));
+            self.at = at;
+            self.at_for = at_for;
+        }
         self.draw = !self.drawn.is_empty() && self.at.iter().any(|at| at.shows);
         if !self.draw {
+            self.list.clear(Passes::NONE);
+            self.parts.clear();
+            self.list_for = None;
             self.pages.take(None);
 
             return false;
@@ -346,29 +424,59 @@ impl VectorLayer {
         self.bearing = frame.camera.bearing;
         self.slots.reserve(frame.gpu, self.rules.len());
         self.prepare_tiles(frame);
-        self.shows = self
-            .at
-            .iter()
-            .enumerate()
-            .map(|(s, at)| {
-                let shows = at.shows;
-                // A translucent color too (a feature's at either end of its tile's zooms): what overlaps shows
-                // through
-                let translucent = shows
-                    && matches!(at.kind, Kind::Line | Kind::Fill | Kind::Extrusion)
-                    && (at.opacity < 1.0 || self.tiles().any(|(_, t)| t.translucent(s)));
+        self.read_tiles();
 
-                (shows, translucent)
-            })
-            .collect();
+        // The list of the frame before refilled: no allocation a frame
+        let mut shows = std::mem::take(&mut self.shows);
+
+        shows.clear();
+        shows.extend(self.at.iter().zip(&self.tiles_translucent).map(|(at, &in_a_tile)| {
+            let shows = at.shows;
+            // A translucent color too (a feature's at either end of its tile's zooms): what overlaps shows through
+            let translucent = shows
+                && matches!(at.kind, Kind::Line | Kind::Fill | Kind::Extrusion)
+                && (at.opacity < 1.0 || in_a_tile);
+
+            (shows, translucent)
+        }));
+        self.shows = shows;
 
         true
+    }
+
+    /// Reads what holds while the tiles drawn and their features' styles do (`tiles_for`): per sublayer, whether a
+    /// tile has a translucent color in it. Each sublayer of each tile is read then alone, not at each frame
+    fn read_tiles(&mut self) {
+        use std::hash::{Hash, Hasher};
+
+        let mut tiles_for = std::collections::hash_map::DefaultHasher::new();
+
+        self.rules_set.hash(&mut tiles_for);
+        for (node, tile) in self.tiles() {
+            (node, tile.serial, tile.features.version()).hash(&mut tiles_for);
+        }
+
+        let tiles_for = tiles_for.finish();
+
+        if tiles_for == self.tiles_for && self.tiles_translucent.len() == self.rules.len() {
+            return;
+        }
+
+        let translucent = (0..self.rules.len())
+            .map(|s| self.tiles().any(|(_, tile)| tile.translucent(s)))
+            .collect();
+
+        self.tiles_for = tiles_for;
+        self.tiles_translucent = translucent;
     }
 
     /// Ends a frame: its draws listed (`list_draws`), its lists into the ground's pages (`list_pages`),
     /// its sublayers' uniforms written
     pub fn finish(&mut self, frame: &Frame) {
         self.list_draws();
+        if self.pages.any() {
+            self.page_camera = (frame.camera.center, frame.camera.bearing);
+        }
         self.list_pages(frame);
         self.bound = [frame.images.icons.map(|(icons, _)| icons)];
         self.write_slots(frame);
@@ -381,8 +489,10 @@ impl VectorLayer {
         self.pages.lists().collect()
     }
 
-    /// Writes the sublayers' slots for this frame
-    pub(crate) fn write_slots(&self, frame: &Frame) {
+    /// Writes the sublayers' slots for this frame, those that changed since they were written: its fills' and lines'
+    /// are of the zoom's level and of the camera when pages were last drawn (`page_camera`), the same from a frame to
+    /// the next of a move at a level; its blocks' follow the camera
+    pub(crate) fn write_slots(&mut self, frame: &Frame) {
         let camera = frame.camera;
         let whole = camera.zoom.floor();
         let atlas = frame.images.icons.map_or((0, 0), |(_, size)| size);
@@ -390,6 +500,14 @@ impl VectorLayer {
         let mut own = Vec::with_capacity(2 * self.at.len() * tiles::SLOT as usize);
 
         for at in &self.at {
+            // In the ground's pages: seen from the camera that drew them last
+            let paged = matches!(at.kind, Kind::Fill | Kind::Line);
+            let (center, bearing) = if paged {
+                self.page_camera
+            } else {
+                (camera.center, camera.bearing)
+            };
+
             // The second color is a circle's stroke's, not the color at the end of the tile's zooms
             let zoom_colors = at.kind != Kind::Circle;
             // Its opacity at the frame's zoom, the same at every stop
@@ -402,11 +520,11 @@ impl VectorLayer {
             let zoom = drawn_zoom(at.kind, camera.zoom);
             let values = TileFrame {
                 zoom,
-                center: camera.center,
+                center,
                 pixel_ratio: frame.pixel_ratio,
                 atlas,
                 night: frame.night,
-                pattern: pattern_origin(camera.center, zoom.floor()),
+                pattern: pattern_origin(center, zoom.floor()),
             };
 
             features.extend(tiles::slot(&FeatureUniforms::new(
@@ -417,7 +535,7 @@ impl VectorLayer {
                 zoom_colors,
             )));
 
-            let translate = ground_translation(at, zoom, camera.bearing);
+            let translate = ground_translation(at, zoom, bearing);
             let blocks = || {
                 tiles::slot(&BlockUniforms {
                     params: [f32::from(u8::from(self.facades)), 0.0, 0.0, frame.night],
@@ -434,8 +552,14 @@ impl VectorLayer {
             own.extend(tiles::own_slots(at, &values, translate, blocks).as_flattened());
         }
 
-        frame.gpu.write(&self.slots.features, 0, &features);
-        frame.gpu.write(&self.slots.own, 0, &own);
+        if features != self.written.0 {
+            frame.gpu.write(&self.slots.features, 0, &features);
+            self.written.0 = features;
+        }
+        if own != self.written.1 {
+            frame.gpu.write(&self.slots.own, 0, &own);
+            self.written.1 = own;
+        }
     }
 
     /// Works out which tiles are in view (their fills, their lines, their blocks), writes the tiles' anchors

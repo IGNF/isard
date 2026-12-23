@@ -645,6 +645,11 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
             i = j;
         }
         self.layers = layers;
+        // Pages past the frame's budget (`draping`): composed in the next frames, the camera still or not
+        if self.ground.pages_late() {
+            loading = true;
+            (ctx.redraw)();
+        }
         // Drawn in the observers' cubes and the projectors' depths alone
         if !around.is_empty() {
             let clock = self.clock(ctx.now);

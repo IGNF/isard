@@ -795,7 +795,7 @@ fn vector_lines() {
     let mut layer = VectorLayer::new(gpu);
 
     // A fill, two line sublayers (`isard-wgpu`'s `LINE_SUBLAYERS`)
-    layer.rules = vec![LayerRule::new(layer::Kind::Fill), round_line(), round_line()];
+    layer.set_rules(vec![LayerRule::new(layer::Kind::Fill), round_line(), round_line()]);
 
     let ground: [Square; 1] = [(0, ((0.0, 0.0), 400.0, 0.0, [0.35, 0.5, 0.3, 1.0]))];
 
@@ -806,7 +806,7 @@ fn vector_lines() {
     let camera = camera();
     let view = camera.view();
     let frame = frame(gpu, (&camera, &view));
-    let mut ground = Ground::new(Rc::new(Grid::new(gpu)));
+    let mut ground = Ground::in_one_frame(Rc::new(Grid::new(gpu)));
     let index = ground_under((gpu, &mut ground), (&camera, &view), &mut layer, None);
 
     gpu.release();
@@ -835,7 +835,7 @@ fn vector_lines_over_relief() {
     let gpu = renderer.memory();
     let mut layer = VectorLayer::new(gpu);
 
-    layer.rules = vec![LayerRule::new(layer::Kind::Fill), round_line(), round_line()];
+    layer.set_rules(vec![LayerRule::new(layer::Kind::Fill), round_line(), round_line()]);
 
     let square: [Square; 1] = [(0, ((0.0, 0.0), 400.0, 0.0, [0.35, 0.5, 0.3, 1.0]))];
     let tile = vector_tile_content(&layer, gpu, mercator_center(), (&square, &LINES));
@@ -850,7 +850,7 @@ fn vector_lines_over_relief() {
     let view = camera.view();
     let tops = ReliefTops::new(relief.kept_altitudes().expect("altitudes").tops(1.0));
     let mut raster = raster(gpu, &view, &tops);
-    let mut ground = Ground::new(Rc::new(Grid::new(gpu)));
+    let mut ground = Ground::in_one_frame(Rc::new(Grid::new(gpu)));
     let clock = Clock {
         frame: LOADING_FRAMES + 1,
         now: 0.0,
@@ -902,11 +902,11 @@ fn vector_lines_over_relief() {
 fn vector_blocks_layer(gpu: &dyn Gpu) -> VectorLayer {
     let mut layer = VectorLayer::new(gpu);
 
-    layer.rules = vec![
+    layer.set_rules(vec![
         LayerRule::new(layer::Kind::Fill),
         LayerRule::new(layer::Kind::Extrusion),
         LayerRule::new(layer::Kind::Extrusion),
-    ];
+    ]);
     let tiles = (0..2)
         .map(|key| vector_tile_content(&layer, gpu, mercator_center(), (&vector_tile(key), &[])))
         .collect();
@@ -933,7 +933,7 @@ fn frame_time() {
     let gpu = renderer.memory();
     let mut layer = vector_blocks_layer(gpu);
     let mut raster = raster(gpu, &camera().view(), &ReliefTops::default());
-    let mut ground = Ground::new(Rc::new(Grid::new(gpu)));
+    let mut ground = Ground::in_one_frame(Rc::new(Grid::new(gpu)));
     let mut shadows = Shadows::new(gpu, Sun::new(f64::NAN, f64::NAN, 0.0, 0.9).expect("a night"));
     let mut targets = Targets::default();
 
@@ -1154,7 +1154,7 @@ fn raster_layers_over_relief() {
             })
             .collect();
         let mut group: Vec<&mut RasterTiles> = rasters.iter_mut().collect();
-        let mut ground = Ground::new(Rc::new(Grid::new(gpu)));
+        let mut ground = Ground::in_one_frame(Rc::new(Grid::new(gpu)));
         let clock = Clock {
             frame: LOADING_FRAMES + 1,
             now: 0.0,
@@ -1207,7 +1207,7 @@ fn compare_over_relief<L: Resources>(
     let view = camera.view();
     let tops = ReliefTops::new(relief.kept_altitudes().expect("altitudes").tops(1.0));
     let mut raster = raster(gpu, &view, &tops);
-    let mut ground = Ground::new(Rc::new(Grid::new(gpu)));
+    let mut ground = Ground::in_one_frame(Rc::new(Grid::new(gpu)));
     let clock = Clock {
         frame: LOADING_FRAMES + 1,
         now: 0.0,
@@ -1412,7 +1412,7 @@ fn network_over_relief() {
     let view = camera.view();
     let tops = ReliefTops::new(relief.kept_altitudes().expect("altitudes").tops(1.0));
     let mut raster = raster(gpu, &view, &tops);
-    let mut ground = Ground::new(Rc::new(Grid::new(gpu)));
+    let mut ground = Ground::in_one_frame(Rc::new(Grid::new(gpu)));
     let clock = Clock {
         frame: LOADING_FRAMES + 1,
         now: 0.0,
@@ -1637,7 +1637,7 @@ fn picking_over_relief() {
     let view = camera.view();
     let tops = ReliefTops::new(relief.kept_altitudes().expect("altitudes").tops(1.0));
     let mut raster = raster(gpu, &view, &tops);
-    let mut ground = Ground::new(Rc::new(Grid::new(gpu)));
+    let mut ground = Ground::in_one_frame(Rc::new(Grid::new(gpu)));
     let clock = Clock {
         frame: LOADING_FRAMES + 1,
         now: 0.0,
@@ -2471,7 +2471,7 @@ fn vector_blocks() {
     let frame = frame(gpu, (&camera, &view));
 
     {
-        let mut ground = Ground::new(Rc::new(Grid::new(gpu)));
+        let mut ground = Ground::in_one_frame(Rc::new(Grid::new(gpu)));
         let index = ground_under((gpu, &mut ground), (&camera, &view), &mut layer, None);
 
         gpu.release();
@@ -2490,7 +2490,7 @@ fn vector_blocks() {
 
     // Over `raster_alone`'s raster, in the sun, then at night: their windows lit
     let mut raster = raster(gpu, &view, &ReliefTops::default());
-    let mut ground = Ground::new(Rc::new(Grid::new(gpu)));
+    let mut ground = Ground::in_one_frame(Rc::new(Grid::new(gpu)));
     let index = ground_under((gpu, &mut ground), (&camera, &view), &mut layer, Some(&mut raster));
 
     ground.upload(gpu);
@@ -2644,7 +2644,7 @@ fn raster_over_relief() {
     let view = camera.view();
     let tops = ReliefTops::new(relief.kept_altitudes().expect("altitudes").tops(1.0));
     let mut raster = raster(gpu, &view, &tops);
-    let mut ground = Ground::new(Rc::new(Grid::new(gpu)));
+    let mut ground = Ground::in_one_frame(Rc::new(Grid::new(gpu)));
     let clock = Clock {
         frame: LOADING_FRAMES + 1,
         now: 0.0,
@@ -2687,7 +2687,7 @@ fn raster_alone() {
 
     let view = camera.view();
     let mut raster = raster(gpu, &view, &ReliefTops::default());
-    let mut ground = Ground::new(Rc::new(Grid::new(gpu)));
+    let mut ground = Ground::in_one_frame(Rc::new(Grid::new(gpu)));
     let clock = Clock {
         frame: 3,
         now: 0.0,
@@ -2729,7 +2729,7 @@ fn blocks_in_the_sun() {
 
     // The ground: `raster_alone`'s raster under the camera
     let mut raster = raster(gpu, &view, &ReliefTops::default());
-    let mut ground = Ground::new(Rc::new(Grid::new(gpu)));
+    let mut ground = Ground::in_one_frame(Rc::new(Grid::new(gpu)));
     let clock = Clock {
         frame: 3,
         now: 0.0,
