@@ -232,7 +232,6 @@ async fn output(
     compress: bool,
 ) -> Result<JsValue, JsValue> {
     let block = compress.then(|| block_of(formats)).flatten();
-    let formats = formats.clone();
     let preparing: Array = images
         .into_iter()
         .map(|(bytes, mime)| {
@@ -252,7 +251,11 @@ async fn output(
             transfer.push(&image);
         } else {
             for level in Array::from(&levels).iter() {
-                transfer.push(&Reflect::get(&level, &"data".into())?.unchecked_into::<Uint8Array>().buffer());
+                transfer.push(
+                    &Reflect::get(&level, &"data".into())?
+                        .unchecked_into::<Uint8Array>()
+                        .buffer(),
+                );
             }
         }
     }
@@ -318,7 +321,12 @@ async fn prepared(
     if let Some(block) = block
         && width % 4 == 0
         && height % 4 == 0
-        && let Some(levels) = texture::compress(&images::pixels(&image, width, height).map_err(failed)?, width, height, block)
+        && let Some(levels) = texture::compress(
+            &images::pixels(&image, width, height).map_err(failed)?,
+            width,
+            height,
+            block,
+        )
     {
         image.close();
 
