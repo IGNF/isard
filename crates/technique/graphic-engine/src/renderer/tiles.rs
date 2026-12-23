@@ -502,7 +502,7 @@ pub fn list_draws<'a>(
         match (at.kind, translucency, into) {
             // Its outlines (`fill-outline-color`), as lines of the sublayer
             (Kind::Fill, Some(translucent), Into::Page { .. }) => {
-                lines(list, Material::TileLines { translucent }, outline)
+                lines(list, Material::TileLines { translucent }, outline);
             }
             (Kind::Line, Some(_), Into::Frame) if at.lit => lines(list, Material::TileGlow, outline),
             _ => {}
