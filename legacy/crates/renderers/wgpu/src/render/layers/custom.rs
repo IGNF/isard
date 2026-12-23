@@ -371,13 +371,13 @@ fn frame_size(frame: &Frame) -> (u32, u32) {
     )
 }
 
-impl isard_map::map::layers::Layer for CustomLayer {
+impl isard_map::map::layer::Layer for CustomLayer {
+    type Altitudes = isard_layers::relief::kept::KeptAltitudes;
+
     fn pickable(&self) -> bool {
         self.pick.is_some()
     }
-}
 
-impl isard_engine::layer::LayerState for CustomLayer {
     fn wants_scene_depth(&self) -> bool {
         self.depth
     }
@@ -631,13 +631,13 @@ impl CanvasLayer {
     }
 }
 
-impl isard_map::map::layers::Layer for CanvasLayer {
+impl isard_map::map::layer::Layer for CanvasLayer {
+    type Altitudes = isard_layers::relief::kept::KeptAltitudes;
+
     fn pickable(&self) -> bool {
         self.pick.is_some()
     }
-}
 
-impl isard_engine::layer::LayerState for CanvasLayer {
     fn wants_scene_depth(&self) -> bool {
         self.depth
     }

@@ -362,7 +362,43 @@ impl LineLayer {
     }
 }
 
-impl isard_map::map::layers::Layer for LineLayer {
+impl isard_map::map::layer::Layer for LineLayer {
+    type Altitudes = crate::relief::kept::KeptAltitudes;
+
+    // Another frame asked while its pieces wait to be sorted by their parts over the relief
+    fn update(&mut self, frame: &crate::Frame<'_>, _loading: &isard_map::map::update::FrameLoading<'_>) -> bool {
+        Self::prepare(self, frame);
+
+        self.waits()
+    }
+
+    fn list(
+        &self,
+    ) -> Option<(
+        &isard_graphic_engine::renderer::draw::DrawList,
+        &dyn isard_graphic_engine::renderer::draw::Resources,
+    )> {
+        Some((Self::list(self), self))
+    }
+
+    // The pass drawing their parts, a stage of its own
+    fn stages(
+        &self,
+    ) -> Vec<(
+        &isard_graphic_engine::renderer::draw::DrawList,
+        &dyn isard_graphic_engine::renderer::draw::Resources,
+    )> {
+        vec![(self.parts_list(), self)]
+    }
+
+    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
+    }
+
+    fn scene(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
+    }
+
     fn pickable(&self) -> bool {
         self.list().passes.has(Pass::Pick)
     }

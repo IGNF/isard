@@ -2536,10 +2536,11 @@ fn blocks_in_the_sun() {
 
 /// `isard-wgpu`'s `blocks_with_effects`: `blocks_alone`'s blocks, the camera's depth drawn, then the page's effects over
 /// the frame from the scene's (`isard_scene::effects`), each from the last one's image into the next. The layers held
-/// as a host without wgpu holds them (`isard_engine::layer::SceneLayer`): prepared, listed and laid through it
+/// as a host without wgpu holds them (`isard_map::map::layer::Layer`): prepared, listed and laid through it
 #[test]
 fn blocks_with_effects() {
-    use isard_engine::layer::SceneLayer;
+    use isard_engine::layer::DynLayer;
+    use isard_map::map::update::FrameLoading;
 
     let Some(renderer) = Renderer::new() else {
         let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
@@ -2548,7 +2549,7 @@ fn blocks_with_effects() {
     };
     let gpu = renderer.memory();
     let center = mercator_center();
-    let mut layers: Vec<Box<dyn SceneLayer>> = vec![
+    let mut layers: Vec<Box<DynLayer>> = vec![
         Box::new(layer(gpu, center, &grid(), 30.0)),
         Box::new(layer(gpu, center, &TOWER, 40.0)),
     ];
@@ -2558,7 +2559,7 @@ fn blocks_with_effects() {
 
     gpu.release();
     for layer in &mut layers {
-        layer.prepare(&frame);
+        layer.update(&frame, &FrameLoading::alone(0.0));
     }
 
     let mut effects = Effects::new(gpu);
@@ -2591,7 +2592,7 @@ fn blocks_with_effects() {
         layers: layers
             .iter()
             .map(|l| {
-                let (list, resources) = l.list();
+                let (list, resources) = l.list().expect("a layer of the scene lists its draws");
 
                 isard_graphic_engine::renderer::graph::Listed {
                     list,

@@ -415,7 +415,42 @@ impl CustomLayer {
     }
 }
 
-impl isard_map::map::layers::Layer for CustomLayer {
+impl isard_map::map::layer::Layer for CustomLayer {
+    type Altitudes = isard_layers::relief::kept::KeptAltitudes;
+
+    // Its uniforms written and its draw listed: it asks for no other frame
+    fn update(&mut self, frame: &isard_layers::Frame<'_>, _loading: &isard_map::map::update::FrameLoading<'_>) -> bool {
+        Self::prepare(self, frame);
+
+        false
+    }
+
+    fn list(
+        &self,
+    ) -> Option<(
+        &isard_graphic_engine::renderer::draw::DrawList,
+        &dyn isard_graphic_engine::renderer::draw::Resources,
+    )> {
+        Some((Self::list(self), self))
+    }
+
+    fn solid(&self) -> bool {
+        Self::solid(self)
+    }
+
+    // Its frame is at the anchor's copy of the world nearest the view's center
+    fn repeats(&self) -> bool {
+        false
+    }
+
+    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
+    }
+
+    fn scene(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
+    }
+
     fn pickable(&self) -> bool {
         CustomLayer::pickable(self)
     }

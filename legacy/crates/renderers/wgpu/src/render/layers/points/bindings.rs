@@ -384,9 +384,13 @@ impl Engine {
             Opened::File(url) => Some(url.clone()),
             Opened::Files(_) => None,
         };
-        let id = self
-            .map
-            .add_point_cloud(&shared.memory, file, (page_resolve(crs), altitudes), &self.redraw)?;
+        let id = self.map.add_point_cloud(
+            &shared.memory,
+            file,
+            (page_resolve(crs), altitudes),
+            &self.redraw,
+            Box::from,
+        )?;
 
         if let Some(layer) = self.map.point_cloud_mut(id) {
             if let Opened::Files(source) = opened {
@@ -458,7 +462,8 @@ impl Engine {
     pub fn add_point_cloud(&mut self, url: Option<String>, crs: (Resolve, PointCloudCrs)) -> Result<u32, String> {
         let shared = self.shared.clone();
 
-        self.map.add_point_cloud(&shared.memory, url, crs, &self.redraw)
+        self.map
+            .add_point_cloud(&shared.memory, url, crs, &self.redraw, Box::from)
     }
 
     /// Where the point clouds' contents are downloaded and decoded from now on: threads running

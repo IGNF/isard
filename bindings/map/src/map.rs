@@ -7,7 +7,8 @@
 //! here would find this object still borrowed.
 
 use isard_map::map::Map;
-use isard_map::map::layers::{Layer, Rank};
+use isard_map::map::layer::Layer;
+use isard_map::map::layers::Rank;
 use isard_map::time::clock::ClockOptions;
 use isard_map::time::sun::{Sun, SunPosition};
 use js_sys::{Array, Date, Object, Reflect};
@@ -23,7 +24,9 @@ extern "C" {
 /// A layer of the page's map: the page holds the layer itself, the map its place
 struct Placed;
 
-impl Layer for Placed {}
+impl Layer for Placed {
+    type Altitudes = ();
+}
 
 /// What a change of the map changed: the bits of the number its methods of time and sun return
 #[wasm_bindgen]

@@ -214,6 +214,19 @@ pub struct Loading {
     pub over_budget: bool,
 }
 
+impl Loading {
+    /// From what the map tells its layers before a frame: its GPU memory at its budget, nothing more is asked
+    #[must_use]
+    pub const fn of(loading: &isard_map::map::update::FrameLoading<'_>) -> Self {
+        Self {
+            number: loading.number,
+            moving: loading.moving,
+            mesh_requests: loading.loading.mesh_requests,
+            over_budget: loading.memory.held >= loading.memory.budget,
+        }
+    }
+}
+
 /// The points of a node on the GPU, and where they are
 struct NodePoints {
     points: UploadedPoints,
@@ -627,7 +640,66 @@ impl PointCloudLayer {
     }
 }
 
-impl isard_map::map::layers::Layer for PointCloudLayer {
+impl isard_map::map::layer::Layer for PointCloudLayer {
+    type Altitudes = crate::relief::kept::KeptAltitudes;
+
+    // What its tasks gave taken in, its nodes uploaded within the frame's upload time (one at least), then its frame
+    fn update(&mut self, frame: &crate::Frame<'_>, loading: &isard_map::map::update::FrameLoading<'_>) -> bool {
+        self.receive();
+        while self.upload_next(frame.gpu, loading.number) && self.host.now() < loading.uploads_until {}
+
+        Self::prepare(self, frame, &Loading::of(loading))
+    }
+
+    fn list(
+        &self,
+    ) -> Option<(
+        &isard_graphic_engine::renderer::draw::DrawList,
+        &dyn isard_graphic_engine::renderer::draw::Resources,
+    )> {
+        Some((Self::list(self), self))
+    }
+
+    // Its lit points laid over the frame once
+    fn repeats(&self) -> bool {
+        false
+    }
+
+    fn held(&self) -> usize {
+        Self::held(self)
+    }
+
+    fn unloadable(
+        &self,
+        frame: u64,
+        layer: usize,
+        out: &mut Vec<isard_graphic_engine::streaming::budgets::Unloadable<(usize, usize)>>,
+    ) {
+        out.extend(
+            self.unloadable_nodes(frame)
+                .map(|(used, bytes, node)| (used, bytes, (layer, node as usize))),
+        );
+    }
+
+    // Lets go of a node's points (by its node): freed at the next frame
+    fn unload(&mut self, node: usize) {
+        if let Ok(node) = u32::try_from(node) {
+            self.unload_node(node);
+        }
+    }
+
+    fn pick_nodes(&self) -> Option<isard_graphic_engine::renderer::picking::Nodes> {
+        Some(self.pick_numbering().clone())
+    }
+
+    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
+    }
+
+    fn scene(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
+    }
+
     fn pickable(&self) -> bool {
         true
     }

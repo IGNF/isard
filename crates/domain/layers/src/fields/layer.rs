@@ -247,7 +247,33 @@ impl FlowLayer {
     }
 }
 
-impl isard_map::map::layers::Layer for FlowLayer {}
+impl isard_map::map::layer::Layer for FlowLayer {
+    type Altitudes = crate::relief::kept::KeptAltitudes;
+
+    // Its trails listed; its particles move when its application steps it (`Flow::step`)
+    fn update(&mut self, frame: &crate::Frame<'_>, _loading: &isard_map::map::update::FrameLoading<'_>) -> bool {
+        self.trails.prepare(frame);
+
+        false
+    }
+
+    fn list(
+        &self,
+    ) -> Option<(
+        &isard_graphic_engine::renderer::draw::DrawList,
+        &dyn isard_graphic_engine::renderer::draw::Resources,
+    )> {
+        Some((self.trails.list(), &self.trails))
+    }
+
+    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
+    }
+
+    fn scene(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
+    }
+}
 
 /// What a step of the particles needs of `camera` (its view now), particles born within `bounds`
 #[must_use]

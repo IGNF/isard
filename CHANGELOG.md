@@ -95,6 +95,20 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- A layer has one contract, `isard_map::map::layer::Layer` (Rust only): its update before a frame (`update`, given
+  the frame and the map's budgets), its lists (`list`, `stages`, `dispatches`), what the map's memory budget asks it
+  (`held`, `unloadable`, `unload`) and what it tells of itself. The legacy engine's `LayerState` and `SceneLayer` are
+  gone (`isard_engine::layer` keeps `DynLayer` and `delegate_state!`), each layer of `isard-layers` implements the
+  trait in its own module, and the trait moved from `isard_map::map::layers` (which keeps `Layers` and `Rank`); an
+  implementation names the relief's altitudes it reads (`type Altitudes`). `SceneLayer::prepare` and
+  `prepare_loading` are one `update(frame, loading)` (`FrameLoading::alone` for a layer drawn without a map);
+  `list` gives `None` for a layer its host draws itself. `Map::add_point_cloud` of the legacy engine takes how its
+  host holds the layer (`hold`) instead of a `From` implementation.
+- The budgets the layers share are the graphic engine's (`isard_graphic_engine::streaming::budgets`: `Memory`,
+  `Unloadable`, `over_budget`, `Resident`, `LoadingProfile`, `MEMORY_BUDGET`, `MIN_TILES_BUDGET`, `tiles_budget`),
+  no longer `isard_core::loading`, `isard_engine::loading` and `isard_engine::map`'s constants; what the map tells
+  its layers before a frame (`FrameLoading`) and the tiles it unloads past its budget (`keep_to_budget`) are
+  `isard_map::map::update`. Nothing changes for a page or an application: same numbers, same order of unloading.
 - The clock, the tasks of the frame's thread and the console are `isard-system`'s, no longer the legacy engine's host
   (`isard_engine::host`): the `Clock` port reads the time too (`now`, milliseconds on a monotonic clock), natively
   `isard_system::native::local` holds what a thread that never waits asks (`spawn`, `run_tasks`, `Local`, `Abort`,

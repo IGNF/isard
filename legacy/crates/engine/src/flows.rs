@@ -2,10 +2,10 @@
 //! following the view first (`isard_layers::fields::street_wind`, its tasks the map's `street_wind_tasks`), then the
 //! particles of every flow layer that plays.
 
-use crate::layer::LayerState;
 use crate::map::{Map, Slot};
 use isard_layers::fields::layer::FlowLayer;
 use isard_layers::fields::street_wind::StreetWindLayer;
+use isard_map::map::layer::Layer;
 use isard_rhi::memory::Gpu;
 
 /// What the flow layers' step asks of the frame loop
@@ -19,7 +19,7 @@ pub struct FlowStep {
     pub errors: Vec<String>,
 }
 
-impl<L: LayerState + ?Sized, C> Map<L, C> {
+impl<L: Layer + ?Sized, C> Map<L, C> {
     /// The flow layers' step at `now` (ms, the host's clock), `gpu` writing their particles
     pub fn advance_flows(&mut self, gpu: &dyn Gpu, now: f64) -> FlowStep {
         let camera = &self.nav.camera;
