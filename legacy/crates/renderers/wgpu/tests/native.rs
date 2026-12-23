@@ -4038,10 +4038,12 @@ fn a_vector_tile_in_flight_during_a_restyle_is_restyled_on_arrival() {
     }
 }
 
-/// A vector tile layer of `sublayers` fill sublayers seen from above at `zoom` and `bearing`, its one tile holding `tile`'s squares
-/// (each with its sublayer, in their order); its id
-fn add_vector_fills(engine: &mut Engine, sublayers: usize, (zoom, bearing): (f64, f64), tile: &[(u16, Square)]) -> u32 {
+/// A vector tile layer of fill sublayers (`style`: its style layers, `style_layers(&[0, 0])` for two plain fills) seen
+/// from above at `zoom` and `bearing`, its one tile holding `tile`'s squares (each with its sublayer, in their order);
+/// its id
+fn add_vector_fills(engine: &mut Engine, style: &str, (zoom, bearing): (f64, f64), tile: &[(u16, Square)]) -> u32 {
     let id = engine.add_vector_tiles().expect("a vector tile layer");
+    let sublayers = style.matches(r#""type":"fill""#).count();
     let kinds = vec![0u8; sublayers];
     let (sublayer, shapes): (Vec<u16>, Vec<_>) = tile.iter().copied().unzip();
     let fill = squares(mercator_center(), &shapes);
@@ -4049,7 +4051,7 @@ fn add_vector_fills(engine: &mut Engine, sublayers: usize, (zoom, bearing): (f64
         .map(|s| sublayer.iter().filter(|&&of| of < s).count() as u32)
         .collect();
 
-    set_vector_style(engine, id, &style_layers(&kinds));
+    set_vector_style(engine, id, style);
 
     let nodes = asked_vector_tiles(engine, id, (zoom, 0.0, bearing)).1;
 
@@ -4113,7 +4115,7 @@ fn vector_style_raster_between() {
 
     let id = add_vector_fills(
         &mut engine,
-        2,
+        &style_layers(&[0, 0]),
         (11.0, 0.0),
         &[
             (0, ((0.0, 0.0), 60000.0, 0.0, [0.95, 0.9, 0.7, 1.0])),
@@ -4127,4 +4129,127 @@ fn vector_style_raster_between() {
     let frame = engine.read_frame().expect("a headless frame read back");
 
     compare("vector-style-raster-between", &frame);
+}
+
+/// A headless engine with the tests' raster layer, opaque, under what a test adds; none without an adapter
+fn engine_with_a_raster() -> Option<Engine> {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return None;
+        }
+    };
+
+    serve(Rc::new(Server));
+    engine.add_raster(
+        TILES.to_owned(),
+        None,
+        Some(0),
+        Some(19),
+        1.0,
+        1.0,
+        None,
+        None,
+        None,
+        None,
+        None,
+    );
+
+    Some(engine)
+}
+
+/// Two squares of a vector style, an orange one then a blue one over it, as `add_vector_fills` takes them
+const TWO_SQUARES: [(u16, Square); 2] = [
+    (0, ((-3000.0, 2000.0), 16000.0, 0.0, [0.95, 0.6, 0.1, 1.0])),
+    (1, ((5000.0, -4000.0), 14000.0, 0.0, [0.1, 0.4, 0.9, 1.0])),
+];
+
+/// A vector style on one side of a swipe (`setSwipe({ layers: [vectorLayer] })`), a raster layer under it on the whole
+/// canvas: its fills, drawn into pages of its own, stop at the swipe's line (the middle of the canvas), the raster
+/// alone right of it
+#[test]
+fn vector_style_swiped() {
+    let Some(mut engine) = engine_with_a_raster() else {
+        return;
+    };
+    let id = add_vector_fills(&mut engine, &style_layers(&[0, 0]), (10.0, 0.0), &TWO_SQUARES);
+
+    engine.set_swipe(f64::from(WIDTH) / 2.0, false, &[id], &[]);
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("vector-style-swiped", &frame);
+}
+
+/// The stack [a raster layer, a fill layer drawn into the frame, a vector style]: the style's fills, in pages of their
+/// own drawn after the fill layer, are over its green square, not under it with the raster's pages
+#[test]
+fn vector_style_over_a_layer_of_the_frame() {
+    let Some(mut engine) = engine_with_a_raster() else {
+        return;
+    };
+    let green = squares(
+        mercator_center(),
+        &[((2000.0, 6000.0), 12000.0, 0.0, [0.1, 0.7, 0.2, 1.0])],
+    );
+    let fills = engine
+        .add_fills(&green.points, &green.ring_start, &green.polygon_start, &[0], 1)
+        .expect("a fill layer");
+
+    engine.set_feature_style(fills, &fill_style([0.1, 0.7, 0.2, 1.0]), None);
+    add_vector_fills(&mut engine, &style_layers(&[0, 0]), (10.0, 0.0), &TWO_SQUARES);
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("vector-style-over-a-layer-of-the-frame", &frame);
+}
+
+/// A vector style at half its opacity as a whole (`setOpacity`) over a raster layer: the raster shows through its two
+/// squares alike, and where the blue one covers the orange one the orange does not show through it (one image)
+#[test]
+fn vector_style_translucent() {
+    let Some(mut engine) = engine_with_a_raster() else {
+        return;
+    };
+    let id = add_vector_fills(&mut engine, &style_layers(&[0, 0]), (10.0, 0.0), &TWO_SQUARES);
+
+    engine.set_vector_layer_opacity(id, 0.5);
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("vector-style-translucent", &frame);
+}
+
+/// A fill moved by pixels of the screen (`fill-translate-anchor: viewport`) after the camera turned by 40°: the blue
+/// square, the orange one's twin moved 120 pixels to the right of the screen, is still right of it, level with it
+/// (its pages drawn again at the new bearing); moved with the map it would be lower, along the turned east
+#[test]
+fn vector_fill_translated_on_the_screen_after_a_turn() {
+    let Some(mut engine) = engine_with_a_raster() else {
+        return;
+    };
+    let style = r#"[{"id":"0","type":"fill"},{"id":"1","type":"fill","paint":{"fill-translate":[120,0],"fill-translate-anchor":"viewport"}}]"#;
+    let square = ((0.0, 0.0), 8000.0, 0.0);
+
+    add_vector_fills(
+        &mut engine,
+        style,
+        (10.0, 0.0),
+        &[
+            (0, (square.0, square.1, square.2, [0.95, 0.6, 0.1, 1.0])),
+            (1, (square.0, square.1, square.2, [0.1, 0.4, 0.9, 1.0])),
+        ],
+    );
+    draw_loaded(&mut engine);
+    set_camera(&mut engine, CENTER.0, CENTER.1, 10.0, 0.0, 40.0);
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("vector-fill-translated-on-the-screen-after-a-turn", &frame);
 }

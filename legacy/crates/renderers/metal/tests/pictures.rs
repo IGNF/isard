@@ -825,6 +825,101 @@ fn vector_lines() {
     compare(&renderer, &view, &lists, "vector-lines");
 }
 
+/// A vector style of two fill sublayers seen from above at `zoom`, over `raster`, its first `under` sublayers drawn
+/// under the raster in the ground's pages and the whole at `opacity`, compared with `isard-wgpu`'s picture `name`
+fn vector_fills_over_a_raster(squares: &[Square], zoom: f64, (max_z, look): (u8, f32), (under, opacity): (usize, f32), name: &str) {
+    let Some(renderer) = Renderer::new() else {
+        let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
+
+        return;
+    };
+    let gpu = renderer.memory();
+    let mut layer = VectorLayer::new(gpu);
+
+    layer.set_rules(vec![LayerRule::new(layer::Kind::Fill), LayerRule::new(layer::Kind::Fill)]);
+    layer.under = under;
+    layer.opacity = opacity;
+
+    let tile = vector_tile_content(&layer, gpu, mercator_center(), (squares, &[]));
+
+    show_vector_tiles(&mut layer, vec![tile]);
+
+    let mut camera = camera();
+
+    camera.set_view(CENTER.0, CENTER.1, zoom, 0.0, 0.0);
+
+    let view = camera.view();
+    let mut raster = raster_to(gpu, &view, &ReliefTops::default(), max_z);
+
+    raster.look.opacity = look;
+
+    let frame = frame(gpu, (&camera, &view));
+    let mut ground = Ground::in_one_frame(Rc::new(Grid::new(gpu)));
+    // As the map's frame: a translucent layer has pages of its own, drawn over the raster's draw of the ground
+    let alone = (opacity < 1.0).then(|| {
+        let clock = Clock {
+            frame: LOADING_FRAMES + 1,
+            now: 0.0,
+            fade_ms: 0.0,
+        };
+
+        ground
+            .draw(gpu, &ground_view(&view), &mut [&mut raster], None, clock, None, None)
+            .expect("the raster's tiles to draw")
+    });
+    let under_it = if alone.is_some() { None } else { Some(&mut raster) };
+    let index = ground_under((gpu, &mut ground), (&camera, &view), &mut layer, under_it);
+
+    gpu.release();
+    if layer.prepare(&frame) {
+        layer.finish(&frame);
+    }
+    ground.upload(gpu);
+
+    let ground_lists: Vec<DrawList> = alone
+        .into_iter()
+        .chain([index])
+        .map(|k| ground.list(k, &ground_view(&view)))
+        .collect();
+    let mut lists = pages_lists(&ground, index, &layer);
+
+    lists.extend(ground_lists.iter().map(|list| (list, &ground as &dyn Resources)));
+    lists.push((&layer.list, &layer));
+    compare(&renderer, &view, &lists, name);
+}
+
+/// `isard-wgpu`'s `vector_style_translucent`: a vector style at half its opacity as a whole, its pages drawn by a draw
+/// of the ground of their own over the raster's
+#[test]
+fn vector_style_translucent() {
+    vector_fills_over_a_raster(
+        &[
+            (0, ((-3000.0, 2000.0), 16000.0, 0.0, [0.95, 0.6, 0.1, 1.0])),
+            (1, ((5000.0, -4000.0), 14000.0, 0.0, [0.1, 0.4, 0.9, 1.0])),
+        ],
+        10.0,
+        (19, 1.0),
+        (0, 0.5),
+        "vector-style-translucent",
+    );
+}
+
+/// `isard-wgpu`'s `vector_style_raster_between`: a style's background drawn under a half opaque raster layer of few
+/// levels in the ground's pages (`Blend::Under`), its other fill over it, the pages those of the ground's own tiles
+#[test]
+fn vector_style_raster_between() {
+    vector_fills_over_a_raster(
+        &[
+            (0, ((0.0, 0.0), 60000.0, 0.0, [0.95, 0.9, 0.7, 1.0])),
+            (1, ((3000.0, -2000.0), 8000.0, 0.0, [0.1, 0.4, 0.9, 1.0])),
+        ],
+        11.0,
+        (8, 0.5),
+        (1, 1.0),
+        "vector-style-raster-between",
+    );
+}
+
 /// `isard-wgpu`'s `vector_lines_over_relief`: `vector_lines`' style over the hill's relief and a raster, its fill and
 /// its lines drawn into the ground's pages composed under them (`renderer::draping`), each from its page's own view
 #[test]
