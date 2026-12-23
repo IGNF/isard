@@ -8,16 +8,9 @@ import { GeoMap } from 'isard';
 import { element } from '../shared/page.ts';
 import { CAMERA, TILESET } from '../shared/splats.ts';
 
-// `#small`, for the visual tests: a few thousand splats served next to the page (tests/visual/data, made by
-// `python3 scripts/test/visual-tiles3d-data.py`), on no basemap
-const small = location.hash === '#small';
-const map = await GeoMap.create(element('map'), {
-  ...(small ? { center: [2.3488, 48.853] as [number, number], zoom: 19, pitch: 55, bearing: 20 } : CAMERA),
-  basemap: small ? 'none' : 'osm-positron',
-  projection: 'mercator',
-});
+const map = await GeoMap.create(element('map'), { ...CAMERA, basemap: 'osm-positron', projection: 'mercator' });
 
-const splats = map.addTiles3d({ url: small ? '/data/splats-small/tileset.json' : TILESET });
+const splats = map.addTiles3d({ url: TILESET });
 
 map.on('render', () => {
   const s = splats.stats();
