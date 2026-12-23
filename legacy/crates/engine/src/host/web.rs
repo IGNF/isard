@@ -491,22 +491,3 @@ async fn fetch_response(request: &TileRequest<'_>) -> Result<web_sys::Response, 
 async fn body(response: &web_sys::Response) -> Result<web_sys::Blob, JsValue> {
     JsFuture::from(response.blob()?).await?.dyn_into()
 }
-
-/// The error of a request refused (`setAllowedOrigins`): final, never asked again
-pub const REFUSED: &str = "isard: outside the allowed origins";
-
-/// Whether a failure is a refusal: the engine's (`REFUSED`), or a worker's (the page's `refusedError`, as its text)
-#[must_use]
-pub fn is_refused(error: &str) -> bool {
-    error.contains("outside the allowed origins")
-}
-
-/// A Fetch Priority by the name the page's loaders and the 3D Tiles' loading give it (`"high"`, `"low"`)
-#[must_use]
-pub fn priority(name: &str) -> Priority {
-    match name {
-        "high" => Priority::High,
-        "low" => Priority::Low,
-        _ => Priority::Auto,
-    }
-}

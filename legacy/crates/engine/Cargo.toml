@@ -7,7 +7,7 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "isard's engine without a GPU: its host (clock, tasks, network, images), what both renderers drive"
+description = "isard's engine without a GPU: what both renderers drive, a raster source's host (its requests, its images)"
 
 [dependencies]
 isard-core = { path = "../core" }
@@ -26,8 +26,8 @@ isard-scene = { path = "../scene" }
 isard-geodesy = { path = "../../../crates/domain/geodesy" }
 # The camera and its view (`isard_map::camera`)
 isard-map = { path = "../../../crates/domain/map" }
-# A network's answer (`isard_system::Answer`) natively, a blank tile's fingerprint (`fnv1a`); the page's request rules in
-# a browser (below)
+# The clock, the console and the image decoder of the platform (`Clock`, `ImageDecode`), a blank tile's fingerprint
+# (`fnv1a`); the page's request rules in a browser, the frame's thread's tasks and its network natively (below)
 isard-system = { path = "../../../crates/systems/system" }
 glam.workspace = true
 wasm-bindgen.workspace = true
@@ -46,7 +46,6 @@ web-sys = { version = "0.3.106", features = [
   "Headers",
   "ImageBitmap",
   "ImageBitmapOptions",
-  "Performance",
   "PremultiplyAlpha",
   "RequestCache",
   "RequestInit",

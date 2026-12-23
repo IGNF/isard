@@ -1,12 +1,13 @@
 //! What isard asks of the outside world, and how the browser and a native application give it.
 //!
 //! - `ports`: the traits the other crates call, without knowing where they run: `Fetch` (the bytes at a URL), `Clock`
-//!   (a wait), `Tasks` (work away from the frame's thread), `ImageDecode` (an encoded image decoded off the frame's
+//!   (the time and a wait), `Tasks` (work away from the frame's thread), `ImageDecode` (an encoded image decoded off the frame's
 //!   thread) and `VideoDecode` (a video's frame at a time). The last decided in `docs/contribute/target.md` (`Cache`) comes with its first user.
 //! - `web` (feature `web`): the browser's, from a page or a worker: `fetch` with the page's request rules, `setTimeout`,
-//!   `createImageBitmap` (`web::images`).
+//!   `performance.now()`, `createImageBitmap` (`web::images`), the console (`web::console`).
 //! - `native` (feature `native`): HTTPS on the calling thread with a cache on disk, the thread's own sleep, `Tasks` on
-//!   threads, images decoded on threads (`native::images`), a video file's frames from the operating system's
+//!   threads, images decoded on threads (`native::images`), the tasks, the clock and the network of a thread that never waits
+//!   (`native::local`: the application's, which draws), the standard error (`native::console`), a video file's frames from the operating system's
 //!   decoder (`native::video`: `AVFoundation` on Apple's systems, none elsewhere yet).
 //! - `url`: a URL resolved against the document holding it (a tileset's content, an OGC API's links).
 //!

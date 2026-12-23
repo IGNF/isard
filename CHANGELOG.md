@@ -95,6 +95,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The clock, the tasks of the frame's thread and the console are `isard-system`'s, no longer the legacy engine's host
+  (`isard_engine::host`): the `Clock` port reads the time too (`now`, milliseconds on a monotonic clock), natively
+  `isard_system::native::local` holds what a thread that never waits asks (`spawn`, `run_tasks`, `Local`, `Abort`,
+  `LocalNetwork`, formerly `host::native::Network`, and `LocalFetch`) and `native::console` the standard error, in a
+  browser `web::console`. A native application imports `run_tasks`, `Abort`, `LocalFuture` and `LocalNetwork` from
+  there. The host's own `block_on` is gone (`isard_system::native::block_on`).
+
 - `addMilitarySymbols` takes its symbols' images through a contract, `provider` (`MilitarySymbolProvider`: a symbol
   code, a size and the symbol's fields in; an RGBA image and its anchor out), asked once per symbol as MapLibre asks
   for a style's missing image, in place of `milsymbol`. milsymbol is its web implementation:
