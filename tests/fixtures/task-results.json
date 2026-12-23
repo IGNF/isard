@@ -14,6 +14,32 @@
     "aborted": false,
     "transferred": 0
   },
+  "a 3D Tiles content with Draco geometry and a KTX2 image": {
+    "words": ["1", "9"],
+    "attached": [
+      {
+        "format": 33776,
+        "levels": [
+          {
+            "width": 4,
+            "height": 4,
+            "data": [0, 0, 0, 0, 0, 0, 0, 0]
+          }
+        ]
+      }
+    ],
+    "transferred": 2
+  },
+  "a 3D Tiles content, its tile's opaque image compressed": {
+    "words": ["10"],
+    "attached": ["bitmap"],
+    "transferred": 2
+  },
+  "a glTF binary model with Draco geometry": {
+    "words": ["1", "6"],
+    "attached": [],
+    "transferred": 1
+  },
   "a glTF binary model": {
     "words": ["5"],
     "attached": ["bitmap"],

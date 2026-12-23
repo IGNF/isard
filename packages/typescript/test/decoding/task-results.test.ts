@@ -185,7 +185,55 @@ test('each kind of task gives what it gave before the two protocols became one',
   });
   await record('a 3D Tiles content whose download fails', run({ kind: 'tiles3d', input: Uint8Array.of(3) }));
   tiles3dWasm.downloadTiles3dContent.mockImplementation(async () => new Uint8Array([1, 2, 3]));
+
+  // Draco geometry, a KTX2 image, an opaque image compressed (slice 27.2c moved them into the 3D Tiles module)
+  tiles3dWasm.dracoRequests.mockImplementation(() => [{ mesh: 0, primitive: 1, data: new Uint8Array(1), position: 0 }]);
+  tiles3dWasm.runTiles3dTask.mockImplementation((_input, _bytes, draco) => ({
+    words: BigUint64Array.of(BigInt((draco as unknown[]).length), 9n),
+    images: [{ data: new Uint8Array([3]), mime: 'image/ktx2' }],
+    compress: false,
+  }));
+  await record(
+    'a 3D Tiles content with Draco geometry and a KTX2 image',
+    run({ kind: 'tiles3d', input: Uint8Array.of(5) }),
+  );
+  tiles3dWasm.dracoRequests.mockImplementation(() => []);
+
+  handleMessage(
+    { type: 'modules', modules: {}, formats: { astc: false, bptc: false, etc: false, s3tc: true } } as TaskRequest,
+    () => undefined,
+  );
+  tiles3dWasm.compressImage.mockImplementationOnce((_pixels, width, height, format) => ({
+    format,
+    levels: [{ width, height, data: new Uint8Array(8) }],
+  }));
+  tiles3dWasm.runTiles3dTask.mockImplementation(() => ({
+    words: BigUint64Array.of(10n),
+    images: [{ data: new Uint8Array([4]), mime: 'image/jpeg' }],
+    compress: true,
+  }));
+  await record(
+    "a 3D Tiles content, its tile's opaque image compressed",
+    run({ kind: 'tiles3d', input: Uint8Array.of(6) }),
+  );
+  handleMessage(
+    { type: 'modules', modules: {}, formats: { astc: false, bptc: false, etc: false, s3tc: false } } as TaskRequest,
+    () => undefined,
+  );
   tiles3dWasm.runTiles3dTask.mockImplementation(() => ({ words: BigUint64Array.of(1n), images: [], compress: false }));
+
+  tiles3dWasm.dracoRequests.mockImplementationOnce(() => [
+    { mesh: 2, primitive: 0, data: new Uint8Array(1), position: 0 },
+  ]);
+  tiles3dWasm.decodeModel.mockImplementationOnce((_bytes, draco) => ({
+    words: BigUint64Array.of(BigInt((draco as unknown[]).length), 6n),
+    images: [],
+    compress: false,
+  }));
+  await record(
+    'a glTF binary model with Draco geometry',
+    run({ kind: 'model', format: 'glb', url: 'https://example.org/d.glb' }),
+  );
 
   tiles3dWasm.decodeModel.mockImplementation(() => ({
     words: BigUint64Array.of(5n),
