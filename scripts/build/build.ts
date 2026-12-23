@@ -58,7 +58,7 @@ const MODULES: { name: string; crate: string; cargo: string[]; bindgen?: string[
     name: 'isard_tiles3d',
     crate: 'isard_bindings_tiles3d',
     cargo: ['-p', 'isard-bindings-tiles3d'],
-    why: "a 3D tile's content decoded for the GPU in the decoding workers, loaded with the first tile",
+    why: "a 3D tile's content or a glTF model downloaded, decoded and its images prepared for the GPU in one call, in the decoding workers, loaded with the first tile",
   },
   {
     name: 'isard_sog',
@@ -71,13 +71,13 @@ const MODULES: { name: string; crate: string; cargo: string[]; bindgen?: string[
     name: 'isard_draco',
     crate: 'isard_bindings_draco',
     cargo: ['-p', 'isard-bindings-draco'],
-    why: "Draco geometry decoded (isard-graphic-engine's draco-core, through bindings/draco), in the decoding workers, with the first tile that has some",
+    why: "the 3D Tiles module with Draco geometry decoded (isard-graphic-engine's draco-core, through bindings/draco), in the decoding workers, with the first file the 3D Tiles module hands over for it",
   },
   {
     name: 'isard_ktx2',
     crate: 'isard_bindings_ktx2',
     cargo: ['-p', 'isard-bindings-ktx2'],
-    why: "KTX2 images transcoded for the GPU (isard-graphic-engine's basisu, through bindings/ktx2), in the decoding workers, with the first KTX2 image",
+    why: "the 3D Tiles module with KTX2 images transcoded for the GPU (isard-graphic-engine's basisu) and Draco geometry decoded (through bindings/ktx2), in the decoding workers, with the first file the 3D Tiles module hands over for its KTX2 images",
   },
   {
     name: 'isard_collada',

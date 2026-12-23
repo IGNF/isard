@@ -7,19 +7,13 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "The KTX2 module (isard_ktx2_bg.wasm): KTX2 images (Basis Universal) transcoded for the GPU by isard-graphic-engine for the decoding workers, loaded with the first KTX2 image"
+description = "The KTX2 module (isard_ktx2_bg.wasm): the 3D Tiles module with KTX2 images transcoded (basisu) and Draco geometry decoded, loaded by the decoding workers with the first file that has KTX2 images"
 
-# One WebAssembly file, built by scripts/build/build.ts and fetched by the decoding workers
 [lib]
 crate-type = ["cdylib"]
 
 [dependencies]
-isard-graphic-engine = { path = "../../crates/technique/graphic-engine", features = ["ktx2"] }
-# The block format of a transcoded image, written as the WebGL constant the page uploads
-isard-rhi = { path = "../../crates/systems/rhi" }
-# A texture given back as a JavaScript object with its levels' bytes
-js-sys.workspace = true
-wasm-bindgen.workspace = true
+isard-bindings-tiles3d = { path = "../tiles3d", features = ["ktx2"] }
 
 [lints]
 workspace = true

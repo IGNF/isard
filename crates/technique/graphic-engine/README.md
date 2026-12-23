@@ -36,8 +36,8 @@ The backends walk the graph on their API today (`legacy/crates/renderers/wgpu`'s
 `legacy/crates/renderers/metal`'s `draw`): the frame function that drives both comes to `renderer` with the vector
 tiles' renderer (slice 5 of the migration).
 
-Features: `animation` (the rig read, else a model at rest), `draco`, `ktx2` (in the browser, each its own module:
-[`bindings/draco`](../../../bindings/draco/), [`bindings/ktx2`](../../../bindings/ktx2/)). COLLADA is read with
+Features: `animation` (the rig read, else a model at rest), `draco`, `ktx2` (in the browser, each a build of the 3D Tiles
+module: [`bindings/draco`](../../../bindings/draco/), [`bindings/ktx2`](../../../bindings/ktx2/)). COLLADA is read with
 `quick-xml` (without its encodings: COLLADA is UTF-8), the reader that streams events with the least code; in the
 browser it is its own module too, [`bindings/collada`](../../../bindings/collada/), so that the 3D Tiles module does
 not carry it. Its other modules (the rest of `scene`

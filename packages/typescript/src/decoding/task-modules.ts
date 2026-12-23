@@ -6,7 +6,7 @@
 
 import { request } from '../util/fetch.ts';
 import { type RequestRules, type RulesTaker, requestRules, sendRules, setRequestRules } from '../util/requests.ts';
-import type { TextureFormats } from '../wasm/isard_ktx2.js';
+import type { TextureFormats } from '../wasm/isard_tiles3d.js';
 import type { TaskModules, TaskResult } from './tasks.ts';
 
 /** A task running: its number, the signal its cancellation aborts, and `more` to answer before its end (an IFC

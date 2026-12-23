@@ -30,7 +30,7 @@
     ],
     "transferred": 2
   },
-  "a 3D Tiles content, its tile's opaque image compressed": {
+  "a 3D Tiles content asking for compression, its image's sides not multiples of 4: a bitmap": {
     "words": ["10"],
     "attached": ["bitmap"],
     "transferred": 2

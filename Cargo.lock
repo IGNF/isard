@@ -891,9 +891,7 @@ dependencies = [
 name = "isard-bindings-draco"
 version = "2.38.1"
 dependencies = [
- "isard-graphic-engine",
- "js-sys",
- "wasm-bindgen",
+ "isard-bindings-tiles3d",
 ]
 
 [[package]]
@@ -963,10 +961,7 @@ dependencies = [
 name = "isard-bindings-ktx2"
 version = "2.38.1"
 dependencies = [
- "isard-graphic-engine",
- "isard-rhi",
- "js-sys",
- "wasm-bindgen",
+ "isard-bindings-tiles3d",
 ]
 
 [[package]]
@@ -1067,6 +1062,7 @@ version = "2.38.1"
 dependencies = [
  "isard-graphic-engine",
  "isard-layers",
+ "isard-rhi",
  "isard-system",
  "js-sys",
  "wasm-bindgen",

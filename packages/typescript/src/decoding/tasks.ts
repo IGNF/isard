@@ -9,14 +9,14 @@
 import type { GeometryKind } from '../data/columns.ts';
 import type { FeatureFileRead, FeatureFileSource } from '../data/files.ts';
 import type { RequestRules } from '../util/requests.ts';
-import type { CompressedTexture, TextureFormats } from '../wasm/isard_ktx2.js';
+import type { CompressedTexture, TextureFormats } from '../wasm/isard_tiles3d.js';
 
 /** web-ifc's build used by default (`ModelOptions.webIfc`): its module (`web-ifc-api.js`) and its WebAssembly
  * (`web-ifc.wasm`), which `isard assets` copies to self-host them */
 export const WEB_IFC = 'https://cdn.jsdelivr.net/npm/web-ifc@0.0.78/';
 
-/** An image a worker prepared for the GPU, by its index in a mesh's images: decoded (a bitmap), compressed in BC1 or
- * ETC1 or KTX2 transcoded (a texture), or null where it could not be read */
+/** An image the 3D Tiles module prepared for the GPU in a worker, by its index in a mesh's images: decoded (a bitmap),
+ * compressed in BC1 or ETC1 or KTX2 transcoded (a texture), or null where it could not be read */
 export type PreparedImage = ImageBitmap | CompressedTexture | null;
 
 /** One storey of an IFC file as the worker meshed it: its index in the summary's storeys; the summary
@@ -51,11 +51,12 @@ export interface DecodedImage {
 
 /** Where a worker loads each wasm module from (absolute URLs), each with the first task that needs it */
 export interface TaskModules {
-  /** `isard_tiles3d_bg.wasm`: 3D Tiles contents, glTF binaries */
+  /** `isard_tiles3d_bg.wasm`: 3D Tiles contents, glTF binaries, downloaded, decoded, their images prepared */
   tiles3d: string;
-  /** `isard_draco_bg.wasm`: a content's Draco geometry */
+  /** `isard_draco_bg.wasm`: the 3D Tiles module with Draco geometry decoded, for the files it hands over */
   draco: string;
-  /** `isard_ktx2_bg.wasm`: KTX2 images transcoded for the GPU */
+  /** `isard_ktx2_bg.wasm`: the 3D Tiles module with KTX2 images transcoded and Draco geometry, for the files it hands
+   * over */
   ktx2: string;
   /** `isard_collada_bg.wasm`: a COLLADA model */
   collada: string;
@@ -65,7 +66,7 @@ export interface TaskModules {
   points: string;
   /** `isard_potree_bg.wasm`: a Potree `BROTLI` node */
   potree: string;
-  /** `isard_sog_bg.wasm`: a SOG file of Gaussian splats */
+  /** `isard_sog_bg.wasm`: the 3D Tiles module with SOG files of Gaussian splats read, for the files it hands over */
   sog: string;
   /** `isard_grid_bg.wasm`: files of grids, the street wind */
   grid: string;

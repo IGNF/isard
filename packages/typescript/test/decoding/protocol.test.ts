@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { TaskReply, TaskRequest } from '../../src/decoding/tasks.ts';
 import {
+  bitmap,
   colladaWasm,
   dracoWasm,
   ifcWasm,
@@ -12,6 +13,7 @@ import {
   pointsWasm,
   potreeWasm,
   setGlobals,
+  taskOutput,
   tiles3dWasm,
 } from '../shared/fakes.ts';
 
@@ -110,9 +112,8 @@ beforeEach(() => {
   fetches.length = 0;
   respond = async () => new Response(new Uint8Array([1, 2, 3]));
   tiles3dWasm.runTiles3dTask.mockClear();
-  tiles3dWasm.decodeModel.mockClear();
-  tiles3dWasm.runTiles3dTask.mockImplementation(() => ({ words: BigUint64Array.of(1n), images: [], compress: false }));
-  tiles3dWasm.downloadTiles3dContent.mockImplementation(async () => new Uint8Array([1, 2, 3]));
+  tiles3dWasm.runModelTask.mockClear();
+  tiles3dWasm.runTiles3dTask.mockImplementation(async () => taskOutput(1n));
 });
 
 describe('decoding worker', () => {
@@ -134,7 +135,7 @@ describe('decoding worker', () => {
         sog: 'https://example.org/isard_sog_bg.wasm',
         grid: 'https://example.org/isard_grid_bg.wasm',
       },
-      formats: { astc: false, bptc: false, etc: false, s3tc: false },
+      formats: { astc: false, bptc: false, etc: false, s3tc: true },
     });
     expect(tiles3dWasm.init).toHaveBeenCalledTimes(compiled);
     task(1);
@@ -147,88 +148,67 @@ describe('decoding worker', () => {
     expect(ktx2Wasm.init).not.toHaveBeenCalled();
   });
 
-  test("a content's Draco geometry decoded by the Draco module, then the task run with it by the 3D Tiles module", async () => {
-    const request = { mesh: 0, primitive: 1, data: new Uint8Array([1]), position: 0 };
+  test("a task run in one call of the 3D Tiles module with its abort signal and the GPU's formats", async () => {
+    task(2);
 
-    tiles3dWasm.dracoRequests.mockImplementationOnce(() => [request]);
+    const [answer] = await answered(1);
+    const [input, signal, formats, content] = tiles3dWasm.runTiles3dTask.mock.calls.at(-1) ?? [];
+
+    expect(input).toEqual(new Uint8Array([2]));
+    expect(signal).toBeInstanceOf(AbortSignal);
+    expect(formats).toEqual({ astc: false, bptc: false, etc: false, s3tc: true });
+    expect(content).toBeUndefined();
+    expect(answer?.message).toEqual({
+      type: 'result',
+      task: 'tiles3d',
+      id: 2,
+      words: BigUint64Array.of(1n),
+      attached: [],
+    });
+    expect(answer?.transfer.length).toBe(1);
+  });
+
+  test('a content with Draco geometry handed to the Draco module, which runs the same task on its bytes', async () => {
+    const content = new Uint8Array([7]);
+
+    tiles3dWasm.runTiles3dTask.mockImplementationOnce(async () => ({ module: 'draco', content }));
     task(8);
-    await answered(1);
+
+    const [answer] = await answered(1);
 
     expect(dracoWasm.init).toHaveBeenCalledTimes(1);
     expect(fetches.map(({ url }) => url)).toContain('https://example.org/isard_draco_bg.wasm');
-    expect(dracoWasm.decodeDraco).toHaveBeenLastCalledWith(request);
-    expect(tiles3dWasm.runTiles3dTask.mock.calls[0]?.[2]).toEqual([
-      { mesh: 0, primitive: 1, positions: new Float32Array(9) },
-    ]);
+    expect(dracoWasm.runTiles3dTask.mock.calls.at(-1)?.[0]).toEqual(new Uint8Array([8]));
+    expect(dracoWasm.runTiles3dTask.mock.calls.at(-1)?.[3]).toBe(content);
+    expect(answer?.message).toMatchObject({ type: 'result', task: 'tiles3d', id: 8, words: BigUint64Array.of(3n) });
+    expect(ktx2Wasm.init).not.toHaveBeenCalled();
   });
 
-  test('a KTX2 image transcoded by the KTX2 module for the formats the GPU reads, its levels transferred', async () => {
-    const data = new Uint8Array([0xab]);
-
-    tiles3dWasm.runTiles3dTask.mockImplementation(() => ({
-      words: BigUint64Array.of(1n),
-      images: [{ data, mime: 'image/ktx2' }],
-      compress: true,
-    }));
+  test('a content with KTX2 images handed to the KTX2 module, its images and levels transferred', async () => {
+    tiles3dWasm.runTiles3dTask.mockImplementationOnce(async () => ({ module: 'ktx2', content: new Uint8Array([9]) }));
     task(9);
 
     const [answer] = await answered(1);
 
     expect(ktx2Wasm.init).toHaveBeenCalledTimes(1);
     expect(fetches.map(({ url }) => url)).toContain('https://example.org/isard_ktx2_bg.wasm');
-    expect(ktx2Wasm.transcodeKtx2).toHaveBeenLastCalledWith(data, {
-      astc: false,
-      bptc: false,
-      etc: false,
-      s3tc: false,
-    });
     expect(answer?.message).toMatchObject({ type: 'result', task: 'tiles3d', id: 9, attached: [{ format: 0x83f0 }] });
     expect(answer?.transfer.length).toBe(2);
   });
 
-  test("a task's content downloaded by the module, aborted with the job; words without a content answered as they are", async () => {
-    const missing = BigUint64Array.of(2n);
-
-    tiles3dWasm.downloadTiles3dContent.mockImplementation(async () => missing);
-    task(3);
-
-    const [answer] = await answered(1);
-    const signal = tiles3dWasm.downloadTiles3dContent.mock.calls.at(-1)?.[1];
-
-    expect(signal).toBeInstanceOf(AbortSignal);
-    expect(answer?.message).toEqual({ type: 'result', task: 'tiles3d', id: 3, words: missing, attached: [] });
-    expect(answer?.transfer).toEqual([missing.buffer]);
-    expect(tiles3dWasm.runTiles3dTask).not.toHaveBeenCalled();
-  });
-
-  test("a tile's image becomes a bitmap, its words and bitmap transferred", async () => {
-    tiles3dWasm.runTiles3dTask.mockImplementation(() => ({
-      words: BigUint64Array.of(1n),
-      images: [{ data: new Uint8Array([9]), mime: 'image/png' }],
-      compress: false,
-    }));
-    task(5);
-
-    const [answer] = await answered(1);
-
-    expect(answer?.message).toMatchObject({ type: 'result', task: 'tiles3d' });
-    expect(answer?.transfer.length).toBe(2);
-  });
-
   test('a failed download is answered as an error, not aborted', async () => {
-    tiles3dWasm.downloadTiles3dContent.mockImplementation(async () => {
+    tiles3dWasm.runTiles3dTask.mockImplementation(async () => {
       throw new Error('isard: 6.b3dm: HTTP 500');
     });
     task(6);
 
     const [answer] = await answered(1);
 
-    expect(answer?.message).toMatchObject({ type: 'error', id: 6, aborted: false });
-    expect(tiles3dWasm.runTiles3dTask).not.toHaveBeenCalled();
+    expect(answer?.message).toEqual({ type: 'error', id: 6, error: 'Error: isard: 6.b3dm: HTTP 500', aborted: false });
   });
 
   test('an abort cancels that task only, answered as aborted', async () => {
-    tiles3dWasm.downloadTiles3dContent.mockImplementation(
+    tiles3dWasm.runTiles3dTask.mockImplementation(
       (_input, signal) =>
         new Promise((_, reject) =>
           signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))),
@@ -242,35 +222,19 @@ describe('decoding worker', () => {
     const [answer] = await answered(1);
 
     expect(answer?.message).toMatchObject({ type: 'error', id: 7, aborted: true });
-    expect(tiles3dWasm.downloadTiles3dContent.mock.calls.at(-1)?.[1].aborted).toBe(false);
+    expect(tiles3dWasm.runTiles3dTask.mock.calls.at(-1)?.[1].aborted).toBe(false);
     send({ type: 'cancel', id: 99 });
     send({ type: 'cancel', id: 8 });
     expect((await answered(2))[1]?.message).toMatchObject({ id: 8, aborted: true });
   });
 
-  test('a decoding failure is answered as an error', async () => {
-    tiles3dWasm.runTiles3dTask.mockImplementation(() => {
-      throw new Error('bad glb');
-    });
-    task(9);
-
-    const [answer] = await answered(1);
-
-    expect(answer?.message).toEqual({ type: 'error', id: 9, error: 'Error: bad glb', aborted: false });
-  });
-
-  test("a model's glTF binary fetched at its priority, read by the module into words, its images prepared", async () => {
-    tiles3dWasm.decodeModel.mockImplementationOnce(() => ({
-      words: BigUint64Array.of(5n),
-      images: [{ data: new Uint8Array([9]), mime: 'image/png' }],
-      compress: false,
-    }));
+  test("a model's glTF binary run in one call of the 3D Tiles module, its words and images transferred", async () => {
+    tiles3dWasm.runModelTask.mockImplementationOnce(async () => taskOutput(5n, [bitmap()]));
     load(4);
 
     const [answer] = await answered(1);
 
-    expect(fetches.at(-1)?.url).toBe('4.glb');
-    expect(fetches.at(-1)?.init.priority).toBe('high');
+    expect(new TextDecoder().decode(tiles3dWasm.runModelTask.mock.calls.at(-1)?.[0])).toBe('glb 4.glb');
     expect(answer?.message).toMatchObject({ type: 'result', task: 'model', id: 4, words: BigUint64Array.of(5n) });
     expect(answer?.transfer.length).toBe(2);
   });
@@ -310,7 +274,7 @@ describe('COLLADA models', () => {
     expect(answer?.message).toEqual({ type: 'result', task: 'model', id: 20, words: new BigUint64Array(2) });
     expect(answer?.transfer).toHaveLength(1);
     // The 3D Tiles module is not needed for it
-    expect(tiles3dWasm.decodeModel).not.toHaveBeenCalled();
+    expect(tiles3dWasm.runModelTask).not.toHaveBeenCalled();
     expect(fetches.some(({ url }) => url.includes('isard_tiles3d'))).toBe(false);
   });
 
@@ -439,7 +403,7 @@ describe('IFC models', () => {
       kept: true,
     });
     // Neither the 3D Tiles module nor the COLLADA one is needed for it
-    expect(tiles3dWasm.decodeModel).not.toHaveBeenCalled();
+    expect(tiles3dWasm.runModelTask).not.toHaveBeenCalled();
     expect(colladaWasm.decodeCollada).not.toHaveBeenCalled();
     send({ type: 'forget', id: 30 });
   });
