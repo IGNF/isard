@@ -1,5 +1,5 @@
 //! The browser's ports, from a page or a worker alike: `fetch` with the page's request rules (`rules`), `setTimeout`,
-//! `performance.now()`, `createImageBitmap` (`images`), the console (`console`). A request is aborted by its caller's `AbortSignal`, past its `Timeout`, or when its future is dropped.
+//! `performance.now()`, `createImageBitmap` (`images`), the console (`console`), the page's task host (`tasks`). A request is aborted by its caller's `AbortSignal`, past its `Timeout`, or when its future is dropped.
 //!
 //! No Rust closure is handed to the browser to call later: the timers call the `AbortController`'s own `abort`, bound
 //! to it, so that nothing of this module's instance is called once the module is started again after a trap
@@ -8,6 +8,7 @@
 pub mod console;
 pub mod images;
 pub mod rules;
+pub mod tasks;
 
 use crate::ports::clock::Clock;
 use crate::ports::fetch::{Fetch, FetchError, IntoBytes, Priority, Request, has_body};

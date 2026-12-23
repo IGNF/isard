@@ -95,20 +95,25 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
-- A layer has one contract, `isard_map::map::layer::Layer` (Rust only): its update before a frame (`update`, given
-  the frame and the map's budgets), its lists (`list`, `stages`, `dispatches`), what the map's memory budget asks it
-  (`held`, `unloadable`, `unload`) and what it tells of itself. The legacy engine's `LayerState` and `SceneLayer` are
-  gone (`isard_engine::layer` keeps `DynLayer` and `delegate_state!`), each layer of `isard-layers` implements the
-  trait in its own module, and the trait moved from `isard_map::map::layers` (which keeps `Layers` and `Rank`); an
-  implementation names the relief's altitudes it reads (`type Altitudes`). `SceneLayer::prepare` and
-  `prepare_loading` are one `update(frame, loading)` (`FrameLoading::alone` for a layer drawn without a map);
-  `list` gives `None` for a layer its host draws itself. `Map::add_point_cloud` of the legacy engine takes how its
-  host holds the layer (`hold`) instead of a `From` implementation.
-- The budgets the layers share are the graphic engine's (`isard_graphic_engine::streaming::budgets`: `Memory`,
-  `Unloadable`, `over_budget`, `Resident`, `LoadingProfile`, `MEMORY_BUDGET`, `MIN_TILES_BUDGET`, `tiles_budget`),
-  no longer `isard_core::loading`, `isard_engine::loading` and `isard_engine::map`'s constants; what the map tells
-  its layers before a frame (`FrameLoading`) and the tiles it unloads past its budget (`keep_to_budget`) are
-  `isard_map::map::update`. Nothing changes for a page or an application: same numbers, same order of unloading.
+- The engine's tasks on the web go through one host, one protocol and one worker script (slice 27.2a, MapLibre's
+  form). `isard_system::web::tasks::WebTasks` is the web `Tasks` host for the tasks of every kind, built with its
+  task's name; the engine takes the page's side once (`Engine.setTasks(host: TaskHost)`) and gets every result by
+  `taskArrived(task, id, words, attached, last)` or `taskFailed(task, id, error)`. The page's pool is
+  `decoding/task-pool.ts` (`TaskPool`: the least busy worker, the worker of an affinity key, cancellation, the page
+  itself without workers), its protocol `decoding/tasks.ts` (`start`, `cancel`, `forget`, `broadcast`, a result in
+  8-byte words), each task's function in its trade's `worker/` folder. Removed from the engine's module:
+  `setModelTasks`, `setTiles3dTasks`, `setPointCloudTasks`, `setGridTasks`, `setStreetWindTasks`, `modelArrived`,
+  `ifcStoreyArrived`, `modelFailed`, `tiles3dArrived`, `tiles3dFailed`, `pointCloudArrived`, `pointCloudFailed`,
+  `gridsArrived`, `gridsFailed`, `streetWindArrived`, `streetWindFailed` and the interfaces `ModelTaskHost`,
+  `Tiles3dTaskHost`, `PointCloudTaskHost`, `FieldTaskHost` (none was in the package's public entries). The built files
+  keep their names (`decoder.worker.js`, `decoder.page.js`) and the options theirs (`workers`, `workerUrl`). What
+  changes for a page: a wasm module that failed to load in a worker (the 3D Tiles, Draco, KTX2, COLLADA, IFC or SOG
+  module) is loaded again by the next task that needs it, as the point cloud and grid modules already were, instead of
+  failing every later task; a task's input is transferred to its worker, no longer copied a second time; a file of
+  grids, a street wind square, an IFC model and its elements' properties count in a worker's load like the others.
+  Each worker gets one `broadcast` message per kind of task when it starts (an empty state, which no task reads yet).
+  A model task whose input cannot be read now fails in its worker and comes back through `taskFailed`, instead of
+  failing on the page before the task is sent.
 - The clock, the tasks of the frame's thread and the console are `isard-system`'s, no longer the legacy engine's host
   (`isard_engine::host`): the `Clock` port reads the time too (`now`, milliseconds on a monotonic clock), natively
   `isard_system::native::local` holds what a thread that never waits asks (`spawn`, `run_tasks`, `Local`, `Abort`,
@@ -746,6 +751,20 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - The public surface of the packages is frozen: `tests/fixtures/public-surface.json` (each entry of `isard`: names,
   types, members; its subpaths; `<isard-map>`'s attributes; `bun scripts/test/public-surface.ts` records it) and
   `public-surface-python.json` (`isard-map`); a test fails on any difference not recorded.
+- A layer has one contract, `isard_map::map::layer::Layer` (Rust only): its update before a frame (`update`, given
+  the frame and the map's budgets), its lists (`list`, `stages`, `dispatches`), what the map's memory budget asks it
+  (`held`, `unloadable`, `unload`) and what it tells of itself. The legacy engine's `LayerState` and `SceneLayer` are
+  gone (`isard_engine::layer` keeps `DynLayer` and `delegate_state!`), each layer of `isard-layers` implements the
+  trait in its own module, and the trait moved from `isard_map::map::layers` (which keeps `Layers` and `Rank`); an
+  implementation names the relief's altitudes it reads (`type Altitudes`). `SceneLayer::prepare` and
+  `prepare_loading` are one `update(frame, loading)` (`FrameLoading::alone` for a layer drawn without a map);
+  `list` gives `None` for a layer its host draws itself. `Map::add_point_cloud` of the legacy engine takes how its
+  host holds the layer (`hold`) instead of a `From` implementation.
+- The budgets the layers share are the graphic engine's (`isard_graphic_engine::streaming::budgets`: `Memory`,
+  `Unloadable`, `over_budget`, `Resident`, `LoadingProfile`, `MEMORY_BUDGET`, `MIN_TILES_BUDGET`, `tiles_budget`),
+  no longer `isard_core::loading`, `isard_engine::loading` and `isard_engine::map`'s constants; what the map tells
+  its layers before a frame (`FrameLoading`) and the tiles it unloads past its budget (`keep_to_budget`) are
+  `isard_map::map::update`. Nothing changes for a page or an application: same numbers, same order of unloading.
 
 ### Added
 

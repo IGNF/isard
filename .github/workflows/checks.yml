@@ -48,7 +48,8 @@ jobs:
     needs: tested
     if: ${{ !cancelled() && needs.tested.outputs.tree != 'tested' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # Build ~13 min, typecheck ~6, tests ~8 on the hosted runner: 30 was reached (#775)
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       # The toolchain of rust-toolchain.toml (components and target included)

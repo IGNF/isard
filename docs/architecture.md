@@ -88,14 +88,15 @@ and `legacy/crates/core` for the vector tiles module), typed in the generated de
   some layers still keep their own wgpu pipelines behind the `Layer` trait (`legacy/crates/renderers/wgpu/src/layer.rs`), a
   part of the frame the scene places but does not describe yet ([#501](https://github.com/IGNF/isard/issues/501)).
 
-Two ports are injected by the page. The 3D Tiles contents are loaded as tasks (`isard_system::Tasks`), given by
-`setTiles3dTasks` (`render/layers/tiles3d/bindings.rs`): each task (`crates/domain/layers/src/city/tiles3d/task.rs`)
-runs on the SDK's decoding workers through the 3D Tiles module (`bindings/tiles3d`), or on the page without them
-(`src/decoding/page-decoder.ts`, which loads `decoder.page.js`, a file beside the workers, with the first content or
-model), and comes back by `tiles3dArrived`. The point clouds' tasks go the same way (`setPointCloudTasks`, the point
-cloud module's `runPointCloudTask`, back by `pointCloudArrived`). The raster tiles whose edges are read go through the
+Two ports are injected by the page. The engine's tasks (`isard_system::Tasks`: the 3D Tiles contents, the point
+clouds' nodes, the model files, the files of grids, the street wind's squares) run on one host the page gives once,
+`setTasks` (`render/layers/tasks.rs`): each kind of task gets that host with its name
+(`isard_system::web::tasks::WebTasks`), and a task (`crates/domain/layers/src/city/tiles3d/task.rs` for a 3D Tiles
+content) runs on the SDK's task workers through the module of its name (`bindings/tiles3d`, `bindings/points`), or on
+the page without them (`src/decoding/task-pool.ts` then loads `decoder.page.js`, a file beside the workers, with the
+first task), and comes back by `taskArrived` or `taskFailed`. The raster tiles whose edges are read go through the
 loader the page hands the engine, `setTileLoader`, which the engine knows as a `TileLoaderLike` (`decodeImage`,
-`abort`; the SDK's implementation is the pool of decoding workers, `src/decoding/loader.ts`). Natively
+`abort`; the SDK's implementation is the same pool, `src/decoding/task-pool.ts`). Natively
 the same tasks run on the application's threads, which fetch the contents through its host's network. Its other needs of its host
 are behind ports of the same kind ([the engine's host](#the-engine-s-host)).
 
@@ -304,7 +305,7 @@ Two workers keep the heavy work off the main thread:
   textures compressed for the GPU (BC1 or ETC1, `crates/technique/graphic-engine/src/formats/texture.rs`), and the point clouds' tasks
   with the point cloud module (`isard-layers::lidar::task`: heads, hierarchy pages, files, nodes). It transfers GPU-ready arrays back: the main thread only uploads them.
 
-Their messages are typed in `src/decoding/basemap/protocol.ts` and `src/decoding/protocol.ts`; the request headers of
+Their messages are typed in `src/decoding/basemap/protocol.ts` and `src/decoding/tasks.ts`; the request headers of
 the page's request rules (`src/util/requests.ts`) are sent to them, and to the engine: the headers by URL prefix
 (`setRequestHeaders`) that every request carries, and on a closed network the origins allowed (`setAllowedOrigins`):
 a request elsewhere is refused before it goes out, the workers reporting theirs to the page on a `BroadcastChannel`,
@@ -326,9 +327,10 @@ given to `Engine.create`. What the GPU must read back is asked in one call and c
 `requestPick` returns an id, `pollPick(id)` the answer once the GPU is done (`src/map/hover-pick.ts`).
 
 **The SDK and the workers.** Typed messages: the requests and their answers in `src/decoding/basemap/protocol.ts` and
-`src/decoding/protocol.ts`. Each request carries an id, its answer comes back with it, and the page keeps its promise
-by that id (`src/decoding/loader.ts`, `src/map/workerpool.ts`). A request no longer wanted is aborted (an `abort`
-message with its id: the worker stops its download). The answers' buffers and bitmaps are transferred, not copied:
+`src/decoding/tasks.ts` (the task workers' one protocol: `start`, `cancel`, `forget`, `broadcast`, and a result in
+8-byte words). Each request carries an id, its answer comes back with it, and the page follows it
+by that id (`src/decoding/task-pool.ts`, `src/map/workerpool.ts`). A request no longer wanted is cancelled (a message
+with its id: the worker stops its download). The answers' buffers and bitmaps are transferred, not copied:
 the decoded vertices, indices and textures change thread without a copy, and the main thread only uploads them. The
 engine's build is downloaded and compiled once per page (`src/engine-loader.ts`) and shared by every map of the page;
 each worker loads the format module it needs (3D Tiles, point clouds, tessellation, grids) once, with its first piece
@@ -346,17 +348,18 @@ buffer, mapped asynchronously (`map_async`) and read a frame or two later, so th
 
 1. The application adds the layer: `map.addTiles3d({ url })` makes a handle, which calls `engine.addTiles3d(url, …)`
    and keeps the id it returns. The map gave the engine where its contents' tasks run once, when it made it:
-   `engine.setTiles3dTasks(host)` (`src/map/engines.ts`).
+   `engine.setTasks(host)` (`src/map/engines.ts`).
 2. On a frame, the engine's streaming traverses the tree (`crates/technique/graphic-engine/src/streaming.rs`, over the
    tiles read by `crates/domain/layers/src/city/tiles3d/source.rs`, measured by `crates/domain/map/src/camera/volumes.rs`)
    and, for a tile it asks for, starts a task: its URL and placement (`Tiles3dTask`, `crates/domain/layers/src/city/tiles3d/task.rs`),
-   handed to the page by `host.start(request, input)`.
-3. The page posts a `tiles3d` message to its least busy decoding worker (`src/decoding/loader.ts`). The worker
+   handed to the page by `host.start('tiles3d', request, input)`.
+3. The page posts a `start` message naming the task `tiles3d` to its least busy task worker
+   (`src/decoding/task-pool.ts`). The worker (`src/decoding/task-runner.ts`, `src/city/worker/tiles3d.ts`)
    downloads the content and runs the task with the 3D Tiles module (`downloadTiles3dContent`, `runTiles3dTask`), its
    Draco geometry decoded by the Draco module, its images prepared for the GPU, and posts its words and images back,
    transferred. A tile that falls out of view while it loads is given up: the engine cancels its task, the worker
    aborts its download.
-4. The page hands them to the engine (`engine.tiles3dArrived(request, words, images)`), which asks for a frame (`redraw`).
+4. The page hands them to the engine (`engine.taskArrived('tiles3d', request, words, images, true)`), which asks for a frame (`redraw`).
 5. On the next frames the engine uploads the arrived tiles within the frame's budget (`legacy/crates/engine/src/tiles3d/load.rs`,
    raising them by the geoid if the layer's heights are altitudes), then draws them; `render()` returns true while
    tiles are still loading, and once none is, the map sends `idle`.
@@ -413,8 +416,8 @@ reads), keeping its opacity when a tile brings it again.
   (the relief's lowest and highest blocks there), and restyles it without cutting it again. Past the source's deepest
   level, the tiles are cut again from its tiles down to level 18 (overzoom), each by the worker that keeps its source
   tile; a building cut at a tile's edge rises no wall there.
-- **3D Tiles and point clouds**: the engine traverses its tree, then asks the tile loader (`src/decoding/loader.ts`)
-  for the content it wants, by priority; a decoding worker fetches and decodes it; the engine uploads what comes back
+- **3D Tiles and point clouds**: the engine traverses its tree, then starts a task for the content it wants
+  (`src/decoding/task-pool.ts`), by priority; a task worker fetches and decodes it; the engine uploads what comes back
   and drops what fell out of view (a budget of points; the map's GPU memory budget, shared by every layer's tiles,
   unloads the tiles drawn least recently past it).
 

@@ -1,0 +1,99 @@
+/**
+ * What a task worker does with the messages of the one protocol (`decoding/tasks.ts`): a task started by its name is
+ * run by the function of that name, which loads the wasm module it needs with its first task; its result is answered
+ * with its buffers transferred, a failure or a cancellation as an error. The same file runs in the page for a map
+ * without workers (`workers: false`), its replies taken instead of posted.
+ */
+
+import { decodeImage, decodePixels } from '../cartography/worker/images.ts';
+import { forgetIfc, ifcProperties } from '../city/worker/ifc.ts';
+import { runModel } from '../city/worker/models.ts';
+import { prepareTiles3d, runTiles3d } from '../city/worker/tiles3d.ts';
+import { readFeatureFile, transfersOf } from '../data/files.ts';
+import { runPointCloud } from '../lidar/worker/points.ts';
+import { runFieldTask } from '../weather/worker/fields.ts';
+import { type Answer, type Running, rulesChanged, setModules } from './task-modules.ts';
+import type { TaskAsked, TaskReply, TaskRequest, TaskStart } from './tasks.ts';
+
+/** Where a task's reply goes, with the buffers it transfers: a worker's `postMessage`, or the page's own pool */
+export type Reply = (message: TaskReply, transfer?: Transferable[]) => void;
+
+/** The tasks running, each aborted by its `cancel` */
+const controllers = new Map<number, AbortController>();
+
+/** The task asked for, run by the function of its name */
+const run = async (asked: TaskAsked, running: Running): Promise<Answer> => {
+  switch (asked.task) {
+    case 'tiles3d':
+      return runTiles3d(asked.input, running);
+    case 'model':
+      return runModel(asked.input, asked.given ?? {}, running);
+    case 'pointCloud':
+      return runPointCloud(asked.input, running);
+    case 'grids':
+    case 'streetWind':
+      return runFieldTask(asked.task, asked.input, running);
+    case 'image':
+      return decodeImage(asked.blob, asked.size, running);
+    case 'pixels':
+      return decodePixels(asked.blob, asked.size, running);
+    case 'features': {
+      const attached = await readFeatureFile(asked.file, asked.kind, asked.module, running.signal);
+
+      return [{ task: 'features', attached }, transfersOf(attached)];
+    }
+    case 'ifcProperties':
+      return [{ task: 'ifcProperties', attached: ifcProperties(asked.model, asked.element) }, []];
+  }
+};
+
+/** A task from its start to its last reply: its result, or an error saying whether it was cancelled */
+const start = async (message: TaskStart, reply: Reply): Promise<void> => {
+  const { id } = message;
+  const controller = new AbortController();
+
+  controllers.set(id, controller);
+  try {
+    const [result, transfer] = await run(message, {
+      id,
+      signal: controller.signal,
+      more: (part, buffers) => reply({ type: 'result', id, more: true, ...part }, buffers),
+    });
+
+    reply({ type: 'result', id, ...result }, transfer);
+  } catch (error) {
+    reply({ type: 'error', id, error: String(error), aborted: controller.signal.aborted });
+  } finally {
+    controllers.delete(id);
+  }
+};
+
+/** Does what a message asks; a task's replies go to `reply`, given with each message. A worker passes its
+ * `postMessage`; the page, when it has no workers (`workers: false`), runs the same tasks itself */
+export const handleMessage = (message: TaskRequest, reply: Reply): void => {
+  switch (message.type) {
+    case 'modules':
+      setModules(message.modules, message.formats);
+      break;
+    case 'requests':
+      rulesChanged(message.rules);
+      break;
+    case 'broadcast':
+      // No task run here shares a state: the first that does (the vector tiles' style) keeps it by its task's name
+      break;
+    case 'start':
+      void start(message, reply);
+      break;
+    case 'cancel':
+      controllers.get(message.id)?.abort();
+      break;
+    case 'forget':
+      forgetIfc(message.id);
+      break;
+  }
+};
+
+/** @internal Compiles the 3D Tiles module at `url` ahead of the first task: the page running its tasks itself
+ * (`workers: false`) does it while the engine loads, so its first model does not wait for it; a failure is said by
+ * the first task */
+export const prepare = (url: string | URL): void => prepareTiles3d(url);

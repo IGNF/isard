@@ -10,12 +10,17 @@ import { element } from '../shared/page.ts';
 
 const FILES = 'https://raw.githubusercontent.com/ThatOpen/engine_web-ifc/main/tests/ifcfiles/public/';
 
+// `#small`, for the visual tests: buildingSMART's Simple Scene architecture served next to the page (tests/visual/data,
+// made by `python3 scripts/test/visual-tiles3d-data.py`) where its file places it, on no basemap
+const small = location.hash === '#small';
+
 const map = await GeoMap.create(element('map'), {
-  center: [8.43678, 49.10038],
-  zoom: 19.1,
+  ...(small
+    ? { center: [179.08008, -8.46228] as [number, number], zoom: 18.4 }
+    : { center: [8.43678, 49.10038], zoom: 19.1 }),
   pitch: 58,
   bearing: -20,
-  basemap: 'osm-liberty',
+  basemap: small ? 'none' : 'osm-liberty',
 });
 
 /** A model, its name and its layer */
@@ -27,17 +32,19 @@ interface Shown {
 /** FZK-Haus where its file places it (no instance given); the Duplex 40 metres east of it (its file puts it in Chicago) */
 const SITE: [number, number] = [8.436539, 49.100435];
 const east = 40 / (111320 * Math.cos((SITE[1] * Math.PI) / 180));
-const shown: Shown[] = [
-  { name: 'FZK-Haus', layer: map.addModels({ url: `${FILES}AC20-FZK-Haus.ifc`, format: 'ifc' }) },
-  {
-    name: 'Duplex',
-    layer: map.addModels({
-      url: `${FILES}duplex.ifc`,
-      format: 'ifc',
-      instances: [{ lonLat: [SITE[0] + east, SITE[1]] }],
-    }),
-  },
-];
+const shown: Shown[] = small
+  ? [{ name: 'Architecture', layer: map.addModels({ url: '/data/ifc-small.ifc', format: 'ifc' }) }]
+  : [
+      { name: 'FZK-Haus', layer: map.addModels({ url: `${FILES}AC20-FZK-Haus.ifc`, format: 'ifc' }) },
+      {
+        name: 'Duplex',
+        layer: map.addModels({
+          url: `${FILES}duplex.ifc`,
+          format: 'ifc',
+          instances: [{ lonLat: [SITE[0] + east, SITE[1]] }],
+        }),
+      },
+    ];
 
 /** The storeys shown: up to the `level`-th from the lowest (each model's), all with `Infinity` */
 const showUpTo = (level: number) => {

@@ -65,8 +65,11 @@ export const instrument = (frozen: boolean) => `(() => {
     waiting.delete(id);
     cancel(id);
   };
-  // A tile decoded in a worker asks for no request nor frame meanwhile, yet the page is not done. Jobs older than
-  // WORKER_JOB_MS are dropped, for workers that do not answer each message
+  // A tile decoded in a worker asks for no request nor frame meanwhile, yet the page is not done. A message with an
+  // id starts a job, except a cancellation (the decoding tasks' 'cancel', the basemap's 'abort') which ends it and a
+  // 'forget' (no answer: what a worker kept let go). A job ends with its last answer: an answer with 'more' is a
+  // task's partial result (an IFC file's storeys), its task goes on. Jobs older than WORKER_JOB_MS are dropped, for
+  // workers that do not answer each message
   const jobs = new Map();
   const Native = window.Worker;
   window.__jobs = () => {
@@ -82,13 +85,15 @@ export const instrument = (frozen: boolean) => `(() => {
       super(...args);
       this.tag = Math.random();
       this.addEventListener('message', (e) => {
-        if (e.data?.id !== undefined) jobs.delete(this.tag + ':' + e.data.id);
+        if (e.data?.id !== undefined && !e.data.more) jobs.delete(this.tag + ':' + e.data.id);
       });
     }
     postMessage(message, transfer) {
       const key = this.tag + ':' + message?.id;
 
-      if (message?.id !== undefined) message.type === 'abort' ? jobs.delete(key) : jobs.set(key, Date.now());
+      if (message?.id === undefined || message.type === 'forget') return super.postMessage(message, transfer);
+      if (message.type === 'cancel' || message.type === 'abort') jobs.delete(key);
+      else jobs.set(key, Date.now());
 
       return super.postMessage(message, transfer);
     }

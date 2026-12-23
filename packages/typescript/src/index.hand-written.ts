@@ -73,7 +73,7 @@ export type { GeoArrowTable } from './data/geoarrow.ts';
 export { reproject } from './data/reproject.ts';
 export { type ReadBytes, type SchemaEntry, SqliteFile, type SqlRow, type SqlValue } from './data/sqlite.ts';
 export { parseGeoPackageGeometry, parseWkb } from './data/wkb.ts';
-export { WEB_IFC } from './decoding/protocol.ts';
+export { WEB_IFC } from './decoding/tasks.ts';
 export { crsOfWkt } from './geodesy/wkt.ts';
 export type { Panorama } from './imagery/panoramas.ts';
 export { panoramaxStyle } from './imagery/panoramax.ts';

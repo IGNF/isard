@@ -1,9 +1,9 @@
-/** The decoding worker's side of the protocol (src/decoding/protocol.ts): what it fetches, what it answers */
+/** The task worker's side of the protocol (src/decoding/tasks.ts): what it fetches, what it answers */
 import { afterAll, beforeEach, describe, expect, mock, test } from 'bun:test';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { WorkerReply, WorkerRequest } from '../../src/decoding/protocol.ts';
+import type { TaskReply, TaskRequest } from '../../src/decoding/tasks.ts';
 import {
   colladaWasm,
   dracoWasm,
@@ -17,8 +17,8 @@ import {
 
 type FetchCall = { url: string; init: RequestInit & { priority?: string } };
 
-let handler: ((event: { data: WorkerRequest }) => void) | undefined;
-const replies: { message: WorkerReply; transfer: Transferable[] }[] = [];
+let handler: ((event: { data: TaskRequest }) => void) | undefined;
+const replies: { message: TaskReply; transfer: Transferable[] }[] = [];
 const fetches: FetchCall[] = [];
 /** What the next fetch does with its call */
 let respond: (call: FetchCall) => Promise<Response> = async () => new Response(new Uint8Array([1, 2, 3]));
@@ -63,7 +63,7 @@ const restore = setGlobals({
   addEventListener: (type: string, h: typeof handler) => {
     if (type === 'message') handler = h;
   },
-  postMessage: (message: WorkerReply, transfer: Transferable[] = []) => replies.push({ message, transfer }),
+  postMessage: (message: TaskReply, transfer: Transferable[] = []) => replies.push({ message, transfer }),
   fetch: (url: string | URL, init: RequestInit) => {
     const call = { url: String(url), init };
 
@@ -85,12 +85,19 @@ afterAll(restore);
 const workerModule = '../../src/workers/decoder.worker.ts';
 await import(workerModule);
 
-const send = (data: WorkerRequest) => handler?.({ data });
+const send = (data: TaskRequest) => handler?.({ data });
 const transform = Float64Array.of(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
-const load = (id: number, extra: Partial<Extract<WorkerRequest, { type: 'load' }>> = {}) =>
-  send({ type: 'load', id, url: `${id}.glb`, transform, format: 'glb', ...extra });
+/** A model's file as a test asks for it: its URL and format (the task's input), and what the page gives with it */
+interface Model {
+  url?: string;
+  format?: 'glb' | 'collada' | 'ifc';
+  images?: Record<string, string>;
+  webIfc?: string;
+}
+const load = (id: number, { url = `${id}.glb`, format = 'glb', ...given }: Model = {}) =>
+  send({ type: 'start', id, task: 'model', input: new TextEncoder().encode(`${format} ${url}`), given });
 /** A 3D Tiles content's task (its input as the engine writes it, opaque here) */
-const task = (id: number) => send({ type: 'tiles3d', id, input: new Uint8Array([id]) });
+const task = (id: number) => send({ type: 'start', id, task: 'tiles3d', input: new Uint8Array([id]) });
 /** Waits for the worker to answer `count` messages */
 const answered = async (count: number) => {
   for (let i = 0; i < 100 && replies.length < count; i += 1) await new Promise((r) => setTimeout(r, 0));
@@ -115,19 +122,19 @@ describe('decoding worker', () => {
     const compiled = tiles3dWasm.init.mock.calls.length;
 
     send({
-      type: 'init',
-      tiles3d: 'https://example.org/isard_tiles3d_bg.wasm',
-      decoders: {
+      type: 'modules',
+      modules: {
+        tiles3d: 'https://example.org/isard_tiles3d_bg.wasm',
         draco: 'https://example.org/isard_draco_bg.wasm',
         ktx2: 'https://example.org/isard_ktx2_bg.wasm',
         collada: 'https://example.org/isard_collada_bg.wasm',
         ifc: 'https://example.org/isard_ifc_bg.wasm',
+        points: 'https://example.org/isard_points_bg.wasm',
+        potree: 'https://example.org/isard_potree_bg.wasm',
+        sog: 'https://example.org/isard_sog_bg.wasm',
+        grid: 'https://example.org/isard_grid_bg.wasm',
       },
       formats: { astc: false, bptc: false, etc: false, s3tc: false },
-      points: 'https://example.org/isard_points_bg.wasm',
-      potree: 'https://example.org/isard_potree_bg.wasm',
-      sog: 'https://example.org/isard_sog_bg.wasm',
-      grid: 'https://example.org/isard_grid_bg.wasm',
     });
     expect(tiles3dWasm.init).toHaveBeenCalledTimes(compiled);
     task(1);
@@ -175,7 +182,7 @@ describe('decoding worker', () => {
       etc: false,
       s3tc: false,
     });
-    expect(answer?.message).toMatchObject({ type: 'tiles3d', id: 9, images: [{ format: 0x83f0 }] });
+    expect(answer?.message).toMatchObject({ type: 'result', task: 'tiles3d', id: 9, attached: [{ format: 0x83f0 }] });
     expect(answer?.transfer.length).toBe(2);
   });
 
@@ -189,7 +196,7 @@ describe('decoding worker', () => {
     const signal = tiles3dWasm.downloadTiles3dContent.mock.calls.at(-1)?.[1];
 
     expect(signal).toBeInstanceOf(AbortSignal);
-    expect(answer?.message).toEqual({ type: 'tiles3d', id: 3, words: missing, images: [] });
+    expect(answer?.message).toEqual({ type: 'result', task: 'tiles3d', id: 3, words: missing, attached: [] });
     expect(answer?.transfer).toEqual([missing.buffer]);
     expect(tiles3dWasm.runTiles3dTask).not.toHaveBeenCalled();
   });
@@ -204,7 +211,7 @@ describe('decoding worker', () => {
 
     const [answer] = await answered(1);
 
-    expect(answer?.message.type).toBe('tiles3d');
+    expect(answer?.message).toMatchObject({ type: 'result', task: 'tiles3d' });
     expect(answer?.transfer.length).toBe(2);
   });
 
@@ -230,14 +237,14 @@ describe('decoding worker', () => {
     task(7);
     task(8);
     await new Promise((r) => setTimeout(r, 0));
-    send({ type: 'abort', id: 7 });
+    send({ type: 'cancel', id: 7 });
 
     const [answer] = await answered(1);
 
     expect(answer?.message).toMatchObject({ type: 'error', id: 7, aborted: true });
     expect(tiles3dWasm.downloadTiles3dContent.mock.calls.at(-1)?.[1].aborted).toBe(false);
-    send({ type: 'abort', id: 99 });
-    send({ type: 'abort', id: 8 });
+    send({ type: 'cancel', id: 99 });
+    send({ type: 'cancel', id: 8 });
     expect((await answered(2))[1]?.message).toMatchObject({ id: 8, aborted: true });
   });
 
@@ -258,21 +265,20 @@ describe('decoding worker', () => {
       images: [{ data: new Uint8Array([9]), mime: 'image/png' }],
       compress: false,
     }));
-    load(4, { priority: 'high' });
+    load(4);
 
     const [answer] = await answered(1);
 
     expect(fetches.at(-1)?.url).toBe('4.glb');
     expect(fetches.at(-1)?.init.priority).toBe('high');
-    expect(answer?.message).toMatchObject({ type: 'model', id: 4, words: BigUint64Array.of(5n) });
+    expect(answer?.message).toMatchObject({ type: 'result', task: 'model', id: 4, words: BigUint64Array.of(5n) });
     expect(answer?.transfer.length).toBe(2);
   });
 });
 
 describe('COLLADA models', () => {
   const DOCUMENT = 'https://example.org/models/house.dae';
-  const collada = (id: number, extra: Partial<Extract<WorkerRequest, { type: 'load' }>> = {}) =>
-    load(id, { url: DOCUMENT, format: 'collada', priority: 'high', ...extra });
+  const collada = (id: number, extra: Model = {}) => load(id, { url: DOCUMENT, format: 'collada', ...extra });
 
   beforeEach(() => {
     colladaWasm.colladaImages.mockClear();
@@ -301,7 +307,7 @@ describe('COLLADA models', () => {
       [new Uint8Array([7, 8]), new Uint8Array()],
       transform,
     );
-    expect(answer?.message).toEqual({ type: 'model', id: 20, words: new BigUint64Array(2) });
+    expect(answer?.message).toEqual({ type: 'result', task: 'model', id: 20, words: new BigUint64Array(2) });
     expect(answer?.transfer).toHaveLength(1);
     // The 3D Tiles module is not needed for it
     expect(tiles3dWasm.decodeModel).not.toHaveBeenCalled();
@@ -325,7 +331,7 @@ describe('COLLADA models', () => {
           );
     collada(22);
     for (let i = 0; i < 100 && fetches.length < 3; i += 1) await new Promise((r) => setTimeout(r, 0));
-    send({ type: 'abort', id: 22 });
+    send({ type: 'cancel', id: 22 });
 
     const [answer] = await answered(1);
 
@@ -381,7 +387,7 @@ describe('IFC models', () => {
     GetIndexArray: mock(() => Uint32Array.of(0, 1, 2)),
     GetCoordinationMatrix: mock(() => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 10, 20, 30, 1]),
   };
-  const ifc = (id: number, extra: Partial<Extract<WorkerRequest, { type: 'load' }>> = {}) =>
+  const ifc = (id: number, extra: Model = {}) =>
     load(id, { url: FILE, format: 'ifc', webIfc: `file://${folder}/`, ...extra });
 
   beforeEach(() => {
@@ -416,15 +422,22 @@ describe('IFC models', () => {
     expect(webIfc.CloseModel).toHaveBeenCalledWith(3);
     expect(ifcWasm.free).not.toHaveBeenCalled();
     expect(first?.message).toEqual({
-      type: 'ifcStorey',
+      type: 'result',
+      task: 'model',
       id: 30,
-      storey: 0,
       words: new BigUint64Array(2),
-      summary: '{"storeys":[],"elements":[]}',
-      last: false,
+      attached: { storey: 0, summary: '{"storeys":[],"elements":[]}' },
+      more: true,
     });
     expect(first?.transfer).toHaveLength(1);
-    expect(last?.message).toEqual({ type: 'ifcStorey', id: 30, storey: 1, words: new BigUint64Array(2), last: true });
+    expect(last?.message).toEqual({
+      type: 'result',
+      task: 'model',
+      id: 30,
+      words: new BigUint64Array(2),
+      attached: { storey: 1 },
+      kept: true,
+    });
     // Neither the 3D Tiles module nor the COLLADA one is needed for it
     expect(tiles3dWasm.decodeModel).not.toHaveBeenCalled();
     expect(colladaWasm.decodeCollada).not.toHaveBeenCalled();
@@ -437,10 +450,10 @@ describe('IFC models', () => {
 
     const [first, last] = await answered(2);
 
-    expect(first?.message).toMatchObject({ type: 'ifcStorey', storey: 1, last: false });
-    expect(first?.message).toHaveProperty('summary');
-    expect(last?.message).toMatchObject({ type: 'ifcStorey', storey: 2, last: true });
-    expect(last?.message).not.toHaveProperty('summary');
+    expect(first?.message).toMatchObject({ type: 'result', attached: { storey: 1 }, more: true });
+    expect(first?.message).toHaveProperty('attached.summary');
+    expect(last?.message).toMatchObject({ type: 'result', attached: { storey: 2 }, kept: true });
+    expect(last?.message).not.toHaveProperty('attached.summary');
     send({ type: 'forget', id: 35 });
   });
 
@@ -448,25 +461,26 @@ describe('IFC models', () => {
     ifc(34);
     await answered(2);
     replies.length = 0;
-    send({ type: 'ifcProperties', id: -1, model: 34, element: 2 });
+    send({ type: 'start', task: 'ifcProperties', id: -1, model: 34, element: 2 });
     send({ type: 'forget', id: 34 });
-    send({ type: 'ifcProperties', id: -2, model: 34, element: 2 });
+    send({ type: 'start', task: 'ifcProperties', id: -2, model: 34, element: 2 });
 
     const [kept, forgotten] = await answered(2);
 
     expect(kept?.message).toEqual({
-      type: 'ifcProperties',
+      type: 'result',
+      task: 'ifcProperties',
       id: -1,
-      properties: '{"Attributes":{"Name":"element 2"}}',
+      attached: '{"Attributes":{"Name":"element 2"}}',
     });
     expect(ifcWasm.free).toHaveBeenCalledTimes(1);
-    expect(forgotten?.message).toEqual({ type: 'ifcProperties', id: -2, properties: '{}' });
+    expect(forgotten?.message).toEqual({ type: 'result', task: 'ifcProperties', id: -2, attached: '{}' });
   });
 
   test('aborted between two storeys: the next not meshed, answered as aborted, the file closed', async () => {
     ifc(36);
     await answered(1);
-    send({ type: 'abort', id: 36 });
+    send({ type: 'cancel', id: 36 });
 
     const [, aborted] = await answered(2);
 
@@ -482,7 +496,7 @@ describe('IFC models', () => {
       );
     ifc(31);
     for (let i = 0; i < 100 && fetches.length < 1; i += 1) await new Promise((r) => setTimeout(r, 0));
-    send({ type: 'abort', id: 31 });
+    send({ type: 'cancel', id: 31 });
 
     const [answer] = await answered(1);
 
@@ -503,7 +517,7 @@ describe('IFC models', () => {
 
     const [read] = await answered(1);
 
-    expect(read?.message).toMatchObject({ type: 'ifcStorey', id: 33 });
+    expect(read?.message).toMatchObject({ type: 'result', task: 'model', id: 33 });
     send({ type: 'forget', id: 33 });
   });
 });
@@ -517,7 +531,7 @@ describe("a point cloud's task", () => {
   });
 
   test('run by the point cloud module, loaded once with the request rules, its words transferred', async () => {
-    send({ type: 'pointCloud', id: 1, input });
+    send({ type: 'start', task: 'pointCloud', id: 1, input });
 
     const [answer] = await answered(1);
 
@@ -528,10 +542,10 @@ describe("a point cloud's task", () => {
 
     const words = (answer?.message as { words: BigUint64Array } | undefined)?.words ?? new BigUint64Array();
 
-    expect(answer?.message.type).toBe('pointCloud');
+    expect(answer?.message).toMatchObject({ type: 'result', task: 'pointCloud' });
     expect([...words]).toEqual([5n]);
     expect(answer?.transfer).toEqual([words.buffer]);
-    send({ type: 'pointCloud', id: 2, input });
+    send({ type: 'start', task: 'pointCloud', id: 2, input });
     await answered(2);
     expect(pointsWasm.init).toHaveBeenCalledTimes(1);
     // A DEFAULT node, not BROTLI: the Potree module not loaded
@@ -539,7 +553,7 @@ describe("a point cloud's task", () => {
   });
 
   test("a Potree BROTLI node's by the Potree module, loaded then", async () => {
-    send({ type: 'pointCloud', id: 3, input: Uint8Array.of(9) });
+    send({ type: 'start', task: 'pointCloud', id: 3, input: Uint8Array.of(9) });
     await answered(1);
     expect(potreeWasm.init).toHaveBeenCalledWith({ module_or_path: expect.any(Promise) });
     expect(fetches.map(({ url }) => url)).toContain('https://example.org/isard_potree_bg.wasm');
@@ -551,7 +565,7 @@ describe("a point cloud's task", () => {
     pointsWasm.runPointCloudTask.mockImplementationOnce(async () => {
       throw new Error('isard: cloud.copc.laz: HTTP 500');
     });
-    send({ type: 'pointCloud', id: 4, input });
+    send({ type: 'start', task: 'pointCloud', id: 4, input });
     expect((await answered(1))[0]?.message).toMatchObject({ type: 'error', id: 4, aborted: false });
 
     pointsWasm.runPointCloudTask.mockImplementationOnce(
@@ -560,9 +574,9 @@ describe("a point cloud's task", () => {
           signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))),
         ),
     );
-    send({ type: 'pointCloud', id: 5, input });
+    send({ type: 'start', task: 'pointCloud', id: 5, input });
     await new Promise((r) => setTimeout(r, 0));
-    send({ type: 'abort', id: 5 });
+    send({ type: 'cancel', id: 5 });
     expect((await answered(2))[1]?.message).toMatchObject({ type: 'error', id: 5, aborted: true });
   });
 });
@@ -573,22 +587,22 @@ describe("a raster tile's image", () => {
 
   test('is answered with its four edges as the engine reads them, the bitmap and edges transferred', async () => {
     decodedPixels = threeByThree();
-    send({ type: 'image', id: -1, blob: new Blob([new Uint8Array([1])]), size: 3 });
+    send({ type: 'start', task: 'image', id: -1, blob: new Blob([new Uint8Array([1])]), size: 3 });
 
     const [answer] = await answered(1);
-    const message = answer?.message as Extract<WorkerReply, { type: 'image' }>;
-    const reds = Array.from({ length: 12 }).map((_, i) => message.image.edges[i * 4]);
+    const message = answer?.message as Extract<TaskReply, { task: 'image' }>;
+    const reds = Array.from({ length: 12 }).map((_, i) => message.attached.edges[i * 4]);
 
     // As `raster::blank::edges` (legacy/crates/engine/tests/blank.rs): top and bottom rows, left and right columns
     expect(reds).toEqual([0, 1, 2, 6, 7, 8, 0, 3, 6, 2, 5, 8]);
-    expect(answer?.transfer).toEqual([message.image.bitmap, message.image.edges.buffer]);
+    expect(answer?.transfer).toEqual([message.attached.bitmap, message.attached.edges.buffer]);
   });
 
   test('aborted while it decodes: answered as aborted, its bitmap closed', async () => {
     decodedPixels = threeByThree();
     closedImages = 0;
-    send({ type: 'image', id: -2, blob: new Blob([new Uint8Array([1])]), size: 3 });
-    send({ type: 'abort', id: -2 });
+    send({ type: 'start', task: 'image', id: -2, blob: new Blob([new Uint8Array([1])]), size: 3 });
+    send({ type: 'cancel', id: -2 });
 
     const [answer] = await answered(1);
 

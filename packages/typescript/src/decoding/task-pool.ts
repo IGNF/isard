@@ -1,0 +1,342 @@
+/**
+ * The page's pool of task workers: it creates them with the first task, routes each task (the least busy worker, or
+ * the one of its affinity key, or the one that keeps what another task left), follows the replies by the task's
+ * number, cancels. It computes nothing. Without workers (`workers: false`) the same tasks run in the page, from a
+ * file loaded by URL with the first task (`decoder.page.js`): what the page runs this way holds its thread.
+ *
+ * The engine's tasks come through its `TaskHost` (`map/engines.ts`); the engine also calls `decodeImage`,
+ * `decodePixels` and `abort` (`TileLoaderLike`) for its raster tiles.
+ */
+
+import type { GeometryKind } from '../data/columns.ts';
+import type { FeatureFileRead, FeatureFileSource } from '../data/files.ts';
+import { hasRules, onRequestRules, requestRules } from '../util/requests.ts';
+import type { TextureFormats } from '../wasm/isard_ktx2.js';
+import type { TileLoaderLike } from '../wasm/isard_webgpu.js';
+import {
+  closeBitmaps,
+  type DecodedImage,
+  type TaskAsked,
+  type TaskModules,
+  type TaskName,
+  type TaskReply,
+  type TaskRequest,
+  type TaskResult,
+} from './tasks.ts';
+
+/** A reply that is a result: `more` when its task goes on, `kept` when its worker keeps something for it */
+export type TaskAnswer = Extract<TaskReply, { type: 'result' }>;
+
+/** Who started a task: given each of its results (the last one has no `more`), or why it failed; an `AbortError`
+ * when it was cancelled */
+export interface TaskTaker {
+  result: (answer: TaskAnswer) => void;
+  failed: (error: Error) => void;
+}
+
+/** Which worker runs a task: the one of its affinity key (the tasks of one key on the same worker), or the one that
+ * keeps what task `beside` left; the least busy otherwise */
+export interface TaskPlace {
+  affinity?: bigint | undefined;
+  beside?: number;
+}
+
+/** A worker, or the page running the tasks itself */
+interface Channel {
+  post: (message: TaskRequest, transfer?: Transferable[]) => void;
+  stop: () => void;
+  /** Tasks in flight */
+  busy: number;
+}
+
+interface Pending {
+  channel: Channel;
+  taker: TaskTaker;
+  cancelled: boolean;
+}
+
+/** The tasks' file is shared by the page's maps (one module for every pool running in the page), so their numbers
+ * are the page's, not a pool's */
+let nextRequest = 1;
+
+const aborted = (request: number): DOMException => new DOMException(`task ${request} aborted`, 'AbortError');
+
+export class TaskPool implements TileLoaderLike {
+  private channels: Channel[] = [];
+  private readonly pending = new Map<number, Pending>();
+  /** The worker that keeps something for a task that ended (an IFC model's file, for its elements' properties) */
+  private readonly kept = new Map<number, Channel>();
+  /** The state the tasks of each name share, as last broadcast: given to each worker as it starts */
+  private readonly shared = new Map<TaskName, { version: number; state: Uint8Array<ArrayBuffer> }>();
+  /** Every worker failed: why */
+  private failed: Error | undefined;
+  /** The failure was said for the raster tiles, decoded in the page since */
+  private failureSaid = false;
+  /** The page's request rules, sent to the workers as they change */
+  private readonly unfollow = onRequestRules((rules) => {
+    this.channels.forEach((channel) => {
+      channel.post({ type: 'requests', rules });
+    });
+  });
+
+  /**
+   * `size` workers running `workerUrl`; 0: the tasks run in the page, from the file at `pageUrl`. `modules`: where
+   * the workers load the wasm modules from; `formats`: the compressed texture formats the GPU reads
+   */
+  constructor(
+    private readonly workerUrl: string | URL,
+    private readonly size: number,
+    private readonly pageUrl: string,
+    private readonly modules: TaskModules,
+    private readonly formats: TextureFormats,
+  ) {}
+
+  /** No workers: the tasks run in the page */
+  get inPage(): boolean {
+    return this.size === 0;
+  }
+
+  /** The state the tasks named `task` share from now on, in place of the one before (`Tasks::broadcast`) */
+  broadcast(task: TaskName, version: number, state: Uint8Array<ArrayBuffer>): void {
+    this.shared.set(task, { version, state });
+    this.channels.forEach((channel) => {
+      channel.post({ type: 'broadcast', task, version, state });
+    });
+  }
+
+  /** Starts a task: its number, which `cancel` and `forget` name. Its input's buffer is transferred to the worker */
+  start(asked: TaskAsked, taker: TaskTaker, place: TaskPlace = {}): number {
+    const request = nextRequest++;
+    const channel = this.failed ? undefined : this.channelFor(place);
+
+    if (!channel) {
+      const error = this.failed ?? new Error('isard: no worker to run the task on');
+
+      // Later, as a reply comes: who starts a task (the engine, inside its own call) is not called back within it
+      queueMicrotask(() => taker.failed(error));
+
+      return request;
+    }
+
+    channel.busy += 1;
+    this.pending.set(request, { channel, taker, cancelled: false });
+    channel.post({ type: 'start', id: request, ...asked }, 'input' in asked ? [asked.input.buffer] : []);
+
+    return request;
+  }
+
+  /** Task `request` is no longer wanted: aborted where it runs, its taker told so (`AbortError`); a result that
+   * crossed the cancellation is let go (its bitmaps closed, what its worker kept forgotten) */
+  cancel(request: number): void {
+    const pending = this.pending.get(request);
+
+    if (!pending) return;
+    pending.cancelled = true;
+    pending.channel.post({ type: 'cancel', id: request });
+  }
+
+  /** `TileLoaderLike`: the engine's name for `cancel` */
+  abort(request: number): void {
+    this.cancel(request);
+  }
+
+  /** The result of task `request` is let go: what its worker kept for it goes too (`Tasks::forget`) */
+  forget(request: number): void {
+    const channel = this.kept.get(request);
+
+    if (!channel) return;
+    this.kept.delete(request);
+    channel.post({ type: 'forget', id: request });
+  }
+
+  /** A task run to its last result; `signal` cancels it (the promise then rejects with an `AbortError`) */
+  run(asked: TaskAsked, signal?: AbortSignal, place?: TaskPlace): Promise<TaskResult> {
+    return new Promise((resolve, reject) => {
+      const request = this.start(asked, { result: resolve, failed: reject }, place);
+
+      signal?.addEventListener('abort', () => this.cancel(request), { once: true });
+    });
+  }
+
+  /**
+   * Called by the engine: a raster tile's image decoded at `size` × `size` off the main thread, with its four edges'
+   * pixels (the orthophotos padded with white, `raster::blank`); null once every worker failed, the engine decoding
+   * it in the page then
+   */
+  async decodeImage(blob: Blob, size: number, signal: AbortSignal): Promise<DecodedImage | null> {
+    if (this.failed) {
+      if (!this.failureSaid) console.warn(`${this.failed.message}: raster tiles decoded in the page`);
+      this.failureSaid = true;
+
+      return null;
+    }
+    if (signal.aborted) throw new DOMException('image aborted', 'AbortError');
+
+    const result = await this.run({ task: 'image', blob, size }, signal);
+
+    return result.task === 'image' ? result.attached : null;
+  }
+
+  /**
+   * Called by the engine: an image's pixels at `size` × `size` read off the main thread, as data (a relief's PNG
+   * tiles); null once every worker failed, the engine reading it in the page then
+   */
+  async decodePixels(blob: Blob, size: number, signal: AbortSignal): Promise<Uint8Array | null> {
+    if (this.failed) return null;
+    if (signal.aborted) throw new DOMException('image aborted', 'AbortError');
+
+    const result = await this.run({ task: 'pixels', blob, size }, signal);
+
+    return result.task === 'pixels' ? result.attached : null;
+  }
+
+  /** A feature layer's file read in a worker (`data/files.ts`), the page's compiled features module sent with it;
+   * null without workers or once they all failed, the page reading it then */
+  async readFeatures(
+    file: FeatureFileSource,
+    kind: GeometryKind,
+    module: WebAssembly.Module,
+  ): Promise<FeatureFileRead | null> {
+    if (this.failed || this.inPage) return null;
+
+    const result = await this.run({ task: 'features', file, kind, module });
+
+    return result.task === 'features' ? result.attached : null;
+  }
+
+  /** The properties of element `element` of the IFC model of task `model`, read from its file by the worker keeping
+   * it (`IfcFile.properties`' JSON); `{}` for a model whose file is not kept */
+  async ifcProperties(model: number, element: number): Promise<string> {
+    if (!this.kept.has(model)) return '{}';
+
+    const result = await this.run({ task: 'ifcProperties', model, element }, undefined, { beside: model });
+
+    return result.task === 'ifcProperties' ? result.attached : '{}';
+  }
+
+  /** Stops the workers; the tasks in flight fail */
+  destroy(): void {
+    this.unfollow();
+    this.channels.forEach((channel) => {
+      channel.stop();
+    });
+    this.channels = [];
+    this.kept.clear();
+    this.pending.forEach(({ taker }) => {
+      taker.failed(new Error('isard: the decoding workers are destroyed'));
+    });
+    this.pending.clear();
+  }
+
+  /** The worker of a task; the workers start with the first one: a map without any costs nothing */
+  private channelFor({ affinity, beside }: TaskPlace): Channel | undefined {
+    if (this.channels.length === 0) {
+      this.channels = this.inPage ? [this.page()] : Array.from({ length: this.size }).map(() => this.worker());
+      this.channels.forEach((channel) => {
+        this.greet(channel);
+      });
+    }
+
+    const keeper = beside === undefined ? undefined : this.kept.get(beside);
+
+    if (keeper) return keeper;
+    if (affinity !== undefined) return this.channels[Number(affinity % BigInt(this.channels.length))];
+
+    return this.channels.reduce((best, channel) => (channel.busy < best.busy ? channel : best));
+  }
+
+  /** What a worker is told before its first task: where the modules are, the request rules, the shared states */
+  private greet(channel: Channel): void {
+    const rules = requestRules();
+
+    channel.post({ type: 'modules', modules: this.modules, formats: this.formats });
+    if (hasRules(rules)) channel.post({ type: 'requests', rules });
+    this.shared.forEach(({ version, state }, task) => {
+      channel.post({ type: 'broadcast', task, version, state });
+    });
+  }
+
+  private worker(): Channel {
+    const worker = new Worker(this.workerUrl, { type: 'module' });
+    const channel: Channel = {
+      post: (message, transfer = []) => worker.postMessage(message, transfer),
+      stop: () => worker.terminate(),
+      busy: 0,
+    };
+
+    worker.onmessage = (event: MessageEvent<TaskReply>) => this.receive(channel, event.data);
+    // A worker that fails to load (a bundler serving it from elsewhere) or to read a message fails its tasks
+    worker.onerror = (event) => {
+      event.preventDefault();
+      this.fail(channel, `the decoding worker ${this.workerUrl} failed${event.message ? `: ${event.message}` : ''}`);
+    };
+    worker.onmessageerror = () =>
+      this.fail(channel, `the decoding worker ${this.workerUrl} sent an unreadable message`);
+
+    return channel;
+  }
+
+  /** The page running the tasks itself: their file loaded by URL, each message handled once it is; a file that does
+   * not load fails the tasks asked so far, and the next task loads it again */
+  private page(): Channel {
+    const runner: Promise<typeof import('./task-runner.ts')> = import(/* @vite-ignore */ this.pageUrl);
+    const channel: Channel = {
+      post: (message) => {
+        runner.then(
+          ({ handleMessage }) => handleMessage(message, (reply) => this.receive(channel, reply)),
+          (error: unknown) => this.drop(channel, error instanceof Error ? error : new Error(String(error))),
+        );
+      },
+      stop: () => undefined,
+      busy: 0,
+    };
+
+    return channel;
+  }
+
+  private receive(channel: Channel, reply: TaskReply): void {
+    const pending = this.pending.get(reply.id);
+
+    // Its task goes on (an IFC file's storeys before its last)
+    if (reply.type === 'result' && reply.more) {
+      if (pending && !pending.cancelled) pending.taker.result(reply);
+
+      return;
+    }
+    channel.busy = Math.max(0, channel.busy - 1);
+    if (!pending) return;
+    this.pending.delete(reply.id);
+    if (reply.type === 'error') {
+      pending.taker.failed(reply.aborted ? aborted(reply.id) : new Error(reply.error));
+    } else if (pending.cancelled) {
+      closeBitmaps(reply);
+      if (reply.kept) channel.post({ type: 'forget', id: reply.id });
+      pending.taker.failed(aborted(reply.id));
+    } else {
+      if (reply.kept) this.kept.set(reply.id, channel);
+      pending.taker.result(reply);
+    }
+  }
+
+  /** A channel out of the pool, its tasks failed with `error` */
+  private drop(channel: Channel, error: Error): void {
+    if (!this.channels.includes(channel)) return;
+    channel.stop();
+    this.channels = this.channels.filter((c) => c !== channel);
+    this.pending.forEach((pending, request) => {
+      if (pending.channel !== channel) return;
+      this.pending.delete(request);
+      pending.taker.failed(error);
+    });
+  }
+
+  /** A worker failed: out of the pool; when none is left, the next tasks fail at once */
+  private fail(channel: Channel, message: string): void {
+    const error = new Error(
+      `isard: ${message}. If a bundler moves the worker, give its URL in the \`workerUrl\` option (see "With a bundler" in the guide)`,
+    );
+
+    this.drop(channel, error);
+    if (this.channels.length === 0) this.failed = error;
+  }
+}

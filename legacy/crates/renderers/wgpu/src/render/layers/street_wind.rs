@@ -1,7 +1,7 @@
 //! The street wind layer on wgpu: its page API (`StreetWindLayer` of `weather/street-wind.api.ts`, generated from
 //! `isard_layers::fields::api`). The layer itself is `isard_layers::fields::street_wind`: a flow layer whose square of
 //! streets follows the view (`follow`, in each frame before the flows step), solved by its task on the page's decoding
-//! workers through the `Tasks` port (`setStreetWindTasks`), its flows taken back in a frame after they arrived.
+//! workers through the `Tasks` port (`setTasks`), its flows taken back in a frame after they arrived.
 
 use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
@@ -80,31 +80,6 @@ impl Engine {
         self.street_wind_streets(id, Streets::from_json(&json)?);
 
         Ok(())
-    }
-
-    /// Where the street wind layers' squares are solved: the page's decoding workers (or the page itself without them),
-    /// through `host`
-    #[cfg(target_arch = "wasm32")]
-    #[wasm_bindgen(js_name = setStreetWindTasks)]
-    pub fn set_street_wind_tasks(&mut self, host: crate::render::layers::grids::FieldTaskHost) {
-        self.map
-            .street_wind_tasks
-            .set_host(Box::new(crate::render::layers::grids::PageFieldTasks(host)));
-    }
-
-    /// Task `request` of a street wind layer finished (`FieldTaskHost.start`): its words
-    /// (`fields::street_wind::to_words`), taken by its layer in the next frame
-    #[wasm_bindgen(js_name = streetWindArrived)]
-    pub fn street_wind_arrived(&mut self, request: u32, words: Box<[u64]>) {
-        self.map.street_wind_tasks.arrived(request, Ok(words));
-        (self.redraw)();
-    }
-
-    /// Task `request` of a street wind layer failed (`FieldTaskHost.start`): its square asked for again later
-    #[wasm_bindgen(js_name = streetWindFailed)]
-    pub fn street_wind_failed(&mut self, request: u32, error: String) {
-        self.map.street_wind_tasks.arrived(request, Err(error));
-        (self.redraw)();
     }
 }
 
