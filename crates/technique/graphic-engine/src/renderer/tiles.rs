@@ -460,6 +460,14 @@ pub fn list_draws<'a>(
         }
         parts.push([start..middle, middle..list.count()]);
     }
+    // In the frame, the passes its draws take alone: a style of fills and lines, all in the ground's pages, is drawn
+    // by the picking pass alone, not walked for the frame's colors
+    if into == Into::Frame {
+        list.passes = [Pass::Color, Pass::Depth, Pass::Lights, Pass::Pick]
+            .into_iter()
+            .filter(|&pass| list.runs().any(|(material, _)| material.passes().has(pass)))
+            .fold(Passes::NONE, Passes::with);
+    }
 }
 
 #[cfg(test)]

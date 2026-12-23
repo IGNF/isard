@@ -273,17 +273,16 @@ fn compare_cut(
     compare_nodes(renderer, &walk(&scene, &Targets::default()), name);
 }
 
+/// A list and what draws it
+type Listed<'a> = (&'a DrawList, &'a dyn Resources);
+
 /// A scene under `sun` drawn through the frame's graph (`walk`) and compared with wgpu's picture `name`: the `solid`
 /// lists' depth from the sun into its map and from the camera, then the frame (the ground, the lists, the shadows and
 /// the night multiplied into them, the lists' lights added on the depth drawn); `pages`: the lists off the frame into
 /// the ground's pages, before it
 fn compare_sunlit(
     renderer: &Renderer,
-    (view, pages, ground): (
-        &isard_map::camera::View,
-        &[(&DrawList, &dyn Resources)],
-        (&DrawList, &dyn Resources),
-    ),
+    (view, pages, ground): (&isard_map::camera::View, &[Listed<'_>], Listed<'_>),
     solid: &[(&DrawList, &dyn Resources)],
     (sun, name): (Sun, &str),
 ) {

@@ -345,23 +345,21 @@ impl VectorLayer {
         self.bearing = frame.camera.bearing;
         self.slots.reserve(frame.gpu, self.rules.len());
         self.prepare_tiles(frame);
-        let shows = |at: &[LayerAtZoom]| -> Vec<(bool, bool)> {
-            at.iter()
-                .enumerate()
-                .map(|(s, at)| {
-                    let shows = at.shows;
-                    // A translucent color too (a feature's at either end of its tile's zooms): what overlaps shows
-                    // through
-                    let translucent = shows
-                        && matches!(at.kind, Kind::Line | Kind::Fill | Kind::Extrusion)
-                        && (at.opacity < 1.0 || self.tiles().any(|(_, t)| t.translucent(s)));
+        self.shows = self
+            .at
+            .iter()
+            .enumerate()
+            .map(|(s, at)| {
+                let shows = at.shows;
+                // A translucent color too (a feature's at either end of its tile's zooms): what overlaps shows
+                // through
+                let translucent = shows
+                    && matches!(at.kind, Kind::Line | Kind::Fill | Kind::Extrusion)
+                    && (at.opacity < 1.0 || self.tiles().any(|(_, t)| t.translucent(s)));
 
-                    (shows, translucent)
-                })
-                .collect()
-        };
-
-        self.shows = shows(&self.at);
+                (shows, translucent)
+            })
+            .collect();
 
         true
     }

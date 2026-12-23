@@ -187,7 +187,7 @@
           [96, 96, 96, 96],
           [96, 96, 96, 96]
         ],
-        "passes": "Passes(15)"
+        "passes": "Passes(12)"
       },
       "page": {
         "draws": [
@@ -2149,7 +2149,7 @@
           [84, 84, 84, 84],
           [84, 84, 84, 84]
         ],
-        "passes": "Passes(15)"
+        "passes": "Passes(13)"
       },
       "page": {
         "draws": [
@@ -3011,7 +3011,7 @@
           [5, 7, 7, 7],
           [7, 9, 9, 9]
         ],
-        "passes": "Passes(15)"
+        "passes": "Passes(12)"
       },
       "page": {
         "draws": [

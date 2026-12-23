@@ -596,26 +596,16 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         let overlaid = overlaid_from(&layers, 0, zoom);
 
         if (self.terrain.is_some() || on_ground || overlaid.is_some()) && !first_rasters_on_ground(&layers) {
-            let clock = self.clock(ctx.now);
-            let view = ground_view(ctx.view);
-            let tiles = self.ground_tiles.update(ctx.view, &ctx.relief_tops);
-            let paged = overlaid.as_ref().and_then(|overlaid| {
-                let terrain = self.terrain.as_mut().map(|(source, e)| (source, *e));
-
-                self.ground.draw(
-                    memory,
-                    &view,
-                    &mut [],
-                    terrain,
-                    clock,
-                    hooks.fog(ctx.view),
-                    Some((overlaid, tiles)),
-                )
-            });
+            let fog = hooks.fog(ctx.view);
+            let paged = overlaid
+                .as_ref()
+                .and_then(|overlaid| self.draw_overlaid(memory, ctx, overlaid, fog));
             let draw = paged.unwrap_or_else(|| {
+                let clock = self.clock(ctx.now);
+                let tiles = self.ground_tiles.update(ctx.view, &ctx.relief_tops);
                 let terrain = self.terrain.as_mut().map(|(source, e)| (source, *e));
 
-                self.ground.draw_ground(&view, tiles, terrain, clock)
+                self.ground.draw_ground(&ground_view(ctx.view), tiles, terrain, clock)
             });
 
             steps.push(Step::Rasters(draw));
@@ -645,6 +635,12 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
             let (draws, more) = self.prepare_rasters(memory, slots, (ctx, overlaid.as_ref()), hooks);
 
             loading |= more;
+            // No raster layer of theirs on the ground: the pages of the layers after them alone
+            if let (true, Some(overlaid)) = (draws.is_empty(), &overlaid) {
+                let fog = hooks.fog(ctx.view);
+
+                steps.extend(self.draw_overlaid(memory, ctx, overlaid, fog).map(Step::Rasters));
+            }
             steps.extend(draws.into_iter().map(Step::Rasters));
             i = j;
         }
@@ -668,6 +664,30 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         }
 
         (steps, loading)
+    }
+
+    /// Records the ground's draw over its own tiles with the pages of what the layers draw into them (`overlaid`), no
+    /// raster layer under them, flat or over the relief: its index, none when there is no tile to draw or no page
+    fn draw_overlaid(
+        &mut self,
+        memory: &dyn Gpu,
+        ctx: &DrawContext,
+        overlaid: &Overlaid,
+        fog: Option<([f32; 3], [f32; 2])>,
+    ) -> Option<usize> {
+        let clock = self.clock(ctx.now);
+        let tiles = self.ground_tiles.update(ctx.view, &ctx.relief_tops);
+        let terrain = self.terrain.as_mut().map(|(source, e)| (source, *e));
+
+        self.ground.draw(
+            memory,
+            &ground_view(ctx.view),
+            &mut [],
+            terrain,
+            clock,
+            fog,
+            Some((overlaid, tiles)),
+        )
     }
 
     /// The relief round the viewshed's observers and the projectors as one list (`Ground::relief_list(true)`, the
