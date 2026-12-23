@@ -9532,6 +9532,25 @@
         },
         {
           "api": {
+            "default": "1",
+            "engine": "setVectorLayerOpacity",
+            "setting": "opacity"
+          },
+          "async": false,
+          "doc": "Its opacity as a whole, from 0 to 1: its fills and lines shown through as one image (what overlaps in it does\nnot show through), as a raster layer's; its buildings and circles keep theirs",
+          "export": "set_opacity",
+          "flags": [],
+          "name": "set_opacity",
+          "params": [
+            {
+              "name": "opacity",
+              "type": "f32"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
             "companion": "setDrape",
             "convert": "sendDrape",
             "setting": "drape"
@@ -9749,6 +9768,14 @@
           "doc": "The buildings' walls show their windows: glass by day, some lit at night (default false: only the lit ones)",
           "name": "facades",
           "type": "Option<bool>"
+        },
+        {
+          "api": {
+            "option": true
+          },
+          "doc": "Its opacity as a whole, from 0 to 1 (default 1; `setOpacity`)",
+          "name": "opacity",
+          "type": "Option<f32>"
         },
         {
           "api": {

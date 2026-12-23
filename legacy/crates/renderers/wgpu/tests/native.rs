@@ -3002,6 +3002,20 @@ fn a_vector_pick_keeps_its_tile_when_another_arrives_before_the_answer() {
         .expect("the pick answered");
 
     assert_eq!(answer.hit, tile_1);
+
+    // A backdrop (the map's basemap, a vector archive) is not picked: neither its lines by the picking pass nor its
+    // fills on the CPU
+    engine.set_vector_layer_pickable(id, false);
+
+    let pick = engine.request_pick(f64::from(WIDTH) / 2.0, f64::from(HEIGHT) / 2.0, Some(3.0), None);
+    let answer = (0..FRAMES)
+        .find_map(|_| {
+            engine.render();
+            engine.take_pick(pick)
+        })
+        .expect("the pick answered");
+
+    assert_eq!(answer.hit, None);
 }
 
 /// The page's effects over the frame: `blocks_alone`'s blocks, greyed, then warmed by the scene's depth (`EFFECTS`):

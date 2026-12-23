@@ -68,6 +68,11 @@ pub struct VectorLayer {
     rules_set: u64,
     /// The whole layer shown (the application's `setVisible`), over each style layer's visibility
     pub shown: bool,
+    /// Its opacity as a whole, over its features' (the application's `setOpacity`): the opacity of the ground's draw
+    /// of its pages, so what it draws into the frame (its blocks, its circles) keeps its own
+    pub opacity: f32,
+    /// Whether the picking answers its features (the application's basemap and archives are not picked)
+    pub pickable: bool,
     /// Per sublayer, its rule at this frame's zoom, the layer's own state folded into whether it shows
     at: Vec<LayerAtZoom>,
     /// What `at` was worked out for: the rules as set, the layer shown or not, the zoom's level (`page_level`). While
@@ -127,6 +132,8 @@ impl VectorLayer {
             rules: Vec::new(),
             rules_set: 0,
             shown: true,
+            opacity: 1.0,
+            pickable: true,
             at: Vec::new(),
             at_for: None,
             tiles_for: 0,
@@ -222,7 +229,7 @@ impl VectorLayer {
     pub fn overlaid(&self, zoom: f64) -> Option<Overlaid> {
         use std::hash::{Hash, Hasher};
 
-        if !self.shown || self.drawn.is_empty() {
+        if !self.shown || self.opacity <= 0.0 || self.drawn.is_empty() {
             return None;
         }
 
@@ -254,6 +261,8 @@ impl VectorLayer {
                 })
                 .collect(),
             state: state.finish(),
+            opacity: self.opacity,
+            ..Overlaid::default()
         })
     }
 
@@ -650,6 +659,10 @@ impl VectorLayer {
     /// index there. The picking on the CPU (its fills are not drawn into the picking pass)
     #[must_use]
     pub fn pick_fill(&self, m: DVec2, zoom: f64) -> Option<(u32, u32)> {
+        if !self.pickable {
+            return None;
+        }
+
         // The highest sublayer first, the last polygon drawn in it on top
         for (s, rule) in self.rules.iter().enumerate().rev() {
             let at_zoom = self.rule_at(rule, zoom);
@@ -724,7 +737,7 @@ impl isard_map::map::layers::Layer for VectorLayer {
     }
 
     fn pickable(&self) -> bool {
-        self.draw
+        self.draw && self.pickable
     }
 }
 

@@ -128,6 +128,22 @@ impl Engine {
         (self.redraw)();
     }
 
+    /// The opacity of a vector tile layer as a whole, from 0 to 1 (`setOpacity`): its fills and lines, drawn into the
+    /// ground's pages, shown through as one image; its buildings and circles keep theirs
+    #[wasm_bindgen(js_name = setVectorLayerOpacity)]
+    pub fn set_vector_layer_opacity(&mut self, id: u32, opacity: f32) {
+        self.map.set_vector_layer_opacity(id, opacity);
+        (self.redraw)();
+    }
+
+    /// Whether the picking answers a vector tile layer's features (`pickFeature`, `'hoverfeature'`): false for the
+    /// map's basemap and the vector archives, which are a backdrop
+    #[wasm_bindgen(js_name = setVectorLayerPickable)]
+    pub fn set_vector_layer_pickable(&mut self, id: u32, pickable: bool) {
+        self.map.set_vector_layer_pickable(id, pickable);
+        (self.redraw)();
+    }
+
     /// Tile `key` of a vector tile layer as its task prepared it (`isard_layers::vector_tiles::task::run`, the basemap
     /// workers' `packed`, with its source tile's MVT bytes if the task asked for them), uploaded by a coming frame
     /// within its budget; where its patterns are in the icon atlas (five numbers per pattern of the tile, by its index:

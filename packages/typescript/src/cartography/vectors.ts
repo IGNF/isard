@@ -69,6 +69,8 @@ export abstract class VectorLayerBase extends Layer {
   private changedStyle: VectorLayerStyle | undefined;
   /** The whole layer shown (`setVisible`), over each style layer's visibility */
   private shown = true;
+  /** Whether the picking answers its features (`setPickable`) */
+  private pickable = true;
 
   constructor(map: GeoMap, tiles: VectorTiles, options: VectorsOptions) {
     super(map);
@@ -262,12 +264,20 @@ export abstract class VectorLayerBase extends Layer {
     engine.setVectorLayerShown(id, this.shown);
   }
 
+  /** @internal Whether the picking answers its features (`pickFeature`, `pick`, `'hoverfeature'`): not for a backdrop
+   * (the map's basemap, a vector archive), which was an image before it was a vector layer */
+  setPickable(pickable: boolean): void {
+    this.pickable = pickable;
+    if (this.id >= 0) this.map.engine.setVectorLayerPickable(this.id, this.pickable);
+  }
+
   /** @internal */
   protected create(engine: Engine): number {
     const id = engine.addVectorTiles();
 
     // Shown or not before its style
     this.sendShown(engine, id);
+    if (!this.pickable) engine.setVectorLayerPickable(id, false);
     this.sendStyle(engine, id);
     // Its settings
     this.applySettings(engine, id);

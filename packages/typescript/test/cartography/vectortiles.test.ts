@@ -315,6 +315,25 @@ describe('vectors', () => {
     tiles.remove();
   });
 
+  test('its opacity as a whole, and a backdrop not picked: sent to the engine, again to an engine made anew', async () => {
+    const { tiles, vector, flush, calls, engine } = harness();
+    const sent = (name: string) => calls.filter(([n]) => n === name).map(([, args]) => args);
+
+    await flush();
+    vector.setOpacity(0.4);
+    vector.setPickable(false);
+    expect(vector.getOpacity()).toBe(0.4);
+    expect(sent('setVectorLayerOpacity').at(-1)).toEqual([7, 0.4]);
+    expect(sent('setVectorLayerPickable')).toEqual([[7, false]]);
+    vector.attach(engine as never);
+    expect(sent('setVectorLayerOpacity').at(-1)).toEqual([7, 0.4]);
+    expect(sent('setVectorLayerPickable')).toEqual([
+      [7, false],
+      [7, false],
+    ]);
+    tiles.remove();
+  });
+
   test('a tile the worker failed to prepare (a trap of its module): told to the engine, which asks for it again', async () => {
     const { tiles, vector, flush, asked, answer, calls, start } = harness();
 

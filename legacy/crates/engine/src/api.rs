@@ -64,6 +64,20 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         }
     }
 
+    /// The opacity of vector tile layer `id` as a whole (its fills and lines: the ground's pages they are drawn into)
+    pub fn set_vector_layer_opacity(&mut self, id: u32, opacity: f32) {
+        if let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) {
+            layer.opacity = opacity.clamp(0.0, 1.0);
+        }
+    }
+
+    /// Whether the picking answers the features of vector tile layer `id` (not a basemap's)
+    pub fn set_vector_layer_pickable(&mut self, id: u32, pickable: bool) {
+        if let Some(layer) = self.layers.scene_layer_mut::<VectorLayer>(id) {
+            layer.pickable = pickable;
+        }
+    }
+
     /// Uploads `tile`, tile `key` of vector tile layer `id` (`isard_graphic_engine::renderer::tiles`), and makes it
     /// its node's content with its features' styles, its polygons and what the picking reads of it; nothing uploaded
     /// when the layer no longer waits for it (cancelled meanwhile) or neither the tile nor another of its source tile

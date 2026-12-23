@@ -25,6 +25,11 @@ impl VectorLayer {
     )]
     fn set_facades(facades: bool) {}
 
+    /// Its opacity as a whole, from 0 to 1: its fills and lines shown through as one image (what overlaps in it does
+    /// not show through), as a raster layer's; its buildings and circles keep theirs
+    #[api(setting = "opacity", engine = "setVectorLayerOpacity", default = "1")]
+    fn set_opacity(opacity: f32) {}
+
     /// A raster layer draped on its buildings, their roofs by default (see `Drape`); undefined: none. Its 3D buildings'
     /// too
     #[api(setting = "drape", convert = "sendDrape", companion = "setDrape")]
@@ -62,6 +67,9 @@ pub struct VectorsOptions {
     /// The buildings' walls show their windows: glass by day, some lit at night (default false: only the lit ones)
     #[api(option)]
     pub facades: Option<bool>,
+    /// Its opacity as a whole, from 0 to 1 (default 1; `setOpacity`)
+    #[api(option)]
+    pub opacity: Option<f32>,
     /// A raster layer draped on the buildings' roofs (`setDrape`): an ortho on the city; on the 3D buildings too
     #[api(ts = "Drape | undefined", option)]
     pub drape: Page,

@@ -62,7 +62,8 @@ export const archiveLayer = async (
   const style = options.style ?? styleOf(layer.style);
   const tiles = map.vectorTiles({ style, ...(attribution ? { attribution } : {}) });
 
-  tiles.vectors(before ? { before } : {});
+  // A backdrop, as the raster layer of an archive of images: at the archive's opacity as a whole, not picked
+  tiles.vectors({ ...(before ? { before } : {}), ...(opacity === undefined ? {} : { opacity }) }).setPickable(false);
   tiles.labels();
 
   return tiles;

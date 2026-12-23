@@ -42,7 +42,11 @@ export class BasemapLayers {
         ...(this.workerUrl ? { workerUrl: this.workerUrl } : {}),
       });
 
-      this.basemap = tiles.vectors({ layers: (layer) => layer.type !== 'fill-extrusion' });
+      const vectors = tiles.vectors({ layers: (layer) => layer.type !== 'fill-extrusion' });
+
+      // A backdrop: the picking answers the application's layers, not the basemap's streets
+      vectors.setPickable(false);
+      this.basemap = vectors;
       this.vector = { tiles, labels: tiles.labels() };
     } else {
       const raster = rasterBasemap(name);
