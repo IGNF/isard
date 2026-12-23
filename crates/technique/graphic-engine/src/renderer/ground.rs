@@ -506,16 +506,17 @@ impl Ground {
         }
 
         let ([r, g, b], [start, end]) = fog.unwrap_or(([0.0; 3], [0.0; 2]));
-        let look = sources.first().map_or(
-            Look {
-                opacity: 1.0,
+        // With no source, the pages hold what layers draw into them alone: shown as these layers are, as a whole
+        let look = sources.first().map_or_else(
+            || Look {
+                opacity: over.map_or(1.0, |overlaid| overlaid.opacity),
                 saturation: 1.0,
-                clip: [0.0, f32::MAX],
+                clip: over.map_or([0.0, f32::MAX], |overlaid| overlaid.clip),
             },
             |source| source.look(),
         );
-        // A composed page has the layers' opacity and saturation already
-        let (opacity, saturation) = if composed.is_some() {
+        // A composed page has its raster layers' opacity and saturation already
+        let (opacity, saturation) = if composed.is_some() && !sources.is_empty() {
             (1.0, 1.0)
         } else {
             (look.opacity, look.saturation)
@@ -841,6 +842,26 @@ mod tests {
         ground.begin_frame();
         ground.draw(&gpu, &view, &mut [&mut plan, &mut photos], None, CLOCK, None, None);
         assert_eq!(ground.compositions(0).len(), 0);
+    }
+
+    #[test]
+    fn pages_with_no_source_show_as_the_layers_drawn_into_them() {
+        use crate::renderer::draping::Overlaid;
+
+        let (gpu, view) = (Numbers::default(), VIEW);
+        let mut ground = Ground::default();
+        // A vector layer at half opacity, on the left of a swipe at 300 pixels
+        let overlaid = Overlaid {
+            opacity: 0.5,
+            clip: [0.0, 300.0],
+            ..Overlaid::default()
+        };
+        let tiles = [(12, 2074, 1408)];
+        let index = ground.draw::<Source>(&gpu, &view, &mut [], None, CLOCK, None, Some((&overlaid, &tiles)));
+
+        assert_eq!(index, Some(0));
+        // Its opacity and columns are the draw's: the page holds its fills and lines as they are
+        assert_eq!(look(&ground, 0), [0.5, 1.0, 0.0, 300.0]);
     }
 
     #[test]

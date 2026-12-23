@@ -39,8 +39,9 @@ macro_rules! delegate_state {
                 self.$field.wants_ground_depth(zoom)
             }
 
-            fn overlaid(&self, zoom: f64) -> Option<isard_graphic_engine::renderer::draping::Overlaid> {
-                self.$field.overlaid(zoom)
+            fn overlaid(&self, zoom: f64, relief: bool) -> Option<isard_graphic_engine::renderer::draping::Overlaid> {
+                // The scene layer's as a layer of the map: on flat ground a fill or line layer draws into no page
+                $crate::layer::LayerState::overlaid(&self.$field, zoom, relief)
             }
 
             fn take_pages(&mut self, pages: Option<&isard_graphic_engine::renderer::draping::ComposedPages>) {
@@ -151,8 +152,9 @@ pub trait LayerState: isard_map::map::layers::Layer {
     }
 
     /// What it draws into the ground's pages at `zoom`, in place of the frame (a vector style's fills
-    /// and lines: `renderer::draping`); none for most layers
-    fn overlaid(&self, _zoom: f64) -> Option<isard_graphic_engine::renderer::draping::Overlaid> {
+    /// and lines, a fill or line layer's over the `relief`: `renderer::draping`); none for most layers, and for a
+    /// layer that draws into the frame this time (no page is composed for it then)
+    fn overlaid(&self, _zoom: f64, _relief: bool) -> Option<isard_graphic_engine::renderer::draping::Overlaid> {
         None
     }
 
@@ -259,8 +261,11 @@ impl LayerState for isard_layers::city::volumes::VolumeLayer {
 
 /// A line layer of the scene's: picked when its list takes part in picking
 impl LayerState for isard_layers::feature_layers::lines::LineLayer {
-    fn overlaid(&self, zoom: f64) -> Option<isard_graphic_engine::renderer::draping::Overlaid> {
-        isard_layers::feature_layers::lines::LineLayer::overlaid(self, zoom)
+    // On flat ground it draws into the frame (`prepare`): no page composed for it
+    fn overlaid(&self, zoom: f64, relief: bool) -> Option<isard_graphic_engine::renderer::draping::Overlaid> {
+        relief
+            .then(|| isard_layers::feature_layers::lines::LineLayer::overlaid(self, zoom))
+            .flatten()
     }
 
     fn take_pages(&mut self, pages: Option<&isard_graphic_engine::renderer::draping::ComposedPages>) {
@@ -279,8 +284,11 @@ impl LayerState for isard_layers::feature_layers::lines::LineLayer {
 /// A fill layer of the scene's: its patterns over the relief reading the relief's depth, picked on the CPU, its
 /// features' ids drawn for the effects
 impl LayerState for isard_layers::feature_layers::fills::FillLayer {
-    fn overlaid(&self, zoom: f64) -> Option<isard_graphic_engine::renderer::draping::Overlaid> {
-        isard_layers::feature_layers::fills::FillLayer::overlaid(self, zoom)
+    // On flat ground it draws into the frame (`prepare`): no page composed for it
+    fn overlaid(&self, zoom: f64, relief: bool) -> Option<isard_graphic_engine::renderer::draping::Overlaid> {
+        relief
+            .then(|| isard_layers::feature_layers::fills::FillLayer::overlaid(self, zoom))
+            .flatten()
     }
 
     fn take_pages(&mut self, pages: Option<&isard_graphic_engine::renderer::draping::ComposedPages>) {
@@ -612,7 +620,7 @@ impl LayerState for isard_scene::cartography::vectors::VectorLayer {
         isard_scene::cartography::vectors::VectorLayer::solid(self)
     }
 
-    fn overlaid(&self, zoom: f64) -> Option<isard_graphic_engine::renderer::draping::Overlaid> {
+    fn overlaid(&self, zoom: f64, _relief: bool) -> Option<isard_graphic_engine::renderer::draping::Overlaid> {
         isard_scene::cartography::vectors::VectorLayer::overlaid(self, zoom)
     }
 

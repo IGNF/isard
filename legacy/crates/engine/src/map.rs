@@ -591,31 +591,57 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         // tiles again
         let on_ground = layers.layers().any(LayerState::draws_on_ground);
 
-        let zoom = self.nav.camera.zoom;
+        let at = (self.nav.camera.zoom, self.terrain.is_some());
         // Under a vector style alone, on flat ground as over the relief: its pages, with no raster layer in them
-        let overlaid = overlaid_from(&layers, 0, zoom);
+        let first = overlaid_run(&layers, 0, at, None, |id| hooks.columns(id));
+        // The layers before this one have their pages (`overlaid_run`), and whether the ground drew them
+        let mut paged_to = first.as_ref().map_or(0, |run| run.end);
+        let mut paged = false;
 
-        if (self.terrain.is_some() || on_ground || overlaid.is_some()) && !first_rasters_on_ground(&layers) {
+        if (at.1 || on_ground || first.is_some()) && !first_rasters_on_ground(&layers) {
             let fog = hooks.fog(ctx.view);
-            let paged = overlaid
-                .as_ref()
-                .and_then(|overlaid| self.draw_overlaid(memory, ctx, overlaid, fog));
-            let draw = paged.unwrap_or_else(|| {
-                let clock = self.clock(ctx.now);
-                let tiles = self.ground_tiles.update(ctx.view, &ctx.relief_tops);
-                let terrain = self.terrain.as_mut().map(|(source, e)| (source, *e));
+            // Their pages are the ground's own draw when they show as the ground does (opaque, on the whole canvas):
+            // else the ground alone first, their pages over it
+            let whole = first.as_ref().filter(|run| run.overlaid.whole());
+            let own = whole.and_then(|run| self.draw_overlaid(memory, ctx, &run.overlaid, fog));
 
-                self.ground.draw_ground(&ground_view(ctx.view), tiles, terrain, clock)
-            });
+            paged = own.is_some();
+            if whole.is_some() || first.is_none() || at.1 || on_ground {
+                let draw = own.unwrap_or_else(|| {
+                    let clock = self.clock(ctx.now);
+                    let tiles = self.ground_tiles.update(ctx.view, &ctx.relief_tops);
+                    let terrain = self.terrain.as_mut().map(|(source, e)| (source, *e));
 
-            steps.push(Step::Rasters(draw));
+                    self.ground.draw_ground(&ground_view(ctx.view), tiles, terrain, clock)
+                });
+
+                steps.push(Step::Rasters(draw));
+            }
+            if let Some(run) = first.as_ref().filter(|run| !run.overlaid.whole()) {
+                let over = self.draw_overlaid(memory, ctx, &run.overlaid, fog);
+
+                paged = over.is_some();
+                steps.extend(over.map(Step::Rasters));
+            }
         }
 
         let mut i = 0;
 
         while i < layers.len() {
+            // A layer drawing into the ground's pages past those of the layers before it (a layer drawn into the frame
+            // in between, another opacity, another side of a swipe): pages of its own, over what is drawn so far
+            if i >= paged_to
+                && let Some(run) = overlaid_run(&layers, i, at, None, |id| hooks.columns(id))
+            {
+                let fog = hooks.fog(ctx.view);
+                let over = self.draw_overlaid(memory, ctx, &run.overlaid, fog);
+
+                paged = over.is_some();
+                paged_to = run.end;
+                steps.extend(over.map(Step::Rasters));
+            }
             if let Some((layer, drape)) = layer_and_drape(&mut layers, i) {
-                layer.take_pages(self.ground.overlaid_pages());
+                layer.take_pages(self.ground.overlaid_pages().filter(|_| paged && i < paged_to));
                 loading |= hooks.prepare_layer(self, layer, drape);
                 steps.push(Step::Layer(i));
                 i += 1;
@@ -629,19 +655,29 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
                 j += 1;
             }
 
-            // What the layers after them draw into their pages (a vector style's fills and lines)
-            let overlaid = overlaid_from(&layers, j, zoom);
+            // What the layers after them draw into their pages (a vector style's fills and lines), those shown as
+            // the last of them on the ground is (its columns of the canvas)
+            let under = layers[i..j].iter().rev().find_map(|(id, slot)| match slot {
+                Slot::Raster(source) if source.options.ground => Some(hooks.columns(*id)),
+                _ => None,
+            });
+            let run = overlaid_run(&layers, j, at, under, |id| hooks.columns(id));
+            let overlaid = run.as_ref().map(|run| &run.overlaid);
             let slots = layers.iter_mut().skip(i).take(j - i);
-            let (draws, more) = self.prepare_rasters(memory, slots, (ctx, overlaid.as_ref()), hooks);
+            let (draws, more) = self.prepare_rasters(memory, slots, (ctx, overlaid), hooks);
 
             loading |= more;
+            paged = !draws.is_empty();
             // No raster layer of theirs on the ground: the pages of the layers after them alone
-            if let (true, Some(overlaid)) = (draws.is_empty(), &overlaid) {
+            if let (true, Some(overlaid)) = (draws.is_empty(), overlaid) {
                 let fog = hooks.fog(ctx.view);
+                let over = self.draw_overlaid(memory, ctx, overlaid, fog);
 
-                steps.extend(self.draw_overlaid(memory, ctx, overlaid, fog).map(Step::Rasters));
+                paged = over.is_some();
+                steps.extend(over.map(Step::Rasters));
             }
             steps.extend(draws.into_iter().map(Step::Rasters));
+            paged_to = run.map_or(j, |run| run.end);
             i = j;
         }
         self.layers = layers;
@@ -795,26 +831,65 @@ fn first_rasters_on_ground<L: ?Sized, C>(layers: &[(u32, Slot<L, C>)]) -> bool {
         .any(|ground| ground)
 }
 
-/// What the layers from `from` on, up to the next raster layer, draw into the ground's pages under them at `zoom`
-/// (`LayerState::overlaid`), as one; none when none does
-fn overlaid_from<L: LayerState + ?Sized, C>(layers: &[(u32, Slot<L, C>)], from: usize, zoom: f64) -> Option<Overlaid> {
-    let mut all: Option<Overlaid> = None;
-    let after = layers.get(from..).unwrap_or_default();
+/// Consecutive layers drawing into the same pages of the ground: what they draw there as one, and the index past the
+/// last of them
+struct Run {
+    overlaid: Overlaid,
+    end: usize,
+}
 
-    for (_, slot) in after {
+/// The layers from `from` on that draw into the same pages of the ground at `zoom`, over the `relief` or not
+/// (`LayerState::overlaid`), as one; none when the first of them draws into none. The run ends at the next raster
+/// layer, at a layer drawn into the frame (the layers after it are over it: pages of their own, drawn after it) and at
+/// a layer shown otherwise (`columns`: its columns of the canvas by its id; an opacity of its own is the ground's
+/// draw's, so such a layer is alone in its pages). The labels (`above_shadows`) are over the pages and end no run.
+/// `under`: the columns of the raster layers whose pages the run draws into; a first layer shown otherwise draws into
+/// none of them
+fn overlaid_run<L: LayerState + ?Sized, C>(
+    layers: &[(u32, Slot<L, C>)],
+    from: usize,
+    (zoom, relief): (f64, bool),
+    under: Option<[f32; 2]>,
+    columns: impl Fn(u32) -> [f32; 2],
+) -> Option<Run> {
+    let same = |a: [f32; 2], b: [f32; 2]| a.map(f32::to_bits) == b.map(f32::to_bits);
+    let mut run: Option<Run> = None;
+
+    for (i, (id, slot)) in layers.iter().enumerate().skip(from) {
         let Slot::Layer(layer) = slot else {
             break;
         };
+        let Some(overlaid) = layer.overlaid(zoom, relief) else {
+            if layer.above_shadows() {
+                continue;
+            }
 
-        if let Some(overlaid) = layer.overlaid(zoom) {
-            let all = all.get_or_insert_with(Overlaid::default);
+            break;
+        };
+        let clip = columns(*id);
 
-            all.pieces.extend(overlaid.pieces);
-            all.state = all.state.rotate_left(1) ^ overlaid.state;
+        match &mut run {
+            None => {
+                if under.is_some_and(|under| overlaid.opacity < 1.0 || !same(clip, under)) {
+                    break;
+                }
+                run = Some(Run {
+                    overlaid: Overlaid { clip, ..overlaid },
+                    end: i + 1,
+                });
+            }
+            Some(run) => {
+                if run.overlaid.opacity < 1.0 || overlaid.opacity < 1.0 || !same(clip, run.overlaid.clip) {
+                    break;
+                }
+                run.overlaid.pieces.extend(overlaid.pieces);
+                run.overlaid.state = run.overlaid.state.rotate_left(1) ^ overlaid.state;
+                run.end = i + 1;
+            }
         }
     }
 
-    all
+    run
 }
 
 /// Layer `index` of `layers` (None for a raster layer) and the raster layer draped on it (`LayerState::drape`), when
@@ -839,6 +914,7 @@ fn layer_and_drape<L: LayerState + ?Sized, C>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::raster::UNCLIPPED;
     use isard_core::loading::Unloadable;
 
     /// A layer holding tiles of 10 bytes each, drawn last at the frames given; the ids it was told to forget
@@ -846,6 +922,10 @@ mod tests {
     struct Tiles {
         drawn: Vec<u64>,
         forgotten: Vec<u32>,
+        /// Draws into the ground's pages, at this opacity as a whole
+        paged: Option<f32>,
+        /// Labels: over the shadows
+        labels: bool,
     }
 
     impl isard_map::map::layers::Layer for Tiles {
@@ -855,6 +935,17 @@ mod tests {
     }
 
     impl LayerState for Tiles {
+        fn overlaid(&self, _zoom: f64, _relief: bool) -> Option<Overlaid> {
+            self.paged.map(|opacity| Overlaid {
+                opacity,
+                ..Overlaid::default()
+            })
+        }
+
+        fn above_shadows(&self) -> bool {
+            self.labels
+        }
+
         fn held(&self) -> usize {
             10 * self.drawn.len()
         }
@@ -882,6 +973,94 @@ mod tests {
             ..Tiles::default()
         })));
         layers
+    }
+
+    /// A stack of layers: each drawing into the ground's pages at an opacity, or into the frame (none)
+    fn stack(paged: &[Option<f32>]) -> Layers<Tiles, ()> {
+        let mut layers = Layers::default();
+
+        for &paged in paged {
+            layers.add(Slot::Layer(Box::new(Tiles {
+                paged,
+                ..Tiles::default()
+            })));
+        }
+        layers
+    }
+
+    /// The end of the run of `layers` from `from`, each layer in `columns` by its place in the stack
+    fn run_end(
+        layers: &Layers<Tiles, ()>,
+        from: usize,
+        under: Option<[f32; 2]>,
+        columns: &[[f32; 2]],
+    ) -> Option<usize> {
+        let place = |id: u32| layers.iter().position(|(i, _)| *i == id).unwrap_or(0);
+
+        overlaid_run(layers, from, (10.0, false), under, |id| columns[place(id)]).map(|run| run.end)
+    }
+
+    #[test]
+    fn a_layer_drawn_into_the_frame_ends_the_run_of_the_pages() {
+        // A vector layer, circles drawn into the frame, a vector layer: the second is over the circles, in pages of
+        // its own
+        let layers = stack(&[Some(1.0), None, Some(1.0)]);
+        let all = [UNCLIPPED; 3];
+
+        assert_eq!(run_end(&layers, 0, None, &all), Some(1));
+        assert_eq!(run_end(&layers, 1, None, &all), None);
+        assert_eq!(run_end(&layers, 2, None, &all), Some(3));
+        // Two vector layers in a row share their pages
+        assert_eq!(run_end(&stack(&[Some(1.0), Some(1.0)]), 0, None, &all), Some(2));
+    }
+
+    #[test]
+    fn the_labels_end_no_run() {
+        let mut layers = stack(&[Some(1.0)]);
+
+        layers.add(Slot::Layer(Box::new(Tiles {
+            labels: true,
+            ..Tiles::default()
+        })));
+        layers.add(Slot::Layer(Box::new(Tiles {
+            paged: Some(1.0),
+            ..Tiles::default()
+        })));
+
+        assert_eq!(run_end(&layers, 0, None, &[UNCLIPPED; 3]), Some(3));
+    }
+
+    #[test]
+    fn a_layer_on_another_side_of_the_swipe_has_pages_of_its_own() {
+        let layers = stack(&[Some(1.0), Some(1.0)]);
+        let left = [0.0, 300.0];
+
+        // The second on the left of the swipe alone: not in the first's pages
+        assert_eq!(run_end(&layers, 0, None, &[UNCLIPPED, left]), Some(1));
+        assert_eq!(run_end(&layers, 1, None, &[UNCLIPPED, left]), Some(2));
+        // Over raster layers on the whole canvas, a layer on the left draws into none of their pages; one shown as
+        // they are does
+        assert_eq!(run_end(&layers, 0, Some(UNCLIPPED), &[left, left]), None);
+        assert_eq!(run_end(&layers, 0, Some(left), &[left, left]), Some(2));
+
+        let run = overlaid_run(&layers, 0, (10.0, false), None, |_| left).map(|run| run.overlaid.clip);
+
+        assert_eq!(run, Some(left));
+    }
+
+    #[test]
+    fn a_translucent_layer_is_alone_in_its_pages() {
+        let all = [UNCLIPPED; 3];
+        let layers = stack(&[Some(1.0), Some(0.5), Some(1.0)]);
+
+        assert_eq!(run_end(&layers, 0, None, &all), Some(1));
+        assert_eq!(run_end(&layers, 1, None, &all), Some(2));
+        // Its opacity is its ground's draw's, not the raster layers' under it
+        assert_eq!(run_end(&layers, 1, Some(UNCLIPPED), &all), None);
+
+        let opacity = overlaid_run(&layers, 1, (10.0, false), None, |_| UNCLIPPED).map(|run| run.overlaid.opacity);
+
+        assert_eq!(opacity, Some(0.5));
     }
 
     #[test]

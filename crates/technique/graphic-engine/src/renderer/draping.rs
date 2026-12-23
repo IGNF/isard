@@ -66,16 +66,41 @@ struct LayerUniforms {
 /// What the layers after a group draw into its pages over its raster layers (a vector style's fills and lines, off
 /// the frame after the composition, from the page's own view): the pieces they hold (a vector tile each: its extent in
 /// Mercator, its version) and what they are all drawn with (the style, the zoom's level). The page of a tile is
-/// composed again when what lies over it changes
-#[derive(Default)]
+/// composed again when what lies over it changes. How the whole of it shows (`opacity`, `clip`) is the ground's draw's,
+/// not the pages': layers that show alike share pages, and a change of either composes none again
 pub struct Overlaid {
     /// Each piece: its extent (min, max; Mercator) and its version
     pub pieces: Vec<((DVec2, DVec2), u64)>,
     /// What every piece is drawn with
     pub state: u64,
+    /// The opacity of the whole (a layer's own, over its features'): the ground's draw's when no raster layer is
+    /// under it in the pages
+    pub opacity: f32,
+    /// The canvas's columns it shows in (a side of a swipe; `NO_COLUMNS`: all of it), set by who draws the ground
+    pub clip: [f32; 2],
+}
+
+/// The whole canvas, as the columns a ground's draw shows in
+pub const NO_COLUMNS: [f32; 2] = [-1e9, 1e9];
+
+impl Default for Overlaid {
+    fn default() -> Self {
+        Self {
+            pieces: Vec::new(),
+            state: 0,
+            opacity: 1.0,
+            clip: NO_COLUMNS,
+        }
+    }
 }
 
 impl Overlaid {
+    /// Whether it shows as the ground does, opaque and on the whole canvas: its pages can be the ground's own draw
+    #[must_use]
+    pub fn whole(&self) -> bool {
+        self.opacity >= 1.0 && self.clip.map(f32::to_bits) == NO_COLUMNS.map(f32::to_bits)
+    }
+
     /// The fingerprint of what lies over `tile`: the state, and each piece reaching into it
     #[must_use]
     pub fn over(&self, tile: Tile) -> u64 {

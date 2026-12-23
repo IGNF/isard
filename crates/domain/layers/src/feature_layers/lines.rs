@@ -170,6 +170,7 @@ impl LineLayer {
         Some(Overlaid {
             pieces: vec![(self.extent(), std::hash::Hasher::finish(&state))],
             state: 0,
+            ..Overlaid::default()
         })
     }
 

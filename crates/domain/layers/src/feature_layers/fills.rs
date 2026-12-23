@@ -130,6 +130,7 @@ impl FillLayer {
                 self.serial.rotate_left(32) ^ self.features.drawn_as(page_zoom(zoom)),
             )],
             state: 0,
+            ..Overlaid::default()
         })
     }
 
