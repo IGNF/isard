@@ -14,20 +14,33 @@ import type { QualitySettings } from './map/quality.ts';
 import type { TileMatrixSet } from './services/services.api.ts';
 import type { Json } from './style/vectorstyle.ts';
 import type {
+  AtmosphereOptions,
+  BodyOptions,
   ClipVolume,
   ClockOptions,
+  Collisions,
   GeoMapEvents,
   GeoMapSettings,
+  Gestures,
+  LoadingMode,
+  Quality,
   SunOptions,
   TerrainEncoding,
 } from './types.api.ts';
 
 export type {
+  AtmosphereOptions,
+  BodyOptions,
   ClipBox,
   ClipCylinder,
   ClipPolygon,
   ClipVolume,
   ClipVolumeBase,
+  Collisions,
+  FollowOptions,
+  Gestures,
+  LoadingMode,
+  Quality,
   TerrainEncoding,
   TerrainFormat,
   TerrainMode,
@@ -65,6 +78,9 @@ export type {
 };
 export type Point = [x: number, y: number];
 
+/** An object of options with every one of them given (a getter's answer, the defaults filled in) */
+export type Filled<T> = { [K in keyof T]-?: Exclude<T[K], undefined> };
+
 /**
  * The named basemaps. OpenFreeMap's vector styles, OpenStreetMap data worldwide, their labels above the other layers:
  * `osm-positron` (light grey, quiet: data over it reads first), `osm-liberty` and `osm-bright` (in colour), `osm-dark`
@@ -89,14 +105,6 @@ export type Basemap = BasemapName;
 
 /** The encodings of altitudes in the colors of PNG tiles */
 export type PngEncoding = Exclude<TerrainEncoding, 'float32'>;
-
-/**
- * How tiles load and show. 'immediate' (default): everything visible loads, tiles show as soon as they arrive.
- * 'smooth': during flights the levels flown through are skipped, off-center tiles wait while the camera moves, tiles
- * fade in (a 3D Tiles tile and the one it replaces cross-faded, dithered); fewer downloads, for slow networks or GPUs. The 3D Tiles skip the levels flown through in either mode: during
- * a flight (`flyTo`, `easeTo`) only the tiles nothing covers yet and the destination's load.
- */
-export type LoadingMode = 'immediate' | 'smooth';
 
 /** A conic conformal projection of France the map can be drawn flat in: Lambert-93, the CC zones */
 export type ConicProjection =
@@ -140,23 +148,6 @@ export type PolarProjection = 'EPSG:3413' | 'EPSG:3995' | 'EPSG:3031' | 'EPSG:32
  * placed in it point by point */
 export type Projection = 'globe' | 'mercator' | ConicProjection | TransverseProjection | PolarProjection;
 
-/** A body to draw the map on, other than the named ones (`CelestialBody`) */
-export interface BodyOptions {
-  /** Equatorial radius, metres */
-  radius: number;
-  /** Flattening of its ellipsoid, 0 for a sphere (default 0) */
-  flattening?: number;
-  /** An atmosphere: its halo around the globe, true for the Earth's light blue, or a CSS color (its alpha the
-   * halo's strength) (default false) */
-  atmosphere?: boolean | string;
-  /** Color of the globe where no tile covers it (past the Web Mercator latitudes, 85°), a CSS color (default
-   * `#808080`) */
-  color?: string;
-  /** Lowest and highest altitudes of its ground, metres around the ellipsoid: what its relief may raise into view
-   * (default ±1 % of the radius) */
-  relief?: [lowest: number, highest: number];
-}
-
 /**
  * The body the map is drawn on: 'earth' (WGS 84, the default), 'moon' (a sphere of 1 737 400 m, no atmosphere),
  * 'mars' (a sphere of 3 396 190 m, its equatorial radius, a thin dusty halo; planetocentric latitudes) or another
@@ -165,27 +156,6 @@ export interface BodyOptions {
  * credits, and space for its background; the Moon and Mars have NASA's relief for `terrain: true`.
  */
 export type CelestialBody = 'earth' | 'moon' | 'mars' | BodyOptions;
-
-/** What the camera does not go through (`GeoMapOptions.collisions`) */
-export interface Collisions {
-  /** The eye kept above the relief (default true): tilted towards a hill or zoomed in close on a slope, the camera
-   * tilts up, the point it looks at kept, rather than go under it (as Cesium and Google Earth do). Without relief, the
-   * plane at sea level is never crossed anyway */
-  ground?: boolean;
-  /** The eye kept before the buildings (default false): 3D Tiles, extrusions, models, whatever stands between it and
-   * the point it looks at, measured along that line after each frame (a frame or two late). An eye among them (under
-   * the roofs round it, or just over them) comes in along its line to stand before the wall, its pitch and bearing
-   * kept, as a game's camera following a character: following a vehicle down a street (`follow`), it stays in the
-   * street rather than over the roofs. An eye high over them stays, whatever hides the point it looks at. A camera the application sets
-   * keeps its zoom (`getCamera`), the next frames drawn from it again; a street-level view is left alone */
-  buildings?: boolean;
-  /** The eye's least height above the relief and the buildings, metres (default 2); never less than its near plane's
-   * distance, which would cut them */
-  clearance?: number;
-}
-
-/** A level of the map's quality (`GeoMapOptions.quality`) */
-export type Quality = 'high' | 'medium' | 'low';
 
 export interface GeoMapOptions extends Partial<Camera>, GeoMapSettings {
   /** The body the map is drawn on (default 'earth'); set at creation */
@@ -291,55 +261,6 @@ export interface GeoMapOptions extends Partial<Camera>, GeoMapSettings {
   controls?: readonly ControlSpec[];
 }
 
-/** Sky, horizon and fog over the plane, with the names and meanings of MapLibre's `setSky` */
-export interface AtmosphereOptions {
-  /** A CSS color (default `#9cc7ec`) */
-  skyColor?: string;
-  /** (default `#e8f1f8`) */
-  horizonColor?: string;
-  /** (default `#f2f5f8`) */
-  fogColor?: string;
-  /** Blend from the horizon to the sky color, share of the field of view above the horizon, 0-1 (default 0.6) */
-  skyHorizonBlend?: number;
-  /** Blend from the horizon to the fog color below the horizon, 0-1 (default 0.7) */
-  horizonFogBlend?: number;
-  /** Share of the distance to the far plane over which the ground fades into the fog, 0-1 (default 0.4) */
-  fogGroundBlend?: number;
-}
-
-/**
- * The camera's gestures (`GeoMapOptions.gestures`, `GeoMap.setGestures`), as iTowns' and MapLibre's controls are set:
- * each one on or off (all on by default), their speeds (1 by default)
- */
-export interface Gestures {
-  /** A drag moves the map */
-  dragPan?: boolean;
-  /** A drag with the right button, Ctrl or Shift turns and tilts it */
-  dragRotate?: boolean;
-  /** That turn goes around what is under the pointer where it starts, a roof or a mesh as the relief; false: around
-   * the screen center */
-  rotateAroundPointer?: boolean;
-  /** The wheel and the touchpad zoom (off: the page scrolls over the map) */
-  scrollZoom?: boolean;
-  /** A double click zooms in (Shift: out); off while a drawing takes double clicks */
-  doubleClickZoom?: boolean;
-  /** Two fingers pinch, turn and tilt */
-  touch?: boolean;
-  /** The keys, once the map has the focus (it is reached with Tab): arrows pan, Shift + arrows rotate and tilt, + and
-   * - zoom (Shift: two levels), 0 faces north and levels the view; at street level (`setFirstPerson`), the arrows turn
-   * the eye and W, A, S, D (Z, Q, S, D on an AZERTY keyboard: the keys' places) fly it forward, left, back and right, E
-   * and Q (A on AZERTY) up and down, Shift four times as fast */
-  keyboard?: boolean;
-  /** A pan keeps going on release, slowing down */
-  inertia?: boolean;
-  /** How fast the wheel zooms, and a drag turns and tilts (multipliers) */
-  zoomSpeed?: number;
-  rotateSpeed?: number;
-  /** How fast the eye flies at street level: metres a second at 10 m above the ground, more as it rises (multiplier;
-   * default 1: 10 m/s there) */
-  flySpeed?: number;
-}
-
 /** Layers shown on one side of a vertical line only (`GeoMap.setSwipe`) */
 export interface SwipeOptions {
   /** CSS pixels from the left of the map */
@@ -349,17 +270,6 @@ export interface SwipeOptions {
   side?: 'left' | 'right';
   /** Layers shown on the other side only: two meshes of the same place, each on its side, never drawn over each other */
   other?: readonly Layer[];
-}
-
-/** How the camera follows a model's instance (`GeoMap.follow`) */
-export interface FollowOptions {
-  /** The zoom it follows at (default the camera's) */
-  zoom?: number;
-  /** Its pitch (default the camera's) */
-  pitch?: number;
-  /** Turned with the instance, from behind it (default true); false: the camera's bearing kept, the instance in
-   * the center */
-  turn?: boolean;
 }
 
 /**

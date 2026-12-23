@@ -16,7 +16,7 @@ import {
   type Settings,
   terrainSettings,
 } from '../settings.ts';
-import type { Collisions, GeoMapOptions, Projection } from '../types.ts';
+import type { Collisions, Filled, GeoMapOptions, Projection } from '../types.ts';
 import { requestRules, sendRules } from '../util/requests.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 import { touchScreen } from './quality.ts';
@@ -54,7 +54,7 @@ export const collisionSettings = ({
   ground = true,
   buildings = false,
   clearance = 2,
-}: Collisions = {}): Required<Collisions> => ({ ground, buildings, clearance });
+}: Collisions = {}): Filled<Collisions> => ({ ground, buildings, clearance });
 
 /** A map's GPU memory budget in bytes (`GeoMapOptions.memory`): `'auto'` lower on a touch screen, a phone's or a
  * tablet's */

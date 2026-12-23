@@ -95,6 +95,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The package's entry (`index.ts`) is written by `bun run api` from the generated files' public names: a class or a
+  type declared in Rust is exported without a line of TypeScript; the hand-written web host's names are in
+  `index.hand-written.ts`. `Collisions`, `Gestures`, `FollowOptions`, `BodyOptions`, `AtmosphereOptions`,
+  `LoadingMode` and `Quality` are declared in Rust (`isard_map`'s `navigation::api` and `map::api`): their optional
+  fields take `undefined` too, as the other generated options do (an option given `undefined` keeps its default), and
+  `GeoMap.getGestures()` answers `Filled<Gestures>` (new: every option given) in place of `Required<Gestures>`.
+- The public surface of the packages is frozen: `tests/fixtures/public-surface.json` (each entry of `isard`: names,
+  types, members; its subpaths; `<isard-map>`'s attributes; `bun scripts/test/public-surface.ts` records it) and
+  `public-surface-python.json` (`isard-map`); a test fails on any difference not recorded.
 - `addMilitarySymbols` takes its symbols' images through a contract, `provider` (`MilitarySymbolProvider`: a symbol
   code, a size and the symbol's fields in; an RGBA image and its anchor out), asked once per symbol as MapLibre asks
   for a style's missing image, in place of `milsymbol`. milsymbol is its web implementation:
@@ -1439,6 +1448,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Removed
 
+- The former tile selection of the legacy core (`isard_core::view::tiles`, no caller left but its own tests and
+  benches; its answers for the sources starting past level zero kept in `tests/fixtures/raster-tiles-from-a-level.json`),
+  `isard_core::data`, and three TypeScript files nothing imported (`data/xml.ts`, `util/read.ts`, `util/gltf.ts`).
 - `isard-react-native` (`packages/react-native`), its examples (`examples/react-native/`, the `.react-native` cases of
   the visual tests) and its pages of the site (`docs/mobile/react-native/`). The package was a WebView wrapping the
   web build (a page's script, a bridge of JSON messages, the names of isard's methods made again at each build), not a

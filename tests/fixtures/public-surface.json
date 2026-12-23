@@ -77,12 +77,12 @@
    },
    "AtmosphereOptions": {
     "": "interface",
-    "fogColor?": "string",
-    "fogGroundBlend?": "number",
-    "horizonColor?": "string",
-    "horizonFogBlend?": "number",
-    "skyColor?": "string",
-    "skyHorizonBlend?": "number"
+    "fogColor?": "string | undefined",
+    "fogGroundBlend?": "number | undefined",
+    "horizonColor?": "string | undefined",
+    "horizonFogBlend?": "number | undefined",
+    "skyColor?": "string | undefined",
+    "skyHorizonBlend?": "number | undefined"
    },
    "AttributeColumn": "type = { readonly type: 'numbers'; readonly values: Float64Array | Float32Array | Int32Array | Int16Array | Int8Array | Uint32Array | Uint16Array | Uint8Array; readonly valid: Uint8Array | undefined; } | { readonly type: 'strings'; readonly offsets: Int32Array; readonly bytes: Uint8Array; readonly valid: Uint8Array | undefined; } | { readonly type: 'dictionary'; readonly indices: Int32Array | Int16Array | Int8Array | Uint32Array | Uint16Array | Uint8Array; readonly dictionary: readonly unknown[]; readonly valid: Uint8Array | undefined; } | { readonly type: 'values'; readonly values: readonly unknown[]; }",
    "AttributionControl": {
@@ -113,11 +113,11 @@
    },
    "BodyOptions": {
     "": "interface",
-    "atmosphere?": "boolean | string",
-    "color?": "string",
-    "flattening?": "number",
+    "atmosphere?": "boolean | string | undefined",
+    "color?": "string | undefined",
+    "flattening?": "number | undefined",
     "radius": "number",
-    "relief?": "[ lowest: number, highest: number ]"
+    "relief?": "[ lowest: number, highest: number ] | undefined"
    },
    "BuiltInColors": {
     "": "interface",
@@ -275,9 +275,9 @@
    },
    "Collisions": {
     "": "interface",
-    "buildings?": "boolean",
-    "clearance?": "number",
-    "ground?": "boolean"
+    "buildings?": "boolean | undefined",
+    "clearance?": "number | undefined",
+    "ground?": "boolean | undefined"
    },
    "ConicProjection": "type = 'EPSG:2154' | 'EPSG:3942' | 'EPSG:3943' | 'EPSG:3944' | 'EPSG:3945' | 'EPSG:3946' | 'EPSG:3947' | 'EPSG:3948' | 'EPSG:3949' | 'EPSG:3950'",
    "Control": {
@@ -691,6 +691,7 @@
     "time": "FeatureTime | undefined",
     "visible": "boolean"
    },
+   "Filled": "type<T> = { [K in keyof T]-?: Exclude<T[K], undefined>; }",
    "Filter": "type<P = Properties> = ((properties: P, index: number) => boolean) | Expression",
    "FirstPersonView": {
     "": "interface",
@@ -796,9 +797,9 @@
    },
    "FollowOptions": {
     "": "interface",
-    "pitch?": "number",
-    "turn?": "boolean",
-    "zoom?": "number"
+    "pitch?": "number | undefined",
+    "turn?": "boolean | undefined",
+    "zoom?": "number | undefined"
    },
    "FollowWfsOptions": {
     "": "interface",
@@ -902,7 +903,7 @@
     "getClock": "() => { speed: number; range: [ Date, Date ] | undefined; loop: boolean; steps: Date[]; hold: number; }",
     "getContainer": "() => HTMLElement",
     "getFirstPerson": "() => Required<FirstPersonView> | undefined",
-    "getGestures": "() => Required<Gestures>",
+    "getGestures": "() => Filled<Gestures>",
     "getMaxPitch": "() => number",
     "getMaxZoom": "() => number",
     "getMinZoom": "() => number",
@@ -1083,17 +1084,17 @@
    "GeometryKind": "type = 'points' | 'lines' | 'polygons'",
    "Gestures": {
     "": "interface",
-    "doubleClickZoom?": "boolean",
-    "dragPan?": "boolean",
-    "dragRotate?": "boolean",
-    "flySpeed?": "number",
-    "inertia?": "boolean",
-    "keyboard?": "boolean",
-    "rotateAroundPointer?": "boolean",
-    "rotateSpeed?": "number",
-    "scrollZoom?": "boolean",
-    "touch?": "boolean",
-    "zoomSpeed?": "number"
+    "doubleClickZoom?": "boolean | undefined",
+    "dragPan?": "boolean | undefined",
+    "dragRotate?": "boolean | undefined",
+    "flySpeed?": "number | undefined",
+    "inertia?": "boolean | undefined",
+    "keyboard?": "boolean | undefined",
+    "rotateAroundPointer?": "boolean | undefined",
+    "rotateSpeed?": "number | undefined",
+    "scrollZoom?": "boolean | undefined",
+    "touch?": "boolean | undefined",
+    "zoomSpeed?": "number | undefined"
    },
    "Grid": {
     "": "interface",
@@ -3575,7 +3576,7 @@
     "getClock": "() => { speed: number; range: [ Date, Date ] | undefined; loop: boolean; steps: Date[]; hold: number; }",
     "getContainer": "() => HTMLElement",
     "getFirstPerson": "() => Required<FirstPersonView> | undefined",
-    "getGestures": "() => Required<Gestures>",
+    "getGestures": "() => Filled<Gestures>",
     "getMaxPitch": "() => number",
     "getMaxZoom": "() => number",
     "getMinZoom": "() => number",

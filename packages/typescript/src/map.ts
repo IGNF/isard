@@ -86,6 +86,7 @@ import type {
   ClipVolume,
   Collisions,
   FeatureHit,
+  Filled,
   FollowOptions,
   GeoMapOptions,
   Gestures,
@@ -1181,7 +1182,7 @@ export class GeoMap extends GeoMapApi {
   }
 
   /** The camera's gestures now (`Gestures`): each one on or off, their speeds */
-  getGestures(): Required<Gestures> {
+  getGestures(): Filled<Gestures> {
     return this.interaction?.gestures ?? { ...DEFAULT_GESTURES, ...NO_GESTURES };
   }
 

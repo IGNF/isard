@@ -617,6 +617,52 @@
     },
     {
       "api": {
+        "interface": true
+      },
+      "doc": "Sky, horizon and fog over the plane, with the names and meanings of `MapLibre`'s `setSky`",
+      "fields": [
+        {
+          "api": {},
+          "doc": "A CSS color (default `#9cc7ec`)",
+          "name": "sky_color",
+          "type": "Option<String>"
+        },
+        {
+          "api": {},
+          "doc": "(default `#e8f1f8`)",
+          "name": "horizon_color",
+          "type": "Option<String>"
+        },
+        {
+          "api": {},
+          "doc": "(default `#f2f5f8`)",
+          "name": "fog_color",
+          "type": "Option<String>"
+        },
+        {
+          "api": {},
+          "doc": "Blend from the horizon to the sky color, share of the field of view above the horizon, 0-1 (default 0.6)",
+          "name": "sky_horizon_blend",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Blend from the horizon to the fog color below the horizon, 0-1 (default 0.7)",
+          "name": "horizon_fog_blend",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Share of the distance to the far plane over which the ground fades into the fog, 0-1 (default 0.4)",
+          "name": "fog_ground_blend",
+          "type": "Option<f64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "AtmosphereOptions"
+    },
+    {
+      "api": {
         "options": "Tiles3dOptions",
         "preset": "batiments3d"
       },
@@ -680,6 +726,50 @@
       ],
       "kind": "struct",
       "name": "BlankTile"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "A body to draw the map on, other than the named ones (`CelestialBody`)",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Equatorial radius, metres",
+          "name": "radius",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "Flattening of its ellipsoid, 0 for a sphere (default 0)",
+          "name": "flattening",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {
+            "ts": "boolean | string"
+          },
+          "doc": "An atmosphere: its halo around the globe, true for the Earth's light blue, or a CSS color (its alpha the\nhalo's strength) (default false)",
+          "name": "atmosphere",
+          "type": "Option<String>"
+        },
+        {
+          "api": {},
+          "doc": "Color of the globe where no tile covers it (past the Web Mercator latitudes, 85°), a CSS color (default\n`#808080`)",
+          "name": "color",
+          "type": "Option<String>"
+        },
+        {
+          "api": {
+            "ts": "[lowest: number, highest: number]"
+          },
+          "doc": "Lowest and highest altitudes of its ground, metres around the ellipsoid: what its relief may raise into view\n(default ±1 % of the radius)",
+          "name": "relief",
+          "type": "Option<[f64;2]>"
+        }
+      ],
+      "kind": "struct",
+      "name": "BodyOptions"
     },
     {
       "api": {
@@ -1416,6 +1506,34 @@
       ],
       "kind": "struct",
       "name": "ClockOptions"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "What the camera does not go through (`GeoMapOptions.collisions`)",
+      "fields": [
+        {
+          "api": {},
+          "doc": "The eye kept above the relief (default true): tilted towards a hill or zoomed in close on a slope, the camera\ntilts up, the point it looks at kept, rather than go under it (as Cesium and Google Earth do). Without relief,\nthe plane at sea level is never crossed anyway",
+          "name": "ground",
+          "type": "Option<bool>"
+        },
+        {
+          "api": {},
+          "doc": "The eye kept before the buildings (default false): 3D Tiles, extrusions, models, whatever stands between it\nand the point it looks at, measured along that line after each frame (a frame or two late). An eye among them\n(under the roofs round it, or just over them) comes in along its line to stand before the wall, its pitch and\nbearing kept, as a game's camera following a character: following a vehicle down a street (`follow`), it stays\nin the street rather than over the roofs. An eye high over them stays, whatever hides the point it looks at. A\ncamera the application sets keeps its zoom (`getCamera`), the next frames drawn from it again; a street-level\nview is left alone",
+          "name": "buildings",
+          "type": "Option<bool>"
+        },
+        {
+          "api": {},
+          "doc": "The eye's least height above the relief and the buildings, metres (default 2); never less than its near\nplane's distance, which would cut them",
+          "name": "clearance",
+          "type": "Option<f64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "Collisions"
     },
     {
       "api": {
@@ -3301,6 +3419,34 @@
       "api": {
         "interface": true
       },
+      "doc": "How the camera follows a model's instance (`GeoMap.follow`)",
+      "fields": [
+        {
+          "api": {},
+          "doc": "The zoom it follows at (default the camera's)",
+          "name": "zoom",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Its pitch (default the camera's)",
+          "name": "pitch",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Turned with the instance, from behind it (default true); false: the camera's bearing kept, the instance in\nthe center",
+          "name": "turn",
+          "type": "Option<bool>"
+        }
+      ],
+      "kind": "struct",
+      "name": "FollowOptions"
+    },
+    {
+      "api": {
+        "interface": true
+      },
       "doc": "What `map.followWfs` takes: the WFS, the level of its tiles, what is kept",
       "fields": [
         {
@@ -3453,6 +3599,82 @@
       ],
       "kind": "struct",
       "name": "GeocodedPlace"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "The camera's gestures (`GeoMapOptions.gestures`, `GeoMap.setGestures`), as iTowns' and `MapLibre`'s controls are\nset: each one on or off (all on by default), their speeds (1 by default)",
+      "fields": [
+        {
+          "api": {},
+          "doc": "A drag moves the map",
+          "name": "drag_pan",
+          "type": "Option<bool>"
+        },
+        {
+          "api": {},
+          "doc": "A drag with the right button, Ctrl or Shift turns and tilts it",
+          "name": "drag_rotate",
+          "type": "Option<bool>"
+        },
+        {
+          "api": {},
+          "doc": "That turn goes around what is under the pointer where it starts, a roof or a mesh as the relief; false: around\nthe screen center",
+          "name": "rotate_around_pointer",
+          "type": "Option<bool>"
+        },
+        {
+          "api": {},
+          "doc": "The wheel and the touchpad zoom (off: the page scrolls over the map)",
+          "name": "scroll_zoom",
+          "type": "Option<bool>"
+        },
+        {
+          "api": {},
+          "doc": "A double click zooms in (Shift: out); off while a drawing takes double clicks",
+          "name": "double_click_zoom",
+          "type": "Option<bool>"
+        },
+        {
+          "api": {},
+          "doc": "Two fingers pinch, turn and tilt",
+          "name": "touch",
+          "type": "Option<bool>"
+        },
+        {
+          "api": {},
+          "doc": "The keys, once the map has the focus (it is reached with Tab): arrows pan, Shift + arrows rotate and tilt, +\nand - zoom (Shift: two levels), 0 faces north and levels the view; at street level (`setFirstPerson`), the\narrows turn the eye and W, A, S, D (Z, Q, S, D on an AZERTY keyboard: the keys' places) fly it forward, left,\nback and right, E and Q (A on AZERTY) up and down, Shift four times as fast",
+          "name": "keyboard",
+          "type": "Option<bool>"
+        },
+        {
+          "api": {},
+          "doc": "A pan keeps going on release, slowing down",
+          "name": "inertia",
+          "type": "Option<bool>"
+        },
+        {
+          "api": {},
+          "doc": "How fast the wheel zooms (multiplier)",
+          "name": "zoom_speed",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "How fast a drag turns and tilts (multiplier)",
+          "name": "rotate_speed",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "How fast the eye flies at street level: metres a second at 10 m above the ground, more as it rises\n(multiplier; default 1: 10 m/s there)",
+          "name": "fly_speed",
+          "type": "Option<f64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "Gestures"
     },
     {
       "api": {
@@ -4185,6 +4407,25 @@
       ],
       "kind": "struct",
       "name": "LineStyle"
+    },
+    {
+      "api": {
+        "rename_all": "lowercase",
+        "union": true
+      },
+      "doc": "How tiles load and show. 'immediate' (default): everything visible loads, tiles show as soon as they arrive.\n'smooth': during flights the levels flown through are skipped, off-center tiles wait while the camera moves, tiles\nfade in (a 3D Tiles tile and the one it replaces cross-faded, dithered); fewer downloads, for slow networks or\nGPUs. The 3D Tiles skip the levels flown through in either mode: during a flight (`flyTo`, `easeTo`) only the\ntiles nothing covers yet and the destination's load.",
+      "kind": "enum",
+      "name": "LoadingMode",
+      "variants": [
+        {
+          "doc": "Everything visible loads, tiles show as soon as they arrive",
+          "name": "Immediate"
+        },
+        {
+          "doc": "Fewer downloads while the camera moves, tiles fading in",
+          "name": "Smooth"
+        }
+      ]
     },
     {
       "api": {
@@ -6554,6 +6795,29 @@
       ],
       "kind": "struct",
       "name": "ProjectorCamera"
+    },
+    {
+      "api": {
+        "rename_all": "lowercase",
+        "union": true
+      },
+      "doc": "A level of the map's quality (`GeoMapOptions.quality`)",
+      "kind": "enum",
+      "name": "Quality",
+      "variants": [
+        {
+          "doc": "All of it",
+          "name": "High"
+        },
+        {
+          "doc": "At most 1.5 device pixels a CSS pixel, the 3D Tiles coarser far away",
+          "name": "Medium"
+        },
+        {
+          "doc": "One device pixel a CSS pixel, no sun's shadows, the 3D Tiles coarser still",
+          "name": "Low"
+        }
+      ]
     },
     {
       "api": {

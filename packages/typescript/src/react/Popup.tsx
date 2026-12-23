@@ -4,7 +4,8 @@ import { type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef
 import { createPortal } from 'react-dom';
 import type { LonLat } from '../types.ts';
 import { Popup as PopupHandle, type PopupOptions } from '../ui/overlay.ts';
-import { defined, MarkerContext, useMap } from './context.ts';
+import { defined } from '../util/defined.ts';
+import { MarkerContext, useMap } from './context.ts';
 
 export interface PopupProps extends PopupOptions {
   /** Its position; in a `<Marker>`, the marker's */

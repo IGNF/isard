@@ -4,7 +4,8 @@ import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef } from 'rea
 import { createPortal } from 'react-dom';
 import type { LonLat, Point } from '../types.ts';
 import { type Anchor, Marker as MarkerHandle } from '../ui/overlay.ts';
-import { defined, MarkerContext, useMap } from './context.ts';
+import { defined } from '../util/defined.ts';
+import { MarkerContext, useMap } from './context.ts';
 
 export interface MarkerProps {
   lonLat: LonLat;
