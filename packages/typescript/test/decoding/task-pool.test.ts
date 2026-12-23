@@ -373,7 +373,9 @@ describe('without workers', () => {
     const tasks = pool(0);
 
     expect(tasks.inPage).toBe(true);
-    expect(await tasks.readFeatures({ url: 'a.geojson', format: 'geojson' }, 'point', {} as WebAssembly.Module)).toBeNull();
+    expect(
+      await tasks.readFeatures({ url: 'a.geojson', format: 'geojson' }, 'points', {} as WebAssembly.Module),
+    ).toBeNull();
     expect(FakeWorker.all).toHaveLength(0);
   });
 });
