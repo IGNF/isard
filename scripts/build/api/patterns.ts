@@ -225,6 +225,18 @@ export interface MapLayerAdd {
   method: string;
   options: Declared;
   convert: string;
+  /** Its type in a map's description (`description`): such a layer is made anew whatever changed */
+  description: string | undefined;
+}
+
+/** A map layer as a map's description gives it (`description = "<type>"`: `{ type: 'raster', …its options }`): its type,
+ * the keys `setStyle` takes (the fields of its merged setting's struct), and its options a setting of its own sets
+ * (`mask`: `setMask`; `values` too, which a binding's description adds), each with the value its setter is given for
+ * undefined (its setting's default, when a literal) */
+export interface MapLayerDescription {
+  type: string;
+  styleKeys: string[];
+  own: { key: string; setter: string; default: string | undefined }[];
 }
 
 /** A ready-made set of a map layer's options (a struct with `preset = "<function>"`, `options = "<its options>"`: the
@@ -276,6 +288,8 @@ export interface MapLayer {
   adds: MapLayerAdd[];
   /** Its options ready-made (`preset`) */
   presets: MapLayerPreset[];
+  /** How a map's description gives it, if one does */
+  description: MapLayerDescription | undefined;
 }
 
 /** A layer of a group: the map's method adding it and the options it is added with */
@@ -696,6 +710,47 @@ const mapLayerAdd = (api: Api, layer: string, method: Signature): MapLayerAdd =>
     method: camel(method.name),
     options: structOf(api, String(method.api.options)),
     convert,
+    description: text(method.api.description),
+  };
+};
+
+/** The value a setting's setter is given for undefined: its default when it is a literal, or the literal its option
+ * falls back on (`options.playing ?? true`: `true`) */
+const literalDefault = (setting: LayerSetting): string | undefined => {
+  const fallback = new RegExp(`^options\\.${setting.name} \\?\\? (.+)$`).exec(setting.default ?? '');
+
+  if (fallback?.[1]) return fallback[1];
+
+  return setting.default === undefined || setting.default === 'undefined' || setting.default.includes('options.')
+    ? undefined
+    : setting.default;
+};
+
+/** How a map's description gives a map layer (`description`): the fields of its merged setting's struct are its style
+ * keys, its other settings named as one of its options are set by their setter */
+const descriptionOf = (
+  api: Api,
+  declared: Declared,
+  options: Declared,
+  settings: (LayerSetting & { rust: string })[],
+): MapLayerDescription | undefined => {
+  const type = text(declared.api.description);
+
+  if (!type) return undefined;
+
+  const style = settings.find((s) => s.merge);
+  // Its struct: the setting's Rust type, or the struct its TypeScript type names (`{ [K in keyof FlowStyle]?: … }`)
+  const styleStruct = [style?.rust.replace(/^Option<(.*)>$/, '$1'), ...(style?.type.match(/\w+/g) ?? [])].find((name) =>
+    api.items.some((item) => item.kind === 'struct' && item.name === name),
+  );
+  const optionNames = new Set(optionFields(api, options).map((f) => camel(f.name)));
+
+  return {
+    type,
+    styleKeys: styleStruct ? (structOf(api, styleStruct).fields ?? []).map((f) => camel(f.name)) : [],
+    own: settings
+      .filter((s) => !s.merge && (optionNames.has(s.name) || s.name === 'values'))
+      .map((s) => ({ key: s.name, setter: s.setter, default: literalDefault(s) })),
   };
 };
 
@@ -753,6 +808,9 @@ const mapLayers = (api: Api): MapLayer[] =>
         return { name: camel(p.name), convert: text(option?.api.convert) };
       });
       const methods = declared.methods ?? [];
+      const settings = methods
+        .filter((m) => m.api.setting)
+        .map((m) => ({ ...layerSetting(api, declared.name, m), relink: m.api.relink === true }));
 
       return {
         name: declared.name,
@@ -769,15 +827,21 @@ const mapLayers = (api: Api): MapLayer[] =>
         values,
         credits: text(declared.api.credits),
         types: typesOf(declared),
-        settings: methods
-          .filter((m) => m.api.setting)
-          .map((m) => ({ ...layerSetting(api, declared.name, m), relink: m.api.relink === true })),
+        settings,
         queries: methods.filter((m) => m.api.query).map((m) => layerQuery(api, declared.name, m)),
         waits: methods
           .filter((m) => m.api.wait && !m.api.setting)
           .map((m) => layerWait(declared.name, m, methodParams(api, m))),
         adds: methods.filter((m) => m.api.adds).map((m) => mapLayerAdd(api, declared.name, m)),
         presets: presetsOf(api, options),
+        description: descriptionOf(
+          api,
+          declared,
+          options,
+          methods
+            .filter((m) => m.api.setting)
+            .map((m) => ({ ...layerSetting(api, declared.name, m), rust: m.params?.[0]?.type ?? '' })),
+        ),
       };
     });
 

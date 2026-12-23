@@ -85,15 +85,7 @@ const KEPT_OUT: Record<string, string[]> = {
     'readPanoramaCalibrations',
     'readPanoramaOrientations',
   ],
-  'map/feature-layers.api.ts': [
-    'FeatureLayerType',
-    'FeatureLayerHandles',
-    'FEATURE_LAYER_STYLE_KEYS',
-    'FEATURE_LAYER_CREATION_KEYS',
-    'FEATURE_LAYER_OWN_SETTERS',
-    'isFeatureLayerSpec',
-    'addFeatureLayer',
-  ],
+  'map/feature-layers.api.ts': ['FeatureLayerType', 'FeatureLayerHandles', 'isFeatureLayerSpec', 'addFeatureLayer'],
   'map/module.api.ts': [
     'MatrixSetLevels',
     'MinimapCamera',

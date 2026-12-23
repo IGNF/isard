@@ -1,7 +1,104 @@
 {
   "about": "What a layer's description changing does: `changes`, for each `<type>.<key>`, the change when that key alone changes (`=undefined`: given undefined) among descriptions giving every key: made anew (`rebuild`), nothing, or the setters called on a layer of the type's class; `sequences`, the engine's calls of each `map.setSpec`.",
   "recorded": "packages/typescript/test/map/layer-changes.test.ts (ISARD_RECORD_LAYER_CHANGES=1), on bind/layers.ts and map/description-state.ts of main f05fd635",
-  "stated": [],
+  "stated": [
+    {
+      "key": "flow.clock",
+      "was": "rebuild",
+      "now": "setClock(1)",
+      "why": "Keys generated from the declarations (27.7b): an option a setting of the class sets (setClock): set, no longer made anew"
+    },
+    {
+      "key": "flow.clock=undefined",
+      "was": "rebuild",
+      "now": "setClock(false)",
+      "why": "Keys generated from the declarations (27.7b): as flow.clock, undefined given as its default"
+    },
+    {
+      "key": "flow.field",
+      "was": "kept, no setter",
+      "now": "rebuild",
+      "why": "Keys generated from the declarations (27.7b): no setter takes `field` (FlowLayer has no setField): the change was silently dropped, the layer is made anew"
+    },
+    {
+      "key": "flow.field=undefined",
+      "was": "kept, no setter",
+      "now": "rebuild",
+      "why": "Keys generated from the declarations (27.7b): as flow.field"
+    },
+    {
+      "key": "flow.fields",
+      "was": "setFields(1, 0)",
+      "now": "setFields(1)",
+      "why": "Keys generated from the declarations (27.7b): setFields takes one value: the time it was also given was ignored"
+    },
+    {
+      "key": "flow.fields=undefined",
+      "was": "setFields(undefined, 0)",
+      "now": "setFields(undefined)",
+      "why": "Keys generated from the declarations (27.7b): as flow.fields"
+    },
+    {
+      "key": "models.altitudeReference",
+      "was": "setInstances(0, 1)",
+      "now": "rebuild",
+      "why": "Keys generated from the declarations (27.7b): no setter takes `altitudeReference` (setInstances takes the instances only): the change was dropped, the layer is made anew"
+    },
+    {
+      "key": "models.altitudeReference=undefined",
+      "was": "setInstances(0, undefined)",
+      "now": "rebuild",
+      "why": "Keys generated from the declarations (27.7b): as models.altitudeReference"
+    },
+    {
+      "key": "models.glow",
+      "was": "rebuild",
+      "now": "setGlow(1)",
+      "why": "Keys generated from the declarations (27.7b): an option a setting of the class sets: set, no longer made anew"
+    },
+    {
+      "key": "models.glow=undefined",
+      "was": "rebuild",
+      "now": "setGlow(undefined)",
+      "why": "Keys generated from the declarations (27.7b): as models.glow"
+    },
+    {
+      "key": "models.highlight",
+      "was": "rebuild",
+      "now": "setHighlight(1)",
+      "why": "Keys generated from the declarations (27.7b): an option a setting of the class sets: set, no longer made anew"
+    },
+    {
+      "key": "models.highlight=undefined",
+      "was": "rebuild",
+      "now": "setHighlight(undefined)",
+      "why": "Keys generated from the declarations (27.7b): as models.highlight"
+    },
+    {
+      "key": "models.instances",
+      "was": "setInstances(1, 0)",
+      "now": "setInstances(1)",
+      "why": "Keys generated from the declarations (27.7b): setInstances takes one value: the altitude reference it was also given was ignored"
+    },
+    {
+      "key": "models.instances=undefined",
+      "was": "setInstances(undefined, 0)",
+      "now": "setInstances(undefined)",
+      "why": "Keys generated from the declarations (27.7b): as models.instances"
+    },
+    {
+      "key": "models.storeys",
+      "was": "rebuild",
+      "now": "setStoreys(1)",
+      "why": "Keys generated from the declarations (27.7b): an option a setting of the class sets: set, no longer made anew"
+    },
+    {
+      "key": "models.storeys=undefined",
+      "was": "rebuild",
+      "now": "setStoreys(undefined)",
+      "why": "Keys generated from the declarations (27.7b): as models.storeys"
+    }
+  ],
   "changes": {
     "lines.alignment": "setStyle({\"alignment\":1})",
     "lines.alignment=undefined": "setStyle({})",
@@ -4613,27 +4710,11 @@
         "styleFeatures",
         "setLayerOrder"
       ],
-      [
-        "removeLayer",
-        "addRaster",
-        "setRasterStyle",
-        "removeLayer",
-        "removeLayer",
-        "setLayerOrder"
-      ],
-      [
-        "setLayerOrder"
-      ]
+      ["removeLayer", "addRaster", "setRasterStyle", "removeLayer", "removeLayer", "setLayerOrder"],
+      ["setLayerOrder"]
     ],
     "the scene and another type": [
-      [
-        "setSky",
-        "setBackground",
-        "addSymbols",
-        "setSymbolLayer",
-        "labelFeatures",
-        "removeLayer"
-      ]
+      ["setSky", "setBackground", "addSymbols", "setSymbolLayer", "labelFeatures", "removeLayer"]
     ]
   }
 }

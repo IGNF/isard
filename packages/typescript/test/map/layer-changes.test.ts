@@ -43,16 +43,34 @@ const CLASSES: Record<string, () => Promise<{ prototype: object }>> = {
 /** Every key a layer's options name (the declared layers' options and styles, the hand-written layers'), and some
  * none does */
 const KEYS = [
-  ...'alignment altitude altitudeReference anchor animation attribution attributes backgroundDistance base blankTiles blur'.split(' '),
-  ...'builtIn calibrationUrl camera ceiling ceilingReference cell classifications clock color colorBy colors'.split(' '),
+  ...'alignment altitude altitudeReference anchor animation attribution attributes backgroundDistance base blankTiles blur'.split(
+    ' ',
+  ),
+  ...'builtIn calibrationUrl camera ceiling ceilingReference cell classifications clock color colorBy colors'.split(
+    ' ',
+  ),
   ...'compressTextures contour corners costs crs dash data density drape edgeWidths edges edl elevationRamp'.split(' '),
-  ...'elevationRange facades fade featureColor field fields files filter floor floorReference font format geoid glow'.split(' '),
-  ...'grid ground halo haloColor haloOpacity haloWidth height highlight icon iconAnchor iconColor iconOffset'.split(' '),
-  ...'iconOpacity iconOptional iconOverlap iconRotate iconRotationAlignment iconSize iconTextFit iconTextFitPadding'.split(' '),
-  ...'image images indices instances intensityRange iterations klv layer layers lineHeight lines loader mask max'.split(' '),
-  ...'maxPointSize maxScreenSpaceError maxWidth maxZoom minZoom nodes occluded offset opacity orientationsUrl'.split(' '),
-  ...'outlineColor outlineWidth overlap particles photos placement playing pointBudget pointSize radius ramp'.split(' '),
-  ...'requestsPerSecond roof roofHeight saturation shape size sizeMode speed storeys strokeColor strokeWidth'.split(' '),
+  ...'elevationRange facades fade featureColor field fields files filter floor floorReference font format geoid glow'.split(
+    ' ',
+  ),
+  ...'grid ground halo haloColor haloOpacity haloWidth height highlight icon iconAnchor iconColor iconOffset'.split(
+    ' ',
+  ),
+  ...'iconOpacity iconOptional iconOverlap iconRotate iconRotationAlignment iconSize iconTextFit iconTextFitPadding'.split(
+    ' ',
+  ),
+  ...'image images indices instances intensityRange iterations klv layer layers lineHeight lines loader mask max'.split(
+    ' ',
+  ),
+  ...'maxPointSize maxScreenSpaceError maxWidth maxZoom minZoom nodes occluded offset opacity orientationsUrl'.split(
+    ' ',
+  ),
+  ...'outlineColor outlineWidth overlap particles photos placement playing pointBudget pointSize radius ramp'.split(
+    ' ',
+  ),
+  ...'requestsPerSecond roof roofHeight saturation shape size sizeMode speed storeys strokeColor strokeWidth'.split(
+    ' ',
+  ),
   ...'styleUrl text textOptional textures time trail uniforms unreachedColor url values verticalOffset'.split(' '),
   ...'verticalScale vertices video visible webIfc width wind before unknownKey'.split(' '),
 ];
@@ -135,8 +153,18 @@ const SEQUENCES: Record<string, Record<string, unknown>[]> = {
         { type: 'fills', id: 'c', data: data(1) },
       ],
     },
-    { layers: [{ type: 'fills', id: 'c', data: data(1) }, { ...raster, url: 'https://other.test/{z}/{x}/{y}.png' }] },
-    { layers: [{ type: 'fills', id: 'c', data: data(1) }, { ...raster, url: 'https://other.test/{z}/{x}/{y}.png' }] },
+    {
+      layers: [
+        { type: 'fills', id: 'c', data: data(1) },
+        { ...raster, url: 'https://other.test/{z}/{x}/{y}.png' },
+      ],
+    },
+    {
+      layers: [
+        { type: 'fills', id: 'c', data: data(1) },
+        { ...raster, url: 'https://other.test/{z}/{x}/{y}.png' },
+      ],
+    },
   ],
   'the scene and another type': [
     { sky: false, layers: [{ type: 'circles', data: data(1) }] },

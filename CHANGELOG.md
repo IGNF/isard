@@ -95,6 +95,20 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- What a map's description gives by layer type is generated from the Rust declarations (`description = "<type>"` on a
+  map layer): `LayerSpec`, `map.add`'s dispatch, and the keys the bindings and `map.setSpec` compare (those `setStyle`
+  takes, those set at creation only, those a setter of the layer's own takes, with the value given for undefined), in
+  `map/layer-descriptions.api.ts`; the ground, shader and trees layers, whose classes are still hand-written, in
+  `map/layer-descriptions.hand-written.ts`. Characterized first (`tests/fixtures/layer-changes.json`: every key of
+  every type, and `setSpec`'s engine calls), identical but for what the declarations say better: a flow layer's
+  `clock` and a model layer's `storeys`, `glow` and `highlight` are set by their setters instead of the layer made
+  anew; a flow layer's `field` and a model layer's `altitudeReference`, which no setter takes and whose change was
+  dropped, now make the layer anew. The diff itself stays in TypeScript, an exception written in
+  `docs/contribute/target.md` (a JSON crossing writes out the data the page compares by identity: 31–37 ms for 5,000
+  polygons against 0.02 ms). Public surface, text only: `LayerSpec` lists its types in the declarations' order and
+  names `HandWrittenLayerSpec`, `FeatureType` is `FeatureLayerType` (the same six types), `<Layer>`'s default type
+  parameter follows.
+
 - The engine's tasks on the web go through one host, one protocol and one worker script (slice 27.2a, MapLibre's
   form). `isard_system::web::tasks::WebTasks` is the web `Tasks` host for the tasks of every kind, built with its
   task's name; the engine takes the page's side once (`Engine.setTasks(host: TaskHost)`) and gets every result by

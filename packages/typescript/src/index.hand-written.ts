@@ -96,7 +96,7 @@ export type {
   WithDataUrl,
 } from './map/layer-spec.ts';
 export type { MapXRSession, XROptions, XRPlacement, XRSelectEvent } from './map/xr.ts';
-export { GeoMap, type LayerSpec } from './map.ts';
+export { GeoMap } from './map.ts';
 export type { GroundOptions, GroundTexture, GroundUniform } from './relief/ground.ts';
 export { GroundLayer } from './relief/ground.ts';
 export { interpolate } from './style/feature-values.ts';

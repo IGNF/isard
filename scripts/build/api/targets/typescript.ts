@@ -337,34 +337,6 @@ const tables = (layers: FeatureLayer[]): string[] => [
   ...layers.map((f) => `  ${f.kind}: ${f.layer}<P>;`),
   '}',
   '',
-  '/** @internal The keys `setStyle` takes, by type: all of them but the data */',
-  "export const FEATURE_LAYER_STYLE_KEYS: Record<FeatureLayerType, 'all'> = {",
-  ...layers.map((f) => `  ${f.kind}: 'all',`),
-  '};',
-  '',
-  '/** @internal The keys a layer takes at its creation only, by type: a change makes it anew */',
-  'export const FEATURE_LAYER_CREATION_KEYS: Partial<Record<FeatureLayerType, ReadonlySet<string>>> = {',
-  ...layers
-    .filter((f) => rebuilt(f).length > 0)
-    .map(
-      (f) =>
-        `  ${f.kind}: new Set([${rebuilt(f)
-          .map((x) => `'${x}'`)
-          .join(', ')}]),`,
-    ),
-  '};',
-  '',
-  "/** @internal The keys a layer takes by a method of its own, by type (the feature layers' `setData`, `setFilter`,",
-  ' * `setValues`) */',
-  'export const FEATURE_LAYER_OWN_SETTERS: Record<FeatureLayerType, ReadonlySet<string>> = {',
-  ...layers.map(
-    (f) =>
-      `  ${f.kind}: new Set([${ownSetters(f)
-        .map((k) => `'${k}'`)
-        .join(', ')}]),`,
-  ),
-  '};',
-  '',
   `const FEATURE_LAYER_TYPES: ReadonlySet<string> = new Set<FeatureLayerType>([${layers.map((f) => `'${f.kind}'`).join(', ')}]);`,
   '',
   "/** @internal Whether a description is a declared feature layer's */",
@@ -467,6 +439,111 @@ const featureTablesFile = (layers: FeatureLayer[]): string => {
     "import type { Properties } from '../util/geojson.ts';",
     '',
     ...tables(layers),
+  ]);
+};
+
+const DESCRIPTIONS = `${T}/map/layer-descriptions.api.ts`;
+
+/** A set of keys written out */
+const keySet = (keys: string[]): string =>
+  keys.length ? `new Set([${keys.map((k) => `'${k}'`).join(', ')}])` : 'new Set()';
+
+/** A type's keys set by a setter of their own: each its setter, and the value given for undefined if it has one */
+const ownTable = (own: { key: string; setter: string; default?: string | undefined }[]): string =>
+  `{ ${own.map((o) => `${o.key}: ['${o.setter}'${o.default ? `, ${o.default}` : ''}]`).join(', ')} }`;
+
+/**
+ * The layers a map's description names (`{ type, …options }`), by type: the declared feature layers, the declared map
+ * layers (`description`), the hand-written layers (`map/layer-descriptions.hand-written.ts`); `map.add`'s dispatch, and
+ * the keys the bindings and `map.setSpec` compare: those `setStyle` takes, those taken at creation only, those a setter
+ * of the layer's own takes
+ */
+const descriptionsFile = (features: FeatureLayer[], mapLayers: MapLayer[]): string => {
+  const described = mapLayers.flatMap((layer) => [
+    ...(layer.description
+      ? [
+          {
+            type: layer.description.type,
+            layer,
+            options: layer.options.name,
+            method: layer.method,
+            description: layer.description,
+          },
+        ]
+      : []),
+    ...layer.adds.flatMap((add) =>
+      add.description
+        ? [{ type: add.description, layer, options: add.options.name, method: add.method, description: undefined }]
+        : [],
+    ),
+  ]);
+  const fromHere = (module: string): string => {
+    const path = relative(dirname(DESCRIPTIONS), `${T}/${module}`);
+
+    return path.startsWith('.') ? path : `./${path}`;
+  };
+  const modules = [...new Set(described.map((d) => d.layer.file))].sort();
+
+  return joined([
+    `// ${HEADER}`,
+    "/** The layers a map's description names, by type: `map.add`'s dispatch, the keys the bindings and `map.setSpec`",
+    ' * compare */',
+    '',
+    ...modules.map((module) => {
+      const names = [...new Set(described.filter((d) => d.layer.file === module).map((d) => d.options))].sort();
+
+      return `import type { ${names.join(', ')} } from '${fromHere(module)}';`;
+    }),
+    "import type { Layer } from '../layers/layers.ts';",
+    "import type { GeoMap } from '../map.ts';",
+    "import { addFeatureLayer, type FeatureLayerSpec, isFeatureLayerSpec } from './feature-layers.api.ts';",
+    'import {',
+    '  addHandWritten,',
+    '  HAND_WRITTEN_STYLE_KEYS,',
+    '  type HandWrittenLayerSpec,',
+    "} from './layer-descriptions.hand-written.ts';",
+    '',
+    '/** A layer by its type and the options of its `add…` method (`GeoMap.add`) */',
+    'export type LayerSpec<P = Record<string, unknown>> =',
+    '  | FeatureLayerSpec<P>',
+    ...described.map((d) => `  | ({ type: '${d.type}' } & ${d.options})`),
+    '  | HandWrittenLayerSpec<P>;',
+    '',
+    "/** @internal The keys `setStyle` takes, by type; `'all'`: every key but the data (the feature layers) */",
+    "export const LAYER_STYLE_KEYS: Record<LayerSpec['type'], 'all' | ReadonlySet<string>> = {",
+    ...features.map((f) => `  ${f.kind}: 'all',`),
+    ...described.map((d) => `  ${d.type}: ${keySet(d.description?.styleKeys ?? [])},`),
+    '  ...HAND_WRITTEN_STYLE_KEYS,',
+    '};',
+    '',
+    '/** @internal The keys a layer takes at its creation only, by type: a change makes it anew (whatever its style keys',
+    ' * say) */',
+    "export const LAYER_CREATION_KEYS: Partial<Record<LayerSpec['type'], ReadonlySet<string>>> = {",
+    ...features.filter((f) => rebuilt(f).length > 0).map((f) => `  ${f.kind}: ${keySet(rebuilt(f))},`),
+    '};',
+    '',
+    '/** @internal The keys a layer takes by a setter of its own, by type: the setter, and the value it is given for',
+    " * undefined (a hand-written layer's: `HAND_WRITTEN_OWN_KEYS`) */",
+    'export const LAYER_OWN_SETTERS: Partial<',
+    "  Record<LayerSpec['type'], Readonly<Record<string, readonly [setter: string, fallback?: unknown]>>>",
+    '> = {',
+    ...features.map(
+      (f) => `  ${f.kind}: ${ownTable(ownSetters(f).map((key) => ({ key, setter: `set${upperFirst(key)}` })))},`,
+    ),
+    ...described
+      .filter((d) => d.description?.own.length)
+      .map((d) => `  ${d.type}: ${ownTable(d.description?.own ?? [])},`),
+    '};',
+    '',
+    '/** @internal Adds the layer a description gives with the `add…` method of its type; an unknown type throws */',
+    'export const addSpec = <P = Record<string, unknown>>(map: GeoMap, spec: LayerSpec<P>): Layer => {',
+    '  if (isFeatureLayerSpec<P>(spec)) return addFeatureLayer<P>(map, spec);',
+    '  switch (spec.type) {',
+    ...described.flatMap((d) => [`    case '${d.type}':`, `      return map.${d.method}(spec);`]),
+    '    default:',
+    '      return addHandWritten<P>(map, spec);',
+    '  }',
+    '};',
   ]);
 };
 
@@ -1648,6 +1725,7 @@ export const typescript: Target = {
     return [
       { path: FEATURES, text: featuresFile(api, model.featureLayers, model.featureLayerMethods, config.imports) },
       { path: FEATURE_TABLES, text: featureTablesFile(model.featureLayers) },
+      { path: DESCRIPTIONS, text: descriptionsFile(model.featureLayers, model.mapLayers) },
       ...model.featureLayers
         .filter((l) => l.file)
         .map((l) => ({ path: `${T}/${l.file}`, text: ownFeatureLayerFile(api, model, l, config.imports) })),

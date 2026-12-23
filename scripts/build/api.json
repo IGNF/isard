@@ -3022,6 +3022,7 @@
       "api": {
         "class": true,
         "deps": "map: GeoMap",
+        "description": "flow",
         "engine_add": "addFlow",
         "file": "weather/flow.api.ts",
         "map_layer": true,
@@ -4862,6 +4863,7 @@
         "converters": "./model-numbers.ts",
         "creation": "modelFile",
         "deps": "map: GeoMap",
+        "description": "models",
         "engine_add": "addModels",
         "file": "city/models.api.ts",
         "map_layer": true,
@@ -5247,6 +5249,7 @@
         "converters": "./network.ts",
         "creation": "networkGeometry",
         "deps": "map: GeoMap",
+        "description": "network",
         "engine_add": "addNetwork",
         "file": "networks/network.api.ts",
         "map_layer": true,
@@ -6255,6 +6258,7 @@
         "class": true,
         "converters": "../geodesy/page-crs.ts",
         "deps": "map: GeoMap",
+        "description": "pointcloud",
         "engine_add": "addPointCloud",
         "file": "lidar/pointclouds.api.ts",
         "map_layer": true,
@@ -6855,6 +6859,7 @@
         "converters": "./raster.ts",
         "credits": "attribution",
         "deps": "map: GeoMap",
+        "description": "raster",
         "engine_add": "addRaster",
         "file": "cartography/raster.api.ts",
         "map_layer": true,
@@ -7551,6 +7556,7 @@
       "api": {
         "class": true,
         "deps": "map: GeoMap",
+        "description": "streetWind",
         "engine_add": "addStreetWind",
         "file": "weather/street-wind.api.ts",
         "map_layer": true,
@@ -9100,6 +9106,7 @@
         "class": true,
         "converters": "./tiles3d.ts",
         "deps": "map: GeoMap",
+        "description": "tiles3d",
         "engine_add": "addTiles3d",
         "file": "city/tiles3d.api.ts",
         "map_layer": true,
@@ -9160,6 +9167,7 @@
           "api": {
             "adds": true,
             "convert": "splatsOptions",
+            "description": "splats",
             "options": "SplatsOptions"
           },
           "async": false,
