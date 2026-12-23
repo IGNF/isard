@@ -277,7 +277,7 @@ export const surface = (): Surface => {
   };
 };
 
-export const written = (s: Surface): string => `${JSON.stringify(s, null, 1)}\n`;
+export const written = (s: Surface): string => `${JSON.stringify(s, null, 2)}\n`;
 
 /** What differs between the recorded surface and the sources', one line each: `isard: GeoMap.setZoom changed` */
 export const differences = (recorded: Surface, current: Surface): string[] => {

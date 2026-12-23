@@ -49,7 +49,7 @@ def surface() -> dict[str, object]:
 def test_the_package_exports_what_the_fixture_records():
     current = surface()
     if os.environ.get("ISARD_RECORD"):
-        FIXTURE.write_text(json.dumps(current, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+        FIXTURE.write_text(json.dumps(current, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     recorded = json.loads(FIXTURE.read_text(encoding="utf-8"))
 
     assert current["exports"] == recorded["exports"]
