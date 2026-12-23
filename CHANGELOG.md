@@ -723,6 +723,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `crs`, the module's `registerCrsDefinitions` and `isComputedCrs`): nothing in a worker has used them since the
   reprojected rasters and the vector tiles of another grid are made in Rust. A basemap worker is 1.8 KB smaller
   gzipped, the geodesy module 3.1 KB.
+- The package's entry (`index.ts`) is written by `bun run api` from the generated files' public names: a class or a
+  type declared in Rust is exported without a line of TypeScript; the hand-written web host's names are in
+  `index.hand-written.ts`. `Collisions`, `Gestures`, `FollowOptions`, `BodyOptions`, `AtmosphereOptions`,
+  `LoadingMode` and `Quality` are declared in Rust (`isard_map`'s `navigation::api` and `map::api`): their optional
+  fields take `undefined` too, as the other generated options do (an option given `undefined` keeps its default), and
+  `GeoMap.getGestures()` answers `Filled<Gestures>` (new: every option given) in place of `Required<Gestures>`.
+- The public surface of the packages is frozen: `tests/fixtures/public-surface.json` (each entry of `isard`: names,
+  types, members; its subpaths; `<isard-map>`'s attributes; `bun scripts/test/public-surface.ts` records it) and
+  `public-surface-python.json` (`isard-map`); a test fails on any difference not recorded.
 
 ### Added
 
@@ -1490,6 +1499,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `extraLayers`); the basemap workers' `polygons` job with them.
 - `treeModel` and `coniferModel` (the trees' glTF binaries the page made): `addModels({ builtIn: 'broadleaved' })`
   and `'conifer'` draw the same trees; `TreeColors` is still exported, for `addTrees` and `VectorTiles.trees`.
+- The former tile selection of the legacy core (`isard_core::view::tiles`, no caller left but its own tests and
+  benches; its answers for the sources starting past level zero kept in `tests/fixtures/raster-tiles-from-a-level.json`),
+  `isard_core::data`, and three TypeScript files nothing imported (`data/xml.ts`, `util/read.ts`, `util/gltf.ts`).
 
 ### Fixed
 

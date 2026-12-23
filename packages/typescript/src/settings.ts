@@ -2,10 +2,12 @@
  * The settings of a map's engine from its options: the body, its halo, its relief, the sky. Kept by the map and
  * replayed on a new engine (after a device loss).
  */
+
 import { absoluteUrl, type CogRead, type CogTile, cogGrid, isCog } from './cartography/archives.ts';
 import type { TerrainModel, TerrainOptions, TerrainSource } from './types.api.ts';
-import type { AtmosphereOptions, BodyOptions, CelestialBody, Collisions, LoadingMode } from './types.ts';
+import type { AtmosphereOptions, BodyOptions, CelestialBody, Collisions, Filled, LoadingMode } from './types.ts';
 import { parseCssColor } from './util/color.ts';
+import { defined } from './util/defined.ts';
 
 /** Reads a COG's tile for the engine (`cartography/archives.ts`, `cogTile`): in the map's workers when it has some */
 export type ReadsCogTile = (
@@ -17,7 +19,7 @@ export type ReadsCogTile = (
 
 /** Settings replayed on a new engine after a GPU device loss */
 export interface Settings {
-  body: Required<BodyOptions>;
+  body: Filled<BodyOptions>;
   zoomRange: [min: number, max: number];
   maxPitch: number;
   globe: boolean;
@@ -25,7 +27,7 @@ export interface Settings {
    * or the globe */
   plane: number | undefined;
   /** What the camera does not go through (`GeoMapOptions.collisions`), its defaults filled in */
-  collisions: Required<Collisions>;
+  collisions: Filled<Collisions>;
   /** Seen through parallel rays (`GeoMapOptions.orthographic`) */
   orthographic: boolean;
   sky: boolean;
@@ -52,7 +54,7 @@ export interface Settings {
 /** The named bodies; a body's `color` is that of its globe under the tiles (the Earth's follows its basemap), its
  * `relief` the range of its ground (the Earth's dry land, from the Dead Sea to Everest). Mars: the sphere of its
  * equatorial radius (its data take planetocentric latitudes), a faint butterscotch halo of dust */
-const BODIES: Record<Exclude<CelestialBody, BodyOptions>, Required<BodyOptions>> = {
+const BODIES: Record<Exclude<CelestialBody, BodyOptions>, Filled<BodyOptions>> = {
   earth: { radius: 6378137, flattening: 1 / 298.257223563, atmosphere: true, color: '#cacaca', relief: [-450, 8900] },
   moon: { radius: 1737400, flattening: 0, atmosphere: false, color: '#77756f', relief: [-9200, 10800] },
   mars: {
@@ -68,12 +70,12 @@ const BODIES: Record<Exclude<CelestialBody, BodyOptions>, Required<BodyOptions>>
 const EARTH_HALO = Float32Array.of(0.42, 0.66, 1, 1);
 
 /** A body from the option, its defaults filled in */
-export const bodySettings = (body: CelestialBody | undefined): Required<BodyOptions> => {
+export const bodySettings = (body: CelestialBody | undefined): Filled<BodyOptions> => {
   if (body === undefined || typeof body === 'string') return BODIES[body ?? 'earth'];
 
   const relief: [number, number] = [-0.01 * body.radius, 0.01 * body.radius];
 
-  return { flattening: 0, atmosphere: false, color: '#808080', relief, ...body };
+  return { radius: body.radius, flattening: 0, atmosphere: false, color: '#808080', relief, ...defined(body) };
 };
 
 /** The halo of an atmosphere for the engine (RGB 0-1 and its strength, the color's alpha): undefined for none */

@@ -250,7 +250,7 @@ pub struct DrawContext<'a> {
     pub now: f64,
     /// When the frame's uploads to the GPU stop (ms, `host::now`'s clock; `Map::uploads_until`)
     pub uploads_until: f64,
-    /// The highest ground of the relief per tile (`tiles::select_lifted`)
+    /// The highest ground of the relief per tile
     pub relief_tops: isard_map::camera::tiles::ReliefTops,
 }
 

@@ -4,7 +4,8 @@ import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef } from 'rea
 import { createPortal } from 'react-dom';
 import type { LonLat } from '../types.ts';
 import { Panel as PanelHandle, type PanelOptions } from '../ui/overlay.ts';
-import { defined, useMap } from './context.ts';
+import { defined } from '../util/defined.ts';
+import { useMap } from './context.ts';
 
 export interface PanelProps extends Omit<PanelOptions, 'element'> {
   lonLat: LonLat;

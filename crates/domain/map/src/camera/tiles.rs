@@ -4,8 +4,7 @@
 //! Past the screen center's distance a tile may grow larger on screen the farther it is (up to `FAR_COARSENING`
 //! times): what lies toward the horizon, seen at a grazing angle and in the fog, takes fewer tiles.
 //!
-//! `TileMeasure` is what the vector tiles' streaming traverses with (`isard_graphic_engine::streaming::View`); the
-//! legacy tile selection (`isard_core::view::tiles::select_lifted`) walks its quadtree with it too.
+//! `TileMeasure` is what the tiles' streaming traverses with (`isard_graphic_engine::streaming::View`).
 
 use super::View;
 use glam::{DVec2, DVec3};
@@ -25,8 +24,8 @@ pub const GLOBE_MIN_Z: u8 = 2;
 pub const FOVEA: f64 = isard_graphic_engine::renderer::view::FOV * 0.3;
 
 /// The highest ground of the relief loaded under each tile (metres, as drawn: exaggerated), its ancestors holding
-/// the highest of theirs: a tile's selection lifts it to its own, or to its nearest ancestor's (`top`;
-/// the legacy `tiles::select_lifted`). Made again when the relief changes
+/// the highest of theirs: a tile's selection lifts it to its own, or to its nearest ancestor's (`top`).
+/// Made again when the relief changes
 #[derive(Clone, Debug, Default)]
 pub struct ReliefTops(std::sync::Arc<HashMap<TileId, f32>>);
 
@@ -152,8 +151,7 @@ pub struct SeenTile {
 }
 
 /// What a view measures every tile with: the copies of the world it draws, its axis, the relief's tops, its reach.
-/// Made once per view, for the tile selection (`select_lifted`) and the vector tiles' streaming traversal
-/// (`isard_engine::vector_tiles`)
+/// Made once per view, for the tiles' streaming traversal (`isard_graphic_engine::streaming`)
 pub struct TileMeasure<'a> {
     view: &'a View,
     copies: Vec<f64>,

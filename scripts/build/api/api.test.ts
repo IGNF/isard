@@ -9,6 +9,7 @@ import { camel, kebab, pyDoc, pyType, snake, tsType } from './model.ts';
 import { modelOf } from './patterns.ts';
 import { element } from './targets/element.ts';
 import { embeddedModules } from './targets/embedded.ts';
+import { indexFile, publicNames } from './targets/index.ts';
 import { python } from './targets/python.ts';
 import { react } from './targets/react.ts';
 import { typescript } from './targets/typescript.ts';
@@ -349,5 +350,44 @@ describe.each([typescript, react, element, python])('target', (target) => {
 
     if (process.env.UPDATE) writeFileSync(path, text);
     expect(text).toBe(readFileSync(path, 'utf8'));
+  });
+});
+
+describe("the package's entry", () => {
+  const text = [
+    '/** A pin layer */',
+    'export class PinLayer {}',
+    '/** @internal The keys `setStyle` takes */',
+    "export const PIN_KEYS = ['color'];",
+    'export interface PinOptions {',
+    '  color?: string;',
+    '}',
+    '/** Reads a file of pins */',
+    'export async function readPins(): Promise<void> {}',
+  ].join('\n');
+
+  test('a generated file exports its declarations, but those said @internal and those kept out by name', () => {
+    expect(publicNames('city/pins.api.ts', text)).toEqual([
+      { name: 'PinLayer', type: false },
+      { name: 'PinOptions', type: true },
+      { name: 'readPins', type: false },
+    ]);
+    expect(publicNames('types.api.ts', 'export interface GeoMapSettings {}\nexport interface Camera {}')).toEqual([
+      { name: 'Camera', type: true },
+    ]);
+  });
+
+  test("the entry names each generated file's public names, types apart, then the hand-written host's", () => {
+    const entry = indexFile([
+      { path: 'packages/typescript/src/city/pins.api.ts', text },
+      { path: 'packages/typescript/src/element.api.ts', text: 'export const SETTING_NUMBERS = [];' },
+      { path: 'packages/python/src/isard_map/_map_api.py', text: 'class MapApi: ...' },
+    ]);
+
+    expect(entry.split('\n').filter((line) => line.startsWith('export'))).toEqual([
+      "export type { PinOptions } from './city/pins.api.ts';",
+      "export { PinLayer, readPins } from './city/pins.api.ts';",
+      "export * from './index.hand-written.ts';",
+    ]);
   });
 });

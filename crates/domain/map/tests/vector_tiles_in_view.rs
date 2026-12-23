@@ -3,8 +3,8 @@
 //! enough on screen to be refined, and it was not (or stands at the deepest level). The views that hold the previous
 //! one's tiles (`held`, the hysteresis) are left out: their tiles follow the view before, not the measure alone.
 //!
-//! The selection that recorded the file stays tested in `legacy/crates/core/tests/vector_tiles_in_view.rs`, the
-//! streaming traversal that replaced it in `legacy/crates/engine/src/vector_tiles.rs`.
+//! The files were recorded from the former selection, deleted in slice 27.0: they are now frozen references. The
+//! streaming traversal that replaced it is tested against them in `legacy/crates/engine/src/vector_tiles.rs`.
 
 use isard_map::camera::Camera;
 use isard_map::camera::tiles::{GLOBE_MIN_Z, ReliefTops, TileId, TileMeasure};
