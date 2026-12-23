@@ -63,7 +63,7 @@ pub struct Frame<'a> {
     pub flight: Option<&'a View>,
     /// How tiles load and show
     pub loading: Loading,
-    /// What the layers' tiles hold on the GPU, and their budget (`Engine::keep_to_budget`)
+    /// What the layers' tiles hold on the GPU, and their budget (`isard_map::map::update::keep_to_budget`)
     pub memory: Memory,
     /// When the frame's uploads to the GPU stop (ms, `host::now`'s clock; `Map::uploads_until`)
     pub uploads_until: f64,

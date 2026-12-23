@@ -630,7 +630,7 @@ impl<B: TileBackend> Tiles3dLayer<B> {
     }
 
     /// Marks drawn in `frame` the contents the frame wants: every tile of the view, those loaded and waiting for their
-    /// children too, and those drawn or fading out. Unloaded past the budget (`Engine::keep_to_budget`), they would be
+    /// children too, and those drawn or fading out. Unloaded past the budget (`isard_map::map::update::keep_to_budget`), they would be
     /// asked again, and so on
     fn touch(&mut self, frame: u64) {
         let streaming = &mut self.streaming;

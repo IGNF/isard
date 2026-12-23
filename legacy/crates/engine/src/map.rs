@@ -1,7 +1,7 @@
 //! A map's layers as the engine holds them, without a GPU: each with its id in its drawing order, the raster sources
 //! (the ground, composited over the relief) and the layers drawn over it (`Slot`), and what they hold kept within the
 //! map's budgets (the tiles on the GPU, those kept decoded on the CPU). The backend's layer type is `L` (wgpu's `Layer`
-//! trait objects, a native host's `SceneLayer`s), what it draws with a raster source besides its tiles `C`.
+//! trait objects, a native host's `DynLayer`s), what it draws with a raster source besides its tiles `C`.
 
 use crate::raster::{DrawContext, RasterSource};
 use isard_graphic_engine::renderer::ground::{GroundSource, Look};
@@ -226,7 +226,7 @@ impl<L: Layer + ?Sized, C> Map<L, C> {
         chosen
     }
 
-    /// What its layers loading their own tiles read besides the frame (`SceneLayer::prepare_loading`): its frame, the
+    /// What its layers loading their own tiles read besides the frame (`Layer::update`): its frame, the
     /// camera's motion (`moving`), how its tiles load, its budgets
     #[must_use]
     pub fn frame_loading(&self, moving: bool) -> isard_map::map::update::FrameLoading<'_> {
@@ -256,11 +256,11 @@ impl<L: Layer + ?Sized, C> Map<L, C> {
             .tiles_budget(self.memory_budget, self.terrain.as_ref().map(|(source, _)| source))
     }
 
-    /// Past their budget, unloads the tiles drawn least recently (`Layers::keep_to_budget`)
+    /// Past their budget, unloads the tiles drawn least recently (`isard_map::map::update::keep_to_budget`)
     pub fn keep_to_budgets(&mut self) {
         let budget = self.tiles_budget();
 
-        self.tiles_held = self.layers.keep_to_budget(self.frame, budget);
+        self.tiles_held = isard_map::map::update::keep_to_budget(&mut self.layers, self.frame, budget);
     }
 }
 
@@ -331,10 +331,6 @@ pub trait LayerSlots<L: ?Sized, C> {
     fn layers<'a>(&'a self) -> impl Iterator<Item = &'a L>
     where
         L: 'a;
-
-    /// Past their `budget` (bytes), unloads the tiles drawn least recently (never those of `frame`), whichever their
-    /// layer: the 3D Tiles' meshes, the point clouds' nodes, the vector tiles parked. What they hold after
-    fn keep_to_budget(&mut self, frame: u64, budget: usize) -> usize;
 }
 
 impl<L: Layer + ?Sized, C> LayerSlots<L, C> for Layers<L, C> {
@@ -389,10 +385,6 @@ impl<L: Layer + ?Sized, C> LayerSlots<L, C> for Layers<L, C> {
             Slot::Layer(layer) => Some(layer.as_ref()),
             Slot::Raster(_) => None,
         })
-    }
-
-    fn keep_to_budget(&mut self, frame: u64, budget: usize) -> usize {
-        isard_map::map::update::keep_to_budget(self, frame, budget)
     }
 }
 
