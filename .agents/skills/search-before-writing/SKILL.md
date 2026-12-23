@@ -6,8 +6,7 @@ description: What to search for in isard before writing a function, a type, a co
 # Search before writing
 
 Code generated without looking at what exists duplicates. In isard, the same notion often already exists in two or
-three versions. Tile selection has three: `select_lifted` (`legacy/crates/core/src/view/tiles.rs`, the legacy grids'
-and the recorded views'), `tilesAround` (the page's labels', since deleted) and
+three versions. Tile selection has three: `select_lifted` (the legacy grids' and the recorded views', since deleted), `tilesAround` (the page's labels', since deleted) and
 `tiles_around` (the native app's, since deleted with its own labels). MVT decoding had two (a
 TypeScript reader and a Rust one, until `isard-layers::vector_tiles::mvt` replaced both), and `OVERZOOM_LEVEL` is in
 two files.

@@ -62,7 +62,7 @@ struct Events {
     stale: bool,
 }
 
-/// The events of the sequences, by frame name, as `legacy/crates/core/tests/raster_tiles.rs` played them
+/// The events of the sequences, by frame name, as the former selection's characterization test played them, deleted in slice 27.0
 fn events(name: &str) -> Events {
     let arrive = |arrive| Events {
         arrive,
@@ -231,9 +231,8 @@ fn the_streaming_traversal_loads_and_draws_the_recorded_sequences() {
     }
 }
 
-/// The tiles a source of levels `zooms` wants in a view: the traversal's (from its first level: those above have
-/// nothing to ask) and the former selection's (`select_lifted`), each sorted
-fn wanted_both_ways(camera: &Camera, zooms: (u8, u8), elevation: bool) -> (Vec<TileId>, Vec<TileId>) {
+/// The tiles a source of levels `zooms` wants in a view, from its first level (those above have nothing to ask), sorted
+fn wanted(camera: &Camera, zooms: (u8, u8), elevation: bool) -> Vec<TileId> {
     let gpu = Numbers::default();
     let kind = Kind {
         zooms,
@@ -249,35 +248,29 @@ fn wanted_both_ways(camera: &Camera, zooms: (u8, u8), elevation: bool) -> (Vec<T
     let mut tiles = RasterTiles::new(&gpu, kind, look).expect("a pool");
     let tops = ReliefTops::default();
     let view = camera.view();
-    let tile_px = if elevation {
-        isard_layers::relief::source::REFINE_PIXELS
-    } else {
-        isard_layers::xyz::source::RASTER_PIXELS
-    };
 
     tiles.update(&view, &tops, (false, 0.0));
 
     let mut streamed: Vec<TileId> = tiles.wanted().filter(|tile| tile.z >= zooms.0).collect();
-    let mut former: Vec<TileId> = isard_core::view::tiles::select_lifted(
-        &view,
-        zooms,
-        tile_px,
-        f64::INFINITY,
-        (&tops, &isard_core::view::tiles::Previous::default()),
-    )
-    .into_iter()
-    .map(|s| s.tile)
-    .collect();
 
     streamed.sort_unstable();
-    former.sort_unstable();
 
-    (streamed, former)
+    streamed
 }
 
 #[test]
 fn a_source_starting_past_level_zero_wants_the_tiles_the_former_selection_wanted() {
     use isard_geodesy::body::Body;
+
+    let recorded: Json = serde_json::from_str(
+        &std::fs::read_to_string(format!(
+            "{}/../../../tests/fixtures/raster-tiles-from-a-level.json",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .expect("the fixture"),
+    )
+    .expect("its JSON");
+    let mut cases = recorded["cases"].as_array().expect("cases").iter();
 
     // The visual tests' pitched views of the Moon and Mars (240 × 150 CSS pixels), a pitched globe of Mars, the
     // Earth pitched and zoomed out (no relief asked): the relief from level 3 there (6 on the Earth), the Moon's
@@ -322,9 +315,22 @@ fn a_source_starting_past_level_zero_wants_the_tiles_the_former_selection_wanted
         let relief = if camera.body.is_earth() { 6 } else { 3 };
 
         for (zooms, elevation) in [((relief, 8), true), ((1, 9), false)] {
-            let (streamed, former) = wanted_both_ways(camera, zooms, elevation);
+            let case = cases.next().expect("a recorded case");
+            let former: Vec<TileId> = case["tiles"]
+                .as_array()
+                .expect("tiles")
+                .iter()
+                .map(|t| {
+                    TileId::new(
+                        t[0].as_u64().unwrap() as u8,
+                        t[1].as_u64().unwrap() as u32,
+                        t[2].as_u64().unwrap() as u32,
+                    )
+                })
+                .collect();
 
-            assert_eq!(streamed, former, "{name}, levels {zooms:?}");
+            assert_eq!(case["name"], json!(format!("{name}, levels {zooms:?}")));
+            assert_eq!(wanted(camera, zooms, elevation), former, "{name}, levels {zooms:?}");
         }
     }
 }

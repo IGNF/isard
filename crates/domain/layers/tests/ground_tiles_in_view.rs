@@ -1,5 +1,5 @@
 //! The tiles of the ground drawn alone on the streaming traversal (`xyz::ground::GroundTiles`), against the former
-//! selection's, recorded in `tests/fixtures/ground-tiles-in-view.json` (`select_lifted`, levels 0 to 20, the previous
+//! selection's, recorded in `tests/fixtures/ground-tiles-in-view.json` (recorded from the former selection, deleted in slice 27.0, levels 0 to 20, the previous
 //! frame's tiles held): the same tiles in the same order for every fresh view, and over the sequences (a pan, a zoom
 //! across a level's threshold and back, the relief's tops arriving, the pitch changing the tiles' error), each frame
 //! holding the one before: the streaming's hysteresis on the nodes split by its last traversal holds the levels the

@@ -1,10 +1,8 @@
-//! The vector tiles a view wants, the former selection (`select_lifted`, the previous view's tiles held, as
-//! `vectorTilesInView` ran it) against the streaming's traversal over a tree kept from frame to frame
-//! (`isard_engine::vector_tiles`), on views from above, pitched, over relief and on the globe, to levels 14 and 18:
-//! a frame of a flight costs one of either. `cargo bench -p isard-engine --bench vector_tiles`
+//! The vector tiles a view wants, by the streaming's traversal over a tree kept from frame to frame
+//! (`isard_graphic_engine::streaming`), on views from above, pitched, over relief and on the globe, to levels 14 and
+//! 18: what a frame of a flight costs. `cargo bench -p isard-engine --bench vector_tiles`
 
 use criterion::{Criterion, criterion_group, criterion_main};
-use isard_core::view::tiles::{Previous, select_lifted};
 use isard_graphic_engine::streaming::Streaming;
 use isard_layers::vector_tiles::source::{REFINE_PIXELS, VectorTileSource};
 use isard_map::camera::Camera;
@@ -49,32 +47,6 @@ fn vector_tiles_in_view(c: &mut Criterion) {
     for deepest in [14, 18] {
         for (name, camera, tops) in &views {
             let view = camera.view();
-            let previous: Vec<_> = select_lifted(
-                &view,
-                (0, deepest),
-                REFINE_PIXELS,
-                f64::INFINITY,
-                (tops, &Previous::default()),
-            )
-            .into_iter()
-            .map(|s| s.tile)
-            .collect();
-
-            group.bench_function(format!("former, {name}, to {deepest}"), |b| {
-                b.iter(|| {
-                    let mut held = Previous::default();
-
-                    held.hold(previous.iter().copied());
-                    select_lifted(
-                        black_box(&view),
-                        (0, deepest),
-                        REFINE_PIXELS,
-                        f64::INFINITY,
-                        (tops, &held),
-                    )
-                });
-            });
-
             let source = VectorTileSource {
                 first_level: 0,
                 deepest,
@@ -88,7 +60,7 @@ fn vector_tiles_in_view(c: &mut Criterion) {
             };
 
             streaming.update(&source, &measure, (true, false), 0.0);
-            group.bench_function(format!("streaming, {name}, to {deepest}"), |b| {
+            group.bench_function(format!("{name}, to {deepest}"), |b| {
                 b.iter(|| {
                     let measure = StreamedTiles {
                         measure: TileMeasure::new(black_box(&view), tops, f64::INFINITY),
