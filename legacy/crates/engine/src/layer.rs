@@ -150,7 +150,7 @@ pub trait LayerState: isard_map::map::layers::Layer {
         false
     }
 
-    /// What it draws into the ground's pages over the relief at `zoom`, in place of the frame (a vector style's fills
+    /// What it draws into the ground's pages at `zoom`, in place of the frame (a vector style's fills
     /// and lines: `renderer::draping`); none for most layers
     fn overlaid(&self, _zoom: f64) -> Option<isard_graphic_engine::renderer::draping::Overlaid> {
         None
@@ -590,7 +590,7 @@ impl SceneLayer for isard_layers::labels::layer::SymbolLayer {
 }
 
 /// A vector tile layer of the scene's: its tiles drawn and kept (those kept the map may unload past its budget), its drape,
-/// its blocks solid, its fills over the relief reading the relief's depth and picked on the CPU
+/// its blocks solid, its fills picked on the CPU
 impl LayerState for isard_scene::cartography::vectors::VectorLayer {
     fn held(&self) -> usize {
         self.bytes()

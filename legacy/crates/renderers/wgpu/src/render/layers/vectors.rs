@@ -1,5 +1,5 @@
 //! Vector tiles drawn as geometry on wgpu: the scene's layer (`isard_scene::cartography::vectors`: its tiles, its
-//! sublayers, its draw list and its lists off the frame: its fills and lines into the ground's pages over the relief),
+//! sublayers, its draw list and its lists off the frame: its fills and lines into the ground's pages),
 //! drawn from the scene's lists by `render::draw` through the renderer's
 //! `encode`. The JavaScript API is in `bindings`, the style's loading for the page in `style`.
 
@@ -41,7 +41,7 @@ impl Layer for VectorLayer {
         false
     }
 
-    /// Its fills and lines into the ground's pages over the relief, off the frame before its own draws
+    /// Its fills and lines into the ground's pages, off the frame before its own draws
     fn scene_stages(&self) -> Vec<(&DrawList, &dyn Resources)> {
         self.scene
             .stages()

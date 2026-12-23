@@ -1,7 +1,8 @@
 //! Vector tiles drawn as geometry, without a GPU: the fills, lines, circles and buildings of a vector style's tiles,
 //! held on the GPU by handle through its memory port, said in a draw list each frame by the graphic engine
 //! (`isard_graphic_engine::renderer::tiles::list_draws`) with their groups described (`Bindings::Tiles`). A backend
-//! draws the list, and over the relief the lists of its fills and lines into the ground's pages off the frame (`stages`).
+//! draws the list, and the lists of its fills and lines into the ground's pages off the frame (`stages`), on flat ground
+//! as over the relief.
 //!
 //! One layer holds the rules of the style layers drawn (its sublayers: `isard_data::style::layer::LayerRule`,
 //! evaluated at each frame's zoom) and its source's tree streamed (`isard_graphic_engine::streaming`), each node's
@@ -154,7 +155,7 @@ impl VectorLayer {
         (self.list, self.parts) = (list, parts);
     }
 
-    /// What it draws into the ground's pages over the relief at `zoom`, in place of the frame (its fills and lines:
+    /// What it draws into the ground's pages at `zoom`, in place of the frame (its fills and lines:
     /// `prepare` then lists them for the pages `take_pages` gives it): its tiles, each with its serial and its features' version, and
     /// what they are all drawn with (the zoom's step, the sublayers shown and their opacity). None while it
     /// draws none (hidden, no tile)
@@ -191,13 +192,13 @@ impl VectorLayer {
         })
     }
 
-    /// The ground's pages composed this frame under it (`overlaid`), for its lists to draw into; none on flat ground
+    /// The ground's pages composed this frame under it (`overlaid`), for its lists to draw into
     pub fn take_pages(&mut self, pages: Option<&ComposedPages>) {
         self.pages.take(pages);
     }
 
     /// Its lists into the frame's pages (`OverlaidPages`), each the fills and lines of its tiles reaching into the
-    /// page, as on flat ground: from the page's view (`stages`, `offscreen_view`)
+    /// page, from the page's view (`stages`, `offscreen_view`)
     fn list_pages(&mut self, frame: &Frame) {
         // Out of the layer while its lists are made: its tiles read meanwhile
         let mut pages = std::mem::take(&mut self.pages);
@@ -364,7 +365,7 @@ impl VectorLayer {
         true
     }
 
-    /// Ends a frame: its draws listed (`list_draws`), its lists into the ground's pages over the relief (`list_pages`),
+    /// Ends a frame: its draws listed (`list_draws`), its lists into the ground's pages (`list_pages`),
     /// its sublayers' uniforms written
     pub fn finish(&mut self, frame: &Frame) {
         self.list_draws();
@@ -373,7 +374,7 @@ impl VectorLayer {
         self.write_slots(frame);
     }
 
-    /// Its lists off the frame, before its own: its fills and lines into the ground's pages over the relief, each into
+    /// Its lists off the frame, before its own: its fills and lines into the ground's pages, each into
     /// its page (`Resources::offscreen`)
     #[must_use]
     pub fn stages(&self) -> Vec<&DrawList> {
@@ -696,7 +697,7 @@ impl Resources for VectorLayer {
         let tile = self.streaming.content(draw.mesh.0)?;
         let slot = draw.bindings.0 as usize;
 
-        // Its fills and lines over the relief are drawn into the ground's pages alone: their anchor there
+        // Its fills and lines are drawn into the ground's pages alone: their anchor there
         let in_page = matches!(draw.material, Material::TileFills | Material::TileLines { .. });
         let overlay = if in_page { &tile.page_overlay } else { &tile.overlay };
 

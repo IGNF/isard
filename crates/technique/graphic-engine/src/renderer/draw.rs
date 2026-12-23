@@ -82,8 +82,8 @@ pub enum Material {
         /// Whose blocks they are: a pipeline each
         source: Blocks,
     },
-    /// A vector style's polygons on the ground (`scene::shapes::Vertex`, through its indices), flat: into the frame,
-    /// or over the relief into the ground's pages (`draping`)
+    /// A vector style's polygons on the ground (`scene::shapes::Vertex`, through its indices), flat: into the ground's
+    /// pages (`draping`)
     TileFills,
     /// A vector style's lines (`cartography::vector_tiles::TilePiece` instances, bent along the relief), or a fill
     /// sublayer's outlines; `translucent`, each pixel blended once
@@ -303,7 +303,8 @@ impl Material {
             | Self::RasterMask { .. }
             | Self::RasterReprojection
             | Self::ComposePage => Passes::NONE.with(Pass::Offscreen),
-            // Into the frame, and into the ground's composed pages over the relief (`draping`)
+            // Into the ground's composed pages (`draping`): a vector style's always, a fill or line layer's over the
+            // relief, into the frame on flat ground
             // A line layer's lines on the ground and a fill layer's fills the same
             Self::TileFills | Self::TileLines { .. } | Self::Fills | Self::Lines { lifted: false, .. } => {
                 Passes::NONE.with(Pass::Color).with(Pass::Pick).with(Pass::Offscreen)

@@ -95,15 +95,18 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
-- Over the relief, a vector style's fills and lines are drawn into the ground's composed pages
+- A vector style's fills and lines are drawn into the ground's composed pages, on flat ground as over the relief
   (`isard_graphic_engine::renderer::draping`: a page of 512 texels a ground tile, the raster layers under them
-  composed first, the style drawn over them from the page's own view with the materials of flat ground) in place of
-  prisms marked in the stencil, pixels colored off the frame from the ground under them and line pieces sorted by
-  their parts. The ground then reads one page a tile and the style costs nothing in a frame where nothing changed; a
-  page is drawn again when a vector tile over it arrives or changes, when the style changes, and four times a zoom
-  level (a line's width within 9 % of the style's). On wgpu and on Metal alike (an off-frame list may be drawn from a
-  view of its own: `Resources::offscreen_view`). A fill's edge is as sharp as a page's texel on the ground, no more
-  exact to the screen's pixel, and a line is as wide on the ground all along.
+  composed first, the style drawn over them from the page's own view), in place of a draw a sublayer and a tile in
+  each frame and, over the relief, of prisms marked in the stencil, pixels colored off the frame from the ground under
+  them and line pieces sorted by their parts. The ground then reads one page a tile and the style costs nothing in a
+  frame where nothing changed; a page is drawn again when a vector tile over it arrives or changes, when the style
+  changes, and once a zoom level (the style as at the level: a line's width within 41 % of the style's, as a raster
+  tile of it; a fill layer's and a line layer's pages over the relief four times a level, within 9 %). On wgpu and on
+  Metal alike (an off-frame list may be drawn from a view of its own: `Resources::offscreen_view`). A fill's edge is
+  as sharp as a page's texel on the ground, no more exact to the screen's pixel, and a line is as wide on the ground
+  all along (narrower far away in a tilted view). A vector style's lines are still picked in the frame; its fills are
+  no longer in the features' ids the effects read.
 - `addMilitarySymbols` takes its symbols' images through a contract, `provider` (`MilitarySymbolProvider`: a symbol
   code, a size and the symbol's fields in; an RGBA image and its anchor out), asked once per symbol as MapLibre asks
   for a style's missing image, in place of `milsymbol`. milsymbol is its web implementation:
