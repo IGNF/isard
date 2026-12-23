@@ -114,6 +114,10 @@ mod tests {
     struct Pauses(RefCell<Vec<Duration>>);
 
     impl Clock for Pauses {
+        fn now(&self) -> f64 {
+            0.0
+        }
+
         async fn sleep(&self, duration: Duration) {
             self.0.borrow_mut().push(duration);
         }

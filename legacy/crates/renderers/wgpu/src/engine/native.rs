@@ -1,7 +1,8 @@
 //! The engine natively: a map drawn into a window, or headless into a texture of its own, its frames read back; its
 //! host the application's (`isard_engine::host::native`)
 use crate::Engine;
-use crate::host::native::{Image, block_on};
+use crate::host::native::Image;
+use isard_system::native::block_on;
 use std::rc::Rc;
 
 /// A map drawn into a window, or headless into a texture of its own, its frames read back

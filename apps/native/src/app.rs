@@ -17,9 +17,10 @@ mod target;
 mod vectors;
 
 use controls::Controls;
+use isard_system::native::local::run_tasks;
 use isard_system::native::{Network, cache_folder};
 use isard_wgpu::Engine;
-use isard_wgpu::host::native::{Images, run_tasks, set_images, set_network};
+use isard_wgpu::host::native::{Images, set_images, set_network};
 use map::{Basemap, Map, View};
 use network::Wake;
 use std::rc::Rc;

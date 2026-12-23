@@ -10,9 +10,9 @@ repository.workspace = true
 description = "What isard asks of the outside world, its ports (`Fetch`, `Clock`, `Tasks`, `ImageDecode`), and their implementations: the browser's (`web`) and the native one (`native`: the network and its disk cache, threads, an image decoder)"
 
 [features]
-# The browser's: `fetch`, `setTimeout`, the page's request rules
+# The browser's: `fetch`, `setTimeout`, `performance.now()`, the console, the page's request rules
 web = ["dep:js-sys", "dep:wasm-bindgen", "dep:wasm-bindgen-futures", "dep:web-sys"]
-# Natively: HTTPS through rustls with a cache on disk, images decoded on threads
+# Natively: HTTPS through rustls with a cache on disk, images decoded on threads, the tasks of a thread that never waits
 native = [
   "dep:image",
   "dep:ureq",
@@ -45,11 +45,13 @@ web-sys = { version = "0.3.106", optional = true, features = [
   "ImageData",
   "OffscreenCanvas",
   "OffscreenCanvasRenderingContext2d",
+  "Performance",
   "ResizeQuality",
   "PremultiplyAlpha",
   "RequestCache",
   "RequestInit",
   "Response",
+  "console",
 ] }
 
 # A video's frames decoded natively on Apple's systems (`native::video`): AVFoundation's reader of a file's video track

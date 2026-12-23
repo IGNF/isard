@@ -543,6 +543,10 @@ mod tests {
     struct NoPause;
 
     impl Clock for NoPause {
+        fn now(&self) -> f64 {
+            0.0
+        }
+
         async fn sleep(&self, _: std::time::Duration) {}
     }
 
