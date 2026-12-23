@@ -111,6 +111,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   module) is loaded again by the next task that needs it, as the point cloud and grid modules already were, instead of
   failing every later task; a task's input is transferred to its worker, no longer copied a second time; a file of
   grids, a street wind square, an IFC model and its elements' properties count in a worker's load like the others.
+  Each worker gets one `broadcast` message per kind of task when it starts (an empty state, which no task reads yet).
+  A model task whose input cannot be read now fails in its worker and comes back through `taskFailed`, instead of
+  failing on the page before the task is sent.
 - The clock, the tasks of the frame's thread and the console are `isard-system`'s, no longer the legacy engine's host
   (`isard_engine::host`): the `Clock` port reads the time too (`now`, milliseconds on a monotonic clock), natively
   `isard_system::native::local` holds what a thread that never waits asks (`spawn`, `run_tasks`, `Local`, `Abort`,
