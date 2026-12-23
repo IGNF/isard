@@ -84,10 +84,12 @@ pub struct VectorLayer {
     /// its fills and lines are not evaluated again: a hundred rules a frame else
     at_for: Option<(u64, bool, i64)>,
     /// Its fills and lines at each zoom the ground's pages were drawn at (`PageLevel`), kept while the rules and
-    /// `shown` hold (`levels_for`); the k-th has the sublayers' slots after the frame's own and the levels' before it
+    /// `shown` hold (`levels_for`), `KEPT_LEVELS` at most
     levels: Vec<PageLevel>,
     levels_for: (u64, bool),
-    /// Per page of this frame, which of `levels` it is drawn at
+    /// The zooms this frame's pages are drawn at (indices into `levels`), in the order of their slots
+    used_levels: Vec<usize>,
+    /// Per page of this frame, which of `used_levels` it is drawn at
     page_levels: Vec<usize>,
     /// The tiles drawn and their features' styles as `tiles_translucent` and `list` read them last (a fingerprint)
     tiles_for: u64,
@@ -150,6 +152,7 @@ impl VectorLayer {
             at_for: None,
             levels: Vec::new(),
             levels_for: (0, true),
+            used_levels: Vec::new(),
             page_levels: Vec::new(),
             tiles_for: 0,
             tiles_translucent: Vec::new(),
@@ -319,24 +322,28 @@ impl VectorLayer {
                     within,
                     ..tile.drawn(node)
                 });
-            let level = self.page_levels[k];
-            let PageLevel { at, shows, .. } = &self.levels[level];
-            let first = ((level + 1) * self.rules.len()) as u32;
+            // The page's zoom: its slots after the frame's and those of the zooms listed before it this frame
+            let rank = self.page_levels[k];
+            let PageLevel { at, shows, .. } = &self.levels[self.used_levels[rank]];
+            let first = ((rank + 1) * self.rules.len()) as u32;
 
             tiles::list_draws((list, &mut parts), (at, shows), &over, tiles::Into::Page { first });
         }
         self.pages = pages;
     }
 
-    /// Its fills and lines at the zoom of each of the frame's pages (`tile_zoom` of their `tiles`) into `levels`, and
-    /// which level each page is drawn at into `page_levels`: the rules are evaluated the first time a page asks for a
-    /// zoom, whether each sublayer shows and is translucent with the tiles of this frame
+    /// Its fills and lines at the zoom of each of the frame's pages (`tile_zoom` of their `tiles`) into `levels`, the
+    /// zooms of this frame into `used_levels` and each page's place in them into `page_levels`: the rules are evaluated
+    /// the first time a page asks for a zoom, whether each sublayer shows and is translucent with the tiles of this
+    /// frame. A view holds two or three zooms (a tilted one up to a dozen): past `KEPT_LEVELS` they are evaluated
+    /// again
     fn read_levels(&mut self, tiles: &[isard_graphic_engine::renderer::pages::Tile]) {
-        if self.levels_for != (self.rules_set, self.shown) {
+        if self.levels_for != (self.rules_set, self.shown) || self.levels.len() > KEPT_LEVELS {
             self.levels.clear();
             self.levels_for = (self.rules_set, self.shown);
         }
         self.page_levels.clear();
+        self.used_levels.clear();
         for &tile in tiles {
             let zoom = tile_zoom(tile);
             let known = self
@@ -357,16 +364,24 @@ impl VectorLayer {
                 self.levels.len() - 1
             });
 
-            if !self.page_levels.contains(&level) {
-                let PageLevel { at, shows, .. } = &mut self.levels[level];
+            let rank = self
+                .used_levels
+                .iter()
+                .position(|&used| used == level)
+                .unwrap_or_else(|| {
+                    let PageLevel { at, shows, .. } = &mut self.levels[level];
 
-                for (s, at) in at.iter_mut().enumerate() {
-                    at.under = s < self.under && at.kind == Kind::Fill;
-                }
-                shows.clear();
-                shows.extend(shown_translucent(at, &self.tiles_translucent));
-            }
-            self.page_levels.push(level);
+                    for (s, at) in at.iter_mut().enumerate() {
+                        at.under = s < self.under && at.kind == Kind::Fill;
+                    }
+                    shows.clear();
+                    shows.extend(shown_translucent(at, &self.tiles_translucent));
+                    self.used_levels.push(level);
+
+                    self.used_levels.len() - 1
+                });
+
+            self.page_levels.push(rank);
         }
     }
 
@@ -565,7 +580,7 @@ impl VectorLayer {
     pub(crate) fn write_slots(&mut self, frame: &Frame) {
         let sublayers = self.rules.len();
 
-        if self.slots.reserve(frame.gpu, sublayers * (1 + self.levels.len())) {
+        if self.slots.reserve(frame.gpu, sublayers * (1 + self.used_levels.len())) {
             self.written = (Vec::new(), Vec::new());
         }
 
@@ -579,14 +594,13 @@ impl VectorLayer {
             frame.gpu.write(&self.slots.own, 0, &own);
             self.written.1 = own;
         }
-        for (level, PageLevel { zoom, at, .. }) in self.levels.iter().enumerate() {
-            if self.page_levels.contains(&level) {
-                let (features, own) = self.slots_at(frame, at, Some(*zoom));
-                let first = ((level + 1) * sublayers) as u64 * tiles::SLOT;
+        for (rank, &level) in self.used_levels.iter().enumerate() {
+            let PageLevel { zoom, at, .. } = &self.levels[level];
+            let (features, own) = self.slots_at(frame, at, Some(*zoom));
+            let first = ((rank + 1) * sublayers) as u64 * tiles::SLOT;
 
-                frame.gpu.write(&self.slots.features, first, &features);
-                frame.gpu.write(&self.slots.own, 2 * first, &own);
-            }
+            frame.gpu.write(&self.slots.features, first, &features);
+            frame.gpu.write(&self.slots.own, 2 * first, &own);
         }
     }
 
@@ -927,6 +941,9 @@ impl Resources for VectorLayer {
         })
     }
 }
+
+/// The zooms whose fills and lines a layer keeps evaluated (`VectorLayer::levels`)
+const KEPT_LEVELS: usize = 16;
 
 /// Its fills and lines at a zoom the ground's pages are drawn at: the sublayers there, as `VectorLayer::at` and
 /// `VectorLayer::shows`

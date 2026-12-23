@@ -84,7 +84,11 @@ fn vertex(p: Point) -> CircleOut {
     c = view.matrix * vec4<f32>(project_up(plane, merc, h), 1.0);
   } else {
     c = view.matrix * vec4<f32>(project_up(point, merc, h), 1.0);
-    c = vec4<f32>(c.xy + corner * extent / anchor.viewport * c.w, c.zw);
+    // A vector style's circles as MapLibre's (`circle-pitch-scale: map`): the style's size at the center's distance,
+    // smaller further away (`view.eye.w`, the depth at the center's scale); the others the same size everywhere
+    let depth = select(c.w, view.eye.w, STYLE_TEXELS == 7u);
+
+    c = vec4<f32>(c.xy + corner * extent / anchor.viewport * depth, c.zw);
   }
 
   c.z -= depth_bias();

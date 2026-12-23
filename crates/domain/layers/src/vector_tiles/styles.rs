@@ -115,17 +115,18 @@ pub fn reads_geometry(style: &Style, at: &TileAt) -> bool {
     at.z > at.source_max_zoom || style.layers.iter().any(|l| l.drawn == Some(Drawn::Extrusion))
 }
 
-/// The zooms a tile of level `z` is styled at: a level either side of its own, and deeper for the deepest level, which
-/// the map stretches past it. The map draws the tile from half a level under its own to half a level past it, and the
-/// ground's pages draw its fills and lines at their own tiles' zooms (`isard_graphic_engine::renderer::draping::tile_zoom`),
-/// a level off the tile's while either changes level before the other (each held by its own hysteresis): a feature's
-/// size is constant past its stops, so a line drawn under them was as wide as at the first (a road 8 to 9 pixels wide
-/// for 5 to 6.5 while zooming out past a level)
+/// The zooms a tile of level `z` is styled at, whole levels: from the level before its own to two past it, and six
+/// past it for the deepest level, which the map stretches. The map draws the tile from half a level under its own to
+/// half a level past it, and the ground's pages draw its fills and lines at their own tiles' zooms, whole levels
+/// (`isard_graphic_engine::renderer::draping::tile_zoom`), a level off the tile's while either changes level before
+/// the other (each held by its own hysteresis; finer near the eye in a tilted view): a feature's size is constant past
+/// its stops (a road 8 to 9 pixels wide for 5 to 6.5 while zooming out past a level), and a style's own stops are
+/// whole levels, a size read between two of them off by up to 10 % (a road 8.8 pixels wide for 8.3 at zoom 16)
 fn style_zooms(z: f64, deepest: f64) -> [f64; 4] {
     if z >= deepest {
-        [z - 1.0, z, z + 2.0, z + 6.0]
+        [z - 1.0, z, z + 1.0, z + 6.0]
     } else {
-        [z - 1.0, z - 1.0 / 3.0, z + 1.0 / 3.0, z + 1.0]
+        [z - 1.0, z, z + 1.0, z + 2.0]
     }
 }
 
@@ -643,8 +644,8 @@ mod tests {
         );
         // The picking's column: a background's layer past the layers
         assert_eq!(styled.sources(), [u32::MAX, 0, 0, 0, 1, 0]);
-        // A tile of level 1 is styled from zoom 0 to 2
-        assert!(near(styled.styles.zooms, [0.0, 1.0 - 1.0 / 3.0, 1.0 + 1.0 / 3.0, 2.0]));
+        // A tile of level 1 is styled from zoom 0 to 3
+        assert_eq!(styled.styles.zooms, [0.0, 1.0, 2.0, 3.0]);
 
         let [Primitive::Fill(bg), Primitive::Fill(bati), Primitive::Line(road)] = primitives(&styled)[..] else {
             panic!("a background, a fill and a line");
@@ -655,8 +656,8 @@ mod tests {
         assert_eq!(bati.color, [0.0, 1.0, 0.0, 0.5]);
         // The road's width over the tile's zooms, its gap folded in as a casing (gap and two widths), its offset, its
         // blur
-        assert!((road.width[3] - (1.0 + 2.0 * 4.0)).abs() < 1e-5);
-        assert!((road.offset[3] + 2.0).abs() < 1e-5);
+        assert!((road.width[3] - (1.0 + 2.0 * 5.0)).abs() < 1e-5);
+        assert!((road.offset[3] + 3.0).abs() < 1e-5);
         assert_eq!(road.blur, 3.0);
     }
 
@@ -679,11 +680,8 @@ mod tests {
         // The child it does not reach: none
         assert_eq!(away.features, []);
         // Styled over the zooms of level 15 (not stretched: 18 the deepest), then over six levels past 18
-        assert!(near(
-            child.styles.zooms,
-            [14.0, 15.0 - 1.0 / 3.0, 15.0 + 1.0 / 3.0, 16.0]
-        ));
-        assert_eq!(tile((18, 132_800, 80_160), 18).styles.zooms, [17.0, 18.0, 20.0, 24.0]);
+        assert_eq!(child.styles.zooms, [14.0, 15.0, 16.0, 17.0]);
+        assert_eq!(tile((18, 132_800, 80_160), 18).styles.zooms, [17.0, 18.0, 19.0, 24.0]);
     }
 
     #[test]
@@ -750,7 +748,7 @@ mod tests {
             })]
         );
         // The source's deepest level: stretched past it
-        assert_eq!(styled.styles.zooms, [13.0, 14.0, 16.0, 20.0]);
+        assert_eq!(styled.styles.zooms, [13.0, 14.0, 15.0, 20.0]);
     }
 
     #[test]
@@ -806,8 +804,8 @@ mod tests {
             panic!("a fill and its outline");
         };
 
-        // The fill's color at the first and the last zoom of the tile (2 and 4): 20 % and 40 % white
-        assert!((fill.color[0] - 0.2).abs() < 1e-5 && (fill.end_color[0] - 0.4).abs() < 1e-5);
+        // The fill's color at the first and the last zoom of the tile (2 and 5): 20 % and 50 % white
+        assert!((fill.color[0] - 0.2).abs() < 1e-5 && (fill.end_color[0] - 0.5).abs() < 1e-5);
         assert_eq!(outline.color, [1.0, 0.0, 0.0, 1.0]);
         assert_eq!(outline.width, [1.0; 4]);
     }
