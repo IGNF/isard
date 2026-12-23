@@ -327,6 +327,17 @@ pub fn page_zoom(zoom: f64) -> f64 {
     ((zoom * PAGE_ZOOM_STEPS).floor() + 0.5) / PAGE_ZOOM_STEPS
 }
 
+/// The zoom the pages of a vector style are drawn at: the camera's level, rounded. Its fills and lines are drawn again
+/// once a level, near where the ground's tiles change level and their pages are made anew (a tile is refined past
+/// `RASTER_PIXELS`, half a level past its own), as raster tiles of the style would be: a line's width is the
+/// style's within 41 %. A style of a hundred sublayers costs a hundred draws a page: by `PAGE_ZOOM_STEPS` its pages
+/// were all drawn again four times a level (`closed-network` zooming out: 2.0 ms of CPU a frame against 0.5 on raster
+/// tiles)
+#[must_use]
+pub fn page_level(zoom: f64) -> f64 {
+    zoom.round()
+}
+
 /// How the pages a layer draws into are seen: the camera's center (Mercator: the origin of the layers' offsets), the
 /// zoom the style's sizes are drawn at, the device pixels of a CSS pixel
 #[derive(Clone, Copy)]

@@ -22,9 +22,7 @@ use crate::Frame;
 use glam::DVec2;
 use isard_data::style::layer::LayerStyle;
 use isard_data::style::layer::{Kind, LayerAtZoom, LayerRule};
-use isard_graphic_engine::renderer::draping::{
-    ComposedPages, Overlaid, OverlaidPages, PAGE_ZOOM_STEPS, PageScale, page_zoom,
-};
+use isard_graphic_engine::renderer::draping::{ComposedPages, Overlaid, OverlaidPages, PageScale, page_level};
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Passes, Resources};
 use isard_graphic_engine::renderer::feature_tables::{FeatureTables, FeatureUniforms, Layout};
 use isard_graphic_engine::renderer::material::PIECE_BYTES;
@@ -170,7 +168,7 @@ impl VectorLayer {
 
         let mut state = std::collections::hash_map::DefaultHasher::new();
 
-        ((zoom * PAGE_ZOOM_STEPS).floor() as i64).hash(&mut state);
+        (page_level(zoom) as i64).hash(&mut state);
         for rule in self.rules.iter().filter(|r| matches!(r.kind, Kind::Fill | Kind::Line)) {
             let at = self.rule_at(rule, zoom);
 
@@ -209,7 +207,7 @@ impl VectorLayer {
             frame.gpu,
             PageScale {
                 center: frame.camera.center,
-                zoom: page_zoom(frame.camera.zoom),
+                zoom: page_level(frame.camera.zoom),
                 pixel_ratio: frame.pixel_ratio,
             },
         );
@@ -317,9 +315,10 @@ impl VectorLayer {
         self.rules.iter().any(|r| r.kind == Kind::Extrusion)
     }
 
-    /// `rule` at `zoom`, shown only if the layer is
+    /// `rule` at the camera's `zoom`, shown only if the layer is: its fills and lines as the ground's pages show them,
+    /// at the zoom's level (`page_level`)
     fn rule_at(&self, rule: &LayerRule, zoom: f64) -> LayerAtZoom {
-        tiles::sublayer_at(rule, zoom, self.shown)
+        tiles::sublayer_at(rule, drawn_zoom(rule.kind, zoom), self.shown)
     }
 
     /// Prepares a frame up to its draws (`finish` lists them): which tiles are in view, which sublayers show; whether
@@ -387,14 +386,7 @@ impl VectorLayer {
     pub(crate) fn write_slots(&self, frame: &Frame) {
         let camera = frame.camera;
         let whole = camera.zoom.floor();
-        let values = TileFrame {
-            zoom: camera.zoom,
-            center: camera.center,
-            pixel_ratio: frame.pixel_ratio,
-            atlas: frame.images.icons.map_or((0, 0), |(_, size)| size),
-            night: frame.night,
-            pattern: pattern_origin(camera.center, whole),
-        };
+        let atlas = frame.images.icons.map_or((0, 0), |(_, size)| size);
         let mut features = Vec::with_capacity(self.at.len() * tiles::SLOT as usize);
         let mut own = Vec::with_capacity(2 * self.at.len() * tiles::SLOT as usize);
 
@@ -407,15 +399,26 @@ impl VectorLayer {
                 ..LayerStyle::default()
             };
 
+            // Its fills and lines at the zoom their pages are drawn at
+            let zoom = drawn_zoom(at.kind, camera.zoom);
+            let values = TileFrame {
+                zoom,
+                center: camera.center,
+                pixel_ratio: frame.pixel_ratio,
+                atlas,
+                night: frame.night,
+                pattern: pattern_origin(camera.center, zoom.floor()),
+            };
+
             features.extend(tiles::slot(&FeatureUniforms::new(
-                camera.zoom,
+                zoom,
                 frame.pixel_ratio,
                 &opacity,
                 None,
                 zoom_colors,
             )));
 
-            let translate = ground_translation(at, camera.zoom, camera.bearing);
+            let translate = ground_translation(at, zoom, camera.bearing);
             let blocks = || {
                 tiles::slot(&BlockUniforms {
                     params: [f32::from(u8::from(self.facades)), 0.0, 0.0, frame.night],
@@ -704,6 +707,16 @@ impl Resources for VectorLayer {
             features: tile.features_group(&self.slots.features, slot / 2),
             sublayer: self.sublayer_bindings(slot),
         })
+    }
+}
+
+/// The zoom a sublayer of `kind` is drawn at when the camera is at `zoom`: the zoom's level for the fills and lines,
+/// drawn into the ground's pages (`page_level`), the camera's for what the frame draws
+fn drawn_zoom(kind: Kind, zoom: f64) -> f64 {
+    if matches!(kind, Kind::Fill | Kind::Line) {
+        page_level(zoom)
+    } else {
+        zoom
     }
 }
 
