@@ -80,7 +80,8 @@ const declaredText = (checker: ts.TypeChecker, d: ts.Declaration): string | unde
   if (ts.isMethodSignature(d) || ts.isMethodDeclaration(d) || ts.isFunctionDeclaration(d))
     return signatureText(checker, d);
   if (ts.isGetAccessorDeclaration(d)) return d.type ? printed(d.type) : undefined;
-  if (ts.isPropertySignature(d) || ts.isPropertyDeclaration(d) || ts.isVariableDeclaration(d) || ts.isParameter(d)) {
+  if (ts.isPropertySignature(d)) return d.type ? printed(d.type) : undefined;
+  if (ts.isPropertyDeclaration(d) || ts.isVariableDeclaration(d) || ts.isParameter(d)) {
     if (d.type) return printed(d.type);
     if (isFunction(d.initializer)) return signatureText(checker, d.initializer);
   }

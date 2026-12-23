@@ -89,6 +89,7 @@
     {
       "includes": [
         "packages/typescript/src/index.ts",
+        "packages/typescript/src/index.hand-written.ts",
         "packages/typescript/src/formats.ts",
         "packages/typescript/src/projections.ts",
         "packages/typescript/src/geoplateforme.ts",

@@ -42,6 +42,11 @@ plugin = "scripts/build/api/targets/embedded.ts"
 [targets.isard-services]
 plugin = "scripts/build/api/targets/services.ts"
 
+# The package's entry (index.ts): the generated files' public names, then the hand-written web host's
+# (index.hand-written.ts)
+[targets.isard-index]
+plugin = "scripts/build/api/targets/index.ts"
+
 # A React component per feature layer (react/features.api.tsx)
 [targets.isard-react]
 plugin = "scripts/build/api/targets/react.ts"
