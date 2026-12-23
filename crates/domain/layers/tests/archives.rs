@@ -38,6 +38,10 @@ impl Fetch for Served {
 }
 
 impl Clock for Served {
+    fn now(&self) -> f64 {
+        0.0
+    }
+
     async fn sleep(&self, _: Duration) {}
 }
 

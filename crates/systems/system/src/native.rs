@@ -1,10 +1,13 @@
 //! The native ports: HTTPS on the calling thread (`ureq`: rustls, gzip, the proxy of `https_proxy`) with a cache on
 //! disk standing for the browser's HTTP cache (`Network`), the thread's own sleep (`Thread`), and `block_on` to wait
-//! for a future on a thread; `threads`: the `Tasks` port on native threads; `images`: the `ImageDecode` port on native
+//! for a future on a thread; `local`: the tasks, the clock and the network of a thread that never waits (the
+//! application's); `console`: the standard error; `threads`: the `Tasks` port on native threads; `images`: the `ImageDecode` port on native
 //! threads; `video`: the `VideoDecode` port on the operating system's decoder. A request is made when its future is first polled, to its end: call it from a thread of its own, never the
 //! window's.
 
+pub mod console;
 pub mod images;
+pub mod local;
 pub mod threads;
 pub mod video;
 
@@ -13,9 +16,9 @@ use crate::ports::clock::Clock;
 use crate::ports::fetch::{Answer, Fetch, FetchError, Request, Timeout, has_body};
 use std::ops::Range;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use std::task::{Context, Poll, Wake, Waker};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// The largest body read (a tile is some kilobytes, a style or a TileJSON less)
 const BODY_LIMIT: u64 = 32 << 20;
@@ -175,9 +178,21 @@ pub fn cache_folder(name: &str) -> Option<PathBuf> {
 pub struct Thread;
 
 impl Clock for Thread {
+    fn now(&self) -> f64 {
+        now()
+    }
+
     async fn sleep(&self, duration: Duration) {
         std::thread::sleep(duration);
     }
+}
+
+/// Milliseconds since the process first asked the time, on the monotonic clock
+fn now() -> f64 {
+    /// The first time asked
+    static START: LazyLock<Instant> = LazyLock::new(Instant::now);
+
+    START.elapsed().as_secs_f64() * 1000.0
 }
 
 /// Runs a future to its end on this thread, the thread parked while it waits

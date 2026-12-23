@@ -20,13 +20,12 @@ use isard_layers::vector_tiles::mesh as vector_tiles;
 use isard_map::camera::Pose;
 use isard_map::navigation::Movement;
 use isard_system::Answer;
+use isard_system::native::local::{Abort, LocalFuture, LocalNetwork, run_tasks};
 use isard_system::native::threads::Wake;
 use isard_test_scenes::*;
 use isard_wgpu::Engine;
 use isard_wgpu::host::Fetch;
-use isard_wgpu::host::native::{
-    Abort, Image, Images, LocalFuture, Network, TileId, TileLoader, Tiles, cog_grid, run_tasks, set_images, set_network,
-};
+use isard_wgpu::host::native::{Image, Images, TileId, TileLoader, Tiles, cog_grid, set_images, set_network};
 use std::io::Write;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -40,7 +39,7 @@ const TILES: &str = "https://tiles.test/{z}/{x}/{y}.png";
 /// Tiles served as PNGs: a color of their own each, a checkerboard and a border, so that their levels and seams show
 struct Server;
 
-impl Network for Server {
+impl LocalNetwork for Server {
     fn get(
         &self,
         url: &str,
@@ -205,7 +204,7 @@ fn set_camera(engine: &mut Engine, lon: f64, lat: f64, zoom: f64, pitch: f64, be
 
 /// The tests' network, and the host's image decoding threads: a test's loop polls its tasks (`draw_loaded`), nothing
 /// to wake
-fn serve(network: Rc<dyn Network>) {
+fn serve(network: Rc<dyn LocalNetwork>) {
     set_network(Some(network));
     set_images(Images::new(1, &(std::sync::Arc::new(|| {}) as Wake)).expect("a decoding thread"));
 }

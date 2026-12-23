@@ -71,6 +71,10 @@ impl Fetch for Recorded {
 }
 
 impl Clock for Recorded {
+    fn now(&self) -> f64 {
+        0.0
+    }
+
     async fn sleep(&self, _: Duration) {}
 }
 

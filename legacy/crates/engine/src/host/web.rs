@@ -1,7 +1,7 @@
-//! The browser as the engine's host: `performance.now()`, the page's timers and microtasks, its console, `fetch` with
-//! the page's rules (`setRequestHeaders`, `setAllowedOrigins`: `isard_system::web::rules`), images decoded by
-//! `createImageBitmap` off the main thread (`isard_system::web::images`), the page's loaders (functions returning
-//! promises)
+//! The browser as a raster source's host: `fetch` with the page's rules (`setRequestHeaders`, `setAllowedOrigins`:
+//! `isard_system::web::rules`), images decoded by `createImageBitmap` off the main thread
+//! (`isard_system::web::images`), the page's loaders (functions returning promises). The clock, the timers and the
+//! console are `isard_system::web`'s.
 
 use super::{Aborts, DecodedImage, DrawsTiles, Fetch, GivesGrid, Host, TileRequest};
 use isard_layers::relief::SIDE;
@@ -201,34 +201,6 @@ impl Host for Browser {
     type SourceGrid = PageGrid;
     type Decoders = Option<JsValue>;
 
-    fn now() -> f64 {
-        PERFORMANCE.with(|p| p.as_ref().map_or_else(js_sys::Date::now, web_sys::Performance::now))
-    }
-
-    fn sleep(ms: f64) -> impl Future<Output = ()> + 'static {
-        let promise = js_sys::Promise::new(&mut |resolve, _| {
-            if let Some(window) = web_sys::window() {
-                let _ = window.set_timeout_with_callback_and_timeout_and_arguments_0(&resolve, ms as i32);
-            }
-        });
-
-        async move {
-            let _ = JsFuture::from(promise).await;
-        }
-    }
-
-    fn spawn(task: impl Future<Output = ()> + 'static) {
-        wasm_bindgen_futures::spawn_local(task);
-    }
-
-    fn warn(message: &str) {
-        web_sys::console::warn_1(&JsValue::from_str(message));
-    }
-
-    fn error(message: &str) {
-        web_sys::console::error_1(&JsValue::from_str(message));
-    }
-
     async fn fetch_encoded_image(request: &TileRequest<'_>, blank: &[(u32, u64)]) -> Result<web_sys::Blob, Fetch> {
         // A tile of a file the page reads (`setArchiveReader`): a PMTiles or MBTiles archive, a GeoPackage's tile table,
         // a NITF file's image
@@ -334,8 +306,6 @@ impl Host for Browser {
 }
 
 thread_local! {
-    /// The page's high-resolution clock, looked up once
-    static PERFORMANCE: Option<web_sys::Performance> = web_sys::window().and_then(|w| w.performance());
     /// What reads a tile of a file on the page (`set_archive_reader`)
     static ARCHIVE_READER: RefCell<Option<js_sys::Function>> = const { RefCell::new(None) };
 }
@@ -520,23 +490,4 @@ async fn fetch_response(request: &TileRequest<'_>) -> Result<web_sys::Response, 
 /// The body of a response
 async fn body(response: &web_sys::Response) -> Result<web_sys::Blob, JsValue> {
     JsFuture::from(response.blob()?).await?.dyn_into()
-}
-
-/// The error of a request refused (`setAllowedOrigins`): final, never asked again
-pub const REFUSED: &str = "isard: outside the allowed origins";
-
-/// Whether a failure is a refusal: the engine's (`REFUSED`), or a worker's (the page's `refusedError`, as its text)
-#[must_use]
-pub fn is_refused(error: &str) -> bool {
-    error.contains("outside the allowed origins")
-}
-
-/// A Fetch Priority by the name the page's loaders and the 3D Tiles' loading give it (`"high"`, `"low"`)
-#[must_use]
-pub fn priority(name: &str) -> Priority {
-    match name {
-        "high" => Priority::High,
-        "low" => Priority::Low,
-        _ => Priority::Auto,
-    }
 }

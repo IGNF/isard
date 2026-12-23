@@ -77,8 +77,10 @@ domain computation the map and the data prepared for it share, in `crates/domain
 `legacy/crates/renderers/wgpu/src` and each format module's `module.rs` (`bindings/tiles3d`, `bindings/points`, `bindings/fields`,
 and `legacy/crates/core` for the vector tiles module), typed in the generated declarations. Inside the engine:
 
-- **its host**: what the engine asks of a browser or of a native app (the clock, the tasks, the warnings, the network,
-  the decoded images) goes through `isard_engine::host`, one trait each, implemented by `host::web` and `host::native`
+- **its host**: what the engine asks of a browser or of a native app. The clock, the tasks of the frame's thread
+  and the warnings are `isard-system`'s (`Clock`, `native::local`, `web::console`, `native::console`), called through
+  `isard_engine::host`; a raster source's requests and decoded images are still `isard_engine::host`'s own trait,
+  implemented by `host::web` and `host::native`
   ([the engine's host](#the-engine-s-host) below; [#500](https://github.com/IGNF/isard/issues/500), done): the rasters
   fetched by `legacy/crates/engine/src/raster/fetch.rs`, the same engine built for the web and natively;
 - **its GPU**: the layers' draws in the renderer's lists (`isard_graphic_engine::renderer::draw`), their memory by
@@ -174,15 +176,17 @@ back at once: picking, what is under a point and the GPU timings come a frame or
 
 ### The engine's host
 
-What the engine asks of its host goes through ports (`legacy/crates/engine/src/host.rs`, `isard-engine`), one trait each, implemented
+What the engine asks of its host goes through ports: `isard-system`'s for the clock, the tasks and the messages
+(`crates/systems/system`), the legacy engine's own for a raster source (`legacy/crates/engine/src/host.rs`, until the
+raster sources are `isard_layers::xyz`'s), implemented
 by each host and chosen when the crate is built, so that calls go straight to it (nothing dynamic on a frame's paths
 nor in the WebAssembly module):
 
 | Port                                                                                            | In a browser (`host::web`)                                                                     | Natively (`host::native`)                                                                |
 | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| the clock and the tasks (`Host::now`, `sleep`, `spawn`)                                         | `performance.now()`, the page's timers, its microtasks                                         | `Instant`; the engine's tasks run when the application calls `run_tasks`                 |
-| messages (`Host::warn`, `error`)                                                                | the console                                                                                    | the standard error                                                                       |
-| a raster tile's request and its abort (`Host::fetch_encoded_image`, `fetch_heights`, `Aborts`)  | `fetch` with the page's rules (`setRequestHeaders`, `setAllowedOrigins`), an `AbortController` | the application's `Network`                                                              |
+| the clock and the tasks (`isard_system::Clock`; `host::now`, `sleep`, `spawn`)                  | `performance.now()`, the page's timers, its microtasks (`isard_system::web::Browser`)          | `Instant`; the tasks run when the application calls `native::local::run_tasks`           |
+| messages (`host::warn`, `error`)                                                                | the console (`isard_system::web::console`)                                                     | the standard error (`isard_system::native::console`)                                     |
+| a raster tile's request and its abort (`Host::fetch_encoded_image`, `fetch_heights`, `Aborts`)  | `fetch` with the page's rules (`setRequestHeaders`, `setAllowedOrigins`), an `AbortController` | the application's `LocalNetwork` (`isard_system::native::local`)                         |
 | the image decoder (`Host::decode_image`: `isard_system`'s `ImageDecode` port)                   | `createImageBitmap`, off the main thread; edges read by the decoding workers                   | `isard_system::native::images` (threads, `set_images`)                                   |
 | the tiles an application draws (`DrawsTiles`: `addRaster`'s `loader`)                           | the page's function returning a promise                                                        | the application's `Tiles`                                                                |
 | a raster's grid where it is not Web Mercator's (`GivesGrid`: `addRaster`'s `grid`)              | its matrices in numbers and its CRS's conversions, the geodesy module's (`PageGrid`)           | a `raster::Grid` made with a CRS of `isard-geodesy`                                      |
