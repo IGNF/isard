@@ -1,0 +1,17 @@
+{
+  "asset": {
+    "version": "1.0",
+    "gltfUpAxis": "Y"
+  },
+  "geometricError": 48348.5897160422,
+  "root": {
+    "boundingVolume": {
+      "sphere": [4046916.01606111, 214447.227512634, 4908777.79546959, 24174.2948580211]
+    },
+    "refine": "REPLACE",
+    "geometricError": 128,
+    "content": {
+      "uri": "Cesium_Global.b3dm"
+    }
+  }
+}

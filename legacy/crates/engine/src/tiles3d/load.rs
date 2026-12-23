@@ -4,7 +4,7 @@
 //! received and uploaded a few per frame, the tilesets read into their tiles' children
 
 use super::{Arrival, SPLAT_BUDGET, TileBackend, TileContent, Tiles3dFrame, Tiles3dLayer, discard};
-use crate::loading::Resident as _;
+use isard_graphic_engine::streaming::budgets::Resident as _;
 use isard_layers::city::tiles3d::content;
 use isard_layers::city::tiles3d::source::ROOT;
 use isard_layers::city::tiles3d::task::{Loaded, Tiles3dTask};
@@ -266,7 +266,7 @@ impl<B: TileBackend> Tiles3dLayer<B> {
             .push((node, id, Arrival::Mesh(std::rc::Rc::new(mesh), images)));
     }
 
-    /// The images a worker prepared for task `id` (`tiles3dArrived`), kept until its words are taken
+    /// The images a worker prepared for task `id` (`taskArrived`), kept until its words are taken
     ///
     /// # Errors
     ///

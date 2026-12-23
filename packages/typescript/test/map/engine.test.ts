@@ -4,11 +4,15 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Feature } from '../../src/data/features.ts';
+import type { TaskHost } from '../../src/wasm/isard_webgpu.js';
 import { type FakeEngine, FakeResizeObserver, ifcWasm, tiles3dWasm, wasm } from '../shared/fakes.ts';
 import { mapHarness } from '../shared/map-harness.ts';
 
 const { frames, downloads, fetchMock, gpu, create, loseDevice, restoreDevice } = await mapHarness();
-const { TileLoader } = await import('../../src/decoding/loader.ts');
+const { TaskPool } = await import('../../src/decoding/task-pool.ts');
+
+/** A model task's input as the engine writes it (`ModelFormat::task_input`) */
+const modelInput = (format: string, url: string) => new TextEncoder().encode(`${format} ${url}`);
 
 describe('loading the engine', () => {
   // First in the file: a successful load is kept for the page
@@ -65,60 +69,56 @@ describe('loading the engine', () => {
 
   test("without workers a model layer gets its file decoded in the page, with the workers' job", async () => {
     const { engine } = await create({ workers: false });
-    const host = engine.last('setModelTasks')?.[0] as {
-      start: (layer: number, request: number, url: string) => void;
-    };
+    const host = engine.last('setTasks')?.[0] as TaskHost;
 
     tiles3dWasm.decodeModel.mockImplementationOnce(() => ({
       words: BigUint64Array.of(3n),
       images: [],
       compress: false,
     }));
-    host.start(7, 41, 'https://example.org/model.glb');
-    for (let i = 0; i < 100 && !engine.last('modelArrived'); i += 1) await new Promise((r) => setTimeout(r, 0));
-    expect(engine.last('modelArrived')).toEqual([7, BigUint64Array.of(3n), []]);
-    expect(engine.args('modelFailed')).toEqual([]);
+    host.start('model', 7, modelInput('glb', 'https://example.org/model.glb'));
+    for (let i = 0; i < 100 && !engine.last('taskArrived'); i += 1) await new Promise((r) => setTimeout(r, 0));
+    expect(engine.last('taskArrived')).toEqual(['model', 7, BigUint64Array.of(3n), [], true]);
+    expect(engine.args('taskFailed')).toEqual([]);
   });
 
-  test('without workers two maps asking for the same request each get their own model', async () => {
+  test('without workers two maps starting a task of the same number each get their own model', async () => {
     const maps = [await create({ workers: false }), await create({ workers: false })];
-    const hosts = maps.map(
-      ({ engine }) => engine.last('setModelTasks')?.[0] as { start: (l: number, r: number, u: string) => void },
-    );
+    const hosts = maps.map(({ engine }) => engine.last('setTasks')?.[0] as TaskHost);
 
     tiles3dWasm.decodeModel
       .mockImplementationOnce(() => ({ words: BigUint64Array.of(1n), images: [], compress: false }))
       .mockImplementationOnce(() => ({ words: BigUint64Array.of(2n), images: [], compress: false }));
     hosts.forEach((host, i) => {
-      host.start(i, 5, `https://example.org/${i}.glb`);
+      host.start('model', 5, modelInput('glb', `https://example.org/${i}.glb`));
     });
-    for (let i = 0; i < 100 && maps.some(({ engine }) => !engine.last('modelArrived')); i += 1) {
+    for (let i = 0; i < 100 && maps.some(({ engine }) => !engine.last('taskArrived')); i += 1) {
       await new Promise((r) => setTimeout(r, 0));
     }
-    expect(maps.map(({ engine }) => engine.last('modelArrived')?.[0])).toEqual([0, 1]);
+    expect(maps.map(({ engine }) => engine.last('taskArrived')?.[2])).toEqual([
+      BigUint64Array.of(1n),
+      BigUint64Array.of(2n),
+    ]);
   });
 
   test('a model task cancelled (its layer removed, or the engine freed) hands nothing back', async () => {
     const { engine } = await create({ workers: false });
-    const host = engine.last('setModelTasks')?.[0] as {
-      start: (layer: number, request: number, url: string) => void;
-      cancel: (request: number) => void;
-    };
+    const host = engine.last('setTasks')?.[0] as TaskHost;
     let decoded = false;
 
     // Cancelled while its file is decoded: the decoded model arrives all the same
     tiles3dWasm.decodeModel.mockImplementationOnce(() => {
-      host.cancel(9);
+      host.cancel('model', 3);
       decoded = true;
 
       return { words: BigUint64Array.of(0n), images: [], compress: false };
     });
-    host.start(3, 9, 'https://example.org/gone.glb');
+    host.start('model', 3, modelInput('glb', 'https://example.org/gone.glb'));
     for (let i = 0; i < 100 && !decoded; i += 1) await new Promise((r) => setTimeout(r, 0));
     await new Promise((r) => setTimeout(r, 0));
     expect(decoded).toBe(true);
-    expect(engine.args('modelArrived')).toEqual([]);
-    expect(engine.args('modelFailed')).toEqual([]);
+    expect(engine.args('taskArrived')).toEqual([]);
+    expect(engine.args('taskFailed')).toEqual([]);
   });
 
   test("without workers an IFC model arrives storey by storey, its elements' properties read from its file until the engine forgets it", async () => {
@@ -160,38 +160,35 @@ describe('loading the engine', () => {
     modelFile({ url, format: 'ifc', webIfc: `file://${folder}/` });
 
     const { map, engine } = await create({ workers: false });
-    const host = engine.last('setModelTasks')?.[0] as {
-      start: (layer: number, request: number, url: string, format: string) => void;
-      forget: (request: number) => void;
-    };
+    const host = engine.last('setTasks')?.[0] as TaskHost;
     // The map's engines, private: read as the test's own
     const { engines } = map as unknown as {
       engines: { ifcProperties: (layer: number, element: number) => Promise<unknown> };
     };
 
-    host.start(8, 42, url, 'ifc');
-    for (let i = 0; i < 100 && engine.args('ifcStoreyArrived').length < 2; i += 1) {
+    host.start('model', 8, modelInput('ifc', url));
+    for (let i = 0; i < 100 && engine.args('taskArrived').length < 2; i += 1) {
       await new Promise((r) => setTimeout(r, 0));
     }
-    expect(engine.args('ifcStoreyArrived')).toEqual([
-      [8, new BigUint64Array(2), 0, { storeys: [], elements: [] }, false],
-      [8, new BigUint64Array(2), 1, undefined, true],
+    expect(engine.args('taskArrived')).toEqual([
+      ['model', 8, new BigUint64Array(2), { storey: 0, summary: '{"storeys":[],"elements":[]}' }, false],
+      ['model', 8, new BigUint64Array(2), { storey: 1 }, true],
     ]);
     expect(await engines.ifcProperties(8, 3)).toEqual({ Attributes: { Name: 'element 3' } });
     expect(await engines.ifcProperties(9, 3)).toEqual({});
-    host.forget(42);
+    host.forget('model', 8);
     for (let i = 0; i < 100 && ifcWasm.free.mock.calls.length === 0; i += 1) await new Promise((r) => setTimeout(r, 0));
     expect(ifcWasm.free).toHaveBeenCalledTimes(1);
     expect(await engines.ifcProperties(8, 3)).toEqual({});
     map.destroy();
   });
 
-  test('decoding workers: a tile loader and the model tasks given to the engine, unless turned off', async () => {
+  test('decoding workers: a tile loader given to the engine unless turned off, its task host always', async () => {
     const off = await create({ workers: false });
 
     expect(off.engine.args('setTileLoader')).toEqual([]);
-    // The model layers' files decoded in the page instead
-    expect(off.engine.last('setModelTasks')?.[0]).toMatchObject({
+    // The engine's tasks run in the page instead
+    expect(off.engine.last('setTasks')?.[0]).toMatchObject({
       start: expect.any(Function),
       cancel: expect.any(Function),
     });
@@ -199,9 +196,9 @@ describe('loading the engine', () => {
     // The engine's 3D Tiles decoded in the workers
     const on = await create({ workers: 2 });
 
-    expect(on.engine.last('setTileLoader')?.[0]).toBeInstanceOf(TileLoader);
-    // The model layers' files loaded on the same workers, through the engine's `Tasks`
-    expect(on.engine.last('setModelTasks')?.[0]).toMatchObject({
+    expect(on.engine.last('setTileLoader')?.[0]).toBeInstanceOf(TaskPool);
+    // The engine's tasks on the same workers, through its `Tasks`
+    expect(on.engine.last('setTasks')?.[0]).toMatchObject({
       start: expect.any(Function),
       cancel: expect.any(Function),
     });

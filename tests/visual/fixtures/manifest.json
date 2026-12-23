@@ -1042,6 +1042,16 @@
     "status": 200,
     "type": "application/javascript; charset=utf-8"
   },
+  "e1848ab2e5d4683cde7f": {
+    "url": "https://cdn.jsdelivr.net/npm/web-ifc@0.0.78/web-ifc-api.js",
+    "status": 200,
+    "type": "application/javascript; charset=utf-8"
+  },
+  "e9c29c0606d53ab6ba9a": {
+    "url": "https://cdn.jsdelivr.net/npm/web-ifc@0.0.78/web-ifc.wasm",
+    "status": 200,
+    "type": "application/wasm"
+  },
   "fadce9d805ce1fbeba75": {
     "url": "https://data.geopf.fr/annexes/ressources/vectorTiles/fonts/Source%20Sans%20Pro%20Bold/0-255.pbf",
     "status": 200,

@@ -122,7 +122,7 @@ const PARTS: Part[] = [
     w: 170,
     h: 64,
     info: 'What the engine calls to load 3D Tiles content and point cloud chunks: it hands them to the decoding workers by priority and gives their results back.',
-    files: ['packages/typescript/src/decoding/loader.ts', 'packages/typescript/src/decoding/protocol.ts'],
+    files: ['packages/typescript/src/decoding/task-pool.ts', 'packages/typescript/src/decoding/tasks.ts'],
   },
   {
     id: 'bworker',

@@ -4,21 +4,7 @@
 //! place of the application's own label. The layers themselves are the holder's (`T`: a renderer's layer, a native
 //! host's); the map keeps their order, their ranks and their ids.
 
-/// What the map asks of a layer it holds, whatever draws it
-pub trait Layer {
-    /// The layer `id` was removed: what this one held of it let go (a link to it: buildings colored by a network)
-    fn forget(&mut self, _id: u32) {}
-
-    /// The raster layer draped on its faces (its id), if any
-    fn drape(&self) -> Option<u32> {
-        None
-    }
-
-    /// Whether its features can be picked (under the pointer, in a click)
-    fn pickable(&self) -> bool {
-        false
-    }
-}
+use super::layer::Layer;
 
 /// Where a layer stays when others are added after it
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -223,6 +209,8 @@ mod tests {
     }
 
     impl Layer for Linked {
+        type Altitudes = ();
+
         fn forget(&mut self, id: u32) {
             self.forgotten.push(id);
         }

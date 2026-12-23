@@ -4,7 +4,6 @@
 //! it on its map; what stays here (the order of the layers, the frame's clock, the two eyes) goes to `isard-map` with
 //! the map's layers and frame
 
-use crate::layer::LayerState;
 use crate::map::{Map, Slot};
 use glam::DVec2;
 use isard_graphic_engine::renderer::collisions;
@@ -13,6 +12,7 @@ use isard_layers::labels::layer::SymbolLayer;
 use isard_layers::labels::placement::{Relief, Scene};
 use isard_layers::relief::kept::KeptAltitudes;
 use isard_map::camera::{Camera, View};
+use isard_map::map::layer::Layer;
 
 /// Runs `place` on the placement's scene of `camera` and `view` over `relief` (its tiles and exaggeration, if any)
 pub fn with_scene<T>(
@@ -35,7 +35,7 @@ pub fn with_scene<T>(
     })
 }
 
-impl<L: LayerState + ?Sized, C> Map<L, C> {
+impl<L: Layer + ?Sized, C> Map<L, C> {
     /// Glyph bitmaps for the labels, packed into the map's glyph atlas (written to the GPU's memory by the next frame,
     /// `Atlases::upload`): `glyphs` gives
     /// for each its font's number in `fonts`, its code point, its bitmap's width and height (its buffer included),
@@ -115,7 +115,7 @@ impl Placement {
     /// Places the labels of `layers`' symbol layers for `camera` and its `view`, over `relief`, at `now` (ms) the
     /// camera `moving` or not, as `placing` says. Whether a frame is wanted (a layer waits for what it places, a
     /// placement goes on over the next frames)
-    pub fn place<L: LayerState + ?Sized, C>(
+    pub fn place<L: Layer + ?Sized, C>(
         &mut self,
         layers: &mut crate::map::Layers<L, C>,
         (camera, view): (&Camera, &View),
@@ -163,7 +163,7 @@ impl Placement {
     /// Goes on with the placement worked out over several frames, `PLACE_STEP_MS` of it, from the top layer down:
     /// started for this frame's camera if none is under way (or the symbol layers changed), shown once every layer's
     /// is whole
-    fn step<L: LayerState + ?Sized, C>(
+    fn step<L: Layer + ?Sized, C>(
         &mut self,
         layers: &mut crate::map::Layers<L, C>,
         (camera, view): (&Camera, &View),
@@ -227,7 +227,7 @@ impl Placement {
 }
 
 /// Whether a slot holds a symbol layer
-fn is_symbols<L: LayerState + ?Sized, C>(slot: &mut Slot<L, C>) -> bool {
+fn is_symbols<L: Layer + ?Sized, C>(slot: &mut Slot<L, C>) -> bool {
     match slot {
         Slot::Layer(layer) => layer.scene_mut().is_some_and(|scene| scene.is::<SymbolLayer>()),
         Slot::Raster(_) => false,
@@ -235,7 +235,7 @@ fn is_symbols<L: LayerState + ?Sized, C>(slot: &mut Slot<L, C>) -> bool {
 }
 
 /// The symbol layers of `layers`, from the top down
-fn symbol_layers<L: LayerState + ?Sized, C>(
+fn symbol_layers<L: Layer + ?Sized, C>(
     layers: &mut crate::map::Layers<L, C>,
 ) -> impl Iterator<Item = &mut SymbolLayer> {
     layers.iter_mut().rev().filter_map(|(_, slot)| match slot {

@@ -35,12 +35,12 @@ pub use fetch::Pixels;
 pub use isard_layers::relief::{terrain_geoid, terrain_levels};
 
 use crate::host::{Abort, Aborts, DecodedImage, Fetch, TileLoader};
-use crate::loading::LoadingProfile as Loading;
 use blank::Blank;
 use isard_core::raster::TILE;
 use isard_core::raster::mask::{Cover, Mask};
 use isard_graphic_engine::renderer::ground::{Clock, GroundSource, Look};
 use isard_graphic_engine::renderer::pages::Sample;
+use isard_graphic_engine::streaming::budgets::LoadingProfile as Loading;
 use isard_layers::relief::altitudes as relief;
 use isard_layers::xyz::reprojection::{Matrix, Plan, Reprojection, SourceCrs};
 use isard_layers::xyz::{download, template};

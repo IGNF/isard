@@ -8,12 +8,16 @@ import { element } from '../shared/page.ts';
 
 const LILLE = 'https://webimaging.lillemetropole.fr/externe/maillage/2020_mel_5cm/tileset.json';
 
+// `#small`, for the visual tests: the photomesh's root tile alone served next to the page (tests/visual/data, made by
+// `python3 scripts/test/visual-tiles3d-data.py`), the whole metropolis coarse, on no basemap
+const small = location.hash === '#small';
+const SMALL = '/data/tiles3d-small/tileset.json';
+
 const map = await GeoMap.create(element('map'), {
-  center: [3.0635, 50.6366],
-  zoom: 17,
+  ...(small ? { center: [3.06, 50.64] as [number, number], zoom: 11.6 } : { center: [3.0635, 50.6366], zoom: 17 }),
   pitch: 55,
   bearing: 30,
-  basemap: 'ign-ortho',
+  basemap: small ? 'none' : 'ign-ortho',
   projection: 'mercator',
 });
 const field = element('url', HTMLInputElement);
@@ -60,4 +64,4 @@ map.on('render', () => {
 });
 const given = new URLSearchParams(location.search).get('url');
 
-show(given ?? LILLE, given !== null);
+show(small ? SMALL : (given ?? LILLE), given !== null && !small);

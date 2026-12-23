@@ -502,7 +502,52 @@ impl NetworkLayer {
     }
 }
 
-impl isard_map::map::layers::Layer for NetworkLayer {
+impl isard_map::map::layer::Layer for NetworkLayer {
+    type Altitudes = crate::relief::kept::KeptAltitudes;
+
+    // Its halo as a heat map where the GPU draws into half floats, drawn off the frame first
+    fn update(&mut self, frame: &crate::Frame<'_>, _loading: &isard_map::map::update::FrameLoading<'_>) -> bool {
+        let heat = frame.float_targets.then(heat_line_width);
+
+        Self::prepare(self, frame, heat);
+
+        false
+    }
+
+    fn list(
+        &self,
+    ) -> Option<(
+        &isard_graphic_engine::renderer::draw::DrawList,
+        &dyn isard_graphic_engine::renderer::draw::Resources,
+    )> {
+        Some((Self::list(self), self))
+    }
+
+    fn stages(
+        &self,
+    ) -> Vec<(
+        &isard_graphic_engine::renderer::draw::DrawList,
+        &dyn isard_graphic_engine::renderer::draw::Resources,
+    )> {
+        Self::stages(self)
+            .into_iter()
+            .map(|list| (list, self as &dyn isard_graphic_engine::renderer::draw::Resources))
+            .collect()
+    }
+
+    // Its halo laid over the frame once
+    fn repeats(&self) -> bool {
+        false
+    }
+
+    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
+    }
+
+    fn scene(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
+    }
+
     fn pickable(&self) -> bool {
         self.list().passes.has(Pass::Pick)
     }
