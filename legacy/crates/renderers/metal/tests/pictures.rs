@@ -829,7 +829,13 @@ fn vector_lines() {
 
 /// A vector style of two fill sublayers seen from above at `zoom`, over `raster`, its first `under` sublayers drawn
 /// under the raster in the ground's pages and the whole at `opacity`, compared with `isard-wgpu`'s picture `name`
-fn vector_fills_over_a_raster(squares: &[Square], zoom: f64, (max_z, look): (u8, f32), (under, opacity): (usize, f32), name: &str) {
+fn vector_fills_over_a_raster(
+    squares: &[Square],
+    zoom: f64,
+    (max_z, look): (u8, f32),
+    (under, opacity): (usize, f32),
+    name: &str,
+) {
     let Some(renderer) = Renderer::new() else {
         let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
 
@@ -838,7 +844,10 @@ fn vector_fills_over_a_raster(squares: &[Square], zoom: f64, (max_z, look): (u8,
     let gpu = renderer.memory();
     let mut layer = VectorLayer::new(gpu);
 
-    layer.set_rules(vec![LayerRule::new(layer::Kind::Fill), LayerRule::new(layer::Kind::Fill)]);
+    layer.set_rules(vec![
+        LayerRule::new(layer::Kind::Fill),
+        LayerRule::new(layer::Kind::Fill),
+    ]);
     layer.under = under;
     layer.opacity = opacity;
 

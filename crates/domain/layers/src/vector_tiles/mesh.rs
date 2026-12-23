@@ -93,7 +93,11 @@ fn box_of(points: &[DVec2]) -> [f64; 4] {
 
 /// The box of the points `starts[part.start]..starts[part.end]` (a sublayer's lines, each from its first point)
 fn part_box(points: &[DVec2], starts: &[u32], part: &Range<usize>) -> [f64; 4] {
-    let at = |k: usize| starts.get(k).map_or(points.len(), |&start| (start as usize).min(points.len()));
+    let at = |k: usize| {
+        starts
+            .get(k)
+            .map_or(points.len(), |&start| (start as usize).min(points.len()))
+    };
 
     box_of(points.get(at(part.start)..at(part.end)).unwrap_or_default())
 }
@@ -299,7 +303,14 @@ pub fn tessellate(fills: &TileFills, lines: &TileLines, prism: bool) -> TileMesh
         .polygons
         .polygon_start
         .iter()
-        .map(|&ring| fills.polygons.ring_start.get(ring as usize).copied().unwrap_or(u32::MAX))
+        .map(|&ring| {
+            fills
+                .polygons
+                .ring_start
+                .get(ring as usize)
+                .copied()
+                .unwrap_or(u32::MAX)
+        })
         .collect();
     let fill_boxes = fill_parts
         .iter()
@@ -353,7 +364,12 @@ mod tests {
 
     #[test]
     fn each_sublayer_has_the_box_of_its_own_points() {
-        let points = [DVec2::new(0.1, 0.1), DVec2::new(0.2, 0.3), DVec2::new(0.6, 0.7), DVec2::new(0.9, 0.8)];
+        let points = [
+            DVec2::new(0.1, 0.1),
+            DVec2::new(0.2, 0.3),
+            DVec2::new(0.6, 0.7),
+            DVec2::new(0.9, 0.8),
+        ];
         // Three sublayers: the first two points, none, the last two
         assert_eq!(part_box(&points, &[0, 2, 4], &(0..1)), [0.1, 0.1, 0.2, 0.3]);
         assert_eq!(part_box(&points, &[0, 2, 4], &(1..1)), NOWHERE);

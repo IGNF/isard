@@ -880,14 +880,30 @@ mod tests {
         let mut shallow = Source::new(256, 6, vec![(6, 32, 22)], 1.0);
         let mut ground = Ground::default();
 
-        ground.draw(&gpu, &view, &mut [&mut shallow], None, CLOCK, None, Some((&overlaid, &own)));
+        ground.draw(
+            &gpu,
+            &view,
+            &mut [&mut shallow],
+            None,
+            CLOCK,
+            None,
+            Some((&overlaid, &own)),
+        );
         assert_eq!(ground.draws()[0].ids, own);
 
         // A source as deep as the view: its own tiles
         let mut deep = Source::new(256, 19, vec![(12, 2074, 1408)], 1.0);
         let mut ground = Ground::default();
 
-        ground.draw(&gpu, &view, &mut [&mut deep], None, CLOCK, None, Some((&overlaid, &own)));
+        ground.draw(
+            &gpu,
+            &view,
+            &mut [&mut deep],
+            None,
+            CLOCK,
+            None,
+            Some((&overlaid, &own)),
+        );
         assert_eq!(ground.draws()[0].ids, [(12, 2074, 1408)]);
     }
 
