@@ -729,6 +729,16 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `LoadingMode` and `Quality` are declared in Rust (`isard_map`'s `navigation::api` and `map::api`): their optional
   fields take `undefined` too, as the other generated options do (an option given `undefined` keeps its default), and
   `GeoMap.getGestures()` answers `Filled<Gestures>` (new: every option given) in place of `Required<Gestures>`.
+- `GeoMapOptions`, the projections (`Projection`, `ConicProjection`, `TransverseProjection`, `PolarProjection`),
+  `CelestialBody`, `Basemap`, `BasemapName`, `Point`, `MapEvents`, `MapPointerEvent`, `MapHoverFeatureEvent`,
+  `PhotoOptions`, `FeatureTime`, `FeatureColor`, `RasterGrid` and `PngEncoding` are declared in Rust (`isard_map`'s
+  `map::api` and `navigation::api`, `isard_layers`' `imagery::api`, `xyz::api`, `relief::api`, `city::tiles3d::api`,
+  `feature_layers::style`). The optional fields of `GeoMapOptions` (and so `<IsardMap>`'s props), `PhotoOptions` and
+  `FeatureTime` take `undefined` too. Four types the public ones are made of are exported by name: `GeoMapSettings`
+  (what `GeoMapOptions` extends), `ClipVolumeBase` (what `ClipBox`, `ClipCylinder` and `ClipPolygon` extend),
+  `FeatureLayerType` and `FeatureLayerHandles` (the declared feature layers' types and handles). The names the
+  generated files keep for the SDK are marked `internal` in their Rust declarations in place of a list in the
+  entry's generator.
 - The public surface of the packages is frozen: `tests/fixtures/public-surface.json` (each entry of `isard`: names,
   types, members; its subpaths; `<isard-map>`'s attributes; `bun scripts/test/public-surface.ts` records it) and
   `public-surface-python.json` (`isard-map`); a test fails on any difference not recorded.

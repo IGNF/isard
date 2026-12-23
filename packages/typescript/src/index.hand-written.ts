@@ -74,6 +74,7 @@ export { reproject } from './data/reproject.ts';
 export { type ReadBytes, type SchemaEntry, SqliteFile, type SqlRow, type SqlValue } from './data/sqlite.ts';
 export { parseGeoPackageGeometry, parseWkb } from './data/wkb.ts';
 export { WEB_IFC } from './decoding/protocol.ts';
+export type { LonLat } from './geodesy/lon-lat.ts';
 export { crsOfWkt } from './geodesy/wkt.ts';
 export type { Panorama } from './imagery/panoramas.ts';
 export { panoramaxStyle } from './imagery/panoramax.ts';
@@ -107,32 +108,11 @@ export type {
   StyleLayer,
 } from './style/vectorstyle.ts';
 export type {
-  AnimationOptions,
-  Basemap,
-  BasemapName,
-  CelestialBody,
-  ClipBox,
-  ClipCylinder,
-  ClipPolygon,
-  ClipVolume,
-  ClockOptions,
-  ConicProjection,
   Drape,
-  FeatureColor,
   FeatureHit,
-  FeatureTime,
   Filled,
-  FirstPersonView,
-  FitBoundsOptions,
-  FitBox,
-  FlyToOptions,
-  GeoMapOptions,
-  LonLat,
-  MapEvents,
   MapGpuTimings,
-  MapHoverFeatureEvent,
   MapMemory,
-  MapPointerEvent,
   MapReport,
   MapReportCause,
   MapReportHost,
@@ -140,25 +120,10 @@ export type {
   MapReportLimit,
   MapReportOptions,
   MapReportSpread,
-  PhotoOptions,
   PickOptions,
   Placement,
-  PngEncoding,
-  Point,
-  PolarProjection,
-  Projection,
-  RasterGrid,
   RasterMask,
-  SunOptions,
   SwipeOptions,
-  TerrainEncoding,
-  TerrainFormat,
-  TerrainMode,
-  TerrainModel,
-  TerrainOptions,
-  TerrainSource,
-  TransverseProjection,
-  ViewshedOptions,
 } from './types.ts';
 export { type ControlSpec, controlOf } from './ui/control-spec.ts';
 export {

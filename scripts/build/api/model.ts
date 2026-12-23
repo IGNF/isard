@@ -66,9 +66,13 @@ const dictionaryOf = (rust: string): { key: string; value: string } | undefined 
   return map?.[1] && map[2] ? { key: map[1].trim(), value: map[2].trim() } : undefined;
 };
 
-/** Whether a struct is an object the API declares (`interface`, `keywords`), named by its interface */
+/** Whether a struct is an object the API declares (`interface`, `keywords`) or a type it names (`alias`), written by
+ * its name */
 const isObject = (api: Api, rust: string): boolean =>
-  api.items.some((item) => item.kind === 'struct' && item.name === rust && (item.api.interface || item.api.keywords));
+  api.items.some(
+    (item) =>
+      item.kind === 'struct' && item.name === rust && (item.api.interface || item.api.keywords || item.api.alias),
+  );
 
 /** Whether an enum is a union of types rather than of names: its variants say their type (`ts`) or carry one value
  * (`Enabled(bool)`, `Tuned(EdlStyle)`: `boolean | EdlStyle`) */

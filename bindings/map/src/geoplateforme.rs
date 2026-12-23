@@ -97,7 +97,7 @@ fn object(fields: &[(&str, JsValue)]) -> JsValue {
 
 /// The levels of a tile matrix set (`geoplateformeMatrixSet`): none known, NaN
 #[cfg(isard_api)]
-#[api(record, module = "map")]
+#[api(record, module = "map", internal)]
 pub struct MatrixSetLevels {
     /// Its first level
     first: f64,
@@ -143,7 +143,7 @@ pub fn raster_basemap_look(name: &str) -> Vec<f64> {
 
 /// How a raster basemap is shown (`rasterBasemapLook`)
 #[cfg(isard_api)]
-#[api(record, module = "map")]
+#[api(record, module = "map", internal)]
 pub struct RasterBasemapLook {
     /// Its first level
     min_zoom: f64,

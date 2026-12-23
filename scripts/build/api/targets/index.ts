@@ -5,9 +5,9 @@
  * class or a type declared in Rust is thus public without a line of TypeScript.
  *
  * What a generated file exports for the SDK's own use stays out: a declaration whose documentation starts with
- * `@internal`, the files of the other entries (`isard/military`, `isard/element`), and, until their declarations say
- * `internal` themselves, the names of `KEPT_OUT`. The public surface is frozen by
- * `tests/fixtures/public-surface.json`: a name leaving `KEPT_OUT` shows there.
+ * `@internal` (its Rust declaration says `internal`), a generated base class, the files of the other entries
+ * (`isard/military`, `isard/element`). The public surface is frozen by
+ * `tests/fixtures/public-surface.json`: a name that becomes public shows there.
  */
 
 import type { Context, Output, Target } from 'wasm-facade';
@@ -45,80 +45,6 @@ const OTHER_ENTRIES = [
   /^cartography\/vectortiles\/styles\.api\.ts$/,
 ];
 
-/**
- * Names the generated files export for the SDK or for another entry (`isard/projections`) without saying `@internal`:
- * each one leaves this list when its Rust declaration says `internal`, or when it is made public on purpose.
- */
-const KEPT_OUT: Record<string, string[]> = {
-  'cartography/symbols.api.ts': ['symbolStyle'],
-  'cartography/vectors.api.ts': ['VectorLayerCompanionsApi'],
-  'city/extrusions.api.ts': ['extrusionStyle'],
-  'city/volumes.api.ts': ['volumeStyle'],
-  'data/features.api.ts': ['FEATURE_DEFAULTS', 'circleStyle', 'fillStyle', 'lineStyle'],
-  'geodesy/geodesy.api.ts': [
-    'WktRead',
-    'areaOfUse',
-    'coordinatesText',
-    'epsgCode',
-    'gridNorthOf',
-    'isBuiltInCrs',
-    'isGeographic',
-    'isKnownCrs',
-    'mgrsCoordinatesText',
-    'readProj4',
-    'readWkt',
-    'utmCoordinatesText',
-    'forwardMany',
-    'inverseMany',
-    'gridNorth',
-  ],
-  'imagery/module.api.ts': [
-    'CameraCalibration',
-    'CameraDistortion',
-    'GridPanorama',
-    'PanoramaOrientations',
-    'panoramaAhead',
-    'panoramaEyeHeight',
-    'panoramaNearest',
-    'panoramaPhotoCamera',
-    'panoramasToTrueNorth',
-    'readPanoramaCalibrations',
-    'readPanoramaOrientations',
-  ],
-  'map/feature-layers.api.ts': [
-    'FeatureLayerType',
-    'FeatureLayerHandles',
-    'FEATURE_LAYER_STYLE_KEYS',
-    'FEATURE_LAYER_CREATION_KEYS',
-    'FEATURE_LAYER_OWN_SETTERS',
-    'isFeatureLayerSpec',
-    'addFeatureLayer',
-  ],
-  'map/module.api.ts': [
-    'MatrixSetLevels',
-    'MinimapCamera',
-    'RasterBasemapLook',
-    'Rgb',
-    'ScaleBarShown',
-    'basemapSea',
-    'geoplateformeGrid',
-    'geoplateformeMatrixSet',
-    'geoplateformeWmsTemplate',
-    'geoplateformeWmtsTemplate',
-    'minimapOutline',
-    'minimapView',
-    'rasterBasemapLook',
-    'rasterBasemapTemplate',
-    'renamedBasemap',
-    'scaleBar',
-    'stepAtOrBefore',
-    'stepsAround',
-    'sunNight',
-    'urlAtTime',
-  ],
-  'types.api.ts': ['GeoMapSettings', 'ClipVolumeBase', 'GeoMapEvents'],
-};
-
 /** The classes only the map makes (`addPanoramas`, `addPhoto`, `addVideo`): exported as the type of their handle */
 const HANDLES = ['Panoramas', 'ProjectedImage', 'Video'];
 
@@ -131,15 +57,15 @@ interface Exported {
 const DECLARATION =
   /(\/\*\*(?:(?!\*\/)[\s\S])*?\*\/\n)?^export (?:declare )?(?:abstract )?(?:async )?(class|interface|type|const|function) (\w+)/gm;
 
-/** What a generated file exports for the applications: its declarations, but those said `@internal` */
-export const publicNames = (file: string, text: string): Exported[] =>
+/** What a generated file exports for the applications: its declarations, but those said `@internal` and the generated
+ * base of a hand-written class (`…Api`: `VectorLayerCompanionsApi`, as `GeoMapApi`; the class itself is the public one) */
+export const publicNames = (text: string): Exported[] =>
   [...text.matchAll(DECLARATION)]
-    .filter(([, doc]) => !doc?.startsWith('/** @internal'))
+    .filter(([, doc, kind, name]) => !doc?.startsWith('/** @internal') && !(kind === 'class' && name?.endsWith('Api')))
     .map(([, , kind, name]) => ({
       name: name ?? '',
       type: kind !== 'class' ? kind === 'interface' || kind === 'type' : HANDLES.includes(name ?? ''),
-    }))
-    .filter((e) => !KEPT_OUT[file]?.includes(e.name));
+    }));
 
 const exportsOf = (file: string, names: Exported[]): string[] => {
   const listed = (type: boolean): string =>
@@ -166,7 +92,7 @@ export const indexFile = (generated: Output[]): string =>
       .map((o) => ({ file: o.path.slice(SOURCES.length + 1), text: o.text }))
       .filter(({ file }) => !OTHER_ENTRIES.some((other) => other.test(file)))
       .sort((a, b) => (a.file < b.file ? -1 : 1))
-      .flatMap(({ file, text }) => exportsOf(file, publicNames(file, text))),
+      .flatMap(({ file, text }) => exportsOf(file, publicNames(text))),
     "export * from './index.hand-written.ts';",
   ]);
 

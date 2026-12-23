@@ -15,7 +15,7 @@ pub fn basemap_sea(name: &str) -> Vec<f64> {
 
 /// A color, its red, green and blue 0-1 (`basemapSea`)
 #[cfg(isard_api)]
-#[api(record, module = "map")]
+#[api(record, module = "map", internal)]
 pub struct Rgb {
     r: f64,
     g: f64,

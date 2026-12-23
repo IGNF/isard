@@ -28,7 +28,7 @@ export interface BaseStyle<P = Properties> {
   minZoom: number;
 }
 
-/** What every layer's style has */
+/** @internal What every layer's style has */
 export const BASE_DEFAULTS = {
   opacity: 1,
   minZoom: 0,
@@ -52,7 +52,7 @@ export interface DotOptions<P = Properties> extends Partial<DotStyle<P>>, Placem
   lifted?: boolean | undefined;
 }
 
-/** DotOptions as the layer's style: its defaults, then the options given */
+/** @internal DotOptions as the layer's style: its defaults, then the options given */
 export const dotStyle = <P>(options: DotOptions<P>): DotStyle<P> => {
   const { data: _, before: __, ...rest } = options;
 
@@ -217,7 +217,7 @@ export interface MarkOptions<P = Properties> extends Partial<MarkStyle<P>>, Plac
   data: FeatureData<P>;
 }
 
-/** MarkOptions as the layer's style: its defaults, then the options given */
+/** @internal MarkOptions as the layer's style: its defaults, then the options given */
 export const markStyle = <P>(options: MarkOptions<P>): MarkStyle<P> => {
   const { data: _, before: __, ...rest } = options;
 
@@ -380,7 +380,6 @@ export const LIVE_SETTINGS: { [K in keyof GeoMapSettings]: (map: GeoMap, options
 /** Types made from the Rust declarations: the map's settings (`types.ts`'s `GeoMapOptions` extends them), the
  * objects the map's methods take and return (its camera's), a map's description */
 
-import type { GeoMapOptions } from './types.ts';
 
 export interface GeoMapSettings {
   /** Highest tilt (default 60) */
