@@ -592,13 +592,13 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         let on_ground = layers.layers().any(LayerState::draws_on_ground);
 
         let zoom = self.nav.camera.zoom;
+        // Under a vector style alone, on flat ground as over the relief: its pages, with no raster layer in them
+        let overlaid = overlaid_from(&layers, 0, zoom);
 
-        if (self.terrain.is_some() || on_ground) && !first_rasters_on_ground(&layers) {
+        if (self.terrain.is_some() || on_ground || overlaid.is_some()) && !first_rasters_on_ground(&layers) {
             let clock = self.clock(ctx.now);
             let view = ground_view(ctx.view);
             let tiles = self.ground_tiles.update(ctx.view, &ctx.relief_tops);
-            // Under a vector style alone over the relief: its pages, with no raster layer in them
-            let overlaid = self.terrain.as_ref().and_then(|_| overlaid_from(&layers, 0, zoom));
             let paged = overlaid.as_ref().and_then(|overlaid| {
                 let terrain = self.terrain.as_mut().map(|(source, e)| (source, *e));
 
@@ -639,8 +639,8 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
                 j += 1;
             }
 
-            // What the layers after them draw into their pages over the relief (a vector style's fills and lines)
-            let overlaid = self.terrain.as_ref().and_then(|_| overlaid_from(&layers, j, zoom));
+            // What the layers after them draw into their pages (a vector style's fills and lines)
+            let overlaid = overlaid_from(&layers, j, zoom);
             let slots = layers.iter_mut().skip(i).take(j - i);
             let (draws, more) = self.prepare_rasters(memory, slots, (ctx, overlaid.as_ref()), hooks);
 

@@ -24,13 +24,23 @@ pub const SLOT: u64 = isard_rhi::memory::UNIFORM_SLOT as u64;
 /// How far the glow of a lit line spreads past its width at night (CSS pixels)
 const LIT_LINE_GLOW_PX: f64 = 10.0;
 
-/// The passes of the vector tiles' lists: their blocks', their lines' and circles' picking and their flat fills' ids,
-/// their glow's lights
+/// The passes of the vector tiles' list in the frame: their blocks', their lines' and circles' picking, their glow's
+/// lights
 pub const TILE_PASSES: Passes = Passes::NONE
     .with(Pass::Color)
     .with(Pass::Depth)
     .with(Pass::Lights)
     .with(Pass::Pick);
+
+/// Where a list of a layer's draws is drawn: the frame (its circles, its blocks, its lit lines' glow, and its lines for
+/// the picking alone), or a page of the ground (its fills and lines, off the frame: `draping`)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Into {
+    /// The frame's passes (`TILE_PASSES`)
+    Frame,
+    /// A page of the ground, off the frame
+    Page,
+}
 
 /// A vector tile as its task made it, ready to upload: its buffers as bytes, each sublayer's range of them (first,
 /// end), checked against the buffers' lengths
@@ -188,13 +198,12 @@ pub struct TileFrame {
     pub pattern: [f32; 4],
 }
 
-/// `rule` at `zoom`, shown only if its layer is (`shown`) and its kind is not drawn into the ground's pages in place
-/// of the frame (`paged`: its fills and lines over the relief, `draping`)
+/// `rule` at `zoom`, shown only if its layer is (`shown`)
 #[must_use]
-pub fn sublayer_at(rule: &LayerRule, zoom: f64, (shown, paged): (bool, bool)) -> LayerAtZoom {
+pub fn sublayer_at(rule: &LayerRule, zoom: f64, shown: bool) -> LayerAtZoom {
     let mut at = rule.at(zoom);
 
-    at.shows &= shown && !(paged && matches!(rule.kind, Kind::Fill | Kind::Line));
+    at.shows &= shown;
 
     at
 }
@@ -367,18 +376,22 @@ fn shown_range(ranges: &[(u32, u32)], s: usize, shown: bool) -> Option<(u32, u32
     ranges.get(s).copied().filter(|&(first, end)| shown && end > first)
 }
 
-/// A layer's draw list of the frame into `list`, and per sublayer its two parts among the draws into `parts`: per
-/// sublayer shown (`shows`: shown, translucent), a draw per tile with something of it in view, in the tiles' order:
-/// its fills, lines, circles or blocks, then its fills' outlines or its lit lines' glow. A draw's bindings are its
-/// slot of the sublayers' (`SublayerSlots::group`): the sublayer's own (`2 s`), or its outlines' or glow's (`2 s + 1`).
-/// `passes`: the list's, `TILE_PASSES` in the frame, the off-frame pass alone into a page of the ground
+/// A layer's draw list into `list`, and per sublayer its two parts among the draws into `parts`: per sublayer shown
+/// (`shows`: shown, translucent), a draw per tile with something of it in view, in the tiles' order. `into` a page of
+/// the ground: its fills, then their outlines, and its lines. `into` the frame: its circles and its blocks, its lit
+/// lines' glow, and its lines for the picking pass alone (the ground's pages show them and the fills). A draw's
+/// bindings are its slot of the sublayers' (`SublayerSlots::group`): the sublayer's own (`2 s`), or its outlines' or
+/// glow's (`2 s + 1`)
 pub fn list_draws<'a>(
     (list, parts): (&mut DrawList, &mut Vec<[Range<usize>; 2]>),
     (at, shows): (&[LayerAtZoom], &[(bool, bool)]),
     tiles: &(impl Iterator<Item = DrawnTile<'a>> + Clone),
-    passes: Passes,
+    into: Into,
 ) {
-    list.clear(passes);
+    list.clear(match into {
+        Into::Frame => TILE_PASSES,
+        Into::Page => Passes::NONE.with(Pass::Offscreen),
+    });
     parts.clear();
     for (s, at) in at.iter().enumerate() {
         // Each part of a sublayer its own runs: its stencil prepared anew (`DrawList::split`)
@@ -397,9 +410,9 @@ pub fn list_draws<'a>(
             }
         };
 
-        match (at.kind, translucency) {
-            (_, None) => {}
-            (Kind::Fill, Some(_)) => {
+        match (at.kind, translucency, into) {
+            (_, None, _) | (Kind::Fill, _, Into::Frame) | (Kind::Circle | Kind::Extrusion, _, Into::Page) => {}
+            (Kind::Fill, Some(_), Into::Page) => {
                 for tile in tiles.clone().filter(|t| t.shown.0) {
                     list.push(
                         Material::TileFills,
@@ -408,8 +421,9 @@ pub fn list_draws<'a>(
                     );
                 }
             }
-            (Kind::Line, Some(translucent)) => lines(list, Material::TileLines { translucent }, own),
-            (Kind::Circle, Some(_)) => {
+            (Kind::Line, Some(translucent), Into::Page) => lines(list, Material::TileLines { translucent }, own),
+            (Kind::Line, Some(_), Into::Frame) => lines(list, Material::TilePickedLines, own),
+            (Kind::Circle, Some(_), Into::Frame) => {
                 for tile in tiles.clone() {
                     if let Some(range) = tile.circles_shown(s) {
                         list.push_spans(
@@ -420,7 +434,7 @@ pub fn list_draws<'a>(
                     }
                 }
             }
-            (Kind::Extrusion, Some(translucent)) => {
+            (Kind::Extrusion, Some(translucent), Into::Frame) => {
                 let material = Material::Blocks {
                     translucent,
                     source: Blocks::Tiles,
@@ -438,10 +452,10 @@ pub fn list_draws<'a>(
 
         list.split();
 
-        match (at.kind, translucency) {
+        match (at.kind, translucency, into) {
             // Its outlines (`fill-outline-color`), as lines of the sublayer
-            (Kind::Fill, Some(translucent)) => lines(list, Material::TileLines { translucent }, outline),
-            (Kind::Line, Some(_)) if at.lit => lines(list, Material::TileGlow, outline),
+            (Kind::Fill, Some(translucent), Into::Page) => lines(list, Material::TileLines { translucent }, outline),
+            (Kind::Line, Some(_), Into::Frame) if at.lit => lines(list, Material::TileGlow, outline),
             _ => {}
         }
         parts.push([start..middle, middle..list.count()]);

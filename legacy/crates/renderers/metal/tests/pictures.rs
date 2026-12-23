@@ -275,10 +275,15 @@ fn compare_cut(
 
 /// A scene under `sun` drawn through the frame's graph (`walk`) and compared with wgpu's picture `name`: the `solid`
 /// lists' depth from the sun into its map and from the camera, then the frame (the ground, the lists, the shadows and
-/// the night multiplied into them, the lists' lights added on the depth drawn)
+/// the night multiplied into them, the lists' lights added on the depth drawn); `pages`: the lists off the frame into
+/// the ground's pages, before it
 fn compare_sunlit(
     renderer: &Renderer,
-    (view, ground): (&isard_map::camera::View, (&DrawList, &dyn Resources)),
+    (view, pages, ground): (
+        &isard_map::camera::View,
+        &[(&DrawList, &dyn Resources)],
+        (&DrawList, &dyn Resources),
+    ),
     solid: &[(&DrawList, &dyn Resources)],
     (sun, name): (Sun, &str),
 ) {
@@ -304,7 +309,10 @@ fn compare_sunlit(
         ground: Vec::new(),
         view,
         backdrop: None,
-        layers: std::iter::once(ground)
+        layers: pages
+            .iter()
+            .copied()
+            .chain(std::iter::once(ground))
             .chain(solid.iter().copied())
             .map(Into::into)
             .collect(),
@@ -732,6 +740,51 @@ fn round_line() -> LayerRule {
     }
 }
 
+/// As the map's frame: the ground's draw recorded into `ground` with the pages `layer` draws its fills and lines into
+/// (`renderer::draping`), over `raster` when given, else over the ground's own tiles of `view`, flat; the pages given
+/// to the layer. The draw's index
+fn ground_under(
+    (gpu, ground): (&dyn Gpu, &mut Ground),
+    (camera, view): (&Camera, &View),
+    layer: &mut VectorLayer,
+    raster: Option<&mut RasterTiles>,
+) -> usize {
+    let clock = Clock {
+        frame: LOADING_FRAMES + 1,
+        now: 0.0,
+        fade_ms: 0.0,
+    };
+    let overlaid = layer.overlaid(camera.zoom).expect("its tiles over the ground");
+    let mut own = isard_layers::xyz::ground::GroundTiles::default();
+    let tiles = own.update(view, &ReliefTops::default());
+    let mut sources: Vec<&mut RasterTiles> = raster.into_iter().collect();
+    let index = ground
+        .draw(
+            gpu,
+            &ground_view(view),
+            &mut sources,
+            None,
+            clock,
+            None,
+            Some((&overlaid, tiles)),
+        )
+        .expect("tiles to draw");
+
+    layer.take_pages(ground.overlaid_pages());
+
+    index
+}
+
+/// The lists off the frame of the ground's draw `index` under `layer`: its pages' compositions, then the layer's
+/// fills and lines into them
+fn pages_lists<'a>(ground: &'a Ground, index: usize, layer: &'a VectorLayer) -> Vec<(&'a DrawList, &'a dyn Resources)> {
+    let mut lists = ground.compositions(index);
+
+    lists.extend(layer.stages().into_iter().map(|stage| (stage, layer as &dyn Resources)));
+
+    lists
+}
+
 #[test]
 fn vector_lines() {
     let Some(renderer) = Renderer::new() else {
@@ -754,13 +807,21 @@ fn vector_lines() {
     let camera = camera();
     let view = camera.view();
     let frame = frame(gpu, (&camera, &view));
+    let mut ground = Ground::new(Rc::new(Grid::new(gpu)));
+    let index = ground_under((gpu, &mut ground), (&camera, &view), &mut layer, None);
 
     gpu.release();
     if layer.prepare(&frame) {
         layer.finish(&frame);
     }
+    ground.upload(gpu);
 
-    compare(&renderer, &view, &[(&layer.list, &layer)], "vector-lines");
+    let list = ground.list(index, &ground_view(&view));
+    let mut lists = pages_lists(&ground, index, &layer);
+
+    lists.push((&list, &ground));
+    lists.push((&layer.list, &layer));
+    compare(&renderer, &view, &lists, "vector-lines");
 }
 
 /// `isard-wgpu`'s `vector_lines_over_relief`: `vector_lines`' style over the hill's relief and a raster, its fill and
@@ -897,20 +958,13 @@ fn frame_time() {
             };
 
             gpu.release();
+            ground.begin_frame();
+
+            let index = ground_under((gpu, &mut ground), (&camera, &view), &mut layer, Some(&mut raster));
+
             if layer.prepare(&frame) {
                 layer.finish(&frame);
             }
-            ground.begin_frame();
-
-            let clock = Clock {
-                frame: k as u64 + LOADING_FRAMES + 1,
-                now: 0.0,
-                fade_ms: 0.0,
-            };
-            let index = ground
-                .draw(gpu, &ground_view(&view), &mut [&mut raster], None, clock, None, None)
-                .expect("tiles to draw");
-
             ground.upload(gpu);
 
             let ground_list = ground.list(index, &ground_view(&view));
@@ -930,10 +984,14 @@ fn frame_time() {
                 ground: Vec::new(),
                 view: &view,
                 backdrop: None,
-                layers: vec![
-                    (&ground_list, &ground as &dyn Resources).into(),
-                    (&layer.list, &layer as &dyn Resources).into(),
-                ],
+                layers: pages_lists(&ground, index, &layer)
+                    .into_iter()
+                    .chain([
+                        (&ground_list, &ground as &dyn Resources),
+                        (&layer.list, &layer as &dyn Resources),
+                    ])
+                    .map(Into::into)
+                    .collect(),
                 copies: &[],
                 shadows: Some(shadows.drawn(&sun_view)),
                 analyses: SceneAnalyses::default(),
@@ -2413,24 +2471,28 @@ fn vector_blocks() {
     let view = camera.view();
     let frame = frame(gpu, (&camera, &view));
 
-    gpu.release();
-    if layer.prepare(&frame) {
-        layer.finish(&frame);
-    }
+    {
+        let mut ground = Ground::new(Rc::new(Grid::new(gpu)));
+        let index = ground_under((gpu, &mut ground), (&camera, &view), &mut layer, None);
 
-    compare(&renderer, &view, &[(&layer.list, &layer)], "vector-blocks-alone");
+        gpu.release();
+        if layer.prepare(&frame) {
+            layer.finish(&frame);
+        }
+        ground.upload(gpu);
+
+        let list = ground.list(index, &ground_view(&view));
+        let mut lists = pages_lists(&ground, index, &layer);
+
+        lists.push((&list, &ground));
+        lists.push((&layer.list, &layer));
+        compare(&renderer, &view, &lists, "vector-blocks-alone");
+    }
 
     // Over `raster_alone`'s raster, in the sun, then at night: their windows lit
     let mut raster = raster(gpu, &view, &ReliefTops::default());
     let mut ground = Ground::new(Rc::new(Grid::new(gpu)));
-    let clock = Clock {
-        frame: 3,
-        now: 0.0,
-        fade_ms: 0.0,
-    };
-    let index = ground
-        .draw(gpu, &ground_view(&view), &mut [&mut raster], None, clock, None, None)
-        .expect("tiles to draw");
+    let index = ground_under((gpu, &mut ground), (&camera, &view), &mut layer, Some(&mut raster));
 
     ground.upload(gpu);
 
@@ -2448,7 +2510,7 @@ fn vector_blocks() {
         }
         compare_sunlit(
             &renderer,
-            (&view, (&ground_list, &ground)),
+            (&view, &pages_lists(&ground, index, &layer), (&ground_list, &ground)),
             &[(&layer.list, &layer)],
             (sun.expect("a sun or a night"), name),
         );
@@ -2686,7 +2748,7 @@ fn blocks_in_the_sun() {
 
     compare_sunlit(
         &renderer,
-        (&view, (&ground_list, &ground)),
+        (&view, &[], (&ground_list, &ground)),
         &blocks,
         (
             Sun::new(220.0, 35.0, 0.6, 0.0).expect("a sun casting shadows"),

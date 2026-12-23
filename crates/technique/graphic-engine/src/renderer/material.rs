@@ -1256,7 +1256,7 @@ impl Material {
                 source: Blocks::Tiles, ..
             } => Shader::VectorBlocks,
             Self::TileFills => Shader::VectorFills,
-            Self::TileLines { .. } | Self::TileGlow => Shader::VectorLines,
+            Self::TileLines { .. } | Self::TilePickedLines | Self::TileGlow => Shader::VectorLines,
             Self::TileCircles => Shader::VectorCircles,
             Self::Ground { .. } => Shader::RasterCompose,
             Self::Space => Shader::Space,
@@ -1383,7 +1383,7 @@ impl Material {
             Self::Blocks { .. } => one(&BLOCK_BUFFER, Topology::Triangles),
             // A volume's vertex as a fill's (the city volumes' `VolumeVertex`): seen from inside as from outside
             Self::TileFills | Self::Fills | Self::Volumes => one(&FILL_BUFFER, Topology::Triangles),
-            Self::TileLines { .. } | Self::TileGlow => one(&PIECE_BUFFER, Topology::Strip),
+            Self::TileLines { .. } | Self::TilePickedLines | Self::TileGlow => one(&PIECE_BUFFER, Topology::Strip),
             Self::TileCircles | Self::Circles => one(&POINT_BUFFER, Topology::Strip),
             Self::Symbols { .. } => one(&QUAD_BUFFER, Topology::Strip),
             Self::Tiles3d { featured, .. } => Vertices {
@@ -1491,7 +1491,7 @@ impl Material {
             // Its lines the same
             (Self::TileLines { translucent: false }, Pass::Color | Pass::Offscreen) => &LINES,
             (Self::TileLines { translucent: true }, Pass::Color | Pass::Offscreen) => &TRANSLUCENT_LINES,
-            (Self::TileLines { .. }, Pass::Pick) => &PICK_LINES,
+            (Self::TileLines { .. } | Self::TilePickedLines, Pass::Pick) => &PICK_LINES,
             (Self::TileGlow, Pass::Lights) => &GLOW,
             (Self::TileCircles | Self::Circles, Pass::Color) => &CIRCLES,
             (Self::Lines { translucent, lifted }, _) => line_steps((translucent, lifted), pass),
@@ -1548,6 +1548,7 @@ impl Material {
             (
                 Self::TileFills
                 | Self::TileLines { .. }
+                | Self::TilePickedLines
                 | Self::TileGlow
                 | Self::TileCircles
                 | Self::Ground { .. }

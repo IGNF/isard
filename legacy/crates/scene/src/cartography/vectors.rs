@@ -25,7 +25,7 @@ use isard_data::style::layer::{Kind, LayerAtZoom, LayerRule};
 use isard_graphic_engine::renderer::draping::{
     ComposedPages, Overlaid, OverlaidPages, PAGE_ZOOM_STEPS, PageScale, page_zoom,
 };
-use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources};
+use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Passes, Resources};
 use isard_graphic_engine::renderer::feature_tables::{FeatureTables, FeatureUniforms, Layout};
 use isard_graphic_engine::renderer::material::PIECE_BYTES;
 use isard_graphic_engine::renderer::overlay::{DRAPE_MARGIN, DrapeStyle};
@@ -103,9 +103,6 @@ pub struct VectorLayer {
     /// Over the relief its fills and lines are drawn into the ground's pages (`overlaid`), not into the frame: this
     /// frame's pages and its lists into them, the sublayers drawn there (as `at` and `shows`)
     pages: OverlaidPages,
-    paged: bool,
-    page_at: Vec<LayerAtZoom>,
-    page_shows: Vec<(bool, bool)>,
 }
 
 impl VectorLayer {
@@ -130,9 +127,6 @@ impl VectorLayer {
             list: DrawList::default(),
             parts: Vec::new(),
             pages: OverlaidPages::default(),
-            paged: false,
-            page_at: Vec::new(),
-            page_shows: Vec::new(),
         }
     }
 
@@ -157,7 +151,7 @@ impl VectorLayer {
             (&mut list, &mut parts),
             (&self.at, &self.shows),
             &self.tiles().map(|(node, tile): (u32, &Tile)| tile.drawn(node)),
-            tiles::TILE_PASSES,
+            tiles::Into::Frame,
         );
         (self.list, self.parts) = (list, parts);
     }
@@ -207,12 +201,6 @@ impl VectorLayer {
     /// Its lists into the frame's pages (`OverlaidPages`), each the fills and lines of its tiles reaching into the
     /// page, as on flat ground: from the page's view (`stages`, `offscreen_view`)
     fn list_pages(&mut self, frame: &Frame) {
-        if !self.paged {
-            self.pages.take(None);
-
-            return;
-        }
-
         // Out of the layer while its lists are made: its tiles read meanwhile
         let mut pages = std::mem::take(&mut self.pages);
         let mut parts = Vec::new();
@@ -238,12 +226,7 @@ impl VectorLayer {
                     ..tile.drawn(node)
                 });
 
-            tiles::list_draws(
-                (list, &mut parts),
-                (&self.page_at, &self.page_shows),
-                &over,
-                Passes::NONE.with(Pass::Offscreen),
-            );
+            tiles::list_draws((list, &mut parts), (&self.at, &self.shows), &over, tiles::Into::Page);
         }
         self.pages = pages;
     }
@@ -336,7 +319,7 @@ impl VectorLayer {
 
     /// `rule` at `zoom`, shown only if the layer is
     fn rule_at(&self, rule: &LayerRule, zoom: f64) -> LayerAtZoom {
-        tiles::sublayer_at(rule, zoom, (self.shown, false))
+        tiles::sublayer_at(rule, zoom, self.shown)
     }
 
     /// Prepares a frame up to its draws (`finish` lists them): which tiles are in view, which sublayers show; whether
@@ -349,29 +332,10 @@ impl VectorLayer {
         // The list of the frame before refilled: no allocation a frame
         let mut at = std::mem::take(&mut self.at);
 
-        // Over the relief its fills and lines go into the ground's pages, not into the frame
-        self.paged = frame.relief.is_some();
         at.clear();
-        at.extend(
-            self.rules
-                .iter()
-                .map(|r| tiles::sublayer_at(r, zoom, (self.shown, self.paged))),
-        );
+        at.extend(self.rules.iter().map(|r| self.rule_at(r, zoom)));
         self.at = at;
-
-        let mut page_at = std::mem::take(&mut self.page_at);
-
-        page_at.clear();
-        if self.paged {
-            page_at.extend(self.rules.iter().map(|r| {
-                let mut at = self.rule_at(r, zoom);
-
-                at.shows &= matches!(r.kind, Kind::Fill | Kind::Line);
-                at
-            }));
-        }
-        self.page_at = page_at;
-        self.draw = !self.drawn.is_empty() && self.at.iter().chain(&self.page_at).any(|at| at.shows);
+        self.draw = !self.drawn.is_empty() && self.at.iter().any(|at| at.shows);
         if !self.draw {
             self.pages.take(None);
 
@@ -398,7 +362,7 @@ impl VectorLayer {
                 .collect()
         };
 
-        (self.shows, self.page_shows) = (shows(&self.at), shows(&self.page_at));
+        self.shows = shows(&self.at);
 
         true
     }
@@ -478,7 +442,8 @@ impl VectorLayer {
         // On the tiles whose buildings show
         let drape = frame.drape.zip(self.drape);
         let relief = frame.relief;
-        let (paged, side) = (self.paged, self.pages.side());
+        // Pages of the ground composed this frame: its tiles' anchors there written then alone
+        let paging = self.pages.any().then(|| self.pages.side());
         let whole = relief.map_or((0.0, 0.0), |relief| {
             let exaggeration = f64::from(relief.exaggeration.max(1.0));
             let (bottom, top) = isard_graphic_engine::scene::shapes::prism_range(view.body.relief);
@@ -547,8 +512,7 @@ impl VectorLayer {
                     drape.filter(|_| blocks),
                 );
             }
-            if paged {
-                tile.page_overlay.pick_base = base;
+            if let Some(side) = paging {
                 tile.page_overlay
                     .prepare_page(frame.gpu, &frame.camera, tile.uploaded.origin, side);
             }
@@ -666,7 +630,7 @@ impl Resources for VectorLayer {
                 more: None,
                 short: false,
             }),
-            Material::TileLines { .. } | Material::TileGlow => Some(Mesh {
+            Material::TileLines { .. } | Material::TilePickedLines | Material::TileGlow => Some(Mesh {
                 vertices: Some(&tile.uploaded.pieces),
                 indices: None,
                 instances: None,
@@ -732,7 +696,7 @@ impl Resources for VectorLayer {
         let slot = draw.bindings.0 as usize;
 
         // Its fills and lines over the relief are drawn into the ground's pages alone: their anchor there
-        let in_page = self.paged && matches!(draw.material, Material::TileFills | Material::TileLines { .. });
+        let in_page = matches!(draw.material, Material::TileFills | Material::TileLines { .. });
         let overlay = if in_page { &tile.page_overlay } else { &tile.overlay };
 
         Some(Bindings::Tiles {

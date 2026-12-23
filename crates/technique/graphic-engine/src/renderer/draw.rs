@@ -91,6 +91,9 @@ pub enum Material {
         /// Blended once a pixel
         translucent: bool,
     },
+    /// A vector style's lines in the picking pass alone: the ground's pages show them (`draping`), the frame draws
+    /// them for the feature under the pointer
+    TilePickedLines,
     /// A lit street's glow at night (its lines' pieces, added in the lights' pass)
     TileGlow,
     /// A vector style's circles (`renderer::material::Point` instances), facing the screen
@@ -321,7 +324,8 @@ impl Material {
                 part: material::ModelPart::Lit,
                 ..
             } => Passes::NONE.with(Pass::Lights),
-            Self::Models {
+            Self::TilePickedLines
+            | Self::Models {
                 part: material::ModelPart::All,
                 ..
             }

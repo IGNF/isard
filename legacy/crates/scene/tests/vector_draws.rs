@@ -108,11 +108,7 @@ fn layer(gpu: &dyn Gpu, style: &str, tiles: &[([u32; 3], [u32; 3], &str)], prism
 
 /// `layer`'s draw list at `zoom`, its tiles' parts in view as `in_view`
 fn draws(layer: &mut Layer, zoom: f64, in_view: &[(bool, bool, bool)]) -> Json {
-    let at: Vec<LayerAtZoom> = layer
-        .rules
-        .iter()
-        .map(|r| tiles::sublayer_at(r, zoom, (true, false)))
-        .collect();
+    let at: Vec<LayerAtZoom> = layer.rules.iter().map(|r| tiles::sublayer_at(r, zoom, true)).collect();
 
     for (k, tile) in layer.tiles.iter_mut().enumerate() {
         tile.shown = in_view[k];
@@ -130,36 +126,41 @@ fn draws(layer: &mut Layer, zoom: f64, in_view: &[(bool, bool, bool)]) -> Json {
             (at.shows, translucent)
         })
         .collect();
-    let (mut list, mut parts) = (DrawList::default(), Vec::new());
     let tiles_drawn = layer.tiles.iter().enumerate().map(|(node, t)| t.drawn(node as u32));
+    // The list of the frame, then the list into a page of the ground all the tiles reach into
+    let [frame, page] = [tiles::Into::Frame, tiles::Into::Page].map(|into| {
+        let (mut list, mut parts) = (DrawList::default(), Vec::new());
 
-    tiles::list_draws((&mut list, &mut parts), (&at, &shows), &tiles_drawn, tiles::TILE_PASSES);
+        tiles::list_draws((&mut list, &mut parts), (&at, &shows), &tiles_drawn, into);
 
-    let listed: Vec<Json> = list
-        .draws()
-        .iter()
-        .map(|draw| {
-            let spans: Vec<[u32; 4]> = list
-                .spans(draw)
-                .iter()
-                .map(|s| [s.first, s.end, s.vertices.0, s.vertices.1])
-                .collect();
+        let listed: Vec<Json> = list
+            .draws()
+            .iter()
+            .map(|draw| {
+                let spans: Vec<[u32; 4]> = list
+                    .spans(draw)
+                    .iter()
+                    .map(|s| [s.first, s.end, s.vertices.0, s.vertices.1])
+                    .collect();
 
-            json!({
-                "material": format!("{:?}", draw.material),
-                "mesh": draw.mesh.0,
-                "bindings": draw.bindings.0,
-                "split": draw.split,
-                "spans": spans,
+                json!({
+                    "material": format!("{:?}", draw.material),
+                    "mesh": draw.mesh.0,
+                    "bindings": draw.bindings.0,
+                    "split": draw.split,
+                    "spans": spans,
+                })
             })
-        })
-        .collect();
-    let parts: Vec<[usize; 4]> = parts
-        .iter()
-        .map(|[own, more]| [own.start, own.end, more.start, more.end])
-        .collect();
+            .collect();
+        let parts: Vec<[usize; 4]> = parts
+            .iter()
+            .map(|[own, more]| [own.start, own.end, more.start, more.end])
+            .collect();
 
-    json!({ "passes": format!("{:?}", list.passes), "draws": listed, "parts": parts })
+        json!({ "passes": format!("{:?}", list.passes), "draws": listed, "parts": parts })
+    });
+
+    json!({ "frame": frame, "page": page })
 }
 
 /// The draw lists of the characterization's cases, by name
