@@ -2,14 +2,13 @@
 //! added to the map (`Map::add_point_cloud`, wgpu's and Metal's alike), its host the engine's (`host`: the clock, a
 //! frame asked for, the console), its tasks the map's (`Map::point_cloud_tasks`), what its tasks gave taken in at the
 //! frame's first step and its nodes uploaded at the frame's upload step, its nodes kept within the map's GPU memory
-//! budget (`LayerState`).
+//! budget (`Layer`).
 
-use crate::layer::LayerState;
-use crate::loading::{LoadingProfile, Memory, Unloadable};
 use crate::map::LayerSlots as _;
 pub use isard_layers::lidar::layer::{
     FilesSource, Inverse, Loading, OwnFiles, PointCloudCrs, PointCloudInfo, PointCloudLayer, PointCloudStats, Resolve,
 };
+use isard_map::map::layer::Layer;
 use isard_rhi::memory::Gpu;
 use std::rc::Rc;
 
@@ -48,10 +47,10 @@ impl isard_layers::lidar::layer::Host for EngineHost {
     }
 }
 
-impl<L: LayerState + ?Sized, C> crate::map::Map<L, C> {
+impl<L: Layer + ?Sized, C> crate::map::Map<L, C> {
     /// Adds the point cloud of the file at `url` (none: its files set later) over the map's other layers, drawn through
     /// `gpu`, its files' CRS as `crs` resolves them and says of their altitudes, loaded by the map's point cloud tasks
-    /// (`redraw` called when something arrives); returns its id. Every backend adds its layers so: wgpu's
+    /// (`redraw` called when something arrives), held as its host holds its layers (`hold`); returns its id. Every backend adds its layers so: wgpu's
     /// (`addPointCloud`), Metal's
     ///
     /// # Errors
@@ -63,14 +62,12 @@ impl<L: LayerState + ?Sized, C> crate::map::Map<L, C> {
         url: Option<String>,
         crs: (Resolve, PointCloudCrs),
         redraw: &Rc<dyn Fn()>,
-    ) -> Result<u32, String>
-    where
-        Box<L>: From<PointCloudLayer>,
-    {
+        hold: fn(PointCloudLayer) -> Box<L>,
+    ) -> Result<u32, String> {
         let host = Rc::new(EngineHost { redraw: redraw.clone() });
         let layer = PointCloudLayer::new(gpu, url, crs, self.point_cloud_tasks.clone(), host)?;
 
-        Ok(self.layers.add(crate::map::Slot::Layer(Box::from(layer))))
+        Ok(self.layers.add(crate::map::Slot::Layer(hold(layer))))
     }
 
     /// The point cloud layer `id`, whatever wraps it
@@ -109,103 +106,5 @@ impl<L: LayerState + ?Sized, C> crate::map::Map<L, C> {
             crate::map::Slot::Layer(layer) => layer.scene_mut()?.downcast_mut::<PointCloudLayer>(),
             crate::map::Slot::Raster(_) => None,
         })
-    }
-}
-
-/// What a point cloud's frame reads besides the layers' frame: the frame's `number`, the camera `moving`, the map's
-/// loading `profile` and GPU `memory`
-#[must_use]
-pub const fn loading(number: u64, moving: bool, profile: LoadingProfile, memory: Memory) -> Loading {
-    Loading {
-        number,
-        moving,
-        mesh_requests: profile.mesh_requests,
-        over_budget: memory.held >= memory.budget,
-    }
-}
-
-/// A point cloud: drawn once (its lit points laid over the frame), its nodes kept within the map's budget, its points
-/// numbered node after node in the picking pass
-impl LayerState for PointCloudLayer {
-    fn repeats(&self) -> bool {
-        false
-    }
-
-    fn held(&self) -> usize {
-        PointCloudLayer::held(self)
-    }
-
-    fn unloadable(&self, frame: u64, layer: usize, out: &mut Vec<Unloadable<(usize, usize)>>) {
-        out.extend(
-            self.unloadable_nodes(frame)
-                .map(|(used, bytes, node)| (used, bytes, (layer, node as usize))),
-        );
-    }
-
-    /// Lets go of a node's points (by its node): freed at the next frame
-    fn unload(&mut self, node: usize) {
-        if let Ok(node) = u32::try_from(node) {
-            self.unload_node(node);
-        }
-    }
-
-    fn pick_nodes(&self) -> Option<isard_graphic_engine::renderer::picking::Nodes> {
-        Some(self.pick_numbering().clone())
-    }
-
-    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
-        Some(self)
-    }
-
-    fn scene(&self) -> Option<&dyn std::any::Any> {
-        Some(self)
-    }
-}
-
-/// A point cloud as a host drawing through the GPU's memory alone holds it (`Map::add_point_cloud`)
-#[cfg(not(target_arch = "wasm32"))]
-impl From<PointCloudLayer> for Box<dyn crate::layer::SceneLayer> {
-    fn from(layer: PointCloudLayer) -> Self {
-        Box::new(layer)
-    }
-}
-
-/// A point cloud of a host drawing through the GPU's memory alone (natively: Metal): what its tasks gave taken in and
-/// its nodes uploaded within the frame's upload time (one at least) as it is prepared, its budgets the map's
-#[cfg(not(target_arch = "wasm32"))]
-impl crate::layer::SceneLayer for PointCloudLayer {
-    /// Without the map's budgets: loaded as they come, kept without limit
-    fn prepare(&mut self, frame: &isard_scene::Frame<'_>) -> bool {
-        let loading = crate::layer::FrameLoading {
-            number: 0,
-            moving: false,
-            flight: None,
-            loading: LoadingProfile::IMMEDIATE,
-            memory: Memory {
-                held: 0,
-                budget: usize::MAX,
-            },
-            uploads_until: crate::host::now() + LoadingProfile::IMMEDIATE.upload_budget_ms,
-        };
-
-        self.prepare_loading(frame, &loading)
-    }
-
-    fn prepare_loading(&mut self, frame: &isard_scene::Frame<'_>, loading: &crate::layer::FrameLoading<'_>) -> bool {
-        self.receive();
-        while self.upload_next(frame.gpu, loading.number) && crate::host::now() < loading.uploads_until {}
-
-        let loading = self::loading(loading.number, loading.moving, loading.loading, loading.memory);
-
-        PointCloudLayer::prepare(self, frame, &loading)
-    }
-
-    fn list(
-        &self,
-    ) -> (
-        &isard_graphic_engine::renderer::draw::DrawList,
-        &dyn isard_graphic_engine::renderer::draw::Resources,
-    ) {
-        (PointCloudLayer::list(self), self)
     }
 }

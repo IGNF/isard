@@ -1,7 +1,8 @@
 //! The layers' order as `packages/typescript/src/map/layer-stack.ts` kept it (`data/layer-order.json`): each
 //! operation replayed on `Layers`, then the order compared with what was recorded
 
-use isard_map::map::layers::{Layer, Layers, Rank};
+use isard_map::map::layer::Layer;
+use isard_map::map::layers::{Layers, Rank};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -9,6 +10,8 @@ use std::collections::BTreeMap;
 struct Named(String);
 
 impl Layer for Named {
+    type Altitudes = ();
+
     fn forget(&mut self, _id: u32) {}
 }
 

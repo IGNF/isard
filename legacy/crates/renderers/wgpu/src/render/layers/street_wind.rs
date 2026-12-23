@@ -5,28 +5,28 @@
 
 use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
-use isard_engine::layer::SceneLayer;
 use isard_graphic_engine::renderer::draw::{DrawList, Resources};
 use isard_layers::fields::layer::FlowLayer;
 use isard_layers::fields::street_wind::StreetWindLayer;
 use isard_layers::fields::street_wind::Streets;
+use isard_map::map::layer::Layer as MapLayer;
 use wasm_bindgen::prelude::*;
 
 impl Layer for StreetWindLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
-        SceneLayer::prepare(self, &frame.scene())
+        MapLayer::update(self, &frame.scene(), &frame.loading())
     }
 
     fn draws(&self) -> Option<(&DrawList, &dyn Resources)> {
-        Some(SceneLayer::list(self))
+        MapLayer::list(self)
     }
 
     fn scene_draws(&self) -> Option<(&DrawList, &dyn Resources)> {
-        Some(SceneLayer::list(self))
+        MapLayer::list(self)
     }
 
     fn scene_stages(&self) -> Vec<(&DrawList, &dyn Resources)> {
-        SceneLayer::stages(self)
+        MapLayer::stages(self)
     }
 }
 

@@ -334,7 +334,34 @@ impl ExtrusionLayer {
     }
 }
 
-impl isard_map::map::layers::Layer for ExtrusionLayer {
+impl isard_map::map::layer::Layer for ExtrusionLayer {
+    type Altitudes = crate::relief::kept::KeptAltitudes;
+
+    fn update(&mut self, frame: &crate::Frame<'_>, _loading: &isard_map::map::update::FrameLoading<'_>) -> bool {
+        Self::prepare(self, frame)
+    }
+
+    fn list(
+        &self,
+    ) -> Option<(
+        &isard_graphic_engine::renderer::draw::DrawList,
+        &dyn isard_graphic_engine::renderer::draw::Resources,
+    )> {
+        Some((Self::list(self), self))
+    }
+
+    fn solid(&self) -> bool {
+        true
+    }
+
+    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
+    }
+
+    fn scene(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
+    }
+
     fn forget(&mut self, id: u32) {
         self.forget_network(id);
     }

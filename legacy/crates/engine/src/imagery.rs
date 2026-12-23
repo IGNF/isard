@@ -422,19 +422,19 @@ pub fn scene_images<'a>(
     }
 }
 
-impl isard_map::map::layers::Layer for SceneImage {}
-
 /// Drawn by the frame's walk over the frame, on the camera's view alone
-impl crate::layer::LayerState for SceneImage {
+impl isard_map::map::layer::Layer for SceneImage {
+    type Altitudes = isard_layers::relief::kept::KeptAltitudes;
+
     fn repeats(&self) -> bool {
         false
     }
 }
 
-impl isard_map::map::layers::Layer for PanoramaSet {}
-
 /// Drawn by the frame's walk over the frame, on the camera's view alone
-impl crate::layer::LayerState for PanoramaSet {
+impl isard_map::map::layer::Layer for PanoramaSet {
+    type Altitudes = isard_layers::relief::kept::KeptAltitudes;
+
     fn repeats(&self) -> bool {
         false
     }

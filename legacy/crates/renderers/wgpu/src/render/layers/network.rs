@@ -6,9 +6,9 @@
 mod bindings;
 
 use crate::layer::{Frame, Layer};
-use isard_engine::layer::SceneLayer;
 use isard_graphic_engine::renderer::draw::DrawList;
 pub use isard_layers::networks::layer::NetworkLayer as SceneNetwork;
+use isard_map::map::layer::Layer as MapLayer;
 
 /// The scene's network layer (which it derefs to)
 pub struct NetworkLayer {
@@ -46,18 +46,18 @@ isard_engine::delegate_state!(NetworkLayer, scene);
 
 impl Layer for NetworkLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
-        SceneLayer::prepare(&mut self.scene, &frame.scene())
+        MapLayer::update(&mut self.scene, &frame.scene(), &frame.loading())
     }
 
     fn draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        Some((SceneLayer::list(&self.scene).0, &self.scene))
+        MapLayer::list(&self.scene)
     }
 
     fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        Some(SceneLayer::list(&self.scene))
+        MapLayer::list(&self.scene)
     }
 
     fn scene_stages(&self) -> Vec<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        SceneLayer::stages(&self.scene)
+        MapLayer::stages(&self.scene)
     }
 }

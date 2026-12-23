@@ -405,7 +405,44 @@ impl FillLayer {
     }
 }
 
-impl isard_map::map::layers::Layer for FillLayer {}
+impl isard_map::map::layer::Layer for FillLayer {
+    type Altitudes = crate::relief::kept::KeptAltitudes;
+
+    // Another frame asked while it waits for the relief's ground to read each pixel's feature
+    fn update(&mut self, frame: &crate::Frame<'_>, _loading: &isard_map::map::update::FrameLoading<'_>) -> bool {
+        Self::prepare(self, frame)
+    }
+
+    fn list(
+        &self,
+    ) -> Option<(
+        &isard_graphic_engine::renderer::draw::DrawList,
+        &dyn isard_graphic_engine::renderer::draw::Resources,
+    )> {
+        Some((Self::list(self), self))
+    }
+
+    fn wants_ground_depth(&self, zoom: f64) -> bool {
+        Self::wants_ground_depth(self, zoom)
+    }
+
+    fn pick_ground(&self, m: glam::DVec2, zoom: f64) -> Option<(Option<u32>, u32)> {
+        self.pick(m, zoom).map(|index| (None, index))
+    }
+
+    // Its features' ids drawn for the effects, picked on the CPU or not
+    fn has_ids(&self) -> bool {
+        true
+    }
+
+    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
+    }
+
+    fn scene(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
+    }
+}
 
 /// Its one draw: its triangles, its group and its features
 impl Resources for FillLayer {

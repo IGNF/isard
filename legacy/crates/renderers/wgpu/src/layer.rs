@@ -5,11 +5,12 @@ use crate::render::Shared;
 use crate::render::draw::{self, Encoder};
 use crate::render::layers::raster::{RasterPass, RasterSource};
 use crate::render::shared::grid::Grid;
-pub use isard_engine::layer::LayerState;
-use isard_engine::loading::Memory;
 use isard_graphic_engine::renderer::draw::{DrawList, Pass, Resources};
 use isard_graphic_engine::renderer::encode::StencilUse;
+use isard_graphic_engine::streaming::budgets::Memory;
 use isard_map::camera::{Camera, View};
+use isard_map::map::layer::Layer as MapLayer;
+use isard_map::map::update::FrameLoading;
 use std::any::Any;
 
 /// What a layer says of a feature picked (`Layer::describe_pick`): a JavaScript value for the page
@@ -23,8 +24,8 @@ pub enum PickDetail {
     Point(isard_layers::lidar::pick::PointCloudPoint),
 }
 
-/// How tiles load and show: the engine's (`isard_engine::loading::LoadingProfile`)
-pub use isard_engine::loading::LoadingProfile as Loading;
+/// How tiles load and show: the engine's (`isard_graphic_engine::streaming::budgets::LoadingProfile`)
+pub use isard_graphic_engine::streaming::budgets::LoadingProfile as Loading;
 
 /// What a layer gets to prepare a frame
 pub struct Frame<'a> {
@@ -62,7 +63,7 @@ pub struct Frame<'a> {
     pub flight: Option<&'a View>,
     /// How tiles load and show
     pub loading: Loading,
-    /// What the layers' tiles hold on the GPU, and their budget (`Engine::keep_to_budget`)
+    /// What the layers' tiles hold on the GPU, and their budget (`isard_map::map::update::keep_to_budget`)
     pub memory: Memory,
     /// When the frame's uploads to the GPU stop (ms, `host::now`'s clock; `Map::uploads_until`)
     pub uploads_until: f64,
@@ -88,6 +89,19 @@ pub struct Frame<'a> {
 }
 
 impl Frame<'_> {
+    /// What the map tells a layer updating itself besides the frame (`isard_map::map::update::FrameLoading`)
+    #[must_use]
+    pub const fn loading(&self) -> FrameLoading<'_> {
+        FrameLoading {
+            number: self.number,
+            moving: self.moving,
+            flight: self.flight,
+            loading: self.loading,
+            memory: self.memory,
+            uploads_until: self.uploads_until,
+        }
+    }
+
     /// The frame as the scene's layers prepare it (`isard_scene::Frame`): no GPU object but the memory's port
     #[must_use]
     pub fn scene(&self) -> isard_scene::Frame<'_> {
@@ -141,7 +155,7 @@ pub struct Encode<'a> {
 /// buffers (every layer's before the pass), `encode` records its draws into the frame's pass, in the layers' order. A
 /// layer whose `prepare` makes a draw list (`draws`) encodes nothing itself: the backend encodes its list in each pass
 /// it takes part in (`render::draw::encode`, the defaults of `encode`, `encode_depth`, `encode_lights`, `encode_pick`)
-pub trait Layer: Any + LayerState {
+pub trait Layer: Any + MapLayer<Altitudes = isard_layers::relief::kept::KeptAltitudes> {
     /// Its draw list of the frame and its resources as the core describes them, when it draws from them alone (none of
     /// its hooks its own): the scene's list the frame graph walks (`isard_graphic_engine::renderer::frame::walk`), as any backend draws
     /// it; None: the backend's part, a placeholder in its place (`Engine::placeholders`)

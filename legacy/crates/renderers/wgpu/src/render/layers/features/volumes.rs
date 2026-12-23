@@ -4,11 +4,11 @@
 use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
 use glam::DVec2;
-use isard_engine::layer::SceneLayer;
 use isard_graphic_engine::renderer::draw::DrawList;
 use isard_graphic_engine::scene::shapes::Polygons;
 pub use isard_layers::city::volumes::VolumeLayer as SceneVolumes;
 use isard_layers::city::volumes::shapes::{Shapes, VolumeFeatures, circle, stretches};
+use isard_map::map::layer::Layer as MapLayer;
 use wasm_bindgen::prelude::*;
 
 /// The scene's volume layer, drawn from its list
@@ -32,19 +32,19 @@ isard_engine::delegate_state!(VolumeLayer, 0);
 
 impl Layer for VolumeLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
-        SceneLayer::prepare(&mut self.0, &frame.scene())
+        MapLayer::update(&mut self.0, &frame.scene(), &frame.loading())
     }
 
     fn draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        Some((SceneLayer::list(&self.0).0, &self.0))
+        MapLayer::list(&self.0)
     }
 
     fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        Some(SceneLayer::list(&self.0))
+        MapLayer::list(&self.0)
     }
 
     fn scene_stages(&self) -> Vec<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        SceneLayer::stages(&self.0)
+        MapLayer::stages(&self.0)
     }
 }
 

@@ -7,13 +7,13 @@
 
 use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
-use isard_engine::layer::SceneLayer;
 use isard_engine::map::Slot;
 use isard_engine::models::HeldModels;
 use isard_graphic_engine::renderer::draw::DrawList;
 use isard_layers::city::models::paths::Path;
 use isard_layers::city::models::{Animation, Glow, Highlight, Instance, ModelLayer};
 use isard_layers::city::placed::models::{BuiltInModel, TreeColors};
+use isard_map::map::layer::Layer as MapLayer;
 use std::cell::RefCell;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
@@ -192,19 +192,19 @@ isard_engine::delegate_state!(ModelFileLayer, scene);
 impl Layer for ModelFileLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
         self.receive(frame);
-        SceneLayer::prepare(&mut self.scene, &frame.scene()) || self.loading
+        MapLayer::update(&mut self.scene, &frame.scene(), &frame.loading()) || self.loading
     }
 
     fn draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        Some((SceneLayer::list(&self.scene).0, &self.scene))
+        MapLayer::list(&self.scene)
     }
 
     fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        Some(SceneLayer::list(&self.scene))
+        MapLayer::list(&self.scene)
     }
 
     fn scene_stages(&self) -> Vec<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        SceneLayer::stages(&self.scene)
+        MapLayer::stages(&self.scene)
     }
 }
 

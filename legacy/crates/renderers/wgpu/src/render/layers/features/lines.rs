@@ -4,9 +4,9 @@
 
 use crate::engine::Engine;
 use crate::layer::{Frame, Layer};
-use isard_engine::layer::SceneLayer;
 use isard_graphic_engine::renderer::draw::DrawList;
 pub use isard_layers::feature_layers::lines::LineLayer as SceneLines;
+use isard_map::map::layer::Layer as MapLayer;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
@@ -38,7 +38,7 @@ isard_engine::delegate_state!(LineLayer, scene);
 
 impl Layer for LineLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
-        let waits = SceneLayer::prepare(&mut self.scene, &frame.scene());
+        let waits = MapLayer::update(&mut self.scene, &frame.scene(), &frame.loading());
 
         // Nothing else asks for the next frame (a still map draws none): without it the relief's settling would not be
         // counted, the sorting never read back, the map never idle
@@ -50,15 +50,15 @@ impl Layer for LineLayer {
     }
 
     fn draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        Some((SceneLayer::list(&self.scene).0, &self.scene))
+        MapLayer::list(&self.scene)
     }
 
     fn scene_draws(&self) -> Option<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        Some(SceneLayer::list(&self.scene))
+        MapLayer::list(&self.scene)
     }
 
     fn scene_stages(&self) -> Vec<(&DrawList, &dyn isard_graphic_engine::renderer::draw::Resources)> {
-        SceneLayer::stages(&self.scene)
+        MapLayer::stages(&self.scene)
     }
 }
 

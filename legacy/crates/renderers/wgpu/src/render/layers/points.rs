@@ -35,7 +35,7 @@ impl Layer for PointCloudLayer {
     /// its nodes uploaded at its upload step); true while nodes are loading
     fn prepare(&mut self, frame: &Frame) -> bool {
         let scene = frame.scene();
-        let loading = isard_engine::point_clouds::loading(frame.number, frame.moving, frame.loading, frame.memory);
+        let loading = isard_layers::lidar::layer::Loading::of(&frame.loading());
 
         self.cloud.prepare(&scene, &loading)
     }

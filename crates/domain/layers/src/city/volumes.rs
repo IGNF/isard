@@ -163,7 +163,32 @@ fn between(heights: &[f32], feature: u32, altitude: f64, ground: f64) -> bool {
     (above_sea(floor, floor_sea)..=above_sea(ceiling, ceiling_sea)).contains(&altitude)
 }
 
-impl isard_map::map::layers::Layer for VolumeLayer {
+impl isard_map::map::layer::Layer for VolumeLayer {
+    type Altitudes = crate::relief::kept::KeptAltitudes;
+
+    fn update(&mut self, frame: &crate::Frame<'_>, _loading: &isard_map::map::update::FrameLoading<'_>) -> bool {
+        Self::prepare(self, frame);
+
+        false
+    }
+
+    fn list(
+        &self,
+    ) -> Option<(
+        &isard_graphic_engine::renderer::draw::DrawList,
+        &dyn isard_graphic_engine::renderer::draw::Resources,
+    )> {
+        Some((Self::list(self), self))
+    }
+
+    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
+    }
+
+    fn scene(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
+    }
+
     fn pickable(&self) -> bool {
         self.list().passes.has(Pass::Pick)
     }
