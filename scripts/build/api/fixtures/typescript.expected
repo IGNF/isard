@@ -149,24 +149,6 @@ export interface FeatureLayerHandles<P = Properties> {
   marks: MarkLayer<P>;
 }
 
-/** @internal The keys `setStyle` takes, by type: all of them but the data */
-export const FEATURE_LAYER_STYLE_KEYS: Record<FeatureLayerType, 'all'> = {
-  dots: 'all',
-  marks: 'all',
-};
-
-/** @internal The keys a layer takes at its creation only, by type: a change makes it anew */
-export const FEATURE_LAYER_CREATION_KEYS: Partial<Record<FeatureLayerType, ReadonlySet<string>>> = {
-  dots: new Set(['lifted']),
-};
-
-/** @internal The keys a layer takes by a method of its own, by type (the feature layers' `setData`, `setFilter`,
- * `setValues`) */
-export const FEATURE_LAYER_OWN_SETTERS: Record<FeatureLayerType, ReadonlySet<string>> = {
-  dots: new Set(['data', 'filter', 'values']),
-  marks: new Set(['data', 'filter']),
-};
-
 const FEATURE_LAYER_TYPES: ReadonlySet<string> = new Set<FeatureLayerType>(['dots', 'marks']);
 
 /** @internal Whether a description is a declared feature layer's */
@@ -192,6 +174,62 @@ export const addFeatureLayer = <P>(
   }
 };
 
+
+── packages/typescript/src/map/layer-descriptions.api.ts
+// Made by `bun run api` from the Rust declarations (scripts/build/api.json): not to edit
+/** The layers a map's description names, by type: `map.add`'s dispatch, the keys the bindings and `map.setSpec`
+ * compare */
+
+import type { PinOptions } from '../city/pins.api.ts';
+import type { Layer } from '../layers/layers.ts';
+import type { GeoMap } from '../map.ts';
+import { addFeatureLayer, type FeatureLayerSpec, isFeatureLayerSpec } from './feature-layers.api.ts';
+import {
+  addHandWritten,
+  HAND_WRITTEN_STYLE_KEYS,
+  type HandWrittenLayerSpec,
+} from './layer-descriptions.hand-written.ts';
+
+/** A layer by its type and the options of its `add…` method (`GeoMap.add`) */
+export type LayerSpec<P = Record<string, unknown>> =
+  | FeatureLayerSpec<P>
+  | ({ type: 'pins' } & PinOptions)
+  | HandWrittenLayerSpec<P>;
+
+/** @internal The keys `setStyle` takes, by type; `'all'`: every key but the data (the feature layers) */
+export const LAYER_STYLE_KEYS: Record<LayerSpec['type'], 'all' | ReadonlySet<string>> = {
+  dots: 'all',
+  marks: 'all',
+  pins: new Set(),
+  ...HAND_WRITTEN_STYLE_KEYS,
+};
+
+/** @internal The keys a layer takes at its creation only, by type: a change makes it anew (whatever its style keys
+ * say) */
+export const LAYER_CREATION_KEYS: Partial<Record<LayerSpec['type'], ReadonlySet<string>>> = {
+  dots: new Set(['lifted']),
+};
+
+/** @internal The keys a layer takes by a setter of its own, by type: the setter, and the value it is given for
+ * undefined (a hand-written layer's: `HAND_WRITTEN_OWN_KEYS`) */
+export const LAYER_OWN_SETTERS: Partial<
+  Record<LayerSpec['type'], Readonly<Record<string, readonly [setter: string, fallback?: unknown]>>>
+> = {
+  dots: { data: ['setData'], filter: ['setFilter'], values: ['setValues'] },
+  marks: { data: ['setData'], filter: ['setFilter'] },
+  pins: { size: ['setSize'] },
+};
+
+/** @internal Adds the layer a description gives with the `add…` method of its type; an unknown type throws */
+export const addSpec = <P = Record<string, unknown>>(map: GeoMap, spec: LayerSpec<P>): Layer => {
+  if (isFeatureLayerSpec<P>(spec)) return addFeatureLayer<P>(map, spec);
+  switch (spec.type) {
+    case 'pins':
+      return map.addPins(spec);
+    default:
+      return addHandWritten<P>(map, spec);
+  }
+};
 
 ── packages/typescript/src/cartography/marks.api.ts
 // Made by `bun run api` from the Rust declarations (scripts/build/api.json): not to edit

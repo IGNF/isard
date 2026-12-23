@@ -89,6 +89,14 @@ describe('patterns', () => {
     ]);
   });
 
+  test("a map layer in a map's description: its type, its options a setting of its own sets", () => {
+    const pins = model.mapLayers.find((l) => l.name === 'PinLayer');
+    const options = new Set((pins?.options.fields ?? []).map((f) => camel(f.name)));
+
+    expect(pins?.description?.type).toBe('pins');
+    expect(pins?.description?.own.every((o) => options.has(o.key))).toBe(true);
+  });
+
   test('a preset taking a value: its parameter, an option of its name passed on, a converter making another', () => {
     const indexed = model.mapLayers[0]?.presets.find((p) => p.name === 'indexedPins');
 
