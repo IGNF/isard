@@ -435,7 +435,7 @@ pub fn list_draws<'a>(
             .filter(|&&(shows, _)| shows)
             .map(|&(_, translucent)| translucent);
         let (own, outline) = (Handle(2 * s as u32), Handle(2 * s as u32 + 1));
-        let moved = at.translate != [0.0; 2];
+        let moved = at.translate.map(f32::to_bits) != [0.0_f32.to_bits(); 2];
         let lines = |list: &mut DrawList, material, slot| {
             for tile in tiles.clone() {
                 list.push_spans(material, (Handle(tile.node), slot), tile.line_spans(s, moved));

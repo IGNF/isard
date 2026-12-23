@@ -407,8 +407,10 @@ impl<'a> Packed<'a> {
             self.bounds
                 .get(first..first + 4 * sublayers)
                 .unwrap_or_default()
-                .chunks_exact(4)
-                .map(|b| [DVec2::new(b[0], b[1]), DVec2::new(b[2], b[3])])
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|&[west, north, east, south]| [DVec2::new(west, north), DVec2::new(east, south)])
                 .collect()
         };
         let clamped = |numbers: &[u32], count: u32| -> Vec<(u32, u32)> {
