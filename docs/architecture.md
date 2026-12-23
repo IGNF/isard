@@ -364,7 +364,7 @@ buffer, mapped asynchronously (`map_async`) and read a frame or two later, so th
                                               │ (one frame per animation frame at most)
  frame-loop ──► Engine.render()
                  ├─ the flight stepped and the controls (keys, wheel, inertia) applied (isard_map::navigation);
-                 │  camera settled on the relief; tiles in view selected (isard_core::view::tiles)
+                 │  camera settled on the relief; tiles in view walked (isard_map::camera::tiles, by isard_graphic_engine::streaming)
                  ├─ labels placed, the top layer first, in one collision grid (isard_graphic_engine::renderer::collisions)
                  ├─ the layers prepared (legacy/crates/scene): each its draw list in the core's types, its memory by handle;
                  │  the dispatches run (a 3D tile's splats sorted and projected)

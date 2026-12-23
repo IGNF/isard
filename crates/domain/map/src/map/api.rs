@@ -168,3 +168,64 @@ pub enum DescriptionKey {
     /// The controls
     Controls,
 }
+
+/// How tiles load and show. 'immediate' (default): everything visible loads, tiles show as soon as they arrive.
+/// 'smooth': during flights the levels flown through are skipped, off-center tiles wait while the camera moves, tiles
+/// fade in (a 3D Tiles tile and the one it replaces cross-faded, dithered); fewer downloads, for slow networks or
+/// GPUs. The 3D Tiles skip the levels flown through in either mode: during a flight (`flyTo`, `easeTo`) only the
+/// tiles nothing covers yet and the destination's load.
+#[api(union, rename_all = "lowercase")]
+pub enum LoadingMode {
+    /// Everything visible loads, tiles show as soon as they arrive
+    Immediate,
+    /// Fewer downloads while the camera moves, tiles fading in
+    Smooth,
+}
+
+/// A level of the map's quality (`GeoMapOptions.quality`)
+#[api(union, rename_all = "lowercase")]
+pub enum Quality {
+    /// All of it
+    High,
+    /// At most 1.5 device pixels a CSS pixel, the 3D Tiles coarser far away
+    Medium,
+    /// One device pixel a CSS pixel, no sun's shadows, the 3D Tiles coarser still
+    Low,
+}
+
+/// A body to draw the map on, other than the named ones (`CelestialBody`)
+#[api(interface)]
+pub struct BodyOptions {
+    /// Equatorial radius, metres
+    pub radius: f64,
+    /// Flattening of its ellipsoid, 0 for a sphere (default 0)
+    pub flattening: Option<f64>,
+    /// An atmosphere: its halo around the globe, true for the Earth's light blue, or a CSS color (its alpha the
+    /// halo's strength) (default false)
+    #[api(ts = "boolean | string")]
+    pub atmosphere: Option<String>,
+    /// Color of the globe where no tile covers it (past the Web Mercator latitudes, 85°), a CSS color (default
+    /// `#808080`)
+    pub color: Option<String>,
+    /// Lowest and highest altitudes of its ground, metres around the ellipsoid: what its relief may raise into view
+    /// (default ±1 % of the radius)
+    #[api(ts = "[lowest: number, highest: number]")]
+    pub relief: Option<[f64; 2]>,
+}
+
+/// Sky, horizon and fog over the plane, with the names and meanings of `MapLibre`'s `setSky`
+#[api(interface)]
+pub struct AtmosphereOptions {
+    /// A CSS color (default `#9cc7ec`)
+    pub sky_color: Option<String>,
+    /// (default `#e8f1f8`)
+    pub horizon_color: Option<String>,
+    /// (default `#f2f5f8`)
+    pub fog_color: Option<String>,
+    /// Blend from the horizon to the sky color, share of the field of view above the horizon, 0-1 (default 0.6)
+    pub sky_horizon_blend: Option<f64>,
+    /// Blend from the horizon to the fog color below the horizon, 0-1 (default 0.7)
+    pub horizon_fog_blend: Option<f64>,
+    /// Share of the distance to the far plane over which the ground fades into the fog, 0-1 (default 0.4)
+    pub fog_ground_blend: Option<f64>,
+}

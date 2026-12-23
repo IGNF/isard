@@ -37,4 +37,5 @@ tests/visual/python/
 # stays in git
 packages/typescript/src/**/*.api.ts
 packages/typescript/src/**/*.api.tsx
+packages/typescript/src/index.ts
 packages/python/src/isard_map/_map_api.py

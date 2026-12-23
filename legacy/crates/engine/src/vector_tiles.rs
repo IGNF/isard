@@ -15,8 +15,7 @@
 //! is left here (the per-layer maps, the streams, the frame steps' loops, what the hosts ask: `VectorTileMap`) goes to
 //! `isard-map` with slice 8 (`docs/contribute/target.md`).
 //!
-//! The camera's measure of a tile is still the former selection's (`isard_map::camera::tiles::TileMeasure`), until the
-//! camera is ported (`isard-map::camera`).
+//! The camera's measure of a tile is `isard_map::camera::tiles::TileMeasure`.
 
 use crate::api::{ArrivedTile, Installed};
 use crate::layer::LayerState;
@@ -799,7 +798,7 @@ mod tests {
     use serde_json::Value as Json;
     use std::collections::HashMap;
 
-    /// The camera of a recorded view (as `legacy/crates/core/tests/vector_tiles_in_view.rs` makes it)
+    /// The camera of a recorded view (as the recorded fixture states it)
     fn camera(view: &Json) -> Camera {
         let c = &view["camera"];
         let number = |key: &str| c[key].as_f64().unwrap_or(0.0);

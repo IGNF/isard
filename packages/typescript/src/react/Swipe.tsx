@@ -3,7 +3,8 @@
 import { type ReactNode, useContext, useEffect, useMemo, useRef } from 'react';
 import type { Layer as LayerHandle } from '../layers/layers.ts';
 import type { SwipeOptions } from '../types.ts';
-import { defined, SwipeContext, type SwipeGroup, useMap } from './context.ts';
+import { defined } from '../util/defined.ts';
+import { SwipeContext, type SwipeGroup, useMap } from './context.ts';
 
 export interface SwipeProps extends Omit<SwipeOptions, 'layers' | 'other'> {
   /** The `<Layer>` shown on one side of the line only, and a `<SwipeOther>` for the other side */

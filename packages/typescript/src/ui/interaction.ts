@@ -6,12 +6,13 @@
  */
 
 import type { GeoMap } from '../map.ts';
-import type { Gestures, Point } from '../types.ts';
+import type { Filled, Gestures, Point } from '../types.ts';
+import { defined } from '../util/defined.ts';
 
 /** A press that moves less than this (CSS pixels) is a click */
 const CLICK_TOLERANCE = 4;
 /** Every gesture on, at its speed (`Gestures`) */
-export const DEFAULT_GESTURES: Required<Gestures> = {
+export const DEFAULT_GESTURES: Filled<Gestures> = {
   dragPan: true,
   dragRotate: true,
   rotateAroundPointer: true,
@@ -26,7 +27,7 @@ export const DEFAULT_GESTURES: Required<Gestures> = {
 };
 
 /** Every gesture off: a map that is not `interactive` */
-export const NO_GESTURES: Partial<Required<Gestures>> = {
+export const NO_GESTURES: Partial<Filled<Gestures>> = {
   dragPan: false,
   dragRotate: false,
   scrollZoom: false,
@@ -60,13 +61,13 @@ export class Interaction {
    * Read again after a resize, a scroll, and when a pointer comes in or goes down */
   private rect: DOMRect | undefined;
   /** The gestures on and their speeds (`Gestures`) */
-  gestures: Required<Gestures>;
+  gestures: Filled<Gestures>;
 
   constructor(
     private readonly map: GeoMap,
     gestures: Gestures = {},
   ) {
-    this.gestures = { ...DEFAULT_GESTURES, ...gestures };
+    this.gestures = { ...DEFAULT_GESTURES, ...defined(gestures) };
 
     const canvas = map.canvas;
     const listen = <K extends keyof HTMLElementEventMap>(
@@ -133,7 +134,7 @@ export class Interaction {
 
   /** Turns gestures on or off, changes their speeds: the ones given, the others kept */
   setGestures(gestures: Gestures): void {
-    this.gestures = { ...this.gestures, ...gestures };
+    this.gestures = { ...this.gestures, ...defined(gestures) };
     if (!this.gestures.keyboard) this.map.engine.stopFlying();
   }
 

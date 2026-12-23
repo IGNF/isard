@@ -179,3 +179,68 @@ pub struct CameraLimits {
     #[api(default = "70", store = "maxPitch", engine = "setMaxPitch", getter)]
     pub max_pitch: f64,
 }
+
+/// What the camera does not go through (`GeoMapOptions.collisions`)
+#[api(interface)]
+pub struct Collisions {
+    /// The eye kept above the relief (default true): tilted towards a hill or zoomed in close on a slope, the camera
+    /// tilts up, the point it looks at kept, rather than go under it (as Cesium and Google Earth do). Without relief,
+    /// the plane at sea level is never crossed anyway
+    pub ground: Option<bool>,
+    /// The eye kept before the buildings (default false): 3D Tiles, extrusions, models, whatever stands between it
+    /// and the point it looks at, measured along that line after each frame (a frame or two late). An eye among them
+    /// (under the roofs round it, or just over them) comes in along its line to stand before the wall, its pitch and
+    /// bearing kept, as a game's camera following a character: following a vehicle down a street (`follow`), it stays
+    /// in the street rather than over the roofs. An eye high over them stays, whatever hides the point it looks at. A
+    /// camera the application sets keeps its zoom (`getCamera`), the next frames drawn from it again; a street-level
+    /// view is left alone
+    pub buildings: Option<bool>,
+    /// The eye's least height above the relief and the buildings, metres (default 2); never less than its near
+    /// plane's distance, which would cut them
+    pub clearance: Option<f64>,
+}
+
+/// The camera's gestures (`GeoMapOptions.gestures`, `GeoMap.setGestures`), as iTowns' and `MapLibre`'s controls are
+/// set: each one on or off (all on by default), their speeds (1 by default)
+#[api(interface)]
+pub struct Gestures {
+    /// A drag moves the map
+    pub drag_pan: Option<bool>,
+    /// A drag with the right button, Ctrl or Shift turns and tilts it
+    pub drag_rotate: Option<bool>,
+    /// That turn goes around what is under the pointer where it starts, a roof or a mesh as the relief; false: around
+    /// the screen center
+    pub rotate_around_pointer: Option<bool>,
+    /// The wheel and the touchpad zoom (off: the page scrolls over the map)
+    pub scroll_zoom: Option<bool>,
+    /// A double click zooms in (Shift: out); off while a drawing takes double clicks
+    pub double_click_zoom: Option<bool>,
+    /// Two fingers pinch, turn and tilt
+    pub touch: Option<bool>,
+    /// The keys, once the map has the focus (it is reached with Tab): arrows pan, Shift + arrows rotate and tilt, +
+    /// and - zoom (Shift: two levels), 0 faces north and levels the view; at street level (`setFirstPerson`), the
+    /// arrows turn the eye and W, A, S, D (Z, Q, S, D on an AZERTY keyboard: the keys' places) fly it forward, left,
+    /// back and right, E and Q (A on AZERTY) up and down, Shift four times as fast
+    pub keyboard: Option<bool>,
+    /// A pan keeps going on release, slowing down
+    pub inertia: Option<bool>,
+    /// How fast the wheel zooms (multiplier)
+    pub zoom_speed: Option<f64>,
+    /// How fast a drag turns and tilts (multiplier)
+    pub rotate_speed: Option<f64>,
+    /// How fast the eye flies at street level: metres a second at 10 m above the ground, more as it rises
+    /// (multiplier; default 1: 10 m/s there)
+    pub fly_speed: Option<f64>,
+}
+
+/// How the camera follows a model's instance (`GeoMap.follow`)
+#[api(interface)]
+pub struct FollowOptions {
+    /// The zoom it follows at (default the camera's)
+    pub zoom: Option<f64>,
+    /// Its pitch (default the camera's)
+    pub pitch: Option<f64>,
+    /// Turned with the instance, from behind it (default true); false: the camera's bearing kept, the instance in
+    /// the center
+    pub turn: Option<bool>,
+}

@@ -1,15 +1,7 @@
 /**
- * isard: a WebGPU map engine for large, interactive data layers, labels and 3D Tiles.
- *
- * ```ts
- * import { GeoMap } from 'isard';
- * const map = await GeoMap.create(container, { center: [2.4246, 48.8457], zoom: 13 });
- * const network = map.addNetwork({ nodes, edges, max: 1800, contour: 300 });
- * map.on('hover', ({ lonLat }) => lonLat && network.setValues(travelTimes(lonLat)));
- * map.addTiles3d({ url: 'https://…/tileset.json' });
- * map.addControl(new NavigationControl());
- * new Marker().setLonLat([2.4246, 48.8457]).setPopup(new Popup({ offset: [0, -34] }).setText('Here')).addTo(map);
- * ```
+ * The public names of the hand-written web host: the DOM's controls and overlays, the map and what is not declared in
+ * Rust yet. The package's entry (`index.ts`, made by `bun run api`) exports them all beside the generated files'
+ * names: a line leaves this file when its module becomes generated.
  */
 
 export type { LineOfSight, SightPoint } from './analysis/sight.ts';
@@ -43,26 +35,14 @@ export {
 export { DEFAULT_FONT, GLYPHS_URL } from './cartography/glyphs.ts';
 export type { ImageOptions, Pixels, SpriteIcon } from './cartography/icons.ts';
 export { type OgcSource, type OgcSourceOptions, ogcSource } from './cartography/ogcapi.ts';
-export { RasterLayer, type RasterOptions } from './cartography/raster.api.ts';
-export type { SymbolOptions, SymbolStyle } from './cartography/symbols.api.ts';
-export { SymbolLayer } from './cartography/symbols.api.ts';
-export { VectorLayer, type VectorsOptions } from './cartography/vectors.api.ts';
 export type { VectorFeature, VectorLayerStyle } from './cartography/vectors.ts';
 export { isStreet } from './cartography/vectortiles/companions.ts';
 export type { FurnitureOptions, LampsOptions, TreesOptions } from './cartography/vectortiles/models.ts';
 export type { LoadedStyle } from './cartography/vectortiles/style.ts';
 export type { LabelsOptions, VectorRasterOptions, VectorTilesOptions } from './cartography/vectortiles.ts';
 export { OPENFREEMAP_STYLES, PLAN_STYLES, VectorTiles } from './cartography/vectortiles.ts';
-export type { ExtrusionOptions, ExtrusionStyle } from './city/extrusions.api.ts';
-export { ExtrusionLayer } from './city/extrusions.api.ts';
 export type { PolygonArrays, TileKey } from './city/extrusions.ts';
-export type { ModelOptions } from './city/models.api.ts';
-export { ModelLayer } from './city/models.api.ts';
-export type { SplatsOptions, Tiles3dOptions } from './city/tiles3d.api.ts';
-export { BATIMENTS_3D_URL, batiments3d, Tiles3dLayer } from './city/tiles3d.api.ts';
 export { type TreeColors, type TreeKind, type TreeOptions, treeKind } from './city/trees.ts';
-export type { VolumeOptions, VolumeStyle } from './city/volumes.api.ts';
-export { VolumeLayer } from './city/volumes.api.ts';
 export { circleRing, flightLevel, rangeRings, type VolumeStretch } from './city/volumes.ts';
 export type {
   AttributeColumn,
@@ -72,19 +52,6 @@ export type {
   GeometryKind,
 } from './data/columns.ts';
 export { FeatureColumns } from './data/columns.ts';
-export {
-  CircleLayer,
-  type CircleOptions,
-  type CircleStyle,
-  FeatureLayer,
-  type FeatureLayerStyle,
-  FillLayer,
-  type FillOptions,
-  type FillStyle,
-  LineLayer,
-  type LineOptions,
-  type LineStyle,
-} from './data/features.api.ts';
 export type {
   Expression,
   Feature,
@@ -101,78 +68,22 @@ export type {
   Styled,
 } from './data/features.ts';
 export { parseColor } from './data/features.ts';
-export type { FeatureFile, FeatureFileFormat } from './data/files.api.ts';
 export type { ShapefileParts } from './data/files.ts';
 export type { GeoArrowTable } from './data/geoarrow.ts';
 export { reproject } from './data/reproject.ts';
 export { type ReadBytes, type SchemaEntry, SqliteFile, type SqlRow, type SqlValue } from './data/sqlite.ts';
 export { parseGeoPackageGeometry, parseWkb } from './data/wkb.ts';
 export { WEB_IFC } from './decoding/protocol.ts';
-export {
-  type ApplicationCrs,
-  Crs,
-  type CrsLike,
-  fromMgrs,
-  fromUtm,
-  getCrs,
-  type LambertConformalConicParameters,
-  lambertConformalConic,
-  latitudeBand,
-  type MgrsPosition,
-  type PolarStereographicParameters,
-  polarStereographic,
-  registerCrs,
-  squareId,
-  type TransverseMercatorParameters,
-  toMgrs,
-  toUtm,
-  transverseMercator,
-  type Utm,
-  utmZone,
-} from './geodesy/geodesy.api.ts';
 export { crsOfWkt } from './geodesy/wkt.ts';
-export {
-  type KlvFrame,
-  type KlvFrameCenter,
-  type KlvPlatform,
-  type KlvSensor,
-  klvCamera,
-  klvCameraAt,
-  type PanoramaPhoto,
-  type PhotoShape,
-  type ProjectorCamera,
-  parseKlv,
-  photoModel,
-} from './imagery/module.api.ts';
-export type { PanoramaOptions, Panoramas } from './imagery/panoramas.api.ts';
 export type { Panorama } from './imagery/panoramas.ts';
-export {
-  type PanoramaxPhoto,
-  type PanoramaxPicture,
-  type PanoramaxSequenceOptions,
-  panoramaxPanoramas,
-  panoramaxPhoto,
-  panoramaxPicture,
-  panoramaxSequence,
-} from './imagery/panoramax.api.ts';
 export { panoramaxStyle } from './imagery/panoramax.ts';
-export type { ProjectedImage, ProjectedImageOptions } from './imagery/projected-image.api.ts';
 export type { QuadCorner, QuadCorners } from './imagery/scene-images.ts';
-export type { Video, VideoOptions } from './imagery/video.api.ts';
 export type { CanvasFrame, CustomFrame, CustomLayerInterface } from './layers/custom.ts';
 export { CustomLayer } from './layers/custom.ts';
 export { Layer } from './layers/layers.ts';
 export type { ShaderAttribute, ShaderLayerOptions } from './layers/shader.ts';
 export { ShaderLayer } from './layers/shader.ts';
-export {
-  lidarHd,
-  lidarHdFiles,
-  PointCloudLayer,
-  type PointCloudOptions,
-  vpcFiles,
-} from './lidar/pointclouds.api.ts';
 export type { Effect, EffectOptions } from './map/effect.ts';
-export type { FeatureLayerSpec } from './map/feature-layers.api.ts';
 export type { FollowedLayer, FollowedWfs } from './map/follow.ts';
 export type { HoverPicking } from './map/hover-pick.ts';
 export type { InScene, SceneHost } from './map/in-scene.ts';
@@ -184,51 +95,10 @@ export type {
   LoadedLayerSpec,
   WithDataUrl,
 } from './map/layer-spec.ts';
-export { lengthLabel, roundLength, type SunPosition, sunPosition } from './map/module.api.ts';
 export type { MapXRSession, XROptions, XRPlacement, XRSelectEvent } from './map/xr.ts';
 export { GeoMap, type LayerSpec } from './map.ts';
-export type { NetworkOptions } from './networks/network.api.ts';
-export { NetworkLayer } from './networks/network.api.ts';
 export type { GroundOptions, GroundTexture, GroundUniform } from './relief/ground.ts';
 export { GroundLayer } from './relief/ground.ts';
-export {
-  type GeocodedPlace,
-  geoplateformeElevations,
-  geoplateformeGeocode,
-  geoplateformeIsochrone,
-  geoplateformeReverseGeocode,
-  geoplateformeRoute,
-  geoplateformeWfs,
-  type Isochrone,
-  type IsochroneCost,
-  type IsochroneDirection,
-  type OgcCollection,
-  type OgcDataType,
-  type OgcMapTiles,
-  type OgcRegriddedTiles,
-  type OgcTiles,
-  ogcCollections,
-  ogcFeatures,
-  ogcMapTiles,
-  ogcTiles,
-  type PlaceKind,
-  parseTileMatrixSet,
-  parseWmtsCapabilities,
-  parseWmtsGrid,
-  type Route,
-  type RouteOptimization,
-  type TileMatrix,
-  type TileMatrixSet,
-  type TravelProfile,
-  type WmtsCapabilities,
-  type WmtsLayer,
-  type WmtsMatrix,
-  type WmtsMatrixLimits,
-  type WmtsMatrixSet,
-  type WmtsMatrixSetLink,
-  wmtsCapabilities,
-  wmtsGrid,
-} from './services/services.api.ts';
 export { interpolate } from './style/feature-values.ts';
 export type {
   Json,
@@ -237,78 +107,26 @@ export type {
   StyleLayer,
 } from './style/vectorstyle.ts';
 export type {
-  ArchiveOptions,
-  BlankTile,
-  BuiltInColors,
-  ClassStyle,
-  Edl,
-  EdlStyle,
-  FeatureLayerData,
-  FlowField,
-  FlowStyle,
-  FollowWfsOptions,
-  GeoPackageOptions,
-  Grid,
-  IfcElement,
-  IfcPlace,
-  IfcStorey,
-  IfcSummary,
-  ImageFields,
-  LineOfSightEnds,
-  LineOfSightOptions,
-  LineOfSightResult,
-  MapDescription,
-  ModelAnimation,
-  ModelGlow,
-  ModelHighlight,
-  ModelInstance,
-  ModelPath,
-  ModelPosition,
-  NetworkStyle,
-  NitfOptions,
-  Overlap,
-  PointCloudFile,
-  PointCloudFiles,
-  PointCloudFilesSource,
-  PointCloudStyle,
-  PointColor,
-  RasterStyle,
-  RasterTime,
-  RoofMode,
-  SightObstacle,
-  SightProfilePoint,
-  TextPart,
-  Tiles3dStyle,
-  TimedField,
-  VirtualPointCloud,
-  WindComponents,
-} from './types.api.ts';
-export type {
   AnimationOptions,
-  AtmosphereOptions,
   Basemap,
   BasemapName,
-  BodyOptions,
   CelestialBody,
   ClipBox,
   ClipCylinder,
   ClipPolygon,
   ClipVolume,
   ClockOptions,
-  Collisions,
   ConicProjection,
   Drape,
   FeatureColor,
   FeatureHit,
   FeatureTime,
+  Filled,
   FirstPersonView,
   FitBoundsOptions,
   FitBox,
   FlyToOptions,
-  FollowOptions,
   GeoMapOptions,
-  Gestures,
-  LoadingMode,
   LonLat,
   MapEvents,
   MapGpuTimings,
@@ -329,7 +147,6 @@ export type {
   Point,
   PolarProjection,
   Projection,
-  Quality,
   RasterGrid,
   RasterMask,
   SunOptions,
@@ -381,7 +198,3 @@ export type {
   RasterLayerStats,
   Tiles3dStats,
 } from './wasm/isard_webgpu.js';
-export type { FlowOptions } from './weather/flow.api.ts';
-export { FlowLayer } from './weather/flow.api.ts';
-export type { StreetWindOptions } from './weather/street-wind.api.ts';
-export { StreetWindLayer } from './weather/street-wind.api.ts';

@@ -37,6 +37,11 @@ Full reference of the attributes: the wasm-facade README (`~/dev/wasm-facade/REA
 `wasm-facade`). isard's configuration: `wasm-facade.toml`, plugins in `scripts/build/api/targets/`. The generated
 files (`*.api.ts`, `*.api.tsx`, `_map_api.py`) are not in git; `scripts/build/api.json`, the contract, is.
 
+The package's entry, `packages/typescript/src/index.ts`, is generated too (`targets/index.ts`): every declaration a
+generated file exports is public unless its documentation starts with `@internal`; the hand-written host's public
+names are listed in `index.hand-written.ts`. The public surface is frozen in `tests/fixtures/public-surface.json`
+(`bun scripts/test/public-surface.ts` records a change made on purpose; `bun test scripts/test` fails on any other).
+
 ## What stays hand-written
 
 Only what has no equivalent in Rust: the web host layer.
