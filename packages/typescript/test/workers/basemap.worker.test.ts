@@ -555,7 +555,10 @@ describe('vectors', () => {
     // The extent of the tile's points (Mercator)
     const at = (tile: number, px: number) => (tile + px / 4096) / 2 ** 14;
 
-    expect([...(mesh?.bounds ?? [])]).toEqual([at(8192, 1024), at(5000, 1024), at(8192, 3072), at(5000, 3072)]);
+    const extent = [at(8192, 1024), at(5000, 1024), at(8192, 3072), at(5000, 3072)];
+
+    // Then the box of its one sublayer's fills, the same, and of its lines: none
+    expect([...(mesh?.bounds ?? [])]).toEqual([...extent, ...extent, Infinity, Infinity, -Infinity, -Infinity]);
     // With the prisms: the same top cap, then the bottom cap and the walls
     expect(walls?.prism).toBe(true);
     expect(walls?.fillRanges[1]).toBe(6);
