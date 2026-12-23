@@ -474,17 +474,22 @@ impl Ground {
         // the first's would draw an ortho over a plan of fewer levels at the plan's, and nothing of the group where
         // the first starts deeper (a region's) than the view
         let base = finest(sources.iter().map(|s| (!s.tiles().is_empty()).then_some(s.max_z())));
-        let mut tiles = match (base, overlaid) {
-            (Some(base), _) => sources[base].tiles().to_vec(),
-            (None, Some((_, own))) if !own.is_empty() => own.to_vec(),
-            (None, _) => return None,
+        let deepest = |tiles: &[Tile]| tiles.iter().map(|tile| tile.0).max();
+        let own = overlaid.map(|(_, own)| own).filter(|own| !own.is_empty());
+        // The ground's own tiles under what layers draw into the pages where the sources stop short of the view's
+        // level: a page of a source's deepest tile, enlarged, would blur the fills and lines drawn into it
+        let own = own.filter(|own| base.is_none_or(|base| deepest(own) > deepest(sources[base].tiles())));
+        let mut tiles = match (own, base) {
+            (Some(own), _) => own.to_vec(),
+            (None, Some(base)) => sources[base].tiles().to_vec(),
+            (None, None) => return None,
         };
-        let slots = base.map_or_else(
-            || tiles.len().next_power_of_two().max(OVERLAID_SLOTS),
-            |base| sources[base].pool().slots(),
-        );
+        let slots = match (own, base) {
+            (None, Some(base)) => sources[base].pool().slots(),
+            _ => tiles.len().next_power_of_two().max(OVERLAID_SLOTS),
+        };
         let composed = (sources.len() > 1 || overlaid.is_some())
-            .then(|| self.composed_pages(gpu, sources, slots, overlaid.is_some()))
+            .then(|| self.composed_pages(gpu, sources, (slots, own.is_some()), overlaid.is_some()))
             .flatten();
         let over = overlaid.map(|(overlaid, _)| overlaid);
         let samples: Vec<Sample> = match (composed, sources.first_mut()) {
@@ -548,22 +553,22 @@ impl Ground {
     }
 
     /// The composed pages of the frame's next group of `sources`, made again at the side of the largest of theirs
-    /// (`OVERLAID_SIDE` at least when `overlaid`: layers draw into them) and `slots` slots when they do not fit; None
-    /// when the GPU makes none
+    /// (`OVERLAID_SIDE` at least when `overlaid`: layers draw into them) and `slots` slots when they do not fit (`own`:
+    /// over the ground's own tiles, the slots following their count: kept while they hold them); None when the GPU
+    /// makes none
     fn composed_pages<S: GroundSource>(
         &mut self,
         gpu: &dyn Gpu,
         sources: &[&mut S],
-        slots: usize,
+        (slots, own): (usize, bool),
         overlaid: bool,
     ) -> Option<usize> {
         let largest = sources.iter().map(|s| s.pool().side()).max().unwrap_or(1);
         let side = if overlaid { largest.max(OVERLAID_SIDE) } else { largest };
         let group = self.groups;
-        // Without a source the slots follow the tiles drawn: kept while they hold them
         let fits = |pages: &ComposedPages| {
             pages.pool().side() == side
-                && (pages.pool().slots() == slots.max(2) || (sources.is_empty() && pages.pool().slots() >= slots))
+                && (pages.pool().slots() == slots.max(2) || (own && pages.pool().slots() >= slots))
         };
 
         if self.composed.get(group).is_none_or(|pages| !fits(pages)) {

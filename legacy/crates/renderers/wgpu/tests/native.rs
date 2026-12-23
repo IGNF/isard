@@ -4037,3 +4037,94 @@ fn a_vector_tile_in_flight_during_a_restyle_is_restyled_on_arrival() {
         assert!(task.restyle && task.version == 2, "a restyle under the new version");
     }
 }
+
+/// A vector tile layer of `sublayers` fill sublayers seen from above at `zoom` and `bearing`, its one tile holding `tile`'s squares
+/// (each with its sublayer, in their order); its id
+fn add_vector_fills(engine: &mut Engine, sublayers: usize, (zoom, bearing): (f64, f64), tile: &[(u16, Square)]) -> u32 {
+    let id = engine.add_vector_tiles().expect("a vector tile layer");
+    let kinds = vec![0u8; sublayers];
+    let (sublayer, shapes): (Vec<u16>, Vec<_>) = tile.iter().copied().unzip();
+    let fill = squares(mercator_center(), &shapes);
+    let fill_start: Vec<u32> = (0..=sublayers as u16)
+        .map(|s| sublayer.iter().filter(|&&of| of < s).count() as u32)
+        .collect();
+
+    set_vector_style(engine, id, &style_layers(&kinds));
+
+    let nodes = asked_vector_tiles(engine, id, (zoom, 0.0, bearing)).1;
+
+    give_empty_tiles(engine, id, &nodes[1..]);
+    set_vector_tile(
+        engine,
+        (id, nodes[0]),
+        &kinds,
+        (
+            &fill.points,
+            &fill.ring_start,
+            &fill.polygon_start,
+            &fill.feature,
+            &fill_start,
+        ),
+        (&[], &[0], &[], &vec![0; sublayers + 1]),
+        &sublayer,
+        1.0 / fill.unit,
+    );
+    set_vector_tile_styles(
+        engine,
+        id,
+        nodes[0],
+        &vector_tile_styles(shapes.iter().map(|&(.., color)| vector_fill(color))).to_floats(),
+        &[],
+    );
+
+    id
+}
+
+/// A style's `raster` layer between its background and its fills, as the application lays it: a raster layer of the
+/// map under the vector layer (half opaque, its source stopping at level 8, three levels short of the view's), the
+/// style's first sublayer drawn under it in the ground's pages (`setVectorLayerUnder`). The cream background shows
+/// through the raster's tiles, the blue square is over them, and its edges are as sharp as the view's level draws
+/// them: the pages are those of the ground's own tiles, not of the raster's enlarged ones
+#[test]
+fn vector_style_raster_between() {
+    let mut engine = match Engine::headless(WIDTH, HEIGHT, true, Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+
+    serve(Rc::new(Server));
+    engine.add_raster(
+        TILES.to_owned(),
+        None,
+        Some(0),
+        Some(8),
+        0.5,
+        1.0,
+        None,
+        None,
+        None,
+        None,
+        None,
+    );
+
+    let id = add_vector_fills(
+        &mut engine,
+        2,
+        (11.0, 0.0),
+        &[
+            (0, ((0.0, 0.0), 60000.0, 0.0, [0.95, 0.9, 0.7, 1.0])),
+            (1, ((3000.0, -2000.0), 8000.0, 0.0, [0.1, 0.4, 0.9, 1.0])),
+        ],
+    );
+
+    engine.set_vector_layer_under(id, 1);
+    draw_loaded(&mut engine);
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("vector-style-raster-between", &frame);
+}

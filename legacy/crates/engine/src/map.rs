@@ -790,6 +790,23 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
         let view = ground_view(ctx.view);
         let mut draws = Vec::new();
 
+        // Under what layers draw into the pages, the ground's own tiles where every source stops short of the view's
+        // level (`Ground::draw`): walked only when the finest source shows its deepest level
+        let capped = overlaid.is_some()
+            && stack
+                .iter()
+                .filter(|source| !GroundSource::tiles(&***source).is_empty())
+                .max_by_key(|source| GroundSource::max_z(&***source))
+                .is_some_and(|source| {
+                    let deepest = GroundSource::max_z(&**source);
+
+                    GroundSource::tiles(&**source).iter().any(|tile| tile.0 >= deepest)
+                });
+        let own: &[_] = if capped {
+            self.ground_tiles.update(ctx.view, &ctx.relief_tops)
+        } else {
+            &[]
+        };
         let mut groups: Vec<_> = stack
             .chunk_by_mut(|a, b| same_columns(GroundSource::look(&**a), GroundSource::look(&**b)))
             .collect();
@@ -800,7 +817,7 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
                 .as_mut()
                 .map(|(source, exaggeration)| (&mut **source, *exaggeration));
             // The layers after the rasters draw into the pages of the last group, the one under them
-            let overlaid = overlaid.filter(|_| g == last).map(|overlaid| (overlaid, &[][..]));
+            let overlaid = overlaid.filter(|_| g == last).map(|overlaid| (overlaid, own));
 
             draws.extend(self.ground.draw(memory, &view, group, terrain, clock, fog, overlaid));
         }

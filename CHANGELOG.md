@@ -121,8 +121,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `fill-extrusion` layers are raised (buildings in relief, as any `tiles.vectors()`; leave them out with
   `map.vectorTiles({ style }).vectors({ layers })`), and its `vectors()` layer is credited with the archive's
   `attribution` like its labels.
-- A style's `raster` layers (a hillshade or an ortho mixed with its vectors) are not drawn by `tiles.vectors()` nor by
-  the vector basemap: add their tiles as a raster layer of the map (`addRaster`, `addRaster(await ogcMapTiles(url))`).
+- A style's `raster` layers (a hillshade or an ortho mixed with its vectors: OpenFreeMap Liberty's shaded relief up to
+  zoom 7) are raster layers of the map placed under the style's vector layer by `tiles.vectors()` and by the vector
+  basemap, at their `raster-opacity` at the camera's zoom, moved and removed with it; the backgrounds before them in
+  the style are drawn under them. A fill or a line before a raster layer in a style stays over it.
+- Fills and lines drawn into the ground's pages over a raster layer whose source stops short of the view's level (an
+  ortho or a shaded relief of few levels under a vector style) are as sharp as over the others: the pages are then the
+  ground's own tiles', not the raster's enlarged ones.
 - A layer drawn into the ground's pages keeps its place in the stack: after a layer drawn into the frame (circles,
   buildings, models between a raster layer and a vector layer), on another side of a swipe than the raster layers
   under it (`setSwipe({ layers: [vectorLayer] })`), or at an opacity of its own, it has pages of its own, drawn by a
