@@ -213,9 +213,9 @@ fn pipeline(
     })
 }
 
-impl isard_map::map::layers::Layer for GroundLayer {}
+impl isard_map::map::layer::Layer for GroundLayer {
+    type Altitudes = isard_layers::relief::kept::KeptAltitudes;
 
-impl isard_engine::layer::LayerState for GroundLayer {
     fn draws_on_ground(&self) -> bool {
         true
     }

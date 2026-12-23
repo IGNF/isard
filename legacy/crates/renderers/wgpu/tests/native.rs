@@ -3272,9 +3272,9 @@ fn vector_tiles_past_the_upload_budget_ask_for_a_frame() {
         }
     };
     // No time for uploads: a frame installs its one tile per layer, whatever the machine's speed
-    engine.set_loading(isard_engine::loading::LoadingProfile {
+    engine.set_loading(isard_graphic_engine::streaming::budgets::LoadingProfile {
         upload_budget_ms: 0.0,
-        ..isard_engine::loading::LoadingProfile::IMMEDIATE
+        ..isard_graphic_engine::streaming::budgets::LoadingProfile::IMMEDIATE
     });
     let id = engine.add_vector_tiles().expect("a vector tile layer");
 

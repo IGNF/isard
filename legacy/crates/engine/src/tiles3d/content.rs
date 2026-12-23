@@ -5,12 +5,14 @@
 //! workers prepared them (bitmaps copied, textures compressed or transcoded)
 
 use super::Images;
-use crate::loading::Resident;
+use isard_graphic_engine::renderer::compute::{DispatchList, Dispatched};
+use isard_graphic_engine::renderer::draw::{DrawList, Resources};
 #[cfg(not(target_arch = "wasm32"))]
 use isard_graphic_engine::renderer::images;
 use isard_graphic_engine::renderer::meshes::UploadedMesh;
 use isard_graphic_engine::renderer::splats::SplatPiece;
 use isard_graphic_engine::renderer::tiles3d::Tile;
+use isard_graphic_engine::streaming::budgets::Resident;
 use isard_layers::city::tiles3d::content::Mesh;
 use isard_rhi::memory::Gpu;
 
@@ -100,6 +102,35 @@ pub trait TileBackend {
 
     /// After the frame's uploads
     fn end(&mut self, _gpu: &Self::Gpu<'_>) {}
+
+    /// The layer's update before a frame as the map asks it (`isard_map::map::layer::Layer::update`), for a backend
+    /// uploading through the frame's memory; a renderer with a GPU of its own updates the layer itself: nothing here
+    fn update(
+        _layer: &mut super::Tiles3dLayer<Self>,
+        _frame: &isard_layers::Frame<'_>,
+        _loading: &isard_map::map::update::FrameLoading<'_>,
+    ) -> bool
+    where
+        Self: Sized,
+    {
+        false
+    }
+
+    /// The layer's list of the frame and what its handles name, for a backend whose host draws lists alone
+    fn list(_layer: &super::Tiles3dLayer<Self>) -> Option<(&DrawList, &dyn Resources)>
+    where
+        Self: Sized,
+    {
+        None
+    }
+
+    /// The layer's computations of the frame (its splats sorted and projected), for the same backend
+    fn dispatches(_layer: &super::Tiles3dLayer<Self>) -> Option<(&DispatchList, &dyn Dispatched)>
+    where
+        Self: Sized,
+    {
+        None
+    }
 }
 
 /// A tile's image natively: decoded by the application's decoder, or a KTX2 image's bytes (transcoded as it is
@@ -200,5 +231,23 @@ impl TileBackend for MemoryBackend {
 
     fn upload(&mut self, gpu: &dyn Gpu, decoded: (&Mesh, Images), at: (u64, bool)) -> TileContent {
         upload_mesh(gpu, decoded, at)
+    }
+
+    fn update(
+        layer: &mut super::Tiles3dLayer<Self>,
+        frame: &isard_layers::Frame<'_>,
+        loading: &isard_map::map::update::FrameLoading<'_>,
+    ) -> bool {
+        let tiles = super::Tiles3dFrame::of(frame, loading);
+
+        layer.prepare(&tiles, frame.gpu)
+    }
+
+    fn list(layer: &super::Tiles3dLayer<Self>) -> Option<(&DrawList, &dyn Resources)> {
+        Some((layer.draws.scene.list(), layer))
+    }
+
+    fn dispatches(layer: &super::Tiles3dLayer<Self>) -> Option<(&DispatchList, &dyn Dispatched)> {
+        Some((layer.draws.scene.dispatches(), layer))
     }
 }

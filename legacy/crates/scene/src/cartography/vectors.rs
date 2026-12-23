@@ -692,7 +692,89 @@ impl VectorLayer {
     }
 }
 
-impl isard_map::map::layers::Layer for VectorLayer {
+impl isard_map::map::layer::Layer for VectorLayer {
+    type Altitudes = isard_layers::relief::kept::KeptAltitudes;
+
+    // Listed, then its pieces' buffers written (`finish`); another frame asked while its fills of colors of their own
+    // over the relief wait for the relief's ground, or while its lines over the relief are sorted by their parts
+    fn update(&mut self, frame: &isard_layers::Frame<'_>, _loading: &isard_map::map::update::FrameLoading<'_>) -> bool {
+        if !Self::prepare(self, frame) {
+            return false;
+        }
+
+        let waits = !self.varied.is_empty() && frame.images.ground_depth.is_none();
+        let sorting = self.finish(frame);
+
+        waits || sorting
+    }
+
+    fn list(
+        &self,
+    ) -> Option<(
+        &isard_graphic_engine::renderer::draw::DrawList,
+        &dyn isard_graphic_engine::renderer::draw::Resources,
+    )> {
+        Some((&self.list, self))
+    }
+
+    fn stages(
+        &self,
+    ) -> Vec<(
+        &isard_graphic_engine::renderer::draw::DrawList,
+        &dyn isard_graphic_engine::renderer::draw::Resources,
+    )> {
+        Self::stages(self)
+            .into_iter()
+            .map(|list| (list, self as &dyn isard_graphic_engine::renderer::draw::Resources))
+            .collect()
+    }
+
+    fn held(&self) -> usize {
+        self.bytes()
+    }
+
+    // The tiles kept besides the view's: what the map may unload past its budget
+    fn unloadable(
+        &self,
+        _frame: u64,
+        layer: usize,
+        out: &mut Vec<isard_graphic_engine::streaming::budgets::Unloadable<(usize, usize)>>,
+    ) {
+        out.extend(
+            self.kept()
+                .map(|(node, tile)| (tile.drawn_in, tile.bytes(), (layer, node as usize))),
+        );
+    }
+
+    // Its streaming lets go of the tile, freed once the source's tasks are told
+    fn unload(&mut self, tile: usize) {
+        self.streaming.unload(tile as u32);
+    }
+
+    fn solid(&self) -> bool {
+        Self::solid(self)
+    }
+
+    fn wants_ground_depth(&self, zoom: f64) -> bool {
+        Self::wants_ground_depth(self, zoom)
+    }
+
+    fn pick_ground(&self, m: glam::DVec2, zoom: f64) -> Option<(Option<u32>, u32)> {
+        Self::pick_fill(self, m, zoom).map(|(key, index)| (Some(key), index))
+    }
+
+    fn pick_nodes(&self) -> Option<isard_graphic_engine::renderer::picking::Nodes> {
+        Some(self.pick_nodes.clone())
+    }
+
+    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
+    }
+
+    fn scene(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
+    }
+
     fn drape(&self) -> Option<u32> {
         self.drape.map(|d| d.raster)
     }

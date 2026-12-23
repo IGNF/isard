@@ -1,13 +1,17 @@
 //! The map itself, besides its camera: its layers in their drawing order, its clock and its sun, what outlives the
 //! engine drawing it (a page's engine is made again after a GPU loss). This `Map` is the host's own state, generic over
-//! what the host holds of a layer; the legacy engine's `Map` is the engine's, tied to its GPU layers and budgets.
+//! what the host holds of a layer; the legacy engine's `Map` is the engine's, tied to its GPU layers.
 //!
+//! - `layer`: what the map asks of a layer, the one contract of a layer (`Layer`)
+//! - `update`: what the map tells its layers before a frame, the tiles it unloads past its memory budget after it
 //! - `layers`: the layers in their drawing order, each with its id, the labels kept over the others (`Layers`)
 //! - `api`: the map's settings, its methods of time and its description's keys the SDKs are generated from
 
 #[cfg(isard_api)]
 pub mod api;
+pub mod layer;
 pub mod layers;
+pub mod update;
 
 use crate::time::clock::Clock;
 use crate::time::sun::Sun;

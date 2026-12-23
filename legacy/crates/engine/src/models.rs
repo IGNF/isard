@@ -316,7 +316,37 @@ impl HeldModels {
 }
 
 /// Its draws: a primitive at the instances, its slot of uniforms, the palette, its image, the drape's table
-impl isard_map::map::layers::Layer for HeldModels {
+impl isard_map::map::layer::Layer for HeldModels {
+    type Altitudes = isard_layers::relief::kept::KeptAltitudes;
+
+    // Another frame asked for while its clip plays on the frames' time
+    fn update(&mut self, frame: &isard_layers::Frame<'_>, _loading: &isard_map::map::update::FrameLoading<'_>) -> bool {
+        Self::prepare(self, frame);
+
+        self.playing()
+    }
+
+    fn list(
+        &self,
+    ) -> Option<(
+        &isard_graphic_engine::renderer::draw::DrawList,
+        &dyn isard_graphic_engine::renderer::draw::Resources,
+    )> {
+        Some((Self::list(self), self))
+    }
+
+    fn solid(&self) -> bool {
+        true
+    }
+
+    fn scene_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
+    }
+
+    fn scene(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
+    }
+
     fn drape(&self) -> Option<u32> {
         self.drape.map(|d| d.raster)
     }

@@ -52,7 +52,7 @@ fn blend(name: &str) -> Result<CustomBlend, String> {
 /// A custom layer of the scene's (`isard_scene::custom`: an application's own WGSL, any backend's), drawn from its list
 impl Layer for CustomLayer {
     fn prepare(&mut self, frame: &Frame) -> bool {
-        isard_engine::layer::SceneLayer::prepare(self, &frame.scene())
+        isard_map::map::layer::Layer::update(self, &frame.scene(), &frame.loading())
     }
 
     fn draws(
@@ -61,7 +61,7 @@ impl Layer for CustomLayer {
         &isard_graphic_engine::renderer::draw::DrawList,
         &dyn isard_graphic_engine::renderer::draw::Resources,
     )> {
-        Some((isard_engine::layer::SceneLayer::list(self).0, self))
+        isard_map::map::layer::Layer::list(self)
     }
 
     fn scene_draws(
@@ -70,7 +70,7 @@ impl Layer for CustomLayer {
         &isard_graphic_engine::renderer::draw::DrawList,
         &dyn isard_graphic_engine::renderer::draw::Resources,
     )> {
-        Some(isard_engine::layer::SceneLayer::list(self))
+        isard_map::map::layer::Layer::list(self)
     }
 }
 

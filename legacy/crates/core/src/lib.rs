@@ -14,6 +14,5 @@
 #![forbid(unsafe_code)]
 
 pub mod draw;
-pub mod loading;
 pub mod raster;
 pub mod view;

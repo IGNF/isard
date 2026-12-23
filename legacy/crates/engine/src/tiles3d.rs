@@ -21,7 +21,6 @@
 pub mod content;
 mod load;
 
-use crate::loading::{LoadingProfile, Memory, Resident as _, Unloadable};
 #[cfg(not(target_arch = "wasm32"))]
 pub use content::{MemoryBackend, TileImage, tile_image, upload_mesh};
 pub use content::{TileBackend, TileContent, tile_content, tile_mesh};
@@ -34,6 +33,7 @@ use isard_graphic_engine::renderer::tiles3d::{
     BACKFILL_MAX, DrapeLook, FINEST, Look, Ordered, SplatsInto, TileDrape, TileDraws, TilePlace, TilesFrame,
 };
 use isard_graphic_engine::spatial::HAS_CONTENT;
+use isard_graphic_engine::streaming::budgets::{LoadingProfile, Memory, Resident as _, Unloadable};
 use isard_graphic_engine::streaming::{Policy, SIBLINGS, Streaming};
 use isard_layers::city::splats::{self, Placement};
 use isard_layers::city::tiles3d::content::Mesh;
@@ -147,7 +147,7 @@ pub struct Tiles3dOptions {
     pub splats: Option<Placement>,
 }
 
-impl<L: crate::layer::LayerState + ?Sized, C> crate::map::Map<L, C> {
+impl<L: isard_map::map::layer::Layer + ?Sized, C> crate::map::Map<L, C> {
     /// Adds a 3D Tiles layer made from `options` over the map's other layers, its tiles' content made by `backend` and
     /// loaded by the map's 3D Tiles tasks from its first frame (`redraw` called when something arrives); returns its id.
     /// Every backend adds its layers so: wgpu's (`addTiles3d`), Metal's
@@ -892,7 +892,32 @@ impl<B: TileBackend> Tiles3dLayer<B> {
     }
 }
 
-impl<B: TileBackend + 'static> isard_map::map::layers::Layer for Tiles3dLayer<B> {
+impl<B: TileBackend + 'static> isard_map::map::layer::Layer for Tiles3dLayer<B> {
+    type Altitudes = isard_layers::relief::kept::KeptAltitudes;
+
+    // Its backend's part: a host drawing through the GPU's memory alone updates it here, a renderer in its own layer
+    fn update(&mut self, frame: &isard_layers::Frame<'_>, loading: &isard_map::map::update::FrameLoading<'_>) -> bool {
+        B::update(self, frame, loading)
+    }
+
+    fn list(
+        &self,
+    ) -> Option<(
+        &isard_graphic_engine::renderer::draw::DrawList,
+        &dyn isard_graphic_engine::renderer::draw::Resources,
+    )> {
+        B::list(self)
+    }
+
+    fn dispatches(
+        &self,
+    ) -> Option<(
+        &isard_graphic_engine::renderer::compute::DispatchList,
+        &dyn isard_graphic_engine::renderer::compute::Dispatched,
+    )> {
+        B::dispatches(self)
+    }
+
     fn drape(&self) -> Option<u32> {
         self.drape.map(|d| d.raster)
     }
@@ -900,9 +925,7 @@ impl<B: TileBackend + 'static> isard_map::map::layers::Layer for Tiles3dLayer<B>
     fn pickable(&self) -> bool {
         !self.draws.scene.picked.is_empty()
     }
-}
 
-impl<B: TileBackend + 'static> crate::layer::LayerState for Tiles3dLayer<B> {
     fn repeats(&self) -> bool {
         false
     }
@@ -1070,7 +1093,10 @@ impl<B: TileBackend> Drop for Tiles3dLayer<B> {
 impl Tiles3dFrame<'_> {
     /// A 3D Tiles layer's frame from the scene's and what loading layers read (`FrameLoading`)
     #[must_use]
-    pub fn of<'a>(scene: &'a isard_scene::Frame<'a>, loading: &crate::layer::FrameLoading<'a>) -> Tiles3dFrame<'a> {
+    pub fn of<'a>(
+        scene: &'a isard_scene::Frame<'a>,
+        loading: &isard_map::map::update::FrameLoading<'a>,
+    ) -> Tiles3dFrame<'a> {
         Tiles3dFrame {
             scene,
             number: loading.number,
@@ -1125,54 +1151,8 @@ impl<B: TileBackend> isard_graphic_engine::renderer::compute::Dispatched for Til
 
 /// A 3D Tiles layer as a host drawing through the GPU's memory alone holds it (`Map::add_tiles3d`)
 #[cfg(not(target_arch = "wasm32"))]
-impl From<Tiles3dLayer<MemoryBackend>> for Box<dyn crate::layer::SceneLayer> {
+impl From<Tiles3dLayer<MemoryBackend>> for Box<crate::layer::DynLayer> {
     fn from(layer: Tiles3dLayer<MemoryBackend>) -> Self {
         Box::new(layer)
-    }
-}
-
-/// A 3D Tiles layer of a host drawing through the GPU's memory alone (natively: Metal), prepared as the scene's
-/// layers are, its budgets from the map (`prepare_loading`)
-#[cfg(not(target_arch = "wasm32"))]
-impl crate::layer::SceneLayer for Tiles3dLayer<MemoryBackend> {
-    /// Without the map's budgets: loaded as they come, kept without limit
-    fn prepare(&mut self, frame: &isard_scene::Frame<'_>) -> bool {
-        let loading = crate::layer::FrameLoading {
-            number: 0,
-            moving: false,
-            flight: None,
-            loading: LoadingProfile::IMMEDIATE,
-            memory: Memory {
-                held: 0,
-                budget: usize::MAX,
-            },
-            uploads_until: crate::host::now() + LoadingProfile::IMMEDIATE.upload_budget_ms,
-        };
-
-        self.prepare_loading(frame, &loading)
-    }
-
-    fn prepare_loading(&mut self, frame: &isard_scene::Frame<'_>, loading: &crate::layer::FrameLoading<'_>) -> bool {
-        let tiles = Tiles3dFrame::of(frame, loading);
-
-        Tiles3dLayer::prepare(self, &tiles, frame.gpu)
-    }
-
-    fn list(
-        &self,
-    ) -> (
-        &isard_graphic_engine::renderer::draw::DrawList,
-        &dyn isard_graphic_engine::renderer::draw::Resources,
-    ) {
-        (self.draws.scene.list(), self)
-    }
-
-    fn dispatches(
-        &self,
-    ) -> Option<(
-        &isard_graphic_engine::renderer::compute::DispatchList,
-        &dyn isard_graphic_engine::renderer::compute::Dispatched,
-    )> {
-        Some((self.draws.scene.dispatches(), self))
     }
 }

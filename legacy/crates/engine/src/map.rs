@@ -3,22 +3,16 @@
 //! map's budgets (the tiles on the GPU, those kept decoded on the CPU). The backend's layer type is `L` (wgpu's `Layer`
 //! trait objects, a native host's `SceneLayer`s), what it draws with a raster source besides its tiles `C`.
 
-use crate::layer::LayerState;
-use crate::loading::{LoadingProfile, Memory, over_budget};
 use crate::raster::{DrawContext, RasterSource};
 use isard_graphic_engine::renderer::ground::{GroundSource, Look};
+use isard_graphic_engine::streaming::budgets::Unloadable;
+use isard_graphic_engine::streaming::budgets::{LoadingProfile, MEMORY_BUDGET, tiles_budget};
 use isard_layers::relief::presets::TerrainOptions;
 use isard_layers::xyz::ground::ground_view;
 use isard_map::camera::tiles::TileId;
+use isard_map::map::layer::Layer;
 use isard_map::navigation::Navigation;
 use isard_rhi::memory::Gpu;
-
-/// GPU memory the layers' tiles may hold at least, the raster pools taking the map's budget (bytes): a 3D Tiles layer
-/// shows its coarsest levels
-pub const MIN_TILES_BUDGET: usize = 64 << 20;
-
-/// The GPU memory budget of a map until the page sets it (`setMemoryBudget`, bytes)
-pub const MEMORY_BUDGET: usize = 1 << 30;
 
 /// A map without a GPU: its camera, its layers and its relief, its frames counted, how its tiles load and what they
 /// may hold. A backend's engine holds one and draws it
@@ -182,7 +176,7 @@ impl<L: ?Sized, C> Default for Map<L, C> {
     }
 }
 
-impl<L: LayerState + ?Sized, C> Map<L, C> {
+impl<L: Layer + ?Sized, C> Map<L, C> {
     /// Things placed as `options` says (`PlacedOptions::parse`) into the model layers `models`, their tasks run by
     /// `host`
     ///
@@ -235,13 +229,13 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
     /// What its layers loading their own tiles read besides the frame (`SceneLayer::prepare_loading`): its frame, the
     /// camera's motion (`moving`), how its tiles load, its budgets
     #[must_use]
-    pub fn frame_loading(&self, moving: bool) -> crate::layer::FrameLoading<'_> {
-        crate::layer::FrameLoading {
+    pub fn frame_loading(&self, moving: bool) -> isard_map::map::update::FrameLoading<'_> {
+        isard_map::map::update::FrameLoading {
             number: self.frame,
             moving,
             flight: None,
             loading: self.loading,
-            memory: crate::loading::Memory {
+            memory: isard_graphic_engine::streaming::budgets::Memory {
                 held: self.tiles_held,
                 budget: self.tiles_budget(),
             },
@@ -282,11 +276,34 @@ pub enum Slot<L: ?Sized, C> {
 /// layer drawn over the ground
 pub type Layers<L, C> = isard_map::map::layers::Layers<Slot<L, C>>;
 
-/// A layer removed: the layers drawn over the ground let go of what they held of it (`LayerState::forget`)
-impl<L: LayerState + ?Sized, C> isard_map::map::layers::Layer for Slot<L, C> {
+/// What the map asks of its layers whichever they are (`isard_map::map::update`, `Layers::remove`): a layer drawn
+/// over the ground lets go of what it held of a layer removed, and tells the tiles it holds; a raster source holds its
+/// pool, counted apart (`tiles_budget`)
+impl<L: Layer + ?Sized, C> Layer for Slot<L, C> {
+    type Altitudes = L::Altitudes;
+
     fn forget(&mut self, id: u32) {
         if let Self::Layer(layer) = self {
             layer.forget(id);
+        }
+    }
+
+    fn held(&self) -> usize {
+        match self {
+            Self::Layer(layer) => layer.held(),
+            Self::Raster(_) => 0,
+        }
+    }
+
+    fn unloadable(&self, frame: u64, layer: usize, out: &mut Vec<Unloadable<(usize, usize)>>) {
+        if let Self::Layer(held) = self {
+            held.unloadable(frame, layer, out);
+        }
+    }
+
+    fn unload(&mut self, tile: usize) {
+        if let Self::Layer(layer) = self {
+            layer.unload(tile);
         }
     }
 }
@@ -301,10 +318,10 @@ pub trait LayerSlots<L: ?Sized, C> {
     fn raster_mut(&mut self, id: u32) -> Option<&mut RasterSource<C>>;
 
     /// The GPU memory the tiles of the layers may hold: the map's `budget` (bytes) less what the raster pools take
-    /// (theirs and the relief's `terrain`), `MIN_TILES_BUDGET` at least
+    /// (theirs and the relief's `terrain`; `budgets::tiles_budget`)
     fn tiles_budget(&self, budget: usize, terrain: Option<&RasterSource<C>>) -> usize;
 
-    /// The scene's layer of this id if it is a `T` (`LayerState::scene_mut`: the backend's layer being it or wrapping it)
+    /// The scene's layer of this id if it is a `T` (`Layer::scene_mut`: the backend's layer being it or wrapping it)
     fn scene_layer_mut<T: 'static>(&mut self, id: u32) -> Option<&mut T>;
 
     /// The scene's layer of this id if it is a `T`, to read
@@ -320,7 +337,7 @@ pub trait LayerSlots<L: ?Sized, C> {
     fn keep_to_budget(&mut self, frame: u64, budget: usize) -> usize;
 }
 
-impl<L: LayerState + ?Sized, C> LayerSlots<L, C> for Layers<L, C> {
+impl<L: Layer + ?Sized, C> LayerSlots<L, C> for Layers<L, C> {
     fn raster(&self, id: u32) -> Option<&RasterSource<C>> {
         match self.iter().find(|(i, _)| *i == id) {
             Some((_, Slot::Raster(source))) => Some(source),
@@ -345,7 +362,7 @@ impl<L: LayerState + ?Sized, C> LayerSlots<L, C> for Layers<L, C> {
             .chain(terrain.map(RasterSource::pool_bytes))
             .sum();
 
-        budget.saturating_sub(pools).max(MIN_TILES_BUDGET)
+        tiles_budget(budget, pools)
     }
 
     fn scene_layer_mut<T: 'static>(&mut self, id: u32) -> Option<&mut T> {
@@ -375,28 +392,7 @@ impl<L: LayerState + ?Sized, C> LayerSlots<L, C> for Layers<L, C> {
     }
 
     fn keep_to_budget(&mut self, frame: u64, budget: usize) -> usize {
-        let held = self.layers().map(LayerState::held).sum();
-        let memory = Memory { held, budget };
-        let mut candidates = Vec::new();
-
-        if held > memory.budget {
-            for (index, (_, slot)) in self.iter().enumerate() {
-                if let Slot::Layer(layer) = slot {
-                    layer.unloadable(frame, index, &mut candidates);
-                }
-            }
-        }
-
-        let unload = over_budget(memory, candidates);
-        let held = held - unload.iter().map(|(_, bytes, _)| bytes).sum::<usize>();
-
-        for (_, _, (index, tile)) in unload {
-            if let Some(Slot::Layer(layer)) = self.get_mut(index) {
-                layer.unload(tile);
-            }
-        }
-
-        held
+        isard_map::map::update::keep_to_budget(self, frame, budget)
     }
 }
 
@@ -434,7 +430,7 @@ pub trait FrameHooks<L: ?Sized, C> {
     }
 }
 
-impl<L: LayerState + ?Sized, C> Map<L, C> {
+impl<L: Layer + ?Sized, C> Map<L, C> {
     /// The relief under the raster layers (`map.setTerrain`), from its JSON (`TerrainOptions::from_json`: `true`, a
     /// model's name, the options with their exaggeration); none, or `false`, turns it off. Some of its sources are
     /// read by the application's `loaders` and the grids of its COGs (`cogs`), by the index its options give them. When only the exaggeration changes, the
@@ -588,7 +584,7 @@ impl<L: LayerState + ?Sized, C> Map<L, C> {
 
         // The relief's ground under everything even when no raster layer draws it first: the ground layers draw its
         // tiles again
-        let on_ground = layers.layers().any(LayerState::draws_on_ground);
+        let on_ground = layers.layers().any(Layer::draws_on_ground);
 
         if (self.terrain.is_some() || on_ground) && !first_rasters_on_ground(&layers) {
             let clock = self.clock(ctx.now);
@@ -741,9 +737,9 @@ fn first_rasters_on_ground<L: ?Sized, C>(layers: &[(u32, Slot<L, C>)]) -> bool {
         .any(|ground| ground)
 }
 
-/// Layer `index` of `layers` (None for a raster layer) and the raster layer draped on it (`LayerState::drape`), when
+/// Layer `index` of `layers` (None for a raster layer) and the raster layer draped on it (`Layer::drape`), when
 /// that one is on the map
-fn layer_and_drape<L: LayerState + ?Sized, C>(
+fn layer_and_drape<L: Layer + ?Sized, C>(
     layers: &mut Layers<L, C>,
     index: usize,
 ) -> Option<(&mut L, Option<&RasterSource<C>>)> {
@@ -763,68 +759,25 @@ fn layer_and_drape<L: LayerState + ?Sized, C>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use isard_core::loading::Unloadable;
 
-    /// A layer holding tiles of 10 bytes each, drawn last at the frames given; the ids it was told to forget
+    /// A layer that records the ids it was told to forget
     #[derive(Default)]
-    struct Tiles {
-        drawn: Vec<u64>,
-        forgotten: Vec<u32>,
-    }
+    struct Linked(Vec<u32>);
 
-    impl isard_map::map::layers::Layer for Tiles {
+    impl Layer for Linked {
+        type Altitudes = ();
+
         fn forget(&mut self, id: u32) {
-            self.forgotten.push(id);
+            self.0.push(id);
         }
-    }
-
-    impl LayerState for Tiles {
-        fn held(&self) -> usize {
-            10 * self.drawn.len()
-        }
-
-        fn unloadable(&self, frame: u64, layer: usize, out: &mut Vec<Unloadable<(usize, usize)>>) {
-            out.extend(
-                self.drawn
-                    .iter()
-                    .enumerate()
-                    .filter(|&(_, &last)| last < frame)
-                    .map(|(tile, &last)| (last, 10, (layer, tile))),
-            );
-        }
-
-        fn unload(&mut self, tile: usize) {
-            self.drawn[tile] = u64::MAX;
-        }
-    }
-
-    fn layers(drawn: Vec<u64>) -> Layers<Tiles, ()> {
-        let mut layers = Layers::default();
-
-        layers.add(Slot::Layer(Box::new(Tiles {
-            drawn,
-            ..Tiles::default()
-        })));
-        layers
-    }
-
-    #[test]
-    fn past_its_budget_the_tiles_drawn_least_recently_go_first() {
-        let mut layers = layers(vec![3, 1, 5, 2]);
-        let held = layers.keep_to_budget(5, 25);
-        let Some((_, Slot::Layer(tiles))) = layers.first() else {
-            unreachable!("a layer added");
-        };
-
-        // 40 bytes held, 25 allowed: back under 90 % of it (22), the tiles of frames 1, 2 and 3 unloaded, never frame
-        // 5's (this frame's)
-        assert_eq!(held, 10);
-        assert_eq!(tiles.drawn, vec![u64::MAX, u64::MAX, 5, u64::MAX]);
     }
 
     #[test]
     fn a_layer_removed_is_forgotten_by_the_others() {
-        let mut layers = layers(Vec::new());
+        let mut layers: Layers<Linked, ()> = Layers::default();
+
+        layers.add(Slot::Layer(Box::default()));
+
         let gone = layers.add(Slot::Layer(Box::default()));
 
         layers.move_to_bottom(gone);
@@ -832,11 +785,11 @@ mod tests {
 
         layers.remove(gone);
 
-        let Some((_, Slot::Layer(tiles))) = layers.first() else {
+        let Some((_, Slot::Layer(left))) = layers.first() else {
             unreachable!("a layer left");
         };
 
         assert_eq!(layers.len(), 1);
-        assert_eq!(tiles.forgotten, vec![gone]);
+        assert_eq!(left.0, vec![gone]);
     }
 }
