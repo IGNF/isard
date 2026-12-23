@@ -118,7 +118,6 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
     });
     // Reported by the style's `ready`
     this.loaded.catch(() => undefined);
-    context.ready.then(({ style, rasters }) => this.addRasters(style.layers.filter(layers), rasters)).catch(() => undefined);
     context.layers.push(vector);
     // The engine streams the tiles once the style is known (its source's deepest level)
     this.refresh();
@@ -132,7 +131,7 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
   /** The style's `raster` layers among `layers` (a hillshade, an ortho mixed with its vectors: `styleRasters`) as
    * raster layers of the map under the vector layer, its companions (moved, hidden and removed with it), each at its
    * `raster-opacity` at the camera's zoom; the backgrounds before them drawn under them by the vector layer */
-  private addRasters(layers: StyleLayer[], sources: LoadedStyle['rasters']): void {
+  addRasters(layers: StyleLayer[], sources: LoadedStyle['rasters']): void {
     const { context, vector } = this;
     const { rasters, under } = styleRasters(layers, sources);
 
@@ -153,7 +152,7 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
       shown.forEach(({ layer, opacityAt }) => {
         const opacity = opacityAt(zoom());
 
-        if (opacity !== layer.getOpacity()) layer.setOpacity(opacity);
+        if (opacity !== layer.getStyle().opacity) layer.setStyle({ opacity });
       });
     });
 

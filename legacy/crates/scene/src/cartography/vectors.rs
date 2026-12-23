@@ -250,7 +250,7 @@ impl VectorLayer {
 
                 (at.shows, at.opacity.to_bits()).hash(&mut state);
                 // Moved by pixels of the screen: drawn again as the camera turns, a degree at a time
-                if at.shows && at.translate_viewport && at.translate != [0.0; 2] {
+                if at.shows && at.translate_viewport && at.translate.map(f32::to_bits) != [0.0_f32.to_bits(); 2] {
                     (bearing.round() as i64).hash(&mut state);
                 }
             }

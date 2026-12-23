@@ -111,7 +111,7 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   as sharp as a page's texel on the ground, no more exact to the screen's pixel, and a line is as wide on the ground
   all along (narrower far away in a tilted view). A vector style's lines are still picked in the frame; its fills are
   no longer in the features' ids the effects read.
-- The map's vector basemaps (`basemap: 'ign-plan-vector'`…), the vector archives (`addPmtiles`, `addMbtiles` of vector
+- The map's vector basemaps (`basemap: 'ign-plan-grey-vector'`…), the vector archives (`addPmtiles`, `addMbtiles` of vector
   tiles) and the viewer's style are a `VectorLayer` (`tiles.vectors()`), no longer a `RasterLayer` of images the
   workers drew: `map.getLayers()` and `addPmtiles`'s `VectorTiles` hold a vector layer, which has no `setSaturation`,
   no mask and cannot be the raster of a `Drape` or of a `RasterMask`; nothing else draws a vector style into images
@@ -121,11 +121,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `fill-extrusion` layers are raised (buildings in relief, as any `tiles.vectors()`; leave them out with
   `map.vectorTiles({ style }).vectors({ layers })`), and its `vectors()` layer is credited with the archive's
   `attribution` like its labels.
-- A style's `raster` layers (a hillshade or an ortho mixed with its vectors, an OGC API map tileset) are raster layers
-  of the map placed under the style's vector layer, one a style layer, at its `raster-opacity` at the camera's zoom and
-  within its `minzoom` and `maxzoom`, moved, hidden and removed with the vector layer; the style's backgrounds before
-  them are drawn under them (opaque ones), its fills and lines over them all, where the images held them in the
-  style's order: a fill or a line the style puts under a raster layer is over it now.
+- A style's `raster` layers (a hillshade or an ortho mixed with its vectors) are not drawn by `tiles.vectors()` nor by
+  the vector basemap: add their tiles as a raster layer of the map (`addRaster`, `addRaster(await ogcMapTiles(url))`).
 - A layer drawn into the ground's pages keeps its place in the stack: after a layer drawn into the frame (circles,
   buildings, models between a raster layer and a vector layer), on another side of a swipe than the raster layers
   under it (`setSwipe({ layers: [vectorLayer] })`), or at an opacity of its own, it has pages of its own, drawn by a
