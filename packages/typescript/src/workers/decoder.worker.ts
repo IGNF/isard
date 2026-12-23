@@ -1,13 +1,14 @@
 /**
- * Decoding worker: runs the decoding jobs (`decoding/decoder.ts`) the page sends it, and posts their replies back.
+ * The task worker: runs the tasks the page starts (`decoding/task-runner.ts`) and posts their replies back, their
+ * buffers transferred.
  */
-import { handleMessage } from '../decoding/decoder.ts';
-import type { WorkerRequest } from '../decoding/protocol.ts';
+import { handleMessage } from '../decoding/task-runner.ts';
+import type { TaskRequest } from '../decoding/tasks.ts';
 import { postRequestTimings } from '../util/request-timing.ts';
 
 // Its requests, while a page's report records
 postRequestTimings();
 
-addEventListener('message', (event: MessageEvent<WorkerRequest>) => {
+addEventListener('message', (event: MessageEvent<TaskRequest>) => {
   handleMessage(event.data, (message, transfer = []) => postMessage(message, transfer));
 });

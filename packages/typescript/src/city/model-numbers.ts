@@ -2,7 +2,7 @@
  * its instances packed and their paths, its glow, its highlight, its clip, its storeys shown; an instance's position,
  * an IFC model's summary and elements read back */
 
-import type { ModelGiven } from '../decoding/protocol.ts';
+import type { ModelGiven } from '../decoding/tasks.ts';
 import type {
   IfcElement,
   IfcSummary,

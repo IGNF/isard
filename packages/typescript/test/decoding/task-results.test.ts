@@ -1,6 +1,6 @@
 /**
- * What each kind of task gives back, recorded before the decoding workers' two protocols became one (slice 27.2a) and
- * compared since: a task's words, what comes with them (images prepared for the GPU, an image's edges, pixels), how
+ * What each kind of task gives back, recorded on the decoding workers' former protocol (before slice 27.2a made the
+ * workers' protocols one) and compared since: a task's words, what comes with them (images prepared for the GPU, an image's edges, pixels), how
  * many buffers are transferred, a failure and whether it is an abort. The wasm modules are the shared fakes: what is
  * compared is everything around them (the order of the calls, what is transferred, what an abort answers).
  *
@@ -8,8 +8,8 @@
  */
 import { afterAll, expect, mock, test } from 'bun:test';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { handleMessage } from '../../src/decoding/decoder.ts';
-import type { WorkerReply, WorkerRequest } from '../../src/decoding/protocol.ts';
+import { handleMessage } from '../../src/decoding/task-runner.ts';
+import type { TaskReply, TaskRequest } from '../../src/decoding/tasks.ts';
 import { colladaWasm, pointsWasm, potreeWasm, setGlobals, tiles3dWasm } from '../shared/fakes.ts';
 
 const FIXTURE = new URL('../../../../tests/fixtures/task-results.json', import.meta.url).pathname;
@@ -29,7 +29,7 @@ mock.module('../../src/wasm/isard_grid.js', () => ({
 
 /** A canvas holding the pixels of the image last drawn into it */
 class FakeCanvas {
-  pixels = new Uint8ClampedArray();
+  pixels: Uint8ClampedArray<ArrayBufferLike> = new Uint8ClampedArray();
 
   constructor(
     readonly width: number,
@@ -93,43 +93,44 @@ let nextId = 9000;
 const init = (): void =>
   handleMessage(
     {
-      type: 'init',
-      tiles3d: 'https://example.org/isard_tiles3d_bg.wasm',
-      decoders: { draco: 'd.wasm', ktx2: 'k.wasm', collada: 'c.wasm', ifc: 'i.wasm' },
+      type: 'modules',
+      modules: {
+        tiles3d: 'https://example.org/isard_tiles3d_bg.wasm',
+        draco: 'd.wasm',
+        ktx2: 'k.wasm',
+        collada: 'c.wasm',
+        ifc: 'i.wasm',
+        points: 'https://example.org/isard_points_bg.wasm',
+        potree: 'https://example.org/isard_potree_bg.wasm',
+        sog: 'https://example.org/isard_sog_bg.wasm',
+        grid: 'https://example.org/isard_grid_bg.wasm',
+      },
       formats: { astc: false, bptc: false, etc: false, s3tc: false },
-      points: 'https://example.org/isard_points_bg.wasm',
-      potree: 'https://example.org/isard_potree_bg.wasm',
-      sog: 'https://example.org/isard_sog_bg.wasm',
-      grid: 'https://example.org/isard_grid_bg.wasm',
     },
     () => undefined,
   );
 
-const request = (id: number, asked: Asked): WorkerRequest => {
+const request = (id: number, asked: Asked): TaskRequest => {
   if (asked.kind === 'model') {
-    const transform = Float64Array.of(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
+    const input = new TextEncoder().encode(`${asked.format} ${asked.url}`);
 
-    return { type: 'load', id, url: asked.url, transform, priority: 'high', format: asked.format };
+    return { type: 'start', id, task: 'model', input };
   }
   if (asked.kind === 'image' || asked.kind === 'pixels') {
-    return { type: asked.kind, id, blob: asked.blob, size: asked.size };
+    return { type: 'start', id, task: asked.kind, blob: asked.blob, size: asked.size };
   }
 
-  return { type: asked.kind, id, input: asked.input };
+  return { type: 'start', id, task: asked.kind, input: asked.input };
 };
 
-const given = (reply: WorkerReply, transferred: number): Given => {
+const given = (reply: TaskReply, transferred: number): Given => {
   if (reply.type === 'error') return { error: reply.error, aborted: reply.aborted, transferred };
-  if (reply.type === 'image') return { attached: reply.image, transferred };
-  if (reply.type === 'pixels') return { attached: reply.pixels, transferred };
-  if (reply.type === 'tiles3d' || reply.type === 'model') {
-    return { words: reply.words, ...(reply.images ? { attached: reply.images } : {}), transferred };
-  }
-  if (reply.type === 'pointCloud' || reply.type === 'grids' || reply.type === 'streetWind') {
-    return { words: reply.words, transferred };
-  }
 
-  throw new Error(`a reply of no task of this test: ${reply.type}`);
+  return {
+    ...('words' in reply ? { words: reply.words } : {}),
+    ...('attached' in reply && reply.attached !== undefined ? { attached: reply.attached } : {}),
+    transferred,
+  };
 };
 
 /** Runs a task to its reply; `started` is called once it is started (to cancel it) */
@@ -138,7 +139,7 @@ const run = (asked: Asked, started?: (cancel: () => void) => void): Promise<Give
     const id = nextId++;
 
     handleMessage(request(id, asked), (reply, transfer = []) => resolve(given(reply, transfer.length)));
-    started?.(() => handleMessage({ type: 'abort', id }, () => undefined));
+    started?.(() => handleMessage({ type: 'cancel', id }, () => undefined));
   });
 
 /** A value as JSON holds it: words as decimal strings, bytes as numbers, a bitmap by its name */
