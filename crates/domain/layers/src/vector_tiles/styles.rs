@@ -804,8 +804,8 @@ mod tests {
             panic!("a fill and its outline");
         };
 
-        // The fill's color at the first and the last zoom of the tile (2 and 5): 20 % and 50 % white
-        assert!((fill.color[0] - 0.2).abs() < 1e-5 && (fill.end_color[0] - 0.5).abs() < 1e-5);
+        // The fill's color at the tile's level and the next (3 and 4): 30 % and 40 % white
+        assert!((fill.color[0] - 0.3).abs() < 1e-5 && (fill.end_color[0] - 0.4).abs() < 1e-5);
         assert_eq!(outline.color, [1.0, 0.0, 0.0, 1.0]);
         assert_eq!(outline.width, [1.0; 4]);
     }
@@ -837,10 +837,9 @@ mod tests {
             panic!("a building");
         };
 
-        // Its color at the first zoom, then at the second (the tile stretched past its level far up: its colors mixed
-        // over the zooms it is drawn for at first)
-        assert_eq!(building.color, [0.0, 0.0, 0.0, 1.0]);
-        assert!((building.end_color[0] - 0.5 / 3.0).abs() < 1e-5);
+        // Its color at its level, then at the next (14 and 15 of a ramp from 13.5 to 16.5)
+        assert!((building.color[0] - 0.5 / 3.0).abs() < 1e-5);
+        assert!((building.end_color[0] - 0.5).abs() < 1e-5);
         assert_eq!(building.height, [0.0, 0.0, 12.0, 12.0]);
         assert_eq!(building.base, [2.0; 4]);
         // A museum in it: a landmark

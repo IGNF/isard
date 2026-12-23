@@ -144,12 +144,12 @@ impl Paint {
 
             [r, g, b, a * opacity].map(|c| c as f32)
         };
-        // The colors at the first and the last zoom of the range the tile is drawn over (at the second for a tile of
-        // the source's deepest level, styled over six levels past it: the engine mixes the two up to that zoom): a
-        // color interpolated by zoom changes smoothly across tiles of other levels
-        let color_end = if zooms[3] - zooms[0] > 4.5 { zooms[1] } else { zooms[3] };
-        let middle = f64::midpoint(zooms[0], color_end);
-        // Its pattern in the middle of the tile's zooms: its name's index in the tile's list
+        // The colors at the tile's own level and the next (its second and third zooms, whole levels): the engine mixes
+        // the two between them, the zooms its pages are mostly drawn at, and holds them past (a color's stops past them,
+        // over the four zooms, read as a line between the first and the last left a path a third lighter at zoom 16)
+        let (color_start, color_end) = (zooms[1], zooms[2]);
+        let middle = color_start;
+        // Its pattern at the tile's level: its name's index in the tile's list
         let mut pattern = || {
             if outline {
                 return None;
@@ -174,7 +174,7 @@ impl Paint {
         let positive = |e: &'a Option<Expression>, fallback: f64| each(&|z| number(e, z, fallback).max(0.0));
         let primitive = match self.drawn {
             _ if outline => Primitive::Line(Line {
-                color: paint_at(zooms[0]),
+                color: paint_at(color_start),
                 end_color: paint_at(color_end),
                 // One pixel wide, as MapLibre draws it
                 width: [1.0; 4],
@@ -183,12 +183,12 @@ impl Paint {
                 pattern: None,
             }),
             Drawn::Fill | Drawn::Background => Primitive::Fill(Fill {
-                color: paint_at(zooms[0]),
+                color: paint_at(color_start),
                 end_color: paint_at(color_end),
                 pattern: pattern(),
             }),
             Drawn::Line => Primitive::Line(Line {
-                color: paint_at(zooms[0]),
+                color: paint_at(color_start),
                 end_color: paint_at(color_end),
                 // A casing: its gap and a width each side
                 width: each(&|z| {
@@ -213,7 +213,7 @@ impl Paint {
                 })
             }
             Drawn::Extrusion => Primitive::Extrusion(Extrusion {
-                color: paint_at(zooms[0]),
+                color: paint_at(color_start),
                 end_color: paint_at(color_end),
                 height: positive(&self.height, 0.0),
                 base: positive(&self.base, 0.0),
