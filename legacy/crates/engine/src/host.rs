@@ -274,17 +274,17 @@ pub fn is_blank(bytes: &[u8], blank: &[(u32, u64)]) -> bool {
     may_be_blank(bytes.len(), blank) && blank.contains(&(bytes.len() as u32, isard_system::fnv1a(bytes)))
 }
 
-/// A tile's response status sorted: missing (204, 404, 410: no tile there), throttled (429, 503), failed (another
-/// status that is not a success)
+/// A tile's response status sorted as the `Fetch` port sorts it (`isard_system::ports::fetch::has_body`): missing
+/// (204, 404, 410: no tile there), throttled (429, 503), failed (another status that is not a success)
 ///
 /// # Errors
 ///
 /// The status is not a success
 pub fn status(code: u16) -> Result<(), Fetch> {
-    match code {
-        204 | 404 | 410 => Err(Fetch::Missing),
-        429 | 503 => Err(Fetch::Throttled),
-        200..=299 => Ok(()),
-        _ => Err(Fetch::Transient),
+    match isard_system::ports::fetch::has_body(code) {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(Fetch::Missing),
+        Err(error) if error.is_throttled() => Err(Fetch::Throttled),
+        Err(_) => Err(Fetch::Transient),
     }
 }
